@@ -1,0 +1,328 @@
+// Skjold Cloud: automatisk kobling med SKJOLD_CLOUD_KEY og Skjold-adressen via Cloudflare-tunnel.
+// Hemmelighetene (nøkkelen, server_secret og tunnel-tokenet) ligger bare i <data>/cloud.json på serveren.
+// De sendes aldri til nettleseren og skrives aldri til logg.
+'use strict';
+const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
+const { spawn: nodeSpawn } = require('child_process');
+
+const KIND = 'skjold-stack';
+const CLOUD_URL = 'https://hjem.skjold-lab.com';
+const trim = u => String(u || '').replace(/\/+$/, '');
+const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
+const KEY_RE = /^skk_[A-Za-z0-9_-]{8,200}$/;
+
+// Tilfeldig id på 32 tegn [A-Za-z0-9]. Lages én gang og lagres varig.
+function newInstanceId() {
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let s = '';
+  for (let i = 0; i < 32; i++) s += abc[crypto.randomInt(abc.length)];
+  return s;
+}
+
+// Første IPv4-adresse på nettet (ikke 127.0.0.1). I Docker er dette containerens adresse.
+function lanIp() {
+  for (const list of Object.values(os.networkInterfaces()))
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal) return a.address;
+  return '';
+}
+
+// Finner cloudflared i PATH (eller CLOUDFLARED_BIN). Mangler den, kjører Stack uten tunnel.
+function findBin(bin = process.env.CLOUDFLARED_BIN || 'cloudflared') {
+  if (path.isAbsolute(bin)) return fs.existsSync(bin) ? bin : '';
+  for (const d of String(process.env.PATH || '').split(path.delimiter)) if (d && fs.existsSync(path.join(d, bin))) return path.join(d, bin);
+  return '';
+}
+
+// cloudflared som underprosess. Tokenet går i miljøvariabelen TUNNEL_TOKEN, aldri som argument.
+// Dør prosessen, startes den på nytt med økende ventetid (1, 2, 4 … 60 s).
+function createTunnel({ spawn = nodeSpawn, bin = findBin, log = () => {}, baseMs = 1000, maxMs = 60000 } = {}) {
+  let child = null, token = '', timer = null, delay = baseMs, startedAt = 0, warned = false, lastLine = '';
+  const st = { running: false, restarts: 0, lastError: '', available: true };
+  const clean = s => (token ? String(s).split(token).join('••••') : String(s));
+  function run() {
+    timer = null;
+    if (!token) return;
+    const file = typeof bin === 'function' ? bin() : bin;
+    if (!file) {
+      st.available = false;
+      st.lastError = 'cloudflared er ikke installert';
+      if (!warned) { warned = true; log('Fant ikke cloudflared. Skjold-adressen virker ikke før den er installert.') }
+      return;
+    }
+    st.available = true;
+    const env = { ...process.env, TUNNEL_TOKEN: token };
+    try {
+      child = spawn(file, ['tunnel', '--no-autoupdate', 'run'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) { return retry('Kunne ikke starte cloudflared: ' + clean(e.message)) }
+    startedAt = Date.now();
+    st.running = true;
+    lastLine = '';
+    if (!st.restarts) log('Tunnelen til Skjold Cloud er startet.');
+    const me = child;
+    const onData = b => { const l = clean(b).trim().split('\n').filter(x => x.trim()).pop(); if (l) lastLine = l.slice(0, 300) };
+    me.stdout && me.stdout.on('data', onData);
+    me.stderr && me.stderr.on('data', onData);
+    me.on('error', e => { if (child === me) { child = null; st.running = false; retry('cloudflared: ' + clean(e.message)) } });
+    me.on('exit', code => {
+      if (child !== me) return;
+      child = null;
+      st.running = false;
+      // Kjørte den lenge, begynner ventetiden på nytt.
+      if (Date.now() - startedAt > 60000) delay = baseMs;
+      retry('cloudflared stoppet (kode ' + code + ')' + (lastLine ? ': ' + lastLine : ''));
+    });
+  }
+  function retry(msg) {
+    st.lastError = msg;
+    if (!token) return;
+    st.restarts++;
+    log(msg.replace(/\.$/, '') + '. Prøver igjen om ' + Math.round(delay / 1000) + ' s.');
+    clearTimeout(timer);
+    timer = setTimeout(run, delay);
+    timer.unref && timer.unref();
+    delay = Math.min(delay * 2, maxMs);
+  }
+  return {
+    start(t) {
+      if (!t) return this.stop();
+      if (t === token && (child || timer)) return;
+      this.stop();
+      token = t; delay = baseMs; st.restarts = 0; st.lastError = '';
+      run();
+    },
+    stop() {
+      token = '';
+      clearTimeout(timer); timer = null;
+      const c = child; child = null; st.running = false;
+      if (c) { try { c.kill('SIGTERM') } catch (e) { /* allerede stoppet */ } }
+    },
+    status: () => ({ ...st })
+  };
+}
+
+// Koblingen. Alt lagres i <dataDir>/cloud.json (modus 600).
+// env: miljøet (SKJOLD_CLOUD_KEY, SKJOLD_CLOUD_URL …). retryMs/retryMaxMs: ventetid ved 429/5xx (30 s … 30 min).
+function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, log = m => console.log('[Skjold Cloud] ' + m),
+  version = '', port = 7575, retryMs = 30000, retryMaxMs = 30 * 60000, localHost = () => '' } = {}) {
+  const FILE = path.join(dataDir, 'cloud.json');
+  const read = () => { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')) || {} } catch (e) { return {} } };
+  const write = o => { fs.writeFileSync(FILE + '.tmp', JSON.stringify(o, null, 2), { mode: 0o600 }); fs.renameSync(FILE + '.tmp', FILE) };
+  let st = read();
+  if (!st.instance_id) { st.instance_id = newInstanceId(); write(st) }
+  const save = () => write(st);
+
+  const cloudUrl = () => trim(env.SKJOLD_CLOUD_URL || CLOUD_URL);
+  // Nøkkel lagt inn i innstillingene går foran miljøvariabelen.
+  const key = () => st.key || String(env.SKJOLD_CLOUD_KEY || '').trim();
+  const keySource = () => (st.key ? 'admin' : env.SKJOLD_CLOUD_KEY ? 'env' : '');
+  const connected = () => !!(st.pairing && st.pairing.server_id && st.pairing.server_secret);
+  const remoteOn = () => !!(connected() && st.pairing.remote && st.pairing.remote.enabled && st.pairing.remote.url && st.pairing.tunnel_token);
+  const publicUrl = () => (remoteOn() ? trim(st.pairing.remote.url) : '');
+  const syncTunnel = () => tunnel && tunnel.start(remoteOn() ? st.pairing.tunnel_token : '');
+
+  let busy = null, retryTimer = null, attempt = 0, nextRetryAt = 0, state = connected() ? 'koblet' : 'av', lastError = '';
+  if (!connected() && st.failed && st.failed.key === hash(key())) { state = 'ugyldig'; lastError = st.failed.error }
+
+  const localUrls = () => {
+    const out = [], own = String(env.SKJOLD_LOCAL_URL || '').trim(), host = localHost() || lanIp();
+    for (const u of [own, host && 'http://' + host + ':' + port]) if (u && /^https?:\/\//.test(u) && !out.includes(trim(u))) out.push(trim(u));
+    return out;
+  };
+  // Stack har ingen innlogging, så Skjold-adressen (tunnel ut på nett) er AV som standard. Slå den på med
+  // SKJOLD_CLOUD_REMOTE=på bare hvis adressen er beskyttet på annen måte (f.eks. Cloudflare Access).
+  const remoteReq = () => (/^(1|på|pa|ja|true|on)$/i.test(env.SKJOLD_CLOUD_REMOTE || '')
+    ? { name: String(env.SKJOLD_CLOUD_REMOTE_NAME || 'stack').toLowerCase() } : { enabled: false });
+  const name = () => String(env.SKJOLD_CLOUD_NAME || 'Skjold Stack').slice(0, 60);
+
+  async function call(method, p, body, headers = {}) {
+    const h = { accept: 'application/json', ...headers };
+    if (body !== undefined) h['content-type'] = 'application/json';
+    let r;
+    try { r = await fetchImpl(cloudUrl() + p, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) }) }
+    catch (e) { return { status: 0, data: { error: 'network', error_description: 'Fikk ikke kontakt med Skjold Cloud: ' + (e.cause && e.cause.message || e.message) } } }
+    let data = {};
+    try { data = await r.json() } catch (e) { /* tomt svar */ }
+    return { status: r.status, data: data || {} };
+  }
+  const basic = () => ({ authorization: 'Basic ' + Buffer.from(st.pairing.server_id + ':' + st.pairing.server_secret).toString('base64') });
+  const errText = (res, fallback) => (res.data && (res.data.error_description || res.data.error)) || fallback + ' (HTTP ' + res.status + ')';
+
+  function stopRetry() { clearTimeout(retryTimer); retryTimer = null; nextRetryAt = 0 }
+  function scheduleRetry() {
+    const ms = Math.min(retryMs * 2 ** attempt, retryMaxMs);
+    attempt++;
+    stopRetry();
+    nextRetryAt = Date.now() + ms;
+    retryTimer = setTimeout(() => { retryTimer = null; nextRetryAt = 0; pair() }, ms);
+    retryTimer.unref && retryTimer.unref();
+    return ms;
+  }
+
+  // Kobler til med nøkkelen. force: koble på nytt selv om Stack er koblet (ny nøkkel).
+  function pair({ force = false } = {}) {
+    if (busy) return busy;
+    busy = (async () => {
+      const k = key();
+      if (!k) { state = connected() ? 'koblet' : 'av'; return status() }
+      if (connected() && !force) return status();
+      if (st.failed && st.failed.key === hash(k)) { state = 'ugyldig'; lastError = st.failed.error; return status() }
+      state = 'kobler';
+      const res = await call('POST', '/api/cloud/pair/auto', {
+        kind: KIND, name: name(), version, port, upstream: '127.0.0.1',
+        urls: { remote: '', local: localUrls() }, redirect_uris: [], instance_id: st.instance_id, remote: remoteReq()
+      }, { authorization: 'Bearer ' + k });
+      const d = res.data || {};
+      if (res.status === 200 && d.server_id && d.server_secret) {
+        stopRetry(); attempt = 0;
+        const rem = d.remote || {};
+        st.pairing = {
+          server_id: d.server_id, server_secret: d.server_secret, oidc: d.oidc || null,
+          account: d.account ? { sub: d.account.sub || '', email: d.account.email || '', name: d.account.name || '', picture: d.account.picture || '' } : null,
+          remote: rem.enabled ? { enabled: true, hostname: rem.hostname || '', url: trim(rem.url), tunnel_id: rem.tunnel_id || '' } : { enabled: false, error: rem.error || '' },
+          tunnel_token: rem.enabled && rem.tunnel_token ? rem.tunnel_token : '',
+          auto: true, paired_at: Date.now(), cloud_url: cloudUrl()
+        };
+        delete st.failed; delete st.paused;
+        save();
+        state = 'koblet'; lastError = '';
+        log('Koblet til Skjold Cloud' + (st.pairing.account && st.pairing.account.email ? ' som ' + st.pairing.account.email : '') + '.');
+        syncTunnel();
+        return status();
+      }
+      if (res.status === 401) {
+        stopRetry(); attempt = 0;
+        lastError = 'Nøkkelen er ugyldig. Lag en ny koblingsnøkkel i Skjold Cloud og legg den inn.';
+        st.failed = { key: hash(k), error: lastError };
+        save();
+        state = connected() ? 'koblet' : 'ugyldig';
+        log('Kobling avvist (401 invalid_client): nøkkelen er ugyldig. Prøver ikke igjen før nøkkelen er byttet.');
+        return status();
+      }
+      if (res.status === 0 || res.status === 429 || res.status >= 500) {
+        lastError = errText(res, 'Skjold Cloud svarte ikke');
+        const ms = scheduleRetry();
+        state = connected() ? 'koblet' : 'venter';
+        log('Kobling feilet (' + (res.status || 'nettfeil') + '). Prøver igjen om ' + Math.round(ms / 1000) + ' s.');
+        return status();
+      }
+      stopRetry(); attempt = 0;
+      lastError = errText(res, 'Skjold Cloud avviste koblingen');
+      state = connected() ? 'koblet' : 'feil';
+      log('Kobling avvist (HTTP ' + res.status + '): ' + lastError);
+      return status();
+    })().finally(() => { busy = null });
+    return busy;
+  }
+
+  // Oppdaterer navn, versjon og adresser i Skjold Cloud (ved oppstart).
+  async function report() {
+    if (!connected()) return { ok: false };
+    const res = await call('PUT', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id),
+      { name: name(), version, port, upstream: '127.0.0.1', urls: { remote: publicUrl(), local: localUrls() }, redirect_uris: [] }, basic());
+    if (res.status === 401) log('Skjold Cloud kjenner ikke igjen denne serveren lenger. Trykk «Koble fra» og koble til på nytt.');
+    return { ok: res.status === 200, status: res.status };
+  }
+
+  function status() {
+    const p = connected() ? st.pairing : null;
+    return {
+      state, connected: !!p, auto: !!(p && p.auto), cloudUrl: (p && p.cloud_url) || cloudUrl(),
+      hasKey: !!key(), keySource: keySource(), paused: !!st.paused, error: lastError,
+      nextRetryAt: nextRetryAt || 0,
+      account: p && p.account ? { email: p.account.email, name: p.account.name, picture: p.account.picture } : null,
+      remote: p ? { enabled: remoteOn(), url: publicUrl(), hostname: (p.remote && p.remote.hostname) || '', error: (p.remote && p.remote.error) || '' } : null,
+      pairedAt: (p && p.paired_at) || 0,
+      tunnel: tunnel && p ? tunnel.status() : null
+    };
+  }
+
+  return {
+    status, pair, report, publicUrl, connected,
+    instanceId: () => st.instance_id,
+    // Ved oppstart: koblet → start tunnelen og meld fra om adressene. Ellers koble til hvis nøkkelen finnes.
+    start() {
+      if (connected()) { syncTunnel(); report().catch(() => {}); return Promise.resolve(status()) }
+      if (st.paused) return Promise.resolve(status());
+      return pair();
+    },
+    // Ny nøkkel fra innstillingene. Stack beholder den gamle koblingen hvis den nye ikke virker.
+    async setKey(k) {
+      k = String(k || '').trim();
+      if (!KEY_RE.test(k)) return { ok: false, status: 400, error: 'Nøkkelen skal starte med skk_.' };
+      const changed = k !== key();
+      st.key = k; delete st.paused;
+      if (st.failed && st.failed.key !== hash(k)) delete st.failed;
+      save();
+      stopRetry(); attempt = 0;
+      if (connected() && !changed) return { ok: true, status: status() };
+      const s = await pair({ force: true });
+      return { ok: s.state === 'koblet' || s.state === 'venter', status: s };
+    },
+    // Prøv igjen nå (knappen «Koble til»).
+    async connect() {
+      delete st.paused; save();
+      stopRetry(); attempt = 0;
+      return pair();
+    },
+    // Koble fra: fjern serveren i Skjold Cloud (om mulig), stopp tunnelen og slett hemmelighetene.
+    // Stack kobler seg ikke til igjen av seg selv før noen trykker «Koble til» eller legger inn en ny nøkkel.
+    async disconnect() {
+      stopRetry(); attempt = 0;
+      let cloudError = '';
+      if (connected()) {
+        const res = await call('DELETE', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id), undefined, basic());
+        if (![200, 204, 401, 404].includes(res.status)) cloudError = errText(res, 'Skjold Cloud svarte ikke');
+      }
+      delete st.pairing; delete st.key; delete st.failed;
+      st.paused = true;
+      save();
+      tunnel && tunnel.stop();
+      state = 'av'; lastError = '';
+      log('Koblet fra Skjold Cloud.');
+      return { ok: true, cloudError, status: status() };
+    },
+    stop() { stopRetry(); tunnel && tunnel.stop() }
+  };
+}
+
+// Forslag til flis for Skjold Cloud (vises under «finn nye tjenester» når Stack er koblet).
+function cloudTile(cloud) {
+  const s = cloud.status();
+  if (!s.connected) return null;
+  return { key: 'skjold-cloud', name: 'Skjold Cloud', url: s.cloudUrl, icon: '/icons/skjold-cloud.svg', source: 'skjold',
+    where: 'Skjold Cloud' + (s.account && s.account.email ? ' · ' + s.account.email : '') };
+}
+
+// API for innstillingene. Svarene har aldri hemmeligheter i seg.
+//   GET    /api/cloud          status
+//   PUT    /api/cloud/key      {key} – legg inn eller bytt nøkkelen, og koble til
+//   POST   /api/cloud/connect  prøv å koble til nå
+//   DELETE /api/cloud          koble fra
+function createRoutes(cloud) {
+  const send = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)) };
+  const readBody = req => new Promise((resolve, reject) => {
+    const c = []; let n = 0;
+    req.on('data', d => { n += d.length; if (n > 10000) { reject(new Error('for stor')); req.destroy() } else c.push(d) });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(c).toString() || '{}')) } catch (e) { resolve({}) } });
+    req.on('error', reject);
+  });
+  return async function handle(req, res, p) {
+    if (p !== '/api/cloud' && !p.startsWith('/api/cloud/')) return false;
+    if (p === '/api/cloud' && req.method === 'GET') return send(res, 200, cloud.status()), true;
+    // Endringer bare fra Stack selv: andre nettsider skal ikke kunne bytte nøkkelen.
+    const origin = req.headers.origin;
+    if (origin) { let h = ''; try { h = new URL(origin).host } catch (e) { /* ugyldig */ } if (h !== req.headers.host) return send(res, 403, { error: 'Ikke tillatt' }), true }
+    if (p === '/api/cloud' && req.method === 'DELETE') { const r = await cloud.disconnect(); return send(res, 200, r), true }
+    if (p === '/api/cloud/connect' && req.method === 'POST') return send(res, 200, await cloud.connect()), true;
+    if (p === '/api/cloud/key' && req.method === 'PUT') {
+      if (!/^application\/json/i.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Bruk application/json' }), true;
+      let b; try { b = await readBody(req) } catch (e) { return send(res, 413, { error: 'For stor forespørsel' }), true }
+      const r = await cloud.setKey(b.key);
+      if (r.error) return send(res, r.status || 400, { error: r.error }), true;
+      return send(res, 200, r.status), true;
+    }
+    return send(res, 404, { error: 'finnes ikke' }), true;
+  };
+}
+
+module.exports = { createCloud, createTunnel, createRoutes, cloudTile, findBin, lanIp, newInstanceId, KIND, CLOUD_URL };

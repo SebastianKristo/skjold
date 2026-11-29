@@ -1,4 +1,4 @@
-# Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk og Skjold Bilder.
+# Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk, Skjold Bilder og Skjold Stack.
 # Ingen hemmeligheter og ingen publisering – trygt for bidrag utenfra. Utgivelsene ligger i .github/workflows-venter/
 # til overgangen er ferdig (se docs/MIGRERING.md).
 name: Sjekk
@@ -78,6 +78,17 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx expo export --platform web --output-dir dist
+
+  stack:
+    name: Skjold Stack (stack/)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: stack } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --check server.js && node --check cloud.js
+      - run: node --test test/*.test.js
 
   installer:
     name: Installasjonsskriptene (shellcheck)

@@ -5,8 +5,8 @@
 #   bash scripts/hent-fra-gamle-repoer.sh musikk   # bare skjold-klang → musikk/
 #   bash scripts/hent-fra-gamle-repoer.sh skriv    # bare latex-editor → skriv/
 #   bash scripts/hent-fra-gamle-repoer.sh notat    # bare notat-program → notat/
-#   bash scripts/hent-fra-gamle-repoer.sh stack    # bare glass-dash (Skjold Stack) → stack/
 #
+# Skjold Stack (stack/) hentes ikke lenger: skjold er nå kilden, og glass-dash brukes ikke.
 # pult-forsterker havner på toppnivå (pi/, skjold/, docs/ …) og skjold-klang i musikk/. Det som bare finnes her
 # (install/, scripts/, CLAUDE.md, CONTRIBUTING.md, .github/workflows/sjekk.yml, docs/MIGRERING.md) røres ikke.
 # Arbeidsflytene fra de gamle repoene legges i .github/workflows-venter/. Etterpå: se over `git status` og commit.
@@ -54,5 +54,4 @@ hent() {   # hent <repo> <mappe> <gren>
 }
 if [ "$HVA" = begge ] || [ "$HVA" = alle ] || [ "$HVA" = skriv ]; then hent latex-editor skriv main; fi
 if [ "$HVA" = begge ] || [ "$HVA" = alle ] || [ "$HVA" = notat ]; then hent notat-program notat claude/great-heisenberg-06gg9m; fi
-if [ "$HVA" = begge ] || [ "$HVA" = alle ] || [ "$HVA" = stack ]; then hent glass-dash stack main; fi
 git status --short | head -40

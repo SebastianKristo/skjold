@@ -17,6 +17,12 @@ const masked=()=>{const o={};new Set([...DEF,...Object.keys(secrets)]).forEach(n
 const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.json':'application/json','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8'};
 const body=req=>new Promise(r=>{const c=[];req.on('data',d=>c.push(d));req.on('end',()=>r(Buffer.concat(c)))});
 const json=(res,code,o)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(o))};
+// ── Skjold Cloud: automatisk kobling med SKJOLD_CLOUD_KEY (se cloud.js) ──────
+// Hemmelighetene ligger i <data>/cloud.json og sendes aldri til nettleseren.
+const {createCloud,createTunnel,createRoutes,cloudTile}=require('./cloud');
+const cloudLog=m=>console.log('[Skjold Cloud] '+m);
+const cloud=createCloud({dataDir:DATA,version:process.env.STACK_VERSION||'',port:PORT,log:cloudLog,tunnel:createTunnel({log:cloudLog}),localHost:()=>sec('DOCKER_HOST_IP')});
+const cloudApi=createRoutes(cloud);
 // ── Forhåndslasting ──────────────────────────────────────────────────────────
 // Alle GET-kall via proxyen og alle status-pinger huskes (uten secrets, med ${NAVN})
 // og hentes på nytt i bakgrunnen. Nettleseren får alltid siste svar umiddelbart.
@@ -367,7 +373,8 @@ async function discover(res,force,reqHost){
   const[p,d,u,h]=await Promise.all([run(discoverProxmox,'Proxmox'),run(discoverPortainer,'Portainer'),run(discoverUnraid,'Unraid'),run(discoverDockerHosts,'Docker-verter')]);
   // Socket bare hvis Unraid-API-et ikke ga containere (samme nøkler, unngår dobbelt)
   const sk=(!u.skipped&&!u.error)?{items:[],skipped:true}:await run(discoverSocket,'Docker-socket');
-  const seen=new Set(),items=[...p.items,...d.items,...u.items,...h.items,...sk.items].filter(i=>!seen.has(i.key)&&seen.add(i.key));
+  const ct=cloudTile(cloud);   // flis for Skjold Cloud når Stack er koblet
+  const seen=new Set(),items=[...p.items,...d.items,...u.items,...h.items,...sk.items,...(ct?[ct]:[])].filter(i=>!seen.has(i.key)&&seen.add(i.key));
   await Promise.all(items.filter(i=>i.url&&!i.icon).map(async i=>{i.icon=await favicon(i.url)}));
   const v={t:Date.now(),items,errors:[p.error,d.error,u.error,h.error,sk.error].filter(Boolean),
     sources:{proxmox:!p.skipped,portainer:!d.skipped,unraid:!u.skipped||!sk.skipped,docker:!h.skipped}};
@@ -392,9 +399,12 @@ http.createServer(async(req,res)=>{
     if(p==='/api/img')return image(res,url.searchParams.get('url')||'');
     if(p==='/api/discover')return discover(res,url.searchParams.has('fresh'),(req.headers.host||'').replace(/:\d+$/,'').replace(/^\[|\]$/g,''));
     if(p==='/api/health')return json(res,200,{ok:true});
+    if(await cloudApi(req,res,p))return;
     if(p.includes('{{'))return res.writeHead(404).end();   // mal-plassholdere fra før React har rendret
     let f=path.normalize(path.join(PUB,p==='/'?'index.html':decodeURIComponent(p)));
     if(!f.startsWith(PUB)||!fs.existsSync(f)||fs.statSync(f).isDirectory())f=path.join(PUB,'index.html');
     return serveStatic(req,res,f);
   }catch(e){json(res,500,{error:e.message})}
-}).listen(PORT,()=>console.log('Skjold Stack kjører på port '+PORT+', data i '+DATA));
+}).listen(PORT,()=>{console.log('Skjold Stack kjører på port '+PORT+', data i '+DATA);cloud.start().catch(e=>cloudLog('Feil: '+e.message))});
+// Stopp tunnelen når containeren stoppes (node er PID 1 og må svare på SIGTERM selv)
+for(const sig of['SIGTERM','SIGINT'])process.on(sig,()=>{cloud.stop();process.exit(0)});
