@@ -193,6 +193,8 @@ docker compose --profile cloudflare up -d --build   # med Cloudflare Tunnel
 
 ### Oppdatere
 
+Alle stedene følger GitHub og oppdaterer seg selv innen 5 minutter (se [Reserve-servere](docs/reserve-servere.md#oppdatering-alle-stedene-følger-github)). Vil du ha det med en gang:
+
 ```bash
 # Proxmox (CT 104)
 cd /opt/skjold-klang && git pull && docker compose -f docker-compose.proxmox.yml up -d --build

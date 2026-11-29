@@ -104,7 +104,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
   return (
     <Pressable onPress={() => (expanded ? router.back() : openPlayer())} style={s.bar} accessibilityLabel={expanded ? 'Lukk spilleren' : 'Åpne spilleren'}>
       <View style={s.topLine}>
-        <Slider value={progress} onChange={seek} height={3} label="Posisjon i sangen" />
+        <Slider value={progress} onChange={seek} height={5} label="Posisjon i sangen" />
       </View>
 
       <View style={s.left}>
@@ -122,7 +122,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
 
       <View style={s.center}>
         <Pressable onPress={() => openPlayer()} accessibilityRole="button" accessibilityLabel="Åpne spilleren">
-          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={44} rounded={4} />
+          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={54} rounded={6} />
         </Pressable>
         <View style={{ flexShrink: 1, minWidth: 0, maxWidth: 420 }}>
           <Pressable onPress={() => t.albumId && go(`/album/${encodeURIComponent(t.albumId)}`)} accessibilityRole="link">
@@ -183,7 +183,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
 }
 
 const s = StyleSheet.create({
-  bar: { height: 72, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 16, backgroundColor: '#14121A' },
+  bar: { height: 84, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 16, backgroundColor: '#14121A' },
   topLine: { position: 'absolute', left: 0, right: 0, top: -8, height: 16, justifyContent: 'center' },
   left: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   center: { flex: 1.6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, minWidth: 0 },

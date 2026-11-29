@@ -2,7 +2,7 @@ import { DEFAULT_LOGO } from '../logos';
 import { useDictation } from './SearchField';
 import { toast } from '../toast';
 import { select, success, tap, thud } from '../haptics';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { PlayerBar } from './PlayerBar';
@@ -53,6 +53,13 @@ const SIDEBAR_KEY = 'klang.sidebar';
 const SidebarHidden = createContext(false);
 export const useSidebarHidden = () => useContext(SidebarHidden);
 
+/** Om sidemenyen er åpen, også for skjermer utenfor Shell (spilleren på web legger seg ved siden av den). */
+let sidebarOpen = true;
+const sidebarSubs = new Set<() => void>();
+export const useSidebarOpen = () => useSyncExternalStore((cb) => { sidebarSubs.add(cb); return () => { sidebarSubs.delete(cb); }; }, () => sidebarOpen, () => sidebarOpen);
+/** Bredden sidemenyen tar fra venstre kant: kortet (320) pluss mellomrommene. */
+export const SIDEBAR_SPACE = 320 + 8 + 8;
+
 export function Shell({ children }: { children: ReactNode }) {
   const wide = useIsWide();
   const insets = useSafeAreaInsets();
@@ -60,6 +67,10 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     getItem(SIDEBAR_KEY).then((v) => v === 'hidden' && setSidebar(false));
   }, []);
+  useEffect(() => {
+    sidebarOpen = sidebar;
+    sidebarSubs.forEach((f) => f());
+  }, [sidebar]);
   const toggleSidebar = () => {
     setSidebar((open) => {
       setItem(SIDEBAR_KEY, open ? 'hidden' : 'open');
@@ -71,7 +82,7 @@ export function Shell({ children }: { children: ReactNode }) {
     // Web, Mac og iPad (som Spotify): søkefelt øverst, biblioteket i et kort til venstre, innholdet i et kort
     // ved siden av og spillelinja nederst. Statuslinja/vinduslinja tas her, så sidene ikke legger på mer.
     return (
-      <View style={{ flex: 1, backgroundColor: '#07060A', paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
+      <View nativeID="skjold-shell" style={{ flex: 1, backgroundColor: '#07060A', paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
         <SafeAreaInsetsContext.Provider value={{ top: 0, bottom: 0, left: 0, right: 0 }}>
         <TopSearchBar />
         <View style={{ flex: 1, flexDirection: 'row', gap: 8, padding: 8, paddingTop: 0, paddingBottom: 0 }}>
@@ -192,6 +203,7 @@ function TopSearchBar() {
   const [icon, setIcon] = useState(DEFAULT_LOGO);
   const [q, setQ] = useState('');
   const [focus, setFocus] = useState(false);
+  const sidebarOpen = useSidebarOpen();
   useEffect(() => {
     currentIcon().then(setIcon);
   }, []);
@@ -206,14 +218,16 @@ function TopSearchBar() {
   const { listening, dictate } = useDictation(search, undefined, () => toast('Denne nettleseren har ikke talegjenkjenning. Prøv Chrome eller Safari.'));
   return (
     <View style={s.top}>
-      <Pressable onPress={() => router.navigate('/' as never)} style={s.topBrand} accessibilityRole="link" accessibilityLabel={APP_NAME}>
+      {/* Med sidemenyen åpen starter fanene og søket på linje med innholdskortet (SIDEBAR_SPACE fra venstre). */}
+      <Pressable onPress={() => router.navigate('/' as never)} style={[s.topBrand, sidebarOpen && { width: SIDEBAR_SPACE - 16 - 12 }]} accessibilityRole="link" accessibilityLabel={APP_NAME}>
         <SkjoldMark size={24} />
         <T size={21} weight="bold" style={{ letterSpacing: -0.5 }}>{BRAND_WORD}</T>
       </Pressable>
-      <View style={s.topCenter}>
+      <View style={[s.topCenter, sidebarOpen && { justifyContent: 'flex-start' }]}>
         {/* Fanene som en mørk kapsel med den valgte uthevet. */}
         <View style={s.topNav}>
-          {NAV_TABS.map((t) => {
+          {/* Bibliotek ligger i sidemenyen; fanen vises bare når sidemenyen er skjult. */}
+          {NAV_TABS.filter((t) => !(sidebarOpen && t.href === '/library')).map((t) => {
             const on = t.match(path);
             return (
               <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={(st) => [s.topNavItem, on ? s.topNavOn : (st as { hovered?: boolean }).hovered ? s.topNavHover : null]} accessibilityRole="link" accessibilityState={{ selected: on }}>

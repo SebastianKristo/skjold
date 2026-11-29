@@ -6,6 +6,9 @@ import { connect } from 'node:net';
  * Reserven svarer ikke selv: alt som kommer inn (fra Cloudflare-tunnelen på dette stedet eller fra appene)
  * sendes videre til lederen over Tailscale. Strømmer, Range-forespørsler og WebSocket går rett gjennom.
  */
+/** Så lenge en forespørsel venter på at lederen er tilbake (omstart etter oppdatering tar 5–20 s). */
+const WAIT_MS = 25_000;
+
 export function startProxy(opts: { port: number; host: string; target: () => string | null; node: string; log?: (msg: string) => void }): Promise<Server> {
   const fail = (res: import('node:http').ServerResponse, code: number, msg: string) => {
     if (res.headersSent) { res.destroy(); return; }
@@ -13,20 +16,46 @@ export function startProxy(opts: { port: number; host: string; target: () => str
     res.end(JSON.stringify({ error: msg }));
   };
 
+  // Når lederen starter på nytt (oppdatering) eller det byttes leder, venter vi litt i stedet for å svare
+  // med en feil med en gang: forespørselen holdes i opptil WAIT_MS og sendes når lederen svarer igjen.
+  // Bare GET/HEAD prøves på nytt (de har ingen innhold som allerede er lest).
   const server = createServer((req, res) => {
-    const target = opts.target();
-    if (!target) return fail(res, 503, 'Skjold Musikk bytter server akkurat nå. Prøv igjen om noen sekunder.');
-    const url = new URL(req.url ?? '/', target);
-    const headers = { ...req.headers, host: url.host, 'x-forwarded-host': req.headers.host ?? '', 'x-forwarded-for': forwardedFor(req), 'x-skjold-via': opts.node };
-    const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
-    const up = send(url, { method: req.method, headers }, (r) => {
-      res.writeHead(r.statusCode ?? 502, { ...r.headers, 'x-skjold-node': opts.node });
-      r.pipe(res);
-    });
-    up.setTimeout(10 * 60_000, () => up.destroy(new Error('tidsavbrudd')));
-    up.on('error', (err) => { opts.log?.(`videresending feilet: ${err.message}`); fail(res, 502, 'Fikk ikke kontakt med hovedserveren. Prøv igjen om litt.'); });
-    req.pipe(up);
-    res.on('close', () => up.destroy());
+    const started = Date.now();
+    const retryable = req.method === 'GET' || req.method === 'HEAD';
+    let closed = false;
+    res.on('close', () => { closed = true; });
+    const attempt = () => {
+      if (closed) return;
+      const target = opts.target();
+      if (!target) {
+        if (retryable && Date.now() - started < WAIT_MS) { setTimeout(attempt, 500); return; }
+        return fail(res, 503, 'Skjold Musikk bytter server akkurat nå. Prøv igjen om noen sekunder.');
+      }
+      const url = new URL(req.url ?? '/', target);
+      const headers = { ...req.headers, host: url.host, 'x-forwarded-host': req.headers.host ?? '', 'x-forwarded-for': forwardedFor(req), 'x-skjold-via': opts.node };
+      const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+      let answered = false;
+      const up = send(url, { method: req.method, headers }, (r) => {
+        answered = true;
+        res.writeHead(r.statusCode ?? 502, { ...r.headers, 'x-skjold-node': opts.node });
+        r.pipe(res);
+      });
+      // Tomgang (f.eks. en sang på pause) i 10 minutter: lukk forbindelsen.
+      up.setTimeout(10 * 60_000, () => up.destroy(new Error('ingen trafikk på 10 min')));
+      up.on('error', (err) => {
+        if (closed) return;
+        const code = (err as NodeJS.ErrnoException).code;
+        if (!answered && retryable && Date.now() - started < WAIT_MS && (code === 'ECONNREFUSED' || code === 'ECONNRESET' || code === 'EHOSTUNREACH')) {
+          setTimeout(attempt, 1000);
+          return;
+        }
+        if (!/ingen trafikk/.test(err.message)) opts.log?.(`videresending feilet: ${err.message}`);
+        fail(res, 502, 'Fikk ikke kontakt med hovedserveren. Prøv igjen om litt.');
+      });
+      res.on('close', () => up.destroy());
+      if (retryable) up.end(); else req.pipe(up);
+    };
+    attempt();
   });
 
   // WebSocket o.l.: koble rett gjennom til lederen.

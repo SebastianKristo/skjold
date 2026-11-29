@@ -186,6 +186,12 @@ clone_app() { # clone_app CT
   fi
 }
 
+auto_update() { # auto_update CT compose-fil minutt: alle stedene følger GitHub og oppdaterer seg selv
+  in_ct "$1" "cd $APP_DIR && bash deploy/auto-oppdatering.sh installer $2 $3" >/dev/null \
+    && ok "Automatisk oppdatering er på (følger GitHub, hvert 5. min)" \
+    || warn "Fikk ikke slått på automatisk oppdatering i CT $1."
+}
+
 # ── 1) hovedserver ───────────────────────────────────────────────────────────
 setup_home() {
   step "Hovedserver (hjem)"
@@ -210,6 +216,7 @@ setup_home() {
   info "Bygger og starter (et par minutter) …"
   in_ct "$HOME_CT" "cd $APP_DIR && git pull -q; docker compose -f docker-compose.proxmox.yml up -d --build >/dev/null" || die "docker compose feilet."
   wait_cluster "$HOME_CT"
+  auto_update "$HOME_CT" docker-compose.proxmox.yml 0
   echo
   ok "Hjem er satt opp. Adresse for de andre stedene: ${B}$NODE_NAME=$HOME_IP${R}"
 }
@@ -254,6 +261,7 @@ setup_reserve() {
   navidrome_admin "$SKJOLD_CT"
   in_ct "$SKJOLD_CT" "docker restart skjold-klang >/dev/null"
   wait_cluster "$SKJOLD_CT"
+  auto_update "$SKJOLD_CT" docker-compose.reserve.yml 2
   [ -n "${HYTTE_CT:-}" ] && hytte_link
   echo
   ok "Reserven ${B}$NODE_NAME${R} er satt opp ($SKJOLD_IP)."
@@ -380,6 +388,8 @@ update_all() {
       f="docker-compose.proxmox.yml"; in_ct "$c" "[ -f $APP_DIR/.env ] && grep -q '^MUSIC_DIR=' $APP_DIR/.env" && f="docker-compose.reserve.yml"
       info "Skjold Musikk i CT $c ($f) …"
       in_ct "$c" "cd $APP_DIR && git pull -q && docker compose -f $f up -d --build >/dev/null" && ok "CT $c oppdatert"
+      in_ct "$c" "systemctl is-enabled -q skjold-oppdatering.timer" 2>/dev/null || {
+        if [ "$f" = docker-compose.reserve.yml ]; then auto_update "$c" "$f" 2; else auto_update "$c" "$f" 0; fi; }
     fi
     if in_ct "$c" '[ -x /usr/local/bin/update-backup-gui ]' 2>/dev/null; then
       in_ct "$c" '/usr/local/bin/update-backup-gui' >/dev/null && ok "Hytte i CT $c oppdatert"

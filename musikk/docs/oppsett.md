@@ -45,6 +45,11 @@ Senere holder det med `/root/skjold-oppsett.sh`.
 - Navidrome-brukernavn og -passord (samme som hjemme)
 - Tailscale-innlogging (skriptet viser en lenke; eller sett `TS_AUTHKEY=tskey-…` foran kommandoen)
 
+## Oppdateringer
+
+Skriptet slår på automatisk oppdatering på hvert sted: de følger GitHub og er like innen 5 minutter etter
+at du har pushet eller oppdatert ett av dem. Se [reserve-servere.md](reserve-servere.md#oppdatering-alle-stedene-følger-github).
+
 ## Hvis noe går galt
 
 - Alt skriptet gjør, står med ✓ eller ! underveis. En ! forteller hva som er galt og hva du gjør.
