@@ -1,7 +1,9 @@
-// Skjold Cloud: kobling med kode (som TV-innlogging, RFC 8628) og Skjold-adressen via Cloudflare-tunnel.
-// Hemmeligheter (server_secret, tunnel-token, OIDC-nøkkel) lagres i innstillingene og skrives aldri til logg
-// eller til klienten.
+// Skjold Cloud: kobling med kode (som TV-innlogging, RFC 8628), automatisk kobling med nøkkel (SKJOLD_CLOUD_KEY)
+// og Skjold-adressen via Cloudflare-tunnel.
+// Hemmeligheter (koblingsnøkkel, server_secret, tunnel-token, OIDC-nøkkel) lagres i innstillingene og skrives
+// aldri til logg eller til klienten.
 import { spawn as nodeSpawn } from 'node:child_process';
+import { createHash, randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join, delimiter, isAbsolute } from 'node:path';
 import { hostname, networkInterfaces } from 'node:os';
@@ -12,6 +14,14 @@ export const KIND = 'skjold-skriv';
 export const NAME_RE = /^(?!.*--)[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/;
 
 const KEY = 'cloud';
+// Egen lagring for nøkkelen og instance_id, så de overlever «Koble fra».
+const KEY_AUTO = 'cloudAuto';
+// Koblingsnøkkelen fra Skjold Cloud. Vi sjekker bare forstavelsen og at den ikke har mellomrom.
+export const CLOUD_KEY_RE = /^skk_[\x21-\x7e]{4,250}$/;
+const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+const sha = v => createHash('sha256').update(String(v)).digest('hex');
+// Ventetid før neste forsøk ved 429 og 5xx: 30 s, 1 min, 2 min … maks 30 min.
+export const autoDelay = (n, base = 30000) => Math.min(base * 2 ** n, base * 60);
 const trim = u => String(u || '').replace(/\/+$/, '');
 
 // Første IPv4-adresse på nettet (ikke 127.0.0.1). I Docker er dette containerens adresse.
@@ -96,16 +106,22 @@ export function createTunnel({ spawnImpl = nodeSpawn, bin = findBin, log = () =>
 }
 
 // Kobling og fjerntilgang. getSetting/setSetting er innstillingene i SQLite.
-export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch, tunnel, log = () => {}, version = '', pollMs = 0 }) {
+// autoBaseMs brukes bare i tester (kortere ventetid mellom forsøk).
+export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch, tunnel, log = () => {}, version = '', pollMs = 0, autoBaseMs = 30000 }) {
   const issuer = () => trim(cfg.cloudUrl || CLOUD_URL);
   const saved = () => getSetting(db, KEY, {}) || {};
   const save = v => setSetting(db, KEY, v);
+  const autoSaved = () => getSetting(db, KEY_AUTO, {}) || {};
+  const autoSave = v => setSetting(db, KEY_AUTO, { ...autoSaved(), ...v });
   let pair = null, pollTimer = null;
+  // Automatisk kobling: status vises i fanen «Skjold Cloud».
+  let auto = { status: 'off', error: '', nextAt: 0, attempts: 0 }, autoTimer = null, autoRun = null;
 
   const call = async (method, path, body, auth) => {
     const headers = { accept: 'application/json' };
     if (body !== undefined) headers['content-type'] = 'application/json';
-    if (auth) headers.authorization = 'Basic ' + Buffer.from(auth.serverId + ':' + auth.serverSecret).toString('base64');
+    if (typeof auth === 'string') headers.authorization = 'Bearer ' + auth;
+    else if (auth) headers.authorization = 'Basic ' + Buffer.from(auth.serverId + ':' + auth.serverSecret).toString('base64');
     let r;
     try {
       r = await fetchImpl(issuer() + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) });
@@ -142,6 +158,84 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
     return out;
   };
 
+  // Lagrer svaret fra pair/poll eller pair/auto. Samme format for begge.
+  const store = (d, extra = {}) => {
+    const c = applyRemote({
+      serverId: d.server_id, serverSecret: d.server_secret, issuer: issuer(),
+      account: d.account ? { sub: d.account.sub || '', email: d.account.email || '', name: d.account.name || '', picture: d.account.picture || '' } : null,
+      oidc: d.oidc || null, pairedAt: Date.now(), ...extra
+    }, d.remote);
+    save(c);
+    return c;
+  };
+
+  // instance_id: 32 tilfeldige tegn, laget én gang og lagret varig.
+  const instanceId = () => {
+    let id = autoSaved().instanceId;
+    if (!/^[A-Za-z0-9]{32}$/.test(id || '')) {
+      id = Array.from({ length: 32 }, () => ID_CHARS[randomInt(ID_CHARS.length)]).join('');
+      autoSave({ instanceId: id });
+    }
+    return id;
+  };
+  // Miljøvariabelen vinner over nøkkelen i innstillingene.
+  const autoKey = () => cfg.cloudKey ? { key: cfg.cloudKey, source: 'env' } : autoSaved().key ? { key: autoSaved().key, source: 'settings' } : { key: '', source: '' };
+  const stopAuto = () => { clearTimeout(autoTimer); autoTimer = null };
+
+  async function autoConnect() {
+    if (autoRun) return autoRun;
+    autoRun = (async () => {
+      stopAuto();
+      const { key } = autoKey();
+      if (!key) { auto = { status: 'off', error: '', nextAt: 0, attempts: 0 }; return }
+      if (connected()) { auto = { ...auto, status: saved().auto ? 'done' : 'off', error: '', nextAt: 0 }; return }
+      // Avvist nøkkel: ikke prøv igjen før den er byttet.
+      if (autoSaved().invalid === sha(key)) { auto = { status: 'invalid', error: 'Skjold Cloud avviste nøkkelen. Lag en ny nøkkel og legg den inn.', nextAt: 0, attempts: 0 }; return }
+      auto = { ...auto, status: 'connecting', error: '', nextAt: 0 };
+      const res = await call('POST', '/api/cloud/pair/auto', {
+        kind: KIND, name: String(hostname() || 'Skjold Skriv').slice(0, 80), version, port: cfg.port, upstream: '127.0.0.1',
+        urls: { remote: '', local: localUrls() }, redirect_uris: [], instance_id: instanceId()
+      }, key);
+      if (autoKey().key !== key) return; // nøkkelen er byttet imens
+      if (connected()) { auto = { ...auto, status: saved().auto ? 'done' : 'off' }; return } // koblet med kode imens
+      if (res.status === 200 && res.data?.server_id && res.data?.server_secret) {
+        const c = store(res.data, { auto: true });
+        auto = { status: 'done', error: '', nextAt: 0, attempts: 0 };
+        log({ ok: true, txt: 'Koblet automatisk til Skjold Cloud' + (c.account?.email ? ' som ' + c.account.email : '') + '.' });
+        syncTunnel();
+        return;
+      }
+      if (res.status === 401) {
+        autoSave({ invalid: sha(key) });
+        auto = { status: 'invalid', error: 'Skjold Cloud avviste nøkkelen. Lag en ny nøkkel og legg den inn.', nextAt: 0, attempts: 0 };
+        log({ ok: false, txt: 'Automatisk kobling: Skjold Cloud avviste nøkkelen (SKJOLD_CLOUD_KEY). Prøver ikke igjen før nøkkelen er byttet.' });
+        return;
+      }
+      if (res.status === 0 || res.status === 429 || res.status >= 500) {
+        const ms = autoDelay(auto.attempts, autoBaseMs);
+        const why = res.status === 0 ? 'fikk ikke kontakt' : res.status === 429 ? 'for mange forsøk' : 'feil hos Skjold Cloud (HTTP ' + res.status + ')';
+        auto = { status: 'waiting', error: 'Automatisk kobling: ' + why + '.', nextAt: Date.now() + ms, attempts: auto.attempts + 1 };
+        log({ ok: false, txt: 'Automatisk kobling: ' + why + '. Prøver igjen om ' + (ms >= 60000 ? Math.round(ms / 60000) + ' min' : Math.round(ms / 1000) + ' s') + '.' });
+        autoTimer = setTimeout(() => { autoTimer = null; autoConnect() }, ms);
+        autoTimer.unref?.();
+        return;
+      }
+      auto = { status: 'error', error: errText(res, 'Skjold Cloud avviste den automatiske koblingen'), nextAt: 0, attempts: 0 };
+      log({ ok: false, txt: 'Automatisk kobling: ' + auto.error });
+    })().finally(() => { autoRun = null });
+    return autoRun;
+  }
+
+  const autoView = () => {
+    const { key, source } = autoKey();
+    return {
+      source, keySet: !!key, envKey: !!cfg.cloudKey,
+      // Bare de fire siste tegnene vises, så admin ser hvilken nøkkel som er i bruk.
+      keyHint: key ? 'skk_••••' + key.slice(-4) : '',
+      status: auto.status, error: auto.error, nextAt: auto.nextAt
+    };
+  };
+
   function stopPoll() { clearTimeout(pollTimer); pollTimer = null }
   function schedule(ms) {
     stopPoll();
@@ -157,13 +251,8 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
     if (pair !== p) return; // avbrutt eller startet på nytt
     const code = res.data?.error;
     if (res.status === 200 && res.data.server_id && res.data.server_secret) {
-      const d = res.data;
-      const c = applyRemote({
-        serverId: d.server_id, serverSecret: d.server_secret, issuer: issuer(),
-        account: d.account ? { sub: d.account.sub || '', email: d.account.email || '', name: d.account.name || '', picture: d.account.picture || '' } : null,
-        oidc: d.oidc || null, pairedAt: Date.now()
-      }, d.remote);
-      save(c);
+      const c = store(res.data);
+      stopAuto();
       p.status = 'done'; p.deviceCode = '';
       log({ ok: true, txt: 'Koblet til Skjold Cloud' + (c.account?.email ? ' som ' + c.account.email : '') + '.' });
       syncTunnel();
@@ -191,14 +280,30 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
       return {
         connected: connected(), issuer: c.issuer || issuer(), serverId: c.serverId || '', account: c.account || null,
         remote: c.remote ? { enabled: remoteOn(c), hostname: c.remote.hostname || '', url: remoteOn(c) ? c.remote.url : '', error: c.remote.error || '' } : { enabled: false, hostname: '', url: '', error: '' },
-        name: c.name || '', tunnel: tunnel ? tunnel.status() : null, pair: pairView()
+        name: c.name || '', tunnel: tunnel ? tunnel.status() : null, pair: pairView(),
+        // «Koblet automatisk» når koblingen kom fra nøkkelen.
+        autoPaired: connected() && !!c.auto, auto: autoView()
       };
+    },
+    autoConnect,
+    // Admin legger inn (eller fjerner) nøkkelen i fanen. Kobler til straks hvis Skriv ikke er koblet.
+    async setKey(key) {
+      const k = String(key || '').trim();
+      if (k && !CLOUD_KEY_RE.test(k)) return { ok: false, status: 400, error: 'Nøkkelen skal begynne med skk_ og kan ikke ha mellomrom.' };
+      const a = autoSaved();
+      autoSave({ key: k, invalid: k && a.invalid === sha(k) ? a.invalid : '' });
+      // Venter på et forsøk som pågår, så den nye nøkkelen blir prøvd.
+      if (autoRun) await autoRun.catch(() => {});
+      auto = { status: 'off', error: '', nextAt: 0, attempts: 0 };
+      if (k && !cfg.cloudKey) await autoConnect();
+      else if (!k) stopAuto();
+      return { ok: true };
     },
     async startPair({ name, extraUrls } = {}) {
       stopPoll();
       pair = null;
       const res = await call('POST', '/api/cloud/pair/start', {
-        kind: KIND, name: String(name || hostname() || 'Skjold Skriv').slice(0, 80), version, port: cfg.extPort,
+        kind: KIND, name: String(name || hostname() || 'Skjold Skriv').slice(0, 80), version, port: cfg.port,
         urls: { remote: linkUrl(), local: localUrls(extraUrls) }, redirect_uris: []
       });
       if (res.status !== 200 || !res.data.device_code) return { ok: false, status: res.status || 502, error: errText(res, 'Kunne ikke starte koblingen') };
@@ -241,12 +346,13 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
       const c = saved();
       if (!connected()) return { ok: false };
       const res = await call('PUT', '/api/cloud/servers/' + encodeURIComponent(c.serverId), {
-        name: String(name || hostname() || 'Skjold Skriv').slice(0, 80), version, port: cfg.extPort, urls: { remote: linkUrl(), local: localUrls() }
+        name: String(name || hostname() || 'Skjold Skriv').slice(0, 80), version, port: cfg.port, urls: { remote: linkUrl(), local: localUrls() }
       }, c);
       return { ok: res.status === 200, status: res.status };
     },
     async disconnect() {
-      stopPoll(); pair = null;
+      stopPoll(); stopAuto(); pair = null;
+      auto = { status: 'off', error: '', nextAt: 0, attempts: 0 };
       const c = saved();
       let cloudError = '';
       if (c.serverId && c.serverSecret) {
@@ -259,7 +365,8 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
       log({ ok: true, txt: 'Koblet fra Skjold Cloud.' });
       return { ok: true, cloudError };
     },
-    start() { syncTunnel() },
-    stop() { stopPoll(); tunnel?.stop() }
+    // Ved oppstart: start tunnelen, og koble til automatisk hvis nøkkelen er satt og Skriv ikke er koblet.
+    start() { syncTunnel(); return autoConnect() },
+    stop() { stopPoll(); stopAuto(); tunnel?.stop() }
   };
 }

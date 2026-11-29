@@ -6,16 +6,66 @@ import path from 'node:path';
 const rid = () => crypto.randomBytes(5).toString('base64url');
 const KEEP = ['parent', 'fav', 'private', 'trashed'];   // eierens egne felt som ikke overskrives av andre
 
-export function createCollab({ db, send, readJson, audit, isAdmin, settings, saveWs, workspace, FILES, cors, hash }) {
+export function createCollab({ db, send, readJson, audit, isAdmin, settings, saveWs, workspace, FILES, cors, hash, skjold, publicBase }) {
   const userByEmail = async email => (await db.query('SELECT id, email FROM users WHERE email=$1', [String(email || '').toLowerCase().trim()])).rows[0];
 
   // ---------- SSO (OIDC authorization code) ----------
-  const pending = new Map();   // state -> { verifier, nonce, token?, email?, error?, at }
+  // To leverandører: egen OIDC (Authentik, Keycloak …) og «Logg inn med Skjold» fra Skjold Cloud-koblingen.
+  const pending = new Map();   // state -> { provider, redirect, verifier, nonce, token?, email?, error?, at }
   setInterval(() => { for (const [k, v] of pending) if (Date.now() - v.at > 10 * 60000) pending.delete(k); }, 60000).unref();
   const ssoOn = () => !!(settings.oidc_issuer && settings.oidc_client_id);
-  const discovery = async () => (await fetch(settings.oidc_issuer.replace(/\/$/, '') + '/.well-known/openid-configuration', { signal: AbortSignal.timeout(8000) })).json();
-  const publicBase = req => settings.public_url?.replace(/\/$/, '') || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
-  const html = (res, code, msg) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Skjold Notat</title><body style="font:16px Sora,-apple-system,system-ui,sans-serif;background:#0b0b0c;color:#f2f2ee;display:grid;place-items:center;height:100vh;margin:0;text-align:center"><div><div style="font-size:40px">${code === 200 ? '✓' : '⚠️'}</div><p>${msg}</p></div><script>setTimeout(()=>window.close(),1500)</script>`); };
+  const requestBase = req => `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
+  const ssoBase = req => settings.public_url?.replace(/\/$/, '') || requestBase(req);
+  const providers = {
+    sso: () => ssoOn() ? { issuer: settings.oidc_issuer, client_id: settings.oidc_client_id, client_secret: settings.oidc_client_secret, label: settings.oidc_name || 'SSO',
+      callback: '/api/sso/callback', base: ssoBase, audit: 'login_sso', mayCreate: async () => settings.oidc_auto_create === 'true' } : null,
+    skjold: () => { const o = skjold?.oidc(); return o ? { issuer: o.issuer, client_id: o.client_id, client_secret: o.client_secret, label: 'Skjold',
+      callback: '/api/auth/skjold/callback', base: req => skjold.publicUrl() || (publicBase ? publicBase(req) : ssoBase(req)), audit: 'login_skjold',
+      mayCreate: email => skjold.isMember(email) } : null; }
+  };
+  const discovery = async issuer => (await fetch(issuer.replace(/\/$/, '') + '/.well-known/openid-configuration', { signal: AbortSignal.timeout(8000) })).json();
+  const html = (res, code, msg) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Skjold Notat</title><body style="font:16px Sora,-apple-system,system-ui,sans-serif;background:#0b0b0c;color:#f2f2ee;display:grid;place-items:center;height:100vh;margin:0;text-align:center"><div><div style="font-size:40px">${code === 200 ? '✓' : '⚠️'}</div><p>${String(msg).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</p></div><script>setTimeout(()=>window.close(),1500)</script>`); };
+
+  const ssoStart = name => async (req, res) => {
+    const p = providers[name]();
+    if (!p) return html(res, 400, name === 'skjold' ? 'Skjold-innlogging er ikke slått på. Koble Notat til Skjold Cloud først.' : 'SSO er ikke satt opp på serveren.');
+    const state = new URL(req.url, 'http://x').searchParams.get('state');
+    if (!/^[\w-]{16,}$/.test(state || '')) return html(res, 400, 'Ugyldig forespørsel.');
+    try {
+      const d = await discovery(p.issuer), verifier = crypto.randomBytes(32).toString('base64url'), nonce = rid(), redirect = p.base(req) + p.callback;
+      pending.set(state, { provider: name, redirect, verifier, nonce, at: Date.now() });
+      const u = new URL(d.authorization_endpoint);
+      Object.entries({ response_type: 'code', client_id: p.client_id, redirect_uri: redirect, scope: 'openid email profile', state, nonce,
+        code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }).forEach(([k, v]) => u.searchParams.set(k, v));
+      res.writeHead(302, { Location: u.toString() }); res.end();
+    } catch { html(res, 502, 'Fikk ikke kontakt med innloggingstjenesten.'); }
+  };
+  const ssoCallback = name => async (req, res) => {
+    const q = new URL(req.url, 'http://x').searchParams, state = q.get('state'), p = pending.get(state), prov = providers[name]();
+    if (!p || p.provider !== name) return html(res, 400, 'Innloggingen har utløpt. Prøv igjen fra appen.');
+    if (!prov) { p.error = 'Innloggingen er ikke lenger slått på'; return html(res, 400, p.error); }
+    if (q.get('error')) { p.error = q.get('error_description') || q.get('error'); return html(res, 400, 'Innloggingen ble avbrutt.'); }
+    try {
+      const d = await discovery(prov.issuer);
+      const tr = await fetch(d.token_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: p.redirect, client_id: prov.client_id, client_secret: prov.client_secret, code_verifier: p.verifier }) });
+      const tok = await tr.json(); if (!tr.ok) throw new Error(tok.error_description || tok.error || 'tokenfeil');
+      let claims = JSON.parse(Buffer.from(tok.id_token.split('.')[1], 'base64url').toString());
+      if (claims.nonce !== p.nonce || claims.aud !== prov.client_id && !(Array.isArray(claims.aud) && claims.aud.includes(prov.client_id))) throw new Error('Ugyldig ID-token');
+      if (!claims.email && d.userinfo_endpoint) claims = { ...claims, ...(await (await fetch(d.userinfo_endpoint, { headers: { Authorization: `Bearer ${tok.access_token}` } })).json()) };
+      if (!claims.email) throw new Error('Innloggingstjenesten sendte ingen e-post');
+      // Kontoen kobles til en eksisterende bruker med samme e-post.
+      let u = await userByEmail(claims.email);
+      if (!u) {
+        if (!(await prov.mayCreate(claims.email))) throw new Error('Ingen konto for ' + claims.email);
+        u = (await db.query('INSERT INTO users(email, pw_hash, role) VALUES ($1,$2,$3) ON CONFLICT (email) DO UPDATE SET email=excluded.email RETURNING id, email', [claims.email.toLowerCase().trim(), hash(crypto.randomBytes(24).toString('hex')), 'member'])).rows[0];
+      }
+      if (name === 'skjold') await db.query('UPDATE users SET skjold_sub=$2, name=coalesce($3, name), picture=coalesce($4, picture) WHERE id=$1', [u.id, claims.sub || null, claims.name || null, claims.picture || null]);
+      const token = crypto.randomBytes(32).toString('hex');
+      await db.query('INSERT INTO sessions(token, user_id, user_agent) VALUES ($1,$2,$3)', [token, u.id, prov.label + ' · ' + String(req.headers['user-agent'] || '').slice(0, 180)]);
+      Object.assign(p, { token, email: u.email }); audit(u.id, prov.audit, prov.label);
+      html(res, 200, 'Du er logget inn. Gå tilbake til Skjold Notat.');
+    } catch (e) { p.error = e.message; html(res, 400, e.message); }
+  };
 
   // ---------- Notion-API ----------
   const NOTION = 'https://api.notion.com/v1';
@@ -79,16 +129,16 @@ export function createCollab({ db, send, readJson, audit, isAdmin, settings, sav
     },
     'POST /api/shares/list': async (req, res, uid) => {
       const { pageId } = await readJson(req);
-      send(res, 200, (await db.query('SELECT s.member_id, u.email, s.role FROM shares s JOIN users u ON u.id=s.member_id WHERE owner_id=$1 AND page_id=$2 ORDER BY u.email', [uid, pageId])).rows);
+      send(res, 200, (await db.query('SELECT s.member_id, u.email, u.name, u.picture, s.role FROM shares s JOIN users u ON u.id=s.member_id WHERE owner_id=$1 AND page_id=$2 ORDER BY u.email', [uid, pageId])).rows);
     },
     'POST /api/shares/remove': async (req, res, uid) => {
       const { pageId, memberId } = await readJson(req);
       await db.query('DELETE FROM shares WHERE owner_id=$1 AND page_id=$2 AND member_id=$3', [uid, pageId, memberId]); send(res, 200, { ok: true });
     },
     'GET /api/shared': async (req, res, uid) => {
-      const rows = (await db.query('SELECT s.owner_id, s.page_id, s.role, s.created_at, u.email FROM shares s JOIN users u ON u.id=s.owner_id WHERE member_id=$1 ORDER BY s.created_at DESC', [uid])).rows;
+      const rows = (await db.query('SELECT s.owner_id, s.page_id, s.role, s.created_at, u.email, u.name, u.picture FROM shares s JOIN users u ON u.id=s.owner_id WHERE member_id=$1 ORDER BY s.created_at DESC', [uid])).rows;
       const out = [];
-      for (const r of rows) { const p = (await workspace(r.owner_id)).pages?.[r.page_id]; if (p && !p.trashed) out.push({ ownerId: r.owner_id, owner: r.email, pageId: r.page_id, role: r.role, since: r.created_at, page: p }); }
+      for (const r of rows) { const p = (await workspace(r.owner_id)).pages?.[r.page_id]; if (p && !p.trashed) out.push({ ownerId: r.owner_id, owner: r.email, ownerName: r.name, ownerPicture: r.picture, pageId: r.page_id, role: r.role, since: r.created_at, page: p }); }
       send(res, 200, out);
     },
     'POST /api/shared/save': async (req, res, uid) => {
@@ -103,43 +153,11 @@ export function createCollab({ db, send, readJson, audit, isAdmin, settings, sav
     },
 
     // ----- SSO -----
-    'GET /api/sso/config': async (req, res) => send(res, 200, { enabled: ssoOn(), name: settings.oidc_name || 'SSO' }),
-    'GET /api/sso/start': async (req, res) => {
-      if (!ssoOn()) return html(res, 400, 'SSO er ikke satt opp på serveren.');
-      const state = new URL(req.url, 'http://x').searchParams.get('state');
-      if (!/^[\w-]{16,}$/.test(state || '')) return html(res, 400, 'Ugyldig forespørsel.');
-      try {
-        const d = await discovery(), verifier = crypto.randomBytes(32).toString('base64url'), nonce = rid();
-        pending.set(state, { verifier, nonce, at: Date.now() });
-        const u = new URL(d.authorization_endpoint);
-        Object.entries({ response_type: 'code', client_id: settings.oidc_client_id, redirect_uri: publicBase(req) + '/api/sso/callback', scope: 'openid email profile', state, nonce,
-          code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }).forEach(([k, v]) => u.searchParams.set(k, v));
-        res.writeHead(302, { Location: u.toString() }); res.end();
-      } catch { html(res, 502, 'Fikk ikke kontakt med SSO-leverandøren.'); }
-    },
-    'GET /api/sso/callback': async (req, res) => {
-      const q = new URL(req.url, 'http://x').searchParams, state = q.get('state'), p = pending.get(state);
-      if (!p) return html(res, 400, 'Innloggingen har utløpt. Prøv igjen fra appen.');
-      if (q.get('error')) { p.error = q.get('error_description') || q.get('error'); return html(res, 400, 'Innloggingen ble avbrutt.'); }
-      try {
-        const d = await discovery();
-        const tr = await fetch(d.token_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: publicBase(req) + '/api/sso/callback', client_id: settings.oidc_client_id, client_secret: settings.oidc_client_secret, code_verifier: p.verifier }) });
-        const tok = await tr.json(); if (!tr.ok) throw new Error(tok.error_description || tok.error || 'tokenfeil');
-        let claims = JSON.parse(Buffer.from(tok.id_token.split('.')[1], 'base64url').toString());
-        if (claims.nonce !== p.nonce || claims.aud !== settings.oidc_client_id && !(Array.isArray(claims.aud) && claims.aud.includes(settings.oidc_client_id))) throw new Error('Ugyldig ID-token');
-        if (!claims.email && d.userinfo_endpoint) claims = { ...claims, ...(await (await fetch(d.userinfo_endpoint, { headers: { Authorization: `Bearer ${tok.access_token}` } })).json()) };
-        if (!claims.email) throw new Error('SSO-leverandøren sendte ingen e-post');
-        let u = await userByEmail(claims.email);
-        if (!u) {
-          if (settings.oidc_auto_create !== 'true') throw new Error('Ingen konto for ' + claims.email);
-          u = (await db.query('INSERT INTO users(email, pw_hash, role) VALUES ($1,$2,$3) RETURNING id, email', [claims.email.toLowerCase(), hash(crypto.randomBytes(24).toString('hex')), 'member'])).rows[0];
-        }
-        const token = crypto.randomBytes(32).toString('hex');
-        await db.query('INSERT INTO sessions(token, user_id, user_agent) VALUES ($1,$2,$3)', [token, u.id, 'SSO · ' + String(req.headers['user-agent'] || '').slice(0, 180)]);
-        Object.assign(p, { token, email: u.email }); audit(u.id, 'login_sso', settings.oidc_name || 'SSO');
-        html(res, 200, 'Du er logget inn. Gå tilbake til Skjold Notat.');
-      } catch (e) { p.error = e.message; html(res, 400, e.message); }
-    },
+    'GET /api/sso/config': async (req, res) => send(res, 200, { enabled: ssoOn(), name: settings.oidc_name || 'SSO', skjold: !!providers.skjold() }),
+    'GET /api/sso/start': ssoStart('sso'),
+    'GET /api/sso/callback': ssoCallback('sso'),
+    'GET /api/auth/skjold/start': ssoStart('skjold'),
+    'GET /api/auth/skjold/callback': ssoCallback('skjold'),
     'GET /api/sso/poll': async (req, res) => {
       const state = new URL(req.url, 'http://x').searchParams.get('state'), p = pending.get(state);
       if (!p) return send(res, 404, { error: 'Utløpt' });
@@ -168,5 +186,5 @@ export function createCollab({ db, send, readJson, audit, isAdmin, settings, sav
       } catch (e) { send(res, e.code || 502, { error: e.message }); }
     }
   };
-  return { routes, publicKeys: ['GET /api/sso/config', 'GET /api/sso/start', 'GET /api/sso/callback', 'GET /api/sso/poll'] };
+  return { routes, publicKeys: ['GET /api/sso/config', 'GET /api/sso/start', 'GET /api/sso/callback', 'GET /api/sso/poll', 'GET /api/auth/skjold/start', 'GET /api/auth/skjold/callback'] };
 }

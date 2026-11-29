@@ -6,7 +6,8 @@ import type { SourceConfig } from '../types.js';
 import { HEADER, sign, verify } from './auth.js';
 import { packBundle, unpackBundle, type BundleHeader } from './bundle.js';
 import type { ClusterConfig } from './config.js';
-import { NdClient, type NdConn, type NdState } from './navidrome.js';
+import { NdClient, buildAliases, type NdCatalog, type NdConn, type NdState } from './navidrome.js';
+import { saveAliases } from '../aliases.js';
 import { startProxy } from './proxy.js';
 
 export type Role = 'standby' | 'leader' | 'stepping-down';
@@ -107,6 +108,9 @@ export class ClusterAgent {
   private following: string | null = null;
   private bundleCache: { version: string; data: Buffer; at: number } | null = null;
   private ndExport: { at: number; state: NdState } | null = null;
+  private ndCatalog: { at: number; list: NdCatalog } | null = null;
+  private aliasSig = '';
+  private aliasRun = false;
   private ndApply: { at: number; result: string | null; running: boolean } = { at: 0, result: null, running: false };
   private hytte: { at: number; data: unknown } = { at: 0, data: null };
   private logBuf: { at: number; msg: string }[] = [];
@@ -249,9 +253,13 @@ export class ClusterAgent {
     }
 
     // Ingen leder synlig.
+    const reachable = seen.length + 1;
+    if (this.leaderMissingSince == null) {
+      const quorumNow = reachable > this.cfg.peers.length / 2;
+      this.log(`${this.following ?? 'lederen'} svarer ikke – tar over om ${Math.round((quorumNow ? this.t.failoverMs : this.t.aloneMs) / 1000)} s hvis den ikke kommer tilbake${quorumNow ? '' : ' (ingen andre steder svarer, så det ventes lenger)'}`);
+    }
     this.following = null;
     this.leaderMissingSince ??= now;
-    const reachable = seen.length + 1;
     // Et sted uten data (verken egen database eller kopi) skal aldri ta over: da ville alt blitt borte.
     // Unntak: helt ny klynge – det første stedet i lista starter med en tom database når ingen har data.
     const fresh = this.cfg.peers[0]!.name === this.cfg.node && !seen.some((x) => x.hasData);
@@ -292,6 +300,7 @@ export class ClusterAgent {
       renameSync(`${this.bundleFile()}.tmp`, this.bundleFile());
       this.p.replica = { leader: header.leader, epoch: header.epoch, version: String(header.version), at: Date.now() };
       this.save();
+      void this.updateAliases();
     } catch (e) {
       this.log(`fikk ikke hentet kopi fra ${from}: ${(e as Error).message}`);
     }
@@ -313,7 +322,8 @@ export class ClusterAgent {
     // Kildene her lagres for seg (de er lokale for hvert sted og blir ikke med til de andre).
     this.saveLocalSources(this.leader.db.listSources());
     const nav = await this.exportNavidrome();
-    const data = packBundle({ leader: this.cfg.node, epoch: this.p.epoch, version, createdAt: Date.now(), navidrome: nav ?? undefined }, files);
+    const catalog = await this.exportCatalog();
+    const data = packBundle({ leader: this.cfg.node, epoch: this.p.epoch, version, createdAt: Date.now(), navidrome: nav ?? undefined, catalog: catalog ?? undefined }, files);
     this.bundleCache = { version, data, at: Date.now() };
     return data;
   }
@@ -327,6 +337,48 @@ export class ClusterAgent {
   private localNavidrome(): NdConn | null {
     const s = this.localSources()?.find((x) => x.kind === 'navidrome' && x.enabled);
     return s && s.username && s.password ? { url: s.url, username: s.username, password: s.password } : null;
+  }
+
+  /** Alle sangene i Navidrome her (bufres i 10 min; tar noen sekunder med mange tusen sanger). */
+  private async exportCatalog(): Promise<NdCatalog | null> {
+    if (this.ndCatalog && Date.now() - this.ndCatalog.at < 10 * 60_000) return this.ndCatalog.list;
+    const c = this.localNavidrome();
+    if (!c) return null;
+    try {
+      const list = await new NdClient(c, this.fetchFn).catalog();
+      this.ndCatalog = { at: Date.now(), list };
+      return list;
+    } catch (e) {
+      this.log(`Navidrome-katalog feilet: ${(e as Error).message}`);
+      return this.ndCatalog?.list ?? null;
+    }
+  }
+
+  /**
+   * Lag oversettelsen «id hos lederen → id her» fra katalogen i siste pakke. Kjøres på reserven når en ny
+   * katalog kommer, og rett etter overtakelse, så lagrede lister og avspillinger peker på sangene her.
+   */
+  private async updateAliases(force = false, buf?: Buffer): Promise<void> {
+    const c = this.localNavidrome();
+    if (!c || (!buf && !existsSync(this.bundleFile())) || this.aliasRun) return;
+    let cat: NdCatalog | undefined; let from = '';
+    try { const h = unpackBundle(buf ?? readFileSync(this.bundleFile())).header; cat = h.catalog as NdCatalog | undefined; from = h.leader; } catch { return; }
+    if (!cat?.length) return;
+    const sig = `${from}:${cat.length}:${cat[0]?.[0]}:${cat[cat.length - 1]?.[0]}`;
+    if (!force && sig === this.aliasSig) return;
+    this.aliasRun = true;
+    try {
+      const local = await new NdClient(c, this.fetchFn).allSongs();
+      const add = buildAliases(cat, local);
+      saveAliases(this.o.dataDir, add);
+      this.aliasSig = sig;
+      const n = Object.keys(add).length;
+      this.log(n ? `id-er fra ${from}: ${n} oversatt til Navidrome her` : `id-er fra ${from}: like som her`);
+    } catch (e) {
+      this.log(`id-oversetting feilet: ${(e as Error).message}`);
+    } finally {
+      this.aliasRun = false;
+    }
   }
 
   private async exportNavidrome(): Promise<NdState | null> {
@@ -349,6 +401,7 @@ export class ClusterAgent {
     if (!c || !existsSync(this.bundleFile())) return;
     let nav: NdState | undefined;
     try { nav = unpackBundle(readFileSync(this.bundleFile())).header.navidrome as NdState | undefined; } catch { return; }
+    void this.updateAliases();
     if (!nav) return;
     this.ndApply = { at: Date.now(), result: this.ndApply.result, running: true };
     void new NdClient(c, this.fetchFn).apply(nav)
@@ -406,6 +459,7 @@ export class ClusterAgent {
       this.following = null;
       this.leaderMissingSince = null;
       this.saveLocalSources(this.leader.db.listSources());
+      if (buf) void this.updateAliases(true, buf);
       this.log(`er nå leder (epoke ${epoch})`);
       // Spillelister og favoritter fra forrige leder inn i Navidrome her.
       if (buf) this.maybeApplyNavidrome(true);

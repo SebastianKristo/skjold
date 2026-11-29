@@ -29,6 +29,19 @@ kontoene, hjemmene og koblingene.
 2. Lag et **hjem**, og koble Skjold-enhetene fra appen (Innstillinger → Skjold-hjem).
 3. Åpne **Cloud**, og legg til tjenestene: koble med kode, eller legg inn adressen selv.
 
+## Koble alt automatisk
+
+Du slipper å koble hver tjeneste for seg. Lag **én koblingsnøkkel**, så kobler Musikk, Media, Bilder, Skriv, Notat og
+Stack seg til av seg selv når de starter, med «Logg inn med Skjold», flis i Cloud og egen Skjold-adresse.
+
+1. Gå til [hjem.skjold-lab.com/cloud](https://hjem.skjold-lab.com/cloud) → **Koble servere automatisk** → **Lag nøkkel**,
+   og kopier den (den vises bare én gang).
+2. Legg den inn **ett sted per oppsett**:
+   - **Unraid:** feltet **Skjold Cloud-nøkkel** i hver Skjold-container → **Apply**.
+   - **Docker / Portainer:** `SKJOLD_CLOUD_KEY=skk_…` i `.env` for stackene → `docker compose up -d`.
+   - **Proxmox:** menyen spør etter nøkkelen og legger den inn overalt.
+3. Ferdig. Tjenestene dukker opp i Skjold Cloud i løpet av et minutt. Nøkkelen kan trekkes tilbake i samme kort.
+
 ## For tjenester
 
 Alle Skjold-tjenestene kan bruke Skjold Cloud. Vil du koble til din egen tjeneste:

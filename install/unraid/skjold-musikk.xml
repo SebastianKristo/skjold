@@ -14,6 +14,7 @@
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-musikk.png</Icon>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <Config Name="Web-port" Target="4747" Default="4747" Mode="tcp" Description="Porten appene og nettleseren bruker." Type="Port" Display="always" Required="true" Mask="false">4747</Config>
+  <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Koble til Skjold Cloud av seg selv: lag nøkkelen på hjem.skjold-lab.com/cloud → «Koble servere automatisk», og lim den inn her. Samme nøkkel i alle Skjold-containerne." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/skjold/musikk" Mode="rw" Description="Database, innstillinger og mellomlager." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold/musikk</Config>
   <Config Name="Admin-bruker" Target="KLANG_ADMIN_USER" Default="admin" Mode="" Description="Brukernavnet du logger inn med første gang." Type="Variable" Display="always" Required="true" Mask="false">admin</Config>
   <Config Name="Admin-passord" Target="KLANG_PASSWORD" Default="" Mode="" Description="Passordet til admin. Bruk noe langt og tilfeldig." Type="Variable" Display="always" Required="true" Mask="true"></Config>

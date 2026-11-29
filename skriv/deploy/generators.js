@@ -116,6 +116,8 @@ export function unraidXml(c) {
     // Unraid bruker 443 selv, så standarden er 8443. Porten er valgfri: Skjold Cloud trenger den ikke.
     cfg('HTTPS-port', '8443', '8443', 'Valgfri. Brukes bare med Let’s Encrypt via DuckDNS. Ikke bruk 443, den bruker Unraid selv.', { type: 'Port', mode: 'tcp', display: 'advanced' }),
     cfg('Appdata', '/data', p.appdata, 'Dokumenter, figurer, database og lokale backuper', { type: 'Path', mode: 'rw', def: '/mnt/user/appdata/kobling', req: 1 }),
+    // Koblingsnøkkelen fra Skjold Cloud. Står alltid tom i malen; eieren limer den inn i Unraid.
+    cfg('Skjold Cloud-nøkkel', 'SKJOLD_CLOUD_KEY', '', 'Valgfri. Koblingsnøkkel (skk_…) fra Skjold Cloud. Da kobler Skriv seg til av seg selv og får Skjold-adressen.', { def: '', mask: 1 }),
     cfg('Offentlig adresse', 'KOBLING_PUBLIC_URL', ev.KOBLING_PUBLIC_URL, 'Adressen brukerne kobler til', { def: '' }),
     cfg('DuckDNS aktiv', 'DUCKDNS_ENABLED', ev.DUCKDNS_ENABLED, 'true eller false', { def: 'false' }),
     cfg('DuckDNS subdomene', 'DUCKDNS_SUBDOMAIN', ev.DUCKDNS_SUBDOMAIN, 'Uten .duckdns.org', { def: '' }),

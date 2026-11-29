@@ -41,6 +41,25 @@ Alt annet gjøres i appen under **Innstillinger** (profilknappen / ⚙️). Før
 - **SSO:** OpenID Connect (Authentik, Keycloak, Google …) under Innstillinger → Sikkerhet. Redirect-adresse: `<server>/api/sso/callback`.
 - **Appikon:** Skjold-merket i Mørk, Lys eller Gull på hjemskjermen (iOS/Android) og i Dock (Mac).
 
+### Skjold Cloud
+
+Notat kan koble seg til Skjold Cloud av seg selv. Lag en koblingsnøkkel (`skk_…`) i Skjold Cloud og sett den i `server/.env`,
+eller lim den inn i appen under **Innstillinger → Skjold Cloud** (bare administrator).
+
+| Variabel | Hva |
+|---|---|
+| `SKJOLD_CLOUD_KEY` | Koblingsnøkkelen. Er den satt og Notat ikke koblet, kobler API-et seg til ved oppstart. |
+| `SKJOLD_CLOUD_UPSTREAM` | Containeren tunnelen sender trafikken til (web-appen med Caddy, port 80). Standard er `skjold-notat` (navnet i Skjold-stacken). `server/docker-compose.yml` setter `caddy`. |
+| `SKJOLD_CLOUD_URL` | Adressen til Skjold Cloud. Standard er `https://hjem.skjold-lab.com`. |
+
+- Svaret (server-id, hemmeligheter, tunnel-token) lagres kryptert med `MARG_SECRET` i `settings`-tabellen. Det sendes aldri til nettleseren.
+- `cloudflared` ligger i API-imaget og starter når Skjold Cloud gir et tunnel-token. Skjold-adressen brukes da i publiserte lenker.
+- **Logg inn med Skjold** slås på når koblingen gir OIDC. Redirect-adressen er `<adresse>/api/auth/skjold/callback`. Kontoer kobles på e-post.
+- Medlemmene i Skjold Cloud synkes til **Personer** ved oppstart og hver time. Nye medlemmer får konto.
+- Er nøkkelen ugyldig, vises det i appen, og Notat prøver ikke igjen før nøkkelen er byttet. **Koble fra** stopper tunnelen; nøkkelen i miljøet brukes ikke igjen før en ny nøkkel legges inn i appen.
+
+Testene for serveren kjøres med `cd server && npm install && npm test`.
+
 Vil du heller kjøre Ollama i Docker: `docker compose --profile ollama up -d` og bruk `http://ollama:11434` i innstillingene.
 
 ## Navn, logo og farger

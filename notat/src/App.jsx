@@ -11,6 +11,7 @@ import SettingsView from './SettingsView.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
 import { AppIcon } from './appicons.jsx';
 import { applyNativeIcon } from './nativeIcon.js';
+import { PersonAvatar, loadPeople } from './Avatar.jsx';
 
 const KEY = 'marg:v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
@@ -105,12 +106,13 @@ export default function App() {
   const tt = useRef(); const msgRef = useRef();
   const sync = useSync(data, setData);
   configureApi(data.server, sync.authHeader);
+  useEffect(() => { loadPeople(true); }, [sync.auth.token, data.server]);   // navn og profilbilder for personene på serveren
   useEffect(() => {
     if (!sync.auth.token) { setSharedMap(null); return; }
     const load = () => api('/api/shared').then(list => {
       setSharedMap(m => Object.fromEntries(list.map(x => { const id = `s:${x.ownerId}:${x.pageId}`, mine = m?.[id];
         // ikke overskriv en side du holder på å redigere
-        return [id, mine && Date.now() - (mine.t || 0) < 5000 ? mine : { ...x.page, parent: undefined, fav: undefined, trashed: undefined, locked: x.role === 'read' || x.page.locked, shared: { ownerId: x.ownerId, pageId: x.pageId, owner: x.owner, role: x.role } }]; })));
+        return [id, mine && Date.now() - (mine.t || 0) < 5000 ? mine : { ...x.page, parent: undefined, fav: undefined, trashed: undefined, locked: x.role === 'read' || x.page.locked, shared: { ownerId: x.ownerId, pageId: x.pageId, owner: x.owner, ownerName: x.ownerName, ownerPicture: x.ownerPicture, role: x.role } }]; })));
       let seen = []; try { seen = JSON.parse(localStorage.getItem('marg:sharedSeen') || '[]'); } catch {}
       const fresh = list.filter(x => !seen.includes(`${x.ownerId}:${x.pageId}`));
       if (fresh.length && seen.length + fresh.length > fresh.length) fresh.forEach(x => addInbox({ a: x.owner[0].toUpperCase(), c: '#7a5cc7', who: x.owner, t: `delte «${x.page.title || 'Uten tittel'}» med deg`, page: 'Delt med meg', id: `s:${x.ownerId}:${x.pageId}` }));
@@ -309,6 +311,7 @@ export default function App() {
               onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenaming(null); }}
               style={{ flex: 1, minWidth: 0, height: 22, border: 0, borderRadius: 4, background: 'var(--s4)', color: 'var(--text)', font: 'inherit', fontSize: 14, padding: '0 6px', outline: '1px solid var(--accent)' }} />
           : <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: act ? 'var(--text)' : 'var(--text2)' }}>{p.title || 'Uten tittel'}{p.private && <span title="Privat – bare lokal AI" style={{ marginLeft: 5, fontSize: 11 }}>🔒</span>}</span>}
+        {p.shared && <PersonAvatar email={p.shared.owner} name={p.shared.ownerName} src={p.shared.ownerPicture} size={20} bg={act ? 'var(--s3)' : 'var(--s1)'} title={'Delt av ' + (p.shared.ownerName || p.shared.owner)} />}
         <span className="hover-show" onClick={e => { e.stopPropagation(); setCtxMenu({ id, x: e.clientX, y: e.clientY }); }} style={{ color: 'var(--muted)', letterSpacing: 1, padding: '0 3px' }}>···</span>
         <span className="hover-show" onClick={e => { e.stopPropagation(); newPage(id); }} title="Legg til underside" style={{ color: 'var(--muted)', fontSize: 15, padding: '0 3px' }}>+</span>
       </div>
@@ -534,7 +537,7 @@ export default function App() {
       {unread > 0 && <span onClick={() => setData(d => ({ ...d, inbox: d.inbox.map(n => ({ ...n, read: true })) }))} style={{ fontSize: 14, color: 'var(--muted)', cursor: 'pointer' }}>Merk alle som lest</span>}</div>
     {!(data.inbox || []).length && <div style={{ color: 'var(--faint)', padding: '0 22px' }}>Ingenting her.</div>}
     {(data.inbox || []).map(n => <div key={n.key} className="press" onClick={() => { setData(d => ({ ...d, inbox: d.inbox.map(x => x.key === n.key ? { ...x, read: true } : x) })); n.id && open(n.id); }} style={{ display: 'flex', gap: 12, padding: '12px 22px', cursor: 'pointer', alignItems: 'flex-start' }}>
-      <span style={{ width: 34, height: 34, flex: 'none', borderRadius: '50%', background: n.c, display: 'grid', placeItems: 'center', fontWeight: 600, fontSize: 15, color: '#fff' }}>{n.a}</span>
+      <PersonAvatar email={String(n.who || '').includes('@') ? n.who : undefined} name={n.who || n.a} color={n.c} size={34} />
       <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15.5, lineHeight: 1.4 }}><b>{n.who}</b> {n.t}</div><div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 3 }}>{n.page} · {when(n.when)}</div></div>
       {!n.read && <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)', marginTop: 8 }} />}</div>)}
   </div>;
@@ -689,7 +692,7 @@ export default function App() {
       </div>
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
       <aside style={{ width: 250, flex: 'none', background: 'var(--s1)', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column' }}>
-        <div onClick={() => setSettings(true)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 18px 10px', cursor: 'pointer' }}><AppIcon variant={appIcon} size={28} /><div style={{ minWidth: 0 }}><div style={{ fontWeight: 600, fontSize: 15, marginBottom: 3 }}>{!data.workspaceName || data.workspaceName === 'Marg' ? <Wordmark size={14} /> : data.workspaceName}</div><div style={{ fontSize: 11.5, color: sync.status === 'synket' ? 'var(--green-fg)' : 'var(--muted)', fontFamily: 'var(--mono)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>● {data.server.replace(/^https?:\/\//, '')} · {sync.auth.token ? sync.status : 'lokal'}</div></div></div>
+        <div onClick={() => setSettings(true)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 18px 10px', cursor: 'pointer' }}><AppIcon variant={appIcon} size={28} /><div style={{ minWidth: 0 }}><div style={{ fontWeight: 600, fontSize: 15, marginBottom: 3 }}>{!data.workspaceName || data.workspaceName === 'Marg' ? <Wordmark size={14} /> : data.workspaceName}</div><div style={{ fontSize: 11.5, color: sync.status === 'synket' ? 'var(--green-fg)' : 'var(--muted)', fontFamily: 'var(--mono)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>● {data.server.replace(/^https?:\/\//, '')} · {sync.auth.token ? sync.status : 'lokal'}</div></div>{sync.auth.token && <PersonAvatar email={sync.auth.email} size={28} bg="var(--s1)" style={{ marginLeft: 'auto' }} />}</div>
         <div style={{ flex: 1, overflow: 'auto' }}>
           {nav('search', 'Søk', <Icon.search size={16} />, null, <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--faint)' }}>{/Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</span>)}
           {nav('ai', 'Assistent', <Icon.chat size={16} />, () => setAi(true))}
@@ -737,7 +740,7 @@ export default function App() {
   // ---------- mobile (iPhone / Android) ----------
   return <div style={{ position: 'fixed', inset: 0, background: 'var(--bg)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)' }}>
     {!isPg && screen !== 'search' && <div style={{ flex: 'none', display: 'flex', gap: 8, padding: '10px 14px 4px', alignItems: 'center' }}>
-      <div onClick={() => setSettings(true)} style={{ position: 'relative', width: 50, height: 50, flex: 'none', borderRadius: '50%', background: 'var(--s3)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.06)', display: 'grid', placeItems: 'center', cursor: 'pointer' }}><span style={{ borderRadius: 8, overflow: 'hidden', display: 'flex' }}><AppIcon variant={appIcon} size={30} /></span>{sync.status !== 'synket' && sync.auth.token && <span style={{ position: 'absolute', top: 6, right: 6, width: 9, height: 9, borderRadius: '50%', background: '#eb5757', boxShadow: '0 0 0 2px var(--s3)' }} />}</div>
+      <div onClick={() => setSettings(true)} style={{ position: 'relative', width: 50, height: 50, flex: 'none', borderRadius: '50%', background: 'var(--s3)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.06)', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>{sync.auth.token ? <PersonAvatar email={sync.auth.email} size={44} bg="var(--s3)" /> : <span style={{ borderRadius: 8, overflow: 'hidden', display: 'flex' }}><AppIcon variant={appIcon} size={30} /></span>}{sync.status !== 'synket' && sync.auth.token && <span style={{ position: 'absolute', top: 6, right: 6, width: 9, height: 9, borderRadius: '50%', background: '#eb5757', boxShadow: '0 0 0 2px var(--s3)' }} />}</div>
       <div onClick={() => { go({ screen: 'home' }); setMenu(false); }} style={{ flex: '1 1 auto', height: 50, borderRadius: 25, background: screen === 'home' ? 'var(--s4)' : 'var(--s2)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, cursor: 'pointer' }}>
         <Icon.home /><span style={{ fontSize: 17, fontWeight: 600 }}>{{ cal: 'Kalender', inbox: 'Innboks', trash: 'Papirkurv' }[screen] || 'Hjem'}</span></div>
     </div>}

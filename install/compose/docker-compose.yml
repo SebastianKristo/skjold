@@ -18,6 +18,8 @@
 #   TZ                  tidssone (standard Europe/Oslo)
 #   MEDIA_DIR           mappa med filmer og serier (Skjold Media), f.eks. /mnt/media – med undermappene movies og tv
 #   VERT_IP             IP-adressen til verten (Skjold Media bruker den for Chromecast/AirPlay og Skjold Cloud)
+#   SKJOLD_CLOUD_KEY    koblingsnøkkel fra Skjold Cloud (Koble servere automatisk): tjenestene kobler seg til selv,
+#                       med «Logg inn med Skjold» og Skjold-adresse. Samme nøkkel i alle stackene.
 #   STACK_HOST_PORT     porten til Skjold Stack (standard 7575)
 #   LOKAL_BACKUP_DIR    lokal backup: helst en annen disk eller deling, f.eks. /mnt/backup (standard ./lokal-backup)
 #   BACKUP_TID          når backupen kjører hver natt (standard 03:15)
@@ -35,6 +37,7 @@ services:
     ports:
       - "${KLANG_HOST_PORT:-4747}:4747"
     environment:
+      SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
       KLANG_ADMIN_USER: ${KLANG_ADMIN_USER:-admin}
       KLANG_PASSWORD: ${KLANG_PASSWORD:?Sett KLANG_PASSWORD}
       KLANG_PUBLIC_URL: ${KLANG_PUBLIC_URL:-}
@@ -81,6 +84,7 @@ services:
     ports:
       - "${MEDIA_HOST_PORT:-7979}:7979"
     environment:
+      SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
       TZ: ${TZ:-Europe/Oslo}
       SKJOLD_LOCAL_URLS: ${VERT_IP:+http://${VERT_IP}:${MEDIA_HOST_PORT:-7979}}
       SKJOLD_HWACCEL: ${MEDIA_HWACCEL:-}
@@ -104,6 +108,7 @@ services:
     ports:
       - "${STACK_HOST_PORT:-7575}:7575"
     environment:
+      SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
       TZ: ${TZ:-Europe/Oslo}
       DOCKER_HOST_IP: ${VERT_IP:-}
     volumes:

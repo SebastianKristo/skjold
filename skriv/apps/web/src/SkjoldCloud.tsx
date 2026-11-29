@@ -1,8 +1,10 @@
-// Innstillinger › Skjold Cloud: koble Skriv til Skjold Cloud med kode (som TV-innlogging) og slå på Skjold-adressen
-// (https://skriv-<navn>.skjold-lab.com). Serveren gjør kallene mot Skjold Cloud; her vises bare status.
+// Innstillinger › Skjold Cloud: koble Skriv til Skjold Cloud med kode (som TV-innlogging) eller automatisk med en
+// koblingsnøkkel (SKJOLD_CLOUD_KEY), og slå på Skjold-adressen (https://skriv-<navn>.skjold-lab.com).
+// Serveren gjør kallene mot Skjold Cloud; her vises bare status. Nøkkelen sendes aldri tilbake hit.
 import React from 'react';
 import qrcode from 'qrcode-generator';
 import { api } from './api';
+import { SkjoldAvatar } from './SkjoldRing';
 
 type Pair = { status: 'pending' | 'done' | 'expired' | 'denied' | 'error'; userCode: string; verificationUri: string; verificationUriComplete: string; expiresAt: number; error: string };
 type State = {
@@ -15,7 +17,10 @@ type State = {
   pair: Pair | null;
   log: { t: number; ok: boolean; txt: string }[];
   link: { url: string; via: string };
+  autoPaired?: boolean;
+  auto?: Auto;
 };
+type Auto = { source: 'env' | 'settings' | ''; keySet: boolean; envKey: boolean; keyHint: string; status: 'off' | 'connecting' | 'waiting' | 'done' | 'invalid' | 'error'; error: string; nextAt: number };
 
 const NAME_RE = /^(?!.*--)[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/;
 const C = {
@@ -57,6 +62,46 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
 );
 const Dot = ({ color }: { color: string }) => <span style={{ width: 7, height: 7, borderRadius: '50%', background: color, flex: 'none' }} />;
 
+// Automatisk kobling med nøkkel: status, og felt for nøkkelen når den ikke er satt med miljøvariabel.
+function AutoKey({ a, connected, busy, onSave, onRemove }: { a: Auto; connected: boolean; busy: string; onSave: (k: string) => void; onRemove: () => void }) {
+  const [key, setKey] = React.useState('');
+  const keyOk = /^skk_\S{4,}$/.test(key.trim());
+  const when = a.nextAt ? Math.max(0, Math.round((a.nextAt - Date.now()) / 1000)) : 0;
+  const st: Record<Auto['status'], [string, string]> = {
+    off: [a.keySet ? (connected ? 'Nøkkelen er lagret. Skriv er koblet med kode.' : 'Nøkkelen er lagret.') : 'Ingen nøkkel', C.faint],
+    connecting: ['Kobler til …', C.warn],
+    waiting: [(a.error || 'Venter') + ' Prøver igjen om ' + (when >= 60 ? Math.round(when / 60) + ' min' : when + ' s') + '.', C.warn],
+    done: ['Koblet automatisk', C.ok],
+    invalid: [a.error || 'Skjold Cloud avviste nøkkelen.', C.bad],
+    error: [a.error || 'Feil', C.bad]
+  };
+  const [txt, color] = st[a.status] || st.off;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ ...head, paddingTop: 4 }}>AUTOMATISK KOBLING</div>
+      <div style={{ color: C.mute, fontSize: 13, lineHeight: 1.5 }}>
+        Lag en koblingsnøkkel (<span style={{ fontFamily: mono }}>skk_…</span>) i Skjold Cloud. Med nøkkelen kobler Skriv seg til av seg selv,
+        ved oppstart og når du lagrer den her. Miljøvariabelen <span style={{ fontFamily: mono }}>SKJOLD_CLOUD_KEY</span> går foran nøkkelen som er lagret her.
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13.5 }}>
+        <Row label="Nøkkel">
+          {a.keySet ? <span style={{ fontFamily: mono, fontSize: 12.5 }}>{a.keyHint}</span> : <span style={{ color: C.faint }}>Ikke satt</span>}
+          {a.envKey ? <span style={{ color: C.faint, fontSize: 12 }}>· fra SKJOLD_CLOUD_KEY</span> : null}
+        </Row>
+        <Row label="Status"><Dot color={color} /><span style={{ color, textAlign: 'right' }}>{txt}</span></Row>
+      </div>
+      {a.envKey ? null : (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder="skk_…" spellCheck={false} autoComplete="off" aria-label="Skjold Cloud-nøkkel"
+            style={{ flex: 1, minWidth: 180, border: '1px solid ' + C.line, borderRadius: 7, padding: '7px 10px', fontFamily: mono, fontSize: 13, background: C.card, color: C.ink, outline: 'none' }} />
+          <span onClick={busy || !keyOk ? undefined : () => { onSave(key.trim()); setKey('') }} style={btn(!connected, !!busy || !keyOk)}>{busy === 'key' ? 'Lagrer …' : connected ? 'Lagre nøkkel' : 'Lagre og koble til'}</span>
+          {a.keySet ? <span onClick={busy ? undefined : onRemove} style={btn(false, !!busy)}>Fjern nøkkel</span> : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SkjoldCloud({ toast, onChange }: { toast: (m: string) => void; onChange?: () => void }) {
   const [s, setS] = React.useState<State | null>(null);
   const [err, setErr] = React.useState('');
@@ -77,12 +122,19 @@ export function SkjoldCloud({ toast, onChange }: { toast: (m: string) => void; o
 
   React.useEffect(() => { load() }, [load]);
   const pending = s?.pair?.status === 'pending';
+  const autoBusy = s?.auto?.status === 'connecting' || s?.auto?.status === 'waiting';
   // Mens koden venter, spør serveren om status hvert annet sekund.
   React.useEffect(() => {
     if (!pending) return;
     const t = setInterval(load, 2000);
     return () => clearInterval(t);
   }, [pending, load]);
+  // Mens den automatiske koblingen prøver, spør serveren hvert femte sekund.
+  React.useEffect(() => {
+    if (!autoBusy || pending) return;
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, [autoBusy, pending, load]);
   React.useEffect(() => {
     if (!pending || !s?.pair) return;
     const tick = () => setLeft(Math.max(0, Math.round((s.pair!.expiresAt - Date.now()) / 1000)));
@@ -113,8 +165,12 @@ export function SkjoldCloud({ toast, onChange }: { toast: (m: string) => void; o
     run('remote', () => api('POST', '/api/admin/cloud/remote', enabled ? { enabled, name: n } : { enabled }), r => (r.remote.enabled ? 'Skjold-adressen er ' + r.remote.url.replace(/^https?:\/\//, '') : 'Fjerntilgang er slått av'))
       .then(() => onChange?.());
   };
+  const saveKey = (key: string) => run('key', () => api('POST', '/api/admin/cloud/key', { key }), r => (r.connected && r.autoPaired ? 'Koblet automatisk til Skjold Cloud' : 'Nøkkelen er lagret'));
+  const removeKey = () => run('key', () => api('DELETE', '/api/admin/cloud/key'), () => 'Nøkkelen er fjernet');
+  const autoBox = s?.auto ? <AutoKey a={s.auto} connected={s.connected} busy={busy} onSave={saveKey} onRemove={removeKey} /> : null;
   const disconnect = () => {
-    if (!window.confirm('Koble Skriv fra Skjold Cloud? Skjold-adressen slutter å virke, og delingslenkene bruker serveradressen igjen.')) return;
+    const again = s?.auto?.keySet ? ' Nøkkelen er fortsatt satt, så Skriv kobler seg til igjen ved neste oppstart.' : '';
+    if (!window.confirm('Koble Skriv fra Skjold Cloud? Skjold-adressen slutter å virke, og delingslenkene bruker serveradressen igjen.' + again)) return;
     run('disconnect', () => api('DELETE', '/api/admin/cloud'), () => 'Koblet fra Skjold Cloud');
   };
 
@@ -156,6 +212,7 @@ export function SkjoldCloud({ toast, onChange }: { toast: (m: string) => void; o
           )}
         </div>
         {errBox}
+        {autoBox}
       </div>
     );
   }
@@ -171,7 +228,12 @@ export function SkjoldCloud({ toast, onChange }: { toast: (m: string) => void; o
           <Dot color={C.ok} /><span style={{ fontWeight: 600 }}>Koblet til Skjold Cloud</span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13.5 }}>
-          <Row label="Konto">{s.account ? (s.account.name ? s.account.name + ' · ' : '') + s.account.email : '–'}</Row>
+          <Row label="Kobling">{s.autoPaired ? <><Dot color={C.ok} /><span>Koblet automatisk</span></> : <span>Med kode</span>}</Row>
+          <Row label="Konto">
+            {s.account ? <SkjoldAvatar size={24} src={s.account.picture || ''} bg={C.soft} color="var(--acc,#d9a441)" fontSize={10}
+              initials={(s.account.name || s.account.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('')} /> : null}
+            <span>{s.account ? (s.account.name ? s.account.name + ' · ' : '') + s.account.email : '–'}</span>
+          </Row>
           <Row label="Skjold-adressen">
             {r.enabled && r.url
               ? <a href={r.url} target="_blank" rel="noreferrer" style={{ fontFamily: mono, fontSize: 12.5 }}>{r.url.replace(/^https?:\/\//, '')}</a>
@@ -216,6 +278,7 @@ export function SkjoldCloud({ toast, onChange }: { toast: (m: string) => void; o
       <div style={{ display: 'flex', gap: 8 }}>
         <span onClick={busy ? undefined : disconnect} style={{ ...btn(false, !!busy), color: C.bad }}>{busy === 'disconnect' ? 'Kobler fra …' : 'Koble fra'}</span>
       </div>
+      {autoBox}
       {s.log.length ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div style={head}>LOGG</div>

@@ -19,6 +19,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, createReadS
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { AppConfig } from './config.js';
+import { initAliases } from './aliases.js';
 import { Db } from './db.js';
 import { LoginLimiter, hashPassword, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
 import QRCode from 'qrcode';
@@ -26,6 +27,7 @@ import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthe
 import { createHash, randomBytes } from 'node:crypto';
 import type { Role, UserRow } from './db.js';
 import { Library, normalize } from './library.js';
+import { SkjoldCloud, type CloudAccount, type Schedule, type SpawnLike } from './skjoldCloud.js';
 import { downloadAndroid, latestAndroid } from './androidApp.js';
 import { defaultRecognizer, type Recognizer } from './recognize.js';
 import { buildRecap, mostPlayedAlbums, mostPlayedTracks, recentlyPlayedAlbums, topArtists } from './recap.js';
@@ -78,12 +80,15 @@ export interface AppDeps {
   lyricsSchedule?: boolean;
   /** Reserve-servere: denne serveren er leder i en klynge. */
   cluster?: { status(): Promise<ClusterStatus>; setPreferred(node: string): void };
+  /** Byttes ut i tester: Skjold Cloud, cloudflared og tidtakeren for nye forsøk. */
+  cloud?: { fetch?: typeof fetch; spawn?: SpawnLike; schedule?: Schedule; localUrls?: string[]; env?: NodeJS.ProcessEnv };
 }
 
 const KINDS: SourceKind[] = ['navidrome', 'jellyfin', 'plex'];
 
-export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; db: Db; library: Library }> {
+export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; db: Db; library: Library; cloud: SkjoldCloud }> {
   const config: AppConfig = { ...deps.config, adminUser: deps.config.adminUser || 'admin' };
+  initAliases(config.dataDir);
   const db = deps.db ?? new Db(config.dataDir);
   const library = new Library(db);
   const secret = db.secret();
@@ -108,6 +113,17 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const app = Fastify({ logger: { level: process.env.KLANG_LOG_LEVEL ?? 'info' }, trustProxy: true });
   await app.register(cors, { origin: true });
 
+  // Skjold Cloud: automatisk kobling, tunnel og «Logg inn med Skjold». Startes av index.ts etter listen().
+  const cloud = new SkjoldCloud({
+    db, version: VERSION, port: config.port || 4747, envKey: config.cloudKey, cloudUrl: config.cloudUrl, remote: config.cloudRemote,
+    publicUrl: config.publicUrl, fetch: deps.cloud?.fetch, spawn: deps.cloud?.spawn, schedule: deps.cloud?.schedule,
+    localUrls: deps.cloud?.localUrls, env: deps.cloud?.env,
+    log: { info: (m) => app.log.info(m), warn: (m) => app.log.warn(m), error: (m) => app.log.error(m) },
+  });
+  app.addHook('onClose', async () => cloud.stop());
+  /** Adressen serveren nås på utenfra: KLANG_PUBLIC_URL, ellers Skjold-adressen fra Skjold Cloud. */
+  const publicUrl = () => cloud.publicUrl();
+
   app.setErrorHandler((err: Error & { statusCode?: number; validation?: unknown }, req, reply) => {
     const status = err instanceof HttpError ? err.statusCode : err.statusCode ?? 500;
     if (status >= 500) req.log.error(err);
@@ -115,7 +131,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
 
   // ---------- innlogging ----------
-  const isPublic = (url: string) => url.startsWith('/s/') || url.startsWith('/api/video/p/') || url.startsWith('/api/health') || url.startsWith('/api/auth/login') || url.startsWith('/api/auth/public/') || !url.startsWith('/api/');
+  const isPublic = (url: string) => url.startsWith('/s/') || url.startsWith('/api/video/p/') || url.startsWith('/api/health') || url.startsWith('/api/auth/login') || url.startsWith('/api/auth/public/') || url.startsWith('/api/auth/skjold/') || !url.startsWith('/api/');
   app.addHook('onRequest', async (req) => {
     if (isPublic(req.url)) return;
     const header = req.headers.authorization;
@@ -135,6 +151,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const publicUser = (u: UserRow) => ({
     id: u.id, username: u.username, displayName: u.display_name, role: u.role, createdAt: u.created_at,
     twoFactor: Boolean(u.totp_secret), avatar: u.avatar ? u.avatar.split('.')[1] ?? '1' : null,
+    skjold: Boolean(u.skjold_sub),
   });
 
   /** Sjekker en tofaktorkode (6 siffer fra appen) eller en engangs reservekode. */
@@ -278,6 +295,107 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (!user) throw new HttpError(401, 'Brukeren finnes ikke lenger');
     limiter.reset(req.ip);
     return { token: signToken(secret, user.id, user.token_version, 'web'), user: publicUser(user), version: VERSION };
+  });
+
+  // ---------- Skjold Cloud (admin) ----------
+  app.get('/api/cloud', async (req) => {
+    requireAdmin(req);
+    return cloud.status();
+  });
+  app.put('/api/cloud', async (req) => {
+    requireAdmin(req);
+    const key = String(((req.body ?? {}) as { key?: string }).key ?? '').trim();
+    if (!key) throw new HttpError(400, 'Lim inn koblingsnøkkelen fra Skjold Cloud');
+    if (cloud.paired()) throw new HttpError(409, 'Serveren er allerede koblet til Skjold Cloud. Koble fra først.');
+    try {
+      return await cloud.setKey(key);
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message);
+    }
+  });
+  app.delete('/api/cloud', async (req) => {
+    requireAdmin(req);
+    return cloud.disconnect();
+  });
+
+  // ---------- Logg inn med Skjold (OIDC fra Skjold Cloud) ----------
+  const skjoldFlows = new Map<string, { nonce: string; verifier: string; redirectUri: string; returnTo: string; at: number }>();
+  const skjoldCodes = new Map<string, { uid: number; at: number }>();
+  const sweepSkjold = () => {
+    for (const [k, v] of skjoldFlows) if (Date.now() - v.at > 10 * 60_000) skjoldFlows.delete(k);
+    for (const [k, v] of skjoldCodes) if (Date.now() - v.at > 2 * 60_000) skjoldCodes.delete(k);
+  };
+  /** Bare stier på denne serveren (ikke andre nettsteder) er lov å sende brukeren tilbake til. */
+  const safeReturn = (r: unknown) => (typeof r === 'string' && /^\/(?![/\\])/.test(r) ? r : '/login');
+  const withParam = (path: string, key: string, value: string) => `${path}${path.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`;
+  /** Finn brukeren til en Skjold-konto. Medlemmer som ikke har bruker her ennå, får en. */
+  const userForAccount = async (acc: CloudAccount): Promise<UserRow | null> => {
+    cloud.linkOwner();
+    const linked = db.getUserBySub(acc.sub);
+    if (linked) return linked;
+    let member = cloud.members().find((m) => m.sub === acc.sub);
+    if (!member) member = (await cloud.syncMembers().catch(() => [])).find((m) => m.sub === acc.sub);
+    const again = db.getUserBySub(acc.sub);
+    if (again) return again;
+    if (!member) return null;
+    const base = ((acc.email ?? member.email ?? '').split('@')[0] || (acc.name ?? member.name ?? 'skjold')).normalize('NFKD').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 28) || 'skjold';
+    let username = base.length >= 2 ? base : `${base}-skjold`;
+    for (let i = 2; db.getUserByName(username); i++) username = `${base.slice(0, 28)}${i}`;
+    const role: Role = /^(owner|admin|eier)$/i.test(member.role ?? '') ? 'admin' : 'user';
+    const created = db.createUser({ username, displayName: acc.name ?? member.name, passwordHash: hashPassword(randomBytes(24).toString('base64url')), role });
+    db.setUserSub(created.id, acc.sub);
+    return db.getUser(created.id)!;
+  };
+
+  app.get('/api/auth/public/skjold', async () => ({ enabled: cloud.oidcEnabled() }));
+
+  app.get('/api/auth/skjold/start', async (req, reply) => {
+    sweepSkjold();
+    const returnTo = safeReturn((req.query as { return?: string }).return);
+    const base = cloud.baseUrl();
+    if (!cloud.oidcEnabled() || !base) return reply.redirect(withParam(returnTo, 'skjold_error', 'Logg inn med Skjold er ikke slått på'));
+    if (skjoldFlows.size > 500) throw new HttpError(429, 'For mange innloggingsforsøk. Prøv igjen om litt.');
+    try {
+      const redirectUri = `${base}/api/auth/skjold/callback`;
+      const a = await cloud.authorizeUrl(redirectUri);
+      skjoldFlows.set(a.state, { nonce: a.nonce, verifier: a.verifier, redirectUri, returnTo, at: Date.now() });
+      return reply.redirect(a.url);
+    } catch (e) {
+      return reply.redirect(withParam(returnTo, 'skjold_error', (e as Error).message));
+    }
+  });
+
+  app.get('/api/auth/skjold/callback', async (req, reply) => {
+    const q = req.query as { code?: string; state?: string; error?: string; error_description?: string };
+    const flow = q.state ? skjoldFlows.get(q.state) : undefined;
+    if (q.state) skjoldFlows.delete(q.state);
+    const back = flow?.returnTo ?? '/login';
+    if (!flow || Date.now() - flow.at > 10 * 60_000) return reply.redirect(withParam(back, 'skjold_error', 'Innloggingen gikk ut på tid. Prøv igjen.'));
+    if (q.error || !q.code) return reply.redirect(withParam(back, 'skjold_error', q.error === 'access_denied' ? 'Innloggingen ble avbrutt' : q.error_description || 'Innloggingen ble avbrutt'));
+    try {
+      const acc = await cloud.exchange(q.code, flow.redirectUri, flow.verifier, flow.nonce);
+      const user = await userForAccount(acc);
+      if (!user) return reply.redirect(withParam(back, 'skjold_error', 'Skjold-kontoen din har ikke tilgang til denne serveren. Be eieren invitere deg i Skjold Cloud.'));
+      // Engangskode i adressen. Selve innloggings-tokenet hentes med POST, så det havner aldri i historikken.
+      const one = randomBytes(18).toString('base64url');
+      skjoldCodes.set(one, { uid: user.id, at: Date.now() });
+      return reply.redirect(withParam(back, 'skjold', one));
+    } catch (e) {
+      req.log.warn(`Logg inn med Skjold feilet: ${(e as Error).message}`);
+      return reply.redirect(withParam(back, 'skjold_error', (e as Error).message));
+    }
+  });
+
+  app.post('/api/auth/public/skjold/exchange', async (req) => {
+    sweepSkjold();
+    if (!limiter.allow(req.ip)) throw new HttpError(429, 'For mange forsøk. Vent et kvarter.');
+    const b = (req.body ?? {}) as { code?: string; device?: string };
+    const c = b.code ? skjoldCodes.get(b.code) : undefined;
+    if (b.code) skjoldCodes.delete(b.code);
+    const user = c ? db.getUser(c.uid) : undefined;
+    if (!c || !user) throw new HttpError(401, 'Innloggingen gikk ut på tid. Prøv igjen.');
+    limiter.reset(req.ip);
+    return { token: signToken(secret, user.id, user.token_version, b.device), user: publicUser(user), version: VERSION };
   });
 
   // ---------- meg selv ----------
@@ -469,7 +587,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     duplicatePreference: library.preference,
     yubalUrl: yubalUrl() ?? null,
     ytmusicSearch: ytEnabled(),
-    publicUrl: config.publicUrl ?? null,
+    publicUrl: publicUrl() ?? null,
     version: VERSION,
     githubToken: Boolean(db.getSetting('githubToken')),
   }));
@@ -1818,7 +1936,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   app.get('/api/outputs/settings', async (req) => {
     requireAdmin(req);
-    return { lmsUrl: lmsUrl() || null, skjoldHosts: db.getSetting('skjoldHosts') || '', streamBase: db.getSetting('streamBase') || config.publicUrl || null };
+    return { lmsUrl: lmsUrl() || null, skjoldHosts: db.getSetting('skjoldHosts') || '', streamBase: db.getSetting('streamBase') || publicUrl() || null };
   });
 
   app.put('/api/outputs/settings', async (req) => {
@@ -1839,7 +1957,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   /** Adressen Lyrion henter sangen fra (Klang-serveren, med din innloggingsnøkkel). */
   const lmsItem = (req: FastifyRequest, t: { id: string; title: string; artist?: string }) => {
-    const base = (db.getSetting('streamBase') || config.publicUrl || `${req.protocol}://${req.headers.host}`).replace(/\/+$/, '');
+    const base = (db.getSetting('streamBase') || publicUrl() || `${req.protocol}://${req.headers.host}`).replace(/\/+$/, '');
     const auth = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : String((req.query as Record<string, string>).t ?? '');
     return { url: `${base}/api/stream/${encodeURIComponent(t.id)}?t=${encodeURIComponent(auth)}`, title: t.artist ? `${t.title} – ${t.artist}` : t.title };
   };
@@ -2384,7 +2502,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     });
   }
 
-  return { app, db, library };
+  return { app, db, library, cloud };
 }
 
 function dedupeWarnings(w: { sourceId: string; message: string }[]) {
