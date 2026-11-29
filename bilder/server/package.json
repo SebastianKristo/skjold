@@ -1,0 +1,36 @@
+{
+  "name": "skjold-bilder-server",
+  "version": "0.1.0",
+  "description": "Skjold Bilder – serveren for bilder og video (tidslinje, album, personer, søk, deling, Immich-import)",
+  "main": "dist/index.js",
+  "type": "module",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@fastify/multipart": "^9.4.0",
+    "@fastify/static": "^11.0.0",
+    "exiftool-vendored": "^39.4.0",
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1",
+    "sharp": "^0.34.5",
+    "thumbhash": "^0.1.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.4.6",
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

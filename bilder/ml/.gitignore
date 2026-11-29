@@ -1,0 +1,7 @@
+# Modellene lastes ned ved kjøring og skal ikke i git
+cache/
+*.onnx
+*.onnx.data
+__pycache__/
+.pytest_cache/
+.venv/

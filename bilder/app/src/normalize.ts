@@ -1,0 +1,259 @@
+import type {
+  Album, AlbumDetail, Asset, AssetDetail, Box, CloudPair, Explore, Face, ImmichProgress, JobQueue, Library, Marker,
+  Memory, Person, Place, SharedLink, Thing, User,
+} from './types';
+
+// Gjør om svar fra serveren til appens typer. Tåler både taken_at og takenAt, og at lister kommer
+// som en ren liste eller pakket inn ({items: [...]}, {assets: [...]} osv.).
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Raw = any;
+
+function camel(k: string) {
+  return k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+}
+
+/** Første verdi som finnes, med feltnavnet skrevet med understrek eller camelCase. */
+function pick(r: Raw, ...keys: string[]): Raw {
+  if (!r || typeof r !== 'object') return undefined;
+  for (const k of keys) {
+    if (r[k] !== undefined && r[k] !== null) return r[k];
+    const c = camel(k);
+    if (r[c] !== undefined && r[c] !== null) return r[c];
+  }
+  return undefined;
+}
+
+const num = (v: Raw): number | null => (v === undefined || v === null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+const str = (v: Raw): string | null => (v === undefined || v === null ? null : String(v));
+
+export function list(r: Raw, ...keys: string[]): Raw[] {
+  if (Array.isArray(r)) return r;
+  for (const k of [...keys, 'items', 'data', 'results']) {
+    if (r && Array.isArray(r[k])) return r[k];
+  }
+  return [];
+}
+
+export function user(r: Raw): User {
+  return {
+    id: String(pick(r, 'id') ?? ''),
+    email: String(pick(r, 'email') ?? ''),
+    name: String(pick(r, 'name') ?? pick(r, 'email') ?? ''),
+    role: pick(r, 'role') === 'admin' || pick(r, 'is_admin') === true ? 'admin' : 'user',
+    avatarUrl: str(pick(r, 'avatar_url')),
+    skjold: pick(r, 'skjold') === true || Boolean(pick(r, 'skjold_sub')),
+  };
+}
+
+export function asset(r: Raw): Asset {
+  const type = pick(r, 'type');
+  const path = str(pick(r, 'original_name', 'original_file_name', 'file_name', 'original_path'));
+  return {
+    id: String(pick(r, 'id')),
+    type: type === 'video' || type === 'VIDEO' ? 'video' : 'image',
+    takenAt: String(pick(r, 'taken_at', 'file_created_at', 'created_at') ?? new Date(0).toISOString()),
+    width: num(pick(r, 'width')),
+    height: num(pick(r, 'height')),
+    durationMs: num(pick(r, 'duration_ms')),
+    isFavorite: Boolean(pick(r, 'is_favorite')),
+    isArchived: Boolean(pick(r, 'is_archived')),
+    isTrashed: Boolean(pick(r, 'is_trashed')),
+    thumbhash: str(pick(r, 'thumbhash')),
+    lat: num(pick(r, 'lat', 'latitude')),
+    lon: num(pick(r, 'lon', 'lng', 'longitude')),
+    city: str(pick(r, 'city')),
+    country: str(pick(r, 'country')),
+    fileName: path ? path.split(/[\\/]/).pop() ?? path : null,
+  };
+}
+
+export function box(r: Raw): Box | null {
+  if (!r) return null;
+  if (Array.isArray(r) && r.length >= 4) return [Number(r[0]), Number(r[1]), Number(r[2]), Number(r[3])];
+  const b = pick(r, 'box') ?? r;
+  if (Array.isArray(b)) return box(b);
+  const x1 = num(pick(b, 'x1')), y1 = num(pick(b, 'y1')), x2 = num(pick(b, 'x2')), y2 = num(pick(b, 'y2'));
+  if (x1 === null || y1 === null || x2 === null || y2 === null) return null;
+  return [x1, y1, x2, y2];
+}
+
+function face(r: Raw): Face | null {
+  const b = box(pick(r, 'box') ?? r);
+  if (!b) return null;
+  const p = pick(r, 'person');
+  return {
+    id: String(pick(r, 'id') ?? Math.random()),
+    personId: str(pick(r, 'person_id') ?? pick(p, 'id')),
+    personName: str(pick(r, 'person_name') ?? pick(p, 'name')),
+    box: b,
+  };
+}
+
+export function assetDetail(r: Raw): AssetDetail {
+  const base = asset(r);
+  const ex = pick(r, 'exif') ?? r;
+  return {
+    ...base,
+    description: str(pick(r, 'description')),
+    exif: {
+      make: str(pick(ex, 'camera_make', 'make')),
+      model: str(pick(ex, 'camera_model', 'model')),
+      lens: str(pick(ex, 'lens', 'lens_model')),
+      iso: num(pick(ex, 'iso')),
+      aperture: num(pick(ex, 'aperture', 'f_number')),
+      shutter: str(pick(ex, 'shutter', 'exposure_time')),
+      focalLength: num(pick(ex, 'focal_length')),
+      fileSize: num(pick(ex, 'file_size') ?? pick(r, 'file_size')),
+      timezone: str(pick(ex, 'timezone') ?? pick(r, 'timezone')),
+    },
+    faces: list(pick(r, 'faces')).map(face).filter((f): f is Face => Boolean(f)),
+    objects: list(pick(r, 'objects')).map((o: Raw) => ({ label: String(pick(o, 'label', 'label_en') ?? ''), score: num(pick(o, 'score')) ?? undefined, box: box(pick(o, 'box')) })),
+    tags: list(pick(r, 'tags')).map((t: Raw) => (typeof t === 'string' ? { name: t } : { id: str(pick(t, 'id')) ?? undefined, name: String(pick(t, 'name') ?? '') })),
+    albums: list(pick(r, 'albums')).map((a: Raw) => ({ id: String(pick(a, 'id')), name: String(pick(a, 'name') ?? '') })),
+  };
+}
+
+export function assets(r: Raw): Asset[] {
+  return list(r, 'assets').map(asset);
+}
+
+export function album(r: Raw): Album {
+  const members = list(pick(r, 'members'));
+  return {
+    id: String(pick(r, 'id')),
+    name: String(pick(r, 'name') ?? 'Uten navn'),
+    description: str(pick(r, 'description')),
+    coverAssetId: str(pick(r, 'cover_asset_id', 'cover')),
+    count: num(pick(r, 'count', 'asset_count')) ?? list(pick(r, 'assets')).length,
+    createdAt: str(pick(r, 'created_at')) ?? undefined,
+    shared: Boolean(pick(r, 'shared')) || members.length > 0,
+    ownerName: str(pick(r, 'owner_name')),
+  };
+}
+
+export function albumDetail(r: Raw): AlbumDetail {
+  return { ...album(r), assets: assets(pick(r, 'assets') ?? []) };
+}
+
+export function person(r: Raw): Person {
+  return {
+    id: String(pick(r, 'id')),
+    name: str(pick(r, 'name')),
+    count: num(pick(r, 'count', 'asset_count', 'face_count')) ?? 0,
+    birthDate: str(pick(r, 'birth_date')),
+    isHidden: Boolean(pick(r, 'is_hidden')),
+  };
+}
+
+function place(r: Raw): Place {
+  return { city: String(pick(r, 'city') ?? ''), country: str(pick(r, 'country')), count: num(pick(r, 'count')) ?? 0, cover: str(pick(r, 'cover', 'cover_asset_id')) };
+}
+
+function thing(r: Raw): Thing {
+  if (typeof r === 'string') return { label: r, count: 0 };
+  return { label: String(pick(r, 'label', 'name') ?? ''), count: num(pick(r, 'count')) ?? 0, cover: str(pick(r, 'cover', 'cover_asset_id')) };
+}
+
+export function explore(r: Raw): Explore {
+  return {
+    people: list(pick(r, 'people')).map(person),
+    places: list(pick(r, 'places')).map(place),
+    things: list(pick(r, 'things')).map(thing),
+    tags: list(pick(r, 'tags')).map(thing),
+  };
+}
+
+export function markers(r: Raw): Marker[] {
+  return list(r, 'markers')
+    .map((m: Raw) => ({ id: String(pick(m, 'id')), lat: Number(pick(m, 'lat', 'latitude')), lon: Number(pick(m, 'lon', 'lng', 'longitude')) }))
+    .filter((m) => Number.isFinite(m.lat) && Number.isFinite(m.lon));
+}
+
+export function memories(r: Raw): Memory[] {
+  return list(r, 'memories')
+    .map((m: Raw) => ({ title: String(pick(m, 'title') ?? 'Minner'), subtitle: str(pick(m, 'subtitle')), assets: assets(pick(m, 'assets') ?? []) }))
+    .filter((m) => m.assets.length > 0);
+}
+
+export function sharedLink(r: Raw): SharedLink {
+  const ids = pick(r, 'asset_ids');
+  return {
+    id: String(pick(r, 'id')),
+    key: String(pick(r, 'key') ?? ''),
+    albumId: str(pick(r, 'album_id')),
+    albumName: str(pick(r, 'album_name') ?? pick(pick(r, 'album'), 'name')),
+    assetIds: Array.isArray(ids) ? ids.map(String) : [],
+    expiresAt: str(pick(r, 'expires_at')),
+    allowDownload: pick(r, 'allow_download') !== false,
+    hasPassword: Boolean(pick(r, 'has_password', 'password')),
+    url: str(pick(r, 'url')),
+    createdAt: str(pick(r, 'created_at')),
+  };
+}
+
+export function library(r: Raw): Library {
+  const ex = pick(r, 'exclude');
+  return {
+    id: String(pick(r, 'id')),
+    path: String(pick(r, 'path') ?? ''),
+    exclude: Array.isArray(ex) ? ex.map(String) : typeof ex === 'string' && ex ? ex.split(',').map((s) => s.trim()) : [],
+    scanCron: str(pick(r, 'scan_cron')),
+    assetCount: num(pick(r, 'asset_count', 'count')),
+  };
+}
+
+/** Jobbstatus: enten {thumbs: {waiting, active, …}} eller [{type, waiting, …}]. */
+export function jobs(r: Raw): JobQueue[] {
+  const counts = (o: Raw) => {
+    const c: Record<string, number> = {};
+    const src = pick(o, 'counts') ?? o;
+    for (const [k, v] of Object.entries(src ?? {})) if (typeof v === 'number') c[k] = v;
+    return c;
+  };
+  if (Array.isArray(r) || Array.isArray(r?.jobs) || Array.isArray(r?.queues)) {
+    return list(r, 'jobs', 'queues').map((o: Raw) => ({ type: String(pick(o, 'type', 'name')), counts: counts(o) }));
+  }
+  const src = r?.jobs ?? r?.queues ?? r ?? {};
+  return Object.entries(src).map(([type, o]) => ({ type, counts: counts(o) }));
+}
+
+const IMPORT_COUNTS = ['imported', 'linked', 'copied', 'existing', 'skipped', 'failed', 'albums', 'people', 'faces'];
+
+export function immichProgress(r: Raw): ImmichProgress {
+  let c = pick(r, 'counts');
+  if (!c) {
+    // Serveren sender tallene rett i svaret: {imported, linked, albums, people, …}
+    const o: Record<string, number> = {};
+    for (const k of IMPORT_COUNTS) if (typeof r?.[k] === 'number' && r[k] > 0) o[k] = r[k];
+    c = Object.keys(o).length ? o : null;
+  }
+  const errs = pick(r, 'errors');
+  const state = String(pick(r, 'status', 'state') ?? 'idle');
+  return {
+    status: state === 'failed' ? 'error' : state,
+    phase: str(pick(r, 'phase', 'step')),
+    done: num(pick(r, 'done', 'processed')) ?? undefined,
+    total: num(pick(r, 'total')) ?? undefined,
+    counts: c && typeof c === 'object' ? (c as Record<string, number>) : undefined,
+    error: str(pick(r, 'error')) ?? (Array.isArray(errs) && errs.length ? String(typeof errs[0] === 'string' ? errs[0] : errs[0]?.message ?? errs[0]?.error ?? '') || null : null),
+    startedAt: str(pick(r, 'started_at')),
+  };
+}
+
+export function cloudPair(r: Raw): CloudPair {
+  const acc = pick(r, 'account');
+  const paired = pick(r, 'paired');
+  let status = String(pick(r, 'status', 'state') ?? (pick(r, 'user_code') ? 'pending' : 'none'));
+  // Serveren sier «paired: true» også når en ny kobling ikke er startet.
+  if (paired === true && status !== 'pending') status = 'paired';
+  return {
+    status,
+    userCode: str(pick(r, 'user_code', 'code')),
+    verificationUri: str(pick(r, 'verification_uri')),
+    verificationUriComplete: str(pick(r, 'verification_uri_complete')),
+    expiresAt: str(pick(r, 'expires_at')),
+    account: acc ? { email: str(pick(acc, 'email')) ?? undefined, name: str(pick(acc, 'name')) ?? undefined } : null,
+    serverId: str(pick(r, 'server_id')),
+  };
+}

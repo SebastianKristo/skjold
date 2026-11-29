@@ -1,13 +1,13 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>skjold-stack</Name>
-  <Repository>ghcr.io/sebastiankristo/glass-dash:latest</Repository>
-  <Registry>https://github.com/sebastiankristo/glass-dash/pkgs/container/glass-dash</Registry>
+  <Repository>ghcr.io/sebastiankristo/skjold/stack:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Fstack</Registry>
   <Network>skjold</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/sebastiankristo/glass-dash</Support>
-  <Project>https://github.com/sebastiankristo/glass-dash</Project>
+  <Support>https://github.com/SebastianKristo/skjold/issues</Support>
+  <Project>https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/stack.md</Project>
   <Overview>Skjold Stack (tidligere Labdeck): dashbordet for homelabben, bygger på Glance. Tjenestene som fliser med live status, og widgets for serveren, DNS, Cloudflare, Plex og mer. Alt redigeres i nettleseren, uten YAML.</Overview>
   <Category>Tools: Productivity:</Category>
   <WebUI>http://[IP]:[PORT:7575]/</WebUI>

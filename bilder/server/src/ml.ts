@@ -1,0 +1,80 @@
+import { readFile } from 'node:fs/promises';
+import { basename } from 'node:path';
+
+/** Klienten mot ML-tjenesten (bilder/ml). Grensesnittet står i bilder/docs/KONTRAKT.md. */
+export interface MlFace {
+  box: [number, number, number, number];
+  score: number;
+  embedding: number[];
+}
+export interface MlObject {
+  label_en: string;
+  label: string;
+  score: number;
+  box: [number, number, number, number];
+}
+
+export class MlError extends Error {}
+
+export class MlClient {
+  constructor(readonly url: string, private fetcher: typeof fetch = fetch) {}
+
+  get enabled() {
+    return Boolean(this.url);
+  }
+
+  private async postImage<T>(path: string, file: string): Promise<T> {
+    if (!this.url) throw new MlError('Maskinlæring er slått av (ML_URL er tom)');
+    const form = new FormData();
+    form.append('image', new Blob([await readFile(file)], { type: 'image/webp' }), basename(file));
+    const r = await this.fetcher(`${this.url}${path}`, { method: 'POST', body: form, signal: AbortSignal.timeout(120_000) });
+    if (!r.ok) throw new MlError(`ML-tjenesten svarte ${r.status} på ${path}`);
+    return (await r.json()) as T;
+  }
+
+  async faces(file: string): Promise<MlFace[]> {
+    return (await this.postImage<{ faces?: MlFace[] }>('/faces', file)).faces ?? [];
+  }
+
+  async objects(file: string): Promise<MlObject[]> {
+    return (await this.postImage<{ objects?: MlObject[] }>('/objects', file)).objects ?? [];
+  }
+
+  async clipImage(file: string): Promise<number[]> {
+    const e = (await this.postImage<{ embedding?: number[] }>('/clip/image', file)).embedding;
+    if (!Array.isArray(e) || !e.length) throw new MlError('ML-tjenesten ga ingen CLIP-innebygging');
+    return e;
+  }
+
+  async clipText(text: string): Promise<number[]> {
+    if (!this.url) throw new MlError('Maskinlæring er slått av (ML_URL er tom)');
+    const r = await this.fetcher(`${this.url}/clip/text`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!r.ok) throw new MlError(`ML-tjenesten svarte ${r.status} på /clip/text`);
+    const e = ((await r.json()) as { embedding?: number[] }).embedding;
+    if (!Array.isArray(e) || !e.length) throw new MlError('ML-tjenesten ga ingen tekst-innebygging');
+    return e;
+  }
+
+  async health(): Promise<{ ok: boolean; models?: Record<string, unknown> } | null> {
+    if (!this.url) return null;
+    try {
+      const r = await this.fetcher(`${this.url}/health`, { signal: AbortSignal.timeout(3000) });
+      return r.ok ? ((await r.json()) as { ok: boolean }) : { ok: false };
+    } catch {
+      return { ok: false };
+    }
+  }
+}
+
+/** pgvector vil ha vektorer som tekst: «[0.1,0.2,…]». */
+export const toVector = (v: number[]) => `[${v.map((x) => (Number.isFinite(x) ? x : 0)).join(',')}]`;
+
+export function normalize(v: number[]): number[] {
+  const n = Math.sqrt(v.reduce((s, x) => s + x * x, 0)) || 1;
+  return v.map((x) => x / n);
+}

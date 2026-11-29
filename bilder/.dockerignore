@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+app/skjermbilder
+app/.expo
+ml/
+merke/
+docs/
+**/*.test.ts

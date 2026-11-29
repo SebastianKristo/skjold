@@ -47,7 +47,7 @@ Den er med i [`docker-compose.yml`](../../install/compose/docker-compose.yml). B
 ```bash
 docker run -d --name skjold-stack --restart unless-stopped -p 7575:7575 \
   -v ./data/stack:/app/data -v /var/run/docker.sock:/var/run/docker.sock:ro \
-  ghcr.io/sebastiankristo/glass-dash:latest
+  ghcr.io/sebastiankristo/skjold/stack:latest
 ```
 
 Docker-socketen (bare lesing) lar den finne containerne selv. Ta den bort om du ikke vil det.
@@ -82,7 +82,7 @@ med resten.
 | [`stack/server.js`](../../stack/server.js) | Serveren: Node 22 uten avhengigheter |
 | [`stack/public`](../../stack/public) | Grensesnittet: én HTML-side |
 
-Mer i [stack/README.md](../../stack/README.md). Imaget heter fortsatt `glass-dash`.
+Mer i [stack/README.md](../../stack/README.md). Imaget bygges herfra: `ghcr.io/sebastiankristo/skjold/stack`.
 
 ---
 

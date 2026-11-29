@@ -10,7 +10,7 @@
   <Overview>Lyrion Music Server: multirom for Skjold-enhetene, Squeezebox og piCorePlayer. Må ha nettverkstype host, så spillerne finner den. Web på port 9000.</Overview>
   <Category>MediaServer:Music</Category>
   <WebUI>http://[IP]:9000/</WebUI>
-  <Icon>https://raw.githubusercontent.com/LMS-Community/slimserver/public/9.0/HTML/EN/html/images/lyrion.png</Icon>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/lyrion.png</Icon>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <Config Name="Konfig" Target="/config" Default="/mnt/user/appdata/skjold/lyrion" Mode="rw" Description="" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold/lyrion</Config>
   <Config Name="Musikk" Target="/music" Default="/mnt/user/media/musikk" Mode="ro" Description="" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/media/musikk</Config>

@@ -1,0 +1,256 @@
+/**
+ * Migrasjonene for hele datamodellen (se bilder/docs/KONTRAKT.md). Nye endringer legges til som en ny
+ * versjon nederst. Endre aldri en migrasjon som er sluppet.
+ */
+export const MIGRATIONS: { version: number; sql: string }[] = [
+  {
+    version: 1,
+    sql: `
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE settings (
+  key text PRIMARY KEY,
+  value jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE users (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email text NOT NULL,
+  name text NOT NULL DEFAULT '',
+  avatar_url text,
+  role text NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+  password_hash text,
+  skjold_sub text UNIQUE,
+  is_disabled boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX users_email_idx ON users (lower(email));
+
+CREATE TABLE sessions (
+  token_hash text PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL
+);
+CREATE INDEX sessions_user_idx ON sessions (user_id);
+
+CREATE TABLE oidc_states (
+  state text PRIMARY KEY,
+  code_verifier text NOT NULL,
+  nonce text NOT NULL,
+  redirect_uri text NOT NULL,
+  return_to text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE libraries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL DEFAULT '',
+  path text NOT NULL,
+  exclude text[] NOT NULL DEFAULT '{}',
+  scan_cron text,
+  last_scan_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE assets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  library_id uuid REFERENCES libraries(id) ON DELETE CASCADE,
+  type text NOT NULL CHECK (type IN ('image', 'video')),
+  original_path text NOT NULL,
+  original_name text NOT NULL,
+  mime_type text,
+  checksum text NOT NULL,
+  file_size bigint NOT NULL DEFAULT 0,
+  file_mtime timestamptz,
+  width int,
+  height int,
+  duration_ms int,
+  taken_at timestamptz,
+  local_taken_at timestamp,
+  timezone text,
+  lat double precision,
+  lon double precision,
+  city text,
+  country text,
+  camera_make text,
+  camera_model text,
+  lens text,
+  iso int,
+  aperture real,
+  shutter text,
+  focal_length real,
+  orientation int,
+  description text,
+  is_favorite boolean NOT NULL DEFAULT false,
+  is_archived boolean NOT NULL DEFAULT false,
+  is_trashed boolean NOT NULL DEFAULT false,
+  is_offline boolean NOT NULL DEFAULT false,
+  trashed_at timestamptz,
+  live_photo_video_id uuid REFERENCES assets(id) ON DELETE SET NULL,
+  live_photo_cid text,
+  source text NOT NULL DEFAULT 'upload' CHECK (source IN ('library', 'upload', 'immich')),
+  immich_id text,
+  device_asset_id text,
+  device_id text,
+  thumbhash text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX assets_owner_checksum_idx ON assets (owner_id, checksum);
+CREATE INDEX assets_timeline_idx ON assets (owner_id, local_taken_at DESC) WHERE NOT is_trashed;
+CREATE INDEX assets_path_idx ON assets (original_path);
+CREATE INDEX assets_city_idx ON assets (owner_id, city);
+CREATE INDEX assets_geo_idx ON assets (lat, lon) WHERE lat IS NOT NULL;
+CREATE INDEX assets_immich_idx ON assets (immich_id);
+CREATE INDEX assets_live_idx ON assets (live_photo_cid) WHERE live_photo_cid IS NOT NULL;
+
+CREATE TABLE asset_files (
+  asset_id uuid NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('thumb', 'preview', 'video_web', 'still')),
+  path text NOT NULL,
+  PRIMARY KEY (asset_id, kind)
+);
+
+-- Når hver jobb sist ble gjort for en asset (brukes av «kjør manglende»).
+CREATE TABLE asset_job_status (
+  asset_id uuid PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+  metadata_at timestamptz,
+  thumbnail_at timestamptz,
+  video_at timestamptz,
+  faces_at timestamptz,
+  objects_at timestamptz,
+  clip_at timestamptz
+);
+
+CREATE TABLE albums (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  cover_asset_id uuid REFERENCES assets(id) ON DELETE SET NULL,
+  immich_id text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE album_assets (
+  album_id uuid NOT NULL REFERENCES albums(id) ON DELETE CASCADE,
+  asset_id uuid NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  added_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  added_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (album_id, asset_id)
+);
+CREATE INDEX album_assets_asset_idx ON album_assets (asset_id);
+
+CREATE TABLE album_members (
+  album_id uuid NOT NULL REFERENCES albums(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role text NOT NULL DEFAULT 'viewer' CHECK (role IN ('viewer', 'editor')),
+  PRIMARY KEY (album_id, user_id)
+);
+
+CREATE TABLE people (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text,
+  birth_date date,
+  cover_face_id uuid,
+  is_hidden boolean NOT NULL DEFAULT false,
+  immich_id text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE faces (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  asset_id uuid NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  person_id uuid REFERENCES people(id) ON DELETE SET NULL,
+  x1 real NOT NULL,
+  y1 real NOT NULL,
+  x2 real NOT NULL,
+  y2 real NOT NULL,
+  embedding vector(512),
+  score real NOT NULL DEFAULT 0,
+  source text NOT NULL DEFAULT 'ml' CHECK (source IN ('ml', 'immich', 'user')),
+  immich_id text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX faces_asset_idx ON faces (asset_id);
+CREATE INDEX faces_person_idx ON faces (person_id);
+CREATE INDEX faces_owner_idx ON faces (owner_id);
+ALTER TABLE people ADD CONSTRAINT people_cover_face_fk FOREIGN KEY (cover_face_id) REFERENCES faces(id) ON DELETE SET NULL;
+
+CREATE TABLE objects (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  asset_id uuid NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  label text NOT NULL,
+  label_en text NOT NULL,
+  score real NOT NULL,
+  x1 real NOT NULL,
+  y1 real NOT NULL,
+  x2 real NOT NULL,
+  y2 real NOT NULL
+);
+CREATE INDEX objects_asset_idx ON objects (asset_id);
+CREATE INDEX objects_label_idx ON objects (label);
+
+CREATE TABLE tags (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX tags_owner_name_idx ON tags (owner_id, lower(name));
+
+CREATE TABLE asset_tags (
+  asset_id uuid NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  tag_id uuid NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+  source text NOT NULL DEFAULT 'user' CHECK (source IN ('user', 'clip', 'immich')),
+  PRIMARY KEY (asset_id, tag_id)
+);
+
+-- Dimensjonen følger CLIP-modellen i bilder/ml (512 for ViT-B-32, 1024 for større modeller).
+CREATE TABLE clip_embeddings (
+  asset_id uuid PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+  embedding vector NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE shared_links (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  key text NOT NULL UNIQUE,
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  album_id uuid REFERENCES albums(id) ON DELETE CASCADE,
+  asset_ids uuid[],
+  description text NOT NULL DEFAULT '',
+  password_hash text,
+  expires_at timestamptz,
+  allow_download boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE jobs (
+  id bigserial PRIMARY KEY,
+  type text NOT NULL,
+  asset_id uuid REFERENCES assets(id) ON DELETE CASCADE,
+  payload jsonb,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'done', 'failed')),
+  priority int NOT NULL DEFAULT 0,
+  attempts int NOT NULL DEFAULT 0,
+  error text,
+  run_after timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX jobs_pick_idx ON jobs (status, priority, run_after, id);
+CREATE UNIQUE INDEX jobs_once_idx ON jobs (type, asset_id) WHERE status IN ('pending', 'running');
+`,
+  },
+];

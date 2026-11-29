@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-bilder-ml</Name>
+  <Repository>ghcr.io/sebastiankristo/skjold/bilder-ml:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Fbilder-ml</Registry>
+  <Network>skjold</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold/issues</Support>
+  <Project>https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/bilder.md</Project>
+  <Overview>Maskinlæringen til Skjold Bilder: ansiktsgjenkjenning, objekter og smart søk. Alt kjører på serveren din. Modellene (ca. 1,7 GB) lastes ned første gang, og den bruker ca. 2,5 GB minne. Ingen port ut.</Overview>
+  <Category>MediaServer:Photos</Category>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-bilder.png</Icon>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <Config Name="Modeller" Target="/cache" Default="/mnt/user/appdata/skjold-bilder/ml-cache" Mode="rw" Description="Modellene lagres her, så de ikke lastes ned på nytt." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold-bilder/ml-cache</Config>
+  <Config Name="Maskinvare" Target="ML_DEVICE" Default="cpu" Mode="" Description="cpu, cuda (NVIDIA, krever eget image) eller openvino" Type="Variable" Display="advanced" Required="false" Mask="false">cpu</Config>
+  <Config Name="TZ" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>

@@ -1,0 +1,379 @@
+import { createWriteStream } from 'node:fs';
+import { mkdir, rename, rm, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { FastifyInstance } from 'fastify';
+import type { App } from '../app.js';
+import { one } from '../db.js';
+import { LIST_COLUMNS, VISIBLE, canView, insertAsset, processNew, serializeAsset } from '../assets.js';
+import { HttpError, isUuid, needUuid, requireUser, sendFile, uuidList } from '../http.js';
+import { mediaType, mimeFor } from '../media/images.js';
+import { readMetadata } from '../media/exif.js';
+import { randomKey } from '../auth.js';
+import { removeDerived } from '../jobs.js';
+import type { Ctx } from '../context.js';
+
+/** Lokal tid for tidslinjen. Uten metadata ennå brukes opplastingstiden. */
+export const LOCAL = `COALESCE(a.local_taken_at, a.created_at AT TIME ZONE 'UTC')`;
+
+/** Sletter assets for godt: rader, miniatyrer, og originalen hvis den er vår (aldri filer i eksterne biblioteker). */
+export async function purgeAssets(ctx: Ctx, ids: string[]) {
+  for (const id of ids) {
+    const a = await one<{ original_path: string; source: string; library_id: string | null }>(ctx.sql, 'SELECT original_path, source, library_id FROM assets WHERE id = $1', [id]);
+    if (!a) continue;
+    await removeDerived(ctx, id);
+    if (!a.library_id && ctx.storage.owns(a.original_path)) await rm(a.original_path, { force: true });
+    await ctx.sql.query('DELETE FROM assets WHERE id = $1', [id]);
+  }
+}
+
+export function assetRoutes(f: FastifyInstance, app: App) {
+  const { ctx } = app;
+  const { sql, storage } = ctx;
+
+  // ---------- tidslinjen ----------
+  f.get('/api/timeline/buckets', async (req) => {
+    const u = requireUser(req);
+    const q = req.query as { size?: string; favorites?: string; type?: string };
+    const fmt = q.size === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM';
+    const where = [`a.owner_id = $1`, VISIBLE, 'NOT a.is_archived'];
+    if (q.favorites === 'true') where.push('a.is_favorite');
+    if (q.type === 'image' || q.type === 'video') where.push(`a.type = '${q.type}'`);
+    return sql.query(
+      `SELECT to_char(${LOCAL}, '${fmt}') AS bucket, count(*)::int AS count FROM assets a WHERE ${where.join(' AND ')}
+        GROUP BY 1 ORDER BY 1 DESC`,
+      [u.id],
+    );
+  });
+
+  f.get('/api/timeline/bucket', async (req) => {
+    const u = requireUser(req);
+    const q = req.query as { bucket?: string; favorites?: string; type?: string };
+    const b = String(q.bucket ?? '');
+    const fmt = /^\d{4}-\d{2}-\d{2}$/.test(b) ? 'YYYY-MM-DD' : /^\d{4}-\d{2}$/.test(b) ? 'YYYY-MM' : null;
+    if (!fmt) throw new HttpError(400, 'bucket må være på formen 2026-11 eller 2026-11-29');
+    const where = [`a.owner_id = $1`, VISIBLE, 'NOT a.is_archived', `to_char(${LOCAL}, '${fmt}') = $2`];
+    if (q.favorites === 'true') where.push('a.is_favorite');
+    if (q.type === 'image' || q.type === 'video') where.push(`a.type = '${q.type}'`);
+    const rows = await sql.query(`SELECT ${LIST_COLUMNS} FROM assets a WHERE ${where.join(' AND ')} ORDER BY ${LOCAL} DESC, a.id`, [u.id, b]);
+    return rows.map(serializeAsset);
+  });
+
+  // ---------- én asset ----------
+  async function viewable(req: { user?: any }, id: string) {
+    const u = requireUser(req as any);
+    if (!isUuid(id) || !(await canView(sql, u.id, id))) throw new HttpError(404, 'Finner ikke bildet');
+    return u;
+  }
+  async function owned(userId: string, id: string) {
+    const a = await one<Record<string, any>>(sql, 'SELECT * FROM assets WHERE id = $1 AND owner_id = $2', [id, userId]);
+    if (!a) throw new HttpError(404, 'Finner ikke bildet');
+    return a;
+  }
+
+  f.get('/api/assets/:id', async (req) => {
+    const id = (req.params as { id: string }).id;
+    const u = await viewable(req, id);
+    const a = (await one<Record<string, any>>(sql, 'SELECT * FROM assets WHERE id = $1', [id]))!;
+    const [faces, objects, tags, albums, files] = await Promise.all([
+      sql.query(
+        `SELECT f.id, f.x1, f.y1, f.x2, f.y2, f.score, f.source, f.person_id, p.name AS person_name, p.is_hidden AS person_hidden
+           FROM faces f LEFT JOIN people p ON p.id = f.person_id WHERE f.asset_id = $1 ORDER BY f.x1`,
+        [id],
+      ),
+      sql.query('SELECT id, label, label_en, score, x1, y1, x2, y2 FROM objects WHERE asset_id = $1 ORDER BY score DESC', [id]),
+      sql.query('SELECT t.id, t.name, at.source FROM asset_tags at JOIN tags t ON t.id = at.tag_id WHERE at.asset_id = $1 ORDER BY t.name', [id]),
+      sql.query(
+        `SELECT al.id, al.name FROM album_assets aa JOIN albums al ON al.id = aa.album_id
+          LEFT JOIN album_members m ON m.album_id = al.id AND m.user_id = $2
+          WHERE aa.asset_id = $1 AND (al.owner_id = $2 OR m.user_id IS NOT NULL) ORDER BY al.name`,
+        [id, u.id],
+      ),
+      sql.query<{ kind: string }>('SELECT kind FROM asset_files WHERE asset_id = $1', [id]),
+    ]);
+    const out = serializeAsset(a);
+    return {
+      ...out,
+      exif: {
+        camera_make: a.camera_make, camera_model: a.camera_model, lens: a.lens, iso: a.iso, aperture: a.aperture, shutter: a.shutter,
+        focal_length: a.focal_length, orientation: a.orientation, width: a.width, height: a.height, file_size: Number(a.file_size),
+        lat: a.lat, lon: a.lon, city: a.city, country: a.country, timezone: a.timezone, taken_at: a.taken_at, description: a.description,
+      },
+      faces: faces.map((x) => ({ id: x.id, box: [x.x1, x.y1, x.x2, x.y2], score: x.score, source: x.source, person: x.person_id ? { id: x.person_id, name: x.person_name, is_hidden: x.person_hidden } : null })),
+      objects: objects.map((o) => ({ id: o.id, label: o.label, label_en: o.label_en, score: o.score, box: [o.x1, o.y1, o.x2, o.y2] })),
+      tags,
+      albums,
+      files: files.map((x) => x.kind),
+      is_owner: a.owner_id === u.id,
+    };
+  });
+
+  const fileOf = async (id: string, kind: string) => (await one<{ path: string }>(sql, 'SELECT path FROM asset_files WHERE asset_id = $1 AND kind = $2', [id, kind]))?.path;
+
+  f.get('/api/assets/:id/thumb', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    await viewable(req, id);
+    const p = await fileOf(id, 'thumb');
+    if (!p) throw new HttpError(404, 'Miniatyren er ikke laget ennå');
+    return sendFile(req, reply, p, 'image/webp', { cache: 'private, max-age=31536000, immutable' });
+  });
+
+  f.get('/api/assets/:id/preview', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    await viewable(req, id);
+    const p = (await fileOf(id, 'preview')) ?? (await fileOf(id, 'thumb'));
+    if (!p) throw new HttpError(404, 'Forhåndsvisningen er ikke laget ennå');
+    return sendFile(req, reply, p, 'image/webp', { cache: 'private, max-age=31536000, immutable' });
+  });
+
+  f.get('/api/assets/:id/original', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    await viewable(req, id);
+    const a = (await one<{ original_path: string; original_name: string; mime_type: string | null }>(sql, 'SELECT original_path, original_name, mime_type FROM assets WHERE id = $1', [id]))!;
+    const dl = (req.query as { download?: string }).download === 'true';
+    return sendFile(req, reply, a.original_path, a.mime_type ?? mimeFor(a.original_name), { download: dl ? a.original_name : undefined });
+  });
+
+  f.get('/api/assets/:id/video', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    await viewable(req, id);
+    const a = (await one<{ type: string; original_path: string; live_photo_video_id: string | null }>(sql, 'SELECT type, original_path, live_photo_video_id FROM assets WHERE id = $1', [id]))!;
+    // For et Live Photo gir /video den korte videoen.
+    const vid = a.type === 'image' && a.live_photo_video_id ? a.live_photo_video_id : id;
+    if (a.type !== 'video' && !a.live_photo_video_id) throw new HttpError(404, 'Dette er ikke en video');
+    const p = await fileOf(vid, 'video_web');
+    if (!p) throw new HttpError(404, 'Videoen er ikke klar ennå');
+    return sendFile(req, reply, p, 'video/mp4');
+  });
+
+  f.patch('/api/assets/:id', async (req) => {
+    const u = requireUser(req);
+    const id = needUuid((req.params as { id: string }).id);
+    await owned(u.id, id);
+    const b = (req.body ?? {}) as { is_favorite?: boolean; is_archived?: boolean; description?: string | null; taken_at?: string; lat?: number | null; lon?: number | null };
+    const sets: string[] = [];
+    const vals: unknown[] = [id];
+    const set = (col: string, v: unknown) => {
+      vals.push(v);
+      sets.push(`${col} = $${vals.length}`);
+    };
+    if (typeof b.is_favorite === 'boolean') set('is_favorite', b.is_favorite);
+    if (typeof b.is_archived === 'boolean') set('is_archived', b.is_archived);
+    if (b.description === null || typeof b.description === 'string') set('description', b.description ? b.description.slice(0, 5000) : null);
+    if (typeof b.taken_at === 'string') {
+      const d = new Date(b.taken_at);
+      if (!Number.isFinite(d.getTime())) throw new HttpError(400, 'Ugyldig dato');
+      set('taken_at', d);
+      // Klokkeslettet slik brukeren skrev det, er den lokale tiden.
+      const m = b.taken_at.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)/);
+      set('local_taken_at', m ? `${m[1]} ${m[2].length === 5 ? `${m[2]}:00` : m[2]}` : d.toISOString().slice(0, 19).replace('T', ' '));
+    }
+    if (b.lat !== undefined || b.lon !== undefined) {
+      if (b.lat === null || b.lon === null) {
+        set('lat', null);
+        set('lon', null);
+        set('city', null);
+        set('country', null);
+      } else {
+        const lat = Number(b.lat);
+        const lon = Number(b.lon);
+        if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) throw new HttpError(400, 'Ugyldig posisjon');
+        const place = ctx.geocoder.lookup(lat, lon);
+        set('lat', lat);
+        set('lon', lon);
+        set('city', place.city);
+        set('country', place.country);
+      }
+    }
+    if (sets.length) await sql.query(`UPDATE assets SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, vals);
+    const a = await one(sql, `SELECT ${LIST_COLUMNS}, a.description FROM assets a WHERE a.id = $1`, [id]);
+    return serializeAsset(a!);
+  });
+
+  /** Flere på en gang: {ids, is_favorite?, is_archived?}. */
+  f.patch('/api/assets', async (req) => {
+    const u = requireUser(req);
+    const b = (req.body ?? {}) as { ids?: unknown; is_favorite?: boolean; is_archived?: boolean };
+    const ids = uuidList(b.ids);
+    if (typeof b.is_favorite === 'boolean') await sql.query('UPDATE assets SET is_favorite = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id, b.is_favorite]);
+    if (typeof b.is_archived === 'boolean') await sql.query('UPDATE assets SET is_archived = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id, b.is_archived]);
+    return { ok: true };
+  });
+
+  const trash = async (userId: string, ids: string[]) => {
+    await sql.query(`UPDATE assets SET is_trashed = true, trashed_at = now(), updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2 AND NOT is_trashed`, [ids, userId]);
+  };
+
+  f.delete('/api/assets/:id', async (req) => {
+    const u = requireUser(req);
+    const id = needUuid((req.params as { id: string }).id);
+    await owned(u.id, id);
+    await trash(u.id, [id]);
+    return { ok: true };
+  });
+
+  /** Flere på en gang: {ids, force?}. force sletter for godt. */
+  f.delete('/api/assets', async (req) => {
+    const u = requireUser(req);
+    const b = (req.body ?? {}) as { ids?: unknown; force?: boolean };
+    const ids = uuidList(b.ids);
+    if (b.force) {
+      const mine = await sql.query<{ id: string }>('SELECT id FROM assets WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id]);
+      await purgeAssets(ctx, mine.map((r) => r.id));
+    } else await trash(u.id, ids);
+    return { ok: true };
+  });
+
+  // ---------- opplasting ----------
+  f.post('/api/assets', async (req) => {
+    const u = requireUser(req);
+    if (!req.isMultipart()) throw new HttpError(400, 'Send filen som multipart/form-data');
+    await mkdir(storage.tmpDir, { recursive: true });
+    const fields: Record<string, string> = {};
+    let tmp: string | null = null;
+    let name = '';
+    let checksum = '';
+    let size = 0;
+    try {
+      for await (const part of req.parts()) {
+        if (part.type === 'file') {
+          if (tmp) {
+            part.file.resume();
+            continue;
+          }
+          name = part.filename || 'fil';
+          tmp = join(storage.tmpDir, `opp-${randomKey(10)}`);
+          const h = createHash('sha1');
+          const hasher = new Transform({
+            transform(chunk, _enc, cb) {
+              h.update(chunk);
+              size += chunk.length;
+              cb(null, chunk);
+            },
+          });
+          await pipeline(part.file, hasher, createWriteStream(tmp));
+          if (part.file.truncated) throw new HttpError(413, 'Filen er for stor');
+          checksum = h.digest('hex');
+        } else {
+          fields[part.fieldname] = String(part.value ?? '');
+        }
+      }
+      if (!tmp) throw new HttpError(400, 'Fant ingen fil i forespørselen');
+      const type = mediaType(name);
+      if (!type) throw new HttpError(415, 'Filtypen støttes ikke');
+      const dup = await one<{ id: string }>(sql, 'SELECT id FROM assets WHERE owner_id = $1 AND checksum = $2', [u.id, checksum]);
+      if (dup) return { id: dup.id, duplicate: true };
+      // Mappen bestemmes av når bildet ble tatt: fra appen, ellers fra EXIF, ellers nå.
+      let when = fields.taken_at ? new Date(fields.taken_at) : null;
+      if (!when || !Number.isFinite(when.getTime())) {
+        const m = await readMetadata(tmp).catch(() => null);
+        when = m?.taken_at ?? new Date();
+      }
+      const dest = await storage.uploadPath(u.id, when, name);
+      await rename(tmp, dest);
+      tmp = null;
+      const st = await stat(dest);
+      const r = await insertAsset(sql, {
+        owner_id: u.id, type, original_path: dest, original_name: name, checksum, file_size: st.size, file_mtime: st.mtime,
+        source: 'upload', device_asset_id: fields.device_asset_id || null, device_id: fields.device_id || null,
+        taken_at: fields.taken_at && Number.isFinite(Date.parse(fields.taken_at)) ? new Date(fields.taken_at) : null,
+      });
+      if (r.duplicate) {
+        await rm(dest, { force: true });
+        return { id: r.id, duplicate: true };
+      }
+      await processNew(ctx, r.id);
+      return { id: r.id, duplicate: false };
+    } finally {
+      if (tmp) await rm(tmp, { force: true });
+    }
+  });
+
+  /** Backup fra telefonen: hvilke av disse sjekksummene (sha1, hex eller base64) har serveren fra før? */
+  f.post('/api/assets/check', async (req) => {
+    const u = requireUser(req);
+    const b = (req.body ?? {}) as { checksums?: unknown };
+    if (!Array.isArray(b.checksums)) throw new HttpError(400, 'checksums må være en liste');
+    const norm = (c: string) => (/^[0-9a-f]{40}$/i.test(c) ? c.toLowerCase() : Buffer.from(c, 'base64').length === 20 ? Buffer.from(c, 'base64').toString('hex') : c);
+    const given = b.checksums.filter((c): c is string => typeof c === 'string').slice(0, 5000);
+    const hex = given.map(norm);
+    const rows = await sql.query<{ id: string; checksum: string; is_trashed: boolean }>(
+      'SELECT id, checksum, is_trashed FROM assets WHERE owner_id = $1 AND checksum = ANY($2::text[])',
+      [u.id, hex],
+    );
+    const byHex = new Map(rows.map((r) => [r.checksum, r]));
+    const existing = given.flatMap((c, i) => {
+      const r = byHex.get(hex[i]);
+      return r ? [{ checksum: c, id: r.id, is_trashed: r.is_trashed }] : [];
+    });
+    return { existing, missing: given.filter((_, i) => !byHex.has(hex[i])) };
+  });
+
+  // ---------- papirkurv, arkiv, favoritter ----------
+  f.get('/api/trash', async (req) => {
+    const u = requireUser(req);
+    const rows = await sql.query(`SELECT ${LIST_COLUMNS} FROM assets a WHERE a.owner_id = $1 AND a.is_trashed ORDER BY a.trashed_at DESC`, [u.id]);
+    return rows.map(serializeAsset);
+  });
+
+  f.post('/api/trash/restore', async (req) => {
+    const u = requireUser(req);
+    const b = (req.body ?? {}) as { ids?: unknown };
+    if (b.ids !== undefined) {
+      await sql.query('UPDATE assets SET is_trashed = false, trashed_at = NULL, updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2', [uuidList(b.ids), u.id]);
+    } else await sql.query('UPDATE assets SET is_trashed = false, trashed_at = NULL, updated_at = now() WHERE owner_id = $1 AND is_trashed', [u.id]);
+    return { ok: true };
+  });
+
+  f.post('/api/trash/empty', async (req) => {
+    const u = requireUser(req);
+    const rows = await sql.query<{ id: string }>('SELECT id FROM assets WHERE owner_id = $1 AND is_trashed', [u.id]);
+    await purgeAssets(ctx, rows.map((r) => r.id));
+    return { deleted: rows.length };
+  });
+
+  f.get('/api/archive', async (req) => {
+    const u = requireUser(req);
+    const rows = await sql.query(`SELECT ${LIST_COLUMNS} FROM assets a WHERE a.owner_id = $1 AND ${VISIBLE} AND a.is_archived ORDER BY ${LOCAL} DESC`, [u.id]);
+    return rows.map(serializeAsset);
+  });
+
+  f.get('/api/favorites', async (req) => {
+    const u = requireUser(req);
+    const rows = await sql.query(`SELECT ${LIST_COLUMNS} FROM assets a WHERE a.owner_id = $1 AND ${VISIBLE} AND a.is_favorite ORDER BY ${LOCAL} DESC`, [u.id]);
+    return rows.map(serializeAsset);
+  });
+
+  // ---------- stikkord ----------
+  f.get('/api/tags', async (req) => {
+    const u = requireUser(req);
+    return sql.query(
+      `SELECT t.id, t.name, count(at.asset_id)::int AS count FROM tags t LEFT JOIN asset_tags at ON at.tag_id = t.id
+        WHERE t.owner_id = $1 GROUP BY t.id ORDER BY t.name`,
+      [u.id],
+    );
+  });
+
+  f.put('/api/assets/:id/tags', async (req) => {
+    const u = requireUser(req);
+    const id = needUuid((req.params as { id: string }).id);
+    await owned(u.id, id);
+    const b = (req.body ?? {}) as { names?: unknown };
+    if (!Array.isArray(b.names)) throw new HttpError(400, 'names må være en liste');
+    await sql.tx(async (q) => {
+      await q.query(`DELETE FROM asset_tags WHERE asset_id = $1 AND source = 'user'`, [id]);
+      for (const n of b.names as unknown[]) {
+        const name = String(n ?? '').trim().slice(0, 100);
+        if (!name) continue;
+        const [t] = await q.query<{ id: string }>(
+          `INSERT INTO tags (owner_id, name) VALUES ($1, $2) ON CONFLICT (owner_id, lower(name)) DO UPDATE SET name = tags.name RETURNING id`,
+          [u.id, name],
+        );
+        await q.query(`INSERT INTO asset_tags (asset_id, tag_id, source) VALUES ($1, $2, 'user') ON CONFLICT DO NOTHING`, [id, t.id]);
+      }
+    });
+    return sql.query('SELECT t.id, t.name, at.source FROM asset_tags at JOIN tags t ON t.id = at.tag_id WHERE at.asset_id = $1 ORDER BY t.name', [id]);
+  });
+}

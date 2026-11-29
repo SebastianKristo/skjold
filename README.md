@@ -35,7 +35,7 @@
 <td valign="top" align="center">
 <a href="docs/produkter/bilder.md"><img src="docs/produkter/img/bilder-ikon.png" width="64" alt=""></a><br>
 <b><a href="docs/produkter/bilder.md">Skjold Bilder</a></b><br>
-<sub>Bilder, personer og kart. Basert på Immich<br><code>UNDER ARBEID</code></sub>
+<sub>Bilder, personer og kart. Basert på Immich<br><code>NY</code></sub>
 </td>
 <td valign="top" align="center">
 <a href="docs/produkter/skriv.md"><img src="docs/produkter/img/skriv-ikon.png" width="64" alt=""></a><br>

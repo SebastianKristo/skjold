@@ -1,0 +1,101 @@
+# Skjold Bilder – bilder og video med personer, steder, ting og kart. Basert på Immich.
+# Egen stack: serveren med web-appen, maskinlæringen, databasen og backup.
+#
+#   Portainer:  Stacks → Add stack → lim inn denne fila, og sett BILDER_DB_PASSORD og BILDER_DIR under
+#               «Environment variables».
+#   Docker:     legg fila og en .env (kopier .env.bilder.example) i samme mappe og kjør
+#               docker compose -f docker-compose.bilder.yml up -d
+#
+# Åpne http://<server>:2283 og lag administratoren. Har du Immich, kan du lese inn biblioteket under
+# Administrasjon → Immich-import (monter Immich-biblioteket skrivebeskyttet med IMMICH_DIR, så lenkes filene i stedet
+# for å kopieres).
+#
+# Variabler:
+#   BILDER_DB_PASSORD   passordet til databasen (langt og tilfeldig)
+#   BILDER_DIR          hvor opplastede bilder og miniatyrer lagres, f.eks. /mnt/bilder
+#   BILDER_DATA         database og modeller (standard ./data)
+#   BILDER_PORT         porten (standard 2283)
+#   BIBLIOTEK_DIR       en eksisterende bildemappe som skal leses inn (bare lesing, valgfritt). Legg den til under
+#                       Administrasjon → Biblioteker som /bibliotek
+#   IMMICH_DIR          Immich-biblioteket (bare lesing, valgfritt), for import med lenker. Ses som /immich
+#   LOKAL_BACKUP_DIR    lokal backup (helst en annen disk, standard ./lokal-backup)
+#   ML_DEVICE           cpu (standard), cuda eller openvino
+#   TZ                  tidssone (standard Europe/Oslo)
+
+services:
+  bilder:
+    image: ghcr.io/sebastiankristo/skjold/bilder:latest
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-bilder.png"
+      net.unraid.docker.webui: "http://[IP]:[PORT:2283]/"
+    container_name: skjold-bilder
+    restart: unless-stopped
+    ports:
+      - "${BILDER_PORT:-2283}:2283"
+    environment:
+      DATABASE_URL: postgres://bilder:${BILDER_DB_PASSORD:?Sett BILDER_DB_PASSORD}@bilder-db:5432/bilder
+      ML_URL: http://bilder-ml:3003
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${BILDER_DIR:?Sett BILDER_DIR}:/data/upload
+      - ${BIBLIOTEK_DIR:-./tom-bibliotek}:/bibliotek:ro
+      - ${IMMICH_DIR:-./tom-immich}:/immich:ro
+    depends_on:
+      - bilder-db
+      - bilder-ml
+
+  # Ansikter, objekter og smart søk. Modellene (ca. 1,7 GB) lastes ned første gang og trenger ca. 2,5 GB minne.
+  bilder-ml:
+    image: ghcr.io/sebastiankristo/skjold/bilder-ml:latest
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-bilder.png"
+    container_name: skjold-bilder-ml
+    restart: unless-stopped
+    environment:
+      ML_DEVICE: ${ML_DEVICE:-cpu}
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${BILDER_DATA:-./data}/ml-cache:/cache
+
+  bilder-db:
+    image: pgvector/pgvector:pg16
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat-db.png"
+    container_name: skjold-bilder-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bilder
+      POSTGRES_PASSWORD: ${BILDER_DB_PASSORD:?Sett BILDER_DB_PASSORD}
+      POSTGRES_DB: bilder
+    volumes:
+      - ${BILDER_DATA:-./data}/db:/var/lib/postgresql/data
+
+  # Backup: databasekopi hver natt i data/hytte/ (Hytte Backup henter data-mappa og bildene over Tailscale), og en
+  # lokal kopi av data-mappa og bildene til LOKAL_BACKUP_DIR. Se docs/produkter/backup.md.
+  skjold-backup:
+    image: alpine:3.20
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-backup.png"
+    container_name: skjold-backup-bilder
+    restart: unless-stopped
+    environment:
+      PGHOST: bilder-db
+      PGUSER: bilder
+      PGDATABASE: bilder
+      PGPASSWORD: ${BILDER_DB_PASSORD:?Sett BILDER_DB_PASSORD}
+      BACKUP_PG_NAVN: bilder
+      BACKUP_TID: ${BACKUP_TID:-03:15}
+      BACKUP_DAGER: ${BACKUP_DAGER:-14}
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${BILDER_DATA:-./data}:/data
+      - ${BILDER_DIR:?Sett BILDER_DIR}:/bibliotek/bilder:ro
+      - ${LOKAL_BACKUP_DIR:-./lokal-backup}/bilder:/lokal
+    # Henter backup-skriptet fra repoet (install/backup/skjold-backup.sh). Uten nett brukes forrige kopi.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        S=/data/hytte/.skjold-backup.sh; mkdir -p /data/hytte
+        wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-backup.sh && mv "$$S.ny" "$$S"
+        exec sh "$$S"

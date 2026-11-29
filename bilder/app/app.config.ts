@@ -1,0 +1,89 @@
+import type { ExpoConfig } from 'expo/config';
+
+// Skjold Bilder: appen for iPhone, iPad og Android, og web-appen som serveren leverer fra WEB_DIR.
+// Ikonene lages av «npm run icons» (scripts/lag-ikoner.mjs) ut fra Skjold-merket.
+
+const BUNDLE_ID = 'no.kristo.skjold.bilder';
+const BG = '#0b0b0c';
+
+// Google Maps-nøkkelen til Android (og eventuelt iOS) kommer fra miljøet i byggejobben, aldri fra koden.
+// Uten nøkkel bruker iOS Apple Maps; Android-kartet blir da grått til nøkkelen er lagt inn.
+const MAPS_ANDROID = process.env.GOOGLE_MAPS_ANDROID_API_KEY;
+
+const PHOTOS = 'Skjold Bilder leser bildene og videoene dine for å ta backup av dem til din egen server.';
+const PHOTOS_ADD = 'Skjold Bilder lagrer bilder og videoer du laster ned fra serveren i bildebiblioteket ditt.';
+const LOCATION = 'Skjold Bilder viser hvor du er på kartet over bildene dine. Posisjonen sendes ikke noe sted.';
+
+const config: ExpoConfig = {
+  name: 'Skjold Bilder',
+  slug: 'skjold-bilder',
+  scheme: 'skjoldbilder',
+  version: '0.1.0',
+  orientation: 'default',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'dark',
+  backgroundColor: BG,
+  ios: {
+    bundleIdentifier: BUNDLE_ID,
+    buildNumber: '1',
+    supportsTablet: true,
+    requireFullScreen: false,
+    appleTeamId: process.env.APPLE_TEAM_ID,
+    infoPlist: {
+      CFBundleDisplayName: 'Skjold Bilder',
+      // Hjemme snakker appen med serveren over vanlig http på hjemmenettet.
+      NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoadsForMedia: true },
+      NSLocalNetworkUsageDescription: 'Skjold Bilder kobler til bildeserveren din på hjemmenettet.',
+      NSPhotoLibraryUsageDescription: PHOTOS,
+      NSPhotoLibraryAddUsageDescription: PHOTOS_ADD,
+      NSLocationWhenInUseUsageDescription: LOCATION,
+      ITSAppUsesNonExemptEncryption: false,
+      // Bakgrunnsopplasting: iOS bestemmer selv når den får kjøre (se Backup i appen).
+      UIBackgroundModes: ['fetch', 'processing'],
+    },
+  },
+  android: {
+    package: BUNDLE_ID,
+    versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1),
+    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: BG },
+    permissions: [
+      'android.permission.READ_MEDIA_IMAGES',
+      'android.permission.READ_MEDIA_VIDEO',
+      'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
+      'android.permission.ACCESS_MEDIA_LOCATION',
+      'android.permission.POST_NOTIFICATIONS',
+      'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.ACCESS_FINE_LOCATION',
+    ],
+  },
+  web: {
+    bundler: 'metro',
+    output: 'single',
+    favicon: './assets/favicon.png',
+    name: 'Skjold Bilder',
+    shortName: 'Bilder',
+    lang: 'nb',
+    themeColor: BG,
+    backgroundColor: BG,
+  },
+  plugins: [
+    'expo-router',
+    'expo-secure-store',
+    'expo-web-browser',
+    'expo-sharing',
+    'expo-background-task',
+    [
+      'expo-media-library',
+      { photosPermission: PHOTOS, savePhotosPermission: PHOTOS_ADD, isAccessMediaLocationEnabled: true, granularPermissions: ['photo', 'video'] },
+    ],
+    ['expo-notifications', { color: '#e0705a', defaultChannel: 'backup' }],
+    ['expo-video', { supportsBackgroundPlayback: false, supportsPictureInPicture: true }],
+    ['react-native-maps', MAPS_ANDROID ? { androidGoogleMapsApiKey: MAPS_ANDROID } : {}],
+    ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 180, backgroundColor: BG, resizeMode: 'contain' }],
+    // Tillat http til serveren på hjemmenettet også på Android.
+    ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
+  ],
+  experiments: { typedRoutes: false },
+};
+
+export default config;

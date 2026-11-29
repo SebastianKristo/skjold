@@ -25,7 +25,7 @@
 </td>
 <td valign="top">
 <a href="bilder.md"><img src="img/bilder-ikon.png" width="56" align="left" alt=""></a>
-<b><a href="bilder.md">Skjold Bilder</a></b> <sub><code>UNDER ARBEID</code></sub><br>
+<b><a href="bilder.md">Skjold Bilder</a></b> <sub><code>NY</code></sub><br>
 <sub>Bilder og video med personer, steder, ting og kart. Basert på Immich, og leser inn Immich-biblioteket.</sub>
 </td>
 </tr>
@@ -80,7 +80,7 @@ Tjenestene er delt i to Docker-stacker, så du kan ta dem hver for seg:
 |---|---|---|
 | **Skjold** | Skjold Musikk, Skjold Media, Skjold Stack, Navidrome, Lyrion og backup (Yubal og Cloudflare Tunnel som valg) | [`docker-compose.yml`](../../install/compose/docker-compose.yml) |
 | **Dokumenter** | Skjold Skriv, Skjold Notat og backup | [`docker-compose.dokumenter.yml`](../../install/compose/docker-compose.dokumenter.yml) |
-| **Bilder** | Skjold Bilder med maskinlæring (kommer) | – |
+| **Bilder** | Skjold Bilder med maskinlæring og backup | [`docker-compose.bilder.yml`](../../install/compose/docker-compose.bilder.yml) |
 
 Slik installerer du: **[Proxmox](../../install/README.md#proxmox-anbefalt)** (én kommando med meny) ·
 **[Unraid](../../install/unraid/README.md)** (containere i Docker-fanen) ·

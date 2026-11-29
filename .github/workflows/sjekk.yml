@@ -1,4 +1,4 @@
-# Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen og Skjold Musikk-serveren.
+# Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk og Skjold Bilder.
 # Ingen hemmeligheter og ingen publisering – trygt for bidrag utenfra. Utgivelsene ligger i .github/workflows-venter/
 # til overgangen er ferdig (se docs/MIGRERING.md).
 name: Sjekk
@@ -43,11 +43,52 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+  bilder-server:
+    name: Skjold Bilder-serveren (bilder/server)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: bilder/server } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: bilder/server/package-lock.json }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+  bilder-ml:
+    name: Skjold Bilder ML (bilder/ml)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: bilder/ml } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: bilder/ml/requirements.txt }
+      - run: pip install -q -r requirements.txt
+      - run: python -m pytest -q
+
+  bilder-app:
+    name: Skjold Bilder-appen (bilder/app)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: bilder/app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: bilder/app/package-lock.json }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx expo export --platform web --output-dir dist
+
   installer:
     name: Installasjonsskriptene (shellcheck)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck -S error install/*.sh pi/proxmox/*.sh
+      - run: shellcheck -S error install/*.sh install/unraid/*.sh pi/proxmox/*.sh
+      - run: shellcheck -s sh -S error install/backup/skjold-backup.sh
       - run: docker compose -f install/compose/docker-compose.yml config -q
         env: { KLANG_PASSWORD: test, MUSIC_DIR: /tmp }
+      - run: docker compose -f install/compose/docker-compose.dokumenter.yml config -q
+        env: { NOTAT_DB_PASSORD: test, NOTAT_HEMMELIGHET: test }
+      - run: docker compose -f install/compose/docker-compose.bilder.yml config -q
+        env: { BILDER_DB_PASSORD: test, BILDER_DIR: /tmp }

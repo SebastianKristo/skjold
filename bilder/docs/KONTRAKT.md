@@ -22,6 +22,8 @@ Modeller (lastes ned første gang til `/cache` i ML-containeren, lisenser må ti
 - Objekter: YOLO (ONNX, COCO-klasser) med norske navn på klassene.
 - CLIP: `ViT-B-32` (OpenCLIP) bilde- og tekst-ONNX; flerspråklig tekstmodell (f.eks. `XLM-Roberta-Large-ViT-H-14` eller
   `nllb-clip`) så søk på norsk virker. Standard er en flerspråklig modell.
+- *Valgt i `bilder/ml` (se `bilder/ml/README.md`):* ansikter `buffalo_l` (512-d), objekter YOLOX-S (Apache-2.0, i stedet
+  for Ultralytics som er AGPL), CLIP `XLM-Roberta-Base-ViT-B-32__laion5b_s13b_b90k` (flerspråklig, **512-d**).
 
 ## Datamodell (Postgres)
 
@@ -94,6 +96,16 @@ Biblioteker, jobber og Immich-import (admin)
 - `POST /objects` → `{objects:[{label_en, label (norsk), score, box}]}`
 - `POST /clip/image` → `{embedding:[…]}`; `POST /clip/text {text}` → `{embedding:[…]}`
 - `GET /health` → `{ok, models:{faces, objects, clip}}`
+- Tillegg fra `bilder/ml` (bakoverkompatibelt, bare nye felt):
+  - Bildet sendes i multipart-feltet `image` (`file` godtas også). Alle innebygginger er L2-normalisert.
+  - CLIP-dimensjonen er **512**, så `clip_embeddings.embedding` er `vector(512)`.
+  - `/faces` gir også `landmarks` (fem punkter, 0–1), `width` og `height`. `/objects` gir også `width` og `height`.
+  - `/clip/*` gir også `dim`.
+  - `POST /clip/labels` (multipart image) → `{embedding, dim, labels:[{label (norsk), score, similarity}]}`, med
+    forslag til stikkord (`asset_tags.source = 'clip'`).
+  - `/health` gir også `device`, `loaded`, `status` og `clip_dim`. `models.*` er modellnavnet som tekst.
+  - Valgfrie spørreparametere: `min_score` (`/faces`, `/objects`, `/clip/labels`), `iou` (`/objects`), `top_k` (`/clip/labels`).
+  - Feilkoder: `400` for ugyldig bilde, `413` for et for stort bilde og `503` når en modell ikke kan lastes.
 - Grupper ansikter til personer gjøres i serveren: DBSCAN/inkrementell klyngedanning på cosinusavstand
   (terskel ~0.5, min 3 ansikter for ny person), som Immich.
 
@@ -104,3 +116,67 @@ steder, ting, smart søk), **Kart**, **Album**, **Bibliotek** (favoritter, arkiv
 Visning: sveip mellom bilder, zoom, info-panel (dato, sted på kart, kamera, personer, ting, album), del, favoritt,
 slett. **Backup**: velg album på telefonen, bakgrunnsopplasting, bare Wi-Fi, status. Innlogging: serveradresse +
 e-post/passord, eller «Logg inn med Skjold». Mørk modus som standard, Skjold-design. iPad og nettbrett: sidemeny.
+
+## Presiseringer og tillegg fra serveren (bilder/server)
+
+Serveren følger kontrakten over. Dette er det som ble presisert eller lagt til underveis.
+
+**Datamodell (tillegg).** Se `bilder/server/src/migrations.ts` for hele skjemaet.
+- `users.is_disabled` (sperret, f.eks. fjernet fra Skjold Cloud). Nye tabeller: `sessions` (bare sha256 av tokenet
+  lagres), `oidc_states` (state, PKCE og nonce), `settings` (Skjold Cloud-kobling, Immich-nøkkel o.l.) og
+  `asset_job_status` (når hver jobb sist ble gjort per asset, for «kjør manglende»).
+- `assets` har i tillegg `original_name`, `mime_type`, `library_id`, `file_mtime`, `local_taken_at` (lokal tid uten sone;
+  tidslinjen grupperes på den), `description`, `is_offline` (biblioteksfil som er borte fra disken), `live_photo_cid`,
+  `device_asset_id`, `device_id`. Sjekksummen er unik per eier.
+- `asset_files.kind` kan også være `still` (stillbilde fra video).
+- `faces` lagrer boksen som `x1, y1, x2, y2` og har `owner_id`, `source` ('ml' | 'immich' | 'user') og `immich_id`.
+  `embedding` kan være tom en stund: ansikter fra Immich får innebyggingen når ansikts-jobben kjører (ML-ansiktene
+  kobles til Immich-boksene etter overlapp).
+- `objects` lagrer boksen som `x1, y1, x2, y2`. `clip_embeddings.embedding` er `vector` uten fast dimensjon, så
+  modellen i bilder/ml kan byttes; søket bruker bare innebygginger med samme dimensjon som tekstvektoren.
+- `album_members.role` er 'viewer' eller 'editor'. `album_assets.added_by`. `shared_links.owner_id` og `description`.
+  `jobs.payload` og `priority`. `libraries.name` og `last_scan_at`. `people.immich_id`, `albums.immich_id`.
+
+**Innlogging.** Tokenet kan også sendes som `?t=<token>` (for `<img>` og `<video>`). Nye endepunkter:
+`GET /api/auth/skjold/config` → `{enabled, issuer, client_id, authorization_endpoint, scope, app_redirect_uri}` (det appene
+trenger for sin egen PKCE-flyt), `PATCH /api/me {name, password, current_password}`, `POST /api/admin/users
+{email, name, password?, role}`, `PATCH /api/admin/users/:id` (i tillegg til `PATCH /api/admin/users` med `id` i kroppen),
+`POST /api/admin/cloud/sync` (synk brukerne nå) og `GET /api/users` (brukere å dele album med). Brukere fra Skjold kobles
+etter `sub`, ellers etter e-post. Ukjente Skjold-brukere avvises (403) med mindre `OIDC_AUTO_REGISTER=true`.
+
+**Assets i lister** (tidslinje, album, søk, personer, steder): `{id, owner_id, type, original_name, mime_type, width,
+height, duration_ms, taken_at, local_taken_at, timezone, lat, lon, city, country, is_favorite, is_archived, is_trashed,
+trashed_at, live_photo_video_id, thumbhash (base64), source, file_size, created_at, updated_at}`. `GET /api/assets/:id`
+har i tillegg `exif {camera_make, camera_model, lens, iso, aperture, shutter, focal_length, …}`, `faces [{id, box, score,
+source, person: {id, name} | null}]`, `objects [{label, label_en, score, box}]`, `tags [{id, name, source}]`,
+`albums [{id, name}]`, `files` (hvilke av thumb/preview/still/video_web som finnes) og `is_owner`.
+Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videodelen vises ikke i tidslinjen.
+
+**Andre presiseringer.**
+- `POST /api/assets` multipart: filfeltet kan hete hva som helst (første fil brukes), andre felt er tekst. Svar `{id, duplicate}`.
+- `POST /api/assets/check {checksums}` (sha1, hex eller base64) → `{existing: [{checksum, id, is_trashed}], missing: [...]}`.
+- Flere på en gang: `PATCH /api/assets {ids, is_favorite?, is_archived?}`, `DELETE /api/assets {ids, force?}`.
+  `POST /api/trash/restore {ids?}` (uten ids: alt). Papirkurven tømmes automatisk etter 30 dager.
+  Filer i eksterne biblioteker og Immich-filer i `link`-modus slettes aldri fra disken.
+- Stikkord: `GET /api/tags`, `PUT /api/assets/:id/tags {names}`.
+- `GET /api/timeline/buckets?size=month|day` og `GET /api/timeline/bucket?bucket=2026-11|2026-11-29` (valgfritt
+  `favorites=true`, `type=image|video`).
+- `GET /api/search`: i tillegg `favorite=true`, `tag=`, `album=`, `archived=true`, `limit` (≤ 500) og `page`. `person` kan
+  være flere ID-er med komma (alle må være med). `to` uten klokkeslett tar med hele dagen. Hvert treff har `text_match`
+  og `distance` (cosinusavstand fra CLIP, null uten ML).
+- `GET /api/map/markers?bbox=vest,sør,øst,nord`. `GET /api/things/:label/assets` (som steder, for ting).
+- `GET /api/memories?date=YYYY-MM-DD` → `[{title: "For ett år siden", years_ago, year, assets}]` (samme dag ±1 tidligere år).
+- `GET /api/people?with_hidden=true`; hver person har `face_count`, `asset_count`, `cover_face_id`, `cover_asset_id`.
+  `PATCH /api/faces/:id {person_id}` godtar også `null` (fjern) og `"new"` (ny person, med `name`).
+- Deling: `POST /api/shared-links {album_id | asset_ids, description, password?, expires_at?, allow_download}` → med `url`
+  og `has_password`. `GET /api/shared/:key` (passord som `?password=` eller header `x-share-password`) → `{key,
+  description, allow_download, expires_at, owner_name, album, access, assets}`, eller 401 `{password_required: true}`.
+  Filene: `GET /api/shared/:key/assets/:id/thumb|preview|video|original?access=<access>`. Utløpt lenke gir 410.
+- Biblioteker: `POST /api/admin/libraries {path, name?, exclude?, scan_cron?, owner_id?}`; skanning straks ved oppretting.
+  `POST /api/admin/libraries/:id/scan?wait=true` venter og gir `{added, updated, offline, duplicates}`.
+- Jobber: typene er `metadata`, `thumbnail`, `video`, `faces`, `objects`, `clip`, `face-cluster`, `library-scan`.
+  `GET /api/admin/jobs` → `{queues: {<type>: {pending, running, failed}}, failed: [...], ml: <ML-helse>}`.
+- Immich: `GET /api/admin/immich` (er den satt opp). `POST /api/admin/immich/import` tar i tillegg `path_map`
+  (liste `[{from, to}]` eller tekst `"/usr/src/app/upload=/immich"`; standard fra `IMMICH_PATH_MAP`), `copy_missing`
+  (last ned filer som mangler i link-modus) og `owner_id`. Alle valgene er på hvis de ikke sendes. Svar 202 med fremdriften
+  `{state, phase, total, done, imported, linked, copied, existing, skipped, failed, albums, people, faces, errors}`.

@@ -19,8 +19,8 @@ med `bash scripts/hent-fra-gamle-repoer.sh`.
 
 ## Trinn 2 – bytte (når repoet er offentlig)
 
-1. **Gjør repoet offentlig** (Settings → General → Change visibility), og gjør pakken
-   `ghcr.io/sebastiankristo/skjold-musikk` offentlig (Packages → skjold-musikk → Package settings).
+1. **Repoet er offentlig.** Docker-imagene bygges allerede herfra (`.github/workflows/docker.yml`):
+   `ghcr.io/sebastiankristo/skjold/musikk` og `skjold/stack`. De gamle `skjold-musikk` (privat) og `glass-dash` brukes ikke lenger.
 2. **Hent siste versjon** én gang til: `bash scripts/hent-fra-gamle-repoer.sh`. Fra nå av committes alt her.
 3. **Hemmeligheter** inn i dette repoet (Settings → Secrets and variables → Actions), de samme som i de gamle:
    - Skjold-appen: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, Android-nøkkelen, variabelen `APPLE_TEAM_ID`

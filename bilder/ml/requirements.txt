@@ -1,0 +1,13 @@
+# Tjenesten
+fastapi==0.165.0
+uvicorn==0.55.0
+python-multipart==0.0.34
+numpy==2.5.5
+pillow==13.0.0
+pillow-heif==1.9.0
+tokenizers==0.23.3
+# CPU. For CUDA brukes onnxruntime-gpu (se Dockerfile.cuda), for OpenVINO onnxruntime-openvino.
+onnxruntime==1.32.0
+# Tester (små, så de ligger her også)
+pytest==9.2.0
+httpx==0.29.0

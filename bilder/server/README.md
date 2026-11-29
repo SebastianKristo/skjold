@@ -1,0 +1,114 @@
+# Skjold Bilder – serveren
+
+API-et og bakgrunnsjobbene for Skjold Bilder: tidslinje, album, personer, ting og steder, kart, smart søk, minner,
+deling, opplasting fra telefonen, eksterne biblioteker og import fra Immich. Serveren viser også web-appen.
+Funksjonene og oppsettet er inspirert av [Immich](https://github.com/immich-app/immich), men koden i serveren er
+skrevet på nytt (ingen filer er kopiert fra Immich). Hele API-et står i [`../docs/KONTRAKT.md`](../docs/KONTRAKT.md).
+
+Node 22, TypeScript, Fastify, Postgres 16 med pgvector, sharp, exiftool og ffmpeg. Port **2283**.
+
+## Kom i gang
+
+```sh
+npm ci
+npm test          # testene (trenger ffmpeg og perl; Postgres kjører i minnet med PGlite)
+npm run build     # tsc → dist/
+DATABASE_URL=postgres://bilder:passord@localhost:5432/bilder UPLOAD_DIR=./upload npm start
+```
+
+Uten `DATABASE_URL` bruker serveren en midlertidig database i minnet (PGlite). Det er bare for utvikling: alt
+forsvinner ved omstart.
+
+Første gang: åpne serveren og lag administratoren (`POST /api/setup`), eller sett `ADMIN_EMAIL` og `ADMIN_PASSWORD`.
+
+## Miljøvariabler
+
+| Variabel | Standard | Hva |
+|---|---|---|
+| `DATABASE_URL` | (tom) | Postgres 16 med pgvector, f.eks. `postgres://bilder:passord@bilder-db:5432/bilder`. Tom = PGlite i minnet |
+| `UPLOAD_DIR` | `./upload` (`/data/upload` i Docker) | Opplastinger, miniatyrer og videoer |
+| `ML_URL` | `http://bilder-ml:3003` | ML-tjenesten (`bilder/ml`). Tom slår av ansikter, ting og smart søk |
+| `PUBLIC_URL` | (tom) | Den offentlige adressen, f.eks. `https://bilder.eksempel.no`. Brukes i delelenker og som redirect-URI for Skjold |
+| `WEB_DIR` | (tom, `/srv/web` i Docker) | Mappen med web-appen (`bilder/app` eksportert). Mangler den, vises en plassholder |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | (tom) | Lager administratoren ved første oppstart, hvis det ikke finnes brukere |
+| `PORT`, `HOST` | `2283`, `0.0.0.0` | |
+| `OIDC_ISSUER` | `https://hjem.skjold-lab.com` | Utstederen for «Logg inn med Skjold» |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | (tom) | OIDC-klienten. Trengs ikke hvis serveren er koblet til Skjold Cloud (da kommer klienten derfra) |
+| `OIDC_AUTO_REGISTER` | `false` | `true` lager nye brukere første gang noen logger inn med Skjold. Ellers må de finnes fra før (synket fra Skjold Cloud eller laget av admin) |
+| `OIDC_APP_REDIRECT_URI` | `skjoldbilder://auth` | Redirect-URI-en appene bruker. Meldes til Skjold Cloud ved kobling |
+| `CLOUD_URL` | samme som `OIDC_ISSUER` | Skjold Cloud, der serveren kobles med kode |
+| `IMMICH_PATH_MAP` | (tom) | Stioversettelse for Immich-import i `link`-modus, f.eks. `/usr/src/app/upload=/immich` (flere med komma) |
+| `JOB_CONCURRENCY` | `2` | Antall jobber som kjører samtidig |
+| `MAX_UPLOAD_MB` | `20000` | Største fil ved opplasting |
+| `GEODATA_FILE` | (innebygd) | Egen fil for stedsnavn, f.eks. GeoNames `cities1000.txt` |
+| `SECRET` | (lages selv) | Hemmelighet for passordbeskyttede delelenker. Lages og lagres i databasen hvis den mangler |
+| `EXIFTOOL_PATH` | (den som følger med) | Bruk exiftool fra systemet |
+| `START_WORKER` | `true` | `false` slår av jobbkøen i denne prosessen |
+
+## Hvordan det virker
+
+**Lagring.** Opplastinger lagres som `UPLOAD_DIR/<bruker-id>/<år>/<måned>/<filnavn>` (datoen fra EXIF). Miniatyrer i
+`thumbs/`, videoer i `encoded-video/`. Samme fil to ganger hos samme bruker blir ikke lagret på nytt (sha1-sjekksum).
+
+**Jobbkøen** ligger i Postgres (`jobs`, med `FOR UPDATE SKIP LOCKED`). Flyten for en ny fil:
+`metadata` (EXIF, GPS og sted) → `thumbnail` (250 px og 1440 px webp og thumbhash) eller `video` (stillbilde og
+h264-mp4) → `faces`, `objects` og `clip` (via ML-tjenesten). En jobb som feiler prøves igjen senere, høyst fem ganger.
+I admin kan hver jobbtype kjøres for de som mangler, eller for alle.
+
+**Steder** finnes uten nett: `data/cities.tsv.gz` er et utdrag fra [GeoNames](https://www.geonames.org/) (CC BY 4.0) med
+byer over 5000 innbyggere, og alle steder over 500 innbyggere i Norden. Navn på land er på norsk.
+
+**Personer.** Ansiktene grupperes i serveren: et nytt ansikt får personen til nærmeste lignende ansikt
+(cosinusavstand under 0,5). Har ingen av naboene en person, lages en ny når det er minst tre like ansikter.
+Navngitte personer beholdes når klyngene lages på nytt (`face-cluster` med `all`).
+
+**Smart søk.** Søketeksten blir en CLIP-vektor (ML-tjenesten), og bildene rangeres etter likhet i pgvector. Treff på
+filnavn, stikkord, sted, ting, beskrivelse og personnavn kommer først. Filtre: person, sted, dato, type, favoritt.
+
+**Eksterne biblioteker** er mapper på serveren som leses, men aldri endres. De skannes når de legges til, når du ber
+om det, og etter `scan_cron` (f.eks. `0 3 * * *`). Filer som er borte, merkes og skjules.
+
+**HEIC og RAW.** sharp kan ikke lese HEIC fra iPhone. Serveren bruker da `heif-convert` (libheif), forhåndsvisningen
+inne i filen (exiftool), eller ffmpeg.
+
+## Logg inn med Skjold og Skjold Cloud
+
+Se «Logg inn med Skjold» og «Koble en server med kode» i [`skjold/sky/README.md`](../../skjold/sky/README.md).
+
+- **Koble til:** Admin → Skjold Cloud → Koble til (`POST /api/admin/cloud/pair`). Serveren viser en kode (og
+  `verification_uri_complete` for QR). Godkjenn på `/koble`. Serveren får sin nøkkel og en OIDC-klient (kind
+  `skjold-bilder`), og synker brukerne fra Skjold Cloud straks og så hver time. Medlemmer som fjernes, sperres.
+- **Uten kobling** kan du lage en klient selv på kontosiden (Tilkoblede apper) og sette `OIDC_CLIENT_ID` og
+  `OIDC_CLIENT_SECRET`. Redirect-URI: `<PUBLIC_URL>/api/auth/skjold/callback`.
+- Web: `GET /api/auth/skjold/login` (PKCE S256, state og nonce). Appene gjør innloggingen selv og sender koden til
+  `POST /api/auth/skjold/app`.
+
+## Import fra Immich
+
+1. Lag en API-nøkkel i Immich (Kontoinnstillinger → API-nøkler) for brukeren du vil importere.
+2. `POST /api/admin/immich {url, api_key}` tester og lagrer den.
+3. `POST /api/admin/immich/import {mode, albums, people, favorites, tags, archived}` starter, `GET` viser fremdriften.
+
+- **`link`** (anbefalt når Immich kjører på samme maskin): monter Immichs bibliotek skrivebeskyttet, f.eks.
+  `- /mnt/immich/upload:/immich:ro`, og sett `IMMICH_PATH_MAP=/usr/src/app/upload=/immich` (eller `path_map` i
+  forespørselen). Originalene brukes der de er, og slettes aldri herfra. `copy_missing: true` laster ned filer som ikke finnes.
+- **`copy`**: originalene lastes ned fra Immich til `UPLOAD_DIR`.
+
+Assets, album, personer med navn og fødselsdato, ansiktsbokser, favoritter, arkiv, stikkord og Live Photos tas med.
+Papirkurven og låste bilder hoppes over. Immich gir ikke ut ansiktsinnebyggingene, så de lages av ML-tjenesten etterpå;
+ansiktene beholder personen fra Immich. En ny import hopper over det som allerede er importert.
+
+## Docker
+
+```sh
+docker build -t skjold-bilder bilder/server
+docker run -p 2283:2283 -e DATABASE_URL=… -v /mnt/bilder:/data/upload -v ./web:/srv/web:ro skjold-bilder
+```
+
+Imaget har ffmpeg, exiftool, libheif og sharp. Helsesjekk: `GET /api/health`. Postgres må ha pgvector
+(f.eks. imaget `pgvector/pgvector:pg16`).
+
+## Tester
+
+`npm test` kjører alle testene med PGlite (Postgres i WebAssembly), falske tjenester for ML, Immich og Skjold, og
+ekte sharp, exiftool og ffmpeg. Mot en ekte Postgres: `TEST_DATABASE_URL=postgres://… npm test` (tabellene tømmes).
