@@ -53,6 +53,9 @@ Innlogging og konto
 - Førstegangsoppsett: `GET /api/setup` → `{needsAdmin}`; `POST /api/setup {email, name, password}`
 - Skjold Cloud-kobling (kode/QR, se `skjold/sky/README.md`): `POST /api/admin/cloud/pair` starter (kind `skjold-bilder`),
   `GET /api/admin/cloud/pair` status; brukere synkes fra `/api/cloud/servers/<id>/members`.
+- Skjold Cloud med nøkkel: `SKJOLD_CLOUD_KEY` eller `PUT /api/admin/cloud/key {key}` → `POST /api/cloud/pair/auto`
+  (Bearer-nøkkel, `instance_id`). `GET /api/admin/cloud` status `{paired, auto, auto_state, message, account,
+  remote_url, tunnel, …}`, `DELETE /api/admin/cloud` kobler fra. Se `bilder/server/README.md`.
 
 Tidslinje og bilder
 - `GET /api/timeline/buckets?size=month` → `[{bucket:'2026-11', count}]` (for rask rullefelt)

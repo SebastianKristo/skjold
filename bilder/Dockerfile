@@ -24,6 +24,20 @@ FROM node:22-alpine
 # ffmpeg: video. exiftool (perl): EXIF og GPS. heif-convert (libheif-tools): HEIC fra iPhone.
 RUN apk add --no-cache ffmpeg exiftool perl libheif-tools tzdata ca-certificates \
  && mkdir -p /data/upload /srv/web && chown -R node:node /data
+# cloudflared: tunnelen til Skjold Cloud (Skjold-adressen). Serveren starter den når koblingen gir et tunnel-token.
+# Offisiell statisk binær, sjekket med SHA-256, for amd64 og arm64.
+ARG TARGETARCH
+ARG CLOUDFLARED_VERSION=2026.10.7
+RUN set -eu; \
+    ARCH="${TARGETARCH:-amd64}"; \
+    case "$ARCH" in \
+      amd64) SUM=1f99fb518b83dec2ba8d870a7cc991d82a77e6196295a3d2754ba17ab9f91872 ;; \
+      arm64) SUM=3df43aedc9ff291d1735b5cb576cb97e0b157488796db2e32b28aecabb445775 ;; \
+      *) echo "cloudflared finnes ikke for $ARCH" >&2; exit 1 ;; \
+    esac; \
+    wget -qO /usr/local/bin/cloudflared "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-${ARCH}"; \
+    echo "$SUM  /usr/local/bin/cloudflared" | sha256sum -c -; \
+    chmod 755 /usr/local/bin/cloudflared
 ENV NODE_ENV=production \
     PORT=2283 \
     UPLOAD_DIR=/data/upload \

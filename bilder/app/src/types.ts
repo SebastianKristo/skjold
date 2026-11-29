@@ -182,6 +182,19 @@ export interface CloudPair {
   expiresAt?: string | null;
   account?: { email?: string; name?: string } | null;
   serverId?: string | null;
+  /** Koblet med nøkkel (automatisk), ikke med kode. */
+  auto?: boolean;
+  /** off | pairing | waiting | paired | invalid_key | error */
+  autoState?: string;
+  message?: string | null;
+  nextRetryAt?: string | null;
+  envKey?: boolean;
+  keySaved?: boolean;
+  remoteUrl?: string | null;
+  remoteError?: string | null;
+  tunnel?: string;
+  pairedAt?: string | null;
+  lastSyncAt?: string | null;
 }
 
 export interface SearchFilters {

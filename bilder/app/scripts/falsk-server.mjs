@@ -283,7 +283,7 @@ const users = EMPTY ? [] : [
 const tokens = new Map();
 const libraries = [{ id: 'lib1', path: '/bilder/familie', exclude: ['**/@eaDir/**'], scan_cron: '0 3 * * *', asset_count: assets.length }];
 const immich = { status: 'idle', startedAt: 0 };
-const pair = { status: 'none', startedAt: 0 };
+const pair = { status: 'none', startedAt: 0, auto: false, key: false };
 
 // ---------- Video ----------
 const CACHE = join(tmpdir(), 'skjold-bilder-falsk');
@@ -607,6 +607,20 @@ const server = http.createServer(async (req, res) => {
     const phase = done < total ? 'assets' : t < 70 ? 'albums' : t < 80 ? 'people' : 'done';
     if (phase === 'done') immich.status = 'done';
     return send(res, 200, { state: immich.status, phase, done, total, imported: Math.round(done * 0.1), linked: Math.round(done * 0.9), copied: 0, existing: 0, skipped: 0, failed: 0, albums: phase === 'assets' ? 0 : 61, people: ['people', 'done'].includes(phase) ? 143 : 0, faces: 0, errors: [], started_at: new Date(immich.startedAt).toISOString() });
+  }
+  // Kobling med nøkkel: «skk_feil…» avvises, alt annet kobler til med en gang.
+  if (p === '/api/admin/cloud/key' && M === 'PUT') {
+    const b = body ?? {};
+    pair.key = true;
+    if (/^skk_feil/.test(String(b.key ?? ''))) { pair.status = 'invalid'; }
+    else { pair.status = 'paired'; pair.auto = true; }
+  }
+  if (p === '/api/admin/cloud' && M === 'DELETE') { pair.status = 'none'; pair.auto = false; pair.key = false; }
+  if (p.startsWith('/api/admin/cloud')) {
+    const autoInfo = { auto: pair.auto, key_saved: pair.key, env_key: false, tunnel: pair.auto ? 'running' : 'off', remote_url: pair.auto ? 'https://bilder-hjemme.eksempel.no' : null };
+    if (pair.status === 'invalid') return send(res, 200, { state: 'none', paired: false, auto_state: 'invalid_key', message: 'Nøkkelen er ugyldig. Lag en ny i Skjold Cloud og legg den inn her.', ...autoInfo });
+    if (pair.status === 'paired' && pair.auto) return send(res, 200, { state: 'paired', paired: true, auto_state: 'paired', server_id: 'srv_falsk', paired_at: new Date().toISOString(), account: { email: 'admin@eksempel.no', name: 'Kari Nordmann' }, ...autoInfo });
+    if (p !== '/api/admin/cloud/pair' && pair.status === 'none') return send(res, 200, { state: 'none', paired: false, auto_state: 'off', ...autoInfo });
   }
   if (p === '/api/admin/cloud/pair' && M === 'POST') { pair.status = 'pending'; pair.startedAt = Date.now(); }
   if (p === '/api/admin/cloud/pair') {

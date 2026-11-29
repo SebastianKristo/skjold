@@ -33,8 +33,14 @@ export interface AppConfig {
     /** Redirect-URI-en appene bruker (registreres hos Skjold Cloud ved kobling). */
     appRedirectUri: string;
   };
-  /** Skjold Cloud (der serveren kobles med kode). Standard er samme som OIDC-utstederen. */
+  /** Skjold Cloud (SKJOLD_CLOUD_URL). Standard er OIDC-utstederen, altså https://hjem.skjold-lab.com. */
   cloudUrl: string;
+  /** Koblingsnøkkelen fra Skjold Cloud (SKJOLD_CLOUD_KEY). Med den kobler serveren seg til selv. */
+  cloudKey?: string;
+  /** SKJOLD_CLOUD_REMOTE: navnet tunnelen skal få, eller «false» for ingen Skjold-adresse. Tom = Skjold Cloud velger. */
+  cloudRemote?: string;
+  /** Adressen på hjemmenettet, f.eks. http://192.168.1.20:2283 (SKJOLD_LOCAL_URL). Standard: maskinens IP-adresse. */
+  localUrl?: string;
   /** Standard stioversettelse for Immich-import i «link»-modus. */
   immichPathMap: PathMap[];
   /** Der Immich-biblioteket er montert i containeren (bare lesing). Brukes til å finne filene av seg selv. */
@@ -87,7 +93,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       autoRegister: env.OIDC_AUTO_REGISTER === 'true',
       appRedirectUri: env.OIDC_APP_REDIRECT_URI || 'skjoldbilder://auth',
     },
-    cloudUrl: trimSlash(env.CLOUD_URL || issuer),
+    cloudUrl: trimSlash(env.SKJOLD_CLOUD_URL || env.CLOUD_URL || issuer),
+    cloudKey: env.SKJOLD_CLOUD_KEY?.trim() || undefined,
+    cloudRemote: env.SKJOLD_CLOUD_REMOTE?.trim() || undefined,
+    localUrl: env.SKJOLD_LOCAL_URL ? trimSlash(env.SKJOLD_LOCAL_URL.trim()) : undefined,
     immichPathMap: parsePathMap(env.IMMICH_PATH_MAP),
     immichRoot: env.IMMICH_ROOT || '/immich',
     jobConcurrency: Math.max(1, Number(env.JOB_CONCURRENCY ?? 2)),

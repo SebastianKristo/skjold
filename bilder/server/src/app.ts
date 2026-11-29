@@ -8,7 +8,7 @@ import { Storage } from './storage.js';
 import { MlClient } from './ml.js';
 import { Geocoder } from './geocode.js';
 import { JobQueue } from './jobs.js';
-import { Cloud } from './cloud.js';
+import { Cloud, type CloudOptions } from './cloud.js';
 import { ImmichImporter } from './immich.js';
 import { hashPassword, userForToken } from './auth.js';
 import { HttpError, tokenFrom } from './http.js';
@@ -29,6 +29,8 @@ export interface App {
   f: FastifyInstance;
   ctx: Ctx;
   cloud: Cloud;
+  /** Ferdig når Skjold Cloud er sjekket ved oppstart (kobling eller oppdatering). Testene venter på den. */
+  cloudReady: Promise<void>;
   immich: ImmichImporter;
   close(): Promise<void>;
 }
@@ -40,6 +42,8 @@ export interface AppDeps {
   fetch?: typeof fetch;
   geocoder?: Geocoder;
   logger?: boolean;
+  /** Bytt ut cloudflared og tidtakere (tester). */
+  cloud?: CloudOptions;
 }
 
 /** Papirkurven tømmes for bilder som har ligget der i mer enn 30 dager. */
@@ -76,17 +80,19 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     secret,
   };
   jobs.ctx = ctx;
-  const cloud = new Cloud(ctx, VERSION);
+  const cloud = new Cloud(ctx, VERSION, deps.cloud);
   const immich = new ImmichImporter(ctx);
   const app: App = {
     f,
     ctx,
     cloud,
+    cloudReady: Promise.resolve(),
     immich,
     async close() {
       stopCron();
       clearInterval(trashTimer);
       cloud.stop();
+      await app.cloudReady;
       await jobs.stop();
       await f.close();
       await closeExiftool();
@@ -145,6 +151,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     }
   }, 6 * 3600_000);
   trashTimer.unref?.();
-  if (await getSetting(sql, 'cloud')) cloud.startSync();
+  // Skjold Cloud: koble til med nøkkelen, eller meld adressene og start tunnelen. Venter ikke på det.
+  app.cloudReady = cloud.init().catch((e) => log.warn(`Skjold Cloud: ${String(e)}`));
   return app;
 }

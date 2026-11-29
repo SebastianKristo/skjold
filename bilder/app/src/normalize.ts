@@ -255,5 +255,16 @@ export function cloudPair(r: Raw): CloudPair {
     expiresAt: str(pick(r, 'expires_at')),
     account: acc ? { email: str(pick(acc, 'email')) ?? undefined, name: str(pick(acc, 'name')) ?? undefined } : null,
     serverId: str(pick(r, 'server_id')),
+    auto: pick(r, 'auto') === true,
+    autoState: str(pick(r, 'auto_state')) ?? undefined,
+    message: str(pick(r, 'message')),
+    nextRetryAt: str(pick(r, 'next_retry_at')),
+    envKey: pick(r, 'env_key') === true,
+    keySaved: pick(r, 'key_saved') === true,
+    remoteUrl: str(pick(r, 'remote_url')),
+    remoteError: str(pick(r, 'remote_error')),
+    tunnel: str(pick(r, 'tunnel')) ?? undefined,
+    pairedAt: str(pick(r, 'paired_at')),
+    lastSyncAt: str(pick(r, 'last_sync_at')),
   };
 }

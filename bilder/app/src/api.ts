@@ -419,6 +419,9 @@ class Api {
   async immichProgress(): Promise<ImmichProgress> { return N.immichProgress(await this.req('/api/admin/immich/import')); }
   async cloudPairStart(): Promise<CloudPair> { return N.cloudPair(await this.req('/api/admin/cloud/pair', { method: 'POST', body: {} })); }
   async cloudPairStatus(): Promise<CloudPair> { return N.cloudPair(await this.req('/api/admin/cloud/pair')); }
+  /** Lagre koblingsnøkkelen. Serveren kobler seg til med en gang hvis den ikke er koblet. */
+  async cloudSetKey(key: string): Promise<CloudPair> { return N.cloudPair(await this.req('/api/admin/cloud/key', { method: 'PUT', body: { key } })); }
+  async cloudDisconnect(): Promise<CloudPair> { return N.cloudPair(await this.req('/api/admin/cloud', { method: 'DELETE' })); }
 }
 
 export const api = new Api();
