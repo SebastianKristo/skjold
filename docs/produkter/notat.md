@@ -40,7 +40,7 @@ Skjold Notat er i **dokumentstacken** sammen med Skjold Skriv (port 8081). Den h
 mkdir skjold-dokumenter && cd skjold-dokumenter
 curl -fsSLO https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/compose/docker-compose.dokumenter.yml
 curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/compose/.env.dokumenter.example -o .env
-nano .env    # NOTAT_DB_PASSORD og NOTAT_HEMMELIGHET (lag dem med: openssl rand -base64 32)
+nano .env    # NOTAT_DB_PASSORD og NOTAT_HEMMELIGHET (lag dem med: openssl rand -hex 32)
 docker compose -f docker-compose.dokumenter.yml up -d
 ```
 
