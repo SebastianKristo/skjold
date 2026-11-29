@@ -16,7 +16,7 @@
   <ExtraParams/>
   <PostArgs/>
   <Config Name="Web-port" Target="8080" Default="8080" Mode="tcp" Description="Port for nettleser og Mac-app" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
-  <Config Name="HTTPS-port" Target="8443" Default="443" Mode="tcp" Description="Brukes når Let’s Encrypt er på" Type="Port" Display="advanced" Required="false" Mask="false">443</Config>
+  <Config Name="HTTPS-port" Target="8443" Default="8443" Mode="tcp" Description="Bare for Let’s Encrypt i Skjold Skriv. Ikke bruk 443 på Unraid – den bruker Unraid selv." Type="Port" Display="advanced" Required="false" Mask="false">8443</Config>
   <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/skjold-dokumenter/skriv" Mode="rw" Description="Dokumenter, figurer, database og lokale backuper" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold-dokumenter/skriv</Config>
   <Config Name="Offentlig adresse" Target="KOBLING_PUBLIC_URL" Default="" Mode="" Description="Adressen brukerne kobler til" Type="Variable" Display="always" Required="false" Mask="false"></Config>
   <Config Name="DuckDNS aktiv" Target="DUCKDNS_ENABLED" Default="false" Mode="" Description="true eller false" Type="Variable" Display="always" Required="false" Mask="false">false</Config>
