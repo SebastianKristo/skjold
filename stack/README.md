@@ -416,6 +416,41 @@ pveum user token add labdeck@pve dash --privsep 0
 
 ---
 
+## Skjold Cloud
+
+Skjold Stack kobler seg til [Skjold Cloud](../docs/produkter/cloud.md) av seg selv. Du trenger ingen kode.
+
+1. Lag en **koblingsnøkkel** (`skk_…`) i Skjold Cloud.
+2. Sett den som miljøvariabelen `SKJOLD_CLOUD_KEY` på containeren (i Unraid: «Skjold Cloud-nøkkel»), eller lim den inn
+   under ☰ → **Secrets** → **Skjold Cloud**.
+3. Stack kobler seg til ved oppstart. Under **Skjold Cloud** ser du konto og Skjold-adresse.
+
+| Variabel | Standard | Hva |
+|---|---|---|
+| `SKJOLD_CLOUD_KEY` | | Koblingsnøkkelen. Valgfri |
+| `SKJOLD_CLOUD_URL` | `https://hjem.skjold-lab.com` | Adressen til Skjold Cloud |
+| `SKJOLD_CLOUD_NAME` | `Skjold Stack` | Navnet i Skjold Cloud |
+| `SKJOLD_CLOUD_REMOTE_NAME` | `stack` | Ønsket navn i Skjold-adressen |
+| `SKJOLD_CLOUD_REMOTE` | på | Sett til `av` for å koble til uten Skjold-adresse (ingen tunnel) |
+| `SKJOLD_LOCAL_URL` | | Adressen hjemme, f.eks. `http://192.168.1.20:7575`. Ellers brukes `DOCKER_HOST_IP` eller containerens IP |
+
+- **Hemmelighetene blir på serveren.** Svaret fra Skjold Cloud (serverens nøkkel og tunnel-tokenet) og nøkkelen du limer
+  inn lagres i `/app/data/cloud.json` (bare lesbar for eieren). Nettleseren får bare status, konto og adresse.
+- **Skjold-adressen:** gir Skjold Cloud et tunnel-token, starter Stack `cloudflared` (ligger i imaget). Tokenet sendes
+  i miljøvariabelen `TUNNEL_TOKEN`. Stopper tunnelen, startes den igjen etter 1, 2, 4 … 60 s.
+- **Feil:** en ugyldig nøkkel (401) vises under Skjold Cloud, og Stack prøver ikke igjen før du bytter nøkkelen. Svarer
+  Skjold Cloud ikke (429 eller 5xx), prøver Stack igjen etter 30 s, 1 min, 2 min … maks 30 min.
+- **Allerede koblet:** Stack kobler ikke til på nytt ved omstart. Den melder bare fra om navn, versjon og adresser.
+- **Koble fra** fjerner Stack i Skjold Cloud, stopper tunnelen og sletter hemmelighetene. Etterpå kobler ikke
+  `SKJOLD_CLOUD_KEY` til igjen av seg selv. Trykk **koble til** eller lim inn en ny nøkkel.
+- **Flis:** når Stack er koblet, foreslås en flis for Skjold Cloud under **finn nye tjenester**, eller med
+  **+ flis for Skjold Cloud**.
+
+> **Viktig:** Stack har ingen innlogging. Med Skjold-adressen kan alle som har adressen åpne dashbordet, med mindre
+> Skjold Cloud beskytter den. Bruk `SKJOLD_CLOUD_REMOTE=av` hvis du ikke vil det.
+
+---
+
 ## Oppdatere
 
 | Hvor | Slik gjør du |
@@ -448,6 +483,7 @@ Oppsettet ditt i `/app/data` beholdes.
 - **Lagring:**
   - `/app/data/config.json` – faner, widgets, tema.
   - `/app/data/secrets.json` – secrets.
+  - `/app/data/cloud.json` – koblingen til Skjold Cloud (hemmeligheter, bare på serveren).
 
 ---
 
@@ -470,6 +506,15 @@ Oppsettet ditt i `/app/data` beholdes.
 - **Ikke eksponer port 7575 direkte mot internett.** Backend kan nå alt containeren når i LAN-et ditt. Legg Authelia, Cloudflare Access eller lignende foran hvis du vil nå den utenfra.
 - Secrets sendes aldri til nettleseren – den ser bare `${NAVN}`.
 - Ikke legg secrets i Git. Bruk Secrets-siden eller miljøvariabler.
+- Skjold-adressen (tunnelen via Skjold Cloud) gjør dashbordet tilgjengelig utenfra. Se [Skjold Cloud](#skjold-cloud).
+
+### Tester
+
+```bash
+cd stack && node --test test/*.test.js
+```
+
+Testene bruker en falsk Skjold Cloud og en falsk `cloudflared`. De kjører i `sjekk.yml`.
 
 ---
 

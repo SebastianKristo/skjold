@@ -1,0 +1,9 @@
+{
+  "name": "skjold-stack",
+  "private": true,
+  "description": "Skjold Stack: dashbordet for homelabben. Ingen avhengigheter.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  }
+}

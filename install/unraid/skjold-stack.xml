@@ -14,6 +14,7 @@
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-stack.png</Icon>
   <Config Name="Port" Target="7575" Default="7575" Mode="tcp" Type="Port" Display="always" Required="true">7575</Config>
   <Config Name="Data" Description="Fliser, faner og secrets" Target="/app/data" Default="/mnt/user/appdata/skjold/stack" Mode="rw" Type="Path" Display="always" Required="true">/mnt/user/appdata/skjold/stack</Config>
+  <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Valgfri. Koblingsnøkkelen (skk_…) fra Skjold Cloud. Da kobler Stack seg til av seg selv og får en Skjold-adresse." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="PLEX_URL" Target="PLEX_URL" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="PLEX_TOKEN" Target="PLEX_TOKEN" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="SONARR_URL" Target="SONARR_URL" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>

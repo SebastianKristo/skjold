@@ -25,6 +25,7 @@ status og widgets. Du setter det opp i nettleseren i stedet for i konfigurasjons
 | **Live status** | Hver tjeneste pinges hvert minutt, med responstid |
 | **Widgets** | Serverstatistikk, DNS-blokkering, Cloudflare-tunneler, Plex, Immich, Hytte Backup, kalender, vær og mer |
 | **Nøklene blir på serveren** | API-nøkler skrives som `${NAVN}` og fylles inn av serveren. Nettleseren ser dem aldri |
+| **Skjold Cloud** | Kobler seg til av seg selv med `SKJOLD_CLOUD_KEY`, og får en Skjold-adresse via tunnel |
 | **Søk** | Trykk `S` eller `/`: søk i tjenestene, åpne en adresse, eller `!yt`, `!gh`, `!w` |
 | **Mobil** | Én kolonne på små skjermer |
 
@@ -72,15 +73,26 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/m
 ### Første gang
 
 Åpne `http://<server>:7575` og trykk **Rediger**. Under **Finn tjenester** kan du koble til Proxmox, Unraid og
-Portainer, så kommer tjenestene inn av seg selv. Legg Skjold Stack inn i [Skjold Cloud](cloud.md), så ligger den sammen
-med resten.
+Portainer, så kommer tjenestene inn av seg selv.
+
+### Skjold Cloud
+
+Lag en koblingsnøkkel (`skk_…`) i [Skjold Cloud](cloud.md) og sett den som `SKJOLD_CLOUD_KEY` på containeren, eller lim
+den inn under ☰ → **Secrets** → **Skjold Cloud**. Da kobler Stack seg til av seg selv og får en Skjold-adresse.
+Hemmelighetene ligger bare på serveren (`/app/data/cloud.json`). Der ser du også konto og adresse, kan bytte nøkkel og
+koble fra. Når Stack er koblet, foreslår den en flis for Skjold Cloud.
+
+> Stack har ingen innlogging. Vil du ikke ha dashbordet på Skjold-adressen, sett `SKJOLD_CLOUD_REMOTE=av`.
+> Flere valg i [stack/README.md](../../stack/README.md#skjold-cloud).
 
 ## For utviklere
 
 | Mappe | Hva |
 |---|---|
 | [`stack/server.js`](../../stack/server.js) | Serveren: Node 22 uten avhengigheter |
+| [`stack/cloud.js`](../../stack/cloud.js) | Automatisk kobling til Skjold Cloud og tunnelen (cloudflared) |
 | [`stack/public`](../../stack/public) | Grensesnittet: én HTML-side |
+| [`stack/test`](../../stack/test) | Tester: `cd stack && node --test test/*.test.js` |
 
 Mer i [stack/README.md](../../stack/README.md). Imaget bygges herfra: `ghcr.io/sebastiankristo/skjold/stack`.
 
