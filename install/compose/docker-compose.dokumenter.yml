@@ -5,8 +5,9 @@
 #   Proxmox:    install/proxmox.sh → «Skjold Skriv» og/eller «Skjold Notat» lager en egen container med denne stacken.
 #
 # Samarbeid: alle som redigerer samme dokument, jobber mot denne serveren (endringene flettes i sanntid), så det er
-# én felles kopi. Backup til hytta: «hytte-klar» lager hver natt konsistente kopier av databasene i
-# ${DOK_DATA}/hytte, og Hytte Backup på hytta henter hele ${DOK_DATA} over Tailscale (se install/README.md).
+# én felles kopi. Backup: «skjold-backup» lager hver natt konsistente kopier av databasene i
+# ${DOK_DATA}/hytte, som Hytte Backup på hytta henter sammen med resten av ${DOK_DATA} over Tailscale, og speiler
+# ${DOK_DATA} til LOKAL_BACKUP_DIR (se install/README.md).
 #
 # Variabler:
 #   NOTAT_DB_PASSORD     passordet til Postgres for Skjold Notat (langt og tilfeldig)
@@ -15,7 +16,8 @@
 #   SKRIV_PORT           Skjold Skriv (standard 8080)
 #   NOTAT_PORT           Skjold Notat (standard 8081)
 #   NOTAT_DOMENE         domenet Skjold Notat nås på med HTTPS fra Caddy (valgfritt; standard bare http på NOTAT_PORT)
-#   BACKUP_TID           når kopiene til hytta lages (standard 03:15)
+#   LOKAL_BACKUP_DIR     lokal backup: helst en annen disk eller deling, f.eks. /mnt/backup (standard ./lokal-backup)
+#   BACKUP_TID           når backupen kjører (standard 03:15)
 #   BACKUP_DAGER         hvor mange netter kopiene beholdes i ${DOK_DATA}/hytte (standard 14)
 #   TZ                   tidssone (standard Europe/Oslo)
 
@@ -89,37 +91,29 @@ services:
     depends_on:
       - notat-db
 
-  # ---------- Klar for Hytte Backup ----------
-  # Hver natt: konsistente kopier av databasene (Postgres-dump for Notat, SQLite-kopi for Skriv) i ${DOK_DATA}/hytte.
-  # Filene ellers (vedlegg, bilder, PDF-er) ligger rett i ${DOK_DATA}. Hytte Backup på hytta henter hele mappa.
-  hytte-klar:
+  # ---------- Backup: lokalt og til hytta ----------
+  # Filene (vedlegg, bilder, PDF-er) ligger rett i ${DOK_DATA}. Databasekopier hver natt i data/hytte/ (pg_dump av Notat og SQLite-kopi av Skriv), som Hytte Backup henter
+  # over Tailscale, og en lokal kopi av hele data-mappa til LOKAL_BACKUP_DIR (en annen disk).
+  skjold-backup:
     image: alpine:3.20
-    container_name: skjold-hytte-klar
+    container_name: skjold-backup-dokumenter
     restart: unless-stopped
     environment:
+      PGHOST: notat-db
+      PGUSER: marg
+      PGDATABASE: marg
       PGPASSWORD: ${NOTAT_DB_PASSORD:?Sett NOTAT_DB_PASSORD}
       BACKUP_TID: ${BACKUP_TID:-03:15}
       BACKUP_DAGER: ${BACKUP_DAGER:-14}
       TZ: ${TZ:-Europe/Oslo}
     volumes:
-      - ${DOK_DATA:-./data}:/dok
+      - ${DOK_DATA:-./data}:/data
+      - ${LOKAL_BACKUP_DIR:-./lokal-backup}/dokumenter:/lokal
+    # Henter backup-skriptet fra repoet (install/backup/skjold-backup.sh). Uten nett brukes forrige kopi.
     command:
       - /bin/sh
       - -c
       - |
-        apk add --no-cache postgresql16-client sqlite zstd tzdata >/dev/null
-        mkdir -p /dok/hytte
-        kopi() {
-          d=$$(date +%Y-%m-%d)
-          pg_dump -h notat-db -U marg -d marg | zstd -q -19 -o /dok/hytte/notat-$$d.sql.zst -f && echo "Notat: notat-$$d.sql.zst"
-          [ -f /dok/skriv/kobling.db ] && sqlite3 /dok/skriv/kobling.db ".backup '/dok/hytte/skriv-$$d.db'" && zstd -q -f --rm /dok/hytte/skriv-$$d.db && echo "Skriv: skriv-$$d.db.zst"
-          find /dok/hytte -type f -mtime +$$BACKUP_DAGER -delete
-          date +%s > /dok/hytte/sist-ok
-        }
-        sleep 60; kopi
-        while true; do
-          [ "$$(date +%H:%M)" = "$$BACKUP_TID" ] && kopi && sleep 61
-          sleep 30
-        done
-    depends_on:
-      - notat-db
+        S=/data/hytte/.skjold-backup.sh; mkdir -p /data/hytte
+        wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-backup.sh && mv "$$S.ny" "$$S"
+        exec sh "$$S"

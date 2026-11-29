@@ -8,7 +8,7 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 
 | Mappe | Hva | Språk |
 |---|---|---|
-| `install/` | Proxmox-menyen (`proxmox.sh`) og Docker/Portainer-stacken (`compose/`) | Bash, Compose |
+| `install/` | Proxmox-menyen (`proxmox.sh`), Docker-stackene (`compose/`), Unraid-maler (`unraid/`) og backup (`backup/`) | Bash, Compose |
 | `pi/` | Programmet på enhetene (`ki_amp_daemon.py`, port 8765), installasjon, oppdatering, tester | Python |
 | `skjold/app/` | Web-appen på enheten (Preact), også i Android-appen (Capacitor) og Mac-appen (WKWebView) | TypeScript |
 | `skjold/ios/` | Skjold-appen for iPhone, iPad og Mac (SwiftUI). Har egen `CLAUDE.md` | Swift |
@@ -17,6 +17,9 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 | `musikk/server/` | Skjold Musikk-serveren (Fastify + SQLite, port 4747): samler Navidrome/Jellyfin/Plex, podkaster, Recap, Yubal, Lyrion-utganger | TypeScript |
 | `musikk/app/` | Skjold Musikk-appen (Expo/React Native): iPhone, iPad, Android, web, Apple Watch | TypeScript |
 | `skriv/` | Skjold Skriv (LaTeX-rapporter, tidligere Kobling): `apps/web`, `apps/server`, `apps/desktop` (Tauri), `apps/mobile` (Capacitor), `packages/core`. Har egen README | TypeScript/JS |
+| `stack/` | Skjold Stack (dashbord for homelabben, tidligere Labdeck, bygger på Glance; repo `glass-dash`): `server.js` og `public/` | JavaScript |
+| `bilder/` | Skjold Bilder (bygger på Immich, AGPL-3.0): `server`, `ml` (Python), `app` (Expo), `merke` (logoen). Kontrakt i `bilder/docs/KONTRAKT.md` | TypeScript/Python |
+| `docs/produkter/` | Produktsidene (én per tjeneste) og bannerne (`lag-bannere.mjs`) | Markdown |
 | `notat/` | Skjold Notat (notater og databaser, tidligere Marg): `src/` (React), `server/` (Node + Postgres), `electron/` | JavaScript |
 | `custom_components/`, `ha-kort/`, `homey/`, `esphome/` | Integrasjoner og ESP-enhetene | |
 | `pcb/`, `kabinett/`, `radio/`, `3d-visning/` | Maskinvare (CC BY-NC-SA) | |
@@ -32,6 +35,10 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 - **Skjold Musikk** er biblioteket og podkastene. Den spiller på Lyrion-spillerne via `/api/outputs`.
 - **Skjold-appen** (iOS) bruker Skjold Musikk som kilde (`skjold/ios/Skjold/Klang.swift`, kilden «Skjold Musikk») og
   spiller i rommene via Skjold-enheten (`/api/lyrion/play`, `/api/pod/play`).
+- **Backup:** `skjold-backup` i begge stackene (`install/backup/skjold-backup.sh`) tar alt unntatt filmer og serier:
+  databasekopier i `<data>/hytte/` (Hytte Backup henter over Tailscale) og en lokal kopi til `LOKAL_BACKUP_DIR`.
+- **Bygger på** (skal stå tydelig i dokumentasjonen): Musikk bruker Navidrome, Media er basert på Silo og Jellyfin,
+  Bilder på Immich, Stack på Glance.
 - Internt heter Skjold Musikk-serveren fortsatt «Klang» mange steder (variabler `KLANG_*`, `KlangAPI`, repo
   `skjold-klang`). Navnet brukerne ser er **Skjold Musikk**.
 
@@ -51,6 +58,6 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 
 ## Mens overgangen pågår (trinn 1)
 
-`pult-forsterker`, `skjold-klang`, `latex-editor` og `notat-program` er fortsatt kilden for utgivelser og oppdateringer.
-Endringer i `pi/`, `skjold/`, `musikk/`, `skriv/` og `notat/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
+`pult-forsterker`, `skjold-klang`, `latex-editor`, `notat-program` og `glass-dash` er fortsatt kilden for utgivelser og oppdateringer.
+Endringer i `pi/`, `skjold/`, `musikk/`, `skriv/`, `notat/` og `stack/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
 finnes her (`install/`, dokumentasjonen på toppnivå) gjøres her. Se [docs/MIGRERING.md](docs/MIGRERING.md).

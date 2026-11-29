@@ -1,0 +1,44 @@
+#!/bin/bash
+# Skjold-backup for Unraid: alt unntatt filmene og seriene i Skjold Media.
+# Legg inn med pluginen «User Scripts» og kjør daglig, f.eks. Custom «15 3 * * *» (03:15).
+#
+# 1. Hver natt lages konsistente kopier av alle databasene i appdata/skjold/hytte og appdata/skjold-dokumenter/hytte.
+#    Hytte Backup på hytta henter appdata/skjold, appdata/skjold-dokumenter og musikken over Tailscale.
+# 2. Lokal kopi: appdata-mappene og musikken speiles til LOKAL (helst en annen disk eller en annen server).
+#
+# Kjører det samme skriptet som Docker-stackene: install/backup/skjold-backup.sh i skjold-repoet.
+
+LOKAL=/mnt/user/backup/skjold        # lokal kopi; la stå tom ("") for ingen lokal kopi
+MUSIKK=/mnt/user/media/musikk         # musikken (samme som i Navidrome-malen)
+APP=/mnt/user/appdata
+DAGER=14                              # hvor mange dager databasekopiene beholdes
+
+set -u
+URL=https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-backup.sh
+S="$APP/skjold/hytte/.skjold-backup.sh"
+mkdir -p "$APP/skjold/hytte" "$APP/skjold-dokumenter/hytte"
+curl -fsSL "$URL" -o "$S.ny" && mv "$S.ny" "$S"
+[ -f "$S" ] || { echo "Fant ikke backup-skriptet (ingen nett?)"; exit 1; }
+
+kjor() {   # kjor <miljøfil> <docker-argumenter …>
+  docker run --rm --network skjold --env-file "$1" -e ENGANG=1 -e BACKUP_DAGER="$DAGER" -e TZ="${TZ:-Europe/Oslo}" \
+    -v "$S:/skjold-backup.sh:ro" "${@:2}" alpine:3.20 sh /skjold-backup.sh
+}
+TOM=$(mktemp); PG=$(mktemp); chmod 600 "$PG"; trap 'rm -f "$TOM" "$PG"' EXIT
+FEIL=0
+
+echo "== Skjold (Musikk, Media, Stack, Navidrome, Lyrion)"
+ARG=(-v "$APP/skjold:/data")
+[ -d "$MUSIKK" ] && ARG+=(-v "$MUSIKK:/bibliotek/musikk:ro")
+[ -n "$LOKAL" ] && mkdir -p "$LOKAL/skjold" && ARG+=(-v "$LOKAL/skjold:/lokal")
+kjor "$TOM" "${ARG[@]}" || FEIL=1
+
+if [ -d "$APP/skjold-dokumenter" ]; then
+  echo "== Dokumenter (Skriv og Notat)"
+  PW=$(docker inspect skjold-notat-db --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^POSTGRES_PASSWORD=//p')
+  [ -n "$PW" ] && printf 'PGHOST=skjold-notat-db\nPGUSER=marg\nPGDATABASE=marg\nPGPASSWORD=%s\n' "$PW" > "$PG"
+  ARG=(-v "$APP/skjold-dokumenter:/data")
+  [ -n "$LOKAL" ] && mkdir -p "$LOKAL/dokumenter" && ARG+=(-v "$LOKAL/dokumenter:/lokal")
+  kjor "$PG" "${ARG[@]}" || FEIL=1
+fi
+exit $FEIL
