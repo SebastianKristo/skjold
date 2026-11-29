@@ -1,0 +1,125 @@
+# Skjold – dokumentstacken: Skjold Skriv (LaTeX-rapporter) og Skjold Notat (notater, databaser, kalender).
+#
+#   Portainer:  Stacks → Add stack → Web editor → lim inn denne fila. Sett minst NOTAT_DB_PASSORD og NOTAT_HEMMELIGHET.
+#   Docker:     legg fila og en .env (kopier .env.dokumenter.example) i samme mappe og kjør  docker compose -f docker-compose.dokumenter.yml up -d
+#   Proxmox:    install/proxmox.sh → «Skjold Skriv» og/eller «Skjold Notat» lager en egen container med denne stacken.
+#
+# Samarbeid: alle som redigerer samme dokument, jobber mot denne serveren (endringene flettes i sanntid), så det er
+# én felles kopi. Backup til hytta: «hytte-klar» lager hver natt konsistente kopier av databasene i
+# ${DOK_DATA}/hytte, og Hytte Backup på hytta henter hele ${DOK_DATA} over Tailscale (se install/README.md).
+#
+# Variabler:
+#   NOTAT_DB_PASSORD     passordet til Postgres for Skjold Notat (langt og tilfeldig)
+#   NOTAT_HEMMELIGHET    nøkkelen Skjold Notat krypterer API-nøkler og backup med (langt og tilfeldig, ta vare på den!)
+#   DOK_DATA             hvor alt lagres (standard ./data) – denne mappa tas backup av
+#   SKRIV_PORT           Skjold Skriv (standard 8080)
+#   NOTAT_PORT           Skjold Notat (standard 8081)
+#   NOTAT_DOMENE         domenet Skjold Notat nås på med HTTPS fra Caddy (valgfritt; standard bare http på NOTAT_PORT)
+#   BACKUP_TID           når kopiene til hytta lages (standard 03:15)
+#   BACKUP_DAGER         hvor mange netter kopiene beholdes i ${DOK_DATA}/hytte (standard 14)
+#   TZ                   tidssone (standard Europe/Oslo)
+
+services:
+  # ---------- Skjold Skriv (tidligere Kobling) ----------
+  skriv:
+    image: ghcr.io/sebastiankristo/kobling-server:latest
+    container_name: skjold-skriv
+    restart: unless-stopped
+    ports:
+      - "${SKRIV_PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${DOK_DATA:-./data}/skriv:/data
+
+  # ---------- Skjold Notat (tidligere Marg) ----------
+  notat-db:
+    image: pgvector/pgvector:pg16
+    container_name: skjold-notat-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: marg
+      POSTGRES_PASSWORD: ${NOTAT_DB_PASSORD:?Sett NOTAT_DB_PASSORD}
+      POSTGRES_DB: marg
+    volumes:
+      - ${DOK_DATA:-./data}/notat/db:/var/lib/postgresql/data
+
+  notat-api:
+    image: ghcr.io/sebastiankristo/skjold-notat-api:latest
+    container_name: skjold-notat-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://marg:${NOTAT_DB_PASSORD:?Sett NOTAT_DB_PASSORD}@notat-db:5432/marg
+      MARG_SECRET: ${NOTAT_HEMMELIGHET:?Sett NOTAT_HEMMELIGHET}
+      ALLOW_SIGNUP: ${NOTAT_APEN_REGISTRERING:-false}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      FILES_DIR: /data/files
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${DOK_DATA:-./data}/notat/filer:/data/files
+    depends_on:
+      - notat-db
+
+  notat-web:
+    image: ghcr.io/sebastiankristo/skjold-notat-web:latest
+    container_name: skjold-notat
+    restart: unless-stopped
+    ports:
+      - "${NOTAT_PORT:-8081}:80"
+      # Med NOTAT_DOMENE (HTTPS fra Let's Encrypt) trengs også 443:  - "443:443"
+    environment:
+      DOMAIN: ${NOTAT_DOMENE:-:80}
+      API_UPSTREAM: notat-api:3000
+    volumes:
+      - ${DOK_DATA:-./data}/notat/caddy:/data
+    depends_on:
+      - notat-api
+
+  # Sikkerhetskopi til SMB (NAS), styres i Skjold Notat under Innstillinger → Sikkerhetskopi.
+  notat-backup:
+    image: ghcr.io/sebastiankristo/skjold-notat-backup:latest
+    container_name: skjold-notat-backup
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://marg:${NOTAT_DB_PASSORD:?Sett NOTAT_DB_PASSORD}@notat-db:5432/marg
+      MARG_SECRET: ${NOTAT_HEMMELIGHET:?Sett NOTAT_HEMMELIGHET}
+      FILES_DIR: /data/files
+    volumes:
+      - ${DOK_DATA:-./data}/notat/filer:/data/files
+    depends_on:
+      - notat-db
+
+  # ---------- Klar for Hytte Backup ----------
+  # Hver natt: konsistente kopier av databasene (Postgres-dump for Notat, SQLite-kopi for Skriv) i ${DOK_DATA}/hytte.
+  # Filene ellers (vedlegg, bilder, PDF-er) ligger rett i ${DOK_DATA}. Hytte Backup på hytta henter hele mappa.
+  hytte-klar:
+    image: alpine:3.20
+    container_name: skjold-hytte-klar
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${NOTAT_DB_PASSORD:?Sett NOTAT_DB_PASSORD}
+      BACKUP_TID: ${BACKUP_TID:-03:15}
+      BACKUP_DAGER: ${BACKUP_DAGER:-14}
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${DOK_DATA:-./data}:/dok
+    command:
+      - /bin/sh
+      - -c
+      - |
+        apk add --no-cache postgresql16-client sqlite zstd tzdata >/dev/null
+        mkdir -p /dok/hytte
+        kopi() {
+          d=$$(date +%Y-%m-%d)
+          pg_dump -h notat-db -U marg -d marg | zstd -q -19 -o /dok/hytte/notat-$$d.sql.zst -f && echo "Notat: notat-$$d.sql.zst"
+          [ -f /dok/skriv/kobling.db ] && sqlite3 /dok/skriv/kobling.db ".backup '/dok/hytte/skriv-$$d.db'" && zstd -q -f --rm /dok/hytte/skriv-$$d.db && echo "Skriv: skriv-$$d.db.zst"
+          find /dok/hytte -type f -mtime +$$BACKUP_DAGER -delete
+          date +%s > /dok/hytte/sist-ok
+        }
+        sleep 60; kopi
+        while true; do
+          [ "$$(date +%H:%M)" = "$$BACKUP_TID" ] && kopi && sleep 61
+          sleep 30
+        done
+    depends_on:
+      - notat-db

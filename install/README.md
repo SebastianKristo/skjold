@@ -7,6 +7,7 @@ Det finnes tre deler, og du velger det du trenger:
 | **Skjold-enhetene** (S1, Node, Touch, Core på Pi) | Spiller lyden i rommet | Raspberry Pi (SD-kort med [Skjold Flasher](../README.md#kom-i-gang-med-en-skjold-enhet)) |
 | **Skjold Core på server** | Lyd ut fra serverens eget lydkort, HDMI eller USB-DAC | Proxmox-LXC |
 | **Skjold Musikk** med Navidrome og Lyrion | Musikkbiblioteket, appene og multirom | Docker (Proxmox, Portainer, Unraid, TrueNAS, vanlig Linux) |
+| **Skjold Skriv og Skjold Notat** | LaTeX-rapporter og notater, med backup til hytta | Docker, egen stack |
 
 Lyrion er «limet»: alle Skjold-enhetene, Squeezebox og piCorePlayer spiller gjennom den, og Skjold Musikk og
 Skjold-appen kan sende musikk til hvilken som helst av dem.
@@ -79,6 +80,34 @@ stack-fila (sett verdiene rett inn, TrueNAS leser ikke `.env`).
    for deg).
 3. Legg musikken i musikkmappa. Navidrome skanner hver time (eller trykk *Scan* i Navidrome).
 4. I Skjold-appen: kilden **Skjold Musikk** → logg inn med samme adresse og passord.
+
+## Skjold Skriv og Skjold Notat (dokumentstacken)
+
+Skjold Skriv (LaTeX-rapporter med kretsskjema, tidligere Kobling) og Skjold Notat (notater, databaser og kalender,
+tidligere Marg) kjører i en egen stack: [`compose/docker-compose.dokumenter.yml`](compose/docker-compose.dokumenter.yml).
+
+- **Proxmox:** velg «Skjold Skriv» og/eller «Skjold Notat» i menyen. De får en egen container (`skjold-dokumenter`), og
+  dokumentene ligger i en mappe på Proxmox-verten (standard `/mnt/skjold-dokumenter`).
+- **Portainer / Docker:** lim inn stack-fila og sett `NOTAT_DB_PASSORD` og `NOTAT_HEMMELIGHET` (se
+  [`compose/.env.dokumenter.example`](compose/.env.dokumenter.example)). Skriv er på port 8080, Notat på 8081.
+
+**Samarbeid:** alle som redigerer samme dokument, jobber mot den samme serveren, og endringene flettes i sanntid. Det er
+altså én felles kopi, ikke filer som synkes mellom maskinene. Koble serverne til Skjold Cloud, så finner alle dem der.
+
+### Backup til hytta (Hytte Backup)
+
+Hver natt (standard 03:15) lager `hytte-klar` konsistente kopier av databasene i `hytte/` i datamappa:
+`notat-<dato>.sql.zst` (Postgres-dump) og `skriv-<dato>.db.zst` (SQLite). De beholdes i 14 netter (`BACKUP_DAGER`).
+Vedlegg, bilder og PDF-er ligger som vanlige filer i samme mappe.
+
+1. Sørg for at maskinen med datamappa (Proxmox-verten) er med i Tailscale, som de andre serverne Hytte Backup henter fra.
+2. Åpne Hytte Backup på hytta → **Ny jobb** → velg verten og mappa (`/mnt/skjold-dokumenter`, eller `DOK_DATA` med Docker).
+3. Velg plan (anbefalt: daglig, etter 03:15) og hvor lenge versjonene skal beholdes.
+
+Gjenoppretting: hent tilbake mappa med filutforskeren i Hytte Backup. For Notat leses dumpen inn med
+`zstd -dc hytte/notat-<dato>.sql.zst | docker exec -i skjold-notat-db psql -U marg marg`. For Skriv pakkes
+`skriv-<dato>.db.zst` ut til `skriv/kobling.db` mens `skjold-skriv` er stoppet. **Ta vare på `NOTAT_HEMMELIGHET`**: uten
+den kan ikke lagrede API-nøkler og krypterte sikkerhetskopier i Notat leses.
 
 ## Oppdatere
 

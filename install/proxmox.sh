@@ -32,18 +32,20 @@ say "Proxmox $(pveversion | head -n1)"
 VALG="${SKJOLD_VALG:-core musikk navidrome lyrion}"
 if have_ui && [ -z "${SKJOLD_VALG:-}" ]; then
   VALG=$(whiptail --title "Skjold – installasjon" --separate-output --checklist \
-    "Hva vil du installere? (mellomrom velger, Enter fortsetter)\n\nSkjold Core trengs bare hvis serveren selv skal spille lyd (lydkort, HDMI eller USB)." 20 78 7 \
+    "Hva vil du installere? (mellomrom velger, Enter fortsetter)\n\nSkjold Core trengs bare hvis serveren selv skal spille lyd (lydkort, HDMI eller USB).\nSkriv og Notat får en egen container, med nattlige kopier klare for Hytte Backup." 22 78 9 \
     core      "Skjold Core – lyd ut fra serveren (egen LXC)"            ON \
     musikk    "Skjold Musikk – musikkserveren og appene (Docker-LXC)"   ON \
     navidrome "  Navidrome – musikkbiblioteket (i Musikk-LXC)"           ON \
     lyrion    "  Lyrion – multirom for Skjold og Squeezebox"             ON \
     portainer "  Portainer – styr containerne i nettleseren"             OFF \
     yubal     "  Yubal – hent musikk fra YouTube Music"                  OFF \
+    skriv     "Skjold Skriv – LaTeX-rapporter (Dokument-LXC)"           OFF \
+    notat     "Skjold Notat – notater og databaser (Dokument-LXC)"      OFF \
     3>&1 1>&2 2>&3) || exit 1
   VALG=$(echo "$VALG" | tr '\n' ' ')
 fi
 har() { case " $VALG " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
-har core || har musikk || die "ingenting valgt"
+har core || har musikk || har skriv || har notat || die "ingenting valgt"
 if ! har musikk; then for x in navidrome lyrion portainer yubal; do har "$x" && echo "Merk: $x installeres bare sammen med Skjold Musikk – hopper over." >&2; done; fi
 
 BRIDGE=$(ask "Nettverksbro (samme nett som telefonene og høyttalerne, for AirPlay og mDNS):" "${SKJOLD_BRIDGE:-vmbr0}")
@@ -122,6 +124,46 @@ INNE
   fi
 fi
 
+# ---------- Skjold Skriv og Skjold Notat (Dokument-LXC med Docker) ----------
+DOK_IP=""
+if har skriv || har notat; then
+  DCT="${SKJOLD_DOK_CTID:-$(pvesh get /cluster/nextid)}"
+  DCT=$(ask "Container-ID for Skjold Skriv/Notat:" "$DCT")
+  pct status "$DCT" >/dev/null 2>&1 && die "container $DCT finnes allerede (SKJOLD_DOK_CTID)"
+  DDISK=$(ask "Diskstørrelse for dokument-containeren (GB, TeX Live tar ~4 GB):" "${SKJOLD_DOK_DISK:-24}")
+  DOK_HOST=$(ask "Mappe på Proxmox-verten for dokumentene (denne tar Hytte Backup backup av):" "${SKJOLD_DOK_DIR:-/mnt/skjold-dokumenter}")
+  mkdir -p "$DOK_HOST" && chown 100000:100000 "$DOK_HOST"   # rot i den uprivilegerte containeren
+  pveam update >/dev/null || true
+  TPL=$(pveam available --section system | awk '{print $2}' | grep -E '^debian-1[23]-standard_.*amd64' | sort -V | tail -n1)
+  [ -n "$TPL" ] || die "fant ingen Debian 12/13-mal (pveam available)"
+  TSTORE="${SKJOLD_TEMPLATE_STORAGE:-local}"
+  pveam list "$TSTORE" | grep -q "$TPL" || pveam download "$TSTORE" "$TPL"
+  say "Lager container $DCT (skjold-dokumenter)"
+  pct create "$DCT" "$TSTORE:vztmpl/$TPL" --hostname skjold-dokumenter --cores 2 --memory 3072 --swap 1024 \
+    --rootfs "$STORAGE:$DDISK" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp" --features nesting=1,keyctl=1 \
+    --unprivileged 1 --onboot 1 --ostype debian --description "Skjold Skriv og Skjold Notat (Docker). Data på verten i $DOK_HOST – ta backup med Hytte Backup." \
+    --mp0 "$DOK_HOST,mp=/opt/skjold-dok/data"
+  pct start "$DCT"
+  for _ in $(seq 30); do pct exec "$DCT" -- getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 2; done
+  DSERV="hytte-klar"
+  har skriv && DSERV="$DSERV skriv"
+  har notat && DSERV="$DSERV notat-db notat-api notat-web notat-backup"
+  say "Installerer Docker, Skjold Skriv og Skjold Notat i containeren (5–10 min: TeX Live er stort)"
+  pct exec "$DCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" DSERV="$DSERV" DBPW="$(pw)" HEMM="$(pw)$(pw)" bash -s <<'DOKINNE'
+set -e
+apt-get update -qq && apt-get install -y -qq curl ca-certificates openssl >/dev/null
+command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh >/dev/null
+mkdir -p /opt/skjold-dok && cd /opt/skjold-dok
+curl -fsSL "$RAW/install/compose/docker-compose.dokumenter.yml" -o docker-compose.yml
+printf 'NOTAT_DB_PASSORD=%s\nNOTAT_HEMMELIGHET=%s\nDOK_DATA=/opt/skjold-dok/data\n' "$DBPW" "$HEMM" > .env
+chmod 600 .env
+# Uten Notat startes ikke databasen; hytte-klar kopierer da bare Skriv.
+# shellcheck disable=SC2086
+docker compose up -d $DSERV
+DOKINNE
+  DOK_IP=$(pct exec "$DCT" -- hostname -I 2>/dev/null | awk '{print $1}')
+fi
+
 # ---------- Skjold Core (lyd-LXC) ----------
 if har core; then
   say "Skjold Core: lyd ut fra serveren"
@@ -140,6 +182,12 @@ if har musikk; then
   har portainer && echo "  Portainer:      https://${MUSIKK_IP:-<ip>}:9443  lag admin-brukeren innen 5 minutter"
   har yubal     && echo "  Yubal:          http://${MUSIKK_IP:-<ip>}:8000"
   echo "  Appene:         Skjold Musikk (iPhone, iPad, Android, web) og Skjold-appen → kilden «Skjold Musikk» → logg inn med adressen over."
+fi
+har skriv && echo "  Skjold Skriv:   http://${DOK_IP:-<ip>}:8080   lag administratoren første gang du åpner den"
+har notat && echo "  Skjold Notat:   http://${DOK_IP:-<ip>}:8081   første konto blir administrator"
+if har skriv || har notat; then
+  echo "  Backup:         dokumentene og nattlige databasekopier ligger i $DOK_HOST på Proxmox-verten. Legg den mappa inn som"
+  echo "                  jobb i Hytte Backup på hytta (se install/README.md). Ta vare på NOTAT_HEMMELIGHET i /opt/skjold-dok/.env."
 fi
 har core && echo "  Skjold Core:    se adressen over (web-UI på port 8765). Appen finner den automatisk."
 echo "  Hjelp:          https://github.com/SebastianKristo/skjold/blob/main/install/README.md"
