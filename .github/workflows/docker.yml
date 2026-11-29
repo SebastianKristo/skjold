@@ -23,6 +23,11 @@ permissions:
   contents: read
   packages: write
 
+# En ny push avbryter et bygg som fortsatt går, så det nyeste kommer fortest ut.
+concurrency:
+  group: docker-images
+  cancel-in-progress: true
+
 jobs:
   endret:
     runs-on: ubuntu-latest
@@ -88,7 +93,17 @@ jobs:
             org.opencontainers.image.title=${{ steps.info.outputs.tittel }}
             org.opencontainers.image.description=${{ steps.info.outputs.om }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-      # Intel/AMD (de fleste NAS-er og PC-er) og ARM (Raspberry Pi).
+      # Først bare Intel/AMD (Unraid, de fleste NAS-er og PC-er), så imaget er klart på få minutter.
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ steps.info.outputs.kontekst }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.navn }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.navn }}
+      # Så Intel/AMD og ARM (Raspberry Pi) sammen. ARM bygges via emulering og tar lengre tid.
       - uses: docker/build-push-action@v6
         with:
           context: ${{ steps.info.outputs.kontekst }}
