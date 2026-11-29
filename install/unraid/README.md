@@ -32,7 +32,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
    ```
 3. Lag passord og nøkler du trenger (kjør én gang per passord, og lagre dem i passordbehandleren):
    ```bash
-   openssl rand -base64 32
+   openssl rand -hex 32
    ```
 
 ## 2. Hent malene
@@ -109,6 +109,11 @@ Mer om hva som tas med og hvordan du gjenoppretter: [Backup](../../docs/produkte
 - **Skjold Musikk-imaget lastes ikke ned (`unauthorized` eller `denied`):** du har en gammel mal med
   `ghcr.io/sebastiankristo/skjold-musikk`. Hent malen på nytt (steg 2), eller bytt **Repository** til
   `ghcr.io/sebastiankristo/skjold/musikk:latest`.
+- **`ENOTFOUND` eller rare vertsnavn i loggen til Skjold Bilder eller Notat-API:** passordet i database-adressen har
+  `/`, `+` eller `=` (fra `openssl rand -base64`). Kod dem i adressen (`/` → `%2F`, `+` → `%2B`, `=` → `%3D`), eller lag
+  passordene med `openssl rand -hex 32`, som bare gir bokstaver og tall.
+- **`EACCES` i loggen til Skjold Bilder:** containeren kjører som uid 1000 og må kunne skrive i bildemappa:
+  `chown -R 1000:100 /mnt/user/bilder/skjold`.
 - **Skjold Notat viser feil mot API:** sjekk at `skjold-notat-db` og `skjold-notat-api` kjører, og at passordet i
   database-adressen er det samme som i databasen.
 
