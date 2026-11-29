@@ -1,0 +1,271 @@
+#
+# Skjold – bygg og publiser det Skjold-enhetene trenger: web-UI (dist), fastvare for Røst og Kassett, Skjold-kortet for
+# Home Assistant, bruksanvisning (PDF) og 3D-filer. Appene (Android/iOS) og Skjold Flasher har egne utgivelser:
+# app-release.yml (app-v*) og flasher-release.yml (flasher-v*). Start alle tre fra «Ny release».
+#
+# Utløses av en tag på formen  skjold-v1.2.3  eller manuelt fra Actions-fanen («Run workflow»).
+#
+name: Skjold release
+
+on:
+  push:
+    tags: ["skjold-v*"]
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: "Beta (prerelease) – vises bare for enheter på beta-kanalen"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write   # starter Nettside-publiseringen etter releasen (henter Røst-fastvaren til /flasher/rost/)
+
+env:
+  NODE_VERSION: 22
+
+jobs:
+  web:
+    name: Web-UI (dist)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: skjold/app/package-lock.json
+      - name: Installer og bygg web
+        working-directory: skjold/app
+        run: |
+          npm ci
+          npm run build
+          cd dist && zip -r ../../../skjold-web-${GITHUB_REF_NAME}.zip . && cd ..
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: skjold-web-*.zip
+
+  manual:
+    name: Bruksanvisning (PDF)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Render PDF med Playwright
+        working-directory: skjold/bruksanvisning
+        run: |
+          pip install playwright
+          # Byggemaskinen har vanligvis bibliotekene Chromium trenger fra før. Installer derfor bare nettleseren, og
+          # prøv den. Systempakkene hentes med apt (som ikke alltid når Ubuntus servere) bare hvis nettleseren ikke starter.
+          python -m playwright install chromium
+          if ! timeout 60 python -c "exec('from playwright.sync_api import sync_playwright\nwith sync_playwright() as p: p.chromium.launch().close()')"; then
+            for i in 1 2 3; do
+              timeout 300 python -m playwright install-deps chromium && break
+              echo "playwright install-deps feilet (forsøk $i av 3) – venter 20 s"; sleep 20
+            done
+          fi
+          python render_pdf.py
+          cp *.pdf ../../ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bruksanvisning
+          path: "*.pdf"
+
+  print3d:
+    name: 3D-filer (skjold-3d-print.zip – alle produktene, én mappe per produkt)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pakk alle 3D-filene i én ryddig zip (én mappe per produkt)
+        run: |
+          python3 kabinett/tools/pakk_3d.py ut
+          ls -la ut
+      - uses: actions/upload-artifact@v4
+        with:
+          name: print3d
+          path: ut/*
+
+  hakort:
+    name: Skjold-kort for Home Assistant
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sjekk at kortet er bygget fra kilden
+        working-directory: ha-kort
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          git diff --exit-code -- dist/skjold-card.js ../custom_components/skjold/www/skjold-cards.js || { echo "::error::Kjør «npm run build» i ha-kort og sjekk inn dist"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hakort
+          path: ha-kort/dist/skjold-card.js
+
+  rostfw:
+    name: Fastvare for Skjold Røst (squeezelite-esp32 + Skjold-oppsett)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Bygg skjold-rost-firmware.bin
+        run: |
+          pip install -q esptool==4.8.1 esp-idf-nvs-partition-gen==0.3.0
+          python3 firmware/rost/lag_firmware.py --ut ut
+          mv ut/manifest.json ut/skjold-rost-manifest.json
+          ls -la ut
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rostfw
+          path: |
+            ut/skjold-rost-firmware.bin
+            ut/skjold-rost-manifest.json
+
+  kassettfw:
+    name: Fastvare for Skjold Kassett (ESPHome, nettleserflashing)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/esphome
+          key: esphome-2026.10.2-esp32s3
+      - name: Bygg skjold-kassett-firmware.bin
+        env:
+          VERSJON: ${{ github.ref_name }}
+        run: |
+          pip install -q esphome==2026.10.2
+          python3 esphome/lag_kassett_ferdig.py ut
+          (cd ut && esphome compile skjold-kassett.yaml)
+          cp ut/.esphome/build/skjold-kassett/build/firmware.factory.bin ut/skjold-kassett-firmware.bin
+          o=$(find ut/.esphome/build/skjold-kassett -name firmware.ota.bin | head -1); [ -n "$o" ] || o=ut/.esphome/build/skjold-kassett/build/firmware.bin
+          cp "$o" ut/skjold-kassett-ota.bin
+          python3 esphome/lag_ferdig.py ota ut
+          ls -la ut/skjold-kassett-firmware.bin ut/skjold-kassett-manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kassettfw
+          path: |
+            ut/skjold-kassett-firmware.bin
+            ut/skjold-kassett-ota.bin
+            ut/skjold-kassett-manifest.json
+
+  sensorfw:
+    name: Fastvare for Skjold Sensor og Skjold Bryter (ESPHome, ESP32 og D1 mini)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/esphome
+          key: esphome-2026.10.2-sensor
+      - name: Bygg skjold-sensor-*-firmware.bin og skjold-bryter-*-firmware.bin
+        env:
+          VERSJON: ${{ github.ref_name }}
+        run: |
+          pip install -q esphome==2026.10.2
+          python3 esphome/lag_ferdig.py sensor ut
+          fw() { f=$(find "ut/.esphome/build/$1" -name firmware.factory.bin | head -1); [ -n "$f" ] || f=$(find "ut/.esphome/build/$1" -name firmware.bin | head -1); cp "$f" "ut/$2"
+                 o=$(find "ut/.esphome/build/$1" -name firmware.ota.bin | head -1); [ -n "$o" ] || o=$(find "ut/.esphome/build/$1" -name firmware.bin | head -1); cp "$o" "ut/${2%-firmware.bin}-ota.bin"; }
+          (cd ut && esphome compile skjold-sensor.yaml) && fw skjold-sensor skjold-sensor-esp32-firmware.bin
+          rm -rf ut/.esphome/build/skjold-sensor
+          (cd ut && esphome compile skjold-sensor-d1mini.yaml) && fw skjold-sensor skjold-sensor-d1mini-firmware.bin
+          # de enklere sensorene: lys (uten bevegelse), klima (bare temperatur og fukt) og bevegelse (uten lys)
+          for v in lys klima bevegelse; do
+            (cd ut && esphome compile skjold-sensor-$v.yaml) && fw skjold-sensor-$v skjold-sensor-$v-esp32-firmware.bin
+            rm -rf ut/.esphome/build/skjold-sensor-$v
+            (cd ut && esphome compile skjold-sensor-$v-d1mini.yaml) && fw skjold-sensor-$v skjold-sensor-$v-d1mini-firmware.bin
+            rm -rf ut/.esphome/build/skjold-sensor-$v
+          done
+          # Skjold Bryter (vippebryterne under pulten) bygges i samme jobb: samme brikker, samme ESPHome-hurtiglager
+          python3 esphome/lag_ferdig.py bryter ut
+          (cd ut && esphome compile skjold-bryter.yaml) && fw skjold-bryter skjold-bryter-esp32-firmware.bin
+          rm -rf ut/.esphome/build/skjold-bryter
+          (cd ut && esphome compile skjold-bryter-d1mini.yaml) && fw skjold-bryter skjold-bryter-d1mini-firmware.bin
+          # Skjold Jord (XIAO ESP32C3 på batteri): feiler den, stopper ikke de andre fastvarene
+          python3 esphome/lag_ferdig.py jord ut
+          (cd ut && esphome compile skjold-jord.yaml) && fw skjold-jord skjold-jord-firmware.bin \
+            || { echo "::warning::Skjold Jord ble ikke bygget"; rm -f ut/skjold-jord-manifest.json; }
+          python3 esphome/lag_ferdig.py ota ut
+          ls -la ut/skjold-sensor-*-firmware.bin ut/skjold-sensor-*manifest.json ut/skjold-bryter-*-firmware.bin ut/skjold-bryter-manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sensorfw
+          path: |
+            ut/skjold-sensor-*-firmware.bin
+            ut/skjold-sensor-*-ota.bin
+            ut/skjold-sensor-*manifest.json
+            ut/skjold-jord-*.bin
+            ut/skjold-jord-manifest.json
+            ut/skjold-bryter-*-firmware.bin
+            ut/skjold-bryter-*-ota.bin
+            ut/skjold-bryter-manifest.json
+
+  irfw:
+    name: Fastvare for Skjold IR og Skjold Dokk (ESPHome, ESP32-C3 og D1 mini)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/esphome
+          key: esphome-2026.10.2-ir
+      - name: Bygg skjold-ir-*-firmware.bin og skjold-dokk-firmware.bin
+        env:
+          VERSJON: ${{ github.ref_name }}
+        run: |
+          pip install -q esphome==2026.10.2
+          python3 esphome/lag_ferdig.py ir ut
+          fw() { f=$(find "ut/.esphome/build/$1" -name firmware.factory.bin | head -1); [ -n "$f" ] || f=$(find "ut/.esphome/build/$1" -name firmware.bin | head -1); cp "$f" "ut/$2"
+                 o=$(find "ut/.esphome/build/$1" -name firmware.ota.bin | head -1); [ -n "$o" ] || o=$(find "ut/.esphome/build/$1" -name firmware.bin | head -1); cp "$o" "ut/${2%-firmware.bin}-ota.bin"; }
+          (cd ut && esphome compile skjold-ir.yaml) && fw skjold-ir skjold-ir-c3-firmware.bin
+          rm -rf ut/.esphome/build/skjold-ir
+          (cd ut && esphome compile skjold-ir-d1mini.yaml) && fw skjold-ir skjold-ir-d1mini-firmware.bin
+          (cd ut && esphome compile skjold-dokk.yaml) && fw skjold-dokk skjold-dokk-firmware.bin
+          python3 esphome/lag_ferdig.py ota ut
+          ls -la ut/skjold-ir-*-firmware.bin ut/skjold-dokk-firmware.bin ut/skjold-ir-manifest.json ut/skjold-dokk-manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: irfw
+          path: |
+            ut/skjold-ir-*-firmware.bin
+            ut/skjold-ir-*-ota.bin
+            ut/skjold-dokk-firmware.bin
+            ut/skjold-dokk-ota.bin
+            ut/skjold-ir-manifest.json
+            ut/skjold-dokk-manifest.json
+
+  release:
+    name: GitHub Release
+    needs: [web, manual, print3d, rostfw, kassettfw, sensorfw, irfw, hakort]
+    # Releasen publiseres når web og PDF gikk gjennom; fastvare/3D/HA-kort som ble bygget kommer med.
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/') &&
+      needs.web.result == 'success' && needs.manual.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: artefakter, merge-multiple: true }
+      - name: Liste
+        run: ls -la artefakter
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Skjold ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ github.event.inputs.prerelease == 'true' }}
+          make_latest: ${{ github.event.inputs.prerelease != 'true' }}   # «latest» er alltid enhetsutgivelsen (nettsiden og web-UI leser den)
+          files: artefakter/**
+      - name: Oppdater nettsiden (Røst- og Kassett-fastvaren til nettleserflashing)
+        if: ${{ github.event.inputs.prerelease != 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run nettside.yml --ref main -R "${{ github.repository }}"

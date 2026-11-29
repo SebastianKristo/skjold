@@ -1,0 +1,16 @@
+# Gamle prototyp-navn fra designpakken -> nye sider
+/Skjold%20Nettside.dc.html               /             301
+/Skjold%20Nettside%20S1.dc.html          /s1/          301
+/Skjold%20Nettside%20Node.dc.html        /node/        301
+/Skjold%20Nettside%20Programvare.dc.html /programvare/ 301
+/Skjold%20Nettside%20Sammenlign.dc.html  /sammenlign/  301
+/Skjold%20Nettside%20Stotte.dc.html      /stotte/      301
+/Skjold%20Nettside%20Om.dc.html          /om/          301
+/stoette                                 /stotte/      301
+/support                                 /stotte/      301
+/om-skjold                               /om/          301
+# Kassettspilleren heter Skjold Spole
+/kassett                                 /spole/       301
+/kassett/                                /spole/       301
+/en/cassette                             /en/spole/    301
+/en/cassette/                            /en/spole/    301

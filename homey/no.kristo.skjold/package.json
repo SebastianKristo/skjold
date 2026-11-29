@@ -1,0 +1,16 @@
+{
+  "name": "no.kristo.skjold",
+  "version": "2.19.0",
+  "main": "app.js",
+  "private": true,
+  "scripts": {
+    "install-dev": "homey app install",
+    "run": "homey app run",
+    "test": "NODE_PATH=test/stubs node --test test/*.test.js",
+    "mock": "node test/mock-daemon.js"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "homey": "^3.0.0"
+  }
+}

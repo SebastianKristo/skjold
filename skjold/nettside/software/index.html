@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="nb" class="statisk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Software – Skjold Lab</title>
+<meta name="description" content="Skjold Stack og Hytte Backup: programvare fra Skjold Lab for hjemmeserveren. Selvhostet, uten skytjenester, med norsk grensesnitt.">
+<link rel="canonical" href="https://skjold-lab.com/software/">
+<link rel="alternate" hreflang="nb" href="https://skjold-lab.com/software/">
+<link rel="alternate" hreflang="en" href="https://skjold-lab.com/en/self-hosted/">
+<link rel="alternate" hreflang="x-default" href="https://skjold-lab.com/software/">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="nb_NO">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:site_name" content="Skjold Lab">
+<meta property="og:title" content="Software – Skjold Lab">
+<meta property="og:description" content="Skjold Stack og Hytte Backup: programvare fra Skjold Lab for hjemmeserveren. Selvhostet, uten skytjenester, med norsk grensesnitt.">
+<meta property="og:url" content="https://skjold-lab.com/software/">
+<meta property="og:image" content="https://skjold-lab.com/assets/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="icon" href="/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="preload" href="/assets/fonter/sora-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonter/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/skjold.css?v=6a6d0fc5">
+<script src="/assets/skjold.js?v=208a3850" defer></script>
+</head>
+<body>
+<a class="hopp" href="#hoved">Hopp til innholdet</a>
+<header class="nav">
+  <div class="nav-inn">
+    <a class="logo" href="/" aria-label="Skjold Lab – forsiden"><span class="logo-stolper" aria-hidden="true"><i style="height:8px"></i><i style="height:12px"></i><i style="height:16px"></i><i style="height:12px"></i><i style="height:8px"></i></span><span class="logo-ord">SKJOLD<span class="logo-lab">LAB</span></span></a>
+    <nav class="nav-lenker" aria-label="Hovedmeny"><div class="nav-gruppe"><button type="button" class="nav-gruppe-knapp" aria-expanded="false" aria-controls="nav-produkter">Produkter<svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button><div class="nav-under" id="nav-produkter"><a href="/s1/"><b>S1</b><span>Forsterker med skjerm</span></a><a href="/node/"><b>Node</b><span>Strømmer til eget anlegg</span></a><a href="/touch/"><b>Touch</b><span>7″ berøringsskjerm</span></a><a href="/rost/"><b>Røst</b><span>Liten aktiv høyttaler</span></a><a href="/stav/"><b>Stav</b><span>Fjernkontroll med skjerm</span></a><a href="/spole/"><b>Spole</b><span>Kassettspiller uten bånd</span></a><a href="/brage/"><b>Brage</b><span>Smartenheter uten sky</span></a><a href="/sensor/"><b>Sensor</b><span>Romsensor</span></a><a href="/bryter/"><b>Bryter</b><span>Brytere under pulten</span></a><a href="/core/"><b>Core</b><span>Programvaren alene</span></a></div></div><a href="/programvare/">Programvare</a><a href="/smarthjem/">Smarthjem</a><a href="/software/" aria-current="page">Software</a><a href="/sammenlign/">Sammenlign</a><a href="/stotte/">Støtte</a><a href="/bruksanvisning/">Bruksanvisning</a><a href="/3d/">3D-filer</a><a href="/om/">Om Skjold Lab</a><a href="mailto:jemtlands@proton.me">Kontakt</a></nav>
+    <div class="spraak" role="group" aria-label="Språk"><a href="/software/" lang="nb" hreflang="nb" aria-current="true">NO</a><span aria-hidden="true">|</span><a href="/en/self-hosted/" lang="en" hreflang="en">EN</a></div>
+  </div>
+</header>
+<main id="hoved">
+<section class="side-topp"><div class="etikett" data-reveal="0">SELVHOSTET</div><h1 data-reveal="80">Software</h1><p class="sw-intro" data-reveal="140">Programvare vi lager selv. Selvhostet, uten skytjenester, med norsk grensesnitt. Alt kjører på din egen maskinvare, enten det er Proxmox, Unraid, TrueNAS eller Docker.</p>
+<div class="knapper" data-reveal="200"><a class="knapp knapp-g" href="#stack">Skjold Stack</a><a class="knapp knapp-o" href="#hytte">Hytte Backup</a></div></section>
+<section class="seksjon sw-produkt" id="stack" aria-labelledby="stack-h"><div class="innhold">
+  <div class="sw-hode" data-reveal="0"><img class="sw-logo" src="/assets/img/sw/skjold-stack-logo.png" alt="" width="96" height="96"><div><div class="etikett">DASHBORD</div><h2 class="h2" id="stack-h">Skjold Stack</h2></div></div>
+  <p class="sw-ingress" data-reveal="60">Et selvhostet dashbord for homelabben. Det samler alle tjenestene, serverne og nøkkeltallene på én side, og du setter det opp i nettleseren i stedet for i konfigurasjonsfiler.</p>
+  <p class="sw-om" data-reveal="90">Skjold Stack er for alle som har en hjemmeserver. Tjenester som Plex, Home Assistant, Immich og Sonarr vises som fliser med live status, og widgets viser blant annet serverstatistikk, DNS-blokkering, Cloudflare-tunneler, mediaserveren, kalender og vær. Skjold Stack het tidligere Labdeck.</p>
+  <div class="skjermbilder"><figure class="sb-mobil" data-reveal="0"><picture><source srcset="/assets/img/sw/skjold-stack-mobil.webp" type="image/webp"><img src="/assets/img/sw/skjold-stack-mobil.jpg" alt="Skjold Stack på mobil: tjenestene som fliser med status" width="585" height="1266" loading="lazy"></picture><figcaption>Mobil</figcaption></figure><figure class="sb-web" data-reveal="80"><picture><source srcset="/assets/img/sw/skjold-stack-hjem.webp" type="image/webp"><img src="/assets/img/sw/skjold-stack-hjem.jpg" alt="Skjold Stack på desktop: kalender, tjenester gruppert i Data, Arr, Media og Nettverk, og widgets for vær, serverstatistikk og DNS" width="1600" height="1000" loading="lazy"></picture><figcaption>Dashbordet på desktop</figcaption></figure></div>
+  <div class="os-liste"><div data-reveal="0"><h3>Finner tjenestene selv</h3><p>Spør Proxmox (containere og VM-er), Unraid og Docker/Portainer, og foreslår nye fliser automatisk.</p></div><div data-reveal="0"><h3>Redigeres i nettleseren</h3><p>Dra og slipp, flere faner og temaer. Ingen YAML-filer.</p></div><div data-reveal="0"><h3>Live status og widgets</h3><p>Ping og responstid per tjeneste, CPU, RAM og disk, DNS-statistikk, mediaserver, Immich og Hytte Backup.</p></div><div data-reveal="0"><h3>Nøklene blir på serveren</h3><p>API-nøkler og passord lagres på serveren og sendes aldri til nettleseren.</p></div><div data-reveal="0"><h3>Kjører overalt</h3><p>Docker, Unraid (Community Applications), TrueNAS og en Proxmox-container med ett installasjonsskript.</p></div></div>
+  
+  <div class="sw-bunn" data-reveal="0"><details class="sw-tek"><summary>Teknisk</summary><p>Node.js uten avhengigheter i backend og ett HTML-grensesnitt. Port 7575 i Docker.</p></details><a class="knapp knapp-o" href="https://github.com/SebastianKristo/glass-dash" rel="noopener">Se koden på GitHub ›</a></div>
+</div></section>
+<section class="seksjon sw-produkt" id="hytte" aria-labelledby="hytte-h"><div class="innhold">
+  <div class="sw-hode" data-reveal="0"><img class="sw-logo" src="/assets/img/sw/hytte-backup-logo.png" alt="" width="96" height="96"><div><div class="etikett">BACKUP</div><h2 class="h2" id="hytte-h">Hytte Backup</h2></div></div>
+  <p class="sw-ingress" data-reveal="60">Backup av hjemmeserveren til et annet sted, for eksempel hytta, over Tailscale. Du velger en mappe, og Hytte tar seg av resten.</p>
+  <p class="sw-om" data-reveal="90">Hytte kjører på en maskin på backupstedet, for eksempel en Proxmox-server på hytta, og henter data fra serverne hjemme over Tailscale (WireGuard). Ingen porter trenger å åpnes mot internett. Det er laget for store mapper, som bildebiblioteket i Immich.</p>
+  <div class="skjermbilder"><figure class="sb-mobil" data-reveal="0"><picture><source srcset="/assets/img/sw/hytte-mobil.webp" type="image/webp"><img src="/assets/img/sw/hytte-mobil.jpg" alt="Hytte Backup på mobil" width="585" height="1266" loading="lazy"></picture><figcaption>Mobil</figcaption></figure><figure class="sb-web" data-reveal="80"><picture><source srcset="/assets/img/sw/hytte-oversikt.webp" type="image/webp"><img src="/assets/img/sw/hytte-oversikt.jpg" alt="Hytte Backup-oversikten: tailnetet i dag, overført data, plass spart, kjøringer og siste døgn" width="1600" height="1000" loading="lazy"></picture><figcaption>Oversikten</figcaption></figure></div>
+  <div class="os-liste"><div data-reveal="0"><h3>Velg mappe i nettleseren</h3><p>Bla i mappene på serveren hjemme og trykk «Velg», eller lim inn en sti.</p></div><div data-reveal="0"><h3>Dedup og komprimering</h3><p>Filene deles i blokker på 4 MiB, like blokker lagres bare én gang, også på tvers av jobber, og alt komprimeres med zstd. Etter første kjøring overføres bare det som er endret.</p></div><div data-reveal="0"><h3>Versjoner og planer</h3><p>Kjøring hver time, hver 6. time, daglig eller ukentlig. Du velger hvor lenge versjonene beholdes, fra 7 dager til 1 år, og gamle versjoner ryddes bort automatisk.</p></div><div data-reveal="0"><h3>Filutforsker i arkivet</h3><p>Bla i hver versjon, forhåndsvis filer, og last ned eller gjenopprett en fil eller en hel mappe til valgfri maskin. Sjekksummen verifiseres med SHA-256.</p></div><div data-reveal="0"><h3>Oversikt over tailnetet</h3><p>Alle enheter, latens, direkte eller via relay, kjøringer siste døgn, plass spart og diskbruk, med live logg.</p></div><div data-reveal="0"><h3>Varsler og widget</h3><p>Varsel via Unraid ved feil, og en egen widget i Skjold Stack.</p></div></div>
+  <div class="sw-galleri"><figure data-reveal="0"><picture><source srcset="/assets/img/sw/hytte-filer.webp" type="image/webp"><img src="/assets/img/sw/hytte-filer.jpg" alt="Filutforskeren i arkivet med forhåndsvisning og gjenoppretting" width="1600" height="1000" loading="lazy"></picture><figcaption>Filutforskeren</figcaption></figure><figure data-reveal="60"><picture><source srcset="/assets/img/sw/hytte-ny-jobb.webp" type="image/webp"><img src="/assets/img/sw/hytte-ny-jobb.jpg" alt="Ny backupjobb, der du velger mappe på serveren hjemme" width="1600" height="1000" loading="lazy"></picture><figcaption>Ny jobb</figcaption></figure><figure data-reveal="120"><picture><source srcset="/assets/img/sw/hytte-synk.webp" type="image/webp"><img src="/assets/img/sw/hytte-synk.jpg" alt="Backupsteder og koordineringslogg" width="1600" height="1000" loading="lazy"></picture><figcaption>Backupsteder</figcaption></figure><figure data-reveal="180"><picture><source srcset="/assets/img/sw/hytte-innstillinger.webp" type="image/webp"><img src="/assets/img/sw/hytte-innstillinger.jpg" alt="Innstillinger for komprimering, SSH-nøkkel og widget-nøkkel" width="1600" height="1000" loading="lazy"></picture><figcaption>Innstillinger</figcaption></figure></div><div class="sw-status"><div class="k">STATUS</div><p>Flere backupsteder med replikering mellom seg, og kryptering før overføring, kommer. Trafikken er allerede kryptert av Tailscale (WireGuard).</p></div>
+  <div class="sw-bunn" data-reveal="0"><details class="sw-tek"><summary>Teknisk</summary><p>Node.js 22 med innebygd zstd. Én tjeneste på port 8090, systemd i en Debian-LXC. Installeres med ett skript fra Proxmox-verten.</p></details><a class="knapp knapp-o" href="https://github.com/SebastianKristo/glass-dash/tree/backup-gui/extras/backup-gui" rel="noopener">Se koden på GitHub ›</a></div>
+</div></section>
+<section class="seksjon" style="padding-top:0"><div class="innhold"><p class="sw-merk">Skjermbildene viser testdata.</p></div></section>
+</main>
+<footer class="bunn"><div class="innhold"><div>Skjold Lab · Designet av Sebastian Kristo Jemtland i Norge</div><div class="kopi">© 2026 Sebastian Kristo Jemtland. Nettsiden, tekstene, bildene, designet og produktene Skjold S1, Skjold Node, Skjold Touch, Skjold Røst, Skjold Stav, Skjold Spole, Skjold Brage, Skjold Sensor og Skjold Bryter er beskyttet av opphavsrett. Programvaren er åpen kildekode (MIT). Kasse, kretskort og design: CC BY-NC-SA 4.0 – bygg selv, men ikke for salg. Kontakt: <a href="mailto:jemtlands@proton.me">jemtlands@proton.me</a> · <a href="/personvern/">Personvern</a></div><div class="mono">skjold-lab.com</div></div></footer>
+</body>
+</html>

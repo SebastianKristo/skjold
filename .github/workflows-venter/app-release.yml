@@ -1,0 +1,176 @@
+#
+# Skjold-appen: Android (Kotlin/Compose, med Wear OS), iOS (SwiftUI, usignert IPA, med og uten Apple Watch) og Mac (Mac Catalyst).
+# Egen utgivelse med tag app-v1.2.3 – start den fra «Ny release» (hva = app). Markeres ikke som «latest», så den
+# nyeste skjold-v*-utgivelsen (enhetene, nettsiden) forblir «latest».
+#
+name: Skjold-appen
+
+on:
+  push:
+    tags: ["app-v*"]
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: "Beta (prerelease)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  android-native:
+    name: Android-app (Kotlin/Compose)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Versjon fra taggen
+        id: ver
+        run: |
+          # app-v1.2.3 -> 1.2.3 / 1002003; uten gyldig tag (manuell kjøring): 0.0.0 / 1
+          V="${GITHUB_REF_NAME#app-v}"
+          if ! echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then V="0.0.1"; fi
+          IFS=. read -r MA MI PA <<< "$V"
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          # Versjonskoden må alltid øke (ellers nekter Android å oppdatere): 0.1.226 → 1226, 0.2.0 → 2000, 1.0.0 → 1000000
+          echo "code=$((MA*1000000 + MI*1000 + PA))" >> "$GITHUB_OUTPUT"
+      - name: Signeringsnøkkel (fast, så appen kan oppdatere seg selv)
+        env:
+          KS_B64: ${{ secrets.SKJOLD_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/skjold.jks"
+            echo "SKJOLD_KEYSTORE=$RUNNER_TEMP/skjold.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::SKJOLD_KEYSTORE_B64 mangler – APK-en signeres med debug-nøkkelen"
+          fi
+      - name: Bygg APK (release, signert med fast nøkkel hvis satt)
+        working-directory: skjold/android
+        env:
+          SKJOLD_KEYSTORE_PASSWORD: ${{ secrets.SKJOLD_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon -PskjoldVersionName=${{ steps.ver.outputs.name }} -PskjoldVersionCode=${{ steps.ver.outputs.code }}
+          cp app/build/outputs/apk/release/app-release.apk ../../skjold-android-${GITHUB_REF_NAME//\//-}.apk
+      - name: Bygg Wear OS-appen (feil her stopper ikke telefonappen)
+        continue-on-error: true
+        working-directory: skjold/android
+        env:
+          SKJOLD_KEYSTORE_PASSWORD: ${{ secrets.SKJOLD_KEYSTORE_PASSWORD }}
+        run: |
+          ./gradlew :wear:assembleRelease --no-daemon -PskjoldVersionName=${{ steps.ver.outputs.name }} -PskjoldVersionCode=${{ steps.ver.outputs.code }}
+          cp wear/build/outputs/apk/release/wear-release.apk ../../skjold-wear-${GITHUB_REF_NAME//\//-}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-native
+          path: |
+            skjold-android-*.apk
+            skjold-wear-*.apk
+
+  ios-native:
+    name: iOS-app (SwiftUI, usignert)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Velg nyeste Xcode (prosjektet bruker Xcode 27-formatet og iOS 26-SDK)
+        run: |
+          X="$(ls -d /Applications/Xcode*.app | sort -V | tail -n1)"; echo "Bruker $X"
+          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
+      - name: Lag Xcode-prosjekt for byggeserveren (XcodeGen – Skjold.xcodeproj er Xcode 27-format)
+        working-directory: skjold/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec ci-project.yml
+      - name: Bygg .app uten signering
+        working-directory: skjold/ios
+        run: |
+          xcodebuild -project SkjoldCI.xcodeproj -scheme Skjold -configuration Release -sdk iphoneos \
+            -derivedDataPath build CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM=""
+      - name: Bygg Apple Watch-appen (egen jobb-del – feil her stopper ikke iOS-appen)
+        id: watch
+        continue-on-error: true
+        working-directory: skjold/ios
+        run: |
+          xcodebuild -project SkjoldCI.xcodeproj -scheme SkjoldWatch -configuration Release -destination 'generic/platform=watchOS' \
+            -derivedDataPath build-watch CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM=""
+      - name: Pakk som IPA
+        working-directory: skjold/ios
+        run: |
+          # Standard-IPA uten Apple Watch: sideloading (Sideloadly/AltStore) gir appen ny bundle-id med team-suffiks,
+          # men endrer ikke WKCompanionAppBundleIdentifier i klokke-appen – da avviser iPhone hele installasjonen
+          # (InvalidCompanionAppBundleIdentifier). Klokke-utgaven legges ved som egen IPA for signering i Xcode.
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/Skjold.app Payload/
+          zip -qr ../../skjold-ios-${GITHUB_REF_NAME//\//-}-usignert.ipa Payload
+          W=build-watch/Build/Products/Release-watchos/SkjoldWatch.app
+          if [ "${{ steps.watch.outcome }}" = "success" ] && [ -d "$W" ]; then
+            mkdir -p Payload/Skjold.app/Watch && cp -r "$W" Payload/Skjold.app/Watch/
+            zip -qr ../../skjold-ios-${GITHUB_REF_NAME//\//-}-med-klokke-usignert.ipa Payload && echo "Egen IPA med Apple Watch-appen laget"
+          else
+            echo "::warning::Apple Watch-appen ble ikke bygget – bare IPA uten klokke"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-native
+          path: skjold-ios-*.ipa
+
+  mac-native:
+    name: Mac-app (Mac Catalyst, signert ad hoc)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Velg nyeste Xcode
+        run: |
+          X="$(ls -d /Applications/Xcode*.app | sort -V | tail -n1)"; echo "Bruker $X"
+          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
+      - name: Lag Xcode-prosjekt (XcodeGen)
+        working-directory: skjold/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec ci-project.yml
+      - name: Bygg Mac-appen
+        working-directory: skjold/ios
+        run: |
+          set -o pipefail
+          xcodebuild -project SkjoldCI.xcodeproj -scheme Skjold -configuration Release \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="" build 2>&1 | tail -n 40
+      - name: Signer ad hoc og pakk (høyreklikk → Åpne første gang)
+        working-directory: skjold/ios
+        run: |
+          A=build/Build/Products/Release-maccatalyst/Skjold.app
+          codesign --force --deep --sign - "$A"
+          ditto -c -k --keepParent "$A" ../../skjold-mac-${GITHUB_REF_NAME//\//-}.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-native
+          path: skjold-mac-*.zip
+
+  # iOS-appen rett til TestFlight (testflight.yml). Hoppes over uten App Store Connect-nøkkelen i Secrets.
+  testflight:
+    name: TestFlight
+    if: startsWith(github.ref, 'refs/tags/app-v')
+    uses: ./.github/workflows/testflight.yml
+    secrets: inherit
+
+  release:
+    name: GitHub Release
+    needs: [android-native, ios-native, mac-native]
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/') &&
+      (needs.android-native.result == 'success' || needs.ios-native.result == 'success' || needs.mac-native.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: artefakter, merge-multiple: true }
+      - name: Liste
+        run: ls -la artefakter
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Skjold-appen ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ github.event.inputs.prerelease == 'true' }}
+          make_latest: false
+          files: artefakter/**

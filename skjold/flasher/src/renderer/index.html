@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'">
+<title>Skjold Flasher</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="shell">
+  <div class="titlebar"><span>Skjold Flasher</span></div>
+  <div class="layout">
+    <aside>
+      <div class="brand">
+        <div class="bars"><i style="height:9px"></i><i style="height:13px"></i><i style="height:18px"></i><i style="height:13px"></i><i style="height:9px"></i></div>
+        <div class="brand-t"><b>SKJOLD</b><span id="ver">FLASHER 1.0</span></div>
+      </div>
+      <div id="steps" class="steps"></div>
+      <div class="esp">
+        <span class="esp-t">ESP-TILBEHØR</span>
+        <button id="esp-kassett" class="esp-b"><b>Skjold Spole</b><span>Kassettspilleren</span></button>
+        <button id="esp-rost" class="esp-b"><b>Skjold Røst</b><span>Høyttaleren</span></button>
+        <button id="esp-sensor" class="esp-b"><b>Skjold Sensor</b><span>Temperatur, fukt, lys og bevegelse</span></button>
+        <button id="esp-ir" class="esp-b"><b>Skjold IR</b><span>IR-sender og Skjold Dokk</span></button>
+      </div>
+      <div id="imginfo" class="imginfo"></div>
+    </aside>
+    <main>
+      <div id="page" class="page"></div>
+      <div class="footer">
+        <button id="back" class="btn ghost" hidden>Tilbake</button>
+        <button id="next" class="btn primary">Neste</button>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

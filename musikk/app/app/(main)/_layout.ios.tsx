@@ -1,0 +1,68 @@
+import { useEffect } from 'react';
+import { Stack, useSegments } from 'expo-router';
+import { Shell } from '../../src/components/Shell';
+import { IS_MAC } from '../../modules/klang-airplay';
+import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { setCurrentTab } from '../../src/nav';
+import { usePlayer, usePlayerValue } from '../../src/player';
+import { AccessoryPlayer } from '../../src/components/AccessoryPlayer';
+import { PadMiniPlayer } from '../../src/components/PadMiniPlayer';
+import { Platform, View } from 'react-native';
+import { colors } from '../../src/theme';
+
+/**
+ * iPhone og iPad: Apples egen fanelinje (UITabBarController) med Liquid Glass, satt opp slik Apple
+ * beskriver for SwiftUI i iOS 26:
+ *  - TabView med Tab(role: .search)        → Søk som egen glassknapp til høyre
+ *  (Ikke .tabBarMinimizeBehavior: i krympet modus tegnes minispilleren som et stillbilde som ikke
+ *   oppdateres og ikke tar imot trykk.)
+ *  - .tabViewBottomAccessory { … }          → minispilleren over fanelinjen
+ *  - .tabViewStyle(.sidebarAdaptable)       → sidemeny på iPad
+ */
+export default function MainLayoutIOS() {
+  // Mac: samme oppsett som på web (som Spotify: sidemeny med biblioteket, spillelinje nederst).
+  if (IS_MAC) return <Shell><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} /></Shell>;
+  return <NativeTabsLayout />;
+}
+
+function NativeTabsLayout() {
+  const segments = useSegments() as string[];
+  useEffect(() => setCurrentTab(segments[1]), [segments]);
+  const hasTrack = usePlayerValue((s) => s.queue.length > 0);
+
+  // iPad: egen kapsel midt nederst (Apple Music); iPhone: systemets minispiller over fanelinjen.
+  const pad = Platform.OS === 'ios' && Platform.isPad;
+  return (
+    <View style={{ flex: 1 }}>
+    <NativeTabs sidebarAdaptable tintColor={colors.accent}>
+      <NativeTabs.Trigger name="(home)">
+        <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
+        <NativeTabs.Trigger.Label>Hjem</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(new)">
+        <NativeTabs.Trigger.Icon sf={{ default: 'square.grid.2x2', selected: 'square.grid.2x2.fill' }} />
+        <NativeTabs.Trigger.Label>Nytt</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(library)">
+        <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} />
+        <NativeTabs.Trigger.Label>Bibliotek</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(podcasts)">
+        <NativeTabs.Trigger.Icon sf={{ default: 'mic', selected: 'mic.fill' }} />
+        <NativeTabs.Trigger.Label>Podkaster</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(search)" role="search">
+        {/* iPad: bare forstørrelsesglasset i fanelinja (som Musikk-appen), ikke ordet «Søk». */}
+        <NativeTabs.Trigger.Icon sf="magnifyingglass" />
+        <NativeTabs.Trigger.Label hidden={pad}>Søk</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      {hasTrack && !pad ? (
+        <NativeTabs.BottomAccessory>
+          <AccessoryPlayer />
+        </NativeTabs.BottomAccessory>
+      ) : null}
+    </NativeTabs>
+    {hasTrack && pad ? <PadMiniPlayer /> : null}
+    </View>
+  );
+}

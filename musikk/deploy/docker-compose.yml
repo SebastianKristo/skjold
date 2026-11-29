@@ -1,0 +1,31 @@
+# Skjold Musikk med ferdig image: lim denne inn som stack i Portainer, som «Install via YAML» i TrueNAS,
+# eller kjør `docker compose up -d` i en mappe med denne fila. Se docs/installasjon.md.
+#
+# Fyll inn verdiene under (eller sett dem som miljøvariabler i Portainer). Kildene (Navidrome, Jellyfin,
+# Plex) kan også legges til i appen etterpå under Innstillinger → Mediekilder.
+
+services:
+  skjold-musikk:
+    image: ghcr.io/sebastiankristo/skjold-musikk:latest
+    container_name: skjold-musikk
+    restart: unless-stopped
+    ports:
+      - "${KLANG_HOST_PORT:-4747}:4747"
+    environment:
+      # Admin-brukeren og passordet du logger inn med første gang.
+      KLANG_ADMIN_USER: ${KLANG_ADMIN_USER:-admin}
+      KLANG_PASSWORD: ${KLANG_PASSWORD:?Sett KLANG_PASSWORD}
+      # Adressen serveren nås på utenfra, f.eks. via Cloudflare Tunnel (valgfritt).
+      KLANG_PUBLIC_URL: ${KLANG_PUBLIC_URL:-}
+      # Vis treff fra YouTube Music i søket.
+      KLANG_YTMUSIC_SEARCH: ${KLANG_YTMUSIC_SEARCH:-true}
+      # Yubal (henter musikk fra YouTube Music), f.eks. http://192.168.1.10:8000 (valgfritt).
+      YUBAL_URL: ${YUBAL_URL:-}
+      # Navidrome (valgfritt her – kan legges til i appen).
+      NAVIDROME_URL: ${NAVIDROME_URL:-}
+      NAVIDROME_USER: ${NAVIDROME_USER:-}
+      NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-}
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      # Database, innstillinger og mellomlager. Ta backup av denne mappa.
+      - ${KLANG_DATA:-./data}:/data

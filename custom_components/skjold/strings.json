@@ -1,0 +1,305 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Skjold – add by IP",
+        "description": "Skjold S1, Node, Touch or Core not found automatically? Enter its IP address (see the Skjold app or your router). The port is 8765 unless you changed it.",
+        "data": {
+          "host": "IP address",
+          "port": "Port"
+        }
+      },
+      "confirm": {
+        "title": "Add {name}?",
+        "description": "Found {name} at {host}."
+      },
+      "manual": {
+        "title": "Skjold – add by IP",
+        "description": "Skjold S1, Node, Touch or Core not found automatically? Enter its IP address (see the Skjold app or your router). The port is 8765 unless you changed it.",
+        "data": {
+          "host": "IP address",
+          "port": "Port"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the Skjold device (check IP and port)."
+    },
+    "abort": {
+      "already_configured": "The device is already configured.",
+      "cannot_connect": "Could not connect to the Skjold device (check IP and port)."
+    }
+  },
+  "entity": {
+    "switch": {
+      "power": {
+        "name": "Power"
+      },
+      "loudness": {
+        "name": "Loudness"
+      },
+      "voice": {
+        "name": "Voice announcements"
+      },
+      "auto_input": {
+        "name": "Automatic source switching"
+      },
+      "mix": {
+        "name": "Mix digital sources"
+      },
+      "hp_automute": {
+        "name": "Auto-mute with headphones"
+      },
+      "night": {
+        "name": "Night mode"
+      },
+      "rost_power": {
+        "name": "Power"
+      },
+      "rost_synced": {
+        "name": "Play with the room"
+      },
+      "kassett_spoler": {
+        "name": "Spools in the window"
+      }
+    },
+    "sensor": {
+      "source": {
+        "name": "Source",
+        "state": {
+          "airplay": "AirPlay",
+          "bt": "Bluetooth",
+          "aux": "AUX 1",
+          "usb": "USB",
+          "radio": "Radio",
+          "aux2": "AUX 2",
+          "spotify": "Spotify",
+          "plex": "Plex"
+        }
+      },
+      "title": {
+        "name": "Title"
+      },
+      "artist": {
+        "name": "Artist"
+      },
+      "kassett_active": {
+        "name": "Cassette in player"
+      },
+      "kassett_last": {
+        "name": "Last inserted"
+      },
+      "hjul_battery": {
+        "name": "Battery"
+      },
+      "hjul_last": {
+        "name": "Last used"
+      },
+      "kassett_shared_pending": {
+        "name": "Ventende delte kassetter"
+      },
+      "perf_cpu": {
+        "name": "CPU usage"
+      },
+      "perf_cpu_temp": {
+        "name": "CPU temperature"
+      },
+      "perf_load_1": {
+        "name": "Load (1 min)"
+      },
+      "perf_memory": {
+        "name": "Memory usage"
+      },
+      "perf_memory_used": {
+        "name": "Memory used"
+      },
+      "perf_disk_free": {
+        "name": "Free storage"
+      },
+      "perf_uptime": {
+        "name": "Uptime"
+      },
+      "kassett_tag": {
+        "name": "Last tag"
+      },
+      "stav_battery": {
+        "name": "Battery"
+      },
+      "stav_key": {
+        "name": "Last key"
+      },
+      "stav_last": {
+        "name": "Last heard from"
+      }
+    },
+    "binary_sensor": {
+      "playing": {
+        "name": "Playing"
+      },
+      "headphones": {
+        "name": "Headphones"
+      },
+      "overtemp": {
+        "name": "Overheating"
+      },
+      "rost_playing": {
+        "name": "Playing"
+      },
+      "rost_connected": {
+        "name": "Connected"
+      },
+      "power_problem": {
+        "name": "Power problem"
+      },
+      "kassett_connected": {
+        "name": "Connected"
+      },
+      "stav_charging": {
+        "name": "Charging"
+      },
+      "stav_connected": {
+        "name": "Connected"
+      }
+    },
+    "media_player": {
+      "amp": {
+        "name": "Amplifier"
+      }
+    },
+    "button": {
+      "bt_pair": {
+        "name": "Start Bluetooth pairing"
+      },
+      "reboot": {
+        "name": "Restart"
+      },
+      "poweroff": {
+        "name": "Shut down"
+      }
+    },
+    "number": {
+      "loudness_level": {
+        "name": "Loudness level"
+      },
+      "level_airplay": {
+        "name": "Level AirPlay"
+      },
+      "level_bt": {
+        "name": "Level Bluetooth"
+      },
+      "level_usb": {
+        "name": "Level USB"
+      },
+      "level_radio": {
+        "name": "Level Radio"
+      },
+      "level_aux": {
+        "name": "Level AUX 1"
+      },
+      "level_aux2": {
+        "name": "Level AUX 2"
+      },
+      "level_spotify": {
+        "name": "Level Spotify"
+      },
+      "level_plex": {
+        "name": "Level Plex"
+      },
+      "led_level": {
+        "name": "LED brightness"
+      },
+      "rost_volume": {
+        "name": "Volume"
+      }
+    },
+    "select": {
+      "preset": {
+        "name": "Radio favourite"
+      },
+      "usb_pc": {
+        "name": "USB switch"
+      },
+      "voice_profile": {
+        "name": "Voice"
+      },
+      "bright": {
+        "name": "Display brightness",
+        "state": {
+          "auto": "Auto",
+          "high": "High",
+          "medium": "Medium",
+          "low": "Low"
+        }
+      },
+      "led_mode": {
+        "name": "LED mode",
+        "state": {
+          "press": "On press",
+          "always": "Always",
+          "off": "Off"
+        }
+      },
+      "kassett_play": {
+        "name": "Play cassette"
+      },
+      "hjul_room": {
+        "name": "Room"
+      }
+    },
+    "event": {
+      "power_button": {
+        "name": "Power button",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_press": "Single press",
+              "double_press": "Double press",
+              "long_press": "Long press"
+            }
+          }
+        }
+      },
+      "stav_key": {
+        "name": "Key",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "kort": "Short press",
+              "lang": "Long press",
+              "dobbel": "Double press"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "send_ir": {
+      "name": "Send IR code",
+      "description": "Send an IR code from Skjold Dokk or a Skjold IR transmitter.",
+      "fields": {
+        "mal": {
+          "name": "Transmitter",
+          "description": "The transmitter name, «dokk» or «alle» (all)."
+        },
+        "protokoll": {
+          "name": "Protocol",
+          "description": "nec, samsung, sony, rc5, lg"
+        },
+        "data": {
+          "name": "Code (hex)",
+          "description": "E.g. 00FF02FD"
+        },
+        "bits": {
+          "name": "Bits",
+          "description": "0 = default"
+        },
+        "entry_id": {
+          "name": "Skjold device",
+          "description": "Optional"
+        }
+      }
+    }
+  }
+}

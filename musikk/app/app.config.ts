@@ -1,0 +1,81 @@
+import type { ExpoConfig } from 'expo/config';
+// Lages av «npm run icons» ut fra src/logos.ts.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const ICONS: { id: string; native: string; isDefault: boolean }[] = require('./assets/icons/manifest.json');
+
+// Bytt BUNDLE_ID før første opplasting til App Store hvis du vil ha en annen. Den kan ikke endres etterpå.
+const BUNDLE_ID = 'no.kristo.skjoldklang';
+const BG = '#0E0B14';
+
+const config: ExpoConfig = {
+  name: 'Skjold Musikk',
+  slug: 'skjold-klang',
+  scheme: 'skjoldklang',
+  version: '0.1.0',
+  orientation: 'default',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'dark',
+  backgroundColor: BG,
+  ios: {
+    bundleIdentifier: BUNDLE_ID,
+    buildNumber: '1',
+    supportsTablet: true,
+    requireFullScreen: false,
+    appleTeamId: process.env.APPLE_TEAM_ID,
+    infoPlist: {
+      // Hjemme snakker appen med serveren over vanlig http på LAN (f.eks. 10.69.1.x).
+      NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoadsForMedia: true },
+      NSLocalNetworkUsageDescription: 'Skjold Musikk finner og kobler til musikkserveren din på hjemmenettet.',
+      ITSAppUsesNonExemptEncryption: false,
+      CFBundleDisplayName: 'Skjold Musikk',
+    },
+  },
+  android: {
+    package: BUNDLE_ID,
+    // GitHub Actions setter et stigende nummer per bygg, så nye APK-er kan installeres over de gamle.
+    versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1),
+    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: BG },
+    // Appen kan installere sine egne oppdateringer (Innstillinger → Appen → Oppdatering).
+    permissions: ['android.permission.REQUEST_INSTALL_PACKAGES'],
+  },
+  web: {
+    bundler: 'metro',
+    output: 'single',
+    favicon: './assets/favicon.png',
+    name: 'Skjold Musikk',
+    themeColor: BG,
+    backgroundColor: BG,
+  },
+  plugins: [
+    'expo-router',
+    // Android- og Samsung-widgetene (Hjem-skjermen): «Spilles nå» og «Hør på nytt».
+    ['react-native-android-widget', {
+      widgets: [
+        { name: 'NowPlaying', label: 'Spilles nå', description: 'Det som spilles i Skjold Musikk', minWidth: '250dp', minHeight: '110dp', targetCellWidth: 4, targetCellHeight: 2, previewImage: './assets/widget-preview.png', updatePeriodMillis: 1800000, resizeMode: 'horizontal|vertical' },
+        { name: 'Recent', label: 'Hør på nytt', description: 'Album og spillelister du har hørt på', minWidth: '250dp', minHeight: '140dp', targetCellWidth: 4, targetCellHeight: 2, previewImage: './assets/widget-preview.png', updatePeriodMillis: 3600000, resizeMode: 'horizontal|vertical' },
+      ],
+    }],
+    // Chromecast i Android-appen (Standard Media Receiver: ingen egen mottaker-app trengs). Låst til 22.1.0:
+    // 23.x er bygget med en nyere Kotlin enn React Native bruker.
+    ['react-native-google-cast', { receiverAppId: 'CC1AD845', expandedController: false, androidPlayServicesCastFrameworkVersion: '22.1.0' }],
+    'expo-secure-store',
+    ['expo-image-picker', { photosPermission: 'Klang bruker et bilde du velger som profilbilde.', cameraPermission: false, microphonePermission: false }],
+    ['expo-audio', { microphonePermission: 'Skjold Musikk bruker mikrofonen når du søker med stemmen.', recordAudioAndroid: true, enableBackgroundPlayback: true }],
+    // Søk med stemmen (mikrofonen i søkefeltet): systemets egen talegjenkjenning.
+    ['expo-speech-recognition', { microphonePermission: 'Skjold Musikk bruker mikrofonen når du søker med stemmen.', speechRecognitionPermission: 'Skjold Musikk gjør om det du sier til søketekst.', androidSpeechServicePackages: ['com.google.android.googlequicksearchbox', 'com.google.android.tts'] }],
+    ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 160, backgroundColor: BG, resizeMode: 'contain' }],
+    // Tillat http til serveren på hjemmenettet også på Android.
+    ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
+    [
+      'expo-alternate-app-icons',
+      ICONS.filter((l) => !l.isDefault).map((l) => ({
+        name: l.native,
+        ios: `./assets/icons/${l.id}.png`,
+        android: { foregroundImage: `./assets/icons/${l.id}-fg.png`, backgroundColor: BG },
+      })),
+    ],
+  ],
+  experiments: { typedRoutes: false },
+};
+
+export default config;

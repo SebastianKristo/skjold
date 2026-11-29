@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 960">
+<g fill="none" stroke="#000" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+<!-- Skjold Hjul: rund fjernkontroll ovenfra – stor dreieknapp i midten og fire favorittknapper foran -->
+<circle cx="480" cy="480" r="340"/>
+<circle cx="480" cy="420" r="150"/>
+<path d="M480 300V340" stroke-width="20"/>
+<circle cx="330" cy="660" r="30" stroke-width="16"/>
+<circle cx="430" cy="690" r="30" stroke-width="16"/>
+<circle cx="530" cy="690" r="30" stroke-width="16"/>
+<circle cx="630" cy="660" r="30" stroke-width="16"/>
+</g>
+</svg>

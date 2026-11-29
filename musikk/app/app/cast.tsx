@@ -1,0 +1,222 @@
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
+import { router } from 'expo-router';
+import { BlurView } from 'expo-blur';
+import { api } from '../src/api';
+import { useQuery } from '../src/hooks';
+import { go } from '../src/nav';
+import { player, usePlayerValue } from '../src/player';
+import { Icon, type IconName } from '../src/components/Icon';
+import { Marquee } from '../src/components/Marquee';
+import { SkjoldCastIcon } from '../src/components/SkjoldCastIcon';
+import { Cover, T } from '../src/components/ui';
+import { Glass } from '../src/components/Glass';
+import { chromecast, CHROMECAST } from '../src/cast/chromecast';
+import { AIRPLAY_PICKER, showAirPlayPicker } from '../modules/klang-airplay';
+import { isChromecast } from '../src/cast/remote';
+import { colors } from '../src/theme';
+import type { Output } from '../src/types';
+
+// Skjold Cast som AirPlay-menyen: en glasskapsel med sangen øverst og enhetene som piller under.
+// Den valgte enheten er en lys pille som også er volumet: dra bortover på den for å endre lydnivået.
+
+const PRODUCT: Record<string, string> = { s1: 'Skjold S1', node: 'Skjold Node', core: 'Skjold Core', touch: 'Skjold Touch', rost: 'Skjold Røst', hub: 'Skjold Hub' };
+const isPad = Platform.OS === 'ios' && Platform.isPad;
+const thisDevice = Platform.OS === 'ios' ? (isPad ? 'iPad-høyttaler' : 'iPhone-høyttaler') : Platform.OS === 'web' ? 'Denne nettleseren' : 'Telefonens høyttaler';
+const what = (o: Output) => (o.kind === 'skjold' ? (o.product ? PRODUCT[o.product] ?? `Skjold ${o.product}` : 'Skjold') : o.model ?? 'Squeezebox');
+const DARK = '#141218';
+
+/** Pille for én enhet. Den valgte er lys og fungerer som volumslider (som AirPlay). */
+function DeviceRow({
+  icon, title, detail, selected, busy, dim, volume, onPress, onVolume,
+}: { icon: IconName | 'cast'; title: string; detail?: string; selected?: boolean; busy?: boolean; dim?: boolean; volume: number; onPress: () => void; onVolume: (v: number) => void }) {
+  const [w, setW] = useState(1);
+  const [drag, setDrag] = useState<number | null>(null);
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  const left = useRef(0);
+  const at = (e: GestureResponderEvent) => Math.max(0, Math.min(1, (e.nativeEvent.pageX - left.current) / w));
+  const v = drag ?? volume;
+  const iconEl = (color: string) =>
+    icon === 'cast' ? <SkjoldCastIcon size={22} color={color} state={busy ? 'connecting' : 'off'} /> : <Icon name={icon} size={22} color={color} />;
+  const content = (color: string, sub: string) => (
+    <View style={s.rowInner}>
+      <View style={{ width: 30, alignItems: 'center' }}>{iconEl(color)}</View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T weight="bold" size={19} color={color} numberOfLines={2} style={{ letterSpacing: -0.3 }}>{title}</T>
+        {detail ? <T size={12} color={sub} numberOfLines={1}>{detail}</T> : null}
+      </View>
+      {busy ? <ActivityIndicator color={color} /> : selected ? <Icon name="check" size={22} color={color} strokeWidth={2.6} /> : null}
+    </View>
+  );
+
+  if (!selected) {
+    return (
+      <Pressable onPress={onPress} style={({ pressed }) => [s.row, s.rowIdle, pressed && { transform: [{ scale: 0.98 }] }, dim && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel={title}>
+        {content(colors.text, 'rgba(255,255,255,0.6)')}
+      </Pressable>
+    );
+  }
+  // Valgt: to lag tekst, lys på mørk bunn og mørk på den lyse volumfyllingen (klippet til volumet).
+  return (
+    <View
+      ref={ref}
+      onLayout={(e) => { setW(e.nativeEvent.layout.width); ref.current?.measure((_x, _y, _w, _h, px) => { left.current = px; }); }}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderTerminationRequest={() => false}
+      onResponderGrant={(e) => ref.current?.measure((_x, _y, _w, _h, px) => { left.current = px; const x = at(e); setDrag(x); onVolume(x); })}
+      onResponderMove={(e) => { const x = at(e); setDrag(x); onVolume(x); }}
+      onResponderRelease={() => setDrag(null)}
+      style={[s.row, s.rowSel]}
+      accessibilityRole="adjustable"
+      accessibilityLabel={`${title}, volum ${Math.round(v * 100)} prosent`}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => onVolume(Math.max(0, Math.min(1, v + (e.nativeEvent.actionName === 'increment' ? 0.1 : -0.1))))}
+    >
+      {content(colors.text, 'rgba(255,255,255,0.6)')}
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { width: `${v * 100}%`, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.86)' }]}>
+        <View style={{ width: w, height: '100%' }}>{content(DARK, 'rgba(20,18,24,0.6)')}</View>
+      </View>
+    </View>
+  );
+}
+
+function Waveform({ playing }: { playing: boolean }) {
+  const t = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!playing) { t.stopAnimation(); t.setValue(0); return; }
+    const loop = Animated.loop(Animated.timing(t, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: Platform.OS !== 'web' }));
+    loop.start();
+    return () => loop.stop();
+  }, [playing, t]);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, height: 26 }}>
+      {[0.2, 0.6, 0.35, 0.8, 0.5].map((d, i) => (
+        <Animated.View
+          key={i}
+          style={{
+            width: 2.5, height: 22, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.55)',
+            transform: [{ scaleY: playing ? t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.3 + d * 0.3, 1 - d * 0.4, 0.3 + d * 0.3] }) : 0.35 }],
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
+export default function Cast() {
+  const { width, height } = useWindowDimensions();
+  const out = usePlayerValue((st) => st.output);
+  const connecting = usePlayerValue((st) => Boolean(st.connecting));
+  const error = usePlayerValue((st) => st.connectError ?? null);
+  const volume = usePlayerValue((st) => st.volume);
+  const playing = usePlayerValue((st) => st.playing);
+  const t = usePlayerValue((st) => st.queue[st.index]);
+  const list = useQuery(() => api.outputs(), []);
+
+  // Hold lista fersk mens menyen er åpen.
+  useEffect(() => {
+    const id = setInterval(list.reload, 8000);
+    return () => clearInterval(id);
+  }, [list.reload]);
+
+  // Inn: skaler opp fra litt mindre og ton inn (som systemmenyene).
+  const pop = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(pop, { toValue: 1, useNativeDriver: Platform.OS !== 'web', bounciness: 6, speed: 18 }).start();
+  }, [pop]);
+
+  const outputs = (list.data?.outputs ?? []).slice().sort((a, b) => Number(b.kind === 'skjold') - Number(a.kind === 'skjold') || a.name.localeCompare(b.name, 'nb'));
+  const pick = (o: Output | null) => void player.setOutput(o);
+  const setVol = (v: number) => player.setVolume(v);
+  // Som AirPlay: på telefonen nederst (over hjem-streken), ellers midt på.
+  const phone = Platform.OS !== 'web' && !isPad && width < 600;
+  const cardW = phone ? Math.min(380, width - 64) : Math.min(440, width - 32);
+
+  return (
+    <View style={[s.root, phone && { justifyContent: 'flex-end', paddingBottom: 34 }]}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => router.back()} accessibilityLabel="Lukk">
+        {Platform.OS === 'web'
+          ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} />
+          : <BlurView intensity={28} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.18)' }]} />}
+      </Pressable>
+      <Animated.View style={{ opacity: pop, transform: [{ translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [phone ? 60 : 0, 0] }) }, { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
+        <Glass radius={44} tint="rgba(120,118,128,0.4)" style={[s.card, { width: cardW, maxHeight: height - 80 }]}>
+          {/* Frostet som AirPlay-kortet: det som ligger bak, blir kraftig uskarpt (ikke gjennomsiktig glass). */}
+          <BlurView pointerEvents="none" intensity={70} tint="dark" style={[StyleSheet.absoluteFill, { borderRadius: 44, overflow: 'hidden', backgroundColor: 'rgba(96,94,104,0.42)' }]} />
+          {/* Sangen øverst */}
+          <View style={s.head}>
+            <Cover coverId={t?.coverId} seed={t?.albumId ?? t?.id ?? 'skjold'} size={66} rounded={12} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              {t ? <Marquee weight="bold" size={17}>{t.title}</Marquee> : <T weight="bold" size={17}>Skjold Cast</T>}
+              <T size={15} color="rgba(255,255,255,0.6)" numberOfLines={1}>{t ? t.artist : 'Velg hvor musikken skal spilles'}</T>
+            </View>
+            <Waveform playing={playing && !connecting} />
+          </View>
+
+          <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10, paddingBottom: 4 }} showsVerticalScrollIndicator={false}>
+            <DeviceRow icon={isPad ? 'devices' : 'phone'} title={thisDevice} selected={!out} volume={volume} onPress={() => pick(null)} onVolume={setVol} />
+            {outputs.map((o) => {
+              const on = out?.id === o.id;
+              return (
+                <DeviceRow
+                  key={o.id}
+                  icon={o.kind === 'skjold' ? 'cast' : 'speaker'}
+                  title={o.name}
+                  detail={on && connecting ? 'Kobler til …' : [what(o), !o.connected ? 'frakoblet' : o.playing && !on ? 'spiller noe annet' : null].filter(Boolean).join(' · ')}
+                  selected={on && !connecting}
+                  busy={on && connecting}
+                  dim={!o.connected}
+                  volume={volume}
+                  onPress={() => (on ? void player.cancelOutput() : pick(o))}
+                  onVolume={setVol}
+                />
+              );
+            })}
+            {/* iPhone/iPad: AirPlay (HomePod, Apple TV, AirPlay-høyttalere) via systemets egen velger. */}
+            {AIRPLAY_PICKER ? (
+              <DeviceRow icon="airplay" title="AirPlay" detail="HomePod, Apple TV og AirPlay-høyttalere" selected={false} volume={volume} onPress={() => { router.back(); setTimeout(() => showAirPlayPicker(), 300); }} onVolume={setVol} />
+            ) : null}
+            {/* Chromecast og Google-høyttalere (Googles egen Cast-dialog). */}
+            {CHROMECAST ? (
+              out && isChromecast(out.id) ? (
+                <DeviceRow icon="cast" title={out.name} detail={connecting ? 'Kobler til …' : 'Chromecast'} selected={!connecting} busy={connecting} volume={volume} onPress={() => void player.cancelOutput()} onVolume={setVol} />
+              ) : (
+                <DeviceRow icon="cast" title="Chromecast" detail="Google Cast-enheter på nettet" selected={false} volume={volume} onPress={() => { router.back(); setTimeout(() => chromecast.showDialog(), 250); }} onVolume={setVol} />
+              )
+            ) : null}
+            {list.loading && !outputs.length ? <ActivityIndicator style={{ padding: 12 }} color={colors.textDim} /> : null}
+            {list.data && !list.data.configured ? (
+              <Pressable onPress={() => { router.back(); go('/settings?pane=enheter'); }} style={({ pressed }) => [s.row, s.rowIdle, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button">
+                <View style={s.rowInner}>
+                  <View style={{ width: 30, alignItems: 'center' }}><Icon name="settings" size={22} /></View>
+                  <View style={{ flex: 1 }}>
+                    <T weight="bold" size={17}>Koble til Lyrion</T>
+                    <T size={12} color="rgba(255,255,255,0.6)">Skjold-enheter og Squeezebox spiller via Lyrion</T>
+                  </View>
+                </View>
+              </Pressable>
+            ) : null}
+            {error ? <T size={13} color="#FFB4A9" style={{ paddingHorizontal: 8, paddingTop: 2 }}>Fikk ikke startet: {error}</T> : null}
+          </ScrollView>
+
+          {out ? (
+            <Pressable onPress={() => void player.cancelOutput()} style={({ pressed }) => [s.row, s.rowIdle, { marginTop: 10, alignItems: 'center' }, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button">
+              <T weight="bold" size={17}>{connecting ? 'Avbryt' : 'Koble fra'}</T>
+            </Pressable>
+          ) : null}
+        </Glass>
+      </Animated.View>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+  card: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 26, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 20, paddingHorizontal: 4 },
+  row: { minHeight: 66, borderRadius: 33, overflow: 'hidden', justifyContent: 'center' },
+  rowIdle: { backgroundColor: 'rgba(255,255,255,0.1)' },
+  rowSel: { backgroundColor: 'rgba(255,255,255,0.42)' },
+  rowInner: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, minHeight: 66 },
+});

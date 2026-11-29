@@ -1,0 +1,499 @@
+import { DEFAULT_LOGO } from '../logos';
+import { useDictation } from './SearchField';
+import { toast } from '../toast';
+import { select, success, tap, thud } from '../haptics';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { PlayerBar } from './PlayerBar';
+import { router, usePathname } from 'expo-router';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BlurView } from 'expo-blur';
+import { api } from '../api';
+import { currentIcon } from '../appIcon';
+import { useIsWide, useQuery } from '../hooks';
+import { player, usePlayer, usePlayerValue } from '../player';
+import { getItem, setItem } from '../storage';
+import { colors, fonts, radius, sourceColor } from '../theme';
+import { TopActions } from './TopBar';
+import { Icon, type IconName } from './Icon';
+import { Cover, IconButton, Logo, T } from './ui';
+import { Glass } from './Glass';
+import { SkjoldMark } from './SkjoldMark';
+import { IS_MAC } from '../../modules/klang-airplay';
+import { APP_NAME, BRAND_WORD } from '../brand';
+
+// Skallet rundt alle hovedsidene: sidemeny på brede skjermer (iPad, Mac, web), fanelinje på mobil,
+// og minispilleren nederst. Sidemenyen kan skjules med knappen inne i den.
+
+type NavItem = { href: string; label: string; icon: IconName; match: (p: string) => boolean };
+const ALL_NAV: NavItem[] = [
+  { href: '/', label: 'Hjem', icon: 'home', match: (p) => p === '/' },
+  { href: '/new', label: 'Nytt', icon: 'grid', match: (p) => p.startsWith('/new') || p.startsWith('/genre') },
+  { href: '/search', label: 'Søk', icon: 'search', match: (p) => p.startsWith('/search') || p.startsWith('/yubal') },
+  { href: '/library', label: 'Bibliotek', icon: 'library', match: (p) => ['/library', '/album', '/artist', '/playlist', '/favorites'].some((x) => p.startsWith(x)) },
+  { href: '/podcasts', label: 'Podkaster', icon: 'mic', match: (p) => p.startsWith('/podcast') },
+];
+// Yubal ligger i Søk: det du ikke har, får en nedlastingsknapp der.
+const NAV = ALL_NAV;
+// På mobil ligger Søk som egen rund glassknapp til høyre, slik som i iOS 26.
+const TABS = NAV.filter((n) => n.href !== '/search');
+const SEARCH = NAV.find((n) => n.href === '/search')!;
+
+const TAB_H = 62;
+const MINI_H = 54;
+
+/** Hvor mye plass innholdet må ha nederst så det ikke havner under de flytende glass-flatene. */
+const BottomInset = createContext(0);
+export const useBottomInset = () => useContext(BottomInset);
+
+const SIDEBAR_KEY = 'klang.sidebar';
+
+/** Skjult sidemeny = det ligger en «Vis sidemeny»-knapp øverst til venstre som overskrifter må vike for. */
+const SidebarHidden = createContext(false);
+export const useSidebarHidden = () => useContext(SidebarHidden);
+
+export function Shell({ children }: { children: ReactNode }) {
+  const wide = useIsWide();
+  const insets = useSafeAreaInsets();
+  const [sidebar, setSidebar] = useState(true);
+  useEffect(() => {
+    getItem(SIDEBAR_KEY).then((v) => v === 'hidden' && setSidebar(false));
+  }, []);
+  const toggleSidebar = () => {
+    setSidebar((open) => {
+      setItem(SIDEBAR_KEY, open ? 'hidden' : 'open');
+      return !open;
+    });
+  };
+
+  if (wide) {
+    // Web, Mac og iPad (som Spotify): søkefelt øverst, biblioteket i et kort til venstre, innholdet i et kort
+    // ved siden av og spillelinja nederst. Statuslinja/vinduslinja tas her, så sidene ikke legger på mer.
+    return (
+      <View style={{ flex: 1, backgroundColor: '#07060A', paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
+        <SafeAreaInsetsContext.Provider value={{ top: 0, bottom: 0, left: 0, right: 0 }}>
+        <TopSearchBar />
+        <View style={{ flex: 1, flexDirection: 'row', gap: 8, padding: 8, paddingTop: 0, paddingBottom: 0 }}>
+          {sidebar ? <Sidebar onHide={toggleSidebar} /> : null}
+          <View style={s.main}>
+            {!sidebar ? (
+              <View style={s.showSidebar}>
+                <IconButton icon="sidebar" label="Vis sidemeny" onPress={toggleSidebar} style={{ backgroundColor: colors.surface2 }} />
+              </View>
+            ) : null}
+            <SidebarHidden.Provider value={!sidebar}><View style={{ flex: 1 }}>{children}</View></SidebarHidden.Provider>
+          </View>
+        </View>
+        <PlayerBar />
+        </SafeAreaInsetsContext.Provider>
+      </View>
+    );
+  }
+
+  if (Platform.OS === 'android') return <AndroidShell>{children}</AndroidShell>;
+  return <PhoneShell>{children}</PhoneShell>;
+}
+
+function PhoneShell({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const hasTrack = usePlayerValue((s) => s.queue.length > 0);
+  const bottom = Math.max(insets.bottom - 10, 12);
+  const inset = bottom + TAB_H + (hasTrack ? MINI_H + 12 : 0) + 16;
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
+      <View pointerEvents="box-none" style={[s.floating, { bottom }]}>
+        <MiniPlayer />
+        <TabBar />
+      </View>
+    </View>
+  );
+}
+
+// ---------- Android: Material 3 Expressive ----------
+// Navigasjonslinje i full bredde nederst (ingen glass), med en pille bak ikonet til fanen du står på,
+// og en miniavspiller som et avrundet kort rett over.
+const M3 = { bar: '#1B1722', container: '#2A2433', indicator: 'rgba(255,107,90,0.26)', onSurface: '#ECE6F0', variant: '#CAC4D0' };
+const NAV_H = 76;
+const M3_MINI = 64;
+
+function AndroidShell({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const hasTrack = usePlayerValue((s) => s.queue.length > 0);
+  const inset = NAV_H + insets.bottom + (hasTrack ? M3_MINI + 12 : 0) + 8;
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
+      <View pointerEvents="box-none" style={s.m3Bottom}>
+        <M3MiniPlayer />
+        <M3NavBar />
+      </View>
+    </View>
+  );
+}
+
+function M3NavBar() {
+  const path = usePathname();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[s.m3Bar, { paddingBottom: insets.bottom, height: NAV_H + insets.bottom }]} accessibilityRole="tablist">
+      {[...TABS, SEARCH].map((n) => <M3Tab key={n.href} n={n} active={n.match(path)} />)}
+    </View>
+  );
+}
+
+function M3Tab({ n, active }: { n: (typeof TABS)[number]; active: boolean }) {
+  // Pillen vokser ut fra midten når fanen blir valgt (som i Material 3 Expressive).
+  const grow = useState(() => new Animated.Value(active ? 1 : 0))[0];
+  useEffect(() => {
+    Animated.spring(grow, { toValue: active ? 1 : 0, useNativeDriver: true, damping: 16, stiffness: 260 }).start();
+  }, [active, grow]);
+  return (
+    <Pressable onPress={() => router.navigate(n.href as never)} style={s.m3Tab} android_ripple={{ color: 'rgba(255,255,255,0.08)', borderless: true, radius: 36 }} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label}>
+      <View style={s.m3IconWrap}>
+        <Animated.View style={[StyleSheet.absoluteFill, s.m3Indicator, { opacity: grow, transform: [{ scaleX: grow.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }]} />
+        <Icon name={n.icon} size={24} color={active ? colors.accent : M3.variant} strokeWidth={active ? 2.5 : 2} />
+      </View>
+      <T size={12} weight={active ? 'bold' : 'medium'} color={active ? M3.onSurface : M3.variant}>{n.label}</T>
+    </Pressable>
+  );
+}
+
+function M3MiniPlayer() {
+  const st = usePlayer();
+  const t = st.queue[st.index];
+  if (!t) return null;
+  const progress = st.durationSec ? Math.min(1, st.positionSec / st.durationSec) : 0;
+  return (
+    <View style={s.m3Mini}>
+      <Pressable style={s.miniMain} onPress={() => router.push('/player')} android_ripple={{ color: 'rgba(255,255,255,0.06)' }} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
+        <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={12} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T weight="semibold" size={15} numberOfLines={1}>{t.title}</T>
+          <T size={13} color={M3.variant} numberOfLines={1}>{t.artist}</T>
+        </View>
+      </Pressable>
+      <IconButton icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'} onPress={() => { tap(); void player.toggle(); }} />
+      <IconButton icon="next" label="Neste" onPress={() => { tap(); void player.next(); }} />
+      <View style={s.m3MiniTrack}>
+        <View style={[s.miniFill, { width: `${progress * 100}%` }]} />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Toppen på web og Mac (Spotify): logo til venstre, Hjem og søkefeltet i midten, varsler, Recap og profil til høyre.
+ * Søkefeltet fører til Søk-siden og fyller inn det du skriver.
+ */
+function TopSearchBar() {
+  const path = usePathname();
+  const [icon, setIcon] = useState(DEFAULT_LOGO);
+  const [q, setQ] = useState('');
+  const [focus, setFocus] = useState(false);
+  useEffect(() => {
+    currentIcon().then(setIcon);
+  }, []);
+  // Tøm feltet når du går bort fra Søk.
+  useEffect(() => {
+    if (!path.startsWith('/search')) setQ('');
+  }, [path]);
+  const search = (text: string) => {
+    setQ(text);
+    router.navigate(`/search?q=${encodeURIComponent(text)}` as never);
+  };
+  const homeActive = path === '/';
+  const podsActive = path.startsWith('/podcast');
+  const { listening, dictate } = useDictation(search, undefined, () => toast('Denne nettleseren har ikke talegjenkjenning. Prøv Chrome eller Safari.'));
+  return (
+    <View style={s.top}>
+      <Pressable onPress={() => router.navigate('/' as never)} style={s.topBrand} accessibilityRole="link" accessibilityLabel={APP_NAME}>
+        <SkjoldMark size={19} />
+        <T size={21} weight="bold" style={{ letterSpacing: -0.5 }}>{BRAND_WORD}</T>
+      </Pressable>
+      <View style={s.topCenter}>
+        <Pressable onPress={() => router.navigate('/' as never)} style={[s.topRound, homeActive && s.topRoundOn]} accessibilityRole="link" accessibilityLabel="Hjem">
+          <Icon name="home" size={22} color={homeActive ? colors.text : colors.textDim} strokeWidth={homeActive ? 2.6 : 2} />
+        </Pressable>
+        <View style={[s.topField, focus && s.topFieldOn]}>
+          <Icon name="search" size={20} color={focus ? colors.text : colors.textDim} />
+          <TextInput keyboardAppearance="dark"
+            value={q}
+            onChangeText={search}
+            onFocus={() => { setFocus(true); if (!path.startsWith('/search')) router.navigate('/search' as never); }}
+            onBlur={() => setFocus(false)}
+            placeholder="Hva vil du høre på?"
+            placeholderTextColor={colors.textFaint}
+            style={s.topInput}
+            accessibilityLabel="Søk"
+          />
+          {q ? (
+            <Pressable onPress={() => search('')} hitSlop={8} accessibilityLabel="Tøm søk"><Icon name="close" size={18} color={colors.textDim} /></Pressable>
+          ) : null}
+          {/* Søk med stemmen: enhetens egen tale-til-tekst. */}
+          <Pressable onPress={dictate} hitSlop={8} accessibilityRole="button" accessibilityLabel={listening ? 'Stopp' : 'Søk med stemmen'}>
+            <Icon name="mic" size={20} color={listening ? colors.accent : colors.textDim} />
+          </Pressable>
+          <View style={s.topDivider} />
+          <Pressable onPress={() => router.navigate('/library' as never)} hitSlop={6} accessibilityRole="link" accessibilityLabel="Bibliotek">
+            <Icon name="library" size={20} color={path.startsWith('/library') ? colors.text : colors.textDim} />
+          </Pressable>
+        </View>
+        <Pressable onPress={() => router.navigate('/podcasts' as never)} style={[s.topRound, podsActive && s.topRoundOn]} accessibilityRole="link" accessibilityLabel="Podkaster">
+          <Icon name="radio" size={21} color={podsActive ? colors.text : colors.textDim} strokeWidth={podsActive ? 2.6 : 2} />
+        </Pressable>
+      </View>
+      <View style={s.topRight}><TopActions /></View>
+    </View>
+  );
+}
+
+type LibKind = 'playlist' | 'album' | 'artist';
+
+/** Sidemenyen på web, Mac og iPad: navigasjon øverst og «Bibliotek» som panel under (Spotify). */
+function Sidebar({ onHide }: { onHide: () => void }) {
+  const path = usePathname();
+  const insets = useSafeAreaInsets();
+  const [icon, setIcon] = useState(DEFAULT_LOGO);
+  const [filter, setFilter] = useState<LibKind | null>(null);
+  const [query, setQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [sortByName, setSortByName] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState('');
+  useEffect(() => {
+    currentIcon().then(setIcon);
+  }, []);
+  const playlists = useQuery(() => api.playlists(), []);
+  const albums = useQuery(() => api.albums(80), []);
+  const playingAlbum = usePlayerValue((s) => s.queue[s.index]?.albumId);
+
+  type Item = { kind: LibKind; id: string; title: string; sub: string; coverId?: string; order: number };
+  const items: Item[] = [];
+  (playlists.data?.playlists ?? []).forEach((p, i) => items.push({ kind: 'playlist', id: p.id, title: p.name, sub: `Spilleliste · ${p.trackCount ?? 0} sanger`, coverId: p.coverId, order: i }));
+  (albums.data?.albums ?? []).forEach((a, i) => items.push({ kind: 'album', id: a.id, title: a.title, sub: `Album · ${a.artist}`, coverId: a.coverId, order: 500 + i }));
+  const seen = new Set<string>();
+  (albums.data?.albums ?? []).forEach((a, i) => {
+    if (!a.artistId || seen.has(a.artistId)) return;
+    seen.add(a.artistId);
+    items.push({ kind: 'artist', id: a.artistId, title: a.artist, sub: 'Artist', coverId: a.coverId, order: 1000 + i });
+  });
+  const q = query.trim().toLowerCase();
+  const shown = items
+    .filter((x) => (!filter || x.kind === filter) && (!q || x.title.toLowerCase().includes(q)))
+    .sort((a, b) => (sortByName ? a.title.localeCompare(b.title, 'nb') : a.order - b.order));
+
+  const create = async () => {
+    const n = newName.trim();
+    if (!n) return;
+    const r = await api.createPlaylist(n).catch(() => null);
+    setNewName('');
+    setCreating(false);
+    playlists.reload();
+    if (r) router.navigate(`/playlist/${encodeURIComponent(r.playlist.id)}` as never);
+  };
+
+  return (
+    <View style={s.sidebar}>
+      <View style={[s.panel, { flex: 1, paddingHorizontal: 0 }]}>
+        <View style={s.libHead}>
+          <Pressable onPress={() => router.navigate('/library' as never)} accessibilityRole="link" style={{ flex: 1 }}>
+            <T weight="extrabold" size={16}>Bibliotek</T>
+          </Pressable>
+          <Pressable onPress={() => setCreating((v) => !v)} style={s.create} accessibilityRole="button" accessibilityLabel="Lag spilleliste">
+            <Icon name="plus" size={16} />
+            <T weight="bold" size={13}>Lag</T>
+          </Pressable>
+          <IconButton icon="expand" label="Åpne biblioteket" onPress={() => router.navigate('/library' as never)} size={16} style={{ width: 32, height: 32 }} />
+          <IconButton icon="sidebar" label="Skjul sidemeny" onPress={onHide} size={16} style={{ width: 32, height: 32 }} />
+        </View>
+        {creating ? (
+          <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
+            <TextInput keyboardAppearance="dark" value={newName} onChangeText={setNewName} onSubmitEditing={create} autoFocus placeholder="Navn på spillelisten" placeholderTextColor={colors.textFaint} style={s.input} accessibilityLabel="Navn på ny spilleliste" />
+          </View>
+        ) : null}
+        <ScrollView horizontal style={{ flexGrow: 0, flexShrink: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+          {filter ? (
+            <Pressable onPress={() => setFilter(null)} style={[s.chip, { paddingHorizontal: 8 }]} accessibilityLabel="Fjern filter"><Icon name="close" size={14} /></Pressable>
+          ) : null}
+          {(['playlist', 'artist', 'album'] as LibKind[]).filter((k) => !filter || filter === k).map((k) => (
+            <Pressable key={k} onPress={() => setFilter(filter === k ? null : k)} style={[s.chip, filter === k && { backgroundColor: colors.text }]} accessibilityRole="button">
+              <T size={13} weight="semibold" color={filter === k ? colors.bgDeep : colors.text}>{{ playlist: 'Spillelister', artist: 'Artister', album: 'Album' }[k]}</T>
+            </Pressable>
+          ))}
+        </ScrollView>
+        <View style={s.tools}>
+          {searching ? (
+            <View style={s.find}>
+              <Icon name="search" size={15} color={colors.textDim} />
+              <TextInput keyboardAppearance="dark" value={query} onChangeText={setQuery} autoFocus onBlur={() => !query && setSearching(false)} placeholder="Søk i biblioteket" placeholderTextColor={colors.textFaint} style={s.findInput} accessibilityLabel="Søk i biblioteket" />
+            </View>
+          ) : (
+            <IconButton icon="search" label="Søk i biblioteket" onPress={() => setSearching(true)} size={17} style={{ width: 32, height: 32 }} />
+          )}
+          <View style={{ flex: 1 }} />
+          <Pressable onPress={() => setSortByName((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityRole="button">
+            <T size={13} color={colors.textDim}>{sortByName ? 'A–Å' : 'Nylige'}</T>
+            <Icon name="list" size={16} color={colors.textDim} />
+          </Pressable>
+        </View>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 6, paddingBottom: 8 }}>
+          {(!filter || filter === 'playlist') && !q ? (
+            <Pressable onPress={() => router.navigate('/favorites' as never)} style={(state) => [s.libRow, ((state as { hovered?: boolean }).hovered || path.startsWith('/favorites')) && s.libRowOn]} accessibilityRole="link">
+              <LinearGradient colors={['#5B3FF6', '#9B5CF6', '#7FD8C8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.favCover}>
+                <Icon name="star" size={20} color="#fff" />
+              </LinearGradient>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T size={14} weight="semibold" numberOfLines={1}>Favoritter</T>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Icon name="pin" size={12} color={colors.accent} />
+                  <T size={12} color={colors.textDim} numberOfLines={1}>Spilleliste</T>
+                </View>
+              </View>
+            </Pressable>
+          ) : null}
+          {shown.map((x) => {
+            const href = `/${x.kind}/${encodeURIComponent(x.id)}`;
+            const active = path === href || (x.kind === 'album' && x.id === playingAlbum);
+            return (
+              <Pressable key={x.kind + x.id} onPress={() => router.navigate(href as never)} style={(state) => [s.libRow, ((state as { hovered?: boolean }).hovered || path === href) && s.libRowOn]} accessibilityRole="link" accessibilityLabel={`${x.sub}: ${x.title}`}>
+                <Cover coverId={x.coverId} seed={x.id} size={48} rounded={x.kind === 'artist' ? 24 : 4} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <T size={14} weight="semibold" numberOfLines={1} color={active ? colors.accent : colors.text}>{x.title}</T>
+                  <T size={12} color={colors.textDim} numberOfLines={1}>{x.sub}</T>
+                </View>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        <Pressable onPress={() => router.navigate('/settings' as never)} style={[s.navItem, { marginHorizontal: 8 }]} accessibilityRole="link">
+          <Icon name="settings" size={18} color={colors.textDim} />
+          <T weight="semibold" size={13} color={colors.textDim}>Kilder og innstillinger</T>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function TabBar() {
+  const path = usePathname();
+  const searching = SEARCH.match(path);
+  return (
+    <View style={s.tabRow}>
+      <Glass radius={TAB_H / 2} style={s.tabbar}>
+        {TABS.map((n) => {
+          const active = n.match(path);
+          return (
+            <Pressable key={n.href} onPress={() => router.navigate(n.href as never)} style={[s.tab, active && s.lens]} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label}>
+              <Icon name={n.icon} size={24} color={active ? colors.accent : '#E4E4E7'} strokeWidth={active ? 2.6 : 2} />
+              <T size={10} weight="semibold" color={active ? colors.accent : '#E4E4E7'}>{n.label}</T>
+            </Pressable>
+          );
+        })}
+      </Glass>
+      <Glass radius={TAB_H / 2} interactive style={s.searchBtn}>
+        <Pressable onPress={() => router.navigate(SEARCH.href as never)} style={s.searchHit} accessibilityRole="tab" accessibilityState={{ selected: searching }} accessibilityLabel={SEARCH.label}>
+          <Icon name="search" size={24} color={searching ? colors.accent : colors.text} strokeWidth={2.2} />
+        </Pressable>
+      </Glass>
+    </View>
+  );
+}
+
+export function MiniPlayer({ wide }: { wide?: boolean }) {
+  const st = usePlayer();
+  const t = st.queue[st.index];
+  if (!t) return null;
+  const progress = st.durationSec ? Math.min(1, st.positionSec / st.durationSec) : 0;
+  if (!wide) {
+    return (
+      <Glass radius={MINI_H / 2} interactive style={s.miniGlass}>
+        <Pressable style={s.miniMain} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
+          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={42} rounded={21} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T weight="semibold" size={14} numberOfLines={1}>{t.title}</T>
+            <T size={12} color="#C4C4CC" numberOfLines={1}>{t.artist}</T>
+          </View>
+        </Pressable>
+        <IconButton icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'} onPress={() => { tap(); void player.toggle(); }} />
+        <IconButton icon="next" label="Neste" onPress={() => { tap(); void player.next(); }} />
+        <View style={s.miniGlassTrack}>
+          <View style={[s.miniFill, { width: `${progress * 100}%` }]} />
+        </View>
+      </Glass>
+    );
+  }
+  return (
+    <View style={s.miniWideWrap}>
+      <BlurView intensity={40} tint="dark" style={[s.mini, { maxWidth: 640, alignSelf: 'center', width: '100%' }]}>
+        <Pressable style={s.miniMain} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
+          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={44} rounded={8} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T weight="semibold" size={14} numberOfLines={1}>{t.title}</T>
+            <T size={12} color={colors.textDim} numberOfLines={1}>{t.artist}</T>
+          </View>
+        </Pressable>
+        <IconButton icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'} onPress={() => { tap(); void player.toggle(); }} />
+        <IconButton icon="next" label="Neste" onPress={() => { tap(); void player.next(); }} />
+        <View style={s.miniTrack}>
+          <View style={[s.miniFill, { width: `${progress * 100}%` }]} />
+        </View>
+      </BlurView>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  top: { height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 },
+  topBrand: { flexDirection: 'row', alignItems: 'center', gap: 8, width: 220 },
+  topCenter: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  topRound: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  topRoundOn: { backgroundColor: colors.surface2 },
+  topField: { flex: 1, maxWidth: 520, height: 48, borderRadius: 24, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, borderWidth: 1, borderColor: 'transparent' },
+  topFieldOn: { borderColor: 'rgba(255,255,255,0.35)', backgroundColor: colors.surface2 },
+  topInput: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.semibold, fontSize: 15, outlineStyle: 'none' } as never,
+  topDivider: { width: 1, height: 24, backgroundColor: 'rgba(255,255,255,0.18)' },
+  topRight: { width: 220, alignItems: 'flex-end' },
+  sidebar: { width: 320, gap: 8, paddingBottom: 8 },
+  panel: { backgroundColor: colors.surface, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, gap: 2 },
+  main: { flex: 1, backgroundColor: colors.bg, borderRadius: 10, overflow: 'hidden', marginBottom: 8 },
+  libHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 10 },
+  create: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.surface3 },
+  chips: { paddingHorizontal: 14, gap: 8, paddingBottom: 6 },
+  chip: { height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: colors.surface3, justifyContent: 'center', alignItems: 'center' },
+  tools: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingRight: 16, height: 40 },
+  find: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 10, borderRadius: 6, backgroundColor: colors.surface3, flex: 1, marginRight: 10 },
+  findInput: { flex: 1, color: colors.text, fontSize: 13, height: '100%' },
+  input: { height: 38, borderRadius: 8, backgroundColor: colors.surface3, color: colors.text, paddingHorizontal: 10, fontSize: 14 },
+  libRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 6, borderRadius: 6 },
+  libRowOn: { backgroundColor: 'rgba(255,255,255,0.07)' },
+  favCover: { width: 48, height: 48, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 6 },
+  navItem: { flexDirection: 'row', alignItems: 'center', gap: 14, height: 40, paddingHorizontal: 8, borderRadius: radius.md },
+  groupLabel: { paddingHorizontal: 12, letterSpacing: 1.2 },
+  listItem: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 36, paddingHorizontal: 12, borderRadius: radius.sm },
+  listDot: { width: 22, height: 22, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  showSidebar: { position: 'absolute', top: 14, left: 14, zIndex: 10 },
+  floating: { position: 'absolute', left: 16, right: 16, gap: 12 },
+  tabRow: { flexDirection: 'row', gap: 10 },
+  m3Bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  m3Bar: { flexDirection: 'row', backgroundColor: M3.bar, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.06)' },
+  m3Tab: { flex: 1, alignItems: 'center', gap: 4 },
+  m3IconWrap: { width: 60, height: 32, alignItems: 'center', justifyContent: 'center' },
+  m3Indicator: { borderRadius: 16, backgroundColor: M3.indicator },
+  m3Mini: { height: M3_MINI, marginHorizontal: 10, marginBottom: 10, borderRadius: 18, backgroundColor: M3.container, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 4, overflow: 'hidden', elevation: 6 },
+  m3MiniTrack: { position: 'absolute', left: 14, right: 14, bottom: 0, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
+  tabbar: { flex: 1, height: TAB_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 5 },
+  tab: { flex: 1, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  lens: { backgroundColor: 'rgba(255,255,255,0.16)' },
+  searchBtn: { width: TAB_H, height: TAB_H },
+  searchHit: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  miniGlass: { height: MINI_H, flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 2 },
+  miniGlassTrack: { position: 'absolute', left: 28, right: 28, bottom: 3, height: 2, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
+  miniWideWrap: { paddingHorizontal: 16, paddingBottom: 16 },
+  mini: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, overflow: 'hidden', paddingLeft: 8, paddingRight: 4, height: 62, backgroundColor: 'rgba(38,30,50,0.75)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
+  miniMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
+  miniTrack: { position: 'absolute', left: 10, right: 10, bottom: 0, height: 2, backgroundColor: 'rgba(255,255,255,0.15)' },
+  miniFill: { height: 2, backgroundColor: colors.accent },
+});

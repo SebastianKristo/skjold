@@ -1,0 +1,64 @@
+import { Marquee } from './Marquee';
+import { select, success, tap, thud } from '../haptics';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { player, usePlayer } from '../player';
+import { colors } from '../theme';
+import { Glass } from './Glass';
+import { Icon, type IconName } from './Icon';
+import { trackMenu } from './media';
+import { Cover, T } from './ui';
+
+// iPad (som Apple Music): en mørk, klar glasskapsel midt nederst med kontrollene til venstre,
+// sangen i midten og meny, sangtekst og kø til høyre.
+
+function Btn({ icon, label, onPress, size = 22, color = colors.text }: { icon: IconName; label: string; onPress: () => void; size?: number; color?: string }) {
+  return (
+    <Pressable onPress={onPress} hitSlop={6} style={({ pressed }) => [s.btn, pressed && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel={label}>
+      <Icon name={icon} size={size} color={color} />
+    </Pressable>
+  );
+}
+
+export function PadMiniPlayer() {
+  const st = usePlayer();
+  const t = st.queue[st.index];
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  if (!t) return null;
+  const w = Math.min(Math.max(width * 0.58, 600), 820, width - 40);
+  const dim = 'rgba(255,255,255,0.45)';
+  const open = (side?: 'lyrics' | 'queue') => router.push(side ? `/player?side=${side}` : '/player');
+  return (
+    <View pointerEvents="box-none" style={[s.wrap, { bottom: Math.max(insets.bottom, 12) + 8 }]}>
+      <Glass interactive radius={30} tint="rgba(22,22,26,0.78)" style={[s.bar, { width: w }]}>
+        <View style={s.row}>
+          <Btn icon="shuffle" label="Tilfeldig" size={19} color={st.shuffle ? colors.accent : dim} onPress={() => { tap(); void player.toggleShuffle(); }} />
+          <Btn icon="prev" label="Forrige" size={26} onPress={() => { tap(); void player.previous(); }} />
+          <Btn icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'} size={30} onPress={() => { tap(); void player.toggle(); }} />
+          <Btn icon="next" label="Neste" size={26} onPress={() => { tap(); void player.next(); }} />
+          <Btn icon="repeat" label="Gjenta" size={19} color={st.repeat !== 'none' ? colors.accent : dim} onPress={() => { tap(); void player.cycleRepeat(); }} />
+          <Pressable onPress={() => open()} style={s.song} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
+            <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={42} rounded={6} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Marquee weight="semibold" size={15}>{t.title}</Marquee>
+              <T size={14} color="rgba(255,255,255,0.6)" numberOfLines={1}>{t.artist}</T>
+            </View>
+          </Pressable>
+          <Btn icon="more" label="Flere valg" onPress={() => trackMenu(t)} />
+          {t.podcast ? null : <Btn icon="lyrics" label="Sangtekst" onPress={() => open('lyrics')} />}
+          <Btn icon="queue" label="Kø" onPress={() => open('queue')} />
+        </View>
+      </Glass>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  bar: { height: 62, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.14)' },
+  row: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 2 },
+  btn: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  song: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 12 },
+});

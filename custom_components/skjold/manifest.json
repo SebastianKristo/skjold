@@ -1,0 +1,22 @@
+{
+  "domain": "skjold",
+  "name": "Skjold",
+  "codeowners": [
+    "@SebastianKristo"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "frontend",
+    "media_source"
+  ],
+  "documentation": "https://github.com/SebastianKristo/pult-forsterker/blob/main/homeassistant/README.md",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/SebastianKristo/pult-forsterker/issues",
+  "requirements": [],
+  "version": "2.30.0",
+  "zeroconf": [
+    "_kipultamp._tcp.local."
+  ]
+}

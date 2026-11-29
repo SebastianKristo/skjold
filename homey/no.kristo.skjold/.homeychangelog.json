@@ -1,0 +1,102 @@
+{
+  "2.1.0": {
+    "en": "First test release: power, source, volume, mute, loudness, now playing and flow cards.",
+    "no": "Første testutgave: strøm, kilde, volum, mute, loudness, spiller nå og flytkort."
+  },
+  "2.2.0": {
+    "en": "Play/pause, next and previous for AirPlay and Bluetooth.",
+    "no": "Spill/pause, neste og forrige for AirPlay og Bluetooth."
+  },
+  "2.3.0": {
+    "en": "Album art from AirPlay.",
+    "no": "Albumbilde fra AirPlay."
+  },
+  "2.4.0": {
+    "en": "Voice prompts toggle (Bluetooth pairing, connected, source). Power fix.",
+    "no": "Bryter for talemeldinger (Bluetooth-paring, tilkoblet, kilde). Retting av av/på."
+  },
+  "2.5.0": {
+    "en": "Shown as a speaker in Homey: now playing with album art, album, progress and controls.",
+    "no": "Vises som høyttaler i Homey: spiller nå med albumbilde, album, fremdrift og kontroller."
+  },
+  "2.6.0": {
+    "en": "Radio (Lyrion) with stations 1–6, station logos; album art fallback for AirPlay/Bluetooth.",
+    "no": "Radio (Lyrion) med kanal 1–6 og stasjonsbilder; albumbilde også når AirPlay/Bluetooth ikke sender det."
+  },
+  "2.7.0": {
+    "en": "Toggle for automatic source switching (AirPlay/Bluetooth takes over from radio).",
+    "no": "Bryter for automatisk kildebytte (AirPlay/Bluetooth tar over fra radio)."
+  },
+  "2.8.0": {
+    "en": "New toggle: mix digital sources (AirPlay, Bluetooth, USB and Radio at the same time).",
+    "no": "Ny bryter: miks digitale kilder (AirPlay, Bluetooth, USB og Radio samtidig)."
+  },
+  "2.9.0": {
+    "en": "USB switch: choose PC 1/PC 2 (with flow card) when the Ugreen switch is installed.",
+    "no": "USB-switch: velg PC 1/PC 2 (med flytkort) når Ugreen-switchen er montert."
+  },
+  "2.10.0": {
+    "en": "Voice profile for the announcements: English AI voice, Norwegian or Trøndersk.",
+    "no": "Stemmeprofil for talemeldingene: engelsk AI-stemme, norsk eller trøndersk."
+  },
+  "2.11.0": {
+    "en": "AUX 2 source and per-source levels (mixing) for the rev B main board.",
+    "no": "AUX 2-kilde og nivå per kilde (miks) for hovedkort rev B."
+  },
+  "2.12.0": {
+    "en": "Headphone jack sensor, auto-mute switch and headphones flow cards (main board rev B).",
+    "no": "Hodetelefon-sensor, auto-demping-bryter og flytkort for hodetelefoner (hovedkort rev B)."
+  },
+  "2.15.0": {
+    "en": "Dashboard widgets: Now playing and Radio favourites. Skjold logo and new images.",
+    "no": "Dashbord-widgets: Spiller nå og Radiofavoritter. Skjold-logo og nye bilder."
+  },
+  "2.16.0": {
+    "en": "New device: Skjold Touch (7″ touchscreen).",
+    "no": "Ny enhet: Skjold Touch (7″ berøringsskjerm)."
+  },
+  "2.17.0": {
+    "en": "Widgets follow Homey light/dark theme. New app image.",
+    "no": "Widgetene følger Homeys lyse/mørke tema. Nytt appbilde."
+  },
+  "2.18.0": {
+    "en": "Fixed device icons. Album art in widgets. New widgets: Source & volume, All rooms.",
+    "no": "Rettet enhetsikoner. Albumbilder i widgetene. Nye widgets: Kilde og volum, Alle rom."
+  },
+  "2.19.0": {
+    "en": "New devices: Skjold Røst (speaker), Skjold Kassett (cassette player) and Skjold Hjul (remote), with icons, images and flow cards.",
+    "no": "Nye enheter: Skjold Røst (høyttaler), Skjold Kassett (kassettspiller) og Skjold Hjul (fjernkontroll), med ikoner, bilder og flytkort."
+  },
+  "2.20.0": {
+    "en": "Performance: CPU usage, CPU temperature, memory, free storage and power problem (Raspberry Pi) as device capabilities.",
+    "no": "Ytelse: CPU-bruk, CPU-temperatur, minne, ledig lagring og strømproblem (Raspberry Pi) som egenskaper på enheten."
+  },
+  "2.21.0": {
+    "en": "Skjold Kassett shows up as soon as the cassette player is connected, with a warning when it loses contact.",
+    "no": "Skjold Kassett dukker opp så snart kassettspilleren har kontakt, med varsel når den mister kontakten."
+  },
+  "2.22.0": {
+    "en": "Skjold Stav (the remote) as its own device: battery, charging, last key and flows when a key is pressed. New action: send an IR code from Skjold Dokk or a Skjold IR transmitter.",
+    "no": "Skjold Stav (fjernkontrollen) som egen enhet: batteri, lading, siste tast og flyter når en tast trykkes. Nytt flytkort: send IR-kode fra Skjold Dokk eller en Skjold IR-sender."
+  },
+  "2.23.0": {
+    "en": "New devices: Skjold Sensor (temperature, humidity, light and motion, found automatically on the network).",
+    "no": "Nye enheter: Skjold Sensor (temperatur, luftfuktighet, lys og bevegelse, finnes automatisk på nettet)."
+  },
+  "2.24.0": {
+    "en": "Skjold Sensor: motion now turns off again; new values feels like, presence, high humidity, dark and comfort.",
+    "no": "Skjold Sensor: bevegelse slår seg av igjen; nye verdier føles som, tilstedeværelse, høy fuktighet, mørkt og komfort."
+  },
+  "2.25.0": {
+    "en": "Skjold Sensor: settings for update interval, motion cooldown, presence time and status LED, and diagnostics (IP, MAC, Wi-Fi, uptime, version).",
+    "no": "Skjold Sensor: innstillinger for oppdateringsintervall, bevegelse av etter, tilstedeværelse og status-LED, og diagnostikk (IP, MAC, Wi-Fi, oppetid, versjon)."
+  },
+  "2.26.0": {
+    "en": "Skjold Sensor: update the firmware from Homey (Maintenance → Update firmware), and see the installed and newest version.",
+    "no": "Skjold Sensor: oppdater fastvaren fra Homey (Vedlikehold → Oppdater fastvare), og se installert og nyeste versjon."
+  },
+  "2.27.0": {
+    "en": "Skjold Sensor: short Wi-Fi drops and restarts no longer show the sensor as unavailable or trigger presence/dark flows.",
+    "no": "Skjold Sensor: korte Wi-Fi-brudd og omstarter gjør ikke lenger sensoren utilgjengelig og utløser ikke flyter for tilstedeværelse og mørkt."
+  }
+}

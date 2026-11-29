@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+data/
+yubal-config/
+*.log
+.DS_Store
+app/.expo/
+app/ios/Pods/
+app/ios/build/
+app/android/.gradle/
+app/android/build/
+app/android/app/build/
+server/:memory:/

@@ -1,0 +1,94 @@
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { api } from '../src/api';
+import { useQuery } from '../src/hooks';
+import { pendingPick } from '../src/pickPlaylist';
+import { Glass } from '../src/components/Glass';
+import { Icon } from '../src/components/Icon';
+import { SearchField } from '../src/components/SearchField';
+import { useWebDialog, WebDialog } from '../src/components/WebDialog';
+import { Cover, T } from '../src/components/ui';
+import { colors } from '../src/theme';
+
+/** Velg en spilleliste (f.eks. hvilken som vises på Hjem): omslag, søk og et merke på den som er valgt nå. */
+export default function PickPlaylist() {
+  const dialog = useWebDialog();
+  const body = <Picker dialog={dialog} />;
+  return dialog ? <WebDialog width={440}>{body}</WebDialog> : body;
+}
+
+function Picker({ dialog }: { dialog: boolean }) {
+  const p = pendingPick();
+  const insets = useSafeAreaInsets();
+  const lists = useQuery(() => api.playlists(), []);
+  const [q, setQ] = useState('');
+  if (!p) {
+    router.back();
+    return null;
+  }
+  const rows = (lists.data?.playlists ?? [])
+    .filter((x) => !q.trim() || x.name.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => Number(b.id === p.current) - Number(a.id === p.current) || a.name.localeCompare(b.name, 'nb'));
+  return (
+    <View style={[s.root, dialog && { flex: 0, maxHeight: 640, backgroundColor: 'transparent' }]}>
+      <View style={s.bar}>
+        <Glass interactive radius={22} tint="rgba(40,40,46,0.5)" style={s.round}>
+          <Pressable onPress={() => router.back()} style={s.roundHit} hitSlop={6} accessibilityRole="button" accessibilityLabel="Lukk">
+            <Icon name="close" size={18} color={colors.text} strokeWidth={2.6} />
+          </Pressable>
+        </Glass>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <T weight="bold" size={16} numberOfLines={1}>{p.title}</T>
+          {p.subtitle ? <T size={12} color={colors.textDim} numberOfLines={1}>{p.subtitle}</T> : null}
+        </View>
+        <View style={{ width: 44 }} />
+      </View>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 30 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <View style={{ paddingTop: 6, paddingBottom: 14 }}>
+          <SearchField value={q} onChangeText={setQ} placeholder="Finn spilleliste" height={44} />
+        </View>
+        {lists.loading ? <ActivityIndicator color={colors.text} style={{ padding: 24 }} /> : (
+          <Glass radius={24} tint="rgba(40,40,46,0.45)" style={s.card}>
+            {rows.map((x, i) => {
+              const on = x.id === p.current;
+              return (
+                <Pressable
+                  key={x.id}
+                  onPress={() => { p.onPick(x); router.back(); }}
+                  style={({ pressed }) => [s.row, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={x.name}
+                >
+                  <Cover coverId={x.coverId} seed={x.id} size={52} rounded={12} />
+                  <View style={[s.rowText, i < rows.length - 1 && s.sep]}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <T weight="semibold" size={16} numberOfLines={1} color={on ? colors.accent : colors.text}>{x.name}</T>
+                      <T size={13} color={colors.textDim}>{x.trackCount ?? 0} sanger</T>
+                    </View>
+                    {on ? <View style={s.on}><Icon name="check" size={15} color="#fff" strokeWidth={3.2} /></View> : <Icon name="chevronRight" size={16} color="rgba(255,255,255,0.35)" />}
+                  </View>
+                </Pressable>
+              );
+            })}
+            {!rows.length ? <T color={colors.textDim} style={{ padding: 18 }}>Fant ingen spillelister.</T> : null}
+          </Glass>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#121016' },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
+  round: { width: 44, height: 44 },
+  roundHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  card: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12 },
+  rowText: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, paddingRight: 16 },
+  sep: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.12)' },
+  on: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+});

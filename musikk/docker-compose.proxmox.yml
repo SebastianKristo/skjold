@@ -1,0 +1,18 @@
+# Skjold Klang i media-containeren (CT 104) på Proxmox.
+# Bare Klang-serveren: yubal (CT 106), Navidrome og Cloudflare-tunnelen (CT 112) kjører allerede.
+#
+#   docker compose -f docker-compose.proxmox.yml up -d --build
+#
+# Innstillinger leses fra .env (se docs/proxmox.md).
+
+services:
+  klang:
+    build: .
+    image: skjold-klang:latest
+    container_name: skjold-klang
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "4747:4747"
+    volumes:
+      - ./data:/data

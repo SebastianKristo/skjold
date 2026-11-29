@@ -1,0 +1,108 @@
+#
+# iOS-appen (med widgets og Apple Watch) til TestFlight, uten Xcode på Macen. Kjøres av app-utgivelsen (app-v*),
+# eller for hånd under Actions → «TestFlight» → Run workflow (velg en app-v*-tagg som «Use workflow from»).
+#
+# Krever en App Store Connect API-nøkkel (rolle Admin, så Xcode kan lage sertifikat og profiler selv) i
+# repoets Secrets (Settings → Secrets and variables → Actions):
+#   ASC_KEY_ID      nøkkelens ID (10 tegn)
+#   ASC_ISSUER_ID   Issuer ID (UUID, øverst på siden med nøklene)
+#   ASC_KEY_P8      innholdet i AuthKey_XXXX.p8 (hele fila, med BEGIN/END-linjene)
+# Uten dem hoppes jobben over med en melding. Team-ID-en kan overstyres med variabelen APPLE_TEAM_ID.
+#
+# Byggnummeret kommer fra taggen: app-v0.1.262 → 1262 (som Android-versjonskoden), så det alltid øker.
+# Versjonsnummeret (1.0) står i skjold/ios/project.yml (MARKETING_VERSION) – øk det når en versjon er gitt ut i App Store.
+name: TestFlight
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  ios:
+    name: iOS til TestFlight
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TEAM: ${{ vars.APPLE_TEAM_ID || '23A28PYU2U' }}
+    steps:
+      - name: Har vi API-nøkkelen?
+        id: nokkel
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ]; then
+            echo "::notice::TestFlight hoppes over: legg inn ASC_KEY_ID, ASC_ISSUER_ID og ASC_KEY_P8 under Settings → Secrets and variables → Actions."
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.nokkel.outputs.ok == '1'
+        with: { fetch-depth: 0 }
+      - name: Byggnummer fra taggen
+        if: steps.nokkel.outputs.ok == '1'
+        id: ver
+        run: |
+          T="$GITHUB_REF_NAME"
+          case "$T" in app-v*) ;; *) T="$(git tag -l 'app-v*' --sort=-v:refname | head -n1)"; echo "::warning::Ikke kjørt fra en app-v*-tagg – bruker $T" ;; esac
+          V="${T#app-v}"; IFS=. read -r MA MI PA <<EOF
+          $V
+          EOF
+          B=$(( ${MA:-0} * 100000 + ${MI:-0} * 1000 + ${PA:-0} ))
+          echo "Tagg $T → byggnummer $B"
+          echo "build=$B" >> "$GITHUB_OUTPUT"
+      - name: Velg nyeste Xcode
+        if: steps.nokkel.outputs.ok == '1'
+        run: |
+          X="$(ls -d /Applications/Xcode*.app | sort -V | tail -n1)"; echo "Bruker $X"
+          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
+      - name: API-nøkkel og Xcode-prosjekt
+        if: steps.nokkel.outputs.ok == '1'
+        working-directory: skjold/ios
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          K="$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
+          case "$ASC_KEY_P8" in *BEGIN*) printf '%s\n' "$ASC_KEY_P8" > "$K" ;; *) printf '%s' "$ASC_KEY_P8" | base64 --decode > "$K" ;; esac
+          echo "KEY=$K" >> "$GITHUB_ENV"
+          brew install xcodegen
+          sh lag_xcodeproj.sh "$TEAM" "${{ steps.ver.outputs.build }}"
+      - name: Arkiver (signeres automatisk med API-nøkkelen)
+        if: steps.nokkel.outputs.ok == '1'
+        working-directory: skjold/ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Skjold-App.xcodeproj -scheme Skjold -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Skjold.xcarchive" archive \
+            -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" CURRENT_PROJECT_VERSION="${{ steps.ver.outputs.build }}" 2>&1 | tail -n 60
+          # byggnummeret i appen og i utvidelsene må være det samme som Apple får
+          for f in "$RUNNER_TEMP/Skjold.xcarchive/Products/Applications/Skjold.app/Info.plist" \
+                   "$RUNNER_TEMP/Skjold.xcarchive/Products/Applications/Skjold.app/PlugIns/SkjoldWidgets.appex/Info.plist" \
+                   "$RUNNER_TEMP/Skjold.xcarchive/Products/Applications/Skjold.app/Watch/SkjoldWatch.app/Info.plist"; do
+            [ -f "$f" ] && echo "$(basename "$(dirname "$f")"): $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$f")"
+          done
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$RUNNER_TEMP/Skjold.xcarchive/Products/Applications/Skjold.app/Info.plist")" = "${{ steps.ver.outputs.build }}"
+      - name: Last opp til App Store Connect (TestFlight)
+        if: steps.nokkel.outputs.ok == '1'
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Skjold.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates -authenticationKeyPath "$KEY" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tail -n 40
+          echo "::notice::Lastet opp byggnummer ${{ steps.ver.outputs.build }} – det dukker opp i TestFlight når Apple er ferdig med det (5–15 min)."
+      - name: Rydd bort nøkkelen
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"

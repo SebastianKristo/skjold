@@ -1,0 +1,31 @@
+# Sjekker det nyeste TestFlight-bygget og deler det ut til de interne testgruppene (ingen bygging).
+# Actions → TestFlight-status → Run workflow.
+name: Musikk – TestFlight-status
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: 'Byggnummer (tomt = nyeste)'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Status og utdeling
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUILD: ${{ inputs.build }}
+          WAIT_MIN: '30'
+        run: node musikk/scripts/asc-testflight.mjs

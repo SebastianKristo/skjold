@@ -1,0 +1,854 @@
+import { Marquee } from '../src/components/Marquee';
+import { select, success, tap, thud } from '../src/haptics';
+import { AppleBar } from '../src/components/AppleBar';
+import { shareItem } from '../src/share';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import {
+  Animated,
+  PanResponder, Platform, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions,
+  type GestureResponderEvent, type LayoutChangeEvent,
+} from 'react-native';
+import { useSystemVolume } from '../modules/klang-airplay';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Image } from 'expo-image';
+import { StatusBar } from 'expo-status-bar';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { offline } from '../src/offline';
+import { api } from '../src/api';
+import { formatDuration, useQuery } from '../src/hooks';
+import { go } from '../src/nav';
+import { artistPath } from '../src/podcast';
+import { usePodcastVideo } from '../src/video/usePodcastVideo';
+import { openAddToPlaylist } from '../src/addToPlaylist';
+import { player, usePlayer } from '../src/player';
+import { Glass, GlassGroup } from '../src/components/Glass';
+import { Icon, type IconName } from '../src/components/Icon';
+import { OutputBanner, OutputButton } from '../src/components/Outputs';
+import { PlayerBar, Slider } from '../src/components/PlayerBar';
+import { NATIVE_TABS } from '../src/nav';
+import type { Track } from '../src/types';
+import { MenuHost } from '../src/components/Menu';
+import { trackMenu } from '../src/components/media';
+import { Cover, SourceBadge, T, Loading } from '../src/components/ui';
+import { colors, placeholderColor } from '../src/theme';
+
+// Spilleren over hele skjermen. En blanding av YT Music (handlingsknapper i rad, tittel med pil til albumet)
+// og Spotify (bakgrunn i omslagets farger, hake for favoritt, tekst og kø i kort under når du ruller).
+
+// Åpne/lukke som Apple Music: spilleren vokser opp av minispilleren nederst og krymper ned i den igjen,
+// og fortsetter rett fra der fingeren slapp når du drar den ned. Felles for alle variantene.
+type SheetApi = { drag: Animated.Value; close: () => void };
+const SheetCtx = createContext<SheetApi>({ drag: new Animated.Value(0), close: () => router.back() });
+const useSheet = () => useContext(SheetCtx);
+
+/** Hvor minispilleren ligger (midtpunkt og størrelse), så spilleren kan krympe rett ned i den. */
+function barRect(width: number, height: number, bottom: number) {
+  if (Platform.OS === 'ios' && Platform.isPad) {
+    const w = Math.min(Math.max(width * 0.58, 600), 820, width - 40);
+    return { w, cy: height - (Math.max(bottom, 12) + 8) - 31 };
+  }
+  // iPhone: systemets minispiller-kapsel rett over fanelinjen.
+  return { w: width - 32, cy: height - bottom - 82 };
+}
+
+const SPRING = { damping: 32, stiffness: 300, mass: 1, overshootClamping: true, restDisplacementThreshold: 0.5, restSpeedThreshold: 0.5, useNativeDriver: true } as const;
+
+function Sheet({ children }: { children: ReactNode }) {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const drag = useRef(new Animated.Value(0)).current;
+  // 1 = krympet ned i minispilleren, 0 = åpen.
+  const p = useRef(new Animated.Value(NATIVE_TABS ? 1 : 0)).current;
+  const closing = useRef(false);
+  useEffect(() => {
+    if (NATIVE_TABS) Animated.spring(p, { ...SPRING, toValue: 0, damping: 30, stiffness: 260 }).start();
+  }, [p]);
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    if (!NATIVE_TABS) { router.back(); return; }
+    Animated.parallel([
+      Animated.spring(p, { ...SPRING, toValue: 1 }),
+      Animated.spring(drag, { ...SPRING, toValue: 0 }),
+    ]).start(() => router.back());
+  }, [p, drag]);
+  const api = useMemo(() => ({ drag, close }), [drag, close]);
+  if (!NATIVE_TABS) return <SheetCtx.Provider value={api}>{children}</SheetCtx.Provider>;
+
+  const bar = barRect(width, height, insets.bottom);
+  const scale = bar.w / width;
+  const ty = bar.cy - height / 2;
+  const radius = Animated.add(
+    drag.interpolate({ inputRange: [0, 90], outputRange: [0, 32], extrapolate: 'clamp' }),
+    p.interpolate({ inputRange: [0, 0.3], outputRange: [0, 32], extrapolate: 'clamp' }),
+  ).interpolate({ inputRange: [0, 32, 64], outputRange: [0, 32, 32] });
+  return (
+    <SheetCtx.Provider value={api}>
+      <Animated.View style={{
+        flex: 1, overflow: 'hidden', borderRadius: radius,
+        opacity: p.interpolate({ inputRange: [0, 0.45, 1], outputRange: [1, 0.85, 0] }),
+        transform: [
+          { translateY: Animated.add(drag, p.interpolate({ inputRange: [0, 1], outputRange: [0, ty] })) },
+          { scale: p.interpolate({ inputRange: [0, 1], outputRange: [1, scale] }) },
+          { scale: drag.interpolate({ inputRange: [0, 400], outputRange: [1, 0.9], extrapolate: 'clamp' }) },
+        ],
+      }}>
+        {children}
+      </Animated.View>
+    </SheetCtx.Provider>
+  );
+}
+
+export default function PlayerScreen() {
+  return <Sheet><PlayerBody /></Sheet>;
+}
+
+function PlayerBody() {
+  const st = usePlayer();
+  const t = st.queue[st.index];
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [lyricsY, setLyricsY] = useState(0);
+  const wide = width >= 900;
+  const coverSize = Math.min(width - 48, height * 0.44, 560);
+
+  // Dra nedover på toppen eller omslaget for å lukke (som i Spotify og YT Music).
+  // Dra ned for å lukke: siden følger fingeren når du står øverst, og lukkes om du drar langt eller fort nok.
+  const { drag, close } = useSheet();
+  const atTop = useRef(true);
+  // Kø/Tekst virker som av/på: trykker du igjen på det du åpnet, rulles du tilbake til spilleren.
+  const [opened, setOpened] = useState<'queue' | 'lyrics' | null>(null);
+  // Mens vi ruller selv (etter et trykk) skal ikke rulle-hendelsene overstyre valget.
+  const auto = useRef(0);
+  const [queueY, setQueueY] = useState(0);
+  const toggle = (what: 'queue' | 'lyrics') => {
+    auto.current = Date.now() + 700;
+    if (opened === what) {
+      scroll.current?.scrollTo({ y: 0, animated: true });
+      setOpened(null);
+      return;
+    }
+    if (what === 'queue') scroll.current?.scrollToEnd({ animated: true });
+    else scroll.current?.scrollTo({ y: lyricsY - insets.top - 12, animated: true });
+    setOpened(what);
+  };
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        // Android: lavere terskel enn rullelistens egen (ca. 8 dp), ellers tar ScrollView bevegelsen før vi får den.
+        onMoveShouldSetPanResponderCapture: (_e, g) => atTop.current && g.dy > (Platform.OS === 'android' ? 4 : 10) && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
+        onPanResponderTerminationRequest: () => false,
+        onShouldBlockNativeResponder: () => true,
+        onPanResponderMove: (_e, g) => drag.setValue(Math.max(0, g.dy)),
+        onPanResponderRelease: (_e, g) => {
+          if (g.dy > 140 || g.vy > 1.1) {
+            close();
+          } else {
+            Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 6 }).start();
+          }
+        },
+        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start(),
+      }),
+    [drag, height],
+  );
+  const video = usePodcastVideo(t);
+  const openVideo = () => { router.back(); setTimeout(() => router.push('/video'), 250); };
+
+  if (t && wide && !NATIVE_TABS) return <WidePlayer />;
+  // iPad på langs (Apple Music): omslag og kontroller til venstre, stor sangtekst eller kø til høyre.
+  if (t && wide && NATIVE_TABS) return <PadPlayer />;
+  // Telefon på tvers: kinomodus med stort omslag.
+  if (t && Platform.OS !== 'web' && width > height && !(Platform.OS === 'ios' && Platform.isPad)) return <CinemaPlayer />;
+
+  if (!t) {
+    return (
+      <View style={[s.root, { paddingTop: insets.top + 12, alignItems: 'center', justifyContent: 'center', gap: 12 }]}>
+        <T color={colors.textDim}>Ingenting spilles nå.</T>
+        <RoundButton icon="chevronDown" label="Lukk" onPress={close} />
+      </View>
+    );
+  }
+
+  const cover = t.coverId ? api.coverUrl(t.coverId, 600) : undefined;
+  const toggleStar = () => { success(); api.star(t, !t.starred).then(() => player.setStarred(t.id, !t.starred)).catch(() => undefined); };
+  const artistLink = artistPath(t);
+  const openArtist = () => artistLink && (router.back(), go(artistLink));
+  // For podkaster er «albumet» selve podkasten.
+  const openAlbum = () => (t.podcast ? openArtist() : t.albumId && (router.back(), go(`/album/${encodeURIComponent(t.albumId)}`)));
+  const share = () => shareItem(t.podcast ? { kind: 'episode', title: t.title, artist: t.artist, image: t.coverId } : { kind: 'track', title: t.title, artist: t.artist, coverId: t.coverId });
+  const upNext = st.queue.slice(st.index + 1, st.index + 6);
+
+  return (
+    <Animated.View {...pan.panHandlers} style={s.root}>
+      {/* Bakgrunn: omslaget, kraftig uskarpt, med mørk toning nedover (Spotify-farger uten å regne ut farger). */}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: placeholderColor(t.albumId ?? t.id) }]} />
+      {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.6 }] }]} blurRadius={Platform.OS === 'android' ? 25 : 90} contentFit="cover" transition={400} /> : null}
+      <LinearGradient colors={['rgba(14,11,20,0.25)', 'rgba(14,11,20,0.55)', 'rgba(14,11,20,0.92)']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+
+      <ScrollView ref={scroll} overScrollMode="never" showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScroll={(e) => {
+        const y = e.nativeEvent.contentOffset.y;
+        atTop.current = y <= 2;
+        if (Date.now() < auto.current) return;
+        // Ruller du selv, følger knappene med: tekst eller kø lyser når du er der.
+        const h = e.nativeEvent.layoutMeasurement.height;
+        const where = y < 60 ? null : queueY && y + h * 0.5 > lyricsY + queueY ? 'queue' : !t?.podcast && y >= lyricsY - insets.top - 80 ? 'lyrics' : null;
+        if (where !== opened) setOpened(where);
+      }} bounces={false} contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
+        {/* ----- Første skjermbilde: selve spilleren ----- */}
+        <View style={{ minHeight: height, paddingTop: insets.top + 6, paddingBottom: insets.bottom + 12, paddingHorizontal: 24 }}>
+          <View>
+            <GlassGroup spacing={10} style={s.top}>
+              <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={close} />
+              <Pressable onPress={openAlbum} style={{ flex: 1, alignItems: 'center', paddingHorizontal: 8 }} accessibilityRole="link">
+                <T size={11} weight="semibold" color="rgba(255,255,255,0.7)" style={{ letterSpacing: 0.6 }}>SPILLER FRA</T>
+                <T size={14} weight="bold" numberOfLines={1}>{t.album ?? 'Biblioteket'}</T>
+              </Pressable>
+              <RoundButton icon="more" label="Flere valg" onPress={() => trackMenu(t, { beforeNavigate: () => router.back() })} />
+            </GlassGroup>
+          </View>
+
+          <View style={[{ flex: 1, justifyContent: 'center' }, wide && { flexDirection: 'row', alignItems: 'center', gap: 56 }]}>
+            <View style={{ alignItems: 'center', paddingVertical: 18 }}>
+              <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={coverSize} rounded={14} style={[s.cover, !st.playing && { transform: [{ scale: 0.94 }] }]} />
+            </View>
+
+            <View style={wide ? { flex: 1, maxWidth: 560 } : undefined}>
+              {/* Tittel (YT: pil til albumet) og favoritt (Spotify: hake) */}
+              <View style={s.titleRow}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Pressable onPress={openAlbum} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityRole="link" accessibilityLabel={`${t.title}, gå til ${t.podcast ? 'podkasten' : 'albumet'}`}>
+                    <Marquee weight="extrabold" size={26} style={{ letterSpacing: -0.6 }} containerStyle={{ flexShrink: 1, minWidth: 0 }}>{t.title}</Marquee>
+                    {t.albumId || t.podcast ? <Icon name="chevronRight" size={20} color="rgba(255,255,255,0.75)" strokeWidth={2.6} /> : null}
+                  </Pressable>
+                  <Pressable onPress={openArtist} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.podcast ? 'podkasten' : 'artisten'}`}>
+                    <T size={17} color="rgba(255,255,255,0.72)" numberOfLines={1}>{t.artist}</T>
+                  </Pressable>
+                </View>
+                {t.podcast ? null : (
+                <Pressable onPress={toggleStar} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.starred ? 'Fjern fra favoritter' : 'Legg til i favoritter'}>
+                  {t.starred ? (
+                    <View style={s.saved}><Icon name="check" size={20} color={colors.bgDeep} strokeWidth={3} /></View>
+                  ) : (
+                    <Icon name="plusCircle" size={34} color={colors.text} strokeWidth={1.6} />
+                  )}
+                </Pressable>
+                )}
+              </View>
+
+              {/* Handlinger i rad (YT Music) */}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -24, marginTop: 18 - 20, marginBottom: -20 }} contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 20, gap: 10 }}>
+                {t.podcast ? (
+                  <>
+                    {video ? <Pill icon="play" label="Video" tint={colors.gold} onPress={openVideo} /> : null}
+                    <Pill icon="mic" label="Podkasten" onPress={openArtist} />
+                  </>
+                ) : (
+                  <>
+                    <Pill icon="plus" label="Lagre" onPress={() => openAddToPlaylist(t)} />
+                    <Pill icon="lyrics" label="Tekst" tint={opened === 'lyrics' ? colors.gold : undefined} onPress={() => toggle('lyrics')} />
+                  </>
+                )}
+                <Pill icon="queue" label="Kø" tint={opened === 'queue' ? colors.gold : undefined} onPress={() => toggle('queue')} />
+                {t.artistId && !t.podcast ? <Pill icon="person" label="Artist" onPress={openArtist} /> : null}
+                <Pill icon="share" label="Del" onPress={share} />
+              </ScrollView>
+
+              <Scrubber />
+
+              <Controls />
+
+              {/* Bunnlinje (Spotify): kilde og kvalitet, del, kø */}
+              <View style={s.bottomRow}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                  <SourceBadge sourceId={t.sourceId} />
+                  <QualityText />
+                </View>
+                <OutputButton size={22} />
+                <Pressable onPress={share} hitSlop={10} accessibilityRole="button" accessibilityLabel="Del"><Icon name="share" size={22} /></Pressable>
+                <Pressable onPress={() => toggle('queue')} hitSlop={10} accessibilityRole="button" accessibilityLabel={opened === 'queue' ? 'Lukk køen' : 'Kø'} accessibilityState={{ selected: opened === 'queue' }}><Icon name="queue" size={22} color={opened === 'queue' ? colors.gold : colors.text} /></Pressable>
+              </View>
+              <OutputBanner />
+            </View>
+          </View>
+        </View>
+
+        {/* ----- Under: tekst og kø i kort (Spotify) ----- */}
+        <View onLayout={(e: LayoutChangeEvent) => setLyricsY(e.nativeEvent.layout.y)} style={{ paddingHorizontal: 16, gap: 14, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+          {t?.podcast ? null : <LyricsCard />}
+          <View onLayout={(e: LayoutChangeEvent) => setQueueY(e.nativeEvent.layout.y)}>
+          <Glass radius={20} style={{ padding: 16 }}>
+            <T weight="bold" size={17} style={{ marginBottom: 6 }}>Neste i kø</T>
+            {upNext.length ? (
+              upNext.map((x, i) => (
+                <Pressable key={`${x.id}-${i}`} onPress={() => player.skipTo(st.index + 1 + i)} style={s.qRow} accessibilityRole="button">
+                  <Cover coverId={x.coverId} seed={x.albumId ?? x.id} size={44} rounded={6} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <T weight="semibold" numberOfLines={1}>{x.title}</T>
+                    <T size={13} color="rgba(255,255,255,0.65)" numberOfLines={1}>{x.artist}</T>
+                  </View>
+                  <T size={12} color="rgba(255,255,255,0.6)">{formatDuration(x.durationMs)}</T>
+                </Pressable>
+              ))
+            ) : (
+              <T color="rgba(255,255,255,0.65)">Ingenting mer i køen.</T>
+            )}
+          </Glass>
+          </View>
+        </View>
+      </ScrollView>
+      <MenuHost />
+    </Animated.View>
+  );
+}
+
+/**
+ * Web og Mac (YT Music × Spotify): stort omslag til venstre, faner med Neste, Sangtekst og Relatert til høyre,
+ * og den vanlige spillebaren nederst.
+ */
+function WidePlayer() {
+  const { close } = useSheet();
+  const st = usePlayer();
+  const t = st.queue[st.index]!;
+  const { width, height } = useWindowDimensions();
+  const [tab, setTab] = useState<'neste' | 'tekst' | 'relatert'>('neste');
+  const related = useQuery(() => api.mix(t), [t.id], tab === 'relatert' && !t.podcast);
+  const cover = t.coverId ? api.coverUrl(t.coverId, 600) : undefined;
+  const coverSize = Math.min((width - 560) * 0.8, height - 200, 640);
+  const tabs = [
+    { id: 'neste' as const, label: 'Neste' },
+    ...(t.podcast ? [] : [{ id: 'tekst' as const, label: 'Sangtekst' }, { id: 'relatert' as const, label: 'Relatert' }]),
+  ];
+  const Row = ({ x, i, onPress, current }: { x: Track; i: number; onPress: () => void; current?: boolean }) => (
+    <Pressable key={`${x.id}-${i}`} onPress={onPress} style={(state) => [s.wRow, current && s.wRowOn, (state as { hovered?: boolean }).hovered && !current && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
+      <View>
+        <Cover coverId={x.coverId} seed={x.albumId ?? x.id} size={44} rounded={4} />
+        {current ? <View style={s.wNow}><Icon name={st.playing ? 'bars' : 'pause'} size={16} color={colors.text} /></View> : null}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T weight="semibold" numberOfLines={1} color={current ? colors.accent : colors.text}>{x.title}</T>
+        <T size={13} color="rgba(255,255,255,0.6)" numberOfLines={1}>{x.artist}</T>
+      </View>
+      <T size={12} color="rgba(255,255,255,0.6)">{formatDuration(x.durationMs)}</T>
+    </Pressable>
+  );
+  return (
+    <View style={[s.root, { backgroundColor: colors.bgDeep }]}>
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: placeholderColor(t.albumId ?? t.id), opacity: 0.35 }]} />
+      {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { opacity: 0.45, transform: [{ scale: 1.4 }] }]} blurRadius={90} contentFit="cover" /> : null}
+      <LinearGradient colors={['rgba(7,6,10,0.55)', 'rgba(7,6,10,0.92)']} style={StyleSheet.absoluteFill} />
+
+      <View style={{ flex: 1, flexDirection: 'row', paddingHorizontal: 40, paddingTop: 20, gap: 48 }}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ position: 'absolute', top: 0, left: 0 }}>
+            <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={close} />
+          </View>
+          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={coverSize} rounded={12} style={s.cover} />
+          <View style={{ width: coverSize, marginTop: 22 }}>
+            <Marquee weight="extrabold" size={28} style={{ letterSpacing: -0.7 }}>{t.title}</Marquee>
+            <Pressable onPress={() => { const p = artistPath(t); if (p) { router.back(); go(p); } }} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.podcast ? 'podkasten' : 'artisten'}`}>
+              <T size={17} color="rgba(255,255,255,0.7)" numberOfLines={1}>{t.podcast ? t.artist : [t.artist, t.album].filter(Boolean).join(' · ')}</T>
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={{ width: 460, paddingBottom: 12 }}>
+          <View style={s.wTabs}>
+            {tabs.map((x) => (
+              <Pressable key={x.id} onPress={() => setTab(x.id)} style={[s.wTab, tab === x.id && s.wTabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === x.id }}>
+                <T weight="bold" size={14} color={tab === x.id ? colors.text : 'rgba(255,255,255,0.55)'} style={{ letterSpacing: 0.6 }}>{x.label.toUpperCase()}</T>
+              </Pressable>
+            ))}
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 12 }} showsVerticalScrollIndicator={false}>
+            {tab === 'neste' ? (
+              <>
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <T size={12} color="rgba(255,255,255,0.6)">Spiller fra</T>
+                    <T weight="bold" size={15} numberOfLines={1}>{t.album ?? 'Køen din'}</T>
+                  </View>
+                  <Pressable onPress={() => openAddToPlaylist(t)} style={s.wSave} accessibilityRole="button">
+                    <Icon name="plus" size={16} color={colors.bgDeep} />
+                    <T weight="bold" size={13} color={colors.bgDeep}>Lagre</T>
+                  </Pressable>
+                </View>
+                {st.queue.map((x, i) => (i < st.index - 2 ? null : <Row key={`${x.id}-${i}`} x={x} i={i} current={i === st.index} onPress={() => player.skipTo(i)} />))}
+              </>
+            ) : tab === 'tekst' ? (
+              <LyricsCard />
+            ) : related.loading && !related.data ? (
+              <Loading />
+            ) : related.data?.tracks.length ? (
+              related.data.tracks.map((x, i) => <Row key={x.id} x={x} i={i} onPress={() => player.playList([t, ...related.data!.tracks], i + 1)} />)
+            ) : (
+              <T color="rgba(255,255,255,0.6)">Fant ingen lignende sanger.</T>
+            )}
+          </ScrollView>
+        </View>
+      </View>
+      <PlayerBar expanded />
+      <MenuHost />
+    </View>
+  );
+}
+
+/** Spill, forrige/neste, tilfeldig og gjenta (podkaster: 15 s tilbake og 30 s frem). */
+function Controls() {
+  const st = usePlayer();
+  const t = st.queue[st.index];
+  return (
+    <View style={s.controls}>
+      {t?.podcast ? (
+        <Pressable onPress={() => player.seek(Math.max(0, st.positionSec - 15))} style={s.small} accessibilityRole="button" accessibilityLabel="15 sekunder tilbake">
+          <Icon name="back15" size={30} />
+          <T size={9} weight="bold" style={s.skipNum}>15</T>
+        </Pressable>
+      ) : (
+      <Pressable onPress={() => { tap(); void player.toggleShuffle(); }} style={s.small} accessibilityRole="button" accessibilityLabel={st.shuffle ? 'Slå av tilfeldig' : 'Tilfeldig rekkefølge'}>
+        <Icon name="shuffle" size={24} color={st.shuffle ? colors.accent : colors.text} />
+        {st.shuffle ? <View style={s.dot} /> : null}
+      </Pressable>
+      )}
+      <Pressable onPress={() => { tap(); void player.previous(); }} style={s.small} accessibilityRole="button" accessibilityLabel="Forrige">
+        <Icon name="prev" size={38} />
+      </Pressable>
+      <Pressable onPress={() => { tap(); void player.toggle(); }} style={({ pressed }) => [s.play, pressed && { transform: [{ scale: 0.94 }] }]} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
+        <Icon name={st.playing ? 'pause' : 'play'} size={36} color="#0E0B14" />
+      </Pressable>
+      <Pressable onPress={() => { tap(); void player.next(); }} style={s.small} accessibilityRole="button" accessibilityLabel="Neste">
+        <Icon name="next" size={38} />
+      </Pressable>
+      {t?.podcast ? (
+        <Pressable onPress={() => player.seek(Math.min(st.durationSec || Infinity, st.positionSec + 30))} style={s.small} accessibilityRole="button" accessibilityLabel="30 sekunder frem">
+          <Icon name="fwd30" size={30} />
+          <T size={9} weight="bold" style={s.skipNum}>30</T>
+        </Pressable>
+      ) : (
+      <Pressable onPress={() => { tap(); void player.cycleRepeat(); }} style={s.small} accessibilityRole="button" accessibilityLabel={`Gjenta: ${st.repeat}`}>
+        <Icon name="repeat" size={24} color={st.repeat !== 'none' ? colors.accent : colors.text} />
+        {st.repeat === 'single' ? <T size={9} weight="bold" color={colors.accent} style={s.one}>1</T> : null}
+        {st.repeat !== 'none' ? <View style={s.dot} /> : null}
+      </Pressable>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Kinomodus (telefon på tvers): omslaget stort til venstre over en uskarp versjon av seg selv,
+ * tittel, tidslinje og kontroller til høyre. Trykk på omslaget for «bare omslaget» i full høyde.
+ */
+function CinemaPlayer() {
+  const { close } = useSheet();
+  const st = usePlayer();
+  const t = st.queue[st.index]!;
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const [pure, setPure] = useState(false);
+  const cover = t.coverId ? api.coverUrl(t.coverId, 900) : undefined;
+  const size = Math.min(height - 40, width * 0.46);
+  const fade = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    Animated.timing(fade, { toValue: pure ? 0 : 1, duration: 260, useNativeDriver: true }).start();
+  }, [pure, fade]);
+  return (
+    <View style={[s.root, { flexDirection: 'row', alignItems: 'center' }]}>
+      <StatusBar hidden />
+      {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.3 }] }]} blurRadius={70} contentFit="cover" transition={500} /> : null}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,6,12,0.45)' }]} />
+      <Pressable
+        onPress={() => setPure((p) => !p)}
+        style={pure ? { flex: 1, alignItems: 'center', justifyContent: 'center' } : { paddingLeft: Math.max(insets.left, 24), paddingRight: 28 }}
+        accessibilityRole="button"
+        accessibilityLabel={pure ? 'Vis kontrollene' : 'Bare omslaget'}
+      >
+        <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={pure ? height - 24 : size} rounded={pure ? 10 : 16} style={s.cover} />
+      </Pressable>
+      {pure ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 14, alignItems: 'center' }}>
+          <T weight="bold" size={15} numberOfLines={1} style={{ textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 8 }}>{t.title} · {t.artist}</T>
+        </View>
+      ) : (
+        <Animated.View style={{ flex: 1, opacity: fade, paddingRight: Math.max(insets.right, 24), justifyContent: 'center', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Marquee weight="extrabold" size={26} style={{ letterSpacing: -0.6 }}>{t.title}</Marquee>
+              <T size={17} color="rgba(255,255,255,0.72)" numberOfLines={1}>{t.artist}{t.album && !t.podcast ? ` · ${t.album}` : ''}</T>
+            </View>
+            <RoundButton icon="chevronDown" label="Lukk" onPress={close} />
+          </View>
+          <Scrubber />
+          <Controls />
+        </Animated.View>
+      )}
+      <MenuHost />
+    </View>
+  );
+}
+
+function PadPlayer() {
+  const st = usePlayer();
+  const t = st.queue[st.index]!;
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const want = useLocalSearchParams<{ side?: string }>().side;
+  const [side, setSide] = useState<'lyrics' | 'queue' | null>(want === 'queue' ? 'queue' : t.podcast ? null : 'lyrics');
+  // Uten tekst/kø (Apple Music): alt sentrert, stort omslag. Med: omslag og kontroller til venstre.
+  const leftW = side ? Math.min(width * 0.42, 520) : Math.min(width * 0.48, 620);
+  const coverSize = side ? Math.min(leftW - 40, height * 0.42) : Math.min(leftW, height * 0.46);
+  const toggleStar = () => { success(); api.star(t, !t.starred).then(() => player.setStarred(t.id, !t.starred)).catch(() => undefined); };
+  const cover = t.coverId ? api.coverUrl(t.coverId, 600) : undefined;
+  const artistLink = artistPath(t);
+  const openArtist = () => artistLink && (router.back(), go(artistLink));
+  const toggle = (what: 'lyrics' | 'queue') => setSide((cur) => (cur === what ? null : what));
+  const upNext = st.queue.slice(st.index + 1, st.index + 30);
+  const video = usePodcastVideo(t);
+
+  // Dra ned for å lukke (som på iPhone). Sangteksten og køen ruller selv, så der tar de over.
+  const { drag, close } = useSheet();
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) => g.dy > 12 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
+        onPanResponderMove: (_e, g) => drag.setValue(Math.max(0, g.dy)),
+        onPanResponderRelease: (_e, g) => {
+          // Som Apple Music: spilleren krymper ned i minispilleren nederst før den lukkes.
+          if (g.dy > 140 || g.vy > 1.1) close();
+          else Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 6 }).start();
+        },
+        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start(),
+      }),
+    [drag, height],
+  );
+  return (
+    <Animated.View {...pan.panHandlers} style={s.root}>
+      <View style={[s.grabber, { top: insets.top + 6 }]} pointerEvents="none" />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: placeholderColor(t.albumId ?? t.id) }]} />
+      {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.6 }] }]} blurRadius={90} contentFit="cover" transition={400} /> : null}
+      <LinearGradient colors={['rgba(14,11,20,0.35)', 'rgba(14,11,20,0.6)', 'rgba(14,11,20,0.85)']} style={StyleSheet.absoluteFill} />
+
+      <View style={{ flex: 1, flexDirection: 'row', paddingTop: insets.top + 12, paddingBottom: insets.bottom + 72, paddingHorizontal: 44, gap: 56, justifyContent: side ? 'flex-start' : 'center' }}>
+        {/* Venstre: omslag, tittel, tidslinje, kontroller */}
+        <View style={{ width: leftW, justifyContent: 'center' }}>
+          <View style={{ position: 'absolute', top: 0, left: 0 }}>
+            <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={close} />
+          </View>
+          <View style={{ alignItems: 'center', marginBottom: 28 }}>
+            <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={coverSize} rounded={14} style={[s.cover, !st.playing && { transform: [{ scale: 0.94 }] }]} />
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Marquee weight="extrabold" size={24} style={{ letterSpacing: -0.5 }}>{t.title}</Marquee>
+              <Pressable onPress={openArtist} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.podcast ? 'podkasten' : 'artisten'}`}>
+                <T size={18} color="rgba(255,255,255,0.7)" numberOfLines={1}>{t.artist}</T>
+              </Pressable>
+            </View>
+            {t.podcast ? null : (
+              <Pressable onPress={toggleStar} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.starred ? 'Fjern fra favoritter' : 'Legg til i favoritter'}>
+                <Icon name={t.starred ? 'star' : 'starOutline'} size={26} color={t.starred ? colors.gold : colors.text} />
+              </Pressable>
+            )}
+            <Pressable onPress={() => trackMenu(t, { beforeNavigate: () => router.back() })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Flere valg">
+              <Icon name="more" size={26} />
+            </Pressable>
+          </View>
+          <Scrubber />
+          <Controls />
+          <View style={s.padVolume}>
+            <Icon name="mute" size={16} color="rgba(255,255,255,0.55)" />
+            <PadVolume local={!st.output} volume={st.volume} />
+            <Icon name="volume" size={20} color="rgba(255,255,255,0.55)" />
+          </View>
+          <OutputBanner />
+        </View>
+
+        {/* Høyre: stor sangtekst eller kø */}
+        {side === 'lyrics' ? (
+          <View style={{ flex: 1 }}><BigLyrics /></View>
+        ) : side === 'queue' ? (
+          <PadQueue upNext={upNext} />
+        ) : null}
+      </View>
+      {/* Nederst i hjørnene (Apple Music): AirPlay og Skjold til venstre, tekst og kø til høyre */}
+      <View style={[s.padBar, { bottom: insets.bottom + 14 }]} pointerEvents="box-none">
+        <OutputButton size={24} />
+        <View style={{ flex: 1 }} />
+        {video ? (
+          <Pressable onPress={() => { router.back(); setTimeout(() => router.push('/video'), 250); }} hitSlop={10} style={s.padToggle} accessibilityRole="button" accessibilityLabel="Se som video">
+            <Icon name="play" size={20} color={colors.gold} />
+          </Pressable>
+        ) : null}
+        {t.podcast ? null : (
+          <Pressable onPress={() => toggle('lyrics')} hitSlop={10} style={[s.padToggle, side === 'lyrics' && s.padToggleOn]} accessibilityRole="button" accessibilityLabel={side === 'lyrics' ? 'Skjul sangteksten' : 'Vis sangteksten'} accessibilityState={{ selected: side === 'lyrics' }}>
+            <Icon name="lyrics" size={22} color={side === 'lyrics' ? colors.bgDeep : colors.text} />
+          </Pressable>
+        )}
+        <Pressable onPress={() => toggle('queue')} hitSlop={10} style={[s.padToggle, side === 'queue' && s.padToggleOn]} accessibilityRole="button" accessibilityLabel={side === 'queue' ? 'Skjul køen' : 'Vis køen'} accessibilityState={{ selected: side === 'queue' }}>
+          <Icon name="queue" size={22} color={side === 'queue' ? colors.bgDeep : colors.text} />
+        </Pressable>
+      </View>
+      <MenuHost />
+    </Animated.View>
+  );
+}
+
+/** Kø (Apple Music på iPad): «Fortsett å spille» med tilfeldig/gjenta, og «Autoavspilling» med lignende musikk. */
+function PadQueue({ upNext }: { upNext: Track[] }) {
+  const st = usePlayer();
+  const t = st.queue[st.index];
+  const mix = useQuery(() => (t && !t.podcast ? api.mix(t) : Promise.resolve({ tracks: [] as Track[] })), [t?.id]);
+  const queued = new Set(st.queue.map((x) => x.id));
+  const auto = (mix.data?.tracks ?? []).filter((x) => !queued.has(x.id)).slice(0, 12);
+  const from = t?.album ?? null;
+  const row = (x: Track, key: string, onPress: () => void, dim = false) => (
+    <Pressable key={key} onPress={onPress} onLongPress={() => trackMenu(x)} style={({ pressed }) => [s.padRow, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }, dim && { opacity: 0.6 }]} accessibilityRole="button">
+      <Cover coverId={x.coverId} seed={x.albumId ?? x.id} size={52} rounded={5} />
+      <View style={s.padRowText}>
+        <T weight="semibold" size={18} numberOfLines={1}>{x.title}</T>
+        <T size={15} color="rgba(255,255,255,0.6)" numberOfLines={1}>{x.artist}</T>
+      </View>
+    </Pressable>
+  );
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 70, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T weight="extrabold" size={20}>Fortsett å spille</T>
+          {from ? <T size={15} color="rgba(255,255,255,0.6)" numberOfLines={1}>Fra {from}</T> : null}
+        </View>
+        <Pressable onPress={() => { tap(); void player.toggleShuffle(); }} style={[s.padChip, st.shuffle && s.padChipOn]} accessibilityRole="button" accessibilityLabel="Tilfeldig rekkefølge" accessibilityState={{ selected: st.shuffle }}>
+          <Icon name="shuffle" size={20} color={st.shuffle ? colors.bgDeep : colors.text} />
+        </Pressable>
+        <Pressable onPress={() => { tap(); void player.cycleRepeat(); }} style={[s.padChip, st.repeat !== 'none' && s.padChipOn]} accessibilityRole="button" accessibilityLabel={`Gjenta: ${st.repeat}`}>
+          <Icon name="repeat" size={20} color={st.repeat !== 'none' ? colors.bgDeep : colors.text} />
+        </Pressable>
+      </View>
+      {upNext.length
+        ? upNext.map((x, i) => row(x, `q-${x.id}-${i}`, () => player.skipTo(st.index + 1 + i)))
+        : <T color="rgba(255,255,255,0.6)" style={{ paddingVertical: 12 }}>Ingenting mer i køen.</T>}
+      {auto.length ? (
+        <>
+          <View style={{ marginTop: 26, marginBottom: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Icon name="radio" size={20} />
+              <T weight="extrabold" size={20}>Autoavspilling</T>
+            </View>
+            <T size={15} color="rgba(255,255,255,0.6)">Lignende musikk du kan spille videre</T>
+          </View>
+          {auto.map((x) => row(x, `a-${x.id}`, () => { player.addToQueue(x); }, true))}
+        </>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+/** Synkronisert sangtekst over hele høyre side: linjen som synges er hvit, resten dempet, og den ruller av seg selv. */
+function BigLyrics() {
+  const st = usePlayer();
+  const t = st.queue[st.index];
+  const res = useQuery(
+    () => api.lyrics(t!).catch((err) => {
+      const saved = offline.lyrics(t!.id);
+      if (saved === undefined) throw err;
+      return { lyrics: saved };
+    }),
+    [t?.id],
+    Boolean(t),
+  );
+  const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const ys = useRef<number[]>([]);
+  const [boxH, setBoxH] = useState(0);
+  const lyrics = res.data?.lyrics;
+  const lines = lyrics?.lines.filter((l, i, arr) => l.text.trim() || (i > 0 && arr[i - 1].text.trim())) ?? [];
+  const posMs = st.positionSec * 1000;
+  let cur = -1;
+  if (lyrics?.synced) lines.forEach((l, i) => { if ((l.startMs ?? 0) <= posMs + 250) cur = i; });
+  // Hold linjen som synges litt over midten.
+  useEffect(() => {
+    if (cur < 0 || !boxH) return;
+    const y = ys.current[cur];
+    if (y != null) ref.current?.scrollTo({ y: Math.max(0, y - boxH * 0.3), animated: true });
+  }, [cur, boxH]);
+  useEffect(() => { ys.current = []; ref.current?.scrollTo({ y: 0, animated: false }); }, [t?.id]);
+
+  if (res.loading) return <View style={{ flex: 1, justifyContent: 'center' }}><T size={20} color="rgba(255,255,255,0.6)">Henter sangtekst …</T></View>;
+  if (!lines.length) return <View style={{ flex: 1, justifyContent: 'center' }}><T size={20} color="rgba(255,255,255,0.6)">Fant ingen sangtekst til denne sangen.</T></View>;
+  return (
+    <ScrollView ref={ref} onLayout={(e) => setBoxH(e.nativeEvent.layout.height)} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: boxH * 0.3, paddingBottom: boxH * 0.6 }}>
+      {lines.map((l, i) => {
+        const active = lyrics?.synced ? i === cur : true;
+        return (
+          <Pressable
+            key={i}
+            onLayout={(e) => (ys.current[i] = e.nativeEvent.layout.y)}
+            disabled={!lyrics?.synced}
+            onPress={() => l.startMs != null && player.seek(l.startMs / 1000)}
+            accessibilityRole={lyrics?.synced ? 'button' : 'text'}
+          >
+            <T weight="extrabold" size={lyrics?.synced ? 40 : 30} style={{ lineHeight: lyrics?.synced ? 50 : 40, letterSpacing: -0.8, marginVertical: 10 }} color={active ? colors.text : 'rgba(255,255,255,0.28)'}>
+              {l.text || '♪'}
+            </T>
+          </Pressable>
+        );
+      })}
+      {lyrics?.provider === 'lrclib' ? <T size={13} color="rgba(255,255,255,0.45)" style={{ marginTop: 18 }}>Tekst fra LRCLIB</T> : null}
+    </ScrollView>
+  );
+}
+
+function RoundButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  return (
+    <Glass interactive radius={22} style={{ width: 44, height: 44 }}>
+      <Pressable onPress={onPress} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="button" accessibilityLabel={label}>
+        <View><Icon name={icon} size={22} strokeWidth={2.4} /></View>
+      </Pressable>
+    </Glass>
+  );
+}
+
+function Pill({ icon, label, onPress, tint }: { icon: IconName; label: string; onPress: () => void; tint?: string }) {
+  return (
+    <Glass interactive radius={22}>
+      <Pressable onPress={onPress} style={s.pill} accessibilityRole="button" accessibilityLabel={label}>
+        <View><Icon name={icon} size={19} color={tint ?? colors.text} /></View>
+        <T weight="semibold" size={14}>{label}</T>
+      </Pressable>
+    </Glass>
+  );
+}
+
+/** Tidslinje med knott (Spotify): dra eller trykk for å spole. Viser gjenstående tid til høyre. */
+function Scrubber() {
+  const st = usePlayer();
+  const [drag, setDrag] = useState<number | null>(null);
+  const frac = drag ?? (st.durationSec ? Math.min(1, st.positionSec / st.durationSec) : 0);
+  const pos = frac * st.durationSec;
+  const dim = drag != null ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.55)';
+  // Som i Apple Music: tykk linje uten knott, tidene små og halvtransparente under.
+  return (
+    <View style={{ marginTop: 22 }}>
+      <View style={{ flexDirection: 'row' }}>
+        <AppleBar value={frac} onDrag={setDrag} onChange={(v) => player.seek(v * st.durationSec)} label="Posisjon i sangen" />
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 }}>
+        <T size={12} weight="bold" color={dim} style={{ fontVariant: ['tabular-nums'] }}>{formatDuration(pos * 1000) || '0:00'}</T>
+        <T size={12} weight="bold" color={dim} style={{ fontVariant: ['tabular-nums'] }}>-{formatDuration(Math.max(0, st.durationSec - pos) * 1000) || '0:00'}</T>
+      </View>
+    </View>
+  );
+}
+
+function QualityText() {
+  const st = usePlayer();
+  const q = st.queue[st.index]?.quality;
+  if (!q?.codec) return null;
+  const detail = q.bitDepth && q.sampleRate ? `${q.bitDepth}/${(q.sampleRate / 1000).toLocaleString('nb-NO')}` : q.bitrate ? `${q.bitrate} kbps` : '';
+  return (
+    <T size={12} weight="semibold" color={q.lossless ? colors.gold : 'rgba(255,255,255,0.75)'} numberOfLines={1}>
+      {q.codec.toUpperCase()}{detail ? ` · ${detail}` : ''}
+    </T>
+  );
+}
+
+/** Sangtekst-kortet (Spotify). Synkronisert tekst følger sangen; trykk på en linje for å hoppe dit. */
+function LyricsCard() {
+  const st = usePlayer();
+  const t = st.queue[st.index];
+  // Uten nett: bruk teksten som ble lastet ned sammen med sangen.
+  const res = useQuery(
+    () => api.lyrics(t!).catch((err) => {
+      const saved = offline.lyrics(t!.id);
+      if (saved === undefined) throw err;
+      return { lyrics: saved };
+    }),
+    [t?.id],
+    Boolean(t),
+  );
+  const [all, setAll] = useState(false);
+  const lyrics = res.data?.lyrics;
+  const lines = lyrics?.lines.filter((l, i, arr) => l.text.trim() || (i > 0 && arr[i - 1].text.trim())) ?? [];
+  const posMs = st.positionSec * 1000;
+  let cur = -1;
+  if (lyrics?.synced) lines.forEach((l, i) => { if ((l.startMs ?? 0) <= posMs + 250) cur = i; });
+  const start = all || !lyrics?.synced ? 0 : Math.max(0, cur - 1);
+  const shown = all ? lines : lines.slice(start, start + 7);
+  useEffect(() => setAll(false), [t?.id]);
+
+  return (
+    <Glass radius={20} tint="rgba(255,107,90,0.18)" style={{ padding: 18 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
+        <T weight="bold" size={17} style={{ flex: 1 }}>Sangtekst</T>
+        {lines.length > 7 ? (
+          <Pressable onPress={() => setAll((v) => !v)} hitSlop={8} accessibilityRole="button">
+            <T size={13} weight="semibold" color="rgba(255,255,255,0.8)">{all ? 'Vis mindre' : 'Vis alt'}</T>
+          </Pressable>
+        ) : null}
+      </View>
+      {res.loading ? <T color="rgba(255,255,255,0.65)">Henter tekst …</T> : null}
+      {!res.loading && !lines.length ? (
+        <T color="rgba(255,255,255,0.65)" style={{ lineHeight: 21 }}>Fant ingen sangtekst – verken i musikkfilene eller hos LRCLIB.</T>
+      ) : null}
+      {shown.map((l, i) => {
+        const idx = start + i;
+        const active = lyrics?.synced ? idx === cur : true;
+        const past = lyrics?.synced && idx < cur;
+        return (
+          <Pressable key={idx} disabled={!lyrics?.synced} onPress={() => l.startMs != null && player.seek(l.startMs / 1000)} accessibilityRole={lyrics?.synced ? 'button' : 'text'}>
+            <T weight="extrabold" size={lyrics?.synced ? 22 : 18} style={{ lineHeight: lyrics?.synced ? 30 : 26, marginVertical: 2 }} color={active ? colors.text : past ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.55)'}>
+              {l.text || ' '}
+            </T>
+          </Pressable>
+        );
+      })}
+      {lyrics?.provider === 'lrclib' ? <T size={11} color="rgba(255,255,255,0.5)" style={{ marginTop: 12 }}>Tekst fra LRCLIB</T> : null}
+    </Glass>
+  );
+}
+
+const s = StyleSheet.create({
+  padRow: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8, borderRadius: 8 },
+  padRowText: { flex: 1, minWidth: 0, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.18)' },
+  padChip: { width: 58, height: 38, borderRadius: 19, marginLeft: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)' },
+  padChipOn: { backgroundColor: 'rgba(255,255,255,0.9)' },
+  grabber: { position: 'absolute', alignSelf: 'center', width: 60, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.35)', zIndex: 3 },
+  padVolume: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16 },
+  padBar: { position: 'absolute', left: 32, right: 32, flexDirection: 'row', alignItems: 'center', gap: 18 },
+  padToggle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  padToggleOn: { backgroundColor: 'rgba(255,255,255,0.9)' },
+  wTabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.12)' },
+  wTab: { flex: 1, alignItems: 'center', paddingVertical: 14, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
+  wTabOn: { borderBottomColor: colors.text },
+  wRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 8, borderRadius: 8 },
+  wRowOn: { backgroundColor: 'rgba(255,255,255,0.1)' },
+  wNow: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  wSave: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: colors.text },
+  skipNum: { position: 'absolute', alignSelf: 'center', top: 20 },
+  root: { flex: 1, backgroundColor: colors.bg, overflow: 'hidden' },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cover: { shadowColor: '#000', shadowOpacity: 0.55, shadowRadius: 34, shadowOffset: { width: 0, height: 20 } },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 6 },
+  saved: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.ok, alignItems: 'center', justifyContent: 'center' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 16 },
+  track: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.25)', overflow: 'hidden' },
+  fill: { height: 4, backgroundColor: colors.text },
+  knob: { position: 'absolute', width: 12, height: 12, borderRadius: 6, backgroundColor: colors.text, top: 8 },
+  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
+  small: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: colors.accent },
+  one: { position: 'absolute', right: 10, top: 9 },
+  play: { width: 78, height: 78, borderRadius: 39, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  bottomRow: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 18 },
+  qRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7 },
+});
+
+/**
+ * Volumet på iPad: spiller du på iPaden, styrer glidebryteren iPadens eget volum (som volumknappene og
+ * Apple Music). Spiller du på en annen enhet (Skjold Cast), styrer den volumet på den enheten.
+ */
+function PadVolume({ local, volume }: { local: boolean; volume: number }) {
+  const sys = useSystemVolume();
+  if (local && sys) return <AppleBar value={sys[0]} onChange={sys[1]} label="Volum" live />;
+  return <AppleBar value={volume} onChange={(v) => player.setVolume(v)} label="Volum" live />;
+}

@@ -1,0 +1,54 @@
+# Skjold Klang på homelaben.
+#   1. cp .env.example .env  og fyll inn
+#   2. docker compose up -d --build
+#
+# Tjenester:
+#   klang        – Skjold Klang Server + web-appen (port 4747)
+#   yubal        – henter musikk fra YouTube Music inn i musikkmappen
+#   cloudflared  – Cloudflare Tunnel, så appene når serveren utenfor hjemmet
+# Navidrome, Jellyfin og Plex kjører du allerede; Klang kobler seg til dem.
+
+services:
+  klang:
+    build: .
+    image: skjold-klang:latest
+    container_name: skjold-klang
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      YUBAL_URL: http://yubal:8000
+    ports:
+      - "4747:4747"
+    volumes:
+      - ./data:/data
+    depends_on:
+      - yubal
+
+  yubal:
+    image: ghcr.io/guillevc/yubal:latest
+    container_name: yubal
+    restart: unless-stopped
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      YUBAL_HOST: 0.0.0.0
+      YUBAL_TZ: Europe/Oslo
+      # opus er minst; bruk flac hvis du vil ha tapsfritt der YouTube har det (det har de sjelden).
+      YUBAL_AUDIO_FORMAT: ${YUBAL_AUDIO_FORMAT:-opus}
+    ports:
+      - "8000:8000"   # Yubals eget nettgrensesnitt. Fjern linjen hvis du bare vil bruke det via Klang.
+    volumes:
+      # Samme mappe som Navidrome (og gjerne Jellyfin/Plex) leser musikk fra.
+      - ${MUSIC_DIR:?Sett MUSIC_DIR i .env}:/app/data
+      - ./yubal-config:/app/config
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: klang-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Sett CLOUDFLARE_TUNNEL_TOKEN i .env}
+    depends_on:
+      - klang
+    profiles: ["cloudflare"]

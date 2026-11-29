@@ -1,0 +1,430 @@
+import { BrowseTile, tileColor } from '../../../src/components/BrowseTile';
+import { TapPressable } from '../../../src/components/ui';
+import { useEffect, useState } from 'react';
+import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Image } from 'expo-image';
+import { api } from '../../../src/api';
+import { useLibraryVersion } from '../../../src/libraryVersion';
+import { toast } from '../../../src/toast';
+import { useDebounced, useIsWide, useQuery } from '../../../src/hooks';
+import { player } from '../../../src/player';
+import { NATIVE_TABS, go, goTab } from '../../../src/nav';
+import { openAddToPlaylist } from '../../../src/addToPlaylist';
+import { syncRecent, clearRecent, forgetItem, forgetQuery, rememberItem, rememberQuery, useRecentSearches, type RecentItem } from '../../../src/recentSearches';
+import { Glass } from '../../../src/components/Glass';
+import { SearchField } from '../../../src/components/SearchField';
+import { YUBAL_ENABLED } from '../../../src/features';
+import { Screen } from '../../../src/components/Screen';
+import { AlbumCard, TrackRow } from '../../../src/components/media';
+import { ShowCard } from '../../../src/components/Podcast';
+import { DiscAlbumCard, DiscSongRow } from '../../../src/components/Download';
+import { Icon, type IconName } from '../../../src/components/Icon';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Chip, Cover, Loading, SectionHeader, T } from '../../../src/components/ui';
+import { colors, fonts, radius } from '../../../src/theme';
+import type { ArtistDiscography, DiscItem, Track } from '../../../src/types';
+
+// Søk i alle kildene samtidig. Med Yubal på viser søket også det du ikke har (fra YouTube Music)
+// med en nedlastingsknapp, og søker du på en artist får du hele katalogen deres.
+
+type Scope = 'alt' | 'bibliotek' | 'podkaster';
+
+export default function Search() {
+  const [q, setQ] = useState('');
+  // Web og Mac: søkefeltet ligger i toppen (Shell) og sender teksten hit som ?q=.
+  const wideScreen = useIsWide();
+  const topBar = wideScreen && !NATIVE_TABS;
+  // iPhone: feltet i systemets navigasjonslinje. iPad: fanene ligger øverst og dekker den linja,
+  // så der står feltet øverst på siden i stedet.
+  // Søkefeltet ligger alltid i siden (ikke i systemlinja): der ble det for bredt og havnet i «•••»-menyen.
+  const inNav = false;
+  const params = useLocalSearchParams<{ q?: string; addTo?: string }>();
+  // «Legg til sanger» fra en spilleliste: trykk på en sang for å legge den i lista.
+  const addTo = params.addTo;
+  const target = useQuery(() => (addTo ? api.playlist(addTo) : Promise.resolve(null)), [addTo]);
+  const [addedIds, setAddedIds] = useState<Set<string>>(new Set());
+  const addSong = (t: Track) => {
+    if (!addTo) return;
+    setAddedIds((x) => new Set(x).add(t.id));
+    api.changePlaylist(addTo, t, true).then(() => toast(`Lagt til i ${target.data?.name ?? 'spillelisten'}`)).catch((e: Error) => { toast(e.message); setAddedIds((x) => { const n = new Set(x); n.delete(t.id); return n; }); });
+  };
+  useEffect(() => {
+    if (params.q !== undefined) setQ(params.q);
+  }, [params.q]);
+  // Søk-fanen går rett til søket (felt og nylige søk), uten forsiden med kategorier.
+  const [focused, setFocused] = useState(true);
+  useEffect(() => { void syncRecent(); }, [focused]);
+  const [scope, setScope] = useState<Scope>('alt');
+  const { width } = useWindowDimensions();
+  const query = useDebounced(q.trim(), 350);
+  const remote = YUBAL_ENABLED && scope === 'alt';
+  const active = topBar ? q.length > 0 : focused || q.length > 0;
+  const libVersion = useLibraryVersion();
+  const res = useQuery(() => api.search(query, remote), [query, scope, libVersion], query.length > 0 && scope !== 'podkaster');
+  // Podkaster (Podme og Apple Podcasts) søkes samtidig, i «Alt» og «Podkaster».
+  const pods = useQuery(() => api.podcastSearch(query), [query], query.length > 1 && scope !== 'bibliotek');
+  const shows = scope === 'bibliotek' ? [] : pods.data?.shows ?? [];
+  const d = res.data;
+  const artist = remote ? d?.artist : null;
+
+  const empty = d && !d.tracks.length && !d.albums.length && !d.artists.length && !d.remote.length && !artist && !shows.length;
+  const remoteSongs = remote ? (d?.remote ?? []).filter((r) => r.kind === 'song') : [];
+  // Sanger som allerede vises under artisten, skal ikke vises to ganger.
+  const shown = new Set(artist?.songs.map((x) => x.track?.id).filter(Boolean));
+  const tracks = (d?.tracks ?? []).filter((t) => !shown.has(t.id));
+  const remoteAlbums = remote ? (d?.remote ?? []).filter((r) => r.kind === 'album') : [];
+
+  /** Husk både det du åpnet og hva du søkte på. */
+  const opened = (it: RecentItem) => {
+    rememberItem(it);
+    rememberQuery(q);
+  };
+  // Søkefeltet: på iPhone i systemets navigasjonslinje (helt øverst), ellers øverst på siden.
+  const fieldEl = (
+    <SearchField
+      value={q}
+      onChangeText={setQ}
+      autoFocus
+      onFocus={() => setFocused(true)}
+      onSubmit={() => rememberQuery(q)}
+      placeholder="Hva vil du høre på?"
+      onRecognize={() => router.push('/recognize')}
+      ring
+      height={inNav ? 44 : 52}
+    />
+  );
+
+  return (
+    <Screen
+      title={active ? undefined : 'Søk'}
+      hideHeader={active}
+      headerField={active && inNav ? fieldEl : undefined}
+      pinned={active && NATIVE_TABS ? <View style={[s.activeBar, { paddingTop: 0 }]}><View style={{ flex: 1 }}>{fieldEl}</View></View> : undefined}
+      items={active
+        ? undefined
+        : YUBAL_ENABLED ? [{ label: 'Nedlastinger', icon: 'download', sf: 'arrow.down.circle', onPress: () => go('/yubal') }] : undefined}
+    >
+      {topBar ? null : active && NATIVE_TABS ? null : active && !inNav ? (
+        <View style={[s.activeBar, NATIVE_TABS && wideScreen && { paddingTop: 70 }]}>
+          <View style={{ flex: 1 }}>{fieldEl}</View>
+        </View>
+      ) : active ? null : (
+        <Pressable onPress={() => setFocused(true)} style={({ pressed }) => [s.bigFieldWrap, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="search" accessibilityLabel="Hva vil du høre på?">
+          {/* Glassfelt med en tynn stripe i Klang-fargene rundt */}
+          <LinearGradient colors={['#FFC247', '#FF6B5A', '#E8457C', '#9B5CF6']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.bigFieldRing}>
+            <Glass radius={26} style={s.bigField}>
+              <View><Icon name="search" size={22} color={colors.accent} strokeWidth={2.4} /></View>
+              <T weight="bold" size={17} color={colors.textDim}>Hva vil du høre på?</T>
+            </Glass>
+          </LinearGradient>
+        </Pressable>
+      )}
+
+      {addTo ? (
+        <View style={s.addBanner}>
+          <Icon name="plusCircle" size={20} color={colors.accent} />
+          <T size={14} weight="semibold" style={{ flex: 1 }} numberOfLines={1}>Trykk på sanger for å legge dem i {target.data?.name ?? 'spillelisten'}</T>
+          <Pressable onPress={() => router.back()} hitSlop={8} accessibilityRole="button"><T size={14} weight="bold" color={colors.accent}>Ferdig</T></Pressable>
+        </View>
+      ) : null}
+      {!active ? <Browse /> : null}
+      {active && !query ? <Recent onPick={(text) => setQ(text)} /> : null}
+
+      {active && query && YUBAL_ENABLED ? (
+        <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 }}>
+          <Chip label="Alt" active={scope === 'alt'} onPress={() => setScope('alt')} />
+          <Chip label="Bare det jeg har" active={scope === 'bibliotek'} onPress={() => setScope('bibliotek')} />
+          <Chip label="Podkaster" active={scope === 'podkaster'} onPress={() => setScope('podkaster')} />
+        </View>
+      ) : null}
+      {active && query && res.loading && !d ? <Loading /> : null}
+      {active && query && res.error ? <T color={colors.danger} style={{ padding: 16 }}>{res.error}</T> : null}
+
+      {active && query && scope !== 'podkaster' && artist ? <ArtistSection artist={artist} /> : null}
+
+      {active && query && scope === 'podkaster' ? (
+        <>
+          {pods.loading && !pods.data ? <Loading /> : null}
+          {pods.error ? <T color={colors.danger} style={{ padding: 16 }}>{pods.error}</T> : null}
+          <View style={s.podGrid}>
+            {shows.map((sh) => <ShowCard key={sh.feedUrl} show={sh} size={(Math.min(width, 1200) - 32 - 14) / 2} />)}
+          </View>
+          {pods.data && !shows.length ? <T color={colors.textDim} style={{ padding: 16 }}>Fant ingen podkaster.</T> : null}
+        </>
+      ) : null}
+
+      {active && query && d && scope !== 'podkaster' ? (
+        <>
+          {!artist && d.artists.length ? (
+            <View style={s.pills}>
+              {d.artists.slice(0, 6).map((a) => (
+                <Pressable
+                  key={a.id}
+                  onPress={() => {
+                    opened({ kind: 'artist', id: a.id, title: a.name, subtitle: 'Artist', coverId: a.coverId, seed: a.id });
+                    go(`/artist/${encodeURIComponent(a.id)}`);
+                  }}
+                  style={s.artistPill}
+                  accessibilityRole="button"
+                >
+                  <T size={13} weight="semibold">{a.name}</T>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+
+          {tracks.length || remoteSongs.length ? <SectionHeader title="Sanger" kicker={artist ? 'Andre treff' : undefined} /> : null}
+          {tracks.slice(0, 10).map((t, i) => (
+            <TrackRow
+              key={t.id}
+              track={t}
+              onPress={() => {
+                if (addTo) return addSong(t);
+                opened({ kind: 'song', id: t.id, title: t.title, subtitle: t.artist, coverId: t.coverId, seed: t.albumId ?? t.id, track: t });
+                player.playList(tracks, i);
+              }}
+              select={addTo ? { checked: addedIds.has(t.id), active: true, onToggle: () => addSong(t) } : undefined}
+            />
+          ))}
+          {remoteSongs.map((r) => <DiscSongRow key={r.url} item={r} />)}
+
+          {d.albums.length || remoteAlbums.length ? <SectionHeader title="Album" /> : null}
+          {d.albums.length || remoteAlbums.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.shelf}>
+              {d.albums.map((a) => (
+                <AlbumCard key={a.id} album={a} onOpen={() => opened({ kind: 'album', id: a.id, title: a.title, subtitle: a.artist, coverId: a.coverId, seed: a.id })} />
+              ))}
+              {remoteAlbums.map((r) => <DiscAlbumCard key={r.url} item={r} />)}
+            </ScrollView>
+          ) : null}
+
+          {/* Offentlige spillelister fra YouTube Music, som i YT Music-appen. */}
+          {remote && d.playlists?.length ? (
+            <>
+              <SectionHeader kicker="Fra YouTube Music" title="Spillelister" />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.shelf}>
+                {d.playlists.map((p) => (
+                  <TapPressable key={p.id} onPress={() => go(`/ytplaylist/${encodeURIComponent(p.id)}`)} style={{ width: 150 }} accessibilityRole="button" accessibilityLabel={`Spilleliste ${p.title}`}>
+                    {p.thumbnail ? <Image source={{ uri: api.imageUrl(p.thumbnail, 300) }} cachePolicy="memory-disk" style={{ width: 150, height: 150, borderRadius: 12, backgroundColor: colors.surface3 }} /> : <View style={{ width: 150, height: 150, borderRadius: 12, backgroundColor: colors.surface3 }} />}
+                    <T size={13} weight="semibold" numberOfLines={2} style={{ marginTop: 8 }}>{p.title}</T>
+                    <T size={12} color={colors.textFaint} numberOfLines={1}>{p.owner}</T>
+                  </TapPressable>
+                ))}
+              </ScrollView>
+            </>
+          ) : null}
+
+          {shows.length ? (
+            <>
+              <SectionHeader title="Podkaster" action="Se alle" onAction={() => setScope('podkaster')} />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.shelf}>
+                {shows.slice(0, 10).map((sh) => <ShowCard key={sh.feedUrl} show={sh} size={140} />)}
+              </ScrollView>
+            </>
+          ) : null}
+
+          {empty ? <T color={colors.textDim} style={{ padding: 16 }}>Ingen treff.</T> : null}
+        </>
+      ) : null}
+    </Screen>
+  );
+}
+
+/** Nylige søk: det du har åpnet (med omslag, ⊕ og ✕), så tekstene du har søkt på (🕘 og ↖). */
+function Recent({ onPick }: { onPick: (text: string) => void }) {
+  const { items, queries } = useRecentSearches();
+  const open = (it: RecentItem) => {
+    rememberItem(it);
+    if (it.kind === 'song' && it.track) player.playList([it.track]);
+    else go(`/${it.kind}/${encodeURIComponent(it.id)}`);
+  };
+  const kind = { album: 'Album', artist: 'Artist', song: 'Sang', playlist: 'Spilleliste' } as const;
+  if (!items.length && !queries.length) {
+    return <T color={colors.textDim} style={{ padding: 20, lineHeight: 21 }}>Det du søker etter og åpner, dukker opp her.</T>;
+  }
+  return (
+    <View style={{ paddingTop: 10 }}>
+      {items.length ? (
+        <>
+          <View style={s.recentHead}>
+            <T weight="extrabold" size={20} style={{ flex: 1 }}>Nylige søk</T>
+            <Pressable onPress={clearRecent} hitSlop={8} accessibilityRole="button"><T size={13} weight="semibold" color={colors.textDim}>Tøm</T></Pressable>
+          </View>
+          {items.map((it) => (
+            <Pressable key={it.kind + it.id} onPress={() => open(it)} style={({ pressed }) => [s.recentRow, pressed && { backgroundColor: 'rgba(255,255,255,0.04)' }]} accessibilityRole="button">
+              <Cover coverId={it.coverId} seed={it.seed ?? it.id} size={56} rounded={it.kind === 'artist' ? 28 : 4} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T weight="bold" size={16} numberOfLines={1}>{it.title}</T>
+                <T size={13} color={colors.textDim} numberOfLines={1}>{[kind[it.kind], it.kind === 'artist' ? null : it.subtitle].filter(Boolean).join(' · ')}</T>
+              </View>
+              {it.kind === 'song' && it.track ? (
+                <Pressable onPress={() => openAddToPlaylist(it.track!)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Legg ${it.title} i en spilleliste`}>
+                  <Icon name="plusCircle" size={26} color={colors.textDim} strokeWidth={1.7} />
+                </Pressable>
+              ) : null}
+              <Pressable onPress={() => forgetItem(it)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Fjern ${it.title}`}>
+                <Icon name="close" size={22} color={colors.textDim} />
+              </Pressable>
+            </Pressable>
+          ))}
+        </>
+      ) : null}
+      {queries.length ? (
+        <View style={{ paddingTop: items.length ? 14 : 0 }}>
+          {queries.map((text) => (
+            <Pressable key={text} onPress={() => onPick(text)} onLongPress={() => forgetQuery(text)} style={({ pressed }) => [s.queryRow, pressed && { backgroundColor: 'rgba(255,255,255,0.04)' }]} accessibilityRole="button" accessibilityHint="Hold for å fjerne">
+              <Icon name="history" size={22} color={colors.textDim} />
+              <T size={16} weight="semibold" numberOfLines={1} style={{ flex: 1 }}>{text}</T>
+              <Pressable onPress={() => onPick(text)} hitSlop={8} accessibilityLabel={`Bruk «${text}»`}>
+                <Icon name="fill" size={20} color={colors.textDim} />
+              </Pressable>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Bla gjennom (Apple Music): store fargefliser — snarveier først, så sjangrene i biblioteket. */
+function Browse() {
+  const home = useQuery(() => api.home(), []);
+  const genres = useQuery(() => api.genres(), []);
+  const [w, setW] = useState(0);
+  const d = home.data;
+  const year = new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear();
+  const randomMix = async () => {
+    const albums = [...(d?.random ?? []), ...(d?.recentlyAdded ?? [])].sort(() => Math.random() - 0.5).slice(0, 4);
+    const lists = await Promise.all(albums.map((a) => api.album(a.id).then((x) => x.tracks).catch(() => [] as Track[])));
+    const all = lists.flat().sort(() => Math.random() - 0.5);
+    if (all.length) player.playList(all, 0);
+  };
+  const shortcuts: { title: string; icon: IconName; color: string; onPress: () => void }[] = [
+    { title: 'Favoritter', icon: 'star', color: '#E5334B', onPress: () => go('/favorites') },
+    { title: 'Tilfeldig miks', icon: 'shuffle', color: '#D9653F', onPress: randomMix },
+    { title: 'Podkaster', icon: 'mic', color: '#2F9E96', onPress: () => goTab('podcasts') },
+    { title: `Recap ${year}`, icon: 'sparkle', color: '#8A74D3', onPress: () => router.push(`/recap?year=${year}`) },
+  ];
+  // Yubal-nedlastinger bare når det gir et partall fliser.
+  if (YUBAL_ENABLED && shortcuts.length % 2) shortcuts.push({ title: 'Nedlastinger', icon: 'download', color: '#C78A45', onPress: () => go('/yubal') });
+  // To kolonner på telefon, flere på brede skjermer.
+  const cols = w > 880 ? 4 : w > 600 ? 3 : 2;
+  const gap = 14;
+  const tw = w ? (w - 32 - gap * (cols - 1)) / cols : 0;
+  const th = Math.round(tw * 0.56);
+  const list = genres.data?.genres ?? [];
+  return (
+    <View style={{ paddingTop: 18 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      {tw ? (
+        <>
+          <View style={s.grid}>
+            {shortcuts.map((t) => <BrowseTile key={t.title} title={t.title} icon={t.icon} color={t.color} width={tw} height={th} onPress={t.onPress} />)}
+          </View>
+          {list.length ? (
+            <>
+              <T weight="extrabold" size={22} style={{ paddingHorizontal: 16, paddingTop: 26, paddingBottom: 12, letterSpacing: -0.5 }}>Sjangre</T>
+              <View style={s.grid}>
+                {list.map((g) => (
+                  <BrowseTile key={g.name} title={g.name} color={tileColor(g.name)} coverId={g.coverIds[0]} width={tw} height={th} onPress={() => go(`/genre/${encodeURIComponent(g.name)}`)} />
+                ))}
+              </View>
+            </>
+          ) : genres.loading ? <Loading /> : null}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/** Artisten du søkte på: populære sanger, album og singler, med det du mangler markert. */
+function ArtistSection({ artist }: { artist: ArtistDiscography }) {
+  const [allSongs, setAllSongs] = useState(false);
+  const owned = (list: DiscItem[]) => list.filter((x) => x.have).length;
+  const total = artist.albums.length + artist.singles.length;
+  const ownedTotal = owned(artist.albums) + owned(artist.singles);
+  const playable = artist.songs.filter((x) => x.have && x.track).map((x) => x.track!) as Track[];
+  const songs = allSongs ? artist.songs : artist.songs.slice(0, 6);
+
+  return (
+    <View>
+      {/* Trykk på bildet eller navnet for å åpne artisten */}
+      <Pressable
+        onPress={() => artist.localId && go(`/artist/${encodeURIComponent(artist.localId)}`)}
+        disabled={!artist.localId}
+        style={({ pressed }) => [s.artistHead, pressed && { opacity: 0.8 }]}
+        accessibilityRole={artist.localId ? 'link' : undefined}
+        accessibilityLabel={`Åpne ${artist.name}`}
+      >
+        {artist.thumbnail ? <Image source={{ uri: api.imageUrl(artist.thumbnail, 400) }} cachePolicy="memory-disk" style={s.artistImg} /> : <View style={[s.artistImg, { backgroundColor: colors.surface3 }]} />}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T size={12} color={colors.textDim}>Artist</T>
+          <T weight="extrabold" size={24} numberOfLines={2} style={{ letterSpacing: -0.6 }}>{artist.name}</T>
+          <T size={13} color={colors.textDim}>
+            {total ? `Du har ${ownedTotal} av ${total} utgivelser` : 'Ingen utgivelser funnet'}
+          </T>
+        </View>
+      </Pressable>
+      <View style={s.pills}>
+        {playable.length ? (
+          <Pressable onPress={() => player.playList(playable)} style={[s.artistPill, { backgroundColor: colors.accent }]} accessibilityRole="button">
+            <T size={13} weight="bold" color={colors.bgDeep}>Spill det du har</T>
+          </Pressable>
+        ) : null}
+        {artist.localId ? (
+          <Pressable onPress={() => go(`/artist/${encodeURIComponent(artist.localId!)}`)} style={s.artistPill} accessibilityRole="button">
+            <T size={13} weight="semibold">Åpne i biblioteket</T>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {artist.songs.length ? <SectionHeader title="Populære sanger" kicker={`${owned(artist.songs)} av ${artist.songs.length} i biblioteket`} /> : null}
+      {songs.map((x) => (
+        <DiscSongRow key={x.url} item={x} subtitle={x.track?.album ?? x.artist} onPlay={() => x.track && player.playList(playable, Math.max(0, playable.findIndex((t) => t.id === x.track!.id)))} />
+      ))}
+      {artist.songs.length > 6 ? (
+        <Pressable onPress={() => setAllSongs((v) => !v)} style={{ paddingHorizontal: 16, paddingVertical: 10 }} accessibilityRole="button">
+          <T color={colors.accent} weight="semibold">{allSongs ? 'Vis færre' : `Vis alle ${artist.songs.length}`}</T>
+        </Pressable>
+      ) : null}
+
+      {artist.albums.length ? <SectionHeader title="Album" kicker={`${owned(artist.albums)} av ${artist.albums.length} i biblioteket`} /> : null}
+      {artist.albums.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.shelf}>
+          {artist.albums.map((a) => <DiscAlbumCard key={a.url} item={a} />)}
+        </ScrollView>
+      ) : null}
+
+      {artist.singles.length ? <SectionHeader title="Singler og EP-er" /> : null}
+      {artist.singles.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.shelf}>
+          {artist.singles.map((a) => <DiscAlbumCard key={a.url} item={a} size={120} />)}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  addBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginTop: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.07)' },
+  bigFieldWrap: { marginHorizontal: 16, marginTop: 8 },
+  bigFieldRing: { borderRadius: 28, padding: 1.5 },
+  bigField: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 52, paddingHorizontal: 18, backgroundColor: colors.bg },
+  tile: { height: 104, borderRadius: 16, padding: 14, overflow: 'hidden', justifyContent: 'flex-start' },
+  ring: { position: 'absolute', borderWidth: 1.5, borderColor: '#fff' },
+  tileDot: { position: 'absolute', right: 12, bottom: 12, width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  activeBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 8 },
+  field: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, borderRadius: 24, backgroundColor: colors.surface2, paddingHorizontal: 16 },
+  input: { flex: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: 17, height: '100%' },
+  cancel: { height: 44, paddingHorizontal: 16, justifyContent: 'center' },
+  recentHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 8 },
+  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 7 },
+  queryRow: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 20, height: 52 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: 16 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingTop: 14 },
+  artistPill: { height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: colors.surface2, justifyContent: 'center' },
+  artistHead: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16, paddingTop: 20 },
+  artistImg: { width: 92, height: 92, borderRadius: 46 },
+  podGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: 16, paddingTop: 8 },
+  shelf: { paddingHorizontal: 16, gap: 14 },
+});

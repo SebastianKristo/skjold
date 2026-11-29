@@ -1,0 +1,279 @@
+import { useMemo, useState, useSyncExternalStore } from 'react';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { api } from '../../../src/api';
+import { YUBAL_ENABLED } from '../../../src/features';
+import { useIsWide, useQuery } from '../../../src/hooks';
+import { go, goTab } from '../../../src/nav';
+import { Screen } from '../../../src/components/Screen';
+import { Icon } from '../../../src/components/Icon';
+import { Cover, ErrorView, Loading, T } from '../../../src/components/ui';
+import { colors, fonts, radius } from '../../../src/theme';
+import { OFFLINE_SUPPORTED, useOffline } from '../../../src/offline';
+
+// Bibliotek som i Spotify og YT Music: filterbrikker, sortering, liste eller rutenett, Favoritter festet øverst.
+
+type Kind = 'playlist' | 'album' | 'artist';
+type Filter = Kind | null;
+type Sort = 'nylige' | 'navn';
+type Item = { kind: Kind; id: string; title: string; subtitle: string; coverId?: string; seed: string; order: number };
+
+const LABEL: Record<Kind, string> = { playlist: 'Spilleliste', album: 'Album', artist: 'Artist' };
+
+export default function Library() {
+  const off = useOffline();
+  const dl = OFFLINE_SUPPORTED ? off.usage() : null;
+  // Mobil: bare spillelistene som standard; album og artister via filtrene (som i Spotify).
+  const wideLib = useIsWide();
+  const [filter, setFilter] = useState<Filter>(wideLib ? null : 'playlist');
+  const [sort, setSort] = useState<Sort>('nylige');
+  const [grid, setGrid] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const lists = useQuery(() => api.playlists(), []);
+  const albums = useQuery(() => api.albums(200), []);
+  const home = useQuery(() => api.home(), []);
+  const user = useSyncExternalStore((cb) => api.subscribe(cb), () => api.user);
+  const { width } = useWindowDimensions();
+  const wide = useIsWide();
+
+  const items = useMemo(() => {
+    const out: Item[] = [];
+    // «Nylige»: det du spiller mest først, så spillelister, så nylig lagt til.
+    const played = new Map((home.data?.mostPlayed ?? []).map((a, i) => [a.id, i]));
+    (lists.data?.playlists ?? []).forEach((p, i) =>
+      out.push({ kind: 'playlist', id: p.id, title: p.name, subtitle: `${p.trackCount ?? 0} sanger`, coverId: p.coverId, seed: p.id, order: 100 + i }),
+    );
+    (albums.data?.albums ?? []).forEach((a, i) =>
+      out.push({ kind: 'album', id: a.id, title: a.title, subtitle: a.artist, coverId: a.coverId, seed: a.id, order: played.has(a.id) ? played.get(a.id)! : 1000 + i }),
+    );
+    // Artister ut fra albumene.
+    const seen = new Set<string>();
+    (albums.data?.albums ?? []).forEach((a, i) => {
+      const key = a.artistId ?? a.artist;
+      if (!a.artistId || seen.has(key)) return;
+      seen.add(key);
+      out.push({ kind: 'artist', id: a.artistId, title: a.artist, subtitle: 'Artist', coverId: a.coverId, seed: key, order: 2000 + i });
+    });
+    return out;
+  }, [lists.data, albums.data, home.data]);
+
+  const shown = items
+    .filter((x) => !filter || x.kind === filter)
+    .sort((a, b) => (sort === 'navn' ? a.title.localeCompare(b.title, 'nb') : a.order - b.order));
+
+  const create = async (given?: string) => {
+    const n = (given ?? name).trim();
+    if (!n) return;
+    setError('');
+    try {
+      const r = await api.createPlaylist(n);
+      setName('');
+      setCreating(false);
+      lists.reload();
+      go(`/playlist/${encodeURIComponent(r.playlist.id)}`);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const open = (x: Item) => go(`/${x.kind}/${encodeURIComponent(x.id)}`);
+  const cols = wide ? 5 : 3;
+  const cell = (Math.min(width, 1200) - (wide ? 260 : 0) - 32 - (cols - 1) * 12) / cols;
+  const loading = (lists.loading && !lists.data) || (albums.loading && !albums.data);
+  const initials = (user?.displayName || user?.username || '?').slice(0, 1).toUpperCase();
+
+  return (
+    <Screen
+      title="Bibliotek"
+      onRefresh={() => (lists.reload(), albums.reload())}
+      items={[
+        { label: 'Bla gjennom', icon: 'grid', sf: 'square.grid.2x2', onPress: () => go('/browse') },
+        { label: 'Historikk', icon: 'history', sf: 'clock.arrow.circlepath', onPress: () => go('/history') },
+        { label: 'Søk i biblioteket', icon: 'search', sf: 'magnifyingglass', onPress: () => goTab('search') },
+        // iPhone/iPad: systemets navnedialog (feltet havner ikke under navigasjonslinja eller tastaturet).
+        { label: 'Ny spilleliste', icon: 'plus', sf: 'plus', onPress: () => (Platform.OS === 'ios'
+          ? Alert.prompt('Ny spilleliste', 'Gi spillelisten et navn.', [{ text: 'Avbryt', style: 'cancel' }, { text: 'Lag', onPress: (v?: string) => void create(v ?? '') }], 'plain-text')
+          : setCreating((v) => !v)) },
+      ]}
+    >
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+        {filter ? (
+          <Pressable onPress={() => setFilter(null)} style={[s.chip, s.clear]} accessibilityRole="button" accessibilityLabel="Fjern filter">
+            <Icon name="close" size={16} />
+          </Pressable>
+        ) : null}
+        {(['playlist', 'album', 'artist'] as Kind[])
+          .filter((k) => wideLib ? !filter || filter === k : true)
+          .map((k) => (
+            <Pressable key={k} onPress={() => setFilter(filter === k ? null : k)} style={[s.chip, filter === k && s.chipOn]} accessibilityRole="button" accessibilityState={{ selected: filter === k }}>
+              <T weight="bold" size={14} color={filter === k ? colors.bgDeep : colors.text}>{{ playlist: 'Spillelister', album: 'Album', artist: 'Artister' }[k]}</T>
+            </Pressable>
+          ))}
+        {!filter ? (
+          <Pressable onPress={() => go('/browse')} style={s.chip} accessibilityRole="button">
+            <T weight="bold" size={14}>Bla gjennom</T>
+          </Pressable>
+        ) : null}
+        {!filter && YUBAL_ENABLED ? (
+          <Pressable onPress={() => go('/yubal')} style={s.chip} accessibilityRole="button">
+            <T weight="bold" size={14}>Nedlastinger</T>
+          </Pressable>
+        ) : null}
+      </ScrollView>
+
+      {creating ? (
+        <View style={s.newRow}>
+          <TextInput keyboardAppearance="dark" value={name} onChangeText={setName} autoFocus placeholder="Navn på ny spilleliste" placeholderTextColor={colors.textFaint} style={s.input} onSubmitEditing={() => void create()} returnKeyType="done" accessibilityLabel="Navn på ny spilleliste" />
+          <Pressable onPress={() => void create()} style={s.make} accessibilityRole="button"><T weight="bold" color={colors.bgDeep}>Lag</T></Pressable>
+        </View>
+      ) : null}
+      {error ? <T color={colors.danger} style={{ paddingHorizontal: 16, paddingTop: 8 }}>{error}</T> : null}
+
+      <View style={s.bar}>
+        <Pressable onPress={() => setSort((x) => (x === 'nylige' ? 'navn' : 'nylige'))} style={s.sort} accessibilityRole="button" accessibilityLabel={`Sortert etter ${sort === 'nylige' ? 'nylige' : 'navn'}`}>
+          <Icon name="sort" size={18} />
+          <T weight="bold" size={14}>{sort === 'nylige' ? 'Nylige' : 'A–Å'}</T>
+        </Pressable>
+        <View style={{ flex: 1 }} />
+        <Pressable onPress={() => setGrid((g) => !g)} hitSlop={8} accessibilityRole="button" accessibilityLabel={grid ? 'Vis som liste' : 'Vis som rutenett'}>
+          <Icon name={grid ? 'list' : 'grid'} size={22} />
+        </Pressable>
+      </View>
+
+      {loading ? <Loading /> : null}
+      {lists.error && !dl?.count ? <ErrorView message={lists.error} onRetry={lists.reload} /> : null}
+      {lists.error && dl?.count ? <T color={colors.textDim} style={{ paddingHorizontal: 16, paddingBottom: 8 }}>Frakoblet – det du har lastet ned kan fortsatt spilles.</T> : null}
+
+      {grid ? (
+        <View style={[s.grid, { gap: 12 }]}>
+          {!filter || filter === 'playlist' ? (
+            <Pressable onPress={() => go('/favorites')} style={{ width: cell }} accessibilityRole="button">
+              <FavCover size={cell} />
+              <T weight="bold" size={13} numberOfLines={1} style={{ marginTop: 6 }}>Favoritter</T>
+              <T size={12} color={colors.textDim} numberOfLines={1}>Festet</T>
+            </Pressable>
+          ) : null}
+          {!filter ? (
+            <Pressable onPress={() => go('/history')} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button">
+              <View style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: '#2C2638', alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="history" size={28} color={colors.gold} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T weight="bold" size={16}>Historikk</T>
+                <T size={13} color={colors.textDim}>Det du har spilt</T>
+              </View>
+            </Pressable>
+          ) : null}
+          {!filter ? (
+            <Pressable onPress={() => goTab('podcasts')} style={{ width: cell }} accessibilityRole="button">
+              <PodCover size={cell} />
+              <T weight="bold" size={13} numberOfLines={1} style={{ marginTop: 6 }}>Podkaster</T>
+              <T size={12} color={colors.textDim} numberOfLines={1}>Følger</T>
+            </Pressable>
+          ) : null}
+          {dl && (dl.count || dl.pending) && (!filter || filter === 'playlist') ? (
+            <Pressable onPress={() => go('/downloads')} style={{ width: cell }} accessibilityRole="button">
+              <DlCover size={cell} />
+              <T weight="bold" size={13} numberOfLines={1} style={{ marginTop: 6 }}>Nedlastet</T>
+              <T size={12} color={colors.textDim} numberOfLines={1}>{dl.count} sanger</T>
+            </Pressable>
+          ) : null}
+          {shown.map((x) => (
+            <Pressable key={x.kind + x.id} onPress={() => open(x)} style={{ width: cell }} accessibilityRole="button">
+              <Cover coverId={x.coverId} seed={x.seed} size={cell} rounded={x.kind === 'artist' ? cell / 2 : 6} />
+              <T weight="bold" size={13} numberOfLines={1} style={{ marginTop: 6, textAlign: x.kind === 'artist' ? 'center' : 'left' }}>{x.title}</T>
+              <T size={12} color={colors.textDim} numberOfLines={1} style={{ textAlign: x.kind === 'artist' ? 'center' : 'left' }}>{LABEL[x.kind]}</T>
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <View>
+          {!filter || filter === 'playlist' ? (
+            <Pressable onPress={() => go('/favorites')} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button">
+              <FavCover size={64} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T weight="bold" size={16}>Favoritter</T>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Icon name="pin" size={13} color={colors.accent} />
+                  <T size={13} color={colors.textDim}>Spilleliste · {user?.displayName || user?.username || initials}</T>
+                </View>
+              </View>
+            </Pressable>
+          ) : null}
+          {!filter ? (
+            <Pressable onPress={() => goTab('podcasts')} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button">
+              <PodCover size={64} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T weight="bold" size={16}>Podkaster</T>
+                <T size={13} color={colors.textDim}>Det du følger og nye episoder</T>
+              </View>
+            </Pressable>
+          ) : null}
+          {dl && (dl.count || dl.pending) && (!filter || filter === 'playlist') ? (
+            <Pressable onPress={() => go('/downloads')} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button">
+              <DlCover size={64} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T weight="bold" size={16}>Nedlastet</T>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Icon name="pin" size={13} color={colors.teal} />
+                  <T size={13} color={colors.textDim}>{dl.pending ? `Laster ned ${dl.pending} …` : `${dl.count} sanger på telefonen`}</T>
+                </View>
+              </View>
+            </Pressable>
+          ) : null}
+          {shown.map((x) => (
+            <Pressable key={x.kind + x.id} onPress={() => open(x)} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={`${LABEL[x.kind]}: ${x.title}`}>
+              <Cover coverId={x.coverId} seed={x.seed} size={64} rounded={x.kind === 'artist' ? 32 : 4} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T weight="bold" size={16} numberOfLines={1}>{x.title}</T>
+                <T size={13} color={colors.textDim} numberOfLines={1}>{x.kind === 'artist' ? 'Artist' : `${LABEL[x.kind]} · ${x.subtitle}`}</T>
+              </View>
+            </Pressable>
+          ))}
+          {!loading && !shown.length ? <T color={colors.textDim} style={{ padding: 20 }}>Ingenting her ennå.</T> : null}
+        </View>
+      )}
+    </Screen>
+  );
+}
+
+function PodCover({ size }: { size: number }) {
+  return (
+    <LinearGradient colors={['#1F8C84', '#4F5BD5']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: size, height: size, borderRadius: 4, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="mic" size={size * 0.42} color="#fff" />
+    </LinearGradient>
+  );
+}
+
+function DlCover({ size }: { size: number }) {
+  return (
+    <LinearGradient colors={['#0E3B3A', '#1F8C84', '#3DD6C6']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: 4, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="download" size={size * 0.4} color="#fff" />
+    </LinearGradient>
+  );
+}
+
+function FavCover({ size }: { size: number }) {
+  return (
+    <LinearGradient colors={['#5B3FF6', '#9B5CF6', '#7FD8C8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: size, height: size, borderRadius: 4, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="star" size={size * 0.38} color="#fff" />
+    </LinearGradient>
+  );
+}
+
+const s = StyleSheet.create({
+  chips: { paddingHorizontal: 16, gap: 8, paddingTop: 8 },
+  chip: { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.surface2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', justifyContent: 'center' },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  clear: { width: 36, paddingHorizontal: 0, alignItems: 'center' },
+  bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 18, paddingBottom: 8 },
+  sort: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 32 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 7 },
+  pressed: { backgroundColor: 'rgba(255,255,255,0.04)' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, paddingTop: 8 },
+  newRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 14 },
+  input: { flex: 1, height: 44, borderRadius: radius.sm, backgroundColor: colors.surface2, color: colors.text, paddingHorizontal: 12, fontFamily: fonts.regular, fontSize: 16 },
+  make: { height: 44, paddingHorizontal: 18, borderRadius: radius.sm, backgroundColor: colors.accent, justifyContent: 'center' },
+});

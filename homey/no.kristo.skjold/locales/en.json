@@ -1,0 +1,19 @@
+{
+  "unavailable": "No contact with the device",
+  "pair": {
+    "intro": "Skjold devices on your network are found automatically. If yours is not listed, enter its IP address (shown in the Skjold app or your router).",
+    "search": "Search automatically",
+    "manual": "Add by IP address",
+    "host": "IP address",
+    "port": "Port",
+    "add": "Add",
+    "checking": "Connecting…",
+    "no_host": "Enter an IP address",
+    "cannot_connect": "Could not connect",
+    "wrong_product": "This is a different Skjold model – add it with that driver"
+  },
+  "kassett": {
+    "none": "None",
+    "offline": "The cassette player is not connected to Skjold"
+  }
+}

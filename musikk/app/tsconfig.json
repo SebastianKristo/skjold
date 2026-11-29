@@ -1,0 +1,13 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true
+  },
+  "exclude": [
+    "scripts",
+    "node_modules",
+    "dist",
+    "ios",
+    "android"
+  ]
+}

@@ -1,0 +1,11 @@
+node_modules
+**/node_modules
+app/dist
+app/ios
+app/android
+server/dist
+server/data
+data
+yubal-config
+.env
+.git

@@ -1,0 +1,18 @@
+# Skjold Røst – Skjold-oppsettet for squeezelite-esp32 (generert fra lag_firmware.py – endre der, ikke her).
+# Disse nøklene er allerede bakt inn i skjold-rost-firmware.bin. Fila trengs bare hvis du flasher et vanlig
+# squeezelite-esp32-bygg selv: legg nøklene inn i NVS-editoren («Credits» → «Show NVS editor»), start på nytt.
+
+dac_config      = model=I2S,bck=4,ws=5,do=6
+set_GPIO        = 7=amp
+autoexec1       = squeezelite -o I2S -b 500:2000 -C 30 -W -n Skjold-Rost
+i2c_config      = sda=11,scl=12,port=0,speed=400000
+display_config  = I2C,width=128,height=64,driver=SSD1306
+metadata_config = format=%artist% - %title%
+rotary_config   = A=15,B=16,SW=17,volume,longpress
+actrls_config   = knapper
+knapper         = [{"gpio":8,"type":"BUTTON_LOW","pull":true,"debounce":30,"normal":{"pressed":"ACTRLS_POWER"},"long_press":1500,"longpress":{"pressed":"BCTRLS_PS5"}},{"gpio":9,"type":"BUTTON_LOW","pull":true,"debounce":30,"normal":{"pressed":"BCTRLS_PS1"}},{"gpio":18,"type":"BUTTON_LOW","pull":true,"debounce":30,"normal":{"pressed":"BCTRLS_PS2"}},{"gpio":39,"type":"BUTTON_LOW","pull":true,"debounce":30,"normal":{"pressed":"BCTRLS_PS3"}},{"gpio":47,"type":"BUTTON_LOW","pull":true,"debounce":30,"normal":{"pressed":"BCTRLS_PS4"}}]
+lms_ctrls_raw   = n
+host_name       = Skjold-Rost
+ap_ssid         = Skjold-Rost
+airplay_name    = Skjold-Rost
+cspot_config    = {"deviceName":"Skjold-Rost","bitrate":160}

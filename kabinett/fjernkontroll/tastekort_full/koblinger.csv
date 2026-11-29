@@ -1,0 +1,64 @@
+bryter,navn,brikke,adresse,pinne,esphome_nummer
+av,Av-på,A,0x20,P0_0,0
+hjem,Skjold (aktiviteter),A,0x20,P0_1,1
+meny,Meny (hold: guide),A,0x20,P0_2,2
+opp,Opp,A,0x20,P0_3,3
+ned,Ned,A,0x20,P0_4,4
+venstre,Venstre,A,0x20,P0_5,5
+hoyre,Høyre,A,0x20,P0_6,6
+ok,OK,A,0x20,P0_7,7
+g00,Rutenett r0 k0,A,0x20,P1_0,8
+g01,Rutenett r0 k1,A,0x20,P1_1,9
+g02,Rutenett r0 k2,A,0x20,P1_2,10
+g03,Rutenett r0 k3,A,0x20,P1_3,11
+g04,Rutenett r0 k4,A,0x20,P1_4,12
+g05,Rutenett r0 k5,A,0x20,P1_5,13
+g06,Rutenett r0 k6,A,0x20,P1_6,14
+g07,Rutenett r1 k0,A,0x20,P1_7,15
+g08,Rutenett r1 k1,B,0x21,P0_0,0
+g09,Rutenett r1 k2,B,0x21,P0_1,1
+g10,Rutenett r1 k3,B,0x21,P0_2,2
+g11,Rutenett r1 k4,B,0x21,P0_3,3
+g12,Rutenett r1 k5,B,0x21,P0_4,4
+g13,Rutenett r1 k6,B,0x21,P0_5,5
+g14,Rutenett r2 k0,B,0x21,P0_6,6
+g15,Rutenett r2 k1,B,0x21,P0_7,7
+g16,Rutenett r2 k2,B,0x21,P1_0,8
+g17,Rutenett r2 k3,B,0x21,P1_1,9
+g18,Rutenett r2 k4,B,0x21,P1_2,10
+g19,Rutenett r2 k5,B,0x21,P1_3,11
+g20,Rutenett r2 k6,B,0x21,P1_4,12
+g21,Rutenett r3 k0,B,0x21,P1_5,13
+g22,Rutenett r3 k1,B,0x21,P1_6,14
+g23,Rutenett r3 k2,B,0x21,P1_7,15
+g24,Rutenett r3 k3,C,0x22,P0_0,0
+g25,Rutenett r3 k4,C,0x22,P0_1,1
+g26,Rutenett r3 k5,C,0x22,P0_2,2
+g27,Rutenett r3 k6,C,0x22,P0_3,3
+g28,Rutenett r4 k0,C,0x22,P0_4,4
+g29,Rutenett r4 k1,C,0x22,P0_5,5
+g30,Rutenett r4 k2,C,0x22,P0_6,6
+g31,Rutenett r4 k3,C,0x22,P0_7,7
+g32,Rutenett r4 k4,C,0x22,P1_0,8
+g33,Rutenett r4 k5,C,0x22,P1_1,9
+g34,Rutenett r4 k6,C,0x22,P1_2,10
+tall_1,Tall 1,C,0x22,P1_3,11
+tall_2,Tall 2,C,0x22,P1_4,12
+tall_3,Tall 3,C,0x22,P1_5,13
+tall_4,Tall 4,C,0x22,P1_6,14
+tall_5,Tall 5,C,0x22,P1_7,15
+tall_6,Tall 6,D,0x23,P0_0,0
+tall_7,Tall 7,D,0x23,P0_1,1
+tall_8,Tall 8,D,0x23,P0_2,2
+tall_9,Tall 9,D,0x23,P0_3,3
+strek,Strek,D,0x23,P0_4,4
+tall_0,Tall 0,D,0x23,P0_5,5
+enter,Enter,D,0x23,P0_6,6
+lys,Lys,D,0x23,P0_7,7
+stikk,Stikkontakt,D,0x23,P1_0,8
+minus,Minus (dempe lys),D,0x23,P1_1,9
+pluss,Pluss (mer lys),D,0x23,P1_2,10
+vibrator,utgang: vibrasjonsmotor (via AO3400),D,0x23,P1_4,12
+strom_skjerm,"utgang: 3V3 til skjerm og IR-mottaker (lav = på, AO3401)",D,0x23,P1_5,13
+lader,inngang: TP4056 CHRG (lav = lader),D,0x23,P1_6,14
+ledig,ledig,D,0x23,P1_7,15

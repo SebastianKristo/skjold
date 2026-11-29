@@ -1,0 +1,531 @@
+import { AppState, Platform } from 'react-native';
+import { getItem, setItem } from './storage';
+import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist, PlaylistWithTracks, Recap, SearchResponse, Settings, SourceInfo, SourceKind, SourceStatus, Track, Warning, YubalState, User, Role, Lyrics, Album, ChartSummary, ChartFull, LyricsScanState, PlaylistSyncState, GenreSummary, PredictState, NewResponse, Output, OutputStatus, PodcastFeed, ServerUpdate, PodcastHome, PodcastShow, PodcastVideo } from './types';
+
+const KEY_URL = 'klang.serverUrl';
+const KEY_LOCAL = 'klang.localUrl';
+const KEY_EXTERNAL = 'klang.externalUrl';
+/** Standard ekstern adresse (bak Cloudflare), brukt utenfor hjemmet. */
+export const DEFAULT_EXTERNAL = 'https://skjold-musikk.smarthjemeksperten.no';
+const HEALTH_NAME = 'Skjold Klang Server';
+const KEY_TOKEN = 'klang.token';
+const KEY_USER = 'klang.user';
+
+/** Svar uten feilmelding fra Klang kommer fra Cloudflare eller Docker: serveren kjører ikke akkurat nå. */
+function unreachable(status: number) {
+  if (status === 502 || status === 503 || status === 504 || status === 530) {
+    return 'Får ikke kontakt med serveren akkurat nå. Den starter kanskje på nytt – prøv igjen om litt.';
+  }
+  return `Serveren svarte ${status}`;
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+type Listener = () => void;
+
+/** Klient mot Skjold Klang Server. Holder adresse og token, og varsler når innloggingen endres. */
+class Api {
+  serverUrl = '';
+  /** Har appen vært koblet til en server før (da hopper velkomsten rett til innlogging). */
+  hasSavedServer = false;
+  /** Hjemme: lokal adresse (f.eks. http://10.69.1.104:4747). Ute: den eksterne. */
+  localUrl = '';
+  externalUrl = DEFAULT_EXTERNAL;
+  token = '';
+  /** Hvem som er logget inn (brukes til å skjule admin-ting for vanlige brukere). */
+  user: User | null = null;
+  ready = false;
+  private listeners = new Set<Listener>();
+
+  subscribe(fn: Listener) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit() {
+    this.listeners.forEach((l) => l());
+  }
+
+  get loggedIn() {
+    return Boolean(this.serverUrl && this.token);
+  }
+
+  /** Web-versjonen som serveren selv leverer, bruker samme adresse som siden. */
+  defaultUrl(): string {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
+      return window.location.origin;
+    }
+    return '';
+  }
+
+  async load() {
+    const saved = await getItem(KEY_URL);
+    this.hasSavedServer = Boolean(saved);
+    this.serverUrl = saved ?? this.defaultUrl();
+    this.localUrl = (await getItem(KEY_LOCAL)) ?? '';
+    this.externalUrl = (await getItem(KEY_EXTERNAL)) ?? DEFAULT_EXTERNAL;
+    this.token = (await getItem(KEY_TOKEN)) ?? '';
+    try {
+      this.user = JSON.parse((await getItem(KEY_USER)) ?? 'null');
+    } catch {
+      this.user = null;
+    }
+    this.ready = true;
+    this.emit();
+    // Hjemme eller ute? Velg adresse i bakgrunnen (lokal om den svarer, ellers ekstern).
+    if (Platform.OS !== 'web' && this.localUrl) this.pickAddress().catch(() => undefined);
+    // …og på nytt hver gang appen kommer frem igjen (du kan ha gått hjemmefra siden sist).
+    if (Platform.OS !== 'web' && !this.watching) {
+      this.watching = true;
+      AppState.addEventListener('change', (st) => {
+        if (st === 'active' && this.localUrl) this.pickAddress().catch(() => undefined);
+      });
+    }
+  }
+  private watching = false;
+
+  /** Svarer en Skjold Musikk-server på adressen? Rask sjekk (brukes til å velge lokal/ekstern og til søk). */
+  async probe(url: string, timeoutMs = 1200): Promise<{ url: string; version?: string } | null> {
+    const u = normalizeUrl(url);
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${u}/api/health`, { signal: ctrl.signal });
+      const body = await res.json().catch(() => ({}));
+      return res.ok && body.name === HEALTH_NAME ? { url: u, version: body.version } : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  /** Bruk den lokale adressen når den svarer (hjemme), ellers den eksterne. */
+  async pickAddress() {
+    if (Platform.OS === 'web') return;
+    const local = this.localUrl ? await this.probe(this.localUrl) : null;
+    const next = local ? local.url : this.externalUrl ? normalizeUrl(this.externalUrl) : this.serverUrl;
+    if (next && next !== this.serverUrl) {
+      this.serverUrl = next;
+      await setItem(KEY_URL, next);
+      this.emit();
+    }
+  }
+
+  /** Lagre lokal og ekstern adresse (oppsettet og tannhjulet). */
+  async setAddresses(local: string, external: string) {
+    this.localUrl = local.trim() ? normalizeUrl(local) : '';
+    this.externalUrl = external.trim() ? normalizeUrl(external) : '';
+    await setItem(KEY_LOCAL, this.localUrl || null);
+    await setItem(KEY_EXTERNAL, this.externalUrl || null);
+  }
+
+  /**
+   * Let etter serveren på hjemmenettet: kjente navn, og alle adressene i nettet du er på (port 4747).
+   * `onFound` kalles for hver server som svarer.
+   */
+  async discover(onFound: (s: { url: string; version?: string }) => void, signal?: { cancelled: boolean }): Promise<void> {
+    const seen = new Set<string>();
+    const hit = (r: { url: string; version?: string } | null) => {
+      if (r && !seen.has(r.url)) {
+        seen.add(r.url);
+        onFound(r);
+      }
+    };
+    const names = ['skjold-musikk.local', 'skjold-klang.local', 'klang.local', 'media.local'].map((h) => `http://${h}:4747`);
+    await Promise.all(names.map((u) => this.probe(u, 1500).then(hit)));
+    let base: string | null = null;
+    try {
+      const Network = await import('expo-network');
+      const ip = await Network.getIpAddressAsync();
+      const m = ip?.match(/^(\d+\.\d+\.\d+)\.\d+$/);
+      if (m && ip !== '0.0.0.0') base = m[1];
+    } catch {
+      // web eller uten nettverksmodul
+    }
+    if (!base) return;
+    const hosts = Array.from({ length: 254 }, (_, i) => `http://${base}.${i + 1}:4747`);
+    for (let i = 0; i < hosts.length; i += 48) {
+      if (signal?.cancelled) return;
+      await Promise.all(hosts.slice(i, i + 48).map((u) => this.probe(u, 900).then(hit)));
+    }
+  }
+
+  get isAdmin() {
+    // Eldre servere uten brukere: alle er admin.
+    return !this.user || this.user.role === 'admin';
+  }
+
+  /** Sjekk at adressen er en Skjold Klang Server (før innlogging). */
+  async ping(serverUrl: string): Promise<{ url: string; version?: string }> {
+    const url = normalizeUrl(serverUrl);
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const res = await fetch(`${url}/api/health`, { signal: ctrl.signal });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body.name !== HEALTH_NAME) throw new ApiError(res.status, `Fant ingen Skjold Musikk-server på ${url}`);
+      return { url, version: body.version };
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      throw new ApiError(0, `Fikk ikke kontakt med ${url}. Sjekk adressen og at serveren kjører.`);
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  /** Gir `{ twoFactor: true }` når passordet stemmer, men brukeren har tofaktor og koden mangler. */
+  async login(serverUrl: string, username: string, password: string, code?: string): Promise<{ twoFactor: true } | void> {
+    const url = normalizeUrl(serverUrl);
+    const res = await fetch(`${url}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: username.trim() || undefined, password, device: Platform.OS, code: code?.trim() || undefined }),
+    }).catch(() => {
+      throw new ApiError(0, `Fikk ikke kontakt med ${url}. Sjekk adressen og at serveren kjører.`);
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, body.error ?? unreachable(res.status));
+    if (body.twoFactor) return { twoFactor: true };
+    this.serverUrl = url;
+    this.token = body.token;
+    this.user = body.user ?? null;
+    await setItem(KEY_URL, url);
+    await setItem(KEY_TOKEN, body.token);
+    await setItem(KEY_USER, JSON.stringify(this.user));
+    this.emit();
+  }
+
+  /** Innlogging som er godkjent et annet sted (QR-kode fra mobilen, passkey): lagre økta. */
+  private async adopt(url: string, body: { token: string; user: User }) {
+    this.serverUrl = url;
+    this.token = body.token;
+    this.user = body.user ?? null;
+    await setItem(KEY_URL, url);
+    await setItem(KEY_TOKEN, body.token);
+    await setItem(KEY_USER, JSON.stringify(this.user));
+    this.emit();
+  }
+
+  private async pub<T>(serverUrl: string, path: string, body?: unknown): Promise<T> {
+    const url = normalizeUrl(serverUrl);
+    const res = await fetch(`${url}${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .catch(() => { throw new ApiError(0, `Fikk ikke kontakt med ${url}.`); });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, j.error ?? unreachable(res.status));
+    return j as T;
+  }
+
+  /** QR-innlogging (nettleseren): lag en kode som mobilappen skanner. */
+  qrStart = (serverUrl: string) => this.pub<{ id: string; k: string; svg: string; expiresInSec: number }>(serverUrl, '/api/auth/public/qr', {});
+  /** Spør om mobilen har godkjent; logger inn når den har det. */
+  async qrPoll(serverUrl: string, id: string, k: string): Promise<'pending' | 'approved' | 'expired'> {
+    const r = await this.pub<{ status: 'pending' | 'approved' | 'expired'; token?: string; user?: User }>(serverUrl, `/api/auth/public/qr/${encodeURIComponent(id)}?k=${encodeURIComponent(k)}`);
+    if (r.status === 'approved' && r.token && r.user) await this.adopt(normalizeUrl(serverUrl), { token: r.token, user: r.user });
+    return r.status;
+  }
+  /** Mobilappen: godkjenn innloggingen i nettleseren som viser QR-koden. */
+  qrApprove = (id: string, k: string) => this.req(`/api/auth/qr/${encodeURIComponent(id)}/approve`, { method: 'POST', body: { k } });
+
+  /** Logg inn med passkey (nettleseren: Face ID / Touch ID / passordbehandler). */
+  async passkeyLogin(serverUrl: string) {
+    const { startAuthentication } = await import('@simplewebauthn/browser');
+    const { flow, options } = await this.pub<{ flow: string; options: Parameters<typeof startAuthentication>[0]['optionsJSON'] }>(serverUrl, '/api/auth/public/passkey/options', {});
+    const response = await startAuthentication({ optionsJSON: options });
+    const r = await this.pub<{ token: string; user: User }>(serverUrl, '/api/auth/public/passkey/login', { flow, response });
+    await this.adopt(normalizeUrl(serverUrl), r);
+  }
+  /** Legg til en passkey for brukeren som er logget inn. */
+  async passkeyRegister(name?: string) {
+    const { startRegistration } = await import('@simplewebauthn/browser');
+    const options = await this.req<Parameters<typeof startRegistration>[0]['optionsJSON']>('/api/auth/passkey/register/options', { method: 'POST', body: {} });
+    const response = await startRegistration({ optionsJSON: options });
+    await this.req('/api/auth/passkey/register', { method: 'POST', body: { response, name } });
+  }
+  passkeys = () => this.req<{ passkeys: { id: string; name: string | null; created_at: string; last_used: string | null }[] }>('/api/auth/passkeys');
+  removePasskey = (id: string) => this.req(`/api/auth/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+  async logout() {
+    this.token = '';
+    this.user = null;
+    await setItem(KEY_TOKEN, null);
+    await setItem(KEY_USER, null);
+    this.emit();
+  }
+
+  private async req<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+    let res: Response;
+    try {
+      res = await fetch(`${this.serverUrl}${path}`, {
+        method: init.method ?? 'GET',
+        headers: {
+          Authorization: `Bearer ${this.token}`,
+          ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      });
+    } catch {
+      throw new ApiError(0, 'Fikk ikke kontakt med serveren');
+    }
+    if (res.status === 401) {
+      await this.logout();
+      throw new ApiError(401, 'Logget ut. Logg inn på nytt.');
+    }
+    if (res.status === 204) return undefined as T;
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, body.error ?? unreachable(res.status));
+    return body as T;
+  }
+
+  // ---------- adresser til lyd og bilder (token i adressen, siden <audio>/<img> ikke kan sende headere) ----------
+  streamUrl(trackId: string, maxBitRate?: number) {
+    const q = new URLSearchParams({ t: this.token });
+    if (maxBitRate) q.set('maxBitRate', String(maxBitRate));
+    return `${this.serverUrl}/api/stream/${encodeURIComponent(trackId)}?${q}`;
+  }
+
+  /** Fil til Apple Watch: mp3 i 128 kbps (klokka spiller ikke Opus, og plassen er liten). */
+  watchFileUrl(trackId: string) {
+    const q = new URLSearchParams({ t: this.token, maxBitRate: '128', format: 'mp3', dl: '1' });
+    return `${this.serverUrl}/api/stream/${encodeURIComponent(trackId)}?${q}`;
+  }
+
+  sourceIconUrl(sourceId: string) {
+    return `${this.serverUrl}/api/sources/${encodeURIComponent(sourceId)}/icon?t=${encodeURIComponent(this.token)}`;
+  }
+
+  /**
+   * Bilder fra YouTube Music og Apple (podkaster) går via serveren: i riktig størrelse og husket der, så de
+   * kommer med en gang (YouTube gir ofte bilder på over 2000 px). Andre nettadresser brukes som de er.
+   */
+  imageUrl(url: string, size = 400) {
+    if (!this.serverUrl || !/^https:\/\/[^/]*(googleusercontent\.com|ggpht\.com|ytimg\.com|mzstatic\.com)\//i.test(url)) return url;
+    return `${this.serverUrl}/api/img?${new URLSearchParams({ u: url, s: String(size), t: this.token })}`;
+  }
+
+  coverUrl(coverId: string | undefined | null, size = 300) {
+    if (!coverId) return undefined;
+    // Podkastbilder og YouTube Music-bilder er vanlige nettadresser.
+    if (/^https?:\/\//.test(coverId)) return this.imageUrl(coverId, size);
+    return `${this.serverUrl}/api/cover/${encodeURIComponent(coverId)}?size=${size}&t=${encodeURIComponent(this.token)}`;
+  }
+
+  // ---------- endepunkter ----------
+  home = () => this.req<HomeResponse>('/api/home');
+  charts = () => this.req<{ charts: ChartSummary[] }>('/api/charts');
+  ytPlaylist = (id: string) => this.req<import('./types').RemotePlaylistFull>(`/api/yt/playlist/${encodeURIComponent(id)}`);
+  chart = (id: string) => this.req<ChartFull>(`/api/charts/${encodeURIComponent(id)}`);
+  albums = (limit = 200) => this.req<{ albums: Album[]; warnings: Warning[] }>(`/api/albums?limit=${limit}`);
+  search = (q: string, remote = true) => this.req<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}&remote=${remote}`);
+  album = (id: string) => this.req<AlbumWithTracks>(`/api/albums/${encodeURIComponent(id)}`);
+  artist = (id: string, fast = false) => this.req<ArtistWithAlbums>(`/api/artists/${encodeURIComponent(id)}${fast ? '?fast=1' : ''}`);
+  similarArtists = (id: string, name: string) =>
+    this.req<{ artists: { name: string; id?: string; coverId?: string; thumbnail?: string }[] }>(`/api/artists/${encodeURIComponent(id)}/similar?${new URLSearchParams({ name })}`);
+  playlists = () => this.req<{ playlists: Playlist[]; warnings: Warning[] }>('/api/playlists');
+  playlistSuggestions = (id: string) => this.req<{ tracks: Track[] }>(`/api/playlists/${encodeURIComponent(id)}/suggestions`);
+  playlist = (id: string) => this.req<PlaylistWithTracks>(`/api/playlists/${encodeURIComponent(id)}`);
+  favorites = () => this.req<{ tracks: Track[]; warnings: Warning[] }>('/api/favorites');
+  star = (track: Track, on: boolean) => this.req<{ ok: boolean }>('/api/star', { method: 'POST', body: { id: track.id, on, track } });
+
+  // ---------- brukere ----------
+  me = async () => {
+    const u = await this.req<User>('/api/me');
+    this.user = u;
+    await setItem(KEY_USER, JSON.stringify(u));
+    this.emit();
+    return u;
+  };
+  updateMe = async (patch: { username?: string; displayName?: string | null }) => {
+    const u = await this.req<User>('/api/me', { method: 'PATCH', body: patch });
+    this.user = u;
+    await setItem(KEY_USER, JSON.stringify(u));
+    this.emit();
+    return u;
+  };
+  changePassword = async (current: string, password: string) => {
+    const r = await this.req<{ token: string; user: User }>('/api/me/password', { method: 'POST', body: { current, password } });
+    this.token = r.token;
+    this.user = r.user;
+    await setItem(KEY_TOKEN, r.token);
+    await setItem(KEY_USER, JSON.stringify(r.user));
+    this.emit();
+  };
+  private async setSession(r: { token?: string; user: User }) {
+    if (r.token) { this.token = r.token; await setItem(KEY_TOKEN, r.token); }
+    this.user = r.user;
+    await setItem(KEY_USER, JSON.stringify(r.user));
+    this.emit();
+  }
+
+  // ---------- tofaktor ----------
+  twoFactorStatus = () => this.req<{ enabled: boolean; recoveryLeft: number }>('/api/me/2fa');
+  setupTwoFactor = () => this.req<{ secret: string; uri: string; qr: string }>('/api/me/2fa/setup', { method: 'POST' });
+  enableTwoFactor = async (code: string) => {
+    const r = await this.req<{ recoveryCodes: string[]; token: string; user: User }>('/api/me/2fa/enable', { method: 'POST', body: { code } });
+    await this.setSession(r);
+    return r.recoveryCodes;
+  };
+  disableTwoFactor = async (password: string) => this.setSession(await this.req<{ user: User }>('/api/me/2fa/disable', { method: 'POST', body: { password } }));
+  newRecoveryCodes = (password: string) => this.req<{ recoveryCodes: string[] }>('/api/me/2fa/recovery', { method: 'POST', body: { password } }).then((r) => r.recoveryCodes);
+
+  // ---------- profilbilde ----------
+  /** `image` er en data-URL (data:image/jpeg;base64,…). */
+  setAvatar = async (image: string) => this.setSession(await this.req<{ user: User }>('/api/me/avatar', { method: 'PUT', body: { image } }));
+  removeAvatar = async () => this.setSession(await this.req<{ user: User }>('/api/me/avatar', { method: 'DELETE' }));
+  avatarUrl(u: Pick<User, 'id' | 'avatar'> | null | undefined) {
+    if (!u?.avatar) return null;
+    return `${this.serverUrl}/api/users/${u.id}/avatar?v=${encodeURIComponent(u.avatar)}&t=${encodeURIComponent(this.token)}`;
+  }
+
+  users = () => this.req<{ users: User[] }>('/api/users');
+  addUser = (u: { username: string; password: string; role: Role; displayName?: string }) => this.req<{ user: User }>('/api/users', { method: 'POST', body: u });
+  updateUser = (id: number, patch: { password?: string; role?: Role; displayName?: string | null; username?: string; disableTwoFactor?: boolean }) => this.req<{ user: User }>(`/api/users/${id}`, { method: 'PATCH', body: patch });
+  deleteUser = (id: number) => this.req<void>(`/api/users/${id}`, { method: 'DELETE' });
+
+  reportPlay = (t: Track, playedMs: number) =>
+    this.req('/api/plays', {
+      method: 'POST',
+      body: {
+        trackId: t.id, title: t.title, artist: t.artist, album: t.album, albumId: t.albumId, coverId: t.coverId,
+        genre: t.genre, durationMs: t.durationMs, playedMs,
+      },
+    });
+
+  /** Alle id-ene sangen har (samme sang i flere kilder). */
+  private idsOf = (t: Track) => [t.id, ...(t.alternatives ?? [])];
+  playlistsContaining = (t: Track) =>
+    this.req<{ containing: string[]; editable: string[] }>(`/api/playlists/containing?ids=${encodeURIComponent(this.idsOf(t).join(','))}`);
+  createPlaylist = (name: string, t?: Track) => this.req<{ playlist: Playlist }>('/api/playlists', { method: 'POST', body: { name, trackIds: t ? this.idsOf(t) : [], artist: t?.artist } });
+  /** Bibliotek → Bla gjennom: antall, og hele lista med artister/album (A–Å). */
+  browse = () => this.req<{ artists: number | null; albums: number | null; playlists: number | null; genres: number | null }>('/api/browse');
+  browseArtists = () => this.req<{ artists: Artist[] }>('/api/browse/artists');
+  browseAlbums = () => this.req<{ albums: Album[] }>('/api/browse/albums');
+  /** Lagre en toppliste / YouTube-spilleliste som egen spilleliste (det som mangler kommer når det er lastet ned). */
+  importPlaylist = (name: string, items: { url: string; title: string; artist: string; trackIds?: string[] }[]) =>
+    this.req<{ playlist: Playlist; added: number; pending: number }>('/api/playlists/import', { method: 'POST', body: { name, items } });
+  /** Sang fra YouTube Music i en spilleliste: med en gang hvis du har den, ellers når den er lastet ned. */
+  addPending = (playlistId: string, item: { url: string; title: string; artist: string }) =>
+    this.req<{ added?: boolean; pending?: boolean }>(`/api/playlists/${encodeURIComponent(playlistId)}/pending`, { method: 'POST', body: item });
+  changePlaylist = (playlistId: string, t: Track, on: boolean) =>
+    this.req(`/api/playlists/${encodeURIComponent(playlistId)}/tracks`, { method: 'POST', body: on ? { add: this.idsOf(t), artist: t.artist } : { remove: this.idsOf(t) } });
+
+  mix = (t: Track) =>
+    this.req<{ tracks: Track[] }>(`/api/mix/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, genre: t.genre ?? '' })}`);
+  lyrics = (t: Track) =>
+    this.req<{ lyrics: Lyrics | null }>(
+      `/api/lyrics/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, title: t.title, album: t.album ?? '', durationMs: String(t.durationMs ?? '') })}`,
+    );
+  /** Adresse på Klang-serveren med innloggingsnøkkel (for lyd som spilles direkte, f.eks. Podme). */
+  absolute(path: string) {
+    return `${this.serverUrl}${path}${path.includes('?') ? '&' : '?'}t=${encodeURIComponent(this.token)}`;
+  }
+  serverUpdate = () => this.req<ServerUpdate>('/api/system/update');
+  requestServerUpdate = (action: 'check' | 'update') => this.req<{ ok: boolean }>('/api/system/update', { method: 'POST', body: { action } });
+  /** Svarer serveren? (Brukes mens den starter på nytt etter en oppdatering.) */
+  async health(): Promise<{ version?: string } | null> {
+    try {
+      const r = await fetch(`${this.serverUrl}/api/health`);
+      return r.ok ? ((await r.json()) as { version?: string }) : null;
+    } catch {
+      return null;
+    }
+  }
+  outputs = () => this.req<{ configured: boolean; outputs: Output[]; error?: string }>('/api/outputs');
+  /** Starter på enheten fra `index` (og `positionSec`). `base`: hvilken plass i køen enhetens første sang har. */
+  outputPlay = (id: string, tracks: Track[], index: number, positionSec = 0) =>
+    this.req<{ ok: boolean; base?: number }>(`/api/outputs/${encodeURIComponent(id)}/play`, { method: 'POST', body: { tracks: tracks.map((t) => ({ id: t.id, title: t.title, artist: t.artist })), index, positionSec } });
+  outputAdd = (id: string, t: Track, next: boolean) =>
+    this.req<{ ok: boolean }>(`/api/outputs/${encodeURIComponent(id)}/add`, { method: 'POST', body: { track: { id: t.id, title: t.title, artist: t.artist }, next } });
+  outputControl = (id: string, action: string, value?: number) =>
+    this.req<{ ok: boolean }>(`/api/outputs/${encodeURIComponent(id)}/control`, { method: 'POST', body: { action, value } });
+  outputStatus = (id: string) => this.req<OutputStatus>(`/api/outputs/${encodeURIComponent(id)}/status`);
+  outputSettings = () => this.req<{ lmsUrl: string | null; skjoldHosts: string; streamBase: string | null }>('/api/outputs/settings');
+  saveOutputSettings = (b: { lmsUrl?: string; skjoldHosts?: string; streamBase?: string }) =>
+    this.req<{ ok: boolean; players: number; skjold?: number }>('/api/outputs/settings', { method: 'PUT', body: b });
+  podme = (test = false) => this.req<{ configured: boolean; email: string | null; loggedIn: boolean; error: string | null; username?: string }>(`/api/podme${test ? '?test=1' : ''}`);
+  setPodme = (email: string, password: string) => this.req<{ ok: boolean; username?: string; subscriptions: number }>('/api/podme', { method: 'PUT', body: { email, password } });
+  removePodme = () => this.req<{ ok: boolean }>('/api/podme', { method: 'DELETE' });
+  podcasts = () => this.req<PodcastHome>('/api/podcasts');
+  /** Toppliste fra Apple Podcasts: «no» (Norge) eller «us» (internasjonalt, engelsk). */
+  podcastTop = (country = 'no') => this.req<{ shows: PodcastShow[] }>(`/api/podcasts/top?country=${country}`);
+  podcastSearch = (q: string) => this.req<{ shows: PodcastShow[] }>(`/api/podcasts/search?q=${encodeURIComponent(q)}`);
+  podcastFeed = (url: string, refresh = false) => this.req<PodcastFeed>(`/api/podcasts/feed?url=${encodeURIComponent(url)}${refresh ? '&refresh=1' : ''}`);
+  subscribePodcast = (feedUrl: string) => this.req<{ ok: boolean }>('/api/podcasts', { method: 'POST', body: { feedUrl } });
+  unsubscribePodcast = (feedUrl: string) => this.req<{ ok: boolean }>(`/api/podcasts?url=${encodeURIComponent(feedUrl)}`, { method: 'DELETE' });
+  podcastProgress = (p: { guid: string; feedUrl: string; positionSec: number; durationSec?: number; completed?: boolean }) =>
+    this.req<{ ok: boolean }>('/api/podcasts/progress', { method: 'PUT', body: p });
+  lyricsScan = () => this.req<LyricsScanState>('/api/lyrics-scan');
+  startLyricsScan = () => this.req<LyricsScanState>('/api/lyrics-scan', { method: 'POST' });
+  stopLyricsScan = () => this.req<{ ok: boolean }>('/api/lyrics-scan', { method: 'DELETE' });
+  setLyricsAuto = (auto: boolean) => this.req<{ auto: boolean }>('/api/lyrics-scan', { method: 'PUT', body: { auto } });
+
+  playlistSync = () => this.req<PlaylistSyncState>('/api/playlist-sync');
+  runPlaylistSync = () => this.req<PlaylistSyncState>('/api/playlist-sync', { method: 'POST' });
+  setPlaylistSync = (enabled: boolean) => this.req<{ enabled: boolean }>('/api/playlist-sync', { method: 'PUT', body: { enabled } });
+
+  whatsNew = () => this.req<NewResponse>('/api/new');
+  predict = () => this.req<PredictState>('/api/predict');
+  runPredict = () => this.req<PredictState>('/api/predict', { method: 'POST' });
+  setPredict = (patch: { enabled?: boolean; perDay?: number; albums?: boolean }) => this.req<{ enabled: boolean; perDay: number; albums: boolean }>('/api/predict', { method: 'PUT', body: patch });
+  ytStatus = () => this.req<{ ytdlp: string | null; cookies: boolean; lastError?: { at: string; message: string } | null }>('/api/yt/status');
+  /** Gjør et YouTube-treff klart på serveren (strøm eller nedlastet fil) før det spilles. */
+  ytPrepare = (videoId: string) => this.req<{ mode: 'file' | 'stream' }>(`/api/yt/prepare/${encodeURIComponent(videoId)}`);
+  /** Be serveren slå opp YouTube-strømmer i forkant (fyr og glem). */
+  ytWarm = (ids: string[]) => { if (ids.length) this.req('/api/yt/warm', { method: 'POST', body: { ids } }).catch(() => undefined); };
+  ytTest = () => this.req<{ ok: boolean; via?: 'stream' | 'download'; abr?: number | null; error?: string }>('/api/yt/test', { method: 'POST' });
+  setYtCookies = (text: string) => this.req<{ cookies: boolean }>('/api/yt/cookies', { method: 'PUT', body: { text } });
+  clearYtCookies = () => this.req<{ cookies: boolean }>('/api/yt/cookies', { method: 'DELETE' });
+  genres = () => this.req<{ genres: GenreSummary[] }>('/api/genres');
+  genre = (name: string) => this.req<{ name: string; albums: Album[] }>(`/api/genres/${encodeURIComponent(name)}`);
+
+  share = (item: { kind: string; title: string; artist?: string; coverId?: string | null; image?: string | null }) => this.req<{ url: string; via: string }>('/api/share', { method: 'POST', body: item });
+  history = (before?: string) => this.req<{ items: { playedAt: string; track: Track }[] }>(`/api/history?limit=100${before ? `&before=${encodeURIComponent(before)}` : ''}`);
+  recentSearches = () => this.req<{ items: unknown[]; queries: string[]; at: number }>('/api/me/recent-searches');
+  putRecentSearches = (body: { items: unknown[]; queries: string[]; at: number }) => this.req<{ ok: boolean }>('/api/me/recent-searches', { method: 'PUT', body });
+  /** «Ikke interessert»: sangen dukker ikke opp i forslag, mikser og Nytt. */
+  dislike = (t: Track, on = true) => this.req<{ ok: boolean }>('/api/dislikes', { method: 'POST', body: { title: t.title, artist: t.artist, on } });
+  /** Videoen til en podkastepisode (YouTube, VGTV …), eller null. */
+  podcastVideo = (t: Track) => {
+    const q = new URLSearchParams({ guid: t.podcast?.guid ?? t.id, show: t.artist ?? '', title: t.title });
+    if (t.durationMs) q.set('duration', String(Math.round(t.durationMs / 1000)));
+    if (t.podcast?.videoHint) q.set('hint', t.podcast.videoHint);
+    return this.req<{ video: PodcastVideo | null }>(`/api/podcasts/video?${q}`);
+  };
+  setPodcastVideo = (guid: string, url: string | null) => this.req<{ video: PodcastVideo | null }>('/api/podcasts/video', { method: 'PUT', body: { guid, url } });
+  /** Hvor videoen spilles fra: HLS eller mp4, via serveren. */
+  videoSource = async (pageUrl: string, mp4 = false) => {
+    const r = await this.req<{ kind: 'hls' | 'mp4'; path: string }>(`/api/video/source?u=${encodeURIComponent(pageUrl)}${mp4 ? '&mp4=1' : ''}`);
+    return { kind: r.kind, uri: this.absolute(r.path) };
+  };
+  recap = (year: number, month?: number) => this.req<Recap>(month ? `/api/recap/${year}/${month}` : `/api/recap/${year}`);
+
+  sources = () => this.req<{ sources: SourceInfo[] }>('/api/sources');
+  sourceStatus = () => this.req<{ status: SourceStatus[] }>('/api/sources/status');
+  addSource = (s: { kind: SourceKind; name?: string; url: string; username?: string; password?: string; token?: string }) =>
+    this.req<{ source: SourceInfo; status: SourceStatus }>('/api/sources', { method: 'POST', body: s });
+  updateSource = (id: string, patch: Partial<SourceInfo> & { password?: string; token?: string; clearPassword?: boolean; clearToken?: boolean }) =>
+    this.req<{ source: SourceInfo; status?: SourceStatus }>(`/api/sources/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch });
+  deleteSource = (id: string) => this.req<void>(`/api/sources/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+  settings = () => this.req<Settings>('/api/settings');
+  androidApp = () => this.req<{ configured: boolean; latest: { versionCode: number; name: string; size: number; publishedAt: string } | null; error?: string }>('/api/app/android');
+  saveSettings = (s: Partial<Omit<Settings, 'githubToken'>> & { githubToken?: string | null }) => this.req('/api/settings', { method: 'PUT', body: s });
+
+  yubal = () => this.req<YubalState>('/api/yubal');
+  yubalFetch = (url: string, meta: { title?: string; artist?: string; kind?: string } = {}) =>
+    this.req<{ id: string }>('/api/yubal/jobs', { method: 'POST', body: { url, ...meta } });
+  yubalCancel = (id: string) => this.req(`/api/yubal/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+  yubalSubscribe = (url: string) => this.req('/api/yubal/subscriptions', { method: 'POST', body: { url } });
+}
+
+export function normalizeUrl(input: string): string {
+  let u = input.trim().replace(/\/+$/, '');
+  if (u && !/^https?:\/\//i.test(u)) u = (/^(\d+\.){3}\d+|localhost/.test(u) ? 'http://' : 'https://') + u;
+  return u;
+}
+
+export const api = new Api();

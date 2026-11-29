@@ -1,0 +1,105 @@
+# Prosjektbeskrivelse for byggeserveren (XcodeGen). Skjold.xcodeproj bruker Xcode 27s nye tekstformat, som
+# GitHubs Mac-maskiner (Xcode 26) ikke kan lese – release-workflowen lager derfor et vanlig SkjoldCI.xcodeproj
+# fra denne fila. Hold innstillingene i takt med Skjold.xcodeproj/project.xcproj.
+name: SkjoldCI
+options:
+  developmentLanguage: nb
+  deploymentTarget: { iOS: "26.0", watchOS: "10.0" }
+targets:
+  Skjold:
+    type: application
+    scheme: {}
+    platform: iOS
+    sources:
+      - path: Skjold
+        excludes: [Info.plist]
+    dependencies:
+      - target: SkjoldWidgets
+        embed: true
+        platformFilter: iOS        # widgetene og Live Activity bare på iPhone/iPad
+    settings:
+      base:
+        PRODUCT_NAME: Skjold
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Skjold/Info.plist
+        INFOPLIST_KEY_NSCameraUsageDescription: Skann QR-koden på forsterkeren.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Skjold lytter til en testtone fra høyttalerne for å måle og rette bassen i rommet.
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Skjold finner forsterkere på nettverket ditt.
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: NO   # UILaunchScreen står i Skjold/Info.plist (logo på mørk bakgrunn)
+        INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleDefault
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: YES
+        CODE_SIGN_ENTITLEMENTS: Entitlements/Skjold.entitlements
+        # Mac-versjonen (Mac Catalyst): samme app-ID som iPhone/iPad (én app i App Store, kjøpes/lastes ned på alle),
+        # sandkasse-rettigheter for Mac, og ikke «Designed for iPad» (den ekte Mac-versjonen erstatter den).
+        SUPPORTS_MACCATALYST: YES
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        MACOSX_DEPLOYMENT_TARGET: "26.0"
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Entitlements/Skjold-Mac.entitlements
+        CODE_SIGNING_ALLOWED: NO
+  # Hjemskjerm-widgets, Kontrollsenter og Live Activity (WidgetKit + ActivityKit). Deler status med appen via
+  # App Group group.no.kristo.skjold; Skjold/Shared kompileres inn i begge målene.
+  SkjoldWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SkjoldWidgets
+        excludes: [Info.plist]
+      - path: Skjold/Shared
+      - path: Skjold/Fonts
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: SkjoldWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.Widgets
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: SkjoldWidgets/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Skjold
+        IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks @executable_path/../../Frameworks"
+        SKIP_INSTALL: YES
+        CODE_SIGN_ENTITLEMENTS: Entitlements/SkjoldWidgets.entitlements
+        CODE_SIGNING_ALLOWED: NO
+  # Apple Watch-appen (watchOS 10+, SwiftUI). Bygges som eget scheme og legges i Skjold.app/Watch av release-jobben,
+  # så en feil her ikke stopper iOS-bygget. Snakker direkte med Skjold, eller via telefonen (WatchBridge.swift).
+  SkjoldWatch:
+    type: application
+    scheme: {}
+    platform: watchOS
+    sources:
+      - path: SkjoldWatch
+        excludes: [Info.plist]
+    settings:
+      base:
+        PRODUCT_NAME: SkjoldWatch
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.watchkitapp
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: SkjoldWatch/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon   # klokkeikonet (SkjoldWatch/Assets.xcassets) – kreves av App Store
+        WATCHOS_DEPLOYMENT_TARGET: "10.0"
+        TARGETED_DEVICE_FAMILY: "4"
+        SWIFT_VERSION: "5.0"
+        SKIP_INSTALL: YES
+        CODE_SIGNING_ALLOWED: NO
