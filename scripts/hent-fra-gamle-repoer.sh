@@ -3,6 +3,8 @@
 #
 #   bash scripts/hent-fra-gamle-repoer.sh          # begge
 #   bash scripts/hent-fra-gamle-repoer.sh musikk   # bare skjold-klang → musikk/
+#   bash scripts/hent-fra-gamle-repoer.sh skriv    # bare latex-editor → skriv/
+#   bash scripts/hent-fra-gamle-repoer.sh notat    # bare notat-program → notat/
 #
 # pult-forsterker havner på toppnivå (pi/, skjold/, docs/ …) og skjold-klang i musikk/. Det som bare finnes her
 # (install/, scripts/, CLAUDE.md, CONTRIBUTING.md, .github/workflows/sjekk.yml, docs/MIGRERING.md) røres ikke.
@@ -20,7 +22,7 @@ if [ "$HVA" = begge ] || [ "$HVA" = core ]; then
   # fjern det gamle (unntatt våre egne filer og musikk/), og legg inn det nye
   for f in "$TMP"/pf/* "$TMP"/pf/.gitignore; do
     n=$(basename "$f")
-    case " ${EGNE[*]} musikk " in *" $n "*) continue ;; esac
+    case " ${EGNE[*]} musikk skriv notat " in *" $n "*) continue ;; esac
     rm -rf "./$n"; cp -a "$f" "./$n"
   done
   git checkout -- docs/MIGRERING.md 2>/dev/null || true   # vår egen, ligger i docs/ som ble byttet ut
@@ -40,4 +42,15 @@ if [ "$HVA" = begge ] || [ "$HVA" = musikk ]; then
   done
   rm -rf musikk/.github
 fi
+hent() {   # hent <repo> <mappe> <gren>
+  echo "== $1"
+  git clone -q --depth 1 -b "$3" "https://github.com/SebastianKristo/$1.git" "$TMP/$2"
+  echo "$1 $(git -C "$TMP/$2" rev-parse --short HEAD)"
+  rm -rf "$2" && mkdir "$2"
+  (cd "$TMP/$2" && git archive HEAD) | tar -x -C "$2"
+  for w in "$2"/.github/workflows/*.yml; do [ -f "$w" ] && echo "Merk: oppdater .github/workflows-venter/$2-$(basename "$w") for hånd (stier under $2/)."; done
+  rm -rf "$2/.github"
+}
+if [ "$HVA" = begge ] || [ "$HVA" = alle ] || [ "$HVA" = skriv ]; then hent latex-editor skriv main; fi
+if [ "$HVA" = begge ] || [ "$HVA" = alle ] || [ "$HVA" = notat ]; then hent notat-program notat claude/great-heisenberg-06gg9m; fi
 git status --short | head -40

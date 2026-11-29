@@ -11,7 +11,7 @@ import { colors } from '../theme';
 import { Avatar } from './Avatar';
 import { Icon } from './Icon';
 import { Logo, T } from './ui';
-import { SkjoldMark } from './SkjoldMark';
+import { AppMark as SkjoldMark } from './AppMark';
 import { APP_NAME, BRAND_WORD } from '../brand';
 
 // Toppen av Hjem, som i YT Music: logo og navn til venstre; varsler, Recap og profilbilde til høyre.
@@ -23,7 +23,7 @@ export function Brand() {
   }, []);
   return (
     <View style={s.brand} accessibilityRole="header" accessibilityLabel={APP_NAME}>
-      <SkjoldMark size={20} />
+      <SkjoldMark size={25} />
       <T weight="bold" size={23} style={{ letterSpacing: -0.6 }}>{BRAND_WORD}</T>
     </View>
   );

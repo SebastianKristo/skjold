@@ -19,7 +19,7 @@ import { TopActions } from './TopBar';
 import { Icon, type IconName } from './Icon';
 import { Cover, IconButton, Logo, T } from './ui';
 import { Glass } from './Glass';
-import { SkjoldMark } from './SkjoldMark';
+import { AppMark as SkjoldMark } from './AppMark';
 import { IS_MAC } from '../../modules/klang-airplay';
 import { APP_NAME, BRAND_WORD } from '../brand';
 
@@ -203,19 +203,25 @@ function TopSearchBar() {
     setQ(text);
     router.navigate(`/search?q=${encodeURIComponent(text)}` as never);
   };
-  const homeActive = path === '/';
-  const podsActive = path.startsWith('/podcast');
   const { listening, dictate } = useDictation(search, undefined, () => toast('Denne nettleseren har ikke talegjenkjenning. Prøv Chrome eller Safari.'));
   return (
     <View style={s.top}>
       <Pressable onPress={() => router.navigate('/' as never)} style={s.topBrand} accessibilityRole="link" accessibilityLabel={APP_NAME}>
-        <SkjoldMark size={19} />
+        <SkjoldMark size={24} />
         <T size={21} weight="bold" style={{ letterSpacing: -0.5 }}>{BRAND_WORD}</T>
       </Pressable>
       <View style={s.topCenter}>
-        <Pressable onPress={() => router.navigate('/' as never)} style={[s.topRound, homeActive && s.topRoundOn]} accessibilityRole="link" accessibilityLabel="Hjem">
-          <Icon name="home" size={22} color={homeActive ? colors.text : colors.textDim} strokeWidth={homeActive ? 2.6 : 2} />
-        </Pressable>
+        {/* Fanene som en mørk kapsel med den valgte uthevet. */}
+        <View style={s.topNav}>
+          {NAV_TABS.map((t) => {
+            const on = t.match(path);
+            return (
+              <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={(st) => [s.topNavItem, on ? s.topNavOn : (st as { hovered?: boolean }).hovered ? s.topNavHover : null]} accessibilityRole="link" accessibilityState={{ selected: on }}>
+                <T weight={on ? 'bold' : 'semibold'} size={15} color={on ? colors.bgDeep : colors.text}>{t.label}</T>
+              </Pressable>
+            );
+          })}
+        </View>
         <View style={[s.topField, focus && s.topFieldOn]}>
           <Icon name="search" size={20} color={focus ? colors.text : colors.textDim} />
           <TextInput keyboardAppearance="dark"
@@ -235,19 +241,19 @@ function TopSearchBar() {
           <Pressable onPress={dictate} hitSlop={8} accessibilityRole="button" accessibilityLabel={listening ? 'Stopp' : 'Søk med stemmen'}>
             <Icon name="mic" size={20} color={listening ? colors.accent : colors.textDim} />
           </Pressable>
-          <View style={s.topDivider} />
-          <Pressable onPress={() => router.navigate('/library' as never)} hitSlop={6} accessibilityRole="link" accessibilityLabel="Bibliotek">
-            <Icon name="library" size={20} color={path.startsWith('/library') ? colors.text : colors.textDim} />
-          </Pressable>
         </View>
-        <Pressable onPress={() => router.navigate('/podcasts' as never)} style={[s.topRound, podsActive && s.topRoundOn]} accessibilityRole="link" accessibilityLabel="Podkaster">
-          <Icon name="radio" size={21} color={podsActive ? colors.text : colors.textDim} strokeWidth={podsActive ? 2.6 : 2} />
-        </Pressable>
       </View>
       <View style={s.topRight}><TopActions /></View>
     </View>
   );
 }
+
+const NAV_TABS: { label: string; href: string; match: (p: string) => boolean }[] = [
+  { label: 'Hjem', href: '/', match: (p) => p === '/' },
+  { label: 'Nytt', href: '/new', match: (p) => p.startsWith('/new') },
+  { label: 'Bibliotek', href: '/library', match: (p) => p.startsWith('/library') || p.startsWith('/browse') },
+  { label: 'Podkaster', href: '/podcasts', match: (p) => p.startsWith('/podcast') },
+];
 
 type LibKind = 'playlist' | 'album' | 'artist';
 
@@ -450,7 +456,11 @@ const s = StyleSheet.create({
   topCenter: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   topRound: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   topRoundOn: { backgroundColor: colors.surface2 },
-  topField: { flex: 1, maxWidth: 520, height: 48, borderRadius: 24, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, borderWidth: 1, borderColor: 'transparent' },
+  topNav: { flexDirection: 'row', alignItems: 'center', height: 52, padding: 5, borderRadius: 26, backgroundColor: '#07060A', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
+  topNavItem: { height: 42, paddingHorizontal: 18, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  topNavOn: { backgroundColor: colors.accent },
+  topNavHover: { backgroundColor: 'rgba(255,255,255,0.08)' },
+  topField: { flex: 1, maxWidth: 440, height: 48, borderRadius: 24, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, borderWidth: 1, borderColor: 'transparent' },
   topFieldOn: { borderColor: 'rgba(255,255,255,0.35)', backgroundColor: colors.surface2 },
   topInput: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.semibold, fontSize: 15, outlineStyle: 'none' } as never,
   topDivider: { width: 1, height: 24, backgroundColor: 'rgba(255,255,255,0.18)' },

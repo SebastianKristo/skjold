@@ -5,3 +5,6 @@ Utgivelsene (enhetene, Skjold-appen, Flasher, nettsiden, Skjold-hjem og Skjold M
 da flyttes de til `.github/workflows/` og hemmelighetene legges inn i dette repoet.
 
 `musikk-*.yml` kommer fra `skjold-klang` og er allerede skrevet om til stier under `musikk/`.
+
+`skriv-*.yml` (fra `latex-editor`) og `notat-*.yml` (fra `notat-program`) er ikke skrevet om ennå: stiene må få
+`skriv/` og `notat/` foran (`working-directory`, `paths`, `context`) før de flyttes til `workflows/`.

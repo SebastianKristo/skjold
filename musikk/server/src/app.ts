@@ -1,3 +1,4 @@
+import type { ClusterStatus } from './cluster/agent.js';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { GenreIndex } from './genres.js';
 import { defaultRunner, YouTubeAudio, type Runner } from './youtube.js';
@@ -75,6 +76,8 @@ export interface AppDeps {
   ytdlp?: Runner;
   /** Hent sangtekster til nye sanger automatisk hver natt (av i tester). */
   lyricsSchedule?: boolean;
+  /** Reserve-servere: denne serveren er leder i en klynge. */
+  cluster?: { status(): Promise<ClusterStatus>; setPreferred(node: string): void };
 }
 
 const KINDS: SourceKind[] = ['navidrome', 'jellyfin', 'plex'];
@@ -1665,6 +1668,20 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       return Buffer.from(text);
     }
     return pipeUpstream(req, reply, { url, headers: podVideo.headersFor(url) }, 3600, undefined);
+  });
+
+  // ---------- reserve-servere (klynge) ----------
+  app.get('/api/cluster', async (req) => {
+    requireAdmin(req);
+    if (!deps.cluster) return { enabled: false };
+    return { enabled: true, ...(await deps.cluster.status()) };
+  });
+  app.put('/api/cluster/preferred', async (req) => {
+    requireAdmin(req);
+    if (!deps.cluster) throw new HttpError(400, 'Reserve-servere er ikke satt opp');
+    const node = String((req.body as { node?: string })?.node ?? '');
+    try { deps.cluster.setPreferred(node); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    return { enabled: true, ...(await deps.cluster.status()) };
   });
 
   app.get('/api/yt/status', async (req) => {

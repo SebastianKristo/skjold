@@ -1,9 +1,15 @@
 [
   {
+    "id": "skjold-play",
+    "name": "Skjold-play",
+    "native": "SkjoldPlay",
+    "isDefault": true
+  },
+  {
     "id": "vinyl",
     "name": "Vinyl ren",
     "native": "Vinyl",
-    "isDefault": true
+    "isDefault": false
   },
   {
     "id": "vinyl-regnbue",

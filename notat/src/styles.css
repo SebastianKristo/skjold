@@ -1,0 +1,69 @@
+/* Skjold Notat – temavariabler. Mørkt tema er standard; lyst tema under. */
+:root {
+  --font: 'Sora', -apple-system, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --bg:#0b0b0c; --s0:#111112; --s1:#131314; --s2:#141415; --s3:#1a1a1c; --s4:#1f1f21; --s5:#242426; --s6:#2c2c2f; --s7:#3a3a3d; --press:#18181a;
+  --line:#242426; --line2:#242426;
+  --text:#f2f2ee; --text2:#e2e2dd; --text3:#bdbdb7; --muted:#8b8b86; --muted2:#9a9a94; --faint:#696965;
+  --glass:rgba(22,22,24,.84); --menu:rgba(22,22,24,.97);
+  --red-bg:#4a2324; --red-fg:#ec8c8c; --green-bg:#1f3a28; --green-fg:#7fc495; --blue-bg:#1c3450; --blue-fg:#86b6ec;
+  --yellow-bg:#3f3216; --yellow-fg:#f0c46a; --gray-bg:#29292b; --gray-fg:#d3d3cf; --purple-bg:#352a4b; --purple-fg:#b99be8;
+  /* Skjold-gull */
+  --accent:#f0c46a; --accent-strong:#d9a441; --on-accent:#0b0b0c; --accent-bg:rgba(240,196,106,.14); --accent-fg:#f0c46a;
+  --gold-mark:#d9a441; --gold-text:#f0c46a; --logo-bg:#1a1a1c; --logo-fg:#f2f2ee; --selection:rgba(240,196,106,.30);
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg:#ffffff; --s0:#f4f4f2; --s1:#f7f7f5; --s2:#f2f2ee; --s3:#efefeb; --s4:#e9e9e5; --s5:#e3e3df; --s6:#dcdcd7; --s7:#cfcfc9; --press:#f1f1ed;
+  --line:#ececea; --line2:#e4e4df;
+  --text:#1c1c1d; --text2:#2a2a2b; --text3:#4f4f4c; --muted:#76766f; --muted2:#94948c; --faint:#a3a39b;
+  --glass:rgba(250,250,248,.86); --menu:rgba(255,255,255,.98);
+  --red-bg:#fbe4e4; --red-fg:#b33a3a; --green-bg:#dbeddb; --green-fg:#2b5e36; --blue-bg:#d3e5ef; --blue-fg:#28456c;
+  --yellow-bg:#fbeecc; --yellow-fg:#7a5a12; --gray-bg:#ececea; --gray-fg:#55524b; --purple-bg:#e8deee; --purple-fg:#5a3a7a;
+  /* Skjold-gull: fyll i mørk variant, tekst i mørkere tone for kontrast mot hvitt */
+  --accent:#d9a441; --accent-strong:#c48f2c; --on-accent:#0b0b0c; --accent-bg:#f8edd4; --accent-fg:#80590f;
+  --gold-mark:#d9a441; --gold-text:#a87a1e; --logo-bg:#0b0b0c; --logo-fg:#f2f2ee; --selection:rgba(217,164,65,.28);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) { :root[data-theme="system"] {
+  --bg:#ffffff; --s0:#f4f4f2; --s1:#f7f7f5; --s2:#f2f2ee; --s3:#efefeb; --s4:#e9e9e5; --s5:#e3e3df; --s6:#dcdcd7; --s7:#cfcfc9; --press:#f1f1ed;
+  --line:#ececea; --line2:#e4e4df;
+  --text:#1c1c1d; --text2:#2a2a2b; --text3:#4f4f4c; --muted:#76766f; --muted2:#94948c; --faint:#a3a39b;
+  --glass:rgba(250,250,248,.86); --menu:rgba(255,255,255,.98);
+  --red-bg:#fbe4e4; --red-fg:#b33a3a; --green-bg:#dbeddb; --green-fg:#2b5e36; --blue-bg:#d3e5ef; --blue-fg:#28456c;
+  --yellow-bg:#fbeecc; --yellow-fg:#7a5a12; --gray-bg:#ececea; --gray-fg:#55524b; --purple-bg:#e8deee; --purple-fg:#5a3a7a;
+  /* Skjold-gull: fyll i mørk variant, tekst i mørkere tone for kontrast mot hvitt */
+  --accent:#d9a441; --accent-strong:#c48f2c; --on-accent:#0b0b0c; --accent-bg:#f8edd4; --accent-fg:#80590f;
+  --gold-mark:#d9a441; --gold-text:#a87a1e; --logo-bg:#0b0b0c; --logo-fg:#f2f2ee; --selection:rgba(217,164,65,.28);
+  color-scheme: light;
+} }
+:root[data-contrast="high"] { --muted: var(--text3); --muted2: var(--text3); --faint: var(--muted); --line: var(--s7); --line2: var(--s7); }
+#root { zoom: var(--zoom, 1); }
+html, body, #root { margin: 0; height: 100%; background: var(--bg); }
+body { color: var(--text); font-family: var(--font); caret-color: var(--accent); -webkit-font-smoothing: antialiased; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
+.press:active, .press:hover { background: var(--press) !important; }
+.editable:empty::before { content: attr(data-ph); color: var(--faint); pointer-events: none; }
+.editable { word-break: break-word; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+.drag { -webkit-app-region: drag; }
+.nodrag, .drag span, .drag div[class~="nodrag"] { -webkit-app-region: no-drag; }
+input, button { -webkit-app-region: no-drag; }
+.tree-row .hover-show { visibility: hidden; }
+.tree-row:hover .hover-show { visibility: visible; }
+@media (hover: none) { .tree-row .hover-show { visibility: visible; } }
+.head-actions { opacity: 0; transition: opacity 120ms; }
+.page-head:hover .head-actions { opacity: 1; }
+@media (hover: none) { .head-actions { opacity: 1; } }
+.cover-actions { opacity: 0; transition: opacity 120ms; }
+div:hover > .cover-actions { opacity: 1; }
+.peek h2 { font-size: 20px; margin: 18px 0 6px; } .peek .callout { background: var(--s2); border-radius: 8px; padding: 12px 14px; margin: 8px 0; }
+.peek .math { background: var(--s1); border-radius: 8px; padding: 12px; text-align: center; font: italic 19px Georgia, serif; } .peek blockquote { border-left: 3px solid var(--text); margin: 8px 0; padding-left: 12px; } .peek img { max-width: 100%; border-radius: 8px; }
+@media print { body { background: #fff; } }
+code, pre, kbd, samp, .mono { font-family: var(--mono); font-size: .92em; }
+::selection { background: var(--selection); }
+a { color: var(--accent-fg); }
+input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: var(--accent); }
+/* Skriveflaten: Sora er bred, så litt tettere sporing og romsligere linjer holder lesbarheten */
+.editable { letter-spacing: -0.005em; }

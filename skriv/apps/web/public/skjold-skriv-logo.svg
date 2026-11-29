@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 200" width="760" height="200">
+<title>Skjold Skriv</title>
+<rect width="760" height="200" rx="24" fill="#0b0b0c"/>
+<g transform="translate(40 41.2)"><rect x="0.00" y="0" width="22.06" height="58.82" rx="11.03" fill="#f2f2ee"/><rect x="36.76" y="0" width="22.06" height="88.24" rx="11.03" fill="#f2f2ee"/><rect x="73.53" y="0" width="22.06" height="117.65" rx="11.03" fill="#d9a441"/><rect x="110.29" y="0" width="22.06" height="88.24" rx="11.03" fill="#f2f2ee"/><rect x="147.06" y="0" width="22.06" height="58.82" rx="11.03" fill="#f2f2ee"/></g>
+<text x="248" y="122" font-family="Sora, sans-serif" font-size="60" fill="#f2f2ee"><tspan font-weight="600" letter-spacing="14">SKJOLD</tspan><tspan dx="16" font-weight="300" fill="#f0c46a">Skriv</tspan></text>
+</svg>

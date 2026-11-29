@@ -167,6 +167,11 @@ nonisolated struct SkjoldNowPlayingAttributes: ActivityAttributes {
         /// Lite omslag (48 × 48 JPEG, ~1–2 kB) rett i tilstanden. Brukes når App Group ikke er tilgjengelig – en usignert
         /// IPA som signeres på nytt (AltStore, Sideloadly …) mister ofte App Group, og da fant aktiviteten ikke bildet.
         var art: Data? = nil
+        /// Fremdrift (som Apples mediespiller): når låten startet (start = nå − posisjon) og hvor lang den er.
+        /// Linja går av seg selv i aktiviteten; appen oppdaterer bare ved spoling, pause og ny låt. nil = direkte/ukjent.
+        var started: Date? = nil
+        var duration: Int? = nil
+        var position: Int? = nil
     }
     var room: String
 }
@@ -181,6 +186,17 @@ nonisolated struct SkjoldPlayPauseIntent: LiveActivityIntent {
         let wasPlaying = SkjoldShared.load().playing
         let ok = await SkjoldShared.post("/api/transport", ["action": wasPlaying ? "pause" : "play"])
         if ok { SkjoldShared.mutate { $0.playing = !wasPlaying } }
+        SkjoldShared.reloadWidgets()
+        return .result()
+    }
+}
+
+nonisolated struct SkjoldPrevIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource { "Forrige" }
+    init() {}
+    func perform() async throws -> some IntentResult {
+        _ = await SkjoldShared.post("/api/transport", ["action": "previous"])
+        _ = await SkjoldShared.fetch()
         SkjoldShared.reloadWidgets()
         return .result()
     }

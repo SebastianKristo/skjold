@@ -7,7 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { SvgXml } from 'react-native-svg';
 import { Avatar } from '../../../src/components/Avatar';
 import { router, useLocalSearchParams } from 'expo-router';
-import { api } from '../../../src/api';
+import { api, type ClusterInfo } from '../../../src/api';
 import { currentIcon } from '../../../src/appIcon';
 import { useIsWide, useQuery } from '../../../src/hooks';
 import { LOGOS } from '../../../src/logos';
@@ -401,6 +401,94 @@ function PlaylistSyncCard() {
   );
 }
 
+/** Reserve-servere: samme Skjold Musikk på flere steder. Viser hvem som leder, og lar deg velge foretrukket sted. */
+const ago = (t: number | null) => {
+  if (!t) return '—';
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  return s < 60 ? 'nå nettopp' : s < 3600 ? `${Math.round(s / 60)} min siden` : s < 86400 ? `${Math.round(s / 3600)} t siden` : `${Math.round(s / 86400)} d siden`;
+};
+const ROLE_TEXT: Record<string, [string, string]> = {
+  leader: ['Leder', colors.gold], standby: ['Reserve', colors.ok], 'stepping-down': ['Bytter', colors.gold], offline: ['Nede', colors.danger],
+};
+function ClusterCard() {
+  const [info, setInfo] = useState<ClusterInfo | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let alive = true;
+    const poll = () => api.cluster().then((x) => { if (alive) { setInfo(x); setErr(''); } }).catch((e: Error) => alive && setErr(e.message));
+    poll();
+    const iv = setInterval(poll, 5000);
+    return () => { alive = false; clearInterval(iv); };
+  }, []);
+  if (err && !info) return <T color={colors.danger} style={{ paddingHorizontal: 20 }}>{err}</T>;
+  if (!info) return <ActivityIndicator color={colors.accent} style={{ padding: 20 }} />;
+  if (!info.enabled) {
+    return (
+      <Card style={{ marginHorizontal: 16, padding: 14, gap: 10 }}>
+        <T weight="bold">Ikke satt opp</T>
+        <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>
+          Med reserve-servere kjører {APP_NAME} på flere steder samtidig (f.eks. hjemme og på hyttene). Alt holdes likt: brukere, tofaktor, passkeys, spillelister, favoritter, Podme og Yubal. Går strømmen hjemme, tar en hytte over automatisk, og hjem tar over igjen når den er tilbake. Se docs/reserve-servere.md for oppsett.
+        </T>
+      </Card>
+    );
+  }
+  const hytte = info.hytte;
+  const music = hytte && !hytte.error ? hytte.mirrors?.[0] : undefined;
+  return (
+    <>
+      <Card style={{ marginHorizontal: 16, padding: 14, gap: 12 }}>
+        <Row style={{ paddingHorizontal: 0 }}>
+          <Icon name="server" size={18} color={colors.gold} />
+          <T weight="bold" style={{ flex: 1, marginLeft: 10 }}>{info.leader ? `Kjører fra ${info.leader}` : 'Ingen leder akkurat nå'}</T>
+        </Row>
+        <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>
+          {info.leader ? `De andre stedene har en kopi som oppdateres med en gang noe endres, og tar over om ${info.leader} går ned.` : 'Stedene venter på at flertallet blir enige om hvem som skal lede.'} Trykk på et sted for å gjøre det foretrukket.
+        </T>
+        {info.nodes.map((n) => {
+          const [label, color] = ROLE_TEXT[n.reachable ? n.role : 'offline'] ?? ROLE_TEXT.offline!;
+          return (
+            <Pressable key={n.name} onPress={() => n.name !== info.preferred && showMenu({
+              title: `Gjøre ${n.name} foretrukket?`,
+              subtitle: n.reachable ? `${n.name} tar over som leder om litt, med alle dataene. Avspilling kan stoppe noen sekunder.` : `${n.name} svarer ikke nå. Den tar over når den er oppe igjen.`,
+              actions: [{ text: `Bruk ${n.name}`, onPress: () => api.setClusterPreferred(n.name).then(setInfo).then(() => toast(`${n.name} er nå foretrukket`)).catch((e: Error) => toast(e.message)) }],
+            })} style={({ pressed }) => [s.clusterRow, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+              <View style={[s.clusterDot, { backgroundColor: color }]} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T weight="semibold">{n.name}{n.name === info.preferred ? ' · foretrukket' : ''}{n.me ? ' · denne' : ''}</T>
+                <T size={12} color={colors.textDim} numberOfLines={1}>
+                  {n.role === 'leader' && n.reachable ? `Leder (epoke ${n.epoch ?? '—'})`
+                    : n.reachable ? (n.replicaBehind ? 'Henter siste endringer …' : `Kopi oppdatert ${ago(n.replicaAt)}`)
+                    : `Sist sett ${ago(n.lastSeen)}`}
+                </T>
+              </View>
+              <Chip label={label} active={n.role === 'leader' && n.reachable} onPress={() => undefined} />
+            </Pressable>
+          );
+        })}
+      </Card>
+      <T size={12} weight="semibold" color={colors.textDim} style={s.group}>MUSIKKFILER (HYTTE)</T>
+      <Card style={{ marginHorizontal: 16, padding: 14, gap: 6 }}>
+        {!hytte ? <T size={13} color={colors.textDim}>Hytte er ikke koblet til dette stedet (KLANG_HYTTE_URL og KLANG_HYTTE_KEY).</T>
+          : hytte.error ? <T size={13} color={colors.danger}>Hytte: {hytte.error}</T>
+          : music ? (<>
+            <T weight="semibold">{music.node}:{music.path}</T>
+            <T size={13} color={colors.textDim}>{music.stats ? `${(music.stats.files ?? 0).toLocaleString('nb-NO')} filer · ${formatBytes(music.stats.bytes ?? 0)}` : 'Ikke speilet ennå'}{music.last ? ` · sist ${ago(music.last.end)}` : ''}</T>
+            {music.last && music.last.status !== 'ok' ? <T size={12} color={colors.danger}>{music.last.message}</T> : null}
+          </>) : <T size={13} color={colors.textDim}>Ingen musikkmappe speiles hit ennå. Lag en speiling i Hytte og slå på «Musikk til Skjold Musikk».</T>}
+        {info.navidrome.lastResult ? <T size={12} color={colors.textFaint}>Navidrome: {info.navidrome.lastResult}</T> : null}
+      </Card>
+      {info.log.length ? (<>
+        <T size={12} weight="semibold" color={colors.textDim} style={s.group}>HENDELSER</T>
+        <Card style={{ marginHorizontal: 16, padding: 14, gap: 4 }}>
+          {info.log.slice(-8).reverse().map((l) => (
+            <T key={`${l.at}-${l.msg}`} size={12} color={colors.textDim} numberOfLines={2}>{new Date(l.at).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' })}  {l.msg}</T>
+          ))}
+        </Card>
+      </>) : null}
+    </>
+  );
+}
+
 function OfflineCard() {
   const off = useOffline();
   const u = off.usage();
@@ -513,6 +601,7 @@ export default function Settings() {
         <Chip label="Kildeprioritet" active={settings.data?.duplicatePreference === 'priority'} onPress={() => api.saveSettings({ duplicatePreference: 'priority' }).then(settings.reload)} />
       </View>
   </>) });
+  add(admin && { id: 'reserve', label: 'Reserve-servere', icon: 'globe', tint: '#2F9E6B', content: <ClusterCard /> });
   add(admin && { id: 'enheter', label: 'Skjold Cast og høyttalere', icon: 'speaker', tint: '#D9A441', content: <OutputsCard /> });
   add(admin && { id: 'podme', label: 'Podme', icon: 'mic', tint: '#8B5CF6', content: <PodmeCard /> });
   add({ id: 'spillelister', label: 'Spillelister', icon: 'list', tint: '#22A6C9', content: <PlaylistSyncCard /> });
@@ -545,40 +634,62 @@ export default function Settings() {
       {admin ? <GitHubTokenCard /> : null}
   </>) });
 
-  // Web og Mac (bredt vindu): som Systeminnstillinger — kategorier til venstre, valgt side til høyre.
+  // Web og Mac (bredt vindu): stor tittel og grupperte kort med kategorier til venstre, valgt side til høyre.
   if (desk) {
     const q = find.trim().toLowerCase();
     const listed = panes.filter((p) => !q || p.label.toLowerCase().includes(q));
     const cur = panes.find((p) => p.id === pane) ?? panes[0];
+    const order = [['server', 'reserve', 'kilder', 'enheter'], ['spillelister', 'tekster', 'youtube', 'smart', 'podme'], ['offline', 'appen']];
+    const grouped = order.map((g) => listed.filter((p) => g.includes(p.id)));
+    const rest = listed.filter((p) => p.id !== 'konto' && !order.flat().includes(p.id));
+    if (rest.length) grouped[grouped.length - 1]!.push(...rest);
+    const sub: Record<string, string | undefined> = {
+      kilder: sources.data ? `${sources.data.sources.filter((x) => x.enabled).length} kilder på` : undefined,
+      server: settings.data?.version ? `Versjon ${settings.data.version}` : undefined,
+      reserve: 'Hjem og hyttene',
+      enheter: 'Skjold-enheter og Lyrion',
+      spillelister: 'Synk mellom kildene',
+      tekster: 'Hent og lagre sangtekster',
+      youtube: 'Søk, strøm og last ned',
+      smart: 'Laster ned det du liker',
+      podme: 'Podkaster fra Podme',
+      offline: 'Lagret på enheten',
+      appen: 'Ikon, Recap og utlogging',
+    };
+    const row = (p: (typeof panes)[number], first: boolean) => {
+      const on = cur.id === p.id;
+      return (
+        <Pressable key={p.id} onPress={() => setPane(p.id)} style={(st) => [s.deskRow, !first && !on && s.deskRowLine, on ? s.deskRowSel : (st as { hovered?: boolean }).hovered ? s.deskItemOn : null]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+          <View style={[s.deskTile, { backgroundColor: p.tint }]}><Icon name={p.icon} size={18} color="#fff" /></View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T weight="bold" size={16} color={on ? '#fff' : colors.text} numberOfLines={1}>{p.label}</T>
+            {sub[p.id] ? <T size={13} color={on ? 'rgba(255,255,255,0.8)' : colors.textDim} numberOfLines={1}>{sub[p.id]}</T> : null}
+          </View>
+        </Pressable>
+      );
+    };
     return (
       <View style={s.desk}>
-        <View style={s.deskSide}>
+        <ScrollView style={s.deskSide} contentContainerStyle={{ paddingBottom: 32, gap: 16 }}>
+          <T weight="extrabold" size={40} style={{ letterSpacing: -1.2, paddingHorizontal: 4, marginBottom: 4 }}>Innstillinger</T>
           <View style={s.deskFind}>
-            <Icon name="search" size={15} color={colors.textDim} />
-            <TextInput keyboardAppearance="dark" value={find} onChangeText={setFind} placeholder="Søk" placeholderTextColor={colors.textFaint} style={s.deskFindInput} accessibilityLabel="Søk i innstillinger" />
+            <Icon name="search" size={16} color={colors.textDim} />
+            <TextInput keyboardAppearance="dark" value={find} onChangeText={setFind} placeholder="Søk i innstillinger" placeholderTextColor={colors.textFaint} style={s.deskFindInput} accessibilityLabel="Søk i innstillinger" />
           </View>
-          <Pressable onPress={() => setPane('konto')} style={(st) => [s.deskUser, (pane === 'konto' || (st as { hovered?: boolean }).hovered) && s.deskItemOn]} accessibilityRole="button">
-            <Avatar user={user} size={40} />
+          <Pressable onPress={() => setPane('konto')} style={(st) => [s.deskCard, s.deskUser, pane === 'konto' ? s.deskRowSel : (st as { hovered?: boolean }).hovered ? s.deskItemOn : null]} accessibilityRole="button">
+            <Avatar user={user} size={48} />
             <View style={{ flex: 1, minWidth: 0 }}>
-              <T weight="bold" numberOfLines={1}>{user?.displayName || user?.username || 'Konto'}</T>
-              <T size={12} color={colors.textDim} numberOfLines={1}>{user?.role === 'admin' ? 'Administrator' : 'Bruker'}</T>
+              <T weight="bold" size={16} color={pane === 'konto' ? '#fff' : colors.text} numberOfLines={1}>{user?.displayName || user?.username || 'Konto'}</T>
+              <T size={13} color={pane === 'konto' ? 'rgba(255,255,255,0.8)' : colors.textDim} numberOfLines={1}>{user?.role === 'admin' ? 'Administrator' : 'Bruker'} · konto og sikkerhet</T>
             </View>
           </Pressable>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>
-            {listed.filter((p) => p.id !== 'konto').map((p) => (
-              <Pressable key={p.id} onPress={() => setPane(p.id)} style={(st) => [s.deskItem, cur.id === p.id ? s.deskItemSel : (st as { hovered?: boolean }).hovered ? s.deskItemOn : null]} accessibilityRole="button" accessibilityState={{ selected: cur.id === p.id }}>
-                <View style={[s.deskIcon, { backgroundColor: p.tint }]}><Icon name={p.icon} size={14} color="#fff" /></View>
-                <T size={14} weight={cur.id === p.id ? 'semibold' : 'regular'} numberOfLines={1}>{p.label}</T>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 28, paddingBottom: 60, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, marginBottom: 18 }}>
-            <View style={[s.deskIcon, { width: 32, height: 32, borderRadius: 8, backgroundColor: cur.tint }]}><Icon name={cur.icon} size={18} color="#fff" /></View>
-            <T weight="extrabold" size={26} style={{ letterSpacing: -0.6 }}>{cur.label}</T>
-          </View>
-          {cur.content}
+          {grouped.filter((g) => g.length).map((g, gi) => (
+            <View key={gi} style={s.deskCard}>{g.map((p, i) => row(p, i === 0))}</View>
+          ))}
+        </ScrollView>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 30, paddingBottom: 60, maxWidth: 820, width: '100%' }}>
+          <T weight="extrabold" size={40} style={{ letterSpacing: -1.2, paddingHorizontal: 20, marginBottom: 20 }}>{cur.label}</T>
+          <View style={s.deskBody}>{cur.content}</View>
         </ScrollView>
       </View>
     );
@@ -594,7 +705,7 @@ export default function Settings() {
     );
   }
   const groups: string[][] = [
-    ['server', 'kilder', 'enheter'],
+    ['server', 'reserve', 'kilder', 'enheter'],
     ['spillelister', 'tekster', 'youtube', 'smart', 'podme'],
     ['offline', 'appen'],
   ];
@@ -1115,16 +1226,24 @@ const s = StyleSheet.create({
   iosIcon: { width: 30, height: 30, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   iosRowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 14, paddingRight: 14, alignSelf: 'stretch' },
   iosLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.14)' },
-  desk: { flex: 1, flexDirection: 'row', backgroundColor: colors.bg },
-  deskSide: { width: 260, paddingTop: 18, paddingHorizontal: 10, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: 'rgba(255,255,255,0.1)', backgroundColor: 'rgba(255,255,255,0.025)' },
-  deskFind: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.07)', paddingHorizontal: 9, marginHorizontal: 4, marginBottom: 12 },
+  desk: { flex: 1, flexDirection: 'row', backgroundColor: colors.bg, gap: 28, paddingHorizontal: 28 },
+  deskSide: { width: 380, flexGrow: 0, paddingTop: 30 },
+  deskCard: { backgroundColor: colors.surface, borderRadius: 26, padding: 8 },
+  deskRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 18 },
+  deskRowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
+  deskRowSel: { backgroundColor: colors.accent },
+  deskTile: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  deskBody: { gap: 4 },
+  deskFind: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, borderRadius: 22, backgroundColor: colors.surface, paddingHorizontal: 16 },
   deskFindInput: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.regular, fontSize: 13, outlineStyle: 'none' } as never,
-  deskUser: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: 10, marginBottom: 10 },
+  deskUser: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
   deskItem: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 34, paddingHorizontal: 8, borderRadius: 8, marginBottom: 1 },
   deskItemOn: { backgroundColor: 'rgba(255,255,255,0.06)' },
   deskItemSel: { backgroundColor: colors.accent + '33' },
   deskIcon: { width: 24, height: 24, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   group: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 8, letterSpacing: 0.8 },
+  clusterRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  clusterDot: { width: 10, height: 10, borderRadius: 5 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   kind: { width: 36, height: 36, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },

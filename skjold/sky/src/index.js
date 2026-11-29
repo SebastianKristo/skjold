@@ -268,6 +268,14 @@ export default {
       return json(vh.aktiv ? vh : { aktiv: false }, 200, { "access-control-allow-origin": "*" });
     }
 
+    // --- «Logg inn med Skjold» (OIDC). /oauth/authorize krever Access-innlogging; resten kalles server-til-server ---
+    if (p.startsWith("/.well-known/") || p.startsWith("/oauth/")) return oidc(req, env, url);
+    // --- Skjold Cloud-dashbordet ligger på kontosiden ---
+    if (p === "/cloud" || p === "/cloud/") return new Response(null, { status: 302, headers: { location: "/konto/?side=cloud" } });
+    // --- Skjold Cloud: koble en server med kode (/api/cloud/* uten Access, /koble bak Access) ---
+    if (p.startsWith("/api/cloud/")) return cloudApi(req, env, url);
+    if (p === "/koble" || p === "/koble/") return kobleSide(req, env, url);
+
     // --- brukere (bak Access) ---
     if (p === "/api/hjem" || p.startsWith("/api/hjem/") || p === "/api/valhalla" || p.startsWith("/api/valhalla/")) {
       const epost = await bruker(req, env);
@@ -461,6 +469,26 @@ async function kontoApi(req, env, epost, url, okt) {
     const r = await intern(k, "/konto/profil", b);
     if (r.ok && b.bilde !== undefined) await intern(reg, "/bruker-sett", { epost, bilde: String(b.bilde || "") });
     if (r.ok) await logg(env, "profil", epost, { tekst: [b.navn !== undefined ? "navn: " + String(b.navn).slice(0, 60) : "", b.bilde !== undefined ? (b.bilde ? "nytt profilbilde" : "fjernet profilbilde") : ""].filter(Boolean).join(", ") });
+    return r;
+  }
+  if (del === "/apper" || del.startsWith("/apper/")) return apperApi(req, env, epost, del, b);
+  if (del === "/servere" || del.startsWith("/servere/")) return servereApi(req, env, epost, del, b);
+  // Skjold Cloud: dashbordet med lenker til tjenestene dine (homelab, hyttebackup, musikk, medier …)
+  if (del === "/tjenester" && m === "GET") return intern(k, "/konto/tjenester", {});
+  if (del === "/tjenester" && m === "PUT") {
+    const liste = Array.isArray(b.tjenester) ? b.tjenester : null;
+    if (!liste || liste.length > 80) return feil(400, "oppgi høyst 80 tjenester");
+    const ut = [];
+    for (const x of liste) {
+      let u;
+      try { u = new URL(String(x.url || "")); } catch { return feil(400, "ugyldig adresse: " + String(x.url || "").slice(0, 80)); }
+      if (!/^https?:$/.test(u.protocol)) return feil(400, "adressen må starte med http:// eller https://");
+      ut.push({ id: String(x.id || nyId("tj_")).slice(0, 24), navn: String(x.navn || u.host).trim().slice(0, 60), url: u.toString().slice(0, 500),
+        type: String(x.type || "annet").slice(0, 20), notat: String(x.notat || "").slice(0, 140), sted: String(x.sted || "").slice(0, 60),
+        ...(x.server ? { server: true } : {}), ...(x.deltAv ? { deltAv: String(x.deltAv).slice(0, 120) } : {}) });
+    }
+    const r = await intern(k, "/konto/tjenester-sett", { tjenester: ut });
+    await logg(env, "cloud_tjenester", epost, { tekst: ut.length + " tjenester" });
     return r;
   }
   if (del === "/2fa/start" && m === "POST") return intern(k, "/konto/2fa/start", { epost });
@@ -948,6 +976,8 @@ Konto.prototype.konto = async function (sti, b) {
     return json({ navn: profil.navn, bilde: profil.bilde || "", opprettet: profil.opprettet,
       tofa: { aktiv: tofaAktiv(), kodeapp: !!t.aktiv, reservekoderIgjen: (t.backup || []).length, passkeys: nokkelListe() } });
   }
+  if (sti === "/tjenester") return json({ tjenester: (await st.get("tjenester")) || [] });
+  if (sti === "/tjenester-sett") { await st.put("tjenester", b.tjenester || []); return json({ tjenester: b.tjenester || [] }); }
   if (sti === "/profil") {
     if (b.navn !== undefined) profil.navn = String(b.navn).trim().slice(0, 60);
     if (b.bilde !== undefined) profil.bilde = String(b.bilde || "");
@@ -2043,6 +2073,8 @@ export class Register extends DurableObject {
     const sti = new URL(req.url).pathname.slice(2);
     const b = await lesJson(req);
     const st = this.ctx.storage, naa = Math.floor(Date.now() / 1000);
+    if (sti.startsWith("/oidc/")) { const r = await oidcRegister(st, sti, b); if (r) return r; }
+    if (sti.startsWith("/cloud/")) { const r = await cloudRegister(st, sti, b); if (r) return r; }
     if (sti === "/bruker") {
       const e = String(b.epost || "").toLowerCase();
       const k = (await st.get("k:" + e)) || { forst: naa, sist: 0, sperret: false, admin: false };
@@ -2157,4 +2189,708 @@ export class Register extends DurableObject {
     }
     return feil(404, "finnes ikke");
   }
+}
+
+// ---------- «Logg inn med Skjold» (OpenID Connect) ----------
+// Skjold-kontoen som innlogging for andre tjenester (Skjold Media, Skjold Musikk, egne apper): authorization code +
+// PKCE (S256) med klienthemmelighet, id_token signert med ES256. Innloggingen er den vanlige (Access + Skjold-økt med
+// totrinn), og brukeren godkjenner hver app første gang. Klientene lages på /konto (Tilkoblede apper).
+// Uten Access: /.well-known/*, /oauth/token, /oauth/userinfo, /oauth/jwks og /oauth/bilde/* (kalles server-til-server).
+const OIDC_KODE_SEK = 120;
+const OIDC_TOKEN_SEK = 3600;
+const OIDC_MAKS_KLIENTER = 20;
+const utsteder = (env, url) => String(env.OIDC_ISSUER || url.origin).replace(/\/+$/, "");
+const tekstB64url = (o) => b64url(new TextEncoder().encode(JSON.stringify(o)));
+const html = (body, status = 200, headers = {}) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", ...headers } });
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+let OIDC_N = null;   // { kid, priv: CryptoKey, pub: JWK } – lages én gang og lagres i registeret
+async function oidcNoekkel(env) {
+  if (OIDC_N) return OIDC_N;
+  const r = await (await intern(registerStub(env), "/oidc/noekkel", {})).json();
+  const priv = await crypto.subtle.importKey("jwk", r.priv, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  OIDC_N = { kid: r.kid, priv, pub: r.pub };
+  return OIDC_N;
+}
+async function jwtLag(env, claims) {
+  const k = await oidcNoekkel(env);
+  const data = tekstB64url({ alg: "ES256", typ: "JWT", kid: k.kid }) + "." + tekstB64url(claims);
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.priv, new TextEncoder().encode(data));
+  return data + "." + b64url(new Uint8Array(sig));
+}
+async function jwtSjekk(env, tok, iss) {
+  const d = String(tok || "").split(".");
+  if (d.length !== 3) return null;
+  let h, c;
+  try { h = JSON.parse(new TextDecoder().decode(fraB64url(d[0]))); c = JSON.parse(new TextDecoder().decode(fraB64url(d[1]))); } catch { return null; }
+  const k = await oidcNoekkel(env);
+  if (h.alg !== "ES256" || h.kid !== k.kid) return null;
+  const pub = await crypto.subtle.importKey("jwk", k.pub, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, fraB64url(d[2]), new TextEncoder().encode(d[0] + "." + d[1]));
+  if (!ok || c.iss !== iss || typeof c.exp !== "number" || c.exp < Date.now() / 1000) return null;
+  return c;
+}
+/** Stabil id per konto som ikke røper e-postadressen (HMAC med tjenestens nøkkel). */
+async function oidcSub(env, epost) {
+  return (await oktSign(env, "oidc-sub|" + epost)).replace(/[^A-Za-z0-9]/g, "").slice(0, 32);
+}
+/** Gyldig redirect-URI: https, eller http til lokale adresser (selvhostede tjenester på hjemmenettet). Ingen fragment. */
+function gyldigRedirect(u) {
+  let x;
+  try { x = new URL(String(u || "")); } catch { return false; }
+  if (x.hash || x.username || x.password) return false;
+  if (x.protocol === "https:") return true;
+  if (x.protocol !== "http:") return false;
+  const h = x.hostname.replace(/^\[|\]$/g, "");
+  return h === "localhost" || h === "::1" || /\.(local|lan|home\.arpa|internal)$/i.test(h) || /^127\./.test(h) || privatIp(h) || !h.includes(".");
+}
+const oidcFeil = (error, beskrivelse, status = 400) => json({ error, error_description: beskrivelse }, status, { "cache-control": "no-store" });
+function tilbake(redirect, verdier) {
+  const u = new URL(redirect);
+  for (const [k, v] of Object.entries(verdier)) if (v !== undefined && v !== null && v !== "") u.searchParams.set(k, v);
+  return new Response(null, { status: 302, headers: { location: u.toString(), "cache-control": "no-store" } });
+}
+const side = (tittel, innhold) => `<!doctype html><html lang="nb"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(tittel)}</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b0b0c;color:#f2f2ee;font:15px/1.5 Sora,system-ui,sans-serif;padding:20px;box-sizing:border-box}
+.k{max-width:420px;width:100%;background:#141415;border:1px solid #242426;border-radius:22px;padding:28px;display:flex;flex-direction:column;gap:14px}
+.l{display:flex;gap:3px;align-items:flex-start;height:26px}.l i{width:4px;border-radius:2px;background:#f2f2ee}.l i:nth-child(3){background:#f0c46a}
+h1{margin:0;font-size:21px}p{margin:0;color:#a9a9a3}.m{font:11px/1.4 "IBM Plex Mono",monospace;letter-spacing:.14em;color:#f0c46a}
+ul{margin:0;padding-left:18px;color:#c9c9c4}button,a.b{height:46px;border-radius:23px;font:600 15px Sora,system-ui;cursor:pointer;border:1px solid #2e2e30;background:#1b1b1c;color:#f2f2ee;padding:0 20px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+button.g{background:#f0c46a;border:none;color:#0b0b0c}.r{display:flex;gap:10px}.r>*{flex:1}small{color:#8b8b86}</style>
+<div class="k"><span class="l"><i style="height:14px"></i><i style="height:20px"></i><i style="height:26px"></i><i style="height:20px"></i><i style="height:14px"></i></span>${innhold}</div></html>`;
+const feilside = (tekst, status = 400) => html(side("Logg inn med Skjold", `<span class="m">LOGG INN MED SKJOLD</span><h1>Det gikk ikke</h1><p>${esc(tekst)}</p>`), status);
+
+async function oidc(req, env, url) {
+  const p = url.pathname, iss = utsteder(env, url), reg = registerStub(env);
+  const cors = { "access-control-allow-origin": "*", "cache-control": "public, max-age=300" };
+  if (p === "/.well-known/openid-configuration") {
+    return json({
+      issuer: iss, authorization_endpoint: iss + "/oauth/authorize", token_endpoint: iss + "/oauth/token",
+      userinfo_endpoint: iss + "/oauth/userinfo", jwks_uri: iss + "/.well-known/jwks.json",
+      response_types_supported: ["code"], response_modes_supported: ["query"], grant_types_supported: ["authorization_code"],
+      subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["ES256"],
+      scopes_supported: ["openid", "profile", "email"], code_challenge_methods_supported: ["S256"],
+      token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post"],
+      claims_supported: ["sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "email", "email_verified", "name", "picture"],
+      ui_locales_supported: ["nb", "en"],
+    }, 200, cors);
+  }
+  if (p === "/.well-known/jwks.json" || p === "/oauth/jwks") {
+    const k = await oidcNoekkel(env);
+    return json({ keys: [k.pub] }, 200, cors);
+  }
+  if (p.startsWith("/oauth/bilde/")) {
+    const sub = decodeURIComponent(p.slice(13));
+    const { epost } = await (await intern(reg, "/oidc/sub-hent", { sub })).json();
+    if (!epost) return feil(404, "finnes ikke");
+    const info = await (await intern(kontoStub(env, epost), "/konto/info", { epost })).json();
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(info.bilde || "");
+    if (!m) return feil(404, "ingen bilde");
+    return new Response(fraB64(m[2]), { headers: { "content-type": m[1], "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" } });
+  }
+  if (p === "/oauth/token") return oidcToken(req, env, iss);
+  if (p === "/oauth/userinfo") {
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization", "access-control-allow-methods": "GET, POST" } });
+    const m = /^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "");
+    const c = m ? await jwtSjekk(env, m[1].trim(), iss) : null;
+    if (!c || c.typ !== "at") return new Response(JSON.stringify({ error: "invalid_token" }), { status: 401, headers: { "content-type": "application/json", "www-authenticate": 'Bearer error="invalid_token"' } });
+    const { epost } = await (await intern(reg, "/oidc/sub-hent", { sub: c.sub })).json();
+    if (!epost || (await kontoRolle(env, epost)).sperret) return oidcFeil("invalid_token", "kontoen finnes ikke eller er sperret", 401);
+    return json(await oidcClaims(env, epost, c.sub, iss, String(c.scope || "").split(" ")), 200, { "cache-control": "no-store", "access-control-allow-origin": "*" });
+  }
+  if (p === "/oauth/authorize") return oidcAuthorize(req, env, url, iss);
+  return feil(404, "finnes ikke");
+}
+
+async function oidcClaims(env, epost, sub, iss, scopes) {
+  const c = { sub };
+  if (scopes.includes("email")) { c.email = epost; c.email_verified = true; }
+  if (scopes.includes("profile")) {
+    const info = await (await intern(kontoStub(env, epost), "/konto/info", { epost })).json();
+    c.name = info.navn || epost.split("@")[0];
+    if (info.bilde) c.picture = iss + "/oauth/bilde/" + encodeURIComponent(sub) + "?v=" + (await sha256hex(info.bilde)).slice(0, 12);
+  }
+  return c;
+}
+
+async function oidcAuthorize(req, env, url, iss) {
+  const reg = registerStub(env);
+  const q = req.method === "POST" ? new URLSearchParams(await req.text()) : url.searchParams;
+  const epost = await bruker(req, env);
+  if (!epost) return feilside("Logg inn på Skjold-hjem først, og prøv igjen.", 401);
+  const rolle = await kontoRolle(env, epost);
+  if (rolle.sperret) return feilside("Skjold-kontoen er sperret. Kontakt Skjold Lab.", 403);
+  const klientId = q.get("client_id") || "", redirect = q.get("redirect_uri") || "";
+  const k = (await (await intern(reg, "/oidc/klient-hent", { id: klientId })).json()).klient;
+  if (!k) return feilside("Ukjent app (client_id). Appen må registreres under Tilkoblede apper på Skjold-kontoen.");
+  if (!k.redirects.includes(redirect)) return feilside("Adressen appen vil sende deg tilbake til (redirect_uri), er ikke registrert for «" + k.navn + "».");
+  const state = q.get("state") || "";
+  if (q.get("response_type") !== "code") return tilbake(redirect, { error: "unsupported_response_type", state });
+  const scopes = String(q.get("scope") || "").split(/\s+/).filter((s) => ["openid", "profile", "email"].includes(s));
+  if (!scopes.includes("openid")) return tilbake(redirect, { error: "invalid_scope", error_description: "openid mangler", state });
+  const challenge = q.get("code_challenge") || "";
+  if (q.get("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) return tilbake(redirect, { error: "invalid_request", error_description: "PKCE (S256) kreves", state });
+  const okt = await hentOkt(req, env, epost, rolle);
+  const medOkt = (r) => { if (okt.cookie) r.headers.append("set-cookie", okt.cookie); return r; };
+  if (!okt.bekreftet) {
+    const neste = "/oauth/authorize?" + new URLSearchParams([...q.entries()].filter(([n]) => !["svar", "csrf"].includes(n))).toString();
+    return medOkt(html(side("Bekreft at det er deg", `<span class="m">LOGG INN MED SKJOLD</span><h1>Bekreft at det er deg</h1><p>Kontoen din har totrinnsbekreftelse. Bekreft innloggingen først, så fortsetter du til «${esc(k.navn)}».</p><a class="b" href="/konto/?neste=${encodeURIComponent(neste)}">Bekreft</a>`)));
+  }
+  const nonce = q.get("nonce") || "", csrf = await oktSign(env, "oidc|" + epost + "|" + klientId + "|" + okt.sid);
+  const prompt = String(q.get("prompt") || "");
+  if (prompt.split(" ").includes("none") && !(await (await intern(reg, "/oidc/samtykke", { epost, klient: klientId })).json()).ja) return tilbake(redirect, { error: "consent_required", state });
+  if (req.method === "POST") {
+    const opphav = req.headers.get("origin");
+    if ((opphav && opphav !== url.origin) || !likTid(q.get("csrf") || "", csrf)) return feilside("Skjemaet var utløpt. Gå tilbake til appen og prøv igjen.", 403);
+    if (q.get("svar") !== "ja") { await logg(env, "oidc_avvist", epost, { tekst: k.navn }); return tilbake(redirect, { error: "access_denied", state }); }
+    await intern(reg, "/oidc/samtykke-sett", { epost, klient: klientId, ja: true, scopes });
+  } else {
+    const har = (await (await intern(reg, "/oidc/samtykke", { epost, klient: klientId })).json()).ja;
+    if (!har || prompt.split(" ").includes("consent")) {
+      const skjult = [...q.entries()].filter(([n]) => !["svar", "csrf"].includes(n)).map(([n, v]) => `<input type="hidden" name="${esc(n)}" value="${esc(v)}">`).join("");
+      const vert = new URL(redirect).host;
+      const info = await (await intern(kontoStub(env, epost), "/konto/info", { epost })).json();
+      return medOkt(html(side("Logg inn med Skjold", `<span class="m">LOGG INN MED SKJOLD</span><h1>«${esc(k.navn)}» vil logge deg inn</h1>
+<p>Som <b style="color:#f2f2ee">${esc(info.navn || epost)}</b> (${esc(epost)}). Appen får:</p><ul>${scopes.includes("profile") ? "<li>navnet og profilbildet ditt</li>" : ""}${scopes.includes("email") ? "<li>e-postadressen din</li>" : ""}<li>en fast id for kontoen din</li></ul>
+<small>Du sendes tilbake til ${esc(vert)}. Appen får ikke tilgang til hjemmene eller enhetene dine.</small>
+<form method="post" action="/oauth/authorize" class="r">${skjult}<input type="hidden" name="csrf" value="${esc(csrf)}"><button name="svar" value="nei">Avbryt</button><button class="g" name="svar" value="ja">Fortsett</button></form>`)));
+    }
+  }
+  const kode = tilfeldig(43, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
+  const naa = Math.floor(Date.now() / 1000);
+  await intern(reg, "/oidc/kode-ny", { kode, data: { klient: klientId, epost, redirect, challenge, nonce, scopes, auth_time: naa, exp: naa + OIDC_KODE_SEK } });
+  await logg(env, "oidc_innlogging", epost, { ...kilde(req), tekst: k.navn });
+  return medOkt(tilbake(redirect, { code: kode, state, iss }));
+}
+
+async function oidcToken(req, env, iss) {
+  if (req.method !== "POST") return oidcFeil("invalid_request", "bruk POST", 405);
+  const type = req.headers.get("content-type") || "";
+  const q = type.includes("json") ? new URLSearchParams(Object.entries(await lesJson(req)).map(([k, v]) => [k, String(v)])) : new URLSearchParams(await req.text());
+  let id = q.get("client_id") || "", hemmelighet = q.get("client_secret") || "";
+  const basic = /^Basic\s+(.+)$/i.exec(req.headers.get("authorization") || "");
+  if (basic) {
+    try {
+      const [a, ...b] = atob(basic[1].trim()).split(":");
+      id = decodeURIComponent(a.replace(/\+/g, " ")); hemmelighet = decodeURIComponent(b.join(":").replace(/\+/g, " "));
+    } catch { return oidcFeil("invalid_client", "ugyldig Authorization-header", 401); }
+  }
+  const reg = registerStub(env);
+  const k = (await (await intern(reg, "/oidc/klient-hent", { id })).json()).klient;
+  if (!k || !hemmelighet || !likTid(await sha256hex(hemmelighet), k.hemmelighet)) return oidcFeil("invalid_client", "ukjent app eller feil hemmelighet", 401);
+  if (q.get("grant_type") !== "authorization_code") return oidcFeil("unsupported_grant_type", "bare authorization_code");
+  const d = (await (await intern(reg, "/oidc/kode-bruk", { kode: q.get("code") || "" })).json()).data;
+  const naa = Math.floor(Date.now() / 1000);
+  if (!d || d.klient !== id || d.exp < naa) return oidcFeil("invalid_grant", "koden er ugyldig, brukt eller utløpt");
+  if ((q.get("redirect_uri") || "") !== d.redirect) return oidcFeil("invalid_grant", "redirect_uri stemmer ikke");
+  const verifier = q.get("code_verifier") || "";
+  if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || b64url(await sha256(new TextEncoder().encode(verifier))) !== d.challenge) return oidcFeil("invalid_grant", "PKCE-sjekken feilet");
+  if ((await kontoRolle(env, d.epost)).sperret) return oidcFeil("invalid_grant", "kontoen er sperret");
+  const sub = await oidcSub(env, d.epost);
+  await intern(reg, "/oidc/sub-sett", { sub, epost: d.epost });
+  const claims = await oidcClaims(env, d.epost, sub, iss, d.scopes);
+  const id_token = await jwtLag(env, { iss, aud: id, iat: naa, exp: naa + OIDC_TOKEN_SEK, auth_time: d.auth_time, ...(d.nonce ? { nonce: d.nonce } : {}), ...claims });
+  const access_token = await jwtLag(env, { iss, sub, aud: iss, client_id: id, scope: d.scopes.join(" "), iat: naa, exp: naa + OIDC_TOKEN_SEK, typ: "at", jti: tilfeldig(16, "abcdefghijklmnopqrstuvwxyz0123456789") });
+  return json({ access_token, id_token, token_type: "Bearer", expires_in: OIDC_TOKEN_SEK, scope: d.scopes.join(" ") }, 200, { "cache-control": "no-store", pragma: "no-cache" });
+}
+
+/** Tilkoblede apper på /konto: klientene brukeren har laget (for egne tjenester) og appene brukeren har godkjent. */
+async function apperApi(req, env, epost, del, b) {
+  const reg = registerStub(env), m = req.method;
+  const lesKlienter = async () => (await (await intern(reg, "/oidc/klienter", { eier: epost })).json()).klienter;
+  const rens = (x) => ({ id: x.id, navn: x.navn, redirects: x.redirects, opprettet: x.opprettet });
+  const sjekk = (navn, redirects) => {
+    if (!String(navn || "").trim()) return "appen må ha et navn";
+    if (!Array.isArray(redirects) || !redirects.length || redirects.length > 10) return "oppgi 1–10 redirect-URI-er";
+    const feilaktig = redirects.find((r) => !gyldigRedirect(r));
+    return feilaktig ? "ugyldig redirect-URI: " + feilaktig + " (https, eller http til en lokal adresse)" : "";
+  };
+  if (del === "/apper" && m === "GET") {
+    const samtykker = (await (await intern(reg, "/oidc/samtykker", { epost })).json()).samtykker;
+    return json({ klienter: (await lesKlienter()).map(rens), samtykker });
+  }
+  if (del === "/apper" && m === "POST") {
+    const f = sjekk(b.navn, b.redirects); if (f) return feil(400, f);
+    if ((await lesKlienter()).length >= OIDC_MAKS_KLIENTER) return feil(409, "du har nådd grensen på " + OIDC_MAKS_KLIENTER + " apper");
+    const hemmelighet = "skh_" + tilfeldig(40, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
+    const k = { id: "skjold_" + tilfeldig(16, "abcdefghijklmnopqrstuvwxyz0123456789"), navn: String(b.navn).trim().slice(0, 60), eier: epost,
+      redirects: b.redirects.map(String), hemmelighet: await sha256hex(hemmelighet), opprettet: Math.floor(Date.now() / 1000) };
+    await intern(reg, "/oidc/klient-lagre", { klient: k });
+    await logg(env, "oidc_app_ny", epost, { tekst: k.navn });
+    return json({ klient: rens(k), hemmelighet }, 201);
+  }
+  const mm = /^\/apper\/(skjold_[a-z0-9]+)(\/ny-hemmelighet)?$/.exec(del);
+  if (mm) {
+    const k = (await lesKlienter()).find((x) => x.id === mm[1]);
+    if (!k) return feil(404, "ukjent app");
+    if (mm[2] && m === "POST") {
+      const hemmelighet = "skh_" + tilfeldig(40, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
+      await intern(reg, "/oidc/klient-lagre", { klient: { ...k, hemmelighet: await sha256hex(hemmelighet) } });
+      await logg(env, "oidc_app_hemmelighet", epost, { tekst: k.navn });
+      return json({ klient: rens(k), hemmelighet });
+    }
+    if (!mm[2] && m === "PATCH") {
+      const navn = b.navn ?? k.navn, redirects = b.redirects ?? k.redirects;
+      const f = sjekk(navn, redirects); if (f) return feil(400, f);
+      const ny = { ...k, navn: String(navn).trim().slice(0, 60), redirects: redirects.map(String) };
+      await intern(reg, "/oidc/klient-lagre", { klient: ny });
+      return json({ klient: rens(ny) });
+    }
+    if (!mm[2] && m === "DELETE") {
+      await intern(reg, "/oidc/klient-slett", { id: k.id });
+      await logg(env, "oidc_app_slettet", epost, { tekst: k.navn });
+      return json({ ok: true });
+    }
+  }
+  const ms = /^\/apper\/samtykke\/(skjold_[a-z0-9]+)$/.exec(del);
+  if (ms && m === "DELETE") {
+    await intern(reg, "/oidc/samtykke-sett", { epost, klient: ms[1], ja: false });
+    await logg(env, "oidc_tilgang_fjernet", epost, { tekst: ms[1] });
+    return json({ ok: true });
+  }
+  return feil(404, "finnes ikke");
+}
+
+/** Registeret: nøkkelen, klientene, engangskodene og samtykkene. */
+async function oidcRegister(st, sti, b) {
+  const naa = Math.floor(Date.now() / 1000);
+  if (sti === "/oidc/noekkel") {
+    let n = await st.get("oidc-noekkel");
+    if (!n) {
+      const par = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+      const kid = "sk" + tilfeldig(10, "abcdefghijklmnopqrstuvwxyz0123456789");
+      const priv = await crypto.subtle.exportKey("jwk", par.privateKey), p = await crypto.subtle.exportKey("jwk", par.publicKey);
+      n = { kid, priv, pub: { kty: p.kty, crv: p.crv, x: p.x, y: p.y, kid, use: "sig", alg: "ES256" } };
+      await st.put("oidc-noekkel", n);
+    }
+    return json(n);
+  }
+  if (sti === "/oidc/klient-hent") return json({ klient: (await st.get("oc:" + String(b.id || ""))) || null });
+  if (sti === "/oidc/klienter") return json({ klienter: [...(await st.list({ prefix: "oc:" })).values()].filter((k) => k.eier === b.eier).sort((a, x) => a.opprettet - x.opprettet) });
+  if (sti === "/oidc/klient-lagre") { await st.put("oc:" + b.klient.id, b.klient); return json({ ok: true }); }
+  if (sti === "/oidc/klient-slett") {
+    await st.delete("oc:" + b.id);
+    for (const [k, v] of await st.list({ prefix: "oidc-samtykke:" })) if (v.klient === b.id) await st.delete(k);
+    return json({ ok: true });
+  }
+  if (sti === "/oidc/kode-ny") {
+    await st.put("oa:" + b.kode, b.data);
+    for (const [k, v] of await st.list({ prefix: "oa:", limit: 200 })) if (v.exp < naa) await st.delete(k);   // rydd opp
+    return json({ ok: true });
+  }
+  if (sti === "/oidc/kode-bruk") {
+    const k = "oa:" + String(b.kode || "");
+    const d = (await st.get(k)) || null;
+    if (d) await st.delete(k);   // engangs
+    return json({ data: d });
+  }
+  const sk = "oidc-samtykke:" + String(b.epost || "") + "|" + String(b.klient || "");
+  if (sti === "/oidc/samtykke") return json({ ja: !!(await st.get(sk)) });
+  if (sti === "/oidc/samtykke-sett") {
+    if (b.ja) await st.put(sk, { epost: b.epost, klient: b.klient, scopes: b.scopes || [], t: naa }); else await st.delete(sk);
+    return json({ ok: true });
+  }
+  if (sti === "/oidc/samtykker") {
+    const ut = [];
+    for (const [, v] of await st.list({ prefix: "oidc-samtykke:" + String(b.epost || "") + "|" })) {
+      const k = await st.get("oc:" + v.klient);
+      ut.push({ klient: v.klient, navn: k ? k.navn : "Slettet app", t: v.t, scopes: v.scopes, vert: k && k.redirects[0] ? new URL(k.redirects[0]).host : "" });
+    }
+    return json({ samtykker: ut });
+  }
+  if (sti === "/oidc/sub-sett") { await st.put("oidc-sub:" + b.sub, b.epost); return json({ ok: true }); }
+  if (sti === "/oidc/sub-hent") return json({ epost: (await st.get("oidc-sub:" + String(b.sub || ""))) || "" });
+  return null;
+}
+
+// ---------- Skjold Cloud: koble en server med kode (som innlogging på TV, RFC 8628-stil) ----------
+// Serveren (f.eks. Skjold Media) ber om en kode (/api/cloud/pair/start) og viser den med QR. Brukeren godkjenner på
+// /koble. Da lages innloggingsappen (OIDC-klient), flisen i Skjold Cloud og serverens egen nøkkel, og serveren henter
+// alt med /api/cloud/pair/poll – ingen kopiering. Etterpå holder serveren adressene oppdatert (PUT /api/cloud/servers/<id>).
+// /api/cloud/* kalles uten nettleser og må slippes forbi Access; /koble ligger bak Access som resten.
+const KOBLE_SEK = 600, KOBLE_INTERVALL = 3, KOBLE_MAKS_PER_TIME = 20;
+const SERVERTYPER = { "skjold-media": { navn: "Skjold Media", type: "medier" }, "skjold-musikk": { navn: "Skjold Musikk", type: "musikk" },
+  "skjold-skriv": { navn: "Skjold Skriv", type: "dokumenter" }, "skjold-notat": { navn: "Skjold Notat", type: "dokumenter" } };
+const gyldigUrl = (u) => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) && !x.username && !x.password; } catch { return false; } };
+
+/** Rens det serveren melder om seg selv (start og oppdatering). Gir feiltekst eller verdiene. */
+function serverInfo(b) {
+  const kind = String(b.kind || "").toLowerCase();
+  if (!/^[a-z0-9-]{2,30}$/.test(kind)) return { feil: "kind mangler eller er ugyldig" };
+  const name = String(b.name || SERVERTYPER[kind]?.navn || kind).trim().slice(0, 60);
+  const version = String(b.version || "").slice(0, 30);
+  const urls = b.urls || {};
+  const remote = urls.remote ? String(urls.remote) : "";
+  if (remote && !gyldigUrl(remote)) return { feil: "ugyldig urls.remote" };
+  const local = (Array.isArray(urls.local) ? urls.local : []).map(String).slice(0, 5);
+  if (local.some((u) => !gyldigUrl(u))) return { feil: "ugyldig adresse i urls.local" };
+  const redirects = (Array.isArray(b.redirect_uris) ? b.redirect_uris : []).map(String).slice(0, 10);
+  const ugyldig = redirects.find((r) => !gyldigRedirect(r));
+  if (ugyldig) return { feil: "ugyldig redirect_uri: " + ugyldig };
+  const port = b.port === undefined || b.port === null || b.port === "" ? 7979 : Number(b.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return { feil: "ugyldig port" };
+  return { kind, name, version, urls: { remote, local }, redirect_uris: redirects, port };
+}
+
+/** Flisen i Skjold Cloud for en koblet server (id = server_id). Legg til/oppdater, eller fjern med fjern=true. */
+async function cloudFlis(env, epost, srv, fjern = false, deltAv = "") {
+  const k = kontoStub(env, epost);
+  const liste = (await (await intern(k, "/konto/tjenester", {})).json()).tjenester || [];
+  const uten = liste.filter((t) => t.id !== srv.id);
+  if (!fjern) {
+    const gml = liste.find((t) => t.id === srv.id);
+    const url = srv.urls.remote || srv.urls.local[0] || "";
+    if (url) uten.splice(gml ? liste.indexOf(gml) : uten.length, 0, { id: srv.id, navn: srv.name, url, type: SERVERTYPER[srv.kind]?.type || "annet",
+      notat: [SERVERTYPER[srv.kind]?.navn || srv.kind, srv.version].filter(Boolean).join(" ") + (srv.urls.remote && srv.urls.local[0] ? " · hjemme: " + new URL(srv.urls.local[0]).host : ""),
+      sted: gml ? gml.sted : "", server: true, ...(deltAv ? { deltAv } : {}) });
+  }
+  await intern(k, "/konto/tjenester-sett", { tjenester: uten.slice(0, 80) });
+}
+
+async function cloudApi(req, env, url) {
+  const p = url.pathname, reg = registerStub(env), iss = utsteder(env, url);
+  const svar = (data, status = 200) => json(data, status, { "cache-control": "no-store" });
+  if (p === "/api/cloud/pair/start" && req.method === "POST") {
+    const ip = await sha256hex("skjold-ip:" + (req.headers.get("cf-connecting-ip") || "lokal"));
+    const rl = await (await intern(reg, "/cloud/tell", { nokkel: "kp|" + ip, maks: KOBLE_MAKS_PER_TIME })).json();
+    if (!rl.ok) return svar({ error: "slow_down", error_description: "for mange forsøk – prøv igjen om en time" }, 429);
+    const info = serverInfo(await lesJson(req));
+    if (info.feil) return svar({ error: "invalid_request", error_description: info.feil }, 400);
+    const device_code = tilfeldig(40, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
+    const kode = tilfeldig(4, KODE_TEGN) + "-" + tilfeldig(4, KODE_TEGN);
+    const naa = Math.floor(Date.now() / 1000);
+    await intern(reg, "/cloud/kobling-ny", { device_code, kode, data: { ...info, status: "venter", exp: naa + KOBLE_SEK, laget: naa, poll: 0,
+      ip: req.headers.get("cf-connecting-ip") || "", land: (req.cf && req.cf.country) || "", by: (req.cf && req.cf.city) || "" } });
+    return svar({ device_code, user_code: kode, verification_uri: iss + "/koble", verification_uri_complete: iss + "/koble?kode=" + kode, expires_in: KOBLE_SEK, interval: KOBLE_INTERVALL });
+  }
+  if (p === "/api/cloud/pair/poll" && req.method === "POST") {
+    const b = await lesJson(req);
+    const r = await (await intern(reg, "/cloud/kobling-poll", { device_code: String(b.device_code || ""), intervall: KOBLE_INTERVALL })).json();
+    if (r.svar) return svar(r.svar, 200);
+    const status = r.error === "authorization_pending" ? 428 : r.error === "slow_down" ? 429 : 400;
+    return svar({ error: r.error }, status);
+  }
+  const m = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)(\/remote|\/members)?$/.exec(p);
+  if (m) {
+    const basic = /^Basic\s+(.+)$/i.exec(req.headers.get("authorization") || "");
+    let id = "", hemmelighet = "";
+    try { [id, hemmelighet] = basic ? atob(basic[1].trim()).split(":") : []; } catch { /* ugyldig */ }
+    const srv = (await (await intern(reg, "/cloud/server-hent", { id: m[1] })).json()).server;
+    if (!srv || id !== m[1] || !hemmelighet || !likTid(await sha256hex(hemmelighet), srv.hemmelighet)) {
+      return new Response(JSON.stringify({ error: "invalid_client" }), { status: 401, headers: { "content-type": "application/json", "www-authenticate": 'Basic realm="Skjold Cloud"' } });
+    }
+    if (m[2] === "/members") {   // brukerne som skal ha tilgang: eieren og dem eieren har delt med
+      if (req.method !== "GET") return svar({ error: "method_not_allowed" }, 405);
+      return svar(await medlemsliste(env, srv, iss));
+    }
+    if (m[2]) {   // fjerntilgang: på/av/bytt navn (bare når eieren er administrator)
+      if (req.method !== "PUT") return svar({ error: "method_not_allowed" }, 405);
+      const b = await lesJson(req);
+      if (b.enabled) {
+        if (!tunnelPa(env)) return svar({ error: "unavailable", error_description: "fjerntilgang er ikke satt opp i Skjold Cloud" }, 503);
+        if (!(await kontoRolle(env, srv.eier)).valhalla) return svar({ error: "forbidden", error_description: "fjerntilgang er bare for administratorer" }, 403);
+        const navn = String(b.name || srv.remote?.navn || navnForslag(srv.name)).toLowerCase();
+        if (srv.remote && srv.remote.enabled && srv.remote.navn === navn) {
+          const token = await cf(env, "GET", "/accounts/" + env.CF_ACCOUNT_ID + "/cfd_tunnel/" + srv.remote.tunnel_id + "/token");
+          return svar(remoteSvar(srv.remote, token));
+        }
+        let token;
+        try { token = await fjerntilgangPa(env, reg, srv, navn); } catch (e) { return svar({ error: "remote_failed", error_description: String(e.message || e) }, 400); }
+        await intern(reg, "/cloud/server-lagre", { server: srv });
+        await alleFliser(env, srv);
+        await logg(env, "cloud_fjerntilgang_pa", srv.eier, { tekst: srv.name + " → " + srv.remote.hostname });
+        return svar(remoteSvar(srv.remote, token));
+      }
+      await fjerntilgangAv(env, reg, srv);
+      await intern(reg, "/cloud/server-lagre", { server: srv });
+      await alleFliser(env, srv);
+      await logg(env, "cloud_fjerntilgang_av", srv.eier, { tekst: srv.name });
+      return svar(remoteSvar(srv.remote));
+    }
+    if (req.method === "PUT") {
+      const info = serverInfo({ kind: srv.kind, ...(await lesJson(req)) });
+      if (info.feil) return svar({ error: "invalid_request", error_description: info.feil }, 400);
+      // med fjerntilgang er tunneladressen den eksterne, og den må stå blant redirect-URI-ene
+      const urls = srv.remote && srv.remote.enabled ? { ...info.urls, remote: srv.remote.url } : info.urls;
+      if (srv.remote && srv.remote.enabled && info.redirect_uris.length && !info.redirect_uris.includes(callback(srv.remote.url))) info.redirect_uris.unshift(callback(srv.remote.url));
+      const ny = { ...srv, name: info.name, version: info.version, urls, port: info.port, sist: Math.floor(Date.now() / 1000) };
+      await intern(reg, "/cloud/server-lagre", { server: ny });
+      const k = (await (await intern(reg, "/oidc/klient-hent", { id: srv.client_id })).json()).klient;
+      if (k && info.redirect_uris.length) await intern(reg, "/oidc/klient-lagre", { klient: { ...k, navn: info.name, redirects: info.redirect_uris } });
+      await alleFliser(env, ny);
+      return svar({ ok: true, server_id: srv.id });
+    }
+    if (req.method === "DELETE") {
+      await fjerntilgangAv(env, reg, srv);
+      await intern(reg, "/cloud/server-slett", { id: srv.id });
+      if (srv.client_id) await intern(reg, "/oidc/klient-slett", { id: srv.client_id });
+      await alleFliser(env, srv, true);
+      await logg(env, "cloud_server_fjernet", srv.eier, { tekst: srv.name });
+      return svar({ ok: true });
+    }
+    return svar({ error: "method_not_allowed" }, 405);
+  }
+  return feil(404, "finnes ikke");
+}
+
+/** /koble: skriv inn eller bekreft koden fra serveren, og koble den til kontoen. */
+async function kobleSide(req, env, url) {
+  const reg = registerStub(env), iss = utsteder(env, url);
+  const q = req.method === "POST" ? new URLSearchParams(await req.text()) : url.searchParams;
+  const epost = await bruker(req, env);
+  if (!epost) return feilside("Logg inn på Skjold-hjem først, og prøv igjen.", 401);
+  const rolle = await kontoRolle(env, epost);
+  if (rolle.sperret) return feilside("Skjold-kontoen er sperret. Kontakt Skjold Lab.", 403);
+  const okt = await hentOkt(req, env, epost, rolle);
+  const medOkt = (r) => { if (okt.cookie) r.headers.append("set-cookie", okt.cookie); return r; };
+  const kode = String(q.get("kode") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^(.{4})(.{4})$/, "$1-$2");
+  if (!okt.bekreftet) {
+    const neste = "/koble" + (kode ? "?kode=" + encodeURIComponent(kode) : "");
+    return medOkt(html(side("Bekreft at det er deg", `<span class="m">SKJOLD CLOUD</span><h1>Bekreft at det er deg</h1><p>Kontoen din har totrinnsbekreftelse. Bekreft først, så kobler du til serveren.</p><a class="b" href="/konto/?neste=${encodeURIComponent(neste)}">Bekreft</a>`)));
+  }
+  const skjemaKode = (melding = "") => medOkt(html(side("Koble til Skjold Cloud", `<span class="m">SKJOLD CLOUD</span><h1>Koble til en server</h1>
+<p>Skriv inn koden som vises på serveren (for eksempel i Skjold Media under Innstillinger).</p>${melding ? `<p style="color:#e8564a">${esc(melding)}</p>` : ""}
+<form method="get" action="/koble" class="r" style="flex-direction:column"><input name="kode" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX" maxlength="9" style="height:52px;border-radius:14px;border:1px solid #2e2e30;background:#101011;color:#f2f2ee;font:600 22px 'IBM Plex Mono',monospace;letter-spacing:.16em;text-align:center"><button class="g">Fortsett</button></form>`)));
+  if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(kode)) return skjemaKode(q.get("kode") ? "Koden har åtte tegn, for eksempel ABCD-EFGH." : "");
+  const k = (await (await intern(reg, "/cloud/kobling-kode", { kode })).json());
+  const naa = Math.floor(Date.now() / 1000);
+  if (!k.data || k.data.exp < naa) return skjemaKode("Koden er ukjent eller utløpt. Be serveren om en ny kode.");
+  if (k.data.status !== "venter") return skjemaKode("Denne koden er allerede brukt.");
+  const d = k.data, csrf = await oktSign(env, "koble|" + epost + "|" + kode + "|" + okt.sid);
+  const kanTunnel = tunnelPa(env) && rolle.valhalla && d.kind === "skjold-media";
+  if (req.method === "POST") {
+    const opphav = req.headers.get("origin");
+    if ((opphav && opphav !== url.origin) || !likTid(q.get("csrf") || "", csrf)) return feilside("Skjemaet var utløpt. Prøv igjen.", 403);
+    if (q.get("svar") !== "ja") {
+      await intern(reg, "/cloud/kobling-sett", { device_code: k.device_code, data: { ...d, status: "avvist" } });
+      await logg(env, "cloud_kobling_avvist", epost, { tekst: d.name });
+      return medOkt(html(side("Avvist", `<span class="m">SKJOLD CLOUD</span><h1>Avvist</h1><p>«${esc(d.name)}» ble ikke koblet til kontoen din.</p><a class="b" href="/cloud">Til Skjold Cloud</a>`)));
+    }
+    // Godkjent: serverens nøkkel, innloggingsappen og flisen i Skjold Cloud
+    const server_secret = "sks_" + tilfeldig(40, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
+    const srv = { id: "srv_" + tilfeldig(16, "abcdefghijklmnopqrstuvwxyz0123456789"), eier: epost, kind: d.kind, name: d.name, version: d.version, urls: d.urls,
+      hemmelighet: await sha256hex(server_secret), laget: naa, sist: naa, client_id: "", port: d.port || 7979, remote: { enabled: false } };
+    let oidcSvar = null;
+    if (d.redirect_uris.length) {
+      const client_secret = "skh_" + tilfeldig(40, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
+      const klient = { id: "skjold_" + tilfeldig(16, "abcdefghijklmnopqrstuvwxyz0123456789"), navn: d.name, eier: epost, redirects: d.redirect_uris,
+        hemmelighet: await sha256hex(client_secret), opprettet: naa, server: srv.id };
+      await intern(reg, "/oidc/klient-lagre", { klient });
+      await intern(reg, "/oidc/samtykke-sett", { epost, klient: klient.id, ja: true, scopes: ["openid", "profile", "email"] });
+      srv.client_id = klient.id;
+      oidcSvar = { issuer: iss, client_id: klient.id, client_secret };
+    }
+    // Fjerntilgang (administratorer): tunnel og media-<navn>.<sone>. Feiler den, kobles serveren likevel – uten tunnel.
+    let tunnelToken = null;
+    if (kanTunnel && q.get("fjern") === "1") {
+      try { tunnelToken = await fjerntilgangPa(env, reg, srv, String(q.get("navn") || navnForslag(d.name)).toLowerCase().trim()); }
+      catch (e) { srv.remote = { enabled: false, feil: String(e.message || e) }; }
+    }
+    await intern(reg, "/cloud/server-lagre", { server: srv });
+    await cloudFlis(env, epost, srv);
+    const sub = await oidcSub(env, epost);
+    await intern(reg, "/oidc/sub-sett", { sub, epost });
+    const konto = await oidcClaims(env, epost, sub, iss, ["profile", "email"]);
+    await intern(reg, "/cloud/kobling-sett", { device_code: k.device_code, data: { ...d, status: "godkjent",
+      svar: { server_id: srv.id, server_secret, oidc: oidcSvar, account: { sub, email: konto.email, name: konto.name, picture: konto.picture || null }, remote: remoteSvar(srv.remote, tunnelToken) } } });
+    await logg(env, "cloud_server_koblet", epost, { ...kilde(req), tekst: d.name });
+    const tunnelTekst = srv.remote.enabled ? ` Den blir nådd på <b style="color:#f2f2ee">${esc(srv.remote.hostname)}</b> om et minutt.` : srv.remote.feil ? ` Fjerntilgang ble ikke slått på: ${esc(srv.remote.feil)}` : "";
+    return medOkt(html(side("Koblet til", `<span class="m">SKJOLD CLOUD</span><h1>«${esc(d.name)}» er koblet til</h1><p>Serveren fyller inn resten selv om noen sekunder.${oidcSvar ? " Du kan logge inn på den med Skjold-kontoen." : ""}${tunnelTekst}</p><a class="b" href="/cloud">Til Skjold Cloud</a>`)));
+  }
+  const adr = [d.urls.remote, ...d.urls.local].filter(Boolean).map((u) => `<li>${esc(u)}</li>`).join("");
+  const fra = [d.by, d.land].filter(Boolean).join(", ") || d.ip;
+  return medOkt(html(side("Koble til Skjold Cloud", `<span class="m">SKJOLD CLOUD · ${esc(kode)}</span><h1>Koble «${esc(d.name)}» til kontoen din?</h1>
+<p>${esc(SERVERTYPER[d.kind]?.navn || d.kind)}${d.version ? " " + esc(d.version) : ""}${fra ? " · ba om koden fra " + esc(fra) : ""}</p>${adr ? `<ul>${adr}</ul>` : ""}
+<small>Serveren får en egen nøkkel${d.redirect_uris.length ? ", du kan logge inn på den med Skjold-kontoen," : ""} og vises i Skjold Cloud. Den får ikke tilgang til hjemmene eller enhetene dine. Koble bare til servere du kjenner.</small>
+${kanTunnel ? `<label style="display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:14px;background:#101011;border:1px solid #2e2e30"><span style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="fjern" value="1" checked form="koble" style="width:18px;height:18px;accent-color:#f0c46a"><b>Slå på fjerntilgang</b></span>
+<small>Skjold Cloud lager en sikker tunnel, så serveren nås utenfor hjemmet uten å åpne porter.</small>
+<span style="display:flex;align-items:center;gap:4px;font:13px 'IBM Plex Mono',monospace;color:#a9a9a3">https://media-<input name="navn" form="koble" value="${esc(navnForslag(d.name))}" maxlength="30" pattern="[a-z0-9-]{3,30}" style="width:9.5em;height:32px;border-radius:8px;border:1px solid #2e2e30;background:#0b0b0c;color:#f2f2ee;font:inherit;padding:0 8px">.${esc(tunnelSone(env))}</span></label>` : ""}
+<form id="koble" method="post" action="/koble" class="r"><input type="hidden" name="kode" value="${esc(kode)}"><input type="hidden" name="csrf" value="${esc(csrf)}"><button name="svar" value="nei">Avvis</button><button class="g" name="svar" value="ja">Koble til</button></form>`)));
+}
+
+/** Registeret: koblingene (kode ↔ device_code), serverne og tellere. */
+async function cloudRegister(st, sti, b) {
+  const naa = Math.floor(Date.now() / 1000);
+  if (sti === "/cloud/tell") {
+    const k = "rl:" + b.nokkel + "|" + Math.floor(naa / 3600), n = ((await st.get(k)) || 0) + 1;
+    await st.put(k, n);
+    return json({ ok: n <= b.maks });
+  }
+  if (sti === "/cloud/kobling-ny") {
+    await st.put("cp:" + b.device_code, { ...b.data, kode: b.kode });
+    await st.put("cu:" + b.kode, b.device_code);
+    for (const [k, v] of await st.list({ prefix: "cp:", limit: 200 })) if (v.exp < naa - 600) { await st.delete(k); await st.delete("cu:" + v.kode); }
+    return json({ ok: true });
+  }
+  if (sti === "/cloud/kobling-kode") {
+    const device_code = await st.get("cu:" + String(b.kode || ""));
+    return json({ device_code: device_code || null, data: device_code ? (await st.get("cp:" + device_code)) || null : null });
+  }
+  if (sti === "/cloud/kobling-sett") { await st.put("cp:" + b.device_code, b.data); return json({ ok: true }); }
+  if (sti === "/cloud/kobling-poll") {
+    const k = "cp:" + String(b.device_code || ""), d = await st.get(k);
+    if (!d) return json({ error: "expired_token" });
+    if (d.exp < naa && d.status !== "godkjent") { await st.delete(k); await st.delete("cu:" + d.kode); return json({ error: "expired_token" }); }
+    if (d.status === "avvist") { await st.delete(k); await st.delete("cu:" + d.kode); return json({ error: "access_denied" }); }
+    if (d.status === "godkjent") { await st.delete(k); await st.delete("cu:" + d.kode); return json({ svar: d.svar }); }   // én gang
+    const sen = Date.now() - (d.poll || 0) < (b.intervall - 0.5) * 1000;
+    await st.put(k, { ...d, poll: Date.now() });
+    return json({ error: sen ? "slow_down" : "authorization_pending" });
+  }
+  if (sti === "/cloud/tunnelnavn") {   // reserver navnet for serveren (unikt)
+    const k = "tn:" + b.navn, hvem = await st.get(k);
+    if (hvem && hvem !== b.server) return json({ ok: false });
+    await st.put(k, b.server);
+    return json({ ok: true });
+  }
+  if (sti === "/cloud/tunnelnavn-fri") { if ((await st.get("tn:" + b.navn)) === b.server) await st.delete("tn:" + b.navn); return json({ ok: true }); }
+  if (sti === "/cloud/servere") return json({ servere: [...(await st.list({ prefix: "sv:" })).values()].filter((x) => x.eier === b.eier).sort((a, x) => a.laget - x.laget) });
+  if (sti === "/cloud/server-hent") return json({ server: (await st.get("sv:" + String(b.id || ""))) || null });
+  if (sti === "/cloud/server-lagre") { await st.put("sv:" + b.server.id, b.server); return json({ ok: true }); }
+  if (sti === "/cloud/server-slett") { await st.delete("sv:" + b.id); return json({ ok: true }); }
+  return null;
+}
+
+// ---------- Skjold Cloud: automatisk fjerntilgang (Cloudflare Tunnel + media-<navn>.<sone>) ----------
+// Bare for tjenesteeieren og Valhalla-administratorer. Krever CF_API_TOKEN (Account › Cloudflare Tunnel: Edit og
+// Zone › DNS: Edit) og CF_ACCOUNT_ID; sonen er MEDIA_TUNNEL_ZONE (standard skjold-lab.com). Serveren kjører cloudflared
+// med tokenet og blir nådd på https://media-<navn>.<sone> (første nivå, så Universal SSL dekker det).
+const RESERVERT = new Set(["www", "hjem", "api", "admin", "mail", "cloud", "konto", "valhalla", "flasher", "skjold", "media", "musikk", "status",
+  "docs", "app", "apps", "dev", "test", "ftp", "smtp", "imap", "ns1", "ns2", "login", "auth", "id", "support", "lab", "styring"]);
+const tunnelPa = (env) => !!(env.CF_API_TOKEN && env.CF_ACCOUNT_ID);
+const tunnelSone = (env) => String(env.MEDIA_TUNNEL_ZONE || "skjold-lab.com").toLowerCase();
+const tunnelVert = (env, navn) => "media-" + navn + "." + tunnelSone(env);
+/** Forslag til navn ut fra servernavnet: små bokstaver, a–z, 0–9 og bindestrek. */
+const navnForslag = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/æ/g, "ae").replace(/ø/g, "o").replace(/å/g, "a")
+  .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "server";
+const gyldigTunnelnavn = (n) => /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/.test(n) && !n.includes("--") && !RESERVERT.has(n);
+
+async function cf(env, metode, sti, kropp) {
+  const r = await fetch("https://api.cloudflare.com/client/v4" + sti, { method: metode,
+    headers: { authorization: "Bearer " + env.CF_API_TOKEN, ...(kropp ? { "content-type": "application/json" } : {}) }, body: kropp ? JSON.stringify(kropp) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.success === false) throw new Error("Cloudflare: " + ((j.errors || []).map((e) => e.message).join(", ") || "HTTP " + r.status));
+  return j.result;
+}
+let CF_SONE = null;
+async function cfSone(env) {
+  if (CF_SONE && CF_SONE.navn === tunnelSone(env)) return CF_SONE.id;
+  const z = await cf(env, "GET", "/zones?name=" + encodeURIComponent(tunnelSone(env)));
+  if (!z || !z[0]) throw new Error("fant ikke sonen " + tunnelSone(env) + " i Cloudflare-kontoen");
+  CF_SONE = { navn: tunnelSone(env), id: z[0].id };
+  return CF_SONE.id;
+}
+/** Lag tunnel, ingress, DNS og hent token. Gir remote-objektet (med token) til serveren. */
+async function tunnelLag(env, srv, navn, port) {
+  const acct = "/accounts/" + env.CF_ACCOUNT_ID, vert = tunnelVert(env, navn);
+  const t = await cf(env, "POST", acct + "/cfd_tunnel", { name: "skjold-media-" + srv.id, config_src: "cloudflare" });
+  try {
+    await cf(env, "PUT", acct + "/cfd_tunnel/" + t.id + "/configurations", { config: { ingress: [{ hostname: vert, service: "http://127.0.0.1:" + port }, { service: "http_status:404" }] } });
+    const dns = await cf(env, "POST", "/zones/" + (await cfSone(env)) + "/dns_records", { type: "CNAME", name: vert, content: t.id + ".cfargotunnel.com", proxied: true,
+      comment: "Skjold Cloud: " + srv.name + " (" + srv.id + ", " + srv.eier + ")" });
+    const token = await cf(env, "GET", acct + "/cfd_tunnel/" + t.id + "/token");
+    return { lagret: { enabled: true, navn, hostname: vert, url: "https://" + vert, tunnel_id: t.id, dns_id: dns.id, port }, token };
+  } catch (e) {
+    await cf(env, "DELETE", acct + "/cfd_tunnel/" + t.id + "?cascade=true").catch(() => {});
+    throw e;
+  }
+}
+async function tunnelSlett(env, r) {
+  if (!r || !r.tunnel_id || !tunnelPa(env)) return;
+  if (r.dns_id) await cf(env, "DELETE", "/zones/" + (await cfSone(env)) + "/dns_records/" + r.dns_id).catch((e) => console.log("DNS", String(e)));
+  await cf(env, "DELETE", "/accounts/" + env.CF_ACCOUNT_ID + "/cfd_tunnel/" + r.tunnel_id + "?cascade=true").catch((e) => console.log("tunnel", String(e)));
+}
+const remoteSvar = (r, token) => (r && r.enabled ? { enabled: true, hostname: r.hostname, url: r.url, tunnel_id: r.tunnel_id, tunnel_token: token || null } : { enabled: false, ...(r && r.feil ? { error: r.feil } : {}) });
+const callback = (url) => url.replace(/\/+$/, "") + "/api/auth/skjold/callback";
+
+/** Slå på (eller bytt navn) for en server: tunnel + DNS, adressen i /cloud og redirect-URI-en på innloggingsappen. */
+async function fjerntilgangPa(env, reg, srv, navn) {
+  if (!gyldigTunnelnavn(navn)) throw new Error("navnet må være 3–30 tegn (a–z, 0–9, bindestrek) og ikke reservert");
+  const opptatt = (await (await intern(reg, "/cloud/tunnelnavn", { navn, server: srv.id })).json());
+  if (!opptatt.ok) throw new Error("navnet «" + navn + "» er opptatt");
+  const gml = srv.remote && srv.remote.enabled ? srv.remote : null;
+  let ny;
+  try { ny = await tunnelLag(env, srv, navn, srv.port || 7979); }
+  catch (e) { await intern(reg, "/cloud/tunnelnavn-fri", { navn, server: srv.id }); throw e; }
+  if (gml) { await tunnelSlett(env, gml); if (gml.navn !== navn) await intern(reg, "/cloud/tunnelnavn-fri", { navn: gml.navn, server: srv.id }); }
+  srv.remote = ny.lagret;
+  srv.urls = { ...srv.urls, remote: ny.lagret.url };
+  if (srv.client_id) {
+    const k = (await (await intern(reg, "/oidc/klient-hent", { id: srv.client_id })).json()).klient;
+    if (k) {
+      const redirects = [callback(ny.lagret.url), ...k.redirects.filter((r) => !gml || !r.startsWith(gml.url))].filter((r, i, a) => a.indexOf(r) === i).slice(0, 10);
+      await intern(reg, "/oidc/klient-lagre", { klient: { ...k, redirects } });
+    }
+  }
+  return ny.token;
+}
+async function fjerntilgangAv(env, reg, srv) {
+  const r = srv.remote;
+  if (r && r.enabled) {
+    await tunnelSlett(env, r);
+    await intern(reg, "/cloud/tunnelnavn-fri", { navn: r.navn, server: srv.id });
+    if (srv.urls.remote === r.url) srv.urls = { ...srv.urls, remote: "" };
+    if (srv.client_id) {
+      const k = (await (await intern(reg, "/oidc/klient-hent", { id: srv.client_id })).json()).klient;
+      if (k) { const red = k.redirects.filter((x) => !x.startsWith(r.url)); if (red.length) await intern(reg, "/oidc/klient-lagre", { klient: { ...k, redirects: red } }); }
+    }
+  }
+  srv.remote = { enabled: false };
+}
+
+
+// ---------- Skjold Cloud: hvem en server er delt med (brukere og profilbilder til Skjold Media) ----------
+const medlemmer = (srv) => [{ epost: srv.eier, rolle: "owner", lagtTil: srv.laget }, ...(srv.medlemmer || [])];
+/** Flisen hos eieren og alle medlemmene (medlemmene får «Delt av …»). */
+async function alleFliser(env, srv, fjern = false) {
+  for (const x of medlemmer(srv)) await cloudFlis(env, x.epost, srv, fjern, x.rolle === "owner" ? "" : srv.eier);
+}
+/** Medlemslisten serveren synker brukerne fra: sub, navn, e-post, profilbilde (offentlig lenke med versjon) og rolle. */
+async function medlemsliste(env, srv, iss) {
+  const reg = registerStub(env), ut = [];
+  for (const x of medlemmer(srv)) {
+    const sub = await oidcSub(env, x.epost);
+    await intern(reg, "/oidc/sub-sett", { sub, epost: x.epost });
+    const c = await oidcClaims(env, x.epost, sub, iss, ["profile", "email"]);
+    ut.push({ sub, name: c.name, email: x.epost, picture: c.picture || null, role: x.rolle, added_at: new Date((x.lagtTil || srv.laget) * 1000).toISOString() });
+  }
+  return ut;
+}
+/** /api/hjem/konto/servere: eierens koblede servere og deling. */
+async function servereApi(req, env, epost, del, b) {
+  const reg = registerStub(env), m = req.method;
+  const mine = async () => (await (await intern(reg, "/cloud/servere", { eier: epost })).json()).servere;
+  const vis = async (srv) => ({ id: srv.id, name: srv.name, kind: srv.kind, version: srv.version, urls: srv.urls, remote: srv.remote && srv.remote.enabled ? { hostname: srv.remote.hostname, url: srv.remote.url } : null,
+    sist: srv.sist, laget: srv.laget, medlemmer: await Promise.all(medlemmer(srv).map(async (x) => {
+      const info = await (await intern(kontoStub(env, x.epost), "/konto/info", { epost: x.epost })).json();
+      return { epost: x.epost, navn: info.navn || "", bilde: info.bilde ? "ja" : "", rolle: x.rolle, lagtTil: x.lagtTil || srv.laget };
+    })) });
+  if (del === "/servere" && m === "GET") return json({ servere: await Promise.all((await mine()).map(vis)) });
+  const mm = /^\/servere\/(srv_[a-z0-9]+)\/medlemmer(?:\/(.+))?$/.exec(del);
+  if (!mm) return feil(404, "finnes ikke");
+  const srv = (await mine()).find((x) => x.id === mm[1]);
+  if (!srv) return feil(404, "ukjent server");
+  const liste = srv.medlemmer || [];
+  if (!mm[2] && m === "POST") {
+    const e = String(b.epost || "").trim().toLowerCase();
+    if (!gyldigEpost(e)) return feil(400, "skriv en gyldig e-postadresse");
+    if (e === srv.eier) return feil(400, "du eier serveren");
+    if (liste.length >= 50) return feil(409, "høyst 50 personer per server");
+    const rolle = b.admin ? "admin" : "member", gml = liste.find((x) => x.epost === e);
+    srv.medlemmer = gml ? liste.map((x) => (x.epost === e ? { ...x, rolle } : x)) : [...liste, { epost: e, rolle, lagtTil: Math.floor(Date.now() / 1000) }];
+    await intern(reg, "/cloud/server-lagre", { server: srv });
+    await cloudFlis(env, e, srv, false, srv.eier);
+    await logg(env, "cloud_deling", epost, { tekst: srv.name + " → " + e + (b.admin ? " (administrator)" : "") });
+    return json(await vis(srv));
+  }
+  if (mm[2] && m === "DELETE") {
+    const e = decodeURIComponent(mm[2]).toLowerCase();
+    if (!liste.some((x) => x.epost === e)) return feil(404, "ikke delt med " + e);
+    srv.medlemmer = liste.filter((x) => x.epost !== e);
+    await intern(reg, "/cloud/server-lagre", { server: srv });
+    await cloudFlis(env, e, srv, true);
+    await logg(env, "cloud_deling_fjernet", epost, { tekst: srv.name + " → " + e });
+    return json(await vis(srv));
+  }
+  return feil(405, "metode ikke støttet");
 }

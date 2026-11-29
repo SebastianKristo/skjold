@@ -1,0 +1,67 @@
+name: Desktop
+# Bygger Skjold Skriv (tidligere Kobling) for macOS (.dmg, universal: Apple Silicon + Intel) og Windows (.msi)
+# og legger filene i en GitHub Release for taggen. Start med:  git tag v0.1.0 && git push origin v0.1.0
+# Når desktop-byggene er ferdige, bygges mobilappen (mobile.yml) og legges i samme release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tagg for releasen (f.eks. v0.1.0)'
+        required: true
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target universal-apple-darwin --bundles dmg
+          - os: windows-latest
+            args: --bundles msi
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: apps/desktop/src-tauri -> target }
+      - run: pnpm install --frozen-lockfile
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          args: ${{ matrix.args }}
+          tagName: ${{ github.event.inputs.tag || github.ref_name }}
+          releaseName: Skjold Skriv ${{ github.event.inputs.tag || github.ref_name }}
+          releaseBody: |
+            Desktop-appen for Skjold Skriv (tidligere Kobling). Koble til din egen Skjold Skriv-server ved første oppstart.
+
+            **macOS:** last ned `.dmg`-filen som slutter på `_universal.dmg`, åpne den og dra Skjold Skriv til Programmer.
+            Appen er ikke signert ennå: høyreklikk Skjold Skriv i Programmer › Åpne første gang
+            (eller `xattr -dr com.apple.quarantine "/Applications/Skjold Skriv.app"`). Har du den gamle Kobling-appen, kan du slette den. Serveradressen og innloggingen beholdes.
+
+            **Windows:** last ned `.msi`-filen som slutter på `_x64_en-US.msi`, og kjør den. Ligger den gamle Kobling-appen fortsatt i listen over programmer, kan du avinstallere den. SmartScreen kan advare fordi appen ikke er signert: Mer info › Kjør likevel.
+
+            **Android:** last ned `SkjoldSkriv_*.apk` på telefonen og åpne den (tillat installasjon fra nettleseren eller Filer).
+
+            **iPhone og iPad:** `SkjoldSkriv_*.ipa` er usignert. Installer den med din egen Apple-ID via AltStore eller Sideloadly.
+          releaseDraft: false
+          prerelease: false
+
+  mobile:
+    needs: build
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/mobile.yml
+    with:
+      tag: ${{ github.event.inputs.tag || github.ref_name }}
+    secrets: inherit

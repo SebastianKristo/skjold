@@ -17,7 +17,7 @@ routes = [
 directory = "../app/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/enhet/*"]
+run_worker_first = ["/api/*", "/enhet/*", "/oauth/*", "/.well-known/*", "/cloud", "/cloud/", "/koble", "/koble/"]
 
 [[durable_objects.bindings]]
 name = "STED"
@@ -66,5 +66,8 @@ new_sqlite_classes = ["Register"]
 #   MOD_TOKEN          – (valgfri) moderatornøkkel for /hoyttaler/moder (Bearer)
 #   ACCESS_AUD         – «Application Audience (AUD) Tag» fra Access-applikasjonen
 #   OWNER_EMAILS       – e-postene til tjenesteeieren(e) av Skjold Lab Valhalla (/valhalla), kommaseparert
+#   CF_API_TOKEN       – (valgfri, hemmelig) Cloudflare-token for automatisk fjerntilgang: Tunnel Edit + DNS Edit
+#   CF_ACCOUNT_ID      – (valgfri) Cloudflare-kontoen tunnelene lages i
+#   MEDIA_TUNNEL_ZONE  – (valgfri) domenet for media-<navn>-adressene, standard skjold-lab.com
 # Når begge er satt verifiseres JWT-en fra Access (Cf-Access-Jwt-Assertion). Uten dem avvises alle /api/hjem-kall,
 # med mindre DEV_INSECURE = "1" (bare lokalt: «npx wrangler dev --var DEV_INSECURE:1», godtar headeren X-Skjold-User).

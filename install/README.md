@@ -69,8 +69,8 @@ nano .env        # KLANG_PASSWORD og MUSIC_DIR
 docker compose up -d
 ```
 
-**Unraid:** bruk malen i [`musikk/deploy/unraid/`](../musikk/deploy/unraid/) for Skjold Musikk, og de vanlige
-Community Apps-malene for Navidrome og Lyrion. **TrueNAS SCALE:** Apps → Discover → ⋮ → Install via YAML med
+**Unraid:** se [unraid/README.md](unraid/README.md) – Docker Compose Manager med begge stackene, eller maler for
+hver tjeneste. **TrueNAS SCALE:** Apps → Discover → ⋮ → Install via YAML med
 stack-fila (sett verdiene rett inn, TrueNAS leser ikke `.env`).
 
 ### Etter installasjonen

@@ -316,7 +316,7 @@
     lenker.addEventListener('click', function (e) { if (e.target.closest('a')) { sett(false); } });
     addEventListener('keydown', function (e) { if (e.key === 'Escape' && nav.classList.contains('aapen')) { sett(false); mk.focus(); } });
     if (window.matchMedia) {
-      var mq = matchMedia('(min-width:981px)');
+      var mq = matchMedia('(min-width:1181px)');
       var lukk = function () { if (mq.matches) { sett(false); } };
       if (mq.addEventListener) { mq.addEventListener('change', lukk); } else if (mq.addListener) { mq.addListener(lukk); }
     }

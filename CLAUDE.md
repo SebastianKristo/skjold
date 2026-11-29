@@ -16,6 +16,8 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 | `skjold/os/`, `skjold/flasher/`, `skjold/nettside/`, `skjold/sky/` | Skjermprogrammet, Flasher, nettsiden, Skjold-hjem (Cloudflare Worker) | |
 | `musikk/server/` | Skjold Musikk-serveren (Fastify + SQLite, port 4747): samler Navidrome/Jellyfin/Plex, podkaster, Recap, Yubal, Lyrion-utganger | TypeScript |
 | `musikk/app/` | Skjold Musikk-appen (Expo/React Native): iPhone, iPad, Android, web, Apple Watch | TypeScript |
+| `skriv/` | Skjold Skriv (LaTeX-rapporter, tidligere Kobling): `apps/web`, `apps/server`, `apps/desktop` (Tauri), `apps/mobile` (Capacitor), `packages/core`. Har egen README | TypeScript/JS |
+| `notat/` | Skjold Notat (notater og databaser, tidligere Marg): `src/` (React), `server/` (Node + Postgres), `electron/` | JavaScript |
 | `custom_components/`, `ha-kort/`, `homey/`, `esphome/` | Integrasjoner og ESP-enhetene | |
 | `pcb/`, `kabinett/`, `radio/`, `3d-visning/` | Maskinvare (CC BY-NC-SA) | |
 | `docs/` | Veiledninger og API | |
@@ -49,6 +51,6 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 
 ## Mens overgangen pågår (trinn 1)
 
-`pult-forsterker` og `skjold-klang` er fortsatt kilden for utgivelser og oppdateringer. Endringer i `pi/`, `skjold/`
-og `musikk/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
+`pult-forsterker`, `skjold-klang`, `latex-editor` og `notat-program` er fortsatt kilden for utgivelser og oppdateringer.
+Endringer i `pi/`, `skjold/`, `musikk/`, `skriv/` og `notat/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
 finnes her (`install/`, dokumentasjonen på toppnivå) gjøres her. Se [docs/MIGRERING.md](docs/MIGRERING.md).

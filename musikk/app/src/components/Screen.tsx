@@ -22,46 +22,57 @@ export type HeaderSearch = { placeholder: string; onChange: (text: string) => vo
 type ScrollEv = NativeSyntheticEvent<NativeScrollEvent>;
 
 /**
- * iOS: når du bytter fane eller kommer tilbake til appen, regner systemet ut navigasjonslinjens høyde på nytt
- * og flytter innholdet et stykke ned. Sto du øverst, legger vi deg øverst igjen.
+ * iOS: når du bytter fane eller kommer tilbake til appen, legges rullevisningen på nytt inn i vinduet.
+ * React Native setter da tilbake posisjonen, men begrenser den med `contentInset.top` (0) i stedet for
+ * innrykket iOS selv har lagt til for navigasjonslinjen. Står du øverst, havner innholdet derfor bak
+ * linjen (y = 0 i stedet for y = −høyden på linjen). `scrollTo` begrenses på samme måte, så vi bruker
+ * `scrollToOverflowEnabled` og flytter tilbake til toppen iOS selv valgte.
+ *
+ * Toppen lærer vi fra hendelser som ikke kommer fra fingeren: iOS legger deg på −innrykk når siden vises
+ * og når linjen endrer høyde, mens feilen alltid gir y ≥ 0.
  */
 function useTopGuard() {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const top = useRef<number | null>(null); // −(innrykket iOS har lagt til), f.eks. −116
+  const y = useRef(0);
   const atTop = useRef(true);
-  const insetTop = useRef<number | null>(null);
   const dragging = useRef(false);
-  const guardUntil = useRef(0);
-  const toTop = useCallback(() => {
-    if (insetTop.current != null) ref.current?.scrollTo({ y: -insetTop.current, animated: false });
+  const gliding = useRef(false);
+  const fix = useCallback(() => {
+    const t = top.current;
+    if (t == null || !atTop.current || dragging.current || gliding.current) return;
+    if (y.current > t + 1) ref.current?.scrollTo({ y: t, animated: false });
   }, []);
   const arm = useCallback(() => {
-    if (!atTop.current) return;
-    guardUntil.current = Date.now() + 1500;
-    requestAnimationFrame(toTop);
-    setTimeout(toTop, 150);
-    setTimeout(toTop, 450);
-  }, [toTop]);
+    requestAnimationFrame(fix);
+    const ids = [150, 450, 1200].map((ms) => setTimeout(fix, ms));
+    return () => ids.forEach(clearTimeout);
+  }, [fix]);
   useFocusEffect(arm);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => { if (st === 'active') arm(); });
     return () => sub.remove();
   }, [arm]);
   const settle = (e: ScrollEv) => {
-    const { contentOffset, contentInset } = e.nativeEvent;
-    atTop.current = contentOffset.y <= -contentInset.top + 12;
+    y.current = e.nativeEvent.contentOffset.y;
+    atTop.current = top.current == null ? y.current <= 12 : y.current <= top.current + 12;
   };
   return {
     ref,
+    scrollToOverflowEnabled: true,
     onScroll: (e: ScrollEv) => {
       noteScroll();
-      const { contentOffset, contentInset } = e.nativeEvent;
-      insetTop.current = contentInset.top;
-      // Systemet flyttet oss uten at du rullet: tilbake til toppen.
-      if (!dragging.current && atTop.current && Date.now() < guardUntil.current && contentOffset.y > -contentInset.top + 1) toTop();
+      const oy = e.nativeEvent.contentOffset.y;
+      y.current = oy;
+      if (dragging.current || gliding.current) return;
+      // Ikke fingeren: iOS flyttet oss. Negativ verdi = toppen iOS vil ha (lær den); 0 eller mer øverst = feilen.
+      if (oy < -1) { top.current = oy; atTop.current = true; return; }
+      if (atTop.current) requestAnimationFrame(fix);
     },
-    onScrollBeginDrag: () => { dragging.current = true; guardUntil.current = 0; },
+    onScrollBeginDrag: () => { dragging.current = true; },
     onScrollEndDrag: (e: ScrollEv) => { dragging.current = false; settle(e); },
-    onMomentumScrollEnd: settle,
+    onMomentumScrollBegin: () => { gliding.current = true; },
+    onMomentumScrollEnd: (e: ScrollEv) => { gliding.current = false; settle(e); },
   };
 }
 

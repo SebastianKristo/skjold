@@ -12,7 +12,9 @@ import { success, warn } from '../src/haptics';
 // Du godkjenner her, og nettleseren blir logget inn som deg.
 
 export default function QrLoginScreen() {
-  const { server = '', id = '', k = '' } = useLocalSearchParams<{ server?: string; id?: string; k?: string }>();
+  const { server = '', id = '', k = '', app = '' } = useLocalSearchParams<{ server?: string; id?: string; k?: string; app?: string }>();
+  // Hytte (backup) bruker samme QR-innlogging: Hytte sjekker innloggingen din mot Skjold Musikk (må være admin).
+  const hytte = app === 'hytte';
   const [state, setState] = useState<'ask' | 'busy' | 'done' | 'error'>('ask');
   const [error, setError] = useState('');
   const host = server.replace(/^https?:\/\//, '').replace(/\/$/, '') || 'nettleseren';
@@ -20,7 +22,14 @@ export default function QrLoginScreen() {
   const approve = async () => {
     setState('busy');
     try {
-      await api.qrApprove(id, k);
+      if (hytte) {
+        const r = await fetch(`${server.replace(/\/$/, '')}/api/qr/${encodeURIComponent(id)}/approve`, {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ k, token: api.token }),
+        }).catch(() => { throw new Error(`Fikk ikke kontakt med Hytte på ${host}. Er telefonen på samme nett eller Tailscale?`); });
+        if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `Hytte svarte ${r.status}`);
+      } else {
+        await api.qrApprove(id, k);
+      }
       success();
       setState('done');
       setTimeout(close, 1400);
@@ -34,16 +43,18 @@ export default function QrLoginScreen() {
     <View style={s.root}>
       <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
       <View style={s.card}>
-        <View style={s.icon}><Icon name={state === 'done' ? 'check' : 'globe'} size={30} color={colors.bgDeep} /></View>
+        <View style={s.icon}><Icon name={state === 'done' ? 'check' : hytte ? 'server' : 'globe'} size={30} color={colors.bgDeep} /></View>
         <T weight="extrabold" size={22} style={{ textAlign: 'center', marginTop: 16 }}>
-          {state === 'done' ? 'Logget inn' : 'Logge inn i nettleseren?'}
+          {state === 'done' ? 'Logget inn' : hytte ? 'Logge inn i Hytte?' : 'Logge inn i nettleseren?'}
         </T>
         <T size={15} color={colors.textDim} style={{ textAlign: 'center', marginTop: 6, lineHeight: 21 }}>
           {state === 'done'
-            ? `Nettleseren på ${host} er nå logget inn som ${api.user?.displayName ?? api.user?.username ?? 'deg'}.`
+            ? hytte ? `Hytte på ${host} er nå logget inn.` : `Nettleseren på ${host} er nå logget inn som ${api.user?.displayName ?? api.user?.username ?? 'deg'}.`
             : state === 'error'
               ? error
-              : `${host} blir logget inn som ${api.user?.displayName ?? api.user?.username ?? 'deg'}. Godkjenn bare hvis det er du som står ved den skjermen.`}
+              : hytte
+                ? `Hytte (backup) på ${host} blir logget inn med Skjold Musikk-kontoen din. Godkjenn bare hvis det er du som står ved den skjermen.`
+                : `${host} blir logget inn som ${api.user?.displayName ?? api.user?.username ?? 'deg'}. Godkjenn bare hvis det er du som står ved den skjermen.`}
         </T>
         {state === 'done' ? null : (
           <View style={{ alignSelf: 'stretch', gap: 10, marginTop: 22 }}>

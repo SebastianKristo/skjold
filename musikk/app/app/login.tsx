@@ -12,7 +12,7 @@ import { Icon, type IconName } from '../src/components/Icon';
 import { Logo, T } from '../src/components/ui';
 import { colors, fonts } from '../src/theme';
 import { APP_NAME } from '../src/brand';
-import { SkjoldMark } from '../src/components/SkjoldMark';
+import { AppMark as SkjoldMark } from '../src/components/AppMark';
 
 /**
  * Velkomst og innlogging i tre steg:

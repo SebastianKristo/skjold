@@ -6,6 +6,15 @@ const KEY_URL = 'klang.serverUrl';
 const KEY_LOCAL = 'klang.localUrl';
 const KEY_EXTERNAL = 'klang.externalUrl';
 /** Standard ekstern adresse (bak Cloudflare), brukt utenfor hjemmet. */
+/** Svar fra /api/cluster (reserve-servere). */
+export type ClusterInfo = { enabled: false } | {
+  enabled: true; me: string; role: 'leader' | 'standby' | 'stepping-down'; leader: string | null; preferred: string; epoch: number;
+  nodes: { name: string; priority: number; role: 'leader' | 'standby' | 'stepping-down' | 'offline'; reachable: boolean; lastSeen: number | null; epoch: number | null; replicaAt: number | null; replicaBehind: boolean; me: boolean }[];
+  navidrome: { lastApply: number | null; lastResult: string | null; lastExport: number | null };
+  hytte: null | { error?: string; node?: string; mirrors?: { id: string; node: string; path: string; status: string; last: { status: string; end: number; message: string } | null; stats: { files: number | null; bytes: number | null; at: number } | null }[] };
+  log: { at: number; msg: string }[];
+};
+
 export const DEFAULT_EXTERNAL = 'https://skjold-musikk.smarthjemeksperten.no';
 const HEALTH_NAME = 'Skjold Klang Server';
 const KEY_TOKEN = 'klang.token';
@@ -471,6 +480,9 @@ class Api {
   predict = () => this.req<PredictState>('/api/predict');
   runPredict = () => this.req<PredictState>('/api/predict', { method: 'POST' });
   setPredict = (patch: { enabled?: boolean; perDay?: number; albums?: boolean }) => this.req<{ enabled: boolean; perDay: number; albums: boolean }>('/api/predict', { method: 'PUT', body: patch });
+  /** Reserve-servere: hvem leder, hvor ferske kopiene er, og Hytte-speilingen. */
+  cluster = () => this.req<ClusterInfo>('/api/cluster');
+  setClusterPreferred = (node: string) => this.req<ClusterInfo>('/api/cluster/preferred', { method: 'PUT', body: { node } });
   ytStatus = () => this.req<{ ytdlp: string | null; cookies: boolean; lastError?: { at: string; message: string } | null }>('/api/yt/status');
   /** Gjør et YouTube-treff klart på serveren (strøm eller nedlastet fil) før det spilles. */
   ytPrepare = (videoId: string) => this.req<{ mode: 'file' | 'stream' }>(`/api/yt/prepare/${encodeURIComponent(videoId)}`);

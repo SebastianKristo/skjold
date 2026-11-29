@@ -5,9 +5,11 @@ Alt i Skjold Lab flyttes hit fra `pult-forsterker` (lydsystemet, appene, nettsid
 
 ## Trinn 1 – samle (nå)
 
-- [x] Filene fra `pult-forsterker` på toppnivå, `skjold-klang` i `musikk/`. Historikken ligger i de gamle repoene.
+- [x] Filene fra `pult-forsterker` på toppnivå, `skjold-klang` i `musikk/`, `latex-editor` i `skriv/` og
+      `notat-program` i `notat/`. `skjold-media-server` kommer som `media/` (økta for medieserveren flytter den inn). Historikken ligger i de gamle repoene.
       Første commit sier hvilke versjoner som ble flyttet.
-- [x] Installasjon: `install/proxmox.sh` (meny), `install/compose/` (Portainer/Docker), `install/README.md`.
+- [x] Installasjon: `install/proxmox.sh` (meny), `install/compose/` (Skjold-stacken og dokumentstacken),
+      `install/unraid/` (Compose Manager og maler), `install/README.md`.
 - [x] `CLAUDE.md`, `CONTRIBUTING.md`, README.
 - [x] Utgivelsene ligger i `.github/workflows-venter/` (kjører ikke). Bare `sjekk.yml` er aktiv, uten hemmeligheter.
 - [ ] Gå gjennom koden for private adresser og navn (se «Før publisering»).
@@ -47,7 +49,8 @@ med `bash scripts/hent-fra-gamle-repoer.sh`.
 
 Gå gjennom og rett i de gamle repoene (så det følger med neste henting), eller her etter trinn 2:
 
-- Private IP-adresser og domener i dokumentasjon og eksempler (f.eks. `musikk/docs/proxmox.md`, `musikk/.env.example`):
+- Private IP-adresser og domener i dokumentasjon og eksempler (f.eks. `musikk/docs/proxmox.md`, `musikk/.env.example`,
+  og standardserveren og plassholderne i `notat/src/App.jsx`, `notat/src/SettingsMore.jsx` og `notat/src/SettingsView.jsx`):
   bytt til eksempler.
 - Skjold Musikk mangler lisensfil: velg lisens (resten av programvaren er MIT) og legg `musikk/` inn i `LISENS.md`.
 - Sjekk at ingen nøkler eller tokens ligger i historikken til de gamle repoene før de blir offentlige

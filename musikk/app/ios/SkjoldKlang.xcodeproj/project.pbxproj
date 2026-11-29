@@ -409,6 +409,7 @@
 				VERSIONING_SYSTEM = "apple-generic";
 				TARGETED_DEVICE_FAMILY = "1,2";
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = (
+					Vinyl,
 					Glimtplate,
 					VinylRegnbue,
 					StjernePlate,
@@ -449,6 +450,7 @@
 				VERSIONING_SYSTEM = "apple-generic";
 				TARGETED_DEVICE_FAMILY = "1,2";
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = (
+					Vinyl,
 					Glimtplate,
 					VinylRegnbue,
 					StjernePlate,
@@ -520,6 +522,7 @@
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = (
+					Vinyl,
 					Glimtplate,
 					VinylRegnbue,
 					StjernePlate,
@@ -583,6 +586,7 @@
 				SDKROOT = iphoneos;
 				VALIDATE_PRODUCT = YES;
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = (
+					Vinyl,
 					Glimtplate,
 					VinylRegnbue,
 					StjernePlate,

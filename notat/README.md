@@ -1,0 +1,65 @@
+# Skjold Notat
+
+Del av Skjold Lab-familien. Privat skrive- og notatapp (Notion-lignende) med blokkeditor, database, kalender, innboks og «Spør AI» mot egen Ollama-server.
+
+- Web/kjerne: React + Vite (`src/`)
+- iOS/iPadOS og Android: Capacitor
+- macOS: Electron (DMG)
+
+```bash
+npm install
+npm run dev        # utvikling i nettleser
+npm run dist:mac   # DMG (på macOS)
+```
+
+GitHub Actions (`.github/workflows/release.yml`) bygger APK, IPA og DMG på hver push og publiserer dem som en GitHub-release.
+
+## Backend (Docker Compose)
+
+`server/` inneholder API (Node + Postgres/pgvector), Caddy, nattlig `pg_dump`-backup og en oppdateringstjeneste.
+
+```bash
+npm install && npm run build      # web-klienten serveres også av Caddy fra ../dist
+cd server
+cp .env.example .env              # sett POSTGRES_PASSWORD (og evt. DOMAIN for HTTPS)
+docker compose up -d --build
+```
+
+Alt annet gjøres i appen under **Innstillinger** (profilknappen / ⚙️). Første konto blir administrator.
+- **Skjold Notat AI:** Ollama (lokalt, f.eks. Mac mini), Google Gemini (gratis nivå) og Anthropic Claude (betalt, med månedsbudsjett). API-nøkler lagres kryptert med `MARG_SECRET`. Standardmodell, reserve til Ollama hvis en skytjeneste feiler, og «hold private sider lokalt». Ollama må lytte på nettverket: `launchctl setenv OLLAMA_HOST 0.0.0.0`.
+- **Sikkerhetskopi:** til en SMB-deling (NAS) med test, tidsplan, lagringstid, AES-256-kryptering, manuell backup og gjenoppretting.
+- **Serverapplikasjon:** viser versjon og nye endringer, og «Oppdater server» henter siste kode og bygger tjenestene på nytt.
+- **Revisjonslogg:** innlogginger, AI-bruk, backup og endringer i innstillinger.
+- **Personer og sikkerhet:** medlemmer og gjester, tofaktor (TOTP), bytte passord, aktive enheter.
+- **Publisering:** sider på `/p/<adresse>` med passord, utløp, indeksering og visningstall.
+- **Møtenotater:** opptak → whisper (`docker compose --profile whisper up -d`) → AI-sammendrag, beslutninger og gjøremål.
+- **Skjold Notat MCP:** API-nøkler og MCP-endepunkt på `/api/mcp` for Claude og andre klienter.
+- **Tilkoblinger:** webhooks med HMAC-signatur når sider endres.
+- **E-post og kalender:** ICS-abonnement som vises i Kalender.
+- **Import/eksport:** Notion-ZIP, Notion API, Obsidian-hvelv, Markdown og JSON inn; Markdown-ZIP, JSON og PDF ut.
+- **Deling:** inviter andre på serveren til en side (kan lese / kan redigere). Den vises under «Delt med meg» hos dem, og endringer lagres rett på eierens side.
+- **SSO:** OpenID Connect (Authentik, Keycloak, Google …) under Innstillinger → Sikkerhet. Redirect-adresse: `<server>/api/sso/callback`.
+- **Appikon:** Skjold-merket i Mørk, Lys eller Gull på hjemskjermen (iOS/Android) og i Dock (Mac).
+
+Vil du heller kjøre Ollama i Docker: `docker compose --profile ollama up -d` og bruk `http://ollama:11434` i innstillingene.
+
+## Navn, logo og farger
+
+Appen het tidligere **Marg**. Navnet brukerne ser er nå Skjold Notat, men disse interne navnene er beholdt med vilje, så oppdateringer virker for dem som allerede har appen eller serveren:
+
+- App-ID `no.kristo.marg` (iOS, Android, Mac), pakkenavnene `marg` og `marg-server`, og Mac-appens datamappe (`~/Library/Application Support/Marg`).
+- Docker Compose-prosjektet `marg`, database og bruker `marg`, volumer, `/opt/marg` og `marg-update`.
+- Miljøvariablene `MARG_SECRET` og `MARG_DIR`, API-stier (blant annet `/api/mcp`), nøkkelprefikset `marg_`, webhook-headeren `X-Marg-Signature` og sikkerhetskopifilene `marg-*.marg-backup`.
+- De interne appikon-navnene Ark, Krystall og Marg (bildene er Skjold-variantene Lys, Mørk og Gull).
+
+Logo og ikoner lages fra Skjold-merket i `src/brand.mjs` med `npm run icons` (SVG-filer i `assets/brand/`). Fontene Sora og IBM Plex Mono er bundlet lokalt via `@fontsource`. Fargene ligger som temavariabler i `src/styles.css`.
+
+## Proxmox
+
+Kjør på Proxmox-verten som root. Ingen spørsmål – ID, lagring, nettverk (DHCP) og passord velges automatisk:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/notat-program/HEAD/scripts/proxmox-install.sh)"
+```
+
+Skriptet skriver ut adressen (`http://<ip>`) til slutt. Valgfrie overstyringer: `CTID`, `IP`, `DOMAIN`, `RAM_MB`, `DISK_GB`, `STORAGE`, `BRANCH`, `GITHUB_TOKEN` (privat repo).

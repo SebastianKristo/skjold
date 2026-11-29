@@ -22,6 +22,9 @@ final class WidgetBridge {
     private var activityState: SkjoldNowPlayingAttributes.ContentState?
 #endif
     private var endTask: Task<Void, Never>?
+    private var started: Date? = nil      // fremdriften i aktiviteten (se ContentState.started)
+    private var duration = 0
+    private var position = 0
 
     func update(_ st: DevStatus, host: String, coverURL: String, presets: [String]) {
         var s = SkjoldShared.load()
@@ -62,6 +65,15 @@ final class WidgetBridge {
         var img = coverURL
         if img.isEmpty, let rn = st.radioNow {   // kanallogo fra Skjold (/api/logo) før Lyrions bildeadresse
             img = rn.logo.isEmpty ? rn.image : DeviceLink.shared.coverURL(rn.logo, on: host)
+        }
+        // Fremdrift: «startet» flyttes bare ved spoling eller ny låt (mer enn 3 s avvik), så aktiviteten ikke oppdateres hvert sekund
+        duration = st.duration
+        position = st.position
+        if st.duration > 0 {
+            let anchor = Date().addingTimeInterval(-Double(st.position))
+            if let a = started, abs(a.timeIntervalSince(anchor)) < 3 {} else { started = anchor }
+        } else {
+            started = nil
         }
         updateCover(img)
         updateActivity(s)
@@ -171,10 +183,22 @@ final class WidgetBridge {
     private func updateActivity(_ s: SharedNowPlaying) {
         #if !targetEnvironment(macCatalyst)   // Live Activity finnes ikke på Mac
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        // «Denne iPhonen»: iOS viser sin egen mediespiller (LocalPlay → MPNowPlayingInfoCenter), så aktiviteten tas bort
+        if LocalPlay.shared.on {
+            if let a = activity {
+                activity = nil; activityState = nil; endTask?.cancel(); endTask = nil
+                Task { await a.end(nil, dismissalPolicy: .immediate) }
+            }
+            return
+        }
+        let hasTime = duration > 0
         let state = SkjoldNowPlayingAttributes.ContentState(title: s.title, subtitle: s.subtitle, source: s.source,
                                                             playing: s.playing, volume: s.volume,
                                                             cover: s.hasCover ? s.coverKey : nil,
-                                                            art: (!artKey.isEmpty && artKey == Self.key(coverSource)) ? artData : nil)
+                                                            art: (!artKey.isEmpty && artKey == Self.key(coverSource)) ? artData : nil,
+                                                            started: hasTime && s.playing ? started : nil,
+                                                            duration: hasTime ? duration : nil,
+                                                            position: hasTime && !s.playing ? position : nil)
         if s.playing {
             endTask?.cancel()
             endTask = nil

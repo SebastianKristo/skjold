@@ -81,6 +81,102 @@ GitHub Actions (`.github/workflows/sky.yml`) gjør det samme ved push til `main`
 `skjold/app/**`. Krever secrets `CLOUDFLARE_API_TOKEN` (rettighet «Workers Scripts: Edit», og «Workers Routes: Edit» hvis
 ruten ligger i wrangler.toml) og `CLOUDFLARE_ACCOUNT_ID`; uten dem hoppes jobben over med en advarsel.
 
+## Logg inn med Skjold (OpenID Connect)
+
+Skjold-kontoen kan brukes som innlogging i andre tjenester (Skjold Media, Skjold Musikk, egne apper). Standard OIDC:
+authorization code med PKCE (S256), klienthemmelighet (`client_secret_basic` eller `client_secret_post`), `id_token`
+signert med ES256. Utsteder: `https://hjem.skjold-lab.com` (kan overstyres med variabelen `OIDC_ISSUER`).
+
+| Endepunkt | |
+|---|---|
+| `GET /.well-known/openid-configuration` | Discovery |
+| `GET /.well-known/jwks.json` (også `/oauth/jwks`) | Den offentlige nøkkelen (ES256, lages første gang og lagres i registeret) |
+| `GET /oauth/authorize` | Innlogging (Access + Skjold-økt med totrinn), samtykke første gang per app, så `?code=…&state=…&iss=…` |
+| `POST /oauth/token` | `grant_type=authorization_code`, `code`, `redirect_uri`, `code_verifier` → `id_token`, `access_token` (1 time) |
+| `GET /oauth/userinfo` | `Authorization: Bearer <access_token>` → `sub`, `email`, `email_verified`, `name`, `picture` |
+| `GET /oauth/bilde/<sub>` | Profilbildet (`picture`) |
+
+- `sub` er stabil per konto og røper ikke e-postadressen (HMAC med tjenestens nøkkel).
+- Scopes: `openid` (påkrevd), `profile` (navn, bilde), `email`. Koden varer i 2 minutter og kan brukes én gang.
+- Redirect-URI-er må være https, eller http til en lokal adresse (192.168.x, *.local, localhost …) for selvhostede tjenester.
+- **Klienter** lages på kontosiden: `/konto` → **Tilkoblede apper** → *Dine apper* (navn og redirect-URI-er). Klient-ID og
+  hemmelighet vises én gang. Der ser brukeren også appene hen har godkjent, og kan fjerne tilgangen.
+  API: `GET/POST /api/hjem/konto/apper`, `PATCH/DELETE …/apper/<id>`, `POST …/apper/<id>/ny-hemmelighet`,
+  `DELETE …/apper/samtykke/<id>`.
+- Hendelsesloggen får `oidc_innlogging`, `oidc_avvist`, `oidc_app_ny`, `oidc_app_slettet` og `oidc_tilgang_fjernet`.
+
+**Access-unntak (én gang):** Medieserveren og andre klienter kaller token-, userinfo- og nøkkeladressene direkte, uten
+nettleser. De må derfor slippe forbi Access. Lag en tredje Access-applikasjon, «Skjold-hjem OIDC», på samme domene med
+handling **Bypass** for *Everyone*, og disse stiene: `.well-known/`, `oauth/token`, `oauth/userinfo`, `oauth/jwks` og
+`oauth/bilde/`. `/oauth/authorize` skal **ikke** være med: den skal ligge bak Access som resten, så brukeren logger inn.
+
+## Skjold Cloud
+
+`/cloud` (sender videre til `/konto/?side=cloud`) er dashbordet, med fliser som i iCloud: kontokortet, Skjold-hjem
+(hjem og enheter på nett), apper (Skjold-hjem, Musikk, Media, Konto, Sikkerhet, Tilkoblede apper, Koble til,
+Valhalla for administratorer, og tjenestene), tjenester med status (homelab, backup som hytta, musikk, medier,
+smarthjem, nettverk, med sted og notat) og administrasjon (Valhalla, Tilkoblede apper, Sikkerhet, Skjold Musikk og
+Skjold Media). Søk og «Alle apper» gir et rutenett som Googles appvelger. «Tilpass» endrer og fjerner tjenester.
+Tjenester som har en app i Tilkoblede apper merkes «Skjold-ID».
+Lagres i kontoen (`GET/PUT /api/hjem/konto/tjenester`, høyst 80), så det er likt på alle enheter.
+
+### Koble en server med kode (Skjold Media, Skjold Musikk …)
+
+Uten kopiering: serveren ber om en kode, viser den med QR, og brukeren godkjenner på `/koble`. Som innlogging på TV
+(RFC 8628-stil, JSON):
+
+1. `POST /api/cloud/pair/start` `{kind, name, version, urls: {remote, local: []}, redirect_uris: []}` →
+   `{device_code, user_code: "XXXX-XXXX", verification_uri, verification_uri_complete, expires_in: 600, interval: 3}`.
+   Høyst 20 per time per IP. `kind`: `skjold-media`, `skjold-musikk` eller annet.
+2. Brukeren åpner `verification_uri_complete` (QR) eller `/koble` og skriver koden. Siden viser navn, type, versjon,
+   adresser og hvor forespørselen kom fra, og spør «Koble til» / «Avvis».
+   Godkjent: serverens nøkkel, innloggingsappen (OIDC-klient med `redirect_uris`, allerede godkjent) og flisen i
+   Skjold Cloud lages automatisk.
+3. `POST /api/cloud/pair/poll` `{device_code}` → 428 `authorization_pending`, 429 `slow_down`, 400 `expired_token` /
+   `access_denied`, eller én gang 200 `{server_id, server_secret, oidc: {issuer, client_id, client_secret} | null,
+   account: {sub, email, name, picture}}`.
+4. Med `Authorization: Basic server_id:server_secret`: `PUT /api/cloud/servers/<id>` (samme felt som start: navn,
+   versjon, adresser, redirect-URI-er – oppdaterer klienten og flisen) og `DELETE …` (fjerner server, klient og flis).
+
+**Access:** legg `api/cloud/` til i Bypass-applikasjonen «Skjold-hjem OIDC». `/koble` skal ligge bak Access.
+
+### Brukere og profilbilder til serveren (deling)
+
+Eieren deler en koblet server i Skjold Cloud (**Koblede servere → Del med …**) med e-postadressen til andres
+Skjold-kontoer, eventuelt som administrator. Medlemmene ser serveren i sin Skjold Cloud («Delt av …»).
+API for eieren: `GET /api/hjem/konto/servere`, `POST …/servere/<id>/medlemmer {epost, admin}`,
+`DELETE …/servere/<id>/medlemmer/<epost>`.
+
+Serveren synker brukerne med `GET /api/cloud/servers/<id>/members` (Basic `server_id:server_secret`) →
+`[{sub, name, email, picture, role: "owner"|"admin"|"member", added_at}]`. Eieren er alltid med; fjernede medlemmer
+er utelatt. `sub` er den samme som i `id_token`, så brukeren kobles når hen logger inn med Skjold.
+`picture` er `/oauth/bilde/<sub>?v=<versjon>`: offentlig (sub er en HMAC og kan ikke gjettes), og versjonen endres når
+bildet byttes.
+
+### Automatisk fjerntilgang (bare administratorer)
+
+Er eieren av kontoen tjenesteeier eller Valhalla-administrator, viser `/koble` for Skjold Media valget **Slå på
+fjerntilgang** (på som standard) med navnet `media-<navn>.<sone>` (forslag fra servernavnet, 3–30 tegn a–z, 0–9 og
+bindestrek, unikt, reserverte navn avvises). Ved godkjenning lager Skjold Cloud i Cloudflare-kontoen:
+
+1. en tunnel `skjold-media-<server_id>` (`config_src: cloudflare`) med ingress `media-<navn>.<sone>` →
+   `http://127.0.0.1:<port>` (`port` fra start, standard 7979),
+2. en proxied CNAME `media-<navn>` → `<tunnel_id>.cfargotunnel.com`,
+3. tunnel-tokenet, som serveren får i poll-svaret: `remote: {enabled, hostname, url, tunnel_id, tunnel_token}`.
+
+Adressen blir `urls.remote` i Skjold Cloud og legges til innloggingsappens redirect-URI-er. Serveren kjører
+`cloudflared` med tokenet. `PUT /api/cloud/servers/<id>/remote {enabled, name?}` (Basic) slår av og på eller bytter navn
+og svarer med remote-objektet; `DELETE /api/cloud/servers/<id>` sletter også tunnelen og DNS-posten. Feiler
+Cloudflare, kobles serveren likevel, uten tunnel (`remote.error`).
+
+**Oppsett:** lag et API-token i Cloudflare (My Profile → API Tokens → Create Token → Custom) med
+**Account › Cloudflare Tunnel › Edit** og **Zone › DNS › Edit** for sonen, og legg det inn som hemmelighet:
+`npx wrangler secret put CF_API_TOKEN` (eller Workers & Pages → skjold-hjem → Settings → Variables and Secrets).
+Sett også `CF_ACCOUNT_ID` (kontoens ID) og eventuelt `MEDIA_TUNNEL_ZONE` (standard `skjold-lab.com`; bytt til et eget
+domene for medietunnelene om ønskelig). Uten `CF_API_TOKEN` og `CF_ACCOUNT_ID` vises ikke valget.
+`media-*`-adressene skal ikke ligge bak Access. Merk at mye video gjennom Cloudflares proxy på gratisplanen er en
+gråsone i vilkårene.
+
 ## Oppsett i Cloudflare (én gang)
 
 **Bytte fra det gamle domenet.** Skyen lå før på `skjold-styring.smarthjemexperten.no`. Enheter og apper med eldre

@@ -18,8 +18,17 @@ export interface LogoDef {
   svg: string; // innmaten, viewBox 0 0 100 100
 }
 
+/** Skjold-play: Skjold Lab-skjoldet med en play-knapp (standard fra nov. 2026). */
+export const SHIELD = 'M50 7 87 18.5V47C87 71.5 71 86 50 93.5 29 86 13 71.5 13 47V18.5z';
+const SHIELD_RIGHT = 'M50 7 87 18.5V47C87 71.5 71 86 50 93.5z';
+export const SHIELD_PLAY = 'M41.5 33.5v29l24-14.5z';
+
 export const LOGOS: LogoDef[] = [
-  { id: 'vinyl', name: 'Vinyl ren', group: 'Standard', svg: `${REC}<circle cx="50" cy="50" r="18" fill="#FF6B5A"/>${PLAY('#fff')}` },
+  {
+    id: 'skjold-play', name: 'Skjold-play', group: 'Standard',
+    svg: `<path d="${SHIELD}" fill="#FF6B5A"/><path d="${SHIELD_RIGHT}" fill="#FF8473"/><path d="${SHIELD_PLAY}" fill="#0E0B14" stroke="#0E0B14" stroke-width="5" stroke-linejoin="round"/>`,
+  },
+  { id: 'vinyl', name: 'Vinyl ren', group: 'Vinyl', svg: `${REC}<circle cx="50" cy="50" r="18" fill="#FF6B5A"/>${PLAY('#fff')}` },
   {
     id: 'vinyl-regnbue', name: 'Vinyl regnbue', group: 'Vinyl',
     svg: `${REC}<path d="M50 50V32A18 18 0 0 1 68 50z" fill="#FFC247"/><path d="M50 50H68A18 18 0 0 1 50 68z" fill="#FF6B5A"/><path d="M50 50V68A18 18 0 0 1 32 50z" fill="#E8457C"/><path d="M50 50H32A18 18 0 0 1 50 32z" fill="#9B5CF6"/>${PLAY('#fff')}`,
@@ -56,7 +65,7 @@ export const LOGOS: LogoDef[] = [
   },
 ];
 
-export const DEFAULT_LOGO = 'vinyl';
+export const DEFAULT_LOGO = 'skjold-play';
 
 export function logoSvg(id: string, opts: { background?: string; padding?: number } = {}): string {
   const def = LOGOS.find((l) => l.id === id) ?? LOGOS.find((l) => l.id === DEFAULT_LOGO)!;

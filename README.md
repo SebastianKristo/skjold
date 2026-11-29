@@ -99,6 +99,8 @@ Alt ligger samlet i [siste utgivelse](https://github.com/SebastianKristo/pult-fo
 |---|---|
 | [`install/`](install/) | Installasjon på server: Proxmox-meny og Docker/Portainer-stack |
 | [`musikk/`](musikk/) | Skjold Musikk: serveren (`musikk/server`, TypeScript) og appen (`musikk/app`, Expo/React Native) |
+| [`skriv/`](skriv/) | Skjold Skriv: LaTeX-rapporter med kretsskjema og samarbeid (server, web, desktop og mobil) |
+| [`notat/`](notat/) | Skjold Notat: notater, databaser og kalender (server, web, Mac og mobil) |
 | [`pi/`](pi/) | Forsterkerprogrammet (`ki_amp_daemon.py`), installasjon, oppdatering og tester |
 | [`skjold/app/`](skjold/app/) | Web-appen (Preact) og skjermbildet til Touch |
 | [`skjold/ios/`](skjold/ios/), [`skjold/android/`](skjold/android/) | Appene for iPhone (SwiftUI) og Android (Compose) |
