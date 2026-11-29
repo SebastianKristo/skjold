@@ -1,4 +1,5 @@
-# Skjold – serverdelene i én stack: Skjold Musikk, Navidrome og Lyrion.
+# Skjold – serverdelene i én stack: Skjold Musikk, Skjold Media, Navidrome og Lyrion.
+# (Skjold Skriv og Skjold Notat har egen stack: docker-compose.dokumenter.yml.)
 #
 #   Portainer:  Stacks → Add stack → Web editor → lim inn denne fila. Under «Environment variables» setter du minst
 #               KLANG_PASSWORD og MUSIC_DIR (se lista under). Deploy the stack.
@@ -15,6 +16,9 @@
 #   KLANG_PUBLIC_URL    adressen Skjold Musikk nås på utenfra (Cloudflare Tunnel e.l.)
 #   NAVIDROME_PASSWORD  admin-passordet i Navidrome (standard: KLANG_PASSWORD)
 #   TZ                  tidssone (standard Europe/Oslo)
+#   MEDIA_DIR           mappa med filmer og serier (Skjold Media), f.eks. /mnt/media – med undermappene movies og tv
+#   VERT_IP             IP-adressen til verten (Skjold Media bruker den for Chromecast/AirPlay og Skjold Cloud)
+#   MEDIA_HWACCEL       maskinvarekoding i Skjold Media: vaapi (Intel/AMD) eller qsv; se /dev/dri under
 #   COMPOSE_PROFILES    «yubal» (hent musikk fra YouTube Music) og/eller «cloudflare» (fjerntilgang)
 
 services:
@@ -55,6 +59,26 @@ services:
     volumes:
       - ${SKJOLD_DATA:-./data}/navidrome:/data
       - ${MUSIC_DIR:?Sett MUSIC_DIR}:/music:ro
+
+  # Skjold Media: filmer og serier med appene (port 7979). Første administrator lages i nettleseren, eller med
+  # «Sett opp med Skjold» (kode/QR → Skjold Cloud fyller inn alt, også «Logg inn med Skjold» og fjerntilgang).
+  skjold-media:
+    image: ghcr.io/sebastiankristo/skjold-media-server:latest
+    container_name: skjold-media
+    restart: unless-stopped
+    ports:
+      - "${MEDIA_HOST_PORT:-7979}:7979"
+    environment:
+      TZ: ${TZ:-Europe/Oslo}
+      SKJOLD_LOCAL_URLS: ${VERT_IP:+http://${VERT_IP}:${MEDIA_HOST_PORT:-7979}}
+      SKJOLD_HWACCEL: ${MEDIA_HWACCEL:-}
+      SKJOLD_LIBRARIES: ${MEDIA_BIBLIOTEK:-movies:Filmer:/media/movies;shows:Serier:/media/tv}
+    # Maskinvarekoding (Intel/AMD): fjern kommentaren og sett MEDIA_HWACCEL=vaapi
+    # devices:
+    #   - /dev/dri:/dev/dri
+    volumes:
+      - ${SKJOLD_DATA:-./data}/media:/config
+      - ${MEDIA_DIR:-./media}:/media:ro
 
   # Lyrion Music Server: Skjold-enhetene, Squeezebox og piCorePlayer spiller gjennom denne.
   # Vertens nettverk, så spillerne finner serveren selv (UDP 3483) – nettadressen er http://<verten>:9000.

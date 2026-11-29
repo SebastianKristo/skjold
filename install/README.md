@@ -6,7 +6,7 @@ Det finnes tre deler, og du velger det du trenger:
 |---|---|---|
 | **Skjold-enhetene** (S1, Node, Touch, Core på Pi) | Spiller lyden i rommet | Raspberry Pi (SD-kort med [Skjold Flasher](../README.md#kom-i-gang-med-en-skjold-enhet)) |
 | **Skjold Core på server** | Lyd ut fra serverens eget lydkort, HDMI eller USB-DAC | Proxmox-LXC |
-| **Skjold Musikk** med Navidrome og Lyrion | Musikkbiblioteket, appene og multirom | Docker (Proxmox, Portainer, Unraid, TrueNAS, vanlig Linux) |
+| **Skjold Musikk og Skjold Media** med Navidrome og Lyrion | Musikk, filmer og serier, appene og multirom | Docker (Proxmox, Portainer, Unraid, TrueNAS, vanlig Linux) |
 | **Skjold Skriv og Skjold Notat** | LaTeX-rapporter og notater, med backup til hytta | Docker, egen stack |
 
 Lyrion er «limet»: alle Skjold-enhetene, Squeezebox og piCorePlayer spiller gjennom den, og Skjold Musikk og
@@ -24,7 +24,7 @@ Menyen spør hva du vil ha:
 
 - **Skjold Core**: lager en LXC som spiller på serverens lydkort (velg kort og utgang i menyen). AirPlay 2, Spotify
   Connect, Lyrion-spiller og web-UI på port 8765.
-- **Skjold Musikk**: lager en Docker-LXC med Skjold Musikk (port 4747), og etter valg Navidrome (4533), Lyrion (9000),
+- **Skjold Musikk**: lager en Docker-LXC med Skjold Musikk (port 4747), og etter valg Skjold Media (7979), Navidrome (4533), Lyrion (9000),
   Portainer (9443) og Yubal (8000). Musikkmappa på verten monteres i containeren som `/musikk`.
 
 Når du velger både Skjold Musikk og Lyrion, kobles de sammen automatisk. Passordet skrives ut til slutt, og står også i
@@ -53,7 +53,7 @@ skrive til en egen undermappe.
 
 ## Portainer, Unraid, TrueNAS eller vanlig Docker
 
-Stacken er [`compose/docker-compose.yml`](compose/docker-compose.yml): Skjold Musikk, Navidrome og Lyrion, og
+Stacken er [`compose/docker-compose.yml`](compose/docker-compose.yml): Skjold Musikk, Skjold Media (port 7979), Navidrome og Lyrion, og
 Yubal og Cloudflare Tunnel som valg.
 
 **Portainer:** Stacks → Add stack → Web editor → lim inn fila. Under *Environment variables*: `KLANG_PASSWORD`

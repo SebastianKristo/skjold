@@ -29,12 +29,13 @@ command -v pveversion >/dev/null || die "dette er ikke en Proxmox VE-vert (fant 
 say "Proxmox $(pveversion | head -n1)"
 
 # ---------- hva skal installeres ----------
-VALG="${SKJOLD_VALG:-core musikk navidrome lyrion}"
+VALG="${SKJOLD_VALG:-core musikk media navidrome lyrion}"
 if have_ui && [ -z "${SKJOLD_VALG:-}" ]; then
   VALG=$(whiptail --title "Skjold – installasjon" --separate-output --checklist \
-    "Hva vil du installere? (mellomrom velger, Enter fortsetter)\n\nSkjold Core trengs bare hvis serveren selv skal spille lyd (lydkort, HDMI eller USB).\nSkriv og Notat får en egen container, med nattlige kopier klare for Hytte Backup." 22 78 9 \
+    "Hva vil du installere? (mellomrom velger, Enter fortsetter)\n\nSkjold Core trengs bare hvis serveren selv skal spille lyd (lydkort, HDMI eller USB).\nSkriv og Notat får en egen container, med nattlige kopier klare for Hytte Backup." 23 78 10 \
     core      "Skjold Core – lyd ut fra serveren (egen LXC)"            ON \
     musikk    "Skjold Musikk – musikkserveren og appene (Docker-LXC)"   ON \
+    media     "  Skjold Media – filmer og serier (i samme LXC)"          ON \
     navidrome "  Navidrome – musikkbiblioteket (i Musikk-LXC)"           ON \
     lyrion    "  Lyrion – multirom for Skjold og Squeezebox"             ON \
     portainer "  Portainer – styr containerne i nettleseren"             OFF \
@@ -46,7 +47,7 @@ if have_ui && [ -z "${SKJOLD_VALG:-}" ]; then
 fi
 har() { case " $VALG " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 har core || har musikk || har skriv || har notat || die "ingenting valgt"
-if ! har musikk; then for x in navidrome lyrion portainer yubal; do har "$x" && echo "Merk: $x installeres bare sammen med Skjold Musikk – hopper over." >&2; done; fi
+if ! har musikk; then for x in media navidrome lyrion portainer yubal; do har "$x" && echo "Merk: $x installeres bare sammen med Skjold Musikk – hopper over." >&2; done; fi
 
 BRIDGE=$(ask "Nettverksbro (samme nett som telefonene og høyttalerne, for AirPlay og mDNS):" "${SKJOLD_BRIDGE:-vmbr0}")
 STORAGE="${SKJOLD_STORAGE:-$(pvesm status -content rootdir 2>/dev/null | awk 'NR>1 && $3=="active" {print $1; exit}')}"
@@ -60,7 +61,13 @@ if har musikk; then
   pct status "$MCT" >/dev/null 2>&1 && die "container $MCT finnes allerede (SKJOLD_MUSIKK_CTID)"
   MUSIC_HOST=$(ask "Mappe med musikken din på Proxmox-verten (monteres i containeren som /musikk):" "${SKJOLD_MUSIC_DIR:-/mnt/musikk}")
   [ -d "$MUSIC_HOST" ] || { mkdir -p "$MUSIC_HOST"; echo "Lagde $MUSIC_HOST (tom). Legg musikken der, eller monter en share dit." >&2; }
-  DISK=$(ask "Diskstørrelse for Musikk-containeren (GB):" "${SKJOLD_MUSIKK_DISK:-16}")
+  MP_MEDIA=()
+  if har media; then
+    MEDIA_HOST=$(ask "Mappe med filmer og serier på verten (undermappene movies og tv; monteres som /media):" "${SKJOLD_MEDIA_DIR:-/mnt/media}")
+    [ -d "$MEDIA_HOST" ] || { mkdir -p "$MEDIA_HOST/movies" "$MEDIA_HOST/tv"; echo "Lagde $MEDIA_HOST (tom)." >&2; }
+    MP_MEDIA=(--mp1 "$MEDIA_HOST,mp=/media")
+  fi
+  DISK=$(ask "Diskstørrelse for Musikk-containeren (GB, Skjold Media trenger plass til bilder og transkoding):" "${SKJOLD_MUSIKK_DISK:-32}")
 
   say "Henter Debian-mal"
   pveam update >/dev/null || true
@@ -73,12 +80,13 @@ if har musikk; then
   pct create "$MCT" "$TSTORE:vztmpl/$TPL" --hostname skjold-musikk --cores 2 --memory 2048 --swap 512 \
     --rootfs "$STORAGE:$DISK" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp" --features nesting=1,keyctl=1 \
     --unprivileged 1 --onboot 1 --ostype debian --description "Skjold Musikk (Docker): Skjold Musikk, Navidrome, Lyrion" \
-    --mp0 "$MUSIC_HOST,mp=/musikk"
+    --mp0 "$MUSIC_HOST,mp=/musikk" "${MP_MEDIA[@]}"
   pct start "$MCT"
   for _ in $(seq 30); do pct exec "$MCT" -- getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 2; done
 
   KPW="${KLANG_PASSWORD:-$(pw)}"
   SERVICES="skjold-musikk"
+  har media && SERVICES="$SERVICES skjold-media"
   har navidrome && SERVICES="$SERVICES navidrome"
   har lyrion && SERVICES="$SERVICES lyrion"
   har yubal && SERVICES="$SERVICES yubal"
@@ -95,6 +103,8 @@ curl -fsSL "$RAW/install/compose/docker-compose.yml" -o docker-compose.yml
 cat > .env <<EOF
 KLANG_PASSWORD=$KPW
 MUSIC_DIR=/musikk
+MEDIA_DIR=/media
+VERT_IP=$(hostname -I | awk '{print $1}')
 SKJOLD_DATA=/opt/skjold/data
 NAVIDROME_URL=$NAVI_URL
 COMPOSE_PROFILES=$(case " $SERVICES " in *" yubal "*) echo yubal ;; esac)
@@ -177,6 +187,7 @@ say "Ferdig"
 if har musikk; then
   echo "  Skjold Musikk:  http://${MUSIKK_IP:-<ip>}:4747   bruker: admin   passord: $KPW"
   echo "                  (passordet står også i /opt/skjold/.env i container $MCT)"
+  har media     && echo "  Skjold Media:   http://${MUSIKK_IP:-<ip>}:7979   lag administratoren, eller «Sett opp med Skjold» (kode → Skjold Cloud)"
   har navidrome && echo "  Navidrome:      http://${MUSIKK_IP:-<ip>}:4533   bruker: admin   samme passord – legg musikken i $MUSIC_HOST"
   har lyrion    && echo "  Lyrion:         http://${MUSIKK_IP:-<ip>}:9000   Skjold-enhetene og Squeezebox finner den selv"
   har portainer && echo "  Portainer:      https://${MUSIKK_IP:-<ip>}:9443  lag admin-brukeren innen 5 minutter"
