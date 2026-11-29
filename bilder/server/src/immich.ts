@@ -202,6 +202,29 @@ export function translatePath(p: string, maps: PathMap[]): string {
   return best.to.replace(/\/+$/, '') + p.slice(from.length);
 }
 
+/** Kjente steder Immich har filene inne i sin container: /data (nyere) og /usr/src/app/upload (eldre). */
+const IMMICH_PREFIKS = ['/data', '/usr/src/app/upload'];
+
+/**
+ * Finn filen lokalt. Først med stioversettelsen. Finnes den ikke, prøves Immich sine vanlige stier mot mappen der
+ * Immich-biblioteket er montert (`root`, standard /immich), også når brukeren har montert en undermappe (f.eks.
+ * library/). Treffet huskes som en ny oversettelse, så resten av importen går rett på.
+ */
+export function findLocal(p: string, maps: PathMap[], root: string, finnes: (f: string) => boolean = existsSync): { path: string; learned?: PathMap } {
+  const direkte = translatePath(p, maps);
+  if (finnes(direkte)) return { path: direkte };
+  const prefikser = [...new Set([...maps.map((m) => m.from.replace(/\/+$/, '')), ...IMMICH_PREFIKS])];
+  for (const pre of prefikser) {
+    if (!p.startsWith(`${pre}/`)) continue;
+    const deler = p.slice(pre.length + 1).split('/').filter(Boolean);
+    for (let drop = 0; drop <= Math.min(3, deler.length - 1); drop++) {
+      const kandidat = [root.replace(/\/+$/, ''), ...deler.slice(drop)].join('/');
+      if (finnes(kandidat)) return { path: kandidat, learned: { from: [pre, ...deler.slice(0, drop)].join('/'), to: root.replace(/\/+$/, '') } };
+    }
+  }
+  return { path: direkte };
+}
+
 export interface ImportOptions {
   owner_id: string;
   mode: 'link' | 'copy';
@@ -226,6 +249,8 @@ export interface ImportProgress {
   existing: number;
   skipped: number;
   failed: number;
+  /** Filer som ikke fantes på stien (link-modus). */
+  missing: number;
   albums: number;
   people: number;
   faces: number;
@@ -235,7 +260,7 @@ export interface ImportProgress {
 }
 
 const emptyProgress = (): ImportProgress => ({
-  state: 'idle', total: null, done: 0, imported: 0, linked: 0, copied: 0, existing: 0, skipped: 0, failed: 0, albums: 0, people: 0, faces: 0, errors: [],
+  state: 'idle', total: null, done: 0, imported: 0, linked: 0, copied: 0, existing: 0, skipped: 0, failed: 0, missing: 0, albums: 0, people: 0, faces: 0, errors: [],
 });
 
 /** «2023-06-01T12:00:00.000Z» (Immichs localDateTime er lokal tid skrevet som UTC) → «2023-06-01 12:00:00». */
@@ -331,6 +356,13 @@ export class ImmichImporter {
         this.note(`${a.originalFileName}: ${e instanceof Error ? e.message : String(e)}`);
       }
       p.done++;
+      // Finnes ingen av de første filene, er Immich-mappen ikke montert riktig. Stopp med en forklaring i stedet for
+      // å la tusenvis av bilder feile.
+      if (o.mode === 'link' && !o.copy_missing && p.linked === 0 && p.missing >= 25 && p.missing === p.failed) {
+        throw new Error(`Fant ingen av Immich-filene under ${this.ctx.config.immichRoot}. Velg mappen Immich lagrer bildene i ` +
+          '(den Immich har som /data, «UPLOAD_LOCATION») som «Immich-biblioteket» på skjold-bilder-containeren og start på nytt, ' +
+          'eller velg «Kopier via API-et», så lastes filene ned fra Immich.');
+      }
     }
 
     // 3. Album.
@@ -392,11 +424,17 @@ export class ImmichImporter {
     const type = a.type === 'VIDEO' ? 'video' : 'image';
     let path: string;
     const source = 'immich' as const;
-    const local = translatePath(a.originalPath, o.path_map);
+    const funnet = findLocal(a.originalPath, o.path_map, this.ctx.config.immichRoot);
+    if (funnet.learned) {
+      o.path_map.unshift(funnet.learned);
+      this.note(`Fant Immich-filene: ${funnet.learned.from} → ${funnet.learned.to}`);
+    }
+    const local = funnet.path;
     if (o.mode === 'link' && existsSync(local)) {
       path = local;
       p.linked++;
     } else if (o.mode === 'link' && !o.copy_missing) {
+      p.missing++;
       throw new Error(`Finner ikke ${local}. Sjekk stioversettelsen, eller velg «copy».`);
     } else {
       const dest = await storage.uploadPath(o.owner_id, new Date(takenAt), a.originalFileName || `${a.id}${type === 'video' ? '.mp4' : '.jpg'}`);

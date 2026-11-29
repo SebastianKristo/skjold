@@ -17,7 +17,8 @@
 #   BILDER_PORT         porten (standard 2283)
 #   BIBLIOTEK_DIR       en eksisterende bildemappe som skal leses inn (bare lesing, valgfritt). Legg den til under
 #                       Administrasjon → Biblioteker som /bibliotek
-#   IMMICH_DIR          Immich-biblioteket (bare lesing, valgfritt), for import med lenker. Ses som /immich
+#   IMMICH_DIR          mappen Immich lagrer bildene i (Immich sin UPLOAD_LOCATION, den Immich har som /data). Bare lesing,
+#                       valgfritt, for import med lenker. Ses som /immich, og filene finnes av seg selv
 #   LOKAL_BACKUP_DIR    lokal backup (helst en annen disk, standard ./lokal-backup)
 #   ML_DEVICE           cpu (standard), cuda eller openvino
 #   TZ                  tidssone (standard Europe/Oslo)

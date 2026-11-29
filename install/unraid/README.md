@@ -71,7 +71,7 @@ done
 | 10 | `skjold-stack` | Ingenting påkrevd. Åpne den og trykk **Rediger**; den finner containerne selv |
 | 11 | `skjold-bilder-db` | **Passord** (nytt, langt) |
 | 12 | `skjold-bilder-ml` | Ingenting påkrevd. Laster ned modellene første gang (ca. 1,7 GB) |
-| 13 | `skjold-bilder` | **Bilder**-mappa og **Database-adresse** (bytt `PASSORD` med passordet fra steg 11). Har du Immich: velg Immich sin `library`-mappe, og importer under Administrasjon → Immich-import |
+| 13 | `skjold-bilder` | **Bilder**-mappa og **Database-adresse** (bytt `PASSORD` med passordet fra steg 11). Har du Immich: velg mappen Immich lagrer bildene i (den Immich har som `/data`, «UPLOAD_LOCATION»), og importer under Administrasjon → Immich-import |
 
 Alle unntatt `lyrion` ligger på nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-notat-db` …).
 

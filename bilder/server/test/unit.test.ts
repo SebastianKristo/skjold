@@ -92,3 +92,31 @@ describe('småting', () => {
     expect(s.owns('/immich/library/a.jpg')).toBe(false);
   });
 });
+
+describe('findLocal (Immich-stier)', async () => {
+  const { findLocal } = await import('../src/immich.js');
+  const filer = new Set(['/immich/library/admin/2023/07/a.jpg', '/bib/admin/2023/b.jpg']);
+  const finnes = (f: string) => filer.has(f);
+
+  it('finner filen når hele Immich-mappen (/data) er montert som /immich', () => {
+    const r = findLocal('/data/library/admin/2023/07/a.jpg', [], '/immich', finnes);
+    expect(r.path).toBe('/immich/library/admin/2023/07/a.jpg');
+    expect(r.learned).toEqual({ from: '/data', to: '/immich' });
+  });
+
+  it('finner filen når bare library-mappen er montert', () => {
+    const r = findLocal('/data/library/admin/2023/b.jpg', [], '/bib', finnes);
+    expect(r.path).toBe('/bib/admin/2023/b.jpg');
+    expect(r.learned).toEqual({ from: '/data/library', to: '/bib' });
+  });
+
+  it('eldre Immich (/usr/src/app/upload) og en oversettelse som allerede virker', () => {
+    expect(findLocal('/usr/src/app/upload/library/admin/2023/07/a.jpg', [], '/immich', finnes).path).toBe('/immich/library/admin/2023/07/a.jpg');
+    const r = findLocal('/x/admin/2023/b.jpg', [{ from: '/x', to: '/bib' }], '/immich', finnes);
+    expect(r).toEqual({ path: '/bib/admin/2023/b.jpg' });
+  });
+
+  it('gir den oversatte stien tilbake når ingenting finnes', () => {
+    expect(findLocal('/data/library/admin/c.jpg', [], '/immich', finnes)).toEqual({ path: '/data/library/admin/c.jpg' });
+  });
+});

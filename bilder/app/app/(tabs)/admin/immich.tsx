@@ -20,6 +20,11 @@ const PARTS: { key: keyof Omit<ImmichOptions, 'mode'>; label: string; sub: strin
 const PHASES: Record<string, string> = {
   assets: 'Bilder og videoer', albums: 'Album', people: 'Personer', faces: 'Ansikter', favorites: 'Favoritter', tags: 'Stikkord', archived: 'Arkiv', done: 'Ferdig',
 };
+/** Tallene fra importen, på norsk. */
+const TELL: Record<string, string> = {
+  imported: 'importert', linked: 'lenket', copied: 'kopiert', existing: 'fantes fra før', skipped: 'hoppet over', failed: 'feilet',
+  albums: 'album', people: 'personer', faces: 'ansikter',
+};
 
 /** Hent et eksisterende Immich-bibliotek, med det som allerede er sortert der. */
 export default function ImmichImport() {
@@ -45,7 +50,14 @@ export default function ImmichImport() {
   };
 
   const running = prog?.status === 'running';
-  const frac = prog?.total ? (prog.done ?? 0) / prog.total : 0;
+  // Immich teller ikke alltid arkiverte og skjulte bilder i totalen, så «ferdig» kan bli større enn «totalt».
+  const total = prog?.total ? Math.max(prog.total, prog.done ?? 0) : 0;
+  const frac = total ? Math.min(1, (prog?.done ?? 0) / total) : 0;
+  const c = prog?.counts ?? {};
+  const inn = (c.imported ?? 0) + (c.linked ?? 0) + (c.copied ?? 0) + (c.existing ?? 0);
+  const ingenting = prog?.status === 'done' && (c.failed ?? 0) > 0 && inn === 0;
+  const feil = prog?.status === 'error' || ingenting;
+  const medFeil = prog?.status === 'done' && !ingenting && (c.failed ?? 0) > 0;
 
   return (
     <View style={{ flex: 1 }}>
@@ -54,19 +66,25 @@ export default function ImmichImport() {
         {prog && prog.status !== 'idle' ? (
           <Card style={{ padding: 16, gap: 10, marginBottom: 18 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Icon name={prog.status === 'error' ? 'info' : prog.status === 'done' ? 'check' : 'import'} size={20} color={prog.status === 'error' ? colors.danger : prog.status === 'done' ? colors.ok : colors.accent} />
+              <Icon name={feil || medFeil ? 'info' : prog.status === 'done' ? 'check' : 'import'} size={20} color={feil ? colors.danger : medFeil ? colors.accent : prog.status === 'done' ? colors.ok : colors.accent} />
               <T weight="semibold" size={15.5} style={{ flex: 1 }}>
-                {running ? `Importerer: ${PHASES[prog.phase ?? ''] ?? prog.phase ?? '…'}` : prog.status === 'done' ? 'Importen er ferdig' : prog.status === 'error' ? 'Importen stoppet' : prog.status}
+                {running ? `Importerer: ${PHASES[prog.phase ?? ''] ?? prog.phase ?? '…'}` : ingenting ? 'Ingen bilder ble importert' : feil ? 'Importen stoppet' : medFeil ? 'Importen er ferdig, men noen feilet' : prog.status === 'done' ? 'Importen er ferdig' : prog.status}
               </T>
-              {prog.total ? <T size={12.5} mono color={colors.dim}>{count(prog.done ?? 0)} / {count(prog.total)}</T> : null}
+              {total ? <T size={12.5} mono color={colors.dim}>{count(prog.done ?? 0)} / {count(total)}</T> : null}
             </View>
-            {running || prog.total ? <Progress value={frac} /> : null}
+            {running || total ? <Progress value={frac} /> : null}
             {prog.counts ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
-                {Object.entries(prog.counts).map(([k, v]) => <T key={k} size={12.5} mono color={colors.dim}>{count(v)} {(PHASES[k] ?? k).toLowerCase()}</T>)}
+                {Object.entries(prog.counts).map(([k, v]) => <T key={k} size={12.5} mono color={colors.dim}>{count(v)} {TELL[k] ?? (PHASES[k] ?? k).toLowerCase()}</T>)}
               </View>
             ) : null}
             {prog.error ? <T size={13} color={colors.danger}>{prog.error}</T> : null}
+            {ingenting && opts.mode === 'link' ? (
+              <T size={13} color={colors.dim}>
+                Filene ble ikke funnet. Velg mappen Immich lagrer bildene i (den Immich har som /data, «UPLOAD_LOCATION») som
+                «Immich-biblioteket» på skjold-bilder-containeren og start importen på nytt. Eller velg «Kopier via API-et», så lastes filene ned fra Immich.
+              </T>
+            ) : null}
           </Card>
         ) : null}
 

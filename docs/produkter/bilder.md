@@ -60,7 +60,7 @@ docker compose -f docker-compose.bilder.yml up -d
 | `BILDER_DB_PASSORD` | påkrevd | Passordet til databasen |
 | `BILDER_DIR` | påkrevd | Hvor opplastede bilder lagres |
 | `BIBLIOTEK_DIR` | | En bildemappe du har fra før (bare lesing). Legg den til under Administrasjon → Biblioteker som `/bibliotek` |
-| `IMMICH_DIR` | | Immich sin `library`-mappe (bare lesing), så importen lenker til de samme filene |
+| `IMMICH_DIR` | | Mappen Immich lagrer bildene i (den Immich har som `/data`, «UPLOAD_LOCATION»), bare lesing. Importen finner filene der selv og lenker til dem |
 | `ML_DEVICE` | `cpu` | `cuda` eller `openvino` for raskere maskinlæring |
 </details>
 

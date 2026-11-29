@@ -37,6 +37,8 @@ export interface AppConfig {
   cloudUrl: string;
   /** Standard stioversettelse for Immich-import i «link»-modus. */
   immichPathMap: PathMap[];
+  /** Der Immich-biblioteket er montert i containeren (bare lesing). Brukes til å finne filene av seg selv. */
+  immichRoot: string;
   /** Antall jobber som kjører samtidig. */
   jobConcurrency: number;
   /** Slå av jobbkøen (tester kjører jobbene selv). */
@@ -87,6 +89,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     cloudUrl: trimSlash(env.CLOUD_URL || issuer),
     immichPathMap: parsePathMap(env.IMMICH_PATH_MAP),
+    immichRoot: env.IMMICH_ROOT || '/immich',
     jobConcurrency: Math.max(1, Number(env.JOB_CONCURRENCY ?? 2)),
     startWorker: env.START_WORKER !== 'false',
     geodataFile: env.GEODATA_FILE || undefined,
