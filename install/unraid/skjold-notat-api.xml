@@ -11,6 +11,8 @@
   <Category>Productivity: Tools:</Category>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat.png</Icon>
   <ExtraParams>--restart unless-stopped</ExtraParams>
+  <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Koble til Skjold Cloud av seg selv: lag nøkkelen på hjem.skjold-lab.com/cloud → «Koble servere automatisk», og lim den inn her. Samme nøkkel i alle Skjold-containerne." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Web-containeren" Target="SKJOLD_CLOUD_UPSTREAM" Default="skjold-notat" Mode="" Description="Navnet på web-containeren som tunnelen sender trafikken til. Ikke endre." Type="Variable" Display="advanced" Required="false" Mask="false">skjold-notat</Config>
   <Config Name="Database-adresse" Target="DATABASE_URL" Default="postgres://marg:PASSORD@skjold-notat-db:5432/marg" Mode="" Description="Bytt PASSORD med databasepassordet." Type="Variable" Display="always" Required="true" Mask="true">postgres://marg:PASSORD@skjold-notat-db:5432/marg</Config>
   <Config Name="Hemmelig nøkkel" Target="MARG_SECRET" Default="" Mode="" Description="Lang og tilfeldig. Ta vare på den – uten den kan krypterte API-nøkler og backup ikke leses." Type="Variable" Display="always" Required="true" Mask="true"></Config>
   <Config Name="Filer" Target="/data/files" Default="/mnt/user/appdata/skjold-dokumenter/notat/filer" Mode="rw" Description="Vedlegg og bilder" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold-dokumenter/notat/filer</Config>

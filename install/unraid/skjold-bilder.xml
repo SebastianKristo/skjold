@@ -14,6 +14,7 @@
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-bilder.png</Icon>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <Config Name="Port" Target="2283" Default="2283" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">2283</Config>
+  <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Koble til Skjold Cloud av seg selv: lag nøkkelen på hjem.skjold-lab.com/cloud → «Koble servere automatisk», og lim den inn her. Samme nøkkel i alle Skjold-containerne." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Bilder" Target="/data/upload" Default="/mnt/user/bilder/skjold" Mode="rw" Description="Hit lagres opplastede bilder (backup fra telefonen) og miniatyrer." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/bilder/skjold</Config>
   <Config Name="Database-adresse" Target="DATABASE_URL" Default="postgres://bilder:PASSORD@skjold-bilder-db:5432/bilder" Mode="" Description="Bytt PASSORD med passordet fra skjold-bilder-db." Type="Variable" Display="always" Required="true" Mask="true">postgres://bilder:PASSORD@skjold-bilder-db:5432/bilder</Config>
   <Config Name="Bildemappe (valgfri)" Target="/bibliotek" Default="" Mode="ro" Description="En bildemappe du har fra før. Legg den til i Skjold Bilder under Administrasjon → Biblioteker som /bibliotek. Bare lesing." Type="Path" Display="always" Required="false" Mask="false"></Config>

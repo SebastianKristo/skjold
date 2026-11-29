@@ -75,7 +75,14 @@ done
 
 Alle unntatt `lyrion` ligger på nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-notat-db` …).
 
-## 4. Koble det sammen
+## 4. Koble alt til Skjold Cloud (automatisk)
+
+Lag **én** nøkkel på [hjem.skjold-lab.com/cloud](https://hjem.skjold-lab.com/cloud) → **Koble servere automatisk** →
+**Lag nøkkel**. Lim den inn i feltet **Skjold Cloud-nøkkel** i `skjold-musikk`, `skjold-media`, `skjold-stack`,
+`skjold-skriv`, `skjold-notat-api` og `skjold-bilder`, og trykk **Apply**. Da kobler de seg til selv, med innlogging med
+Skjold og egen Skjold-adresse. Mer på [Skjold Cloud-siden](../../docs/produkter/cloud.md#koble-alt-automatisk).
+
+## 5. Koble det sammen
 
 1. **Skjold Musikk** (`http://<unraid>:4747`): logg inn som `admin`. **Innstillinger → Avspillingsenheter** → Lyrion:
    `http://<unraid>:9000`. Navidrome er lagt til av seg selv.
@@ -85,7 +92,7 @@ Alle unntatt `lyrion` ligger på nettverket `skjold`, så de finner hverandre p�
 4. **Skjold Cloud** (hjem.skjold-lab.com/cloud): legg inn tjenestene (eller koble dem med kode), så ser du alt samlet.
 5. Skjold-enhetene i huset finner Lyrion selv.
 
-## 5. Backup: lokalt og til hytta
+## 6. Backup: lokalt og til hytta
 
 Alt unntatt filmene og seriene tas backup av: databasene, innstillingene, dokumentene og musikken.
 

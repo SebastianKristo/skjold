@@ -23,6 +23,9 @@ ask() {   # ask <spørsmål> <standard>
   if have_ui; then whiptail --title "Skjold" --inputbox "$1" 10 74 "$2" 3>&1 1>&2 2>&3 || exit 1; else echo "$2"; fi
 }
 pw() { openssl rand -base64 24 | tr -d '/+=' | cut -c1-24; }
+askhemmelig() {   # askhemmelig <spørsmål> <standard> – vises ikke på skjermen
+  if have_ui; then whiptail --title "Skjold" --passwordbox "$1" 11 74 "$2" 3>&1 1>&2 2>&3 || exit 1; else echo "$2"; fi
+}
 
 [ "$(id -u)" = 0 ] || die "kjør som root på Proxmox-verten"
 command -v pveversion >/dev/null || die "dette er ikke en Proxmox VE-vert (fant ikke pveversion)"
@@ -57,6 +60,10 @@ STORAGE=$(ask "Lagring for containerne:" "${STORAGE:-local-lvm}")
 
 # Backup: alt unntatt filmene og seriene. Databasekopier hver natt i data-mappene på verten (Hytte Backup henter dem
 # over Tailscale), og en lokal kopi hit. Bruk helst en annen disk. Tom = ingen lokal kopi.
+# Skjold Cloud: med en koblingsnøkkel kobler alle tjenestene seg til selv (innlogging med Skjold, flis og Skjold-adresse).
+SKY_KEY=$(askhemmelig "Skjold Cloud-nøkkel (valgfri). Lag den på hjem.skjold-lab.com/cloud → «Koble servere automatisk», så kobler alle tjenestene seg til av seg selv. La stå tom for å hoppe over:" "${SKJOLD_CLOUD_KEY:-}")
+case "$SKY_KEY" in ""|skk_*) ;; *) echo "Merk: nøkkelen skal starte med skk_ – hopper over den." >&2; SKY_KEY="" ;; esac
+
 BACKUP_HOST=$(ask "Mappe på verten for lokal backup (helst en annen disk, tom = ingen):" "${SKJOLD_BACKUP_DIR-/mnt/skjold-backup}")
 MP_BACKUP_M=(); MP_BACKUP_D=()
 if [ -n "$BACKUP_HOST" ]; then
@@ -113,7 +120,7 @@ if har musikk; then
   NAVI_URL=""; har navidrome && NAVI_URL="http://navidrome:4533"
 
   say "Installerer Docker og Skjold Musikk i containeren (2–5 min)"
-  pct exec "$MCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" KPW="$KPW" SERVICES="$SERVICES" NAVI_URL="$NAVI_URL" LOKAL="${BACKUP_HOST:+/backup}" BILDER="$(har bilder && echo 1 || echo 0)" BPW="$(pw)" \
+  pct exec "$MCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" KPW="$KPW" SERVICES="$SERVICES" NAVI_URL="$NAVI_URL" LOKAL="${BACKUP_HOST:+/backup}" BILDER="$(har bilder && echo 1 || echo 0)" BPW="$(pw)" SKY_KEY="$SKY_KEY" \
     PORTAINER="$(har portainer && echo 1 || echo 0)" bash -s <<'INNE'
 set -e
 apt-get update -qq && apt-get install -y -qq curl ca-certificates openssl >/dev/null
@@ -129,6 +136,7 @@ SKJOLD_DATA=/opt/skjold/data
 NAVIDROME_URL=$NAVI_URL
 LOKAL_BACKUP_DIR=${LOKAL:-/opt/skjold/lokal-backup}
 COMPOSE_PROFILES=$(case " $SERVICES " in *" yubal "*) echo yubal ;; esac)
+SKJOLD_CLOUD_KEY=$SKY_KEY
 EOF
 chmod 600 .env
 [ -n "$LOKAL" ] || { mkdir -p lokal-backup/skjold && touch lokal-backup/skjold/.ikke-backup; }
@@ -136,8 +144,8 @@ chmod 600 .env
 docker compose up -d $SERVICES
 if [ "$BILDER" = 1 ]; then
   curl -fsSL "$RAW/install/compose/docker-compose.bilder.yml" -o docker-compose.bilder.yml
-  printf 'BILDER_DB_PASSORD=%s\nBILDER_DIR=/bilder\nBILDER_DATA=/opt/skjold/data/bilder\nLOKAL_BACKUP_DIR=%s\nTZ=Europe/Oslo\n' \
-    "$BPW" "${LOKAL:-/opt/skjold/lokal-backup}" > .env.bilder
+  printf 'BILDER_DB_PASSORD=%s\nBILDER_DIR=/bilder\nBILDER_DATA=/opt/skjold/data/bilder\nLOKAL_BACKUP_DIR=%s\nTZ=Europe/Oslo\nSKJOLD_CLOUD_KEY=%s\n' \
+    "$BPW" "${LOKAL:-/opt/skjold/lokal-backup}" "$SKY_KEY" > .env.bilder
   chmod 600 .env.bilder
   [ -n "$LOKAL" ] || { mkdir -p lokal-backup/bilder && touch lokal-backup/bilder/.ikke-backup; }
   docker compose -p skjold-bilder -f docker-compose.bilder.yml --env-file .env.bilder up -d
@@ -189,13 +197,13 @@ if har skriv || har notat; then
   har skriv && DSERV="$DSERV skriv"
   har notat && DSERV="$DSERV notat-db notat-api notat-web notat-backup"
   say "Installerer Docker, Skjold Skriv og Skjold Notat i containeren (5–10 min: TeX Live er stort)"
-  pct exec "$DCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" DSERV="$DSERV" DBPW="$(pw)" HEMM="$(pw)$(pw)" LOKAL="${BACKUP_HOST:+/backup}" bash -s <<'DOKINNE'
+  pct exec "$DCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" DSERV="$DSERV" DBPW="$(pw)" HEMM="$(pw)$(pw)" LOKAL="${BACKUP_HOST:+/backup}" SKY_KEY="$SKY_KEY" bash -s <<'DOKINNE'
 set -e
 apt-get update -qq && apt-get install -y -qq curl ca-certificates openssl >/dev/null
 command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh >/dev/null
 mkdir -p /opt/skjold-dok && cd /opt/skjold-dok
 curl -fsSL "$RAW/install/compose/docker-compose.dokumenter.yml" -o docker-compose.yml
-printf 'NOTAT_DB_PASSORD=%s\nNOTAT_HEMMELIGHET=%s\nDOK_DATA=/opt/skjold-dok/data\nLOKAL_BACKUP_DIR=%s\n' "$DBPW" "$HEMM" "${LOKAL:-/opt/skjold-dok/lokal-backup}" > .env
+printf 'NOTAT_DB_PASSORD=%s\nNOTAT_HEMMELIGHET=%s\nDOK_DATA=/opt/skjold-dok/data\nLOKAL_BACKUP_DIR=%s\nSKJOLD_CLOUD_KEY=%s\n' "$DBPW" "$HEMM" "${LOKAL:-/opt/skjold-dok/lokal-backup}" "$SKY_KEY" > .env
 chmod 600 .env
 [ -n "$LOKAL" ] || { mkdir -p lokal-backup/dokumenter && touch lokal-backup/dokumenter/.ikke-backup; }
 # Uten Notat startes ikke databasen; skjold-backup kopierer da bare Skriv.
@@ -215,6 +223,7 @@ fi
 # ---------- oppsummering ----------
 echo
 say "Ferdig"
+[ -n "$SKY_KEY" ] && echo "  Skjold Cloud:   tjenestene kobler seg til kontoen din av seg selv i løpet av et minutt – se https://hjem.skjold-lab.com/cloud"
 if har musikk; then
   echo "  Skjold Musikk:  http://${MUSIKK_IP:-<ip>}:4747   bruker: admin   passord: $KPW"
   echo "                  (passordet står også i /opt/skjold/.env i container $MCT)"
