@@ -1,4 +1,4 @@
-# Skjold – serverdelene i én stack: Skjold Musikk, Skjold Media, Navidrome og Lyrion.
+# Skjold – serverdelene i én stack: Skjold Musikk, Skjold Media, Skjold Stack, Navidrome, Lyrion og backup.
 # (Skjold Skriv og Skjold Notat har egen stack: docker-compose.dokumenter.yml.)
 #
 #   Portainer:  Stacks → Add stack → Web editor → lim inn denne fila. Under «Environment variables» setter du minst
@@ -18,6 +18,9 @@
 #   TZ                  tidssone (standard Europe/Oslo)
 #   MEDIA_DIR           mappa med filmer og serier (Skjold Media), f.eks. /mnt/media – med undermappene movies og tv
 #   VERT_IP             IP-adressen til verten (Skjold Media bruker den for Chromecast/AirPlay og Skjold Cloud)
+#   STACK_HOST_PORT     porten til Skjold Stack (standard 7575)
+#   LOKAL_BACKUP_DIR    lokal backup: helst en annen disk eller deling, f.eks. /mnt/backup (standard ./lokal-backup)
+#   BACKUP_TID          når backupen kjører hver natt (standard 03:15)
 #   MEDIA_HWACCEL       maskinvarekoding i Skjold Media: vaapi (Intel/AMD) eller qsv; se /dev/dri under
 #   COMPOSE_PROFILES    «yubal» (hent musikk fra YouTube Music) og/eller «cloudflare» (fjerntilgang)
 
@@ -79,6 +82,44 @@ services:
     volumes:
       - ${SKJOLD_DATA:-./data}/media:/config
       - ${MEDIA_DIR:-./media}:/media:ro
+
+  # Skjold Stack (tidligere Labdeck): dashbordet for homelabben, bygger på Glance. Redigeres i nettleseren.
+  # Docker-socketen (bare lesing) lar den finne containerne selv; fjern linja om du ikke vil det.
+  skjold-stack:
+    image: ghcr.io/sebastiankristo/glass-dash:latest
+    container_name: skjold-stack
+    restart: unless-stopped
+    ports:
+      - "${STACK_HOST_PORT:-7575}:7575"
+    environment:
+      TZ: ${TZ:-Europe/Oslo}
+      DOCKER_HOST_IP: ${VERT_IP:-}
+    volumes:
+      - ${SKJOLD_DATA:-./data}/stack:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  # Backup av alt unntatt filmene og seriene: databasekopier hver natt i data/hytte/ (Hytte Backup henter hele
+  # data-mappa over Tailscale), og en lokal kopi av data-mappa og musikken til LOKAL_BACKUP_DIR (en annen disk).
+  skjold-backup:
+    image: alpine:3.20
+    container_name: skjold-backup
+    restart: unless-stopped
+    environment:
+      BACKUP_TID: ${BACKUP_TID:-03:15}
+      BACKUP_DAGER: ${BACKUP_DAGER:-14}
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${SKJOLD_DATA:-./data}:/data
+      - ${MUSIC_DIR:?Sett MUSIC_DIR}:/bibliotek/musikk:ro
+      - ${LOKAL_BACKUP_DIR:-./lokal-backup}/skjold:/lokal
+    # Henter backup-skriptet fra repoet (install/backup/skjold-backup.sh). Uten nett brukes forrige kopi.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        S=/data/hytte/.skjold-backup.sh; mkdir -p /data/hytte
+        wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-backup.sh && mv "$$S.ny" "$$S"
+        exec sh "$$S"
 
   # Lyrion Music Server: Skjold-enhetene, Squeezebox og piCorePlayer spiller gjennom denne.
   # Vertens nettverk, så spillerne finner serveren selv (UDP 3483) – nettadressen er http://<verten>:9000.

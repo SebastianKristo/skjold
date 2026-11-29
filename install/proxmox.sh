@@ -32,12 +32,13 @@ say "Proxmox $(pveversion | head -n1)"
 VALG="${SKJOLD_VALG:-core musikk media navidrome lyrion}"
 if have_ui && [ -z "${SKJOLD_VALG:-}" ]; then
   VALG=$(whiptail --title "Skjold – installasjon" --separate-output --checklist \
-    "Hva vil du installere? (mellomrom velger, Enter fortsetter)\n\nSkjold Core trengs bare hvis serveren selv skal spille lyd (lydkort, HDMI eller USB).\nSkriv og Notat får en egen container, med nattlige kopier klare for Hytte Backup." 23 78 10 \
+    "Hva vil du installere? (mellomrom velger, Enter fortsetter)\n\nSkjold Core trengs bare hvis serveren selv skal spille lyd (lydkort, HDMI eller USB).\nSkriv og Notat får en egen container, med nattlige kopier klare for Hytte Backup." 24 78 11 \
     core      "Skjold Core – lyd ut fra serveren (egen LXC)"            ON \
     musikk    "Skjold Musikk – musikkserveren og appene (Docker-LXC)"   ON \
     media     "  Skjold Media – filmer og serier (i samme LXC)"          ON \
     navidrome "  Navidrome – musikkbiblioteket (i Musikk-LXC)"           ON \
     lyrion    "  Lyrion – multirom for Skjold og Squeezebox"             ON \
+    stack     "  Skjold Stack – dashbord for homelabben (Glance-basert)"   OFF \
     portainer "  Portainer – styr containerne i nettleseren"             OFF \
     yubal     "  Yubal – hent musikk fra YouTube Music"                  OFF \
     skriv     "Skjold Skriv – LaTeX-rapporter (Dokument-LXC)"           OFF \
@@ -47,11 +48,20 @@ if have_ui && [ -z "${SKJOLD_VALG:-}" ]; then
 fi
 har() { case " $VALG " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 har core || har musikk || har skriv || har notat || die "ingenting valgt"
-if ! har musikk; then for x in media navidrome lyrion portainer yubal; do har "$x" && echo "Merk: $x installeres bare sammen med Skjold Musikk – hopper over." >&2; done; fi
+if ! har musikk; then for x in media navidrome lyrion stack portainer yubal; do har "$x" && echo "Merk: $x installeres bare sammen med Skjold Musikk – hopper over." >&2; done; fi
 
 BRIDGE=$(ask "Nettverksbro (samme nett som telefonene og høyttalerne, for AirPlay og mDNS):" "${SKJOLD_BRIDGE:-vmbr0}")
 STORAGE="${SKJOLD_STORAGE:-$(pvesm status -content rootdir 2>/dev/null | awk 'NR>1 && $3=="active" {print $1; exit}')}"
 STORAGE=$(ask "Lagring for containerne:" "${STORAGE:-local-lvm}")
+
+# Backup: alt unntatt filmene og seriene. Databasekopier hver natt i data-mappene på verten (Hytte Backup henter dem
+# over Tailscale), og en lokal kopi hit. Bruk helst en annen disk. Tom = ingen lokal kopi.
+BACKUP_HOST=$(ask "Mappe på verten for lokal backup (helst en annen disk, tom = ingen):" "${SKJOLD_BACKUP_DIR-/mnt/skjold-backup}")
+MP_BACKUP_M=(); MP_BACKUP_D=()
+if [ -n "$BACKUP_HOST" ]; then
+  mkdir -p "$BACKUP_HOST" && chown 100000:100000 "$BACKUP_HOST"   # rot i de uprivilegerte containerne
+  MP_BACKUP_M=(--mp3 "$BACKUP_HOST,mp=/backup"); MP_BACKUP_D=(--mp1 "$BACKUP_HOST,mp=/backup")
+fi
 
 # ---------- Skjold Musikk (Docker-LXC) ----------
 MUSIKK_IP=""
@@ -67,6 +77,8 @@ if har musikk; then
     [ -d "$MEDIA_HOST" ] || { mkdir -p "$MEDIA_HOST/movies" "$MEDIA_HOST/tv"; echo "Lagde $MEDIA_HOST (tom)." >&2; }
     MP_MEDIA=(--mp1 "$MEDIA_HOST,mp=/media")
   fi
+  DATA_HOST=$(ask "Mappe på verten for dataene til Musikk, Media og Stack (Hytte Backup tar backup av denne):" "${SKJOLD_DATA_DIR:-/mnt/skjold-data}")
+  mkdir -p "$DATA_HOST" && chown 100000:100000 "$DATA_HOST"
   DISK=$(ask "Diskstørrelse for Musikk-containeren (GB, Skjold Media trenger plass til bilder og transkoding):" "${SKJOLD_MUSIKK_DISK:-32}")
 
   say "Henter Debian-mal"
@@ -80,20 +92,21 @@ if har musikk; then
   pct create "$MCT" "$TSTORE:vztmpl/$TPL" --hostname skjold-musikk --cores 2 --memory 2048 --swap 512 \
     --rootfs "$STORAGE:$DISK" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp" --features nesting=1,keyctl=1 \
     --unprivileged 1 --onboot 1 --ostype debian --description "Skjold Musikk (Docker): Skjold Musikk, Navidrome, Lyrion" \
-    --mp0 "$MUSIC_HOST,mp=/musikk" "${MP_MEDIA[@]}"
+    --mp0 "$MUSIC_HOST,mp=/musikk" "${MP_MEDIA[@]}" --mp2 "$DATA_HOST,mp=/opt/skjold/data" "${MP_BACKUP_M[@]}"
   pct start "$MCT"
   for _ in $(seq 30); do pct exec "$MCT" -- getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 2; done
 
   KPW="${KLANG_PASSWORD:-$(pw)}"
-  SERVICES="skjold-musikk"
+  SERVICES="skjold-musikk skjold-backup"
   har media && SERVICES="$SERVICES skjold-media"
   har navidrome && SERVICES="$SERVICES navidrome"
   har lyrion && SERVICES="$SERVICES lyrion"
   har yubal && SERVICES="$SERVICES yubal"
+  har stack && SERVICES="$SERVICES skjold-stack"
   NAVI_URL=""; har navidrome && NAVI_URL="http://navidrome:4533"
 
   say "Installerer Docker og Skjold Musikk i containeren (2–5 min)"
-  pct exec "$MCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" KPW="$KPW" SERVICES="$SERVICES" NAVI_URL="$NAVI_URL" \
+  pct exec "$MCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" KPW="$KPW" SERVICES="$SERVICES" NAVI_URL="$NAVI_URL" LOKAL="${BACKUP_HOST:+/backup}" \
     PORTAINER="$(har portainer && echo 1 || echo 0)" bash -s <<'INNE'
 set -e
 apt-get update -qq && apt-get install -y -qq curl ca-certificates openssl >/dev/null
@@ -107,9 +120,11 @@ MEDIA_DIR=/media
 VERT_IP=$(hostname -I | awk '{print $1}')
 SKJOLD_DATA=/opt/skjold/data
 NAVIDROME_URL=$NAVI_URL
+LOKAL_BACKUP_DIR=${LOKAL:-/opt/skjold/lokal-backup}
 COMPOSE_PROFILES=$(case " $SERVICES " in *" yubal "*) echo yubal ;; esac)
 EOF
 chmod 600 .env
+[ -n "$LOKAL" ] || { mkdir -p lokal-backup/skjold && touch lokal-backup/skjold/.ikke-backup; }
 # shellcheck disable=SC2086
 docker compose up -d $SERVICES
 if [ "$PORTAINER" = 1 ]; then
@@ -152,22 +167,23 @@ if har skriv || har notat; then
   pct create "$DCT" "$TSTORE:vztmpl/$TPL" --hostname skjold-dokumenter --cores 2 --memory 3072 --swap 1024 \
     --rootfs "$STORAGE:$DDISK" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp" --features nesting=1,keyctl=1 \
     --unprivileged 1 --onboot 1 --ostype debian --description "Skjold Skriv og Skjold Notat (Docker). Data på verten i $DOK_HOST – ta backup med Hytte Backup." \
-    --mp0 "$DOK_HOST,mp=/opt/skjold-dok/data"
+    --mp0 "$DOK_HOST,mp=/opt/skjold-dok/data" "${MP_BACKUP_D[@]}"
   pct start "$DCT"
   for _ in $(seq 30); do pct exec "$DCT" -- getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 2; done
-  DSERV="hytte-klar"
+  DSERV="skjold-backup"
   har skriv && DSERV="$DSERV skriv"
   har notat && DSERV="$DSERV notat-db notat-api notat-web notat-backup"
   say "Installerer Docker, Skjold Skriv og Skjold Notat i containeren (5–10 min: TeX Live er stort)"
-  pct exec "$DCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" DSERV="$DSERV" DBPW="$(pw)" HEMM="$(pw)$(pw)" bash -s <<'DOKINNE'
+  pct exec "$DCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" DSERV="$DSERV" DBPW="$(pw)" HEMM="$(pw)$(pw)" LOKAL="${BACKUP_HOST:+/backup}" bash -s <<'DOKINNE'
 set -e
 apt-get update -qq && apt-get install -y -qq curl ca-certificates openssl >/dev/null
 command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh >/dev/null
 mkdir -p /opt/skjold-dok && cd /opt/skjold-dok
 curl -fsSL "$RAW/install/compose/docker-compose.dokumenter.yml" -o docker-compose.yml
-printf 'NOTAT_DB_PASSORD=%s\nNOTAT_HEMMELIGHET=%s\nDOK_DATA=/opt/skjold-dok/data\n' "$DBPW" "$HEMM" > .env
+printf 'NOTAT_DB_PASSORD=%s\nNOTAT_HEMMELIGHET=%s\nDOK_DATA=/opt/skjold-dok/data\nLOKAL_BACKUP_DIR=%s\n' "$DBPW" "$HEMM" "${LOKAL:-/opt/skjold-dok/lokal-backup}" > .env
 chmod 600 .env
-# Uten Notat startes ikke databasen; hytte-klar kopierer da bare Skriv.
+[ -n "$LOKAL" ] || { mkdir -p lokal-backup/dokumenter && touch lokal-backup/dokumenter/.ikke-backup; }
+# Uten Notat startes ikke databasen; skjold-backup kopierer da bare Skriv.
 # shellcheck disable=SC2086
 docker compose up -d $DSERV
 DOKINNE
@@ -190,15 +206,18 @@ if har musikk; then
   har media     && echo "  Skjold Media:   http://${MUSIKK_IP:-<ip>}:7979   lag administratoren, eller «Sett opp med Skjold» (kode → Skjold Cloud)"
   har navidrome && echo "  Navidrome:      http://${MUSIKK_IP:-<ip>}:4533   bruker: admin   samme passord – legg musikken i $MUSIC_HOST"
   har lyrion    && echo "  Lyrion:         http://${MUSIKK_IP:-<ip>}:9000   Skjold-enhetene og Squeezebox finner den selv"
+  har stack     && echo "  Skjold Stack:   http://${MUSIKK_IP:-<ip>}:7575   trykk Rediger for å legge til tjenestene"
   har portainer && echo "  Portainer:      https://${MUSIKK_IP:-<ip>}:9443  lag admin-brukeren innen 5 minutter"
   har yubal     && echo "  Yubal:          http://${MUSIKK_IP:-<ip>}:8000"
   echo "  Appene:         Skjold Musikk (iPhone, iPad, Android, web) og Skjold-appen → kilden «Skjold Musikk» → logg inn med adressen over."
 fi
 har skriv && echo "  Skjold Skriv:   http://${DOK_IP:-<ip>}:8080   lag administratoren første gang du åpner den"
 har notat && echo "  Skjold Notat:   http://${DOK_IP:-<ip>}:8081   første konto blir administrator"
+echo "  Backup:         hver natt $( [ -n "${BACKUP_HOST:-}" ] && echo "kopieres alt unntatt filmer og serier til $BACKUP_HOST" || echo "lages databasekopier (ingen lokal kopi valgt)")."
+echo "                  Legg mappene inn som jobber i Hytte Backup på hytta (over Tailscale):"
+har musikk && echo "                    $DATA_HOST (Musikk, Media, Stack, Navidrome, Lyrion) og $MUSIC_HOST (musikken)"
 if har skriv || har notat; then
-  echo "  Backup:         dokumentene og nattlige databasekopier ligger i $DOK_HOST på Proxmox-verten. Legg den mappa inn som"
-  echo "                  jobb i Hytte Backup på hytta (se install/README.md). Ta vare på NOTAT_HEMMELIGHET i /opt/skjold-dok/.env."
+  echo "                    $DOK_HOST (Skriv og Notat). Ta vare på NOTAT_HEMMELIGHET i /opt/skjold-dok/.env."
 fi
 har core && echo "  Skjold Core:    se adressen over (web-UI på port 8765). Appen finner den automatisk."
 echo "  Hjelp:          https://github.com/SebastianKristo/skjold/blob/main/install/README.md"

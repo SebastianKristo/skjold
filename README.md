@@ -1,88 +1,105 @@
-<p align="center"><img src="skjold/nettside/assets/img/familie-lab.jpg" width="820" alt="Skjold-familien på et skrivebord: S1, Node, Touch og Stav med Dokk"></p>
+<p align="center"><img src="docs/produkter/img/forside.png" width="900" alt="Skjold"></p>
 
-<h1 align="center">Skjold</h1>
-
-<p align="center"><b>Musikk i alle rom.</b><br>
-Forsterkere, spillere og høyttalere som spiller sammen, styrt fra én app.<br>
-Åpen programvare. Tegnet og bygget i Norge av Skjold Lab.</p>
+<p align="center"><b>Lyd i alle rom, musikk, film, bilder og dokumenter. På din egen server.</b><br>
+Åpen programvare fra Skjold Lab, laget i Norge. Alt på norsk, ingenting i andres sky.</p>
 
 <p align="center">
-<a href="https://skjold-lab.com/">Nettside</a> ·
-<a href="https://github.com/SebastianKristo/pult-forsterker/releases/latest">Last ned</a> ·
+<a href="docs/produkter/">Produktene</a> ·
 <a href="install/README.md">Installer</a> ·
-<a href="docs/TOTALINSTRUKS.md">Kom i gang</a> ·
+<a href="docs/produkter/backup.md">Backup</a> ·
+<a href="https://skjold-lab.com/">Nettside</a> ·
 <a href="docs/api/intro.md">API</a>
 </p>
 
 ---
 
-Skjold er et lydsystem du kan bygge selv. Hver enhet er en Raspberry Pi eller ESP32 med Skjold-programvaren, og alle
-dukker opp i samme app. Spill det samme i hele huset, eller noe forskjellig i hvert rom.
+<table>
+<tr>
+<td width="33%" valign="top" align="center">
+<a href="docs/produkter/lyd.md"><img src="docs/produkter/img/lyd-ikon.png" width="64" alt=""></a><br>
+<b><a href="docs/produkter/lyd.md">Skjold Lyd</a></b><br>
+<sub>Forsterkere, spillere og høyttalere for alle rom</sub>
+</td>
+<td width="33%" valign="top" align="center">
+<a href="docs/produkter/musikk.md"><img src="docs/produkter/img/musikk-ikon.png" width="64" alt=""></a><br>
+<b><a href="docs/produkter/musikk.md">Skjold Musikk</a></b><br>
+<sub>Biblioteket og podkastene. Bruker Navidrome</sub>
+</td>
+<td width="33%" valign="top" align="center">
+<a href="docs/produkter/media.md"><img src="docs/produkter/img/media-ikon.png" width="64" alt=""></a><br>
+<b><a href="docs/produkter/media.md">Skjold Media</a></b><br>
+<sub>Filmer og serier. Basert på Silo og Jellyfin</sub>
+</td>
+</tr>
+<tr>
+<td valign="top" align="center">
+<a href="docs/produkter/bilder.md"><img src="docs/produkter/img/bilder-ikon.png" width="64" alt=""></a><br>
+<b><a href="docs/produkter/bilder.md">Skjold Bilder</a></b><br>
+<sub>Bilder, personer og kart. Basert på Immich<br><code>UNDER ARBEID</code></sub>
+</td>
+<td valign="top" align="center">
+<a href="docs/produkter/skriv.md"><img src="docs/produkter/img/skriv-ikon.png" width="64" alt=""></a><br>
+<b><a href="docs/produkter/skriv.md">Skjold Skriv</a></b><br>
+<sub>LaTeX-rapporter uten LaTeX</sub>
+</td>
+<td valign="top" align="center">
+<a href="docs/produkter/notat.md"><img src="docs/produkter/img/notat-ikon.png" width="64" alt=""></a><br>
+<b><a href="docs/produkter/notat.md">Skjold Notat</a></b><br>
+<sub>Notater, databaser og kalender</sub>
+</td>
+</tr>
+<tr>
+<td valign="top" align="center">
+<a href="docs/produkter/stack.md"><img src="docs/produkter/img/stack-ikon.png" width="64" alt=""></a><br>
+<b><a href="docs/produkter/stack.md">Skjold Stack</a></b><br>
+<sub>Dashbordet for homelabben. Bygger på Glance</sub>
+</td>
+<td valign="top" align="center">
+<a href="docs/produkter/cloud.md"><img src="docs/produkter/img/cloud-ikon.png" width="64" alt=""></a><br>
+<b><a href="docs/produkter/cloud.md">Skjold Cloud</a></b><br>
+<sub>Én konto og ett dashbord for alt</sub>
+</td>
+<td valign="top" align="center">
+<a href="docs/produkter/backup.md"><img src="docs/produkter/img/backup-ikon.png" width="64" alt=""></a><br>
+<b><a href="docs/produkter/backup.md">Backup</a></b><br>
+<sub>Lokalt og til hytta, av seg selv</sub>
+</td>
+</tr>
+</table>
 
-## Produktene
+## Installer på serveren
 
-| | Hva | Bygget på |
-|---|---|---|
-| **[Skjold S1](https://skjold-lab.com/s1/)** | Streamingforsterker for skrivebordet. 2 × 50 W, 4,58″ skjerm, USB-bryter for to PC-er. | Raspberry Pi 4, TPA3116D2 |
-| **[Skjold Node](https://skjold-lab.com/node/)** | Liten nettverksspiller for rom som allerede har forsterker. | Raspberry Pi 4 eller 3B |
-| **[Skjold Touch](https://skjold-lab.com/touch/)** | Spiller med 7″ berøringsskjerm. | Raspberry Pi 4, PCM5122 |
-| **[Skjold Røst](https://skjold-lab.com/rost/)** | Aktiv høyttaler med grill hele veien rundt, skjerm og volumknott. | ESP32-S3 |
-| **[Skjold Stav](https://skjold-lab.com/stav/)** | Fjernkontroll med 2,8″ berøringsskjerm, IR og ladedokk. | ESP32 (ESPHome) |
-| **[Skjold Core](https://skjold-lab.com/core/)** | Bare programvaren, på en Raspberry Pi du allerede har. | Raspberry Pi 4 eller 3B |
-| **Kassett, Hjul, Radio, Sans** | NFC-kassettspiller, dreieknapp-fjernkontroll, kjøkkenradio og romsensor. | ESP32 / Raspberry Pi |
-| **Skjold Sensor** | Romsensor i printbar boks: temperatur, luftfuktighet, lys og bevegelse ([kabinett/sensor](kabinett/sensor/LES_MEG.md)). | ESP32 eller D1 mini (ESPHome) |
-| **Skjold IR** | IR-sender på Wi-Fi for stereoskapet eller bak TV-en, og IR i Stav-dokka ([kabinett/ir](kabinett/ir/LES_MEG.md)). | ESP32-C3 eller D1 mini (ESPHome) |
-
-## Dette kan den
-
-- **Kilder:** AirPlay 2, Spotify Connect, Blåtann, internettradio, AUX og USB-lyd fra PC.
-- **Bibliotek:** Navidrome, Plex, YouTube Music og Lyrion Music Server.
-- **Flere rom:** synkron avspilling og grupper, med volum per rom.
-- **Lyd:** equalizer per kilde, loudness og romkorreksjon med mikrofonen i telefonen.
-- **Smarthus:** Home Assistant, Homey, Apple Hjem, Matter og MQTT. Enhetene finnes automatisk på nettverket.
-- **Styring:** app for iPhone og Android, nettleser, knappene på enheten, fjernkontroll eller API.
-
-## Skjold Musikk
-
-**[Skjold Musikk](musikk/)** er musikkappen og -serveren for alt det andre: lytting på PC, mobil og øreplugger, og
-casting til Skjold-enhetene. Serveren samler Navidrome, Jellyfin og Plex i ett bibliotek, har podkaster (Apple, NRK,
-Podme), Recap og kan hente det du mangler med Yubal. Appen finnes for iPhone, iPad, Android, Mac og nettleser.
-
-Skjold-appen bruker samme server: logg inn under kilden «Skjold Musikk», så får du samme bibliotek, spillelister og
-podkaster der, og spiller dem i rommene dine.
-
-## Installere alt på en server
-
-Én kommando på Proxmox-verten, med meny for hva du vil ha (Skjold Core med lyd fra serveren, Skjold Musikk,
-Navidrome, Lyrion, Portainer):
+**Proxmox:** én kommando, med meny for hva du vil ha:
 
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/proxmox.sh)"
 ```
 
-Bruker du Portainer, Unraid, TrueNAS eller vanlig Docker: lim inn [`install/compose/docker-compose.yml`](install/compose/docker-compose.yml)
-som en stack. Alt står i [install/README.md](install/README.md).
+**Unraid:** hver tjeneste som en container i Docker-fanen, med ferdige maler. Se [install/unraid](install/unraid/README.md).
+
+**Portainer, TrueNAS og Docker:** to stacker, [Skjold](install/compose/docker-compose.yml) (Musikk, Media, Stack,
+Navidrome, Lyrion) og [Dokumenter](install/compose/docker-compose.dokumenter.yml) (Skriv og Notat). Se
+[install/README.md](install/README.md).
+
+Alt unntatt filmene og seriene tas backup av lokalt og til hytta (Hytte Backup over Tailscale). Se [Backup](docs/produkter/backup.md).
 
 ## Kom i gang med en Skjold-enhet
+
+<p align="center"><img src="skjold/nettside/assets/img/familie-2026.jpg" width="760" alt="Skjold-familien på et skrivebord: S1, Node, Touch og Stav med Dokk"></p>
 
 1. **Last ned [Skjold Flasher](https://github.com/SebastianKristo/pult-forsterker/releases/latest)** for Mac, Windows eller Linux.
 2. **Velg enhet** (S1, Touch, Node eller Core), skriv inn Wi-Fi og navn, og skriv SD-kortet.
 3. **Sett kortet i Raspberry Pi-en.** Første oppstart installerer Skjold. Det tar 15–20 minutter.
 4. **Åpne appen** eller `http://<navn>.local:8765` i nettleseren.
 
-Hele veien fra SD-kort til smarthus står i [docs/TOTALINSTRUKS.md](docs/TOTALINSTRUKS.md).
+Enhetene, funksjonene og installasjon for hånd: [Skjold Lyd](docs/produkter/lyd.md). Hele veien fra SD-kort til
+smarthus: [docs/TOTALINSTRUKS.md](docs/TOTALINSTRUKS.md).
 
-Vil du installere for hånd på en ferdig Raspberry Pi OS?
+## Bygger på
 
-```bash
-git clone https://github.com/SebastianKristo/skjold.git && cd skjold
-```
-
-```bash
-KI_AMP_BOARD=node bash pi/install.sh
-```
-
-Bytt `node` med `main` (S1), `touch` eller bruk `KI_AMP_CORE=1` for Core. Alle valgene står øverst i [`pi/install.sh`](pi/install.sh).
+Skjold står på skuldrene til gode åpne prosjekter: **[Navidrome](https://www.navidrome.org)** (Skjold Musikk),
+**Silo** og **[Jellyfin](https://jellyfin.org)** (Skjold Media), **[Immich](https://immich.app)** (Skjold Bilder),
+**[Glance](https://github.com/glanceapp/glance)** (Skjold Stack) og **[Lyrion](https://lyrion.org)** (multirom). Takk!
 
 ## Last ned
 
@@ -97,10 +114,12 @@ Alt ligger samlet i [siste utgivelse](https://github.com/SebastianKristo/pult-fo
 
 | Mappe | Innhold |
 |---|---|
-| [`install/`](install/) | Installasjon på server: Proxmox-meny og Docker/Portainer-stack |
+| [`install/`](install/) | Installasjon på server: Proxmox-meny, Docker-stackene, Unraid-maler og backup |
 | [`musikk/`](musikk/) | Skjold Musikk: serveren (`musikk/server`, TypeScript) og appen (`musikk/app`, Expo/React Native) |
 | [`skriv/`](skriv/) | Skjold Skriv: LaTeX-rapporter med kretsskjema og samarbeid (server, web, desktop og mobil) |
 | [`notat/`](notat/) | Skjold Notat: notater, databaser og kalender (server, web, Mac og mobil) |
+| [`stack/`](stack/) | Skjold Stack: dashbordet for homelabben (tidligere Labdeck) |
+| [`bilder/`](bilder/) | Skjold Bilder: server, maskinlæring og appene (AGPL-3.0) |
 | [`pi/`](pi/) | Forsterkerprogrammet (`ki_amp_daemon.py`), installasjon, oppdatering og tester |
 | [`skjold/app/`](skjold/app/) | Web-appen (Preact) og skjermbildet til Touch |
 | [`skjold/ios/`](skjold/ios/), [`skjold/android/`](skjold/android/) | Appene for iPhone (SwiftUI) og Android (Compose) |
@@ -147,5 +166,7 @@ kombinasjoner av maskinvare. Finner du en feil, [meld den her](https://github.co
 - **Maskinvare, design og dokumentasjon** (`pcb/`, `kabinett/`, `skjold/design/` m.m.): CC BY-NC-SA 4.0. Du kan bygge
   selv, men ikke for salg. Se [LISENS-MASKINVARE.md](LISENS-MASKINVARE.md).
 - **Nettsiden** (`skjold/nettside/`): alle rettigheter forbeholdt.
+- **Skjold Bilder** (`bilder/`): AGPL-3.0, som Immich. Ansiktsmodellen er bare til ikke-kommersiell bruk.
+- **Skjold Musikk** (`musikk/`) og **Skjold Stack** (`stack/`): lisens ikke valgt ennå (se [docs/MIGRERING.md](docs/MIGRERING.md)).
 
 Full oversikt står i [LISENS.md](LISENS.md). Kommersiell lisens: jemtlands@proton.me

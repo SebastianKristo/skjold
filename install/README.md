@@ -94,20 +94,13 @@ tidligere Marg) kjører i en egen stack: [`compose/docker-compose.dokumenter.yml
 **Samarbeid:** alle som redigerer samme dokument, jobber mot den samme serveren, og endringene flettes i sanntid. Det er
 altså én felles kopi, ikke filer som synkes mellom maskinene. Koble serverne til Skjold Cloud, så finner alle dem der.
 
-### Backup til hytta (Hytte Backup)
+### Backup: lokalt og til hytta
 
-Hver natt (standard 03:15) lager `hytte-klar` konsistente kopier av databasene i `hytte/` i datamappa:
-`notat-<dato>.sql.zst` (Postgres-dump) og `skriv-<dato>.db.zst` (SQLite). De beholdes i 14 netter (`BACKUP_DAGER`).
-Vedlegg, bilder og PDF-er ligger som vanlige filer i samme mappe.
+Alt unntatt filmene og seriene tas backup av, både lokalt og med Hytte Backup over Tailscale. Tjenesten
+`skjold-backup` i begge stackene lager databasekopier hver natt i `hytte/` i data-mappa, og speiler data-mappa og
+musikken til `LOKAL_BACKUP_DIR`. Oppsett, hva som tas med og gjenoppretting: **[Backup](../docs/produkter/backup.md)**.
 
-1. Sørg for at maskinen med datamappa (Proxmox-verten) er med i Tailscale, som de andre serverne Hytte Backup henter fra.
-2. Åpne Hytte Backup på hytta → **Ny jobb** → velg verten og mappa (`/mnt/skjold-dokumenter`, eller `DOK_DATA` med Docker).
-3. Velg plan (anbefalt: daglig, etter 03:15) og hvor lenge versjonene skal beholdes.
-
-Gjenoppretting: hent tilbake mappa med filutforskeren i Hytte Backup. For Notat leses dumpen inn med
-`zstd -dc hytte/notat-<dato>.sql.zst | docker exec -i skjold-notat-db psql -U marg marg`. For Skriv pakkes
-`skriv-<dato>.db.zst` ut til `skriv/kobling.db` mens `skjold-skriv` er stoppet. **Ta vare på `NOTAT_HEMMELIGHET`**: uten
-den kan ikke lagrede API-nøkler og krypterte sikkerhetskopier i Notat leses.
+**Ta vare på `NOTAT_HEMMELIGHET`**: uten den kan ikke lagrede API-nøkler og krypterte sikkerhetskopier i Notat leses.
 
 ## Oppdatere
 

@@ -13,7 +13,8 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `skjold-notat-db` | Databasen til Skjold Notat | – | `skjold-notat-db.xml` |
 | `skjold-notat-api` | Skjold Notat – API | – | `skjold-notat-api.xml` |
 | `skjold-notat` | Skjold Notat – notater, sider og databaser | 8081 | `skjold-notat.xml` |
-| `skjold-notat-backup` | Skjold Notat – backup til NAS (valgfri) | – | `skjold-notat-backup.xml` |
+| `skjold-notat-backup` | Skjold Notat – egen backup til NAS (valgfri) | – | `skjold-notat-backup.xml` |
+| `skjold-stack` | Skjold Stack – dashbordet for homelabben (bygger på Glance) | 7575 | `skjold-stack.xml` |
 
 Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under «Rekkefølge».
 
@@ -33,14 +34,12 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ## 2. Hent malene
 
-**I Unraid-terminalen** (repoet er privat: lag et token på github.com → Settings → Developer settings → Fine-grained
-token med lesetilgang til `skjold`, og lim det inn i stedet for `DITT_TOKEN`. Når repoet er offentlig, kan du fjerne
-`-H …`-delen):
+**I Unraid-terminalen:**
 
 ```bash
-T=DITT_TOKEN; D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in navidrome lyrion skjold-musikk skjold-media skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup; do
-  curl -fsSL -H "Authorization: token $T" -o $D/my-$m.xml \
+D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
+for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup; do
+  curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
 ```
@@ -66,6 +65,7 @@ done
 | 7 | `skjold-notat-api` | **Database-adresse**: bytt `PASSORD` med passordet fra steg 6. **Hemmelig nøkkel**: ny, lang – ta vare på den |
 | 8 | `skjold-notat` | Ingenting påkrevd. Første konto blir administrator |
 | 9 | `skjold-notat-backup` | Samme database-adresse og nøkkel som i steg 7 (valgfri) |
+| 10 | `skjold-stack` | Ingenting påkrevd. Åpne den og trykk **Rediger**; den finner containerne selv |
 
 Alle unntatt `lyrion` ligger på nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-notat-db` …).
 
@@ -79,16 +79,20 @@ Alle unntatt `lyrion` ligger på nettverket `skjold`, så de finner hverandre p�
 4. **Skjold Cloud** (hjem.skjold-lab.com/cloud): legg inn tjenestene (eller koble dem med kode), så ser du alt samlet.
 5. Skjold-enhetene i huset finner Lyrion selv.
 
-## 5. Backup til hytta (Skjold Skriv og Skjold Notat)
+## 5. Backup: lokalt og til hytta
+
+Alt unntatt filmene og seriene tas backup av: databasene, innstillingene, dokumentene og musikken.
 
 1. Installer **User Scripts** fra **Apps**.
-2. **Settings → User Scripts → Add New Script** → navn `skjold-hytte-klar` → lim inn innholdet i
-   [`hytte-klar.sh`](hytte-klar.sh) → **Schedule: Custom** `15 3 * * *` (hver natt 03:15).
-   Skriptet lager konsistente kopier av databasene i `/mnt/user/appdata/skjold-dokumenter/hytte/`.
-3. Installer **Tailscale** fra Apps, og legg `/mnt/user/appdata/skjold-dokumenter` inn som jobb i Hytte Backup på hytta
-   (daglig, etter 03:15).
+2. **Settings → User Scripts → Add New Script** → navn `skjold-backup` → lim inn innholdet i
+   [`skjold-backup.sh`](skjold-backup.sh). Sett `LOKAL` øverst til en mappe på en annen disk (eller `""` for ingen lokal
+   kopi), og `MUSIKK` til musikk-sharen → **Schedule: Custom** `15 3 * * *` (hver natt 03:15).
+   Skriptet lager konsistente databasekopier i `appdata/skjold/hytte/` og `appdata/skjold-dokumenter/hytte/`, og
+   speiler appdata og musikken til `LOKAL`.
+3. Installer **Tailscale** fra Apps. I Hytte Backup på hytta: én jobb hver for `/mnt/user/appdata/skjold`,
+   `/mnt/user/appdata/skjold-dokumenter` og musikk-sharen (daglig, etter 03:15).
 
-Tips: legg `appdata` på cache (SSD), og ta med `skjold` og `skjold-dokumenter` i **Appdata Backup** også lokalt.
+Mer om hva som tas med og hvordan du gjenoppretter: [Backup](../../docs/produkter/backup.md).
 
 ## Oppdatere og feilsøke
 
