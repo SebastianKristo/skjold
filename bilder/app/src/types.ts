@@ -85,8 +85,17 @@ export interface Album {
   ownerName?: string | null;
 }
 
+export interface AlbumMember {
+  userId: string;
+  name?: string | null;
+  email?: string | null;
+  avatarUrl?: string | null;
+  role: string;
+}
+
 export interface AlbumDetail extends Album {
   assets: Asset[];
+  members: AlbumMember[];
 }
 
 export interface Person {

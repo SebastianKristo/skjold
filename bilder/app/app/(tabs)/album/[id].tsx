@@ -6,7 +6,8 @@ import { api } from '../../../src/api';
 import { confirm, prompt } from '../../../src/components/Dialog';
 import { bucketsFrom, PhotoGrid } from '../../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar, type SelAction } from '../../../src/components/SelectionBar';
-import { Button, Empty, ErrorView, Header, IconButton, Loading } from '../../../src/components/ui';
+import { Button, Empty, ErrorView, Header, IconButton, Loading, T } from '../../../src/components/ui';
+import { UserAvatar } from '../../../src/components/SkjoldRing';
 import { plural } from '../../../src/format';
 import { useQuery } from '../../../src/hooks';
 import { select, toast } from '../../../src/store';
@@ -52,12 +53,26 @@ export default function AlbumScreen() {
     />
   );
 
+  // Medlemmene av et delt album, med Skjold-ringen.
+  const members = a?.members.length ? (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingBottom: 12, flexWrap: 'wrap' }}>
+      {a.ownerName ? <T size={12} color={colors.dim}>Delt av {a.ownerName}  ·</T> : null}
+      {a.members.map((m) => (
+        <View key={m.userId} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel={`${m.name || m.email}${m.role === 'editor' ? ', kan legge til' : ''}`}>
+          <UserAvatar size={30} name={m.name} email={m.email} uri={m.avatarUrl} />
+          <T size={12.5} color={colors.text}>{m.name || m.email}</T>
+        </View>
+      ))}
+    </View>
+  ) : null;
+
   if (q.loading && !a) return <View style={{ flex: 1 }}>{top}<Loading /></View>;
   if (q.error && !a) return <View style={{ flex: 1 }}>{top}<ErrorView message={q.error} onRetry={q.reload} /></View>;
 
   return (
     <View style={{ flex: 1 }}>
       {top}
+      {members}
       <PhotoGrid
         buckets={buckets}
         groupByDay={false}

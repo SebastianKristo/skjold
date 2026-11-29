@@ -133,7 +133,14 @@ export function album(r: Raw): Album {
 }
 
 export function albumDetail(r: Raw): AlbumDetail {
-  return { ...album(r), assets: assets(pick(r, 'assets') ?? []) };
+  const members = list(pick(r, 'members')).map((m: Raw) => ({
+    userId: String(pick(m, 'user_id', 'id') ?? ''),
+    name: str(pick(m, 'name')),
+    email: str(pick(m, 'email')),
+    avatarUrl: str(pick(m, 'avatar_url')),
+    role: String(pick(m, 'role') ?? 'viewer'),
+  }));
+  return { ...album(r), assets: assets(pick(r, 'assets') ?? []), members };
 }
 
 export function person(r: Raw): Person {

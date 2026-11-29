@@ -7,6 +7,7 @@ import { useApiVersion, useIsWide } from '../hooks';
 import { colors, fonts } from '../theme';
 import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
+import { MeAvatar } from './SkjoldRing';
 import { BottomInset, SidebarLayout } from './layout';
 import { T } from './ui';
 
@@ -102,7 +103,7 @@ function WideShell({ children }: { children: ReactNode }) {
         </ScrollView>
         {api.user ? (
           <Pressable onPress={() => router.navigate('/innstillinger' as never)} style={s.me} accessibilityRole="link">
-            <View style={s.avatar}><T size={13} weight="semibold" color={colors.bgDeep}>{(api.user.name || api.user.email || '?').slice(0, 1).toUpperCase()}</T></View>
+            <MeAvatar size={38} background={colors.card} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <T size={13} weight="medium" numberOfLines={1}>{api.user.name || api.user.email}</T>
               <T size={11} color={colors.dim} numberOfLines={1} mono>{api.serverUrl.replace(/^https?:\/\//, '')}</T>
@@ -133,6 +134,5 @@ const s = StyleSheet.create({
   sideOn: { backgroundColor: colors.card3 },
   group: { fontFamily: fonts.monoMedium, fontSize: 10.5, letterSpacing: 1.5, color: colors.faint, marginTop: 20, marginBottom: 6, paddingHorizontal: 12 },
   me: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
-  avatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   main: { flex: 1, backgroundColor: colors.bg, borderRadius: 14, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', marginRight: 8 },
 });

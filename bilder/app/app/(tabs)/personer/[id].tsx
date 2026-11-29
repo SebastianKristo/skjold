@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Image } from 'expo-image';
+import { FaceAvatar } from '../../../src/components/SkjoldRing';
 import { api } from '../../../src/api';
 import { confirm, prompt } from '../../../src/components/Dialog';
 import { bucketsFrom, PhotoGrid } from '../../../src/components/PhotoGrid';
@@ -44,7 +44,7 @@ export default function PersonScreen() {
         }
       />
       <View style={s.hero}>
-        <Image source={api.source(api.personThumbUrl(id))} style={s.face} contentFit="cover" />
+        <FaceAvatar personId={id} size={92} />
         <View style={{ flex: 1, gap: 8 }}>
           {!name ? <T size={14} color={colors.dim}>Gi personen et navn, så kan du søke etter den.</T> : null}
           <Button title={name ? 'Endre navn' : 'Gi navn'} icon="edit" small variant={name ? 'secondary' : 'primary'} onPress={rename} style={{ alignSelf: 'flex-start' }} />
@@ -104,7 +104,6 @@ function MergeDialog({ id, name, onClose }: { id: string; name?: string | null; 
 
 const s = StyleSheet.create({
   hero: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16, paddingBottom: 8 },
-  face: { width: 84, height: 84, borderRadius: 42, backgroundColor: colors.card3, borderWidth: 2, borderColor: colors.accent },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 20 },
   box: { width: '100%', maxWidth: 560, backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 20, zIndex: 2 },
   buttons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 16 },

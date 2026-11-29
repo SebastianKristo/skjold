@@ -269,7 +269,7 @@ function build() {
   ];
   for (const [name, description, ids] of albumDefs) {
     const uniq = [...new Set(ids)];
-    albums.push({ id: `al${albums.length + 1}`, name, description, asset_ids: uniq, cover_asset_id: uniq[0] ?? null, created_at: new Date(NOW.getTime() - albums.length * 86400_000 * 20).toISOString(), members: albums.length === 0 ? [{ user_id: 'u2', role: 'viewer' }] : [] });
+    albums.push({ id: `al${albums.length + 1}`, name, description, asset_ids: uniq, cover_asset_id: uniq[0] ?? null, created_at: new Date(NOW.getTime() - albums.length * 86400_000 * 20).toISOString(), members: albums.length === 0 ? [{ user_id: 'u2', name: 'Ola Nordmann', email: 'ola@eksempel.no', role: 'viewer' }, { user_id: 'u3', name: 'Ingrid', email: 'ingrid@eksempel.no', role: 'editor' }] : [] });
   }
   sharedLinks.push({ id: 'sl1', key: 'Lofoten2025abc', album_id: 'al1', asset_ids: [], password: null, expires_at: null, allow_download: true, created_at: new Date(NOW.getTime() - 40 * 86400_000).toISOString() });
   sharedLinks.push({ id: 'sl2', key: 'q8XyBursdag', album_id: null, asset_ids: assets.slice(10, 14).map((a) => a.id), password: 'hemmelig', expires_at: new Date(NOW.getTime() + 7 * 86400_000).toISOString(), allow_download: false, created_at: new Date(NOW.getTime() - 3 * 86400_000).toISOString() });
