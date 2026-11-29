@@ -1,13 +1,13 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>skjold-musikk</Name>
-  <Repository>ghcr.io/sebastiankristo/skjold-musikk:latest</Repository>
-  <Registry>https://github.com/SebastianKristo/skjold-klang/pkgs/container/skjold-musikk</Registry>
+  <Repository>ghcr.io/sebastiankristo/skjold/musikk:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Fmusikk</Registry>
   <Network>skjold</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/SebastianKristo/skjold-klang</Support>
-  <Project>https://github.com/SebastianKristo/skjold-klang</Project>
+  <Support>https://github.com/SebastianKristo/skjold/issues</Support>
+  <Project>https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/musikk.md</Project>
   <Overview>Skjold Musikk: Navidrome, Jellyfin, Plex og YouTube Music i én app for iPhone, iPad, Android, Mac og nettleser. Web-appen kjører på port 4747.</Overview>
   <Category>MediaServer:Music</Category>
   <WebUI>http://[IP]:[PORT:4747]/</WebUI>

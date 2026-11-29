@@ -26,7 +26,10 @@
 
 services:
   skjold-musikk:
-    image: ghcr.io/sebastiankristo/skjold-musikk:latest
+    image: ghcr.io/sebastiankristo/skjold/musikk:latest
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-musikk.png"
+      net.unraid.docker.webui: "http://[IP]:[PORT:4747]/"
     container_name: skjold-musikk
     restart: unless-stopped
     ports:
@@ -49,6 +52,9 @@ services:
 
   navidrome:
     image: deluan/navidrome:latest
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/navidrome/navidrome/master/resources/logo-192x192.png"
+      net.unraid.docker.webui: "http://[IP]:[PORT:4533]/"
     container_name: navidrome
     restart: unless-stopped
     ports:
@@ -67,6 +73,9 @@ services:
   # «Sett opp med Skjold» (kode/QR → Skjold Cloud fyller inn alt, også «Logg inn med Skjold» og fjerntilgang).
   skjold-media:
     image: ghcr.io/sebastiankristo/skjold-media-server:latest
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-media.png"
+      net.unraid.docker.webui: "http://[IP]:[PORT:7979]/"
     container_name: skjold-media
     restart: unless-stopped
     ports:
@@ -86,7 +95,10 @@ services:
   # Skjold Stack (tidligere Labdeck): dashbordet for homelabben, bygger på Glance. Redigeres i nettleseren.
   # Docker-socketen (bare lesing) lar den finne containerne selv; fjern linja om du ikke vil det.
   skjold-stack:
-    image: ghcr.io/sebastiankristo/glass-dash:latest
+    image: ghcr.io/sebastiankristo/skjold/stack:latest
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-stack.png"
+      net.unraid.docker.webui: "http://[IP]:[PORT:7575]/"
     container_name: skjold-stack
     restart: unless-stopped
     ports:
@@ -102,6 +114,8 @@ services:
   # data-mappa over Tailscale), og en lokal kopi av data-mappa og musikken til LOKAL_BACKUP_DIR (en annen disk).
   skjold-backup:
     image: alpine:3.20
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-backup.png"
     container_name: skjold-backup
     restart: unless-stopped
     environment:
@@ -125,6 +139,9 @@ services:
   # Vertens nettverk, så spillerne finner serveren selv (UDP 3483) – nettadressen er http://<verten>:9000.
   lyrion:
     image: lmscommunity/lyrionmusicserver:stable
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/lyrion.png"
+      net.unraid.docker.webui: "http://[IP]:[PORT:9000]/"
     container_name: lyrion
     restart: unless-stopped
     network_mode: host

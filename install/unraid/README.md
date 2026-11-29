@@ -99,8 +99,9 @@ Mer om hva som tas med og hvordan du gjenoppretter: [Backup](../../docs/produkte
 - **Oppdatere:** Docker-fanen → **Check for Updates** → **apply update** per container.
 - **Logg:** trykk ikonet → **Logs**.
 - **«network skjold not found»:** kjør `docker network create skjold` igjen, og sjekk *Preserve user defined networks* (steg 1).
-- **Skjold Musikk-imaget lastes ikke ned (`denied`):** imaget er privat. Gjør det offentlig på github.com → profilen →
-  Packages → `skjold-musikk` → Package settings → Change visibility, eller kjør `docker login ghcr.io` i terminalen først.
+- **Skjold Musikk-imaget lastes ikke ned (`unauthorized` eller `denied`):** du har en gammel mal med
+  `ghcr.io/sebastiankristo/skjold-musikk`. Hent malen på nytt (steg 2), eller bytt **Repository** til
+  `ghcr.io/sebastiankristo/skjold/musikk:latest`.
 - **Skjold Notat viser feil mot API:** sjekk at `skjold-notat-db` og `skjold-notat-api` kjører, og at passordet i
   database-adressen er det samme som i databasen.
 

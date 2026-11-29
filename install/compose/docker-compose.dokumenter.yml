@@ -25,6 +25,9 @@ services:
   # ---------- Skjold Skriv (tidligere Kobling) ----------
   skriv:
     image: ghcr.io/sebastiankristo/kobling-server:latest
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-skriv.png"
+      net.unraid.docker.webui: "http://[IP]:[PORT:8080]/"
     container_name: skjold-skriv
     restart: unless-stopped
     ports:
@@ -37,6 +40,8 @@ services:
   # ---------- Skjold Notat (tidligere Marg) ----------
   notat-db:
     image: pgvector/pgvector:pg16
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat-db.png"
     container_name: skjold-notat-db
     restart: unless-stopped
     environment:
@@ -48,6 +53,8 @@ services:
 
   notat-api:
     image: ghcr.io/sebastiankristo/skjold-notat-api:latest
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat.png"
     container_name: skjold-notat-api
     restart: unless-stopped
     environment:
@@ -64,6 +71,9 @@ services:
 
   notat-web:
     image: ghcr.io/sebastiankristo/skjold-notat-web:latest
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat.png"
+      net.unraid.docker.webui: "http://[IP]:[PORT:80]/"
     container_name: skjold-notat
     restart: unless-stopped
     ports:
@@ -80,6 +90,8 @@ services:
   # Sikkerhetskopi til SMB (NAS), styres i Skjold Notat under Innstillinger → Sikkerhetskopi.
   notat-backup:
     image: ghcr.io/sebastiankristo/skjold-notat-backup:latest
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat.png"
     container_name: skjold-notat-backup
     restart: unless-stopped
     environment:
@@ -96,6 +108,8 @@ services:
   # over Tailscale, og en lokal kopi av hele data-mappa til LOKAL_BACKUP_DIR (en annen disk).
   skjold-backup:
     image: alpine:3.20
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-backup.png"
     container_name: skjold-backup-dokumenter
     restart: unless-stopped
     environment:
