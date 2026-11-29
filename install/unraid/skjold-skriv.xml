@@ -3,7 +3,7 @@
   <Name>skjold-skriv</Name>
   <Repository>ghcr.io/sebastiankristo/kobling-server:latest</Repository>
   <Registry>https://github.com/SebastianKristo/latex-editor/pkgs/container/kobling-server</Registry>
-  <Network>bridge</Network>
+  <Network>skjold</Network>
   <MyIP/>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>

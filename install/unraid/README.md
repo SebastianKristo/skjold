@@ -1,65 +1,107 @@
-# Skjold på Unraid
+# Skjold på Unraid – i Docker-fanen
 
-To måter. **Docker Compose Manager** (anbefalt) gir deg de samme to stackene som på Proxmox, Portainer og Docker, med
-alt koblet sammen. **Maler** gir deg hver tjeneste som en vanlig Unraid-container i Docker-fanen.
+Hver tjeneste blir en vanlig container i **Docker**-fanen, med eget ikon, WebUI-lenke, logg og oppdatering. Malene i denne
+mappa fyller inn alt; du setter bare passord og mapper.
 
-| Stack | Tjenester | Porter |
-|---|---|---|
-| `skjold` | Skjold Musikk, Skjold Media, Navidrome, Lyrion | 4747, 7979, 4533, 9000 (Lyrion på vertens nettverk) |
-| `skjold-dokumenter` | Skjold Skriv, Skjold Notat (med Postgres), nattlige kopier til Hytte Backup | 8080, 8081 |
+| Container | Hva | Port | Mal |
+|---|---|---|---|
+| `navidrome` | Musikkbiblioteket | 4533 | `navidrome.xml` |
+| `lyrion` | Multirom for Skjold-enhetene og Squeezebox | 9000 (host) | `lyrion.xml` |
+| `skjold-musikk` | Skjold Musikk – musikk og podkaster i appene | 4747 | `skjold-musikk.xml` |
+| `skjold-media` | Skjold Media – filmer og serier | 7979 | `skjold-media.xml` |
+| `skjold-skriv` | Skjold Skriv – LaTeX-rapporter | 8080 | `skjold-skriv.xml` |
+| `skjold-notat-db` | Databasen til Skjold Notat | – | `skjold-notat-db.xml` |
+| `skjold-notat-api` | Skjold Notat – API | – | `skjold-notat-api.xml` |
+| `skjold-notat` | Skjold Notat – notater, sider og databaser | 8081 | `skjold-notat.xml` |
+| `skjold-notat-backup` | Skjold Notat – backup til NAS (valgfri) | – | `skjold-notat-backup.xml` |
 
-Skjold-enhetene (S1, Node, Touch, Core på Pi) finner Lyrion selv når de er på samme nett. Skjold Core med lyd ut fra
-selve serveren kjører ikke i Docker – bruk en Pi, eller Proxmox (`install/proxmox.sh`).
+Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under «Rekkefølge».
 
-## 1. Med Docker Compose Manager (anbefalt)
+## 1. Forbered Unraid (én gang)
 
-1. **Apps** → søk etter **Docker Compose Manager** → installer.
-2. **Docker**-fanen → nederst **Compose** → **Add New Stack** → navn `skjold`.
-3. Trykk tannhjulet ved stacken → **Edit Stack** → lim inn
-   [`../compose/docker-compose.yml`](../compose/docker-compose.yml) → **Save Changes**.
-4. Samme sted → **Edit ENV** → lim inn [`skjold.env`](skjold.env) og fyll inn passordet og mappene → **Save**.
-5. **Compose Up**.
-6. Gjenta for dokumentene: ny stack `skjold-dokumenter` med
-   [`../compose/docker-compose.dokumenter.yml`](../compose/docker-compose.dokumenter.yml) og [`dokumenter.env`](dokumenter.env).
+1. **Settings → Docker** → slå Docker av (**Enable Docker: No**) → **Advanced View** → sett
+   **Preserve user defined networks: Yes** → **Apply** → slå Docker på igjen. (Ellers forsvinner nettverket under når
+   Docker startes på nytt.)
+2. Åpne **Terminal** (`>_` øverst til høyre) og lag nettverket containerne snakker med hverandre på:
+   ```bash
+   docker network create skjold
+   ```
+3. Lag passord og nøkler du trenger (kjør én gang per passord, og lagre dem i passordbehandleren):
+   ```bash
+   openssl rand -base64 32
+   ```
 
-Lag passordene i Unraid-terminalen med `openssl rand -base64 32`.
+## 2. Hent malene
 
-**Oppdatere:** tannhjulet ved stacken → **Update Stack** (henter nye image og starter på nytt).
-
-## 2. Med maler (én container per tjeneste)
-
-Kopier malene til flash-disken (Unraid-terminalen), så dukker de opp under **Docker → Add Container → Template**:
+**I Unraid-terminalen** (repoet er privat: lag et token på github.com → Settings → Developer settings → Fine-grained
+token med lesetilgang til `skjold`, og lim det inn i stedet for `DITT_TOKEN`. Når repoet er offentlig, kan du fjerne
+`-H …`-delen):
 
 ```bash
-mkdir -p /boot/config/plugins/dockerMan/templates-user
-for m in skjold-musikk skjold-media skjold-skriv; do
-  curl -fsSL -o /boot/config/plugins/dockerMan/templates-user/my-$m.xml \
-    https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml
+T=DITT_TOKEN; D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
+for m in navidrome lyrion skjold-musikk skjold-media skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup; do
+  curl -fsSL -H "Authorization: token $T" -o $D/my-$m.xml \
+    https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
 ```
 
-(Mens repoet er privat: kopier `.xml`-filene i denne mappa til `/boot/config/plugins/dockerMan/templates-user/` selv.)
+**Eller fra PC-en:** last ned repoet (Code → Download ZIP), og kopier filene i `install/unraid/*.xml` til
+`\\TOWER\flash\config\plugins\dockerMan\templates-user\` (navngi dem `my-<navn>.xml`). Flash-delingen slås på under
+**Main → Flash → SMB Security Settings → Export: Yes**.
 
-- **Skjold Musikk** (`skjold-musikk.xml`): sett admin-passord. Navidrome legges til i appen etterpå.
-- **Skjold Media** (`skjold-media.xml`): sett mappa med filmer og serier og Unraid-adressen. Har serveren Intel- eller
-  AMD-grafikk, sett «Maskinvarekoding» til `vaapi` og «GPU» til `/dev/dri`.
-- **Skjold Skriv** (`skjold-skriv.xml`): ingen påkrevde felt. Administratoren lages første gang du åpner den.
-- **Navidrome** og **Lyrion**: installer fra **Apps** (Community Applications). Lyrion skal ha nettverkstype `host`.
-- **Skjold Notat** trenger egen database, så den installeres med Compose (`skjold-dokumenter`), ikke som mal.
+## 3. Legg til containerne
 
-## Etter installasjonen
+**Docker → Add Container → Template** → velg malen under **User templates** → fyll inn → **Apply**.
 
-1. **Skjold Musikk** (`http://<unraid>:4747`): logg inn som `admin`. Under **Innstillinger → Avspillingsenheter**
-   settes Lyrion til `http://<unraid>:9000`.
-2. **Skjold Media** (`http://<unraid>:7979`): velg **Sett opp med Skjold**, skriv koden på
-   hjem.skjold-lab.com/koble – da fylles innlogging med Skjold (og fjerntilgang) inn selv.
-3. **Skjold Skriv** (`:8080`) og **Skjold Notat** (`:8081`): første konto blir administrator.
-4. I **Skjold Cloud** (hjem.skjold-lab.com/cloud) ser du alt samlet.
+### Rekkefølge og det du må fylle inn
 
-## Backup til hytta
+| # | Mal | Fyll inn |
+|---|---|---|
+| 1 | `navidrome` | **Musikk**-mappa og **Admin-passord** (lager brukeren `admin` første gang) |
+| 2 | `lyrion` | **Musikk**-mappa. Nettverket er `host` – ikke endre |
+| 3 | `skjold-musikk` | **Admin-passord**. Under *Show more settings*: **Navidrome-passord** = passordet fra steg 1 |
+| 4 | `skjold-media` | **Filmer og serier**-mappa (med `movies/` og `tv/`) og **Unraid-adressen** (`http://<unraid-ip>:7979`). Intel/AMD-grafikk: sett *Maskinvarekoding* = `vaapi` og *GPU* = `/dev/dri` |
+| 5 | `skjold-skriv` | Ingenting påkrevd. Administratoren lages første gang du åpner den |
+| 6 | `skjold-notat-db` | **Passord** (nytt, langt) |
+| 7 | `skjold-notat-api` | **Database-adresse**: bytt `PASSORD` med passordet fra steg 6. **Hemmelig nøkkel**: ny, lang – ta vare på den |
+| 8 | `skjold-notat` | Ingenting påkrevd. Første konto blir administrator |
+| 9 | `skjold-notat-backup` | Samme database-adresse og nøkkel som i steg 7 (valgfri) |
 
-Dokumentene ligger i `/mnt/user/appdata/skjold-dokumenter` (stacken `skjold-dokumenter`), og hver natt kl. 03:15 lages
-konsistente databasekopier i `hytte/` der. Installer **Tailscale** fra Apps på Unraid, og legg mappa inn som jobb i
-Hytte Backup på hytta. Se [install/README.md](../README.md#backup-til-hytta-hytte-backup).
+Alle unntatt `lyrion` ligger på nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-notat-db` …).
 
-Tips: legg `appdata` på cache (SSD), og la **Appdata Backup** fra Apps ta med `skjold` og `skjold-dokumenter` også lokalt.
+## 4. Koble det sammen
+
+1. **Skjold Musikk** (`http://<unraid>:4747`): logg inn som `admin`. **Innstillinger → Avspillingsenheter** → Lyrion:
+   `http://<unraid>:9000`. Navidrome er lagt til av seg selv.
+2. **Skjold Media** (`:7979`): velg **Sett opp med Skjold** og skriv koden på hjem.skjold-lab.com/koble – innlogging med
+   Skjold og fjerntilgang fylles inn av seg selv.
+3. **Skjold Skriv** (`:8080`) og **Skjold Notat** (`:8081`): lag administratoren.
+4. **Skjold Cloud** (hjem.skjold-lab.com/cloud): legg inn tjenestene (eller koble dem med kode), så ser du alt samlet.
+5. Skjold-enhetene i huset finner Lyrion selv.
+
+## 5. Backup til hytta (Skjold Skriv og Skjold Notat)
+
+1. Installer **User Scripts** fra **Apps**.
+2. **Settings → User Scripts → Add New Script** → navn `skjold-hytte-klar` → lim inn innholdet i
+   [`hytte-klar.sh`](hytte-klar.sh) → **Schedule: Custom** `15 3 * * *` (hver natt 03:15).
+   Skriptet lager konsistente kopier av databasene i `/mnt/user/appdata/skjold-dokumenter/hytte/`.
+3. Installer **Tailscale** fra Apps, og legg `/mnt/user/appdata/skjold-dokumenter` inn som jobb i Hytte Backup på hytta
+   (daglig, etter 03:15).
+
+Tips: legg `appdata` på cache (SSD), og ta med `skjold` og `skjold-dokumenter` i **Appdata Backup** også lokalt.
+
+## Oppdatere og feilsøke
+
+- **Oppdatere:** Docker-fanen → **Check for Updates** → **apply update** per container.
+- **Logg:** trykk ikonet → **Logs**.
+- **«network skjold not found»:** kjør `docker network create skjold` igjen, og sjekk *Preserve user defined networks* (steg 1).
+- **Skjold Musikk-imaget lastes ikke ned (`denied`):** imaget er privat. Gjør det offentlig på github.com → profilen →
+  Packages → `skjold-musikk` → Package settings → Change visibility, eller kjør `docker login ghcr.io` i terminalen først.
+- **Skjold Notat viser feil mot API:** sjekk at `skjold-notat-db` og `skjold-notat-api` kjører, og at passordet i
+  database-adressen er det samme som i databasen.
+
+## Med Docker Compose i stedet
+
+Foretrekker du stacker: installer **Docker Compose Manager** fra Apps, og bruk
+[`../compose/docker-compose.yml`](../compose/docker-compose.yml) med [`skjold.env`](skjold.env) og
+[`../compose/docker-compose.dokumenter.yml`](../compose/docker-compose.dokumenter.yml) med [`dokumenter.env`](dokumenter.env).

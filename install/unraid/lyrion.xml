@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>lyrion</Name>
+  <Repository>lmscommunity/lyrionmusicserver:stable</Repository>
+  <Network>host</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://lyrion.org/</Support>
+  <Project>https://lyrion.org/</Project>
+  <Overview>Lyrion Music Server: multirom for Skjold-enhetene, Squeezebox og piCorePlayer. Må ha nettverkstype host, så spillerne finner den. Web på port 9000.</Overview>
+  <Category>MediaServer:Music</Category>
+  <WebUI>http://[IP]:9000/</WebUI>
+  <Icon>https://raw.githubusercontent.com/LMS-Community/slimserver/public/9.0/HTML/EN/html/images/lyrion.png</Icon>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <Config Name="Konfig" Target="/config" Default="/mnt/user/appdata/skjold/lyrion" Mode="rw" Description="" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold/lyrion</Config>
+  <Config Name="Musikk" Target="/music" Default="/mnt/user/media/musikk" Mode="ro" Description="" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/media/musikk</Config>
+  <Config Name="Spillelister" Target="/playlist" Default="/mnt/user/appdata/skjold/lyrion-playlists" Mode="rw" Description="" Type="Path" Display="advanced" Required="false" Mask="false">/mnt/user/appdata/skjold/lyrion-playlists</Config>
+  <Config Name="Web-port" Target="HTTP_PORT" Default="9000" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">9000</Config>
+  <Config Name="Tidssone" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>

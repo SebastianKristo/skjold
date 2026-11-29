@@ -1,0 +1,106 @@
+# Skjold Bilder – arkitektur og API-kontrakt
+
+Skjold Bilder er bilde- og videotjenesten i Skjold-familien: tidslinje, album, personer (ansiktsgjenkjenning),
+ting og steder (objektgjenkjenning), kart over hvor bildene er tatt, smart søk («hund på stranden»), deling og backup
+fra telefonen. Funksjonene og oppsettet er inspirert av Immich, men koden er vår egen. Den kan lese inn et eksisterende
+Immich-bibliotek med personene, albumene og favorittene som allerede er kategorisert der.
+
+Alt brukervendt er på norsk. Design: Skjold-paletten (bakgrunn #0b0b0c, kort #141415, linjer #242426, tekst #f2f2ee,
+dempet #8b8b86, gull #f0c46a / #d9a441), fontene Sora og IBM Plex Mono, Skjold-merket (se
+`skjold/design/merke/logo/svg/`). Ordmerket er «SKJOLD Bilder».
+
+## Delene
+
+| Mappe | Hva | Teknologi | Port |
+|---|---|---|---|
+| `bilder/server` | API, skanning av biblioteket, miniatyrer, EXIF/GPS, kart, album, personer, søk, deling, opplasting, Immich-import, Skjold-innlogging og -kobling. Server også web-appen (`bilder/app` eksportert til web) | Node 22, TypeScript, Fastify, Postgres 16 + pgvector, sharp, exiftool-vendored, ffmpeg | 2283 |
+| `bilder/ml` | Maskinlæring: ansikter (deteksjon + 512-d innebygging), objekter (deteksjon med boks og navn), CLIP (bilde- og tekstinnebygging for smart søk og automatiske stikkord) | Python 3.12, FastAPI, onnxruntime (CPU; CUDA/OpenVINO valgfritt) | 3003 |
+| `bilder/app` | Appen for iPhone, iPad og Android, og web-appen | Expo (React Native), TypeScript, expo-router | – |
+
+Modeller (lastes ned første gang til `/cache` i ML-containeren, lisenser må tillate bruk):
+- Ansikter: InsightFace `buffalo_l` (RetinaFace-deteksjon + ArcFace-innebygging) – eller tilsvarende ONNX-modeller.
+- Objekter: YOLO (ONNX, COCO-klasser) med norske navn på klassene.
+- CLIP: `ViT-B-32` (OpenCLIP) bilde- og tekst-ONNX; flerspråklig tekstmodell (f.eks. `XLM-Roberta-Large-ViT-H-14` eller
+  `nllb-clip`) så søk på norsk virker. Standard er en flerspråklig modell.
+
+## Datamodell (Postgres)
+
+- `users` (id, email, name, avatar_url, role 'admin'|'user', password_hash null, skjold_sub null, created_at)
+- `assets` (id uuid, owner_id, type 'image'|'video', original_path, checksum sha1, file_size, width, height, duration_ms,
+  taken_at, timezone, lat, lon, city, country, camera_make, camera_model, lens, iso, aperture, shutter, focal_length,
+  orientation, is_favorite, is_archived, is_trashed, trashed_at, live_photo_video_id, source 'library'|'upload'|'immich',
+  immich_id null, thumbhash, created_at, updated_at)
+- `asset_files` (asset_id, kind 'thumb'|'preview'|'video_web', path)
+- `albums` (id, owner_id, name, description, cover_asset_id, created_at) / `album_assets` / `album_members` (user_id, role)
+- `people` (id, owner_id, name null, birth_date null, cover_face_id, is_hidden) / `faces` (id, asset_id, person_id null,
+  box x1,y1,x2,y2 (0–1), embedding vector(512), score)
+- `objects` (id, asset_id, label (norsk), label_en, score, box)
+- `tags` (id, owner_id, name) / `asset_tags` (asset_id, tag_id, source 'user'|'clip'|'immich')
+- `clip_embeddings` (asset_id, embedding vector(512 eller modellens dimensjon))
+- `shared_links` (id, key, album_id|asset_ids, password_hash, expires_at, allow_download)
+- `jobs` (id, type, asset_id, status, attempts, error, run_after) – køen for miniatyrer, metadata, ansikter, objekter, CLIP, video
+- `libraries` (id, owner_id, path, exclude, scan_cron) – eksterne mapper som skannes (skrivebeskyttet)
+
+## API (alle under /api, JSON, `Authorization: Bearer <token>` eller cookie `skjold_bilder`)
+
+Innlogging og konto
+- `POST /api/auth/login {email, password}` → `{token, user}`; `POST /api/auth/logout`
+- `GET /api/auth/skjold/login` → redirect til Skjold-ID (OIDC, PKCE S256); `GET /api/auth/skjold/callback` → setter økt.
+  Appene: `POST /api/auth/skjold/app {code, code_verifier, redirect_uri}` → `{token, user}`
+- `GET /api/me`; `GET/PATCH /api/admin/users` (admin)
+- Førstegangsoppsett: `GET /api/setup` → `{needsAdmin}`; `POST /api/setup {email, name, password}`
+- Skjold Cloud-kobling (kode/QR, se `skjold/sky/README.md`): `POST /api/admin/cloud/pair` starter (kind `skjold-bilder`),
+  `GET /api/admin/cloud/pair` status; brukere synkes fra `/api/cloud/servers/<id>/members`.
+
+Tidslinje og bilder
+- `GET /api/timeline/buckets?size=month` → `[{bucket:'2026-11', count}]` (for rask rullefelt)
+- `GET /api/timeline/bucket?bucket=2026-11` → `[asset]` (nyeste først)
+- `GET /api/assets/:id` → asset med exif, faces (person, box), objects, tags, albums
+- `GET /api/assets/:id/thumb` (250 px webp), `/preview` (1440 px webp), `/original`, `/video` (mp4 h264, Range)
+- `PATCH /api/assets/:id {is_favorite, is_archived, description, taken_at, lat, lon}`; `DELETE /api/assets/:id` (til papirkurv)
+- `POST /api/assets` (multipart: file, device_asset_id, device_id, taken_at) → `{id, duplicate}`; `POST /api/assets/check {checksums[]}` → hvilke finnes (backup fra telefonen)
+- Papirkurv: `GET /api/trash`, `POST /api/trash/restore`, `POST /api/trash/empty`; arkiv: `GET /api/archive`; favoritter: `GET /api/favorites`
+
+Album
+- `GET/POST /api/albums`, `GET/PATCH/DELETE /api/albums/:id`, `PUT/DELETE /api/albums/:id/assets {ids}`, `PUT /api/albums/:id/members`
+
+Personer og ansikter
+- `GET /api/people` (med antall og omslag), `GET /api/people/:id`, `PATCH /api/people/:id {name, birth_date, is_hidden}`,
+  `POST /api/people/:id/merge {ids}`, `GET /api/people/:id/assets`, `GET /api/people/:id/thumb`
+- `PATCH /api/faces/:id {person_id}` (flytt et ansikt)
+
+Ting, steder og søk
+- `GET /api/explore` → `{people:[…], places:[{city, count, cover}], things:[{label, count, cover}], tags:[…]}`
+- `GET /api/search?q=hund på stranden&person=…&place=…&from=&to=&type=` → `[asset]` (CLIP + filtre; «q» kan også treffe
+  filnavn, stikkord, steder og objekter)
+- `GET /api/map/markers?bbox=&from=&to=` → `[{id, lat, lon}]` (samles i klynger i klienten); `GET /api/places/:city/assets`
+- `GET /api/memories` → «For ett år siden» o.l.
+
+Deling
+- `GET/POST/DELETE /api/shared-links`; offentlig `GET /s/:key` (web) og `GET /api/shared/:key` (med passord)
+
+Biblioteker, jobber og Immich-import (admin)
+- `GET/POST/DELETE /api/admin/libraries`, `POST /api/admin/libraries/:id/scan`
+- `GET /api/admin/jobs` (køstatus per type), `POST /api/admin/jobs/:type {run:'missing'|'all'}`
+- Immich: `POST /api/admin/immich {url, api_key}` (test), `POST /api/admin/immich/import {albums, people, favorites, tags,
+  archived, mode:'link'|'copy'}` → importerer assets (lenker til samme originalfiler når Immichs bibliotek er montert
+  skrivebeskyttet, ellers kopierer via API), album, personer med navn, ansiktsbokser, favoritter, arkiv og stikkord.
+  `GET /api/admin/immich/import` → fremdrift. Ansikter fra Immich gjenbrukes; mangler innebygging, lages den av `bilder/ml`.
+- `GET /api/health` → `{ok:true, version}` (offentlig)
+
+## ML-tjenesten (bilder/ml, intern, ikke eksponert ut)
+
+- `POST /faces` (multipart image) → `{faces:[{box:[x1,y1,x2,y2] (0–1), score, embedding:[512 floats]}]}`
+- `POST /objects` → `{objects:[{label_en, label (norsk), score, box}]}`
+- `POST /clip/image` → `{embedding:[…]}`; `POST /clip/text {text}` → `{embedding:[…]}`
+- `GET /health` → `{ok, models:{faces, objects, clip}}`
+- Grupper ansikter til personer gjøres i serveren: DBSCAN/inkrementell klyngedanning på cosinusavstand
+  (terskel ~0.5, min 3 ansikter for ny person), som Immich.
+
+## Appen (bilder/app)
+
+Faner: **Bilder** (tidslinje med datooverskrifter og rask rulling, «Minner» øverst), **Søk/Utforsk** (personer,
+steder, ting, smart søk), **Kart**, **Album**, **Bibliotek** (favoritter, arkiv, papirkurv, delt, videoer).
+Visning: sveip mellom bilder, zoom, info-panel (dato, sted på kart, kamera, personer, ting, album), del, favoritt,
+slett. **Backup**: velg album på telefonen, bakgrunnsopplasting, bare Wi-Fi, status. Innlogging: serveradresse +
+e-post/passord, eller «Logg inn med Skjold». Mørk modus som standard, Skjold-design. iPad og nettbrett: sidemeny.
