@@ -1,0 +1,150 @@
+import { randomBytes } from 'node:crypto';
+import Fastify, { type FastifyInstance } from 'fastify';
+import multipart from '@fastify/multipart';
+import type { AppConfig } from './config.js';
+import { migrate, one, openDatabase, type Sql } from './db.js';
+import { getSetting, setSetting, type Ctx, type Logger } from './context.js';
+import { Storage } from './storage.js';
+import { MlClient } from './ml.js';
+import { Geocoder } from './geocode.js';
+import { JobQueue } from './jobs.js';
+import { Cloud } from './cloud.js';
+import { ImmichImporter } from './immich.js';
+import { hashPassword, userForToken } from './auth.js';
+import { HttpError, tokenFrom } from './http.js';
+import { startLibraryCron } from './library.js';
+import { authRoutes } from './routes/auth.js';
+import { assetRoutes, purgeAssets } from './routes/assets.js';
+import { albumRoutes } from './routes/albums.js';
+import { peopleRoutes } from './routes/people.js';
+import { discoverRoutes } from './routes/discover.js';
+import { sharedRoutes } from './routes/shared.js';
+import { adminRoutes } from './routes/admin.js';
+import { registerWeb } from './web.js';
+import { closeExiftool } from './media/exif.js';
+
+export const VERSION = '0.1.0';
+
+export interface App {
+  f: FastifyInstance;
+  ctx: Ctx;
+  cloud: Cloud;
+  immich: ImmichImporter;
+  close(): Promise<void>;
+}
+
+export interface AppDeps {
+  config: AppConfig;
+  /** Ferdig database (tester). Ellers åpnes DATABASE_URL, eller PGlite i minnet. */
+  sql?: Sql;
+  fetch?: typeof fetch;
+  geocoder?: Geocoder;
+  logger?: boolean;
+}
+
+/** Papirkurven tømmes for bilder som har ligget der i mer enn 30 dager. */
+const TRASH_DAYS = 30;
+
+export async function buildApp(deps: AppDeps): Promise<App> {
+  const { config } = deps;
+  const sql = deps.sql ?? (await openDatabase(config.databaseUrl));
+  await migrate(sql);
+
+  // Hemmeligheten for delelenker: SECRET, ellers en tilfeldig som lagres i databasen.
+  let secret = config.secret ?? (await getSetting<string>(sql, 'secret'));
+  if (!secret) {
+    secret = randomBytes(32).toString('base64url');
+    await setSetting(sql, 'secret', secret);
+  }
+
+  const f = Fastify({ logger: deps.logger ?? false, bodyLimit: 10 * 1024 * 1024, trustProxy: true });
+  const log: Logger = {
+    info: (m) => f.log.info(m),
+    warn: (m) => f.log.warn(m),
+    error: (m) => f.log.error(m),
+  };
+  const jobs = new JobQueue(config.jobConcurrency);
+  const ctx: Ctx = {
+    sql,
+    config,
+    storage: new Storage(config.uploadDir),
+    ml: new MlClient(config.mlUrl, deps.fetch ?? fetch),
+    geocoder: deps.geocoder ?? Geocoder.load(config.geodataFile),
+    jobs,
+    log,
+    fetch: deps.fetch ?? fetch,
+    secret,
+  };
+  jobs.ctx = ctx;
+  const cloud = new Cloud(ctx, VERSION);
+  const immich = new ImmichImporter(ctx);
+  const app: App = {
+    f,
+    ctx,
+    cloud,
+    immich,
+    async close() {
+      stopCron();
+      clearInterval(trashTimer);
+      cloud.stop();
+      await jobs.stop();
+      await f.close();
+      await closeExiftool();
+      if (!deps.sql) await sql.close();
+    },
+  };
+
+  // Admin fra miljøvariablene, hvis det ikke finnes noen brukere ennå.
+  if (config.adminEmail && config.adminPassword) {
+    const n = (await one<{ n: number }>(sql, 'SELECT count(*)::int AS n FROM users'))!.n;
+    if (n === 0) {
+      await sql.query(`INSERT INTO users (email, name, role, password_hash) VALUES ($1, $2, 'admin', $3)`, [
+        config.adminEmail, 'Administrator', await hashPassword(config.adminPassword),
+      ]);
+      log.info(`La til administratoren ${config.adminEmail}`);
+    }
+  }
+
+  await f.register(multipart, { limits: { fileSize: config.maxUploadBytes, files: 1, fields: 20 } });
+
+  f.setErrorHandler((err: any, _req, reply) => {
+    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message, ...(err.extra ?? {}) });
+    if (err?.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.message });
+    log.error(err?.stack ?? String(err));
+    return reply.code(500).send({ error: 'Noe gikk galt på serveren' });
+  });
+
+  // Hvem er innlogget? Settes på hver forespørsel; rutene sjekker selv om de krever innlogging.
+  f.addHook('onRequest', async (req) => {
+    if (!req.url.startsWith('/api/') || req.url.startsWith('/api/health')) return;
+    const token = tokenFrom(req);
+    if (!token) return;
+    req.token = token;
+    req.user = await userForToken(sql, token);
+  });
+
+  f.get('/api/health', async () => ({ ok: true, version: VERSION }));
+
+  authRoutes(f, app);
+  assetRoutes(f, app);
+  albumRoutes(f, app);
+  peopleRoutes(f, app);
+  discoverRoutes(f, app);
+  sharedRoutes(f, app);
+  adminRoutes(f, app);
+  await registerWeb(f, config.webDir, VERSION);
+
+  if (config.startWorker) jobs.start();
+  const stopCron = config.startWorker ? startLibraryCron(ctx) : () => {};
+  const trashTimer = setInterval(async () => {
+    try {
+      const old = await sql.query<{ id: string }>(`SELECT id FROM assets WHERE is_trashed AND trashed_at < now() - ($1 || ' days')::interval`, [String(TRASH_DAYS)]);
+      await purgeAssets(ctx, old.map((r) => r.id));
+    } catch (e) {
+      log.warn(`Tømming av papirkurven feilet: ${String(e)}`);
+    }
+  }, 6 * 3600_000);
+  trashTimer.unref?.();
+  if (await getSetting(sql, 'cloud')) cloud.startSync();
+  return app;
+}

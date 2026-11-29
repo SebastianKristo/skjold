@@ -1,0 +1,95 @@
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+/** Oversettelse av stier fra Immich-containeren til stier her, f.eks. «/usr/src/app/upload=/immich». */
+export interface PathMap {
+  from: string;
+  to: string;
+}
+
+export interface AppConfig {
+  port: number;
+  host: string;
+  /** Postgres-adressen. Tom betyr innebygd PGlite (bare for utvikling og tester). */
+  databaseUrl: string;
+  /** Her lagres opplastinger, miniatyrer og videoer. */
+  uploadDir: string;
+  /** Adressen til ML-tjenesten (bilder/ml). Tom slår av maskinlæring. */
+  mlUrl: string;
+  /** Den offentlige adressen til serveren, f.eks. https://bilder.eksempel.no. */
+  publicUrl?: string;
+  /** Mappen med den eksporterte web-appen. */
+  webDir?: string;
+  adminEmail?: string;
+  adminPassword?: string;
+  /** Hemmelighet for signerte delelenker. Lages og lagres i databasen hvis den mangler. */
+  secret?: string;
+  oidc: {
+    issuer: string;
+    clientId?: string;
+    clientSecret?: string;
+    /** Lag nye brukere automatisk første gang de logger inn med Skjold. */
+    autoRegister: boolean;
+    /** Redirect-URI-en appene bruker (registreres hos Skjold Cloud ved kobling). */
+    appRedirectUri: string;
+  };
+  /** Skjold Cloud (der serveren kobles med kode). Standard er samme som OIDC-utstederen. */
+  cloudUrl: string;
+  /** Standard stioversettelse for Immich-import i «link»-modus. */
+  immichPathMap: PathMap[];
+  /** Antall jobber som kjører samtidig. */
+  jobConcurrency: number;
+  /** Slå av jobbkøen (tester kjører jobbene selv). */
+  startWorker: boolean;
+  /** Fil med byer for omvendt geokoding (GeoNames-format eller vårt eget). Standard er det innebygde utdraget. */
+  geodataFile?: string;
+  /** Høyeste filstørrelse ved opplasting, i byte. */
+  maxUploadBytes: number;
+}
+
+/** «a=b,c=d» → [{from:a,to:b},{from:c,to:d}] */
+export function parsePathMap(s: string | undefined): PathMap[] {
+  if (!s) return [];
+  return s
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => {
+      const i = p.indexOf('=');
+      return i < 0 ? null : { from: p.slice(0, i).trim(), to: p.slice(i + 1).trim() };
+    })
+    .filter((x): x is PathMap => Boolean(x && x.from && x.to));
+}
+
+const trimSlash = (s: string) => s.replace(/\/+$/, '');
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const uploadDir = resolve(env.UPLOAD_DIR ?? './upload');
+  mkdirSync(uploadDir, { recursive: true });
+  const issuer = trimSlash(env.OIDC_ISSUER || 'https://hjem.skjold-lab.com');
+  return {
+    port: Number(env.PORT ?? 2283),
+    host: env.HOST ?? '0.0.0.0',
+    databaseUrl: env.DATABASE_URL ?? '',
+    uploadDir,
+    mlUrl: env.ML_URL === undefined ? 'http://bilder-ml:3003' : trimSlash(env.ML_URL),
+    publicUrl: env.PUBLIC_URL ? trimSlash(env.PUBLIC_URL) : undefined,
+    webDir: env.WEB_DIR ? resolve(env.WEB_DIR) : undefined,
+    adminEmail: env.ADMIN_EMAIL || undefined,
+    adminPassword: env.ADMIN_PASSWORD || undefined,
+    secret: env.SECRET || undefined,
+    oidc: {
+      issuer,
+      clientId: env.OIDC_CLIENT_ID || undefined,
+      clientSecret: env.OIDC_CLIENT_SECRET || undefined,
+      autoRegister: env.OIDC_AUTO_REGISTER === 'true',
+      appRedirectUri: env.OIDC_APP_REDIRECT_URI || 'skjoldbilder://auth',
+    },
+    cloudUrl: trimSlash(env.CLOUD_URL || issuer),
+    immichPathMap: parsePathMap(env.IMMICH_PATH_MAP),
+    jobConcurrency: Math.max(1, Number(env.JOB_CONCURRENCY ?? 2)),
+    startWorker: env.START_WORKER !== 'false',
+    geodataFile: env.GEODATA_FILE || undefined,
+    maxUploadBytes: Number(env.MAX_UPLOAD_MB ?? 20000) * 1024 * 1024,
+  };
+}

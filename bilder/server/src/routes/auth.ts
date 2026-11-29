@@ -1,0 +1,237 @@
+import type { FastifyInstance } from 'fastify';
+import type { App } from '../app.js';
+import { one } from '../db.js';
+import {
+  createSession, deleteSession, hashPassword, LoginLimiter, passwordProblem, publicUser, validEmail, verifyPassword, type UserRow,
+} from '../auth.js';
+import { HttpError, baseUrl, clearCookie, needUuid, requireAdmin, requireUser, sessionCookie } from '../http.js';
+import { discover, exchangeCode, oidcConfig, OidcError, startLogin, takeState, type OidcIdentity } from '../oidc.js';
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+export function authRoutes(f: FastifyInstance, app: App) {
+  const { ctx } = app;
+  const { sql } = ctx;
+  const limiter = new LoginLimiter();
+  const secure = (req: { protocol: string; headers: Record<string, unknown> }) =>
+    (ctx.config.publicUrl ?? '').startsWith('https:') || String(req.headers['x-forwarded-proto'] ?? req.protocol) === 'https';
+
+  // ---------- førstegangsoppsett ----------
+  f.get('/api/setup', async () => {
+    const r = await one<{ n: number }>(sql, 'SELECT count(*)::int AS n FROM users');
+    return { needsAdmin: r!.n === 0 };
+  });
+
+  f.post('/api/setup', async (req, reply) => {
+    const b = (req.body ?? {}) as { email?: string; name?: string; password?: string };
+    if (!validEmail(b.email)) throw new HttpError(400, 'Skriv en gyldig e-postadresse');
+    const pp = passwordProblem(b.password);
+    if (pp) throw new HttpError(400, pp);
+    const hash = await hashPassword(b.password!);
+    // Bare den første brukeren kan lages her. Sjekken og innsettingen skjer i samme setning.
+    const u = await one<UserRow>(
+      sql,
+      `INSERT INTO users (email, name, role, password_hash) SELECT $1, $2, 'admin', $3 WHERE NOT EXISTS (SELECT 1 FROM users) RETURNING *`,
+      [b.email!.trim(), (b.name ?? '').trim(), hash],
+    );
+    if (!u) throw new HttpError(409, 'Serveren er allerede satt opp');
+    const token = await createSession(sql, u.id, 'oppsett');
+    reply.header('set-cookie', sessionCookie(token, secure(req)));
+    return { token, user: publicUser(u) };
+  });
+
+  // ---------- e-post og passord ----------
+  f.post('/api/auth/login', async (req, reply) => {
+    const b = (req.body ?? {}) as { email?: string; password?: string; device?: string };
+    if (!limiter.allow(req.ip)) throw new HttpError(429, 'For mange forsøk. Vent litt og prøv igjen.');
+    const u = typeof b.email === 'string' ? await one<UserRow>(sql, 'SELECT * FROM users WHERE lower(email) = lower($1)', [b.email.trim()]) : undefined;
+    const ok = await verifyPassword(u?.password_hash, String(b.password ?? ''));
+    if (!u || !ok) throw new HttpError(401, 'Feil e-post eller passord');
+    if (u.is_disabled) throw new HttpError(403, 'Brukeren er sperret');
+    limiter.reset(req.ip);
+    const token = await createSession(sql, u.id, b.device);
+    reply.header('set-cookie', sessionCookie(token, secure(req)));
+    return { token, user: publicUser(u) };
+  });
+
+  f.post('/api/auth/logout', async (req, reply) => {
+    if (req.token) await deleteSession(sql, req.token);
+    reply.header('set-cookie', clearCookie(secure(req)));
+    return { ok: true };
+  });
+
+  f.get('/api/me', async (req) => publicUser(requireUser(req)));
+
+  f.patch('/api/me', async (req) => {
+    const u = requireUser(req);
+    const b = (req.body ?? {}) as { name?: string; password?: string; current_password?: string };
+    if (typeof b.name === 'string') await sql.query('UPDATE users SET name = $2 WHERE id = $1', [u.id, b.name.trim().slice(0, 100)]);
+    if (b.password !== undefined) {
+      const pp = passwordProblem(b.password);
+      if (pp) throw new HttpError(400, pp);
+      if (u.password_hash && !(await verifyPassword(u.password_hash, String(b.current_password ?? '')))) throw new HttpError(403, 'Feil nåværende passord');
+      await sql.query('UPDATE users SET password_hash = $2 WHERE id = $1', [u.id, await hashPassword(b.password)]);
+    }
+    return publicUser((await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [u.id]))!);
+  });
+
+  // ---------- Logg inn med Skjold ----------
+  /** Finn brukeren til en Skjold-identitet: etter sub, så etter e-post. Lag ny bare hvis det er slått på. */
+  async function userFor(id: OidcIdentity): Promise<UserRow> {
+    let u = await one<UserRow>(sql, 'SELECT * FROM users WHERE skjold_sub = $1', [id.sub]);
+    if (!u && id.email && id.email_verified !== false) {
+      u = await one<UserRow>(sql, 'SELECT * FROM users WHERE lower(email) = lower($1) AND skjold_sub IS NULL', [id.email]);
+      if (u) await sql.query('UPDATE users SET skjold_sub = $2 WHERE id = $1', [u.id, id.sub]);
+    }
+    if (!u) {
+      const count = (await one<{ n: number }>(sql, 'SELECT count(*)::int AS n FROM users'))!.n;
+      if (!ctx.config.oidc.autoRegister && count > 0) {
+        throw new HttpError(403, 'Du har ikke tilgang til denne serveren ennå. Be eieren dele den med deg i Skjold Cloud.');
+      }
+      u = (await one<UserRow>(sql, 'INSERT INTO users (email, name, avatar_url, role, skjold_sub) VALUES ($1, $2, $3, $4, $5) RETURNING *', [
+        id.email ?? `${id.sub}@skjold`, id.name ?? '', id.picture ?? null, count === 0 ? 'admin' : 'user', id.sub,
+      ]))!;
+    } else {
+      await sql.query('UPDATE users SET name = COALESCE(NULLIF(name, \'\'), $2), avatar_url = COALESCE($3, avatar_url) WHERE id = $1', [u.id, id.name ?? '', id.picture ?? null]);
+    }
+    if (u.is_disabled) throw new HttpError(403, 'Brukeren er sperret');
+    return u;
+  }
+
+  f.get('/api/auth/skjold/config', async () => {
+    const cfg = await oidcConfig(ctx);
+    if (!cfg) return { enabled: false };
+    const d = await discover(ctx, cfg.issuer).catch(() => null);
+    return {
+      enabled: true,
+      issuer: cfg.issuer,
+      client_id: cfg.clientId,
+      authorization_endpoint: d?.authorization_endpoint ?? null,
+      scope: 'openid profile email',
+      app_redirect_uri: ctx.config.oidc.appRedirectUri,
+    };
+  });
+
+  f.get('/api/auth/skjold/login', async (req, reply) => {
+    const q = req.query as { return_to?: string };
+    const returnTo = typeof q.return_to === 'string' && q.return_to.startsWith('/') && !q.return_to.startsWith('//') ? q.return_to : '/';
+    const url = await startLogin(ctx, `${baseUrl(req, ctx.config.publicUrl)}/api/auth/skjold/callback`, returnTo);
+    return reply.redirect(url, 302);
+  });
+
+  f.get('/api/auth/skjold/callback', async (req, reply) => {
+    const q = req.query as { code?: string; state?: string; error?: string; error_description?: string };
+    const fail = (msg: string, status = 400) =>
+      reply
+        .code(status)
+        .type('text/html; charset=utf-8')
+        .send(`<!doctype html><meta charset="utf-8"><title>Skjold Bilder</title><body style="background:#0b0b0c;color:#f2f2ee;font-family:Sora,sans-serif;padding:40px"><h1>Innloggingen virket ikke</h1><p>${escapeHtml(msg)}</p><p><a style="color:#f0c46a" href="/">Tilbake</a></p></body>`);
+    if (q.error) return fail(q.error_description || q.error);
+    if (!q.code || !q.state) return fail('Svaret fra Skjold mangler kode eller state');
+    const st = await takeState(ctx, q.state);
+    if (!st) return fail('Innloggingen er utløpt eller allerede brukt. Prøv igjen.');
+    try {
+      const id = await exchangeCode(ctx, q.code, st.code_verifier, st.redirect_uri, st.nonce);
+      const u = await userFor(id);
+      const token = await createSession(sql, u.id, 'web (Skjold)');
+      reply.header('set-cookie', sessionCookie(token, secure(req)));
+      return reply.redirect(st.return_to ?? '/', 302);
+    } catch (e) {
+      if (e instanceof HttpError) return fail(e.message, e.status);
+      if (e instanceof OidcError) return fail(e.message);
+      throw e;
+    }
+  });
+
+  /** Appene gjør innloggingen selv (med PKCE) og sender koden hit. */
+  f.post('/api/auth/skjold/app', async (req) => {
+    const b = (req.body ?? {}) as { code?: string; code_verifier?: string; redirect_uri?: string; device?: string };
+    if (!b.code || !b.code_verifier || !b.redirect_uri) throw new HttpError(400, 'code, code_verifier og redirect_uri trengs');
+    try {
+      const id = await exchangeCode(ctx, b.code, b.code_verifier, b.redirect_uri, null);
+      const u = await userFor(id);
+      return { token: await createSession(sql, u.id, b.device ?? 'app (Skjold)'), user: publicUser(u) };
+    } catch (e) {
+      if (e instanceof OidcError) throw new HttpError(401, e.message);
+      throw e;
+    }
+  });
+
+  // ---------- administrasjon av brukere ----------
+  f.get('/api/admin/users', async (req) => {
+    requireAdmin(req);
+    const rows = await sql.query<UserRow & { asset_count: number; usage: string }>(
+      `SELECT u.*, (SELECT count(*)::int FROM assets a WHERE a.owner_id = u.id) AS asset_count,
+              (SELECT COALESCE(sum(file_size), 0)::text FROM assets a WHERE a.owner_id = u.id) AS usage
+         FROM users u ORDER BY u.created_at`,
+    );
+    return rows.map((u) => ({ ...publicUser(u), asset_count: u.asset_count, usage_bytes: Number(u.usage) }));
+  });
+
+  f.post('/api/admin/users', async (req) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as { email?: string; name?: string; password?: string; role?: string };
+    if (!validEmail(b.email)) throw new HttpError(400, 'Skriv en gyldig e-postadresse');
+    if (b.password !== undefined) {
+      const pp = passwordProblem(b.password);
+      if (pp) throw new HttpError(400, pp);
+    }
+    const exists = await one(sql, 'SELECT 1 FROM users WHERE lower(email) = lower($1)', [b.email]);
+    if (exists) throw new HttpError(409, 'Det finnes allerede en bruker med den e-postadressen');
+    const u = await one<UserRow>(sql, 'INSERT INTO users (email, name, role, password_hash) VALUES ($1, $2, $3, $4) RETURNING *', [
+      b.email!.trim(), (b.name ?? '').trim(), b.role === 'admin' ? 'admin' : 'user', b.password ? await hashPassword(b.password) : null,
+    ]);
+    return publicUser(u!);
+  });
+
+  const patchUser = async (me: UserRow, id: string, b: { name?: string; role?: string; is_disabled?: boolean; password?: string; email?: string }) => {
+    const u = await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [id]);
+    if (!u) throw new HttpError(404, 'Brukeren finnes ikke');
+    if (id === me.id && (b.role === 'user' || b.is_disabled)) throw new HttpError(400, 'Du kan ikke ta fra deg selv administratortilgangen');
+    if (typeof b.name === 'string') await sql.query('UPDATE users SET name = $2 WHERE id = $1', [id, b.name.trim()]);
+    if (typeof b.email === 'string') {
+      if (!validEmail(b.email)) throw new HttpError(400, 'Skriv en gyldig e-postadresse');
+      await sql.query('UPDATE users SET email = $2 WHERE id = $1', [id, b.email.trim()]);
+    }
+    if (b.role === 'admin' || b.role === 'user') await sql.query('UPDATE users SET role = $2 WHERE id = $1', [id, b.role]);
+    if (typeof b.is_disabled === 'boolean') {
+      await sql.query('UPDATE users SET is_disabled = $2 WHERE id = $1', [id, b.is_disabled]);
+      if (b.is_disabled) await sql.query('DELETE FROM sessions WHERE user_id = $1', [id]);
+    }
+    if (b.password !== undefined) {
+      const pp = passwordProblem(b.password);
+      if (pp) throw new HttpError(400, pp);
+      await sql.query('UPDATE users SET password_hash = $2 WHERE id = $1', [id, await hashPassword(b.password)]);
+    }
+    return publicUser((await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [id]))!);
+  };
+
+  f.patch('/api/admin/users/:id', async (req) => patchUser(requireAdmin(req), needUuid((req.params as { id: string }).id), (req.body ?? {}) as any));
+  f.patch('/api/admin/users', async (req) => {
+    const b = (req.body ?? {}) as { id?: string };
+    return patchUser(requireAdmin(req), needUuid(b.id), b as any);
+  });
+
+  // ---------- Skjold Cloud ----------
+  f.post('/api/admin/cloud/pair', async (req) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as { name?: string };
+    try {
+      return await app.cloud.start(b.name?.trim() || 'Skjold Bilder');
+    } catch (e) {
+      throw new HttpError(502, `Kunne ikke starte koblingen: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  });
+  f.get('/api/admin/cloud/pair', async (req) => {
+    requireAdmin(req);
+    return app.cloud.status();
+  });
+  f.post('/api/admin/cloud/sync', async (req) => {
+    requireAdmin(req);
+    try {
+      return await app.cloud.syncMembers();
+    } catch (e) {
+      throw new HttpError(502, e instanceof Error ? e.message : String(e));
+    }
+  });
+}

@@ -1,0 +1,89 @@
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { basename } from 'node:path';
+import { one, type Sql } from './db.js';
+import type { Ctx } from './context.js';
+import { mimeFor } from './media/images.js';
+
+export function sha1File(path: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const h = createHash('sha1');
+    createReadStream(path)
+      .on('data', (d) => h.update(d))
+      .on('error', reject)
+      .on('end', () => resolve(h.digest('hex')));
+  });
+}
+
+export interface NewAsset {
+  owner_id: string;
+  type: 'image' | 'video';
+  original_path: string;
+  original_name?: string;
+  checksum: string;
+  file_size: number;
+  file_mtime?: Date | null;
+  source: 'library' | 'upload' | 'immich';
+  library_id?: string | null;
+  taken_at?: Date | null;
+  local_taken_at?: string | null;
+  device_asset_id?: string | null;
+  device_id?: string | null;
+  immich_id?: string | null;
+}
+
+/** Lager asset-raden. Finnes samme fil (sjekksum) hos eieren fra før, gis den eksisterende i stedet. */
+export async function insertAsset(sql: Sql, a: NewAsset): Promise<{ id: string; duplicate: boolean }> {
+  const row = await one<{ id: string }>(
+    sql,
+    `INSERT INTO assets (owner_id, type, original_path, original_name, mime_type, checksum, file_size, file_mtime, source, library_id,
+                         taken_at, local_taken_at, device_asset_id, device_id, immich_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+     ON CONFLICT (owner_id, checksum) DO NOTHING
+     RETURNING id`,
+    [
+      a.owner_id, a.type, a.original_path, a.original_name ?? basename(a.original_path), mimeFor(a.original_name ?? a.original_path),
+      a.checksum, a.file_size, a.file_mtime ?? null, a.source, a.library_id ?? null,
+      a.taken_at ?? null, a.local_taken_at ?? null, a.device_asset_id ?? null, a.device_id ?? null, a.immich_id ?? null,
+    ],
+  );
+  if (row) return { id: row.id, duplicate: false };
+  const existing = await one<{ id: string }>(sql, 'SELECT id FROM assets WHERE owner_id = $1 AND checksum = $2', [a.owner_id, a.checksum]);
+  return { id: existing!.id, duplicate: true };
+}
+
+/** Kolonnene i listene (tidslinje, album, søk). Detaljvisningen henter mer. */
+export const LIST_COLUMNS = `a.id, a.owner_id, a.type, a.original_name, a.mime_type, a.width, a.height, a.duration_ms, a.taken_at,
+  a.local_taken_at, a.timezone, a.lat, a.lon, a.city, a.country, a.is_favorite, a.is_archived, a.is_trashed, a.trashed_at,
+  a.live_photo_video_id, a.thumbhash, a.source, a.file_size, a.created_at, a.updated_at`;
+
+/** Felles filter: synlig i tidslinjen (ikke i papirkurven, ikke borte fra disken, ikke videodelen av et Live Photo). */
+export const VISIBLE = `NOT a.is_trashed AND NOT a.is_offline
+  AND NOT EXISTS (SELECT 1 FROM assets lp WHERE lp.live_photo_video_id = a.id)`;
+
+export function serializeAsset(r: Record<string, any>) {
+  const out: Record<string, any> = { ...r };
+  if (r.local_taken_at) out.local_taken_at = String(r.local_taken_at).replace(' ', 'T');
+  if (typeof r.file_size === 'string') out.file_size = Number(r.file_size);
+  delete out.original_path;
+  delete out.checksum_raw;
+  return out;
+}
+
+/** Kan brukeren se denne assetten? Eier, eller medlem av et album den er i. */
+export async function canView(sql: Sql, userId: string, assetId: string): Promise<boolean> {
+  const r = await one<{ ok: boolean }>(
+    sql,
+    `SELECT EXISTS (SELECT 1 FROM assets WHERE id = $2 AND owner_id = $1)
+         OR EXISTS (SELECT 1 FROM album_assets aa JOIN albums al ON al.id = aa.album_id
+                     LEFT JOIN album_members m ON m.album_id = al.id AND m.user_id = $1
+                     WHERE aa.asset_id = $2 AND (al.owner_id = $1 OR m.user_id IS NOT NULL)) AS ok`,
+    [userId, assetId],
+  );
+  return Boolean(r?.ok);
+}
+
+/** Legg en ny asset i køen for behandling. */
+export async function processNew(ctx: Ctx, id: string) {
+  await ctx.jobs.enqueue('metadata', id, undefined, 1);
+}
