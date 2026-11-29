@@ -1,0 +1,6 @@
+tests
+cache
+**/__pycache__
+.pytest_cache
+*.onnx
+*.md

@@ -22,6 +22,8 @@ Modeller (lastes ned første gang til `/cache` i ML-containeren, lisenser må ti
 - Objekter: YOLO (ONNX, COCO-klasser) med norske navn på klassene.
 - CLIP: `ViT-B-32` (OpenCLIP) bilde- og tekst-ONNX; flerspråklig tekstmodell (f.eks. `XLM-Roberta-Large-ViT-H-14` eller
   `nllb-clip`) så søk på norsk virker. Standard er en flerspråklig modell.
+- *Valgt i `bilder/ml` (se `bilder/ml/README.md`):* ansikter `buffalo_l` (512-d), objekter YOLOX-S (Apache-2.0, i stedet
+  for Ultralytics som er AGPL), CLIP `XLM-Roberta-Base-ViT-B-32__laion5b_s13b_b90k` (flerspråklig, **512-d**).
 
 ## Datamodell (Postgres)
 
@@ -94,6 +96,16 @@ Biblioteker, jobber og Immich-import (admin)
 - `POST /objects` → `{objects:[{label_en, label (norsk), score, box}]}`
 - `POST /clip/image` → `{embedding:[…]}`; `POST /clip/text {text}` → `{embedding:[…]}`
 - `GET /health` → `{ok, models:{faces, objects, clip}}`
+- Tillegg fra `bilder/ml` (bakoverkompatibelt, bare nye felt):
+  - Bildet sendes i multipart-feltet `image` (`file` godtas også). Alle innebygginger er L2-normalisert.
+  - CLIP-dimensjonen er **512**, så `clip_embeddings.embedding` er `vector(512)`.
+  - `/faces` gir også `landmarks` (fem punkter, 0–1), `width` og `height`. `/objects` gir også `width` og `height`.
+  - `/clip/*` gir også `dim`.
+  - `POST /clip/labels` (multipart image) → `{embedding, dim, labels:[{label (norsk), score, similarity}]}`, med
+    forslag til stikkord (`asset_tags.source = 'clip'`).
+  - `/health` gir også `device`, `loaded`, `status` og `clip_dim`. `models.*` er modellnavnet som tekst.
+  - Valgfrie spørreparametere: `min_score` (`/faces`, `/objects`, `/clip/labels`), `iou` (`/objects`), `top_k` (`/clip/labels`).
+  - Feilkoder: `400` for ugyldig bilde, `413` for et for stort bilde og `503` når en modell ikke kan lastes.
 - Grupper ansikter til personer gjøres i serveren: DBSCAN/inkrementell klyngedanning på cosinusavstand
   (terskel ~0.5, min 3 ansikter for ny person), som Immich.
 

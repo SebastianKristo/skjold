@@ -1,0 +1,41 @@
+# Skjold Bilder ML – NVIDIA CUDA
+#
+# Bruker onnxruntime-gpu med CUDA 13- og cuDNN 9-bibliotekene fra PyPI
+# (nvidia-*-pakkene), så vi trenger ikke et stort nvidia/cuda-basebilde.
+# Verten trenger en NVIDIA-driver som støtter CUDA 13 (r580 eller nyere) og
+# NVIDIA Container Toolkit.
+#
+#   docker build -f Dockerfile.cuda -t skjold-bilder-ml:cuda bilder/ml
+#   docker run --gpus all -p 3003:3003 -v bilder-ml-cache:/cache skjold-bilder-ml:cuda
+#
+# Compose: legg til
+#   deploy: { resources: { reservations: { devices: [ { driver: nvidia, count: 1, capabilities: [gpu] } ] } } }
+#
+# Finnes ikke CUDA når tjenesten starter, faller den tilbake til CPU og skriver en advarsel i loggen.
+# /health viser hva som faktisk brukes («device»).
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    MODEL_CACHE=/cache \
+    ML_DEVICE=cuda \
+    NVIDIA_VISIBLE_DEVICES=all \
+    NVIDIA_DRIVER_CAPABILITIES=compute,utility
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y onnxruntime \
+    && pip install --no-cache-dir "onnxruntime-gpu[cuda,cudnn]==1.32.0"
+
+COPY skjold_ml ./skjold_ml
+
+VOLUME /cache
+EXPOSE 3003
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3003/health', timeout=4).status == 200 else 1)"
+
+CMD ["uvicorn", "skjold_ml.main:app", "--host", "0.0.0.0", "--port", "3003", "--workers", "1"]
