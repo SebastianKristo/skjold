@@ -356,6 +356,8 @@ export interface User {
   twoFactor?: boolean;
   /** Versjon av profilbildet, eller null. */
   avatar?: string | null;
+  /** Brukeren er koblet til en Skjold-konto («Logg inn med Skjold»). */
+  skjold?: boolean;
 }
 
 export interface PlaylistSyncItem { name: string; added: number; removed: number; created: string[]; notFound: number }

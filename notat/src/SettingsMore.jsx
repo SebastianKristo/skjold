@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { importMarkdownFiles, filesFromZip, makeZip, pageToMd, download, printPages } from './io.js';
 import { uploadFile, pickFile, fileUrl } from './api.js';
+import { Avatar } from './Avatar.jsx';
+import { SkjoldCloud } from './SkjoldCloud.jsx';
 
 const fmt = d => d ? new Date(d).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
 const agentName = a => !a ? 'Ukjent enhet' : /iPhone/.test(a) ? 'iPhone' : /iPad/.test(a) ? 'iPad' : /Android/.test(a) ? 'Android' : /Electron/.test(a) ? 'Skjold Notat for Mac' : /Macintosh/.test(a) ? 'Mac (nettleser)' : /Windows/.test(a) ? 'Windows' : /curl/.test(a) ? 'Skript' : 'Nettleser';
@@ -35,7 +37,7 @@ function Security({ ctx }) {
     </Group>
     {ctx.admin && <Group title="Single sign-on (OIDC)">
       <div style={{ fontSize: 13, color: 'var(--muted)', margin: '4px 0 8px', lineHeight: 1.5 }}>Fungerer med Authentik, Keycloak, Google m.fl. Opprett en OAuth2/OpenID-klient med redirect-adressen <code>{ctx.base}/api/sso/callback</code>.</div>
-      {[['oidc_name', 'Navn på knappen', 'Authentik'], ['oidc_issuer', 'Issuer-adresse', 'https://auth.kristo.no/application/o/skjold-notat/'], ['oidc_client_id', 'Client ID', ''], ['oidc_client_secret', 'Client secret', ctx.s?.oidc_client_secret_set ? '••••••••  (lagret)' : ''], ['public_url', 'Offentlig adresse til Skjold Notat', ctx.base]].map(([k, l, ph]) =>
+      {[['oidc_name', 'Navn på knappen', 'Authentik'], ['oidc_issuer', 'Issuer-adresse', 'https://auth.eksempel.no/application/o/skjold-notat/'], ['oidc_client_id', 'Client ID', ''], ['oidc_client_secret', 'Client secret', ctx.s?.oidc_client_secret_set ? '••••••••  (lagret)' : ''], ['public_url', 'Offentlig adresse til Skjold Notat', ctx.base]].map(([k, l, ph]) =>
         <Row key={k} label={l}><input type={k.includes('secret') ? 'password' : 'text'} value={ctx.v(k)} placeholder={ph} onChange={e => ctx.set(k, e.target.value)} style={{ ...field, ...(k === 'oidc_name' ? {} : mono), maxWidth: 280 }} /></Row>)}
       <Row label="Lag konto automatisk ved første innlogging" desc="Av: bare personer som allerede er lagt til kan logge inn med SSO"><ctx.Toggle on={ctx.v('oidc_auto_create') === 'true'} onChange={x => ctx.set('oidc_auto_create', String(x))} /></Row>
       {ctx.dirty(['oidc_', 'public_url']) && <button style={btn('var(--text)', 'var(--bg)')} onClick={() => ctx.save(['oidc_', 'public_url'])}>Lagre</button>}
@@ -55,7 +57,7 @@ function People({ ctx }) {
   const ROLE = { admin: 'Administrator', member: 'Medlem', guest: 'Gjest' };
   return <>
     <Group title="Medlemmer">
-      {!users ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : users.map(u => <Row key={u.id} label={<>{u.email}{u.me && <span style={{ color: 'var(--muted)', fontWeight: 400 }}> (deg)</span>}</>} desc={`${ROLE[u.role]}${u.totp_enabled ? ' · tofaktor' : ''} · sist aktiv ${fmt(u.last_seen)}`}>
+      {!users ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : users.map(u => <Row key={u.id} label={<span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}><Avatar src={u.picture} name={u.name} email={u.email} size={30} bg="var(--s1)" /><span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{u.name || u.email}{u.me && <span style={{ color: 'var(--muted)', fontWeight: 400 }}> (deg)</span>}</span></span>} desc={`${u.name ? u.email + ' · ' : ''}${ROLE[u.role]}${u.skjold ? ' · Skjold' : ''}${u.totp_enabled ? ' · tofaktor' : ''} · sist aktiv ${fmt(u.last_seen)}`}>
         {admin && !u.me && u.role !== 'admin' && <>
           <select value={u.role} onChange={e => api(`/api/users/${u.id}`, { method: 'POST', body: JSON.stringify({ role: e.target.value }) }).then(load)} style={{ ...field, width: 'auto' }}><option value="member">Medlem</option><option value="guest">Gjest</option></select>
           <button style={btn('var(--red-bg)', 'var(--red-fg)')} onClick={() => confirm(`Fjerne ${u.email}? Kontoen og sidene deres slettes.`) && api(`/api/users/${u.id}`, { method: 'POST', body: JSON.stringify({ remove: true }) }).then(load)}>Fjern</button></>}
@@ -84,12 +86,12 @@ function Published({ ctx }) {
   useEffect(() => { load(); }, []);
   return <>
     <Group title="Domene">
-      <Row label="Offentlig adresse" desc="Publiserte sider ligger under denne adressen. Sett DOMAIN i server/.env for eget domene med HTTPS."><code style={{ fontSize: 13 }}>{base}/p/…</code></Row>
+      <Row label="Offentlig adresse" desc="Publiserte sider ligger under denne adressen. Er Notat koblet til Skjold Cloud, brukes Skjold-adressen. Ellers kan du sette DOMAIN i server/.env for eget domene med HTTPS."><code style={{ fontSize: 13 }}>{ctx.s?.public_base || base}/p/…</code></Row>
     </Group>
     <Group title="Offentlige sider">
       {!list ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : !list.length ? <div style={{ color: 'var(--muted)', fontSize: 14, padding: '8px 0' }}>Ingen publiserte sider. Åpne en side og velg Del → Publiser.</div>
         : list.map(p => <Row key={p.slug} label={data.pages[p.page_id]?.title || p.page_id} desc={`/p/${p.slug}${p.protected ? ' · passord' : ''}${p.indexable ? ' · indekseres' : ''}${p.expires ? ' · utløper ' + fmt(p.expires) : ''} · ${p.views} visninger (28 d)`}>
-          <button style={btn()} onClick={() => { navigator.clipboard?.writeText(`${base}/p/${p.slug}`); toast('Lenke kopiert'); }}>Kopier</button>
+          <button style={btn()} onClick={() => { navigator.clipboard?.writeText(p.url || `${base}/p/${p.slug}`); toast('Lenke kopiert'); }}>Kopier</button>
           <button style={btn('var(--red-bg)', 'var(--red-fg)')} onClick={() => api('/api/unpublish', { method: 'POST', body: JSON.stringify({ pageId: p.page_id }) }).then(load)}>Avpubliser</button></Row>)}
     </Group>
   </>;
@@ -219,6 +221,7 @@ export function moreSections(ctx) {
     </Group> },
     { id: 'personer', group: 'Arbeidsområde', label: 'Personer', icon: '👥', words: 'medlemmer gjester roller inviter brukere', render: () => guardLogin(<People ctx={ctx} />) },
     { id: 'sikkerhet', group: 'Arbeidsområde', label: 'Sikkerhet', icon: '🔐', words: 'passord tofaktor 2fa totp enheter logg ut', render: () => guardLogin(<Security ctx={ctx} />) },
+    { id: 'skjold', group: 'Arbeidsområde', label: 'Skjold Cloud', icon: '🛡️', words: 'skjold cloud kobling nøkkel skk tunnel adresse logg inn medlemmer', render: () => guard(<SkjoldCloud ctx={ctx} />) },
     { id: 'domener', group: 'Arbeidsområde', label: 'Domener og publisering', icon: '🌐', words: 'domene publiser offentlig side lenke', render: () => guardLogin(<Published ctx={ctx} />) },
     { id: 'import', group: 'Arbeidsområde', label: 'Importer og eksporter', icon: '⇅', words: 'notion obsidian markdown json pdf eksport import zip', render: () => <ImportExport ctx={ctx} /> },
     { id: 'mote', group: 'Funksjoner', label: 'Møtenotater', icon: '🎙️', words: 'whisper transkripsjon opptak møte', render: () => guard(<>

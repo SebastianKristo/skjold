@@ -1,6 +1,7 @@
 // Kjører prototypens mal-DSL (sc-if, sc-for, {{ sti }}, style-hover) som React.
 // Malen parses én gang til et tre; hver render binder treet mot visningsmodellen fra renderVals().
 import React from 'react';
+import { SkjoldAvatar } from './SkjoldRing';
 
 type Node = { tag: string; attrs: [string, string][]; kids: Node[] } | string;
 type Scope = Record<string, any>;
@@ -102,6 +103,8 @@ const Hover = React.forwardRef<any, { tag: string; props: any; hover: React.CSSP
 );
 
 const RENAME: Record<string, string> = { class: 'className', for: 'htmlFor' };
+// Egne komponenter som kan brukes som tagger i malene.
+const COMPONENTS: Record<string, React.ComponentType<any>> = { 'sk-avatar': SkjoldAvatar };
 
 function renderNodes(nodes: Node[], scope: Scope, keyBase: string): React.ReactNode[] {
   const out: React.ReactNode[] = [];
@@ -144,6 +147,8 @@ function renderNodes(nodes: Node[], scope: Scope, keyBase: string): React.ReactN
       else if (name.includes('-') && !/^(data|aria)-/.test(name)) props[name.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = v;
       else props[RENAME[name] || name] = v;
     }
+    const Comp = COMPONENTS[n.tag];
+    if (Comp) { out.push(React.createElement(Comp, props)); return }
     if (VOID.has(n.tag) || n.tag === 'textarea') delete props.children;
     const kids = n.tag === 'textarea' ? undefined : renderNodes(n.kids, scope, key);
     const children = kids && kids.length ? kids : undefined;

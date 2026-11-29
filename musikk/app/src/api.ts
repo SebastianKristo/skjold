@@ -7,6 +7,25 @@ const KEY_LOCAL = 'klang.localUrl';
 const KEY_EXTERNAL = 'klang.externalUrl';
 /** Standard ekstern adresse (bak Cloudflare), brukt utenfor hjemmet. */
 /** Svar fra /api/cluster (reserve-servere). */
+/** Koblingen til Skjold Cloud, slik serveren viser den (ingen hemmeligheter). */
+export interface CloudStatus {
+  state: 'off' | 'pairing' | 'waiting' | 'paired' | 'invalid_key' | 'error';
+  paired: boolean;
+  auto: boolean;
+  envKey: boolean;
+  keySaved: boolean;
+  pairedAt: string | null;
+  account: { email: string | null; name: string | null; picture: string | null } | null;
+  remoteUrl: string | null;
+  remoteError: string | null;
+  tunnel: 'off' | 'running' | 'restarting' | 'missing';
+  oidc: boolean;
+  members: number;
+  message: string | null;
+  nextRetryAt: string | null;
+  cloudUrl: string;
+}
+
 export type ClusterInfo = { enabled: false } | {
   enabled: true; me: string; role: 'leader' | 'standby' | 'stepping-down'; leader: string | null; preferred: string; epoch: number;
   nodes: { name: string; priority: number; role: 'leader' | 'standby' | 'stepping-down' | 'offline'; reachable: boolean; lastSeen: number | null; epoch: number | null; replicaAt: number | null; replicaBehind: boolean; me: boolean }[];
@@ -239,6 +258,16 @@ class Api {
   }
   /** Mobilappen: godkjenn innloggingen i nettleseren som viser QR-koden. */
   qrApprove = (id: string, k: string) => this.req(`/api/auth/qr/${encodeURIComponent(id)}/approve`, { method: 'POST', body: { k } });
+
+  /** Om serveren har «Logg inn med Skjold» (koblet til Skjold Cloud med OIDC). */
+  skjoldLoginEnabled = (serverUrl: string) => this.pub<{ enabled: boolean }>(serverUrl, '/api/auth/public/skjold').then((r) => r.enabled).catch(() => false);
+  /** Adressen nettleseren sendes til for «Logg inn med Skjold». Serveren sender tilbake til `returnTo` med en engangskode. */
+  skjoldLoginUrl = (serverUrl: string, returnTo = '/login') => `${normalizeUrl(serverUrl)}/api/auth/skjold/start?return=${encodeURIComponent(returnTo)}`;
+  /** Bytt engangskoden fra «Logg inn med Skjold» i en innlogging. */
+  async skjoldLogin(serverUrl: string, code: string) {
+    const r = await this.pub<{ token: string; user: User }>(serverUrl, '/api/auth/public/skjold/exchange', { code, device: Platform.OS });
+    await this.adopt(normalizeUrl(serverUrl), r);
+  }
 
   /** Logg inn med passkey (nettleseren: Face ID / Touch ID / passordbehandler). */
   async passkeyLogin(serverUrl: string) {
@@ -482,6 +511,10 @@ class Api {
   setPredict = (patch: { enabled?: boolean; perDay?: number; albums?: boolean }) => this.req<{ enabled: boolean; perDay: number; albums: boolean }>('/api/predict', { method: 'PUT', body: patch });
   /** Reserve-servere: hvem leder, hvor ferske kopiene er, og Hytte-speilingen. */
   cluster = () => this.req<ClusterInfo>('/api/cluster');
+  /** Skjold Cloud (admin): status, legg inn nøkkelen, koble fra. */
+  cloud = () => this.req<CloudStatus>('/api/cloud');
+  setCloudKey = (key: string) => this.req<CloudStatus>('/api/cloud', { method: 'PUT', body: { key } });
+  disconnectCloud = () => this.req<CloudStatus>('/api/cloud', { method: 'DELETE' });
   setClusterPreferred = (node: string) => this.req<ClusterInfo>('/api/cluster/preferred', { method: 'PUT', body: { node } });
   ytStatus = () => this.req<{ ytdlp: string | null; cookies: boolean; lastError?: { at: string; message: string } | null }>('/api/yt/status');
   /** Gjør et YouTube-treff klart på serveren (strøm eller nedlastet fil) før det spilles. */

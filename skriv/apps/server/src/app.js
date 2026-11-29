@@ -55,7 +55,7 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
   const cloudLog = [];
   const logCloud = x => { cloudLog.unshift({ t: Date.now(), ok: x.ok, txt: x.txt }); cloudLog.length = Math.min(cloudLog.length, 12); app.log.info({ cloud: x.txt }) };
   const tunnel = background || cloudOpts.spawnImpl ? createTunnel({ spawnImpl: cloudOpts.spawnImpl, bin: cloudOpts.bin, log: logCloud }) : null;
-  const cloud = createCloud({ db, getSetting, setSetting, cfg, fetchImpl: cloudOpts.fetchImpl || fetchImpl, tunnel, log: logCloud, version: currentVersion().ver, pollMs: cloudOpts.pollMs });
+  const cloud = createCloud({ db, getSetting, setSetting, cfg, fetchImpl: cloudOpts.fetchImpl || fetchImpl, tunnel, log: logCloud, version: currentVersion().ver, pollMs: cloudOpts.pollMs, autoBaseMs: cloudOpts.autoBaseMs });
 
   // Delingslenker og invitasjoner (README §10), i denne rekkefølgen:
   // 1. Skjold-adressen når Skriv er koblet til Skjold Cloud og fjerntilgang er på.
@@ -336,6 +336,18 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
     return cloudState();
   });
   app.delete('/api/admin/cloud', { preHandler: admin }, async () => ({ ...(await cloud.disconnect()), ...cloudState() }));
+  // Koblingsnøkkel for automatisk kobling. Lagres på serveren og sendes aldri tilbake (bare de fire siste tegnene).
+  app.post('/api/admin/cloud/key', { preHandler: admin }, async (req, reply) => {
+    if (cfg.cloudKey) return reply.code(409).send({ error: 'Nøkkelen er satt med SKJOLD_CLOUD_KEY og kan bare byttes der.' });
+    const r = await cloud.setKey(req.body?.key);
+    if (!r.ok) return reply.code(r.status).send({ error: r.error });
+    return cloudState();
+  });
+  app.delete('/api/admin/cloud/key', { preHandler: admin }, async (req, reply) => {
+    if (cfg.cloudKey) return reply.code(409).send({ error: 'Nøkkelen er satt med SKJOLD_CLOUD_KEY og kan bare fjernes der.' });
+    await cloud.setKey('');
+    return cloudState();
+  });
   app.post('/api/admin/smtp/test', { preHandler: admin }, async req => {
     const m = eff('smtp'), p = smtpProblem(m);
     if (p) return { ok: false, msg: p };
@@ -478,9 +490,6 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
     reschedule();
     stopDuck = startDuck(() => eff('duck'), r => { duckLog.unshift({ t: Date.now(), ok: r.ok, txt: r.msg, ip: r.ip || '' }); duckLog.length = Math.min(duckLog.length, 12) });
     app.addHook('onReady', async () => {
-      // Skjold Cloud: start tunnelen og meld fra om versjon og adresser.
-      cloud.start();
-      cloud.report().catch(() => {});
       tls = await startTls(app, {
         getDuck: () => eff('duck'), dataDir: cfg.dataDir, port: cfg.httpsPort,
         email: cfg.adminEmail || eff('smtp').user || (db.prepare("SELECT email FROM users WHERE role = 'admin' ORDER BY created LIMIT 1").get() || {}).email,
@@ -488,6 +497,13 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
       });
     });
   }
+  // Skjold Cloud ved oppstart: start tunnelen, koble til automatisk med nøkkelen og meld fra om versjon og adresser.
+  // Venter ikke på Skjold Cloud, så serveren starter selv om den ikke svarer.
+  if (background || cloudOpts.start) app.addHook('onReady', async () => {
+    const wasConnected = cloud.connected();
+    cloud.start().catch(() => {});
+    if (wasConnected) cloud.report().catch(() => {});
+  });
   app.addHook('onClose', async () => { cloud.stop(); job?.stop(); updJob?.stop(); clearTimeout(updWait); updater.stop(); stopDuck?.(); tls?.stop(); sync.flushAll(); cache.clear(); db.close() });
   app.decorate('sync', sync);
   app.decorate('cloud', cloud);

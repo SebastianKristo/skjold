@@ -5,6 +5,7 @@ import type {
 } from '../types.js';
 import { HttpError, prefixed, type Lyrics } from '../types.js';
 import { fetchJson, joinUrl, qs } from './http.js';
+import { aliasCover, aliasId } from '../aliases.js';
 
 // Navidrome via Subsonic-API-et (https://www.subsonic.org/pages/api.jsp, versjon 1.16.1).
 // Passordet sendes aldri; hvert kall får token = md5(passord + salt).
@@ -24,7 +25,12 @@ export class NavidromeSource implements MediaSource {
   }
 
   private url(method: string, params: Record<string, string | number | boolean | undefined> = {}): string {
-    return joinUrl(this.config.url, `/rest/${method}?${qs({ ...this.authParams(), ...params })}`);
+    // Id-er lagret mens et annet sted i klyngen ledet, oversettes til id-ene i Navidrome her (se aliases.ts).
+    const p = { ...params };
+    for (const k of ['id', 'songId', 'albumId', 'artistId'] as const) {
+      if (typeof p[k] === 'string') p[k] = method === 'getCoverArt' && k === 'id' ? aliasCover(p[k] as string) : aliasId(p[k] as string);
+    }
+    return joinUrl(this.config.url, `/rest/${method}?${qs({ ...this.authParams(), ...p })}`);
   }
 
   private async call(method: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<Sub> {
@@ -238,14 +244,14 @@ export class NavidromeSource implements MediaSource {
   }
 
   async createPlaylist(name: string, trackIds: string[]): Promise<Playlist> {
-    const url = this.url('createPlaylist', { name }) + trackIds.map((id) => `&songId=${encodeURIComponent(id)}`).join('');
+    const url = this.url('createPlaylist', { name }) + trackIds.map((id) => `&songId=${encodeURIComponent(aliasId(id))}`).join('');
     const r = await this.callUrl(url);
     const p = r.playlist ?? {};
     return { id: this.p(p.id)!, sourceId: this.config.id, name: p.name ?? name, trackCount: p.songCount ?? trackIds.length, coverId: this.p(p.coverArt) };
   }
 
   async addToPlaylist(playlistId: string, trackIds: string[]) {
-    await this.callUrl(this.url('updatePlaylist', { playlistId }) + trackIds.map((id) => `&songIdToAdd=${encodeURIComponent(id)}`).join(''));
+    await this.callUrl(this.url('updatePlaylist', { playlistId }) + trackIds.map((id) => `&songIdToAdd=${encodeURIComponent(aliasId(id))}`).join(''));
   }
 
   async removeFromPlaylist(playlistId: string, trackIds: string[]) {

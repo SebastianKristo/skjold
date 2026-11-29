@@ -247,6 +247,7 @@ Detaljer og feilsøking: **[docs/reserve-servere.md](docs/reserve-servere.md)**.
 | Veiledning | Hva den dekker |
 |---|---|
 | [Oppsett med skriptet](docs/oppsett.md) | Hjemmeserver, reserve-servere og Hytte Backup fra Proxmox-verten |
+| [Skjold Cloud](docs/skjold-cloud.md) | Automatisk kobling med `SKJOLD_CLOUD_KEY`, Skjold-adresse og «Logg inn med Skjold» |
 | [Reserve-servere](docs/reserve-servere.md) | Klyngen, failover, tilbakeføring og feilsøking |
 | [Proxmox](docs/proxmox.md) | Manuelt oppsett i media-containeren (CT 104) |
 | [Installasjon](docs/installasjon.md) | Ferdig Docker-image for Docker, Portainer, Unraid og TrueNAS |

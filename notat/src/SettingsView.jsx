@@ -3,6 +3,7 @@ import { AppIcon, APP_ICONS } from './appicons.jsx';
 import { Icon } from './icons.jsx';
 import { moreSections } from './SettingsMore.jsx';
 import { uploadFile, openExternal } from './api.js';
+import { Avatar, SKJOLD_RING, usePeople } from './Avatar.jsx';
 
 const field = { width: '100%', boxSizing: 'border-box', height: 38, borderRadius: 8, border: 0, background: 'var(--s3)', color: 'var(--text)', padding: '0 11px', font: 'inherit', fontSize: 14 };
 const mono = { fontFamily: 'var(--mono)' };
@@ -40,9 +41,10 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
     const t = setTimeout(() => fetch(base + '/api/sso/config').then(r => r.json()).then(x => live && setSso(x)).catch(() => {}), 300);
     return () => { live = false; clearTimeout(t); };
   }, [base, sync.auth.token]);
-  const ssoLogin = async () => {
+  // Innlogging i nettleseren (egen SSO eller Skjold), så venter appen på svaret.
+  const ssoLogin = async (start = '/api/sso/start') => {
     const state = Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2, '0')).join('');
-    await openExternal(`${base}/api/sso/start?state=${state}`);
+    await openExternal(`${base}${start}?state=${state}`);
     toast('Fullfør innloggingen i nettleseren');
     for (let i = 0; i < 120; i++) {
       await new Promise(r => setTimeout(r, 1500));
@@ -51,6 +53,7 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
       if (r.status !== 202) { const j = await r.json().catch(() => ({})); toast(j.error || 'Innloggingen feilet'); return; }
     }
   };
+  const people = usePeople(), me = people[(sync.auth.email || '').toLowerCase()] || {};
   const [query, setQuery] = useState('');
   const [s, setS] = useState(null);          // serverinnstillinger
   const [edit, setEdit] = useState({});      // ulagrede endringer
@@ -120,7 +123,7 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
           <input value={data.server} onChange={e => setData(d => ({ ...d, server: e.target.value }))} style={{ ...field, ...mono, maxWidth: 280 }} /></Row>
       </Group>
       {loggedIn ? <Group title="Konto">
-        <Row label={sync.auth.email} desc={'Synk: ' + sync.status + (admin ? ' · administrator' : '')}><button onClick={sync.logout} style={btn()}>Logg ut</button></Row>
+        <Row label={<span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}><Avatar src={me.picture} name={me.name} email={sync.auth.email} size={36} bg="var(--s1)" /><span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{me.name || sync.auth.email}</span></span>} desc={(me.name ? sync.auth.email + ' · ' : '') + 'Synk: ' + sync.status + (admin ? ' · administrator' : '')}><button onClick={sync.logout} style={btn()}>Logg ut</button></Row>
       </Group> : <Group title="Logg inn">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 360, paddingTop: 8 }}>
           {['email', 'password'].map(k => <input key={k} type={k} placeholder={k === 'email' ? 'E-post' : 'Passord'} value={cred[k]} onChange={e => setCred(c => ({ ...c, [k]: e.target.value }))} style={field} />)}
@@ -129,7 +132,8 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
           <div style={{ display: 'flex', gap: 8 }}>{[['Logg inn', false], ['Opprett konto', true]].map(([l, reg]) => <button key={l} style={btn(reg ? 'var(--s3)' : 'var(--text)', reg ? 'var(--text)' : 'var(--bg)')} onClick={async () => {
             try { await sync.login(cred.email, cred.password, reg, cred.code); setCred({ email: '', password: '', err: '' }); toast('Koblet til ' + base.replace(/^https?:\/\//, '')); }
             catch (e) { setCred(c => ({ ...c, totp: c.totp || e.needTotp, err: e.message === 'Failed to fetch' ? 'Fikk ikke kontakt med serveren' : e.message })); } }}>{l}</button>)}</div>
-          {sso?.enabled && <button style={{ ...btn(), width: 'fit-content' }} onClick={ssoLogin}>🔐 Logg inn med {sso.name}</button>}
+          {sso?.skjold && <button style={{ ...btn(), width: 'fit-content', display: 'flex', alignItems: 'center', gap: 8 }} onClick={() => ssoLogin('/api/auth/skjold/start')}><span style={{ width: 18, height: 18, borderRadius: '50%', background: SKJOLD_RING, boxSizing: 'border-box', padding: 2, display: 'inline-block' }}><span style={{ display: 'block', width: '100%', height: '100%', borderRadius: '50%', background: 'var(--s3)' }} /></span>Logg inn med Skjold</button>}
+          {sso?.enabled && <button style={{ ...btn(), width: 'fit-content' }} onClick={() => ssoLogin()}>🔐 Logg inn med {sso.name}</button>}
           <div style={{ fontSize: 12.5, color: 'var(--faint)' }}>Første konto på en ny server blir administrator.</div>
         </div></Group>}
     </> },

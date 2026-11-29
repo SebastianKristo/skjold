@@ -41,6 +41,20 @@ RUN apk add --no-cache su-exec python3 ca-certificates \
  && wget -qO /usr/local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \
  && chmod a+rx /usr/local/bin/yt-dlp && chown node:node /usr/local/bin/yt-dlp \
  && mkdir -p /data && chown node:node /data && chmod +x /usr/local/bin/docker-entrypoint.sh
+# cloudflared: tunnelen til Skjold Cloud. Startes av serveren når koblingen gir et tunnel-token.
+# Offisiell statisk binær, med SHA-256-sjekk for amd64 og arm64.
+ARG TARGETARCH
+ARG CLOUDFLARED_VERSION=2026.10.7
+RUN set -e; \
+    ARCH="${TARGETARCH:-amd64}"; \
+    case "$ARCH" in \
+      amd64) SUM=1f99fb518b83dec2ba8d870a7cc991d82a77e6196295a3d2754ba17ab9f91872 ;; \
+      arm64) SUM=3df43aedc9ff291d1735b5cb576cb97e0b157488796db2e32b28aecabb445775 ;; \
+      *) echo "cloudflared: ukjent arkitektur $ARCH" >&2; exit 1 ;; \
+    esac; \
+    wget -qO /usr/local/bin/cloudflared "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-${ARCH}"; \
+    echo "$SUM  /usr/local/bin/cloudflared" | sha256sum -c -; \
+    chmod a+rx /usr/local/bin/cloudflared
 VOLUME ["/data"]
 EXPOSE 4747 4748
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD wget -qO- http://127.0.0.1:4747/api/health || exit 1

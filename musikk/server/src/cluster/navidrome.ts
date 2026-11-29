@@ -7,7 +7,9 @@ import { createHash, randomBytes } from 'node:crypto';
  */
 export interface NdConn { url: string; username: string; password: string }
 
-export interface NdSong { id: string; title: string; artist: string; album?: string; duration?: number; albumId?: string; artistId?: string; albumArtist?: string }
+export interface NdSong { id: string; title: string; artist: string; album?: string; duration?: number; albumId?: string; artistId?: string; albumArtist?: string; path?: string }
+/** Kompakt liste over alle sangene på et sted: [id, albumId, artistId, sti, artist, tittel]. */
+export type NdCatalog = [string, string, string, string, string, string][];
 export interface NdState {
   at: number;
   playlists: { name: string; comment?: string; public?: boolean; songs: NdSong[] }[];
@@ -72,6 +74,11 @@ export class NdClient {
       if (page.length < 500) break;
     }
     return out;
+  }
+
+  /** Katalogen som sendes med pakken, så de andre stedene kan oversette id-er. */
+  async catalog(): Promise<NdCatalog> {
+    return (await this.allSongs()).map((x) => [x.id, x.albumId ?? '', x.artistId ?? '', x.path ?? '', x.artist, x.title]);
   }
 
   /** Gjør Navidrome her lik tilstanden fra lederen. Returnerer hva som ble endret. */
@@ -149,5 +156,30 @@ function song(s: Sub): NdSong {
   return {
     id: String(s.id), title: String(s.title ?? ''), artist: String(s.artist ?? ''), album: s.album ? String(s.album) : undefined, duration: s.duration,
     albumId: s.albumId ? String(s.albumId) : undefined, artistId: s.artistId ? String(s.artistId) : undefined, albumArtist: s.albumArtist ? String(s.albumArtist) : s.displayAlbumArtist ? String(s.displayAlbumArtist) : undefined,
+    path: s.path ? String(s.path) : undefined,
   };
+}
+
+/**
+ * Id fra et annet sted → id her, for sanger, album og artister. Samme fil (sti) først, ellers artist + tittel
+ * når det bare finnes én slik sang. Bare id-er som faktisk er forskjellige tas med.
+ */
+export function buildAliases(foreign: NdCatalog, local: NdSong[]): Record<string, string> {
+  const byPath = new Map<string, NdSong>();
+  const byKey = new Map<string, NdSong | null>();
+  for (const s of local) {
+    if (s.path) byPath.set(s.path, s);
+    const k = `${norm(s.artist)}|${norm(s.title)}`;
+    byKey.set(k, byKey.has(k) ? null : s);
+  }
+  const out: Record<string, string> = {};
+  const add = (a: string, b: string | undefined) => { if (a && b && a !== b) out[a] = b; };
+  for (const [id, albumId, artistId, path, artist, title] of foreign) {
+    const here = (path && byPath.get(path)) || byKey.get(`${norm(artist)}|${norm(title)}`);
+    if (!here) continue;
+    add(id, here.id);
+    add(albumId, here.albumId);
+    add(artistId, here.artistId);
+  }
+  return out;
 }

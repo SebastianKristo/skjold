@@ -70,7 +70,7 @@ const pwForm = (slug, err) => `<!doctype html><html lang="no"><head><meta charse
 <style>body{font:16px Sora,system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#0b0b0c;color:#f2f2ee}form{display:flex;gap:8px;flex-direction:column;width:280px}input,button{height:40px;border-radius:8px;border:0;padding:0 12px;font:inherit}button{background:#f0c46a;color:#0b0b0c;font-weight:600}</style></head>
 <body><form method="post" action="/p/${esc(slug)}"><b>Siden er passordbeskyttet</b>${err ? '<span style="color:#ec8c8c">Feil passord</span>' : ''}<input type="password" name="pw" placeholder="Passord" autofocus><button>Åpne</button></form></body></html>`;
 
-export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verify, settings, saveSetting, cors }) {
+export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verify, settings, saveSetting, cors, publicBase = () => '' }) {
   fs.mkdirSync(FILES, { recursive: true });
   const readBody = (req, max) => new Promise((ok, fail) => { const chunks = []; let n = 0;
     req.on('data', c => { n += c.length; if (n > max) { fail(Object.assign(new Error('Filen er for stor (maks 25 MB)'), { code: 413 })); req.destroy(); } else chunks.push(c); });
@@ -151,7 +151,7 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
 
     // ----- Personer -----
     'GET /api/users': async (req, res, uid) => {
-      const r = await db.query('SELECT id, email, role, totp_enabled, created_at, (SELECT max(last_seen) FROM sessions s WHERE s.user_id=u.id) last_seen FROM users u ORDER BY id');
+      const r = await db.query('SELECT id, email, name, picture, skjold_sub IS NOT NULL skjold, role, totp_enabled, created_at, (SELECT max(last_seen) FROM sessions s WHERE s.user_id=u.id) last_seen FROM users u ORDER BY id');
       const admin = await isAdmin(uid);
       send(res, 200, r.rows.map((u, i) => ({ ...u, role: i === 0 ? 'admin' : u.role, me: u.id === uid, canEdit: admin })));
     },
@@ -207,7 +207,8 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
       const r = await db.query(`SELECT p.slug, p.page_id, p.pw_hash IS NOT NULL protected, p.indexable, p.expires, p.created_at,
         coalesce((SELECT sum(count) FROM page_views v WHERE v.slug=p.slug AND v.day > current_date - 28),0)::int views
         FROM published p WHERE user_id=$1 ORDER BY created_at DESC`, [uid]);
-      send(res, 200, r.rows);
+      const base = publicBase(req);
+      send(res, 200, r.rows.map(p => ({ ...p, url: `${base}/p/${encodeURIComponent(p.slug)}` })));
     },
     'POST /api/publish': async (req, res, uid) => {
       const { pageId, slug, password, indexable = false, expiresDays } = await readJson(req);
@@ -218,7 +219,7 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
       await db.query('DELETE FROM published WHERE user_id=$1 AND page_id=$2', [uid, pageId]);
       await db.query('INSERT INTO published(slug, user_id, page_id, pw_hash, indexable, expires) VALUES ($1,$2,$3,$4,$5,$6)',
         [clean, uid, pageId, password ? hash(password) : null, !!indexable, expiresDays ? new Date(Date.now() + expiresDays * 864e5) : null]);
-      audit(uid, 'published', clean); send(res, 200, { slug: clean, path: `/p/${clean}` });
+      audit(uid, 'published', clean); send(res, 200, { slug: clean, path: `/p/${clean}`, url: `${publicBase(req)}/p/${encodeURIComponent(clean)}` });
     },
     'POST /api/unpublish': async (req, res, uid) => {
       const { pageId } = await readJson(req);

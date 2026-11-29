@@ -1,0 +1,344 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildApp } from '../src/app.js';
+import { Db } from '../src/db.js';
+import { pairDelay, tunnelDelay, type ChildLike, type SkjoldCloud } from '../src/skjoldCloud.js';
+
+// En falsk Skjold Cloud (lokal http-server): kobling, oppdatering, medlemmer og OIDC.
+
+const KEY = 'skk_testnokkel_123456';
+const SECRET = 'hemmelig-server-secret';
+const CLIENT_SECRET = 'hemmelig-client-secret';
+const TUNNEL = 'hemmelig-tunnel-token';
+const REMOTE = 'https://musikk.eksempel.no';
+
+interface FakeCloud {
+  app: FastifyInstance;
+  url: string;
+  /** Svar på pair/auto, ett per forsøk (det siste gjentas). */
+  pairReplies: number[];
+  pairs: { auth?: string; body: Record<string, unknown> }[];
+  puts: { auth?: string; body: Record<string, unknown> }[];
+  members: { sub: string; email?: string; name?: string; role?: string }[];
+  nonce: string;
+  tokenCalls: { auth?: string; body: Record<string, string> }[];
+}
+
+async function fakeCloud(): Promise<FakeCloud> {
+  const app = Fastify();
+  const f: FakeCloud = { app, url: '', pairReplies: [200], pairs: [], puts: [], members: [], nonce: '', tokenCalls: [] };
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_r, body, done) => done(null, Object.fromEntries(new URLSearchParams(String(body)))));
+  app.post('/api/cloud/pair/auto', async (req, reply) => {
+    f.pairs.push({ auth: req.headers.authorization, body: req.body as Record<string, unknown> });
+    if (req.headers.authorization !== `Bearer ${KEY}`) return reply.status(401).send({ error: 'invalid_client' });
+    const status = f.pairReplies.length > 1 ? f.pairReplies.shift()! : f.pairReplies[0]!;
+    if (status === 401) return reply.status(401).send({ error: 'invalid_client' });
+    if (status !== 200) return reply.status(status).send({ error: 'busy' });
+    return {
+      server_id: 'srv_1', server_secret: SECRET,
+      oidc: { issuer: `${f.url}/oidc`, client_id: 'klient-1', client_secret: CLIENT_SECRET },
+      account: { sub: 'eier-1', email: 'eier@eksempel.no', name: 'Eier Eiersen', picture: 'https://bilde.eksempel.no/eier.png' },
+      remote: { enabled: true, hostname: 'musikk.eksempel.no', url: REMOTE, tunnel_id: 't1', tunnel_token: TUNNEL },
+    };
+  });
+  app.put('/api/cloud/servers/:id', async (req) => {
+    f.puts.push({ auth: req.headers.authorization, body: req.body as Record<string, unknown> });
+    return { ok: true };
+  });
+  app.get('/api/cloud/servers/:id/members', async (req, reply) => {
+    if (req.headers.authorization !== `Basic ${Buffer.from(`srv_1:${SECRET}`).toString('base64')}`) return reply.status(401).send({});
+    return { members: f.members };
+  });
+  app.get('/oidc/.well-known/openid-configuration', async () => ({
+    issuer: `${f.url}/oidc`, authorization_endpoint: `${f.url}/oidc/authorize`, token_endpoint: `${f.url}/oidc/token`,
+  }));
+  app.post('/oidc/token', async (req, reply) => {
+    const body = req.body as Record<string, string>;
+    f.tokenCalls.push({ auth: req.headers.authorization, body });
+    const sub = body.code === 'kode-eier' ? 'eier-1' : body.code === 'kode-medlem' ? 'medlem-1' : 'fremmed-1';
+    if (!body.code_verifier) return reply.status(400).send({ error: 'invalid_grant' });
+    const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const claims = { iss: `${f.url}/oidc`, aud: 'klient-1', sub, exp: Math.floor(Date.now() / 1000) + 300, nonce: f.nonce, email: `${sub}@eksempel.no`, name: sub === 'medlem-1' ? 'Mona Medlem' : 'Eier' };
+    return { access_token: 'a', token_type: 'Bearer', id_token: `${b64({ alg: 'RS256' })}.${b64(claims)}.sig` };
+  });
+  f.url = await app.listen({ port: 0, host: '127.0.0.1' });
+  return f;
+}
+
+/** Falsk cloudflared: husker miljø og argumenter, og kan «krasje». */
+class FakeChild extends EventEmitter implements ChildLike {
+  killed = false;
+  constructor(public args: string[], public env: NodeJS.ProcessEnv) { super(); }
+  kill() { this.killed = true; return true; }
+}
+
+let cloud: FakeCloud;
+let dirs: string[] = [];
+let spawned: FakeChild[] = [];
+let timers: { fn: () => void; ms: number }[] = [];
+
+beforeAll(async () => { cloud = await fakeCloud(); });
+afterAll(async () => {
+  await cloud.app.close();
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+beforeEach(() => {
+  cloud.pairReplies = [200];
+  cloud.pairs = [];
+  cloud.puts = [];
+  cloud.members = [];
+  cloud.tokenCalls = [];
+  spawned = [];
+  timers = [];
+});
+
+async function server(opts: { db?: Db; key?: string } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'klang-cloud-'));
+  dirs.push(dir);
+  const db = opts.db ?? new Db(':memory:');
+  const built = await buildApp({
+    config: { port: 4747, host: '127.0.0.1', dataDir: dir, password: 'klang', adminUser: 'admin', ytmusicSearch: false, cloudKey: 'key' in opts ? opts.key : KEY, cloudUrl: cloud.url },
+    db,
+    cloud: {
+      localUrls: ['http://192.168.1.20:4747'],
+      env: { PATH: '/usr/bin' },
+      spawn: (_cmd, args, o) => { const c = new FakeChild(args, o.env); spawned.push(c); return c; },
+      schedule: (fn, ms) => { const t = { fn, ms }; timers.push(t); return () => { timers = timers.filter((x) => x !== t); }; },
+    },
+  });
+  const token = (await built.app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'klang' } })).json().token as string;
+  const auth = { authorization: `Bearer ${token}` };
+  return { ...built, auth, close: () => built.app.close() };
+}
+
+const pairingOf = (c: SkjoldCloud) => c.pairing()!;
+
+describe('Skjold Cloud: automatisk kobling', () => {
+  it('kobler til med SKJOLD_CLOUD_KEY ved oppstart og lagrer svaret', async () => {
+    const s = await server();
+    await s.cloud.start();
+    expect(cloud.pairs).toHaveLength(1);
+    const { auth, body } = cloud.pairs[0]!;
+    expect(auth).toBe(`Bearer ${KEY}`);
+    expect(body).toMatchObject({
+      kind: 'skjold-musikk', name: 'Skjold Musikk', port: 4747, upstream: '127.0.0.1',
+      urls: { remote: '', local: ['http://192.168.1.20:4747'] },
+      redirect_uris: ['http://192.168.1.20:4747/api/auth/skjold/callback'],
+    });
+    expect(body.instance_id).toMatch(/^[A-Za-z0-9]{32}$/);
+    // instance_id lages én gang og er varig.
+    expect(s.db.getSetting('skjoldCloud.instanceId')).toBe(body.instance_id);
+    expect(pairingOf(s.cloud)).toMatchObject({ server_id: 'srv_1', server_secret: SECRET, auto: true });
+
+    // Navn, versjon og adresser oppdateres med Basic server_id:server_secret, nå med Skjold-adressen.
+    expect(cloud.puts).toHaveLength(1);
+    expect(cloud.puts[0]!.auth).toBe(`Basic ${Buffer.from(`srv_1:${SECRET}`).toString('base64')}`);
+    expect(cloud.puts[0]!.body).toMatchObject({ urls: { remote: REMOTE } });
+    expect(cloud.puts[0]!.body.redirect_uris).toContain(`${REMOTE}/api/auth/skjold/callback`);
+
+    // Skjold-adressen blir den offentlige adressen når KLANG_PUBLIC_URL ikke er satt.
+    const settings = (await s.app.inject({ url: '/api/settings', headers: s.auth })).json();
+    expect(settings.publicUrl).toBe(REMOTE);
+
+    // Admin ser status, men aldri hemmelighetene.
+    const res = await s.app.inject({ url: '/api/cloud', headers: s.auth });
+    expect(res.json()).toMatchObject({ state: 'paired', paired: true, auto: true, envKey: true, remoteUrl: REMOTE, oidc: true, tunnel: 'running', account: { email: 'eier@eksempel.no' } });
+    for (const secret of [SECRET, CLIENT_SECRET, TUNNEL, KEY]) expect(res.body).not.toContain(secret);
+    await s.close();
+  });
+
+  it('kjører cloudflared med tokenet i miljøet, aldri som argument, og starter på nytt med økende ventetid', async () => {
+    const s = await server();
+    await s.cloud.start();
+    expect(spawned).toHaveLength(1);
+    const c = spawned[0]!;
+    expect(c.args).toEqual(['tunnel', '--no-autoupdate', 'run']);
+    expect(c.args.join(' ')).not.toContain(TUNNEL);
+    expect(c.env.TUNNEL_TOKEN).toBe(TUNNEL);
+    expect(c.env.PATH).toBe('/usr/bin');
+
+    c.emit('exit', 1);
+    expect(timers.map((t) => t.ms)).toEqual([1000]);
+    timers.shift()!.fn();
+    expect(spawned).toHaveLength(2);
+    spawned[1]!.emit('exit', 1);
+    expect(timers.map((t) => t.ms)).toEqual([2000]);
+    expect([0, 1, 2, 5, 6, 10].map(tunnelDelay)).toEqual([1000, 2000, 4000, 32_000, 60_000, 60_000]);
+
+    // Når serveren stopper, stoppes tunnelen og den startes ikke igjen.
+    timers.shift()!.fn();
+    await s.close();
+    expect(spawned[2]!.killed).toBe(true);
+    spawned[2]!.emit('exit', 0);
+    expect(timers).toHaveLength(0);
+  });
+
+  it('kobler ikke på nytt når serveren allerede er koblet', async () => {
+    const db = new Db(':memory:');
+    const first = await server({ db });
+    await first.cloud.start();
+    const id = first.db.getSetting('skjoldCloud.instanceId');
+    await first.close();
+    expect(cloud.pairs).toHaveLength(1);
+
+    const again = await server({ db });
+    await again.cloud.start();
+    expect(cloud.pairs).toHaveLength(1);
+    expect(again.db.getSetting('skjoldCloud.instanceId')).toBe(id);
+    // Ved oppstart oppdateres adressene, og tunnelen startes fra det lagrede svaret.
+    expect(cloud.puts).toHaveLength(2);
+    expect(spawned.at(-1)!.env.TUNNEL_TOKEN).toBe(TUNNEL);
+    await again.close();
+  });
+
+  it('401: logger det, viser det i admin og prøver ikke igjen før nøkkelen byttes', async () => {
+    cloud.pairReplies = [401];
+    const db = new Db(':memory:');
+    const s = await server({ db });
+    await s.cloud.start();
+    expect(cloud.pairs).toHaveLength(1);
+    expect(timers).toHaveLength(0);
+    const st = (await s.app.inject({ url: '/api/cloud', headers: s.auth })).json();
+    expect(st).toMatchObject({ state: 'invalid_key', paired: false });
+    expect(st.message).toMatch(/ugyldig/);
+    await s.close();
+
+    // Ny oppstart med samme nøkkel: ingen nye forsøk.
+    const again = await server({ db });
+    await again.cloud.start();
+    expect(cloud.pairs).toHaveLength(1);
+
+    // En ny nøkkel fra admin prøves med en gang.
+    cloud.pairReplies = [200];
+    const put = await again.app.inject({ method: 'PUT', url: '/api/cloud', headers: again.auth, payload: { key: KEY } });
+    expect(put.statusCode).toBe(200);
+    expect(put.json()).toMatchObject({ state: 'paired', auto: true, keySaved: true });
+    expect(cloud.pairs).toHaveLength(2);
+    await again.close();
+  });
+
+  it('429 og 5xx: prøver igjen med økende ventetid', async () => {
+    cloud.pairReplies = [429, 503, 200];
+    const s = await server();
+    await s.cloud.start();
+    expect(s.cloud.status().state).toBe('waiting');
+    expect(timers.map((t) => t.ms)).toEqual([30_000]);
+    timers.shift()!.fn();
+    await s.cloud.pairNow();
+    expect(timers.map((t) => t.ms)).toEqual([60_000]);
+    timers.shift()!.fn();
+    await s.cloud.pairNow();
+    expect(cloud.pairs).toHaveLength(3);
+    expect(s.cloud.status().state).toBe('paired');
+    expect([0, 1, 2, 5, 6, 20].map(pairDelay)).toEqual([30_000, 60_000, 120_000, 960_000, 1_800_000, 1_800_000]);
+    await s.close();
+  });
+
+  it('nøkkelen kan legges inn i innstillingene, og «Koble fra» glemmer koblingen', async () => {
+    const db = new Db(':memory:');
+    const s = await server({ db, key: undefined });
+    await s.cloud.start();
+    expect(cloud.pairs).toHaveLength(0);
+    expect((await s.app.inject({ method: 'PUT', url: '/api/cloud', headers: s.auth, payload: { key: 'feil' } })).statusCode).toBe(400);
+    const put = await s.app.inject({ method: 'PUT', url: '/api/cloud', headers: s.auth, payload: { key: KEY } });
+    expect(put.json()).toMatchObject({ paired: true });
+    // Allerede koblet: ingen ny kobling.
+    expect((await s.app.inject({ method: 'PUT', url: '/api/cloud', headers: s.auth, payload: { key: KEY } })).statusCode).toBe(409);
+    expect(cloud.pairs).toHaveLength(1);
+
+    const del = await s.app.inject({ method: 'DELETE', url: '/api/cloud', headers: s.auth });
+    expect(del.json()).toMatchObject({ paired: false, keySaved: false, tunnel: 'off' });
+    expect(spawned[0]!.killed).toBe(true);
+    expect(db.getSetting('skjoldCloud.pairing')).toBe('');
+    await s.close();
+  });
+
+  it('«Koble fra» med SKJOLD_CLOUD_KEY: kobler ikke til igjen med samme nøkkel ved neste oppstart', async () => {
+    const db = new Db(':memory:');
+    const s = await server({ db });
+    await s.cloud.start();
+    await s.app.inject({ method: 'DELETE', url: '/api/cloud', headers: s.auth });
+    await s.close();
+    const again = await server({ db });
+    await again.cloud.start();
+    expect(cloud.pairs).toHaveLength(1);
+    expect(again.cloud.status().state).toBe('off');
+    await again.close();
+  });
+
+  it('bare admin ser og endrer koblingen', async () => {
+    const s = await server({ key: undefined });
+    await s.app.inject({ method: 'POST', url: '/api/users', headers: s.auth, payload: { username: 'vanlig', password: 'passord123' } });
+    const t = (await s.app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'vanlig', password: 'passord123' } })).json().token;
+    expect((await s.app.inject({ url: '/api/cloud', headers: { authorization: `Bearer ${t}` } })).statusCode).toBe(403);
+    expect((await s.app.inject({ method: 'DELETE', url: '/api/cloud', headers: { authorization: `Bearer ${t}` } })).statusCode).toBe(403);
+    expect((await s.app.inject({ url: '/api/cloud' })).statusCode).toBe(401);
+    await s.close();
+  });
+});
+
+describe('Logg inn med Skjold', () => {
+  /** Gå gjennom innloggingen slik nettleseren gjør, med `code` som Skjold Cloud gir tilbake. */
+  async function loginWith(s: Awaited<ReturnType<typeof server>>, code: string) {
+    const start = await s.app.inject({ url: '/api/auth/skjold/start?return=/login' });
+    expect(start.statusCode).toBe(302);
+    const loc = new URL(start.headers.location as string);
+    expect(loc.origin + loc.pathname).toBe(`${cloud.url}/oidc/authorize`);
+    expect(loc.searchParams.get('client_id')).toBe('klient-1');
+    expect(loc.searchParams.get('redirect_uri')).toBe(`${REMOTE}/api/auth/skjold/callback`);
+    expect(loc.searchParams.get('code_challenge_method')).toBe('S256');
+    cloud.nonce = loc.searchParams.get('nonce')!;
+    const cb = await s.app.inject({ url: `/api/auth/skjold/callback?code=${code}&state=${loc.searchParams.get('state')}` });
+    expect(cb.statusCode).toBe(302);
+    return new URL(cb.headers.location as string, 'http://x');
+  }
+
+  it('er av før serveren er koblet', async () => {
+    const s = await server({ key: undefined });
+    expect((await s.app.inject({ url: '/api/auth/public/skjold' })).json()).toEqual({ enabled: false });
+    const r = await s.app.inject({ url: '/api/auth/skjold/start' });
+    expect(r.headers.location).toMatch(/^\/login\?skjold_error=/);
+    await s.close();
+  });
+
+  it('eieren logges inn som admin, medlemmer får egen bruker, andre slipper ikke inn', async () => {
+    cloud.members = [{ sub: 'eier-1', email: 'eier@eksempel.no', name: 'Eier' }, { sub: 'medlem-1', email: 'mona@eksempel.no', name: 'Mona Medlem' }];
+    const s = await server();
+    await s.cloud.start();
+    expect((await s.app.inject({ url: '/api/auth/public/skjold' })).json()).toEqual({ enabled: true });
+
+    const owner = await loginWith(s, 'kode-eier');
+    expect(owner.pathname).toBe('/login');
+    const one = owner.searchParams.get('skjold')!;
+    expect(one).toBeTruthy();
+    // Klienthemmeligheten går til token-endepunktet, med PKCE.
+    expect(cloud.tokenCalls[0]!.auth).toBe(`Basic ${Buffer.from(`klient-1:${CLIENT_SECRET}`).toString('base64')}`);
+    expect(cloud.tokenCalls[0]!.body.code_verifier).toBeTruthy();
+    const ex = await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/exchange', payload: { code: one } });
+    expect(ex.statusCode).toBe(200);
+    expect(ex.json().user).toMatchObject({ username: 'admin', role: 'admin', skjold: true });
+    // Engangskoden virker bare én gang.
+    expect((await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/exchange', payload: { code: one } })).statusCode).toBe(401);
+
+    const member = await loginWith(s, 'kode-medlem');
+    const mx = await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/exchange', payload: { code: member.searchParams.get('skjold') } });
+    expect(mx.json().user).toMatchObject({ username: 'medlem-1', displayName: 'Mona Medlem', role: 'user', skjold: true });
+
+    const stranger = await loginWith(s, 'kode-fremmed');
+    expect(stranger.searchParams.get('skjold')).toBeNull();
+    expect(stranger.searchParams.get('skjold_error')).toMatch(/ikke tilgang/);
+    await s.close();
+  });
+
+  it('avviser ukjent eller gammel state', async () => {
+    const s = await server();
+    await s.cloud.start();
+    const r = await s.app.inject({ url: '/api/auth/skjold/callback?code=kode-eier&state=finnes-ikke' });
+    expect(r.headers.location).toMatch(/skjold_error=/);
+    await s.close();
+  });
+});

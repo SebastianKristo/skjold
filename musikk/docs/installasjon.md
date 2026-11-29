@@ -84,6 +84,8 @@ Privat image: **Apps → Configuration → Manage Container Image Registries →
 - **Data:** alt (brukere, innstillinger, avspillinger, Recap) ligger i `/data`. Ta backup av den mappa.
 - **Port:** 4747. Skal appene nå serveren utenfor hjemmet, pek en Cloudflare Tunnel (eller en reverse proxy)
   mot `http://<server-ip>:4747`.
+- **Skjold Cloud:** sett `SKJOLD_CLOUD_KEY`, så kobler serveren seg til av seg selv og får en Skjold-adresse
+  med tunnel. Se [skjold-cloud.md](skjold-cloud.md).
 - **Yubal** (henting fra YouTube Music) kjører som en egen container; se `docker-compose.yml` i rotmappa.
 - **Oppdater-knappen** i appen (Innstillinger → Server) gjelder bare Proxmox-oppsettet. Med det ferdige imaget
   oppdaterer du som beskrevet over, eller automatisk med Watchtower.

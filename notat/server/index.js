@@ -6,6 +6,7 @@ import { encrypt, decrypt } from './secret.js';
 import { createAI } from './ai.js';
 import { createFeatures, checkTotp } from './features.js';
 import { createCollab } from './collab.js';
+import { createSkjoldCloud, dbStore, dbMembers } from './skjold.js';
 
 const PORT = +process.env.PORT || 3000;
 const UPDATER = process.env.UPDATER_URL || 'http://updater:8080';
@@ -39,6 +40,12 @@ const HISTORY_EVERY_MS = 5 * 60 * 1000;
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const ai = createAI({ db, settings });
 let features;
+const VERSION = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
+// Skjold Cloud: kobling, tunnel og medlemmer (se skjold.js).
+const skjold = createSkjoldCloud({ store: dbStore(db, { encrypt, decrypt }), members: dbMembers(db, (...a) => hash(...a)), name: () => settings.workspace_name || 'Skjold Notat', version: VERSION, publicUrlSetting: () => settings.public_url });
+// Den offentlige adressen i lenker: Skjold-adressen først, så «Offentlig adresse» fra innstillingene, så adressen forespørselen kom på.
+const requestBase = req => `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
+const publicBase = req => skjold.publicUrl() || settings.public_url?.replace(/\/$/, '') || (req ? requestBase(req) : '');
 
 async function migrate() {
   for (let i = 0; ; i++) {
@@ -72,7 +79,7 @@ const routes = {
   'GET /api/health': async (req, res) => {
     let ollama = false; try { ollama = (await fetch(ollama() + '/api/tags', { signal: AbortSignal.timeout(2000) })).ok; } catch {}
     const users = (await db.query('SELECT count(*)::int n FROM users')).rows[0].n;
-    send(res, 200, { ok: true, ollama, signup: ALLOW_SIGNUP || users === 0 || settings.allow_guests === 'true', name: settings.workspace_name });
+    send(res, 200, { ok: true, ollama, signup: ALLOW_SIGNUP || users === 0 || settings.allow_guests === 'true', name: settings.workspace_name, public_url: publicBase(req) });
   },
 
   'POST /api/register': async (req, res) => {
@@ -142,7 +149,7 @@ const routes = {
 
   'GET /api/settings': async (req, res, uid) => {
     let ollamaOk = false; try { ollamaOk = !!ollama() && (await fetch(ollama() + '/api/tags', { signal: AbortSignal.timeout(3000) })).ok; } catch {}
-    send(res, 200, { ...publicSettings(), ollama_ok: ollamaOk, claude_used: Math.round(await ai.usage()), admin: await isAdmin(uid) });
+    send(res, 200, { ...publicSettings(), ollama_ok: ollamaOk, claude_used: Math.round(await ai.usage()), admin: await isAdmin(uid), public_base: publicBase(req) });
   },
 
   'PUT /api/settings': async (req, res, uid) => {
@@ -198,6 +205,26 @@ const routes = {
     catch { send(res, 502, { error: 'Oppdateringstjenesten svarer ikke' }); }
   },
 
+  // ----- Skjold Cloud (bare administrator) -----
+  'GET /api/skjold': async (req, res, uid) => {
+    if (!(await isAdmin(uid))) return send(res, 403, { error: 'Bare administrator' });
+    send(res, 200, skjold.status());
+  },
+  'POST /api/skjold/key': async (req, res, uid) => {
+    if (!(await isAdmin(uid))) return send(res, 403, { error: 'Bare administrator' });
+    const { key } = await readJson(req);
+    try { const st = await skjold.setKey(key); audit(uid, 'skjold_key', st.connected ? 'koblet' : st.error?.code || ''); send(res, 200, st); }
+    catch (e) { send(res, e.code || 500, { error: e.message }); }
+  },
+  'POST /api/skjold/disconnect': async (req, res, uid) => {
+    if (!(await isAdmin(uid))) return send(res, 403, { error: 'Bare administrator' });
+    const st = await skjold.disconnect(); audit(uid, 'skjold_disconnect', ''); send(res, 200, st);
+  },
+  'POST /api/skjold/sync': async (req, res, uid) => {
+    if (!(await isAdmin(uid))) return send(res, 403, { error: 'Bare administrator' });
+    const r = await skjold.syncMembers(); send(res, r ? 200 : 502, r ? { ...r, status: skjold.status() } : { error: skjold.status().members.error || 'Ikke koblet' });
+  },
+
   'GET /api/models': async (req, res) => send(res, 200, await ai.models()),
 
   // Strømmer ren tekst tilbake fra Ollama.
@@ -219,9 +246,9 @@ async function proxyBackup(res, uid, path, method = 'GET', body) {
 }
 const PUBLIC = new Set(['GET /api/health', 'POST /api/register', 'POST /api/login']);
 
-features = createFeatures({ db, send, readJson, audit, isAdmin, hash, verify, settings, saveSetting, cors });
+features = createFeatures({ db, send, readJson, audit, isAdmin, hash, verify, settings, saveSetting, cors, publicBase });
 Object.assign(routes, features.routes);
-const collab = createCollab({ db, send, readJson, audit, isAdmin, settings, saveWs: features.saveWs, workspace: features.workspace, FILES: features.FILES, cors, hash });
+const collab = createCollab({ db, send, readJson, audit, isAdmin, settings, saveWs: features.saveWs, workspace: features.workspace, FILES: features.FILES, cors, hash, skjold, publicBase });
 Object.assign(routes, collab.routes);
 collab.publicKeys.forEach(k => PUBLIC.add(k));
 
@@ -242,4 +269,5 @@ http.createServer(async (req, res) => {
     console.error(e);
     if (!res.headersSent) send(res, 500, { error: 'Serverfeil' }); else res.end();
   }
-}).listen(PORT, async () => { await migrate(); await loadSettings(); setInterval(() => loadSettings().catch(() => {}), 60000); console.log(`Skjold Notat API på :${PORT}`); });
+}).listen(PORT, async () => { await migrate(); await loadSettings(); setInterval(() => loadSettings().catch(() => {}), 60000);
+  skjold.init().catch(e => console.error('Skjold Cloud:', e.message)); console.log(`Skjold Notat API på :${PORT}`); });

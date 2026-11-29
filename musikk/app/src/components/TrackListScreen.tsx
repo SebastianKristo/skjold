@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { SkjoldRing, ringInner } from './SkjoldRing';
 import { getItem, setItem } from '../storage';
 import { WATCH, addToWatch, isOnWatch, removeFromWatch } from '../watch';
 import { toast } from '../toast';
@@ -287,7 +288,7 @@ export function TrackListScreen({
                 ) : sourceId && !iconFailed && owner.toLowerCase() === sourceId.toLowerCase() ? (
                   <Image source={{ uri: api.sourceIconUrl(sourceId) }} style={s.sourceIcon} onError={() => setIconFailed(true)} />
                 ) : (
-                  <View style={s.avatar}><T size={13} weight="bold" color={colors.bgDeep}>{owner.slice(0, 1).toUpperCase()}</T></View>
+                  <SkjoldRing size={26}><View style={[s.avatar, { width: ringInner(26), height: ringInner(26), borderRadius: ringInner(26) / 2 }]}><T size={10} weight="bold" color={colors.bgDeep}>{owner.slice(0, 1).toUpperCase()}</T></View></SkjoldRing>
                 )}
                 <T weight="bold" size={15}>{owner}</T>
               </Pressable>

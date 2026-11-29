@@ -47,6 +47,8 @@ export interface UserRow {
   totp_last: number;
   totp_recovery: string | null;
   avatar: string | null;
+  /** Kontoen i Skjold Cloud («Logg inn med Skjold»), hvis brukeren er koblet til en. */
+  skjold_sub: string | null;
 }
 
 export class Db {
@@ -185,7 +187,7 @@ export class Db {
     this.sql.exec('CREATE INDEX IF NOT EXISTS plays_user ON plays(user_id, played_at)');
     // Tofaktor og profilbilde.
     const ucols = (this.sql.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
-    for (const [col, def] of [['totp_secret', 'TEXT'], ['totp_pending', 'TEXT'], ['totp_last', 'INTEGER NOT NULL DEFAULT 0'], ['totp_recovery', 'TEXT'], ['avatar', 'TEXT']] as const) {
+    for (const [col, def] of [['totp_secret', 'TEXT'], ['totp_pending', 'TEXT'], ['totp_last', 'INTEGER NOT NULL DEFAULT 0'], ['totp_recovery', 'TEXT'], ['avatar', 'TEXT'], ['skjold_sub', 'TEXT']] as const) {
       if (!ucols.includes(col)) this.sql.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
     }
   }
@@ -245,6 +247,16 @@ export class Db {
         bump ? 1 : 0,
         id,
       );
+  }
+
+  getUserBySub(sub: string): UserRow | undefined {
+    return this.sql.prepare('SELECT * FROM users WHERE skjold_sub = ?').get(sub) as UserRow | undefined;
+  }
+
+  /** Kobler brukeren til en Skjold-konto (null fjerner koblingen). Én konto hører til én bruker. */
+  setUserSub(id: number, sub: string | null): void {
+    if (sub) this.sql.prepare('UPDATE users SET skjold_sub = NULL WHERE skjold_sub = ? AND id != ?').run(sub, id);
+    this.sql.prepare('UPDATE users SET skjold_sub = ? WHERE id = ?').run(sub, id);
   }
 
   setAvatar(id: number, avatar: string | null): void {
