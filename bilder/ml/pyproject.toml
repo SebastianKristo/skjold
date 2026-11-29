@@ -1,0 +1,15 @@
+[project]
+name = "skjold-bilder-ml"
+version = "0.1.0"
+description = "Maskinlæringstjenesten til Skjold Bilder: ansikter, objekter og CLIP"
+requires-python = ">=3.12"
+license = { text = "AGPL-3.0-or-later" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["ekte: røyktester med ekte modeller (krever nedlasting, sett ML_EKTE_TESTER=1)"]
+filterwarnings = ["ignore::DeprecationWarning:pillow_heif.*"]
+
+[tool.ruff]
+line-length = 120
