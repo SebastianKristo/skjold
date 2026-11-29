@@ -283,3 +283,14 @@ test('server.js starter og kobler til med SKJOLD_CLOUD_KEY', async t => {
   const html = await (await fetch('http://127.0.0.1:' + port + '/')).text();
   assert.ok(!html.includes(SECRET) && !html.includes(KEY));
 });
+
+test('Skjold-adressen er av som standard (Stack har ingen innlogging), og kan slås på', async t => {
+  const fc = await fakeCloud(); t.after(fc.close);
+  const a = make(tmp(), fc.url); t.after(() => a.cloud.stop());
+  await a.cloud.start();
+  assert.deepEqual(fc.calls.find(c => c.url === '/api/cloud/pair/auto').body.remote, { enabled: false });
+  const fc2 = await fakeCloud(); t.after(fc2.close);
+  const b = make(tmp(), fc2.url, { env: { SKJOLD_CLOUD_REMOTE: 'på' } }); t.after(() => b.cloud.stop());
+  await b.cloud.start();
+  assert.deepEqual(fc2.calls.find(c => c.url === '/api/cloud/pair/auto').body.remote, { name: 'stack' });
+});

@@ -128,8 +128,10 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     for (const u of [own, host && 'http://' + host + ':' + port]) if (u && /^https?:\/\//.test(u) && !out.includes(trim(u))) out.push(trim(u));
     return out;
   };
-  const remoteReq = () => (/^(0|av|nei|false|off)$/i.test(env.SKJOLD_CLOUD_REMOTE || '') ? { enabled: false }
-    : { name: String(env.SKJOLD_CLOUD_REMOTE_NAME || 'stack').toLowerCase() });
+  // Stack har ingen innlogging, så Skjold-adressen (tunnel ut på nett) er AV som standard. Slå den på med
+  // SKJOLD_CLOUD_REMOTE=på bare hvis adressen er beskyttet på annen måte (f.eks. Cloudflare Access).
+  const remoteReq = () => (/^(1|på|pa|ja|true|on)$/i.test(env.SKJOLD_CLOUD_REMOTE || '')
+    ? { name: String(env.SKJOLD_CLOUD_REMOTE_NAME || 'stack').toLowerCase() } : { enabled: false });
   const name = () => String(env.SKJOLD_CLOUD_NAME || 'Skjold Stack').slice(0, 60);
 
   async function call(method, p, body, headers = {}) {
