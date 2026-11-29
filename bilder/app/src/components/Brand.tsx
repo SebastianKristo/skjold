@@ -31,10 +31,10 @@ export function SkjoldMark({ size = 16, color = colors.text, accent = colors.gol
 }
 
 /** Ordmerket «Skjold Bilder» med «Bilder» i aksentfargen. */
-export function Wordmark({ size = 18, mark = true }: { size?: number; mark?: boolean }) {
+export function Wordmark({ size = 18, mark = true, markScale = 1.25 }: { size?: number; mark?: boolean; /** Vifta i forhold til teksten. */ markScale?: number }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.5 }} accessible accessibilityRole="header" accessibilityLabel="Skjold Bilder">
-      {mark ? <BilderMark size={size * 1.25} /> : null}
+      {mark ? <BilderMark size={size * markScale} /> : null}
       <Text style={{ fontFamily: fonts.extrabold, fontSize: size, letterSpacing: -size * 0.03, color: colors.text, includeFontPadding: false }}>
         Skjold <Text style={{ color: colors.accent }}>Bilder</Text>
       </Text>

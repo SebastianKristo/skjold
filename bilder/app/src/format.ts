@@ -33,7 +33,8 @@ export function dayLabel(key: string, now = new Date()): string {
   const diff = Math.round((today.getTime() - date.getTime()) / 86400000);
   if (diff === 0) return 'I dag';
   if (diff === 1) return 'I går';
-  const base = `${cap(DAYS_SHORT[date.getDay()])} ${d}. ${MONTHS_SHORT[m - 1]}`;
+  // «søn. 8. nov.», som i Immich, men på norsk.
+  const base = `${DAYS_SHORT[date.getDay()]} ${d}. ${MONTHS_SHORT[m - 1]}`;
   return y === now.getFullYear() ? base : `${base} ${y}`;
 }
 

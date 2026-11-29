@@ -92,7 +92,7 @@ function WideShell({ children }: { children: ReactNode }) {
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bgDeep, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
       <View style={s.sidebar}>
         <Pressable onPress={() => router.navigate('/' as never)} style={s.brand} accessibilityRole="link" accessibilityLabel="Skjold Bilder, til tidslinjen">
-          <Wordmark size={17} />
+          <Wordmark size={21} markScale={1.9} />
         </Pressable>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
           {TABS.map((t) => <SideItem key={t.href} n={t.href === '/bibliotek' ? { ...t, match: (p) => p.startsWith('/bibliotek') } : t} path={path} />)}
@@ -128,8 +128,8 @@ const s = StyleSheet.create({
   tab: { flex: 1, alignItems: 'center', gap: 3 },
   tabPill: { width: 54, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   tabPillOn: { backgroundColor: colors.accentSoft },
-  sidebar: { width: 244, paddingHorizontal: 10, paddingBottom: 10 },
-  brand: { height: 64, justifyContent: 'center', paddingHorizontal: 10 },
+  sidebar: { width: 300, paddingHorizontal: 12, paddingBottom: 12 },
+  brand: { height: 88, justifyContent: 'center', paddingHorizontal: 12 },
   side: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 42, paddingHorizontal: 12, borderRadius: 10, marginBottom: 2 },
   sideOn: { backgroundColor: colors.card3 },
   group: { fontFamily: fonts.monoMedium, fontSize: 10.5, letterSpacing: 1.5, color: colors.faint, marginTop: 20, marginBottom: 6, paddingHorizontal: 12 },

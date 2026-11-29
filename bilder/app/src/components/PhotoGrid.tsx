@@ -14,6 +14,8 @@ import { Thumb } from './Thumb';
 import { T } from './ui';
 
 // Rutenettet med bilder, gruppert på måned og dag, som tidslinjen i Bilder-fanen.
+// Dagene legges etter hverandre på samme linje så lenge det er plass (som i Immich). Før fikk hver dag
+// sin egen rad, så et bibliotek med få bilder per dag ble én smal kolonne til venstre.
 // Månedene kan komme uten bilder (bare antall) og lastes når du ruller dit (tidslinje-«buckets»,
 // som i Immich). Høyden på en måned som ikke er lastet, anslås ut fra antallet, så rullefeltet
 // kan hoppe rett til et år eller en måned.
@@ -27,13 +29,48 @@ export interface GridBucket {
 type Row =
   | { kind: 'top'; key: string; h: number }
   | { kind: 'month'; key: string; bucket: string; h: number }
-  | { kind: 'day'; key: string; label: string; ids: string[]; h: number }
+  | { kind: 'line'; key: string; segments: Segment[]; header: boolean; h: number }
   | { kind: 'assets'; key: string; assets: Asset[]; h: number }
   | { kind: 'placeholder'; key: string; bucket: string; h: number }
   | { kind: 'bottom'; key: string; h: number };
 
+/** En dag (eller en del av en dag) på en linje. `label` er tom når dagen fortsetter fra linja over. */
+type Segment = { key: string; label: string; ids: string[]; assets: Asset[] };
+
 const MONTH_H = 54;
 const DAY_H = 40;
+/** Mellomrom mellom to dager på samme linje. */
+const SEG_GAP = 14;
+
+/**
+ * Legg dagene på linjer. En dag som får plass ved siden av forrige, legges der. En dag med flere bilder
+ * enn det er kolonner, får hele linjer, og resten av den kan ikke deles med neste dag.
+ */
+export function packDays(groups: { key: string; label: string; items: Asset[] }[], cols: number, cell: number, width: number): { segments: Segment[]; header: boolean }[] {
+  const lines: { segments: Segment[]; header: boolean; used: number; open: boolean }[] = [];
+  let cur: (typeof lines)[number] | null = null;
+  const seg = (key: string, label: string, items: Asset[]): Segment => ({ key, label, ids: items.map((a) => a.id), assets: items });
+  for (const g of groups) {
+    const n = g.items.length;
+    const w = n * cell;
+    if (cur && cur.open && n <= cols && cur.used + SEG_GAP + w <= width + 0.5) {
+      cur.segments.push(seg(g.key, g.label, g.items));
+      cur.used += SEG_GAP + w;
+      continue;
+    }
+    if (n <= cols) {
+      cur = { segments: [seg(g.key, g.label, g.items)], header: true, used: w, open: true };
+      lines.push(cur);
+      continue;
+    }
+    for (let i = 0; i < n; i += cols) {
+      const part = g.items.slice(i, i + cols);
+      cur = { segments: [seg(`${g.key}-${i}`, i === 0 ? g.label : '', part)], header: i === 0, used: part.length * cell, open: false };
+      lines.push(cur);
+    }
+  }
+  return lines.map(({ segments, header }) => ({ segments, header }));
+}
 
 /** Lag måneder av en vanlig liste med bilder (album, favoritter, søk …). */
 export function bucketsFrom(assets: Asset[]): GridBucket[] {
@@ -92,11 +129,18 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
           if (g && g.key === k) g.items.push(a); else groups.push({ key: k, label: dayLabel(k), items: [a] });
         }
       } else groups.push({ key: b.key, label: '', items: b.assets });
-      for (const g of groups) {
-        if (groupByDay) { rows.push({ kind: 'day', key: `d${g.key}`, label: g.label, ids: g.items.map((a) => a.id), h: DAY_H }); y += DAY_H; }
-        for (let i = 0; i < g.items.length; i += cols) {
-          rows.push({ kind: 'assets', key: `a${g.key}-${i}`, assets: g.items.slice(i, i + cols), h: cell });
-          y += cell;
+      if (groupByDay) {
+        for (const line of packDays(groups, cols, cell, width)) {
+          const h = (line.header ? DAY_H : 0) + cell;
+          rows.push({ kind: 'line', key: `l${line.segments[0].key}`, segments: line.segments, header: line.header, h });
+          y += h;
+        }
+      } else {
+        for (const g of groups) {
+          for (let i = 0; i < g.items.length; i += cols) {
+            rows.push({ kind: 'assets', key: `a${g.key}-${i}`, assets: g.items.slice(i, i + cols), h: cell });
+            y += cell;
+          }
         }
       }
     }
@@ -106,7 +150,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     let acc = 0;
     for (const r of rows) { offsets.push(acc); acc += r.h; }
     return { rows, offsets, total: y, marks };
-  }, [buckets, cols, cell, top, topHeight, groupByDay, showMonths, bottom]);
+  }, [buckets, cols, cell, width, top, topHeight, groupByDay, showMonths, bottom]);
 
   const allLoaded = useMemo(() => buckets.flatMap((b) => b.assets ?? []), [buckets]);
 
@@ -152,19 +196,33 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
             <T weight="semibold" size={19} style={{ letterSpacing: -0.3 }}>{bucketLabel(item.bucket)}</T>
           </View>
         );
-      case 'day': {
-        const all = item.ids.every((id) => sel.ids.has(id));
+      case 'line':
         return (
-          <View style={[s.day, { height: item.h }]}>
-            <T size={13.5} weight="medium" color={colors.dim} style={{ flex: 1 }}>{item.label}</T>
-            {sel.active ? (
-              <Pressable onPress={() => select.setMany(item.ids, !all)} hitSlop={8} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Velg alle fra ${item.label}`}>
-                <Icon name="select" size={20} color={all ? colors.accent : colors.dim} />
-              </Pressable>
-            ) : null}
+          <View style={{ flexDirection: 'row', height: item.h, gap: SEG_GAP }}>
+            {item.segments.map((g) => {
+              const all = g.ids.every((id) => sel.ids.has(id));
+              return (
+                <View key={g.key}>
+                  {item.header ? (
+                    <View style={[s.day, { height: DAY_H, width: Math.max(g.assets.length * cell, cell) }]}>
+                      <T size={13.5} weight="medium" color={colors.dim} numberOfLines={1} style={{ flexShrink: 1 }}>{g.label}</T>
+                      {sel.active && g.label ? (
+                        <Pressable onPress={() => select.setMany(g.ids, !all)} hitSlop={8} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Velg alle fra ${g.label}`}>
+                          <Icon name="select" size={18} color={all ? colors.accent : colors.dim} />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ) : null}
+                  <View style={{ flexDirection: 'row', height: cell }}>
+                    {g.assets.map((a) => (
+                      <Thumb key={a.id} asset={a} size={cell} selecting={sel.active} selected={sel.ids.has(a.id)} onPress={open} onLongPress={longPress} />
+                    ))}
+                  </View>
+                </View>
+              );
+            })}
           </View>
         );
-      }
       case 'assets':
         return (
           <View style={{ flexDirection: 'row', height: item.h }}>
@@ -233,5 +291,5 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
 
 const s = StyleSheet.create({
   month: { justifyContent: 'flex-end', paddingHorizontal: 14, paddingBottom: 6 },
-  day: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14 },
+  day: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 6 },
 });
