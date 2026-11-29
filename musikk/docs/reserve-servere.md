@@ -128,6 +128,32 @@ cd /opt/skjold-klang && git pull && docker compose -f docker-compose.reserve.yml
 - **Tilbake:** start hjem igjen med `docker start skjold-klang`. Etter omtrent to minutter er hjem leder igjen, med alt
   som ble endret mens den var nede.
 
+## Oppdatering: alle stedene følger GitHub
+
+Hvert sted sjekker GitHub hvert 5. minutt og bygger og starter ny versjon av seg selv
+([`deploy/auto-oppdatering.sh`](../deploy/auto-oppdatering.sh), en systemd-timer i containeren).
+Pusher du en endring, eller oppdaterer ett sted for hånd, er de andre like innen 5 minutter.
+Hjem sjekker på minutt 0, 5, 10 …, reservene to minutter senere, så de aldri starter på nytt samtidig.
+Feiler byggingen, kjører den gamle versjonen videre.
+
+Oppsettskriptet slår dette på. For et sted som er satt opp for hånd, kjør i containeren:
+
+```bash
+cd /opt/skjold-klang
+bash deploy/auto-oppdatering.sh installer docker-compose.proxmox.yml 0   # hjem
+bash deploy/auto-oppdatering.sh installer docker-compose.reserve.yml 2   # reserve
+```
+
+| | |
+|---|---|
+| Hva har skjedd | `journalctl -u skjold-oppdatering -n 30` |
+| Oppdater nå | `systemctl start skjold-oppdatering` |
+| Når sjekkes det neste gang | `systemctl list-timers skjold-oppdatering.timer` |
+| Slå av | `systemctl disable --now skjold-oppdatering.timer` |
+
+Har du endret filer i `/opt/skjold-klang` for hånd, hoppes oppdateringen over (det står i loggen) til du
+rydder med `git status` / `git checkout -- .`.
+
 ## Feilsøking
 
 - **«Skjold Musikk bytter server akkurat nå»**: reserven vet ikke hvem som leder. Sjekk at stedene når hverandre:

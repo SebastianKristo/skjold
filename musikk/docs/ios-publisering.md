@@ -25,7 +25,7 @@ open ios/SkjoldKlang.xcworkspace      # åpne .xcworkspace, ikke .xcodeproj
 ## 2. Signering
 
 1. Velg prosjektet **SkjoldKlang** i venstremenyen, deretter target **SkjoldKlang** og fanen **Signing & Capabilities**.
-2. Kryss av for **Automatically manage signing** og velg ditt **Team**.
+2. Kryss av for **Automatically manage signing** og velg ditt **Team**. (Kjører du `bash app/scripts/sett-team.sh` etter `pod install`, settes Team på alle målene – appen, widgeten og Apple Watch – automatisk. Team ID lagres i `~/.skjold-team`.)
 3. Vil du ha en annen bundle-ID enn `no.kristo.skjoldklang`, bytt `BUNDLE_ID` i `app/app.config.ts`
    og kjør prebuild på nytt *før* første opplasting. Den kan ikke endres etterpå.
 

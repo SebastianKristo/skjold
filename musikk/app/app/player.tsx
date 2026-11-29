@@ -1,3 +1,4 @@
+import { SIDEBAR_SPACE, useSidebarOpen } from '../src/components/Shell';
 import { Marquee } from '../src/components/Marquee';
 import { select, success, tap, thud } from '../src/haptics';
 import { AppleBar } from '../src/components/AppleBar';
@@ -311,11 +312,33 @@ function WidePlayer() {
   const { close } = useSheet();
   const st = usePlayer();
   const t = st.queue[st.index]!;
-  const { width, height } = useWindowDimensions();
+  const { width: winW, height } = useWindowDimensions();
+  // Web: spilleren dekker bare innholdskortet; topplinja og sidemenyen (biblioteket) er synlige ved siden av.
+  const web = Platform.OS === 'web';
+  const sidebarOpen = useSidebarOpen();
+  const left = web ? (sidebarOpen ? SIDEBAR_SPACE : 8) : 0;
+  const width = winW - left - (web ? 8 : 0);
   const [tab, setTab] = useState<'neste' | 'tekst' | 'relatert'>('neste');
+  const outer = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (!web) return;
+    // Navigasjonen legger skjermen i flere lag som dekker hele vinduet. Slipp klikk gjennom dem
+    // (opp til laget som ligger ved siden av resten av appen, `skjold-shell`), så topplinja og biblioteket kan brukes.
+    const shell = document.getElementById('skjold-shell');
+    let el = (outer.current as unknown as HTMLElement | null)?.parentElement ?? null;
+    while (shell && el && el !== document.body) {
+      el.style.pointerEvents = 'none';
+      if (el.parentElement?.contains(shell)) break;
+      el = el.parentElement;
+    }
+    // Siden under er gjort `inert` mens spilleren er åpen (navigasjonen gjør det for modaler). Slå det av.
+    for (let a: HTMLElement | null = shell; a && a !== document.body && !a.contains(outer.current as unknown as Node); a = a.parentElement) {
+      if (a.inert) a.inert = false;
+    }
+  }, [web]);
   const related = useQuery(() => api.mix(t), [t.id], tab === 'relatert' && !t.podcast);
   const cover = t.coverId ? api.coverUrl(t.coverId, 600) : undefined;
-  const coverSize = Math.min((width - 560) * 0.8, height - 200, 640);
+  const coverSize = Math.max(Math.min((width - 560) * 0.8, height - 200, 640), 220);
   const tabs = [
     { id: 'neste' as const, label: 'Neste' },
     ...(t.podcast ? [] : [{ id: 'tekst' as const, label: 'Sangtekst' }, { id: 'relatert' as const, label: 'Relatert' }]),
@@ -334,16 +357,22 @@ function WidePlayer() {
     </Pressable>
   );
   return (
-    <View style={[s.root, { backgroundColor: colors.bgDeep }]}>
+    // Web: spilleren er et kort der innholdet ellers står. Topplinja (logo, faner, søk) og biblioteket
+    // til venstre er synlige og kan brukes, og spillelinja nederst går over hele bredden som ellers.
+    <View ref={outer} pointerEvents="box-none" style={web ? { flex: 1 } : [s.root, { backgroundColor: colors.bgDeep }]}>
+    <View style={[{ flex: 1, overflow: 'hidden' }, web && [{ backgroundColor: colors.bgDeep }, s.wSheet, { marginLeft: left }]]}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: placeholderColor(t.albumId ?? t.id), opacity: 0.35 }]} />
       {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { opacity: 0.45, transform: [{ scale: 1.4 }] }]} blurRadius={90} contentFit="cover" /> : null}
       <LinearGradient colors={['rgba(7,6,10,0.55)', 'rgba(7,6,10,0.92)']} style={StyleSheet.absoluteFill} />
 
       <View style={{ flex: 1, flexDirection: 'row', paddingHorizontal: 40, paddingTop: 20, gap: 48 }}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ position: 'absolute', top: 0, left: 0 }}>
-            <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={close} />
-          </View>
+          {/* Web: lukkes med pila i spillelinja (eller ved å trykke på linja), så ingen egen knapp her. */}
+          {web ? null : (
+            <View style={{ position: 'absolute', top: 0, left: 0 }}>
+              <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={close} />
+            </View>
+          )}
           <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={coverSize} rounded={12} style={s.cover} />
           <View style={{ width: coverSize, marginTop: 22 }}>
             <Marquee weight="extrabold" size={28} style={{ letterSpacing: -0.7 }}>{t.title}</Marquee>
@@ -388,6 +417,7 @@ function WidePlayer() {
           </ScrollView>
         </View>
       </View>
+    </View>
       <PlayerBar expanded />
       <MenuHost />
     </View>
@@ -826,6 +856,7 @@ const s = StyleSheet.create({
   wSave: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: colors.text },
   skipNum: { position: 'absolute', alignSelf: 'center', top: 20 },
   root: { flex: 1, backgroundColor: colors.bg, overflow: 'hidden' },
+  wSheet: { marginTop: 64, marginRight: 8, borderTopLeftRadius: 12, borderTopRightRadius: 12 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cover: { shadowColor: '#000', shadowOpacity: 0.55, shadowRadius: 34, shadowOffset: { width: 0, height: 20 } },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 6 },
