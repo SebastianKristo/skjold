@@ -4695,6 +4695,7 @@ export default class Component extends DCLogic {
             { isHead: true, label: 'ADMINISTRASJON' },
             ...[
               ['Server', 'server'],
+              ['Skjold Cloud', 'cloud'],
               ['DuckDNS', 'duck'],
               ['Backup til SMB', 'backup'],
               ['E-post (SMTP)', 'smtp'],
@@ -4801,7 +4802,7 @@ export default class Component extends DCLogic {
         },
         ...(isAdmin
           ? []
-          : [note('Server, DuckDNS, backup, e-post og installasjon styres av administratoren for serveren.')]),
+          : [note('Server, Skjold Cloud, DuckDNS, backup, e-post og installasjon styres av administratoren for serveren.')]),
         ...(this._server ? this._server.kontoRows({ head, btns, note }) : [head('DEMO'), segX(
           'Logg inn som',
           s.me,
@@ -4929,9 +4930,17 @@ export default class Component extends DCLogic {
           color: 'var(--k4d8a5a,#4d8a5a)'
         }
       ];
+    else if (TB === 'cloud')
+      rows = this._server
+        ? this._server.cloudRows({ head, note })
+        : [
+            head('SKJOLD CLOUD'),
+            note('Kobling til Skjold Cloud krever Skjold Skriv-serveren. Logg inn på en server for å koble den til.')
+          ];
     else if (TB === 'duck')
       rows = [
         head('DUCKDNS'),
+        { isBadge: true, text: 'Brukes bare når Skriv ikke er koblet til Skjold Cloud' },
         note(
           'DuckDNS gir serveren et fast navn selv om IP-adressen hjemme endrer seg. Serveren sender IP-adressen sin til DuckDNS med jevne mellomrom.'
         ),

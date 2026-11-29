@@ -3013,7 +3013,7 @@ const ACCOUNTS = [
   { id: 'MH', name: 'Mia Hansen', email: 'mia.hansen@student.no', admin: false },
   { id: 'EL', name: 'Emil Larsen', email: 'emil.larsen@student.no', admin: false }
 ];
-const ADMIN_TABS = ['server', 'duck', 'backup', 'smtp', 'install', 'update'];
+const ADMIN_TABS = ['server', 'cloud', 'duck', 'backup', 'smtp', 'install', 'update'];
 const DEF_UPD = {
   ver: '1.4.2',
   built: '12.10.2026',

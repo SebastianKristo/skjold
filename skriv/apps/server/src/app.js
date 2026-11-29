@@ -17,12 +17,13 @@ import { testSmb, runBackup, listBackups, browseSmb, mkdirSmb, downloadBackup, r
 import { createSync, HIST, baseId } from './ysync.js';
 import { startTls } from './tls.js';
 import { createUpdater, currentVersion } from './update.js';
+import { createCloud, createTunnel } from './cloud.js';
 
 const WEEK = 7 * 864e5;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const ROLES = ['Kan redigere', 'Kan kommentere', 'Kan lese'];
 
-export async function buildApp(cfg, { compile = compileTex, figures = renderFigures, fetchImpl = fetch, background = true, updaterOpts = {} } = {}) {
+export async function buildApp(cfg, { compile = compileTex, figures = renderFigures, fetchImpl = fetch, background = true, updaterOpts = {}, cloudOpts = {} } = {}) {
   const db = openDb(cfg.dataDir);
   ensureAdmin(db, cfg);
   const app = Fastify({ logger: background, bodyLimit: 50 * 1024 * 1024 });
@@ -48,14 +49,29 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
     return v;
   };
   const serverUrl = req => cfg.publicUrl || (req ? `${req.headers['x-forwarded-proto'] || req.protocol}://${req.headers.host}` : '');
-  // Delingslenker og invitasjoner: DuckDNS-adressen når den er på (README §10), ellers serveradressen.
+
+  // ---- Skjold Cloud ----
+  // Tunnelen (cloudflared) kjører bare i drift, eller når en test gir en egen spawn.
+  const cloudLog = [];
+  const logCloud = x => { cloudLog.unshift({ t: Date.now(), ok: x.ok, txt: x.txt }); cloudLog.length = Math.min(cloudLog.length, 12); app.log.info({ cloud: x.txt }) };
+  const tunnel = background || cloudOpts.spawnImpl ? createTunnel({ spawnImpl: cloudOpts.spawnImpl, bin: cloudOpts.bin, log: logCloud }) : null;
+  const cloud = createCloud({ db, getSetting, setSetting, cfg, fetchImpl: cloudOpts.fetchImpl || fetchImpl, tunnel, log: logCloud, version: currentVersion().ver, pollMs: cloudOpts.pollMs });
+
+  // Delingslenker og invitasjoner (README §10), i denne rekkefølgen:
+  // 1. Skjold-adressen når Skriv er koblet til Skjold Cloud og fjerntilgang er på.
+  // 2. KOBLING_PUBLIC_URL.
+  // 3. DuckDNS-adressen når den er på og skal brukes i lenker.
+  // 4. Adressen forespørselen kom til.
   const linkBase = req => {
+    const sk = cloud.linkUrl();
+    if (sk) return { url: sk, ext: true, via: 'skjold' };
+    if (cfg.publicUrl) return { url: cfg.publicUrl.replace(/\/$/, ''), ext: false, via: 'public' };
     const d = eff('duck');
     if (d.on && d.links !== false && d.domain && DUCK_RE.test(d.domain)) {
       const host = d.domain + '.duckdns.org';
-      return { url: d.tls ? 'https://' + host + (cfg.httpsPort === 443 ? '' : ':' + cfg.httpsPort) : 'http://' + host + (cfg.extPort === 80 ? '' : ':' + cfg.extPort), ext: true };
+      return { url: d.tls ? 'https://' + host + (cfg.httpsPort === 443 ? '' : ':' + cfg.httpsPort) : 'http://' + host + (cfg.extPort === 80 ? '' : ':' + cfg.extPort), ext: true, via: 'duck' };
     }
-    return { url: serverUrl(req).replace(/\/$/, ''), ext: false };
+    return { url: serverUrl(req).replace(/\/$/, ''), ext: false, via: 'server' };
   };
   const publicUrl = req => linkBase(req).url;
   const docUrl = (req, id) => publicUrl(req) + '/?doc=' + id;
@@ -302,6 +318,24 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
     duckLog.length = Math.min(duckLog.length, 12);
     return { ...r, log: duckLog };
   });
+  // Skjold Cloud: kobling med kode, fjerntilgang (Skjold-adressen) og frakobling. Hemmeligheter sendes aldri hit.
+  const origin = req => { const h = req.headers.host; return h ? `${req.headers['x-forwarded-proto'] || req.protocol}://${h}` : '' };
+  const cloudState = () => ({ ...cloud.status(), log: cloudLog, link: linkBase(null) });
+  app.get('/api/admin/cloud', { preHandler: admin }, async () => cloudState());
+  app.get('/api/admin/cloud/pair', { preHandler: admin }, async () => cloudState());
+  app.post('/api/admin/cloud/pair', { preHandler: admin }, async (req, reply) => {
+    if (cloud.connected()) return reply.code(409).send({ error: 'Skriv er allerede koblet til Skjold Cloud. Koble fra først.' });
+    const r = await cloud.startPair({ name: req.body?.name, extraUrls: [origin(req)] });
+    if (!r.ok) return reply.code(r.status >= 400 ? r.status : 502).send({ error: r.error });
+    return cloudState();
+  });
+  app.delete('/api/admin/cloud/pair', { preHandler: admin }, async () => { cloud.cancelPair(); return cloudState() });
+  app.post('/api/admin/cloud/remote', { preHandler: admin }, async (req, reply) => {
+    const r = await cloud.setRemote({ enabled: !!req.body?.enabled, name: req.body?.name });
+    if (!r.ok) return reply.code(r.status).send({ error: r.error });
+    return cloudState();
+  });
+  app.delete('/api/admin/cloud', { preHandler: admin }, async () => ({ ...(await cloud.disconnect()), ...cloudState() }));
   app.post('/api/admin/smtp/test', { preHandler: admin }, async req => {
     const m = eff('smtp'), p = smtpProblem(m);
     if (p) return { ok: false, msg: p };
@@ -444,6 +478,9 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
     reschedule();
     stopDuck = startDuck(() => eff('duck'), r => { duckLog.unshift({ t: Date.now(), ok: r.ok, txt: r.msg, ip: r.ip || '' }); duckLog.length = Math.min(duckLog.length, 12) });
     app.addHook('onReady', async () => {
+      // Skjold Cloud: start tunnelen og meld fra om versjon og adresser.
+      cloud.start();
+      cloud.report().catch(() => {});
       tls = await startTls(app, {
         getDuck: () => eff('duck'), dataDir: cfg.dataDir, port: cfg.httpsPort,
         email: cfg.adminEmail || eff('smtp').user || (db.prepare("SELECT email FROM users WHERE role = 'admin' ORDER BY created LIMIT 1").get() || {}).email,
@@ -451,7 +488,8 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
       });
     });
   }
-  app.addHook('onClose', async () => { job?.stop(); updJob?.stop(); clearTimeout(updWait); updater.stop(); stopDuck?.(); tls?.stop(); sync.flushAll(); cache.clear(); db.close() });
+  app.addHook('onClose', async () => { cloud.stop(); job?.stop(); updJob?.stop(); clearTimeout(updWait); updater.stop(); stopDuck?.(); tls?.stop(); sync.flushAll(); cache.clear(); db.close() });
   app.decorate('sync', sync);
+  app.decorate('cloud', cloud);
   return app;
 }

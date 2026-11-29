@@ -110,10 +110,11 @@ export function unraidXml(c) {
     '<?xml version="1.0"?>', '<Container version="2">', '  <Name>kobling-server</Name>', '  <Repository>' + IMAGE + '</Repository>',
     '  <Registry>https://github.com/SebastianKristo/latex-editor/pkgs/container/kobling-server</Registry>', '  <Network>bridge</Network>', '  <MyIP/>', '  <Shell>sh</Shell>', '  <Privileged>false</Privileged>',
     '  <Support>https://github.com/SebastianKristo/latex-editor/issues</Support>', '  <Project>https://github.com/SebastianKristo/latex-editor</Project>',
-    '  <Overview>Skjold Skriv (del av Skjold Lab, tidligere Kobling): LaTeX-editor for elektrorapporter med kretsskjema-editor, samarbeid i sanntid, DuckDNS og backup til SMB-share.</Overview>',
+    '  <Overview>Skjold Skriv (del av Skjold Lab, tidligere Kobling): LaTeX-editor for elektrorapporter med kretsskjema-editor, samarbeid i sanntid, Skjold-adresse via Skjold Cloud (eller DuckDNS) og backup til SMB-share.</Overview>',
     '  <Category>Productivity: Tools:</Category>', '  <WebUI>http://[IP]:[PORT:8080]/</WebUI>', '  <Icon>' + RAW + '/unraid/icon.png</Icon>', '  <ExtraParams/>', '  <PostArgs/>',
     cfg('Web-port', '8080', p.port, 'Port for nettleser og Mac-app', { type: 'Port', mode: 'tcp', def: '8080', req: 1 }),
-    cfg('HTTPS-port', '8443', '443', 'Brukes når Let’s Encrypt er på', { type: 'Port', mode: 'tcp', display: 'advanced' }),
+    // Unraid bruker 443 selv, så standarden er 8443. Porten er valgfri: Skjold Cloud trenger den ikke.
+    cfg('HTTPS-port', '8443', '8443', 'Valgfri. Brukes bare med Let’s Encrypt via DuckDNS. Ikke bruk 443, den bruker Unraid selv.', { type: 'Port', mode: 'tcp', display: 'advanced' }),
     cfg('Appdata', '/data', p.appdata, 'Dokumenter, figurer, database og lokale backuper', { type: 'Path', mode: 'rw', def: '/mnt/user/appdata/kobling', req: 1 }),
     cfg('Offentlig adresse', 'KOBLING_PUBLIC_URL', ev.KOBLING_PUBLIC_URL, 'Adressen brukerne kobler til', { def: '' }),
     cfg('DuckDNS aktiv', 'DUCKDNS_ENABLED', ev.DUCKDNS_ENABLED, 'true eller false', { def: 'false' }),
