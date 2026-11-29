@@ -11,6 +11,10 @@ export function loadConfig(over = {}) {
     // Porten utenfra (vertsporten i Docker) brukes i delingslenker via DuckDNS
     extPort: Number(e.KOBLING_PORT || e.KOBLING_LISTEN_PORT || 8080),
     publicUrl: e.KOBLING_PUBLIC_URL || '',
+    // Skjold Cloud (kobling med kode og Skjold-adressen). Kan overstyres for testing.
+    cloudUrl: e.SKJOLD_CLOUD_URL || 'https://hjem.skjold-lab.com',
+    // Valgfri adresse i hjemmenettet som Skjold Cloud viser, f.eks. http://192.168.1.20:8080
+    localUrl: e.KOBLING_LOCAL_URL || '',
     // proxmox (native, med kobling-update) eller docker; bestemmer hvordan «Oppdater nå» virker
     install: e.KOBLING_INSTALL || '',
     updateRepo: e.KOBLING_UPDATE_REPO || 'SebastianKristo/latex-editor',

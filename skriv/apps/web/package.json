@@ -20,6 +20,7 @@
     "lib0": "^0.2.119",
     "nspell": "^2.1.5",
     "pdfjs-dist": "^4.10.38",
+    "qrcode-generator": "2.0.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "y-indexeddb": "^9.0.12",

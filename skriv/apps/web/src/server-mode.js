@@ -7,6 +7,7 @@ import { applyDocToY, docFromY, commentsFromY, applyCommentsToY, historyFromY, p
 import { api, b64, setToken, serverBase, authQuery } from './api';
 import { YSocket } from './ysocket';
 import { PdfView } from './PdfView';
+import { SkjoldCloud } from './SkjoldCloud';
 
 const HUES = [30, 150, 300, 80, 200, 250, 340, 110];
 export const colorFor = id => 'oklch(0.62 0.13 ' + HUES[[...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length] + ')';
@@ -789,6 +790,17 @@ export class ServerSession {
     location.href = location.pathname;
   }
 
+  // Innstillinger › Skjold Cloud (README §10). Komponenten henter status selv; lenkene lastes på nytt når koblingen endres.
+  cloudRows({ head, note }) {
+    this.cloudChanged ||= () => this.loadPeople();
+    this.cloudToast ||= m => this.app.toast(m);
+    return [
+      head('SKJOLD CLOUD'),
+      note('Med Skjold Cloud får Skriv en fast Skjold-adresse på nettet, uten DuckDNS og portvideresending. Den brukes i delingslenker og invitasjoner.'),
+      { isEl: true, el: React.createElement(SkjoldCloud, { toast: this.cloudToast, onChange: this.cloudChanged }) }
+    ];
+  }
+
   kontoRows({ head, btns, note }) {
     return [head('ØKT'), note('Dokumentene lagres på serveren og synkroniseres i sanntid med alle som har tilgang.'), btns([['Logg ut', () => this.logout()]])];
   }
@@ -813,8 +825,13 @@ export class ServerSession {
     v.shareUrl = link.replace(/^https?:\/\//, '');
     v.linkExt = pb.ext;
     v.linkLocal = !pb.ext;
-    v.linkNote = pb.ext ? 'Ekstern adresse via DuckDNS. Fungerer utenfor hjemmenettet.' : 'Lenken bruker serveradressen ' + pb.url.replace(/^https?:\/\//, '') + '. Slå på DuckDNS for å dele utenfor hjemmenettet.';
-    v.linkNoteAction = this.user.role === 'admin' && !pb.ext ? 'Sett opp DuckDNS' : '';
+    const host = pb.url.replace(/^https?:\/\//, '');
+    v.linkNote = pb.via === 'skjold' ? 'Skjold-adressen via Skjold Cloud. Fungerer utenfor hjemmenettet.'
+      : pb.via === 'duck' || (pb.ext && !pb.via) ? 'Ekstern adresse via DuckDNS. Fungerer utenfor hjemmenettet.'
+      : pb.via === 'public' ? 'Lenken bruker den offentlige adressen ' + host + '.'
+      : 'Lenken bruker serveradressen ' + host + '. Koble til Skjold Cloud for å dele utenfor hjemmenettet.';
+    v.linkNoteAction = this.user.role === 'admin' && !pb.ext && pb.via !== 'public' ? 'Koble til Skjold Cloud' : '';
+    v.goDuck = () => app.setState({ view: 'settings', setTab: 'cloud', share: false });
     v.hasLinkAction = !!v.linkNoteAction;
     v.copyLink = () => {
       try { navigator.clipboard.writeText(link) } catch { /* */ }

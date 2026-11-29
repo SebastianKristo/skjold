@@ -24,6 +24,7 @@ skriver LaTeX. Skjold Skriv het tidligere Kobling.
 | **Visuell editor og ekte PDF** | Skriv i blokker (seksjoner, lister, figurer og ligninger) og se PDF-en fra latexmk ved siden av. Koden kan også redigeres direkte |
 | **Kretsskjema** | Tegn kretsen med komponentene, og få ferdig CircuiTikZ-kode |
 | **Enheter og feilsjekk** | Enhetsvelger for `\qty{}{}`, og feilsjekk mens du skriver, med forklaring på norsk |
+| **Del med Skjold-adressen** | Koble Skriv til [Skjold Cloud](cloud.md) med kode, så får delingslenkene adressen `https://skriv-<navn>.skjold-lab.com`, uten åpne porter og uten DuckDNS |
 | **Sammen i sanntid** | Flere skriver samtidig, med kommentarer og versjonshistorikk |
 | **Overalt** | Nettleser, Mac, Windows og Linux (Tauri), og mobil (Capacitor) |
 
@@ -64,6 +65,9 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/m
 ### Første gang
 
 Åpne `http://<server>:8080`. Administratoren lages første gang du åpner den.
+
+**Del utenfor hjemmet:** Administrasjon → **Skjold Cloud** → **Koble til** → skriv koden på hjem.skjold-lab.com/koble og
+slå på fjerntilgang. Delingslenker og invitasjoner bruker da `https://skriv-<navn>.skjold-lab.com`. DuckDNS trengs ikke.
 
 ## Backup
 

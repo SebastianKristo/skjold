@@ -2,7 +2,7 @@
 
 *Del av Skjold Lab-familien. Het tidligere Kobling.*
 
-LaTeX-editor for tekniske rapporter i elektrofag (ELI1300-malen): visuell blokkeditor med ekte PDF ved siden av, kretsskjema-editor som skriver CircuiTikZ, enhetsvelger for `\qty{}{}`, sanntidssamarbeid, kommentarer, versjonshistorikk, deling på e-post og en selvhostet server med DuckDNS, HTTPS og backup til SMB.
+LaTeX-editor for tekniske rapporter i elektrofag (ELI1300-malen): visuell blokkeditor med ekte PDF ved siden av, kretsskjema-editor som skriver CircuiTikZ, enhetsvelger for `\qty{}{}`, sanntidssamarbeid, kommentarer, versjonshistorikk, deling på e-post og en selvhostet server med Skjold-adresse via Skjold Cloud (eller DuckDNS), HTTPS og backup til SMB.
 
 Designgrunnlaget ligger i `design_handoff_kobling/`. Fasiten er `prototype/Kobling App v2.dc.html` (design 1a), og der ligger også malen og deploy-filene.
 
@@ -20,7 +20,7 @@ Designgrunnlaget ligger i `design_handoff_kobling/`. Fasiten er `prototype/Kobli
 | `packages/core` | Ren logikk: LaTeX-generering (`docCode`, `preamble`), CircuiTikZ (`circLines`, `parseCircuit`, `autoLayout`), LaTeX→blokk (`parseBlock`, `parseInline`), nummerering, paginering, og dokumentmodellen i Yjs (`ydoc.js`). |
 | `packages/ui` | Kretssymboler som SVG (`symEls`, `drawCircuit`). |
 | `apps/web` | Klienten (React 18 + Vite). UI-et kjøres fra v2-prototypens mal (`src/template.html`) via `src/dc-runtime.tsx`, så utseende og tekster er de samme som i prototypen. Tema for lys og mørk modus ligger i `src/theme.css`. `src/server-mode.js` kobler appen til serveren, `src/ysocket.ts` er Yjs-tilkoblingen, `src/PdfView.tsx` viser PDF med pdf.js, og `src/Login.tsx` er innlogging og førstegangsoppsett. |
-| `apps/server` | Node 22 + Fastify + SQLite (`node:sqlite`): kontoer, roller, invitasjoner, Yjs-synk, kompilering med `latexmk` og SyncTeX, SMTP, DuckDNS, Let's Encrypt og SMB-backup. |
+| `apps/server` | Node 22 + Fastify + SQLite (`node:sqlite`): kontoer, roller, invitasjoner, Yjs-synk, kompilering med `latexmk` og SyncTeX, SMTP, Skjold Cloud (kobling og tunnel), DuckDNS, Let's Encrypt og SMB-backup. |
 | `apps/desktop` | Tauri 2-skall (macOS .dmg, Windows .msi, Linux .deb) rundt `apps/web`. |
 | `apps/mobile` | Capacitor 8-skall (Android .apk, iOS .ipa) rundt `apps/web`, med kamera via `@capacitor/camera`. Mobil-layouten ligger i `apps/web/src/mobile/`. |
 | `deploy/` | `generators.js` og ferdige filer for Proxmox, Unraid og Docker Compose, pluss Proxmox-helper-skriptet `proxmox/kobling.sh` (se «Installer på Proxmox VE» under). |
@@ -62,7 +62,20 @@ Første gang serveren startes uten brukere viser klienten «Opprett administrato
   - Velg «Slå sammen» eller «Erstatt alt», og hvilke dokumenter som skal tas med.
   - «Ta backup av nåværende tilstand først» lager `…_for-gjenoppretting.tar.zst`. Den lagres på sharen, eller i `$KOBLING_DATA/backups` uten SMB.
 - **SMB-mappevelger:** «Koble til server» lister sharer med `smbclient -L`. Deretter blar man i mapper, kan lage nye med «Ny mappe» og velger «Bruk denne mappen». Feil som NT_STATUS_LOGON_FAILURE og manglende svar på port 445 vises på norsk.
-- **Delingslenker via DuckDNS:** når DuckDNS og «Bruk DuckDNS-adressen i delingslenker og invitasjoner» er på, bygger serveren alle lenker og invitasjoner fra `https://<navn>.duckdns.org`, eller `http://<navn>.duckdns.org:<port>` uten HTTPS.
+- **Skjold Cloud (anbefalt for deling utenfor hjemmenettet)** (Innstillinger › Skjold Cloud):
+  - «Koble til Skjold Cloud» gir en kode (`XXXX-XXXX`) og en QR-kode, som TV-innlogging. Godkjenn på `hjem.skjold-lab.com/koble`. Der kan du også slå på fjerntilgang og velge navn.
+  - Med fjerntilgang får serveren Skjold-adressen `https://skriv-<navn>.skjold-lab.com`. Trafikken går gjennom en Cloudflare-tunnel (`cloudflared`), så du trenger ikke åpne porter i ruteren eller sette opp HTTPS selv.
+  - Serveren starter `cloudflared tunnel --no-autoupdate run` selv. Tokenet sendes i miljøvariabelen `TUNNEL_TOKEN`, ikke som argument. Stopper prosessen, startes den igjen med økende ventetid (1 s til 60 s).
+  - `cloudflared` følger med i Docker-imaget. På andre installasjoner må den ligge i `PATH`, eller angis med `CLOUDFLARED_BIN`. Mangler den, logges det og Skriv kjører videre uten tunnel.
+  - Fanen viser kontoen, Skjold-adressen og tunnelen, og har «Slå av/på fjerntilgang», bytte av navn og «Koble fra». Bare administratorer i Skjold Cloud kan slå på fjerntilgang.
+  - `server_id`, `server_secret` og tunnel-tokenet lagres i innstillingene i SQLite. De sendes aldri til nettleseren og skrives ikke til loggen.
+  - Admin-API: `GET /api/admin/cloud`, `POST`/`GET`/`DELETE /api/admin/cloud/pair`, `POST /api/admin/cloud/remote` (`{enabled, name}`) og `DELETE /api/admin/cloud`.
+- **Delingslenker og invitasjoner** bygges fra den første av disse som finnes:
+  1. Skjold-adressen, når Skriv er koblet til Skjold Cloud og fjerntilgang er på.
+  2. `KOBLING_PUBLIC_URL`.
+  3. DuckDNS-adressen, når DuckDNS og «Bruk DuckDNS-adressen i delingslenker og invitasjoner» er på: `https://<navn>.duckdns.org`, eller `http://<navn>.duckdns.org:<port>` uten HTTPS.
+  4. Adressen forespørselen kom til.
+- **DuckDNS (alternativ):** virker som før for dem som bruker det, men brukes bare i lenker når Skriv ikke er koblet til Skjold Cloud. DuckDNS krever portvideresending i ruteren.
 - **Oppdatering av serveren** (Innstillinger › Oppdatering):
   - «Se etter oppdateringer» leser GitHub Releases. Stabil-kanalen bruker bare vanlige releaser, Beta tar også med forhåndsversjoner.
   - På Proxmox legger «Oppdater nå» en forespørsel i `$KOBLING_DATA/update/`. Systemd-enheten `kobling-update.path` kjører da `kobling-update` som root for taggen.
@@ -100,7 +113,7 @@ Første gang serveren startes uten brukere viser klienten «Opprett administrato
 - **Live-markører** går via Yjs awareness: hvem som står i hvilken blokk.
 - **PDF**: klienten sender generert LaTeX til `/api/compile`, og serveren kjører `latexmk` og svarer med PDF. Klikk i PDF-en slår opp linjen med SyncTeX og hopper til blokken. Aktiv blokk markeres i PDF-en.
 - **Deling**: invitasjoner gir lenken `https://<server>/i/<kode>`, gyldig i 7 dager og uten konto. E-post sendes med SMTP (Proton Mail som standard). Uten SMTP havner e-posten i utboksen og lenken virker likevel.
-- **Admin** (`/api/admin/*`) gir 403 for vanlige brukere. Innstillinger for DuckDNS, backup og SMTP lagres på serveren.
+- **Admin** (`/api/admin/*`) gir 403 for vanlige brukere. Innstillinger for Skjold Cloud, DuckDNS, backup og SMTP lagres på serveren.
 - **HTTPS**: med `TLS_LETSENCRYPT=true` hentes sertifikat fra Let's Encrypt via DNS-01, der TXT-posten settes med DuckDNS-API-et. Serveren fornyer når det er under 30 dager igjen.
   - HTTPS slås av og på straks innstillingen endres. Status og eventuelle feil vises i DuckDNS-loggen under Innstillinger.
   - Videresend TCP 443 i ruteren til serveren. Docker mapper 443 til 8443 i containeren, og Proxmox-installasjonen lytter direkte på 443.
@@ -165,6 +178,9 @@ Konfigureres med miljøvariablene i `deploy/.env.example`. I tillegg finnes diss
 - `KOBLING_LISTEN_PORT` – porten serveren lytter på. I imaget er den 8080, mens `KOBLING_PORT` fra `.env` er vertsporten som compose mapper til 8080.
 - `KOBLING_INSTALL` – `proxmox` (settes av installasjonen) eller `docker` (satt i imaget). Den avgjør hvordan «Oppdater nå» virker.
 - `KOBLING_UPDATE_REPO` (standard `SebastianKristo/latex-editor`) – repoet nye versjoner hentes fra.
+- `SKJOLD_CLOUD_URL` (standard `https://hjem.skjold-lab.com`) – Skjold Cloud. Overstyres bare for testing.
+- `KOBLING_LOCAL_URL` (valgfritt) – adressen i hjemmenettet som Skjold Cloud viser, f.eks. `http://192.168.1.20:8080`. Ellers brukes adressen du åpnet administrasjonen på og maskinens IP-adresse.
+- `CLOUDFLARED_BIN` (valgfritt) – stien til `cloudflared` når den ikke ligger i `PATH`.
 
 **Ny versjon:** bump `version` i `apps/server/package.json` (og desktop- og mobilappen), merge til `main`, og push taggen `vX.Y.Z`. Taggen lager en GitHub Release med desktop- og mobilappene, og serverne ser den under «Se etter oppdateringer».
 
@@ -177,7 +193,7 @@ Konfigureres med miljøvariablene i `deploy/.env.example`. I tillegg finnes diss
 docker build -t ghcr.io/sebastiankristo/kobling-server .
 ```
 
-Imaget bygger på Debian 13 (trixie, TeX Live 2024). Grunnimaget kan overstyres med `--build-arg RUNTIME=ubuntu:24.04`. Bak en proxy som inspiserer TLS kan rot-sertifikatet gis med `--secret id=ca,src=<ca.pem>`. CI bygger og publiserer imaget fra `main`. Desktop-appene bygges av `.github/workflows/desktop.yml` på macOS og Windows og legges i en GitHub Release når en `v*`-tagg pushes.
+Imaget bygger på Debian 13 (trixie, TeX Live 2024) og har med `cloudflared` (låst versjon, `CLOUDFLARED_VERSION`, sjekket mot SHA-256) for amd64 og arm64. Grunnimaget kan overstyres med `--build-arg RUNTIME=ubuntu:24.04`. Bak en proxy som inspiserer TLS kan rot-sertifikatet gis med `--secret id=ca,src=<ca.pem>`. CI bygger og publiserer imaget fra `main`. Desktop-appene bygges av `.github/workflows/desktop.yml` på macOS og Windows og legges i en GitHub Release når en `v*`-tagg pushes.
 
 ## Verifisert
 
@@ -212,7 +228,7 @@ Imaget bygger på Debian 13 (trixie, TeX Live 2024). Grunnimaget kan overstyres 
   - Nettbrett med sidepanel og PDF.
   - Trykkflatene i mobilmalen er 36–50 px høye i verktøylinjer, som handoffen sier, og ellers minst 44 px.
 - **Kjernen:** 138 tester (blant annet at klient og server får samme figurnøkkel). Rundtur visuell → LaTeX → visuell for alle blokker i eksemplene. Diodekretsen fra `main.tex` importeres og eksporteres uten tap. Yjs-modellen fletter samtidige endringer.
-- **Serveren:** 26 tester, blant annet figurer med ekte `latex` + `dvisvgm` (mellomlager, tilgang, linjenummer ved feil), lenker via DuckDNS, og oppdatering (kanaler, bestilling til `kobling-update`, status etter omstart, Docker). Ikke-admin får 403 på alle admin-API-er. Invitasjoner og roller fungerer. Lesere og kommentatorer begrenses i Yjs. Varsel om nye kommentarer går på e-post. Utlogging, HTTPS-servering og DuckDNS-TXT er dekket.
+- **Serveren:** 36 tester, blant annet Skjold Cloud mot en falsk Skjold Cloud (kode, venting, lagring, lenkerekkefølge, fjerntilgang av/på, frakobling, tunnel med falsk spawn), figurer med ekte `latex` + `dvisvgm` (mellomlager, tilgang, linjenummer ved feil), lenker via DuckDNS, og oppdatering (kanaler, bestilling til `kobling-update`, status etter omstart, Docker). Ikke-admin får 403 på alle admin-API-er. Invitasjoner og roller fungerer. Lesere og kommentatorer begrenses i Yjs. Varsel om nye kommentarer går på e-post. Utlogging, HTTPS-servering og DuckDNS-TXT er dekket.
 - **LaTeX:** alle 5 eksempeldokumentene kompilerer med `latexmk` uten feil, med én og med to spalter (lokalt med TeX Live 2023, og i Docker-imaget).
 - **I nettleseren (Playwright mot ekte server):**
   - Førstegangsoppsett og innlogging.
@@ -229,6 +245,7 @@ Imaget bygger på Debian 13 (trixie, TeX Live 2024). Grunnimaget kan overstyres 
 
 ## Ikke verifisert
 
+- **Skjold Cloud:** ikke testet mot den ekte `hjem.skjold-lab.com` og ikke med en ekte tunnel. Testene bruker en falsk Skjold Cloud og en falsk `cloudflared`. At den ekte `cloudflared` leser `TUNNEL_TOKEN` og startes på nytt med økende ventetid, er sjekket for hånd med et ugyldig token. Docker-imaget med `cloudflared` er ikke bygget her.
 - **Proton Mail:** ikke testet mot ekte Proton SMTP, fordi det krever konto og token. Samme kode er testet mot en lokal SMTP-server med STARTTLS og innlogging.
 - **Let's Encrypt:** utvekslingen er ikke kjørt mot Let's Encrypt, fordi det krever et ekte DuckDNS-domene. Servering med sertifikat og fornyelseslogikken er testet.
 - **Mobilappen på ekte enheter:** APK og IPA bygges bare i CI. Dokumentskanner med perspektivkorrigering er ikke med; «Skann dokument» gir gråtone med høy kontrast og beskjæring med fire håndtak.

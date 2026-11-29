@@ -17,6 +17,19 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       smbclient zstd tar ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
+# cloudflared for Skjold-adressen (tunnel via Skjold Cloud). Offisiell statisk binær fra GitHub, låst til én versjon
+# og sjekket mot SHA-256. TARGETARCH settes av buildx (amd64 eller arm64).
+ARG TARGETARCH
+ARG CLOUDFLARED_VERSION=2026.10.7
+ARG CLOUDFLARED_SHA256_AMD64=1f99fb518b83dec2ba8d870a7cc991d82a77e6196295a3d2754ba17ab9f91872
+ARG CLOUDFLARED_SHA256_ARM64=3df43aedc9ff291d1735b5cb576cb97e0b157488796db2e32b28aecabb445775
+RUN --mount=type=secret,id=ca,required=false \
+    set -e; arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
+    case "$arch" in amd64) sum="$CLOUDFLARED_SHA256_AMD64" ;; arm64) sum="$CLOUDFLARED_SHA256_ARM64" ;; *) echo "cloudflared: ukjent arkitektur $arch" >&2; exit 1 ;; esac; \
+    if [ -f /run/secrets/ca ]; then ca="--cacert /run/secrets/ca"; else ca=""; fi; \
+    curl -fsSL $ca -o /usr/local/bin/cloudflared "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-${arch}"; \
+    echo "$sum  /usr/local/bin/cloudflared" | sha256sum -c -; \
+    chmod 755 /usr/local/bin/cloudflared; cloudflared --version
 WORKDIR /app
 COPY --from=build /out /app
 COPY --from=build /src/apps/web/dist /app/web

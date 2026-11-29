@@ -71,7 +71,8 @@ test('ikke-admin får 403 på alle admin-API-er', async () => {
   const routes = [['GET', '/api/admin/settings'], ['PUT', '/api/admin/settings'], ['GET', '/api/admin/users'], ['POST', '/api/admin/users'],
     ['POST', '/api/admin/duckdns/update'], ['POST', '/api/admin/smtp/test'], ['GET', '/api/admin/mail-log'], ['POST', '/api/admin/backup/test'],
     ['POST', '/api/admin/backup/run'], ['GET', '/api/admin/backup/status'], ['GET', '/api/admin/backups'], ['GET', '/api/admin/backups/x.tar.zst'],
-    ['POST', '/api/admin/backups/x.tar.zst/restore']];
+    ['POST', '/api/admin/backups/x.tar.zst/restore'], ['GET', '/api/admin/cloud'], ['POST', '/api/admin/cloud/pair'], ['GET', '/api/admin/cloud/pair'],
+    ['POST', '/api/admin/cloud/remote'], ['DELETE', '/api/admin/cloud']];
   for (const [method, url] of routes) {
     assert.equal((await app.inject({ method, url, headers: H(userTok), payload: {} })).statusCode, 403, method + ' ' + url);
     assert.equal((await app.inject({ method, url, payload: {} })).statusCode, 401, 'anonym ' + method + ' ' + url);
@@ -111,17 +112,14 @@ test('dokument, invitasjon og tilgang', async () => {
   assert.equal((await app.inject({ method: 'GET', url: '/api/docs/' + docId, headers: H(userTok) })).json().role, 'Kan lese');
 });
 
-test('delingslenker og invitasjoner bruker DuckDNS-adressen når den er på', async () => {
+test('delingslenker og invitasjoner: KOBLING_PUBLIC_URL går foran DuckDNS', async () => {
+  // DuckDNS alene og Skjold-adressen testes i cloud.test.js (uten KOBLING_PUBLIC_URL).
   const put = duck => app.inject({ method: 'PUT', url: '/api/admin/settings', headers: H(adminTok), payload: { duck } });
   const link = async () => (await app.inject({ method: 'GET', url: `/api/docs/${docId}/people`, headers: H(adminTok) })).json().link;
   const inviteUrl = async () => (await app.inject({ method: 'POST', url: `/api/docs/${docId}/invites`, headers: H(adminTok), payload: { email: 'lenke@test.no', sendMail: false } })).json().url;
-  assert.deepEqual(await link(), { url: 'https://kob.test', ext: false });
+  assert.deepEqual(await link(), { url: 'https://kob.test', ext: false, via: 'public' });
   await put({ on: true, domain: 'mitt-navn', tls: true, links: true });
-  assert.deepEqual(await link(), { url: 'https://mitt-navn.duckdns.org:8443', ext: true });
-  assert.match(await inviteUrl(), /^https:\/\/mitt-navn\.duckdns\.org:8443\/i\//);
-  await put({ tls: false });
-  assert.equal((await link()).url, 'http://mitt-navn.duckdns.org:8080');
-  await put({ links: false });
+  assert.deepEqual(await link(), { url: 'https://kob.test', ext: false, via: 'public' });
   assert.match(await inviteUrl(), /^https:\/\/kob\.test\/i\//);
   await put({ on: false, links: true });
 });
