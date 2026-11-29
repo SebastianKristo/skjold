@@ -8,6 +8,7 @@ Det finnes tre deler, og du velger det du trenger:
 | **Skjold Core på server** | Lyd ut fra serverens eget lydkort, HDMI eller USB-DAC | Proxmox-LXC |
 | **Skjold Musikk og Skjold Media** med Navidrome og Lyrion | Musikk, filmer og serier, appene og multirom | Docker (Proxmox, Portainer, Unraid, TrueNAS, vanlig Linux) |
 | **Skjold Skriv og Skjold Notat** | LaTeX-rapporter og notater, med backup til hytta | Docker, egen stack |
+| **Skjold Bilder** | Bilder og video med personer, steder og kart (basert på Immich) | Docker, egen stack |
 
 Lyrion er «limet»: alle Skjold-enhetene, Squeezebox og piCorePlayer spiller gjennom den, og Skjold Musikk og
 Skjold-appen kan sende musikk til hvilken som helst av dem.
@@ -101,6 +102,13 @@ Alt unntatt filmene og seriene tas backup av, både lokalt og med Hytte Backup o
 musikken til `LOKAL_BACKUP_DIR`. Oppsett, hva som tas med og gjenoppretting: **[Backup](../docs/produkter/backup.md)**.
 
 **Ta vare på `NOTAT_HEMMELIGHET`**: uten den kan ikke lagrede API-nøkler og krypterte sikkerhetskopier i Notat leses.
+
+## Skjold Bilder (bildestacken)
+
+Egen stack: [`compose/docker-compose.bilder.yml`](compose/docker-compose.bilder.yml) med serveren (port 2283), maskinlæringen,
+databasen og backup. Sett `BILDER_DB_PASSORD` og `BILDER_DIR` (se [`compose/.env.bilder.example`](compose/.env.bilder.example)).
+Maskinlæringen trenger ca. 2,5 GB minne. I Proxmox-menyen heter den **Skjold Bilder**. Mer på
+[produktsiden](../docs/produkter/bilder.md).
 
 ## Oppdatere
 

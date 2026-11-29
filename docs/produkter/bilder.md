@@ -2,7 +2,7 @@
 
 <p align="center">
 <img src="../../bilder/merke/skjold-bilder-ikon.svg" width="72" alt="Skjold Bilder-ikonet"><br>
-<sub><code>UNDER ARBEID</code></sub>
+<sub><code>NY</code></sub>
 </p>
 
 **Skjold Bilder** er bildene og videoene dine, på din egen server. Den sorterer etter personer, steder og ting, viser
@@ -35,24 +35,68 @@ nettbrett. Faner: Bilder, Utforsk, Kart, Album og Bibliotek.
 
 ## Installer
 
-Stacken kommer i `install/compose/`, i Unraid-malene og i Proxmox-menyen. Den har tre containere:
+Skjold Bilder har sin egen stack med fire containere:
 
 | Container | Hva | Port |
 |---|---|---|
 | `skjold-bilder` | Serveren og web-appen | 2283 |
-| `skjold-bilder-ml` | Ansikter, objekter og smart søk (intern) | 3003 |
+| `skjold-bilder-ml` | Ansikter, ting og smart søk (intern). Laster ned ca. 1,7 GB modeller første gang, bruker ca. 2,5 GB minne | – |
 | `skjold-bilder-db` | Postgres med pgvector | – |
+| `skjold-backup-bilder` | Databasekopi hver natt og lokal kopi av bildene. Se [Backup](backup.md) | – |
 
-Bildemappa monteres skrivebeskyttet, og miniatyrene lagres separat. Med Immich-import kan du montere Immichs bibliotek
-skrivebeskyttet, så lenker Skjold Bilder til de samme filene i stedet for å kopiere dem.
+<details open>
+<summary><b>Docker</b> og <b>Portainer</b></summary>
+
+```bash
+mkdir skjold-bilder && cd skjold-bilder
+curl -fsSLO https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/compose/docker-compose.bilder.yml
+curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/compose/.env.bilder.example -o .env
+nano .env    # BILDER_DB_PASSORD og BILDER_DIR
+docker compose -f docker-compose.bilder.yml up -d
+```
+
+| Variabel | | |
+|---|---|---|
+| `BILDER_DB_PASSORD` | påkrevd | Passordet til databasen |
+| `BILDER_DIR` | påkrevd | Hvor opplastede bilder lagres |
+| `BIBLIOTEK_DIR` | | En bildemappe du har fra før (bare lesing). Legg den til under Administrasjon → Biblioteker som `/bibliotek` |
+| `IMMICH_DIR` | | Immich sin `library`-mappe (bare lesing), så importen lenker til de samme filene |
+| `ML_DEVICE` | `cpu` | `cuda` eller `openvino` for raskere maskinlæring |
+</details>
+
+<details>
+<summary><b>Unraid</b>: containere i Docker-fanen</summary>
+
+Malene `skjold-bilder-db` → `skjold-bilder-ml` → `skjold-bilder`. Steg for steg i [install/unraid](../../install/unraid/README.md).
+</details>
+
+<details>
+<summary><b>Proxmox</b></summary>
+
+Velg **Skjold Bilder** i menyen. Den havner i samme Docker-container som Skjold Musikk, med mer minne:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/proxmox.sh)"
+```
+</details>
+
+### Første gang
+
+1. Åpne `http://<server>:2283` og lag administratoren, eller koble serveren til [Skjold Cloud](cloud.md) med kode.
+2. **Har du Immich?** Administrasjon → Immich-import: skriv inn adressen og en API-nøkkel fra Immich, og velg hva som
+   skal med (album, personer, favoritter, arkiv og stikkord).
+3. Last ned appen og logg inn med serveradressen, eller med «Logg inn med Skjold».
+
+**Status:** serveren (59 tester), maskinlæringen (52 tester, og testet med ekte modeller) og appen (testet i nettleseren)
+er ferdige, men ikke prøvd på ekte telefoner ennå. Appene for iPhone og Android kommer på TestFlight og som `.apk`.
 
 ## For utviklere
 
 | Mappe | Hva |
 |---|---|
-| [`bilder/server`](../../bilder/) | Node 22, TypeScript, Fastify, Postgres og pgvector |
-| [`bilder/ml`](../../bilder/) | Python, FastAPI og onnxruntime (InsightFace, YOLOX og flerspråklig CLIP) |
-| [`bilder/app`](../../bilder/) | Expo (React Native) |
+| [`bilder/server`](../../bilder/server) | Node 22, TypeScript, Fastify, Postgres og pgvector |
+| [`bilder/ml`](../../bilder/ml) | Python, FastAPI og onnxruntime (InsightFace, YOLOX og flerspråklig CLIP) |
+| [`bilder/app`](../../bilder/app) | Expo (React Native) |
 | [`bilder/merke`](../../bilder/merke/) | Logoen («vifta») og generatoren |
 
 Arkitekturen og API-et: [bilder/docs/KONTRAKT.md](../../bilder/docs/KONTRAKT.md).

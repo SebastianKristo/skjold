@@ -43,7 +43,7 @@ databaser() {
   mkdir -p "$UT"
   # Alle SQLite-filer i data-mappa (utenom hytte/ og cache), så nye tjenester kommer med av seg selv.
   find "$DATA" -maxdepth 3 -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) \
-    -not -path "$UT/*" -not -path '*/cache/*' -not -path '*/notat/db/*' 2>/dev/null | while read -r f; do
+    -not -path "$UT/*" -not -path '*/cache/*' -not -path '*/ml-cache/*' -not -path '*/db/*' 2>/dev/null | while read -r f; do
     rel=${f#"$DATA"/}; navn=$(echo "${rel%.*}" | tr '/' '-')
     if sqlite3 "$f" ".backup '$UT/$navn-$d.db'" 2>/dev/null; then
       zstd -q -f --rm "$UT/$navn-$d.db" && logg "SQLite: $rel → hytte/$navn-$d.db.zst"
@@ -70,8 +70,9 @@ databaser() {
 lokalt() {
   [ -d "$LOKAL" ] || { logg "Ingen $LOKAL – hopper over lokal kopi"; return 0; }
   [ -f "$LOKAL/.ikke-backup" ] && { logg "$LOKAL er merket .ikke-backup – hopper over"; return 0; }
-  # Data-mappa speiles (databasekopiene i hytte/ gir versjonene). Cache og Postgres sine råfiler tas ikke med.
-  rsync -a --delete --exclude 'cache/' --exclude '*-wal' --exclude '*-shm' --exclude 'notat/db/' \
+  # Data-mappa speiles (databasekopiene i hytte/ gir versjonene). Cache, modeller og Postgres sine råfiler (db/, som
+  # dumpen i hytte/ dekker) tas ikke med.
+  rsync -a --delete --exclude 'cache/' --exclude 'ml-cache/' --exclude '*-wal' --exclude '*-shm' --exclude 'db/' \
     "$DATA/" "$LOKAL/data/" || { logg "FEIL: lokal kopi av data"; FEIL=1; }
   logg "Lokal kopi: data → $LOKAL/data"
   # Bibliotekene kopieres uten sletting, så noe du sletter ved et uhell finnes fortsatt i kopien.

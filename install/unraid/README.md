@@ -15,6 +15,9 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `skjold-notat` | Skjold Notat – notater, sider og databaser | 8081 | `skjold-notat.xml` |
 | `skjold-notat-backup` | Skjold Notat – egen backup til NAS (valgfri) | – | `skjold-notat-backup.xml` |
 | `skjold-stack` | Skjold Stack – dashbordet for homelabben (bygger på Glance) | 7575 | `skjold-stack.xml` |
+| `skjold-bilder-db` | Databasen til Skjold Bilder | – | `skjold-bilder-db.xml` |
+| `skjold-bilder-ml` | Skjold Bilder – ansikter, ting og smart søk | – | `skjold-bilder-ml.xml` |
+| `skjold-bilder` | Skjold Bilder – bilder og video (basert på Immich) | 2283 | `skjold-bilder.xml` |
 
 Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under «Rekkefølge».
 
@@ -38,7 +41,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup; do
+for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
@@ -66,6 +69,9 @@ done
 | 8 | `skjold-notat` | Ingenting påkrevd. Første konto blir administrator |
 | 9 | `skjold-notat-backup` | Samme database-adresse og nøkkel som i steg 7 (valgfri) |
 | 10 | `skjold-stack` | Ingenting påkrevd. Åpne den og trykk **Rediger**; den finner containerne selv |
+| 11 | `skjold-bilder-db` | **Passord** (nytt, langt) |
+| 12 | `skjold-bilder-ml` | Ingenting påkrevd. Laster ned modellene første gang (ca. 1,7 GB) |
+| 13 | `skjold-bilder` | **Bilder**-mappa og **Database-adresse** (bytt `PASSORD` med passordet fra steg 11). Har du Immich: velg Immich sin `library`-mappe, og importer under Administrasjon → Immich-import |
 
 Alle unntatt `lyrion` ligger på nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-notat-db` …).
 
@@ -90,7 +96,8 @@ Alt unntatt filmene og seriene tas backup av: databasene, innstillingene, dokume
    Skriptet lager konsistente databasekopier i `appdata/skjold/hytte/` og `appdata/skjold-dokumenter/hytte/`, og
    speiler appdata og musikken til `LOKAL`.
 3. Installer **Tailscale** fra Apps. I Hytte Backup på hytta: én jobb hver for `/mnt/user/appdata/skjold`,
-   `/mnt/user/appdata/skjold-dokumenter` og musikk-sharen (daglig, etter 03:15).
+   `/mnt/user/appdata/skjold-dokumenter`, `/mnt/user/appdata/skjold-bilder`, musikk-sharen og bilde-sharen (daglig,
+   etter 03:15).
 
 Mer om hva som tas med og hvordan du gjenoppretter: [Backup](../../docs/produkter/backup.md).
 

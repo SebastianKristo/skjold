@@ -26,19 +26,19 @@ flowchart LR
 | Innstillinger, spillelister, dashbordet i Skjold Stack | ✓ | ✓ |
 | Dokumentene, vedleggene og PDF-ene i Skriv og Notat | ✓ | ✓ |
 | Musikkbiblioteket | ✓ | ✓ |
-| Bildene i Skjold Bilder (når den kommer) | ✓ | ✓ |
+| Bildene i Skjold Bilder | ✓ | ✓ |
 | Filmer og serier i Skjold Media | – | – |
 | Mellomlager (plakater, miniatyrer, transkoding) | – | ✓ |
 
 ## Slik virker det
 
-Tjenesten **`skjold-backup`** ligger i begge Docker-stackene. Den kjører
+Tjenesten **`skjold-backup`** ligger i alle Docker-stackene. Den kjører
 [`install/backup/skjold-backup.sh`](../../install/backup/skjold-backup.sh) hver natt (`BACKUP_TID`, standard 03:15):
 
-1. **Databasekopier.** Alle SQLite-databasene i data-mappa kopieres med `sqlite3 .backup`, og Skjold Notat med
-   `pg_dump`. Kopiene havner i `hytte/` i data-mappa, pakket med zstd, og beholdes i 14 dager (`BACKUP_DAGER`). Nye
+1. **Databasekopier.** Alle SQLite-databasene i data-mappa kopieres med `sqlite3 .backup`, og Postgres med
+   `pg_dump` (Skjold Notat og Skjold Bilder). Kopiene havner i `hytte/` i data-mappa, pakket med zstd, og beholdes i 14 dager (`BACKUP_DAGER`). Nye
    tjenester kommer med av seg selv.
-2. **Lokal kopi.** Data-mappa speiles til `LOKAL_BACKUP_DIR`. Bibliotekene (musikken) kopieres uten sletting, så noe du
+2. **Lokal kopi.** Data-mappa speiles til `LOKAL_BACKUP_DIR`. Bibliotekene (musikken og bildene) kopieres uten sletting, så noe du
    sletter ved et uhell, finnes fortsatt i kopien.
 3. **Hytta.** Hytte Backup på hytta henter data-mappene og bibliotekene over Tailscale, med versjoner, dedup og zstd.
 
@@ -48,15 +48,15 @@ Alt går fint uten nett: Hytte Backup henter neste gang den når serveren.
 
 | | Lokalt | Hytta |
 |---|---|---|
-| **Docker / Portainer** | Sett `LOKAL_BACKUP_DIR` (f.eks. `/mnt/backup`) i begge stackene | Jobber for `SKJOLD_DATA`, `DOK_DATA` og `MUSIC_DIR` |
-| **Proxmox** | Menyen spør etter en mappe på verten (standard `/mnt/skjold-backup`) | Jobber for `/mnt/skjold-data`, `/mnt/skjold-dokumenter` og musikkmappa |
-| **Unraid** | User Script [`skjold-backup.sh`](../../install/unraid/skjold-backup.sh), `LOKAL` øverst | Jobber for `appdata/skjold`, `appdata/skjold-dokumenter` og musikk-sharen |
+| **Docker / Portainer** | Sett `LOKAL_BACKUP_DIR` (f.eks. `/mnt/backup`) i alle stackene | Jobber for `SKJOLD_DATA`, `DOK_DATA`, `BILDER_DATA`, `MUSIC_DIR` og `BILDER_DIR` |
+| **Proxmox** | Menyen spør etter en mappe på verten (standard `/mnt/skjold-backup`) | Jobber for `/mnt/skjold-data`, `/mnt/skjold-dokumenter`, musikkmappa og `/mnt/bilder` |
+| **Unraid** | User Script [`skjold-backup.sh`](../../install/unraid/skjold-backup.sh), `LOKAL` øverst | Jobber for `appdata/skjold`, `appdata/skjold-dokumenter`, `appdata/skjold-bilder`, musikk- og bilde-sharen |
 
 **Hytte Backup:** sørg for at serveren er med i Tailscale. Åpne Hytte Backup på hytta → **Ny jobb** → velg serveren og
 mappa → plan **daglig, etter 03:15**. Én jobb per mappe i tabellen over.
 
 **Sjekk at det virker:** `hytte/sist-ok` i data-mappa og `sist-ok` i den lokale mappa skal ha dagens tidspunkt. Loggen:
-`docker logs skjold-backup` og `docker logs skjold-backup-dokumenter`.
+`docker logs skjold-backup`, `skjold-backup-dokumenter` og `skjold-backup-bilder`.
 
 ## Gjenopprette
 

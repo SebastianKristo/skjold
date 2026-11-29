@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-bilder</Name>
+  <Repository>ghcr.io/sebastiankristo/skjold/bilder:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Fbilder</Registry>
+  <Network>skjold</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold/issues</Support>
+  <Project>https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/bilder.md</Project>
+  <Overview>Skjold Bilder: bildene og videoene dine med personer, steder, ting og kart, smart søk og backup fra telefonen. Basert på Immich, og kan lese inn Immich-biblioteket. Installer skjold-bilder-db og skjold-bilder-ml først.</Overview>
+  <Category>MediaServer:Photos</Category>
+  <WebUI>http://[IP]:[PORT:2283]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-bilder.png</Icon>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <Config Name="Port" Target="2283" Default="2283" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">2283</Config>
+  <Config Name="Bilder" Target="/data/upload" Default="/mnt/user/bilder/skjold" Mode="rw" Description="Hit lagres opplastede bilder (backup fra telefonen) og miniatyrer." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/bilder/skjold</Config>
+  <Config Name="Database-adresse" Target="DATABASE_URL" Default="postgres://bilder:PASSORD@skjold-bilder-db:5432/bilder" Mode="" Description="Bytt PASSORD med passordet fra skjold-bilder-db." Type="Variable" Display="always" Required="true" Mask="true">postgres://bilder:PASSORD@skjold-bilder-db:5432/bilder</Config>
+  <Config Name="Bildemappe (valgfri)" Target="/bibliotek" Default="" Mode="ro" Description="En bildemappe du har fra før. Legg den til i Skjold Bilder under Administrasjon → Biblioteker som /bibliotek. Bare lesing." Type="Path" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Immich-biblioteket (valgfri)" Target="/immich" Default="" Mode="ro" Description="Immich sin library-mappe. Da lenker Immich-importen til de samme filene i stedet for å kopiere dem. Bare lesing." Type="Path" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="ML-tjenesten" Target="ML_URL" Default="http://skjold-bilder-ml:3003" Mode="" Description="Tom slår av ansikter, ting og smart søk." Type="Variable" Display="advanced" Required="false" Mask="false">http://skjold-bilder-ml:3003</Config>
+  <Config Name="TZ" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>
