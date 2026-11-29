@@ -26,6 +26,8 @@ Overstyr verdier med miljøvariabler, f.eks. `CTID=130 RAM=4096 DUCKDNS_SUBDOMAI
 ## Unraid
 Kopier `unraid/my-kobling-server.xml` til `/boot/config/plugins/dockerMan/templates-user/`, og velg *kobling-server* under Docker › Add Container.
 
+Lim inn koblingsnøkkelen fra Skjold Cloud i feltet «Skjold Cloud-nøkkel» (`SKJOLD_CLOUD_KEY`, maskert). Da kobler Skriv seg til Skjold Cloud av seg selv når containeren starter. Feltet kan stå tomt; da kobler du til i appen.
+
 HTTPS-porten er valgfri og står som 8443, fordi Unraid bruker 443 selv. Den trengs bare med Let's Encrypt via DuckDNS. Med Skjold Cloud kan den stå tom.
 
 ## Docker Compose
@@ -33,6 +35,8 @@ Kopier `docker-compose.yml` og `.env.example` (som `.env`) til samme mappe og kj
 
 ## Skjold Cloud (anbefalt)
 Åpne Innstillinger › Skjold Cloud og trykk «Koble til Skjold Cloud». Godkjenn koden på `hjem.skjold-lab.com/koble` og slå på fjerntilgang. Da får serveren adressen `https://skriv-<navn>.skjold-lab.com` gjennom en Cloudflare-tunnel. Du trenger ikke DuckDNS, portvideresending eller HTTPS-porten. `cloudflared` følger med i Docker-imaget.
+
+**Automatisk, uten kode:** lag en koblingsnøkkel (`skk_…`) i Skjold Cloud og sett den som `SKJOLD_CLOUD_KEY` i `.env`, i `/etc/kobling/kobling.env` eller i Unraid-malen. Du kan også lime den inn under «Automatisk kobling» i fanen. Miljøvariabelen går foran. Ved oppstart kobler Skriv seg til, lagrer koblingen og starter tunnelen. Fanen viser «Koblet automatisk». Er nøkkelen ugyldig, står det i fanen, og Skriv prøver ikke igjen før du har byttet den.
 
 ## DuckDNS (alternativ)
 Brukes bare når Skriv ikke er koblet til Skjold Cloud. Krever portvideresending i ruteren. Serveren kaller `https://www.duckdns.org/update?domains=<subdomene>&token=<token>&ip=` hvert `DUCKDNS_INTERVAL_MIN` minutt. Med `TLS_LETSENCRYPT=true` hentes sertifikat via DNS-01 mot DuckDNS.

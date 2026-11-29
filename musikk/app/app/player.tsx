@@ -338,7 +338,9 @@ function WidePlayer() {
   }, [web]);
   const related = useQuery(() => api.mix(t), [t.id], tab === 'relatert' && !t.podcast);
   const cover = t.coverId ? api.coverUrl(t.coverId, 600) : undefined;
-  const coverSize = Math.max(Math.min((width - 560) * 0.8, height - 200, 640), 220);
+  // Plass i høyden: vinduet minus topplinja (web), spillelinja (84) og tittel/artist under omslaget (~110).
+  const room = height - (web ? 64 : 0) - 84 - 20 - 110;
+  const coverSize = Math.max(Math.min((width - 560) * 0.8, room, 640), 200);
   const tabs = [
     { id: 'neste' as const, label: 'Neste' },
     ...(t.podcast ? [] : [{ id: 'tekst' as const, label: 'Sangtekst' }, { id: 'relatert' as const, label: 'Relatert' }]),
@@ -373,7 +375,10 @@ function WidePlayer() {
               <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={close} />
             </View>
           )}
-          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={coverSize} rounded={12} style={s.cover} />
+          {/* Trykk på omslaget: spill av / pause (som i YouTube Music). */}
+          <Pressable onPress={() => { tap(); void player.toggle(); }} style={({ pressed }) => [{ cursor: 'pointer' } as object, pressed && { transform: [{ scale: 0.985 }] }]} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
+            <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={coverSize} rounded={12} style={s.cover} />
+          </Pressable>
           <View style={{ width: coverSize, marginTop: 22 }}>
             <Marquee weight="extrabold" size={28} style={{ letterSpacing: -0.7 }}>{t.title}</Marquee>
             <Pressable onPress={() => { const p = artistPath(t); if (p) { router.back(); go(p); } }} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.podcast ? 'podkasten' : 'artisten'}`}>

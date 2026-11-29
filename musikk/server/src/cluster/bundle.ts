@@ -19,6 +19,8 @@ export interface BundleHeader {
   files: { name: string; size: number }[];
   /** Spillelister og favoritter fra Navidrome hos lederen. */
   navidrome?: unknown;
+  /** Alle sangene i Navidrome hos lederen (for å oversette id-er), se NdCatalog. */
+  catalog?: unknown;
 }
 
 export function packBundle(header: Omit<BundleHeader, 'files' | 'v'>, files: { name: string; data: Buffer }[]): Buffer {

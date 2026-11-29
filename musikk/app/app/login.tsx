@@ -168,6 +168,28 @@ export default function Login() {
     }
   };
 
+  // «Logg inn med Skjold» (nettleseren): vises når serveren er koblet til Skjold Cloud med OIDC.
+  // Skjold Cloud sender tilbake til /login?skjold=<engangskode>, som byttes i en innlogging her.
+  const [skjoldOn, setSkjoldOn] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !server) return;
+    let alive = true;
+    api.skjoldLoginEnabled(server.url).then((on) => alive && setSkjoldOn(on));
+    return () => { alive = false; };
+  }, [server?.url]);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const q = new URLSearchParams(window.location.search);
+    const one = q.get('skjold');
+    const err = q.get('skjold_error');
+    if (!one && !err) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    if (err) { setStep('login'); setError(err); return; }
+    setBusy(true);
+    api.skjoldLogin(window.location.origin, one!).catch((e: Error) => { setStep('login'); setError(e.message); }).finally(() => setBusy(false));
+  }, []);
+  const skjoldLogin = () => { if (server) window.location.href = api.skjoldLoginUrl(server.url, '/login'); };
+
   // Passkey (Face ID / Touch ID / passordbehandler): bare i nettleseren, og bare over https.
   const passkey = async () => {
     setError('');
@@ -320,6 +342,12 @@ export default function Login() {
         <Pressable onPress={passkey} disabled={busy} style={({ pressed }) => [s.passkey, pressed && { opacity: 0.7 }]} accessibilityRole="button">
           <Icon name="lock" size={18} />
           <T weight="bold" size={15}>Logg inn med passkey</T>
+        </Pressable>
+      ) : null}
+      {skjoldOn ? (
+        <Pressable onPress={skjoldLogin} disabled={busy} style={({ pressed }) => [s.passkey, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+          <SkjoldMark size={16} />
+          <T weight="bold" size={15}>Logg inn med Skjold</T>
         </Pressable>
       ) : null}
       {Platform.OS === 'web' && server ? <View style={{ marginTop: 8 }}><QrLogin serverUrl={server.url} /></View> : null}

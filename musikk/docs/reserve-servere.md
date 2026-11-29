@@ -128,6 +128,13 @@ cd /opt/skjold-klang && git pull && docker compose -f docker-compose.reserve.yml
 - **Tilbake:** start hjem igjen med `docker start skjold-klang`. Etter omtrent to minutter er hjem leder igjen, med alt
   som ble endret mens den var nede.
 
+## Samme sanger, forskjellige id-er
+
+Navidrome på hvert sted leser de samme filene, men gir dem ikke alltid samme id (og omslags-id-ene har et
+tidsstempel). Lederen sender derfor med en liste over alle sangene sine, og hvert sted lager en oversettelse
+«id der → id her» ut fra filstien (ellers artist + tittel). Spillelister, favoritter, «Hør på nytt» og omslag
+virker da uansett hvilket sted som ledet da de ble lagret. Loggen viser `id-er fra hjem: N oversatt …`.
+
 ## Oppdatering: alle stedene følger GitHub
 
 Hvert sted sjekker GitHub hvert 5. minutt og bygger og starter ny versjon av seg selv

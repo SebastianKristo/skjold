@@ -38,6 +38,8 @@ async function startServer(agent?: ClusterAgent) {
   library.reload();
   await app.listen({ port: config.port, host: config.host });
   app.log.info(`Skjold Klang Server ${VERSION} kjører på port ${config.port}${agent ? ` (leder i klyngen, ${cluster!.node})` : ''}`);
+  // Skjold Cloud: kobler til med SKJOLD_CLOUD_KEY, starter tunnelen og oppdaterer adressene. Venter ikke på svar.
+  void built.cloud.start().catch((e) => app.log.error(`Skjold Cloud: ${(e as Error).message}`));
   return built;
 }
 

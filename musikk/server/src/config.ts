@@ -14,6 +14,12 @@ export interface AppConfig {
   yubalUrl?: string;
   ytmusicSearch: boolean;
   publicUrl?: string;
+  /** Koblingsnøkkelen fra Skjold Cloud (`skk_…`). Med den kobler serveren seg til av seg selv. */
+  cloudKey?: string;
+  /** Adressen til Skjold Cloud (standard https://hjem.skjold-lab.com). */
+  cloudUrl?: string;
+  /** Navnet tunnelen får i Skjold Cloud («false» slår av ekstern adresse). */
+  cloudRemote?: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -29,6 +35,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     webDir: env.KLANG_WEB_DIR ? resolve(env.KLANG_WEB_DIR) : undefined,
     yubalUrl: env.YUBAL_URL?.replace(/\/+$/, '') || undefined,
     ytmusicSearch: (env.KLANG_YTMUSIC_SEARCH ?? 'true') !== 'false',
-    publicUrl: env.KLANG_PUBLIC_URL || undefined,
+    publicUrl: env.KLANG_PUBLIC_URL?.replace(/\/+$/, '') || undefined,
+    cloudKey: env.SKJOLD_CLOUD_KEY?.trim() || undefined,
+    cloudUrl: env.SKJOLD_CLOUD_URL?.trim().replace(/\/+$/, '') || undefined,
+    cloudRemote: env.SKJOLD_CLOUD_REMOTE?.trim() || undefined,
   };
 }

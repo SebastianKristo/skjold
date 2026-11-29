@@ -24,6 +24,10 @@ services:
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
       MARG_SECRET: ${MARG_SECRET:?sett MARG_SECRET i .env}
       FILES_DIR: /data/files
+      # Skjold Cloud: koblingsnøkkel (skk_…) fra Skjold Cloud. Tunnelen går til web-tjenesten (Caddy) på port 80.
+      SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
+      SKJOLD_CLOUD_URL: ${SKJOLD_CLOUD_URL:-https://hjem.skjold-lab.com}
+      SKJOLD_CLOUD_UPSTREAM: ${SKJOLD_CLOUD_UPSTREAM:-caddy}
     volumes:
       - files_data:/data/files
     depends_on: [db]

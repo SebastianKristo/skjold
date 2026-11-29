@@ -64,12 +64,18 @@ Første gang serveren startes uten brukere viser klienten «Opprett administrato
 - **SMB-mappevelger:** «Koble til server» lister sharer med `smbclient -L`. Deretter blar man i mapper, kan lage nye med «Ny mappe» og velger «Bruk denne mappen». Feil som NT_STATUS_LOGON_FAILURE og manglende svar på port 445 vises på norsk.
 - **Skjold Cloud (anbefalt for deling utenfor hjemmenettet)** (Innstillinger › Skjold Cloud):
   - «Koble til Skjold Cloud» gir en kode (`XXXX-XXXX`) og en QR-kode, som TV-innlogging. Godkjenn på `hjem.skjold-lab.com/koble`. Der kan du også slå på fjerntilgang og velge navn.
+  - **Automatisk kobling, uten kode:** lag en koblingsnøkkel (`skk_…`) i Skjold Cloud og sett den som `SKJOLD_CLOUD_KEY`, eller lim den inn under «Automatisk kobling» i fanen. Miljøvariabelen går foran nøkkelen i fanen.
+    - Ved oppstart, og når nøkkelen lagres i fanen, kaller serveren `POST /api/cloud/pair/auto` med nøkkelen, hvis Skriv ikke er koblet. Den sender `kind: skjold-skriv`, porten serveren lytter på (8080 i imaget), `upstream: 127.0.0.1` og en fast `instance_id` (32 tegn, laget én gang og lagret).
+    - Svaret lagres som ved kodekobling. Tunnelen og delingslenkene virker likt, og fanen viser «Koblet automatisk».
+    - Avviser Skjold Cloud nøkkelen (401), vises det i fanen og loggen, og serveren prøver ikke igjen før nøkkelen er byttet. Ved 429 og 5xx prøver den igjen etter 30 s, 1 min, 2 min … opptil 30 min.
+    - Er Skriv allerede koblet, kobles det ikke på nytt. Etter «Koble fra» kobler Skriv seg til igjen ved neste oppstart så lenge nøkkelen er satt.
+    - Nøkkelen lagres på serveren og sendes aldri tilbake til nettleseren. Fanen viser bare de fire siste tegnene.
   - Med fjerntilgang får serveren Skjold-adressen `https://skriv-<navn>.skjold-lab.com`. Trafikken går gjennom en Cloudflare-tunnel (`cloudflared`), så du trenger ikke åpne porter i ruteren eller sette opp HTTPS selv.
   - Serveren starter `cloudflared tunnel --no-autoupdate run` selv. Tokenet sendes i miljøvariabelen `TUNNEL_TOKEN`, ikke som argument. Stopper prosessen, startes den igjen med økende ventetid (1 s til 60 s).
   - `cloudflared` følger med i Docker-imaget. På andre installasjoner må den ligge i `PATH`, eller angis med `CLOUDFLARED_BIN`. Mangler den, logges det og Skriv kjører videre uten tunnel.
   - Fanen viser kontoen, Skjold-adressen og tunnelen, og har «Slå av/på fjerntilgang», bytte av navn og «Koble fra». Bare administratorer i Skjold Cloud kan slå på fjerntilgang.
   - `server_id`, `server_secret` og tunnel-tokenet lagres i innstillingene i SQLite. De sendes aldri til nettleseren og skrives ikke til loggen.
-  - Admin-API: `GET /api/admin/cloud`, `POST`/`GET`/`DELETE /api/admin/cloud/pair`, `POST /api/admin/cloud/remote` (`{enabled, name}`) og `DELETE /api/admin/cloud`.
+  - Admin-API: `GET /api/admin/cloud`, `POST`/`GET`/`DELETE /api/admin/cloud/pair`, `POST /api/admin/cloud/remote` (`{enabled, name}`), `POST`/`DELETE /api/admin/cloud/key` (`{key}`, gir 409 når `SKJOLD_CLOUD_KEY` er satt) og `DELETE /api/admin/cloud`.
 - **Delingslenker og invitasjoner** bygges fra den første av disse som finnes:
   1. Skjold-adressen, når Skriv er koblet til Skjold Cloud og fjerntilgang er på.
   2. `KOBLING_PUBLIC_URL`.
@@ -179,6 +185,7 @@ Konfigureres med miljøvariablene i `deploy/.env.example`. I tillegg finnes diss
 - `KOBLING_INSTALL` – `proxmox` (settes av installasjonen) eller `docker` (satt i imaget). Den avgjør hvordan «Oppdater nå» virker.
 - `KOBLING_UPDATE_REPO` (standard `SebastianKristo/latex-editor`) – repoet nye versjoner hentes fra.
 - `SKJOLD_CLOUD_URL` (standard `https://hjem.skjold-lab.com`) – Skjold Cloud. Overstyres bare for testing.
+- `SKJOLD_CLOUD_KEY` (valgfritt) – koblingsnøkkelen (`skk_…`) fra Skjold Cloud. Da kobler Skriv seg til av seg selv ved oppstart. Går foran nøkkelen som er lagret i fanen «Skjold Cloud».
 - `KOBLING_LOCAL_URL` (valgfritt) – adressen i hjemmenettet som Skjold Cloud viser, f.eks. `http://192.168.1.20:8080`. Ellers brukes adressen du åpnet administrasjonen på og maskinens IP-adresse.
 - `CLOUDFLARED_BIN` (valgfritt) – stien til `cloudflared` når den ikke ligger i `PATH`.
 
@@ -228,7 +235,7 @@ Imaget bygger på Debian 13 (trixie, TeX Live 2024) og har med `cloudflared` (l�
   - Nettbrett med sidepanel og PDF.
   - Trykkflatene i mobilmalen er 36–50 px høye i verktøylinjer, som handoffen sier, og ellers minst 44 px.
 - **Kjernen:** 138 tester (blant annet at klient og server får samme figurnøkkel). Rundtur visuell → LaTeX → visuell for alle blokker i eksemplene. Diodekretsen fra `main.tex` importeres og eksporteres uten tap. Yjs-modellen fletter samtidige endringer.
-- **Serveren:** 36 tester, blant annet Skjold Cloud mot en falsk Skjold Cloud (kode, venting, lagring, lenkerekkefølge, fjerntilgang av/på, frakobling, tunnel med falsk spawn), figurer med ekte `latex` + `dvisvgm` (mellomlager, tilgang, linjenummer ved feil), lenker via DuckDNS, og oppdatering (kanaler, bestilling til `kobling-update`, status etter omstart, Docker). Ikke-admin får 403 på alle admin-API-er. Invitasjoner og roller fungerer. Lesere og kommentatorer begrenses i Yjs. Varsel om nye kommentarer går på e-post. Utlogging, HTTPS-servering og DuckDNS-TXT er dekket.
+- **Serveren:** 42 tester, blant annet Skjold Cloud mot en falsk Skjold Cloud (automatisk kobling med nøkkel ved oppstart og fra fanen, lagring og fast `instance_id`, 401 uten nye forsøk, nye forsøk ved 429 og 5xx, ingen ny kobling når den er koblet, kode, venting, lagring, lenkerekkefølge, fjerntilgang av/på, frakobling, tunnel med falsk spawn), figurer med ekte `latex` + `dvisvgm` (mellomlager, tilgang, linjenummer ved feil), lenker via DuckDNS, og oppdatering (kanaler, bestilling til `kobling-update`, status etter omstart, Docker). Ikke-admin får 403 på alle admin-API-er. Invitasjoner og roller fungerer. Lesere og kommentatorer begrenses i Yjs. Varsel om nye kommentarer går på e-post. Utlogging, HTTPS-servering og DuckDNS-TXT er dekket.
 - **LaTeX:** alle 5 eksempeldokumentene kompilerer med `latexmk` uten feil, med én og med to spalter (lokalt med TeX Live 2023, og i Docker-imaget).
 - **I nettleseren (Playwright mot ekte server):**
   - Førstegangsoppsett og innlogging.
@@ -245,7 +252,7 @@ Imaget bygger på Debian 13 (trixie, TeX Live 2024) og har med `cloudflared` (l�
 
 ## Ikke verifisert
 
-- **Skjold Cloud:** ikke testet mot den ekte `hjem.skjold-lab.com` og ikke med en ekte tunnel. Testene bruker en falsk Skjold Cloud og en falsk `cloudflared`. At den ekte `cloudflared` leser `TUNNEL_TOKEN` og startes på nytt med økende ventetid, er sjekket for hånd med et ugyldig token. Docker-imaget med `cloudflared` er ikke bygget her.
+- **Skjold Cloud:** ikke testet mot den ekte `hjem.skjold-lab.com` og ikke med en ekte tunnel. Det gjelder også automatisk kobling (`/api/cloud/pair/auto`). Testene bruker en falsk Skjold Cloud og en falsk `cloudflared`. At den ekte `cloudflared` leser `TUNNEL_TOKEN` og startes på nytt med økende ventetid, er sjekket for hånd med et ugyldig token. Docker-imaget med `cloudflared` er ikke bygget her.
 - **Proton Mail:** ikke testet mot ekte Proton SMTP, fordi det krever konto og token. Samme kode er testet mot en lokal SMTP-server med STARTTLS og innlogging.
 - **Let's Encrypt:** utvekslingen er ikke kjørt mot Let's Encrypt, fordi det krever et ekte DuckDNS-domene. Servering med sertifikat og fornyelseslogikken er testet.
 - **Mobilappen på ekte enheter:** APK og IPA bygges bare i CI. Dokumentskanner med perspektivkorrigering er ikke med; «Skann dokument» gir gråtone med høy kontrast og beskjæring med fire håndtak.

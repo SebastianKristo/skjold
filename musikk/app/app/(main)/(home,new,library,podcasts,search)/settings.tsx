@@ -410,6 +410,75 @@ const ago = (t: number | null) => {
 const ROLE_TEXT: Record<string, [string, string]> = {
   leader: ['Leder', colors.gold], standby: ['Reserve', colors.ok], 'stepping-down': ['Bytter', colors.gold], offline: ['Nede', colors.danger],
 };
+/** Skjold Cloud: automatisk kobling med nøkkelen, Skjold-adresse med tunnel og «Logg inn med Skjold». */
+function CloudCard() {
+  const st = useQuery(() => api.cloud(), []);
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const d = st.data;
+  // Mens serveren venter på et nytt forsøk, sjekker vi statusen jevnlig.
+  useEffect(() => {
+    if (d?.state !== 'waiting' && d?.state !== 'pairing') return;
+    const iv = setInterval(st.reload, 5000);
+    return () => clearInterval(iv);
+  }, [d?.state]);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const r = await api.setCloudKey(key.trim());
+      setKey('');
+      st.reload();
+      toast(r.paired ? 'Koblet til Skjold Cloud' : r.message ?? 'Nøkkelen er lagret');
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const disconnect = () => showMenu({
+    title: 'Koble fra Skjold Cloud?',
+    subtitle: 'Skjold-adressen og «Logg inn med Skjold» slutter å virke. Brukernavn og passord virker som før.',
+    actions: [{ text: 'Koble fra', destructive: true, onPress: () => api.disconnectCloud().then(st.reload).then(() => toast('Koblet fra Skjold Cloud')).catch((e: Error) => toast(e.message)) }],
+  });
+  if (st.error && !d) return <T color={colors.danger} style={{ paddingHorizontal: 20 }}>{st.error}</T>;
+  if (!d) return <ActivityIndicator color={colors.accent} style={{ padding: 20 }} />;
+  const tunnel = { running: 'Tunnelen kjører', restarting: 'Tunnelen starter på nytt …', missing: 'cloudflared mangler i imaget', off: 'Ingen tunnel' }[d.tunnel];
+  const stateText = {
+    off: 'Ikke koblet', pairing: 'Kobler til …', waiting: 'Venter på nytt forsøk', paired: 'Koblet til Skjold Cloud',
+    invalid_key: 'Nøkkelen er ugyldig', error: 'Koblingen feilet',
+  }[d.state];
+  const dot = d.paired ? colors.ok : d.state === 'invalid_key' || d.state === 'error' ? colors.danger : d.state === 'off' ? colors.textFaint : colors.gold;
+  return (
+    <Card style={{ marginHorizontal: 16, padding: 14, gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={[s.dot, { backgroundColor: dot }]} />
+        <T weight="bold" style={{ flex: 1 }}>{stateText}</T>
+        {d.paired ? <T size={12} color={colors.textFaint}>{d.auto ? 'Automatisk' : 'Med kode'}</T> : null}
+      </View>
+      {d.paired ? (<>
+        {d.account ? <T size={13} color={colors.textDim}>Konto: {d.account.name ? `${d.account.name} · ` : ''}{d.account.email ?? ''}</T> : null}
+        <T size={13} color={colors.textDim}>Adresse: {d.remoteUrl ? <T size={13} style={{ fontFamily: fonts.mono }}>{d.remoteUrl}</T> : d.remoteError ?? 'ingen ekstern adresse'}</T>
+        {d.remoteUrl ? <T size={12} color={d.tunnel === 'running' ? colors.textDim : colors.gold}>{tunnel}</T> : null}
+        <T size={12} color={colors.textDim}>{d.oidc ? '«Logg inn med Skjold» er på' : '«Logg inn med Skjold» er av'}{d.members ? ` · ${d.members} ${d.members === 1 ? 'medlem' : 'medlemmer'}` : ''}</T>
+        {d.pairedAt ? <T size={12} color={colors.textFaint}>Koblet {new Date(d.pairedAt).toLocaleString('nb-NO')}</T> : null}
+        <View style={{ flexDirection: 'row' }}>
+          <Button title="Koble fra" variant="secondary" onPress={disconnect} />
+        </View>
+      </>) : (<>
+        <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>
+          Lag en koblingsnøkkel (skk_…) i Skjold Cloud og lim den inn her. Da får serveren en Skjold-adresse utenfor hjemmet og «Logg inn med Skjold». Nøkkelen lagres på serveren.
+          {d.envKey ? ' SKJOLD_CLOUD_KEY er satt på serveren.' : ''}
+        </T>
+        {d.message ? <T size={12} color={d.state === 'invalid_key' || d.state === 'error' ? colors.danger : colors.gold}>{d.message}</T> : null}
+        <TextInput keyboardAppearance="dark" value={key} onChangeText={setKey} placeholder="skk_…" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} secureTextEntry style={s.input} accessibilityLabel="Koblingsnøkkel fra Skjold Cloud" />
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title={busy ? 'Kobler til …' : 'Koble til'} onPress={() => key.trim() && void save()} disabled={!key.trim() || busy} />
+        </View>
+      </>)}
+    </Card>
+  );
+}
+
 function ClusterCard() {
   const [info, setInfo] = useState<ClusterInfo | null>(null);
   const [err, setErr] = useState('');
@@ -601,6 +670,7 @@ export default function Settings() {
         <Chip label="Kildeprioritet" active={settings.data?.duplicatePreference === 'priority'} onPress={() => api.saveSettings({ duplicatePreference: 'priority' }).then(settings.reload)} />
       </View>
   </>) });
+  add(admin && { id: 'cloud', label: 'Skjold Cloud', icon: 'globe', tint: '#7A8CFF', content: <CloudCard /> });
   add(admin && { id: 'reserve', label: 'Reserve-servere', icon: 'globe', tint: '#2F9E6B', content: <ClusterCard /> });
   add(admin && { id: 'enheter', label: 'Skjold Cast og høyttalere', icon: 'speaker', tint: '#D9A441', content: <OutputsCard /> });
   add(admin && { id: 'podme', label: 'Podme', icon: 'mic', tint: '#8B5CF6', content: <PodmeCard /> });
@@ -639,13 +709,14 @@ export default function Settings() {
     const q = find.trim().toLowerCase();
     const listed = panes.filter((p) => !q || p.label.toLowerCase().includes(q));
     const cur = panes.find((p) => p.id === pane) ?? panes[0];
-    const order = [['server', 'reserve', 'kilder', 'enheter'], ['spillelister', 'tekster', 'youtube', 'smart', 'podme'], ['offline', 'appen']];
+    const order = [['server', 'cloud', 'reserve', 'kilder', 'enheter'], ['spillelister', 'tekster', 'youtube', 'smart', 'podme'], ['offline', 'appen']];
     const grouped = order.map((g) => listed.filter((p) => g.includes(p.id)));
     const rest = listed.filter((p) => p.id !== 'konto' && !order.flat().includes(p.id));
     if (rest.length) grouped[grouped.length - 1]!.push(...rest);
     const sub: Record<string, string | undefined> = {
       kilder: sources.data ? `${sources.data.sources.filter((x) => x.enabled).length} kilder på` : undefined,
       server: settings.data?.version ? `Versjon ${settings.data.version}` : undefined,
+      cloud: 'Skjold-adresse og innlogging',
       reserve: 'Hjem og hyttene',
       enheter: 'Skjold-enheter og Lyrion',
       spillelister: 'Synk mellom kildene',

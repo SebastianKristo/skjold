@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, post, loggedIn, fileUrl, uploadFile, pickFile } from './api.js';
 import { blocksToHtml } from './io.js';
+import { Avatar, PersonAvatar, usePeople } from './Avatar.jsx';
 
 const btn = (bg = 'var(--s3)', fg = 'var(--text)') => ({ height: 34, padding: '0 14px', borderRadius: 8, border: 0, background: bg, color: fg, font: 'inherit', fontSize: 14, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' });
 const field = { width: '100%', boxSizing: 'border-box', height: 36, borderRadius: 8, border: 0, background: 'var(--s3)', color: 'var(--text)', padding: '0 11px', font: 'inherit', fontSize: 14 };
@@ -35,7 +36,7 @@ function Invite({ pageId, toast }) {
       <select value={role} onChange={e => setRole(e.target.value)} style={{ ...field, width: 'auto' }}><option value="edit">Kan redigere</option><option value="read">Kan lese</option></select>
       <button style={btn('var(--text)', 'var(--bg)')} onClick={() => post('/api/shares', { pageId, email, role }).then(() => { setEmail(''); load(); toast('Delt'); }).catch(e => toast(e.message))}>Inviter</button></div>
     {(list || []).map(m => <div key={m.member_id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderTop: '1px solid var(--line)', fontSize: 14 }}>
-      <span style={{ flex: 1 }}>{m.email}</span><span style={{ color: 'var(--muted)' }}>{m.role === 'read' ? 'Kan lese' : 'Kan redigere'}</span>
+      <Avatar src={m.picture} name={m.name} email={m.email} size={26} bg="var(--s1)" /><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.name ? `${m.name} · ${m.email}` : m.email}</span><span style={{ color: 'var(--muted)' }}>{m.role === 'read' ? 'Kan lese' : 'Kan redigere'}</span>
       <span onClick={() => post('/api/shares/remove', { pageId, memberId: m.member_id }).then(load)} style={{ cursor: 'pointer', color: 'var(--faint)' }}>×</span></div>)}
   </div>;
 }
@@ -43,13 +44,14 @@ function Invite({ pageId, toast }) {
 export function ShareModal({ page, pageId, server, onClose, toast, onLock, sharedFrom }) {
   const [pub, setPub] = useState(undefined);
   const [f, setF] = useState({ slug: (page.title || '').toLowerCase().replace(/[^a-z0-9æøå]+/g, '-').replace(/^-|-$/g, '').slice(0, 40), password: '', indexable: false, expiresDays: 0 });
-  const base = server.replace(/\/$/, '');
+  const [base, setBase] = useState(server.replace(/\/$/, ''));   // den offentlige adressen (Skjold-adressen når Notat er koblet)
+  useEffect(() => { api('/api/health').then(h => h.public_url && setBase(h.public_url.replace(/\/$/, ''))).catch(() => {}); }, []);
   const load = () => api('/api/publish').then(l => setPub(l.find(x => x.page_id === pageId) || null)).catch(() => setPub(null));
   useEffect(() => { if (loggedIn()) load(); }, []);
-  const url = pub ? `${base}/p/${pub.slug}` : '';
+  const url = pub ? pub.url || `${base}/p/${pub.slug}` : '';
   const publish = () => post('/api/publish', { pageId, slug: f.slug, password: f.password, indexable: f.indexable, expiresDays: +f.expiresDays || null }).then(() => { load(); toast('Publisert'); }).catch(e => toast(e.message));
   return <Modal title="Del og publiser" onClose={onClose}>
-    {loggedIn() && sharedFrom && <div style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 14 }}>Delt med deg av {sharedFrom.owner} ({sharedFrom.role === 'read' ? 'kan lese' : 'kan redigere'}). Bare eieren kan dele og publisere siden.</div>}
+    {loggedIn() && sharedFrom && <div style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 14, display: 'flex', gap: 10, alignItems: 'center' }}><PersonAvatar email={sharedFrom.owner} name={sharedFrom.ownerName} src={sharedFrom.ownerPicture} size={28} bg="var(--s1)" /><span>Delt med deg av {sharedFrom.ownerName || sharedFrom.owner} ({sharedFrom.role === 'read' ? 'kan lese' : 'kan redigere'}). Bare eieren kan dele og publisere siden.</span></div>}
     {loggedIn() && !sharedFrom && <Invite pageId={pageId} toast={toast} />}
     {!loggedIn() ? needLogin : sharedFrom ? null : pub === undefined ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : <>
       {pub && <div style={{ background: 'var(--green-bg)', color: 'var(--green-fg)', borderRadius: 8, padding: '10px 12px', marginBottom: 14, fontSize: 14, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -124,6 +126,10 @@ export function CoverPicker({ onPick, onRemove, onClose }) {
 export const coverCss = c => c?.startsWith('url("/api/') ? `url("${fileUrl(c.slice(5, -2))}")` : c;
 
 // ---------- Kommentarer ----------
+function PersonName({ author }) {
+  const p = usePeople()[String(author || '').toLowerCase()];
+  return <b style={{ color: 'var(--text)' }}>{p?.name || author || 'Deg'}</b>;
+}
 export function Comments({ comments = [], me, onChange, onClose, wide }) {
   const [text, setText] = useState(''), [showDone, setShowDone] = useState(false);
   const list = comments.filter(c => showDone || !c.resolved);
@@ -137,7 +143,7 @@ export function Comments({ comments = [], me, onChange, onClose, wide }) {
     <div style={{ flex: 1, overflow: 'auto', padding: '0 16px' }}>
       {!list.length && <div style={{ color: 'var(--muted)', fontSize: 14, padding: '10px 0' }}>Ingen kommentarer.</div>}
       {list.map(c => <div key={c.id} style={{ padding: '10px 0', borderTop: '1px solid var(--line)', opacity: c.resolved ? .55 : 1 }}>
-        <div style={{ fontSize: 12.5, color: 'var(--muted)', display: 'flex', gap: 6 }}><b style={{ color: 'var(--text)' }}>{c.author || 'Deg'}</b>{fmt(c.at)}</div>
+        <div style={{ fontSize: 12.5, color: 'var(--muted)', display: 'flex', gap: 8, alignItems: 'center' }}><PersonAvatar email={String(c.author || '').includes('@') ? c.author : undefined} name={c.author || 'Deg'} size={24} bg="var(--s1)" /><PersonName author={c.author} />{fmt(c.at)}</div>
         <div style={{ fontSize: 14.5, margin: '4px 0', whiteSpace: 'pre-wrap' }}>{c.text}</div>
         <div style={{ display: 'flex', gap: 12, fontSize: 12.5, color: 'var(--muted)' }}>
           <span style={{ cursor: 'pointer' }} onClick={() => onChange(comments.map(x => x.id === c.id ? { ...x, resolved: !x.resolved } : x))}>{c.resolved ? 'Åpne igjen' : 'Løs'}</span>
