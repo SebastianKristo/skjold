@@ -1,0 +1,73 @@
+import { memo } from 'react';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image } from 'expo-image';
+import { api } from '../api';
+import { duration } from '../format';
+import { colors } from '../theme';
+import type { Asset } from '../types';
+import { Icon } from './Icon';
+import { T } from './ui';
+
+/** Bilde fra serveren med thumbhash som plassholder mens det lastes. */
+export function AssetImage({ id, kind = 'thumb', thumbhash, style, fit = 'cover' }: { id: string; kind?: 'thumb' | 'preview'; thumbhash?: string | null; style?: StyleProp<ViewStyle>; fit?: 'cover' | 'contain' }) {
+  return (
+    <Image
+      source={api.source(api.fileUrl(id, kind))}
+      placeholder={thumbhash ? { thumbhash } : undefined}
+      placeholderContentFit={fit}
+      contentFit={fit}
+      transition={kind === 'thumb' ? 120 : 200}
+      recyclingKey={`${id}-${kind}`}
+      cachePolicy="memory-disk"
+      style={[{ width: '100%', height: '100%' }, style as object]}
+      accessibilityIgnoresInvertColors
+    />
+  );
+}
+
+/** En rute i rutenettet: bildet, videotid, favoritt og avkrysning når du velger flere. */
+export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onPress, onLongPress, gap = 2 }: {
+  asset: Asset; size: number; selecting?: boolean; selected?: boolean; onPress?: (a: Asset) => void; onLongPress?: (a: Asset) => void; gap?: number;
+}) {
+  return (
+    <Pressable
+      onPress={() => onPress?.(asset)}
+      onLongPress={() => onLongPress?.(asset)}
+      delayLongPress={320}
+      accessibilityRole="imagebutton"
+      accessibilityLabel={`${asset.type === 'video' ? 'Video' : 'Bilde'} ${asset.fileName ?? ''}`}
+      accessibilityState={{ selected }}
+      style={(st) => [{ width: size, height: size, padding: gap / 2 }, (st as { hovered?: boolean }).hovered && !selecting && { opacity: 0.88 }]}
+    >
+      <View style={[s.inner, selected && s.innerSel]}>
+        <AssetImage id={asset.id} thumbhash={asset.thumbhash} />
+        {asset.type === 'video' ? (
+          <View style={s.video}>
+            <T size={11} weight="semibold" mono style={s.shadow}>{duration(asset.durationMs) || 'Video'}</T>
+            <Icon name="play" size={12} color="#fff" fill="#fff" />
+          </View>
+        ) : null}
+        {asset.isFavorite && !selecting ? (
+          <View style={s.fav}><Icon name="heart" size={14} color="#fff" fill="#fff" strokeWidth={1.4} /></View>
+        ) : null}
+        {selecting ? (
+          <View style={[s.check, selected && s.checkOn]}>
+            {selected ? <Icon name="check" size={14} color={colors.bgDeep} strokeWidth={2.6} /> : null}
+          </View>
+        ) : null}
+        {selected ? <View pointerEvents="none" style={s.selTint} /> : null}
+      </View>
+    </Pressable>
+  );
+});
+
+const s = StyleSheet.create({
+  inner: { flex: 1, backgroundColor: colors.card2, overflow: 'hidden' },
+  innerSel: { transform: [{ scale: 0.88 }], borderRadius: 8 },
+  video: { position: 'absolute', top: 5, right: 6, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  shadow: { textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3, color: '#fff' },
+  fav: { position: 'absolute', left: 6, bottom: 6 },
+  check: { position: 'absolute', top: 6, left: 6, width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#fff', backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
+  checkOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  selTint: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(224,112,90,0.12)' },
+});

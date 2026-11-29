@@ -1,0 +1,195 @@
+// Typene appen bruker. API-et (bilder/docs/KONTRAKT.md) sender feltnavn med understrek (taken_at);
+// normalize.ts gjør dem om hit, og tåler også camelCase, så små forskjeller i serveren ikke knekker appen.
+
+export type Role = 'admin' | 'user';
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  avatarUrl?: string | null;
+  skjold?: boolean;
+}
+
+export type AssetType = 'image' | 'video';
+
+export interface Asset {
+  id: string;
+  type: AssetType;
+  takenAt: string; // ISO-tid
+  width?: number | null;
+  height?: number | null;
+  durationMs?: number | null;
+  isFavorite: boolean;
+  isArchived: boolean;
+  isTrashed: boolean;
+  thumbhash?: string | null;
+  lat?: number | null;
+  lon?: number | null;
+  city?: string | null;
+  country?: string | null;
+  fileName?: string | null;
+}
+
+/** Boks i bildet, 0–1 av bredden/høyden: [x1, y1, x2, y2]. */
+export type Box = [number, number, number, number];
+
+export interface Face {
+  id: string;
+  personId?: string | null;
+  personName?: string | null;
+  box: Box;
+}
+
+export interface DetectedObject {
+  label: string;
+  score?: number;
+  box?: Box | null;
+}
+
+export interface Exif {
+  make?: string | null;
+  model?: string | null;
+  lens?: string | null;
+  iso?: number | null;
+  aperture?: number | null;
+  shutter?: string | null;
+  focalLength?: number | null;
+  fileSize?: number | null;
+  timezone?: string | null;
+}
+
+export interface AssetDetail extends Asset {
+  description?: string | null;
+  exif: Exif;
+  faces: Face[];
+  objects: DetectedObject[];
+  tags: { id?: string; name: string }[];
+  albums: { id: string; name: string }[];
+}
+
+export interface Bucket {
+  bucket: string; // «2026-11»
+  count: number;
+}
+
+export interface Album {
+  id: string;
+  name: string;
+  description?: string | null;
+  coverAssetId?: string | null;
+  count: number;
+  createdAt?: string;
+  shared?: boolean;
+  ownerName?: string | null;
+}
+
+export interface AlbumDetail extends Album {
+  assets: Asset[];
+}
+
+export interface Person {
+  id: string;
+  name?: string | null;
+  count: number;
+  birthDate?: string | null;
+  isHidden?: boolean;
+}
+
+export interface Place {
+  city: string;
+  country?: string | null;
+  count: number;
+  cover?: string | null;
+}
+
+export interface Thing {
+  label: string;
+  count: number;
+  cover?: string | null;
+}
+
+export interface Explore {
+  people: Person[];
+  places: Place[];
+  things: Thing[];
+  tags: Thing[];
+}
+
+export interface Marker {
+  id: string;
+  lat: number;
+  lon: number;
+}
+
+export interface Memory {
+  title: string;
+  subtitle?: string | null;
+  assets: Asset[];
+}
+
+export interface SharedLink {
+  id: string;
+  key: string;
+  albumId?: string | null;
+  albumName?: string | null;
+  assetIds?: string[];
+  expiresAt?: string | null;
+  allowDownload: boolean;
+  hasPassword?: boolean;
+  url?: string | null;
+  createdAt?: string | null;
+}
+
+export interface Library {
+  id: string;
+  path: string;
+  exclude?: string[];
+  scanCron?: string | null;
+  assetCount?: number | null;
+}
+
+export interface JobQueue {
+  type: string;
+  counts: Record<string, number>;
+}
+
+export interface ImmichOptions {
+  albums: boolean;
+  people: boolean;
+  favorites: boolean;
+  tags: boolean;
+  archived: boolean;
+  mode: 'link' | 'copy';
+}
+
+export interface ImmichProgress {
+  status: string; // idle | running | done | error
+  phase?: string | null;
+  done?: number;
+  total?: number;
+  counts?: Record<string, number>;
+  error?: string | null;
+  startedAt?: string | null;
+}
+
+export interface CloudPair {
+  status: string; // none | pending | paired | expired | denied
+  userCode?: string | null;
+  verificationUri?: string | null;
+  verificationUriComplete?: string | null;
+  expiresAt?: string | null;
+  account?: { email?: string; name?: string } | null;
+  serverId?: string | null;
+}
+
+export interface SearchFilters {
+  q?: string;
+  person?: string;
+  place?: string;
+  from?: string;
+  to?: string;
+  type?: AssetType | '';
+  tag?: string;
+}

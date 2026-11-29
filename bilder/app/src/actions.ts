@@ -1,0 +1,113 @@
+import { Platform, Share } from 'react-native';
+import { api } from './api';
+import { choose, confirm, prompt } from './components/Dialog';
+import { plural } from './format';
+import { toast } from './store';
+
+// Handlingene på ett eller flere bilder: favoritt, arkiv, slett, legg i album, del og last ned.
+
+export async function toggleFavorite(ids: string[], allFavorite: boolean) {
+  try {
+    await api.updateAssets(ids, { is_favorite: !allFavorite });
+    toast(allFavorite ? 'Fjernet fra favoritter' : ids.length > 1 ? `${plural(ids.length, 'bilde', 'bilder')} lagt i favoritter` : 'Lagt i favoritter');
+  } catch (e) { toast((e as Error).message); }
+}
+
+export async function archive(ids: string[], unarchive = false) {
+  try {
+    await api.updateAssets(ids, { is_archived: !unarchive });
+    toast(unarchive ? 'Tatt ut av arkivet' : `${plural(ids.length, 'bilde', 'bilder')} arkivert`);
+    return true;
+  } catch (e) { toast((e as Error).message); return false; }
+}
+
+export async function trash(ids: string[]): Promise<boolean> {
+  const ok = await confirm(
+    ids.length > 1 ? `Flytte ${ids.length} bilder til papirkurven?` : 'Flytte til papirkurven?',
+    'Du finner dem i Bibliotek → Papirkurv i 30 dager.',
+    { ok: 'Flytt til papirkurven', danger: true },
+  );
+  if (!ok) return false;
+  try {
+    await api.trashAssets(ids);
+    toast(`${plural(ids.length, 'bilde', 'bilder')} i papirkurven`);
+    return true;
+  } catch (e) { toast((e as Error).message); return false; }
+}
+
+export async function addToAlbum(ids: string[]): Promise<boolean> {
+  let albums: Awaited<ReturnType<typeof api.albums>> = [];
+  try { albums = await api.albums(); } catch { /* lag nytt likevel */ }
+  const pickId = await choose(
+    'Legg i album',
+    [{ value: '__nytt', label: 'Nytt album …', icon: 'plus' }, ...albums.map((a) => ({ value: a.id, label: a.name, icon: 'album' as const, subtitle: plural(a.count, 'bilde', 'bilder') }))],
+  );
+  if (!pickId) return false;
+  try {
+    if (pickId === '__nytt') {
+      const name = await prompt('Nytt album', { placeholder: 'Navn på albumet', ok: 'Lag album' });
+      if (!name) return false;
+      await api.createAlbum(name, ids);
+      toast(`La ${plural(ids.length, 'bilde', 'bilder')} i «${name}»`);
+    } else {
+      await api.addToAlbum(pickId, ids);
+      toast(`La ${plural(ids.length, 'bilde', 'bilder')} i «${albums.find((a) => a.id === pickId)?.name ?? 'albumet'}»`);
+    }
+    return true;
+  } catch (e) { toast((e as Error).message); return false; }
+}
+
+/** Del en adresse: systemets delingsark på telefon, Web Share eller utklippstavlen i nettleseren. */
+export async function shareUrl(url: string, title = 'Skjold Bilder') {
+  if (Platform.OS === 'web') {
+    const nav = globalThis.navigator as Navigator | undefined;
+    if (nav?.share) {
+      try { await nav.share({ title, url }); return; } catch { /* avbrutt: kopier i stedet */ }
+    }
+    try { await nav?.clipboard?.writeText(url); toast('Lenken er kopiert'); } catch { toast(url); }
+    return;
+  }
+  await Share.share(Platform.OS === 'ios' ? { url, title } : { message: url, title });
+}
+
+export async function shareAssets(ids: string[]) {
+  try {
+    const link = await api.createSharedLink({ asset_ids: ids });
+    await shareUrl(api.shareUrl(link), ids.length > 1 ? `${ids.length} bilder` : 'Bilde');
+  } catch (e) { toast((e as Error).message); }
+}
+
+export async function shareAlbum(albumId: string, name: string) {
+  try {
+    const link = await api.createSharedLink({ album_id: albumId });
+    await shareUrl(api.shareUrl(link), name);
+  } catch (e) { toast((e as Error).message); }
+}
+
+/** Last ned originalen: til bildebiblioteket på telefonen, som fil i nettleseren. */
+export async function download(id: string, fileName?: string | null) {
+  const url = api.fileUrl(id, 'original');
+  if (Platform.OS === 'web') {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName ?? '';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ML = require('expo-media-library/legacy') as typeof import('expo-media-library/legacy');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const FS = require('expo-file-system/legacy') as typeof import('expo-file-system/legacy');
+    const perm = await ML.requestPermissionsAsync(true);
+    if (!perm.granted) { toast('Gi Skjold Bilder lov til å lagre i Bilder (Innstillinger).'); return; }
+    toast('Laster ned …');
+    const target = `${FS.cacheDirectory}${fileName ?? `${id}.jpg`}`;
+    const res = await FS.downloadAsync(url, target, { headers: api.authHeaders });
+    if (res.status >= 400) throw new Error(`Serveren svarte ${res.status}.`);
+    await ML.saveToLibraryAsync(res.uri);
+    toast('Lagret i bildebiblioteket');
+  } catch (e) { toast((e as Error).message); }
+}
