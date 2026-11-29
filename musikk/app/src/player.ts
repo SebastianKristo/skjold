@@ -1,0 +1,504 @@
+import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
+import { createAudioPlaylist, setAudioModeAsync, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
+import { api } from './api';
+import { remoteOut } from './cast/remote';
+import { offline } from './offline';
+import type { Output, Track } from './types';
+import { rememberSession } from './sessions';
+
+
+// Låseskjermen, Dynamic Island og Kontrollsenter: forrige/neste sang (iOS skjuler knappene uten disse),
+// og du kan dra i tidslinja.
+const LOCK_OPTS = { showNextTrack: true, showPreviousTrack: true, showSeekForward: false, showSeekBackward: false };
+// Én avspillingskø for hele appen, bygget på expo-audio sin AudioPlaylist.
+// Den gir bakgrunnsavspilling, låseskjerm, Android-mediekontroller og neste/forrige der.
+
+export interface PlayerState {
+  /** Spillelisten/albumet køen kom fra (for «Fortsett der du slapp»). */
+  context: string | null;
+  queue: Track[];
+  index: number;
+  playing: boolean;
+  buffering: boolean;
+  positionSec: number;
+  durationSec: number;
+  shuffle: boolean;
+  repeat: 'none' | 'all' | 'single';
+  /** 0–1 (brukes på web og Mac; på telefon styrer volumknappene). */
+  volume: number;
+  /** Sovetimer: når musikken stopper (ms), eller «track» for slutten av sangen. */
+  sleepAt: number | 'track' | null;
+  /** Spiller på en annen enhet (Lyrion), ellers null = denne enheten. */
+  output: Output | null;
+  /** Mens vi kobler til en Skjold/Squeezebox. */
+  connecting?: boolean;
+  /** Siste feil ved casting (vises i enhetsmenyen). */
+  connectError?: string | null;
+}
+
+const initial: PlayerState = { queue: [], index: -1, playing: false, buffering: false, positionSec: 0, durationSec: 0, shuffle: false, repeat: 'none', volume: 1, sleepAt: null, output: null, context: null };
+
+class Player {
+  state: PlayerState = initial;
+  private listeners = new Set<() => void>();
+  private playlist?: AudioPlaylist;
+  private configured = false;
+  /** Hvor lenge nåværende sang faktisk har spilt (ms), til avspillingsloggen. */
+  private listenedMs = 0;
+  private lastTick = 0;
+  private originalOrder: Track[] | null = null;
+
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  };
+
+  get = () => this.state;
+
+  private set(patch: Partial<PlayerState>) {
+    this.state = { ...this.state, ...patch };
+    this.listeners.forEach((l) => l());
+  }
+
+  get current(): Track | undefined {
+    return this.state.queue[this.state.index];
+  }
+
+  private async ensure(): Promise<AudioPlaylist> {
+    if (!this.configured) {
+      this.configured = true;
+      await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix', allowsRecording: false }).catch(() => undefined);
+    }
+    if (!this.playlist) {
+      const pl = createAudioPlaylist({ updateInterval: 500 });
+      pl.addListener('playlistStatusUpdate', (s) => this.onStatus(s));
+      pl.addListener('trackChanged', ({ previousIndex, currentIndex }) => this.onTrackChanged(previousIndex, currentIndex));
+      this.playlist = pl;
+    }
+    return this.playlist;
+  }
+
+  private onStatus(s: AudioPlaylistStatus) {
+    if (this.state.output) return; // en annen enhet spiller; telefonen er bare fjernkontroll
+    const now = Date.now();
+    if (s.playing && this.lastTick) this.listenedMs += Math.min(now - this.lastTick, 2000);
+    this.lastTick = s.playing ? now : 0;
+    const wasPlaying = this.state.playing;
+    this.set({ playing: s.playing, buffering: s.isBuffering, positionSec: s.currentTime, durationSec: s.duration || (this.current?.durationMs ?? 0) / 1000 });
+    const t = this.current;
+    if (t && !t.podcast && s.playing) this.maybeAutoplay(t);
+    // «Fortsett der du slapp»: hopp til stedet når sangen har startet.
+    if (this.pendingSeek && s.duration > 0) {
+      const at = this.pendingSeek;
+      this.pendingSeek = null;
+      if (at < s.duration - 5) this.seek(at);
+    }
+    // Husk plassen i lista (hvert 5. sekund mens det spilles).
+    if (t && this.state.context && s.playing && now - this.sessionSaved > 5000) {
+      this.sessionSaved = now;
+      rememberSession(this.state.context, { trackId: t.id, title: t.title, positionSec: s.currentTime, at: now });
+    }
+    if (t?.podcast) {
+      this.podcastPos = s.currentTime;
+      if ((wasPlaying && !s.playing) || (s.playing && now - this.podcastSaved > 15_000)) this.savePodcast(t);
+      // Fortsett der du slapp (en gang per avspilling).
+      const resume = t.podcast.resumeSec;
+      if (resume && s.duration > 0 && s.currentTime < 2) {
+        t.podcast.resumeSec = undefined;
+        this.seek(resume);
+      }
+    }
+  }
+
+  /**
+   * Autospill (som Spotify): når den siste sangen i køen spilles, legges det til mer i samme stil
+   * (en miks fra sangen, artisten og sjangeren), så musikken ikke stopper.
+   */
+  private autoplayFor: string | null = null;
+  private sessionSaved = 0;
+  private maybeAutoplay(t: Track) {
+    if (this.state.index !== this.state.queue.length - 1 || this.autoplayFor === t.id) return;
+    this.autoplayFor = t.id;
+    void api.mix(t).then(async ({ tracks }) => {
+      // Fortsatt siste sang i samme kø?
+      if (this.current?.id !== t.id || this.state.index !== this.state.queue.length - 1 || this.state.output) return;
+      const have = new Set(this.state.queue.map((x) => x.id));
+      const more = tracks.filter((x) => !have.has(x.id) && !x.podcast).slice(0, 25);
+      if (!more.length) return;
+      const pl = await this.ensure();
+      more.forEach((x) => pl.add(this.source(x)));
+      this.set({ queue: [...this.state.queue, ...more] });
+      try { pl.setActiveForLockScreen(true, this.metadata(t), LOCK_OPTS); } catch { /* låseskjermen: neste-knappen blir aktiv */ }
+    }).catch(() => { this.autoplayFor = null; });
+  }
+
+  private sleepTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Sovetimer: pause etter et antall minutter, ved slutten av sangen («track»), eller av (null). */
+  setSleepTimer(v: number | 'track' | null) {
+    if (this.sleepTimer) clearTimeout(this.sleepTimer);
+    this.sleepTimer = null;
+    if (typeof v === 'number') {
+      const at = Date.now() + v * 60_000;
+      this.sleepTimer = setTimeout(() => {
+        this.playlist?.pause();
+        this.set({ sleepAt: null });
+      }, v * 60_000);
+      this.set({ sleepAt: at });
+    } else {
+      this.set({ sleepAt: v });
+    }
+  }
+
+  /** Rett etter at køen er byttet ut: sangen du trykket på, og til når vi passer på den. */
+  private pinned: { index: number; until: number; fixed: boolean } | null = null;
+
+  /** Slå opp de neste YouTube-sangene i køen på serveren, så de starter med en gang. */
+  private warmAhead(from: number) {
+    const ids = this.state.queue.slice(from, from + 3)
+      .filter((t) => t.id.startsWith('youtube:') && !offline.localUri(t.id))
+      .map((t) => t.id.slice('youtube:'.length));
+    api.ytWarm(ids);
+  }
+
+  private onTrackChanged(prev: number, next: number) {
+    this.warmAhead(next + 1);
+    // Når køen byttes, kan iOS sende en forsinket «spor byttet» fra den gamle køen, så avspillingen
+    // hopper én sang frem. Rett etter et trykk holder vi fast på sangen du valgte (én gang).
+    const pin = this.pinned;
+    if (pin && Date.now() < pin.until && next !== pin.index) {
+      if (!pin.fixed) {
+        pin.fixed = true;
+        this.playlist?.skipTo(pin.index);
+        this.playlist?.play();
+        return;
+      }
+    }
+    if (pin && Date.now() >= pin.until) this.pinned = null;
+    if (this.state.sleepAt === 'track') {
+      this.playlist?.pause();
+      this.set({ sleepAt: null });
+    }
+    this.flushPlay(this.state.queue[prev]);
+    this.set({ index: next, positionSec: 0 });
+    this.updateLockScreen();
+  }
+
+  /** Send det som er hørt av forrige sang til serveren (for Recap og scrobbling). */
+  private flushPlay(t: Track | undefined) {
+    const ms = this.listenedMs;
+    this.listenedMs = 0;
+    if (t?.podcast) return this.savePodcast(t, true);
+    if (t && ms >= 5000) api.reportPlay(t, ms).catch(() => undefined);
+  }
+
+  /** Podkaster: husk hvor langt du har hørt (hvert 15. sekund, ved pause og når episoden byttes). */
+  private podcastPos = 0;
+  private podcastSaved = 0;
+  private savePodcast(t: Track, ended = false) {
+    if (!t.podcast) return;
+    const dur = this.state.durationSec || (t.durationMs ?? 0) / 1000 || undefined;
+    const pos = ended && dur && this.podcastPos >= dur - 2 ? dur : this.podcastPos;
+    if (pos < 5) return;
+    this.podcastSaved = Date.now();
+    api.podcastProgress({ guid: t.podcast.guid, feedUrl: t.podcast.feedUrl, positionSec: pos, durationSec: dur }).catch(() => undefined);
+  }
+
+  private metadata(t: Track) {
+    return { title: t.title, artist: t.artist, albumTitle: t.album, artworkUrl: offline.localCover(t.coverId) ?? api.coverUrl(t.coverId, 600) };
+  }
+
+  private updateLockScreen() {
+    const t = this.current;
+    if (!t || !this.playlist) return;
+    try {
+      // Ny sang: sett hele låseskjerm-oppsettet på nytt, så forrige/neste blir aktive (avhenger av køen).
+      try { this.playlist.setActiveForLockScreen(true, this.metadata(t), LOCK_OPTS); } catch { this.playlist.updateLockScreenMetadata(this.metadata(t)); }
+    } catch {
+      // ikke støttet på denne plattformen
+    }
+  }
+
+  private source(t: Track) {
+    // Nedlastet? Spill fra telefonen, så det virker uten nett og sparer data.
+    return { uri: offline.localUri(t.id) ?? t.url ?? api.streamUrl(t.id), name: t.title };
+  }
+
+  // ---------- spill på en annen enhet (Squeezebox, Skjold) ----------
+  private poll: ReturnType<typeof setInterval> | null = null;
+  private remoteId = () => this.state.output?.id;
+
+  private startPolling() {
+    if (this.poll) clearInterval(this.poll);
+    const tick = async () => {
+      const id = this.remoteId();
+      if (!id) return;
+      const st = await remoteOut.status(id).catch(() => null);
+      if (!st || this.remoteId() !== id) return;
+      if (this.state.connecting) return; // ikke vis gammel status mens enheten starter
+      const at = st.index + this.outputBase;
+      const index = st.index >= 0 && at < this.state.queue.length ? at : this.state.index;
+      this.set({ playing: st.playing, positionSec: st.positionSec, durationSec: st.durationSec || this.state.durationSec, index, volume: st.volume / 100, buffering: false });
+    };
+    void tick();
+    this.poll = setInterval(tick, 2000);
+  }
+
+  /** Plassen i køen til enhetens første sang (enheten får bare køen fra sangen du stod på). */
+  private outputBase = 0;
+  private outputAttempt = 0;
+
+  /** Avbryt casting: tilbake til denne enheten (også midt i tilkoblingen). */
+  cancelOutput(): Promise<void> {
+    return this.setOutput(null);
+  }
+
+  /** Bytt hvor musikken spilles. Køen og plassen i sangen følger med. */
+  async setOutput(o: Output | null): Promise<void> {
+    const prev = this.state.output;
+    if (prev?.id === o?.id) return;
+    const { queue, index, positionSec } = this.state;
+    const attempt = ++this.outputAttempt;
+    if (o) {
+      this.playlist?.pause();
+      this.set({ output: o, connecting: true, connectError: null });
+      this.startPolling();
+      if (queue.length && index >= 0) {
+        try {
+          const r = await remoteOut.play(o.id, queue, index, positionSec);
+          if (attempt !== this.outputAttempt) return; // avbrutt
+          this.outputBase = r.base ?? index;
+        } catch (e) {
+          if (attempt !== this.outputAttempt) return;
+          // Fikk ikke startet: tilbake til telefonen, og si fra.
+          this.set({ connecting: false, connectError: `${o.name}: ${(e as Error).message}` });
+          return this.setOutput(null);
+        }
+      }
+      if (attempt === this.outputAttempt) this.set({ connecting: false, playing: true });
+    } else {
+      if (this.poll) clearInterval(this.poll);
+      this.poll = null;
+      this.set({ output: null, connecting: false });
+      if (prev) await remoteOut.disconnect(prev.id).catch(() => undefined);
+      if (queue.length && index >= 0) {
+        const keep = { index, pos: positionSec };
+        await this.playList(queue, keep.index);
+        if (keep.pos > 3) this.seek(keep.pos);
+      }
+    }
+  }
+
+  /** Spill en liste fra en gitt sang. Erstatter køen. */
+  private pendingSeek: number | null = null;
+
+  async playList(tracks: Track[], startIndex = 0, opts: { context?: string; startAt?: number } = {}) {
+    if (!tracks.length) return;
+    this.pendingSeek = opts.startAt && opts.startAt > 3 ? opts.startAt : null;
+    this.set({ context: opts.context ?? null });
+    const out = this.remoteId();
+    if (out) {
+      this.set({ queue: tracks, index: startIndex, positionSec: 0, playing: true });
+      const r = await remoteOut.play(out, tracks, startIndex).catch(() => null);
+      this.outputBase = r?.base ?? startIndex;
+      return;
+    }
+    const pl = await this.ensure();
+    this.flushPlay(this.current);
+    let queue = tracks;
+    let index = startIndex;
+    this.originalOrder = null;
+    if (this.state.shuffle) {
+      this.originalOrder = tracks;
+      const first = tracks[startIndex];
+      queue = [first, ...shuffled(tracks.filter((_, i) => i !== startIndex))];
+      index = 0;
+    }
+    pl.clear();
+    queue.forEach((t) => pl.add(this.source(t)));
+    pl.skipTo(index);
+    this.pinned = { index, until: Date.now() + 1500, fixed: false };
+    this.set({ queue, index, positionSec: 0 });
+    this.warmAhead(index + 1);
+    pl.play();
+    try {
+      pl.setActiveForLockScreen(true, this.metadata(queue[index]), LOCK_OPTS);
+    } catch {
+      // web/eldre plattform
+    }
+  }
+
+  async playNext(t: Track) {
+    if (this.state.index < 0) return this.playList([t]);
+    const out = this.remoteId();
+    if (out) {
+      const queue = [...this.state.queue];
+      queue.splice(this.state.index + 1, 0, t);
+      this.set({ queue });
+      return void remoteOut.add(out, t, true).catch(() => undefined);
+    }
+    const pl = await this.ensure();
+    const at = this.state.index + 1;
+    pl.insert(this.source(t), at);
+    const queue = [...this.state.queue];
+    queue.splice(at, 0, t);
+    this.set({ queue });
+  }
+
+  async addToQueue(t: Track) {
+    if (this.state.index < 0) return this.playList([t]);
+    const out = this.remoteId();
+    if (out) {
+      this.set({ queue: [...this.state.queue, t] });
+      return void remoteOut.add(out, t, false).catch(() => undefined);
+    }
+    const pl = await this.ensure();
+    pl.add(this.source(t));
+    this.set({ queue: [...this.state.queue, t] });
+  }
+
+  /** Send en handling til enheten som spiller, og oppdater visningen med en gang. */
+  private remote(action: string, value?: number, patch: Partial<PlayerState> = {}) {
+    const out = this.remoteId();
+    if (!out) return false;
+    this.set(patch);
+    remoteOut.control(out, action, value).catch(() => undefined);
+    return true;
+  }
+
+  toggle() {
+    if (this.remote(this.state.playing ? 'pause' : 'play', undefined, { playing: !this.state.playing })) return;
+    const pl = this.playlist;
+    if (!pl) return;
+    if (this.state.playing) pl.pause();
+    else {
+      void this.refreshLockScreen();
+      pl.play();
+    }
+  }
+
+  /**
+   * Ta tilbake låseskjermen og Dynamic Island. Video (expo-video) og Recap-musikken lager egne spillere;
+   * når de lukkes tømmer iOS «Spilles nå» og lar lydøkta blande seg med andre, så spilleren vår forsvinner
+   * fra låseskjermen. Da setter vi lydøkta og låseskjerm-infoen på nytt.
+   */
+  async refreshLockScreen() {
+    if (Platform.OS === 'web') return;
+    await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix', allowsRecording: false }).catch(() => undefined);
+    const t = this.current;
+    if (!this.playlist || !t) return;
+    try {
+      this.playlist.setActiveForLockScreen(true, this.metadata(t), LOCK_OPTS);
+    } catch {
+      // eldre plattform
+    }
+  }
+
+  next() {
+    this.pinned = null;
+    if (this.remote('next', undefined, { index: Math.min(this.state.index + 1, this.state.queue.length - 1), positionSec: 0 })) return;
+    this.playlist?.next();
+  }
+
+  previous() {
+    this.pinned = null;
+    // Som i andre spillere: mer enn 3 sekunder inn betyr «start sangen på nytt».
+    if (this.state.positionSec > 3) this.seek(0);
+    else if (this.remoteId() && this.state.index > 0 && this.state.index <= this.outputBase) this.playList(this.state.queue, this.state.index - 1); // før enhetens kø
+    else if (!this.remote('previous', undefined, { index: Math.max(0, this.state.index - 1), positionSec: 0 })) this.playlist?.previous();
+  }
+
+  skipTo(i: number) {
+    this.pinned = null;
+    if (this.remoteId() && i < this.outputBase) return void this.playList(this.state.queue, i); // før enhetens kø
+    if (this.remote('index', i - this.outputBase, { index: i, positionSec: 0 })) return;
+    this.playlist?.skipTo(i);
+  }
+
+  seek(sec: number) {
+    if (this.remote('seek', sec, { positionSec: sec })) return;
+    this.playlist?.seekTo(sec).catch(() => undefined);
+    this.set({ positionSec: sec });
+  }
+
+  private volTimer: ReturnType<typeof setTimeout> | null = null;
+  private volLast = 0;
+  setVolume(v: number) {
+    const volume = Math.max(0, Math.min(1, v));
+    if (this.remoteId()) {
+      // Mens du drar: vis med en gang, send til enheten høyst hvert 120. ms (og alltid den siste verdien).
+      this.set({ volume });
+      const send = () => { this.volLast = Date.now(); this.remote('volume', Math.round(this.state.volume * 100), {}); };
+      if (this.volTimer) clearTimeout(this.volTimer);
+      const wait = 120 - (Date.now() - this.volLast);
+      if (wait <= 0) send();
+      else this.volTimer = setTimeout(send, wait);
+      return;
+    }
+    if (this.playlist) (this.playlist as unknown as { volume: number }).volume = volume;
+    this.set({ volume });
+  }
+
+  setRepeat(mode: PlayerState['repeat']) {
+    if (this.playlist) this.playlist.loop = mode;
+    this.set({ repeat: mode });
+  }
+
+  cycleRepeat() {
+    const order: PlayerState['repeat'][] = ['none', 'all', 'single'];
+    this.setRepeat(order[(order.indexOf(this.state.repeat) + 1) % order.length]);
+  }
+
+  async toggleShuffle() {
+    const on = !this.state.shuffle;
+    this.set({ shuffle: on });
+    const cur = this.current;
+    if (!cur || !this.playlist) return;
+    // Bygg resten av køen på nytt, men la sangen som spiller fortsette.
+    const pl = this.playlist;
+    const rest = on
+      ? shuffled(this.state.queue.filter((_, i) => i !== this.state.index))
+      : (this.originalOrder ?? this.state.queue).filter((t) => t.id !== cur.id);
+    if (on) this.originalOrder = this.state.queue;
+    for (let i = pl.trackCount - 1; i > this.state.index; i--) pl.remove(i);
+    for (let i = this.state.index - 1; i >= 0; i--) pl.remove(i);
+    rest.forEach((t) => pl.add(this.source(t)));
+    this.set({ queue: [cur, ...rest], index: 0 });
+  }
+
+  setStarred(id: string, on: boolean) {
+    this.set({ queue: this.state.queue.map((t) => (t.id === id ? { ...t, starred: on } : t)) });
+  }
+}
+
+function shuffled<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export const player = new Player();
+
+export function usePlayer(): PlayerState {
+  return useSyncExternalStore(player.subscribe, player.get, player.get);
+}
+
+/**
+ * Bare én verdi fra spilleren. Komponenten tegnes på nytt bare når verdien endrer seg, ikke for hver
+ * tidsoppdatering (to ganger i sekundet). Viktig i lange lister: 224 rader × 2 Hz låste appen.
+ */
+export function usePlayerValue<T>(select: (s: PlayerState) => T): T {
+  const get = () => select(player.state);
+  return useSyncExternalStore(player.subscribe, get, get);
+}
+
+/** Id-en til sangen som spilles nå. */
+export const useCurrentId = () => usePlayerValue((s) => s.queue[s.index]?.id);
+
+export const isWeb = Platform.OS === 'web';

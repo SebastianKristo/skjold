@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Skjold Skriv</string>
+    <string name="title_activity_main">Skjold Skriv</string>
+    <string name="package_name">app.kobling.mobile</string>
+    <string name="custom_url_scheme">app.kobling.mobile</string>
+</resources>

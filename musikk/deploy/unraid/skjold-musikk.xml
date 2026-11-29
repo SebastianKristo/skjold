@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-musikk</Name>
+  <Repository>ghcr.io/sebastiankristo/skjold-musikk:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold-klang/pkgs/container/skjold-musikk</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold-klang</Support>
+  <Project>https://github.com/SebastianKristo/skjold-klang</Project>
+  <Overview>Skjold Musikk: Navidrome, Jellyfin, Plex og YouTube Music i én app for iPhone, iPad, Android, Mac og nettleser. Web-appen kjører på port 4747.</Overview>
+  <Category>MediaServer:Music</Category>
+  <WebUI>http://[IP]:[PORT:4747]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold-klang/main/app/assets/icon.png</Icon>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <Config Name="Web-port" Target="4747" Default="4747" Mode="tcp" Description="Porten appene og nettleseren bruker." Type="Port" Display="always" Required="true" Mask="false">4747</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/skjold-musikk" Mode="rw" Description="Database, innstillinger og mellomlager." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold-musikk</Config>
+  <Config Name="Admin-bruker" Target="KLANG_ADMIN_USER" Default="admin" Mode="" Description="Brukernavnet du logger inn med første gang." Type="Variable" Display="always" Required="true" Mask="false">admin</Config>
+  <Config Name="Admin-passord" Target="KLANG_PASSWORD" Default="" Mode="" Description="Passordet til admin. Bruk noe langt og tilfeldig." Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="Offentlig adresse" Target="KLANG_PUBLIC_URL" Default="" Mode="" Description="Adressen serveren nås på utenfra (valgfritt), f.eks. https://musikk.eksempel.no" Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Yubal-adresse" Target="YUBAL_URL" Default="" Mode="" Description="Yubal henter musikk fra YouTube Music (valgfritt), f.eks. http://192.168.1.10:8000" Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="YouTube Music i søk" Target="KLANG_YTMUSIC_SEARCH" Default="true" Mode="" Description="Vis treff fra YouTube Music i søket (true/false)." Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
+  <Config Name="Navidrome-adresse" Target="NAVIDROME_URL" Default="" Mode="" Description="Valgfritt – kan også legges til i appen." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Navidrome-bruker" Target="NAVIDROME_USER" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Navidrome-passord" Target="NAVIDROME_PASSWORD" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Tidssone" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>

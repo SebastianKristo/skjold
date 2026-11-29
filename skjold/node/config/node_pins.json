@@ -1,0 +1,419 @@
+{
+  "_kommentar": "Skjold Node (OLED-utgave) – felles kilde for pinner. Leses av ki_amp_daemon.py (KI_AMP_BOARD=node), Skjold OS (skjold/os), tools/node_selftest.py, tools/lag_kabling.py (kabling_node.svg + kabelliste.csv), tools/sjekk_konsistens.py og bruksanvisningen. GPIO-numre er BCM. 'pin' er fysisk pinne på 40-pins headeren (1 = nærmest SD-kortet, oddetall i indre rad). Punkter merket '[bekreft]' må måles eller sjekkes mot den faktiske modulen.",
+  "schema": 2,
+  "revisjon": "C · 2026-11-02 · OLED 128×32 + potmeter (ADS1115 eller RC på GPIO17)",
+  "kort": [
+    "pi4",
+    "pi3b",
+    "pi3bplus"
+  ],
+  "nummerering": "BCM",
+  "lyd": {
+    "utgang": "3.5mm_eller_hdmi",
+    "dtparam_audio": "on",
+    "merknad": "Analog 3,5 mm bruker PWM0/PWM1 internt. Maskinvare-PWM på GPIO12/13/18/19 er derfor opptatt. LED-ringene dimmes med programvare-PWM (gpiozero). GPIO18/19 holdes ledige. GPIO20/21 (PCM_DIN/DOUT) brukes av LED-ringene ◀◀/▶▶ – et I²S-lydkort kan ikke brukes samtidig uten å flytte dem."
+  },
+  "reserverte_gpio": {
+    "0": "ID_SD (HAT-EEPROM) – aldri bruk",
+    "1": "ID_SC (HAT-EEPROM) – aldri bruk",
+    "2": "I²C1 SDA – OLED + ADS1115 (delt buss, eies av kjernen, ikke GPIO)",
+    "3": "I²C1 SCL – som over",
+    "14": "UART TXD – holdes ledig",
+    "15": "UART RXD – holdes ledig",
+    "18": "PCM_CLK (I²S) – reservert",
+    "19": "PCM_FS (I²S) – reservert",
+    "20": "PCM_DIN (I²S) – brukt av LED-ring ◀◀ (kolliderer med I²S-kort)",
+    "21": "PCM_DOUT (I²S) – brukt av LED-ring ▶▶ (kolliderer med I²S-kort)",
+    "7": "SPI0 CE1 – brukt som knapp ▶▶. SPI må derfor være AV (ingen dtparam=spi=on)"
+  },
+  "i2c": {
+    "buss": 1,
+    "sda": {
+      "gpio": 2,
+      "pin": 3
+    },
+    "scl": {
+      "gpio": 3,
+      "pin": 5
+    },
+    "baudrate": 400000,
+    "_merknad": "Begge modulene har egne pull-up-motstander (typisk 4,7–10 kΩ) til 3V3; Pi-en har i tillegg 1,8 kΩ. Ingen ekstra motstander. Bussen deles: Skjold OS skriver til OLED-en (0x3C), daemonen leser ADS1115 (0x48). Ingen av dem tar bussen eksklusivt."
+  },
+  "skjerm": {
+    "driver": "luma.oled",
+    "kontroller": "ssd1306",
+    "modul": "0,91\" SSD1306 OLED 128×32, I²C, 4 pinner",
+    "grensesnitt": "i2c",
+    "i2c_port": 1,
+    "adresse": "0x3C",
+    "width": 128,
+    "height": 32,
+    "rotate": 2,
+    "_rotate_merknad": "Skjermen står opp-ned i lokket (som TFT-en i rev B), derfor rotate=2 (180°). [bekreft] på ferdig montert kasse.",
+    "kontrast": 255,
+    "kontrast_dimmet": 16,
+    "pinner": {
+      "VCC": {
+        "gpio": null,
+        "pin": 1,
+        "nett": "3V3",
+        "farge": "rod",
+        "beskrivelse": "3,3 V (modulen tåler 3,3–5 V; bruk 3,3 V så I²C-nivåene er 3,3 V)"
+      },
+      "GND": {
+        "gpio": null,
+        "pin": 9,
+        "nett": "GND",
+        "farge": "sort",
+        "beskrivelse": "Jord"
+      },
+      "SDA": {
+        "gpio": 2,
+        "pin": 3,
+        "nett": "I²C1 SDA",
+        "farge": "gul",
+        "beskrivelse": "I²C-data (delt med ADS1115)"
+      },
+      "SCL": {
+        "gpio": 3,
+        "pin": 5,
+        "nett": "I²C1 SCL",
+        "farge": "gul",
+        "beskrivelse": "I²C-klokke (delt med ADS1115)"
+      }
+    }
+  },
+  "adc": {
+    "type": "ADS1115 16-bit ADC-modul",
+    "i2c_port": 1,
+    "adresse": "0x48",
+    "_adresse_merknad": "ADDR er broet til GND på modulen → 0x48.",
+    "kanal": 0,
+    "gain_v": 4.096,
+    "data_rate_sps": 128,
+    "modus": "kontinuerlig",
+    "pinner": {
+      "VDD": {
+        "gpio": null,
+        "pin": 17,
+        "nett": "3V3",
+        "farge": "rod",
+        "beskrivelse": "3,3 V fra Pi pinne 17 (egen 3V3-pinne, ikke delt med OLED)"
+      },
+      "GND": {
+        "gpio": null,
+        "pin": 25,
+        "nett": "GND",
+        "farge": "sort",
+        "beskrivelse": "Jord"
+      },
+      "SDA": {
+        "gpio": 2,
+        "fra": "OLED SDA",
+        "nett": "I²C1 SDA",
+        "farge": "gul",
+        "beskrivelse": "Kjedes fra OLED-ens SDA-pinne (samme buss)"
+      },
+      "SCL": {
+        "gpio": 3,
+        "fra": "OLED SCL",
+        "nett": "I²C1 SCL",
+        "farge": "gul",
+        "beskrivelse": "Kjedes fra OLED-ens SCL-pinne"
+      }
+    }
+  },
+  "potmeter": {
+    "type": "10 kΩ lineært (B10K), 3 pinner",
+    "metode": "auto",
+    "_metode_merknad": "auto = ADS1115 hvis den svarer på 0x48 ved oppstart (mest nøyaktig), ellers RC-tidsmåling på GPIO17 (bare én kondensator og én 1 kΩ-motstand). ads1115 / rc tvinger metoden. Daemonen logger hvilken metode som er aktiv.",
+    "funksjon": "volum",
+    "adc_kanal": 0,
+    "vref_v": 3.3,
+    "pinner": {
+      "1": {
+        "til": "ADS1115 GND",
+        "nett": "GND",
+        "farge": "sort"
+      },
+      "2": {
+        "til": "ADS1115 A0",
+        "nett": "A0",
+        "farge": "bla",
+        "beskrivelse": "glidekontakt (wiper)"
+      },
+      "3": {
+        "til": "ADS1115 VDD",
+        "nett": "3V3",
+        "farge": "rod"
+      }
+    },
+    "poll_hz": 20,
+    "glatting": 0.35,
+    "hysterese": 2,
+    "dodsone_pct": 1.5,
+    "inverter": false,
+    "_merknad": "0 V = volum 0, 3,3 V = volum 100 (med klokka = høyere med pinne 1 på GND). Daemonen setter volum bare når knotten faktisk flyttes (hysterese ±2), så volum fra app/AirPlay overstyres ikke av en knott som står stille. Snur retningen feil: sett inverter=true eller bytt pinne 1 og 3.",
+    "rc": {
+      "_kommentar": "RC-variant UTEN ADS1115: 3V3 → pot pinne 3, glider (pinne 2) → 1 kΩ → node RC, node RC → 220 Ω → GPIO17 (pinne 11; motstanden verner pinnen når kondensatoren tømmes), node RC → kondensator → GND. Pot pinne 1 kobles ikke. Ladetiden til GPIO17 leser høy (~1,3–1,6 V) er proporsjonal med motstanden glider–pinne 3 (+1 kΩ). Median av 5 målinger, ~10 Hz; endepunktene kalibreres selv (vri knotten helt rundt én gang) og lagres i /var/lib/ki-amp/node_pot_rc.json.",
+      "gpio": 17,
+      "pin": 11,
+      "kondensator_f": 1e-06,
+      "_kondensator_merknad": "1 µF anbefalt (keramisk/film). 100 nF–10 µF virker; endre verdien her (påvirker tidsavbrudd og pollesteg, kalibreringen nullstilles). Elektrolytt (f.eks. 10 µF): + til node RC, − til GND.",
+      "seriemotstand_ohm": 1000,
+      "pinnemotstand_ohm": 220,
+      "pot_ohm": 10000,
+      "prover": 5,
+      "poll_hz": 10,
+      "pinner": {
+        "3V3": {
+          "pin": 17,
+          "nett": "3V3",
+          "farge": "rod",
+          "til": "POT pinne 3",
+          "beskrivelse": "3,3 V (samme pinne som ADS1115 VDD i ADS-varianten – bare én av variantene monteres)"
+        },
+        "RC": {
+          "gpio": 17,
+          "pin": 11,
+          "nett": "GPIO17",
+          "farge": "bla",
+          "til": "node RC",
+          "beskrivelse": "node RC: 1 kΩ fra glidekontakten + kondensator +"
+        },
+        "GND": {
+          "pin": 39,
+          "nett": "GND",
+          "farge": "sort",
+          "til": "kondensator −",
+          "beskrivelse": "Jord for kondensatoren"
+        }
+      }
+    }
+  },
+  "knapper": {
+    "type": "12 mm metall-trykknapp (eller 12×12 taktil), momentan NO, med LED-ring 3–6 V",
+    "pull_up": true,
+    "aktiv_lav": true,
+    "bounce_ms": 5,
+    "gnd_pin": 30,
+    "_gnd_merknad": "C-pinnene på alle fire knappene lenkes med 20 mm broer, og én sort ledning går fra RADIO til pinne 30.",
+    "rekkefolge": "fra venstre sett fra brukeren (bruker står på +y-siden; brukers venstre = kassens +x)",
+    "liste": [
+      {
+        "id": "radio",
+        "etikett": "RADIO",
+        "gpio": 23,
+        "pin": 16,
+        "farge": "gronn",
+        "keycode": 377,
+        "key": "KEY_RADIO",
+        "hold_s": 1.0,
+        "kasse_x": 30,
+        "kasse_y": 32.5
+      },
+      {
+        "id": "airbt",
+        "etikett": "AIR / BT",
+        "gpio": 24,
+        "pin": 18,
+        "farge": "gronn",
+        "keycode": 237,
+        "key": "KEY_BLUETOOTH",
+        "hold_s": 2.0,
+        "kasse_x": 10,
+        "kasse_y": 32.5
+      },
+      {
+        "id": "prev",
+        "etikett": "◀◀",
+        "gpio": 25,
+        "pin": 22,
+        "farge": "gronn",
+        "keycode": 165,
+        "key": "KEY_PREVIOUSSONG",
+        "hold_s": 3.0,
+        "kasse_x": -10,
+        "kasse_y": 32.5
+      },
+      {
+        "id": "next",
+        "etikett": "▶▶",
+        "gpio": 7,
+        "pin": 26,
+        "farge": "gronn",
+        "keycode": 163,
+        "key": "KEY_NEXTSONG",
+        "hold_s": 1.0,
+        "kasse_x": -30,
+        "kasse_y": 32.5
+      }
+    ],
+    "hold_begge_omstart": [
+      "prev",
+      "next"
+    ],
+    "hold_begge_s": 3.0,
+    "_hold_merknad": "Ingen encoder lenger: ▶▶ hold 1 s = spill/pause, ◀◀ hold 3 s = innstillinger, ◀◀+▶▶ hold 3 s = omstart, AIR/BT hold 2 s = Blåtann-paring, RADIO trykk = radio/neste favoritt, hold 1 s = spill valgt favoritt."
+  },
+  "leds": {
+    "valgfri": true,
+    "variant": "3-6V",
+    "_variant_merknad": "3–6 V-varianten (innebygd motstand for ~5 V). 12 V-varianten lyser ikke på 3,3 V.",
+    "drift": "direkte",
+    "seriemotstand_ohm_direkte": 330,
+    "_motstand_merknad": "GPIO → 330 Ω → LED+, LED− → GND. ≤ 4 mA per ring ved Vf 2,0 V. BLÅ ringer (Vf ≈ 2,8–3,0 V) får bare ≈ 0,9 mA gjennom 330 Ω på 3,3 V og blir svake/ujevne: bruk 68–100 Ω (≈ 3–4,4 mA ved Vf 3,0 V, maks ≈ 7,4 mA ved Vf 2,8 V med 68 Ω). Hold ≤ 8 mA per pinne. Pi-grense 16 mA per pinne, 50 mA totalt.",
+    "seriemotstand_ohm_bla": 82,
+    "pwm": "lgpio_tx_pwm",
+    "pwm_hz": 1000,
+    "_pwm_merknad": "Maskinvare-PWM0/1 er opptatt av 3,5 mm-lyden. Daemonen bruker gpiozero med LGPIOFactory (lgpio tx_pwm, tidsstyrt i C) på 1 kHz – ingen synlig flimring. Lysstyrken går gjennom gamma 2,2 (innstilling ledLevel 0–100 %).",
+    "aktiv_hoy": true,
+    "gnd_pin": 34,
+    "_gnd_merknad": "LED− på alle fire lenkes med 20 mm broer, én sort ledning fra RADIO til pinne 34.",
+    "pi_grense": {
+      "per_pinne_ma": 16,
+      "totalt_ma": 50
+    },
+    "liste": [
+      {
+        "for": "radio",
+        "gpio": 12,
+        "pin": 32,
+        "farge": "oransje"
+      },
+      {
+        "for": "airbt",
+        "gpio": 16,
+        "pin": 36,
+        "farge": "oransje"
+      },
+      {
+        "for": "prev",
+        "gpio": 20,
+        "pin": 38,
+        "farge": "oransje"
+      },
+      {
+        "for": "next",
+        "gpio": 21,
+        "pin": 40,
+        "farge": "oransje"
+      }
+    ],
+    "_i2s_merknad": "GPIO20/21 er PCM_DIN/DOUT. Skal et I²S-lydkort brukes, må ◀◀/▶▶-ringene flyttes (f.eks. til GPIO5/6, pinne 29/31)."
+  },
+  "gnd_pinner": [
+    6,
+    9,
+    14,
+    20,
+    25,
+    30,
+    34,
+    39
+  ],
+  "3v3_pinner": [
+    1,
+    17
+  ],
+  "5v_pinner": [
+    2,
+    4
+  ],
+  "ledige_gpio_etter_dette": [
+    4,
+    5,
+    6,
+    8,
+    9,
+    10,
+    11,
+    13,
+    22,
+    26,
+    27
+  ],
+  "inngang": {
+    "metode": "gpiozero",
+    "_merknad": "ki_amp_daemon.py (KI_AMP_BOARD=node) leser knappene med gpiozero (lgpio) og potmeteret via ADS1115 (smbus2) eller RC-tidsmåling på GPIO17 (lgpio). Ingen device-tree-knapper (gpio-key) – en GPIO tatt av en overlay gir 'Device or resource busy' i gpiozero."
+  },
+  "config_txt": {
+    "fil": "config/config.txt.node",
+    "pakrevd": [
+      "dtparam=i2c_arm=on",
+      "dtparam=i2c_arm_baudrate=400000",
+      "dtparam=spi=off",
+      "dtparam=audio=on",
+      "gpio=12,16,20,21=op,dl",
+      "gpio=7,23,24,25=ip,pu",
+      "gpio=17=ip,pn"
+    ]
+  },
+  "fargekoder": {
+    "rod": "#c8342b",
+    "sort": "#1b1b1c",
+    "gul": "#e3b23c",
+    "bla": "#2f6fd0",
+    "gronn": "#3a9a4c",
+    "oransje": "#e8742a"
+  },
+  "skjerm_tft": {
+    "_kommentar": "Valgfri 1,8\" ST7735S 128×160 TFT (SPI) i stedet for OLED-en. Brukes med Skjold OS --layout node. Pinnene er valgt så de ikke kolliderer med knapper/LED-ringer/potmeter i rev C. Krever i config.txt: dtparam=spi=on og dtoverlay=spi0-1cs (bare CE0 – GPIO7/CE1 er knappen ▶▶). [bekreft] på maskinvare.",
+    "modul": "1,8\" ST7735S 128×160 RGB TFT, SPI, 8 pinner (GND VCC SCL SDA RES DC CS BL)",
+    "width": 160,
+    "height": 128,
+    "rotate": 2,
+    "bgr": false,
+    "h_offset": 0,
+    "v_offset": 0,
+    "spi_port": 0,
+    "spi_device": 0,
+    "bus_speed_hz": 16000000,
+    "pinner": {
+      "GND": {
+        "gpio": null,
+        "pin": 20,
+        "nett": "GND"
+      },
+      "VCC": {
+        "gpio": null,
+        "pin": 17,
+        "nett": "3V3"
+      },
+      "SCL": {
+        "gpio": 11,
+        "pin": 23,
+        "nett": "SPI0 SCLK"
+      },
+      "SDA": {
+        "gpio": 10,
+        "pin": 19,
+        "nett": "SPI0 MOSI"
+      },
+      "RESET": {
+        "gpio": 6,
+        "pin": 31
+      },
+      "A0": {
+        "gpio": 5,
+        "pin": 29,
+        "nett": "DC"
+      },
+      "CS": {
+        "gpio": 8,
+        "pin": 24,
+        "nett": "SPI0 CE0"
+      },
+      "BL": {
+        "gpio": 13,
+        "pin": 33
+      }
+    },
+    "bakgrunnslys": {
+      "gpio": 13,
+      "pwm_hz": 500,
+      "aktiv_hoy": true,
+      "_merknad": "BL på modulen er aktiv høy. De fleste slike moduler har egen transistor/motstand for lyset; trekker den mer enn ~15 mA rett fra GPIO-en, sett en NPN/MOSFET imellom eller koble BL til 3V3 (alltid på)."
+    }
+  }
+}

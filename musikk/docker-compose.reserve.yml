@@ -1,0 +1,47 @@
+# Skjold Musikk som reserve-server (f.eks. på hytta): Skjold, Navidrome og Cloudflare-tunnelen.
+# Musikken kommer fra Hytte, som speiler musikkmappa hjemme hit.
+#
+#   docker compose -f docker-compose.reserve.yml up -d --build
+#
+# Innstillinger leses fra .env (se docs/reserve-servere.md og deploy/reserve.env.example).
+
+services:
+  klang:
+    build: .
+    image: skjold-klang:latest
+    container_name: skjold-klang
+    hostname: klang
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "4747:4747"
+      - "4748:4748"
+    volumes:
+      - ./data:/data
+    depends_on:
+      - navidrome
+
+  # Navidrome her leser de samme musikkfilene som hjemme. Spillelister og favoritter holdes like av Skjold.
+  navidrome:
+    image: deluan/navidrome:latest
+    container_name: skjold-navidrome
+    restart: unless-stopped
+    environment:
+      - ND_MUSICFOLDER=/music
+      - ND_SCANSCHEDULE=15m
+      - ND_LOGLEVEL=info
+    ports:
+      - "4533:4533"
+    volumes:
+      - ./navidrome:/data
+      - ${MUSIC_DIR:?Sett MUSIC_DIR i .env (mappa Hytte speiler musikken til)}:/music
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: skjold-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:?Sett CLOUDFLARE_TUNNEL_TOKEN i .env}
+    depends_on:
+      - klang

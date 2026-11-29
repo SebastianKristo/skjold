@@ -1,0 +1,14 @@
+# Én kassett per linje: Artist - Album
+# Eget bilde:      Artist - Album | /sti/til/cover.jpg
+# Flere kopier:    Artist - Album | 2
+Linkin Park - From Zero
+Linkin Park - Papercuts
+Linkin Park - The Hunting Party
+Linkin Park - LIVING THINGS
+Linkin Park - Minutes to Midnight
+Linkin Park - Meteora
+Linkin Park - Hybrid Theory
+Jahn Teigen - Klovn Uten Scene
+One Direction - Up All Night
+Adele - 25
+Axwell Λ Ingrosso - More Than You Know

@@ -1,0 +1,492 @@
+import type { StoredLyrics } from './lyrics.js';
+
+export interface PodcastSub { feedUrl: string; title: string; author: string | null; image: string | null; addedAt: string }
+export interface EpisodeProgress { positionSec: number; durationSec?: number; completed: boolean; updatedAt: string }
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import type { SourceConfig, SourceKind } from './types.js';
+
+export interface PlayRow {
+  user_id: number;
+  track_id: string;
+  source_id: string;
+  title: string;
+  artist: string;
+  album: string | null;
+  album_id: string | null;
+  cover_id: string | null;
+  genre: string | null;
+  duration_ms: number | null;
+  played_ms: number;
+  played_at: string;
+}
+
+export interface YubalJobRow {
+  id: string;
+  user_id: number;
+  url: string;
+  title: string | null;
+  artist: string | null;
+  kind: string | null;
+  created_at: string;
+}
+
+export type Role = 'admin' | 'user';
+
+export interface UserRow {
+  id: number;
+  username: string;
+  display_name: string | null;
+  password_hash: string;
+  role: Role;
+  token_version: number;
+  created_at: string;
+  totp_secret: string | null;
+  totp_pending: string | null;
+  totp_last: number;
+  totp_recovery: string | null;
+  avatar: string | null;
+}
+
+export class Db {
+  readonly sql: DatabaseSync;
+
+  constructor(dataDir: string | ':memory:') {
+    const file = dataDir === ':memory:' ? ':memory:' : join(dataDir, 'klang.db');
+    try {
+      this.sql = new DatabaseSync(file);
+    } catch (err) {
+      throw new Error(`Får ikke åpnet databasen ${file}. Sjekk at mappa finnes og at serveren har skrivetilgang. (${(err as Error).message})`);
+    }
+    this.sql.exec(`
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS sources (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        username TEXT,
+        password TEXT,
+        token TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        priority INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS plays (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        track_id TEXT NOT NULL,
+        source_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL,
+        album TEXT,
+        album_id TEXT,
+        cover_id TEXT,
+        genre TEXT,
+        duration_ms INTEGER,
+        played_ms INTEGER NOT NULL,
+        played_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS plays_at ON plays(played_at);
+      CREATE TABLE IF NOT EXISTS yubal_jobs (
+        id TEXT PRIMARY KEY,
+        url TEXT NOT NULL,
+        title TEXT,
+        artist TEXT,
+        kind TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        display_name TEXT,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'user',
+        token_version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS podcast_subs (
+        user_id INTEGER NOT NULL,
+        feed_url TEXT NOT NULL,
+        title TEXT NOT NULL,
+        author TEXT,
+        image TEXT,
+        added_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, feed_url)
+      );
+      CREATE TABLE IF NOT EXISTS podcast_progress (
+        user_id INTEGER NOT NULL,
+        guid TEXT NOT NULL,
+        feed_url TEXT NOT NULL,
+        position_sec REAL NOT NULL,
+        duration_sec REAL,
+        completed INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, guid)
+      );
+      CREATE TABLE IF NOT EXISTS playlist_sync (
+        key TEXT PRIMARY KEY,
+        keys_json TEXT NOT NULL,
+        sources_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS lyrics (
+        key TEXT PRIMARY KEY,
+        lyrics_json TEXT,
+        fetched_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS favorites (
+        user_id INTEGER NOT NULL,
+        track_id TEXT NOT NULL,
+        track_json TEXT NOT NULL,
+        added_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, track_id)
+      );
+      CREATE TABLE IF NOT EXISTS playlist_owners (
+        playlist_id TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS passkeys (
+        id TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        public_key TEXT NOT NULL,
+        counter INTEGER NOT NULL DEFAULT 0,
+        transports TEXT,
+        name TEXT,
+        created_at TEXT NOT NULL,
+        last_used TEXT
+      );
+      CREATE TABLE IF NOT EXISTS pending_adds (
+        playlist_id TEXT NOT NULL,
+        url TEXT NOT NULL,
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL,
+        user_id INTEGER NOT NULL,
+        added_at TEXT NOT NULL,
+        PRIMARY KEY (playlist_id, url)
+      );
+      CREATE TABLE IF NOT EXISTS dislikes (
+        user_id INTEGER NOT NULL,
+        key TEXT NOT NULL,
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL,
+        added_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, key)
+      );
+    `);
+    // Eldre databaser (før flere brukere): legg til user_id. Alt fra før tilhører admin (id 1).
+    for (const table of ['plays', 'yubal_jobs']) {
+      const cols = this.sql.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+      if (!cols.some((c) => c.name === 'user_id')) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1`);
+    }
+    this.sql.exec('CREATE INDEX IF NOT EXISTS plays_user ON plays(user_id, played_at)');
+    // Tofaktor og profilbilde.
+    const ucols = (this.sql.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
+    for (const [col, def] of [['totp_secret', 'TEXT'], ['totp_pending', 'TEXT'], ['totp_last', 'INTEGER NOT NULL DEFAULT 0'], ['totp_recovery', 'TEXT'], ['avatar', 'TEXT']] as const) {
+      if (!ucols.includes(col)) this.sql.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
+    }
+  }
+
+  // ---------- brukere ----------
+  listUsers(): UserRow[] {
+    return this.sql.prepare('SELECT * FROM users ORDER BY id').all() as unknown as UserRow[];
+  }
+
+  getUser(id: number): UserRow | undefined {
+    return this.sql.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
+  }
+
+  getUserByName(username: string): UserRow | undefined {
+    return this.sql.prepare('SELECT * FROM users WHERE username = ?').get(username) as UserRow | undefined;
+  }
+
+  countAdmins(): number {
+    return (this.sql.prepare("SELECT COUNT(*) n FROM users WHERE role = 'admin'").get() as { n: number }).n;
+  }
+
+  createUser(u: { username: string; displayName?: string; passwordHash: string; role: Role }): UserRow {
+    const r = this.sql
+      .prepare('INSERT INTO users(username, display_name, password_hash, role, created_at) VALUES(?, ?, ?, ?, ?)')
+      .run(u.username, u.displayName ?? null, u.passwordHash, u.role, new Date().toISOString());
+    return this.getUser(Number(r.lastInsertRowid))!;
+  }
+
+  updateUser(id: number, patch: { displayName?: string | null; passwordHash?: string; role?: Role; username?: string }): void {
+    const cur = this.getUser(id);
+    if (!cur) return;
+    // Nytt passord eller ny rolle logger ut alle økter for brukeren.
+    const bump = patch.passwordHash !== undefined || (patch.role !== undefined && patch.role !== cur.role);
+    this.sql
+      .prepare('UPDATE users SET username = ?, display_name = ?, password_hash = ?, role = ?, token_version = token_version + ? WHERE id = ?')
+      .run(
+        patch.username ?? cur.username,
+        patch.displayName !== undefined ? patch.displayName : cur.display_name,
+        patch.passwordHash ?? cur.password_hash,
+        patch.role ?? cur.role,
+        bump ? 1 : 0,
+        id,
+      );
+  }
+
+  /** Tofaktor-felter. Slås tofaktor på eller av, logges andre økter ut. */
+  setTotp(id: number, patch: { secret?: string | null; pending?: string | null; last?: number; recovery?: string[] | null }, bump = false): void {
+    const cur = this.getUser(id);
+    if (!cur) return;
+    this.sql
+      .prepare('UPDATE users SET totp_secret = ?, totp_pending = ?, totp_last = ?, totp_recovery = ?, token_version = token_version + ? WHERE id = ?')
+      .run(
+        patch.secret !== undefined ? patch.secret : cur.totp_secret,
+        patch.pending !== undefined ? patch.pending : cur.totp_pending,
+        patch.last ?? cur.totp_last,
+        patch.recovery !== undefined ? (patch.recovery ? JSON.stringify(patch.recovery) : null) : cur.totp_recovery,
+        bump ? 1 : 0,
+        id,
+      );
+  }
+
+  setAvatar(id: number, avatar: string | null): void {
+    this.sql.prepare('UPDATE users SET avatar = ? WHERE id = ?').run(avatar, id);
+  }
+
+  deleteUser(id: number): void {
+    this.sql.prepare('DELETE FROM users WHERE id = ?').run(id);
+    this.sql.prepare('DELETE FROM favorites WHERE user_id = ?').run(id);
+    this.sql.prepare('DELETE FROM plays WHERE user_id = ?').run(id);
+  }
+
+  // ---------- favoritter (per bruker) ----------
+  favoriteIds(userId: number): Set<string> {
+    const rows = this.sql.prepare('SELECT track_id FROM favorites WHERE user_id = ?').all(userId) as { track_id: string }[];
+    return new Set(rows.map((r) => r.track_id));
+  }
+
+  favorites(userId: number): unknown[] {
+    const rows = this.sql.prepare('SELECT track_json FROM favorites WHERE user_id = ? ORDER BY added_at DESC').all(userId) as { track_json: string }[];
+    return rows.map((r) => JSON.parse(r.track_json));
+  }
+
+  setFavorite(userId: number, trackId: string, track: unknown | null): void {
+    if (track) {
+      this.sql
+        .prepare('INSERT INTO favorites(user_id, track_id, track_json, added_at) VALUES(?, ?, ?, ?) ON CONFLICT(user_id, track_id) DO UPDATE SET track_json = excluded.track_json')
+        .run(userId, trackId, JSON.stringify(track), new Date().toISOString());
+    } else {
+      this.sql.prepare('DELETE FROM favorites WHERE user_id = ? AND track_id = ?').run(userId, trackId);
+    }
+  }
+
+  // ---------- avspillinger per artist (artistsiden) ----------
+  /** Hvor mye du har hørt på en artist, og hvor mange ganger hver sang (nøkkel: tittel i små bokstaver). */
+  artistPlays(userId: number, name: string): { plays: number; minutes: number; tracks: Record<string, number> } {
+    const where = 'user_id = ? AND instr(lower(artist), lower(?)) > 0 AND played_ms >= 30000';
+    const tot = this.sql.prepare(`SELECT COUNT(*) n, SUM(played_ms) ms FROM plays WHERE ${where}`).get(userId, name) as { n: number; ms: number | null };
+    const rows = this.sql.prepare(`SELECT lower(title) t, COUNT(*) n FROM plays WHERE ${where} GROUP BY lower(title)`).all(userId, name) as { t: string; n: number }[];
+    return { plays: tot.n, minutes: Math.round((tot.ms ?? 0) / 60000), tracks: Object.fromEntries(rows.map((r) => [r.t, r.n])) };
+  }
+
+  // ---------- podkaster ----------
+  podcastSubs(userId: number): PodcastSub[] {
+    return this.sql.prepare('SELECT feed_url AS feedUrl, title, author, image, added_at AS addedAt FROM podcast_subs WHERE user_id = ? ORDER BY added_at DESC').all(userId) as unknown as PodcastSub[];
+  }
+
+  subscribePodcast(userId: number, s: { feedUrl: string; title: string; author?: string; image?: string }): void {
+    this.sql
+      .prepare('INSERT INTO podcast_subs(user_id, feed_url, title, author, image, added_at) VALUES(?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, feed_url) DO UPDATE SET title = excluded.title, author = excluded.author, image = excluded.image')
+      .run(userId, s.feedUrl, s.title, s.author ?? null, s.image ?? null, new Date().toISOString());
+  }
+
+  unsubscribePodcast(userId: number, feedUrl: string): void {
+    this.sql.prepare('DELETE FROM podcast_subs WHERE user_id = ? AND feed_url = ?').run(userId, feedUrl);
+  }
+
+  podcastProgress(userId: number, feedUrl?: string): Record<string, EpisodeProgress> {
+    const rows = (feedUrl
+      ? this.sql.prepare('SELECT guid, position_sec, duration_sec, completed, updated_at FROM podcast_progress WHERE user_id = ? AND feed_url = ?').all(userId, feedUrl)
+      : this.sql.prepare('SELECT guid, position_sec, duration_sec, completed, updated_at FROM podcast_progress WHERE user_id = ?').all(userId)) as {
+      guid: string; position_sec: number; duration_sec: number | null; completed: number; updated_at: string;
+    }[];
+    return Object.fromEntries(rows.map((r) => [r.guid, { positionSec: r.position_sec, durationSec: r.duration_sec ?? undefined, completed: Boolean(r.completed), updatedAt: r.updated_at }]));
+  }
+
+  savePodcastProgress(userId: number, p: { guid: string; feedUrl: string; positionSec: number; durationSec?: number; completed?: boolean }): void {
+    const completed = p.completed ?? Boolean(p.durationSec && p.positionSec >= p.durationSec - 60);
+    this.sql
+      .prepare(`INSERT INTO podcast_progress(user_id, guid, feed_url, position_sec, duration_sec, completed, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id, guid) DO UPDATE SET position_sec = excluded.position_sec, duration_sec = COALESCE(excluded.duration_sec, duration_sec), completed = excluded.completed, updated_at = excluded.updated_at`)
+      .run(userId, p.guid, p.feedUrl, p.positionSec, p.durationSec ?? null, completed ? 1 : 0, new Date().toISOString());
+  }
+
+  // ---------- synkroniserte spillelister ----------
+  /** Forrige synk: hele lista, og hvilke sanger hver tjeneste hadde etterpå. */
+  getPlaylistSync(key: string): { keys: string[]; perSource: Record<string, string[]> } | null {
+    const r = this.sql.prepare('SELECT keys_json, sources_json FROM playlist_sync WHERE key = ?').get(key) as { keys_json: string; sources_json: string } | undefined;
+    return r ? { keys: JSON.parse(r.keys_json), perSource: JSON.parse(r.sources_json) } : null;
+  }
+
+  savePlaylistSync(key: string, keys: string[], perSource: Record<string, string[]>): void {
+    this.sql
+      .prepare('INSERT INTO playlist_sync(key, keys_json, sources_json, updated_at) VALUES(?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET keys_json = excluded.keys_json, sources_json = excluded.sources_json, updated_at = excluded.updated_at')
+      .run(key, JSON.stringify(keys), JSON.stringify(perSource), new Date().toISOString());
+  }
+
+  // ---------- sangtekster (lagret fra LRCLIB/kildene; null = fant ingen) ----------
+  getLyrics(key: string): { lyrics: StoredLyrics | null; fetchedAt: number } | undefined {
+    const row = this.sql.prepare('SELECT lyrics_json, fetched_at FROM lyrics WHERE key = ?').get(key) as { lyrics_json: string | null; fetched_at: number } | undefined;
+    if (!row) return undefined;
+    return { lyrics: row.lyrics_json ? (JSON.parse(row.lyrics_json) as StoredLyrics) : null, fetchedAt: row.fetched_at };
+  }
+
+  saveLyrics(key: string, lyrics: StoredLyrics | null): void {
+    this.sql
+      .prepare('INSERT INTO lyrics(key, lyrics_json, fetched_at) VALUES(?, ?, ?) ON CONFLICT(key) DO UPDATE SET lyrics_json = excluded.lyrics_json, fetched_at = excluded.fetched_at')
+      .run(key, lyrics ? JSON.stringify(lyrics) : null, Date.now());
+  }
+
+  lyricsStats(): { total: number; found: number; synced: number } {
+    const r = this.sql.prepare(
+      "SELECT COUNT(*) AS total, COUNT(lyrics_json) AS found, SUM(CASE WHEN lyrics_json LIKE '{\"synced\":true%' THEN 1 ELSE 0 END) AS synced FROM lyrics",
+    ).get() as { total: number; found: number; synced: number | null };
+    return { total: r.total, found: r.found, synced: r.synced ?? 0 };
+  }
+
+  // ---------- innstillinger ----------
+  getSetting(key: string): string | undefined {
+    const row = this.sql.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+    return row?.value;
+  }
+
+  setSetting(key: string, value: string): void {
+    this.sql.prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+  }
+
+  /** «Ikke interessert»: sanger brukeren ikke vil se i forslag, mikser og Nytt. */
+  // ---------- passkeys ----------
+  passkeys(userId: number) {
+    return this.sql.prepare('SELECT id, name, created_at, last_used FROM passkeys WHERE user_id = ? ORDER BY created_at').all(userId) as { id: string; name: string | null; created_at: string; last_used: string | null }[];
+  }
+
+  passkey(id: string) {
+    return this.sql.prepare('SELECT * FROM passkeys WHERE id = ?').get(id) as { id: string; user_id: number; public_key: string; counter: number; transports: string | null } | undefined;
+  }
+
+  addPasskey(p: { id: string; userId: number; publicKey: string; counter: number; transports?: string[]; name?: string }) {
+    this.sql.prepare('INSERT OR REPLACE INTO passkeys(id, user_id, public_key, counter, transports, name, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)')
+      .run(p.id, p.userId, p.publicKey, p.counter, JSON.stringify(p.transports ?? []), p.name ?? null, new Date().toISOString());
+  }
+
+  usePasskey(id: string, counter: number) {
+    this.sql.prepare('UPDATE passkeys SET counter = ?, last_used = ? WHERE id = ?').run(counter, new Date().toISOString(), id);
+  }
+
+  removePasskey(userId: number, id: string) {
+    this.sql.prepare('DELETE FROM passkeys WHERE user_id = ? AND id = ?').run(userId, id);
+  }
+
+  /** Sanger fra YouTube Music som skal inn i en spilleliste når Yubal har lastet dem ned. */
+  pendingAdds() {
+    return this.sql.prepare('SELECT playlist_id, url, title, artist, user_id, added_at FROM pending_adds ORDER BY added_at').all() as { playlist_id: string; url: string; title: string; artist: string; user_id: number; added_at: string }[];
+  }
+
+  addPending(p: { playlistId: string; url: string; title: string; artist: string; userId: number }) {
+    this.sql
+      .prepare('INSERT OR REPLACE INTO pending_adds(playlist_id, url, title, artist, user_id, added_at) VALUES(?, ?, ?, ?, ?, ?)')
+      .run(p.playlistId, p.url, p.title, p.artist, p.userId, new Date().toISOString());
+  }
+
+  removePending(playlistId: string, url: string) {
+    this.sql.prepare('DELETE FROM pending_adds WHERE playlist_id = ? AND url = ?').run(playlistId, url);
+  }
+
+  dislikes(userId: number) {
+    return this.sql.prepare('SELECT key, title, artist, added_at FROM dislikes WHERE user_id = ? ORDER BY added_at DESC').all(userId) as { key: string; title: string; artist: string; added_at: string }[];
+  }
+  /** Hvem som eier spillelistene (laget i appen). Lister uten eier (fra før, eller laget i Navidrome) hører til admin. */
+  playlistOwners(): Map<string, number> {
+    const rows = this.sql.prepare('SELECT playlist_id, user_id FROM playlist_owners').all() as { playlist_id: string; user_id: number }[];
+    return new Map(rows.map((r) => [r.playlist_id, r.user_id]));
+  }
+  setPlaylistOwner(playlistId: string, userId: number) {
+    this.sql.prepare('INSERT OR REPLACE INTO playlist_owners(playlist_id, user_id) VALUES(?, ?)').run(playlistId, userId);
+  }
+
+  setDislike(userId: number, key: string, title: string, artist: string, on: boolean) {
+    if (on) this.sql.prepare('INSERT OR REPLACE INTO dislikes(user_id, key, title, artist, added_at) VALUES(?, ?, ?, ?, ?)').run(userId, key, title, artist, new Date().toISOString());
+    else this.sql.prepare('DELETE FROM dislikes WHERE user_id = ? AND key = ?').run(userId, key);
+  }
+
+  /** Hemmeligheten som signerer innloggings-tokenene. Lages første gang. */
+  secret(): string {
+    let s = this.getSetting('secret');
+    if (!s) {
+      s = randomBytes(32).toString('hex');
+      this.setSetting('secret', s);
+    }
+    return s;
+  }
+
+  // ---------- kilder ----------
+  listSources(): SourceConfig[] {
+    const rows = this.sql.prepare('SELECT * FROM sources ORDER BY priority DESC, name').all() as Record<string, unknown>[];
+    return rows.map(rowToSource);
+  }
+
+  getSource(id: string): SourceConfig | undefined {
+    const row = this.sql.prepare('SELECT * FROM sources WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    return row ? rowToSource(row) : undefined;
+  }
+
+  upsertSource(s: SourceConfig): void {
+    this.sql
+      .prepare(
+        `INSERT INTO sources(id, kind, name, url, username, password, token, enabled, priority)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, name=excluded.name, url=excluded.url,
+           username=excluded.username, password=excluded.password, token=excluded.token,
+           enabled=excluded.enabled, priority=excluded.priority`,
+      )
+      .run(s.id, s.kind, s.name, s.url, s.username ?? null, s.password ?? null, s.token ?? null, s.enabled ? 1 : 0, s.priority);
+  }
+
+  deleteSource(id: string): void {
+    this.sql.prepare('DELETE FROM sources WHERE id = ?').run(id);
+  }
+
+  // ---------- avspillinger ----------
+  addPlay(p: PlayRow): void {
+    this.sql
+      .prepare(
+        `INSERT INTO plays(user_id, track_id, source_id, title, artist, album, album_id, cover_id, genre, duration_ms, played_ms, played_at)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(p.user_id, p.track_id, p.source_id, p.title, p.artist, p.album, p.album_id, p.cover_id, p.genre, p.duration_ms, p.played_ms, p.played_at);
+  }
+
+  // ---------- Yubal ----------
+  /** Lenker som allerede er sendt til Yubal (så appen kan vise «I kø» i stedet for nedlastingsknappen). */
+  requestedUrls(): Set<string> {
+    return new Set((this.sql.prepare('SELECT url FROM yubal_jobs').all() as { url: string }[]).map((r) => r.url));
+  }
+
+  addYubalJob(j: YubalJobRow): void {
+    this.sql
+      .prepare('INSERT OR REPLACE INTO yubal_jobs(id, user_id, url, title, artist, kind, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)')
+      .run(j.id, j.user_id, j.url, j.title, j.artist, j.kind, j.created_at);
+  }
+}
+
+function rowToSource(r: Record<string, unknown>): SourceConfig {
+  return {
+    id: String(r.id),
+    kind: String(r.kind) as SourceKind,
+    name: String(r.name),
+    url: String(r.url),
+    username: (r.username as string | null) ?? undefined,
+    password: (r.password as string | null) ?? undefined,
+    token: (r.token as string | null) ?? undefined,
+    enabled: Number(r.enabled) === 1,
+    priority: Number(r.priority),
+  };
+}

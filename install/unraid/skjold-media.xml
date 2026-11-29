@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-media</Name>
+  <Repository>ghcr.io/sebastiankristo/skjold-media-server:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold-media-server/pkgs/container/skjold-media-server</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold</Support>
+  <Project>https://skjold-lab.com/</Project>
+  <Overview>Skjold Media: filmer og serier med appene for iPhone, iPad, Android, TV og nettleser. Første administrator lages i nettleseren, eller med «Sett opp med Skjold» (kode → Skjold Cloud fyller inn innlogging og fjerntilgang). Web og API på port 7979.</Overview>
+  <Category>MediaServer:Video</Category>
+  <WebUI>http://[IP]:[PORT:7979]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-media.png</Icon>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <Config Name="Web-port" Target="7979" Default="7979" Mode="tcp" Description="Porten appene og nettleseren bruker." Type="Port" Display="always" Required="true" Mask="false">7979</Config>
+  <Config Name="Appdata" Target="/config" Default="/mnt/user/appdata/skjold-media" Mode="rw" Description="Database, bilder, trickplay og transkoding. Kan bli flere GB – legg den på cache (SSD)." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold-media</Config>
+  <Config Name="Filmer og serier" Target="/media" Default="/mnt/user/media" Mode="ro" Description="Mappa med undermappene movies og tv. Skrivebeskyttet (rw bare hvis «Tillat sletting av media» skal brukes)." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/media</Config>
+  <Config Name="Unraid-adressen" Target="SKJOLD_LOCAL_URLS" Default="http://192.168.1.10:7979" Mode="" Description="http://&lt;Unraid-IP&gt;:7979 – brukes av Chromecast/AirPlay og Skjold Cloud." Type="Variable" Display="always" Required="false" Mask="false">http://192.168.1.10:7979</Config>
+  <Config Name="Biblioteker" Target="SKJOLD_LIBRARIES" Default="movies:Filmer:/media/movies;shows:Serier:/media/tv" Mode="" Description="Lages ved første start (type:navn:sti; ...)." Type="Variable" Display="advanced" Required="false" Mask="false">movies:Filmer:/media/movies;shows:Serier:/media/tv</Config>
+  <Config Name="Maskinvarekoding" Target="SKJOLD_HWACCEL" Default="" Mode="" Description="vaapi (Intel/AMD) eller qsv – legg også til /dev/dri under. Tomt = programvare." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="GPU (/dev/dri)" Target="/dev/dri" Default="/dev/dri" Mode="" Description="Intel/AMD-grafikk for transkoding. Fjern raden hvis serveren ikke har /dev/dri." Type="Device" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Tidssone" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>

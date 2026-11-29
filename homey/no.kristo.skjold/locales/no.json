@@ -1,0 +1,19 @@
+{
+  "unavailable": "Ingen kontakt med enheten",
+  "pair": {
+    "intro": "Skjold-enheter på nettverket finnes automatisk. Står ikke din i lista, skriv inn IP-adressen (vises i Skjold-appen eller ruteren).",
+    "search": "Søk automatisk",
+    "manual": "Legg til med IP-adresse",
+    "host": "IP-adresse",
+    "port": "Port",
+    "add": "Legg til",
+    "checking": "Kobler til …",
+    "no_host": "Skriv inn IP-adresse",
+    "cannot_connect": "Fikk ikke kontakt",
+    "wrong_product": "Dette er en annen Skjold-modell – legg den til med den driveren"
+  },
+  "kassett": {
+    "none": "Ingen",
+    "offline": "Kassettspilleren har ikke kontakt med Skjold"
+  }
+}

@@ -1,0 +1,305 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Skjold – legg til med IP",
+        "description": "Fant du ikke Skjold S1, Node, Touch eller Core automatisk? Skriv inn IP-adressen (se Skjold-appen eller ruteren). Porten er 8765 hvis du ikke har endret den.",
+        "data": {
+          "host": "IP-adresse",
+          "port": "Port"
+        }
+      },
+      "confirm": {
+        "title": "Legg til {name}?",
+        "description": "Fant {name} på {host}."
+      },
+      "manual": {
+        "title": "Skjold – legg til med IP",
+        "description": "Fant du ikke Skjold S1, Node, Touch eller Core automatisk? Skriv inn IP-adressen (se Skjold-appen eller ruteren). Porten er 8765 hvis du ikke har endret den.",
+        "data": {
+          "host": "IP-adresse",
+          "port": "Port"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Fikk ikke kontakt med Skjold-enheten (sjekk IP og port)."
+    },
+    "abort": {
+      "already_configured": "Enheten er allerede lagt til.",
+      "cannot_connect": "Fikk ikke kontakt med Skjold-enheten (sjekk IP og port)."
+    }
+  },
+  "entity": {
+    "switch": {
+      "power": {
+        "name": "Strøm"
+      },
+      "loudness": {
+        "name": "Loudness"
+      },
+      "voice": {
+        "name": "Talemeldinger"
+      },
+      "auto_input": {
+        "name": "Automatisk kildebytte"
+      },
+      "mix": {
+        "name": "Miks digitale kilder"
+      },
+      "hp_automute": {
+        "name": "Auto-demping ved hodetelefoner"
+      },
+      "night": {
+        "name": "Nattmodus"
+      },
+      "rost_power": {
+        "name": "Strøm"
+      },
+      "rost_synced": {
+        "name": "Spill med rommet"
+      },
+      "kassett_spoler": {
+        "name": "Spoler i vinduet"
+      }
+    },
+    "sensor": {
+      "source": {
+        "name": "Kilde",
+        "state": {
+          "airplay": "AirPlay",
+          "bt": "Bluetooth",
+          "aux": "AUX 1",
+          "usb": "USB",
+          "radio": "Radio",
+          "aux2": "AUX 2",
+          "spotify": "Spotify",
+          "plex": "Plex"
+        }
+      },
+      "title": {
+        "name": "Tittel"
+      },
+      "artist": {
+        "name": "Artist"
+      },
+      "kassett_active": {
+        "name": "Kassett i spilleren"
+      },
+      "kassett_last": {
+        "name": "Sist innsatt"
+      },
+      "hjul_battery": {
+        "name": "Batteri"
+      },
+      "hjul_last": {
+        "name": "Sist brukt"
+      },
+      "kassett_shared_pending": {
+        "name": "Ventende delte kassetter"
+      },
+      "perf_cpu": {
+        "name": "CPU-bruk"
+      },
+      "perf_cpu_temp": {
+        "name": "CPU-temperatur"
+      },
+      "perf_load_1": {
+        "name": "Last (1 min)"
+      },
+      "perf_memory": {
+        "name": "Minnebruk"
+      },
+      "perf_memory_used": {
+        "name": "Minne brukt"
+      },
+      "perf_disk_free": {
+        "name": "Ledig lagring"
+      },
+      "perf_uptime": {
+        "name": "Oppetid"
+      },
+      "kassett_tag": {
+        "name": "Siste brikke"
+      },
+      "stav_battery": {
+        "name": "Batteri"
+      },
+      "stav_key": {
+        "name": "Siste tast"
+      },
+      "stav_last": {
+        "name": "Sist hørt fra"
+      }
+    },
+    "binary_sensor": {
+      "playing": {
+        "name": "Spiller"
+      },
+      "headphones": {
+        "name": "Hodetelefoner"
+      },
+      "overtemp": {
+        "name": "Overtemperatur"
+      },
+      "rost_playing": {
+        "name": "Spiller"
+      },
+      "rost_connected": {
+        "name": "Tilkoblet"
+      },
+      "power_problem": {
+        "name": "Strømproblem"
+      },
+      "kassett_connected": {
+        "name": "Tilkoblet"
+      },
+      "stav_charging": {
+        "name": "Lader"
+      },
+      "stav_connected": {
+        "name": "Tilkoblet"
+      }
+    },
+    "media_player": {
+      "amp": {
+        "name": "Forsterker"
+      }
+    },
+    "button": {
+      "bt_pair": {
+        "name": "Start Bluetooth-parring"
+      },
+      "reboot": {
+        "name": "Start på nytt"
+      },
+      "poweroff": {
+        "name": "Slå av"
+      }
+    },
+    "number": {
+      "loudness_level": {
+        "name": "Loudness-styrke"
+      },
+      "level_airplay": {
+        "name": "Nivå AirPlay"
+      },
+      "level_bt": {
+        "name": "Nivå Bluetooth"
+      },
+      "level_usb": {
+        "name": "Nivå USB"
+      },
+      "level_radio": {
+        "name": "Nivå Radio"
+      },
+      "level_aux": {
+        "name": "Nivå AUX 1"
+      },
+      "level_aux2": {
+        "name": "Nivå AUX 2"
+      },
+      "level_spotify": {
+        "name": "Nivå Spotify"
+      },
+      "level_plex": {
+        "name": "Nivå Plex"
+      },
+      "led_level": {
+        "name": "LED-lysstyrke"
+      },
+      "rost_volume": {
+        "name": "Volum"
+      }
+    },
+    "select": {
+      "preset": {
+        "name": "Radiofavoritt"
+      },
+      "usb_pc": {
+        "name": "USB-switch"
+      },
+      "voice_profile": {
+        "name": "Talestemme"
+      },
+      "bright": {
+        "name": "Skjermlysstyrke",
+        "state": {
+          "auto": "Auto",
+          "high": "Høy",
+          "medium": "Middels",
+          "low": "Lav"
+        }
+      },
+      "led_mode": {
+        "name": "LED-modus",
+        "state": {
+          "press": "Ved trykk",
+          "always": "Alltid",
+          "off": "Av"
+        }
+      },
+      "kassett_play": {
+        "name": "Spill kassett"
+      },
+      "hjul_room": {
+        "name": "Rom"
+      }
+    },
+    "event": {
+      "power_button": {
+        "name": "Power-knapp",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_press": "Ett trykk",
+              "double_press": "Dobbelttrykk",
+              "long_press": "Holdt inne"
+            }
+          }
+        }
+      },
+      "stav_key": {
+        "name": "Tast",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "kort": "Kort trykk",
+              "lang": "Langt trykk",
+              "dobbel": "Dobbelttrykk"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "send_ir": {
+      "name": "Send IR-kode",
+      "description": "Send en IR-kode fra Skjold Dokk eller en Skjold IR-sender.",
+      "fields": {
+        "mal": {
+          "name": "Sender",
+          "description": "Navnet på IR-senderen, «dokk» eller «alle»."
+        },
+        "protokoll": {
+          "name": "Protokoll",
+          "description": "nec, samsung, sony, rc5, lg"
+        },
+        "data": {
+          "name": "Kode (hex)",
+          "description": "F.eks. 00FF02FD"
+        },
+        "bits": {
+          "name": "Bits",
+          "description": "0 = standard"
+        },
+        "entry_id": {
+          "name": "Skjold-enhet",
+          "description": "Valgfritt"
+        }
+      }
+    }
+  }
+}

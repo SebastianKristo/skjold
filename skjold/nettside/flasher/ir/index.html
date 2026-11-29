@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="nb" class="statisk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flash Skjold IR – Skjold Lab</title>
+<meta name="description" content="Installer fastvaren på IR-senderen Skjold IR eller IR-kortet i Skjold Dokk rett fra nettleseren.">
+<link rel="canonical" href="https://skjold-lab.com/flasher/ir/">
+<link rel="alternate" hreflang="nb" href="https://skjold-lab.com/flasher/ir/">
+<link rel="alternate" hreflang="en" href="https://skjold-lab.com/flasher/ir/">
+<link rel="alternate" hreflang="x-default" href="https://skjold-lab.com/flasher/ir/">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="nb_NO">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:site_name" content="Skjold Lab">
+<meta property="og:title" content="Flash Skjold IR – Skjold Lab">
+<meta property="og:description" content="Installer fastvaren på IR-senderen Skjold IR eller IR-kortet i Skjold Dokk rett fra nettleseren.">
+<meta property="og:url" content="https://skjold-lab.com/flasher/ir/">
+<meta property="og:image" content="https://skjold-lab.com/assets/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="icon" href="/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="preload" href="/assets/fonter/sora-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonter/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/skjold.css?v=d50d575e">
+<script src="/assets/skjold.js?v=b4d45b55" defer></script>
+<script type="module" src="/flasher/ewt/install-button.js"></script>
+</head>
+<body>
+<a class="hopp" href="#hoved">Hopp til innholdet</a>
+<header class="nav">
+  <div class="nav-inn">
+    <a class="logo" href="/" aria-label="Skjold Lab – forsiden"><span class="logo-stolper" aria-hidden="true"><i style="height:8px"></i><i style="height:12px"></i><i style="height:16px"></i><i style="height:12px"></i><i style="height:8px"></i></span><span class="logo-ord">SKJOLD<span class="logo-lab">LAB</span></span></a>
+    <nav class="nav-lenker" aria-label="Hovedmeny"><div class="nav-gruppe"><button type="button" class="nav-gruppe-knapp" aria-expanded="false" aria-controls="nav-produkter">Produkter<svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button><div class="nav-under" id="nav-produkter"><a href="/s1/"><b>S1</b><span>Forsterker med skjerm</span></a><a href="/node/"><b>Node</b><span>Strømmer til eget anlegg</span></a><a href="/touch/"><b>Touch</b><span>7″ berøringsskjerm</span></a><a href="/rost/"><b>Røst</b><span>Liten aktiv høyttaler</span></a><a href="/stav/"><b>Stav</b><span>Fjernkontroll med skjerm</span></a><a href="/spole/"><b>Spole</b><span>Kassettspiller uten bånd</span></a><a href="/brage/"><b>Brage</b><span>Smartenheter uten sky</span></a><a href="/sensor/"><b>Sensor</b><span>Romsensor</span></a><a href="/bryter/"><b>Bryter</b><span>Brytere under pulten</span></a><a href="/core/"><b>Core</b><span>Programvaren alene</span></a></div></div><a href="/programvare/">Programvare</a><a href="/smarthjem/">Smarthjem</a><a href="/software/">Software</a><a href="/sammenlign/">Sammenlign</a><a href="/stotte/">Støtte</a><a href="/bruksanvisning/">Bruksanvisning</a><a href="/3d/">3D-filer</a><a href="/om/">Om Skjold Lab</a><a href="mailto:jemtlands@proton.me">Kontakt</a></nav>
+    <div class="spraak" role="group" aria-label="Språk"><a href="/flasher/ir/" lang="nb" hreflang="nb" aria-current="true">NO</a><span aria-hidden="true">|</span><a href="/flasher/ir/" lang="en" hreflang="en">EN</a></div>
+  </div>
+</header>
+<main id="hoved">
+<section class="side-topp"><div class="etikett">SKJOLD IR · DOKK OG IR-SENDER · FASTVARE</div><h1>Installer fastvaren</h1><p style="margin:20px auto 0;max-width:620px;font-size:19px;line-height:1.5;color:var(--demp-l)">Koble kortet (ESP32-C3 SuperMini, eller D1 mini til IR-senderen) til PC-en med USB-kabelen og velg hva det skal være. Wi-Fi settes opp rett etterpå. Det virker i Chrome og Edge på PC og Mac, og i Skjold Flasher.</p>
+<div class="knapper" style="justify-content:center;margin-top:30px;gap:14px;flex-wrap:wrap">
+<esp-web-install-button manifest="/flasher/ir/manifest.json">
+<button slot="activate" class="knapp knapp-m">Installer IR-sender</button>
+<span slot="unsupported">Nettleseren din kan ikke flashe over USB. Bruk Chrome eller Edge på PC eller Mac, eller Skjold Flasher.</span>
+<span slot="not-allowed">Siden må åpnes over https for å flashe.</span>
+</esp-web-install-button>
+<esp-web-install-button manifest="/flasher/ir/dokk-manifest.json">
+<button slot="activate" class="knapp knapp-l">Installer i Skjold Dokk</button>
+<span slot="unsupported">Nettleseren din kan ikke flashe over USB. Bruk Chrome eller Edge på PC eller Mac, eller Skjold Flasher.</span>
+<span slot="not-allowed">Siden må åpnes over https for å flashe.</span>
+</esp-web-install-button>
+</div></section>
+<section class="seksjon hvit"><div class="innhold" style="max-width:760px">
+<h2 class="h2">Slik gjør du</h2>
+<ol style="font-size:17px;line-height:1.7">
+<li>Koble kortet til PC-en med USB-C. Finner ikke PC-en ESP32-C3-kortet: hold <b>BOOT</b> inne mens du setter i kabelen, og slipp.</li>
+<li>Trykk <b>Installer IR-sender</b> (eget kort, f.eks. i stereoskapet) eller <b>Installer i Skjold Dokk</b> (kortet i dokka), velg porten og godkjenn sletting.</li>
+<li>Velg Wi-Fi-nettet ditt og skriv passordet når siden spør.</li>
+<li>IR-senderen heter <b>skap</b> fra start. Vil du ha flere, gi dem hvert sitt navn i ESPHome (<code>ir_navn</code>). Dokka heter alltid <b>dokk</b>.</li>
+<li>På Skjold Stav velger du hvor IR sendes fra: <b>IR for … sendes fra</b> → Dokken, IR-sender eller alle.</li>
+</ol>
+<p style="font-size:15px;color:var(--demp-l)">Fastvaren er ESPHome (<code>esphome/skjold-ir.yaml</code>, <code>skjold-ir-d1mini.yaml</code> og <code>skjold-dokk.yaml</code>). Den tar imot Skjold IR-protokollen fra Staven, Skjold, Home Assistant (<code>skjold.send_ir</code>) og Homey (flytkortet «Send IR-kode»), og kan lære koder med en VS1838B. Filene ligger også på <a href="https://github.com/SebastianKristo/pult-forsterker/releases/latest">GitHub</a>.</p>
+</div></section>
+</main>
+<footer class="bunn"><div class="innhold"><div>Skjold Lab · Designet av Sebastian Kristo Jemtland i Norge</div><div class="kopi">© 2026 Sebastian Kristo Jemtland. Nettsiden, tekstene, bildene, designet og produktene Skjold S1, Skjold Node, Skjold Touch, Skjold Røst, Skjold Stav, Skjold Spole, Skjold Brage, Skjold Sensor og Skjold Bryter er beskyttet av opphavsrett. Programvaren er åpen kildekode (MIT). Kasse, kretskort og design: CC BY-NC-SA 4.0 – bygg selv, men ikke for salg. Kontakt: <a href="mailto:jemtlands@proton.me">jemtlands@proton.me</a> · <a href="/personvern/">Personvern</a></div><div class="mono">skjold-lab.com</div></div></footer>
+</body>
+</html>

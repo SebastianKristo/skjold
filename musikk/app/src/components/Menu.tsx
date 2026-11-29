@@ -1,0 +1,296 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { thud } from '../haptics';
+import { Animated, Easing, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { BlurView } from 'expo-blur';
+import { Glass } from './Glass';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors } from '../theme';
+import { Icon, type IconName } from './Icon';
+import { Cover, T } from './ui';
+
+/**
+ * Handlingsmeny som bunnark, likt på iOS, Android og web. Hentet det beste fra Apple Music, Spotify og
+ * YouTube Music: omslag og tittel øverst, de viktigste valgene som store fliser, resten som liste med
+ * ikoner (med navnet på albumet/artisten under). Glir opp, og sveipes ned for å lukkes.
+ */
+
+export interface MenuAction {
+  text: string;
+  onPress: () => void;
+  destructive?: boolean;
+  icon?: IconName;
+  /** Liten tekst under, f.eks. albumnavnet ved «Gå til album». */
+  detail?: string;
+  /** Uthevet (f.eks. når sovetimeren er på). */
+  active?: boolean;
+  /** Ikke lukk menyen (åpner en ny meny selv). */
+  keepOpen?: boolean;
+}
+
+export interface MenuState {
+  title?: string;
+  subtitle?: string;
+  /** Omslag ved tittelen. */
+  coverId?: string | null;
+  seed?: string;
+  /** Opptil tre store fliser øverst. */
+  quick?: MenuAction[];
+  /** Knapp ved tittelen (f.eks. hjerte for favoritt). */
+  headerAction?: { icon: IconName; label: string; active?: boolean; onPress: () => void };
+  actions: MenuAction[];
+  /** Hvor menyen skal komme fra (der du trykket). Settes automatisk fra siste trykk. */
+  anchor?: { x: number; y: number } | null;
+}
+
+let state: MenuState | null = null;
+
+// Siste trykk i appen (fanges i roten): •••-knappen og «hold inne» åpner menyen der, som i iOS.
+let lastTouch: { x: number; y: number; at: number } | null = null;
+export function noteTouch(x: number, y: number) {
+  lastTouch = { x, y, at: Date.now() };
+}
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+export function showMenu(m: MenuState) {
+  thud();
+  // En undermeny (f.eks. Sovetimer) åpnes der den forrige menyen var.
+  const recent = lastTouch && Date.now() - lastTouch.at < 1500 ? { x: lastTouch.x, y: lastTouch.y } : null;
+  state = { ...m, anchor: m.anchor !== undefined ? m.anchor : state?.anchor ?? recent };
+  emit();
+}
+
+function close() {
+  state = null;
+  emit();
+}
+
+// Flere verter: én i roten og én i hver modal skjerm (spilleren). iOS kan bare vise en Modal fra den
+// øverste skjermen, så bare den sist monterte verten viser menyen.
+let hosts: number[] = [];
+let nextHost = 1;
+
+export function MenuHost() {
+  const [id] = useState(() => nextHost++);
+  useEffect(() => {
+    hosts = [...hosts, id];
+    emit();
+    return () => {
+      hosts = hosts.filter((h) => h !== id);
+      emit();
+    };
+  }, [id]);
+  const m = useSyncExternalStore(
+    (fn) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    () => (hosts[hosts.length - 1] === id ? state : null),
+    () => (hosts[hosts.length - 1] === id ? state : null),
+  );
+  // Behold innholdet mens arket glir ut.
+  const [shown, setShown] = useState<MenuState | null>(null);
+  const insets = useSafeAreaInsets();
+  const { height, width } = useWindowDimensions();
+  const [cardH, setCardH] = useState(0);
+  const slide = useRef(new Animated.Value(0)).current; // 0 = skjult, 1 = oppe
+  const drag = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (m) {
+      setShown(m);
+      drag.setValue(0);
+      Animated.spring(slide, { toValue: 1, useNativeDriver: true, damping: 22, stiffness: 220, mass: 0.9 }).start();
+    } else if (shown) {
+      Animated.timing(slide, { toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => setShown(null));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [m]);
+
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_e, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderMove: (_e, g) => drag.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_e, g) => {
+        if (g.dy > 110 || g.vy > 1) close();
+        else Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start();
+      },
+    }),
+  ).current;
+
+  const run = (a: MenuAction) => {
+    if (!a.keepOpen) close();
+    // La arket gli ned før handlingen (navigering, deling) starter.
+    setTimeout(a.onPress, a.keepOpen ? 0 : 120);
+  };
+
+  const translateY = Animated.add(slide.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }), drag);
+
+  // iPhone og iPad: Apple Music-menyen — et flytende glasskort med de viktigste valgene som ikoner øverst
+  // og resten som rader med skillelinjer, som spretter fram i stedet for å gli opp.
+  // Sangmenyer (med store fliser) vises som et ark nederst, som i YouTube Music. Andre menyer: lite glasskort ved trykket.
+  if (Platform.OS === 'ios' && !shown?.quick?.length) {
+    const tops: MenuAction[] = [
+      ...(shown?.headerAction ? [{ text: shown.headerAction.active ? 'Favoritt' : 'Favoritt', icon: shown.headerAction.icon, active: shown.headerAction.active, onPress: shown.headerAction.onPress }] : []),
+      ...(shown?.quick ?? []),
+    ].slice(0, 4);
+    // Plassering: ved trykket (under eller over, holdt innenfor skjermen), ellers midt på.
+    const W = Math.min(320, width - 24);
+    const a = shown?.anchor;
+    let pos: { left: number; top: number; origin: string } | null = null;
+    if (a && cardH) {
+      const left = Math.max(12, Math.min(width - W - 12, a.x > width / 2 ? a.x - W + 28 : a.x - 28));
+      const room = height - insets.bottom - 12;
+      const below = a.y + 14 + cardH <= room;
+      const top = below ? a.y + 14 : Math.max(insets.top + 12, Math.min(a.y - 14 - cardH, room - cardH));
+      pos = { left, top, origin: `${Math.round(a.x - left)}px ${below ? 0 : Math.round(cardH)}px` };
+    }
+    const ready = !a || Boolean(pos);
+    return (
+      <Modal visible={Boolean(shown)} transparent animationType="none" onRequestClose={close}>
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: slide }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Lukk meny">
+            <BlurView intensity={18} tint="dark" style={StyleSheet.absoluteFill} />
+          </Pressable>
+        </Animated.View>
+        <View style={[s.wrap, { justifyContent: 'center', paddingBottom: insets.bottom }]} pointerEvents="box-none">
+          <Animated.View
+            onLayout={(e) => { const h = e.nativeEvent.layout.height; if (Math.abs(h - cardH) > 1) setCardH(h); }}
+            style={[
+              { opacity: ready ? slide : 0, transform: [{ scale: slide.interpolate({ inputRange: [0, 1], outputRange: [a ? 0.4 : 0.85, 1] }) }] },
+              pos ? { position: 'absolute', left: pos.left, top: pos.top, transformOrigin: pos.origin } : a ? { position: 'absolute', left: 0, top: 0 } : null,
+            ]}
+          >
+            <Glass radius={30} tint="rgba(70,66,76,0.35)" style={[s.card, { width: W, maxHeight: height - insets.top - insets.bottom - 60 }]}>
+              {/* Frostet bakgrunn, så det bak aldri skinner gjennom (glasset alene er for klart over lyse omslag). */}
+              <BlurView pointerEvents="none" intensity={80} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(36,33,42,0.62)' }]} />
+              {shown?.title ? (
+                <View style={s.cardHead}>
+                  {shown.coverId !== undefined ? <Cover coverId={shown.coverId} seed={shown.seed ?? shown.title} size={40} rounded={6} /> : null}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <T weight="bold" size={15} numberOfLines={1}>{shown.title}</T>
+                    {shown.subtitle ? <T size={12} color="rgba(255,255,255,0.6)" numberOfLines={1}>{shown.subtitle}</T> : null}
+                  </View>
+                </View>
+              ) : null}
+              {tops.length ? (
+                <View style={[s.topRow, s.sep]}>
+                  {tops.map((a) => (
+                    <Pressable key={a.text} onPress={() => run(a)} style={({ pressed }) => [s.topBtn, pressed && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel={a.text}>
+                      {a.icon ? <Icon name={a.icon} size={24} color={a.active ? colors.accent : colors.text} strokeWidth={2.2} /> : null}
+                      <T size={13} weight="semibold" numberOfLines={1} color={a.active ? colors.accent : colors.text}>{a.text}</T>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+              <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={{ flexGrow: 0 }}>
+                {shown?.actions.map((a, i) => (
+                  <Pressable key={a.text} onPress={() => run(a)} style={({ pressed }) => [s.cardItem, i > 0 && s.sep, pressed && { backgroundColor: 'rgba(255,255,255,0.08)' }]} accessibilityRole="button">
+                    {a.icon ? <View style={{ width: 28, alignItems: 'center' }}><Icon name={a.icon} size={21} color={a.destructive ? colors.danger : a.active ? colors.accent : colors.text} /></View> : null}
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <T size={17} color={a.destructive ? colors.danger : a.active ? colors.accent : colors.text} numberOfLines={1}>{a.text}</T>
+                      {a.detail ? <T size={12} color="rgba(255,255,255,0.55)" numberOfLines={1}>{a.detail}</T> : null}
+                    </View>
+                    {a.keepOpen ? <Icon name="chevronRight" size={16} color="rgba(255,255,255,0.6)" /> : null}
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </Glass>
+          </Animated.View>
+        </View>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal visible={Boolean(shown)} transparent animationType="none" onRequestClose={close}>
+      <Animated.View style={[StyleSheet.absoluteFill, s.backdrop, { opacity: slide }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Lukk meny" />
+      </Animated.View>
+      <View style={s.wrap} pointerEvents="box-none">
+        <Animated.View
+          style={[
+            s.sheet,
+            { paddingBottom: 10 + insets.bottom, maxHeight: height - insets.top - 40, transform: [{ translateY }] },
+            // iPhone/iPad: flytende, frostet ark med runde hjørner hele veien rundt.
+            FLOAT && { width: undefined, alignSelf: 'stretch', marginHorizontal: 8, marginBottom: Math.max(8, insets.bottom - 18), paddingBottom: 14, borderRadius: 34, overflow: 'hidden', backgroundColor: 'transparent' },
+          ]}
+        >
+          {FLOAT ? <BlurView pointerEvents="none" intensity={90} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(30,27,36,0.72)' }]} /> : null}
+          <View {...pan.panHandlers}>
+            <View style={s.grab} />
+            {shown?.title ? (
+              <View style={s.head}>
+                {shown.coverId !== undefined ? <Cover coverId={shown.coverId} seed={shown.seed ?? shown.title} size={52} rounded={8} /> : null}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <T weight="extrabold" size={17} numberOfLines={1}>{shown.title}</T>
+                  {shown.subtitle ? <T size={13} color={colors.textDim} numberOfLines={2}>{shown.subtitle}</T> : null}
+                </View>
+                {shown.headerAction ? (
+                  <Pressable onPress={shown.headerAction.onPress} hitSlop={8} style={s.headBtn} accessibilityRole="button" accessibilityLabel={shown.headerAction.label}>
+                    <Icon name={shown.headerAction.icon} size={22} color={shown.headerAction.active ? colors.accent : colors.text} strokeWidth={2.2} />
+                  </Pressable>
+                ) : null}
+                <Pressable onPress={close} hitSlop={8} style={s.headBtn} accessibilityRole="button" accessibilityLabel="Lukk">
+                  <Icon name="close" size={20} color={colors.textDim} />
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+          <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
+            {shown?.quick?.length ? (
+              <View style={s.quick}>
+                {/* Som YouTube Music: en rund firkant med ikonet, og teksten under. */}
+                {shown.quick.map((a) => (
+                  <Pressable key={a.text} onPress={() => run(a)} style={({ pressed }) => [{ flex: 1, alignItems: 'center', gap: 8 }, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={a.text}>
+                    <View style={s.tile}>{a.icon ? <Icon name={a.icon} size={26} color={a.active ? colors.accent : colors.text} /> : null}</View>
+                    <T size={14} weight="bold" numberOfLines={2} style={{ textAlign: 'center' }}>{a.text}</T>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            {shown?.actions.map((a) => (
+              <Pressable key={a.text} accessibilityRole="button" style={({ pressed }) => [s.item, pressed && { backgroundColor: 'rgba(255,255,255,0.05)' }]} onPress={() => run(a)}>
+                {a.icon ? (
+                  <View style={s.itemIcon}><Icon name={a.icon} size={22} color={a.destructive ? colors.danger : a.active ? colors.accent : colors.text} /></View>
+                ) : null}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <T size={16} weight="semibold" color={a.destructive ? colors.danger : a.active ? colors.accent : colors.text}>{a.text}</T>
+                  {a.detail ? <T size={13} color={colors.textDim} numberOfLines={1}>{a.detail}</T> : null}
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+}
+
+const FLOAT = Platform.OS === 'ios';
+
+const s = StyleSheet.create({
+  backdrop: { backgroundColor: 'rgba(0,0,0,.55)' },
+  card: { width: 320, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.16)', overflow: 'hidden' },
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12 },
+  topRow: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 14, paddingHorizontal: 8 },
+  topBtn: { flex: 1, alignItems: 'center', gap: 6 },
+  sep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.16)' },
+  cardItem: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 20, paddingVertical: 8 },
+  wrap: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
+  sheet: {
+    width: '100%', maxWidth: 520, backgroundColor: '#1C1724', borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.08)',
+    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: -6 },
+  },
+  grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', marginTop: 8, marginBottom: 6 },
+  head: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 6, paddingBottom: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.1)',
+  },
+  headBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)' },
+  quick: { flexDirection: 'row', gap: 14, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12 },
+  tile: { alignSelf: 'stretch', height: 64, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.09)', alignItems: 'center', justifyContent: 'center' },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 20, minHeight: 56, paddingHorizontal: 22, paddingVertical: 8 },
+  itemIcon: { width: 26, alignItems: 'center' },
+});

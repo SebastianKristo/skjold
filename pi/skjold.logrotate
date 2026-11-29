@@ -1,0 +1,10 @@
+# /etc/logrotate.d/skjold – installeres av pi/update.sh. CamillaDSP skriver til egen fil (-o i camilladsp.service),
+# som ellers vokser uten grense (f.eks. med mange «buffer underrun» på en PC/Proxmox-LXC).
+/var/log/camilladsp.log {
+  size 2M
+  rotate 2
+  compress
+  missingok
+  notifempty
+  copytruncate
+}

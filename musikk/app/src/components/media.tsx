@@ -1,0 +1,256 @@
+import { toast } from '../toast';
+import { success } from '../haptics';
+import { dismissTrack } from '../dismissed';
+import { Dismissable } from './Dismissable';
+import { shareItem } from '../share';
+import { go } from '../nav';
+import { artistPath } from '../podcast';
+import { openAddToPlaylist } from '../addToPlaylist';
+import { useState } from 'react';
+import { Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { api } from '../api';
+import { OFFLINE_SUPPORTED, offline } from '../offline';
+import { DownloadedMark } from './OfflineButton';
+import { player, useCurrentId } from '../player';
+import { colors } from '../theme';
+import type { Album, Playlist, Track } from '../types';
+import { formatDuration } from '../hooks';
+import { Icon } from './Icon';
+import { showMenu, type MenuAction } from './Menu';
+import { Cover, Row, SourceBadge, T, noteScroll, TapPressable } from './ui';
+
+export function AlbumCard({ album, size = 140, onOpen }: { album: Album; size?: number; onOpen?: () => void }) {
+  const [hover, setHover] = useState(false);
+  const playAlbum = () => api.album(album.id).then((a) => { if (a.tracks.length) player.playList(a.tracks, 0); }).catch(() => undefined);
+  return (
+    <TapPressable
+      onPress={() => (onOpen?.(), go(`/album/${encodeURIComponent(album.id)}`))}
+      onHoverIn={() => setHover(true)}
+      onHoverOut={() => setHover(false)}
+      accessibilityRole="button"
+      accessibilityLabel={`${album.title} av ${album.artist}`}
+      style={{ width: size }}
+    >
+      <View>
+        <Cover coverId={album.coverId} seed={album.id} size={size} rounded={12} />
+        {album.sourceId ? (
+          <View style={{ position: 'absolute', top: 8, left: 8 }}>
+            <SourceBadge sourceId={album.sourceId} />
+          </View>
+        ) : null}
+        {hover ? (
+          <Pressable onPress={playAlbum} style={styles.hoverPlay} accessibilityRole="button" accessibilityLabel={`Spill ${album.title}`}>
+            <Icon name="play" size={22} color={colors.bgDeep} />
+          </Pressable>
+        ) : null}
+      </View>
+      <T weight="semibold" size={14} numberOfLines={1} style={{ marginTop: 8 }}>{album.title}</T>
+      <T size={12} color={colors.textDim} numberOfLines={1}>{album.artist}</T>
+    </TapPressable>
+  );
+}
+
+export function AlbumRow({ albums, size = 140 }: { albums: Album[]; size?: number }) {
+  return (
+    <ScrollView onScroll={noteScroll} scrollEventThrottle={50} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 14 }}>
+      {albums.map((a) => (
+        <AlbumCard key={a.id} album={a} size={size} />
+      ))}
+    </ScrollView>
+  );
+}
+
+export function PlaylistRow({ playlist }: { playlist: Playlist }) {
+  return (
+    <Row onPress={() => go(`/playlist/${encodeURIComponent(playlist.id)}`)} accessibilityRole="button">
+      <Cover coverId={playlist.coverId} seed={playlist.id} size={56} rounded={10} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T weight="semibold" numberOfLines={1}>{playlist.name}</T>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <T size={13} color={colors.textDim} numberOfLines={1}>
+            {playlist.smart ? 'Smart spilleliste' : 'Spilleliste'}
+            {playlist.trackCount ? ` · ${playlist.trackCount} sanger` : ''}
+          </T>
+          <SourceBadge sourceId={playlist.sourceId} />
+        </View>
+      </View>
+    </Row>
+  );
+}
+
+/** Avkrysning i en sanglinje (web: vises når musa er over, som i YouTube Music). */
+export interface RowSelect { checked: boolean; /** Noe er valgt: hele linja huker av/på, og boksene vises hele tiden. */ active: boolean; onToggle: () => void }
+
+type TrackRowProps = { track: Track; onPress: () => void; showCover?: boolean; index?: number; select?: RowSelect; /** Erstatter sangmenyen ved langt trykk (f.eks. start valg i en spilleliste). */ onLongPress?: () => void };
+
+export function TrackRow(p: TrackRowProps) {
+  return <Dismissable track={p.track}><TrackRowInner {...p} /></Dismissable>;
+}
+
+function TrackRowInner({ track, onPress, showCover = true, index, select, onLongPress }: TrackRowProps) {
+  const current = useCurrentId() === track.id;
+  const [hover, setHover] = useState(false);
+  const showBox = Boolean(select && (hover || select.active || select.checked));
+  return (
+    <Row
+      onPress={select?.active ? select.onToggle : onPress}
+      {...menuProps(track)}
+      {...(onLongPress ? { onLongPress } : null)}
+      onHoverIn={() => setHover(true)}
+      onHoverOut={() => setHover(false)}
+      accessibilityRole="button"
+      accessibilityLabel={`Spill ${track.title}`}
+      style={[{ minHeight: 62 }, select?.checked && { backgroundColor: 'rgba(255,255,255,0.06)' }]}
+    >
+      {showCover ? (
+        <Cover coverId={track.coverId} seed={track.albumId ?? track.id} size={48} rounded={8} />
+      ) : (
+        <T size={14} color={current ? colors.accent : colors.textFaint} style={{ width: 24, textAlign: 'right' }}>{index ?? track.track ?? ''}</T>
+      )}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T weight="semibold" numberOfLines={1} color={current ? colors.accent : colors.text}>{track.title}</T>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <DownloadedMark trackId={track.id} />
+          {track.quality?.lossless ? <T size={10} weight="bold" color={colors.gold}>FLAC</T> : null}
+          <T size={13} color={colors.textDim} numberOfLines={1} style={{ flexShrink: 1 }}>{track.artist}</T>
+          <SourceBadge sourceId={track.sourceId} />
+        </View>
+      </View>
+      {showBox ? (
+        <View
+          // Web: klikket fanges her og stoppes, så linja ikke spiller sangen i stedet.
+          {...({
+            onClick: (e: { stopPropagation: () => void }) => { e.stopPropagation(); select!.onToggle(); },
+            onPointerDown: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+          } as object)}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: select!.checked }}
+          accessibilityLabel={`Velg ${track.title}`}
+          style={[mstyles.box, select!.checked && mstyles.boxOn, { cursor: 'pointer' } as object]}
+        >
+          {select!.checked ? <Icon name="check" size={14} color={colors.bgDeep} strokeWidth={3.2} /> : null}
+        </View>
+      ) : (
+        <T size={12} color={colors.textFaint} style={{ minWidth: 34, textAlign: 'right' }}>{formatDuration(track.durationMs)}</T>
+      )}
+      <Pressable onPress={() => trackMenu(track)} accessibilityRole="button" accessibilityLabel={`Valg for ${track.title}`} hitSlop={8} style={{ padding: 6 }}>
+        <Icon name="more" size={20} color={colors.textDim} />
+      </Pressable>
+    </Row>
+  );
+}
+
+/** Sovetimeren: valgene, og hva som står i menyen når den er på. */
+export function sleepMenu() {
+  const cur = player.state.sleepAt;
+  const set = (v: number | 'track' | null) => () => player.setSleepTimer(v);
+  showMenu({
+    title: 'Sovetimer',
+    subtitle: cur ? 'Musikken stopper av seg selv' : 'Stopp musikken etter en stund',
+    actions: [
+      ...[15, 30, 45, 60, 90].map((m) => ({ text: m < 60 ? `${m} minutter` : m === 60 ? '1 time' : '1,5 time', icon: 'moon' as const, onPress: set(m) })),
+      { text: 'Slutten av sangen', icon: 'next' as const, onPress: set('track') },
+      ...(cur ? [{ text: 'Slå av sovetimer', icon: 'close' as const, destructive: true, onPress: set(null) }] : []),
+    ],
+  });
+}
+
+function sleepDetail() {
+  const at = player.state.sleepAt;
+  if (at === 'track') return 'Stopper etter denne sangen';
+  if (typeof at === 'number') return `${Math.max(1, Math.round((at - Date.now()) / 60000))} min igjen`;
+  return undefined;
+}
+
+/** Start miks: sangen, så sanger som ligner (fra kilden, ellers samme artist og sjanger). */
+async function startMix(t: Track) {
+  const r = await api.mix(t).catch(() => ({ tracks: [] as Track[] }));
+  player.playList([t, ...r.tracks], 0);
+}
+
+/** Hold inne (telefon/iPad) eller høyreklikk (web/Mac) for sangmenyen. */
+export function menuProps(t: Track) {
+  return {
+    onLongPress: () => trackMenu(t),
+    ...(Platform.OS === 'web' ? { onContextMenu: (e: { preventDefault: () => void }) => { e.preventDefault(); trackMenu(t); } } : {}),
+  } as { onLongPress: () => void };
+}
+
+/** Handlingsmeny for en sang: fliser for det vanligste, liste for resten (Apple Music × Spotify × YT Music). */
+export function trackMenu(t: Track, opts: { beforeNavigate?: () => void } = {}) {
+  const nav = (path: string) => { opts.beforeNavigate?.(); setTimeout(() => go(path), opts.beforeNavigate ? 350 : 0); };
+  const podcast = Boolean(t.podcast);
+  const share = () => shareItem(t.podcast ? { kind: 'episode', title: t.title, artist: t.artist, image: t.coverId } : { kind: 'track', title: t.title, artist: t.artist, coverId: t.coverId });
+  const quick: MenuAction[] = [
+    { text: 'Spill neste', icon: 'playNext', onPress: () => player.playNext(t) },
+    podcast
+      ? { text: 'Legg i kø', icon: 'queue', onPress: () => player.addToQueue(t) }
+      : { text: 'Legg i spilleliste', icon: 'plusCircle', onPress: () => openAddToPlaylist(t) },
+    { text: 'Del', icon: 'share', onPress: share },
+  ];
+  const actions: MenuAction[] = [];
+  if (!podcast) {
+    actions.push({ text: 'Legg i kø', icon: 'queue', onPress: () => player.addToQueue(t) });
+    actions.push({ text: 'Start miks', icon: 'radio', detail: 'Sanger som ligner', onPress: () => void startMix(t) });
+  }
+  if (OFFLINE_SUPPORTED) {
+    const st = offline.trackStatus(t.id);
+    actions.push(
+      st === 'done'
+        ? { text: 'Fjern nedlasting', icon: 'trash', onPress: () => offline.removeTrack(t.id) }
+        : { text: st === 'downloading' ? 'Laster ned …' : 'Last ned', icon: 'download', onPress: () => offline.saveTracks([t]) },
+    );
+  }
+  if (t.albumId) actions.push({ text: 'Gå til album', icon: 'disc', detail: t.album, onPress: () => nav(`/album/${encodeURIComponent(t.albumId!)}`) });
+  if (t.podcast) actions.push({ text: 'Gå til podkasten', icon: 'mic', detail: t.artist, onPress: () => nav(artistPath(t)!) });
+  else if (t.artistId) actions.push({ text: 'Gå til artist', icon: 'person', detail: t.artist, onPress: () => nav(`/artist/${encodeURIComponent(t.artistId!)}`) });
+  if (!podcast) {
+    actions.push({
+      text: 'Ikke interessert', icon: 'close', detail: 'Ikke foreslå denne sangen',
+      onPress: () => {
+        dismissTrack(t);
+        api.dislike(t).then(() => toast('Ok, vi foreslår ikke denne sangen igjen')).catch((e: Error) => toast(e.message));
+        // Spilles den nå (f.eks. i en miks): hopp videre.
+        if (player.state.queue[player.state.index]?.id === t.id) player.next();
+      },
+    });
+  }
+  const sleep = sleepDetail();
+  actions.push({ text: 'Sovetimer', icon: 'moon', detail: sleep, active: Boolean(sleep), keepOpen: true, onPress: sleepMenu });
+
+  showMenu({
+    title: t.title,
+    subtitle: [t.artist, t.album].filter(Boolean).join(' · '),
+    coverId: t.coverId ?? null,
+    seed: t.albumId ?? t.id,
+    headerAction: podcast
+      ? undefined
+      : {
+          icon: 'star',
+          label: t.starred ? 'Fjern fra favoritter' : 'Legg til i favoritter',
+          active: t.starred,
+          onPress: () => {
+            const on = !t.starred;
+            success();
+            api.star(t, on).then(() => player.setStarred(t.id, on)).catch(() => undefined);
+            t.starred = on;
+            trackMenu(t, opts); // oppdater stjerna i menyen
+          },
+        },
+    quick,
+    actions,
+  });
+}
+
+const styles = StyleSheet.create({
+  hoverPlay: {
+    position: 'absolute', right: 8, bottom: 8, width: 44, height: 44, borderRadius: 22, backgroundColor: colors.accent,
+    alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 8,
+  },
+});
+
+const mstyles = StyleSheet.create({
+  box: { width: 22, height: 22, marginHorizontal: 6, borderRadius: 4, borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)', alignItems: 'center', justifyContent: 'center' },
+  boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+});

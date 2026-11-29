@@ -1,0 +1,155 @@
+#
+# Skjermbilder av den native iOS-appen (SwiftUI, skjold/ios) i App Store-størrelsene, fra simulatorene:
+#   iphone/  iPhone 6,9″ (Pro Max, 1320 × 2868)
+#   ipad/    iPad 13″ (iPad Pro 13-inch, 2064 × 2752)
+#   watch/   Apple Watch (Ultra, 422 × 514 / 410 × 502)
+# Appen startes mot en falsk Skjold-enhet (skjold/ios/ci/mock_skjold.py) med oppstartsargumentene -SkjoldDemoTab,
+# -SkjoldDemoFull og -SkjoldDemoSub (se AppModel.swift). Bildene lagres som JPEG uten gjennomsiktighet (App Store
+# godtar ikke alfakanal), lastes opp som artifact «ios-skjermbilder» og legges på grenen «skjermbilder/ios».
+#
+name: iOS-skjermbilder
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  skjermbilder:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Velg nyeste Xcode (som release-jobben)
+        run: |
+          X="$(ls -d /Applications/Xcode*.app | sort -V | tail -n1)"; echo "Bruker $X"
+          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
+      - name: Lag Xcode-prosjekt (XcodeGen)
+        working-directory: skjold/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec ci-project.yml
+      - name: Lag simulatorene
+        id: sim
+        run: |
+          # nyeste kjøretid for iOS og watchOS, og nyeste enhetstype som passer (f.eks. iPhone 17 Pro Max)
+          lag() {  # $1 = plattform (iOS/watchOS), $2 = regex for enhetsnavnet, $3 = navn på simulatoren
+            python3 - "$1" "$2" > /tmp/valg.txt <<'PY'
+          import json, re, subprocess, sys
+          plattform, monster = sys.argv[1], sys.argv[2]
+          rt = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "-j"]))["runtimes"]
+          rt = [r for r in rt if r.get("isAvailable") and r["platform"] == plattform]
+          rt.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
+          r = rt[-1]
+          typer = [t for t in r.get("supportedDeviceTypes", []) if re.search(monster, t["name"])]
+          def nokkel(t):
+              tall = [int(x) for x in re.findall(r"\d+", t["name"])]
+              return tall
+          typer.sort(key=nokkel)
+          t = typer[-1]
+          print(t["identifier"]); print(r["identifier"]); print(t["name"] + " / " + r["name"], file=sys.stderr)
+          PY
+            TYPE=$(sed -n 1p /tmp/valg.txt); RT=$(sed -n 2p /tmp/valg.txt)
+            xcrun simctl create "$3" "$TYPE" "$RT"
+          }
+          IPHONE=$(lag iOS '^iPhone \d+ Pro Max$' skjold-iphone)
+          IPAD=$(lag iOS '^iPad Pro 13-inch' skjold-ipad)
+          WATCH=$(lag watchOS '^Apple Watch Ultra' skjold-watch)
+          echo "iphone=$IPHONE" >> "$GITHUB_OUTPUT"
+          echo "ipad=$IPAD" >> "$GITHUB_OUTPUT"
+          echo "watch=$WATCH" >> "$GITHUB_OUTPUT"
+          for u in "$IPHONE" "$IPAD" "$WATCH"; do xcrun simctl boot "$u" || true; done
+          for u in "$IPHONE" "$IPAD" "$WATCH"; do xcrun simctl bootstatus "$u" -b; done
+      - name: Bygg iOS-appen for simulatoren
+        working-directory: skjold/ios
+        run: |
+          set -o pipefail
+          xcodebuild -project SkjoldCI.xcodeproj -scheme Skjold -configuration Debug -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build 2>&1 | tail -n 60
+      - name: Bygg klokkeappen for simulatoren
+        continue-on-error: true
+        working-directory: skjold/ios
+        run: |
+          set -o pipefail
+          xcodebuild -project SkjoldCI.xcodeproj -scheme SkjoldWatch -configuration Debug -sdk watchsimulator \
+            -destination "generic/platform=watchOS Simulator" -derivedDataPath build-watch \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build 2>&1 | tail -n 60
+      - name: Start falsk Skjold
+        run: |
+          nohup python3 skjold/ios/ci/mock_skjold.py 8765 > mock.log 2>&1 &
+          for i in $(seq 1 20); do curl -sf localhost:8765/api/status >/dev/null && break; sleep 1; done
+          curl -s localhost:8765/api/status | head -c 200; echo
+      - name: Ta skjermbilder
+        timeout-minutes: 40
+        continue-on-error: true
+        env:
+          IPHONE: ${{ steps.sim.outputs.iphone }}
+          IPAD: ${{ steps.sim.outputs.ipad }}
+          WATCH: ${{ steps.sim.outputs.watch }}
+        run: |
+          APP=$(ls -d skjold/ios/build/Build/Products/Debug-iphonesimulator/Skjold.app)
+          WAPP=$(find skjold/ios/build-watch -type d -name SkjoldWatch.app -path "*watchsimulator*" 2>/dev/null | head -n1)
+          BID=no.kristo.skjold
+          WBID=no.kristo.skjold.watchkitapp
+          # simctl kan henge (særlig første install/launch) – hvert kall får en tidsgrense
+          t() { local s=$1; shift; echo "[$(date +%H:%M:%S)] $*"; perl -e 'alarm shift; exec @ARGV' "$s" "$@" || echo "  ↳ feilet eller tidsavbrudd ($s s): $*"; }
+          ARG=(-skjold-setup-done YES -skjold-host 127.0.0.1:8765)
+          # navn;argumenter for hvert bilde
+          BILDER=(
+            "1-spiller;-SkjoldDemoTab 0 -SkjoldDemoFull YES"
+            "2-hjem;-SkjoldDemoTab 0"
+            "3-radio;-SkjoldDemoTab 0 -SkjoldDemoSub radio"
+            "4-lyd;-SkjoldDemoTab 1"
+            "5-rom;-SkjoldDemoTab 2"
+            "6-innstillinger;-SkjoldDemoTab 3"
+          )
+          bilde() {  # $1 = simulator, $2 = fil (uten endelse)
+            t 60 xcrun simctl io "$1" screenshot --type=png "$2.png"
+            [ -f "$2.png" ] || return 0
+            sips -s format jpeg -s formatOptions 95 "$2.png" --out "$2.jpg" >/dev/null && rm "$2.png"
+            sips -g pixelWidth -g pixelHeight "$2.jpg" | tail -n 2 | tr '\n' ' '; echo " $2.jpg"
+          }
+          for enhet in iphone ipad; do
+            [ "$enhet" = iphone ] && U="$IPHONE" || U="$IPAD"
+            mkdir -p "ut/$enhet"
+            t 300 xcrun simctl install "$U" "$APP"
+            t 60 xcrun simctl ui "$U" appearance dark
+            t 60 xcrun simctl status_bar "$U" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+            for b in "${BILDER[@]}"; do
+              navn="${b%%;*}"; read -r -a ekstra <<< "${b#*;}"
+              t 60 xcrun simctl terminate "$U" "$BID" 2>/dev/null
+              t 120 xcrun simctl launch "$U" "$BID" "${ARG[@]}" "${ekstra[@]}"
+              sleep 14   # første oppstart av en fane kan bruke litt tid
+              bilde "$U" "ut/$enhet/$navn"
+            done
+          done
+          if [ -n "$WAPP" ]; then
+            mkdir -p ut/watch
+            t 300 xcrun simctl install "$WATCH" "$WAPP"
+            t 120 xcrun simctl launch "$WATCH" "$WBID" -skjold-watch-host 127.0.0.1:8765
+            sleep 12
+            bilde "$WATCH" "ut/watch/1-spiller"
+          else
+            echo "Fant ikke klokkeappen – hopper over klokkebildet"
+          fi
+          find ut -type f | sort
+          tail -n 30 mock.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-skjermbilder
+          path: ut/
+      - name: Legg bildene på grenen skjermbilder/ios
+        if: always() && hashFiles('ut/**') != ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          D=$(mktemp -d); cp -R ut/. "$D/"
+          git checkout --orphan skjermbilder-tmp
+          git rm -rfq . >/dev/null
+          mkdir -p skjermbilder/ios && cp -R "$D"/. skjermbilder/ios/
+          git add skjermbilder/ios
+          git commit -qm "iOS-skjermbilder fra ${GITHUB_SHA::7}"
+          git push -f origin HEAD:skjermbilder/ios

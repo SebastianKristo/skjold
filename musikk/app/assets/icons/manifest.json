@@ -1,0 +1,68 @@
+[
+  {
+    "id": "skjold-play",
+    "name": "Skjold-play",
+    "native": "SkjoldPlay",
+    "isDefault": true
+  },
+  {
+    "id": "vinyl",
+    "name": "Vinyl ren",
+    "native": "Vinyl",
+    "isDefault": false
+  },
+  {
+    "id": "vinyl-regnbue",
+    "name": "Vinyl regnbue",
+    "native": "VinylRegnbue",
+    "isDefault": false
+  },
+  {
+    "id": "glimtplate",
+    "name": "Glimtplate",
+    "native": "Glimtplate",
+    "isDefault": false
+  },
+  {
+    "id": "stjerne-plate",
+    "name": "Stjerne på plate",
+    "native": "StjernePlate",
+    "isDefault": false
+  },
+  {
+    "id": "glimt-fasett",
+    "name": "Glimt fasett",
+    "native": "GlimtFasett",
+    "isDefault": false
+  },
+  {
+    "id": "glimt-ring",
+    "name": "Glimt i ring",
+    "native": "GlimtRing",
+    "isDefault": false
+  },
+  {
+    "id": "lysglimt",
+    "name": "Lysglimt",
+    "native": "Lysglimt",
+    "isDefault": false
+  },
+  {
+    "id": "plateomslag",
+    "name": "Plateomslag",
+    "native": "Plateomslag",
+    "isDefault": false
+  },
+  {
+    "id": "glimtplate-mono",
+    "name": "Glimtplate mono",
+    "native": "GlimtplateMono",
+    "isDefault": false
+  },
+  {
+    "id": "stjerneskudd",
+    "name": "Stjerneskudd",
+    "native": "Stjerneskudd",
+    "isDefault": false
+  }
+]

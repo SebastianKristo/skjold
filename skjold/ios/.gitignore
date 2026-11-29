@@ -1,0 +1,7 @@
+SkjoldCI.xcodeproj/
+Skjold-App.xcodeproj/
+team.yml
+fastlane/report.xml
+fastlane/README.md
+fastlane/Preview.html
+fastlane/test_output/

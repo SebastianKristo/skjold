@@ -1,0 +1,26 @@
+id,fra,til,nett,farge,lengde_mm,pluggtype,merknad
+W01,Pi pinne 1,OLED VCC,3V3,rød,110,"Dupont hunn 15 cm, kuttet – hunn på Pi, loddet på komponent",
+W02,Pi pinne 3,OLED SDA,I²C1 SDA,gul,110,"Dupont hunn 15 cm, kuttet – hunn på Pi, loddet på komponent",
+W03,Pi pinne 5,OLED SCL,I²C1 SCL,gul,110,"Dupont hunn 15 cm, kuttet – hunn på Pi, loddet på komponent",
+W04,Pi pinne 9,OLED GND,GND,sort,100,"Dupont hunn 10 cm, kuttet – hunn på Pi, loddet på komponent",
+W05,Pi pinne 11,RC-KOBLING node RC (GPIO17),GPIO17,blå,90,"Dupont hunn 10 cm, kuttet – hunn på Pi, loddet på komponent",RC-variant (uten ADS1115): node RC = 1 kΩ-enden + kondensator + (1 µF; 10 µF elektrolytt: + her)
+W06,Pi pinne 16,KNAPP RADIO NO,GPIO23,grønn,110,"Dupont hunn 15 cm, kuttet – hunn på Pi, loddet på komponent",
+W07,Pi pinne 17,ADS1115 VDD,3V3,rød,100,"Dupont hunn 10 cm, kuttet – hunn på Pi, loddet på komponent",
+W08,Pi pinne 17,POT pinne 3,3V3,rød,90,"Dupont hunn 10 cm, kuttet – hunn på Pi, loddet på komponent",RC-variant (uten ADS1115): 3V3 rett til pot pinne 3 (pinne 1 kobles ikke)
+W09,Pi pinne 18,KNAPP AIR / BT NO,GPIO24,grønn,90,"Dupont hunn 10 cm, kuttet – hunn på Pi, loddet på komponent",
+W10,Pi pinne 22,KNAPP ◀◀ NO,GPIO25,grønn,70,"Dupont hunn 10 cm, kuttet – hunn på Pi, loddet på komponent",
+W11,Pi pinne 25,ADS1115 GND,GND,sort,100,"Dupont hunn 10 cm, kuttet – hunn på Pi, loddet på komponent",ADDR broet til GND på modulen (0x48)
+W12,Pi pinne 26,KNAPP ▶▶ NO,GPIO7,grønn,90,"Dupont hunn 10 cm, kuttet – hunn på Pi, loddet på komponent",
+W13,Pi pinne 30,KNAPP RADIO C,GND,sort,100,"Dupont hunn 10 cm, kuttet – hunn på Pi, loddet på komponent",C-pinnene på alle 4 knappene lenkes med 20 mm broer
+W14,Pi pinne 32,LED RADIO LED+,GPIO12,oransje,90,"Dupont hunn 10 cm, kuttet – hunn på Pi, loddet på komponent","330 Ω i serie, krympet inn"
+W15,Pi pinne 34,LED RADIO LED−,GND,sort,90,"Dupont hunn 10 cm, kuttet – hunn på Pi, loddet på komponent",LED− på alle 4 lenkes med 20 mm broer
+W16,Pi pinne 36,LED AIR / BT LED+,GPIO16,oransje,70,"Dupont hunn 10 cm, kuttet – hunn på Pi, loddet på komponent","330 Ω i serie, krympet inn"
+W17,Pi pinne 38,LED ◀◀ LED+,GPIO20,oransje,90,"Dupont hunn 10 cm, kuttet – hunn på Pi, loddet på komponent","330 Ω i serie, krympet inn"
+W18,Pi pinne 39,RC-KOBLING C− (GND),GND,sort,110,"Dupont hunn 15 cm, kuttet – hunn på Pi, loddet på komponent",RC-variant (uten ADS1115): kondensatorens − til GND
+W19,Pi pinne 40,LED ▶▶ LED+,GPIO21,oransje,110,"Dupont hunn 15 cm, kuttet – hunn på Pi, loddet på komponent","330 Ω i serie, krympet inn"
+W20,OLED SDA,ADS1115 SDA,I²C1 SDA,gul,50,Loddet i begge ender (ledning 50 mm),kjedet: loddes på OLED-ens SDA sammen med ledningen fra Pi-en
+W21,OLED SCL,ADS1115 SCL,I²C1 SCL,gul,50,Loddet i begge ender (ledning 50 mm),kjedet: loddes på OLED-ens SCL sammen med ledningen fra Pi-en
+W22,ADS1115 GND,POT pinne 1,GND,sort,40,Loddet i begge ender (ledning 40 mm),
+W23,ADS1115 A0,POT pinne 2,A0,blå,40,Loddet i begge ender (ledning 40 mm),glidekontakt
+W24,ADS1115 VDD,POT pinne 3,3V3,rød,40,Loddet i begge ender (ledning 40 mm),
+W25,POT pinne 2,RC-KOBLING 1 kΩ → node,glider,blå,30,Loddet i begge ender (ledning 30 mm),RC-variant (uten ADS1115): 1000 Ω fra glidekontakten til node RC

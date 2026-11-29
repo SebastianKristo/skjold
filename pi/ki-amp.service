@@ -1,0 +1,16 @@
+[Unit]
+Description=Pultforsterker daemon (HTTP-API, mDNS, relé, valgfri MQTT)
+After=network-online.target camilladsp.service shairport-sync.service
+Wants=network-online.target
+
+[Install]
+WantedBy=multi-user.target
+
+[Service]
+# daemonen har mange tråder: ikke heng i «deactivating» og hold GPIO-pinnene
+TimeoutStopSec=8
+EnvironmentFile=-/etc/ki-amp.env
+ExecStart=/usr/bin/python3 /usr/local/bin/ki_amp_daemon.py
+Restart=always
+RestartSec=5
+User=root

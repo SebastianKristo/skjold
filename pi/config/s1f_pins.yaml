@@ -1,0 +1,50 @@
+# Skjold S1 rev F – GPIO (BCM-numre). Knapper til GND med intern pull-up (aktiv lav).
+# Opptatt: I²S 18 (BCK), 19 (LRCK), 21 (DIN) til lydkortet (PCM5102) · 0/1 HAT-EEPROM.
+# Pinne 31–40 er fri for lydkortet (35 LRCK, 40 DIN) og GND; derfor bruker USB-knappen og av/på-lyset I²C-pinnene 2/3.
+# Endre her og start ki-amp på nytt (sudo systemctl restart ki-amp). Ingen pinner er hardkodet i koden.
+buttons:
+  bt: 5          # BT/AirPlay
+  aux: 7         # AUX (pinne 26)
+  radio: 8       # RADIO (pinne 24)
+  usb: 2         # USB (pinne 3, I²C SDA – har fast pull-up, fint for en knapp)
+  power: 17      # power (fjærende, 16 mm)
+leds:            # hvite LED-ringer (via transistor), PWM
+  bt: 22
+  aux: 23
+  radio: 24
+  usb: 25
+  power: 3       # pinne 5 (I²C SCL; PWM i programvare via lgpio. Lyser svakt mens Pi-en starter)
+led_active_high: true
+led_hz: 400
+encoder:         # EC11 med trykk
+  a: 9
+  b: 10
+  sw: 11
+relay: 27        # 5 V relé (optokobler): 24 V til TPA3116 / høyttalere. Høy = på.
+relay_active_high: true
+dac_xsmt: null   # PCM5102-modulen har XSMT fast høy (loddebro H3L). Sett et GPIO-nummer hvis din har XSMT ute på en pinne
+usb_switch:
+  pulse: 14      # transistor/optokobler over UGREEN-knappen (UART må være av)
+  sense: null    # valgfritt: PC 1-LED via optokobler (GPIO15 brukes nå til hodetelefondetekt)
+  sense_pc1: low
+headphone_detect: 15   # PJ-392 detekt-pinne (pinne 10; UART må være av)
+headphone_active_low: false   # true hvis lav = plugget i
+bounce: 0.03
+timing:
+  click_window: 0.38   # klikkvindu (s)
+  hold_show: 0.35      # vis hold-ring etter
+  hold_show_radio: 0.9
+  hold_settings: 1.5   # volumhjul holdt = innstillinger
+  hold_pair: 2.0       # BT/AirPlay holdt = paring
+  hold_save: 3.0       # RADIO holdt = lagre favoritt
+  hold_reboot: 3.0     # power sluppet etter 3–10 s = omstart
+  hold_reset_warn: 7.0 # fra 7 s viser skjermen «Tilbakestill»
+  hold_reset: 10.0     # power holdt i 10 s = fabrikkinnstillinger
+  usb_show: 1.8        # USB i standby: skjerm og LED så lenge
+  pair_s: 60
+  bt_blink: 0.35
+  usb_pulse: 0.15
+audio:
+  aux1: plughw:UCA_AUX1   # udev-navn (pi/s1f-uca202.rules), ellers plughw:CODEC
+  aux2: plughw:UCA_AUX2
+  headphones: plughw:UCA_AUX1   # hodetelefonutgangen på UCA202 #1

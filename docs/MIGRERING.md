@@ -1,0 +1,59 @@
+# Overgangen til samle-repoet
+
+Alt i Skjold Lab flyttes hit fra `pult-forsterker` (lydsystemet, appene, nettsiden, maskinvaren) og `skjold-klang`
+(Skjold Musikk). Det skjer i tre trinn, så ingen enheter eller apper slutter å få oppdateringer på veien.
+
+## Trinn 1 – samle (nå)
+
+- [x] Filene fra `pult-forsterker` på toppnivå, `skjold-klang` i `musikk/`, `latex-editor` i `skriv/` og
+      `notat-program` i `notat/`. `skjold-media-server` kommer som `media/` (økta for medieserveren flytter den inn). Historikken ligger i de gamle repoene.
+      Første commit sier hvilke versjoner som ble flyttet.
+- [x] Installasjon: `install/proxmox.sh` (meny), `install/compose/` (Skjold-stacken og dokumentstacken),
+      `install/unraid/` (Compose Manager og maler), `install/README.md`.
+- [x] `CLAUDE.md`, `CONTRIBUTING.md`, README.
+- [x] Utgivelsene ligger i `.github/workflows-venter/` (kjører ikke). Bare `sjekk.yml` er aktiv, uten hemmeligheter.
+- [ ] Gå gjennom koden for private adresser og navn (se «Før publisering»).
+
+Under trinn 1 er de gamle repoene fortsatt kilden: endringer i `pi/`, `skjold/` og `musikk/` gjøres der og hentes hit
+med `bash scripts/hent-fra-gamle-repoer.sh`.
+
+## Trinn 2 – bytte (når repoet er offentlig)
+
+1. **Gjør repoet offentlig** (Settings → General → Change visibility), og gjør pakken
+   `ghcr.io/sebastiankristo/skjold-musikk` offentlig (Packages → skjold-musikk → Package settings).
+2. **Hent siste versjon** én gang til: `bash scripts/hent-fra-gamle-repoer.sh`. Fra nå av committes alt her.
+3. **Hemmeligheter** inn i dette repoet (Settings → Secrets and variables → Actions), de samme som i de gamle:
+   - Skjold-appen: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, Android-nøkkelen, variabelen `APPLE_TEAM_ID`
+   - Nettsiden og Skjold-hjem: Cloudflare-tokenet og konto-ID-en
+   - Skjold Musikk: sine TestFlight- og Android-nøkler (se `musikk-*.yml`)
+4. **Arbeidsflytene:** flytt filene fra `.github/workflows-venter/` til `.github/workflows/`. Sjekk at
+   `musikk-*.yml` bruker stier under `musikk/`, og at taggene ikke kolliderer (`skjold-v*`, `app-v*`, `flasher-v*` for
+   lydsystemet; Skjold Musikk bruker `ios-v*` og `android-latest`).
+5. **Pek alt hit** (søk etter `pult-forsterker` og `skjold-klang`):
+   - `pi/update.sh`, `pi/install*.sh`, `pi/proxmox/skjold-lxc.sh` og daemonen (GitHub-repoet for oppdateringer)
+   - Appene: oppdateringssjekken (GitHub Releases) i iOS, Android, web og Flasher
+   - `install/proxmox.sh`: `REPO` til `skjold`
+   - Nettsiden (nedlastingslenker), `hacs.json` / Home Assistant, Homey-appen, ESPHome-manifestene (`fastvare_kilde`)
+   - Skjold Musikk: `serverUpdate` (git-remote), `klang-update.sh`, docs
+6. **Overgangsutgivelse i `pult-forsterker`**: en siste `skjold-v*` der oppdateringen bytter repo på enhetene
+   (`git remote set-url` i `/opt/skjold-src`), så enhetene som er ute finner veien hit. Det samme for Skjold Musikk-
+   serverne som oppdaterer seg fra `skjold-klang`.
+7. Lag første utgivelse herfra og sjekk at en enhet, appene og en Skjold Musikk-server oppdaterer seg.
+
+## Trinn 3 – pensjonere
+
+- README i `pult-forsterker` og `skjold-klang` erstattes med en lenke hit.
+- Repoene arkiveres (Settings → Archive). Utgivelsene og historikken blir liggende og kan fortsatt lastes ned.
+
+## Før publisering
+
+Gå gjennom og rett i de gamle repoene (så det følger med neste henting), eller her etter trinn 2:
+
+- Private IP-adresser og domener i dokumentasjon og eksempler (f.eks. `musikk/docs/proxmox.md`, `musikk/.env.example`,
+  og standardserveren og plassholderne i `notat/src/App.jsx`, `notat/src/SettingsMore.jsx` og `notat/src/SettingsView.jsx`):
+  bytt til eksempler.
+- Skjold Musikk mangler lisensfil: velg lisens (resten av programvaren er MIT) og legg `musikk/` inn i `LISENS.md`.
+- Sjekk at ingen nøkler eller tokens ligger i historikken til de gamle repoene før de blir offentlige
+  (`git log -p | grep -i -E "token|secret|password"`), eller la dem forbli private og arkiverte.
+- E-postadressen i dokumentasjonen skal være den offentlige kontakten (jemtlands@proton.me). Den private adressen står
+  i dag i `skjold/flasher/package.json` (author), `skjold/HANDOFF.md` og `skjold/nettside/README.md`.

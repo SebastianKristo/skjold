@@ -1,0 +1,16 @@
+{$DOMAIN} {
+	encode gzip
+	handle /p/* {
+		reverse_proxy {$API_UPSTREAM:api:3000}
+	}
+	handle /api/* {
+		reverse_proxy {$API_UPSTREAM:api:3000} {
+			flush_interval -1
+		}
+	}
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}

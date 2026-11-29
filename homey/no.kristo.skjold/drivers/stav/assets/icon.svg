@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 960">
+<g fill="none" stroke="#000" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+<!-- Skjold Stav: avlang fjernkontroll ovenfra – skjerm øverst, D-pad med OK og medieknapper under -->
+<rect x="330" y="60" width="300" height="840" rx="80"/>
+<rect x="375" y="115" width="210" height="250" rx="22"/>
+<circle cx="480" cy="520" r="95"/>
+<circle cx="480" cy="520" r="38"/>
+<circle cx="410" cy="700" r="26"/>
+<circle cx="550" cy="700" r="26"/>
+<circle cx="410" cy="790" r="26"/>
+<circle cx="550" cy="790" r="26"/>
+</g>
+</svg>

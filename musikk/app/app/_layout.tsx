@@ -1,0 +1,97 @@
+import { useEffect } from 'react';
+import { syncWatch } from '../src/watch';
+import { Platform, View } from 'react-native';
+import { DarkTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useFonts, Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold } from '@expo-google-fonts/sora';
+import { IBMPlexMono_400Regular } from '@expo-google-fonts/ibm-plex-mono';
+import * as SystemUI from 'expo-system-ui';
+import { api } from '../src/api';
+import { loadOffline } from '../src/offline';
+import { setupMonthlyRecap } from '../src/monthlyRecap';
+import { setupChromecast } from '../src/cast/setup';
+import { promptAndroidUpdate } from '../src/androidUpdate';
+import '../src/widgets';
+import { useAuth } from '../src/hooks';
+import { MenuHost, noteTouch } from '../src/components/Menu';
+import { ToastHost } from '../src/components/ToastHost';
+import { Loading } from '../src/components/ui';
+import { colors } from '../src/theme';
+import { NATIVE_TABS } from '../src/nav';
+
+// På web legger dialogene seg over siden (gjennomsiktig); på telefon er de vanlige ark.
+const DIALOG = Platform.OS === 'web'
+  ? ({ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } } as const)
+  : ({ presentation: 'modal', animation: 'slide_from_bottom' } as const);
+
+const NAV_THEME = { ...DarkTheme, colors: { ...DarkTheme.colors, background: colors.bg, card: colors.bg, primary: colors.accent } };
+
+// Web: ingen synlige rullefelt (siden ruller fortsatt med mus, styreflate og tastatur), som i appene.
+if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('klang-scroll')) {
+  const st = document.createElement('style');
+  st.id = 'klang-scroll';
+  st.textContent = '*{scrollbar-width:none;-ms-overflow-style:none}*::-webkit-scrollbar{display:none;width:0;height:0}';
+  document.head.appendChild(st);
+}
+
+SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
+api.load();
+
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({ Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular });
+  useAuth();
+  const segments = useSegments();
+  const onLogin = segments[0] === 'login';
+
+  useEffect(() => {
+    if (api.ready && api.loggedIn) {
+      loadOffline();
+      setupMonthlyRecap();
+      try { setupChromecast(); } catch { /* Chromecast ikke tilgjengelig */ }
+      setTimeout(() => void promptAndroidUpdate(), 4000);
+      // Apple Watch: send nye sanger i spillelistene som ligger på klokka.
+      setTimeout(() => void syncWatch().catch(() => undefined), 8000);
+    }
+  }, [api.ready, api.loggedIn]);
+
+  useEffect(() => {
+    if (!api.ready) return;
+    if (!api.loggedIn && !onLogin) router.replace('/login');
+    if (api.loggedIn && onLogin) router.replace('/');
+  }, [api.ready, api.loggedIn, onLogin]);
+
+  if (!fontsLoaded || !api.ready) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <Loading />
+      </View>
+    );
+  }
+
+  return (
+    <SafeAreaProvider>
+      {/* Mørkt navigasjonstema: ellers er sidebakgrunnen lys (synlig som en hvit bue i hjørnene på web). */}
+      <ThemeProvider value={NAV_THEME}>
+      <StatusBar style="light" />
+      {/* Hvor du sist trykket: menyene (•••, hold inne) åpnes der i stedet for midt på skjermen. */}
+      <View style={{ flex: 1 }} onTouchStart={(e) => noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
+        <Stack.Screen name="(main)" />
+        <Stack.Screen name="login" />
+        <Stack.Screen name="player" options={{ presentation: 'transparentModal', animation: NATIVE_TABS ? 'none' : 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }} />
+        <Stack.Screen name="add-to-playlist" options={DIALOG} />
+        <Stack.Screen name="pick-playlist" options={DIALOG} />
+        <Stack.Screen name="recognize" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
+        <Stack.Screen name="cast" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
+        <Stack.Screen name="qr-login" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
+        <Stack.Screen name="video" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
+        <Stack.Screen name="recap" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
+      </Stack>
+      </View>
+      <MenuHost />
+      <ToastHost />
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}

@@ -1,0 +1,4090 @@
+{
+  "id": "no.kristo.skjold",
+  "version": "2.27.0",
+  "compatibility": ">=12.1.0",
+  "sdk": 3,
+  "platforms": [
+    "local"
+  ],
+  "name": {
+    "en": "Skjold",
+    "no": "Skjold"
+  },
+  "description": {
+    "en": "Music in every room with Skjold",
+    "no": "Musikk i hvert rom med Skjold"
+  },
+  "category": [
+    "music"
+  ],
+  "permissions": [],
+  "images": {
+    "small": "/assets/images/small.png",
+    "large": "/assets/images/large.png"
+  },
+  "author": {
+    "name": "Sebastian Kristo",
+    "email": "sebastian@kristo.no"
+  },
+  "brandColor": "#2c2d30",
+  "drivers": [
+    {
+      "id": "s1",
+      "name": {
+        "en": "Skjold S1",
+        "no": "Skjold S1"
+      },
+      "class": "speaker",
+      "capabilities": [
+        "onoff",
+        "volume_set",
+        "volume_mute",
+        "speaker_prev",
+        "speaker_playing",
+        "speaker_next",
+        "speaker_track",
+        "speaker_artist",
+        "speaker_position",
+        "speaker_duration",
+        "speaker_album",
+        "ki_input",
+        "ki_preset",
+        "ki_loudness",
+        "ki_loudness_level",
+        "ki_voice",
+        "ki_voice_profile",
+        "ki_auto_input",
+        "ki_mix",
+        "ki_hp_automute",
+        "ki_bright",
+        "night_mode"
+      ],
+      "capabilitiesOptions": {
+        "speaker_playing": {
+          "setable": true
+        },
+        "speaker_track": {
+          "title": {
+            "en": "Title",
+            "no": "Tittel"
+          }
+        },
+        "speaker_artist": {
+          "title": {
+            "en": "Artist",
+            "no": "Artist"
+          }
+        },
+        "speaker_position": {
+          "setable": false
+        },
+        "speaker_duration": {
+          "setable": false
+        }
+      },
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "discovery": "kipultamp",
+      "images": {
+        "small": "/drivers/s1/assets/images/small.png",
+        "large": "/drivers/s1/assets/images/large.png",
+        "xlarge": "/drivers/s1/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "start",
+          "navigation": {
+            "next": "list_devices"
+          }
+        },
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "prev": "start",
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "id": "host",
+          "type": "text",
+          "label": {
+            "en": "IP address",
+            "no": "IP-adresse"
+          },
+          "value": ""
+        },
+        {
+          "id": "port",
+          "type": "number",
+          "label": {
+            "en": "Port",
+            "no": "Port"
+          },
+          "value": 8765
+        }
+      ]
+    },
+    {
+      "id": "node",
+      "name": {
+        "en": "Skjold Node",
+        "no": "Skjold Node"
+      },
+      "class": "speaker",
+      "capabilities": [
+        "onoff",
+        "volume_set",
+        "volume_mute",
+        "speaker_prev",
+        "speaker_playing",
+        "speaker_next",
+        "speaker_track",
+        "speaker_artist",
+        "speaker_position",
+        "speaker_duration",
+        "speaker_album",
+        "ki_input",
+        "ki_preset",
+        "ki_loudness",
+        "ki_loudness_level",
+        "ki_voice",
+        "ki_voice_profile",
+        "ki_auto_input",
+        "ki_mix",
+        "ki_bright",
+        "ki_led_level",
+        "ki_led_mode"
+      ],
+      "capabilitiesOptions": {
+        "speaker_playing": {
+          "setable": true
+        },
+        "speaker_track": {
+          "title": {
+            "en": "Title",
+            "no": "Tittel"
+          }
+        },
+        "speaker_artist": {
+          "title": {
+            "en": "Artist",
+            "no": "Artist"
+          }
+        },
+        "speaker_position": {
+          "setable": false
+        },
+        "speaker_duration": {
+          "setable": false
+        },
+        "ki_bright": {
+          "title": {
+            "en": "OLED brightness",
+            "no": "OLED-lysstyrke"
+          }
+        }
+      },
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "discovery": "kipultamp",
+      "images": {
+        "small": "/drivers/node/assets/images/small.png",
+        "large": "/drivers/node/assets/images/large.png",
+        "xlarge": "/drivers/node/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "start",
+          "navigation": {
+            "next": "list_devices"
+          }
+        },
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "prev": "start",
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "id": "host",
+          "type": "text",
+          "label": {
+            "en": "IP address",
+            "no": "IP-adresse"
+          },
+          "value": ""
+        },
+        {
+          "id": "port",
+          "type": "number",
+          "label": {
+            "en": "Port",
+            "no": "Port"
+          },
+          "value": 8765
+        }
+      ]
+    },
+    {
+      "id": "touch",
+      "name": {
+        "en": "Skjold Touch",
+        "no": "Skjold Touch"
+      },
+      "class": "speaker",
+      "capabilities": [
+        "onoff",
+        "volume_set",
+        "volume_mute",
+        "speaker_prev",
+        "speaker_playing",
+        "speaker_next",
+        "speaker_track",
+        "speaker_artist",
+        "speaker_position",
+        "speaker_duration",
+        "speaker_album",
+        "ki_input",
+        "ki_preset",
+        "ki_loudness",
+        "ki_loudness_level",
+        "ki_voice",
+        "ki_voice_profile",
+        "ki_auto_input",
+        "ki_mix",
+        "ki_bright"
+      ],
+      "capabilitiesOptions": {
+        "speaker_playing": {
+          "setable": true
+        },
+        "speaker_track": {
+          "title": {
+            "en": "Title",
+            "no": "Tittel"
+          }
+        },
+        "speaker_artist": {
+          "title": {
+            "en": "Artist",
+            "no": "Artist"
+          }
+        },
+        "speaker_position": {
+          "setable": false
+        },
+        "speaker_duration": {
+          "setable": false
+        },
+        "ki_bright": {
+          "title": {
+            "en": "Screen brightness",
+            "no": "Skjermlysstyrke"
+          }
+        }
+      },
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "discovery": "kipultamp",
+      "images": {
+        "small": "/drivers/touch/assets/images/small.png",
+        "large": "/drivers/touch/assets/images/large.png",
+        "xlarge": "/drivers/touch/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "start",
+          "navigation": {
+            "next": "list_devices"
+          }
+        },
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "prev": "start",
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "id": "host",
+          "type": "text",
+          "label": {
+            "en": "IP address",
+            "no": "IP-adresse"
+          },
+          "value": ""
+        },
+        {
+          "id": "port",
+          "type": "number",
+          "label": {
+            "en": "Port",
+            "no": "Port"
+          },
+          "value": 8765
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "name": {
+        "en": "Skjold Core",
+        "no": "Skjold Core"
+      },
+      "class": "speaker",
+      "capabilities": [
+        "onoff",
+        "volume_set",
+        "volume_mute",
+        "speaker_prev",
+        "speaker_playing",
+        "speaker_next",
+        "speaker_track",
+        "speaker_artist",
+        "speaker_position",
+        "speaker_duration",
+        "speaker_album",
+        "ki_input",
+        "ki_preset",
+        "ki_loudness",
+        "ki_loudness_level",
+        "ki_voice",
+        "ki_voice_profile",
+        "ki_auto_input",
+        "ki_mix"
+      ],
+      "capabilitiesOptions": {
+        "speaker_playing": {
+          "setable": true
+        },
+        "speaker_track": {
+          "title": {
+            "en": "Title",
+            "no": "Tittel"
+          }
+        },
+        "speaker_artist": {
+          "title": {
+            "en": "Artist",
+            "no": "Artist"
+          }
+        },
+        "speaker_position": {
+          "setable": false
+        },
+        "speaker_duration": {
+          "setable": false
+        }
+      },
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "discovery": "kipultamp",
+      "images": {
+        "small": "/drivers/core/assets/images/small.png",
+        "large": "/drivers/core/assets/images/large.png",
+        "xlarge": "/drivers/core/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "start",
+          "navigation": {
+            "next": "list_devices"
+          }
+        },
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "prev": "start",
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "id": "host",
+          "type": "text",
+          "label": {
+            "en": "IP address",
+            "no": "IP-adresse"
+          },
+          "value": ""
+        },
+        {
+          "id": "port",
+          "type": "number",
+          "label": {
+            "en": "Port",
+            "no": "Port"
+          },
+          "value": 8765
+        }
+      ]
+    },
+    {
+      "id": "pultforsterker",
+      "name": {
+        "en": "Skjold (legacy)",
+        "no": "Skjold (eldre)"
+      },
+      "class": "speaker",
+      "capabilities": [
+        "onoff",
+        "volume_set",
+        "volume_mute",
+        "speaker_prev",
+        "speaker_playing",
+        "speaker_next",
+        "speaker_track",
+        "speaker_artist",
+        "speaker_position",
+        "speaker_duration",
+        "speaker_album",
+        "ki_input",
+        "ki_preset",
+        "ki_loudness",
+        "ki_loudness_level",
+        "ki_voice",
+        "ki_voice_profile",
+        "ki_auto_input",
+        "ki_mix"
+      ],
+      "capabilitiesOptions": {
+        "speaker_playing": {
+          "setable": true
+        },
+        "speaker_track": {
+          "title": {
+            "en": "Title",
+            "no": "Tittel"
+          }
+        },
+        "speaker_artist": {
+          "title": {
+            "en": "Artist",
+            "no": "Artist"
+          }
+        },
+        "speaker_position": {
+          "setable": false
+        },
+        "speaker_duration": {
+          "setable": false
+        }
+      },
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "discovery": "kipultamp",
+      "images": {
+        "small": "/drivers/pultforsterker/assets/images/small.png",
+        "large": "/drivers/pultforsterker/assets/images/large.png",
+        "xlarge": "/drivers/pultforsterker/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "id": "host",
+          "type": "text",
+          "label": {
+            "en": "IP address",
+            "no": "IP-adresse"
+          },
+          "value": ""
+        },
+        {
+          "id": "port",
+          "type": "number",
+          "label": {
+            "en": "Port",
+            "no": "Port"
+          },
+          "value": 8765
+        }
+      ],
+      "deprecated": true
+    },
+    {
+      "id": "rost",
+      "name": {
+        "en": "Skjold Røst",
+        "no": "Skjold Røst"
+      },
+      "class": "speaker",
+      "capabilities": [
+        "onoff",
+        "volume_set",
+        "speaker_playing",
+        "ki_rost_synced"
+      ],
+      "capabilitiesOptions": {
+        "speaker_playing": {
+          "setable": false
+        }
+      },
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "discovery": "kipultamp",
+      "images": {
+        "small": "/drivers/rost/assets/images/small.png",
+        "large": "/drivers/rost/assets/images/large.png",
+        "xlarge": "/drivers/rost/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "id": "host",
+          "type": "text",
+          "label": {
+            "en": "Skjold IP address",
+            "no": "IP-adressen til Skjold"
+          },
+          "value": ""
+        },
+        {
+          "id": "port",
+          "type": "number",
+          "label": {
+            "en": "Port",
+            "no": "Port"
+          },
+          "value": 8765
+        }
+      ]
+    },
+    {
+      "id": "kassett",
+      "name": {
+        "en": "Skjold Kassett",
+        "no": "Skjold Kassett"
+      },
+      "class": "other",
+      "capabilities": [
+        "ki_kassett",
+        "ki_spoler"
+      ],
+      "capabilitiesOptions": {},
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "discovery": "kipultamp",
+      "images": {
+        "small": "/drivers/kassett/assets/images/small.png",
+        "large": "/drivers/kassett/assets/images/large.png",
+        "xlarge": "/drivers/kassett/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "id": "host",
+          "type": "text",
+          "label": {
+            "en": "Skjold IP address",
+            "no": "IP-adressen til Skjold"
+          },
+          "value": ""
+        },
+        {
+          "id": "port",
+          "type": "number",
+          "label": {
+            "en": "Port",
+            "no": "Port"
+          },
+          "value": 8765
+        }
+      ]
+    },
+    {
+      "id": "hjul",
+      "name": {
+        "en": "Skjold Hjul",
+        "no": "Skjold Hjul"
+      },
+      "class": "remote",
+      "capabilities": [
+        "measure_battery",
+        "ki_hjul_room"
+      ],
+      "capabilitiesOptions": {},
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "discovery": "kipultamp",
+      "images": {
+        "small": "/drivers/hjul/assets/images/small.png",
+        "large": "/drivers/hjul/assets/images/large.png",
+        "xlarge": "/drivers/hjul/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "id": "host",
+          "type": "text",
+          "label": {
+            "en": "Skjold IP address",
+            "no": "IP-adressen til Skjold"
+          },
+          "value": ""
+        },
+        {
+          "id": "port",
+          "type": "number",
+          "label": {
+            "en": "Port",
+            "no": "Port"
+          },
+          "value": 8765
+        }
+      ],
+      "energy": {
+        "batteries": [
+          "INTERNAL"
+        ]
+      }
+    },
+    {
+      "id": "stav",
+      "name": {
+        "en": "Skjold Stav",
+        "no": "Skjold Stav"
+      },
+      "class": "remote",
+      "capabilities": [
+        "measure_battery",
+        "alarm_battery",
+        "ki_stav_lader",
+        "ki_stav_tast"
+      ],
+      "capabilitiesOptions": {},
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "discovery": "kipultamp",
+      "images": {
+        "small": "/drivers/stav/assets/images/small.png",
+        "large": "/drivers/stav/assets/images/large.png",
+        "xlarge": "/drivers/stav/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "id": "host",
+          "type": "text",
+          "label": {
+            "en": "Skjold IP address",
+            "no": "IP-adressen til Skjold"
+          },
+          "value": ""
+        },
+        {
+          "id": "port",
+          "type": "number",
+          "label": {
+            "en": "Port",
+            "no": "Port"
+          },
+          "value": 8765
+        }
+      ],
+      "energy": {
+        "batteries": [
+          "INTERNAL"
+        ]
+      }
+    },
+    {
+      "id": "sensor",
+      "name": {
+        "en": "Skjold Sensor",
+        "no": "Skjold Sensor"
+      },
+      "class": "sensor",
+      "capabilities": [
+        "measure_temperature",
+        "measure_humidity",
+        "measure_luminance",
+        "alarm_motion",
+        "ki_tilstede",
+        "measure_temperature.foles",
+        "alarm_generic.fukt",
+        "ki_mork",
+        "ki_komfort",
+        "button.fastvare"
+      ],
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "lan"
+      ],
+      "discovery": "skjoldsensor",
+      "images": {
+        "small": "/drivers/sensor/assets/images/small.png",
+        "large": "/drivers/sensor/assets/images/large.png",
+        "xlarge": "/drivers/sensor/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "capabilitiesOptions": {
+        "measure_temperature.foles": {
+          "title": {
+            "en": "Feels like",
+            "no": "Føles som"
+          }
+        },
+        "alarm_generic.fukt": {
+          "title": {
+            "en": "High humidity",
+            "no": "Høy fuktighet"
+          }
+        },
+        "button.fastvare": {
+          "maintenanceAction": true,
+          "title": {
+            "en": "Update firmware",
+            "no": "Oppdater fastvare"
+          },
+          "desc": {
+            "en": "Downloads the newest Skjold Sensor firmware from skjold-lab.com. The sensor restarts when it is done.",
+            "no": "Henter nyeste fastvare for Skjold Sensor fra skjold-lab.com. Sensoren starter på nytt når den er ferdig."
+          }
+        }
+      },
+      "settings": [
+        {
+          "type": "group",
+          "label": {
+            "en": "Sensor",
+            "no": "Sensor"
+          },
+          "children": [
+            {
+              "id": "oppdatering",
+              "type": "number",
+              "label": {
+                "en": "Update interval",
+                "no": "Oppdateringsintervall"
+              },
+              "hint": {
+                "en": "How often temperature, humidity and light are measured.",
+                "no": "Hvor ofte temperatur, fukt og lys måles."
+              },
+              "value": 30,
+              "min": 5,
+              "max": 600,
+              "step": 5,
+              "units": {
+                "en": "s",
+                "no": "s"
+              }
+            },
+            {
+              "id": "bevegelse_av",
+              "type": "number",
+              "label": {
+                "en": "Motion off after",
+                "no": "Bevegelse av etter"
+              },
+              "hint": {
+                "en": "Cooldown: motion stays on this long after the last movement.",
+                "no": "Hvor lenge bevegelse står på etter siste bevegelse."
+              },
+              "value": 30,
+              "min": 1,
+              "max": 600,
+              "step": 1,
+              "units": {
+                "en": "s",
+                "no": "s"
+              }
+            },
+            {
+              "id": "tilstede_av",
+              "type": "number",
+              "label": {
+                "en": "Presence off after",
+                "no": "Tilstedeværelse av etter"
+              },
+              "value": 10,
+              "min": 1,
+              "max": 240,
+              "step": 1,
+              "units": {
+                "en": "min",
+                "no": "min"
+              }
+            },
+            {
+              "id": "led",
+              "type": "checkbox",
+              "label": {
+                "en": "Status LED",
+                "no": "Status-LED"
+              },
+              "hint": {
+                "en": "Blinks when the sensor has no Wi-Fi. Off = never lights.",
+                "no": "Blinker når sensoren mangler Wi-Fi. Av = lyser aldri."
+              },
+              "value": true
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "label": {
+            "en": "Diagnostics",
+            "no": "Diagnostikk"
+          },
+          "children": [
+            {
+              "id": "ip",
+              "type": "label",
+              "label": {
+                "en": "IP address",
+                "no": "IP-adresse"
+              },
+              "value": "–"
+            },
+            {
+              "id": "mac",
+              "type": "label",
+              "label": {
+                "en": "MAC address",
+                "no": "MAC-adresse"
+              },
+              "value": "–"
+            },
+            {
+              "id": "ssid",
+              "type": "label",
+              "label": {
+                "en": "Wi-Fi network",
+                "no": "Wi-Fi-nett"
+              },
+              "value": "–"
+            },
+            {
+              "id": "signal",
+              "type": "label",
+              "label": {
+                "en": "Wi-Fi signal",
+                "no": "Wi-Fi-signal"
+              },
+              "value": "–"
+            },
+            {
+              "id": "oppetid",
+              "type": "label",
+              "label": {
+                "en": "Uptime",
+                "no": "Oppetid"
+              },
+              "value": "–"
+            },
+            {
+              "id": "versjon",
+              "type": "label",
+              "label": {
+                "en": "ESPHome version",
+                "no": "ESPHome-versjon"
+              },
+              "value": "–"
+            },
+            {
+              "id": "fastvare",
+              "type": "label",
+              "label": {
+                "en": "Firmware",
+                "no": "Fastvare"
+              },
+              "value": "–",
+              "hint": {
+                "en": "Installed version, and the newest on skjold-lab.com. Update under Maintenance.",
+                "no": "Installert versjon, og den nyeste på skjold-lab.com. Oppdater under Vedlikehold."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "discovery": {
+    "kipultamp": {
+      "type": "mdns-sd",
+      "mdns-sd": {
+        "name": "kipultamp",
+        "protocol": "tcp"
+      },
+      "id": "{{txt.id}}",
+      "conditions": [
+        [
+          {
+            "field": "txt.type",
+            "match": {
+              "type": "string",
+              "value": "pultforsterker"
+            }
+          }
+        ]
+      ]
+    },
+    "skjoldsensor": {
+      "type": "mdns-sd",
+      "mdns-sd": {
+        "name": "esphomelib",
+        "protocol": "tcp"
+      },
+      "id": "{{txt.mac}}",
+      "conditions": [
+        [
+          {
+            "field": "txt.project_name",
+            "match": {
+              "type": "string",
+              "value": "skjold.sensor"
+            }
+          }
+        ]
+      ]
+    }
+  },
+  "capabilities": {
+    "ki_input": {
+      "type": "enum",
+      "title": {
+        "en": "Input",
+        "no": "Kilde"
+      },
+      "getable": true,
+      "setable": true,
+      "uiComponent": "picker",
+      "icon": "/assets/icon.svg",
+      "values": [
+        {
+          "id": "radio",
+          "title": {
+            "en": "Radio",
+            "no": "Radio"
+          }
+        },
+        {
+          "id": "airplay",
+          "title": {
+            "en": "AirPlay",
+            "no": "AirPlay"
+          }
+        },
+        {
+          "id": "bt",
+          "title": {
+            "en": "Bluetooth",
+            "no": "Bluetooth"
+          }
+        },
+        {
+          "id": "spotify",
+          "title": {
+            "en": "Spotify",
+            "no": "Spotify"
+          }
+        },
+        {
+          "id": "plex",
+          "title": {
+            "en": "Plex",
+            "no": "Plex"
+          }
+        },
+        {
+          "id": "aux",
+          "title": {
+            "en": "AUX 1",
+            "no": "AUX 1"
+          }
+        },
+        {
+          "id": "aux2",
+          "title": {
+            "en": "AUX 2",
+            "no": "AUX 2"
+          }
+        },
+        {
+          "id": "usb",
+          "title": {
+            "en": "USB",
+            "no": "USB"
+          }
+        }
+      ]
+    },
+    "ki_loudness": {
+      "type": "boolean",
+      "title": {
+        "en": "Loudness",
+        "no": "Loudness"
+      },
+      "getable": true,
+      "setable": true,
+      "uiComponent": "toggle",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_loudness_level": {
+      "type": "number",
+      "title": {
+        "en": "Loudness level",
+        "no": "Loudness-styrke"
+      },
+      "getable": true,
+      "setable": true,
+      "uiComponent": "slider",
+      "min": 0,
+      "max": 10,
+      "step": 1,
+      "units": {
+        "en": "dB"
+      }
+    },
+    "ki_voice": {
+      "type": "boolean",
+      "title": {
+        "en": "Voice prompts",
+        "no": "Talemeldinger"
+      },
+      "getable": true,
+      "setable": true,
+      "uiComponent": "toggle",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_preset": {
+      "type": "enum",
+      "title": {
+        "en": "Radio favourite",
+        "no": "Radiofavoritt"
+      },
+      "getable": true,
+      "setable": true,
+      "uiComponent": "picker",
+      "icon": "/assets/icon.svg",
+      "values": [
+        {
+          "id": "1",
+          "title": {
+            "en": "Station 1",
+            "no": "Kanal 1"
+          }
+        },
+        {
+          "id": "2",
+          "title": {
+            "en": "Station 2",
+            "no": "Kanal 2"
+          }
+        },
+        {
+          "id": "3",
+          "title": {
+            "en": "Station 3",
+            "no": "Kanal 3"
+          }
+        },
+        {
+          "id": "4",
+          "title": {
+            "en": "Station 4",
+            "no": "Kanal 4"
+          }
+        },
+        {
+          "id": "5",
+          "title": {
+            "en": "Station 5",
+            "no": "Kanal 5"
+          }
+        },
+        {
+          "id": "6",
+          "title": {
+            "en": "Station 6",
+            "no": "Kanal 6"
+          }
+        }
+      ]
+    },
+    "ki_auto_input": {
+      "type": "boolean",
+      "title": {
+        "en": "Automatic source switching",
+        "no": "Automatisk kildebytte"
+      },
+      "getable": true,
+      "setable": true,
+      "uiComponent": "toggle",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_mix": {
+      "type": "boolean",
+      "title": {
+        "en": "Mix digital sources",
+        "no": "Miks digitale kilder"
+      },
+      "desc": {
+        "en": "AirPlay, Bluetooth, USB and Radio can play at the same time",
+        "no": "AirPlay, Bluetooth, USB og Radio kan spille samtidig"
+      },
+      "getable": true,
+      "setable": true,
+      "uiComponent": "toggle",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_usb_pc": {
+      "type": "enum",
+      "title": {
+        "en": "USB switch",
+        "no": "USB-switch"
+      },
+      "values": [
+        {
+          "id": "1",
+          "title": {
+            "en": "PC 1",
+            "no": "PC 1"
+          }
+        },
+        {
+          "id": "2",
+          "title": {
+            "en": "PC 2",
+            "no": "PC 2"
+          }
+        }
+      ],
+      "getable": true,
+      "setable": true,
+      "uiComponent": "picker",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_voice_profile": {
+      "type": "enum",
+      "title": {
+        "en": "Voice",
+        "no": "Talestemme"
+      },
+      "values": [
+        {
+          "id": "en",
+          "title": {
+            "en": "English (AI)",
+            "no": "Engelsk (AI)"
+          }
+        },
+        {
+          "id": "no",
+          "title": {
+            "en": "Norwegian",
+            "no": "Norsk"
+          }
+        },
+        {
+          "id": "trondersk",
+          "title": {
+            "en": "Trøndersk (Norwegian dialect)",
+            "no": "Trøndersk"
+          }
+        }
+      ],
+      "getable": true,
+      "setable": true,
+      "uiComponent": "picker",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_level_airplay": {
+      "type": "number",
+      "title": {
+        "en": "Level AirPlay",
+        "no": "Nivå AirPlay"
+      },
+      "units": {
+        "en": "%",
+        "no": "%"
+      },
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "decimals": 0,
+      "getable": true,
+      "setable": true,
+      "uiComponent": "slider",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_level_bt": {
+      "type": "number",
+      "title": {
+        "en": "Level Bluetooth",
+        "no": "Nivå Bluetooth"
+      },
+      "units": {
+        "en": "%",
+        "no": "%"
+      },
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "decimals": 0,
+      "getable": true,
+      "setable": true,
+      "uiComponent": "slider",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_level_usb": {
+      "type": "number",
+      "title": {
+        "en": "Level USB",
+        "no": "Nivå USB"
+      },
+      "units": {
+        "en": "%",
+        "no": "%"
+      },
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "decimals": 0,
+      "getable": true,
+      "setable": true,
+      "uiComponent": "slider",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_level_radio": {
+      "type": "number",
+      "title": {
+        "en": "Level Radio",
+        "no": "Nivå Radio"
+      },
+      "units": {
+        "en": "%",
+        "no": "%"
+      },
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "decimals": 0,
+      "getable": true,
+      "setable": true,
+      "uiComponent": "slider",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_level_aux": {
+      "type": "number",
+      "title": {
+        "en": "Level AUX 1",
+        "no": "Nivå AUX 1"
+      },
+      "units": {
+        "en": "%",
+        "no": "%"
+      },
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "decimals": 0,
+      "getable": true,
+      "setable": true,
+      "uiComponent": "slider",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_level_aux2": {
+      "type": "number",
+      "title": {
+        "en": "Level AUX 2",
+        "no": "Nivå AUX 2"
+      },
+      "units": {
+        "en": "%",
+        "no": "%"
+      },
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "decimals": 0,
+      "getable": true,
+      "setable": true,
+      "uiComponent": "slider",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_headphones": {
+      "type": "boolean",
+      "title": {
+        "en": "Headphones connected",
+        "no": "Hodetelefoner tilkoblet"
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/icon.svg"
+    },
+    "ki_hp_automute": {
+      "type": "boolean",
+      "title": {
+        "en": "Mute speakers with headphones",
+        "no": "Auto-demping ved hodetelefoner"
+      },
+      "desc": {
+        "en": "The speakers are muted while headphones are plugged into the front jack",
+        "no": "Høyttalerne dempes mens hodetelefoner står i front-jacken"
+      },
+      "getable": true,
+      "setable": true,
+      "uiComponent": "toggle",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_level_spotify": {
+      "type": "number",
+      "title": {
+        "en": "Level Spotify",
+        "no": "Nivå Spotify"
+      },
+      "units": {
+        "en": "%",
+        "no": "%"
+      },
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "decimals": 0,
+      "getable": true,
+      "setable": true,
+      "uiComponent": "slider",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_level_plex": {
+      "type": "number",
+      "title": {
+        "en": "Level Plex",
+        "no": "Nivå Plex"
+      },
+      "units": {
+        "en": "%",
+        "no": "%"
+      },
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "decimals": 0,
+      "getable": true,
+      "setable": true,
+      "uiComponent": "slider",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_bright": {
+      "type": "enum",
+      "title": {
+        "en": "Display brightness",
+        "no": "Skjermlysstyrke"
+      },
+      "values": [
+        {
+          "id": "0",
+          "title": {
+            "en": "Auto",
+            "no": "Auto"
+          }
+        },
+        {
+          "id": "1",
+          "title": {
+            "en": "High",
+            "no": "Høy"
+          }
+        },
+        {
+          "id": "2",
+          "title": {
+            "en": "Medium",
+            "no": "Middels"
+          }
+        },
+        {
+          "id": "3",
+          "title": {
+            "en": "Low",
+            "no": "Lav"
+          }
+        }
+      ],
+      "getable": true,
+      "setable": true,
+      "uiComponent": "picker",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_led_level": {
+      "type": "number",
+      "title": {
+        "en": "LED brightness",
+        "no": "LED-lysstyrke"
+      },
+      "getable": true,
+      "setable": true,
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "units": {
+        "en": "%",
+        "no": "%"
+      },
+      "uiComponent": "slider",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_led_mode": {
+      "type": "enum",
+      "title": {
+        "en": "LED mode",
+        "no": "LED-modus"
+      },
+      "getable": true,
+      "setable": true,
+      "uiComponent": "picker",
+      "icon": "/assets/icon.svg",
+      "values": [
+        {
+          "id": "press",
+          "title": {
+            "en": "On press",
+            "no": "Ved trykk"
+          }
+        },
+        {
+          "id": "always",
+          "title": {
+            "en": "Always",
+            "no": "Alltid"
+          }
+        },
+        {
+          "id": "off",
+          "title": {
+            "en": "Off",
+            "no": "Av"
+          }
+        }
+      ]
+    },
+    "night_mode": {
+      "type": "boolean",
+      "title": {
+        "en": "Night mode",
+        "no": "Nattmodus"
+      },
+      "desc": {
+        "en": "Set by double-pressing power on Skjold S1, or from here",
+        "no": "Settes med dobbelttrykk på power på Skjold S1, eller herfra"
+      },
+      "getable": true,
+      "setable": true,
+      "uiComponent": "toggle",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_rost_synced": {
+      "type": "boolean",
+      "title": {
+        "en": "Play with the room",
+        "no": "Spill med rommet"
+      },
+      "getable": true,
+      "setable": true,
+      "uiComponent": "toggle",
+      "icon": "/drivers/rost/assets/icon.svg"
+    },
+    "ki_kassett": {
+      "type": "string",
+      "title": {
+        "en": "Cassette in player",
+        "no": "Kassett i spilleren"
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "icon": "/drivers/kassett/assets/icon.svg"
+    },
+    "ki_spoler": {
+      "type": "boolean",
+      "title": {
+        "en": "Spools in the window",
+        "no": "Spoler i vinduet"
+      },
+      "getable": true,
+      "setable": true,
+      "uiComponent": "toggle",
+      "icon": "/drivers/kassett/assets/icon.svg"
+    },
+    "ki_hjul_room": {
+      "type": "enum",
+      "title": {
+        "en": "Room",
+        "no": "Rom"
+      },
+      "getable": true,
+      "setable": true,
+      "uiComponent": "picker",
+      "icon": "/drivers/hjul/assets/icon.svg",
+      "values": [
+        {
+          "id": "Dette rommet",
+          "title": {
+            "en": "This room",
+            "no": "Dette rommet"
+          }
+        }
+      ]
+    },
+    "ki_cpu": {
+      "type": "number",
+      "title": {
+        "en": "CPU usage",
+        "no": "CPU-bruk"
+      },
+      "units": {
+        "en": "%",
+        "no": "%"
+      },
+      "min": 0,
+      "max": 100,
+      "decimals": 1,
+      "getable": true,
+      "setable": false,
+      "insights": true,
+      "uiComponent": "sensor",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_mem": {
+      "type": "number",
+      "title": {
+        "en": "Memory usage",
+        "no": "Minnebruk"
+      },
+      "units": {
+        "en": "%",
+        "no": "%"
+      },
+      "min": 0,
+      "max": 100,
+      "decimals": 1,
+      "getable": true,
+      "setable": false,
+      "insights": true,
+      "uiComponent": "sensor",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_disk_free": {
+      "type": "number",
+      "title": {
+        "en": "Free storage",
+        "no": "Ledig lagring"
+      },
+      "units": {
+        "en": "GB",
+        "no": "GB"
+      },
+      "decimals": 1,
+      "getable": true,
+      "setable": false,
+      "insights": true,
+      "uiComponent": "sensor",
+      "icon": "/assets/icon.svg"
+    },
+    "ki_stav_lader": {
+      "type": "boolean",
+      "title": {
+        "en": "Charging",
+        "no": "Lader"
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "icon": "/drivers/stav/assets/icon.svg"
+    },
+    "ki_stav_tast": {
+      "type": "string",
+      "title": {
+        "en": "Last key",
+        "no": "Siste tast"
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "icon": "/drivers/stav/assets/icon.svg"
+    },
+    "ki_tilstede": {
+      "type": "boolean",
+      "title": {
+        "en": "Presence",
+        "no": "Tilstedeværelse"
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "icon": "/drivers/sensor/assets/icon.svg",
+      "insights": true,
+      "insightsTitleTrue": {
+        "en": "Someone present",
+        "no": "Noen til stede"
+      },
+      "insightsTitleFalse": {
+        "en": "Empty",
+        "no": "Tomt"
+      }
+    },
+    "ki_mork": {
+      "type": "boolean",
+      "title": {
+        "en": "Dark",
+        "no": "Mørkt"
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "icon": "/drivers/sensor/assets/icon.svg"
+    },
+    "ki_komfort": {
+      "type": "string",
+      "title": {
+        "en": "Comfort",
+        "no": "Komfort"
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "icon": "/drivers/sensor/assets/icon.svg"
+    }
+  },
+  "flow": {
+    "triggers": [
+      {
+        "id": "ki_started_playing",
+        "title": {
+          "en": "Started playing",
+          "no": "Begynte å spille"
+        },
+        "tokens": [
+          {
+            "name": "title",
+            "type": "string",
+            "title": {
+              "en": "Title",
+              "no": "Tittel"
+            }
+          },
+          {
+            "name": "artist",
+            "type": "string",
+            "title": {
+              "en": "Artist",
+              "no": "Artist"
+            }
+          }
+        ],
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_stopped_playing",
+        "title": {
+          "en": "Stopped playing",
+          "no": "Sluttet å spille"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_input_changed",
+        "title": {
+          "en": "Input changed",
+          "no": "Kilde endret"
+        },
+        "tokens": [
+          {
+            "name": "input",
+            "type": "string",
+            "title": {
+              "en": "Input",
+              "no": "Kilde"
+            }
+          }
+        ],
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_headphones_changed",
+        "title": {
+          "en": "Headphones plugged in or out",
+          "no": "Hodetelefoner plugget i eller ut"
+        },
+        "tokens": [
+          {
+            "name": "connected",
+            "type": "boolean",
+            "title": {
+              "en": "Connected",
+              "no": "Tilkoblet"
+            }
+          }
+        ],
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_power_double",
+        "title": {
+          "en": "Power button was double-pressed",
+          "no": "Power-knappen ble dobbelttrykket"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=s1",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_night_changed",
+        "title": {
+          "en": "Night mode turned on/off",
+          "no": "Nattmodus ble slått på/av"
+        },
+        "titleFormatted": {
+          "en": "Night mode was turned [[state]]",
+          "no": "Nattmodus ble slått [[state]]"
+        },
+        "tokens": [
+          {
+            "name": "on",
+            "type": "boolean",
+            "title": {
+              "en": "On",
+              "no": "På"
+            }
+          },
+          {
+            "name": "src",
+            "type": "string",
+            "title": {
+              "en": "Set by",
+              "no": "Satt fra"
+            }
+          }
+        ],
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=s1",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "dropdown",
+            "name": "state",
+            "title": {
+              "en": "State",
+              "no": "Tilstand"
+            },
+            "values": [
+              {
+                "id": "on",
+                "title": {
+                  "en": "on",
+                  "no": "på"
+                }
+              },
+              {
+                "id": "off",
+                "title": {
+                  "en": "off",
+                  "no": "av"
+                }
+              },
+              {
+                "id": "any",
+                "title": {
+                  "en": "on or off",
+                  "no": "på eller av"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ki_kassett_inserted",
+        "title": {
+          "en": "A cassette was inserted",
+          "no": "En kassett ble satt inn"
+        },
+        "tokens": [
+          {
+            "name": "navn",
+            "type": "string",
+            "title": {
+              "en": "Cassette",
+              "no": "Kassett"
+            },
+            "example": "NRK Jazz"
+          }
+        ],
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=kassett",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_hjul_used",
+        "title": {
+          "en": "The remote was used",
+          "no": "Hjulet ble brukt"
+        },
+        "tokens": [
+          {
+            "name": "rom",
+            "type": "string",
+            "title": {
+              "en": "Room",
+              "no": "Rom"
+            },
+            "example": "Dette rommet"
+          }
+        ],
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=hjul",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_stav_tast",
+        "title": {
+          "en": "A key was pressed",
+          "no": "En tast ble trykket"
+        },
+        "hint": {
+          "en": "Any key on Skjold Stav. «type» is kort (short), lang (long) or dobbel (double).",
+          "no": "Hvilken som helst tast på Skjold Stav. «type» er kort, lang eller dobbel."
+        },
+        "tokens": [
+          {
+            "name": "knapp",
+            "type": "string",
+            "title": {
+              "en": "Key",
+              "no": "Tast"
+            },
+            "example": "ok"
+          },
+          {
+            "name": "type",
+            "type": "string",
+            "title": {
+              "en": "Press",
+              "no": "Trykk"
+            },
+            "example": "kort"
+          }
+        ],
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=stav",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_stav_tast_knapp",
+        "title": {
+          "en": "Key was pressed",
+          "no": "Tast ble trykket"
+        },
+        "titleFormatted": {
+          "en": "[[knapp]] was pressed ([[type]])",
+          "no": "[[knapp]] ble trykket ([[type]])"
+        },
+        "tokens": [
+          {
+            "name": "knapp",
+            "type": "string",
+            "title": {
+              "en": "Key",
+              "no": "Tast"
+            },
+            "example": "ok"
+          },
+          {
+            "name": "type",
+            "type": "string",
+            "title": {
+              "en": "Press",
+              "no": "Trykk"
+            },
+            "example": "kort"
+          }
+        ],
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=stav",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "dropdown",
+            "name": "knapp",
+            "title": {
+              "en": "Key",
+              "no": "Tast"
+            },
+            "values": [
+              {
+                "id": "alle",
+                "title": {
+                  "en": "Any key",
+                  "no": "Hvilken som helst"
+                }
+              },
+              {
+                "id": "ok",
+                "title": {
+                  "en": "OK",
+                  "no": "OK"
+                }
+              },
+              {
+                "id": "opp",
+                "title": {
+                  "en": "Up",
+                  "no": "Opp"
+                }
+              },
+              {
+                "id": "ned",
+                "title": {
+                  "en": "Down",
+                  "no": "Ned"
+                }
+              },
+              {
+                "id": "venstre",
+                "title": {
+                  "en": "Left",
+                  "no": "Venstre"
+                }
+              },
+              {
+                "id": "hoyre",
+                "title": {
+                  "en": "Right",
+                  "no": "Høyre"
+                }
+              },
+              {
+                "id": "spill_pause",
+                "title": {
+                  "en": "Play/pause",
+                  "no": "Spill/pause"
+                }
+              },
+              {
+                "id": "spol_frem",
+                "title": {
+                  "en": "Fast forward",
+                  "no": "Spol frem"
+                }
+              },
+              {
+                "id": "spol_tilbake",
+                "title": {
+                  "en": "Rewind",
+                  "no": "Spol tilbake"
+                }
+              },
+              {
+                "id": "vol_opp",
+                "title": {
+                  "en": "Volume up",
+                  "no": "Volum opp"
+                }
+              },
+              {
+                "id": "vol_ned",
+                "title": {
+                  "en": "Volume down",
+                  "no": "Volum ned"
+                }
+              },
+              {
+                "id": "demp",
+                "title": {
+                  "en": "Mute",
+                  "no": "Demp"
+                }
+              },
+              {
+                "id": "av",
+                "title": {
+                  "en": "Power",
+                  "no": "Av/på"
+                }
+              },
+              {
+                "id": "hjem",
+                "title": {
+                  "en": "Skjold",
+                  "no": "Skjold"
+                }
+              },
+              {
+                "id": "meny",
+                "title": {
+                  "en": "Menu",
+                  "no": "Meny"
+                }
+              },
+              {
+                "id": "tilbake",
+                "title": {
+                  "en": "Back",
+                  "no": "Tilbake"
+                }
+              },
+              {
+                "id": "avslutt",
+                "title": {
+                  "en": "Exit",
+                  "no": "Avslutt"
+                }
+              },
+              {
+                "id": "lys",
+                "title": {
+                  "en": "Light",
+                  "no": "Lys"
+                }
+              },
+              {
+                "id": "stikk",
+                "title": {
+                  "en": "Plug",
+                  "no": "Stikk"
+                }
+              },
+              {
+                "id": "pluss",
+                "title": {
+                  "en": "Plus",
+                  "no": "Pluss"
+                }
+              },
+              {
+                "id": "minus",
+                "title": {
+                  "en": "Minus",
+                  "no": "Minus"
+                }
+              }
+            ]
+          },
+          {
+            "type": "dropdown",
+            "name": "type",
+            "title": {
+              "en": "Press",
+              "no": "Trykk"
+            },
+            "values": [
+              {
+                "id": "alle",
+                "title": {
+                  "en": "Any",
+                  "no": "Alle"
+                }
+              },
+              {
+                "id": "kort",
+                "title": {
+                  "en": "Short",
+                  "no": "Kort"
+                }
+              },
+              {
+                "id": "lang",
+                "title": {
+                  "en": "Long",
+                  "no": "Langt"
+                }
+              },
+              {
+                "id": "dobbel",
+                "title": {
+                  "en": "Double",
+                  "no": "Dobbelt"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ki_tilstede_pa",
+        "title": {
+          "en": "Someone came",
+          "no": "Noen kom"
+        },
+        "hint": {
+          "en": "Presence turned on (Skjold Sensor).",
+          "no": "Tilstedeværelse ble slått på (Skjold Sensor)."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=sensor",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_tilstede_av",
+        "title": {
+          "en": "Room became empty",
+          "no": "Rommet ble tomt"
+        },
+        "hint": {
+          "en": "No motion for the configured time.",
+          "no": "Ingen bevegelse på den innstilte tiden."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=sensor",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_mork_pa",
+        "title": {
+          "en": "It got dark",
+          "no": "Det ble mørkt"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=sensor",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_mork_av",
+        "title": {
+          "en": "It got light",
+          "no": "Det ble lyst"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=sensor",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      }
+    ],
+    "conditions": [
+      {
+        "id": "ki_is_playing",
+        "title": {
+          "en": "Is !{{playing|not playing}}",
+          "no": "Spiller !{{|ikke}}"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_input_is",
+        "title": {
+          "en": "Input !{{is|is not}}",
+          "no": "Kilde !{{er|er ikke}}"
+        },
+        "titleFormatted": {
+          "en": "Input !{{is|is not}} [[input]]",
+          "no": "Kilde !{{er|er ikke}} [[input]]"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "dropdown",
+            "name": "input",
+            "values": [
+              {
+                "id": "radio",
+                "label": {
+                  "en": "Radio",
+                  "no": "Radio"
+                }
+              },
+              {
+                "id": "airplay",
+                "label": {
+                  "en": "AirPlay",
+                  "no": "AirPlay"
+                }
+              },
+              {
+                "id": "bt",
+                "label": {
+                  "en": "Bluetooth",
+                  "no": "Bluetooth"
+                }
+              },
+              {
+                "id": "spotify",
+                "label": {
+                  "en": "Spotify",
+                  "no": "Spotify"
+                }
+              },
+              {
+                "id": "plex",
+                "label": {
+                  "en": "Plex",
+                  "no": "Plex"
+                }
+              },
+              {
+                "id": "aux",
+                "label": {
+                  "en": "AUX 1",
+                  "no": "AUX 1"
+                }
+              },
+              {
+                "id": "aux2",
+                "label": {
+                  "en": "AUX 2",
+                  "no": "AUX 2"
+                }
+              },
+              {
+                "id": "usb",
+                "label": {
+                  "en": "USB",
+                  "no": "USB"
+                }
+              }
+            ],
+            "title": {
+              "en": "Source",
+              "no": "Kilde"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_headphones_connected",
+        "title": {
+          "en": "Headphones !{{are|are not}} connected",
+          "no": "Hodetelefoner !{{er|er ikke}} tilkoblet"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "ki_toggle",
+        "title": {
+          "en": "Toggle power",
+          "no": "Veksle strøm"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_set_input",
+        "title": {
+          "en": "Select input",
+          "no": "Velg kilde"
+        },
+        "titleFormatted": {
+          "en": "Select input [[input]]",
+          "no": "Velg kilde [[input]]"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "dropdown",
+            "name": "input",
+            "values": [
+              {
+                "id": "radio",
+                "label": {
+                  "en": "Radio",
+                  "no": "Radio"
+                }
+              },
+              {
+                "id": "airplay",
+                "label": {
+                  "en": "AirPlay",
+                  "no": "AirPlay"
+                }
+              },
+              {
+                "id": "bt",
+                "label": {
+                  "en": "Bluetooth",
+                  "no": "Bluetooth"
+                }
+              },
+              {
+                "id": "spotify",
+                "label": {
+                  "en": "Spotify",
+                  "no": "Spotify"
+                }
+              },
+              {
+                "id": "plex",
+                "label": {
+                  "en": "Plex",
+                  "no": "Plex"
+                }
+              },
+              {
+                "id": "aux",
+                "label": {
+                  "en": "AUX 1",
+                  "no": "AUX 1"
+                }
+              },
+              {
+                "id": "aux2",
+                "label": {
+                  "en": "AUX 2",
+                  "no": "AUX 2"
+                }
+              },
+              {
+                "id": "usb",
+                "label": {
+                  "en": "USB",
+                  "no": "USB"
+                }
+              }
+            ],
+            "title": {
+              "en": "Source",
+              "no": "Kilde"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_bt_pair",
+        "title": {
+          "en": "Start Bluetooth pairing",
+          "no": "Start Bluetooth-parring"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_set_loudness",
+        "title": {
+          "en": "Set loudness",
+          "no": "Sett loudness"
+        },
+        "titleFormatted": {
+          "en": "Loudness [[on]] at level [[level]]",
+          "no": "Loudness [[on]] på styrke [[level]]"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "dropdown",
+            "name": "on",
+            "values": [
+              {
+                "id": "on",
+                "title": {
+                  "en": "on",
+                  "no": "på"
+                }
+              },
+              {
+                "id": "off",
+                "title": {
+                  "en": "off",
+                  "no": "av"
+                }
+              }
+            ],
+            "title": {
+              "en": "Loudness",
+              "no": "Loudness"
+            }
+          },
+          {
+            "type": "range",
+            "name": "level",
+            "min": 0,
+            "max": 10,
+            "step": 1,
+            "label": "dB",
+            "title": {
+              "en": "Level (dB)",
+              "no": "Nivå (dB)"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_transport",
+        "title": {
+          "en": "Playback: [[action]]",
+          "no": "Avspilling: [[action]]"
+        },
+        "titleFormatted": {
+          "en": "Playback: [[action]]",
+          "no": "Avspilling: [[action]]"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch"
+          },
+          {
+            "type": "dropdown",
+            "name": "action",
+            "title": {
+              "en": "Action",
+              "no": "Handling"
+            },
+            "values": [
+              {
+                "id": "playpause",
+                "label": {
+                  "en": "Play/pause",
+                  "no": "Spill/pause"
+                }
+              },
+              {
+                "id": "play",
+                "label": {
+                  "en": "Play",
+                  "no": "Spill"
+                }
+              },
+              {
+                "id": "pause",
+                "label": {
+                  "en": "Pause",
+                  "no": "Pause"
+                }
+              },
+              {
+                "id": "next",
+                "label": {
+                  "en": "Next track",
+                  "no": "Neste spor"
+                }
+              },
+              {
+                "id": "previous",
+                "label": {
+                  "en": "Previous track",
+                  "no": "Forrige spor"
+                }
+              },
+              {
+                "id": "stop",
+                "label": {
+                  "en": "Stop",
+                  "no": "Stopp"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ki_play_preset",
+        "title": {
+          "en": "Play radio station",
+          "no": "Spill radiokanal"
+        },
+        "titleFormatted": {
+          "en": "Play radio station [[preset]]",
+          "no": "Spill radiokanal [[preset]]"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "autocomplete",
+            "name": "preset",
+            "title": {
+              "en": "Station",
+              "no": "Kanal"
+            },
+            "placeholder": {
+              "en": "NRK P1",
+              "no": "NRK P1"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_save_preset",
+        "title": {
+          "en": "Save current radio station",
+          "no": "Lagre radiokanalen som spiller"
+        },
+        "titleFormatted": {
+          "en": "Save current station as [[n]]",
+          "no": "Lagre kanalen som spiller som [[n]]"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "dropdown",
+            "name": "n",
+            "title": {
+              "en": "Number",
+              "no": "Plass"
+            },
+            "values": [
+              {
+                "id": "1",
+                "label": {
+                  "en": "1",
+                  "no": "1"
+                }
+              },
+              {
+                "id": "2",
+                "label": {
+                  "en": "2",
+                  "no": "2"
+                }
+              },
+              {
+                "id": "3",
+                "label": {
+                  "en": "3",
+                  "no": "3"
+                }
+              },
+              {
+                "id": "4",
+                "label": {
+                  "en": "4",
+                  "no": "4"
+                }
+              },
+              {
+                "id": "5",
+                "label": {
+                  "en": "5",
+                  "no": "5"
+                }
+              },
+              {
+                "id": "6",
+                "label": {
+                  "en": "6",
+                  "no": "6"
+                }
+              },
+              {
+                "id": "7",
+                "label": {
+                  "en": "7",
+                  "no": "7"
+                }
+              },
+              {
+                "id": "8",
+                "label": {
+                  "en": "8",
+                  "no": "8"
+                }
+              },
+              {
+                "id": "9",
+                "label": {
+                  "en": "9",
+                  "no": "9"
+                }
+              },
+              {
+                "id": "10",
+                "label": {
+                  "en": "10",
+                  "no": "10"
+                }
+              },
+              {
+                "id": "11",
+                "label": {
+                  "en": "11",
+                  "no": "11"
+                }
+              },
+              {
+                "id": "12",
+                "label": {
+                  "en": "12",
+                  "no": "12"
+                }
+              },
+              {
+                "id": "13",
+                "label": {
+                  "en": "13",
+                  "no": "13"
+                }
+              },
+              {
+                "id": "14",
+                "label": {
+                  "en": "14",
+                  "no": "14"
+                }
+              },
+              {
+                "id": "15",
+                "label": {
+                  "en": "15",
+                  "no": "15"
+                }
+              },
+              {
+                "id": "16",
+                "label": {
+                  "en": "16",
+                  "no": "16"
+                }
+              },
+              {
+                "id": "17",
+                "label": {
+                  "en": "17",
+                  "no": "17"
+                }
+              },
+              {
+                "id": "18",
+                "label": {
+                  "en": "18",
+                  "no": "18"
+                }
+              },
+              {
+                "id": "19",
+                "label": {
+                  "en": "19",
+                  "no": "19"
+                }
+              },
+              {
+                "id": "20",
+                "label": {
+                  "en": "20",
+                  "no": "20"
+                }
+              },
+              {
+                "id": "21",
+                "label": {
+                  "en": "21",
+                  "no": "21"
+                }
+              },
+              {
+                "id": "22",
+                "label": {
+                  "en": "22",
+                  "no": "22"
+                }
+              },
+              {
+                "id": "23",
+                "label": {
+                  "en": "23",
+                  "no": "23"
+                }
+              },
+              {
+                "id": "24",
+                "label": {
+                  "en": "24",
+                  "no": "24"
+                }
+              },
+              {
+                "id": "25",
+                "label": {
+                  "en": "25",
+                  "no": "25"
+                }
+              },
+              {
+                "id": "26",
+                "label": {
+                  "en": "26",
+                  "no": "26"
+                }
+              },
+              {
+                "id": "27",
+                "label": {
+                  "en": "27",
+                  "no": "27"
+                }
+              },
+              {
+                "id": "28",
+                "label": {
+                  "en": "28",
+                  "no": "28"
+                }
+              },
+              {
+                "id": "29",
+                "label": {
+                  "en": "29",
+                  "no": "29"
+                }
+              },
+              {
+                "id": "30",
+                "label": {
+                  "en": "30",
+                  "no": "30"
+                }
+              },
+              {
+                "id": "31",
+                "label": {
+                  "en": "31",
+                  "no": "31"
+                }
+              },
+              {
+                "id": "32",
+                "label": {
+                  "en": "32",
+                  "no": "32"
+                }
+              },
+              {
+                "id": "33",
+                "label": {
+                  "en": "33",
+                  "no": "33"
+                }
+              },
+              {
+                "id": "34",
+                "label": {
+                  "en": "34",
+                  "no": "34"
+                }
+              },
+              {
+                "id": "35",
+                "label": {
+                  "en": "35",
+                  "no": "35"
+                }
+              },
+              {
+                "id": "36",
+                "label": {
+                  "en": "36",
+                  "no": "36"
+                }
+              },
+              {
+                "id": "37",
+                "label": {
+                  "en": "37",
+                  "no": "37"
+                }
+              },
+              {
+                "id": "38",
+                "label": {
+                  "en": "38",
+                  "no": "38"
+                }
+              },
+              {
+                "id": "39",
+                "label": {
+                  "en": "39",
+                  "no": "39"
+                }
+              },
+              {
+                "id": "40",
+                "label": {
+                  "en": "40",
+                  "no": "40"
+                }
+              },
+              {
+                "id": "41",
+                "label": {
+                  "en": "41",
+                  "no": "41"
+                }
+              },
+              {
+                "id": "42",
+                "label": {
+                  "en": "42",
+                  "no": "42"
+                }
+              },
+              {
+                "id": "43",
+                "label": {
+                  "en": "43",
+                  "no": "43"
+                }
+              },
+              {
+                "id": "44",
+                "label": {
+                  "en": "44",
+                  "no": "44"
+                }
+              },
+              {
+                "id": "45",
+                "label": {
+                  "en": "45",
+                  "no": "45"
+                }
+              },
+              {
+                "id": "46",
+                "label": {
+                  "en": "46",
+                  "no": "46"
+                }
+              },
+              {
+                "id": "47",
+                "label": {
+                  "en": "47",
+                  "no": "47"
+                }
+              },
+              {
+                "id": "48",
+                "label": {
+                  "en": "48",
+                  "no": "48"
+                }
+              },
+              {
+                "id": "49",
+                "label": {
+                  "en": "49",
+                  "no": "49"
+                }
+              },
+              {
+                "id": "50",
+                "label": {
+                  "en": "50",
+                  "no": "50"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ki_usb_pc",
+        "title": {
+          "en": "Switch USB to [[pc]]",
+          "no": "Bytt USB-switch til [[pc]]"
+        },
+        "titleFormatted": {
+          "en": "Switch USB to [[pc]]",
+          "no": "Bytt USB-switch til [[pc]]"
+        },
+        "hint": {
+          "en": "Keyboard, mouse, disk and the USB sound card move to the chosen PC.",
+          "no": "Tastatur, mus, disk og USB-lydkortet flyttes til valgt PC."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1"
+          },
+          {
+            "type": "dropdown",
+            "name": "pc",
+            "title": {
+              "en": "PC",
+              "no": "PC"
+            },
+            "values": [
+              {
+                "id": "1",
+                "label": {
+                  "en": "PC 1",
+                  "no": "PC 1"
+                }
+              },
+              {
+                "id": "2",
+                "label": {
+                  "en": "PC 2",
+                  "no": "PC 2"
+                }
+              },
+              {
+                "id": "toggle",
+                "label": {
+                  "en": "The other PC",
+                  "no": "Den andre PC-en"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ki_set_level",
+        "title": {
+          "en": "Set level of [[source]] to [[level]] %",
+          "no": "Sett nivå for [[source]] til [[level]] %"
+        },
+        "titleFormatted": {
+          "en": "Set level of [[source]] to [[level]] %",
+          "no": "Sett nivå for [[source]] til [[level]] %"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch"
+          },
+          {
+            "type": "dropdown",
+            "name": "source",
+            "title": {
+              "en": "Source",
+              "no": "Kilde"
+            },
+            "values": [
+              {
+                "id": "airplay",
+                "label": {
+                  "en": "AirPlay",
+                  "no": "AirPlay"
+                }
+              },
+              {
+                "id": "bt",
+                "label": {
+                  "en": "Bluetooth",
+                  "no": "Bluetooth"
+                }
+              },
+              {
+                "id": "usb",
+                "label": {
+                  "en": "USB",
+                  "no": "USB"
+                }
+              },
+              {
+                "id": "radio",
+                "label": {
+                  "en": "Radio",
+                  "no": "Radio"
+                }
+              },
+              {
+                "id": "aux",
+                "label": {
+                  "en": "AUX 1",
+                  "no": "AUX 1"
+                }
+              },
+              {
+                "id": "aux2",
+                "label": {
+                  "en": "AUX 2",
+                  "no": "AUX 2"
+                }
+              },
+              {
+                "id": "spotify",
+                "label": {
+                  "en": "Spotify",
+                  "no": "Spotify"
+                }
+              },
+              {
+                "id": "plex",
+                "label": {
+                  "en": "Plex",
+                  "no": "Plex"
+                }
+              }
+            ]
+          },
+          {
+            "type": "range",
+            "name": "level",
+            "title": {
+              "en": "Level",
+              "no": "Nivå"
+            },
+            "min": 0,
+            "max": 100,
+            "step": 1,
+            "label": "%",
+            "labelMultiplier": 1,
+            "labelDecimals": 0
+          }
+        ]
+      },
+      {
+        "id": "ki_reboot",
+        "title": {
+          "en": "Restart or shut down",
+          "no": "Start på nytt eller slå av"
+        },
+        "titleFormatted": {
+          "en": "[[action]] the Pi",
+          "no": "[[action]] Pi-en"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "dropdown",
+            "name": "action",
+            "title": {
+              "en": "Action",
+              "no": "Handling"
+            },
+            "values": [
+              {
+                "id": "reboot",
+                "label": {
+                  "en": "Restart",
+                  "no": "Start på nytt"
+                }
+              },
+              {
+                "id": "poweroff",
+                "label": {
+                  "en": "Shut down",
+                  "no": "Slå av"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ki_set_bright",
+        "title": {
+          "en": "Set display brightness",
+          "no": "Sett skjermlysstyrke"
+        },
+        "titleFormatted": {
+          "en": "Set display brightness to [[bright]]",
+          "no": "Sett skjermlysstyrke til [[bright]]"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "dropdown",
+            "name": "bright",
+            "title": {
+              "en": "Brightness",
+              "no": "Lysstyrke"
+            },
+            "values": [
+              {
+                "id": "0",
+                "label": {
+                  "en": "Auto",
+                  "no": "Auto"
+                }
+              },
+              {
+                "id": "1",
+                "label": {
+                  "en": "High",
+                  "no": "Høy"
+                }
+              },
+              {
+                "id": "2",
+                "label": {
+                  "en": "Medium",
+                  "no": "Middels"
+                }
+              },
+              {
+                "id": "3",
+                "label": {
+                  "en": "Low",
+                  "no": "Lav"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ki_set_led",
+        "title": {
+          "en": "Set LED rings",
+          "no": "Sett LED-ringer"
+        },
+        "titleFormatted": {
+          "en": "Set LED brightness to [[level]] % and mode to [[mode]]",
+          "no": "Sett LED-lysstyrke til [[level]] % og modus til [[mode]]"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|node"
+          },
+          {
+            "type": "range",
+            "name": "level",
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "label": "%",
+            "labelDecimals": 0,
+            "title": {
+              "en": "Brightness",
+              "no": "Lysstyrke"
+            }
+          },
+          {
+            "type": "dropdown",
+            "name": "mode",
+            "title": {
+              "en": "Mode",
+              "no": "Modus"
+            },
+            "values": [
+              {
+                "id": "press",
+                "title": {
+                  "en": "On press",
+                  "no": "Ved trykk"
+                }
+              },
+              {
+                "id": "always",
+                "title": {
+                  "en": "Always",
+                  "no": "Alltid"
+                }
+              },
+              {
+                "id": "off",
+                "title": {
+                  "en": "Off",
+                  "no": "Av"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ki_play_url",
+        "title": {
+          "en": "Play audio from URL",
+          "no": "Spill av lyd fra adresse"
+        },
+        "titleFormatted": {
+          "en": "Play [[url]] as [[mode]]",
+          "no": "Spill av [[url]] som [[mode]]"
+        },
+        "hint": {
+          "en": "Audio file or stream (http/https), e.g. from Homey's sound board, a doorbell sound or a web radio. Announcement plays on top of what is playing.",
+          "no": "Lydfil eller strøm (http/https), f.eks. en dørklokkelyd eller nettradio. Kunngjøring spilles oppå det som spiller."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "text",
+            "name": "url",
+            "placeholder": {
+              "en": "https://…/sound.mp3",
+              "no": "https://…/lyd.mp3"
+            },
+            "title": {
+              "en": "URL",
+              "no": "Adresse"
+            }
+          },
+          {
+            "type": "dropdown",
+            "name": "mode",
+            "title": {
+              "en": "Mode",
+              "no": "Modus"
+            },
+            "values": [
+              {
+                "id": "play",
+                "title": {
+                  "en": "playback",
+                  "no": "avspilling"
+                }
+              },
+              {
+                "id": "announce",
+                "title": {
+                  "en": "announcement",
+                  "no": "kunngjøring"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ki_start_night",
+        "title": {
+          "en": "Start night mode",
+          "no": "Start nattmodus"
+        },
+        "hint": {
+          "en": "Shows the night mode screen on Skjold S1, like a double press on power.",
+          "no": "Viser nattmodus-skjermen på Skjold S1, som et dobbelttrykk på power."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=s1",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_doorbell",
+        "title": {
+          "en": "Ring the doorbell",
+          "no": "Ring på døren"
+        },
+        "hint": {
+          "en": "Plays the doorbell chime and shows the camera on Skjold.",
+          "no": "Spiller dørklokka og viser kamera på Skjold."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=s1|pultforsterker|core|node|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_run_routine",
+        "title": {
+          "en": "Run routine",
+          "no": "Kjør rutine"
+        },
+        "titleFormatted": {
+          "en": "Run routine [[routine]]",
+          "no": "Kjør rutine [[routine]]"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=s1|pultforsterker|core|node|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "text",
+            "name": "routine",
+            "placeholder": {
+              "en": "routine id",
+              "no": "rutine-id"
+            },
+            "title": {
+              "en": "Routine",
+              "no": "Rutine"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_kassett_play",
+        "title": {
+          "en": "Play cassette",
+          "no": "Spill kassett"
+        },
+        "titleFormatted": {
+          "en": "Play cassette [[kassett]]",
+          "no": "Spill kassett [[kassett]]"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=kassett",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "autocomplete",
+            "name": "kassett",
+            "title": {
+              "en": "Cassette",
+              "no": "Kassett"
+            },
+            "placeholder": {
+              "en": "NRK Jazz",
+              "no": "NRK Jazz"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_rost_buttons",
+        "title": {
+          "en": "Put radio favourites on the buttons",
+          "no": "Legg radiofavoritter på knappene"
+        },
+        "titleFormatted": {
+          "en": "Buttons 1–4: favourites [[b1]], [[b2]], [[b3]], [[b4]]",
+          "no": "Knapp 1–4: favoritt [[b1]], [[b2]], [[b3]], [[b4]]"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=rost",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "number",
+            "name": "b1",
+            "min": 0,
+            "max": 50,
+            "step": 1,
+            "placeholder": {
+              "en": "1",
+              "no": "1"
+            },
+            "title": {
+              "en": "Button 1",
+              "no": "Knapp 1"
+            }
+          },
+          {
+            "type": "number",
+            "name": "b2",
+            "min": 0,
+            "max": 50,
+            "step": 1,
+            "placeholder": {
+              "en": "2",
+              "no": "2"
+            },
+            "title": {
+              "en": "Button 2",
+              "no": "Knapp 2"
+            }
+          },
+          {
+            "type": "number",
+            "name": "b3",
+            "min": 0,
+            "max": 50,
+            "step": 1,
+            "placeholder": {
+              "en": "3",
+              "no": "3"
+            },
+            "title": {
+              "en": "Button 3",
+              "no": "Knapp 3"
+            }
+          },
+          {
+            "type": "number",
+            "name": "b4",
+            "min": 0,
+            "max": 50,
+            "step": 1,
+            "placeholder": {
+              "en": "4",
+              "no": "4"
+            },
+            "title": {
+              "en": "Button 4",
+              "no": "Knapp 4"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_duck",
+        "title": {
+          "en": "Lower the music and say …",
+          "no": "Senk musikken og si …"
+        },
+        "titleFormatted": {
+          "en": "Lower the music and say [[text]]",
+          "no": "Senk musikken og si [[text]]"
+        },
+        "hint": {
+          "en": "Lowers the volume, reads the text aloud and raises the volume smoothly again.",
+          "no": "Senker volumet, leser opp teksten og løfter volumet mykt igjen."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=s1|pultforsterker|core|node|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "text",
+            "name": "text",
+            "title": {
+              "en": "Text",
+              "no": "Tekst"
+            },
+            "placeholder": {
+              "en": "The washing machine is done",
+              "no": "Vaskemaskinen er ferdig"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_security_trigger",
+        "title": {
+          "en": "Trigger security alarm",
+          "no": "Utløs sikkerhetsalarm"
+        },
+        "titleFormatted": {
+          "en": "Trigger security alarm ([[reason]])",
+          "no": "Utløs sikkerhetsalarm ([[reason]])"
+        },
+        "hint": {
+          "en": "Turns Skjold on (also from standby), sets a high volume and plays a siren and a spoken message until stopped. Only works when security mode is enabled in Skjold.",
+          "no": "Slår på Skjold (også fra standby), setter høyt volum og spiller sirene og talemelding til den stoppes. Virker bare når sikkerhetsmodus er slått på i Skjold."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=s1|pultforsterker|core|node|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "text",
+            "name": "reason",
+            "required": false,
+            "title": {
+              "en": "Reason",
+              "no": "Grunn"
+            },
+            "placeholder": {
+              "en": "Back door opened",
+              "no": "Bakdør åpnet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_security_stop",
+        "title": {
+          "en": "Stop security alarm",
+          "no": "Stopp sikkerhetsalarm"
+        },
+        "hint": {
+          "en": "Stops the siren and restores volume and power.",
+          "no": "Stopper sirenen og setter volum og av/på tilbake."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=s1|pultforsterker|core|node|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ki_send_ir",
+        "title": {
+          "en": "Send IR code",
+          "no": "Send IR-kode"
+        },
+        "titleFormatted": {
+          "en": "Send IR code [[kode]] ([[protokoll]]) from [[mal]]",
+          "no": "Send IR-kode [[kode]] ([[protokoll]]) fra [[mal]]"
+        },
+        "hint": {
+          "en": "Sends the code from Skjold Dokk or a Skjold IR transmitter (e.g. in the stereo cabinet). Transmitter: its name, «dokk» or «alle».",
+          "no": "Sender koden fra Skjold Dokk eller en Skjold IR-sender (f.eks. i stereoskapet). Sender: navnet, «dokk» eller «alle»."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=pultforsterker|s1|node|core|touch",
+            "title": {
+              "en": "Device",
+              "no": "Enhet"
+            }
+          },
+          {
+            "type": "text",
+            "name": "mal",
+            "title": {
+              "en": "Transmitter",
+              "no": "Sender"
+            },
+            "placeholder": {
+              "en": "alle",
+              "no": "alle"
+            }
+          },
+          {
+            "type": "dropdown",
+            "name": "protokoll",
+            "title": {
+              "en": "Protocol",
+              "no": "Protokoll"
+            },
+            "values": [
+              {
+                "id": "nec",
+                "label": {
+                  "en": "NEC",
+                  "no": "NEC"
+                }
+              },
+              {
+                "id": "samsung",
+                "label": {
+                  "en": "Samsung",
+                  "no": "Samsung"
+                }
+              },
+              {
+                "id": "sony",
+                "label": {
+                  "en": "Sony",
+                  "no": "Sony"
+                }
+              },
+              {
+                "id": "rc5",
+                "label": {
+                  "en": "RC5",
+                  "no": "RC5"
+                }
+              },
+              {
+                "id": "lg",
+                "label": {
+                  "en": "LG",
+                  "no": "LG"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "name": "kode",
+            "title": {
+              "en": "Code (hex)",
+              "no": "Kode (hex)"
+            },
+            "placeholder": {
+              "en": "00FF02FD",
+              "no": "00FF02FD"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "support": "mailto:sebastian@kristo.no",
+  "source": "https://github.com/SebastianKristo/pult-forsterker",
+  "bugs": {
+    "url": "https://github.com/SebastianKristo/pult-forsterker/issues"
+  },
+  "widgets": {
+    "nowplaying": {
+      "id": "nowplaying",
+      "name": {
+        "en": "Skjold – Now playing",
+        "no": "Skjold – Spiller nå"
+      },
+      "height": 180,
+      "transparent": true,
+      "settings": [
+        {
+          "id": "device",
+          "type": "autocomplete",
+          "title": {
+            "en": "Skjold device",
+            "no": "Skjold-enhet"
+          }
+        }
+      ],
+      "api": {
+        "getState": {
+          "method": "GET",
+          "path": "/state"
+        },
+        "action": {
+          "method": "POST",
+          "path": "/action"
+        }
+      }
+    },
+    "favorites": {
+      "id": "favorites",
+      "name": {
+        "en": "Skjold – Radio favourites",
+        "no": "Skjold – Radiofavoritter"
+      },
+      "height": 240,
+      "transparent": true,
+      "settings": [
+        {
+          "id": "device",
+          "type": "autocomplete",
+          "title": {
+            "en": "Skjold device",
+            "no": "Skjold-enhet"
+          }
+        }
+      ],
+      "api": {
+        "getState": {
+          "method": "GET",
+          "path": "/state"
+        },
+        "action": {
+          "method": "POST",
+          "path": "/action"
+        }
+      }
+    },
+    "kontroll": {
+      "id": "kontroll",
+      "name": {
+        "en": "Skjold – Source & volume",
+        "no": "Skjold – Kilde og volum"
+      },
+      "height": 200,
+      "transparent": true,
+      "settings": [
+        {
+          "id": "device",
+          "type": "autocomplete",
+          "title": {
+            "en": "Skjold device",
+            "no": "Skjold-enhet"
+          }
+        }
+      ],
+      "api": {
+        "getState": {
+          "method": "GET",
+          "path": "/state"
+        },
+        "action": {
+          "method": "POST",
+          "path": "/action"
+        }
+      }
+    },
+    "alle": {
+      "id": "alle",
+      "name": {
+        "en": "Skjold – All rooms",
+        "no": "Skjold – Alle rom"
+      },
+      "height": 260,
+      "transparent": true,
+      "settings": [],
+      "api": {
+        "getAll": {
+          "method": "GET",
+          "path": "/all"
+        },
+        "action": {
+          "method": "POST",
+          "path": "/action"
+        }
+      }
+    }
+  }
+}

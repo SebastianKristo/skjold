@@ -1,0 +1,306 @@
+<p align="center">
+  <img src="docs/images/banner.svg" alt="Skjold Musikk" width="100%">
+</p>
+
+<p align="center">
+  <b>Én app for hele musikksamlingen din: Navidrome, Jellyfin, Plex, YouTube Music og podkaster.</b><br>
+  Selvhostet, privat og med reserve-servere på hytta. Del av <b>Skjold Lab</b>.
+</p>
+
+<p align="center">
+  <img alt="iOS" src="https://img.shields.io/badge/iPhone%20·%20iPad-000?logo=apple&logoColor=white">
+  <img alt="watchOS" src="https://img.shields.io/badge/Apple%20Watch-000?logo=apple&logoColor=white">
+  <img alt="Web" src="https://img.shields.io/badge/Mac%20·%20web-1f1a2b?logo=googlechrome&logoColor=white">
+  <img alt="Android" src="https://img.shields.io/badge/Android-1f1a2b?logo=android&logoColor=white">
+  <img alt="Docker" src="https://img.shields.io/badge/server-Docker-2496ED?logo=docker&logoColor=white">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white">
+  <img alt="Expo" src="https://img.shields.io/badge/Expo%20SDK%2058-000020?logo=expo&logoColor=white">
+</p>
+
+<p align="center">
+  <a href="#-skjermbilder">Skjermbilder</a> ·
+  <a href="#-funksjoner">Funksjoner</a> ·
+  <a href="#-slik-henger-det-sammen">Arkitektur</a> ·
+  <a href="#-kom-i-gang">Kom i gang</a> ·
+  <a href="#-reserve-servere">Reserve-servere</a> ·
+  <a href="#-dokumentasjon">Dokumentasjon</a>
+</p>
+
+---
+
+## 📱 Skjermbilder
+
+### iPhone
+
+<p align="center">
+  <img src="docs/images/iphone-hjem.png" width="19%" alt="Hjem">
+  <img src="docs/images/iphone-spiller.png" width="19%" alt="Spilles nå">
+  <img src="docs/images/iphone-artist.png" width="19%" alt="Artist">
+  <img src="docs/images/iphone-spilleliste.png" width="19%" alt="Spilleliste">
+  <img src="docs/images/iphone-podkaster.png" width="19%" alt="Podkaster">
+</p>
+<p align="center"><sub>Hjem · Spilles nå · Artist · Spilleliste · Podkaster</sub></p>
+
+### iPad
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/ipad-hjem.png" alt="iPad hjem"></td>
+    <td width="50%"><img src="docs/images/ipad-album.png" alt="iPad album"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Hjem</b> – fanene ligger øverst, som i Apples egne apper</sub></td>
+    <td align="center"><sub><b>Album</b> – fargene hentes fra omslaget</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/ipad-artist.png" alt="iPad artist"></td>
+    <td width="50%"><img src="docs/images/ipad-podkaster.png" alt="iPad podkaster"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Artist</b> – stort bilde, populære sanger og alle utgivelser</sub></td>
+    <td align="center"><sub><b>Podkaster</b> – NRK, Podme og vanlige RSS-podkaster</sub></td>
+  </tr>
+</table>
+
+### Mac og nettleser
+
+<p align="center">
+  <img src="docs/images/mac-hjem.png" width="100%" alt="Mac hjem">
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/mac-album.png" alt="Mac album"></td>
+    <td width="50%"><img src="docs/images/mac-recap.png" alt="Recap"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Bibliotek og album</b> med sidemeny og spillerlinje</sub></td>
+    <td align="center"><sub><b>Recap</b> – året ditt i musikk</sub></td>
+  </tr>
+</table>
+
+---
+
+## ✨ Funksjoner
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+
+### 🎧 Én samlet samling
+Søk, album, artister, spillelister og favoritter fra **Navidrome**, **Jellyfin** og **Plex** på ett sted. Like sanger slås sammen, og den beste versjonen spilles (FLAC foran MP3), ellers den fra kilden med høyest prioritet.
+
+### ▶️ YouTube Music uten venting
+Sanger du ikke har, spilles rett fra YouTube Music. Serveren varmer opp de neste sangene i køen, så avspillingen starter med en gang. Velg enkeltsanger eller hele album og hent dem til biblioteket med **Yubal**. Spillelister kan synkes hver natt.
+
+### 🎙️ Podkaster
+NRK-podkaster, **Podme** (med innlogging) og vanlige RSS-feeder, også videopodkaster.
+
+### 📊 Recap
+Et år med lytting, i samme stil som Spotify Wrapped: minutter per kilde, toppartister og -sanger, årets sang og et delekort. Avspillinger scrobbles også tilbake til Navidrome, Jellyfin og Plex.
+
+</td>
+    <td width="50%" valign="top">
+
+### 📲 Laget for hver skjerm
+Fanelinje på iPhone, fanene øverst på iPad, sidemeny og pill-navigasjon på Mac og web. Spilleren glir ned i mini-spilleren med en myk animasjon. **Widgets** for hjem- og låseskjerm, og en egen **Apple Watch**-app.
+
+### 🔊 Skjold Cast og AirPlay
+Spill av på høyttalere i huset, på AirPlay-enheter eller på telefonen. Kø, tilfeldig rekkefølge, gjenta, sangtekster, sortering av spillelister og nedlasting for bruk uten nett.
+
+### 🔐 Trygg innlogging
+Flere brukere med egne favoritter og egen Recap. **Passkeys**, **tofaktor** (TOTP) og **QR-innlogging**: skann koden med appen for å logge inn på en ny enhet, også i Hytte Backup.
+
+### 🛡️ Reserve-servere
+Hele tjenesten kjører på flere steder samtidig. Går hjemmeserveren ned, tar hytta over etter 45 sekunder, med samme brukere, spillelister og innstillinger. Se [Reserve-servere](#-reserve-servere).
+
+</td>
+  </tr>
+</table>
+
+---
+
+## 🧭 Slik henger det sammen
+
+```mermaid
+flowchart LR
+    subgraph Klienter
+        A["iPhone · iPad · Watch"]
+        B["Mac · nettleser"]
+    end
+    CF(["Cloudflare Tunnel<br/>musikk.skjold-lab.com"])
+    subgraph Hjem["🏠 Hjem (leder)"]
+        K1["Skjold Musikk Server<br/>Fastify · SQLite"]
+        N1[(Navidrome)]
+        J[(Jellyfin)]
+        P[(Plex)]
+        Y[Yubal]
+    end
+    subgraph Hytta["🏔️ Hytta i Strömstad (reserve)"]
+        K2["Skjold Musikk Server<br/>(kopi)"]
+        N2[(Navidrome)]
+        H["Hytte Backup"]
+    end
+    A & B --> CF
+    CF --> K1
+    CF -.-> K2
+    K1 --> N1 & J & P & Y
+    K2 --> N2
+    K1 == "database og innstillinger<br/>hvert 10. sekund" ==> K2
+    H -- "speiler musikkfilene (rsync)" --> N2
+```
+
+Appene snakker bare med **Skjold Musikk Server**. Passordene til Navidrome, Jellyfin, Plex og Podme ligger på serveren og sendes aldri til telefonen.
+
+| Mappe | Innhold |
+|---|---|
+| [`server/`](server) | Skjold Musikk Server (TypeScript, Fastify, `node:sqlite`). Samler kildene, strømmer lyd, logger Recap, styrer Yubal og kjører klyngen med reserve-servere. |
+| [`app/`](app) | Appen (Expo / React Native). Samme kode for iOS, iPadOS, Android og web. `app/ios/` åpnes i Xcode, med widget og Watch-app. |
+| [`deploy/`](deploy) | Oppsettskriptet `skjold-oppsett.sh`, Compose-filer for reserve-servere og Unraid-mal. |
+| [`docs/`](docs) | Veiledninger, se [Dokumentasjon](#-dokumentasjon). |
+
+---
+
+## 🚀 Kom i gang
+
+### Enklest: oppsettskriptet (Proxmox)
+
+Kjør skriptet på Proxmox-verten. Det lager containerne, installerer Docker og Tailscale, og kobler til Cloudflare og Hytte Backup.
+
+```bash
+read -rsp "GitHub-token: " GH; echo
+curl -fsSL -H "Authorization: Bearer $GH" \
+  https://raw.githubusercontent.com/SebastianKristo/skjold-klang/main/deploy/skjold-oppsett.sh \
+  -o /root/skjold-oppsett.sh
+bash /root/skjold-oppsett.sh
+```
+
+```
+1) Hjemmeserver   2) Reserve-server   3) Koble Hytte Backup   4) Oppdater alt   5) Status
+```
+
+Steg for steg med forklaring: **[docs/oppsett.md](docs/oppsett.md)**.
+
+### Med Docker
+
+```bash
+cp .env.example .env          # fyll inn KLANG_PASSWORD, MUSIC_DIR og kildene
+docker compose up -d --build  # server + web-app + Yubal
+docker compose --profile cloudflare up -d --build   # med Cloudflare Tunnel
+```
+
+Åpne `http://<server-ip>:4747` i nettleseren, eller logg inn fra appen med samme adresse, brukernavnet `admin` og `KLANG_PASSWORD`. Kilder legges til under **Innstillinger → Mediekilder**.
+
+### Oppdatere
+
+```bash
+# Proxmox (CT 104)
+cd /opt/skjold-klang && git pull && docker compose -f docker-compose.proxmox.yml up -d --build
+```
+
+### Appen
+
+```bash
+cd app && npm ci
+npm run web       # i nettleseren
+npm run ios       # simulator eller iPhone (Mac + Xcode)
+npm run icons     # lag app-ikonene på nytt fra src/logos.ts
+```
+
+Publisering til iPhone og iPad: **[docs/ios-publisering.md](docs/ios-publisering.md)**.
+
+---
+
+## 🛡️ Reserve-servere
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/reserve-servere.png" alt="Reserve-servere i appen"></td>
+    <td width="50%"><img src="docs/images/hytte-synk.png" alt="Hytte Backup med Skjold Musikk"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Innstillinger → Reserve-servere</b>: hvem som leder, og hendelsesloggen</sub></td>
+    <td align="center"><sub><b>Hytte Backup</b> speiler musikkfilene og viser status for klyngen</sub></td>
+  </tr>
+</table>
+
+- **Én leder, flere reserver.** Lederen sender en kopi av databasen (brukere, tofaktor, Podme, spillelister, Yubal) til reservene hvert 10. sekund. Alt er signert med en felles nøkkel.
+- **Automatisk overtakelse.** Svarer ikke lederen på 45 sekunder, velger reservene en ny leder. Cloudflare-tunnelen har en replika på hvert sted, så adressen blir den samme.
+- **Automatisk tilbakeføring.** Når hjemmeserveren er tilbake og har fått med seg endringene, tar den over igjen. Det du endret mens hytta ledet, blir med hjem.
+- **Musikkfilene** speiles av Hytte Backup med rsync. Spillelister og stjerner i Navidrome speiles over Subsonic-API-et.
+
+Detaljer og feilsøking: **[docs/reserve-servere.md](docs/reserve-servere.md)**.
+
+### Hytte Backup
+
+<p align="center">
+  <img src="docs/images/hytte-qr.png" width="80%" alt="Hytte Backup innlogging med passkey og QR-kode">
+</p>
+<p align="center"><sub>Logg inn i Hytte Backup med passkey, tofaktor eller ved å skanne QR-koden med Skjold Musikk-appen.</sub></p>
+
+---
+
+## 📚 Dokumentasjon
+
+| Veiledning | Hva den dekker |
+|---|---|
+| [Oppsett med skriptet](docs/oppsett.md) | Hjemmeserver, reserve-servere og Hytte Backup fra Proxmox-verten |
+| [Reserve-servere](docs/reserve-servere.md) | Klyngen, failover, tilbakeføring og feilsøking |
+| [Proxmox](docs/proxmox.md) | Manuelt oppsett i media-containeren (CT 104) |
+| [Installasjon](docs/installasjon.md) | Ferdig Docker-image for Docker, Portainer, Unraid og TrueNAS |
+| [iOS-publisering](docs/ios-publisering.md) | Xcode, signering, TestFlight og App Store |
+| [Widgets](docs/widgets.md) | Widgets på hjem- og låseskjerm, Mac og Apple Watch |
+
+<details>
+<summary><b>Fjerntilgang med Cloudflare Tunnel</b></summary>
+
+1. Cloudflare Zero Trust → **Networks → Tunnels → Create a tunnel** (Cloudflared).
+2. Kopier tokenet til `CLOUDFLARE_TUNNEL_TOKEN` i `.env`.
+3. Under **Public Hostname**: f.eks. `musikk.skjold-lab.com` → Service `http://klang:4747`.
+4. `docker compose --profile cloudflare up -d`.
+
+Serveren har egen innlogging med sperre mot gjetting av passord. Ikke legg Cloudflare Access foran `/api`, for appen kan ikke logge inn gjennom Access sin nettleserside. Yubal har ingen innlogging, så den skal bare være tilgjengelig på hjemmenettet.
+</details>
+
+<details>
+<summary><b>Brukere og sikkerhet</b></summary>
+
+Admin lager brukere under **Innstillinger**, i kortet med kontoen din (**Brukere**). Alle deler de samme kildene, mens favoritter, «Mest spilt» og Recap er personlige. Bare admin kan endre kilder, innstillinger og brukere.
+
+Hver bruker kan legge til passkeys og tofaktor. Har du glemt admin-passordet, endre `KLANG_PASSWORD` i `.env` og start serveren på nytt.
+</details>
+
+<details>
+<summary><b>API (kort)</b></summary>
+
+Alle kall unntatt `/api/health` og `/api/auth/login` krever `Authorization: Bearer <token>`. Adresser til lyd og bilder kan bruke `?t=<token>` i stedet.
+
+| Metode | Sti | |
+|---|---|---|
+| POST | `/api/auth/login` | `{ password }` → `{ token }` |
+| GET | `/api/home` | nylig lagt til, mest spilt, tilfeldig, spillelister |
+| GET | `/api/search?q=` | sanger, album, artister + treff fra YouTube Music |
+| GET | `/api/albums/:id` · `/api/artists/:id` · `/api/playlists/:id` | id-er er `<kilde>:<id>` |
+| GET | `/api/stream/:id` · `/api/cover/:id` | proxy med Range-støtte |
+| POST | `/api/yt/warm` | varm opp opptil 6 YouTube-sanger |
+| POST | `/api/plays` | avspilling → logg + scrobble |
+| GET | `/api/recap/:år` | Recap |
+| GET/PUT | `/api/cluster` · `/api/cluster/preferred` | status for reserve-servere, velg foretrukket sted |
+| GET/POST/PATCH/DELETE | `/api/sources` | administrer kilder |
+</details>
+
+<details>
+<summary><b>Utvikling og tester</b></summary>
+
+```bash
+cd server
+npm test                                  # 80+ tester, også klynge med tre noder og falsk Navidrome
+npx tsx test/dev-harness.ts ../app/dist   # alt lokalt med testdata på :4747 (passord: klang)
+```
+</details>
+
+---
+
+<p align="center">
+  <sub>Skjold Musikk · laget av Sebastian Kristo Jemtland · Skjold Lab</sub>
+</p>

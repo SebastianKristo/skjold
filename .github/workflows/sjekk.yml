@@ -1,0 +1,53 @@
+# Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen og Skjold Musikk-serveren.
+# Ingen hemmeligheter og ingen publisering – trygt for bidrag utenfra. Utgivelsene ligger i .github/workflows-venter/
+# til overgangen er ferdig (se docs/MIGRERING.md).
+name: Sjekk
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  skjold-pi:
+    name: Skjold-programvaren (pi/)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q pytest aiohttp numpy
+      - run: python -m pytest -q pi/tests
+
+  web:
+    name: Web-appen (skjold/app)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: skjold/app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: skjold/app/package-lock.json }
+      - run: npm ci
+      - run: npx tsc --noEmit -p .
+      - run: npm run build
+
+  musikk-server:
+    name: Skjold Musikk-serveren (musikk/server)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: musikk/server } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: musikk/server/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  installer:
+    name: Installasjonsskriptene (shellcheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -S error install/*.sh pi/proxmox/*.sh
+      - run: docker compose -f install/compose/docker-compose.yml config -q
+        env: { KLANG_PASSWORD: test, MUSIC_DIR: /tmp }

@@ -1,0 +1,124 @@
+# Skjold – serverdelene i én stack: Skjold Musikk, Skjold Media, Navidrome og Lyrion.
+# (Skjold Skriv og Skjold Notat har egen stack: docker-compose.dokumenter.yml.)
+#
+#   Portainer:  Stacks → Add stack → Web editor → lim inn denne fila. Under «Environment variables» setter du minst
+#               KLANG_PASSWORD og MUSIC_DIR (se lista under). Deploy the stack.
+#   Docker:     legg fila og en .env (kopier .env.example) i samme mappe og kjør  docker compose up -d
+#   Proxmox:    install/proxmox.sh gjør alt dette for deg i en egen container (se install/README.md).
+#
+# Skjold-enhetene (S1, Node, Core, Touch) spiller lyden. De kobler seg til Lyrion her og finnes automatisk i appene.
+# Skjold Core med lyd ut fra serveren kjører i en egen LXC (install/proxmox.sh), ikke i Docker.
+#
+# Variabler (alle unntatt de to første er valgfrie):
+#   KLANG_PASSWORD      passordet til admin i Skjold Musikk (og Navidrome første gang, hvis NAVIDROME_PASSWORD mangler)
+#   MUSIC_DIR           mappa med musikken din på verten, f.eks. /mnt/musikk
+#   SKJOLD_DATA         hvor dataene lagres (standard ./data) – ta backup av denne
+#   KLANG_PUBLIC_URL    adressen Skjold Musikk nås på utenfra (Cloudflare Tunnel e.l.)
+#   NAVIDROME_PASSWORD  admin-passordet i Navidrome (standard: KLANG_PASSWORD)
+#   TZ                  tidssone (standard Europe/Oslo)
+#   MEDIA_DIR           mappa med filmer og serier (Skjold Media), f.eks. /mnt/media – med undermappene movies og tv
+#   VERT_IP             IP-adressen til verten (Skjold Media bruker den for Chromecast/AirPlay og Skjold Cloud)
+#   MEDIA_HWACCEL       maskinvarekoding i Skjold Media: vaapi (Intel/AMD) eller qsv; se /dev/dri under
+#   COMPOSE_PROFILES    «yubal» (hent musikk fra YouTube Music) og/eller «cloudflare» (fjerntilgang)
+
+services:
+  skjold-musikk:
+    image: ghcr.io/sebastiankristo/skjold-musikk:latest
+    container_name: skjold-musikk
+    restart: unless-stopped
+    ports:
+      - "${KLANG_HOST_PORT:-4747}:4747"
+    environment:
+      KLANG_ADMIN_USER: ${KLANG_ADMIN_USER:-admin}
+      KLANG_PASSWORD: ${KLANG_PASSWORD:?Sett KLANG_PASSWORD}
+      KLANG_PUBLIC_URL: ${KLANG_PUBLIC_URL:-}
+      KLANG_YTMUSIC_SEARCH: ${KLANG_YTMUSIC_SEARCH:-true}
+      # Navidrome i samme stack legges inn som kilde automatisk første gang.
+      NAVIDROME_URL: ${NAVIDROME_URL:-http://navidrome:4533}
+      NAVIDROME_USER: ${NAVIDROME_USER:-admin}
+      NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-${KLANG_PASSWORD}}
+      YUBAL_URL: ${YUBAL_URL:-}
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${SKJOLD_DATA:-./data}/musikk:/data
+    depends_on:
+      - navidrome
+
+  navidrome:
+    image: deluan/navidrome:latest
+    container_name: navidrome
+    restart: unless-stopped
+    ports:
+      - "${NAVIDROME_HOST_PORT:-4533}:4533"
+    environment:
+      ND_SCANSCHEDULE: ${ND_SCANSCHEDULE:-1h}
+      ND_LOGLEVEL: info
+      # Lager admin-brukeren første gang Navidrome starter (brukernavn admin), så Skjold Musikk kan logge inn med en gang.
+      ND_DEVAUTOCREATEADMINPASSWORD: ${NAVIDROME_PASSWORD:-${KLANG_PASSWORD}}
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${SKJOLD_DATA:-./data}/navidrome:/data
+      - ${MUSIC_DIR:?Sett MUSIC_DIR}:/music:ro
+
+  # Skjold Media: filmer og serier med appene (port 7979). Første administrator lages i nettleseren, eller med
+  # «Sett opp med Skjold» (kode/QR → Skjold Cloud fyller inn alt, også «Logg inn med Skjold» og fjerntilgang).
+  skjold-media:
+    image: ghcr.io/sebastiankristo/skjold-media-server:latest
+    container_name: skjold-media
+    restart: unless-stopped
+    ports:
+      - "${MEDIA_HOST_PORT:-7979}:7979"
+    environment:
+      TZ: ${TZ:-Europe/Oslo}
+      SKJOLD_LOCAL_URLS: ${VERT_IP:+http://${VERT_IP}:${MEDIA_HOST_PORT:-7979}}
+      SKJOLD_HWACCEL: ${MEDIA_HWACCEL:-}
+      SKJOLD_LIBRARIES: ${MEDIA_BIBLIOTEK:-movies:Filmer:/media/movies;shows:Serier:/media/tv}
+    # Maskinvarekoding (Intel/AMD): fjern kommentaren og sett MEDIA_HWACCEL=vaapi
+    # devices:
+    #   - /dev/dri:/dev/dri
+    volumes:
+      - ${SKJOLD_DATA:-./data}/media:/config
+      - ${MEDIA_DIR:-./media}:/media:ro
+
+  # Lyrion Music Server: Skjold-enhetene, Squeezebox og piCorePlayer spiller gjennom denne.
+  # Vertens nettverk, så spillerne finner serveren selv (UDP 3483) – nettadressen er http://<verten>:9000.
+  lyrion:
+    image: lmscommunity/lyrionmusicserver:stable
+    container_name: lyrion
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      HTTP_PORT: 9000
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${SKJOLD_DATA:-./data}/lyrion:/config
+      - ${MUSIC_DIR:?Sett MUSIC_DIR}:/music:ro
+      - ${SKJOLD_DATA:-./data}/lyrion-playlists:/playlist
+
+  # Valgfritt (COMPOSE_PROFILES=yubal): hent det du mangler fra YouTube Music rett inn i musikkmappa.
+  yubal:
+    image: ghcr.io/guillevc/yubal:latest
+    container_name: yubal
+    restart: unless-stopped
+    profiles: ["yubal"]
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      YUBAL_HOST: 0.0.0.0
+      YUBAL_TZ: ${TZ:-Europe/Oslo}
+      YUBAL_AUDIO_FORMAT: ${YUBAL_AUDIO_FORMAT:-opus}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ${MUSIC_DIR:?Sett MUSIC_DIR}:/app/data
+      - ${SKJOLD_DATA:-./data}/yubal:/app/config
+
+  # Valgfritt (COMPOSE_PROFILES=cloudflare): Skjold Musikk utenfor hjemmet via Cloudflare Tunnel.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: skjold-cloudflared
+    restart: unless-stopped
+    profiles: ["cloudflare"]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}

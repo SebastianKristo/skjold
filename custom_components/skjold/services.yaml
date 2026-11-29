@@ -1,0 +1,178 @@
+presence_mode:
+  name: Tilstede-modus
+  description: Slå tilstede-modus («Bortreise») av eller på. Skjold spiller da radio i tilfeldige økter med lavt volum.
+  fields:
+    "on":
+      name: På
+      description: true for på, false for av.
+      required: true
+      default: true
+      selector:
+        boolean:
+    entry_id:
+      name: Enhet
+      description: Valgfritt – bare denne Skjold-enheten (config entry). Tom = alle.
+      selector:
+        config_entry:
+          integration: skjold
+
+set_eq_profile:
+  name: Sett EQ-profil
+  description: Velg en ferdig lydprofil (Flat, Bass+, Vokal, Kveld, Podkast …) for kilden som spiller, eller en bestemt kilde.
+  fields:
+    entity_id:
+      name: Skjold
+      required: true
+      selector:
+        entity:
+          integration: skjold
+          domain: media_player
+    profile:
+      name: Profil
+      required: true
+      selector:
+        select:
+          options: ["Flat", "Bass+", "Vokal", "Kveld", "Podkast", "Klassisk", "Rock", "Pop", "Elektronisk", "Hip-hop", "Jazz", "Akustisk", "Små høyttalere", "Lavt volum"]
+    source:
+      name: Kilde
+      description: Valgfritt – air, bt, radio, aux, usb eller hp. Tom = det som spiller nå.
+      selector:
+        select:
+          options: ["air", "bt", "radio", "aux", "usb", "hp"]
+ask:
+  name: Spill noe til …
+  description: Beskriv hva du vil høre («rolig jazz til middag»), så setter Skjold sammen en kø.
+  fields:
+    entity_id:
+      name: Skjold
+      required: true
+      selector:
+        entity:
+          integration: skjold
+          domain: media_player
+    text:
+      name: Ønske
+      required: true
+      example: rolig jazz til middag
+      selector:
+        text:
+
+duck:
+  name: Senk musikken og si …
+  description: Senker volumet på Skjold, leser opp en tekst og/eller spiller en lyd, og løfter volumet mykt igjen etterpå (f.eks. «Vaskemaskinen er ferdig»).
+  fields:
+    tekst:
+      name: Tekst
+      description: Leses opp på norsk.
+      example: Vaskemaskinen er ferdig
+      selector:
+        text:
+    lyd:
+      name: Lyd
+      description: Valgfri lydfil (http/https) som spilles oppå musikken.
+      selector:
+        text:
+    db:
+      name: Senk med (dB)
+      description: Hvor mye volumet senkes. Tom = innstillingen på Skjold (standard −20 dB).
+      selector:
+        number:
+          min: -60
+          max: -3
+          unit_of_measurement: dB
+    sekunder:
+      name: Hold nede (sekunder)
+      description: Hvor lenge musikken holdes nede etter varselet.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 300
+    entry_id:
+      name: Enhet
+      description: Valgfritt – bare denne Skjold-enheten. Tom = alle.
+      selector:
+        config_entry:
+          integration: skjold
+
+security_trigger:
+  name: Utløs sikkerhetsalarm
+  description: Slår på Skjold (også fra standby), setter høyt volum og spiller sirene + talemelding til alarmen stoppes eller maks varighet er nådd. Virker bare når sikkerhetsmodus er slått på i Skjold (Innstillinger → Rutiner).
+  fields:
+    grunn:
+      name: Grunn
+      description: Valgfritt – vises i loggen (f.eks. «Bakdør åpnet»).
+      selector:
+        text:
+    tekst:
+      name: Tekst
+      description: Valgfri talemelding. Tom = teksten i innstillingene.
+      selector:
+        text:
+    lyd:
+      name: Lyd
+      description: Valgfri lyd – «sirene», «pip» eller en http/https-lydfil. Tom = innstillingen.
+      selector:
+        text:
+    rom:
+      name: Rom
+      description: Valgfritt – adresser til andre Skjold-enheter som også skal utløses (f.eks. http://kjokken.local:8765). Tom = rommene i innstillingene.
+      selector:
+        text:
+          multiple: true
+    entry_id:
+      name: Enhet
+      description: Valgfritt – bare denne Skjold-enheten. Tom = alle.
+      selector:
+        config_entry:
+          integration: skjold
+
+security_stop:
+  name: Stopp sikkerhetsalarm
+  description: Stopper sirenen og setter volum og av/på tilbake slik de var.
+  fields:
+    entry_id:
+      name: Enhet
+      description: Valgfritt – bare denne Skjold-enheten. Tom = alle.
+      selector:
+        config_entry:
+          integration: skjold
+
+send_ir:
+  name: Send IR-kode
+  description: Send en IR-kode fra Skjold Dokk eller en Skjold IR-sender (i stereoskapet, bak TV-en …). Kodene er de samme som Skjold Stav lærer, og «Siste IR-kode» på en IR-sender viser koden når du lærer den der.
+  fields:
+    mal:
+      name: Sender
+      description: Navnet på IR-senderen (ir_navn), «dokk» for dokka, eller «alle».
+      required: true
+      default: alle
+      selector:
+        text:
+    protokoll:
+      name: Protokoll
+      required: true
+      default: nec
+      selector:
+        select:
+          options: ["nec", "samsung", "sony", "rc5", "lg"]
+    data:
+      name: Kode (hex)
+      description: For NEC adresse og kommando sammen, f.eks. 00FF02FD.
+      required: true
+      selector:
+        text:
+    bits:
+      name: Bits
+      description: 0 = standard for protokollen (Sony 12, Samsung 32, LG 28).
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 32
+    entry_id:
+      name: Skjold-enhet
+      description: Valgfritt – hvilken Skjold som sender pakken. Tom = den første.
+      selector:
+        config_entry:
+          integration: skjold

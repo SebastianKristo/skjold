@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- NSD/mDNS: multicast lock for Bonjour (_kipultamp._tcp) -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />   <!-- valgfri: «Senk musikken når telefonen ringer» -->
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Oppdatere Skjold-appen selv fra GitHub (AppUpdate.kt) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <application
+        android:name=".SkjoldApp"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="Skjold"
+        android:supportsRtl="false"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:theme="@style/Theme.Skjold">
+        <!-- Wear OS-appen sender kall hit når den ikke når Skjold selv (se WearBridge.kt) -->
+        <service android:name=".WearCallService" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/skjold" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- Svar fra pakkeinstallereren når appen oppdaterer seg selv (AppUpdate.kt) -->
+        <receiver android:name=".AppUpdateReceiver" android:exported="false" />
+
+        <!-- Skjold Touch på et nettbrett (TouchModeActivity.kt): eget ikon i appskuffen, fullskjerm, liggende -->
+        <activity
+            android:name=".TouchModeActivity"
+            android:exported="true"
+            android:label="Skjold Touch"
+            android:icon="@mipmap/ic_launcher"
+            android:taskAffinity="no.kristo.skjold.touch"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize|uiMode|density"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Delte kassetter fra en venn (KassettDel.kt): spør før kassettene legges som ventende.
+             BROWSABLE: lenken kommer fra en QR-kode eller melding. -->
+        <activity
+            android:name=".KassettDelActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="skjold" android:host="kassett" android:pathPrefix="/del" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="skjold-lab.com" android:pathPrefix="/kassett/del" />
+                <!-- Det gamle domenet: lenker som allerede er delt skal fortsatt åpne appen -->
+                <data android:scheme="https" android:host="skjold.smarthjemexperten.no" android:pathPrefix="/kassett/del" />
+            </intent-filter>
+        </activity>
+
+        <!-- App-snarveier: rutiner, «Hva er dette?» og dørklokke (Shortcuts.kt) -->
+        <activity
+            android:name=".ShortcutActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <!-- Deep links for snarveier, Google Assistant og andre apper (Shortcuts.kt). Ikke «kassett»: NFC-brikkene leses av Skjold. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <!-- Ikke BROWSABLE: nettsider skal ikke kunne styre Skjold via lenker -->
+                <data android:scheme="skjold" />
+                <data android:host="spill" />
+                <data android:host="volum" />
+                <data android:host="pause" />
+                <data android:host="play" />
+                <data android:host="neste" />
+                <data android:host="av" />
+                <data android:host="routine" />
+                <data android:host="feature" />
+            </intent-filter>
+        </activity>
+
+        <!-- Media3: mediekontroll i hurtigpanel/låseskjerm/Now Bar, medibibliotek og gjenopptak -->
+        <service
+            android:name=".SkjoldMediaService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+
+        <!-- Skjold-enhetene som medieruter (Medieutgang / output switcher) -->
+        <service
+            android:name=".SkjoldRouteProviderService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="android.media.MediaRouteProviderService" />
+                <action android:name="android.media.MediaRoute2ProviderService" />
+            </intent-filter>
+        </service>
+        <receiver android:name="androidx.mediarouter.media.MediaTransferReceiver" />
+
+        <!-- Hjemskjerm-widgets -->
+        <receiver
+            android:name=".NowPlayingReceiver"
+            android:exported="true"
+            android:label="Skjold · Spiller nå">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_now" />
+        </receiver>
+        <receiver
+            android:name=".FavoritesReceiver"
+            android:exported="true"
+            android:label="Skjold · Radiofavoritter">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_favs" />
+        </receiver>
+    </application>
+</manifest>

@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /takk/
+Disallow: /admin/
+
+Sitemap: https://skjold-lab.com/sitemap.xml

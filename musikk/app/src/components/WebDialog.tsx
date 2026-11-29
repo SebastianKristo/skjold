@@ -1,0 +1,30 @@
+import { type ReactNode, useEffect } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { useIsWide } from '../hooks';
+
+/** På web med bred skjerm: arket vises som en dialog midt på (som i Spotify), med mørk bakgrunn bak. */
+export const useWebDialog = () => {
+  const wide = useIsWide();
+  return Platform.OS === 'web' && wide;
+};
+
+export function WebDialog({ children, width = 460 }: { children: ReactNode; width?: number }) {
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && router.back();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return (
+    <View style={s.root}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => router.back()} accessibilityLabel="Lukk" />
+      <View style={[s.card, { width }]}>{children}</View>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.6)', padding: 24 },
+  card: { maxWidth: '100%', maxHeight: '86%', borderRadius: 16, overflow: 'hidden', backgroundColor: '#211C2B', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)', shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 40, shadowOffset: { width: 0, height: 20 } },
+});

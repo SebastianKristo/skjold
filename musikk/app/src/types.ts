@@ -1,0 +1,403 @@
+// Samme modell som Skjold Klang Server sender (server/src/types.ts).
+
+export interface Quality {
+  codec?: string;
+  bitrate?: number;
+  bitDepth?: number;
+  sampleRate?: number;
+  lossless?: boolean;
+}
+
+export interface Track {
+  id: string;
+  sourceId: string;
+  title: string;
+  artist: string;
+  artistId?: string;
+  album?: string;
+  albumId?: string;
+  track?: number;
+  disc?: number;
+  durationMs?: number;
+  coverId?: string;
+  genre?: string;
+  starred?: boolean;
+  quality?: Quality;
+  alternatives?: string[];
+  /** Podkast-episoder: lyden hentes rett fra utgiveren, og hvor langt du har hørt huskes. */
+  url?: string;
+  podcast?: { feedUrl: string; guid: string; resumeSec?: number; /** Videolenke fra episodebeskrivelsen (YouTube, VGTV). */ videoHint?: string };
+}
+
+export interface ServerUpdate {
+  installed: boolean;
+  version: string;
+  pending: boolean;
+  log: string | null;
+  status: {
+    state: 'idle' | 'checking' | 'updating' | 'building' | 'done' | 'failed';
+    error: string;
+    startedAt: string;
+    finishedAt: string;
+    checkedAt: string;
+    branch: string;
+    current: { hash: string; date: string; subject: string };
+    behind: number;
+    commits: { hash: string; date: string; subject: string }[];
+    /** Det som allerede er installert (nyeste først). */
+    history?: { hash: string; date: string; subject: string }[];
+  } | null;
+}
+
+/** En avspillingsenhet i Lyrion (Squeezebox, Skjold S1/Node/Touch, Røst). */
+export interface Output {
+  id: string;
+  name: string;
+  kind: 'skjold' | 'squeezebox' | 'chromecast';
+  product?: string;
+  model?: string;
+  connected: boolean;
+  playing: boolean;
+}
+
+export interface OutputStatus {
+  playing: boolean;
+  positionSec: number;
+  durationSec: number;
+  index: number;
+  volume: number;
+}
+
+export interface PodcastShow {
+  feedUrl: string;
+  title: string;
+  author?: string | null;
+  image?: string | null;
+  description?: string;
+  categories?: string[];
+  latestAt?: string | null;
+  unplayed?: number;
+  /** «podme» for podkaster fra Podme-abonnementet (feedUrl er da podme:<id>). */
+  provider?: 'podme';
+  premium?: boolean;
+}
+
+export interface EpisodeProgress {
+  positionSec: number;
+  durationSec?: number;
+  completed: boolean;
+  updatedAt: string;
+}
+
+export interface PodcastEpisode {
+  guid: string;
+  feedUrl: string;
+  title: string;
+  description?: string;
+  publishedAt?: string;
+  durationSec?: number;
+  audioUrl: string;
+  image?: string;
+  season?: number;
+  episode?: number;
+  show?: string;
+  progress?: EpisodeProgress | null;
+}
+
+export interface PodcastFeed extends PodcastShow {
+  episodes: PodcastEpisode[];
+  subscribed: boolean;
+  progress: Record<string, EpisodeProgress>;
+}
+
+export interface PodcastHome {
+  shows: PodcastShow[];
+  latest: PodcastEpisode[];
+  inProgress: PodcastEpisode[];
+  /** Hvorfor Podme-podkastene mangler, hvis noe feilet. */
+  podmeError?: string | null;
+}
+
+export interface Album {
+  id: string;
+  sourceId: string;
+  title: string;
+  artist: string;
+  artistId?: string;
+  year?: number;
+  coverId?: string;
+  trackCount?: number;
+  durationMs?: number;
+  genre?: string;
+  addedAt?: string;
+  starred?: boolean;
+  plays?: number;
+  alternatives?: string[];
+}
+
+export interface AlbumWithTracks extends Album {
+  tracks: Track[];
+}
+
+export interface Artist {
+  id: string;
+  sourceId: string;
+  name: string;
+  coverId?: string;
+  albumCount?: number;
+}
+
+export interface ArtistWithAlbums extends Artist {
+  albums: Album[];
+  /** Hele katalogen fra YouTube Music, merket med hva du har (når Yubal er på). */
+  discography?: ArtistDiscography | null;
+  /** Det du selv har hørt (Klang-loggen). tracks: tittel i små bokstaver → antall. */
+  listening?: { plays: number; minutes: number; tracks: Record<string, number> };
+}
+
+export interface Playlist {
+  id: string;
+  sourceId: string;
+  name: string;
+  trackCount?: number;
+  durationMs?: number;
+  coverId?: string;
+  smart?: boolean;
+}
+
+export interface PlaylistWithTracks extends Playlist {
+  tracks: Track[];
+}
+
+export interface Warning {
+  sourceId: string;
+  message: string;
+}
+
+export interface RemoteItem {
+  kind: 'song' | 'album';
+  title: string;
+  artist: string;
+  year?: number | null;
+  durationMs?: number | null;
+  thumbnail?: string;
+  url: string;
+  /** Allerede sendt til Yubal. */
+  requested?: boolean;
+  /** Offentlig spilletall fra YouTube Music («1,9 mrd. avspillinger»). */
+  plays?: string;
+}
+
+/** Et album eller en sang i en artists katalog fra YouTube Music, sammenlignet med biblioteket ditt. */
+export interface DiscItem extends RemoteItem {
+  have: boolean;
+  localId?: string;
+  track?: Track;
+}
+
+export interface ArtistDiscography {
+  name: string;
+  thumbnail?: string;
+  /** «42 mill. månedlige lyttere» fra YouTube Music. */
+  audience?: string;
+  localId?: string;
+  albums: DiscItem[];
+  singles: DiscItem[];
+  songs: DiscItem[];
+}
+
+export interface SearchResponse {
+  tracks: Track[];
+  albums: Album[];
+  artists: Artist[];
+  remote: RemoteItem[];
+  /** Offentlige spillelister på YouTube Music. */
+  playlists?: RemotePlaylist[];
+  artist?: ArtistDiscography | null;
+  warnings: Warning[];
+}
+
+/** En offentlig spilleliste på YouTube Music («Julelåter», «Christmas Hits» …). */
+export interface RemotePlaylist { id: string; title: string; owner: string; thumbnail?: string; url: string }
+export interface RemotePlaylistFull extends RemotePlaylist { items: DiscItem[]; requested?: boolean }
+
+export interface HomeResponse {
+  /** Snarveiene øverst: sangene du spiller mest, så favoritter og nytt. */
+  quickTracks?: Track[];
+  jumpBackIn?: Album[];
+  favoriteArtists?: Artist[];
+  moreLike?: { artist: Artist; albums: Album[] } | null;
+  likedAlbums?: Album[];
+  forgotten?: Track[];
+  recentlyAdded: Album[];
+  mostPlayed: Album[];
+  random: Album[];
+  playlists: Playlist[];
+  warnings: Warning[];
+}
+
+export type SourceKind = 'navidrome' | 'jellyfin' | 'plex';
+
+export interface SourceInfo {
+  id: string;
+  kind: SourceKind;
+  name: string;
+  url: string;
+  username: string | null;
+  hasPassword: boolean;
+  hasToken: boolean;
+  enabled: boolean;
+  priority: number;
+  /** Brukerne som har tilgang til kilden (tom = alle). */
+  users?: number[];
+}
+
+export interface SourceStatus {
+  id: string;
+  ok: boolean;
+  message?: string;
+  version?: string;
+}
+
+export interface Settings {
+  duplicatePreference: 'quality' | 'priority';
+  yubalUrl: string | null;
+  ytmusicSearch: boolean;
+  publicUrl: string | null;
+  version: string;
+  /** En GitHub-nøkkel er lagt inn (Android-appen kan oppdatere seg selv). */
+  githubToken?: boolean;
+}
+
+/** En toppliste fra YouTube Music (Topp 100 Norge osv.). */
+export interface ChartSummary {
+  id: string;
+  name: string;
+  color: string;
+  covers: string[];
+  artists: string[];
+  top: (RemoteItem & { rank: number })[];
+}
+
+export interface ChartFull {
+  id: string;
+  name: string;
+  color: string;
+  fetchedAt: string;
+  items: (DiscItem & { rank: number })[];
+}
+
+export interface Lyrics {
+  synced: boolean;
+  lines: { startMs?: number; text: string }[];
+  /** Hvor teksten kom fra: musikkfilene/kilden eller LRCLIB. */
+  provider?: 'kilde' | 'lrclib';
+}
+
+export interface LyricsScanState {
+  running: boolean;
+  startedAt?: string;
+  finishedAt?: string;
+  albums: number;
+  albumsDone: number;
+  tracks: number;
+  found: number;
+  fromSource: number;
+  missing: number;
+  skipped: number;
+  current?: string;
+  error?: string;
+  stored: { total: number; found: number; synced: number };
+  auto: boolean;
+  lastScan?: string | null;
+}
+
+export interface YubalJob {
+  id: string;
+  url: string;
+  status: 'pending' | 'fetching_info' | 'downloading' | 'importing' | 'completed' | 'failed' | 'cancelled';
+  progress: number;
+  content_info?: { title: string; artist: string; track_count?: number | null; thumbnail_url?: string | null; kind?: string } | null;
+}
+
+export interface YubalState {
+  configured: boolean;
+  online: boolean;
+  jobs: YubalJob[];
+}
+
+export interface Recap {
+  year: number;
+  /** 1–12 for månedlig Recap, ellers null. */
+  month?: number | null;
+  minutes: number;
+  plays: number;
+  bySource: { sourceId: string; minutes: number }[];
+  topArtists: { name: string; minutes: number; plays: number; coverId?: string | null }[];
+  topTracks: { trackId: string; title: string; artist: string; coverId: string | null; plays: number }[];
+  topAlbums: { albumId: string | null; title: string; artist: string; coverId: string | null; plays: number }[];
+  topGenre: string | null;
+  yubal: { albums: number; first: { title: string | null; artist: string | null } | null };
+  firstPlay: { title: string; artist: string; playedAt: string } | null;
+  biggestDay?: { date: string; minutes: number } | null;
+  topPercent?: number | null;
+  halves?: { label: string; minutes: number; artist: string | null; track: { title: string; artist: string; coverId: string | null } | null; genre: string | null }[];
+}
+
+export type Role = 'admin' | 'user';
+
+export interface User {
+  id: number;
+  username: string;
+  displayName: string | null;
+  role: Role;
+  createdAt?: string;
+  /** Tofaktor (kode fra autentiseringsapp) er på. */
+  twoFactor?: boolean;
+  /** Versjon av profilbildet, eller null. */
+  avatar?: string | null;
+}
+
+export interface PlaylistSyncItem { name: string; added: number; removed: number; created: string[]; notFound: number }
+export interface PlaylistSyncState {
+  enabled: boolean;
+  running: boolean;
+  startedAt?: string;
+  finishedAt?: string;
+  error?: string;
+  report: PlaylistSyncItem[];
+  last: { finishedAt?: string; report: PlaylistSyncItem[]; error?: string } | null;
+}
+
+export interface GenreSummary { name: string; albums: number; coverIds: string[] }
+
+export interface PredictPick { title: string; artist: string; url: string; kind: 'song' | 'album'; thumbnail?: string; reason: string; score: number; at: string }
+export interface PredictState {
+  enabled: boolean; perDay: number; albums: boolean; ready: boolean; usedToday: number;
+  running: boolean; startedAt?: string; finishedAt?: string; error?: string;
+  profile: { artist: string; weight: number }[]; picks: PredictPick[];
+}
+
+export interface NewResponse {
+  added: Album[];
+  fromArtists: DiscItem[];
+  forYou: PredictPick[];
+  profile: { artist: string; weight: number }[];
+  charts?: { id: string; title: string; items: RemoteItem[] }[];
+  because?: { title: string; items: RemoteItem[] }[];
+  moreFrom?: { title: string; albums: Album[] }[];
+  forgotten?: Track[];
+  rediscover?: Album[];
+  genres?: GenreSummary[];
+  warnings: Warning[];
+}
+
+export interface PodcastVideo {
+  url: string;
+  title: string;
+  channel?: string | null;
+  source: 'youtube' | 'vgtv' | 'annet';
+  durationSec?: number | null;
+  thumbnail?: string | null;
+  manual?: boolean;
+}

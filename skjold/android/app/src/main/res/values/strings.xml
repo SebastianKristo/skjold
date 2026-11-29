@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_now_desc">Det Skjold spiller nå, med spill/pause, neste og volum</string>
+    <string name="widget_favs_desc">Radiofavorittene dine som knapper</string>
+    <string name="sc_recognize">Hva er dette?</string>
+    <string name="sc_playpause">Spill / pause</string>
+    <string name="sc_last_cassette">Siste kassett</string>
+    <string name="tab_home">Hjem</string>
+    <string name="tab_sound">Lyd</string>
+    <string name="tab_rooms">Rom</string>
+    <string name="tab_settings">Innstillinger</string>
+</resources>

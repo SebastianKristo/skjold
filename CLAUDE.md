@@ -1,0 +1,56 @@
+# Skjold – samle-repoet
+
+Dette repoet er **hjemmet for alt i Skjold Lab**: programvaren på enhetene, appene, Skjold Musikk, nettsiden,
+maskinvaren og installasjonen. Alt nytt skal inn her. De gamle repoene (`pult-forsterker` og `skjold-klang`) skal
+arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) for hvor langt den har kommet.
+
+## Hvor ting ligger
+
+| Mappe | Hva | Språk |
+|---|---|---|
+| `install/` | Proxmox-menyen (`proxmox.sh`) og Docker/Portainer-stacken (`compose/`) | Bash, Compose |
+| `pi/` | Programmet på enhetene (`ki_amp_daemon.py`, port 8765), installasjon, oppdatering, tester | Python |
+| `skjold/app/` | Web-appen på enheten (Preact), også i Android-appen (Capacitor) og Mac-appen (WKWebView) | TypeScript |
+| `skjold/ios/` | Skjold-appen for iPhone, iPad og Mac (SwiftUI). Har egen `CLAUDE.md` | Swift |
+| `skjold/android/` | Skjold-appen for Android (Compose) | Kotlin |
+| `skjold/os/`, `skjold/flasher/`, `skjold/nettside/`, `skjold/sky/` | Skjermprogrammet, Flasher, nettsiden, Skjold-hjem (Cloudflare Worker) | |
+| `musikk/server/` | Skjold Musikk-serveren (Fastify + SQLite, port 4747): samler Navidrome/Jellyfin/Plex, podkaster, Recap, Yubal, Lyrion-utganger | TypeScript |
+| `musikk/app/` | Skjold Musikk-appen (Expo/React Native): iPhone, iPad, Android, web, Apple Watch | TypeScript |
+| `skriv/` | Skjold Skriv (LaTeX-rapporter, tidligere Kobling): `apps/web`, `apps/server`, `apps/desktop` (Tauri), `apps/mobile` (Capacitor), `packages/core`. Har egen README | TypeScript/JS |
+| `notat/` | Skjold Notat (notater og databaser, tidligere Marg): `src/` (React), `server/` (Node + Postgres), `electron/` | JavaScript |
+| `custom_components/`, `ha-kort/`, `homey/`, `esphome/` | Integrasjoner og ESP-enhetene | |
+| `pcb/`, `kabinett/`, `radio/`, `3d-visning/` | Maskinvare (CC BY-NC-SA) | |
+| `docs/` | Veiledninger og API | |
+| `.github/workflows/` | Aktive arbeidsflyter (bare `sjekk.yml` til overgangen) | |
+| `.github/workflows-venter/` | Utgivelsene, venter på overgangen (flyttes inn i `workflows/` i trinn 2) | |
+
+## Hvordan delene henger sammen
+
+- **Skjold-enhetene** spiller lyden. De er Lyrion-spillere (squeezelite) og har eget API på port 8765.
+- **Lyrion** (LMS) er felles for alle spillerne: grupper, synk og køer. Skjold Core kan kjøre sin egen Lyrion, eller
+  bruke en som allerede finnes på nettet (`pi/ensure_lyrion.sh`). Stacken i `install/compose/` har en.
+- **Skjold Musikk** er biblioteket og podkastene. Den spiller på Lyrion-spillerne via `/api/outputs`.
+- **Skjold-appen** (iOS) bruker Skjold Musikk som kilde (`skjold/ios/Skjold/Klang.swift`, kilden «Skjold Musikk») og
+  spiller i rommene via Skjold-enheten (`/api/lyrion/play`, `/api/pod/play`).
+- Internt heter Skjold Musikk-serveren fortsatt «Klang» mange steder (variabler `KLANG_*`, `KlangAPI`, repo
+  `skjold-klang`). Navnet brukerne ser er **Skjold Musikk**.
+
+## Regler
+
+- **Norsk** i alt brukerne ser, i kommentarer og i dokumentasjon. Klart språk, korte setninger.
+- **Hemmeligheter** (tokens, passord, nøkler, `secrets.yaml`, `.env`) committes aldri. Bruk GitHub Secrets.
+  Private adresser (hjemmenettets IP-er, egne domener) hører ikke hjemme i koden; bruk eksempler som
+  `192.168.1.20` og `musikk.eksempel.no`.
+- **Design** må være originalt. Fonter Sora og IBM Plex Mono. Regler for iOS i `skjold/ios/CLAUDE.md`.
+- **Utgivelser:** ikke lag tagger for hånd. Arbeidsflyten «Ny release» lager dem (`hva` = `enheter`, `app` eller
+  `flasher`). Til overgangen er ferdig gjøres utgivelser fortsatt fra `pult-forsterker`.
+- **Tester før commit:** `cd pi && python3 -m pytest -q tests`, `cd skjold/app && npx tsc --noEmit -p . && npm run build`,
+  `cd musikk/server && npm test`. `sjekk.yml` kjører det samme på hver push.
+- systemd-filer tåler ikke kommentarer på samme linje. I `config.txt` står kommentarer på egen linje.
+- Lisens: programvare MIT, maskinvare og design CC BY-NC-SA 4.0, nettsiden alle rettigheter forbeholdt (`LISENS.md`).
+
+## Mens overgangen pågår (trinn 1)
+
+`pult-forsterker`, `skjold-klang`, `latex-editor` og `notat-program` er fortsatt kilden for utgivelser og oppdateringer.
+Endringer i `pi/`, `skjold/`, `musikk/`, `skriv/` og `notat/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
+finnes her (`install/`, dokumentasjonen på toppnivå) gjøres her. Se [docs/MIGRERING.md](docs/MIGRERING.md).

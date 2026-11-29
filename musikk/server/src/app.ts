@@ -1,0 +1,2424 @@
+import type { ClusterStatus } from './cluster/agent.js';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { GenreIndex } from './genres.js';
+import { defaultRunner, YouTubeAudio, type Runner } from './youtube.js';
+import { PodcastVideo } from './podvideo.js';
+import { isNrk, nrkAudio, searchNrk } from './nrk.js';
+import { Shares, sharePage, type ShareItem } from './share.js';
+import { Predictor, mainArtist } from './predict.js';
+import { LyricsScanner, LyricsService, type LyricsQuery } from './lyrics.js';
+import type { Artist, Lyrics } from './types.js';
+import { getFeed, searchPodcasts, topPodcasts, type PodcastFeed } from './podcasts.js';
+import { PlaylistSync } from './playlistSync.js';
+import { Lyrion, discoverSkjold, listOutputs, type SkjoldInfo } from './outputs.js';
+import { PodmeClient, PodmeError, isPodme, podmeEpisodeId, podmeShowId } from './podme.js';
+import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
+import { Readable } from 'node:stream';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, createReadStream, statSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import type { AppConfig } from './config.js';
+import { Db } from './db.js';
+import { LoginLimiter, hashPassword, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
+import QRCode from 'qrcode';
+import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse, type AuthenticationResponseJSON, type RegistrationResponseJSON } from '@simplewebauthn/server';
+import { createHash, randomBytes } from 'node:crypto';
+import type { Role, UserRow } from './db.js';
+import { Library, normalize } from './library.js';
+import { downloadAndroid, latestAndroid } from './androidApp.js';
+import { defaultRecognizer, type Recognizer } from './recognize.js';
+import { buildRecap, mostPlayedAlbums, mostPlayedTracks, recentlyPlayedAlbums, topArtists } from './recap.js';
+import { CHARTS, getChart, type Chart } from './charts.js';
+import { YubalClient, type YubalJob } from './yubal.js';
+import { artistDiscography, artistRelated, searchYouTubeMusic, searchYouTubePlaylists, youTubePlaylist, type Discography, type RemoteItem, type RemotePlaylist, ytMusicLink } from './ytmusic.js';
+import { HttpError, splitId, type SourceConfig, type SearchResult, type SourceKind, type Track, type Album, type UpstreamRequest } from './types.js';
+
+type DiscItem = RemoteItem & { have: boolean; localId?: string; track?: Track; requested?: boolean };
+type ArtistView = Discography['artist'] & { localId?: string; albums: DiscItem[]; singles: DiscItem[]; songs: DiscItem[] };
+import { NavidromeSource } from './sources/navidrome.js';
+
+/** Vent på p, men gi opp etter ms og bruk reserven (en treg del skal ikke stoppe hele siden). */
+function soft<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([p.catch(() => fallback), new Promise<T>((res) => setTimeout(() => res(fallback), ms))]);
+}
+
+export const VERSION = '0.2.0';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    user?: UserRow;
+  }
+}
+
+export interface AppDeps {
+  config: AppConfig;
+  db?: Db;
+  /** Byttes ut i tester så vi ikke snakker med ekte YouTube. */
+  ytSearch?: typeof searchYouTubeMusic;
+  /** Gjenkjenning av sang fra opptak (byttes ut i tester). */
+  recognize?: Recognizer;
+  ytPlaylists?: typeof searchYouTubePlaylists;
+  ytPlaylist?: typeof youTubePlaylist;
+  ytArtist?: typeof artistDiscography;
+  getChart?: typeof getChart;
+  /** Byttes ut i tester så vi ikke snakker med LRCLIB. */
+  fetchLyrics?: (q: LyricsQuery) => Promise<Lyrics | null>;
+  /** Byttes ut i tester så vi ikke snakker med Apple og ekte RSS-feeder. */
+  podcastFetch?: typeof fetch;
+  /** Byttes ut i tester (Lyrion og Skjold-enhetene). */
+  outputsFetch?: typeof fetch;
+  /** Byttes ut i tester (Podme-innlogging og API). */
+  podmeFetch?: typeof fetch;
+  /** Byttes ut i tester: artistinfo fra YouTube Music. */
+  artistRelated?: typeof artistRelated;
+  /** Byttes ut i tester: kjører yt-dlp. */
+  ytdlp?: Runner;
+  /** Hent sangtekster til nye sanger automatisk hver natt (av i tester). */
+  lyricsSchedule?: boolean;
+  /** Reserve-servere: denne serveren er leder i en klynge. */
+  cluster?: { status(): Promise<ClusterStatus>; setPreferred(node: string): void };
+}
+
+const KINDS: SourceKind[] = ['navidrome', 'jellyfin', 'plex'];
+
+export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; db: Db; library: Library }> {
+  const config: AppConfig = { ...deps.config, adminUser: deps.config.adminUser || 'admin' };
+  const db = deps.db ?? new Db(config.dataDir);
+  const library = new Library(db);
+  const secret = db.secret();
+  const limiter = new LoginLimiter();
+  ensureAdmin(db, config);
+  const ytSearch = deps.ytSearch ?? searchYouTubeMusic;
+  const ytPlaylists = deps.ytPlaylists ?? searchYouTubePlaylists;
+  const ytPlaylistGet = deps.ytPlaylist ?? youTubePlaylist;
+  const ytArtist = deps.ytArtist ?? artistDiscography;
+  const chartOf = deps.getChart ?? getChart;
+  const lyricsService = new LyricsService(db, library, deps.fetchLyrics);
+  const genres = new GenreIndex(library);
+  const lyricsScanner = new LyricsScanner(db, library, lyricsService, deps.fetchLyrics ? 0 : 350);
+  const lyricsAuto = () => db.getSetting('lyricsAutoScan') !== 'false';
+  if (deps.lyricsSchedule) {
+    // Første runde 10 minutter etter oppstart, så hver 24. time. Bare nye sanger slås opp (resten er lagret).
+    const tick = () => { if (lyricsAuto() && library.enabled().length) lyricsScanner.start(); };
+    setTimeout(tick, 10 * 60_000).unref();
+    setInterval(tick, 24 * 3600_000).unref();
+  }
+
+  const app = Fastify({ logger: { level: process.env.KLANG_LOG_LEVEL ?? 'info' }, trustProxy: true });
+  await app.register(cors, { origin: true });
+
+  app.setErrorHandler((err: Error & { statusCode?: number; validation?: unknown }, req, reply) => {
+    const status = err instanceof HttpError ? err.statusCode : err.statusCode ?? 500;
+    if (status >= 500) req.log.error(err);
+    reply.status(status).send({ error: err.message || 'Noe gikk galt' });
+  });
+
+  // ---------- innlogging ----------
+  const isPublic = (url: string) => url.startsWith('/s/') || url.startsWith('/api/video/p/') || url.startsWith('/api/health') || url.startsWith('/api/auth/login') || url.startsWith('/api/auth/public/') || !url.startsWith('/api/');
+  app.addHook('onRequest', async (req) => {
+    if (isPublic(req.url)) return;
+    const header = req.headers.authorization;
+    const token = header?.startsWith('Bearer ') ? header.slice(7) : (req.query as Record<string, string>)?.t;
+    const payload = readToken(secret, token);
+    const user = payload ? db.getUser(payload.uid) : undefined;
+    if (!payload || !user || user.token_version !== payload.tv) throw new HttpError(401, 'Ikke logget inn');
+    req.user = user;
+  });
+
+  const me = (req: FastifyRequest): UserRow => req.user!;
+  /** Biblioteket slik brukeren som spør ser det (bare kildene brukeren har tilgang til). */
+  const lib = (req: FastifyRequest): Library => library.forUser(me(req).id);
+  const requireAdmin = (req: FastifyRequest) => {
+    if (me(req).role !== 'admin') throw new HttpError(403, 'Bare admin kan gjøre dette');
+  };
+  const publicUser = (u: UserRow) => ({
+    id: u.id, username: u.username, displayName: u.display_name, role: u.role, createdAt: u.created_at,
+    twoFactor: Boolean(u.totp_secret), avatar: u.avatar ? u.avatar.split('.')[1] ?? '1' : null,
+  });
+
+  /** Sjekker en tofaktorkode (6 siffer fra appen) eller en engangs reservekode. */
+  const secondFactorOk = (u: UserRow, code: string): boolean => {
+    if (!u.totp_secret) return true;
+    const step = verifyTotp(u.totp_secret, code, u.totp_last);
+    if (step !== null) { db.setTotp(u.id, { last: step }); return true; }
+    const hashes = JSON.parse(u.totp_recovery ?? '[]') as string[];
+    const h = hashRecovery(code);
+    if (code.replace(/\W/g, '').length >= 8 && hashes.includes(h)) {
+      db.setTotp(u.id, { recovery: hashes.filter((x) => x !== h) });
+      return true;
+    }
+    return false;
+  };
+
+  app.get('/api/health', async () => ({ ok: true, name: 'Skjold Klang Server', version: VERSION }));
+
+  app.post('/api/auth/login', async (req) => {
+    if (!limiter.allow(req.ip)) throw new HttpError(429, 'For mange forsøk. Vent et kvarter.');
+    const body = (req.body ?? {}) as { username?: string; password?: string; device?: string; code?: string };
+    // Uten brukernavn logges man inn som admin (slik det var før det fantes flere brukere).
+    const user = db.getUserByName((body.username ?? '').trim() || config.adminUser);
+    if (!user || !verifyPassword(user.password_hash, body.password ?? '')) throw new HttpError(401, 'Feil brukernavn eller passord');
+    if (user.totp_secret) {
+      const code = (body.code ?? '').trim();
+      // Riktig passord, men koden mangler: appen spør etter den og sender alt på nytt.
+      if (!code) return { twoFactor: true };
+      if (!secondFactorOk(user, code)) throw new HttpError(401, 'Feil kode. Prøv den som står i appen nå.');
+    }
+    limiter.reset(req.ip);
+    return { token: signToken(secret, user.id, user.token_version, body.device), user: publicUser(user), version: VERSION };
+  });
+
+  // ---------- innlogging med QR-kode (nettleseren viser koden, mobilappen godkjenner) ----------
+  const qrLogins = new Map<string, { k: string; at: number; status: 'pending' | 'approved'; token?: string; user?: ReturnType<typeof publicUser> }>();
+  const sweepQr = () => { for (const [id, x] of qrLogins) if (Date.now() - x.at > 5 * 60_000) qrLogins.delete(id); };
+  app.post('/api/auth/public/qr', async (req) => {
+    sweepQr();
+    if (qrLogins.size > 200) throw new HttpError(429, 'For mange innloggingsforsøk. Prøv igjen om litt.');
+    const id = randomBytes(9).toString('base64url');
+    const k = randomBytes(18).toString('base64url');
+    qrLogins.set(id, { k, at: Date.now(), status: 'pending' });
+    const origin = String(req.headers.origin ?? `${req.protocol}://${req.headers.host}`);
+    const link = `skjoldklang://qr-login?${new URLSearchParams({ server: origin, id, k })}`;
+    const svg = await QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } });
+    return { id, k, svg, expiresInSec: 300 };
+  });
+  app.get('/api/auth/public/qr/:id', async (req) => {
+    const x = qrLogins.get((req.params as { id: string }).id);
+    if (!x || x.k !== (req.query as Record<string, string>).k || Date.now() - x.at > 5 * 60_000) return { status: 'expired' };
+    if (x.status !== 'approved') return { status: 'pending' };
+    qrLogins.delete((req.params as { id: string }).id);
+    return { status: 'approved', token: x.token, user: x.user, version: VERSION };
+  });
+  app.post('/api/auth/qr/:id/approve', async (req) => {
+    const x = qrLogins.get((req.params as { id: string }).id);
+    const b = (req.body ?? {}) as { k?: string };
+    if (!x || x.k !== b.k || Date.now() - x.at > 5 * 60_000) throw new HttpError(410, 'QR-koden er utløpt. Last inn innloggingssiden på nytt.');
+    const u = me(req);
+    x.status = 'approved';
+    x.token = signToken(secret, u.id, u.token_version, 'web');
+    x.user = publicUser(u);
+    return { ok: true };
+  });
+
+  // ---------- passkeys (Face ID / Touch ID / passordbehandler i nettleseren) ----------
+  // Domenet og opprinnelsen tas fra nettleseren som spør (passkeys krever https, eller localhost).
+  const rpOf = (req: FastifyRequest) => {
+    const origin = String(req.headers.origin ?? '');
+    let host = '';
+    try { host = new URL(origin).hostname; } catch { host = ''; }
+    if (!host) throw new HttpError(400, 'Passkeys virker bare i nettleseren');
+    if (!origin.startsWith('https://') && host !== 'localhost') throw new HttpError(400, 'Passkeys krever https (f.eks. musikk.skjold-lab.com)');
+    return { rpID: host, origin };
+  };
+  const passkeyChallenges = new Map<string, { challenge: string; at: number; uid?: number }>();
+  const takeChallenge = (key: string) => {
+    const c = passkeyChallenges.get(key);
+    passkeyChallenges.delete(key);
+    return c && Date.now() - c.at < 5 * 60_000 ? c : null;
+  };
+  app.get('/api/auth/passkeys', async (req) => ({ passkeys: db.passkeys(me(req).id) }));
+  app.delete('/api/auth/passkeys/:id', async (req) => {
+    db.removePasskey(me(req).id, (req.params as { id: string }).id);
+    return { ok: true };
+  });
+  app.post('/api/auth/passkey/register/options', async (req) => {
+    const { rpID } = rpOf(req);
+    const u = me(req);
+    const options = await generateRegistrationOptions({
+      rpName: 'Skjold Musikk',
+      rpID,
+      userName: u.username,
+      userDisplayName: u.display_name ?? u.username,
+      userID: new TextEncoder().encode(`skjold-${u.id}`),
+      attestationType: 'none',
+      authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+      excludeCredentials: db.passkeys(u.id).map((p) => ({ id: p.id })),
+    });
+    passkeyChallenges.set(`reg:${u.id}`, { challenge: options.challenge, at: Date.now(), uid: u.id });
+    return options;
+  });
+  app.post('/api/auth/passkey/register', async (req) => {
+    const { rpID, origin } = rpOf(req);
+    const u = me(req);
+    const b = (req.body ?? {}) as { response?: RegistrationResponseJSON; name?: string };
+    const c = takeChallenge(`reg:${u.id}`);
+    if (!c || !b.response) throw new HttpError(400, 'Registreringen gikk ut på tid. Prøv igjen.');
+    const v = await verifyRegistrationResponse({ response: b.response, expectedChallenge: c.challenge, expectedOrigin: origin, expectedRPID: rpID }).catch((e: Error) => {
+      throw new HttpError(400, `Passkey ble ikke godtatt: ${e.message}`);
+    });
+    if (!v.verified || !v.registrationInfo) throw new HttpError(400, 'Passkey ble ikke godtatt');
+    const cred = v.registrationInfo.credential;
+    db.addPasskey({ id: cred.id, userId: u.id, publicKey: Buffer.from(cred.publicKey).toString('base64url'), counter: cred.counter, transports: cred.transports, name: (b.name ?? '').slice(0, 60) || undefined });
+    return { ok: true };
+  });
+  app.post('/api/auth/public/passkey/options', async (req) => {
+    const { rpID } = rpOf(req);
+    for (const [k, x] of passkeyChallenges) if (Date.now() - x.at > 5 * 60_000) passkeyChallenges.delete(k);
+    const options = await generateAuthenticationOptions({ rpID, userVerification: 'preferred' });
+    const flow = randomBytes(12).toString('base64url');
+    passkeyChallenges.set(`auth:${flow}`, { challenge: options.challenge, at: Date.now() });
+    return { flow, options };
+  });
+  app.post('/api/auth/public/passkey/login', async (req) => {
+    if (!limiter.allow(req.ip)) throw new HttpError(429, 'For mange forsøk. Vent et kvarter.');
+    const { rpID, origin } = rpOf(req);
+    const b = (req.body ?? {}) as { flow?: string; response?: AuthenticationResponseJSON };
+    const c = b.flow ? takeChallenge(`auth:${b.flow}`) : null;
+    if (!c || !b.response) throw new HttpError(400, 'Innloggingen gikk ut på tid. Prøv igjen.');
+    const pk = db.passkey(b.response.id);
+    if (!pk) throw new HttpError(401, 'Ukjent passkey. Legg den til under Innstillinger → Konto først.');
+    const v = await verifyAuthenticationResponse({
+      response: b.response, expectedChallenge: c.challenge, expectedOrigin: origin, expectedRPID: rpID,
+      credential: { id: pk.id, publicKey: new Uint8Array(Buffer.from(pk.public_key, 'base64url')), counter: pk.counter, transports: JSON.parse(pk.transports ?? '[]') },
+    }).catch(() => null);
+    if (!v?.verified) throw new HttpError(401, 'Passkey ble ikke godtatt');
+    db.usePasskey(pk.id, v.authenticationInfo.newCounter);
+    const user = db.getUser(pk.user_id);
+    if (!user) throw new HttpError(401, 'Brukeren finnes ikke lenger');
+    limiter.reset(req.ip);
+    return { token: signToken(secret, user.id, user.token_version, 'web'), user: publicUser(user), version: VERSION };
+  });
+
+  // ---------- meg selv ----------
+  app.get('/api/me', async (req) => publicUser(me(req)));
+
+  // Endre eget navn og brukernavn.
+  app.patch('/api/me', async (req) => {
+    const b = (req.body ?? {}) as { username?: string; displayName?: string | null };
+    const u = me(req);
+    if (b.username !== undefined) {
+      const name = b.username.trim();
+      if (!validUsername(name)) throw new HttpError(400, 'Brukernavnet må være 2–32 tegn: bokstaver, tall, punktum, - eller _');
+      const taken = db.getUserByName(name);
+      if (taken && taken.id !== u.id) throw new HttpError(409, 'Brukernavnet er tatt');
+    }
+    db.updateUser(u.id, {
+      ...(b.username !== undefined ? { username: b.username.trim() } : {}),
+      ...(b.displayName !== undefined ? { displayName: b.displayName?.trim() || null } : {}),
+    });
+    return publicUser(db.getUser(u.id)!);
+  });
+
+  // ---------- tofaktor ----------
+  // 1) setup: lager en ventende hemmelighet + QR. 2) enable: bekreft med en kode → på, og reservekoder vises én gang.
+  app.post('/api/me/2fa/setup', async (req) => {
+    const u = me(req);
+    if (u.totp_secret) throw new HttpError(400, 'Tofaktor er allerede på');
+    const totp = newTotpSecret();
+    db.setTotp(u.id, { pending: totp });
+    const uri = totpUri(totp, u.username);
+    const qr = await QRCode.toString(uri, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } });
+    return { secret: totp, uri, qr };
+  });
+
+  app.post('/api/me/2fa/enable', async (req) => {
+    const u = me(req);
+    const code = String(((req.body ?? {}) as { code?: string }).code ?? '');
+    if (!u.totp_pending) throw new HttpError(400, 'Start oppsettet på nytt');
+    const step = verifyTotp(u.totp_pending, code);
+    if (step === null) throw new HttpError(400, 'Koden stemmer ikke. Sjekk at klokka på telefonen er riktig, og prøv den nyeste koden.');
+    const codes = newRecoveryCodes();
+    // Andre innloggede enheter logges ut; denne får nytt token.
+    db.setTotp(u.id, { secret: u.totp_pending, pending: null, last: step, recovery: codes.map(hashRecovery) }, true);
+    const fresh = db.getUser(u.id)!;
+    return { recoveryCodes: codes, token: signToken(secret, fresh.id, fresh.token_version), user: publicUser(fresh) };
+  });
+
+  app.post('/api/me/2fa/disable', async (req) => {
+    const u = me(req);
+    const b = (req.body ?? {}) as { password?: string };
+    if (!verifyPassword(u.password_hash, b.password ?? '')) throw new HttpError(400, 'Feil passord');
+    db.setTotp(u.id, { secret: null, pending: null, last: 0, recovery: null });
+    return { user: publicUser(db.getUser(u.id)!) };
+  });
+
+  app.post('/api/me/2fa/recovery', async (req) => {
+    const u = me(req);
+    const b = (req.body ?? {}) as { password?: string };
+    if (!u.totp_secret) throw new HttpError(400, 'Tofaktor er ikke på');
+    if (!verifyPassword(u.password_hash, b.password ?? '')) throw new HttpError(400, 'Feil passord');
+    const codes = newRecoveryCodes();
+    db.setTotp(u.id, { recovery: codes.map(hashRecovery) });
+    return { recoveryCodes: codes };
+  });
+
+  app.get('/api/me/2fa', async (req) => {
+    const u = me(req);
+    return { enabled: Boolean(u.totp_secret), recoveryLeft: (JSON.parse(u.totp_recovery ?? '[]') as string[]).length };
+  });
+
+  // ---------- profilbilde ----------
+  const avatarDir = join(config.dataDir, 'avatars');
+  const AVATAR_TYPES: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+  const sniff = (b: Buffer): string | null => {
+    if (b[0] === 0xff && b[1] === 0xd8) return 'jpg';
+    if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+    if (b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP') return 'webp';
+    if (b.subarray(0, 3).toString() === 'GIF') return 'gif';
+    return null;
+  };
+  const clearAvatar = (id: number) => { for (const ext of Object.keys(AVATAR_TYPES)) rmSync(join(avatarDir, `${id}.${ext}`), { force: true }); };
+
+  app.put('/api/me/avatar', { bodyLimit: 12 * 1024 * 1024 }, async (req) => {
+    const u = me(req);
+    const raw = String(((req.body ?? {}) as { image?: string }).image ?? '');
+    const buf = Buffer.from(raw.replace(/^data:[^,]*,/, ''), 'base64');
+    if (buf.length < 100) throw new HttpError(400, 'Mangler bilde');
+    if (buf.length > 8 * 1024 * 1024) throw new HttpError(413, 'Bildet er for stort (maks 8 MB)');
+    const ext = sniff(buf);
+    if (!ext) throw new HttpError(415, 'Bruk JPEG, PNG, WebP eller GIF');
+    mkdirSync(avatarDir, { recursive: true });
+    clearAvatar(u.id);
+    writeFileSync(join(avatarDir, `${u.id}.${ext}`), buf);
+    db.setAvatar(u.id, `${ext}.${Date.now().toString(36)}`);
+    return { user: publicUser(db.getUser(u.id)!) };
+  });
+
+  app.delete('/api/me/avatar', async (req) => {
+    const u = me(req);
+    clearAvatar(u.id);
+    db.setAvatar(u.id, null);
+    return { user: publicUser(db.getUser(u.id)!) };
+  });
+
+  app.get('/api/users/:id/avatar', async (req, reply) => {
+    const u = db.getUser(Number((req.params as { id: string }).id));
+    const ext = u?.avatar?.split('.')[0];
+    const file = u && ext ? join(avatarDir, `${u.id}.${ext}`) : '';
+    if (!file || !existsSync(file)) throw new HttpError(404, 'Ingen profilbilde');
+    // Adressen har ?v=<versjon>, så bildet kan caches lenge.
+    reply.header('Content-Type', AVATAR_TYPES[ext!]).header('Cache-Control', 'private, max-age=31536000, immutable');
+    return reply.send(readFileSync(file));
+  });
+
+  app.post('/api/me/password', async (req) => {
+    const b = (req.body ?? {}) as { current?: string; password?: string };
+    const u = me(req);
+    if (!verifyPassword(u.password_hash, b.current ?? '')) throw new HttpError(400, 'Nåværende passord er feil');
+    const problem = passwordProblem(b.password);
+    if (problem) throw new HttpError(400, problem);
+    db.updateUser(u.id, { passwordHash: hashPassword(b.password!) });
+    const fresh = db.getUser(u.id)!;
+    return { token: signToken(secret, fresh.id, fresh.token_version), user: publicUser(fresh) };
+  });
+
+  // ---------- brukere (admin) ----------
+  app.get('/api/users', async (req) => {
+    requireAdmin(req);
+    return { users: db.listUsers().map(publicUser) };
+  });
+
+  app.post('/api/users', async (req, reply) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as { username?: string; password?: string; role?: Role; displayName?: string };
+    const username = (b.username ?? '').trim();
+    if (!validUsername(username)) throw new HttpError(400, 'Brukernavnet må være 2–32 tegn: bokstaver, tall, punktum, - eller _');
+    if (db.getUserByName(username)) throw new HttpError(409, 'Brukernavnet er tatt');
+    const problem = passwordProblem(b.password);
+    if (problem) throw new HttpError(400, problem);
+    const user = db.createUser({ username, displayName: b.displayName?.trim() || undefined, passwordHash: hashPassword(b.password!), role: b.role === 'admin' ? 'admin' : 'user' });
+    reply.status(201);
+    return { user: publicUser(user) };
+  });
+
+  app.patch('/api/users/:id', async (req) => {
+    requireAdmin(req);
+    const id = Number((req.params as { id: string }).id);
+    const target = db.getUser(id);
+    if (!target) throw new HttpError(404, 'Fant ikke brukeren');
+    const b = (req.body ?? {}) as { password?: string; role?: Role; displayName?: string | null; username?: string; disableTwoFactor?: boolean };
+    // Admin kan slå av tofaktor for noen som har mistet telefonen.
+    if (b.disableTwoFactor) db.setTotp(id, { secret: null, pending: null, last: 0, recovery: null }, true);
+    if (b.role && !['admin', 'user'].includes(b.role)) throw new HttpError(400, 'Rollen må være admin eller user');
+    if (b.username !== undefined) {
+      if (!validUsername(b.username.trim())) throw new HttpError(400, 'Brukernavnet må være 2–32 tegn: bokstaver, tall, punktum, - eller _');
+      const taken = db.getUserByName(b.username.trim());
+      if (taken && taken.id !== id) throw new HttpError(409, 'Brukernavnet er tatt');
+    }
+    if (b.role === 'user' && target.role === 'admin' && db.countAdmins() <= 1) throw new HttpError(400, 'Det må finnes minst én admin');
+    if (b.password !== undefined) {
+      const problem = passwordProblem(b.password);
+      if (problem) throw new HttpError(400, problem);
+    }
+    db.updateUser(id, {
+      ...(b.password !== undefined ? { passwordHash: hashPassword(b.password) } : {}),
+      ...(b.role ? { role: b.role } : {}),
+      ...(b.displayName !== undefined ? { displayName: b.displayName?.trim() || null } : {}),
+      ...(b.username !== undefined ? { username: b.username.trim() } : {}),
+    });
+    return { user: publicUser(db.getUser(id)!) };
+  });
+
+  app.delete('/api/users/:id', async (req, reply) => {
+    requireAdmin(req);
+    const id = Number((req.params as { id: string }).id);
+    const target = db.getUser(id);
+    if (!target) throw new HttpError(404, 'Fant ikke brukeren');
+    if (target.id === me(req).id) throw new HttpError(400, 'Du kan ikke slette deg selv');
+    if (target.role === 'admin' && db.countAdmins() <= 1) throw new HttpError(400, 'Det må finnes minst én admin');
+    db.deleteUser(id);
+    reply.status(204).send();
+  });
+
+  // ---------- innstillinger ----------
+  const yubalUrl = () => db.getSetting('yubalUrl') ?? config.yubalUrl;
+  const ytEnabled = () => (db.getSetting('ytmusicSearch') ?? String(config.ytmusicSearch)) === 'true';
+
+  app.get('/api/settings', async () => ({
+    duplicatePreference: library.preference,
+    yubalUrl: yubalUrl() ?? null,
+    ytmusicSearch: ytEnabled(),
+    publicUrl: config.publicUrl ?? null,
+    version: VERSION,
+    githubToken: Boolean(db.getSetting('githubToken')),
+  }));
+
+  app.put('/api/settings', async (req) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as { duplicatePreference?: string; yubalUrl?: string | null; ytmusicSearch?: boolean; githubToken?: string | null };
+    // GitHub-nøkkel (kun lesetilgang til repoet): lar Android-appen oppdatere seg selv.
+    if (b.githubToken !== undefined) db.setSetting('githubToken', (b.githubToken ?? '').trim());
+    if (b.duplicatePreference) {
+      if (!['quality', 'priority'].includes(b.duplicatePreference)) throw new HttpError(400, 'duplicatePreference må være quality eller priority');
+      db.setSetting('duplicatePreference', b.duplicatePreference);
+    }
+    if (b.yubalUrl !== undefined) db.setSetting('yubalUrl', (b.yubalUrl ?? '').replace(/\/+$/, ''));
+    if (b.ytmusicSearch !== undefined) db.setSetting('ytmusicSearch', String(Boolean(b.ytmusicSearch)));
+    return { ok: true };
+  });
+
+  // ---------- «Hvilken sang er dette?» (Android og web; iPhone bruker ShazamKit) ----------
+  // Rå lyd i kroppen (audio/webm, audio/mp4 …), maks 4 MB (rundt 15 sekunder).
+  app.addContentTypeParser(/^audio\//, { parseAs: 'buffer', bodyLimit: 4 * 1024 * 1024 }, (_req, body, done) => done(null, body));
+  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 4 * 1024 * 1024 }, (_req, body, done) => done(null, body));
+  const recognize = deps.recognize ?? defaultRecognizer;
+  app.post('/api/recognize', async (req) => {
+    const body = req.body as Buffer | undefined;
+    if (!Buffer.isBuffer(body) || body.length < 2000) throw new HttpError(400, 'Opptaket er tomt');
+    try {
+      return { match: await recognize(body, String(req.headers['content-type'] ?? '')) };
+    } catch (e) {
+      throw new HttpError(502, `Fikk ikke gjenkjent sangen: ${(e as Error).message}`);
+    }
+  });
+
+  // ---------- Android-appen oppdaterer seg selv ----------
+  app.get('/api/app/android', async () => {
+    const token = db.getSetting('githubToken');
+    if (!token) return { configured: false, latest: null };
+    try {
+      const r = await latestAndroid(token);
+      return { configured: true, latest: r ? { versionCode: r.versionCode, name: r.name, size: r.size, publishedAt: r.publishedAt } : null };
+    } catch (err) {
+      return { configured: true, latest: null, error: (err as Error).message };
+    }
+  });
+  app.get('/api/app/android.apk', async (_req, reply) => {
+    const token = db.getSetting('githubToken');
+    if (!token) throw new HttpError(404, 'Ingen GitHub-nøkkel er lagt inn på serveren');
+    const r = await latestAndroid(token).catch((e: Error) => { throw new HttpError(502, e.message); });
+    if (!r) throw new HttpError(404, 'Fant ingen Android-app å laste ned');
+    const res = await downloadAndroid(token, r.assetUrl).catch((e: Error) => { throw new HttpError(502, e.message); });
+    reply.header('content-type', 'application/vnd.android.package-archive');
+    reply.header('content-disposition', `attachment; filename="SkjoldMusikk-${r.versionCode}.apk"`);
+    const len = res.headers.get('content-length');
+    if (len) reply.header('content-length', len);
+    return reply.send(Readable.fromWeb(res.body as import('node:stream/web').ReadableStream));
+  });
+
+  // ---------- kilder ----------
+  const publicSource = (s: SourceConfig) => ({
+    id: s.id, kind: s.kind, name: s.name, url: s.url, username: s.username ?? null,
+    hasPassword: Boolean(s.password), hasToken: Boolean(s.token), enabled: s.enabled, priority: s.priority,
+    /** Brukerne som har tilgang (tom liste = alle). */
+    users: library.sourceUsers()[s.id] ?? [],
+  });
+  const setSourceUsers = (id: string, users: unknown) => {
+    if (!Array.isArray(users)) return;
+    const map = library.sourceUsers();
+    const ids = users.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+    if (ids.length) map[id] = ids;
+    else delete map[id];
+    db.setSetting('sourceUsers', JSON.stringify(map));
+  };
+
+  app.get('/api/sources', async (req) => {
+    // Vanlige brukere ser bare kildene de har tilgang til.
+    const u = me(req);
+    const access = library.sourceUsers();
+    return { sources: db.listSources().filter((x) => u.role === 'admin' || !access[x.id]?.length || access[x.id].includes(u.id)).map(publicSource) };
+  });
+
+  app.get('/api/sources/status', async () => {
+    const sources = db.listSources();
+    const status = await Promise.all(
+      sources.map(async (s) => {
+        if (!s.enabled) return { id: s.id, ok: false, message: 'Av' };
+        try {
+          const r = await library.source(s.id).ping();
+          return { id: s.id, ...r };
+        } catch (err) {
+          return { id: s.id, ok: false, message: (err as Error).message };
+        }
+      }),
+    );
+    return { status };
+  });
+
+  app.post('/api/sources', async (req, reply) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as Partial<SourceConfig>;
+    if (!b.kind || !KINDS.includes(b.kind)) throw new HttpError(400, 'kind må være navidrome, jellyfin eller plex');
+    if (!b.url || !/^https?:\/\//.test(b.url)) throw new HttpError(400, 'Adressen må starte med http:// eller https://');
+    const existing = new Set(db.listSources().map((s) => s.id));
+    let id: string = b.kind;
+    for (let n = 2; existing.has(id); n++) id = `${b.kind}${n}`;
+    const source: SourceConfig = {
+      id, kind: b.kind, name: b.name?.trim() || b.kind[0].toUpperCase() + b.kind.slice(1), url: b.url.replace(/\/+$/, ''),
+      username: b.username || undefined, password: b.password || undefined, token: b.token || undefined,
+      enabled: b.enabled ?? true, priority: b.priority ?? (b.kind === 'navidrome' ? 30 : b.kind === 'jellyfin' ? 20 : 10),
+    };
+    db.upsertSource(source);
+    setSourceUsers(id, (b as { users?: unknown }).users);
+    library.reload();
+    let status: { ok: boolean; message?: string };
+    try {
+      status = await library.source(id).ping();
+    } catch (err) {
+      status = { ok: false, message: (err as Error).message };
+    }
+    reply.status(201);
+    return { source: publicSource(source), status };
+  });
+
+  app.patch('/api/sources/:id', async (req) => {
+    requireAdmin(req);
+    const { id } = req.params as { id: string };
+    const current = db.getSource(id);
+    if (!current) throw new HttpError(404, 'Fant ikke kilden');
+    const b = (req.body ?? {}) as Partial<SourceConfig> & { clearPassword?: boolean; clearToken?: boolean };
+    const next: SourceConfig = {
+      ...current,
+      ...(b.name !== undefined ? { name: b.name } : {}),
+      ...(b.url !== undefined ? { url: b.url.trim().replace(/\/+$/, '') } : {}),
+      ...(b.username !== undefined ? { username: b.username?.trim() || undefined } : {}),
+      ...(b.password ? { password: b.password } : {}),
+      ...(b.token ? { token: b.token.trim() } : {}),
+      ...(b.enabled !== undefined ? { enabled: Boolean(b.enabled) } : {}),
+      ...(b.priority !== undefined ? { priority: Number(b.priority) } : {}),
+    };
+    // Bytte mellom passord og API-nøkkel (Jellyfin): det gamle må bort, ellers brukes det fortsatt.
+    if (b.clearPassword) next.password = undefined;
+    if (b.clearToken) next.token = undefined;
+    db.upsertSource(next);
+    setSourceUsers(id, (b as { users?: unknown }).users);
+    library.reload();
+    // Test innloggingen med en gang, så appen kan si om det virker.
+    let status: { ok: boolean; message?: string } = { ok: false, message: 'Av' };
+    if (next.enabled) {
+      try {
+        const r = await Promise.race([library.source(next.id).ping(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('svarte ikke i tide')), 8000))]);
+        status = { ok: true, message: typeof r === 'string' ? r : undefined };
+      } catch (err) {
+        status = { ok: false, message: (err as Error).message };
+      }
+    }
+    return { source: publicSource(next), status };
+  });
+
+  app.delete('/api/sources/:id', async (req, reply) => {
+    requireAdmin(req);
+    db.deleteSource((req.params as { id: string }).id);
+    library.reload();
+    reply.status(204).send();
+  });
+
+  // ---------- bibliotek ----------
+  // ---------- sjangre (Søk: fargerike fliser) ----------
+  app.get('/api/genres', async () => ({ genres: await genres.list() }));
+  app.get('/api/genres/:name', async (req) => {
+    const g = await genres.get(decodeURIComponent((req.params as { name: string }).name));
+    if (!g) throw new HttpError(404, 'Fant ikke sjangeren');
+    return g;
+  });
+
+  app.get('/api/home', async (req) => {
+    const [recent, random, playlists] = await Promise.all([lib(req).recentAlbums(16), lib(req).randomAlbums(12), myPlaylists(me(req))]);
+    const mostPlayed = mostPlayedAlbums(db, me(req).id, 18).map((r) => ({
+      id: r.album_id, sourceId: r.source_id, title: r.album, artist: r.artist, coverId: r.cover_id ?? undefined, plays: r.n,
+    }));
+    const warnings = [...recent.warnings, ...random.warnings, ...playlists.warnings];
+
+    // Snarveiene øverst: sanger, ikke album. Det du spiller mest, så favorittene dine, så sanger
+    // fra nylig lagt til, til det er 27 (3 sider à 3 × 3).
+    const played: Track[] = mostPlayedTracks(db, me(req).id, 27).map((r) => ({
+      id: r.track_id, sourceId: r.source_id, title: r.title, artist: r.artist, album: r.album ?? undefined,
+      albumId: r.album_id ?? undefined, coverId: r.cover_id ?? undefined, durationMs: r.duration_ms ?? undefined,
+    } as Track));
+    let quick: Track[] = [...played, ...(db.favorites(me(req).id) as Track[])];
+    if (quick.length < 27) {
+      const fill = await soft(
+        Promise.all(recent.albums.slice(0, 9).map((al) => library.source(splitId(al.id).sourceId).album(splitId(al.id).id).catch(() => null))),
+        4000,
+        [],
+      );
+      for (const full of fill) quick.push(...(full?.tracks.slice(0, 3) ?? []));
+    }
+    quick = quick.filter((t, i, arr) => t.id && arr.findIndex((x) => x.id === t.id) === i).slice(0, 27);
+    quick = await fillCovers(quick);
+
+    // Hyllene under (som i Spotify): bygd på det du faktisk hører på, fra ditt eget bibliotek.
+    const uid = me(req).id;
+    const jumpBackIn = recentlyPlayedAlbums(db, uid, 12).map((r) => ({
+      id: r.album_id, sourceId: r.source_id, title: r.album, artist: r.artist, coverId: r.cover_id ?? undefined,
+    }));
+    const favoriteArtists = (
+      await soft(Promise.all(
+        topArtists(db, uid, 8).map(async (a) => {
+          const hit = await lib(req).search(a.artist, 5).catch(() => null);
+          const artist = hit?.artists.find((x) => normalize(x.name) === normalize(a.artist));
+          return artist ? { ...artist, coverId: artist.coverId ?? a.cover_id ?? undefined } : null;
+        }),
+      ), 4000, [])
+    ).filter((x): x is NonNullable<typeof x> => Boolean(x));
+    let moreLike: { artist: (typeof favoriteArtists)[number]; albums: typeof recent.albums } | null = null;
+    if (favoriteArtists[0]) {
+      const fa = favoriteArtists[0];
+      const full = await soft(library.source(fa.sourceId).artist(splitId(fa.id).id).catch(() => null), 4000, null);
+      const seen = new Set(jumpBackIn.map((a) => a.id));
+      const albums = (full?.albums ?? []).filter((a) => !seen.has(a.id)).slice(0, 12);
+      if (albums.length) moreLike = { artist: fa, albums };
+    }
+    const likedAlbums = (db.favorites(uid) as Track[])
+      .filter((t) => t.albumId)
+      .filter((t, i, arr) => arr.findIndex((x) => x.albumId === t.albumId) === i)
+      .slice(0, 12)
+      .map((t) => ({ id: t.albumId!, sourceId: t.sourceId, title: t.album ?? t.title, artist: t.artist, coverId: t.coverId }));
+
+    // «Glemte favoritter»: favoritter du ikke har spilt de siste 60 dagene.
+    const since60 = new Date(Date.now() - 60 * 86400_000).toISOString();
+    const recentIds = new Set((db.sql.prepare('SELECT DISTINCT track_id FROM plays WHERE user_id = ? AND played_at >= ?').all(uid, since60) as { track_id: string }[]).map((r) => r.track_id));
+    const forgotten = (db.favorites(uid) as Track[]).filter((t) => !recentIds.has(t.id)).sort(() => Math.random() - 0.5).slice(0, 12);
+
+    return {
+      quickTracks: markStarred(req, quick),
+      forgotten: markStarred(req, forgotten),
+      jumpBackIn,
+      favoriteArtists,
+      moreLike,
+      likedAlbums,
+      recentlyAdded: recent.albums,
+      mostPlayed,
+      random: random.albums,
+      playlists: playlists.playlists,
+      warnings: dedupeWarnings(warnings),
+    };
+  });
+
+  // ---------- topplister ----------
+  const ytReady = () => ytEnabled();
+
+  // Oversikt til Hjem: navn, farge, omslag og de tre første artistene. Lister som ikke kan hentes, utelates.
+  app.get('/api/charts', async () => {
+    if (!ytReady()) return { charts: [] };
+    const all = await Promise.all(
+      CHARTS.map((c) =>
+        Promise.race([chartOf(c.id), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]).catch(() => null),
+      ),
+    );
+    return {
+      charts: all
+        .filter((c): c is Chart => Boolean(c?.items.length))
+        .map((c) => ({
+          id: c.id, name: c.name, color: c.color,
+          covers: c.items.slice(0, 4).map((i) => i.thumbnail).filter(Boolean),
+          artists: [...new Set(c.items.slice(0, 8).map((i) => i.artist))].slice(0, 3),
+          top: c.items.slice(0, 10),
+        })),
+    };
+  });
+
+  // Hele lista, sammenlignet med biblioteket: det du har kan spilles, resten kan lastes ned.
+  const chartMatches = new Map<string, { at: number; have: Map<number, Track> }>();
+  app.get('/api/charts/:id', async (req) => {
+    if (!ytReady()) throw new HttpError(400, 'Topplister krever at søk i YouTube Music er slått på');
+    const chart = await chartOf((req.params as { id: string }).id).catch((e: Error) => {
+      throw new HttpError(502, e.message);
+    });
+    let m = chartMatches.get(chart.id);
+    if (!m || m.at !== chart.fetchedAt) {
+      const have = new Map<number, Track>();
+      const items = [...chart.items];
+      // Noen få søk om gangen, så Navidrome ikke får 100 forespørsler samtidig.
+      const worker = async () => {
+        for (let it = items.shift(); it; it = items.shift()) {
+          const r = await lib(req).search(it.title, 6).catch(() => null);
+          const t = r?.tracks.find((x) => normalize(x.title) === normalize(it.title) && normalize(it.artist).split(' ').some((w) => w.length > 2 && normalize(x.artist).includes(w)));
+          if (t) have.set(it.rank, t);
+        }
+      };
+      await Promise.all(Array.from({ length: 6 }, worker));
+      m = { at: chart.fetchedAt, have };
+      chartMatches.set(chart.id, m);
+    }
+    const requested = db.requestedUrls();
+    const tracks = markStarred(req, [...m.have.values()]);
+    const byId = new Map(tracks.map((t) => [t.id, t]));
+    return {
+      id: chart.id, name: chart.name, color: chart.color, fetchedAt: new Date(chart.fetchedAt).toISOString(),
+      items: chart.items.map((i) => {
+        const t = m!.have.get(i.rank);
+        return { ...i, have: Boolean(t), track: t ? byId.get(t.id) : undefined, requested: !t && requested.has(i.url) };
+      }),
+    };
+  });
+
+  app.get('/api/search', async (req) => {
+    const { q = '', limit = '20', remote = 'true' } = req.query as Record<string, string>;
+    const query = q.trim();
+    if (query.length < 1) return { tracks: [], albums: [], artists: [], remote: [], warnings: [] };
+    const local = await lib(req).search(query, Math.min(Number(limit) || 20, 50));
+    let remoteItems: RemoteItem[] = [];
+    let playlists: RemotePlaylist[] = [];
+    let artist: ArtistView | null = null;
+    if (remote !== 'false' && ytEnabled() && yubalUrl() && query.length >= 2) {
+      const have = new Set<string>([
+        ...local.tracks.map((t) => `${normalize(t.artist)}|${normalize(t.title)}`),
+        ...local.albums.map((a) => `${normalize(a.artist)}|${normalize(a.title)}`),
+      ]);
+      const timeout = <T,>(p: Promise<T>) =>
+        Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('YouTube Music svarte ikke')), 9000))]);
+      const [found, disc, pls] = await Promise.allSettled([timeout(ytSearch(query, have)), timeout(ytArtist(query)), timeout(ytPlaylists(query))]);
+      if (pls.status === 'fulfilled' && pls.value) playlists = pls.value;
+      if (found.status === 'fulfilled') remoteItems = found.value;
+      else local.warnings.push({ sourceId: 'ytmusic', message: (found.reason as Error).message });
+      if (disc.status === 'fulfilled' && disc.value) artist = await matchDiscography(req, disc.value, local);
+      // Sanger fra YouTube som du allerede har (f.eks. lastet ned av Yubal fra YT-spillelisten din), men som
+      // ikke kom med i bibliotekssøket fordi du skrev annerledes (feilstaving o.l.): søk etter YouTube-tittelen
+      // i biblioteket og vis din egen kopi i stedet for nedlastingsknappen.
+      const loose = (x: string | undefined) => normalize(String(x ?? '').replace(/\(.*?\)|\[.*?\]|- .*$/g, ''));
+      const same = (t: Track, r: RemoteItem) => {
+        const a = loose(t.title), b = loose(r.title);
+        const ta = normalize(t.artist), ra = normalize(r.artist);
+        return Boolean(a && b && a === b && ta && ra && (ta.includes(ra) || ra.includes(ta)));
+      };
+      const songs = remoteItems.filter((r) => r.kind === 'song').slice(0, 8);
+      const matches = await soft(Promise.all(songs.map(async (r) => {
+        const res = await lib(req).search(r.title.replace(/\(.*?\)|\[.*?\]/g, '').trim(), 8).catch(() => null);
+        return { r, t: res?.tracks.find((t) => same(t, r)) ?? null };
+      })), 4000, []);
+      const ids = new Set(local.tracks.map((t) => t.id));
+      for (const { r, t } of matches) {
+        if (!t) continue;
+        remoteItems = remoteItems.filter((x) => x !== r);
+        if (!ids.has(t.id)) { ids.add(t.id); local.tracks.unshift(t); }
+      }
+    }
+    const requested = db.requestedUrls();
+    warmImages(remoteItems.map((r) => r.thumbnail), 160);
+    return {
+      ...local,
+      tracks: markStarred(req, local.tracks),
+      remote: remoteItems.map((r) => ({ ...r, requested: requested.has(r.url) })),
+      /** Offentlige spillelister på YouTube Music. */
+      playlists,
+      artist,
+      warnings: dedupeWarnings(local.warnings),
+    };
+  });
+
+  // En offentlig YouTube Music-spilleliste: sangene, merket med det du allerede har.
+  app.get('/api/yt/playlist/:id', async (req) => {
+    if (!ytReady()) throw new HttpError(400, 'Krever at søk i YouTube Music er slått på');
+    const id = (req.params as { id: string }).id;
+    if (!/^[\w-]{10,64}$/.test(id)) throw new HttpError(400, 'Ugyldig spilleliste');
+    const p = await ytPlaylistGet(id).catch((e: Error) => { throw new HttpError(502, e.message); });
+    const requested = db.requestedUrls();
+    const items = (await matchSongs(p.items)).map((i) => ({ ...i, requested: requested.has(i.url) }));
+    return { ...p, items, requested: requested.has(p.url) };
+  });
+
+  app.get('/api/albums/:id', async (req) => {
+    const { sourceId, id } = splitId((req.params as { id: string }).id);
+    const album = await library.source(sourceId).album(id);
+    return { ...album, tracks: markStarred(req, album.tracks) };
+  });
+
+  app.get('/api/artists/:id', async (req) => {
+    const { sourceId, id } = splitId((req.params as { id: string }).id);
+    const artist = await library.source(sourceId).artist(id);
+    // Med Yubal på: hele katalogen fra YouTube Music (bilde, populære sanger, album og singler),
+    // merket med hva du har. Uten Yubal: bare det som ligger i biblioteket.
+    let discography: ArtistView | null = null;
+    // fast=1: bare det som ligger i biblioteket (svarer med en gang; appen henter katalogen etterpå).
+    const fast = (req.query as Record<string, string>).fast === '1';
+    if (!fast && ytEnabled() && yubalUrl()) {
+      const disc = await Promise.race([
+        ytArtist(artist.name).catch(() => null),
+        new Promise<null>((res) => setTimeout(() => res(null), 9000)),
+      ]);
+      if (disc) {
+        const local: SearchResult = { tracks: [], albums: artist.albums, artists: [{ ...artist, albums: undefined } as never] };
+        discography = await matchDiscography(req, disc, local);
+        warmImages([disc.artist.thumbnail], 900);
+        warmImages([...disc.songs, ...disc.albums, ...disc.singles].map((x) => x.thumbnail), 160);
+        warmImages([...disc.albums, ...disc.singles].map((x) => x.thumbnail), 400);
+      }
+    }
+    // Det du selv har hørt på artisten (fra Klang-loggen, bare din bruker).
+    const listening = db.artistPlays(me(req).id, artist.name);
+    return { ...artist, discography, listening };
+  });
+
+  // «Lignende artister» nederst på artistsiden: fra kilden (de du har) og YouTube Music («Fans liker også»).
+  // Har du artisten, åpnes din side; ellers YouTube Music-siden.
+  app.get('/api/artists/:id/similar', async (req) => {
+    const { sourceId, id } = splitId((req.params as { id: string }).id);
+    const name = String((req.query as Record<string, string>).name ?? '');
+    const src = library.source(sourceId);
+    const out: { name: string; id?: string; coverId?: string; thumbnail?: string }[] = [];
+    const seen = new Set<string>();
+    const push = (x: { name: string; id?: string; coverId?: string; thumbnail?: string }) => {
+      const k = normalize(x.name);
+      if (!k || seen.has(k) || k === normalize(name)) return;
+      seen.add(k);
+      out.push(x);
+    };
+    const [mine, rel] = await Promise.all([
+      src.similarArtists ? soft(src.similarArtists(id, 15).catch(() => [] as Artist[]), 6000, [] as Artist[]) : Promise.resolve([] as Artist[]),
+      name && ytEnabled() ? soft((deps.artistRelated ?? artistRelated)(name).catch(() => null), 8000, null) : Promise.resolve(null),
+    ]);
+    for (const a of mine) push({ name: a.name, id: a.id, coverId: a.coverId });
+    const yt = rel?.similarArtists ?? (rel?.similar ?? []).map((n) => ({ name: n, thumbnail: undefined as string | undefined }));
+    const local = await soft(Promise.all(yt.slice(0, 15).map((x) => lib(req).search(x.name, 5).then((r) => r.artists.find((a) => normalize(a.name) === normalize(x.name)) ?? null).catch(() => null))), 6000, []);
+    yt.slice(0, 15).forEach((x, i) => {
+      const hit = local[i];
+      push(hit ? { name: hit.name, id: hit.id, coverId: hit.coverId, thumbnail: x.thumbnail } : { name: x.name, thumbnail: x.thumbnail });
+    });
+    return { artists: out.slice(0, 15) };
+  });
+
+  // Start miks: sanger som ligner (fra kilden), ellers mer fra samme artist og sjanger.
+  app.get('/api/mix/:id', async (req) => {
+    const full = (req.params as { id: string }).id;
+    const { sourceId, id } = splitId(full);
+    const { artist = '', genre = '' } = req.query as Record<string, string>;
+    // Sanger fra YouTube Music (strømmet) har ingen kilde her: da blir miksen bygget fra artisten og sjangeren.
+    let src: ReturnType<typeof library.source> | null = null;
+    try { src = library.source(sourceId); } catch { src = null; }
+    let tracks: Track[] = src?.similar ? await src.similar(id, 60).catch(() => []) : [];
+    if (tracks.length < 15) {
+      const [byArtist, byGenre] = await Promise.all([
+        artist ? lib(req).search(artist.split(/,|&| feat/i)[0].trim(), 40).then((r) => r.tracks).catch(() => []) : Promise.resolve([] as Track[]),
+        genre ? lib(req).search(genre, 40).then((r) => r.tracks).catch(() => []) : Promise.resolve([] as Track[]),
+      ]);
+      tracks = [...tracks, ...byArtist, ...byGenre];
+    }
+    // Fortsatt lite (f.eks. en ukjent artist fra YouTube): fyll på med det du selv spiller mest.
+    if (tracks.length < 10) {
+      tracks = [...tracks, ...mostPlayedTracks(db, me(req).id, 40).map((r) => ({
+        id: r.track_id, sourceId: r.source_id, title: r.title, artist: r.artist, album: r.album ?? undefined,
+        albumId: r.album_id ?? undefined, coverId: r.cover_id ?? undefined, durationMs: r.duration_ms ?? undefined,
+      } as Track))];
+    }
+    // Uten duplikater og uten sangen selv, i tilfeldig rekkefølge.
+    const seen = new Set([full]);
+    const unique = lib(req).dedupeTracks(tracks).filter((t) => !seen.has(t.id) && (seen.add(t.id), true));
+    for (let i = unique.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [unique[i], unique[j]] = [unique[j], unique[i]];
+    }
+    return { tracks: markStarred(req, unique.slice(0, 50)) };
+  });
+
+  // Bla gjennom hele biblioteket (Artister / Album med A–Å). Store lister, så de huskes i 10 minutter
+  // per sett med kilder brukeren har tilgang til.
+  const browseCache = new Map<string, { at: number; v: Promise<unknown> }>();
+  const browse = <T,>(req: Parameters<typeof lib>[0], what: string, load: () => Promise<T>): Promise<T> => {
+    const key = `${what}:${lib(req).enabled().map((s) => s.config.id).join(',')}`;
+    const hit = browseCache.get(key);
+    if (hit && Date.now() - hit.at < 10 * 60_000) return hit.v as Promise<T>;
+    const v = load();
+    browseCache.set(key, { at: Date.now(), v });
+    v.catch(() => browseCache.delete(key));
+    return v;
+  };
+  app.get('/api/browse/artists', async (req) => browse(req, 'artists', () => lib(req).allArtists()));
+  app.get('/api/browse/albums', async (req) => browse(req, 'albums', () => lib(req).allAlbums()));
+  app.get('/api/browse', async (req) => {
+    const [artists, albums, pls, gen] = await Promise.all([
+      soft(browse(req, 'artists', () => lib(req).allArtists()), 8000, null),
+      soft(browse(req, 'albums', () => lib(req).allAlbums()), 8000, null),
+      myPlaylists(me(req)).catch(() => null),
+      genres.list().catch(() => null),
+    ]);
+    return {
+      artists: artists?.artists.length ?? null,
+      albums: albums?.albums.length ?? null,
+      playlists: pls?.playlists.length ?? null,
+      genres: gen?.length ?? null,
+    };
+  });
+
+  // Albumene i biblioteket, nyeste først (Bibliotek-fanen).
+  app.get('/api/albums', async (req) => {
+    const limit = Math.min(Number((req.query as Record<string, string>).limit) || 120, 500);
+    return lib(req).recentAlbums(limit);
+  });
+
+  // Hver bruker har sine egne spillelister: de du har laget i appen. Lister uten eier (fra før, eller laget
+  // direkte i Navidrome/Jellyfin) hører til admin.
+  const canSee = (u: { id: number; role: string }, playlistId: string, owners = db.playlistOwners()) => {
+    const o = owners.get(playlistId);
+    return o === undefined ? u.role === 'admin' : o === u.id;
+  };
+  const myPlaylists = async (u: { id: number; role: string }) => {
+    const r = await library.forUser(u.id).playlists();
+    const owners = db.playlistOwners();
+    return { ...r, playlists: r.playlists.filter((p) => canSee(u, p.id, owners)) };
+  };
+  app.get('/api/playlists', async (req) => myPlaylists(me(req)));
+
+  /** Samme sang kan ligge i flere kilder: finn id-en i kilden spillelisten ligger i. */
+  const idIn = (sourceId: string, ids: string[]) => ids.find((x) => splitId(x).sourceId === sourceId);
+
+  // Hvilke spillelister en sang ligger i (for «Legg til i spilleliste»).
+  app.get('/api/playlists/containing', async (req) => {
+    const ids = String((req.query as Record<string, string>).ids ?? '').split(',').filter(Boolean);
+    const { playlists } = await myPlaylists(me(req));
+    const hits = await Promise.all(
+      playlists.map(async (p) => {
+        const { sourceId, id } = splitId(p.id);
+        const src = library.source(sourceId);
+        if (!src.addToPlaylist || !idIn(sourceId, ids)) return null;
+        const full = await src.playlist(id).catch(() => null);
+        return full?.tracks.some((t) => ids.includes(t.id)) ? p.id : null;
+      }),
+    );
+    // En sang fra YouTube Music kan legges i alle spillelistene dine (den kommer inn når den er lastet ned).
+    const yt = ids.length > 0 && ids.every((x) => x.startsWith('youtube:'));
+    return {
+      containing: hits.filter(Boolean),
+      editable: playlists.filter((p) => library.source(splitId(p.id).sourceId).addToPlaylist && (yt || idIn(p.sourceId, ids))).map((p) => p.id),
+    };
+  });
+
+  app.post('/api/playlists', async (req, reply) => {
+    const b = (req.body ?? {}) as { name?: string; trackIds?: string[]; artist?: string };
+    if (b.artist) predictFromPlaylist(b.artist, me(req).id);
+    const name = (b.name ?? '').trim();
+    if (!name) throw new HttpError(400, 'Spillelisten må ha et navn');
+    const ids = (b.trackIds ?? []).filter((x) => !x.startsWith('youtube:'));
+    // Lag den i kilden der sangen finnes (Navidrome først).
+    const order = lib(req).enabled().filter((s) => s.createPlaylist).sort((a, b2) => b2.config.priority - a.config.priority);
+    const src = order.find((s) => !ids.length || idIn(s.config.id, ids)) ;
+    if (!src) throw new HttpError(400, 'Ingen av kildene dine støtter nye spillelister for denne sangen');
+    const local = ids.length ? [splitId(idIn(src.config.id, ids)!).id] : [];
+    const p = await src.createPlaylist!(name, local);
+    db.setPlaylistOwner(p.id, me(req).id);
+    scheduleSync();
+    reply.status(201);
+    return { playlist: p };
+  });
+
+  app.post('/api/playlists/:id/tracks', async (req) => {
+    if (!canSee(me(req), (req.params as { id: string }).id)) throw new HttpError(403, 'Dette er ikke din spilleliste');
+    const { sourceId, id } = splitId((req.params as { id: string }).id);
+    const b = (req.body ?? {}) as { add?: string[]; remove?: string[]; artist?: string };
+    if (b.add?.length && b.artist) predictFromPlaylist(b.artist, me(req).id);
+    const src = library.source(sourceId);
+    if (!src.addToPlaylist || !src.removeFromPlaylist) throw new HttpError(400, 'Denne kilden støtter ikke endring av spillelister');
+    const add = b.add?.length ? idIn(sourceId, b.add) : undefined;
+    const remove = b.remove?.length ? idIn(sourceId, b.remove) : undefined;
+    if (b.add?.length && !add) throw new HttpError(400, `Sangen finnes ikke i ${src.config.name}`);
+    if (add) await src.addToPlaylist(id, [splitId(add).id]);
+    if (remove) await src.removeFromPlaylist(id, [splitId(remove).id]);
+    scheduleSync();
+    return { ok: true };
+  });
+
+  // Foreslåtte sanger til en spilleliste (som i Apple Music): lignende sanger fra kildene, basert på
+  // tilfeldige sanger i lista, og ellers mer fra artistene i den. Bare sanger du har, så de kan legges til.
+  app.get('/api/playlists/:id/suggestions', async (req) => {
+    const full = (req.params as { id: string }).id;
+    const { sourceId, id } = splitId(full);
+    const src = library.source(sourceId);
+    const pl = await src.playlist(id);
+    const inList = new Set(pl.tracks.map((t) => `${normalize(t.artist)}|${normalize(t.title)}`));
+    const keyOf = (t: Track) => `${normalize(t.artist)}|${normalize(t.title)}`;
+    const shuffle = <T,>(a: T[]) => a.map((x) => [Math.random(), x] as const).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
+    // Tom liste: ta utgangspunkt i det du spiller mest.
+    const seeds: Track[] = pl.tracks.length
+      ? shuffle(pl.tracks).slice(0, 4)
+      : mostPlayedTracks(db, me(req).id, 4).filter((r) => r.source_id === sourceId).map((r) => ({ id: r.track_id, sourceId: r.source_id, title: r.title, artist: r.artist } as Track));
+    const found: Track[] = [];
+    if (src.similar) {
+      const lists = await soft(Promise.all(seeds.map((t) => src.similar!(splitId(t.id).id, 12).catch(() => [] as Track[]))), 6000, []);
+      for (const l of lists) found.push(...l);
+    }
+    if (found.length < 10) {
+      const artists = [...new Set(shuffle(pl.tracks).map((t) => t.artist))].slice(0, 4);
+      const hits = await soft(Promise.all(artists.map((a) => lib(req).search(a, 12).catch(() => null))), 6000, []);
+      for (const h of hits) found.push(...(h?.tracks ?? []).filter((t) => t.sourceId === sourceId));
+    }
+    const seen = new Set<string>();
+    const out = shuffle(found).filter((t) => {
+      const k = keyOf(t);
+      if (inList.has(k) || seen.has(k) || t.sourceId !== sourceId) return false;
+      seen.add(k);
+      return true;
+    }).slice(0, 10);
+    return { tracks: markStarred(req, out) };
+  });
+
+  app.get('/api/playlists/:id', async (req) => {
+    if (!canSee(me(req), (req.params as { id: string }).id)) throw new HttpError(404, 'Fant ikke spillelisten');
+    const { sourceId, id } = splitId((req.params as { id: string }).id);
+    const pl = await library.source(sourceId).playlist(id);
+    return { ...pl, tracks: markStarred(req, pl.tracks) };
+  });
+
+  // Favoritter er personlige. Admin sine følger i tillegg stjernene i kildene (Navidrome/Jellyfin/Plex),
+  // siden det er admin sin konto der.
+  app.get('/api/favorites', async (req) => {
+    const u = me(req);
+    const local = db.favorites(u.id) as Track[];
+    if (u.role !== 'admin') return { tracks: local.map((t) => ({ ...t, starred: true })), warnings: [] };
+    const fromSources = await lib(req).starred();
+    const seen = new Set(local.map((t) => t.id));
+    const merged = [...local, ...fromSources.tracks.filter((t) => !seen.has(t.id))].map((t) => ({ ...t, starred: true }));
+    return { tracks: merged, warnings: fromSources.warnings };
+  });
+
+  app.post('/api/star', async (req) => {
+    const b = (req.body ?? {}) as { id?: string; on?: boolean; track?: Track };
+    if (!b.id) throw new HttpError(400, 'id mangler');
+    const on = b.on !== false;
+    const { sourceId, id } = splitId(b.id);
+    db.setFavorite(me(req).id, b.id, on ? { ...(b.track ?? {}), id: b.id, sourceId, title: b.track?.title ?? '', artist: b.track?.artist ?? '' } : null);
+    if (me(req).role === 'admin') await library.source(sourceId).setStar(id, on).catch(() => undefined);
+    return { ok: true };
+  });
+
+  /**
+   * Legg artistens katalog fra YouTube Music ved siden av det du har: hvert album og hver sang får
+   * `have` (med id-en i biblioteket ditt) eller en nedlastingsknapp i appen.
+   */
+  async function matchDiscography(req: FastifyRequest, disc: Discography, local: SearchResult): Promise<ArtistView> {
+    const name = normalize(disc.artist.name);
+    const sameArtist = (a: string) => normalize(a) === name || normalize(a).includes(name);
+    // Alle albumene til artisten i biblioteket (fra alle kildene), ikke bare de som matchet søket.
+    const localArtists = local.artists.filter((a) => sameArtist(a.name));
+    const fromArtists = await Promise.all(
+      localArtists.map((a) => library.source(a.sourceId).artist(splitId(a.id).id).then((x) => x.albums).catch(() => [])),
+    );
+    const albums = [...local.albums.filter((a) => sameArtist(a.artist)), ...fromArtists.flat()];
+    const byName = await lib(req).search(disc.artist.name, 50).catch(() => ({ tracks: [] as Track[] }));
+    const tracks = [...local.tracks, ...byName.tracks].filter((t) => sameArtist(t.artist));
+    const requested = db.requestedUrls();
+    const same = (a: string, b: string) => {
+      const x = normalize(a), y = normalize(b);
+      return x === y || (Math.min(x.length, y.length) >= 4 && (x.startsWith(y) || y.startsWith(x)));
+    };
+    const albumItem = (r: RemoteItem) => {
+      const hit = albums.find((a) => same(a.title, r.title));
+      return { ...r, have: Boolean(hit), localId: hit?.id, requested: !hit && requested.has(r.url) };
+    };
+    const starred = markStarred(req, tracks);
+    return {
+      ...disc.artist,
+      localId: localArtists[0]?.id,
+      albums: disc.albums.map(albumItem),
+      singles: disc.singles.map((r) => {
+        // En singel finnes hvis du har sangen, også om den ligger på et album.
+        const a = albumItem(r);
+        const t = starred.find((x) => same(x.title, r.title));
+        return t && !a.have ? { ...a, have: true, track: t } : a;
+      }),
+      songs: disc.songs.map((r) => {
+        const t = starred.find((x) => same(x.title, r.title));
+        return { ...r, have: Boolean(t), track: t, requested: !t && requested.has(r.url) };
+      }),
+    };
+  }
+
+  function markStarred(req: FastifyRequest, tracks: Track[]): Track[] {
+    const u = me(req);
+    const fav = db.favoriteIds(u.id);
+    return tracks.map((t) => ({ ...t, starred: fav.has(t.id) || (u.role === 'admin' && Boolean(t.starred)) }));
+  }
+
+  // ---------- lyd og bilder (proxy, så appene aldri ser passordene til kildene) ----------
+  /** Filendelse ut fra lydtypen, så telefonen vet hvordan en nedlastet fil skal spilles. */
+  function audioExt(contentType: string | null): string {
+    const t = (contentType ?? '').toLowerCase();
+    if (t.includes('flac')) return 'flac';
+    if (t.includes('mpeg') || t.includes('mp3')) return 'mp3';
+    if (t.includes('mp4') || t.includes('m4a') || t.includes('aac') || t.includes('alac')) return 'm4a';
+    if (t.includes('opus')) return 'opus';
+    if (t.includes('ogg') || t.includes('vorbis')) return 'ogg';
+    if (t.includes('wav')) return 'wav';
+    return 'mp3';
+  }
+
+  /** Send en lokal fil med støtte for Range (spoling), som lyd. */
+  async function sendFile(req: FastifyRequest, reply: FastifyReply, path: string) {
+    const { size } = statSync(path);
+    const type = path.endsWith('.m4a') || path.endsWith('.mp4') ? 'audio/mp4' : path.endsWith('.webm') ? 'audio/webm' : path.endsWith('.mp3') ? 'audio/mpeg' : 'application/octet-stream';
+    const m = /bytes=(\d*)-(\d*)/.exec(String(req.headers.range ?? ''));
+    reply.header('accept-ranges', 'bytes').header('content-type', type).header('cache-control', 'private, max-age=86400');
+    if (m) {
+      const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+      const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      reply.status(206).header('content-range', `bytes ${start}-${end}/${size}`).header('content-length', String(end - start + 1));
+      return reply.send(createReadStream(path, { start, end }));
+    }
+    reply.header('content-length', String(size));
+    return reply.send(createReadStream(path));
+  }
+
+  async function pipeUpstream(req: FastifyRequest, reply: FastifyReply, up: UpstreamRequest, cacheSeconds: number, downloadName?: string) {
+    const headers: Record<string, string> = { ...up.headers };
+    if (req.headers.range) headers.Range = req.headers.range;
+    const ctrl = new AbortController();
+    req.raw.on('close', () => ctrl.abort());
+    let res: Response;
+    try {
+      res = await fetch(up.url, { headers, signal: ctrl.signal });
+    } catch (err) {
+      throw new HttpError(502, `Fikk ikke hentet fra kilden: ${(err as Error).message}`);
+    }
+    if (!res.ok && res.status !== 206) throw new HttpError(res.status === 404 ? 404 : 502, `Kilden svarte ${res.status}`);
+    reply.status(res.status);
+    for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag']) {
+      const v = res.headers.get(h);
+      if (v) reply.header(h, v);
+    }
+    if (!res.headers.get('accept-ranges')) reply.header('accept-ranges', 'bytes');
+    if (downloadName) reply.header('content-disposition', `attachment; filename="${downloadName}.${audioExt(res.headers.get('content-type'))}"`);
+    reply.header('cache-control', cacheSeconds ? `private, max-age=${cacheSeconds}` : 'no-store');
+    return reply.send(res.body ? Readable.fromWeb(res.body as import('node:stream/web').ReadableStream) : null);
+  }
+
+  app.get('/api/stream/:id', async (req, reply) => {
+    const { sourceId, id } = splitId((req.params as { id: string }).id);
+    const { maxBitRate, dl, format } = req.query as Record<string, string>;
+    const src = library.source(sourceId);
+    // dl=1: nedlasting for offline-lytting. Filnavnet får riktig endelse, som iOS trenger for å spille lokale filer.
+    const name = dl ? `klang-${createHash('sha1').update((req.params as { id: string }).id).digest('hex').slice(0, 20)}${maxBitRate ? `-${maxBitRate}` : ''}` : undefined;
+    // Mindre filer: kilden transkoder (mp3 for nedlasting, Opus for mobilnett). Feiler det, sendes originalen.
+    const kbps = Number(maxBitRate);
+    if (kbps > 0 && src.streamTranscoded) {
+      const fmt = format === 'mp3' || format === 'aac' || format === 'opus' ? format : 'opus';
+      try {
+        return await pipeUpstream(req, reply, await src.streamTranscoded(id, kbps, fmt), 0, name);
+      } catch (err) {
+        if (reply.sent) throw err;
+        req.log.warn({ err }, 'transkoding feilet, sender originalen');
+      }
+    }
+    return pipeUpstream(req, reply, await src.stream(id), 0, name);
+  });
+
+  // ---------- smart nedlasting: forutsi hva du vil høre, og last det ned på forhånd ----------
+  // Én «For deg»-motor per bruker: egen smaksprofil (egne avspillinger, spillelister og favoritter) og egne forslag.
+  const predictors = new Map<number, Predictor>();
+  const predictorFor = (uid: number) => {
+    let p = predictors.get(uid);
+    if (!p) {
+      const user = db.listUsers().find((u) => u.id === uid);
+      const role = user?.role ?? (uid === 1 ? 'admin' : 'user');
+      p = new Predictor(db, library, {
+        userId: uid,
+        playlists: async () => (await myPlaylists({ id: uid, role })).playlists,
+        sourceStars: role === 'admin',
+        related: deps.artistRelated ?? artistRelated,
+        requested: () => db.requestedUrls(),
+        delayMs: deps.artistRelated ? 0 : 400,
+        queue: async (item, reason) => {
+          const url = yubalUrl();
+          if (!url) throw new Error('Yubal er ikke satt opp');
+          const id = await new YubalClient(url).createJob(item.url);
+          db.addYubalJob({ id, user_id: 0, url: item.url, title: item.title, artist: `${item.artist} · ${reason}`.slice(0, 200), kind: item.kind, created_at: new Date().toISOString() });
+        },
+      });
+      predictors.set(uid, p);
+    }
+    return p;
+  };
+  const predictOpts = () => ({
+    enabled: (db.getSetting('predictEnabled') ?? 'true') === 'true',
+    perDay: Math.max(1, Math.min(100, Number(db.getSetting('predictPerDay') ?? 15))),
+    albums: db.getSetting('predictAlbums') === 'true',
+  });
+  const predictReady = () => predictOpts().enabled && Boolean(yubalUrl()) && ytEnabled();
+  const pendingArtists = new Set<string>();
+  let predictSoon: ReturnType<typeof setTimeout> | null = null;
+  /** Ny sang i en spilleliste: hent mer fra artisten (samler opp i et halvt minutt). */
+  let pendingUser = 1;
+  function predictFromPlaylist(artist: string, uid = 1) {
+    pendingUser = uid;
+    if (!predictReady()) return;
+    pendingArtists.add(artist);
+    if (predictSoon) clearTimeout(predictSoon);
+    predictSoon = setTimeout(() => {
+      const list = [...pendingArtists];
+      pendingArtists.clear();
+      predictorFor(pendingUser).fromPlaylist(list, predictOpts()).catch(() => undefined);
+    }, deps.artistRelated ? 10 : 30_000);
+    predictSoon.unref?.();
+  }
+  if (deps.lyricsSchedule) {
+    // Etter tur for hver bruker (ikke samtidig, så YouTube Music ikke får for mange kall).
+    const tick = async () => {
+      if (!predictReady()) return;
+      for (const u of db.listUsers()) await predictorFor(u.id).run(predictOpts()).catch(() => undefined);
+    };
+    setTimeout(tick, 5 * 60_000).unref();
+    setInterval(tick, 6 * 3600_000).unref();
+  }
+  app.get('/api/predict', async (req) => {
+    requireAdmin(req);
+    const o = predictOpts();
+    const predictor = predictorFor(me(req).id);
+    return { ...o, ready: predictReady(), usedToday: predictor.usedToday(), ...predictor.state };
+  });
+  app.post('/api/predict', async (req) => {
+    requireAdmin(req);
+    if (!yubalUrl()) throw new HttpError(409, 'Yubal er ikke satt opp. Legg inn adressen under Innstillinger.');
+    if (!ytEnabled()) throw new HttpError(409, 'Slå på søk i YouTube Music først.');
+    const predictor = predictorFor(me(req).id);
+    const picks = await predictor.run(predictOpts());
+    return { ...predictor.state, added: picks };
+  });
+  app.put('/api/predict', async (req) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as { enabled?: boolean; perDay?: number; albums?: boolean };
+    if (b.enabled !== undefined) db.setSetting('predictEnabled', String(Boolean(b.enabled)));
+    if (b.perDay !== undefined) db.setSetting('predictPerDay', String(Math.max(1, Math.min(100, Math.round(b.perDay)))));
+    if (b.albums !== undefined) db.setSetting('predictAlbums', String(Boolean(b.albums)));
+    return predictOpts();
+  });
+
+  // ---------- Nytt (Apple Music «Nytt»): nytt i biblioteket, nytt fra artistene dine, lastet ned for deg ----------
+  const discCache = new Map<string, { at: number; v: Discography | null }>();
+  const discOf = async (name: string) => {
+    const k = normalize(name);
+    const hit = discCache.get(k);
+    if (hit && Date.now() - hit.at < 12 * 3600_000) return hit.v;
+    const v = await ytArtist(name).catch(() => null);
+    discCache.set(k, { at: Date.now(), v });
+    return v;
+  };
+  // YouTube-sanger som du allerede har (f.eks. lastet ned av Yubal fra YT-spillelistene dine): finn din kopi
+  // i biblioteket, så listene viser ✓ og spiller den i stedet for nedlastingsknappen. Huskes i 20 min.
+  const songMatch = new Map<string, { at: number; t: Track | null }>();
+  /**
+   * Sanger uten bilde (f.eks. fra avspillingsloggen, eller spilt fra YouTube Music før de ble lastet ned):
+   * finn omslaget i biblioteket, ellers YouTube-bildet til videoen. Huskes, så det bare slås opp én gang.
+   */
+  const coverFill = new Map<string, string | null>();
+  const fillCovers = async (tracks: Track[]) => {
+    const todo = tracks.filter((t) => !t.coverId && !coverFill.has(t.id)).slice(0, 15);
+    await soft(Promise.all(todo.map(async (t) => {
+      const local = await findLocal(t.title, t.artist).catch(() => null);
+      const yt = t.id.startsWith('youtube:') ? `https://i.ytimg.com/vi/${t.id.slice(8)}/hqdefault.jpg` : null;
+      coverFill.set(t.id, local?.coverId ?? yt);
+    })), 4000, []);
+    return tracks.map((t) => (t.coverId ? t : { ...t, coverId: coverFill.get(t.id) ?? (t.id.startsWith('youtube:') ? `https://i.ytimg.com/vi/${t.id.slice(8)}/hqdefault.jpg` : undefined) }));
+  };
+  const findLocal = async (title: string, artist: string) => {
+    const r = await library.search(title.replace(/\(.*?\)|\[.*?\]/g, '').trim(), 8).catch(() => null);
+    return r?.tracks.find((x) => normalize(x.title) === normalize(title) && normalize(artist).split(' ').some((w) => w.length > 2 && normalize(x.artist).includes(w))) ?? null;
+  };
+
+  // «Legg i spilleliste» for en sang fra YouTube Music: legges inn med en gang hvis du har den, ellers
+  // huskes den og legges inn når Yubal har lastet den ned (sjekkes hvert annet minutt, i opptil 14 dager).
+  const addIfLocal = async (playlistId: string, title: string, artist: string) => {
+    const { sourceId, id } = splitId(playlistId);
+    const src = library.source(sourceId);
+    const t = await findLocal(title, artist);
+    const tid = t ? idIn(sourceId, [t.id, ...(t.alternatives ?? [])]) : undefined;
+    if (!tid || !src.addToPlaylist) return false;
+    const pl = await src.playlist(id).catch(() => null);
+    if (!pl?.tracks.some((x) => x.id === tid || x.alternatives?.includes(tid))) await src.addToPlaylist(id, [splitId(tid).id]);
+    scheduleSync();
+    return true;
+  };
+  app.post('/api/playlists/:id/pending', async (req) => {
+    const pid = (req.params as { id: string }).id;
+    if (!canSee(me(req), pid)) throw new HttpError(403, 'Dette er ikke din spilleliste');
+    const b = (req.body ?? {}) as { url?: string; title?: string; artist?: string };
+    if (!b.url || !b.title) throw new HttpError(400, 'Mangler sangen');
+    if (!library.source(splitId(pid).sourceId).addToPlaylist) throw new HttpError(400, 'Denne kilden støtter ikke endring av spillelister');
+    if (await addIfLocal(pid, b.title, b.artist ?? '')) return { added: true };
+    db.addPending({ playlistId: pid, url: b.url, title: b.title, artist: b.artist ?? '', userId: me(req).id });
+    return { pending: true };
+  });
+  // Lagre en toppliste / YouTube-spilleliste som din egen spilleliste: sangene du har legges inn i
+  // rekkefølge, resten huskes og legges inn når Yubal har lastet dem ned.
+  app.post('/api/playlists/import', async (req, reply) => {
+    const b = (req.body ?? {}) as { name?: string; items?: { url: string; title: string; artist: string; trackIds?: string[] }[] };
+    const name = (b.name ?? '').trim();
+    if (!name) throw new HttpError(400, 'Spillelisten må ha et navn');
+    const items = (b.items ?? []).filter((i) => i && i.url && i.title).slice(0, 500);
+    const src = lib(req).enabled().filter((s) => s.createPlaylist && s.addToPlaylist).sort((a, b2) => b2.config.priority - a.config.priority)[0];
+    if (!src) throw new HttpError(400, 'Ingen av kildene dine støtter nye spillelister');
+    const sid = src.config.id;
+    const local: string[] = [];
+    const later: typeof items = [];
+    const queue = items.map((it, i) => ({ it, i }));
+    const found = new Map<number, string>();
+    const worker = async () => {
+      for (let x = queue.shift(); x; x = queue.shift()) {
+        let id = x.it.trackIds?.length ? idIn(sid, x.it.trackIds) : undefined;
+        if (!id) {
+          const t = await findLocal(x.it.title, x.it.artist ?? '');
+          id = t ? idIn(sid, [t.id, ...(t.alternatives ?? [])]) : undefined;
+        }
+        if (id) found.set(x.i, id);
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    items.forEach((it, i) => {
+      const id = found.get(i);
+      if (id) { if (!local.includes(id)) local.push(id); } else later.push(it);
+    });
+    const p = await src.createPlaylist!(name, local.map((x) => splitId(x).id));
+    db.setPlaylistOwner(p.id, me(req).id);
+    for (const it of later) db.addPending({ playlistId: p.id, url: it.url, title: it.title, artist: it.artist ?? '', userId: me(req).id });
+    scheduleSync();
+    reply.status(201);
+    return { playlist: p, added: local.length, pending: later.length };
+  });
+
+  let resolving = false;
+  const resolvePending = async () => {
+    if (resolving) return;
+    resolving = true;
+    try {
+      for (const p of db.pendingAdds()) {
+        const done = await addIfLocal(p.playlist_id, p.title, p.artist).catch(() => false);
+        if (done || Date.now() - Date.parse(p.added_at) > 14 * 86_400_000) db.removePending(p.playlist_id, p.url);
+      }
+    } finally {
+      resolving = false;
+    }
+  };
+  if (deps.lyricsSchedule) setInterval(() => void resolvePending(), 2 * 60_000).unref();
+  const matchSongs = async <I extends { kind: string; title: string; artist: string; url: string }>(items: I[]) => {
+    const todo = items.filter((i) => i.kind === 'song' && !(songMatch.get(i.url)?.at! > Date.now() - 20 * 60_000));
+    const queue = [...todo];
+    const worker = async () => {
+      for (let it = queue.shift(); it; it = queue.shift()) songMatch.set(it.url, { at: Date.now(), t: await findLocal(it.title, it.artist) });
+    };
+    await soft(Promise.all(Array.from({ length: 6 }, worker)), 6000, []);
+    warmImages(items.map((i) => (i as { thumbnail?: string }).thumbnail), 160);
+    return items.map((i) => {
+      const t = songMatch.get(i.url)?.t;
+      return t ? { ...i, have: true, track: t } : i;
+    });
+  };
+
+  app.get('/api/new', async (req) => {
+    const uid = me(req).id;
+    const recent = await lib(req).recentAlbums(30);
+    let fromArtists: (RemoteItem & { have: boolean; localId?: string })[] = [];
+    if (ytEnabled()) {
+      const year = new Date().getFullYear();
+      const artists = topArtists(db, uid, 8).map((a) => mainArtist(a.artist));
+      const discs = await soft(Promise.all([...new Set(artists)].map((n) => discOf(n))), 9000, []);
+      for (const d of discs) {
+        if (!d) continue;
+        const local = (await lib(req).search(d.artist.name, 30).catch(() => null))?.albums ?? [];
+        for (const it of [...d.albums, ...d.singles]) {
+          if (!it.year || it.year < year - 1) continue;
+          const mine = local.find((x) => normalize(x.title) === normalize(it.title));
+          fromArtists.push({ ...it, have: Boolean(mine), localId: mine?.id });
+        }
+      }
+      fromArtists = fromArtists.sort((a, b) => (b.year ?? 0) - (a.year ?? 0)).slice(0, 24);
+    }
+    const requested = db.requestedUrls();
+    const top = topArtists(db, uid, 6).map((a) => mainArtist(a.artist)).filter((a, i, arr) => arr.indexOf(a) === i);
+
+    // Topplister fra YouTube Music (det du ikke har, spilles derfra og hentes av Yubal).
+    const chartItems = async (cid: string, n: number) => {
+      if (!ytReady()) return [] as RemoteItem[];
+      const c = await soft(chartOf(cid).catch(() => null), 8000, null);
+      return (c?.items ?? []).slice(0, n).map((i) => ({ kind: 'song' as const, title: i.title, artist: i.artist, url: i.url, thumbnail: i.thumbnail, durationMs: i.durationMs ?? null }));
+    };
+    // «Fordi du hører på X»: toppsangene til artistene fans av X også liker.
+    const because = async (name: string) => {
+      const rel = await (deps.artistRelated ?? artistRelated)(name).catch(() => null);
+      if (!rel) return null;
+      const sims = await Promise.all(rel.similar.slice(0, 6).map((n) => (deps.artistRelated ?? artistRelated)(n).catch(() => null)));
+      const items = await matchSongs(sims.flatMap((x) => x?.songs.slice(0, 2) ?? []));
+      return items.length ? { title: `Fordi du hører på ${rel.name}`, items } : null;
+    };
+    // Mer fra artistene du hører mest på, fra ditt eget bibliotek.
+    const moreFrom = async (name: string) => {
+      const r = await lib(req).search(name, 30).catch(() => null);
+      const albums = (r?.albums ?? []).filter((a) => normalize(mainArtist(a.artist)) === normalize(name));
+      return albums.length >= 2 ? { title: `Mer fra ${name}`, albums } : null;
+    };
+    // Glemte favoritter: spilt mye før, men ikke de siste to månedene.
+    const old = new Date(Date.now() - 60 * 86400_000).toISOString();
+    const forgotten = (db.sql
+      .prepare(`SELECT track_id, source_id, title, artist, album, album_id, cover_id, MAX(duration_ms) duration_ms, COUNT(*) n, MAX(played_at) last FROM plays
+                WHERE user_id = ? AND source_id NOT IN ('podcast', 'youtube') GROUP BY track_id HAVING n >= 3 AND last < ? ORDER BY n DESC LIMIT 24`)
+      .all(uid, old) as { track_id: string; source_id: string; title: string; artist: string; album: string | null; album_id: string | null; cover_id: string | null; duration_ms: number | null }[])
+      .map((r) => ({ id: r.track_id, sourceId: r.source_id, title: r.title, artist: r.artist, album: r.album ?? undefined, albumId: r.album_id ?? undefined, coverId: r.cover_id ?? undefined, durationMs: r.duration_ms ?? undefined } as Track));
+
+    const [norway, trending, becauseList, moreList, random, genreList] = await Promise.all([
+      chartItems('norge', 24).then(matchSongs),
+      chartItems('trender-norge', 18).then(matchSongs),
+      ytEnabled() ? soft(Promise.all(top.slice(0, 3).map(because)), 10_000, []) : Promise.resolve([]),
+      soft(Promise.all(top.slice(0, 4).map(moreFrom)), 6000, []),
+      lib(req).randomAlbums(18).catch(() => ({ albums: [] as Album[] })),
+      soft(genres.list(12), 6000, []),
+    ]);
+    return {
+      added: recent.albums,
+      fromArtists: fromArtists.map((r) => ({ ...r, requested: requested.has(r.url) })),
+      forYou: predictorFor(uid).state.picks.slice(0, 30),
+      profile: predictorFor(uid).state.profile.slice(0, 8),
+      charts: [
+        norway.length ? { id: 'norge', title: 'Populære låter i Norge', items: norway } : null,
+        trending.length ? { id: 'trender-norge', title: 'Trender i Norge', items: trending } : null,
+      ].filter(Boolean),
+      because: becauseList.filter(Boolean).map((b) => ({ ...b!, items: b!.items.map((i) => ({ ...i, requested: requested.has(i.url) })) })),
+      moreFrom: moreList.filter(Boolean),
+      forgotten,
+      rediscover: random.albums,
+      genres: genreList,
+      warnings: recent.warnings,
+    };
+  });
+
+  // ---------- spill fra YouTube Music (det du ikke har selv) ----------
+  const ytAudio = new YouTubeAudio(config.dataDir, deps.ytdlp);
+  if (deps.lyricsSchedule) {
+    setTimeout(() => ytAudio.update(), 30_000).unref();
+    setInterval(() => ytAudio.update(), 24 * 3600_000).unref();
+  }
+  app.get('/api/yt/stream/:videoId', async (req, reply) => {
+    const id = (req.params as { videoId: string }).videoId;
+    // 1) Lastet ned før: spill fila. 2) Send strømmen videre. 3) Avvist? Last ned med yt-dlp og spill fila.
+    const local = ytAudio.cached(id);
+    if (local) return sendFile(req, reply, local);
+    if (!ytAudio.isBlocked(id)) {
+      try {
+        const a = await ytAudio.resolve(id);
+        return await pipeUpstream(req, reply, { url: a.url, headers: a.headers }, 0, undefined);
+      } catch (err) {
+        if (reply.sent) throw err;
+        req.log.warn({ err }, 'YouTube-strømmen ble avvist, laster ned med yt-dlp');
+        ytAudio.block(id);
+      }
+    }
+    return sendFile(req, reply, await ytAudio.download(id));
+  });
+  /** Slå opp lydstrømmen på forhånd (neste i køen, det du holder fingeren på), så avspillingen starter med en gang. */
+  app.post('/api/yt/warm', async (req) => {
+    const ids = ((req.body as { ids?: unknown })?.ids ?? []) as unknown[];
+    const want = ids.filter((x): x is string => typeof x === 'string' && /^[\w-]{11}$/.test(x)).slice(0, 6);
+    for (const id of want) if (!ytAudio.cached(id) && !ytAudio.isBlocked(id)) void ytAudio.resolve(id).catch(() => undefined);
+    return { ok: true, n: want.length };
+  });
+  /** Appen spør her før den spiller et YouTube-treff: svarer når sangen faktisk kan spilles. */
+  app.get('/api/yt/prepare/:videoId', async (req) => {
+    const id = (req.params as { videoId: string }).videoId;
+    if (!/^[\w-]{11}$/.test(id)) throw new HttpError(400, 'Ugyldig YouTube-id');
+    return { mode: await ytAudio.prepare(id) };
+  });
+  // ---------- deling ----------
+  // Del: YouTube Music-lenken når vi finner den (sang, album, artist), ellers en egen delingsside på serveren
+  // med omslag og knapper til Spotify, Apple Music og YouTube Music.
+  const shares = new Shares(db);
+  const publicBase = (req: FastifyRequest) => {
+    const proto = String(req.headers['x-forwarded-proto'] ?? 'http').split(',')[0];
+    const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? 'localhost');
+    return `${proto}://${host}`;
+  };
+  app.post('/api/share', async (req) => {
+    const b = (req.body ?? {}) as { kind?: ShareItem['kind']; title?: string; artist?: string; coverId?: string; image?: string };
+    if (!b.kind || !b.title) throw new HttpError(400, 'Mangler hva som skal deles');
+    if (b.kind === 'track' || b.kind === 'album' || b.kind === 'artist') {
+      const yt = await soft(ytMusicLink(b.kind, b.title, b.artist ?? '').catch(() => null), 6000, null);
+      if (yt) return { url: yt, via: 'youtube-music' };
+    }
+    const id = shares.create({ kind: b.kind, title: b.title, artist: b.artist, coverId: b.coverId ?? null, image: b.image ?? null });
+    return { url: `${publicBase(req)}/s/${id}`, via: 'skjold' };
+  });
+  app.get('/s/:token', async (req, reply) => {
+    const item = shares.read((req.params as { token: string }).token);
+    if (!item) throw new HttpError(404, 'Fant ikke den delte lenken');
+    const cover = item.image ?? (item.coverId ? `${publicBase(req)}/s/${(req.params as { token: string }).token}/cover` : null);
+    reply.header('content-type', 'text/html; charset=utf-8').header('cache-control', 'public, max-age=3600');
+    return sharePage(item, cover, 'Skjold Musikk');
+  });
+  app.get('/s/:token/cover', async (req, reply) => {
+    const item = shares.read((req.params as { token: string }).token);
+    if (!item?.coverId) throw new HttpError(404, 'Ingen omslag');
+    const { sourceId, id } = splitId(item.coverId);
+    return pipeUpstream(req, reply, await library.source(sourceId).cover(id, 600), 7 * 86400);
+  });
+
+  // ---------- historikk (det du har spilt, nyeste først) ----------
+  app.get('/api/history', async (req) => {
+    const q = req.query as { limit?: string; before?: string };
+    const limit = Math.min(Math.max(Number(q.limit) || 100, 1), 300);
+    const before = q.before && !Number.isNaN(Date.parse(q.before)) ? q.before : '9999';
+    const rows = db.sql.prepare(
+      `SELECT track_id, source_id, title, artist, album, album_id, cover_id, duration_ms, played_at FROM plays
+       WHERE user_id = ? AND played_at < ? AND source_id != 'podcast' ORDER BY played_at DESC LIMIT ?`,
+    ).all(me(req).id, before, limit) as { track_id: string; source_id: string; title: string; artist: string; album: string | null; album_id: string | null; cover_id: string | null; duration_ms: number | null; played_at: string }[];
+    return {
+      items: rows.map((r) => ({
+        playedAt: r.played_at,
+        track: { id: r.track_id, sourceId: r.source_id, title: r.title, artist: r.artist, album: r.album ?? undefined, albumId: r.album_id ?? undefined, coverId: r.cover_id ?? undefined, durationMs: r.duration_ms ?? undefined },
+      })),
+    };
+  });
+
+  // ---------- nylige søk (delt mellom enhetene dine) ----------
+  app.get('/api/me/recent-searches', async (req) => {
+    const v = db.getSetting(`recent:${me(req).id}`);
+    try { return v ? JSON.parse(v) : { items: [], queries: [], at: 0 }; } catch { return { items: [], queries: [], at: 0 }; }
+  });
+  app.put('/api/me/recent-searches', { bodyLimit: 512 * 1024 }, async (req) => {
+    const b = (req.body ?? {}) as { items?: unknown[]; queries?: unknown[]; at?: number };
+    const v = { items: Array.isArray(b.items) ? b.items.slice(0, 12) : [], queries: Array.isArray(b.queries) ? b.queries.slice(0, 15).filter((q) => typeof q === 'string') : [], at: Number(b.at) || Date.now() };
+    db.setSetting(`recent:${me(req).id}`, JSON.stringify(v));
+    return { ok: true };
+  });
+
+  // ---------- «Ikke interessert» ----------
+  const dislikeKey = (artist: string, title: string) => `${normalize(artist)}|${normalize(title)}`;
+  app.get('/api/dislikes', async (req) => ({ dislikes: db.dislikes(me(req).id).map((d) => ({ title: d.title, artist: d.artist, addedAt: d.added_at })) }));
+  app.post('/api/dislikes', async (req) => {
+    const b = (req.body ?? {}) as { title?: string; artist?: string; on?: boolean };
+    if (!b.title || !b.artist) throw new HttpError(400, 'Mangler sang');
+    db.setDislike(me(req).id, dislikeKey(b.artist, b.title), b.title, b.artist, b.on !== false);
+    return { ok: true };
+  });
+  // Forslag, mikser, Nytt og Hjem: sanger du ikke er interessert i fjernes fra svaret.
+  const RECOMMEND = /^\/api\/(mix\/|new|home|playlists\/[^/]+\/suggestions|chart|predict|search\/browse)/;
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (req.method !== 'GET' || !RECOMMEND.test(req.url) || typeof payload !== 'string' || !String(reply.getHeader('content-type') ?? '').includes('json')) return payload;
+    const user = req.user;
+    if (!user) return payload;
+    const keys = new Set(db.dislikes(user.id).map((d) => d.key));
+    if (!keys.size) return payload;
+    const drop = (x: unknown): boolean => {
+      if (!x || typeof x !== 'object') return false;
+      const o = x as { title?: unknown; artist?: unknown; trackCount?: unknown };
+      return typeof o.title === 'string' && typeof o.artist === 'string' && o.trackCount === undefined && keys.has(dislikeKey(o.artist, o.title));
+    };
+    const walk = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.filter((x) => !drop(x)).map(walk);
+      if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+      return v;
+    };
+    try { return JSON.stringify(walk(JSON.parse(payload))); } catch { return payload; }
+  });
+
+  // ---------- video til podkaster (YouTube, VGTV …) ----------
+  const podVideo = new PodcastVideo(db, deps.ytdlp ?? defaultRunner, () => (ytAudio.hasCookies() ? ytAudio.cookiesFile : null));
+  app.get('/api/podcasts/video', async (req) => {
+    const q = req.query as Record<string, string>;
+    if (!q.guid || !q.title) throw new HttpError(400, 'Mangler episode');
+    return { video: await podVideo.find({ guid: q.guid, show: q.show ?? '', title: q.title, durationSec: Number(q.duration) || undefined, hint: q.hint || undefined }) };
+  });
+  app.put('/api/podcasts/video', async (req) => {
+    const b = (req.body ?? {}) as { guid?: string; url?: string | null };
+    if (!b.guid) throw new HttpError(400, 'Mangler episode');
+    return { video: podVideo.setManual(b.guid, b.url?.trim() || null) };
+  });
+  /** Hvor appen skal spille videoen fra: HLS (via serveren) eller en mp4. */
+  app.get('/api/video/source', async (req) => {
+    const u = String((req.query as { u?: string }).u ?? '');
+    if (!/^https?:\/\//.test(u)) throw new HttpError(400, 'Mangler videoadresse');
+    const preferMp4 = (req.query as { mp4?: string }).mp4 === '1';
+    let r = await podVideo.resolve(u, preferMp4);
+    // Sjekk at strømmen faktisk svarer (YouTube nekter iblant HLS); ellers prøv en vanlig mp4.
+    const ok = await fetch(r.url, { headers: { ...podVideo.headersFor(r.url), Range: 'bytes=0-1' }, signal: AbortSignal.timeout(8000) })
+      .then((x) => { x.body?.cancel().catch(() => undefined); return x.ok || x.status === 206; })
+      .catch(() => false);
+    if (!ok && r.hls) r = await podVideo.resolve(u, true);
+    return { kind: r.hls ? 'hls' : 'mp4', path: podVideo.proxyPath(r.url) + (r.hls ? '&m=1' : '') };
+  });
+  // Segmenter og spillelister: signert adresse, ingen innlogging (AVPlayer sender ikke headere).
+  app.get('/api/video/p/:sig', async (req, reply) => {
+    const { sig } = req.params as { sig: string };
+    const { u = '' } = req.query as { u?: string };
+    const url = podVideo.verify(sig, u);
+    const looksHls = /\.m3u8(\?|$)|\/playlist\/|manifest/.test(url) || (req.query as { m?: string }).m === '1';
+    if (looksHls) {
+      const res = await fetch(url, { headers: podVideo.headersFor(url) }).catch((e: Error) => { throw new HttpError(502, e.message); });
+      if (!res.ok) throw new HttpError(502, `Videotjenesten svarte ${res.status}`);
+      const text = await res.text();
+      if (text.startsWith('#EXTM3U')) {
+        reply.header('content-type', 'application/vnd.apple.mpegurl').header('cache-control', 'no-store');
+        return podVideo.rewrite(text, res.url || url);
+      }
+      reply.header('content-type', res.headers.get('content-type') ?? 'application/octet-stream');
+      return Buffer.from(text);
+    }
+    return pipeUpstream(req, reply, { url, headers: podVideo.headersFor(url) }, 3600, undefined);
+  });
+
+  // ---------- reserve-servere (klynge) ----------
+  app.get('/api/cluster', async (req) => {
+    requireAdmin(req);
+    if (!deps.cluster) return { enabled: false };
+    return { enabled: true, ...(await deps.cluster.status()) };
+  });
+  app.put('/api/cluster/preferred', async (req) => {
+    requireAdmin(req);
+    if (!deps.cluster) throw new HttpError(400, 'Reserve-servere er ikke satt opp');
+    const node = String((req.body as { node?: string })?.node ?? '');
+    try { deps.cluster.setPreferred(node); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    return { enabled: true, ...(await deps.cluster.status()) };
+  });
+
+  app.get('/api/yt/status', async (req) => {
+    requireAdmin(req);
+    return { ytdlp: await ytAudio.version(), cookies: ytAudio.hasCookies(), lastError: ytAudio.lastError };
+  });
+  /** Test: kan serveren spille en kjent sang fra YouTube Music nå? (brukes av oppsettsveiviseren) */
+  app.post('/api/yt/test', async (req) => {
+    requireAdmin(req);
+    const id = 'dQw4w9WgXcQ';
+    try {
+      const a = await ytAudio.resolve(id);
+      const res = await fetch(a.url, { headers: { ...a.headers, Range: 'bytes=0-1' }, signal: AbortSignal.timeout(8000) });
+      res.body?.cancel().catch(() => undefined);
+      if (res.ok || res.status === 206) return { ok: true, via: 'stream', abr: a.abr };
+      await ytAudio.download(id);
+      return { ok: true, via: 'download', abr: a.abr };
+    } catch (err) {
+      return { ok: false, error: (err as Error).message };
+    }
+  });
+  app.put('/api/yt/cookies', { bodyLimit: 2 * 1024 * 1024 }, async (req) => {
+    requireAdmin(req);
+    ytAudio.setCookies(String(((req.body ?? {}) as { text?: string }).text ?? ''));
+    return { cookies: ytAudio.hasCookies() };
+  });
+  app.delete('/api/yt/cookies', async (req) => {
+    requireAdmin(req);
+    ytAudio.setCookies(null);
+    return { cookies: false };
+  });
+
+  app.get('/api/lyrics/:id', async (req) => {
+    const full = (req.params as { id: string }).id;
+    splitId(full);
+    const { artist = '', title = '', album, durationMs } = req.query as Record<string, string>;
+    if (!artist || !title || full.startsWith('podcast:')) return { lyrics: null };
+    const lyrics = await lyricsService.forTrack(full, { artist, title, album: album || undefined, durationMs: Number(durationMs) || undefined });
+    return { lyrics };
+  });
+
+  // ---------- synkroniserte spillelister (Navidrome, Jellyfin, Plex) ----------
+  const playlistSync = new PlaylistSync(db, library);
+  const syncOn = () => db.getSetting('playlistSync') === 'true';
+  let syncSoon: ReturnType<typeof setTimeout> | null = null;
+  /** Etter en endring i Klang: synk om litt (samler flere endringer i én runde). */
+  const scheduleSync = () => {
+    if (!syncOn()) return;
+    if (syncSoon) clearTimeout(syncSoon);
+    syncSoon = setTimeout(() => playlistSync.start(), 15_000);
+    syncSoon.unref?.();
+  };
+  if (deps.lyricsSchedule) {
+    setInterval(() => { if (syncOn()) playlistSync.start(); }, 30 * 60_000).unref();
+  }
+  app.get('/api/playlist-sync', async () => {
+    const last = db.getSetting('playlistSyncLast');
+    return { enabled: syncOn(), ...playlistSync.state, last: last ? JSON.parse(last) : null };
+  });
+  app.post('/api/playlist-sync', async (req) => {
+    requireAdmin(req);
+    return playlistSync.start();
+  });
+  app.put('/api/playlist-sync', async (req) => {
+    requireAdmin(req);
+    const { enabled } = (req.body ?? {}) as { enabled?: boolean };
+    db.setSetting('playlistSync', String(Boolean(enabled)));
+    if (enabled) playlistSync.start();
+    return { enabled: syncOn() };
+  });
+
+  // ---------- oppdatering av serveren (scripts/klang-update.sh på CT 104 gjør jobben) ----------
+  const updDir = join(config.dataDir, 'updater');
+  const readUpdate = () => {
+    try {
+      return JSON.parse(readFileSync(join(updDir, 'status.json'), 'utf8')) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  };
+  app.get('/api/system/update', async (req) => {
+    requireAdmin(req);
+    const status = readUpdate();
+    let log: string | null = null;
+    try {
+      log = readFileSync(join(updDir, 'update.log'), 'utf8').split('\n').slice(-40).join('\n');
+    } catch { /* ingen logg ennå */ }
+    const pending = existsSync(join(updDir, 'update.request')) || existsSync(join(updDir, 'check.request'));
+    return { installed: Boolean(status), version: VERSION, status, log, pending };
+  });
+  app.post('/api/system/update', async (req) => {
+    requireAdmin(req);
+    const { action } = (req.body ?? {}) as { action?: string };
+    if (action !== 'check' && action !== 'update') throw new HttpError(400, 'action må være check eller update');
+    if (!readUpdate()) throw new HttpError(409, 'Oppdatereren er ikke installert på serveren ennå');
+    mkdirSync(updDir, { recursive: true });
+    writeFileSync(join(updDir, `${action}.request`), new Date().toISOString());
+    return { ok: true };
+  });
+
+  // ---------- avspillingsenheter (Lyrion: Squeezebox, Skjold, Røst) ----------
+  const oFetch = deps.outputsFetch ?? fetch;
+  const lmsUrl = () => db.getSetting('lmsUrl') || '';
+  const lyrion = () => (lmsUrl() ? new Lyrion(lmsUrl(), oFetch) : null);
+  let skjoldCache: { at: number; list: SkjoldInfo[] } | null = null;
+  const skjoldDevices = async () => {
+    const seeds = (db.getSetting('skjoldHosts') || '').split(/[\s,]+/).filter(Boolean);
+    if (!seeds.length) return [];
+    if (skjoldCache && Date.now() - skjoldCache.at < 5 * 60_000) return skjoldCache.list;
+    const list = await discoverSkjold(seeds, oFetch);
+    skjoldCache = { at: Date.now(), list };
+    return list;
+  };
+  const playerOf = (id: string) => {
+    if (!id.startsWith('lms:')) throw new HttpError(404, 'Ukjent enhet');
+    const lms = lyrion();
+    if (!lms) throw new HttpError(400, 'Lyrion er ikke satt opp');
+    return { lms, player: id.slice(4) };
+  };
+  const outErr = (err: unknown): never => {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(424, `Lyrion: ${(err as Error).message}`);
+  };
+
+  app.get('/api/outputs', async () => {
+    const lms = lyrion();
+    if (!lms) return { configured: false, outputs: [] };
+    try {
+      return { configured: true, outputs: await listOutputs(lms, await skjoldDevices().catch(() => [])) };
+    } catch (err) {
+      return { configured: true, outputs: [], error: `Fikk ikke kontakt med Lyrion: ${(err as Error).message}` };
+    }
+  });
+
+  app.get('/api/outputs/settings', async (req) => {
+    requireAdmin(req);
+    return { lmsUrl: lmsUrl() || null, skjoldHosts: db.getSetting('skjoldHosts') || '', streamBase: db.getSetting('streamBase') || config.publicUrl || null };
+  });
+
+  app.put('/api/outputs/settings', async (req) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as { lmsUrl?: string; skjoldHosts?: string; streamBase?: string };
+    if (b.lmsUrl !== undefined) db.setSetting('lmsUrl', b.lmsUrl.trim());
+    if (b.skjoldHosts !== undefined) db.setSetting('skjoldHosts', b.skjoldHosts.trim());
+    if (b.streamBase !== undefined) db.setSetting('streamBase', b.streamBase.trim().replace(/\/+$/, ''));
+    skjoldCache = null;
+    const lms = lyrion();
+    if (!lms) return { ok: true, players: 0 };
+    try {
+      return { ok: true, players: (await lms.players()).length, skjold: (await skjoldDevices()).length };
+    } catch (err) {
+      return outErr(err);
+    }
+  });
+
+  /** Adressen Lyrion henter sangen fra (Klang-serveren, med din innloggingsnøkkel). */
+  const lmsItem = (req: FastifyRequest, t: { id: string; title: string; artist?: string }) => {
+    const base = (db.getSetting('streamBase') || config.publicUrl || `${req.protocol}://${req.headers.host}`).replace(/\/+$/, '');
+    const auth = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : String((req.query as Record<string, string>).t ?? '');
+    return { url: `${base}/api/stream/${encodeURIComponent(t.id)}?t=${encodeURIComponent(auth)}`, title: t.artist ? `${t.title} – ${t.artist}` : t.title };
+  };
+
+  app.post('/api/outputs/:id/add', async (req) => {
+    const { lms, player } = playerOf((req.params as { id: string }).id);
+    const b = (req.body ?? {}) as { track?: { id: string; title: string; artist?: string }; next?: boolean };
+    if (!b.track) throw new HttpError(400, 'Ingen sang');
+    await lms.add(player, lmsItem(req, b.track), Boolean(b.next)).catch(outErr);
+    return { ok: true };
+  });
+
+  // Spill en kø på en enhet. Lyrion henter lyden fra Klang-serveren selv (med din innloggingsnøkkel).
+  app.post('/api/outputs/:id/play', async (req) => {
+    const { lms, player } = playerOf((req.params as { id: string }).id);
+    const b = (req.body ?? {}) as { tracks?: { id: string; title: string; artist?: string }[]; index?: number; positionSec?: number };
+    if (!b.tracks?.length) throw new HttpError(400, 'Ingen sanger');
+    // Bare køen fra sangen du står på og 300 videre (det før trenger ikke enheten).
+    const start = Math.max(0, b.index ?? 0);
+    const items = b.tracks.slice(start, start + 300).map((t) => lmsItem(req, t));
+    const r = await lms.playQueue(player, items, 0, b.positionSec ?? 0).catch(outErr);
+    return { ok: true, base: start + (r?.base ?? 0) };
+  });
+
+  app.post('/api/outputs/:id/control', async (req) => {
+    const { lms, player } = playerOf((req.params as { id: string }).id);
+    const b = (req.body ?? {}) as { action?: string; value?: number };
+    if (!b.action) throw new HttpError(400, 'action mangler');
+    await lms.control(player, b.action, b.value).catch(outErr);
+    return { ok: true };
+  });
+
+  app.get('/api/outputs/:id/status', async (req) => {
+    const { lms, player } = playerOf((req.params as { id: string }).id);
+    return lms.status(player).catch(outErr);
+  });
+
+  // ---------- Podme (bare for admin: det er ditt eget abonnement) ----------
+  let podmeClient: PodmeClient | null = null;
+  const makePodme = () => {
+    const email = db.getSetting('podmeEmail') ?? '';
+    const password = db.getSetting('podmePassword') ?? '';
+    podmeClient = email && password
+      ? new PodmeClient(email, password, {
+          load: () => JSON.parse(db.getSetting('podmeTokens') || 'null'),
+          save: (t) => db.setSetting('podmeTokens', t ? JSON.stringify(t) : ''),
+        }, deps.podmeFetch ?? fetch)
+      : null;
+  };
+  makePodme();
+  const podmeFor = (req: FastifyRequest) => (me(req).role === 'admin' ? podmeClient : null);
+  // Podme-feil får 4xx-koder, så appen viser meldingen (502/503/504 tolkes som «serveren er nede»).
+  const podmeHttp = (err: unknown): never => {
+    if (err instanceof PodmeError) throw new HttpError(err.status >= 500 || err.status === 401 ? 424 : err.status, `Podme: ${err.message}`);
+    throw new HttpError(424, `Podme: ${(err as Error).message}`);
+  };
+
+  app.get('/api/podme', async (req) => {
+    requireAdmin(req);
+    const test = Boolean((req.query as Record<string, string>).test);
+    let error = podmeClient?.lastError ?? null;
+    let username: string | undefined;
+    if (test && podmeClient) {
+      podmeClient.resetBackoff();
+      try {
+        username = (await podmeClient.me()).username;
+        error = null;
+      } catch (err) {
+        error = (err as Error).message;
+      }
+    }
+    return { configured: Boolean(podmeClient), email: db.getSetting('podmeEmail') || null, loggedIn: Boolean(db.getSetting('podmeTokens')), error, username };
+  });
+
+  app.put('/api/podme', async (req) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as { email?: string; password?: string };
+    if (!b.email?.trim()) throw new HttpError(400, 'E-post mangler');
+    const samePerson = b.email.trim() === db.getSetting('podmeEmail');
+    if (!b.password && !samePerson) throw new HttpError(400, 'Passord mangler');
+    db.setSetting('podmeEmail', b.email.trim());
+    if (b.password) db.setSetting('podmePassword', b.password);
+    db.setSetting('podmeTokens', '');
+    makePodme();
+    try {
+      const who = await podmeClient!.me();
+      return { ok: true, ...who };
+    } catch (err) {
+      return podmeHttp(err);
+    }
+  });
+
+  app.delete('/api/podme', async (req) => {
+    requireAdmin(req);
+    for (const k of ['podmeEmail', 'podmePassword', 'podmeTokens']) db.setSetting(k, '');
+    podmeClient = null;
+    return { ok: true };
+  });
+
+  // Lyden til en Podme-episode, med filnavn og -endelse så den også kan lastes ned til telefonen.
+  app.get('/api/podme/stream/:id', async (req, reply) => {
+    const pm = podmeFor(req);
+    if (!pm) throw new HttpError(404, 'Podme er ikke satt opp');
+    const id = Number((req.params as { id: string }).id);
+    const url = await pm.audioUrl(id).catch(podmeHttp);
+    return pipeUpstream(req, reply, { url }, 0, `podme-${id}`);
+  });
+
+  // ---------- podkaster ----------
+  const pFetch = deps.podcastFetch ?? fetch;
+  const feedOrNull = (url: string) => soft<PodcastFeed | null>(getFeed(url, pFetch).catch(() => null), 8000, null);
+
+  app.get('/api/podcasts', async (req) => {
+    const u = me(req);
+    const subs = db.podcastSubs(u.id);
+    const progress = db.podcastProgress(u.id);
+    const feeds = await Promise.all(subs.map((s) => feedOrNull(s.feedUrl)));
+    const shows = subs.map((s, i) => ({
+      ...s,
+      latestAt: feeds[i]?.episodes[0]?.publishedAt ?? null,
+      unplayed: feeds[i]?.episodes.slice(0, 50).filter((e) => !progress[e.guid]?.completed).length ?? 0,
+    })).sort((a, b) => (b.latestAt ?? '').localeCompare(a.latestAt ?? ''));
+    // Nye episoder fra alt du abonnerer på, uten de du har hørt ferdig.
+    const latest = feeds.flatMap((f) => (f ? f.episodes.slice(0, 5).map((e) => ({ ...e, show: f.title, progress: progress[e.guid] ?? null })) : []))
+      .filter((e) => !e.progress?.completed)
+      .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''))
+      .slice(0, 30);
+    // Påbegynte episoder («Fortsett å lytte»).
+    const allEpisodes = new Map(feeds.flatMap((f) => (f ? f.episodes.map((e) => [e.guid, { ...e, show: f.title }] as const) : [])));
+    const inProgress = Object.entries(progress)
+      .filter(([, p]) => !p.completed && p.positionSec > 30)
+      .sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt))
+      .map(([guid, p]) => (allEpisodes.has(guid) ? { ...allEpisodes.get(guid)!, progress: p } : null))
+      .filter(Boolean)
+      .slice(0, 10);
+    const pm = podmeFor(req);
+    if (!pm) return { shows, latest, inProgress };
+    let podmeError: string | null = null;
+    const note = (err: Error) => { podmeError ??= err.message; return []; };
+    const [pShows, pFeed, pCont] = await Promise.all([
+      soft(pm.myPodcasts().catch(note), 8000, []),
+      soft(pm.feed().catch(note), 8000, []),
+      soft(pm.continueListening().catch(note), 8000, []),
+    ]);
+    const names = new Map(pShows.map((s) => [s.feedUrl, s.title]));
+    const named = <T extends { feedUrl: string; show?: string; publishedAt?: string }>(e: T) => ({ ...e, show: e.show ?? names.get(e.feedUrl) });
+    return {
+      shows: [...pShows.map((s) => ({ ...s, latestAt: null, unplayed: 0 })), ...shows],
+      latest: [...pFeed.map(named), ...latest].sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')).slice(0, 30),
+      inProgress: [...pCont.filter((e) => e.progress && !e.progress.completed).map(named), ...inProgress].slice(0, 10),
+      podmeError,
+    };
+  });
+
+  app.get('/api/podcasts/top', async (req) => ({ shows: await topPodcasts(pFetch, String((req.query as { country?: string }).country ?? 'no').toLowerCase()).catch(() => []) }));
+
+  app.get('/api/podcasts/search', async (req) => {
+    const q = String((req.query as Record<string, string>).q ?? '').trim();
+    if (!q) return { shows: [] };
+    try {
+      const pm = podmeFor(req);
+      const url = /^https?:/i.test(q);
+      const [podme, nrk, apple] = await Promise.all([
+        pm && !url ? soft(pm.search(q).catch(() => []), 8000, []) : Promise.resolve([]),
+        url ? Promise.resolve([]) : soft(searchNrk(q, pFetch).catch(() => []), 8000, []),
+        searchPodcasts(q, pFetch).catch((err) => (pm || !url ? [] : Promise.reject(err))),
+      ]);
+      // NRK sine egne programmer først. NRK-podkaster fra Apple og Podme bruker gamle RSS-feeder som ikke
+      // lenger oppdateres (derfor mangler nye episoder): de byttes ut med NRK-versjonen.
+      const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9æøå]+/g, ' ').trim();
+      const nrkShows = [...nrk];
+      const isNrkCopy = (s: { title: string }) => nrkShows.some((n) => norm(n.title) === norm(s.title));
+      const missing = [...podme, ...apple].filter((s) => /\bnrk\b/i.test(s.author ?? '') && !nrkShows.some((n) => norm(n.title) === norm(s.title)));
+      if (missing.length) {
+        const found = await soft(Promise.all(missing.slice(0, 5).map((s) => searchNrk(s.title, pFetch).then((r) => r.find((n) => norm(n.title) === norm(s.title)) ?? null).catch(() => null))), 8000, []);
+        for (const f of found) if (f && !nrkShows.some((n) => n.feedUrl === f.feedUrl)) nrkShows.push(f);
+      }
+      return { shows: [...nrkShows, ...podme.filter((s) => !isNrkCopy(s)), ...apple.filter((s) => !isNrkCopy(s))] };
+    } catch (err) {
+      throw new HttpError(502, `Podkastsøket feilet: ${(err as Error).message}`);
+    }
+  });
+
+  // NRK: slå opp den ferske lydadressen og send appen dit (podkast-mp3 eller HLS for radioprogrammer).
+  app.get('/api/podcasts/nrk/audio/:type/:id', async (req, reply) => {
+    const { type, id } = req.params as { type: string; id: string };
+    if (type !== 'podcast' && type !== 'series') throw new HttpError(400, 'Ugyldig type');
+    const url = await nrkAudio(type, id, pFetch).catch((e: Error) => { throw new HttpError(502, `NRK: ${e.message}`); });
+    return reply.redirect(url, 302);
+  });
+
+  app.get('/api/podcasts/feed', async (req) => {
+    const { url, refresh } = req.query as Record<string, string>;
+    if (url && isPodme(url)) {
+      const pm = podmeFor(req);
+      if (!pm) throw new HttpError(404, 'Podme er ikke satt opp');
+      const id = podmeShowId(url);
+      const [episodes, mine] = await Promise.all([pm.episodes(id).catch(podmeHttp), pm.myPodcasts().catch(() => [])]);
+      const show = mine.find((s) => s.feedUrl === url);
+      const first = episodes[0];
+      const progress = Object.fromEntries(episodes.filter((e) => e.progress).map((e) => [e.guid, e.progress!]));
+      return {
+        feedUrl: url,
+        title: show?.title ?? first?.title ?? 'Podme',
+        author: show?.author,
+        image: show?.image ?? first?.image,
+        description: show?.description,
+        categories: show?.categories ?? [],
+        provider: 'podme',
+        episodes: episodes.map(({ progress: _p, ...e }) => e),
+        subscribed: Boolean(show),
+        progress,
+      };
+    }
+    if (!url || !(/^https?:\/\//i.test(url) || isNrk(url))) throw new HttpError(400, 'url mangler');
+    let feed: PodcastFeed;
+    try {
+      feed = await getFeed(url, pFetch, Boolean(refresh));
+    } catch (err) {
+      throw new HttpError(502, `Fikk ikke hentet podkasten: ${(err as Error).message}`);
+    }
+    const u = me(req);
+    const subscribed = db.podcastSubs(u.id).some((s) => s.feedUrl === url);
+    return { ...feed, subscribed, progress: db.podcastProgress(u.id, url) };
+  });
+
+  app.post('/api/podcasts', async (req) => {
+    const { feedUrl } = (req.body ?? {}) as { feedUrl?: string };
+    if (!feedUrl) throw new HttpError(400, 'feedUrl mangler');
+    if (isPodme(feedUrl)) {
+      const pm = podmeFor(req);
+      if (!pm) throw new HttpError(404, 'Podme er ikke satt opp');
+      await pm.follow(podmeShowId(feedUrl), true).catch(podmeHttp);
+      return { ok: true };
+    }
+    let feed: PodcastFeed;
+    try {
+      feed = await getFeed(feedUrl, pFetch);
+    } catch (err) {
+      throw new HttpError(502, `Fikk ikke hentet podkasten: ${(err as Error).message}`);
+    }
+    db.subscribePodcast(me(req).id, { feedUrl, title: feed.title, author: feed.author, image: feed.image });
+    return { ok: true };
+  });
+
+  app.delete('/api/podcasts', async (req) => {
+    const url = String((req.query as Record<string, string>).url ?? '');
+    if (isPodme(url)) {
+      const pm = podmeFor(req);
+      if (pm) await pm.follow(podmeShowId(url), false).catch(podmeHttp);
+      return { ok: true };
+    }
+    db.unsubscribePodcast(me(req).id, url);
+    return { ok: true };
+  });
+
+  app.put('/api/podcasts/progress', async (req) => {
+    const b = (req.body ?? {}) as { guid?: string; feedUrl?: string; positionSec?: number; durationSec?: number; completed?: boolean };
+    if (!b.guid || !b.feedUrl || typeof b.positionSec !== 'number') throw new HttpError(400, 'guid, feedUrl og positionSec må være med');
+    db.savePodcastProgress(me(req).id, { guid: b.guid, feedUrl: b.feedUrl, positionSec: Math.max(0, b.positionSec), durationSec: b.durationSec, completed: b.completed });
+    // Podme: send fremdriften tilbake, så du fortsetter på samme sted i Podme-appen.
+    const pm = isPodme(b.feedUrl) ? podmeFor(req) : null;
+    const eid = podmeEpisodeId(b.guid);
+    if (pm && Number.isFinite(eid)) {
+      const done = b.completed ?? Boolean(b.durationSec && b.positionSec >= b.durationSec - 60);
+      pm.saveProgress(eid, b.positionSec, b.completed !== undefined || done ? done : undefined).catch((err: Error) => req.log.warn({ err }, 'kunne ikke lagre Podme-fremdrift'));
+    }
+    return { ok: true };
+  });
+
+  // Hent sangtekster til hele biblioteket (bakgrunnsjobb).
+  app.get('/api/lyrics-scan', async () => ({ ...lyricsScanner.state, stored: db.lyricsStats(), auto: lyricsAuto(), lastScan: db.getSetting('lyricsLastScan') ?? null }));
+  app.post('/api/lyrics-scan', async (req) => {
+    requireAdmin(req);
+    return { ...lyricsScanner.start(), stored: db.lyricsStats(), auto: lyricsAuto() };
+  });
+  app.delete('/api/lyrics-scan', async (req) => {
+    requireAdmin(req);
+    lyricsScanner.stop();
+    return { ok: true };
+  });
+  app.put('/api/lyrics-scan', async (req) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as { auto?: boolean };
+    if (b.auto !== undefined) db.setSetting('lyricsAutoScan', String(Boolean(b.auto)));
+    return { auto: lyricsAuto() };
+  });
+
+  // Logoen til en kilde, hentet fra serveren selv (Navidrome/Jellyfin har sitt eget ikon).
+  app.get('/api/sources/:id/icon', async (req, reply) => {
+    const src = library.source((req.params as { id: string }).id);
+    const base = src.config.url.replace(/\/+$/, '');
+    const path = src.config.kind === 'navidrome' ? '/app/android-chrome-192x192.png' : src.config.kind === 'jellyfin' ? '/web/touchicon.png' : null;
+    if (!path) throw new HttpError(404, 'Ingen logo');
+    return pipeUpstream(req, reply, { url: base + path }, 7 * 86400);
+  });
+
+  // Omslag og artistbilder huskes i minnet (opptil ~120 MB): Navidrome og YouTube Music kan bruke flere sekunder
+  // første gang, og de samme bildene vises om og om igjen i lister.
+  type Img = { type: string; body: Buffer };
+  const coverCache = new Map<string, Img>();
+  let coverBytes = 0;
+  const COVER_MAX = 120 * 1024 * 1024;
+  const coverInflight = new Map<string, Promise<Img | null>>();
+  // Alle bilder lagres også på disk (data/images), så de er der med en gang etter omstart, og en
+  // bakgrunnsjobb fyller den med omslag og artistbilder for hele biblioteket.
+  const imageDir = join(config.dataDir, 'images');
+  mkdirSync(imageDir, { recursive: true });
+  const imageFile = (key: string) => join(imageDir, `${createHash('sha1').update(key).digest('hex')}.img`);
+  const sniffImage = (b: Buffer) => (b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b.subarray(0, 4).toString() === 'RIFF' ? 'image/webp' : b[0] === 0x3c ? 'image/svg+xml' : 'image/jpeg');
+  const remember = (key: string, v: Img) => {
+    if (v.body.length >= 4 * 1024 * 1024) return;
+    coverCache.set(key, v);
+    coverBytes += v.body.length;
+    for (const [k, x] of coverCache) {
+      if (coverBytes <= COVER_MAX) break;
+      coverCache.delete(k);
+      coverBytes -= x.body.length;
+    }
+  };
+  const onDisk = (key: string) => existsSync(imageFile(key));
+  const cachedImage = async (key: string, load: () => Promise<{ url: string; headers?: Record<string, string> } | null>): Promise<Img | null> => {
+    const hit = coverCache.get(key);
+    if (hit) {
+      coverCache.delete(key);
+      coverCache.set(key, hit);
+      return hit;
+    }
+    let p = coverInflight.get(key);
+    if (!p) {
+      p = (async () => {
+        const file = imageFile(key);
+        const saved = await readFile(file).catch(() => null);
+        if (saved?.length) {
+          const v = { type: sniffImage(saved), body: saved };
+          remember(key, v);
+          return v;
+        }
+        const up = await load();
+        if (!up) return null;
+        const res = await fetch(up.url, { headers: up.headers, signal: AbortSignal.timeout(60_000) }).catch(() => null);
+        if (!res?.ok) return null;
+        const body = Buffer.from(await res.arrayBuffer());
+        if (!body.length) return null;
+        const v = { type: res.headers.get('content-type') ?? sniffImage(body), body };
+        await writeFile(file, body).catch(() => undefined);
+        remember(key, v);
+        return v;
+      })().catch(() => null).finally(() => coverInflight.delete(key));
+      coverInflight.set(key, p);
+    }
+    return p;
+  };
+  const sendImage = (reply: FastifyReply, img: Img | null) => {
+    if (!img) throw new HttpError(404, 'Fant ikke bildet');
+    reply.header('content-type', img.type);
+    reply.header('cache-control', 'private, max-age=604800');
+    return reply.send(img.body);
+  };
+
+  // Bilder fra YouTube Music (og podkastkataloger) via serveren: i riktig størrelse (YouTube gir ofte 2000+ px),
+  // og husket, så de kommer med en gang i appen. Bare kjente bildetjenester.
+  const IMG_HOSTS = /(^|\.)(googleusercontent\.com|ggpht\.com|ytimg\.com|mzstatic\.com)$/i;
+  const imgBucket = (n: number) => (n <= 160 ? 160 : n <= 400 ? 400 : 900);
+  const sizedImage = (u: string, size: number) =>
+    /googleusercontent\.com|ggpht\.com/.test(u) ? u.replace(/=(w\d+-h\d+|s\d+)[^/?#]*$/, `=w${size}-h${size}-l90-rj`) : u;
+  const remoteImage = (u: string, size: number) => {
+    const s = imgBucket(size);
+    return cachedImage(`img:${u}@${s}`, async () => ({ url: sizedImage(u, s) }));
+  };
+  /** Hent bilder i forkant (f.eks. når en artistside åpnes), så de ligger klare når appen ber om dem. */
+  const warmImages = (urls: (string | undefined | null)[], size: number) => {
+    for (const u of urls) if (u && /^https:\/\//.test(u)) { try { if (IMG_HOSTS.test(new URL(u).hostname)) void remoteImage(u, size); } catch { /* ugyldig adresse */ } }
+  };
+  app.get('/api/img', async (req, reply) => {
+    const { u = '', s = '400' } = req.query as Record<string, string>;
+    let host = '';
+    try { host = new URL(u).protocol === 'https:' ? new URL(u).hostname : ''; } catch { host = ''; }
+    if (!IMG_HOSTS.test(host)) throw new HttpError(400, 'Ukjent bildeadresse');
+    return sendImage(reply, await remoteImage(u, Number(s) || 400));
+  });
+
+  // Artister uten eget bilde (Navidrome finner ikke alltid et): bruk omslaget fra et av albumene deres.
+  let artistCovers: Map<string, string> | null = null;
+  let artistCoversAt = 0;
+  const artistAlbumCover = async (artistKey: string) => {
+    if (!artistCovers || Date.now() - artistCoversAt > 6 * 3600_000) {
+      const { albums } = await library.allAlbums().catch(() => ({ albums: [] as Album[] }));
+      const m = new Map<string, string>();
+      for (const al of albums) if (al.artistId && al.coverId && !m.has(al.artistId)) m.set(al.artistId, al.coverId);
+      artistCovers = m;
+      artistCoversAt = Date.now();
+    }
+    return artistCovers.get(artistKey) ?? null;
+  };
+  const coverImage = async (full: string, size: number): Promise<Img | null> => {
+    const { sourceId, id } = splitId(full);
+    const img = await cachedImage(`${full}@${size}`, () => library.source(sourceId).cover(id, size));
+    if (img || !id.startsWith('ar-')) return img;
+    const alt = await artistAlbumCover(`${sourceId}:${id.slice(3)}`);
+    return alt ? cachedImage(`${alt}@${size}`, async () => library.source(splitId(alt).sourceId).cover(splitId(alt).id, size)) : null;
+  };
+  app.get('/api/cover/:id', async (req, reply) => {
+    const full = (req.params as { id: string }).id;
+    const size = Math.min(Math.max(Number((req.query as Record<string, string>).size) || 300, 64), 1200);
+    return sendImage(reply, await coverImage(full, size));
+  });
+
+  // Bakgrunnsjobb: hent omslag og artistbilder for hele biblioteket til disken (300 og 600 px, de størrelsene
+  // appen ber om), så listene alltid har bildene klare. Kjører kort etter oppstart og så to ganger i døgnet.
+  let warming = false;
+  const warmLibraryImages = async () => {
+    if (warming) return;
+    warming = true;
+    try {
+      const [{ albums }, { artists }] = await Promise.all([
+        library.allAlbums().catch(() => ({ albums: [] as Album[] })),
+        library.allArtists().catch(() => ({ artists: [] as Artist[] })),
+      ]);
+      const jobs: { id: string; size: number }[] = [];
+      for (const x of [...artists, ...albums]) {
+        if (!x.coverId || /^https?:/.test(x.coverId)) continue;
+        for (const size of [300, 600]) if (!onDisk(`${x.coverId}@${size}`)) jobs.push({ id: x.coverId, size });
+      }
+      const worker = async () => {
+        for (let j = jobs.shift(); j; j = jobs.shift()) {
+          await coverImage(j.id, j.size).catch(() => null);
+          coverCache.delete(`${j.id}@${j.size}`); // bare på disk, så minnet holdes til det som faktisk vises
+        }
+      };
+      await Promise.all(Array.from({ length: 4 }, worker));
+    } finally {
+      warming = false;
+    }
+  };
+  if (deps.lyricsSchedule) {
+    setTimeout(() => void warmLibraryImages(), 60_000).unref();
+    setInterval(() => void warmLibraryImages(), 12 * 3600_000).unref();
+  }
+
+  // ---------- avspillingslogg og Recap ----------
+  app.post('/api/plays', async (req) => {
+    const b = (req.body ?? {}) as {
+      trackId?: string; title?: string; artist?: string; album?: string; albumId?: string; coverId?: string;
+      genre?: string; durationMs?: number; playedMs?: number; playedAt?: string;
+    };
+    if (!b.trackId || !b.title || !b.artist) throw new HttpError(400, 'trackId, title og artist må være med');
+    const { sourceId, id } = splitId(b.trackId);
+    const playedMs = Math.max(0, Math.round(b.playedMs ?? 0));
+    db.addPlay({
+      user_id: me(req).id,
+      track_id: b.trackId, source_id: sourceId, title: b.title, artist: b.artist, album: b.album ?? null,
+      album_id: b.albumId ?? null, cover_id: b.coverId ?? null, genre: b.genre ?? null,
+      duration_ms: b.durationMs ?? null, played_ms: playedMs, played_at: b.playedAt ?? new Date().toISOString(),
+    });
+    // Samme regel som Last.fm: telles som spilt etter halve sangen eller 4 minutter.
+    const counts = playedMs >= Math.min(240_000, (b.durationMs ?? 0) / 2);
+    // Bare admin scrobbler til kildene, så andres lytting ikke blandes inn i admin sin konto der.
+    if (counts && me(req).role === 'admin') {
+      library.source(sourceId).reportPlay?.(id).catch((err: Error) => req.log.warn({ err }, 'kunne ikke rapportere avspilling til kilden'));
+    }
+    return { ok: true, scrobbled: counts };
+  });
+
+  app.get('/api/recap/:year', async (req) => {
+    const year = Number((req.params as { year: string }).year);
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new HttpError(400, 'Ugyldig år');
+    return buildRecap(db, year, me(req).id);
+  });
+
+  app.get('/api/recap/:year/:month', async (req) => {
+    const p = req.params as { year: string; month: string };
+    const year = Number(p.year);
+    const month = Number(p.month);
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new HttpError(400, 'Ugyldig år');
+    if (!Number.isInteger(month) || month < 1 || month > 12) throw new HttpError(400, 'Ugyldig måned');
+    return buildRecap(db, year, me(req).id, month);
+  });
+
+  // ---------- Yubal ----------
+  const yubal = () => {
+    const url = yubalUrl();
+    if (!url) throw new HttpError(409, 'Yubal er ikke satt opp. Legg inn adressen under Innstillinger.');
+    return new YubalClient(url);
+  };
+
+  app.get('/api/yubal', async () => {
+    const url = yubalUrl();
+    if (!url) return { configured: false, online: false, jobs: [] };
+    const client = new YubalClient(url);
+    let jobs: YubalJob[] = [];
+    let online = true;
+    try {
+      jobs = await client.jobs();
+    } catch {
+      online = false;
+    }
+    if (online) await rescanAfterYubal(jobs);
+    return { configured: true, online, jobs: jobs.slice().reverse() };
+  });
+
+  app.post('/api/yubal/jobs', async (req, reply) => {
+    const b = (req.body ?? {}) as { url?: string; title?: string; artist?: string; kind?: string };
+    if (!b.url) throw new HttpError(400, 'url mangler');
+    const id = await yubal().createJob(b.url);
+    db.addYubalJob({ id, user_id: me(req).id, url: b.url, title: b.title ?? null, artist: b.artist ?? null, kind: b.kind ?? null, created_at: new Date().toISOString() });
+    reply.status(201);
+    return { id };
+  });
+
+  app.post('/api/yubal/jobs/:id/cancel', async (req) => {
+    await yubal().cancelJob((req.params as { id: string }).id);
+    return { ok: true };
+  });
+
+  app.post('/api/yubal/subscriptions', async (req, reply) => {
+    const b = (req.body ?? {}) as { url?: string };
+    if (!b.url) throw new HttpError(400, 'url mangler');
+    reply.status(201);
+    return yubal().subscribe(b.url);
+  });
+
+  /** Når Yubal er ferdig med noe nytt, ber vi Navidrome skanne biblioteket, så sangene dukker opp med en gang. */
+  async function rescanAfterYubal(jobs: YubalJob[]) {
+    const done = jobs.filter((j) => j.status === 'completed').map((j) => j.id);
+    const seen = new Set<string>(JSON.parse(db.getSetting('yubalScanned') ?? '[]'));
+    const fresh = done.filter((id) => !seen.has(id));
+    if (!fresh.length) return;
+    for (const id of fresh) seen.add(id);
+    db.setSetting('yubalScanned', JSON.stringify([...seen].slice(-500)));
+    for (const s of library.enabled()) {
+      if (s instanceof NavidromeSource) await s.startScan().catch(() => undefined);
+    }
+  }
+
+  // ---------- web-grensesnittet ----------
+  if (config.webDir && existsSync(config.webDir)) {
+    await app.register(fastifyStatic, { root: resolve(config.webDir), wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith('/api/')) return reply.status(404).send({ error: 'Fant ikke' });
+      return reply.sendFile('index.html');
+    });
+  }
+
+  return { app, db, library };
+}
+
+function dedupeWarnings(w: { sourceId: string; message: string }[]) {
+  const seen = new Set<string>();
+  return w.filter((x) => {
+    const k = `${x.sourceId}|${x.message}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/**
+ * Sørg for at admin-brukeren finnes. KLANG_PASSWORD i .env gjelder første gang, og hver gang verdien
+ * i .env endres (så man alltid kan komme inn igjen ved å endre den der). Bytter admin passord i appen,
+ * gjelder det til KLANG_PASSWORD endres neste gang.
+ */
+export function ensureAdmin(db: Db, config: AppConfig) {
+  const fingerprint = config.password ? createHash('sha256').update(`${config.adminUser}\n${config.password}`).digest('hex') : '';
+  // Finn admin-brukeren fra .env selv om den har fått nytt brukernavn i appen.
+  const remembered = Number(db.getSetting('adminEnvUserId') ?? 0);
+  const existing = db.getUserByName(config.adminUser) ?? (remembered ? db.getUser(remembered) : undefined);
+  if (!existing) {
+    if (!db.listUsers().length) {
+      if (!config.password) throw new Error('KLANG_PASSWORD må være satt første gang serveren starter (passordet til admin).');
+      const created = db.createUser({ username: config.adminUser, passwordHash: hashPassword(config.password), role: 'admin' });
+      db.setSetting('adminEnvFingerprint', fingerprint);
+      db.setSetting('adminEnvUserId', String(created.id));
+    }
+    return;
+  }
+  if (!remembered) db.setSetting('adminEnvUserId', String(existing.id));
+  if (fingerprint && db.getSetting('adminEnvFingerprint') !== fingerprint) {
+    db.updateUser(existing.id, { passwordHash: hashPassword(config.password), role: 'admin' });
+    db.setSetting('adminEnvFingerprint', fingerprint);
+  }
+}

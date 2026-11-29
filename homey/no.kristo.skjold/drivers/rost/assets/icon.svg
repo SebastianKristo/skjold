@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 960">
+<g fill="none" stroke="#000" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+<!-- Skjold Røst: liten høyttaler – volumhjul på toppen, skjerm og knapper, grill med elementet foran -->
+<rect x="250" y="230" width="460" height="610" rx="56"/>
+<rect x="440" y="140" width="110" height="90" rx="18"/>
+<rect x="300" y="280" width="190" height="56" rx="8" stroke-width="16"/>
+<circle cx="560" cy="308" r="16" stroke-width="14"/>
+<circle cx="620" cy="308" r="16" stroke-width="14"/>
+<path d="M290 380H670"/>
+<circle cx="480" cy="600" r="160"/>
+<circle cx="480" cy="600" r="72"/>
+<circle cx="480" cy="600" r="18" fill="#000" stroke="none"/>
+</g>
+</svg>

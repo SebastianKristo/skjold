@@ -1,0 +1,86 @@
+# Publiser Skjold Klang for iPhone og iPad (Xcode)
+
+`app/ios/` er et ferdig Xcode-prosjekt laget med `expo prebuild`. Bundle-ID-en er
+`no.kristo.skjoldklang`, og prosjektet har bakgrunnslyd, låseskjermkontroller, iPad-støtte,
+lokal nettverkstilgang (http til serveren hjemme) og alle ti alternative app-ikoner.
+
+## Dette trenger du
+
+- En Mac med nyeste Xcode (fra App Store)
+- Node 22 og CocoaPods: `brew install node@22 cocoapods`
+- Apple Developer Program (betalt medlemskap) for TestFlight og App Store
+
+## 1. Gjør klar prosjektet
+
+```bash
+cd app
+npm ci
+cd ios && pod install && cd ..
+open ios/SkjoldKlang.xcworkspace      # åpne .xcworkspace, ikke .xcodeproj
+```
+
+> Endrer du `app.config.ts` (navn, ikoner, tillatelser, bundle-ID), lag prosjektet på nytt:
+> `npx expo prebuild --platform ios --clean && cd ios && pod install`
+
+## 2. Signering
+
+1. Velg prosjektet **SkjoldKlang** i venstremenyen, deretter target **SkjoldKlang** og fanen **Signing & Capabilities**.
+2. Kryss av for **Automatically manage signing** og velg ditt **Team**.
+3. Vil du ha en annen bundle-ID enn `no.kristo.skjoldklang`, bytt `BUNDLE_ID` i `app/app.config.ts`
+   og kjør prebuild på nytt *før* første opplasting. Den kan ikke endres etterpå.
+
+## 3. Test på egen iPhone
+
+- Koble til iPhonen, velg den øverst i Xcode, og trykk **Run** (⌘R).
+- Debug-bygg trenger Metro: kjør `npx expo start` i `app/` samtidig.
+- For en frittstående test uten Metro: **Product → Scheme → Edit Scheme → Run → Build Configuration: Release**.
+
+## 4. Last opp til App Store Connect
+
+1. Gå til [App Store Connect](https://appstoreconnect.apple.com) → **Apper → +** → **Ny app**.
+   Plattform iOS, bundle-ID `no.kristo.skjoldklang`, og et navn (App Store-navnet må være unikt).
+2. I Xcode: velg **Any iOS Device (arm64)** som mål, deretter **Product → Archive**.
+3. Organizer åpner seg: **Distribute App → App Store Connect → Upload**.
+4. Hver ny opplasting trenger et høyere byggnummer: øk `ios.buildNumber` i `app.config.ts`
+   (og kjør prebuild), eller endre **Build** under fanen **General** i Xcode.
+
+## 5. TestFlight til eget bruk (anbefalt)
+
+Etter opplasting: App Store Connect → appen → **TestFlight** → legg deg selv til under
+**Internal Testing**. Installer **TestFlight**-appen på iPhone/iPad og last ned Skjold Klang derfra.
+Interne testere får byggene uten App Review. Hvert TestFlight-bygg utløper etter 90 dager,
+så last opp et nytt ved behov.
+
+På en Mac med Apple Silicon kan du installere iPad-versjonen av appen fra TestFlight og App Store.
+Det er den enkleste «Mac-appen».
+
+## 6. Ekte App Store-versjon
+
+Apple avviser apper som kan laste ned musikk fra tredjeparter som YouTube (App Review-retningslinje 5.2.3).
+Bygg derfor App Store-versjonen uten Yubal:
+
+```bash
+cd app
+echo "EXPO_PUBLIC_STORE_BUILD=1" > .env.production   # skjuler Yubal og YouTube Music-søk
+# arkiver og last opp som i steg 4, med nytt byggnummer
+rm .env.production                                   # tilbake til full versjon for eget bruk
+```
+
+Før innsending:
+
+- **App Review Information → Sign-in required:** Apple må kunne logge inn. Sett opp en demoserver
+  som er tilgjengelig fra internett, med musikk dere har rett til å vise (f.eks. Creative Commons),
+  og oppgi adresse og passord i merknadene til gjennomgangen.
+- **App Privacy:** Appen sender ingen data til deg som utvikler. Den snakker bare med brukerens egen
+  server, så «Data Not Collected» er riktig.
+- **Eksportkontroll** er allerede besvart i appen (`ITSAppUsesNonExemptEncryption = false`).
+- Skjermbilder: 6,9″ iPhone og 13″ iPad.
+
+## Vanlige problemer
+
+| Problem | Løsning |
+|---|---|
+| `pod install` feiler | `cd ios && pod repo update && pod install` |
+| «No signing certificate» | Logg inn med Apple-ID under Xcode → Settings → Accounts |
+| Appen finner ikke serveren hjemme | Bruk http://IP:4747, og godta «Lokalt nettverk»-spørsmålet første gang |
+| Lyden stopper i bakgrunnen | Sjekk at Background Modes → Audio er på under Signing & Capabilities (skal være det fra før) |

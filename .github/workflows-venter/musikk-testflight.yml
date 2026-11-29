@@ -1,0 +1,186 @@
+# Bygger iPhone/iPad-appen (med widgets) og laster den opp til TestFlight, uten Xcode på Macen.
+#
+# Starter automatisk når noe i musikk/app/ endres på main, når du lager en tagg som begynner med «ios-v»,
+# eller for hånd under Actions → TestFlight → Run workflow. Kommer flere push tett, bygges bare den nyeste.
+#
+# Trenger disse hemmelighetene i repoet (Settings → Secrets and variables → Actions):
+#   ASC_KEY_ID      Key ID for API-nøkkelen fra App Store Connect (10 tegn)
+#   ASC_ISSUER_ID   Issuer ID (lang kode med bindestreker)
+#   ASC_KEY_P8      hele innholdet i AuthKey_XXXXXXXXXX.p8
+#   APPLE_TEAM_ID   Team ID fra developer.apple.com → Membership (10 tegn)
+# Mangler de, hopper jobben over byggingen i stedet for å feile.
+name: Musikk – TestFlight
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'musikk/app/**'
+      - '.github/workflows/musikk-testflight.yml'
+    tags: ['ios-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+  cancel-in-progress: true
+
+jobs:
+  upload:
+    outputs:
+      build: ${{ steps.num.outputs.build }}
+    # Nyeste Mac-image: expo-modules-jsi krever en nyere Swift enn Xcode 26.3 (feil «sending … risks causing data races»).
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - name: Er nøklene lagt inn?
+        id: keys
+        run: |
+          missing=""
+          [ -z "$ASC_KEY_ID" ] && missing="$missing ASC_KEY_ID"
+          [ -z "$ASC_ISSUER_ID" ] && missing="$missing ASC_ISSUER_ID"
+          [ -z "$ASC_KEY_P8" ] && missing="$missing ASC_KEY_P8"
+          [ -z "$TEAM_ID" ] && missing="$missing APPLE_TEAM_ID"
+          if [ -n "$missing" ]; then
+            echo "::warning::Mangler hemmeligheter:$missing – hopper over opplastingen."
+            echo "### Mangler hemmeligheter:$missing" >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.keys.outputs.ok == 'true'
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        if: steps.keys.outputs.ok == 'true'
+        with:
+          xcode-version: latest
+
+      - name: Xcode-versjon
+        if: steps.keys.outputs.ok == 'true'
+        run: ls -d /Applications/Xcode*.app; xcodebuild -version
+
+      - name: watchOS-plattform (Apple Watch-appen)
+        if: steps.keys.outputs.ok == 'true'
+        run: |
+          if xcodebuild -showsdks | grep -q watchos; then echo "watchOS SDK finnes"; else xcodebuild -downloadPlatform watchOS; fi
+          xcodebuild -showsdks | grep -i watch || true
+
+      - uses: actions/setup-node@v4
+        if: steps.keys.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: musikk/app/package-lock.json
+
+      - name: Installer avhengigheter
+        if: steps.keys.outputs.ok == 'true'
+        working-directory: musikk/app
+        run: npm ci
+
+      - name: pod install
+        if: steps.keys.outputs.ok == 'true'
+        working-directory: musikk/app/ios
+        run: pod install
+
+      - name: API-nøkkel og byggnummer
+        id: num
+        if: steps.keys.outputs.ok == 'true'
+        working-directory: musikk/app/ios
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          # Samme byggnummer som når du bygger i Xcode (ååmmddttmm i norsk tid), så det nyeste alltid er høyest.
+          BUILD=$(TZ=Europe/Oslo date +%y%m%d%H%M)
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          xcrun agvtool new-version -all "$BUILD"
+
+      # Arkivet bygges usignert. Signeringen skjer i eksporten under, med Apples skybaserte distribusjonssertifikat
+      # (API-nøkkelen). Ellers lager hver kjøring et nytt utviklersertifikat, og kontoen går tom for sertifikater.
+      - name: Bygg arkivet
+        if: steps.keys.outputs.ok == 'true'
+        working-directory: musikk/app/ios
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -workspace SkjoldKlang.xcworkspace \
+            -scheme SkjoldKlang \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/SkjoldKlang.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/archive.log" 2>&1 || {
+              echo "::group::Feil fra Xcode"
+              grep -n -E "error:|fatal error|Command PhaseScriptExecution failed|\*\* ARCHIVE FAILED" "$RUNNER_TEMP/archive.log" | head -60
+              echo "::endgroup::"
+              echo "::group::Skriptfaser som feilet (siste linjer)"
+              grep -n -B40 "Command PhaseScriptExecution failed" "$RUNNER_TEMP/archive.log" | head -200
+              echo "::endgroup::"
+              tail -n 80 "$RUNNER_TEMP/archive.log"
+              exit 1
+            }
+          tail -n 20 "$RUNNER_TEMP/archive.log"
+
+      - name: Last opp til TestFlight
+        if: steps.keys.outputs.ok == 'true'
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          set -o pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/SkjoldKlang.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            | tail -n 100
+          echo "### Lastet opp bygg $BUILD til TestFlight" >> "$GITHUB_STEP_SUMMARY"
+          echo "Neste jobb venter til Apple har behandlet det og deler det ut til testerne." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rydd bort nøkkelen
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
+
+  # Venter (på en billig Linux-maskin) til Apple har behandlet bygget, og deler det ut til de interne
+  # testgruppene, så det faktisk dukker opp i TestFlight-appen.
+  distribute:
+    needs: upload
+    if: needs.upload.outputs.build != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Vent på Apple og del ut til testerne
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUILD: ${{ needs.upload.outputs.build }}
+        run: node musikk/scripts/asc-testflight.mjs

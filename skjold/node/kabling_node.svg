@@ -1,0 +1,280 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 890" width="1180" height="890" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="24" y="38" font-size="22" font-weight="bold">Skjold Node OLED – kabling (rev C · 2026-11-02 · OLED 128×32 + potmeter (ADS1115 eller RC på GPIO17))</text>
+<text x="24" y="60" font-size="12" fill="#555">Generert fra config/node_pins.json av tools/lag_kabling.py. BCM-numre. Pi sett ovenfra, pinne 1 nærmest SD-kortet. Alle innganger: intern pull-up, aktiv lav.</text>
+<rect x="454" y="92" width="102" height="530" rx="6" fill="#20232a"/>
+<text x="505" y="84" font-size="12" text-anchor="middle" font-weight="bold">Pi 40-pins header</text>
+<circle cx="470" cy="110" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="113" font-size="8" fill="#fff" text-anchor="middle">1</text>
+<circle cx="540" cy="110" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="113" font-size="8" fill="#fff" text-anchor="middle">2</text>
+<circle cx="470" cy="136" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="139" font-size="8" fill="#fff" text-anchor="middle">3</text>
+<circle cx="540" cy="136" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="139" font-size="8" fill="#fff" text-anchor="middle">4</text>
+<circle cx="470" cy="162" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="165" font-size="8" fill="#fff" text-anchor="middle">5</text>
+<circle cx="540" cy="162" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="165" font-size="8" fill="#fff" text-anchor="middle">6</text>
+<circle cx="470" cy="188" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="191" font-size="8" fill="#fff" text-anchor="middle">7</text>
+<circle cx="540" cy="188" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="191" font-size="8" fill="#fff" text-anchor="middle">8</text>
+<circle cx="470" cy="214" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="217" font-size="8" fill="#fff" text-anchor="middle">9</text>
+<circle cx="540" cy="214" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="217" font-size="8" fill="#fff" text-anchor="middle">10</text>
+<circle cx="470" cy="240" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="243" font-size="8" fill="#fff" text-anchor="middle">11</text>
+<circle cx="540" cy="240" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="243" font-size="8" fill="#fff" text-anchor="middle">12</text>
+<circle cx="470" cy="266" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="269" font-size="8" fill="#fff" text-anchor="middle">13</text>
+<circle cx="540" cy="266" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="269" font-size="8" fill="#fff" text-anchor="middle">14</text>
+<circle cx="470" cy="292" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="295" font-size="8" fill="#fff" text-anchor="middle">15</text>
+<circle cx="540" cy="292" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="295" font-size="8" fill="#fff" text-anchor="middle">16</text>
+<circle cx="470" cy="318" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="321" font-size="8" fill="#fff" text-anchor="middle">17</text>
+<circle cx="540" cy="318" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="321" font-size="8" fill="#fff" text-anchor="middle">18</text>
+<circle cx="470" cy="344" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="347" font-size="8" fill="#fff" text-anchor="middle">19</text>
+<circle cx="540" cy="344" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="347" font-size="8" fill="#fff" text-anchor="middle">20</text>
+<circle cx="470" cy="370" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="373" font-size="8" fill="#fff" text-anchor="middle">21</text>
+<circle cx="540" cy="370" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="373" font-size="8" fill="#fff" text-anchor="middle">22</text>
+<circle cx="470" cy="396" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="399" font-size="8" fill="#fff" text-anchor="middle">23</text>
+<circle cx="540" cy="396" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="399" font-size="8" fill="#fff" text-anchor="middle">24</text>
+<circle cx="470" cy="422" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="425" font-size="8" fill="#fff" text-anchor="middle">25</text>
+<circle cx="540" cy="422" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="425" font-size="8" fill="#fff" text-anchor="middle">26</text>
+<circle cx="470" cy="448" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="451" font-size="8" fill="#fff" text-anchor="middle">27</text>
+<circle cx="540" cy="448" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="451" font-size="8" fill="#fff" text-anchor="middle">28</text>
+<circle cx="470" cy="474" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="477" font-size="8" fill="#fff" text-anchor="middle">29</text>
+<circle cx="540" cy="474" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="477" font-size="8" fill="#fff" text-anchor="middle">30</text>
+<circle cx="470" cy="500" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="503" font-size="8" fill="#fff" text-anchor="middle">31</text>
+<circle cx="540" cy="500" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="503" font-size="8" fill="#fff" text-anchor="middle">32</text>
+<circle cx="470" cy="526" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="529" font-size="8" fill="#fff" text-anchor="middle">33</text>
+<circle cx="540" cy="526" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="529" font-size="8" fill="#fff" text-anchor="middle">34</text>
+<circle cx="470" cy="552" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="555" font-size="8" fill="#fff" text-anchor="middle">35</text>
+<circle cx="540" cy="552" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="555" font-size="8" fill="#fff" text-anchor="middle">36</text>
+<circle cx="470" cy="578" r="6" fill="#6b6f78" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="581" font-size="8" fill="#fff" text-anchor="middle">37</text>
+<circle cx="540" cy="578" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="581" font-size="8" fill="#fff" text-anchor="middle">38</text>
+<circle cx="470" cy="604" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="491" y="607" font-size="8" fill="#fff" text-anchor="middle">39</text>
+<circle cx="540" cy="604" r="6" fill="#d4af37" stroke="#000" stroke-width="0.8"/>
+<text x="519" y="607" font-size="8" fill="#fff" text-anchor="middle">40</text>
+<rect x="120" y="96" width="130" height="106" rx="6" fill="#f4f1ea" stroke="#333" stroke-width="1.2"/>
+<text x="185" y="112" font-size="12" font-weight="bold" text-anchor="middle">OLED</text>
+<circle cx="250" cy="128" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="131" font-size="10" text-anchor="end">VCC</text>
+<circle cx="250" cy="150" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="153" font-size="10" text-anchor="end">GND</text>
+<circle cx="250" cy="172" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="175" font-size="10" text-anchor="end">SDA</text>
+<circle cx="250" cy="194" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="197" font-size="10" text-anchor="end">SCL</text>
+<rect x="120" y="236" width="130" height="150" rx="6" fill="#f4f1ea" stroke="#333" stroke-width="1.2"/>
+<text x="185" y="252" font-size="12" font-weight="bold" text-anchor="middle">ADS1115</text>
+<circle cx="250" cy="268" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="271" font-size="10" text-anchor="end">VDD</text>
+<circle cx="250" cy="290" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="293" font-size="10" text-anchor="end">GND</text>
+<circle cx="250" cy="312" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="315" font-size="10" text-anchor="end">SDA</text>
+<circle cx="250" cy="334" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="337" font-size="10" text-anchor="end">SCL</text>
+<circle cx="250" cy="356" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="359" font-size="10" text-anchor="end">A0</text>
+<circle cx="250" cy="378" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="381" font-size="10" text-anchor="end">ADDR→GND</text>
+<rect x="120" y="420" width="130" height="84" rx="6" fill="#f4f1ea" stroke="#333" stroke-width="1.2"/>
+<text x="185" y="436" font-size="12" font-weight="bold" text-anchor="middle">POT</text>
+<circle cx="250" cy="452" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="455" font-size="10" text-anchor="end">pinne 1</text>
+<circle cx="250" cy="474" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="477" font-size="10" text-anchor="end">pinne 2</text>
+<circle cx="250" cy="496" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="499" font-size="10" text-anchor="end">pinne 3</text>
+<rect x="120" y="560" width="130" height="100" rx="6" fill="#f4f1ea" stroke="#333" stroke-width="1.2"/>
+<text x="185" y="576" font-size="12" font-weight="bold" text-anchor="middle">RC-KOBLING</text>
+<circle cx="250" cy="592" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="595" font-size="10" text-anchor="end">1 kΩ → node</text>
+<circle cx="250" cy="614" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="617" font-size="10" text-anchor="end">node RC (GPIO17)</text>
+<circle cx="250" cy="636" r="4" fill="#fff" stroke="#333"/>
+<text x="242" y="639" font-size="10" text-anchor="end">C− (GND)</text>
+<text x="185" y="676" font-size="9" fill="#555" text-anchor="middle">RC-variant uten ADS1115:</text>
+<text x="185" y="688" font-size="9" fill="#555" text-anchor="middle">node RC → kondensator 1 µF → GND</text>
+<text x="185" y="700" font-size="9" fill="#555" text-anchor="middle">(elektrolytt: + på node RC)</text>
+<rect x="860" y="300" width="130" height="58" rx="6" fill="#f4f1ea" stroke="#333" stroke-width="1.2"/>
+<text x="925" y="316" font-size="12" font-weight="bold" text-anchor="middle">KNAPP RADIO</text>
+<circle cx="860" cy="332" r="4" fill="#fff" stroke="#333"/>
+<text x="868" y="335" font-size="10" text-anchor="start">NO</text>
+<circle cx="860" cy="354" r="4" fill="#fff" stroke="#333"/>
+<text x="868" y="357" font-size="10" text-anchor="start">C</text>
+<rect x="860" y="362" width="130" height="40" rx="6" fill="#f4f1ea" stroke="#333" stroke-width="1.2"/>
+<text x="925" y="378" font-size="12" font-weight="bold" text-anchor="middle">KNAPP AIR / BT</text>
+<circle cx="860" cy="394" r="4" fill="#fff" stroke="#333"/>
+<text x="868" y="397" font-size="10" text-anchor="start">NO</text>
+<rect x="860" y="424" width="130" height="40" rx="6" fill="#f4f1ea" stroke="#333" stroke-width="1.2"/>
+<text x="925" y="440" font-size="12" font-weight="bold" text-anchor="middle">KNAPP ◀◀</text>
+<circle cx="860" cy="456" r="4" fill="#fff" stroke="#333"/>
+<text x="868" y="459" font-size="10" text-anchor="start">NO</text>
+<rect x="860" y="486" width="130" height="40" rx="6" fill="#f4f1ea" stroke="#333" stroke-width="1.2"/>
+<text x="925" y="502" font-size="12" font-weight="bold" text-anchor="middle">KNAPP ▶▶</text>
+<circle cx="860" cy="518" r="4" fill="#fff" stroke="#333"/>
+<text x="868" y="521" font-size="10" text-anchor="start">NO</text>
+<rect x="860" y="560" width="130" height="58" rx="6" fill="#f4f1ea" stroke="#333" stroke-width="1.2"/>
+<text x="925" y="576" font-size="12" font-weight="bold" text-anchor="middle">LED RADIO</text>
+<circle cx="860" cy="592" r="4" fill="#fff" stroke="#333"/>
+<text x="868" y="595" font-size="10" text-anchor="start">LED+</text>
+<circle cx="860" cy="614" r="4" fill="#fff" stroke="#333"/>
+<text x="868" y="617" font-size="10" text-anchor="start">LED−</text>
+<rect x="860" y="632" width="130" height="40" rx="6" fill="#f4f1ea" stroke="#333" stroke-width="1.2"/>
+<text x="925" y="648" font-size="12" font-weight="bold" text-anchor="middle">LED AIR / BT</text>
+<circle cx="860" cy="664" r="4" fill="#fff" stroke="#333"/>
+<text x="868" y="667" font-size="10" text-anchor="start">LED+</text>
+<rect x="860" y="686" width="130" height="40" rx="6" fill="#f4f1ea" stroke="#333" stroke-width="1.2"/>
+<text x="925" y="702" font-size="12" font-weight="bold" text-anchor="middle">LED ◀◀</text>
+<circle cx="860" cy="718" r="4" fill="#fff" stroke="#333"/>
+<text x="868" y="721" font-size="10" text-anchor="start">LED+</text>
+<rect x="860" y="740" width="130" height="40" rx="6" fill="#f4f1ea" stroke="#333" stroke-width="1.2"/>
+<text x="925" y="756" font-size="12" font-weight="bold" text-anchor="middle">LED ▶▶</text>
+<circle cx="860" cy="772" r="4" fill="#fff" stroke="#333"/>
+<text x="868" y="775" font-size="10" text-anchor="start">LED+</text>
+<text x="185" y="410" font-size="9" fill="#555" text-anchor="middle">B10K: med klokka = høyere</text>
+<path d="M470,110 H420 V128 H250" fill="none" stroke="#c8342b" stroke-width="3" stroke-linejoin="round"/>
+<text x="416" y="124" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W01 · 110 mm</text>
+<path d="M470,136 H409 V172 H250" fill="none" stroke="#e3b23c" stroke-width="3" stroke-linejoin="round"/>
+<text x="405" y="168" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W02 · 110 mm</text>
+<path d="M470,162 H398 V194 H250" fill="none" stroke="#e3b23c" stroke-width="3" stroke-linejoin="round"/>
+<text x="394" y="190" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W03 · 110 mm</text>
+<path d="M470,214 H387 V150 H250" fill="none" stroke="#1b1b1c" stroke-width="3" stroke-linejoin="round"/>
+<text x="383" y="146" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W04 · 100 mm</text>
+<path d="M470,240 H376 V614 H250" fill="none" stroke="#2f6fd0" stroke-width="3" stroke-linejoin="round"/>
+<text x="372" y="610" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W05 · 90 mm</text>
+<path d="M540,292 H620 V332 H860" fill="none" stroke="#3a9a4c" stroke-width="3" stroke-linejoin="round"/>
+<text x="854" y="328" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W06 · 110 mm</text>
+<path d="M470,318 H365 V268 H250" fill="none" stroke="#c8342b" stroke-width="3" stroke-linejoin="round"/>
+<text x="361" y="264" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W07 · 100 mm</text>
+<path d="M470,318 H354 V496 H250" fill="none" stroke="#c8342b" stroke-width="3" stroke-linejoin="round"/>
+<text x="350" y="492" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W08 · 90 mm</text>
+<path d="M540,318 H633 V394 H860" fill="none" stroke="#3a9a4c" stroke-width="3" stroke-linejoin="round"/>
+<text x="854" y="390" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W09 · 90 mm</text>
+<path d="M540,370 H646 V456 H860" fill="none" stroke="#3a9a4c" stroke-width="3" stroke-linejoin="round"/>
+<text x="854" y="452" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W10 · 70 mm</text>
+<path d="M470,422 H343 V290 H250" fill="none" stroke="#1b1b1c" stroke-width="3" stroke-linejoin="round"/>
+<text x="339" y="286" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W11 · 100 mm</text>
+<path d="M540,422 H659 V518 H860" fill="none" stroke="#3a9a4c" stroke-width="3" stroke-linejoin="round"/>
+<text x="854" y="514" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W12 · 90 mm</text>
+<path d="M540,474 H672 V354 H860" fill="none" stroke="#1b1b1c" stroke-width="3" stroke-linejoin="round"/>
+<text x="854" y="350" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W13 · 100 mm</text>
+<path d="M540,500 H685 V592 H860" fill="none" stroke="#e8742a" stroke-width="3" stroke-linejoin="round"/>
+<text x="854" y="588" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W14 · 90 mm</text>
+<rect x="809" y="588" width="22" height="9" fill="#fff" stroke="#000"/>
+<text x="846" y="600" font-size="8" text-anchor="middle">330Ω</text>
+<path d="M540,526 H698 V614 H860" fill="none" stroke="#1b1b1c" stroke-width="3" stroke-linejoin="round"/>
+<text x="854" y="610" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W15 · 90 mm</text>
+<path d="M540,552 H711 V664 H860" fill="none" stroke="#e8742a" stroke-width="3" stroke-linejoin="round"/>
+<text x="854" y="660" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W16 · 70 mm</text>
+<rect x="809" y="660" width="22" height="9" fill="#fff" stroke="#000"/>
+<text x="846" y="672" font-size="8" text-anchor="middle">330Ω</text>
+<path d="M540,578 H724 V718 H860" fill="none" stroke="#e8742a" stroke-width="3" stroke-linejoin="round"/>
+<text x="854" y="714" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W17 · 90 mm</text>
+<rect x="809" y="714" width="22" height="9" fill="#fff" stroke="#000"/>
+<text x="846" y="726" font-size="8" text-anchor="middle">330Ω</text>
+<path d="M470,604 H332 V636 H250" fill="none" stroke="#1b1b1c" stroke-width="3" stroke-linejoin="round"/>
+<text x="328" y="632" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W18 · 110 mm</text>
+<path d="M540,604 H737 V772 H860" fill="none" stroke="#e8742a" stroke-width="3" stroke-linejoin="round"/>
+<text x="854" y="768" font-size="9" font-weight="bold" text-anchor="end" fill="#000">W19 · 110 mm</text>
+<rect x="809" y="768" width="22" height="9" fill="#fff" stroke="#000"/>
+<text x="846" y="780" font-size="8" text-anchor="middle">330Ω</text>
+<path d="M250,172 H270 V312 H250" fill="none" stroke="#e3b23c" stroke-width="3" stroke-linejoin="round" stroke-dasharray="7 3"/>
+<text x="258" y="324" font-size="9" font-weight="bold" fill="#000" stroke="#fff" stroke-width="3" paint-order="stroke">W20 · 50 mm</text>
+<path d="M250,194 H282 V334 H250" fill="none" stroke="#e3b23c" stroke-width="3" stroke-linejoin="round" stroke-dasharray="7 3"/>
+<text x="258" y="346" font-size="9" font-weight="bold" fill="#000" stroke="#fff" stroke-width="3" paint-order="stroke">W21 · 50 mm</text>
+<path d="M250,290 H294 V452 H250" fill="none" stroke="#1b1b1c" stroke-width="3" stroke-linejoin="round" stroke-dasharray="7 3"/>
+<text x="258" y="464" font-size="9" font-weight="bold" fill="#000" stroke="#fff" stroke-width="3" paint-order="stroke">W22 · 40 mm</text>
+<path d="M250,356 H306 V474 H250" fill="none" stroke="#2f6fd0" stroke-width="3" stroke-linejoin="round" stroke-dasharray="7 3"/>
+<text x="258" y="486" font-size="9" font-weight="bold" fill="#000" stroke="#fff" stroke-width="3" paint-order="stroke">W23 · 40 mm</text>
+<path d="M250,268 H318 V496 H250" fill="none" stroke="#c8342b" stroke-width="3" stroke-linejoin="round" stroke-dasharray="7 3"/>
+<text x="258" y="508" font-size="9" font-weight="bold" fill="#000" stroke="#fff" stroke-width="3" paint-order="stroke">W24 · 40 mm</text>
+<path d="M250,474 H330 V592 H250" fill="none" stroke="#2f6fd0" stroke-width="3" stroke-linejoin="round" stroke-dasharray="7 3"/>
+<text x="258" y="604" font-size="9" font-weight="bold" fill="#000" stroke="#fff" stroke-width="3" paint-order="stroke">W25 · 30 mm</text>
+<text x="450" y="113" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">3V3</text>
+<text x="560" y="113" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">5V</text>
+<text x="450" y="139" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO2</text>
+<text x="560" y="139" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">5V</text>
+<text x="450" y="165" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO3</text>
+<text x="560" y="165" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GND</text>
+<text x="450" y="191" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO4</text>
+<text x="560" y="191" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO14</text>
+<text x="450" y="217" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GND</text>
+<text x="560" y="217" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO15</text>
+<text x="450" y="243" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO17</text>
+<text x="560" y="243" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO18</text>
+<text x="450" y="269" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO27</text>
+<text x="560" y="269" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GND</text>
+<text x="450" y="295" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO22</text>
+<text x="560" y="295" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO23</text>
+<text x="450" y="321" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">3V3</text>
+<text x="560" y="321" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO24</text>
+<text x="450" y="347" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO10</text>
+<text x="560" y="347" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GND</text>
+<text x="450" y="373" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO9</text>
+<text x="560" y="373" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO25</text>
+<text x="450" y="399" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO11</text>
+<text x="560" y="399" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO8</text>
+<text x="450" y="425" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GND</text>
+<text x="560" y="425" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO7</text>
+<text x="450" y="451" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">ID_SD</text>
+<text x="560" y="451" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">ID_SC</text>
+<text x="450" y="477" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO5</text>
+<text x="560" y="477" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GND</text>
+<text x="450" y="503" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO6</text>
+<text x="560" y="503" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO12</text>
+<text x="450" y="529" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO13</text>
+<text x="560" y="529" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GND</text>
+<text x="450" y="555" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO19</text>
+<text x="560" y="555" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO16</text>
+<text x="450" y="581" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO26</text>
+<text x="560" y="581" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO20</text>
+<text x="450" y="607" font-size="10" text-anchor="end" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GND</text>
+<text x="560" y="607" font-size="10" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">GPIO21</text>
+<line x1="24" y1="800" x2="54" y2="800" stroke="#c8342b" stroke-width="4"/>
+<text x="60" y="804" font-size="11">3V3</text>
+<line x1="174" y1="800" x2="204" y2="800" stroke="#1b1b1c" stroke-width="4"/>
+<text x="210" y="804" font-size="11">GND</text>
+<line x1="324" y1="800" x2="354" y2="800" stroke="#e3b23c" stroke-width="4"/>
+<text x="360" y="804" font-size="11">I²C (SDA/SCL)</text>
+<line x1="474" y1="800" x2="504" y2="800" stroke="#2f6fd0" stroke-width="4"/>
+<text x="510" y="804" font-size="11">potmeter → A0 / RC</text>
+<line x1="624" y1="800" x2="654" y2="800" stroke="#3a9a4c" stroke-width="4"/>
+<text x="660" y="804" font-size="11">knapper</text>
+<line x1="774" y1="800" x2="804" y2="800" stroke="#e8742a" stroke-width="4"/>
+<text x="810" y="804" font-size="11">LED-ringer</text>
+<text x="24" y="830" font-size="11" fill="#333">Stiplet = loddet lokk–lokk (OLED → ADS1115 → potmeter). Knapper: C lenkes med 20 mm broer, én GND fra RADIO. LED-ringer: 330 Ω i serie, LED− lenkes. SPI er AV (GPIO7 = knapp ▶▶).</text>
+<text x="24" y="866" font-size="11" fill="#333">Potmeter: ENTEN ADS1115 (mest nøyaktig) ELLER RC-variant (merknad «RC-variant» i kabellisten): 3V3 → pot 3, pot 2 → 1 kΩ → node RC → GPIO17, node RC → C → GND.</text>
+<text x="24" y="848" font-size="11" fill="#333">Lengder = 3D-avstand Pi→lokk + 60 mm slakk for å vippe lokket. Ingen ledninger på GPIO14/15 (UART) eller 18/19 (I²S). GPIO20/21 (LED ◀◀/▶▶) kolliderer med I²S-kort.</text>
+</svg>
