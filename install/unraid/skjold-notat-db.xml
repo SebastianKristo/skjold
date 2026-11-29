@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-notat-db</Name>
+  <Repository>pgvector/pgvector:pg16</Repository>
+  <Network>skjold</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold</Support>
+  <Project>https://skjold-lab.com/</Project>
+  <Overview>Databasen til Skjold Notat (Postgres med pgvector). Installer denne først. Ingen port ut – Skjold Notat når den på nettverket skjold.</Overview>
+  <Category>Productivity: Tools:</Category>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat.png</Icon>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <Config Name="Database" Target="/var/lib/postgresql/data" Default="/mnt/user/appdata/skjold-dokumenter/notat/db" Mode="rw" Description="Legg den på cache (SSD)." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold-dokumenter/notat/db</Config>
+  <Config Name="Passord" Target="POSTGRES_PASSWORD" Default="" Mode="" Description="Langt og tilfeldig. Samme passord brukes i skjold-notat-api og skjold-notat-backup." Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="Bruker" Target="POSTGRES_USER" Default="marg" Mode="" Description="Ikke endre" Type="Variable" Display="advanced" Required="true" Mask="false">marg</Config>
+  <Config Name="Databasenavn" Target="POSTGRES_DB" Default="marg" Mode="" Description="Ikke endre" Type="Variable" Display="advanced" Required="true" Mask="false">marg</Config>
+</Container>

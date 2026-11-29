@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-notat</Name>
+  <Repository>ghcr.io/sebastiankristo/skjold-notat-web:latest</Repository>
+  <Network>skjold</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold</Support>
+  <Project>https://skjold-lab.com/</Project>
+  <Overview>Skjold Notat: notater, sider og databaser som i Notion, med kalender, møtenotater og lokal AI. Installer etter skjold-notat-api. Første konto blir administrator.</Overview>
+  <Category>Productivity: Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8081]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat.png</Icon>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <Config Name="Web-port" Target="80" Default="8081" Mode="tcp" Description="Porten appene og nettleseren bruker" Type="Port" Display="always" Required="true" Mask="false">8081</Config>
+  <Config Name="API" Target="API_UPSTREAM" Default="skjold-notat-api:3000" Mode="" Description="Ikke endre" Type="Variable" Display="advanced" Required="true" Mask="false">skjold-notat-api:3000</Config>
+  <Config Name="Domene" Target="DOMAIN" Default=":80" Mode="" Description="La stå som :80 bak en proxy eller tunnel" Type="Variable" Display="advanced" Required="true" Mask="false">:80</Config>
+  <Config Name="Caddy-data" Target="/data" Default="/mnt/user/appdata/skjold-dokumenter/notat/caddy" Mode="rw" Description="" Type="Path" Display="advanced" Required="false" Mask="false">/mnt/user/appdata/skjold-dokumenter/notat/caddy</Config>
+</Container>

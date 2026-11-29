@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>navidrome</Name>
+  <Repository>deluan/navidrome:latest</Repository>
+  <Network>skjold</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://www.navidrome.org/</Support>
+  <Project>https://www.navidrome.org/</Project>
+  <Overview>Navidrome: musikkbiblioteket som Skjold Musikk og Skjold-appen spiller fra. Admin-brukeren (admin) lages første gang med passordet under.</Overview>
+  <Category>MediaServer:Music</Category>
+  <WebUI>http://[IP]:[PORT:4533]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/navidrome/navidrome/master/resources/logo-192x192.png</Icon>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <Config Name="Web-port" Target="4533" Default="4533" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">4533</Config>
+  <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/skjold/navidrome" Mode="rw" Description="Database og mellomlager" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold/navidrome</Config>
+  <Config Name="Musikk" Target="/music" Default="/mnt/user/media/musikk" Mode="ro" Description="Mappa med musikken din" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/media/musikk</Config>
+  <Config Name="Admin-passord (første gang)" Target="ND_DEVAUTOCREATEADMINPASSWORD" Default="" Mode="" Description="Lager brukeren admin med dette passordet første gang. Bruk samme i Skjold Musikk." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Skann hver" Target="ND_SCANSCHEDULE" Default="1h" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">1h</Config>
+  <Config Name="Tidssone" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>
