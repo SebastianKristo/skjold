@@ -7,7 +7,7 @@ const BUNDLE_ID = 'no.kristo.skjold.bilder';
 const BG = '#0b0b0c';
 
 // Google Maps-nøkkelen til Android (og eventuelt iOS) kommer fra miljøet i byggejobben, aldri fra koden.
-// Uten nøkkel bruker iOS Apple Maps; Android-kartet blir da grått til nøkkelen er lagt inn.
+// Uten nøkkel bruker iOS Apple Maps. Android viser da ingen kart (Google Maps krasjer appen uten nøkkel), se src/kart.ts.
 const MAPS_ANDROID = process.env.GOOGLE_MAPS_ANDROID_API_KEY;
 
 const PHOTOS = 'Skjold Bilder leser bildene og videoene dine for å ta backup av dem til din egen server.';
@@ -89,6 +89,8 @@ const config: ExpoConfig = {
     ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
   ],
   experiments: { typedRoutes: false },
+  // Leses av src/kart.ts: uten nøkkelen tegnes ingen Google-kart på Android (det ville krasjet appen).
+  extra: { androidKart: Boolean(MAPS_ANDROID) },
 };
 
 export default config;

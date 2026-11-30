@@ -89,7 +89,7 @@ jobs:
       - name: Google-kartet
         run: |
           if [ -z "$GOOGLE_MAPS_ANDROID_API_KEY" ]; then
-            echo "::warning::GOOGLE_MAPS_ANDROID_API_KEY mangler – kartet blir grått på Android."
+            echo "::warning::GOOGLE_MAPS_ANDROID_API_KEY mangler – Android-appen viser en liste over steder i stedet for kart."
           fi
 
       - name: Bygg APK
