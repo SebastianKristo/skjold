@@ -36,7 +36,12 @@ def test_security_utloser_fra_standby_og_gjenoppretter(tmp_path):
     s = sec.Security(ctx, str(tmp_path / "s.json"), sound_dir=str(tmp_path), sleep=lambda x: time.sleep(0.01))
     s.sett({"på": True, "rom": ["http://kjokken:8765"], "volum": 90})
     assert s.trigger({"grunn": "dør"})["ok"]
-    time.sleep(0.2)
+    # Første gang lages sirenen (6 s WAV i ren Python) før noe spilles, og det tar ulik tid fra maskin til maskin.
+    # Vent derfor til både sirenen og talen er spilt, i stedet for en fast pause.
+    for _ in range(200):
+        if any(x[0] == "ann" and "sirene" in x[1] for x in log) and ("ann", "tale.wav") in log:
+            break
+        time.sleep(0.05)
     assert s.active and st["power"] and st["vol"] == 90
     assert ("post", "http://kjokken:8765/api/security", "trigger") in log
     assert any(x[0] == "ann" and "sirene" in x[1] for x in log) and ("ann", "tale.wav") in log

@@ -1,14 +1,14 @@
 # Skjold Drive-appen (drive/app): Android-APK, usignert iOS-bygg og TestFlight.
-# VENTER: ligger i .github/workflows-venter/ og kjører ikke før den flyttes til .github/workflows/
-# (når Skjold Drive-serveren og logoen er på plass). Da kjører den ved push til main når drive/app endres,
-# og når du starter den selv (Actions → «Drive – app» → Run workflow).
+# Kjører ved push til main når drive/app endres, og når du starter den selv (Actions → «Drive – app» → Run workflow).
+# Drive finnes bare i dette repoet, så arbeidsflyten er aktiv her allerede i trinn 1.
+# iOS-delen er den samme som i bilder-app.yml, som laster opp til TestFlight.
 # Bygg selv: drive/app/scripts/xcode.sh (Mac) og drive/app/scripts/android-studio.sh.
 #
 # - sjekk:     TypeScript, testene (vitest, mot den falske serveren) og web-eksport.
 # - android:   expo prebuild + Gradle → SkjoldDrive.apk (artefakt, og utgivelsen «drive-android-latest» på main).
 # - ios:       expo prebuild + xcodebuild uten signering → SkjoldDrive-usignert.ipa (artefakt). Alltid.
 # - testflight: arkiv signert med Apples skybaserte sertifikat og lastet opp, bare når hemmelighetene finnes:
-#     ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID (samme som Skjold Musikk og Skjold Drive).
+#     ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID (samme som Skjold Musikk og Skjold Bilder).
 # Valgfritt: ANDROID_KEYSTORE_BASE64 (fast signeringsnøkkel).
 name: Drive – app
 

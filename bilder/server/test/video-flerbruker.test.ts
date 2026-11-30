@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -40,19 +40,31 @@ describe('stillbilde og miniatyr av video', () => {
     const p = await probe(v);
     expect(p.duration_ms).toBeGreaterThan(2000);
     expect(p.videoDurationMs).toBeLessThan(1000);
-    // Slik det var før: ffmpeg avslutter med 0, men skriver ingen fil.
+    // Slik det var før: -ss forbi slutten av videosporet gir ikke noe bilde. Hva ffmpeg gjør da, varierer med
+    // versjonen: noen avslutter med 0 uten å skrive filen (eller skriver en tom fil), andre feiler
+    // («ff_frame_thread_encoder_init failed»). Alle tre er den gamle feilen, og videoStill må tåle dem.
     const before = join(dir, 'lyd-gammel.jpg');
-    ff(['-ss', '1', '-i', v, '-frames:v', '1', '-q:v', '2', before]);
-    expect(existsSync(before)).toBe(false);
+    let feilet = false;
+    try {
+      ff(['-ss', '1', '-i', v, '-frames:v', '1', '-q:v', '2', before]);
+    } catch {
+      feilet = true;
+    }
+    expect(feilet || !existsSync(before) || statSync(before).size === 0).toBe(true);
     // Uten kjennskap til videosporet (bare filens lengde) prøves det på nytt fra starten.
     const out = join(dir, 'lyd.jpg');
     await videoStill(v, out, p.duration_ms);
-    expect(existsSync(out)).toBe(true);
+    expect(statSync(out).size).toBeGreaterThan(0);
+    expect((await sharp(out).stats()).channels[0].mean).toBeGreaterThan(30);
   });
 
   it('HEVC 10 bit HDR (HLG) som fra iPhone', async () => {
     const v = join(dir, 'hdr.mov');
-    ff(['-f', 'lavfi', '-i', 'testsrc=duration=3:size=320x240:rate=30', '-c:v', 'libx265', '-x265-params', 'log-level=error', '-pix_fmt', 'yuv420p10le',
+    // Fargeinformasjonen settes både på bildene (setparams), som tagger i filen og i HEVC-strømmen (x265-params).
+    // Med ffmpeg i CI (Ubuntu 26.04) ble filen ikke merket som HDR med -color_trc alene.
+    ff(['-f', 'lavfi', '-i', 'testsrc=duration=3:size=320x240:rate=30',
+      '-vf', 'format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc:range=tv',
+      '-c:v', 'libx265', '-x265-params', 'log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc', '-pix_fmt', 'yuv420p10le',
       '-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc', '-tag:v', 'hvc1', v]);
     const p = await probe(v);
     expect(p).toMatchObject({ hdr: true, videoCodec: 'hevc' });
