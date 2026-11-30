@@ -5,17 +5,21 @@ import { Readable } from 'node:stream';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { run, tx, all } from '../../db.js';
 import { HttpError, badRequest, newId, now, notFound, sleep } from '../../util/misc.js';
+import { cleanPatch, fieldList } from '../../util/metadataPatch.js';
 import { on } from '../router.js';
 import { jf, jfFetch, type Query } from './client.js';
 import { jfUser } from './users.js';
 import {
-  LIST_FIELDS, DETAIL_FIELDS, TYPE_TO_JF, LOCK_FIELDS, cachedRefs, imageRefs, personTag, summary, userData, type Dto, type Kind, type Summary,
+  LIST_FIELDS, DETAIL_FIELDS, TYPE_TO_JF, LOCK_FIELDS, LOCK_FROM_JF, cachedRefs, imageRefs, personTag, summary, userData, type Dto, type Kind, type Summary,
 } from './map.js';
 import {
   IMAGE_TYPES, itemById, queryItems, summaries, getDto, forgetItem, detail, detailById, episodesOf, seasonsOf, segmentsFor, virtualFolders,
   type ItemsResult,
 } from './items.js';
 import './store.js';
+import { letterIndex } from '../../util/letters.js';
+import { cached } from '../../libraryRows.js';
+import { jellyfinRows } from './libraryRows.js';
 
 const uid = (req: FastifyRequest) => req.user.id;
 
@@ -27,6 +31,7 @@ const SORTS: Record<string, string> = {
   played: 'DatePlayed,SortName',
   random: 'Random',
   premiere: 'PremiereDate,SortName',
+  runtime: 'Runtime,SortName',
 };
 
 const typesParam = (types: string | undefined, fallback = 'movie,show') =>
@@ -202,17 +207,25 @@ async function reapplyLocks(userId: string, id: string) {
   const d = await getDto(userId, id, { fresh: true, fields: [...DETAIL_FIELDS, 'Tags'] });
   const patch: Record<string, unknown> = {};
   for (const l of locks) patch[l.field] = l.value == null ? null : JSON.parse(l.value);
-  await writeMetadata(d, patch, false);
+  await writeMetadata(d, patch);
 }
 
 /** BaseItemDto for POST /Items/{id}: drop read-only parts Jellyfin can't deserialize (trickplay, streams …). */
-function updateBody(d: Dto): Dto {
+export function updateBody(d: Dto): Dto {
   const body: Dto = { ...d };
   for (const k of ['MediaSources', 'MediaStreams', 'UserData', 'Trickplay', 'Chapters', 'ImageBlurHashes', 'MediaSourceCount', 'CurrentProgram']) delete body[k];
   return body;
 }
 
-async function writeMetadata(d: Dto, patch: Record<string, unknown>, lock: boolean) {
+/** Feltene redigeringen kan skrive, med låser: `lock` = feltene som skal låses, `unlock` = som skal låses opp. */
+export interface WriteOptions {
+  lock?: Iterable<string>;
+  unlock?: Iterable<string>;
+  /** Jellyfin LockData: ingen felt overskrives ved oppdatering. */
+  lockAll?: boolean;
+}
+
+async function writeMetadata(d: Dto, patch: Record<string, unknown>, opts: WriteOptions = {}) {
   const body = updateBody(d);
   const locked = new Set<string>(d.LockedFields ?? []);
   for (const [k, v] of Object.entries(patch)) {
@@ -225,20 +238,70 @@ async function writeMetadata(d: Dto, patch: Record<string, unknown>, lock: boole
       case 'overview': body.Overview = s; break;
       case 'tagline': body.Taglines = s ? [String(s)] : []; break;
       case 'genres': body.Genres = Array.isArray(s) ? s.map(String) : []; break;
+      case 'tags': body.Tags = Array.isArray(s) ? s.map(String) : []; break;
       case 'officialRating': body.OfficialRating = s; break;
       case 'studios': body.Studios = (Array.isArray(s) ? s : []).map((n) => ({ Name: String(n) })); break;
       case 'rating': body.CommunityRating = s == null ? null : Number(s); break;
-      case 'premiereDate': body.PremiereDate = s; break;
+      case 'premiereDate': body.PremiereDate = s == null ? null : /^\d{4}-\d{2}-\d{2}$/.test(String(s)) ? `${s}T00:00:00.0000000Z` : s; break;
       default: continue;
     }
-    if (lock && LOCK_FIELDS[k]) locked.add(LOCK_FIELDS[k]!);
   }
+  for (const f of opts.lock ?? []) if (LOCK_FIELDS[f]) locked.add(LOCK_FIELDS[f]!);
+  for (const f of opts.unlock ?? []) if (LOCK_FIELDS[f]) locked.delete(LOCK_FIELDS[f]!);
   body.LockedFields = [...locked];
+  if (opts.lockAll !== undefined) body.LockData = !!opts.lockAll;
   await jf('POST', `/Items/${d.Id}`, { body });
   forgetItem(d.Id);
 }
 
-const EDITABLE = ['title', 'sortTitle', 'originalTitle', 'year', 'overview', 'tagline', 'genres', 'officialRating', 'studios', 'rating', 'premiereDate'];
+
+/** Nåværende verdi av et Skjold-felt i en BaseItemDto (det som lagres når et felt låses uten å endres). */
+export function currentValue(d: Dto, field: string): unknown {
+  switch (field) {
+    case 'title': return d.Name ?? null;
+    case 'sortTitle': return d.ForcedSortName ?? null;
+    case 'originalTitle': return d.OriginalTitle ?? null;
+    case 'year': return d.ProductionYear ?? null;
+    case 'overview': return d.Overview ?? null;
+    case 'tagline': return d.Taglines?.[0] ?? null;
+    case 'genres': return d.Genres ?? [];
+    case 'tags': return d.Tags ?? [];
+    case 'officialRating': return d.OfficialRating ?? null;
+    case 'studios': return (d.Studios ?? []).map((s: Dto) => s.Name).filter(Boolean);
+    case 'rating': return typeof d.CommunityRating === 'number' ? Math.round(d.CommunityRating * 10) / 10 : null;
+    case 'premiereDate': return d.PremiereDate ?? null;
+    default: return null;
+  }
+}
+
+/** Skjold-feltnavnene som er låst for et element (Jellyfin LockedFields + Skjolds egne låser). */
+export function lockedFieldsOf(d: Dto): string[] {
+  const locks = new Set<string>((d.LockedFields ?? []).map((f: string) => LOCK_FROM_JF[f]).filter(Boolean));
+  for (const r of all<{ field: string }>('SELECT field FROM jf_locks WHERE item_id = ?', d.Id)) locks.add(r.field);
+  return [...locks];
+}
+
+/**
+ * PATCH /api/items/:id: skriver feltene, låser dem (med mindre de står i `unlock`), låser `lock`-feltene med nåværende
+ * verdi og setter «lås alle» (LockData). Låser lagres både i Jellyfin (LockedFields der Jellyfin har feltet) og i
+ * jf_locks, som legges på igjen etter «Oppdater metadata» og «Fiks treff».
+ */
+export async function patchItem(userId: string, id: string, raw: Record<string, unknown>) {
+  const patch = cleanPatch(raw);
+  const unlock = new Set(fieldList(raw.unlock));
+  const lock = new Set([...Object.keys(patch), ...fieldList(raw.lock)].filter((f) => !unlock.has(f)));
+  const lockAll = typeof raw.lockAll === 'boolean' ? raw.lockAll : undefined;
+  const d = await getDto(userId, id, { fresh: true, fields: [...DETAIL_FIELDS, 'Tags'] });
+  await writeMetadata(d, patch, { lock, unlock, lockAll });
+  const merged = { ...Object.fromEntries([...lock].map((f) => [f, currentValue(d, f)])), ...patch };
+  tx(() => {
+    for (const f of lock) {
+      run('INSERT INTO jf_locks (item_id, field, value) VALUES (?, ?, ?) ON CONFLICT(item_id, field) DO UPDATE SET value = excluded.value', d.Id, f, JSON.stringify(merged[f] ?? null));
+    }
+    for (const f of unlock) run('DELETE FROM jf_locks WHERE item_id = ? AND field = ?', d.Id, f);
+  });
+  return d.Id;
+}
 
 // ---------- Images ----------
 
@@ -256,6 +319,21 @@ async function sendJfImage(req: FastifyRequest, reply: FastifyReply, path: strin
 }
 
 const width = (w: string | undefined) => (w ? Math.min(3840, Math.max(32, Number(w) || 0)) || undefined : undefined);
+
+/** Filtrene som GET /api/items og /api/items/letters deler. */
+function itemsFilter(q: Record<string, string>): Query {
+  const query: Query = {
+    includeItemTypes: typesParam(q.type),
+    parentId: q.parentId || q.libraryId || undefined,
+    genres: q.genre || undefined,
+    years: q.year ? Number(q.year) : undefined,
+    searchTerm: q.search || undefined,
+    isFavorite: q.favorite === '1' ? true : undefined,
+    isPlayed: q.unplayed === '1' ? false : undefined,
+  };
+  if (q.parentId) query.recursive = false;
+  return query;
+}
 
 // ---------- Routes ----------
 
@@ -289,13 +367,7 @@ export function registerBrowse() {
     const desc = q.order === 'desc' || (!q.order && ['added', 'rating', 'played', 'year', 'premiere'].includes(q.sort ?? ''));
     const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
     const query: Query = {
-      includeItemTypes: typesParam(q.type),
-      parentId: q.parentId || q.libraryId || undefined,
-      genres: q.genre || undefined,
-      years: q.year ? Number(q.year) : undefined,
-      searchTerm: q.search || undefined,
-      isFavorite: q.favorite === '1' ? true : undefined,
-      isPlayed: q.unplayed === '1' ? false : undefined,
+      ...itemsFilter(q),
       sortBy: sort,
       sortOrder: desc ? 'Descending' : 'Ascending',
       limit,
@@ -306,9 +378,31 @@ export function registerBrowse() {
       if (q.letter === '#') query.nameLessThan = 'A';
       else query.nameStartsWith = q.letter;
     }
-    if (q.parentId) query.recursive = false;
     const r = await queryItems(uid(req), query);
     return { items: r.Items.map(summary), total: r.TotalRecordCount };
+  });
+
+  // A–Å-skinnen: første plass per bokstav i listen sortert på tittel. Må stå før /api/items/:id (første treff vinner).
+  on('GET', '/api/items/letters', async (req) => {
+    const q = req.query as Record<string, string>;
+    const r = await queryItems(uid(req), {
+      ...itemsFilter(q),
+      sortBy: SORTS.title,
+      sortOrder: q.order === 'desc' ? 'Descending' : 'Ascending',
+      fields: 'SortName',
+      enableImages: false,
+      enableImageTypes: '',
+      limit: 20_000,
+    });
+    return { total: r.Items.length, letters: letterIndex(r.Items.map((d) => d.SortName ?? d.Name)) };
+  });
+
+  // «Anbefalt»-fanen på biblioteksidene (libraryRows.ts)
+  on('GET', '/api/recommended', async (req) => {
+    const q = req.query as Record<string, string>;
+    const type = q.type === 'show' ? 'show' : 'movie';
+    const libraryId = q.libraryId || undefined;
+    return cached(`j:${uid(req)}:${type}:${libraryId ?? ''}`, () => jellyfinRows(uid(req), type, libraryId));
   });
 
   on('GET', '/api/items/:id', async (req, _r, p) => detailById(uid(req), p.id!));
@@ -516,15 +610,8 @@ export function registerBrowse() {
   }, { admin: true });
 
   on('PATCH', '/api/items/:id', async (req, _r, p) => {
-    const patch = Object.fromEntries(Object.entries((req.body ?? {}) as Record<string, unknown>).filter(([k]) => EDITABLE.includes(k)));
-    const d = await getDto(uid(req), p.id!, { fresh: true, fields: [...DETAIL_FIELDS, 'Tags'] });
-    await writeMetadata(d, patch, true);
-    tx(() => {
-      for (const [k, v] of Object.entries(patch)) {
-        run('INSERT INTO jf_locks (item_id, field, value) VALUES (?, ?, ?) ON CONFLICT(item_id, field) DO UPDATE SET value = excluded.value', d.Id, k, JSON.stringify(v));
-      }
-    });
-    return detailById(uid(req), d.Id, true);
+    const id = await patchItem(uid(req), p.id!, (req.body ?? {}) as Record<string, unknown>);
+    return detailById(uid(req), id, true);
   }, { admin: true });
 
   on('POST', '/api/items/:id/unlock', async (req, _r, p) => {

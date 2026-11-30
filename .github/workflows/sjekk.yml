@@ -213,7 +213,7 @@ jobs:
       - run: for f in *.js; do node --check "$f"; done
       # Starter den ekte serveren med en lokal kilde (uten SSH): backup, gjenoppretting og speil (rsync).
       - run: node --test tests/*.test.js
-      - run: bash -n install.sh
+      - run: bash -n install.sh && bash -n ../install/backup/skjold-hent-tilbake.sh
 
   installer:
     name: Installasjonsskriptene (shellcheck)

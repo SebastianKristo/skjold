@@ -230,3 +230,54 @@ test('vakten krever reservenøkkelen', async () => {
   let kode; await res.publicRoute('/api/reserve/vakt', { headers: { 'x-skjold-reserve': 'feil' } }, {}, (r, k) => { kode = k }, new URL('http://x/api/reserve/vakt?tjeneste=drive&sted=hjem'));
   assert.strictEqual(kode, 401);
 });
+
+// ── Med lesetilgang hjemme: kopiering gjennom den tvungne kommandoen, og «Gi tilbake» der hjem henter selv ──
+test('lesetilgang: kopier gjennom skjold-les, og «Gi tilbake» lar hjem hente (skjold-hent-tilbake.sh)', { skip: !harRsync && 'rsync mangler' }, async () => {
+  const LT = require('../lesetilgang'), { falskSsh, tvungenKommando } = require('./falsk-ssh'), http = require('http');
+  const R2 = require('../reserve');
+  const HJEM2 = D('hjem2'), DATA2 = D('data2'), ARKIV2 = D('arkiv2'), TVUNGET = D('tvunget2.sh');
+  const data = path.join(HJEM2, 'drive-data'), filer = path.join(HJEM2, 'drive-filer');
+  for (const d of [data, filer, DATA2, ARKIV2]) fs.mkdirSync(d, { recursive: true });
+  const db = new DatabaseSync(path.join(data, 'drive.db')); db.exec("CREATE TABLE filer(navn TEXT)"); for (let i = 0; i < 10; i++) db.exec(`INSERT INTO filer VALUES ('a${i}')`); db.close();
+  fs.writeFileSync(path.join(filer, 'hjemme.txt'), 'hjemme');
+  const linje = LT.authorizedKeysLinje({ pubkey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEksempel hytte', røtter: [HJEM2], sqliteSh: R2.SQLITE_SH, sqliteJs: R2.SQLITE_JS });
+  fs.writeFileSync(TVUNGET, tvungenKommando(linje));
+  const bin = falskSsh(D('bin2')); process.env.PATH = bin + path.delimiter + process.env.PATH; process.env.FALSK_SSH_TVUNGET = TVUNGET;
+  const før = process.env.HJEM_DATA; process.env.HJEM_DATA = data;   // falsk docker: /data i containeren = data her
+  const cfg2 = { reserve: { på: true, hjemNode: 'hjem', dockerNode: '', composeMappe: TMP, sikringMappe: D('sikring2'), ventMin: 5,
+    tjenester: { drive: { på: true, adresse: '', stier: { data, filer }, hjemContainere: ['skjold-drive'], dbContainer: 'skjold-drive' } } } };
+  const r2 = R2({ cfg: cfg2, saveCfg() {}, DEST_ROOT: ARKIV2, DATA: DATA2, log: () => {}, fetch: falskFetch, isLocal: () => false, port: 0, vaktPort: () => 8091,
+    nodeCmd: (n, c) => ['ssh', ['root@hjem', c]], sshTarget: () => ({ addr: 'root@hjem', port: '22' }), sshArgs: t => ['-p', t.port, t.addr],
+    tailnet: () => ({ ok: true, self: { ip: '127.0.0.1' }, peers: [{ name: 'hjem', online: true }] }) });
+  try {
+    const k = await r2.kopierDb(r2.tj('drive')); assert.strictEqual(k.ok, true, k.feil);
+    const f = await r2.kopierFiler(r2.tj('drive')); assert.strictEqual(f.ok, true, f.feil);
+    const o = await r2.taOver({ tving: true }); assert.strictEqual(o.ok, true, JSON.stringify(o.steg));
+    assert.ok(o.steg.some(s => /bare lesetilgang/.test(s.tekst)), 'gjerdet avvises, og det sies tydelig');
+    // Endringer på hytta mens den leder
+    const her = new DatabaseSync(path.join(ARKIV2, 'reserve', 'drive', 'data', 'drive.db')); her.exec("INSERT INTO filer VALUES ('fra-hytta')"); her.close();
+    fs.writeFileSync(path.join(ARKIV2, 'reserve', 'drive', 'filer', 'ny-paa-hytta.txt'), 'hei fra hytta');
+    fs.writeFileSync(path.join(filer, 'hjemme.txt'), 'nyere hjemme');   // nyere hjemme: skal ikke overskrives
+    fs.utimesSync(path.join(filer, 'hjemme.txt'), new Date(Date.now() + 60e3), new Date(Date.now() + 60e3));
+    const g = await r2.giTilbake();
+    assert.strictEqual(g.venter, true, JSON.stringify(g.steg)); assert.match(g.kommando, /skjold-hent-tilbake\.sh \| bash -s -- http:\/\/127\.0\.0\.1:8091 \S+$/);
+    assert.strictEqual(r2.lederNå(), 'ingen');
+    const kode = g.kommando.split(' ').pop();
+    // Hjem henter: en liten server med de offentlige rutene, og skriptet på «Unraid»
+    const srv = http.createServer(async (req, res) => { const url = new URL(req.url, 'http://x'); const json = (rs, c, o) => { rs.writeHead(c, { 'content-type': 'application/json' }); rs.end(JSON.stringify(o)) }; if (!(await r2.publicRoute(url.pathname, req, res, json, url))) json(res, 404, {}) }).listen(0);
+    await new Promise(r => srv.once('listening', r));
+    try {
+      const feil = await fetch(`http://127.0.0.1:${srv.address().port}/api/reserve/tilbake/plan?kode=feil`); assert.strictEqual(feil.status, 401);
+      // Asynkront: serveren over må kunne svare mens skriptet kjører.
+      const ut = await new Promise(ok => { const p = require('child_process').spawn('bash', [path.join(__dirname, '..', '..', 'install', 'backup', 'skjold-hent-tilbake.sh'), `http://127.0.0.1:${srv.address().port}`, kode],
+        { env: { ...process.env, SKJOLD_TILLAT_ROT: HJEM2 + '/', SIKRING: D('sikring2') } }); let t = ''; p.stdout.on('data', d => t += d); p.stderr.on('data', d => t += d); p.on('close', c => ok({ status: c, t })) });
+      assert.strictEqual(ut.status, 0, ut.t);
+    } finally { srv.close() }
+    assert.strictEqual(radAntall(path.join(data, 'drive.db')), 11, 'endringen fra hytta er hjemme');
+    assert.strictEqual(fs.readFileSync(path.join(filer, 'ny-paa-hytta.txt'), 'utf8'), 'hei fra hytta');
+    assert.strictEqual(fs.readFileSync(path.join(filer, 'hjemme.txt'), 'utf8'), 'nyere hjemme');
+    const sikret = fs.readdirSync(D('sikring2')); assert.strictEqual(sikret.length, 1);
+    assert.strictEqual(radAntall(path.join(D('sikring2'), sikret[0], 'drive.db')), 10, 'den gamle databasen er tatt vare på');
+    assert.strictEqual(r2.lederNå(), 'hjem');
+  } finally { process.env.HJEM_DATA = før; delete process.env.FALSK_SSH_TVUNGET; r2.stop() }
+});

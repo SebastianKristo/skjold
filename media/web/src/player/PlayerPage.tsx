@@ -1,7 +1,7 @@
 import type HlsType from 'hls.js';
 import { consumeQueue, useQueue } from './queue';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { imageUrl, mediaUrl } from '../api/client';
 import { api } from '../api/endpoints';
 import type { ItemDetail, ItemSummary, MediaSegment, PlaybackInfo, QualityId, SubtitleTrack } from '../api/types';
@@ -19,6 +19,10 @@ import { clientLog, getWebPrefs, setWebPrefs, STEP_DOWN, useWebPrefs } from '../
 import { cueLine, SUB_BG, SUB_SIZE } from '../pages/settings/subtitleStyle';
 import { Scrubber } from './Scrubber';
 import { PlaybackSettings, rateLabel } from './PlaybackSettings';
+import { usePlayerHost, type PlayerSession } from './PlayerHost';
+import { usePartySync } from '../party/usePartySync';
+import { PartyChip } from '../party/PartyChip';
+import '../styles/miniplayer.css';
 
 /** «settings» = Avspillingsinnstillinger (sliders), «more» = the ⋮ menu. */
 type PanelKind = 'settings' | 'more';
@@ -31,10 +35,9 @@ const METHOD_LABEL: Record<PlaybackInfo['method'], string> = {
 };
 const HIDE_AFTER_MS = 3000;
 
-export function PlayerRoute() {
-  const { id = '' } = useParams();
-  // Re-mount for every item so next-episode navigation starts from a clean slate.
-  return <Player key={id} itemId={id} />;
+/** Rendered by PlayerHostView (PlayerHost.tsx), keyed per item so the next episode starts from a clean slate. */
+export function HostedPlayer({ session }: { session: PlayerSession }) {
+  return <Player session={session} />;
 }
 
 interface StreamOptions {
@@ -55,11 +58,22 @@ function readVolume(): number {
   }
 }
 
-function Player({ itemId }: { itemId: string }) {
+function Player({ session }: { session: PlayerSession }) {
+  const itemId = session.itemId;
+  const mini = session.mode === 'mini';
+  const host = usePlayerHost();
   const { user, qualities, system, updatePreferences } = useAuth();
   const prefs = user?.preferences;
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  /** Another item in this player (next episode, the room moved on) – stays full screen or mini. */
+  const openItem = useCallback(
+    (id: string, t?: number | null) => {
+      host.open(id, { t: t ?? null, mode: session.mode, party: session.party });
+      if (session.mode === 'full') navigate(`/play/${encodeURIComponent(id)}`, { replace: true });
+    },
+    [host, session.mode, session.party, navigate],
+  );
+  const partyRef = useRef<ReturnType<typeof usePartySync> | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -186,15 +200,15 @@ function Player({ itemId }: { itemId: string }) {
       .then((it) => {
         if (cancelled) return;
         if (it.type === 'show' || it.type === 'season') {
-          if (it.nextUp) navigate(`/play/${encodeURIComponent(it.nextUp.id)}`, { replace: true });
+          if (it.nextUp) openItem(it.nextUp.id);
           else setError('Fant ingen episode å spille av');
           return;
         }
         setItem(it);
-        const t = params.get('t');
-        const start = t != null ? Math.max(0, Number(t) || 0) : !it.userData.played && it.userData.position > 30 ? it.userData.position : 0;
+        const t = session.t;
+        const start = t != null ? Math.max(0, t) : !it.userData.played && it.userData.position > 30 ? it.userData.position : 0;
         lastPosRef.current = start;
-        const sub = params.get('sub');
+        const sub = session.sub;
         // ?sub=off → explicitly no subtitles; ?sub=<id> → that track; absent → server picks from preferences.
         void startStream({ startPosition: start, quality, subtitleId: sub === 'off' ? null : sub ?? undefined });
       })
@@ -363,11 +377,17 @@ function Player({ itemId }: { itemId: string }) {
   }, [info, playing, fallBack]);
 
   // ---------------------------------------------------------------- progress reporting
+  // «stop» is reported once per playback: at the end, on ■ / closing the tab – never when the player is minimised.
+  const stoppedRef = useRef(false);
   const report = useCallback(
     (event?: 'start' | 'progress' | 'stop', keepalive = false) => {
       const s = sessionRef.current;
       const v = videoRef.current;
       if (!s) return;
+      if (event === 'stop') {
+        if (stoppedRef.current) return;
+        stoppedRef.current = true;
+      } else if (stoppedRef.current) return;
       api
         .progress({ itemId, sessionId: s.id, position: lastPosRef.current, paused: event === 'stop' ? true : v?.paused ?? true, event }, keepalive)
         .then((r) => {
@@ -517,6 +537,7 @@ function Player({ itemId }: { itemId: string }) {
     if (isCasting()) return castControls.playPause();
     const v = videoRef.current;
     if (!v) return;
+    if (partyRef.current?.beforeToggle()) return;
     if (v.paused || v.ended) v.play().catch(() => undefined);
     else v.pause();
   }, []);
@@ -527,6 +548,7 @@ function Player({ itemId }: { itemId: string }) {
       const v = videoRef.current;
       if (!v) return;
       const target = clamp(t, 0, Math.max(0, duration - 0.5));
+      if (partyRef.current?.beforeSeek(target)) return;
       v.currentTime = target;
       lastPosRef.current = target;
       setTime(target);
@@ -604,6 +626,23 @@ function Player({ itemId }: { itemId: string }) {
   useEffect(() => {
     if (casting) videoRef.current?.pause();
   }, [casting]);
+
+  // ---------------------------------------------------------------- «Se sammen»
+  const partySync = usePartySync({
+    code: session.party,
+    itemId,
+    videoRef,
+    ready: !!info && !loadingStream && !error,
+    casting,
+    notice: showNotice,
+    openItem: (id, t) => openItem(id, t),
+    onGone: (reason) => {
+      showNotice(reason);
+      host.setParty(null);
+    },
+  });
+  partyRef.current = session.party ? partySync : null;
+  const follower = partySync.follower;
   const showAirplayPicker = () => {
     const v = videoRef.current as (HTMLVideoElement & { webkitShowPlaybackTargetPicker?: () => void }) | null;
     v?.webkitShowPlaybackTargetPicker?.();
@@ -639,22 +678,29 @@ function Player({ itemId }: { itemId: string }) {
     else navigate(item?.type === 'episode' && item.showId ? `/item/${encodeURIComponent(item.showId)}` : `/item/${encodeURIComponent(itemId)}`, { replace: true });
   }, [navigate, item, itemId]);
 
+  // In a «Se sammen» room the host moves the whole room; members follow the host and have no next / previous.
   const goNext = useCallback(() => {
-    if (!next) return;
-    navigate(`/play/${encodeURIComponent(next.id)}`, { replace: true });
-  }, [navigate, next]);
+    if (!next || partySync.follower) return;
+    if (partySync.active && partySync.isHost) void partySync.announceItem(next.id);
+    else openItem(next.id);
+  }, [openItem, next, partySync]);
 
   const goPrev = useCallback(() => {
-    if (!prevEpisode) return;
-    navigate(`/play/${encodeURIComponent(prevEpisode.id)}`, { replace: true });
-  }, [navigate, prevEpisode]);
+    if (!prevEpisode || partySync.follower) return;
+    if (partySync.active && partySync.isHost) void partySync.announceItem(prevEpisode.id);
+    else openItem(prevEpisode.id);
+  }, [openItem, prevEpisode, partySync]);
 
   /** «Stopp»: stop and close the player (the unmount reports the position and ends the session). */
   const stopPlayback = useCallback(() => {
     if (isCasting()) endCastSession();
     videoRef.current?.pause();
-    exit();
-  }, [exit]);
+    if (session.mode === 'full') exit();
+    host.close();
+  }, [exit, host, session.mode]);
+
+  /** Mini player → full screen again (same <video>, nothing restarts). */
+  const expand = useCallback(() => navigate(`/play/${encodeURIComponent(itemId)}`), [navigate, itemId]);
 
   // Clicking anywhere outside an open panel closes it (and that click does nothing else).
   useEffect(() => {
@@ -690,7 +736,7 @@ function Player({ itemId }: { itemId: string }) {
   const inCredits = !!credits && time >= credits.start;
   const nearEnd = duration > 60 && duration - time <= 30;
   const showNext = !!next && !nextDismissed && !error && time > 0 && (inCredits || nearEnd);
-  const autoNext = prefs?.autoPlayNext !== false;
+  const autoNext = prefs?.autoPlayNext !== false && !follower;
 
   useEffect(() => {
     setCountdown(showNext && autoNext ? NEXT_COUNTDOWN : null);
@@ -736,6 +782,8 @@ function Player({ itemId }: { itemId: string }) {
   // ---------------------------------------------------------------- keyboard
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keyHandler.current = (e: KeyboardEvent) => {
+    // The mini player leaves the keyboard to the page (its buttons work with Tab / Enter as usual).
+    if (mini) return;
     if (document.body.classList.contains('has-modal')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement | null;
@@ -787,6 +835,7 @@ function Player({ itemId }: { itemId: string }) {
         if (prevEpisode) goPrev();
         break;
       case 'Escape':
+        if (document.querySelector('.pchip__panel')) return; // the «Se sammen» chip closes itself first
         if (panel) setPanel(null);
         else if (!document.fullscreenElement) exit();
         break;
@@ -804,9 +853,16 @@ function Player({ itemId }: { itemId: string }) {
   }, []);
 
   useEffect(() => {
+    if (mini) return;
     document.body.classList.add('is-player');
     return () => document.body.classList.remove('is-player');
-  }, []);
+  }, [mini]);
+  // Shrinking to the mini player: close panels, leave full screen.
+  useEffect(() => {
+    if (!mini) return;
+    setPanel(null);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+  }, [mini]);
 
   // ---------------------------------------------------------------- video events
   const onTimeUpdate = () => {
@@ -836,8 +892,9 @@ function Player({ itemId }: { itemId: string }) {
     setPlaying(true);
     setWaiting(false);
     setLoadingStream(false);
-    if (!startedRef.current) {
+    if (!startedRef.current || stoppedRef.current) {
       startedRef.current = true;
+      stoppedRef.current = false;
       report('start');
     }
     poke();
@@ -850,7 +907,7 @@ function Player({ itemId }: { itemId: string }) {
     setPlaying(false);
     report('stop');
     if (next && autoNext) goNext();
-    else if (!next) exit();
+    else if (!next && !follower) stopPlayback();
   };
   const onVideoError = () => {
     const v = videoRef.current;
@@ -869,13 +926,129 @@ function Player({ itemId }: { itemId: string }) {
   const shownDuration = casting ? cast.duration || duration : duration;
   const isPlaying = casting ? cast.playing : playing;
 
+  // Shared by the full player bar and the mini player.
+  const moreButton = (
+    <div className="pmore">
+      <button
+        className={`pbtn ${panel === 'more' ? 'is-active' : ''}`}
+        onClick={() => setPanel(panel === 'more' ? null : 'more')}
+        aria-label="Mer"
+        title="Mer"
+        aria-haspopup="menu"
+        aria-expanded={panel === 'more'}
+        data-panel-toggle="more"
+      >
+        <Icon name="moreVertical" size={20} />
+      </button>
+      {panel === 'more' && (
+        <div className="pmore__menu glass" role="menu" aria-label="Mer" ref={panelRef} data-nav-scope>
+          {pipSupported && (
+            <button className="menu__item" role="menuitem" onClick={() => (setPanel(null), void togglePip())} data-nav>
+              <Icon name="pip" size={18} />
+              <span>{pip ? 'Avslutt bilde i bilde' : 'Bilde i bilde'}</span>
+            </button>
+          )}
+          {canAirplay && (
+            <button className="menu__item" role="menuitem" onClick={() => (setPanel(null), showAirplayPicker())} data-nav>
+              <Icon name="airplay" size={18} />
+              <span>AirPlay</span>
+            </button>
+          )}
+          {canChromecast && (
+            <button className="menu__item" role="menuitem" onClick={() => (setPanel(null), casting ? endCastSession() : void startCasting())} data-nav>
+              <Icon name="cast" size={18} />
+              <span>{casting ? `Slutt å spille av på ${cast.device ?? 'TV'}` : 'Spill av på TV'}</span>
+            </button>
+          )}
+          {(pipSupported || canAirplay || canChromecast) && <div className="menu__sep" role="separator" />}
+          <button
+            className="menu__item"
+            role="menuitem"
+            onClick={() => {
+              setPanel(null);
+              videoRef.current?.pause();
+              if (mini) expand();
+              setSearchOpen(true);
+            }}
+            data-nav
+          >
+            <Icon name="search" size={18} />
+            <span>Søk etter undertekster…</span>
+          </button>
+          {activeSub && (
+            <button className="menu__item" role="menuitem" onClick={() => navigate(`/subtitles/${encodeURIComponent(activeSub.id)}/edit?item=${encodeURIComponent(itemId)}`)} data-nav>
+              <Icon name="edit" size={18} />
+              <span>Rediger undertekst…</span>
+            </button>
+          )}
+          {info && (
+            <>
+              <div className="menu__sep" role="separator" />
+              <div className="pmore__info">
+                <div className="pmore__info-title">Avspillingsinfo</div>
+                <div>
+                  {METHOD_LABEL[info.method]}
+                  {cellular ? ' · mobildata' : remote ? ' · ekstern tilkobling' : ''}
+                </div>
+                {(info.transcodeReasons ?? []).map((r) => (
+                  <div key={r} className="pmore__reason">
+                    {r}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+  const settingsButton = (
+    <button
+      className={`pbtn ${panel === 'settings' ? 'is-on' : ''}`}
+      onClick={() => setPanel(panel === 'settings' ? null : 'settings')}
+      aria-label="Avspillingsinnstillinger"
+      title="Avspillingsinnstillinger"
+      aria-expanded={panel === 'settings'}
+      data-panel-toggle="settings"
+    >
+      <Icon name="sliders" size={20} />
+    </button>
+  );
+  const volumeControl = (
+    <div className="player__volume">
+      <input
+        type="range"
+        className="volume-slider"
+        min={0}
+        max={1}
+        step={0.01}
+        value={muted ? 0 : volume}
+        onChange={(e) => setVol(Number(e.target.value))}
+        aria-label="Volum"
+        style={{ ['--val' as string]: `${(muted ? 0 : volume) * 100}%` }}
+      />
+      <button className="pbtn" onClick={toggleMute} aria-label={muted ? 'Slå på lyd' : 'Demp'} title="Demp (m)">
+        <Icon name={volIcon} size={20} />
+      </button>
+    </div>
+  );
+  const miniLine = item?.type === 'episode' ? [episodeCode(item), item.title].filter(Boolean).join(' · ') : item?.year ? String(item.year) : '';
+  const progressPct = shownDuration > 0 ? Math.min(100, (shownTime / shownDuration) * 100) : 0;
+  const partyChip =
+    partySync.room && session.party ? (
+      <PartyChip room={partySync.room} state={partySync.state} onRoom={() => navigate(`/se-sammen/${session.party}`)} onStopFollowing={() => host.setParty(null)} />
+    ) : null;
+
   return (
     <div
       ref={containerRef}
-      className={`player ${showControls ? 'show-controls' : 'hide-controls'}`}
-      onPointerMove={poke}
-      onPointerDown={poke}
+      className={mini ? 'player player--mini' : `player ${showControls ? 'show-controls' : 'hide-controls'}`}
+      onPointerMove={mini ? undefined : poke}
+      onPointerDown={mini ? undefined : poke}
+      role={mini ? 'region' : undefined}
+      aria-label={mini ? 'Miniavspiller' : undefined}
     >
+      {/* The <video> stays the first child in both modes so React never re-creates it (playback continues). */}
       <video
         ref={videoRef}
         className="player__video"
@@ -909,6 +1082,8 @@ function Player({ itemId }: { itemId: string }) {
         )}
       </video>
 
+      {!mini && (
+        <>
       <div
         className="player__click"
         onClick={(e) => {
@@ -944,9 +1119,10 @@ function Player({ itemId }: { itemId: string }) {
       )}
 
       <header className="player__top">
-        <button className="ptop__btn" onClick={exit} aria-label="Lukk spilleren" title="Tilbake (Esc)">
+        <button className="ptop__btn" onClick={exit} aria-label="Minimer spilleren" title="Minimer – avspillingen fortsetter (Esc)">
           <Icon name="chevronDown" size={22} />
         </button>
+        {partyChip}
         <button className="ptop__btn" onClick={toggleFullscreen} aria-label={fullscreen ? 'Avslutt fullskjerm' : 'Fullskjerm'} title={fullscreen ? 'Avslutt fullskjerm (f)' : 'Fullskjerm (f)'}>
           <Icon name={fullscreen ? 'minimize' : 'maximize'} size={20} />
         </button>
@@ -972,7 +1148,7 @@ function Player({ itemId }: { itemId: string }) {
           </div>
 
           <div className="pbar__transport">
-            <button className="pbtn" onClick={goPrev} disabled={!prevEpisode} aria-label="Forrige episode" title="Forrige episode (Shift+P)">
+            <button className="pbtn" onClick={goPrev} disabled={!prevEpisode || follower} aria-label="Forrige episode" title="Forrige episode (Shift+P)">
               <Icon name="previous" size={18} />
             </button>
             <button className="pbtn" onClick={() => (casting ? castControls.seek(Math.max(0, cast.time - 10)) : seekBy(-10))} aria-label="Tilbake 10 sekunder" title="−10 s (←)">
@@ -989,7 +1165,7 @@ function Player({ itemId }: { itemId: string }) {
             <button className="pbtn" onClick={() => (casting ? castControls.seek(cast.time + 30) : seekBy(30))} aria-label="Frem 30 sekunder" title="+30 s">
               <Icon name="forward30" size={22} />
             </button>
-            <button className="pbtn" onClick={goNext} disabled={!next} aria-label="Neste episode" title="Neste episode (Shift+N)">
+            <button className="pbtn" onClick={goNext} disabled={!next || follower} aria-label="Neste episode" title="Neste episode (Shift+N)">
               <Icon name="next" size={18} />
             </button>
             <button className="pbtn" onClick={stopPlayback} aria-label="Stopp" title="Stopp">
@@ -998,107 +1174,54 @@ function Player({ itemId }: { itemId: string }) {
           </div>
 
           <div className="pbar__extra">
-            <div className="pmore">
-              <button
-                className={`pbtn ${panel === 'more' ? 'is-active' : ''}`}
-                onClick={() => setPanel(panel === 'more' ? null : 'more')}
-                aria-label="Mer"
-                title="Mer"
-                aria-haspopup="menu"
-                aria-expanded={panel === 'more'}
-                data-panel-toggle="more"
-              >
-                <Icon name="moreVertical" size={20} />
-              </button>
-              {panel === 'more' && (
-                <div className="pmore__menu glass" role="menu" aria-label="Mer" ref={panelRef} data-nav-scope>
-                  {pipSupported && (
-                    <button className="menu__item" role="menuitem" onClick={() => (setPanel(null), void togglePip())} data-nav>
-                      <Icon name="pip" size={18} />
-                      <span>{pip ? 'Avslutt bilde i bilde' : 'Bilde i bilde'}</span>
-                    </button>
-                  )}
-                  {canAirplay && (
-                    <button className="menu__item" role="menuitem" onClick={() => (setPanel(null), showAirplayPicker())} data-nav>
-                      <Icon name="airplay" size={18} />
-                      <span>AirPlay</span>
-                    </button>
-                  )}
-                  {canChromecast && (
-                    <button className="menu__item" role="menuitem" onClick={() => (setPanel(null), casting ? endCastSession() : void startCasting())} data-nav>
-                      <Icon name="cast" size={18} />
-                      <span>{casting ? `Slutt å spille av på ${cast.device ?? 'TV'}` : 'Spill av på TV'}</span>
-                    </button>
-                  )}
-                  {(pipSupported || canAirplay || canChromecast) && <div className="menu__sep" role="separator" />}
-                  <button
-                    className="menu__item"
-                    role="menuitem"
-                    onClick={() => {
-                      setPanel(null);
-                      videoRef.current?.pause();
-                      setSearchOpen(true);
-                    }}
-                    data-nav
-                  >
-                    <Icon name="search" size={18} />
-                    <span>Søk etter undertekster…</span>
-                  </button>
-                  {activeSub && (
-                    <button className="menu__item" role="menuitem" onClick={() => navigate(`/subtitles/${encodeURIComponent(activeSub.id)}/edit?item=${encodeURIComponent(itemId)}`)} data-nav>
-                      <Icon name="edit" size={18} />
-                      <span>Rediger undertekst…</span>
-                    </button>
-                  )}
-                  {info && (
-                    <>
-                      <div className="menu__sep" role="separator" />
-                      <div className="pmore__info">
-                        <div className="pmore__info-title">Avspillingsinfo</div>
-                        <div>
-                          {METHOD_LABEL[info.method]}
-                          {cellular ? ' · mobildata' : remote ? ' · ekstern tilkobling' : ''}
-                        </div>
-                        {(info.transcodeReasons ?? []).map((r) => (
-                          <div key={r} className="pmore__reason">
-                            {r}
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-            <button
-              className={`pbtn ${panel === 'settings' ? 'is-on' : ''}`}
-              onClick={() => setPanel(panel === 'settings' ? null : 'settings')}
-              aria-label="Avspillingsinnstillinger"
-              title="Avspillingsinnstillinger"
-              aria-expanded={panel === 'settings'}
-              data-panel-toggle="settings"
-            >
-              <Icon name="sliders" size={20} />
-            </button>
-            <div className="player__volume">
-              <input
-                type="range"
-                className="volume-slider"
-                min={0}
-                max={1}
-                step={0.01}
-                value={muted ? 0 : volume}
-                onChange={(e) => setVol(Number(e.target.value))}
-                aria-label="Volum"
-                style={{ ['--val' as string]: `${(muted ? 0 : volume) * 100}%` }}
-              />
-              <button className="pbtn" onClick={toggleMute} aria-label={muted ? 'Slå på lyd' : 'Demp'} title="Demp (m)">
-                <Icon name={volIcon} size={20} />
-              </button>
-            </div>
+            {moreButton}
+            {settingsButton}
+            {volumeControl}
           </div>
         </div>
       </div>
+        </>
+      )}
+
+      {mini && (
+        <div className="mini">
+          <div className="mini__progress" aria-hidden>
+            <span style={{ width: `${progressPct}%` }} />
+          </div>
+          <button className="mini__thumb" onClick={expand} aria-label={`Åpne spilleren: ${title}`} title="Åpne spilleren" />
+          <button className="mini__info" onClick={expand} title="Åpne spilleren">
+            <span className="mini__title">{title || 'Laster …'}</span>
+            {miniLine && <span className="mini__line">{miniLine}</span>}
+            <span className="mini__line tabular">{error ? error : `${formatClock(shownTime)} / ${formatClock(shownDuration)}`}</span>
+          </button>
+          <div className="mini__transport">
+            <button className="pbtn mini__opt" onClick={goPrev} disabled={!prevEpisode || follower} aria-label="Forrige episode" title="Forrige episode">
+              <Icon name="previous" size={18} />
+            </button>
+            <button className="pbtn mini__opt" onClick={() => (casting ? castControls.seek(Math.max(0, cast.time - 10)) : seekBy(-10))} aria-label="Tilbake 10 sekunder" title="−10 s">
+              <Icon name="replay10" size={22} />
+            </button>
+            <button className="pbtn pbtn--play" onClick={casting ? castControls.playPause : togglePlay} aria-label={isPlaying ? 'Pause' : 'Spill av'} title={isPlaying ? 'Pause' : 'Spill av'}>
+              <Icon name={isPlaying ? 'pause' : 'play'} size={20} />
+            </button>
+            <button className="pbtn mini__opt" onClick={() => (casting ? castControls.seek(cast.time + 30) : seekBy(30))} aria-label="Frem 30 sekunder" title="+30 s">
+              <Icon name="forward30" size={22} />
+            </button>
+            <button className="pbtn mini__opt" onClick={goNext} disabled={!next || follower} aria-label="Neste episode" title="Neste episode">
+              <Icon name="next" size={18} />
+            </button>
+            <button className="pbtn" onClick={stopPlayback} aria-label="Stopp og lukk" title="Stopp">
+              <Icon name="stop" size={18} />
+            </button>
+          </div>
+          <div className="mini__extra">
+            {partyChip}
+            {moreButton}
+            {settingsButton}
+            {volumeControl}
+          </div>
+        </div>
+      )}
 
       {panel === 'settings' && (
         <PlaybackSettings
@@ -1131,14 +1254,14 @@ function Player({ itemId }: { itemId: string }) {
         />
       )}
 
-      {skipSeg && !scrubbing && !(prefs?.autoSkipIntro && !skippedRef.current.has(skipSeg.id)) && (
+      {!mini && skipSeg && !scrubbing && !(prefs?.autoSkipIntro && !skippedRef.current.has(skipSeg.id)) && (
         <button className="skip-pill glass" onClick={skipSegment} autoFocus>
           {skipSeg.type === 'intro' ? 'Hopp over intro' : 'Hopp over sammendrag'}
           <Icon name="skip" size={16} />
         </button>
       )}
 
-      {showNext && next && (
+      {!mini && showNext && next && (
         <NextEpisodeCard episode={next} countdown={countdown} total={NEXT_COUNTDOWN} onPlay={goNext} onDismiss={() => setNextDismissed(true)} />
       )}
 
@@ -1146,7 +1269,7 @@ function Player({ itemId }: { itemId: string }) {
 
       {/* Skjold Web › Spiller: subtitle size / background */}
       <style>{`.player__video::cue{font-size:calc(clamp(18px,2.6vw,42px) * ${SUB_SIZE[webPrefs.subtitleSize]});background:${SUB_BG[webPrefs.subtitleBackground].bg};text-shadow:${SUB_BG[webPrefs.subtitleBackground].shadow}}`}</style>
-      {webPrefs.showStats && stats && (
+      {!mini && webPrefs.showStats && stats && (
         <div className="player__stats" aria-label="Avspillingsstatistikk">
           {Object.entries(stats).map(([k, v]) => (
             <div key={k}>
@@ -1155,13 +1278,13 @@ function Player({ itemId }: { itemId: string }) {
           ))}
         </div>
       )}
-      {error && (
+      {error && !mini && (
         <div className="player__error">
           <div className="player__error-card glass">
             <h2 className="title">Kan ikke spille av</h2>
             <p className="muted">{error}</p>
             <div className="btn-row">
-              <button className="btn btn--secondary" onClick={exit}>
+              <button className="btn btn--secondary" onClick={stopPlayback}>
                 Tilbake
               </button>
               {item && (
@@ -1181,7 +1304,7 @@ function Player({ itemId }: { itemId: string }) {
         </div>
       )}
 
-      {searchOpen && (
+      {searchOpen && !mini && (
         <Modal title="Undertekster" onClose={() => setSearchOpen(false)} size="lg" container={containerRef.current}>
           <h3 className="group__title">Søk på nett</h3>
           <SubtitleSearchPanel

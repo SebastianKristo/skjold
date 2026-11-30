@@ -17,6 +17,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { spawn } = require('child_process');
 const L = require('./reserve-leder');
+const LT = require('./lesetilgang');
 
 // ── Tjenestene (standard: Unraid-malene i install/unraid) ────────────────────
 // sqlite: databasefiler som kopieres konsistent. fil = stien i containeren hjemme, mappe/navn = hvor den hører hjemme i
@@ -58,8 +59,11 @@ const SQLITE_JS = 'const[f,t]=process.argv.slice(1);const S=require("node:sqlite
 const SQLITE_SH = '[ -f "$1" ] || { echo "Fant ikke databasen $1 i containeren" >&2; exit 1; }; d=$(mktemp -d) || exit 1; t="$d/kopi.db"; ' +
   'if command -v sqlite3 >/dev/null 2>&1; then sqlite3 -readonly "$1" ".backup \'$t\'"; else node -e "$2" "$1" "$t" 2>/dev/null || node --experimental-sqlite -e "$2" "$1" "$t"; fi ' +
   '&& cat "$t"; s=$?; rm -rf "$d"; exit $s';
-const sqliteCmd = (container, fil) => `docker exec ${q(container)} sh -c ${q(SQLITE_SH)} sh ${q(fil)} ${q(SQLITE_JS)}`;
-const pgDumpCmd = (container, pg) => `docker exec ${q(container)} pg_dump -U ${q(pg.bruker)} -d ${q(pg.db)} -Fc`;
+// Med lesetilgang hjemme (lesetilgang.js) leser den tvungne kommandoen bare «: skjold-les …»-delen og kjører sitt eget,
+// faste skript. Uten den kjøres resten som før.
+const sqliteCmd = (container, fil) => `: skjold-les sqlite ${container} ${LT.b64(fil)}; docker exec ${q(container)} sh -c ${q(SQLITE_SH)} sh ${q(fil)} ${q(SQLITE_JS)}`;
+const pgDumpCmd = (container, pg) => `: skjold-les pgdump ${container} ${pg.bruker} ${pg.db}; docker exec ${q(container)} pg_dump -U ${q(pg.bruker)} -d ${q(pg.db)} -Fc`;
+const gyldigNavn = s => /^[A-Za-z0-9_.-]+$/.test(String(s || ''));
 // Legger en dump inn i en tom database (dropdb + createdb + pg_restore). fil tom = fra stdin.
 const PG_RESTORE_SH = 'i=0; until pg_isready -q -U "$1"; do i=$((i+1)); [ "$i" -gt 90 ] && { echo "Postgres svarer ikke" >&2; exit 1; }; sleep 1; done; ' +
   'dropdb -U "$1" --if-exists --force "$2" && createdb -U "$1" "$2" && if [ -n "$3" ]; then pg_restore -U "$1" -d "$2" --no-owner --exit-on-error "$3"; else pg_restore -U "$1" -d "$2" --no-owner --exit-on-error; fi';
@@ -153,7 +157,7 @@ module.exports = function reserve(ctx) {
   // rsync mellom en node og en mappe her. retning 'hent' (node → her) eller 'send' (her → node, aldri sletting,
   // overskriver ikke filer som er nyere der).
   function rsync(node, fjern, lokal, retning, unntak = []) {
-    let fjernArg, base = ['-a', '--partial', '--stats'];
+    let fjernArg, base = ['-a', '--partial', '--stats', ...(ctx.rsyncValg ? ctx.rsyncValg(node) : [])];
     if (!node || isLocal(node)) fjernArg = fjern.replace(/\/+$/, '') + '/';
     else {
       const t = ctx.sshTarget(node), e = 'ssh ' + ctx.sshArgs(t).slice(0, -1).map(a => /[\s'"]/.test(a) ? `'${a}'` : a).join(' ');
@@ -240,7 +244,7 @@ module.exports = function reserve(ctx) {
   }
   async function direkte() {
     const forsøk = [];
-    if (R.hjemNode) forsøk.push(kjør(R.hjemNode, 'true', { ms: 12000 }).then(() => true, () => false));
+    if (R.hjemNode) forsøk.push(kjør(R.hjemNode, LT.kmd.ping(), { ms: 12000 }).then(() => true, () => false));
     if (R.hjemHelse) forsøk.push(fetchFn(R.hjemHelse, { signal: AbortSignal.timeout(8000) }).then(r => r.status > 0, () => false));
     if (!forsøk.length) return 'ukjent';
     return (await Promise.all(forsøk)).some(Boolean) ? 'lever' : 'borte';
@@ -326,7 +330,7 @@ module.exports = function reserve(ctx) {
       if (prøve) {
         try { await kjør(R.dockerNode, `cd ${q(R.composeMappe)} && docker compose -f docker-compose.reserve.yml config -q`, { ms: 30000 }); steg('Docker og docker-compose.reserve.yml på hytta er klare') }
         catch (e) { steg('Docker på hytta svarer ikke', false, e.message) }
-        if (R.hjemNode) { try { await kjør(R.hjemNode, 'docker version --format "{{.Server.Version}}"', { ms: 15000 }); steg(`Når Docker hjemme (${R.hjemNode}) – trengs for gjerdet og «Gi tilbake»`) } catch (e) { steg(`Når ikke Docker hjemme (${R.hjemNode})`, false, e.message) } }
+        if (R.hjemNode) { try { await kjør(R.hjemNode, LT.kmd.docker(), { ms: 15000 }); steg(`Når Docker hjemme (${R.hjemNode}) med lesetilgang`) } catch (e) { steg(`Når ikke Docker hjemme (${R.hjemNode})`, false, e.message) } }
         steg('Tørrkjøring: ingenting er endret.');
         return { ok: true, prøve: true, steg: drift.steg, vurdering: v };
       }
@@ -334,7 +338,9 @@ module.exports = function reserve(ctx) {
       stoppAlt();
       settT(L.startOvertakelse(T, nå(), av), `Hytta tar over (epoke ${T.epoke + 1}${tving ? ', tvunget' : ''}).`);
       const g = await gjerde(liste, 10000);
-      steg(g.ok ? (g.stoppet.length ? 'Stoppet tjenestene hjemme: ' + g.stoppet.join(', ') : 'Ingen tjenester kjørte hjemme') : 'Fikk ikke kontakt med Docker hjemme (ventet)', true, g.feil || '');
+      steg(g.ok ? (g.stoppet.length ? 'Stoppet tjenestene hjemme: ' + g.stoppet.join(', ') : 'Ingen tjenester kjørte hjemme')
+        : LT.avvist(g.feil) ? 'Hjem gir hytta bare lesetilgang: tjenestene hjemme spør vakten her før de starter, og venter mens hytta leder'
+        : 'Fikk ikke kontakt med Docker hjemme (ventet)', true, LT.avvist(g.feil) ? '' : g.feil || '');
       let feil = 0;
       for (const t of klare) {
         try { await startTjeneste(t); steg(`${t.navn} kjører på hytta`) } catch (e) { feil++; steg(`${t.navn} startet ikke`, false, e.message) }
@@ -356,9 +362,12 @@ module.exports = function reserve(ctx) {
     try {
       if (T.leder !== 'hytta' || T.fase !== 'leder') throw new Error('Hytta leder ikke nå.');
       if (!R.hjemNode) throw new Error('Velg hjem-noden først (Reserve → Innstillinger).');
-      try { await kjør(R.hjemNode, 'docker version --format "{{.Server.Version}}"', { ms: 15000 }) } catch (e) { throw new Error('Når ikke Docker hjemme: ' + e.message) }
+      try { await kjør(R.hjemNode, LT.kmd.docker(), { ms: 15000 }) } catch (e) { throw new Error('Når ikke Docker hjemme: ' + e.message) }
       steg('Hjem svarer');
     } catch (e) { steg(e.message, false); drift.ferdig = nå(); return { ok: false, feil: e.message, steg: drift.steg } }
+    // Lesetilgang hjemme (anbefalt): hytta kan ikke skrive dit. Da gjør hytta alt klart, og hjem henter selv.
+    const streng = await kjør(R.hjemNode, 'true', { ms: 15000 }).then(() => false, e => LT.avvist(e.message));
+    if (streng) return forberedHjemHenter(liste, ts);
 
     settT(L.startTilbakeføring(T, nå()), 'Gir tilbake til hjem. Tjenestene står stille til det er ferdig.');
     try {
@@ -415,6 +424,81 @@ module.exports = function reserve(ctx) {
     } finally { drift.ferdig = nå() }
   }
 
+  // ── Tilbakeføring når hjem bare gir lesetilgang: hjem henter ──
+  // Hytta stopper tjenestene sine, lager konsistente kopier og en plan, og gir en engangskode. Eieren kjører
+  // skjold-hent-tilbake.sh på Unraid med koden. Skriptet tar vare på det gamle hjemme først (sikring/ZFS-snapshot),
+  // henter kopiene herfra over Tailscale, legger dem på plass og melder fra. Hytta får aldri skrive hjemme.
+  let tilbake = null;   // { kode, utløper, plan: [[type, …]], filer: Map id → { fil } | { mappe, unntak } }
+  async function forberedHjemHenter(liste, ts) {
+    settT(L.startTilbakeføring(T, nå()), 'Gir tilbake til hjem (hjem henter). Tjenestene står stille til det er ferdig.');
+    try {
+      const apper = [...new Set(liste.flatMap(t => t.compose))];
+      await compose('stop ' + apper.map(q).join(' ')); steg('Stoppet tjenestene på hytta');
+      const plan = [], filer = new Map(); let n = 0;
+      for (const c of [...new Set(liste.flatMap(t => t.hjem))]) plan.push(['stopp', c]);
+      for (const t of liste) {
+        for (const s of t.sqlite) {
+          const her = path.join(tjDir(t.id), s.mappe, s.navn), ut = path.join(kopiDir(t.id), s.navn + '.tilbake');
+          if (!fs.existsSync(her)) continue;
+          vacuumInto(her, ut); sjekkSqlite(ut);
+          const hjemSti = (t.mapper.find(m => m.id === s.mappe) || {}).hjem;
+          if (!hjemSti) throw new Error(`${t.navn}: vet ikke hvor ${s.navn} ligger hjemme`);
+          const id = 'f' + (++n); filer.set(id, { fil: ut }); plan.push(['sqlite', id, path.posix.join(hjemSti, s.navn)]);
+          steg(`${t.navn}: ${s.navn} er klar til å hentes`);
+        }
+        if (t.pg) {
+          const ut = path.join(kopiDir(t.id), t.pg.navn + '.tilbake');
+          await kjør(R.dockerNode, pgDumpCmd(pgReserve(t), t.pg), { ut, ms: 60 * 60e3 }); sjekkPgDump(ut);
+          const id = 'f' + (++n); filer.set(id, { fil: ut }); plan.push(['pg', id, t.pg.container, t.pg.bruker, t.pg.db]);
+          steg(`${t.navn}: databasen er klar til å hentes`);
+        }
+        for (const m of t.mapper) {
+          if (!m.hjem || m.inn || !fs.existsSync(path.join(tjDir(t.id), m.id))) continue;
+          const id = 'f' + (++n); filer.set(id, { mappe: path.join(tjDir(t.id), m.id), unntak: [...(m.unntak || []), ...dbUnntak(t, m)] }); plan.push(['mappe', id, m.hjem]);
+        }
+      }
+      for (const c of [...new Set(liste.flatMap(t => [...(t.pg ? [t.pg.container] : []), ...[...t.hjem].reverse()]))]) plan.push(['start', c]);
+      tilbake = { kode: crypto.randomBytes(24).toString('base64url'), utløper: nå() + 6 * 3600e3, plan, filer, ts, liste: liste.map(t => t.id) };
+      const kommando = hentKommando();
+      steg('Alt er klart. Kjør kommandoen under på Unraid (terminalen), så henter hjem endringene selv.');
+      varsle('Skjold-reserven: klar til å gi tilbake', 'Kjør skjold-hent-tilbake.sh på Unraid med koden fra Skjold Backup på hytta (Reserve).', 'normal').catch(() => {});
+      return { ok: true, venter: true, kommando, steg: drift.steg };
+    } catch (e) {
+      steg('Tilbakeføringen stoppet: ' + e.message, false);
+      settT(L.avbrytTilbakeføring(T, e.message), 'Tilbakeføringen feilet. Hytta leder videre.');
+      try { await compose('up -d ' + [...new Set(liste.flatMap(t => [...(t.pg ? [t.pg.reserve] : []), ...t.compose]))].map(q).join(' ')); steg('Startet tjenestene på hytta igjen') }
+      catch (x) { steg('Fikk ikke startet tjenestene på hytta igjen', false, x.message) }
+      return { ok: false, feil: e.message, steg: drift.steg };
+    } finally { drift.ferdig = nå() }
+  }
+  function hentKommando() {
+    if (!tilbake) return '';
+    const tn = ctx.tailnet ? ctx.tailnet() : null, adr = tn && tn.self ? (tn.self.dns || tn.self.ip) : '<hyttas-adresse>';
+    const url = `http://${adr}:${ctx.vaktPort ? ctx.vaktPort() : ctx.port || 8090}`;
+    return `curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-hent-tilbake.sh | bash -s -- ${url} ${tilbake.kode}`;
+  }
+  const kodeOk = k => { if (!tilbake || tilbake.utløper < nå()) return false; const a = Buffer.from(String(k || '')), b = Buffer.from(tilbake.kode); return a.length === b.length && crypto.timingSafeEqual(a, b) };
+  async function hjemFerdig(ok, feil) {
+    const liste = (tilbake ? tilbake.liste : []).map(tj);
+    tilbake = null;
+    if (ok) {
+      const dbs = liste.filter(t => t.pg).map(t => t.pg.reserve);
+      if (dbs.length) await compose('stop ' + dbs.map(q).join(' ')).catch(() => {});
+      settT(L.ferdigTilbakeføring(T, nå(), 'eieren'), 'Hjem har hentet endringene og leder igjen. Hytta er reserve.');
+      for (const t of liste) if (kopier[t.id]) { if (kopier[t.id].db) kopier[t.id].db.at = 0; if (kopier[t.id].filer) kopier[t.id].filer.at = 0 }
+      lagre(); varsle('Skjold-reserven: hjem leder igjen', 'Hjem hentet endringene fra hytta, og tjenestene kjører hjemme.', 'normal').catch(() => {});
+    } else {
+      settT(L.avbrytTilbakeføring(T, feil || 'hjem meldte feil'), 'Hjem fikk ikke hentet endringene. Hytta leder videre.');
+      await compose('up -d ' + [...new Set(liste.flatMap(t => [...(t.pg ? [t.pg.reserve] : []), ...t.compose]))].map(q).join(' ')).catch(() => {});
+      varsle('Skjold-reserven: tilbakeføringen feilet', (feil || 'Ukjent feil') + ' Hytta leder videre.', 'alert').catch(() => {});
+    }
+  }
+  // Tar-strøm av en mappe her (til skjold-hent-tilbake.sh). Unntakene (databasefiler, cache) er med som --exclude.
+  function tarAvMappe(m, res) {
+    const args = ['-cf', '-', '-C', m.mappe, ...m.unntak.map(u => '--exclude=./' + u.replace(/\/$/, '')), '.'];
+    const p = spawn('tar', args); p.stdout.pipe(res); p.on('error', () => res.destroy()); res.on('close', () => { try { p.kill() } catch (e) {} });
+  }
+
   // ── Løkka: vurder hvert 20. sekund, kopier etter plan ──
   let kopierer = false, sistGjerde = 0;
   async function tikk() {
@@ -455,7 +539,7 @@ module.exports = function reserve(ctx) {
   // ── Visning ──
   function status() {
     return {
-      på: !!R.på, leder: L.lederNå(T), tilstand: { ...T }, vurdering, drift,
+      på: !!R.på, leder: L.lederNå(T), tilstand: { ...T }, vurdering, drift, hjemHenter: tilbake ? { kommando: hentKommando(), utløper: tilbake.utløper } : null,
       innstillinger: { hjemNode: R.hjemNode, hjemTailscale: R.hjemTailscale, hjemHelse: R.hjemHelse, dockerNode: R.dockerNode, composeMappe: R.composeMappe,
         mappe: rot(), automatikk: !!R.automatikk, ventMin: R.ventMin, dbMin: R.dbMin, filMin: R.filMin, gjerde: !!R.gjerde, varselUrl: R.varselUrl,
         sikringMappe: R.sikringMappe, nokkel: R.nokkel },
@@ -474,6 +558,25 @@ module.exports = function reserve(ctx) {
     tilstand: () => ({ ...T }), lederNå: () => L.lederNå(T),
     // Før innlogging: vakten i tjenestene (med reservenøkkelen).
     async publicRoute(p, req, res, json, url) {
+      if (p.startsWith('/api/reserve/tilbake/')) {
+        const k = url.searchParams.get('kode') || req.headers['x-skjold-kode'];
+        if (!kodeOk(k)) { json(res, 401, { error: 'Ukjent eller utløpt kode. Trykk «Gi tilbake» på hytta igjen.' }); return true }
+        if (p === '/api/reserve/tilbake/plan' && req.method === 'GET') {
+          res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+          res.end(tilbake.plan.map(r => r.join('\t')).join('\n') + '\n'); return true;
+        }
+        const f = tilbake.filer.get(String(url.searchParams.get('id') || ''));
+        if (p === '/api/reserve/tilbake/fil' && req.method === 'GET' && f && f.fil) {
+          res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': fs.statSync(f.fil).size }); fs.createReadStream(f.fil).pipe(res); return true;
+        }
+        if (p === '/api/reserve/tilbake/mappe' && req.method === 'GET' && f && f.mappe) { res.writeHead(200, { 'content-type': 'application/x-tar' }); tarAvMappe(f, res); return true }
+        if (p === '/api/reserve/tilbake/ferdig' && req.method === 'POST') {
+          const ok = url.searchParams.get('ok') === '1', feil = String(url.searchParams.get('feil') || '').slice(0, 300);
+          hendelse(ok ? 'Hjem meldte at tilbakeføringen er ferdig' : 'Hjem meldte feil: ' + feil, ok ? 'ok' : 'fail');
+          await hjemFerdig(ok, feil); json(res, 200, { ok: true }); return true;
+        }
+        json(res, 404, { error: 'Ukjent' }); return true;
+      }
       if (p !== '/api/reserve/vakt') return false;
       if (!nøkkelOk(req)) { json(res, 401, { error: 'Feil reservenøkkel (SKJOLD_RESERVE_NOKKEL)' }); return true }
       const id = String(url.searchParams.get('tjeneste') || ''), sted = String(url.searchParams.get('sted') || 'hjem');
@@ -489,6 +592,13 @@ module.exports = function reserve(ctx) {
         if (p === '/api/reserve' && req.method === 'GET') return json(res, 200, status()), true;
         if (p === '/api/reserve/innstillinger' && req.method === 'POST') {
           const b = await body(req);
+          // Reservemappa kan aldri ligge i (eller rundt) arkivet: tjenestene som startes ved overtakelse skal ikke nå versjonene.
+          if ('mappe' in b && b.mappe) {
+            const m = path.resolve(String(b.mappe)), st = path.resolve(ctx.storeRoot || path.join(DEST_ROOT, '.hytte-store'));
+            if (m === st || m.startsWith(st + path.sep) || st.startsWith(m + path.sep) || m === path.resolve(DEST_ROOT) || m === '/') return json(res, 400, { error: 'Reservemappa kan ikke være arkivet eller en mappe rundt det. Bruk f.eks. ' + path.join(DEST_ROOT, 'reserve') }), true;
+          }
+          if ('varselUrl' in b && b.varselUrl) { try { require('./trygg-url').sjekkUrl(b.varselUrl) } catch (e) { return json(res, 400, { error: e.message }), true } }
+          if ('hjemHelse' in b && b.hjemHelse) { try { require('./trygg-url').sjekkUrl(b.hjemHelse) } catch (e) { return json(res, 400, { error: e.message }), true } }
           for (const k of ['hjemNode', 'hjemTailscale', 'hjemHelse', 'dockerNode', 'composeMappe', 'mappe', 'varselUrl', 'sikringMappe']) if (k in b) R[k] = String(b[k] || '').trim();
           for (const k of ['på', 'automatikk', 'gjerde']) if (k in b) R[k] = !!b[k];
           if ([1, 2, 3, 5, 10, 15, 30].includes(+b.ventMin)) R.ventMin = +b.ventMin;
@@ -501,6 +611,9 @@ module.exports = function reserve(ctx) {
           if (!TJENESTER[m[1]]) return json(res, 404, { error: 'Ukjent tjeneste' }), true;
           const b = await body(req), o = R.tjenester[m[1]] = { ...(R.tjenester[m[1]] || {}) };
           if ('på' in b) o.på = !!b.på;
+          if ('dbContainer' in b && b.dbContainer && !gyldigNavn(b.dbContainer)) return json(res, 400, { error: 'Ugyldig containernavn' }), true;
+          if (Array.isArray(b.hjemContainere) && !b.hjemContainere.every(gyldigNavn)) return json(res, 400, { error: 'Ugyldig containernavn' }), true;
+          if ('adresse' in b && b.adresse) { try { require('./trygg-url').sjekkUrl(b.adresse) } catch (e) { return json(res, 400, { error: e.message }), true } }
           for (const k of ['adresse', 'hjemNode', 'dbContainer']) if (k in b) o[k] = String(b[k] || '').trim() || undefined;
           if (b.stier && typeof b.stier === 'object') o.stier = Object.fromEntries(Object.entries(b.stier).filter(([k]) => TJENESTER[m[1]].mapper.some(x => x.id === k)).map(([k, v]) => [k, String(v || '').trim()]));
           if (Array.isArray(b.hjemContainere)) o.hjemContainere = b.hjemContainere.map(String).filter(Boolean).slice(0, 10);
@@ -528,4 +641,6 @@ module.exports.sqliteCmd = sqliteCmd;
 module.exports.pgDumpCmd = pgDumpCmd;
 module.exports.pgRestoreCmd = pgRestoreCmd;
 module.exports.sjekkSqlite = sjekkSqlite;
+module.exports.SQLITE_SH = SQLITE_SH;
+module.exports.SQLITE_JS = SQLITE_JS;
 module.exports.fmtB = fmtB;

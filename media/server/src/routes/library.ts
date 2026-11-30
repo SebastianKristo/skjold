@@ -6,9 +6,13 @@ import { summary, detail, getItem, setPlayed, setFavorite, userDataFor } from '.
 import { home, similarTo } from '../recommend.js';
 import { identifyItem, identifySearch, refreshItem, ensurePersonDetails, type ItemRow } from '../metadata/matcher.js';
 import { itemImage, personImage, contentTypeFor } from '../images.js';
-import { notFound, badRequest, now, sortTitle } from '../util/misc.js';
+import { notFound, badRequest, now, sortTitle, HttpError } from '../util/misc.js';
+import { cleanPatch, fieldList } from '../util/metadataPatch.js';
+import { fetchRemoteImage, verifyRemoteThumb, REMOTE_IMAGE_MAX_BYTES } from '../util/remoteImage.js';
 import { tmdbEnabled } from '../metadata/tmdb.js';
 import { getRating, setRating } from '../ratings.js';
+import { letterIndex } from '../util/letters.js';
+import { builtinRows, cached } from '../libraryRows.js';
 
 const SORTS: Record<string, string> = {
   title: 'i.sort_title COLLATE NOCASE',
@@ -18,7 +22,55 @@ const SORTS: Record<string, string> = {
   played: "COALESCE(ud.last_played_at, '')",
   random: 'RANDOM()',
   premiere: "COALESCE(i.premiere_date, '')",
+  runtime: 'COALESCE(i.runtime, 0)',
 };
+
+/** Filteret for GET /api/items (og /api/items/letters): `FROM items i LEFT JOIN user_data ud … WHERE …` + parametre. */
+function itemsFilter(q: Record<string, string | undefined>, userId: string) {
+  const where: string[] = [];
+  const params: any[] = [userId];
+  const types = (q.type ?? 'movie,show').split(',').filter((t) => ['movie', 'show', 'season', 'episode'].includes(t));
+  where.push(`i.type IN (${types.map(() => '?').join(',')})`);
+  params.push(...types);
+  if (q.libraryId) {
+    where.push('i.library_id = ?');
+    params.push(q.libraryId);
+  }
+  if (q.parentId) {
+    where.push('i.parent_id = ?');
+    params.push(q.parentId);
+  }
+  if (q.genre) {
+    where.push('EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?)');
+    params.push(q.genre);
+  }
+  if (q.year) {
+    where.push('i.year = ?');
+    params.push(Number(q.year));
+  }
+  if (q.search) {
+    where.push('(norm(i.title) LIKE ? OR norm(i.original_title) LIKE ?)');
+    const s = `%${searchNorm(q.search)}%`;
+    params.push(s, s);
+  }
+  if (q.letter) {
+    if (q.letter === '#') where.push("substr(i.sort_title, 1, 1) NOT BETWEEN 'a' AND 'z'");
+    else {
+      where.push('substr(i.sort_title, 1, 1) = ?');
+      params.push(q.letter.toLowerCase());
+    }
+  }
+  if (q.favorite === '1') where.push('ud.favorite = 1');
+  if (q.unplayed === '1') {
+    where.push(`(
+      (i.type IN ('movie','episode') AND COALESCE(ud.played, 0) = 0) OR
+      (i.type = 'show' AND EXISTS (SELECT 1 FROM items e LEFT JOIN user_data u2 ON u2.item_id = e.id AND u2.user_id = ?
+         WHERE e.show_id = i.id AND e.type = 'episode' AND COALESCE(u2.played, 0) = 0))
+    )`);
+    params.push(userId);
+  }
+  return { base: `FROM items i LEFT JOIN user_data ud ON ud.item_id = i.id AND ud.user_id = ? WHERE ${where.join(' AND ')}`, params };
+}
 
 export default async function libraryRoutes(app: FastifyInstance) {
   app.get('/api/home', async (req) => home(req.user.id));
@@ -39,56 +91,29 @@ export default async function libraryRoutes(app: FastifyInstance) {
 
   app.get<{ Querystring: Record<string, string> }>('/api/items', async (req) => {
     const q = req.query;
-    const where: string[] = [];
-    const params: any[] = [req.user.id];
-    const types = (q.type ?? 'movie,show').split(',').filter((t) => ['movie', 'show', 'season', 'episode'].includes(t));
-    where.push(`i.type IN (${types.map(() => '?').join(',')})`);
-    params.push(...types);
-    if (q.libraryId) {
-      where.push('i.library_id = ?');
-      params.push(q.libraryId);
-    }
-    if (q.parentId) {
-      where.push('i.parent_id = ?');
-      params.push(q.parentId);
-    }
-    if (q.genre) {
-      where.push('EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?)');
-      params.push(q.genre);
-    }
-    if (q.year) {
-      where.push('i.year = ?');
-      params.push(Number(q.year));
-    }
-    if (q.search) {
-      where.push('(norm(i.title) LIKE ? OR norm(i.original_title) LIKE ?)');
-      const s = `%${searchNorm(q.search)}%`;
-      params.push(s, s);
-    }
-    if (q.letter) {
-      if (q.letter === '#') where.push("substr(i.sort_title, 1, 1) NOT BETWEEN 'a' AND 'z'");
-      else {
-        where.push('substr(i.sort_title, 1, 1) = ?');
-        params.push(q.letter.toLowerCase());
-      }
-    }
-    if (q.favorite === '1') where.push('ud.favorite = 1');
-    if (q.unplayed === '1') {
-      where.push(`(
-        (i.type IN ('movie','episode') AND COALESCE(ud.played, 0) = 0) OR
-        (i.type = 'show' AND EXISTS (SELECT 1 FROM items e LEFT JOIN user_data u2 ON u2.item_id = e.id AND u2.user_id = ?
-           WHERE e.show_id = i.id AND e.type = 'episode' AND COALESCE(u2.played, 0) = 0))
-      )`);
-      params.push(req.user.id);
-    }
+    const { base, params } = itemsFilter(q, req.user.id);
     const sort = SORTS[q.sort ?? 'title'] ?? SORTS.title!;
     const order = q.order === 'desc' ? 'DESC' : q.order === 'asc' ? 'ASC' : ['added', 'rating', 'played', 'year', 'premiere'].includes(q.sort ?? '') ? 'DESC' : 'ASC';
     const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
     const offset = Math.max(0, Number(q.offset) || 0);
-    const base = `FROM items i LEFT JOIN user_data ud ON ud.item_id = i.id AND ud.user_id = ? WHERE ${where.join(' AND ')}`;
     const total = get<{ c: number }>(`SELECT COUNT(*) AS c ${base}`, ...params)!.c;
     const rows = all<ItemRow>(`SELECT i.* ${base} ORDER BY ${sort} ${order}, i.sort_title LIMIT ? OFFSET ?`, ...params, limit, offset);
     return { items: rows.map((r) => summary(r, req.user.id)), total };
+  });
+
+  // A–Å-skinnen: første plass per bokstav i listen sortert på tittel (samme filtre som /api/items)
+  app.get<{ Querystring: Record<string, string> }>('/api/items/letters', async (req) => {
+    const { base, params } = itemsFilter({ ...req.query, letter: '' }, req.user.id);
+    const order = req.query.order === 'desc' ? 'DESC' : 'ASC';
+    const rows = all<{ t: string | null }>(`SELECT i.sort_title AS t ${base} ORDER BY ${SORTS.title} ${order}, i.sort_title`, ...params);
+    return { total: rows.length, letters: letterIndex(rows.map((r) => r.t)) };
+  });
+
+  // «Anbefalt»-fanen på biblioteksidene (libraryRows.ts)
+  app.get<{ Querystring: { type?: string; libraryId?: string } }>('/api/recommended', async (req) => {
+    const type = req.query.type === 'show' ? 'show' : 'movie';
+    const libraryId = req.query.libraryId || undefined;
+    return cached(`b:${req.user.id}:${type}:${libraryId ?? ''}`, async () => builtinRows(req.user.id, type, libraryId));
   });
 
   app.get<{ Params: { id: string } }>('/api/items/:id', async (req) => {
@@ -231,17 +256,73 @@ export default async function libraryRoutes(app: FastifyInstance) {
     requireAdmin(req);
     const item = getItem(req.params.id);
     if (!item) throw notFound();
+    const body = req.body ?? {};
+    const patch = cleanPatch(body);
+    const unlock = new Set(fieldList(body.unlock));
     const locked = new Set(json<string[]>(item.locked_fields, []));
-    for (const [k, v] of Object.entries(req.body ?? {})) {
+    for (const [k, v] of Object.entries(patch)) {
       const col = EDITABLE[k];
       if (!col) continue;
-      const val = Array.isArray(v) ? JSON.stringify(v.map(String)) : v === '' ? null : (v as any);
+      const val = Array.isArray(v) ? JSON.stringify(v.map(String)) : (v as any);
       run(`UPDATE items SET ${col} = ? WHERE id = ?`, val, item.id);
-      if (k === 'title' && !('sortTitle' in (req.body ?? {}))) run('UPDATE items SET sort_title = ? WHERE id = ?', sortTitle(String(v)).toLowerCase(), item.id);
+      if (k === 'title' && !('sortTitle' in patch)) run('UPDATE items SET sort_title = ? WHERE id = ?', sortTitle(String(v)).toLowerCase(), item.id);
+      if (k === 'sortTitle' && v == null) run('UPDATE items SET sort_title = ? WHERE id = ?', sortTitle(String(patch.title ?? item.title)).toLowerCase(), item.id);
       locked.add(k);
     }
+    for (const f of fieldList(body.lock)) if (EDITABLE[f]) locked.add(f);
+    for (const f of unlock) locked.delete(f);
     run('UPDATE items SET locked_fields = ?, updated_at = ? WHERE id = ?', JSON.stringify([...locked]), now(), item.id);
     return detail(getItem(item.id)!, req.user.id);
+  });
+
+  // Metadata-redigering: felt og verdier (den innebygde motoren kan ikke bytte bilder eller ha stikkord)
+  app.get<{ Params: { id: string } }>('/api/items/:id/metadata', async (req) => {
+    requireAdmin(req);
+    const item = getItem(req.params.id);
+    if (!item) throw notFound();
+    const fields =
+      item.type === 'movie' || item.type === 'show'
+        ? ['title', 'sortTitle', 'originalTitle', 'premiereDate', 'year', 'officialRating', 'rating', 'studios', 'tagline', 'overview', 'genres']
+        : item.type === 'season'
+          ? ['title', 'sortTitle', 'overview']
+          : ['title', 'premiereDate', 'year', 'overview'];
+    const locked = json<string[]>(item.locked_fields, []);
+    const row = item as unknown as Record<string, unknown>;
+    const values: Record<string, unknown> = {};
+    for (const f of fields) {
+      const v = row[EDITABLE[f]!];
+      values[f] = f === 'genres' || f === 'studios' ? json<string[]>(v as string, []) : f === 'sortTitle' && !locked.includes('sortTitle') ? null : (v ?? null);
+    }
+    if (typeof values.premiereDate === 'string') values.premiereDate = values.premiereDate.slice(0, 10);
+    return { fields, values, lockedFields: locked, lockAll: null, imageKinds: [], ratingOptions: [] };
+  });
+
+  // Bilder: bare med Jellyfin-motoren (rutene finnes her så motoren kan ta dem, og for grensene på opplasting)
+  const imagesNeedEngine = () => {
+    throw new HttpError(501, 'Bilder kan bare byttes med Jellyfin som medie-motor');
+  };
+  app.addContentTypeParser(/^image\//i, { parseAs: 'buffer', bodyLimit: REMOTE_IMAGE_MAX_BYTES }, (_req, body, done) => done(null, body));
+  app.get<{ Params: { id: string; kind: string } }>('/api/items/:id/images/:kind/candidates', async (req) => {
+    requireAdmin(req);
+    return imagesNeedEngine();
+  });
+  app.post<{ Params: { id: string; kind: string } }>('/api/items/:id/images/:kind', async (req) => {
+    requireAdmin(req);
+    return imagesNeedEngine();
+  });
+  app.put<{ Params: { id: string; kind: string } }>('/api/items/:id/images/:kind', { bodyLimit: REMOTE_IMAGE_MAX_BYTES }, async (req) => {
+    requireAdmin(req);
+    return imagesNeedEngine();
+  });
+
+  // Forhåndsvisning av kandidatbilder (offentlig som /api/images; bare signerte adresser serveren selv har delt ut)
+  app.get<{ Params: { sig: string }; Querystring: { u?: string } }>('/api/images/remote/:sig', async (req, reply) => {
+    const u = req.query.u ?? '';
+    if (!u || !verifyRemoteThumb(req.params.sig, u)) throw notFound();
+    const img = await fetchRemoteImage(u, { maxBytes: 15 * 1024 * 1024 });
+    reply.header('Content-Type', img.contentType);
+    reply.header('Cache-Control', 'private, max-age=3600');
+    return reply.send(img.bytes);
   });
 
   app.post<{ Params: { id: string }; Body: { fields: string[] } }>('/api/items/:id/unlock', async (req) => {

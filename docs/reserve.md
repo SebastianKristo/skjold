@@ -135,6 +135,21 @@ To lag:
 Etter et strømbrudd kan altså en tjeneste hjemme uten vakt (Skriv, Notat) være oppe i et par minutter før gjerdet
 stopper den. Vakten i Skriv og Notat lukker det hullet (se [forslag](#forslag-til-skriv-og-notat)).
 
+### Med lesetilgang hjemme (anbefalt)
+
+Med linjen fra **Kopier til Unraid** ([backup/SIKKERHET.md](../backup/SIKKERHET.md)) kan hytta bare lese hjemme. Da:
+
+- **Kopieringen** virker som før (databasekopiene går gjennom et fast skript, filene med `rsync --sender`).
+- **Gjerdet** går ikke (`docker stop` avvises). Vakten i Drive, Bilder og Stack holder dem nede. For Skriv og Notat
+  (uten vakt ennå): slå av **Autostart** for `skjold-skriv`, `skjold-notat` og `skjold-notat-api` på Unraid, så de
+  ikke starter av seg selv mens hytta leder.
+- **«Gi tilbake»** gjøres av hjem: hytta stopper tjenestene sine, lager kopiene og viser en kommando med en
+  engangskode. Kjør den på Unraid (`install/backup/skjold-hent-tilbake.sh`). Den tar ZFS-snapshot og kopi av det
+  gamle først, henter endringene over Tailscale (port 8091), legger dem på plass uten å slette noe, starter
+  tjenestene og melder fra. Hytta leder til hjem har meldt at det er ferdig.
+
+Det under gjelder en nøkkel med full tilgang (eldre oppsett).
+
 ## Tilbakeføring
 
 «Gi tilbake» (en knapp, ikke automatisk):

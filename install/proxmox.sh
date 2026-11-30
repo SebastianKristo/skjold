@@ -248,8 +248,8 @@ fi
 # stoppet til hytta tar over. Se docs/reserve.md.
 if har reserve; then
   RCT=$(ask "Container-ID for Skjold Backup på hytta (reserven kjører i samme LXC):" "${SKJOLD_RESERVE_CTID:-103}")
-  pct status "$RCT" >/dev/null 2>&1 || die "fant ikke container $RCT. Installer Skjold Backup først (backup/install.sh)."
-  pct exec "$RCT" -- test -f /opt/backup-gui/server.js || die "CT $RCT har ikke Skjold Backup (/opt/backup-gui). Installer den først."
+  pct status "$RCT" >/dev/null 2>&1 || die "fant ikke container $RCT. Installer Skjold Backup først (én kommando på verten: bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/backup/install.sh)\")."
+  pct exec "$RCT" -- test -f /opt/backup-gui/server.js || die "CT $RCT har ikke Skjold Backup (/opt/backup-gui). Installer den først (CTID=$RCT og backup/install.sh på verten)."
   RDIR=$(ask "Mappa for kopiene i containeren (Skjold Backup: DEST_ROOT/reserve):" "${SKJOLD_RESERVE_DIR:-/mnt/unraid/reserve}")
   NOTAT_H=$(askhemmelig "NOTAT_HEMMELIGHET fra hjemme (MARG_SECRET i skjold-notat-api). Tom = fyll inn senere i /opt/skjold-reserve/.env:" "${NOTAT_HEMMELIGHET:-}")
   # Skjold Musikk har sin egen klynge: den kjører hele tiden her som reserve og tar over selv (docs/reserve.md).

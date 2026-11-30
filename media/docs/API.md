@@ -79,6 +79,7 @@ ItemSummary = {
   premiereDate: string | null, addedAt: string,
   overview?: string | null,           // episodes only (for episode lists)
   badges: string[],                   // movies/episodes: quality labels for cards, e.g. ["4K","HDR","ATMOS"] (max ~3)
+  unmatched?: true,                   // movies/shows without TMDB/IMDb/TVDB ids (no match) – the web shows «UTEN TREFF». Left out when matched
   userData: UserData
 }
 UserData = { played: boolean, position: number, /* seconds */ progress: number /* 0..1 */,
@@ -118,7 +119,9 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview", st
 |---|---|---|
 | GET | `/api/home` | `{ continueWatching: ItemSummary[], nextUp: ItemSummary[], recentMovies: ItemSummary[], recentShows: ItemSummary[], featured: ItemDetail[] /* hero carousel, max 5 */, rows: { title: string, reason: "because"\|"genre"\|"favorites"\|"toprated"\|"unwatched", items: ItemSummary[] }[] }` |
 | GET | `/api/libraries` | `Library[]` – `{ id, name, type: "movies"\|"shows", paths: string[], itemCount, lastScanAt }` |
-| GET | `/api/items` | query: `libraryId, type (comma list), genre, search, sort (title\|year\|added\|rating\|played\|random), order (asc\|desc), unplayed=1, favorite=1, limit (default 100), offset` → `{ items: ItemSummary[], total: number }` |
+| GET | `/api/items` | query: `libraryId, type (comma list), genre, search, letter (# or A–Z), sort (title\|year\|added\|rating\|played\|random\|premiere\|runtime), order (asc\|desc), unplayed=1, favorite=1, limit (default 100), offset` → `{ items: ItemSummary[], total: number }` |
+| GET | `/api/items/letters` | A–Å jump rail. Same filters as `/api/items` (`libraryId, type, genre, unplayed, favorite, order`), always sorted by title → `{ total, letters: { letter: "#"\|"A"…"Z"\|"Æ"\|"Ø"\|"Å", offset: number /* index of the first title in the list sorted by title */, count: number }[] }` (only letters that have titles, in list order) |
+| GET | `/api/recommended?type=movie\|show&libraryId=` | «Anbefalt» tab of a library page (`libraryId` left out = all libraries of the type) → `{ rows: { key, title, seeAll?: string /* query for the Bibliotek tab, e.g. "?tab=library&sort=added&order=desc" */, items: ItemSummary[] /* max 20 */ }[] }`. Rows in order, empty rows left out: `continue` «Fortsett å se», `episodes` «Nye episoder» (shows), `released` «Nylig utgitte filmer/serier», `added` «Nylig lagt til i <bibliotek>», `genre-<navn>` «Topp filmer i <sjanger>» (the two genres the user watches most, else the largest), `director-<id>` «Topp filmer av <regissør>» (movies, ≥ 3 titles), `unwatched` «Topp usette filmer/serier», a seasonal row (`juletid` 20.11–6.1, `halloween` 15.10–1.11; ≥ 4 hits) and `watched` «Nylig sett». Cached per user for 90 s |
 | GET | `/api/items/:id` | `ItemDetail` |
 | GET | `/api/items/:id/children` | show → seasons, season → episodes: `ItemSummary[]` |
 | GET | `/api/items/:id/similar` | `ItemSummary[]` (in library) |
@@ -134,6 +137,36 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview", st
 
 `Person = { id: string, name: string, profileUrl: string | null, knownFor: string | null }`
 
+### Samlinger (collections)
+
+Two kinds, listed together. **Personal** collections belong to one Skjold user (stored by Skjold in the tables
+`user_collections` / `user_collection_items`, created at startup by `server/src/collections.ts`; item ids are the ids the
+client sees, so they work with both engines). Only the owner sees and edits them – other users get 404.
+**Server** collections are Jellyfin collections (BoxSet) and exist only with Jellyfin as the engine: everyone sees them,
+only administrators create, rename, delete and change them (403 otherwise). Items are always returned as the user's normal
+`ItemSummary` (titles the user can't see – other libraries, the kids filter – are left out).
+
+```ts
+CollectionSummary = { id: string, kind: "personal" | "server", name: string, description: string | null,
+  count: number,                 // titles in the collection
+  posterUrl: string | null,      // the collection's own poster (server) or the first title's
+  posters: string[],             // up to 4 poster URLs for the mosaic tile
+  canEdit: boolean, updatedAt: string | null,
+  contains?: boolean }           // only with ?itemId=: whether that title is in the collection («Legg til i samling …»)
+CollectionDetail = CollectionSummary & { items: ItemSummary[] }
+```
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/collections?itemId=` | `{ collections: CollectionSummary[] /* mine (by name), then the server's */, server: { supported: boolean, canEdit: boolean, reason?: string } }` |
+| POST | `/api/collections` | `{ name, description?, kind?: "personal" (default) \| "server" /* admin + Jellyfin */, itemIds?: string[] }` → 201 `CollectionDetail`. Empty name / name over 120 characters → 400; `server` without admin → 403, with the builtin engine → 409 |
+| GET | `/api/collections/:id` | `CollectionDetail` (personal: the user's order; server: by year) |
+| PATCH | `/api/collections/:id` | `{ name?, description? }` → `CollectionDetail` |
+| DELETE | `/api/collections/:id` | deletes the collection (not the titles) → `{ ok: true }` |
+| POST | `/api/collections/:id/items` | `{ itemIds: string[] }` – appended at the end, titles already in it are skipped, unknown ids ignored (none found → 404) → `CollectionDetail` |
+| DELETE | `/api/collections/:id/items` | body `{ itemIds }` or `?ids=a,b` → `CollectionDetail` |
+| PUT | `/api/collections/:id/items` | reorder (personal only, server → 409): `{ itemIds }` first in that order, the rest keep their order after them → `CollectionDetail` |
+
 ### Fixing wrong matches / editing metadata (admin)
 
 | Method | Path | Notes |
@@ -141,8 +174,50 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview", st
 | GET | `/api/items/:id/identify?q=&year=` | search TMDB: `{ tmdbId, title, year, overview, posterUrl /* absolute TMDB url */, type }[]` |
 | POST | `/api/items/:id/identify` | `{ tmdbId }` → re-match and refresh, returns `ItemDetail` |
 | POST | `/api/items/:id/refresh` | refetch metadata → `ItemDetail` |
-| PATCH | `/api/items/:id` | `{ title?, sortTitle?, year?, overview?, tagline?, genres?, officialRating? }` – edited fields become locked → `ItemDetail` |
-| POST | `/api/items/:id/unlock` | `{ fields: string[] }` |
+| GET | `/api/items/:id/metadata` | the editor («Rediger …»): `MetadataEditor` (see below) |
+| PATCH | `/api/items/:id` | `MetadataPatch` – edited fields become locked → `ItemDetail`. 400 with a Norwegian message for invalid values |
+| POST | `/api/items/:id/unlock` | `{ fields: string[] }` (same as `PATCH { unlock }`) |
+| GET | `/api/items/:id/images/:kind/candidates` | images from the metadata providers: `{ providers: string[], candidates: ImageCandidate[] }` (Jellyfin engine) |
+| POST | `/api/items/:id/images/:kind` | `{ url }` → `{ kind, url }`: a candidate `url` is downloaded by the engine; any other address is fetched and checked by Skjold, then uploaded |
+| PUT | `/api/items/:id/images/:kind` | raw image body (`Content-Type: image/jpeg\|png\|webp\|gif`, max 20 MB) → `{ kind, url }` |
+| GET | `/api/images/remote/:sig?u=` | public preview of a candidate (`thumbUrl`); only signed addresses the server handed out |
+
+```ts
+MetadataField = "title" | "sortTitle" | "originalTitle" | "premiereDate" | "year" | "officialRating" | "rating"
+  | "studios" | "tagline" | "overview" | "genres" | "tags"
+MetadataPatch = {
+  title?: string, sortTitle?: string | null, originalTitle?: string | null, year?: number | null,
+  premiereDate?: "ÅÅÅÅ-MM-DD" | null,      // «Først tilgjengelig» / «Sendt dato» for episodes
+  overview?: string | null, tagline?: string | null, officialRating?: string | null,
+  rating?: number | null,                  // 0–10, the community rating the item shows (`rating` in ItemSummary) –
+                                           //   not the user's own rating (`/rating`); clients show 0–5 stars (half steps)
+  genres?: string[], studios?: string[], tags?: string[],   // tags: Jellyfin engine only
+  lock?: MetadataField[],                  // lock without changing (keeps the current value)
+  unlock?: MetadataField[],                // wins over the automatic lock of an edited field
+  lockAll?: boolean                        // Jellyfin LockData: the engine changes no field of the item on refresh
+}
+MetadataEditor = {
+  fields: MetadataField[],                 // what this item can edit on this engine (movie/show: all; season: title,
+                                           //   sortTitle, overview; episode: title, premiereDate, year, overview)
+  values: Partial<Record<MetadataField, string | number | string[] | null>>, // current values (premiereDate as ÅÅÅÅ-MM-DD)
+  lockedFields: MetadataField[],
+  lockAll: boolean | null,                 // null = the engine has no «lås alle» (builtin)
+  imageKinds: ("poster" | "backdrop" | "logo" | "thumb")[], // movie/show: poster, backdrop, logo; season: poster;
+                                           //   episode: thumb (the still). [] = images can't be changed (builtin)
+  ratingOptions: string[]                  // suggestions for officialRating (Jellyfin's parental ratings)
+}
+ImageCandidate = { url: string /* the provider's address – send it back to POST to choose it */,
+  thumbUrl: string /* /api/images/remote/… */, provider: string | null, width: number | null, height: number | null,
+  language: string | null /* null = textless */, rating: number | null, votes: number | null }
+```
+
+Locks: Skjold keeps every locked field (`jf_locks`) and writes it back after «Oppdater metadata» and «Fiks treff»; fields
+Jellyfin can lock itself (`Name`, `Overview`, `Genres`, `Tags`, `Studios`, `OfficialRating`) are also set in
+`LockedFields`. Images (Jellyfin engine, admin): choosing a candidate calls Jellyfin's `RemoteImages/Download`; uploads and
+typed addresses are sent to `POST /Items/{id}/Images/{type}` (base64). A new backdrop is moved first so it becomes the main
+one. Typed addresses must be `http(s)`, may not point to local/private networks (checked on every DNS lookup and redirect),
+must be an image and at most 20 MB. The response `url` carries `?v=<tag>` so clients don't show the cached old image.
+The builtin engine edits the same fields except `tags`, has no `lockAll` and answers 501 on the image routes.
 
 ## Playback
 
@@ -733,3 +808,56 @@ tilgjengelig for denne profilen" }`. Rating ages: A/G/TV-Y/TV-G = 0, TV-Y7 = 7, 
 and can't create requests. Jellyfin mode: the profile's hidden Jellyfin user gets `Policy.MaxParentalRating = <age>` and
 `BlockUnratedItems` (Movie, Trailer, Series, Other, ChannelContent, LiveTvProgram) on create/edit/switch and the kid's first request.
 
+
+## Se sammen (watch party)
+
+Rooms where everybody plays the same film or episode at the same time (`server/src/party/`, `server/src/routes/party.ts`). Signed-in
+users only. Rooms live in memory – they disappear when the server restarts. Every member streams with their own normal
+`POST /api/items/:id/playback` session and quality; only the **timeline** is shared. Codes are 8 characters from
+`ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no 0/O, 1/I/L); the server accepts lower case, spaces and `-`. The invitation link is
+`<web>/se-sammen/<code>`.
+
+```ts
+PartyRoom = { code, mode: "host" | "vote", hostId, you /* my user id */, isHost, canControl /* may play/pause/seek */, createdAt,
+  members: { id, name, avatarUrl, avatar, isHost, online }[],      // sorted by join time
+  item: PartyItem | null, started: boolean,
+  playback: { playing, position /* s */, at /* server ms */, rate, seq /* grows on every change */, by /* user id */,
+              action: "start" | "play" | "pause" | "seek" | "sync" | "item" | null },
+  suggestions: { item: PartyItem, by, votes: string[] /* user ids */, mine }[],   // most votes first
+  majority /* votes that start a suggestion */, serverTime /* ms */ }
+PartyItem = { id, type: "movie" | "episode", title, year, showId, showTitle, seasonNumber, episodeNumber, runtime, posterUrl, backdropUrl, thumbUrl }
+```
+Expected position now = `playing ? position + (serverNow − at) / 1000 × rate : position`, where `serverNow` = local time + (the
+largest recent `serverTime − Date.now()`). The web client seeks when it is more than 1.5 s off and nudges `playbackRate` to
+0.95 / 1.05 for smaller drift. The host re-anchors the timeline with `sync` when their own video drifts more than 1 s
+(buffering, slow start) or their play state differs.
+
+| Method | Path | Who | Body → response |
+|---|---|---|---|
+| GET | `/api/party` | user | `PartyRoom[]` – rooms I am in |
+| POST | `/api/party` | user | `{ mode?: "host" \| "vote", itemId? }` → `PartyRoom` (I am host). Max 3 rooms per host, 200 in all (`429`/`503`) |
+| GET | `/api/party/:code` | member | `PartyRoom` (`403` when not a member, `404` unknown code) |
+| POST | `/api/party/:code/join` | user | `PartyRoom`. `403` when I may not see the current item |
+| POST | `/api/party/:code/leave` | member | `{ ok }`. The host leaving hands the room to the member who joined first |
+| POST | `/api/party/:code/heartbeat` | member | `{ serverTime }` – keeps a client without the event stream in the room |
+| GET | `/api/party/:code/events?token=` | member | Server-Sent Events: `state` (PartyRoom) at once and on every change, `ping` `{ serverTime }` every 15 s, `closed` `{ reason }`, `removed` `{ reason }` |
+| POST | `/api/party/:code/item` | host | `{ itemId }` → `PartyRoom`: new title, not started, paused at 0 |
+| POST | `/api/party/:code/start` | host | `{ position? }` → playing from `position` (default the current one) |
+| POST | `/api/party/:code/playback` | host; anyone in a vote room (`sync`: host only) | `{ action: "play" \| "pause" \| "seek" \| "sync", position, playing? }` → `PartyRoom` |
+| POST | `/api/party/:code/host` | host | `{ userId }` → hand over the host role |
+| POST | `/api/party/:code/suggest` | member, vote room | `{ itemId }` → adds the suggestion and my vote |
+| POST | `/api/party/:code/vote` | member, vote room | `{ itemId \| null }` – one vote each (moves my vote / takes it back). A strict majority (and at least two people) picks and starts it |
+| DELETE | `/api/party/:code/suggestions/:itemId` | host or the suggester | → `PartyRoom` |
+| POST | `/api/party/:code/winner` | host | starts the suggestion with most votes |
+| POST | `/api/party/:code/end` | host | `{ ok }` – everybody gets `closed` |
+
+* **Access:** the item must be a film or an episode that **every member** may see (Jellyfin mode: fetched as each member's own
+  Jellyfin user, i.e. library access and parental rating; builtin: the database; kids profiles: `maxRating`). Otherwise `item` /
+  `suggest` / `winner` answer `409 { error: "<navn> har ikke tilgang til «…». Velg noe alle i rommet kan se." }`, `POST /api/party` with
+  `itemId` answers `404`, and joining a room that shows such an item answers `403`. Shows and seasons: the client picks the next episode.
+* **Cleanup** (every 15 s): a member without an open event stream and without requests for 45 s is removed; an empty room is closed
+  after 2 min; a room with no activity for 12 h (and nobody connected) is closed.
+* **Web:** `/se-sammen` (start a room or join with a code), `/se-sammen/:code` (the room; invitation links join directly), «Se sammen …»
+  in the card menu and «Start «Se sammen» med denne» in the detail page menu. The player follows the room (`/play/:id?party=<code>`) and
+  shows a «Se sammen» chip with the room, members and sync state. In a «Verten velger» room members can't pause or seek (the player
+  says so); in a «Alle stemmer» room anyone may. The tab stays in the room after the player is closed, until «Forlat rommet».

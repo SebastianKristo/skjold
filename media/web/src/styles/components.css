@@ -742,6 +742,9 @@ select.input option {
 .modal--lg {
   max-width: 760px;
 }
+.modal--xl {
+  max-width: 1080px;
+}
 .modal__header {
   display: flex;
   align-items: center;
@@ -751,6 +754,14 @@ select.input option {
 .modal__title {
   font-size: 20px;
   font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.modal__title-icon {
+  flex: none;
+  color: var(--accent);
 }
 .modal__body {
   padding: var(--s2) var(--s6) var(--s6);

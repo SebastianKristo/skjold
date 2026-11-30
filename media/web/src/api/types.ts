@@ -121,6 +121,8 @@ export interface ItemSummary {
   overview?: string | null;
   /** Short quality badges, e.g. ["4K", "HDR", "ATMOS"]. May be missing on older servers. */
   badges?: string[];
+  /** Film/serie uten treff (ingen TMDB/IMDb/TVDB-id) – kortet viser «UTEN TREFF». */
+  unmatched?: true;
   userData: UserData;
 }
 
@@ -213,6 +215,8 @@ export interface ItemDetail extends ItemSummary {
   segments: MediaSegment[];
   lockedFields: string[];
   trailerUrl: string | null;
+  /** Filen eller mappen på serveren (vises i «Rediger › Info»). */
+  path?: string | null;
 }
 
 export type HomeRowReason = 'because' | 'genre' | 'favorites' | 'toprated' | 'unwatched';
@@ -243,7 +247,7 @@ export interface Library {
   lastScanAt: string | null;
 }
 
-export type SortKey = 'title' | 'year' | 'added' | 'rating' | 'played' | 'random';
+export type SortKey = 'title' | 'year' | 'added' | 'rating' | 'played' | 'random' | 'premiere' | 'runtime';
 
 export interface ItemsQuery {
   libraryId?: string;
@@ -256,6 +260,42 @@ export interface ItemsQuery {
   favorite?: boolean;
   limit?: number;
   offset?: number;
+}
+
+export interface LetterIndex {
+  letter: string;
+  offset: number;
+  count: number;
+}
+
+export interface RecommendedRow {
+  key: string;
+  title: string;
+  /** Spørrestreng til Bibliotek-fanen, f.eks. «?tab=library&sort=added&order=desc». */
+  seeAll?: string;
+  items: ItemSummary[];
+}
+
+export interface CollectionSummary {
+  id: string;
+  kind: 'personal' | 'server';
+  name: string;
+  description: string | null;
+  count: number;
+  posterUrl: string | null;
+  posters: string[];
+  canEdit: boolean;
+  updatedAt: string | null;
+  contains?: boolean;
+}
+
+export interface CollectionDetail extends CollectionSummary {
+  items: ItemSummary[];
+}
+
+export interface CollectionsResponse {
+  collections: CollectionSummary[];
+  server: { supported: boolean; canEdit: boolean; reason?: string };
 }
 
 export interface ItemsResponse {
@@ -300,14 +340,65 @@ export interface IdentifyResult {
   type: string;
 }
 
+export type MetadataField =
+  | 'title'
+  | 'sortTitle'
+  | 'originalTitle'
+  | 'premiereDate'
+  | 'year'
+  | 'officialRating'
+  | 'rating'
+  | 'studios'
+  | 'tagline'
+  | 'overview'
+  | 'genres'
+  | 'tags';
+
 export interface MetadataPatch {
   title?: string;
-  sortTitle?: string;
+  sortTitle?: string | null;
+  originalTitle?: string | null;
   year?: number | null;
-  overview?: string;
-  tagline?: string;
+  /** ÅÅÅÅ-MM-DD */
+  premiereDate?: string | null;
+  overview?: string | null;
+  tagline?: string | null;
   genres?: string[];
-  officialRating?: string;
+  tags?: string[];
+  studios?: string[];
+  officialRating?: string | null;
+  /** 0–10 (fellesskapets vurdering, vises som 0–5 stjerner) */
+  rating?: number | null;
+  /** Lås feltene uten å endre dem. */
+  lock?: MetadataField[];
+  /** Lås opp (oppdateres igjen ved neste metadata-oppdatering). */
+  unlock?: MetadataField[];
+  /** Jellyfin: ingen felt overskrives ved oppdatering. */
+  lockAll?: boolean;
+}
+
+export type EditImageKind = 'poster' | 'backdrop' | 'logo' | 'thumb';
+
+/** GET /api/items/:id/metadata */
+export interface MetadataEditorInfo {
+  fields: MetadataField[];
+  values: Partial<Record<MetadataField, string | number | string[] | null>>;
+  lockedFields: string[];
+  /** null = motoren har ikke «lås alle» */
+  lockAll: boolean | null;
+  imageKinds: EditImageKind[];
+  ratingOptions: string[];
+}
+
+export interface ImageCandidate {
+  url: string;
+  thumbUrl: string;
+  provider: string | null;
+  width: number | null;
+  height: number | null;
+  language: string | null;
+  rating: number | null;
+  votes: number | null;
 }
 
 export interface DeviceProfile {

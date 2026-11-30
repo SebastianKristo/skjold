@@ -15,8 +15,12 @@ const { CALLBACK } = require('./cloud');
 const b64u = b => Buffer.from(b).toString('base64url');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const trim = u => String(u || '').replace(/\/+$/, '');
+// Hvor nettleseren sendes etter innloggingen: bare en sti her (ikke //annen.vert, /\annen.vert eller linjeskift).
+const trygTil = t => /^\/(?![/\\])[\w\-./?=&%#~+,:@!$]*$/.test(String(t || '')) ? String(t) : '/';
 
-module.exports = function skjoldLogin({ cfg, saveCfg, cloud, auth, log = () => {}, fetchImpl = fetch, membersTtlMs = 5 * 60000 }) {
+module.exports = skjoldLogin;
+module.exports.trygTil = trygTil;
+function skjoldLogin({ cfg, saveCfg, cloud, auth, log = () => {}, fetchImpl = fetch, membersTtlMs = 5 * 60000 }) {
   const flows = new Map();          // state → { verifier, redirect_uri, back, qr, k, at }
   let members = { t: 0, list: [] };
   let disco = { t: 0, issuer: '', d: null };
@@ -27,7 +31,8 @@ module.exports = function skjoldLogin({ cfg, saveCfg, cloud, auth, log = () => {
   function requestBase(req) {
     if (auth.viaTunnel(req) && cloud.publicUrl()) return cloud.publicUrl();
     const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (req.socket && req.socket.encrypted ? 'https' : 'http');
-    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    // Bare Host: X-Forwarded-Host kan settes av hvem som helst på nettet, og adressen meldes til Skjold Cloud.
+    const host = String(req.headers.host || '').trim();
     return /^[\w.\-:[\]]+$/.test(host) ? `${proto === 'https' ? 'https' : 'http'}://${host}` : '';
   }
 
@@ -85,7 +90,7 @@ module.exports = function skjoldLogin({ cfg, saveCfg, cloud, auth, log = () => {
         const state = b64u(crypto.randomBytes(18)), verifier = b64u(crypto.randomBytes(32));
         const til = url.searchParams.get('til') || '/';
         for (const [s, f] of flows) if (Date.now() - f.at > 15 * 60e3) flows.delete(s);
-        flows.set(state, { verifier, redirect_uri, back: /^\/(?!\/)/.test(til) ? til : '/', qr: qr || '', k, at: Date.now() });
+        flows.set(state, { verifier, redirect_uri, back: trygTil(til), qr: qr || '', k, at: Date.now() });
         const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri, scope: 'openid profile email', state,
           code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' });
         res.writeHead(302, { Location: d.authorization_endpoint + '?' + q, 'Cache-Control': 'no-store' });

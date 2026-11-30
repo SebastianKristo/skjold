@@ -1,39 +1,49 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/endpoints';
-import type { Genre, ItemSummary, ItemType, SortKey } from '../api/types';
-import { useAuth } from '../auth/AuthContext';
+import type { Genre, ItemSummary, LetterIndex, RecommendedRow, SortKey } from '../api/types';
 import { EmptyState, ErrorState, PageLoader, Spinner } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { Img } from '../components/Img';
 import { LibraryMenu } from '../components/LibraryMenu';
 import { MediaCard } from '../components/MediaCard';
 import { Menu } from '../components/Menu';
-import { PageHeader, posterVars, usePosterSize } from '../components/PageHeader';
+import { POSTER_MAX, POSTER_MIN, posterVars, usePosterSize } from '../components/PageHeader';
+import { usePlay } from '../components/PlayContext';
 import { useShellData } from '../components/ShellData';
 import { Shelf } from '../components/Shelf';
+import { useToast } from '../components/Toast';
 import { errorMessage, useDocumentTitle, useIntersection } from '../utils/hooks';
-import { recentlyAired } from './HomePage';
 import { readLocal, writeLocal } from '../utils/storage';
 import { getWebPrefs } from '../utils/webPrefs';
+import { Breadcrumb, CollectionsView } from './CollectionsPages';
+import '../styles/library.css';
 
 const PAGE = 60;
 
-const SORTS: { key: SortKey; label: string; order: 'asc' | 'desc' }[] = [
+const SORTS: { key: SortKey; label: string; order: 'asc' | 'desc'; hidden?: boolean }[] = [
   { key: 'title', label: 'Tittel', order: 'asc' },
-  { key: 'added', label: 'Dato lagt til', order: 'desc' },
-  { key: 'year', label: 'Utgivelsesår', order: 'desc' },
+  { key: 'added', label: 'Lagt til', order: 'desc' },
+  { key: 'premiere', label: 'Utgitt', order: 'desc' },
   { key: 'rating', label: 'Vurdering', order: 'desc' },
+  { key: 'runtime', label: 'Spilletid', order: 'desc' },
   { key: 'played', label: 'Sist sett', order: 'desc' },
   { key: 'random', label: 'Tilfeldig', order: 'asc' },
+  // eldre lenker (?sort=year)
+  { key: 'year', label: 'Utgivelsesår', order: 'desc', hidden: true },
 ];
 
-type Tab = 'recommended' | 'library' | 'categories';
+/** A–Å-skinnen: «#», A–Z, Æ Ø Å. */
+const RAIL = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), 'Æ', 'Ø', 'Å'];
+
+type Tab = 'recommended' | 'library' | 'collections' | 'categories';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'recommended', label: 'Anbefalt' },
   { id: 'library', label: 'Bibliotek' },
-  { id: 'categories', label: 'Kategorier' },
+  { id: 'collections', label: 'Samlinger' },
 ];
+/** Kategorier (sjangerflisene) nås fortsatt med ?tab=categories (sidemenyen › Sjangre). */
+const ALL_TABS: Tab[] = ['recommended', 'library', 'collections', 'categories'];
 const FILTER_KEYS = ['genre', 'sort', 'order', 'unplayed', 'favorite'];
 
 /** `/library/:id` */
@@ -42,27 +52,45 @@ export function LibraryRoute() {
   return <LibraryPage key={id} libraryId={id} />;
 }
 
-/** A single library (`libraryId`) or all libraries of a kind (`/movies`, `/shows`). */
+/** Filtrene i Bibliotek-fanen, lest fra adressen (også brukt av «Bland»). */
+function useLibraryFilters() {
+  const [params] = useSearchParams();
+  const sort = (params.get('sort') as SortKey | null) ?? 'title';
+  const sortDef = SORTS.find((s) => s.key === sort) ?? SORTS[0]!;
+  return {
+    genre: params.get('genre') ?? '',
+    sort: sortDef.key,
+    sortDef,
+    order: ((params.get('order') as 'asc' | 'desc' | null) ?? sortDef.order) as 'asc' | 'desc',
+    unplayed: params.get('unplayed') === '1',
+    favorite: params.get('favorite') === '1',
+  };
+}
+
+/** Et bibliotek (`libraryId`) eller alle av en type (`/movies`, `/shows`). Silo-oppsett: sti, «Bland» og faner øverst. */
 export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'movie' | 'show' }) {
-  const { system } = useAuth();
   const { libraries } = useShellData();
   const [params, setParams] = useSearchParams();
+  const { play } = usePlay();
+  const notify = useToast();
   const lib = libraryId ? libraries?.find((l) => l.id === libraryId) : undefined;
   const type: 'movie' | 'show' = lib ? (lib.type === 'movies' ? 'movie' : 'show') : kind ?? 'movie';
   const title = lib?.name ?? (libraryId ? '' : type === 'movie' ? 'Filmer' : 'Serier');
   useDocumentTitle(title || 'Bibliotek');
   const [size, setSize] = usePosterSize();
+  const filters = useLibraryFilters();
+  const [shuffling, setShuffling] = useState(false);
 
   const explicitTab = params.get('tab') as Tab | null;
   // Skjold Web › Generelt «Husk valgt fane»: reopen the tab last used for this library
   const tabKey = `skjold.libTab.${libraryId ?? kind ?? 'movie'}`;
   const remembered = getWebPrefs().rememberTab ? readLocal<Tab | null>(tabKey, null) : null;
   const tab: Tab =
-    explicitTab && TABS.some((t) => t.id === explicitTab)
+    explicitTab && ALL_TABS.includes(explicitTab)
       ? explicitTab
       : FILTER_KEYS.some((k) => params.has(k))
         ? 'library'
-        : remembered && TABS.some((t) => t.id === remembered)
+        : remembered && ALL_TABS.includes(remembered)
           ? remembered
           : 'recommended';
 
@@ -74,6 +102,21 @@ export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'm
     setParams(sp, { replace: true });
   };
 
+  /** «Bland»: en tilfeldig tittel fra det som vises (filtrene i Bibliotek-fanen gjelder). */
+  const shuffle = async () => {
+    setShuffling(true);
+    try {
+      const f = tab === 'library' ? filters : null;
+      const r = await api.items({ type, libraryId, genre: f?.genre || undefined, unplayed: f?.unplayed, favorite: f?.favorite, sort: 'random', limit: 1 });
+      if (r.items[0]) play(r.items[0]);
+      else notify('Fant ingenting å spille av', 'error');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setShuffling(false);
+    }
+  };
+
   if (libraryId && libraries && !lib) {
     return (
       <div className="page page--padded-top">
@@ -83,100 +126,60 @@ export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'm
   }
   if (libraryId && !lib) return <PageLoader />;
 
-  const sameType = libraries?.filter((l) => l.type === (type === 'movie' ? 'movies' : 'shows')).length ?? 0;
-
   return (
     <div className="library" style={posterVars(size)}>
-      <PageHeader
-        className="page"
-        title={title}
-        subtitle={lib ? system?.name || 'Skjold' : 'Alle biblioteker'}
-        menu={<LibraryMenu library={lib} />}
-        tabs={TABS}
-        tab={tab}
-        onTab={setTab}
-        size={size}
-        onSize={setSize}
-        onGrid={() => setTab('library')}
-        gridActive={tab === 'library'}
-        gridLabel="Vis hele biblioteket"
-      />
+      <header className="lib-head page">
+        <div className="lib-head__id">
+          <Breadcrumb parts={['Bibliotek', title]} />
+          <LibraryMenu library={lib} />
+        </div>
+        <div className="lib-head__tools">
+          <button className="lib-shuffle" onClick={() => void shuffle()} disabled={shuffling} data-nav>
+            {shuffling ? <Spinner size={16} /> : <Icon name="shuffle" size={17} strokeWidth={2} />}
+            Bland
+          </button>
+          <nav className="lib-tabs" role="tablist" aria-label="Visning">
+            {TABS.map((t) => (
+              <button key={t.id} role="tab" aria-selected={tab === t.id} className={`lib-tabs__tab ${tab === t.id ? 'is-active' : ''}`} onClick={() => setTab(t.id)} data-nav>
+                {t.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </header>
 
-      {tab === 'recommended' && <Recommended type={type} libraryId={libraryId} filterShows={sameType > 1} />}
-      {tab === 'library' && <LibraryGrid type={type} libraryId={libraryId} title={title} />}
+      {tab === 'recommended' && <Recommended type={type} libraryId={libraryId} />}
+      {tab === 'library' && <LibraryGrid type={type} libraryId={libraryId} title={title} size={size} onSize={setSize} />}
+      {tab === 'collections' && (
+        <div className="page">
+          <CollectionsView />
+        </div>
+      )}
       {tab === 'categories' && <Categories type={type} libraryId={libraryId} onPick={(g) => setParams({ tab: 'library', genre: g }, { replace: false })} />}
     </div>
   );
 }
 
-/* ───────────────────────────── Anbefalt */
+/* ───────────────────────────── Anbefalt (rader fra GET /api/recommended) */
 
-interface Row {
-  key: string;
-  title: string;
-  items: ItemSummary[];
-  seeAll?: string;
-}
-
-function Recommended({ type, libraryId, filterShows }: { type: 'movie' | 'show'; libraryId?: string; filterShows: boolean }) {
-  const [rows, setRows] = useState<Row[] | null>(null);
+function Recommended({ type, libraryId }: { type: 'movie' | 'show'; libraryId?: string }) {
+  const { pathname } = useLocation();
+  const [rows, setRows] = useState<RecommendedRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     const ctrl = new AbortController();
-    const q = { libraryId, type: type as ItemType, limit: 30 };
-    const base = `?tab=library`;
-    let showIds: Promise<Set<string> | undefined> | null = null;
-    const libraryShows = () =>
-      (showIds ??=
-        libraryId && filterShows ? api.items({ libraryId, type: 'show', limit: 500 }, ctrl.signal).then((r) => new Set(r.items.map((s) => s.id))) : Promise.resolve(undefined));
-
-    const continueRow = async (): Promise<ItemSummary[]> => {
-      if (type === 'movie') {
-        const res = await api.items({ ...q, sort: 'played', order: 'desc', limit: 60 }, ctrl.signal);
-        return res.items.filter((i) => i.userData.progress > 0.005 && !i.userData.played);
-      }
-      const home = await api.home();
-      const seen = new Set<string>();
-      let eps = [...home.continueWatching, ...home.nextUp].filter((i) => i.type === 'episode' && !seen.has(i.showId ?? i.id) && seen.add(i.showId ?? i.id));
-      const ids = await libraryShows();
-      if (ids) eps = eps.filter((e) => e.showId && ids.has(e.showId));
-      return eps;
-    };
-
-    const genreRows = async (): Promise<Row[]> => {
-      const genres = await api.genres(type, libraryId);
-      const top = [...genres].sort((a, b) => b.count - a.count).filter((g) => g.count >= 2).slice(0, 4);
-      const res = await Promise.all(top.map((g) => api.items({ ...q, genre: g.name, sort: 'random' }, ctrl.signal)));
-      return top.map((g, i) => ({ key: `genre-${g.name}`, title: g.name, items: res[i].items, seeAll: `${base}&genre=${encodeURIComponent(g.name)}` }));
-    };
-
-    const defs: { key: string; title: string; load: () => Promise<ItemSummary[]>; seeAll?: string }[] = [
-      { key: 'continue', title: 'Fortsett å se', load: continueRow },
-      ...(type === 'show' ? [{ key: 'aired', title: 'Nylig sendte episoder', load: async () => recentlyAired(ctrl.signal, await libraryShows()) }] : []),
-      { key: 'recent', title: 'Nylig lagt til', load: async () => (await api.items({ ...q, sort: 'added', order: 'desc' }, ctrl.signal)).items, seeAll: `${base}&sort=added` },
-      {
-        key: 'top',
-        title: 'Høyest vurdert',
-        load: async () => (await api.items({ ...q, sort: 'rating', order: 'desc' }, ctrl.signal)).items.filter((i) => (i.rating ?? 0) > 0),
-        seeAll: `${base}&sort=rating`,
-      },
-    ];
-
     setRows(null);
     setError(null);
-    Promise.allSettled([Promise.all(defs.map((d) => d.load().catch(() => [] as ItemSummary[]))), genreRows()]).then(([fixed, genres]) => {
-      if (ctrl.signal.aborted) return;
-      const out: Row[] = [];
-      if (fixed.status === 'fulfilled') fixed.value.forEach((items, i) => items.length && out.push({ ...defs[i], items }));
-      if (genres.status === 'fulfilled') out.push(...genres.value.filter((r) => r.items.length));
-      if (!out.length && fixed.status === 'rejected') setError(errorMessage(fixed.reason));
-      setRows(out);
-    });
+    api
+      .recommended(type, libraryId, ctrl.signal)
+      .then((r) => !ctrl.signal.aborted && setRows(r.rows))
+      .catch((e) => !ctrl.signal.aborted && setError(errorMessage(e)));
     return () => ctrl.abort();
-  }, [type, libraryId, filterShows]);
+  }, [type, libraryId, tick]);
 
-  if (error) return <div className="page"><ErrorState error={error} /></div>;
+  if (error) return <div className="page"><ErrorState error={error} onRetry={() => setTick((t) => t + 1)} /></div>;
   if (!rows) return <PageLoader />;
   if (!rows.length)
     return (
@@ -188,9 +191,19 @@ function Recommended({ type, libraryId, filterShows }: { type: 'movie' | 'show';
     );
 
   return (
-    <div className="shelves">
+    <div className="shelves lib-rec">
       {rows.map((row) => (
-        <Shelf key={row.key} title={row.title} seeAll={row.seeAll}>
+        <Shelf
+          key={row.key}
+          title={row.title}
+          extra={
+            row.seeAll ? (
+              <Link to={`${pathname}${row.seeAll}`} className="lib-explore" data-nav>
+                Utforsk alle
+              </Link>
+            ) : undefined
+          }
+        >
           {row.items.map((it) => (
             <MediaCard key={it.id} item={it} />
           ))}
@@ -200,41 +213,45 @@ function Recommended({ type, libraryId, filterShows }: { type: 'movie' | 'show';
   );
 }
 
-/* ───────────────────────────── Bibliotek (grid with filter/sort bar) */
+/* ───────────────────────────── Bibliotek (sortering, Filtre, rutenett og A–Å-skinne) */
 
-function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libraryId?: string; title: string }) {
+function LibraryGrid({ type, libraryId, title, size, onSize }: { type: 'movie' | 'show'; libraryId?: string; title: string; size: number; onSize: (n: number) => void }) {
   const [params, setParams] = useSearchParams();
-  const genre = params.get('genre') ?? '';
-  const sort = (params.get('sort') as SortKey | null) ?? 'title';
-  const sortDef = SORTS.find((s) => s.key === sort) ?? SORTS[0];
-  const order = (params.get('order') as 'asc' | 'desc' | null) ?? sortDef.order;
-  const unplayed = params.get('unplayed') === '1';
-  const favorite = params.get('favorite') === '1';
+  const { genre, sort, sortDef, order, unplayed, favorite } = useLibraryFilters();
 
   const [genres, setGenres] = useState<Genre[]>([]);
   const [items, setItems] = useState<ItemSummary[]>([]);
+  const itemsRef = useRef<ItemSummary[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
+  const [letters, setLetters] = useState<LetterIndex[] | null>(null);
+  const [activeLetter, setActiveLetter] = useState<string | null>(null);
   const reqId = useRef(0);
+  const grid = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api.genres(type, libraryId).then(setGenres).catch(() => setGenres([]));
   }, [type, libraryId]);
 
+  /** Henter `limit` titler fra `offset`; svarer med hvor mange som er lastet (eller null når en nyere forespørsel tok over). */
   const load = useCallback(
-    async (offset: number) => {
+    async (offset: number, limit = PAGE): Promise<number | null> => {
       const id = ++reqId.current;
       setLoading(true);
       setError(null);
       try {
-        const res = await api.items({ type, genre: genre || undefined, sort, order, unplayed, favorite, libraryId, limit: PAGE, offset });
-        if (id !== reqId.current) return;
-        setItems((prev) => (offset === 0 ? res.items : [...prev, ...res.items]));
+        const res = await api.items({ type, genre: genre || undefined, sort, order, unplayed, favorite, libraryId, limit, offset });
+        if (id !== reqId.current) return null;
+        itemsRef.current = offset === 0 ? res.items : [...itemsRef.current.slice(0, offset), ...res.items];
+        setItems(itemsRef.current);
         setTotal(res.total);
+        return itemsRef.current.length;
       } catch (e) {
-        if (id !== reqId.current) return;
+        if (id !== reqId.current) return null;
         setError(errorMessage(e));
+        return null;
       } finally {
         if (id === reqId.current) setLoading(false);
       }
@@ -243,15 +260,51 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
   );
 
   useEffect(() => {
+    itemsRef.current = [];
     setItems([]);
     setTotal(null);
+    setActiveLetter(null);
     void load(0);
   }, [load]);
+
+  // A–Å-skinnen gjelder bare når listen er sortert på tittel
+  useEffect(() => {
+    setLetters(null);
+    if (sort !== 'title') return;
+    const ctrl = new AbortController();
+    api
+      .letters({ type, genre: genre || undefined, order, unplayed, favorite, libraryId }, ctrl.signal)
+      .then((r) => !ctrl.signal.aborted && setLetters(r.letters))
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, [sort, type, genre, order, unplayed, favorite, libraryId]);
 
   const hasMore = total != null && items.length < total;
   const sentinel = useIntersection(() => {
     if (!loading && hasMore && !error) void load(items.length);
   }, hasMore && !loading);
+
+  const byLetter = useMemo(() => new Map((letters ?? []).map((l) => [l.letter, l])), [letters]);
+
+  const jump = async (letter: string) => {
+    const hit = byLetter.get(letter);
+    if (!hit) return;
+    setActiveLetter(letter);
+    // last inn sidene frem til bokstaven først (uendelig rulling)
+    let have = itemsRef.current.length;
+    while (have <= hit.offset && total != null && have < total) {
+      const n = await load(have, Math.min(500, hit.offset - have + PAGE));
+      if (n == null || n === have) return;
+      have = n;
+    }
+    requestAnimationFrame(() => {
+      const el = grid.current?.children[hit.offset] as HTMLElement | undefined;
+      if (!el) return;
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+      el.querySelector<HTMLElement>('[data-nav]')?.focus({ preventScroll: true });
+    });
+  };
 
   const update = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
@@ -263,99 +316,151 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
     setParams(next, { replace: true });
   };
 
-  const filterLabel = unplayed ? 'Usett' : favorite ? 'Favoritter' : 'Alle';
+  const activeFilters = (genre ? 1 : 0) + (unplayed || favorite ? 1 : 0);
 
   return (
     <div className="page lib-grid">
-      <div className="lib-toolbar" role="toolbar" aria-label="Filtre og sortering">
+      <div className="lib-controls" role="toolbar" aria-label="Sortering og filtre">
         <Menu
-          label="Filter"
+          label="Sorter etter"
           align="left"
           tooltip={false}
-          buttonClassName="dropdown"
+          buttonClassName="lib-select"
           trigger={
             <>
-              {filterLabel}
-              <Icon name="caretDown" size={16} />
+              <span className="lib-select__label">Sorter</span>
+              {sortDef.label}
+              <Icon name="caretDown" size={14} />
             </>
           }
-          items={[
-            { label: 'Alle', checked: !unplayed && !favorite, onSelect: () => update({ unplayed: null, favorite: null }) },
-            { label: 'Usett', checked: unplayed, onSelect: () => update({ unplayed: '1', favorite: null }) },
-            { label: 'Favoritter', checked: favorite, onSelect: () => update({ favorite: '1', unplayed: null }) },
-          ]}
+          items={SORTS.filter((s) => !s.hidden || s.key === sort).map((s) => ({
+            label: s.label,
+            checked: s.key === sort,
+            onSelect: () => update({ sort: s.key === 'title' ? null : s.key, order: null }),
+          }))}
         />
-        {genres.length > 0 && (
+        {sort !== 'random' && (
           <Menu
-            label="Sjanger"
+            label="Rekkefølge"
             align="left"
             tooltip={false}
-            buttonClassName={`dropdown ${genre ? 'is-set' : ''}`}
+            buttonClassName="lib-select"
             trigger={
               <>
-                {genre || 'Alle sjangre'}
-                <Icon name="caretDown" size={16} />
+                {order === 'asc' ? 'Stigende' : 'Synkende'}
+                <Icon name="caretDown" size={14} />
               </>
             }
             items={[
-              { label: 'Alle sjangre', checked: !genre, onSelect: () => update({ genre: null }) },
-              ...genres.map((g) => ({ label: `${g.name} (${g.count})`, checked: genre === g.name, onSelect: () => update({ genre: g.name }) })),
+              { label: 'Stigende', checked: order === 'asc', onSelect: () => update({ order: sortDef.order === 'asc' ? null : 'asc' }) },
+              { label: 'Synkende', checked: order === 'desc', onSelect: () => update({ order: sortDef.order === 'desc' ? null : 'desc' }) },
             ]}
           />
         )}
-        <Menu
-          label="Sorter"
-          align="left"
-          tooltip={false}
-          buttonClassName="dropdown"
-          trigger={
-            <>
-              Etter {sortDef.label.toLowerCase()}
-              <Icon name="caretDown" size={16} />
-            </>
-          }
-          items={SORTS.map((s) => ({ label: s.label, checked: s.key === sort, onSelect: () => update({ sort: s.key === 'title' ? null : s.key, order: null }) }))}
-        />
-        {sort !== 'random' && (
-          <button
-            className="phead__icon"
-            onClick={() => update({ order: order === 'asc' ? 'desc' : 'asc' })}
-            aria-label={order === 'asc' ? 'Stigende rekkefølge' : 'Synkende rekkefølge'}
-            title={order === 'asc' ? 'Stigende' : 'Synkende'}
-            data-nav
-          >
-            <Icon name="sort" size={18} style={{ transform: order === 'asc' ? undefined : 'scaleY(-1)' }} />
-          </button>
-        )}
-        {(genre || unplayed || favorite) && (
+        <button className={`lib-select ${showFilters || activeFilters ? 'is-on' : ''}`} onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} aria-controls="lib-filters" data-nav>
+          <Icon name="sliders" size={16} />
+          Filtre
+          {activeFilters > 0 && <span className="lib-select__badge">{activeFilters}</span>}
+        </button>
+        {activeFilters > 0 && (
           <button className="lib-toolbar__clear" onClick={() => update({ genre: null, unplayed: null, favorite: null })} data-nav>
             Nullstill
           </button>
         )}
+        <span className="lib-controls__spacer" />
         {total != null && <span className="lib-toolbar__count">{total.toLocaleString('nb-NO')}</span>}
+        <label className="size-slider" title="Plakatstørrelse">
+          <span className="sr-only">Plakatstørrelse</span>
+          <input
+            type="range"
+            min={POSTER_MIN}
+            max={POSTER_MAX}
+            step={2}
+            value={size}
+            style={{ '--fill': `${((size - POSTER_MIN) / (POSTER_MAX - POSTER_MIN)) * 100}%` } as CSSProperties}
+            onChange={(e) => onSize(Number(e.target.value))}
+          />
+        </label>
       </div>
 
-      {items.length === 0 && loading && <PageLoader />}
-      {items.length === 0 && error && <ErrorState error={error} onRetry={() => load(0)} />}
-      {items.length === 0 && !loading && !error && total === 0 && (
-        <EmptyState icon={type === 'movie' ? 'film' : 'tv'} title="Ingen treff">
-          {genre || unplayed || favorite ? 'Prøv å fjerne noen filtre.' : `Ingen titler i ${title || 'biblioteket'} ennå.`}
-        </EmptyState>
-      )}
-
-      {items.length > 0 && (
-        <div className="poster-grid">
-          {items.map((it) => (
-            <MediaCard key={it.id} item={it} />
-          ))}
+      {showFilters && (
+        <div id="lib-filters" className="lib-filters" data-nav-scope>
+          <div className="lib-filters__group">
+            <span className="lib-filters__label">Vis</span>
+            <div className="chips chips--wrap">
+              <button className={`chip chip--sm ${!unplayed && !favorite ? 'is-active' : ''}`} onClick={() => update({ unplayed: null, favorite: null })} data-nav>
+                Alle
+              </button>
+              <button className={`chip chip--sm ${unplayed ? 'is-active' : ''}`} onClick={() => update({ unplayed: unplayed ? null : '1', favorite: null })} data-nav>
+                Usett
+              </button>
+              <button className={`chip chip--sm ${favorite ? 'is-active' : ''}`} onClick={() => update({ favorite: favorite ? null : '1', unplayed: null })} data-nav>
+                Favoritter
+              </button>
+            </div>
+          </div>
+          {genres.length > 0 && (
+            <div className="lib-filters__group">
+              <span className="lib-filters__label">Sjanger</span>
+              <div className="chips chips--wrap">
+                <button className={`chip chip--sm ${!genre ? 'is-active' : ''}`} onClick={() => update({ genre: null })} data-nav>
+                  Alle
+                </button>
+                {genres.map((g) => (
+                  <button key={g.name} className={`chip chip--sm ${genre === g.name ? 'is-active' : ''}`} onClick={() => update({ genre: genre === g.name ? null : g.name })} data-nav>
+                    {g.name} <span className="chip__count">{g.count}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
-      <div ref={sentinel} className="grid-sentinel">
-        {loading && items.length > 0 && <Spinner />}
-        {error && items.length > 0 && (
-          <button className="btn btn--secondary" onClick={() => load(items.length)}>
-            Last flere
-          </button>
+
+      <div className={`lib-body ${letters ? 'has-rail' : ''}`}>
+        <div className="lib-body__main">
+          {items.length === 0 && loading && <PageLoader />}
+          {items.length === 0 && error && <ErrorState error={error} onRetry={() => load(0)} />}
+          {items.length === 0 && !loading && !error && total === 0 && (
+            <EmptyState icon={type === 'movie' ? 'film' : 'tv'} title="Ingen treff">
+              {activeFilters ? 'Prøv å fjerne noen filtre.' : `Ingen titler i ${title || 'biblioteket'} ennå.`}
+            </EmptyState>
+          )}
+
+          {items.length > 0 && (
+            <div className="poster-grid" ref={grid}>
+              {items.map((it) => (
+                <MediaCard key={it.id} item={it} />
+              ))}
+            </div>
+          )}
+          <div ref={sentinel} className="grid-sentinel">
+            {loading && items.length > 0 && <Spinner />}
+            {error && items.length > 0 && (
+              <button className="btn btn--secondary" onClick={() => load(items.length)}>
+                Last flere
+              </button>
+            )}
+          </div>
+        </div>
+        {letters && (
+          <nav className="az-rail" aria-label="Hopp til bokstav">
+            {RAIL.map((l) => {
+              const hit = byLetter.get(l);
+              return (
+                <button
+                  key={l}
+                  className={`az-rail__letter ${activeLetter === l ? 'is-active' : ''}`}
+                  disabled={!hit}
+                  onClick={() => void jump(l)}
+                  aria-label={hit ? `${l === '#' ? 'Tall og tegn' : l}: ${hit.count} ${hit.count === 1 ? 'tittel' : 'titler'}` : `${l}: ingen titler`}
+                  data-nav
+                >
+                  {l}
+                </button>
+              );
+            })}
+          </nav>
         )}
       </div>
     </div>

@@ -19,6 +19,7 @@ import { managed, bootstrapManaged, waitForJellyfin, MANAGED_URL, MANAGED_BIN } 
 import { pruneUsers } from './jellyfin/users.js';
 import { itemById } from './jellyfin/items.js';
 import { registerBrowse } from './jellyfin/browse.js';
+import { registerEditor } from './jellyfin/editor.js';
 import { registerPlayback } from './jellyfin/playback.js';
 import { registerSubtitles } from './jellyfin/subtitles.js';
 import { registerDownloads, resumeEngineDownloads } from './jellyfin/downloads.js';
@@ -198,6 +199,7 @@ export async function installEngine(app: FastifyInstance) {
   log = app.log;
   installInterceptor(app);
   registerBrowse();
+  registerEditor();
   registerSubtitles();
   registerDownloads();
   registerAdmin();

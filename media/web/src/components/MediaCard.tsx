@@ -13,7 +13,9 @@ import { mediaUrl } from '../api/client';
 import { playableItems, queueAdd, queueNext, setQueue, shuffled, clearQueue, useQueue } from '../player/queue';
 import { playHref, usePlay } from './PlayContext';
 import { useSelection } from './Selection';
+import { openCollectionPicker } from './CollectionPicker';
 import { useToast } from './Toast';
+import { useStartParty } from '../party/start';
 
 type Variant = 'poster' | 'thumb';
 
@@ -124,6 +126,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
   const isMedia = item.type === 'movie' || item.type === 'episode';
   const canDelete = useDeleteAllowed(isAdmin);
   const queue = useQueue();
+  const startParty = useStartParty();
   const what = item.type === 'show' ? 'Serien' : item.type === 'season' ? 'Sesongen' : item.type === 'episode' ? 'Episoden' : 'Filmen';
 
   /** «Spill alle» / «Bland»: spill den første, resten blir køen. */
@@ -226,6 +229,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
     { label: 'Spill neste', icon: 'queueNext', onSelect: () => void enqueue(true) },
     { label: 'Legg til i kø', icon: 'queueAdd', onSelect: () => void enqueue(false) },
     { label: `Tøm køen (${queue.length})`, icon: 'close', onSelect: () => (clearQueue(), notify('Køen er tømt', 'info')), hidden: queue.length === 0 },
+    { label: 'Se sammen …', icon: 'users', onSelect: () => void startParty({ item }) },
     'separator',
     { label: ud.played ? 'Merk som usett' : 'Merk som sett', icon: 'checkCircle', onSelect: togglePlayed, hidden: isGroup },
     // Serier og sesonger kan være delvis sett: begge valgene, som i Plex
@@ -233,6 +237,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
     { label: 'Merk som usett', icon: 'circle', onSelect: () => void markAll(false), hidden: !isGroup },
     { label: 'Fjern fra Fortsett å se', icon: 'close', onSelect: () => void hideResume(), hidden: !isMedia || ud.played || (ud.position ?? 0) < 30 },
     { label: ud.favorite ? 'Fjern fra favoritter' : 'Legg til i favoritter', icon: 'bookmark', onSelect: toggleFav },
+    { label: 'Legg til i samling …', icon: 'stack', onSelect: () => openCollectionPicker(playable) },
     { label: 'Last ned', icon: 'download', onSelect: () => navigate(withAction('download')), hidden: item.type === 'show' },
     { label: 'Lagre fil', icon: 'downloadCloud', onSelect: saveFile, hidden: !isMedia },
     { label: 'Del …', icon: 'share', onSelect: () => void share() },
@@ -275,7 +280,11 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
           }}
         >
           <Img src={img} title={text.title} width={variant === 'poster' ? 342 : 560} />
-          {badges.length > 0 && (
+          {item.unmatched ? (
+            <div className="card__quality" aria-hidden>
+              <span className="qbadge qbadge--unmatched">Uten treff</span>
+            </div>
+          ) : badges.length > 0 && (
             <div className="card__quality" aria-hidden>
               {badges.map((b) => (
                 <span key={b} className="qbadge">

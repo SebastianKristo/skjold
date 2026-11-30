@@ -13,8 +13,13 @@ import type {
   ItemSummary,
   ItemsQuery,
   ItemsResponse,
+  LetterIndex,
+  RecommendedRow,
   Library,
   MediaSegment,
+  EditImageKind,
+  ImageCandidate,
+  MetadataEditorInfo,
   MetadataPatch,
   PersonDetail,
   PlaybackInfo,
@@ -74,6 +79,15 @@ export const api = {
         offset: q.offset,
       },
     }),
+  /** A–Å-skinnen: første plass per bokstav i listen sortert på tittel (samme filtre som items()). */
+  letters: (q: ItemsQuery, signal?: AbortSignal) =>
+    request<{ total: number; letters: LetterIndex[] }>('/api/items/letters', {
+      signal,
+      query: { libraryId: q.libraryId, type: q.type, genre: q.genre, order: q.order, unplayed: q.unplayed, favorite: q.favorite },
+    }),
+  /** Radene i «Anbefalt»-fanen på biblioteksidene. */
+  recommended: (type: 'movie' | 'show', libraryId?: string, signal?: AbortSignal) =>
+    request<{ rows: RecommendedRow[] }>('/api/recommended', { query: { type, libraryId }, signal }),
   item: (itemId: string, signal?: AbortSignal) => request<ItemDetail>(`/api/items/${id(itemId)}`, { signal }),
   children: (itemId: string, signal?: AbortSignal) =>
     request<ItemSummary[]>(`/api/items/${id(itemId)}/children`, { signal }),
@@ -104,6 +118,13 @@ export const api = {
     request<ItemDetail>(`/api/items/${id(itemId)}`, { method: 'PATCH', body }),
   unlock: (itemId: string, fields: string[]) =>
     request<unknown>(`/api/items/${id(itemId)}/unlock`, { method: 'POST', body: { fields } }),
+  metadataEditor: (itemId: string, signal?: AbortSignal) => request<MetadataEditorInfo>(`/api/items/${id(itemId)}/metadata`, { signal }),
+  imageCandidates: (itemId: string, kind: EditImageKind, signal?: AbortSignal) =>
+    request<{ providers: string[]; candidates: ImageCandidate[] }>(`/api/items/${id(itemId)}/images/${kind}/candidates`, { signal }),
+  setImageFromUrl: (itemId: string, kind: EditImageKind, url: string) =>
+    request<{ kind: EditImageKind; url: string | null }>(`/api/items/${id(itemId)}/images/${kind}`, { method: 'POST', body: { url } }),
+  uploadImage: (itemId: string, kind: EditImageKind, file: Blob) =>
+    request<{ kind: EditImageKind; url: string | null }>(`/api/items/${id(itemId)}/images/${kind}`, { method: 'PUT', body: file }),
 
   // Segments
   segments: (itemId: string) => request<MediaSegment[]>(`/api/items/${id(itemId)}/segments`),
