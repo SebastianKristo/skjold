@@ -1,4 +1,4 @@
-# Skjold Drive – arkitektur og API-kontrakt (v1, v1.1, v1.2 og v1.3)
+# Skjold Drive – arkitektur og API-kontrakt (v1, v1.1, v1.2, v1.3 og ekstern disk)
 
 Skjold Drive er filtjenesten i Skjold-familien, et selvhostet alternativ til Google Drive: mapper og filer, opplasting,
 forhåndsvisning, deling med lenke og med andre Skjold-brukere, versjoner, papirkurv, søk, nylige og stjernemerkede,
@@ -19,6 +19,7 @@ av lagdelte ark/mappe. Kildene i `drive/merke/` (SVG + PNG 96/128/512/1024).
 | `drive/app` | Appen for iPhone, iPad og Android | Expo (React Native), TypeScript, expo-router | – |
 | `drive/desktop` | Synkprogrammet for Mac og Windows (menylinje/systemstatusfelt, «Skjold Drive»-mappe) | Tauri 2 (Rust) + liten web-UI | – |
 | `drive/merke` | Logoen | SVG/PNG | – |
+| `drive/lager` | Skjold Drive Lager: en mappe på en annen maskin (f.eks. TrueNAS) som disk i Drive. Se «Ekstern disk» | Node 22, uten avhengigheter | ingen (kobler seg ut) |
 
 ## Lagring (viktig for Skjold Backup)
 
@@ -574,3 +575,128 @@ WOPI (`/wopi/files/:id?access_token=`)
 - Låsene varer 30 min (tabellen `kontor_locks`). PutFile: annen lås → 409 med `X-WOPI-Lock`; lås-hode uten lås → 409;
   `X-COOL-WOPI-Timestamp` som ikke stemmer med `LastModifiedTime` → 409 `{COOLStatusCode: 1010}`.
 - Hver lagring blir en versjon (samme regler som opplasting). Enheten i konfliktkopier er «Skjold Kontor».
+
+## Ekstern disk (Skjold Drive Lager)
+
+En bruker kan koble en disk på sin egen maskin til Drive, f.eks. et datasett på TrueNAS hjemme bak NAT. Disken vises som
+en egen rot i *brukerens* Drive («PC-disk (TrueNAS)» under «Disker» i sidestolpen og øverst i Min Drive i appen).
+Filene blir på disken. Drive leser og skriver gjennom appen **Skjold Drive Lager** (`drive/lager`, image
+`ghcr.io/sebastiankristo/skjold/drive-lager`). Oppskriften for TrueNAS står i [`drive/lager/README.md`](../lager/README.md).
+
+### Valgene, og hvorfor
+
+- **Lager kobler seg ut til Drive** (lang spørring over HTTPS), i stedet for en tunnel eller en åpen port på TrueNAS.
+  Medlemmet trenger verken portviderekobling, Tailscale eller en Skjold-adresse for Lager. TrueNAS har ingenting som
+  lytter, så det finnes ingenting å angripe fra internett. Drive er allerede tilgjengelig (Skjold-adressen), og alle
+  klientene (web, appen, Skjold Backup) snakker bare med Drive.
+- **Lang spørring over vanlig HTTP**, ikke WebSocket: ingen avhengigheter på noen av sidene, virker gjennom
+  Cloudflare-tunnelen og alle proxyer, og hver filoverføring er en egen strøm (ingen multipleksing å lage). Store filer
+  leses i biter (`LAGER_BIT`, 16 MB) så hver forespørsel holder seg under Cloudflares grense på 100 MB.
+- **Egen JSON- og strøm-protokoll**, ikke WebDAV: Drive trenger bare ti enkle operasjoner, og WebDAV mot en klient som
+  ikke kan nås utenfra måtte uansett pakkes inn.
+- **Kobling med kode fra brukerens egen Drive** (som «Koble til en enhet»), ikke tjenestetoken: medlemmets Skjold-konto
+  er en annen enn eierens, og tjenestetoken gjelder bare servere på samme konto. Koden lages i en innlogget økt, så
+  disken blir bundet til akkurat den brukeren (som har logget inn med Skjold). Skjold Cloud trengte ingen endring.
+
+### Tilgang
+
+- Koden (`ABCD-EFGH`, 8 tegn fra 32, sha256 i `disk_codes`) gjelder i 10 minutter og kan brukes én gang. Mer enn 20 feil
+  fra samme adresse på 10 minutter gir 429.
+- Lager får en nøkkel `lgr_…` (32 tilfeldige byte; bare sha256 i `disks.token_hash`). Den virker bare på `/api/lager/*`
+  for den ene disken. Den gir ikke innlogging i Drive (onRequest-kroken ser ikke på `/api/lager/*`, og nøkkelen er ingen økt).
+- Disken tilhører brukeren som laget koden. Alle `/api/disks/:id/*` gir 404 for andre (også administratoren).
+- Lager kommer aldri utenfor rotmappa: `..` og navn med `\` eller NUL avvises, alt sjekkes med `realpath`, symbolske
+  lenker ut av mappa følges ikke, og `.skjold-*` (Lagers egne mapper) kan ikke nås fra Drive. `LESEBESKYTTET=true` gir
+  403 på alle skriveoperasjoner.
+- Eieren av Drive-serveren kan i prinsippet se det som går gjennom serveren (som med alle filer i Drive). Det står i
+  dialogen for backup, der det betyr mest.
+
+### Datamodell (migrering 4)
+
+- `disks` (id, user_id, name, token_hash, host, version, read_only, total_bytes, free_bytes, backup 0|1, backup_at,
+  created_at, last_seen_at).
+- `disk_codes` (code_hash, user_id, name, expires_at).
+- Miniatyrer i `/data/cache/disker/<disk>/` (som de andre miniatyrene, ikke med i backup).
+
+### API for brukeren (innlogget)
+
+- `GET /api/disks` → `{enabled, disks: Disk[]}`. `Disk = {id, name, online, host, version, read_only, total_bytes,
+  free_bytes, backup, backup_at, created_at, last_seen_at, root_id}`. `online`: Lager har spurt de siste
+  `1,5 × LAGER_POLL_MS + 5 s`, eller venter nå. `enabled: false` når `EKSTERNE_DISKER=false`.
+- `POST /api/disks/pair {name}` → `{code, expires_at, drive_url}`. `drive_url` er adressen Lager skal bruke
+  (Skjold-adressen eller `PUBLIC_URL`, ellers adressen i forespørselen).
+- `PATCH /api/disks/:id {name?, backup?}` → `Disk`. `DELETE /api/disks/:id` kobler fra (Lager får 401 og glemmer nøkkelen).
+- `GET /api/disks/:id/files?path=&sort=&order=` → `{disk, folder: Entry, entries: Entry[]}`.
+- `GET /api/disks/:id/info?path=` → `Entry`. `GET /api/disks/:id/download?path=&inline=1` (Range, ETag).
+  `GET /api/disks/:id/thumb?path=&size=256|1024` (bilder opptil 40 MB; hele bildet leses én gang og miniatyren lagres).
+- `PUT /api/disks/:id/upload?path=&mtime=&conflict=rename` (rå body) → `Entry`. I biter: `offset=&total=` → `{offset,
+  size, done: false}` til siste bit, som gir `Entry`. Feil `offset` gir 409 `{offset}` (fortsett derfra).
+- `POST /api/disks/:id/folder {path}`, `POST /api/disks/:id/move {from, to | name, overwrite?}`,
+  `DELETE /api/disks/:id/files?path=` (til `.skjold-papirkurv` på disken, tømmes etter `PAPIRKURV_DAGER`).
+- `GET /api/disks/:id/search?q=&path=` → `{entries, truncated}`. Lager går gjennom treet (høyst 200 treff, 50 000
+  oppføringer eller 10 s). Disken er ikke med i `/api/search` (det ville gjort alle søk trege når disken er langt unna).
+- `POST /api/disks/:id/copy-to-drive {path, parent_id?}` → `Entry` i Min Drive (teller i kvoten). Slik deler man en fil
+  fra disken: delelenker og deling med andre gjelder filer i Drive, ikke på disken.
+- Disken frakoblet: 503 `{error: "Disken er ikke tilkoblet", offline: true}`. Resten av Drive virker som vanlig.
+- Kvote: disken teller ikke i `used_bytes` eller kvoten.
+
+`Entry` for en fil på disken har `id = "disk:<disk-id>:<sti>"`, `parent_id` på samme form, `disk_id`, `starred: false`,
+`shared: false`. Den id-en virker også i `GET /api/files/info` (med `ancestors` og `disk`), `GET /api/files/download` og
+`GET /api/thumb`, så forhåndsvisningen i web og appen virker uten endringer.
+
+### Protokollen mellom Drive og Lager
+
+Alt starter hos Lager. `Authorization: Bearer lgr_…` på alt unntatt koblingen.
+
+1. `POST /api/lager/pair {code, name?, host, version}` → `{disk_id, token, name, user: {name}}`. 404 ved feil kode.
+2. `POST /api/lager/poll {version, host, read_only, total_bytes, free_bytes}` → `{jobs: Jobb[]}`. Svarer straks når noe
+   venter, ellers etter `LAGER_POLL_MS` (standard 25 s, høyst 90 s) med `[]`. 401: disken er koblet fra.
+   `Jobb = {id, op, path?, to?, offset?, length?, total?, mtime?, conflict?, overwrite?, q?, after?, limit?}`, med
+   `op` = `stat | list | read | write | mkdir | move | delete | search | tree | info`.
+3. `write`: Lager henter innholdet med `GET /api/lager/jobs/:id/body`.
+4. Svaret: `POST /api/lager/jobs/:id` med `X-Lager-Status: <http-status>` og enten `Content-Type: application/json`
+   (resultatet, eller `{error, …}`) eller `application/octet-stream` (innholdet ved `read`, med `X-Lager-Size`). Drive svarer
+   Lager når mottakeren har lest hele strømmen. 410: oppgaven er borte (tidsavbrudd eller avbrutt).
+5. Lager må hente oppgaven innen 30 s (504 «Disken svarer ikke» ellers). En opplasting kan ta opptil seks timer.
+
+Oppføringene fra Lager: `{name, path, type, size, mtime (ms), etag}` (etag = sha1 av størrelse, mtime og inode).
+`tree` gir `{entries: [[sti uten «/», 'f'|'d', størrelse, mtime i sekunder]], neste}` i fast rekkefølge (mappe før
+innholdet, navnene etter tegnkode), `after` = siste sti fra forrige side.
+
+### Backup av disken (Skjold Backup på hytta)
+
+Brukeren kan slå på **Ta med i backup** for disken (innstillingene for disken i web-appen). Da kan Skjold Backup på
+eierens Skjold-konto, f.eks. på hytta, ta versjonerte kopier:
+
+```
+Backup (hytta) ──Tailscale/hjemmenett/Skjold-adressen──► Drive (hjemme) ──Lagers egen forbindelse──► TrueNAS (medlemmet)
+```
+
+- Backup når aldri TrueNAS direkte, og medlemmet trenger ikke være i tailnetet.
+- Tilgangen er et **tjenestetoken** fra Skjold Cloud (scope `backup.les`, `kind_fra` = `skjold-backup`, samme konto som
+  Drive-koblingen, se [`docs/tjenestetoken.md`](../../docs/tjenestetoken.md)). Det er ikke medlemmets økt, og det virker
+  bare på disse tre rutene, som bare leser:
+  - `GET /api/skjold/lager` → `{disks: [{id, name, owner: {username, name}, online, total_bytes, free_bytes, backup_at, version}]}`
+    (bare disker med bryteren på).
+  - `GET /api/skjold/lager/:id/tre?etter=&grense=` → én side av treet (høyst 20 000).
+  - `GET /api/skjold/lager/:id/fil?path=` → filen (Range).
+- Bryteren av (eller disken fjernet): 404 med en gang. Skriveruter godtar aldri tjenestetokenet (401).
+- Backup-jobben (`backup/drive-disker.js`): forslag i **Skjold-tjenester** («Disk: PC-disk (TrueNAS) (Ola)»), hver natt
+  kl. 01:30, fartsgrense 20 Mbit/s (`kilde.mbit`), deduplisering og zstd som de andre jobbene, og fortsetter etter brudd
+  (ferdige filer lagres underveis i `<data>/delvis/<jobb>.json`).
+- **Gjenoppretting:** som for andre jobber i Backup: bla i snapshotet og last ned filer, eller gjenopprett til en mappe på
+  en maskin Backup når (f.eks. hytta eller hjemmeserveren). Derfra legger medlemmet filene tilbake på disken (dra dem inn
+  i disken i Drive, eller kopier dem rett inn på TrueNAS). Backup kan ikke skrive til disken: tjenestetokenet er bare
+  `backup.les`, og det skal det være.
+
+### Klientene
+
+- **Web:** «Disker» i sidestolpen med grønn eller grå prikk. Siden for disken (`/disk/<id>?sti=`): smuler, liste med
+  miniatyrer, forhåndsvisning, last ned, last opp (dra-og-slipp, i biter over 32 MB), ny mappe, gi nytt navn, slett,
+  «Kopier til Min Drive», søk på disken, og «Disken er ikke tilkoblet» med «Sist sett». Tannhjulet: navn, «Ta med i
+  backup» og «Koble fra». **Koble til en disk** under Lagring og Innstillinger: lager koden og viser oppsettet for
+  TrueNAS (Install via YAML) med adressen og koden fylt inn, og `docker run` for andre maskiner. Dialogen ser selv når
+  disken er koblet til.
+- **Appen:** diskene øverst i Min Drive (med statusprikk), og hver disk som en rotmappe (`/disk?id=&name=&path=`).
+  Forhåndsvisning via `/fil?id=disk:…`.
+

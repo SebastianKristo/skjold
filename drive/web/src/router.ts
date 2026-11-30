@@ -27,6 +27,7 @@ export type Route =
   | { view: 'mappe'; id: string }
   | { view: 'prosjekt'; id: string }
   | { view: 'etikett'; key: string }
+  | { view: 'disk'; id: string; path: string }
   | { view: 'aktivitet' | 'prosjekter' | 'delt' | 'delt-av-meg' | 'nylige' | 'stjerne' | 'papirkurv' | 'lagring' | 'innstillinger' | 'admin' }
   | { view: 'sok'; q: string; type: string; source: string; after: number; label: string };
 
@@ -43,6 +44,7 @@ export function parse(path: string): Route {
   if (seg[0] === 'mappe' && seg[1]) return { view: 'mappe', id: decodeURIComponent(seg[1]) };
   if (seg[0] === 'prosjekt' && seg[1]) return { view: 'prosjekt', id: decodeURIComponent(seg[1]) };
   if (seg[0] === 'etikett' && seg[1]) return { view: 'etikett', key: decodeURIComponent(seg[1]) };
+  if (seg[0] === 'disk' && seg[1]) return { view: 'disk', id: decodeURIComponent(seg[1]), path: new URLSearchParams(s ?? '').get('sti') || '/' };
   if (seg[0] === 'sok') {
     const u = new URLSearchParams(s ?? '');
     return { view: 'sok', q: u.get('q') ?? '', type: u.get('type') ?? '', source: u.get('kilde') ?? '', after: Number(u.get('etter')) || 0, label: u.get('etikett') ?? '' };
@@ -52,7 +54,14 @@ export function parse(path: string): Route {
   return { view: 'hjem' };
 }
 
-export const folderUrl = (id: string) => (id === 'root' ? '/min-drive' : `/mappe/${encodeURIComponent(id)}`);
+export const folderUrl = (id: string) => {
+  // Mapper på en ekstern disk (`disk:<disk>:<sti>`) har egen side.
+  const m = /^disk:([^:]+):(.*)$/.exec(id);
+  if (m) return diskUrl(m[1]!, m[2] || '/');
+  return id === 'root' ? '/min-drive' : `/mappe/${encodeURIComponent(id)}`;
+};
+
+export const diskUrl = (id: string, path = '/') => `/disk/${encodeURIComponent(id)}${path === '/' ? '' : `?sti=${encodeURIComponent(path)}`}`;
 
 /** Lenke til et søk (med filtre). */
 export function searchUrl(o: { q?: string; type?: string; source?: string; after?: number; label?: string }) {

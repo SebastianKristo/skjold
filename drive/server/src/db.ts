@@ -216,6 +216,30 @@ const MIGRATIONS: string[] = [
      rt TEXT NOT NULL,
      updated_at INTEGER NOT NULL
    );`,
+  // Eksterne disker (Skjold Drive Lager): en mappe på en annen maskin (f.eks. TrueNAS hos et medlem) som vises i
+  // brukerens Drive. Filene blir der de er. token_hash: Lagers nøkkel (sha256). backup: med i Skjold Backup.
+  `CREATE TABLE disks (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     name TEXT NOT NULL,
+     token_hash TEXT NOT NULL UNIQUE,
+     host TEXT,
+     version TEXT,
+     read_only INTEGER NOT NULL DEFAULT 0,
+     total_bytes INTEGER,
+     free_bytes INTEGER,
+     backup INTEGER NOT NULL DEFAULT 0,
+     backup_at INTEGER,
+     created_at INTEGER NOT NULL,
+     last_seen_at INTEGER
+   );
+   CREATE INDEX disks_user ON disks (user_id);
+   CREATE TABLE disk_codes (
+     code_hash TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     name TEXT NOT NULL,
+     expires_at INTEGER NOT NULL
+   );`,
 ];
 
 function migrate(db: Db) {

@@ -410,3 +410,34 @@ textarea { font: inherit; color: inherit; resize: vertical; }
 /* Ingen synlige rullefelt: sidene ruller fortsatt med mus, styreflate og tastatur. */
 html, body, .sidestolpe, .innhold, .detaljer { scrollbar-width: none; }
 html::-webkit-scrollbar, body::-webkit-scrollbar, .sidestolpe::-webkit-scrollbar, .innhold::-webkit-scrollbar, .detaljer::-webkit-scrollbar { display: none; }
+
+/* Eksterne disker (Skjold Drive Lager) */
+.disk-prikk { width: 8px; height: 8px; border-radius: 50%; background: var(--dempet); margin-left: auto; flex: none; }
+.disk-prikk.pa { background: var(--gronn, #5fb3a1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gronn, #5fb3a1) 22%, transparent); }
+.disk-status { font: 500 11px 'IBM Plex Mono', monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dempet); padding: 3px 9px; border: 1px solid var(--linje); border-radius: 999px; margin-left: 8px; }
+.disk-status.pa { color: var(--gronn, #5fb3a1); border-color: color-mix(in srgb, var(--gronn, #5fb3a1) 40%, var(--linje)); }
+.disk-tabell .tabell-rad { grid-template-columns: minmax(0, 1fr) 130px 90px 160px; }
+.disk-handlinger { display: flex; justify-content: flex-end; gap: 2px; }
+.disk-sok { margin-left: auto; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--linje); border-radius: 999px; min-width: 0; }
+.disk-sok input { border: 0; background: transparent; color: var(--tekst); outline: none; font: inherit; min-width: 0; width: 180px; }
+.disk-seksjon { margin: 18px 0 8px; }
+.seksjon-topp { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.disk-liste { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.disk-liste a { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--linje); border-radius: 14px; color: var(--tekst); text-decoration: none; }
+.disk-liste a:hover { border-color: var(--aksent); }
+.koblingskode { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 16px; border: 1px solid var(--linje); border-radius: 14px; margin-bottom: 12px; }
+.koblingskode .kode { margin: 4px 0 !important; }
+.steg { padding-left: 20px; line-height: 1.6; }
+.kodeblokk { position: relative; background: var(--bg); border: 1px solid var(--linje); border-radius: 12px; padding: 12px 14px; overflow: auto; font-size: 12.5px; }
+.kodeblokk pre { margin: 0; white-space: pre; }
+.kodeblokk > .knapp { position: absolute; top: 8px; right: 8px; }
+.bryter-rad { display: flex; gap: 12px; align-items: flex-start; margin: 8px 0 14px; cursor: pointer; }
+.bryter-rad input { margin-top: 4px; accent-color: var(--aksent); width: 18px; height: 18px; }
+.bryter-rad > span { display: flex; flex-direction: column; gap: 4px; }
+.venter-linje { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.tomt.liten { padding: 12px 0; }
+@media (max-width: 700px) {
+  .disk-tabell .tabell-rad { grid-template-columns: minmax(0, 1fr) 70px 120px; }
+  .disk-sok { margin-left: 0; width: 100%; }
+  .disk-sok input { width: 100%; }
+}

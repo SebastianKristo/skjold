@@ -115,6 +115,18 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+  drive-lager:
+    name: Skjold Drive Lager (drive/lager)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: drive/lager } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: for f in src/*.js; do node --check "$f"; done
+      - run: npm test
+      - run: sh -n docker-entrypoint.sh
+
   drive-web:
     name: Skjold Drive web (drive/web)
     runs-on: ubuntu-latest

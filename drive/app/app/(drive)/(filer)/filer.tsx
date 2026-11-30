@@ -5,6 +5,7 @@ import { GlassIconButton } from '../../../src/components/Glass';
 import { nativeTabs, useSidebarLayout } from '../../../src/components/layout';
 import { AddButton } from '../../../src/components/Shell';
 import { FileBrowser } from '../../../src/components/FileBrowser';
+import { DiskRows } from '../../../src/components/Disks';
 import { IconButton } from '../../../src/components/ui';
 import { baseName, cleanPath } from '../../../src/core/paths';
 import { usePrefs } from '../../../src/store';
@@ -25,6 +26,7 @@ export default function Folder() {
       folder={id ? null : path}
       load={async () => (await api.client.list(id ? { id } : path, prefs.sort, prefs.order)).entries}
       deps={[id, path]}
+      top={root ? <DiskRows /> : undefined}
       empty={root ? { icon: 'drive', title: 'Min Drive er tom', text: 'Trykk + for å laste opp, skanne eller lage en mappe.' } : { icon: 'folder', title: 'Tom mappe', text: id ? undefined : 'Trykk + for å legge til noe her.' }}
       onBreadcrumb={(to) => router.push({ pathname: '/filer', params: to === '/' ? {} : { path: to } })}
       right={nativeTabs ? (

@@ -1,0 +1,16 @@
+{
+  "name": "skjold-drive-lager",
+  "version": "0.1.0",
+  "description": "Skjold Drive Lager – gjør en mappe på TrueNAS eller en annen maskin til en disk i Skjold Drive",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

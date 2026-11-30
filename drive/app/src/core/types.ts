@@ -177,3 +177,17 @@ export interface Ventende { rid: string; navn: string; sted: string; t: number; 
 export interface GodkjennStatus { ventende: Ventende[]; trengerNyInnlogging: boolean; tilgjengelig: boolean }
 /** Koden fra en server som skal kobles til Skjold-kontoen («Skriv inn kode»). */
 export interface KobleInfo { kode: string; navn: string; type: string; versjon: string; fra: string; adresser: string[]; innlogging: boolean; fjerntilgang: boolean }
+
+/** En ekstern disk (Skjold Drive Lager), f.eks. et datasett på TrueNAS. Filene har id `disk:<id>:<sti>`. */
+export interface Disk {
+  id: string;
+  name: string;
+  online: boolean;
+  host: string | null;
+  read_only: boolean;
+  total_bytes: number | null;
+  free_bytes: number | null;
+  backup: boolean;
+  last_seen_at: number | null;
+  root_id: string;
+}

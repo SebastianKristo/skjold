@@ -6,6 +6,8 @@ import { Avatar, Modal, toast } from '../components/ui';
 import { useDrive } from '../ctx';
 import { GodkjennKort } from './Godkjenn';
 import { KontorKort } from './KontorInnstillinger';
+import { ConnectDiskDialog, useDisks } from './Disk';
+import { navigate } from '../router';
 
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : 'Noe gikk galt', { error: true });
 
@@ -15,6 +17,7 @@ export function Settings({ me, onChange }: { me: Me; onChange: () => void }) {
       <h1 class="sidetittel">Innstillinger</h1>
       <Profile me={me} onChange={onChange} />
       <Godkjenn me={me} />
+      <DisksCard />
       <AppPasswords me={me} />
       <Theme onChange={onChange} />
     </main>
@@ -36,6 +39,26 @@ export function Admin({ me }: { me: Me }) {
         <button class="knapp" onClick={scan}>Skann nå</button>
       </Card>
     </main>
+  );
+}
+
+/** Eksterne disker: «Koble til en disk» (TrueNAS eller en annen maskin med Skjold Drive Lager). */
+function DisksCard() {
+  const { enabled, disks, reload } = useDisks();
+  const [open, setOpen] = useState(false);
+  if (!enabled) return null;
+  return (
+    <Card icon="disk" title="Disker">
+      <p class="dempet">
+        Koble en disk på din egen maskin (f.eks. TrueNAS) til Drive. Filene blir på disken og teller ikke i kvoten.
+        {disks.length ? ` Du har ${disks.length} ${disks.length === 1 ? 'disk' : 'disker'}: ${disks.map((d) => d.name).join(', ')}.` : ''}
+      </p>
+      <div class="knapperad">
+        <button class="knapp" onClick={() => setOpen(true)}><Icon name="plus" size={16} /> Koble til en disk</button>
+        {disks.length > 0 && <button class="knapp kontur" onClick={() => navigate('/lagring')}>Se diskene</button>}
+      </div>
+      {open && <ConnectDiskDialog onClose={() => { setOpen(false); reload(); }} />}
+    </Card>
   );
 }
 

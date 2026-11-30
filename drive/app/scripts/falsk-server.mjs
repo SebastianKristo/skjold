@@ -213,6 +213,11 @@ function seedData() {
 if (!EMPTY) seedData();
 
 // ---------- HTTP-hjelpere ----------
+const FALSKE_DISKER = [
+  { id: 'd1', name: 'PC-disk (TrueNAS)', online: true, host: 'truenas', version: '0.1.0', read_only: false, total_bytes: 4e12, free_bytes: 3e12, backup: false, backup_at: null, created_at: 1700000000000, last_seen_at: 1700000000000, root_id: 'disk:d1:/' },
+  { id: 'd2', name: 'Gammel disk', online: false, host: null, version: null, read_only: true, total_bytes: null, free_bytes: null, backup: false, backup_at: null, created_at: 1700000000000, last_seen_at: null, root_id: 'disk:d2:/' },
+];
+
 function send(res, status, body, headers = {}) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
   res.writeHead(status, { 'Content-Type': Buffer.isBuffer(body) ? 'application/octet-stream' : typeof body === 'string' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8', 'Content-Length': buf.length, ...cors(res.req), ...headers });
@@ -432,6 +437,18 @@ async function handle(req, res) {
   try {
     if (p === '/api/auth/logout') { sessions.delete(ses.token); return send(res, 200, { ok: true }); }
     if (p === '/api/me') return send(res, 200, meJson(user, ses.skjold));
+    // Eksterne disker (Skjold Drive Lager): én falsk disk på «TrueNAS» med en mappe og en fil. Den andre er frakoblet.
+    if (p === '/api/disks' && M === 'GET') return send(res, 200, { enabled: true, disks: FALSKE_DISKER });
+    const dm = /^\/api\/disks\/([^/]+)\/files$/.exec(p);
+    if (dm && M === 'GET') {
+      const d = FALSKE_DISKER.find((x) => x.id === dm[1]);
+      if (!d) return fail(res, 404, 'Fant ikke disken');
+      if (!d.online) return send(res, 503, { error: 'Disken er ikke tilkoblet', offline: true });
+      const sti = url.searchParams.get('path') || '/';
+      const e = (path, type, size) => ({ id: `disk:${d.id}:${path}`, name: path.split('/').pop() || d.name, path, type, size, mime: type === 'folder' ? 'inode/directory' : 'text/plain', mtime: 1700000000000, etag: 'e', starred: false, shared: false, has_thumb: false, disk_id: d.id });
+      const entries = sti === '/' ? [e('/Bilder', 'folder', 0), e('/notat.txt', 'file', 15)] : [];
+      return send(res, 200, { disk: d, folder: e(sti, 'folder', 0), entries });
+    }
     // «Godkjenn innlogging»: bare økter fra «Logg inn med Skjold» kan godkjenne (som den ekte serveren).
     if (p === '/api/skjold/godkjenn' && M === 'GET') {
       if (!ses.skjold) return send(res, 200, { ventende: [], trengerNyInnlogging: true, tilgjengelig: true });

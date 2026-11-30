@@ -75,6 +75,25 @@ export interface SnarveiInfo {
   kjent: boolean; produkt: string;
 }
 
+/** En ekstern disk (Skjold Drive Lager), f.eks. et datasett på TrueNAS hjemme hos brukeren. */
+export interface Disk {
+  id: string;
+  name: string;
+  online: boolean;
+  host: string | null;
+  version: string | null;
+  read_only: boolean;
+  total_bytes: number | null;
+  free_bytes: number | null;
+  /** Med i Skjold Backup (eierens backup får en kopi). */
+  backup: boolean;
+  backup_at: number | null;
+  created_at: number;
+  last_seen_at: number | null;
+  /** Id-en til roten (`disk:<id>:/`). Filene på disken har id `disk:<id>:<sti>`. */
+  root_id: string;
+}
+
 export interface User {
   id: string;
   username: string;
@@ -194,6 +213,17 @@ export const api = {
   apps: () => call<{ source: string; cloud_url: string | null; apps: AppTile[] }>('GET', '/api/apps'),
   search: (o: { q?: string; type?: string; source?: string; modified_after?: number; label?: string; sort?: string }) => call<{ entries: Entry[] }>('GET', `/api/search?${q(o)}`),
 
+  disks: () => call<{ enabled: boolean; disks: Disk[] }>('GET', '/api/disks'),
+  diskPair: (name: string) => call<{ code: string; expires_at: number; drive_url: string }>('POST', '/api/disks/pair', { name }),
+  diskPatch: (id: string, b: { name?: string; backup?: boolean }) => call<Disk>('PATCH', `/api/disks/${encodeURIComponent(id)}`, b),
+  diskRemove: (id: string) => call('DELETE', `/api/disks/${encodeURIComponent(id)}`),
+  diskList: (id: string, path: string) => call<{ disk: Disk; folder: Entry; entries: Entry[] }>('GET', `/api/disks/${encodeURIComponent(id)}/files?${q({ path })}`),
+  diskMkdir: (id: string, path: string) => call<Entry>('POST', `/api/disks/${encodeURIComponent(id)}/folder`, { path }),
+  diskMove: (id: string, from: string, b: { to?: string; name?: string }) => call<Entry>('POST', `/api/disks/${encodeURIComponent(id)}/move`, { from, ...b }),
+  diskDelete: (id: string, path: string) => call('DELETE', `/api/disks/${encodeURIComponent(id)}/files?${q({ path })}`),
+  diskSearch: (id: string, qs: string) => call<{ entries: Entry[]; truncated: boolean }>('GET', `/api/disks/${encodeURIComponent(id)}/search?${q({ q: qs })}`),
+  diskToDrive: (id: string, path: string) => call<Entry>('POST', `/api/disks/${encodeURIComponent(id)}/copy-to-drive`, { path }),
+
   download: (id: string) => `/api/files/download?${q({ id })}`,
   inline: (id: string) => `/api/files/download?${q({ id, inline: 1 })}`,
   zip: (id: string) => `/api/files/zip?${q({ id })}`,
@@ -287,4 +317,42 @@ export async function uploadFile(file: File, parentId: string, relPath: string, 
     }
   }
   return api.post<Entry>(`/api/uploads/${s.id}/finish`, {});
+}
+
+/** Last opp én fil til en ekstern disk. Store filer går i biter (16 MB), og fortsetter der de slapp ved brudd. */
+export async function uploadToDisk(diskId: string, dir: string, file: File, job: UploadJob, onChange: () => void): Promise<Entry> {
+  const path = `${dir === '/' ? '' : dir}/${file.name}`;
+  const base = `/api/disks/${encodeURIComponent(diskId)}/upload`;
+  const mtime = file.lastModified || Date.now();
+  job.state = 'laster';
+  onChange();
+  const BIT = 16 * 1024 * 1024;
+  if (file.size <= BIT * 2) {
+    return xhrPut(`${base}?${q({ path, mtime, conflict: 'rename' })}`, file, (n) => {
+      job.done = n;
+      onChange();
+    }, (a) => (job.abort = a));
+  }
+  let offset = 0;
+  let fails = 0;
+  for (;;) {
+    const end = Math.min(file.size, offset + BIT);
+    try {
+      const r = await xhrPut(`${base}?${q({ path, offset, total: file.size, mtime, conflict: 'rename' })}`, file.slice(offset, end), (n) => {
+        job.done = offset + n;
+        onChange();
+      }, (a) => (job.abort = a));
+      if (!('offset' in r) || r.done !== false) return r as Entry;
+      offset = r.offset;
+      fails = 0;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === -1) throw e;
+      if (e instanceof ApiError && e.status === 409 && typeof e.data?.offset === 'number') {
+        offset = e.data.offset;
+        continue;
+      }
+      if (++fails > 5) throw e;
+      await new Promise((res) => setTimeout(res, 1000 * fails));
+    }
+  }
 }

@@ -19,6 +19,7 @@ import { Activity } from './Activity';
 import { Projects, ProjectView } from './Projects';
 import { Storage } from './Storage';
 import { Details } from './Details';
+import { DiskView } from './Disk';
 import { kanÅpnes, kontorUrl, SLAG, useKontor } from '../kontor';
 import { ColorDialog, HelpDialog, LabelsDialog, ProjectForm, ProjectPicker, SearchFilters } from './dialogs';
 
@@ -445,6 +446,7 @@ function View({ route, folder, setDialog }: { route: Route; folder: Info | null;
     case 'prosjekter': return <Projects />;
     case 'prosjekt': return <ProjectView id={route.id} />;
     case 'lagring': return <Storage />;
+    case 'disk': return <DiskView key={route.id} id={route.id} path={route.path} />;
     case 'innstillinger': return <Settings me={me} onChange={ctx.reloadMe} />;
     case 'admin': return me.role === 'admin' ? <Admin me={me} /> : <Settings me={me} onChange={ctx.reloadMe} />;
     case 'mappe': {

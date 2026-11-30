@@ -26,7 +26,8 @@ export default function FileScreen() {
     }
   }, [id]);
   const e = q.data ?? cached;
-  const mine = e ? !e.owner || e.owner.id === api.user?.id : false;
+  // Filer på en ekstern disk (`disk:<id>:<sti>`) kan forhåndsvises og lastes ned, men ikke stjernemerkes eller deles.
+  const mine = e && !e.id.startsWith('disk:') ? !e.owner || e.owner.id === api.user?.id : false;
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
     <View style={{ flex: 1, backgroundColor: colors.bgDeep }}>

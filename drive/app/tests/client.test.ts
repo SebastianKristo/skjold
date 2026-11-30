@@ -177,4 +177,14 @@ describe('klienten', () => {
     expect(plan.download.map((f) => f.name).sort()).toEqual(['Nøkkelboks.txt', 'Ved.txt']);
     expect(plan.state.cursor).toBeGreaterThan(state.cursor!);
   });
+
+  it('eksterne disker: liste med status, mappe på disken og «ikke tilkoblet»', async () => {
+    const disks = await c.disks();
+    expect(disks.map((d) => [d.name, d.online])).toEqual([['PC-disk (TrueNAS)', true], ['Gammel disk', false]]);
+    expect(disks[0]!.root_id).toBe('disk:d1:/');
+    const r = await c.diskList('d1', '/');
+    expect(r.entries.map((e) => [e.name, e.type])).toEqual([['Bilder', 'folder'], ['notat.txt', 'file']]);
+    expect(r.entries[1]!.id).toBe('disk:d1:/notat.txt');
+    await expect(c.diskList('d2', '/')).rejects.toMatchObject({ status: 503, message: 'Disken er ikke tilkoblet' });
+  });
 });
