@@ -719,6 +719,172 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 @keyframes dtfb { 0% { opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
 .erate { color: #F0C46A; font-weight: 600; }
 .app .ipill { position: absolute; z-index: 5; background: #fff; color: #111 !important; border-radius: 999px; padding: .75em 1.4em; font-weight: 600; font-size: 1.1em; box-shadow: 0 10px 30px rgba(0,0,0,.4); animation: pop .25s ease; }
+
+/* ---------- iPhone og iPad: koksgrå bakgrunn som Plex på iPad (PhoneCanvas i Theme.swift) ---------- */
+.app.iph { --a-bg: #0a0a0a; background: linear-gradient(transparent 50%, rgba(0,0,0,.35)), radial-gradient(circle at 0 0, #2e2e2e 0, #1a1a1a 520px, rgba(10,10,10,0) 1100px), #0a0a0a; }
+.iph .edgefade { background: linear-gradient(rgba(24,24,24,.95), rgba(24,24,24,.6) 50%, rgba(24,24,24,0)); }
+
+/* ---------- Oppstartsanimasjonen «Vifte» (LaunchAnimation.swift, LaunchSplash.tsx, LaunchSplash.kt) ---------- */
+.launch { position: absolute; inset: 0; z-index: 95; background: #070708; display: grid; place-items: center; overflow: hidden; animation: ls-fade 350ms ease-in 1440ms forwards; }
+.launch .glow { position: absolute; width: 70%; max-width: 900px; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, rgba(124,77,255,.30), rgba(124,77,255,0)); animation: ls-breathe 1.6s ease-in-out infinite alternate; }
+.launch .lg-logo { position: relative; animation: ls-grow 350ms ease-in 1440ms forwards; }
+.launch .lg-logo svg { display: block; overflow: visible; }
+.launch .tri { transform-box: fill-box; transform-origin: center; animation: ls-glide 420ms cubic-bezier(.22,1.12,.36,1) calc(var(--i) * 80ms) both; }
+.launch .bloom { animation: ls-bloom 800ms ease-out calc(var(--i) * 80ms + 180ms) both; }
+.launch .sweep { transform-box: fill-box; animation: ls-sweep 450ms cubic-bezier(.45,0,.55,1) 740ms both; }
+@keyframes ls-breathe { from { transform: scale(.9); opacity: .65; } to { transform: scale(1.06); opacity: 1; } }
+@keyframes ls-glide { from { transform: translateX(var(--dx)) scale(.92); opacity: 0; } 45% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes ls-bloom { 0% { opacity: 0; } 25% { opacity: .85; } 100% { opacity: .16; } }
+@keyframes ls-sweep { from { transform: translateX(-130%); } to { transform: translateX(130%); } }
+@keyframes ls-grow { to { transform: scale(1.05); } }
+@keyframes ls-fade { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .launch, .launch * { animation-duration: 1ms !important; animation-delay: 0ms !important; } .launch { animation: ls-fade 250ms ease-in 900ms forwards !important; } }
+
+/* ---------- Fargede soner på tidslinjen (alle spillere) ---------- */
+.timeline .seg { background: rgba(139,128,245,.8); }
+.timeline .seg.cr { background: rgba(240,110,136,.8); }
+
+/* ---------- Web og Mac: spiller som Plex (web/src/player/PlayerPage.tsx, Scrubber.tsx, MacPlayerView.swift) ---------- */
+.wp { position: absolute; inset: 0; z-index: 60; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+.wp .video { position: absolute; inset: 0; }
+.wp .shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.85), rgba(0,0,0,0) 32%), linear-gradient(to bottom, rgba(0,0,0,.55), rgba(0,0,0,0) 18%); }
+.wp-top { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; padding: 18px 22px; z-index: 3; }
+.wp .pb { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: rgba(255,255,255,.92); }
+.wp .pb:hover { background: rgba(255,255,255,.12); }
+.wp .pb svg.i { width: 22px; height: 22px; }
+.wp .pb.play { width: 48px; height: 48px; background: #fff; color: #111; }
+.wp .pb.play svg.i { width: 20px; height: 20px; }
+.wp .pb.on { color: #F0C46A; }
+.wp-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 22px 18px; z-index: 3; }
+.wscrub { position: relative; height: 22px; display: flex; align-items: center; cursor: pointer; }
+.wscrub .tr { position: relative; flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.22); transition: height .12s; }
+.wscrub:hover .tr { height: 7px; }
+.wscrub .tr > div { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+.wscrub .buf { left: 0; background: rgba(255,255,255,.28); }
+.wscrub .pl { left: 0; background: #F0C46A; }
+.wscrub .zn { min-width: 8px; --c: 139,128,245; background: rgba(var(--c), .9); }
+.wscrub .zn.credits { --c: 240,110,136; }
+.wscrub .zn.done { background: rgba(var(--c), .5); }
+.wscrub .th { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.5); opacity: 0; transition: opacity .12s; }
+.wscrub:hover .th { opacity: 1; }
+.wscrub .tip { position: absolute; bottom: 26px; transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.wscrub:hover .tip { opacity: 1; }
+.wscrub .tip .pv { width: 220px; aspect-ratio: 16/9; border-radius: 8px; overflow: hidden; position: relative; box-shadow: 0 0 0 1.5px rgba(255,255,255,.85), 0 10px 30px rgba(0,0,0,.6); }
+.wscrub .tip b { font-size: 13px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000; }
+.wscrub .zl { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: rgb(139,128,245); }
+.wscrub .zl.credits { background: rgb(240,110,136); }
+.wscrub .zl:empty { display: none; }
+.wbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; margin-top: 8px; }
+.wbar .inf { min-width: 0; display: grid; gap: 2px; }
+.wbar .inf b { font-size: 16px; }
+.wbar .inf span { font-size: 13px; color: rgba(255,255,255,.7); font-variant-numeric: tabular-nums; }
+.wbar .tp { display: flex; align-items: center; gap: 6px; }
+.wbar .ex { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.wbar .vol { width: 90px; height: 4px; border-radius: 2px; background: linear-gradient(to right, #fff 70%, rgba(255,255,255,.25) 70%); margin: 0 4px; }
+.wp .wskip { position: absolute; right: 22px; bottom: 120px; z-index: 4; padding: 11px 20px; border-radius: 8px; background: rgba(20,20,20,.7); border: 1.5px solid rgba(255,255,255,.85); font-weight: 600; font-size: 15px; color: #fff; display: flex; gap: 8px; align-items: center; animation: pop .25s ease; }
+.wp .wskip:hover { background: #fff; color: #111; }
+.wp .nextcard { right: 22px; bottom: 120px; }
+.wp .trackpanel { z-index: 5; }
+.wp .subline { z-index: 2; }
+
+/* ---------- TV: sammenleggbar sidemeny (TVNavigation.swift, TvSideMenu.kt) ---------- */
+.tvmenu { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); z-index: 30; width: 92px; padding: 14px; border-radius: 46px; display: grid; gap: 4px; transition: width .25s ease, border-radius .25s ease, background .25s;
+  background: rgba(36,36,40,.5); -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6); box-shadow: inset 0 1px .5px rgba(255,255,255,.35), inset 0 0 0 .5px rgba(255,255,255,.14), 0 20px 50px rgba(0,0,0,.4); }
+.tvmenu.open { width: 440px; border-radius: 38px; background: rgba(36,36,40,.72); }
+.os-android .tvmenu { background: rgba(26,26,30,.92); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 20px 50px rgba(0,0,0,.5); }
+.tvmenu > button { display: flex; align-items: center; gap: 22px; height: 64px; padding: 0 14px; border-radius: 32px; color: rgba(255,255,255,.85); font-size: 29px; font-weight: 600; white-space: nowrap; overflow: hidden; position: relative; text-align: left; }
+.tvmenu > button svg.i { width: 36px; height: 36px; flex: none; }
+.tvmenu .l { opacity: 0; transition: opacity .2s; }
+.tvmenu.open .l { opacity: 1; }
+.tvmenu > button.on svg.i { color: var(--a-accent); }
+.tvmenu.open > button.on::after { content: ''; position: absolute; right: 20px; top: 21px; width: 4px; height: 22px; border-radius: 2px; background: var(--a-accent); }
+.tv-focus .tvmenu [data-f].focus { background: #fff; color: #111; box-shadow: none; transform: none; }
+.tv-focus .tvmenu [data-f].focus svg.i { color: #111; }
+.tvmenu .prof { height: 70px; padding: 0 6px; }
+.tvmenu .prof .ring { width: 58px; height: 58px; border-radius: 50%; flex: none; padding: 4px; background: conic-gradient(from -36deg, #f0c46a 3.5deg 68.5deg, transparent 68.5deg 75.5deg, #e0705a 75.5deg 140.5deg, transparent 140.5deg 147.5deg, #b04a9a 147.5deg 212.5deg, transparent 212.5deg 219.5deg, #7a8cff 219.5deg 284.5deg, transparent 284.5deg 291.5deg, #5fb3a1 291.5deg 356.5deg, transparent 356.5deg); display: grid; }
+.tvmenu .prof .ring span { display: grid; place-items: center; border-radius: 50%; background: #F0C46A; color: #111; font: 600 24px "Sora", sans-serif; box-shadow: 0 0 0 2px #141416; }
+.tvmenu .prof .l { display: grid; line-height: 1.1; }
+.tvmenu .prof small { font: 500 17px "IBM Plex Mono", monospace; letter-spacing: .06em; opacity: .55; }
+.tvmenu .sec { height: 30px; display: flex; align-items: center; gap: 12px; padding: 0 18px; justify-content: center; }
+.tvmenu .sec b { font: 500 17px "IBM Plex Mono", monospace; letter-spacing: .14em; color: rgba(255,255,255,.45); display: none; }
+.tvmenu .sec i { display: block; width: 28px; height: 1px; background: rgba(255,255,255,.14); }
+.tvmenu.open .sec { justify-content: flex-start; }
+.tvmenu.open .sec b { display: block; }
+.tvmenu.open .sec i { flex: 1; }
+
+/* ---------- TV: hjem og serieside (TVHome.swift, TVDetail.swift, TvHomeScreen.kt, TvDetailScreen.kt) ---------- */
+.tvhero { position: absolute; inset: 0; z-index: 0; }
+.tvhero .tvbg { position: absolute; inset: 0; transition: opacity .3s; }
+.tvhero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to right, rgba(0,0,0,.82) 8%, rgba(0,0,0,.35) 48%, rgba(0,0,0,0) 72%), linear-gradient(to top, #050506 30%, rgba(5,5,6,.6) 48%, rgba(5,5,6,0) 70%); }
+.tvinfo { position: absolute; z-index: 2; left: 172px; top: 150px; width: 1060px; display: grid; gap: 14px; }
+.tvinfo .ilogo { font-size: 92px; }
+.tvinfo .ept { font-size: 33px; font-weight: 700; }
+.tvmeta { display: flex; align-items: center; gap: 22px; font-size: 26px; font-weight: 600; color: rgba(255,255,255,.75); }
+.tvmeta b { color: #fff; }
+.tvmeta .age { border: 2px solid rgba(255,255,255,.6); border-radius: 6px; padding: 0 8px; font-size: 21px; }
+.tvinfo p, .tvov { margin: 0; font-size: 27px; line-height: 1.35; color: rgba(255,255,255,.88); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tvinfo .cast { font-size: 24px; font-weight: 500; color: rgba(255,255,255,.9); }
+.tvinfo .cast span { color: rgba(255,255,255,.5); }
+.tvqp { display: flex; gap: 10px; }
+.tvqp span { font: 600 19px "IBM Plex Mono", monospace; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+.tvseg { position: absolute; z-index: 4; left: 172px; top: 50px; display: flex; gap: 4px; padding: 6px; border-radius: 999px; background: rgba(36,36,40,.5); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); box-shadow: inset 0 1px .5px rgba(255,255,255,.3); }
+.tvseg button { padding: 10px 26px; border-radius: 999px; font-size: 25px; font-weight: 600; color: rgba(255,255,255,.8); }
+.tvseg button.on { background: rgba(255,255,255,.2); color: #fff; }
+.tv-focus .tvseg [data-f].focus, .tv-focus .tvpills [data-f].focus { background: #fff; color: #111; box-shadow: none; }
+.tvrows { z-index: 3; }
+.tvrows h3 { margin: 0 0 16px; font-size: 30px; font-weight: 700; }
+.tvrows .row { gap: 36px; padding: 18px 30px 30px; margin: 0 -30px; }
+.tvrows .card .cap { font-size: 24px; } .tvrows .card .cap small { font-size: 21px; }
+.tvtag { position: absolute; left: 12px; top: 12px; z-index: 3; font: 600 18px "IBM Plex Mono", monospace; padding: 3px 10px; border-radius: 8px; background: rgba(0,0,0,.65); color: #fff; }
+.tvtag.gold { background: #D9A441; color: #111; }
+.tvpills { display: flex; gap: 12px; }
+.tvpills button { padding: 10px 26px; border-radius: 999px; font-size: 24px; font-weight: 600; background: rgba(255,255,255,.1); color: rgba(255,255,255,.85); }
+.tvpills button.on { background: rgba(255,255,255,.24); color: #fff; }
+.tvd { position: relative; z-index: 2; display: grid; gap: 26px; }
+.tvd .mono { font: 500 19px "IBM Plex Mono", monospace; letter-spacing: .16em; color: rgba(255,255,255,.6); }
+.tvd .credits { font-size: 22px; font-weight: 500; color: rgba(255,255,255,.6); }
+.tvd .credits b { color: rgba(255,255,255,.9); font-weight: 600; }
+.tvacts { display: flex; align-items: center; gap: 22px; }
+.tvacts .tvplay { display: flex; align-items: center; gap: 14px; height: 76px; padding: 0 36px 0 14px; border-radius: 38px; background: #fff; color: #111; font-size: 28px; font-weight: 700; }
+.tvacts .tvplay .rg { width: 52px; height: 52px; }
+.tvacts .rb { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.14); color: #fff; }
+.tvacts .rb svg.i { width: 32px; height: 32px; }
+.tv-focus .tvacts [data-f].focus { box-shadow: 0 0 0 4px rgba(255,255,255,.9), 0 16px 34px rgba(0,0,0,.5); transform: scale(1.06); }
+.tvact { font-size: 24px; color: rgba(255,255,255,.75); }
+.tvact b { color: #fff; font-weight: 600; display: block; margin-bottom: 6px; }
+.tvcast { display: flex; gap: 40px; }
+.tvcast .card { width: 170px; text-align: center; }
+.tvcast .card .art { aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font: 600 46px "Sora", sans-serif; }
+.tv-focus .tvcast .card.focus .art { box-shadow: 0 0 0 4px #fff, 0 18px 30px rgba(0,0,0,.55); }
+
+/* ---------- TV: søk og innlogging med mobilen ---------- */
+.tvkeys { display: flex; flex-wrap: wrap; gap: 8px; max-width: 1500px; }
+.tvkeys button { min-width: 58px; height: 58px; padding: 0 14px; border-radius: 12px; font-size: 26px; font-weight: 600; color: rgba(255,255,255,.85); background: rgba(255,255,255,.06); }
+.tvsfield { display: flex; align-items: center; gap: 18px; height: 84px; padding: 0 32px; border-radius: 42px; font-size: 34px; background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); max-width: 1500px; }
+.tvsfield svg.i { width: 36px; height: 36px; opacity: .6; }
+.tvlog { position: relative; z-index: 2; height: 100%; display: grid; grid-template-columns: 1fr 640px; gap: 120px; align-items: center; padding: 0 140px; }
+.tvlog h1 { font: 700 96px/1 "Sora", sans-serif; letter-spacing: -.02em; margin: 30px 0 20px; }
+.tvlog .sub { font-size: 30px; color: rgba(255,255,255,.65); margin: 0 0 44px; }
+.tvlog .acts { display: grid; gap: 18px; justify-items: start; }
+.tvlog .acts button { height: 76px; padding: 0 40px; border-radius: 38px; font-size: 28px; font-weight: 700; }
+.tvlog .acts .w { background: #fff; color: #111; }
+.tvlog .acts .g { background: rgba(255,255,255,.12); color: #fff; }
+.tvqr { border-radius: 40px; padding: 44px; display: grid; justify-items: center; gap: 22px; text-align: center; background: rgba(255,255,255,.07); box-shadow: inset 0 1px .5px rgba(255,255,255,.3), inset 0 0 0 1px rgba(255,255,255,.1); }
+.tvqr h2 { margin: 0; font: 600 36px "Sora", sans-serif; }
+.tvqr .q { background: #fff; padding: 18px; border-radius: 22px; color: #000; }
+.tvqr .q svg { display: block; }
+.tvqr .code { display: flex; gap: 10px; }
+.tvqr .code span { width: 54px; height: 70px; border-radius: 12px; display: grid; place-items: center; font: 600 38px "IBM Plex Mono", monospace; background: rgba(255,255,255,.12); }
+.tvqr .code i { width: 16px; }
+.tvqr small { font-size: 22px; color: rgba(255,255,255,.6); line-height: 1.4; }
+.tvqr .wait { font: 500 20px "IBM Plex Mono", monospace; color: #F0C46A; }
+.tvnext { position: absolute; top: 80px; right: 80px; z-index: 4; display: grid; grid-template-columns: 240px 1fr; gap: 22px; width: 680px; padding: 18px; border-radius: 26px; align-items: center; animation: pop .25s ease; }
+.tvnext .art { position: relative; width: 240px; height: 135px; border-radius: 14px; overflow: hidden; }
+.tvnext .mono { font: 500 17px "IBM Plex Mono", monospace; letter-spacing: .14em; color: rgba(255,255,255,.6); }
+.tvnext b { display: block; font-size: 28px; margin: 4px 0; }
+.tvnext small { font-size: 21px; color: rgba(255,255,255,.7); }
+.tvnext .cd { font-size: 21px; font-weight: 600; color: #F0C46A; margin-top: 6px; }
+.tvnextbtn { position: absolute; right: 80px; bottom: 250px; z-index: 4; height: 70px; padding: 0 34px; border-radius: 35px; background: #fff; color: #111; font-size: 28px; font-weight: 700; display: flex; gap: 12px; align-items: center; }
 </style>
 
 <div class="page">
@@ -727,7 +893,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
       <span class="shield" id="hodeikon" aria-hidden="true"></span>
       <div>
         <h1>Skjold-appene</h1>
-        <p>Én medieserver, sju klienter. Apple-enhetene vises med Liquid Glass. Velg en enhet og klikk deg rundt: hjem, detaljer, «Fiks treff», spilleren med «Hopp over intro», undertekster, nedlastinger og innstillinger.</p>
+        <p>Én medieserver, sju klienter. Apple-enhetene vises med Liquid Glass. Velg en enhet og klikk deg rundt: oppstartsanimasjonen, hjem, detaljer, «Fiks treff», spilleren med fargede soner for intro og rulletekst, undertekster, nedlastinger og innstillinger.</p>
       </div>
     </div>
     <div class="devices" id="devices" role="group" aria-label="Velg enhet"></div>
@@ -797,6 +963,10 @@ const IC = {
   sort: '<path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/>',
   cast: '<path d="M3 18.5a2.5 2.5 0 0 1 2.5 2.5M3 14.5A6.5 6.5 0 0 1 9.5 21M3 10.5A10.5 10.5 0 0 1 13.5 21"/><path d="M3 7V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/>',
   wrench: '<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 0-5-5l2.3 2.3-2 2-2.3-2.3"/>',
+  max: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  vol: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   minimize: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
   grid: '<rect x="4" y="4" width="4" height="4"/><rect x="10" y="4" width="4" height="4"/><rect x="16" y="4" width="4" height="4"/><rect x="4" y="10" width="4" height="4"/><rect x="10" y="10" width="4" height="4"/><rect x="16" y="10" width="4" height="4"/><rect x="4" y="16" width="4" height="4"/><rect x="10" y="16" width="4" height="4"/><rect x="16" y="16" width="4" height="4"/>',
   wifi: '<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/>',
@@ -841,31 +1011,31 @@ const DEVICES = {
   web: { label: 'Web', icon: 'globe', frame: 'window web', w: 1280, h: 800, nav: 'webshell', fs: 15, gut: 40, os: 'web',
     tech: ['React 18', 'Vite', 'hls.js', 'TypeScript'], path: 'web/', title: 'Webapp',
     status: 'Bygget og testet i nettleser mot serveren. Admin, Skjold Cloud og casting er nye.',
-    points: ['Ny logo og favicon: Skjold Media-ikonet «Vifte»', 'Plex Web-oppsett i Skjold-merkevare: toppfelt med bredt søk, enkelt sidepanel, rader med piler', 'Fortsett å se som plakater med gull fremdriftslinje, hjørnemerker og hover-verktøy', 'Detaljsider med artwork-farget bakgrunn, «Fortsett», «Gi vurdering» og «Fortsett avspilling»-dialog', 'Innstillinger samlet i Plex-stil: Konto · Skjold Web · Server · Status – samme oppsett på hver side, lagre-linje bare ved endringer', '«Sett opp med Skjold»: QR/kode → Skjold Cloud fyller inn innlogging, fjerntilgang og brukere', 'Chromecast fra Chrome/Edge og AirPlay fra Safari', 'Skjold-ringen rundt profilbildet når du er logget inn med Skjold-kontoen'] },
+    points: ['Ny spiller som Plex: tynn tidslinje der introen er lilla og rulleteksten rosa, forhåndsbilde og sonenavn når du holder over, info til venstre og kontroller i midten', 'Oppstartsanimasjon med Vifte-logoen', 'Koksgrå bakgrunn og systemskrift', 'Innstillinger husker hvor langt du har rullet, også i sidepanelet', 'Ny logo og favicon: Skjold Media-ikonet «Vifte»', 'Plex Web-oppsett i Skjold-merkevare: toppfelt med bredt søk, enkelt sidepanel, rader med piler', 'Fortsett å se som plakater med gull fremdriftslinje, hjørnemerker og hover-verktøy', 'Detaljsider med artwork-farget bakgrunn, «Fortsett», «Gi vurdering» og «Fortsett avspilling»-dialog', 'Innstillinger samlet i Plex-stil: Konto · Skjold Web · Server · Status – samme oppsett på hver side, lagre-linje bare ved endringer', '«Sett opp med Skjold»: QR/kode → Skjold Cloud fyller inn innlogging, fjerntilgang og brukere', 'Chromecast fra Chrome/Edge og AirPlay fra Safari', 'Skjold-ringen rundt profilbildet når du er logget inn med Skjold-kontoen'] },
   iphone: { label: 'iPhone', icon: 'phone', frame: 'phone ios', w: 393, h: 852, nav: 'bottom', fs: 14, gut: 16, os: 'ios',
     tech: ['SwiftUI', 'AVKit', 'iOS 17+', 'Liquid Glass (iOS 26)'], path: 'apps/apple/', title: 'iPhone',
     status: 'Bygges i GitHub Actions med Xcode 26 (iOS, tvOS og macOS). Nytt iPhone-oppsett: Plex-struktur med Silo-stil.',
-    points: ['Nytt appikon «Vifte» – velg «Stor og liten» eller «Skjermstabel» i Innstillinger → Appikon', 'Plex-struktur, Silo-stil: Hjem / Biblioteker / For deg / Kalender i en flytende glass-fanelinje', 'Dobbelttrykk på venstre/høyre side av spilleren spoler 15 s (flere trykk legger sammen)', 'Rating, rolleliste og info på filmer, serier og episoder', 'Store avrundede plakater med kvalitetspiller (4K, 1080P, HDR, ATMOS, EAC3)', '«Fortsett å se» som brede kort med glassknapp for avspilling', 'Glasskapsel over fanelinjen: Anbefalt / Bla gjennom / Kategorier, og bytte mellom Filmer og Serier', 'Kalender med ukestripe, antall episoder per dag og «Følger / Alle»', 'Skjold-merket, Sora-skrift og Skjold-gull', 'AirPlay og Chromecast: kø for hele serien, mini-kontroll over fanelinjen, undertekster på TV-en', 'Spiller med bilde-i-bilde og forhåndsbilder på tidslinjen'] },
+    points: ['Koksgrå bakgrunn med myk gradient fra øverste hjørne', 'Oppstartsanimasjon med Vifte-logoen', 'Skjold Cloud-ringen rundt profilbildet når kontoen er koblet til Skjold', 'Nytt appikon «Vifte» – velg «Stor og liten» eller «Skjermstabel» i Innstillinger → Appikon', 'Plex-struktur, Silo-stil: Hjem / Biblioteker / For deg / Kalender i en flytende glass-fanelinje', 'Dobbelttrykk på venstre/høyre side av spilleren spoler 15 s (flere trykk legger sammen)', 'Rating, rolleliste og info på filmer, serier og episoder', 'Store avrundede plakater med kvalitetspiller (4K, 1080P, HDR, ATMOS, EAC3)', '«Fortsett å se» som brede kort med glassknapp for avspilling', 'Glasskapsel over fanelinjen: Anbefalt / Bla gjennom / Kategorier, og bytte mellom Filmer og Serier', 'Kalender med ukestripe, antall episoder per dag og «Følger / Alle»', 'Skjold-merket, Sora-skrift og Skjold-gull', 'AirPlay og Chromecast: kø for hele serien, mini-kontroll over fanelinjen, undertekster på TV-en', 'Spiller med bilde-i-bilde og forhåndsbilder på tidslinjen'] },
   ipad: { label: 'iPad', icon: 'tablet', frame: 'tablet', w: 1180, h: 820, nav: 'bottom', fs: 14.5, gut: 28, os: 'ios',
     tech: ['SwiftUI', 'AVKit', 'Liquid Glass (iPadOS 26)'], path: 'apps/apple/', title: 'iPad',
     status: 'Kompilert i GitHub Actions (iOS, tvOS, macOS). Plex-oppsett med Skjold-merkevare: glass-fanelinje øverst, plakat-hjem og store detaljsider.',
-    points: ['Innstillinger → Appikon: «Vifte», «Stor og liten» eller «Skjermstabel»', 'Flytende Liquid Glass-fanelinje øverst (iPadOS 26): sidepanel, Hjem / Bibliotek / Oppdag / Nedlastinger, søk', 'Hjem i Plex-oppsett: rene plakater med fremdrift inni, «S1 • E3», «Nylig lagt til i Serier ›» med nyeste tittel under', 'Spiller: «Undertekster» og «Innstillinger» som svarte kort nederst med radioknapper (Kvalitet / Undertekster / Lyd / Avspillingsalternativer)', 'Detaljside: stor logo, vurderinger som glassbrikker (TMDB, kritikere), hvit kapsel med fremdriftsring, «Start på nytt», sesonger som plakatrad og cast-knapp øverst til høyre', 'Ny spiller og nye serie-/filmsider (samme design som iPhone, større)', 'Sesongvelger som ark med plakater og antall episoder', 'Liquid Glass: flytende glass-sidepanel med seksjonen «Bibliotek»', 'Plakatbildet fortsetter uskarpt under sidepanelet', 'Sidepanel som kan skjules (iPadOS 18)', 'Bredere rutenett og to kolonner på detaljsider', 'Bilde-i-bilde og nedlastinger'] },
+    points: ['Koksgrå bakgrunn som Plex på iPad, også i Filmer og Serier', 'Strammere detaljside: mindre logo, knapper og tekst, og fanelinjen skjules', 'Logo, fanelinje og ikoner på samme linje, Skjold-ringen rundt profilbildet', 'Oppstartsanimasjon med Vifte-logoen', 'Innstillinger → Appikon: «Vifte», «Stor og liten» eller «Skjermstabel»', 'Flytende Liquid Glass-fanelinje øverst (iPadOS 26): sidepanel, Hjem / Bibliotek / Oppdag / Nedlastinger, søk', 'Hjem i Plex-oppsett: rene plakater med fremdrift inni, «S1 • E3», «Nylig lagt til i Serier ›» med nyeste tittel under', 'Spiller: «Undertekster» og «Innstillinger» som svarte kort nederst med radioknapper (Kvalitet / Undertekster / Lyd / Avspillingsalternativer)', 'Detaljside: stor logo, vurderinger som glassbrikker (TMDB, kritikere), hvit kapsel med fremdriftsring, «Start på nytt», sesonger som plakatrad og cast-knapp øverst til høyre', 'Ny spiller og nye serie-/filmsider (samme design som iPhone, større)', 'Sesongvelger som ark med plakater og antall episoder', 'Liquid Glass: flytende glass-sidepanel med seksjonen «Bibliotek»', 'Plakatbildet fortsetter uskarpt under sidepanelet', 'Sidepanel som kan skjules (iPadOS 18)', 'Bredere rutenett og to kolonner på detaljsider', 'Bilde-i-bilde og nedlastinger'] },
   mac: { label: 'Mac', icon: 'laptop', frame: 'window mac', w: 1280, h: 800, nav: 'sidebar', fs: 14, gut: 32, os: 'mac',
     tech: ['SwiftUI', 'macOS 14+', 'AVPlayerView', 'Liquid Glass (macOS 26)'], path: 'apps/apple/', title: 'Mac',
-    status: 'Native macOS-app (ikke Catalyst). Ikke kompilert ennå.',
-    points: ['Innstillinger → Appikon bytter ikonet i Dock', 'Liquid Glass: flytende sidepanel med vinduknappene inni', 'Gjennomsiktig verktøylinje over plakatbildene', '«Hopp over intro» glir over i «Neste episode»-kortet', 'Spilleren åpner i eget vindu', 'Innstillinger som eget vindu (⌘,)', 'Nedlastinger til offline bruk'] },
+    status: 'Native macOS-app (ikke Catalyst). Kompilert i GitHub Actions med Xcode 26.',
+    points: ['Ny spiller som på web: fargede soner for intro (lilla) og rulletekst (rosa), forhåndsbilder fra trickplay', 'Koksgrå bakgrunn og systemskrift', 'Oppstartsanimasjon med Vifte-logoen', 'Innstillinger → Appikon bytter ikonet i Dock', 'Liquid Glass: flytende sidepanel med vinduknappene inni', 'Gjennomsiktig verktøylinje over plakatbildene', '«Hopp over intro» glir over i «Neste episode»-kortet', 'Spilleren åpner i eget vindu', 'Innstillinger som eget vindu (⌘,)', 'Nedlastinger til offline bruk'] },
   appletv: { label: 'Apple TV', icon: 'tv', frame: 'tv', w: 1920, h: 1080, nav: 'top', fs: 26, gut: 80, os: 'tvos', tv: true,
     tech: ['SwiftUI', 'tvOS 17+', 'Fokusmotor', 'Liquid Glass (tvOS 26)'], path: 'apps/apple/', title: 'Apple TV',
-    status: 'Ikke kompilert ennå. Bruk piltastene her for å flytte fokus som med Siri Remote.',
-    points: ['Lagdelt appikon «Vifte» med parallakse og ny Top Shelf', 'Silo-inspirert: Skjold-logo, fanene Hjem / Filmer / Serier / For deg / Kalender i glasskapsel, søk og avatar', '«Hvem ser på?» med barneprofiler og PIN', 'Detaljside med VERSJON / LYD / UNDERTEKSTER, hvit Fortsett-knapp og sesongpiller', 'Toppmeny og kort som løftes ved fokus', '«Hopp over intro» og «Neste episode» i systemspilleren', 'Lyd, undertekster og kvalitet i transportlinjen', 'Ingen nedlastinger (tvOS)'] },
+    status: 'Kompilert i GitHub Actions med Xcode 26. Piltastene flytter fokus som med Siri Remote; gå helt til venstre for å åpne menyen.',
+    points: ['Sammenleggbar glassmeny til venstre: bare ikoner, folder seg ut med profil, Søk, Hjem, Bibliotek (Filmer, Serier, Favoritter), Mer (For deg, Kalender) og Innstillinger', 'Bakgrunn og info følger kortet i fokus: logo, episode, handling, medvirkende og kvalitet', '«Anbefalt / Bla gjennom / Kategorier» i en glasskapsel', 'Serieside med sesongpiller, episoderad i 16:9, hvit Fortsett-knapp med fremdriftsring og «Aktivitet fra deg»', 'Logg inn med mobilen: skann QR-koden og godkjenn, eller skriv inn koden', '«Neste episode»-kort øverst til høyre med nedtelling', '«Hvem ser på?» med barneprofiler og PIN', 'Oppstartsanimasjon med Vifte-logoen', 'Lagdelt appikon «Vifte» med parallakse og Top Shelf', 'Ingen nedlastinger (tvOS)'] },
   android: { label: 'Android', icon: 'phone', frame: 'phone android', w: 412, h: 892, nav: 'bottom', fs: 14, gut: 16, os: 'android',
     tech: ['Kotlin', 'Jetpack Compose', 'Media3 / ExoPlayer'], path: 'apps/android/app', title: 'Android mobil og nettbrett',
-    status: 'Skrevet, men ikke kompilert (Android SDK var ikke tilgjengelig her).',
-    points: ['Innstillinger → Appikon: tre ikoner (activity-alias), startskjermen oppdateres etter noen sekunder', 'Bunnmeny på mobil, navigasjonsskinne på nettbrett', 'ExoPlayer spiller MKV direkte, færre transkodinger', 'Nedlasting med WorkManager og varsel', 'Søk etter undertekster på nett fra spilleren'] },
+    status: 'Bygges i GitHub Actions. APK-en ligger på utgivelsen media-android-latest.',
+    points: ['Oppstartsanimasjon med Vifte-logoen', 'Innstillinger → Appikon: tre ikoner (activity-alias), startskjermen oppdateres etter noen sekunder', 'Bunnmeny på mobil, navigasjonsskinne på nettbrett', 'ExoPlayer spiller MKV direkte, færre transkodinger', 'Nedlasting med WorkManager og varsel', 'Søk etter undertekster på nett fra spilleren'] },
   androidtv: { label: 'Android TV', icon: 'tv', frame: 'tv', w: 1920, h: 1080, nav: 'top', fs: 26, gut: 72, os: 'android', tv: true,
-    tech: ['Compose for TV', 'tv-material', 'Media3'], path: 'apps/android/tv', title: 'Android TV / Google TV',
-    status: 'Ikke kompilert ennå. Piltastene flytter fokus her.',
-    points: ['Bakgrunnen følger elementet i fokus', 'Kort skaleres 1,08 med gul fokusring', '«Hopp over intro» tar fokus automatisk', 'Avspilling med D-pad og medietaster'] },
+    tech: ['Compose for TV', 'tv-material', 'Media3', 'Sideloading (ADB)'], path: 'apps/android/tv', title: 'Android TV / Google TV',
+    status: 'Bygges i GitHub Actions (SkjoldMediaTV.apk på media-android-latest). Piltastene flytter fokus her.',
+    points: ['Samme TV-design som Apple TV: sammenleggbar sidemeny, bakgrunn som følger fokus, serieside med episoderad', 'Installeres uten Play-butikken og uten Google-konto: tools/tv.sh koble og installer (se docs/ANDROID-TV.md)', 'tools/tv.sh rydd slår av reklame, anbefalinger og sporing – alt kan angres', '«Hopp over intro» tar fokus automatisk', 'Avspilling med D-pad og medietaster', 'Oppstartsanimasjon med Vifte-logoen'] },
 };
 const SCREENS = [['connect', 'Oppsett'], ['login', 'Logg inn'], ['home', 'Hjem'], ['detail', 'Serie'], ['identify', 'Fiks treff'], ['player', 'Spiller'], ['downloads', 'Nedlastinger'], ['search', 'Søk'], ['settings', 'Innstillinger']];
 
@@ -911,12 +1081,13 @@ function contentWidth(d) { return d.w - (d.nav === 'sidebar' || d.nav === 'websh
 const sidebarW = (d) => d.os === 'mac' ? 220 : d.os === 'web' ? 236 : 260;
 const isLG = (d) => d.os === 'ios' || d.os === 'mac' || d.os === 'tvos';
 /* Left padding for content: with Liquid Glass the sidebar floats over full-width content. */
-const padL = (d) => d.gut + (d.nav === 'sidebar' && isLG(d) ? sidebarW(d) + 10 : 0);
+const padL = (d) => d.tv ? 172 : d.gut + (d.nav === 'sidebar' && isLG(d) ? sidebarW(d) + 10 : 0);
 
 /* ---------- Navigation chrome ---------- */
 const NAV = [['home', 'Hjem', 'home'], ['movies', 'Filmer', 'film'], ['shows', 'Serier', 'tv'], ['search', 'Søk', 'search'], ['downloads', 'Nedlastinger', 'down'], ['settings', 'Innstillinger', 'gear']];
 function navFor(d) {
   if (isPh(d)) return phNav(d);
+  if (d.tv) return tvMenu(d);
   let items = NAV.filter(([k]) => !(d.tv && k === 'downloads'));
   const active = st.screen === 'detail' || st.screen === 'identify' ? 'shows' : st.screen;
   if (d.nav === 'webshell') {
@@ -979,7 +1150,7 @@ document.getElementById('hodeikon').innerHTML = mediaIcon(44);
 
 function contentStart(d) {
   if (d.nav === 'webshell') return 8;
-  if (d.nav === 'top') return d.tv ? 130 : 64;
+  if (d.nav === 'top') return d.tv ? 60 : 64;
   if (d.os === 'ios' && d.w < 500) return 54;
   if (d.os === 'android' && d.w < 500) return 40;
   if (d.os === 'mac') return 30;
@@ -1156,7 +1327,7 @@ function phCal(d) {
 function phNav(d) {
   if (isPad(d)) {
     // iPadOS 26: floating Liquid Glass tab bar at the top (sidebar button, tabs, search, more)
-    if (['identify', 'player'].includes(st.screen)) return '';
+    if (['identify', 'player', 'detail'].includes(st.screen)) return '';
     const cur = ['libraries', 'movies', 'shows'].includes(st.screen) ? 'libraries' : ['foryou', 'calendar'].includes(st.screen) ? 'foryou' : st.screen === 'downloads' ? 'downloads' : st.screen === 'detail' ? (st.phTab || 'home') : 'home';
     return `<div class="padtop glass"><button class="pt-ic" data-act="noop" aria-label="Sidepanel">${ic('sidebar')}</button>${[['home', 'Hjem'], ['libraries', 'Bibliotek'], ['foryou', 'Oppdag'], ['downloads', 'Nedlastinger']].map(([k, l]) => `<button data-nav="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}<button class="pt-ic" data-nav="search" aria-label="Søk">${ic('search')}</button><button class="pt-ic" data-act="noop" aria-label="Flere">${ic('back', 'style="transform:scaleX(-1)"')}</button></div>`;
   }
@@ -1167,6 +1338,7 @@ function phNav(d) {
 /* ---------- Screens ---------- */
 function home(d) {
   if (d.os === 'web') return webHome(d);
+  if (d.tv) return tvHome(d);
   const { pw, tw } = sizes(d);
   const f = [M[0], S, M[4]][st.heroI % 3];
   const compact = d.w < 500;
@@ -1202,6 +1374,7 @@ function library(d, type) {
 
 function detail(d) {
   if (d.os === 'web') return webDetail(d);
+  if (d.tv) return tvDetail(d);
   if (d.os === 'ios') return iosDetail(d);
   const it = S;
   const compact = d.w < 500;
@@ -1245,18 +1418,20 @@ function identify(d) {
 
 function player(d) {
   if (d.os === 'ios') return iosPlayer(d);
+  if (d.os === 'web' || d.os === 'mac') return wmPlayer(d);
   const t = st.t, inIntro = t >= INTRO[0] && t < INTRO[1], inCredits = t >= CREDITS[0];
   const pad = d.tv ? 80 : d.w < 500 ? 18 : 36;
   const lineI = Math.floor(t / 4) % 4;
   const showSub = st.sub !== 'off' && !inIntro && !inCredits && t > 2;
   const fs = d.tv ? 1 : d.w < 500 ? .92 : 1;
-  const seg = (a, b) => `<div class="seg" style="left:${a / st.dur * 100}%;width:${(b - a) / st.dur * 100}%"></div>`;
+  const seg = (a, b, c = '') => `<div class="seg ${c}" style="left:${a / st.dur * 100}%;width:${(b - a) / st.dur * 100}%"></div>`;
   const ep3 = S.eps[2], ep4 = S.eps[3];
   const skipBtn = inIntro && !st.panel ? `<button class="skip" data-f data-act="skipIntro" style="right:${pad}px;bottom:${pad + (d.tv ? 170 : 110)}px">${ic('skip')} Hopp over intro</button>` : '';
   const left = Math.max(0, st.countdown);
   const circ = 2 * Math.PI * 16;
   const next = inCredits && !st.panel ? `<div class="nextcard glass" style="right:${pad}px;bottom:${pad + (d.tv ? 170 : 110)}px"><div class="art">${art({ ...S, h: S.h + 56 }, 'thumb')}</div><div style="display:grid;gap:.35em"><span class="muted" style="font-size:.78em;text-transform:uppercase;letter-spacing:.06em;font-weight:600">Neste episode om ${left}</span><b>4. ${ep4.t}</b><div class="actions"><button class="btn primary" data-f data-act="nextEp" style="padding:.5em .9em">${ic('play')} Spill nå</button><svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" stroke="rgba(255,255,255,.25)" stroke-width="3" fill="none"/><circle cx="20" cy="20" r="16" stroke="#FFB340" stroke-width="3" fill="none" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - left / 10)}" transform="rotate(-90 20 20)"/></svg></div></div></div>` : '';
   const subLang = st.sub === 'eng' ? 'eng' : 'nor';
+  const nextTv = d.tv && inCredits && !st.panel ? `<div class="tvnext glass"><div class="art">${art({ ...S, h: S.h + 56 }, 'thumb')}</div><div><span class="mono">NESTE EPISODE</span><b>${ep4.t}</b><small>S1 · E4 · ${ep4.min} min</small><div class="cd">Starter om ${left} s</div></div></div><button class="tvnextbtn" data-f data-act="nextEp">${ic('next')} Neste episode</button>` : '';
   const subs = showSub ? `<div class="subline" style="bottom:${pad + (d.tv ? 190 : 120)}px;font-size:${d.tv ? 40 : d.w < 500 ? 17 : 24}px">${SUBS[subLang][lineI]}</div>` : '';
   const qualities = ['Auto', 'Original (4K HDR)', '1080p (8 Mbps)', '720p (3 Mbps)', '480p (1 Mbps)', '360p (0,5 Mbps)'];
   const panel = st.panel ? `<div class="trackpanel" style="right:${pad}px;bottom:${pad + (d.tv ? 140 : 90)}px;width:${d.w < 500 ? d.w - pad * 2 : Math.min(760, d.w - pad * 2)}px;${d.w < 500 ? 'grid-template-columns:1fr 1fr' : ''}">
@@ -1268,10 +1443,10 @@ function player(d) {
   return `<div class="player" style="font-size:${fs}em"><div class="video">${art({ ...S, h: inIntro ? 260 : inCredits ? 20 : S.h + 8 }, 'thumb')}</div>
     ${inIntro ? `<div style="position:absolute;inset:0;display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:${d.tv ? 120 : d.w < 500 ? 46 : 80}px;letter-spacing:-.03em;color:rgba(255,255,255,.9)">VINTERHAVN</div>` : ''}
     ${inCredits ? `<div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:rgba(255,255,255,.75);line-height:1.8;font-size:${d.tv ? 30 : 15}px">Regi<br><b style="color:#fff">Kari Strand</b><br><br>Manus<br><b style="color:#fff">Ola Nymo · Sara Jåma</b></div>` : ''}
-    <div class="shade"></div>${subs}${skipBtn}${next}${panel}
+    <div class="shade"></div>${subs}${skipBtn}${d.tv ? nextTv : next}${panel}
     <div class="ptop" style="padding:${pad}px ${pad}px 0"><button class="btn round" data-f data-act="closePlayer" aria-label="Lukk">${ic(d.os === 'android' || d.tv ? 'back' : 'x')}</button><div class="ptitle"><b>Vinterhavn</b><small>S1 · E3 · ${ep3.t}</small></div><span style="margin-left:auto" class="pill">${st.quality === 'Auto' ? 'Original · 4K HDR' : st.quality}</span></div>
     <div class="pbottom" style="padding:0 ${pad}px ${pad + (d.nav === 'bottom' ? 14 : 0)}px">
-      <div class="timeline" data-seek>${seg(...INTRO)}${seg(...CREDITS)}<div class="fill" style="width:${t / st.dur * 100}%"></div><div class="knob" style="left:${t / st.dur * 100}%"></div></div>
+      <div class="timeline" data-seek>${seg(...INTRO)}${seg(CREDITS[0], CREDITS[1], 'cr')}<div class="fill" style="width:${t / st.dur * 100}%"></div><div class="knob" style="left:${t / st.dur * 100}%"></div></div>
       <div class="pctl"><span class="time">${fmt(t)}</span><span class="grow"></span>
         <span class="pgroup"><button data-f data-act="r10" aria-label="Tilbake 10 s">${ic('r10')}</button><button data-f data-act="toggle" aria-label="Spill/pause" style="font-size:1.5em">${ic(st.playing ? 'pause' : 'play')}</button><button data-f data-act="f10" aria-label="Frem 10 s">${ic('f10')}</button></span>
         <span class="grow"></span><button data-f data-act="panel" aria-label="Lyd og undertekster" style="${st.panel ? 'color:var(--a-accent)' : ''}">${ic('cc')}</button>${d.tv ? '' : `<button aria-label="Bilde-i-bilde">${ic('pip')}</button>`}<span class="time">−${fmt(st.dur - t)}</span></div>
@@ -1293,6 +1468,7 @@ function downloads(d) {
 }
 
 function search(d) {
+  if (d.tv) return tvSearch(d);
   const { pw } = sizes(d);
   const res = [M[1], S2, M[0], M[3]];
   return wrap(d, gut(d, `<div class="searchbox" style="margin:1em 0 1.3em;${d.tv ? 'font-size:1.2em' : ''}">${ic('search')}<span>fjord</span><span class="muted" style="margin-left:auto;font-size:.85em">4 treff</span></div>
@@ -1332,6 +1508,7 @@ function connectScreen(d) {
   </div></div>`;
 }
 function loginScreen(d) {
+  if (d.tv && !st.tvPw) return tvLogin(d);
   return `<div class="ob"><div class="ob-bg warm"></div><div class="ob-col" style="${obPad(d)}">
     <div class="ob-top"><button class="ob-back" data-f data-act="obBack" aria-label="Tilbake">${ic('back')}</button>
       <button class="ob-chip" data-f data-act="obBack"><span class="ob-appicon">${mediaIcon(20)}</span><span>Hjemme</span><span class="chev">${ic('chev')}</span></button></div>
@@ -1554,7 +1731,154 @@ function cloudScreen(d) {
   </div></div>`;
 }
 
+
+/* ---------- Oppstartsanimasjonen «Vifte» – lik på alle klienter (LaunchAnimation.swift, LaunchSplash.tsx, LaunchSplash.kt) ---------- */
+function launchScreen(d) {
+  const h = d.tv ? 300 : d.w < 500 ? 118 : 190;
+  const cols = [['#ffe66d', '#ffb627'], ['#ffb627', '#ff7b00'], ['#ff7096', '#ff3d6e'], ['#c77dff', '#9d4edd'], ['#ffffff', '#e7dcff']];
+  const p = (x) => `M${x},322Q${x},262 ${x + 51.56},292.69L${x + 368.44},481.31Q${x + 420},512 ${x + 368.44},542.69L${x + 51.56},731.31Q${x},762 ${x},702Z`;
+  const defs = cols.map(([a, b], i) => `<linearGradient id="lsg${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`).join('')
+    + `<linearGradient id="lsgl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".45" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`
+    + `<linearGradient id="lssw" x1="0" y1="0" x2="1" y2="1"><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset=".65" stop-color="#fff" stop-opacity="0"/></linearGradient>`
+    + `<filter id="lsbl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="38"/></filter>`
+    + `<clipPath id="lscl">${cols.map((_, i) => `<path d="${p(190 + i * 62)}"/>`).join('')}</clipPath>`;
+  // bakerst (gul) først; hver starter stablet på den gule, litt mindre og gjennomsiktig, og glir på plass
+  const tris = cols.map(([a], i) => `<g style="--i:${i}"><path class="bloom" d="${p(190 + i * 62)}" fill="${a}" filter="url(#lsbl)" style="--i:${i}"/><g class="tri" style="--i:${i};--dx:${-i * 62}px"><path d="${p(190 + i * 62)}" fill="url(#lsg${i})"/><path d="${p(190 + i * 62)}" fill="url(#lsgl)"/></g></g>`).join('');
+  return `<div class="launch" role="img" aria-label="Skjold Media starter"><div class="glow"></div><div class="lg-logo"><svg viewBox="150 222 720 600" style="height:${h}px;width:auto"><defs>${defs}</defs>${tris}<g clip-path="url(#lscl)"><rect class="sweep" x="150" y="222" width="720" height="600" fill="url(#lssw)"/></g></svg></div></div>`;
+}
+let launchTimer = null;
+
+/* ---------- QR-kode (eksempel) ---------- */
+function qrSvg(size) {
+  let h = '';
+  for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) {
+    const f = (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13);
+    const on = f ? (x % 20 === 0 || y % 20 === 0 || x === 6 || y === 6 || x === 14 || y === 14 || (x > 1 && x < 5 && y > 1 && y < 5) || (x > 15 && x < 19 && y > 1 && y < 5) || (x > 1 && x < 5 && y > 15 && y < 19)) : ((x * 7 + y * 13 + x * y) % 3 === 0);
+    if (on) h += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+  }
+  return `<svg viewBox="0 0 21 21" width="${size}" height="${size}" shape-rendering="crispEdges">${h}</svg>`;
+}
+
+/* ---------- Web og Mac: spiller som Plex med fargede soner for intro og rulletekst ---------- */
+function wmPlayer(d) {
+  const t = st.t, inIntro = t >= INTRO[0] && t < INTRO[1], inCredits = t >= CREDITS[0];
+  const pct = (x) => (x / st.dur * 100).toFixed(3);
+  const zone = (a, b, k) => `<div class="zn ${k} ${t >= b ? 'done' : ''}" style="left:${pct(a)}%;width:${pct(b - a)}%"></div>`;
+  const lineI = Math.floor(t / 4) % 4;
+  const showSub = st.sub !== 'off' && !inIntro && !inCredits && t > 2;
+  const ep3 = S.eps[2], ep4 = S.eps[3], left = Math.max(0, st.countdown), circ = 2 * Math.PI * 16;
+  const subs = showSub ? `<div class="subline" style="bottom:130px;font-size:26px">${SUBS[st.sub === 'eng' ? 'eng' : 'nor'][lineI]}</div>` : '';
+  const skip = inIntro && !st.panel ? `<button class="wskip" data-act="skipIntro">${ic('skip')} Hopp over intro</button>` : '';
+  const next = inCredits && !st.panel ? `<div class="nextcard glass"><div class="art">${art({ ...S, h: S.h + 56 }, 'thumb')}</div><div style="display:grid;gap:.35em"><span class="muted" style="font-size:.78em;text-transform:uppercase;letter-spacing:.06em;font-weight:600">Neste episode om ${left}</span><b>4. ${ep4.t}</b><div class="actions"><button class="btn primary" data-act="nextEp" style="padding:.5em .9em">${ic('play')} Spill nå</button><svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" stroke="rgba(255,255,255,.25)" stroke-width="3" fill="none"/><circle cx="20" cy="20" r="16" stroke="#FFB340" stroke-width="3" fill="none" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - left / 10)}" transform="rotate(-90 20 20)"/></svg></div></div></div>` : '';
+  const qualities = ['Auto', 'Original (4K HDR)', '1080p (8 Mbps)', '720p (3 Mbps)', '480p (1 Mbps)'];
+  const panel = st.panel ? `<div class="trackpanel" style="right:22px;bottom:96px;width:720px">
+      <div><h5>Undertekster</h5>${[['off', 'Av'], ['nor', 'Norsk'], ['eng', 'Engelsk (SDH)']].map(([k, l]) => `<button class="${st.sub === k ? 'on' : ''}" data-sub="${k}">${st.sub === k ? ic('check') : '<span style="width:1.15em"></span>'}${l}</button>`).join('')}<div class="offset"><span class="muted">Forsinkelse</span><button data-off="-0.1">−0,1</button><b style="min-width:3.2em;text-align:center;font-variant-numeric:tabular-nums">${st.offset >= 0 ? '+' : ''}${st.offset.toFixed(1).replace('.', ',')} s</b><button data-off="0.1">+0,1</button></div></div>
+      <div><h5>Lyd</h5><button class="on">${ic('check')}Norsk · E-AC3 5.1</button><button><span style="width:1.15em"></span>Engelsk · AAC 2.0</button></div>
+      <div><h5>Kvalitet</h5>${qualities.map((q) => `<button class="${st.quality === q ? 'on' : ''}" data-q="${q}">${st.quality === q ? ic('check') : '<span style="width:1.15em"></span>'}${q}</button>`).join('')}</div>
+    </div>` : '';
+  const zl = inIntro ? ['Intro', 'intro'] : inCredits ? ['Rulletekst', 'credits'] : ['', ''];
+  return `<div class="wp"><div class="video">${art({ ...S, h: inIntro ? 260 : inCredits ? 20 : S.h + 8 }, 'thumb')}</div>
+    ${inIntro ? `<div style="position:absolute;inset:0;display:grid;place-items:center;font-family:Georgia,serif;font-weight:700;letter-spacing:.06em;font-size:80px;color:rgba(255,255,255,.9)">VINTERHAVN</div>` : ''}
+    ${inCredits ? `<div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:rgba(255,255,255,.75);line-height:1.8;font-size:16px">Regi<br><b style="color:#fff">Kari Strand</b><br><br>Manus<br><b style="color:#fff">Ola Nymo · Sara Jåma</b></div>` : ''}
+    <div class="shade"></div>${subs}${skip}${next}${panel}
+    <div class="wp-top"><button class="pb" data-act="closePlayer" aria-label="Lukk spilleren">${ic('chev')}</button><button class="pb" data-act="noop" aria-label="Fullskjerm">${ic('max')}</button></div>
+    <div class="wp-bottom">
+      <div class="wscrub" data-seek><div class="tr"><div class="buf" style="width:${pct(Math.min(st.dur, t + 420))}%"></div><div class="pl" style="width:${pct(t)}%"></div>${zone(...INTRO, 'intro')}${zone(...CREDITS, 'credits')}</div><div class="th" style="left:${pct(t)}%"></div>
+        <div class="tip" style="left:clamp(112px, ${pct(t)}%, calc(100% - 112px))"><div class="pv">${art({ ...S, h: S.h + 8 }, 'thumb')}</div><span class="zl ${zl[1]}">${zl[0]}</span><b>${fmt(t)}</b></div></div>
+      <div class="wbar"><div class="inf"><b>Vinterhavn</b><span>S1 · E3 · ${ep3.t}</span><span>${fmt(t)} / ${fmt(st.dur)}</span></div>
+        <div class="tp"><button class="pb" data-act="noop" aria-label="Forrige episode">${ic('prev')}</button><button class="pb" data-act="r10" aria-label="Tilbake 10 sekunder">${ic('r10')}</button><button class="pb play" data-act="toggle" aria-label="${st.playing ? 'Pause' : 'Spill av'}">${ic(st.playing ? 'pause' : 'play')}</button><button class="pb" data-act="f30" aria-label="Frem 30 sekunder">${ic('f10')}</button><button class="pb" data-act="nextEp" aria-label="Neste episode">${ic('next')}</button><button class="pb" data-act="closePlayer" aria-label="Stopp">${ic('stop')}</button></div>
+        <div class="ex"><button class="pb" data-act="noop" aria-label="Mer">${ic('more')}</button><button class="pb ${st.panel ? 'on' : ''}" data-act="panel" aria-label="Avspillingsinnstillinger">${ic('sliders')}</button><span class="vol" aria-hidden="true"></span><button class="pb" data-act="noop" aria-label="Demp">${ic('vol')}</button></div></div>
+    </div></div>`;
+}
+
+/* ---------- TV: sammenleggbar glassmeny til venstre (Apple TV og Android TV) ---------- */
+function tvMenu(d) {
+  const active = ['detail', 'identify'].includes(st.screen) ? 'shows' : st.screen;
+  const b = (k, l, i, nav = k) => `<button data-f data-nav="${nav}" data-tvm="${k}" class="${active === k ? 'on' : ''}">${ic(i)}<span class="l">${l}</span></button>`;
+  const sec = (t) => `<div class="sec"><b>${t}</b><i></i></div>`;
+  return `<nav class="tvmenu" aria-label="Meny">
+    <button class="prof" data-f data-go="profiles"><span class="ring"><span>S</span></span><span class="l">Sebastian<small>Bytt profil</small></span></button>
+    ${b('search', 'Søk', 'search')}${b('home', 'Hjem', 'home')}
+    ${sec('BIBLIOTEK')}${b('movies', 'Filmer', 'film')}${b('shows', 'Serier', 'tv')}${b('favorites', 'Favoritter', 'heart', 'movies')}
+    ${sec('MER')}${b('foryou', 'For deg', 'sparkle', 'home')}${b('calendar', 'Kalender', 'cal', 'home')}
+    ${b('settings', 'Innstillinger', 'gear')}
+  </nav>`;
+}
+
+/* Bakgrunn og info for elementet i fokus */
+function tvHero(d, it) {
+  const ep = it.id === 's1' ? S.eps[2] : null;
+  const meta = ep ? `<b>S1 · E3</b><span>20. nov. 2026</span><span>${ep.min} min</span><span class="age">${it.age}</span>`
+    : `<span>${it.y}</span><span>${it.eps ? it.seasons + ' sesonger' : Math.floor(it.min / 60) + ' t ' + it.min % 60 + ' min'}</span><span class="age">${it.age}</span><span>★ ${String(it.r).replace('.', ',')}</span><span>${it.g.join(' · ')}</span>`;
+  const ov = ep ? ep.ov : it.ov || 'Ingen beskrivelse ennå.';
+  return `<div class="tvhero" data-id="${it.id}"><div class="tvbg">${art(it, 'thumb')}</div>
+    <div class="tvinfo"><div class="ilogo">${it.t}</div>${ep ? `<div class="ept">${ep.t}</div>` : ''}<div class="tvmeta">${meta}</div><p>${ov}</p>
+      <div class="cast"><span>Medvirkende: </span>${CAST.slice(0, 4).map((c) => c[1]).join(', ')}</div>
+      <div class="tvqp">${[...(it.badges || []), 'E-AC3 5.1', 'CC'].map((x) => `<span>${x.toUpperCase()}</span>`).join('')}</div></div></div>`;
+}
+function tvHome(d) {
+  const pw = 236, tw = 420;
+  const hero = tvHero(d, byId(st.tvHero || 's1'));
+  const seg = `<div class="tvseg">${[['rec', 'Anbefalt'], ['lib', 'Bla gjennom'], ['cat', 'Kategorier']].map(([k, l], i) => `<button data-f data-act="noop" class="${i === 0 ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const cw = [[S, .42, 'Vinterhavn', 'S1 · E3 · 30 min igjen'], [M[1], .7, 'Den siste fergen', '31 min igjen'], [M[6], .15, 'Vardø 1621', '1 t 51 min igjen'], [M[4], .3, 'Byen under isen', '1 t 26 min igjen']];
+  const row = (t, cards) => `<section><h3>${t}</h3><div class="row">${cards}</div></section>`;
+  const rows = [
+    row('Fortsett å se', cw.map(([it, p, a, b]) => card(it, d, 'thumb', tw, { p, cap: `${a}<small>${b}</small>` })).join('')),
+    row('Nylig lagt til i Serier ›', [S2, S3, S].map((it) => card(it, d, 'thumb', tw, { cap: `${it.t}<small>${it.id === 's1' ? 'S1 · E5' : 'Ny sesong'}</small>` })).join('')),
+    row('Nylig lagt til i Filmer ›', M.map((it) => card(it, d, 'poster', pw, { played: it.id === 'm4' })).join('')),
+    row('Fordi du så Vinterhavn', [S2, M[1], S3, M[6], M[4], M[2]].map((it) => card(it, d, 'poster', pw)).join('')),
+  ];
+  return hero + seg + `<div class="scroll tvrows" style="top:640px;left:0"><div style="padding:10px 80px 80px ${padL(d)}px;display:grid;gap:30px">${rows.join('')}</div></div>`;
+}
+function tvDetail(d) {
+  const it = S, tw = 400;
+  const tag = (e) => e.p === 1 ? `<span class="tvtag">✓ E${e.n}</span>` : `<span class="tvtag">E${e.n}</span>`;
+  const season = `<button class="card" data-f style="width:${tw}px"><div class="art" style="aspect-ratio:16/9">${art(it, 'thumb')}<span class="tvtag gold">Sesong 1</span></div><div class="cap">Sesong 1<small>5 episoder</small></div></button>`;
+  const eps = it.eps.map((e, i) => `<button class="card" data-f data-play="s1" data-ep="${i}" style="width:${tw}px"><div class="art" style="aspect-ratio:16/9">${art({ ...it, h: it.h + e.n * 14 }, 'thumb')}${tag(e)}${e.p > 0 && e.p < 1 ? `<div class="prog"><i style="width:${e.p * 100}%"></i></div>` : ''}</div><div class="cap">E${e.n} · ${e.t}<small>${e.min} min</small></div></button>`).join('');
+  const castRow = CAST.map(([role, name], i) => `<button class="card" data-f><div class="art" style="background:hsl(${30 + i * 50},35%,30%)">${name.split(' ').map((x) => x[0]).join('')}</div><div class="cap">${name}<small>${role}</small></div></button>`).join('');
+  const ring = `<svg class="rg" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" stroke="rgba(0,0,0,.15)" stroke-width="4" fill="none"/><circle cx="20" cy="20" r="16" stroke="#111" stroke-width="4" fill="none" stroke-dasharray="${2 * Math.PI * 16}" stroke-dashoffset="${2 * Math.PI * 16 * .58}" transform="rotate(-90 20 20)"/><path d="M16 13v14l11-7z" fill="#111"/></svg>`;
+  const body = `<div class="tvd">
+    <div class="tvpills">${['Sesong 1', 'Sesong 2'].map((s, i) => `<button data-f data-act="noop" class="${i === 0 ? 'on' : ''}">${s}</button>`).join('')}</div>
+    <div style="display:grid;gap:14px;margin-top:40px;max-width:1100px"><span class="mono">SERIE</span><div class="ilogo" style="font-size:96px">${it.t}</div>
+      <div class="tvmeta"><span>${it.y}</span><span>2 sesonger</span><span class="age">${it.age}</span><span>★ 8,4</span><span>Krim · Drama</span></div>
+      <p class="tvov">${it.eps[2].ov}</p>
+      <div class="credits">Regi: <b>Kari Strand</b> · Manus: <b>Ola Nymo, Sara Jåma</b> · Kanal: <b>NRK1</b></div></div>
+    <div class="tvacts"><button class="tvplay" data-f data-play="s1">${ring} Fortsett S1 · E3</button><button class="rb" data-f aria-label="Start på nytt">${ic('refresh')}</button><button class="rb" data-f aria-label="Merk som sett">${ic('check')}</button><button class="rb" data-f aria-label="Favoritt">${ic('heart')}</button><button class="rb" data-f data-act="identify" aria-label="Fiks treff">${ic('wand')}</button></div>
+    <section class="tvrows" style="margin-top:20px"><div class="row">${season}${eps}</div></section>
+    <div class="tvact"><b>Aktivitet fra deg</b>Sett 2 av 5 episoder · midt i S1 · E3 · sist sett 12. nov. 2026</div>
+    <section class="tvrows"><h3 style="font-family:Sora;font-weight:600">Skuespillere og team</h3><div class="row tvcast">${castRow}</div></section>
+    <section class="tvrows"><h3>Mer som dette</h3><div class="row">${[S2, M[1], S3, M[6], M[4], M[0]].map((x) => card(x, d, 'poster', 236)).join('')}</div></section>
+  </div>`;
+  return `<div class="tvhero"><div class="tvbg">${art(it, 'thumb')}</div></div><div class="scroll" style="left:0;z-index:2"><div style="padding:50px 80px 90px ${padL(d)}px">${body}</div></div>`;
+}
+function tvSearch(d) {
+  const keys = 'abcdefghijklmnopqrstuvwxyzæøå'.split('');
+  const body = `<div style="display:grid;gap:30px;padding-top:50px">
+    <div class="tvsfield">${ic('search')}<span>fjord</span><span class="muted" style="margin-left:auto;font-size:24px">4 treff</span></div>
+    <div class="tvkeys">${keys.map((k) => `<button data-f data-act="noop">${k}</button>`).join('')}<button data-f data-act="noop">mellomrom</button><button data-f data-act="noop">⌫</button></div>
+    <section class="tvrows"><h3>Filmer</h3><div class="row">${[M[1], M[0], M[3]].map((x) => card(x, d, 'poster', 236)).join('')}</div></section>
+    <section class="tvrows"><h3>Serier</h3><div class="row">${[S2].map((x) => card(x, d, 'poster', 236)).join('')}</div></section>
+    <section class="tvrows"><h3>Personer</h3><div class="row tvcast">${CAST.slice(0, 4).map(([role, name], i) => `<button class="card" data-f><div class="art" style="background:hsl(${30 + i * 50},35%,30%)">${name.split(' ').map((x) => x[0]).join('')}</div><div class="cap">${name}<small>${role}</small></div></button>`).join('')}</div></section>
+  </div>`;
+  return wrap(d, gut(d, body), { flush: true });
+}
+function tvLogin(d) {
+  const code = 'WDJBMJHT'.split('');
+  return `<div class="ob"><div class="ob-bg warm"></div><div class="tvlog">
+    <div><div class="ob-brand" style="font-size:2em">${mediaIcon(80)}</div>
+      <h1>Logg inn på<br>Skjold Media</h1><p class="sub">Logg inn med en eksisterende konto.</p>
+      <div class="acts"><button class="w" data-f data-act="tvPw">Logg inn med passord</button><button class="g" data-f data-act="obBack">Bytt server</button></div></div>
+    <div class="tvqr"><h2>Logg inn med mobilen</h2><div class="q">${qrSvg(300)}</div>
+      <small>Skann koden med kameraet, og godkjenn på mobilen.</small>
+      <div class="code" aria-label="Kode WDJB MJHT">${code.slice(0, 4).map((c) => `<span>${c}</span>`).join('')}<i></i>${code.slice(4).map((c) => `<span>${c}</span>`).join('')}</div>
+      <span class="wait">Ny kode om 9:42 · venter på godkjenning …</span>
+      <small>Uten kamera? Gå til media.eksempel.no/koble på mobilen eller PC-en og skriv inn koden.</small></div>
+  </div></div>`;
+}
+const TV_SCREENS = [['launch', 'Oppstart'], ['connect', 'Oppsett'], ['login', 'Logg inn'], ['profiles', 'Hvem ser på?'], ['home', 'Hjem'], ['detail', 'Serie'], ['identify', 'Fiks treff'], ['player', 'Spiller'], ['search', 'Søk'], ['settings', 'Innstillinger']];
+
 function screenView(d) {
+  if (st.screen === 'launch') { st.screen = 'home'; const base = screenView(d) + navFor(d); st.screen = 'launch'; return base + launchScreen(d); }
   if (isPh(d)) {
     switch (st.screen) {
       case 'home': return phHome(d);
@@ -1591,7 +1915,7 @@ function frame(d) {
   const sb = d.frame.startsWith('phone') && st.screen !== 'player'
     ? `<div class="statusbar ${d.os === 'android' ? 'android' : ''}"><span>19:41</span><span class="icons"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="14" width="4" height="6" rx="1"/><rect x="8" y="10" width="4" height="10" rx="1"/><rect x="14" y="6" width="4" height="14" rx="1"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/></svg><svg viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="6" width="22" height="12" rx="3.5"/><rect x="3.5" y="8" width="16" height="8" rx="2" fill="currentColor" stroke="none"/><path d="M25.5 10v4"/></svg></span></div>` : '';
   const fade = d.frame.startsWith('phone') && !['player', 'connect', 'login'].includes(st.screen) ? '<div class="edgefade"></div>' : '';
-  const app = `<div class="app os-${d.os} ${isPh(d) ? 'iph' : ''} ${isPad(d) ? 'ipad' : ''} ${d.os === 'android' ? 'android' : ''} ${isLG(d) ? 'lg ' + d.os : ''} ${d.tv ? 'tv-focus' : ''}" style="font-size:${d.fs}px">${screenView(d)}${['player', 'connect', 'login', 'admin', 'cloud', 'profiles'].includes(st.screen) ? '' : navFor(d)}${fade}${sb}</div>`;
+  const app = `<div class="app os-${d.os} ${isPh(d) ? 'iph' : ''} ${isPad(d) ? 'ipad' : ''} ${d.os === 'android' ? 'android' : ''} ${isLG(d) ? 'lg ' + d.os : ''} ${d.tv ? 'tv-focus' : ''}" style="font-size:${d.fs}px">${screenView(d)}${['player', 'connect', 'login', 'admin', 'cloud', 'profiles', 'launch'].includes(st.screen) ? '' : navFor(d)}${fade}${sb}</div>`;
   if (d.frame.startsWith('window')) {
     const bar = d.frame.includes('web')
       ? `<div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="url">skjold.local:7979</span></div>`
@@ -1632,21 +1956,26 @@ function render() {
 function renderChrome() {
   const d = DEVICES[st.dev];
   document.getElementById('devices').innerHTML = Object.entries(DEVICES).map(([k, v]) => `<button aria-pressed="${k === st.dev}" data-dev="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[v.icon]}</svg>${v.label}</button>`).join('');
-  const list = isPh(d) ? [...PH_SCREENS.slice(0, 6), ['profiles', 'Profiler'], ...PH_SCREENS.slice(6)]
-    : d.os === 'web' ? [...SCREENS.slice(0, 3), ['webcal', 'Kalender'], ['request', 'Søk og last ned'], ['profiles', 'Profiler'], ['cloud', 'Skjold Cloud'], ['admin', 'Innstillinger'], ...SCREENS.slice(3)]
-    : d.os === 'tvos' ? [...SCREENS.slice(0, 3), ['profiles', 'Hvem ser på?'], ...SCREENS.slice(3)] : SCREENS;
+  const L = ['launch', 'Oppstart'];
+  const list = d.tv ? TV_SCREENS : isPh(d) ? [L, ...PH_SCREENS.slice(0, 6), ['profiles', 'Profiler'], ...PH_SCREENS.slice(6)]
+    : d.os === 'web' ? [L, ...SCREENS.slice(0, 3), ['webcal', 'Kalender'], ['request', 'Søk og last ned'], ['profiles', 'Profiler'], ['cloud', 'Skjold Cloud'], ['admin', 'Innstillinger'], ...SCREENS.slice(3)]
+    : [L, ...SCREENS];
   const cur = isPh(d) ? (st.screen === 'movies' || st.screen === 'shows' ? 'libraries' : st.screen) : st.screen === 'movies' || st.screen === 'shows' ? 'home' : st.screen;
   document.getElementById('screens').innerHTML = list.map(([k, l]) => `<button aria-pressed="${k === cur}" data-go="${k}">${l}</button>`).join('');
-  document.getElementById('hint').innerHTML = d.tv
+  document.getElementById('hint').innerHTML = st.screen === 'launch' ? 'Oppstartsanimasjonen vises én gang ved kaldstart. Trykk «Spill av igjen» i panelet for å se den på nytt.'
+    : d.tv && st.screen === 'home' ? 'Bruk <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> og <kbd>Enter</kbd>. Bakgrunnen og teksten følger kortet i fokus. Gå helt til venstre for å åpne menyen.'
+    : d.tv
     ? 'Bruk <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> og <kbd>Enter</kbd> for å styre som med en fjernkontroll, eller klikk direkte.'
     : st.screen === 'connect' ? 'Trykk Fortsett med tomt felt for å se feilmeldingen. Avanserte valg viser protokoll og port.'
     : st.screen === 'login' ? 'Skriv et passord på minst 4 tegn for å logge inn. Kortere passord viser feilmeldingen.'
+    : st.screen === 'player' && (d.os === 'web' || d.os === 'mac') ? 'Lilla sone på tidslinjen er introen, rosa er rulleteksten. Hold musen over tidslinjen for forhåndsbilde og sonenavn.'
     : st.screen === 'player' ? 'Spilleren går av seg selv. Klikk på tidslinjen for å hoppe, eller hopp til rulleteksten for å se «Neste episode».' : 'Klikk på plakater, knapper og menyer. Eksempeldata, ikke ditt bibliotek.';
   document.getElementById('info').innerHTML = `<div><span class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:600;color:var(--muted)">Klient</span><h2>${d.title}</h2></div>
     <div class="tech">${d.tech.map((t) => `<span>${t}</span>`).join('')}</div>
     <ul>${d.points.map((p) => `<li>${p}</li>`).join('')}</ul>
     <div class="status">${d.status}</div>
     <div class="path">${d.path}</div>
+    ${st.screen === 'launch' ? `<button data-go="launch" style="font:600 13px var(--body);padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer">Spill av igjen</button>` : ''}
     ${st.screen === 'player' ? `<div style="display:grid;gap:6px"><button class="jump" data-jump="intro" style="font:600 13px var(--body);padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer">Hopp til introen (0:09)</button><button class="jump" data-jump="credits" style="font:600 13px var(--body);padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer">Hopp til rulleteksten (49:40)</button></div>` : ''}`;
 }
 
@@ -1660,8 +1989,14 @@ function applyFocus() {
   focusIdx = Math.min(focusIdx, els.length - 1);
   const el = els[focusIdx];
   el.classList.add('focus');
-  const sc = scaler.querySelector('.scroll');
-  if (sc && st.screen !== 'player' && !el.closest('.sheet')) {
+  const menu = scaler.querySelector('.tvmenu');
+  if (menu) menu.classList.toggle('open', !!el.closest('.tvmenu'));
+  const hero = scaler.querySelector('.tvhero[data-id]');
+  if (hero && el.dataset.open && hero.dataset.id !== el.dataset.open) { st.tvHero = el.dataset.open; hero.outerHTML = tvHero(DEVICES[st.dev], byId(el.dataset.open)); }
+  const ov = scaler.querySelector('.tvov');
+  if (ov && el.dataset.ep) ov.textContent = S.eps[+el.dataset.ep].ov;
+  const sc = [...scaler.querySelectorAll('.scroll')].find((x) => x.contains(el));
+  if (sc && st.screen !== 'player' && !el.closest('.sheet') && !el.closest('.tvmenu')) {
     const r = el.getBoundingClientRect(), s = sc.getBoundingClientRect(), k = r.height / el.offsetHeight || 1;
     if (r.bottom > s.bottom - 40 * k) sc.scrollTop += (r.bottom - s.bottom) / k + 80;
     if (r.top < s.top + 160 * k) sc.scrollTop -= (s.top - r.top) / k + 200;
@@ -1701,9 +2036,16 @@ document.addEventListener('keydown', (e) => {
 /* ---------- Actions ---------- */
 function go(screen) {
   st.screen = screen; st.menu = false; st.panel = false; st.err = null; st.sheet = null; focusIdx = 0;
+  if (screen !== 'login') st.tvPw = false;
+  clearTimeout(launchTimer);
+  if (screen === 'launch') launchTimer = setTimeout(() => { if (st.screen === 'launch') go('home'); }, 2000);
   if (screen === 'player') { st.t = 4; st.playing = true; st.countdown = 10; }
   if (screen === 'player' && DEVICES[st.dev].tv) focusIdx = 1;
   render();
+  if (DEVICES[st.dev].tv && ['home', 'detail', 'movies', 'shows', 'search'].includes(screen)) {
+    const els = focusables(), i = els.findIndex((e) => e.classList.contains('tvplay') || (e.classList.contains('card') && !e.closest('.tvmenu')));
+    if (i >= 0) { focusIdx = i; applyFocus(); }
+  }
 }
 let dtTimer = null;
 let lastTap = { dir: 0, at: 0 };
@@ -1761,6 +2103,8 @@ scaler.addEventListener('click', (e) => {
     case 'toggle': st.playing = !st.playing; return render();
     case 'r10': st.t = Math.max(0, st.t - 10); return render();
     case 'f10': st.t = Math.min(st.dur - 1, st.t + 10); return render();
+    case 'f30': st.t = Math.min(st.dur - 1, st.t + 30); return render();
+    case 'tvPw': st.tvPw = true; return render();
     case 'panel': st.panel = !st.panel; return render();
     case 'psubs': st.panel = 'subs'; return render();
     case 'pset': st.panel = 'settings'; return render();
@@ -1827,6 +2171,16 @@ scaler.addEventListener('scroll', (e) => {
   else if (y < lastY - 4 || y < 40) app.classList.remove('mini');
   lastY = y;
 }, true);
+scaler.addEventListener('pointermove', (e) => {
+  const sc = e.target.closest && e.target.closest('.wscrub'); if (!sc) return;
+  const r = sc.getBoundingClientRect(), x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), t = x * st.dur;
+  const tip = sc.querySelector('.tip'); if (!tip) return;
+  tip.style.left = `clamp(112px, ${x * 100}%, calc(100% - 112px))`;
+  tip.querySelector('b').textContent = fmt(t);
+  const z = tip.querySelector('.zl'), intro = t >= INTRO[0] && t < INTRO[1], cr = t >= CREDITS[0];
+  z.textContent = intro ? 'Intro' : cr ? 'Rulletekst' : ''; z.className = 'zl ' + (intro ? 'intro' : cr ? 'credits' : '');
+  const pv = tip.querySelector('.posterart'); if (pv) pv.style.filter = `hue-rotate(${Math.round(x * 140)}deg) brightness(${cr ? .35 : 1})`;
+});
 new ResizeObserver(scale).observe(fit);
 window.addEventListener('resize', scale);
 render();
