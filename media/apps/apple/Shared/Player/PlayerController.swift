@@ -365,6 +365,7 @@ final class PlayerController {
         pendingSeek = start > 1 ? start : nil
         seekGeneration += 1
         seekInFlight = false
+        seekStartedAt = nil
         chaseTarget = nil
         seekTarget = nil
         playAfterSeek = false
