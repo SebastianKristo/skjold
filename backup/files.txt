@@ -2,6 +2,8 @@ server.js
 store.js
 mirror.js
 auth.js
+cloud.js
+skjold-login.js
 public/index.html
 public/ambient.html
 public/icon.svg

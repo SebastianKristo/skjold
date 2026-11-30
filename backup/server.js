@@ -39,6 +39,7 @@ cfg.settings = { emailSummary: false, notifyOnFail: true, verifyAfterRun: true, 
 cfg.history = cfg.history || [];
 let newKey = false; if (!cfg.apiKey) { cfg.apiKey = crypto.randomBytes(18).toString('hex'); newKey = true }
 const saveCfg = () => { cfg.history = cfg.history.slice(-500); wr(CFG_F, cfg) };
+if (!cfg.oppsett && (cfg.jobs.length || cfg.mirrors && cfg.mirrors.length)) { cfg.oppsett = { done: true, auto: true }; newKey = true }   // installasjoner fra før: ingen veiviser
 if (newKey) saveCfg();
 const slug = s => String(s).toLowerCase().normalize('NFKD').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'jobb';
 
@@ -69,7 +70,9 @@ async function updateInfo(force) {
   } catch (e) { out.error = e.message }
   return (updCache = out);
 }
-let selfName = process.env.HYTTE_NAME || 'hytte';
+// Navnet på backupstedet: valgt i oppsettet, ellers navnet i tailnetet, ellers HYTTE_NAME.
+const siteName = () => String((cfg.oppsett && cfg.oppsett.name) || '').trim();
+let selfName = siteName() || process.env.HYTTE_NAME || 'hytte';
 
 // ── Tailscale ────────────────────────────────────────────────────────────────
 let tailnet = { ok: false, self: null, peers: [], version: null, suffix: null, t: 0 };
@@ -85,7 +88,7 @@ async function refreshTailnet() {
     lastSeen: p.LastSeen && !p.LastSeen.startsWith('0001') ? Date.parse(p.LastSeen) : null, tunnel: isSelf ? 'Lokal' : tunnelOf(p), relay: p.Relay || '', self: !!isSelf });
   const prevOnline = Object.fromEntries(tailnet.peers.map(p => [p.name, p.online]));
   tailnet = { ok: true, self: mk(j.Self, true), peers: Object.values(j.Peer || {}).map(p => mk(p)), version: (j.Version || '').split('-')[0], suffix: j.MagicDNSSuffix || '', t: Date.now() };
-  selfName = tailnet.self.name;
+  selfName = siteName() || tailnet.self.name;
   for (const p of tailnet.peers) if (p.name in prevOnline && prevOnline[p.name] !== p.online) { log(p.name, p.online ? 'kom online' : 'gikk offline', p.online ? 'ok' : 'warn'); emit('node.status', { name: p.name, online: p.online, lastSeen: p.lastSeen, tunnel: p.tunnel }) }
 }
 function tsPing(ip) {
@@ -147,9 +150,24 @@ const mirrors = require('./mirror')({ cfg, saveCfg, log, emit, sshArgs, sshTarge
 
 // ── Innlogging ───────────────────────────────────────────────────────────────
 const hash = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
-const sessions = new Map();
-const authed = req => { const m = /(?:^|;\s*)bsid=([a-f0-9]+)/.exec(req.headers.cookie || ''); const t = m && sessions.get(m[1]); return !!(t && t > Date.now()) };
-const auth = require('./auth')({ cfg, saveCfg, sessions, hash, log, selfName: () => selfName });
+const sessions = new Map(), sessionInfo = new Map();   // økt → utløp, og hvordan økten ble startet (passord, passkey, qr, skjold)
+const sessTok = req => { const m = /(?:^|;\s*)bsid=([a-f0-9]+)/.exec(req.headers.cookie || ''); return m ? m[1] : '' };
+const authed = req => { const t = sessions.get(sessTok(req)); return !!(t && t > Date.now()) };
+const me = req => authed(req) ? (sessionInfo.get(sessTok(req)) || { via: 'passord' }) : null;
+let login = null;   // «Logg inn med Skjold» (skjold-login.js), når Skjold Cloud-koden finnes
+const auth = require('./auth')({ cfg, saveCfg, sessions, sessionInfo, hash, log, selfName: () => selfName, skjoldReady: () => !!(login && login.ready()), qrBase: () => login ? login.qrBase() : '' });
+
+// ── Skjold Cloud ─────────────────────────────────────────────────────────────
+// Kobling med SKJOLD_CLOUD_KEY eller kode, Skjold-adressen (cloudflared) og «Logg inn med Skjold».
+// Mangler filene (f.eks. en LXC som har oppdatert seg fra en eldre fil-liste), kjører Backup som før.
+let cloud = null;
+try {
+  const C = require('./cloud');
+  const tunnel = C.createTunnel({ log: m => log(selfName, 'Skjold Cloud: ' + m, 'info') });
+  cloud = C.createCloud({ dataDir: DATA, tunnel, version: VERSION, port: PORT, log: m => log(selfName, 'Skjold Cloud: ' + m, /feilet|avvist|ugyldig/i.test(m) ? 'warn' : 'info'),
+    retryMs: +process.env.SKJOLD_CLOUD_RETRY_MS || 30000 });
+  login = require('./skjold-login')({ cfg, saveCfg, cloud, auth, log: m => log(selfName, m, /feilet|avviste/i.test(m) ? 'warn' : 'ok') });
+} catch (e) { console.error('Skjold Cloud er ikke tilgjengelig: ' + e.message) }
 
 // ── Unntak ───────────────────────────────────────────────────────────────────
 function excluder(list) {
@@ -306,6 +324,138 @@ function jobView(j) {
 }
 function disk() { return new Promise(ok => execFile('df', ['-B1', '--output=size,used,avail', DEST_ROOT], (e, out) => { if (e) return ok(null); const [s, u, a] = out.trim().split('\n').pop().trim().split(/\s+/).map(Number); ok({ size: s, used: u, avail: a }) })) }
 
+// Lager eller endrer en jobb. Gir { job } eller { error }. Brukes av jobbdialogen og oppsettsveiviseren.
+function upsertJob(b) {
+  if (!b.node || !b.path) return { error: 'Velg node og mappe' };
+  if (isLocal(b.node) && !under(b.path, SOURCE_ROOT)) return { error: `Mappa må ligge under ${SOURCE_ROOT} på denne serveren` };
+  let j = b.orig && cfg.jobs.find(x => x.id === b.orig); const id = slug(b.id || (b.node + '-' + path.basename(b.path)));
+  if (cfg.jobs.some(x => x !== j && x.id === id)) return { error: `Jobb-id «${id}» finnes allerede` };
+  if (j && j.id !== id && store.listSnaps(j.id).length) return { error: 'Id kan ikke endres når jobben har snapshots' };
+  if (!j) { j = { created: Date.now() }; cfg.jobs.push(j) }
+  const sc = b.schedule || {};
+  Object.assign(j, { id, node: String(b.node), path: String(b.path), level: [1, 3, 6, 9, 19].includes(+b.level) ? +b.level : 6, retentionDays: [7, 30, 90, 365].includes(+b.retentionDays) ? +b.retentionDays : 30,
+    excludes: (b.excludes || []).map(String).filter(Boolean).slice(0, 50), enabled: b.enabled !== false,
+    schedule: { type: ['hourly', '6h', 'daily', 'weekly'].includes(sc.type) ? sc.type : 'daily', time: /^\d\d:\d\d$/.test(sc.time) ? sc.time : '02:00', day: +(sc.day || 0) } });
+  j.lastKey = slotKey(j, new Date()); saveCfg(); log(selfName, `jobb ${id} lagret (${j.node}:${j.path})`);
+  return { job: j };
+}
+
+// ── Skjold Cloud: API for innstillingene (krever innlogging; svarene har aldri hemmeligheter i seg) ──
+//   GET /api/cloud · PUT /api/cloud/key {key} · POST /api/cloud/connect · POST /api/cloud/code · POST /api/cloud/code/poll
+//   DELETE /api/cloud/code · DELETE /api/cloud (koble fra)
+async function cloudRoute(p, req, res) {
+  if (p !== '/api/cloud' && !p.startsWith('/api/cloud/')) return false;
+  if (!cloud) return json(res, 503, { error: 'Skjold Cloud finnes ikke i denne installasjonen. Oppdater Skjold Backup.' }), true;
+  if (p === '/api/cloud' && req.method === 'GET') return json(res, 200, cloud.status()), true;
+  // Endringer bare fra Backup selv: andre nettsider skal ikke kunne bytte nøkkelen.
+  const origin = req.headers.origin;
+  if (origin) { let h = ''; try { h = new URL(origin).host } catch (e) {} if (h !== req.headers.host) return json(res, 403, { error: 'Ikke tillatt' }), true }
+  try {
+    if (p === '/api/cloud/key' && req.method === 'PUT') { const r = await cloud.setKey((await body(req)).key); return json(res, r.error ? r.status || 400 : 200, r.error ? { error: r.error } : r.status), true }
+    if (p === '/api/cloud/connect' && req.method === 'POST') return json(res, 200, await cloud.connect()), true;
+    if (p === '/api/cloud/code' && req.method === 'POST') return json(res, 200, await cloud.startCode()), true;
+    if (p === '/api/cloud/code/poll' && req.method === 'POST') return json(res, 200, await cloud.pollCode()), true;
+    if (p === '/api/cloud/code' && req.method === 'DELETE') return json(res, 200, cloud.cancelCode()), true;
+    if (p === '/api/cloud' && req.method === 'DELETE') {
+      // Uten passord og passkey er Skjold eneste vei inn. Da låser «Koble fra» eieren ute.
+      if (!auth.hasPassword() && !auth.hasPasskeys()) return json(res, 409, { error: 'Sett et passord først (Innstillinger → Bytt passord). Ellers kommer du ikke inn igjen etter at Skjold Cloud er koblet fra.' }), true;
+      const r = await cloud.disconnect();
+      for (const [t, m] of sessionInfo) if (m && m.via === 'skjold' && t !== sessTok(req)) { sessions.delete(t); sessionInfo.delete(t) }
+      return json(res, 200, r), true;
+    }
+  } catch (e) { return json(res, 502, { error: e.message }), true }
+  return json(res, 404, { error: 'Ukjent' }), true;
+}
+
+// ── Oppsettsveiviseren: navn og rolle, Tailscale, noder og de første jobbene ──
+const TS_SOCKS = ['/var/run/tailscale/tailscaled.sock', '/run/tailscale/tailscaled.sock'];
+const which = bin => { for (const d of String(process.env.PATH || '').split(path.delimiter)) if (d && fs.existsSync(path.join(d, bin))) return path.join(d, bin); return '' };
+let tsUp = { url: '', running: false, error: '', at: 0 };
+async function tsDiag() {
+  const bin = which('tailscale'), sock = TS_SOCKS.find(f => fs.existsSync(f)) || '';
+  const j = bin ? await tsJSON() : null;
+  let daemon = null;
+  if (!IN_DOCKER && bin) daemon = await new Promise(ok => execFile('systemctl', ['is-active', 'tailscaled'], { timeout: 4000 }, (e, out) => ok(String(out || '').trim() || 'ukjent')));
+  const st = (j && j.BackendState) || '';
+  const self = j && j.Self ? { name: shortName(j.Self), ip: (j.Self.TailscaleIPs || [])[0] || '', dns: (j.Self.DNSName || '').replace(/\.$/, '') } : null;
+  return { installed: !!bin, socket: sock, docker: IN_DOCKER, daemon, answers: !!j, state: st, loggedIn: st === 'Running',
+    authUrl: (j && j.AuthURL) || (st === 'NeedsLogin' ? tsUp.url : '') || '', tailnet: (j && j.CurrentTailnet && j.CurrentTailnet.Name) || (j && j.MagicDNSSuffix) || '',
+    self, peers: j ? Object.keys(j.Peer || {}).length : 0, version: j ? String(j.Version || '').split('-')[0] : '', upRunning: tsUp.running, upError: tsUp.error };
+}
+// tailscale up (bare i LXC): med auth-nøkkel blir maskinen logget inn med en gang, ellers gir den en innloggingslenke.
+function tailscaleUp(authKey) {
+  return new Promise(ok => {
+    const args = ['up']; if (authKey) args.push('--authkey=' + authKey);
+    let out = '', done = false; tsUp = { url: '', running: true, error: '', at: Date.now() };
+    const finish = () => { if (done) return; done = true; ok({ ...tsUp }) };
+    let proc; try { proc = spawn('tailscale', args, { stdio: ['ignore', 'pipe', 'pipe'] }) } catch (e) { tsUp = { ...tsUp, running: false, error: e.message }; return finish() }
+    const onData = d => { out += d; const m = /https:\/\/login\.tailscale\.com\/\S+/.exec(out); if (m && !tsUp.url) { tsUp.url = m[0]; finish() } };
+    proc.stdout.on('data', onData); proc.stderr.on('data', onData);
+    proc.on('error', e => { tsUp = { ...tsUp, running: false, error: e.message }; finish() });
+    proc.on('close', code => { tsUp.running = false; if (code) tsUp.error = (out.trim().split('\n').pop() || 'tailscale up feilet').slice(0, 300).split(authKey || '\0').join('••••'); else tsUp.url = ''; refreshTailnet(); finish() });
+    setTimeout(finish, 20000).unref();
+  });
+}
+// Forslag til de første jobbene ut fra det som finnes i den lokale kilden (hjemme: /kilde = /mnt/user).
+function suggestions() {
+  if (!LOCAL) return [];
+  const ls = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(x => x.isDirectory() && !x.name.startsWith('.')).map(x => x.name).sort() } catch (e) { return [] } };
+  const out = [], have = new Set(cfg.jobs.map(j => j.node + ':' + j.path));
+  const add = (rel, label, why, excludes = []) => { const p = path.join(SOURCE_ROOT, rel); out.push({ node: LOCAL, path: p, id: slug('lokal-' + rel.replace(/\//g, '-')), label, why, excludes, exists: have.has(LOCAL + ':' + p) }) };
+  const top = ls(SOURCE_ROOT), app = top.find(n => /^appdata$/i.test(n));
+  if (app) for (const n of ls(path.join(SOURCE_ROOT, app))) if (/^skjold/i.test(n)) add(app + '/' + n, app + '/' + n, 'Innstillingene og databasene til ' + n, ['cache/', '*.tmp']);
+  const RX = [[/^(musikk|music)$/i, 'Musikkbiblioteket'], [/^(bilder|photos|pictures|foto)$/i, 'Bildene', ['thumbs/', 'encoded-video/']], [/^drive$/i, 'Filene i Skjold Drive', ['.skjold/thumbs/']], [/^(dokumenter|documents)$/i, 'Dokumentene']];
+  for (const n of top) for (const [rx, why, ex] of RX) if (rx.test(n)) add(n, n, why, ex || []);
+  return out;
+}
+// Forklaring av vanlige SSH-feil i «Test tilkobling».
+function sshHint(msg) {
+  const m = String(msg || '');
+  if (/ENOENT/.test(m)) return 'SSH-klienten mangler der Skjold Backup kjører. Installer den (apt install openssh-client).';
+  if (/Permission denied/i.test(m)) return 'Nøkkelen er ikke lagt inn på maskinen, eller brukeren er feil. Kjør kommandoen over på maskinen og prøv igjen.';
+  if (/Connection refused/i.test(m)) return 'SSH kjører ikke på maskinen, eller porten er feil. Slå på SSH (Unraid: Settings → Management Access).';
+  if (/timed out|No route|unreachable/i.test(m)) return 'Maskinen svarer ikke. Sjekk at den er på, og at den er på tailnetet (eller i samme nett).';
+  if (/resolve|not known|nodename/i.test(m)) return 'Fant ikke vertsnavnet. Bruk IP-adressen eller navnet maskinen har i Tailscale.';
+  if (/Host key verification|IDENTIFICATION HAS CHANGED/i.test(m)) return 'Maskinen har fått en ny vertsnøkkel (installert på nytt?). Fjern linjen for den i known_hosts i datamappa, og prøv igjen.';
+  if (/tar/i.test(m)) return 'tar mangler på maskinen. Installer det (Debian/Ubuntu: apt install tar).';
+  return '';
+}
+const ROLES = ['denne', 'andre', 'begge'];
+async function setupRoute(p, req, res, url) {
+  if (p === '/api/oppsett' && req.method === 'GET') {
+    return json(res, 200, { ...(cfg.oppsett || {}), name: siteName(), suggestedName: (tailnet.self && tailnet.self.name) || process.env.HYTTE_NAME || '', docker: IN_DOCKER,
+      local: LOCAL ? { name: LOCAL, root: SOURCE_ROOT } : null, tailscale: await tsDiag(), suggestions: suggestions(), pubkey: pubKey(), user: process.env.USER || 'root',
+      jobs: cfg.jobs.length, cloud: cloud ? cloud.status() : null }), true;
+  }
+  if (p === '/api/oppsett' && req.method === 'POST') {
+    const b = await body(req); cfg.oppsett = { ...(cfg.oppsett || {}) };
+    if ('name' in b) { const n = String(b.name || '').trim().slice(0, 40); if (n && !/^[\wæøåÆØÅ .'-]+$/.test(n)) return json(res, 400, { error: 'Bruk bokstaver, tall, mellomrom og bindestrek i navnet' }), true; cfg.oppsett.name = n || undefined; selfName = siteName() || (tailnet.self && tailnet.self.name) || process.env.HYTTE_NAME || 'hytte' }
+    if ('role' in b) { if (!ROLES.includes(b.role)) return json(res, 400, { error: 'Ukjent rolle' }), true; cfg.oppsett.role = b.role }
+    if (b.done) { cfg.oppsett.done = true; cfg.oppsett.doneAt = Date.now(); log(selfName, 'oppsettet er fullført', 'ok') }
+    saveCfg(); return json(res, 200, { ok: true, oppsett: cfg.oppsett, name: siteName() }), true;
+  }
+  if (p === '/api/tailscale' && req.method === 'GET') return json(res, 200, await tsDiag()), true;
+  if (p === '/api/tailscale/up' && req.method === 'POST') {
+    if (IN_DOCKER) return json(res, 400, { error: 'I Docker bruker Skjold Backup Tailscale på verten. Installer Tailscale-pluginen på Unraid, logg inn der, og monter /var/run/tailscale inn i containeren (feltet «Tailscale» i malen).' }), true;
+    if (!which('tailscale')) return json(res, 400, { error: 'Tailscale er ikke installert. Kjør curl -fsSL https://tailscale.com/install.sh | sh i containeren (LXC-en trenger /dev/net/tun).' }), true;
+    const b = await body(req), key = String(b.authKey || '').trim();
+    if (key && !/^tskey-[\w-]{10,200}$/.test(key)) return json(res, 400, { error: 'En auth-nøkkel starter med tskey-' }), true;
+    const r = await tailscaleUp(key); log(selfName, key ? 'tailscale up med auth-nøkkel' : 'tailscale up startet' + (r.url ? ' – venter på innlogging' : ''), r.error ? 'warn' : 'info');
+    return json(res, r.error ? 502 : 200, { ...r, error: r.error || undefined, status: await tsDiag() }), true;
+  }
+  if (p === '/api/oppsett/jobber' && req.method === 'POST') {
+    const b = await body(req), list = Array.isArray(b.jobs) ? b.jobs.slice(0, 30) : [], made = [], errors = [];
+    const time = /^\d\d:\d\d$/.test(b.time) ? b.time : '03:15', retentionDays = [7, 30, 90, 365].includes(+b.retentionDays) ? +b.retentionDays : 30;
+    for (const x of list) {
+      if (cfg.jobs.some(j => j.node === x.node && j.path === x.path)) { errors.push({ path: x.path, error: 'Finnes allerede' }); continue }
+      const r = upsertJob({ node: x.node, path: x.path, id: x.id, excludes: x.excludes, level: cfg.settings.defaultLevel || 6, retentionDays, schedule: { type: 'daily', time } });
+      if (r.error) errors.push({ path: x.path, error: r.error }); else made.push(jobView(r.job));
+    }
+    return json(res, 200, { ok: !errors.length || !!made.length, made, errors }), true;
+  }
+  return false;
+}
+
 // ── HTTP ─────────────────────────────────────────────────────────────────────
 const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)) };
 const body = req => new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e6) req.destroy() }); req.on('end', () => { try { r(JSON.parse(b || '{}')) } catch (e) { r({}) } }) });
@@ -321,7 +471,10 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': (f.includes('/vendor/') || f.includes('/fonts/')) ? 'max-age=604800' : 'no-cache' }); return fs.createReadStream(f).pipe(res);
     }
     if (p === '/api/health') return json(res, 200, { ok: true, app: 'hytte', version: VERSION, build: BUILD.slice(0, 7) });
-    if (p === '/api/whoami') return json(res, 200, { authed: authed(req), setup: !cfg.auth, twoFactor: auth.has2fa(), passkeys: auth.hasPasskeys(), qr: auth.canQr() });
+    if (p === '/api/whoami') return json(res, 200, { authed: authed(req), setup: !cfg.auth, twoFactor: auth.has2fa(), passkeys: auth.hasPasskeys(), qr: auth.canQr(),
+      qrMusikk: auth.canQrMusikk(), qrSkjold: auth.canQrSkjold(), skjold: !!(login && login.ready()), password: auth.hasPassword(), https: auth.isHttps(req), tunnel: auth.viaTunnel(req),
+      skjoldUrl: cloud ? cloud.publicUrl() : '', me: me(req), oppsett: !!(cfg.oppsett && cfg.oppsett.done) });
+    if (login && await login.handle(req, res, url)) return;
     if (await auth.publicRoute(p, req, res, json, body)) return;
     if (p === '/api/widget') {
       const k = req.headers['x-api-key'] || url.searchParams.get('key') || '';
@@ -341,7 +494,9 @@ http.createServer(async (req, res) => {
     if (!authed(req)) return json(res, 401, { error: 'Ikke logget inn' });
     if (await mirrors.route(p, req, res, json, body)) return;
     if (await auth.route(p, req, res, json, body)) return;
-    if (p === '/api/logout') { const m = /bsid=([a-f0-9]+)/.exec(req.headers.cookie || ''); if (m) sessions.delete(m[1]); return json(res, 200, { ok: true }) }
+    if (p === '/api/logout') { const t = sessTok(req); sessions.delete(t); sessionInfo.delete(t); return json(res, 200, { ok: true }) }
+    if (await cloudRoute(p, req, res)) return;
+    if (await setupRoute(p, req, res, url)) return;
 
     if (p === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' }); res.write(': ok\n\n');
@@ -355,7 +510,7 @@ http.createServer(async (req, res) => {
         version: VERSION, self: tailnet.self || { name: selfName, ip: '', os: 'linux', online: true, tunnel: 'Lokal' }, tailnet: { ok: tailnet.ok, version: tailnet.version, suffix: tailnet.suffix },
         nodes: nodeList(), jobs, disk: d, store: { bytes: store.bytes, blocks: store.have.size }, settings: cfg.settings, apiKey: cfg.apiKey, pubkey: pubKey(), destRoot: DEST_ROOT, local: LOCAL ? { name: LOCAL, root: SOURCE_ROOT } : null, docker: IN_DOCKER,
         running: running && { id: running.id, pct: running.pct, phase: running.phase, done: running.done, total: running.total }, log: logBuf.slice(-40), history: cfg.history.slice(-500),
-        restores: rest, ...mirrors.state(), security: auth.settings(),
+        restores: rest, ...mirrors.state(), security: { ...auth.settings(), password: auth.hasPassword() }, me: me(req), cloud: cloud ? cloud.status() : null, site: siteName(), oppsett: cfg.oppsett || {},
       });
     }
     if (p === '/api/update' && req.method === 'GET') return json(res, 200, { ...(await updateInfo(url.searchParams.has('force'))), running: Date.now() - updRunning < 5 * 60e3 });
@@ -395,7 +550,11 @@ http.createServer(async (req, res) => {
       for (const k of ['user', 'loc', 'host', 'os']) if (k in b) cfg.nodes[name][k] = String(b[k] || '').trim() || undefined; if ('port' in b) cfg.nodes[name].port = +b.port || 22; saveCfg(); return json(res, 200, { ok: true });
     }
     if ((m = /^\/api\/nodes\/([^/]+)\/test$/.exec(p)) && req.method === 'POST') {
-      const name = decodeURIComponent(m[1]); try { const o = await ssh(name, 'hostname; (tar --version | head -1); (sha256sum --version | head -1)'); return json(res, 200, { ok: true, info: o.trim().split('\n') }) } catch (e) { return json(res, 200, { ok: false, error: e.message }) }
+      const name = decodeURIComponent(m[1]);
+      try { const o = await ssh(name, 'hostname; (tar --version 2>&1 | head -1); (sha256sum --version | head -1)'), info = o.trim().split('\n');
+        if (!/tar/i.test(info[1] || '') || /not found/i.test(info[1] || '')) return json(res, 200, { ok: false, error: 'tar mangler på ' + name, hint: sshHint('tar') });
+        return json(res, 200, { ok: true, info }) }
+      catch (e) { return json(res, 200, { ok: false, error: e.message, hint: sshHint(e.message) }) }
     }
     if (p === '/api/browse') {
       const node = url.searchParams.get('node'); let dir = (url.searchParams.get('path') || '/').replace(/\/+$/, '') || '/';
@@ -404,18 +563,8 @@ http.createServer(async (req, res) => {
       catch (e) { return json(res, 200, { path: dir, dirs: [], error: e.message }) }
     }
     if (p === '/api/jobs' && req.method === 'POST') {
-      const b = await body(req); if (!b.node || !b.path) return json(res, 400, { error: 'Velg node og mappe' });
-      if (isLocal(b.node) && !under(b.path, SOURCE_ROOT)) return json(res, 400, { error: `Mappa må ligge under ${SOURCE_ROOT} på denne serveren` });
-      let j = b.orig && cfg.jobs.find(x => x.id === b.orig); const id = slug(b.id || (b.node + '-' + path.basename(b.path)));
-      if (cfg.jobs.some(x => x !== j && x.id === id)) return json(res, 400, { error: `Jobb-id «${id}» finnes allerede` });
-      if (j && j.id !== id && store.listSnaps(j.id).length) return json(res, 400, { error: 'Id kan ikke endres når jobben har snapshots' });
-      if (!j) { j = { created: Date.now() }; cfg.jobs.push(j) }
-      const sc = b.schedule || {};
-      Object.assign(j, { id, node: String(b.node), path: String(b.path), level: [1, 3, 6, 9, 19].includes(+b.level) ? +b.level : 6, retentionDays: [7, 30, 90, 365].includes(+b.retentionDays) ? +b.retentionDays : 30,
-        excludes: (b.excludes || []).map(String).filter(Boolean).slice(0, 50), enabled: b.enabled !== false,
-        schedule: { type: ['hourly', '6h', 'daily', 'weekly'].includes(sc.type) ? sc.type : 'daily', time: /^\d\d:\d\d$/.test(sc.time) ? sc.time : '02:00', day: +(sc.day || 0) } });
-      j.lastKey = slotKey(j, new Date()); saveCfg(); log(selfName, `jobb ${id} lagret (${j.node}:${j.path})`);
-      if (b.runNow) enqueue(j, 'manuell'); return json(res, 200, { ok: true, job: jobView(j) });
+      const b = await body(req), r = upsertJob(b); if (r.error) return json(res, 400, { error: r.error });
+      if (b.runNow) enqueue(r.job, 'manuell'); return json(res, 200, { ok: true, job: jobView(r.job) });
     }
     if ((m = /^\/api\/jobs\/([\w-]+)$/.exec(p)) && req.method === 'DELETE') { cfg.jobs = cfg.jobs.filter(j => j.id !== m[1]); saveCfg(); log(selfName, `jobb ${m[1]} slettet (arkivet beholdes)`); return json(res, 200, { ok: true }) }
     if ((m = /^\/api\/jobs\/([\w-]+)\/run$/.exec(p)) && req.method === 'POST') { const j = cfg.jobs.find(x => x.id === m[1]); if (!j) return json(res, 404, { error: 'Fant ikke jobben' }); return json(res, 200, { ok: enqueue(j, 'manuell') }) }
@@ -482,4 +631,4 @@ http.createServer(async (req, res) => {
     if (p === '/api/prune' && req.method === 'POST') { prune(); return json(res, 200, { ok: true }) }
     json(res, 404, { error: 'Ukjent' });
   } catch (e) { if (!res.headersSent) json(res, 500, { error: e.message }); else res.end() }
-}).listen(PORT, () => { console.log('Skjold Backup ' + VERSION + ' på port ' + PORT + ', arkiv i ' + store.root + (LOCAL ? ', lokal kilde ' + SOURCE_ROOT : '') + (IN_DOCKER ? ' (Docker)' : '')); log(selfName, `Skjold Backup ${VERSION} startet · ${store.have.size} blokker i arkivet`, 'ok') });
+}).listen(PORT, () => { console.log('Skjold Backup ' + VERSION + ' på port ' + PORT + ', arkiv i ' + store.root + (LOCAL ? ', lokal kilde ' + SOURCE_ROOT : '') + (IN_DOCKER ? ' (Docker)' : '')); log(selfName, `Skjold Backup ${VERSION} startet · ${store.have.size} blokker i arkivet`, 'ok'); if (cloud) cloud.start().catch(e => log(selfName, 'Skjold Cloud: ' + e.message, 'warn')) });

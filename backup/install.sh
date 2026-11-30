@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Skjold Backup (tidligere Hytte Backup) – installerer web-GUI-et i backup-containeren og ZFS-hjelperen på Proxmox-verten.
 # Kjør på Proxmox-verten:  CTID=103 bash -c "$(curl -fsSL <raw-url>/install.sh)"
+# Skjold Cloud (valgfritt): CLOUDFLARED=1 installerer cloudflared for Skjold-adressen. SKJOLD_CLOUD_KEY=skk_… lagrer
+# koblingsnøkkelen i containeren (og installerer cloudflared). Uten disse kjører Skjold Backup som før, uten Skjold-adresse.
 set -euo pipefail
 CTID="${CTID:-103}"
 BRANCH="${BRANCH:-backup-gui}"
@@ -9,15 +11,18 @@ SHA=$(curl -fsSL -H 'Accept: application/vnd.github.sha' "https://api.github.com
 RAW="https://raw.githubusercontent.com/SebastianKristo/glass-dash/${SHA:-$BRANCH}/extras/backup-gui"
 PORT="${PORT:-8090}"
 DEST_ROOT="${DEST_ROOT:-/mnt/unraid}"
+SKJOLD_CLOUD_KEY="${SKJOLD_CLOUD_KEY:-}"
+CLOUDFLARED="${CLOUDFLARED:-}"
+[ -n "$SKJOLD_CLOUD_KEY" ] && CLOUDFLARED=1
 
 command -v pct >/dev/null || { echo "Kjør dette på Proxmox-verten."; exit 1; }
 pct status "$CTID" >/dev/null || { echo "Fant ikke container $CTID."; exit 1; }
 echo "➜ Installerer Skjold Backup i CT $CTID (port $PORT, lagrer til $DEST_ROOT)"
 
 # ── 1. Web-GUI i containeren ────────────────────────────────────────────────
-pct exec "$CTID" -- bash -s "$RAW" "$PORT" "$DEST_ROOT" <<'INNER'
+pct exec "$CTID" -- bash -s "$RAW" "$PORT" "$DEST_ROOT" "$CLOUDFLARED" "$SKJOLD_CLOUD_KEY" <<'INNER'
 set -euo pipefail
-RAW="$1"; PORT="$2"; DEST_ROOT="$3"
+RAW="$1"; PORT="$2"; DEST_ROOT="$3"; CLOUDFLARED="${4:-}"; CLOUD_KEY="${5:-}"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq rsync openssh-client curl ca-certificates tar >/dev/null
@@ -31,6 +36,27 @@ FILES=$(curl -fsSL "$RAW/files.txt" 2>/dev/null || echo "server.js store.js mirr
 for f in $FILES; do mkdir -p "/opt/backup-gui/$(dirname "$f")"; curl -fsSL "$RAW/$f" -o "/opt/backup-gui/$f"; done
 echo "$RAW" | sed -E 's#.*/glass-dash/([^/]+)/extras.*#\1#' > /opt/backup-gui/VERSION
 chmod 700 /opt/backup-gui/data
+# Skjold Cloud: cloudflared i fast versjon, sjekket med SHA-256 (samme som i Docker-imaget)
+if [ -n "$CLOUDFLARED" ]; then
+  CF_VERSION=2026.10.7
+  case "$(dpkg --print-architecture)" in
+    amd64) CF_ARCH=amd64; CF_SUM=1f99fb518b83dec2ba8d870a7cc991d82a77e6196295a3d2754ba17ab9f91872 ;;
+    arm64) CF_ARCH=arm64; CF_SUM=3df43aedc9ff291d1735b5cb576cb97e0b157488796db2e32b28aecabb445775 ;;
+    *) CF_ARCH="" ;;
+  esac
+  if [ -n "$CF_ARCH" ]; then
+    curl -fsSL "https://github.com/cloudflare/cloudflared/releases/download/${CF_VERSION}/cloudflared-linux-${CF_ARCH}" -o /tmp/cloudflared.new
+    echo "${CF_SUM}  /tmp/cloudflared.new" | sha256sum -c - >/dev/null
+    install -m 755 /tmp/cloudflared.new /usr/local/bin/cloudflared && rm -f /tmp/cloudflared.new
+    echo "  cloudflared ${CF_VERSION} installert"
+  else
+    echo "  cloudflared finnes ikke for denne arkitekturen. Skjold Backup kjører uten Skjold-adresse."
+  fi
+fi
+# Koblingsnøkkelen leses av tjenesten fra en egen fil (bare root kan lese den)
+if [ -n "$CLOUD_KEY" ]; then
+  umask 077; printf 'SKJOLD_CLOUD_KEY=%s\n' "$CLOUD_KEY" > /opt/backup-gui/data/cloud.env; umask 022
+fi
 cat >/etc/systemd/system/backup-gui.service <<UNIT
 [Unit]
 Description=Skjold Backup
@@ -42,6 +68,7 @@ WorkingDirectory=/opt/backup-gui
 Environment=PORT=$PORT
 Environment=DATA_DIR=/opt/backup-gui/data
 Environment=DEST_ROOT=$DEST_ROOT
+EnvironmentFile=-/opt/backup-gui/data/cloud.env
 ExecStart=/usr/bin/node /opt/backup-gui/server.js
 Restart=always
 
