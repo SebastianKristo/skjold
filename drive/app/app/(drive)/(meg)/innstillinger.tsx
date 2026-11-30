@@ -1,5 +1,6 @@
 import { Platform, Pressable, View } from 'react-native';
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { api } from '../../../src/api';
 import { useSidebarLayout } from '../../../src/components/layout';
@@ -69,6 +70,12 @@ export default function Settings() {
             </Card>
           </Section>
         ) : null}
+
+        <Section title="Skjold-kontoen">
+          <Card>
+            <Row icon="lock" title="Godkjenn innlogging" subtitle="«Er det deg?» for nye enheter, og skriv inn kode fra en server" onPress={() => router.push('/godkjenn')} last />
+          </Card>
+        </Section>
 
         <Section title="Server">
           <Card>

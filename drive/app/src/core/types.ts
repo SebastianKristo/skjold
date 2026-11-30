@@ -171,3 +171,9 @@ export interface SkjoldConfig {
 
 export type SortKey = 'name' | 'mtime' | 'size';
 export type SortOrder = 'asc' | 'desc';
+
+/** En innlogging på Skjold-kontoen som venter på «Er det deg?». `valg` er de tre tallene (ett er riktig). */
+export interface Ventende { rid: string; navn: string; sted: string; t: number; valg: number[] }
+export interface GodkjennStatus { ventende: Ventende[]; trengerNyInnlogging: boolean; tilgjengelig: boolean }
+/** Koden fra en server som skal kobles til Skjold-kontoen («Skriv inn kode»). */
+export interface KobleInfo { kode: string; navn: string; type: string; versjon: string; fra: string; adresser: string[]; innlogging: boolean; fjerntilgang: boolean }

@@ -16,6 +16,9 @@ import { uploadRoutes, cleanUploads } from './routes/uploads.js';
 import { syncRoutes } from './routes/sync.js';
 import { Shares, shareRoutes } from './routes/shares.js';
 import { workspaceRoutes } from './routes/workspace.js';
+import { skjoldRoutes } from './routes/skjold.js';
+import { SkjoldGodkjenn } from './godkjenn.js';
+import { discover, oidcConfig } from './oidc.js';
 import { webdav } from './webdav.js';
 import { registerWeb } from './web.js';
 
@@ -27,6 +30,8 @@ export interface App {
   cloud: Cloud;
   shares: Shares;
   scanner: Scanner;
+  /** «Godkjenn innlogging» fra appen (Skjold Cloud). */
+  godkjenn: SkjoldGodkjenn;
   version: string;
   /** Ferdig når Skjold Cloud er sjekket ved oppstart. Testene venter på den. */
   cloudReady: Promise<void>;
@@ -70,6 +75,22 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     cloud,
     shares: undefined as unknown as Shares,
     scanner,
+    godkjenn: new SkjoldGodkjenn({
+      fetch: ctx.fetch,
+      secret,
+      klient: () => oidcConfig(ctx),
+      discover: (issuer) => discover(ctx, issuer),
+      warn: (m) => log.warn(m),
+      lager: {
+        hent: async (okt) => db.get<{ rt: string }>('SELECT rt FROM skjold_godkjenn WHERE token_hash = ?', okt)?.rt,
+        lagre: async (okt, rt) => {
+          db.run('INSERT INTO skjold_godkjenn (token_hash, rt, updated_at) VALUES (?, ?, ?) ON CONFLICT (token_hash) DO UPDATE SET rt = excluded.rt, updated_at = excluded.updated_at', okt, rt, Date.now());
+        },
+        slett: async (okt) => {
+          db.run('DELETE FROM skjold_godkjenn WHERE token_hash = ?', okt);
+        },
+      },
+    }),
     version: VERSION,
     cloudReady: Promise.resolve(),
     async close() {
@@ -121,6 +142,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   syncRoutes(f, app);
   shareRoutes(f, app);
   workspaceRoutes(f, app);
+  skjoldRoutes(f, app);
   webdav(f, app);
   await registerWeb(f, config.webDir, VERSION);
   await f.ready();

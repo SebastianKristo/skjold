@@ -28,6 +28,28 @@ beforeAll(async () => {
 afterAll(() => { srv?.kill(); });
 
 describe('klienten', () => {
+  it('godkjenn innlogging: passordøkt trenger Skjold, Skjold-økt ser og svarer; skriv inn kode', async () => {
+    const g = await c.godkjenn();
+    expect(g).toEqual({ ventende: [], trengerNyInnlogging: true, tilgjengelig: true });
+    const verifier = randomBytes(32).toString('base64url');
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    const cfg = await new DriveClient().skjoldConfig(BASE);
+    const res = await fetch(`${cfg.authorizationEndpoint}?redirect_uri=${encodeURIComponent('skjolddrive://auth')}&state=s9&code_challenge=${challenge}&code_challenge_method=S256`, { redirect: 'manual' });
+    const loc = new URL(res.headers.get('location')!.replace('skjolddrive://', 'http://x/'));
+    const r = await new DriveClient().skjoldApp(BASE, loc.searchParams.get('code')!, verifier, 'skjolddrive://auth');
+    const s = new DriveClient({ deviceName: 'iPhone' });
+    s.base = BASE;
+    s.token = r.token;
+    const v = await s.godkjenn();
+    expect(v.trengerNyInnlogging).toBe(false);
+    expect(v.ventende[0]).toMatchObject({ rid: 'rid123', valg: [12, 34, 56] });
+    expect(await s.godkjennSvar('rid123', 34)).toBe('godkjent');
+    await expect(s.godkjennSvar('rid123', 34)).rejects.toBeInstanceOf(ApiError);
+    await expect(s.kobleInfo('AAAA-BBBB')).rejects.toBeInstanceOf(ApiError);
+    expect((await s.kobleInfo('ABCD-EFGH')).navn).toBe('Media hjemme');
+    expect((await s.koble('ABCD-EFGH', true)).status).toBe('koblet');
+  });
+
   it('system og innlogging', async () => {
     const info = await new DriveClient().systemInfo(BASE);
     expect(info.name).toBe('Skjold Drive');

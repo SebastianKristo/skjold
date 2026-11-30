@@ -1,6 +1,7 @@
 import { createContext } from 'preact';
 import { useContext, useMemo, useState } from 'preact/hooks';
 import type { AppTile, Entry, Label, Me, Project } from './api';
+import type { GodkjennData } from './views/Godkjenn';
 import type { MenuItem } from './components/ui';
 
 export type Menu = (MenuItem | 'skille')[];
@@ -35,6 +36,9 @@ export interface DriveCtx {
   /** Det detaljpanelet viser (valgt element, eller mappa man står i). */
   focus: Entry | null;
   setFocus: (e: Entry | null) => void;
+  /** «Godkjenn innlogging»: det som venter hos Skjold Cloud (null før første svar). */
+  godkjenn: GodkjennData | null;
+  oppdaterGodkjenn: () => void;
 }
 
 export const Ctx = createContext<DriveCtx>(null as unknown as DriveCtx);
