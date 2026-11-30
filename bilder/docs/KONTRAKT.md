@@ -125,7 +125,8 @@ Faner: **Bilder** (tidslinje med måned og dag som overskrifter, avkrysning per 
 store minnekort øverst), **Søk** (smart søk, filterbrikker for personer, sted, kamera og dato, ansikter, nylige søk,
 snarveier og «Nylig sett/redigert/delt»), **Album** (Alle / Delt med meg / Mine album, sortering, liste eller rutenett)
 og **Bibliotek** (favoritter, arkivert, delte lenker, papirkurv, personer, steder med kart, på denne enheten, minner,
-mapper). Kartet åpnes fra Steder. På telefon er fanene en flytende glasskapsel (Liquid Glass på iOS 26, uskarphet ellers)
+mapper). Kartet åpnes fra Steder. På iPhone og iPad er fanelinja systemets egen (UITabBarController via NativeTabs), som
+iOS 26 tegner i Liquid Glass, med Søk som egen rund knapp på iPhone. På Android og web er fanene en flytende glasskapsel
 med en egen rund søkeknapp.
 Visning: sveip mellom bilder, zoom, info-panel (dato, sted på kart, kamera, personer, ting, album), del, favoritt,
 slett. **Backup**: velg album på telefonen, bakgrunnsopplasting, bare Wi-Fi, status. Innlogging: serveradresse +
