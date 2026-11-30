@@ -27,6 +27,8 @@ export interface Track {
   /** Podkast-episoder: lyden hentes rett fra utgiveren, og hvor langt du har hørt huskes. */
   url?: string;
   podcast?: { feedUrl: string; guid: string; resumeSec?: number; /** Videolenke fra episodebeskrivelsen (YouTube, VGTV). */ videoHint?: string };
+  /** Lydbøker: én «sang» per fil. Kapitlene og plassen gjelder hele boka. */
+  book?: { id: string; part: number; startSec: number; durationSec: number; chapters: BookChapter[]; resumeSec?: number };
 }
 
 export interface ServerUpdate {
@@ -422,4 +424,61 @@ export interface PodcastVideo {
   durationSec?: number | null;
   thumbnail?: string | null;
   manual?: boolean;
+}
+
+// ---------- lydbøker og e-bøker ----------
+export interface BookChapter { title: string; startSec: number; endSec: number }
+export interface BookPart { index: number; title: string; durationSec: number; startSec: number; mime: string; ext: string }
+export interface BookProgress { positionSec?: number; durationSec?: number; cfi?: string; percent: number; completed: boolean; updatedAt: string }
+export type BookSource = 'lokal' | 'audiobookshelf';
+
+export interface AudioBook {
+  id: string;
+  kind: 'lydbok';
+  source: BookSource;
+  title: string;
+  author?: string;
+  narrator?: string;
+  series?: string;
+  seriesIndex?: number;
+  description?: string;
+  language?: string;
+  year?: number;
+  genre?: string;
+  durationSec: number;
+  hasCover: boolean;
+  partCount: number;
+  chapterCount: number;
+  addedAt: string;
+  parts?: BookPart[];
+  chapters?: BookChapter[];
+  progress?: BookProgress | null;
+}
+
+export interface EBook {
+  id: string;
+  kind: 'ebok';
+  source: BookSource;
+  format: 'epub' | 'pdf' | 'cbz';
+  title: string;
+  author?: string;
+  language?: string;
+  series?: string;
+  seriesIndex?: number;
+  description?: string;
+  sizeBytes: number;
+  pageCount?: number;
+  hasCover: boolean;
+  addedAt: string;
+  progress?: BookProgress | null;
+}
+
+export interface BooksHome {
+  configured: { audio: boolean; ebook: boolean; audiobookshelf: boolean };
+  scanning: boolean;
+  scannedAt: string | null;
+  error: string | null;
+  audiobooks: AudioBook[];
+  ebooks: EBook[];
+  progress: Record<string, BookProgress>;
 }

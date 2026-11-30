@@ -354,6 +354,59 @@ function PodmeCard() {
   );
 }
 
+/** Bøker: mappene på serveren og Audiobookshelf (valgfritt), og «Let etter nye bøker». */
+function BooksCard() {
+  const st = useQuery(() => api.bookSettings(), []);
+  const [url, setUrl] = useState('');
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState<'lagre' | 'skann' | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { if (st.data?.absUrl) setUrl(st.data.absUrl); }, [st.data?.absUrl]);
+  const save = async () => {
+    setBusy('lagre');
+    setMsg(null);
+    try {
+      const r = await api.saveBookSettings({ absUrl: url.trim(), ...(token ? { absToken: token.trim() } : {}) });
+      const a = r.audiobookshelf;
+      setMsg(!a ? { ok: true, text: 'Audiobookshelf er slått av.' } : a.ok ? { ok: true, text: `Koblet til · ${a.libraries} bibliotek${a.libraries === 1 ? '' : 'er'}. Bøkene hentes nå.` } : { ok: false, text: a.error ?? 'Fikk ikke kontakt' });
+      setToken('');
+      st.reload();
+    } catch (err) {
+      setMsg({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const scan = async () => {
+    setBusy('skann');
+    setMsg(null);
+    try {
+      const r = await api.scanBooks();
+      setMsg({ ok: !r.errors.length, text: `${r.audiobooks} lydbøker og ${r.ebooks} e-bøker${r.errors.length ? `. Feil: ${r.errors.slice(0, 2).join('; ')}` : ''}` });
+    } catch (err) {
+      setMsg({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const d = st.data;
+  return (
+    <Card style={{ marginHorizontal: 16, padding: 14, gap: 10 }}>
+      <T weight="bold">Mapper på serveren</T>
+      <T size={13} color={colors.textDim}>Lydbøker: {d?.audioDir ?? 'ikke satt (KLANG_LYDBOK_DIR)'}</T>
+      <T size={13} color={colors.textDim}>E-bøker: {d?.ebookDir ?? 'ikke satt (KLANG_EBOK_DIR)'}</T>
+      <T size={12} color={colors.textFaint} style={{ lineHeight: 18 }}>Én mappe per lydbok (.m4b eller .mp3/.m4a/.flac/.ogg). E-bøker: .epub, .pdf og .cbz. Serveren ser etter nye bøker hver 6. time.</T>
+      <Button title="Let etter nye bøker" variant="secondary" onPress={scan} loading={busy === 'skann'} />
+      <T weight="bold" style={{ marginTop: 8 }}>Audiobookshelf (valgfritt)</T>
+      <T size={13} color={colors.textDim}>Bøkene i Audiobookshelf kommer med under Bøker. API-tokenet finner du i Audiobookshelf under Innstillinger → Brukere.</T>
+      <TextInput keyboardAppearance="dark" value={url} onChangeText={setUrl} placeholder="https://bok.eksempel.no" placeholderTextColor={colors.textFaint} autoCapitalize="none" keyboardType="url" style={s.input} accessibilityLabel="Adressen til Audiobookshelf" />
+      <TextInput keyboardAppearance="dark" value={token} onChangeText={setToken} placeholder={d?.absToken ? 'Nytt API-token (tomt = behold)' : 'API-token'} placeholderTextColor={colors.textFaint} secureTextEntry autoCapitalize="none" style={s.input} accessibilityLabel="API-token til Audiobookshelf" onSubmitEditing={save} />
+      <Button title={url.trim() ? 'Lagre og test' : 'Lagre'} onPress={save} loading={busy === 'lagre'} />
+      {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger}>{msg.text}</T> : null}
+    </Card>
+  );
+}
+
 /** Hent sangtekster til hele biblioteket fra LRCLIB (bakgrunnsjobb på serveren). */
 function LyricsCard() {
   const [st, setSt] = useState<LyricsScanState | null>(null);
@@ -719,6 +772,7 @@ export default function Settings() {
   add(admin && { id: 'reserve', label: 'Reserve-servere', icon: 'globe', tint: '#2F9E6B', content: <ClusterCard /> });
   add(admin && { id: 'enheter', label: 'Skjold Cast og høyttalere', icon: 'speaker', tint: '#D9A441', content: <OutputsCard /> });
   add(admin && { id: 'podme', label: 'Podme', icon: 'mic', tint: '#8B5CF6', content: <PodmeCard /> });
+  add(admin && { id: 'boker', label: 'Bøker', icon: 'book', tint: '#C9782F', content: <BooksCard /> });
   add({ id: 'spillelister', label: 'Spillelister', icon: 'list', tint: '#22A6C9', content: <PlaylistSyncCard /> });
   add(admin && { id: 'tekster', label: 'Sangtekster', icon: 'lyrics', tint: '#E0457B', content: <LyricsCard /> });
   add(admin && YUBAL_ENABLED && { id: 'youtube', label: 'YouTube Music og Yubal', icon: 'play', tint: '#E5322D', content: (<>
@@ -754,7 +808,7 @@ export default function Settings() {
     const q = find.trim().toLowerCase();
     const listed = panes.filter((p) => !q || p.label.toLowerCase().includes(q));
     const cur = panes.find((p) => p.id === pane) ?? panes[0];
-    const order = [['server', 'cloud', 'reserve', 'kilder', 'enheter'], ['spillelister', 'tekster', 'youtube', 'smart', 'podme'], ['offline', 'appen']];
+    const order = [['server', 'cloud', 'reserve', 'kilder', 'enheter'], ['spillelister', 'tekster', 'youtube', 'smart', 'podme', 'boker'], ['offline', 'appen']];
     const grouped = order.map((g) => listed.filter((p) => g.includes(p.id)));
     const rest = listed.filter((p) => p.id !== 'konto' && !order.flat().includes(p.id));
     if (rest.length) grouped[grouped.length - 1]!.push(...rest);
@@ -769,6 +823,7 @@ export default function Settings() {
       youtube: 'Søk, strøm og last ned',
       smart: 'Laster ned det du liker',
       podme: 'Podkaster fra Podme',
+      boker: 'Lydbøker, e-bøker og Audiobookshelf',
       offline: 'Lagret på enheten',
       appen: 'Ikon, Recap og utlogging',
     };
@@ -822,7 +877,7 @@ export default function Settings() {
   }
   const groups: string[][] = [
     ['server', 'reserve', 'kilder', 'enheter'],
-    ['spillelister', 'tekster', 'youtube', 'smart', 'podme'],
+    ['spillelister', 'tekster', 'youtube', 'smart', 'podme', 'boker'],
     ['offline', 'appen'],
   ];
   const detail: Record<string, string | undefined> = {

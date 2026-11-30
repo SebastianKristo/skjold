@@ -25,6 +25,7 @@ og årsoppsummering, og spiller hvor du vil: på telefonen, på PC-en, i øreplu
 |---|---|
 | **Ett bibliotek** | Navidrome, Jellyfin og Plex samlet. Søk, album, artister, spillelister og favoritter på tvers. |
 | **Podkaster** | Apple Podcasts, NRK og Podme. Abonner, last ned og fortsett der du slapp. |
+| **Lydbøker og e-bøker** | Fra mapper på serveren, og valgfritt fra Audiobookshelf (bygger da på [Audiobookshelf](https://www.audiobookshelf.org)). Kapitler, hastighet, sovetimer og EPUB-leser. Plassen følger deg mellom enhetene. Se [musikk/docs/boker.md](../../musikk/docs/boker.md). |
 | **Recap** | Hva du har hørt mest på, per måned og år. |
 | **Spill i rommene** | Send musikk til Lyrion-spillerne: Skjold-enhetene, Squeezebox og piCorePlayer. Grupper og synk. |
 | **Hent det som mangler** | Med Yubal kan du legge til album du ikke har, rett fra appen. |

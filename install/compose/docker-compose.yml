@@ -17,6 +17,9 @@
 #   NAVIDROME_PASSWORD  admin-passordet i Navidrome (standard: KLANG_PASSWORD)
 #   TZ                  tidssone (standard Europe/Oslo)
 #   MEDIA_DIR           mappa med filmer og serier (Skjold Media), f.eks. /mnt/media – med undermappene movies og tv
+#   LYDBOK_DIR          lydbøkene til Skjold Musikk (én mappe per bok), f.eks. /mnt/lydboker (standard ./boker/lyd)
+#   EBOK_DIR            e-bøkene til Skjold Musikk (.epub, .pdf, .cbz), f.eks. /mnt/eboker (standard ./boker/ebok)
+#   AUDIOBOOKSHELF_URL  Audiobookshelf som ekstra kilde for bøker, med AUDIOBOOKSHELF_TOKEN (kan også settes i appen)
 #   VERT_IP             IP-adressen til verten (Skjold Media bruker den for Chromecast/AirPlay og Skjold Cloud)
 #   SKJOLD_CLOUD_KEY    koblingsnøkkel fra Skjold Cloud (Koble servere automatisk): tjenestene kobler seg til selv,
 #                       med «Logg inn med Skjold» og Skjold-adresse. Samme nøkkel i alle stackene.
@@ -52,9 +55,15 @@ services:
       NAVIDROME_USER: ${NAVIDROME_USER:-admin}
       NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-${KLANG_PASSWORD}}
       YUBAL_URL: ${YUBAL_URL:-}
+      # Lydbøker og e-bøker: Audiobookshelf som ekstra kilde (valgfritt, kan også settes i appen).
+      AUDIOBOOKSHELF_URL: ${AUDIOBOOKSHELF_URL:-}
+      AUDIOBOOKSHELF_TOKEN: ${AUDIOBOOKSHELF_TOKEN:-}
       TZ: ${TZ:-Europe/Oslo}
     volumes:
       - ${SKJOLD_DATA:-./data}/musikk:/data
+      # Lydbøker og e-bøker (vises under Bøker i appen). Bare lesetilgang.
+      - ${LYDBOK_DIR:-./boker/lyd}:/boker/lyd:ro
+      - ${EBOK_DIR:-./boker/ebok}:/boker/ebok:ro
     depends_on:
       - navidrome
     # Starter som root bare for å gi /data riktig eier, og bytter så til «node» (docker-entrypoint.sh).
