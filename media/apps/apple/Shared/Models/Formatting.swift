@@ -336,7 +336,7 @@ extension ItemDetail {
         let crew = self.crew
             .compactMap { c in c.crewRank.map { (c, $0) } }
             .sorted { $0.1 < $1.1 }
-            .map(\.0)
+            .map { $0.0 }
             .filter { seen.insert($0.personId).inserted }
         return (crew, Array(cast.prefix(40)))
     }
