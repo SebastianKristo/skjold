@@ -4,9 +4,9 @@ import { router } from 'expo-router';
 import { bucketLabel, bucketShort, dayKey, dayLabel } from '../format';
 import { useColumns } from '../grid';
 import { select, setViewerList, useSelection } from '../store';
-import { colors } from '../theme';
+import { colors, WIDE } from '../theme';
 import type { Asset } from '../types';
-import { FastScroller, type ScrollMark } from './FastScroller';
+import { FastScroller, RAIL_W, type ScrollMark } from './FastScroller';
 import { Icon } from './Icon';
 import { useBottomInset } from './layout';
 import { PinchGrid } from './PinchGrid';
@@ -95,8 +95,11 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
   onOpen?: (a: Asset, list: Asset[]) => void;
 }) {
   const win = useWindowDimensions();
-  const [width, setWidth] = useState(win.width);
+  const [outerWidth, setWidth] = useState(win.width);
   const [height, setHeight] = useState(win.height);
+  // På web og nettbrett står årsfeltet fast til høyre, og rutenettet får resten av bredden.
+  const rail = scroller && buckets.length > 1 && outerWidth >= WIDE;
+  const width = rail ? outerWidth - RAIL_W : outerWidth;
   const cols = useColumns(width);
   const cell = width / cols;
   const bottom = useBottomInset();
@@ -259,6 +262,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     <View style={{ flex: 1 }} onLayout={onLayout}>
       <PinchGrid>
         <FlatList
+          style={rail ? { marginRight: RAIL_W } : undefined}
           ref={list}
           data={rows}
           keyExtractor={(r) => r.key}
@@ -274,8 +278,9 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
           removeClippedSubviews={Platform.OS === 'android'}
         />
       </PinchGrid>
-      {scroller && buckets.length > 1 && total > height * 1.5 ? (
+      {scroller && buckets.length > 1 && (rail || total > height * 1.5) ? (
         <FastScroller
+          rail={rail}
           marks={marks}
           scrollY={scrollY}
           contentHeight={total}

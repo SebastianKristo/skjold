@@ -1,65 +1,52 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../src/api';
-import { choose } from '../../src/components/Dialog';
 import { Icon } from '../../src/components/Icon';
 import { useBottomInset, useSidebarLayout } from '../../src/components/layout';
+import { memoryTitle } from '../../src/components/Memories';
 import { bucketsFrom, PhotoGrid } from '../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar } from '../../src/components/SelectionBar';
 import { CoverTile, PersonCircle } from '../../src/components/Tiles';
 import { Chip, Empty, ErrorView, Header, Loading, Section, T } from '../../src/components/ui';
 import { count } from '../../src/format';
 import { useDebounced, useQuery } from '../../src/hooks';
+import { filtersFromParams, hasSearch, openSearch, paramsFromFilters, SEARCH_TYPES } from '../../src/search';
 import { colors, fonts, WIDE } from '../../src/theme';
-import type { AssetType, SearchFilters } from '../../src/types';
+import type { SearchFilters } from '../../src/types';
 
-const YEAR = new Date().getFullYear();
-const DATES: { value: string; label: string; from?: string; to?: string }[] = [
-  { value: '30d', label: 'Siste 30 dager', from: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10) },
-  { value: 'iaar', label: 'I år', from: `${YEAR}-01-01` },
-  ...Array.from({ length: 6 }, (_, i) => ({ value: String(YEAR - 1 - i), label: String(YEAR - 1 - i), from: `${YEAR - 1 - i}-01-01`, to: `${YEAR - 1 - i}-12-31` })),
-];
-
-/** Utforsk: personer, steder, ting og stikkord, og smart søk med filtre for person, sted, dato og type. */
+/**
+ * Utforsk: personer, steder, minner, ting og stikkord. Søket står i adressen (/utforsk?q=…&st=…), så
+ * søkepanelet, filterbrikkene og søkefeltet her viser det samme. Brikkene åpner søkepanelet.
+ */
 export default function Explore() {
-  const params = useLocalSearchParams<{ q?: string }>();
-  const [q, setQ] = useState(params.q ?? '');
-  const [person, setPerson] = useState<{ id: string; name: string } | null>(null);
-  const [place, setPlace] = useState<string | null>(null);
-  const [date, setDate] = useState<string | null>(null);
-  const [type, setType] = useState<AssetType | ''>('');
+  const params = useLocalSearchParams<Record<string, string>>();
+  const fromUrl = useMemo(() => filtersFromParams(params), [JSON.stringify(params)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [q, setQ] = useState(fromUrl.q ?? '');
+  useEffect(() => setQ(fromUrl.q ?? ''), [fromUrl.q]);
   const ex = useQuery(() => api.explore(), []);
+  const mem = useQuery(() => api.memories(), []);
   const { width } = useWindowDimensions();
   const sidebar = useSidebarLayout();
   const bottom = useBottomInset();
-  const contentW = Math.min(sidebar ? width - 262 : width, 1100) - 32;
+  const contentW = Math.min(sidebar ? width - 318 : width, 1100) - 32;
 
   const dq = useDebounced(q.trim(), 350);
-  const d = DATES.find((x) => x.value === date);
-  const filters: SearchFilters = { q: dq || undefined, person: person?.id, place: place ?? undefined, from: d?.from, to: d?.to, type: type || undefined };
-  const searching = Boolean(dq || person || place || date || type);
-  const results = useQuery(() => api.search(filters), [dq, person?.id, place, date, type], searching);
+  const filters: SearchFilters = { ...fromUrl, q: dq || undefined };
+  const key = JSON.stringify(paramsFromFilters(filters));
+  const searching = hasSearch(filters);
+  const results = useQuery(() => api.search(filters), [key], searching);
   const buckets = useMemo(() => bucketsFrom(results.data ?? []), [results.data]);
   const lookup = (id: string) => results.data?.find((a) => a.id === id);
 
-  const pickPerson = async () => {
-    const people = ex.data?.people ?? [];
-    const v = await choose('Person', people.map((p) => ({ value: p.id, label: p.name || 'Uten navn', icon: 'person' as const, subtitle: `${count(p.count)} bilder` })));
-    if (v) setPerson({ id: v, name: people.find((p) => p.id === v)?.name || 'Uten navn' });
-  };
-  const pickPlace = async () => {
-    const v = await choose('Sted', (ex.data?.places ?? []).map((p) => ({ value: p.city, label: p.city, icon: 'pin' as const, subtitle: [p.country, `${count(p.count)} bilder`].filter(Boolean).join(' · ') })));
-    if (v) setPlace(v);
-  };
-  const pickDate = async () => {
-    const v = await choose('Dato', DATES.map((x) => ({ value: x.value, label: x.label, icon: 'calendar' as const })));
-    if (v) setDate(v);
-  };
-  const pickType = async () => {
-    const v = await choose('Type', [{ value: 'image', label: 'Bilder', icon: 'image' }, { value: 'video', label: 'Videoer', icon: 'video' }]);
-    if (v) setType(v as AssetType);
-  };
+  // Brikkene viser hva som er valgt, og åpner panelet. Krysset fjerner filteret.
+  const set = (patch: Partial<SearchFilters>) => router.setParams({ ...Object.fromEntries(Object.keys(params).map((k) => [k, undefined])), ...paramsFromFilters({ ...filters, ...patch }) } as never);
+  const open = () => openSearch(filters);
+  const people = (filters.person ?? '').split(',').filter(Boolean);
+  const personName = (id: string) => ex.data?.people.find((p) => p.id === id)?.name || 'Uten navn';
+  const typeLabel = SEARCH_TYPES.find((t) => t.value === (filters.searchType ?? 'smart'))!.label;
+  const dateLabel = filters.from || filters.to ? `${filters.from ?? '…'} – ${filters.to ?? '…'}` : null;
+  const extra = [filters.favorite && 'favoritter', filters.archived && 'med arkivet'].filter(Boolean).join(', ');
 
   const searchBar = (
     <View style={{ paddingHorizontal: 16, gap: 10, paddingBottom: 6 }}>
@@ -68,25 +55,32 @@ export default function Explore() {
         <TextInput
           value={q}
           onChangeText={setQ}
-          placeholder="Søk: «hund på stranden», steder, ting …"
+          placeholder={filters.searchType === 'filename' ? 'Søk i filnavn' : filters.searchType === 'description' ? 'Søk i beskrivelser' : filters.searchType === 'path' ? 'Søk i stier og mapper' : 'Søk i bildene dine: «hund på stranden», steder, ting …'}
           placeholderTextColor={colors.faint}
           keyboardAppearance="dark"
           returnKeyType="search"
+          onSubmitEditing={() => set({ q: q.trim() || undefined })}
           style={s.input}
-          accessibilityLabel="Smart søk"
+          accessibilityLabel="Søk i bildene dine"
         />
-        {q ? <Pressable onPress={() => setQ('')} hitSlop={8} accessibilityLabel="Tøm søket"><Icon name="close" size={17} color={colors.dim} /></Pressable> : null}
+        {q ? <Pressable onPress={() => { setQ(''); set({ q: undefined }); }} hitSlop={8} accessibilityLabel="Tøm søket"><Icon name="close" size={17} color={colors.dim} /></Pressable> : null}
+        <Pressable onPress={open} hitSlop={8} style={s.filterBtn} accessibilityRole="button" accessibilityLabel="Åpne søkepanelet">
+          <Icon name="sliders" size={18} color={colors.accent} />
+        </Pressable>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        <Chip icon="person" label={person ? person.name : 'Person'} active={Boolean(person)} onPress={pickPerson} onClear={() => setPerson(null)} />
-        <Chip icon="pin" label={place ?? 'Sted'} active={Boolean(place)} onPress={pickPlace} onClear={() => setPlace(null)} />
-        <Chip icon="calendar" label={d?.label ?? 'Dato'} active={Boolean(date)} onPress={pickDate} onClear={() => setDate(null)} />
-        <Chip icon="image" label={type === 'video' ? 'Videoer' : type === 'image' ? 'Bilder' : 'Type'} active={Boolean(type)} onPress={pickType} onClear={() => setType('')} />
+        <Chip icon="search" label={`Søketype: ${typeLabel}`} active={(filters.searchType ?? 'smart') !== 'smart'} onPress={open} onClear={() => set({ searchType: 'smart' })} />
+        <Chip icon="people" label={people.length ? people.map(personName).join(' og ') : 'Personer'} active={people.length > 0} onPress={open} onClear={() => set({ person: undefined })} />
+        <Chip icon="calendar" label={dateLabel ?? 'Dato'} active={Boolean(dateLabel)} onPress={open} onClear={() => set({ from: undefined, to: undefined })} />
+        <Chip icon="pin" label={filters.place ?? 'Steder'} active={Boolean(filters.place)} onPress={open} onClear={() => set({ place: undefined })} />
+        <Chip icon="image" label={filters.type === 'video' ? 'Videoer' : filters.type === 'image' ? 'Bilder' : 'Medier'} active={Boolean(filters.type)} onPress={open} onClear={() => set({ type: '' })} />
+        <Chip icon="sliders" label={extra ? `Flere filtre: ${extra}` : 'Flere filtre'} active={Boolean(extra)} onPress={open} onClear={() => set({ favorite: false, archived: false })} />
       </ScrollView>
     </View>
   );
 
-  const tileW = width >= WIDE ? 168 : Math.min(150, (contentW - 12) / 2.3);
+  const placeW = width >= WIDE ? 210 : Math.min(160, (contentW - 12) / 2.2);
+  const memW = width >= WIDE ? 168 : 132;
   // Søkefeltet står fast øverst i begge visningene, så det ikke mister fokus når du begynner å skrive.
   return (
     <View style={{ flex: 1 }}>
@@ -102,7 +96,7 @@ export default function Explore() {
           <PhotoGrid
             buckets={buckets}
             groupByDay={false}
-            emptyView={results.loading ? <Loading /> : results.error ? <ErrorView message={results.error} /> : <Empty icon="search" title="Ingen treff" text="Prøv andre ord, eller fjern et filter." />}
+            emptyView={results.loading ? <Loading /> : results.error ? <ErrorView message={results.error} /> : <Empty icon="search" title="Ingen treff" text="Prøv andre ord, en annen søketype, eller fjern et filter." />}
           />
           <SelectionBar actions={defaultActions(lookup)} />
         </View>
@@ -112,19 +106,28 @@ export default function Explore() {
             {ex.loading && !ex.data ? <Loading /> : ex.error ? <ErrorView message={ex.error} onRetry={ex.reload} /> : (
               <View style={{ paddingHorizontal: 16 }}>
                 {ex.data?.people.length ? (
-                  <Section title="Personer" action="Vis alle" onAction={() => router.navigate('/personer' as never)}>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                  <Section title="Personer" action="Se alle" onAction={() => router.navigate('/personer' as never)}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
                       {ex.data.people.slice(0, 20).map((p) => (
-                        <PersonCircle key={p.id} person={p} onPress={() => router.navigate(`/personer/${encodeURIComponent(p.id)}` as never)} />
+                        <PersonCircle key={p.id} person={p} size={width >= WIDE ? 92 : 76} onPress={() => router.navigate(`/personer/${encodeURIComponent(p.id)}` as never)} />
                       ))}
                     </ScrollView>
                   </Section>
                 ) : null}
                 {ex.data?.places.length ? (
-                  <Section title="Steder" action="Kart" onAction={() => router.navigate('/kart' as never)}>
+                  <Section title="Steder" action="Se på kartet" onAction={() => router.navigate('/kart' as never)}>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
                       {ex.data.places.map((p) => (
-                        <CoverTile key={p.city} cover={p.cover} title={p.city} subtitle={`${count(p.count)} bilder`} width={tileW} icon="pin" onPress={() => router.navigate(`/sted/${encodeURIComponent(p.city)}` as never)} />
+                        <CoverTile key={p.city} cover={p.cover} title={p.city} subtitle={[p.country, `${count(p.count)} bilder`].filter(Boolean).join(' · ')} width={placeW} height={placeW * 0.72} icon="pin" onPress={() => router.navigate(`/sted/${encodeURIComponent(p.city)}` as never)} />
+                      ))}
+                    </ScrollView>
+                  </Section>
+                ) : null}
+                {mem.data?.length ? (
+                  <Section title="Minner" action="Til tidslinjen" onAction={() => router.navigate('/' as never)}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+                      {mem.data.map((m, i) => (
+                        <CoverTile key={`${m.title}-${i}`} cover={m.assets[0]?.id} title={memoryTitle(m)} subtitle={`${count(m.assets.length)} bilder`} width={memW} height={memW * 1.34} onPress={() => router.push(`/minne/${i}` as never)} />
                       ))}
                     </ScrollView>
                   </Section>
@@ -133,7 +136,7 @@ export default function Explore() {
                   <Section title="Ting">
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
                       {ex.data.things.map((t) => (
-                        <CoverTile key={t.label} cover={t.cover} title={t.label} subtitle={`${count(t.count)} bilder`} width={tileW} icon="tag" onPress={() => router.navigate(`/ting/${encodeURIComponent(t.label)}` as never)} />
+                        <CoverTile key={t.label} cover={t.cover} title={t.label} subtitle={`${count(t.count)} bilder`} width={width >= WIDE ? 168 : 140} icon="tag" onPress={() => router.navigate(`/ting/${encodeURIComponent(t.label)}` as never)} />
                       ))}
                     </ScrollView>
                   </Section>
@@ -163,7 +166,8 @@ export default function Explore() {
 }
 
 const s = StyleSheet.create({
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, paddingHorizontal: 14, borderRadius: 24, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, paddingLeft: 14, paddingRight: 6, borderRadius: 24, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   input: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as never,
+  filterBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSoft },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(224,112,90,0.4)', backgroundColor: colors.card },
 });

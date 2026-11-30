@@ -5,6 +5,8 @@ import { T } from './ui';
 
 // Rask rullefelt til høyre i tidslinjen: dra i håndtaket for å hoppe gjennom årene.
 // Mens du drar vises måneden du er på, og årene står langs feltet.
+// På web og nettbrett («rail») er det et fast årsfelt langs høyre kant: årene står alltid der, og du kan
+// klikke på et år eller dra i feltet for å hoppe.
 
 export interface ScrollMark {
   key: string;
@@ -15,8 +17,102 @@ export interface ScrollMark {
 
 const THUMB = 44;
 const STRIP = 46;
+/** Bredden på årsfeltet på web og nettbrett. Rutenettet holder av plass til det. */
+export const RAIL_W = 56;
 
-export function FastScroller({ marks, scrollY, contentHeight, viewportHeight, topInset, bottomInset, onSeek }: {
+export function FastScroller({ marks, scrollY, contentHeight, viewportHeight, topInset, bottomInset, onSeek, rail = false }: {
+  marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; topInset: number; bottomInset: number; onSeek: (y: number) => void; rail?: boolean;
+}) {
+  if (rail) return <YearRail marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} bottomInset={bottomInset} onSeek={onSeek} />;
+  return <TouchScroller marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} topInset={topInset} bottomInset={bottomInset} onSeek={onSeek} />;
+}
+
+/** Årsfeltet på web og nettbrett: årene langs høyre kant, en strek der du er, og måneden mens du drar. */
+function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, onSeek }: {
+  marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; bottomInset: number; onSeek: (y: number) => void;
+}) {
+  const top = 10;
+  const trackH = Math.max(60, viewportHeight - top - bottomInset - 10);
+  const maxScroll = Math.max(1, contentHeight - viewportHeight);
+  const [drag, setDrag] = useState<number | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const strip = useRef<ComponentRef<typeof View>>(null);
+  const stripTop = useRef(0);
+  const y = drag ?? scrollY;
+  const posOf = (cy: number) => (Math.min(maxScroll, Math.max(0, cy)) / maxScroll) * trackH;
+  const markAt = (cy: number) => {
+    let m = marks[0];
+    for (const x of marks) { if (x.y <= cy + 1) m = x; else break; }
+    return m;
+  };
+  const current = useMemo(() => markAt(y), [marks, y]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const years = useMemo(() => {
+    const out: { year: string; pos: number; y: number }[] = [];
+    let lastPos = -100;
+    let lastYear = '';
+    for (const m of marks) {
+      if (m.year === lastYear) continue;
+      lastYear = m.year;
+      const pos = posOf(m.y);
+      if (pos - lastPos < 18) continue;
+      out.push({ year: m.year, pos, y: m.y });
+      lastPos = pos;
+    }
+    return out;
+  }, [marks, maxScroll, trackH]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const yFor = (pageY: number) => (Math.min(1, Math.max(0, (pageY - stripTop.current) / trackH))) * maxScroll;
+  const seekTo = (pageY: number) => { const t = yFor(pageY); setDrag(t); onSeek(t); };
+
+  const pan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (e) => {
+      const pageY = e.nativeEvent.pageY;
+      strip.current?.measureInWindow((_x: number, wy: number) => { stripTop.current = wy; seekTo(pageY); });
+    },
+    onPanResponderMove: (_e, g) => seekTo(g.moveY),
+    onPanResponderRelease: () => setDrag(null),
+    onPanResponderTerminate: () => setDrag(null),
+  }), [trackH, maxScroll, onSeek]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const at = posOf(y);
+  const hoverMark = hover !== null ? markAt(hover) : null;
+  const webHover = Platform.OS === 'web'
+    ? ({
+      onMouseMove: (e: { nativeEvent: { clientY: number } }) => {
+        const el = strip.current as unknown as HTMLElement | null;
+        const r = el?.getBoundingClientRect?.();
+        if (r) setHover(Math.min(1, Math.max(0, (e.nativeEvent.clientY - r.top) / trackH)) * maxScroll);
+      },
+      onMouseLeave: () => setHover(null),
+    } as object)
+    : {};
+
+  return (
+    <View pointerEvents="box-none" style={[s.rail, { top, height: trackH }]}>
+      <View ref={strip} style={StyleSheet.absoluteFill} {...pan.panHandlers} {...webHover} accessibilityRole="adjustable" accessibilityLabel={`Årsfelt, ${current?.label ?? ''}`}>
+        {years.map((yr) => (
+          <View key={yr.year} pointerEvents="none" style={[s.railYear, { top: Math.min(trackH - 14, Math.max(0, yr.pos - 7)) }]}>
+            <View style={s.railTick} />
+            <T size={10.5} mono color={current?.year === yr.year ? colors.text : colors.dim}>{yr.year}</T>
+          </View>
+        ))}
+        <View pointerEvents="none" style={[s.railNow, { top: Math.min(trackH - 2, at) }]} />
+        {hover !== null && drag === null ? <View pointerEvents="none" style={[s.railHover, { top: Math.min(trackH - 1, posOf(hover)) }]} /> : null}
+      </View>
+      {(drag !== null ? current : hoverMark) ? (
+        <View pointerEvents="none" style={[s.bubble, { right: RAIL_W + 6, top: Math.max(0, Math.min(trackH - 34, (drag !== null ? at : posOf(hover!)) - 17)) }]}>
+          <T size={13} weight="semibold">{(drag !== null ? current : hoverMark)!.label}</T>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset, bottomInset, onSeek }: {
   marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; topInset: number; bottomInset: number; onSeek: (y: number) => void;
 }) {
   const top = Math.max(8, topInset * 0.5);
@@ -106,6 +202,11 @@ export function FastScroller({ marks, scrollY, contentHeight, viewportHeight, to
 }
 
 const s = StyleSheet.create({
+  rail: { position: 'absolute', right: 0, width: RAIL_W },
+  railYear: { position: 'absolute', right: 6, height: 14, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  railTick: { width: 4, height: 1, backgroundColor: colors.lineStrong },
+  railNow: { position: 'absolute', left: 6, right: 4, height: 2, borderRadius: 1, backgroundColor: colors.accent },
+  railHover: { position: 'absolute', left: 6, right: 4, height: 1, backgroundColor: colors.dim },
   wrap: { position: 'absolute', right: 0, width: 150 },
   strip: { position: 'absolute', right: 0, top: 0, bottom: 0, width: STRIP },
   thumb: {

@@ -52,7 +52,7 @@ export default function CloudPairing() {
       const r = await api.cloudSetKey(key.trim());
       setP(r);
       setKey('');
-      toast(r.status === 'paired' ? 'Koblet til Skjold Cloud' : 'Nøkkelen er lagret');
+      toast(r.status === 'paired' ? 'Koblet til Skjold Cloud' : r.autoState === 'invalid_key' ? 'Skjold Cloud godtok ikke nøkkelen' : r.message ?? 'Nøkkelen er lagret');
     } catch (e) { toast((e as Error).message); } finally { setSaving(false); }
   };
 

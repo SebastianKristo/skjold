@@ -7,7 +7,9 @@ import { useApiVersion, useIsWide } from '../hooks';
 import { colors, fonts } from '../theme';
 import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
+import { SearchOverlay } from './SearchPanel';
 import { MeAvatar } from './SkjoldRing';
+import { TopBar } from './TopBar';
 import { BottomInset, SidebarLayout } from './layout';
 import { T } from './ui';
 
@@ -60,6 +62,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
           );
         })}
       </View>
+      <SearchOverlay />
     </View>
   );
 }
@@ -111,11 +114,15 @@ function WideShell({ children }: { children: ReactNode }) {
           </Pressable>
         ) : null}
       </View>
-      <View style={[s.main, { marginBottom: Math.max(insets.bottom, 8) }]}>
-        <SidebarLayout.Provider value>
-          <BottomInset.Provider value={0}>{children}</BottomInset.Provider>
-        </SidebarLayout.Provider>
+      <View style={{ flex: 1 }}>
+        <TopBar />
+        <View style={[s.main, { marginBottom: Math.max(insets.bottom, 8) }]}>
+          <SidebarLayout.Provider value>
+            <BottomInset.Provider value={0}>{children}</BottomInset.Provider>
+          </SidebarLayout.Provider>
+        </View>
       </View>
+      <SearchOverlay />
     </View>
   );
 }

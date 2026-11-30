@@ -134,6 +134,7 @@ export interface Marker {
 
 export interface Memory {
   title: string;
+  yearsAgo?: number | null;
   subtitle?: string | null;
   assets: Asset[];
 }
@@ -206,12 +207,19 @@ export interface CloudPair {
   lastSyncAt?: string | null;
 }
 
+/** Hva teksten søker i: innhold (CLIP), filnavn, beskrivelse eller sti/mappe. */
+export type SearchType = 'smart' | 'filename' | 'description' | 'path';
+
 export interface SearchFilters {
   q?: string;
+  searchType?: SearchType;
+  /** Én eller flere person-ID-er, skilt med komma (alle må være med). */
   person?: string;
   place?: string;
   from?: string;
   to?: string;
   type?: AssetType | '';
   tag?: string;
+  favorite?: boolean;
+  archived?: boolean;
 }

@@ -179,7 +179,7 @@ export function markers(r: Raw): Marker[] {
 
 export function memories(r: Raw): Memory[] {
   return list(r, 'memories')
-    .map((m: Raw) => ({ title: String(pick(m, 'title') ?? 'Minner'), subtitle: str(pick(m, 'subtitle')), assets: assets(pick(m, 'assets') ?? []) }))
+    .map((m: Raw) => ({ title: String(pick(m, 'title') ?? 'Minner'), yearsAgo: num(pick(m, 'years_ago')), subtitle: str(pick(m, 'subtitle')), assets: assets(pick(m, 'assets') ?? []) }))
     .filter((m) => m.assets.length > 0);
 }
 

@@ -344,8 +344,15 @@ const STOP = new Set(['på', 'i', 'med', 'og', 'en', 'et', 'av', 'til', 'fra', '
 function search(q) {
   let list = visible();
   const words = String(q.q ?? '').toLowerCase().split(/\s+/).filter((w) => w && !STOP.has(w));
-  if (words.length) list = list.filter((a) => words.every((w) => match(a, w)));
-  if (q.person) { const ids = new Set(faces.filter((f) => f.person_id === q.person).map((f) => f.asset_id)); list = list.filter((a) => ids.has(a.id)); }
+  // Søketype: smart (standard), filename, description eller path.
+  const st = q.search_type ?? 'smart';
+  const text = String(q.q ?? '').toLowerCase().trim();
+  if (st !== 'smart' && text) {
+    const field = (a) => String((st === 'filename' ? a.original_file_name : st === 'description' ? a.description : `/bilder/${a.taken_at.slice(0, 4)}/${a.city ?? 'Ukjent'}/${a.original_file_name}`) ?? '').toLowerCase();
+    list = list.filter((a) => field(a).includes(text));
+  } else if (words.length) list = list.filter((a) => words.every((w) => match(a, w)));
+  for (const pid of String(q.person ?? '').split(',').filter(Boolean)) { const ids = new Set(faces.filter((f) => f.person_id === pid).map((f) => f.asset_id)); list = list.filter((a) => ids.has(a.id)); }
+  if (q.favorite === 'true') list = list.filter((a) => a.is_favorite);
   if (q.place) list = list.filter((a) => a.city === q.place);
   if (q.from) list = list.filter((a) => a.taken_at >= q.from);
   if (q.to) list = list.filter((a) => a.taken_at <= `${q.to}T23:59:59`);
@@ -359,7 +366,7 @@ function memories() {
   for (const yrs of [1, 2, 3]) {
     const d = new Date(NOW); d.setFullYear(d.getFullYear() - yrs);
     const list = visible().filter((a) => Math.abs(new Date(a.taken_at).getTime() - d.getTime()) < 3.5 * 86400_000);
-    if (list.length) out.push({ title: yrs === 1 ? 'For ett år siden' : `For ${['', '', 'to', 'tre'][yrs]} år siden`, subtitle: String(d.getFullYear()), assets: list.map(summary) });
+    if (list.length) out.push({ title: yrs === 1 ? 'For ett år siden' : `For ${['', '', 'to', 'tre'][yrs]} år siden`, years_ago: yrs, year: d.getFullYear(), subtitle: String(d.getFullYear()), assets: list.map(summary) });
   }
   const summer = visible().filter((a) => a.taken_at.startsWith(String(NOW.getFullYear() - 1)) && ['06', '07'].includes(a.taken_at.slice(5, 7))).slice(0, 40);
   if (summer.length) out.push({ title: `Sommeren ${NOW.getFullYear() - 1}`, subtitle: null, assets: summer.map(summary) });
