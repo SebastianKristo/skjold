@@ -80,13 +80,17 @@
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr);
   gap: clamp(32px, 4vw, 72px);
-  padding: 28px var(--gutter, 40px) 160px;
+  /* Ingen luft under rutenettet: da dyttet bunnen av rutenettet det klebrige sidepanelet opp når du rullet helt ned,
+     og det ble tomt under menyen. Luften ligger i innholdskolonnen (.set-main) i stedet. */
+  padding: 28px var(--gutter, 40px) 0;
+  min-height: calc(100vh - var(--nav-h, 64px));
 }
 .set-side {
   position: sticky;
   top: calc(var(--nav-h, 64px) + 24px);
   align-self: start;
   max-height: calc(100vh - var(--nav-h, 64px) - 48px);
+  max-height: calc(100dvh - var(--nav-h, 64px) - 48px);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
@@ -265,6 +269,7 @@
 .set-main {
   min-width: 0;
   max-width: 1180px;
+  padding-bottom: 160px;
 }
 .set-back {
   display: none;
