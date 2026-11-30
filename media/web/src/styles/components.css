@@ -1091,3 +1091,63 @@ select.input option {
   height: 100% !important;
   box-shadow: none;
 }
+
+/* Feilsiden når en side krasjer (components/CrashBoundary.tsx) */
+.crash {
+  min-height: 70vh;
+  display: grid;
+  place-items: center;
+  padding: 32px 16px;
+}
+.crash__card {
+  max-width: 520px;
+  text-align: center;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+.crash__eyebrow {
+  font: 500 12px 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.2em;
+  color: var(--accent);
+}
+.crash__title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+}
+.crash__text {
+  margin: 0;
+  color: var(--label-2);
+  line-height: 1.5;
+}
+.crash__detail {
+  max-width: 100%;
+  margin: 6px 0 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--label-2);
+  font: 12.5px/1.4 'IBM Plex Mono', ui-monospace, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-align: left;
+}
+.crash__actions {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin-top: 14px;
+}
+.crash__btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 11px 22px;
+  background: #f2f2ee;
+  color: #000;
+  font-weight: 700;
+  cursor: pointer;
+}
+.crash__link {
+  color: var(--label-2);
+}

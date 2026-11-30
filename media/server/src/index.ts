@@ -129,7 +129,18 @@ app.get('/api/health', async () => ({ ok: true }));
 
 // Web client
 if (fs.existsSync(path.join(config.webDir, 'index.html'))) {
-  await app.register(fastifyStatic, { root: config.webDir, wildcard: false, index: ['index.html'], maxAge: '1h' });
+  await app.register(fastifyStatic, {
+    root: config.webDir,
+    wildcard: false,
+    index: ['index.html'],
+    maxAge: '1h',
+    // index.html bufres aldri (ellers peker den på gamle filer etter en oppdatering og gir en grå side);
+    // filene i /assets har innholdet i navnet og kan bufres lenge.
+    setHeaders: (res, file) => {
+      if (file.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
+      else if (/[\\/]assets[\\/]/.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    },
+  });
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'Ikke funnet' });
     // assets with hashes are long-cacheable; everything else is the SPA entry
@@ -142,6 +153,9 @@ if (fs.existsSync(path.join(config.webDir, 'index.html'))) {
     const file = path.join(config.webDir, rel);
     // Hele mappenavnet må stemme («/app/web» skal ikke slippe gjennom «/app/web-annet» med ../).
     if (file.startsWith(config.webDir.replace(/[\\/]+$/, '') + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()) return reply.sendFile(path.relative(config.webDir, file));
+    // En fil fra en eldre versjon (fanen var åpen under oppdateringen): 404, ikke webappen – da ser nettleseren
+    // feilen og laster inn på nytt, i stedet for å prøve å kjøre HTML som JavaScript (grå side).
+    if (/^\/assets\//.test(rel)) return reply.code(404).header('Cache-Control', 'no-store').type('text/plain; charset=utf-8').send('Ikke funnet');
     reply.header('Cache-Control', 'no-cache');
     return reply.sendFile('index.html');
   });
