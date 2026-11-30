@@ -27,7 +27,14 @@ function Coverage({ label, n, total }: { label: string; n: number; total: number
   );
 }
 
-const STATUS: Record<string, string> = { Completed: 'fullført', Failed: 'feilet', Cancelled: 'avbrutt', Aborted: 'avbrutt' };
+// «Aborted»: Jellyfin startet på nytt midt i jobben (serveren fortsetter den av seg selv). «Cancelled»: stoppet for hånd
+// eller fordi vedlikeholdsvinduet tok slutt – den fortsetter neste natt.
+const STATUS: Record<string, string> = {
+  Completed: 'fullført',
+  Failed: 'feilet',
+  Cancelled: 'stoppet – fortsetter i neste vedlikeholdsvindu',
+  Aborted: 'stoppet fordi serveren startet på nytt – fortsetter av seg selv',
+};
 
 export function AnalysisPage() {
   const notify = useToast();
