@@ -363,8 +363,24 @@ class Api {
     return N.assetDetail(await this.req(`/api/assets/${encodeURIComponent(id)}`));
   }
 
-  async updateAsset(id: string, patch: Partial<{ is_favorite: boolean; is_archived: boolean; description: string; taken_at: string; lat: number; lon: number }>) {
+  async updateAsset(id: string, patch: Partial<{ is_favorite: boolean; is_archived: boolean; description: string | null; taken_at: string; lat: number | null; lon: number | null }>) {
     await this.req(`/api/assets/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch });
+  }
+
+  /**
+   * Last opp en ny fil (POST /api/assets, multipart). Brukes når et redigert bilde lagres og når et bilde dupliseres.
+   * `fil` er en Blob på web og `{uri, name, type}` på telefon. Svaret er id-en og om serveren hadde filen fra før.
+   */
+  async lastOpp(fil: Blob | { uri: string; name: string; type: string }, navn: string, takenAt?: string): Promise<{ id: string; duplicate: boolean }> {
+    const form = new FormData();
+    if (typeof Blob !== 'undefined' && fil instanceof Blob) form.append('file', fil, navn);
+    else form.append('file', fil as unknown as Blob);
+    form.append('device_id', `skjold-bilder-${Platform.OS}`);
+    if (takenAt) form.append('taken_at', takenAt);
+    const r = (await this.raw('/api/assets', { method: 'POST', body: form as unknown as BodyInit })) as { id?: string; duplicate?: boolean } | null;
+    if (!r?.id) throw new ApiError(0, 'Serveren svarte ikke med et bilde.');
+    this.changed();
+    return { id: String(r.id), duplicate: Boolean(r.duplicate) };
   }
 
   /** Mange på en gang (PATCH /api/assets {ids, …}); eldre servere får ett kall per bilde. */
