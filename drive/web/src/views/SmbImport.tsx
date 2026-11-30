@@ -3,6 +3,7 @@ import { api, ApiError } from '../api';
 import { bytes, when } from '../format';
 import { Icon } from '../components/icons';
 import { Modal, toast } from '../components/ui';
+import { Merknad, TilkoblingRad } from '../components/admin';
 import { folderUrl, navigate } from '../router';
 
 /*
@@ -486,25 +487,25 @@ export function SmbKort({ onImport }: { onImport: (d?: SmbDeling) => void }) {
   );
 }
 
-/** Administrasjon: hvem som får importere fra nettverksdelinger. */
-export function SmbAdminKort() {
+/** Administrasjon → Tilkoblinger: hvem kan importere fra nettverksdelinger (SMB). */
+export function SmbAdminRad() {
   const [s, setS] = useState<{ tilgang: string; fra: string; tilgjengelig: boolean } | null>(null);
+  const [apen, setApen] = useState(false);
   useEffect(() => void api.get<{ tilgang: string; fra: string; tilgjengelig: boolean }>('/api/admin/smb').then(setS).catch(() => undefined), []);
   if (!s) return null;
   const sett = (t: string) => void api.put<typeof s>('/api/admin/smb', { tilgang: t }).then(setS).catch(fail);
+  const valg: [string, string][] = [['alle', 'Alle brukere'], ['admin', 'Bare administratorer'], ['av', 'Ingen']];
+  const hvem = { alle: 'Alle brukere kan importere', admin: 'Bare administratorer kan importere', av: 'Ingen kan importere' }[s.tilgang] ?? s.tilgang;
   return (
-    <section class="kort">
-      <header><Icon name="nettverk" /><h2>Import fra nettverksdeling (SMB)</h2></header>
-      <p class="dempet">
-        Hvem kan importere fra delinger på nettet hjemme (Windows, Unraid, TrueNAS, NAS)? Serveren kobler seg da til adresser på
-        hjemmenettet.{!s.tilgjengelig && ' smbclient mangler på serveren, så funksjonen er skjult til Drive er oppdatert.'}
-      </p>
+    <TilkoblingRad ikon="nettverk" farge="#5fb3a1" tittel="Import fra nettverksdeling"
+      prikk={!s.tilgjengelig ? 'rod' : s.tilgang === 'av' ? 'gra' : 'gronn'} status={!s.tilgjengelig ? 'Mangler smbclient' : s.tilgang === 'av' ? 'Av' : 'På'}
+      hjelp={`Importer fra delinger på nettet hjemme (Windows, Unraid, TrueNAS, NAS). Serveren kobler seg da til adresser på hjemmenettet.${s.tilgjengelig ? '' : ' smbclient mangler på serveren, så funksjonen er skjult til Drive er oppdatert.'}`}
+      linje={<>{hvem}<Merknad>SMB</Merknad></>} apen={apen} settApen={setApen}>
       <div class="segment tekst" role="group" aria-label="Hvem kan importere">
-        {[['alle', 'Alle brukere'], ['admin', 'Bare administratorer'], ['av', 'Ingen']].map(([k, l]) => (
-          <button key={k} class={s.tilgang === k ? 'pa' : ''} aria-pressed={s.tilgang === k} onClick={() => sett(k!)}>{l}</button>
+        {valg.map(([k, l]) => (
+          <button key={k} class={s.tilgang === k ? 'pa' : ''} aria-pressed={s.tilgang === k} onClick={() => sett(k)}>{l}</button>
         ))}
       </div>
-    </section>
+    </TilkoblingRad>
   );
 }
-
