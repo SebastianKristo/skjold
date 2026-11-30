@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import Svg, { Circle } from 'react-native-svg';
 import { api } from '../api';
 import { colors } from '../theme';
+import { useServerImage } from './Thumb';
 import { T } from './ui';
 
 /**
@@ -107,7 +108,13 @@ export function MeAvatar({ size, background }: { size: number; background?: stri
 export function FaceAvatar({ personId, size }: { personId: string; size: number; background?: string }) {
   return (
     <Plain size={size}>
-      <Image source={api.source(api.personThumbUrl(personId))} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={120} />
+      <PersonImage personId={personId} />
     </Plain>
   );
+}
+
+/** Ansiktsbildet, med reserve til serveradressen hvis hjemmenettet ikke svarer (se useServerImage). */
+function PersonImage({ personId }: { personId: string }) {
+  const img = useServerImage(api.personThumbUrl(personId));
+  return <Image source={img.source} onError={img.onError} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={120} recyclingKey={`person-${personId}`} />;
 }

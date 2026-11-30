@@ -73,11 +73,11 @@ trykk ▶. En gratis Apple-konto holder for din egen telefon (appen må da insta
 - `src/albumList.ts`, `src/recentList.ts` – ren logikk for Album-fanen og «Nylige søk» (testes med `npm test`).
 - `src/api.ts`, `src/normalize.ts` – klienten mot serveren. Tåler både `taken_at` og `takenAt`.
 - `src/components/PhotoGrid.tsx` – tidslinjen: måneder som lastes når de synes, dager side om side på samme linje,
-  kolonner etter bredden med knipe-zoom (Ctrl + hjul på web), flervalg og årsfelt/rask rullefelt (`FastScroller.tsx`).
+  kolonner etter bredden med knipe-zoom (Ctrl + hjul på web), flervalg og årsfelt/rask rullefelt (`FastScroller.tsx`: årene spres uten å kollidere, og et lett tikk når året endres).
 - `src/components/SkjoldRing.tsx` – Skjold-ringen rundt alle profilbilder (react-native-svg).
 - `src/components/SearchPanel.tsx`, `src/search.ts` – søkepanelet (søketype, personer, dato, steder, medier) og søket i adressen.
 - `src/components/TopBar.tsx` – linja øverst på web og nettbrett: søk, «Last opp», varsler og avataren.
-- `app/bilde/[id].tsx` – visningen: sveip, zoom, video og infopanelet med ansiktsbokser.
+- `app/bilde/[id].tsx` – visningen: sveip, zoom, video og infopanelet med ansiktsbokser. Dra ned for å lukke, dra opp for info (`src/sveip.ts`).
 - `src/livePlayback.ts`, `src/live.ts`, `src/components/LiveVideo.tsx`, `src/components/LiveIcon.tsx` – levende bilder: når
   bevegelsen spilles, valget «Spill av levende bilder automatisk», videoen over stillbildet og LIVE-merket.
 - `src/backup/` – backup fra telefonen (expo-media-library, SHA-1, `/api/assets/check`, expo-background-task).

@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  adresseTekst, debounce, erLokalUrl, FJERN_MAKS_BYTE, hindring, kandidater, opplastingsAdresse, skalTilbyBackup, statusTekst,
-  velgLokal, ventPaLokal, type Vilkar,
+  adresseTekst, bufferNokkel, debounce, erLokalUrl, FJERN_MAKS_BYTE, hindring, kandidater, opplastingsAdresse, skalTilbyBackup, statusTekst,
+  tilServerAdresse, velgLokal, ventPaLokal, type Vilkar,
 } from '../src/backup/nett.ts';
 
 const REMOTE = 'https://bilder-hytta.skjold-lab.com';
@@ -110,4 +110,18 @@ test('debounce: mange endringer i biblioteket blir én runde', async () => {
   f(); f.cancel();
   await new Promise((r) => setTimeout(r, 40));
   assert.equal(n, 1);
+});
+
+test('bildeadresser: reserve via serveren og felles buffernøkkel', () => {
+  const lokal = 'http://192.168.1.20:2283';
+  const server = 'https://bilder.eksempel.no';
+  const sti = '/api/assets/a1/thumb';
+  assert.equal(tilServerAdresse(lokal + sti, lokal, server), server + sti);
+  assert.equal(tilServerAdresse(server + sti, lokal, server), null, 'gikk ikke hjem');
+  assert.equal(tilServerAdresse(lokal + sti, null, server), null);
+  assert.equal(tilServerAdresse('http://192.168.1.200:2283' + sti, lokal, server), null, 'annen vert med samme start');
+  assert.equal(bufferNokkel(lokal + sti, lokal, server), server + sti);
+  assert.equal(bufferNokkel(server + sti, lokal, server), server + sti);
+  assert.equal(bufferNokkel(server + sti, null, server), server + sti);
+  assert.equal(bufferNokkel('https://annen.eksempel.no' + sti, null, server), undefined);
 });

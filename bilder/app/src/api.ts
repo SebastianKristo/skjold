@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as N from './normalize';
 import { getSecret, setSecret } from './storage';
+import { bufferNokkel, tilServerAdresse } from './backup/nett';
 import { normGodkjenn, normKoble, type GodkjennStatus, type KobleInfo } from './godkjennLogikk';
 import type {
   Album, AlbumDetail, Asset, AssetDetail, Bucket, CloudPair, Explore, ImmichOptions, ImmichProgress, JobQueue, Library,
@@ -330,9 +331,14 @@ class Api {
   /** Kilde til expo-image / expo-video: med Authorization på telefon, informasjonskapsel på web. */
   source(uri: string): { uri: string; headers?: Record<string, string>; cacheKey?: string } {
     if (!this.token || Platform.OS === 'web') return { uri };
-    // Samme hurtigbuffer hjemme og ute: nøkkelen er stien, ikke adressen.
-    const cacheKey = this.localBase && uri.startsWith(this.localBase) ? uri.slice(this.localBase.length) : uri.startsWith(this.serverUrl) ? uri.slice(this.serverUrl.length) : undefined;
+    // Samme hurtigbuffer hjemme og ute: nøkkelen er alltid serveradressen + stien (og aldri delt mellom servere).
+    const cacheKey = bufferNokkel(uri, this.localBase, this.serverUrl);
     return { uri, headers: { Authorization: `Bearer ${this.token}` }, ...(cacheKey ? { cacheKey } : {}) };
+  }
+
+  /** Samme fil via serveradressen, når den gikk til hjemmenettet (se Thumb.tsx: reserve når bildet ikke lastes). */
+  viaServer(uri: string): string | null {
+    return Platform.OS === 'web' ? null : tilServerAdresse(uri, this.localBase, this.serverUrl);
   }
 
   get authHeaders(): Record<string, string> {

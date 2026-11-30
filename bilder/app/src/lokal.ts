@@ -156,6 +156,17 @@ export function sjekkLokal(tving = false): Promise<string | null> {
   return pagaar;
 }
 
+let sistFeil = 0;
+/**
+ * Et bilde fra den lokale adressen lastet ikke (du har kanskje gått hjemmefra): sjekk adressen på nytt,
+ * men høyst hvert 30. sekund, så mange bilder som feiler samtidig bare gir én sjekk.
+ */
+export function lokalFeilet() {
+  if (Platform.OS === 'web' || Date.now() - sistFeil < 30_000) return;
+  sistFeil = Date.now();
+  void sjekkLokal(true).catch(() => undefined);
+}
+
 /** Nettet slik det er nå (Wi-Fi, mobil …), uten å prøve adressene. */
 export async function naavaerendeNett(): Promise<NettType> {
   const n = await lesNett();

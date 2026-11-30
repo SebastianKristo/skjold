@@ -52,6 +52,25 @@ export function velgLokal(kand: readonly string[], svar: readonly (string | null
   return null;
 }
 
+/**
+ * Samme fil via serveradressen: «http://192.168.1.20:2283/api/assets/x/thumb» → «https://bilder.eksempel.no/api/assets/x/thumb».
+ * Null når adressen ikke gikk til hjemmenettet (da er det ingenting å falle tilbake til).
+ */
+export function tilServerAdresse(uri: string, lokal: string | null, serverUrl: string): string | null {
+  if (!lokal || !serverUrl || lokal === serverUrl || !uri.startsWith(`${lokal}/`)) return null;
+  return serverUrl + uri.slice(lokal.length);
+}
+
+/**
+ * Nøkkelen i bildebufferen: alltid serveradressen + stien, så et bilde hentet hjemme og ute er det samme,
+ * mens to ulike servere aldri deler nøkkel.
+ */
+export function bufferNokkel(uri: string, lokal: string | null, serverUrl: string): string | undefined {
+  if (!serverUrl) return undefined;
+  if (uri.startsWith(`${serverUrl}/`)) return uri;
+  return tilServerAdresse(uri, lokal, serverUrl) ?? undefined;
+}
+
 /** Hvilken adresse brukes nå, til visning: «Lokalt: 192.168.1.20» eller «Via Skjold Cloud». */
 export function adresseTekst(lokal: string | null, serverUrl: string): string {
   if (lokal) return `Lokalt: ${vert(lokal)}`;
