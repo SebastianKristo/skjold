@@ -67,8 +67,8 @@ export function FileList({ entries, layout, onOpen, selectedId, header, empty, r
           data={entries}
           keyExtractor={(e) => e.id}
           numColumns={cols}
-          ListHeaderComponent={header}
-          ListEmptyComponent={empty}
+          ListHeaderComponent={header ?? undefined}
+          ListEmptyComponent={empty ?? undefined}
           contentContainerStyle={{ paddingBottom: bottom + 96, paddingHorizontal: layout === 'grid' ? 16 : 0 }}
           columnWrapperStyle={cols > 1 ? { gap: 12 } : undefined}
           refreshControl={onRefresh ? <RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} tintColor={colors.accent} colors={[colors.accent]} /> : undefined}
