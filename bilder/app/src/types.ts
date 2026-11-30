@@ -35,6 +35,8 @@ export interface Asset {
   city?: string | null;
   country?: string | null;
   fileName?: string | null;
+  /** Levende bilde (Apple Live Photo, Google eller Samsung Motion Photo): bildet har en kort video. */
+  live?: boolean;
 }
 
 /** Boks i bildet, 0–1 av bredden/høyden: [x1, y1, x2, y2]. */
@@ -72,6 +74,8 @@ export interface AssetDetail extends Asset {
   objects: DetectedObject[];
   tags: { id?: string; name: string }[];
   albums: { id: string; name: string }[];
+  /** Videodelen av et levende bilde: om den er klar til å spilles, og hvor lang den er. */
+  liveVideo?: { id: string; durationMs: number | null; ready: boolean } | null;
 }
 
 export interface Bucket {
@@ -256,7 +260,8 @@ export interface SearchFilters {
   place?: string;
   from?: string;
   to?: string;
-  type?: AssetType | '';
+  /** «live» = levende bilder. */
+  type?: AssetType | 'live' | '';
   tag?: string;
   /** Kameramodellen («iPhone 16 Pro» eller «Apple iPhone 16 Pro»). */
   camera?: string;

@@ -107,7 +107,7 @@ export default function Search() {
         <Chip icon="pin" label={filters.place ?? 'Sted'} active={Boolean(filters.place)} onPress={open} onClear={() => set({ place: undefined })} />
         <Chip icon="camera" label={filters.camera ?? 'Kamera'} active={Boolean(filters.camera)} onPress={open} onClear={() => set({ camera: undefined })} />
         <Chip icon="calendar" label={dateLabel ?? 'Dato'} active={Boolean(dateLabel)} onPress={open} onClear={() => set({ from: undefined, to: undefined })} />
-        <Chip icon="image" label={filters.type === 'video' ? 'Videoer' : filters.type === 'image' ? 'Bilder' : 'Medier'} active={Boolean(filters.type)} onPress={open} onClear={() => set({ type: '' })} />
+        <Chip icon="image" label={filters.type === 'video' ? 'Videoer' : filters.type === 'image' ? 'Bilder' : filters.type === 'live' ? 'Levende bilder' : 'Medier'} active={Boolean(filters.type)} onPress={open} onClear={() => set({ type: '' })} />
       </ScrollView>
     </View>
   );

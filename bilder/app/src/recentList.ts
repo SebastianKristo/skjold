@@ -21,6 +21,7 @@ export function describeSearch(params: Record<string, string>, personName: (id: 
   if (params.kamera) return { kind: 'camera', label: params.kamera, params };
   if (params.from || params.to) return { kind: 'date', label: dateRangeLabel(params.from, params.to), params };
   if (params.type === 'video') return { kind: 'text', label: 'Videoer', params };
+  if (params.type === 'live') return { kind: 'text', label: 'Levende bilder', params };
   if (params.fav) return { kind: 'text', label: 'Favoritter', params };
   return { kind: 'text', label: Object.values(params).join(' '), params };
 }

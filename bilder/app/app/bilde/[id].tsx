@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,10 @@ import { api } from '../../src/api';
 import { longDate, time } from '../../src/format';
 import { useIsWide } from '../../src/hooks';
 import { InfoPanel } from '../../src/components/InfoPanel';
+import { LiveButton } from '../../src/components/LiveIcon';
+import { LiveVideo } from '../../src/components/LiveVideo';
+import { setLiveAuto, useLiveAuto } from '../../src/live';
+import { liveLoops, liveReducer } from '../../src/livePlayback';
 import { IconButton, T } from '../../src/components/ui';
 import { VideoPage } from '../../src/components/VideoPage';
 import { fitSize, ZoomImage } from '../../src/components/ZoomImage';
@@ -18,6 +22,8 @@ import type { Asset, AssetDetail } from '../../src/types';
 /**
  * Visningen: sveip mellom bildene, knipe for å zoome, video med avspilling, og infopanelet
  * (til høyre på brede skjermer, under bildet på telefon) med ansiktsboksene tegnet på bildet.
+ * Levende bilder: LIVE-knappen øverst til venstre slår automatisk avspilling av og på (huskes på enheten), og
+ * trykk og hold på bildet spiller bevegelsen så lenge du holder.
  */
 export default function Viewer() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -43,6 +49,18 @@ export default function Viewer() {
   }, [id]);
 
   const current = list[index];
+
+  // Levende bilder: når bevegelsen spilles (se livePlayback.ts).
+  const auto = useLiveAuto();
+  const [live, dispatchLive] = useReducer(liveReducer, { auto, playing: null });
+  const isLive = Boolean(current?.live && current.type === 'image');
+  const liveReady = !(detail?.id === current?.id && detail?.liveVideo && !detail.liveVideo.ready);
+  useEffect(() => { if (live.auto !== auto) dispatchLive({ type: 'toggle' }); }, [auto, live.auto]);
+  useEffect(() => { dispatchLive({ type: isLive ? 'open' : 'close' }); }, [current?.id, isLive]);
+  const toggleLive = () => { setLiveAuto(!auto); };
+  const holdStart = useCallback(() => dispatchLive({ type: 'holdStart' }), []);
+  const holdEnd = useCallback(() => dispatchLive({ type: 'holdEnd' }), []);
+  const liveEnded = useCallback(() => dispatchLive({ type: 'ended' }), []);
 
   // «Nylig sett» i Søk.
   useEffect(() => { if (current) api.markViewed(current.id); }, [current?.id]);
@@ -131,6 +149,8 @@ export default function Viewer() {
   const renderPage = useCallback(({ item, index: i }: { item: Asset; index: number }) => {
     if (item.type === 'video') return <VideoPage asset={item} width={size.w} height={size.h} active={i === index} />;
     const fit = fitSize(item, size.w, size.h);
+    const active = i === index;
+    const liveHere = active && item.live && liveReady;
     return (
       <ZoomImage
         asset={item}
@@ -138,18 +158,25 @@ export default function Viewer() {
         height={size.h}
         onZoom={setZoomed}
         onTap={() => setChrome((c) => !c)}
-        overlay={i === index && faces.length ? (
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            {faces.map((f) => (
-              <View key={f.id} style={[st.face, { left: f.box[0] * fit.w, top: f.box[1] * fit.h, width: (f.box[2] - f.box[0]) * fit.w, height: (f.box[3] - f.box[1]) * fit.h }]}>
-                {f.personName ? <View style={st.faceTag}><T size={11} weight="semibold" color={colors.bgDeep} numberOfLines={1}>{f.personName}</T></View> : null}
+        onHoldStart={liveHere ? holdStart : undefined}
+        onHoldEnd={liveHere ? holdEnd : undefined}
+        overlay={active && (faces.length || liveHere) ? (
+          <>
+            {liveHere ? <LiveVideo assetId={item.id} play={live.playing !== null} loop={liveLoops(live)} onEnd={liveEnded} /> : null}
+            {faces.length ? (
+              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                {faces.map((f) => (
+                  <View key={f.id} style={[st.face, { left: f.box[0] * fit.w, top: f.box[1] * fit.h, width: (f.box[2] - f.box[0]) * fit.w, height: (f.box[3] - f.box[1]) * fit.h }]}>
+                    {f.personName ? <View style={st.faceTag}><T size={11} weight="semibold" color={colors.bgDeep} numberOfLines={1}>{f.personName}</T></View> : null}
+                  </View>
+                ))}
               </View>
-            ))}
-          </View>
+            ) : null}
+          </>
         ) : null}
       />
     );
-  }, [size.w, size.h, index, faces]);
+  }, [size.w, size.h, index, faces, live, liveReady, holdStart, holdEnd, liveEnded]);
 
   const phoneInfo = info && !wide;
   const pageHeightStyle = phoneInfo ? { height: Math.round(win.height * 0.42) } : { flex: 1 };
@@ -173,7 +200,7 @@ export default function Viewer() {
               showsHorizontalScrollIndicator={false}
               keyExtractor={(a) => a.id}
               renderItem={renderPage}
-              extraData={[size.w, size.h, index, faces]}
+              extraData={[size.w, size.h, index, faces, live, liveReady]}
               initialScrollIndex={index}
               getItemLayout={(_, i) => ({ length: size.w, offset: size.w * i, index: i })}
               onMomentumScrollEnd={onScrollEnd}
@@ -201,6 +228,12 @@ export default function Viewer() {
           </View>
         ) : null}
 
+        {chrome && isLive ? (
+          <View style={[st.live, { top: (wide ? 8 : insets.top) + 4 + 52 }]}>
+            <LiveButton on={auto} playing={live.playing !== null} onPress={toggleLive} />
+          </View>
+        ) : null}
+
         {Platform.OS === 'web' && chrome && list.length > 1 ? (
           <>
             {index > 0 ? <IconButton icon="back" label="Forrige" onPress={() => go(-1)} color="#fff" style={[st.nav, { left: 12 }]} /> : null}
@@ -220,6 +253,7 @@ export default function Viewer() {
 
 const st = StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, paddingBottom: 8, backgroundColor: 'rgba(0,0,0,0.42)' },
+  live: { position: 'absolute', left: 12 },
   nav: { position: 'absolute', top: '50%', marginTop: -21, backgroundColor: 'rgba(20,20,21,0.7)' },
   side: { width: 360, borderLeftWidth: 1, borderLeftColor: colors.line },
   sheet: { flex: 1, borderTopLeftRadius: 18, borderTopRightRadius: 18, overflow: 'hidden', borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.card },

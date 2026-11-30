@@ -5,8 +5,10 @@ import { AssetImage } from './Thumb';
 
 // Ett bilde i visningen: knipe for å zoome (1–5×), dra når det er zoomet, dobbelttrykk for å zoome
 // inn og ut. Uten zoom slipper den sveipet videre til bladingen. På web: rullehjul og dobbeltklikk.
+// Trykk og hold (med én finger, eller musa på web) gir onHoldStart/onHoldEnd: levende bilder spiller da bevegelsen.
 
 const MAX = 5;
+const HOLD_MS = 320;
 
 function touchInfo(e: GestureResponderEvent) {
   const t = e.nativeEvent.touches ?? [];
@@ -24,14 +26,27 @@ export function fitSize(a: Asset, w: number, h: number) {
   return { w: aw * r, h: ah * r };
 }
 
-export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom, onTap, overlay }: {
+export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom, onTap, overlay, onHoldStart, onHoldEnd }: {
   asset: Asset; width: number; height: number; onZoom?: (zoomed: boolean) => void; onTap?: () => void; overlay?: ReactNode;
+  onHoldStart?: () => void; onHoldEnd?: () => void;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
   const tx = useRef(new Animated.Value(0)).current;
   const ty = useRef(new Animated.Value(0)).current;
   const st = useRef({ scale: 1, tx: 0, ty: 0, baseScale: 1, baseTx: 0, baseTy: 0, startD: 0, startX: 0, startY: 0, n: 0, t0: 0, moved: false, lastTap: 0 });
   const tapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const holding = useRef(false);
+  const hold = useRef({ onHoldStart, onHoldEnd });
+  hold.current = { onHoldStart, onHoldEnd };
+  const endHold = () => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = undefined;
+    if (holding.current) {
+      holding.current = false;
+      hold.current.onHoldEnd?.();
+    }
+  };
   const [zoomed, setZoomed] = useState(false);
   const fit = fitSize(asset, width, height);
   const ref = useRef<ComponentRef<typeof View>>(null);
@@ -69,6 +84,7 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
 
   // Tilbake til 1× når bildet byttes eller flaten endrer størrelse.
   useEffect(() => { apply(1, 0, 0); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [asset.id, width, height]);
+  useEffect(() => () => { if (holdTimer.current) clearTimeout(holdTimer.current); }, []);
 
   const pan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
@@ -77,6 +93,16 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
     onPanResponderGrant: (e) => {
       const t = touchInfo(e);
       Object.assign(st.current, { baseScale: st.current.scale, baseTx: st.current.tx, baseTy: st.current.ty, startD: t.d, startX: t.x, startY: t.y, n: t.n, t0: Date.now(), moved: false });
+      // Trykk og hold (én finger, ikke zoomet).
+      endHold();
+      if (hold.current.onHoldStart && t.n <= 1 && st.current.scale <= 1.01) {
+        holdTimer.current = setTimeout(() => {
+          holdTimer.current = undefined;
+          if (st.current.moved || st.current.n > 1) return;
+          holding.current = true;
+          hold.current.onHoldStart?.();
+        }, HOLD_MS);
+      }
     },
     onPanResponderMove: (e) => {
       const t = touchInfo(e);
@@ -88,6 +114,9 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
       }
       const dx = t.x - c.startX, dy = t.y - c.startY;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) c.moved = true;
+      // Flytter du fingeren før holdet slår inn, er det ikke et hold. Under et hold tåles litt bevegelse.
+      if (!holding.current && c.moved && holdTimer.current) { clearTimeout(holdTimer.current); holdTimer.current = undefined; }
+      if (t.n >= 2) endHold();
       if (t.n >= 2 && c.startD > 0) {
         const s = Math.max(1, Math.min(MAX, (c.baseScale * t.d) / c.startD));
         apply(s, c.baseTx + dx, c.baseTy + dy);
@@ -95,8 +124,16 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
         apply(c.scale, c.baseTx + dx, c.baseTy + dy);
       }
     },
+    onPanResponderTerminate: () => { endHold(); st.current.n = 0; },
     onPanResponderRelease: (e) => {
       const c = st.current;
+      if (holding.current) {
+        // Slutten på et hold er ikke et trykk.
+        endHold();
+        c.n = 0;
+        return;
+      }
+      endHold();
       if (c.scale < 1.05) apply(1, 0, 0, true);
       if (!c.moved && Date.now() - c.t0 < 280) {
         const now = Date.now();
@@ -124,8 +161,16 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
       const s = Math.max(1, Math.min(MAX, st.current.scale * (ev.deltaY < 0 ? 1.15 : 1 / 1.15)));
       apply(s, st.current.tx, st.current.ty);
     };
+    // Hold med musa eller fingeren: ikke dra bildet ut av siden eller vis lenkemenyen.
+    const stop = (ev: Event) => { if (hold.current.onHoldStart) ev.preventDefault(); };
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    el.addEventListener('dragstart', stop);
+    el.addEventListener('contextmenu', stop);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('dragstart', stop);
+      el.removeEventListener('contextmenu', stop);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [width, height]);
 
