@@ -5,11 +5,11 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { api } from '../api';
 
 /**
- * Bevegelsen i et levende bilde, lagt over stillbildet i visningen (samme størrelse som bildet).
+ * Bevegelsen i et levende bilde, lagt over stillbildet i visningen (samme størrelse som bildet: `width` × `height`).
  * Lydløs, uten kontroller. Videoen er usynlig til den faktisk spiller og har tegnet første bilde, og tones inn og ut,
  * så det aldri blir et svart blink: stillbildet under er plakaten.
  */
-export function LiveVideo({ assetId, play, loop, onEnd }: { assetId: string; play: boolean; loop: boolean; onEnd: () => void }) {
+export function LiveVideo({ assetId, width, height, play, loop, onEnd }: { assetId: string; width: number; height: number; play: boolean; loop: boolean; onEnd: () => void }) {
   const src = api.source(api.fileUrl(assetId, 'video'));
   const player = useVideoPlayer({ uri: src.uri, headers: src.headers }, (p) => {
     p.muted = true;
@@ -51,7 +51,7 @@ export function LiveVideo({ assetId, play, loop, onEnd }: { assetId: string; pla
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity }]}>
       <VideoView
         player={player}
-        style={StyleSheet.absoluteFill}
+        style={{ width, height }}
         contentFit="contain"
         nativeControls={false}
         allowsPictureInPicture={false}

@@ -15,6 +15,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { rgbaToThumbHash } from 'thumbhash';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -278,6 +279,12 @@ function build() {
   sharedLinks.push({ id: 'sl2', key: 'q8XyBursdag', album_id: null, asset_ids: assets.slice(10, 14).map((a) => a.id), password: 'hemmelig', expires_at: new Date(NOW.getTime() + 7 * 86400_000).toISOString(), allow_download: false, created_at: new Date(NOW.getTime() - 3 * 86400_000).toISOString() });
 }
 build();
+// Levende bilder (uten å bruke rnd, så resten av testdataene blir som før): hvert tredje bilde fra iPhone og Pixel,
+// og det nyeste bildet, så skjermbildene har et levende bilde øverst.
+assets.forEach((a, i) => { if (a.type === 'image' && ['Apple', 'Google'].includes(a.camera_make) && i % 3 === 0) a.live = true; });
+const newestImage = assets.find((a) => a.type === 'image');
+if (newestImage) newestImage.live = true;
+for (const a of assets) if (a.live) { a.live_photo_video_id = `${a.id.slice(0, 24)}live${a.id.slice(28)}`; a.live_duration_ms = 2500; }
 // Nylig lagt til (de nyeste bildene først, med litt variasjon), sett og redigert.
 assets.forEach((a, i) => { a.created_at = new Date(NOW.getTime() - (i * 37 + Math.floor(rnd() * 30)) * 60_000).toISOString(); });
 for (const [k, i] of [3, 18, 41, 77, 120, 9].entries()) if (assets[i]) assets[i].viewed_at = new Date(NOW.getTime() - k * 3600_000).toISOString();
@@ -308,6 +315,7 @@ const summary = (a) => ({
   id: a.id, type: a.type, taken_at: a.taken_at, width: a.width, height: a.height, duration_ms: a.duration_ms, is_favorite: a.is_favorite,
   is_archived: a.is_archived, is_trashed: a.is_trashed, thumbhash: a.thumbhash, lat: a.lat, lon: a.lon, city: a.city, country: a.country,
   original_name: a.original_file_name, file_size: a.file_size, source: a.source,
+  live: Boolean(a.live), live_photo_video_id: a.live_photo_video_id ?? null,
 });
 const visible = () => assets.filter((a) => !a.is_trashed && !a.is_archived);
 const personCount = (id) => new Set(faces.filter((f) => f.person_id === id).map((f) => f.asset_id)).size;
@@ -325,6 +333,7 @@ function detail(a) {
     objects: a.objects,
     tags: a.tags.map((t) => ({ id: `t-${t}`, name: t })),
     albums: albums.filter((al) => al.asset_ids.includes(a.id)).map((al) => ({ id: al.id, name: al.name })),
+    live_video: a.live ? { id: a.live_photo_video_id, duration_ms: a.live_duration_ms, ready: true } : null,
   };
 }
 
@@ -367,7 +376,8 @@ function search(q) {
   if (q.place) list = list.filter((a) => a.city === q.place);
   if (q.from) list = list.filter((a) => a.taken_at >= q.from);
   if (q.to) list = list.filter((a) => a.taken_at <= `${q.to}T23:59:59`);
-  if (q.type) list = list.filter((a) => a.type === q.type);
+  if (q.type === 'live' || q.live === 'true') list = list.filter((a) => a.live);
+  else if (q.type) list = list.filter((a) => a.type === q.type);
   if (q.tag) list = list.filter((a) => a.tags.includes(q.tag));
   if (q.camera) { const c = q.camera.toLowerCase(); list = list.filter((a) => a.camera_model.toLowerCase() === c || `${a.camera_make} ${a.camera_model}`.toLowerCase() === c); }
   return list.slice(0, 600).map(summary);
@@ -467,7 +477,27 @@ function serveStatic(req, res, path) {
   createReadStream(file).pipe(res);
 }
 
-function serveVideo(req, res) {
+// Bevegelsen i et levende bilde: bildet (tegnet med sharp) med en langsom zoom, 2,5 sekunder.
+async function liveVideoFor(a) {
+  const file = join(CACHE, `live-${a.id}.mp4`);
+  if (existsSync(file)) return file;
+  try {
+    const sharp = createRequire(import.meta.url)('sharp');
+    const png = join(CACHE, `live-${a.id}.png`);
+    const W = a.width >= a.height ? 960 : Math.round((960 * a.width) / a.height) & ~1;
+    const H = a.height >= a.width ? 960 : Math.round((960 * a.height) / a.width) & ~1;
+    await sharp(Buffer.from(svgFor(a, 1440))).resize(W, H).png().toFile(png);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-loop', '1', '-i', png, '-vf', `zoompan=z='1+0.0022*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=75:s=${W}x${H}:fps=30`, '-frames:v', '75', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-movflags', '+faststart', file]);
+    return file;
+  } catch (e) { console.warn('Kunne ikke lage videoen til et levende bilde:', e.message); return null; }
+}
+
+async function serveVideo(req, res, id) {
+  const a = id ? assets.find((x) => x.id === id) : null;
+  return serveFile(req, res, (a?.live ? await liveVideoFor(a) : null) ?? VIDEO);
+}
+
+function serveFile(req, res, VIDEO) {
   if (!existsSync(VIDEO)) return send(res, 404, { message: 'Ingen video.' });
   const size = statSync(VIDEO).size;
   const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range ?? '');
@@ -541,7 +571,7 @@ const server = http.createServer(async (req, res) => {
     if (!a) return send(res, 404, { message: 'Fant ikke bildet.' });
     return svgRes(res, svgFor(a, m[2] === 'thumb' ? 250 : 1440));
   }
-  if ((m = /^\/api\/assets\/([^/]+)\/video$/.exec(p))) return serveVideo(req, res);
+  if ((m = /^\/api\/assets\/([^/]+)\/video$/.exec(p))) return serveVideo(req, res, m[1]);
   if ((m = /^\/api\/assets\/([^/]+)\/viewed$/.exec(p)) && M === 'POST') {
     const a = assets.find((x) => x.id === m[1]);
     if (!a) return send(res, 404, { message: 'Fant ikke bildet.' });
@@ -667,6 +697,7 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, {
       queues: {
         metadata: { pending: 0, running: 0, failed: 2 }, thumbnail: { pending: 0, running: 0, failed: 0 }, video: { pending: 3, running: 1, failed: 0 },
+        live: { pending: 12, running: 1, failed: 0 },
         faces: { pending: 214, running: 4, failed: 0 }, objects: { pending: Math.round(n / 4), running: 2, failed: 0 }, clip: { pending: 512, running: 2, failed: 0 },
         'face-cluster': { pending: 1, running: 0, failed: 0 }, 'library-scan': { pending: 0, running: 0, failed: 0 },
       },

@@ -162,7 +162,7 @@ export default function Viewer() {
         onHoldEnd={liveHere ? holdEnd : undefined}
         overlay={active && (faces.length || liveHere) ? (
           <>
-            {liveHere ? <LiveVideo assetId={item.id} play={live.playing !== null} loop={liveLoops(live)} onEnd={liveEnded} /> : null}
+            {liveHere ? <LiveVideo assetId={item.id} width={fit.w} height={fit.h} play={live.playing !== null} loop={liveLoops(live)} onEnd={liveEnded} /> : null}
             {faces.length ? (
               <View pointerEvents="none" style={StyleSheet.absoluteFill}>
                 {faces.map((f) => (

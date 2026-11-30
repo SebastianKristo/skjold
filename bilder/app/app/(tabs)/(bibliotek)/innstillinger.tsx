@@ -63,14 +63,12 @@ export default function Settings() {
         </Card>
 
         <Kicker style={{ marginTop: 24, marginBottom: 10, marginLeft: 4 }}>Levende bilder</Kicker>
-        <Card>
-          <Row
-            icon="live"
-            title="Spill av levende bilder automatisk"
-            subtitle="Bevegelsen spilles kort når du åpner bildet. Trykk og hold på bildet for å se den uansett."
-            right={<Toggle label="Spill av levende bilder automatisk" value={liveAuto} onChange={setLiveAuto} />}
-            last
-          />
+        <Card style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <T size={15} weight="medium">Spill av levende bilder automatisk</T>
+            <T size={12.5} color={colors.dim}>Bevegelsen spilles kort når du åpner bildet. Trykk og hold på bildet for å se den uansett. Samme som LIVE-knappen i visningen.</T>
+          </View>
+          <Toggle label="Spill av levende bilder automatisk" value={liveAuto} onChange={setLiveAuto} />
         </Card>
 
         <Kicker style={{ marginTop: 24, marginBottom: 10, marginLeft: 4 }}>Mer</Kicker>
