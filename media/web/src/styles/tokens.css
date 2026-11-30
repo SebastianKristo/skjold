@@ -104,7 +104,8 @@
 
   --poster-w: 182px;
   --thumb-w: clamp(250px, 22vw, 380px);
-  --person-w: 220px;
+  /* Portrettene i «Skuespillere og team» (eierens ønske 30.11.2026: litt mindre, ~140 px) */
+  --person-w: 140px;
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
@@ -175,7 +176,7 @@
     --nav-h: 60px;
     --poster-w: 118px;
     --thumb-w: 248px;
-    --person-w: 120px;
+    --person-w: 104px;
   }
 }
 @media (min-width: 1800px) {
