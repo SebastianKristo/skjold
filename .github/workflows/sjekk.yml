@@ -1,4 +1,5 @@
-# Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk, Skjold Bilder, Skjold Drive, Skjold Kontor, Skjold Stack, Skjold Backup og Skjold Oppdaterer.
+# Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk (server og app), Skjold Bilder,
+# Skjold Drive, Skjold Kontor, Skjold Skriv, Skjold Notat, Skjold Stack, Skjold Backup og Skjold Oppdaterer.
 # Ingen hemmeligheter og ingen publisering – trygt for bidrag utenfra. Utgivelsene ligger i .github/workflows-venter/
 # til overgangen er ferdig (se docs/MIGRERING.md).
 name: Sjekk
@@ -42,6 +43,43 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+
+  musikk-app:
+    name: Skjold Musikk-appen (musikk/app)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: musikk/app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: musikk/app/package-lock.json }
+      - run: npm ci
+      - run: npx tsc --noEmit
+
+  skriv-app:
+    name: Skjold Skriv web og mobil (skriv/apps/web)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: skriv } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: skriv/package.json }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: skriv/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile --filter "@kobling/web..." --filter @kobling/mobile
+      # tsc --noEmit og vite build (det samme som havner i Android-appen)
+      - run: pnpm --filter @kobling/web build
+
+  notat-app:
+    name: Skjold Notat-appen (notat/)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: notat } }
+    env: { ELECTRON_SKIP_BINARY_DOWNLOAD: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: notat/package-lock.json }
+      - run: npm ci
+      - run: npm run build
 
   oppdaterer:
     name: Skjold Oppdaterer (install/oppdaterer)
@@ -201,6 +239,8 @@ jobs:
         with: { node-version: 22 }
       - run: node --check server.js && node --check cloud.js
       - run: node --test test/*.test.js
+      - name: PWA (manifest, service worker og ikoner)
+        run: node ../scripts/sjekk-pwa.mjs public
 
   backup:
     name: Skjold Backup (backup/)
@@ -214,6 +254,8 @@ jobs:
       # Starter den ekte serveren med en lokal kilde (uten SSH): backup, gjenoppretting og speil (rsync).
       - run: node --test tests/*.test.js
       - run: bash -n install.sh && bash -n ../install/backup/skjold-hent-tilbake.sh
+      - name: PWA (manifest, service worker og ikoner)
+        run: node ../scripts/sjekk-pwa.mjs public
 
   installer:
     name: Installasjonsskriptene (shellcheck)

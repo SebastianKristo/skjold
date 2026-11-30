@@ -11,8 +11,8 @@ Both talk to the REST API in [`docs/API.md`](../../docs/API.md) and follow
 |---|---|
 | `:core` | kotlinx.serialization models (mirror API.md, `ignoreUnknownKeys` + defaults everywhere), Retrofit/OkHttp client, session (server URL + token) in DataStore, `MediaUrls` (absolute URLs with `token=`), `SkjoldRepository`, offline downloads (WorkManager), offline progress queue, connectivity (metered/cellular detection), shared `AsyncViewModel`, base `SkjoldApplication` (Coil image loader on the shared OkHttp client). |
 | `:player` | Media3 ExoPlayer wrapper `PlayerController` + `PlayerViewModel`: `/playback` negotiation with a `DeviceProfile` built from `MediaCodecList`, HLS, side-loaded WebVTT subtitles, audio / subtitle / quality switching, subtitle offset, burned-in image subtitles, progress reporting every 10 s, intro/recap skip, next-episode countdown during credits, auto-skip / autoplay prefs, direct-play → transcode fallback on decoder errors. `PlayerSurface` = Compose wrapper around `PlayerView` (controller disabled). |
-| `:app` | Phone & tablet app (`no.skjold.app`). |
-| `:tv` | Android TV app (`no.skjold.tv`), leanback launcher + banner. |
+| `:app` | Phone & tablet app (`no.kristo.skjold.media`; Kotlin package `no.skjold.app`). |
+| `:tv` | Android TV app (`no.kristo.skjold.media.tv`; Kotlin package `no.skjold.tv`), leanback launcher + banner. |
 
 Toolchain: AGP 8.7.3, Kotlin 2.1.0 (+ Compose compiler plugin), Gradle wrapper 8.14, compileSdk/targetSdk 35,
 minSdk 26, Compose BOM 2024.12.01, Media3 1.5.1, tv-material 1.0.0, Coil 3.0.4, Retrofit 2.11 + OkHttp 4.12.
@@ -153,7 +153,7 @@ building blocks live in `tv/…/ui/TvKit.kt` (chips, image-only cards, round act
   job per episode). Each job runs a `DownloadWorker` (WorkManager, network constraint, foreground notification
   with progress, `dataSync` FGS type): polls `GET /api/downloads/:id` until `ready`, then saves `item.json`,
   poster/thumb, every text subtitle as `.vtt` and `.srt`, and finally the MP4 with HTTP Range resume.
-  Files live in the app's external files dir (`Android/data/no.skjold.app/files/downloads/<itemId>/`).
+  Files live in the app's external files dir (`Android/data/no.kristo.skjold.media/files/downloads/<itemId>/`).
 * Progress reports that fail (offline / 5xx) are queued in `pending_progress.json` and flushed by a WorkManager job
   with a network constraint, when connectivity returns, and on app start. Offline playback also stores the resume
   position locally.

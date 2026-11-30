@@ -1,0 +1,117 @@
+# Skjold Notat for Android (notat/: web-appen i Capacitor): APK til sideloading.
+# Kjører ved push til main når notat/ endres (ikke serveren), og når du starter den selv
+# (Actions → «Notat – Android» → Run workflow).
+# Koden i notat/ hentes fortsatt fra notat-program (trinn 1 i docs/MIGRERING.md); denne arbeidsflyten er vår egen.
+# iOS-, Mac- og tagg-utgivelsene ligger i .github/workflows-venter/notat-release.yml til overgangen.
+#
+# - vite build → cap add android (android/ ligger ikke i repoet) → ikoner → Gradle → SkjoldNotat.apk
+#   (artefakt, og utgivelsen «notat-android-latest» på main).
+# - appId settes til no.kristo.skjold.notat før «cap add» (i notat-program heter den no.kristo.marg).
+# - Appen spør etter serveradressen første gang (notat/src/Auth.jsx), så den virker mot alle Skjold Notat-servere.
+#
+# Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering, hemmelighetene ANDROID_KEYSTORE_BASE64,
+# ANDROID_KEYSTORE_PASSORD, ANDROID_KEY_ALIAS og ANDROID_KEY_PASSORD; se docs/android.md).
+name: Notat – Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['notat/**', '!notat/server/**', '.github/workflows/notat-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: notat-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: notat
+    env:
+      SKJOLD_APP_ID: no.kristo.skjold.notat
+      # Electron (Mac-appen) trengs ikke her.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: notat/package-lock.json
+      # Capacitor 7 krever Java 21.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Installer avhengigheter
+        run: npm ci
+
+      - name: Bygg web-appen
+        run: npm run build
+
+      # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
+      - name: Signeringsnøkkel og byggnummer
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+
+      - name: Lag Android-prosjektet (cap add)
+        run: |
+          node -e '
+            const fs = require("fs"), f = "capacitor.config.json", c = JSON.parse(fs.readFileSync(f, "utf8"));
+            c.appId = process.env.SKJOLD_APP_ID;
+            fs.writeFileSync(f, JSON.stringify(c, null, 2) + "\n");
+            console.log("appId:", c.appId);
+          '
+          npx cap add android
+          npx cap sync android
+
+      - name: Appikonet (adaptivt) og de alternative ikonene
+        run: |
+          npx capacitor-assets generate --android --iconBackgroundColor '#0b0b0c' --iconBackgroundColorDark '#0b0b0c'
+          python3 scripts/native-icons.py android
+
+      - name: Tillat http til serveren på hjemmenettet
+        run: |
+          sed -i '0,/<application/s//<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+          grep -q 'usesCleartextTraffic="true"' android/app/src/main/AndroidManifest.xml
+
+      - name: Bygg APK
+        working-directory: notat/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --init-script "$SKJOLD_GRADLE_INIT" assembleRelease --no-daemon
+
+      - name: Gi APK-en et navn
+        run: cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldNotat.apk"
+
+      - name: Sjekk signeringen
+        run: bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldNotat.apk" "$SKJOLD_APP_ID"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkjoldNotat-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/SkjoldNotat.apk
+
+      - name: Publiser på «notat-android-latest»
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete notat-android-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create notat-android-latest "$RUNNER_TEMP/SkjoldNotat.apk" \
+            --title "Skjold Notat for Android (bygg $ANDROID_VERSION_CODE)" \
+            --notes "Bygget fra ${GITHUB_SHA::7}. Last ned SkjoldNotat.apk på telefonen og åpne den for å installere. Skriv inn adressen til Skjold Notat-serveren første gang." \
+            --prerelease --target "$GITHUB_SHA"

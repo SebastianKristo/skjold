@@ -7,7 +7,8 @@
 # - ios:       expo prebuild + xcodebuild uten signering → SkjoldBilder-usignert.ipa (artefakt). Alltid.
 # - testflight: arkiv signert med Apples skybaserte sertifikat og lastet opp, bare når hemmelighetene finnes:
 #     ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID (samme som Skjold Musikk).
-# Valgfritt: ANDROID_KEYSTORE_BASE64 (fast signeringsnøkkel), GOOGLE_MAPS_ANDROID_API_KEY (Google-kartet på Android).
+# Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering, hemmelighetene ANDROID_KEYSTORE_BASE64,
+#   ANDROID_KEYSTORE_PASSORD, ANDROID_KEY_ALIAS og ANDROID_KEY_PASSORD; se docs/android.md), GOOGLE_MAPS_ANDROID_API_KEY (Google-kartet på Android).
 name: Bilder – app
 
 on:
@@ -55,7 +56,6 @@ jobs:
       run:
         working-directory: bilder/app
     env:
-      ANDROID_VERSION_CODE: ${{ github.run_number }}
       GOOGLE_MAPS_ANDROID_API_KEY: ${{ secrets.GOOGLE_MAPS_ANDROID_API_KEY }}
       NODE_OPTIONS: --max-old-space-size=6144
     steps:
@@ -74,29 +74,33 @@ jobs:
       - name: Installer avhengigheter
         run: npm ci
 
+      # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
+      - name: Signeringsnøkkel og byggnummer
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+
       - name: Lag Android-prosjektet (expo prebuild)
         run: npx expo prebuild --platform android --no-install --clean
 
-      - name: Signeringsnøkkel
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      - name: Google-kartet
         run: |
-          if [ -n "$KEYSTORE" ]; then
-            echo "$KEYSTORE" | base64 -d > android/app/debug.keystore
-            echo "Bruker fast signeringsnøkkel."
-          else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 mangler – bygget signeres med en midlertidig nøkkel."
-          fi
           if [ -z "$GOOGLE_MAPS_ANDROID_API_KEY" ]; then
             echo "::warning::GOOGLE_MAPS_ANDROID_API_KEY mangler – kartet blir grått på Android."
           fi
 
       - name: Bygg APK
         working-directory: bilder/app/android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        run: ./gradlew --init-script "$SKJOLD_GRADLE_INIT" assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
 
       - name: Gi APK-en et navn
         run: cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldBilder.apk"
+
+      - name: Sjekk signeringen
+        run: bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldBilder.apk" no.kristo.skjold.bilder
 
       - uses: actions/upload-artifact@v4
         with:
@@ -111,7 +115,7 @@ jobs:
         run: |
           gh release delete bilder-android-latest --yes --cleanup-tag 2>/dev/null || true
           gh release create bilder-android-latest "$RUNNER_TEMP/SkjoldBilder.apk" \
-            --title "Skjold Bilder for Android (bygg ${{ github.run_number }})" \
+            --title "Skjold Bilder for Android (bygg $ANDROID_VERSION_CODE)" \
             --notes "Bygget fra ${GITHUB_SHA::7}. Last ned SkjoldBilder.apk på telefonen og åpne den for å installere." \
             --prerelease --target "$GITHUB_SHA"
 

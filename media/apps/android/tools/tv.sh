@@ -15,7 +15,9 @@
 set -euo pipefail
 
 REPO="SebastianKristo/skjold"
-PAKKE="no.skjold.tv"
+PAKKE="no.kristo.skjold.media.tv"
+# Den gamle pakken (før 30.11.2026). Den har en annen signeringsnøkkel og fjernes ved installering.
+GAMMEL_PAKKE="no.skjold.tv"
 
 # Pakker «rydd» slår av når de finnes. Navnene gjelder Chromecast med Google TV og de fleste Google TV-enheter;
 # andre merker kan ha andre navn (se `adb shell pm list packages`).
@@ -68,6 +70,10 @@ case "$kommando" in
       apk="$tmp/SkjoldMediaTV.apk"
     fi
     [ -f "$apk" ] || feil "Finner ikke $apk"
+    if adb shell pm list packages 2>/dev/null | tr -d '\r' | grep -qx "package:$GAMMEL_PAKKE"; then
+      echo "Fjerner den gamle utgaven ($GAMMEL_PAKKE). Du må logge inn på nytt på TV-en."
+      adb uninstall "$GAMMEL_PAKKE" >/dev/null || true
+    fi
     if ! adb install -r "$apk"; then
       echo "Installeringen feilet. Er appen signert med en annen nøkkel (INSTALL_FAILED_UPDATE_INCOMPATIBLE), avinstaller først:"
       echo "  adb uninstall $PAKKE   (sletter innloggingen på TV-en, ikke noe på serveren)"

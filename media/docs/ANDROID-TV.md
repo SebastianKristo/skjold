@@ -1,6 +1,6 @@
 # Skjold Media på Android TV / Google TV – uten Play-butikken
 
-Skjold Media for TV (`no.skjold.tv`) installeres direkte på TV-en («sideloading») over ADB. Du trenger ingen
+Skjold Media for TV (`no.kristo.skjold.media.tv`) installeres direkte på TV-en («sideloading») over ADB. Du trenger ingen
 utviklerkonto hos Google og ingen Play-butikk. Gjelder Chromecast med Google TV, andre Google TV-enheter og de fleste
 Android TV-er.
 
@@ -51,9 +51,10 @@ media/apps/android/tools/tv.sh installer ~/Nedlastinger/SkjoldMediaTV.apk
 
 Appen ligger etterpå under **Apper** på TV-en (flytt den gjerne til favorittraden). Oppdatering = samme kommando igjen.
 
-> Uten en fast signeringsnøkkel (hemmeligheten `ANDROID_KEYSTORE_BASE64`, samme som Skjold Bilder bruker) signeres hvert
-> bygg med en ny nøkkel, og en oppdatering avvises med `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Da må appen avinstalleres
-> først (`adb uninstall no.skjold.tv` – det sletter bare innloggingen på TV-en). Legg inn nøkkelen én gang, så slipper du.
+> Alle Skjold-appene for Android signeres med samme nøkkel (se [docs/android.md](../../docs/android.md)). Byttes nøkkelen,
+> avvises en oppdatering med `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Da må appen avinstalleres én gang
+> (`adb uninstall no.kristo.skjold.media.tv` – det sletter bare innloggingen på TV-en). Den gamle utgaven (`no.skjold.tv`)
+> fjerner `tools/tv.sh installer` selv.
 
 **Uten datamaskin:** installer «Downloader» fra Play-butikken på TV-en, slå på «Installer ukjente apper» for den, og
 skriv inn lenken til `SkjoldMediaTV.apk` fra utgivelsen.
@@ -93,5 +94,5 @@ nettverket. Etter en systemoppdatering kan Google slå pakker på igjen; kjør `
 |---|---|
 | `adb connect` henger / «failed to connect» | Samme nettverk? USB-feilsøking på? Prøv å slå den av og på igjen, eller bruk Trådløs feilsøking (2b). |
 | «unauthorized» | Godkjenn på TV-skjermen og kjør `koble` igjen. |
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Annen signeringsnøkkel – `adb uninstall no.skjold.tv` og installer på nytt (se merknaden over). |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Annen signeringsnøkkel – `adb uninstall no.kristo.skjold.media.tv` og installer på nytt (se merknaden over). |
 | Appen finnes ikke under Apper | Den har en TV-banner og ligger under «Apper»; noen startskjermer viser bare favoritter – legg den til der. |

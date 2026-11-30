@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "no.skjold.tv"
+        applicationId = "no.kristo.skjold.media.tv"
         minSdk = 26
         targetSdk = 35
         // GitHub Actions passes -PversionCode=<run number>, so every APK can be installed over the previous one

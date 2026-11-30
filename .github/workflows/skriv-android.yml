@@ -1,0 +1,107 @@
+# Skjold Skriv for Android (skriv/apps/mobile: Capacitor rundt web-appen i skriv/apps/web): APK til sideloading.
+# Kjører ved push til main når mobilappen, web-appen eller pakkene endres, og når du starter den selv
+# (Actions → «Skriv – Android» → Run workflow).
+# Koden i skriv/ hentes fortsatt fra latex-editor (trinn 1 i docs/MIGRERING.md); denne arbeidsflyten er vår egen.
+# iOS-bygget og utgivelsene med tagg ligger i .github/workflows-venter/skriv-mobile.yml til overgangen.
+#
+# - web-appen bygges (tsc + vite) → cap sync android → Gradle → SkjoldSkriv.apk
+#   (artefakt, og utgivelsen «skriv-android-latest» på main).
+# - Mangler skriv/apps/mobile/android, lages det med «cap add android».
+# - applicationId settes til no.kristo.skjold.skriv i bygget (SKJOLD_APP_ID); i latex-editor heter den app.kobling.mobile.
+#
+# Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering, hemmelighetene ANDROID_KEYSTORE_BASE64,
+# ANDROID_KEYSTORE_PASSORD, ANDROID_KEY_ALIAS og ANDROID_KEY_PASSORD; se docs/android.md).
+name: Skriv – Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['skriv/apps/mobile/**', 'skriv/apps/web/**', 'skriv/packages/**', 'skriv/pnpm-lock.yaml', '.github/workflows/skriv-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: skriv-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: skriv
+    env:
+      SKJOLD_APP_ID: no.kristo.skjold.skriv
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: skriv/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: skriv/pnpm-lock.yaml
+      # Capacitor 8 krever Java 21.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Installer avhengigheter (web-appen og mobilappen)
+        run: pnpm install --frozen-lockfile --filter "@kobling/web..." --filter @kobling/mobile
+
+      - name: Bygg web-appen
+        run: pnpm --filter @kobling/web build
+
+      # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
+      - name: Signeringsnøkkel og byggnummer
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+
+      - name: Android-prosjektet (cap sync)
+        working-directory: skriv/apps/mobile
+        run: |
+          if [ ! -d android ]; then
+            echo "android/ mangler – lager det med cap add android."
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Bygg APK
+        working-directory: skriv/apps/mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --init-script "$SKJOLD_GRADLE_INIT" assembleRelease --no-daemon
+
+      - name: Gi APK-en et navn
+        working-directory: skriv/apps/mobile
+        run: cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldSkriv.apk"
+
+      - name: Sjekk signeringen
+        run: bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldSkriv.apk" "$SKJOLD_APP_ID"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkjoldSkriv-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/SkjoldSkriv.apk
+
+      - name: Publiser på «skriv-android-latest»
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete skriv-android-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create skriv-android-latest "$RUNNER_TEMP/SkjoldSkriv.apk" \
+            --title "Skjold Skriv for Android (bygg $ANDROID_VERSION_CODE)" \
+            --notes "Bygget fra ${GITHUB_SHA::7}. Last ned SkjoldSkriv.apk på telefonen og åpne den for å installere. Skriv inn adressen til Skjold Skriv-serveren første gang." \
+            --prerelease --target "$GITHUB_SHA"
