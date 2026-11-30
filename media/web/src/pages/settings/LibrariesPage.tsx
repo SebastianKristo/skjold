@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { admin, type AdminLibrary, type HealthItem, type HomeSectionId, type MarkerMode } from '../../api/admin';
 import { imageUrl } from '../../api/client';
 import { api } from '../../api/endpoints';
+import { engineApi } from '../../api/engine';
 import { useToast } from '../../components/Toast';
 import { errorMessage } from '../../utils/hooks';
 import { formatDateTime } from '../../utils/webPrefs';
@@ -258,6 +259,13 @@ export function LibrariesPage() {
               </Row>
             </Section>
 
+            <Section title="Temamusikk" id="temamusikk">
+              <Row label="Temamusikk på detaljsider" help="Temasangen til serien eller filmen spilles lavt når noen åpner siden. Hver bruker kan slå den av i Skjold Web › Avspilling.">
+                <Toggle checked={s.themeMusicEnabled !== false} onChange={(v) => f.set('themeMusicEnabled', v)} label="Temamusikk på detaljsider" />
+              </Row>
+              {s.themeMusicEnabled !== false && <ThemeMusicRows jf={jf} />}
+            </Section>
+
             <Section title="Samlinger" id="samlinger">
               <Row label="Lag samlinger automatisk" help="Filmer i samme filmserie samles i én flis ved skanning." disabledReason={col.data && !col.data.supported ? col.data.reason ?? null : null}>
                 <Toggle checked={s.autoCollections} onChange={(v) => f.set('autoCollections', v)} label="Lag samlinger automatisk" disabled={!!col.data && !col.data.supported} />
@@ -313,6 +321,63 @@ export function LibrariesPage() {
       {drawer === 'markorer' && <MarkersDrawer onClose={closeDrawer} />}
       {drawer === 'samlinger' && <CollectionsDrawer c={col} onClose={closeDrawer} />}
     </Page>
+  );
+}
+
+/** Hvor sangene kommer fra: filer ved siden av mediene, og med Jellyfin pluginen Theme Songs. */
+function ThemeMusicRows({ jf }: { jf: boolean }) {
+  const notify = useToast();
+  const st = usePoll(() => (jf ? engineApi.themeSongs() : Promise.resolve(null)), 0, [jf]);
+  const [busy, setBusy] = useState(false);
+  const files = (
+    <>
+      Legg <span className="num">theme.mp3</span> (eller .m4a, .ogg, .flac) i mappen til serien eller filmen, eller lydfiler i en undermappe <span className="num">theme-music</span>.
+    </>
+  );
+  if (!jf) return <Row label="Egne filer" help={<>{files} Sesonger og episoder bruker seriens sang.</>} />;
+  const t = st.data;
+  const install = async () => {
+    setBusy(true);
+    try {
+      await engineApi.installThemeSongs();
+      notify('Theme Songs installeres – start Jellyfin på nytt for å ta den i bruk', 'success');
+      void st.reload();
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Row label="Egne filer" help={<>{files} Jellyfin finner dem ved neste skanning.</>} />
+      <Row
+        label="Hent temasanger automatisk"
+        help={
+          t?.installed
+            ? 'Pluginen Theme Songs laster ned temasanger til seriene og filmene dine (oppgaven «Download Theme Songs» i Jellyfin).'
+            : 'Pluginen Theme Songs for Jellyfin laster ned temasanger til seriene og filmene dine.'
+        }
+      >
+        {st.error && !t ? (
+          <span className="a-muted">Får ikke kontakt med Jellyfin</span>
+        ) : !t ? null : t.installed ? (
+          <APill tone={t.status === 'active' ? 'green' : 'amber'}>{t.status === 'active' ? `Installert${t.installedVersion ? ` · v${t.installedVersion}` : ''}` : t.status === 'restart' ? 'Omstart kreves' : 'Installert'}</APill>
+        ) : t.inCatalog ? (
+          <Button size="sm" variant="primary" icon="plus" disabled={busy} onClick={() => void install()}>
+            Installer Theme Songs-pluginen
+          </Button>
+        ) : null}
+      </Row>
+      {t && !t.installed && !t.inCatalog && (
+        <div className="arow">
+          <Note action={<ButtonLink size="sm" to="/settings/server/metadata?vis=kilder#plugins">Plugin-kilder</ButtonLink>}>
+            Pluginen finnes ikke i plugin-kildene dine. Legg til kilden «{t.repository.name}» under Metadata og plugins › Plugin-kilder (adresse{' '}
+            <span className="num">{t.repository.url}</span>), så kan du installere den her. Skjold legger ikke til kilder fra andre utviklere av seg selv.
+          </Note>
+        </div>
+      )}
+    </>
   );
 }
 

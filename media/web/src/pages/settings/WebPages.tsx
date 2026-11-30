@@ -167,7 +167,7 @@ export function WebPlaybackPage() {
   const adv = useShowAdvanced();
   const langs = [{ value: '', label: 'Originalspråk' }, ...LANGUAGE_CHOICES.map((l) => ({ value: l.code, label: l.name }))];
   return (
-    <Page title="Avspilling" description="Kvalitet, neste episode og lyd. Du kan alltid endre kvaliteten i spilleren." advanced>
+    <Page title="Avspilling" description="Kvalitet, neste episode, lyd og temamusikk. Du kan alltid endre kvaliteten i spilleren." advanced>
       <Section title="Kvalitet">
         <Row label="Kvalitet hjemme" help="På samme nettverk som serveren. Auto bruker kontoens valg (standard Original).">
           <Select label="Kvalitet hjemme" value={f.web.qualityHome} onChange={(v) => f.w('qualityHome', v)} options={QUALITY_OPTIONS} />
@@ -196,6 +196,21 @@ export function WebPlaybackPage() {
         <Row label={<>Lydspråk {ACCOUNT}</>} help="Lydsporet som velges når filmen eller episoden har flere.">
           <Select label="Lydspråk" value={f.acc.audioLanguage ?? ''} onChange={(v) => f.a('audioLanguage', v || null)} options={langs} />
         </Row>
+      </Section>
+      <Section title="Temamusikk">
+        <Row label="Spill av temamusikk på detaljsider" help="Temasangen til serien eller filmen spilles lavt når du åpner siden. Høyttalerknappen på siden demper den resten av økten.">
+          <Toggle checked={f.web.themeMusic} onChange={(v) => f.w('themeMusic', v)} label="Spill av temamusikk på detaljsider" />
+        </Row>
+        {f.web.themeMusic && (
+          <Row label="Volum" help="I forhold til volumet i spilleren.">
+            <Select
+              label="Volum for temamusikk"
+              value={f.web.themeMusicVolume}
+              onChange={(v) => f.w('themeMusicVolume', v)}
+              options={[{ value: 'low', label: 'Lav' }, { value: 'medium', label: 'Middels' }, { value: 'high', label: 'Høy' }]}
+            />
+          </Row>
+        )}
       </Section>
       {adv && (
         <Section title="Feilsøking">

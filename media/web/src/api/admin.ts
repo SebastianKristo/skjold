@@ -44,6 +44,7 @@ export interface AdminSettings extends ServerSettings {
   dbCacheSizeMB: number;
   libraryOrder: string[];
   autoCollections: boolean;
+  themeMusicEnabled: boolean;
   homeSections: { id: HomeSectionId; enabled: boolean }[];
   maintenanceStartHour: number;
   maintenanceEndHour: number;
@@ -194,6 +195,61 @@ export interface HistoryRow {
   endReason: string | null;
 }
 
+/** GET /api/admin/stats – Status › Statistikk. Alle tider i sekunder. */
+export interface StatsUser {
+  id: string;
+  username: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+  avatar: { kind: 'emoji'; value: string; bg: string } | null;
+  deleted: boolean;
+}
+export interface StatsRecent {
+  id: string;
+  userId: string;
+  username: string;
+  itemId: string;
+  title: string | null;
+  type: 'movie' | 'episode' | 'other' | null;
+  showId: string | null;
+  showTitle: string | null;
+  season: number | null;
+  episode: number | null;
+  watchSec: number;
+  duration: number;
+  position: number;
+  status: 'completed' | 'partial';
+  method: 'direct' | 'remux' | 'transcode';
+  device: string | null;
+  remote: boolean;
+  startedAt: string;
+  endedAt: string;
+}
+export interface Stats {
+  range: { from: string; to: string; fromDay: string; toDay: string; days: number; bucket: 'day' | 'week' | 'month'; timeZone: string };
+  userId: string | null;
+  totals: { watchSec: number; plays: number; completed: number; remotePlays: number; users: number; titles: number; items: number; movies: number; episodes: number; avgPerDaySec: number };
+  series: { start: string; watchSec: number; plays: number; users: Record<string, number> }[];
+  users: (StatsUser & {
+    watchSec: number;
+    plays: number;
+    completed: number;
+    lastAt: string;
+    last: { itemId: string; title: string | null; at: string; device: string | null; type: string | null; showId: string | null } | null;
+    topShow: { title: string; showId: string | null; watchSec: number } | null;
+    devices: { device: string; plays: number; watchSec: number }[];
+  })[];
+  topMovies: { itemId: string; title: string | null; watchSec: number; plays: number; users: number; lastAt: string }[];
+  topShows: { showId: string | null; title: string; watchSec: number; plays: number; users: number; episodes: number; lastAt: string }[];
+  /** [ukedag 0 = mandag][time 0–23] → sekunder */
+  heatmap: number[][];
+  heatPlays: number[][];
+  devices: { device: string; watchSec: number; plays: number; users: number }[];
+  methods: Record<'direct' | 'remux' | 'transcode', { plays: number; watchSec: number }>;
+  recent: StatsRecent[];
+  allUsers: (StatsUser & { watchSec: number })[];
+}
+
 export interface MaintenanceTaskInfo {
   id: 'backup' | 'optimize' | 'cleanCache' | 'refreshMetadata' | 'analyze';
   title: string;
@@ -298,6 +354,7 @@ export const admin = {
   history: (q: Record<string, string | number | undefined>) =>
     request<{ total: number; completed: number; partial: number; rows: HistoryRow[]; devices: string[]; users: { id: string; username: string }[]; limit: number; offset: number }>('/api/admin/history', { query: q }),
   historyEntry: (hid: string) => request<HistoryRow & { ffmpegLog: string | null }>(`/api/admin/history/${id(hid)}`),
+  stats: (q: { from?: string; to?: string; userId?: string }) => request<Stats>('/api/admin/stats', { query: q }),
   clearHistory: () => request<{ ok: true }>('/api/admin/history', { method: 'DELETE' }),
   maintenance: () => request<{ tasks: MaintenanceTaskInfo[]; backups: { name: string; size: number; createdAt: string }[]; windowOpen: boolean }>('/api/admin/maintenance'),
   runMaintenance: (task: string) => request<{ taskId: string }>(`/api/admin/maintenance/${id(task)}/run`, { method: 'POST' }),

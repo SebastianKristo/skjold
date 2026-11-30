@@ -23,7 +23,7 @@ export const PAGES: SettingsPageDef[] = [
   { path: 'profiler', icon: 'users', tint: '#F472B6', label: 'Profiler', group: 'user', keywords: ['Husstand', 'Barneprofil', 'Aldersgrense', 'PIN-kode', 'Ny profil'] },
 
   { path: 'web/generelt', icon: 'globe', tint: '#64748B', label: 'Generelt', group: 'web', keywords: ['Fargetema', 'Aksentfarge', 'Tidsformat', 'Husk valgt fane', 'Versjon', 'Loggnivå'] },
-  { path: 'web/avspilling', icon: 'play', tint: '#22C55E', label: 'Avspilling', group: 'web', keywords: ['Kvalitet hjemme', 'Kvalitet utenfra', 'Juster automatisk på tregt nett', 'Spill av neste episode automatisk', 'Hopp over intro automatisk', 'Lydspråk', 'Vis avspillingsstatistikk'] },
+  { path: 'web/avspilling', icon: 'play', tint: '#22C55E', label: 'Avspilling', group: 'web', keywords: ['Kvalitet hjemme', 'Kvalitet utenfra', 'Juster automatisk på tregt nett', 'Spill av neste episode automatisk', 'Hopp over intro automatisk', 'Lydspråk', 'Temamusikk', 'Vis avspillingsstatistikk'] },
   { path: 'web/undertekster', icon: 'subtitles', tint: '#F59E0B', label: 'Undertekster', group: 'web', keywords: ['Vis undertekster', 'Undertekstspråk', 'Størrelse', 'Bakgrunn', 'Posisjon'] },
 
   { path: 'server/generelt', icon: 'server', tint: '#64748B', label: 'Generelt', group: 'server', admin: true, keywords: ['Servernavn', 'Metadataspråk', 'Versjon', 'Se etter oppdateringer'] },
@@ -34,7 +34,7 @@ export const PAGES: SettingsPageDef[] = [
     label: 'Biblioteker',
     group: 'server',
     admin: true,
-    keywords: ['Legg til bibliotek', 'Skann alle', 'Skann biblioteker automatisk', 'Skann jevnlig', 'Papirkurv', 'Tillat sletting av media', 'Fortsett å se', 'Sett-terskel', 'Forhåndsvisninger i tidslinjen', 'Intromarkører', 'Rulletekstmarkører', 'Samlinger', 'Forsiden', 'Hopp-over-markører'],
+    keywords: ['Legg til bibliotek', 'Skann alle', 'Skann biblioteker automatisk', 'Skann jevnlig', 'Papirkurv', 'Tillat sletting av media', 'Fortsett å se', 'Sett-terskel', 'Forhåndsvisninger i tidslinjen', 'Intromarkører', 'Rulletekstmarkører', 'Samlinger', 'Forsiden', 'Hopp-over-markører', 'Temamusikk', 'Theme Songs'],
   },
   { path: 'server/intro', icon: 'film', tint: '#8B80F5', label: 'Intro og forhåndsbilder', group: 'server', admin: true, keywords: ['Hopp over intro', 'Rulletekst', 'Trickplay', 'Forhåndsbilder', 'Finn intro', 'Lag forhåndsbilder', 'Analyser'] },
   { path: 'server/fjerntilgang', icon: 'cloud', tint: '#38BDF8', label: 'Fjerntilgang', group: 'server', admin: true, keywords: ['Skjold Cloud', 'Fjerntilgang', 'Egen adresse', 'Cloudflare', 'Lokale nettverk', 'Begrens strømming utenfra'] },
@@ -46,6 +46,7 @@ export const PAGES: SettingsPageDef[] = [
   { path: 'server/avansert', icon: 'sliders', tint: '#94A3B8', label: 'Avansert', group: 'server', admin: true, keywords: ['Databasebuffer', 'Logg inn med Skjold – manuelt oppsett', 'Systeminformasjon', 'Overfør til Jellyfin'] },
 
   { path: 'status/dashbord', icon: 'gauge', tint: '#22C55E', label: 'Dashbord', group: 'status', admin: true, keywords: ['Trenger oppmerksomhet', 'Aktive strømmer', 'Utgående trafikk', 'Lagring'] },
+  { path: 'status/statistikk', icon: 'chart', tint: '#D9A441', label: 'Statistikk', group: 'status', admin: true, keywords: ['Sett tid', 'Mest sette filmer', 'Mest sette serier', 'Ser nå', 'Per bruker', 'Enheter', 'Direkte eller transkodet'] },
   { path: 'status/aktivitet', icon: 'pulse', tint: '#0EA5E9', label: 'Aktivitet', group: 'status', admin: true, keywords: ['Spilles nå', 'Stopp avspilling', 'Bakgrunnsoppgaver'] },
   { path: 'status/historikk', icon: 'calendar', tint: '#6366F1', label: 'Historikk', group: 'status', admin: true, keywords: ['FFmpeg-logg', 'Fullført', 'Delvis'] },
   { path: 'status/foresporsler', icon: 'inbox', tint: '#FB923C', label: 'Forespørsler', group: 'status', admin: true, keywords: ['Godkjenn', 'Avslå', 'Ventende'] },
@@ -145,6 +146,7 @@ export const SETTINGS_HREF = {
   account: '/settings/konto',
   serverGeneral: '/settings/server/generelt',
   dashboard: '/settings/status/dashbord',
+  stats: '/settings/status/statistikk',
   libraries: '/settings/server/biblioteker',
   providers: '/settings/server/metadata#kilder',
   downloaders: '/settings/server/nedlastere',

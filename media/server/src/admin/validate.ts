@@ -58,6 +58,7 @@ const RULES: { [K in keyof MediaSettings]?: (v: unknown) => MediaSettings[K] } =
     return [...new Set(v as string[])].slice(0, 500);
   },
   autoCollections: (v) => bool('autoCollections', v),
+  themeMusicEnabled: (v) => bool('themeMusicEnabled', v),
   homeSections: (v) => {
     if (!Array.isArray(v)) throw badRequest('homeSections må være en liste');
     const seen = new Set<string>();
