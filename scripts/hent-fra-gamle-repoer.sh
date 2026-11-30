@@ -9,7 +9,8 @@
 # Skjold Media (media/) og Skjold Bilder (bilder/) har skjold som kilde og hentes ikke.
 # Skjold Stack (stack/) hentes ikke lenger: skjold er nå kilden, og glass-dash brukes ikke.
 # pult-forsterker havner på toppnivå (pi/, skjold/, docs/ …) og skjold-klang i musikk/. Det som bare finnes her
-# (install/, scripts/, CLAUDE.md, CONTRIBUTING.md, .github/workflows/sjekk.yml, docs/MIGRERING.md) røres ikke.
+# (install/, scripts/, CLAUDE.md, CONTRIBUTING.md, .github/workflows/sjekk.yml, docs/MIGRERING.md) røres ikke, og heller ikke
+# produktene som bare finnes her (bilder/, drive/).
 # Arbeidsflytene fra de gamle repoene legges i .github/workflows-venter/. Etterpå: se over `git status` og commit.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -24,7 +25,7 @@ if [ "$HVA" = begge ] || [ "$HVA" = core ]; then
   # fjern det gamle (unntatt våre egne filer og musikk/), og legg inn det nye
   for f in "$TMP"/pf/* "$TMP"/pf/.gitignore; do
     n=$(basename "$f")
-    case " ${EGNE[*]} musikk skriv notat stack media bilder " in *" $n "*) continue ;; esac
+    case " ${EGNE[*]} musikk skriv notat stack media bilder drive " in *" $n "*) continue ;; esac
     rm -rf "./$n"; cp -a "$f" "./$n"
   done
   git checkout -- docs/MIGRERING.md docs/produkter 2>/dev/null || true   # våre egne, ligger i docs/ som ble byttet ut

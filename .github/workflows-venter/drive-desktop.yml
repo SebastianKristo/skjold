@@ -1,0 +1,66 @@
+name: Skjold Drive for Mac og Windows
+# Bygger synkprogrammet i drive/desktop: .dmg (universal: Apple Silicon + Intel) på macOS og .msi/.exe på Windows.
+# Filene lastes opp som artefakter (ingen release ennå). Ligger i workflows-venter til overgangen (trinn 2).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['drive/desktop/**', '.github/workflows/drive-desktop.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: drive/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: drive/desktop -> target }
+      - name: Synk-motoren (enhetstester og falsk server)
+        run: cargo test -p skjold-drive-synk
+
+  bygg:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target universal-apple-darwin --bundles dmg
+            filer: drive/desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            navn: skjold-drive-mac
+          - os: windows-latest
+            args: --bundles msi,nsis
+            filer: |
+              drive/desktop/target/release/bundle/msi/*.msi
+              drive/desktop/target/release/bundle/nsis/*.exe
+            navn: skjold-drive-windows
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: drive/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: drive/desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: drive/desktop -> target }
+      - run: npm ci
+      # Ikonene fra logoen i drive/merke/.
+      - run: bash scripts/ikoner.sh
+        shell: bash
+      - run: npx tauri build ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.navn }}
+          path: ${{ matrix.filer }}
+          if-no-files-found: error

@@ -1,0 +1,311 @@
+import archiver from 'archiver';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Readable } from 'node:stream';
+import type { App } from '../app.js';
+import { deviceName, need, resolveRow, resolveTarget, roleFor } from '../access.js';
+import type { UserRow } from '../auth.js';
+import { HttpError, contentDisposition, idList, requireUser, sendFile, str } from '../http.js';
+import { kindOf } from '../mime.js';
+import { ROOT_ID, SEL, baseName, isHidden, receive, type FileRow, type Store } from '../store.js';
+
+type Q = Record<string, unknown>;
+
+export function sortRows(rows: FileRow[], sort = 'name', order = 'asc'): FileRow[] {
+  const dir = order === 'desc' ? -1 : 1;
+  const coll = new Intl.Collator('nb', { numeric: true, sensitivity: 'base' });
+  return [...rows].sort((a, b) => {
+    if (a.type !== b.type) return a.type === 'folder' ? -1 : 1;
+    let c = 0;
+    if (sort === 'mtime') c = a.mtime - b.mtime;
+    else if (sort === 'size') c = a.size - b.size;
+    if (c === 0) c = coll.compare(a.name, b.name);
+    return c * dir;
+  });
+}
+
+/** Strømmer en mappe (eller én fil) som zip. */
+export function sendZip(store: Store, reply: FastifyReply, row: FileRow, name?: string) {
+  const zipName = `${name ?? (row.name || 'Skjold Drive')}.zip`;
+  reply.header('content-type', 'application/zip');
+  reply.header('content-disposition', contentDisposition(zipName, false));
+  const z = archiver('zip', { zlib: { level: 1 } });
+  z.on('warning', () => undefined);
+  if (row.type === 'file') z.file(store.abs(row.owner_id, row.path), { name: row.name, date: new Date(row.mtime) });
+  else {
+    const base = row.path === '/' ? '' : row.path;
+    for (const d of store.descendants(row.owner_id, row.path)) {
+      if (isHidden(d.name)) continue;
+      const rel = d.path.slice(base.length + 1);
+      if (d.type === 'folder') z.append('', { name: `${rel}/`, date: new Date(d.mtime) });
+      else z.file(store.abs(d.owner_id, d.path), { name: rel, date: new Date(d.mtime) });
+    }
+  }
+  void z.finalize();
+  return reply.send(z);
+}
+
+/** Opplasting med rå body: les If-Match, mtime og konfliktvalg, motta og legg på plass. */
+export async function uploadRaw(app: App, req: FastifyRequest, ownerId: string, path: string, q: Q) {
+  // Med kvote: slutt å lagre når grensen er nådd (svarer 507), i stedet for å fylle disken først.
+  const { db, store } = app.ctx;
+  const quota = db.get<{ quota_bytes: number | null }>('SELECT quota_bytes FROM users WHERE id = ?', ownerId)?.quota_bytes;
+  let max = Infinity;
+  if (quota != null) {
+    const used = db.get<{ n: number }>(`SELECT COALESCE(sum(size), 0) AS n FROM files WHERE owner_id = ? AND type = 'file'`, ownerId)!.n;
+    max = Math.max(0, quota - used + (store.byPath(ownerId, path)?.size ?? 0));
+  }
+  const got = await receive(store, req.body as Readable, max);
+  const mtime = Number(q.mtime);
+  const row = await store.commit(ownerId, path, got.tmp, {
+    size: got.size,
+    etag: got.etag,
+    mtime: Number.isFinite(mtime) && mtime > 0 ? mtime : undefined,
+    ifMatch: str(req.headers['if-match']),
+    ifNoneMatch: str(req.headers['if-none-match']),
+    conflict: str(q.conflict),
+    device: deviceName(req),
+  });
+  return row;
+}
+
+/** Rå body (ikke JSON) for opplastingsrutene: body er strømmen. */
+export function rawBody(s: FastifyInstance) {
+  s.removeAllContentTypeParsers();
+  s.addContentTypeParser('*', (_req, payload, done) => done(null, payload));
+  s.addHook('onRequest', async (req) => {
+    const ct = req.headers['content-type'];
+    if (!ct || !String(ct).trim()) req.headers['content-type'] = 'application/octet-stream';
+  });
+}
+
+export function fileRoutes(f: FastifyInstance, app: App) {
+  const { store, thumbs, db } = app.ctx;
+  const entry = (r: FileRow, u: UserRow) => store.entry(r, u.id);
+  const notRoot = (r: FileRow) => {
+    if (r.id === ROOT_ID) throw new HttpError(400, 'Dette kan ikke gjøres med roten');
+    return r;
+  };
+
+  f.get('/api/files', async (req) => {
+    const u = requireUser(req);
+    const q = req.query as Q;
+    const folder = resolveRow(store, u, q);
+    if (folder.type !== 'folder') throw new HttpError(400, 'Dette er en fil, ikke en mappe');
+    const rows = store.children(folder.owner_id, folder.id === ROOT_ID ? null : folder.id).filter((r) => !isHidden(r.name));
+    return { folder: entry(folder, u), entries: sortRows(rows, str(q.sort), str(q.order)).map((r) => entry(r, u)) };
+  });
+
+  f.get('/api/files/info', async (req) => {
+    const u = requireUser(req);
+    const row = resolveRow(store, u, req.query as Q);
+    const role = roleFor(store, u, row) ?? 'owner';
+    const versions = db.get<{ n: number }>('SELECT count(*) AS n FROM versions WHERE file_id = ?', row.id)!.n;
+    const shares = role === 'owner' ? app.shares.list(row.id, req) : [];
+    const ancestors: { id: string; name: string; path: string }[] = [];
+    for (let p = row.parent_id ? store.byId(row.parent_id) : undefined; p; p = p.parent_id ? store.byId(p.parent_id) : undefined) {
+      if (role !== 'owner' && !roleFor(store, u, p)) break;
+      ancestors.unshift({ id: p.id, name: p.name, path: p.path });
+    }
+    return { ...entry(row, u), versions, shares, role, ancestors };
+  });
+
+  const download = async (req: FastifyRequest, reply: FastifyReply) => {
+    const u = requireUser(req);
+    const q = req.query as Q;
+    const row = resolveRow(store, u, q);
+    if (row.type === 'folder') return sendZip(store, reply, row);
+    return sendFile(req, reply, store.abs(row.owner_id, row.path), row.mime ?? 'application/octet-stream', {
+      name: row.name, inline: q.inline === '1' || q.inline === 'true', etag: row.etag, mtime: row.mtime,
+    });
+  };
+  f.get('/api/files/download', download);
+
+  f.get('/api/files/zip', async (req, reply) => {
+    const u = requireUser(req);
+    return sendZip(store, reply, resolveRow(store, u, req.query as Q));
+  });
+
+  // Opplasting med rå body. Egen kontekst, så JSON-parseren ikke rører filer som tilfeldigvis er JSON.
+  void f.register(async (s) => {
+    rawBody(s);
+    s.put('/api/files/upload', async (req) => {
+      const u = requireUser(req);
+      const q = req.query as Q;
+      const t = resolveTarget(store, u, q);
+      return entry(await uploadRaw(app, req, t.ownerId, t.path, q), u);
+    });
+  });
+
+  f.post('/api/files/folder', async (req) => {
+    const u = requireUser(req);
+    const t = resolveTarget(store, u, (req.body ?? {}) as Q);
+    return entry(await store.mkdir(t.ownerId, t.path), u);
+  });
+
+  f.post('/api/files/move', async (req) => {
+    const u = requireUser(req);
+    const b = (req.body ?? {}) as Q;
+    const src = notRoot(resolveRow(store, u, { path: b.from, id: b.id }, 'editor'));
+    const t = resolveTarget(store, u, { ...b, name: b.name ?? src.name }, 'to');
+    if (t.ownerId !== src.owner_id) throw new HttpError(400, 'Kan ikke flytte mellom to brukeres filer. Kopier i stedet.');
+    return entry(await store.move(src.owner_id, src, t.path, b.overwrite === true), u);
+  });
+
+  f.post('/api/files/rename', async (req) => {
+    const u = requireUser(req);
+    const b = (req.body ?? {}) as Q;
+    const src = notRoot(resolveRow(store, u, { path: b.path, id: b.id }, 'editor'));
+    const name = String(b.name ?? '');
+    const dir = src.path.slice(0, src.path.lastIndexOf('/')) || '/';
+    const t = resolveTarget(store, u, { path: dir === '/' ? `/${name}` : `${dir}/${name}` });
+    return entry(await store.move(src.owner_id, src, t.path), u);
+  });
+
+  f.post('/api/files/copy', async (req) => {
+    const u = requireUser(req);
+    const b = (req.body ?? {}) as Q;
+    const src = notRoot(resolveRow(store, u, { path: b.from, id: b.id }, 'viewer'));
+    const t = resolveTarget(store, u, { ...b, name: b.name ?? src.name }, 'to');
+    return entry(await store.copy(src.owner_id, src, t.path, t.ownerId, b.overwrite === true), u);
+  });
+
+  f.delete('/api/files', async (req) => {
+    const u = requireUser(req);
+    const q = req.query as Q;
+    const ids = typeof q.ids === 'string' ? q.ids.split(',') : null;
+    const rows = ids ? ids.map((id) => resolveRow(store, u, { id }, 'editor')) : [resolveRow(store, u, q, 'editor')];
+    for (const r of rows) await store.trash(r.owner_id, notRoot(r));
+    return { ok: true, trashed: rows.length };
+  });
+
+  f.post('/api/files/star', async (req) => {
+    const u = requireUser(req);
+    const b = (req.body ?? {}) as Q;
+    const row = notRoot(resolveRow(store, u, b));
+    db.run('UPDATE files SET starred = ? WHERE id = ?', b.starred !== false, row.id);
+    return entry(store.byId(row.id)!, u);
+  });
+
+  f.get('/api/thumb', async (req, reply) => {
+    const u = requireUser(req);
+    const q = req.query as Q;
+    const row = resolveRow(store, u, q);
+    const size = Number(q.size) > 300 ? 1024 : 256;
+    const out = await thumbs.get(row, store.abs(row.owner_id, row.path), size);
+    if (!out) throw new HttpError(404, 'Ingen miniatyr');
+    return sendFile(req, reply, out, 'image/webp', { cache: 'private, max-age=604800', etag: `${row.etag.slice(0, 16)}-${size}` });
+  });
+
+  f.get('/api/search', async (req) => {
+    const u = requireUser(req);
+    const q = req.query as Q;
+    const text = String(q.q ?? '').trim();
+    const type = str(q.type);
+    if (!text && !type) return { entries: [] };
+    const like = `%${text.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+    const rows = db
+      .all<FileRow>(`${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL AND f.name LIKE ? ESCAPE '\\' ORDER BY f.updated_at DESC LIMIT 1000`, u.id, like)
+      .filter((r) => !isHidden(r.name) && (!type || kindOf(r.mime, r.type) === type || (type === 'file' && r.type === 'file')))
+      .slice(0, 200);
+    return { entries: rows.map((r) => entry(r, u)) };
+  });
+
+  f.get('/api/recent', async (req) => {
+    const u = requireUser(req);
+    const rows = db.all<FileRow>(`${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL AND f.type = 'file' ORDER BY f.updated_at DESC LIMIT 100`, u.id);
+    return { entries: rows.filter((r) => !isHidden(r.name)).slice(0, 50).map((r) => entry(r, u)) };
+  });
+
+  f.get('/api/starred', async (req) => {
+    const u = requireUser(req);
+    const rows = db.all<FileRow>(`${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL AND f.starred = 1`, u.id);
+    return { entries: sortRows(rows).map((r) => entry(r, u)) };
+  });
+
+  f.get('/api/shared-with-me', async (req) => {
+    const u = requireUser(req);
+    const rows = db.all<FileRow & { share_role: string; share_id: string; shared_at: number }>(
+      `SELECT f.*, 1 AS share_count, s.role AS share_role, s.id AS share_id, s.created_at AS shared_at FROM shares s JOIN files f ON f.id = s.file_id
+        WHERE s.kind = 'user' AND s.user_id = ? AND f.trashed_at IS NULL AND (s.expires_at IS NULL OR s.expires_at > ?) ORDER BY s.created_at DESC`,
+      u.id, Date.now(),
+    );
+    return { entries: rows.map((r) => ({ ...entry(r, u), role: r.share_role, shared_at: r.shared_at })) };
+  });
+
+  // ---------- versjoner ----------
+  f.get('/api/files/versions', async (req) => {
+    const u = requireUser(req);
+    const row = resolveRow(store, u, req.query as Q);
+    const versions = db.all<{ id: string; size: number; mtime: number; created_at: number; etag: string }>(
+      'SELECT id, size, mtime, created_at, etag FROM versions WHERE file_id = ? ORDER BY created_at DESC, rowid DESC', row.id,
+    );
+    return { versions };
+  });
+
+  const versionRow = (u: UserRow, id: string, min: 'viewer' | 'editor') => {
+    const v = db.get<{ id: string; file_id: string; size: number; mtime: number }>('SELECT * FROM versions WHERE id = ?', id);
+    const row = v ? store.byId(v.file_id) : undefined;
+    if (!v || !row) throw new HttpError(404, 'Versjonen finnes ikke');
+    need(store, u, row, min);
+    return { v, row };
+  };
+
+  f.post('/api/files/versions/:id/restore', async (req) => {
+    const u = requireUser(req);
+    const { row } = versionRow(u, (req.params as { id: string }).id, 'editor');
+    return entry(await store.restoreVersion(row.owner_id, (req.params as { id: string }).id), u);
+  });
+
+  f.get('/api/files/versions/:id/download', async (req, reply) => {
+    const u = requireUser(req);
+    const { v, row } = versionRow(u, (req.params as { id: string }).id, 'viewer');
+    const d = new Date(v.mtime);
+    const i = row.name.lastIndexOf('.');
+    const label = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const name = i > 0 ? `${row.name.slice(0, i)} (${label})${row.name.slice(i)}` : `${row.name} (${label})`;
+    return sendFile(req, reply, store.versionFile(row.id, v.id), row.mime ?? 'application/octet-stream', { name, inline: (req.query as Q).inline === '1' });
+  });
+
+  // ---------- papirkurv ----------
+  f.get('/api/trash', async (req) => {
+    const u = requireUser(req);
+    return { entries: store.trashList(u.id).map((r) => ({ ...entry(r, u), trashed_at: r.trashed_at, purge_at: r.trashed_at! + app.ctx.config.trashDays * 86400_000 })) };
+  });
+
+  f.post('/api/trash/restore', async (req) => {
+    const u = requireUser(req);
+    const ids = idList((req.body as Q | undefined)?.ids);
+    const rows = await store.restore(u.id, ids);
+    return { entries: rows.map((r) => entry(r, u)) };
+  });
+
+  f.delete('/api/trash', async (req) => {
+    const u = requireUser(req);
+    const b = req.body as Q | undefined;
+    const q = req.query as Q;
+    const ids = b?.ids !== undefined ? idList(b.ids) : typeof q.ids === 'string' ? q.ids.split(',') : undefined;
+    for (const r of store.trashList(u.id).filter((r) => !ids || ids.includes(r.id))) await thumbs.remove(r);
+    return { ok: true, deleted: await store.purge(u.id, ids) };
+  });
+
+  // ---------- lagringsplass ----------
+  f.get('/api/usage', async (req) => {
+    const u = requireUser(req);
+    const rows = db.all<{ mime: string | null; size: number; trashed_at: number | null }>(`SELECT mime, size, trashed_at FROM files WHERE owner_id = ? AND type = 'file'`, u.id);
+    const by_type: Record<string, number> = {};
+    let used = 0;
+    let trash = 0;
+    for (const r of rows) {
+      used += r.size;
+      if (r.trashed_at) trash += r.size;
+      else {
+        const k = kindOf(r.mime, 'file');
+        by_type[k] = (by_type[k] ?? 0) + r.size;
+      }
+    }
+    const versions = db.get<{ n: number }>('SELECT COALESCE(sum(v.size), 0) AS n FROM versions v JOIN files f ON f.id = v.file_id WHERE f.owner_id = ?', u.id)!.n;
+    return { used_bytes: used, quota_bytes: u.quota_bytes, by_type, trash_bytes: trash, versions_bytes: versions };
+  });
+}
+
+export { baseName };

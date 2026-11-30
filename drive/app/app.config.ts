@@ -1,0 +1,77 @@
+import type { ExpoConfig } from 'expo/config';
+
+// Skjold Drive: appen for iPhone, iPad og Android (og en web-utgave av samme kode).
+// Ikonene lages av «npm run icons» (scripts/ikoner.mjs) ut fra logoen i drive/merke/.
+
+const BUNDLE_ID = 'no.kristo.skjold.drive';
+const BG = '#0b0b0c';
+// Apple-teamet til Skjold Lab. Kan overstyres fra miljøet i byggejobben.
+const APPLE_TEAM = process.env.APPLE_TEAM_ID || '23A28PYU2U';
+
+const PHOTOS = 'Skjold Drive leser bildene og videoene du velger, for å laste dem opp til din egen server.';
+const PHOTOS_ADD = 'Skjold Drive lagrer bilder og videoer du laster ned fra Drive i bildebiblioteket ditt.';
+const CAMERA = 'Skjold Drive bruker kameraet når du vil ta et bilde eller en video og laste det rett opp.';
+
+const config: ExpoConfig = {
+  name: 'Skjold Drive',
+  slug: 'skjold-drive',
+  scheme: 'skjolddrive',
+  version: '0.1.0',
+  orientation: 'default',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'dark',
+  backgroundColor: BG,
+  ios: {
+    bundleIdentifier: BUNDLE_ID,
+    buildNumber: '1',
+    supportsTablet: true,
+    requireFullScreen: false,
+    appleTeamId: APPLE_TEAM,
+    infoPlist: {
+      CFBundleDisplayName: 'Skjold Drive',
+      // Hjemme snakker appen med serveren over vanlig http på hjemmenettet.
+      NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoadsForMedia: true },
+      NSLocalNetworkUsageDescription: 'Skjold Drive kobler til serveren din på hjemmenettet.',
+      NSPhotoLibraryUsageDescription: PHOTOS,
+      NSPhotoLibraryAddUsageDescription: PHOTOS_ADD,
+      NSCameraUsageDescription: CAMERA,
+      NSMicrophoneUsageDescription: 'Skjold Drive bruker mikrofonen når du filmer en video for å laste den opp.',
+      // Filene appen har offline, kan ses i Filer-appen under «På min iPhone/iPad».
+      UIFileSharingEnabled: false,
+      LSSupportsOpeningDocumentsInPlace: false,
+      ITSAppUsesNonExemptEncryption: false,
+    },
+  },
+  android: {
+    package: BUNDLE_ID,
+    versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1),
+    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: BG },
+    permissions: ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.READ_MEDIA_IMAGES', 'android.permission.READ_MEDIA_VIDEO', 'android.permission.READ_MEDIA_VISUAL_USER_SELECTED'],
+  },
+  web: {
+    bundler: 'metro',
+    output: 'single',
+    favicon: './assets/favicon.png',
+    name: 'Skjold Drive',
+    shortName: 'Drive',
+    lang: 'nb',
+    themeColor: BG,
+    backgroundColor: BG,
+  },
+  plugins: [
+    'expo-router',
+    'expo-secure-store',
+    'expo-web-browser',
+    'expo-sharing',
+    ['expo-image-picker', { photosPermission: PHOTOS, cameraPermission: CAMERA, microphonePermission: 'Skjold Drive bruker mikrofonen når du filmer en video for å laste den opp.' }],
+    ['expo-document-picker', { iCloudContainerEnvironment: 'Production' }],
+    ['expo-video', { supportsBackgroundPlayback: false, supportsPictureInPicture: true }],
+    ['expo-audio', { microphonePermission: false }],
+    ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 180, backgroundColor: BG, resizeMode: 'contain' }],
+    // Tillat http til serveren på hjemmenettet også på Android.
+    ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
+  ],
+  experiments: { typedRoutes: false },
+};
+
+export default config;

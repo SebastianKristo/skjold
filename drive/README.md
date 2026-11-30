@@ -1,0 +1,51 @@
+# Skjold Drive
+
+Filene dine på din egen server: mapper, deling, versjoner, papirkurv, søk, synk og WebDAV. Vår egen kode (MIT).
+Produktsiden: [docs/produkter/drive.md](../docs/produkter/drive.md). API og arkitektur: [docs/KONTRAKT.md](docs/KONTRAKT.md).
+
+| Mappe | Hva |
+|---|---|
+| `server/` | API, WebDAV, lagring, miniatyrer, deling, versjoner, Skjold-innlogging og -kobling. Port 8484 |
+| `web/` | Web-appen (Vite + Preact). Bygges inn i Docker-imaget og serveres av serveren |
+| `app/` | Appen for iPhone, iPad og Android (Expo) |
+| `desktop/` | Synkprogrammet for Mac og Windows (Tauri 2) |
+| `merke/` | Logoen. `node merke/lag-merke.mjs` lager SVG og PNG (sharp fra `server/`) |
+| `Dockerfile` | Server + web, med ffmpeg, pdftoppm og cloudflared (sjekket med SHA-256) |
+
+## Utvikle
+
+```bash
+cd drive/server && npm ci
+DATA_DIR=./tmp/data FILES_DIR=./tmp/filer npm run dev        # http://localhost:8484
+cd drive/web && npm ci && npm run dev                          # http://localhost:5173, /api og /dav går til 8484
+```
+
+Tester: `cd drive/server && npm test` (innlogging, filer, biter, synk, deling, WebDAV, miniatyrer og Skjold Cloud mot en
+falsk Skjold Cloud). Bygg web: `cd drive/web && npm run build`.
+
+## Lagring
+
+- `/data/drive.db`: SQLite (WAL) med brukere, økter, metadata, deling, versjonslisten og endringsloggen.
+- `/filer/<brukernavn>/…`: filene, som vanlige filer.
+- `/filer/.skjold/versjoner/<fil-id>/<versjon>`: eldre versjoner. `/filer/.skjold/papirkurv/<bruker>/<id>`: papirkurven.
+- `/data/cache/thumbs/`: miniatyrer (tas ikke med i backup).
+
+## Miljøvariabler (serveren)
+
+| Variabel | Standard | |
+|---|---|---|
+| `PORT` | `8484` | |
+| `DATA_DIR` / `FILES_DIR` | `/data` / `/filer` | |
+| `WEB_DIR` | | Den bygde web-appen (`web/dist`) |
+| `PUBLIC_URL` | | Adressen i delte lenker |
+| `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | | Lager administratoren ved første start |
+| `SKJOLD_CLOUD_KEY` | | Koblingsnøkkel. Serveren kobler seg til Skjold Cloud selv |
+| `SKJOLD_CLOUD_URL` / `OIDC_ISSUER` | `https://hjem.skjold-lab.com` | |
+| `SKJOLD_CLOUD_REMOTE` | `drive` | Navnet på Skjold-adressen, eller `false` |
+| `SKJOLD_LOCAL_URL` | maskinens IP | F.eks. `http://192.168.1.20:8484` |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | | Bare uten Skjold Cloud-kobling |
+| `OIDC_AUTO_REGISTER` | `false` | Nye Skjold-kontoer får bruker uten å være medlem |
+| `VERSIONS_KEEP`, `VERSIONS_DAYS` | `30`, `90` | |
+| `TRASH_DAYS` | `30` | |
+| `WATCH`, `SCAN_MINUTES` | `true`, `60` | Endringer gjort rett i `/filer` |
+| `CHUNK_SIZE` | 8 MB | Bitene ved store opplastinger |

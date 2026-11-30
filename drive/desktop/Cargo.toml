@@ -1,0 +1,11 @@
+# Arbeidsområdet for Skjold Drive for Mac og Windows.
+# synk/      – synk-motoren (ren Rust, ingen Tauri), med enhetstester og en falsk server
+# src-tauri/ – programmet (menylinje/systemstatusfelt, innstillingsvindu, innlogging)
+[workspace]
+resolver = "2"
+members = ["synk", "src-tauri"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

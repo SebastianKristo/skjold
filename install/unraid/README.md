@@ -18,6 +18,7 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `skjold-bilder-db` | Databasen til Skjold Bilder | – | `skjold-bilder-db.xml` |
 | `skjold-bilder-ml` | Skjold Bilder – ansikter, ting og smart søk | – | `skjold-bilder-ml.xml` |
 | `skjold-bilder` | Skjold Bilder – bilder og video (basert på Immich) | 2283 | `skjold-bilder.xml` |
+| `skjold-drive` | Skjold Drive – filene dine, deling, synk og WebDAV (vår egen kode) | 8484 | `skjold-drive.xml` |
 
 Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under «Rekkefølge».
 
@@ -41,7 +42,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder; do
+for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
@@ -72,6 +73,7 @@ done
 | 11 | `skjold-bilder-db` | **Passord** (nytt, langt) |
 | 12 | `skjold-bilder-ml` | Ingenting påkrevd. Laster ned modellene første gang (ca. 1,7 GB) |
 | 13 | `skjold-bilder` | **Bilder**-mappa og **Database-adresse** (bytt `PASSORD` med passordet fra steg 11). Har du Immich: velg mappen Immich lagrer bildene i (den Immich har som `/data`, «UPLOAD_LOCATION»), og importer under Administrasjon → Immich-import |
+| 14 | `skjold-drive` | **Filer** (en share, f.eks. `/mnt/user/drive`) og **Data** (`/mnt/user/appdata/skjold-drive`). Første konto blir administrator. Containeren kjører som uid 1000: `chown -R 1000:100 /mnt/user/drive /mnt/user/appdata/skjold-drive` |
 
 Alle unntatt `lyrion` ligger på nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-notat-db` …).
 
@@ -79,7 +81,7 @@ Alle unntatt `lyrion` ligger på nettverket `skjold`, så de finner hverandre p�
 
 Lag **én** nøkkel på [hjem.skjold-lab.com/cloud](https://hjem.skjold-lab.com/cloud) → **Koble servere automatisk** →
 **Lag nøkkel**. Lim den inn i feltet **Skjold Cloud-nøkkel** i `skjold-musikk`, `skjold-media`, `skjold-stack`,
-`skjold-skriv`, `skjold-notat-api` og `skjold-bilder`, og trykk **Apply**. Da kobler de seg til selv, med innlogging med
+`skjold-skriv`, `skjold-notat-api`, `skjold-bilder` og `skjold-drive`, og trykk **Apply**. Da kobler de seg til selv, med innlogging med
 Skjold og egen Skjold-adresse. Mer på [Skjold Cloud-siden](../../docs/produkter/cloud.md#koble-alt-automatisk).
 
 ## 5. Koble det sammen
@@ -88,23 +90,25 @@ Skjold og egen Skjold-adresse. Mer på [Skjold Cloud-siden](../../docs/produkter
    `http://<unraid>:9000`. Navidrome er lagt til av seg selv.
 2. **Skjold Media** (`:7979`): velg **Sett opp med Skjold** og skriv koden på hjem.skjold-lab.com/koble – innlogging med
    Skjold og fjerntilgang fylles inn av seg selv.
-3. **Skjold Skriv** (`:8080`) og **Skjold Notat** (`:8081`): lag administratoren.
+3. **Skjold Skriv** (`:8080`), **Skjold Notat** (`:8081`) og **Skjold Drive** (`:8484`): lag administratoren. I Drive:
+   **Innstillinger → App-passord** for WebDAV (Finder, Utforsker, Filer-appen) på `http://<unraid>:8484/dav/`.
 4. **Skjold Cloud** (hjem.skjold-lab.com/cloud): legg inn tjenestene (eller koble dem med kode), så ser du alt samlet.
 5. Skjold-enhetene i huset finner Lyrion selv.
 
 ## 6. Backup: lokalt og til hytta
 
-Alt unntatt filmene og seriene tas backup av: databasene, innstillingene, dokumentene og musikken.
+Alt unntatt filmene og seriene tas backup av: databasene, innstillingene, dokumentene, musikken, bildene og Drive-filene.
 
 1. Installer **User Scripts** fra **Apps**.
 2. **Settings → User Scripts → Add New Script** → navn `skjold-backup` → lim inn innholdet i
    [`skjold-backup.sh`](skjold-backup.sh). Sett `LOKAL` øverst til en mappe på en annen disk (eller `""` for ingen lokal
-   kopi), og `MUSIKK` til musikk-sharen → **Schedule: Custom** `15 3 * * *` (hver natt 03:15).
-   Skriptet lager konsistente databasekopier i `appdata/skjold/hytte/` og `appdata/skjold-dokumenter/hytte/`, og
-   speiler appdata og musikken til `LOKAL`.
+   kopi), `MUSIKK` til musikk-sharen og `DRIVE` til Drive-sharen → **Schedule: Custom** `15 3 * * *` (hver natt 03:15).
+   Skriptet lager konsistente databasekopier i `appdata/skjold/hytte/`, `appdata/skjold-drive/hytte/` og
+   `appdata/skjold-dokumenter/hytte/`, og speiler appdata, musikken og Drive-filene til `LOKAL`.
 3. Installer **Tailscale** fra Apps. I Hytte Backup på hytta: én jobb hver for `/mnt/user/appdata/skjold`,
-   `/mnt/user/appdata/skjold-dokumenter`, `/mnt/user/appdata/skjold-bilder`, musikk-sharen og bilde-sharen (daglig,
-   etter 03:15).
+   `/mnt/user/appdata/skjold-dokumenter`, `/mnt/user/appdata/skjold-bilder`, `/mnt/user/appdata/skjold-drive`,
+   musikk-sharen, bilde-sharen og Drive-sharen (daglig, etter 03:15). Drive-filene er vanlige filer, så de kan
+   gjenopprettes uten Drive. `.skjold/` i Drive-sharen holder eldre versjoner og papirkurven.
 
 Mer om hva som tas med og hvordan du gjenoppretter: [Backup](../../docs/produkter/backup.md).
 

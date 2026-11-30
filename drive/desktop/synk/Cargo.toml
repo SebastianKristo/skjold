@@ -1,0 +1,24 @@
+[package]
+name = "skjold-drive-synk"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Synk-motoren i Skjold Drive for Mac og Windows"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+ureq = { version = "2", features = ["json"] }
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+notify = "6"
+filetime = "0.2"
+log = "0.4"
+thiserror = "1"
+
+[dev-dependencies]
+tiny_http = "0.12"
+tempfile = "3"

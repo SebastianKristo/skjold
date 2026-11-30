@@ -31,6 +31,14 @@
 </tr>
 <tr>
 <td valign="top">
+<a href="drive.md"><img src="img/drive-ikon.png" width="56" align="left" alt=""></a>
+<b><a href="drive.md">Skjold Drive</a></b> <sub><code>NY</code></sub><br>
+<sub>Filene dine på din egen server: deling, versjoner, synk med Mac og Windows, og WebDAV. Vår egen kode.</sub>
+</td>
+<td valign="top"></td>
+</tr>
+<tr>
+<td valign="top">
 <a href="skriv.md"><img src="img/skriv-ikon.png" width="56" align="left" alt=""></a>
 <b><a href="skriv.md">Skjold Skriv</a></b><br>
 <sub>LaTeX-rapporter uten å kunne LaTeX. Kretsskjema og samarbeid.</sub>
@@ -81,6 +89,7 @@ Tjenestene er delt i to Docker-stacker, så du kan ta dem hver for seg:
 | **Skjold** | Skjold Musikk, Skjold Media, Skjold Stack, Navidrome, Lyrion og backup (Yubal og Cloudflare Tunnel som valg) | [`docker-compose.yml`](../../install/compose/docker-compose.yml) |
 | **Dokumenter** | Skjold Skriv, Skjold Notat og backup | [`docker-compose.dokumenter.yml`](../../install/compose/docker-compose.dokumenter.yml) |
 | **Bilder** | Skjold Bilder med maskinlæring og backup | [`docker-compose.bilder.yml`](../../install/compose/docker-compose.bilder.yml) |
+| **Drive** | Skjold Drive og backup | [`docker-compose.drive.yml`](../../install/compose/docker-compose.drive.yml) |
 
 Slik installerer du: **[Proxmox](../../install/README.md#proxmox-anbefalt)** (én kommando med meny) ·
 **[Unraid](../../install/unraid/README.md)** (containere i Docker-fanen) ·
@@ -96,12 +105,13 @@ flowchart LR
     Musikk --- Navidrome
     Media["Skjold Media"]
     Bilder["Skjold Bilder"]
+    Drive["Skjold Drive"]
     Skriv["Skjold Skriv"]
     Notat["Skjold Notat"]
     Stack["Skjold Stack"]
   end
   Lyrion --> Enheter["🔊 Skjold-enhetene<br/>i hvert rom"]
-  Cloud -. Logg inn med Skjold .-> Musikk & Media & Bilder
+  Cloud -. Logg inn med Skjold .-> Musikk & Media & Bilder & Drive
   Hjemme -- hver natt --> Hytta["🏔️ Hytte Backup"]
   Hjemme -- hver natt --> Lokal["💽 Lokal backup"]
 ```

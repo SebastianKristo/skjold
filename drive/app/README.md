@@ -1,0 +1,99 @@
+# Skjold Drive – appen
+
+Appen for iPhone, iPad og Android (Expo og React Native, TypeScript, expo-router). Den samme koden kan også
+eksporteres til web, men web-appen til Skjold Drive er `drive/web`.
+
+Appen følger API-kontrakten for Skjold Drive (v1 og tilleggene i v1.1, `drive/docs/KONTRAKT.md`). Den er testet mot
+den ekte serveren (`drive/server`, port 8484) og mot en falsk server (`scripts/falsk-server.mjs`) for utvikling uten server.
+
+Bundle-ID `no.kristo.skjold.drive`, skjema `skjolddrive`, Apple-team `23A28PYU2U`.
+
+## Kom i gang
+
+```bash
+cd drive/app
+npm ci
+node scripts/falsk-server.mjs        # falsk server med testdata: http://localhost:8485
+npx expo start                       # appen (i for iPhone-simulator, a for Android, w for web)
+```
+
+Logg inn med serveradressen `localhost:8485` (eller `192.168.1.20:8485` fra telefonen) og `ola` / `skjold123`.
+«Logg inn med Skjold» virker også mot den falske serveren: den sender deg rett tilbake med en kode, og økten får
+Skjold-ringen rundt profilbildet.
+
+```bash
+npm test                              # vitest: kjernen og klienten mot den falske serveren
+npm run test:ekte                     # kontrakttesten mot den ekte serveren (bygg drive/server først)
+DRIVE_TEST_URL=http://localhost:8484 npx vitest run tests/server.test.ts   # mot en server som kjører
+npx tsc --noEmit                      # TypeScript
+npx expo export -p web --output-dir dist
+WEB_DIR=dist node scripts/falsk-server.mjs   # web-utgaven fra den falske serveren
+FALSK_TOM=1 node scripts/falsk-server.mjs    # tom server: viser førstegangsoppsettet
+```
+
+## Bygg
+
+- **iPhone og iPad:** `./scripts/xcode.sh` på en Mac (lager `ios/` med `expo prebuild`, installerer CocoaPods og
+  åpner Xcode).
+- **Android:** `./scripts/android-studio.sh` (åpner Android Studio) eller `./scripts/android-studio.sh --apk`.
+- **Arbeidsflyten** `.github/workflows-venter/drive-app.yml` bygger APK, usignert `.ipa` og TestFlight. Den venter i
+  `workflows-venter/` og flyttes til `.github/workflows/` når serveren og logoen er klare.
+- `eas.json` finnes hvis du heller vil bygge med EAS.
+
+## Ikonene
+
+`npm run icons` (`scripts/ikoner.mjs`) lager `assets/icon.png`, `adaptive-icon.png` (Android), `splash-icon.png` og
+`favicon.png` fra logoen i `drive/merke/`:
+
+- `skjold-drive-app-ikon.png` (uten runde hjørner) → app-ikonet og forgrunnen i det adaptive Android-ikonet
+- `skjold-drive-1024.png` (med runde hjørner) → splash
+- `skjold-drive-ikon.svg` → favicon
+
+`DriveMark` i `src/components/Brand.tsx` er den samme tegningen som `skjold-drive-ikon.svg`.
+
+## Hva appen kan
+
+- **Min Drive:** bla i mapper med brødsmuler, liste eller rutenett, sortering (navn, sist endret, størrelse; huskes).
+- **Søk** på navn, med filter for type. **Nylige**, **Stjernemerket**, **Delt med meg** (delte mapper åpnes med id).
+- **Papirkurv:** gjenopprett, slett for alltid, tøm.
+- **Forhåndsvisning:** bilde (knip for å zoome på iOS), video (expo-video), lyd (expo-audio), PDF (WebView på iOS,
+  førsteside og «Åpne PDF» i systemets visning på Android, iframe på web), tekst og kode. Andre filer åpnes med
+  systemets visning (Quick Look) eller sendes til en annen app.
+- **Last opp** fra bilder, kamera eller filer, med fremdrift. Filer over 50 MB lastes opp i biter
+  (`/api/uploads`), og fortsetter der serveren slapp hvis nettet faller ut (`GET /api/uploads/:id`).
+- **Ny mappe, gi nytt navn, flytt (mappevelger), lag kopi, slett, stjerne, del lenke** (systemets delingsark).
+- **Tilgjengelig offline** for filer og mapper: lastes ned til appens dokumentmappe og holdes oppdatert med
+  `/api/changes` (når appen åpnes, kommer i forgrunnen og hvert femte minutt). Endrede filer lastes ned på nytt,
+  slettede fjernes, og flyttede merker følger med.
+- **Lagringsmåler** (fra `/api/me` og `/api/usage`), **innstillinger og konto**, WebDAV-adressen.
+- **iPad:** sidestolpe, og lista og forhåndsvisningen i to kolonner (fra 980 punkter bredde).
+- **Profilbilde med Skjold-ringen** når `/api/me` gir `ring: true` (fem buer, 72° med 7° mellomrom, første sentrert
+  øverst; tykkelse `max(2, round(px/18))`, mellomrom `max(1.5, round(px/28))`). Målene ligger i `src/core/ring.ts`.
+
+### Del til Drive fra andre apper
+
+Ikke med ennå. Expo har ingen innebygd del-utvidelse (share extension på iOS, `ACTION_SEND` på Android). Det krever en
+egen innebygd modul og et utviklingsbygg, for eksempel pakken `expo-share-intent` (config-plugin som lager
+share extension og intent-filter). Plan: legg den til, ta imot filene i en egen skjerm («Lagre i Drive», velg mappe)
+og bruk den samme opplastingskøen. Til da kan du på iPhone/iPad koble Filer-appen til Drive over WebDAV, eller trykke
++ → Filer i appen.
+
+## Innlogging
+
+Serveradresse, så brukernavn/e-post og passord (`POST /api/auth/login`), eller **«Logg inn med Skjold»**: appen henter
+`GET /api/auth/skjold/config` (`client_id`, `authorization_endpoint`, `scope`, samme som i Skjold Bilder), lager PKCE
+(S256), åpner Skjold i systemets nettleserark (expo-web-browser) med redirect `skjolddrive://auth`, og bytter koden med
+`POST /api/auth/skjold/app {code, code_verifier, redirect_uri}`. Er serveren ny (`needsAdmin`), lages administratoren.
+Tokenet lagres i Keychain/Keystore (expo-secure-store).
+
+## Mappene
+
+- `app/` – skjermene (expo-router). `(drive)/` har skallet med fanelinje/sidestolpe; `fil.tsx` er forhåndsvisningen.
+- `src/core/` – ren TypeScript uten React Native: klienten (`client.ts`), stier, sortering, filtyper, biter,
+  offline-planen og Skjold-ringen. Testes i `tests/`.
+- `src/api.ts` – innloggingen og klienten for hele appen. `src/uploads.ts` – opplastingskøen. `src/offline.ts` –
+  nedlasting og synk. `src/actions.ts` – det du kan gjøre med en fil.
+- `src/components/` – lista/rutenettet, forhåndsvisningen, mappevelgeren, skallet, dialogene og ringen.
+- `scripts/` – falsk server, ikoner, Xcode og Android Studio.
+
+Lisens: MIT (se `LISENS.md` i roten).

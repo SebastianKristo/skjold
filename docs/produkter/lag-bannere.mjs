@@ -17,6 +17,8 @@ const UT = join(HER, 'img');
 // Skjold Skriv og Skjold Notat har egne logoer (docs/produkter/logo/).
 const produktLogo = (id) => `data:image/svg+xml;base64,${readFileSync(join(HER, 'logo', 'skjold-' + id + '-ikon.svg')).toString('base64')}`;
 const EGEN_LOGO = new Set(['skriv', 'notat']);
+// Skjold Drive har eget merke (flisen med arkene), se drive/merke/.
+const driveMerke = (navn) => `data:image/svg+xml;base64,${readFileSync(join(HER, '../../drive/merke', navn)).toString('base64')}`;
 const bildeMerke = (navn) => `data:image/svg+xml;base64,${readFileSync(join(HER, '../../bilder/merke', navn)).toString('base64')}`;
 mkdirSync(UT, { recursive: true });
 
@@ -115,6 +117,21 @@ const tegn = {
           <div style="font:800 30px Sora;color:#f2f2ee;margin-top:6px">18,4 %</div>`, 'width:200px')}
       </div>
     </div>`,
+  drive: (a) => `
+    <div style="display:flex;gap:16px">
+      ${kort(`<div class="mono" style="font-size:10px;color:#8b8b86;letter-spacing:.14em;margin-bottom:12px">MIN DRIVE</div>
+        ${['Dokumenter', 'Bilder', 'Prosjekter'].map((n, i) => `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="#f0c46a"><path d="M4 7.5a2 2 0 0 1 2-2h3.6l1.8 2H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg>
+          <div style="flex:1;font:600 13px Sora;color:#f2f2ee">${n}</div>${i === 2 ? `<span class="mono" style="font-size:10px;color:${a}">DELT</span>` : ''}</div>`).join('')}
+        <div style="display:grid;grid-template-columns:repeat(3,58px);gap:6px;margin-top:8px">
+          ${['#3b2a14', '#2b1430', '#14283b'].map((c) => `<div style="height:44px;border-radius:7px;background:linear-gradient(135deg,${c},#111)"></div>`).join('')}</div>`, 'width:230px')}
+      <div style="display:flex;flex-direction:column;gap:14px">
+        ${kort(`<div class="mono" style="font-size:10px;color:#8b8b86;letter-spacing:.14em">LASTER OPP · 3 FILER</div>
+          <div style="height:6px;border-radius:3px;background:#2a2a2d;margin-top:12px"><i style="display:block;height:6px;width:64%;border-radius:3px;background:linear-gradient(90deg,#f0c46a,#e0705a,#b04a9a,#7a8cff)"></i></div>`, 'width:220px')}
+        ${kort(`<div class="mono" style="font-size:10px;color:#8b8b86;letter-spacing:.14em">SYNK · MAC · WINDOWS · WEBDAV</div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:10px;font:600 13px Sora;color:#6fcf8f"><i style="width:8px;height:8px;border-radius:4px;background:#6fcf8f"></i>Oppdatert</div>`, 'width:220px')}
+      </div>
+    </div>`,
   cloud: (a) => `
     <div style="display:grid;grid-template-columns:repeat(3,150px);gap:12px">
       ${[['Musikk', '#d9a441'], ['Media', '#b04a9a'], ['Bilder', '#e0705a'], ['Skriv', '#7a8cff'], ['Notat', '#5fb3a1'], ['Backup', '#2f9e6e']].map(([n, c]) => kort(`
@@ -136,6 +153,7 @@ const PRODUKTER = [
   { id: 'skriv', navn: 'Skriv', tag: 'LaTeX uten LaTeX', farge: '#7a8cff', tekst: 'Rapporter med ekte PDF, kretsskjema og samarbeid.' },
   { id: 'notat', navn: 'Notat', tag: 'Notater og databaser', farge: '#5fb3a1', tekst: 'Sider, tabeller og kalender på din egen server.' },
   { id: 'stack', navn: 'Stack', tag: 'Dashbordet for homelabben', farge: '#e8c46a', tekst: 'Alle tjenestene og serverne på én side. Redigeres i nettleseren.' },
+  { id: 'drive', navn: 'Drive', tag: 'Filene dine', farge: '#7a8cff', tekst: 'Mapper, deling, versjoner og synk. WebDAV for Finder og Utforsker.' },
   { id: 'cloud', navn: 'Cloud', tag: 'Alt på ett sted', farge: '#5b8cf0', tekst: 'Én konto og ett dashbord for alle tjenestene.' },
 ];
 
@@ -152,7 +170,7 @@ const banner = (p) => `<!doctype html><html><head><meta charset="utf-8"><style>$
   .b:after{content:'';position:absolute;inset:0;border:1px solid #ffffff10;border-radius:0}
 </style></head><body><div class="b">
   <div style="flex:1;position:relative;z-index:1">
-    <div style="display:flex;align-items:center;gap:14px">${p.id === 'bilder' ? `<img src="${bildeMerke('skjold-bilder-merke.svg')}" height="34">` : EGEN_LOGO.has(p.id) ? `<img src="${produktLogo(p.id)}" height="40" style="border-radius:10px">` : merke('#f2f2ee', p.farge, 1)}
+    <div style="display:flex;align-items:center;gap:14px">${p.id === 'bilder' ? `<img src="${bildeMerke('skjold-bilder-merke.svg')}" height="34">` : p.id === 'drive' ? `<img src="${driveMerke('skjold-drive-ikon.svg')}" height="40" style="border-radius:10px">` : EGEN_LOGO.has(p.id) ? `<img src="${produktLogo(p.id)}" height="40" style="border-radius:10px">` : merke('#f2f2ee', p.farge, 1)}
       <span class="mono" style="font-size:13px;letter-spacing:.32em;color:#8b8b86">SKJOLD LAB</span></div>
     <div style="font-weight:800;font-size:72px;letter-spacing:-.03em;line-height:1;margin-top:26px">
       <span style="color:#f2f2ee">Skjold</span> <span style="color:${p.farge}">${p.navn}</span></div>
@@ -163,7 +181,7 @@ const banner = (p) => `<!doctype html><html><head><meta charset="utf-8"><style>$
 </div></body></html>`;
 
 const STACK_IKON = `data:image/png;base64,${readFileSync(join(HER, '../../install/unraid/skjold-stack.png')).toString('base64')}`;
-const ikon = (p) => EGEN_LOGO.has(p.id) ? `<!doctype html><html><body style="margin:0;background:transparent"><img src="${produktLogo(p.id)}" width="96" height="96"></body></html>` : p.id === 'stack' ? `<!doctype html><html><body style="margin:0;background:transparent"><img src="${STACK_IKON}" width="96" height="96"></body></html>` : p.id === 'bilder' ? `<!doctype html><html><body style="margin:0;background:transparent"><img src="${bildeMerke('skjold-bilder-ikon.svg')}" width="96" height="96"></body></html>` : `<!doctype html><html><head><meta charset="utf-8"><style>${STIL} body{background:transparent}</style></head><body>
+const ikon = (p) => EGEN_LOGO.has(p.id) ? `<!doctype html><html><body style="margin:0;background:transparent"><img src="${produktLogo(p.id)}" width="96" height="96"></body></html>` : p.id === 'stack' ? `<!doctype html><html><body style="margin:0;background:transparent"><img src="${STACK_IKON}" width="96" height="96"></body></html>` : p.id === 'bilder' ? `<!doctype html><html><body style="margin:0;background:transparent"><img src="${bildeMerke('skjold-bilder-ikon.svg')}" width="96" height="96"></body></html>` : p.id === 'drive' ? `<!doctype html><html><body style="margin:0;background:transparent"><img src="${driveMerke('skjold-drive-ikon.svg')}" width="96" height="96"></body></html>` : `<!doctype html><html><head><meta charset="utf-8"><style>${STIL} body{background:transparent}</style></head><body>
   <div style="width:96px;height:96px;border-radius:24px;display:flex;align-items:center;justify-content:center;
     background:linear-gradient(135deg, ${p.farge}70, #141415 58%, #0b0b0c);border:1px solid #ffffff18">${merke('#f2f2ee', p.farge === '#f0c46a' ? '#d9a441' : p.farge === '#d9a441' ? '#f0c46a' : '#d9a441', 1.45)}</div>
 </body></html>`;
