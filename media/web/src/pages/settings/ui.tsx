@@ -949,8 +949,8 @@ export function LineChart({ points, format, label, timeFormat }: { points: { t: 
           <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`${label}, høyeste verdi ${format(max)}`}>
             <defs>
               <linearGradient id={`g-${label}`} x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0" stopColor="#D9A441" stopOpacity="0.28" />
-                <stop offset="1" stopColor="#D9A441" stopOpacity="0" />
+                <stop offset="0" style={{ stopColor: 'var(--a-gold)' }} stopOpacity="0.28" />
+                <stop offset="1" style={{ stopColor: 'var(--a-gold)' }} stopOpacity="0" />
               </linearGradient>
             </defs>
             {ticks.map((t) => (
@@ -967,13 +967,13 @@ export function LineChart({ points, format, label, timeFormat }: { points: { t: 
               </text>
             ))}
             <path d={area} fill={`url(#g-${label})`} />
-            <path d={d} fill="none" stroke="#D9A441" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+            <path d={d} fill="none" style={{ stroke: 'var(--a-gold)' }} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
             {hp && hover !== null && <line x1={x(hover)} x2={x(hover)} y1={6} y2={y(0)} stroke="rgba(255,255,255,.25)" vectorEffect="non-scaling-stroke" />}
           </svg>
           {hp && hover !== null && (
             <>
               <span
-                style={{ position: 'absolute', left: `${(x(hover) / W) * 100}%`, top: `${(y(hp.v) / H) * 100}%`, width: 9, height: 9, borderRadius: 9, background: '#D9A441', border: '2px solid #141416', transform: 'translate(-50%,-50%)', pointerEvents: 'none' }}
+                style={{ position: 'absolute', left: `${(x(hover) / W) * 100}%`, top: `${(y(hp.v) / H) * 100}%`, width: 9, height: 9, borderRadius: 9, background: 'var(--a-gold)', border: '2px solid #141416', transform: 'translate(-50%,-50%)', pointerEvents: 'none' }}
               />
               <div className="a-chart__tip" style={{ left: `${(x(hover) / W) * 100}%`, top: `${(y(hp.v) / H) * 100}%` }}>
                 <span className="a-muted">{timeFormat(hp.t)}</span> · <b>{format(hp.v)}</b>

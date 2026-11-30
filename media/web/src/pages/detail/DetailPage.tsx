@@ -24,6 +24,8 @@ import { errorMessage, useAsync, useDocumentTitle, usePop } from '../../utils/ho
 import { readLocal, writeLocal } from '../../utils/storage';
 import { usePalette } from './artwork';
 import { DownloadDialog } from './DownloadDialog';
+import { ExtrasShelf, TrailerButton, useExtras } from './Extras';
+import { pickSource, rememberedVersion, rememberVersion, versionName, versionSummary } from '../../utils/versions';
 import { EditMetadataDialog } from './EditMetadataDialog';
 import { IdentifyDialog } from './IdentifyDialog';
 import { RatingDialog } from './RatingDialog';
@@ -141,6 +143,15 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   const isMovie = item.type === 'movie';
   const library = useItemLibrary(item);
   const cast = useCast();
+  const extras = useExtras(item);
+  // «Versjon»: valgt utgave (huskes per tittel i nettleseren, spilleren sender den som mediaSourceId)
+  const [versionId, setVersionId] = useState<string | undefined>(() => rememberedVersion(item.id));
+  const chooseVersion = (id: string) => {
+    const first = item.mediaSources[0]?.id === id;
+    rememberVersion(item.id, first ? null : id);
+    setVersionId(first ? undefined : id);
+    setSubChoice('auto'); // sporene hører til kilden
+  };
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -237,8 +248,9 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
     }
   };
 
-  const source = item.mediaSources[0];
-  const qualityBadges = item.badges?.length ? item.badges : mediaBadges(source);
+  const source = pickSource(item.mediaSources, versionId);
+  // Valgt utgave (ikke den første): merkene til den fila
+  const qualityBadges = versionId && source && source !== item.mediaSources[0] ? mediaBadges(source) : item.badges?.length ? item.badges : mediaBadges(source);
   const { directors, writers, creators } = crewGroups(item.crew);
   // Shows from older data may only list writers: then they count as creators
   const showCreators = creators.length ? creators : isShow ? writers : [];
@@ -414,6 +426,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
               {date && <span>{date}</span>}
               {year && <span>{year}</span>}
               {runtime && <span>{runtime}</span>}
+              {source?.edition && <span className="edition-pill" title="Utgave">{source.edition}</span>}
               {isMovie && remaining && <span className="detail__left">{remaining}</span>}
               {episodesCount != null && episodesCount > 0 && <span>{`${episodesCount} ${episodesCount === 1 ? 'episode' : 'episoder'}`}</span>}
               {isShow && item.childCount ? <span>{`${item.childCount} ${item.childCount === 1 ? 'sesong' : 'sesonger'}`}</span> : null}
@@ -469,11 +482,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
                 onClick={toggleFavorite}
                 disabled={busy === 'fav'}
               />
-              {isShow && item.trailerUrl && (
-                <a href={item.trailerUrl} target="_blank" rel="noreferrer" className="dbtn" title="Trailer" aria-label="Trailer" data-nav>
-                  <Icon name="trailer" size={21} />
-                </a>
-              )}
+              <TrailerButton item={item} own={extras.own} parent={extras.parent} />
               <button
                 ref={playedPop}
                 className={`dbtn ${item.userData.played ? 'is-on' : ''}`}
@@ -489,11 +498,6 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
               <ActionButton icon="download" label="Last ned" onClick={() => setDialog('download')} />
               {isAdmin && <ActionButton icon="pencil" label="Rediger" onClick={() => setDialog('edit')} />}
               <ActionButton icon="share" label="Del – kopier lenke" onClick={share} />
-              {isMovie && item.trailerUrl && (
-                <a href={item.trailerUrl} target="_blank" rel="noreferrer" className="dbtn" title="Trailer" aria-label="Trailer" data-nav>
-                  <Icon name="trailer" size={21} />
-                </a>
-              )}
               <Menu label="Flere valg" items={menuItems} buttonClassName="dbtn" align="left" trigger={<Icon name="dots" size={26} />} />
               {busy === 'refresh' && <Spinner size={20} />}
             </div>
@@ -512,6 +516,28 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
                   {item.studios.length > 0 && <TechRow label={isEpisode ? 'Kanal' : 'Studio'}>{item.studios.slice(0, 3).join(', ')}</TechRow>}
                 </div>
                 <div className="tech__col">
+                  {item.mediaSources.length > 1 && source && (
+                    <TechRow label="Versjon">
+                      <Menu
+                        label="Velg versjon for avspilling"
+                        buttonClassName="sub-pick version-pick"
+                        align="left"
+                        tooltip={false}
+                        trigger={
+                          <>
+                            <span className="version-pick__name">{versionName(source, item.mediaSources.indexOf(source))}</span>
+                            <Icon name="caretDown" size={16} />
+                          </>
+                        }
+                        items={item.mediaSources.map((s, i) => ({
+                          label: versionName(s, i),
+                          hint: versionSummary(s),
+                          checked: s.id === source.id,
+                          onSelect: () => chooseVersion(s.id),
+                        }))}
+                      />
+                    </TechRow>
+                  )}
                   {videoLabel(source) && <TechRow label="Video">{videoLabel(source)}</TechRow>}
                   {audioLabel(source) && <TechRow label="Lyd">{audioLabel(source)}</TechRow>}
                   {source && (
@@ -594,6 +620,8 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
             ))}
           </Shelf>
         )}
+
+        {(isMovie || isShow) && <ExtrasShelf extras={extras.own} />}
 
         {similar.data && similar.data.length > 0 && (
           <Shelf title="Lignende">

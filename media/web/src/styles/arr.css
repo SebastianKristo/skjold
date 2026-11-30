@@ -10,7 +10,7 @@
 }
 .st-dot--available { background: var(--success); }
 .st-dot--downloading,
-.st-dot--queued { background: var(--gold-light); box-shadow: 0 0 0 3px rgba(240, 196, 106, 0.18); }
+.st-dot--queued { background: var(--accent-light); box-shadow: 0 0 0 3px rgba(var(--accent-light-rgb), 0.18); }
 .st-dot--upcoming { background: #6ea8fe; }
 .st-dot--missing,
 .st-dot--failed { background: var(--danger); }
@@ -38,7 +38,7 @@
 }
 .st-pill--available { color: #7ee2a0; }
 .st-pill--downloading,
-.st-pill--queued { color: var(--gold-light); }
+.st-pill--queued { color: var(--accent-light); }
 .st-pill--requested { color: #cbb2ff; }
 .st-pill--missing,
 .st-pill--failed,
@@ -51,7 +51,7 @@
   padding: 0 7px;
   border-radius: 5px;
   background: var(--accent-soft);
-  color: var(--gold-light);
+  color: var(--accent-light);
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 600;
@@ -77,8 +77,8 @@
   align-items: center;
   padding: 16px 18px;
   border-radius: 16px;
-  background: linear-gradient(120deg, rgba(217, 164, 65, 0.16), rgba(217, 164, 65, 0.04));
-  border: 0.5px solid rgba(240, 196, 106, 0.3);
+  background: linear-gradient(120deg, rgba(var(--accent-base-rgb), 0.16), rgba(var(--accent-base-rgb), 0.04));
+  border: 0.5px solid rgba(var(--accent-light-rgb), 0.3);
   margin-bottom: var(--s6);
   max-width: 760px;
 }
@@ -89,7 +89,7 @@
   display: grid;
   place-items: center;
   background: var(--accent-soft);
-  color: var(--gold-light);
+  color: var(--accent-light);
   flex: none;
 }
 .arr-hint b { display: block; font-size: 15px; }
@@ -154,14 +154,14 @@
   display: grid;
   place-items: center;
   background: var(--accent-soft);
-  color: var(--gold-light);
+  color: var(--accent-light);
 }
 .cal-day i.is-zero { background: transparent; color: transparent; }
-.cal-day.is-today b { color: var(--gold-light); }
+.cal-day.is-today b { color: var(--accent-light); }
 .cal-day.is-on { background: var(--label); color: var(--bg); }
 .cal-day.is-on small { color: rgba(0, 0, 0, 0.55); }
 .cal-day.is-on b { color: var(--bg); }
-.cal-day.is-on i { background: var(--bg); color: var(--gold-light); }
+.cal-day.is-on i { background: var(--bg); color: var(--accent-light); }
 .cal-day.is-on i.is-zero { background: transparent; }
 
 .cal-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: var(--s5); flex-wrap: wrap; }
@@ -172,7 +172,7 @@
 .cal-sec { margin-bottom: var(--s6); scroll-margin-top: calc(var(--nav-h) + 16px); }
 .cal-sec__title { display: flex; align-items: baseline; gap: 10px; font-size: 19px; font-weight: 700; margin: 0 0 10px; }
 .cal-sec__title small { font-size: 13px; color: var(--label-2); font-weight: 500; }
-.cal-sec__title .is-today { color: var(--gold-light); }
+.cal-sec__title .is-today { color: var(--accent-light); }
 .cal-list { display: grid; gap: 8px; }
 .cal-empty { color: var(--label-2); padding: 14px 16px; border-radius: 14px; background: var(--fill); font-size: 14px; }
 
@@ -226,7 +226,7 @@
   max-width: 760px;
   margin-bottom: var(--s4);
 }
-.arr-search__bar:focus-within { border-color: rgba(240, 196, 106, 0.55); box-shadow: 0 0 0 4px rgba(217, 164, 65, 0.12); }
+.arr-search__bar:focus-within { border-color: rgba(var(--accent-light-rgb), 0.55); box-shadow: 0 0 0 4px rgba(var(--accent-base-rgb), 0.12); }
 .arr-search__bar input { flex: 1; background: none; border: 0; outline: none; color: var(--label); font: inherit; font-size: 17px; min-width: 0; }
 .arr-search__bar svg { color: var(--label-2); flex: none; }
 .arr-search__tools { display: flex; align-items: center; gap: 12px; margin-bottom: var(--s5); flex-wrap: wrap; }
@@ -290,7 +290,7 @@
   flex: none;
   transition: background 0.15s, border-color 0.15s;
 }
-.check.is-on { background: var(--gold-light); border-color: var(--gold-light); color: #1a1204; }
+.check.is-on { background: var(--accent-light); border-color: var(--accent-light); color: var(--accent-contrast); }
 .check:disabled { opacity: 0.4; }
 .ep-list { border-top: 0.5px solid var(--separator); }
 .ep-row { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 12px; border-bottom: 0.5px solid rgba(255, 255, 255, 0.05); }

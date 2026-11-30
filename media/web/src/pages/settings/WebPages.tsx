@@ -9,6 +9,7 @@ import { errorMessage } from '../../utils/hooks';
 import { getWebPrefs, setWebPrefs, type WebPrefs, type WebQuality } from '../../utils/webPrefs';
 import { APill, Page, Row, SaveBar, Section, Select, Toggle, useShowAdvanced } from './ui';
 import { SUB_BG, SUB_SIZE } from './subtitleStyle';
+import { ACCENT_THEMES, accentById, applyAccent, showAccent } from '../../utils/accent';
 
 type AccountPrefs = Pick<Preferences, 'autoPlayNext' | 'autoSkipIntro' | 'audioLanguage' | 'subtitleLanguage' | 'subtitleMode'>;
 
@@ -67,6 +68,9 @@ export function WebGeneralPage() {
   const f = useWebForm();
   return (
     <Page title="Generelt" description="Gjelder bare denne nettleseren." advanced>
+      <Section title="Fargetema" description={<>Aksentfargen på knapper, markeringer og fremdrift. Lagres på {ACCOUNT}, så appene kan følge etter.</>} plain>
+        <AccentPicker />
+      </Section>
       <Section title="Visning">
         <Row label="Tidsformat" help="Klokkeslett i spilleren, aktivitet og logger.">
           <Select label="Tidsformat" value={f.web.timeFormat} onChange={(v) => f.w('timeFormat', v)} options={[{ value: '24h', label: '24 timer (21:30)' }, { value: '12h', label: '12 timer (9:30 PM)' }]} />
@@ -93,6 +97,56 @@ export function WebGeneralPage() {
       </Section>
       {f.bar}
     </Page>
+  );
+}
+
+/** Runde fargeprøver med navn. Pek for å forhåndsvise, klikk for å velge (lagres med en gang). */
+function AccentPicker() {
+  const { user, updatePreferences } = useAuth();
+  const notify = useToast();
+  const chosen = accentById(user?.preferences.accentTheme).id;
+  const [busy, setBusy] = useState<string | null>(null);
+  const choose = async (id: string) => {
+    if (id === chosen) return;
+    applyAccent(id);
+    setBusy(id);
+    try {
+      await updatePreferences({ accentTheme: id });
+      notify(`Fargetema: ${accentById(id).name}`, 'success');
+    } catch (e) {
+      applyAccent(chosen);
+      notify(errorMessage(e), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="accent-pick" role="radiogroup" aria-label="Fargetema" onPointerLeave={() => showAccent(busy ?? chosen)}>
+      {ACCENT_THEMES.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          role="radio"
+          aria-checked={t.id === chosen}
+          className={`accent-pick__item ${t.id === chosen ? 'is-on' : ''}`}
+          onClick={() => void choose(t.id)}
+          onPointerEnter={() => showAccent(t.id)}
+          onFocus={() => showAccent(t.id)}
+          onBlur={() => showAccent(busy ?? chosen)}
+          disabled={!!busy}
+          data-nav
+        >
+          <span className="accent-pick__swatch" style={{ background: `linear-gradient(145deg, ${t.light}, ${t.base})` }} aria-hidden>
+            {t.id === chosen && (
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="rgba(0,0,0,.72)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </span>
+          <span className="accent-pick__name">{t.name}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 

@@ -22,7 +22,7 @@ export const PAGES: SettingsPageDef[] = [
   { path: 'enheter', icon: 'monitor', tint: '#8E7CFF', label: 'Enheter', group: 'user', keywords: ['Del enheten med husstanden', 'Logg ut enhet', 'IP-adresse'] },
   { path: 'profiler', icon: 'users', tint: '#F472B6', label: 'Profiler', group: 'user', keywords: ['Husstand', 'Barneprofil', 'Aldersgrense', 'PIN-kode', 'Ny profil'] },
 
-  { path: 'web/generelt', icon: 'globe', tint: '#64748B', label: 'Generelt', group: 'web', keywords: ['Tidsformat', 'Husk valgt fane', 'Versjon', 'Loggnivå'] },
+  { path: 'web/generelt', icon: 'globe', tint: '#64748B', label: 'Generelt', group: 'web', keywords: ['Fargetema', 'Aksentfarge', 'Tidsformat', 'Husk valgt fane', 'Versjon', 'Loggnivå'] },
   { path: 'web/avspilling', icon: 'play', tint: '#22C55E', label: 'Avspilling', group: 'web', keywords: ['Kvalitet hjemme', 'Kvalitet utenfra', 'Juster automatisk på tregt nett', 'Spill av neste episode automatisk', 'Hopp over intro automatisk', 'Lydspråk', 'Vis avspillingsstatistikk'] },
   { path: 'web/undertekster', icon: 'subtitles', tint: '#F59E0B', label: 'Undertekster', group: 'web', keywords: ['Vis undertekster', 'Undertekstspråk', 'Størrelse', 'Bakgrunn', 'Posisjon'] },
 

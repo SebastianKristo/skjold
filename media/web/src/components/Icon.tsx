@@ -83,6 +83,9 @@ const PATHS = {
   thumbsDown: 'M7 14V4H4v10zM7 14l4 7a2 2 0 0 0 2.6-2.4L12.5 15H19a2 2 0 0 0 2-2.3l-1.3-7A2 2 0 0 0 17.7 4H7',
   circle: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   trailer: 'M3 5h18v14H3zM10 9v6l5-3z',
+  /** Filmrull: spole med fire hull og et filmstykke ut nederst (trailerknappen på detaljsiden). */
+  filmReel:
+    'M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM11 19h9.5M11 9.9a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2zM11 5.2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM11 13.8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM6.7 9.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM15.3 9.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z',
   dots: 'M5 12h.01M12 12h.01M19 12h.01',
   calendar: 'M4 6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14H4zM4 10h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01',
   downloadCloud: 'M7 18a5 5 0 0 1-.9-9.9A6 6 0 0 1 17.7 9 4.5 4.5 0 0 1 18 18M12 11v9M8.5 16.5 12 20l3.5-3.5',
