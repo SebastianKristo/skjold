@@ -263,7 +263,7 @@
   width: calc(var(--poster-w) * 1.6);
 }
 .shelf--person .shelf__row {
-  gap: 28px;
+  gap: 24px;
 }
 .shelf--person .shelf__row > * {
   width: var(--person-w);
@@ -614,7 +614,7 @@
   aspect-ratio: 1;
   border-radius: 50%;
   overflow: hidden;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   transition: box-shadow 0.15s;
 }
 .pcard:hover .pcard__art {
@@ -627,7 +627,7 @@
   box-shadow: 0 0 0 3px var(--accent);
 }
 .pcard__name {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 500;
   max-width: 100%;
   overflow: hidden;
@@ -635,7 +635,7 @@
   white-space: nowrap;
 }
 .pcard__role {
-  font-size: 15px;
+  font-size: 13.5px;
   color: var(--label-2);
   max-width: 100%;
   overflow: hidden;
