@@ -19,6 +19,10 @@ export interface WebPrefs {
   subtitlePosition: 'bottom' | 'raised' | 'top';
   logLevel: LogLevel;
   showStats: boolean;
+  /** Temamusikk på detaljsidene til serier og filmer */
+  themeMusic: boolean;
+  /** Andel av spillerens volum: lav 15 %, middels 30 %, høy 50 % (player/themeMusic.ts) */
+  themeMusicVolume: 'low' | 'medium' | 'high';
 }
 
 const KEY = 'skjold.web.prefs';
@@ -34,6 +38,8 @@ export const DEFAULT_WEB_PREFS: WebPrefs = {
   subtitlePosition: 'bottom',
   logLevel: 'warn',
   showStats: false,
+  themeMusic: true,
+  themeMusicVolume: 'medium',
 };
 
 let current: WebPrefs = { ...DEFAULT_WEB_PREFS, ...readLocal<Partial<WebPrefs>>(KEY, {}) };

@@ -13,6 +13,7 @@ import { tmdbEnabled } from '../metadata/tmdb.js';
 import { getRating, setRating } from '../ratings.js';
 import { letterIndex } from '../util/letters.js';
 import { builtinRows, cached } from '../libraryRows.js';
+import { builtinExtraDetail } from '../extras.js';
 
 const SORTS: Record<string, string> = {
   title: 'i.sort_title COLLATE NOCASE',
@@ -118,7 +119,12 @@ export default async function libraryRoutes(app: FastifyInstance) {
 
   app.get<{ Params: { id: string } }>('/api/items/:id', async (req) => {
     const item = getItem(req.params.id);
-    if (!item) throw notFound();
+    if (!item) {
+      // Trailer / ekstramateriale (extras.ts) – spilleren henter elementet før avspilling
+      const extra = await builtinExtraDetail(req.params.id);
+      if (extra) return extra;
+      throw notFound();
+    }
     return detail(item, req.user.id);
   });
 

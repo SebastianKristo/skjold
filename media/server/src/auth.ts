@@ -14,6 +14,19 @@ export interface Preferences {
   autoSkipIntro: boolean;
   autoPlayNext: boolean;
   metadataLanguage: string;
+  /** Aksentfargen i klientene (docs/API.md «Fargetema»). */
+  accentTheme: AccentTheme;
+}
+
+/** Fargetemaene brukeren kan velge (Innstillinger › Skjold Web › Generelt). `gull` = Skjold-gull, standard. */
+export const ACCENT_THEMES = ['gull', 'havbla', 'nordlys', 'solnedgang', 'fiolett', 'rose', 'grafitt'] as const;
+export type AccentTheme = (typeof ACCENT_THEMES)[number];
+
+/** Sjekker verdiene i en PATCH av preferansene; kaster 400 med norsk melding for ugyldige verdier. */
+export function validatePreferences(patch: Record<string, unknown>) {
+  if ('accentTheme' in patch && !ACCENT_THEMES.includes(patch.accentTheme as AccentTheme)) {
+    throw new HttpError(400, `Ukjent fargetema – velg ett av: ${ACCENT_THEMES.join(', ')}`);
+  }
 }
 
 export const defaultPreferences: Preferences = {
@@ -25,6 +38,7 @@ export const defaultPreferences: Preferences = {
   autoSkipIntro: false,
   autoPlayNext: true,
   metadataLanguage: 'nb-NO',
+  accentTheme: 'gull',
 };
 
 export interface UserRow extends ProfileColumns {

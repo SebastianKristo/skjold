@@ -3,6 +3,7 @@ import { getToken, onUnauthorized, setToken } from '../api/client';
 import { api } from '../api/endpoints';
 import type { AuthResponse, Preferences, Quality, SystemInfo, User } from '../api/types';
 import { errorMessage } from '../utils/hooks';
+import { applyAccent } from '../utils/accent';
 
 type Status = 'loading' | 'unreachable' | 'setup' | 'login' | 'ready';
 
@@ -86,6 +87,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('skjold:system-refresh', refresh);
     return () => window.removeEventListener('skjold:system-refresh', refresh);
   }, []);
+
+  // Fargetemaet følger kontoen (preferansen accentTheme); index.html har allerede satt det fra forrige gang
+  const accent = user?.preferences.accentTheme;
+  useEffect(() => {
+    if (user) applyAccent(accent);
+  }, [user, accent]);
 
   useEffect(() => {
     if (status !== 'ready') return;

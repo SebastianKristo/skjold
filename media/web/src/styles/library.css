@@ -172,7 +172,7 @@
 }
 .lib-select.is-on {
   color: var(--accent);
-  border-color: rgba(224, 169, 62, 0.45);
+  border-color: rgba(var(--accent-rgb), 0.45);
 }
 .lib-select:focus-visible {
   border-radius: 999px;
@@ -392,8 +392,8 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .coll-tile__kind.is-server {
-  color: var(--gold-light);
-  border-color: rgba(240, 196, 106, 0.4);
+  color: var(--accent-light);
+  border-color: rgba(var(--accent-light-rgb), 0.4);
 }
 .coll-tile__kind--inline {
   position: static;

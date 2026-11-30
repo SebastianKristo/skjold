@@ -36,6 +36,8 @@ import profileHooks from './profiles/hooks.js';
 import partyRoutes from './routes/party.js';
 import collectionRoutes from './routes/collections.js';
 import livetvRoutes, { LIVETV_PUBLIC } from './routes/livetv.js';
+import extrasRoutes from './routes/extras.js';
+import themeRoutes from './routes/theme.js';
 
 const PUBLIC = [/^\/api\/health$/, /^\/api\/system\/info$/, /^\/api\/setup$/, /^\/api\/auth\/login$/, /^\/api\/hls\//, /^\/api\/images\//, /^\/api\/trickplay\//, /^\/api\/engine\/s\//, PASSWORDLESS_PUBLIC, CLOUD_PUBLIC, AVATARS_PUBLIC, ARR_PUBLIC, ARR_WEBHOOK_PUBLIC, LIVETV_PUBLIC];
 
@@ -120,6 +122,8 @@ await app.register(profileRoutes);
 await app.register(partyRoutes);
 await app.register(collectionRoutes);
 await app.register(livetvRoutes);
+await app.register(extrasRoutes);
+await app.register(themeRoutes);
 
 app.get('/api/health', async () => ({ ok: true }));
 

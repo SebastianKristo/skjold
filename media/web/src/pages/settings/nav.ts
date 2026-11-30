@@ -22,8 +22,8 @@ export const PAGES: SettingsPageDef[] = [
   { path: 'enheter', icon: 'monitor', tint: '#8E7CFF', label: 'Enheter', group: 'user', keywords: ['Del enheten med husstanden', 'Logg ut enhet', 'IP-adresse'] },
   { path: 'profiler', icon: 'users', tint: '#F472B6', label: 'Profiler', group: 'user', keywords: ['Husstand', 'Barneprofil', 'Aldersgrense', 'PIN-kode', 'Ny profil'] },
 
-  { path: 'web/generelt', icon: 'globe', tint: '#64748B', label: 'Generelt', group: 'web', keywords: ['Tidsformat', 'Husk valgt fane', 'Versjon', 'Loggnivå'] },
-  { path: 'web/avspilling', icon: 'play', tint: '#22C55E', label: 'Avspilling', group: 'web', keywords: ['Kvalitet hjemme', 'Kvalitet utenfra', 'Juster automatisk på tregt nett', 'Spill av neste episode automatisk', 'Hopp over intro automatisk', 'Lydspråk', 'Vis avspillingsstatistikk'] },
+  { path: 'web/generelt', icon: 'globe', tint: '#64748B', label: 'Generelt', group: 'web', keywords: ['Fargetema', 'Aksentfarge', 'Tidsformat', 'Husk valgt fane', 'Versjon', 'Loggnivå'] },
+  { path: 'web/avspilling', icon: 'play', tint: '#22C55E', label: 'Avspilling', group: 'web', keywords: ['Kvalitet hjemme', 'Kvalitet utenfra', 'Juster automatisk på tregt nett', 'Spill av neste episode automatisk', 'Hopp over intro automatisk', 'Lydspråk', 'Temamusikk', 'Vis avspillingsstatistikk'] },
   { path: 'web/undertekster', icon: 'subtitles', tint: '#F59E0B', label: 'Undertekster', group: 'web', keywords: ['Vis undertekster', 'Undertekstspråk', 'Størrelse', 'Bakgrunn', 'Posisjon'] },
 
   { path: 'server/generelt', icon: 'server', tint: '#64748B', label: 'Generelt', group: 'server', admin: true, keywords: ['Servernavn', 'Metadataspråk', 'Versjon', 'Se etter oppdateringer'] },
@@ -34,7 +34,7 @@ export const PAGES: SettingsPageDef[] = [
     label: 'Biblioteker',
     group: 'server',
     admin: true,
-    keywords: ['Legg til bibliotek', 'Skann alle', 'Skann biblioteker automatisk', 'Skann jevnlig', 'Papirkurv', 'Tillat sletting av media', 'Fortsett å se', 'Sett-terskel', 'Forhåndsvisninger i tidslinjen', 'Intromarkører', 'Rulletekstmarkører', 'Samlinger', 'Forsiden', 'Hopp-over-markører'],
+    keywords: ['Legg til bibliotek', 'Skann alle', 'Skann biblioteker automatisk', 'Skann jevnlig', 'Papirkurv', 'Tillat sletting av media', 'Fortsett å se', 'Sett-terskel', 'Forhåndsvisninger i tidslinjen', 'Intromarkører', 'Rulletekstmarkører', 'Samlinger', 'Forsiden', 'Hopp-over-markører', 'Temamusikk', 'Theme Songs'],
   },
   { path: 'server/intro', icon: 'film', tint: '#8B80F5', label: 'Intro og forhåndsbilder', group: 'server', admin: true, keywords: ['Hopp over intro', 'Rulletekst', 'Trickplay', 'Forhåndsbilder', 'Finn intro', 'Lag forhåndsbilder', 'Analyser'] },
   { path: 'server/fjerntilgang', icon: 'cloud', tint: '#38BDF8', label: 'Fjerntilgang', group: 'server', admin: true, keywords: ['Skjold Cloud', 'Fjerntilgang', 'Egen adresse', 'Cloudflare', 'Lokale nettverk', 'Begrens strømming utenfra'] },

@@ -311,7 +311,9 @@ async function playback(req: FastifyRequest, itemId: string) {
   };
   const userId = req.user.id;
   const d = await playableDto(userId, itemId);
-  const ms0: Dto | undefined = b.mediaSourceId ? d.MediaSources?.find((m: Dto) => m.Id === b.mediaSourceId) : d.MediaSources?.[0];
+  // Valgt utgave (docs/API.md «Flere utgaver»); en id som ikke finnes lenger (fjernet fil) gir den første
+  const wanted = b.mediaSourceId ? String(b.mediaSourceId).replace(/-/g, '').toLowerCase() : null;
+  const ms0: Dto | undefined = (wanted && d.MediaSources?.find((m: Dto) => String(m.Id).replace(/-/g, '').toLowerCase() === wanted)) || d.MediaSources?.[0];
   if (!ms0) throw notFound('Ingen mediefil');
   const forceTranscode = b.forceTranscode === true;
   let noDirect = b.noDirectPlay === true || forceTranscode;

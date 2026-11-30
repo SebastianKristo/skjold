@@ -20,12 +20,14 @@ import { pruneUsers } from './jellyfin/users.js';
 import { itemById } from './jellyfin/items.js';
 import { registerBrowse } from './jellyfin/browse.js';
 import { registerEditor } from './jellyfin/editor.js';
+import { registerExtras } from './jellyfin/extras.js';
 import { registerPlayback } from './jellyfin/playback.js';
 import { registerSubtitles } from './jellyfin/subtitles.js';
 import { registerDownloads, resumeEngineDownloads } from './jellyfin/downloads.js';
 import { registerAdmin, queueMigration } from './jellyfin/admin.js';
 import { registerPluginRoutes, OFFICIAL_REPOSITORY } from './jellyfin/plugins.js';
 import { debugItem } from './jellyfin/debug.js';
+import { registerTheme, registerThemeSongsRoutes } from './jellyfin/theme.js';
 import { hwFallback } from './jellyfin/transcode.js';
 import { startJellyfinAnalysis } from './jellyfin/analysis.js';
 import type { Dto } from './jellyfin/map.js';
@@ -200,9 +202,11 @@ export async function installEngine(app: FastifyInstance) {
   installInterceptor(app);
   registerBrowse();
   registerEditor();
+  registerExtras();
   registerSubtitles();
   registerDownloads();
   registerAdmin();
+  registerTheme();
 
   const guard = (req: FastifyRequest) => {
     requireAdmin(req);
@@ -213,6 +217,7 @@ export async function installEngine(app: FastifyInstance) {
   await app.register(async (r) => {
     registerPlayback(r);
     registerPluginRoutes(r, guard);
+    registerThemeSongsRoutes(r, guard);
 
     r.get('/api/engine/status', async (req) => {
       requireAdmin(req);

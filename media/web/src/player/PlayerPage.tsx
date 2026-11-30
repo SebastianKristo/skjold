@@ -13,6 +13,7 @@ import { SubtitleSearchPanel, SubtitleUploadForm } from '../components/SubtitleT
 import { clamp, episodeCode, formatClock, subtitleLabel } from '../utils/format';
 import { errorMessage, useInterval } from '../utils/hooks';
 import { airplaySupported, castControls, castItem, castTime, chromecastSupported, endCastSession, isCasting, useCast } from './cast';
+import { versionFor } from '../utils/versions';
 import { buildDeviceProfile, isCellular, preferNativeHls, preferredQuality } from './deviceProfile';
 import { NextEpisodeCard } from './NextEpisodeCard';
 import { clientLog, getWebPrefs, setWebPrefs, STEP_DOWN, useWebPrefs } from '../utils/webPrefs';
@@ -210,7 +211,8 @@ function Player({ session }: { session: PlayerSession }) {
         lastPosRef.current = start;
         const sub = session.sub;
         // ?sub=off → explicitly no subtitles; ?sub=<id> → that track; absent → server picks from preferences.
-        void startStream({ startPosition: start, quality, subtitleId: sub === 'off' ? null : sub ?? undefined });
+        // «Versjon» valgt på detaljsiden (utils/versions.ts) – bare når kilden finnes ennå
+        void startStream({ startPosition: start, quality, subtitleId: sub === 'off' ? null : sub ?? undefined, mediaSourceId: versionFor(it.id, it.mediaSources) });
       })
       .catch((e) => !cancelled && (setError(errorMessage(e)), setLoadingStream(false)));
     return () => {
