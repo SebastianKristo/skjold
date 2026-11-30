@@ -514,6 +514,7 @@ struct PhoneHeaderActions: View {
             if model.profilesEnabled {
                 Button { model.showProfilePicker = true } label: { Label("Bytt profil", systemImage: "person.2.circle") }
             }
+            Button { PartySession.shared.show() } label: { Label("Se sammen", systemImage: "person.2") }
             Button { sheet = .downloads } label: { Label("Nedlastinger", systemImage: "arrow.down.circle") }
             Button { sheet = .settings } label: { Label("Innstillinger", systemImage: "gearshape") }
         } label: {
