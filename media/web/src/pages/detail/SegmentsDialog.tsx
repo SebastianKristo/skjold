@@ -13,6 +13,7 @@ export const SEGMENT_LABEL: Record<SegmentType, string> = {
   recap: 'Sammendrag',
   credits: 'Rulletekst',
   preview: 'Forhåndsvisning',
+  commercial: 'Reklame',
 };
 const SOURCE_LABEL = { detected: 'Oppdaget', manual: 'Manuell', chapter: 'Kapittel' } as const;
 

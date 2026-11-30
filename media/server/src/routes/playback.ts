@@ -299,7 +299,7 @@ export default async function playbackRoutes(app: FastifyInstance) {
     const item = getItem(req.params.id);
     if (!item) throw notFound();
     const segs = (req.body?.segments ?? []).filter(
-      (s) => ['intro', 'recap', 'credits', 'preview'].includes(s.type) && Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start,
+      (s) => ['intro', 'recap', 'credits', 'preview', 'commercial'].includes(s.type) && Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start,
     );
     if (!Array.isArray(req.body?.segments)) throw badRequest('segments mangler');
     tx(() => {

@@ -9,6 +9,8 @@
   --accent-soft: rgba(var(--accent-base-rgb), 0.18);
   --zone-intro: 139, 128, 245;
   --zone-credits: 240, 110, 136;
+  /* Reklamepauser: blågrønn – skiller seg fra intro (fiolett), rulletekst (rosa) og avspilt (gull); 5,5:1 mot sporet */
+  --zone-ad: 72, 199, 176;
   --pbar-h: 90px;
   --surface: rgba(28, 28, 32, 0.66);
   --surface-strong: rgba(30, 30, 36, 0.92);
@@ -345,6 +347,9 @@
 .scrub__segment--credits {
   --c: var(--zone-credits);
 }
+.scrub__segment--ad {
+  --c: var(--zone-ad);
+}
 .scrub__thumb {
   position: absolute;
   bottom: -3px;
@@ -402,6 +407,9 @@
 }
 .scrub__zone--credits {
   --c: var(--zone-credits);
+}
+.scrub__zone--ad {
+  --c: var(--zone-ad);
 }
 
 /* Avspillingsinnstillinger: full-width panel sliding up above the bar */
@@ -815,4 +823,125 @@
   display: inline-block;
   min-width: 96px;
   color: rgba(255, 255, 255, 0.55);
+}
+
+/* «Hopp over reklame»: samme kapsel, med fargen fra tidslinjen */
+.skip-pill--ad::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(var(--zone-ad));
+}
+
+/* «Hoppet over intro · Angre» */
+.player__notice--undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 18px;
+}
+.player__notice-dot {
+  color: var(--label-3);
+}
+.player__undo {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.player__undo:hover {
+  background: var(--fill-hover);
+}
+
+/* «Ser du fortsatt på?» og «Ferdig»: rolig kort over et dempet bilde */
+.still {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: var(--s4);
+  background: rgba(0, 0, 0, 0.72);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  backdrop-filter: blur(18px) saturate(1.1);
+  animation: m-fade-in 600ms var(--ease-standard);
+}
+.still__card {
+  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s3);
+  text-align: center;
+}
+.still__label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+.still__label--more {
+  margin-top: var(--s5);
+  color: var(--label-2);
+}
+.still__title {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.still__text {
+  margin: 0;
+  color: var(--label-2);
+  font-size: 16px;
+}
+.still__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s3);
+  margin-top: var(--s3);
+}
+.still__actions .btn {
+  min-width: 150px;
+}
+.still__row {
+  display: flex;
+  justify-content: center;
+  gap: var(--s3);
+  width: 100%;
+}
+.still__poster {
+  width: calc((100% - 3 * var(--s3)) / 4);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--label-2);
+  border-radius: 12px;
+}
+.still__poster .img {
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.still__poster span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.still__poster:hover span {
+  color: #fff;
+}
+@media (max-width: 520px) {
+  .still__row {
+    flex-wrap: wrap;
+  }
+  .still__poster {
+    width: calc((100% - var(--s3)) / 2);
+  }
 }

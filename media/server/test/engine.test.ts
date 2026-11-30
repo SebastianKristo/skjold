@@ -127,9 +127,10 @@ test('badges / container helpers', () => {
   assert.equal(containerOf('mkv'), 'mkv');
 });
 
-test('media segments map Outro → credits and skip unknown types', () => {
+test('media segments map Outro → credits, Commercial → commercial and skip unknown types', () => {
   assert.deepEqual(segment({ Id: 'a', Type: 'Outro', StartTicks: 10_000_000, EndTicks: 20_000_000 }), { id: 'a', type: 'credits', start: 1, end: 2, source: 'detected' });
-  assert.equal(segment({ Id: 'b', Type: 'Commercial', StartTicks: 0, EndTicks: 1 }), null);
+  assert.deepEqual(segment({ Id: 'b', Type: 'Commercial', StartTicks: 0, EndTicks: 30_000_000 }), { id: 'b', type: 'commercial', start: 0, end: 3, source: 'detected' });
+  assert.equal(segment({ Id: 'c', Type: 'Unknown', StartTicks: 0, EndTicks: 1 }), null);
 });
 
 test('identify accepts pasted TMDB / IMDb links', () => {
