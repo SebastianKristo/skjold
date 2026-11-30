@@ -361,6 +361,19 @@ export function segment(s: Dto) {
   return { id: String(s.Id), type, start: seconds(s.StartTicks), end: seconds(s.EndTicks), source: 'detected' as const };
 }
 
+/** Et segment som faktisk kan hoppes over: starter ved 0 eller senere og varer minst ett sekund. */
+const usable = (s: { start: number; end: number }) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.start >= 0 && s.end - s.start >= 1;
+
+/**
+ * Jellyfins segmenter først, Skjolds egne fyller inn typene Jellyfin ikke har (ren – testet). Tomme eller ugyldige
+ * segmenter fra Jellyfin (f.eks. 0–0 s) teller ikke: før skjulte de Skjolds intro, og «Hopp over intro» kom aldri.
+ */
+export function mergeSegments<T extends { type: string; start: number; end: number }, U extends { type: string; start: number; end: number }>(fromJf: T[], own: U[]): (T | U)[] {
+  const jfOk = fromJf.filter(usable);
+  const have = new Set(jfOk.map((s) => s.type));
+  return [...jfOk, ...own.filter((s) => usable(s) && !have.has(s.type))].sort((a, b) => a.start - b.start);
+}
+
 /** Jellyfin MetadataField ↔ Skjold PATCH field */
 export const LOCK_FIELDS: Record<string, string> = {
   title: 'Name', overview: 'Overview', genres: 'Genres', officialRating: 'OfficialRating', studios: 'Studios', tags: 'Tags',
