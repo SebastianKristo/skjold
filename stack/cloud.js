@@ -9,6 +9,7 @@ const KIND = 'skjold-stack';
 const CLOUD_URL = 'https://hjem.skjold-lab.com';
 const trim = u => String(u || '').replace(/\/+$/, '');
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
+const CALLBACK = '/api/auth/skjold/callback';
 const KEY_RE = /^skk_[A-Za-z0-9_-]{8,200}$/;
 
 // Tilfeldig id på 32 tegn [A-Za-z0-9]. Lages én gang og lagres varig.
@@ -128,10 +129,13 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     for (const u of [own, host && 'http://' + host + ':' + port]) if (u && /^https?:\/\//.test(u) && !out.includes(trim(u))) out.push(trim(u));
     return out;
   };
-  // Stack har ingen innlogging, så Skjold-adressen (tunnel ut på nett) er AV som standard. Slå den på med
-  // SKJOLD_CLOUD_REMOTE=på bare hvis adressen er beskyttet på annen måte (f.eks. Cloudflare Access).
-  const remoteReq = () => (/^(1|på|pa|ja|true|on)$/i.test(env.SKJOLD_CLOUD_REMOTE || '')
-    ? { name: String(env.SKJOLD_CLOUD_REMOTE_NAME || 'stack').toLowerCase() } : { enabled: false });
+  // Skjold-adressen (tunnel ut på nett) er på som standard. Alt som kommer via den, krever «Logg inn med Skjold»
+  // (skjold-login.js), og bare eieren og dem eieren har delt Stack med, slipper inn. SKJOLD_CLOUD_REMOTE=av slår den av.
+  const remoteReq = () => (/^(0|av|nei|false|off)$/i.test(env.SKJOLD_CLOUD_REMOTE || '')
+    ? { enabled: false } : { name: String(env.SKJOLD_CLOUD_REMOTE_NAME || 'stack').toLowerCase() });
+  // Skjold Cloud lager innloggingsappen bare når serveren oppgir en redirect-URI, og legger selv til den for
+  // Skjold-adressen (https://<navn>.skjold-lab.com/api/auth/skjold/callback).
+  const redirects = () => [ ...(publicUrl() ? [publicUrl() + CALLBACK] : []), (localUrls()[0] || 'http://127.0.0.1:' + port) + CALLBACK ];
   const name = () => String(env.SKJOLD_CLOUD_NAME || 'Skjold Stack').slice(0, 60);
 
   async function call(method, p, body, headers = {}) {
@@ -169,7 +173,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
       state = 'kobler';
       const res = await call('POST', '/api/cloud/pair/auto', {
         kind: KIND, name: name(), version, port, upstream: '127.0.0.1',
-        urls: { remote: '', local: localUrls() }, redirect_uris: [], instance_id: st.instance_id, remote: remoteReq()
+        urls: { remote: '', local: localUrls() }, redirect_uris: redirects(), instance_id: st.instance_id, remote: remoteReq()
       }, { authorization: 'Bearer ' + k });
       const d = res.data || {};
       if (res.status === 200 && d.server_id && d.server_secret) {
@@ -218,7 +222,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
   async function report() {
     if (!connected()) return { ok: false };
     const res = await call('PUT', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id),
-      { name: name(), version, port, upstream: '127.0.0.1', urls: { remote: publicUrl(), local: localUrls() }, redirect_uris: [] }, basic());
+      { name: name(), version, port, upstream: '127.0.0.1', urls: { remote: publicUrl(), local: localUrls() }, redirect_uris: redirects() }, basic());
     if (res.status === 401) log('Skjold Cloud kjenner ikke igjen denne serveren lenger. Trykk «Koble fra» og koble til på nytt.');
     return { ok: res.status === 200, status: res.status };
   }
@@ -238,9 +242,22 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
 
   return {
     status, pair, report, publicUrl, connected,
+    serverId: () => (connected() ? st.pairing.server_id : ''),
+    oidc: () => (connected() && st.pairing.oidc && st.pairing.oidc.client_id && st.pairing.oidc.client_secret ? st.pairing.oidc : null),
+    // Eieren og dem eieren har delt Stack med i Skjold Cloud.
+    async members() {
+      if (!connected()) return [];
+      const res = await call('GET', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id) + '/members', undefined, basic());
+      if (res.status !== 200) throw new Error('HTTP ' + res.status);
+      return Array.isArray(res.data) ? res.data : Array.isArray(res.data.members) ? res.data.members : [];
+    },
     instanceId: () => st.instance_id,
     // Ved oppstart: koblet → start tunnelen og meld fra om adressene. Ellers koble til hvis nøkkelen finnes.
     start() {
+      // Koblet før Stack fikk «Logg inn med Skjold» (ingen innloggingsapp, eller adressen av): koble til på nytt
+      // med nøkkelen, så adressen og innloggingen kommer på plass. Samme instans, så det blir samme server i Cloud.
+      const mangler = connected() && key() && !st.login_repair && (!st.pairing.oidc || (!remoteOn() && remoteReq().enabled !== false));
+      if (mangler) { st.login_repair = Date.now(); save(); return pair({ force: true }) }
       if (connected()) { syncTunnel(); report().catch(() => {}); return Promise.resolve(status()) }
       if (st.paused) return Promise.resolve(status());
       return pair();

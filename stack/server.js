@@ -23,6 +23,8 @@ const {createCloud,createTunnel,createRoutes,cloudTile}=require('./cloud');
 const cloudLog=m=>console.log('[Skjold Cloud] '+m);
 const cloud=createCloud({dataDir:DATA,version:process.env.STACK_VERSION||'',port:PORT,log:cloudLog,tunnel:createTunnel({log:cloudLog}),localHost:()=>sec('DOCKER_HOST_IP')});
 const cloudApi=createRoutes(cloud);
+// «Logg inn med Skjold» for alt som kommer via Skjold-adressen (tunnelen). Hjemmenettet er åpent som før.
+const login=require('./skjold-login').createLogin({dataDir:DATA,cloud,log:cloudLog});
 // ── Forhåndslasting ──────────────────────────────────────────────────────────
 // Alle GET-kall via proxyen og alle status-pinger huskes (uten secrets, med ${NAVN})
 // og hentes på nytt i bakgrunnen. Nettleseren får alltid siste svar umiddelbart.
@@ -382,6 +384,7 @@ async function discover(res,force,reqHost){
 http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://x'),p=url.pathname;
   try{
+    if(await login(req,res,url))return;
     if(p==='/api/kv'&&req.method==='GET')return json(res,200,{...kv,[SEC_KEY]:JSON.stringify(masked())});
     if(p.startsWith('/api/kv/')){
       const k=decodeURIComponent(p.slice(8));
