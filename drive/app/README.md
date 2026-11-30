@@ -44,14 +44,14 @@ FALSK_TOM=1 node scripts/falsk-server.mjs    # tom server: viser førstegangsopp
 
 ## Ikonene
 
-`npm run icons` (`scripts/ikoner.mjs`) lager `assets/icon.png`, `adaptive-icon.png` (Android), `splash-icon.png` og
-`favicon.png` fra logoen i `drive/merke/`:
+`npm run icons` (`scripts/ikoner.mjs`) kjører `drive/merke/lag-merke.mjs`, som lager ikonene i `assets/` fra logoen
+(tre mapper i vifte, tegnet i Chromium med Playwright):
 
-- `skjold-drive-app-ikon.png` (uten runde hjørner) → app-ikonet og forgrunnen i det adaptive Android-ikonet
-- `skjold-drive-1024.png` (med runde hjørner) → splash
-- `skjold-drive-ikon.svg` → favicon
-
-`DriveMark` i `src/components/Brand.tsx` er den samme tegningen som `skjold-drive-ikon.svg`.
+- `icon.png` (uten runde hjørner) → app-ikonet
+- `adaptive-icon.png` (bare motivet) og `adaptive-bakgrunn.png` (bare bakgrunnen) → det adaptive Android-ikonet
+- `splash-icon.png` (med runde hjørner) → splash
+- `favicon.png` → web-eksporten
+- `merke.png` → `DriveMark` i `src/components/Brand.tsx`
 
 ## Hva appen kan
 

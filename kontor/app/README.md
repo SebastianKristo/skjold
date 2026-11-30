@@ -35,7 +35,8 @@ npm test                  # vitest: filtyper, MIME, «Ny»-malene, filer fra and
 npx tsc --noEmit
 KONTOR_APP=regneark npx expo config --type public   # se navn, bundle-ID og dokumenttyper for en app
 npx expo export -p web --output-dir dist
-npm run icons             # ikonene fra kontor/merke/ (alle fire; «npm run icons -- dokument» for én)
+npm run icons             # ikonene til Dokument, Regneark og Presentasjon fra kontor/merke/ («npm run icons -- dokument» for én)
+node ../merke/lag-merke.mjs   # Skjold Kontor (assets/, også merke.png i appen; trenger Playwright)
 ```
 
 Uten `KONTOR_APP` brukes appen i `.kontor-app` (skrevet av `scripts/xcode.sh`, ikke i git), ellers Skjold Kontor.
@@ -148,7 +149,7 @@ merknad øverst.
 | `tests/` | vitest |
 | `src/logikk/variant.ts` | De fire appene: navn, bundle-ID, skjema, programmer, farge og ikoner |
 | `store/` | Tekstene til App Store (norsk og engelsk): `dokument.md`, `regneark.md`, `presentasjon.md` (og `app-store.md` for den samlede) |
-| `scripts/ikoner.mjs` | Ikonene fra `kontor/merke/skjold-<app>-ikon.svg` |
+| `scripts/ikoner.mjs` | Ikonene til Dokument, Regneark og Presentasjon fra `kontor/merke/skjold-<app>-ikon.svg` (Skjold Kontor lages av `kontor/merke/lag-merke.mjs`) |
 | `scripts/xcode.sh` | Lager iOS-prosjektet for én app og åpner Xcode |
 
 ## Bygg
