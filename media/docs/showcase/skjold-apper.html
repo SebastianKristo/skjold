@@ -83,6 +83,9 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 /* ---------- App (inside devices) ---------- */
 .app { position: absolute; inset: 0; color: var(--a-fg); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--body); background: var(--a-bg); overflow: hidden; }
 .app.android { font-family: "Roboto", var(--body); }
+/* Web and Mac (owner's choice 30.11.2026): lighter charcoal canvas and the system font; Sora only in the logo */
+.app.os-web, .app.os-mac { --a-bg: #1f1f1f; background: #1f1f1f; }
+.app.os-web .adm .ah h1, .app.os-web .adm .st b, .app.os-mac .adm .ah h1 { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif; font-weight: 700; }
 .app .scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
 .app .scroll::-webkit-scrollbar { display: none; }
 .glass { background: var(--a-surface); backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6); }
@@ -1588,7 +1591,7 @@ function frame(d) {
   const sb = d.frame.startsWith('phone') && st.screen !== 'player'
     ? `<div class="statusbar ${d.os === 'android' ? 'android' : ''}"><span>19:41</span><span class="icons"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="14" width="4" height="6" rx="1"/><rect x="8" y="10" width="4" height="10" rx="1"/><rect x="14" y="6" width="4" height="14" rx="1"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/></svg><svg viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="6" width="22" height="12" rx="3.5"/><rect x="3.5" y="8" width="16" height="8" rx="2" fill="currentColor" stroke="none"/><path d="M25.5 10v4"/></svg></span></div>` : '';
   const fade = d.frame.startsWith('phone') && !['player', 'connect', 'login'].includes(st.screen) ? '<div class="edgefade"></div>' : '';
-  const app = `<div class="app ${isPh(d) ? 'iph' : ''} ${isPad(d) ? 'ipad' : ''} ${d.os === 'android' ? 'android' : ''} ${isLG(d) ? 'lg ' + d.os : ''} ${d.tv ? 'tv-focus' : ''}" style="font-size:${d.fs}px">${screenView(d)}${['player', 'connect', 'login', 'admin', 'cloud', 'profiles'].includes(st.screen) ? '' : navFor(d)}${fade}${sb}</div>`;
+  const app = `<div class="app os-${d.os} ${isPh(d) ? 'iph' : ''} ${isPad(d) ? 'ipad' : ''} ${d.os === 'android' ? 'android' : ''} ${isLG(d) ? 'lg ' + d.os : ''} ${d.tv ? 'tv-focus' : ''}" style="font-size:${d.fs}px">${screenView(d)}${['player', 'connect', 'login', 'admin', 'cloud', 'profiles'].includes(st.screen) ? '' : navFor(d)}${fade}${sb}</div>`;
   if (d.frame.startsWith('window')) {
     const bar = d.frame.includes('web')
       ? `<div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="url">skjold.local:7979</span></div>`
