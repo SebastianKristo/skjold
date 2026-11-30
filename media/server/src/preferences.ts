@@ -14,6 +14,18 @@ export const STILL_WATCHING_CHOICES = [0, 2, 3, 4, 5] as const;
 /** «Spol tilbake når du fortsetter»: sekunder (0 = av). */
 export const RESUME_REWIND_CHOICES = [0, 5, 10, 15, 30] as const;
 
+/** Fargetemaene brukeren kan velge (Innstillinger › Skjold Web › Generelt). `gull` = Skjold-gull, standard. */
+export const ACCENT_THEMES = ['gull', 'havbla', 'nordlys', 'solnedgang', 'fiolett', 'rose', 'grafitt'] as const;
+export type AccentTheme = (typeof ACCENT_THEMES)[number];
+const isAccent = (v: unknown): v is AccentTheme => typeof v === 'string' && (ACCENT_THEMES as readonly string[]).includes(v);
+
+/** Sjekker fargetemaet i en PATCH; kaster 400 med norsk melding for ukjente verdier (brukes også av patchPreferences). */
+export function validatePreferences(patch: Record<string, unknown>) {
+  if ('accentTheme' in patch && !isAccent(patch.accentTheme)) {
+    throw badRequest(`Ukjent fargetema – velg ett av: ${ACCENT_THEMES.join(', ')}`);
+  }
+}
+
 export interface Preferences {
   subtitleLanguage: string | null;
   subtitleMode: 'off' | 'auto' | 'always' | 'forcedOnly';
@@ -30,6 +42,8 @@ export interface Preferences {
   skipCommercials: SkipMode;
   stillWatchingAfter: number;
   resumeRewind: number;
+  /** Aksentfargen i klientene (docs/API.md «Fargetema»). */
+  accentTheme: AccentTheme;
 }
 
 export const defaultPreferences: Preferences = {
@@ -47,6 +61,7 @@ export const defaultPreferences: Preferences = {
   skipCommercials: 'ask',
   stillWatchingAfter: 3,
   resumeRewind: 5,
+  accentTheme: 'gull',
 };
 
 const SKIP_KEYS = ['skipIntro', 'skipRecap', 'skipCredits', 'skipCommercials'] as const;
@@ -67,6 +82,7 @@ export function readPreferences(stored: Record<string, unknown> | null | undefin
   p.skipCommercials = isSkipMode(raw.skipCommercials) ? raw.skipCommercials : defaultPreferences.skipCommercials;
   p.stillWatchingAfter = isChoice(raw.stillWatchingAfter, STILL_WATCHING_CHOICES) ? raw.stillWatchingAfter : defaultPreferences.stillWatchingAfter;
   p.resumeRewind = isChoice(raw.resumeRewind, RESUME_REWIND_CHOICES) ? raw.resumeRewind : defaultPreferences.resumeRewind;
+  p.accentTheme = isAccent(raw.accentTheme) ? raw.accentTheme : defaultPreferences.accentTheme;
   p.autoSkipIntro = p.skipIntro === 'auto';
   return p;
 }
@@ -79,6 +95,7 @@ export function readPreferences(stored: Record<string, unknown> | null | undefin
 export function patchPreferences(stored: Record<string, unknown> | null | undefined, body: Record<string, unknown> | null | undefined): Preferences {
   const next: Record<string, unknown> = { ...readPreferences(stored) };
   const b = body && typeof body === 'object' ? body : {};
+  validatePreferences(b);
   for (const [k, v] of Object.entries(b)) if (k in defaultPreferences && k !== 'autoSkipIntro') next[k] = v;
   for (const k of SKIP_KEYS) {
     if (k in b && !isSkipMode(b[k])) throw badRequest(`Ugyldig verdi for ${k} – bruk «ask», «auto» eller «off»`);

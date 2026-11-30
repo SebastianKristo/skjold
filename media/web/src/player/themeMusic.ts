@@ -286,7 +286,8 @@ export function playThemeNow() {
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') stopTheme();
-  });
+  });  // The trailer button (pages/detail/Extras.tsx) asks the theme to fade out before a trailer starts
+  window.addEventListener('skjold:theme-pause', () => stopTheme());
 }
 
 export function useThemeSnapshot(): ThemeSnapshot {

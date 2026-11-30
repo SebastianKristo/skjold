@@ -5,7 +5,7 @@ import { mergeShowCredits } from '../../items.js';
 import { jf, type Query } from './client.js';
 import { jfUser } from './users.js';
 import {
-  DETAIL_FIELDS, LIST_FIELDS, LOCK_FROM_JF, credits, mediaSource, segment, statusOf, summary, type Dto, type Summary,
+  DETAIL_FIELDS, LIST_FIELDS, LOCK_FROM_JF, credits, mediaSources, segment, statusOf, summary, type Dto, type Summary,
 } from './map.js';
 import './store.js';
 
@@ -57,10 +57,13 @@ export function forgetItem(id: string) {
   for (const k of itemCache.keys()) if (k.includes(`:${id}:`)) itemCache.delete(k);
 }
 
-/** Item that is a movie or episode (playable). */
+/** Trailere og ekstramateriale er egne elementer i Jellyfin (Type Trailer / Video med ExtraType) – de spilles som filmer. */
+export const isExtraDto = (d: Dto) => d.Type === 'Trailer' || (!!d.ExtraType && d.ExtraType !== 'Unknown') || d.Type === 'Video';
+
+/** Item that is a movie, episode or an extra (playable). */
 export async function playableDto(userId: string, id: string) {
   const d = await getDto(userId, id);
-  if (d.Type !== 'Movie' && d.Type !== 'Episode') throw new HttpError(404, 'Ikke funnet');
+  if (d.Type !== 'Movie' && d.Type !== 'Episode' && !isExtraDto(d)) throw new HttpError(404, 'Ikke funnet');
   return d;
 }
 
@@ -290,7 +293,7 @@ export async function detail(userId: string, d: Dto) {
     // Series regulars first, then the episode's guest stars (People Type GuestStar); creators stay on episodes
     if (series) ({ cast, crew } = mergeShowCredits({ cast, crew }, credits(series.People)));
   }
-  const playable = d.Type === 'Movie' || d.Type === 'Episode';
+  const playable = d.Type === 'Movie' || d.Type === 'Episode' || isExtraDto(d);
   const locks = new Set<string>((d.LockedFields ?? []).map((f: string) => LOCK_FROM_JF[f]).filter(Boolean));
   for (const r of all<{ field: string }>('SELECT field FROM jf_locks WHERE item_id = ?', d.Id)) locks.add(r.field);
   const p = d.ProviderIds ?? {};
@@ -308,7 +311,7 @@ export async function detail(userId: string, d: Dto) {
     externalIds: { tmdb: num(p.Tmdb), imdb: p.Imdb ?? null, tvdb: num(p.Tvdb) },
     cast,
     crew,
-    mediaSources: playable ? (d.MediaSources ?? []).map((ms: Dto) => mediaSource(d.Id, ms)) : [],
+    mediaSources: playable ? mediaSources(d.Id, d.Name, d.MediaSources) : [],
     seasons,
     nextUp,
     segments: playable ? await segmentsFor(d.Id).catch(() => []) : [],

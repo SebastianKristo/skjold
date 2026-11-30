@@ -8,6 +8,7 @@ import { defaultPreferences, readPreferences, type Preferences } from './prefere
 
 // Innstillingene (og flyttingen av den gamle «Hopp over intro automatisk») ligger i preferences.ts.
 export { defaultPreferences, type Preferences } from './preferences.js';
+export { ACCENT_THEMES, validatePreferences, type AccentTheme } from './preferences.js';
 
 export interface UserRow extends ProfileColumns {
   id: string;

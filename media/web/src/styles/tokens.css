@@ -54,11 +54,20 @@
   --label: #ffffff;
   --label-2: rgba(235, 235, 245, 0.62);
   --label-3: rgba(235, 235, 245, 0.38);
-  /* Skjold gold, a touch brighter than --gold for small UI text on near-black */
-  --accent: #e0a93e;
-  --accent-hover: var(--gold-light);
+  /* Aksentfargen – brukerens fargetema (Innstillinger › Skjold Web › Generelt, utils/accent.ts). Standard er
+     Skjold-gull. Alt i grensesnittet som skal følge temaet bruker disse; merkevaren (logoen, Skjold Cloud-ringen,
+     innlogging) bruker --gold / --gold-light og er alltid gull.
+     --accent-base: mørk-trygg grunnfarge (≥ 4,5:1 mot --bg-elevated), --accent: litt lysere for liten tekst,
+     --accent-light: lys variant (spilleren, hover), --accent-contrast: tekst oppå aksenten. */
+  --accent-base-rgb: 217, 164, 65;
+  --accent-rgb: 224, 169, 62;
+  --accent-light-rgb: 240, 196, 106;
   --accent-contrast: #1a1204;
-  --accent-soft: rgba(224, 169, 62, 0.16);
+  --accent-base: rgb(var(--accent-base-rgb));
+  --accent: rgb(var(--accent-rgb));
+  --accent-light: rgb(var(--accent-light-rgb));
+  --accent-hover: var(--accent-light);
+  --accent-soft: rgba(var(--accent-rgb), 0.16);
   --success: #32d74b;
   --danger: #ff453a;
   --placeholder: #202022;
@@ -109,6 +118,45 @@
   --dur-3: 320ms; /* sideskift, innganger */
   --dur-4: 480ms; /* bilder som tones inn, store flater */
   --stagger: 35ms;
+}
+
+/* Fargetemaene (samme id-er som preferansen accentTheme, docs/API.md «Fargetema»). Kontrast sjekket mot
+   --bg (#1f1f1f) og --bg-elevated (#2a2a2a): grunnfargen ≥ 4,5:1, aksenten ≥ 5:1, teksten oppå aksenten ≥ 6:1. */
+:root[data-accent='havbla'] {
+  --accent-base-rgb: 61, 159, 230; /* #3d9fe6 */
+  --accent-rgb: 85, 176, 242; /* #55b0f2 */
+  --accent-light-rgb: 156, 210, 255; /* #9cd2ff */
+  --accent-contrast: #04121f;
+}
+:root[data-accent='nordlys'] {
+  --accent-base-rgb: 47, 180, 122; /* #2fb47a */
+  --accent-rgb: 63, 207, 142; /* #3fcf8e */
+  --accent-light-rgb: 126, 232, 181; /* #7ee8b5 */
+  --accent-contrast: #04160d;
+}
+:root[data-accent='solnedgang'] {
+  --accent-base-rgb: 238, 111, 72; /* #ee6f48 */
+  --accent-rgb: 244, 123, 87; /* #f47b57 */
+  --accent-light-rgb: 255, 164, 134; /* #ffa486 */
+  --accent-contrast: #1f0904;
+}
+:root[data-accent='fiolett'] {
+  --accent-base-rgb: 160, 132, 247; /* #a084f7 */
+  --accent-rgb: 173, 143, 255; /* #ad8fff */
+  --accent-light-rgb: 207, 189, 255; /* #cfbdff */
+  --accent-contrast: #120a24;
+}
+:root[data-accent='rose'] {
+  --accent-base-rgb: 229, 112, 159; /* #e5709f */
+  --accent-rgb: 244, 131, 176; /* #f483b0 */
+  --accent-light-rgb: 255, 182, 208; /* #ffb6d0 */
+  --accent-contrast: #24080f;
+}
+:root[data-accent='grafitt'] {
+  --accent-base-rgb: 169, 173, 180; /* #a9adb4 */
+  --accent-rgb: 201, 204, 209; /* #c9ccd1 */
+  --accent-light-rgb: 230, 232, 235; /* #e6e8eb */
+  --accent-contrast: #111214;
 }
 
 @media (max-width: 1099px) {

@@ -20,6 +20,7 @@ import { pruneUsers } from './jellyfin/users.js';
 import { itemById } from './jellyfin/items.js';
 import { registerBrowse } from './jellyfin/browse.js';
 import { registerEditor } from './jellyfin/editor.js';
+import { registerExtras } from './jellyfin/extras.js';
 import { registerPlayback } from './jellyfin/playback.js';
 import { registerSubtitles } from './jellyfin/subtitles.js';
 import { registerDownloads, resumeEngineDownloads } from './jellyfin/downloads.js';
@@ -201,6 +202,7 @@ export async function installEngine(app: FastifyInstance) {
   installInterceptor(app);
   registerBrowse();
   registerEditor();
+  registerExtras();
   registerSubtitles();
   registerDownloads();
   registerAdmin();
