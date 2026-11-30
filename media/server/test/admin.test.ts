@@ -15,7 +15,7 @@ const { capQuality } = await import('../src/admin/hooks.js');
 const { throttleDecision, createSession, ensureSegment, throttle, destroySession, SEGMENT_LENGTH } = await import('../src/playback/hls.js');
 const { getSettings, updateSettings } = await import('../src/settings.js');
 const { mediaDefaults, HOME_SECTIONS } = await import('../src/admin/mediaSettings.js');
-const { encodingPatch, triggersFor, systemConfigPatch, libraryOptionsPatch } = await import('../src/engine/jellyfin/settingsSync.js');
+const { encodingPatch, triggersFor, systemConfigPatch, libraryOptionsPatch, trickplayPatch } = await import('../src/engine/jellyfin/settingsSync.js');
 const { libraryOptions } = await import('../src/engine/jellyfin/admin.js');
 const { decideMissing } = await import('../src/admin/libraryAuto.js');
 const { isRemoteRequest } = await import('../src/routes/auth.js');
@@ -312,4 +312,18 @@ test('throttling: encoder is paused when far ahead and resumed on request', { sk
   } finally {
     destroySession(s.id);
   }
+});
+
+test('trickplayPatch: key frames only, hardware when on, a few threads, low priority', () => {
+  const base = { hwAccel: 'none', hwEncoding: true, transcodeThreads: 0 } as any;
+  const p = trickplayPatch(base);
+  assert.equal(p.EnableKeyFrameOnlyExtraction, true);
+  assert.equal(p.EnableHwAcceleration, false);
+  assert.equal(p.ProcessThreads, 2);
+  assert.equal(p.ProcessPriority, 'BelowNormal');
+  const hw = trickplayPatch({ ...base, hwAccel: 'vaapi', transcodeThreads: 12 });
+  assert.equal(hw.EnableHwAcceleration, true);
+  assert.equal(hw.EnableHwEncoding, true);
+  assert.equal(hw.ProcessThreads, 4);
+  assert.equal(trickplayPatch({ ...base, hwAccel: 'vaapi' }, true).EnableHwAcceleration, false);
 });

@@ -20,6 +20,7 @@ import path from 'node:path';
 import { getSettings, onSettingsChange, type Settings } from '../../settings.js';
 import { engineActive, engineState } from '../state.js';
 import { jf } from './client.js';
+import { sleep } from '../../util/misc.js';
 import { recordAlert } from '../../admin/alerts.js';
 import { x264For } from '../../admin/mediaSettings.js';
 import { checkHwAtStart, hwFallback, startHwFallbackWatch } from './transcode.js';
@@ -50,6 +51,23 @@ export function systemConfigPatch(s: Settings): Dto {
     LibraryMonitorDelay: s.libraryMonitorDelaySec,
     PreferredMetadataLanguage: (lang || 'nb').toLowerCase(),
     MetadataCountryCode: (country || 'NO').toUpperCase(),
+  };
+}
+
+/**
+ * Jellyfins TrickplayOptions (ren – testet). Uten dem gjelder Jellyfins standard: én tråd, ingen maskinvare og hele
+ * filen dekodes for hvert bilde – en 4K-film kunne ta timer, og jobben sto på «0 %». Nå: bare nøkkelbilder
+ * (mye raskere, nesten like presist for små tidslinjebilder), maskinvare når den er på, to tråder og lav prioritet.
+ */
+export function trickplayPatch(s: Settings, hwFailed = false): Dto {
+  const hw = hwFailed ? 'none' : s.hwAccel;
+  return {
+    EnableKeyFrameOnlyExtraction: true,
+    EnableHwAcceleration: hw !== 'none',
+    EnableHwEncoding: hw !== 'none' && s.hwEncoding,
+    ProcessThreads: s.transcodeThreads > 0 ? Math.min(4, Math.max(1, Math.floor(s.transcodeThreads / 2))) : 2,
+    ProcessPriority: 'BelowNormal',
+    ScanBehavior: 'NonBlocking',
   };
 }
 
@@ -132,7 +150,20 @@ async function syncNow(): Promise<SyncResult> {
 
   await step('System/Configuration', async () => {
     const sys = await jf<Dto>('GET', '/System/Configuration');
-    await jf('POST', '/System/Configuration', { body: { ...sys, ...systemConfigPatch(s) } });
+    const before = sys.TrickplayOptions ?? {};
+    const trickplay = { ...before, ...trickplayPatch(s, hwFallback.active) };
+    const trickplayChanged = Object.keys(trickplay).some((k) => JSON.stringify(trickplay[k]) !== JSON.stringify(before[k]));
+    await jf('POST', '/System/Configuration', { body: { ...sys, ...systemConfigPatch(s), TrickplayOptions: trickplay } });
+    // Kjører trickplay-jobben med de gamle innstillingene: start den på nytt (den hopper over det som er laget)
+    if (trickplayChanged) {
+      const tasks = await jf<Dto[]>('GET', '/ScheduledTasks', { query: { isHidden: false } });
+      const t = tasks.find((x) => x.Key === 'RefreshTrickplayImages') ?? tasks.find((x) => /trickplay/i.test(`${x.Key} ${x.Name}`));
+      if (t?.State === 'Running') {
+        await jf('DELETE', `/ScheduledTasks/Running/${t.Id}`).catch(() => undefined);
+        await sleep(3000);
+        await jf('POST', `/ScheduledTasks/Running/${t.Id}`).catch(() => undefined);
+      }
+    }
   });
 
   await step('System/Configuration/encoding', async () => {
