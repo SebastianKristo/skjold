@@ -177,6 +177,11 @@
     <string name="theme_dark">Mørkt</string>
     <string name="theme_light">Lyst</string>
     <string name="theme_system">Følg systemet</string>
+    <string name="settings_app_icon">Appikon</string>
+    <string name="app_icon_vifte">Vifte</string>
+    <string name="app_icon_stor_og_liten">Stor og liten</string>
+    <string name="app_icon_skjermstabel">Skjermstabel</string>
+    <string name="app_icon_hint">Det kan ta noen sekunder før startskjermen viser det nye ikonet.</string>
     <string name="role">Rolle</string>
     <string name="administrator">Administrator</string>
     <string name="log_out">Logg ut</string>

@@ -11,3 +11,23 @@ Kopiert fra `skjold/design/merke/` i Skjold-appens repo (pult-forsterker). Kilde
 
 `fonts/ttf` brukes i Apple- og Android-appene, `fonts/woff2` på web.
 © Sebastian Kristo Jemtland. Skjold og Skjold Lab-logoen er beskyttet.
+
+## Skjold Media-ikonet
+
+Skjold Media har eget appikon ved siden av Skjold-merket (merket brukes fortsatt øverst til venstre på oppsett og innlogging).
+Alle filene ligger i `appikon/` (SVG + 1024-PNG, `-full` = kvadratisk uten gjennomsiktighet, `-avrundet` = avrundede hjørner,
+`-merke` = bare merket uten bakgrunn).
+
+| Nr. | Navn | Hva |
+|---|---|---|
+| 1 | **Vifte** (standard) | Fem blanke play-trekanter i vifte (gul → oransje → rosa → lilla → hvit) på dyp lilla `#3a0ca3` → `#240572` |
+| 5 | Stor og liten | Oransje play foran en mindre blå play, på marineblå `#14213d` |
+| 6 | Skjermstabel | Tre stablede skjermer (mørk blå, rosa, gul) med play på den fremste, på petrol `#118ab2` |
+
+Brukeren velger ikon i Innstillinger → Appikon på iPhone, iPad, Mac og Android. Apple TV, Android TV og web bruker alltid «Vifte».
+
+Alle ikonene (web, Apple, Android, Unraid og produktsidene) lages fra samme kilde:
+
+    node media/brand/lag-ikoner.mjs
+
+Skriptet trenger Playwright med Chromium. Endre tegningen i skriptet, ikke PNG-ene.

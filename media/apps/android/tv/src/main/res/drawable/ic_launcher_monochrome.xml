@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Laget av media/brand/lag-ikoner.mjs. Monokromt ikon (tema-ikoner, Android 13+) for «Vifte». -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1536"
+    android:viewportHeight="1536">
+    <group
+        android:translateX="256"
+        android:translateY="256">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillAlpha="0.4"
+            android:pathData="M190,322Q190,262 241.56,292.69L558.44,481.31Q610,512 558.44,542.69L241.56,731.31Q190,762 190,702Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillAlpha="0.55"
+            android:pathData="M252,322Q252,262 303.56,292.69L620.44,481.31Q672,512 620.44,542.69L303.56,731.31Q252,762 252,702Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillAlpha="0.7"
+            android:pathData="M314,322Q314,262 365.56,292.69L682.44,481.31Q734,512 682.44,542.69L365.56,731.31Q314,762 314,702Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillAlpha="0.85"
+            android:pathData="M376,322Q376,262 427.56,292.69L744.44,481.31Q796,512 744.44,542.69L427.56,731.31Q376,762 376,702Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillAlpha="1"
+            android:pathData="M438,322Q438,262 489.56,292.69L806.44,481.31Q858,512 806.44,542.69L489.56,731.31Q438,762 438,702Z" />
+    </group>
+</vector>

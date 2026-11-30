@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { stedFraMiljø } from './reserve.js';
 
 /** Oversettelse av stier fra Immich-containeren til stier her, f.eks. «/usr/src/app/upload=/immich». */
 export interface PathMap {
@@ -37,6 +38,9 @@ export interface AppConfig {
   cloudUrl: string;
   /** Koblingsnøkkelen fra Skjold Cloud (SKJOLD_CLOUD_KEY). Med den kobler serveren seg til selv. */
   cloudKey?: string;
+  /** Reserve på hytta: stedet tjenesten kjører på (SKJOLD_RESERVE_STED). «hytta» = reserve-modus: ingen ny kobling til
+   *  Skjold Cloud og ingen nye adresser meldes, fordi kopien har samme server og tunnel som hjemme. */
+  reserveSted?: 'hjem' | 'hytta';
   /** SKJOLD_CLOUD_REMOTE: navnet tunnelen skal få, eller «false» for ingen Skjold-adresse. Tom = Skjold Cloud velger. */
   cloudRemote?: string;
   /**
@@ -111,6 +115,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     cloudUrl: trimSlash(env.SKJOLD_CLOUD_URL || env.CLOUD_URL || issuer),
     cloudKey: env.SKJOLD_CLOUD_KEY?.trim() || undefined,
+    reserveSted: stedFraMiljø(env),
     cloudRemote: env.SKJOLD_CLOUD_REMOTE?.trim() || undefined,
     localUrls: parseLokale(env.SKJOLD_LOCAL_URL || env.BILDER_LOKAL_URL),
     immichPathMap: parsePathMap(env.IMMICH_PATH_MAP),

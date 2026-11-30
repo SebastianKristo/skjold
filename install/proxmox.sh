@@ -8,6 +8,9 @@
 #                     Navidrome (musikkbiblioteket), Lyrion (multirom for Skjold-enhetene og Squeezebox) og
 #                     eventuelt Portainer og Yubal
 #
+#   3. Reserve på hytta  Docker i Skjold Backup-LXC-en på hytta, med reservecontainerne for Drive, Skriv, Notat,
+#                     Bilder og Stack (stoppet til hytta tar over). Se docs/reserve.md.
+#
 # Velger du begge, kobles de sammen: Skjold Core spiller via Lyrion i Musikk-containeren, og Skjold Musikk kan spille
 # på alle Skjold-enhetene. Alt kan også styres med miljøvariabler (uten meny), se install/README.md.
 set -euo pipefail
@@ -48,11 +51,12 @@ if have_ui && [ -z "${SKJOLD_VALG:-}" ]; then
     yubal     "  Yubal – hent musikk fra YouTube Music"                  OFF \
     skriv     "Skjold Skriv – LaTeX-rapporter (Dokument-LXC)"           OFF \
     notat     "Skjold Notat – notater og databaser (Dokument-LXC)"      OFF \
+    reserve   "Reserve på hytta – Docker i Skjold Backup-LXC-en"         OFF \
     3>&1 1>&2 2>&3) || exit 1
   VALG=$(echo "$VALG" | tr '\n' ' ')
 fi
 har() { case " $VALG " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
-har core || har musikk || har skriv || har notat || die "ingenting valgt"
+har core || har musikk || har skriv || har notat || har reserve || die "ingenting valgt"
 if ! har musikk; then for x in media navidrome lyrion stack bilder drive portainer yubal; do har "$x" && echo "Merk: $x installeres bare sammen med Skjold Musikk – hopper over." >&2; done; fi
 
 BRIDGE=$(ask "Nettverksbro (samme nett som telefonene og høyttalerne, for AirPlay og mDNS):" "${SKJOLD_BRIDGE:-vmbr0}")
@@ -230,6 +234,72 @@ DOKINNE
   DOK_IP=$(pct exec "$DCT" -- hostname -I 2>/dev/null | awk '{print $1}')
 fi
 
+# ---------- Reserve på hytta (Docker i Skjold Backup-LXC-en) ----------
+# Skjold Backup styrer reservecontainerne med docker compose i samme LXC (ingen SSH, ingen ekstra LXC). Containerne står
+# stoppet til hytta tar over. Se docs/reserve.md.
+if har reserve; then
+  RCT=$(ask "Container-ID for Skjold Backup på hytta (reserven kjører i samme LXC):" "${SKJOLD_RESERVE_CTID:-103}")
+  pct status "$RCT" >/dev/null 2>&1 || die "fant ikke container $RCT. Installer Skjold Backup først (backup/install.sh)."
+  pct exec "$RCT" -- test -f /opt/backup-gui/server.js || die "CT $RCT har ikke Skjold Backup (/opt/backup-gui). Installer den først."
+  RDIR=$(ask "Mappa for kopiene i containeren (Skjold Backup: DEST_ROOT/reserve):" "${SKJOLD_RESERVE_DIR:-/mnt/unraid/reserve}")
+  NOTAT_H=$(askhemmelig "NOTAT_HEMMELIGHET fra hjemme (MARG_SECRET i skjold-notat-api). Tom = fyll inn senere i /opt/skjold-reserve/.env:" "${NOTAT_HEMMELIGHET:-}")
+  # Skjold Musikk har sin egen klynge: den kjører hele tiden her som reserve og tar over selv (docs/reserve.md).
+  KKEY=$(askhemmelig "Skjold Musikk på hytta: KLANG_CLUSTER_KEY (samme som i skjold-musikk hjemme). Tom = hopp over Musikk:" "${KLANG_CLUSTER_KEY:-}")
+  KPEERS=""; NDPW=""
+  if [ -n "$KKEY" ]; then
+    HYTTE_TS=$(pct exec "$RCT" -- tailscale ip -4 2>/dev/null | head -n1 || true)
+    HJEM_TS=$(ask "Tailscale-IP-en til Unraid hjemme:" "${SKJOLD_HJEM_TS:-100.64.0.2}")
+    KPEERS=$(ask "KLANG_CLUSTER_PEERS (likt hjemme og her; hjem først):" "${KLANG_CLUSTER_PEERS:-hjem=http://$HJEM_TS:4748|http://$HJEM_TS:4747,hytta=http://${HYTTE_TS:-100.64.0.3}:4748|http://${HYTTE_TS:-100.64.0.3}:4747}")
+    NDPW=$(askhemmelig "Navidrome-passordet (samme som NAVIDROME_PASSWORD hjemme):" "${NAVIDROME_PASSWORD:-}")
+  fi
+  if pct config "$RCT" | grep -q '^unprivileged: 1'; then FEAT="nesting=1,keyctl=1"; else FEAT="nesting=1"; fi
+  if ! pct config "$RCT" | grep -q '^features:.*nesting=1'; then
+    say "Slår på $FEAT i CT $RCT (Docker trenger det) og starter den på nytt"
+    pct set "$RCT" --features "$FEAT"
+    pct reboot "$RCT"
+    for _ in $(seq 30); do pct exec "$RCT" -- getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 2; done
+  fi
+  say "Installerer Docker og reservecontainerne i CT $RCT (stoppet til hytta tar over)"
+  pct exec "$RCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" RDIR="$RDIR" NOTAT_H="$NOTAT_H" NPW="$(pw)$(pw)" BPW="$(pw)$(pw)" KKEY="$KKEY" KPEERS="$KPEERS" NDPW="$NDPW" bash -s <<'RESERVE'
+set -e
+apt-get update -qq && apt-get install -y -qq curl ca-certificates rsync openssh-client >/dev/null
+command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh >/dev/null
+# Skjold Backup med reservemodulen (lager reservenøkkelen ved oppstart)
+command -v update-backup-gui >/dev/null && { update-backup-gui >/dev/null 2>&1 || true; sleep 3; }
+mkdir -p /opt/skjold-reserve "$RDIR" && cd /opt/skjold-reserve
+curl -fsSL "$RAW/install/compose/docker-compose.reserve.yml" -o docker-compose.reserve.yml
+NOKKEL=$(node -e 'try{process.stdout.write(require("/opt/backup-gui/data/config.json").reserve.nokkel||"")}catch(e){}' 2>/dev/null || true)
+if [ ! -f .env ]; then
+  umask 077
+  printf 'RESERVE_DIR=%s
+RESERVE_VAKT=http://host.docker.internal:8090
+RESERVE_NOKKEL=%s
+NOTAT_HEMMELIGHET=%s
+NOTAT_DB_PASSORD=%s
+BILDER_DB_PASSORD=%s
+DRIVE_PUID=99
+DRIVE_PGID=100
+TZ=Europe/Oslo
+' \
+    "$RDIR" "$NOKKEL" "$NOTAT_H" "$NPW" "$BPW" > .env
+  umask 022
+fi
+# Hent imagene nå, så overtakelsen går fort. Ingenting startes.
+docker compose -f docker-compose.reserve.yml --profile reserve pull -q || echo "Merk: fikk ikke hentet alle imagene nå. De hentes ved overtakelse." >&2
+# Skjold Musikk: egen klynge som kjører hele tiden (reserve til hjem er borte). Musikken speiles av Skjold Backup.
+if [ -n "$KKEY" ] && ! grep -q '^KLANG_CLUSTER_KEY=' .env; then
+  HKEY=$(node -e 'try{process.stdout.write(require("/opt/backup-gui/data/config.json").skjoldKey||"")}catch(e){}' 2>/dev/null || true)
+  umask 077
+  printf 'COMPOSE_PROFILES=musikk\nKLANG_CLUSTER_NODE=hytta\nKLANG_CLUSTER_PEERS=%s\nKLANG_CLUSTER_KEY=%s\nKLANG_HYTTE_KEY=%s\nNAVIDROME_USER=admin\nNAVIDROME_PASSWORD=%s\nMUSIKK_DIR=%s/musikk/musikk\n' \
+    "$KPEERS" "$KKEY" "$HKEY" "$NDPW" "$RDIR" >> .env
+  umask 022
+  mkdir -p "$RDIR/musikk/musikk"
+  docker compose -f docker-compose.reserve.yml up -d
+fi
+RESERVE
+  RESERVE_IP=$(pct exec "$RCT" -- hostname -I 2>/dev/null | awk '{print $1}')
+fi
+
 # ---------- Skjold Core (lyd-LXC) ----------
 if har core; then
   say "Skjold Core: lyd ut fra serveren"
@@ -263,6 +333,12 @@ har bilder && echo "                    $BILDER_HOST (bildene)"
 har drive && echo "                    $DRIVE_HOST (Drive-filene)"
 if har skriv || har notat; then
   echo "                    $DOK_HOST (Skriv og Notat). Ta vare på NOTAT_HEMMELIGHET i /opt/skjold-dok/.env."
+fi
+if har reserve; then
+  echo "  Reserve:        Docker og reservecontainerne er i CT $RCT (stoppet). Åpne Skjold Backup → Reserve på http://${RESERVE_IP:-<ip>}:8090,"
+  echo "                  velg hjem-noden og tjenestene, og slå på «Reserve på». Innstillingene står i /opt/skjold-reserve/.env."
+  [ -n "${KKEY:-}" ] && echo "                  Skjold Musikk kjører som reserve i klyngen (port 4747/4748). Lag et musikkspeil til $RDIR/musikk/musikk (Synk → Ny speiling)."
+  [ -n "${NOTAT_H:-}" ] || echo "                  Skjold Notat: fyll inn NOTAT_HEMMELIGHET (samme som hjemme) i /opt/skjold-reserve/.env."
 fi
 har core && echo "  Skjold Core:    se adressen over (web-UI på port 8765). Appen finner den automatisk."
 echo "  Hjelp:          https://github.com/SebastianKristo/skjold/blob/main/install/README.md"

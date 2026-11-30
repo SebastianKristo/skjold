@@ -8,7 +8,7 @@ import { UserAvatar } from '../../components/UserAvatar';
 import { useMediaQuery } from '../../utils/hooks';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { joinTarget, LEGACY_SETTINGS, LEGACY_TABS, PAGES, pageFor, searchPages, type GroupId, type SettingsPageDef } from './nav';
-import { AdvancedProvider, AIcon, Dot, useAdminSystem } from './ui';
+import { AdvancedProvider, AIcon, Dot, PageTile, useAdminSystem } from './ui';
 import { AccountPage, DevicesPage, LoginSecurityPage, ProfilesPage } from './AccountPages';
 import { WebGeneralPage, WebPlaybackPage, WebSubtitlesPage } from './WebPages';
 import { AdvancedPage, RemoteAccessPage, ScheduledTasksPage, ServerGeneralPage, TranscodingPage } from './ServerPages';
@@ -122,6 +122,7 @@ function Sidebar({ current }: { current: SettingsPageDef | undefined }) {
           {hits.length === 0 && <div className="set-results__none">Ingen treff</div>}
           {hits.map((h) => (
             <button key={h.page.path + (h.match ?? '')} className="set-link" onClick={() => go(h.page, h.match)}>
+              <PageTile page={h.page} />
               <span>
                 {h.page.label}
                 <small>{h.match ?? GROUP_LABEL[h.page.group]}</small>
@@ -179,6 +180,7 @@ const GROUP_LABEL: Record<GroupId, string> = { user: 'Konto', web: 'Skjold Web',
 function SideLink({ p, active }: { p: SettingsPageDef; active: boolean }) {
   return (
     <Link to={`/settings/${p.path}`} className={`set-link ${active ? 'is-active' : ''}`} aria-current={active ? 'page' : undefined} data-nav>
+      <PageTile page={p} />
       <span>{p.label}</span>
       <AIcon name="chevron" size={14} className="set-link__chev" />
     </Link>

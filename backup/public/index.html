@@ -149,7 +149,7 @@ const ago=t=>{if(!t)return'—';const s=(Date.now()-t)/1e3;return s<60?'nå':s<3
 const DAYS=['søn','man','tir','ons','tor','fre','lør'],DAYL=['Søndag','Mandag','Tirsdag','Onsdag','Torsdag','Fredag','Lørdag'],MON=['januar','februar','mars','april','mai','juni','juli','august','september','oktober','november','desember'];
 const sched=s=>!s?'—':s.type==='hourly'?'Hver time':s.type==='6h'?'Hver 6. time':s.type==='weekly'?`Ukentlig ${DAYS[s.day||0]} ${s.time}`:`Daglig ${s.time}`;
 const ST={ok:['OK','var(--ok)'],running:['Kjører','var(--bl)'],queued:['I kø','var(--bl)'],scheduled:['Planlagt','var(--mu)'],warn:['Advarsel','var(--warn)'],fail:['Feilet','var(--err)'],waiting:['Venter på node','var(--off)']};
-const VIEWS={overview:['Oversikt','network','/'],sync:['Synk','hard-drive','/synk'],files:['Filer','folder-archive','/filer'],logs:['Logg','scroll-text','/logg'],settings:['Innstillinger','settings-2','/innstillinger']};
+const VIEWS={overview:['Oversikt','network','/'],sync:['Synk','hard-drive','/synk'],reserve:['Reserve','life-buoy','/reserve'],files:['Filer','folder-archive','/filer'],logs:['Logg','scroll-text','/logg'],settings:['Innstillinger','settings-2','/innstillinger']};
 const LOCC=['var(--or)','var(--bl)','var(--ye)'],LOCH=['#FF6B3D','#3D6BFF','#FFD27A'];
 const nodeIcon=n=>{const s=(n.name+' '+(n.os||'')).toLowerCase();return/db|postgres|sql/.test(s)?'database':/nas|unraid|truenas|synology/.test(s)?'hard-drive-download':/mac|mbp|ios|ipad/.test(s)?'laptop':/windows|pc/.test(s)?'monitor':'server'};
 const SKJOLD=(h=40,c='var(--ink)')=>{const k=h/40;return`<span title="Skjold Lab" style="display:flex;align-items:flex-end;gap:${5*k}px;height:${h}px">${[20,29,40,29,20].map((x,i)=>`<span style="width:${6*k}px;height:${x*k}px;border-radius:${3*k}px;background:${i===2?'var(--gold)':c}"></span>`).join('')}</span>`};
@@ -165,7 +165,7 @@ let S=null,view='overview',selNode=null,selDay=null,poll=null,X={job:null,snaps:
 function route(){const p=location.pathname.replace(/\/$/,'')||'/';view=Object.keys(VIEWS).find(k=>VIEWS[k][2]===p)||'overview'}
 function go(v){view=v;history.pushState({},'',VIEWS[v][2]);render();if(v==='files')initFiles();if(v==='logs')loadLogs();if(v==='settings')loadUpd();window.scrollTo(0,0)}
 window.onpopstate=()=>{route();render();if(view==='files')initFiles();if(view==='logs')loadLogs();if(view==='settings')loadUpd()};
-async function boot(){route();const w=await fetch('/api/whoami').then(r=>r.json());if(!w.authed)return showLogin(w.setup,w);await refresh();if(S&&!(S.oppsett&&S.oppsett.done)&&!W)openWizard();if(view==='files')initFiles();if(view==='logs')loadLogs();loadUpd();sse()}
+async function boot(){route();const w=await fetch('/api/whoami').then(r=>r.json());if(!w.authed)return showLogin(w.setup,w);await refresh();loadSteder();if(S&&!(S.oppsett&&S.oppsett.done)&&!W)openWizard();if(view==='files')initFiles();if(view==='logs')loadLogs();loadUpd();sse()}
 function showLogin(setup,w){if(!w||w.authed===undefined){return fetch('/api/whoami').then(r=>r.json()).then(x=>showLogin(x.setup,x)).catch(()=>showLogin(setup,{authed:false}))}clearTimeout(poll);if($('#lf'))return;LW=w;
  // Med Skjold Cloud: «Logg inn med Skjold» først. Ved oppsett er passordet valgfritt («Bruk passord i stedet»).
  const sk=!!w.skjold,pwHidden=sk&&(setup||!w.password),til=encodeURIComponent(location.pathname+location.search);
@@ -222,18 +222,38 @@ function sse(){try{const es=new EventSource('/api/events');es.addEventListener('
 
 // ── Avledet ──
 const src=()=>S.nodes.filter(n=>n.name!==S.self.name);
+// Tailscale-visningen viser bare nodene Backup bruker (kilder, speil, backupsteder, reserven), med mindre «Vis alle i tailnetet» er på.
+let VISALLE=(()=>{try{return localStorage.getItem('hytte.visAlle')==='1'}catch(e){return false}})();
+function setVisAlle(v){VISALLE=!!v;try{localStorage.setItem('hytte.visAlle',VISALLE?'1':'0')}catch(e){}render()}
+const relSet=()=>new Set(S.relevante||S.jobs.map(j=>j.node));
+const srcVis=()=>VISALLE?src():src().filter(n=>n.local||relSet().has(n.name));
+const visAlleBryter=(farge)=>`<label style="display:flex;align-items:center;gap:10px;font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap${farge?';color:'+farge:''}"><button class="tg ${VISALLE?'on':''}" onclick="setVisAlle(!VISALLE)" aria-label="Vis alle i tailnetet"><span></span></button>Vis alle i tailnetet</label>`;
+// ── Backupstedene: nedtrekkslista oppe til høyre ──
+let STEDER=null,STEDMENY=false;
+async function loadSteder(oppdater){try{STEDER=(await api('/api/steder'+(oppdater?'?oppdater':''))).steder}catch(e){}if(STEDMENY)render()}
+const vertAv=u=>{try{const x=new URL(u);return x.host}catch(e){return u||''}};
+function stedKapsel(){const tn=S.tailnet,navn=S.site||S.self.name,list=STEDER||[{navn,gjeldende:true,online:true,adresse:(S.cloud&&S.cloud.remote&&S.cloud.remote.url)||''}];
+ const rad=x=>`<button role="menuitem" ${x.gjeldende?'aria-current="true"':''} onclick="${x.gjeldende||!x.adresse?'STEDMENY=false;render()':`location.href='${jq(x.adresse)}'`}" style="display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border:0;border-radius:16px;cursor:pointer;text-align:left;background:${x.gjeldende?'var(--soft)':'transparent'};color:var(--ink)">
+  <span class="cb" style="width:36px;height:36px;flex:none;background:${x.gjeldende?'var(--inv)':'var(--chip)'};color:${x.gjeldende?'var(--or)':'var(--ink)'};cursor:inherit">${I('hard-drive',16)}</span>
+  <span style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1"><span style="font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px"><span class="dot" style="background:${x.online===false?'var(--off)':x.online?'var(--ok)':'var(--mu)'}"></span>${esc(x.navn||'—')}</span><span class="m mu" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(vertAv(x.adresse)||'ingen adresse')}${x.online===false?' · offline':''}</span></span>
+  ${x.gjeldende?`<span style="color:var(--bl)" title="Du er her">${I('check',18,2.2)}</span>`:I('arrow-up-right',16)}</button>`;
+ return`<div id="stedmeny" style="position:relative"><button class="m" aria-haspopup="menu" aria-expanded="${STEDMENY}" onclick="STEDMENY=!STEDMENY;render();if(STEDMENY)loadSteder(true)" title="Bytt backupsted · ${esc(tn.ok?tn.suffix:'tailscale svarer ikke')}" style="display:flex;align-items:center;gap:8px;height:48px;padding:0 14px 0 18px;border:0;border-radius:999px;background:var(--inv);color:#fff;font-size:12.5px;font-weight:500;white-space:nowrap;cursor:pointer"><span class="dot" style="background:${tn.ok?'var(--bl)':'var(--off)'}"></span>${esc(navn)}<span style="opacity:.6;transform:rotate(${STEDMENY?180:0}deg);display:flex">${I('chevron-down',16)}</span></button>
+  ${STEDMENY?`<div role="menu" style="position:absolute;right:0;top:56px;z-index:40;width:min(340px,calc(100vw - 32px));padding:10px;border-radius:24px;background:var(--sf);box-shadow:0 18px 50px rgba(0,0,0,.22),0 0 0 1px var(--line);display:flex;flex-direction:column;gap:4px">
+   <span class="lbl" style="padding:6px 12px 4px">Backupsteder · ${list.length}</span>${list.map(rad).join('')}
+   <span class="mu" style="font-size:11.5px;line-height:1.5;padding:8px 12px 4px">Hvert sted har sin egen innlogging. Logg inn med Skjold der.${tn.ok?' Tailnet: '+esc(tn.suffix):''}</span></div>`:''}</div>`}
+document.addEventListener('click',e=>{if(STEDMENY&&!e.target.closest('#stedmeny')){STEDMENY=false;render()}});
 // Lokal kilde («Denne serveren», i Docker): mappevelgeren starter i og holder seg under den monterte kilden.
 const isLoc=n=>!!(S.local&&n===S.local.name);
 const startDir=n=>isLoc(n)?S.local.root:'/mnt/user';
 const clampDir=(n,p)=>isLoc(n)&&!(p===S.local.root||p.startsWith(S.local.root+'/'))?S.local.root:p;
 const vault=()=>({...S.self,loc:(S.nodes.find(n=>n.name===S.self.name)||{}).loc||'',role:'Leder'});
-function locs(){const has=new Set(S.jobs.map(j=>j.node)),m={};for(const n of src()){const l=n.loc||(has.has(n.name)?'Kilder':'Tailnet');(m[l]=m[l]||[]).push(n)}
+function locs(){const has=new Set(S.jobs.map(j=>j.node)),st=new Set(S.stedNoder||[]),m={};for(const n of srcVis()){const l=n.loc||(has.has(n.name)?'Kilder':st.has(n.name)?'Backupsteder':'Tailnet');(m[l]=m[l]||[]).push(n)}
  const keys=Object.keys(m).sort((a,b)=>(a==='Tailnet')-(b==='Tailnet')||a.localeCompare(b,'nb'));return keys.map((k,i)=>({loc:k,nodes:m[k],c:k==='Tailnet'?'#D8D8D2':LOCH[i]||'#D8D8D2'}))}
 const locColorOfNode=name=>{const g=locs().find(g=>g.nodes.some(n=>n.name===name));return g?g.c:'#D8D8D2'};
 function render(){if(!S)return;const d=new Date(),tn=S.tailnet;
  app.innerHTML=`<div class="frame"><aside>
   <div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0 14px;margin-bottom:6px;border-bottom:1px solid var(--line);width:56px">${SKJOLD()}<span style="font-size:10px;font-weight:700;letter-spacing:.14em;margin-top:6px">SKJOLD</span><span style="font-size:8.5px;font-weight:600;letter-spacing:.1em;color:var(--mu);white-space:nowrap">BACKUP</span></div>
-  ${['overview','sync','files','logs'].map(k=>`<button class="navb ${view===k?'on':''}" onclick="go('${k}')" title="${VIEWS[k][0]}"><span class="c">${I(VIEWS[k][1],20)}</span><span class="l">${VIEWS[k][0]}</span></button>`).join('')}
+  ${['overview','sync','reserve','files','logs'].map(k=>`<button class="navb ${view===k?'on':''}" onclick="go('${k}')" title="${VIEWS[k][0]}"><span class="c">${I(VIEWS[k][1],20)}</span><span class="l">${VIEWS[k][0]}</span></button>`).join('')}
   <button class="navb ${view==='settings'?'on':''}" style="margin-top:auto" onclick="go('settings')" title="Innstillinger"><span class="c" style="${view==='settings'?'':'background:var(--soft)'}">${I('settings-2',20)}</span></button>
  </aside><main>
   <header style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:6px 4px 0">
@@ -242,9 +262,9 @@ function render(){if(!S)return;const d=new Date(),tn=S.tailnet;
    <div style="margin-left:auto;display:flex;align-items:center;gap:10px;flex:1 1 320px;justify-content:flex-end;min-width:0">
     <label style="display:flex;align-items:center;gap:10px;height:48px;padding:0 18px 0 16px;border-radius:999px;background:var(--sf);color:var(--mu);font-size:13.5px">${I('search',17)}<input id="q" value="${esc(search)}" placeholder="Søk i noder og filer" onkeydown="if(event.key==='Enter')doSearch(this.value)" style="border:0;outline:0;background:transparent;width:170px;color:var(--ink)"></label>
     <button class="cb" title="${isDark()?'Lyst tema':'Mørkt tema'}" onclick="setTheme(isDark()?'light':'dark')" style="width:48px;height:48px;background:var(--sf);color:var(--ink)">${I(isDark()?'sun':'moon',18)}</button>
-    <span class="m" style="display:flex;align-items:center;gap:8px;height:48px;padding:0 18px;border-radius:999px;background:var(--inv);color:#fff;font-size:12.5px;font-weight:500;white-space:nowrap" title="${tn.ok?'Tailnet':'tailscale svarer ikke'}"><span class="dot" style="background:${tn.ok?'var(--bl)':'var(--off)'}"></span>${esc((tn.suffix||'uten tailscale').split('.')[0])}</span>
+    ${stedKapsel()}
    </div></header>
-  ${view==='overview'?overview():view==='sync'?syncView():view==='files'?filesView():view==='logs'?logsView():settingsView()}
+  ${view==='overview'?overview():view==='sync'?syncView():view==='reserve'?reserveView():view==='files'?filesView():view==='logs'?logsView():settingsView()}
  </main></div>`;
  if(view==='sync')drawLog();if(view==='logs')drawLogs()}
 function doSearch(v){search=v.trim();const s=search.toLowerCase();if(!s)return;const n=S.nodes.find(x=>x.name.toLowerCase().includes(s));const j=S.jobs.find(x=>x.id.includes(s)||x.path.toLowerCase().includes(s));
@@ -253,10 +273,10 @@ document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){
 
 // ── Oversikt ──
 function overview(){
- const N=src(),onl=N.filter(n=>n.online).length,jobs=S.jobs,G=locs(),H=S.history,now=new Date();
+ const N=srcVis(),onl=N.filter(n=>n.online).length,jobs=S.jobs,G=locs(),H=S.history,now=new Date();
  const done=jobs.filter(j=>j.orig>0),orig=done.reduce((a,j)=>a+j.orig,0),stored=done.length?done.reduce((a,j)=>a+(j.stored||0),0):S.store.bytes,saved=orig?Math.max(0,1-stored/orig):0;
  // ring
- const segs=[...G.map(g=>({l:g.loc,n:g.nodes.length,c:g.c})),{l:'Backupsteder',n:1,c:'#B9A8FF'}],tot=segs.reduce((a,s)=>a+s.n,0);let acc=0;
+ const segs=[...G.filter(g=>g.loc!=='Backupsteder').map(g=>({l:g.loc,n:g.nodes.length,c:g.c})),{l:'Backupsteder',n:1+((G.find(g=>g.loc==='Backupsteder')||{nodes:[]}).nodes.length),c:'#B9A8FF'}],tot=segs.reduce((a,s)=>a+s.n,0);let acc=0;
  const gap=segs.length>1?2:0,ring='conic-gradient('+segs.map(s=>{const a=acc/tot*100,b=(acc+s.n)/tot*100;acc+=s.n;return`${s.c} ${a}% ${Math.max(a,b-gap)}%, transparent ${Math.max(a,b-gap)}% ${b}%`}).join(',')+')';
  // søyler: 12 x 2 t i dag, stablet per lokasjon (3 første)
  const t0=new Date(now);t0.setHours(0,0,0,0);const bars=[];for(let i=0;i<12;i++){const s=t0.getTime()+i*72e5,e=s+72e5,v=[0,0,0];for(const h of H)if(h.start>=s&&h.start<e){const job=S.jobs.find(j=>j.id===h.job),gi=job?G.findIndex(g=>g.nodes.some(n=>n.name===job.node)):-1;v[gi>=0&&gi<3?gi:0]+=h.newBytes||0}bars.push({v,future:s>Date.now()})}
@@ -277,7 +297,7 @@ function overview(){
   <div style="display:flex;gap:8px"><button class="bp" onclick="runAll()" ${jobs.length?'':'disabled'}>Kjør alle jobber<span class="ar">${I('arrow-right',16,2)}</span></button><button class="cb" style="width:52px;height:52px;border:1.5px solid var(--ctl);background:transparent" title="Ny jobb" onclick="openJob()">${I('plus',20)}</button></div></div>
  <div class="bento">
   <section class="card dark ga-hero" style="padding:clamp(20px,2cqi,32px);gap:clamp(16px,2cqi,28px)">
-   <div style="display:flex;justify-content:space-between;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:4px"><span class="t26">Tailnet i dag</span><span class="mu" style="font-size:13.5px">${esc(S.tailnet.suffix||'uten tailscale')} · ${S.tailnet.ok?'WireGuard':'SSH'}</span></div><button class="cb" style="width:52px;height:52px;background:var(--chip);color:var(--ink)" onclick="go('sync')">${I('arrow-up-right',20)}</button></div>
+   <div style="display:flex;justify-content:space-between;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:4px"><span class="t26">Tailnet i dag</span><span class="mu" style="font-size:13.5px">${esc(S.tailnet.suffix||'uten tailscale')} · ${S.tailnet.ok?'WireGuard':'SSH'} · ${VISALLE?'alle noder':'nodene Backup bruker'}</span><div style="margin-top:8px">${visAlleBryter()}</div></div><button class="cb" style="width:52px;height:52px;background:var(--chip);color:var(--ink)" onclick="go('sync')">${I('arrow-up-right',20)}</button></div>
    <div style="display:flex;align-items:center;gap:clamp(16px,3cqi,32px);flex-wrap:wrap"><div style="position:relative;width:min(100%,260px);aspect-ratio:1;border-radius:50%;background:${ring};flex:0 1 260px"><div style="position:absolute;inset:15%;border-radius:50%;background:var(--inv);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px"><span class="mu" style="font-size:13px">Noder</span><span class="big" style="font-weight:600;letter-spacing:-.05em;line-height:1">${tot}</span><span style="font-size:12.5px;color:var(--or)">${onl+1}/${tot} online</span></div></div>
     <div style="display:flex;flex-direction:column;gap:12px;flex:1;min-width:160px">${segs.map(s=>`<div style="display:flex;align-items:center;gap:12px"><span style="width:14px;height:14px;border-radius:5px;background:${s.c}"></span><span>${esc(s.l)}</span><span style="margin-left:auto;font-size:15px;font-weight:600">${s.n}</span></div>`).join('')}</div></div>
    <div style="margin-top:auto;display:flex;flex-direction:column;gap:14px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="t15">Overført i dag</span><span class="t15" style="color:var(--or)">${fB(today)}</span></div>
@@ -312,7 +332,7 @@ let TD=null;const KIND_IC={server:'server',desktop:'monitor',laptop:'laptop',mob
 let OD=(()=>{try{return{open:false,filter:'all',q:'',all:false,...JSON.parse(localStorage.getItem('hytte.others')||'{}')}}catch(e){return{open:false,filter:'all',q:'',all:false}}})();
 const saveOD=()=>{try{localStorage.setItem('hytte.others',JSON.stringify({open:OD.open,filter:OD.filter,q:OD.q}))}catch(e){}};
 async function loadDevices(){try{TD=await api('/api/tailnet/devices')}catch(e){if(e.message==='auth')throw e}}
-function useTailnetDevices(){const devs=TD||S.nodes.map(n=>({...n,kind:'server'})),used=new Set(S.jobs.map(j=>j.node)),selfN=S.self.name;
+function useTailnetDevices(){const devs=TD||S.nodes.map(n=>({...n,kind:'server'})),used=relSet(),selfN=S.self.name;
  const vaults=[vault()],sources=[],others=[];for(const d of devs){if(d.name===selfN)continue;(used.has(d.name)?sources:others).push(d)}
  const byOn=(a,b)=>(b.online-a.online)||a.name.localeCompare(b.name,'nb');sources.sort(byOn);others.sort(byOn);
  const mob=d=>d.kind==='mobile'||d.kind==='tablet',F={all:d=>!mob(d),servers:d=>d.kind==='server'||d.kind==='iot',computers:d=>d.kind==='desktop'||d.kind==='laptop',mobile:mob,offline:d=>!d.online&&!mob(d)};
@@ -323,7 +343,7 @@ function latHTML(n){if(n.local)return'<span class="mu" style="font-weight:500">l
 const stDot=n=>!n.online?'var(--off)':/DERP/.test(n.ping?.tunnel||n.tunnel||'')?'var(--warn)':'var(--ok)';
 function nodesCard(sel,jobNodes){const T=useTailnetDevices(),v=T.vaults[0],d=S.disk||{used:0,size:0};
  const srcBtn=n=>{const active=sel&&sel.name===n.name;return`<button class="nb" onclick="selNode='${jq(n.name)}';render()" style="border-color:${active?'var(--ink)':jobNodes.has(n.name)?'var(--or)':'transparent'};background:${active?'var(--ort)':''}">
-   <span class="cb" style="width:42px;height:42px;background:var(--chip);cursor:inherit">${I(KIND_IC[n.kind]||'server',18)}</span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(n.name)}</span><span class="m mu" style="font-size:11.5px;white-space:nowrap">${esc(n.local?n.root||'':n.ip)}${n.loc?' · '+esc(n.loc):''}</span></span>
+   <span class="cb" style="width:42px;height:42px;background:var(--chip);cursor:inherit">${I(KIND_IC[n.kind]||'server',18)}</span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(n.name)}</span><span class="m mu" style="font-size:11.5px;white-space:nowrap">${esc(n.local?n.root||'':n.ip)}${n.loc?' · '+esc(n.loc):''}${(S.stedNoder||[]).includes(n.name)?' · backupsted':''}</span></span>
    <span style="margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;white-space:nowrap"><span class="dot" style="background:${stDot(n)}"></span>${latHTML(n)}</span></button>`};
  const sources=T.sources.length?T.sources.map(srcBtn).join(''):`<div style="display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:16px;border-radius:22px;background:var(--soft)"><span class="mu" style="font-size:13px">Ingen kilder ennå</span><button class="bs" style="height:40px" onclick="OD.open=true;OD.filter='servers';saveOD();render()">Velg fra tailnet</button></div>`;
  const vaultHTML=`<button onclick="selNode='${jq(v.name)}';render()" class="nb" style="flex-direction:column;align-items:stretch;gap:10px;padding:16px;border-radius:24px;border-color:${sel&&sel.name===v.name?'var(--ink)':'transparent'}">
@@ -331,13 +351,14 @@ function nodesCard(sel,jobNodes){const T=useTailnetDevices(),v=T.vaults[0],d=S.d
      <span style="font-weight:600;font-size:15px">${esc(v.name)}</span><span class="m mu" style="font-size:11.5px">${esc(v.ip||'—')} · lokal</span>
      <span style="display:block;height:8px;border-radius:999px;background:var(--chip);overflow:hidden"><span style="display:block;height:100%;border-radius:999px;width:${d.size?d.used/d.size*100:0}%;background:var(--ink)"></span></span><span class="mu" style="font-size:12px">${fB(d.used)} av ${fB(d.size)}</span></button>
     <button class="bs" style="height:40px;align-self:flex-start" onclick="openVault()">${I('plus',15)}Legg til backupsted</button>`;
- return`<section class="card ga-noder scrollc" style="padding:26px 28px;gap:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="t26">Noder</span>
+ return`<section class="card ga-noder scrollc" style="padding:26px 28px;gap:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="t26">Noder</span>${visAlleBryter('var(--ink2)')}
    <div class="mu" style="display:flex;gap:14px;font-size:12.5px"><span style="display:flex;align-items:center;gap:6px"><span class="dot" style="background:var(--ok)"></span>Direkte</span><span style="display:flex;align-items:center;gap:6px"><span class="dot" style="background:var(--warn)"></span>DERP-relay</span><span style="display:flex;align-items:center;gap:6px"><span class="dot" style="background:var(--off)"></span>Frakoblet</span></div></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;align-items:start">
-   <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">Kilder · ${T.sources.length}</span>${sources}</div>
+   <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">Brukes av Backup · ${T.sources.length}</span>${sources}</div>
    <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">Backupsteder · ${T.vaults.length}</span>${vaultHTML}</div></div>
   ${othersHTML(T)}</section>`}
 function othersHTML(T){const c=T.counts;if(!c.total)return'';
+ if(!VISALLE)return`<div style="border-top:1px solid var(--line);padding-top:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="mu" style="font-size:12.5px">${c.total} andre ${c.total===1?'enhet':'enheter'} i tailnetet er skjult (${c.online} online).</span><button class="bs" style="height:36px;padding:0 14px;margin-left:auto" onclick="setVisAlle(true)">Vis alle</button></div>`;
  const head=`<button onclick="OD.open=!OD.open;saveOD();render()" style="display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:0;cursor:pointer;text-align:left"><span class="t15">Andre enheter på tailnet</span><span class="pill">${c.total}</span><span class="mu" style="font-size:12.5px">${c.online} online · ${c.offlineAll} offline</span><span style="margin-left:auto;transform:rotate(${OD.open?180:0}deg);transition:.2s">${I('chevron-down',18)}</span></button>`;
  if(!OD.open)return`<div style="border-top:1px solid var(--line);padding-top:18px">${head}</div>`;
  const q=OD.q.trim().toLowerCase(),list=T.others.filter(T.F[OD.filter]||T.F.all).filter(d=>!q||d.name.toLowerCase().includes(q)||(d.ip||'').includes(q)),shown=OD.all?list:list.slice(0,8);
@@ -395,6 +416,86 @@ function syncView(){const v=vault(),d=S.disk||{used:0,size:0},k=(l,val,s)=>`<div
     <span class="mu" style="font-size:12.5px;line-height:1.5;padding-top:6px">Legg til et backupsted til for å replikere arkivet mellom steder.</span></div></section>
   <section class="card" style="flex:1 1 480px;padding:26px 28px;gap:14px"><div style="display:flex;justify-content:space-between;align-items:center"><span class="t26">Koordineringslogg</span><span class="pill" style="background:var(--or);padding:6px 12px"><span class="dot" style="width:7px;height:7px;background:var(--inv)"></span>live</span></div>
    <div id="clog" style="display:flex;flex-direction:column;gap:6px;max-height:440px;overflow:auto"></div></section></div>`}
+// ── Reserve på hytta: kopi av Skjold-tjenestene, overtakelse og tilbakeføring ──
+const STEMME={borte:['Borte','var(--err)'],lever:['Lever','var(--ok)'],ukjent:['Ukjent','var(--mu)']};
+const LEDERTEKST={hjem:'Hjem leder',hytta:'Hytta leder',ingen:'Ingen leder (gir tilbake)'};
+const FASETEKST={reserve:'Hytta er reserve og holder kopien oppdatert','tar-over':'Hytta tar over …',leder:'Tjenestene kjører på hytta','gir-tilbake':'Gir tilbake til hjem …'};
+let RV={drift:null,busy:false};
+function rvStemme(k,l,ic){const r=S.reserve.vurdering,v=r?r.stemmer[k]:'ukjent',[t,c]=STEMME[v]||STEMME.ukjent;
+ return`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.06)"><span class="cb" style="width:38px;height:38px;background:rgba(255,255,255,.1);color:#fff;cursor:default">${I(ic,16)}</span><span style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:0"><span style="font-weight:600">${l}</span><span style="font-size:12px;opacity:.65">${k==='direkte'?'SSH eller Skjold Backup hjemme':k==='tailscale'?'Koordineringsserveren ser hjem':'Cloudflare: har tunnelen en kobling?'}</span></span><span class="pill" style="background:rgba(255,255,255,.1);color:#fff"><span class="dot" style="background:${c}"></span>${t}</span></div>`}
+function rvKopi(k,hva){if(!k)return`<span class="mu">ikke kopiert ennå</span>`;if(k.ok===false)return`<span style="color:var(--err)" title="${esc(k.feil||'')}">feilet ${ago(k.forsøk)}${k.at?' · siste OK '+ago(k.at):''}</span>`;return`${ago(k.at)} · ${fB(k.bytes)}${hva==='filer'&&k.filer!=null?' · '+k.filer.toLocaleString('nb')+' filer':''}`}
+function reserveView(){const R=S.reserve;if(!R)return'<section class="card">Reserve finnes ikke i denne versjonen.</section>';
+ const st=R.innstillinger,t=R.tilstand,v=R.vurdering,hytta=R.leder==='hytta',drift=R.drift&&!R.drift.ferdig;
+ const hero=`<section class="card dark" style="flex:1 1 420px;padding:26px 28px;gap:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span style="display:flex;align-items:center;gap:12px">${SKJOLD(28,'#fff')}<span class="t26">${esc(LEDERTEKST[R.leder]||R.leder)}</span></span><span class="pill" style="background:${hytta?'var(--or)':'rgba(255,255,255,.12)'};color:${hytta?'var(--onor)':'#fff'}">epoke ${t.epoke||0}</span></div>
+  <span style="opacity:.75;line-height:1.5">${esc(FASETEKST[t.fase]||'')}${t.siden?' · siden '+ago(t.siden):''}${t.sisteFeil?`<br><span style="color:#FFB4A0">Siste feil: ${esc(t.sisteFeil)}</span>`:''}</span>
+  <div style="display:flex;flex-direction:column;gap:8px">${rvStemme('direkte','Hytta når hjem','link')}${rvStemme('tailscale','Tailscale','network')}${rvStemme('offentlig','Skjold-adressene','globe')}</div>
+  <span style="font-size:13px;line-height:1.55;opacity:.85">${v?(v.internett?'':'<b>Hytta har ikke internett.</b> ')+esc(v.grunn)+' <span style="opacity:.6">('+ago(v.at)+')</span>':R.på?'Sjekker stemmene …':'Reserven er av.'}</span>
+  ${t.borteSiden&&!hytta?`<span class="pill" style="align-self:flex-start;background:var(--err);color:#fff">Hjem borte i ${agoShort(t.borteSiden)}${st.automatikk?' · tar over etter '+st.ventMin+' min':' · trykk «Ta over nå»'}</span>`:''}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+   ${hytta?`<button class="bp" style="background:var(--or);color:var(--onor)" onclick="rvGiTilbake()" ${drift||t.fase!=='leder'?'disabled':''}>Gi tilbake<span class="ar">${I('undo-2',16,2)}</span></button>`
+    :`<button class="bp" style="${v&&v.kanTaOver?'background:var(--or);color:var(--onor)':''}" onclick="rvTaOver()" ${drift||!R.på?'disabled':''}>Ta over nå<span class="ar">${I('arrow-right',16,2)}</span></button>`}
+   <button class="bs" style="color:#fff;border-color:rgba(255,255,255,.3)" onclick="rvTest()" ${drift||!R.på?'disabled':''}>${I('flask-conical',15)}Test overtakelse</button></div></section>`;
+ const d=R.drift,driftKort=d?`<section class="card" style="flex:1 1 360px;padding:26px 28px;gap:12px"><div style="display:flex;justify-content:space-between;align-items:center"><span class="t22">${d.hva==='test'?'Test overtakelse':d.hva==='ta-over'?'Overtakelse':'Tilbakeføring'}</span><span class="mu" style="font-size:12.5px">${d.ferdig?'ferdig '+ago(d.ferdig):'pågår …'}</span></div>
+  <div style="display:flex;flex-direction:column;gap:6px">${d.steg.map(s=>`<div style="display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45"><span style="color:${s.ok?'var(--ok)':'var(--err)'};flex:none;margin-top:1px">${I(s.ok?'check':'x',15,2.2)}</span><span>${esc(s.tekst)}${s.detalj?`<br><span class="mu" style="font-size:12px">${esc(s.detalj)}</span>`:''}</span></div>`).join('')||'<span class="mu">…</span>'}</div></section>`:'';
+ const tjen=R.tjenester.map(x=>{const k=x.kopier||{};return`<div style="display:flex;flex-direction:column;gap:10px;padding:16px 18px;border-radius:22px;background:var(--soft);opacity:${x.på?1:.7}">
+   <div style="display:flex;align-items:center;gap:10px"><span class="cb" style="width:40px;height:40px;background:var(--inv);color:var(--or);cursor:default">${I({drive:'folder',skriv:'file-text',notat:'notebook-pen',bilder:'image',stack:'layout-dashboard'}[x.id]||'box',17)}</span>
+    <span style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:0"><span style="font-weight:600">${esc(x.navn)}</span><span class="m mu" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.adresse?vertAv(x.adresse):'ingen adresse')} · ${x.db?esc(x.db):'bare filer'}</span></span>
+    <button class="tg ${x.på?'on':''}" onclick="rvTj('${x.id}',{på:${!x.på}})" aria-label="Med i reserven"><span></span></button></div>
+   ${x.på?`<div class="kv" style="font-size:12.5px"><span>Database</span><span>${x.db?rvKopi(k.db,'db'):'—'}</span><span>Filer</span><span>${rvKopi(k.filer,'filer')}</span><span>Størrelse</span><span>${fB(x.størrelse)}</span></div>
+   ${x.mangler&&x.mangler.length?`<span style="font-size:12.5px;color:var(--warn)">Mangler kopi: ${esc(x.mangler.join(', '))}</span>`:''}`:`<span class="mu" style="font-size:12.5px">Ikke med i reserven.</span>`}
+   <div style="display:flex;gap:8px"><button class="bs" style="height:36px;padding:0 14px" onclick="rvEndreTj('${x.id}')">${I('pencil',14)}Endre</button></div></div>`}).join('');
+ const inn=(k,l,ph)=>`<label style="display:flex;flex-direction:column;gap:6px"><span class="lbl">${l}</span><input class="inp" style="height:44px" id="rv-${k}" value="${esc(st[k]||'')}" placeholder="${esc(ph||'')}"></label>`;
+ const sel=(k,l,opts,suf)=>`<label style="display:flex;flex-direction:column;gap:6px"><span class="lbl">${l}</span><select class="inp" style="height:44px" id="rv-${k}">${opts.map(o=>`<option value="${o}" ${+st[k]===o?'selected':''}>${o} ${suf}</option>`).join('')}</select></label>`;
+ const brytere=[['på','Reserve på','Kopier tjenestene fra hjem og sjekk stemmene hvert 20. sekund.'],['gjerde','Stopp tjenestene hjemme mens hytta leder','Hvis hjem dukker opp igjen (f.eks. autostart etter strømbrudd), stoppes appene der med docker stop over SSH.'],['automatikk','Ta over automatisk','Av som standard. Slå på først når du har testet. Hytta tar da over når flertallet har sagt «borte» i ventetiden.']];
+ const innst=`<section class="card" style="flex:1 1 420px;padding:26px 28px;gap:14px"><span class="t22">Innstillinger</span>
+  ${brytere.map(([k,l,sub])=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:16px"><div style="display:flex;flex-direction:column;gap:3px"><span class="t15">${l}</span><span class="mu" style="font-size:12.5px;line-height:1.5">${sub}</span></div><button class="tg ${st[k]||(k==='på'&&R.på)?'on':''}" onclick="rvSett({'${k}':${!(st[k]||(k==='på'&&R.på))}})"><span></span></button></div>`).join('')}
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
+   ${inn('hjemNode','Hjem (SSH-node)','tower')}${inn('hjemTailscale','Hjem i Tailscale (tom = samme)','')}${inn('hjemHelse','Skjold Backup hjemme (valgfri)','http://100.64.0.2:8090/api/health')}
+   ${inn('dockerNode','Docker på hytta (tom = her)','')}${inn('composeMappe','Mappe med docker-compose.reserve.yml','/opt/skjold-reserve')}${inn('sikringMappe','Sikring hjemme før tilbakeføring','/mnt/user/appdata/skjold-reserve-sikring')}
+   ${inn('varselUrl','Varsel-URL (ntfy eller webhook)','https://ntfy.eksempel.no/skjold')}${sel('ventMin','Vent før «borte»',[1,2,3,5,10,15,30],'min')}${sel('dbMin','Databaser hvert',[1,2,5,10,15,30,60],'min')}${sel('filMin','Filer hvert',[5,10,15,30,60,360,1440],'min')}</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bk" onclick="rvLagre()">${I('save',15)}Lagre</button><button class="bs" onclick="rvKopierNå()" ${hytta?'disabled':''}>${I('refresh-cw',15)}Kopier nå</button></div>
+  <span class="lbl" style="margin-top:6px">Reservenøkkel (SKJOLD_RESERVE_NOKKEL i tjenestene)</span>
+  <div class="m" style="padding:12px 16px;border-radius:18px;background:var(--soft);font-size:11.5px;word-break:break-all;color:var(--ink2)">${esc(st.nokkel||'')}</div>
+  <button class="bs" onclick="copyText(S.reserve.innstillinger.nokkel,'Reservenøkkel kopiert')">${I('copy',15)}Kopier nøkkel</button>
+  <span class="mu" style="font-size:12px;line-height:1.5">Kopiene ligger i ${esc(st.mappe)}. Se docs/reserve.md for hele oppsettet.</span></section>`;
+ const logg=`<section class="card" style="flex:1 1 360px;padding:26px 28px;gap:10px"><span class="t22">Hendelser</span><div style="display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto">${(R.logg||[]).slice().reverse().map(h=>`<div style="display:flex;gap:10px;font-size:12.5px;line-height:1.45"><span class="m mu" style="flex:none;width:78px">${new Date(h.at).toLocaleTimeString('nb',{hour:'2-digit',minute:'2-digit'})} ${new Date(h.at).toLocaleDateString('nb',{day:'numeric',month:'short'})}</span><span style="color:${h.kind==='fail'?'var(--err)':h.kind==='warn'?'var(--warn)':'inherit'}">${esc(h.msg)}</span></div>`).join('')||'<span class="mu">Ingen hendelser ennå.</span>'}</div></section>`;
+ return`<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:6px 4px"><h1 style="overflow-wrap:normal">Reserve <span>på hytta</span></h1></div>
+  ${R.på?'':`<section class="card" style="padding:22px 26px;gap:8px;background:var(--pe);color:var(--onor)"><span class="t22">Reserven er av</span><span style="line-height:1.55;font-size:13.5px">Skjold Backup på hytta kan holde en kopi av Skjold Drive, Skriv, Notat, Bilder og Stack, og starte dem her hvis hjemmeserveren går ned. Fyll inn hjem-noden, slå på tjenestene og «Reserve på» under.</span></section>`}
+  <div class="row">${hero}${driftKort||logg}</div>
+  <section class="card" style="padding:26px 28px;gap:16px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="t26">Tjenestene</span><span class="mu" style="font-size:12.5px">Databasene hvert ${st.dbMin}. min, filene hvert ${st.filMin}. min, mens hjem leder</span></div>
+   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px">${tjen}${musikkKort()}</div></section>
+  <div class="row">${innst}${driftKort?logg:''}</div>`}
+// Skjold Musikk har sin egen klynge (kopi hvert 10. s, tar over selv). Her vises bare hvem som leder og musikkspeilet.
+function musikkKort(){const sk=S.skjold||{},ms=sk.status,sp=(S.mirrors||[]).filter(m=>m.skjold);
+ const leder=ms?(ms.leader||'ingen (venter på flertall)'):sk.url?(sk.error||'henter status …'):'';
+ return`<div style="display:flex;flex-direction:column;gap:10px;padding:16px 18px;border-radius:22px;background:var(--soft)">
+  <div style="display:flex;align-items:center;gap:10px"><span class="cb" style="width:40px;height:40px;background:var(--inv);color:var(--or);cursor:default">${I('music',17)}</span>
+   <span style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:0"><span style="font-weight:600">Skjold Musikk</span><span class="m mu" style="font-size:11.5px">egen klynge · kopi hvert 10. s</span></span>
+   ${ms?`<span class="pill" style="background:${ms.leader&&ms.leader!==ms.preferred?'var(--or)':'var(--chip)'};color:${ms.leader&&ms.leader!==ms.preferred?'var(--onor)':'var(--ink)'}">${esc(ms.leader||'—')} leder</span>`:''}</div>
+  ${sk.url?`<div class="kv" style="font-size:12.5px"><span>Leder</span><span>${esc(leder)}</span><span>Steder</span><span>${ms?ms.nodes.map(n=>esc(n.name)+(n.reachable?'':' (nede)')).join(', '):'—'}</span><span>Musikken</span><span>${sp.length?sp.map(m=>m.stats?fB(m.stats.bytes)+' · '+ago(m.last&&m.last.end):'ikke speilet ennå').join(', '):'<span style="color:var(--warn)">ikke speilet</span>'}</span></div>`
+   :`<span style="font-size:12.5px;line-height:1.5;color:var(--warn)">Ikke koblet. Musikk på hytta trenger klyngen (KLANG_CLUSTER_* hjemme og her), et musikkspeil og Innstillinger → Skjold Musikk. Se docs/reserve.md.</span>`}
+  <div style="display:flex;gap:8px"><button class="bs" style="height:36px;padding:0 14px" onclick="go('${sk.url?'sync':'settings'}')">${I(sk.url?'arrow-up-right':'link',14)}${sk.url?'Detaljer':'Koble til'}</button></div></div>`}
+async function rvSett(b){try{S.reserve=await api('/api/reserve/innstillinger',{body:b});render()}catch(e){toast(e.message)}}
+function rvLagre(){const b={};for(const k of ['hjemNode','hjemTailscale','hjemHelse','dockerNode','composeMappe','sikringMappe','varselUrl','ventMin','dbMin','filMin'])b[k]=$('#rv-'+k).value;rvSett(b).then(()=>toast('Lagret'))}
+async function rvTj(id,b){try{S.reserve=await api('/api/reserve/tjeneste/'+id,{body:b});render()}catch(e){toast(e.message)}}
+function rvEndreTj(id){const x=S.reserve.tjenester.find(t=>t.id===id);
+ dlg(esc(x.navn),'life-buoy','Hvor tjenesten ligger hjemme',`<div style="display:flex;flex-direction:column;gap:12px">
+  <label style="display:flex;flex-direction:column;gap:6px"><span class="lbl">Skjold-adressen (for stemmen fra Cloudflare)</span><input class="inp" id="rt-adresse" value="${esc(x.adresse||'')}" placeholder="https://${id}.skjold-lab.com"></label>
+  <label style="display:flex;flex-direction:column;gap:6px"><span class="lbl">Hjem-node (tom = ${esc(S.reserve.innstillinger.hjemNode||'standard')})</span><input class="inp" id="rt-node" value="${esc(x.hjemNode&&x.hjemNode!==S.reserve.innstillinger.hjemNode?x.hjemNode:'')}"></label>
+  ${x.mapper.map(m=>`<label style="display:flex;flex-direction:column;gap:6px"><span class="lbl">Mappa «${esc(m.id)}» hjemme${m.inn?' (bare hjem → hytta)':''}</span><input class="inp rt-sti" data-id="${esc(m.id)}" value="${esc(m.hjem||'')}" placeholder="tom = ikke med"></label>`).join('')}</div>`,
+  `<button class="bs" style="margin-left:auto" onclick="closeOv()">Avbryt</button><button class="bp" onclick="rvLagreTj('${id}')">Lagre<span class="ar">${I('arrow-right',16,2)}</span></button>`)}
+async function rvLagreTj(id){const stier={};document.querySelectorAll('.rt-sti').forEach(e=>stier[e.dataset.id]=e.value);await rvTj(id,{adresse:$('#rt-adresse').value,hjemNode:$('#rt-node').value,stier});closeOv()}
+async function rvKopierNå(){try{await api('/api/reserve/kopier',{body:{}});toast('Kopierer nå')}catch(e){toast(e.message)}}
+async function rvKjør(u,b,ok){RV.busy=true;S.reserve.drift={hva:u.includes('test')?'test':u.includes('gi')?'gi-tilbake':'ta-over',steg:[]};render();
+ try{const r=await api(u,{body:b||{}});await refresh();toast(r.ok?ok:(r.feil||'Feilet'));return r}catch(e){toast(e.message);await refresh()}finally{RV.busy=false}}
+async function rvTest(){await rvKjør('/api/reserve/test',{},'Testen er ferdig. Ingenting er endret.')}
+async function rvTaOver(){const v=S.reserve.vurdering;
+ if(v&&v.kanTaOver){if(!confirm('Ta over nå?\n\nTjenestene startes på hytta med siste kopi, og Skjold-adressene går hit. Tjenestene hjemme stoppes hvis hytta når dem.'))return;return rvKjør('/api/reserve/ta-over',{},'Hytta har tatt over')}
+ const s=prompt(`Ikke flertall for at hjem er borte:\n${v?v.grunn:'stemmene er ikke sjekket ennå'}\n\nTar hytta over nå og hjem fortsatt kjører, kan endringer bli skrevet to steder. Skriv TA OVER for å ta over likevel.`);
+ if(s!=='TA OVER')return;return rvKjør('/api/reserve/ta-over',{tving:true,bekreft:s},'Hytta har tatt over')}
+async function rvGiTilbake(){if(!confirm('Gi tilbake til hjem?\n\nTjenestene på hytta stoppes. Databasene og filene som er endret her, sendes hjem (den gamle databasen hjemme tas vare på), og tjenestene startes hjemme. Tjenestene er nede noen minutter.'))return;
+ return rvKjør('/api/reserve/gi-tilbake',{},'Hjem leder igjen')}
+
 // ── Skjold Musikk og speil ──
 const MST={ok:['OK','var(--ok)'],warn:['Advarsel','var(--warn)'],fail:['Feilet','var(--err)'],running:['Speiler','var(--bl)'],queued:['I kø','var(--bl)'],scheduled:['Planlagt','var(--mu)']};
 const ROLE={leader:['Leder','var(--or)','var(--onor)'],standby:['Reserve','var(--chip)','var(--ink)'],'stepping-down':['Bytter','var(--ye)','var(--onor)'],offline:['Nede','var(--soft)','var(--mu)']};

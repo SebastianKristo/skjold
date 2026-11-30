@@ -2,7 +2,8 @@
 // cards with rows, «Vis avanserte innstillinger», save bar), drawers/sheets and small helpers. Silo-dark, Skjold brand.
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { pageFor, type SettingsPageDef } from './nav';
 import { admin, type AdminSettings, type SystemInfoAdmin } from '../../api/admin';
 import { useToast } from '../../components/Toast';
 import { errorMessage } from '../../utils/hooks';
@@ -86,14 +87,25 @@ export function AdvancedProvider({ open, toggle, children }: { open: boolean; to
  * Every settings page: title (Sora ~28 px), one-line description, optional actions and the
  * «Vis avanserte innstillinger» switch (only on pages that have advanced rows).
  */
+/** The page's icon in its colour (sidebar, search results; a neutral tile in the page header). */
+export function PageTile({ page, size = 26 }: { page: Pick<SettingsPageDef, 'icon' | 'tint'>; size?: number }) {
+  return (
+    <span className="ptile" style={{ width: size, height: size, ['--tint' as string]: page.tint }} aria-hidden>
+      <AIcon name={(page.icon in P ? page.icon : 'settings') as AIconName} size={size > 30 ? Math.round(size * 0.5) : Math.round(size * 0.72)} />
+    </span>
+  );
+}
+
 export function Page({ title, description, actions, advanced, children }: { title: string; description?: ReactNode; actions?: ReactNode; advanced?: boolean; children: ReactNode }) {
   const { open, toggle } = useContext(AdvancedCtx);
+  const def = pageFor(useLocation().pathname.replace(/^\/settings\/?/, '').replace(/\/$/, ''));
   useEffect(() => {
     document.title = `${title} · Innstillinger · Skjold`;
   }, [title]);
   return (
     <div className="spage">
       <header className="spage__head">
+        {def && <PageTile page={def} size={52} />}
         <div className="spage__titles">
           <h1>{title}</h1>
           {description && <p>{description}</p>}

@@ -28,11 +28,11 @@
 
 .set,
 .set-portal {
-  --a-bg: #0b0b0c;
-  --a-surface: #141416;
-  --a-surface-2: #1a1a1d;
-  --a-surface-3: #232327;
-  --a-pop: #1b1b1e;
+  --a-bg: #1f1f1f;
+  --a-surface: #272727;
+  --a-surface-2: #2d2d2d;
+  --a-surface-3: #353535;
+  --a-pop: #2a2a2a;
   --a-line: rgba(255, 255, 255, 0.07);
   --a-line-2: rgba(255, 255, 255, 0.13);
   --a-text: #f3f1ec;
@@ -46,7 +46,7 @@
   --a-red: #f2685e;
   --a-blue: #7aa7ff;
   --a-radius: 16px;
-  --a-sans: 'Sora', -apple-system, system-ui, sans-serif;
+  --a-sans: var(--font, -apple-system, system-ui, sans-serif);
   --a-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   color-scheme: dark;
   color: var(--a-text);
@@ -77,11 +77,9 @@
 /* ───────────────────── shell: sidebar + page */
 .set {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
-  gap: 48px;
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 32px var(--gutter, 40px) 160px;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: clamp(32px, 4vw, 72px);
+  padding: 28px var(--gutter, 40px) 160px;
 }
 .set-side {
   position: sticky;
@@ -136,7 +134,9 @@
   filter: invert(1) opacity(0.5);
 }
 .set-group {
-  margin-bottom: 16px;
+  margin-bottom: 18px;
+  display: grid;
+  gap: 2px;
 }
 .set-group__head {
   display: flex;
@@ -145,11 +145,12 @@
   width: 100%;
   min-height: 32px;
   padding: 0 12px 0 14px;
-  margin-bottom: 4px;
-  font-size: 12.5px;
-  font-weight: 600;
+  margin-bottom: 2px;
+  font-size: 11.5px;
+  font-weight: 700;
   color: var(--a-faint);
-  letter-spacing: 0.01em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   background: none;
   border: 0;
   font-family: inherit;
@@ -163,7 +164,9 @@
 }
 .set-group__head--user {
   color: var(--a-text);
-  font-size: 14px;
+  font-size: 15px;
+  text-transform: none;
+  letter-spacing: 0;
   gap: 10px;
   padding-left: 12px;
   margin-bottom: 8px;
@@ -178,6 +181,8 @@
   cursor: pointer;
   color: var(--a-text);
   font-size: 14px;
+  text-transform: none;
+  letter-spacing: 0;
   border-radius: 8px;
 }
 .set-group__head--btn:hover {
@@ -196,21 +201,22 @@
   position: relative;
   display: flex;
   align-items: center;
+  gap: 12px;
   width: 100%;
-  min-height: 30px;
-  padding: 4px 12px 4px 14px;
+  min-height: 40px;
+  padding: 6px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: none;
-  color: var(--a-muted);
+  color: var(--a-text);
   font: inherit;
-  font-size: 14px;
+  font-size: 14.5px;
   text-align: left;
   text-decoration: none;
   cursor: pointer;
   transition: color 0.12s, background 0.12s;
 }
-.set-link > span {
+.set-link > span:not(.ptile) {
   flex: 1;
   min-width: 0;
 }
@@ -221,22 +227,29 @@
   margin-top: 2px;
 }
 .set-link:hover {
-  color: var(--a-text);
-  background: rgba(255, 255, 255, 0.035);
+  background: rgba(255, 255, 255, 0.05);
 }
 .set-link.is-active {
   color: var(--a-gold-2);
-  font-weight: 500;
+  font-weight: 600;
+  background: rgba(217, 164, 65, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(217, 164, 65, 0.22);
 }
-.set-link.is-active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--a-gold);
+/* page icon (sidebar, search results, page header): the icon carries the colour, no coloured box */
+.ptile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--tint);
+}
+.ptile svg {
+  stroke-width: 2;
+}
+.spage__head .ptile {
+  align-self: center;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 .set-link:focus-visible {
   outline: 2px solid var(--a-gold);
@@ -253,7 +266,7 @@
 }
 .set-main {
   min-width: 0;
-  max-width: 880px;
+  max-width: 1180px;
 }
 .set-back {
   display: none;
@@ -262,7 +275,7 @@
 /* ───────────────────── page template */
 .spage__head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px 24px;
   flex-wrap: wrap;
@@ -274,7 +287,7 @@
 }
 .spage__head h1 {
   margin: 0;
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.15;
@@ -1913,8 +1926,9 @@
   .set-link__chev {
     display: block;
   }
-  .set-link.is-active::before {
-    display: none;
+  .set-link.is-active {
+    background: none;
+    box-shadow: none;
   }
   .set-results {
     background: var(--a-surface);

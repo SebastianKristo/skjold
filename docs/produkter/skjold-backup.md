@@ -95,6 +95,18 @@ CTID=103 SKJOLD_CLOUD_KEY=skk_… bash -c "$(curl -fsSL https://raw.githubuserco
 Skjold-adresse. LXC-en oppdaterer seg fra skjold-repoet (knappen **Oppdater nå** i Innstillinger). En LXC som ble
 installert fra `glass-dash`, flyttes hit ved å kjøre kommandoen over én gang til. Se [`backup/README.md`](../../backup/README.md).
 
+## Reserve på hytta
+
+Siden **Reserve** gjør Skjold Backup på hytta til reserve for Skjold-tjenestene hjemme (Drive, Skriv, Notat, Bilder, Stack,
+og Musikk med sin egen klynge). Den viser stemmene (hytta når hjem · Tailscale · Skjold-adressene), status per tjeneste
+(sist kopiert, størrelse, hvem som leder) og knappene **Ta over nå**, **Gi tilbake** og **Test overtakelse**. Automatisk
+overtakelse er av som standard. Reservecontainerne ligger i `install/compose/docker-compose.reserve.yml` og styres med
+Docker i samme LXC. Se [Reserve på hytta](../reserve.md).
+
+**Bytt sted:** kapselen oppe til høyre er en liste over alle Skjold Backup-stedene (de som svarer i tailnetet, de som er
+lagt inn i `config.json` som `steder`, og de Skjold Cloud kjenner). Velg et sted for å åpne det; du logger inn der.
+**Tailscale-visningen** viser bare nodene Backup bruker. «Vis alle i tailnetet» viser resten.
+
 ## Skjold Cloud og innlogging
 
 - **Skjold-adressen:** med en Skjold Cloud-nøkkel (eller kobling med kode under **Innstillinger → Skjold Cloud**) får Skjold

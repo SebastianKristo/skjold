@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Laget av media/brand/lag-ikoner.mjs. Monokromt ikon (tema-ikoner, Android 13+) for «Stor og liten». -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1536"
+    android:viewportHeight="1536">
+    <group
+        android:translateX="256"
+        android:translateY="256">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillAlpha="0.55"
+            android:pathData="M240,396Q240,352 278.82,372.71L501.18,491.29Q540,512 501.18,532.71L278.82,651.29Q240,672 240,628Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillAlpha="1"
+            android:pathData="M390,316Q390,252 444.42,285.69L755.58,478.31Q810,512 755.58,545.69L444.42,738.31Q390,772 390,708Z" />
+    </group>
+</vector>

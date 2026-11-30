@@ -32,6 +32,14 @@ export interface Track {
 export interface ServerUpdate {
   installed: boolean;
   version: string;
+  /** Commit imaget ble bygget fra (bare i Docker-imaget). */
+  build?: string | null;
+  /** «docker»: Skjold Oppdaterer bytter ut containeren. «fil»: scripts/klang-update.sh i CT 104 (Proxmox). */
+  mode?: 'docker' | 'fil' | null;
+  /** Serveren kjører i Docker (da er Skjold Oppdaterer veien å gå). */
+  docker?: boolean;
+  /** Det Skjold Oppdaterer svarte, hvis den svarte, men sa nei. */
+  problem?: string | null;
   pending: boolean;
   log: string | null;
   status: {
@@ -46,6 +54,11 @@ export interface ServerUpdate {
     commits: { hash: string; date: string; subject: string }[];
     /** Det som allerede er installert (nyeste først). */
     history?: { hash: string; date: string; subject: string }[];
+    /** Bare med Skjold Oppdaterer: imaget, containeren, den nyeste versjonen (kort digest) og en beskjed. */
+    image?: string;
+    container?: string;
+    latest?: string;
+    message?: string | null;
   } | null;
 }
 

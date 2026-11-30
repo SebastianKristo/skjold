@@ -11,6 +11,7 @@ import type { Artist, Lyrics } from './types.js';
 import { getFeed, searchPodcasts, topPodcasts, type PodcastFeed } from './podcasts.js';
 import { PlaylistSync } from './playlistSync.js';
 import { Lyrion, discoverSkjold, listOutputs, type SkjoldInfo } from './outputs.js';
+import { oppdatererKlient, OppdatererFeil, tilAppStatus } from './oppdaterer.js';
 import { PodmeClient, PodmeError, isPodme, podmeEpisodeId, podmeShowId } from './podme.js';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
@@ -84,6 +85,10 @@ export interface AppDeps {
   cluster?: { status(): Promise<ClusterStatus>; setPreferred(node: string): void };
   /** Byttes ut i tester: Skjold Cloud, cloudflared og tidtakeren for nye forsøk. */
   cloud?: { fetch?: typeof fetch; spawn?: SpawnLike; schedule?: Schedule; localUrls?: string[]; env?: NodeJS.ProcessEnv };
+  /** Byttes ut i tester: Skjold Oppdaterer. */
+  oppdatererFetch?: typeof fetch;
+  /** Kjører vi i Docker? (Standard: finnes /.dockerenv.) */
+  iDocker?: boolean;
 }
 
 const KINDS: SourceKind[] = ['navidrome', 'jellyfin', 'plex'];
@@ -193,7 +198,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return false;
   };
 
-  app.get('/api/health', async () => ({ ok: true, name: 'Skjold Klang Server', version: VERSION }));
+  app.get('/api/health', async () => ({ ok: true, name: 'Skjold Klang Server', version: VERSION, build: config.build ?? null }));
 
   app.post('/api/auth/login', async (req) => {
     if (!limiter.allow(req.ip)) throw new HttpError(429, 'For mange forsøk. Vent et kvarter.');
@@ -1932,7 +1937,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return { enabled: syncOn() };
   });
 
-  // ---------- oppdatering av serveren (scripts/klang-update.sh på CT 104 gjør jobben) ----------
+  // ---------- oppdatering av serveren ----------
+  // To måter: Skjold Oppdaterer (Docker: Unraid, Portainer, Compose), eller scripts/klang-update.sh i CT 104 (Proxmox),
+  // som snakker med oss gjennom filer i data/updater/. Finnes ingen av dem, sier vi hvordan oppdatereren installeres.
   const updDir = join(config.dataDir, 'updater');
   const readUpdate = () => {
     try {
@@ -1941,24 +1948,62 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       return null;
     }
   };
+  const oppdaterer = config.oppdatererUrl
+    ? oppdatererKlient({ url: config.oppdatererUrl, nokkel: config.oppdatererNokkel, container: config.oppdatererContainer, fetch: deps.oppdatererFetch })
+    : null;
+  const iDocker = deps.iDocker ?? existsSync('/.dockerenv');
   app.get('/api/system/update', async (req) => {
     requireAdmin(req);
+    const base = { version: VERSION, build: config.build ?? null, docker: iDocker };
+    let problem: string | null = null;
+    if (oppdaterer) {
+      try {
+        const st = await oppdaterer.status();
+        if (st) {
+          const log = await oppdaterer.logg();
+          return { ...base, installed: true, mode: 'docker', status: tilAppStatus(st), log: log ? log.split('\n').slice(-60).join('\n') : null, pending: false, problem: null };
+        }
+      } catch (err) {
+        problem = `Skjold Oppdaterer svarte: ${(err as Error).message}`;
+      }
+    }
     const status = readUpdate();
-    let log: string | null = null;
-    try {
-      log = readFileSync(join(updDir, 'update.log'), 'utf8').split('\n').slice(-40).join('\n');
-    } catch { /* ingen logg ennå */ }
-    const pending = existsSync(join(updDir, 'update.request')) || existsSync(join(updDir, 'check.request'));
-    return { installed: Boolean(status), version: VERSION, status, log, pending };
+    if (status) {
+      let log: string | null = null;
+      try {
+        log = readFileSync(join(updDir, 'update.log'), 'utf8').split('\n').slice(-40).join('\n');
+      } catch { /* ingen logg ennå */ }
+      const pending = existsSync(join(updDir, 'update.request')) || existsSync(join(updDir, 'check.request'));
+      return { ...base, installed: true, mode: 'fil', status, log, pending, problem: null };
+    }
+    return { ...base, installed: false, mode: null, status: null, log: null, pending: false, problem };
   });
-  app.post('/api/system/update', async (req) => {
+  app.post('/api/system/update', async (req, reply) => {
     requireAdmin(req);
     const { action } = (req.body ?? {}) as { action?: string };
     if (action !== 'check' && action !== 'update') throw new HttpError(400, 'action må være check eller update');
-    if (!readUpdate()) throw new HttpError(409, 'Oppdatereren er ikke installert på serveren ennå');
+    if (oppdaterer) {
+      try {
+        if (action === 'check') {
+          if (await oppdaterer.status(true)) return { ok: true, mode: 'docker' };
+        } else if (await oppdaterer.status()) {
+          await oppdaterer.oppdater();
+          reply.code(202);
+          return { ok: true, mode: 'docker' };
+        }
+      } catch (err) {
+        if (err instanceof OppdatererFeil) throw new HttpError(err.status === 409 ? 409 : 502, `Skjold Oppdaterer: ${err.message}`);
+        throw err;
+      }
+    }
+    if (!readUpdate()) {
+      throw new HttpError(409, iDocker
+        ? 'Oppdatereren er ikke installert. Installer Skjold Oppdaterer i Unraid (malen skjold-oppdaterer) på nettverket skjold.'
+        : 'Oppdatereren er ikke installert. Installer Skjold Oppdaterer (Docker) eller kjør scripts/install-updater.sh (Proxmox).');
+    }
     mkdirSync(updDir, { recursive: true });
     writeFileSync(join(updDir, `${action}.request`), new Date().toISOString());
-    return { ok: true };
+    return { ok: true, mode: 'fil' };
   });
 
   // ---------- avspillingsenheter (Lyrion: Squeezebox, Skjold, Røst) ----------
