@@ -4,7 +4,6 @@ import * as Clipboard from 'expo-clipboard';
 import { api } from '../../src/api';
 import { confirm } from '../../src/components/Dialog';
 import { MeAvatar } from '../../src/components/SkjoldRing';
-import { StorageMeter } from '../../src/components/StorageMeter';
 import { Card, Header, Kicker, Page, Row, Section, T } from '../../src/components/ui';
 import { formatBytes } from '../../src/core/format';
 import { offlineBytes } from '../../src/core/offline';
@@ -14,7 +13,6 @@ import { toast } from '../../src/store';
 import { colors, setThemeMode, useThemeMode, type ThemeMode } from '../../src/theme';
 import { Icon, type IconName } from '../../src/components/Icon';
 
-const TYPE_LABEL: Record<string, string> = { image: 'Bilder', video: 'Video', audio: 'Lyd', text: 'Tekst', application: 'Dokumenter og annet' };
 
 export default function Settings() {
   useApiVersion();
@@ -22,7 +20,6 @@ export default function Settings() {
   const off = useOffline();
   const u = api.user;
   const info = useQuery(() => api.client.systemInfo(), []);
-  const usage = useQuery(() => api.client.usage(), []);
   const dav = `${api.serverUrl}${info.data?.webdav ?? '/dav'}/`;
   const mode = useThemeMode();
   const THEMES: [ThemeMode, string, IconName][] = [['system', 'System', 'phone'], ['dark', 'Mørk', 'moon'], ['light', 'Lys', 'sun']];
@@ -62,17 +59,6 @@ export default function Settings() {
           </View>
         </Section>
 
-        <Section title="Lagring">
-          <Card style={{ padding: 16, gap: 12 }}>
-            <StorageMeter />
-            {usage.data ? Object.entries(usage.data.by_type).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
-              <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <T size={13} color={colors.dim}>{TYPE_LABEL[k] ?? k}</T>
-                <T size={13} mono>{formatBytes(v)}</T>
-              </View>
-            )) : null}
-          </Card>
-        </Section>
 
         {offlineSupported ? (
           <Section title="Offline">

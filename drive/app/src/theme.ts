@@ -33,7 +33,7 @@ const dark = {
   danger: '#e7735f',
   dangerSoft: 'rgba(231,115,95,0.14)',
   overlay: 'rgba(0,0,0,0.62)',
-  tabbar: 'rgba(20,20,21,0.97)',
+  tabbar: '#141415',
   /** Hvor sterkt kategorifargene skinner gjennom på kortene. */
   tint: 0.16,
   /** Arkene i mappetegningene. */
@@ -69,7 +69,7 @@ const light: Palette = {
   danger: '#c9503b',
   dangerSoft: 'rgba(201,80,59,0.1)',
   overlay: 'rgba(20,20,21,0.38)',
-  tabbar: 'rgba(255,255,255,0.97)',
+  tabbar: '#ffffff',
   tint: 0.13,
   paper: '#ffffff',
   paper2: '#efede6',

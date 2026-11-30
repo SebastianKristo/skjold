@@ -137,7 +137,7 @@ export default function Login() {
   };
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
-      <LinearGradient colors={step === 'login' ? ['rgba(224,112,90,0.34)', 'rgba(240,196,106,0.08)', 'rgba(0,0,0,0)'] : ['rgba(122,140,255,0.22)', 'rgba(224,112,90,0.14)', 'rgba(0,0,0,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.6 }} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.55 }} />
+      <LinearGradient colors={step === 'login' ? ['rgba(224,112,90,0.34)', 'rgba(240,196,106,0.08)', 'rgba(0,0,0,0)'] : ['rgba(122,140,255,0.22)', 'rgba(224,112,90,0.14)', 'rgba(0,0,0,0)']} start={{ x: 0.2, y: 0 }} end={{ x: 0.5, y: 1 }} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.6 }} />
       <ScrollView contentContainerStyle={[s.scroll, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
         <View style={s.top}>
           <Pressable onPress={back} style={s.back} accessibilityRole="button" accessibilityLabel="Tilbake"><Icon name="back" size={20} color={colors.text} /></Pressable>

@@ -18,7 +18,7 @@ export default function Welcome() {
   const art = Math.min(wide ? 420 : width - 48, height * 0.42, 420);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <LinearGradient colors={['rgba(224,112,90,0.30)', 'rgba(176,74,154,0.10)', 'rgba(0,0,0,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.8, y: 0.7 }} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.7 }} />
+      <LinearGradient colors={['rgba(224,112,90,0.30)', 'rgba(176,74,154,0.10)', 'rgba(0,0,0,0)']} start={{ x: 0.2, y: 0 }} end={{ x: 0.5, y: 1 }} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.7 }} />
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Wordmark size={18} />

@@ -63,7 +63,7 @@ export default function Home() {
       <View style={{ flex: 1, minWidth: 0 }}>
         <T size={22} weight="semibold" numberOfLines={1} style={{ letterSpacing: -0.5 }}>Hei, {first}</T>
         <T size={12.5} color={colors.dim} numberOfLines={1}>
-          {d ? `${greeting()} · lagring brukt: ${Math.round(usedShare(d.storage) * 100)} %` : greeting()}
+          {d ? `Lagring brukt: ${Math.round(usedShare(d.storage) * 100)} %` : `${greeting()}!`}
         </T>
       </View>
       <IconButton icon="search" label="Søk" onPress={() => router.navigate('/sok')} style={{ backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line }} />
@@ -134,7 +134,7 @@ export default function Home() {
               {d.pins.map((e) => (
                 <Pressable key={e.id} onPress={() => openEntry(e)} onLongPress={() => showActions(e)} accessibilityRole="button" accessibilityLabel={e.name}
                   style={(p) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, paddingLeft: 8, paddingRight: 16, borderRadius: 26, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, maxWidth: 240 }, p.pressed && { opacity: 0.8 }]}>
-                  <FileIcon entry={e} size={34} rounded={17} />
+                  <FileIcon entry={e} size={34} rounded={10} />
                   <T size={14} weight="medium" numberOfLines={1} style={{ flexShrink: 1 }}>{e.name}</T>
                 </Pressable>
               ))}

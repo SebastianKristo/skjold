@@ -51,7 +51,8 @@ export function FileIcon({ entry, size = 40, thumbSize = 256, rounded = 8, fill 
   const [failed, setFailed] = useState(false);
   const kind = kindOf(entry);
   if (kind === 'folder') return <FolderGlyph size={size} shared={entry.shared && Boolean(entry.owner)} color={entry.color} />;
-  if (entry.has_thumb && !failed) {
+  // PDF-sider er stort sett hvite: i små ikoner sier typeikonet mer enn miniatyren.
+  if (entry.has_thumb && !failed && (fill || kind !== 'pdf' || size >= 72)) {
     return (
       <Image
         source={api.thumb({ id: entry.id }, thumbSize)}
