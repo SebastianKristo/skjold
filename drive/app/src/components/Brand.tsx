@@ -1,28 +1,16 @@
-import { Text, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { Image, Text, View } from 'react-native';
+import Svg, { Rect } from 'react-native-svg';
 import { colors, fonts } from '../theme';
 
+// Merket som bilde: tegningen har skygge og glans, som react-native-svg ikke tegner likt på alle plattformer.
+const MERKE = require('../../assets/merke.png') as number;
+
 /**
- * Skjold Drive-logoen (drive/merke/skjold-drive-ikon.svg): en avrundet flis med Skjold-gradienten, to ark bak
- * og en mappe foran. Samme tegning som app-ikonene (`npm run icons` lager dem fra drive/merke/).
+ * Skjold Drive-logoen (drive/merke/skjold-drive-ikon.svg): tre mapper stablet i vifte, fra rust bak til korall foran,
+ * på en mørk flis. assets/merke.png lages av drive/merke/lag-merke.mjs (`npm run icons`), sammen med app-ikonene.
  */
 export function DriveMark({ size = 28 }: { size?: number }) {
-  // Samme tegning som drive/merke/skjold-drive-ikon.svg: mørk flis med korall i hjørnet og et skjold med mappefane.
-  return (
-    <Svg width={size} height={size} viewBox="0 0 200 200" accessibilityIgnoresInvertColors>
-      <Defs>
-        <LinearGradient id="sdg" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#e0705a" stopOpacity={0.38} />
-          <Stop offset="0.55" stopColor="#18181a" />
-          <Stop offset="1" stopColor="#0b0b0c" />
-        </LinearGradient>
-      </Defs>
-      <Rect width="200" height="200" rx="45" fill="#0b0b0c" />
-      <Rect width="200" height="200" rx="45" fill="url(#sdg)" />
-      <Path d="M52 58 a8 8 0 0 1 8 -8 h26 a8 8 0 0 1 6.4 3.2 l6 8 h41.6 a8 8 0 0 1 8 8 v34 c0 26 -20 42 -48 52 c-28 -10 -48 -26 -48 -52 z" fill="#f2f2ee" fillOpacity={0.06} stroke="#f2f2ee" strokeOpacity={0.92} strokeWidth={5} strokeLinejoin="round" />
-      <Path d="M76 92 h48 M76 110 h34" stroke="#e0705a" strokeWidth={7} strokeLinecap="round" />
-    </Svg>
-  );
+  return <Image source={MERKE} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />;
 }
 
 /** Skjold-merket (fem streker fra en felles topplinje). Brukes på «Logg inn med Skjold». */

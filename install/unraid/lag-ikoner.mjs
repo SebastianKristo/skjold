@@ -2,7 +2,8 @@
 // eget ikon. Hvert ikon har rollens symbol i tjenestens farge, og tjenestens logo i hjørnet.
 //   node install/unraid/lag-ikoner.mjs                         (trenger Playwright med Chromium)
 //   node install/unraid/lag-ikoner.mjs skjold-oppdaterer.png   (bare de som er nevnt)
-// skjold-kontor.png er Skjold Kontor (hovedikonet, samme motiv som kontor/merke/).
+// Hovedikonene skjold-drive.png, skjold-kontor.png, skjold-skriv.png og skjold-notat.png lages av drive/merke/,
+// kontor/merke/ og docs/produkter/logo/lag-logoer.mjs. Lag dem først, siden flere ikoner her har dem i hjørnet.
 // skjold-oppdaterer.png er Skjold Oppdaterer (felles for alle tjenestene, derfor uten logo i hjørnet).
 // skjold-nattkopi*.png er hjelpetjenesten Skjold Nattkopi. Logoen til Skjold Backup (skjold-backup.png) lages av
 // backup/merke/lag-merke.mjs.
@@ -21,8 +22,6 @@ const SYMBOL = {
   ml: (a) => `<path d="M92 48l10 30 30 10-30 10-10 30-10-30-30-10 30-10z" fill="${W}"/><path d="M138 112l5 15 15 5-15 5-5 15-5-15-15-5 15-5z" fill="${a}"/><path d="M58 122l4 11 11 4-11 4-4 11-4-11-11-4 11-4z" fill="${W}" opacity=".7"/>`,
   api: (a) => `<path d="M80 54c-14 0-18 8-18 18v12c0 8-4 14-12 16 8 2 12 8 12 16v12c0 10 4 18 18 18M120 54c14 0 18 8 18 18v12c0 8 4 14 12 16-8 2-12 8-12 16v12c0 10-4 18-18 18" fill="none" stroke="${W}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="100" cy="100" r="9" fill="${a}"/>`,
   backup: (a) => `<path d="M138 100a38 38 0 1 1-12-28" fill="none" stroke="${W}" stroke-width="9" stroke-linecap="round"/><path d="M100 78v24l14 10" fill="none" stroke="${W}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M130 50v26h-26" fill="none" stroke="${a}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`,
-  // Skjold Kontor: et ark med tekstlinjer og et lite regneark-rutenett i aksentfargen (sentrert, derfor flyttet 8,8).
-  kontor: (a) => `<g transform="translate(8 8)"><rect x="56" y="42" width="88" height="116" rx="14" fill="${W}" fill-opacity="0.07" stroke="${W}" stroke-opacity=".92" stroke-width="7"/><path d="M74 68h52M74 84h34" stroke="${W}" stroke-width="7" stroke-linecap="round"/><rect x="74" y="102" width="52" height="36" rx="5" fill="none" stroke="${a}" stroke-width="6"/><path d="M100 102v36M74 120h52" stroke="${a}" stroke-width="5"/></g>`,
   oppdater: (a) => `<path d="M60 92a40 40 0 0 1 72-20" fill="none" stroke="${W}" stroke-width="9" stroke-linecap="round"/><path d="M136 50v26h-26" fill="none" stroke="${W}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M140 112a40 40 0 0 1-72 20" fill="none" stroke="${W}" stroke-width="9" stroke-linecap="round"/><path d="M64 154v-26h26" fill="none" stroke="${W}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M100 80v38M86 106l14 14 14-14" fill="none" stroke="${a}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`,
 };
 
@@ -38,7 +37,6 @@ const IKONER = [
   ['skjold-nattkopi-bilder.png', 'backup', '#b04a9a', 'skjold-bilder.png'],
   ['skjold-nattkopi-drive.png', 'backup', '#e0705a', 'skjold-drive.png'],
   ['skjold-oppdaterer.png', 'oppdater', '#d9a441', null],
-  ['skjold-kontor.png', 'kontor', '#f0c46a', null],
 ];
 const BARE = process.argv.slice(2);
 

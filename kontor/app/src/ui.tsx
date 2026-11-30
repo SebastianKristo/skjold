@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SLAG, slagFor, type Slag } from './logikk/filtyper';
@@ -71,17 +71,20 @@ export function MappeIkon({ size = 38 }: { size?: number }) {
 
 // ---------- logoen ----------
 /**
- * Logoen til appen (kontor/merke/skjold-<app>-ikon.svg): Skjold Kontor er et ark med et gullregneark, Dokument et ark
- * med tekst, Regneark et rutenett og Presentasjon et lysbilde med en kurve. Originale tegninger.
+ * Logoen til appen (kontor/merke/skjold-<app>-ikon.svg): Skjold Kontor er tre ark i vifte (oransje, grønt rutenett og
+ * blå linjer), Dokument et ark med tekst, Regneark et rutenett og Presentasjon et lysbilde med en kurve. Originale tegninger.
+ * Skjold Kontor vises som bilde (assets/merke.png fra kontor/merke/lag-merke.mjs), fordi logoen har skygge og glans.
  */
+const KONTOR_MERKE = require('../assets/merke.png') as number;
 export function KontorMerke({ size = 40, app = VARIANT.id }: { size?: number; app?: AppId }) {
-  const farge = app === 'kontor' ? '#d9a441' : SLAG[app].farge;
+  if (app === 'kontor') return <Image source={KONTOR_MERKE} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />;
+  const farge = SLAG[app].farge;
   const hvit = { stroke: '#f2f2ee', strokeOpacity: 0.92 };
   return (
     <Svg width={size} height={size} viewBox="0 0 200 200">
       <Defs>
         <LinearGradient id={`kg-${app}`} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor={farge} stopOpacity={app === 'kontor' ? 0.42 : 0.5} />
+          <Stop offset="0" stopColor={farge} stopOpacity={0.5} />
           <Stop offset="0.55" stopColor="#18181a" />
           <Stop offset="1" stopColor="#0b0b0c" />
         </LinearGradient>
@@ -109,14 +112,7 @@ export function KontorMerke({ size = 40, app = VARIANT.id }: { size?: number; ap
           <Path d="M60 112 l20 -18 l16 12 l26 -28" fill="none" stroke="#f0c46a" strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
           <Circle cx="138" cy="72" r="6" fill="#f0c46a" />
         </>
-      ) : (
-        <>
-          <Rect x="56" y="42" width="88" height="116" rx="14" fill="#f2f2ee" fillOpacity={0.07} stroke="#f2f2ee" strokeOpacity={0.92} strokeWidth={7} />
-          <Path d="M74 68 h52 M74 84 h34" stroke="#f2f2ee" strokeWidth={7} strokeLinecap="round" />
-          <Rect x="74" y="102" width="52" height="36" rx="5" fill="none" stroke="#f0c46a" strokeWidth={6} />
-          <Path d="M100 102 v36 M74 120 h52" stroke="#f0c46a" strokeWidth={5} />
-        </>
-      )}
+      ) : null}
     </Svg>
   );
 }
