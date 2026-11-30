@@ -39,11 +39,12 @@
   --brand-light: #f2f2ee;
   --brand-muted: #8b8b86;
 
-  --bg: #0b0b0c;
-  --bg-elevated: #1c1c1e;
-  --sidebar-bg: #19191a;
-  --topbar-bg: #1f1f1f;
-  --panel: #19191a;
+  /* Owner's choice (30.11.2026): lighter charcoal canvas like the Plex reference, panels a step lighter, top bar darker */
+  --bg: #1f1f1f;
+  --bg-elevated: #2a2a2a;
+  --sidebar-bg: #252525;
+  --topbar-bg: #181818;
+  --panel: #252525;
   --surface: rgba(28, 28, 32, 0.72);
   --surface-strong: rgba(36, 36, 42, 0.9);
   --fill: rgba(255, 255, 255, 0.08);
@@ -86,7 +87,10 @@
   --sidebar-w: 260px;
   --sidebar-w-compact: 76px;
 
-  --font: 'Sora', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* Owner's choice (30.11.2026): the system UI font (SF Pro on Apple, Segoe UI / Roboto elsewhere) like the reference.
+     Sora stays for the logo/wordmark only (--font-brand). */
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-brand: 'Sora', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
 
   --poster-w: 182px;

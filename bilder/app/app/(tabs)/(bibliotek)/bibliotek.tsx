@@ -13,6 +13,7 @@ import { Card, Header, Kicker, Row, T } from '../../../src/components/ui';
 import { count } from '../../../src/format';
 import { useApiVersion, useQuery } from '../../../src/hooks';
 import { colors } from '../../../src/theme';
+import { useGodkjenn } from '../../../src/godkjenn';
 
 const go = (p: string) => () => router.navigate(p as never);
 
@@ -23,6 +24,7 @@ const go = (p: string) => () => router.navigate(p as never);
 export default function Library() {
   useApiVersion();
   const b = useBackupStatus();
+  const gk = useGodkjenn();
   const { width } = useWindowDimensions();
   const sidebar = useSidebarLayout();
   const bottom = useBottomInset();
@@ -116,6 +118,7 @@ export default function Library() {
           <Card>
             <Row icon="backup" title={Platform.OS === 'web' ? 'Last opp' : 'Backup'} subtitle={backupSub} onPress={go('/backup')} />
             {api.isAdmin ? <Row icon="server" title="Administrasjon" subtitle="Jobber, biblioteker, brukere, Immich-import og Skjold Cloud" onPress={go('/admin')} /> : null}
+            <Row icon="lock" title="Godkjenn innlogging" subtitle={gk?.ventende.length ? `${gk.ventende.length} venter på svar` : 'Ingen venter nå · skriv inn kode'} onPress={go('/godkjenn')} />
             <Row icon="settings" title="Innstillinger" subtitle={api.user?.email} onPress={go('/innstillinger')} last />
           </Card>
         </View>

@@ -36,9 +36,9 @@ const at = (...xs: string[]) => (p: string) => xs.some((x) => p === x || p.start
 const HOME: Nav = { href: '/', label: 'Hjem', icon: 'home', match: (p) => p === '/' };
 const FILES: Nav = { href: '/filer', label: 'Filer', icon: 'folder', match: at('/filer', '/sok') };
 const SHARED: Nav = { href: '/delt', label: 'Delt', icon: 'users', match: at('/delt') };
-const ME: Nav = { href: '/meg', label: 'Meg', icon: 'person', match: at('/meg', '/innstillinger', '/offline', '/aktivitet', '/stjernemerket', '/papirkurv', '/prosjekter', '/prosjekt', '/etiketter', '/nylige') };
+const ME: Nav = { href: '/meg', label: 'Meg', icon: 'person', match: at('/meg', '/innstillinger', '/godkjenn', '/offline', '/aktivitet', '/stjernemerket', '/papirkurv', '/prosjekter', '/prosjekt', '/etiketter', '/nylige') };
 
-const WIDE_MAIN: Nav[] = [HOME, { ...FILES, label: 'Min Drive', icon: 'drive' }, { ...SHARED, label: 'Delt' }, { ...ME, match: at('/meg', '/innstillinger', '/offline') }];
+const WIDE_MAIN: Nav[] = [HOME, { ...FILES, label: 'Min Drive', icon: 'drive' }, { ...SHARED, label: 'Delt' }, { ...ME, match: at('/meg', '/innstillinger', '/godkjenn', '/offline') }];
 const WIDE_MORE: Nav[] = [
   { href: '/prosjekter', label: 'Prosjekter', icon: 'project', match: at('/prosjekter', '/prosjekt') },
   { href: '/aktivitet', label: 'Aktivitet', icon: 'activity', match: at('/aktivitet') },

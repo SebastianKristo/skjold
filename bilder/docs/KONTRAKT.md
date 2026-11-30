@@ -98,7 +98,11 @@ Biblioteker, jobber og Immich-import (admin)
   archived, mode:'link'|'copy'}` → importerer assets (lenker til samme originalfiler når Immichs bibliotek er montert
   skrivebeskyttet, ellers kopierer via API), album, personer med navn, ansiktsbokser, favoritter, arkiv og stikkord.
   `GET /api/admin/immich/import` → fremdrift. Ansikter fra Immich gjenbrukes; mangler innebygging, lages den av `bilder/ml`.
-- `GET /api/health` → `{ok:true, version}` (offentlig)
+- `GET /api/health` → `{ok:true, version, server_id}` (offentlig). `server_id` er avledet av instans-ID-en og ikke
+  hemmelig; appen bruker den til å sjekke at en lokal adresse er samme server.
+- `GET /api/server` → `{server_id, version, local_urls, public_url}` (innlogget). `local_urls` er adressene på
+  hjemmenettet: `SKJOLD_LOCAL_URL` (komma), så adressene serveren faktisk er åpnet på hjemme (privat IP eller `*.local`
+  i Host, ikke via proxy; de siste fem huskes), og til sist maskinens IP. Samme liste meldes til Skjold Cloud.
 
 ## ML-tjenesten (bilder/ml, intern, ikke eksponert ut)
 
@@ -279,3 +283,14 @@ ikke bakerst i køen, og HDR omkodes alltid til h264 SDR.
 - Appen: «LIVE»-merke i rutenettet, «LIVE»-knapp øverst til venstre i visningen (på/av, huskes på enheten), kort lydløs
   avspilling når bildet åpnes hvis det er på, og trykk og hold spiller bevegelsen så lenge man holder. Innstillingen
   «Spill av levende bilder automatisk» ligger under Innstillinger. Backup fra iPhone laster opp både bildet og videodelen.
+
+## Godkjenn innlogging («Er det deg?») og «Skriv inn kode»
+
+Samme protokoll som Skjold Drive. Hele beskrivelsen står i `drive/docs/KONTRAKT.md` («Godkjenn innlogging»).
+
+- Serveren: `src/godkjenn.ts` (samme fil som i Drive), tabellen `skjold_godkjenn` (migrering 6, kryptert
+  `refresh_token` per økt) og rutene `GET /api/skjold/godkjenn`, `POST /api/skjold/godkjenn/:rid`,
+  `GET /api/skjold/koble?kode=` og `POST /api/skjold/koble`. Scopet `skjold.godkjenn` bes om når Skjold Cloud har det.
+- Appen: `src/godkjenn.tsx` (spør i forgrunnen, vinduet «Er det deg?» med Liquid Glass på iOS 26 og haptikk) og
+  siden **Godkjenn innlogging** under Bibliotek og Innstillinger, med **Skriv inn kode**. Logikken som testes ligger i
+  `src/godkjennLogikk.ts`.

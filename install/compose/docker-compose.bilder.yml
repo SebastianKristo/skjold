@@ -19,6 +19,8 @@
 #                       Administrasjon → Biblioteker som /bibliotek
 #   IMMICH_DIR          mappen Immich lagrer bildene i (Immich sin UPLOAD_LOCATION, den Immich har som /data). Bare lesing,
 #                       valgfritt, for import med lenker. Ses som /immich, og filene finnes av seg selv
+#   SKJOLD_LOCAL_URL    adressen på hjemmenettet, f.eks. http://192.168.1.20:2283 (valgfri). Appen bruker den hjemme.
+#                       Tom: serveren husker selv adressen den åpnes på (http://<server>:2283)
 #   SKJOLD_CLOUD_KEY    koblingsnøkkel fra Skjold Cloud (Koble servere automatisk): tjenestene kobler seg til selv,
 #                       med «Logg inn med Skjold» og Skjold-adresse. Samme nøkkel i alle stackene.
 #   LOKAL_BACKUP_DIR    lokal backup (helst en annen disk, standard ./lokal-backup)
@@ -37,6 +39,7 @@ services:
       - "${BILDER_PORT:-2283}:2283"
     environment:
       SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
+      SKJOLD_LOCAL_URL: ${SKJOLD_LOCAL_URL:-}
       DATABASE_URL: postgres://bilder:${BILDER_DB_PASSORD:?Sett BILDER_DB_PASSORD}@bilder-db:5432/bilder
       ML_URL: http://bilder-ml:3003
       TZ: ${TZ:-Europe/Oslo}

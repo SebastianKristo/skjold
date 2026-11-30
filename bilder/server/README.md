@@ -39,7 +39,7 @@ Første gang: åpne serveren og lag administratoren (`POST /api/setup`), eller s
 | `SKJOLD_CLOUD_URL` | samme som `OIDC_ISSUER` (`https://hjem.skjold-lab.com`) | Skjold Cloud. `CLOUD_URL` virker også |
 | `SKJOLD_CLOUD_KEY` | (tom) | Koblingsnøkkelen fra Skjold Cloud. Med den kobler serveren seg til selv ved oppstart. Kan også legges inn i appen |
 | `SKJOLD_CLOUD_REMOTE` | (tom) | Navnet på Skjold-adressen (tunnelen), eller `false` for ingen. Tom: Skjold Cloud bestemmer |
-| `SKJOLD_LOCAL_URL` | maskinens IP-adresse | Adressen på hjemmenettet som meldes til Skjold Cloud, f.eks. `http://192.168.1.20:2283` |
+| `SKJOLD_LOCAL_URL` | adressen serveren åpnes på hjemme | Adressen på hjemmenettet, f.eks. `http://192.168.1.20:2283` (flere med komma). Appene bruker den når telefonen er hjemme, og den meldes til Skjold Cloud. Uten den husker serveren de siste adressene på hjemmenettet den er åpnet på (privat IP eller `*.local`) |
 | `IMMICH_DB_URL` | (tom) | Immich sin Postgres (bare lesing), for import av alle Immich-brukerne uten API-nøkler |
 | `IMMICH_ROOTS` | `/external,/bibliotek` | Flere mapper Immich-filene kan ligge i, i tillegg til `/immich` (`IMMICH_ROOT`) |
 | `IMMICH_PATH_MAP` | (tom) | Stioversettelse for Immich-import i `link`-modus, f.eks. `/usr/src/app/upload=/immich` (flere med komma) |

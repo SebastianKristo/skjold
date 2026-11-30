@@ -12,6 +12,7 @@ import { ShareDialog } from './ShareDialog';
 import { VersionsDialog } from './VersionsDialog';
 import { MoveDialog } from './MoveDialog';
 import { Admin, Settings } from './Settings';
+import { GodkjennVarsel, useGodkjenn } from './Godkjenn';
 import { Browser } from './Browser';
 import { Home } from './Home';
 import { Activity } from './Activity';
@@ -32,6 +33,7 @@ type Dialog =
   | { kind: 'filtre' };
 
 export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
+  const [godkjenn, oppdaterGodkjenn] = useGodkjenn();
   const path = usePath();
   const route = parse(path);
   const routeKey = JSON.stringify(route);
@@ -352,11 +354,12 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
       }
       return v;
     }),
-    focus, setFocus,
+    focus, setFocus, godkjenn, oppdaterGodkjenn,
   };
 
   return (
     <Ctx.Provider value={ctx}>
+      <GodkjennVarsel data={godkjenn} oppdater={oppdaterGodkjenn} />
       <div class={`skall${sideOpen ? ' side-apen' : ''}${details ? ' med-detaljer' : ''}`}>
         <Sidebar route={route} folderOwner={Boolean(route.view === 'mappe' && folder?.owner)} currentFolder={route.view === 'mappe' ? route.id : null}
           onNew={(ev) => {

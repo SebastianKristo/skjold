@@ -9,7 +9,7 @@ import { Button, T } from './ui';
 
 type Choice = { value: string; label: string; icon?: IconName; subtitle?: string };
 type Req =
-  | { kind: 'confirm'; title: string; text?: string; ok: string; danger?: boolean; resolve: (v: boolean) => void }
+  | { kind: 'confirm'; title: string; text?: string; ok: string; cancel?: string; danger?: boolean; resolve: (v: boolean) => void }
   | { kind: 'prompt'; title: string; text?: string; ok: string; placeholder?: string; initial?: string; resolve: (v: string | null) => void }
   | { kind: 'choose'; title: string; text?: string; choices: Choice[]; resolve: (v: string | null) => void };
 
@@ -17,8 +17,8 @@ let current: Req | null = null;
 const ls = new Set<() => void>();
 const set = (r: Req | null) => { current = r; ls.forEach((l) => l()); };
 
-export function confirm(title: string, text?: string, opts: { ok?: string; danger?: boolean } = {}): Promise<boolean> {
-  return new Promise((resolve) => set({ kind: 'confirm', title, text, ok: opts.ok ?? 'OK', danger: opts.danger, resolve }));
+export function confirm(title: string, text?: string, opts: { ok?: string; cancel?: string; danger?: boolean } = {}): Promise<boolean> {
+  return new Promise((resolve) => set({ kind: 'confirm', title, text, ok: opts.ok ?? 'OK', cancel: opts.cancel, danger: opts.danger, resolve }));
 }
 
 export function prompt(title: string, opts: { text?: string; ok?: string; placeholder?: string; initial?: string } = {}): Promise<string | null> {
@@ -73,7 +73,7 @@ export function DialogHost() {
             </ScrollView>
           ) : null}
           <View style={st.buttons}>
-            <Button title="Avbryt" variant="ghost" small onPress={() => close(cancelValue)} />
+            <Button title={req.kind === 'confirm' && req.cancel ? req.cancel : 'Avbryt'} variant="ghost" small onPress={() => close(cancelValue)} />
             {req.kind === 'confirm' ? <Button title={req.ok} variant={req.danger ? 'danger' : 'primary'} small onPress={() => close(true)} /> : null}
             {req.kind === 'prompt' ? <Button title={req.ok} small disabled={!value.trim()} onPress={() => close(value.trim())} /> : null}
           </View>

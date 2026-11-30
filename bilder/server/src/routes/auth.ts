@@ -2,11 +2,11 @@ import type { FastifyInstance } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
 import {
-  createSession, deleteSession, hashPassword, LoginLimiter, passwordProblem, publicUser, validEmail, verifyPassword, type UserRow,
+  createSession, deleteSession, hashPassword, sha256, LoginLimiter, passwordProblem, publicUser, validEmail, verifyPassword, type UserRow,
 } from '../auth.js';
 import { immichOf, linkAndImport } from '../immich-links.js';
 import { HttpError, baseUrl, clearCookie, needUuid, requireAdmin, requireUser, sessionCookie } from '../http.js';
-import { discover, exchangeCode, oidcConfig, OidcError, startLogin, takeState, type OidcIdentity } from '../oidc.js';
+import { discover, exchangeCode, oidcConfig, OidcError, oidcScope, startLogin, takeState, type OidcIdentity } from '../oidc.js';
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -56,7 +56,10 @@ export function authRoutes(f: FastifyInstance, app: App) {
   });
 
   f.post('/api/auth/logout', async (req, reply) => {
-    if (req.token) await deleteSession(sql, req.token);
+    if (req.token) {
+      await app.godkjenn.glem(sha256(req.token));
+      await deleteSession(sql, req.token);
+    }
     reply.header('set-cookie', clearCookie(secure(req)));
     return { ok: true };
   });
@@ -135,7 +138,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
       issuer: cfg.issuer,
       client_id: cfg.clientId,
       authorization_endpoint: d?.authorization_endpoint ?? null,
-      scope: 'openid profile email',
+      scope: oidcScope(d),
       app_redirect_uri: ctx.config.oidc.appRedirectUri,
     };
   });
@@ -175,6 +178,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
       const id = await exchangeCode(ctx, q.code, st.code_verifier, st.redirect_uri, st.nonce);
       const u = st.link_user_id ? await linkUser(st.link_user_id, id) : await userFor(id);
       const token = await createSession(sql, u.id, 'web (Skjold)', true);
+      await app.godkjenn.husk(sha256(token), id.tokens);
       reply.header('set-cookie', sessionCookie(token, secure(req)));
       return reply.redirect(st.return_to ?? '/', 302);
     } catch (e) {
@@ -191,7 +195,9 @@ export function authRoutes(f: FastifyInstance, app: App) {
     try {
       const id = await exchangeCode(ctx, b.code, b.code_verifier, b.redirect_uri, null);
       const u = await userFor(id);
-      return { token: await createSession(sql, u.id, b.device ?? 'app (Skjold)', true), user: publicUser(u, true) };
+      const token = await createSession(sql, u.id, b.device ?? 'app (Skjold)', true);
+      await app.godkjenn.husk(sha256(token), id.tokens);
+      return { token, user: publicUser(u, true) };
     } catch (e) {
       if (e instanceof OidcError) throw new HttpError(401, e.message);
       throw e;
@@ -206,7 +212,9 @@ export function authRoutes(f: FastifyInstance, app: App) {
     try {
       const id = await exchangeCode(ctx, b.code, b.code_verifier, b.redirect_uri, null);
       const u = await linkUser(me.id, id);
-      return { token: await createSession(sql, u.id, b.device ?? 'app (Skjold)', true), user: publicUser(u, true) };
+      const token = await createSession(sql, u.id, b.device ?? 'app (Skjold)', true);
+      await app.godkjenn.husk(sha256(token), id.tokens);
+      return { token, user: publicUser(u, true) };
     } catch (e) {
       if (e instanceof OidcError) throw new HttpError(401, e.message);
       throw e;

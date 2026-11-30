@@ -432,3 +432,65 @@ enhver Skjold-app som har et token skrive i Drive). Og sync må virke også når
 Arbeid: Skjold Cloud (`skjold/sky`, pult-forsterker): scope, tokenbytte, tjenesteliste og samtykketekst. Drive: JWT-sjekk
 for to ruter (gjenbruk `verifyIdToken`). Notat og Skriv: lagring av token per bruker, kø og innstillingen. Fase 1 virker
 videre ved siden av (samme `app` + `id`, så ingenting dobles).
+
+## Godkjenn innlogging («Er det deg?») og «Skriv inn kode»
+
+Felles protokoll for alle Skjold-appene med egen server (Drive og Bilder nå; Media og Musikk i fase 2).
+Når Skjold-kontoen logges inn på en ny enhet (med totrinn), kan brukeren godkjenne fra appene på de andre
+enhetene sine, som på `/konto` i Skjold Cloud. Tre tall, trykk det som vises på den nye enheten.
+
+```
+App (telefon) ──► appserveren ──► Skjold Cloud (Bearer, scope skjold.godkjenn)
+GET  /api/skjold/godkjenn           GET  /oauth/app/godkjenn
+POST /api/skjold/godkjenn/:rid      POST /oauth/app/godkjenn/<rid>
+GET  /api/skjold/koble?kode=…       GET  /oauth/app/koble?kode=…
+POST /api/skjold/koble              POST /oauth/app/koble
+```
+
+### Skjold Cloud (pult-forsterker `skjold/sky`)
+
+- Scopet `skjold.godkjenn` står i `scopes_supported` i discovery. Samtykkesiden sier «å godkjenne innlogginger på dine
+  andre enheter». Et eldre samtykke uten scopet gir samtykkesiden én gang til.
+- Med scopet gir `/oauth/token` også `refresh_token` (`skr_…`). Det roteres ved hver bruk (`grant_type=refresh_token`).
+  Forrige token godtas i 60 sekunder; et eldre token som brukes igjen, trekker tilbake hele innloggingen.
+  `access_token` varer 5 minutter. `POST /oauth/revoke` (`token=<refresh_token>`) ved utlogging.
+- Hver innlogging er knyttet til Skjold-økten den kom fra. Den økten kan ikke godkjennes fra appen.
+- «Fjern tilgang» i Tilkoblede apper, sletting av appen og «Logg ut overalt» stopper appen med en gang.
+- Grenser per innlogging: 2400 oppslag og 30 svar i timen (`429`).
+
+### Appserveren (`src/godkjenn.ts`, samme fil i Drive og Bilder)
+
+- Ber om `openid profile email skjold.godkjenn` når utstederen har scopet (`/api/auth/skjold/config` gir `scope`,
+  og appene bruker det i sin egen PKCE-innlogging).
+- `refresh_token` lagres **per økt** (tabellen `skjold_godkjenn`, nøkkel = sha256 av økttokenet), kryptert med
+  AES-256-GCM (nøkkel avledet av serverens hemmelighet). Aldri i klartekst og aldri i loggen. Forsvinner med økten.
+  Utlogging trekker det tilbake hos Skjold Cloud.
+- Bare økter fra «Logg inn med Skjold» etter denne versjonen kan godkjenne. Passordøkter og eldre økter får
+  `trengerNyInnlogging`. Det hindrer at en lekket økt i én app (f.eks. et gammelt passord) kan godkjenne innlogging
+  på Skjold-kontoen.
+- `access_token` holdes i minnet til det nesten er utløpt. Én fornyelse om gangen per økt. Svaret på
+  `GET /api/skjold/godkjenn` huskes i 3 sekunder (flere klienter på samme økt).
+
+| Kall | Svar |
+|---|---|
+| `GET /api/skjold/godkjenn` | `{ventende: [{rid, navn, sted, t, valg: [3 tall]}]}`, eller `{ventende: [], trengerNyInnlogging: true, tilgjengelig}` (`tilgjengelig: false` = «Logg inn med Skjold» er ikke satt opp) |
+| `POST /api/skjold/godkjenn/:rid` `{svar: <tall> \| "avvis"}` | `{status: "godkjent" \| "avvist"}`. Feil tall avviser. `404` = utløpt (180 s). `409 {trengerNyInnlogging: true}` |
+| `GET /api/skjold/koble?kode=XXXX-XXXX` | `{kode, navn, type, versjon, fra, adresser, innlogging, fjerntilgang}`. `404` ukjent/utløpt, `409` brukt |
+| `POST /api/skjold/koble` `{kode, svar: "ja" \| "nei", fjern?: false}` | `{status: "koblet" \| "avvist", navn, adresse}` |
+
+### Klientene
+
+- Spør `GET /api/skjold/godkjenn` mens appen er åpen og i forgrunnen (AppState / `visibilitychange`): hvert 4. sekund
+  mens noe venter, ellers hvert 12. sekund, hvert minutt ved `trengerNyInnlogging`. Ikke i bakgrunnen.
+- Vinduet «Er det deg?» over alt: «Noen prøver å logge inn på Skjold-kontoen din», enhet · sted · klokkeslett,
+  «Trykk tallet som vises på den andre skjermen», tre runde tallknapper (IBM Plex Mono), «Nei, det er ikke meg» og
+  «Trykker du feil tall, avvises innloggingen.» Haptikk på iOS og Android (varsel når noe kommer, trykk, resultat).
+- Menypunktet **Godkjenn innlogging** (Meg/Innstillinger) viser det som venter («Ingen venter nå») og **Skriv inn kode**.
+  Ved `trengerNyInnlogging`: «Logg inn med Skjold på nytt for å godkjenne fra denne enheten.» med knapp.
+- Ingen lokale varsler i bakgrunnen ennå (krever push fra Skjold Cloud; appen kjører ikke JavaScript i bakgrunnen).
+
+### Fase 2 (Media og Musikk)
+
+Kopier `src/godkjenn.ts` (bare lagringen er ulik), legg til tabellen, kall `husk(sha256(token), id.tokens)` der
+«Logg inn med Skjold» lager en økt, `glem(...)` ved utlogging, be om scopet når discovery har det, og legg til de
+fire rutene. Klientene bruker samme kall og ordlyd. Apple- og Android-appene trenger ikke noe nytt fra Skjold Cloud.

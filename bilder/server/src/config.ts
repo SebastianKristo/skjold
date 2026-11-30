@@ -43,8 +43,11 @@ export interface AppConfig {
   reserveSted?: 'hjem' | 'hytta';
   /** SKJOLD_CLOUD_REMOTE: navnet tunnelen skal få, eller «false» for ingen Skjold-adresse. Tom = Skjold Cloud velger. */
   cloudRemote?: string;
-  /** Adressen på hjemmenettet, f.eks. http://192.168.1.20:2283 (SKJOLD_LOCAL_URL). Standard: maskinens IP-adresse. */
-  localUrl?: string;
+  /**
+   * Adressene på hjemmenettet, f.eks. http://192.168.1.20:2283 (SKJOLD_LOCAL_URL, flere med komma). Valgfri:
+   * uten den finner serveren adressen selv (se lokal.ts).
+   */
+  localUrls: string[];
   /** Standard stioversettelse for Immich-import i «link»-modus. */
   immichPathMap: PathMap[];
   /** Der Immich-biblioteket er montert i containeren (bare lesing). Brukes til å finne filene av seg selv. */
@@ -82,6 +85,12 @@ export function parsePathMap(s: string | undefined): PathMap[] {
 
 const trimSlash = (s: string) => s.replace(/\/+$/, '');
 
+/** «a, b» → adresser uten / på slutten (bare http og https, uten sti). */
+export function parseLokale(s: string | undefined): string[] {
+  if (!s) return [];
+  return [...new Set(s.split(',').map((x) => trimSlash(x.trim())).filter((x) => /^https?:\/\/[^/\s]+$/i.test(x)))];
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const uploadDir = resolve(env.UPLOAD_DIR ?? './upload');
   mkdirSync(uploadDir, { recursive: true });
@@ -108,7 +117,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cloudKey: env.SKJOLD_CLOUD_KEY?.trim() || undefined,
     reserveSted: stedFraMiljø(env),
     cloudRemote: env.SKJOLD_CLOUD_REMOTE?.trim() || undefined,
-    localUrl: env.SKJOLD_LOCAL_URL ? trimSlash(env.SKJOLD_LOCAL_URL.trim()) : undefined,
+    localUrls: parseLokale(env.SKJOLD_LOCAL_URL || env.BILDER_LOKAL_URL),
     immichPathMap: parsePathMap(env.IMMICH_PATH_MAP),
     immichRoot: env.IMMICH_ROOT || '/immich',
     immichRoots: [...new Set([env.IMMICH_ROOT || '/immich', ...(env.IMMICH_ROOTS ?? '/external,/bibliotek').split(',')].map((x) => trimSlash(x.trim())).filter(Boolean))],

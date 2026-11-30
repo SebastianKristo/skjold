@@ -1,6 +1,6 @@
 import * as N from './normalize';
 import { cleanPath } from './paths';
-import type { ActivityItem, ChangesPage, SkjoldConfig, Entry, EntryInfo, HomeData, Label, LabelKey, Me, MyShare, Project, Share, SortKey, SortOrder, SystemInfo, Usage, Version } from './types';
+import type { ActivityItem, ChangesPage, GodkjennStatus, KobleInfo, SkjoldConfig, Entry, EntryInfo, HomeData, Label, LabelKey, Me, MyShare, Project, Share, SortKey, SortOrder, SystemInfo, Usage, Version } from './types';
 
 // Klienten mot Skjold Drive-serveren (kontrakten v1). Ren TypeScript uten React Native, så den kan testes
 // mot den falske serveren (tests/client.test.ts). src/api.ts legger på lagring av innloggingen.
@@ -183,6 +183,35 @@ export class DriveClient {
   }
 
   async me(): Promise<Me> { return N.me(await this.req('/api/me')); }
+
+  // ---------- «Godkjenn innlogging» og «Skriv inn kode» (Skjold Cloud via serveren) ----------
+
+  /** Innlogginger på Skjold-kontoen som venter på godkjenning. `trengerNyInnlogging`: logg inn med Skjold på nytt. */
+  async godkjenn(): Promise<GodkjennStatus> {
+    const r = await this.req<{ ventende?: unknown; trengerNyInnlogging?: boolean; tilgjengelig?: boolean }>('/api/skjold/godkjenn');
+    const ventende = (Array.isArray(r?.ventende) ? r.ventende : []).map((x: any) => ({
+      rid: String(x?.rid ?? ''), navn: String(x?.navn ?? ''), sted: String(x?.sted ?? ''), t: Number(x?.t ?? 0),
+      valg: Array.isArray(x?.valg) ? x.valg.map(Number) : [],
+    })).filter((x) => x.rid && x.valg.length);
+    return { ventende, trengerNyInnlogging: Boolean(r?.trengerNyInnlogging), tilgjengelig: r?.tilgjengelig !== false };
+  }
+
+  /** Svar på «Er det deg?»: tallet fra den andre skjermen, eller «avvis». */
+  async godkjennSvar(rid: string, svar: number | 'avvis'): Promise<'godkjent' | 'avvist'> {
+    const r = await this.req<{ status?: string }>(`/api/skjold/godkjenn/${encodeURIComponent(rid)}`, { method: 'POST', body: { svar } });
+    return r?.status === 'godkjent' ? 'godkjent' : 'avvist';
+  }
+
+  async kobleInfo(kode: string): Promise<KobleInfo> {
+    const r = await this.req<any>('/api/skjold/koble', { query: { kode } });
+    return { kode: String(r?.kode ?? kode), navn: String(r?.navn ?? ''), type: String(r?.type ?? ''), versjon: String(r?.versjon ?? ''), fra: String(r?.fra ?? ''),
+      adresser: Array.isArray(r?.adresser) ? r.adresser.map(String) : [], innlogging: Boolean(r?.innlogging), fjerntilgang: Boolean(r?.fjerntilgang) };
+  }
+
+  async koble(kode: string, ja: boolean, fjern?: boolean): Promise<{ status: 'koblet' | 'avvist'; navn: string; adresse: string }> {
+    const r = await this.req<any>('/api/skjold/koble', { method: 'POST', body: { kode, svar: ja ? 'ja' : 'nei', ...(fjern === false ? { fjern: false } : {}) } });
+    return { status: r?.status === 'koblet' ? 'koblet' : 'avvist', navn: String(r?.navn ?? ''), adresse: String(r?.adresse ?? '') };
+  }
 
   // ---------- Filer ----------
 
