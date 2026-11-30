@@ -60,3 +60,106 @@ export const KIND_NAME: Record<Kind, string> = {
 };
 
 export const canPreview = (e: Entry) => ['image', 'video', 'audio', 'pdf', 'text'].includes(kind(e));
+
+/** Naturlig sortering: «[2] B» før «[10] A», store og små bokstaver likt. */
+export const collator = new Intl.Collator('nb', { numeric: true, sensitivity: 'base' });
+
+export type SortBy = 'name' | 'mtime' | 'size' | 'created';
+export function sortEntries<T extends Entry>(list: T[], by: SortBy, order: 'asc' | 'desc', foldersFirst = true): T[] {
+  const dir = order === 'desc' ? -1 : 1;
+  return [...list].sort((a, b) => {
+    if (foldersFirst && a.type !== b.type) return a.type === 'folder' ? -1 : 1;
+    let c = 0;
+    if (by === 'mtime') c = a.mtime - b.mtime;
+    else if (by === 'size') c = a.size - b.size;
+    else if (by === 'created') c = (a.created_at ?? 0) - (b.created_at ?? 0);
+    if (c === 0) c = collator.compare(a.name, b.name);
+    return c * dir;
+  });
+}
+
+const rel = new Intl.RelativeTimeFormat('nb', { numeric: 'auto' });
+/** «for 2 dager siden», «i går», «for 5 minutter siden». */
+export function ago(ms: number): string {
+  const s = (ms - Date.now()) / 1000;
+  const a = Math.abs(s);
+  if (a < 60) return 'akkurat nå';
+  if (a < 3600) return rel.format(Math.round(s / 60), 'minute');
+  if (a < 86400) return rel.format(Math.round(s / 3600), 'hour');
+  if (a < 86400 * 30) return rel.format(Math.round(s / 86400), 'day');
+  if (a < 86400 * 365) return rel.format(Math.round(s / (86400 * 30)), 'month');
+  return rel.format(Math.round(s / (86400 * 365)), 'year');
+}
+
+const kort = new Intl.DateTimeFormat('nb-NO', { day: 'numeric', month: 'short' });
+/** «14. nov.» i år, ellers med år. */
+export function shortDate(ms: number): string {
+  const d = new Date(ms);
+  return d.getFullYear() === new Date().getFullYear() ? kort.format(d) : dato.format(d);
+}
+
+/** Grupper etter tid, slik Delt med meg og Aktivitet viser dem. */
+export function timeGroup(ms: number): string {
+  const now = new Date();
+  const d = new Date(ms);
+  const day = 86400_000;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (ms >= start) return 'I dag';
+  if (ms >= start - day) return 'I går';
+  if (ms >= start - 6 * day) return 'Denne uken';
+  if (ms >= start - 29 * day) return 'Denne måneden';
+  if (d.getFullYear() === now.getFullYear()) return 'Tidligere i år';
+  if (d.getFullYear() === now.getFullYear() - 1) return 'I fjor';
+  return 'Eldre';
+}
+
+export function groupBy<T>(list: T[], key: (t: T) => string): [string, T[]][] {
+  const m = new Map<string, T[]>();
+  for (const t of list) {
+    const k = key(t);
+    if (!m.has(k)) m.set(k, []);
+    m.get(k)!.push(t);
+  }
+  return [...m.entries()];
+}
+
+/** Fargene man kan gi mapper (Skjold-paletten og noen til). null = standard. */
+export const FOLDER_COLORS: { name: string; color: string | null }[] = [
+  { name: 'Standard', color: null },
+  { name: 'Korall', color: '#e0705a' },
+  { name: 'Gull', color: '#f0c46a' },
+  { name: 'Grønn', color: '#5fb3a1' },
+  { name: 'Blå', color: '#7a8cff' },
+  { name: 'Lilla', color: '#b04a9a' },
+  { name: 'Rosa', color: '#e88aa8' },
+  { name: 'Hav', color: '#5aa9c8' },
+  { name: 'Oliven', color: '#a3b86c' },
+  { name: 'Leire', color: '#b07a5a' },
+  { name: 'Skifer', color: '#6f7a86' },
+];
+export const DEFAULT_FOLDER = '#8b8b86';
+export const folderColor = (e: Pick<Entry, 'color'>) => e.color || DEFAULT_FOLDER;
+
+export const LABEL_COLORS: Record<string, { name: string; color: string }> = {
+  rod: { name: 'Rød', color: '#e0705a' },
+  gronn: { name: 'Grønn', color: '#5fb3a1' },
+  bla: { name: 'Blå', color: '#7a8cff' },
+  gra: { name: 'Grå', color: '#8b8b86' },
+  gul: { name: 'Gul', color: '#f0c46a' },
+};
+
+/** Lysere (amt > 0) eller mørkere (amt < 0) utgave av en #rrggbb-farge. */
+export function shade(hex: string, amt: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v: number) => Math.round(amt >= 0 ? v + (255 - v) * amt : v * (1 + amt));
+  const r = ch((n >> 16) & 255), g = ch((n >> 8) & 255), b = ch(n & 255);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
+/** Kategoriene på Hjem (serverens typer). */
+export const CATEGORIES: { key: string; types: string[]; name: string; color: string; icon: string }[] = [
+  { key: 'document', types: ['document', 'pdf'], name: 'Dokumenter', color: '#7a8cff', icon: 'text' },
+  { key: 'image', types: ['image'], name: 'Bilder', color: '#e0705a', icon: 'image' },
+  { key: 'video', types: ['video'], name: 'Video', color: '#b04a9a', icon: 'video' },
+  { key: 'audio', types: ['audio'], name: 'Lyd', color: '#5fb3a1', icon: 'audio' },
+];

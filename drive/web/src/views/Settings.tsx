@@ -11,11 +11,49 @@ export function Settings({ me, onChange }: { me: Me; onChange: () => void }) {
     <main class="innhold innstillinger">
       <h1 class="sidetittel">Innstillinger</h1>
       <Profile me={me} onChange={onChange} />
-      <Usage />
       <AppPasswords me={me} />
-      {me.role === 'admin' && <CloudCard />}
-      {me.role === 'admin' && <Users me={me} />}
+      <Theme onChange={onChange} />
     </main>
+  );
+}
+
+/** Administrasjon: Skjold Cloud, brukere og skanning av /filer. */
+export function Admin({ me }: { me: Me }) {
+  const scan = () => void api.post<{ added?: number; updated?: number; removed?: number }>('/api/admin/scan').then(() => toast('Skanningen er ferdig')).catch(fail);
+  return (
+    <main class="innhold innstillinger">
+      <h1 class="sidetittel">Administrasjon</h1>
+      <CloudCard />
+      <Users me={me} />
+      <Card icon="refresh" title="Filene på disken">
+        <p class="dempet">Endringer gjort rett i fil-mappa (f.eks. over SMB) oppdages av seg selv. Skann nå hvis du har flyttet mye.</p>
+        <button class="knapp" onClick={scan}>Skann nå</button>
+      </Card>
+    </main>
+  );
+}
+
+function Theme({ onChange }: { onChange: () => void }) {
+  const cur = document.documentElement.dataset.theme ?? 'system';
+  const set = (t: string) => {
+    if (t === 'system') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = t;
+    try {
+      if (t === 'system') localStorage.removeItem('drive-tema');
+      else localStorage.setItem('drive-tema', t === 'light' ? 'lys' : 'mork');
+    } catch {
+      /* ingen lagring */
+    }
+    onChange();
+  };
+  return (
+    <Card icon="sun" title="Utseende">
+      <div class="segment tekst" role="group" aria-label="Tema">
+        {[['system', 'Som systemet'], ['dark', 'Mørkt'], ['light', 'Lyst']].map(([k, l]) => (
+          <button key={k} class={cur === k ? 'pa' : ''} aria-pressed={cur === k} onClick={() => set(k!)}>{l}</button>
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -35,7 +73,7 @@ function Profile({ me, onChange }: { me: Me; onChange: () => void }) {
   const [cur, setCur] = useState('');
   const save = async () => {
     try {
-      await api.patch('/api/me', { name, email: email || undefined, ...(pw ? { password: pw, current_password: cur } : {}) });
+      await api.patchUrl('/api/me', { name, email: email || undefined, ...(pw ? { password: pw, current_password: cur } : {}) });
       setPw('');
       setCur('');
       toast('Lagret');
@@ -76,7 +114,7 @@ function Profile({ me, onChange }: { me: Me; onChange: () => void }) {
   );
 }
 
-function Usage() {
+export function Usage() {
   const [u, setU] = useState<{ used_bytes: number; quota_bytes: number | null; by_type: Record<string, number>; trash_bytes: number; versions_bytes: number } | null>(null);
   useEffect(() => void api.get<typeof u>('/api/usage').then(setU), []);
   if (!u) return null;
@@ -227,7 +265,7 @@ function Users({ me }: { me: Me }) {
   const [quota, setQuota] = useState<AdminUser | null>(null);
   const load = () => api.get<{ users: AdminUser[] }>('/api/admin/users').then((r) => setList(r.users));
   useEffect(() => void load(), []);
-  const patch = (u: AdminUser, body: object) => api.patch(`/api/admin/users/${u.id}`, body).then(load).catch(fail);
+  const patch = (u: AdminUser, body: object) => api.patchUrl(`/api/admin/users/${u.id}`, body).then(load).catch(fail);
   return (
     <Card icon="users" title="Brukere" right={<button class="knapp" onClick={() => setAdding(true)}><Icon name="plus" size={18} /> Ny bruker</button>}>
       <ul class="brukere">

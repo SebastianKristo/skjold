@@ -1,4 +1,4 @@
-# Skjold Drive – arkitektur og API-kontrakt (v1)
+# Skjold Drive – arkitektur og API-kontrakt (v1, v1.1 og v1.2)
 
 Skjold Drive er filtjenesten i Skjold-familien, et selvhostet alternativ til Google Drive: mapper og filer, opplasting,
 forhåndsvisning, deling med lenke og med andre Skjold-brukere, versjoner, papirkurv, søk, nylige og stjernemerkede,
@@ -208,3 +208,82 @@ WebDAV
 - Bare app-passord (ikke kontopassordet) med Basic. `Authorization: Bearer` virker også.
 - DELETE legger i papirkurven. PUT lager ny versjon. PROPPATCH svarer 207 uten å lagre egenskapene. LOCK på en fil som
   ikke finnes lager en tom fil (201). `quota-used-bytes` og `quota-available-bytes` på mapper.
+
+## v1.2: Hjem, Aktivitet, prosjekter, etiketter, festede og mappefarger
+
+Alt fra v1 og v1.1 gjelder. Dette er nytt. Eldre klienter kan se bort fra feltene og rutene.
+
+Datamodell (migrering 2)
+- `files.color` (`#rrggbb` eller null, bare mapper) og `files.labels` (kommaliste med etiketter, eller null).
+- `projects` (id, owner_id, name, description, color, created_at, updated_at) og `project_files` (project_id, file_id,
+  added_at). En fil kan være med i mange prosjekter. Filer som slettes for godt forsvinner fra prosjektene (cascade).
+- `file_opens` (user_id, file_id, opened_at): når brukeren sist åpnet en fil (for «Foreslåtte filer»).
+- `pins` (user_id, file_id, pinned_at): det brukeren har festet på Hjem.
+- Indeks `changes_file` (file_id, seq) for Aktivitet.
+
+`Entry` har nå også
+- `parent_id` (null i roten), `created_at` (ms, «opplastet»), `color` (`#rrggbb` eller null; alltid null for filer),
+  `labels` (liste med `rod|gronn|bla|gra|gul`, i den rekkefølgen), `link_shared` (det finnes en lenke; `shared && !link_shared`
+  betyr «begrenset», bare utvalgte personer).
+- `owner` (delt med meg) har også `avatar_url` og `ring`.
+- `GET /api/files/info` har også `projects:[{id, name, color}]` (mine prosjekter filen er med i) og `pinned`.
+
+Filer
+- `POST /api/files/folder` tar også `color`.
+- `PATCH /api/files {path|id, color?, labels?, starred?}` → `Entry`. Farge bare på mapper (ellers 400), krever redaktør.
+  `color: null` gir standardfargen. Ugyldig farge eller etikett gir 400. Kopi av en mappe tar med fargene.
+- `GET /api/files/download?…&peek=1`: samme som før, men teller ikke som at filen er åpnet (web-appen bruker det til
+  tekstutdrag i kortene, med `Range`). Alle andre nedlastinger av en fil oppdaterer `file_opens`.
+- `GET /api/search` tar også `source=mine|shared|all` (standard `mine`; `shared` søker i alt som er delt med meg, også inni
+  delte mapper), `modified_after=<ms>`, `label=<etikett>` og `sort=size`. Søk kan gjøres med bare filtre (uten `q`).
+- Filtrene i web-appen (Type, Personer, Endret) virker i klienten på lista som allerede er hentet (`/api/files`,
+  `/api/shared-with-me` osv.). Det holder for mapper, som sjelden har mer enn noen tusen elementer. Kilde, etikett og
+  «endret etter» på tvers av hele Drive går gjennom `/api/search`.
+- Sortering etter navn er naturlig både i serveren og klientene: «[2] B» kommer før «[10] A».
+
+Aktivitet
+- `GET /api/activity?limit=50&before=<ms>&id=<fil-id>` → `{items: ActivityItem[], next_before}`.
+  `ActivityItem = {id, type, at, actor: User|null, entry: Entry|null, name, path, from_path, target: User|null, role, count, entries: Entry[]}`.
+  `type`: `created`, `folder_created`, `edited`, `renamed`, `moved`, `trashed` (fra endringsloggen for eget tre) og
+  `shared_link`, `shared_user` (mine delinger) og `shared_with_you` (andre har delt med meg; `actor` er eieren).
+- Like hendelser i samme mappe innen ti minutter slås sammen (`count`, opptil seks `entries`). Samme fil endret flere ganger
+  på rad vises én gang. `entry` er null når filen er slettet for godt eller ikke lenger er tilgjengelig.
+- Endringsloggen lagrer ikke hvem som gjorde en endring, så `actor` er eieren av treet for hendelsene derfra.
+- `next_before` er tidspunktet å sende som `before` for å hente eldre, eller null.
+
+Hjem
+- `GET /api/home` → `{folders, files, pins, storage}`:
+  `folders` (opptil 8): mappene der det har skjedd noe sist, med `last_activity` og `item_count`.
+  `files` (opptil 24): `Entry & {reason: 'opened'|'edited'|'uploaded'|'shared', reason_at}`, nyeste først.
+  `pins`: som `GET /api/pins`. `storage`: `{used_bytes, quota_bytes, free_bytes, by_type: {<type>: {count, bytes}}}`, der
+  `free_bytes` er det som er igjen av kvoten, eller ledig plass på disken uten kvote.
+
+Festede
+- `GET /api/pins` → `{entries}`. `POST /api/pins {id}` og `DELETE /api/pins/:id` → `{entries}`. Gjelder bare meg.
+
+Etiketter
+- Fem faste: `rod` (Rød), `gronn` (Grønn), `bla` (Blå), `gra` (Grå), `gul` (Gul). Settes med `PATCH /api/files {labels}`.
+- `GET /api/labels` → `{labels:[{key, name, color, count}]}` (antall i mitt tre). Alt med en etikett: `GET /api/search?label=rod&source=all`.
+
+Prosjekter (samlinger av filer og mapper fra hvor som helst, uten å flytte dem)
+- `Project = {id, name, description, color, created_at, updated_at, file_count, size, preview: Entry[] (opptil 4)}`.
+- `GET /api/projects` → `{projects}` (sist endret først). `POST /api/projects {name, description?, color?, ids?}` → `Project`.
+- `GET /api/projects/:id` → `Project & {entries}`. `PATCH /api/projects/:id {name?, description?, color?}`. `DELETE /api/projects/:id`
+  (filene blir der de er).
+- `GET /api/projects/:id/files` → `{entries}`. `POST /api/projects/:id/files {ids}` → `Project & {added}`.
+  `DELETE /api/projects/:id/files {ids}` (eller `?ids=a,b`) → `Project & {removed}`.
+- Bare eieren ser og endrer et prosjekt (andre får 404). Filer kan være mine eller delt med meg; de som er i papirkurven
+  eller som jeg ikke lenger har tilgang til, vises ikke.
+
+Appvelgeren
+- `GET /api/apps` → `{source: 'standard', cloud_url, apps:[{id, name, description, color, url}]}` for Musikk, Media, Bilder,
+  Drive, Skriv, Notat, Stack, Cloud og Konto. Når serveren er koblet til Skjold Cloud, går lenkene til Skjold Cloud
+  (`/konto/` og `/konto/?side=cloud`, der tjenestene står), ellers er `url` null (bortsett fra Drive). Skjold Cloud har ennå
+  ikke en liste over brukerens tjenester for servere; når den kommer, fylles listen derfra og `source` blir `cloud`.
+
+Klientene (v1.2)
+- Web: Hjem er et dashbord (hilsen, lagringsoversikt med stablet stolpe, kategorier, festede, foreslåtte mapper og filer,
+  opplastingssone, QR-kode til mobilen og adresse for skrivebordsprogrammet). Min Drive er utforskeren: tittel med
+  nedtrekk, filterbrikker, sortering, mapper som kort og filer som store forhåndsvisningskort, liste med avkrysning,
+  handlingslinje ved valg, detaljpanel (ⓘ), mappetre i sidestolpen, etiketter, prosjekter, Aktivitet, appvelger.
+- Appen: mappefarger (vises og kan endres) og Aktivitet.

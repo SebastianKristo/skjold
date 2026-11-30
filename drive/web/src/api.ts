@@ -12,11 +12,57 @@ export interface Entry {
   starred: boolean;
   shared: boolean;
   has_thumb: boolean;
-  owner?: { id: string; username: string; name: string };
+  parent_id: string | null;
+  /** Mappefarge (#rrggbb) eller null. */
+  color: string | null;
+  labels: LabelKey[];
+  link_shared: boolean;
+  created_at: number;
+  owner?: { id: string; username: string; name: string; avatar_url: string | null; ring: boolean };
   trashed_at?: number;
   purge_at?: number;
   role?: 'owner' | 'viewer' | 'editor';
+  shared_at?: number;
 }
+
+export type LabelKey = 'rod' | 'gronn' | 'bla' | 'gra' | 'gul';
+export interface Label { key: LabelKey; name: string; color: string; count: number }
+
+export interface ActivityItem {
+  id: string;
+  type: 'created' | 'folder_created' | 'edited' | 'moved' | 'renamed' | 'trashed' | 'shared_link' | 'shared_user' | 'shared_with_you';
+  at: number;
+  actor: User | null;
+  entry: Entry | null;
+  name: string;
+  path: string;
+  from_path: string | null;
+  target: User | null;
+  role: string | null;
+  count: number;
+  entries: Entry[];
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  description: string;
+  color: string | null;
+  created_at: number;
+  updated_at: number;
+  file_count: number;
+  size: number;
+  preview: Entry[];
+}
+
+export interface HomeData {
+  folders: (Entry & { last_activity: number; item_count: number })[];
+  files: (Entry & { reason: 'opened' | 'edited' | 'uploaded' | 'shared'; reason_at: number })[];
+  pins: Entry[];
+  storage: { used_bytes: number; quota_bytes: number | null; free_bytes: number | null; by_type: Record<string, { count: number; bytes: number }> };
+}
+
+export interface AppTile { id: string; name: string; description: string; color: string; url: string | null }
 
 export interface User {
   id: string;
@@ -55,6 +101,8 @@ export interface Info extends Entry {
   shares: Share[];
   role: 'owner' | 'editor' | 'viewer';
   ancestors: { id: string; name: string; path: string }[];
+  projects: { id: string; name: string; color: string | null }[];
+  pinned: boolean;
 }
 
 export interface Version {
@@ -101,7 +149,7 @@ const q = (o: Record<string, string | number | undefined | null>) =>
 export const api = {
   get: <T>(url: string) => call<T>('GET', url),
   post: <T>(url: string, body?: unknown) => call<T>('POST', url, body ?? {}),
-  patch: <T>(url: string, body?: unknown) => call<T>('PATCH', url, body ?? {}),
+  patchUrl: <T>(url: string, body?: unknown) => call<T>('PATCH', url, body ?? {}),
   put: <T>(url: string, body?: unknown) => call<T>('PUT', url, body ?? {}),
   del: <T>(url: string, body?: unknown) => call<T>('DELETE', url, body),
 
@@ -109,7 +157,8 @@ export const api = {
   me: () => call<Me>('GET', '/api/me'),
   list: (id: string, sort = 'name', order = 'asc') => call<{ folder: Entry; entries: Entry[] }>('GET', `/api/files?${q({ id, sort, order })}`),
   fileInfo: (id: string) => call<Info>('GET', `/api/files/info?${q({ id })}`),
-  mkdir: (parentId: string, name: string) => call<Entry>('POST', '/api/files/folder', { parent_id: parentId, name }),
+  mkdir: (parentId: string, name: string, color?: string | null) => call<Entry>('POST', '/api/files/folder', { parent_id: parentId, name, color }),
+  patch: (id: string, body: { color?: string | null; labels?: LabelKey[]; starred?: boolean }) => call<Entry>('PATCH', '/api/files', { id, ...body }),
   rename: (id: string, name: string) => call<Entry>('POST', '/api/files/rename', { id, name }),
   move: (id: string, parentId: string) => call<Entry>('POST', '/api/files/move', { id, parent_id: parentId }),
   copy: (id: string, parentId: string, name?: string) => call<Entry>('POST', '/api/files/copy', { id, parent_id: parentId, name }),
@@ -117,6 +166,21 @@ export const api = {
   star: (id: string, starred: boolean) => call<Entry>('POST', '/api/files/star', { id, starred }),
   versions: (id: string) => call<{ versions: Version[] }>('GET', `/api/files/versions?${q({ id })}`),
   restoreVersion: (vid: string) => call<Entry>('POST', `/api/files/versions/${vid}/restore`),
+
+  home: () => call<HomeData>('GET', '/api/home'),
+  activity: (o: { id?: string; before?: number; limit?: number } = {}) => call<{ items: ActivityItem[]; next_before: number | null }>('GET', `/api/activity?${q(o)}`),
+  labels: () => call<{ labels: Label[] }>('GET', '/api/labels'),
+  pins: () => call<{ entries: Entry[] }>('GET', '/api/pins'),
+  pin: (id: string, on: boolean) => (on ? call<{ entries: Entry[] }>('POST', '/api/pins', { id }) : call<{ entries: Entry[] }>('DELETE', `/api/pins/${encodeURIComponent(id)}`)),
+  projects: () => call<{ projects: Project[] }>('GET', '/api/projects'),
+  project: (id: string) => call<Project & { entries: Entry[] }>('GET', `/api/projects/${encodeURIComponent(id)}`),
+  newProject: (b: { name: string; description?: string; color?: string | null; ids?: string[] }) => call<Project>('POST', '/api/projects', b),
+  editProject: (id: string, b: { name?: string; description?: string; color?: string | null }) => call<Project>('PATCH', `/api/projects/${encodeURIComponent(id)}`, b),
+  deleteProject: (id: string) => call('DELETE', `/api/projects/${encodeURIComponent(id)}`),
+  addToProject: (id: string, ids: string[]) => call<Project & { added: number }>('POST', `/api/projects/${encodeURIComponent(id)}/files`, { ids }),
+  removeFromProject: (id: string, ids: string[]) => call<Project>('DELETE', `/api/projects/${encodeURIComponent(id)}/files`, { ids }),
+  apps: () => call<{ source: string; cloud_url: string | null; apps: AppTile[] }>('GET', '/api/apps'),
+  search: (o: { q?: string; type?: string; source?: string; modified_after?: number; label?: string; sort?: string }) => call<{ entries: Entry[] }>('GET', `/api/search?${q(o)}`),
 
   download: (id: string) => `/api/files/download?${q({ id })}`,
   inline: (id: string) => `/api/files/download?${q({ id, inline: 1 })}`,

@@ -6,7 +6,7 @@ import { deviceName, need, resolveRow, resolveTarget, roleFor } from '../access.
 import type { UserRow } from '../auth.js';
 import { HttpError, contentDisposition, idList, requireUser, sendFile, str } from '../http.js';
 import { kindOf } from '../mime.js';
-import { ROOT_ID, SEL, baseName, isHidden, receive, type FileRow, type Store } from '../store.js';
+import { ROOT_ID, SEL, baseName, checkColor, checkLabels, isHidden, receive, type FileRow, type Store } from '../store.js';
 
 type Q = Record<string, unknown>;
 
@@ -106,7 +106,12 @@ export function fileRoutes(f: FastifyInstance, app: App) {
       if (role !== 'owner' && !roleFor(store, u, p)) break;
       ancestors.unshift({ id: p.id, name: p.name, path: p.path });
     }
-    return { ...entry(row, u), versions, shares, role, ancestors };
+    const projects = db.all<{ id: string; name: string; color: string | null }>(
+      'SELECT p.id, p.name, p.color FROM project_files pf JOIN projects p ON p.id = pf.project_id WHERE pf.file_id = ? AND p.owner_id = ? ORDER BY p.name',
+      row.id, u.id,
+    );
+    const pinned = Boolean(db.get('SELECT 1 AS x FROM pins WHERE user_id = ? AND file_id = ?', u.id, row.id));
+    return { ...entry(row, u), versions, shares, role, ancestors, projects, pinned };
   });
 
   const download = async (req: FastifyRequest, reply: FastifyReply) => {
@@ -114,6 +119,8 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const q = req.query as Q;
     const row = resolveRow(store, u, q);
     if (row.type === 'folder') return sendZip(store, reply, row);
+    // «Kikk» (miniatyrtekst i kortene) teller ikke som at filen er åpnet.
+    if (q.peek !== '1') markOpened(app, u.id, row.id);
     return sendFile(req, reply, store.abs(row.owner_id, row.path), row.mime ?? 'application/octet-stream', {
       name: row.name, inline: q.inline === '1' || q.inline === 'true', etag: row.etag, mtime: row.mtime,
     });
@@ -138,8 +145,12 @@ export function fileRoutes(f: FastifyInstance, app: App) {
 
   f.post('/api/files/folder', async (req) => {
     const u = requireUser(req);
-    const t = resolveTarget(store, u, (req.body ?? {}) as Q);
-    return entry(await store.mkdir(t.ownerId, t.path), u);
+    const b = (req.body ?? {}) as Q;
+    const color = checkColor(b.color);
+    const t = resolveTarget(store, u, b);
+    const row = await store.mkdir(t.ownerId, t.path);
+    if (color) db.run('UPDATE files SET color = ? WHERE id = ?', color, row.id);
+    return entry(store.byId(row.id)!, u);
   });
 
   f.post('/api/files/move', async (req) => {
@@ -178,6 +189,24 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     return { ok: true, trashed: rows.length };
   });
 
+  // Farge (mapper), etiketter og stjerne. Farge og etiketter krever redaktør; stjerne gjelder bare egne filer.
+  f.patch('/api/files', async (req) => {
+    const u = requireUser(req);
+    const b = { ...(req.query as Q), ...((req.body ?? {}) as Q) };
+    const row = notRoot(resolveRow(store, u, b, 'editor'));
+    if (b.color !== undefined) {
+      if (row.type !== 'folder') throw new HttpError(400, 'Bare mapper kan ha farge');
+      db.run('UPDATE files SET color = ? WHERE id = ?', checkColor(b.color), row.id);
+    }
+    if (b.labels !== undefined) db.run('UPDATE files SET labels = ? WHERE id = ?', checkLabels(b.labels), row.id);
+    if (b.starred !== undefined) {
+      if (row.owner_id !== u.id) throw new HttpError(403, 'Bare eieren kan stjernemerke');
+      db.run('UPDATE files SET starred = ? WHERE id = ?', b.starred === true, row.id);
+    }
+    if (b.color !== undefined || b.labels !== undefined) store.events.emit('change', row.owner_id);
+    return entry(store.byId(row.id)!, u);
+  });
+
   f.post('/api/files/star', async (req) => {
     const u = requireUser(req);
     const b = (req.body ?? {}) as Q;
@@ -201,13 +230,33 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const q = req.query as Q;
     const text = String(q.q ?? '').trim();
     const type = str(q.type);
-    if (!text && !type) return { entries: [] };
+    const label = str(q.label);
+    const source = str(q.source) ?? 'mine';
+    const after = Number(q.modified_after) || 0;
+    if (!text && !type && !label && !after) return { entries: [] };
     const like = `%${text.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
-    const rows = db
-      .all<FileRow>(`${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL AND f.name LIKE ? ESCAPE '\\' ORDER BY f.updated_at DESC LIMIT 1000`, u.id, like)
+    const rows: FileRow[] = [];
+    if (source !== 'shared') {
+      rows.push(...db.all<FileRow>(
+        `${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL AND f.name LIKE ? ESCAPE '\\' AND f.mtime >= ? ORDER BY ${q.sort === 'size' ? 'f.size' : 'f.updated_at'} DESC LIMIT 1000`, u.id, like, after,
+      ));
+    }
+    if (source !== 'mine') {
+      // Det andre har delt med meg (og alt under delte mapper).
+      rows.push(...db.all<FileRow>(
+        `WITH RECURSIVE delt(id) AS (
+            SELECT s.file_id FROM shares s WHERE s.kind = 'user' AND s.user_id = ? AND (s.expires_at IS NULL OR s.expires_at > ?)
+            UNION SELECT f.id FROM files f JOIN delt ON f.parent_id = delt.id)
+         ${SEL} WHERE f.id IN (SELECT id FROM delt) AND f.trashed_at IS NULL AND f.name LIKE ? ESCAPE '\\' AND f.mtime >= ? ORDER BY f.updated_at DESC LIMIT 1000`,
+        u.id, Date.now(), like, after,
+      ));
+    }
+    if (q.sort === 'size') rows.sort((a, b) => b.size - a.size);
+    const out = rows
       .filter((r) => !isHidden(r.name) && (!type || kindOf(r.mime, r.type) === type || (type === 'file' && r.type === 'file')))
+      .filter((r) => !label || (r.labels ?? '').split(',').includes(label))
       .slice(0, 200);
-    return { entries: rows.map((r) => entry(r, u)) };
+    return { entries: out.map((r) => entry(r, u)) };
   });
 
   f.get('/api/recent', async (req) => {
@@ -306,6 +355,15 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const versions = db.get<{ n: number }>('SELECT COALESCE(sum(v.size), 0) AS n FROM versions v JOIN files f ON f.id = v.file_id WHERE f.owner_id = ?', u.id)!.n;
     return { used_bytes: used, quota_bytes: u.quota_bytes, by_type, trash_bytes: trash, versions_bytes: versions };
   });
+}
+
+/** Husk at brukeren åpnet filen (for «Foreslåtte filer» på Hjem). */
+export function markOpened(app: App, userId: string, fileId: string) {
+  if (fileId === ROOT_ID) return;
+  app.ctx.db.run(
+    'INSERT INTO file_opens (user_id, file_id, opened_at) VALUES (?, ?, ?) ON CONFLICT (user_id, file_id) DO UPDATE SET opened_at = excluded.opened_at',
+    userId, fileId, Date.now(),
+  );
 }
 
 export { baseName };

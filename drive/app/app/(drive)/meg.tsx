@@ -27,6 +27,7 @@ export default function Me() {
           <StorageMeter />
         </Card>
         <Card style={{ marginTop: 16 }}>
+          <Row icon="bell" title="Aktivitet" onPress={() => router.push('/aktivitet')} />
           <Row icon="star" title="Stjernemerket" onPress={() => router.push('/stjernemerket')} />
           {offlineSupported ? <Row icon="offline" title="Offline" subtitle={off.pins.length ? `${Object.keys(off.files).length} filer på enheten` : undefined} onPress={() => router.push('/offline')} /> : null}
           <Row icon="trash" title="Papirkurv" onPress={() => router.push('/papirkurv')} />
