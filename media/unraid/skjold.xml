@@ -10,7 +10,7 @@
   <Overview>Skjold – selvhostet medieserver for filmer og serier med apper for web, iPhone, iPad, Mac, Apple TV, Android og Android TV. Hopp over intro, undertekster, nedlasting og transkoding. Jellyfin er innebygd som medie-motor (metadata, omslag, plugins) – bare port 7979 trengs.</Overview>
   <Category>MediaServer:Video</Category>
   <WebUI>http://[IP]:[PORT:7979]/</WebUI>
-  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold-media-server/claude/pensive-gates-lyq6tn/web/public/favicon.svg</Icon>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-media.png</Icon>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <Config Name="Web-port" Target="7979" Default="7979" Mode="tcp" Description="Port for webgrensesnitt og apper" Type="Port" Display="always" Required="true" Mask="false">7979</Config>
   <Config Name="Appdata" Target="/config" Default="/mnt/user/appdata/skjold" Mode="rw" Description="Database, bildecache og innstillinger" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold</Config>

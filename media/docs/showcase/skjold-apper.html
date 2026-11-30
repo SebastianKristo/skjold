@@ -31,7 +31,8 @@ header.top { display: flex; flex-wrap: wrap; align-items: end; justify-content: 
 .brand { display: flex; align-items: center; gap: 12px; }
 .brand h1 { font-family: var(--display); font-weight: 800; font-size: clamp(28px, 4vw, 40px); letter-spacing: -.02em; margin: 0; text-wrap: balance; }
 .brand p { margin: 4px 0 0; color: var(--muted); max-width: 60ch; line-height: 1.45; }
-.shield { width: 44px; height: 44px; flex: none; }
+.shield { width: 44px; height: 44px; flex: none; display: block; }
+.shield svg { display: block; }
 .devices { display: flex; gap: 6px; flex-wrap: wrap; }
 .devices button { font: 600 13px/1 var(--body); color: var(--fg); background: var(--surface); border: 1px solid var(--line);
   padding: 9px 13px; border-radius: 999px; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; }
@@ -553,8 +554,15 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ob-back svg.i { width: 1.6em; height: 1.6em; stroke-width: 2.6; }
 .ob-chip { display: flex; align-items: center; gap: .55em; padding: .4em 1.05em .4em .45em; border-radius: 999px; font-weight: 600; font-size: 1.25em; background: rgba(140,56,26,.35); }
 .ob-chip .chev svg.i { width: .85em; height: .85em; stroke-width: 2.6; color: rgba(255,255,255,.6); }
-.ob-appicon { width: 1.95em; height: 1.95em; border-radius: .52em; background: linear-gradient(135deg, #1a2e94, #0d0d1f); display: grid; place-items: center; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.2); }
-.ob-appicon svg { width: 1.5em; height: 1.5em; }
+.ob-appicon { width: 1.95em; height: 1.95em; border-radius: .45em; overflow: hidden; display: grid; place-items: center; }
+.ob-appicon svg { width: 100%; height: 100%; }
+.appikoner { display: flex; gap: .6em; padding: .8em; }
+.appikon { flex: 1; display: flex; flex-direction: column; align-items: center; gap: .5em; padding: .8em .3em; border-radius: 1.1em; color: var(--a-muted); font: inherit; font-size: .85em; background: transparent; border: 1.5px solid transparent; cursor: pointer; }
+.appikon svg { width: 3.6em; height: 3.6em; display: block; border-radius: .8em; }
+.appikon.on { color: inherit; font-weight: 600; border-color: var(--accent, #F0C46A); background: rgba(240,196,106,.14); }
+.lg .appikon { background: linear-gradient(135deg, rgba(255,255,255,.08), rgba(255,255,255,.02)); box-shadow: inset 0 1px .5px rgba(255,255,255,.25), inset 0 0 0 .5px rgba(255,255,255,.12); }
+.lg .appikon.on { background: linear-gradient(135deg, rgba(240,196,106,.30), rgba(240,196,106,.10)); }
+.appikon-tips { font-size: .78em; color: var(--a-muted); margin: .5em .9em 0; }
 .ob-found { display: flex; gap: .5em; flex-wrap: wrap; }
 .ob-found button { display: flex; gap: .45em; align-items: center; padding: .55em 1em; border-radius: 999px; font-weight: 600; font-size: 1.05em; background: rgba(255,255,255,.1); }
 .ob-found svg.i { color: var(--a-accent); }
@@ -711,7 +719,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 <div class="page">
   <header class="top">
     <div class="brand">
-      <svg class="shield" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3 6 9v13c0 11.6 7.6 20.6 18 23 10.4-2.4 18-11.4 18-23V9L24 3Z" fill="#FFB340"/><path d="M20 16.5v15l12-7.5-12-7.5Z" fill="#111"/></svg>
+      <span class="shield" id="hodeikon" aria-hidden="true"></span>
       <div>
         <h1>Skjold-appene</h1>
         <p>Én medieserver, sju klienter. Apple-enhetene vises med Liquid Glass. Velg en enhet og klikk deg rundt: hjem, detaljer, «Fiks treff», spilleren med «Hopp over intro», undertekster, nedlastinger og innstillinger.</p>
@@ -828,27 +836,27 @@ const DEVICES = {
   web: { label: 'Web', icon: 'globe', frame: 'window web', w: 1280, h: 800, nav: 'webshell', fs: 15, gut: 40, os: 'web',
     tech: ['React 18', 'Vite', 'hls.js', 'TypeScript'], path: 'web/', title: 'Webapp',
     status: 'Bygget og testet i nettleser mot serveren. Admin, Skjold Cloud og casting er nye.',
-    points: ['Plex Web-oppsett i Skjold-merkevare: toppfelt med bredt søk, enkelt sidepanel, rader med piler', 'Fortsett å se som plakater med gull fremdriftslinje, hjørnemerker og hover-verktøy', 'Detaljsider med artwork-farget bakgrunn, «Fortsett», «Gi vurdering» og «Fortsett avspilling»-dialog', 'Innstillinger samlet i Plex-stil: Konto · Skjold Web · Server · Status – samme oppsett på hver side, lagre-linje bare ved endringer', '«Sett opp med Skjold»: QR/kode → Skjold Cloud fyller inn innlogging, fjerntilgang og brukere', 'Chromecast fra Chrome/Edge og AirPlay fra Safari', 'Skjold-ringen rundt profilbildet når du er logget inn med Skjold-kontoen'] },
+    points: ['Ny logo og favicon: Skjold Media-ikonet «Vifte»', 'Plex Web-oppsett i Skjold-merkevare: toppfelt med bredt søk, enkelt sidepanel, rader med piler', 'Fortsett å se som plakater med gull fremdriftslinje, hjørnemerker og hover-verktøy', 'Detaljsider med artwork-farget bakgrunn, «Fortsett», «Gi vurdering» og «Fortsett avspilling»-dialog', 'Innstillinger samlet i Plex-stil: Konto · Skjold Web · Server · Status – samme oppsett på hver side, lagre-linje bare ved endringer', '«Sett opp med Skjold»: QR/kode → Skjold Cloud fyller inn innlogging, fjerntilgang og brukere', 'Chromecast fra Chrome/Edge og AirPlay fra Safari', 'Skjold-ringen rundt profilbildet når du er logget inn med Skjold-kontoen'] },
   iphone: { label: 'iPhone', icon: 'phone', frame: 'phone ios', w: 393, h: 852, nav: 'bottom', fs: 14, gut: 16, os: 'ios',
     tech: ['SwiftUI', 'AVKit', 'iOS 17+', 'Liquid Glass (iOS 26)'], path: 'apps/apple/', title: 'iPhone',
     status: 'Bygges i GitHub Actions med Xcode 26 (iOS, tvOS og macOS). Nytt iPhone-oppsett: Plex-struktur med Silo-stil.',
-    points: ['Plex-struktur, Silo-stil: Hjem / Biblioteker / For deg / Kalender i en flytende glass-fanelinje', 'Dobbelttrykk på venstre/høyre side av spilleren spoler 15 s (flere trykk legger sammen)', 'Rating, rolleliste og info på filmer, serier og episoder', 'Store avrundede plakater med kvalitetspiller (4K, 1080P, HDR, ATMOS, EAC3)', '«Fortsett å se» som brede kort med glassknapp for avspilling', 'Glasskapsel over fanelinjen: Anbefalt / Bla gjennom / Kategorier, og bytte mellom Filmer og Serier', 'Kalender med ukestripe, antall episoder per dag og «Følger / Alle»', 'Skjold-merket, Sora-skrift og Skjold-gull', 'AirPlay og Chromecast: kø for hele serien, mini-kontroll over fanelinjen, undertekster på TV-en', 'Spiller med bilde-i-bilde og forhåndsbilder på tidslinjen'] },
+    points: ['Nytt appikon «Vifte» – velg «Stor og liten» eller «Skjermstabel» i Innstillinger → Appikon', 'Plex-struktur, Silo-stil: Hjem / Biblioteker / For deg / Kalender i en flytende glass-fanelinje', 'Dobbelttrykk på venstre/høyre side av spilleren spoler 15 s (flere trykk legger sammen)', 'Rating, rolleliste og info på filmer, serier og episoder', 'Store avrundede plakater med kvalitetspiller (4K, 1080P, HDR, ATMOS, EAC3)', '«Fortsett å se» som brede kort med glassknapp for avspilling', 'Glasskapsel over fanelinjen: Anbefalt / Bla gjennom / Kategorier, og bytte mellom Filmer og Serier', 'Kalender med ukestripe, antall episoder per dag og «Følger / Alle»', 'Skjold-merket, Sora-skrift og Skjold-gull', 'AirPlay og Chromecast: kø for hele serien, mini-kontroll over fanelinjen, undertekster på TV-en', 'Spiller med bilde-i-bilde og forhåndsbilder på tidslinjen'] },
   ipad: { label: 'iPad', icon: 'tablet', frame: 'tablet', w: 1180, h: 820, nav: 'bottom', fs: 14.5, gut: 28, os: 'ios',
     tech: ['SwiftUI', 'AVKit', 'Liquid Glass (iPadOS 26)'], path: 'apps/apple/', title: 'iPad',
     status: 'Kompilert i GitHub Actions (iOS, tvOS, macOS). Plex-oppsett med Skjold-merkevare: glass-fanelinje øverst, plakat-hjem og store detaljsider.',
-    points: ['Flytende Liquid Glass-fanelinje øverst (iPadOS 26): sidepanel, Hjem / Bibliotek / Oppdag / Nedlastinger, søk', 'Hjem i Plex-oppsett: rene plakater med fremdrift inni, «S1 • E3», «Nylig lagt til i Serier ›» med nyeste tittel under', 'Spiller: «Undertekster» og «Innstillinger» som svarte kort nederst med radioknapper (Kvalitet / Undertekster / Lyd / Avspillingsalternativer)', 'Detaljside: stor logo, vurderinger som glassbrikker (TMDB, kritikere), hvit kapsel med fremdriftsring, «Start på nytt», sesonger som plakatrad og cast-knapp øverst til høyre', 'Ny spiller og nye serie-/filmsider (samme design som iPhone, større)', 'Sesongvelger som ark med plakater og antall episoder', 'Liquid Glass: flytende glass-sidepanel med seksjonen «Bibliotek»', 'Plakatbildet fortsetter uskarpt under sidepanelet', 'Sidepanel som kan skjules (iPadOS 18)', 'Bredere rutenett og to kolonner på detaljsider', 'Bilde-i-bilde og nedlastinger'] },
+    points: ['Innstillinger → Appikon: «Vifte», «Stor og liten» eller «Skjermstabel»', 'Flytende Liquid Glass-fanelinje øverst (iPadOS 26): sidepanel, Hjem / Bibliotek / Oppdag / Nedlastinger, søk', 'Hjem i Plex-oppsett: rene plakater med fremdrift inni, «S1 • E3», «Nylig lagt til i Serier ›» med nyeste tittel under', 'Spiller: «Undertekster» og «Innstillinger» som svarte kort nederst med radioknapper (Kvalitet / Undertekster / Lyd / Avspillingsalternativer)', 'Detaljside: stor logo, vurderinger som glassbrikker (TMDB, kritikere), hvit kapsel med fremdriftsring, «Start på nytt», sesonger som plakatrad og cast-knapp øverst til høyre', 'Ny spiller og nye serie-/filmsider (samme design som iPhone, større)', 'Sesongvelger som ark med plakater og antall episoder', 'Liquid Glass: flytende glass-sidepanel med seksjonen «Bibliotek»', 'Plakatbildet fortsetter uskarpt under sidepanelet', 'Sidepanel som kan skjules (iPadOS 18)', 'Bredere rutenett og to kolonner på detaljsider', 'Bilde-i-bilde og nedlastinger'] },
   mac: { label: 'Mac', icon: 'laptop', frame: 'window mac', w: 1280, h: 800, nav: 'sidebar', fs: 14, gut: 32, os: 'mac',
     tech: ['SwiftUI', 'macOS 14+', 'AVPlayerView', 'Liquid Glass (macOS 26)'], path: 'apps/apple/', title: 'Mac',
     status: 'Native macOS-app (ikke Catalyst). Ikke kompilert ennå.',
-    points: ['Liquid Glass: flytende sidepanel med vinduknappene inni', 'Gjennomsiktig verktøylinje over plakatbildene', '«Hopp over intro» glir over i «Neste episode»-kortet', 'Spilleren åpner i eget vindu', 'Innstillinger som eget vindu (⌘,)', 'Nedlastinger til offline bruk'] },
+    points: ['Innstillinger → Appikon bytter ikonet i Dock', 'Liquid Glass: flytende sidepanel med vinduknappene inni', 'Gjennomsiktig verktøylinje over plakatbildene', '«Hopp over intro» glir over i «Neste episode»-kortet', 'Spilleren åpner i eget vindu', 'Innstillinger som eget vindu (⌘,)', 'Nedlastinger til offline bruk'] },
   appletv: { label: 'Apple TV', icon: 'tv', frame: 'tv', w: 1920, h: 1080, nav: 'top', fs: 26, gut: 80, os: 'tvos', tv: true,
     tech: ['SwiftUI', 'tvOS 17+', 'Fokusmotor', 'Liquid Glass (tvOS 26)'], path: 'apps/apple/', title: 'Apple TV',
     status: 'Ikke kompilert ennå. Bruk piltastene her for å flytte fokus som med Siri Remote.',
-    points: ['Silo-inspirert: Skjold-logo, fanene Hjem / Filmer / Serier / For deg / Kalender i glasskapsel, søk og avatar', '«Hvem ser på?» med barneprofiler og PIN', 'Detaljside med VERSJON / LYD / UNDERTEKSTER, hvit Fortsett-knapp og sesongpiller', 'Toppmeny og kort som løftes ved fokus', '«Hopp over intro» og «Neste episode» i systemspilleren', 'Lyd, undertekster og kvalitet i transportlinjen', 'Ingen nedlastinger (tvOS)'] },
+    points: ['Lagdelt appikon «Vifte» med parallakse og ny Top Shelf', 'Silo-inspirert: Skjold-logo, fanene Hjem / Filmer / Serier / For deg / Kalender i glasskapsel, søk og avatar', '«Hvem ser på?» med barneprofiler og PIN', 'Detaljside med VERSJON / LYD / UNDERTEKSTER, hvit Fortsett-knapp og sesongpiller', 'Toppmeny og kort som løftes ved fokus', '«Hopp over intro» og «Neste episode» i systemspilleren', 'Lyd, undertekster og kvalitet i transportlinjen', 'Ingen nedlastinger (tvOS)'] },
   android: { label: 'Android', icon: 'phone', frame: 'phone android', w: 412, h: 892, nav: 'bottom', fs: 14, gut: 16, os: 'android',
     tech: ['Kotlin', 'Jetpack Compose', 'Media3 / ExoPlayer'], path: 'apps/android/app', title: 'Android mobil og nettbrett',
     status: 'Skrevet, men ikke kompilert (Android SDK var ikke tilgjengelig her).',
-    points: ['Bunnmeny på mobil, navigasjonsskinne på nettbrett', 'ExoPlayer spiller MKV direkte, færre transkodinger', 'Nedlasting med WorkManager og varsel', 'Søk etter undertekster på nett fra spilleren'] },
+    points: ['Innstillinger → Appikon: tre ikoner (activity-alias), startskjermen oppdateres etter noen sekunder', 'Bunnmeny på mobil, navigasjonsskinne på nettbrett', 'ExoPlayer spiller MKV direkte, færre transkodinger', 'Nedlasting med WorkManager og varsel', 'Søk etter undertekster på nett fra spilleren'] },
   androidtv: { label: 'Android TV', icon: 'tv', frame: 'tv', w: 1920, h: 1080, nav: 'top', fs: 26, gut: 72, os: 'android', tv: true,
     tech: ['Compose for TV', 'tv-material', 'Media3'], path: 'apps/android/tv', title: 'Android TV / Google TV',
     status: 'Ikke kompilert ennå. Piltastene flytter fokus her.',
@@ -859,7 +867,7 @@ const SCREENS = [['connect', 'Oppsett'], ['login', 'Logg inn'], ['home', 'Hjem']
 /* ---------- State ---------- */
 const st = { dev: 'web', screen: 'home', item: 's1', menu: false, sheet: null, pick: 1,
   t: 4, playing: true, dur: 52 * 60, panel: false, sub: 'nor', quality: 'Auto', offset: 0, countdown: 10, heroI: 0, tab: 'home',
-  addr: '', port: '', proto: 'auto', adv: false, err: null, user: 'sebastian', pw: '', showPw: false };
+  addr: '', port: '', proto: 'auto', adv: false, err: null, user: 'sebastian', pw: '', showPw: false, appIcon: 1 };
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 try { const saved = localStorage.getItem('skjold-dev'); if (saved && DEVICES[saved]) st.dev = saved; } catch {}
 
@@ -908,7 +916,7 @@ function navFor(d) {
   const active = st.screen === 'detail' || st.screen === 'identify' ? 'shows' : st.screen;
   if (d.nav === 'webshell') {
     const wb = (k, l, i) => `<button data-nav="${k}" class="${active === k ? 'on' : ''}">${ic(i)}<span>${l}</span></button>`;
-    return `<div class="wtop"><span style="color:rgba(255,255,255,.85)">${ic('more', 'style="transform:rotate(90deg)"')}</span><div class="wm2">${brandMark(20)}<b>SKJOLD</b></div>
+    return `<div class="wtop"><span style="color:rgba(255,255,255,.85)">${ic('more', 'style="transform:rotate(90deg)"')}</span><div class="wm2">${mediaIcon(22)}<b>SKJOLD</b></div>
       <span class="arrows">${ic('back')}</span>
       <button class="wsearch" data-nav="search">${ic('search')}<span>Søk</span><kbd>Ctrl K</kbd></button>
       <div class="right">${ic('minimize')}<span class="dv"></span>${ic('activity')}<button data-go="admin" aria-label="Administrer server" style="color:inherit">${ic('wrench')}</button>${ic('cast')}<span class="avw"><span class="sring" title="Logget inn med Skjold"><span class="avatar">S</span></span><span class="badge">3</span>${ic('chev')}</span></div></div>
@@ -920,14 +928,14 @@ function navFor(d) {
     return `<div class="topnav" style="padding:40px ${d.gut}px"><div style="display:flex;align-items:center;gap:12px">${brandMark(34)}<b style="font:600 30px Sora;letter-spacing:.2em">SKJOLD</b></div><nav>${tabs.map(([k, l]) => `<button data-f data-nav="${k === 'foryou' || k === 'calendar' ? 'home' : k}" class="${active === k ? 'on' : ''}">${l}</button>`).join('')}</nav><span style="display:flex;gap:26px;align-items:center">${ic('search')}<button data-f data-go="profiles" class="avatar" style="width:64px;height:64px;font-size:28px">S</button></span></div>`;
   }
   if (d.nav === 'top') {
-    const logo = `<div class="logo">${shieldMini(d.tv ? 34 : 22)}<span>Skjold</span></div>`;
+    const logo = `<div class="logo">${mediaIcon(d.tv ? 34 : 22)}<span>Skjold</span></div>`;
     const tvStyle = d.tv ? 'justify-content:center;' : '';
     return `<div class="topnav ${d.tv ? '' : 'glass'}" style="padding:${d.tv ? '40px' : '14px'} ${d.gut}px;${tvStyle}">${d.tv ? '' : logo}<nav>${items.map(([k, l]) => `<button data-f data-nav="${k}" class="${active === k ? 'on' : ''}">${l}</button>`).join('')}</nav>${d.tv ? '' : '<div class="avatar">S</div>'}</div>`;
   }
   if (d.nav === 'sidebar') {
     const lib = items.slice(0, 1), rest = items.slice(3);
     const b = ([k, l, i]) => `<button data-nav="${k}" class="${active === k ? 'on' : ''}">${ic(i)}${l}</button>`;
-    return `<div class="sidebar glass" style="width:${sidebarW(d)}px;padding:${d.os === 'mac' ? 14 : 24}px 12px"><div class="logo">${shieldMini(22)} Skjold</div>${lib.map(b).join('')}<div class="sec">Bibliotek</div>${b(['movies', 'Filmer · 412', 'film'])}${b(['shows', 'Serier · 86', 'tv'])}<div class="sec">Mer</div>${rest.map(b).join('')}</div>`;
+    return `<div class="sidebar glass" style="width:${sidebarW(d)}px;padding:${d.os === 'mac' ? 14 : 24}px 12px"><div class="logo">${mediaIcon(22)} Skjold</div>${lib.map(b).join('')}<div class="sec">Bibliotek</div>${b(['movies', 'Filmer · 412', 'film'])}${b(['shows', 'Serier · 86', 'tv'])}<div class="sec">Mer</div>${rest.map(b).join('')}</div>`;
   }
   // bottom tab bar
   items = items.filter(([k]) => k !== 'settings');
@@ -939,7 +947,30 @@ function navFor(d) {
   const md = d.os === 'android';
   return `<div class="tabbar glass ${md ? 'md' : ''}" style="padding:8px 6px ${md ? 18 : 30}px;${md ? 'height:84px' : ''}">${items.map(([k, l, i]) => `<button data-nav="${k}" class="${active === k ? 'on' : ''}">${md ? `<span class="ind">${ic(i)}</span>` : ic(i)}<span>${l}</span></button>`).join('')}</div>`;
 }
-function shieldMini(s) { return `<svg width="${s}" height="${s}" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3 6 9v13c0 11.6 7.6 20.6 18 23 10.4-2.4 18-11.4 18-23V9L24 3Z" fill="#FFB340"/><path d="M20 16.5v15l12-7.5-12-7.5Z" fill="#111"/></svg>`; }
+/* Skjold Media-ikonene (media/brand/lag-ikoner.mjs): 1 «Vifte» (standard), 5 «Stor og liten», 6 «Skjermstabel». Forenklet uten skygge. */
+function rpath(pts, r) { let d = ''; const n = pts.length; for (let i = 0; i < n; i++) { const a = pts[(i - 1 + n) % n], b = pts[i], c = pts[(i + 1) % n]; const u = (q) => { const v = [q[0] - b[0], q[1] - b[1]], l = Math.hypot(v[0], v[1]); return [Math.round(b[0] + v[0] / l * r), Math.round(b[1] + v[1] / l * r)]; }; d += (i ? 'L' : 'M') + u(a) + 'Q' + b + ' ' + u(c); } return d + 'Z'; }
+const mplay = (x, y, w, h, r) => rpath([[x, y], [x + w, y + h / 2], [x, y + h]], r);
+const APPIKON = { 1: 'Vifte', 5: 'Stor og liten', 6: 'Skjermstabel' };
+function mediaIcon(s, n = 1) {
+  const lg = (id, a, b) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
+  const gl = `<linearGradient id="mi-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".45" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`;
+  const blank = (d, id) => `<path d="${d}" fill="url(#${id})"/><path d="${d}" fill="url(#mi-gl)"/>`;
+  let bg, defs = '', body = '';
+  if (n === 1) {
+    bg = ['#3a0ca3', '#240572'];
+    [['#ffe66d', '#ffb627'], ['#ffb627', '#ff7b00'], ['#ff7096', '#ff3d6e'], ['#c77dff', '#9d4edd'], ['#ffffff', '#e7dcff']].forEach(([a, b], i) => { defs += lg(`mi1-${i}`, a, b); body += blank(mplay(190 + i * 62, 262, 420, 500, 60), `mi1-${i}`); });
+  } else if (n === 5) {
+    bg = ['#14213d', '#0b1226'];
+    defs = lg('mi5-0', '#4cc9f0', '#4361ee') + lg('mi5-1', '#ffb703', '#fb8500');
+    body = blank(mplay(240, 352, 300, 320, 44), 'mi5-0') + blank(mplay(390, 252, 420, 520, 64), 'mi5-1');
+  } else {
+    bg = ['#118ab2', '#0a5c78'];
+    [['#073b4c', '#05293a'], ['#ef476f', '#c9184a'], ['#ffd166', '#f7b32b']].forEach(([a, b], i) => { defs += lg(`mi6-${i}`, a, b); body += `<rect x="282" y="${250 + i * 90}" width="460" height="330" rx="70" fill="url(#mi6-${i})"/><rect x="282" y="${250 + i * 90}" width="460" height="330" rx="70" fill="url(#mi-gl)"/>`; });
+    body += `<path d="${mplay(462, 500, 130, 160, 20)}" fill="#0a5c78"/>`;
+  }
+  return `<svg width="${s}" height="${s}" viewBox="0 0 1024 1024" aria-hidden="true"><defs>${gl}${lg(`mi${n}-bg`, bg[0], bg[1])}${defs}</defs><rect width="1024" height="1024" rx="230" fill="url(#mi${n}-bg)"/>${body}</svg>`;
+}
+document.getElementById('hodeikon').innerHTML = mediaIcon(44);
 
 function contentStart(d) {
   if (d.nav === 'webshell') return 8;
@@ -1262,7 +1293,9 @@ function settings(d) {
   return wrap(d, gut(d, `<h1 style="font-size:${d.tv ? 54 : 32}px;margin:.4em 0 .2em;letter-spacing:-.02em">Innstillinger</h1>
     <div class="sectitle">Avspilling</div><div class="group">${row('Kvalitet på Wi-Fi', 'Original')}${row('Kvalitet på mobildata', '720p (3 Mbps)')}${row('Hopp over intro automatisk', '', false)}${row('Spill neste episode automatisk', '', true)}</div>
     <div class="sectitle">Språk</div><div class="group">${row('Lydspråk', 'Originalspråk')}${row('Undertekster', 'Norsk')}${row('Når vises undertekster', 'Auto (når lyden er på et annet språk)')}</div>
-    <div class="sectitle">Server</div><div class="group">${row('Skjold hjemme', '192.168.1.50:7979')}${row('Ekstern adresse', 'media.dittdomene.no')}${row('Bruker', 'sebastian')}</div>`, `max-width:${d.tv ? 1100 : 720}px`));
+    <div class="sectitle">Server</div><div class="group">${row('Skjold hjemme', '192.168.1.50:7979')}${row('Ekstern adresse', 'media.dittdomene.no')}${row('Bruker', 'sebastian')}</div>
+    ${d.tv || d.os === 'web' ? '' : `<div class="sectitle">Appikon</div><div class="group appikoner" role="radiogroup" aria-label="Appikon">${[1, 5, 6].map((n) => `<button data-f data-appikon="${n}" class="appikon ${st.appIcon === n ? 'on' : ''}" role="radio" aria-checked="${st.appIcon === n}">${mediaIcon(58, n)}<span>${APPIKON[n]}</span></button>`).join('')}</div>
+    <p class="appikon-tips">${d.os === 'android' ? 'Det kan ta noen sekunder før startskjermen viser det nye ikonet.' : d.os === 'mac' ? 'Ikonet i Dock byttes mens appen kjører. Finder og Launchpad viser standardikonet.' : 'Velg hvilket ikon Skjold Media har på Hjem-skjermen.'}</p>`}`, `max-width:${d.tv ? 1100 : 720}px`));
 }
 
 function obPad(d) {
@@ -1273,7 +1306,7 @@ function connectScreen(d) {
   const help = { auto: 'Auto prøver HTTPS først, så HTTP, og deretter Skjolds port 7979.', https: 'Bruk HTTPS for adressen fra Cloudflare Tunnel eller en annen omvendt proxy.', http: 'HTTP passer for hjemmenettet. Uten port prøves både standardporten og 7979.' }[st.proto];
   const adv = st.adv ? `<div class="ob-group"><div class="ob-row"><span>Protokoll</span><div class="ob-seg">${['auto', 'https', 'http'].map((p) => `<button data-f data-proto="${p}" class="${st.proto === p ? 'on' : ''}">${p === 'auto' ? 'Auto' : p.toUpperCase()}</button>`).join('')}</div></div><div class="ob-row"><span>Port</span><input data-f data-bind="port" inputmode="numeric" value="${esc(st.port)}" placeholder="Auto" aria-label="Port"></div></div><p class="ob-help">${help}</p>` : '';
   return `<div class="ob"><div class="ob-bg"></div><div class="ob-col" style="${obPad(d)}">
-    <div class="ob-brand">${shieldMini(48)}<span>Skjold</span></div>
+    <div class="ob-brand">${mediaIcon(48)}<span>Skjold</span></div>
     <div class="ob-spacer"></div>
     <h1 class="ob-title">Koble til<br>serveren din</h1>
     <p class="ob-sub">Skriv inn adressen du bruker for Skjold.</p>
@@ -1288,7 +1321,7 @@ function connectScreen(d) {
 function loginScreen(d) {
   return `<div class="ob"><div class="ob-bg warm"></div><div class="ob-col" style="${obPad(d)}">
     <div class="ob-top"><button class="ob-back" data-f data-act="obBack" aria-label="Tilbake">${ic('back')}</button>
-      <button class="ob-chip" data-f data-act="obBack"><span class="ob-appicon">${shieldMini(20)}</span><span>Hjemme</span><span class="chev">${ic('chev')}</span></button></div>
+      <button class="ob-chip" data-f data-act="obBack"><span class="ob-appicon">${mediaIcon(20)}</span><span>Hjemme</span><span class="chev">${ic('chev')}</span></button></div>
     <div class="ob-spacer"></div>
     <h1 class="ob-title">Logg inn</h1>
     <p class="ob-sub">Logg inn med en eksisterende konto.</p>
@@ -1695,6 +1728,7 @@ scaler.addEventListener('click', (e) => {
   if (ds.play) return go('player');
   if (ds.pick !== undefined) { st.pick = +ds.pick; return render(); }
   if (ds.proto) { st.proto = ds.proto; return render(); }
+  if (ds.appikon) { st.appIcon = +ds.appikon; st._keepScroll = true; return render(); }
   if (ds.wtab) { st.wtab = ds.wtab; return render(); }
   if (ds.bind) return;
   if (ds.sub) { st.sub = ds.sub; return render(); }

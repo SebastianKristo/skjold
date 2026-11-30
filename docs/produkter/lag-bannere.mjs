@@ -14,9 +14,9 @@ const { chromium } = require('playwright');
 const HER = dirname(fileURLToPath(import.meta.url));
 const UT = join(HER, 'img');
 // Skjold Bilder har eget merke (vifta), se bilder/merke/.
-// Skjold Skriv og Skjold Notat har egne logoer (docs/produkter/logo/).
+// Skjold Skriv, Skjold Notat og Skjold Media har egne logoer (docs/produkter/logo/; Media lages av media/brand/lag-ikoner.mjs).
 const produktLogo = (id) => `data:image/svg+xml;base64,${readFileSync(join(HER, 'logo', 'skjold-' + id + '-ikon.svg')).toString('base64')}`;
-const EGEN_LOGO = new Set(['skriv', 'notat']);
+const EGEN_LOGO = new Set(['skriv', 'notat', 'media']);
 // Skjold Drive har eget merke (skjoldet med mappefane), se drive/merke/.
 const driveMerke = (navn) => `data:image/svg+xml;base64,${readFileSync(join(HER, '../../drive/merke', navn)).toString('base64')}`;
 const bildeMerke = (navn) => `data:image/svg+xml;base64,${readFileSync(join(HER, '../../bilder/merke', navn)).toString('base64')}`;
@@ -134,7 +134,7 @@ const tegn = {
     </div>`,
   cloud: (a) => `
     <div style="display:grid;grid-template-columns:repeat(3,150px);gap:12px">
-      ${[['Musikk', '#d9a441'], ['Media', '#b04a9a'], ['Bilder', '#e0705a'], ['Skriv', '#7a8cff'], ['Notat', '#5fb3a1'], ['Backup', '#2f9e6e']].map(([n, c]) => kort(`
+      ${[['Musikk', '#d9a441'], ['Media', '#b07cff'], ['Bilder', '#e0705a'], ['Skriv', '#7a8cff'], ['Notat', '#5fb3a1'], ['Backup', '#2f9e6e']].map(([n, c]) => kort(`
         <div style="display:flex;align-items:center;gap:10px">
           <i style="width:34px;height:34px;border-radius:10px;background:${c}22;border:1px solid ${c}66;display:flex;align-items:center;justify-content:center">
             <i style="width:12px;height:12px;border-radius:6px;background:${c}"></i></i>
@@ -148,7 +148,7 @@ const tegn = {
 const PRODUKTER = [
   { id: 'lyd', navn: 'Lyd', tag: 'Musikk i alle rom', farge: '#f0c46a', tekst: 'Forsterkere, spillere og høyttalere som spiller sammen.' },
   { id: 'musikk', navn: 'Musikk', tag: 'Biblioteket og podkastene', farge: '#d9a441', tekst: 'Navidrome, Jellyfin og Plex samlet. Cast til rommene.' },
-  { id: 'media', navn: 'Media', tag: 'Filmer og serier', farge: '#b04a9a', tekst: 'Din egen medieserver, på alle skjermer.' },
+  { id: 'media', navn: 'Media', tag: 'Filmer og serier', farge: '#b07cff', tekst: 'Din egen medieserver, på alle skjermer.' },
   { id: 'bilder', navn: 'Bilder', tag: 'Bilder og video', farge: '#e0705a', tekst: 'Personer, steder, ting og kart. Backup fra telefonen.' },
   { id: 'skriv', navn: 'Skriv', tag: 'LaTeX uten LaTeX', farge: '#7a8cff', tekst: 'Rapporter med ekte PDF, kretsskjema og samarbeid.' },
   { id: 'notat', navn: 'Notat', tag: 'Notater og databaser', farge: '#5fb3a1', tekst: 'Sider, tabeller og kalender på din egen server.' },

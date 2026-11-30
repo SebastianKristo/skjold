@@ -2,6 +2,8 @@ package no.skjold.app.screens.settings
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,11 +15,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,11 +47,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import no.skjold.app.AppIcon
 import no.skjold.app.AppSettings
 import no.skjold.app.BuildConfigInfo
 import no.skjold.app.R
@@ -91,6 +99,7 @@ fun SettingsScreen(navigator: Navigator) {
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var showPassword by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
+    var appIcon by remember { mutableStateOf(AppIcon.current(context)) }
 
     LaunchedEffect(Unit) {
         qualities = graph.repo.qualities()
@@ -173,6 +182,22 @@ fun SettingsScreen(navigator: Navigator) {
                         choice = ChoiceRequest(context.getString(R.string.theme), themeChoices, theme) { v -> AppSettings.setTheme(context, v ?: "dark") }
                     }
                 }
+
+                // ---- app icon (activity-alias per ikon, se AppIcon.kt)
+                Group(stringResource(R.string.settings_app_icon)) {
+                    AppIconPicker(appIcon) { picked ->
+                        if (picked != appIcon) {
+                            AppIcon.set(context, picked)
+                            appIcon = picked
+                        }
+                    }
+                }
+                Text(
+                    stringResource(R.string.app_icon_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Skj.colors.secondaryLabel,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                )
 
                 // ---- downloads
                 Group(stringResource(R.string.tab_downloads)) {
@@ -343,6 +368,50 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     )
     GlassSurface(Modifier.fillMaxWidth()) {
         Column(content = content)
+    }
+}
+
+/** Tre valg side om side med forhåndsvisning av ikonet; det valgte får en ring i aksentfargen. */
+@Composable
+private fun AppIconPicker(selected: AppIcon, onPick: (AppIcon) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        AppIcon.entries.forEach { icon ->
+            val isSelected = icon == selected
+            val shape = RoundedCornerShape(16.dp)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(shape)
+                    .selectable(selected = isSelected, role = Role.RadioButton) { onPick(icon) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier
+                        .border(2.dp, if (isSelected) Skj.colors.accent else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(20.dp))
+                        .padding(4.dp),
+                ) {
+                    Image(
+                        painterResource(icon.preview),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(60.dp).clip(RoundedCornerShape(15.dp)),
+                    )
+                }
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    stringResource(icon.title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isSelected) Skj.colors.label else Skj.colors.secondaryLabel,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
