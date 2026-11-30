@@ -1,40 +1,56 @@
 import type { ExpoConfig } from 'expo/config';
 import { androidIntentFiltre, iosDokumenttyper } from './src/logikk/filtyper.ts';
+import { hvaTekst, variantFor } from './src/logikk/variant.ts';
 
-// Skjold Kontor: Dokument, Regneark og Presentasjon for iPhone, iPad og Android (og en web-utgave av samme kode).
-// Redigeringen skjer i motoren på serveren (Skjold Kontor bak Skjold Drive), så appen trenger nett.
-// Ikonene lages av «npm run icons» (scripts/ikoner.mjs) ut fra logoen i kontor/merke/.
+// Skjold Dokument, Skjold Regneark og Skjold Presentasjon for iPhone, iPad og Android: tre egne apper fra samme kode
+// (som tre egne apper i App Store). Den samlede Skjold Kontor (alle tre i én app) er standard, og brukes også til
+// web-utgaven av samme kode.
+//
+//   KONTOR_APP=dokument      Skjold Dokument      no.kristo.skjold.dokument      .docx .odt .doc .rtf .txt
+//   KONTOR_APP=regneark      Skjold Regneark      no.kristo.skjold.regneark      .xlsx .ods .xls .csv
+//   KONTOR_APP=presentasjon  Skjold Presentasjon  no.kristo.skjold.presentasjon  .pptx .odp .ppt
+//   KONTOR_APP=kontor        Skjold Kontor        no.kristo.skjold.kontor        alle (standard)
+//
+// Redigeringen skjer i motoren på serveren (Skjold Kontor bak Skjold Drive), så appene trenger nett.
+// Ikonene lages av «npm run icons» (scripts/ikoner.mjs) ut fra logoene i kontor/merke/.
 
-const BUNDLE_ID = 'no.kristo.skjold.kontor';
+// Fra miljøet, ellers fra .kontor-app (skrevet av scripts/xcode.sh). Fila trengs fordi Xcode leser dette oppsettet på
+// nytt når appen bygges (expo-constants), og da er ikke miljøvariabelen fra terminalen med.
+// (Appen har ikke @types/node, så det lille vi trenger fra Node, er beskrevet her.)
+declare const __dirname: string;
+declare const require: (id: 'node:fs') => { existsSync(p: string): boolean; readFileSync(p: string, enc: 'utf8'): string };
+const fs = require('node:fs');
+const MERKE = `${__dirname}/.kontor-app`;
+const V = variantFor(process.env.KONTOR_APP || (fs.existsSync(MERKE) ? fs.readFileSync(MERKE, 'utf8') : ''));
 const BG = '#0b0b0c';
 // Apple-teamet til Skjold Lab. Kan overstyres fra miljøet i byggejobben.
 const APPLE_TEAM = process.env.APPLE_TEAM_ID || '23A28PYU2U';
 
 const config: ExpoConfig = {
-  name: 'Skjold Kontor',
-  slug: 'skjold-kontor',
-  scheme: 'skjoldkontor',
+  name: V.navn,
+  slug: V.slug,
+  scheme: V.skjema,
   version: '0.1.0',
   orientation: 'default',
-  icon: './assets/icon.png',
+  icon: `${V.ikoner}/icon.png`,
   userInterfaceStyle: 'automatic',
   backgroundColor: BG,
   ios: {
-    bundleIdentifier: BUNDLE_ID,
+    bundleIdentifier: V.bundleId,
     buildNumber: '1',
     supportsTablet: true,
     requireFullScreen: false,
     appleTeamId: APPLE_TEAM,
     infoPlist: {
-      CFBundleDisplayName: 'Skjold Kontor',
+      CFBundleDisplayName: V.navn,
       CFBundleDevelopmentRegion: 'nb',
       CFBundleLocalizations: ['nb'],
       // Hjemme snakker appen med Drive over vanlig http på hjemmenettet.
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
-      NSLocalNetworkUsageDescription: 'Skjold Kontor kobler til Skjold Drive på hjemmenettet.',
-      // «Åpne i Skjold Kontor» fra Filer, Mail og delingsarket: .docx, .xlsx, .pptx, .odt, .ods, .odp, .doc, .xls,
-      // .ppt, .rtf og .csv (systemets egne typer, se src/logikk/filtyper.ts).
-      CFBundleDocumentTypes: iosDokumenttyper(),
+      NSLocalNetworkUsageDescription: `${V.navn} kobler til Skjold Drive på hjemmenettet.`,
+      // «Åpne i Skjold Dokument» (osv.) fra Filer, Mail og delingsarket: bare filtypene til programmet appen har
+      // (systemets egne typer, se src/logikk/filtyper.ts).
+      CFBundleDocumentTypes: iosDokumenttyper(V.slag),
       // Av med vilje: iOS gir appen en kopi i Inbox, som lastes opp til Drive. Redigeringen skjer i Drive-kopien,
       // ikke i originalfilen der den lå (det ville krevd at motoren kunne skrive tilbake til telefonen).
       LSSupportsOpeningDocumentsInPlace: false,
@@ -43,19 +59,20 @@ const config: ExpoConfig = {
     },
   },
   android: {
-    package: BUNDLE_ID,
+    package: V.bundleId,
     versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1),
-    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: BG },
-    // «Åpne med Skjold Kontor» fra filbehandlere, e-post og nettlesere.
-    intentFilters: androidIntentFiltre(),
+    adaptiveIcon: { foregroundImage: `${V.ikoner}/adaptive-icon.png`, backgroundColor: BG },
+    // «Åpne med» fra filbehandlere, e-post og nettlesere, bare for filtypene til programmet.
+    intentFilters: androidIntentFiltre(V.slag),
     permissions: [],
   },
   web: {
     bundler: 'metro',
     output: 'single',
-    favicon: './assets/favicon.png',
-    name: 'Skjold Kontor',
-    shortName: 'Kontor',
+    favicon: `${V.ikoner}/favicon.png`,
+    name: V.navn,
+    shortName: V.ord,
+    description: `${V.navn}: ${hvaTekst(V)} i Skjold Drive.`,
     lang: 'nb',
     themeColor: BG,
     backgroundColor: BG,
@@ -65,10 +82,12 @@ const config: ExpoConfig = {
     'expo-secure-store',
     'expo-web-browser',
     ['expo-document-picker', { iCloudContainerEnvironment: 'Production' }],
-    ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 180, backgroundColor: BG, resizeMode: 'contain' }],
+    ['expo-splash-screen', { image: `${V.ikoner}/splash-icon.png`, imageWidth: 180, backgroundColor: BG, resizeMode: 'contain' }],
     // Tillat http til serveren på hjemmenettet også på Android.
     ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
   ],
+  // Appen leser varianten herfra (src/variant.ts).
+  extra: { kontorApp: V.id },
   experiments: { typedRoutes: false },
 };
 

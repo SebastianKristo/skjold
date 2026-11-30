@@ -1,4 +1,6 @@
-// Startvinduet i Skjold Kontor for Mac og Windows: innlogging, og så startvinduet (det samme som i Drive-web).
+// Startvinduet i Skjold Dokument, Regneark, Presentasjon og Kontor for Mac og Windows: innlogging, og så
+// startvinduet (det samme som i Drive-web). Hvilket program det er, står i adressen (?app=dokument), som Rust setter
+// ut fra programmets identifier (src-tauri/src/variant.rs). I nettleseren: npm run dev:web, og så ?app=regneark.
 // All kontakt med Drive går gjennom Rust-kommandoene (src-tauri/src/lib.rs). Tokenet ligger i nøkkelringen og kommer
 // aldri hit. Uten Tauri (npm run dev:web, eller ?demo) vises eksempeldata, så utseendet kan sjekkes i en nettleser.
 import '@fontsource/sora/400.css';
@@ -17,7 +19,20 @@ type Entry = { id: string; name: string; path: string; type: string; starred?: b
 const tauri = '__TAURI_INTERNALS__' in window;
 const rot = document.getElementById('app')!;
 const q = new URLSearchParams(location.search);
-const slag = ((['dokument', 'regneark', 'presentasjon'] as Slag[]).find((s) => s === q.get('slag')) ?? 'dokument');
+
+type AppId = 'kontor' | Slag;
+interface Program { navn: string; programmer: Slag[]; typer: RegExp; logo: string }
+// Samme som variant.rs (filtypene) og kontor/merke/ (logoene). new URL(…) må stå med fast tekst, så Vite tar med filene.
+const PROGRAM: Record<AppId, Program> = {
+  kontor: { navn: 'Skjold Kontor', programmer: ['dokument', 'regneark', 'presentasjon'], typer: /\.(docx|odt|doc|rtf|txt|xlsx|ods|xls|csv|pptx|odp|ppt)$/i, logo: new URL('../../merke/skjold-kontor-ikon.svg', import.meta.url).href },
+  dokument: { navn: 'Skjold Dokument', programmer: ['dokument'], typer: /\.(docx|odt|doc|rtf|txt)$/i, logo: new URL('../../merke/skjold-dokument-ikon.svg', import.meta.url).href },
+  regneark: { navn: 'Skjold Regneark', programmer: ['regneark'], typer: /\.(xlsx|ods|xls|csv)$/i, logo: new URL('../../merke/skjold-regneark-ikon.svg', import.meta.url).href },
+  presentasjon: { navn: 'Skjold Presentasjon', programmer: ['presentasjon'], typer: /\.(pptx|odp|ppt)$/i, logo: new URL('../../merke/skjold-presentasjon-ikon.svg', import.meta.url).href },
+};
+const appId = ((Object.keys(PROGRAM) as AppId[]).find((a) => a === q.get('app')) ?? 'kontor');
+const P = PROGRAM[appId];
+const slag = P.programmer.find((s) => s === q.get('slag')) ?? P.programmer[0]!;
+document.title = P.navn;
 const mac = /Mac/.test(navigator.platform) || q.has('mac');
 
 async function invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -25,12 +40,12 @@ async function invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promi
   return invoke<T>(cmd, args);
 }
 
-const TYPER = /\.(docx|xlsx|pptx|odt|ods|odp|doc|xls|ppt|rtf|csv)$/i;
 const sti = (e: Entry) => (e.owner ? `Delt av ${e.owner.name}` : ['Min Drive', ...e.path.split('/').slice(1, -1)].join(' › '));
 const tilFil = (e: Entry): StartFil => ({
   id: e.id, navn: e.name, sti: sti(e), tid: e.apnet_at ?? e.shared_at ?? e.mtime, stjerne: e.starred, deltAv: e.owner?.name ?? null, deltTid: e.shared_at ?? null,
 });
-const bare = (l: Entry[]) => l.filter((e) => e.type === 'file' && TYPER.test(e.name)).map(tilFil);
+/** Bare filene programmet åpner (Skjold Regneark viser bare regneark). */
+const bare = (l: Entry[]) => l.filter((e) => e.type === 'file' && P.typer.test(e.name)).map(tilFil);
 
 function melding(t: string) {
   let m = document.querySelector<HTMLDivElement>('.melding');
@@ -45,7 +60,7 @@ function driveKilde(t: Tilstand): StartKilde {
   return {
     bruker: { navn: t.navn, bilde: t.bilde },
     maler: async () => (await invoke<{ maler: StartMal[] }>('hent', { sti: '/api/kontor/maler' })).maler.map((m) => ({ ...m, bilde: `${t.server}${m.bilde}` })),
-    nylige: async () => (await invoke<{ entries: Entry[] }>('hent', { sti: '/api/kontor/nylige' })).entries.map(tilFil),
+    nylige: async () => bare((await invoke<{ entries: Entry[] }>('hent', { sti: '/api/kontor/nylige' })).entries),
     favoritter: async () => bare((await invoke<{ entries: Entry[] }>('hent', { sti: '/api/starred' })).entries),
     delt: async () => bare((await invoke<{ entries: Entry[] }>('hent', { sti: '/api/shared-with-me' })).entries),
     åpne: (f) => void invoke('apne', { id: f.id, navn: f.navn }).catch(feil),
@@ -63,9 +78,9 @@ function logginn(t: Tilstand) {
   rot.innerHTML = `
     <div class="dra" data-tauri-drag-region></div>
     <form class="kort">
-      <img src="${new URL('../../merke/skjold-kontor-ikon.svg', import.meta.url).href}" width="56" height="56" alt="">
+      <img src="${P.logo}" width="56" height="56" alt="">
       <h1>Logg inn</h1>
-      <p class="dempet">Skjold Kontor lagrer alt i Skjold Drive. Skriv adressen til Drive, og logg inn med Skjold-kontoen eller brukernavn og passord.</p>
+      <p class="dempet">${P.navn} lagrer alt i Skjold Drive. Skriv adressen til Drive, og logg inn med Skjold-kontoen eller brukernavn og passord.</p>
       <label class="felt"><span>Adressen til Skjold Drive</span><input name="server" placeholder="drive.eksempel.no eller 192.168.1.20:8484" autocomplete="url" value="${t.server.replace(/"/g, '&quot;')}"></label>
       <button type="button" class="knapp kapsel" data-skjold>Logg inn med Skjold</button>
       <div class="eller"><span>eller</span></div>
@@ -92,14 +107,14 @@ function logginn(t: Tilstand) {
 async function start() {
   if (!tauri) {
     rot.className = '';
-    startvindu(rot, demoKilde(), { slag, mac });
+    startvindu(rot, demoKilde(), { slag, mac, programmer: P.programmer });
     return;
   }
   const t = await invoke<Tilstand>('tilstand');
   rot.innerHTML = '';
   if (!t.innlogget) return logginn(t);
   rot.className = '';
-  startvindu(rot, driveKilde(t), { slag, mac });
+  startvindu(rot, driveKilde(t), { slag, mac, programmer: P.programmer });
 }
 
 if (tauri) {

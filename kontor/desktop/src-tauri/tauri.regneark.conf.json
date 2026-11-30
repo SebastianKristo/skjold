@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Skjold Regneark",
+  "identifier": "no.kristo.skjold.regneark",
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["skjoldregneark-desktop"]
+      }
+    }
+  },
+  "bundle": {
+    "shortDescription": "Regneark i Skjold Drive",
+    "longDescription": "Skjold Regneark åpner og lager regneark (.xlsx, .ods, .xls og .csv) i din egen Skjold Drive. Bygger på Skjold Kontor, med Collabora Online og LibreOffice.",
+    "icon": ["icons/regneark/32x32.png", "icons/regneark/128x128.png", "icons/regneark/128x128@2x.png", "icons/regneark/icon.icns", "icons/regneark/icon.ico"],
+    "fileAssociations": [
+      {
+        "ext": ["xlsx", "xls", "ods", "csv"],
+        "name": "Regneark",
+        "description": "Regneark (Skjold Regneark)",
+        "role": "Editor",
+        "rank": "Alternate",
+        "contentTypes": ["org.openxmlformats.spreadsheetml.sheet", "com.microsoft.excel.xls", "org.oasis-open.opendocument.spreadsheet", "public.comma-separated-values-text"]
+      }
+    ]
+  }
+}

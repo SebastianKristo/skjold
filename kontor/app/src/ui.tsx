@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SLAG, slagFor, type Slag } from './logikk/filtyper';
+import type { AppId } from './logikk/variant';
 import { colors, currentScheme, fonts, themed } from './theme';
+import { VARIANT } from './variant';
 
 // Byggeklossene i appen: tekst, knapper, felt, ikoner og logoen. Originale Skjold-tegninger (ingen ikoner fra andre).
 
@@ -68,35 +70,65 @@ export function MappeIkon({ size = 38 }: { size?: number }) {
 }
 
 // ---------- logoen ----------
-/** Skjold Kontor-logoen (kontor/merke/skjold-kontor-ikon.svg): ark med linjer og et gullregneark. */
-export function KontorMerke({ size = 40 }: { size?: number }) {
+/**
+ * Logoen til appen (kontor/merke/skjold-<app>-ikon.svg): Skjold Kontor er et ark med et gullregneark, Dokument et ark
+ * med tekst, Regneark et rutenett og Presentasjon et lysbilde med en kurve. Originale tegninger.
+ */
+export function KontorMerke({ size = 40, app = VARIANT.id }: { size?: number; app?: AppId }) {
+  const farge = app === 'kontor' ? '#d9a441' : SLAG[app].farge;
+  const hvit = { stroke: '#f2f2ee', strokeOpacity: 0.92 };
   return (
     <Svg width={size} height={size} viewBox="0 0 200 200">
       <Defs>
-        <LinearGradient id="kg" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#d9a441" stopOpacity={0.42} />
+        <LinearGradient id={`kg-${app}`} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={farge} stopOpacity={app === 'kontor' ? 0.42 : 0.5} />
           <Stop offset="0.55" stopColor="#18181a" />
           <Stop offset="1" stopColor="#0b0b0c" />
         </LinearGradient>
       </Defs>
       <Rect width="200" height="200" rx="45" fill="#0b0b0c" />
-      <Rect width="200" height="200" rx="45" fill="url(#kg)" />
-      <Rect x="56" y="42" width="88" height="116" rx="14" fill="#f2f2ee" fillOpacity={0.07} stroke="#f2f2ee" strokeOpacity={0.92} strokeWidth={7} />
-      <Path d="M74 68 h52 M74 84 h34" stroke="#f2f2ee" strokeWidth={7} strokeLinecap="round" />
-      <Rect x="74" y="102" width="52" height="36" rx="5" fill="none" stroke="#f0c46a" strokeWidth={6} />
-      <Path d="M100 102 v36 M74 120 h52" stroke="#f0c46a" strokeWidth={5} />
+      <Rect width="200" height="200" rx="45" fill={`url(#kg-${app})`} />
+      {app === 'dokument' ? (
+        <>
+          <Path d="M56 56a14 14 0 0 1 14-14h40l34 34v68a14 14 0 0 1-14 14H70a14 14 0 0 1-14-14z" fill="#f2f2ee" fillOpacity={0.07} {...hvit} strokeWidth={7} strokeLinejoin="round" />
+          <Path d="M110 42v24a10 10 0 0 0 10 10h24" fill="none" {...hvit} strokeWidth={7} strokeLinejoin="round" />
+          <Path d="M74 96 h40" stroke="#a9b4ff" strokeWidth={9} strokeLinecap="round" />
+          <Path d="M74 116 h52 M74 132 h52 M74 148 h30" stroke="#f2f2ee" strokeWidth={6} strokeLinecap="round" />
+        </>
+      ) : app === 'regneark' ? (
+        <>
+          <Path d="M46 70v-6a14 14 0 0 1 14-14h80a14 14 0 0 1 14 14v6z" fill="#5fb3a1" fillOpacity={0.55} />
+          <Rect x="46" y="50" width="108" height="100" rx="14" fill="#f2f2ee" fillOpacity={0.07} {...hvit} strokeWidth={7} />
+          <Path d="M46 76 h108 M46 101 h108 M46 126 h108 M82 50 v100" {...hvit} strokeWidth={5} />
+          <Rect x="88" y="105" width="60" height="17" rx="3" fill="none" stroke="#8fd6c5" strokeWidth={5} />
+        </>
+      ) : app === 'presentasjon' ? (
+        <>
+          <Rect x="38" y="50" width="124" height="80" rx="14" fill="#f2f2ee" fillOpacity={0.07} {...hvit} strokeWidth={7} />
+          <Path d="M100 130 v20 M78 152 h44" {...hvit} strokeWidth={7} strokeLinecap="round" />
+          <Path d="M60 112 l20 -18 l16 12 l26 -28" fill="none" stroke="#f0c46a" strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
+          <Circle cx="138" cy="72" r="6" fill="#f0c46a" />
+        </>
+      ) : (
+        <>
+          <Rect x="56" y="42" width="88" height="116" rx="14" fill="#f2f2ee" fillOpacity={0.07} stroke="#f2f2ee" strokeOpacity={0.92} strokeWidth={7} />
+          <Path d="M74 68 h52 M74 84 h34" stroke="#f2f2ee" strokeWidth={7} strokeLinecap="round" />
+          <Rect x="74" y="102" width="52" height="36" rx="5" fill="none" stroke="#f0c46a" strokeWidth={6} />
+          <Path d="M100 102 v36 M74 120 h52" stroke="#f0c46a" strokeWidth={5} />
+        </>
+      )}
     </Svg>
   );
 }
 
-/** Ordmerket «SKJOLD Kontor». */
+/** Ordmerket «SKJOLD Kontor» (eller Dokument, Regneark, Presentasjon). */
 export function Ordmerke({ size = 18 }: { size?: number }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.5 }} accessible accessibilityRole="header" accessibilityLabel="Skjold Kontor">
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.5 }} accessible accessibilityRole="header" accessibilityLabel={VARIANT.navn}>
       <KontorMerke size={size * 1.6} />
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: size * 0.32 }}>
         <Text style={{ fontFamily: fonts.monoMedium, fontSize: size * 0.78, letterSpacing: size * 0.16, color: colors.text }}>SKJOLD</Text>
-        <Text style={{ fontFamily: fonts.bold, fontSize: size, color: colors.accent }}>Kontor</Text>
+        <Text style={{ fontFamily: fonts.bold, fontSize: size, color: colors.accent }}>{VARIANT.ord}</Text>
       </View>
     </View>
   );

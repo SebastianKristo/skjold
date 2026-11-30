@@ -2,10 +2,11 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { DriveClient, normalizeUrl, type Me } from './drive';
 import { getSecret, setSecret } from './storage';
+import { VARIANT } from './variant';
 
 export { ApiError, normalizeUrl } from './drive';
 
-// Innloggingen mot Skjold Drive. Skjold Kontor snakker bare med Drive (filer og engangslenker), aldri med motoren.
+// Innloggingen mot Skjold Drive. Appen snakker bare med Drive (filer og engangslenker), aldri med motoren.
 // Som src/api.ts i Drive-appen, men med egne nøkler, så appene kan være logget inn på hver sin server.
 
 const KEY_URL = 'kontor.server';
@@ -17,7 +18,7 @@ type Listener = () => void;
 function deviceName(): string {
   const d = (Constants as unknown as { deviceName?: string }).deviceName;
   const sted = d || (Platform.OS === 'ios' ? 'iPhone/iPad' : Platform.OS === 'android' ? 'Android' : 'nettleser');
-  return `Skjold Kontor på ${sted}`;
+  return `${VARIANT.navn} på ${sted}`;
 }
 
 class Api {

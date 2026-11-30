@@ -38,12 +38,12 @@
     ],
     "fileAssociations": [
       {
-        "ext": ["docx", "doc", "odt", "rtf"],
+        "ext": ["docx", "doc", "odt", "rtf", "txt"],
         "name": "Dokument",
         "description": "Dokument (Skjold Kontor)",
         "role": "Editor",
         "rank": "Alternate",
-        "contentTypes": ["org.openxmlformats.wordprocessingml.document", "com.microsoft.word.doc", "org.oasis-open.opendocument.text", "public.rtf"]
+        "contentTypes": ["org.openxmlformats.wordprocessingml.document", "com.microsoft.word.doc", "org.oasis-open.opendocument.text", "public.rtf", "public.plain-text"]
       },
       {
         "ext": ["xlsx", "xls", "ods", "csv"],

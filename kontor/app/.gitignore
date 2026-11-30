@@ -4,3 +4,4 @@ ios/
 android/
 .expo/
 *.tsbuildinfo
+.kontor-app

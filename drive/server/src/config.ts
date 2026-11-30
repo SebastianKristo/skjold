@@ -62,6 +62,13 @@ export interface AppConfig {
 
 const trimSlash = (s: string) => s.replace(/\/+$/, '');
 
+/**
+ * App-adressene for «Logg inn med Skjold» (OIDC med PKCE): Skjold Drive, den samlede Skjold Kontor og de tre
+ * Kontor-appene Skjold Dokument, Regneark og Presentasjon, på mobil (`skjold<app>://auth`) og Mac/Windows
+ * (`skjold<app>-desktop://auth`). `OIDC_APP_REDIRECT_URIS` overstyrer lista.
+ */
+export const APP_REDIRECT_URIS = ['drive', 'kontor', 'dokument', 'regneark', 'presentasjon'].flatMap((a) => [`skjold${a}://auth`, `skjold${a}-desktop://auth`]);
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const dataDir = resolve(env.DATA_DIR ?? '/data');
   const filesDir = resolve(env.FILES_DIR ?? '/filer');
@@ -83,7 +90,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       clientId: env.OIDC_CLIENT_ID || undefined,
       clientSecret: env.OIDC_CLIENT_SECRET || undefined,
       autoRegister: env.OIDC_AUTO_REGISTER === 'true',
-      appRedirectUris: (env.OIDC_APP_REDIRECT_URIS || 'skjolddrive://auth,skjolddrive-desktop://auth,skjoldkontor://auth,skjoldkontor-desktop://auth').split(',').map((s) => s.trim()).filter(Boolean),
+      appRedirectUris: env.OIDC_APP_REDIRECT_URIS ? env.OIDC_APP_REDIRECT_URIS.split(',').map((s) => s.trim()).filter(Boolean) : APP_REDIRECT_URIS,
     },
     cloudUrl: trimSlash(env.SKJOLD_CLOUD_URL || issuer),
     cloudKey: env.SKJOLD_CLOUD_KEY?.trim() || undefined,

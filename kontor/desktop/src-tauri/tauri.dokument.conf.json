@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Skjold Dokument",
+  "identifier": "no.kristo.skjold.dokument",
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["skjolddokument-desktop"]
+      }
+    }
+  },
+  "bundle": {
+    "shortDescription": "Dokumenter i Skjold Drive",
+    "longDescription": "Skjold Dokument åpner og lager dokumenter (.docx, .odt, .doc, .rtf og .txt) i din egen Skjold Drive. Bygger på Skjold Kontor, med Collabora Online og LibreOffice.",
+    "icon": ["icons/dokument/32x32.png", "icons/dokument/128x128.png", "icons/dokument/128x128@2x.png", "icons/dokument/icon.icns", "icons/dokument/icon.ico"],
+    "fileAssociations": [
+      {
+        "ext": ["docx", "doc", "odt", "rtf", "txt"],
+        "name": "Dokument",
+        "description": "Dokument (Skjold Dokument)",
+        "role": "Editor",
+        "rank": "Alternate",
+        "contentTypes": ["org.openxmlformats.wordprocessingml.document", "com.microsoft.word.doc", "org.oasis-open.opendocument.text", "public.rtf", "public.plain-text"]
+      }
+    ]
+  }
+}

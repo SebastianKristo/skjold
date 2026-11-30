@@ -7,12 +7,13 @@ import { api, normalizeUrl } from '../src/api';
 import { loginWithSkjold } from '../src/skjoldLogin';
 import { Feil, Felt, Ikon, Knapp, KontorMerke, Laster, SkjoldMerke, T } from '../src/ui';
 import { colors } from '../src/theme';
+import { VARIANT } from '../src/variant';
 
 type Steg = 'sjekker' | 'server' | 'logg-inn';
 
 /**
  * Innloggingen, som i Skjold Drive-appen: adressen til Skjold Drive, så «Logg inn med Skjold» eller brukernavn og
- * passord. Skjold Kontor bruker Drive-kontoen; Kontor (motoren) må være satt opp i Drive.
+ * passord. Appen bruker Drive-kontoen; Kontor (motoren) må være satt opp i Drive.
  */
 export default function Login() {
   const inn = useSafeAreaInsets();
@@ -41,7 +42,7 @@ export default function Login() {
     try {
       const base = normalizeUrl(u);
       const info = await api.client.systemInfo(base);
-      if (info.name && !/drive/i.test(info.name)) throw new Error(`Dette er ${info.name}. Skjold Kontor logger inn via Skjold Drive. Skriv adressen til Drive.`);
+      if (info.name && !/drive/i.test(info.name)) throw new Error(`Dette er ${info.name}. ${VARIANT.navn} logger inn via Skjold Drive. Skriv adressen til Drive.`);
       setVersjon(info.version);
       setSkjold(info.skjold.login);
       setUrl(base);
@@ -104,7 +105,7 @@ export default function Login() {
 
   const tittel = steg === 'server' ? 'Finn Skjold Drive' : steg === 'sjekker' ? 'Kobler til' : 'Logg inn';
   const ingress = steg === 'server'
-    ? 'Skjold Kontor lagrer alt i Skjold Drive. Skriv adressen til Drive, hjemme eller ute.'
+    ? `${VARIANT.navn} lagrer alt i Skjold Drive. Skriv adressen til Drive, hjemme eller ute.`
     : steg === 'logg-inn' ? 'Med Skjold-kontoen eller brukernavn og passord i Drive.' : '';
   const tilbake = () => {
     if (steg === 'logg-inn') { setSteg('server'); setFeil(''); return; }

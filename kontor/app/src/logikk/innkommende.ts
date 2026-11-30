@@ -1,4 +1,4 @@
-import { erKontorFil, SLAG, typeForMime } from './filtyper';
+import { erKontorFil, SLAG, typeForMime, type Slag } from './filtyper';
 
 // Filer som kommer fra andre apper («Åpne i Skjold Kontor» fra Filer, e-post og deling).
 // iOS sender en file://-adresse (en kopi i appens Inbox, fordi LSSupportsOpeningDocumentsInPlace er av). Android
@@ -26,12 +26,13 @@ export function navnFraAdresse(url: string): string {
 }
 
 /**
- * Navnet filen får i Drive. Har adressen ikke et navn med en filtype Kontor kjenner (vanlig med content://),
- * brukes MIME-typen: «Dokument fra en annen app.docx».
+ * Navnet filen får i Drive. Har adressen ikke et navn med en filtype appen kjenner (vanlig med content://),
+ * brukes MIME-typen: «Dokument fra en annen app.docx». `slag` er programmene appen har: Skjold Regneark tar ikke
+ * imot en .docx.
  */
-export function navnForInnkommende(url: string, mime?: string | null, visningsnavn?: string | null): string | null {
-  for (const n of [visningsnavn ?? '', navnFraAdresse(url)]) if (n && erKontorFil(n)) return n;
-  const t = typeForMime(mime);
+export function navnForInnkommende(url: string, mime?: string | null, visningsnavn?: string | null, slag?: Slag[]): string | null {
+  for (const n of [visningsnavn ?? '', navnFraAdresse(url)]) if (n && erKontorFil(n, slag)) return n;
+  const t = typeForMime(mime, slag);
   if (!t) return null;
   const stamme = (visningsnavn || '').replace(/\.[^.]*$/, '').trim() || `${SLAG[t.slag].navn} fra en annen app`;
   return `${stamme}.${t.ext}`;

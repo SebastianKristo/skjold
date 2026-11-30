@@ -1,14 +1,17 @@
-# Skjold Kontor-appen (kontor/app): Android-APK, usignert iOS-bygg og TestFlight. Samme oppsett som drive-app.yml.
+# Kontor-appene (kontor/app): Skjold Dokument, Skjold Regneark og Skjold Presentasjon, tre egne apper fra samme kode
+# (KONTOR_APP i app.config.ts). Android-APK, usignert iOS-bygg og TestFlight for hver. Samme oppsett som drive-app.yml.
 # Kjører ved push til main når kontor/app (eller Drive-klienten den bruker, drive/app/src/core) endres, og når du
-# starter den selv (Actions → «Kontor – app» → Run workflow).
+# starter den selv (Actions → «Kontor – app» → Run workflow; kryss av for å bygge den samlede Skjold Kontor også).
 #
-# - sjekk:     TypeScript, testene (vitest) og web-eksport.
-# - android:   expo prebuild + Gradle → SkjoldKontor.apk (artefakt, og utgivelsen «kontor-android-latest» på main).
-# - ios:       expo prebuild + xcodebuild uten signering → SkjoldKontor-usignert.ipa (artefakt). Alltid.
-# - testflight: arkiv signert med Apples skybaserte sertifikat og lastet opp, bare når hemmelighetene finnes:
+# - sjekk:     TypeScript, testene (vitest), oppsettet for hver app (expo config) og web-eksport.
+# - android:   per app: expo prebuild + Gradle → SkjoldDokument.apk osv. (artefakt, og utgivelsen
+#              «kontor-<app>-android-latest» på main).
+# - ios:       per app: expo prebuild + xcodebuild uten signering → SkjoldDokument-usignert.ipa osv. (artefakt). Alltid.
+#   TestFlight: arkiv signert med Apples skybaserte sertifikat og lastet opp, bare når hemmelighetene finnes:
 #     ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID (samme som Skjold Drive, Skjold Bilder og Skjold Musikk).
-#     Appen må finnes i App Store Connect med bundle-ID no.kristo.skjold.kontor.
-# Valgfritt: ANDROID_KEYSTORE_BASE64 (fast signeringsnøkkel).
+#     Appene må finnes i App Store Connect med bundle-ID no.kristo.skjold.dokument, no.kristo.skjold.regneark og
+#     no.kristo.skjold.presentasjon (og no.kristo.skjold.kontor hvis du bygger den samlede).
+# Valgfritt: ANDROID_KEYSTORE_BASE64 (fast signeringsnøkkel, samme for alle appene).
 name: Kontor – app
 
 on:
@@ -16,6 +19,11 @@ on:
     branches: [main]
     paths: ['kontor/app/**', 'drive/app/src/core/**', '.github/workflows/kontor-app.yml']
   workflow_dispatch:
+    inputs:
+      med_kontor:
+        description: 'Bygg også den samlede Skjold Kontor (no.kristo.skjold.kontor)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -43,6 +51,19 @@ jobs:
         run: npx tsc --noEmit
       - name: Tester
         run: npm test
+      - name: Oppsettet for hver app (navn, bundle-ID og filtyper)
+        run: |
+          for app in dokument regneark presentasjon kontor; do
+            KONTOR_APP=$app npx expo config --type public --json > "$RUNNER_TEMP/$app.json"
+            node -e '
+              const c = require(process.argv[1]); const app = process.argv[2];
+              const id = `no.kristo.skjold.${app}`;
+              if (c.ios.bundleIdentifier !== id || c.android.package !== id) throw new Error(`${app}: feil bundle-ID`);
+              if (c.extra.kontorApp !== app) throw new Error(`${app}: feil extra.kontorApp`);
+              const typer = c.ios.infoPlist.CFBundleDocumentTypes.map((d) => d.CFBundleTypeName);
+              console.log(`${c.name} (${id}, ${c.scheme}://): ${typer.join(", ")}`);
+            ' "$RUNNER_TEMP/$app.json" "$app"
+          done
       - name: Web-eksport
         run: npx expo export -p web --output-dir dist
       - uses: actions/upload-artifact@v4
@@ -54,10 +75,15 @@ jobs:
     needs: sjekk
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(inputs.med_kontor && '["dokument","regneark","presentasjon","kontor"]' || '["dokument","regneark","presentasjon"]') }}
     defaults:
       run:
         working-directory: kontor/app
     env:
+      KONTOR_APP: ${{ matrix.app }}
       ANDROID_VERSION_CODE: ${{ github.run_number }}
       NODE_OPTIONS: --max-old-space-size=6144
     steps:
@@ -75,6 +101,12 @@ jobs:
 
       - name: Installer avhengigheter
         run: npm ci
+
+      - name: Navnet på appen
+        run: |
+          NAVN=$(npx expo config --type public --json | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>console.log(JSON.parse(s).name))')
+          echo "NAVN=$NAVN" >> "$GITHUB_ENV"
+          echo "FIL=${NAVN// /}" >> "$GITHUB_ENV"
 
       - name: Lag Android-prosjektet (expo prebuild)
         run: npx expo prebuild --platform android --no-install --clean
@@ -95,33 +127,40 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
 
       - name: Gi APK-en et navn
-        run: cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldKontor.apk"
+        run: cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$FIL.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SkjoldKontor-android-${{ github.run_number }}
-          path: ${{ runner.temp }}/SkjoldKontor.apk
+          name: ${{ env.FIL }}-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/${{ env.FIL }}.apk
 
-      - name: Publiser på «kontor-android-latest»
+      - name: Publiser som forhåndsutgivelse
         if: github.ref == 'refs/heads/main'
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
+          # kontor-dokument-android-latest osv. Den samlede beholder kontor-android-latest.
+          TAG: ${{ matrix.app == 'kontor' && 'kontor-android-latest' || format('kontor-{0}-android-latest', matrix.app) }}
         run: |
-          gh release delete kontor-android-latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create kontor-android-latest "$RUNNER_TEMP/SkjoldKontor.apk" \
-            --title "Skjold Kontor for Android (bygg ${{ github.run_number }})" \
-            --notes "Bygget fra ${GITHUB_SHA::7}. Last ned SkjoldKontor.apk på telefonen og åpne den for å installere." \
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" "$RUNNER_TEMP/$FIL.apk" \
+            --title "$NAVN for Android (bygg ${{ github.run_number }})" \
+            --notes "Bygget fra ${GITHUB_SHA::7}. Last ned $FIL.apk på telefonen og åpne den for å installere." \
             --prerelease --target "$GITHUB_SHA"
 
   ios:
     needs: sjekk
     runs-on: macos-26
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(inputs.med_kontor && '["dokument","regneark","presentasjon","kontor"]' || '["dokument","regneark","presentasjon"]') }}
     defaults:
       run:
         working-directory: kontor/app
     env:
+      KONTOR_APP: ${{ matrix.app }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
@@ -141,6 +180,12 @@ jobs:
       - name: Installer avhengigheter
         run: npm ci
 
+      - name: Navnet på appen
+        run: |
+          NAVN=$(npx expo config --type public --json | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>console.log(JSON.parse(s).name))')
+          echo "NAVN=$NAVN" >> "$GITHUB_ENV"
+          echo "FIL=${NAVN// /}" >> "$GITHUB_ENV"
+
       - name: Lag iOS-prosjektet (expo prebuild)
         run: npx expo prebuild --platform ios --clean
 
@@ -156,11 +201,11 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild archive \
-            -workspace SkjoldKontor.xcworkspace \
-            -scheme SkjoldKontor \
+            -workspace "$FIL.xcworkspace" \
+            -scheme "$FIL" \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/SkjoldKontor.xcarchive" \
+            -archivePath "$RUNNER_TEMP/$FIL.xcarchive" \
             ${TEAM_ID:+DEVELOPMENT_TEAM="$TEAM_ID"} \
             CODE_SIGNING_ALLOWED=NO \
             > "$RUNNER_TEMP/archive.log" 2>&1 || {
@@ -173,13 +218,13 @@ jobs:
       - name: Usignert .ipa
         run: |
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
-          cp -R "$RUNNER_TEMP/SkjoldKontor.xcarchive/Products/Applications/"*.app "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qr "$RUNNER_TEMP/SkjoldKontor-usignert.ipa" Payload)
+          cp -R "$RUNNER_TEMP/$FIL.xcarchive/Products/Applications/"*.app "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qr "$RUNNER_TEMP/$FIL-usignert.ipa" Payload)
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SkjoldKontor-ios-usignert-${{ github.run_number }}
-          path: ${{ runner.temp }}/SkjoldKontor-usignert.ipa
+          name: ${{ env.FIL }}-ios-usignert-${{ github.run_number }}
+          path: ${{ runner.temp }}/${{ env.FIL }}-usignert.ipa
 
       - name: Er nøklene til TestFlight lagt inn?
         id: keys
@@ -218,7 +263,7 @@ jobs:
           EOF
           set -o pipefail
           xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/SkjoldKontor.xcarchive" \
+            -archivePath "$RUNNER_TEMP/$FIL.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" \
             -allowProvisioningUpdates \
@@ -226,7 +271,7 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             | tail -n 100
-          echo "### Lastet opp Skjold Kontor bygg $BUILD til TestFlight" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Lastet opp $NAVN bygg $BUILD til TestFlight" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Rydd bort nøkkelen
         if: always()

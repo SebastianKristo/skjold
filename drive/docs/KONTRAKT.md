@@ -57,13 +57,15 @@ Innlogging og konto (samme mønster som Skjold Bilder)
 - `GET /api/auth/skjold/login?return_to=` → OIDC (PKCE S256) mot Skjold Cloud; `GET /api/auth/skjold/callback` → økt.
 - Appene: `POST /api/auth/skjold/app {code, code_verifier, redirect_uri}` → `{token, user}`. Redirect-URI
   `skjolddrive://auth` (mobil) og `skjolddrive-desktop://auth` (Mac/Windows), og for Skjold Kontor
-  `skjoldkontor://auth` (mobil) og `skjoldkontor-desktop://auth` (Mac/Windows). Skjold Cloud godtar app-skjemaer som
-  starter med `skjold`.
+  `skjoldkontor://auth` (mobil) og `skjoldkontor-desktop://auth` (Mac/Windows), og for de tre Kontor-appene
+  `skjolddokument://auth`, `skjoldregneark://auth`, `skjoldpresentasjon://auth` (mobil) og
+  `skjolddokument-desktop://auth`, `skjoldregneark-desktop://auth`, `skjoldpresentasjon-desktop://auth` (Mac/Windows).
+  Skjold Cloud godtar app-skjemaer som starter med `skjold`.
 - `GET /api/auth/skjold/config` (åpen) → `{enabled, issuer, client_id, authorization_endpoint, scope, app_redirect_uris}`,
   eller `{enabled: false}`. Appene og synkprogrammet henter den før «Logg inn med Skjold» (samme som Skjold Bilder).
-  `redirect_uris` som sendes til Skjold Cloud ved kobling inneholder alltid de fire app-adressene over (i tillegg til
+  `redirect_uris` som sendes til Skjold Cloud ved kobling inneholder alltid de ti app-adressene over (i tillegg til
   `<adresse>/api/auth/skjold/callback`; `OIDC_APP_REDIRECT_URIS` overstyrer lista). En Drive som ble koblet før
-  Kontor-adressene kom med, sender dem neste gang den oppdaterer seg hos Skjold Cloud.
+  Kontor-adressene (eller Dokument, Regneark og Presentasjon) kom med, sender dem neste gang den oppdaterer seg hos Skjold Cloud.
 - `GET /api/me` → `{id, username, email, name, avatar_url, role, skjold, skjold_session, ring, quota_bytes, used_bytes}`.
   `ring` = vis Skjold-ringen (for brukeren selv bare i en Skjold-økt; i lister når brukeren har Skjold-konto).
 - `GET /api/system/info` (åpen) → `{name: "Skjold Drive", version, setup: bool, skjold: {login: bool}, webdav: "/dav"}`

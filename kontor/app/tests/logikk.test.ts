@@ -2,12 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { androidIntentFiltre, erKontorFil, FILTYPER, iosDokumenttyper, mimeFor, slagFor, typeForMime } from '../src/logikk/filtyper';
 import { lastOppAdresse, navnForInnkommende, navnFraAdresse, STANDARD_MAPPE, visSti, erFiladresse } from '../src/logikk/innkommende';
 import { malerFor, nyKropp, standardNavn, tomMal } from '../src/logikk/maler';
+import { endelserTekst, filtyperFor, hvaTekst, redirectUri, variantFor, VARIANTER } from '../src/logikk/variant';
 import { DriveClient, normalizeUrl } from '../src/drive';
 
 describe('filtyper', () => {
   it('kjenner Office- og ODF-filene, og bare dem', () => {
-    for (const n of ['a.docx', 'B.XLSX', 'c.pptx', 'd.odt', 'e.ods', 'f.odp', 'g.doc', 'h.xls', 'i.ppt', 'j.rtf', 'k.csv']) expect(erKontorFil(n)).toBe(true);
-    for (const n of ['bilde.png', 'docx', '.docx', 'notat.txt', 'arkiv.zip', 'rapport.pdf']) expect(erKontorFil(n)).toBe(false);
+    for (const n of ['a.docx', 'B.XLSX', 'c.pptx', 'd.odt', 'e.ods', 'f.odp', 'g.doc', 'h.xls', 'i.ppt', 'j.rtf', 'k.csv', 'notat.txt']) expect(erKontorFil(n)).toBe(true);
+    for (const n of ['bilde.png', 'docx', '.docx', 'arkiv.zip', 'rapport.pdf']) expect(erKontorFil(n)).toBe(false);
+  });
+
+  it('bare filtypene til programmene appen har', () => {
+    expect(erKontorFil('a.docx', ['regneark'])).toBe(false);
+    expect(erKontorFil('a.xlsx', ['regneark'])).toBe(true);
+    expect(erKontorFil('notat.txt', ['dokument'])).toBe(true);
+    expect(typeForMime('text/csv', ['dokument'])).toBeUndefined();
+    expect(typeForMime('application/csv', ['regneark'])?.ext).toBe('csv');
   });
 
   it('gir riktig program for hver filtype', () => {
@@ -32,7 +41,7 @@ describe('filtyper', () => {
   it('iOS: én dokumenttype per program, med systemets UTI-er', () => {
     const d = iosDokumenttyper();
     expect(d.map((x) => x.CFBundleTypeName)).toEqual(['Dokument', 'Regneark', 'Presentasjon']);
-    expect(d[0]!.LSItemContentTypes).toEqual(['org.openxmlformats.wordprocessingml.document', 'org.oasis-open.opendocument.text', 'com.microsoft.word.doc', 'public.rtf']);
+    expect(d[0]!.LSItemContentTypes).toEqual(['org.openxmlformats.wordprocessingml.document', 'org.oasis-open.opendocument.text', 'com.microsoft.word.doc', 'public.rtf', 'public.plain-text']);
     expect(d.flatMap((x) => x.LSItemContentTypes)).toHaveLength(FILTYPER.length);
     expect(d.every((x) => x.CFBundleTypeRole === 'Editor' && x.LSHandlerRank === 'Alternate')).toBe(true);
   });
@@ -102,6 +111,13 @@ describe('filer fra andre apper', () => {
     expect(navnForInnkommende('content://x/7', 'image/png', 'bilde.png')).toBeNull();
   });
 
+  it('appene med ett program tar bare imot sine egne filer', () => {
+    expect(navnForInnkommende('file:///Inbox/Rapport.docx', null, null, ['regneark'])).toBeNull();
+    expect(navnForInnkommende('content://x/7', 'text/csv', null, ['regneark'])).toBe('Regneark fra en annen app.csv');
+    expect(navnForInnkommende('content://x/7', 'text/plain', 'Huskeliste', ['dokument'])).toBe('Huskeliste.txt');
+    expect(navnForInnkommende('content://x/7', 'text/plain', 'Huskeliste', ['presentasjon'])).toBeNull();
+  });
+
   it('opplastingsadressen og visningen av mappa', () => {
     expect(STANDARD_MAPPE).toBe('/Skjold Kontor');
     expect(lastOppAdresse('https://drive.eksempel.no/', 'Møte & plan.docx')).toBe('https://drive.eksempel.no/api/kontor/last-opp?navn=M%C3%B8te%20%26%20plan.docx&mappe=%2FSkjold%20Kontor');
@@ -116,5 +132,47 @@ describe('Drive-klienten (felles med Skjold Drive-appen)', () => {
     expect(normalizeUrl('drive.eksempel.no/')).toBe('https://drive.eksempel.no');
     expect(normalizeUrl('192.168.1.20:8484')).toBe('http://192.168.1.20:8484');
     expect(new DriveClient({ base: 'drive.eksempel.no', token: 't' }).url('/api/kontor')).toBe('https://drive.eksempel.no/api/kontor');
+  });
+});
+
+describe('de fire appene (KONTOR_APP)', () => {
+  it('tom gir Skjold Kontor, og ukjente verdier stopper bygget', () => {
+    expect(variantFor(undefined).id).toBe('kontor');
+    expect(variantFor('').bundleId).toBe('no.kristo.skjold.kontor');
+    expect(variantFor(' Dokument ').id).toBe('dokument');
+    expect(() => variantFor('word')).toThrow(/Ukjent KONTOR_APP/);
+  });
+
+  it('egne navn, bundle-ID-er og skjemaer, og skjemaene starter med «skjold»', () => {
+    expect(Object.values(VARIANTER).map((v) => [v.navn, v.bundleId, redirectUri(v)])).toEqual([
+      ['Skjold Kontor', 'no.kristo.skjold.kontor', 'skjoldkontor://auth'],
+      ['Skjold Dokument', 'no.kristo.skjold.dokument', 'skjolddokument://auth'],
+      ['Skjold Regneark', 'no.kristo.skjold.regneark', 'skjoldregneark://auth'],
+      ['Skjold Presentasjon', 'no.kristo.skjold.presentasjon', 'skjoldpresentasjon://auth'],
+    ]);
+    const alle = Object.values(VARIANTER);
+    expect(new Set(alle.map((v) => v.bundleId)).size).toBe(4);
+    expect(new Set(alle.map((v) => v.ikoner)).size).toBe(4);
+    expect(alle.every((v) => v.skjema.startsWith('skjold'))).toBe(true);
+  });
+
+  it('hver app åpner bare sine egne filtyper', () => {
+    expect(filtyperFor(VARIANTER.dokument).map((t) => t.ext)).toEqual(['docx', 'odt', 'doc', 'rtf', 'txt']);
+    expect(filtyperFor(VARIANTER.regneark).map((t) => t.ext)).toEqual(['xlsx', 'ods', 'xls', 'csv']);
+    expect(filtyperFor(VARIANTER.presentasjon).map((t) => t.ext)).toEqual(['pptx', 'odp', 'ppt']);
+    expect(filtyperFor(VARIANTER.kontor)).toHaveLength(FILTYPER.length);
+    expect(endelserTekst(VARIANTER.presentasjon)).toBe('.pptx, .odp og .ppt');
+    expect(hvaTekst(VARIANTER.kontor)).toBe('dokumenter, regneark og presentasjoner');
+    expect(hvaTekst(VARIANTER.regneark)).toBe('regneark');
+  });
+
+  it('iOS og Android får bare typene til programmet', () => {
+    expect(iosDokumenttyper(['regneark'])).toEqual([{ CFBundleTypeName: 'Regneark', CFBundleTypeRole: 'Editor', LSHandlerRank: 'Alternate',
+      LSItemContentTypes: ['org.openxmlformats.spreadsheetml.sheet', 'org.oasis-open.opendocument.spreadsheet', 'com.microsoft.excel.xls', 'public.comma-separated-values-text'] }]);
+    const mimer = androidIntentFiltre(['dokument'])[0]!.data.filter((d) => d.scheme === 'content').map((d) => d.mimeType);
+    expect(mimer).toEqual(['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.oasis.opendocument.text', 'application/msword', 'application/rtf', 'text/plain', 'text/rtf']);
+    const regn = androidIntentFiltre(['regneark'])[0]!.data.map((d) => d.mimeType);
+    expect(regn).toContain('text/comma-separated-values');
+    expect(regn).not.toContain('text/rtf');
   });
 });
