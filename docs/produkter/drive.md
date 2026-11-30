@@ -67,7 +67,7 @@ docker compose -f docker-compose.drive.yml up -d
 | `SKJOLD_CLOUD_KEY` | | Koblingsnøkkel fra Skjold Cloud, så kobler serveren seg til selv |
 | `LOKAL_BACKUP_DIR` | `./lokal-backup` | Lokal backup |
 
-Containeren kjører som uid 1000. Lager du mappene selv: `chown -R 1000:1000 <DRIVE_DIR> <DRIVE_DATA>`.
+Containeren gir mappene riktig eier selv og kjører som `PUID:PGID` (standard 1000:1000, på Unraid 99:100).
 </details>
 
 <details>
