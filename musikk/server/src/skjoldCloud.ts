@@ -177,6 +177,12 @@ export class SkjoldCloud {
     return id;
   }
 
+  /** Koblingen for appvelgeren (naboene på samme konto). Null når serveren ikke er koblet. */
+  kobling(): { url: string; server_id: string; server_secret: string } | null {
+    const p = this.pairing();
+    return p ? { url: p.cloudUrl || this.cloudUrl, server_id: p.server_id, server_secret: p.server_secret } : null;
+  }
+
   pairing(): StoredPairing | null {
     const raw = this.db.getSetting(K.pairing);
     if (!raw) return null;

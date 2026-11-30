@@ -7,8 +7,8 @@ export const APP_ICONS = Object.fromEntries(Object.entries(ICON_VARIANTS).map(([
 
 export function AppIcon({ variant = 'b', size = 30 }) {
   const v = ICON_VARIANTS[variant] || ICON_VARIANTS.b;
-  // Gradienten trenger en id som er unik på siden (flere ikoner kan stå samtidig, f.eks. i innstillingene)
-  const id = 'notat-ikon-' + useId().replace(/[^a-zA-Z0-9]/g, '');
-  return <svg width={size} height={size} viewBox="0 0 200 200" style={{ display: 'block', flex: 'none' }} aria-hidden="true"
-    dangerouslySetInnerHTML={{ __html: iconInner(variant, { id }) + iconMotif(v) }} />;
+  // Gradientene og skyggen trenger id-er som er unike på siden (flere ikoner kan stå samtidig, f.eks. i innstillingene)
+  const id = 'notat-ikon-' + useId().replace(/[^a-zA-Z0-9]/g, '') + '-';
+  return <svg width={size} height={size} viewBox="0 0 1024 1024" style={{ display: 'block', flex: 'none' }} aria-hidden="true"
+    dangerouslySetInnerHTML={{ __html: iconInner(variant, { id }) + iconMotif(v, id) }} />;
 }

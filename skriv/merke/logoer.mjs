@@ -1,0 +1,140 @@
+// De fire logoene: Skjold Drive, Skjold Kontor, Skjold Skriv og Skjold Notat (godkjent av eieren 30.11.2026).
+// Samme fil ligger i skjold, pult-forsterker, latex-editor og notat-program. Endrer du tegningen, endre den overalt.
+//
+// Alle er tegnet på en flis på 1024 × 1024 med runde hjørner (rx 230), gradient, skygge og glans.
+//   ikon(navn)                                  flisen slik den er godkjent (SVG-tekst)
+//   ikon(navn, { rund: false })                 helt ut i kantene, for iOS og andre steder systemet runder selv
+//   ikon(navn, { motiv: false, rund: false })   bare bakgrunnen (bakgrunnen i et adaptivt Android-ikon)
+//   ikon(navn, { bakgrunn: false, skala: 2/3 }) bare motivet, krympet rundt midten (forgrunnen i et adaptivt ikon)
+//   flat(navn, farge)                           motivet i én farge på gjennomsiktig bakgrunn (menylinje og maler)
+//   await tegner()                              lager PNG med Chromium (Playwright): png(svg, størrelse, fil, { fyll })
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+const g = (id, a, b, v = true) => `<linearGradient id="${id}" x1="0" y1="0" x2="${v ? 0 : 1}" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
+const D = `<filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity=".45"/></filter><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".5" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`;
+const blank = (d, f) => `<g filter="url(#sh)"><path d="${d}" fill="${f}"/><path d="${d}" fill="url(#gl)"/></g>`;
+// Mappe med fane (Drive) og ark med brettet hjørne (Kontor)
+const mappe = (x, y, w, h, r = 46) => { const t = w * .38, th = h * .16; return `M${x + r},${y} H${x + t - 20} Q${x + t},${y} ${x + t + 20},${y + th * .6} L${x + t + 40},${y + th} H${x + w - r} Q${x + w},${y + th} ${x + w},${y + th + r} V${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} H${x + r} Q${x},${y + h} ${x},${y + h - r} V${y + r} Q${x},${y} ${x + r},${y} Z`; };
+const ark = (x, y, w, h, r = 40, f = 90) => `M${x + r},${y} H${x + w - f} L${x + w},${y + f} V${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} H${x + r} Q${x},${y + h} ${x},${y + h - r} V${y + r} Q${x},${y} ${x + r},${y} Z`;
+
+// ---------- tegningene ----------
+const DRIVE = [mappe(200, 250, 560, 420), mappe(240, 330, 560, 420), mappe(280, 410, 560, 420)];
+const linjer = (x, y, f = 'fill="#fff" fill-opacity=".9"') => [0, 1, 2, 3].map((i) => `<rect x="${x}" y="${y + i * 48}" width="${i == 3 ? 150 : 230}" height="20" rx="10" ${f}/>`).join('');
+const rutenett = (f = (r) => `fill="#fff" fill-opacity="${r == 0 ? .95 : .7}"`) => `<g transform="translate(372,410)">${[0, 1, 2].map((r) => [0, 1, 2].map((c) => `<rect x="${c * 92}" y="${r * 72}" width="80" height="60" rx="10" ${f(r)}/>`).join('')).join('')}</g>`;
+const KONTOR = [['rotate(-14 512 600)', ark(230, 260, 380, 500)], ['rotate(-2 512 600)', ark(320, 250, 380, 500)], ['rotate(10 512 600)', ark(410, 280, 380, 500)]];
+const PENN = 'M512,190 C620,300 700,420 700,560 L620,700 L548,700 L548,560 A36,36 0 1 0 476,560 L476,700 L404,700 L324,560 C324,420 404,300 512,190 Z';
+const BLEKK = 'M300,850 C400,800 470,900 560,850 S700,820 740,840';
+const KORT_BAK = 'M260,300 h420 q40,0 40,40 v380 q0,40 -40,40 h-420 q-40,0 -40,-40 v-380 q0,-40 40,-40z';
+const KORT = 'M330,260 h400 q44,0 44,44 v420 q0,44 -44,44 h-400 q-44,0 -44,-44 v-420 q0,-44 44,-44z';
+const HAKE = 'M370,370 l40,40 l80,-80';
+const notatLinjer = (f = (i) => `fill="#1f9e85" fill-opacity="${i == 0 ? .9 : .55}"`) => [0, 1, 2].map((i) => `<rect x="370" y="${470 + i * 70}" width="${i == 2 ? 220 : 330}" height="30" rx="15" ${f(i)}/>`).join('');
+
+export const LOGOER = {
+  // Drive: tre mapper stablet i vifte, fra rust bak til korall foran, på mørk bakgrunn
+  drive: {
+    navn: 'Skjold Drive', bg: ['#1c1412', '#0e0b0a'],
+    defs: g('d1', '#7a3b2c', '#5a2a20') + g('d2', '#c95b3f', '#a8432c') + g('d3', '#f08a5d', '#e0705a'),
+    motiv: blank(DRIVE[0], 'url(#d1)') + blank(DRIVE[1], 'url(#d2)') + blank(DRIVE[2], 'url(#d3)'),
+  },
+  // Kontor: tre ark i vifte – presentasjon (oransje), regneark (grønt rutenett) og dokument (blå med linjer)
+  kontor: {
+    navn: 'Skjold Kontor', bg: ['#2a2210', '#120f08'],
+    defs: g('k1', '#ff9a4d', '#f06a2a') + g('k2', '#3ccf8e', '#1f9e6a') + g('k3', '#5b8cff', '#3a62e0'),
+    motiv: `<g transform="${KONTOR[0][0]}">${blank(KONTOR[0][1], 'url(#k1)')}</g>` +
+      `<g transform="${KONTOR[1][0]}">${blank(KONTOR[1][1], 'url(#k2)')}${rutenett()}</g>` +
+      `<g transform="${KONTOR[2][0]}">${blank(KONTOR[2][1], 'url(#k3)')}${linjer(462, 440)}</g>`,
+  },
+  // Skriv: fylt fyllepennspiss i indigo og lilla, med en gyllen blekkstrek
+  skriv: {
+    navn: 'Skjold Skriv', bg: ['#151735', '#0b0c1f'],
+    defs: g('s1', '#a5b4ff', '#6a5cff') + g('s2', '#4a46c9', '#33309a'),
+    motiv: blank(PENN, 'url(#s1)') +
+      `<rect x="404" y="720" width="216" height="70" rx="22" fill="url(#s2)" filter="url(#sh)"/><path d="${BLEKK}" fill="none" stroke="#F0C46A" stroke-width="30" stroke-linecap="round"/>`,
+  },
+  // Notat: stablede notatkort i mint og hvitt, med hake og linjer
+  notat: {
+    navn: 'Skjold Notat', bg: ['#0f2a26', '#081816'],
+    defs: g('n1', '#3fd1b0', '#1f9e85') + g('n2', '#ffffff', '#e4f3ef'),
+    motiv: `<g transform="rotate(-10 512 560)">${blank(KORT_BAK, 'url(#n1)')}</g>` + blank(KORT, 'url(#n2)') +
+      `<path d="${HAKE}" fill="none" stroke="#1f9e85" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>` + notatLinjer(),
+  },
+};
+
+/** Gir alle id-ene i SVG-en et forstavelse, så flere ikoner kan stå på samme side. */
+export const medId = (svg, pre) => pre ? svg.replace(/id="([^"]+)"/g, `id="${pre}$1"`).replace(/url\(#([^)]+)\)/g, `url(#${pre}$1)`) : svg;
+
+/**
+ * Ikonet som SVG-tekst. Standardvalgene gir nøyaktig den godkjente tegningen.
+ *   rund: runde hjørner (rx 230) eller helt ut i kantene · bakgrunn/motiv: ta med flisen og/eller tegningen
+ *   skala: krymp motivet rundt midten · str: width/height på svg-en · id: forstavelse på id-ene
+ */
+export function ikon(navn, { rund = true, bakgrunn = true, motiv = true, skala = 1, str, id = '' } = {}) {
+  const l = LOGOER[navn];
+  if (!l) throw new Error(`Ukjent logo «${navn}»`);
+  const wh = str ? ` width="${str}" height="${str}"` : '';
+  const t = +(512 - 512 * skala).toFixed(3);
+  const m = skala === 1 ? l.motiv : `<g transform="translate(${t} ${t}) scale(${skala})">${l.motiv}</g>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"${wh}><defs>${D}${l.defs}${g('bg', l.bg[0], l.bg[1])}</defs>` +
+    (bakgrunn ? `<rect width="1024" height="1024"${rund ? ' rx="230"' : ''} fill="url(#bg)"/>` : '') + (motiv ? m : '') + '</svg>';
+  return medId(svg, id);
+}
+
+/** Innholdet i svg-en (uten <svg>-taggen), til å legge inn i en annen SVG. */
+export const indre = (svg) => svg.replace(/^<svg[^>]*>|<\/svg>$/g, '');
+
+// ---------- flat utgave: én farge, delene skilles med luft (masker) ----------
+const KUTT = 'fill="#000" stroke="#000" stroke-width="40" stroke-linejoin="round"';
+const lag = (id, form, kutt, farge) =>
+  `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect width="1024" height="1024" fill="#fff"/>${kutt}</mask><g mask="url(#${id})">${form(`fill="${farge}"`)}</g>`;
+const FLAT = {
+  drive: (c) => DRIVE.map((d, i) => lag('m' + i, (f) => `<path d="${d}" ${f}/>`, DRIVE.slice(i + 1).map((n) => `<path d="${n}" ${KUTT}/>`).join(''), c)).join(''),
+  kontor: (c) => {
+    const ark = (i, f) => `<g transform="${KONTOR[i][0]}"><path d="${KONTOR[i][1]}" ${f}/></g>`;
+    const hull = ['', `<g transform="${KONTOR[1][0]}">${rutenett(() => 'fill="#000"')}</g>`, `<g transform="${KONTOR[2][0]}">${linjer(462, 440, 'fill="#000"')}</g>`];
+    return [0, 1, 2].map((i) => lag('m' + i, (f) => ark(i, f), [1, 2].filter((j) => j > i).map((j) => ark(j, KUTT)).join('') + hull[i], c)).join('');
+  },
+  skriv: (c) => `<path d="${PENN}" fill="${c}"/><rect x="404" y="720" width="216" height="70" rx="22" fill="${c}"/><path d="${BLEKK}" fill="none" stroke="${c}" stroke-width="30" stroke-linecap="round"/>`,
+  notat: (c) => lag('m0', (f) => `<g transform="rotate(-10 512 560)"><path d="${KORT_BAK}" ${f}/></g>`, `<path d="${KORT}" ${KUTT}/>`, c) +
+    lag('m1', (f) => `<path d="${KORT}" ${f}/>`, `<path d="${HAKE}" fill="none" stroke="#000" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>` + notatLinjer(() => 'fill="#000"'), c),
+};
+/** Motivet i én farge på gjennomsiktig bakgrunn, beskåret til motivet (luft 12 % rundt). */
+export const flat = (navn, farge = '#f2f2ee', str) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="128 128 768 768"${str ? ` width="${str}" height="${str}"` : ''}>${FLAT[navn](farge)}</svg>`;
+
+/** Ordmerket «SKJOLD <Navn>» med ikonet foran (lys: til lys bakgrunn). */
+export const ordmerke = (navn, lys) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 120" width="560" height="120">
+<svg x="8" y="12" width="96" height="96" viewBox="0 0 1024 1024">${indre(ikon(navn, { id: 'o' }))}</svg>
+<text x="124" y="62" font-family="'IBM Plex Mono', ui-monospace, monospace" font-weight="600" font-size="20" letter-spacing="7" fill="${lys ? '#5a5a56' : '#8b8b86'}">SKJOLD</text>
+<text x="122" y="100" font-family="Sora, Helvetica, Arial, sans-serif" font-weight="800" font-size="40" letter-spacing="-1" fill="${lys ? '#0b0b0c' : '#f2f2ee'}">${LOGOER[navn].navn.replace('Skjold ', '')}</text></svg>`;
+
+/** Splash: flisen midt på en flate (gjennomsiktig, eller fylt med `fyll`). andel = flisens bredde av den korteste siden. */
+export const splash = (navn, b, h, andel = 0.28, fyll) => {
+  const t = Math.min(b, h) * andel;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${b}" height="${h}" viewBox="0 0 ${b} ${h}">${fyll ? `<rect width="${b}" height="${h}" fill="${fyll}"/>` : ''}` +
+    `<svg x="${(b - t) / 2}" y="${(h - t) / 2}" width="${t}" height="${t}" viewBox="0 0 1024 1024">${indre(ikon(navn))}</svg></svg>`;
+};
+
+/**
+ * Starter Chromium (Playwright) og gir png(svg, størrelse, fil, { fyll, h }) og lukk().
+ * Playwright hentes fra prosjektet eller den globale installasjonen (npm i -g playwright).
+ */
+export async function tegner() {
+  let pw;
+  try { pw = createRequire(import.meta.url)('playwright'); } catch {
+    pw = createRequire(process.execPath.replace(/bin\/node(\.exe)?$/, 'lib/node_modules/'))('playwright');
+  }
+  const b = await pw.chromium.launch();
+  const p = await b.newPage({ viewport: { width: 1024, height: 1024 } });
+  return {
+    async png(svg, str, fil, { fyll, h = str } = {}) {
+      const s = svg.replace(/^<svg[^>]*>/, (t) => t.replace(/ (width|height)="[^"]*"/g, '').replace(/>$/, ` width="${str}" height="${h}">`));
+      await p.setViewportSize({ width: Math.max(str, 16), height: Math.max(h, 16) });
+      await p.setContent(`<!doctype html><html><body style="margin:0;background:${fyll || 'transparent'}">${s}</body></html>`);
+      mkdirSync(dirname(fil), { recursive: true });
+      await p.screenshot({ path: fil, omitBackground: !fyll, clip: { x: 0, y: 0, width: str, height: h } });
+    },
+    lukk: () => b.close(),
+  };
+}

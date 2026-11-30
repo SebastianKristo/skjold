@@ -31,6 +31,7 @@ import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthe
 import { createHash, randomBytes } from 'node:crypto';
 import type { Role, UserRow } from './db.js';
 import { Library, normalize } from './library.js';
+import { lagAppvelger } from './appvelger.js';
 import { SkjoldCloud, type Schedule, type SpawnLike } from './skjoldCloud.js';
 import { fraHeader, lagSjekker } from './tjenestetoken.js';
 import { downloadAndroid, latestAndroid } from './androidApp.js';
@@ -353,6 +354,11 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     limiter.reset(req.ip);
     return { token: signToken(secret, user.id, user.token_version, 'web'), user: publicUser(user, false), version: VERSION };
   });
+
+  // ---------- appvelgeren («Skjold-tjenestene») ----------
+  // Lenker rett til de andre tjenestene på kontoen (naboene i Skjold Cloud). Se appvelger.ts.
+  const appvelger = lagAppvelger({ her: 'musikk', kobling: () => cloud.kobling(), fetch: deps.cloud?.fetch });
+  app.get('/api/apps', async () => appvelger.liste());
 
   // ---------- Skjold Cloud (admin) ----------
   app.get('/api/cloud', async (req) => {

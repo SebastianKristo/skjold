@@ -18,6 +18,7 @@ import { createSync, HIST, baseId } from './ysync.js';
 import { startTls } from './tls.js';
 import { createUpdater, currentVersion } from './update.js';
 import { createCloud, createTunnel } from './cloud.js';
+import { lagAppvelger } from './appvelger.js';
 import { createSkjoldAuth } from './skjold-auth.js';
 
 const WEEK = 7 * 864e5;
@@ -144,6 +145,9 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
     setCookie(reply, '', 0);
     return { ok: true };
   });
+  // Appvelgeren («Skjold-tjenestene»): lenker rett til de andre tjenestene på kontoen (appvelger.js).
+  const appvelger = lagAppvelger({ her: 'skriv', kobling: () => cloud.kobling(), fetch: cloudOpts.fetchImpl || fetchImpl });
+  app.get('/api/apps', { preHandler: authed }, async () => appvelger.liste());
   app.get('/api/me', { preHandler: authed }, async req => ({ user: req.user, access: { histOthers: histVisible(req.user) } }));
   app.put('/api/me', { preHandler: authed }, async (req, reply) => {
     const { name, password, current, avatar } = req.body || {};
@@ -167,6 +171,8 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
 
   // ---- Logg inn med Skjold (OIDC) ----
   const authOrigin = req => (req.headers.host ? `${req.headers['x-forwarded-proto'] || req.protocol}://${req.headers.host}` : cfg.publicUrl);
+  // Bare relative adresser på denne serveren (ingen åpen videresending): «/?doc=…», ikke «//ond.example».
+  const safeReturn = v => (typeof v === 'string' && v.length <= 2000 && /^\/(?![/\\])/.test(v) && !/[\u0000-\u001f\u007f]/.test(v) ? v : '');
   const skjoldFail = (reply, msg) => reply.redirect('/?skjold_feil=' + encodeURIComponent(msg));
   app.get('/api/auth/skjold/status', async () => ({ enabled: skjoldAuth.enabled() }));
   // mode=link: koble Skjold til kontoen som er logget inn (Innstillinger › Konto).
@@ -174,7 +180,7 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
     const mode = req.query?.mode === 'link' ? 'link' : 'login';
     if (mode === 'link' && !req.user) return skjoldFail(reply, 'Logg inn først.');
     try {
-      return reply.redirect(await skjoldAuth.start({ origin: authOrigin(req), mode, userId: req.user?.id || '' }));
+      return reply.redirect(await skjoldAuth.start({ origin: authOrigin(req), mode, userId: req.user?.id || '', returnTo: mode === 'login' ? safeReturn(req.query?.return_to) : '' }));
     } catch (e) {
       if (!(e instanceof skjoldAuth.SkjoldError)) app.log.error(e);
       return skjoldFail(reply, e instanceof skjoldAuth.SkjoldError ? e.message : 'Kunne ikke starte innloggingen med Skjold.');
@@ -188,7 +194,7 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
       const old = tokenOf(req);
       if (r.linked && old) db.prepare('DELETE FROM sessions WHERE token = ?').run(old);
       setCookie(reply, newSession(db, r.user.id, 'skjold'));
-      return reply.redirect(r.linked ? '/?skjold=koblet' : '/');
+      return reply.redirect(r.linked ? '/?skjold=koblet' : r.returnTo || '/');
     } catch (e) {
       if (!(e instanceof skjoldAuth.SkjoldError)) app.log.error(e);
       return skjoldFail(reply, e instanceof skjoldAuth.SkjoldError ? e.message : 'Innloggingen med Skjold feilet.');

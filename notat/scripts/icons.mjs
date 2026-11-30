@@ -1,36 +1,39 @@
-// Lager logo og app-ikoner for Skjold Notat fra app-ikonet i src/brand.mjs.
-// Kilden fra designet ligger i assets/brand/skjold-notat-ikon.svg (med PNG i 96, 128, 512 og 1024 px).
-// Bruk: node scripts/icons.mjs   (krever devDependency «sharp»)
+// Lager logo og app-ikoner for Skjold Notat fra app-ikonet i src/brand.mjs (stablede notatkort i mint og hvitt).
+// Tegningen er den samme som i assets/brand/logoer.mjs (felles for Skjold Drive, Kontor, Skriv og Notat).
+// Kilden ligger i assets/brand/skjold-notat-ikon.svg (med PNG i 96, 128, 512 og 1024 px).
+// Bruk: node scripts/icons.mjs   (trenger Playwright med Chromium, lokalt eller globalt: npm i -g playwright)
+// Ikonet har skygge og glans, så det tegnes i Chromium og ikke med sharp.
 // Filnavnene under assets/icons (Ark, Krystall, Marg) er interne navn som iOS/Android-prosjektet
 // og eksisterende installasjoner bruker; bildene er variantene Lys, Mørk og Gull.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import sharp from 'sharp';
+import { tegner } from '../assets/brand/logoer.mjs';
 import { iconSvg, iconInner, markSvg, logoSvg, COLORS } from '../src/brand.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const out = (p) => { const f = path.join(root, p); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
-const png = (svg, size, file, flatten) => {
-  let img = sharp(Buffer.from(svg)).resize(size, size);
-  if (flatten) img = img.flatten({ background: flatten });
-  return img.png().toFile(out(file));
-};
+const t = await tegner();
+const png = (svg, size, file, flatten) => t.png(svg, size, out(file), { fyll: flatten });
 const bare = svg => svg.replace(/ width="\d+" height="\d+"/, '') + '\n';
 // Splash: mørk bakgrunn med flisen i midten
 const splash = s => {
   const t = s * 0.28, o = (s - t) / 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}"><rect width="${s}" height="${s}" fill="${COLORS.ink}"/>` +
-    `<svg x="${o}" y="${o}" width="${t}" height="${t}" viewBox="0 0 200 200">${iconSvg('b').replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg></svg>`;
+    `<svg x="${o}" y="${o}" width="${t}" height="${t}" viewBox="0 0 1024 1024">${iconSvg('b').replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg></svg>`;
 };
 
 // SVG-filer
+fs.writeFileSync(out('assets/brand/skjold-notat-ikon.svg'), iconSvg('b') + '\n');
 fs.writeFileSync(out('public/favicon.svg'), bare(iconSvg('b')));
 fs.writeFileSync(out('assets/brand/skjold-notat-ikon-flat.svg'), bare(iconSvg('b', { rounded: false })));
 fs.writeFileSync(out('assets/brand/skjold-merke-mork.svg'), markSvg(COLORS.paper, COLORS.goldDark) + '\n');
 fs.writeFileSync(out('assets/brand/skjold-merke-lys.svg'), markSvg(COLORS.ink, COLORS.goldDark) + '\n');
 fs.writeFileSync(out('assets/brand/skjold-notat-logo-mork.svg'), logoSvg({ text: COLORS.paper, gold: COLORS.gold }) + '\n');
 fs.writeFileSync(out('assets/brand/skjold-notat-logo-lys.svg'), logoSvg({ text: COLORS.ink, gold: '#a87a1e' }) + '\n');
+
+// Merket i fire størrelser
+for (const s of [96, 128, 512, 1024]) await png(iconSvg('b'), s, `assets/brand/skjold-notat-ikon-${s}.png`);
 
 // Web / PWA
 await png(iconSvg('b'), 64, 'public/favicon.png');
@@ -58,4 +61,5 @@ for (const [k, name] of [['a', 'Ark'], ['b', 'Krystall'], ['c', 'Marg']]) {
   await png(iconSvg(k, { rounded: false }), 1024, `assets/icons/${name}.png`, bg);
   await png(iconSvg(k, { rounded: false, zoom: 0.9 }), 192, `assets/icons/android/${name.toLowerCase()}.png`, bg);
 }
+await t.lukk();
 console.log('Ikoner laget');

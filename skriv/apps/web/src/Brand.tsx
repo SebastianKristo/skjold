@@ -3,29 +3,26 @@
 // (lyse på mørk bakgrunn, mørke på lys), den midterste streken er alltid gull.
 import React, { useId } from 'react';
 
-// App-ikonet (samme tegning som merke/skjold-skriv-ikon.svg): flis med gradient, fire stolper og en penn.
+// App-ikonet (samme tegning som merke/skjold-skriv-ikon.svg, fra merke/logoer.mjs): en fylt fyllepennspiss i indigo og
+// lilla med en gyllen blekkstrek, på en mørk flis med skygge og glans. id-ene får en forstavelse, så flere ikoner kan
+// stå på samme side.
 export function SkrivIkon({ size = 24 }: { size?: number }) {
-  const g = 'skriv-ikon-' + useId().replace(/[^a-zA-Z0-9]/g, '');
+  const p = 'skriv-ikon-' + useId().replace(/[^a-zA-Z0-9]/g, '') + '-';
+  const u = (id: string) => `url(#${p}${id})`;
+  const penn = 'M512,190 C620,300 700,420 700,560 L620,700 L548,700 L548,560 A36,36 0 1 0 476,560 L476,700 L404,700 L324,560 C324,420 404,300 512,190 Z';
   return (
-    <svg width={size} height={size} viewBox="0 0 200 200" aria-hidden="true" style={{ flex: 'none', display: 'block' }}>
+    <svg width={size} height={size} viewBox="0 0 1024 1024" aria-hidden="true" style={{ flex: 'none', display: 'block' }}>
       <defs>
-        <linearGradient id={g} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#7a8cff" stopOpacity=".38" />
-          <stop offset=".55" stopColor="#18181a" />
-          <stop offset="1" stopColor="#0b0b0c" />
-        </linearGradient>
+        <filter id={p + 'sh'} x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="18" stdDeviation="18" floodColor="#000" floodOpacity=".45" /></filter>
+        <linearGradient id={p + 'gl'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".45" /><stop offset=".5" stopColor="#fff" stopOpacity=".04" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient>
+        <linearGradient id={p + 's1'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a5b4ff" /><stop offset="1" stopColor="#6a5cff" /></linearGradient>
+        <linearGradient id={p + 's2'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#4a46c9" /><stop offset="1" stopColor="#33309a" /></linearGradient>
+        <linearGradient id={p + 'bg'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#151735" /><stop offset="1" stopColor="#0b0c1f" /></linearGradient>
       </defs>
-      <rect width="200" height="200" rx="46" fill="#0b0b0c" />
-      <rect width="200" height="200" rx="46" fill={`url(#${g})`} />
-      <rect x="1" y="1" width="198" height="198" rx="45" fill="none" stroke="#fff" strokeOpacity=".08" strokeWidth="2" />
-      <rect x="44.5" y="44" width="15" height="44" rx="7.5" fill="#f2f2ee" />
-      <rect x="68.5" y="44" width="15" height="66" rx="7.5" fill="#f2f2ee" />
-      <rect x="116.5" y="44" width="15" height="66" rx="7.5" fill="#f2f2ee" />
-      <rect x="140.5" y="44" width="15" height="44" rx="7.5" fill="#f2f2ee" />
-      <path d="M92.5 51.5 a7.5 7.5 0 0 1 15 0 V112 L100 134 L92.5 112 Z" fill="#7a8cff" />
-      <path d="M100 96 V128" stroke="#18181a" strokeWidth="2.6" strokeLinecap="round" />
-      <circle cx="100" cy="98" r="3.6" fill="#18181a" />
-      <path d="M108 146 q14 -8 26 0 t26 0" stroke="#7a8cff" strokeWidth="5" fill="none" strokeLinecap="round" opacity=".9" />
+      <rect width="1024" height="1024" rx="230" fill={u('bg')} />
+      <g filter={u('sh')}><path d={penn} fill={u('s1')} /><path d={penn} fill={u('gl')} /></g>
+      <rect x="404" y="720" width="216" height="70" rx="22" fill={u('s2')} filter={u('sh')} />
+      <path d="M300,850 C400,800 470,900 560,850 S700,820 740,840" fill="none" stroke="#F0C46A" strokeWidth="30" strokeLinecap="round" />
     </svg>
   );
 }

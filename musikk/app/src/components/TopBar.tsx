@@ -7,14 +7,15 @@ import { currentIcon } from '../appIcon';
 import { YUBAL_ENABLED } from '../features';
 import { go } from '../nav';
 import { useNotificationCount } from '../notifications';
-import { colors } from '../theme';
+import { colors, fonts } from '../theme';
+import { AppvelgerKnapp } from './Appvelger';
 import { Avatar } from './Avatar';
 import { Icon } from './Icon';
 import { Logo, T } from './ui';
 import { AppMark as SkjoldMark } from './AppMark';
 import { APP_NAME, BRAND_WORD } from '../brand';
 
-// Toppen av Hjem, som i YT Music: logo og navn til venstre; varsler, Recap og profilbilde til høyre.
+// Toppen av Hjem, som i YT Music: logo og navn til venstre; varsler, Recap, appvelgeren og profilbilde til høyre.
 
 export function Brand() {
   const [icon, setIcon] = useState(DEFAULT_LOGO);
@@ -28,6 +29,9 @@ export function Brand() {
     </View>
   );
 }
+
+const hentApper = () => api.apps();
+const SKRIFT = { regular: fonts.regular, medium: fonts.medium, semibold: fonts.semibold };
 
 export function TopActions() {
   const user = useSyncExternalStore((cb) => api.subscribe(cb), () => api.user);
@@ -48,6 +52,8 @@ export function TopActions() {
       <Pressable onPress={() => router.push(`/recap?year=${year}`)} hitSlop={6} style={s.btn} accessibilityRole="button" accessibilityLabel={`Recap ${year}`}>
         <Icon name="sparkle" size={24} />
       </Pressable>
+      {/* Appvelgeren («Skjold-tjenestene»): de andre Skjold-tjenestene, ved siden av profilbildet. */}
+      <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={34} />
       <Pressable onPress={() => go('/settings')} hitSlop={6} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
         <Avatar user={user} size={32} />
       </Pressable>

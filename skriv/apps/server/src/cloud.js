@@ -24,6 +24,11 @@ const sha = v => createHash('sha256').update(String(v)).digest('hex');
 export const autoDelay = (n, base = 30000) => Math.min(base * 2 ** n, base * 60);
 const trim = u => String(u || '').replace(/\/+$/, '');
 export const CALLBACK = '/api/auth/skjold/callback';
+// Navnet Skjold Cloud viser. I Docker er vertsnavnet container-ID-en (f.eks. 20d44b8c1f49), så da brukes «Skjold Skriv».
+export function serverName(h = hostname()) {
+  const n = String(h || '').trim();
+  return !n || /^[0-9a-f]{12}([0-9a-f]{52})?$/i.test(n) || n === 'localhost' ? 'Skjold Skriv' : n;
+}
 
 // Første IPv4-adresse på nettet (ikke 127.0.0.1). I Docker er dette containerens adresse.
 export function lanIp() {
@@ -200,7 +205,7 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
       if (autoSaved().invalid === sha(key)) { auto = { status: 'invalid', error: 'Skjold Cloud avviste nøkkelen. Lag en ny nøkkel og legg den inn.', nextAt: 0, attempts: 0 }; return }
       auto = { ...auto, status: 'connecting', error: '', nextAt: 0 };
       const res = await call('POST', '/api/cloud/pair/auto', {
-        kind: KIND, name: String(hostname() || 'Skjold Skriv').slice(0, 80), version, port: cfg.port, upstream: '127.0.0.1',
+        kind: KIND, name: String(serverName()).slice(0, 80), version, port: cfg.port, upstream: '127.0.0.1',
         urls: { remote: '', local: localUrls() }, redirect_uris: redirectUris(), instance_id: instanceId()
       }, key);
       if (autoKey().key !== key) return; // nøkkelen er byttet imens
@@ -283,6 +288,8 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
   const self = {
     linkUrl,
     connected,
+    // Koblingen for appvelgeren (naboene på samme konto). Brukes bare på serveren; sendes aldri til nettleseren.
+    kobling: () => { const c = saved(); return connected() ? { url: issuer(), server_id: c.serverId, server_secret: c.serverSecret } : null },
     issuer,
     redirectBases,
     // OIDC-klienten fra koblingssvaret. Uten client_id finnes ingen «Logg inn med Skjold».
@@ -328,7 +335,7 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
       stopPoll();
       pair = null;
       const res = await call('POST', '/api/cloud/pair/start', {
-        kind: KIND, name: String(name || hostname() || 'Skjold Skriv').slice(0, 80), version, port: cfg.port,
+        kind: KIND, name: String(name || serverName()).slice(0, 80), version, port: cfg.port,
         urls: { remote: linkUrl(), local: localUrls(extraUrls) }, redirect_uris: redirectUris(extraUrls)
       });
       if (res.status !== 200 || !res.data.device_code) return { ok: false, status: res.status || 502, error: errText(res, 'Kunne ikke starte koblingen') };
@@ -374,7 +381,7 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
       const c = saved();
       if (!connected()) return { ok: false };
       const res = await call('PUT', '/api/cloud/servers/' + encodeURIComponent(c.serverId), {
-        name: String(name || hostname() || 'Skjold Skriv').slice(0, 80), version, port: cfg.port, urls: { remote: linkUrl(), local: localUrls() },
+        name: String(name || serverName()).slice(0, 80), version, port: cfg.port, urls: { remote: linkUrl(), local: localUrls() },
         redirect_uris: redirectUris()
       }, c);
       return { ok: res.status === 200, status: res.status };

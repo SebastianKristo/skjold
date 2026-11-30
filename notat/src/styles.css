@@ -67,3 +67,6 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: var(--accent); }
 /* Skriveflaten: Sora er bred, så litt tettere sporing og romsligere linjer holder lesbarheten */
 .editable { letter-spacing: -0.005em; }
+
+/* Appvelgeren («Skjold-tjenestene»): knappen i toppraden (Appvelger.jsx). */
+.sav-knapp.notat-appvelger { width: 32px; height: 32px; color: var(--text3); }

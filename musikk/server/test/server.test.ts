@@ -178,6 +178,14 @@ describe('innlogging', () => {
     token = r.json().token;
     expect(token).toContain('.');
   });
+
+  it('appvelgeren: krever innlogging, og uten Skjold Cloud er bare Musikk («her») åpen', async () => {
+    expect((await app.inject({ url: '/api/apps' })).statusCode).toBe(401);
+    const r = (await app.inject({ url: '/api/apps', headers: { authorization: `Bearer ${token}` } })).json();
+    expect(r.cloud_url).toBeNull();
+    expect(r.apps.find((a: { id: string }) => a.id === 'musikk')).toMatchObject({ url: '/', her: true });
+    expect(r.apps.filter((a: { url: string | null }) => a.url).map((a: { id: string }) => a.id)).toEqual(['musikk']);
+  });
 });
 
 describe('kilder', () => {

@@ -2,6 +2,7 @@
 // Malen parses én gang til et tre; hver render binder treet mot visningsmodellen fra renderVals().
 import React from 'react';
 import { SkjoldAvatar } from './SkjoldRing';
+import { Appvelger } from './Appvelger';
 
 type Node = { tag: string; attrs: [string, string][]; kids: Node[] } | string;
 type Scope = Record<string, any>;
@@ -104,7 +105,7 @@ const Hover = React.forwardRef<any, { tag: string; props: any; hover: React.CSSP
 
 const RENAME: Record<string, string> = { class: 'className', for: 'htmlFor' };
 // Egne komponenter som kan brukes som tagger i malene.
-const COMPONENTS: Record<string, React.ComponentType<any>> = { 'sk-avatar': SkjoldAvatar };
+const COMPONENTS: Record<string, React.ComponentType<any>> = { 'sk-avatar': SkjoldAvatar, 'sk-appvelger': Appvelger };
 
 function renderNodes(nodes: Node[], scope: Scope, keyBase: string): React.ReactNode[] {
   const out: React.ReactNode[] = [];

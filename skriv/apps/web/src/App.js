@@ -5707,6 +5707,11 @@ export default class Component extends DCLogic {
           () => this.setState({ newProj: { title: '', tpl: 'rapport', err: '' } })
         ],
         ['Dupliser dokument', '', 'M5.5 5.5h7v7h-7zM10.5 5.5v-2h-7v7h2', () => this.duplicateDoc()],
+        // Skjold Drive: snarvei til dokumentet (bare med server)
+        ...(this.addToDrive
+          ? [['Legg i Drive', '', 'M2.5 4.5h4l1.5 1.5h5.5v6.5h-11zM8 7.5v3.5M6.5 9.5 8 11l1.5-1.5', () => this.addToDrive()],
+             ...(this.hasDrive?.() ? [['Bytt Drive-adresse …', '', 'M3 8h10M10 5l3 3-3 3', () => this.addToDrive(true)]] : [])]
+          : []),
         ['Last opp bilder …', '', 'M8 11V3.5M5 6.5l3-3 3 3M3 12.5h10', () => this.pickImage({ library: true })]
       ].map(mk);
       v.fileItemsExp = [

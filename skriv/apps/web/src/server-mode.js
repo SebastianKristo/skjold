@@ -9,6 +9,7 @@ import { YSocket } from './ysocket';
 import { PdfView } from './PdfView';
 import { SkjoldCloud } from './SkjoldCloud';
 import { SkjoldAvatar } from './SkjoldRing';
+import { driveAdresse, huskDrive, rensAdresse, godkjentDrive, godkjennDrive, lesNy, docUrl, utdragAv, snarveiUrl } from './drive.js';
 
 const HUES = [30, 150, 300, 80, 200, 250, 340, 110];
 export const colorFor = id => 'oklch(0.62 0.13 ' + HUES[[...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length] + ')';
@@ -88,6 +89,8 @@ export class ServerSession {
     app.sendDocMail = () => this.sendDocMail();
     app.deleteDoc = id => this.deleteDoc(id);
     app.duplicateDoc = () => this.duplicateDoc();
+    app.addToDrive = bytt => this.addToDrive(bytt);
+    app.hasDrive = () => !!driveAdresse();
     app.fetchBackups = () => this.loadBackups(true);
     app.openRestore = k => this.openRestore(k);
     app.doRestore = () => this.doRestore();
@@ -112,6 +115,9 @@ export class ServerSession {
       try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash) } catch { /* */ }
       setTimeout(() => this.app.toast(koblet ? 'Kontoen er koblet til Skjold' : feil || 'Kunne ikke koble til Skjold'), 300);
     }
+    // «Ny → Skriv-dokument» i Skjold Drive: lag dokumentet og la Drive legge snarveien i mappa.
+    const ny = lesNy(location.search);
+    if (ny) setTimeout(() => this.newFromDrive(ny), 0);
     api('GET', '/api/auth/skjold/status').then(r => { this.skjoldOn = !!r.enabled; this.app.forceUpdate() }, () => {});
     this.bind(this.app.state.cur);
     this.loadPeople();
@@ -425,6 +431,43 @@ export class ServerSession {
     const { id } = await api('POST', '/api/docs', { doc });
     const d = toDoc({ ...doc, id, updated: Date.now() });
     this.app.setState(s => ({ docs: [...s.docs, d], newProj: null }), () => this.app.openDoc(id));
+  }
+
+  // ---------- Skjold Drive (snarveier, se drive/docs/KONTRAKT.md i skjold-repoet) ----------
+  docBase() { return serverBase() || location.origin }
+
+  async newFromDrive(ny) {
+    const q = new URLSearchParams(location.search);
+    ['ny', 'tittel', 'drive', 'drive_mappe'].forEach(k => q.delete(k));
+    try {
+      const doc = { title: ny.tittel || 'Uten tittel', authors: this.user.name, group: '', folder: 'Privat', meta: 'Opprettet nå', blocks: skeleton('rapport') };
+      const { id } = await api('POST', '/api/docs', { doc });
+      this.app.setState(s => ({ docs: [...s.docs, toDoc({ ...doc, id, updated: Date.now() })], newProj: null }), () => this.app.openDoc(id));
+      q.set('doc', id);
+      try { history.replaceState(null, '', location.pathname + '?' + q + location.hash) } catch { /* */ }
+      const drive = ny.drive;
+      if (!drive) return this.app.toast('Dokumentet er laget');
+      if (!godkjentDrive(drive) && !window.confirm('Legge dokumentet i Skjold Drive på ' + new URL(drive).host + '?')) return;
+      godkjennDrive(drive); huskDrive(drive);
+      const url = docUrl(this.docBase(), id);
+      location.replace(snarveiUrl(drive, { id, url, tittel: doc.title, mappe: ny.mappe, tilbake: url }));
+    } catch (e) { this.app.toast(e.message || 'Kunne ikke lage dokumentet') }
+  }
+
+  // «Legg i Drive» i Fil-menyen: Drive lager snarveien (eller gir den nytt navn) i et lite vindu som lukker seg selv.
+  addToDrive(bytt) {
+    const d = this.app.curDoc();
+    if (!d) return;
+    let drive = bytt ? '' : driveAdresse();
+    if (!drive) {
+      const v = window.prompt('Adressen til Skjold Drive', driveAdresse() || 'https://drive.eksempel.no');
+      if (v == null) return;
+      drive = rensAdresse(v);
+      if (!drive) return this.app.toast('Ugyldig adresse');
+      huskDrive(drive);
+    }
+    const href = snarveiUrl(drive, { id: d.id, url: docUrl(this.docBase(), d.id), tittel: d.title, utdrag: utdragAv(d.blocks), endret: d.updated || Date.now() });
+    if (!window.open(href, '_blank', 'width=480,height=420')) location.href = href;
   }
 
   async duplicateDoc() {

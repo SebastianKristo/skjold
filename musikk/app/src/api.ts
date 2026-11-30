@@ -426,6 +426,8 @@ class Api {
   }
 
   // ---------- endepunkter ----------
+  /** Appvelgeren («Skjold-tjenestene»): lenkene til de andre Skjold-tjenestene på kontoen. */
+  apps = () => this.req<import('./components/Appvelger').AppvelgerSvar>('/api/apps');
   home = () => this.req<HomeResponse>('/api/home');
   charts = () => this.req<{ charts: ChartSummary[] }>('/api/charts');
   ytPlaylist = (id: string) => this.req<import('./types').RemotePlaylistFull>(`/api/yt/playlist/${encodeURIComponent(id)}`);

@@ -40,6 +40,7 @@
 <div onClick="{{ circCancel }}" style="padding:6px 14px;border-radius:7px;border:1px solid var(--kd6d2cb,#d6d2cb);font-size:13px;cursor:pointer;background:var(--kfbfaf8,#fbfaf8)" style-hover="background:var(--kfff,#fff)">Avbryt</div>
 <div onClick="{{ circInsert }}" style="padding:6px 14px;border-radius:7px;background:var(--acc,#d9a441);color:var(--acc-on,#0b0b0c);font-size:13px;font-weight:600;cursor:pointer" style-hover="background:var(--acc-hover,#c8932f)">{{ circInsertLabel }}</div>
 </sc-if>
+<sk-appvelger />
 <div style="position:relative">
 <sk-avatar size="32" ring="{{ meSkjoldRing }}" onClick="{{ toggleProfile }}" title="{{ meTitle }}" initials="{{ meInitials }}" color="{{ meColor }}" src="{{ mePicture }}" font-size="12" bg="var(--kf3f1ed,#f3f1ed)" style="box-shadow:{{ meRing }}" />
 <sc-if value="{{ profileOpen }}" hint-placeholder-val="{{ false }}">
