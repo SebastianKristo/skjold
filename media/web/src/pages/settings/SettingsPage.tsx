@@ -11,6 +11,7 @@ import { joinTarget, LEGACY_SETTINGS, LEGACY_TABS, PAGES, pageFor, searchPages, 
 import { AdvancedProvider, AIcon, Dot, PageTile, useAdminSystem } from './ui';
 import { AccountPage, DevicesPage, LoginSecurityPage, ProfilesPage } from './AccountPages';
 import { WebGeneralPage, WebPlaybackPage, WebSubtitlesPage } from './WebPages';
+import { AnalysisPage } from './AnalysisPage';
 import { AdvancedPage, RemoteAccessPage, ScheduledTasksPage, ServerGeneralPage, TranscodingPage } from './ServerPages';
 import { LibrariesPage } from './LibrariesPage';
 import { UsersPage } from './UsersPage';
@@ -29,6 +30,7 @@ const COMPONENTS: Record<string, ComponentType> = {
   'web/undertekster': WebSubtitlesPage,
   'server/generelt': ServerGeneralPage,
   'server/biblioteker': LibrariesPage,
+  'server/intro': AnalysisPage,
   'server/fjerntilgang': RemoteAccessPage,
   'server/brukere': UsersPage,
   'server/transkoding': TranscodingPage,

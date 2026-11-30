@@ -36,6 +36,7 @@ export const PAGES: SettingsPageDef[] = [
     admin: true,
     keywords: ['Legg til bibliotek', 'Skann alle', 'Skann biblioteker automatisk', 'Skann jevnlig', 'Papirkurv', 'Tillat sletting av media', 'Fortsett å se', 'Sett-terskel', 'Forhåndsvisninger i tidslinjen', 'Intromarkører', 'Rulletekstmarkører', 'Samlinger', 'Forsiden', 'Hopp-over-markører'],
   },
+  { path: 'server/intro', icon: 'film', tint: '#8B80F5', label: 'Intro og forhåndsbilder', group: 'server', admin: true, keywords: ['Hopp over intro', 'Rulletekst', 'Trickplay', 'Forhåndsbilder', 'Finn intro', 'Lag forhåndsbilder', 'Analyser'] },
   { path: 'server/fjerntilgang', icon: 'cloud', tint: '#38BDF8', label: 'Fjerntilgang', group: 'server', admin: true, keywords: ['Skjold Cloud', 'Fjerntilgang', 'Egen adresse', 'Cloudflare', 'Lokale nettverk', 'Begrens strømming utenfra'] },
   { path: 'server/brukere', icon: 'users', tint: '#A78BFA', label: 'Brukere og deling', group: 'server', admin: true, keywords: ['Legg til bruker', 'Administrator', 'Nytt passord', 'Brukere fra Skjold Cloud'] },
   { path: 'server/transkoding', icon: 'cpu', tint: '#EF4444', label: 'Transkoding', group: 'server', admin: true, keywords: ['Transkoderkvalitet', 'Maskinvareakselerasjon', 'HDR-tonemapping', 'Maks samtidige transkodinger', 'Midlertidig mappe', 'Nedlasting til enheter', 'Mappe for nedlastinger'] },

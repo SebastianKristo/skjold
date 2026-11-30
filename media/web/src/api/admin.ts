@@ -314,6 +314,9 @@ export const admin = {
   collections: () => request<{ supported: boolean; reason?: string; auto?: boolean; items: { id: string; name: string; count: number; posterUrl: string | null }[] }>('/api/admin/collections'),
   subtitleFiles: () =>
     request<{ id: string; itemId: string; itemTitle: string | null; source: string; language: string | null; title: string | null; format: string; provider: string | null; edited: boolean; offsetMs: number; createdAt: string; sizeBytes: number }[]>('/api/admin/subtitle-files'),
+  analysis: () => request<{ supported: false; reason: string } | ({ supported: true } & AnalysisOverview)>('/api/admin/analysis'),
+  runAnalysis: (what: 'markers' | 'trickplay', itemId?: string) =>
+    request<{ queued?: number; started?: 'task' | 'item' }>('/api/admin/analysis/run', { method: 'POST', body: { what, itemId } }),
   markers: () =>
     request<{ supported: boolean; reason?: string; overrides?: number; modes: { intro: MarkerMode; credits: MarkerMode }; shows: { id: string; title: string; episodes: number; intro: number; credits: number; manual: number; analysed: number }[]; movies?: { total: number; credits: number } }>('/api/admin/markers'),
   downloads: () =>
@@ -327,3 +330,13 @@ export const admin = {
   devices: (all = false) => request<DeviceInfo[]>('/api/me/devices', { query: { all } }),
   revokeDevice: (did: string) => request<{ ok: true; current: boolean }>(`/api/me/devices/${id(did)}`, { method: 'DELETE' }),
 };
+
+/** Innstillinger › «Intro og forhåndsbilder» (Jellyfin-motoren). */
+export interface AnalysisOverview {
+  modes: { intro: MarkerMode; credits: MarkerMode; trickplay: MarkerMode };
+  shows: { id: string; title: string; episodes: number; intro: number; credits: number; manual: number; analysed: number; trickplay: number; error: string | null }[];
+  movies: { total: number; trickplay: number; credits: number };
+  tasks: { id: string; kind: 'trickplay' | 'segments'; name: string; state: 'running' | 'cancelling' | 'idle'; progress: number | null; lastStatus: string | null; lastEnd: string | null; lastError: string | null }[];
+  queue: { id: string; title: string; status: 'queued' | 'running'; progress: number }[];
+  failures: { label: string; message: string; at: string }[];
+}

@@ -10,7 +10,7 @@ import { errorMessage } from '../../utils/hooks';
 import { formatDateTime } from '../../utils/webPrefs';
 import { FolderBrowser } from './FolderBrowser';
 import {
-  AIcon, APill, Button, Drawer, Empty, ErrorBox, Field, fmtBytes, FormBody, Loading, Note, NumberField, Page, Row, Section, Select, Sheet, TextField, Toggle,
+  AIcon, APill, Button, ButtonLink, Drawer, Empty, ErrorBox, Field, fmtBytes, FormBody, Loading, Note, NumberField, Page, Row, Section, Select, Sheet, TextField, Toggle,
   patchSettingsNow, useAdminSystem, usePoll, useSettingsForm, Seg,
 } from './ui';
 
@@ -254,7 +254,7 @@ export function LibrariesPage() {
                 <Select label="Rulletekstmarkører" value={s.creditsMarkersMode} onChange={(v) => f.set('creditsMarkersMode', v)} options={MARKER_OPTIONS} />
               </Row>
               <Row label="Hopp-over-markører" help={jf ? 'Lydavtrykk sammenlignet mellom episoder, pluss kapittelnavn – og markører fra Jellyfin-plugins som Intro Skipper.' : 'Lydavtrykk sammenlignet mellom episoder, pluss kapittelnavn.'}>
-                <Button onClick={() => setDrawer('markorer')}>Vis dekning</Button>
+                {jf ? <ButtonLink to="/settings/server/intro">Vis og start</ButtonLink> : <Button onClick={() => setDrawer('markorer')}>Vis dekning</Button>}
               </Row>
             </Section>
 
