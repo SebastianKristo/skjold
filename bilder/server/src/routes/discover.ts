@@ -13,7 +13,7 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
   f.get('/api/explore', async (req) => {
     const u = requireUser(req);
     const base = `a.owner_id = $1 AND ${VISIBLE} AND NOT a.is_archived`;
-    const [people, places, things, tags] = await Promise.all([
+    const [people, places, things, tags, cameras] = await Promise.all([
       sql.query(
         `SELECT * FROM (SELECT ${PEOPLE_LIST} FROM people p WHERE p.owner_id = $1 AND NOT p.is_hidden) x WHERE face_count > 0
           ORDER BY (name IS NULL OR name = ''), face_count DESC LIMIT 30`,
@@ -38,8 +38,14 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
           WHERE t.owner_id = $1 AND ${base} GROUP BY t.id ORDER BY count DESC LIMIT 50`,
         [u.id],
       ),
+      // Kameraene (filteret «Kamera» i søket).
+      sql.query(
+        `SELECT a.camera_make AS make, a.camera_model AS model, count(*)::int AS count
+           FROM assets a WHERE ${base} AND a.camera_model IS NOT NULL GROUP BY 1, 2 ORDER BY count DESC LIMIT 30`,
+        [u.id],
+      ),
     ]);
-    return { people, places, things, tags };
+    return { people, places, things, tags, cameras };
   });
 
   // ---------- søk ----------
@@ -83,6 +89,8 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
       where.push(/^\d{4}-\d{2}-\d{2}$/.test(q.to) ? `${LOCAL} < ${p(q.to)}::date + 1` : `${LOCAL} <= ${p(q.to)}::timestamp`);
     }
     if (q.type === 'image' || q.type === 'video') where.push(`a.type = ${p(q.type)}`);
+    // Kamera: modellen («iPhone 16 Pro»), eller merke og modell («Apple iPhone 16 Pro»).
+    if (q.camera) where.push(`(a.camera_model ILIKE ${p(q.camera)} OR concat_ws(' ', a.camera_make, a.camera_model) ILIKE ${p(q.camera)})`);
     if (q.favorite === 'true') where.push('a.is_favorite');
     if (q.tag) where.push(`EXISTS (SELECT 1 FROM asset_tags at JOIN tags t ON t.id = at.tag_id WHERE at.asset_id = a.id AND lower(t.name) = lower(${p(q.tag)}))`);
     if (q.album && isUuid(q.album)) where.push(`EXISTS (SELECT 1 FROM album_assets aa WHERE aa.asset_id = a.id AND aa.album_id = ${p(q.album)})`);

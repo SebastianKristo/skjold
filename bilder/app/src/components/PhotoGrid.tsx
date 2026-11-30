@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router } from 'expo-router';
-import { bucketLabel, bucketShort, dayKey, dayLabel } from '../format';
+import { bucketShort, dayKey, dayLabel, monthHeading } from '../format';
 import { useColumns } from '../grid';
 import { select, setViewerList, useSelection } from '../store';
 import { colors, WIDE } from '../theme';
@@ -37,7 +37,7 @@ type Row =
 /** En dag (eller en del av en dag) på en linje. `label` er tom når dagen fortsetter fra linja over. */
 type Segment = { key: string; label: string; ids: string[]; assets: Asset[] };
 
-const MONTH_H = 54;
+const MONTH_H = 62;
 const DAY_H = 40;
 /** Mellomrom mellom to dager på samme linje. */
 const SEG_GAP = 14;
@@ -46,14 +46,14 @@ const SEG_GAP = 14;
  * Legg dagene på linjer. En dag som får plass ved siden av forrige, legges der. En dag med flere bilder
  * enn det er kolonner, får hele linjer, og resten av den kan ikke deles med neste dag.
  */
-export function packDays(groups: { key: string; label: string; items: Asset[] }[], cols: number, cell: number, width: number): { segments: Segment[]; header: boolean }[] {
+export function packDays(groups: { key: string; label: string; items: Asset[] }[], cols: number, cell: number, width: number, pack = true): { segments: Segment[]; header: boolean }[] {
   const lines: { segments: Segment[]; header: boolean; used: number; open: boolean }[] = [];
   let cur: (typeof lines)[number] | null = null;
   const seg = (key: string, label: string, items: Asset[]): Segment => ({ key, label, ids: items.map((a) => a.id), assets: items });
   for (const g of groups) {
     const n = g.items.length;
     const w = n * cell;
-    if (cur && cur.open && n <= cols && cur.used + SEG_GAP + w <= width + 0.5) {
+    if (pack && cur && cur.open && n <= cols && cur.used + SEG_GAP + w <= width + 0.5) {
       cur.segments.push(seg(g.key, g.label, g.items));
       cur.used += SEG_GAP + w;
       continue;
@@ -133,7 +133,8 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
         }
       } else groups.push({ key: b.key, label: '', items: b.assets });
       if (groupByDay) {
-        for (const line of packDays(groups, cols, cell, width)) {
+        // På telefon får hver dag sin egen rad (som i Bilder-appen); på brede skjermer deler små dager rad.
+        for (const line of packDays(groups, cols, cell, width, width >= WIDE)) {
           const h = (line.header ? DAY_H : 0) + cell;
           rows.push({ kind: 'line', key: `l${line.segments[0].key}`, segments: line.segments, header: line.header, h });
           y += h;
@@ -196,7 +197,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
       case 'month':
         return (
           <View style={[s.month, { height: item.h }]}>
-            <T weight="semibold" size={19} style={{ letterSpacing: -0.3 }}>{bucketLabel(item.bucket)}</T>
+            <T weight="bold" size={26} style={{ letterSpacing: -0.6 }} accessibilityRole="header">{monthHeading(item.bucket)}</T>
           </View>
         );
       case 'line':
@@ -207,11 +208,15 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
               return (
                 <View key={g.key}>
                   {item.header ? (
-                    <View style={[s.day, { height: DAY_H, width: Math.max(g.assets.length * cell, cell) }]}>
-                      <T size={13.5} weight="medium" color={colors.dim} numberOfLines={1} style={{ flexShrink: 1 }}>{g.label}</T>
-                      {sel.active && g.label ? (
-                        <Pressable onPress={() => select.setMany(g.ids, !all)} hitSlop={8} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Velg alle fra ${g.label}`}>
-                          <Icon name="select" size={18} color={all ? colors.accent : colors.dim} />
+                    <View style={[s.day, { height: DAY_H, width: item.segments.length === 1 ? width : Math.max(g.assets.length * cell, cell) }]}>
+                      <T size={13} weight="semibold" color={colors.text} numberOfLines={1} style={{ flexShrink: 1 }}>{g.label}</T>
+                      {g.label ? (
+                        <Pressable onPress={() => select.setMany(g.ids, !all)} hitSlop={10} style={s.dayCheck} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Velg hele dagen: ${g.label}`}>
+                          {all ? (
+                            <View style={s.dayCheckOn}><Icon name="check" size={12} color={colors.bgDeep} strokeWidth={2.8} /></View>
+                          ) : (
+                            <Icon name="select" size={19} color={sel.active ? colors.text : colors.dim} strokeWidth={1.6} />
+                          )}
                         </Pressable>
                       ) : null}
                     </View>
@@ -245,7 +250,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
       default:
         return <View style={{ height: item.h }} />;
     }
-  }, [top, sel, cell, cols, open, longPress]);
+  }, [top, sel, cell, cols, open, longPress, width]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     setWidth(e.nativeEvent.layout.width);
@@ -310,6 +315,8 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
 }
 
 const s = StyleSheet.create({
-  month: { justifyContent: 'flex-end', paddingHorizontal: 14, paddingBottom: 6 },
-  day: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 6 },
+  month: { justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 4 },
+  day: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingLeft: 16, paddingRight: 10 },
+  dayCheck: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
+  dayCheckOn: { width: 19, height: 19, borderRadius: 10, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
 });

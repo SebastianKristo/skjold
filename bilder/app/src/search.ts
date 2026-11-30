@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import type { AssetType, SearchFilters, SearchType } from './types';
 
 // Søkepanelet (som åpnes fra søkefeltet) og søket i adressen, så et søk kan deles og gå tilbake til.
-// /utforsk?q=hytta&st=filename&person=a,b&place=Bergen&from=2024-01-01&to=2024-12-31&type=video&fav=1&arkiv=1
+// /utforsk?q=hytta&st=filename&person=a,b&place=Bergen&kamera=X100V&from=2024-01-01&to=2024-12-31&type=video&fav=1&arkiv=1
 
 export const SEARCH_TYPES: { value: SearchType; label: string; hint: string }[] = [
   { value: 'smart', label: 'Innhold', hint: 'Smart søk med CLIP: «hund på stranden»' },
@@ -27,6 +27,7 @@ export function filtersFromParams(p: Params): SearchFilters {
     to: one(p.to),
     type: type === 'image' || type === 'video' ? (type as AssetType) : '',
     tag: one(p.tag),
+    camera: one(p.kamera),
     favorite: one(p.fav) === '1',
     archived: one(p.arkiv) === '1',
   };
@@ -42,6 +43,7 @@ export function paramsFromFilters(f: SearchFilters): Record<string, string> {
   if (f.to) out.to = f.to;
   if (f.type) out.type = f.type;
   if (f.tag) out.tag = f.tag;
+  if (f.camera) out.kamera = f.camera;
   if (f.favorite) out.fav = '1';
   if (f.archived) out.arkiv = '1';
   return out;
@@ -70,6 +72,12 @@ export function closeSearch() {
   state = { ...state, open: false };
   emit();
 }
+
+// ---------- søkefeltet i Søk-fanen ----------
+const focusLs = new Set<() => void>();
+/** Søkeknappen i fanekapselen: står du allerede i Søk, settes markøren i feltet. */
+export function focusSearchField() { focusLs.forEach((l) => l()); }
+export function onFocusSearchField(fn: () => void) { focusLs.add(fn); return () => { focusLs.delete(fn); }; }
 
 export function useSearchPanel() {
   return useSyncExternalStore((l) => { ls.add(l); return () => { ls.delete(l); }; }, () => state);

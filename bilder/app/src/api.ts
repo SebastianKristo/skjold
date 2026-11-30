@@ -3,7 +3,7 @@ import * as N from './normalize';
 import { getSecret, setSecret } from './storage';
 import type {
   Album, AlbumDetail, Asset, AssetDetail, Bucket, CloudPair, Explore, ImmichOptions, ImmichProgress, JobQueue, Library,
-  Marker, Memory, Person, SearchFilters, SharedLink, User,
+  FolderView, Marker, Memory, Person, RecentKind, SearchFilters, SharedLink, User,
 } from './types';
 
 // Klient mot Skjold Bilder-serveren (bilder/docs/KONTRAKT.md). Holder adressen og innloggingen,
@@ -396,7 +396,7 @@ class Api {
   async search(f: SearchFilters): Promise<Asset[]> {
     return N.assets(await this.req('/api/search', { query: {
       q: f.q, search_type: f.q && f.searchType && f.searchType !== 'smart' ? f.searchType : undefined, person: f.person, place: f.place,
-      from: f.from, to: f.to, type: f.type, tag: f.tag, favorite: f.favorite || undefined, archived: f.archived || undefined, limit: 500,
+      from: f.from, to: f.to, type: f.type, tag: f.tag, camera: f.camera, favorite: f.favorite || undefined, archived: f.archived || undefined, limit: 500,
     } }));
   }
   async markers(opts: { from?: string; to?: string } = {}): Promise<Marker[]> { return N.markers(await this.req('/api/map/markers', { query: opts })); }
@@ -411,6 +411,30 @@ class Api {
     return byTag.length ? byTag : this.search({ q: label });
   }
   async memories(): Promise<Memory[]> { return N.memories(await this.req('/api/memories')); }
+  /** «Høydepunkter fra oktober» og «Den gylne timen». Eldre servere har dem ikke: da ingen. */
+  async highlights(): Promise<Memory[]> {
+    try { return N.memories(await this.req('/api/memories/highlights')); } catch (e) { if (e instanceof ApiError && e.status === 404) return []; throw e; }
+  }
+  /** Minnene øverst i tidslinjen: høydepunktene først, så «For n år siden». */
+  async allMemories(): Promise<Memory[]> {
+    const [h, m] = await Promise.all([this.highlights().catch(() => [] as Memory[]), this.memories()]);
+    return [...h, ...m];
+  }
+  async recent(kind: RecentKind, limit = 200): Promise<Asset[]> { return N.assets(await this.req('/api/recent', { query: { kind, limit } })); }
+  async recentSummary(): Promise<Record<RecentKind, Asset[]>> {
+    const r = await this.req<Record<string, unknown>>('/api/recent', { query: { limit: 4 } }).catch(() => ({} as Record<string, unknown>));
+    return { added: N.assets(r.added ?? []), viewed: N.assets(r.viewed ?? []), edited: N.assets(r.edited ?? []), shared: N.assets(r.shared ?? []) };
+  }
+  /** Si fra at bildet er sett («Nylig sett»). Feil spiller ingen rolle. */
+  markViewed(id: string) { this.req(`/api/assets/${encodeURIComponent(id)}/viewed`, { method: 'POST', body: {} }).catch(() => undefined); }
+  async folders(path?: string): Promise<FolderView> {
+    const r = await this.req<Record<string, unknown>>('/api/folders', { query: { path } });
+    return {
+      path: String(r.path ?? ''), parent: r.parent ? String(r.parent) : null, root: String(r.root ?? ''),
+      folders: N.list(r.folders).map((f) => ({ name: String(f.name), path: String(f.path), count: Number(f.count ?? 0), cover: f.cover ? String(f.cover) : null })),
+      assets: N.assets(r.assets ?? []),
+    };
+  }
 
   // ---------- Deling ----------
 

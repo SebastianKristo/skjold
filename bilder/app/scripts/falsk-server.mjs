@@ -110,7 +110,10 @@ function makeAsset(date, opts = {}) {
     shutter: pick(['1/60', '1/125', '1/250', '1/500', '1/1000', '1/30']), focal_length: cam.fl, file_size: Math.round(between(1.8, 6.5) * 1024 * 1024) * (video ? 12 : 1),
     original_file_name: `${video ? 'VID' : 'IMG'}_${String(1000 + assets.length).padStart(4, '0')}.${video ? 'MOV' : cam.make === 'Apple' ? 'HEIC' : 'JPG'}`,
     timezone: 'Europe/Oslo', description: null, source: 'library', scene, objects: [], tags: [], thumbhash: null,
+    viewed_at: null, edited_at: null, created_at: null,
   };
+  // Mappen på serveren: /bilder/familie/<år>/<sted>/<fil> (som et eksternt bibliotek).
+  a.original_path = `/bilder/familie/${date.getFullYear()}/${place?.city ?? 'Diverse'}/${a.original_file_name}`;
   // Ting (objekter) og stikkord
   const labels = new Set();
   const nObj = rnd() < 0.7 ? 1 + Math.floor(rnd() * 2) : 0;
@@ -275,6 +278,11 @@ function build() {
   sharedLinks.push({ id: 'sl2', key: 'q8XyBursdag', album_id: null, asset_ids: assets.slice(10, 14).map((a) => a.id), password: 'hemmelig', expires_at: new Date(NOW.getTime() + 7 * 86400_000).toISOString(), allow_download: false, created_at: new Date(NOW.getTime() - 3 * 86400_000).toISOString() });
 }
 build();
+// Nylig lagt til (de nyeste bildene først, med litt variasjon), sett og redigert.
+assets.forEach((a, i) => { a.created_at = new Date(NOW.getTime() - (i * 37 + Math.floor(rnd() * 30)) * 60_000).toISOString(); });
+for (const [k, i] of [3, 18, 41, 77, 120, 9].entries()) if (assets[i]) assets[i].viewed_at = new Date(NOW.getTime() - k * 3600_000).toISOString();
+for (const [k, i] of [25, 64, 150].entries()) if (assets[i]) { assets[i].edited_at = new Date(NOW.getTime() - k * 86400_000).toISOString(); assets[i].description = 'Redigert beskrivelse'; }
+albums.push({ id: 'al-ola', name: 'Turer med Ola', description: null, asset_ids: assets.filter((a) => a.city === 'Tromsø').slice(0, 20).map((a) => a.id), cover_asset_id: null, created_at: new Date(NOW.getTime() - 90 * 86400_000).toISOString(), members: [{ user_id: 'u1', name: 'Kari Nordmann', email: 'admin@eksempel.no', role: 'viewer' }], owner_id: 'u2', owner_name: 'Ola Nordmann' });
 
 const users = EMPTY ? [] : [
   { id: 'u1', email: 'admin@eksempel.no', name: 'Kari Nordmann', role: 'admin', password: 'skjold123', skjold_sub: 'skjold-sub-1' },
@@ -322,7 +330,10 @@ function detail(a) {
 
 function albumJson(al, withAssets = false) {
   const list = al.asset_ids.map((id) => assets.find((a) => a.id === id)).filter((a) => a && !a.is_trashed);
+  const dates = list.map((a) => a.taken_at).sort();
   return {
+    role: al.owner_id && al.owner_id !== 'u1' ? 'viewer' : 'owner', owner_name: al.owner_name ?? 'Kari Nordmann',
+    updated_at: al.updated_at ?? al.created_at, end_date: dates[dates.length - 1] ?? null,
     id: al.id, name: al.name, description: al.description, cover_asset_id: al.cover_asset_id ?? list[0]?.id ?? null, count: list.length,
     created_at: al.created_at, members: al.members, shared: al.members.length > 0 || sharedLinks.some((l) => l.album_id === al.id),
     ...(withAssets ? { assets: list.sort((x, y) => (x.taken_at < y.taken_at ? 1 : -1)).map(summary) } : {}),
@@ -358,6 +369,7 @@ function search(q) {
   if (q.to) list = list.filter((a) => a.taken_at <= `${q.to}T23:59:59`);
   if (q.type) list = list.filter((a) => a.type === q.type);
   if (q.tag) list = list.filter((a) => a.tags.includes(q.tag));
+  if (q.camera) { const c = q.camera.toLowerCase(); list = list.filter((a) => a.camera_model.toLowerCase() === c || `${a.camera_make} ${a.camera_model}`.toLowerCase() === c); }
   return list.slice(0, 600).map(summary);
 }
 
@@ -373,6 +385,48 @@ function memories() {
   const nora = personAssets('p1').slice(0, 30);
   if (nora.length) out.push({ title: 'Nora gjennom årene', subtitle: null, assets: nora.map(summary) });
   return out;
+}
+
+function highlights() {
+  const out = [];
+  const prev = new Date(NOW.getFullYear(), NOW.getMonth() - 1, 1);
+  const key = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+  const month = visible().filter((a) => a.type === 'image' && a.taken_at.startsWith(key)).sort((a, b) => Number(b.is_favorite) - Number(a.is_favorite)).slice(0, 30);
+  const MONTHS = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
+  if (month.length >= 4) out.push({ title: `Høydepunkter fra ${MONTHS[prev.getMonth()]}`, subtitle: null, kind: 'month', assets: month.map(summary) });
+  const golden = visible().filter((a) => a.type === 'image' && (a.scene.key === 'kveld' || [6, 7, 18, 19, 20].includes(new Date(a.taken_at).getHours()))).slice(0, 30);
+  if (golden.length >= 4) out.push({ title: 'Den gylne timen', subtitle: 'Gjennom årene', kind: 'golden', assets: golden.map(summary) });
+  return out;
+}
+
+function recent(kind, limit) {
+  const vis = visible();
+  if (kind === 'shared') {
+    const ids = new Set(sharedLinks.flatMap((l) => (l.album_id ? albums.find((al) => al.id === l.album_id)?.asset_ids ?? [] : l.asset_ids)));
+    return vis.filter((a) => ids.has(a.id)).slice(0, limit);
+  }
+  const col = kind === 'added' ? 'created_at' : kind === 'viewed' ? 'viewed_at' : 'edited_at';
+  return vis.filter((a) => a[col]).sort((a, b) => (a[col] < b[col] ? 1 : -1)).slice(0, limit);
+}
+
+function folders(path) {
+  const root = '/bilder/familie';
+  const dir = path && path.startsWith(`${root}/`) ? path.replace(/\/+$/, '') : root;
+  const prefix = `${dir}/`;
+  const sub = new Map();
+  const here = [];
+  for (const a of visible()) {
+    if (!a.original_path.startsWith(prefix)) continue;
+    const rest = a.original_path.slice(prefix.length);
+    const i = rest.indexOf('/');
+    if (i < 0) { here.push(a); continue; }
+    const name = rest.slice(0, i);
+    const e = sub.get(name) ?? { name, path: prefix + name, count: 0, cover: a.id };
+    e.count++;
+    sub.set(name, e);
+  }
+  const parent = dir === root ? null : dir.slice(0, dir.lastIndexOf('/'));
+  return { path: dir, parent, root, folders: [...sub.values()].sort((x, y) => y.name.localeCompare(x.name, 'nb')), assets: here.map(summary) };
 }
 
 // ---------- HTTP ----------
@@ -488,6 +542,12 @@ const server = http.createServer(async (req, res) => {
     return svgRes(res, svgFor(a, m[2] === 'thumb' ? 250 : 1440));
   }
   if ((m = /^\/api\/assets\/([^/]+)\/video$/.exec(p))) return serveVideo(req, res);
+  if ((m = /^\/api\/assets\/([^/]+)\/viewed$/.exec(p)) && M === 'POST') {
+    const a = assets.find((x) => x.id === m[1]);
+    if (!a) return send(res, 404, { message: 'Fant ikke bildet.' });
+    a.viewed_at = new Date().toISOString();
+    return send(res, 200, { ok: true });
+  }
   if (p === '/api/assets/check' && M === 'POST') {
     // Falsk: sjekksummer som begynner på 0–7 «finnes» fra før.
     const sums = body.checksums ?? [];
@@ -506,7 +566,11 @@ const server = http.createServer(async (req, res) => {
     const a = assets.find((x) => x.id === m[1]);
     if (!a) return send(res, 404, { message: 'Fant ikke bildet.' });
     if (M === 'GET') return send(res, 200, detail(a));
-    if (M === 'PATCH') { for (const k of ['is_favorite', 'is_archived', 'description', 'taken_at', 'lat', 'lon']) if (k in body) a[k] = body[k]; return send(res, 200, detail(a)); }
+    if (M === 'PATCH') {
+      for (const k of ['is_favorite', 'is_archived', 'description', 'taken_at', 'lat', 'lon']) if (k in body) a[k] = body[k];
+      if (['description', 'taken_at', 'lat', 'lon'].some((k) => k in body)) a.edited_at = new Date().toISOString();
+      return send(res, 200, detail(a));
+    }
     if (M === 'DELETE') { a.is_trashed = true; a.trashed_at = new Date().toISOString(); return send(res, 200, { ok: true }); }
   }
   if (p === '/api/trash') return send(res, 200, assets.filter((a) => a.is_trashed).map(summary));
@@ -563,6 +627,7 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, {
       people: people.filter((x) => !x.is_hidden && personCount(x.id) > 0).map(personJson).sort((a, b) => (b.name ? 1 : 0) - (a.name ? 1 : 0) || b.count - a.count),
       places: [...placeMap.values()].sort(byCount), things: [...thingMap.values()].sort(byCount), tags: [...tagMap.values()].sort(byCount),
+      cameras: [...vis.reduce((mp, a) => { const k = `${a.camera_make}|${a.camera_model}`; const e = mp.get(k) ?? { make: a.camera_make, model: a.camera_model, count: 0 }; e.count++; return mp.set(k, e); }, new Map()).values()].sort(byCount),
     });
   }
   if (p === '/api/search') return send(res, 200, search(q));
@@ -570,6 +635,13 @@ const server = http.createServer(async (req, res) => {
   if ((m = /^\/api\/places\/(.+)\/assets$/.exec(p))) return send(res, 200, visible().filter((a) => a.city === decodeURIComponent(m[1])).map(summary));
   if ((m = /^\/api\/things\/(.+)\/assets$/.exec(p))) { const l = decodeURIComponent(m[1]); return send(res, 200, visible().filter((a) => a.objects.some((o) => o.label === l)).map(summary)); }
   if (p === '/api/memories') return send(res, 200, memories());
+  if (p === '/api/memories/highlights') return send(res, 200, highlights());
+  if (p === '/api/recent') {
+    const limit = Number(q.limit ?? (q.kind ? 200 : 4));
+    if (q.kind) return send(res, 200, recent(q.kind, limit).map(summary));
+    return send(res, 200, Object.fromEntries(['added', 'viewed', 'edited', 'shared'].map((k) => [k, recent(k, limit).map(summary)])));
+  }
+  if (p === '/api/folders') return send(res, 200, folders(q.path));
 
   // Deling
   if (p === '/api/shared-links' && M === 'GET') return send(res, 200, sharedLinks.map(linkJson));

@@ -12,7 +12,7 @@ export default function MemoryScreen() {
     <AssetListScreen
       title={m ? memoryTitle(m) : 'Minne'}
       kicker={m?.subtitle ?? undefined}
-      load={async () => (getMemory(n) ?? (await api.memories())[n])?.assets ?? []}
+      load={async () => (getMemory(n) ?? (await api.allMemories())[n])?.assets ?? []}
       deps={[n]}
       empty="Fant ikke minnet"
       emptyIcon="sparkle"

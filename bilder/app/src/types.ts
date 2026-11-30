@@ -88,6 +88,11 @@ export interface Album {
   createdAt?: string;
   shared?: boolean;
   ownerName?: string | null;
+  /** Din rolle: «owner» (eier), «editor» eller «viewer» (delt med deg). */
+  role?: string | null;
+  updatedAt?: string | null;
+  /** Det nyeste bildet i albumet. */
+  endDate?: string | null;
 }
 
 export interface AlbumMember {
@@ -125,11 +130,36 @@ export interface Thing {
   cover?: string | null;
 }
 
+export interface Camera {
+  make?: string | null;
+  model: string;
+  count: number;
+}
+
 export interface Explore {
   people: Person[];
   places: Place[];
   things: Thing[];
   tags: Thing[];
+  cameras: Camera[];
+}
+
+/** «Nylig lagt til / sett / redigert / delt» (GET /api/recent). */
+export type RecentKind = 'added' | 'viewed' | 'edited' | 'shared';
+
+export interface Folder {
+  name: string;
+  path: string;
+  count: number;
+  cover?: string | null;
+}
+
+export interface FolderView {
+  path: string;
+  parent: string | null;
+  root: string;
+  folders: Folder[];
+  assets: Asset[];
 }
 
 export interface Marker {
@@ -142,6 +172,8 @@ export interface Memory {
   title: string;
   yearsAgo?: number | null;
   subtitle?: string | null;
+  /** «month» (Høydepunkter fra oktober), «golden» (Den gylne timen) eller tomt for «For n år siden». */
+  kind?: string | null;
   assets: Asset[];
 }
 
@@ -226,6 +258,8 @@ export interface SearchFilters {
   to?: string;
   type?: AssetType | '';
   tag?: string;
+  /** Kameramodellen («iPhone 16 Pro» eller «Apple iPhone 16 Pro»). */
+  camera?: string;
   favorite?: boolean;
   archived?: boolean;
 }

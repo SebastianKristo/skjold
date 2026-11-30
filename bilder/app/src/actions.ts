@@ -1,4 +1,5 @@
 import { Platform, Share } from 'react-native';
+import { router } from 'expo-router';
 import { api } from './api';
 import { choose, confirm, prompt } from './components/Dialog';
 import { plural } from './format';
@@ -109,5 +110,15 @@ export async function download(id: string, fileName?: string | null) {
     if (res.status >= 400) throw new Error(`Serveren svarte ${res.status}.`);
     await ML.saveToLibraryAsync(res.uri);
     toast('Lagret i bildebiblioteket');
+  } catch (e) { toast((e as Error).message); }
+}
+
+/** Spør om et navn, lag albumet og åpne det. */
+export async function createAlbum(ids: string[] = []) {
+  const name = await prompt('Nytt album', { placeholder: 'Navn på albumet', ok: 'Lag album' });
+  if (!name) return;
+  try {
+    const a = await api.createAlbum(name, ids);
+    router.push(`/album/${encodeURIComponent(a.id)}` as never);
   } catch (e) { toast((e as Error).message); }
 }

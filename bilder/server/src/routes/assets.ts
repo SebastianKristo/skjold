@@ -187,7 +187,9 @@ export function assetRoutes(f: FastifyInstance, app: App) {
         set('country', place.country);
       }
     }
-    if (sets.length) await sql.query(`UPDATE assets SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, vals);
+    // Endret dato, sted eller beskrivelse teller som «redigert» (favoritt og arkiv gjør ikke det).
+    const edited = sets.some((x) => !x.startsWith('is_'));
+    if (sets.length) await sql.query(`UPDATE assets SET ${sets.join(', ')}, updated_at = now()${edited ? ', edited_at = now()' : ''} WHERE id = $1`, vals);
     const a = await one(sql, `SELECT ${LIST_COLUMNS}, a.description FROM assets a WHERE a.id = $1`, [id]);
     return serializeAsset(a!);
   });
@@ -373,6 +375,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
         );
         await q.query(`INSERT INTO asset_tags (asset_id, tag_id, source) VALUES ($1, $2, 'user') ON CONFLICT DO NOTHING`, [id, t.id]);
       }
+      await q.query('UPDATE assets SET edited_at = now() WHERE id = $1', [id]);
     });
     return sql.query('SELECT t.id, t.name, at.source FROM asset_tags at JOIN tags t ON t.id = at.tag_id WHERE at.asset_id = $1 ORDER BY t.name', [id]);
   });
