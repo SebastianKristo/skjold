@@ -351,7 +351,7 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
   // ───────────── History
   app.get<{ Querystring: Record<string, string> }>('/api/admin/history', adminOnly, async (req) => {
     const q = req.query;
-    const out = historyRows({ userId: q.userId, device: q.device, status: q.status, method: q.method, limit: q.limit ? Number(q.limit) : 25, offset: q.offset ? Number(q.offset) : 0 });
+    const out = historyRows({ userId: q.userId, device: q.device, status: q.status, method: q.method, itemId: q.itemId, limit: q.limit ? Number(q.limit) : 25, offset: q.offset ? Number(q.offset) : 0 });
     const users = all<{ id: string; username: string }>('SELECT id, username FROM users ORDER BY username');
     return { ...out, users };
   });

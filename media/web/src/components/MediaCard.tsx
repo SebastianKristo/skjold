@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { admin } from '../api/admin';
 import { api } from '../api/endpoints';
 import type { ItemSummary, UserData } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
@@ -8,11 +9,28 @@ import { errorMessage } from '../utils/hooks';
 import { Icon } from './Icon';
 import { Img } from './Img';
 import { Menu, type MenuItem } from './Menu';
-import { usePlay } from './PlayContext';
+import { playableItems, queueAdd, queueNext, setQueue, shuffled, clearQueue, useQueue } from '../player/queue';
+import { playHref, usePlay } from './PlayContext';
 import { useSelection } from './Selection';
 import { useToast } from './Toast';
 
 type Variant = 'poster' | 'thumb';
+
+/** «Tillat sletting av media» (admin), hentet én gang per sideinnlasting og delt av alle kort. */
+let deleteAllowed: Promise<boolean> | null = null;
+function useDeleteAllowed(isAdmin: boolean) {
+  const [allowed, setAllowed] = useState(false);
+  useEffect(() => {
+    if (!isAdmin) return;
+    deleteAllowed ??= admin.settings().then((s) => !!s.allowMediaDeletion, () => false);
+    let live = true;
+    void deleteAllowed.then((v) => live && setAllowed(v));
+    return () => {
+      live = false;
+    };
+  }, [isAdmin]);
+  return allowed;
+}
 
 interface Props {
   item: ItemSummary;
@@ -101,18 +119,91 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
   const withAction = (action: string) => `${detailHref}${detailHref.includes('?') ? '&' : '?'}action=${action}`;
   const playable = { ...item, userData: ud };
 
+  const isGroup = item.type === 'show' || item.type === 'season';
+  const isMedia = item.type === 'movie' || item.type === 'episode';
+  const canDelete = useDeleteAllowed(isAdmin);
+  const queue = useQueue();
+  const what = item.type === 'show' ? 'Serien' : item.type === 'season' ? 'Sesongen' : item.type === 'episode' ? 'Episoden' : 'Filmen';
+
+  /** «Spill alle» / «Bland»: spill den første, resten blir køen. */
+  const playList = async (shuffle: boolean) => {
+    try {
+      const list = await playableItems(playable);
+      if (!list.length) return notify('Fant ingenting å spille av', 'error');
+      const order = shuffle ? shuffled(list) : list;
+      setQueue(order.slice(1));
+      navigate(playHref(order[0]!.id, { t: 0 }));
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    }
+  };
+  /** «Spill neste» / «Legg til i kø». */
+  const enqueue = async (first: boolean) => {
+    try {
+      const list = await playableItems(playable);
+      if (!list.length) return notify('Fant ingenting å legge i køen', 'error');
+      (first ? queueNext : queueAdd)(list);
+      const n = list.length === 1 ? '' : ` (${list.length} episoder)`;
+      notify(first ? `Spilles neste${n}` : `Lagt til i køen${n}`, 'success');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    }
+  };
+  const refresh = async () => {
+    try {
+      await api.refresh(item.id);
+      notify('Metadata oppdateres', 'success');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    }
+  };
+  const analyze = async () => {
+    try {
+      await api.detectSegments(item.id);
+      notify('Analyserer intro og rulletekst – det kan ta noen minutter', 'success');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    }
+  };
+  const remove = async () => {
+    if (!window.confirm(`Slette «${text.title}» fra disken? Filene slettes for godt og kan ikke gjenopprettes.`)) return;
+    try {
+      const r = await admin.deleteMedia(item.id);
+      notify(`Slettet ${r.deleted} ${r.deleted === 1 ? 'fil' : 'filer'}`, 'success');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    }
+  };
+
+  // Som Plex: avspilling og kø først, så navigasjon, så administrasjon (bare for administratorer).
   const menu: (MenuItem | 'separator')[] = [
     { label: 'Spill av', icon: 'play', onSelect: () => play(playable) },
+    { label: 'Spill av fra start', icon: 'replay10', onSelect: () => navigate(playHref(item.id, { t: 0 })), hidden: !isMedia || ud.played || (ud.position ?? 0) < 30 },
+    { label: 'Spill alle', icon: 'list', onSelect: () => void playList(false), hidden: !isGroup },
+    { label: 'Bland', icon: 'shuffle', onSelect: () => void playList(true), hidden: !isGroup },
+    { label: 'Spill neste', icon: 'queueNext', onSelect: () => void enqueue(true) },
+    { label: 'Legg til i kø', icon: 'queueAdd', onSelect: () => void enqueue(false) },
+    { label: `Tøm køen (${queue.length})`, icon: 'close', onSelect: () => (clearQueue(), notify('Køen er tømt', 'info')), hidden: queue.length === 0 },
+    'separator',
     { label: ud.played ? 'Merk som usett' : 'Merk som sett', icon: 'checkCircle', onSelect: togglePlayed },
     { label: ud.favorite ? 'Fjern fra favoritter' : 'Legg til i favoritter', icon: 'bookmark', onSelect: toggleFav },
-    { label: 'Last ned', icon: 'download', onSelect: () => navigate(withAction('download')) },
+    { label: 'Last ned', icon: 'download', onSelect: () => navigate(withAction('download')), hidden: item.type === 'show' },
     { label: 'Gå til serie', icon: 'tv', onSelect: () => item.showId && navigate(`/item/${encodeURIComponent(item.showId)}`), hidden: !item.showId },
     { label: 'Gå til sesong', icon: 'list', onSelect: () => item.seasonId && navigate(`/item/${encodeURIComponent(item.seasonId)}`), hidden: !item.seasonId || item.type !== 'episode' },
     ...(isAdmin
       ? ([
           'separator',
-          { label: 'Fiks treff', icon: 'link', onSelect: () => navigate(withAction('identify')), hidden: item.type === 'episode' || item.type === 'season' },
-          { label: 'Rediger', icon: 'pencil', onSelect: () => navigate(withAction('edit')) },
+          { label: 'Oppdater metadata', icon: 'refresh', onSelect: () => void refresh() },
+          { label: 'Analyser', icon: 'waveform', onSelect: () => void analyze() },
+          { label: 'Fiks treff …', icon: 'link', onSelect: () => navigate(withAction('identify')), hidden: item.type === 'episode' || item.type === 'season' },
+          { label: 'Rediger …', icon: 'pencil', onSelect: () => navigate(withAction('edit')) },
+          {
+            label: 'Vis avspillingshistorikk',
+            icon: 'clock',
+            onSelect: () => navigate(`/settings/status/historikk?item=${encodeURIComponent(item.id)}&title=${encodeURIComponent(item.type === 'episode' && item.showTitle ? `${item.showTitle} ${episodeCode(item) ?? ''}`.trim() : item.title)}`),
+            hidden: !isMedia,
+          },
+          { label: `Slett ${what.toLowerCase()} …`, icon: 'trash', danger: true, onSelect: () => void remove(), hidden: !canDelete },
         ] as (MenuItem | 'separator')[])
       : []),
   ];
