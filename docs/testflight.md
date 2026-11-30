@@ -31,14 +31,15 @@ fra App Review som må leses før den kan brukes. Ikonet vises først når et by
 
 Kontor-appene må lages først: **Apps → + → New App**, plattform iOS, navn «Skjold Dokument» osv., bundle-ID fra tabellen.
 
-## Demokontoen Apple logger inn med
+## Ingen demokonto
 
-Apple må kunne logge inn. Lag en egen Skjold-konto for gjennomgangen:
+Skjold er selvhostet: hver bruker kjører sin egen Skjold-server, eller er invitert av noen som gjør det. Apple får
+derfor ingen demokonto. Merknaden til betagjennomgangen forklarer at appen er en klient for en egen server, som
+Nextcloud, Jellyfin og Immich.
 
-1. **Skjold-konto → Personer → Inviter person** med en egen e-post (f.eks. et alias). Hak av tjenestene som skal testes
-   (Drive, Bilder, Media, Musikk, Kontor). Sett en lagringsgrense, f.eks. 5 GB.
-2. Åpne invitasjonen, og lag **brukernavn og passord** på velkomstsiden. Ikke slå på totrinn for denne kontoen.
-3. Legg inn litt eksempelinnhold (noen bilder, filer, en film), så Apple ser at appen virker.
+Apple kan likevel avvise et bygg med «we were unable to sign in». Svar da i Resolution Center med samme forklaring,
+og legg gjerne ved et kort skjermopptak av innloggingen. Første side i appen bør si tydelig at den trenger en
+Skjold-server, og lenke til skjold-lab.com.
 
 ## Secrets (GitHub → skjold → Settings → Secrets and variables → Actions)
 
@@ -48,15 +49,13 @@ Apple må kunne logge inn. Lag en egen Skjold-konto for gjennomgangen:
 | `TESTFLIGHT_KONTAKT_FORNAVN`, `TESTFLIGHT_KONTAKT_ETTERNAVN` | Navnet Apple kan kontakte |
 | `TESTFLIGHT_KONTAKT_TELEFON` | Med landskode, f.eks. `+47 …` |
 | `TESTFLIGHT_KONTAKT_EPOST` | Får også tilbakemeldinger fra testerne |
-| `TESTFLIGHT_DEMO_BRUKER`, `TESTFLIGHT_DEMO_PASSORD` | Demokontoen over |
 
 ## Kjør
 
-**Actions → TestFlight ekstern → Run workflow.** Velg app (eller «alle»), skriv adressen Apple skal logge inn på
-(f.eks. Drive-adressen), og eventuelt hva som er nytt. Arbeidsflyten:
+**Actions → TestFlight ekstern → Run workflow.** Velg app (eller «alle»), og eventuelt hva som er nytt. Arbeidsflyten:
 
 - fyller ut **Test Information** (norsk og engelsk beskrivelse, e-post for tilbakemelding, personvern og nettside)
-- fyller ut **Beta App Review Information** (kontakt, demokonto og merknad om at appen kobler til egen server)
+- fyller ut **Beta App Review Information** (kontakt, og en merknad om at Skjold er selvhostet)
 - lager gruppen **Skjold-testere** med **offentlig lenke** (inntil 100 testere) og tilbakemelding på
 - legger siste ferdige bygg i gruppen og sender det til betagjennomgang
 
@@ -66,6 +65,5 @@ Kjør arbeidsflyten igjen etter nye bygg. Senere bygg i samme versjon slipper so
 ## Vanlige feil
 
 - **«Missing Compliance»:** skal ikke skje. Alle appene har `ITSAppUsesNonExemptEncryption = false`.
-- **Avvist fordi Apple ikke kom inn:** sjekk at demokontoen virker fra mobilnett (ikke bare hjemme), at adressen er
-  `https`, og at tjenesten er delt med demokontoen.
+- **Avvist fordi Apple ikke kom inn:** se «Ingen demokonto» over.
 - **«Ingen ferdig behandlede bygg»:** vent 10–30 minutter etter opplasting, og kjør igjen.

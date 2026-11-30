@@ -10,7 +10,8 @@
 //   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8          API-nøkkelen (Admin eller App Manager)
 //   BUNDLE_ID                                     f.eks. no.kristo.skjold.drive
 //   KONTAKT_FORNAVN, KONTAKT_ETTERNAVN, KONTAKT_TELEFON, KONTAKT_EPOST
-//   DEMO_BRUKER, DEMO_PASSORD, DEMO_SERVER        demokontoen Apple logger inn med (tom = ingen innlogging kreves)
+//   DEMO_BRUKER, DEMO_PASSORD, DEMO_SERVER        valgfritt: demokonto til Apple. Uten den forklarer merknaden at
+//                                                 Skjold er selvhostet (hver bruker kjører sin egen server).
 //   PERSONVERN_URL, NETTSIDE_URL                  valgfrie (standard: skjold-lab.com)
 //   NYTT (valgfri)                                «Hva skal testes» for bygget
 import { createPrivateKey, sign } from 'node:crypto';
@@ -69,12 +70,17 @@ console.log('✓ Testinformasjon (norsk og engelsk)');
 
 // 2. Betagjennomgang: kontakt og demokonto
 const demo = Boolean(E.DEMO_BRUKER && E.DEMO_PASSORD);
-const merknad = [
+const merknad = demo ? [
   'Skjold apps connect to a self-hosted Skjold server. A demo server and account are provided for review.',
   E.DEMO_SERVER ? `Server address: ${E.DEMO_SERVER}` : '',
   demo ? 'Sign in: tap "Logg inn med Skjold" (Sign in with Skjold), then "Logg inn med brukernavn og passord" and use the demo account below.' : '',
   'The app UI is in Norwegian (Bokmål).',
-].filter(Boolean).join('\n');
+].filter(Boolean).join('\n') : [
+  'Skjold is self-hosted software: each user runs their own Skjold server at home (open source, see https://skjold-lab.com).',
+  'The app is a client for that server, like other self-hosted apps (e.g. Nextcloud, Jellyfin, Immich). There is no central service and no shared account.',
+  'This beta is for people who run their own Skjold server, or who have been invited by someone who does. The first screen asks for the server address and explains this.',
+  'The app UI is in Norwegian (Bokmål).',
+].join('\n');
 const det = await asc('GET', `/apps/${app.id}/betaAppReviewDetail`);
 await asc('PATCH', `/betaAppReviewDetails/${det.data.id}`, { type: 'betaAppReviewDetails', id: det.data.id, attributes: {
   contactFirstName: krev('KONTAKT_FORNAVN'), contactLastName: krev('KONTAKT_ETTERNAVN'), contactPhone: krev('KONTAKT_TELEFON'), contactEmail: epost,

@@ -3,7 +3,7 @@
 #
 # Secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (som i app-byggene), og
 #   TESTFLIGHT_KONTAKT_FORNAVN, TESTFLIGHT_KONTAKT_ETTERNAVN, TESTFLIGHT_KONTAKT_TELEFON, TESTFLIGHT_KONTAKT_EPOST,
-#   TESTFLIGHT_DEMO_BRUKER, TESTFLIGHT_DEMO_PASSORD (demokontoen i Skjold Cloud, med brukernavn og passord).
+#   TESTFLIGHT_DEMO_BRUKER, TESTFLIGHT_DEMO_PASSORD er valgfrie (brukes ikke: Skjold er selvhostet).
 name: TestFlight ekstern
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ on:
         options: [alle, skjold, drive, bilder, media, musikk, dokument, regneark, presentasjon]
         default: alle
       server:
-        description: Adressen Apple logger inn på (f.eks. https://drive.eksempel.no). Tom = står bare i merknaden
+        description: Bare med demokonto. La stå tom
         required: false
       nytt:
         description: Hva skal testes i dette bygget (valgfritt)
