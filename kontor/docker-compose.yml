@@ -11,6 +11,8 @@
 # KONTOR_INTERN_URL og KONTOR_WOPI_URL på Drive-containeren (se kontor/README.md).
 #
 # Variabler (.env ved siden av fila, eller i Portainer):
+#   SKJOLD_CLOUD_KEY    koblingsnøkkelen fra Skjold Cloud (samme som i de andre containerne). Da får Kontor
+#                       https://kontor.skjold-lab.com av seg selv, og Drive finner Kontor uten oppsett.
 #   KONTOR_ADRESSE      adressen nettleserne bruker, f.eks. https://kontor.eksempel.no (via Cloudflare Tunnel).
 #                       På hjemmenettet uten HTTPS: http://192.168.1.20:9980
 #   DRIVE_ADRESSE       adressen(e) Drive åpnes på i nettleseren, skilt med mellomrom, f.eks.
@@ -36,14 +38,21 @@ services:
     cap_add:
       - MKNOD
     environment:
+      SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
       KONTOR_ADRESSE: ${KONTOR_ADRESSE:-}
       DRIVE_ADRESSE: ${DRIVE_ADRESSE:-}
       DRIVE_INTERN: ${DRIVE_INTERN:-http://skjold-drive:8484}
       KONTOR_HJEMMEMODUS: ${KONTOR_HJEMMEMODUS:-true}
       KONTOR_NETT: ${KONTOR_NETT:-all}
       TZ: ${TZ:-Europe/Oslo}
+    # Koblingen til Skjold Cloud (samme adresse etter en oppdatering). Ingen dokumenter: de ligger i Drive.
+    volumes:
+      - kontor-data:/data
     networks:
       - skjold
+
+volumes:
+  kontor-data:
 
 networks:
   skjold:

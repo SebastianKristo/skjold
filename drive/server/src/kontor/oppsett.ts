@@ -1,11 +1,12 @@
 import type { Ctx } from '../context.js';
 import { HttpError } from '../http.js';
+import { internDriveAdresse, standardAvhengigheter } from './intern.js';
 
 /**
  * Hvor Skjold Kontor (redigeringsmotoren) er, og hvordan den når Drive.
  *
  * Rekkefølge: miljøvariablene (KONTOR_URL …) vinner, så innstillingen i Drive (Administrasjon → Skjold Kontor),
- * så Skjold Cloud (`/api/apps`, når Drive er koblet og Skjold Cloud kjenner en Kontor-tjeneste).
+ * så Skjold Cloud (Skjold-adressen til Skjold Kontor på samme konto, når Drive er koblet), så standardadressen.
  */
 export interface KontorMiljø {
   /** Adressen nettleserne åpner motoren på, f.eks. https://kontor.eksempel.no (KONTOR_URL). */
@@ -40,6 +41,8 @@ export interface KontorOppsett {
   internUrl: string;
   wopiUrl: string | null;
   kilde: 'miljø' | 'innstilling' | 'skjold-cloud' | 'standard';
+  /** Det Drive fant selv (ikke satt for hånd): den interne adressen og WOPI-adressen. */
+  auto?: { intern: string | null; wopi: string | null };
 }
 
 export const INNSTILLING = 'kontor';
@@ -59,33 +62,95 @@ export function sjekkAdresse(v: unknown, navn: string): string | null {
   return s;
 }
 
-/** Skjold Cloud: adressen til en Kontor-tjeneste i /api/apps, hvis Drive er koblet. Hurtigbuffer i 10 minutter. */
-let skyBuffer: { at: number; url: string | null } | null = null;
-export function tømSkyBuffer() {
-  skyBuffer = null;
+/**
+ * Skjold Cloud: Skjold Kontor på samme konto (GET /api/cloud/servers/<id>/naboer?kind=skjold-kontor), hvis Drive er
+ * koblet. Kontor kobler seg selv til med SKJOLD_CLOUD_KEY (kontor/sky.sh) og melder fra om Skjold-adressen (remote) og
+ * de interne adressene (local, f.eks. http://skjold-kontor:9980). Hurtigbuffer i 10 minutter.
+ */
+interface SkyKontor {
+  url: string | null;
+  lokale: string[];
+}
+// Hurtigbufferne hører til hver Drive-server (ctx), så flere i samme prosess (testene) ikke blandes.
+interface Buffere {
+  sky?: { at: number; svar: SkyKontor };
+  auto?: { at: number; nøkkel: string; intern: string | null; wopi: string | null };
+}
+const buffere = new WeakMap<Ctx, Buffere>();
+const buf = (ctx: Ctx) => {
+  let b = buffere.get(ctx);
+  if (!b) buffere.set(ctx, (b = {}));
+  return b;
+};
+export function tømSkyBuffer(ctx: Ctx) {
+  buffere.delete(ctx);
 }
 
-async function fraSkjoldCloud(ctx: Ctx): Promise<string | null> {
-  if (skyBuffer && Date.now() - skyBuffer.at < 10 * 60_000) return skyBuffer.url;
+const koblet = (ctx: Ctx) => {
   const s = ctx.db.getSetting<{ url: string; server_id: string; server_secret: string }>('cloud');
-  let url: string | null = null;
-  if (s?.server_id && s.server_secret) {
+  return s?.server_id && s.server_secret ? s : null;
+};
+
+async function fraSkjoldCloud(ctx: Ctx): Promise<SkyKontor> {
+  const sb = buf(ctx).sky;
+  if (sb && Date.now() - sb.at < 10 * 60_000) return sb.svar;
+  const s = koblet(ctx);
+  const svar: SkyKontor = { url: null, lokale: [] };
+  if (s) {
     try {
-      const r = await ctx.fetch(`${s.url.replace(/\/+$/, '')}/api/apps`, {
+      const r = await ctx.fetch(`${s.url.replace(/\/+$/, '')}/api/cloud/servers/${encodeURIComponent(s.server_id)}/naboer?kind=skjold-kontor`, {
         headers: { authorization: `Basic ${Buffer.from(`${s.server_id}:${s.server_secret}`).toString('base64')}`, accept: 'application/json' },
         signal: AbortSignal.timeout(5_000),
       });
       if (r.ok) {
-        const j = (await r.json()) as { apps?: { id?: string; kind?: string; url?: string | null }[] } | null;
-        const a = j?.apps?.find((x) => ['kontor', 'skjold-kontor'].includes(String(x.id ?? x.kind ?? '')) && x.url);
-        url = a?.url ? sjekkAdresse(a.url, 'Adressen fra Skjold Cloud') : null;
+        const j = (await r.json()) as { servers?: { kind?: string; urls?: { remote?: string; local?: string[] } }[] } | null;
+        const k = (j?.servers ?? []).filter((x) => x.kind === 'skjold-kontor');
+        const a = k.find((x) => /^https:\/\//.test(x.urls?.remote ?? ''));
+        svar.url = a?.urls?.remote ? sjekkAdresse(a.urls.remote, 'Adressen fra Skjold Cloud') : null;
+        svar.lokale = [...new Set(k.flatMap((x) => x.urls?.local ?? []).filter((u) => /^http:\/\/[^/\s]+$/.test(String(u).replace(/\/+$/, ''))).map((u) => String(u).replace(/\/+$/, '')))];
       }
     } catch {
-      url = null;
+      /* Skjold Cloud svarer ikke: standarden gjelder */
     }
   }
-  skyBuffer = { at: Date.now(), url };
-  return url;
+  buf(ctx).sky = { at: Date.now(), svar };
+  return svar;
+}
+
+/** Standardnavnet til Kontor på Docker-nettet «skjold» (Unraid-malen og Compose). */
+export const KONTOR_INTERN_STANDARD = 'http://skjold-kontor:9980';
+
+/** Svarer motoren på /hosting/discovery på denne adressen? */
+async function svarer(ctx: Ctx, base: string): Promise<boolean> {
+  try {
+    const r = await ctx.fetch(`${base}/hosting/discovery`, { signal: AbortSignal.timeout(3_000) });
+    return r.ok && /wopi-discovery/.test(await r.text());
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Det Drive finner selv når ingen intern adresse eller WOPI-adresse er satt: den interne adressen er den første av
+ * http://skjold-kontor:9980 og Kontor sine interne adresser i Skjold Cloud som svarer. Svarer en av dem, når Kontor og
+ * Drive hverandre uten å gå ut på nettet, og motoren henter filene på Drive sin interne adresse (se intern.ts).
+ * Hurtigbuffer i 5 minutter (1 minutt når ingenting svarte).
+ */
+async function finnIntern(ctx: Ctx, url: string, lokale: string[]): Promise<{ intern: string | null; wopi: string | null }> {
+  const nøkkel = `${url} ${lokale.join(' ')}`;
+  const b = buf(ctx).auto;
+  if (b && b.nøkkel === nøkkel && Date.now() - b.at < (b.intern ? 5 : 1) * 60_000) return b;
+  let intern: string | null = null;
+  for (const k of [KONTOR_INTERN_STANDARD, ...lokale]) {
+    if (k === url) continue;
+    if (await svarer(ctx, k)) {
+      intern = k;
+      break;
+    }
+  }
+  const wopi = intern ? await internDriveAdresse(ctx.config.port, intern, standardAvhengigheter, Boolean(koblet(ctx))) : null;
+  buf(ctx).auto = { at: Date.now(), nøkkel, intern, wopi };
+  return { intern, wopi };
 }
 
 /**
@@ -113,12 +178,33 @@ function driveAdresse(ctx: Ctx): string | undefined {
 /** Oppsettet som gjelder nå, eller null når Skjold Kontor ikke er satt opp. */
 export async function kontorOppsett(ctx: Ctx): Promise<KontorOppsett | null> {
   const m = ctx.config.kontor;
-  if (m?.url) return { url: m.url, internUrl: m.internUrl ?? m.url, wopiUrl: m.wopiUrl ?? null, kilde: 'miljø' };
   const s = ctx.db.getSetting<KontorInnstilling>(INNSTILLING);
-  if (s?.url) return { url: s.url, internUrl: s.intern_url ?? m?.internUrl ?? s.url, wopiUrl: s.wopi_url ?? m?.wopiUrl ?? null, kilde: 'innstilling' };
-  const sky = await fraSkjoldCloud(ctx);
-  if (sky) return { url: sky, internUrl: m?.internUrl ?? sky, wopiUrl: m?.wopiUrl ?? null, kilde: 'skjold-cloud' };
-  const std = standardKontorAdresse(driveAdresse(ctx));
-  if (std) return { url: std, internUrl: m?.internUrl ?? std, wopiUrl: m?.wopiUrl ?? null, kilde: 'standard' };
-  return null;
+  let url: string;
+  let kilde: KontorOppsett['kilde'];
+  let lokale: string[] = [];
+  if (m?.url) [url, kilde] = [m.url, 'miljø'];
+  else if (s?.url) [url, kilde] = [s.url, 'innstilling'];
+  else {
+    const sky = await fraSkjoldCloud(ctx);
+    lokale = sky.lokale;
+    const std = standardKontorAdresse(driveAdresse(ctx));
+    if (sky.url) [url, kilde] = [sky.url, 'skjold-cloud'];
+    else if (std) [url, kilde] = [std, 'standard'];
+    else return null;
+  }
+  // Satt for hånd (miljø eller innstilling) vinner. Ellers finner Drive dem selv.
+  const settIntern = s?.intern_url ?? m?.internUrl ?? null;
+  const settWopi = m?.wopiUrl ?? s?.wopi_url ?? null;
+  const auto = settIntern && settWopi ? null : await finnIntern(ctx, url, lokale);
+  const internUrl = settIntern ?? auto?.intern ?? url;
+  let wopiUrl = settWopi;
+  if (!wopiUrl && settIntern) wopiUrl = await internDriveAdresse(ctx.config.port, settIntern, standardAvhengigheter, Boolean(koblet(ctx)));
+  if (!wopiUrl) wopiUrl = auto?.wopi ?? null;
+  return {
+    url,
+    internUrl,
+    wopiUrl,
+    kilde,
+    auto: { intern: !settIntern && auto?.intern ? auto.intern : null, wopi: !settWopi && wopiUrl ? wopiUrl : null },
+  };
 }

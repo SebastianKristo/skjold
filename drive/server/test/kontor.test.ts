@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { internDriveAdresse, privatAdresse, standardAvhengigheter } from '../src/kontor/intern.js';
 import { Nøkler } from '../src/kontor/nokkel.js';
 import { handlingsUrl, lesOppdagelse } from '../src/kontor/oppdagelse.js';
 import { fraWopiNavn, tilWopiNavn } from '../src/kontor/wopi.js';
@@ -449,4 +450,149 @@ it('kontorDeleLenke: ?path= for en fil i en delt mappe', async () => {
   const { kontorDeleLenke } = await import('../src/kontor/index.js');
   expect(kontorDeleLenke('https://drive.eksempel.no/s/abc')).toBe('https://drive.eksempel.no/s/abc/kontor');
   expect(kontorDeleLenke('https://drive.eksempel.no/s/abc', '/Referat 1.docx')).toBe('https://drive.eksempel.no/s/abc/kontor?path=%2FReferat%201.docx');
+});
+
+describe('intern WOPI-adresse (uten KONTOR_WOPI_URL)', () => {
+  const av = (navn: Record<string, string[]>, egne: string[]) => ({ slåOpp: async (n: string) => navn[n] ?? [], egne: () => egne });
+
+  it('skjold-drive brukes bare når navnet peker på Drive selv og Kontor er på samme nett', async () => {
+    expect(privatAdresse('172.20.0.5')).toBe(true);
+    expect(privatAdresse('8.8.8.8')).toBe(false);
+    const egne = ['127.0.0.1', '172.20.0.5'];
+    // Unraid/Compose: begge på nettet «skjold».
+    expect(await internDriveAdresse(8484, 'http://skjold-kontor:9980', av({ 'skjold-drive': ['172.20.0.5'] }, egne))).toBe('http://skjold-drive:8484');
+    // Kontor nås bare utenfra, men containeren skjold-kontor finnes på nettet.
+    expect(await internDriveAdresse(8484, KONTOR, av({ 'skjold-drive': ['172.20.0.5'], 'skjold-kontor': ['172.20.0.6'] }, egne))).toBe('http://skjold-drive:8484');
+    // skjold-drive er en annen maskin: ikke vår.
+    expect(await internDriveAdresse(8484, 'http://skjold-kontor:9980', av({ 'skjold-drive': ['172.20.0.9'] }, egne))).toBeNull();
+    // Navnet finnes ikke (Drive uten Docker-nett).
+    expect(await internDriveAdresse(8484, 'http://skjold-kontor:9980', av({}, egne))).toBeNull();
+    // Kontor på en annen maskin, bare med offentlig adresse.
+    expect(await internDriveAdresse(8484, KONTOR, av({ 'skjold-drive': ['172.20.0.5'] }, egne))).toBeNull();
+    // Drive heter noe annet, men er koblet til Skjold Cloud og Kontor er på Docker-nettet: Drive sin egen adresse
+    // (Kontor godtar Drive-adressene på samme konto fra Skjold Cloud).
+    expect(await internDriveAdresse(8484, 'http://skjold-kontor:9980', av({}, egne), true)).toBe('http://172.20.0.5:8484');
+    expect(await internDriveAdresse(8484, 'http://skjold-kontor:9980', av({}, egne), false)).toBeNull();
+  });
+
+  it('WOPISrc blir http://skjold-drive:<port> når Drive og Kontor er på samme Docker-nett, ellers Drive-adressen', async () => {
+    const t = await makeApp({ env: { PUBLIC_URL: 'https://drive.eksempel.no' } });
+    const slåOpp = vi.spyOn(standardAvhengigheter, 'slåOpp');
+    const egne = vi.spyOn(standardAvhengigheter, 'egne');
+    try {
+      await setupAdmin(t);
+      await t.api('PUT', '/api/admin/kontor', { url: KONTOR, intern_url: motorUrl });
+      const d = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument' })).json;
+      slåOpp.mockImplementation(async (n) => (n === 'skjold-drive' ? ['172.20.0.5'] : []));
+      egne.mockReturnValue(['127.0.0.1', '172.20.0.5']);
+      const r = await åpne(t, d.id);
+      expect(r.json.action).toContain(`WOPISrc=${enc(`http://skjold-drive:${t.app.ctx.config.port}/wopi/files/`)}`);
+      // Ny innstilling tømmer svaret; nå peker skjold-drive et annet sted.
+      slåOpp.mockImplementation(async (n) => (n === 'skjold-drive' ? ['172.20.0.9'] : []));
+      await t.api('PUT', '/api/admin/kontor', { url: KONTOR, intern_url: motorUrl });
+      expect((await åpne(t, d.id)).json.action).toContain(`WOPISrc=${enc('https://drive.eksempel.no/wopi/files/')}`);
+      // Innstillingen vinner alltid.
+      await t.api('PUT', '/api/admin/kontor', { url: KONTOR, intern_url: motorUrl, wopi_url: 'http://drive.lan:8484' });
+      expect((await åpne(t, d.id)).json.action).toContain(`WOPISrc=${enc('http://drive.lan:8484/wopi/files/')}`);
+    } finally {
+      slåOpp.mockRestore();
+      egne.mockRestore();
+      await t.stop();
+    }
+  });
+});
+
+describe('Skjold Cloud', () => {
+  it('Drive finner Kontor-adressen hos Skjold Cloud (naboer på samme konto)', async () => {
+    const t = await makeApp({ env: { KONTOR_INTERN_URL: motorUrl } });
+    const kall: string[] = [];
+    const ekte = globalThis.fetch;
+    (t.app.ctx as { fetch: typeof fetch }).fetch = (async (url: string, init?: RequestInit) => {
+      if (String(url).includes('/naboer')) {
+        kall.push(String(url));
+        return Response.json({ servers: [{ kind: 'skjold-kontor', urls: { remote: 'https://kontor-hjemme.eksempel.no', local: [] } }] });
+      }
+      return ekte(url, init);
+    }) as typeof fetch;
+    try {
+      await setupAdmin(t);
+      t.app.ctx.db.setSetting('cloud', { url: 'https://hjem.eksempel.no', server_id: 'srv_abc', server_secret: 'sks_hemmelig', oidc: null, paired_at: '', auto: true });
+      await t.api('PUT', '/api/admin/kontor', {});   // tømmer hurtigbufferen
+      const a = await t.api('GET', '/api/admin/kontor');
+      expect(a.json).toMatchObject({ url: 'https://kontor-hjemme.eksempel.no', kilde: 'skjold-cloud' });
+      expect(kall[0]).toBe('https://hjem.eksempel.no/api/cloud/servers/srv_abc/naboer?kind=skjold-kontor');
+    } finally {
+      await t.stop();
+    }
+  });
+});
+
+describe('null oppsett: Drive finner Kontor selv', () => {
+  it('adressen fra Skjold Cloud, den interne som svarer, og Drive sin interne adresse for motoren', async () => {
+    const t = await makeApp({});
+    const ekte = globalThis.fetch;
+    const prøvd: string[] = [];
+    (t.app.ctx as { fetch: typeof fetch }).fetch = (async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes('/naboer')) {
+        return Response.json({ servers: [{ kind: 'skjold-kontor', urls: { remote: KONTOR, local: ['http://172.20.0.6:9980', 'http://skjold-kontor:9980'] } }] });
+      }
+      if (u.endsWith('/hosting/discovery')) {
+        prøvd.push(u);
+        if (u.startsWith('http://skjold-kontor:9980')) return new Response(XML('http://skjold-kontor:9980'), { headers: { 'content-type': 'text/xml' } });
+        throw new Error('svarer ikke');
+      }
+      return ekte(url, init);
+    }) as typeof fetch;
+    const slåOpp = vi.spyOn(standardAvhengigheter, 'slåOpp').mockImplementation(async (n) => (n === 'skjold-drive' ? ['172.20.0.5'] : n === 'skjold-kontor' ? ['172.20.0.6'] : []));
+    const egne = vi.spyOn(standardAvhengigheter, 'egne').mockReturnValue(['127.0.0.1', '172.20.0.5']);
+    try {
+      await setupAdmin(t);
+      t.app.ctx.db.setSetting('cloud', { url: 'https://hjem.eksempel.no', server_id: 'srv_abc', server_secret: 'sks_hemmelig', oidc: null, paired_at: '', auto: true });
+      await t.api('PUT', '/api/admin/kontor', {});   // ingen felt satt; tømmer hurtigbufferen
+      const port = t.app.ctx.config.port;
+      const a = (await t.api('GET', '/api/admin/kontor')).json;
+      expect(a).toMatchObject({ url: KONTOR, kilde: 'skjold-cloud', ok: true, intern_url: null, wopi_url: null,
+        auto: { url: KONTOR, intern_url: 'http://skjold-kontor:9980', wopi_url: `http://skjold-drive:${port}` } });
+      expect(prøvd[0]).toBe('http://skjold-kontor:9980/hosting/discovery');
+      const d = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument' })).json;
+      expect((await åpne(t, d.id)).json.action).toContain(`WOPISrc=${enc(`http://skjold-drive:${port}/wopi/files/`)}`);
+
+      // Drive-containeren heter noe annet: Drive sin egen adresse på nettet (meldt til Skjold Cloud).
+      slåOpp.mockImplementation(async (n) => (n === 'skjold-kontor' ? ['172.20.0.6'] : []));
+      await t.api('PUT', '/api/admin/kontor', {});
+      expect((await t.api('GET', '/api/admin/kontor')).json.auto.wopi_url).toBe(`http://172.20.0.5:${port}`);
+
+      // Feltene er overstyringer: satt for hånd vinner, og da vises ikke noe som «funnet automatisk».
+      await t.api('PUT', '/api/admin/kontor', { wopi_url: 'http://drive.lan:8484' });
+      const b = (await t.api('GET', '/api/admin/kontor')).json;
+      expect(b.wopi_url).toBe('http://drive.lan:8484');
+      expect(b.auto.wopi_url).toBeNull();
+      expect((await åpne(t, d.id)).json.action).toContain(`WOPISrc=${enc('http://drive.lan:8484/wopi/files/')}`);
+    } finally {
+      slåOpp.mockRestore();
+      egne.mockRestore();
+      await t.stop();
+    }
+  });
+
+  it('Kontor svarer ikke internt: motoren henter filene på Drive-adressen som før', async () => {
+    const t = await makeApp({ env: { PUBLIC_URL: 'https://drive.eksempel.no' } });
+    const ekte = globalThis.fetch;
+    (t.app.ctx as { fetch: typeof fetch }).fetch = (async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (u === 'https://kontor.eksempel.no/hosting/discovery') return new Response(XML(KONTOR), { headers: { 'content-type': 'text/xml' } });
+      if (u.endsWith('/hosting/discovery')) throw new Error('svarer ikke');
+      return ekte(url, init);
+    }) as typeof fetch;
+    try {
+      await setupAdmin(t);
+      const a = (await t.api('GET', '/api/admin/kontor')).json;
+      expect(a).toMatchObject({ kilde: 'standard', ok: true, auto: { url: KONTOR, intern_url: null, wopi_url: null } });
+      const d = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument' })).json;
+      expect((await åpne(t, d.id)).json.action).toContain(`WOPISrc=${enc('https://drive.eksempel.no/wopi/files/')}`);
+    } finally {
+      await t.stop();
+    }
+  });
 });

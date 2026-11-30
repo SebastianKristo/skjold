@@ -21,8 +21,8 @@ Drive-web /kontor/<id>  ──▶  Drive lager en tilgangsnøkkel (HMAC, kort le
         └─ iframe ──▶ Skjold Kontor (motoren)  ── WOPI ──▶  Drive: henter og lagrer filen, låser, versjoner
 ```
 
-- **Drive eier alt:** filene, hvem som har tilgang, versjonene. Kontor lagrer ingenting selv (ingen volum, ingen
-  database), så backup av Drive er nok.
+- **Drive eier alt:** filene, hvem som har tilgang, versjonene. Kontor lagrer ingen dokumenter selv (bare koblingen
+  til Skjold Cloud i `/data`), så backup av Drive er nok.
 - **Tilgang:** eier og «Kan redigere» redigerer, «Kan kommentere» kommenterer, «Kan se» leser. Det sjekkes på nytt ved
   hvert kall fra motoren, så en deling som stoppes virker med en gang.
 - **Lagring:** motoren lagrer av seg selv mens du skriver og når du lukker. Hver lagring blir en ny versjon i Drive
@@ -33,29 +33,60 @@ Drive-web /kontor/<id>  ──▶  Drive lager en tilgangsnøkkel (HMAC, kort le
 
 ## Installer i Unraid, steg for steg
 
-Du trenger Skjold Drive (`skjold-drive`) på nettverket `skjold` først. Se [install/unraid](../install/unraid/README.md).
+Du trenger Skjold Drive (`skjold-drive`) på nettverket `skjold` først, koblet til Skjold Cloud med
+`SKJOLD_CLOUD_KEY`. Se [install/unraid](../install/unraid/README.md).
 
 1. **Hent malen** (Unraid-terminalen):
    ```bash
    curl -fsSL -o /boot/config/plugins/dockerMan/templates-user/my-skjold-kontor.xml \
      https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-kontor.xml
    ```
-2. **Docker → Add Container → Template → skjold-kontor**, og fyll inn:
-   - **Adressen til Kontor:** `https://kontor.eksempel.no` (adressen du lager i steg 3).
+2. **Docker → Add Container → Template → skjold-kontor**, og lim inn **Skjold Cloud-nøkkel** (`SKJOLD_CLOUD_KEY`,
+   samme nøkkel som i de andre Skjold-containerne). Resten kan stå. **Apply.** Første start tar et halvt minutt.
+3. **Ferdig.** Prøv i Drive: **Ny → Dokument**. Dokumentet åpnes i Skjold Kontor.
+
+Har du Kontor fra før: **Force update** henter det nye imaget. Hent malen på nytt (steg 1) for å få feltene
+**Skjold Cloud-nøkkel** og **Data**, eller legg dem til selv (`SKJOLD_CLOUD_KEY` og stien `/data` →
+`/mnt/user/appdata/skjold-kontor`). Den manuelle Public Hostname i Cloudflare Zero Trust kan slettes.
+
+### Dette skjer av seg selv
+
+- **Kontor kobler seg til Skjold Cloud** med nøkkelen (`kind: skjold-kontor`) og får adressen
+  `https://kontor.skjold-lab.com` (andre administratorer: `kontor-<navn>.skjold-lab.com`). Skjold Cloud lager tunnelen
+  og peker den til motoren; `cloudflared` kjører inne i Kontor-containeren. Koblingen ligger i `/data`
+  (`skjold-cloud`, modus 600), så samme container får samme adresse igjen etter en oppdatering.
+- **Motoren starter med riktig adresse:** `KONTOR_ADRESSE` blir adressen fra Skjold Cloud når den er tom. Første gang
+  venter motoren høyst 45 sekunder på koblingen (`KONTOR_SKY_VENT`). Kommer adressen senere (f.eks. uten nett ved
+  oppstart), starter containeren på nytt av seg selv.
+- **Kontor stoler på Drive:** Drive-serverne på samme konto i Skjold Cloud (Skjold-adressen og de interne adressene)
+  blir WOPI-verter og får vise redigeringen (`frame-ancestors`), i tillegg til `DRIVE_INTERN` og `DRIVE_ADRESSE`.
+  Kontor sjekker hvert 5. minutt; er adressene endret, starter motoren på nytt når ingen dokumenter er åpne.
+- **Drive finner Kontor:** Drive spør Skjold Cloud om Kontor på samme konto (`naboer?kind=skjold-kontor`), ellers
+  standardadressen `https://kontor.<resten>` fra `https://drive.<resten>` (samme navn: `kontor.skjold-lab.com`).
+  Drive prøver så `http://skjold-kontor:9980` og Kontor sine interne adresser fra Skjold Cloud; svarer en, hentes
+  `/hosting/discovery` der, og motoren henter filene på Drive sin interne adresse (`http://skjold-drive:8484`, eller
+  Drive sin egen IP på nettet når containeren heter noe annet). Ingenting går ut på nettet og inn igjen.
+  **Administrasjon → Skjold Kontor** viser hva som ble funnet; feltene der er bare overstyringer.
+
+Hvorfor et lite skript og ikke Node eller Python: motorens image har ikke noe skall, Python eller Node, men har
+`openssl`. `sky.sh` kjøres av busybox (som startfila) og bruker `openssl s_client` til HTTPS med sertifikatsjekk.
+Imaget blir bare `cloudflared` større (offisielt image, fast versjon).
+
+### Uten Skjold Cloud
+
+1. Malen som over, men uten nøkkel. Fyll inn (under «Show more settings»):
+   - **Adressen til Kontor:** `https://kontor.eksempel.no`.
    - **Adressen til Drive:** adressene du åpner Drive på, skilt med mellomrom, f.eks.
      `https://drive.eksempel.no http://192.168.1.20:8484`.
-   - Resten kan stå. **Apply.** Første start tar et halvt minutt.
-3. **Gi Kontor en adresse utenfra (Cloudflare Tunnel).** Motoren må nås fra nettleseren over HTTPS når Drive brukes
+2. **Gi Kontor en adresse utenfra (Cloudflare Tunnel).** Motoren må nås fra nettleseren over HTTPS når Drive brukes
    over HTTPS. I Cloudflare: **Zero Trust → Networks → Tunnels →** tunnelen som går til Unraid → **Public Hostname →
    Add**: `kontor` · `eksempel.no` → **Service** `HTTP` · `skjold-kontor:9980`. (Tunnel-containeren må ligge på
    nettverket `skjold`, ellers bruk `<unraid-ip>:9980`.) WebSocket er på som standard i Cloudflare.
-4. **Koble Drive til Kontor:** åpne Drive som administrator → **Administrasjon → Skjold Kontor** → adressen fra steg 3
-   → **Lagre og test**. Prikken blir grønn.
-   Eller sett på `skjold-drive` (avansert): `KONTOR_URL=https://kontor.eksempel.no` (standardverdiene for
-   `KONTOR_INTERN_URL=http://skjold-kontor:9980` og `KONTOR_WOPI_URL=http://skjold-drive:8484` passer på Unraid).
-5. **Prøv:** i Drive, **Ny → Dokument**. Dokumentet åpnes i Skjold Kontor.
+3. **Koble Drive til Kontor:** åpne Drive som administrator → **Administrasjon → Skjold Kontor** → adressen fra steg 2
+   → **Lagre og test**. Prikken blir grønn. (Er Drive på `https://drive.eksempel.no`, prøver Drive
+   `https://kontor.eksempel.no` selv.) Eller sett `KONTOR_URL=https://kontor.eksempel.no` på `skjold-drive`.
 
-Bare på hjemmenettet, uten HTTPS: bruk `http://<unraid-ip>:9980` som adresse i steg 2 og 4, og åpne Drive på
+Bare på hjemmenettet, uten HTTPS: bruk `http://<unraid-ip>:9980` som adresse, og åpne Drive på
 `http://<unraid-ip>:8484`. (En HTTPS-side kan ikke vise en HTTP-ramme, så bland ikke.)
 
 ### Docker Compose / Portainer
@@ -69,9 +100,13 @@ Docker-nett (`skjold`).
 
 | Variabel | Standard | |
 |---|---|---|
-| `KONTOR_ADRESSE` | | Adressen nettleserne bruker. `https://…` gir riktige adresser bak Cloudflare (SSL avsluttes der) |
-| `DRIVE_ADRESSE` | | Adressen(e) Drive åpnes på. Bare de får vise redigeringen i en ramme (`frame-ancestors`) |
-| `DRIVE_INTERN` | `http://skjold-drive:8484` | Adressen motoren når Drive på. Bare denne Drive-serveren får bruke motoren (WOPI-vert) |
+| `SKJOLD_CLOUD_KEY` | | Koblingsnøkkelen fra Skjold Cloud. Gir Skjold-adressen og Drive-adressene på kontoen av seg selv |
+| `KONTOR_DATA` | `/data` | Koblingen til Skjold Cloud. Legg et volum her |
+| `KONTOR_SKY_VENT` | `45` | Sekunder motoren venter på Skjold Cloud ved første kobling |
+| `SKJOLD_CLOUD_REMOTE` | | `av`: koble til uten Skjold-adresse (ingen tunnel) |
+| `KONTOR_ADRESSE` | adressen fra Skjold Cloud | Adressen nettleserne bruker. `https://…` gir riktige adresser bak Cloudflare (SSL avsluttes der) |
+| `DRIVE_ADRESSE` | | Adressen(e) Drive åpnes på. Bare de (og Drive-adressene på kontoen i Skjold Cloud) får vise redigeringen i en ramme (`frame-ancestors`), og de godtas som WOPI-vert |
+| `DRIVE_INTERN` | `http://skjold-drive:8484` | Adressen motoren når Drive på. Godtas som WOPI-vert, i tillegg til `DRIVE_ADRESSE` og Drive-adressene i Skjold Cloud |
 | `KONTOR_HJEMMEMODUS` | `true` | Ingen velkomst- og tilbakemeldingsvinduer; høyst 20 tilkoblinger og 10 åpne dokumenter. `false`: ingen grense, men vinduene kommer |
 | `KONTOR_NETT` | `all` | `IPv4` hvis motoren stopper med «Failed to listen» (Docker uten IPv6) |
 | `KONTOR_ADMIN_BRUKER`, `KONTOR_ADMIN_PASSORD` | | Motorens egen adminside, `/browser/dist/admin/admin.html` |
@@ -82,8 +117,8 @@ Docker-nett (`skjold`).
 | Variabel | | |
 |---|---|---|
 | `KONTOR_URL` | | Adressen til Kontor for nettleseren. Når den er satt, vinner den over innstillingen i Drive |
-| `KONTOR_INTERN_URL` | samme som `KONTOR_URL` | Der Drive henter `/hosting/discovery` (`http://skjold-kontor:9980`) |
-| `KONTOR_WOPI_URL` | Drive-adressen | Der motoren når Drive (`http://skjold-drive:8484`). Må stå i `DRIVE_INTERN` hos Kontor |
+| `KONTOR_INTERN_URL` | funnet selv | Der Drive henter `/hosting/discovery`. Tom: `http://skjold-kontor:9980` eller Kontor sine interne adresser i Skjold Cloud hvis de svarer, ellers `KONTOR_URL` |
+| `KONTOR_WOPI_URL` | funnet selv | Der motoren når Drive. Tom: `http://skjold-drive:8484` (eller Drive sin IP) når Kontor svarer internt, ellers Drive-adressen |
 | `KONTOR_NOKKEL_MINUTTER` | `240` | Hvor lenge en tilgangsnøkkel varer (5–1440). Etterpå må siden lastes på nytt |
 
 **Standardadressen** (som for Skriv og Notat): har Drive Skjold-adressen `https://drive.<resten>`, prøver Drive
@@ -92,9 +127,8 @@ Docker-nett (`skjold`).
 adressen godtas også som WOPI-vert i tillegg til `DRIVE_INTERN`. Med `kontor.skjold-lab.com` som Skjold-adresse trenger
 du altså ikke fylle inn noe annet enn `KONTOR_ADRESSE`.
 
-Uten adresse er Kontor skjult i Drive (ingen menyvalg). Adressen kan også komme fra Skjold Cloud: når Drive er koblet
-og `GET /api/apps` hos Skjold Cloud har en tjeneste med `id: "kontor"` og `url`, brukes den. (Skjold Cloud har ikke
-den lista ennå; da gjelder innstillingen i Drive.)
+Uten adresse er Kontor skjult i Drive (ingen menyvalg). Rekkefølgen for adressen: `KONTOR_URL`, innstillingen i Drive,
+Skjold Cloud (Kontor på samme konto, `GET /api/cloud/servers/<id>/naboer?kind=skjold-kontor`), standardadressen.
 
 ## Temaet: hva vi kan og ikke kan endre
 

@@ -70,10 +70,14 @@ export class Kontor {
     return (this.app.ctx.config.publicUrl ?? this.app.cloud.publicUrl() ?? baseUrl(req)).replace(/\/+$/, '');
   }
 
-  /** Adressen motoren når Drive på (WOPISrc). Samme for alle brukere, så de havner i samme redigeringsøkt. */
-  wopiBase(req: FastifyRequest) {
-    const s = this.app.ctx.db.getSetting<KontorInnstilling>(INNSTILLING);
-    return (this.app.ctx.config.kontor?.wopiUrl ?? s?.wopi_url ?? this.driveBase(req)).replace(/\/+$/, '');
+  /**
+   * Adressen motoren når Drive på (WOPISrc). Samme for alle brukere, så de havner i samme redigeringsøkt.
+   * Rekkefølge (kontorOppsett): KONTOR_WOPI_URL, innstillingen i Drive, Drive sin interne adresse når Kontor svarer
+   * internt (se intern.ts), og til slutt Drive-adressen nettleseren bruker.
+   */
+  async wopiBase(req: FastifyRequest) {
+    const o = await kontorOppsett(this.app.ctx);
+    return (o?.wopiUrl ?? this.driveBase(req)).replace(/\/+$/, '');
   }
 
   /** Nettleserens opprinnelse (PostMessageOrigin): Origin-hodet, ellers Drive-adressen. */
@@ -110,7 +114,7 @@ export class Kontor {
     if (!h.edit) modus = 'se';
     const src = modus === 'se' ? h.view ?? h.edit! : h.edit!;
     const tok = this.nøkler.lag({ f: row.id, u: hvem.u, s: hvem.s, ...(hvem.g ? { g: hvem.g } : {}), w: modus === 'se' ? 0 : 1, o: this.opprinnelse(req) }, this.levetid());
-    const wopiSrc = `${this.wopiBase(req)}/wopi/files/${encodeURIComponent(row.id)}`;
+    const wopiSrc = `${await this.wopiBase(req)}/wopi/files/${encodeURIComponent(row.id)}`;
     const lys = tema === 'lys' || tema === 'light';
     return {
       id: row.id,
@@ -267,6 +271,8 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
       intern_url: s?.intern_url ?? m?.internUrl ?? null,
       wopi_url: s?.wopi_url ?? m?.wopiUrl ?? null,
       kilde: o?.kilde ?? null,
+      // Det Drive fant selv (vises i Administrasjon → Skjold Kontor). Feltene over er bare overstyringer.
+      auto: { url: o && (o.kilde === 'skjold-cloud' || o.kilde === 'standard') ? o.url : null, intern_url: o?.auto?.intern ?? null, wopi_url: o?.auto?.wopi ?? null },
       miljo: Boolean(m?.url),
       ok,
       melding,
@@ -289,7 +295,7 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     if (!ny.url && !ny.intern_url && !ny.wopi_url) db.deleteSetting(INNSTILLING);
     else db.setSetting(INNSTILLING, ny);
     kontor.oppdagelse.tøm();
-    tømSkyBuffer();
+    tømSkyBuffer(app.ctx);
     return status();
   });
 
