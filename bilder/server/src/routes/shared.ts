@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
-import { LIST_COLUMNS, serializeAsset } from '../assets.js';
+import { LIST_COLUMNS, NOT_LIVE_PART, serializeAsset } from '../assets.js';
 import { HttpError, baseUrl, isUuid, needUuid, requireUser, sendFile, uuidList } from '../http.js';
 import { hashPassword, randomKey, safeEqual, shareAccess, verifyPassword } from '../auth.js';
 import { mimeFor } from '../media/images.js';
@@ -110,7 +110,7 @@ export function sharedRoutes(f: FastifyInstance, app: App) {
     }
     const ids = await sharedAssetIds(l);
     const assets = await sql.query(
-      `SELECT ${LIST_COLUMNS} FROM assets a WHERE a.id = ANY($1::uuid[]) AND NOT a.is_trashed ORDER BY ${LOCAL} DESC`,
+      `SELECT ${LIST_COLUMNS} FROM assets a WHERE a.id = ANY($1::uuid[]) AND NOT a.is_trashed AND ${NOT_LIVE_PART} ORDER BY ${LOCAL} DESC`,
       [ids],
     );
     const album = l.album_id ? await one(sql, 'SELECT id, name, description FROM albums WHERE id = $1', [l.album_id]) : null;
