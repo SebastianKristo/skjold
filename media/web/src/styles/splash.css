@@ -1,0 +1,166 @@
+/* ───────────────────────────── Oppstartsanimasjonen «Vifte» (components/LaunchSplash.tsx)
+   Tidslinje (ms): trekant i glir inn ved 80·i i 420 · glød blomstrer ved 80·i+180 i 800 · lysstreif 740–1190 ·
+   hold til 1440 · ut på 350. Første bilde finnes også statisk i index.html (#boot-splash). */
+
+.launch-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #0b0b0c;
+  transition: opacity 350ms cubic-bezier(0.4, 0, 0.2, 1);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.launch-splash__glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(130vmin, 900px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(58, 12, 163, 0.25), rgba(58, 12, 163, 0));
+  transform: scale(0.94);
+  opacity: 0.8;
+  animation: ls-breathe 1.6s ease-in-out infinite alternate;
+}
+
+.launch-splash__logo {
+  position: relative;
+  width: clamp(120px, 28vmin, 200px);
+  height: auto;
+  aspect-ratio: 6 / 5;
+  overflow: visible;
+  /* centre the visual middle of the fan (x 524, y 512) rather than the viewBox */
+  translate: -1.95% 1.67%;
+  transition: transform 350ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* 2 · the triangles glide out of the stack into the fan */
+.ls-tri {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: ls-glide 420ms cubic-bezier(0.22, 1.12, 0.36, 1) calc(var(--i) * 80ms) both;
+}
+
+/* … and a glow in each one's own colour blooms as it lands, then settles to a faint halo */
+.ls-halos {
+  opacity: 0.75;
+}
+.ls-halo {
+  opacity: 0;
+  animation: ls-bloom 800ms linear calc(var(--i) * 80ms + 180ms) both;
+}
+.launch-splash.is-wait .ls-halos {
+  animation: ls-halo 1.8s ease-in-out infinite;
+}
+
+/* 3 · one diagonal light sweep once the white one has landed */
+.ls-sweep {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: ls-sweep 450ms cubic-bezier(0.45, 0, 0.55, 1) 740ms both;
+}
+
+/* 4 · out: the logo grows a little while everything fades to the app */
+.launch-splash.is-exit {
+  opacity: 0;
+  pointer-events: none;
+}
+.launch-splash.is-exit .launch-splash__logo {
+  transform: scale(1.05);
+}
+
+@keyframes ls-breathe {
+  from {
+    transform: scale(0.94);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+@keyframes ls-glide {
+  from {
+    transform: translateX(calc(var(--i) * -62px)) scale(0.92);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes ls-bloom {
+  0% {
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  30% {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  100% {
+    opacity: 0.3;
+  }
+}
+@keyframes ls-halo {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes ls-sweep {
+  0% {
+    transform: translateX(0) rotate(20deg);
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(1080px) rotate(20deg);
+    opacity: 0;
+  }
+}
+
+/* Redusert bevegelse: statisk logo og en rask toning inn og ut. */
+.launch-splash.is-reduced,
+.launch-splash.is-reduced .launch-splash__logo {
+  transition-duration: 200ms !important;
+}
+.launch-splash.is-reduced .launch-splash__glow,
+.launch-splash.is-reduced .ls-tri,
+.launch-splash.is-reduced .ls-halo,
+.launch-splash.is-reduced .ls-halos {
+  animation: none;
+}
+.launch-splash.is-reduced .ls-tri {
+  opacity: 1;
+}
+.launch-splash.is-reduced .ls-halo {
+  opacity: 0.3;
+}
+.launch-splash.is-reduced .ls-sweep {
+  display: none;
+}
+.launch-splash.is-reduced .launch-splash__logo {
+  animation: ls-fade 200ms ease-out both;
+}
+.launch-splash.is-reduced.is-exit .launch-splash__logo {
+  transform: none;
+}
+@keyframes ls-fade {
+  from {
+    opacity: 0;
+  }
+}
