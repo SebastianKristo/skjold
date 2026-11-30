@@ -349,3 +349,21 @@ POST /api/skjold/koble              POST /oauth/app/koble
 Kopier `src/godkjenn.ts` (bare lagringen er ulik), legg til tabellen, kall `husk(sha256(token), id.tokens)` der
 «Logg inn med Skjold» lager en økt, `glem(...)` ved utlogging, be om scopet når discovery har det, og legg til de
 fire rutene. Klientene bruker samme kall og ordlyd. Apple- og Android-appene trenger ikke noe nytt fra Skjold Cloud.
+
+## Del med e-post (Skjold Post)
+
+E-posten sendes av Skjold Cloud fra skjold-lab.com via Proton Mail (pult-forsterker `skjold/sky`, README «Skjold Post»).
+Drive sender bare navn, tittel, lenke og en kort melding; Skjold Cloud bygger e-posten fra sin egen mal. Koden er i
+`drive/server/src/epost.ts`.
+
+- `POST /api/shares/email {path|id, email, role?, message?, password?, expires_at?, allow_upload?}` →
+  `{share: Share, url, email: {sent: true} | {sent: false, reason}}`.
+- Har adressen en bruker på serveren: vanlig deling med brukeren (`kind: 'user'`), lenken går til `/delt-med-meg`.
+- Ellers: en ny delelenke for akkurat denne mottakeren (passord og utløp som vanlige lenker). Passordet står aldri i
+  e-posten; e-posten sier at det er beskyttet, og at avsenderen gir passordet.
+- Delingen lages selv om e-posten ikke går. `reason`: `not_paired` (ikke koblet til Skjold Cloud), `ikke_satt_opp`
+  (Skjold Post mangler token), `avmeldt` (mottakeren har meldt seg av), `rate_limited`, `link_not_allowed` (lenken er ikke
+  en adresse serveren har meldt inn til Skjold Cloud, sett `PUBLIC_URL` eller slå på fjerntilgang), `unreachable`.
+  Klientene viser da lenken så brukeren kan sende den selv.
+- Skjold Cloud-kallet: `POST <cloud>/api/cloud/epost/del` med `Basic server_id:server_secret` og
+  `{til, fra_navn, tittel, lenke, melding?, har_passord?, utloper?}`.
