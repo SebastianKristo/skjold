@@ -15,6 +15,8 @@ export interface OidcClientConfig {
   issuer: string;
   clientId: string;
   clientSecret?: string;
+  /** Klienten kommer fra koblingen til Skjold Cloud (ikke OIDC_CLIENT_ID). */
+  cloud?: boolean;
 }
 
 interface Discovery {
@@ -48,7 +50,7 @@ const jwksCache = new Map<string, { at: number; keys: JsonWebKey[] }>();
 
 export async function oidcConfig(ctx: Ctx): Promise<OidcClientConfig | null> {
   const cloud = ctx.db.getSetting<{ oidc?: { issuer: string; client_id: string; client_secret?: string } | null }>('cloud');
-  if (cloud?.oidc?.client_id) return { issuer: cloud.oidc.issuer.replace(/\/+$/, ''), clientId: cloud.oidc.client_id, clientSecret: cloud.oidc.client_secret };
+  if (cloud?.oidc?.client_id) return { issuer: cloud.oidc.issuer.replace(/\/+$/, ''), clientId: cloud.oidc.client_id, clientSecret: cloud.oidc.client_secret, cloud: true };
   const c = ctx.config.oidc;
   if (c.clientId) return { issuer: c.issuer, clientId: c.clientId, clientSecret: c.clientSecret };
   return null;
@@ -65,13 +67,20 @@ export async function discover(ctx: Ctx, issuer: string): Promise<Discovery> {
   return d;
 }
 
+/**
+ * Universell passkey: Skjold Cloud starter passkeyen med en gang når appen sender login_hint=passkey. Bare til
+ * Skjold Cloud (koblet server, eller en utsteder med skjold.godkjenn) – andre OIDC-utstedere ville lest det som et brukernavn.
+ */
+export const kanPasskey = (cfg: Pick<OidcClientConfig, 'cloud'>, d: Pick<Discovery, 'scopes_supported'> | null | undefined) =>
+  Boolean(cfg.cloud || d?.scopes_supported?.includes(GODKJENN_SCOPE));
+
 export const pkceChallenge = (verifier: string) => createHash('sha256').update(verifier).digest('base64url');
 
 /**
  * Lager innloggingsadressen og husker state, code_verifier og nonce til callbacken.
  * Med `linkUserId` kobler callbacken Skjold-kontoen til den brukeren («Koble til Skjold-konto»).
  */
-export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: string, linkUserId?: string): Promise<string> {
+export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: string, linkUserId?: string, passkey = false): Promise<string> {
   const cfg = await oidcConfig(ctx);
   if (!cfg) throw new OidcError('Innlogging med Skjold er ikke satt opp');
   const d = await discover(ctx, cfg.issuer);
@@ -91,6 +100,7 @@ export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: strin
     nonce,
     code_challenge: pkceChallenge(verifier),
     code_challenge_method: 'S256',
+    ...(passkey && kanPasskey(cfg, d) ? { login_hint: 'passkey' } : {}),
   }).toString();
   return u.toString();
 }

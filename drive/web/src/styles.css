@@ -90,6 +90,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--aksent); }
 .innlogging-kort { width: 100%; max-width: 400px; background: var(--kort); border: 1px solid var(--linje); border-radius: 20px; padding: 28px; box-shadow: var(--skygge); }
 .innlogging-kort h1 { font-size: 26px; font-weight: 800; margin: 22px 0 6px; }
 .innlogging-kort > p { margin: 0 0 22px; }
+.innlogging-kort > .knapp + .knapp { margin-top: 10px; }
 .eller { display: flex; align-items: center; gap: 12px; color: var(--dempet); font-size: 13px; margin: 18px 0; }
 .eller::before, .eller::after { content: ''; flex: 1; height: 1px; background: var(--linje); }
 .fot { margin-top: 26px; color: var(--dempet); letter-spacing: 0.3em; font-size: 11px; }

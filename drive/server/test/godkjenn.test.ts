@@ -2,6 +2,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeApp, type TestApp } from './helpers.js';
+import { kanPasskey } from '../src/oidc.js';
 
 /**
  * «Godkjenn innlogging»: en falsk Skjold Cloud med scopet skjold.godkjenn, refresh_token (rotasjon),
@@ -135,6 +136,21 @@ describe('Godkjenn innlogging', () => {
     expect(cfg.json.scope).toBe('openid profile email skjold.godkjenn');
     const start = await t.api('GET', '/api/auth/skjold/login', undefined, '');
     expect(new URL(String(start.headers.location)).searchParams.get('scope')).toContain('skjold.godkjenn');
+  });
+
+  it('universell passkey: login_hint=passkey bare når brukeren ber om det, og bare til Skjold Cloud', async () => {
+    const cfg = await t.api('GET', '/api/auth/skjold/config', undefined, '');
+    expect(cfg.json.passkey).toBe(true);
+    const med = new URL(String((await t.api('GET', '/api/auth/skjold/login?passkey=1&return_to=/mappe', undefined, '')).headers.location));
+    expect(med.searchParams.get('login_hint')).toBe('passkey');
+    expect(med.searchParams.get('code_challenge_method')).toBe('S256');
+    const uten = new URL(String((await t.api('GET', '/api/auth/skjold/login', undefined, '')).headers.location));
+    expect(uten.searchParams.has('login_hint')).toBe(false);
+    // andre OIDC-utstedere (ikke koblet til Skjold Cloud, uten skjold.godkjenn) får aldri hintet
+    expect(kanPasskey({}, { scopes_supported: ['openid', 'profile', 'email'] })).toBe(false);
+    expect(kanPasskey({}, null)).toBe(false);
+    expect(kanPasskey({ cloud: true }, null)).toBe(true);
+    expect(kanPasskey({}, { scopes_supported: ['openid', 'skjold.godkjenn'] })).toBe(true);
   });
 
   it('gammel innlogging uten scopet: trengerNyInnlogging', async () => {

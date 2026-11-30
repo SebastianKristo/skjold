@@ -3,7 +3,8 @@ import { api, ApiError } from '../api';
 import { Wordmark } from '../components/ui';
 
 /** Førstegangsoppsett (første konto blir admin) eller innlogging. */
-export function Login({ needsAdmin, skjold, onDone }: { needsAdmin: boolean; skjold: boolean; onDone: () => void }) {
+/** `passkey`: serveren er koblet til Skjold Cloud, så den universelle Skjold-passkeyen kan brukes (ett trykk). */
+export function Login({ needsAdmin, skjold, passkey, onDone }: { needsAdmin: boolean; skjold: boolean; passkey?: boolean; onDone: () => void }) {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -36,6 +37,11 @@ export function Login({ needsAdmin, skjold, onDone }: { needsAdmin: boolean; skj
         </p>
         {skjold && !needsAdmin && (
           <>
+            {passkey && (
+              <a class="knapp hoved bred" href={`/api/auth/skjold/login?passkey=1&return_to=${returnTo}`}>
+                Logg inn med passkey
+              </a>
+            )}
             <a class="knapp skjold" href={`/api/auth/skjold/login?return_to=${returnTo}`}>
               <span class="skjold-prikk" /> Logg inn med Skjold
             </a>
