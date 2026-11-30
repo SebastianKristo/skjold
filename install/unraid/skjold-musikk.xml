@@ -24,5 +24,6 @@
   <Config Name="Navidrome-adresse" Target="NAVIDROME_URL" Default="http://navidrome:4533" Mode="" Description="Valgfritt – kan også legges til i appen." Type="Variable" Display="advanced" Required="false" Mask="false">http://navidrome:4533</Config>
   <Config Name="Navidrome-bruker" Target="NAVIDROME_USER" Default="admin" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">admin</Config>
   <Config Name="Navidrome-passord" Target="NAVIDROME_PASSWORD" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Skjold Oppdaterer" Target="SKJOLD_OPPDATERER_URL" Default="http://skjold-oppdaterer:8099" Mode="" Description="Adressen til Skjold Oppdaterer (malen skjold-oppdaterer). Gir «Oppdater nå» i appen." Type="Variable" Display="advanced" Required="false" Mask="false">http://skjold-oppdaterer:8099</Config>
   <Config Name="Tidssone" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
 </Container>

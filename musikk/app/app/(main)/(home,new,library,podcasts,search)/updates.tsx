@@ -4,12 +4,13 @@ import { api } from '../../../src/api';
 import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
 import { Button, T } from '../../../src/components/ui';
-import { changeItems, UPDATE_LABEL, useServerUpdate } from '../../../src/serverUpdate';
+import { changeItems, newText, updateLabel, useServerUpdate } from '../../../src/serverUpdate';
 import { colors, fonts } from '../../../src/theme';
 import { APP_NAME } from '../../../src/brand';
 
 // Oppdateringer: se om serveren har en ny versjon, hva som er nytt (endringslogg), og oppdater med én knapp.
-// Selve jobben gjøres av scripts/klang-update.sh i CT 104 (git pull + docker compose up -d --build).
+// I Docker (Unraid) gjør Skjold Oppdaterer jobben: henter det nyeste imaget og bytter ut containeren.
+// I CT 104 på Proxmox gjør scripts/klang-update.sh det (git pull + docker compose up -d --build).
 
 const when = (iso?: string) =>
   iso ? new Date(iso).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
@@ -20,6 +21,7 @@ const STEPS = [
   { id: 'restart', label: 'Starter på nytt' },
   { id: 'done', label: 'Ferdig' },
 ] as const;
+const STEPS_DOCKER = STEPS.map((x) => (x.id === 'building' ? { ...x, label: 'Bytter' } : x));
 
 function Change({ c, fresh }: { c: { hash: string; date: string; subject: string }; fresh?: boolean }) {
   const items = changeItems(c.subject);
@@ -40,6 +42,8 @@ export default function Updates() {
   const { q, d, st, busy, working, restarting, run } = useServerUpdate(true);
   const [showLog, setShowLog] = useState(false);
   const behind = st?.behind ?? 0;
+  const docker = d?.mode === 'docker';
+  const steps = docker ? STEPS_DOCKER : STEPS;
   const stepNow = restarting ? 'restart' : st?.state === 'done' ? 'done' : st?.state ?? '';
   const stepIdx = STEPS.findIndex((x) => x.id === stepNow);
 
@@ -53,18 +57,42 @@ export default function Updates() {
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <T weight="extrabold" size={20}>
-              {restarting ? 'Starter på nytt …' : working ? 'Oppdaterer …' : st?.state === 'failed' ? 'Noe gikk galt' : behind > 0 ? `${behind} ${behind === 1 ? 'ny oppdatering' : 'nye oppdateringer'}` : 'Serveren er oppdatert'}
+              {restarting ? 'Starter på nytt …' : working ? 'Oppdaterer …' : st?.state === 'failed' ? 'Noe gikk galt' : behind > 0 ? newText(d, behind) : d && !d.installed ? 'Oppdatering fra appen er av' : 'Serveren er oppdatert'}
             </T>
             <T size={13} color={colors.textDim}>
-              {APP_NAME}-serveren v{d?.version ?? '?'}{st?.current.hash ? ` · ${st.current.hash}` : ''}{st?.current.date ? ` · ${when(st.current.date)}` : ''}
+              {APP_NAME}-serveren v{d?.version ?? '?'}{st?.current.hash ? ` · ${st.current.hash}` : d?.build ? ` · ${d.build.slice(0, 7)}` : ''}{st?.current.date ? ` · ${when(st.current.date)}` : ''}
             </T>
+            {docker && behind > 0 && st?.latest ? <T size={12} color={colors.teal}>Ny versjon i registeret: {st.latest}</T> : null}
             {st?.checkedAt && !working ? <T size={12} color={colors.textFaint}>Sist sjekket {when(st.checkedAt)}</T> : null}
           </View>
         </View>
 
         {q.loading && !d ? <ActivityIndicator color={colors.text} style={{ padding: 20 }} /> : null}
 
-        {d && !d.installed ? (
+        {d && !d.installed && d.problem ? (
+          <View style={[s.card, { borderColor: 'rgba(255,90,90,0.35)' }]}>
+            <T weight="bold" color={colors.danger}>Skjold Oppdaterer sier nei</T>
+            <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>{d.problem}</T>
+            <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>Sjekk at både {APP_NAME} og skjold-oppdaterer er på Docker-nettverket «skjold».</T>
+          </View>
+        ) : null}
+
+        {d && !d.installed && d.docker ? (
+          <View style={s.card}>
+            <T weight="bold" size={16}>Installer Skjold Oppdaterer</T>
+            <T size={14} color={colors.textDim} style={{ lineHeight: 20 }}>
+              Da kan du oppdatere {APP_NAME} herfra. Skjold Oppdaterer er en liten container som henter det nyeste imaget og bytter
+              ut containeren med samme oppsett. Bare den har tilgang til Docker, og {APP_NAME} får bare oppdatere seg selv.
+            </T>
+            <T size={14} color={colors.textDim} style={{ lineHeight: 20 }}>
+              I Unraid: Docker → Add Container → Template → skjold-oppdaterer. Nettverket skal være «skjold», som {APP_NAME}. Trykk Apply.
+            </T>
+            <T size={12} selectable style={s.code}>curl -fsSL -o /boot/config/plugins/dockerMan/templates-user/my-skjold-oppdaterer.xml https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-oppdaterer.xml</T>
+            <Button title="Sjekk igjen" variant="secondary" onPress={() => q.reload()} />
+          </View>
+        ) : null}
+
+        {d && !d.installed && !d.docker ? (
           <View style={s.card}>
             <T weight="bold" size={16}>Slå på oppdatering fra appen</T>
             <T size={14} color={colors.textDim} style={{ lineHeight: 20 }}>
@@ -81,7 +109,7 @@ export default function Updates() {
             {working || restarting || st?.state === 'done' ? (
               <View style={s.card}>
                 <View style={s.steps}>
-                  {STEPS.map((x, i) => {
+                  {steps.map((x, i) => {
                     const done = stepIdx > i || st?.state === 'done';
                     const now = stepIdx === i && st?.state !== 'done';
                     return (
@@ -94,7 +122,8 @@ export default function Updates() {
                     );
                   })}
                 </View>
-                <T size={13} color={colors.gold}>{restarting ? 'Serveren starter på nytt med den nye versjonen …' : UPDATE_LABEL[st?.state ?? ''] ?? 'Starter …'}</T>
+                <T size={13} color={colors.gold}>{restarting ? 'Serveren starter på nytt med den nye versjonen …' : updateLabel(d, st?.state ?? '') ?? 'Starter …'}</T>
+                {st?.state === 'done' && st.message ? <T size={13} color={colors.textDim}>{st.message}</T> : null}
               </View>
             ) : null}
 
@@ -106,7 +135,7 @@ export default function Updates() {
             ) : null}
 
             <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-              {behind > 0 ? (
+              {behind > 0 || (docker && st?.state === 'failed') ? (
                 <Button title="Oppdater nå" icon="download" onPress={() => run('update')} loading={busy === 'update' || st?.state === 'updating' || st?.state === 'building'} disabled={working} />
               ) : null}
               <Button title="Se etter oppdateringer" variant={behind > 0 ? 'ghost' : 'secondary'} onPress={() => run('check')} loading={busy === 'check' || st?.state === 'checking'} disabled={working} />
@@ -132,14 +161,17 @@ export default function Updates() {
                   <Icon name={showLog ? 'chevronDown' : 'chevronRight'} size={16} color={colors.textDim} />
                   <T size={14} weight="semibold" color={colors.textDim}>Logg fra siste oppdatering</T>
                 </Pressable>
-                {showLog ? <T size={11} selectable style={s.code}>{d.log}</T> : null}
+                {showLog || (docker && (working || restarting)) ? <T size={11} selectable style={s.code}>{d.log}</T> : null}
               </View>
             ) : null}
           </>
         ) : null}
 
         <T size={12} color={colors.textFaint} style={{ paddingVertical: 8 }}>
-          Serveren kobler seg til {api.serverUrl}. Oppdateringen henter koden fra GitHub og bygger Docker-containeren på nytt; appen kobler til igjen av seg selv.
+          Serveren kobler seg til {api.serverUrl}.{' '}
+          {docker
+            ? `Skjold Oppdaterer henter det nyeste imaget${st?.image ? ` (${st.image})` : ''} og bytter ut containeren${st?.container ? ` ${st.container}` : ''} med samme oppsett. Går noe galt, settes den gamle tilbake. Appen kobler til igjen av seg selv.`
+            : 'Oppdateringen henter koden fra GitHub og bygger Docker-containeren på nytt; appen kobler til igjen av seg selv.'}
         </T>
       </View>
     </Screen>

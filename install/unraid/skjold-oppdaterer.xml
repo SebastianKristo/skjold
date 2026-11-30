@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-oppdaterer</Name>
+  <Repository>ghcr.io/sebastiankristo/skjold/oppdaterer:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Foppdaterer</Registry>
+  <Network>skjold</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold/issues</Support>
+  <Project>https://github.com/SebastianKristo/skjold/blob/main/install/oppdaterer/README.md</Project>
+  <Overview>Skjold Oppdaterer: lar Skjold Musikk (og etter hvert de andre Skjold-tjenestene) oppdatere seg selv fra web-appen med «Oppdater nå». Bare denne containeren har Docker-socketen. Den oppdaterer bare containere med image fra ghcr.io/sebastiankristo/skjold/, og hver container får bare oppdatere seg selv. Ingen port på Unraid: de andre containerne når den på http://skjold-oppdaterer:8099 på nettverket skjold.</Overview>
+  <Category>Tools: Status:Stable</Category>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-oppdaterer.png</Icon>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <Config Name="Docker-socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="rw" Description="Trengs for å hente nye images og bytte ut containerne. Ikke endre." Type="Path" Display="always" Required="true" Mask="false">/var/run/docker.sock</Config>
+  <Config Name="Nøkkel" Target="SKJOLD_OPPDATERER_NOKKEL" Default="" Mode="" Description="Valgfri. Med nøkkelen kan et verktøy oppdatere alle Skjold-containerne (ikke bare seg selv), f.eks. containere med host-nettverk. Lag den med: openssl rand -hex 32" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Tidssone" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>
