@@ -24,6 +24,12 @@ export interface AdminSettings extends ServerSettings {
   radarrMinimumAvailability: 'announced' | 'inCinemas' | 'released';
   requestsEnabled: boolean;
   requestsAutoApprove: 'admins' | 'everyone';
+  // Gratis filmer (docs/GRATIS-FILMER.md) – YouTube-nøkkelen skrives bare: GET gir youtubeHasKey
+  freeFilmsEnabled: boolean;
+  freeFilmsVisibility: 'admins' | 'all';
+  freeFilmsSources: ('archive' | 'youtube' | 'blender' | 'commons')[];
+  youtubeApiKey?: string;
+  youtubeHasKey?: boolean;
   vaapiDevice: string;
   subtitleLanguages: string;
   engineMode: 'builtin' | 'jellyfin';

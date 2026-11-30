@@ -1,0 +1,256 @@
+/* Gratis filmer (pages/FreeFilmsPages.tsx): søkekapsel i sidehodet, lisenspiller, kildefeil, lisensmerknad og
+   spilleren for filer og YouTube. Silo-stil: mørke flater, avrundede kort, piller i IBM Plex Mono. */
+
+/* ── søk */
+.free-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: clamp(180px, 26vw, 320px);
+  height: 38px;
+  padding: 0 10px 0 36px;
+  border-radius: 999px;
+  background: var(--fill);
+  border: 1px solid var(--separator);
+  transition: background 0.15s, border-color 0.15s;
+}
+.free-search:focus-within {
+  background: var(--fill-hover);
+  border-color: rgba(var(--accent-rgb), 0.55);
+}
+.free-search__icon {
+  position: absolute;
+  left: 12px;
+  color: var(--label-2);
+  pointer-events: none;
+}
+.free-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--label);
+  font: inherit;
+  font-size: 14px;
+}
+.free-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.free-search__clear {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--label-2);
+  cursor: pointer;
+}
+.free-search__clear:hover {
+  background: var(--fill-hover);
+  color: var(--label);
+}
+
+/* ── merker på kortene og i detaljene */
+.free-badge--youtube {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.free-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--label);
+  white-space: nowrap;
+}
+.free-pill--pd {
+  border-color: rgba(var(--accent-rgb), 0.5);
+  color: var(--accent-light);
+}
+.free-pill--cc {
+  border-color: rgba(50, 215, 75, 0.45);
+  color: #8fe3a0;
+}
+.free-pill--yt {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+/* ── kildefeil og merknad */
+.free-errors {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 4px;
+  margin-bottom: 8px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  border-radius: var(--radius-card);
+  background: rgba(255, 179, 64, 0.08);
+  color: var(--label-2);
+  font-size: 13px;
+}
+.free-errors svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--accent);
+}
+.free-legal {
+  max-width: 820px;
+  margin-top: 24px;
+  margin-bottom: 40px;
+  color: var(--label-3);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+/* ── detaljsiden */
+.free-detail .detail__poster .img {
+  width: 100%;
+  height: 100%;
+}
+.free-overview {
+  max-width: 760px;
+  margin: 18px 0 8px;
+  color: var(--label-2);
+  font-size: 15px;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+.free-attrib {
+  margin: 14px 0 0;
+  color: var(--label-3);
+  font-size: 12.5px;
+}
+.free-attrib a,
+.free-detail .tech a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.free-source-btn {
+  gap: 8px;
+  text-decoration: none;
+}
+.free-unplayable {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--label-2);
+  font-size: 14px;
+}
+
+/* ── spilleren */
+.free-player {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  color: #fff;
+}
+.free-player__top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
+}
+.free-player__back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  cursor: pointer;
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+}
+.free-player__back:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.free-player__back:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.free-player__title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.free-player__title strong {
+  font-size: 17px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.free-player__title span {
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 12.5px;
+}
+.free-player__stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 18px;
+}
+.free-player__video,
+.free-player__frame {
+  width: 100%;
+  height: 100%;
+  max-height: calc(100vh - 140px);
+  border: 0;
+  border-radius: 12px;
+  background: #000;
+}
+.free-player__video {
+  object-fit: contain;
+}
+.free-player__frame {
+  max-width: calc((100vh - 140px) * 16 / 9);
+  aspect-ratio: 16 / 9;
+  height: auto;
+}
+.free-player__error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 480px;
+  color: rgba(255, 255, 255, 0.75);
+  text-align: center;
+}
+.free-player__credit {
+  margin: 0;
+  padding: 10px 18px 16px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (max-width: 700px) {
+  .free-search {
+    width: 100%;
+  }
+  .free-player__stage {
+    padding: 0;
+  }
+  .free-player__video,
+  .free-player__frame {
+    border-radius: 0;
+  }
+}
