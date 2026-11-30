@@ -805,7 +805,7 @@ http.createServer(async (req, res) => {
 // Hjemme (Unraid) trenger bare disse. På en egen port (standard 8091) kan Tailscale-ACL-en og brannmuren slippe
 // hjem inn hit, uten at hjem når innloggingssiden og resten av Skjold Backup på 8090. VAKT_PORT=0 slår den av.
 // Rutene finnes også på hovedporten, så eldre oppsett (vakt på :8090) virker til de er flyttet.
-const VAKT_PORT = process.env.VAKT_PORT === undefined ? 8091 : +process.env.VAKT_PORT;
+const VAKT_PORT = process.env.VAKT_PORT === undefined ? (IN_DOCKER ? 0 : 8091) : +process.env.VAKT_PORT;   // hjemme (Docker) trengs den ikke
 if (VAKT_PORT && VAKT_PORT !== PORT) {
   const vs = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x'), p = url.pathname;

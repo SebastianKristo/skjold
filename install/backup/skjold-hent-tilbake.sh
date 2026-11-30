@@ -12,6 +12,7 @@
 #      starter containerne igjen og melder fra til hytta.
 #
 # Hytta får aldri skrive hjemme. Skriptet godtar bare containere som heter skjold-* og stier under /mnt/.
+# Krever curl, rsync, tar og docker (finnes på Unraid).
 set -euo pipefail
 URL="${1:?Bruk: $0 <adressen til Skjold Backup på hytta> <kode>}"; URL="${URL%/}"
 KODE="${2:?Mangler koden fra Skjold Backup på hytta}"
@@ -26,7 +27,8 @@ hent() { curl -fsS --max-time 3600 -H "x-skjold-kode: $KODE" "$URL/api/reserve/t
 meld() { curl -fsS -X POST -H "x-skjold-kode: $KODE" "$URL/api/reserve/tilbake/ferdig?ok=$1&feil=$(printf %s "${2:-}" | od -An -tx1 | tr -d ' \n' | sed 's/../%&/g')" >/dev/null || true; }
 feil() { nei "$*"; nei "Det gamle ligger i $SIKRING. Hytta leder videre."; meld 0 "$*"; exit 1; }
 container() { [[ "$1" =~ ^skjold-[A-Za-z0-9_.-]+$ ]] || feil "Ugyldig container fra hytta: $1"; }
-sti() { [[ "$1" == /mnt/* && "$1" != *..* ]] || feil "Ugyldig sti fra hytta: $1"; }
+ROT="${SKJOLD_TILLAT_ROT:-/mnt/}"   # stiene fra hytta må ligge her under (testene bruker en annen)
+sti() { [[ "$1" == "$ROT"* && "$1" != *..* ]] || feil "Ugyldig sti fra hytta: $1"; }
 
 echo "Skjold-reserven: henter endringene fra $URL"
 hent plan > "$TMP/plan" || { nei "Fikk ikke planen. Er koden riktig, og er hytta på tailnetet?"; exit 1; }
