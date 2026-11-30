@@ -12,7 +12,7 @@
   <Category>MediaServer:Music</Category>
   <WebUI>http://[IP]:[PORT:4747]/</WebUI>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-musikk.png</Icon>
-  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID --pids-limit 1024 --memory 2g</ExtraParams>
   <Config Name="Web-port" Target="4747" Default="4747" Mode="tcp" Description="Porten appene og nettleseren bruker." Type="Port" Display="always" Required="true" Mask="false">4747</Config>
   <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Koble til Skjold Cloud av seg selv: lag nøkkelen på hjem.skjold-lab.com/cloud → «Koble servere automatisk», og lim den inn her. Samme nøkkel i alle Skjold-containerne." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/skjold/musikk" Mode="rw" Description="Database, innstillinger og mellomlager." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold/musikk</Config>
