@@ -44,6 +44,7 @@ export interface AdminSettings extends ServerSettings {
   dbCacheSizeMB: number;
   libraryOrder: string[];
   autoCollections: boolean;
+  themeMusicEnabled: boolean;
   homeSections: { id: HomeSectionId; enabled: boolean }[];
   maintenanceStartHour: number;
   maintenanceEndHour: number;

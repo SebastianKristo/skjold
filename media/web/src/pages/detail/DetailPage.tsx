@@ -30,6 +30,7 @@ import { RatingDialog } from './RatingDialog';
 import { SegmentsDialog } from './SegmentsDialog';
 import { SiblingStepper } from './SiblingStepper';
 import { SubtitlesDialog } from './SubtitlesDialog';
+import { ThemeMusicButton, useThemeMusic } from './ThemeMusic';
 import { admin } from '../../api/admin';
 import { MissingEpisodes } from '../../components/arr/MissingEpisodes';
 import { useStartParty } from '../../party/start';
@@ -141,6 +142,8 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   const isMovie = item.type === 'movie';
   const library = useItemLibrary(item);
   const cast = useCast();
+  // Temamusikk: serien/filmen sin temasang lavt i bakgrunnen (Innstillinger › Skjold Web › Avspilling)
+  const theme = useThemeMusic(item);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -495,6 +498,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
                 </a>
               )}
               <Menu label="Flere valg" items={menuItems} buttonClassName="dbtn" align="left" trigger={<Icon name="dots" size={26} />} />
+              <ThemeMusicButton info={theme} />
               {busy === 'refresh' && <Spinner size={20} />}
             </div>
 

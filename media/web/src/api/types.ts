@@ -576,3 +576,13 @@ export interface CalendarDay {
 export interface UserRating {
   rating: number | null;
 }
+
+/** GET /api/items/:id/theme (docs/API.md «Temamusikk») */
+export interface ThemeInfo {
+  available: boolean;
+  /** /api/items/<ownerId>/theme/audio?v=… – bruk mediaUrl() (token i adressen) */
+  url?: string;
+  title?: string;
+  /** Serien eller filmen sangen hører til */
+  ownerId?: string;
+}
