@@ -146,3 +146,19 @@ describe('PKCE', () => {
     }
   });
 });
+
+describe('v1.2: mappefarge og aktivitet', () => {
+  it('leser fargen på mapper og godtar bare #rrggbb', () => {
+    expect(N.entry({ id: 'a', name: 'A', path: '/A', type: 'folder', color: '#E0705A' }).color).toBe('#E0705A');
+    expect(N.entry({ id: 'a', name: 'A', path: '/A', type: 'folder', color: 'rød' }).color).toBeNull();
+    expect(N.entry({ id: 'a', name: 'A', path: '/A', type: 'folder' }).color).toBeNull();
+  });
+  it('leser aktivitet og hopper over ukjente typer', () => {
+    const list = N.activity({ items: [
+      { id: 'c1', type: 'created', at: 1_700_000_000_000, actor: { id: 'u', name: 'Kari' }, entry: { id: 'f', name: 'a.jpg', path: '/Ferie/a.jpg', type: 'file' }, name: 'a.jpg', path: '/Ferie/a.jpg', count: 3, entries: [] },
+      { id: 'x', type: 'noe-nytt', at: 1 },
+    ] });
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ type: 'created', count: 3, actor: { name: 'Kari' }, entry: { name: 'a.jpg' } });
+  });
+});

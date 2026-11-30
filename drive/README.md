@@ -1,7 +1,8 @@
 # Skjold Drive
 
 Filene dine på din egen server: mapper, deling, versjoner, papirkurv, søk, synk og WebDAV. Vår egen kode (MIT).
-Produktsiden: [docs/produkter/drive.md](../docs/produkter/drive.md). API og arkitektur: [docs/KONTRAKT.md](docs/KONTRAKT.md).
+Produktsiden: [docs/produkter/drive.md](../docs/produkter/drive.md). API og arkitektur: [docs/KONTRAKT.md](docs/KONTRAKT.md)
+(v1.2: Hjem, Aktivitet, prosjekter, etiketter, festede og mappefarger).
 
 | Mappe | Hva |
 |---|---|

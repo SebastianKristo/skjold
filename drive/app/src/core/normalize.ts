@@ -1,5 +1,5 @@
 import { cleanPath } from './paths';
-import type { Change, ChangesPage, Entry, EntryInfo, Me, Share, SystemInfo, Usage, Version } from './types';
+import type { ActivityItem, Change, ChangesPage, Entry, EntryInfo, Me, Share, SystemInfo, Usage, Version } from './types';
 
 // Gjør svarene fra serveren om til typene appen bruker. Tåler at felt mangler, at tall kommer som tekst,
 // og at datoer kommer som ISO-tekst i stedet for millisekunder.
@@ -36,9 +36,35 @@ export function entry(x: unknown): Entry {
     starred: bool(o.starred),
     shared: bool(o.shared),
     has_thumb: bool(o.has_thumb),
+    color: typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : null,
     trashed_at: o.trashed_at === undefined || o.trashed_at === null ? null : ms(o.trashed_at),
     owner: owner ? { id: str(owner.id), name: str(owner.name) || undefined, username: str(owner.username) || undefined, avatar_url: (owner.avatar_url as string | null) ?? null, ring: bool(owner.ring) } : null,
   };
+}
+
+/** Aktivitet (v1.2). Ukjente typer hoppes over. */
+const ACT_TYPES = ['created', 'folder_created', 'edited', 'moved', 'renamed', 'trashed', 'shared_link', 'shared_user', 'shared_with_you'];
+export function activity(x: unknown): ActivityItem[] {
+  const o = obj(x);
+  const list = Array.isArray(o.items) ? o.items : [];
+  return list.map(obj).filter((a) => ACT_TYPES.includes(str(a.type))).map((a) => {
+    const actor = a.actor ? obj(a.actor) : null;
+    const target = a.target ? obj(a.target) : null;
+    return {
+      id: str(a.id),
+      type: str(a.type) as ActivityItem['type'],
+      at: ms(a.at),
+      actor: actor ? { id: str(actor.id), name: str(actor.name) || str(actor.username), avatar_url: (actor.avatar_url as string | null) ?? null, ring: bool(actor.ring) } : null,
+      entry: a.entry ? entry(a.entry) : null,
+      name: str(a.name),
+      path: str(a.path, '/'),
+      from_path: a.from_path ? str(a.from_path) : null,
+      target: target ? { id: str(target.id), name: str(target.name) || str(target.username) } : null,
+      role: a.role ? str(a.role) : null,
+      count: Math.max(1, num(a.count, 1)),
+      entries: Array.isArray(a.entries) ? a.entries.map(entry) : [],
+    };
+  });
 }
 
 /** Lister kan komme som [..] eller {entries: [..]} (eller items/files). */

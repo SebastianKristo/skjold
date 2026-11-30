@@ -176,6 +176,40 @@ const MIGRATIONS: string[] = [
      link_user_id TEXT,
      created_at INTEGER NOT NULL
    );`,
+  // v1.2: farge på mapper, etiketter, festede, prosjekter (samlinger av filer fra hvor som helst) og når brukeren sist åpnet en fil.
+  `ALTER TABLE files ADD COLUMN color TEXT;
+   ALTER TABLE files ADD COLUMN labels TEXT;
+   CREATE TABLE projects (
+     id TEXT PRIMARY KEY,
+     owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     name TEXT NOT NULL,
+     description TEXT NOT NULL DEFAULT '',
+     color TEXT,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE INDEX projects_owner ON projects (owner_id, updated_at);
+   CREATE TABLE project_files (
+     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+     file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+     added_at INTEGER NOT NULL,
+     PRIMARY KEY (project_id, file_id)
+   );
+   CREATE INDEX project_files_file ON project_files (file_id);
+   CREATE TABLE file_opens (
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+     opened_at INTEGER NOT NULL,
+     PRIMARY KEY (user_id, file_id)
+   );
+   CREATE INDEX file_opens_user ON file_opens (user_id, opened_at);
+   CREATE INDEX changes_file ON changes (file_id, seq);
+   CREATE TABLE pins (
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+     pinned_at INTEGER NOT NULL,
+     PRIMARY KEY (user_id, file_id)
+   );`,
 ];
 
 function migrate(db: Db) {
