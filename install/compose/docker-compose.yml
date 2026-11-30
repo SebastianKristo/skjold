@@ -117,11 +117,11 @@ services:
 
   # Backup av alt unntatt filmene og seriene: databasekopier hver natt i data/hytte/ (Hytte Backup henter hele
   # data-mappa over Tailscale), og en lokal kopi av data-mappa og musikken til LOKAL_BACKUP_DIR (en annen disk).
-  skjold-backup:
+  skjold-nattkopi:
     image: alpine:3.20
     labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-backup.png"
-    container_name: skjold-backup
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-nattkopi.png"
+    container_name: skjold-nattkopi
     restart: unless-stopped
     environment:
       BACKUP_TID: ${BACKUP_TID:-03:15}
@@ -131,13 +131,13 @@ services:
       - ${SKJOLD_DATA:-./data}:/data
       - ${MUSIC_DIR:?Sett MUSIC_DIR}:/bibliotek/musikk:ro
       - ${LOKAL_BACKUP_DIR:-./lokal-backup}/skjold:/lokal
-    # Henter backup-skriptet fra repoet (install/backup/skjold-backup.sh). Uten nett brukes forrige kopi.
+    # Henter nattkopi-skriptet fra repoet (install/backup/skjold-nattkopi.sh). Uten nett brukes forrige kopi.
     command:
       - /bin/sh
       - -c
       - |
-        S=/data/hytte/.skjold-backup.sh; mkdir -p /data/hytte
-        wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-backup.sh && mv "$$S.ny" "$$S"
+        S=/data/hytte/.skjold-nattkopi.sh; mkdir -p /data/hytte
+        wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-nattkopi.sh && mv "$$S.ny" "$$S"
         exec sh "$$S"
 
   # Lyrion Music Server: Skjold-enhetene, Squeezebox og piCorePlayer spiller gjennom denne.

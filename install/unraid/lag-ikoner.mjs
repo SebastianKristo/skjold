@@ -25,10 +25,10 @@ const IKONER = [
   ['skjold-notat-db.png', 'db', '#5fb3a1', 'skjold-notat.png'],
   ['skjold-notat-api.png', 'api', '#5fb3a1', 'skjold-notat.png'],
   ['skjold-notat-backup.png', 'backup', '#5fb3a1', 'skjold-notat.png'],
-  ['skjold-backup.png', 'backup', '#f0c46a', null],
-  ['skjold-backup-dokumenter.png', 'backup', '#7a8cff', 'skjold-skriv.png'],
-  ['skjold-backup-bilder.png', 'backup', '#b04a9a', 'skjold-bilder.png'],
-  ['skjold-backup-drive.png', 'backup', '#e0705a', 'skjold-drive.png'],
+  ['skjold-nattkopi.png', 'backup', '#f0c46a', null],
+  ['skjold-nattkopi-dokumenter.png', 'backup', '#7a8cff', 'skjold-skriv.png'],
+  ['skjold-nattkopi-bilder.png', 'backup', '#b04a9a', 'skjold-bilder.png'],
+  ['skjold-nattkopi-drive.png', 'backup', '#e0705a', 'skjold-drive.png'],
 ];
 
 const svg = (sym, a, logo) => {

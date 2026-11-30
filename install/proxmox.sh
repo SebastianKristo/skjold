@@ -118,7 +118,7 @@ if har musikk; then
   for _ in $(seq 30); do pct exec "$MCT" -- getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 2; done
 
   KPW="${KLANG_PASSWORD:-$(pw)}"
-  SERVICES="skjold-musikk skjold-backup"
+  SERVICES="skjold-musikk skjold-nattkopi"
   har media && SERVICES="$SERVICES skjold-media"
   har navidrome && SERVICES="$SERVICES navidrome"
   har lyrion && SERVICES="$SERVICES lyrion"
@@ -210,7 +210,7 @@ if har skriv || har notat; then
     --mp0 "$DOK_HOST,mp=/opt/skjold-dok/data" "${MP_BACKUP_D[@]}"
   pct start "$DCT"
   for _ in $(seq 30); do pct exec "$DCT" -- getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 2; done
-  DSERV="skjold-backup"
+  DSERV="skjold-nattkopi"
   har skriv && DSERV="$DSERV skriv"
   har notat && DSERV="$DSERV notat-db notat-api notat-web notat-backup"
   say "Installerer Docker, Skjold Skriv og Skjold Notat i containeren (5–10 min: TeX Live er stort)"
@@ -223,7 +223,7 @@ curl -fsSL "$RAW/install/compose/docker-compose.dokumenter.yml" -o docker-compos
 printf 'NOTAT_DB_PASSORD=%s\nNOTAT_HEMMELIGHET=%s\nDOK_DATA=/opt/skjold-dok/data\nLOKAL_BACKUP_DIR=%s\nSKJOLD_CLOUD_KEY=%s\n' "$DBPW" "$HEMM" "${LOKAL:-/opt/skjold-dok/lokal-backup}" "$SKY_KEY" > .env
 chmod 600 .env
 [ -n "$LOKAL" ] || { mkdir -p lokal-backup/dokumenter && touch lokal-backup/dokumenter/.ikke-backup; }
-# Uten Notat startes ikke databasen; skjold-backup kopierer da bare Skriv.
+# Uten Notat startes ikke databasen; skjold-nattkopi kopierer da bare Skriv.
 # shellcheck disable=SC2086
 docker compose up -d $DSERV
 DOKINNE
