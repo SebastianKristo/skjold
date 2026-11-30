@@ -58,7 +58,7 @@
   margin-top: var(--s6);
 }
 .home .shelves {
-  margin-top: 8px;
+  margin-top: 0;
 }
 .page-intro {
   margin-bottom: var(--s2);

@@ -82,6 +82,10 @@ import no.skjold.core.model.ItemType
 import no.skjold.core.util.episodeCode
 import no.skjold.core.util.episodeFacts
 import no.skjold.core.util.subtitleLine
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
 
 // ---------------------------------------------------------------- surfaces
 
@@ -701,5 +705,27 @@ fun EmptyState(title: String, message: String?, icon: ImageVector, modifier: Mod
         Icon(icon, contentDescription = null, tint = Skj.colors.secondaryLabel, modifier = Modifier.size(48.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, color = Skj.colors.label)
         if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium, color = Skj.colors.secondaryLabel)
+    }
+}
+
+/** Thin line with «SKUESPILLERE» written upwards, between the crew and the cast in «Skuespillere og team». */
+@Composable
+fun CreditDivider(height: Dp = 76.dp) {
+    Row(
+        Modifier.height(height).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+        Box(Modifier.width(12.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Text(
+                "SKUESPILLERE",
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.wrapContentSize(unbounded = true).graphicsLayer { rotationZ = -90f },
+            )
+        }
     }
 }

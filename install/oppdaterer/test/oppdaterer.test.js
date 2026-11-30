@@ -258,3 +258,11 @@ describe('utenImageStandarder', () => {
     assert.deepEqual(c, { Env: ['B=2'], Labels: { y: '2' }, User: 'node', ExposedPorts: { '2/tcp': {} } });
   });
 });
+
+it('image-referanser med «..» avvises (ingen annen sti i Docker-API-et)', async () => {
+  const { delRef } = await import('../src/docker.js');
+  for (const ref of ['ghcr.io/sebastiankristo/skjold/../../containers/x', 'ghcr.io/sebastiankristo/skjold/./musikk', '../x']) {
+    assert.throws(() => delRef(ref), /Ugyldig image/);
+  }
+  assert.equal(delRef('ghcr.io/sebastiankristo/skjold/musikk:latest').tag, 'latest');
+});

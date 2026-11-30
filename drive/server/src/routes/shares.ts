@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
 import { resolveRow } from '../access.js';
-import { hashPassword, publicUser, randomKey, safeEqual, shareAccess, verifyPassword, LoginLimiter, type UserRow } from '../auth.js';
+import { hashPassword, publicUser, randomKey, safeEqual, shareAccess, verifyPassword, Innloggingssperre, sperretMelding, type UserRow } from '../auth.js';
 import { HttpError, baseUrl, requireUser, sendFile, str } from '../http.js';
 import { ROOT_ID, freeName, isHidden, joinPath, normPath, parentPath, type Entry, type FileRow } from '../store.js';
 import { rawBody, sendZip, sortRows, uploadRaw } from './files.js';
@@ -62,7 +62,7 @@ export class Shares {
 
 export function shareRoutes(f: FastifyInstance, app: App) {
   const { db, store, thumbs, secret } = app.ctx;
-  const limiter = new LoginLimiter(20);
+  const sperre = new Innloggingssperre({ hva: 'delelenke', logg: (m) => app.ctx.log.warn(m) });
 
   const own = (u: UserRow, id: string) => {
     const s = db.get<ShareRow>('SELECT * FROM shares WHERE id = ? AND owner_id = ?', id, u.id);
@@ -191,9 +191,14 @@ export function shareRoutes(f: FastifyInstance, app: App) {
 
   f.post('/api/public/:token/access', async (req) => {
     const { s } = open(req, false);
-    if (!limiter.allow(`${req.ip}:${s.id}`)) throw new HttpError(429, 'For mange forsøk. Vent litt og prøv igjen.');
+    const vent = sperre.vent(req.ip, `lenke:${s.id}`);
+    if (vent > 0) throw new HttpError(429, sperretMelding(vent), { needs_password: true, retry_after: Math.ceil(vent / 1000) });
     const pw = String((req.body as { password?: string } | undefined)?.password ?? '');
-    if (s.password_hash && !(await verifyPassword(s.password_hash, pw))) throw new HttpError(401, 'Feil passord', { needs_password: true });
+    if (s.password_hash && !(await verifyPassword(s.password_hash, pw))) {
+      sperre.feilet(req.ip, `lenke:${s.id}`);
+      throw new HttpError(401, 'Feil passord', { needs_password: true });
+    }
+    sperre.lyktes(req.ip, `lenke:${s.id}`);
     return { access: shareAccess(secret, s.token!, s.password_hash) };
   });
 

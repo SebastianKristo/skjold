@@ -22,7 +22,7 @@ import { join, resolve } from 'node:path';
 import type { AppConfig } from './config.js';
 import { initAliases } from './aliases.js';
 import { Db } from './db.js';
-import { LoginLimiter, hashPassword, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
+import { Innloggingssperre, LoginLimiter, hashPassword, safeEqual, sperretMelding, utenTokens, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
 import QRCode from 'qrcode';
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse, type AuthenticationResponseJSON, type RegistrationResponseJSON } from '@simplewebauthn/server';
 import { createHash, randomBytes } from 'node:crypto';
@@ -101,6 +101,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const library = new Library(db);
   const secret = db.secret();
   const limiter = new LoginLimiter();
+  let dummyHash: string | null = null;
   ensureAdmin(db, config);
   const ytSearch = deps.ytSearch ?? searchYouTubeMusic;
   const ytPlaylists = deps.ytPlaylists ?? searchYouTubePlaylists;
@@ -118,7 +119,15 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     setInterval(tick, 24 * 3600_000).unref();
   }
 
-  const app = Fastify({ logger: { level: process.env.KLANG_LOG_LEVEL ?? 'info' }, trustProxy: true });
+  // Lyd og bilder har tokenet i adressen (?t=). Forespørselsloggen skal aldri inneholde det.
+  const app = Fastify({
+    logger: {
+      level: process.env.KLANG_LOG_LEVEL ?? 'info',
+      serializers: { req: (r) => ({ method: r.method, url: utenTokens(r.url), hostname: r.hostname, remoteAddress: r.ip }) },
+    },
+    trustProxy: true,
+  });
+  const sperre = new Innloggingssperre({ hva: 'Musikk', logg: (m) => app.log.warn(m) });
   await app.register(cors, { origin: true });
 
   // Skjold Cloud: automatisk kobling, tunnel og «Logg inn med Skjold». Startes av index.ts etter listen().
@@ -202,18 +211,28 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.get('/api/health', async () => ({ ok: true, name: 'Skjold Klang Server', version: VERSION, build: config.build ?? null }));
 
   app.post('/api/auth/login', async (req) => {
-    if (!limiter.allow(req.ip)) throw new HttpError(429, 'For mange forsøk. Vent et kvarter.');
     const body = (req.body ?? {}) as { username?: string; password?: string; device?: string; code?: string };
     // Uten brukernavn logges man inn som admin (slik det var før det fantes flere brukere).
-    const user = db.getUserByName((body.username ?? '').trim() || config.adminUser);
-    if (!user || !verifyPassword(user.password_hash, body.password ?? '')) throw new HttpError(401, 'Feil brukernavn eller passord');
+    const login = String(body.username ?? '').trim() || config.adminUser;
+    const vent = sperre.vent(req.ip, login);
+    if (vent > 0) throw new HttpError(429, sperretMelding(vent));
+    const user = db.getUserByName(login);
+    // Sjekk mot en hash også når brukeren ikke finnes, så svartiden ikke røper hvilke brukernavn som finnes.
+    const ok = verifyPassword(user?.password_hash ?? (dummyHash ??= hashPassword(randomBytes(12).toString('hex'))), String(body.password ?? ''));
+    if (!user || !ok) {
+      sperre.feilet(req.ip, login);
+      throw new HttpError(401, 'Feil brukernavn eller passord');
+    }
     if (user.totp_secret) {
-      const code = (body.code ?? '').trim();
+      const code = String(body.code ?? '').trim();
       // Riktig passord, men koden mangler: appen spør etter den og sender alt på nytt.
       if (!code) return { twoFactor: true };
-      if (!secondFactorOk(user, code)) throw new HttpError(401, 'Feil kode. Prøv den som står i appen nå.');
+      if (!secondFactorOk(user, code)) {
+        sperre.feilet(req.ip, login);
+        throw new HttpError(401, 'Feil kode. Prøv den som står i appen nå.');
+      }
     }
-    limiter.reset(req.ip);
+    sperre.lyktes(req.ip, login);
     return { token: signToken(secret, user.id, user.token_version, body.device), user: publicUser(user, false), version: VERSION };
   });
 
@@ -233,7 +252,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
   app.get('/api/auth/public/qr/:id', async (req) => {
     const x = qrLogins.get((req.params as { id: string }).id);
-    if (!x || x.k !== (req.query as Record<string, string>).k || Date.now() - x.at > 5 * 60_000) return { status: 'expired' };
+    if (!x || !safeEqual(x.k, String((req.query as Record<string, string>).k ?? '')) || Date.now() - x.at > 5 * 60_000) return { status: 'expired' };
     if (x.status !== 'approved') return { status: 'pending' };
     qrLogins.delete((req.params as { id: string }).id);
     return { status: 'approved', token: x.token, user: x.user, version: VERSION };
@@ -241,7 +260,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.post('/api/auth/qr/:id/approve', async (req) => {
     const x = qrLogins.get((req.params as { id: string }).id);
     const b = (req.body ?? {}) as { k?: string };
-    if (!x || x.k !== b.k || Date.now() - x.at > 5 * 60_000) throw new HttpError(410, 'QR-koden er utløpt. Last inn innloggingssiden på nytt.');
+    if (!x || !safeEqual(x.k, String(b.k ?? '')) || Date.now() - x.at > 5 * 60_000) throw new HttpError(410, 'QR-koden er utløpt. Last inn innloggingssiden på nytt.');
     const u = me(req);
     x.status = 'approved';
     x.token = signToken(secret, u.id, u.token_version, 'web');
@@ -365,7 +384,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     for (const [k, v] of skjoldLinks) if (Date.now() - v.at > 5 * 60_000) skjoldLinks.delete(k);
   };
   /** Bare stier på denne serveren (ikke andre nettsteder) er lov å sende brukeren tilbake til. */
-  const safeReturn = (r: unknown) => (typeof r === 'string' && /^\/(?![/\\])/.test(r) ? r : '/login');
+  // Bare en sti her. Ikke «//», «/\\» eller styretegn (nettleserne fjerner tab og linjeskift: «/\t/vert» blir «//vert»).
+  const safeReturn = (r: unknown) => (typeof r === 'string' && /^\/(?![/\\])/.test(r) && !/[\\\u0000-\u001f]/.test(r) ? r : '/login');
   /** Den dype lenken i appen (skjemaet skjoldklang://). Andre adresser godtas ikke. */
   const appReturn = (r: unknown) => (typeof r === 'string' && /^skjoldklang:\/\/[A-Za-z0-9/_-]*$/.test(r) ? r : null);
   const withParam = (path: string, key: string, value: string) => `${path}${path.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`;
@@ -844,7 +864,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     let quick: Track[] = [...played, ...(db.favorites(me(req).id) as Track[])];
     if (quick.length < 27) {
       const fill = await soft(
-        Promise.all(recent.albums.slice(0, 9).map((al) => library.source(splitId(al.id).sourceId).album(splitId(al.id).id).catch(() => null))),
+        Promise.all(recent.albums.slice(0, 9).map((al) => lib(req).source(splitId(al.id).sourceId).album(splitId(al.id).id).catch(() => null))),
         4000,
         [],
       );
@@ -870,7 +890,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     let moreLike: { artist: (typeof favoriteArtists)[number]; albums: typeof recent.albums } | null = null;
     if (favoriteArtists[0]) {
       const fa = favoriteArtists[0];
-      const full = await soft(library.source(fa.sourceId).artist(splitId(fa.id).id).catch(() => null), 4000, null);
+      const full = await soft(lib(req).source(fa.sourceId).artist(splitId(fa.id).id).catch(() => null), 4000, null);
       const seen = new Set(jumpBackIn.map((a) => a.id));
       const albums = (full?.albums ?? []).filter((a) => !seen.has(a.id)).slice(0, 12);
       if (albums.length) moreLike = { artist: fa, albums };
@@ -1026,13 +1046,13 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   app.get('/api/albums/:id', async (req) => {
     const { sourceId, id } = splitId((req.params as { id: string }).id);
-    const album = await library.source(sourceId).album(id);
+    const album = await lib(req).source(sourceId).album(id);
     return { ...album, tracks: markStarred(req, album.tracks) };
   });
 
   app.get('/api/artists/:id', async (req) => {
     const { sourceId, id } = splitId((req.params as { id: string }).id);
-    const artist = await library.source(sourceId).artist(id);
+    const artist = await lib(req).source(sourceId).artist(id);
     // Med Yubal på: hele katalogen fra YouTube Music (bilde, populære sanger, album og singler),
     // merket med hva du har. Uten Yubal: bare det som ligger i biblioteket.
     let discography: ArtistView | null = null;
@@ -1061,7 +1081,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.get('/api/artists/:id/similar', async (req) => {
     const { sourceId, id } = splitId((req.params as { id: string }).id);
     const name = String((req.query as Record<string, string>).name ?? '');
-    const src = library.source(sourceId);
+    const src = lib(req).source(sourceId);
     const out: { name: string; id?: string; coverId?: string; thumbnail?: string }[] = [];
     const seen = new Set<string>();
     const push = (x: { name: string; id?: string; coverId?: string; thumbnail?: string }) => {
@@ -1091,7 +1111,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const { artist = '', genre = '' } = req.query as Record<string, string>;
     // Sanger fra YouTube Music (strømmet) har ingen kilde her: da blir miksen bygget fra artisten og sjangeren.
     let src: ReturnType<typeof library.source> | null = null;
-    try { src = library.source(sourceId); } catch { src = null; }
+    try { src = lib(req).source(sourceId); } catch { src = null; }
     let tracks: Track[] = src?.similar ? await src.similar(id, 60).catch(() => []) : [];
     if (tracks.length < 15) {
       const [byArtist, byGenre] = await Promise.all([
@@ -1175,7 +1195,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const hits = await Promise.all(
       playlists.map(async (p) => {
         const { sourceId, id } = splitId(p.id);
-        const src = library.source(sourceId);
+        const src = lib(req).source(sourceId);
         if (!src.addToPlaylist || !idIn(sourceId, ids)) return null;
         const full = await src.playlist(id).catch(() => null);
         return full?.tracks.some((t) => ids.includes(t.id)) ? p.id : null;
@@ -1185,7 +1205,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const yt = ids.length > 0 && ids.every((x) => x.startsWith('youtube:'));
     return {
       containing: hits.filter(Boolean),
-      editable: playlists.filter((p) => library.source(splitId(p.id).sourceId).addToPlaylist && (yt || idIn(p.sourceId, ids))).map((p) => p.id),
+      editable: playlists.filter((p) => lib(req).source(splitId(p.id).sourceId).addToPlaylist && (yt || idIn(p.sourceId, ids))).map((p) => p.id),
     };
   });
 
@@ -1212,7 +1232,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const { sourceId, id } = splitId((req.params as { id: string }).id);
     const b = (req.body ?? {}) as { add?: string[]; remove?: string[]; artist?: string };
     if (b.add?.length && b.artist) predictFromPlaylist(b.artist, me(req).id);
-    const src = library.source(sourceId);
+    const src = lib(req).source(sourceId);
     if (!src.addToPlaylist || !src.removeFromPlaylist) throw new HttpError(400, 'Denne kilden støtter ikke endring av spillelister');
     const add = b.add?.length ? idIn(sourceId, b.add) : undefined;
     const remove = b.remove?.length ? idIn(sourceId, b.remove) : undefined;
@@ -1228,7 +1248,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.get('/api/playlists/:id/suggestions', async (req) => {
     const full = (req.params as { id: string }).id;
     const { sourceId, id } = splitId(full);
-    const src = library.source(sourceId);
+    const src = lib(req).source(sourceId);
     const pl = await src.playlist(id);
     const inList = new Set(pl.tracks.map((t) => `${normalize(t.artist)}|${normalize(t.title)}`));
     const keyOf = (t: Track) => `${normalize(t.artist)}|${normalize(t.title)}`;
@@ -1260,7 +1280,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.get('/api/playlists/:id', async (req) => {
     if (!canSee(me(req), (req.params as { id: string }).id)) throw new HttpError(404, 'Fant ikke spillelisten');
     const { sourceId, id } = splitId((req.params as { id: string }).id);
-    const pl = await library.source(sourceId).playlist(id);
+    const pl = await lib(req).source(sourceId).playlist(id);
     return { ...pl, tracks: markStarred(req, pl.tracks) };
   });
 
@@ -1296,7 +1316,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     // Alle albumene til artisten i biblioteket (fra alle kildene), ikke bare de som matchet søket.
     const localArtists = local.artists.filter((a) => sameArtist(a.name));
     const fromArtists = await Promise.all(
-      localArtists.map((a) => library.source(a.sourceId).artist(splitId(a.id).id).then((x) => x.albums).catch(() => [])),
+      localArtists.map((a) => lib(req).source(a.sourceId).artist(splitId(a.id).id).then((x) => x.albums).catch(() => [])),
     );
     const albums = [...local.albums.filter((a) => sameArtist(a.artist)), ...fromArtists.flat()];
     const byName = await lib(req).search(disc.artist.name, 50).catch(() => ({ tracks: [] as Track[] }));
@@ -1389,7 +1409,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.get('/api/stream/:id', async (req, reply) => {
     const { sourceId, id } = splitId((req.params as { id: string }).id);
     const { maxBitRate, dl, format } = req.query as Record<string, string>;
-    const src = library.source(sourceId);
+    const src = lib(req).source(sourceId);
     // dl=1: nedlasting for offline-lytting. Filnavnet får riktig endelse, som iOS trenger for å spille lokale filer.
     const name = dl ? `klang-${createHash('sha1').update((req.params as { id: string }).id).digest('hex').slice(0, 20)}${maxBitRate ? `-${maxBitRate}` : ''}` : undefined;
     // Mindre filer: kilden transkoder (mp3 for nedlasting, Opus for mobilnett). Feiler det, sendes originalen.
@@ -1536,7 +1556,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (!canSee(me(req), pid)) throw new HttpError(403, 'Dette er ikke din spilleliste');
     const b = (req.body ?? {}) as { url?: string; title?: string; artist?: string };
     if (!b.url || !b.title) throw new HttpError(400, 'Mangler sangen');
-    if (!library.source(splitId(pid).sourceId).addToPlaylist) throw new HttpError(400, 'Denne kilden støtter ikke endring av spillelister');
+    if (!lib(req).source(splitId(pid).sourceId).addToPlaylist) throw new HttpError(400, 'Denne kilden støtter ikke endring av spillelister');
     if (await addIfLocal(pid, b.title, b.artist ?? '')) return { added: true };
     db.addPending({ playlistId: pid, url: b.url, title: b.title, artist: b.artist ?? '', userId: me(req).id });
     return { pending: true };
@@ -1734,6 +1754,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       const yt = await soft(ytMusicLink(b.kind, b.title, b.artist ?? '').catch(() => null), 6000, null);
       if (yt) return { url: yt, via: 'youtube-music' };
     }
+    // Omslaget deles offentlig: bare fra kilder brukeren selv har tilgang til.
+    if (b.coverId) lib(req).source(splitId(b.coverId).sourceId);
     const id = shares.create({ kind: b.kind, title: b.title, artist: b.artist, coverId: b.coverId ?? null, image: b.image ?? null });
     return { url: `${publicBase(req)}/s/${id}`, via: 'skjold' };
   });
@@ -2481,6 +2503,11 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.get('/api/cover/:id', async (req, reply) => {
     const full = (req.params as { id: string }).id;
     const size = Math.min(Math.max(Number((req.query as Record<string, string>).size) || 300, 64), 1200);
+    // Omslag fra en kilde brukeren ikke har tilgang til: 404 (som albumet selv).
+    const sid = splitId(full).sourceId;
+    let finnes = false;
+    try { finnes = Boolean(sid && library.source(sid)); } catch { finnes = false; }
+    if (finnes) lib(req).source(sid);
     return sendImage(reply, await coverImage(full, size));
   });
 
@@ -2535,7 +2562,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const counts = playedMs >= Math.min(240_000, (b.durationMs ?? 0) / 2);
     // Bare admin scrobbler til kildene, så andres lytting ikke blandes inn i admin sin konto der.
     if (counts && me(req).role === 'admin') {
-      library.source(sourceId).reportPlay?.(id).catch((err: Error) => req.log.warn({ err }, 'kunne ikke rapportere avspilling til kilden'));
+      lib(req).source(sourceId).reportPlay?.(id).catch((err: Error) => req.log.warn({ err }, 'kunne ikke rapportere avspilling til kilden'));
     }
     return { ok: true, scrobbled: counts };
   });
