@@ -1,0 +1,64 @@
+# Skjold Drive – filene dine på din egen server: mapper, deling, versjoner, synk og WebDAV. Vår egen kode.
+# Egen stack: serveren med web-appen og backup.
+#
+#   Portainer:  Stacks → Add stack → lim inn denne fila, og sett DRIVE_DIR under «Environment variables».
+#   Docker:     legg fila og en .env (kopier .env.drive.example) i samme mappe og kjør
+#               docker compose -f docker-compose.drive.yml up -d
+#
+# Åpne http://<server>:8484 og lag den første kontoen (den blir administrator). Filene lagres som vanlige filer i
+# DRIVE_DIR/<brukernavn>/, så backup og gjenoppretting virker også uten Drive.
+#
+# Variabler:
+#   DRIVE_DIR           filene (f.eks. /mnt/drive). Hver bruker får en mappe her. Versjoner og papirkurv i .skjold/
+#   DRIVE_DATA          databasen (drive.db) og miniatyrene (standard ./data)
+#   DRIVE_PORT          porten (standard 8484)
+#   PUBLIC_URL          adressen i delte lenker, f.eks. https://drive.eksempel.no (valgfritt; Skjold-adressen brukes ellers)
+#   SKJOLD_CLOUD_KEY    koblingsnøkkel fra Skjold Cloud (Koble servere automatisk): «Logg inn med Skjold», brukere og
+#                       Skjold-adresse. Samme nøkkel i alle stackene.
+#   SKJOLD_LOCAL_URL    adressen på hjemmenettet, f.eks. http://192.168.1.20:8484 (valgfritt)
+#   LOKAL_BACKUP_DIR    lokal backup (helst en annen disk, standard ./lokal-backup)
+#   TZ                  tidssone (standard Europe/Oslo)
+
+services:
+  drive:
+    image: ghcr.io/sebastiankristo/skjold/drive:latest
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-drive.png"
+      net.unraid.docker.webui: "http://[IP]:[PORT:8484]/"
+    container_name: skjold-drive
+    restart: unless-stopped
+    ports:
+      - "${DRIVE_PORT:-8484}:8484"
+    environment:
+      SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
+      SKJOLD_LOCAL_URL: ${SKJOLD_LOCAL_URL:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${DRIVE_DATA:-./data}:/data
+      - ${DRIVE_DIR:?Sett DRIVE_DIR}:/filer
+
+  # Backup: kopi av drive.db hver natt i data/hytte/ (Hytte Backup henter data-mappa og filene over Tailscale), og en
+  # lokal kopi av data-mappa og filene til LOKAL_BACKUP_DIR. Se docs/produkter/backup.md.
+  skjold-backup:
+    image: alpine:3.20
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-backup.png"
+    container_name: skjold-backup-drive
+    restart: unless-stopped
+    environment:
+      BACKUP_TID: ${BACKUP_TID:-03:30}
+      BACKUP_DAGER: ${BACKUP_DAGER:-14}
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${DRIVE_DATA:-./data}:/data
+      - ${DRIVE_DIR:?Sett DRIVE_DIR}:/bibliotek/drive:ro
+      - ${LOKAL_BACKUP_DIR:-./lokal-backup}/drive:/lokal
+    # Henter backup-skriptet fra repoet (install/backup/skjold-backup.sh). Uten nett brukes forrige kopi.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        S=/data/hytte/.skjold-backup.sh; mkdir -p /data/hytte
+        wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-backup.sh && mv "$$S.ny" "$$S"
+        exec sh "$$S"

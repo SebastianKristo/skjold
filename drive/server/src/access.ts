@@ -1,0 +1,76 @@
+import type { FastifyRequest } from 'fastify';
+import type { UserRow } from './auth.js';
+import { HttpError, str } from './http.js';
+import { ROOT_ID, baseName, checkName, joinPath, normPath, type FileRow, type Store } from './store.js';
+
+/**
+ * Hvem kan gjøre hva. Eieren kan alt. Andre brukere får tilgang gjennom en deling (kind 'user') på filen
+ * eller en mappe over den: 'viewer' kan se og laste ned, 'editor' kan også laste opp, endre og slette.
+ */
+export type Role = 'owner' | 'editor' | 'viewer';
+const RANK: Record<Role, number> = { viewer: 1, editor: 2, owner: 3 };
+
+export function roleFor(store: Store, user: UserRow, row: FileRow): Role | null {
+  if (row.owner_id === user.id) return 'owner';
+  if (row.trashed_at || row.id === ROOT_ID) return null;
+  const rows = store.db.all<{ role: string }>(
+    `WITH RECURSIVE up(id, parent_id) AS (
+        SELECT id, parent_id FROM files WHERE id = ?
+        UNION ALL SELECT f.id, f.parent_id FROM files f JOIN up ON f.id = up.parent_id)
+     SELECT s.role FROM shares s WHERE s.kind = 'user' AND s.user_id = ? AND s.file_id IN (SELECT id FROM up)
+       AND (s.expires_at IS NULL OR s.expires_at > ?)`,
+    row.id, user.id, Date.now(),
+  );
+  if (!rows.length) return null;
+  return rows.some((r) => r.role === 'editor') ? 'editor' : 'viewer';
+}
+
+export function need(store: Store, user: UserRow, row: FileRow, min: Role): Role {
+  const r = roleFor(store, user, row);
+  if (!r) throw new HttpError(404, 'Finnes ikke');
+  if (RANK[r] < RANK[min]) throw new HttpError(403, 'Du har bare lesetilgang her');
+  return r;
+}
+
+/** En eksisterende fil eller mappe fra `?path=` (i eget tre) eller `?id=` (også delt med meg). */
+export function resolveRow(store: Store, user: UserRow, q: Record<string, unknown>, min: Role = 'viewer'): FileRow {
+  const id = str(q.id);
+  if (id) {
+    if (id === ROOT_ID) return store.rootRow(user.id);
+    const row = store.byId(id);
+    if (!row || row.trashed_at) throw new HttpError(404, 'Finnes ikke');
+    need(store, user, row, min);
+    return row;
+  }
+  const path = normPath(q.path ?? '/');
+  if (path === '/') return store.rootRow(user.id);
+  const row = store.byPath(user.id, path);
+  if (!row) throw new HttpError(404, `Finnes ikke: ${path}`);
+  return row;
+}
+
+/**
+ * Et mål som kanskje ikke finnes ennå (opplasting, ny mappe, flytt): `path` i eget tre, eller
+ * `parent_id` + `name` (også i en mappe som er delt med meg som redaktør).
+ */
+export function resolveTarget(store: Store, user: UserRow, q: Record<string, unknown>, pathKey = 'path'): { ownerId: string; path: string } {
+  const parentId = str(q.parent_id);
+  if (parentId) {
+    const name = checkName(String(q.name ?? ''));
+    if (parentId === ROOT_ID) return { ownerId: user.id, path: `/${name}` };
+    const parent = store.byId(parentId);
+    if (!parent || parent.trashed_at || parent.type !== 'folder') throw new HttpError(404, 'Mappa finnes ikke');
+    need(store, user, parent, 'editor');
+    return { ownerId: parent.owner_id, path: joinPath(parent.path, name) };
+  }
+  const path = normPath(q[pathKey]);
+  return { ownerId: user.id, path };
+}
+
+/** Enhetsnavnet i konfliktkopier: X-Device-Name, ellers navnet på økten. */
+export function deviceName(req: FastifyRequest): string | undefined {
+  const h = req.headers['x-device-name'];
+  return (typeof h === 'string' && h.trim() ? h.trim() : req.user?.session_device ?? undefined)?.slice(0, 40);
+}
+
+export { baseName };

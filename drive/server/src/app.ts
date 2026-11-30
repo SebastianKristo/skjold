@@ -1,0 +1,141 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import Fastify, { type FastifyInstance } from 'fastify';
+import type { AppConfig } from './config.js';
+import { Db } from './db.js';
+import type { Ctx, Logger } from './context.js';
+import { Cloud, type CloudOptions } from './cloud.js';
+import { hashPassword, userForToken, validUsername } from './auth.js';
+import { HttpError, tokenFrom } from './http.js';
+import { Store } from './store.js';
+import { Thumbs } from './thumbs.js';
+import { Scanner } from './scanner.js';
+import { authRoutes } from './routes/auth.js';
+import { fileRoutes } from './routes/files.js';
+import { uploadRoutes, cleanUploads } from './routes/uploads.js';
+import { syncRoutes } from './routes/sync.js';
+import { Shares, shareRoutes } from './routes/shares.js';
+import { webdav } from './webdav.js';
+import { registerWeb } from './web.js';
+
+export const VERSION = '0.1.0';
+
+export interface App {
+  f: FastifyInstance;
+  ctx: Ctx;
+  cloud: Cloud;
+  shares: Shares;
+  scanner: Scanner;
+  version: string;
+  /** Ferdig når Skjold Cloud er sjekket ved oppstart. Testene venter på den. */
+  cloudReady: Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface AppDeps {
+  config: AppConfig;
+  fetch?: typeof fetch;
+  logger?: boolean;
+  /** Bytt ut cloudflared og tidtakere (tester). */
+  cloud?: CloudOptions;
+}
+
+export async function buildApp(deps: AppDeps): Promise<App> {
+  const { config } = deps;
+  const db = new Db(join(config.dataDir, 'drive.db'));
+
+  // Hemmeligheten for signaturer: lages én gang og lagres i databasen.
+  let secret = db.getSetting<string>('secret');
+  if (!secret) {
+    secret = randomBytes(32).toString('base64url');
+    db.setSetting('secret', secret);
+  }
+
+  const f = Fastify({ logger: deps.logger ?? false, bodyLimit: 10 * 1024 * 1024, trustProxy: true, return503OnClosing: false });
+  const log: Logger = {
+    info: (m) => f.log.info(m),
+    warn: (m) => f.log.warn(m),
+    error: (m) => f.log.error(m),
+  };
+  const store = new Store(db, config);
+  await store.init();
+  const ctx: Ctx = { db, config, store, thumbs: new Thumbs(config), log, fetch: deps.fetch ?? fetch, secret };
+  const cloud = new Cloud(ctx, VERSION, deps.cloud);
+  const scanner = new Scanner(ctx);
+  const timers: NodeJS.Timeout[] = [];
+  const app: App = {
+    f,
+    ctx,
+    cloud,
+    shares: undefined as unknown as Shares,
+    scanner,
+    version: VERSION,
+    cloudReady: Promise.resolve(),
+    async close() {
+      for (const t of timers) clearInterval(t);
+      scanner.stop();
+      cloud.stop();
+      await app.cloudReady;
+      await f.close();
+      db.close();
+    },
+  };
+  app.shares = new Shares(app);
+
+  // Admin fra miljøvariablene, hvis det ikke finnes noen brukere ennå.
+  if (config.adminPassword && (config.adminUsername || config.adminEmail)) {
+    const n = db.get<{ n: number }>('SELECT count(*) AS n FROM users')!.n;
+    if (n === 0) {
+      const username = (config.adminUsername ?? config.adminEmail!.split('@')[0]).toLowerCase();
+      if (validUsername(username)) {
+        const id = randomUUID();
+        db.run(`INSERT INTO users (id, username, email, name, role, password_hash, created_at) VALUES (?, ?, ?, ?, 'admin', ?, ?)`,
+          id, username, config.adminEmail ?? null, 'Administrator', await hashPassword(config.adminPassword), Date.now());
+        await store.ensureRoot(id);
+        log.info(`La til administratoren ${username}`);
+      }
+    }
+  }
+
+  f.setErrorHandler((err: any, _req, reply) => {
+    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message, ...(err.extra ?? {}) });
+    if (err?.code === 'ENOENT') return reply.code(404).send({ error: 'Filen finnes ikke på disken' });
+    if (err?.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.message });
+    log.error(err?.stack ?? String(err));
+    return reply.code(500).send({ error: 'Noe gikk galt på serveren' });
+  });
+
+  // Hvem er innlogget? Settes på hver API-forespørsel; rutene sjekker selv om de krever innlogging.
+  f.addHook('onRequest', async (req) => {
+    if (!req.url.startsWith('/api/') || req.url.startsWith('/api/health') || req.url.startsWith('/api/public/')) return;
+    const token = tokenFrom(req);
+    if (!token) return;
+    req.token = token;
+    req.user = userForToken(db, token);
+  });
+
+  authRoutes(f, app);
+  fileRoutes(f, app);
+  uploadRoutes(f, app);
+  syncRoutes(f, app);
+  shareRoutes(f, app);
+  webdav(f, app);
+  await registerWeb(f, config.webDir, VERSION);
+  await f.ready();
+
+  if (config.background) {
+    scanner.start();
+    // Første skanning litt etter oppstart, så serveren svarer med en gang.
+    const first = setTimeout(() => void scanner.scanAll(), 5_000);
+    first.unref?.();
+    const daily = setInterval(() => {
+      void store.purgeOld().catch((e) => log.warn(`Tømming av papirkurven feilet: ${String(e)}`));
+      void cleanUploads(app).catch(() => undefined);
+    }, 6 * 3600_000);
+    daily.unref?.();
+    timers.push(daily);
+  }
+  // Skjold Cloud: koble til med nøkkelen, eller meld adressene og start tunnelen. Venter ikke på det.
+  app.cloudReady = cloud.init().catch((e) => log.warn(`Skjold Cloud: ${String(e)}`));
+  return app;
+}

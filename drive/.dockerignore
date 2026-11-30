@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+app
+desktop
+merke
+docs
+server/test
+server/data
+**/.DS_Store

@@ -1,0 +1,90 @@
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+export interface AppConfig {
+  port: number;
+  host: string;
+  /** Her ligger drive.db og cache/ (miniatyrer). Standard /data. */
+  dataDir: string;
+  /** Her ligger brukernes filer, én mappe per bruker. Standard /filer. */
+  filesDir: string;
+  /** Mappen med den bygde web-appen (drive/web/dist). */
+  webDir?: string;
+  /** Den offentlige adressen, f.eks. https://drive.eksempel.no. Brukes i delte lenker. */
+  publicUrl?: string;
+  adminUsername?: string;
+  adminEmail?: string;
+  adminPassword?: string;
+  oidc: {
+    issuer: string;
+    clientId?: string;
+    clientSecret?: string;
+    /** Lag nye brukere automatisk første gang de logger inn med Skjold. */
+    autoRegister: boolean;
+    /** Redirect-URI-ene appene bruker (registreres hos Skjold Cloud ved kobling). */
+    appRedirectUris: string[];
+  };
+  /** Skjold Cloud (SKJOLD_CLOUD_URL). Standard er OIDC-utstederen, altså https://hjem.skjold-lab.com. */
+  cloudUrl: string;
+  /** Koblingsnøkkelen fra Skjold Cloud (SKJOLD_CLOUD_KEY). Med den kobler serveren seg til selv. */
+  cloudKey?: string;
+  /** SKJOLD_CLOUD_REMOTE: navnet tunnelen skal få (standard «drive»), eller «false» for ingen Skjold-adresse. */
+  cloudRemote: string;
+  /** Adressen på hjemmenettet, f.eks. http://192.168.1.20:8484 (SKJOLD_LOCAL_URL). Standard: maskinens IP-adresse. */
+  localUrl?: string;
+  /** Antall eldre versjoner som tas vare på per fil, og hvor mange dager. */
+  versionsKeep: number;
+  versionsDays: number;
+  /** Dager i papirkurven før filene slettes for godt. */
+  trashDays: number;
+  /** Se etter endringer gjort utenfra (fs.watch). Full skanning skjer uansett hver time. */
+  watch: boolean;
+  /** Minutter mellom hver fulle skanning. 0 slår den av. */
+  scanMinutes: number;
+  /** Bit-størrelsen for store opplastinger. */
+  chunkSize: number;
+  /** Lengste tid /api/changes/wait venter (ms). */
+  longPollMs: number;
+  /** Kjør bakgrunnsjobber (skanning, tømming). Testene slår dem av. */
+  background: boolean;
+}
+
+const trimSlash = (s: string) => s.replace(/\/+$/, '');
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const dataDir = resolve(env.DATA_DIR ?? '/data');
+  const filesDir = resolve(env.FILES_DIR ?? '/filer');
+  mkdirSync(dataDir, { recursive: true });
+  mkdirSync(filesDir, { recursive: true });
+  const issuer = trimSlash(env.OIDC_ISSUER || 'https://hjem.skjold-lab.com');
+  return {
+    port: Number(env.PORT ?? 8484),
+    host: env.HOST ?? '0.0.0.0',
+    dataDir,
+    filesDir,
+    webDir: env.WEB_DIR ? resolve(env.WEB_DIR) : undefined,
+    publicUrl: env.PUBLIC_URL ? trimSlash(env.PUBLIC_URL) : undefined,
+    adminUsername: env.ADMIN_USERNAME || undefined,
+    adminEmail: env.ADMIN_EMAIL || undefined,
+    adminPassword: env.ADMIN_PASSWORD || undefined,
+    oidc: {
+      issuer,
+      clientId: env.OIDC_CLIENT_ID || undefined,
+      clientSecret: env.OIDC_CLIENT_SECRET || undefined,
+      autoRegister: env.OIDC_AUTO_REGISTER === 'true',
+      appRedirectUris: (env.OIDC_APP_REDIRECT_URIS || 'skjolddrive://auth,skjolddrive-desktop://auth').split(',').map((s) => s.trim()).filter(Boolean),
+    },
+    cloudUrl: trimSlash(env.SKJOLD_CLOUD_URL || issuer),
+    cloudKey: env.SKJOLD_CLOUD_KEY?.trim() || undefined,
+    cloudRemote: env.SKJOLD_CLOUD_REMOTE?.trim() || 'drive',
+    localUrl: env.SKJOLD_LOCAL_URL ? trimSlash(env.SKJOLD_LOCAL_URL.trim()) : undefined,
+    versionsKeep: Math.max(0, Number(env.VERSIONS_KEEP ?? 30)),
+    versionsDays: Math.max(1, Number(env.VERSIONS_DAYS ?? 90)),
+    trashDays: Math.max(1, Number(env.TRASH_DAYS ?? 30)),
+    watch: env.WATCH !== 'false',
+    scanMinutes: Math.max(0, Number(env.SCAN_MINUTES ?? 60)),
+    chunkSize: Math.max(1024, Number(env.CHUNK_SIZE ?? 8 * 1024 * 1024)),
+    longPollMs: Math.max(100, Number(env.LONG_POLL_MS ?? 55_000)),
+    background: env.BACKGROUND !== 'false',
+  };
+}
