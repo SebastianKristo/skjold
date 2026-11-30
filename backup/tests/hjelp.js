@@ -41,6 +41,7 @@ async function falskCloud() {
     if (p === '/api/cloud/servers/srv_1' && req.method === 'PUT') { if (!basicOk(req)) return send(res, 401, {}); S.puts.push(j); return send(res, 200, { ok: true }) }
     if (p === '/api/cloud/servers/srv_1' && req.method === 'DELETE') return send(res, basicOk(req) ? 200 : 401, {});
     if (p === '/api/cloud/servers/srv_1/members') return basicOk(req) ? send(res, 200, S.medlemmer) : send(res, 401, {});
+    if (p.startsWith('/oauth/bilde/')) { res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#3b4a6b"/><circle cx="32" cy="25" r="12" fill="#e9d5b5"/><path d="M10 62c3-14 13-20 22-20s19 6 22 20z" fill="#e9d5b5"/></svg>') }
     if (p === '/.well-known/openid-configuration') return send(res, 200, { issuer: base, authorization_endpoint: base + '/oauth/authorize', token_endpoint: base + '/oauth/token', userinfo_endpoint: base + '/oauth/userinfo', jwks_uri: base + '/oauth/jwks' });
     if (p === '/oauth/authorize') {
       const q = u.searchParams;

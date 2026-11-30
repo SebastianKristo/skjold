@@ -411,6 +411,7 @@ function suggestions() {
 // Forklaring av vanlige SSH-feil i «Test tilkobling».
 function sshHint(msg) {
   const m = String(msg || '');
+  if (/ENOENT/.test(m)) return 'SSH-klienten mangler der Skjold Backup kjører. Installer den (apt install openssh-client).';
   if (/Permission denied/i.test(m)) return 'Nøkkelen er ikke lagt inn på maskinen, eller brukeren er feil. Kjør kommandoen over på maskinen og prøv igjen.';
   if (/Connection refused/i.test(m)) return 'SSH kjører ikke på maskinen, eller porten er feil. Slå på SSH (Unraid: Settings → Management Access).';
   if (/timed out|No route|unreachable/i.test(m)) return 'Maskinen svarer ikke. Sjekk at den er på, og at den er på tailnetet (eller i samme nett).';
