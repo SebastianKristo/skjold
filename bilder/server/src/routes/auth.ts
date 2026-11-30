@@ -5,6 +5,7 @@ import {
   createSession, deleteSession, hashPassword, sha256, Innloggingssperre, passwordProblem, safeReturn, sperretMelding, ukjentBrukerHash, publicUser, validEmail, verifyPassword, type UserRow,
 } from '../auth.js';
 import { glemtRoutes } from '../glemt.js';
+import { parseQuota, storageOf, usedBytes } from '../kvote.js';
 import { immichOf, linkAndImport } from '../immich-links.js';
 import { HttpError, baseUrl, clearCookie, needUuid, requireAdmin, requireUser, sessionCookie } from '../http.js';
 import { discover, exchangeCode, kanPasskey, oidcConfig, OidcError, oidcScope, startLogin, takeState, type OidcIdentity } from '../oidc.js';
@@ -73,7 +74,14 @@ export function authRoutes(f: FastifyInstance, app: App) {
     return { ok: true };
   });
 
-  f.get('/api/me', async (req) => publicUser(requireUser(req)));
+  /** Brukeren, med forbruk og lagringsgrense (`used_bytes`, `quota_bytes`; null = ingen grense). */
+  f.get('/api/me', async (req) => {
+    const u = requireUser(req);
+    return { ...publicUser(u), used_bytes: await usedBytes(sql, u.id) };
+  });
+
+  /** Forbruk og lagringsgrense for brukeren. */
+  f.get('/api/me/storage', async (req) => storageOf(sql, requireUser(req).id));
 
   f.patch('/api/me', async (req) => {
     const u = requireUser(req);
@@ -111,7 +119,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
       u = await one<UserRow>(sql, 'SELECT * FROM users WHERE lower(email) = lower($1) AND skjold_sub IS NULL', [id.email]);
       if (u) await sql.query('UPDATE users SET skjold_sub = $2 WHERE id = $1', [u.id, id.sub]);
     }
-    // Ny eller sperret Skjold-bruker: spør Skjold Cloud med en gang (ellers må personen vente på timesynken etter at
+    // Ny eller sperret Skjold-bruker: spør Skjold Cloud med en gang (ellers må personen vente på neste synk etter at
     // eieren har delt serveren). Synken lager brukeren, eller åpner den igjen, hvis personen er medlem.
     if (!u || (u.is_disabled && u.skjold_sub === id.sub)) {
       await app.cloud.syncMembers().catch(() => undefined);
@@ -241,9 +249,10 @@ export function authRoutes(f: FastifyInstance, app: App) {
   // ---------- administrasjon av brukere ----------
   f.get('/api/admin/users', async (req) => {
     requireAdmin(req);
-    const rows = await sql.query<UserRow & { asset_count: number; usage: string }>(
+    const rows = await sql.query<UserRow & { asset_count: number; usage: string; used: string }>(
       `SELECT u.*, (SELECT count(*)::int FROM assets a WHERE a.owner_id = u.id) AS asset_count,
-              (SELECT COALESCE(sum(file_size), 0)::text FROM assets a WHERE a.owner_id = u.id) AS usage
+              (SELECT COALESCE(sum(file_size), 0)::text FROM assets a WHERE a.owner_id = u.id) AS usage,
+              (SELECT COALESCE(sum(file_size), 0)::text FROM assets a WHERE a.owner_id = u.id AND a.source <> 'library') AS used
          FROM users u ORDER BY u.created_at`,
     );
     const links = await sql.query<{ user_id: string; immich_id: string; email: string; name: string; last_import_at: Date | null }>(
@@ -252,7 +261,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     return rows.map((u) => {
       const im = links.find((l) => l.user_id === u.id);
       return {
-        ...publicUser(u), asset_count: u.asset_count, usage_bytes: Number(u.usage),
+        ...publicUser(u), asset_count: u.asset_count, usage_bytes: Number(u.usage), used_bytes: Number(u.used),
         immich: im ? { immich_id: im.immich_id, email: im.email, name: im.name, last_import_at: im.last_import_at } : null,
       };
     });
@@ -332,7 +341,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     };
   });
 
-  const patchUser = async (me: UserRow, id: string, b: { name?: string; role?: string; is_disabled?: boolean; password?: string; email?: string; skjold_sub?: string | null; immich_id?: string | null }) => {
+  const patchUser = async (me: UserRow, id: string, b: { name?: string; role?: string; is_disabled?: boolean; password?: string; email?: string; skjold_sub?: string | null; immich_id?: string | null; quota_bytes?: number | null }) => {
     const u = await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [id]);
     if (!u) throw new HttpError(404, 'Brukeren finnes ikke');
     // «Koble Skjold Cloud-konto» (null tar bort koblingen; brukeren må da ha passord for å logge inn).
@@ -357,6 +366,13 @@ export function authRoutes(f: FastifyInstance, app: App) {
     if (typeof b.is_disabled === 'boolean') {
       await sql.query('UPDATE users SET is_disabled = $2 WHERE id = $1', [id, b.is_disabled]);
       if (b.is_disabled) await sql.query('DELETE FROM sessions WHERE user_id = $1', [id]);
+    }
+    // Lagringsgrense i byte (null = ingen grense). Er brukeren koblet til Skjold Cloud og eieren styrer grensen der,
+    // overskrives den ved neste synk.
+    if (b.quota_bytes !== undefined) {
+      const q = parseQuota(b.quota_bytes);
+      if (q === undefined) throw new HttpError(400, 'Lagringsgrensen må være et positivt tall (byte) eller null');
+      await sql.query('UPDATE users SET quota_bytes = $2 WHERE id = $1', [id, q]);
     }
     if (b.password !== undefined) {
       const pp = passwordProblem(b.password);

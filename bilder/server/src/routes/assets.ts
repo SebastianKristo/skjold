@@ -13,6 +13,7 @@ import { mediaType, mimeFor } from '../media/images.js';
 import { readMetadata } from '../media/exif.js';
 import { randomKey } from '../auth.js';
 import { removeDerived } from '../jobs.js';
+import { quotaMessage, storageOf } from '../kvote.js';
 import type { Ctx } from '../context.js';
 
 /** Lokal tid for tidslinjen. Uten metadata ennå brukes opplastingstiden. */
@@ -262,6 +263,11 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     let name = '';
     let checksum = '';
     let size = 0;
+    // Lagringsgrense: slutt å skrive til disken når grensen nås (svarer 507), i stedet for å fylle disken først.
+    // Resten av filen leses og sjekksummen regnes ut, så en fil serveren har fra før fortsatt godtas.
+    const { used_bytes: used, quota_bytes: quota } = await storageOf(sql, u.id);
+    const max = quota == null ? Infinity : Math.max(0, quota - used);
+    let over = false;
     try {
       for await (const part of req.parts()) {
         if (part.type === 'file') {
@@ -276,6 +282,8 @@ export function assetRoutes(f: FastifyInstance, app: App) {
             transform(chunk, _enc, cb) {
               h.update(chunk);
               size += chunk.length;
+              if (size > max) over = true;
+              if (over) return cb();
               cb(null, chunk);
             },
           });
@@ -291,6 +299,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
       if (!type) throw new HttpError(415, 'Filtypen støttes ikke');
       const dup = await one<{ id: string }>(sql, 'SELECT id FROM assets WHERE owner_id = $1 AND checksum = $2', [u.id, checksum]);
       if (dup) return { id: dup.id, duplicate: true };
+      if (over) throw new HttpError(507, quotaMessage(used, quota!), { used_bytes: used, quota_bytes: quota });
       // Mappen bestemmes av når bildet ble tatt: fra appen, ellers fra EXIF, ellers nå.
       let when = fields.taken_at ? new Date(fields.taken_at) : null;
       if (!when || !Number.isFinite(when.getTime())) {
