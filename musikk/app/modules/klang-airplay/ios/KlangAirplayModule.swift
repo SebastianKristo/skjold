@@ -84,7 +84,7 @@ public class KlangAirplayModule: Module {
     // Widgetene (Hjem-skjerm, låseskjerm, Mac): appen legger det som spilles og «Hør på nytt» i den
     // delte App Group-lagringen, og ber WidgetKit tegne widgetene på nytt.
     Function("setWidgetData") { (json: String) in
-      UserDefaults(suiteName: "group.no.kristo.skjoldklang")?.set(json, forKey: "widget")
+      UserDefaults(suiteName: "group.no.kristo.skjold.musikk")?.set(json, forKey: "widget")
       if #available(iOS 14.0, *) {
         WidgetCenter.shared.reloadAllTimelines()
       }

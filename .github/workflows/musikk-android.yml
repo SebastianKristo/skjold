@@ -8,7 +8,7 @@
 #
 # Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering, hemmelighetene ANDROID_KEYSTORE_BASE64,
 # ANDROID_KEYSTORE_PASSORD, ANDROID_KEY_ALIAS og ANDROID_KEY_PASSORD; se docs/android.md).
-# Pakken er fortsatt no.kristo.skjoldklang (samme som iPhone-appen i App Store Connect, se musikk/app/app.config.ts).
+# Pakken er no.kristo.skjold.musikk (samme som iPhone-appen, se musikk/app/app.config.ts). Før 30.11.2026: no.kristo.skjoldklang.
 # Tittelen «… (bygg N)» er versionCode: Skjold Musikk-serveren leser den når appen ser etter oppdateringer.
 name: Musikk – Android
 
@@ -88,7 +88,7 @@ jobs:
         run: cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldMusikk.apk"
 
       - name: Sjekk signeringen
-        run: bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldMusikk.apk" no.kristo.skjoldklang
+        run: bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldMusikk.apk" no.kristo.skjold.musikk
 
       - uses: actions/upload-artifact@v4
         with:

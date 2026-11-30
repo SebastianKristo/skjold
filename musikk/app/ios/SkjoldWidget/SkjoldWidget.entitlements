@@ -4,7 +4,7 @@
   <dict>
     <key>com.apple.security.application-groups</key>
     <array>
-      <string>group.no.kristo.skjoldklang</string>
+      <string>group.no.kristo.skjold.musikk</string>
     </array>
   </dict>
 </plist>
