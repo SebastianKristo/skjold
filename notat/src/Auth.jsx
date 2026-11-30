@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Mark, Wordmark } from './icons.jsx';
+import { Wordmark } from './icons.jsx';
+import { AppIcon } from './appicons.jsx';
 import { SKJOLD_RING } from './Avatar.jsx';
 import { openExternal } from './api.js';
 import { isNativeApp, chooseServer, shortServer, SERVER_EKSEMPEL } from './server.js';
@@ -35,7 +36,7 @@ function Shell({ children, foot }) {
     <div className="drag" style={{ position: 'fixed', top: 0, left: 0, right: 0, height: 28 }} />
     <div style={{ flex: 1, minHeight: 24 }} />
     <div style={{ width: '100%', maxWidth: 400 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 36 }}><Mark size={26} /><Wordmark size={17} /></div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 36 }}><AppIcon size={36} /><Wordmark size={17} /></div>
       {children}
     </div>
     <div style={{ flex: 1.4, minHeight: 24 }} />

@@ -1,42 +1,61 @@
-// Lager logo og app-ikoner for Skjold Notat fra Skjold-merket i src/brand.mjs.
+// Lager logo og app-ikoner for Skjold Notat fra app-ikonet i src/brand.mjs.
+// Kilden fra designet ligger i assets/brand/skjold-notat-ikon.svg (med PNG i 96, 128, 512 og 1024 px).
 // Bruk: node scripts/icons.mjs   (krever devDependency «sharp»)
 // Filnavnene under assets/icons (Ark, Krystall, Marg) er interne navn som iOS/Android-prosjektet
-// og eksisterende installasjoner bruker; bildene er Skjold-variantene Lys, Mørk og Gull.
+// og eksisterende installasjoner bruker; bildene er variantene Lys, Mørk og Gull.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { iconSvg, markSvg, logoSvg, COLORS } from '../src/brand.mjs';
+import { iconSvg, iconInner, markSvg, logoSvg, COLORS } from '../src/brand.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const out = (p) => { const f = path.join(root, p); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
-const png = (svg, size, file) => sharp(Buffer.from(svg)).resize(size, size).png().toFile(out(file));
+const png = (svg, size, file, flatten) => {
+  let img = sharp(Buffer.from(svg)).resize(size, size);
+  if (flatten) img = img.flatten({ background: flatten });
+  return img.png().toFile(out(file));
+};
+const bare = svg => svg.replace(/ width="\d+" height="\d+"/, '') + '\n';
+// Splash: mørk bakgrunn med flisen i midten
+const splash = s => {
+  const t = s * 0.28, o = (s - t) / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}"><rect width="${s}" height="${s}" fill="${COLORS.ink}"/>` +
+    `<svg x="${o}" y="${o}" width="${t}" height="${t}" viewBox="0 0 200 200">${iconSvg('b').replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg></svg>`;
+};
 
 // SVG-filer
-fs.writeFileSync(out('public/favicon.svg'), iconSvg('b', { rounded: true, zoom: 1.25 }) + '\n');
+fs.writeFileSync(out('public/favicon.svg'), bare(iconSvg('b')));
+fs.writeFileSync(out('assets/brand/skjold-notat-ikon-flat.svg'), bare(iconSvg('b', { rounded: false })));
 fs.writeFileSync(out('assets/brand/skjold-merke-mork.svg'), markSvg(COLORS.paper, COLORS.goldDark) + '\n');
 fs.writeFileSync(out('assets/brand/skjold-merke-lys.svg'), markSvg(COLORS.ink, COLORS.goldDark) + '\n');
-fs.writeFileSync(out('assets/brand/skjold-notat-ikon.svg'), iconSvg('b') + '\n');
-fs.writeFileSync(out('assets/brand/skjold-notat-logo-mork.svg'), logoSvg({ bar: COLORS.paper, mid: COLORS.goldDark, text: COLORS.paper, gold: COLORS.gold }) + '\n');
-fs.writeFileSync(out('assets/brand/skjold-notat-logo-lys.svg'), logoSvg({ bar: COLORS.ink, mid: COLORS.goldDark, text: COLORS.ink, gold: '#a87a1e' }) + '\n');
+fs.writeFileSync(out('assets/brand/skjold-notat-logo-mork.svg'), logoSvg({ text: COLORS.paper, gold: COLORS.gold }) + '\n');
+fs.writeFileSync(out('assets/brand/skjold-notat-logo-lys.svg'), logoSvg({ text: COLORS.ink, gold: '#a87a1e' }) + '\n');
 
 // Web / PWA
-await png(iconSvg('b', { rounded: true, zoom: 1.25 }), 64, 'public/favicon.png');
-await png(iconSvg('b', { rounded: false }), 180, 'public/apple-touch-icon.png');
-await png(iconSvg('b', { rounded: true }), 192, 'public/icon-192.png');
-await png(iconSvg('b', { rounded: true }), 512, 'public/icon-512.png');
-await png(iconSvg('b', { rounded: false, zoom: 0.8 }), 512, 'public/icon-maskable-512.png');
+await png(iconSvg('b'), 64, 'public/favicon.png');
+await png(iconSvg('b', { rounded: false }), 180, 'public/apple-touch-icon.png', COLORS.ink);
+await png(iconSvg('b'), 192, 'public/icon-192.png');
+await png(iconSvg('b'), 512, 'public/icon-512.png');
+// Maskable: den trygge sonen er en sirkel med radius 40 % av bildet
+await png(iconSvg('b', { rounded: false, zoom: 0.85 }), 512, 'public/icon-maskable-512.png', COLORS.ink);
 
 // Electron (Mac): avrundet ikon med gjennomsiktige hjørner
-await png(iconSvg('b', { rounded: true }), 1024, 'build/icon.png');
+await png(iconSvg('b'), 1024, 'build/icon.png');
 
-// Capacitor: kilde for @capacitor/assets (fylt firkant, merket innenfor trygg sone for adaptive ikoner)
-await sharp(Buffer.from(iconSvg('b', { rounded: false, zoom: 0.8 }))).flatten({ background: COLORS.ink }).png().toFile(out('assets/icon-only.png'));
+// Capacitor: kildene for @capacitor/assets. icon-only er hele ikonet (iOS og eldre Android);
+// adaptive ikoner på Android får gradienten som bakgrunn og motivet som forgrunn. Forgrunnen er 108 dp,
+// og motivet holdes innenfor 66 dp (den trygge sirkelen), så det ikke beskjæres av noen maske.
+await png(iconSvg('b', { rounded: false }), 1024, 'assets/icon-only.png', COLORS.ink);
+await png(iconSvg('b', { bg: false, zoom: 66 / 108 }), 1024, 'assets/icon-foreground.png');
+await png(iconSvg('b', { rounded: false, motif: false }), 1024, 'assets/icon-background.png', COLORS.ink);
+await png(splash(2732), 2732, 'assets/splash.png');
+await png(splash(2732), 2732, 'assets/splash-dark.png');
 
-// Alternative appikoner (iOS 1024, Android 192)
+// Alternative appikoner (iOS 1024, Android 192), uten gjennomsiktighet
 for (const [k, name] of [['a', 'Ark'], ['b', 'Krystall'], ['c', 'Marg']]) {
-  const bg = { a: COLORS.paper, b: COLORS.ink, c: COLORS.ink }[k];
-  await sharp(Buffer.from(iconSvg(k, { rounded: false }))).flatten({ background: bg }).png().toFile(out(`assets/icons/${name}.png`));
-  await sharp(Buffer.from(iconSvg(k, { rounded: false }))).resize(192, 192).flatten({ background: bg }).png().toFile(out(`assets/icons/android/${name.toLowerCase()}.png`));
+  const bg = k === 'a' ? COLORS.paper : COLORS.ink;
+  await png(iconSvg(k, { rounded: false }), 1024, `assets/icons/${name}.png`, bg);
+  await png(iconSvg(k, { rounded: false, zoom: 0.9 }), 192, `assets/icons/android/${name.toLowerCase()}.png`, bg);
 }
 console.log('Ikoner laget');

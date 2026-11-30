@@ -74,9 +74,9 @@ Appen het tidligere **Marg**. Navnet brukerne ser er nå Skjold Notat, men disse
 - App-ID `no.kristo.marg` (iOS, Android, Mac), pakkenavnene `marg` og `marg-server`, og Mac-appens datamappe (`~/Library/Application Support/Marg`).
 - Docker Compose-prosjektet `marg`, database og bruker `marg`, volumer, `/opt/marg` og `marg-update`.
 - Miljøvariablene `MARG_SECRET` og `MARG_DIR`, API-stier (blant annet `/api/mcp`), nøkkelprefikset `marg_`, webhook-headeren `X-Marg-Signature` og sikkerhetskopifilene `marg-*.marg-backup`.
-- De interne appikon-navnene Ark, Krystall og Marg (bildene er Skjold-variantene Lys, Mørk og Gull).
+- De interne appikon-navnene Ark, Krystall og Marg (bildene er ikonvariantene Lys, Mørk og Gull).
 
-Logo og ikoner lages fra Skjold-merket i `src/brand.mjs` med `npm run icons` (SVG-filer i `assets/brand/`). Fontene Sora og IBM Plex Mono er bundlet lokalt via `@fontsource`. Fargene ligger som temavariabler i `src/styles.css`.
+App-ikonet er et ark med fem linjer på en mørk flis med grønn gradient. Kilden fra designet ligger i `assets/brand/skjold-notat-ikon.svg` (med PNG i 96, 128, 512 og 1024 px), og varianten uten avrundede hjørner (iOS, Android, maskable) i `skjold-notat-ikon-flat.svg`. Ikonet og fargevariantene Mørk, Lys og Gull tegnes i `src/brand.mjs`, og alle app-ikonene, Capacitor-kildene (`assets/icon-*.png`, `assets/splash*.png`) og Electron-ikonet lages med `npm run icons`. Skjold-merket (fem streker) brukes fortsatt på AI-knappen. Fontene Sora og IBM Plex Mono er bundlet lokalt via `@fontsource`. Fargene ligger som temavariabler i `src/styles.css`.
 
 ## Proxmox
 
