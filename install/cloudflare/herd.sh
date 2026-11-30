@@ -177,10 +177,24 @@ if [ -n "$TOKEN" ]; then
   say "Sjekker nøkkelen og sonen $SONE"
   cf GET /user/tokens/verify || die "nøkkelen virker ikke: $(feiltekst)"
   ok "nøkkelen er gyldig"
-  cf GET "/zones?name=$SONE" || die "fant ikke sonen: $(feiltekst). Har nøkkelen «Zone: Read» for $SONE?"
-  SONE_ID=$(jq -r '.result[0].id // empty' <<<"$SVAR")
-  PLAN=$(jq -r '.result[0].plan.legacy_id // "free"' <<<"$SVAR")
-  [ -n "$SONE_ID" ] || die "fant ikke sonen $SONE med denne nøkkelen"
+  if [ -n "${CF_SONE_ID:-}" ]; then
+    SONE_ID=$CF_SONE_ID
+  elif cf GET "/zones?name=$SONE"; then
+    SONE_ID=$(jq -r '.result[0].id // empty' <<<"$SVAR")
+  fi
+  if [ -z "$SONE_ID" ]; then
+    echo "  Fant ikke sonen ${SONE} med nøkkelen ($(feiltekst 2>/dev/null || echo ukjent feil))."
+    echo "  Sjekk at nøkkelen har «Zone → Zone → Read» med «Include → Specific zone → ${SONE}»."
+    echo "  Eller lim inn Zone ID (Cloudflare → ${SONE} → Overview, nede til høyre under «API»)."
+    [ -t 0 ] || die "fant ikke sonen ${SONE}"
+    printf '  Zone ID: '; read -r SONE_ID
+    [ -n "$SONE_ID" ] || die "fant ikke sonen ${SONE}"
+  fi
+  if cf GET "/zones/$SONE_ID"; then
+    PLAN=$(jq -r '.result.plan.legacy_id // "free"' <<<"$SVAR")
+  else
+    die "nøkkelen får ikke lese sonen ($(feiltekst)). Den trenger «Zone → Zone → Read» for ${SONE}."
+  fi
   ok "sonen finnes (plan: $PLAN)"
 else
   say "Tørrkjøring uten nøkkel: viser bare reglene (ingen kontakt med Cloudflare)"
@@ -211,7 +225,7 @@ legg_inn_fase() {
 # ---------- angre ----------
 if [ "$ANGRE" = 1 ]; then
   [ -n "$SONE_ID" ] || die "--angre trenger nøkkelen"
-  say "Fjerner reglene merket «$MERKE»"
+  say "Fjerner reglene merket «${MERKE}»"
   legg_inn_fase http_request_firewall_custom '[]' "WAF-reglene fjernet" || true
   legg_inn_fase http_ratelimit '[]' "grensen på innlogging fjernet" || true
   if [ -f "$FORRIGE" ]; then
@@ -289,5 +303,5 @@ fi
 echo
 say "Ferdig"
 [ "$TORR" = 1 ] && echo "  Dette var en tørrkjøring. Ingenting er endret. Kjør uten --dry-run for å legge det inn."
-echo "  Sjekk: Security → Events i Cloudflare viser det som blir stoppet (se etter «$MERKE»)."
+echo "  Sjekk: Security → Events i Cloudflare viser det som blir stoppet (se etter «${MERKE}»)."
 echo "  Slutter en app eller enhet å virke: se «Hvis noe slutter å virke» i install/cloudflare/README.md."
