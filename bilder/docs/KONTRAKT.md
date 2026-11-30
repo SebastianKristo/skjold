@@ -203,9 +203,56 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
   Filene: `GET /api/shared/:key/assets/:id/thumb|preview|video|original?access=<access>`. Utløpt lenke gir 410.
 - Biblioteker: `POST /api/admin/libraries {path, name?, exclude?, scan_cron?, owner_id?}`; skanning straks ved oppretting.
   `POST /api/admin/libraries/:id/scan?wait=true` venter og gir `{added, updated, offline, duplicates}`.
-- Jobber: typene er `metadata`, `thumbnail`, `video` (bildet), `transcode` (omkoding, bakerst i køen), `faces`, `objects`, `clip`, `face-cluster`, `library-scan`.
+- Jobber: typene er `metadata`, `thumbnail`, `video` (bildet), `transcode` (omkoding, side om side med ML-jobbene), `faces`, `objects`, `clip`, `face-cluster`, `library-scan`.
   `GET /api/admin/jobs` → `{queues: {<type>: {pending, running, failed}}, failed: [...], ml: <ML-helse>}`.
 - Immich: `GET /api/admin/immich` (er den satt opp). `POST /api/admin/immich/import` tar i tillegg `path_map`
   (liste `[{from, to}]` eller tekst `"/usr/src/app/upload=/immich"`; standard fra `IMMICH_PATH_MAP`), `copy_missing`
   (last ned filer som mangler i link-modus) og `owner_id`. Alle valgene er på hvis de ikke sendes. Svar 202 med fremdriften
   `{state, phase, total, done, imported, linked, copied, existing, skipped, failed, albums, people, faces, errors}`.
+
+**Immich-import for alle brukerne** (se også «Import fra Immich» i `bilder/server/README.md`).
+- Tabellen `immich_users` (immich_id, email, name, user_id null, skip, api_key null, last_import_at) kobler hver
+  Immich-bruker til en Bilder-bruker. Den samme koblingen brukes av koblingstabellen i Immich-import og av «Ny bruker» /
+  redigering under Brukere. `assets.immich_path` er Immich sin opprinnelige sti, `assets.offline_reason` hvorfor en fil er borte.
+- Kilden er API-et eller Immich sin database. `POST /api/admin/immich {url, api_key}` og/eller `{db_url}` (Postgres, bare
+  lesing; `null` fjerner den; `IMMICH_DB_URL` virker også) → `{ok, version, user, assets, users, source: 'api'|'db'}`.
+  Med API-et ser en admin-nøkkel alle brukerne, men innholdet bare for brukeren som eier nøkkelen; andre brukere trenger
+  sin egen nøkkel (`api_key` i koblingen). Med databasen trengs ingen nøkler. `GET /api/admin/immich` gir også `api`, `db`,
+  `source`, `roots [{path, exists}]` og `learned_paths`.
+- `GET /api/admin/immich/users` → `{source, users: [{immich_id, email, name, is_admin, avatar_url, asset_count, readable,
+  has_key, user_id, skip, last_import_at, suggestion: {user_id, reason:'email'} | {create: {skjold_sub, email, name},
+  reason:'cloud'} | null}], bilder_users: [{id, email, name, avatar_url, skjold}], cloud_members: [{sub, email, name,
+  picture}]}`. Forslag: samme e-post som en Bilder-bruker, ellers et medlem i Skjold Cloud som ikke finnes her ennå.
+  `GET /api/admin/immich/users/:immich_id/avatar` gir profilbildet fra Immich.
+- `PUT /api/admin/immich/users {links: [{immich_id, user_id? | create?: {skjold_sub} | {email, name} | skip?: true,
+  api_key?}]}` → `{ok, created: [user_id]}`. `create` med `skjold_sub` lager brukeren fra Skjold Cloud (uten passord; logger inn
+  med «Logg inn med Skjold»).
+- `POST /api/admin/immich/import {all: true | users: [immich_id], mode, albums, people, favorites, tags, archived, thumbs,
+  copy_missing, path_map}` importerer alle koblede (ikke «hopp over»). Uten `all`/`users` som før: eieren av nøkkelen til
+  `owner_id` (eller deg). `thumbs` (standard på) tar med miniatyrene og forhåndsvisningene Immich har laget; køen lager dem
+  da ikke på nytt. Fremdriften (`GET`) har i tillegg `source`, `users: [{immich_id, name, email, user_id, state
+  'waiting'|'running'|'done'|'failed', phase, total, done, imported, linked, copied, existing, skipped, failed, missing,
+  people, faces, thumbs, relocated, error}]`, `shared_albums`, `partners` (telles, importeres ikke) og `notes`.
+- Hver bruker får sine egne assets, personer, ansikter, stikkord, favoritter og arkiv. Album får eieren fra Immich (eller det
+  første importerte medlemmet); medlemmene som også importeres, blir `album_members` med samme rolle. Bilder i et delt album
+  som tilhører et medlem, blir værende hos medlemmet (`album_assets.added_by`). Partnerdeling har ikke noe tilsvarende ennå.
+- Importen kan kjøres flere ganger: `immich_id` (og sjekksummen) hindrer duplikater, nye bilder kommer med, og filer som var
+  borte, finnes igjen (`relocated`). Videodelen av et Live Photo (også `encoded-video/…-MP.mp4`) importeres bare sammen med bildet.
+- Brukere: `POST /api/admin/users` tar også `skjold_sub` (medlem i Skjold Cloud: e-post, navn og bilde hentes derfra) og
+  `immich_id` (kobler og starter importen; svaret har `immich_import: 'started'|'queued'`). `PATCH /api/admin/users/:id`
+  tar `skjold_sub` og `immich_id` (`null` fjerner koblingen). `GET /api/admin/users` har `immich: {immich_id, name, email,
+  last_import_at} | null` per bruker. `GET /api/admin/cloud/members` → `{paired, members: [{sub, email, name, picture, role,
+  user_id, linked}]}`.
+
+**Filer som ikke finnes.** Finner en jobb ikke originalen, prøves stioversettelsen på nytt (`findLocal`: mappene i
+`IMMICH_ROOTS`, standard `/immich`, `/external`, `/bibliotek`, med og uten `library/` og `upload/`, og Immich sin
+`immich_path`); treffet huskes. Er den fortsatt borte, merkes asset-en `is_offline` med `offline_reason`, og jobben telles
+ikke som feilet. `GET /api/admin/offline` → `{count, immich, examples: [{id, original_name, original_path, immich_path,
+source, reason, owner_email}], roots, learned_paths, rescan}`. `POST /api/admin/offline/rescan` («Søk etter filene igjen»,
+`?wait=true` venter) prøver alle offline-assets og legger de som finnes, i kø. `POST /api/admin/jobs/:type` (både
+`missing` og `all`) legger også feilede jobber og offline-assets i kø på nytt.
+
+**Video.** Stillbildet tas ett sekund inn bare når selve videosporet er over to sekunder, og prøves fra starten hvis ffmpeg ikke
+gir noe bilde. HDR (HLG/PQ) tonemappes når ffmpeg har zscale. Omkodingen (`transcode`) går side om side med ML-jobbene,
+ikke bakerst i køen, og HDR omkodes alltid til h264 SDR.
+

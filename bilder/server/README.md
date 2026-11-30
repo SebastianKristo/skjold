@@ -40,6 +40,8 @@ Første gang: åpne serveren og lag administratoren (`POST /api/setup`), eller s
 | `SKJOLD_CLOUD_KEY` | (tom) | Koblingsnøkkelen fra Skjold Cloud. Med den kobler serveren seg til selv ved oppstart. Kan også legges inn i appen |
 | `SKJOLD_CLOUD_REMOTE` | (tom) | Navnet på Skjold-adressen (tunnelen), eller `false` for ingen. Tom: Skjold Cloud bestemmer |
 | `SKJOLD_LOCAL_URL` | maskinens IP-adresse | Adressen på hjemmenettet som meldes til Skjold Cloud, f.eks. `http://192.168.1.20:2283` |
+| `IMMICH_DB_URL` | (tom) | Immich sin Postgres (bare lesing), for import av alle Immich-brukerne uten API-nøkler |
+| `IMMICH_ROOTS` | `/external,/bibliotek` | Flere mapper Immich-filene kan ligge i, i tillegg til `/immich` (`IMMICH_ROOT`) |
 | `IMMICH_PATH_MAP` | (tom) | Stioversettelse for Immich-import i `link`-modus, f.eks. `/usr/src/app/upload=/immich` (flere med komma) |
 | `JOB_CONCURRENCY` | `2` | Antall jobber som kjører samtidig |
 | `MAX_UPLOAD_MB` | `20000` | Største fil ved opplasting |
@@ -99,18 +101,44 @@ Se «Logg inn med Skjold» og «Koble en server med kode» i [`skjold/sky/README
 
 ## Import fra Immich
 
-1. Lag en API-nøkkel i Immich (Kontoinnstillinger → API-nøkler) for brukeren du vil importere.
-2. `POST /api/admin/immich {url, api_key}` tester og lagrer den.
-3. `POST /api/admin/immich/import {mode, albums, people, favorites, tags, archived}` starter, `GET` viser fremdriften.
+Hele Immich-biblioteket kan importeres, til **alle brukerne**: hver Immich-bruker kobles til en Bilder-bruker og får sine
+egne bilder, album, favoritter, arkiv, personer med navn, ansikter og stikkord. Delte album i Immich blir delte album
+mellom de samme brukerne. Partnerdeling har ikke noe tilsvarende i Bilder ennå; den telles, men importeres ikke (del et
+album i stedet).
+
+1. **Kilden.** Under Administrasjon → Immich-import:
+   - **Immich sin database** (anbefalt for flere brukere): `postgres://…/immich`, eller `IMMICH_DB_URL`. Bare lesing.
+     Alle brukerne og alt innholdet leses uten API-nøkler.
+   - **API-et**: adresse og API-nøkkel (`POST /api/admin/immich {url, api_key}`). Er nøkkelen fra en Immich-admin, vises alle
+     brukerne, men Immich gir bare ut bildene til den som eier nøkkelen. Andre brukere trenger sin egen nøkkel
+     («Legg inn API-nøkkel» i tabellen).
+2. **Koblingstabellen** viser alle Immich-brukerne med antall bilder. Samme e-post som en Bilder-bruker foreslås
+   automatisk. Medlemmer i Skjold Cloud som ikke finnes her ennå, kan opprettes fra tabellen; de logger inn med
+   «Logg inn med Skjold» og får bildene sine. «Hopp over» tar ikke med brukeren.
+3. **Importer** starter alle de valgte på én gang. Fremdriften vises per bruker.
+
+Det samme kan gjøres per bruker under Administrasjon → Brukere: «Ny bruker» (og redigering) har «Skjold Cloud-konto» og
+«Immich-bruker». Velges en Immich-bruker, importeres bildene, albumene og personene dens inn i brukeren. Det bruker den
+samme koblingen som tabellen.
 
 - **`link`** (anbefalt når Immich kjører på samme maskin): monter Immichs bibliotek skrivebeskyttet, f.eks.
-  `- /mnt/immich/upload:/immich:ro`, og sett `IMMICH_PATH_MAP=/usr/src/app/upload=/immich` (eller `path_map` i
-  forespørselen). Originalene brukes der de er, og slettes aldri herfra. `copy_missing: true` laster ned filer som ikke finnes.
-- **`copy`**: originalene lastes ned fra Immich til `UPLOAD_DIR`.
+  `- /mnt/immich/upload:/immich:ro`, og eventuelle eksterne biblioteker som `/external`. Filene finnes av seg selv: stien fra
+  Immich prøves mot `/immich`, `/external` og `/bibliotek` (`IMMICH_ROOTS`), med og uten `library/` og `upload/`, også
+  `library/<bruker-uuid>/…`. Oversettelser som virker, huskes. `IMMICH_PATH_MAP=/usr/src/app/upload=/immich` (eller
+  `path_map`) kan settes selv. Originalene slettes aldri herfra. `copy_missing: true` laster ned filer som ikke finnes.
+- **`copy`**: originalene lastes ned fra Immich til `UPLOAD_DIR` (krever API-nøkkel for brukeren).
 
-Assets, album, personer med navn og fødselsdato, ansiktsbokser, favoritter, arkiv, stikkord og Live Photos tas med.
-Papirkurven og låste bilder hoppes over. Immich gir ikke ut ansiktsinnebyggingene, så de lages av ML-tjenesten etterpå;
-ansiktene beholder personen fra Immich. En ny import hopper over det som allerede er importert.
+Miniatyrene og forhåndsvisningene Immich allerede har laget (`thumbs/…-thumbnail.webp` og `-preview.jpeg`, også
+stillbildet av videoer) tas med, så bildene og videoene vises med en gang. Køen lager dem da ikke på nytt, men går rett
+videre til ansikter, ting, smart søk og omkoding av video.
+
+Papirkurven og låste bilder hoppes over. Videodelen av et Live Photo (også `encoded-video/…-MP.mp4` som Immich har hentet
+ut av bildet) importeres bare sammen med bildet. Immich gir ikke ut ansiktsinnebyggingene, så de lages av ML-tjenesten
+etterpå; ansiktene beholder personen fra Immich. En ny import lager ingen duplikater (`immich_id`), og nye bilder kommer med.
+
+**Filer som ikke finnes.** Er originalen borte (f.eks. etter at monteringen er endret), prøver jobben å finne den igjen og
+oppdaterer stien. Finnes den ikke, merkes bildet som offline med en grunn, og admin ser «N filer finnes ikke – sjekk
+monteringen av Immich-mappa» med eksempler og knappen «Søk etter filene igjen» (`POST /api/admin/offline/rescan`).
 
 ## Docker
 
