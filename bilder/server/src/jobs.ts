@@ -7,6 +7,7 @@ import { makeThumbs, probe, transcode, videoStill } from './media/images.js';
 import { assignFace, clusterPending, iou, reclusterAll, refreshCover } from './faces.js';
 import { normalize, toVector } from './ml.js';
 import { scanLibrary } from './library.js';
+import { markOffline, relocate } from './relocate.js';
 
 /**
  * Jobbkøen ligger i Postgres (tabellen `jobs`). Arbeiderne henter neste jobb med
@@ -14,14 +15,18 @@ import { scanLibrary } from './library.js';
  *
  * Flyten for en ny asset:  metadata → thumbnail (bilde) / video (video) → faces, objects, clip.
  * Miniatyrene går foran i køen (PRI_VISNING), så bildene og videoene får forhåndsvisning først. Omkodingen av
- * videoer er en egen jobb bakerst i køen (PRI_OMKODING), fordi den kan ta minutter per video.
+ * videoer er en egen jobb (PRI_OMKODING) som går side om side med ML-jobbene, ikke etter hele ML-køen: før lå den
+ * bakerst, og med et stort bibliotek ble HEVC-videoer fra iPhone aldri omkodet (svart video i nettleseren).
+ * Har Immich-importen allerede laget miniatyrene, lages de ikke på nytt.
+ * Finnes ikke originalfilen, prøves stioversettelsen på nytt (relocate.ts). Er den fortsatt borte, merkes asset-en
+ * offline med en grunn, og jobben regnes ikke som feilet.
  * En jobb som feiler prøves igjen senere (1, 4, 9 … minutter), høyst MAX_ATTEMPTS ganger.
  */
 export const JOB_TYPES = ['metadata', 'thumbnail', 'video', 'transcode', 'faces', 'objects', 'clip', 'face-cluster', 'library-scan'] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 const MAX_ATTEMPTS = 5;
 const PRI_VISNING = 5;
-const PRI_OMKODING = -5;
+const PRI_OMKODING = 0;
 
 /** Kolonnen i asset_job_status som sier at jobben er gjort. */
 const STATUS_COL: Partial<Record<JobType, string>> = {
@@ -53,6 +58,8 @@ interface AssetRow {
   height: number | null;
   duration_ms: number | null;
   live_photo_cid: string | null;
+  immich_path: string | null;
+  is_offline: boolean;
   lat: number | null;
   lon: number | null;
   source: string;
@@ -187,16 +194,18 @@ export class JobQueue {
       for (const l of libs) await this.enqueue('library-scan', null, { library_id: l.id }, 5);
       return libs.length;
     }
-    // Feilede jobber av denne typen prøves på nytt.
-    await sql.query(`DELETE FROM jobs WHERE type = $1 AND status = 'failed'`, [type]);
+    // Feilede jobber av denne typen slettes og legges i kø på nytt, både med «Mangler» og «Alle».
+    const failed = await sql.query<{ asset_id: string | null }>(`DELETE FROM jobs WHERE type = $1 AND status = 'failed' RETURNING asset_id`, [type]);
     const col = STATUS_COL[type]!;
     const typeFilter = type === 'video' || type === 'transcode' ? `AND a.type = 'video'` : '';
+    // Offline-assets tas med: jobben ser etter filen igjen (og merker den offline på nytt hvis den fortsatt er borte).
     const rows = await sql.query<{ id: string }>(
       `SELECT a.id FROM assets a LEFT JOIN asset_job_status s ON s.asset_id = a.id
-        WHERE NOT a.is_trashed AND NOT a.is_offline ${typeFilter} ${mode === 'missing' ? `AND s.${col} IS NULL` : ''}`,
+        WHERE NOT a.is_trashed ${typeFilter} ${mode === 'missing' ? `AND s.${col} IS NULL` : ''}`,
     );
-    await this.enqueueMany(type, rows.map((r) => r.id));
-    return rows.length;
+    const ids = [...new Set([...rows.map((r) => r.id), ...failed.map((r) => r.asset_id).filter((x): x is string => Boolean(x))])];
+    await this.enqueueMany(type, ids, type === 'thumbnail' || type === 'video' ? PRI_VISNING : type === 'transcode' ? PRI_OMKODING : 0);
+    return ids.length;
   }
 
   // ---------- selve jobbene ----------
@@ -225,8 +234,15 @@ export class JobQueue {
     const asset = await one<AssetRow>(sql, 'SELECT * FROM assets WHERE id = $1', [job.asset_id]);
     if (!asset) return; // slettet i mellomtiden
     if (!existsSync(asset.original_path)) {
-      await sql.query('UPDATE assets SET is_offline = true WHERE id = $1', [asset.id]);
-      throw new Error(`Finner ikke originalfilen ${asset.original_path}`);
+      const found = await relocate(this.ctx, asset);
+      if (!found) {
+        // Ikke en feil som hjelper å prøve igjen: filen er borte. Admin ser det under «Filer som ikke finnes».
+        await markOffline(this.ctx, asset);
+        return;
+      }
+      asset.original_path = found;
+    } else if (asset.is_offline) {
+      await sql.query('UPDATE assets SET is_offline = false, offline_reason = NULL WHERE id = $1', [asset.id]);
     }
     if (ML_JOBS.has(job.type) && !this.ctx.ml.enabled) return;
     switch (job.type) {
@@ -301,7 +317,27 @@ export class JobQueue {
         [a.owner_id, m.live_photo_cid],
       );
     }
+    // Miniatyrene fra Immich-importen er allerede på plass: gå rett videre til ML (og omkoding for video).
+    if (await this.hasThumbs(a.id, a.type)) {
+      if (this.ctx.ml.enabled) {
+        const st = await one<Record<string, unknown>>(sql, 'SELECT faces_at, objects_at, clip_at FROM asset_job_status WHERE asset_id = $1', [a.id]);
+        for (const type of ['faces', 'objects', 'clip'] as const) if (!st?.[`${type}_at`]) await this.enqueue(type, a.id);
+      }
+      if (a.type === 'video') {
+        await sql.query(`INSERT INTO asset_files (asset_id, kind, path) VALUES ($1, 'video_web', $2) ON CONFLICT (asset_id, kind) DO NOTHING`, [a.id, a.original_path]);
+        await this.markDone(a.id, 'video');
+        await this.enqueue('transcode', a.id, undefined, PRI_OMKODING);
+      }
+      return;
+    }
     await this.enqueue(a.type === 'video' ? 'video' : 'thumbnail', a.id, undefined, PRI_VISNING);
+  }
+
+  /** Finnes miniatyr og forhåndsvisning (og stillbilde for video) på disken? */
+  private async hasThumbs(id: string, type: 'image' | 'video'): Promise<boolean> {
+    const files = await this.ctx.sql.query<{ kind: string; path: string }>(`SELECT kind, path FROM asset_files WHERE asset_id = $1 AND kind IN ('thumb', 'preview', 'still')`, [id]);
+    const need = type === 'video' ? ['thumb', 'preview', 'still'] : ['thumb', 'preview'];
+    return need.every((k) => files.some((f) => f.kind === k && existsSync(f.path)));
   }
 
   private async thumbnail(a: AssetRow, sourceOverride?: string) {
@@ -326,7 +362,7 @@ export class JobQueue {
     const { sql, storage } = this.ctx;
     const p = await probe(a.original_path);
     const still = storage.stillPath(a.owner_id, a.id);
-    await videoStill(a.original_path, still, p.duration_ms);
+    await videoStill(a.original_path, still, p.duration_ms, p);
     await sql.query(
       `INSERT INTO asset_files (asset_id, kind, path) VALUES ($1, 'still', $2) ON CONFLICT (asset_id, kind) DO UPDATE SET path = EXCLUDED.path`,
       [a.id, still],

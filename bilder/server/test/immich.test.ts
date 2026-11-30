@@ -111,6 +111,12 @@ describe('Immich-import', () => {
     expect(r.json).toMatchObject({ ok: true, version: 'v2.3.1', assets: 5, user: { email: 'admin@immich.eksempel.no' } });
   });
 
+  it('API uten admin-nøkkel: koblingstabellen viser eieren av nøkkelen, med forslag etter e-post', async () => {
+    const r = (await t.api('GET', '/api/admin/immich/users')).json;
+    expect(r.source).toBe('api');
+    expect(r.users).toMatchObject([{ immich_id: 'u1', email: 'admin@immich.eksempel.no', asset_count: 5, readable: true, suggestion: null }]);
+  });
+
   it('link: bruker de samme originalfilene og tar med album, personer, ansikter, favoritter, arkiv og stikkord', async () => {
     const r = await t.api('POST', '/api/admin/immich/import', { mode: 'link', path_map: `/usr/src/app/upload=${join(t.dir, 'immich-upload')}` });
     expect(r.status).toBe(202);

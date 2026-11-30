@@ -4,6 +4,7 @@ import { one } from '../db.js';
 import {
   createSession, deleteSession, hashPassword, LoginLimiter, passwordProblem, publicUser, validEmail, verifyPassword, type UserRow,
 } from '../auth.js';
+import { immichOf, linkAndImport } from '../immich-links.js';
 import { HttpError, baseUrl, clearCookie, needUuid, requireAdmin, requireUser, sessionCookie } from '../http.js';
 import { discover, exchangeCode, oidcConfig, OidcError, startLogin, takeState, type OidcIdentity } from '../oidc.js';
 
@@ -220,28 +221,107 @@ export function authRoutes(f: FastifyInstance, app: App) {
               (SELECT COALESCE(sum(file_size), 0)::text FROM assets a WHERE a.owner_id = u.id) AS usage
          FROM users u ORDER BY u.created_at`,
     );
-    return rows.map((u) => ({ ...publicUser(u), asset_count: u.asset_count, usage_bytes: Number(u.usage) }));
+    const links = await sql.query<{ user_id: string; immich_id: string; email: string; name: string; last_import_at: Date | null }>(
+      'SELECT user_id, immich_id, email, name, last_import_at FROM immich_users WHERE user_id IS NOT NULL AND NOT skip',
+    );
+    return rows.map((u) => {
+      const im = links.find((l) => l.user_id === u.id);
+      return {
+        ...publicUser(u), asset_count: u.asset_count, usage_bytes: Number(u.usage),
+        immich: im ? { immich_id: im.immich_id, email: im.email, name: im.name, last_import_at: im.last_import_at } : null,
+      };
+    });
   });
 
+  /** Medlemmet i Skjold Cloud med denne sub-en (for «Ny bruker» og «Koble Skjold Cloud-konto»). */
+  async function cloudMember(sub: string) {
+    const m = (await app.cloud.members().catch((e) => {
+      throw new HttpError(502, `Fikk ikke hentet medlemmene fra Skjold Cloud: ${e instanceof Error ? e.message : String(e)}`);
+    })).find((x) => x.sub === sub);
+    if (!m) throw new HttpError(400, 'Fant ikke medlemmet i Skjold Cloud');
+    return m;
+  }
+
+  /** Koble Immich-brukeren og start importen av den (eller legg den i kø). */
+  async function immichFor(userId: string, immichId: string | null | undefined) {
+    if (immichId === undefined) return undefined;
+    if (immichId === null || immichId === '') {
+      await sql.query('UPDATE immich_users SET user_id = NULL WHERE user_id = $1', [userId]);
+      return null;
+    }
+    const other = await one<{ user_id: string }>(sql, 'SELECT user_id FROM immich_users WHERE immich_id = $1 AND user_id IS NOT NULL AND user_id <> $2', [immichId, userId]);
+    if (other) throw new HttpError(409, 'Immich-brukeren er allerede koblet til en annen bruker');
+    try {
+      await sql.query('UPDATE immich_users SET user_id = NULL WHERE user_id = $1 AND immich_id <> $2', [userId, immichId]);
+      return await linkAndImport(ctx, app.immich, immichId, userId);
+    } catch (e) {
+      throw new HttpError(400, e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  const withLinks = async (u: UserRow) => {
+    const im = await immichOf(ctx, u.id);
+    return { ...publicUser(u), skjold_sub: u.skjold_sub, immich: im ? { immich_id: im.immich_id, email: im.email, name: im.name, last_import_at: im.last_import_at } : null };
+  };
+
+  /**
+   * Ny bruker: {email, name, password?, role, skjold_sub?, immich_id?}. Med `skjold_sub` (et medlem i Skjold Cloud)
+   * hentes e-post, navn og bilde derfra, og brukeren logger inn med «Logg inn med Skjold». Med `immich_id` importeres
+   * bildene, albumene og personene til den Immich-brukeren inn i den nye brukeren (fremdrift: GET /api/admin/immich/import).
+   */
   f.post('/api/admin/users', async (req) => {
     requireAdmin(req);
-    const b = (req.body ?? {}) as { email?: string; name?: string; password?: string; role?: string };
-    if (!validEmail(b.email)) throw new HttpError(400, 'Skriv en gyldig e-postadresse');
+    const b = (req.body ?? {}) as { email?: string; name?: string; password?: string; role?: string; skjold_sub?: string; immich_id?: string };
+    const m = b.skjold_sub ? await cloudMember(String(b.skjold_sub)) : undefined;
+    if (m && (await one(sql, 'SELECT 1 FROM users WHERE skjold_sub = $1', [m.sub]))) throw new HttpError(409, 'Skjold-kontoen er allerede koblet til en bruker');
+    const email = (b.email ?? m?.email ?? '').trim();
+    if (!validEmail(email)) throw new HttpError(400, 'Skriv en gyldig e-postadresse');
     if (b.password !== undefined) {
       const pp = passwordProblem(b.password);
       if (pp) throw new HttpError(400, pp);
     }
-    const exists = await one(sql, 'SELECT 1 FROM users WHERE lower(email) = lower($1)', [b.email]);
+    const exists = await one(sql, 'SELECT 1 FROM users WHERE lower(email) = lower($1)', [email]);
     if (exists) throw new HttpError(409, 'Det finnes allerede en bruker med den e-postadressen');
-    const u = await one<UserRow>(sql, 'INSERT INTO users (email, name, role, password_hash) VALUES ($1, $2, $3, $4) RETURNING *', [
-      b.email!.trim(), (b.name ?? '').trim(), b.role === 'admin' ? 'admin' : 'user', b.password ? await hashPassword(b.password) : null,
+    if (b.immich_id && (await one(sql, 'SELECT 1 FROM immich_users WHERE immich_id = $1 AND user_id IS NOT NULL', [b.immich_id]))) {
+      throw new HttpError(409, 'Immich-brukeren er allerede koblet til en annen bruker');
+    }
+    const u = await one<UserRow>(sql, 'INSERT INTO users (email, name, role, password_hash, skjold_sub, avatar_url) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *', [
+      email, (b.name ?? m?.name ?? '').trim(), b.role === 'admin' ? 'admin' : 'user', b.password ? await hashPassword(b.password) : null, m?.sub ?? null, m?.picture ?? null,
     ]);
-    return publicUser(u!);
+    const immich_import = await immichFor(u!.id, b.immich_id);
+    return { ...(await withLinks(u!)), ...(immich_import ? { immich_import } : {}) };
   });
 
-  const patchUser = async (me: UserRow, id: string, b: { name?: string; role?: string; is_disabled?: boolean; password?: string; email?: string }) => {
+  /** Medlemmene i Skjold Cloud, med hvem som alt har en bruker her (for «Skjold Cloud-konto» i «Ny bruker»). */
+  f.get('/api/admin/cloud/members', async (req) => {
+    requireAdmin(req);
+    const members = await app.cloud.members().catch(() => null);
+    if (!members) return { paired: false, members: [] };
+    const users = await sql.query<{ id: string; email: string; skjold_sub: string | null }>('SELECT id, email, skjold_sub FROM users');
+    return {
+      paired: true,
+      members: members.map((m) => {
+        const u = users.find((x) => x.skjold_sub === m.sub) ?? users.find((x) => !x.skjold_sub && m.email && x.email.toLowerCase() === m.email.toLowerCase());
+        return { sub: m.sub, email: m.email ?? null, name: m.name ?? '', picture: m.picture ?? null, role: m.role, user_id: u?.id ?? null, linked: Boolean(u?.skjold_sub) };
+      }),
+    };
+  });
+
+  const patchUser = async (me: UserRow, id: string, b: { name?: string; role?: string; is_disabled?: boolean; password?: string; email?: string; skjold_sub?: string | null; immich_id?: string | null }) => {
     const u = await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [id]);
     if (!u) throw new HttpError(404, 'Brukeren finnes ikke');
+    // «Koble Skjold Cloud-konto» (null tar bort koblingen; brukeren må da ha passord for å logge inn).
+    if (b.skjold_sub === null) await sql.query('UPDATE users SET skjold_sub = NULL WHERE id = $1', [id]);
+    else if (typeof b.skjold_sub === 'string') {
+      const m = await cloudMember(b.skjold_sub);
+      if (await one(sql, 'SELECT 1 FROM users WHERE skjold_sub = $1 AND id <> $2', [m.sub, id])) throw new HttpError(409, 'Skjold-kontoen er allerede koblet til en annen bruker');
+      await sql.query(
+        `UPDATE users SET skjold_sub = $2, name = CASE WHEN name = '' THEN $3 ELSE name END,
+                avatar_url = CASE WHEN avatar_custom THEN avatar_url ELSE COALESCE($4, avatar_url) END WHERE id = $1`,
+        [id, m.sub, m.name ?? '', m.picture ?? null],
+      );
+    }
+    const immich_import = await immichFor(id, b.immich_id);
     if (id === me.id && (b.role === 'user' || b.is_disabled)) throw new HttpError(400, 'Du kan ikke ta fra deg selv administratortilgangen');
     if (typeof b.name === 'string') await sql.query('UPDATE users SET name = $2 WHERE id = $1', [id, b.name.trim()]);
     if (typeof b.email === 'string') {
@@ -258,7 +338,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
       if (pp) throw new HttpError(400, pp);
       await sql.query('UPDATE users SET password_hash = $2 WHERE id = $1', [id, await hashPassword(b.password)]);
     }
-    return publicUser((await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [id]))!);
+    return { ...(await withLinks((await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [id]))!)), ...(immich_import ? { immich_import } : {}) };
   };
 
   f.patch('/api/admin/users/:id', async (req) => patchUser(requireAdmin(req), needUuid((req.params as { id: string }).id), (req.body ?? {}) as any));

@@ -136,12 +136,22 @@ function rotationFor(o: number): number {
 
 export interface Probe {
   duration_ms: number | null;
+  /** Lengden på selve videosporet (kan være kortere enn filen). */
+  videoDurationMs: number | null;
+  /** HDR (HLG eller PQ), f.eks. fra iPhone. */
+  hdr: boolean;
   width: number | null;
   height: number | null;
   videoCodec: string | null;
   audioCodec: string | null;
   format: string | null;
 }
+
+/** «00:00:01.500000000» → sekunder (Matroska skriver varigheten slik). */
+const hms = (t: string) => {
+  const m = String(t).match(/^(\d+):(\d+):(\d+(?:\.\d+)?)$/);
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : NaN;
+};
 
 export async function probe(path: string): Promise<Probe> {
   const { stdout } = await run('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', path], { timeout: 60_000, maxBuffer: 10 * 1024 * 1024 });
@@ -153,8 +163,11 @@ export async function probe(path: string): Promise<Probe> {
   let height = v?.height ?? null;
   const rot = Math.abs(Number(v?.tags?.rotate ?? v?.side_data_list?.find((d: any) => d.rotation !== undefined)?.rotation ?? 0));
   if ((rot === 90 || rot === 270) && width && height) [width, height] = [height, width];
+  const vdur = Number(v?.duration ?? (v?.tags?.DURATION ? hms(v.tags.DURATION) : NaN));
   return {
     duration_ms: Number.isFinite(dur) ? Math.round(dur * 1000) : null,
+    videoDurationMs: Number.isFinite(vdur) ? Math.round(vdur * 1000) : null,
+    hdr: ['arib-std-b67', 'smpte2084'].includes(String(v?.color_transfer ?? '')),
     width,
     height,
     videoCodec: v?.codec_name ?? null,
@@ -163,11 +176,45 @@ export async function probe(path: string): Promise<Probe> {
   };
 }
 
-/** Stillbilde fra videoen (ett sekund inn, eller første bilde for korte klipp). */
-export async function videoStill(path: string, out: string, durationMs: number | null): Promise<void> {
+/**
+ * Stillbilde fra videoen: ett sekund inn (bare når videosporet er lengre enn to sekunder), ellers første bilde.
+ *
+ * Varigheten fra containeren kan være lengre enn videosporet (lyden varer lenger, eller et kort klipp fra iPhone).
+ * Da gir `-ss` forbi slutten av videosporet ingen bilder, og ffmpeg avslutter likevel med 0 uten å skrive filen. Det
+ * var én grunn til svarte videoer: stillbildet manglet, og miniatyren ble aldri laget. Nå sjekkes filen, og det
+ * prøves på nytt fra starten. HDR (HLG/PQ, 10 bit fra iPhone) tonemappes til vanlig SDR når ffmpeg har zscale, ellers
+ * gjøres det om til 8 bit, så bildet ikke blir mørkt eller grått.
+ */
+export async function videoStill(path: string, out: string, durationMs: number | null, p?: Pick<Probe, 'videoDurationMs' | 'hdr'>): Promise<void> {
   await mkdir(dirname(out), { recursive: true });
-  const at = durationMs && durationMs > 2000 ? '1' : '0';
-  await run('ffmpeg', ['-v', 'error', '-y', '-ss', at, '-i', path, '-frames:v', '1', '-q:v', '2', out], { timeout: 120_000 });
+  const dur = p?.videoDurationMs ?? durationMs;
+  const tries = dur && dur > 2000 ? ['1', '0'] : ['0'];
+  const filters = p?.hdr && (await hasZscale())
+    ? [`${TONEMAP},format=yuv420p`, 'format=yuv420p']
+    : ['format=yuv420p'];
+  let last: unknown = null;
+  for (const at of tries) {
+    for (const vf of filters) {
+      await rm(out, { force: true });
+      try {
+        await run('ffmpeg', ['-v', 'error', '-y', '-ss', at, '-i', path, '-map', '0:v:0', '-frames:v', '1', '-vf', vf, '-q:v', '2', out], { timeout: 120_000 });
+        if ((await stat(out).catch(() => null))?.size) return;
+      } catch (e) {
+        last = e;
+      }
+    }
+  }
+  throw new Error(`Fikk ikke et bilde ut av videoen${last instanceof Error ? `: ${last.message.split('\n').slice(-2).join(' ').trim()}` : ''}`);
+}
+
+const TONEMAP = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
+let zscale: Promise<boolean> | null = null;
+/** Har ffmpeg zscale (libzimg), som trengs for å tonemappe HDR? */
+export function hasZscale(): Promise<boolean> {
+  zscale ??= run('ffmpeg', ['-hide_banner', '-filters'], { timeout: 20_000, maxBuffer: 4 * 1024 * 1024 })
+    .then(({ stdout }) => /\szscale\s/.test(stdout))
+    .catch(() => false);
+  return zscale;
 }
 
 /**
@@ -178,15 +225,18 @@ export async function transcode(path: string, out: string, p: Probe): Promise<st
   const okVideo = p.videoCodec === 'h264';
   const okAudio = !p.audioCodec || p.audioCodec === 'aac';
   const okContainer = Boolean(p.format?.includes('mp4')) && ['.mp4', '.m4v'].includes(extname(path).toLowerCase());
-  if (okVideo && okAudio && okContainer && (p.height ?? 0) <= 2160) return null;
+  if (okVideo && okAudio && okContainer && !p.hdr && (p.height ?? 0) <= 2160) return null;
   await mkdir(dirname(out), { recursive: true });
+  const scale = "scale='if(gt(iw,ih),-2,min(1080,iw))':'if(gt(iw,ih),min(1080,ih),-2)'";
+  // HDR fra iPhone (HLG/PQ, 10 bit) tonemappes til SDR, ellers blir videoen grå og blek i nettleseren.
+  const vf = p.hdr && (await hasZscale()) ? `${TONEMAP},${scale}` : scale;
   await run(
     'ffmpeg',
     [
       '-v', 'error', '-y', '-i', path,
       '-map', '0:v:0', '-map', '0:a:0?',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
-      '-vf', "scale='if(gt(iw,ih),-2,min(1080,iw))':'if(gt(iw,ih),min(1080,ih),-2)'",
+      '-vf', vf,
       '-c:a', 'aac', '-b:a', '128k',
       '-movflags', '+faststart',
       out,

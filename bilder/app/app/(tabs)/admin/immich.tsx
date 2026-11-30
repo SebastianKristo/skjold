@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { api } from '../../../src/api';
+import {
+  currentChoice, immichSettings, immichTable, importAll, offlineStatus, rescanOffline, saveImmichDb, saveLinks, userProgress,
+  type ImmichTable, type ImmichUserRow, type LinkChoice, type OfflineStatus, type UserImportProgress,
+} from '../../../src/adminImmich';
+import { choose, prompt } from '../../../src/components/Dialog';
+import { OfflineBanner, UserProgressList } from '../../../src/components/ImmichAdmin';
+import { UserAvatar } from '../../../src/components/SkjoldRing';
 import { Icon } from '../../../src/components/Icon';
 import { Button, Card, Field, Header, Kicker, Page, Progress, T } from '../../../src/components/ui';
 import { count } from '../../../src/format';
@@ -35,18 +42,85 @@ export default function ImmichImport() {
   const [busy, setBusy] = useState(false);
   const [prog, setProg] = useState<ImmichProgress | null>(null);
 
-  const poll = () => api.immichProgress().then(setProg).catch(() => undefined);
-  useEffect(() => { void poll(); }, []);
-  useInterval(poll, prog?.status === 'running' ? 1500 : null);
+  const [table, setTable] = useState<ImmichTable | null>(null);
+  const [tableErr, setTableErr] = useState<string | null>(null);
+  const [choices, setChoices] = useState<Record<string, LinkChoice>>({});
+  const [keys, setKeys] = useState<Record<string, string>>({});
+  const [dbUrl, setDbUrl] = useState('');
+  const [users, setUsers] = useState<UserImportProgress[]>([]);
+  const [extra, setExtra] = useState<{ partners: number; sharedAlbums: number; notes: string[] } | null>(null);
+  const [offline, setOffline] = useState<OfflineStatus | null>(null);
+  const [rescanning, setRescanning] = useState(false);
+
+  const poll = async () => {
+    await api.immichProgress().then(setProg).catch(() => undefined);
+    await userProgress().then((r) => { setUsers(r.users); setExtra(r); }).catch(() => undefined);
+    await offlineStatus().then(setOffline).catch(() => undefined);
+  };
+  const loadTable = async () => {
+    try {
+      const t = await immichTable();
+      setTable(t);
+      setTableErr(null);
+      setChoices(Object.fromEntries(t.users.map((u) => [u.immichId, currentChoice(u)])));
+    } catch (e) { setTableErr((e as Error).message); }
+  };
+  useEffect(() => {
+    void poll();
+    void immichSettings().then((st) => { if (st.configured) void loadTable(); }).catch(() => undefined);
+  }, []);
+  useInterval(poll, prog?.status === 'running' || offline?.rescan.state === 'running' ? 1500 : null);
+
+  const saveDb = async () => {
+    setBusy(true);
+    try { const r = await saveImmichDb(dbUrl.trim()); toast(`Koblet til Immich sin database${r.users != null ? `: ${r.users} brukere` : ''}`); await loadTable(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+  };
+  const label = (u: ImmichUserRow, c: LinkChoice | undefined) => {
+    if (!c || c.kind === 'none') return 'Velg bruker';
+    if (c.kind === 'skip') return 'Hopp over';
+    if (c.kind === 'cloud') { const m = table?.cloudMembers.find((x) => x.sub === c.sub); return `Ny: ${m?.name || m?.email || 'fra Skjold Cloud'}`; }
+    const b = table?.bilderUsers.find((x) => x.id === c.userId);
+    return b ? b.name || b.email : 'Bruker';
+  };
+  const pick = async (u: ImmichUserRow) => {
+    if (!table) return;
+    const v = await choose(`Hvem skal bildene til ${u.name || u.email} høre til?`, [
+      ...table.bilderUsers.map((b) => ({ value: `user:${b.id}`, label: b.name || b.email, subtitle: b.email, icon: 'person' as const })),
+      ...table.cloudMembers.map((m) => ({ value: `cloud:${m.sub}`, label: `Ny bruker: ${m.name || m.email}`, subtitle: `Fra Skjold Cloud · logger inn med Skjold${m.email ? ` · ${m.email}` : ''}`, icon: 'cloud' as const })),
+      { value: 'skip', label: 'Hopp over', icon: 'close' as const, subtitle: 'Bildene til denne Immich-brukeren importeres ikke' },
+    ]);
+    if (!v) return;
+    const c: LinkChoice = v === 'skip' ? { kind: 'skip' } : v.startsWith('user:') ? { kind: 'user', userId: v.slice(5) } : { kind: 'cloud', sub: v.slice(6) };
+    setChoices((x) => ({ ...x, [u.immichId]: c }));
+  };
+  const askKey = async (u: ImmichUserRow) => {
+    const k = await prompt(`API-nøkkel for ${u.name || u.email}`, { text: 'Immich gir bare ut bildene til brukeren som eier nøkkelen. Lag en nøkkel i Immich innlogget som denne brukeren, eller koble til Immich sin database.', placeholder: 'API-nøkkel' });
+    if (k?.trim()) setKeys((x) => ({ ...x, [u.immichId]: k.trim() }));
+  };
+  const rescan = async () => {
+    setRescanning(true);
+    try { await rescanOffline(); await poll(); } catch (e) { toast((e as Error).message); } finally { setRescanning(false); }
+  };
 
   const check = async () => {
     setBusy(true);
     setTest(null);
-    try { setTest(await api.immichTest(url.trim(), key.trim())); } catch (e) { setTest({ ok: false, message: (e as Error).message }); } finally { setBusy(false); }
+    try { setTest(await api.immichTest(url.trim(), key.trim())); void loadTable(); } catch (e) { setTest({ ok: false, message: (e as Error).message }); } finally { setBusy(false); }
   };
+  const multi = Boolean(table?.users.length);
+  const chosen = table ? table.users.filter((u) => { const c = choices[u.immichId]; return c && (c.kind === 'user' || c.kind === 'cloud'); }).length : 0;
   const start = async () => {
     setBusy(true);
-    try { await api.immichImport(url.trim(), key.trim(), opts); toast('Importen er startet'); await poll(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+    try {
+      if (multi && table) {
+        // Lagre koblingene (lager nye brukere fra Skjold Cloud), og importer alle de valgte.
+        await saveLinks(table.users.map((u) => ({ immichId: u.immichId, choice: choices[u.immichId] ?? { kind: 'none' }, ...(keys[u.immichId] ? { apiKey: keys[u.immichId] } : {}) })));
+        await importAll(opts);
+        await loadTable();
+      } else await api.immichImport(url.trim(), key.trim(), opts);
+      toast('Importen er startet');
+      await poll();
+    } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
 
   const running = prog?.status === 'running';
@@ -63,6 +137,7 @@ export default function ImmichImport() {
     <View style={{ flex: 1 }}>
       <Header back title="Hent fra Immich" />
       <Page maxWidth={760}>
+        <OfflineBanner status={offline} onRescan={rescan} busy={rescanning} />
         {prog && prog.status !== 'idle' ? (
           <Card style={{ padding: 16, gap: 10, marginBottom: 18 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -79,6 +154,12 @@ export default function ImmichImport() {
               </View>
             ) : null}
             {prog.error ? <T size={13} color={colors.danger}>{prog.error}</T> : null}
+            {extra?.partners ? (
+              <T size={12.5} color={colors.dim}>
+                {extra.partners} partnerdelinger i Immich er ikke tatt med: Bilder har ikke partnerdeling ennå. Del et album med brukeren i stedet.
+              </T>
+            ) : null}
+            {extra?.notes.map((n) => <T key={n} size={12.5} color={colors.dim}>{n}</T>)}
             {ingenting && opts.mode === 'link' ? (
               <T size={13} color={colors.dim}>
                 Filene ble ikke funnet. Velg mappen Immich lagrer bildene i (den Immich har som /data, «UPLOAD_LOCATION») som
@@ -100,6 +181,42 @@ export default function ImmichImport() {
             ) : null}
           </View>
         </Card>
+
+        {users.length > 1 || (users.length === 1 && multi) ? <View style={{ marginTop: 18 }}><UserProgressList users={users} /></View> : null}
+
+        <Kicker style={s.kicker}>Immich sin database (valgfritt)</Kicker>
+        <Card style={{ padding: 16, gap: 12 }}>
+          <T size={12.5} color={colors.dim} style={{ lineHeight: 18 }}>
+            Med databasen leses alle Immich-brukerne og bildene deres uten API-nøkler. Bare lesing. Adressen finner du i Immich sin
+            docker-compose (DB_USERNAME, DB_PASSWORD, DB_DATABASE_NAME).
+          </T>
+          <Field label="Databaseadresse" icon="server" value={dbUrl} onChangeText={setDbUrl} placeholder="postgres://postgres:passord@192.168.1.20:5432/immich" autoCapitalize="none" autoCorrect={false} secureTextEntry />
+          <Button title="Koble til databasen" variant="secondary" small onPress={saveDb} disabled={!dbUrl.trim() || busy} style={{ alignSelf: 'flex-start' }} />
+        </Card>
+
+        {table || tableErr ? <Kicker style={s.kicker}>Brukerne i Immich</Kicker> : null}
+        {tableErr ? <T size={13} color={colors.danger}>{tableErr}</T> : null}
+        {table ? (
+          <Card>
+            {table.users.map((u, i) => {
+              const c = choices[u.immichId];
+              const needsKey = !u.readable && !keys[u.immichId];
+              return (
+                <View key={u.immichId} style={[s.userRow, i < table.users.length - 1 && s.line]}>
+                  <UserAvatar size={36} name={u.name} email={u.email} uri={u.avatarUrl} background={colors.card} />
+                  <View style={{ flex: 1, minWidth: 140 }}>
+                    <T size={15} numberOfLines={1}>{u.name || u.email}{u.isAdmin ? '  ·  admin' : ''}</T>
+                    <T size={12} color={colors.dim} numberOfLines={1}>
+                      {[u.email, u.assetCount != null ? `${count(u.assetCount)} bilder og videoer` : null, c?.kind === 'user' && u.suggestion?.reason === 'email' && !u.userId ? 'samme e-post' : null].filter(Boolean).join('  ·  ')}
+                    </T>
+                  </View>
+                  {needsKey ? <Button title="Legg inn API-nøkkel" small variant="ghost" onPress={() => askKey(u)} /> : null}
+                  <Button title={label(u, c)} small variant={c?.kind === 'user' || c?.kind === 'cloud' ? 'secondary' : 'ghost'} icon={c?.kind === 'skip' ? 'close' : 'person'} onPress={() => pick(u)} />
+                </View>
+              );
+            })}
+          </Card>
+        ) : null}
 
         <Kicker style={s.kicker}>Ta med</Kicker>
         <Card>
@@ -133,9 +250,16 @@ export default function ImmichImport() {
           ))}
         </View>
 
-        <Button title={running ? 'Importen går …' : 'Start importen'} icon="import" onPress={start} loading={busy && Boolean(test)} disabled={running || !url.trim() || !key.trim()} style={{ marginTop: 20, alignSelf: 'flex-start' }} />
+        <Button
+          title={running ? 'Importen går …' : multi ? `Importer ${chosen} ${chosen === 1 ? 'bruker' : 'brukere'}` : 'Start importen'}
+          icon="import" onPress={start} loading={busy && Boolean(test || multi)}
+          disabled={running || (multi ? chosen === 0 : !url.trim() || !key.trim())}
+          style={{ marginTop: 20, alignSelf: 'flex-start' }}
+        />
         <T size={12} color={colors.dim} style={{ marginTop: 10, lineHeight: 18 }}>
-          Ansikter fra Immich gjenbrukes. Mangler noe (f.eks. smart søk), lages det av Skjold Bilder etterpå. Du kan importere flere ganger; det som finnes, hoppes over.
+          Hver Immich-bruker får sine egne bilder, album, favoritter, arkiv, personer og stikkord. Delte album blir delte mellom de samme
+          brukerne. Miniatyrene fra Immich brukes, så bildene og videoene vises med en gang. Ansikter fra Immich gjenbrukes; mangler noe
+          (f.eks. smart søk), lages det etterpå. Du kan importere flere ganger: det som finnes, hoppes over, og nye bilder kommer med.
         </T>
       </Page>
     </View>
@@ -150,6 +274,7 @@ const s = StyleSheet.create({
   boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   mode: { flexDirection: 'row', gap: 14, padding: 16, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
   modeOn: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  userRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.lineStrong, marginTop: 2 },
   radioOn: { borderColor: colors.accent, borderWidth: 6 },
 });

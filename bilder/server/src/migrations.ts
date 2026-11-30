@@ -274,4 +274,24 @@ CREATE INDEX assets_viewed_idx ON assets (owner_id, viewed_at DESC) WHERE viewed
 CREATE INDEX assets_edited_idx ON assets (owner_id, edited_at DESC) WHERE edited_at IS NOT NULL;
 `,
   },
+  {
+    // Immich-import for alle brukerne: koblingen Immich-bruker → Bilder-bruker, Immich sin opprinnelige sti (så filen
+    // kan finnes igjen hvis monteringen endres) og hvorfor en fil er borte.
+    version: 4,
+    sql: `
+ALTER TABLE assets ADD COLUMN immich_path text;
+ALTER TABLE assets ADD COLUMN offline_reason text;
+CREATE INDEX assets_offline_idx ON assets (owner_id) WHERE is_offline;
+CREATE TABLE immich_users (
+  immich_id text PRIMARY KEY,
+  email text NOT NULL DEFAULT '',
+  name text NOT NULL DEFAULT '',
+  user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  skip boolean NOT NULL DEFAULT false,
+  api_key text,
+  last_import_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+`,
+  },
 ];
