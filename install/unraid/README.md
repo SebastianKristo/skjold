@@ -186,18 +186,22 @@ snapshot og hente ut filer i nettleseren. Skjold Backup på hytta henter fortsat
 
 Proxmox-serveren på hytta kan ta over Drive, Skriv, Notat, Bilder, Stack og Skjold Musikk hvis Unraid går ned. Hjemme trengs:
 
-1. **SSH fra Skjold Backup på hytta til Unraid** (som for jobbene): nøkkelen fra hytta i `/root/.ssh/authorized_keys`
-   (varig via `/boot/config/ssh/root/authorized_keys`). Hytta kjører `docker exec`, `docker stop/start` og `rsync`
-   over den.
+1. **SSH fra Skjold Backup på hytta til Unraid, bare lesing:** Skjold Backup på hytta → Innstillinger → Sikkerhet →
+   **Kopier til Unraid**, og lim linjen inn under **Users → root → SSH authorized keys** (i stedet for den gamle
+   nøkkelen). Linjen er låst til hyttas Tailscale-adresse, og hytta kan bare lese: mappene, og databasekopier fra
+   `skjold-*`-containerne. Den kan ikke stoppe containere, skrive eller slette. Se [backup/SIKKERHET.md](../../backup/SIKKERHET.md).
 2. **Vakten i Drive, Bilder og Stack** (anbefalt): i hver container, *Show more settings* → **Reserve: vakt**
-   `http://<hytta-ts-ip>:8090` og **Reserve: nøkkel** (Skjold Backup på hytta → Reserve → Kopier nøkkel). Da venter
+   `http://<hytta-ts-ip>:8091` og **Reserve: nøkkel** (Skjold Backup på hytta → Reserve → Kopier nøkkel). Da venter
    tjenesten ved oppstart mens hytta leder, i stedet for å starte tunnelen sin. Svarer ikke hytta, starter den etter 2 min.
 3. **Skjold Musikk i klyngen:** `skjold-musikk` → **Klynge-port** `4748`, **Klynge: dette stedet** `hjem`,
    **Klynge: alle stedene** og **Klynge: nøkkel** (se [Skjold Musikk i docs/reserve.md](../../docs/reserve.md#skjold-musikk)).
    Uten dette har Musikk ingen reserve, og hytta kan ikke ta over.
-4. **Autostart kan stå på.** Leder hytta når Unraid starter igjen, stopper Skjold Backup på hytta tjenestene her
-   (gjerdet), og Drive, Bilder og Stack venter på vakten. Trykk **Gi tilbake** på hytta når du er klar.
-5. Før tilbakeføring tas den gamle databasen hjemme vare på i `/mnt/user/appdata/skjold-reserve-sikring`.
+4. **Autostart kan stå på.** Leder hytta når Unraid starter igjen, venter Drive, Bilder og Stack på vakten. Hytta
+   stopper ingenting hjemme (den har bare lesetilgang).
+5. **Gi tilbake:** trykk **Gi tilbake** på hytta. Den viser en kommando med en engangskode
+   (`install/backup/skjold-hent-tilbake.sh`). Kjør den i terminalen på Unraid: den tar vare på det gamle først
+   (ZFS-snapshot og `/mnt/user/appdata/skjold-reserve-sikring/<tid>`), henter endringene fra hytta og starter
+   tjenestene.
 
 Malene har standardmappene (`appdata/skjold-drive`, `drive`, `bilder/skjold` …). Har du andre mapper, endre dem under
 Reserve → tjenesten → **Endre** på hytta. Mer: [Reserve på hytta](../../docs/reserve.md).

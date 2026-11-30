@@ -153,7 +153,7 @@ Anbefalt, for hånd:
 ### 4.4 Hytta: Tailscale og Proxmox
 
 - **Tailscale-ACL** ([acl.hujson](../install/tailscale/acl.hujson)): `tag:hytte-backup` → `tag:hjem` på 22, 4747, 4748.
-  `tag:hjem` → `tag:hytte-backup` bare 8090 (vakten for reserven) og 4747/4748 (Musikk-klyngen). Ikke SSH, ikke
+  `tag:hjem` → `tag:hytte-backup` bare 8091 (vakten for reserven; 8090 til vakten er flyttet) og 4747/4748 (Musikk-klyngen). Ikke SSH, ikke
   SMB, ikke Proxmox. Bruker du ikke reserven: ingenting.
 - **Proxmox-brannmur** (`proxmox.sh` → brannmur): Skjold Backup-LXC-en tar bare imot nettsiden (8090) og
   reservetjenestene fra hjemmenettet på hytta, og Tailscale (UDP 41641). Valgfritt: ingen vei til andre maskiner på
@@ -163,17 +163,14 @@ Anbefalt, for hånd:
 
 ### 4.5 Nøklene mellom hjem og hytte
 
-- **Hytta → Unraid (SSH)** gir root hjemme. Begrens nøkkelen i `/root/.ssh/authorized_keys` (og varig i
-  `/boot/config/ssh/root/authorized_keys`):
-
-  ```text
-  from="100.64.0.0/10",no-agent-forwarding,no-port-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAA… skjold-backup-hytta
-  ```
-
-  `from=` gjør at den bare virker over Tailscale. `no-pty` stopper et interaktivt skall (rsync og `docker exec`
-  uten `-t` virker). `sjekk-sikkerhet.sh` sier fra om nøkler uten `from=`.
-- **Bruker du ikke reserven**, gjør nøkkelen *bare lesing*: `command="rrsync -ro /mnt/user"` (krever `rrsync`
-  fra rsync-pakken). Med reserven trenger hytta `docker`, og da hjelper ikke `rrsync`.
+- **Hytta → Unraid (SSH)** har bare **lesetilgang**. Skjold Backup lager linjen selv (Innstillinger → Sikkerhet →
+  **Kopier til Unraid**, eller veiviseren): `restrict,no-pty,from="<hyttas Tailscale-IP-er>",command="…"` med et lite
+  skript som bare slipper gjennom lesing (liste, tar, sjekksum, `rsync --sender`, databasekopier fra
+  `skjold-*`-containere). Ikke `rm`, ikke `docker stop`, ikke skriving. Lim den inn under **Users → root → SSH
+  authorized keys** på Unraid (i stedet for den gamle nøkkelen). Hele oppsettet: [backup/SIKKERHET.md](../backup/SIKKERHET.md#1-bare-henting-og-bare-lesing-hjemme).
+  `sjekk-sikkerhet.sh` sier fra om nøkler uten `from=`.
+- **Reserven trenger ikke root hjemme lenger.** Databasekopiene går gjennom det faste skriptet, gjerdet erstattes av
+  vakten, og «Gi tilbake» gjøres av hjem (`install/backup/skjold-hent-tilbake.sh`, med en engangskode fra hytta).
 - **Egne nøkler per retning og formål.** Hytta har sin nøkkel til Unraid. Unraid har **ingen** nøkkel til hytta.
   Reservenøkkelen (vakten) og Skjold Cloud-nøkkelen er egne nøkler, og kan byttes hver for seg.
 - **Skjold Cloud-nøkkelen** (`SKJOLD_CLOUD_KEY`) står i alle containerne. Den kan koble nye servere til kontoen din.
@@ -194,6 +191,19 @@ Hele bildet (Skjold Backup gjør sin del, se [Skjold Backup](produkter/skjold-ba
 | **Lokal kopi hjemme** | Nattkopien til `LOKAL_BACKUP_DIR` og Skjold Backup hjemme | Rask gjenoppretting. **Ikke** ransomware: den er på samme maskin |
 | **Varsling** | Skjold Backup varsler når en jobb feiler. Følg med på uvanlig store endringer i en jobb | At noe er galt før de gode versjonene er utløpt |
 
+Slik er det gjort i Skjold Backup (detaljene, testene og hva som gjenstår: [backup/SIKKERHET.md](../backup/SIKKERHET.md)):
+
+- **Pull og lesetilgang:** hyttas nøkkel hjemme kan bare lese (tvungen kommando, `from=`, `restrict`).
+- **Uforanderlige versjoner:** skrevet én gang, skrivebeskyttet, og bare oppryddingen sletter, etter versjonslåsen
+  (standard 7 dager). Kortere lagring, kortere lås og å slå av vakten krever slette-PIN, passkey eller passord.
+- **Snapshots på verten:** `backup/install.sh` legger arkivet i et eget ZFS-datasett og setter opp sanoid på
+  Proxmox-verten (48 timer, 30 dager, 8 uker, 6 måneder). LXC-en har ikke `zfs` og kan ikke slette dem.
+- **Vakten:** ser en jobb ut som løsepengevirus (kjente endelser, løsepengebrev, stor andel endret, nye endelser,
+  tekstfiler som plutselig er tilfeldige bytes), lagres versjonen bare til side, forrige står urørt, du får varsel
+  (Unraid/ntfy), og jobben står til du har godkjent (med bekreftelse) eller forkastet.
+- **Kald kopi:** `skjold-kaldkopi` på verten kopierer arkivet hver søndag til en USB-disk merket `SKJOLD-KALD` (montert
+  bare mens den kopierer, slått av etterpå).
+
 **Test gjenoppretting** av en database og noen filer fra hytta minst to ganger i året.
 
 Filene i Skjold Drive er spesielt utsatt: Drive må kunne skrive alle filene, og versjonene ligger på samme disk.
@@ -212,9 +222,11 @@ Kjør den etter endringer, og gjerne månedlig fra User Scripts (`bash … --kor
 
 - **Oppdatereren kan fortsatt lage containere.** Proxyen ser ikke inn i forespørselen utover mappene: en angriper
   som tar over oppdatereren, kan lage en privilegert container. Oppdatereren er ikke på internett og har et lite API.
-- **Vakten på hytta deler port med nettsiden til Skjold Backup (8090).** Unraid må nå den for reserven, og når da
-  også innloggingssiden. Bedre: et eget vakt-API på egen port. Til da: sterkt passord / «Logg inn med Skjold».
-- **Hytta har root hjemme** via SSH (reserven trenger `docker`). Begrenset med `from=` og `no-pty`, ikke mer.
+- **Vakten på hytta:** har nå en egen port, **8091** (bare vakten, «Gi tilbake» og Skjold Musikk). Pek
+  `SKJOLD_RESERVE_VAKT` i Drive, Bilder og Stack på `:8091`, og fjern 8090 fra ACL-en for `tag:hjem` når det er gjort.
+  Rutene finnes fortsatt på 8090 så lenge eldre oppsett trenger dem. Se [backup/SIKKERHET.md](../backup/SIKKERHET.md).
+- **Hytta kan lese alt under `/mnt/user` hjemme** (og databasene i `skjold-*`-containerne). Det er jobben dens, men
+  den som tar over hytta, kan lese det samme. Ikke skrive eller slette.
 - **Drive-filene og bildene** kan krypteres av den som tar over Drive eller Bilder. Bare backupen hjelper.
 - **Bot Fight Mode** kan stoppe egne skript og enheter, og kan ikke unntas på Free (`herd.sh --uten-botkamp`).
 - **Images med `:latest`** fra registre vi ikke eier (Postgres, Navidrome, Lyrion, socket-proxy). Lås til versjon
@@ -233,8 +245,10 @@ Kjør den etter endringer, og gjerne månedlig fra User Scripts (`bash … --kor
 5. **Unraid:** `sjekk-sikkerhet.sh`, og fiks det som står med ✗.
 6. **Tailscale:** ACL-ene og taggene. Test en backupjobb fra hytta og at Unraid **ikke** når hytta på 22.
 7. **Hytta:** `proxmox.sh` → brannmur. Test nettsiden til Skjold Backup fra hytta-nettet.
-8. **SSH-nøkkelen** fra hytta: `from=` og `no-pty` i `authorized_keys`.
-9. **Backup:** uforanderlige snapshots og den frakoblede disken på hytta. Test en gjenoppretting.
+8. **SSH-nøkkelen** fra hytta: bytt den ut med linjen fra Skjold Backup (Innstillinger → Sikkerhet → Kopier til
+   Unraid). «Test tilkobling» skal vise «bare lesing».
+9. **Backup:** kjør `backup/install.sh` på Proxmox-verten igjen (ZFS-datasett, sanoid, kald kopi), sett slette-PIN, og
+   sett inn en USB-disk merket `SKJOLD-KALD`. Test en gjenoppretting.
 10. **Ruteren:** VLAN, ingen portvideresending, SMB-delingene.
 
 ## 9. Rulle tilbake

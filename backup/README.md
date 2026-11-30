@@ -19,8 +19,10 @@ uten å pakke ut arkivet.
 - Oppbevaring 7/30/90/365 dager, opprydding frigjør blokker ingen snapshot bruker
 - Verifisering med sjekksummer, varsler via Unraid
 - Ingen avhengigheter: Node 22.15+ (zstd i zlib), ssh, tar, rsync, tailscale (valgfritt)
+- **Sikker mot løsepengevirus:** hytta henter og har bare lesetilgang hjemme, versjonene kan ikke endres eller slettes
+  før låsen, snapshots på Proxmox-verten, vakten stopper jobber som ser krypterte ut. Se [SIKKERHET.md](SIKKERHET.md)
 - **Lokal kilde** («Denne serveren»): i Docker kan jobber og speil lese en montert mappe direkte, uten SSH
-- **Speil:** vanlige filkopier (rsync over SSH) av en mappe til dette stedet, f.eks. musikkbiblioteket, så filene kan brukes direkte (Navidrome). Hvert 5. min til daglig, med eller uten speiling av slettinger, og «Send tilbake» for filer som er nye her
+- **Speil:** vanlige filkopier (rsync over SSH) av en mappe til dette stedet, f.eks. musikkbiblioteket, så filene kan brukes direkte (Navidrome). Hvert 5. min til daglig, med eller uten speiling av slettinger, og «Send tilbake» for filer som er nye her (bare med full tilgang hjemme; med lesetilgang henter hjem selv)
 - **Skjold Musikk:** viser hvem som leder reserve-serverne, og sender musikk lastet ned her tilbake hjem når hjemmeserveren tar over igjen (se `docs/reserve-servere.md` i skjold-klang)
 - **Skjold-tjenester:** med Skjold Cloud finner Backup de andre tjenestene på samme konto selv, og foreslår backup av dem (se under)
 
@@ -107,21 +109,19 @@ API (innlogget): `GET /api/tjenester[?oppdater]` → `{cloud, tjenester, forslag
 
 ## Oppsettsveiviseren
 
-Ved første start (etter passord eller «Logg inn med Skjold») kommer en veiviser. Den kan åpnes igjen under
-**Innstillinger → Oppsett**. Installasjoner som allerede har jobber, får den ikke av seg selv.
+Ved første start (etter passord eller «Logg inn med Skjold») kommer en veiviser med fem steg. Den kan åpnes igjen under
+**Innstillinger → Oppsett**. Installasjoner som allerede har jobber, får den ikke av seg selv. Navnet tas fra Tailscale,
+og rollen ut fra om det finnes en lokal kilde.
 
-1. **Navn og rolle:** navnet på backupstedet (f.eks. «Hjemme» eller «Hytta») og om det skal ta backup av denne serveren, hente
-   fra andre maskiner eller begge deler.
-2. **Skjold Cloud:** lim inn koblingsnøkkelen eller koble med kode. Viser Skjold-adressen når den er klar.
-3. **Tailscale:** om klienten finnes, om socketen fra verten er montert (Docker) eller `tailscaled` kjører (LXC), om maskinen er
-   logget inn, tailnet og IP. I LXC kan Backup kjøre `tailscale up` og vise innloggingslenken, eller ta imot en auth-nøkkel.
-   I Docker forklarer den Tailscale-pluginen og feltet `/var/run/tailscale`. Når den er koblet, velger du maskinene her.
-4. **Maskiner:** SSH-nøkkelen med «Kopier», én ferdig kommando som legger den i `authorized_keys`, og «Test tilkobling»
-   (ssh + tar) med grønn eller rød status og forklaring av vanlige feil. Maskiner uten Tailscale legges til med vertsnavn eller
-   IP. En annen Skjold Backup legges til som maskin; flere backupsteder som synker kommer i neste versjon.
-5. **Første jobber:** først **Skjold-tjenester** (funnet via Skjold Cloud, alle forslag merket, «Sett opp»), så forslag ut fra det som finnes i `/kilde` (`appdata/skjold*`, musikk-, bilde- og Drive-sharen), daglig etter
-   03:15 og hvor lenge versjonene beholdes. Lag jobbene med ett trykk.
-6. **Varsler og ferdig:** varsler via Unraid (og e-post, hvis det er satt opp i Unraid) og en oppsummering.
+1. **Skjold Cloud:** lim inn koblingsnøkkelen eller koble med kode (hoppes over når `SKJOLD_CLOUD_KEY` alt har koblet).
+2. **Tailscale:** status (klient, socket/`tailscaled`, innlogget, tailnet og IP). I LXC: «Koble til Tailscale» gir
+   innloggingslenken, eller lim inn en auth-nøkkel. Velg maskinene du vil hente fra.
+3. **Hva tas backup av:** Skjold-tjenestene (via Skjold Cloud) og mappene i `/kilde`, alt krysset av. For maskiner:
+   **Kopier til Unraid** gir linjen til `authorized_keys` som bare gir lesetilgang ([SIKKERHET.md](SIKKERHET.md)),
+   og «Test» viser om nøkkelen virker og om den er låst til lesing.
+4. **Lagring:** hvor arkivet ligger og ledig plass, snapshots på verten, tidspunkt, hvor lenge versjonene beholdes,
+   versjonslåsen og slette-PIN.
+5. **Ferdig:** oppsummering og varsler (Unraid og ntfy). «Ferdig» lager jobbene som er krysset av.
 
 ## Installere
 
@@ -152,34 +152,49 @@ Imaget `ghcr.io/sebastiankristo/skjold/backup:latest` bygges fra denne mappa (`D
   `DEST_ROOT/gjenopprettet/<jobb>/…`).
 - **Unraid-varsler** sendes med `notify`-skriptet over SSH til valgt node. Finnes det ikke, skrives varselet i loggen.
 
-### Proxmox-LXC (på hytta)
+### Proxmox (på hytta): én kommando
 
-På Proxmox-verten (CT 103 = backup-containeren med `/mnt/unraid` montert):
-
-```bash
-CTID=103 bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/backup/install.sh)"
-```
-
-Åpne `http://<CT-IP>:8090`, velg passord og følg oppsettsveiviseren.
-
-Med Skjold Cloud: `CLOUDFLARED=1` installerer cloudflared (fast versjon, sjekket med SHA-256), og `SKJOLD_CLOUD_KEY=skk_…`
-lagrer nøkkelen i `/opt/backup-gui/data/cloud.env` (lest av systemd med `EnvironmentFile`):
+På Proxmox-verten (Datacenter → verten → Shell):
 
 ```bash
-CTID=103 SKJOLD_CLOUD_KEY=skk_… bash -c "$(curl -fsSL …/install.sh)"
+SKJOLD_CLOUD_KEY=skk_… bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/backup/install.sh)"
 ```
 
-Uten disse kjører Skjold Backup som før, uten Skjold-adresse. Selvoppdateringen (`update-backup-gui`) endrer ikke tjenesten.
+Den spør ikke om noe. Den finner LXC-en med Skjold Backup (eller lager en: Debian 12, uprivilegert, `/dev/net/tun`),
+legger arkivet i et eget ZFS-datasett (`<pool>/skjold-backup` → `/mnt/unraid`), installerer Node 22, Skjold Backup fra
+en kjent commit, cloudflared og Tailscale, kobler til Skjold Cloud, setter opp snapshots på verten (sanoid) og en
+ukentlig kald kopi til USB, og skriver ✓ eller ✗ per steg (med hva du gjør ved ✗). Til slutt står adressen til
+veiviseren. Uten `SKJOLD_CLOUD_KEY` er det adressen på hjemmenettet. Kjør den igjen for å oppdatere: ingenting går tapt.
+
+Valgfritt: `CTID=103` (bruk denne LXC-en), `TS_AUTHKEY=tskey-auth-…` (Tailscale uten nettleser), `DATASETT=…`,
+`BEHOLD_SNAP="hourly=48 daily=30 weekly=8 monthly=6"`, `BRIDGE=`, `LAGRING=`. Loggen: `/var/log/skjold-backup-install.log`.
+
+**Oppdatering:** knappen under Innstillinger, eller `update-backup-gui` i LXC-en. Begge kjører `oppdater.js`: finner
+siste commit (GitHub-API, commit-feed eller git når API-et er sperret), henter fra den, starter på nytt og sjekker at
+den nye versjonen svarer. Ellers rulles den tilbake (`update-backup-gui --tilbake` gjør det for hånd).
+
+**Porter:** 8090 er nettsiden. 8091 er bare vakten, «Gi tilbake» og Skjold Musikk, for maskinene hjemme (`VAKT_PORT`).
 
 ## Lagring
 
-`DEST_ROOT/.hytte-store/blocks/xx/<sha256>`: komprimerte blokker. `snaps/<jobb>/<id>.json.zst`: manifester.
+`DEST_ROOT/.hytte-store/blocks/xx/<sha256>`: komprimerte blokker (små filer pakket sammen i felles blokker).
+`snaps/<jobb>/<id>.json.zst` og `.meta.json`: manifester, skrevet én gang og skrivebeskyttet. `<id>.vent.*`: versjoner
+vakten har stoppet. Sikkerheten: [SIKKERHET.md](SIKKERHET.md).
+
+## Ytelse
+
+Jobbmotoren (`jobb.js`): uendrede filer (samme størrelse og mtime) leses ikke. Små filer (under 64 KiB) pakkes i felles
+blokker, komprimeringen går i flere tråder, data som ikke lar seg komprimere får raskeste zstd-nivå, og filhashen
+regnes én gang. ssh bruker `aes128-gcm`/`chacha20`, komprimering bare over internett (DERP eller uten Tailscale), rsync
+`-W` på hjemmenettet og `-z` over internett, aldri `--inplace`. Mål selv: `node tests/ytelse.js`.
 
 ## Tester
 
 ```bash
 node --test tests/*.test.js   # lokal kilde (backup, gjenoppretting, speil), Skjold Cloud (falsk Cloud: 200/401/503, kode,
-                              # «Logg inn med Skjold», QR med Skjold-kontoen, passord) og oppsettsveiviseren
+                              # «Logg inn med Skjold», QR med Skjold-kontoen, passord), oppsettsveiviseren, lesetilgangen
+                              # (falsk ssh som kjører command= slik sshd gjør), vakten, låsen, bekreftelsen og oppdateringen
+node tests/ytelse.js           # måling av jobbmotoren (20 000 små filer, store filer, endringer)
 python3 tests/layout.py        # skjermbilder på flere bredder (krever Playwright og en kjørende Skjold Backup)
 ```
 
