@@ -37,7 +37,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     if (!u) throw new HttpError(409, 'Serveren er allerede satt opp');
     const token = await createSession(sql, u.id, 'oppsett');
     reply.header('set-cookie', sessionCookie(token, secure(req)));
-    return { token, user: publicUser(u) };
+    return { token, user: publicUser(u, false) };
   });
 
   // ---------- e-post og passord ----------
@@ -51,7 +51,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     limiter.reset(req.ip);
     const token = await createSession(sql, u.id, b.device);
     reply.header('set-cookie', sessionCookie(token, secure(req)));
-    return { token, user: publicUser(u) };
+    return { token, user: publicUser(u, false) };
   });
 
   f.post('/api/auth/logout', async (req, reply) => {
@@ -64,18 +64,33 @@ export function authRoutes(f: FastifyInstance, app: App) {
 
   f.patch('/api/me', async (req) => {
     const u = requireUser(req);
-    const b = (req.body ?? {}) as { name?: string; password?: string; current_password?: string };
+    const b = (req.body ?? {}) as { name?: string; password?: string; current_password?: string; avatar_url?: string | null };
     if (typeof b.name === 'string') await sql.query('UPDATE users SET name = $2 WHERE id = $1', [u.id, b.name.trim().slice(0, 100)]);
+    // Eget profilbilde: da overskriver ikke Skjold det. null går tilbake til bildet fra Skjold (ved neste innlogging eller synk).
+    if (b.avatar_url === null) await sql.query('UPDATE users SET avatar_url = NULL, avatar_custom = false WHERE id = $1', [u.id]);
+    else if (typeof b.avatar_url === 'string') {
+      if (!/^https?:\/\//i.test(b.avatar_url) || b.avatar_url.length > 1000) throw new HttpError(400, 'Profilbildet må være en http- eller https-adresse');
+      await sql.query('UPDATE users SET avatar_url = $2, avatar_custom = true WHERE id = $1', [u.id, b.avatar_url]);
+    }
     if (b.password !== undefined) {
       const pp = passwordProblem(b.password);
       if (pp) throw new HttpError(400, pp);
       if (u.password_hash && !(await verifyPassword(u.password_hash, String(b.current_password ?? '')))) throw new HttpError(403, 'Feil nåværende passord');
       await sql.query('UPDATE users SET password_hash = $2 WHERE id = $1', [u.id, await hashPassword(b.password)]);
     }
-    return publicUser((await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [u.id]))!);
+    return publicUser((await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [u.id]))!, Boolean(u.session_skjold));
   });
 
   // ---------- Logg inn med Skjold ----------
+  /** Navn og profilbilde fra Skjold. Bildet bare hvis brukeren ikke har satt et eget. */
+  const syncProfile = (userId: string, id: OidcIdentity) =>
+    sql.query(
+      `UPDATE users SET name = COALESCE(NULLIF($2, ''), name),
+              avatar_url = CASE WHEN avatar_custom THEN avatar_url ELSE COALESCE($3, avatar_url) END
+        WHERE id = $1`,
+      [userId, id.name ?? '', id.picture ?? null],
+    );
+
   /** Finn brukeren til en Skjold-identitet: etter sub, så etter e-post. Lag ny bare hvis det er slått på. */
   async function userFor(id: OidcIdentity): Promise<UserRow> {
     let u = await one<UserRow>(sql, 'SELECT * FROM users WHERE skjold_sub = $1', [id.sub]);
@@ -92,10 +107,22 @@ export function authRoutes(f: FastifyInstance, app: App) {
         id.email ?? `${id.sub}@skjold`, id.name ?? '', id.picture ?? null, count === 0 ? 'admin' : 'user', id.sub,
       ]))!;
     } else {
-      await sql.query('UPDATE users SET name = COALESCE(NULLIF(name, \'\'), $2), avatar_url = COALESCE($3, avatar_url) WHERE id = $1', [u.id, id.name ?? '', id.picture ?? null]);
+      await syncProfile(u.id, id);
     }
     if (u.is_disabled) throw new HttpError(403, 'Brukeren er sperret');
-    return u;
+    return (await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [u.id]))!;
+  }
+
+  /** «Koble til Skjold-konto»: lagre skjold_sub på en innlogget (lokal) bruker. */
+  async function linkUser(userId: string, id: OidcIdentity): Promise<UserRow> {
+    const other = await one<UserRow>(sql, 'SELECT * FROM users WHERE skjold_sub = $1 AND id <> $2', [id.sub, userId]);
+    if (other) throw new HttpError(409, 'Denne Skjold-kontoen er allerede koblet til en annen bruker her.');
+    const u = await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [userId]);
+    if (!u || u.is_disabled) throw new HttpError(403, 'Brukeren finnes ikke eller er sperret');
+    if (u.skjold_sub && u.skjold_sub !== id.sub) throw new HttpError(409, 'Brukeren er allerede koblet til en annen Skjold-konto.');
+    await sql.query('UPDATE users SET skjold_sub = $2 WHERE id = $1', [userId, id.sub]);
+    await syncProfile(userId, id);
+    return (await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [userId]))!;
   }
 
   f.get('/api/auth/skjold/config', async () => {
@@ -119,6 +146,19 @@ export function authRoutes(f: FastifyInstance, app: App) {
     return reply.redirect(url, 302);
   });
 
+  /** Web: «Koble til Skjold-konto». Gir adressen siden skal gå til. Callbacken kobler kontoen. */
+  f.post('/api/auth/skjold/link', async (req) => {
+    const u = requireUser(req);
+    const b = (req.body ?? {}) as { return_to?: string };
+    const returnTo = typeof b.return_to === 'string' && b.return_to.startsWith('/') && !b.return_to.startsWith('//') ? b.return_to : '/innstillinger';
+    try {
+      return { url: await startLogin(ctx, `${baseUrl(req, ctx.config.publicUrl)}/api/auth/skjold/callback`, returnTo, u.id) };
+    } catch (e) {
+      if (e instanceof OidcError) throw new HttpError(400, e.message);
+      throw e;
+    }
+  });
+
   f.get('/api/auth/skjold/callback', async (req, reply) => {
     const q = req.query as { code?: string; state?: string; error?: string; error_description?: string };
     const fail = (msg: string, status = 400) =>
@@ -132,8 +172,8 @@ export function authRoutes(f: FastifyInstance, app: App) {
     if (!st) return fail('Innloggingen er utløpt eller allerede brukt. Prøv igjen.');
     try {
       const id = await exchangeCode(ctx, q.code, st.code_verifier, st.redirect_uri, st.nonce);
-      const u = await userFor(id);
-      const token = await createSession(sql, u.id, 'web (Skjold)');
+      const u = st.link_user_id ? await linkUser(st.link_user_id, id) : await userFor(id);
+      const token = await createSession(sql, u.id, 'web (Skjold)', true);
       reply.header('set-cookie', sessionCookie(token, secure(req)));
       return reply.redirect(st.return_to ?? '/', 302);
     } catch (e) {
@@ -150,7 +190,22 @@ export function authRoutes(f: FastifyInstance, app: App) {
     try {
       const id = await exchangeCode(ctx, b.code, b.code_verifier, b.redirect_uri, null);
       const u = await userFor(id);
-      return { token: await createSession(sql, u.id, b.device ?? 'app (Skjold)'), user: publicUser(u) };
+      return { token: await createSession(sql, u.id, b.device ?? 'app (Skjold)', true), user: publicUser(u, true) };
+    } catch (e) {
+      if (e instanceof OidcError) throw new HttpError(401, e.message);
+      throw e;
+    }
+  });
+
+  /** Appen: «Koble til Skjold-konto» for den innloggede brukeren. Gir en ny Skjold-økt. */
+  f.post('/api/auth/skjold/app/link', async (req) => {
+    const me = requireUser(req);
+    const b = (req.body ?? {}) as { code?: string; code_verifier?: string; redirect_uri?: string; device?: string };
+    if (!b.code || !b.code_verifier || !b.redirect_uri) throw new HttpError(400, 'code, code_verifier og redirect_uri trengs');
+    try {
+      const id = await exchangeCode(ctx, b.code, b.code_verifier, b.redirect_uri, null);
+      const u = await linkUser(me.id, id);
+      return { token: await createSession(sql, u.id, b.device ?? 'app (Skjold)', true), user: publicUser(u, true) };
     } catch (e) {
       if (e instanceof OidcError) throw new HttpError(401, e.message);
       throw e;

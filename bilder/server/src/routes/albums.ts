@@ -82,7 +82,7 @@ export function albumRoutes(f: FastifyInstance, app: App) {
       [id],
     );
     const members = await sql.query(
-      `SELECT u.id AS user_id, u.name, u.email, u.avatar_url, m.role FROM album_members m JOIN users u ON u.id = m.user_id WHERE m.album_id = $1 ORDER BY u.name`,
+      `SELECT u.id AS user_id, u.name, u.email, u.avatar_url, (u.skjold_sub IS NOT NULL) AS skjold, m.role FROM album_members m JOIN users u ON u.id = m.user_id WHERE m.album_id = $1 ORDER BY u.name`,
       [id],
     );
     return { ...summary, role, members, assets: assets.map(serializeAsset) };
@@ -168,6 +168,6 @@ export function albumRoutes(f: FastifyInstance, app: App) {
   /** Brukerne på serveren (for å velge hvem et album deles med). */
   f.get('/api/users', async (req) => {
     requireUser(req);
-    return sql.query('SELECT id, name, email, avatar_url FROM users WHERE NOT is_disabled ORDER BY name, email');
+    return sql.query('SELECT id, name, email, avatar_url, (skjold_sub IS NOT NULL) AS skjold FROM users WHERE NOT is_disabled ORDER BY name, email');
   });
 }

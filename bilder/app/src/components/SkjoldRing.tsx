@@ -7,7 +7,9 @@ import { colors } from '../theme';
 import { T } from './ui';
 
 /**
- * Skjold-ringen rundt alle profilbilder: fem buer med klokka fra toppen, i fargene fra vifta i merket.
+ * Skjold-ringen: fem buer med klokka fra toppen, i fargene fra vifta i merket.
+ * Den vises bare for brukere med Skjold-konto (se `ring` på UserAvatar). Brukeren selv får den bare
+ * når økten er startet med «Logg inn med Skjold» (feltet `ring` i /api/me). Andre får et vanlig rundt bilde.
  * Hver bue har 72° plass, med 7° åpning, og den første er sentrert øverst.
  * Ytterst ringen, så en stripe luft i bakgrunnsfargen, så bildet i midten.
  * Én komponent for web, iOS og Android (react-native-svg).
@@ -69,34 +71,43 @@ export function SkjoldRing({ size, children, background = colors.bg, style }: { 
   );
 }
 
-/** En brukers profilbilde med ring. Uten bilde vises forbokstaven. */
-export function UserAvatar({ size, name, email, uri, background }: { size: number; name?: string | null; email?: string | null; uri?: string | null; background?: string }) {
-  const { inner } = ringMetrics(size);
-  const letter = (name || email || '?').trim().slice(0, 1).toUpperCase();
+/** Et rundt profilbilde uten ring, like stort som en ring av samme størrelse. */
+function Plain({ size, children }: { size: number; children?: ReactNode }) {
   return (
-    <SkjoldRing size={size} background={background}>
-      {uri ? (
-        <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" accessibilityIgnoresInvertColors />
-      ) : (
-        <View style={{ width: '100%', height: '100%', backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-          <T size={Math.max(10, Math.round(inner * 0.44))} weight="semibold" color={colors.bgDeep}>{letter}</T>
-        </View>
-      )}
-    </SkjoldRing>
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: colors.card3, alignItems: 'center', justifyContent: 'center' }}>
+      {children}
+    </View>
   );
 }
 
-/** Den innloggede brukeren. */
-export function MeAvatar({ size, background }: { size: number; background?: string }) {
-  const u = api.user;
-  return <UserAvatar size={size} name={u?.name} email={u?.email} uri={u?.avatarUrl} background={background} />;
+/**
+ * En brukers profilbilde. Uten bilde vises forbokstaven.
+ * `ring`: vis Skjold-ringen. Bare for brukere med Skjold-konto, se regelen øverst.
+ */
+export function UserAvatar({ size, name, email, uri, background, ring = false }: { size: number; name?: string | null; email?: string | null; uri?: string | null; background?: string; ring?: boolean }) {
+  const inner = ring ? ringMetrics(size).inner : size;
+  const letter = (name || email || '?').trim().slice(0, 1).toUpperCase();
+  const content = uri ? (
+    <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" accessibilityIgnoresInvertColors />
+  ) : (
+    <View style={{ width: '100%', height: '100%', backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+      <T size={Math.max(10, Math.round(inner * 0.44))} weight="semibold" color={colors.bgDeep}>{letter}</T>
+    </View>
+  );
+  return ring ? <SkjoldRing size={size} background={background}>{content}</SkjoldRing> : <Plain size={size}>{content}</Plain>;
 }
 
-/** Ansiktet til en person med ring. */
-export function FaceAvatar({ personId, size, background }: { personId: string; size: number; background?: string }) {
+/** Den innloggede brukeren. Ringen bare i en Skjold-økt (`ring` fra /api/me). */
+export function MeAvatar({ size, background }: { size: number; background?: string }) {
+  const u = api.user;
+  return <UserAvatar size={size} name={u?.name} email={u?.email} uri={u?.avatarUrl} background={background} ring={Boolean(u?.ring)} />;
+}
+
+/** Ansiktet til en person. Personer er ikke Skjold-kontoer, så de får ikke ringen. */
+export function FaceAvatar({ personId, size }: { personId: string; size: number; background?: string }) {
   return (
-    <SkjoldRing size={size} background={background}>
+    <Plain size={size}>
       <Image source={api.source(api.personThumbUrl(personId))} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={120} />
-    </SkjoldRing>
+    </Plain>
   );
 }

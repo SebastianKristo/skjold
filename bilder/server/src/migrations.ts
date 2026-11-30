@@ -253,4 +253,14 @@ CREATE INDEX jobs_pick_idx ON jobs (status, priority, run_after, id);
 CREATE UNIQUE INDEX jobs_once_idx ON jobs (type, asset_id) WHERE status IN ('pending', 'running');
 `,
   },
+  {
+    // Universell Skjold-bruker: om økten er startet med «Logg inn med Skjold» (for ringen),
+    // om brukeren har satt et eget profilbilde, og «Koble til Skjold-konto» på en lokal konto.
+    version: 2,
+    sql: `
+ALTER TABLE sessions ADD COLUMN skjold boolean NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN avatar_custom boolean NOT NULL DEFAULT false;
+ALTER TABLE oidc_states ADD COLUMN link_user_id uuid REFERENCES users(id) ON DELETE CASCADE;
+`,
+  },
 ];

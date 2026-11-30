@@ -13,6 +13,9 @@ import { api, normalizeUrl } from './api';
 // POST /api/auth/skjold/app {code, code_verifier, redirect_uri} → {token, user}.
 // Web: siden går til /api/auth/skjold/login?return_to=/ og serveren setter økten som informasjonskapsel.
 
+/** Adressen Skjold sender appen tilbake til (iOS og Android). Skjold Cloud godtar app-adresser som denne. */
+export const APP_REDIRECT_URI = 'skjoldbilder://auth';
+
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
 function base64url(bytes: Uint8Array): string {
@@ -32,18 +35,14 @@ export async function pkcePair() {
   return { verifier, challenge: base64url(new Uint8Array(digest)) };
 }
 
-export async function loginWithSkjold(serverUrl: string): Promise<'ok' | 'cancelled'> {
-  const base = normalizeUrl(serverUrl);
-  if (Platform.OS === 'web') {
-    // Serveren godtar bare en sti her (ikke en hel adresse), så web-appen må komme fra samme server.
-    window.location.href = `${base}/api/auth/skjold/login?return_to=${encodeURIComponent('/')}`;
-    return 'ok';
-  }
+/** Innloggingen hos Skjold i systemets nettleserark (iOS og Android). Gir koden og code_verifier. */
+async function authorizeInApp(base: string): Promise<{ code: string; verifier: string; redirectUri: string } | null> {
   const cfg = await api.skjoldConfig(base);
   if (!cfg.enabled || !cfg.clientId || !cfg.authorizationEndpoint) throw new Error('«Logg inn med Skjold» er ikke slått på på serveren. Koble serveren til Skjold Cloud først.');
   const { verifier, challenge } = await pkcePair();
   const state = base64url(Crypto.getRandomBytes(16));
-  const returnTo = cfg.appRedirectUri || Linking.createURL('auth');
+  // Alltid skjoldbilder://auth, også i utviklingsbygg (Linking.createURL ville gitt exp://…, som Skjold ikke kjenner).
+  const returnTo = APP_REDIRECT_URI;
   const params: Record<string, string> = {
     response_type: 'code', client_id: cfg.clientId, redirect_uri: returnTo, scope: cfg.scope || 'openid profile email',
     state, code_challenge: challenge, code_challenge_method: 'S256',
@@ -51,12 +50,36 @@ export async function loginWithSkjold(serverUrl: string): Promise<'ok' | 'cancel
   const qs = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   const url = `${cfg.authorizationEndpoint}${cfg.authorizationEndpoint.includes('?') ? '&' : '?'}${qs}`;
   const res = await WebBrowser.openAuthSessionAsync(url, returnTo);
-  if (res.type !== 'success') return 'cancelled';
+  if (res.type !== 'success') return null;
   const q = Linking.parse(res.url).queryParams ?? {};
   if (q.error) throw new Error(String(q.error_description ?? q.error));
   if (String(q.state ?? '') !== state) throw new Error('Innloggingen ble avbrutt (feil state). Prøv igjen.');
   const code = String(q.code ?? '');
   if (!code) throw new Error('Fikk ingen kode fra Skjold-ID.');
-  await api.skjoldExchange(base, code, verifier, returnTo);
+  return { code, verifier, redirectUri: returnTo };
+}
+
+export async function loginWithSkjold(serverUrl: string): Promise<'ok' | 'cancelled'> {
+  const base = normalizeUrl(serverUrl);
+  if (Platform.OS === 'web') {
+    // Serveren godtar bare en sti her (ikke en hel adresse), så web-appen må komme fra samme server.
+    window.location.href = `${base}/api/auth/skjold/login?return_to=${encodeURIComponent('/')}`;
+    return 'ok';
+  }
+  const r = await authorizeInApp(base);
+  if (!r) return 'cancelled';
+  await api.skjoldExchange(base, r.code, r.verifier, r.redirectUri);
+  return 'ok';
+}
+
+/** «Koble til Skjold-konto»: legg Skjold til på den innloggede (lokale) kontoen. */
+export async function linkSkjoldAccount(): Promise<'ok' | 'cancelled'> {
+  if (Platform.OS === 'web') {
+    window.location.href = await api.skjoldLinkUrl('/innstillinger');
+    return 'ok';
+  }
+  const r = await authorizeInApp(api.serverUrl);
+  if (!r) return 'cancelled';
+  await api.skjoldLinkExchange(r.code, r.verifier, r.redirectUri);
   return 'ok';
 }

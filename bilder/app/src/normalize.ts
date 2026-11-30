@@ -43,6 +43,9 @@ export function user(r: Raw): User {
     role: pick(r, 'role') === 'admin' || pick(r, 'is_admin') === true ? 'admin' : 'user',
     avatarUrl: str(pick(r, 'avatar_url')),
     skjold: pick(r, 'skjold') === true || Boolean(pick(r, 'skjold_sub')),
+    skjoldSession: pick(r, 'skjold_session') === true,
+    // Eldre servere sender ikke «ring». Da vises den ikke.
+    ring: pick(r, 'ring') === true,
   };
 }
 
@@ -138,6 +141,7 @@ export function albumDetail(r: Raw): AlbumDetail {
     name: str(pick(m, 'name')),
     email: str(pick(m, 'email')),
     avatarUrl: str(pick(m, 'avatar_url')),
+    skjold: pick(m, 'skjold') === true,
     role: String(pick(m, 'role') ?? 'viewer'),
   }));
   return { ...album(r), assets: assets(pick(r, 'assets') ?? []), members };

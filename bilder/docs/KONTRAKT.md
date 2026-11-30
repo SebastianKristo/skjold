@@ -27,7 +27,8 @@ Modeller (lastes ned første gang til `/cache` i ML-containeren, lisenser må ti
 
 ## Datamodell (Postgres)
 
-- `users` (id, email, name, avatar_url, role 'admin'|'user', password_hash null, skjold_sub null, created_at)
+- `users` (id, email, name, avatar_url, avatar_custom, role 'admin'|'user', password_hash null, skjold_sub null, created_at)
+  `sessions.skjold` er true når økten er startet med «Logg inn med Skjold».
 - `assets` (id uuid, owner_id, type 'image'|'video', original_path, checksum sha1, file_size, width, height, duration_ms,
   taken_at, timezone, lat, lon, city, country, camera_make, camera_model, lens, iso, aperture, shutter, focal_length,
   orientation, is_favorite, is_archived, is_trashed, trashed_at, live_photo_video_id, source 'library'|'upload'|'immich',
@@ -48,8 +49,14 @@ Modeller (lastes ned første gang til `/cache` i ML-containeren, lisenser må ti
 Innlogging og konto
 - `POST /api/auth/login {email, password}` → `{token, user}`; `POST /api/auth/logout`
 - `GET /api/auth/skjold/login` → redirect til Skjold-ID (OIDC, PKCE S256); `GET /api/auth/skjold/callback` → setter økt.
-  Appene: `POST /api/auth/skjold/app {code, code_verifier, redirect_uri}` → `{token, user}`
-- `GET /api/me`; `GET/PATCH /api/admin/users` (admin)
+  Appene: `POST /api/auth/skjold/app {code, code_verifier, redirect_uri}` → `{token, user}`. Appene bruker
+  redirect_uri `skjoldbilder://auth`.
+- «Koble til Skjold-konto» (innlogget lokal bruker): web `POST /api/auth/skjold/link {return_to}` → `{url}` (callbacken
+  kobler kontoen), appene `POST /api/auth/skjold/app/link {code, code_verifier, redirect_uri}` → `{token, user}`.
+- `GET /api/me` → brukeren med `skjold` (har Skjold-konto), `skjold_session` (økten er startet med Skjold) og `ring`
+  (vis Skjold-ringen: for brukeren selv bare i en Skjold-økt; i brukerlister når brukeren har Skjold-konto). Navn og
+  profilbilde følger Skjold ved innlogging og synk, unntatt bildet når brukeren har satt et eget
+  (`PATCH /api/me {avatar_url}`; `null` går tilbake til bildet fra Skjold); `GET/PATCH /api/admin/users` (admin)
 - Førstegangsoppsett: `GET /api/setup` → `{needsAdmin}`; `POST /api/setup {email, name, password}`
 - Skjold Cloud-kobling (kode/QR, se `skjold/sky/README.md`): `POST /api/admin/cloud/pair` starter (kind `skjold-bilder`),
   `GET /api/admin/cloud/pair` status; brukere synkes fra `/api/cloud/servers/<id>/members`.

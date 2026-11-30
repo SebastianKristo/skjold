@@ -5,6 +5,7 @@ import type { Ctx } from './context.js';
 import { deleteSetting, getSetting, setSetting } from './context.js';
 import { one } from './db.js';
 import type { UserRow } from './auth.js';
+import { absolutePicture } from './oidc.js';
 
 /**
  * Kobling til Skjold Cloud. To måter:
@@ -514,6 +515,7 @@ export class Cloud {
   /**
    * Henter medlemmene av serveren i Skjold Cloud og oppdaterer brukerne her. Nye medlemmer får en
    * bruker (uten passord; de logger inn med Skjold). Fjernede medlemmer sperres, men slettes ikke.
+   * Navn og profilbilde følger Skjold, unntatt bildet når brukeren har satt et eget (avatar_custom).
    */
   async syncMembers(): Promise<{ created: number; updated: number; disabled: number }> {
     const s = await this.load();
@@ -532,14 +534,14 @@ export class Cloud {
       if (!m?.sub) continue;
       subs.push(m.sub);
       const role = m.role === 'owner' || m.role === 'admin' ? 'admin' : 'user';
-      const picture = m.picture ? (m.picture.startsWith('http') ? m.picture : `${base}${m.picture}`) : null;
+      const picture = absolutePicture(m.picture, base) ?? null;
       const bySub = await one<UserRow>(this.ctx.sql, 'SELECT * FROM users WHERE skjold_sub = $1', [m.sub]);
       const byEmail = !bySub && m.email ? await one<UserRow>(this.ctx.sql, 'SELECT * FROM users WHERE lower(email) = lower($1) AND skjold_sub IS NULL', [m.email]) : undefined;
       const u = bySub ?? byEmail;
       if (u) {
         await this.ctx.sql.query(
           `UPDATE users SET skjold_sub = $2, name = COALESCE(NULLIF($3, ''), name), email = COALESCE(NULLIF($4, ''), email),
-                  avatar_url = COALESCE($5, avatar_url), role = CASE WHEN role = 'admin' THEN 'admin' ELSE $6 END, is_disabled = false
+                  avatar_url = CASE WHEN avatar_custom THEN avatar_url ELSE COALESCE($5, avatar_url) END, role = CASE WHEN role = 'admin' THEN 'admin' ELSE $6 END, is_disabled = false
             WHERE id = $1`,
           [u.id, m.sub, m.name ?? '', m.email ?? '', picture, role],
         );

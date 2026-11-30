@@ -3,6 +3,7 @@ import { api } from '../../../src/api';
 import { choose } from '../../../src/components/Dialog';
 import { Card, ErrorView, Header, Loading, Page, Row, T } from '../../../src/components/ui';
 import { useQuery } from '../../../src/hooks';
+import { UserAvatar } from '../../../src/components/SkjoldRing';
 import { toast } from '../../../src/store';
 import { colors } from '../../../src/theme';
 
@@ -27,7 +28,7 @@ export default function Users() {
             {(q.data ?? []).map((u, i) => (
               <Row
                 key={u.id}
-                icon={u.role === 'admin' ? 'server' : 'person'}
+                left={<UserAvatar size={34} name={u.name} email={u.email} uri={u.avatarUrl} ring={u.skjold} background={colors.card} />}
                 title={u.name || u.email}
                 subtitle={[u.email, u.skjold ? 'Skjold-konto' : 'passord'].join('  ·  ')}
                 onPress={() => edit(u.id, u.name || u.email)}

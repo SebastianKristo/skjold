@@ -125,10 +125,10 @@ export function Field({ label, icon, style, ...rest }: TextInputProps & { label?
   );
 }
 
-export function Row({ icon, title, subtitle, right, onPress, danger, last }: { icon?: IconName; title: string; subtitle?: string; right?: ReactNode; onPress?: () => void; danger?: boolean; last?: boolean }) {
+export function Row({ icon, left, title, subtitle, right, onPress, danger, last }: { icon?: IconName; left?: ReactNode; title: string; subtitle?: string; right?: ReactNode; onPress?: () => void; danger?: boolean; last?: boolean }) {
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} style={(st) => [s.row, !last && s.rowLine, (st as { hovered?: boolean }).hovered && onPress && { backgroundColor: colors.card2 }, st.pressed && onPress && { backgroundColor: colors.card3 }]}>
-      {icon ? <View style={s.rowIcon}><Icon name={icon} size={19} color={danger ? colors.danger : colors.accent} /></View> : null}
+      {left ?? (icon ? <View style={s.rowIcon}><Icon name={icon} size={19} color={danger ? colors.danger : colors.accent} /></View> : null)}
       <View style={{ flex: 1, minWidth: 0 }}>
         <T size={15} weight="medium" color={danger ? colors.danger : colors.text} numberOfLines={1}>{title}</T>
         {subtitle ? <T size={12.5} color={colors.dim} numberOfLines={2} style={{ marginTop: 2 }}>{subtitle}</T> : null}

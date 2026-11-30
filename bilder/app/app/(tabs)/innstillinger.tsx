@@ -9,13 +9,23 @@ import { useApiVersion, useQuery } from '../../src/hooks';
 import { colors } from '../../src/theme';
 import { Button } from '../../src/components/ui';
 import { MeAvatar } from '../../src/components/SkjoldRing';
+import { linkSkjoldAccount } from '../../src/skjoldLogin';
+import { toast } from '../../src/store';
 
 /** Innstillinger: kontoen, serveren, rutenettet, backup og om appen. */
 export default function Settings() {
   useApiVersion();
   const level = useGridLevel();
   const health = useQuery(() => api.health(api.serverUrl), []);
+  const skjoldCfg = useQuery(() => api.skjoldConfig(api.serverUrl), []);
   const u = api.user;
+  const linkSkjold = async () => {
+    try {
+      if ((await linkSkjoldAccount()) === 'ok' && api.user?.skjold) toast('Skjold-kontoen er koblet til.');
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
   const logout = async () => {
     if (await confirm('Logge ut?', 'Backup fra denne enheten stopper til du logger inn igjen.', { ok: 'Logg ut', danger: true })) await api.logout();
   };
@@ -33,6 +43,9 @@ export default function Settings() {
             </View>
           </View>
           <Row icon="person" title={u?.name || 'Ukjent'} subtitle={[u?.email, u?.role === 'admin' ? 'administrator' : null, u?.skjold ? 'Skjold-konto' : null].filter(Boolean).join('  ·  ')} />
+          {!u?.skjold && skjoldCfg.data?.enabled ? (
+            <Row icon="link" title="Koble til Skjold-konto" subtitle="Logg inn med Skjold neste gang, med samme navn og profilbilde som i de andre Skjold-tjenestene." onPress={linkSkjold} />
+          ) : null}
           <Row icon="server" title="Server" subtitle={`${api.serverUrl.replace(/^https?:\/\//, '')}${health.data?.version ? `  ·  v${health.data.version}` : ''}`} />
           <Row icon="logout" title="Logg ut" danger onPress={logout} last />
         </Card>

@@ -9,7 +9,12 @@ export interface User {
   name: string;
   role: Role;
   avatarUrl?: string | null;
+  /** Brukeren har Skjold-konto. */
   skjold?: boolean;
+  /** Denne økten er startet med «Logg inn med Skjold». */
+  skjoldSession?: boolean;
+  /** Vis Skjold-ringen rundt profilbildet (fra serveren). */
+  ring?: boolean;
 }
 
 export type AssetType = 'image' | 'video';
@@ -90,6 +95,7 @@ export interface AlbumMember {
   name?: string | null;
   email?: string | null;
   avatarUrl?: string | null;
+  skjold?: boolean;
   role: string;
 }
 

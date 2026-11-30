@@ -53,13 +53,13 @@ export default function AlbumScreen() {
     />
   );
 
-  // Medlemmene av et delt album, med Skjold-ringen.
+  // Medlemmene av et delt album. Brukere med Skjold-konto får ringen.
   const members = a?.members.length ? (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingBottom: 12, flexWrap: 'wrap' }}>
       {a.ownerName ? <T size={12} color={colors.dim}>Delt av {a.ownerName}  ·</T> : null}
       {a.members.map((m) => (
         <View key={m.userId} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel={`${m.name || m.email}${m.role === 'editor' ? ', kan legge til' : ''}`}>
-          <UserAvatar size={30} name={m.name} email={m.email} uri={m.avatarUrl} />
+          <UserAvatar size={30} name={m.name} email={m.email} uri={m.avatarUrl} ring={m.skjold} />
           <T size={12.5} color={colors.text}>{m.name || m.email}</T>
         </View>
       ))}

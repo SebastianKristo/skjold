@@ -12,7 +12,7 @@ async function fakeSkjold() {
   const other = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey;
   const jwk = { ...(publicKey.export({ format: 'jwk' }) as Record<string, string>), kid: 'k1', alg: 'ES256', use: 'sig' };
   const codes = new Map<string, { sub: string; email: string; name: string; nonce?: string; challenge: string; client: string; redirect: string }>();
-  const state = { approved: false, members: [] as Record<string, string>[], badKey: false, polls: 0 };
+  const state = { approved: false, members: [] as Record<string, string>[], badKey: false, polls: 0, picture: 1 };
   let url = '';
   const f: FastifyInstance = Fastify();
   f.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_r, body, done) => done(null, Object.fromEntries(new URLSearchParams(String(body)))));
@@ -52,7 +52,7 @@ async function fakeSkjold() {
   });
   f.get('/oauth/userinfo', async (req) => {
     const sub = String(req.headers.authorization).replace('Bearer at-', '');
-    return { sub, name: sub === 'sub-admin' ? 'Admin Skjold' : 'Ny Person', picture: `/oauth/bilde/${sub}?v=1`, email_verified: true };
+    return { sub, name: sub === 'sub-admin' ? 'Admin Skjold' : 'Ny Person', picture: `/oauth/bilde/${sub}?v=${state.picture}`, email_verified: true };
   });
 
   f.post('/api/cloud/pair/start', async (req) => {
@@ -130,7 +130,14 @@ describe('Logg inn med Skjold (OIDC)', () => {
     const cookie = String(cb.headers['set-cookie']);
     expect(cookie).toContain('Secure');
     const me = await t.f.inject({ method: 'GET', url: '/api/me', headers: { cookie: cookie.split(';')[0] } });
-    expect(me.json()).toMatchObject({ email: 'admin@eksempel.no', skjold: true, role: 'admin' });
+    // Navn og bilde kommer fra Skjold (bildet som hel adresse hos utstederen). Økten er en Skjold-økt, så ringen vises.
+    expect(me.json()).toMatchObject({
+      email: 'admin@eksempel.no', skjold: true, skjold_session: true, ring: true, role: 'admin',
+      name: 'Admin Skjold', avatar_url: `${sk.url}/oauth/bilde/sub-admin?v=1`,
+    });
+    // Samme bruker med passord: ikke en Skjold-økt, så ingen ring.
+    const pw = await t.api('GET', '/api/me');
+    expect(pw.json).toMatchObject({ skjold: true, skjold_session: false, ring: false });
     // Samme state kan ikke brukes to ganger.
     const again = await t.f.inject({ method: 'GET', url: `/api/auth/skjold/callback?code=${a.code}&state=${a.state}` });
     expect(again.statusCode).toBe(400);
@@ -165,8 +172,63 @@ describe('Logg inn med Skjold (OIDC)', () => {
     const c2 = sk.appCode({ sub: 'sub-admin', email: 'admin@eksempel.no' }, 'klient', 'skjoldbilder://auth');
     const r = await t.api('POST', '/api/auth/skjold/app', { code: c2.code, code_verifier: c2.verifier, redirect_uri: 'skjoldbilder://auth' }, '');
     expect(r.status).toBe(200);
-    expect(r.json.user.email).toBe('admin@eksempel.no');
-    expect((await t.api('GET', '/api/me', undefined, r.json.token)).status).toBe(200);
+    expect(r.json.user).toMatchObject({ email: 'admin@eksempel.no', skjold_session: true, ring: true });
+    const me = await t.api('GET', '/api/me', undefined, r.json.token);
+    expect(me.json).toMatchObject({ skjold_session: true, ring: true });
+  });
+
+  it('navn og bilde oppdateres ved innlogging, men et eget bilde beholdes', async () => {
+    sk.state.picture = 2;
+    const c = sk.appCode({ sub: 'sub-admin', email: 'admin@eksempel.no' }, 'klient', 'skjoldbilder://auth');
+    const r = await t.api('POST', '/api/auth/skjold/app', { code: c.code, code_verifier: c.verifier, redirect_uri: 'skjoldbilder://auth' }, '');
+    expect(r.json.user.avatar_url).toBe(`${sk.url}/oauth/bilde/sub-admin?v=2`);
+    await t.api('PATCH', '/api/me', { avatar_url: 'https://bilder.eksempel.no/mitt-bilde.jpg' });
+    sk.state.picture = 3;
+    const c2 = sk.appCode({ sub: 'sub-admin', email: 'admin@eksempel.no' }, 'klient', 'skjoldbilder://auth');
+    const r2 = await t.api('POST', '/api/auth/skjold/app', { code: c2.code, code_verifier: c2.verifier, redirect_uri: 'skjoldbilder://auth' }, '');
+    expect(r2.json.user.avatar_url).toBe('https://bilder.eksempel.no/mitt-bilde.jpg');
+    // Tilbake til bildet fra Skjold.
+    await t.api('PATCH', '/api/me', { avatar_url: null });
+    const c3 = sk.appCode({ sub: 'sub-admin', email: 'admin@eksempel.no' }, 'klient', 'skjoldbilder://auth');
+    const r3 = await t.api('POST', '/api/auth/skjold/app', { code: c3.code, code_verifier: c3.verifier, redirect_uri: 'skjoldbilder://auth' }, '');
+    expect(r3.json.user.avatar_url).toBe(`${sk.url}/oauth/bilde/sub-admin?v=3`);
+    sk.state.picture = 1;
+  });
+
+  it('lokal konto: «Koble til Skjold-konto» på web lagrer skjold_sub og gir en Skjold-økt', async () => {
+    await t.api('POST', '/api/admin/users', { email: 'lokal@eksempel.no', name: 'Lokal', password: 'lokalt-passord' });
+    const login = await t.api('POST', '/api/auth/login', { email: 'lokal@eksempel.no', password: 'lokalt-passord' }, '');
+    expect(login.json.user).toMatchObject({ skjold: false, skjold_session: false, ring: false });
+    const tok = login.json.token;
+    expect((await t.api('POST', '/api/auth/skjold/link', {}, '')).status).toBe(401);
+    const start = await t.api('POST', '/api/auth/skjold/link', { return_to: '/innstillinger' }, tok);
+    expect(start.status).toBe(200);
+    // Skjold-kontoen har en annen e-post enn den lokale kontoen.
+    const a = sk.authorize(start.json.url, { sub: 'sub-lokal', email: 'lokal-skjold@eksempel.no' });
+    const cb = await t.f.inject({ method: 'GET', url: `/api/auth/skjold/callback?code=${a.code}&state=${a.state}` });
+    expect(cb.statusCode).toBe(302);
+    expect(cb.headers.location).toBe('/innstillinger');
+    const cookie = String(cb.headers['set-cookie']).split(';')[0];
+    const me = (await t.f.inject({ method: 'GET', url: '/api/me', headers: { cookie } })).json();
+    expect(me).toMatchObject({ email: 'lokal@eksempel.no', skjold: true, skjold_session: true, ring: true, has_password: true });
+    // Den gamle passordøkten er fortsatt uten ring.
+    expect((await t.api('GET', '/api/me', undefined, tok)).json).toMatchObject({ skjold: true, ring: false });
+    // Nå kan brukeren logge inn med Skjold.
+    const s2 = await t.f.inject({ method: 'GET', url: '/api/auth/skjold/login' });
+    const a2 = sk.authorize(String(s2.headers.location), { sub: 'sub-lokal', email: 'lokal-skjold@eksempel.no' });
+    expect((await t.f.inject({ method: 'GET', url: `/api/auth/skjold/callback?code=${a2.code}&state=${a2.state}` })).statusCode).toBe(302);
+  });
+
+  it('appen: «Koble til Skjold-konto», og en Skjold-konto kan ikke kobles til to brukere', async () => {
+    await t.api('POST', '/api/admin/users', { email: 'app@eksempel.no', name: 'App', password: 'app-passord-1' });
+    const tok = (await t.api('POST', '/api/auth/login', { email: 'app@eksempel.no', password: 'app-passord-1' }, '')).json.token;
+    const taken = sk.appCode({ sub: 'sub-lokal', email: 'x@eksempel.no' }, 'klient', 'skjoldbilder://auth');
+    const dup = await t.api('POST', '/api/auth/skjold/app/link', { code: taken.code, code_verifier: taken.verifier, redirect_uri: 'skjoldbilder://auth' }, tok);
+    expect(dup.status).toBe(409);
+    const c = sk.appCode({ sub: 'sub-app', email: 'app-skjold@eksempel.no' }, 'klient', 'skjoldbilder://auth');
+    const r = await t.api('POST', '/api/auth/skjold/app/link', { code: c.code, code_verifier: c.verifier, redirect_uri: 'skjoldbilder://auth' }, tok);
+    expect(r.status).toBe(200);
+    expect(r.json.user).toMatchObject({ email: 'app@eksempel.no', skjold: true, skjold_session: true, ring: true, name: 'Ny Person' });
   });
 });
 
@@ -224,5 +286,20 @@ describe('Skjold Cloud: kobling med kode og synk av brukere', () => {
     expect(r.json).toEqual({ created: 0, updated: 2, disabled: 1 });
     const kari = (await t.api('GET', '/api/admin/users')).json.find((u: any) => u.email === 'kari@eksempel.no');
     expect(kari.is_disabled).toBe(true);
+  });
+
+  it('synken oppdaterer navn og profilbilde fra Skjold', async () => {
+    sk.state.members = sk.state.members.map((m) => (m.sub === 'sub-ola' ? { ...m, name: 'Ola Nordmann', picture: '/oauth/bilde/sub-ola?v=2' } : m));
+    await t.api('POST', '/api/admin/cloud/sync');
+    const ola = (await t.api('GET', '/api/admin/users')).json.find((u: any) => u.email === 'ola@eksempel.no');
+    expect(ola).toMatchObject({ name: 'Ola Nordmann', avatar_url: `${sk.url}/oauth/bilde/sub-ola?v=2`, skjold: true, ring: true });
+  });
+
+  it('eieren blir administrator, også når den lokale kontoen var vanlig bruker', async () => {
+    await t.api('POST', '/api/admin/users', { email: 'eier@eksempel.no', name: 'Eier lokalt', role: 'user', password: 'eier-passord-1' });
+    sk.state.members = [...sk.state.members, { sub: 'sub-eier', email: 'eier@eksempel.no', name: 'Eier', role: 'owner' }];
+    await t.api('POST', '/api/admin/cloud/sync');
+    const eier = (await t.api('GET', '/api/admin/users')).json.find((u: any) => u.email === 'eier@eksempel.no');
+    expect(eier).toMatchObject({ role: 'admin', skjold: true, name: 'Eier' });
   });
 });
