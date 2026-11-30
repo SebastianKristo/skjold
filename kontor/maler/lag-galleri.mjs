@@ -82,7 +82,8 @@ function fods(ark) {
     if (c === null || c === undefined || c === '') return '<table:table-cell/>';
     const o = typeof c === 'object' ? c : { v: c };
     const stil = o.s ? ` table:style-name="${o.s}"` : '';
-    if (o.f) return `<table:table-cell${stil} table:formula="of:${esc(o.f)}" office:value-type="float" office:value="0"/>`;
+    // Uten lagret resultat: da regner LibreOffice ut formelen når fila leses, og .xlsx-en får riktige tall.
+    if (o.f) return `<table:table-cell${stil} table:formula="of:${esc(o.f)}"/>`;
     if (typeof o.v === 'number') return `<table:table-cell${stil} office:value-type="float" office:value="${o.v}"><text:p>${o.v}</text:p></table:table-cell>`;
     return `<table:table-cell${stil} office:value-type="string"><text:p>${esc(o.v)}</text:p></table:table-cell>`;
   };
