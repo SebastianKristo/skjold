@@ -79,9 +79,67 @@ export function SettingsPage() {
   );
 }
 
+const SIDE_SCROLL = 'skjold.settings.sideScroll';
+const LIST_SCROLL = 'skjold.settings.listScroll';
+
 function Sidebar({ current }: { current: SettingsPageDef | undefined }) {
   const { user, system } = useAuth();
   const navigate = useNavigate();
+  const nav = useRef<HTMLElement>(null);
+  const mobile = useMediaQuery('(max-width: 900px)');
+
+  // Keep the menu where it was: restore its own scroll position (it can remount, e.g. after a reload) and only
+  // bring the active page into view if it is outside the visible part of the menu.
+  useEffect(() => {
+    const el = nav.current;
+    if (!el || mobile) return;
+    try {
+      const saved = Number(sessionStorage.getItem(SIDE_SCROLL) ?? '');
+      if (Number.isFinite(saved) && saved > 0) el.scrollTop = saved;
+    } catch {
+      /* no storage */
+    }
+    const onScroll = () => {
+      try {
+        sessionStorage.setItem(SIDE_SCROLL, String(Math.round(el.scrollTop)));
+      } catch {
+        /* no storage */
+      }
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, [mobile]);
+  useEffect(() => {
+    if (mobile || !current) return;
+    const active = nav.current?.querySelector<HTMLElement>('.set-link.is-active');
+    active?.scrollIntoView({ block: 'nearest' });
+  }, [current?.path, mobile]);
+
+  // Phones: the menu is its own page – remember where you were in the list and come back to the same place
+  useEffect(() => {
+    if (!mobile) return;
+    if (current) return;
+    let saved = 0;
+    try {
+      saved = Number(sessionStorage.getItem(LIST_SCROLL) ?? '0') || 0;
+    } catch {
+      saved = 0;
+    }
+    // after AppShell's scroll-to-top on navigation (parent effects run after this one)
+    const id = requestAnimationFrame(() => window.scrollTo(0, saved));
+    const onScroll = () => {
+      try {
+        sessionStorage.setItem(LIST_SCROLL, String(Math.round(window.scrollY)));
+      } catch {
+        /* no storage */
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(id);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [mobile, current]);
   const [q, setQ] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const hits = useMemo(() => searchPages(q, !!user?.isAdmin), [q, user?.isAdmin]);
@@ -101,7 +159,7 @@ function Sidebar({ current }: { current: SettingsPageDef | undefined }) {
   const items = (g: GroupId) => PAGES.filter((p) => p.group === g).map((p) => <SideLink key={p.path} p={p} active={current?.path === p.path} />);
 
   return (
-    <nav className="set-side" aria-label="Innstillinger">
+    <nav className="set-side" aria-label="Innstillinger" ref={nav}>
       <div className="set-search" role="search">
         <AIcon name="search" size={15} />
         <input
