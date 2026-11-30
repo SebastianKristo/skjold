@@ -429,7 +429,7 @@ function HealthDrawer({ kind, health, onClose }: { kind: 'umatchede' | 'matcher'
             : 'Ingen elementer venter på metadata.'}
           {health.pending.tmdb === false && (
             <div style={{ marginTop: 16 }}>
-              <Link className="abtn abtn--sm" to="/settings/server/metadata#kilder">
+              <Link className="btn btn--sm" to="/settings/server/metadata#kilder">
                 Sett opp TMDB
               </Link>
             </div>

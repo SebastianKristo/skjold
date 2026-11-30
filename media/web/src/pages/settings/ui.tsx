@@ -216,7 +216,7 @@ export function Row({
 /* ───────────────────────────── controls */
 type ButtonVariant = 'secondary' | 'primary' | 'ghost' | 'danger' | 'gold';
 const btnClass = (variant: ButtonVariant = 'secondary', size?: 'sm', icon?: boolean, extra?: string) =>
-  ['abtn', variant !== 'secondary' && `abtn--${variant}`, size === 'sm' && 'abtn--sm', icon && 'abtn--icon', extra].filter(Boolean).join(' ');
+  ['btn', variant !== 'secondary' && `btn--${variant === 'gold' ? 'primary' : variant}`, size === 'sm' && 'btn--sm', icon && 'btn--icon', extra].filter(Boolean).join(' ');
 
 export function Button({
   variant,
