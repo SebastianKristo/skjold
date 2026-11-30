@@ -1,4 +1,5 @@
 /** Item fetching helpers on top of the Jellyfin API (per-user, via API key + explicit userId). */
+import { tmdbTrailer } from '../../metadata/tmdbTrailer.js';
 import { all, get } from '../../db.js';
 import { HttpError } from '../../util/misc.js';
 import { mergeShowCredits } from '../../items.js';
@@ -313,7 +314,12 @@ export async function detail(userId: string, d: Dto) {
     nextUp,
     segments: playable ? await segmentsFor(d.Id).catch(() => []) : [],
     lockedFields: [...locks],
-    trailerUrl: d.RemoteTrailers?.[0]?.Url ?? null,
+    // Jellyfins trailer, ellers TMDB sin (filmer og serier; sesonger/episoder arver i klienten)
+    trailerUrl:
+      d.RemoteTrailers?.[0]?.Url ??
+      (d.Type === 'Movie' || d.Type === 'Series'
+        ? await tmdbTrailer(d.Type === 'Movie' ? 'movie' : 'tv', num(p.Tmdb)).catch(() => null)
+        : null),
     path: d.Path ?? null,
     libraryId: await libraryIdForPath(d.Path).catch(() => null),
   };

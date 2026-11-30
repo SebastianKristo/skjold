@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../../src/api';
 import { useSidebarLayout } from '../../../../src/components/layout';
 import { PersonCircle } from '../../../../src/components/Tiles';
@@ -11,7 +11,9 @@ import { useQuery } from '../../../../src/hooks';
 /** Personer: alle ansiktene serveren har kjent igjen. Trykk for å gi navn, slå sammen eller skjule. */
 export default function People() {
   const q = useQuery(() => api.people(), []);
-  const [hidden, setHidden] = useState(false);
+  // ?skjulte=1 (fra Innstillinger → Personvern) viser de skjulte personene.
+  const { skjulte } = useLocalSearchParams<{ skjulte?: string }>();
+  const [hidden, setHidden] = useState(skjulte === '1');
   const { width } = useWindowDimensions();
   const sidebar = useSidebarLayout();
   const avail = Math.min((sidebar ? width - 262 : width) - 32, 1100);
