@@ -44,12 +44,14 @@ module.exports = function skjoldLogin({ cfg, saveCfg, cloud, auth, log = () => {
     return d;
   }
 
+  // Listen hentes på nytt når den er eldre enn 5 min, eller når kontoen ikke står i den (nylig delt?).
   async function memberOf(sub, email) {
-    if (Date.now() - members.t > membersTtlMs) {
-      try { members = { t: Date.now(), list: await cloud.members() } } catch (e) { log('Fant ikke medlemslisten i Skjold Cloud: ' + e.message) }
-    }
     const e = String(email || '').toLowerCase();
-    return members.list.find(m => (m.sub && m.sub === sub) || (e && String(m.email || '').toLowerCase() === e)) || null;
+    const find = () => members.list.find(m => (m.sub && m.sub === sub) || (e && String(m.email || '').toLowerCase() === e)) || null;
+    const fresh = Date.now() - members.t <= membersTtlMs;
+    if (fresh && find()) return find();
+    try { members = { t: Date.now(), list: await cloud.members() } } catch (x) { log('Fant ikke medlemslisten i Skjold Cloud: ' + x.message); return fresh ? find() : null }
+    return find();
   }
 
   // Profilbildet som hel adresse (Skjold Cloud gir ofte en sti, /oauth/bilde/<sub>?v=…).
@@ -111,7 +113,6 @@ module.exports = function skjoldLogin({ cfg, saveCfg, cloud, auth, log = () => {
         }
         const m = await memberOf(u.sub, u.email);
         if (!m) {
-          members.t = 0;   // nylig delt? hent listen på nytt neste gang
           log('Avviste innlogging med Skjold: ' + (u.email || u.sub) + ' har ikke tilgang');
           return page(res, 403, 'Ingen tilgang', 'Kontoen din har ikke tilgang til denne Skjold Backup. Be eieren dele den med deg i Skjold Cloud.'), true;
         }
