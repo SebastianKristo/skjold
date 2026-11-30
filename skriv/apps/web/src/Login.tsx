@@ -1,7 +1,7 @@
 // Innlogging («Logg inn med Skjold» først når serveren er koblet til Skjold Cloud), førstegangsoppsett (første bruker blir administrator) og valg av server i desktop-appen.
 import React from 'react';
 import { api, isDesktop, serverBase, setServerBase, setToken } from './api';
-import { SkjoldMark, Wordmark } from './Brand';
+import { SkjoldMark, SkrivIkon, Wordmark } from './Brand';
 
 export type LoginMode = 'login' | 'setup' | 'server';
 type Props = { mode: LoginMode; error?: string; onDone: (user: any) => void; platform: 'mac' | 'win' | 'web' };
@@ -85,7 +85,7 @@ export function Login({ mode: start, error: startErr, onDone, platform }: Props)
     <div style={{ ...(THEME[dark ? 'dark' : 'light'] as React.CSSProperties), height: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--app)', fontFamily: "'Sora',sans-serif", color: 'var(--ink)' }}>
       <div data-tauri-drag-region="true" style={{ height: 56, flex: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '0 18px' }}>
         {platform === 'mac' && <div style={{ width: 64 }} />}
-        <SkjoldMark height={20} />
+        <SkrivIkon size={26} />
         <Wordmark size={15} />
       </div>
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
