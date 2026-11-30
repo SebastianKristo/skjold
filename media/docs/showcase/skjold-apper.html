@@ -920,6 +920,56 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .cdiv::before { content: ''; align-self: stretch; width: 1px; background: rgba(255,255,255,.16); }
 .cdiv span { writing-mode: vertical-rl; transform: rotate(180deg); font: 500 .62em/1 "IBM Plex Mono", monospace; letter-spacing: .22em; text-transform: uppercase; color: rgba(255,255,255,.45); white-space: nowrap; }
 .tvcast .cdiv span { font-size: 15px; }
+
+/* ---------- Web: Se sammen, minispiller og redigeringsvinduet ---------- */
+.sjp { padding: 36px 40px 60px; max-width: 980px; }
+.sjp .eb { font: 600 11px/1 "IBM Plex Mono", monospace; letter-spacing: .18em; color: var(--a-muted); }
+.sjp h1 { font: 700 38px/1.08 -apple-system, system-ui, sans-serif; letter-spacing: -.02em; margin: 10px 0 10px; }
+.sjp .lead { color: var(--a-muted); font-size: 16px; line-height: 1.5; max-width: 640px; margin: 0 0 26px; }
+.sjp .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.sjp .pc { border-radius: 22px; padding: 22px; background: linear-gradient(160deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); display: grid; gap: 14px; align-content: start; }
+.sjp .pc h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 19px; }
+.sjp .pc h3 span { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: rgba(255,255,255,.08); }
+.sjp .pc p { margin: 0; color: var(--a-muted); font-size: 14px; line-height: 1.45; }
+.sjp .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sjp .opt { text-align: left; border-radius: 14px; padding: 12px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); display: grid; gap: 4px; font-size: 14px; }
+.sjp .opt small { color: var(--a-muted); font-size: 12.5px; line-height: 1.35; }
+.sjp .opt.on { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.7); background: rgba(255,255,255,.05); }
+.sjp .wb { height: 46px; border-radius: 23px; background: #f0f0ee; color: #111; font-weight: 600; font-size: 15px; }
+.sjp .code { display: flex; gap: 10px; } .sjp .code input { flex: 1; height: 46px; border-radius: 12px; border: 0; background: rgba(0,0,0,.35); color: #fff; font: 500 17px "IBM Plex Mono", monospace; letter-spacing: .3em; padding: 0 14px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.sjp .code button { padding: 0 16px; border-radius: 12px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); font-weight: 600; }
+.sjp .gb { height: 44px; border-radius: 12px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); color: rgba(255,255,255,.4); font-weight: 600; }
+.sjp .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 30px; padding-top: 24px; border-top: 1px solid rgba(255,255,255,.08); }
+.sjp .steps div { display: grid; grid-template-columns: 30px 1fr; gap: 4px 10px; font-size: 14px; } .sjp .steps i { font-style: normal; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.08); font-size: 12px; grid-row: span 2; }
+.sjp .steps small { color: var(--a-muted); line-height: 1.4; }
+.mini { position: absolute; left: 236px; right: 0; bottom: 0; z-index: 30; height: 84px; display: grid; grid-template-columns: 150px minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 14px; padding: 0 16px 0 0; background: radial-gradient(120% 140% at 0 0, rgba(255,255,255,.07), rgba(255,255,255,0) 55%), linear-gradient(180deg, #2c2c2e, #1e1e1f 55%, #161617); animation: m-up .3s ease; }
+.mini::before { content: ''; position: absolute; left: 0; top: 0; height: 2px; width: 38%; background: #F0C46A; }
+.mini .th { height: 84px; position: relative; overflow: hidden; }
+.mini .tx { display: grid; gap: 2px; font-size: 13px; } .mini .tx b { font-size: 14px; } .mini .tx span { color: rgba(255,255,255,.65); font-variant-numeric: tabular-nums; }
+.mini .tp { display: flex; gap: 10px; align-items: center; } .mini .tp button { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; }
+.mini .tp .pl { background: #fff; color: #111; width: 40px; height: 40px; }
+.mini .ex { display: flex; justify-content: flex-end; gap: 8px; color: rgba(255,255,255,.85); }
+@keyframes m-up { from { transform: translateY(100%); } to { transform: none; } }
+.med { position: absolute; inset: 0; z-index: 70; background: rgba(0,0,0,.55); display: grid; place-items: center; }
+.med .box { width: min(900px, 92%); height: 82%; border-radius: 18px; background: #232325; box-shadow: 0 30px 80px rgba(0,0,0,.6); display: grid; grid-template-rows: 60px 1fr 64px; overflow: hidden; }
+.med .hd { display: flex; align-items: center; gap: 12px; padding: 0 22px; font-size: 20px; font-weight: 600; border-bottom: 1px solid rgba(255,255,255,.06); }
+.med .hd button { margin-left: auto; opacity: .6; }
+.med .bd { display: grid; grid-template-columns: 200px 1fr; min-height: 0; }
+.med .nv { background: #1b1b1d; padding: 10px 0; display: grid; align-content: start; }
+.med .nv button { text-align: left; padding: 11px 20px; display: flex; gap: 10px; align-items: center; color: rgba(255,255,255,.8); font-size: 14px; }
+.med .nv button.on { color: #F0C46A; background: rgba(255,255,255,.04); }
+.med .pn { overflow: auto; padding: 18px 24px; display: grid; gap: 14px; align-content: start; }
+.med .fl { display: grid; gap: 6px; font-size: 13px; color: rgba(255,255,255,.65); }
+.med .fl .in { display: grid; grid-template-columns: 40px 1fr; border-radius: 10px; overflow: hidden; background: rgba(255,255,255,.08); }
+.med .fl .lk { display: grid; place-items: center; background: rgba(255,255,255,.04); color: rgba(255,255,255,.4); }
+.med .fl .lk.on { color: #F0C46A; }
+.med .fl .v { padding: 10px 12px; color: #fff; font-size: 14px; }
+.med .imgs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.med .imgs > div { aspect-ratio: 2/3; border-radius: 8px; overflow: hidden; position: relative; }
+.med .imgs > div.on { box-shadow: 0 0 0 2px #F0C46A; }
+.med .bar { display: flex; justify-content: center; gap: 10px; padding: 12px; border-radius: 10px; background: repeating-linear-gradient(135deg, rgba(255,255,255,.03) 0 10px, rgba(255,255,255,0) 10px 20px); color: rgba(255,255,255,.7); font-size: 14px; } .med .bar b { color: #F0C46A; font-weight: 500; }
+.med .ft { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 0 20px; border-top: 1px solid rgba(255,255,255,.06); }
+.med .ft button { padding: 10px 18px; border-radius: 10px; font-weight: 600; background: rgba(255,255,255,.1); } .med .ft .sv { background: #D9A441; color: #111; }
 </style>
 
 <div class="page">
@@ -1051,7 +1101,7 @@ const DEVICES = {
   web: { label: 'Web', icon: 'globe', frame: 'window web', w: 1280, h: 800, nav: 'webshell', fs: 15, gut: 40, os: 'web',
     tech: ['React 18', 'Vite', 'hls.js', 'TypeScript'], path: 'web/', title: 'Webapp',
     status: 'Bygget og testet i nettleser mot serveren. Admin, Skjold Cloud og casting er nye.',
-    points: ['Biblioteksidene i Silo-stil: «BIBLIOTEK / FILMER», «Bland» og glasskapsel med Anbefalt / Bibliotek / Samlinger; Anbefalt med mange rader (Nylig utgitt, Nylig lagt til, Topp i sjanger, Topp av regissør, Topp usette, Juletid, Nylig sett) og «UTFORSK ALLE»', 'Bibliotek-fanen: sortering, Stigende/Synkende, «Filtre», A–Å-skinne til høyre og rød «UTEN TREFF» på titler uten treff', 'Skuespillere og team: regi, skapt av og manus først, så en skillelinje merket SKUESPILLERE og rollelisten (alle klienter)', 'Innstillinger › «Intro og forhåndsbilder»: intro, rulletekst og forhåndsbilder per serie, kø og siste feil, og knapper for å starte jobbene', 'Kortmeny som i Plex: Spill av, Spill alle, Bland, Spill neste, Legg til i kø, og for administratorer Oppdater metadata, Analyser, Fiks treff, Rediger, Vis avspillingshistorikk og Slett', 'Ny spiller som Plex: tynn tidslinje der introen er lilla og rulleteksten rosa, forhåndsbilde og sonenavn når du holder over, info til venstre og kontroller i midten', 'Oppstartsanimasjon med Vifte-logoen', 'Koksgrå bakgrunn og systemskrift', 'Innstillinger husker hvor langt du har rullet, også i sidepanelet', 'Ny logo og favicon: Skjold Media-ikonet «Vifte»', 'Plex Web-oppsett i Skjold-merkevare: toppfelt med bredt søk, enkelt sidepanel, rader med piler', 'Fortsett å se som plakater med gull fremdriftslinje, hjørnemerker og hover-verktøy', 'Detaljsider med artwork-farget bakgrunn, «Fortsett», «Gi vurdering» og «Fortsett avspilling»-dialog', 'Innstillinger samlet i Plex-stil: Konto · Skjold Web · Server · Status – samme oppsett på hver side, lagre-linje bare ved endringer', '«Sett opp med Skjold»: QR/kode → Skjold Cloud fyller inn innlogging, fjerntilgang og brukere', 'Chromecast fra Chrome/Edge og AirPlay fra Safari', 'Skjold-ringen rundt profilbildet når du er logget inn med Skjold-kontoen', 'Samlinger: personlige og serverens (Jellyfin), «+ Ny samling», mosaikkfliser, samlingsside med «Spill alle» / «Bland», og «Legg til i samling …» i kortmenyen'] },
+    points: ['«Se sammen»: rom med kode på 8 tegn og invitasjonslenke, «Verten velger» eller «Alle stemmer», alle spiller av samtidig', 'Minispiller: pil ned i spilleren gjør den om til en linje nederst, avspillingen fortsetter mens du blar', 'Nytt redigeringsvindu: seksjoner til venstre, lås per felt, plakat/bakgrunn/logo fra kildene, opplasting eller URL', 'Biblioteksidene i Silo-stil: «BIBLIOTEK / FILMER», «Bland» og glasskapsel med Anbefalt / Bibliotek / Samlinger; Anbefalt med mange rader (Nylig utgitt, Nylig lagt til, Topp i sjanger, Topp av regissør, Topp usette, Juletid, Nylig sett) og «UTFORSK ALLE»', 'Bibliotek-fanen: sortering, Stigende/Synkende, «Filtre», A–Å-skinne til høyre og rød «UTEN TREFF» på titler uten treff', 'Skuespillere og team: regi, skapt av og manus først, så en skillelinje merket SKUESPILLERE og rollelisten (alle klienter)', 'Innstillinger › «Intro og forhåndsbilder»: intro, rulletekst og forhåndsbilder per serie, kø og siste feil, og knapper for å starte jobbene', 'Kortmeny som i Plex: Spill av, Spill alle, Bland, Spill neste, Legg til i kø, og for administratorer Oppdater metadata, Analyser, Fiks treff, Rediger, Vis avspillingshistorikk og Slett', 'Ny spiller som Plex: tynn tidslinje der introen er lilla og rulleteksten rosa, forhåndsbilde og sonenavn når du holder over, info til venstre og kontroller i midten', 'Oppstartsanimasjon med Vifte-logoen', 'Koksgrå bakgrunn og systemskrift', 'Innstillinger husker hvor langt du har rullet, også i sidepanelet', 'Ny logo og favicon: Skjold Media-ikonet «Vifte»', 'Plex Web-oppsett i Skjold-merkevare: toppfelt med bredt søk, enkelt sidepanel, rader med piler', 'Fortsett å se som plakater med gull fremdriftslinje, hjørnemerker og hover-verktøy', 'Detaljsider med artwork-farget bakgrunn, «Fortsett», «Gi vurdering» og «Fortsett avspilling»-dialog', 'Innstillinger samlet i Plex-stil: Konto · Skjold Web · Server · Status – samme oppsett på hver side, lagre-linje bare ved endringer', '«Sett opp med Skjold»: QR/kode → Skjold Cloud fyller inn innlogging, fjerntilgang og brukere', 'Chromecast fra Chrome/Edge og AirPlay fra Safari', 'Skjold-ringen rundt profilbildet når du er logget inn med Skjold-kontoen', 'Samlinger: personlige og serverens (Jellyfin), «+ Ny samling», mosaikkfliser, samlingsside med «Spill alle» / «Bland», og «Legg til i samling …» i kortmenyen'] },
   iphone: { label: 'iPhone', icon: 'phone', frame: 'phone ios', w: 393, h: 852, nav: 'bottom', fs: 14, gut: 16, os: 'ios',
     tech: ['SwiftUI', 'AVKit', 'iOS 17+', 'Liquid Glass (iOS 26)'], path: 'apps/apple/', title: 'iPhone',
     status: 'Bygges i GitHub Actions med Xcode 26 (iOS, tvOS og macOS). Nytt iPhone-oppsett: Plex-struktur med Silo-stil.',
@@ -1926,6 +1976,43 @@ function tvLogin(d) {
 }
 const TV_SCREENS = [['launch', 'Oppstart'], ['connect', 'Oppsett'], ['login', 'Logg inn'], ['profiles', 'Hvem ser på?'], ['home', 'Hjem'], ['detail', 'Serie'], ['identify', 'Fiks treff'], ['player', 'Spiller'], ['search', 'Søk'], ['settings', 'Innstillinger']];
 
+/* ---------- Web: Se sammen (PartyPage.tsx) ---------- */
+function partyScreen(d) {
+  const opt = (k, ic, t, sub) => `<button class="opt ${(st.pmode2 || 'host') === k ? 'on' : ''}" data-act="pm-${k}"><b>${ic} ${t}</b><small>${sub}</small></button>`;
+  const body = `<div class="sjp"><div class="eb">SE SAMMEN</div><h1>Se sammen, uansett hvor dere er.</h1>
+    <p class="lead">Åpne et rom, del koden, og alle spiller av samtidig. Verten velger hva som vises, eller hele rommet stemmer.</p>
+    <div class="two"><div class="pc"><h3><span>${ic('sparkle')}</span>Start en visning</h3><p>Åpne et tomt rom nå og velg hva dere skal se når folk har kommet.</p>
+      <div class="opts">${opt('host', '♔', 'Verten velger', 'Du velger, alle ser.')}${opt('vote', '☑', 'Alle stemmer', 'Alle foreslår, rommet stemmer.')}</div>
+      <button class="wb" data-act="noop">Lag rom</button><p style="font-size:12.5px">Vet du allerede hva du vil se? Åpne siden for filmen eller serien og velg <b style="color:#fff">Start «Se sammen» med denne</b> i menyen.</p></div>
+    <div class="pc"><h3><span>${ic('layers')}</span>Bli med</h3><p>Har du fått en kode fra verten? Skriv den inn her. Invitasjonslenker åpner rommet direkte.</p>
+      <div class="code"><input placeholder="ABCD1234" maxlength="8" aria-label="Kode"><button data-act="noop">Lim inn</button></div><button class="gb" disabled>Bli med</button></div></div>
+    <div class="steps"><div><i>1</i><b>Åpne et rom</b><small>Lag et her, eller start fra en hvilken som helst film eller episode.</small></div><div><i>2</i><b>Del koden</b><small>Send invitasjonslenken eller den åtte tegn lange koden.</small></div><div><i>3</i><b>Se samtidig</b><small>Spill av, pause og spol sammen.</small></div></div></div>`;
+  return wrap(d, body, { flush: true });
+}
+/* Minispilleren nederst (PlayerHost.tsx): pil ned i spilleren gjør den om til denne linjen */
+function miniBar() {
+  return `<div class="mini"><button class="th" data-go="player" aria-label="Åpne spilleren">${art({ ...S, h: S.h + 8 }, 'thumb')}</button>
+    <button class="tx" data-go="player" style="text-align:left"><b>Vinterhavn</b><span>S1 · E3 · Under overflaten</span><span>${fmt(st.t)} / ${fmt(st.dur)}</span></button>
+    <div class="tp"><button data-act="noop" aria-label="Forrige">${ic('prev')}</button><button data-act="r10" aria-label="−10 s">${ic('r10')}</button><button class="pl" data-act="toggle" aria-label="Spill av/pause">${ic(st.playing ? 'pause' : 'play')}</button><button data-act="f30" aria-label="+30 s">${ic('f10')}</button><button data-act="noop" aria-label="Neste">${ic('next')}</button><button data-act="miniStop" aria-label="Stopp">${ic('stop')}</button></div>
+    <div class="ex">${ic('more')}${ic('sliders')}${ic('vol')}</div></div>`;
+}
+/* Redigeringsvinduet (EditMetadataDialog.tsx) */
+function editorScreen(d) {
+  const sec = st.edSec || 'gen';
+  const nav = [['gen', 'Generelt', 'grid'], ['tags', 'Stikkord og sjangre', 'layers'], ['poster', 'Plakat', 'film'], ['bg', 'Bakgrunn', 'film'], ['logo', 'Logo', 'film'], ['info', 'Info', 'alert'], ['adv', 'Avansert', 'gear']];
+  const fl = (l, v, lock) => `<div class="fl">${l}<div class="in"><span class="lk ${lock ? 'on' : ''}">${ic('lock')}</span><span class="v">${v || '&nbsp;'}</span></div></div>`;
+  const pane = sec === 'gen'
+    ? fl('Tittel', 'Nordlys over Senja', true) + fl('Sorteringstittel', 'Nordlys over Senja') + fl('Originaltittel', '') + `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">${fl('Først tilgjengelig', '2024-03-08')}${fl('Aldersgrense', '12')}<div class="fl">Vurdering<div style="color:#F0C46A;font-size:22px;letter-spacing:2px">★★★★☆</div></div></div>` + fl('Studio', 'Nordlys Film') + fl('Slagord', 'Noen lys ser man bare én gang.', true) + fl('Handling', M[0].ov)
+    : ['poster', 'bg', 'logo'].includes(sec)
+      ? `<div class="bar"><b>Velg et bilde</b> · dra og slipp · <b>skriv inn en URL</b></div><div class="imgs">${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<div class="${i === 0 ? 'on' : ''}">${art({ ...M[0], h: M[0].h + i * 37 }, 'poster', .7)}</div>`).join('')}</div>`
+      : sec === 'tags' ? `<div class="fl">Sjangre<div class="meta">${M[0].g.map((g) => `<span class="pill">${g} ×</span>`).join('')}<span class="pill" style="opacity:.6">+ Legg til</span></div></div>`
+      : sec === 'info' ? `<div class="fl">Fil<div class="v">/data/filmer/Nordlys over Senja (2024)/Nordlys.over.Senja.2024.2160p.mkv · 18,4 GB</div></div><div class="fl">Spor<div class="v">HEVC 3840×2160 HDR10 · E-AC3 5.1 norsk · SRT norsk, engelsk</div></div>`
+      : `<div class="fl">Felt<div class="meta"><span class="pill">Lås alle felt</span><span class="pill">Lås opp alle felt</span><span class="pill">Oppdater metadata nå</span><span class="pill">Fiks treff …</span></div></div>`;
+  return webDetail(d) + `<div class="med"><div class="box"><div class="hd">${ic('edit')} Rediger Nordlys over Senja<button data-act="edClose" aria-label="Lukk">${ic('x')}</button></div>
+    <div class="bd"><div class="nv">${nav.map(([k, l, i]) => `<button class="${sec === k ? 'on' : ''}" data-act="ed-${k}">${ic(i)} ${l}</button>`).join('')}</div><div class="pn">${pane}</div></div>
+    <div class="ft"><button data-act="edClose">Avbryt</button><button class="sv" data-act="edClose">Lagre endringer</button></div></div></div>`;
+}
+
 function screenView(d) {
   if (st.screen === 'launch') { st.screen = 'home'; const base = screenView(d) + navFor(d); st.screen = 'launch'; return base + launchScreen(d); }
   if (isPh(d)) {
@@ -1941,6 +2028,8 @@ function screenView(d) {
   if (st.screen === 'profiles') return profilesScreen(d);
   if (st.screen === 'webcal' && d.os === 'web') return webCalendar(d);
   if (st.screen === 'request' && d.os === 'web') return webRequest(d);
+  if (st.screen === 'party' && d.os === 'web') return partyScreen(d);
+  if (st.screen === 'editor' && d.os === 'web') return editorScreen(d);
   if (st.screen === 'cloud') return cloudScreen(d);
   switch (st.screen) {
     case 'connect': return connectScreen(d);
@@ -1964,7 +2053,7 @@ function frame(d) {
   const sb = d.frame.startsWith('phone') && st.screen !== 'player'
     ? `<div class="statusbar ${d.os === 'android' ? 'android' : ''}"><span>19:41</span><span class="icons"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="14" width="4" height="6" rx="1"/><rect x="8" y="10" width="4" height="10" rx="1"/><rect x="14" y="6" width="4" height="14" rx="1"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/></svg><svg viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="6" width="22" height="12" rx="3.5"/><rect x="3.5" y="8" width="16" height="8" rx="2" fill="currentColor" stroke="none"/><path d="M25.5 10v4"/></svg></span></div>` : '';
   const fade = d.frame.startsWith('phone') && !['player', 'connect', 'login'].includes(st.screen) ? '<div class="edgefade"></div>' : '';
-  const app = `<div class="app os-${d.os} ${isPh(d) ? 'iph' : ''} ${isPad(d) ? 'ipad' : ''} ${d.os === 'android' ? 'android' : ''} ${isLG(d) ? 'lg ' + d.os : ''} ${d.tv ? 'tv-focus' : ''}" style="font-size:${d.fs}px">${screenView(d)}${['player', 'connect', 'login', 'admin', 'cloud', 'profiles', 'launch'].includes(st.screen) ? '' : navFor(d)}${fade}${sb}</div>`;
+  const app = `<div class="app os-${d.os} ${isPh(d) ? 'iph' : ''} ${isPad(d) ? 'ipad' : ''} ${d.os === 'android' ? 'android' : ''} ${isLG(d) ? 'lg ' + d.os : ''} ${d.tv ? 'tv-focus' : ''}" style="font-size:${d.fs}px">${screenView(d)}${['player', 'connect', 'login', 'admin', 'cloud', 'profiles', 'launch'].includes(st.screen) ? '' : navFor(d)}${fade}${sb}${d.os === 'web' && st.mini && !['player', 'connect', 'login', 'launch'].includes(st.screen) ? miniBar() : ''}</div>`;
   if (d.frame.startsWith('window')) {
     const bar = d.frame.includes('web')
       ? `<div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="url">skjold.local:7979</span></div>`
@@ -2007,7 +2096,7 @@ function renderChrome() {
   document.getElementById('devices').innerHTML = Object.entries(DEVICES).map(([k, v]) => `<button aria-pressed="${k === st.dev}" data-dev="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[v.icon]}</svg>${v.label}</button>`).join('');
   const L = ['launch', 'Oppstart'];
   const list = d.tv ? TV_SCREENS : isPh(d) ? [L, ...PH_SCREENS.slice(0, 6), ['profiles', 'Profiler'], ...PH_SCREENS.slice(6)]
-    : d.os === 'web' ? [L, ...SCREENS.slice(0, 3), ['webcal', 'Kalender'], ['request', 'Søk og last ned'], ['profiles', 'Profiler'], ['cloud', 'Skjold Cloud'], ['admin', 'Innstillinger'], ...SCREENS.slice(3)]
+    : d.os === 'web' ? [L, ...SCREENS.slice(0, 3), ['webcal', 'Kalender'], ['request', 'Søk og last ned'], ['party', 'Se sammen'], ['profiles', 'Profiler'], ['cloud', 'Skjold Cloud'], ['admin', 'Innstillinger'], ...SCREENS.slice(3, 4), ['editor', 'Rediger'], ...SCREENS.slice(4)]
     : [L, ...SCREENS];
   const cur = isPh(d) ? (st.screen === 'movies' || st.screen === 'shows' ? 'libraries' : st.screen) : st.screen === 'movies' || st.screen === 'shows' ? 'home' : st.screen;
   document.getElementById('screens').innerHTML = list.map(([k, l]) => `<button aria-pressed="${k === cur}" data-go="${k}">${l}</button>`).join('');
@@ -2088,7 +2177,7 @@ function go(screen) {
   if (screen !== 'login') st.tvPw = false;
   clearTimeout(launchTimer);
   if (screen === 'launch') launchTimer = setTimeout(() => { if (st.screen === 'launch') go('home'); }, 2000);
-  if (screen === 'player') { st.t = 4; st.playing = true; st.countdown = 10; }
+  if (screen === 'player' && st.mini) { st.mini = false; } else if (screen === 'player') { st.t = 4; st.playing = true; st.countdown = 10; }
   if (screen === 'player' && DEVICES[st.dev].tv) focusIdx = 1;
   render();
   if (DEVICES[st.dev].tv && ['home', 'detail', 'movies', 'shows', 'search'].includes(screen)) {
@@ -2139,6 +2228,8 @@ scaler.addEventListener('click', (e) => {
   if (ds.q) { st.quality = ds.q; return render(); }
   if (ds.off) { st.offset = Math.round((st.offset + +ds.off) * 10) / 10; return render(); }
   if (ds.seek !== undefined) { const r = el.getBoundingClientRect(); st.t = Math.max(0, Math.min(st.dur - 1, (e.clientX - r.left) / r.width * st.dur)); st.countdown = 10; return render(); }
+  if (ds.act && ds.act.startsWith('pm-')) { st.pmode2 = ds.act.slice(3); return render(); }
+  if (ds.act && ds.act.startsWith('ed-')) { st.edSec = ds.act.slice(3); return render(); }
   switch (ds.act) {
     case 'menu': st.menu = !st.menu; st._keepScroll = true; return render();
     case 'pmenu': st.pmenu = !st.pmenu; st._keepScroll = true; return render();
@@ -2146,7 +2237,9 @@ scaler.addEventListener('click', (e) => {
     case 'reqClose': st.reqSheet = false; st._keepScroll = true; return render();
     case 'identify': return go('identify');
     case 'closeSheet': return go('detail');
-    case 'closePlayer': return go('detail');
+    case 'closePlayer': if (DEVICES[st.dev].os === 'web') { st.mini = true; st.screen = 'home'; return render(); } return go('detail');
+    case 'miniStop': st.mini = false; return render();
+    case 'edClose': return go('detail');
     case 'skipIntro': st.t = INTRO[1]; return render();
     case 'nextEp': st.t = 2; st.countdown = 10; return render();
     case 'toggle': st.playing = !st.playing; return render();
@@ -2179,7 +2272,7 @@ scaler.addEventListener('click', (e) => {
 });
 document.addEventListener('click', (e) => {
   const dev = e.target.closest('[data-dev]');
-  if (dev) { st.dev = dev.dataset.dev; if ((!isPh(DEVICES[st.dev]) && ['libraries', 'foryou', 'calendar'].includes(st.screen)) || (DEVICES[st.dev].os !== 'web' && ['admin', 'cloud', 'webcal', 'request'].includes(st.screen))) st.screen = 'home'; try { localStorage.setItem('skjold-dev', st.dev); } catch {} focusIdx = 0; st.menu = false; return render(); }
+  if (dev) { st.dev = dev.dataset.dev; if ((!isPh(DEVICES[st.dev]) && ['libraries', 'foryou', 'calendar'].includes(st.screen)) || (DEVICES[st.dev].os !== 'web' && ['admin', 'cloud', 'webcal', 'request', 'party', 'editor'].includes(st.screen))) st.screen = 'home'; try { localStorage.setItem('skjold-dev', st.dev); } catch {} focusIdx = 0; st.menu = false; return render(); }
   const g = e.target.closest('[data-go]');
   if (g) { if (g.dataset.go === 'detail') st.item = 's1'; return go(g.dataset.go); }
   const j = e.target.closest('[data-jump]');
@@ -2187,7 +2280,7 @@ document.addEventListener('click', (e) => {
 });
 
 setInterval(() => {
-  if (st.screen === 'player' && st.playing && !st.panel) {
+  if ((st.screen === 'player' || st.mini) && st.playing && !st.panel) {
     st.t = Math.min(st.dur - 1, st.t + 1);
     if (st.t >= CREDITS[0]) { st.countdown -= 1; if (st.countdown < 0) { st.t = 2; st.countdown = 10; } }
     render();
