@@ -1,0 +1,255 @@
+// Innstillinger › Server › «Intro og forhåndsbilder»: hvilke serier og filmer som har intro, rulletekst og
+// forhåndsbilder i tidslinjen (trickplay), hva som står i kø, siste feil – og knapper for å starte jobbene selv.
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { admin, type AnalysisOverview } from '../../api/admin';
+import { useToast } from '../../components/Toast';
+import { errorMessage } from '../../utils/hooks';
+import { formatDateTime } from '../../utils/webPrefs';
+import { APill, Button, Empty, ErrorBox, Loading, Page, Row, Section, Seg, usePoll } from './ui';
+
+type Filter = 'alle' | 'intro' | 'trickplay' | 'feil';
+
+const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+
+function Coverage({ label, n, total }: { label: string; n: number; total: number }) {
+  const p = pct(n, total);
+  return (
+    <span className="scover__item">
+      {label}
+      <span className="a-progress">
+        <span style={{ width: `${p}%`, background: p >= 80 ? 'var(--a-green)' : p >= 30 ? 'var(--a-gold)' : 'var(--a-amber)' }} />
+      </span>
+      <span className="num">
+        {n}/{total}
+      </span>
+    </span>
+  );
+}
+
+const STATUS: Record<string, string> = { Completed: 'fullført', Failed: 'feilet', Cancelled: 'avbrutt', Aborted: 'avbrutt' };
+
+export function AnalysisPage() {
+  const notify = useToast();
+  const a = usePoll(() => admin.analysis(), 5000);
+  const [filter, setFilter] = useState<Filter>('alle');
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const start = async (what: 'markers' | 'trickplay', itemId?: string, title?: string) => {
+    const key = `${what}:${itemId ?? ''}`;
+    setBusy(key);
+    try {
+      const r = await admin.runAnalysis(what, itemId);
+      if (what === 'markers') {
+        const n = r.queued ?? 0;
+        notify(n ? `${title ? `${title}: ` : ''}${n} ${n === 1 ? 'sesong' : 'sesonger'} i kø for intro og rulletekst` : 'Ingenting nytt å analysere – bruk knappen på en serie for å analysere den på nytt', n ? 'success' : 'info');
+      } else {
+        notify(title ? `Lager forhåndsbilder for ${title}` : 'Jellyfin lager forhåndsbilder for alt som mangler', 'success');
+      }
+      void a.reload();
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const data = a.data && a.data.supported ? (a.data as AnalysisOverview) : null;
+  const shows = useMemo(() => {
+    const list = data?.shows ?? [];
+    switch (filter) {
+      case 'intro':
+        return list.filter((s) => s.intro < s.episodes);
+      case 'trickplay':
+        return list.filter((s) => s.trickplay < s.episodes);
+      case 'feil':
+        return list.filter((s) => !!s.error);
+      default:
+        return list;
+    }
+  }, [data, filter]);
+
+  const trickTask = data?.tasks.find((t) => t.kind === 'trickplay') ?? null;
+  const otherTasks = data?.tasks.filter((t) => t.kind !== 'trickplay') ?? [];
+  const running = data?.queue.find((q) => q.status === 'running') ?? null;
+  const waiting = data?.queue.filter((q) => q.status === 'queued').length ?? 0;
+  const totals = useMemo(() => {
+    const list = data?.shows ?? [];
+    return list.reduce((t, s) => ({ episodes: t.episodes + s.episodes, intro: t.intro + s.intro, credits: t.credits + s.credits, trickplay: t.trickplay + s.trickplay }), { episodes: 0, intro: 0, credits: 0, trickplay: 0 });
+  }, [data]);
+
+  const taskLine = (t: AnalysisOverview['tasks'][number]) =>
+    t.state === 'running'
+      ? `Kjører nå${t.progress != null ? ` – ${Math.round(t.progress * 100)} %` : ''}`
+      : t.lastEnd
+        ? `Sist kjørt ${formatDateTime(t.lastEnd)}${t.lastStatus ? ` (${STATUS[t.lastStatus] ?? t.lastStatus})` : ''}`
+        : 'Har ikke kjørt ennå';
+
+  return (
+    <Page
+      title="Intro og forhåndsbilder"
+      description="Se hvilke serier og filmer som har intro, rulletekst og forhåndsbilder i tidslinjen, og start jobbene selv."
+      actions={
+        <Button icon="refresh" onClick={() => void a.reload()}>
+          Oppdater
+        </Button>
+      }
+    >
+      {a.error && !a.data ? (
+        <ErrorBox error={a.error} onRetry={a.reload} />
+      ) : !a.data ? (
+        <Loading />
+      ) : !a.data.supported ? (
+        <div className="agroup">
+          <Empty title="Ikke tilgjengelig">{a.data.reason}</Empty>
+        </div>
+      ) : data ? (
+        <>
+          <Section title="Start nå">
+            <Row
+              label="Finn intro og rulletekst"
+              help={
+                <>
+                  Sammenligner lyden i episodene i hver sesong, én sesong om gangen. Tar sesonger som er nye, endret eller ikke analysert.
+                  <br />
+                  {running ? (
+                    <strong>
+                      {running.title} – {Math.round(running.progress * 100)} %{waiting ? ` (${waiting} til i kø)` : ''}
+                    </strong>
+                  ) : waiting ? (
+                    <strong>{waiting} i kø</strong>
+                  ) : (
+                    'Ingenting i kø akkurat nå.'
+                  )}
+                </>
+              }
+            >
+              <Button icon="play" disabled={busy === 'markers:'} onClick={() => void start('markers')}>
+                Start
+              </Button>
+            </Row>
+            <Row
+              label="Lag forhåndsbilder (trickplay)"
+              help={
+                <>
+                  Jellyfin lager små bilder for tidslinjen for alt som mangler. Det går sakte med vilje (én tråd, lav prioritet).
+                  <br />
+                  {trickTask ? (
+                    <>
+                      <strong>{taskLine(trickTask)}</strong>
+                      {trickTask.lastError && <span className="a-error"> · {trickTask.lastError}</span>}
+                    </>
+                  ) : (
+                    'Fant ikke oppgaven i Jellyfin.'
+                  )}
+                </>
+              }
+            >
+              <Button icon="play" disabled={busy === 'trickplay:' || trickTask?.state === 'running'} onClick={() => void start('trickplay')}>
+                {trickTask?.state === 'running' ? 'Kjører' : 'Start'}
+              </Button>
+            </Row>
+            {otherTasks.map((t) => (
+              <Row key={t.id} label={t.name} help={<strong>{taskLine(t)}</strong>} />
+            ))}
+            {(data.modes.intro === 'never' || data.modes.credits === 'never' || data.modes.trickplay === 'never') && (
+              <Row
+                label="Slått av"
+                help={
+                  <>
+                    {[data.modes.intro === 'never' && 'intromarkører', data.modes.credits === 'never' && 'rulletekstmarkører', data.modes.trickplay === 'never' && 'forhåndsbilder'].filter(Boolean).join(', ')} er satt til «Aldri» under{' '}
+                    <Link to="/settings/server/biblioteker" className="a-link">
+                      Biblioteker
+                    </Link>
+                    .
+                  </>
+                }
+              />
+            )}
+          </Section>
+
+          <Section title="Oversikt">
+            <div className="a-filters">
+              <APill>
+                Episoder med intro: <span className="num">{totals.intro}/{totals.episodes}</span>
+              </APill>
+              <APill>
+                Med rulletekst: <span className="num">{totals.credits}/{totals.episodes}</span>
+              </APill>
+              <APill>
+                Med forhåndsbilder: <span className="num">{totals.trickplay}/{totals.episodes}</span>
+              </APill>
+              <APill>
+                Filmer med forhåndsbilder: <span className="num">{data.movies.trickplay}/{data.movies.total}</span>
+              </APill>
+              <APill>
+                Filmer med rulletekst: <span className="num">{data.movies.credits}/{data.movies.total}</span>
+              </APill>
+            </div>
+          </Section>
+
+          {data.failures.length > 0 && (
+            <Section title="Siste feil">
+              {data.failures.map((f) => (
+                <Row key={`${f.label}-${f.at}`} label={f.label} help={<span className="a-error">{f.message}</span>}>
+                  <span className="num a-muted">{formatDateTime(f.at)}</span>
+                </Row>
+              ))}
+            </Section>
+          )}
+
+          <Section
+            title="Serier"
+            aside={
+              <Seg
+                label="Vis"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { value: 'alle', label: 'Alle' },
+                  { value: 'intro', label: 'Mangler intro' },
+                  { value: 'trickplay', label: 'Mangler forhåndsbilder' },
+                  { value: 'feil', label: 'Feil' },
+                ]}
+              />
+            }
+          >
+            {shows.length === 0 ? (
+              <Empty title={data.shows.length ? 'Ingen serier her' : 'Ingen serier ennå'} />
+            ) : (
+              shows.map((s) => (
+                <Row
+                  key={s.id}
+                  label={
+                    <Link to={`/item/${s.id}`} className="a-link" style={{ color: 'var(--a-text)' }}>
+                      {s.title}
+                    </Link>
+                  }
+                  help={
+                    <>
+                      <span className="scover">
+                        <Coverage label="Intro" n={s.intro} total={s.episodes} />
+                        <Coverage label="Rulletekst" n={s.credits} total={s.episodes} />
+                        <Coverage label="Forhåndsbilder" n={s.trickplay} total={s.episodes} />
+                        {s.manual > 0 && <span className="num">{s.manual} manuelle</span>}
+                        {s.analysed < s.episodes && <span className="num a-muted">{s.episodes - s.analysed} ikke analysert</span>}
+                      </span>
+                      {s.error && <div className="a-error">{s.error}</div>}
+                    </>
+                  }
+                >
+                  <Button size="sm" disabled={busy === `markers:${s.id}`} onClick={() => void start('markers', s.id, s.title)}>
+                    Finn intro
+                  </Button>
+                  <Button size="sm" disabled={busy === `trickplay:${s.id}`} onClick={() => void start('trickplay', s.id, s.title)}>
+                    Lag forhåndsbilder
+                  </Button>
+                </Row>
+              ))
+            )}
+          </Section>
+        </>
+      ) : null}
+    </Page>
+  );
+}

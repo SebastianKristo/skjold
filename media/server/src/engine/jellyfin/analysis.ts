@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { all, get, run, tx } from '../../db.js';
 import { getSettings, onSettingsChange } from '../../settings.js';
-import { enqueue } from '../../tasks.js';
+import { enqueue, listTasks } from '../../tasks.js';
 import { newId, now } from '../../util/misc.js';
 import { engineActive, engineState } from '../state.js';
 import { jf, seconds } from './client.js';
@@ -43,6 +43,8 @@ interface EpisodeRef {
   index: number;
   season: number;
   path: string | null;
+  /** Jellyfin has trickplay images for the episode (only filled with `listSeasons({ trickplay: true })`). */
+  trickplay?: boolean;
 }
 
 /** Marker kinds for automatic detection of new media and for «Analyser media» (pure – tested). */
@@ -75,13 +77,13 @@ const fileSize = (p: string | null) => {
 };
 
 /** All episodes (light fields), grouped by season and sorted by episode number. */
-async function listSeasons(): Promise<Map<string, EpisodeRef[]>> {
+async function listSeasons(opts: { trickplay?: boolean } = {}): Promise<Map<string, EpisodeRef[]>> {
   const out = new Map<string, EpisodeRef[]>();
   const pageSize = 1000;
   for (let start = 0; ; start += pageSize) {
     const r = await jf<{ Items: Dto[]; TotalRecordCount: number }>('GET', '/Items', {
       query: {
-        recursive: true, includeItemTypes: 'Episode', fields: 'Path', enableImages: false, enableUserData: false,
+        recursive: true, includeItemTypes: 'Episode', fields: opts.trickplay ? 'Path,Trickplay' : 'Path', enableImages: false, enableUserData: false,
         isMissing: false, startIndex: start, limit: pageSize, sortBy: 'SortName',
       },
       timeoutMs: 120_000,
@@ -93,6 +95,7 @@ async function listSeasons(): Promise<Map<string, EpisodeRef[]>> {
       const list = out.get(seasonId) ?? [];
       list.push({
         id: d.Id, seasonId, seriesId: d.SeriesId ?? null, seriesName: d.SeriesName ?? '', index: d.IndexNumber ?? 9999, season: d.ParentIndexNumber ?? 0, path: d.Path,
+        ...(opts.trickplay ? { trickplay: hasTrickplay(d) } : {}),
         label: `${d.SeriesName ?? ''} ${d.SeasonName ?? (d.ParentIndexNumber != null ? `Sesong ${d.ParentIndexNumber}` : '')}`.trim(),
       });
       out.set(seasonId, list);
@@ -203,6 +206,9 @@ let scanning: Promise<number> | null = null;
 let lastProbe = '';
 /** Seasons whose analysis failed (signature → time): not retried for a few hours unless they change. */
 const failed = new Map<string, number>();
+/** Last error per season (shown on «Intro og forhåndsbilder»); cleared when the season succeeds. */
+const failReasons = new Map<string, { label: string; message: string; at: string }>();
+const noteFailure = (seasonId: string, label: string, e: any) => failReasons.set(seasonId, { label, message: String(e?.message ?? e).slice(0, 300), at: now() });
 
 /**
  * Queue detection for every season whose signature changed – one background task «Finner intro/rulletekst» that works
@@ -232,8 +238,10 @@ export function queueSeasonScan(trigger: 'added' | 'scheduled' = 'added'): Promi
               'INSERT INTO jf_segment_scans (season_id, signature, scanned_at) VALUES (?, ?, ?) ON CONFLICT(season_id) DO UPDATE SET signature = excluded.signature, scanned_at = excluded.scanned_at',
               t.seasonId, t.sig, now(),
             );
+            failReasons.delete(t.seasonId);
           } catch (e: any) {
             failed.set(`${t.seasonId}:${t.sig}`, Date.now());
+            noteFailure(t.seasonId, t.refs[0]!.label, e);
             console.warn(`[engine] markører for ${t.refs[0]!.label}: ${e?.message ?? e}`);
           }
         }
@@ -254,12 +262,19 @@ export async function queueSeasonsOf(itemIds: string[]) {
   const want = new Set(itemIds);
   let n = 0;
   for (const [seasonId, refs] of seasons) {
-    if (!want.has(seasonId) && !refs.some((e) => want.has(e.id))) continue;
+    // a season, its episodes, or the whole show
+    if (!want.has(seasonId) && !refs.some((e) => want.has(e.id) || (!!e.seriesId && want.has(e.seriesId)))) continue;
     run('DELETE FROM jf_segment_scans WHERE season_id = ?', seasonId);
     run(`DELETE FROM jf_fingerprints WHERE media_source_id IN (${refs.map(() => '?').join(',')})`, ...refs.map((e) => e.id));
     n++;
     enqueue('segments', 'segments', `Finner intro/rulletekst: ${refs[0]!.label}`, async (p) => {
-      await detectJellyfinSeason(refs, kinds, p);
+      try {
+        await detectJellyfinSeason(refs, kinds, p);
+      } catch (e) {
+        noteFailure(seasonId, refs[0]!.label, e);
+        throw e;
+      }
+      failReasons.delete(seasonId);
       const sig = seasonSignature(refs.map((e) => ({ id: e.id, size: fileSize(e.path) })), markerKinds(getSettings(), 'added'));
       run('INSERT INTO jf_segment_scans (season_id, signature, scanned_at) VALUES (?, ?, ?) ON CONFLICT(season_id) DO UPDATE SET signature = excluded.signature, scanned_at = excluded.scanned_at', seasonId, sig, now());
     }, `jfseg:${seasonId}`);
@@ -268,17 +283,19 @@ export async function queueSeasonsOf(itemIds: string[]) {
 }
 
 /** «Hopp-over-markører» coverage per show (Biblioteker › Innstillinger), same shape as builtin. */
-export async function markerCoverage() {
-  const seasons = await listSeasons();
+export async function markerCoverage(opts: { trickplay?: boolean } = {}) {
+  const seasons = await listSeasons(opts);
   const intro = new Set(all<{ item_id: string }>("SELECT DISTINCT item_id FROM jf_segments WHERE type = 'intro'").map((r) => r.item_id));
   const credits = new Set(all<{ item_id: string }>("SELECT DISTINCT item_id FROM jf_segments WHERE type = 'credits'").map((r) => r.item_id));
   const manual = new Set(all<{ item_id: string }>('SELECT item_id FROM jf_segment_overrides').map((r) => r.item_id));
   const scanned = new Set(all<{ season_id: string }>('SELECT season_id FROM jf_segment_scans').map((r) => r.season_id));
-  const shows = new Map<string, { id: string; title: string; episodes: number; intro: number; credits: number; manual: number; analysed: number }>();
+  const shows = new Map<string, { id: string; title: string; episodes: number; intro: number; credits: number; manual: number; analysed: number; trickplay: number; error: string | null }>();
   for (const [seasonId, refs] of seasons) {
     for (const e of refs) {
       if (!e.seriesId) continue;
-      const sh = shows.get(e.seriesId) ?? { id: e.seriesId, title: e.seriesName, episodes: 0, intro: 0, credits: 0, manual: 0, analysed: 0 };
+      const sh = shows.get(e.seriesId) ?? { id: e.seriesId, title: e.seriesName, episodes: 0, intro: 0, credits: 0, manual: 0, analysed: 0, trickplay: 0, error: null };
+      if (e.trickplay) sh.trickplay++;
+      if (!sh.error && failReasons.has(seasonId)) sh.error = failReasons.get(seasonId)!.message;
       sh.episodes++;
       if (intro.has(e.id)) sh.intro++;
       if (credits.has(e.id)) sh.credits++;
@@ -289,6 +306,85 @@ export async function markerCoverage() {
   }
   return [...shows.values()].sort((a, b) => a.title.localeCompare(b.title, 'nb'));
 }
+
+/** Jellyfin's `Trickplay` field holds at least one resolution with thumbnails (pure – tested). */
+export function hasTrickplay(d: Dto): boolean {
+  const bySource = d?.Trickplay;
+  if (!bySource || typeof bySource !== 'object') return false;
+  return Object.values(bySource).some((byWidth: any) => byWidth && Object.values(byWidth).some((t: any) => (t?.ThumbnailCount ?? 0) > 0));
+}
+
+/** Movies: how many there are, and how many have trickplay and credits markers. */
+async function movieCoverage() {
+  const credits = new Set(all<{ item_id: string }>("SELECT DISTINCT item_id FROM jf_segments WHERE type = 'credits'").map((r) => r.item_id));
+  let total = 0, trickplay = 0, withCredits = 0;
+  const pageSize = 1000;
+  for (let start = 0; ; start += pageSize) {
+    const r = await jf<{ Items: Dto[]; TotalRecordCount: number }>('GET', '/Items', {
+      query: { recursive: true, includeItemTypes: 'Movie', fields: 'Trickplay', enableImages: false, enableUserData: false, isMissing: false, startIndex: start, limit: pageSize },
+      timeoutMs: 120_000,
+    });
+    for (const d of r.Items ?? []) {
+      total++;
+      if (hasTrickplay(d)) trickplay++;
+      if (credits.has(d.Id)) withCredits++;
+    }
+    if (!r.Items?.length || start + pageSize >= (r.TotalRecordCount ?? 0)) break;
+  }
+  return { total, trickplay, credits: withCredits };
+}
+
+/** Jellyfin's own tasks for trickplay and media segments, with state and last result. */
+async function analysisTasks() {
+  const tasks = await jf<Dto[]>('GET', '/ScheduledTasks', { query: { isHidden: false } });
+  return tasks
+    .filter((t) => /trickplay|segment|intro|credit/i.test(`${t.Key} ${t.Name}`) && !/clean/i.test(t.Key ?? ''))
+    .map((t) => ({
+      id: String(t.Id),
+      kind: /trickplay/i.test(`${t.Key} ${t.Name}`) ? ('trickplay' as const) : ('segments' as const),
+      name: /trickplay/i.test(`${t.Key} ${t.Name}`) ? 'Lag forhåndsbilder (trickplay)' : /segment/i.test(`${t.Key} ${t.Name}`) ? 'Mediesegmenter (Jellyfin-plugins)' : String(t.Name ?? t.Key),
+      state: t.State === 'Running' ? ('running' as const) : t.State === 'Cancelling' ? ('cancelling' as const) : ('idle' as const),
+      progress: typeof t.CurrentProgressPercentage === 'number' ? t.CurrentProgressPercentage / 100 : null,
+      lastStatus: t.LastExecutionResult?.Status ?? null,
+      lastEnd: t.LastExecutionResult?.EndTimeUtc ?? null,
+      lastError: t.LastExecutionResult?.ErrorMessage ?? t.LastExecutionResult?.LongErrorMessage ?? null,
+    }));
+}
+
+/**
+ * Settings › «Intro og forhåndsbilder»: per show how many episodes have intro, credits and trickplay, the movies,
+ * Jellyfin's tasks, Skjold's own detection queue and the latest errors.
+ */
+export async function analysisOverview() {
+  const [shows, movies, tasks] = await Promise.all([markerCoverage({ trickplay: true }), movieCoverage(), analysisTasks()]);
+  const queue = listTasks()
+    .filter((t) => t.type === 'segments' && (t.status === 'queued' || t.status === 'running'))
+    .map((t) => ({ id: t.id, title: t.title, status: t.status, progress: t.progress }));
+  const failures = [...failReasons.values()].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20);
+  return { modes: { intro: getSettings().introMarkersMode, credits: getSettings().creditsMarkersMode, trickplay: getSettings().trickplayMode }, shows, movies, tasks, queue, failures };
+}
+
+/**
+ * Start trickplay now: without `itemId` Jellyfin's «Generate Trickplay Images» for everything that lacks it; with an
+ * item (film, show, season, episode) a refresh of that item that makes its trickplay again.
+ */
+export async function startTrickplay(itemId?: string) {
+  if (itemId) {
+    await jf('POST', `/Items/${itemId}/Refresh`, {
+      query: { metadataRefreshMode: 'Default', imageRefreshMode: 'Default', replaceAllMetadata: false, replaceAllImages: false, regenerateTrickplay: true },
+    });
+    return { started: 'item' as const };
+  }
+  const tasks = await jf<Dto[]>('GET', '/ScheduledTasks', { query: { isHidden: false } });
+  const t = tasks.find((x) => x.Key === 'RefreshTrickplayImages') ?? tasks.find((x) => /trickplay/i.test(`${x.Key} ${x.Name}`));
+  if (!t) throw new Error('Fant ikke trickplay-oppgaven i Jellyfin');
+  if (t.State !== 'Running') await jf('POST', `/ScheduledTasks/Running/${t.Id}`);
+  console.log('[engine] trickplay: «Generate Trickplay Images» startet fra «Intro og forhåndsbilder»');
+  return { started: 'task' as const };
+}
+
+/** «Finn intro og rulletekst» for everything: every season that is new, changed or not analysed yet. */
+export const queueAllMarkers = () => queueSeasonScan('scheduled');
 
 // ---------- Trickplay for existing libraries ----------
 

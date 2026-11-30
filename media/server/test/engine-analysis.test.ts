@@ -8,7 +8,7 @@ import http from 'node:http';
 
 process.env.SKJOLD_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'skjold-analysis-test-'));
 
-const { markerKinds, seasonSignature, chaptersOf } = await import('../src/engine/jellyfin/analysis.js');
+const { markerKinds, seasonSignature, chaptersOf, hasTrickplay } = await import('../src/engine/jellyfin/analysis.js');
 const { detectEpisodes } = await import('../src/segments/detect.js');
 const { POINT } = await import('../src/segments/fingerprint.js');
 const { segmentsFor } = await import('../src/engine/jellyfin/items.js');
@@ -42,6 +42,13 @@ test('season signature changes with files and kinds, not with order', () => {
   assert.notEqual(a, seasonSignature([{ id: 'a', size: 1 }, { id: 'b', size: 3 }], k)); // file replaced
   assert.notEqual(a, seasonSignature([{ id: 'a', size: 1 }, { id: 'b', size: 2 }, { id: 'c', size: 9 }], k)); // episode added
   assert.notEqual(a, seasonSignature([{ id: 'a', size: 1 }, { id: 'b', size: 2 }], { intro: true, credits: false }));
+});
+
+test('hasTrickplay: true only when a resolution has thumbnails', () => {
+  assert.equal(hasTrickplay({}), false);
+  assert.equal(hasTrickplay({ Trickplay: {} }), false);
+  assert.equal(hasTrickplay({ Trickplay: { abc: { '320': { ThumbnailCount: 0 } } } }), false);
+  assert.equal(hasTrickplay({ Trickplay: { abc: { '320': { ThumbnailCount: 412 } } } }), true);
 });
 
 test('Jellyfin chapters get end times', () => {

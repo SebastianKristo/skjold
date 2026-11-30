@@ -551,6 +551,26 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
     return { supported: true, modes, shows, movies: { total: movies?.total ?? 0, credits: movies?.credits ?? 0 } };
   });
 
+  // ───────────── Intro og forhåndsbilder (Jellyfin-motoren): dekning per serie, jobbene og start for hånd
+  app.get('/api/admin/analysis', adminOnly, async () => {
+    if (!engineActive() || !engineState.ready) {
+      return { supported: false, reason: 'Siden viser intro, rulletekst og forhåndsbilder fra Jellyfin-motoren. Motoren er ikke klar ennå.' };
+    }
+    const { analysisOverview } = await import('../engine/jellyfin/analysis.js');
+    return { supported: true, ...(await analysisOverview()) };
+  });
+  app.post<{ Body: { what?: string; itemId?: string } }>('/api/admin/analysis/run', adminOnly, async (req) => {
+    if (!engineActive() || !engineState.ready) throw new HttpError(409, 'Jellyfin-motoren er ikke klar ennå');
+    const { what, itemId } = req.body ?? {};
+    const a = await import('../engine/jellyfin/analysis.js');
+    if (what === 'trickplay') return a.startTrickplay(typeof itemId === 'string' && itemId ? itemId : undefined);
+    if (what === 'markers') {
+      if (typeof itemId === 'string' && itemId) return { queued: await a.queueSeasonsOf([itemId]) };
+      return { queued: await a.queueAllMarkers() };
+    }
+    throw new HttpError(400, 'Ukjent oppgave');
+  });
+
   // ───────────── Prepared downloads (all users)
   app.get('/api/admin/downloads', adminOnly, async () => {
     const users = new Map(all<{ id: string; username: string }>('SELECT id, username FROM users').map((u) => [u.id, u.username]));
