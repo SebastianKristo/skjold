@@ -120,3 +120,24 @@ test('treet i sider gir alt nøyaktig én gang', async () => {
   assert.deepEqual((await L.tre()).entries.find((e) => e[0] === 'a/b/2.txt').slice(1, 3), ['f', 9]);
   slutt();
 });
+
+test('klienten følger aldri videresendinger (nøkkelen går bare til egen Drive)', async () => {
+  const { Klient } = await import('../src/klient.js');
+  const dir = mkdtempSync(join(tmpdir(), 'lager-redirect-'));
+  const kall = [];
+  const falsk = async (url, o = {}) => {
+    kall.push({ url, redirect: o.redirect });
+    return new Response(JSON.stringify({ disk_id: 'd', token: 'lgr_x', name: 'D' }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const k = new Klient({ driveUrl: 'https://drive.eksempel.no', kode: 'ABCD-EFGH', configFil: join(dir, 'l.json'), lager: { plass: async () => ({}) }, versjon: '0', fetch: falsk, logg: () => undefined });
+  await k.lesConfig();
+  assert.equal(await k.kobleTil(), true);
+  await k.svarJson({ id: 'j1' }, { ok: true });
+  await k.hentKropp({ id: 'j2' }).catch(() => undefined);
+  assert.ok(kall.length >= 3);
+  for (const c of kall) {
+    assert.equal(c.redirect, 'error', c.url);
+    assert.ok(c.url.startsWith('https://drive.eksempel.no/'));
+  }
+  rmSync(dir, { recursive: true, force: true });
+});

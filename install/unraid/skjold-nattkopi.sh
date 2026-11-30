@@ -26,8 +26,15 @@ curl -fsSL "$URL" -o "$S.ny" && mv "$S.ny" "$S"
 [ -f "$S" ] || { echo "Fant ikke nattkopi-skriptet (ingen nett?)"; exit 1; }
 
 kjor() {   # kjor <miljøfil> <docker-argumenter …>
-  docker run --rm --network skjold --env-file "$1" -e ENGANG=1 -e BACKUP_DAGER="$DAGER" -e TZ="${TZ:-Europe/Oslo}" \
-    -v "$S:/skjold-nattkopi.sh:ro" "${@:2}" alpine:3.20 sh /skjold-nattkopi.sh
+  # Databasene ligger på det interne nettverket skjold-db (docs/SIKKERHET.md). Nattkopien trenger både det og skjold
+  # (internett for apk), så den lages, kobles til skjold-db og startes. Uten skjold-db: som før.
+  local id rc
+  id=$(docker create --network skjold --env-file "$1" -e ENGANG=1 -e BACKUP_DAGER="$DAGER" -e TZ="${TZ:-Europe/Oslo}" \
+    --security-opt no-new-privileges=true -v "$S:/skjold-nattkopi.sh:ro" "${@:2}" alpine:3.20 sh /skjold-nattkopi.sh) || return 1
+  if docker network inspect skjold-db >/dev/null 2>&1; then docker network connect skjold-db "$id" || true; fi
+  docker start -a "$id"; rc=$?
+  docker rm -f "$id" >/dev/null 2>&1
+  return $rc
 }
 TOM=$(mktemp); PG=$(mktemp); chmod 600 "$PG"; trap 'rm -f "$TOM" "$PG"' EXIT
 # Postgres-tilgang som tjenesten faktisk bruker: DATABASE_URL i app-containeren (postgres://bruker:passord@vert:port/db).

@@ -10,6 +10,9 @@
 #
 #   3. Reserve på hytta  Docker i Skjold Backup-LXC-en på hytta, med reservecontainerne for Drive, Skriv, Notat,
 #                     Bilder og Stack (stoppet til hytta tar over). Se docs/reserve.md.
+#   4. Brannmur på hytta  Proxmox-brannmur for Skjold Backup-LXC-en: inn bare fra hjemmenettet (nettsiden og
+#                     reservetjenestene) og Tailscale, og eventuelt ingen vei ut til resten av hjemmenettet.
+#                     Se docs/SIKKERHET.md.
 #
 # Velger du begge, kobles de sammen: Skjold Core spiller via Lyrion i Musikk-containeren, og Skjold Musikk kan spille
 # på alle Skjold-enhetene. Alt kan også styres med miljøvariabler (uten meny), se install/README.md.
@@ -38,7 +41,7 @@ say "Proxmox $(pveversion | head -n1)"
 VALG="${SKJOLD_VALG:-core musikk media navidrome lyrion}"
 if have_ui && [ -z "${SKJOLD_VALG:-}" ]; then
   VALG=$(whiptail --title "Skjold – installasjon" --separate-output --checklist \
-    "Hva vil du installere? (mellomrom velger, Enter fortsetter)\n\nSkjold Core trengs bare hvis serveren selv skal spille lyd (lydkort, HDMI eller USB).\nSkriv og Notat får en egen container, med nattlige kopier klare for Skjold Backup." 26 78 13 \
+    "Hva vil du installere? (mellomrom velger, Enter fortsetter)\n\nSkjold Core trengs bare hvis serveren selv skal spille lyd (lydkort, HDMI eller USB).\nSkriv og Notat får en egen container, med nattlige kopier klare for Skjold Backup." 27 78 14 \
     core      "Skjold Core – lyd ut fra serveren (egen LXC)"            ON \
     musikk    "Skjold Musikk – musikkserveren og appene (Docker-LXC)"   ON \
     media     "  Skjold Media – filmer og serier (i samme LXC)"          ON \
@@ -52,13 +55,18 @@ if have_ui && [ -z "${SKJOLD_VALG:-}" ]; then
     skriv     "Skjold Skriv – LaTeX-rapporter (Dokument-LXC)"           OFF \
     notat     "Skjold Notat – notater og databaser (Dokument-LXC)"      OFF \
     reserve   "Reserve på hytta – Docker i Skjold Backup-LXC-en"         OFF \
+    brannmur  "Brannmur for Skjold Backup-LXC-en (hytta)"               OFF \
     3>&1 1>&2 2>&3) || exit 1
   VALG=$(echo "$VALG" | tr '\n' ' ')
 fi
 har() { case " $VALG " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
-har core || har musikk || har skriv || har notat || har reserve || die "ingenting valgt"
+har core || har musikk || har skriv || har notat || har reserve || har brannmur || die "ingenting valgt"
 if ! har musikk; then for x in media navidrome lyrion stack bilder drive portainer yubal; do har "$x" && echo "Merk: $x installeres bare sammen med Skjold Musikk – hopper over." >&2; done; fi
 
+# Bare brannmuren: ingen ny container, så bro og lagring trengs ikke.
+BARE_BRANNMUR=0
+if har brannmur && ! { har core || har musikk || har skriv || har notat || har reserve; }; then BARE_BRANNMUR=1; fi
+if [ "$BARE_BRANNMUR" = 0 ]; then
 BRIDGE=$(ask "Nettverksbro (samme nett som telefonene og høyttalerne, for AirPlay og mDNS):" "${SKJOLD_BRIDGE:-vmbr0}")
 STORAGE="${SKJOLD_STORAGE:-$(pvesm status -content rootdir 2>/dev/null | awk 'NR>1 && $3=="active" {print $1; exit}')}"
 STORAGE=$(ask "Lagring for containerne:" "${STORAGE:-local-lvm}")
@@ -74,6 +82,7 @@ MP_BACKUP_M=(); MP_BACKUP_D=()
 if [ -n "$BACKUP_HOST" ]; then
   mkdir -p "$BACKUP_HOST" && chown 100000:100000 "$BACKUP_HOST"   # rot i de uprivilegerte containerne
   MP_BACKUP_M=(--mp3 "$BACKUP_HOST,mp=/backup"); MP_BACKUP_D=(--mp1 "$BACKUP_HOST,mp=/backup")
+fi
 fi
 
 # ---------- Skjold Musikk (Docker-LXC) ----------
@@ -300,6 +309,73 @@ RESERVE
   RESERVE_IP=$(pct exec "$RCT" -- hostname -I 2>/dev/null | awk '{print $1}')
 fi
 
+# ---------- Brannmur for Skjold Backup-LXC-en (hytta) ----------
+# Proxmox-brannmuren foran LXC-en: inn bare fra hjemmenettet på hytta (nettsiden 8090 og reservetjenestene) og
+# Tailscale (UDP 41641). Trafikken i Tailscale-tunnelen styres av ACL-ene (install/tailscale/acl.hujson), ikke her.
+# Valgfritt: ingen vei ut til resten av hjemmenettet, bare ruteren (DNS). Ut på internett er åpent (Tailscale,
+# Cloudflare-tunnelen ved overtakelse, oppdateringer).
+if har brannmur; then
+  FCT=$(ask "Container-ID for Skjold Backup (brannmuren gjelder denne):" "${SKJOLD_BRANNMUR_CTID:-${SKJOLD_RESERVE_CTID:-103}}")
+  pct status "$FCT" >/dev/null 2>&1 || die "fant ikke container $FCT"
+  FLAN=$(ask "Hjemmenettet på hytta (CIDR) som får åpne Skjold Backup og reservetjenestene:" "${SKJOLD_BRANNMUR_LAN:-192.168.1.0/24}")
+  [[ "$FLAN" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$ ]] || die "ugyldig nett: $FLAN (skriv f.eks. 192.168.1.0/24)"
+  FUT="${SKJOLD_BRANNMUR_UT_LAN:-tillat}"
+  if have_ui && [ -z "${SKJOLD_BRANNMUR_UT_LAN:-}" ]; then
+    whiptail --title "Skjold – brannmur" --defaultno --yesno "Steng Skjold Backup ute fra resten av hjemmenettet på hytta?\n\nDa når LXC-en bare ruteren (DNS) og internett, ikke andre maskiner på nettet. Henter den backup fra en NAS på hytta-nettet (ikke via Tailscale), svar Nei." 13 74 && FUT=blokker
+  fi
+  GW=$(pct exec "$FCT" -- ip route show default 2>/dev/null | awk '/default/ {print $3; exit}' || true)
+  FW="/etc/pve/firewall/$FCT.fw"
+  if [ -f "$FW" ]; then
+    KOPI="/root/skjold-brannmur-$FCT-$(date +%Y%m%d%H%M%S).fw"
+    cp "$FW" "$KOPI"; echo "Tok vare på den gamle brannmuren i $KOPI" >&2
+  fi
+  say "Skriver $FW (inn: hjemmenettet og Tailscale; ut: ${FUT})"
+  {
+    echo "[OPTIONS]"
+    echo "enable: 1"
+    echo "policy_in: DROP"
+    echo "policy_out: ACCEPT"
+    echo "macfilter: 1"
+    echo
+    echo "[RULES]"
+    echo "IN ACCEPT -source $FLAN -p tcp -dport 8090 -log nolog # Skjold Backup fra hjemmenettet"
+    echo "IN ACCEPT -source $FLAN -p tcp -dport 2283,4533,4747,7575,8080,8081,8484 -log nolog # reservetjenestene"
+    echo "IN ACCEPT -p udp -dport 41641 -log nolog # Tailscale direkte"
+    echo "IN ACCEPT -source $FLAN -p icmp -log nolog # ping fra hjemmenettet"
+    if [ "$FUT" = blokker ]; then
+      [ -n "$GW" ] && echo "OUT ACCEPT -dest $GW -log nolog # ruteren og DNS"
+      echo "OUT DROP -dest 10.0.0.0/8 -log nolog # ikke resten av hjemmenettet"
+      echo "OUT DROP -dest 172.16.0.0/12 -log nolog"
+      echo "OUT DROP -dest 192.168.0.0/16 -log nolog"
+    fi
+  } > "$FW"
+  # Slå på brannmuren på nettkortene til LXC-en (firewall=1).
+  pct config "$FCT" | sed -n 's/^\(net[0-9]*\): \(.*\)$/\1 \2/p' | while read -r NETT VERDI; do
+    case ",$VERDI," in
+      *,firewall=1,*) ;;
+      *) NY=$(printf '%s' "$VERDI" | sed 's/,firewall=0//'); pct set "$FCT" "--$NETT" "$NY,firewall=1" && echo "  $NETT: brannmur på" ;;
+    esac
+  done
+  # Brannmuren for containere virker bare når den er på for hele datasenteret.
+  if ! grep -qs '^enable: *1' /etc/pve/firewall/cluster.fw; then
+    PAA="${SKJOLD_BRANNMUR_DATASENTER:-0}"
+    if have_ui && [ -z "${SKJOLD_BRANNMUR_DATASENTER:-}" ]; then
+      whiptail --title "Skjold – brannmur" --defaultno --yesno "Brannmuren er av for datasenteret, og da virker ikke reglene for LXC-en.\n\nSlå den på nå? Proxmox slipper fortsatt inn web (8006) og SSH fra det lokale nettet (ipset «management»), men sjekk at du når Proxmox fra en annen fane før du lukker denne.\n\nNei = slå den på selv: Datacenter → Firewall → Options → Firewall: Yes." 15 76 && PAA=1
+    fi
+    if [ "$PAA" = 1 ]; then
+      [ -f /etc/pve/firewall/cluster.fw ] && cp /etc/pve/firewall/cluster.fw "/root/skjold-cluster-$(date +%Y%m%d%H%M%S).fw"
+      if grep -qs '^\[OPTIONS\]' /etc/pve/firewall/cluster.fw; then
+        sed -i '/^enable:/d; /^\[OPTIONS\]/a enable: 1' /etc/pve/firewall/cluster.fw
+      else
+        printf '[OPTIONS]\nenable: 1\n\n%s' "$(cat /etc/pve/firewall/cluster.fw 2>/dev/null)" > /etc/pve/firewall/cluster.fw
+      fi
+      echo "  Brannmuren for datasenteret er slått på."
+    else
+      echo "Merk: slå på brannmuren for datasenteret (Datacenter → Firewall → Options → Firewall: Yes), ellers virker ikke reglene." >&2
+    fi
+  fi
+fi
+
 # ---------- Skjold Core (lyd-LXC) ----------
 if har core; then
   say "Skjold Core: lyd ut fra serveren"
@@ -310,7 +386,7 @@ fi
 # ---------- oppsummering ----------
 echo
 say "Ferdig"
-[ -n "$SKY_KEY" ] && echo "  Skjold Cloud:   tjenestene kobler seg til kontoen din av seg selv i løpet av et minutt – se https://hjem.skjold-lab.com/cloud"
+[ -n "${SKY_KEY:-}" ] && echo "  Skjold Cloud:   tjenestene kobler seg til kontoen din av seg selv i løpet av et minutt – se https://hjem.skjold-lab.com/cloud"
 if har musikk; then
   echo "  Skjold Musikk:  http://${MUSIKK_IP:-<ip>}:4747   bruker: admin   passord: $KPW"
   echo "                  (passordet står også i /opt/skjold/.env i container $MCT)"
@@ -326,6 +402,7 @@ if har musikk; then
 fi
 har skriv && echo "  Skjold Skriv:   http://${DOK_IP:-<ip>}:8080   lag administratoren første gang du åpner den"
 har notat && echo "  Skjold Notat:   http://${DOK_IP:-<ip>}:8081   første konto blir administrator"
+if [ "$BARE_BRANNMUR" = 0 ]; then
 echo "  Backup:         hver natt $( [ -n "${BACKUP_HOST:-}" ] && echo "kopieres alt unntatt filmer og serier til $BACKUP_HOST" || echo "lages databasekopier (ingen lokal kopi valgt)")."
 echo "                  Legg mappene inn som jobber i Skjold Backup på hytta (over Tailscale):"
 har musikk && echo "                    $DATA_HOST (Musikk, Media, Stack, Bilder-databasen …) og $MUSIC_HOST (musikken)"
@@ -334,11 +411,16 @@ har drive && echo "                    $DRIVE_HOST (Drive-filene)"
 if har skriv || har notat; then
   echo "                    $DOK_HOST (Skriv og Notat). Ta vare på NOTAT_HEMMELIGHET i /opt/skjold-dok/.env."
 fi
+fi
 if har reserve; then
   echo "  Reserve:        Docker og reservecontainerne er i CT $RCT (stoppet). Åpne Skjold Backup → Reserve på http://${RESERVE_IP:-<ip>}:8090,"
   echo "                  velg hjem-noden og tjenestene, og slå på «Reserve på». Innstillingene står i /opt/skjold-reserve/.env."
   [ -n "${KKEY:-}" ] && echo "                  Skjold Musikk kjører som reserve i klyngen (port 4747/4748). Lag et musikkspeil til $RDIR/musikk/musikk (Synk → Ny speiling)."
   [ -n "${NOTAT_H:-}" ] || echo "                  Skjold Notat: fyll inn NOTAT_HEMMELIGHET (samme som hjemme) i /opt/skjold-reserve/.env."
+fi
+if har brannmur; then
+  echo "  Brannmur:       CT $FCT slipper bare inn $FLAN (8090 og reservetjenestene) og Tailscale. Ut til hjemmenettet: $FUT."
+  echo "                  Rull tilbake: CT $FCT → Firewall → Options → Firewall: No (eller slett $FW)."
 fi
 har core && echo "  Skjold Core:    se adressen over (web-UI på port 8765). Appen finner den automatisk."
 echo "  Hjelp:          https://github.com/SebastianKristo/skjold/blob/main/install/README.md"

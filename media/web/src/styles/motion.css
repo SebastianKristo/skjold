@@ -1,0 +1,245 @@
+/* Bevegelse – felles bevegelsesspråk for Skjold Media (samme kurver og tider i web, Apple og Android).
+   Tokens ligger i tokens.css (--ease-out, --ease-standard, --dur-1…4, --stagger).
+   Regler: bare transform og opacity, ingen sprett over ~2 %, ingenting som spiller av på hver omtegning,
+   og alt slås av (eller blir en rask toning) med «Reduser bevegelse». */
+
+/* ───────────────────────────── Keyframes */
+@keyframes m-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes m-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+/* innhold som reiser seg på plass (sideskift, heltetekst, kort) */
+@keyframes m-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes m-rise-in-lg {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+/* menyer og popover: vokser fra 0,96 ut fra der de åpnes (transform-origin settes per komponent) */
+@keyframes m-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+/* dialoger: litt lavere og litt mindre */
+@keyframes m-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+/* ark fra bunnen (mobil) */
+@keyframes m-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes m-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+@keyframes m-toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+/* kort i spilleren som glir inn fra høyre (hopp over intro, neste episode) */
+@keyframes m-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+/* liten «pop» når favoritt / sett slås på */
+@keyframes m-pop {
+  from {
+    transform: scale(0.72);
+  }
+}
+/* skimmer over bilder som lastes */
+@keyframes m-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ───────────────────────────── Sideskift
+   Innholdet (ikke toppfeltet eller sidemenyen) toner inn og reiser seg 8 px når stien endres.
+   Klassen settes av AppShell bare ved nytt sidenavn, og fjernes når animasjonen er ferdig
+   (en transform på forelderen ville ellers flyttet position: fixed-elementer). */
+.route-view.is-entering {
+  animation: m-rise-in var(--dur-3) var(--ease-out) both;
+}
+/* Detaljsiden har en fast bakgrunn (position: fixed) – der toner vi bare, og innholdet reiser seg selv. */
+.route-view.is-entering:has(> .detail) {
+  animation-name: m-fade-in;
+}
+
+/* ───────────────────────────── Bilder
+   Selve inntoningen (opacity + 1,02 → 1) og skimmeret ligger ved .img i components.css.
+   Ingen skimmer på gjennomsiktige logoer og den uskarpe bakgrunnen på detaljsiden. */
+.hero__logo.is-loading::after,
+.detail__bg .img.is-loading::after {
+  content: none;
+}
+
+/* ───────────────────────────── Detaljsiden
+   Fargetonen i bakgrunnen glir over (registrerte egenskaper kan overgå), bildet og teksten reiser seg inn
+   når et nytt element er lastet (DetailView monteres på nytt per element, så dette spilles én gang per side). */
+@property --tint-a {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #26262a;
+}
+@property --tint-b {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1c1c1f;
+}
+@property --tint-c {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #141416;
+}
+.detail__content > .phead {
+  animation: m-fade-in var(--dur-3) var(--ease-standard) both;
+}
+.detail__art {
+  animation: m-rise-in-lg var(--dur-3) var(--ease-out) both;
+}
+.detail__info > * {
+  animation: m-rise-in var(--dur-3) var(--ease-out) 60ms both;
+}
+.detail__info > :nth-child(n + 3) {
+  animation-delay: 100ms;
+}
+.detail__info > :nth-child(n + 5) {
+  animation-delay: 140ms;
+}
+.detail__info > :nth-child(n + 7) {
+  animation-delay: 180ms;
+}
+/* favoritt / sett: en liten pop når de slås på eller av (klassen settes av usePop) */
+.is-popping > svg {
+  animation: m-pop var(--dur-3) var(--ease-out);
+}
+
+/* ───────────────────────────── Hjem-helten
+   Teksten på det aktive lysbildet reiser seg inn hver gang lysbildet byttes. */
+.hero__slide.is-active .hero__content > * {
+  animation: m-rise-in-lg 520ms var(--ease-out) both;
+}
+.hero__slide.is-active .hero__content > :nth-child(2) {
+  animation-delay: 60ms;
+}
+.hero__slide.is-active .hero__content > :nth-child(3) {
+  animation-delay: 110ms;
+}
+.hero__slide.is-active .hero__content > :nth-child(n + 4) {
+  animation-delay: 160ms;
+}
+
+/* ───────────────────────────── Lasting
+   Spinneren dukker først opp etter 250 ms, så raske svar ikke blinker. */
+.page-loader {
+  animation: m-fade-in var(--dur-2) var(--ease-standard) 250ms both;
+}
+
+/* ───────────────────────────── Rader og rutenett
+   Kortene i en rad kommer inn forskjøvet første gang raden blir synlig (Shelf setter data-enter).
+   Bare de åtte første forskyves; resten kommer med den siste. */
+.shelf[data-enter='wait'] .shelf__row > * {
+  opacity: 0;
+}
+.shelf[data-enter='run'] .shelf__row > *,
+.episode-grid > * {
+  animation: m-rise-in var(--dur-3) var(--ease-out) both;
+}
+.shelf[data-enter='run'] .shelf__row > :nth-child(2),
+.episode-grid > :nth-child(2) {
+  animation-delay: calc(var(--stagger) * 1);
+}
+.shelf[data-enter='run'] .shelf__row > :nth-child(3),
+.episode-grid > :nth-child(3) {
+  animation-delay: calc(var(--stagger) * 2);
+}
+.shelf[data-enter='run'] .shelf__row > :nth-child(4),
+.episode-grid > :nth-child(4) {
+  animation-delay: calc(var(--stagger) * 3);
+}
+.shelf[data-enter='run'] .shelf__row > :nth-child(5),
+.episode-grid > :nth-child(5) {
+  animation-delay: calc(var(--stagger) * 4);
+}
+.shelf[data-enter='run'] .shelf__row > :nth-child(6),
+.episode-grid > :nth-child(6) {
+  animation-delay: calc(var(--stagger) * 5);
+}
+.shelf[data-enter='run'] .shelf__row > :nth-child(7),
+.episode-grid > :nth-child(7) {
+  animation-delay: calc(var(--stagger) * 6);
+}
+.shelf[data-enter='run'] .shelf__row > :nth-child(n + 8),
+.episode-grid > :nth-child(n + 8) {
+  animation-delay: calc(var(--stagger) * 7);
+}
+
+/* Bibliotekrutenett: hele siden med kort reiser seg samlet (også når neste side lastes inn nederst). */
+.poster-grid > * {
+  animation: m-rise-in var(--dur-3) var(--ease-out) both;
+}
+
+/* ───────────────────────────── Innstillinger
+   Hver underside monteres på nytt (key = sti), så innholdet reiser seg inn ved bytte; menyen står stille. */
+.set-main > :not(.set-back) {
+  animation: m-rise-in var(--dur-3) var(--ease-out) both;
+}
+.abtn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* ───────────────────────────── Reduser bevegelse
+   base.css korter ned alle tider til nesten null; her fjerner vi i tillegg forsinkelser og bevegelse,
+   så ingenting står usynlig og venter. */
+@media (prefers-reduced-motion: reduce) {
+  .route-view.is-entering,
+  .shelf[data-enter] .shelf__row > *,
+  .episode-grid > *,
+  .poster-grid > *,
+  .set-main > *,
+  .detail__content > .phead,
+  .detail__art,
+  .detail__info > *,
+  .hero__slide .hero__content > *,
+  .is-popping > svg {
+    animation: none !important;
+  }
+  .shelf[data-enter='wait'] .shelf__row > * {
+    opacity: 1;
+  }
+  .img.is-loading::after {
+    display: none;
+  }
+  .img img {
+    transform: none !important;
+  }
+}

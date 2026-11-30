@@ -107,3 +107,25 @@ export function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
   return String(e);
 }
+
+/**
+ * Plays a small «pop» (motion.css: .is-popping) on the element each time `value` changes – not on mount and not on
+ * re-renders. Used for the favourite / played toggles.
+ */
+export function usePop<T extends HTMLElement>(value: unknown) {
+  const ref = useRef<T>(null);
+  const prev = useRef(value);
+  useEffect(() => {
+    if (Object.is(prev.current, value)) return;
+    prev.current = value;
+    const el = ref.current;
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    el.classList.remove('is-popping');
+    void el.offsetWidth; // restart the animation
+    el.classList.add('is-popping');
+    const done = () => el.classList.remove('is-popping');
+    el.addEventListener('animationend', done, { once: true });
+    return () => el.removeEventListener('animationend', done);
+  }, [value]);
+  return ref;
+}

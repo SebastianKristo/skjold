@@ -114,13 +114,14 @@ export function uploadRoutes(f: FastifyInstance, app: App) {
   f.post('/api/uploads/:id/finish', async (req) => {
     const u = requireUser(req);
     const up = get((req.params as { id: string }).id, u.id);
-    const b = (req.body ?? {}) as { sha256?: string };
+    const b = (req.body ?? {}) as { sha256?: unknown };
+    if (b.sha256 !== undefined && b.sha256 !== null && typeof b.sha256 !== 'string') throw new HttpError(400, 'sha256 må være tekst');
     const have = await sizeOf(up.id);
     if (have !== up.size) throw new HttpError(409, `Opplastingen er ikke ferdig (${have} av ${up.size} byte)`, { offset: have });
     const part = partFile(up.id);
     if (up.size === 0) await writeFile(part, '', { flag: 'a' });
     const etag = await hashFile(part);
-    if (b.sha256 && b.sha256.toLowerCase() !== etag) {
+    if (typeof b.sha256 === 'string' && b.sha256 && b.sha256.toLowerCase() !== etag) {
       db.run('DELETE FROM uploads WHERE id = ?', up.id);
       await rm(part, { force: true });
       throw new HttpError(400, 'Kontrollsummen stemmer ikke. Last opp filen på nytt.');

@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
 import { roleFor } from '../access.js';
-import type { UserRow } from '../auth.js';
+import { safeEqual, sha256, type UserRow } from '../auth.js';
 import { HttpError, requireAdmin, requireUser, str } from '../http.js';
 import { ROOT_ID, SEL, baseName, freeName, joinPath, parentPath, type FileRow } from '../store.js';
 import { markOpened } from './files.js';
@@ -75,6 +75,29 @@ ${lukk ? '<script>if(window.opener){setTimeout(function(){window.close()},1500)}
 
 export function snarveiRoutes(f: FastifyInstance, app: App) {
   const { db, store } = app.ctx;
+
+  /** Kom forespørselen fra Drive selv, eller fra en av appenes kjente adresser? */
+  const fraKjentSted = (req: FastifyRequest, alle: string[]) => {
+    const site = str(req.headers['sec-fetch-site']);
+    if (site === 'same-origin') return true;
+    const ref = str(req.headers.referer);
+    if (!ref) return false;
+    try {
+      const r = new URL(ref);
+      return alle.some((a) => {
+        try {
+          return new URL(a).origin === r.origin;
+        } catch {
+          return false;
+        }
+      });
+    } catch {
+      return false;
+    }
+  };
+  /** Bekreftelsen er bundet til økten, så en annen side ikke kan lage den. */
+  const bekreftelse = (req: FastifyRequest) => createHmac('sha256', app.ctx.secret).update(`snarvei-ny|${sha256(req.token ?? '')}`).digest('base64url').slice(0, 32);
+  const gyldigBekreftelse = (req: FastifyRequest, b: string | undefined) => Boolean(req.token && b && safeEqual(b, bekreftelse(req)));
 
   /** Leser snarveien i en fil (null hvis filen ikke er en gyldig snarvei). */
   const les = async (r: FileRow): Promise<Snarvei | null> => {
@@ -184,6 +207,13 @@ export function snarveiRoutes(f: FastifyInstance, app: App) {
     const q = req.query as Q;
     const tilbake = str(q.tilbake);
     const alle = Object.values(appAdresser(app)).flatMap((x) => x.adresser);
+    // Mot CSRF: en GET som endrer noe, må komme fra Skriv/Notat (Referer), fra Drive selv, eller være bekreftet her.
+    if (!fraKjentSted(req, alle) && !gyldigBekreftelse(req, str(q.bekreft))) {
+      const u = new URL(req.url, 'http://x');
+      u.searchParams.set('bekreft', bekreftelse(req));
+      const tittel = str(q.tittel)?.slice(0, 120) || 'dokumentet';
+      return side(reply, 200, 'Legge i Drive?', `Vil du legge en snarvei til «${tittel}» i Skjold Drive?`, { href: `${u.pathname}${u.search}`, tekst: 'Legg i Drive' });
+    }
     try {
       const { row, ny } = await lagre(req.user, q);
       if (tilbake && adresseTillatt(tilbake, alle)) return reply.redirect(tilbake, 303);

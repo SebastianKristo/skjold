@@ -7,6 +7,7 @@ import { Icon } from '../src/components/Icon';
 import { T } from '../src/components/ui';
 import { colors } from '../src/theme';
 import { success, warn } from '../src/haptics';
+import { tryggHytteAdresse } from '../src/hytteAdresse';
 
 // Åpnes når du skanner QR-koden på innloggingssiden i nettleseren med mobilkameraet (skjoldklang://qr-login).
 // Du godkjenner her, og nettleseren blir logget inn som deg.
@@ -23,7 +24,10 @@ export default function QrLoginScreen() {
     setState('busy');
     try {
       if (hytte) {
-        const r = await fetch(`${server.replace(/\/$/, '')}/api/qr/${encodeURIComponent(id)}/approve`, {
+        // Tokenet sendes bare til Hytte på hjemmenettet eller Tailscale (lenken kan komme fra en hvilken som helst side).
+        const trygg = tryggHytteAdresse(server, api.serverUrl);
+        if (!trygg) throw new Error(`${host} er ikke på hjemmenettet eller Tailscale. Av sikkerhetshensyn sender appen ikke innloggingen dit.`);
+        const r = await fetch(`${trygg}/api/qr/${encodeURIComponent(id)}/approve`, {
           method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ k, token: api.token }),
         }).catch(() => { throw new Error(`Fikk ikke kontakt med Hytte på ${host}. Er telefonen på samme nett eller Tailscale?`); });
         if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `Hytte svarte ${r.status}`);

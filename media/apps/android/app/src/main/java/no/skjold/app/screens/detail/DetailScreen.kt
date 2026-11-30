@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -94,6 +95,7 @@ import no.skjold.app.ui.components.SectionHeader
 import no.skjold.app.ui.components.Shelf
 import no.skjold.app.ui.components.SkjoldImage
 import no.skjold.app.ui.components.fadeToBackground
+import no.skjold.app.ui.Motion
 import no.skjold.app.ui.theme.Skj
 import no.skjold.app.cast.CastButton
 import no.skjold.core.Skjold
@@ -102,12 +104,14 @@ import no.skjold.core.model.BaseItem
 import no.skjold.core.model.ItemDetail
 import no.skjold.core.model.ItemSummary
 import no.skjold.core.model.ItemType
+import no.skjold.core.util.creditGroups
 import no.skjold.core.util.crewLines
 import no.skjold.core.util.displayRole
 import no.skjold.core.util.formatDate
 import no.skjold.core.util.formatRuntime
 import no.skjold.core.util.formatStars
 import no.skjold.core.util.seasonEpisodeText
+import no.skjold.app.ui.components.CreditDivider
 
 @Composable
 fun DetailScreen(id: String, navigator: Navigator) {
@@ -339,11 +343,12 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
             if (detail.type == ItemType.SHOW || detail.type == ItemType.SEASON) {
                 if (state.episodesLoading) {
                     item("episodes-loading") {
-                        Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.animateItem().fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(color = c.accent)
                         }
                     }
                 }
+                // Sesongbytte: episodene i den gamle sesongen toner ut, den nye listen toner inn.
                 items(state.episodes, key = { "ep-" + it.id }) { ep ->
                     EpisodeRow(
                         ep,
@@ -354,6 +359,10 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
                         },
                         onOpen = { navigator.detail(ep.id) },
                         onTogglePlayed = { vm.toggleEpisodePlayed(ep) },
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(Motion.ENTER, easing = Motion.EaseOut),
+                            fadeOutSpec = tween(Motion.EXIT, easing = Motion.EaseIn),
+                        ),
                     )
                 }
             }
@@ -375,8 +384,13 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
                     Column {
                         SectionHeader(stringResource(R.string.cast_and_crew))
                         LazyRow(contentPadding = PaddingValues(horizontal = Skj.gutter), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            // Episodes: the show's regulars first, then the episode's guest stars («Tuco (gjest)»)
-                            items(detail.cast + detail.crew) { credit ->
+                            // Regi, skapt av og manus først, så skuespillerne (faste før gjester) – med en skillelinje imellom
+                            val (behind, actors) = detail.creditGroups()
+                            items(behind) { credit ->
+                                PersonCircle(credit.name, credit.displayRole(), Img.person(credit.profileUrl), onClick = { navigator.person(credit.personId) })
+                            }
+                            if (behind.isNotEmpty() && actors.isNotEmpty()) item("credit-divider") { CreditDivider() }
+                            items(actors) { credit ->
                                 PersonCircle(credit.name, credit.displayRole(), Img.person(credit.profileUrl), onClick = { navigator.person(credit.personId) })
                             }
                         }
@@ -552,10 +566,11 @@ private fun EpisodeRow(
     onPlay: () -> Unit,
     onOpen: () -> Unit,
     onTogglePlayed: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val c = Skj.colors
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clickable(onClick = onPlay)
             .padding(horizontal = Skj.gutter, vertical = 10.dp),

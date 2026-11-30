@@ -38,6 +38,8 @@ import no.skjold.tv.TvNavigator
 import no.skjold.tv.ui.TvArtCard
 import no.skjold.tv.ui.TvChip
 import no.skjold.tv.ui.TvGutter
+import no.skjold.tv.ui.rememberFirstAppearance
+import no.skjold.tv.ui.staggeredEntrance
 
 /** Paged items for a library page: types + optional genre / favourites, sort cycling, «Bare usette». */
 internal class TvLibraryViewModel(
@@ -131,6 +133,7 @@ internal fun TvItemGrid(
         state.error != null && state.items.isEmpty() -> TvError(state.error) { onRetry() }
         state.items.isEmpty() -> CenterText(emptyText)
         else -> {
+            val firstAppearance = rememberFirstAppearance()
             if (requestInitialFocus) {
                 LaunchedEffect(Unit) {
                     delay(60)
@@ -149,6 +152,7 @@ internal fun TvItemGrid(
                     TvArtCard(
                         item,
                         onClick = { navigator.detail(item.id) },
+                        modifier = Modifier.staggeredEntrance(index, firstAppearance),
                         width = null,
                         showTitle = true,
                         caption = item.subtitleLine(),

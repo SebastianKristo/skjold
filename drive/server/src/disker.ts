@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { App } from './app.js';
 import { sha256, type UserRow } from './auth.js';
-import { HttpError, baseUrl, contentDisposition, requireUser, sendFile, str } from './http.js';
+import { HttpError, baseUrl, contentDisposition, requireUser, sendFile, str, trygInlineType } from './http.js';
 import { mimeFor } from './mime.js';
 import { checkName, isHidden, normPath, receive, type Entry } from './store.js';
 import { rawBody, sortRows } from './routes/files.js';
@@ -426,8 +426,7 @@ export class DiskHub {
     if (e.type === 'folder') throw new HttpError(400, 'Mapper kan ikke lastes ned fra en ekstern disk ennå');
     const size = e.size;
     const mime = e.mime ?? 'application/octet-stream';
-    const type = /^(text\/html|application\/xhtml|image\/svg)/.test(mime) && inline ? 'text/plain; charset=utf-8' : mime;
-    reply.header('content-type', type);
+    reply.header('content-type', inline ? trygInlineType(mime) : mime);
     reply.header('accept-ranges', 'bytes');
     reply.header('x-content-type-options', 'nosniff');
     reply.header('cache-control', 'private, no-cache');
@@ -595,7 +594,9 @@ export function diskRoutes(f: FastifyInstance, app: App) {
     const b = (req.body ?? {}) as Q;
     const e = await hub.stat(d, sti(b.path));
     if (e.type !== 'file') throw new HttpError(400, 'Bare filer kan kopieres til Drive ennå');
-    const target = b.parent_id ? resolveTarget(app.ctx.store, u, { parent_id: b.parent_id, name: e.name }) : { ownerId: u.id, path: `/${e.name}` };
+    // Navnet kommer fra Lager (en annen maskin): sjekkes som alle andre navn, så det aldri blir en sti ut av mappa.
+    const navn = checkName(String(e.name ?? ''));
+    const target = b.parent_id ? resolveTarget(app.ctx.store, u, { parent_id: b.parent_id, name: navn }) : { ownerId: u.id, path: `/${navn}` };
     const { db, store } = app.ctx;
     const quota = db.get<{ quota_bytes: number | null }>('SELECT quota_bytes FROM users WHERE id = ?', target.ownerId)?.quota_bytes;
     let max = Infinity;

@@ -78,6 +78,11 @@ export class Library {
     if ([...this.sources.keys()].every(allowed)) return this;
     const view = Object.create(this) as Library;
     view.enabled = () => this.enabled().filter((s) => allowed(s.config.id));
+    // Også direkte oppslag (album, artist, strøm …) med en id fra en kilde brukeren ikke har tilgang til: 404.
+    view.source = (sourceId: string) => {
+      if (!allowed(sourceId)) throw new HttpError(404, `Kilden «${sourceId}» finnes ikke`);
+      return this.source(sourceId);
+    };
     return view;
   }
 

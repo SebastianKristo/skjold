@@ -61,6 +61,8 @@ import no.skjold.app.ui.components.GlassIconButton
 import no.skjold.app.ui.components.LargeTitle
 import no.skjold.app.ui.components.LoadingBox
 import no.skjold.app.ui.components.PosterCard
+import no.skjold.app.ui.rememberFirstAppearance
+import no.skjold.app.ui.staggeredEntrance
 import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
 import no.skjold.core.api.userMessage
@@ -231,28 +233,35 @@ fun LibraryScreen(type: String, initialGenre: String?, navigator: Navigator, sho
             state.loading && state.items.isEmpty() -> LoadingBox()
             state.error != null && state.items.isEmpty() -> ErrorBox(state.error ?: "", offline = state.offline, onRetry = { vm.reload() })
             state.items.isEmpty() -> EmptyState(stringResource(R.string.nothing_here), stringResource(R.string.nothing_here_filters), Icons.Rounded.Movie)
-            else -> LazyVerticalGrid(
-                state = gridState,
-                columns = GridCells.Adaptive(minSize = 108.dp),
-                contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, top = 12.dp, bottom = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        pluralCount(state.total, type),
-                        color = Skj.colors.secondaryLabel,
-                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                    )
-                }
-                itemsIndexed(state.items) { _, item ->
-                    PosterCard(item, onClick = { navigator.detail(item.id) }, modifier = Modifier.fillMaxWidth())
-                }
-                if (state.loadingMore) {
+            else -> {
+                val firstAppearance = rememberFirstAppearance()
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Adaptive(minSize = 108.dp),
+                    contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, top = 12.dp, bottom = 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = Skj.colors.accent, modifier = Modifier.size(28.dp))
+                        Text(
+                            pluralCount(state.total, type),
+                            color = Skj.colors.secondaryLabel,
+                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    itemsIndexed(state.items) { index, item ->
+                        PosterCard(
+                            item,
+                            onClick = { navigator.detail(item.id) },
+                            modifier = Modifier.fillMaxWidth().staggeredEntrance(index, firstAppearance),
+                        )
+                    }
+                    if (state.loadingMore) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = Skj.colors.accent, modifier = Modifier.size(28.dp))
+                            }
                         }
                     }
                 }

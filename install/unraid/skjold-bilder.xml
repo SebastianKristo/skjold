@@ -8,11 +8,12 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/SebastianKristo/skjold/issues</Support>
   <Project>https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/bilder.md</Project>
-  <Overview>Skjold Bilder: bildene og videoene dine med personer, steder, ting og kart, smart søk og backup fra telefonen. Basert på Immich, og kan lese inn Immich-biblioteket. Installer skjold-bilder-db og skjold-bilder-ml først.</Overview>
+  <Overview>Skjold Bilder: bildene og videoene dine med personer, steder, ting og kart, smart søk og backup fra telefonen. Basert på Immich, og kan lese inn Immich-biblioteket. Installer skjold-bilder-db og skjold-bilder-ml først. Kobles også til det interne nettverket skjold-db (databasen) under Post Arguments.</Overview>
   <Category>MediaServer:Photos</Category>
   <WebUI>http://[IP]:[PORT:2283]/</WebUI>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-bilder.png</Icon>
-  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop ALL --pids-limit 1024 --memory 4g</ExtraParams>
+  <PostArgs>&amp;&amp; docker network connect skjold-db skjold-bilder</PostArgs>
   <Config Name="Port" Target="2283" Default="2283" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">2283</Config>
   <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Koble til Skjold Cloud av seg selv: lag nøkkelen på hjem.skjold-lab.com/cloud → «Koble servere automatisk», og lim den inn her. Samme nøkkel i alle Skjold-containerne." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Lokal adresse (valgfri)" Target="SKJOLD_LOCAL_URL" Default="" Mode="" Description="Adressen på hjemmenettet, f.eks. http://192.168.1.20:2283 (Unraid-serverens IP og porten over). Appen bruker den når telefonen er hjemme: raskere opplasting, og ingen grense på 100 MB for store videoer. Tom: serveren husker selv adressen den åpnes på hjemme." Type="Variable" Display="always" Required="false" Mask="false"></Config>
