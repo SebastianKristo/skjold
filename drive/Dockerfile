@@ -22,7 +22,7 @@ RUN npm run build && npm prune --omit=dev
 # ---- 3. Kjøre-image ----
 FROM node:22-alpine
 # ffmpeg: bilder fra videoer. poppler-utils (pdftoppm): første side av PDF-er. sharp har egne biblioteker.
-RUN apk add --no-cache ffmpeg poppler-utils tzdata ca-certificates \
+RUN apk add --no-cache ffmpeg poppler-utils tzdata ca-certificates su-exec \
  && mkdir -p /data /filer /srv/web && chown -R node:node /data /filer
 # cloudflared: tunnelen til Skjold Cloud (Skjold-adressen). Serveren starter den når koblingen gir et tunnel-token.
 # Offisiell statisk binær, sjekket med SHA-256, for amd64 og arm64.
@@ -48,11 +48,13 @@ COPY --from=server /src/package.json ./
 COPY --from=server /src/node_modules ./node_modules
 COPY --from=server /src/dist ./dist
 COPY --from=web /web/dist /srv/web
-USER node
+# Starter som root og bytter til PUID:PGID etter at mappene har fått riktig eier (docker-entrypoint.sh).
+COPY docker-entrypoint.sh /usr/local/bin/
 VOLUME ["/data", "/filer"]
 EXPOSE 8484
 LABEL org.opencontainers.image.title="Skjold Drive" \
       org.opencontainers.image.description="Filene dine på din egen server: mapper, deling, versjoner, synk og WebDAV. Vår egen kode." \
       org.opencontainers.image.licenses="MIT"
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:8484/api/health || exit 1
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["node", "--disable-warning=ExperimentalWarning", "dist/index.js"]
