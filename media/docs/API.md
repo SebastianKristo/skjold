@@ -10,7 +10,7 @@ Send `Authorization: Bearer <token>` on every request. For URLs consumed by play
 `<video>` / AVPlayer / ExoPlayer, append `?token=<token>` (or `&token=`) instead – the server accepts both.
 All URLs returned by the server (`posterUrl`, `url`, ...) are **relative** paths (`/api/...`) that do
 NOT contain the token – the client prefixes the base URL and appends `token` (with `&` if the URL already has a `?`).
-Public (no token needed): `/api/system/info`, `/api/setup`, `/api/auth/login`, `/api/images/*`, `/api/hls/*`, plus the passwordless
+Public (no token needed): `/api/system/info`, `/api/setup`, `/api/auth/login`, `/api/images/*`, `/api/hls/*`, `/api/livetv/images/*`, `/api/livetv/feed/*` (secret key, for Jellyfin), plus the passwordless
 sign-in endpoints listed under «Innlogging uten passord (v2)»
 (the HLS session id is an unguessable capability, so AVPlayer/ExoPlayer need no headers).
 
@@ -34,11 +34,61 @@ Preferences = {
   audioLanguage: string | null      // e.g. "eng"
   qualityWifi: QualityId            // default "original"
   qualityCellular: QualityId        // default "720p-3"
-  autoSkipIntro: boolean            // default false (show button)
+  autoSkipIntro: boolean            // deprecated: = skipIntro === "auto" (still accepted in PATCH, see below)
   autoPlayNext: boolean             // default true
   metadataLanguage: string          // e.g. "nb-NO"
+  // «Hopp over» – SkipMode = "ask" | "auto" | "off"
+  skipIntro: SkipMode               // default "ask"
+  skipRecap: SkipMode               // default "ask" (recap = «tidligere i serien»)
+  skipCredits: SkipMode             // default "ask"
+  skipCommercials: SkipMode         // default "ask" (segments of type "commercial")
+  // «Fortsett»
+  stillWatchingAfter: 0 | 2 | 3 | 4 | 5   // episodes in a row without input before «Ser du fortsatt på?»; 0 = off; default 3
+  resumeRewind: 0 | 5 | 10 | 15 | 30      // seconds; 0 = off; default 5
+  accentTheme: AccentTheme          // default "gull" – see «Fargetema» below
 }
 ```
+
+### Playback preferences («Hopp over» / «Fortsett»)
+
+Stored per user so every client behaves the same. `PATCH` validates these keys (400 with a Norwegian message for any
+other value; unknown keys are ignored as before). Server side: `server/src/preferences.ts`; web: `web/src/player/comfort.ts`.
+
+| Key | Value | What the player does |
+|---|---|---|
+| `skipIntro` / `skipRecap` / `skipCommercials` | `ask` | Shows «Hopp over intro» / «Hopp over sammendrag» / «Hopp over reklame» while the segment plays |
+| | `auto` | Skips at once and shows «Hoppet over intro · Angre» for ~5 s (Angre seeks back; the segment is then not skipped again and the button shows) |
+| | `off` | No button; the segment plays (zones still show on the timeline) |
+| `skipCredits` | `ask` | Episodes: the next-episode card appears when the credits start (countdown if `autoPlayNext`). Films / last episode: «Hopp over rulletekst» – jumps to the end and shows «Ferdig» («Se igjen», «Lukk», «Mer som dette»); the same card shows when a film ends by itself |
+| | `auto` | Episodes: straight to the next episode (or, with `autoPlayNext` off, to the end with the card, no countdown). Films / last episode: playback ends and the player closes. A scene after the credits (credits end > 2 s before the file ends) is never skipped – only the credits, with «Angre» |
+| | `off` | Credits play; the next-episode card only shows in the last 30 s; the player closes at the end |
+| `stillWatchingAfter` | N > 0 | After N episodes in a row started automatically with no key, click, touch or scroll, pause before the next one and ask «Ser du fortsatt på?» («Fortsett å se» / «Stopp»). Any input resets the count |
+| `resumeRewind` | S > 0 | Resuming from a saved position starts S s earlier (never before 0); after a pause longer than 10 min, playing again rewinds S s |
+
+Migration: a stored `autoSkipIntro: true` without the new keys reads as `skipIntro = skipRecap = "auto"`. Older clients
+that `PATCH { autoSkipIntro }` set both: `true` → `auto`, `false` → `ask` (an `off` stays `off`); the new key wins when
+both are sent. «Se sammen»: members who follow the host never skip on their own and get no buttons (in a room where
+everyone can control, they get the buttons); the host's skip moves the room. Rewind after a long pause is off in a room.
+
+### Fargetema (`accentTheme`)
+
+Each user picks the accent colour of the clients (web: Innstillinger › Skjold Web › Generelt). Stored on the account so
+the apps can follow later. `PATCH /api/me/preferences` with any other value answers `400 { error: "Ukjent fargetema – …" }`
+and saves nothing from that request.
+
+| id | name | base (dark-safe) | light variant | text on accent |
+|---|---|---|---|---|
+| `gull` (default) | Skjold-gull | `#D9A441` | `#F0C46A` | `#1A1204` |
+| `havbla` | Havblå | `#3D9FE6` | `#9CD2FF` | `#04121F` |
+| `nordlys` | Nordlys | `#2FB47A` | `#7EE8B5` | `#04160D` |
+| `solnedgang` | Solnedgang | `#EE6F48` | `#FFA486` | `#1F0904` |
+| `fiolett` | Fiolett | `#A084F7` | `#CFBDFF` | `#120A24` |
+| `rose` | Rosé | `#E5709F` | `#FFB6D0` | `#24080F` |
+| `grafitt` | Grafitt | `#A9ADB4` | `#E6E8EB` | `#111214` |
+
+Base colours have ≥ 4.5:1 contrast against the dark surfaces (`#1F1F1F`, `#2A2A2A`), the light variant ≥ 7:1, text on the
+accent ≥ 6:1. Brand elements (the Skjold logo, the Skjold Cloud ring, sign-in) always stay gold. The web client keeps the
+last choice in `localStorage['skjold.accent']` and sets it before the first paint (no gold flash).
 
 ## Quality profiles (`QualityId`)
 
@@ -104,6 +154,8 @@ Credit = { personId: string, name: string, role: string /* character or job */, 
 // `rating` (one decimal, null without votes) is set for episodes too – in list summaries as well (TMDB season details /
 // Jellyfin CommunityRating).
 MediaSource = { id: string, path: string, container: string, size: number, duration: number, bitrate: number,
+  name: string,             // «Flere utgaver»: the edition, else resolution (+ HDR), e.g. "Director's Cut", "4K HDR"
+  edition: string | null,   // edition parsed from the file name, null when the file names none
   video: { codec: string, width: number, height: number, profile: string | null, hdr: "SDR"|"HDR10"|"HLG"|"DV", bitDepth: number } | null,
   audioTracks: AudioTrack[], subtitleTracks: SubtitleTrack[] }
 AudioTrack = { index: number, language: string | null, title: string | null, codec: string, channels: number, default: boolean }
@@ -111,7 +163,7 @@ SubtitleTrack = { id: string, language: string | null, title: string | null, for
   source: "embedded" | "external" | "downloaded" | "uploaded", forced: boolean, default: boolean,
   textBased: boolean, offsetMs: number, edited: boolean, hearingImpaired: boolean, streamIndex: number | null,
   url: string | null /* WebVTT url for text subs, null for image subs */ }
-MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview", start: number, end: number,
+MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview" | "commercial", start: number, end: number,
   source: "detected" | "manual" | "chapter" }
 ```
 
@@ -125,6 +177,8 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview", st
 | GET | `/api/items/:id` | `ItemDetail` |
 | GET | `/api/items/:id/children` | show → seasons, season → episodes: `ItemSummary[]` |
 | GET | `/api/items/:id/similar` | `ItemSummary[]` (in library) |
+| GET | `/api/items/:id/theme` | Temamusikk → `{ available: boolean, url?: string, title?: string, ownerId?: string }` – see «Temamusikk» below |
+| GET | `/api/items/:id/theme/audio` | the theme song itself (Range, `?token=` works like `/api/stream`) |
 | GET | `/api/genres?type=movie` | `{ name: string, count: number, backdropUrl: string\|null }[]` |
 | GET | `/api/search?q=` | `{ movies: ItemSummary[], shows: ItemSummary[], episodes: ItemSummary[], people: Person[] }` |
 | GET | `/api/people/:id` | `Person & { biography, birthday, deathday, placeOfBirth, items: (ItemSummary & { role: string })[] }` |
@@ -136,6 +190,49 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview", st
 | GET | `/api/calendar?from=ÅÅÅÅ-MM-DD&to=ÅÅÅÅ-MM-DD&scope=mine` | episodes by air date → `{ days: { date, items: (ItemSummary & { premiere: boolean })[] }[] }`. With Sonarr/Radarr set up the days also hold their episodes / releases (`source: "sonarr"\|"radarr"`) – see «Sonarr / Radarr» below. Library items get `source: "library"` |
 
 `Person = { id: string, name: string, profileUrl: string | null, knownFor: string | null }`
+
+### Flere utgaver (versions / editions)
+
+A movie (or episode) can have several files – Director's Cut, Extended, 4K and 1080p. `ItemDetail.mediaSources` lists all
+of them (Jellyfin groups versions in one item: each source id is the version's own item id). Every source has `name` and
+`edition` (`server/src/util/edition.ts`, tested in `test/utgaver.test.ts`):
+
+* `{edition-…}` in the file name (`Film (2010) {edition-Director's Cut}.mkv`) → that text.
+* Known words anywhere after the title: Director's Cut, Final Cut, Extended, Theatrical, Unrated, Uncut, Remastered, IMAX,
+  Special Edition, Collector's Edition, Ultimate, Anniversary, Criterion, Open Matte → a fixed spelling (`Extended Cut` → `Extended`).
+* Otherwise the text after the last « - » (`Film (2010) - Sjefens versjon.mkv`) unless it is only quality words or a year.
+* No edition → `name` is the resolution («4K», «1080p») plus HDR; Jellyfin's own source name is the last fallback.
+  Equal names get the resolution and then a number appended.
+
+Clients show a «Versjon» picker when there is more than one source and send the choice as `mediaSourceId` to
+`POST /api/items/:id/playback` (both engines). An id that no longer exists falls back to the first source. The web client
+remembers the choice per title in the browser (`localStorage['skjold.versions']`) and shows `edition` as a pill in the meta line.
+
+### Trailere og ekstramateriale
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/items/:id/extras` | `Extra[]` – local trailers and special features, trailers first. Unknown / hidden item → 404 |
+
+```ts
+Extra = { id: string, title: string,
+  kind: "trailer" | "behindTheScenes" | "deletedScene" | "featurette" | "interview" | "short" | "other",
+  runtime: number | null,     // seconds
+  thumbUrl: string | null }   // 16:9 still, null when there is none
+```
+* **Jellyfin engine:** `GET /Items/{id}/LocalTrailers` + `/Items/{id}/SpecialFeatures` for the user (`ExtraType` → `kind`;
+  theme songs/videos and samples are left out). Extras are Jellyfin items: `GET /api/items/:extraId` and
+  `POST /api/items/:extraId/playback` work like for a movie (the web plays them on `/play/:id`).
+* **Builtin engine:** files next to the movie/show in `trailers/`, `extras/`, `behind the scenes/`, `deleted scenes/`,
+  `featurettes/`, `interviews/`, `shorts/` (… `scenes/`, `other/`), and files with a suffix such as `Film (2010)-trailer.mkv`
+  (Jellyfin/Plex naming). A movie directly in the library root only gets suffix files that start with its own file name.
+  Ids are `bx` + a hash of the path (table `builtin_extras`, runtime from ffprobe, `thumbUrl` always null). They play
+  through the normal `/playback` (direct or HLS, no subtitles, no next episode), `/api/items/:id` returns a minimal
+  `ItemDetail` with `extraOf` (the movie/show id) and `extraKind`; progress is not stored. Seasons/episodes → `[]`.
+* Labels in the clients: «Trailer», «Bak kulissene», «Slettet scene», «Featurette», «Intervju», «Kortfilm», «Ekstra».
+* Web: the round film-reel button «Spill av trailer» plays the first local trailer (seasons/episodes: the show's); without
+  one it opens `trailerUrl` (YouTube in an in-app `youtube-nocookie.com` player, other addresses in a new tab). It sends
+  the window event `skjold:theme-pause` so theme music can fade out.
 
 ### Samlinger (collections)
 
@@ -316,6 +413,10 @@ from the TV's IP – sessions are matched by id only). If the phone goes silent 
 | POST | `/api/playback/progress` | `{ itemId, sessionId?, position: number, paused: boolean, event?: "start"\|"progress"\|"stop" }` – every ~10 s and on pause/stop. Position ≥ 90 % (or inside credits segment) marks played. |
 
 ## Media segments (intro / credits)
+
+`commercial` = a commercial break (several per item are allowed): from Jellyfin's media segments (type Commercial, e.g.
+a segment provider plugin or recorded TV) or set by hand with `PUT /segments`. Skjold's own detection finds only
+intro / recap / credits / preview.
 
 | Method | Path | Notes |
 |---|---|---|
@@ -598,7 +699,7 @@ Item ids are Jellyfin ids in engine mode. Clients don't change.
 | POST | `/api/engine/migrate` | `{ libraries?: bool, watchState?: bool }` – builtin libraries (same paths) and watch state / favourites → Jellyfin, as a task → `{ taskId }` |
 | GET | `/api/engine/log` | `{ lines: string[] }` – last lines from the managed Jellyfin process |
 | GET | `/api/engine/debug/item/:id` | Diagnostics (engine mode): raw Jellyfin JSON for the item plus its children / seasons / episodes / next up, each with the API key alone and with the user's Jellyfin user, the library-wide seasons/episodes with that `SeriesId`, the user's policy and the library options. No keys or tokens |
-| GET | `/api/plugins/repositories/suggested` | `{ name, url, description }[]` – official repository + Intro Skipper (`https://intro-skipper.org/manifest.json`) |
+| GET | `/api/plugins/repositories/suggested` | `{ name, url, description }[]` – official repository + Intro Skipper (`https://intro-skipper.org/manifest.json`) + Theme Songs (`https://raw.githubusercontent.com/danieladov/JellyfinPluginManifest/master/manifest.json`) |
 | GET | `/api/plugins` | installed: `{ id, name, version, description, status, canUninstall, hasConfiguration, imageUrl }[]` |
 | GET | `/api/plugins/catalog` | `{ guid, name, category, description, overview, imageUrl, installed, versions: { version, targetAbi, repositoryUrl }[] }[]` |
 | POST | `/api/plugins/install` | `{ guid, name, version?, repositoryUrl? }` |
@@ -617,7 +718,7 @@ clients). Media segment requests of one session go to Jellyfin one at a time, an
 cancelled (AVPlayer does on every seek) is dropped before it reaches Jellyfin – Jellyfin restarts ffmpeg for a far segment
 under a lock, so abandoned seeks would otherwise queue up restarts. A paused session (last progress report `paused`) is
 kept 4 h instead of 10 min. `SubtitleTrack.id` is `js_<mediaSourceId>_<key>`; cue edits and offsets are stored in Skjold.
-Segments: Jellyfin's media segments (Intro→intro, Outro→credits, Recap, Preview – needs a provider plugin such as Intro
+Segments: Jellyfin's media segments (Intro→intro, Outro→credits, Recap, Preview, Commercial→commercial – needs a provider plugin such as Intro
 Skipper) + Skjold's own detection for episodes (same detector as builtin, run per season by the server; builtin results for
 the same files are reused) for the kinds Jellyfin has none of; manual segments (`PUT /segments`) are Skjold overrides on top.
 Identify accepts pasted TMDB/IMDb links or ids in `q`; results also carry `providerIds`, `imdbId`, `tvdbId`, `provider`.
@@ -629,6 +730,38 @@ middle), so a client shows thumbnail `floor(t / interval)` for time `t`. Scale a
 thumbnail) – a last sheet may hold fewer rows. Generated in the background after a scan
 (builtin engine: ffmpeg, 320 px wide every 10 s, 10×10 per sheet) or taken from Jellyfin's trickplay (engine mode).
 `GET /api/trickplay/:itemId/:width/:index.jpg` – no token needed (like images). `null` in PlaybackInfo until generated.
+
+## Temamusikk (theme songs)
+The theme song of a show or film, played quietly in the background on its detail page (like Plex). Shows, seasons and
+episodes all use the **show's** song; films their own. Needs a signed-in user; the kids filter applies (403 above the
+profile's age limit, like `/api/items/:id`).
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/items/:id/theme` | `{ available: false }` or `{ available: true, url, title, ownerId }`. `url` = `/api/items/<ownerId>/theme/audio?v=<tag>` (the tag changes with the file), `title` = the show's / film's title, `ownerId` = the show or film the song belongs to – a client moving between pages with the same `ownerId` keeps the song playing. `Cache-Control: private, max-age=60`. Unknown item → 404 |
+| GET | `/api/items/:id/theme/audio` | the audio (`audio/mpeg`, `audio/mp4`, `audio/ogg` or `audio/flac` – use `Content-Type`, not the URL). Range → 206, `ETag` + `Cache-Control: private, max-age=86400`. Browsers use `?token=` (an `<audio>` element cannot send headers). No song → 404 |
+
+Where the songs come from:
+- **Jellyfin engine:** `GET /Items/{show or film}/ThemeSongs?userId=<the user's Jellyfin user>&inheritFromParent=true`, first
+  song. Jellyfin finds `theme.mp3` and `theme-music/` next to the media and songs fetched by the «Theme Songs» plugin. A user
+  whose Jellyfin user cannot see the library gets 404. The audio is sent from disk when Skjold sees the same path (bundled
+  Jellyfin / same mounts), else proxied from `/Audio/{id}/stream?static=true` with the client's `Range` (the API key never
+  leaves the server).
+- **Builtin engine:** `theme.mp3`, `theme.m4a`, `theme.ogg` or `theme.flac` in the show's or film's folder (any letter case),
+  else the first audio file (alphabetical) in a `theme-music/` folder there. Films lying loose in a shared folder get none.
+
+Lookups are cached for 1 min (builtin) / 2 min (Jellyfin, per user). The server setting `themeMusicEnabled` (false) turns it
+off for everyone: `available: false` and 404 on the audio.
+
+Theme Songs plugin (Jellyfin engine, admin, same `409`/`503` rules as the other plugin routes):
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/plugins/theme-songs` | `{ installed, installedVersion, status /* as /api/plugins */, inCatalog /* in one of the configured repositories */, version, repositoryName, repository: { name, url } /* where the plugin comes from */ }` |
+| POST | `/api/plugins/theme-songs/install` | installs the newest version from the catalogue → `{ ok, restartRequired: true }`; `409` when no configured repository has it. Skjold never adds the plugin's repository by itself – it is listed in `/api/plugins/repositories/suggested` for the admin to add |
+
+Web: `Innstillinger › Skjold Web › Avspilling` has «Spill av temamusikk på detaljsider» (on) and «Volum» (Lav / Middels / Høy,
+share of the player volume) per browser; a speaker button on the detail page mutes it for the session.
 
 ## Administrasjon (web `/admin`, innstillinger `/settings`)
 
@@ -655,6 +788,7 @@ Unknown keys are ignored. In Jellyfin mode the marked (J) settings are also writ
 | `dbCacheSizeMB` | 2–2048 (16) | `PRAGMA cache_size` of the Skjold database |
 | `libraryOrder` | string[] | order of `GET /api/libraries` (both engines) |
 | `autoCollections` | bool (false) | J only: `AutomaticallyAddToCollection` |
+| `themeMusicEnabled` | bool (true) | Temamusikk on detail pages (`GET /api/items/:id/theme`); off = `available: false` for everyone |
 | `homeSections` | `{ id, enabled }[]` | ids `continueWatching, nextUp, recentMovies, recentShows, because, genre, toprated, favorites, unwatched`; `/api/home` empties disabled lists, drops/reorders `rows` and adds `sectionOrder: string[]` |
 | `maintenanceStartHour` / `maintenanceEndHour` | 0–23 (2 / 5), not equal | maintenance window (may wrap midnight); J: daily/weekly triggers of trickplay, chapter images, media segments, cache/transcode cleanup, database optimisation |
 | `backupEnabled` / `backupDir` / `backupKeep` | bool (true) / path (`<data>/backups`) / 1–100 (5) | every 3 days `VACUUM INTO <dir>/skjold-YYYYMMDD-HHMMSS.db`, newest N kept |
@@ -899,3 +1033,67 @@ largest recent `serverTime − Date.now()`). The web client seeks when it is mor
   in the card menu and «Start «Se sammen» med denne» in the detail page menu. The player follows the room (`/play/:id?party=<code>`) and
   shows a «Se sammen» chip with the room, members and sync state. In a «Verten velger» room members can't pause or seek (the player
   says so); in a «Alle stemmer» room anyone may. The tab stays in the room after the player is closed, until «Forlat rommet».
+
+## Direkte-TV (docs/DIREKTE-TV.md)
+
+Live TV with a programme guide. Jellyfin is the engine (M3U tuner + XMLTV listings, channel mapping, opening the live
+stream, remux/transcode to HLS); Skjold builds the sources, owns the API and the settings. Requires the Jellyfin engine –
+in builtin mode the user endpoints return empty lists and playback answers `409`.
+`GET /api/system/info` has `liveTv: { channels: number }` (enabled channels) – clients show «Direkte-TV» only when > 0.
+Kids profiles (`isKid`) only see kids channels (NRK Super, SVT Barn, DR Ramasjang).
+
+```ts
+LiveProgram = {
+  id, channelId, title, episodeTitle: string | null, overview: string | null,
+  start: string, end: string,              // ISO-8601
+  genres: string[], isNews, isKids, isSports, isMovie, isSeries, isLive, isRepeat, isPremiere: boolean,
+  placeholder: boolean,                    // the channel publishes no guide: «<kanal> – direkte» blocks
+  seasonNumber: number | null, episodeNumber: number | null, officialRating: string | null,
+  imageUrl: string | null                  // /api/livetv/images/<id>?tag=… (public)
+}
+LiveChannel = {
+  id,                                      // Jellyfin channel id (32 hex) – used for playback and the guide
+  number: number | null, name, logoUrl: string | null,   // logo only for own sources (Skjold never ships broadcaster logos)
+  color: string | null,                    // tile colour for built-in channels (draw the name on it)
+  skjoldId, presetId: string | null, geo: "NO" | "SE" | "DK" | null, geoLabel: string | null /* "bare i Norge" */, kids: boolean,
+  now?: LiveProgram | null, next?: LiveProgram | null    // GET /api/livetv/channels only
+}
+```
+
+| Method | Path | Body / query | Response |
+|---|---|---|---|
+| GET | `/api/livetv/channels` | – | `LiveChannel[]` with `now` / `next`, sorted by number |
+| GET | `/api/livetv/guide` | `?from=&to=` (ISO or ms, default −1 h … +6 h, max 50 h) `&channelIds=a,b` | `{ from, to, channels: LiveChannel[], programs: LiveProgram[] }` |
+| GET | `/api/livetv/programs/:id` | – | `LiveProgram & { channel: LiveChannel }` |
+| GET | `/api/livetv/recommended` | `?limit=` (1–50) | `LiveProgram[]` airing now (Jellyfin's recommendations) |
+| POST | `/api/livetv/channels/:id/playback` | `{ quality?: QualityId, device?: DeviceProfile }` | `{ sessionId, channelId, live: true, method: "remux" \| "transcode", url, isHls: true, quality, transcodeReasons }` |
+| DELETE | `/api/hls/:sessionId` | – | stops the session and closes the live stream in Jellyfin |
+
+Playback: always HLS from Jellyfin (`AutoOpenLiveStream`, no direct play), served under the same capability path as
+films (`/api/engine/s/<key>/…`, no token needed). There is no seekable timeline: play from the live edge, pause and
+«Til direkte». Progress reports are not needed for live TV.
+
+Admin (all `isAdmin`; every write returns the new `LiveAdminOverview` and syncs Jellyfin a couple of seconds later):
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/api/admin/livetv` | – | `LiveAdminOverview = { engine: { mode, ready }, settings: { internalUrl, internalUrlDefault, svtApiKeySet }, sources: Source[], channels: AdminChannel[], status: { channels, jellyfinChannels, guide: { updatedAt, programmes, withGuide, errors[] }, guideTask: { state, progress, lastRunAt, lastStatus, lastError } \| null } }` |
+| GET | `/api/admin/livetv/presets` | – | `{ groups: [{ id: "no"\|"se"\|"dk"\|"int", label, note, channels: [{ id, name, number, geo, geoLabel, language, kids, color, hasGuide, guideNote, sourceUrl, termsUrl, termsNote, added }] }], notAvailable: [{ name, reason, alternative }] }` |
+| POST | `/api/admin/livetv/presets` | `{ presetIds: string[] }` | adds built-in channels (suggested number or the next free one); unknown ids → 400 |
+| POST | `/api/admin/livetv/sources` | `{ name, m3uUrl, xmltvUrl?, userAgent? }` | own source: http(s) only, user agent ≤ 300 chars without control characters, the M3U is fetched and parsed (≤ 3000 channels; all on when ≤ 100), the XMLTV is checked → 400 / 502 with a Norwegian message |
+| PATCH | `/api/admin/livetv/sources/:id` | `{ name?, enabled?, xmltvUrl?, userAgent? }` | `xmltvUrl` / `userAgent` only for own sources |
+| POST | `/api/admin/livetv/sources/:id/reload` | – | reads the playlist again; numbers and on/off are kept, channels that left it are removed |
+| DELETE | `/api/admin/livetv/sources/:id` | – | removes the source, its channels and its tuner/listing in Jellyfin |
+| PATCH | `/api/admin/livetv/channels/:id` | `{ enabled?, number? (1–9999, unique → 409), name? }` | |
+| DELETE | `/api/admin/livetv/channels/:id` | – | built-in channels only (own sources: turn off) |
+| PUT | `/api/admin/livetv/channels/order` | `{ ids: string[] }` | numbers 1, 2, 3 … in that order, the rest follow |
+| POST | `/api/admin/livetv/channels/:id/test` | – | `{ ok, ms, error }` – fetches the stream from the server (geo blocks, dead URLs) |
+| PATCH | `/api/admin/livetv/settings` | `{ internalUrl?, svtApiKey? }` | `internalUrl`: the Skjold address Jellyfin uses (empty = `http://127.0.0.1:<port>`, right for the bundled Jellyfin); `svtApiKey`: SVT Tablåtjänsten key |
+| POST | `/api/admin/livetv/refresh` | – | builds the guide, syncs Jellyfin and starts «Refresh Guide» → `{ ok, tuners, listings, errors, guideRefreshStarted, overview }` |
+
+For Jellyfin (public, `?k=<secret>`; the secret lives in `livetv_meta`): `GET /api/livetv/feed/<sourceId>.m3u` (enabled
+channels, `tvg-id` + `tvg-chno`), `GET /api/livetv/feed/presets.xml` (XMLTV from the official schedule APIs, cached 30 min,
+−1 … +7 days) and `GET /api/livetv/feed/ch/<channelId>.m3u8` (looks up the NRK/SVT stream at play time and returns its
+playlist with absolute URLs, or redirects). Each enabled source is one Jellyfin M3U tuner (`FriendlyName` «Skjold: …»)
+with one XMLTV listing provider bound to it. Tables: `livetv_sources`, `livetv_channels`, `livetv_meta` (`server/src/livetv/store.ts`).
+

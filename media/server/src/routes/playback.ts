@@ -17,6 +17,7 @@ import { getSettings } from '../settings.js';
 import { activeTranscodes } from '../playback/hls.js';
 import { HttpError } from '../util/misc.js';
 import { castRequest, castDevice, castPlan, castResponse } from '../playback/cast.js';
+import { builtinExtraSource } from '../extras.js';
 import { markCastSession, castMaster, castHlsFile, noteCastSegment, noteCastProgress } from '../playback/castHls.js';
 
 function trickplayFor(itemId: string) {
@@ -122,11 +123,14 @@ export default async function playbackRoutes(app: FastifyInstance) {
       // The client could not play the previous answer (direct file / HLS stream) – see docs/API.md «Playback»
       noDirectPlay?: boolean; forceTranscode?: boolean };
   }>('/api/items/:id/playback', async (req) => {
-    const item = getItem(req.params.id);
+    // Trailer / ekstramateriale (extras.ts): ingen rad i items – fila spilles som en film uten undertekster og neste episode
+    const extra = builtinExtraSource(req.params.id);
+    const item = extra ? ({ id: extra.id, type: 'movie', title: extra.title } as NonNullable<ReturnType<typeof getItem>>) : getItem(req.params.id);
     if (!item || (item.type !== 'movie' && item.type !== 'episode')) throw notFound();
     const b = req.body ?? {};
-    const srcs = sources(item.id);
-    const src: MediaSourceRow | undefined = b.mediaSourceId ? srcs.find((s) => s.id === b.mediaSourceId) : srcs[0];
+    const srcs = extra ? [extra] : sources(item.id);
+    // Valgt utgave; en id som ikke finnes lenger gir den første
+    const src: MediaSourceRow | undefined = (b.mediaSourceId && srcs.find((s) => s.id === b.mediaSourceId)) || srcs[0];
     if (!src) throw notFound('Ingen mediefil');
     if (!fs.existsSync(src.path)) throw notFound('Mediefilen er ikke tilgjengelig (frakoblet disk?)');
     const cast = castRequest(b);
@@ -174,7 +178,7 @@ export default async function playbackRoutes(app: FastifyInstance) {
       sessionId = s.id;
       url = `/api/hls/${s.id}/master.m3u8`;
     }
-    const next = nextEpisode(item);
+    const next = extra ? null : nextEpisode(item);
     req.log.info({ item: item.title, method: p.method, reason: p.reason }, 'playback');
     return {
       sessionId,
@@ -194,7 +198,7 @@ export default async function playbackRoutes(app: FastifyInstance) {
       nextEpisode: next ? summary(next, req.user.id) : null,
       transcodeReasons: p.reason,
       trickplayUrl: null,
-      trickplay: trickplayFor(item.id),
+      trickplay: extra ? null : trickplayFor(item.id),
       ...castResponse(req, cast, {
         url,
         isHls: p.method !== 'direct',
@@ -206,7 +210,7 @@ export default async function playbackRoutes(app: FastifyInstance) {
   });
 
   app.get<{ Params: { sourceId: string }; Querystring: { download?: string } }>('/api/stream/:sourceId', async (req, reply) => {
-    const src = get<MediaSourceRow>('SELECT * FROM media_sources WHERE id = ?', req.params.sourceId);
+    const src = get<MediaSourceRow>('SELECT * FROM media_sources WHERE id = ?', req.params.sourceId) ?? builtinExtraSource(req.params.sourceId);
     if (!src || !fs.existsSync(src.path)) throw notFound();
     const ext = path.extname(src.path).slice(1).toLowerCase();
     return sendFileRange(req, reply, src.path, MIME[ext] ?? 'application/octet-stream', req.query.download ? path.basename(src.path) : undefined);
@@ -247,7 +251,11 @@ export default async function playbackRoutes(app: FastifyInstance) {
     async (req) => {
       const b = req.body ?? ({} as any);
       const item = getItem(b.itemId);
-      if (!item) throw notFound();
+      if (!item) {
+        // Ekstramateriale har ingen seerstatus
+        if (builtinExtraSource(String(b.itemId ?? ''))) return { ok: true, played: false };
+        throw notFound();
+      }
       const position = Math.max(0, Number(b.position) || 0);
       const finished = savePosition(req.user.id, item, position);
       if (b.sessionId) {
@@ -291,7 +299,7 @@ export default async function playbackRoutes(app: FastifyInstance) {
     const item = getItem(req.params.id);
     if (!item) throw notFound();
     const segs = (req.body?.segments ?? []).filter(
-      (s) => ['intro', 'recap', 'credits', 'preview'].includes(s.type) && Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start,
+      (s) => ['intro', 'recap', 'credits', 'preview', 'commercial'].includes(s.type) && Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start,
     );
     if (!Array.isArray(req.body?.segments)) throw badRequest('segments mangler');
     tx(() => {

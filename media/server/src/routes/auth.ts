@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { get, run, json } from '../db.js';
-import { createUser, hasPassword, hashPassword, issueToken, publicUser, selfUser, verifyPassword, defaultPreferences, type UserRow } from '../auth.js';
+import { createUser, hasPassword, hashPassword, issueToken, publicUser, selfUser, verifyPassword, type UserRow } from '../auth.js';
+import { patchPreferences } from '../preferences.js';
 import { Innloggingssperre, sperretMelding } from '../util/sperre.js';
 import { getSettings, updateSettings } from '../settings.js';
 import { config } from '../config.js';
@@ -9,6 +10,7 @@ import { authFlags } from './passwordless.js';
 import { engineInfo } from '../engine/state.js';
 import { ipInNetworks } from '../admin/network.js';
 import { arrInfo } from '../arr/index.js';
+import { activeCount as liveTvChannelCount } from '../livetv/store.js';
 
 export function isRemoteRequest(cfIp: string | undefined, ip: string) {
   // «Lokale nettverk» (Nettverk page): addresses the admin listed always count as home
@@ -42,6 +44,8 @@ export default async function authRoutes(app: FastifyInstance) {
       // Sonarr/Radarr (docs/ARR.md) and household profiles (docs/PROFILES.md)
       arr: arrInfo(),
       profiles: { enabled: true },
+      // Direkte-TV (docs/DIREKTE-TV.md): klientene viser «Direkte-TV» bare når det finnes kanaler
+      liveTv: { channels: engineInfo().mode === 'jellyfin' ? liveTvChannelCount() : 0 },
     };
   });
 
@@ -78,9 +82,8 @@ export default async function authRoutes(app: FastifyInstance) {
 
   app.patch<{ Body: Record<string, unknown> }>('/api/me/preferences', async (req) => {
     const row = get<UserRow>('SELECT * FROM users WHERE id = ?', req.user.id)!;
-    const current = { ...defaultPreferences, ...json(row.preferences, {}) };
-    const next: any = { ...current };
-    for (const [k, v] of Object.entries(req.body ?? {})) if (k in defaultPreferences) next[k] = v;
+    // Ukjente nøkler ignoreres; de nye «Hopp over»/«Fortsett»-nøklene sjekkes (400) – se preferences.ts.
+    const next = patchPreferences(json<Record<string, unknown>>(row.preferences, {}), req.body);
     run('UPDATE users SET preferences = ? WHERE id = ?', JSON.stringify(next), req.user.id);
     return selfUser(get<UserRow>('SELECT * FROM users WHERE id = ?', req.user.id)!, req.user.skjoldSession);
   });

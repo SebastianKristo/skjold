@@ -1,0 +1,122 @@
+/* Detaljsiden: utgave-pille, «Ekstra»-kort og trailervinduet (pages/detail/Extras.tsx, Versions) */
+
+/* Utgaven i metalinjen («Director's Cut»): liten pille i aksentfargen, som kvalitetsmerkene */
+.edition-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--accent-light);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.35);
+  white-space: nowrap;
+}
+
+/* Versjonsvelgeren i «Video / Lyd»-blokken bruker samme knapp som undertekstvalget (.sub-pick) */
+.version-pick__name {
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Ekstra-kort: 16:9 med typen som liten etikett og spilletid nede til høyre */
+.extra-card .card__link {
+  color: inherit;
+}
+.extra-card__kind {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 1;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.extra-card__time {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 1;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.62);
+}
+.extra-card__play {
+  pointer-events: none;
+}
+
+/* Trailer fra nettet: 16:9 over en mørk bakgrunn */
+.trailer-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: trailer-in var(--dur-3) var(--ease-out);
+}
+.trailer-modal__frame {
+  position: relative;
+  width: min(1100px, 100%, calc((100vh - 96px) * 16 / 9));
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #000;
+  box-shadow: var(--shadow-pop);
+}
+.trailer-modal__frame iframe {
+  background: #000;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+.trailer-modal__close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: background var(--dur-1);
+}
+.trailer-modal__close:hover,
+.trailer-modal__close:focus-visible {
+  background: rgba(0, 0, 0, 0.85);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@keyframes trailer-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trailer-modal {
+    animation: none;
+  }
+}

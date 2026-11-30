@@ -54,6 +54,8 @@ interface PlaySession {
   createdAt: number;
   /** Last time an ffmpeg failure of this session was written to the log. */
   lastFailureLogAt?: number;
+  /** Direkte-TV (livetv/jellyfin.ts): the live stream Jellyfin opened – closed when the session ends. */
+  liveStreamId?: string;
 }
 
 /** Media segment of a Jellyfin HLS stream (hls1/main/12.mp4, …/-1.mp4 is the fMP4 init segment). */
@@ -260,10 +262,30 @@ async function stopJellyfin(s: PlaySession) {
     if (s.method !== 'direct') {
       await jf('DELETE', '/Videos/ActiveEncodings', { token, deviceId: s.deviceId, query: { deviceId: s.deviceId, playSessionId: s.playSessionId } });
     }
+    if (s.liveStreamId) await jf('POST', '/LiveStreams/Close', { token, deviceId: s.deviceId, query: { liveStreamId: s.liveStreamId } });
   } catch {
     /* best effort */
   }
   forgetItem(s.itemId);
+}
+
+/**
+ * Direkte-TV: an HLS session for a live stream Jellyfin opened (PlaybackInfo with AutoOpenLiveStream). Served by the
+ * same capability proxy (/api/engine/s/<key>/…) as films and episodes; DELETE /api/hls/:sid closes the live stream.
+ */
+export function addLiveSession(o: {
+  userId: string; itemId: string; mediaSourceId: string; playSessionId: string; deviceId: string; deviceName: string;
+  method: 'remux' | 'transcode'; reasons: string[]; liveStreamId: string | null; title: string;
+}): string {
+  const key = crypto.randomBytes(18).toString('base64url');
+  sessions.set(key, {
+    key, userId: o.userId, itemId: o.itemId, mediaSourceId: o.mediaSourceId, playSessionId: o.playSessionId, deviceId: o.deviceId,
+    deviceName: o.deviceName, method: o.method, reasons: o.reasons, audioJf: null, subJf: null, runtime: 0, position: 0,
+    lastAccess: Date.now(), started: false, stopped: false, markedPlayed: false, title: o.title,
+    allowIds: new Set([o.itemId, o.mediaSourceId].map((x) => x.replace(/-/g, '').toLowerCase())),
+    segmentChain: Promise.resolve(), createdAt: Date.now(), liveStreamId: o.liveStreamId ?? undefined,
+  });
+  return key;
 }
 
 export function endSession(key: string) {
@@ -289,7 +311,9 @@ async function playback(req: FastifyRequest, itemId: string) {
   };
   const userId = req.user.id;
   const d = await playableDto(userId, itemId);
-  const ms0: Dto | undefined = b.mediaSourceId ? d.MediaSources?.find((m: Dto) => m.Id === b.mediaSourceId) : d.MediaSources?.[0];
+  // Valgt utgave (docs/API.md «Flere utgaver»); en id som ikke finnes lenger (fjernet fil) gir den første
+  const wanted = b.mediaSourceId ? String(b.mediaSourceId).replace(/-/g, '').toLowerCase() : null;
+  const ms0: Dto | undefined = (wanted && d.MediaSources?.find((m: Dto) => String(m.Id).replace(/-/g, '').toLowerCase() === wanted)) || d.MediaSources?.[0];
   if (!ms0) throw notFound('Ingen mediefil');
   const forceTranscode = b.forceTranscode === true;
   let noDirect = b.noDirectPlay === true || forceTranscode;

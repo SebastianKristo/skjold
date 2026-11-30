@@ -1,7 +1,8 @@
 // «Skjold Web» – this browser: Generelt, Avspilling, Undertekster. Most choices are stored in the browser; languages,
-// autoplay and intro skip are account preferences (they follow you to the apps), and a fixed quality is saved on the account too.
+// autoplay, «Hopp over» and «Fortsett» are account preferences (they follow you to the apps), and a fixed quality is saved on
+// the account too.
 import { useEffect, useMemo, useState } from 'react';
-import type { Preferences, QualityId, SubtitleMode } from '../../api/types';
+import type { Preferences, QualityId, SkipMode, SubtitleMode } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../../components/Toast';
 import { LANGUAGE_CHOICES } from '../../utils/format';
@@ -9,8 +10,22 @@ import { errorMessage } from '../../utils/hooks';
 import { getWebPrefs, setWebPrefs, type WebPrefs, type WebQuality } from '../../utils/webPrefs';
 import { APill, Page, Row, SaveBar, Section, Select, Toggle, useShowAdvanced } from './ui';
 import { SUB_BG, SUB_SIZE } from './subtitleStyle';
+import { comfortPrefs } from '../../player/comfort';
+import { ACCENT_THEMES, accentById, applyAccent, showAccent } from '../../utils/accent';
 
-type AccountPrefs = Pick<Preferences, 'autoPlayNext' | 'autoSkipIntro' | 'audioLanguage' | 'subtitleLanguage' | 'subtitleMode'>;
+type AccountPrefs = Pick<
+  Preferences,
+  | 'autoPlayNext'
+  | 'audioLanguage'
+  | 'subtitleLanguage'
+  | 'subtitleMode'
+  | 'skipIntro'
+  | 'skipRecap'
+  | 'skipCredits'
+  | 'skipCommercials'
+  | 'stillWatchingAfter'
+  | 'resumeRewind'
+>;
 
 /** One draft for the browser prefs and the account prefs shown on a page. */
 function useWebForm() {
@@ -18,7 +33,8 @@ function useWebForm() {
   const notify = useToast();
   const initialAccount: AccountPrefs = useMemo(() => {
     const p = user!.preferences;
-    return { autoPlayNext: p.autoPlayNext, autoSkipIntro: p.autoSkipIntro, audioLanguage: p.audioLanguage, subtitleLanguage: p.subtitleLanguage, subtitleMode: p.subtitleMode };
+    // comfortPrefs: standardverdier (og den gamle «Hopp over intro automatisk») også mot en eldre server
+    return { autoPlayNext: p.autoPlayNext, audioLanguage: p.audioLanguage, subtitleLanguage: p.subtitleLanguage, subtitleMode: p.subtitleMode, ...comfortPrefs(p) };
   }, [user]);
   const [base, setBase] = useState({ web: getWebPrefs(), acc: initialAccount });
   const [web, setWeb] = useState<WebPrefs>(base.web);
@@ -67,6 +83,9 @@ export function WebGeneralPage() {
   const f = useWebForm();
   return (
     <Page title="Generelt" description="Gjelder bare denne nettleseren." advanced>
+      <Section title="Fargetema" description={<>Aksentfargen på knapper, markeringer og fremdrift. Lagres på {ACCOUNT}, så appene kan følge etter.</>} plain>
+        <AccentPicker />
+      </Section>
       <Section title="Visning">
         <Row label="Tidsformat" help="Klokkeslett i spilleren, aktivitet og logger.">
           <Select label="Tidsformat" value={f.web.timeFormat} onChange={(v) => f.w('timeFormat', v)} options={[{ value: '24h', label: '24 timer (21:30)' }, { value: '12h', label: '12 timer (9:30 PM)' }]} />
@@ -96,7 +115,88 @@ export function WebGeneralPage() {
   );
 }
 
+/** Runde fargeprøver med navn. Pek for å forhåndsvise, klikk for å velge (lagres med en gang). */
+function AccentPicker() {
+  const { user, updatePreferences } = useAuth();
+  const notify = useToast();
+  const chosen = accentById(user?.preferences.accentTheme).id;
+  const [busy, setBusy] = useState<string | null>(null);
+  const choose = async (id: string) => {
+    if (id === chosen) return;
+    applyAccent(id);
+    setBusy(id);
+    try {
+      await updatePreferences({ accentTheme: id });
+      notify(`Fargetema: ${accentById(id).name}`, 'success');
+    } catch (e) {
+      applyAccent(chosen);
+      notify(errorMessage(e), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="accent-pick" role="radiogroup" aria-label="Fargetema" onPointerLeave={() => showAccent(busy ?? chosen)}>
+      {ACCENT_THEMES.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          role="radio"
+          aria-checked={t.id === chosen}
+          className={`accent-pick__item ${t.id === chosen ? 'is-on' : ''}`}
+          onClick={() => void choose(t.id)}
+          onPointerEnter={() => showAccent(t.id)}
+          onFocus={() => showAccent(t.id)}
+          onBlur={() => showAccent(busy ?? chosen)}
+          disabled={!!busy}
+          data-nav
+        >
+          <span className="accent-pick__swatch" style={{ background: `linear-gradient(145deg, ${t.light}, ${t.base})` }} aria-hidden>
+            {t.id === chosen && (
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="rgba(0,0,0,.72)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </span>
+          <span className="accent-pick__name">{t.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /* ───────────────────────────── Avspilling */
+/* «Hopp over»: Spør / Automatisk / Av, med én setning om hva valget gjør */
+const SKIP_OPTIONS: { value: SkipMode; label: string }[] = [
+  { value: 'ask', label: 'Spør' },
+  { value: 'auto', label: 'Automatisk' },
+  { value: 'off', label: 'Av' },
+];
+const SKIP_HELP: Record<'skipIntro' | 'skipRecap' | 'skipCredits' | 'skipCommercials', Record<SkipMode, string>> = {
+  skipIntro: {
+    ask: 'Viser knappen «Hopp over intro» mens introen spilles.',
+    auto: 'Hopper over introen med en gang – «Angre» vises i noen sekunder.',
+    off: 'Ingen knapp. Introen spilles som vanlig.',
+  },
+  skipRecap: {
+    ask: 'Viser knappen «Hopp over sammendrag» når episoden starter med «tidligere i serien».',
+    auto: 'Hopper over sammendraget med en gang – «Angre» vises i noen sekunder.',
+    off: 'Ingen knapp. Sammendraget spilles som vanlig.',
+  },
+  skipCredits: {
+    ask: 'Serier viser neste episode når rulleteksten starter. Filmer får «Hopp over rulletekst» og «Hva nå?» til slutt.',
+    auto: 'Serier går rett videre til neste episode. Filmer avsluttes når rulleteksten starter.',
+    off: 'Rulleteksten spilles. Neste episode vises først de siste 30 sekundene.',
+  },
+  skipCommercials: {
+    ask: 'Viser knappen «Hopp over reklame» i reklamepauser (f.eks. TV-opptak).',
+    auto: 'Hopper over reklamepausene – «Angre» vises i noen sekunder.',
+    off: 'Ingen knapp. Reklamen spilles, men vises fortsatt på tidslinjen.',
+  },
+};
+const REWIND_OPTIONS = [0, 5, 10, 15, 30].map((n) => ({ value: n, label: n ? `${n} sekunder` : 'Av' }));
+const STILL_OPTIONS = [0, 2, 3, 4, 5].map((n) => ({ value: n, label: n ? `Etter ${n} episoder` : 'Av' }));
+
 const QUALITY_OPTIONS: { value: WebQuality; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'original', label: 'Original' },
@@ -113,7 +213,7 @@ export function WebPlaybackPage() {
   const adv = useShowAdvanced();
   const langs = [{ value: '', label: 'Originalspråk' }, ...LANGUAGE_CHOICES.map((l) => ({ value: l.code, label: l.name }))];
   return (
-    <Page title="Avspilling" description="Kvalitet, neste episode og lyd. Du kan alltid endre kvaliteten i spilleren." advanced>
+    <Page title="Avspilling" description="Kvalitet, neste episode, hopp over, lyd og temamusikk. Du kan alltid endre kvaliteten i spilleren." advanced>
       <Section title="Kvalitet">
         <Row label="Kvalitet hjemme" help="På samme nettverk som serveren. Auto bruker kontoens valg (standard Original).">
           <Select label="Kvalitet hjemme" value={f.web.qualityHome} onChange={(v) => f.w('qualityHome', v)} options={QUALITY_OPTIONS} />
@@ -134,14 +234,64 @@ export function WebPlaybackPage() {
             <Select label="Nedtelling" value={f.web.nextCountdown} onChange={(v) => f.w('nextCountdown', v)} options={[5, 10, 15, 20, 30].map((n) => ({ value: n, label: `${n} sekunder` }))} />
           </Row>
         )}
-        <Row label={<>Hopp over intro automatisk {ACCOUNT}</>} help="Ellers vises knappen «Hopp over intro».">
-          <Toggle checked={f.acc.autoSkipIntro} onChange={(v) => f.a('autoSkipIntro', v)} label="Hopp over intro automatisk" />
+      </Section>
+      <Section title="Hopp over">
+        {(
+          [
+            ['skipIntro', 'Intro'],
+            ['skipRecap', 'Sammendrag'],
+            ['skipCredits', 'Rulletekst'],
+            ['skipCommercials', 'Reklamepauser'],
+          ] as const
+        ).map(([key, label]) => (
+          <Row key={key} label={<>{label} {ACCOUNT}</>} help={SKIP_HELP[key][f.acc[key]]}>
+            <Select label={label} value={f.acc[key]} onChange={(v) => f.a(key, v)} options={SKIP_OPTIONS} />
+          </Row>
+        ))}
+      </Section>
+      <Section title="Fortsett">
+        <Row
+          label={<>Spol tilbake når du fortsetter {ACCOUNT}</>}
+          help={
+            f.acc.resumeRewind
+              ? `Starter ${f.acc.resumeRewind} sekunder før der du slapp – også etter mer enn 10 minutters pause.`
+              : 'Starter akkurat der du slapp.'
+          }
+        >
+          <Select label="Spol tilbake når du fortsetter" value={f.acc.resumeRewind} onChange={(v) => f.a('resumeRewind', v)} options={REWIND_OPTIONS} />
+        </Row>
+        <Row
+          label={<>Er du fortsatt der? {ACCOUNT}</>}
+          help={
+            f.acc.autoPlayNext === false
+              ? 'Gjelder bare når neste episode starter automatisk.'
+              : f.acc.stillWatchingAfter
+                ? `Setter på pause og spør etter ${f.acc.stillWatchingAfter} episoder på rad uten at du har trykket på noe.`
+                : 'Spør aldri – episodene fortsetter til serien er slutt.'
+          }
+        >
+          <Select label="Er du fortsatt der?" value={f.acc.stillWatchingAfter} onChange={(v) => f.a('stillWatchingAfter', v)} options={STILL_OPTIONS} />
         </Row>
       </Section>
       <Section title="Lyd">
         <Row label={<>Lydspråk {ACCOUNT}</>} help="Lydsporet som velges når filmen eller episoden har flere.">
           <Select label="Lydspråk" value={f.acc.audioLanguage ?? ''} onChange={(v) => f.a('audioLanguage', v || null)} options={langs} />
         </Row>
+      </Section>
+      <Section title="Temamusikk">
+        <Row label="Spill av temamusikk på detaljsider" help="Temasangen til serien eller filmen spilles lavt når du åpner siden. Høyttalerknappen på siden demper den resten av økten.">
+          <Toggle checked={f.web.themeMusic} onChange={(v) => f.w('themeMusic', v)} label="Spill av temamusikk på detaljsider" />
+        </Row>
+        {f.web.themeMusic && (
+          <Row label="Volum" help="I forhold til volumet i spilleren.">
+            <Select
+              label="Volum for temamusikk"
+              value={f.web.themeMusicVolume}
+              onChange={(v) => f.w('themeMusicVolume', v)}
+              options={[{ value: 'low', label: 'Lav' }, { value: 'medium', label: 'Middels' }, { value: 'high', label: 'Høy' }]}
+            />
+          </Row>
+        )}
       </Section>
       {adv && (
         <Section title="Feilsøking">

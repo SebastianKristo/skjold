@@ -69,6 +69,17 @@ export interface PluginRepository {
   enabled: boolean;
 }
 
+/** Pluginen «Theme Songs» (Temamusikk) – GET /api/plugins/theme-songs */
+export interface ThemeSongsStatus {
+  installed: boolean;
+  installedVersion: string | null;
+  status: string | null;
+  inCatalog: boolean;
+  version: string | null;
+  repositoryName: string | null;
+  repository: { name: string; url: string };
+}
+
 export const engineApi = {
   status: () => request<EngineStatus>('/api/engine/status'),
   configure: (body: EngineConfig) => request<EngineStatus>('/api/engine/configure', { method: 'POST', body }),
@@ -91,5 +102,7 @@ export const engineApi = {
     request<Record<string, unknown>>(`/api/plugins/${id(pluginId)}/configuration`, { method: 'PUT', body: config }),
   repositories: () => request<PluginRepository[]>('/api/plugins/repositories'),
   saveRepositories: (list: PluginRepository[]) => request<PluginRepository[]>('/api/plugins/repositories', { method: 'PUT', body: list }),
+  themeSongs: () => request<ThemeSongsStatus>('/api/plugins/theme-songs'),
+  installThemeSongs: () => request<{ ok: true; restartRequired: boolean }>('/api/plugins/theme-songs/install', { method: 'POST' }),
   suggestedRepositories: () => request<{ name: string; url: string; description: string }[]>('/api/plugins/repositories/suggested'),
 };

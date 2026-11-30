@@ -10,6 +10,8 @@ import type {
   HomeResponse,
   IdentifyResult,
   ItemDetail,
+  Extra,
+  ThemeInfo,
   ItemSummary,
   ItemsQuery,
   ItemsResponse,
@@ -91,8 +93,12 @@ export const api = {
   item: (itemId: string, signal?: AbortSignal) => request<ItemDetail>(`/api/items/${id(itemId)}`, { signal }),
   children: (itemId: string, signal?: AbortSignal) =>
     request<ItemSummary[]>(`/api/items/${id(itemId)}/children`, { signal }),
+  /** Trailere og ekstramateriale (docs/API.md «Trailere og ekstramateriale») */
+  extras: (itemId: string, signal?: AbortSignal) => request<Extra[]>(`/api/items/${id(itemId)}/extras`, { signal }),
   similar: (itemId: string, signal?: AbortSignal) =>
     request<ItemSummary[]>(`/api/items/${id(itemId)}/similar`, { signal }),
+  /** Temamusikk: serien/filmen sin temasang (sesonger og episoder bruker serien sin). */
+  theme: (itemId: string, signal?: AbortSignal) => request<ThemeInfo>(`/api/items/${id(itemId)}/theme`, { signal }),
   genres: (type: 'movie' | 'show', libraryId?: string) => request<Genre[]>('/api/genres', { query: { type, libraryId } }),
   search: (q: string, signal?: AbortSignal) => request<SearchResponse>('/api/search', { query: { q }, signal }),
   person: (personId: string, signal?: AbortSignal) =>

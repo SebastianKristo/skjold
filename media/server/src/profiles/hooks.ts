@@ -86,7 +86,7 @@ export async function filterForKid(value: unknown, maxRating: string) {
 }
 
 const GUARDED: [string, RegExp][] = [
-  ['GET', /^\/api\/items\/([^/]+)(?:\/(?:children|similar))?$/],
+  ['GET', /^\/api\/items\/([^/]+)(?:\/(?:children|similar|theme|theme\/audio))?$/],
   ['POST', /^\/api\/items\/([^/]+)\/playback$/],
   ['POST', /^\/api\/items\/([^/]+)\/(?:played|favorite)$/],
 ];

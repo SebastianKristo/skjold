@@ -27,6 +27,8 @@ export interface SystemInfo {
   arr?: { sonarr: boolean; radarr: boolean; requests: boolean };
   /** Household profiles (docs/PROFILES.md) */
   profiles?: { enabled: boolean };
+  /** Direkte-TV (docs/DIREKTE-TV.md): «Direkte-TV» vises bare når det finnes kanaler */
+  liveTv?: { channels: number };
 }
 
 export type SubtitleMode = 'off' | 'auto' | 'always' | 'forcedOnly';
@@ -37,10 +39,24 @@ export interface Preferences {
   audioLanguage: string | null;
   qualityWifi: QualityId;
   qualityCellular: QualityId;
+  /** @deprecated speiler `skipIntro === 'auto'` (eldre klienter) – bruk skipIntro */
   autoSkipIntro: boolean;
   autoPlayNext: boolean;
   metadataLanguage: string;
+  /** «Hopp over» (docs/API.md): 'ask' = knapp, 'auto' = hopp over med «Angre», 'off' = ingen knapp */
+  skipIntro: SkipMode;
+  skipRecap: SkipMode;
+  skipCredits: SkipMode;
+  skipCommercials: SkipMode;
+  /** «Er du fortsatt der?»: episoder på rad uten at noen rører noe (0 = av) */
+  stillWatchingAfter: number;
+  /** «Spol tilbake når du fortsetter»: sekunder (0 = av) */
+  resumeRewind: number;
+  /** Aksentfargen (Innstillinger › Skjold Web › Generelt), se utils/accent.ts. Mangler på eldre servere. */
+  accentTheme?: string;
 }
+
+export type SkipMode = 'ask' | 'auto' | 'off';
 
 export interface User {
   id: string;
@@ -181,9 +197,23 @@ export interface MediaSource {
   video: VideoInfo | null;
   audioTracks: AudioTrack[];
   subtitleTracks: SubtitleTrack[];
+  /** Navnet på utgaven: «Director's Cut», ellers oppløsningen («4K HDR») – docs/API.md «Flere utgaver» */
+  name?: string;
+  /** Utgaven fra filnavnet, eller null */
+  edition?: string | null;
 }
 
-export type SegmentType = 'intro' | 'recap' | 'credits' | 'preview';
+/** Trailer eller ekstramateriale (GET /api/items/:id/extras). Spilles som vanlig på /play/:id. */
+export type ExtraKind = 'trailer' | 'behindTheScenes' | 'deletedScene' | 'featurette' | 'interview' | 'short' | 'other';
+export interface Extra {
+  id: string;
+  title: string;
+  kind: ExtraKind;
+  runtime: number | null;
+  thumbUrl: string | null;
+}
+
+export type SegmentType = 'intro' | 'recap' | 'credits' | 'preview' | 'commercial';
 
 export interface MediaSegment {
   id: string;
@@ -575,4 +605,14 @@ export interface CalendarDay {
 /** The signed-in user's own rating of an item (1–10, shown as 1–5 stars), or null. */
 export interface UserRating {
   rating: number | null;
+}
+
+/** GET /api/items/:id/theme (docs/API.md «Temamusikk») */
+export interface ThemeInfo {
+  available: boolean;
+  /** /api/items/<ownerId>/theme/audio?v=… – bruk mediaUrl() (token i adressen) */
+  url?: string;
+  title?: string;
+  /** Serien eller filmen sangen hører til */
+  ownerId?: string;
 }

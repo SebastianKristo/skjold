@@ -9,6 +9,8 @@ the browsing patterns of modern media servers – original artwork and layout, n
    iOS 26+, web: `backdrop-filter`, Android: translucent surfaces + blur on API 31+).
 3. **One accent colour** – Skjold amber `#FFB340` (dark) / `#E08A00` (light). Used for primary
    buttons, progress bars, focus rings, selected states. Never for large areas.
+   Each user can swap it for another colour theme (Havblå, Nordlys, Solnedgang, Fiolett, Rosé, Grafitt – `accentTheme`,
+   docs/API.md «Fargetema»); brand elements (logo, Skjold Cloud ring, sign-in) stay gold.
 4. **Dark by default**, light mode supported on phone/web.
 5. **Focus is the UI on TV** – focused card scales to 1.08 with soft shadow and lifted parallax;
    everything is reachable with D-pad / Siri Remote.

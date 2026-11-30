@@ -1,0 +1,486 @@
+// Server › Direkte-TV (docs/DIREKTE-TV.md): ferdige, lovlige gratiskanaler (NRK, SVT, DR, internasjonale
+// nyhetskanaler), egne M3U/XMLTV-kilder, kanalnummer og rekkefølge, på/av, status og «Oppdater tablå nå».
+import { useEffect, useMemo, useState } from 'react';
+import { livetvApi, type LiveAdminChannel, type LiveAdminOverview, type LivePresetList } from '../../api/livetv';
+import { useToast } from '../../components/Toast';
+import { ChannelChip } from '../../player/LivePlayer';
+import { errorMessage } from '../../utils/hooks';
+import { APill, Button, ButtonLink, Dot, Drawer, Empty, ErrorBox, Loading, Note, Page, Row, Section, Sheet, TextField, Toggle, fmtAgo, usePoll } from './ui';
+import '../../styles/livetv.css';
+
+const refreshShell = () => window.dispatchEvent(new Event('skjold:system-refresh'));
+
+export function LiveTvSettingsPage() {
+  const notify = useToast();
+  const { data, error, reload, setData } = usePoll(() => livetvApi.admin.overview(), 15_000);
+  const [picker, setPicker] = useState(false);
+  const [own, setOwn] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const apply = async (what: string, fn: () => Promise<LiveAdminOverview>, ok?: string) => {
+    setBusy(what);
+    try {
+      setData(await fn());
+      refreshShell();
+      if (ok) notify(ok, 'success');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const refreshGuide = async () => {
+    setBusy('refresh');
+    try {
+      const r = await livetvApi.admin.refresh();
+      setData(r.overview);
+      notify(r.errors.length ? `Oppdatert med feil: ${r.errors[0]}` : 'Jellyfin henter kanaler og programoversikt på nytt', r.errors.length ? 'error' : 'success');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (error && !data) return <Page title="Direkte-TV"><ErrorBox error={error} onRetry={reload} /></Page>;
+  if (!data) return <Page title="Direkte-TV"><Loading /></Page>;
+  const jellyfin = data.engine.mode === 'jellyfin';
+  const custom = data.sources.filter((s) => s.kind === 'm3u');
+
+  return (
+    <Page
+      title="Direkte-TV"
+      description="TV-kanaler med programoversikt. Bare lovlige, gratis strømmer som kanalene selv tilbyr – Jellyfin åpner strømmene og leser tablåen."
+      advanced
+      actions={
+        <Button variant="gold" icon="plus" onClick={() => setPicker(true)} disabled={!jellyfin}>
+          Legg til kanaler
+        </Button>
+      }
+    >
+      {!jellyfin && (
+        <Note tone="amber" action={<ButtonLink to="/settings/server/metadata" size="sm">Medie-motor</ButtonLink>}>
+          Direkte-TV krever Jellyfin som medie-motor.
+        </Note>
+      )}
+
+      <Status data={data} busy={busy === 'refresh'} onRefresh={() => void refreshGuide()} />
+
+      <Channels data={data} busy={busy} apply={apply} onAdd={() => setPicker(true)} />
+
+      <Section
+        title="Egne kilder"
+        description="En M3U-spilleliste og eventuelt en XMLTV-programoversikt du har lov til å bruke (f.eks. fra din egen TV-boks eller IPTV-leverandør)."
+        aside={
+          <Button size="sm" icon="plus" onClick={() => setOwn(true)} disabled={!jellyfin}>
+            Egen kilde
+          </Button>
+        }
+      >
+        {custom.length === 0 ? (
+          <Empty title="Ingen egne kilder" />
+        ) : (
+          custom.map((s) => (
+            <Row
+              key={s.id}
+              label={
+                <>
+                  {s.name} <APill>{s.enabledCount} av {s.channelCount} kanaler på</APill>
+                </>
+              }
+              help={
+                s.lastError ? (
+                  <span className="a-error">{s.lastError}</span>
+                ) : (
+                  <span className="mono">{s.m3uUrl}{s.xmltvUrl ? ` · XMLTV: ${s.xmltvUrl}` : ''}</span>
+                )
+              }
+            >
+              <Toggle checked={s.enabled} onChange={(v) => void apply(`src-${s.id}`, () => livetvApi.admin.patchSource(s.id, { enabled: v }))} label={`${s.name} på`} />
+              <Button size="sm" icon="refresh" disabled={busy === `reload-${s.id}`} onClick={() => void apply(`reload-${s.id}`, () => livetvApi.admin.reloadSource(s.id), 'Spillelisten er lest inn på nytt')}>
+                Les inn
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                icon="trash"
+                onClick={() => {
+                  if (window.confirm(`Fjerne «${s.name}» og kanalene fra den?`)) void apply(`del-${s.id}`, () => livetvApi.admin.deleteSource(s.id), 'Kilden er fjernet');
+                }}
+              >
+                Fjern
+              </Button>
+            </Row>
+          ))
+        )}
+      </Section>
+
+      <NotAvailable />
+
+      <Advanced data={data} apply={apply} />
+
+      {picker && <PresetPicker onClose={() => setPicker(false)} onAdded={(o) => (setData(o), refreshShell(), setPicker(false))} />}
+      {own && <OwnSourceSheet onClose={() => setOwn(false)} onAdded={(o) => (setData(o), refreshShell(), setOwn(false))} />}
+    </Page>
+  );
+}
+
+function Status({ data, busy, onRefresh }: { data: LiveAdminOverview; busy: boolean; onRefresh: () => void }) {
+  const g = data.status.guide;
+  const task = data.status.guideTask;
+  return (
+    <Section title="Status">
+      <Row
+        label="Kanaler"
+        help={
+          data.status.jellyfinChannels == null
+            ? 'Jellyfin er ikke klar.'
+            : data.status.jellyfinChannels < data.status.channels
+              ? `${data.status.jellyfinChannels} av ${data.status.channels} er hentet inn i Jellyfin – trykk «Oppdater tablå nå» om det ikke retter seg.`
+              : 'Alle påslåtte kanaler er i Jellyfin.'
+        }
+      >
+        <span className="sstate">
+          <Dot tone={data.status.channels && data.status.jellyfinChannels === data.status.channels ? 'green' : data.status.channels ? 'amber' : undefined} /> {data.status.channels} på
+        </span>
+      </Row>
+      <Row
+        label="Programoversikt"
+        help={
+          g.errors.length ? (
+            <span className="a-error">{g.errors.join(' · ')}</span>
+          ) : g.updatedAt ? (
+            `${g.programmes.toLocaleString('nb-NO')} programmer · ${g.withGuide} kanaler med tablå fra kringkasteren · oppdatert ${fmtAgo(g.updatedAt)}`
+          ) : (
+            'Ikke hentet ennå.'
+          )
+        }
+      >
+        <Button icon="refresh" onClick={onRefresh} disabled={busy || !data.engine.ready}>
+          {busy ? 'Oppdaterer …' : 'Oppdater tablå nå'}
+        </Button>
+      </Row>
+      {task && (
+        <Row label="Jellyfin: «Refresh Guide»" help={task.lastError ? <span className="a-error">{task.lastError}</span> : task.lastRunAt ? `Sist kjørt ${fmtAgo(task.lastRunAt)} (${task.lastStatus ?? '–'})` : 'Ikke kjørt ennå'}>
+          <span className="sstate">{task.state === 'running' ? <><Dot tone="amber" /> Kjører {task.progress != null ? `${Math.round(task.progress)} %` : ''}</> : <><Dot tone="green" /> Klar</>}</span>
+        </Row>
+      )}
+    </Section>
+  );
+}
+
+function Channels({
+  data,
+  busy,
+  apply,
+  onAdd,
+}: {
+  data: LiveAdminOverview;
+  busy: string | null;
+  apply: (what: string, fn: () => Promise<LiveAdminOverview>, ok?: string) => Promise<void>;
+  onAdd: () => void;
+}) {
+  const notify = useToast();
+  const [tests, setTests] = useState<Record<string, { ok: boolean; error: string | null } | 'running'>>({});
+  const list = data.channels;
+  const renumber = () => {
+    const ids = [...list].sort((a, b) => (a.number ?? 1e9) - (b.number ?? 1e9)).map((c) => c.id);
+    void apply('order', () => livetvApi.admin.order(ids), 'Kanalene er nummerert 1, 2, 3 …');
+  };
+  const test = async (c: LiveAdminChannel) => {
+    setTests((t) => ({ ...t, [c.id]: 'running' }));
+    try {
+      const r = await livetvApi.admin.test(c.id);
+      setTests((t) => ({ ...t, [c.id]: r }));
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+      setTests((t) => ({ ...t, [c.id]: { ok: false, error: errorMessage(e) } }));
+    }
+  };
+  return (
+    <Section
+      title="Kanaler"
+      description="Nummeret bestemmer rekkefølgen i TV-guiden og kanal opp/ned i spilleren."
+      aside={
+        list.length > 1 ? (
+          <Button size="sm" onClick={renumber} disabled={busy === 'order'}>
+            Nummerer på nytt
+          </Button>
+        ) : undefined
+      }
+      plain
+    >
+      <div className="agroup">
+        {list.length === 0 ? (
+          <Empty title="Ingen kanaler">
+            <Button size="sm" variant="gold" icon="plus" style={{ marginTop: 10 }} onClick={onAdd}>
+              Legg til kanaler
+            </Button>
+          </Empty>
+        ) : (
+          list.map((c) => {
+            const t = tests[c.id];
+            return (
+              <div className="ltv-chrow" key={c.id}>
+                <NumberBox channel={c} onSave={(n) => apply(`num-${c.id}`, () => livetvApi.admin.patchChannel(c.id, { number: n }))} />
+                <ChannelChip channel={{ name: c.name, color: c.color, logoUrl: null }} size={30} />
+                <div className="ltv-chrow__text">
+                  <div className="ltv-chrow__name">{c.name}</div>
+                  <div className="ltv-chrow__meta">
+                    {c.group && <span>{c.group}</span>}
+                    {c.geoLabel && <APill tone="amber">{c.geoLabel}</APill>}
+                    {c.kids && <APill tone="blue">barn</APill>}
+                    <APill tone={c.hasGuide ? 'green' : undefined}>{c.hasGuide ? 'tablå' : 'uten tablå'}</APill>
+                    {t && t !== 'running' && <APill tone={t.ok ? 'green' : 'red'}>{t.ok ? 'strømmen svarer' : t.error ?? 'feil'}</APill>}
+                  </div>
+                </div>
+                <div className="ltv-chrow__actions">
+                  <Button size="sm" onClick={() => void test(c)} disabled={t === 'running'} title="Prøv strømmen fra serveren (geosperre, døde adresser)">
+                    {t === 'running' ? 'Tester …' : 'Test'}
+                  </Button>
+                  {c.presetId && (
+                    <Button size="sm" variant="ghost" iconOnly icon="trash" aria-label={`Fjern ${c.name}`} title="Fjern" onClick={() => void apply(`del-${c.id}`, () => livetvApi.admin.deleteChannel(c.id))} />
+                  )}
+                  <Toggle checked={c.enabled} onChange={(v) => void apply(`en-${c.id}`, () => livetvApi.admin.patchChannel(c.id, { enabled: v }))} label={`${c.name} på`} />
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function NumberBox({ channel, onSave }: { channel: LiveAdminChannel; onSave: (n: number) => Promise<void> }) {
+  const [v, setV] = useState(String(channel.number ?? ''));
+  useEffect(() => setV(String(channel.number ?? '')), [channel.number]);
+  const commit = () => {
+    const n = Number.parseInt(v, 10);
+    if (!Number.isFinite(n) || n === channel.number) return setV(String(channel.number ?? ''));
+    void onSave(n).then(() => undefined);
+  };
+  return (
+    <label className="ltv-chrow__num">
+      <span className="sr-only">Kanalnummer for {channel.name}</span>
+      <input inputMode="numeric" value={v} maxLength={4} onChange={(e) => setV(e.target.value.replace(/\D/g, ''))} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} />
+    </label>
+  );
+}
+
+function PresetPicker({ onClose, onAdded }: { onClose: () => void; onAdded: (o: LiveAdminOverview) => void }) {
+  const notify = useToast();
+  const [list, setList] = useState<LivePresetList | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    livetvApi.admin.presets().then(setList, setError);
+  }, []);
+  const toggle = (id: string) => setChosen((s) => {
+    const n = new Set(s);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    return n;
+  });
+  const add = async () => {
+    setSaving(true);
+    try {
+      onAdded(await livetvApi.admin.addPresets([...chosen]));
+      notify(`${chosen.size} ${chosen.size === 1 ? 'kanal' : 'kanaler'} lagt til – Jellyfin henter dem nå`, 'success');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Drawer
+      title="Legg til kanaler"
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Avbryt
+          </Button>
+          <Button variant="gold" disabled={!chosen.size || saving} onClick={() => void add()}>
+            {saving ? 'Legger til …' : chosen.size ? `Legg til ${chosen.size}` : 'Velg kanaler'}
+          </Button>
+        </>
+      }
+    >
+      <Note>
+        Bare strømmer som kanalene selv tilbyr gratis. Offentlige kringkastere er sperret til sitt eget land – NRK virker i Norge, SVT i Sverige og DR i
+        Danmark. Til privat bruk.
+      </Note>
+      {error ? <ErrorBox error={error} /> : !list ? <Loading /> : null}
+      {list?.groups.map((g) => (
+        <section key={g.id} className="ssec">
+          <div className="ssec__head">
+            <div>
+              <h2>{g.label}</h2>
+              <p>{g.note}</p>
+            </div>
+          </div>
+          <div className="agroup">
+            <div className="ltv-presets">
+              {g.channels.map((p) => {
+                const on = chosen.has(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`ltv-preset ${on ? 'is-on' : ''} ${p.added ? 'is-added' : ''}`}
+                    onClick={() => !p.added && toggle(p.id)}
+                    disabled={p.added}
+                    aria-pressed={on}
+                    title={p.termsNote}
+                  >
+                    <ChannelChip channel={{ name: p.name, color: p.color, logoUrl: null }} size={30} />
+                    <span className="ltv-preset__text">
+                      <span className="ltv-preset__name">{p.name}</span>
+                      <span className="ltv-preset__meta">
+                        {[p.added ? 'lagt til' : `nr. ${p.number}`, p.geoLabel, p.kids && 'barn', p.guideNote ?? 'tablå'].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    <span className="ltv-preset__check" aria-hidden>
+                      {on ? '✓' : ''}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="arow">
+              <div className="arow__text">
+                <div className="arow__help">
+                  Kilder:{' '}
+                  {g.channels.map((p, i) => (
+                    <span key={p.id}>
+                      {i > 0 && ' · '}
+                      <a href={p.sourceUrl} target="_blank" rel="noreferrer">
+                        {p.name}
+                      </a>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      ))}
+    </Drawer>
+  );
+}
+
+function OwnSourceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (o: LiveAdminOverview) => void }) {
+  const notify = useToast();
+  const [name, setName] = useState('');
+  const [m3u, setM3u] = useState('');
+  const [xmltv, setXmltv] = useState('');
+  const [ua, setUa] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    setErr(null);
+    try {
+      onAdded(await livetvApi.admin.addSource({ name: name.trim(), m3uUrl: m3u.trim(), xmltvUrl: xmltv.trim() || undefined, userAgent: ua.trim() || undefined }));
+      notify('Kilden er lagt til', 'success');
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Sheet
+      title="Egen kilde"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Avbryt
+          </Button>
+          <Button variant="gold" disabled={!name.trim() || !m3u.trim() || saving} onClick={() => void save()}>
+            {saving ? 'Leser spillelisten …' : 'Legg til'}
+          </Button>
+        </>
+      }
+    >
+      <Note tone="amber">Bruk bare kilder du har lov til å bruke. Innsamlede lister med betal-TV-kanaler er ikke lovlige.</Note>
+      <Row label="Navn" stack>
+        <TextField wide label="Navn" placeholder="TV-boksen" value={name} onChange={setName} autoFocus />
+      </Row>
+      <Row label="M3U-adresse" help="Spillelisten med kanalene (#EXTM3U)." stack>
+        <TextField wide mono label="M3U-adresse" inputMode="url" placeholder="http://192.168.1.20:8080/kanaler.m3u" value={m3u} onChange={setM3u} invalid={!!err && /M3U/.test(err)} />
+      </Row>
+      <Row label="XMLTV-adresse (valgfri)" help="Programoversikten. Kanal-id-ene må stemme med tvg-id i spillelisten." stack>
+        <TextField wide mono label="XMLTV-adresse" inputMode="url" placeholder="http://tv.eksempel.no/guide.xml" value={xmltv} onChange={setXmltv} invalid={!!err && /XMLTV/.test(err)} />
+      </Row>
+      <Row label="Brukeragent (valgfri)" help="Noen kilder krever en bestemt User-Agent." stack>
+        <TextField wide mono label="Brukeragent" placeholder="Mozilla/5.0 …" value={ua} onChange={setUa} />
+      </Row>
+      {err && <Note tone="red">{err}</Note>}
+    </Sheet>
+  );
+}
+
+function NotAvailable() {
+  const [list, setList] = useState<LivePresetList['notAvailable'] | null>(null);
+  useEffect(() => {
+    livetvApi.admin.presets().then((r) => setList(r.notAvailable), () => setList([]));
+  }, []);
+  if (!list?.length) return null;
+  return (
+    <Section title="Ikke tilgjengelig gratis" description="Kanaler som ikke kan tilbys lovlig gratis her, og hva du kan bruke i stedet.">
+      <ul className="ltv-na">
+        {list.map((n) => (
+          <li key={n.name}>
+            <b>{n.name}</b> – {n.reason} <span className="a-faint">I stedet: {n.alternative}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+function Advanced({ data, apply }: { data: LiveAdminOverview; apply: (what: string, fn: () => Promise<LiveAdminOverview>, ok?: string) => Promise<void> }) {
+  const [url, setUrl] = useState(data.settings.internalUrl);
+  const [svt, setSvt] = useState('');
+  const dirty = useMemo(() => url !== data.settings.internalUrl, [url, data.settings.internalUrl]);
+  return (
+    <Section title="Avansert">
+      <Row
+        advanced
+        label="Adressen Jellyfin bruker for å nå Skjold"
+        help={`Tom = ${data.settings.internalUrlDefault} (riktig for den innebygde Jellyfin). Med ekstern Jellyfin: Skjold-adressen sett fra Jellyfin, f.eks. http://192.168.1.20:7979.`}
+      >
+        <TextField mono label="Intern adresse" placeholder={data.settings.internalUrlDefault} value={url} onChange={setUrl} />
+        <Button size="sm" disabled={!dirty} onClick={() => void apply('url', () => livetvApi.admin.settings({ internalUrl: url.trim() }), 'Lagret')}>
+          Lagre
+        </Button>
+      </Row>
+      <Row
+        advanced
+        label="SVT-nøkkel (Tablåtjänsten)"
+        help={
+          <>
+            Gir programoversikt for SVT-kanalene. Gratis nøkkel fra SVT – se{' '}
+            <a href="https://api.svt.se/tablatjansten/docs" target="_blank" rel="noreferrer">
+              api.svt.se/tablatjansten/docs
+            </a>
+            .
+          </>
+        }
+      >
+        <TextField secret saved={data.settings.svtApiKeySet} label="SVT-nøkkel" value={svt} onChange={setSvt} />
+        <Button size="sm" disabled={!svt.trim()} onClick={() => void apply('svt', () => livetvApi.admin.settings({ svtApiKey: svt.trim() }), 'Nøkkelen er lagret').then(() => setSvt(''))}>
+          Lagre
+        </Button>
+      </Row>
+      <Row label="Lovlige kilder" help="Skjold leverer bare kanaler som rettighetshaverne selv tilbyr gratis. Se docs/DIREKTE-TV.md for kilder og vilkår." />
+    </Section>
+  );
+}
