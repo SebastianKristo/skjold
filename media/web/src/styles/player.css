@@ -59,7 +59,10 @@
   position: absolute;
   left: 0;
   right: 0;
-  transition: opacity 0.3s ease, transform 0.3s var(--ease);
+  /* controls glide out of the way and back (opacity + 12 px) */
+  transition:
+    opacity var(--dur-3) var(--ease-standard),
+    transform var(--dur-3) var(--ease-out);
   z-index: 2;
 }
 .player__top {
@@ -239,7 +242,8 @@
   border-radius: 14px;
   background: rgba(36, 36, 40, 0.94);
   box-shadow: var(--shadow-pop);
-  animation: sheet-in 0.18s var(--ease);
+  animation: m-pop-in var(--dur-2) var(--ease-out);
+  transform-origin: bottom right;
 }
 .pmore__info {
   padding: 6px 12px 8px;
@@ -572,6 +576,8 @@
   place-items: center;
   pointer-events: none;
   z-index: 1;
+  /* short stalls don't flash a spinner */
+  animation: m-fade-in var(--dur-2) var(--ease-standard) 250ms both;
 }
 .player__spinner .spinner {
   border-width: 4px;
@@ -593,6 +599,7 @@
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
   z-index: 3;
+  animation: m-fade-in var(--dur-2) var(--ease-standard);
 }
 .player__bigplay svg {
   margin-left: 6px;
@@ -615,11 +622,14 @@
   color: #fff;
   background: rgba(40, 40, 46, 0.7);
   box-shadow: var(--shadow-pop);
-  animation: sheet-in 0.3s var(--ease);
-  transition: bottom 0.3s var(--ease), background 0.15s;
+  animation: m-slide-in-right var(--dur-3) var(--ease-out);
+  transition: bottom 0.3s var(--ease), background 0.15s, transform var(--dur-1) var(--ease-standard);
 }
 .skip-pill:hover {
   background: rgba(60, 60, 68, 0.8);
+}
+.skip-pill:active {
+  transform: scale(0.97);
 }
 .skip-pill:focus-visible {
   border-radius: 999px;
@@ -638,7 +648,7 @@
   width: min(460px, calc(100vw - 32px));
   border-radius: 18px;
   box-shadow: var(--shadow-pop);
-  animation: sheet-in 0.35s var(--ease);
+  animation: m-slide-in-right 400ms var(--ease-out);
   transition: bottom 0.3s var(--ease);
 }
 .hide-controls .next-card {
@@ -708,13 +718,14 @@
   position: absolute;
   top: max(68px, calc(env(safe-area-inset-top) + 60px));
   left: 50%;
-  transform: translateX(-50%);
+  /* translate (not transform), so the entrance animation does not slide it sideways */
+  translate: -50% 0;
   z-index: 6;
   padding: 10px 18px;
   border-radius: 999px;
   font-size: 15px;
   font-weight: 500;
-  animation: sheet-in 0.25s var(--ease);
+  animation: m-toast-in var(--dur-3) var(--ease-out);
   white-space: nowrap;
 }
 .player__error {

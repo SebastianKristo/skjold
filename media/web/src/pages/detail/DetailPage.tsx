@@ -20,7 +20,7 @@ import { useToast } from '../../components/Toast';
 import { UserAvatar } from '../../components/UserAvatar';
 import { castItem, chromecastSupported, useCast } from '../../player/cast';
 import { channelLabel, creditRole, crewGroups, episodeCode, formatDate, formatRating, formatRemaining, formatRuntime, languageName, mediaBadges, subtitleLabel } from '../../utils/format';
-import { errorMessage, useAsync, useDocumentTitle } from '../../utils/hooks';
+import { errorMessage, useAsync, useDocumentTitle, usePop } from '../../utils/hooks';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { usePalette } from './artwork';
 import { DownloadDialog } from './DownloadDialog';
@@ -117,6 +117,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   const [showBackdrop, setShowBackdrop] = useState<boolean>(() => readLocal(BACKDROP_KEY, false));
   const [myRating, setMyRating] = useState<number | null>(null);
   const isAdmin = !!user?.isAdmin;
+  const playedPop = usePop<HTMLButtonElement>(item.userData.played);
   // Biblioteker › Innstillinger «Tillat sletting av media»
   const [canDelete, setCanDelete] = useState(false);
   useEffect(() => {
@@ -469,6 +470,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
                 </a>
               )}
               <button
+                ref={playedPop}
                 className={`dbtn ${item.userData.played ? 'is-on' : ''}`}
                 onClick={togglePlayed}
                 disabled={busy === 'played'}
@@ -639,8 +641,9 @@ function people2links(list: Credit[]): ReactNode {
 }
 
 function ActionButton({ icon, label, onClick, on, filled, disabled }: { icon: IconName; label: string; onClick: () => void; on?: boolean; filled?: boolean; disabled?: boolean }) {
+  const pop = usePop<HTMLButtonElement>(on);
   return (
-    <button className={`dbtn ${on ? 'is-on' : ''}`} onClick={onClick} disabled={disabled} aria-label={label} title={label} aria-pressed={on === undefined ? undefined : on} data-nav>
+    <button ref={pop} className={`dbtn ${on ? 'is-on' : ''}`} onClick={onClick} disabled={disabled} aria-label={label} title={label} aria-pressed={on === undefined ? undefined : on} data-nav>
       <Icon name={icon} size={21} filled={filled} />
     </button>
   );

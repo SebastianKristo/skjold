@@ -269,7 +269,8 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: var(--shadow-pop);
   z-index: 100;
-  animation: sheet-in 0.18s var(--ease);
+  animation: m-pop-in var(--dur-2) var(--ease-out);
+  transform-origin: top right;
 }
 .popover__head {
   padding: 10px 10px 6px;
