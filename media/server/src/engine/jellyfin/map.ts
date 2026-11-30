@@ -298,6 +298,8 @@ export function summary(d: Dto) {
     addedAt: d.DateCreated ?? new Date(0).toISOString(),
     overview: isEp ? d.Overview ?? null : undefined,
     badges: type === 'movie' || isEp ? badgesFrom(d.MediaStreams ?? primary?.MediaStreams) : [],
+    /** Film/serie uten leverandør-id-er (Jellyfin fant ikke treff). Bare når ProviderIds er hentet (LIST_FIELDS). */
+    unmatched: (type === 'movie' || type === 'show') && d.ProviderIds && !Object.values(d.ProviderIds).some(Boolean) ? (true as const) : undefined,
     userData: userData(d),
   };
 }

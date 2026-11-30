@@ -14,6 +14,9 @@ import {
   type ItemsResult,
 } from './items.js';
 import './store.js';
+import { letterIndex } from '../../util/letters.js';
+import { cached } from '../../libraryRows.js';
+import { jellyfinRows } from './libraryRows.js';
 
 const uid = (req: FastifyRequest) => req.user.id;
 
@@ -25,6 +28,7 @@ const SORTS: Record<string, string> = {
   played: 'DatePlayed,SortName',
   random: 'Random',
   premiere: 'PremiereDate,SortName',
+  runtime: 'Runtime,SortName',
 };
 
 const typesParam = (types: string | undefined, fallback = 'movie,show') =>
@@ -204,7 +208,7 @@ async function reapplyLocks(userId: string, id: string) {
 }
 
 /** BaseItemDto for POST /Items/{id}: drop read-only parts Jellyfin can't deserialize (trickplay, streams …). */
-function updateBody(d: Dto): Dto {
+export function updateBody(d: Dto): Dto {
   const body: Dto = { ...d };
   for (const k of ['MediaSources', 'MediaStreams', 'UserData', 'Trickplay', 'Chapters', 'ImageBlurHashes', 'MediaSourceCount', 'CurrentProgram']) delete body[k];
   return body;
@@ -255,6 +259,21 @@ async function sendJfImage(req: FastifyRequest, reply: FastifyReply, path: strin
 
 const width = (w: string | undefined) => (w ? Math.min(3840, Math.max(32, Number(w) || 0)) || undefined : undefined);
 
+/** Filtrene som GET /api/items og /api/items/letters deler. */
+function itemsFilter(q: Record<string, string>): Query {
+  const query: Query = {
+    includeItemTypes: typesParam(q.type),
+    parentId: q.parentId || q.libraryId || undefined,
+    genres: q.genre || undefined,
+    years: q.year ? Number(q.year) : undefined,
+    searchTerm: q.search || undefined,
+    isFavorite: q.favorite === '1' ? true : undefined,
+    isPlayed: q.unplayed === '1' ? false : undefined,
+  };
+  if (q.parentId) query.recursive = false;
+  return query;
+}
+
 // ---------- Routes ----------
 
 export function registerBrowse() {
@@ -287,13 +306,7 @@ export function registerBrowse() {
     const desc = q.order === 'desc' || (!q.order && ['added', 'rating', 'played', 'year', 'premiere'].includes(q.sort ?? ''));
     const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
     const query: Query = {
-      includeItemTypes: typesParam(q.type),
-      parentId: q.parentId || q.libraryId || undefined,
-      genres: q.genre || undefined,
-      years: q.year ? Number(q.year) : undefined,
-      searchTerm: q.search || undefined,
-      isFavorite: q.favorite === '1' ? true : undefined,
-      isPlayed: q.unplayed === '1' ? false : undefined,
+      ...itemsFilter(q),
       sortBy: sort,
       sortOrder: desc ? 'Descending' : 'Ascending',
       limit,
@@ -304,9 +317,31 @@ export function registerBrowse() {
       if (q.letter === '#') query.nameLessThan = 'A';
       else query.nameStartsWith = q.letter;
     }
-    if (q.parentId) query.recursive = false;
     const r = await queryItems(uid(req), query);
     return { items: r.Items.map(summary), total: r.TotalRecordCount };
+  });
+
+  // A–Å-skinnen: første plass per bokstav i listen sortert på tittel. Må stå før /api/items/:id (første treff vinner).
+  on('GET', '/api/items/letters', async (req) => {
+    const q = req.query as Record<string, string>;
+    const r = await queryItems(uid(req), {
+      ...itemsFilter(q),
+      sortBy: SORTS.title,
+      sortOrder: q.order === 'desc' ? 'Descending' : 'Ascending',
+      fields: 'SortName',
+      enableImages: false,
+      enableImageTypes: '',
+      limit: 20_000,
+    });
+    return { total: r.Items.length, letters: letterIndex(r.Items.map((d) => d.SortName ?? d.Name)) };
+  });
+
+  // «Anbefalt»-fanen på biblioteksidene (libraryRows.ts)
+  on('GET', '/api/recommended', async (req) => {
+    const q = req.query as Record<string, string>;
+    const type = q.type === 'show' ? 'show' : 'movie';
+    const libraryId = q.libraryId || undefined;
+    return cached(`j:${uid(req)}:${type}:${libraryId ?? ''}`, () => jellyfinRows(uid(req), type, libraryId));
   });
 
   on('GET', '/api/items/:id', async (req, _r, p) => detailById(uid(req), p.id!));

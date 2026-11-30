@@ -79,6 +79,7 @@ ItemSummary = {
   premiereDate: string | null, addedAt: string,
   overview?: string | null,           // episodes only (for episode lists)
   badges: string[],                   // movies/episodes: quality labels for cards, e.g. ["4K","HDR","ATMOS"] (max ~3)
+  unmatched?: true,                   // movies/shows without TMDB/IMDb/TVDB ids (no match) – the web shows «UTEN TREFF». Left out when matched
   userData: UserData
 }
 UserData = { played: boolean, position: number, /* seconds */ progress: number /* 0..1 */,
@@ -118,7 +119,9 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview", st
 |---|---|---|
 | GET | `/api/home` | `{ continueWatching: ItemSummary[], nextUp: ItemSummary[], recentMovies: ItemSummary[], recentShows: ItemSummary[], featured: ItemDetail[] /* hero carousel, max 5 */, rows: { title: string, reason: "because"\|"genre"\|"favorites"\|"toprated"\|"unwatched", items: ItemSummary[] }[] }` |
 | GET | `/api/libraries` | `Library[]` – `{ id, name, type: "movies"\|"shows", paths: string[], itemCount, lastScanAt }` |
-| GET | `/api/items` | query: `libraryId, type (comma list), genre, search, sort (title\|year\|added\|rating\|played\|random), order (asc\|desc), unplayed=1, favorite=1, limit (default 100), offset` → `{ items: ItemSummary[], total: number }` |
+| GET | `/api/items` | query: `libraryId, type (comma list), genre, search, letter (# or A–Z), sort (title\|year\|added\|rating\|played\|random\|premiere\|runtime), order (asc\|desc), unplayed=1, favorite=1, limit (default 100), offset` → `{ items: ItemSummary[], total: number }` |
+| GET | `/api/items/letters` | A–Å jump rail. Same filters as `/api/items` (`libraryId, type, genre, unplayed, favorite, order`), always sorted by title → `{ total, letters: { letter: "#"\|"A"…"Z"\|"Æ"\|"Ø"\|"Å", offset: number /* index of the first title in the list sorted by title */, count: number }[] }` (only letters that have titles, in list order) |
+| GET | `/api/recommended?type=movie\|show&libraryId=` | «Anbefalt» tab of a library page (`libraryId` left out = all libraries of the type) → `{ rows: { key, title, seeAll?: string /* query for the Bibliotek tab, e.g. "?tab=library&sort=added&order=desc" */, items: ItemSummary[] /* max 20 */ }[] }`. Rows in order, empty rows left out: `continue` «Fortsett å se», `episodes` «Nye episoder» (shows), `released` «Nylig utgitte filmer/serier», `added` «Nylig lagt til i <bibliotek>», `genre-<navn>` «Topp filmer i <sjanger>» (the two genres the user watches most, else the largest), `director-<id>` «Topp filmer av <regissør>» (movies, ≥ 3 titles), `unwatched` «Topp usette filmer/serier», a seasonal row (`juletid` 20.11–6.1, `halloween` 15.10–1.11; ≥ 4 hits) and `watched` «Nylig sett». Cached per user for 90 s |
 | GET | `/api/items/:id` | `ItemDetail` |
 | GET | `/api/items/:id/children` | show → seasons, season → episodes: `ItemSummary[]` |
 | GET | `/api/items/:id/similar` | `ItemSummary[]` (in library) |
@@ -133,6 +136,36 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview", st
 | GET | `/api/calendar?from=ÅÅÅÅ-MM-DD&to=ÅÅÅÅ-MM-DD&scope=mine` | episodes by air date → `{ days: { date, items: (ItemSummary & { premiere: boolean })[] }[] }`. With Sonarr/Radarr set up the days also hold their episodes / releases (`source: "sonarr"\|"radarr"`) – see «Sonarr / Radarr» below. Library items get `source: "library"` |
 
 `Person = { id: string, name: string, profileUrl: string | null, knownFor: string | null }`
+
+### Samlinger (collections)
+
+Two kinds, listed together. **Personal** collections belong to one Skjold user (stored by Skjold in the tables
+`user_collections` / `user_collection_items`, created at startup by `server/src/collections.ts`; item ids are the ids the
+client sees, so they work with both engines). Only the owner sees and edits them – other users get 404.
+**Server** collections are Jellyfin collections (BoxSet) and exist only with Jellyfin as the engine: everyone sees them,
+only administrators create, rename, delete and change them (403 otherwise). Items are always returned as the user's normal
+`ItemSummary` (titles the user can't see – other libraries, the kids filter – are left out).
+
+```ts
+CollectionSummary = { id: string, kind: "personal" | "server", name: string, description: string | null,
+  count: number,                 // titles in the collection
+  posterUrl: string | null,      // the collection's own poster (server) or the first title's
+  posters: string[],             // up to 4 poster URLs for the mosaic tile
+  canEdit: boolean, updatedAt: string | null,
+  contains?: boolean }           // only with ?itemId=: whether that title is in the collection («Legg til i samling …»)
+CollectionDetail = CollectionSummary & { items: ItemSummary[] }
+```
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/collections?itemId=` | `{ collections: CollectionSummary[] /* mine (by name), then the server's */, server: { supported: boolean, canEdit: boolean, reason?: string } }` |
+| POST | `/api/collections` | `{ name, description?, kind?: "personal" (default) \| "server" /* admin + Jellyfin */, itemIds?: string[] }` → 201 `CollectionDetail`. Empty name / name over 120 characters → 400; `server` without admin → 403, with the builtin engine → 409 |
+| GET | `/api/collections/:id` | `CollectionDetail` (personal: the user's order; server: by year) |
+| PATCH | `/api/collections/:id` | `{ name?, description? }` → `CollectionDetail` |
+| DELETE | `/api/collections/:id` | deletes the collection (not the titles) → `{ ok: true }` |
+| POST | `/api/collections/:id/items` | `{ itemIds: string[] }` – appended at the end, titles already in it are skipped, unknown ids ignored (none found → 404) → `CollectionDetail` |
+| DELETE | `/api/collections/:id/items` | body `{ itemIds }` or `?ids=a,b` → `CollectionDetail` |
+| PUT | `/api/collections/:id/items` | reorder (personal only, server → 409): `{ itemIds }` first in that order, the rest keep their order after them → `CollectionDetail` |
 
 ### Fixing wrong matches / editing metadata (admin)
 
