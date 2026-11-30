@@ -15,7 +15,8 @@ const DATA = process.env.DATA_DIR || '/opt/backup-gui/data';
 const DEST_ROOT = process.env.DEST_ROOT || '/mnt/unraid';
 const PUB = path.join(__dirname, 'public');
 // Lokal kilde: mappa her på maskinen som jobber og speil kan hente fra uten SSH. Vises som noden «Denne serveren».
-const SOURCE_ROOT = (() => { const r = process.env.SOURCE_ROOT || (fs.existsSync('/kilde') ? '/kilde' : ''); return r ? path.resolve(r) : '' })();
+// Mappa må finnes (er den ikke montert inn, vises ikke noden).
+const SOURCE_ROOT = (() => { const r = process.env.SOURCE_ROOT || '/kilde'; return fs.existsSync(r) ? path.resolve(r) : '' })();
 const LOCAL = SOURCE_ROOT ? 'Denne serveren' : null;
 const isLocal = name => !!LOCAL && name === LOCAL;
 const under = (p, root) => { const r = path.resolve(String(p || '/')); return r === root || r.startsWith(root === '/' ? '/' : root + '/') };
@@ -24,7 +25,7 @@ const IN_DOCKER = process.env.HYTTE_DOCKER === '1' || fs.existsSync('/.dockerenv
 const UNRAID_NOTIFY = '/usr/local/emhttp/webGui/scripts/notify';
 const KEY = path.join(DATA, 'id_ed25519'), KNOWN = path.join(DATA, 'known_hosts');
 const CFG_F = path.join(DATA, 'config.json');
-fs.mkdirSync(DATA, { recursive: true });
+fs.mkdirSync(DATA, { recursive: true }); try { fs.chmodSync(DATA, 0o700) } catch (e) {}   // SSH-nøkkelen og innstillingene
 const store = new Store(path.join(DEST_ROOT, '.hytte-store'));
 
 const rd = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')) } catch (e) { return d } };
@@ -468,7 +469,8 @@ http.createServer(async (req, res) => {
           else { await w(tarHeader(name, { size: e[2], mode: e[4], mtime: e[3] })); for (const buf of store.readFile(e)) { await w(buf); rest[key].done += buf.length; rest[key].pct = total ? Math.floor(rest[key].done / total * 100) : 100; emit('restore.progress', { key, pct: rest[key].pct }) } await w(tarPad(e[2])) }
         }
         await w(Buffer.alloc(1024)); proc.stdin.end(); const code = await done;
-        if (code) throw new Error(err.trim().split('\n').pop() || 'tar feilet på noden');
+        if (code) { const lines = err.trim().split('\n'), hit = lines.find(l => /Read-only file system|Permission denied|No space left/.test(l));
+          throw new Error(hit && /Read-only/.test(hit) ? 'Målmappa er skrivebeskyttet. Velg en mappe der Hytte kan skrive (f.eks. under ' + DEST_ROOT + ').' : (hit || lines.pop() || 'tar feilet på noden')) }
         let check = '';
         if (single && list[0][6]) { const o = await ssh(node, `sha256sum -- ${q(target)}`).catch(() => ''); check = o.startsWith(list[0][6]) ? 'sjekksum OK' : 'sjekksum avviker' }
         Object.assign(rest[key], { status: 'ok', pct: 100, check }); log(node, `gjenopprettet ${fmtB(total)} fra ${selfName}${check ? ' · ' + check : ''}`, 'ok');

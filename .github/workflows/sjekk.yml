@@ -1,4 +1,4 @@
-# Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk, Skjold Bilder, Skjold Drive og Skjold Stack.
+# Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk, Skjold Bilder, Skjold Drive, Skjold Stack og Hytte Backup.
 # Ingen hemmeligheter og ingen publisering – trygt for bidrag utenfra. Utgivelsene ligger i .github/workflows-venter/
 # til overgangen er ferdig (se docs/MIGRERING.md).
 name: Sjekk
@@ -167,6 +167,19 @@ jobs:
         with: { node-version: 22 }
       - run: node --check server.js && node --check cloud.js
       - run: node --test test/*.test.js
+
+  hytte:
+    name: Hytte Backup (hytte/)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: hytte } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: for f in *.js; do node --check "$f"; done
+      # Starter den ekte serveren med en lokal kilde (uten SSH): backup, gjenoppretting og speil (rsync).
+      - run: node --test tests/*.test.js
+      - run: bash -n install.sh
 
   installer:
     name: Installasjonsskriptene (shellcheck)
