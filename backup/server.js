@@ -150,6 +150,11 @@ function notify(subject, desc, level = 'normal') {
 // ── Speil (vanlige filkopier) og Skjold Musikk ───────────────────────────────
 const mirrors = require('./mirror')({ cfg, saveCfg, log, emit, sshArgs, sshTarget, nodeByName, DEST_ROOT, isLocal, SOURCE_ROOT, under, selfName: () => selfName });
 
+// ── Reserve på hytta: kopi av Skjold-tjenestene hjemme, overtakelse og tilbakeføring (reserve.js) ──
+const reserve = require('./reserve')({ cfg, saveCfg, log, emit, DEST_ROOT, DATA, isLocal, nodeCmd, sshArgs, sshTarget,
+  notify: (s, d, l) => notify(s, d, l), tailnet: () => tailnet });
+reserve.start();
+
 // ── Innlogging ───────────────────────────────────────────────────────────────
 const hash = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 const sessions = new Map(), sessionInfo = new Map();   // økt → utløp, og hvordan økten ble startet (passord, passkey, qr, skjold)
@@ -480,7 +485,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), p = url.pathname;
   try {
     if (!p.startsWith('/api/')) {
-      const f = path.join(PUB, /^\/(backupsteder|synk|filer|logg|innstillinger)?\/?$/.test(p) ? 'index.html' : path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
+      const f = path.join(PUB, /^\/(backupsteder|synk|filer|logg|reserve|innstillinger)?\/?$/.test(p) ? 'index.html' : path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
       if (!f.startsWith(PUB) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end() }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': (f.includes('/vendor/') || f.includes('/fonts/')) ? 'max-age=604800' : 'no-cache' }); return fs.createReadStream(f).pipe(res);
     }
@@ -505,8 +510,10 @@ http.createServer(async (req, res) => {
         list: jobs.map(j => ({ id: j.id, node: j.node, status: j.status, last: j.last ? j.last.end : null })) });
     }
     if (await mirrors.publicRoute(p, req, res, json)) return;
+    if (await reserve.publicRoute(p, req, res, json, url)) return;
     if (!authed(req)) return json(res, 401, { error: 'Ikke logget inn' });
     if (await mirrors.route(p, req, res, json, body)) return;
+    if (await reserve.route(p, req, res, json, body)) return;
     if (await auth.route(p, req, res, json, body)) return;
     if (p === '/api/logout') { const t = sessTok(req); sessions.delete(t); sessionInfo.delete(t); return json(res, 200, { ok: true }) }
     if (await cloudRoute(p, req, res)) return;
@@ -525,7 +532,7 @@ http.createServer(async (req, res) => {
         version: VERSION, self: tailnet.self || { name: selfName, ip: '', os: 'linux', online: true, tunnel: 'Lokal' }, tailnet: { ok: tailnet.ok, version: tailnet.version, suffix: tailnet.suffix },
         nodes: nodeList(), jobs, disk: d, store: { bytes: store.bytes, blocks: store.have.size }, settings: cfg.settings, apiKey: cfg.apiKey, pubkey: pubKey(), destRoot: DEST_ROOT, local: LOCAL ? { name: LOCAL, root: SOURCE_ROOT } : null, docker: IN_DOCKER,
         running: running && { id: running.id, pct: running.pct, phase: running.phase, done: running.done, total: running.total }, log: logBuf.slice(-40), history: cfg.history.slice(-500),
-        restores: rest, ...mirrors.state(), security: { ...auth.settings(), password: auth.hasPassword() }, me: me(req), cloud: cloud ? cloud.status() : null, site: siteName(), oppsett: cfg.oppsett || {}, relevante: relevante(), stedNoder: steder.noder(),
+        restores: rest, ...mirrors.state(), security: { ...auth.settings(), password: auth.hasPassword() }, me: me(req), cloud: cloud ? cloud.status() : null, site: siteName(), oppsett: cfg.oppsett || {}, relevante: relevante(), stedNoder: steder.noder(), reserve: reserve.status(),
       });
     }
     if (p === '/api/update' && req.method === 'GET') return json(res, 200, { ...(await updateInfo(url.searchParams.has('force'))), running: Date.now() - updRunning < 5 * 60e3 });
