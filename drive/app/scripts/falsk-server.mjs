@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Falsk Skjold Drive-server med testdata, så appen kan kjøres og testes før den ekte serveren (drive/server) er ferdig.
-// Følger API-et i kontrakten (v1): filer, opplasting (også i biter), papirkurv, stjerner, deling, søk, endringslogg.
+// Følger API-et i kontrakten (v1 og tilleggene i v1.1: rotmappa har id «root», rename, overwrite, ids, reset,
+// long-poll med timeout og cursor=-1): filer, opplasting (også i biter), papirkurv, stjerner, deling, søk, endringslogg.
 // Alt ligger i minnet og forsvinner når serveren stoppes.
 //
 //   node scripts/falsk-server.mjs                → http://localhost:8485 (web-appen fra dist/ hvis den er bygget)
@@ -109,7 +110,7 @@ function writeFile(ownerId, p, data, mtime = Date.now(), opts = {}) {
 
 const sharesFor = (n) => shares.filter((s) => s.file_id === n.id);
 function entryJson(n, viewer) {
-  const e = { id: n.id, name: n.name, path: n.path, type: n.type, size: n.type === 'folder' ? folderSize(n) : n.size, mime: n.mime, mtime: n.mtime, etag: n.etag, starred: n.starred, shared: sharesFor(n).length > 0, has_thumb: Boolean(n.has_thumb) };
+  const e = { id: n.path === '/' ? 'root' : n.id, name: n.name, path: n.path, type: n.type, size: n.type === 'folder' ? folderSize(n) : n.size, mime: n.mime, mtime: n.mtime, etag: n.etag, starred: n.starred, shared: sharesFor(n).length > 0, has_thumb: Boolean(n.has_thumb) };
   if (n.trashed_at) e.trashed_at = n.trashed_at;
   if (viewer && viewer.id !== n.owner_id) {
     const o = users.find((u) => u.id === n.owner_id);
@@ -251,6 +252,7 @@ const userJson = (u) => ({ id: u.id, username: u.username, email: u.email, name:
 /** Finn noden kallet gjelder: ?path= eller ?id=. Delte ting fra andre kan bare nås med id. */
 function target(user, q, { trashed = false } = {}) {
   const id = q.get('id');
+  if (id === 'root') return findByPath(user.id, '/', { trashed });
   if (id) {
     const n = files.get(id);
     if (!n || Boolean(n.trashed_at) !== trashed) return null;
@@ -276,8 +278,29 @@ function sendFile(req, res, n, inline, data = n.data) {
   return send(res, 200, data, headers);
 }
 
-function moveNode(user, n, to) {
+/** Kilde i JSON-body: {from|path} eller {id}. Mål: {to} eller {parent_id, name}. */
+function bodyNode(user, b, key = 'from') {
+  const q = new URLSearchParams();
+  if (b.id) q.set('id', b.id); else q.set('path', b[key] ?? b.path ?? '');
+  return target(user, q);
+}
+function bodyDest(user, b, n) {
+  if (b.to) return clean(b.to);
+  const q = new URLSearchParams({ id: String(b.parent_id ?? 'root') });
+  const par = target(user, q);
+  if (!par) throw Object.assign(new Error('Fant ikke mappen.'), { status: 404 });
+  return clean(`${par.path}/${b.name ?? n.name}`);
+}
+function clear(user, dest, overwrite, self) {
+  const have = findByPath(user.id, dest);
+  if (!have || have === self) return;
+  if (!overwrite) throw Object.assign(new Error('Det finnes allerede noe med det navnet.'), { status: 409 });
+  trashNode(user, have);
+}
+
+function moveNode(user, n, to, overwrite = false) {
   const dest = clean(to);
+  clear(user, dest, overwrite, n);
   if (findByPath(user.id, dest)) throw Object.assign(new Error('Det finnes allerede noe med det navnet.'), { status: 409 });
   if (dest.startsWith(n.path + '/')) throw Object.assign(new Error('Kan ikke flytte en mappe inn i seg selv.'), { status: 400 });
   const from = n.path;
@@ -301,8 +324,9 @@ function trashNode(user, n) {
   touchFolder(user.id, parentOf(n.path));
 }
 
-function copyNode(user, n, to) {
+function copyNode(user, n, to, overwrite = false) {
   const dest = clean(to);
+  clear(user, dest, overwrite, null);
   if (findByPath(user.id, dest)) throw Object.assign(new Error('Det finnes allerede noe med det navnet.'), { status: 409 });
   if (n.type === 'file') return writeFile(user.id, dest, Buffer.from(n.data), Date.now(), { mime: n.mime });
   const root = ensureFolder(user.id, dest);
@@ -363,7 +387,7 @@ async function handle(req, res) {
   }
   // Falsk Skjold-ID: config, «authorize»-side som sender rett tilbake, og bytte av kode.
   if (p === '/api/auth/skjold/config') {
-    return send(res, 200, { enabled: true, issuer: `http://localhost:${PORT}/falsk-skjold`, client_id: 'skjold-drive-falsk', authorization_endpoint: `http://localhost:${PORT}/falsk-skjold/authorize`, scope: 'openid profile email', app_redirect_uri: 'skjolddrive://auth' });
+    return send(res, 200, { enabled: true, issuer: `http://localhost:${PORT}/falsk-skjold`, client_id: 'skjold-drive-falsk', authorization_endpoint: `http://localhost:${PORT}/falsk-skjold/authorize`, scope: 'openid profile email', app_redirect_uris: ['skjolddrive://auth', 'skjolddrive-desktop://auth'] });
   }
   if (p === '/falsk-skjold/authorize') {
     const code = randomBytes(12).toString('hex');
@@ -420,10 +444,10 @@ async function handle(req, res) {
       return send(res, 200, { folder: entryJson(n, user), entries: list });
     }
     if (p === '/api/files' && M === 'DELETE') {
-      const n = target(user, q);
-      if (!n || n.path === '/') return fail(res, 404, 'Fant ikke filen.');
-      trashNode(user, n);
-      return send(res, 200, { ok: true });
+      const list = q.get('ids') ? q.get('ids').split(',').map((id) => target(user, new URLSearchParams({ id }))) : [target(user, q)];
+      if (list.some((n) => !n || n.path === '/')) return fail(res, 404, 'Fant ikke filen.');
+      for (const n of list) trashNode(user, n);
+      return send(res, 200, { ok: true, trashed: list.length });
     }
     if (p === '/api/files/info') {
       const n = target(user, q);
@@ -486,19 +510,26 @@ async function handle(req, res) {
     }
     if (p === '/api/files/move' && M === 'POST') {
       const b = await json(req);
-      const n = findByPath(user.id, b.from);
+      const n = bodyNode(user, b);
       if (!n || n.path === '/') return fail(res, 404, 'Fant ikke filen.');
-      return send(res, 200, entryJson(moveNode(user, n, b.to), user));
+      return send(res, 200, entryJson(moveNode(user, n, bodyDest(user, b, n), b.overwrite === true), user));
+    }
+    if (p === '/api/files/rename' && M === 'POST') {
+      const b = await json(req);
+      const n = bodyNode(user, b, 'path');
+      if (!n || n.path === '/') return fail(res, 404, 'Fant ikke filen.');
+      if (!b.name || String(b.name).includes('/')) return fail(res, 400, 'Ugyldig navn.');
+      return send(res, 200, entryJson(moveNode(user, n, `${parentOf(n.path)}/${b.name}`), user));
     }
     if (p === '/api/files/copy' && M === 'POST') {
       const b = await json(req);
-      const n = findByPath(user.id, b.from);
+      const n = bodyNode(user, b);
       if (!n) return fail(res, 404, 'Fant ikke filen.');
-      return send(res, 201, entryJson(copyNode(user, n, b.to), user));
+      return send(res, 201, entryJson(copyNode(user, n, bodyDest(user, b, n), b.overwrite === true), user));
     }
     if (p === '/api/files/star' && M === 'POST') {
       const b = await json(req);
-      const n = findByPath(user.id, b.path);
+      const n = bodyNode(user, b, 'path');
       if (!n) return fail(res, 404, 'Fant ikke filen.');
       n.starred = Boolean(b.starred);
       return send(res, 200, entryJson(n, user));
@@ -578,12 +609,15 @@ async function handle(req, res) {
       return send(res, 200, { used_bytes: mine.reduce((s, n) => s + n.size, 0), quota_bytes: user.quota_bytes, by_type: by });
     }
     if (p === '/api/changes') {
-      const cursor = Number(q.get('cursor') ?? 0);
+      let cursor = Math.max(0, Number(q.get('cursor') ?? 0) || 0);
       const limit = Math.min(5000, Number(q.get('limit') ?? 1000));
+      // Ukjent cursor (nyere enn serverens): hele treet med reset: true.
+      const reset = cursor > seq;
+      if (reset) cursor = 0;
       if (cursor === 0) {
         // Hele treet som upsert.
         const all = [...files.values()].filter((n) => n.owner_id === user.id && !n.trashed_at && n.path !== '/').sort((a, b) => a.path.localeCompare(b.path));
-        return send(res, 200, { cursor: seq, more: false, changes: all.map((n) => ({ seq, op: 'upsert', path: n.path, from_path: null, entry: entryJson(n, user) })) });
+        return send(res, 200, { cursor: seq, more: false, reset, changes: all.map((n) => ({ seq, op: 'upsert', path: n.path, from_path: null, entry: entryJson(n, user) })) });
       }
       const list = changes.filter((c) => c.user_id === user.id && c.seq > cursor).slice(0, limit);
       const out = list.map((c) => { const n = files.get(c.file_id); return { seq: c.seq, op: c.op, path: c.path, from_path: c.from_path, entry: n && !n.trashed_at ? entryJson(n, user) : null }; });
@@ -593,7 +627,9 @@ async function handle(req, res) {
     if (p === '/api/changes/wait') {
       const cursor = Number(q.get('cursor') ?? 0);
       const start = Date.now();
-      while (Date.now() - start < 20_000 && !changes.some((c) => c.user_id === user.id && c.seq > cursor)) await new Promise((r) => setTimeout(r, 500));
+      const max = Math.min(20_000, q.get('timeout') ? Number(q.get('timeout')) * 1000 : 20_000);
+      if (cursor !== seq) return send(res, 200, { changed: cursor >= 0, cursor: seq });
+      while (Date.now() - start < max && !changes.some((c) => c.user_id === user.id && c.seq > cursor)) await new Promise((r) => setTimeout(r, 500));
       return send(res, 200, { changed: changes.some((c) => c.user_id === user.id && c.seq > cursor), cursor: seq });
     }
     if (p === '/api/shares' && M === 'POST') {

@@ -3,8 +3,8 @@
 Appen for iPhone, iPad og Android (Expo og React Native, TypeScript, expo-router). Den samme koden kan også
 eksporteres til web, men web-appen til Skjold Drive er `drive/web`.
 
-Appen følger API-kontrakten for Skjold Drive (v1). Serveren (`drive/server`, port 8484) lages samtidig, så appen er
-bygget mot kontrakten og testet mot en falsk server (`scripts/falsk-server.mjs`).
+Appen følger API-kontrakten for Skjold Drive (v1 og tilleggene i v1.1, `drive/docs/KONTRAKT.md`). Den er testet mot
+den ekte serveren (`drive/server`, port 8484) og mot en falsk server (`scripts/falsk-server.mjs`) for utvikling uten server.
 
 Bundle-ID `no.kristo.skjold.drive`, skjema `skjolddrive`, Apple-team `23A28PYU2U`.
 
@@ -23,6 +23,8 @@ Skjold-ringen rundt profilbildet.
 
 ```bash
 npm test                              # vitest: kjernen og klienten mot den falske serveren
+npm run test:ekte                     # kontrakttesten mot den ekte serveren (bygg drive/server først)
+DRIVE_TEST_URL=http://localhost:8484 npx vitest run tests/server.test.ts   # mot en server som kjører
 npx tsc --noEmit                      # TypeScript
 npx expo export -p web --output-dir dist
 WEB_DIR=dist node scripts/falsk-server.mjs   # web-utgaven fra den falske serveren

@@ -72,13 +72,18 @@ function fromEntry(e: Entry, old?: OfflineFile): OfflineFile {
  * - upsert av en fil under et merke: last ned hvis etag er ny eller filen mangler lokalt.
  * - delete: slett lokal kopi (også alt inni en slettet mappe).
  * - move: merker og filer flytter med. Flyttes en fil ut av en merket mappe, slettes den lokalt.
+ *   `move` og `delete` på en mappe gjelder alt under den (serveren sender ikke en linje per fil).
+ * - `entry` er null for slettinger og for linjer der filen er borte senere (da kommer en `delete` etterpå).
+ * - `full`: endringene er hele treet (cursor=0, eller `reset: true` fra serveren). Lokale filer som ikke er med,
+ *   finnes ikke lenger og slettes.
  */
-export function planSync(state: OfflineState, changes: Change[], cursor: number): SyncPlan {
+export function planSync(state: OfflineState, changes: Change[], cursor: number, opts: { full?: boolean } = {}): SyncPlan {
   let pins = [...state.pins];
   const files: Record<string, OfflineFile> = { ...state.files };
   const download = new Map<string, OfflineFile>();
   const remove = new Map<string, OfflineFile>();
   const byPath = (p: string) => Object.values(files).filter((f) => isInside(f.path, p));
+  const seen = new Set<string>();
 
   for (const c of changes) {
     const path = cleanPath(c.path);
@@ -102,6 +107,7 @@ export function planSync(state: OfflineState, changes: Change[], cursor: number)
       // Mapper: filene inni kommer som egne endringer. Flyttet mappe er tatt hånd om over.
       continue;
     }
+    seen.add(e.id);
     const pinned = pins.some((p) => isInside(cleanPath(e.path), p));
     const old = files[e.id];
     if (!pinned) {
@@ -112,9 +118,9 @@ export function planSync(state: OfflineState, changes: Change[], cursor: number)
     files[e.id] = next;
     if (!old || old.etag !== e.etag || !old.local) { download.set(e.id, next); remove.delete(e.id); }
   }
-  // Filer som er flyttet ut av alle merker.
+  // Filer som er flyttet ut av alle merker, eller (ved full synk) ikke finnes på serveren lenger.
   for (const f of Object.values(files)) {
-    if (!pins.some((p) => isInside(f.path, p))) { remove.set(f.id, f); delete files[f.id]; download.delete(f.id); }
+    if (!pins.some((p) => isInside(f.path, p)) || (opts.full && !seen.has(f.id))) { remove.set(f.id, f); delete files[f.id]; download.delete(f.id); }
   }
   return { state: { pins, files, cursor }, download: [...download.values()], remove: [...remove.values()] };
 }

@@ -87,7 +87,19 @@ export interface Change {
 export interface ChangesPage {
   cursor: number;
   more: boolean;
+  /** Serveren kjente ikke cursoren (f.eks. etter gjenoppretting av databasen): `changes` er hele treet. */
+  reset: boolean;
   changes: Change[];
+}
+
+export interface SkjoldConfig {
+  enabled: boolean;
+  issuer?: string;
+  clientId?: string;
+  authorizationEndpoint?: string | null;
+  scope?: string;
+  /** Redirect-URI-ene serveren har registrert hos Skjold Cloud for appene. */
+  appRedirectUris: string[];
 }
 
 export type SortKey = 'name' | 'mtime' | 'size';

@@ -37,7 +37,7 @@ export async function rename(e: Entry) {
   const err = nameError(name);
   if (err) { toast(err); return; }
   try {
-    await api.client.move(e.path, joinPath(parentPath(e.path), name));
+    await api.client.rename(isMine(e) ? e.path : { id: e.id }, name);
     api.changed();
     toast('Nytt navn lagret');
   } catch (x) { toast((x as Error).message); }
@@ -57,7 +57,7 @@ export async function copy(e: Entry) {
   const to = await pickFolder({ title: `Lag kopi av «${e.name}»`, start: parentPath(e.path), ok: 'Kopier hit' });
   if (to === null) return;
   const name = to === parentPath(e.path) ? copyName(e.name) : e.name;
-  try { await api.client.copy(e.path, joinPath(to, name)); api.changed(); toast('Kopi laget'); } catch (x) { toast((x as Error).message); }
+  try { await api.client.copy(isMine(e) ? e.path : { id: e.id }, joinPath(to, name)); api.changed(); toast('Kopi laget'); } catch (x) { toast((x as Error).message); }
 }
 
 export function copyName(name: string) {
@@ -69,7 +69,7 @@ export async function remove(e: Entry) {
   const ok = await confirm(`Flytte «${e.name}» til papirkurven?`, 'Du kan gjenopprette den fra papirkurven i 30 dager.', { ok: 'Flytt til papirkurven', danger: true });
   if (!ok) return;
   try {
-    await api.client.remove(e.path);
+    await api.client.remove(isMine(e) ? e.path : { id: e.id });
     if (isOffline(e.path)) await removeOffline(e.path);
     if (selected.get()?.id === e.id) selected.set(null);
     api.changed();
@@ -79,7 +79,7 @@ export async function remove(e: Entry) {
 
 export async function toggleStar(e: Entry) {
   try {
-    await api.client.star(e.path, !e.starred);
+    await api.client.star(isMine(e) ? e.path : { id: e.id }, !e.starred);
     if (selected.get()?.id === e.id) selected.set({ ...e, starred: !e.starred });
     api.changed();
     toast(e.starred ? 'Fjernet stjerne' : 'Stjernemerket');

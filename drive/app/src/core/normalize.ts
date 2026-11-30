@@ -114,5 +114,5 @@ export function change(x: unknown): Change {
 
 export function changesPage(x: unknown): ChangesPage {
   const o = obj(x);
-  return { cursor: num(o.cursor), more: bool(o.more), changes: Array.isArray(o.changes) ? o.changes.map(change) : [] };
+  return { cursor: num(o.cursor), more: bool(o.more), reset: bool(o.reset), changes: Array.isArray(o.changes) ? o.changes.map(change) : [] };
 }

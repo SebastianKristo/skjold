@@ -1,6 +1,6 @@
 import * as N from './normalize';
 import { cleanPath } from './paths';
-import type { ChangesPage, Entry, EntryInfo, Me, Share, SortKey, SortOrder, SystemInfo, Usage, Version } from './types';
+import type { ChangesPage, SkjoldConfig, Entry, EntryInfo, Me, Share, SortKey, SortOrder, SystemInfo, Usage, Version } from './types';
 
 // Klienten mot Skjold Drive-serveren (kontrakten v1). Ren TypeScript uten React Native, så den kan testes
 // mot den falske serveren (tests/client.test.ts). src/api.ts legger på lagring av innloggingen.
@@ -62,6 +62,16 @@ export interface ClientOptions {
 /** Spør etter `path` eller `id`, slik kontrakten sier. */
 export type Ref = string | { id: string };
 const refQuery = (r: Ref): Query => (typeof r === 'string' ? { path: cleanPath(r) } : { id: r.id });
+/** Samme som refQuery, men for JSON-body (`path` eller `id`). */
+const refBody = (r: Ref): Record<string, string> => (typeof r === 'string' ? { path: cleanPath(r) } : { id: r.id });
+/** Kilde for flytt/kopi: `{from}` eller `{id}` (v1.1). */
+const fromBody = (r: Ref): Record<string, string> => (typeof r === 'string' ? { from: cleanPath(r) } : { id: r.id });
+/** Mål for flytt/kopi: en sti, eller en mappe (id) og et navn (v1.1, for mapper som er delt med meg). */
+export type Dest = string | { parent_id: string; name?: string };
+const toBody = (d: Dest): Record<string, string> => (typeof d === 'string' ? { to: cleanPath(d) } : { parent_id: d.parent_id, ...(d.name ? { name: d.name } : {}) });
+
+/** Rotmappa har id «root» (v1.1). */
+export const ROOT_ID = 'root';
 
 export class DriveClient {
   base: string;
@@ -152,11 +162,18 @@ export class DriveClient {
 
   /**
    * Det appen trenger for sin egen PKCE-innlogging hos Skjold (samme som Skjold Bilder):
-   * {enabled, client_id, authorization_endpoint, scope}.
+   * {enabled, issuer, client_id, authorization_endpoint, scope, app_redirect_uris}.
    */
-  async skjoldConfig(base: string): Promise<{ enabled: boolean; clientId?: string; authorizationEndpoint?: string | null; scope?: string }> {
-    const r = await this.req<{ enabled?: boolean; client_id?: string; authorization_endpoint?: string | null; scope?: string }>('/api/auth/skjold/config', { base });
-    return { enabled: Boolean(r?.enabled), clientId: r?.client_id, authorizationEndpoint: r?.authorization_endpoint, scope: r?.scope };
+  async skjoldConfig(base: string): Promise<SkjoldConfig> {
+    const r = await this.req<{ enabled?: boolean; issuer?: string; client_id?: string; authorization_endpoint?: string | null; scope?: string; app_redirect_uris?: unknown }>('/api/auth/skjold/config', { base });
+    return {
+      enabled: Boolean(r?.enabled),
+      issuer: r?.issuer,
+      clientId: r?.client_id,
+      authorizationEndpoint: r?.authorization_endpoint,
+      scope: r?.scope,
+      appRedirectUris: Array.isArray(r?.app_redirect_uris) ? r.app_redirect_uris.map(String) : [],
+    };
   }
 
   async skjoldApp(base: string, code: string, codeVerifier: string, redirectUri: string): Promise<{ token: string; user: Me }> {
@@ -222,11 +239,26 @@ export class DriveClient {
     return N.entry(await this.req(`/api/uploads/${encodeURIComponent(id)}/finish`, { method: 'POST', body: sha256 ? { sha256 } : {} }));
   }
 
-  async mkdir(path: string): Promise<Entry> { return N.entry(await this.req('/api/files/folder', { method: 'POST', body: { path: cleanPath(path) } })); }
-  async move(from: string, to: string): Promise<Entry> { return N.entry(await this.req('/api/files/move', { method: 'POST', body: { from: cleanPath(from), to: cleanPath(to) } })); }
-  async copy(from: string, to: string): Promise<Entry> { return N.entry(await this.req('/api/files/copy', { method: 'POST', body: { from: cleanPath(from), to: cleanPath(to) } })); }
-  async remove(ref: Ref): Promise<void> { await this.req('/api/files', { method: 'DELETE', query: refQuery(ref) }); }
-  async star(path: string, starred: boolean): Promise<void> { await this.req('/api/files/star', { method: 'POST', body: { path: cleanPath(path), starred } }); }
+  /** Ny mappe. Med `{parent_id, name}` i en mappe som er delt med meg. */
+  async mkdir(dest: string | { parent_id: string; name: string }): Promise<Entry> {
+    const body = typeof dest === 'string' ? { path: cleanPath(dest) } : dest;
+    return N.entry(await this.req('/api/files/folder', { method: 'POST', body }));
+  }
+  /** Gi nytt navn i samme mappe (v1.1). */
+  async rename(ref: Ref, name: string): Promise<Entry> { return N.entry(await this.req('/api/files/rename', { method: 'POST', body: { ...refBody(ref), name } })); }
+  /** Flytt. 409 når navnet er tatt, med mindre `overwrite` (da går det som lå der i papirkurven). Mapper tar med alt under. */
+  async move(from: Ref, to: Dest, opts: { overwrite?: boolean } = {}): Promise<Entry> {
+    return N.entry(await this.req('/api/files/move', { method: 'POST', body: { ...fromBody(from), ...toBody(to), ...(opts.overwrite ? { overwrite: true } : {}) } }));
+  }
+  async copy(from: Ref, to: Dest, opts: { overwrite?: boolean } = {}): Promise<Entry> {
+    return N.entry(await this.req('/api/files/copy', { method: 'POST', body: { ...fromBody(from), ...toBody(to), ...(opts.overwrite ? { overwrite: true } : {}) } }));
+  }
+  /** Til papirkurven. Flere på en gang med en liste av id-er (`?ids=a,b,c`). */
+  async remove(ref: Ref | string[]): Promise<void> {
+    const query = Array.isArray(ref) ? { ids: ref.join(',') } : refQuery(ref);
+    await this.req('/api/files', { method: 'DELETE', query });
+  }
+  async star(ref: Ref, starred: boolean): Promise<void> { await this.req('/api/files/star', { method: 'POST', body: { ...refBody(ref), starred } }); }
 
   async search(q: string, type?: string): Promise<Entry[]> { return N.entries(await this.req('/api/search', { query: { q, type } })); }
   async recent(): Promise<Entry[]> { return N.entries(await this.req('/api/recent')); }
@@ -246,7 +278,14 @@ export class DriveClient {
 
   async usage(): Promise<Usage> { return N.usage(await this.req('/api/usage')); }
 
+  /** `reset: true` i svaret betyr at serveren ikke kjente cursoren, og at svaret er hele treet (som cursor=0). */
   async changes(cursor: number, limit = 1000): Promise<ChangesPage> { return N.changesPage(await this.req('/api/changes', { query: { cursor, limit } })); }
+
+  /** Long-poll (v1.1): svarer når noe er endret etter `cursor`, eller etter `timeout` sekunder. `cursor=-1` gir bare gjeldende cursor. */
+  async waitChanges(cursor: number, timeout?: number): Promise<{ changed: boolean; cursor: number }> {
+    const r = await this.req('/api/changes/wait', { query: { cursor, timeout } });
+    return { changed: Boolean(r?.changed), cursor: Number(r?.cursor) || 0 };
+  }
 
   // ---------- Deling ----------
 

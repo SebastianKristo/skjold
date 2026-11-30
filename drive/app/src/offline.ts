@@ -124,7 +124,8 @@ export function syncOffline(): Promise<void> {
       let cursor = store.get().cursor ?? 0;
       for (let i = 0; i < 50; i++) {
         const page = await api.client.changes(cursor);
-        const plan = planSync(store.get(), page.changes, page.cursor);
+        // cursor=0, eller `reset: true` (serveren kjente ikke cursoren): svaret er hele treet.
+        const plan = planSync(store.get(), page.changes, page.cursor, { full: cursor === 0 || page.reset });
         setState(plan.state);
         await removeLocal(plan.remove);
         await download(plan.download);

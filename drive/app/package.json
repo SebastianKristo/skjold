@@ -11,6 +11,7 @@
     "build:web": "expo export --platform web --output-dir dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:ekte": "DRIVE_TEST_SERVER=ekte vitest run tests/server.test.ts",
     "icons": "node scripts/ikoner.mjs",
     "falsk-server": "node scripts/falsk-server.mjs"
   },

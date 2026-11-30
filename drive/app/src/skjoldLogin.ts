@@ -7,8 +7,8 @@ import { base64url } from './core/pkce';
 
 // «Logg inn med Skjold» (OIDC med PKCE, S256), som i Skjold Bilder.
 //
-// Telefon og nettbrett: appen henter GET /api/auth/skjold/config fra serveren ({client_id, authorization_endpoint,
-// scope}), lager code_verifier og code_challenge, og åpner innloggingen hos Skjold i systemets nettleserark.
+// Telefon og nettbrett: appen henter GET /api/auth/skjold/config fra serveren ({enabled, issuer, client_id,
+// authorization_endpoint, scope, app_redirect_uris}), lager code_verifier og code_challenge, og åpner innloggingen hos Skjold i systemets nettleserark.
 // Skjold sender brukeren tilbake til skjolddrive://auth?code=…&state=…, og appen bytter koden hos serveren med
 // POST /api/auth/skjold/app {code, code_verifier, redirect_uri} → {token, user}.
 // Web: siden går til /api/auth/skjold/login?return_to=/ og serveren setter økten som informasjonskapsel.
@@ -33,6 +33,10 @@ export async function loginWithSkjold(serverUrl: string): Promise<'ok' | 'cancel
   const cfg = await api.client.skjoldConfig(base).catch(() => null);
   if (!cfg?.enabled || !cfg.clientId || !cfg.authorizationEndpoint) {
     throw new Error('«Logg inn med Skjold» er ikke slått på på serveren. Koble serveren til Skjold Cloud først.');
+  }
+  // Serveren sier hvilke app-adresser den har registrert hos Skjold Cloud (app_redirect_uris).
+  if (cfg.appRedirectUris.length && !cfg.appRedirectUris.includes(APP_REDIRECT_URI)) {
+    throw new Error('Serveren har ikke registrert appen hos Skjold. Oppdater Skjold Drive på serveren og koble den til Skjold Cloud på nytt.');
   }
   const { verifier, challenge } = await pkcePair();
   const state = base64url(Crypto.getRandomBytes(16));
