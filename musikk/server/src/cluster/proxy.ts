@@ -31,7 +31,11 @@ export function startProxy(opts: { port: number; host: string; target: () => str
         if (retryable && Date.now() - started < WAIT_MS) { setTimeout(attempt, 500); return; }
         return fail(res, 503, 'Skjold Musikk bytter server akkurat nå. Prøv igjen om noen sekunder.');
       }
-      const url = new URL(req.url ?? '/', target);
+      // Bare en sti hos lederen. «GET http://annen-vert/…» og «//annen-vert/…» skal aldri sendes et annet sted (SSRF).
+      const sti = req.url ?? '/';
+      if (!sti.startsWith('/') || sti.startsWith('//')) return fail(res, 400, 'Ugyldig adresse');
+      const url = new URL(sti, target);
+      if (url.origin !== new URL(target).origin) return fail(res, 400, 'Ugyldig adresse');
       const headers = { ...req.headers, host: url.host, 'x-forwarded-host': req.headers.host ?? '', 'x-forwarded-for': forwardedFor(req), 'x-skjold-via': opts.node };
       const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
       let answered = false;
@@ -61,7 +65,7 @@ export function startProxy(opts: { port: number; host: string; target: () => str
   // WebSocket o.l.: koble rett gjennom til lederen.
   server.on('upgrade', (req, socket, head) => {
     const target = opts.target();
-    if (!target) return socket.destroy();
+    if (!target || !String(req.url ?? '').startsWith('/') || String(req.url).startsWith('//') || /[\r\n]/.test(String(req.url))) return socket.destroy();
     const u = new URL(target);
     const up = connect(Number(u.port || (u.protocol === 'https:' ? 443 : 80)), u.hostname, () => {
       const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`, ...Object.entries(req.headers).map(([k, v]) => `${k}: ${k === 'host' ? u.host : String(v)}`)];
