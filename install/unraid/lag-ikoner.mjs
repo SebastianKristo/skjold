@@ -1,6 +1,8 @@
 // Lager ikonene til hjelpe-containerne (database, maskinlæring, API og backup), så hver container i Unraid har sitt
 // eget ikon. Hvert ikon har rollens symbol i tjenestens farge, og tjenestens logo i hjørnet.
 //   node install/unraid/lag-ikoner.mjs      (trenger Playwright med Chromium)
+// skjold-nattkopi*.png er hjelpetjenesten Skjold Nattkopi. Logoen til Skjold Backup (skjold-backup.png) lages av
+// backup/merke/lag-merke.mjs.
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -25,10 +27,10 @@ const IKONER = [
   ['skjold-notat-db.png', 'db', '#5fb3a1', 'skjold-notat.png'],
   ['skjold-notat-api.png', 'api', '#5fb3a1', 'skjold-notat.png'],
   ['skjold-notat-backup.png', 'backup', '#5fb3a1', 'skjold-notat.png'],
-  ['skjold-backup.png', 'backup', '#f0c46a', null],
-  ['skjold-backup-dokumenter.png', 'backup', '#7a8cff', 'skjold-skriv.png'],
-  ['skjold-backup-bilder.png', 'backup', '#b04a9a', 'skjold-bilder.png'],
-  ['skjold-backup-drive.png', 'backup', '#e0705a', 'skjold-drive.png'],
+  ['skjold-nattkopi.png', 'backup', '#f0c46a', null],
+  ['skjold-nattkopi-dokumenter.png', 'backup', '#7a8cff', 'skjold-skriv.png'],
+  ['skjold-nattkopi-bilder.png', 'backup', '#b04a9a', 'skjold-bilder.png'],
+  ['skjold-nattkopi-drive.png', 'backup', '#e0705a', 'skjold-drive.png'],
 ];
 
 const svg = (sym, a, logo) => {

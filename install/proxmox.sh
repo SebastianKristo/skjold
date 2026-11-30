@@ -35,7 +35,7 @@ say "Proxmox $(pveversion | head -n1)"
 VALG="${SKJOLD_VALG:-core musikk media navidrome lyrion}"
 if have_ui && [ -z "${SKJOLD_VALG:-}" ]; then
   VALG=$(whiptail --title "Skjold – installasjon" --separate-output --checklist \
-    "Hva vil du installere? (mellomrom velger, Enter fortsetter)\n\nSkjold Core trengs bare hvis serveren selv skal spille lyd (lydkort, HDMI eller USB).\nSkriv og Notat får en egen container, med nattlige kopier klare for Hytte Backup." 26 78 13 \
+    "Hva vil du installere? (mellomrom velger, Enter fortsetter)\n\nSkjold Core trengs bare hvis serveren selv skal spille lyd (lydkort, HDMI eller USB).\nSkriv og Notat får en egen container, med nattlige kopier klare for Skjold Backup." 26 78 13 \
     core      "Skjold Core – lyd ut fra serveren (egen LXC)"            ON \
     musikk    "Skjold Musikk – musikkserveren og appene (Docker-LXC)"   ON \
     media     "  Skjold Media – filmer og serier (i samme LXC)"          ON \
@@ -59,7 +59,7 @@ BRIDGE=$(ask "Nettverksbro (samme nett som telefonene og høyttalerne, for AirPl
 STORAGE="${SKJOLD_STORAGE:-$(pvesm status -content rootdir 2>/dev/null | awk 'NR>1 && $3=="active" {print $1; exit}')}"
 STORAGE=$(ask "Lagring for containerne:" "${STORAGE:-local-lvm}")
 
-# Backup: alt unntatt filmene og seriene. Databasekopier hver natt i data-mappene på verten (Hytte Backup henter dem
+# Backup: alt unntatt filmene og seriene. Databasekopier hver natt i data-mappene på verten (Skjold Backup henter dem
 # over Tailscale), og en lokal kopi hit. Bruk helst en annen disk. Tom = ingen lokal kopi.
 # Skjold Cloud: med en koblingsnøkkel kobler alle tjenestene seg til selv (innlogging med Skjold, flis og Skjold-adresse).
 SKY_KEY=$(askhemmelig "Skjold Cloud-nøkkel (valgfri). Lag den på hjem.skjold-lab.com/cloud → «Koble servere automatisk», så kobler alle tjenestene seg til av seg selv. La stå tom for å hoppe over:" "${SKJOLD_CLOUD_KEY:-}")
@@ -98,7 +98,7 @@ if har musikk; then
     [ -d "$DRIVE_HOST" ] || { mkdir -p "$DRIVE_HOST" && chown 101000:101000 "$DRIVE_HOST"; echo "Lagde $DRIVE_HOST (tom)." >&2; }
     MP_DRIVE=(--mp5 "$DRIVE_HOST,mp=/drive")
   fi
-  DATA_HOST=$(ask "Mappe på verten for dataene til Musikk, Media og Stack (Hytte Backup tar backup av denne):" "${SKJOLD_DATA_DIR:-/mnt/skjold-data}")
+  DATA_HOST=$(ask "Mappe på verten for dataene til Musikk, Media og Stack (Skjold Backup tar backup av denne):" "${SKJOLD_DATA_DIR:-/mnt/skjold-data}")
   mkdir -p "$DATA_HOST" && chown 100000:100000 "$DATA_HOST"
   DISK=$(ask "Diskstørrelse for Musikk-containeren (GB, Skjold Media trenger plass til bilder og transkoding):" "${SKJOLD_MUSIKK_DISK:-32}")
 
@@ -118,7 +118,7 @@ if har musikk; then
   for _ in $(seq 30); do pct exec "$MCT" -- getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 2; done
 
   KPW="${KLANG_PASSWORD:-$(pw)}"
-  SERVICES="skjold-musikk skjold-backup"
+  SERVICES="skjold-musikk skjold-nattkopi"
   har media && SERVICES="$SERVICES skjold-media"
   har navidrome && SERVICES="$SERVICES navidrome"
   har lyrion && SERVICES="$SERVICES lyrion"
@@ -196,7 +196,7 @@ if har skriv || har notat; then
   DCT=$(ask "Container-ID for Skjold Skriv/Notat:" "$DCT")
   pct status "$DCT" >/dev/null 2>&1 && die "container $DCT finnes allerede (SKJOLD_DOK_CTID)"
   DDISK=$(ask "Diskstørrelse for dokument-containeren (GB, TeX Live tar ~4 GB):" "${SKJOLD_DOK_DISK:-24}")
-  DOK_HOST=$(ask "Mappe på Proxmox-verten for dokumentene (denne tar Hytte Backup backup av):" "${SKJOLD_DOK_DIR:-/mnt/skjold-dokumenter}")
+  DOK_HOST=$(ask "Mappe på Proxmox-verten for dokumentene (denne tar Skjold Backup backup av):" "${SKJOLD_DOK_DIR:-/mnt/skjold-dokumenter}")
   mkdir -p "$DOK_HOST" && chown 100000:100000 "$DOK_HOST"   # rot i den uprivilegerte containeren
   pveam update >/dev/null || true
   TPL=$(pveam available --section system | awk '{print $2}' | grep -E '^debian-1[23]-standard_.*amd64' | sort -V | tail -n1)
@@ -206,11 +206,11 @@ if har skriv || har notat; then
   say "Lager container $DCT (skjold-dokumenter)"
   pct create "$DCT" "$TSTORE:vztmpl/$TPL" --hostname skjold-dokumenter --cores 2 --memory 3072 --swap 1024 \
     --rootfs "$STORAGE:$DDISK" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp" --features nesting=1,keyctl=1 \
-    --unprivileged 1 --onboot 1 --ostype debian --description "Skjold Skriv og Skjold Notat (Docker). Data på verten i $DOK_HOST – ta backup med Hytte Backup." \
+    --unprivileged 1 --onboot 1 --ostype debian --description "Skjold Skriv og Skjold Notat (Docker). Data på verten i $DOK_HOST – ta backup med Skjold Backup." \
     --mp0 "$DOK_HOST,mp=/opt/skjold-dok/data" "${MP_BACKUP_D[@]}"
   pct start "$DCT"
   for _ in $(seq 30); do pct exec "$DCT" -- getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 2; done
-  DSERV="skjold-backup"
+  DSERV="skjold-nattkopi"
   har skriv && DSERV="$DSERV skriv"
   har notat && DSERV="$DSERV notat-db notat-api notat-web notat-backup"
   say "Installerer Docker, Skjold Skriv og Skjold Notat i containeren (5–10 min: TeX Live er stort)"
@@ -223,7 +223,7 @@ curl -fsSL "$RAW/install/compose/docker-compose.dokumenter.yml" -o docker-compos
 printf 'NOTAT_DB_PASSORD=%s\nNOTAT_HEMMELIGHET=%s\nDOK_DATA=/opt/skjold-dok/data\nLOKAL_BACKUP_DIR=%s\nSKJOLD_CLOUD_KEY=%s\n' "$DBPW" "$HEMM" "${LOKAL:-/opt/skjold-dok/lokal-backup}" "$SKY_KEY" > .env
 chmod 600 .env
 [ -n "$LOKAL" ] || { mkdir -p lokal-backup/dokumenter && touch lokal-backup/dokumenter/.ikke-backup; }
-# Uten Notat startes ikke databasen; skjold-backup kopierer da bare Skriv.
+# Uten Notat startes ikke databasen; skjold-nattkopi kopierer da bare Skriv.
 # shellcheck disable=SC2086
 docker compose up -d $DSERV
 DOKINNE
@@ -257,7 +257,7 @@ fi
 har skriv && echo "  Skjold Skriv:   http://${DOK_IP:-<ip>}:8080   lag administratoren første gang du åpner den"
 har notat && echo "  Skjold Notat:   http://${DOK_IP:-<ip>}:8081   første konto blir administrator"
 echo "  Backup:         hver natt $( [ -n "${BACKUP_HOST:-}" ] && echo "kopieres alt unntatt filmer og serier til $BACKUP_HOST" || echo "lages databasekopier (ingen lokal kopi valgt)")."
-echo "                  Legg mappene inn som jobber i Hytte Backup på hytta (over Tailscale):"
+echo "                  Legg mappene inn som jobber i Skjold Backup på hytta (over Tailscale):"
 har musikk && echo "                    $DATA_HOST (Musikk, Media, Stack, Bilder-databasen …) og $MUSIC_HOST (musikken)"
 har bilder && echo "                    $BILDER_HOST (bildene)"
 har drive && echo "                    $DRIVE_HOST (Drive-filene)"

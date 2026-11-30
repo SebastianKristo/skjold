@@ -1,4 +1,4 @@
-# Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk, Skjold Bilder, Skjold Drive, Skjold Stack og Hytte Backup.
+# Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk, Skjold Bilder, Skjold Drive, Skjold Stack og Skjold Backup.
 # Ingen hemmeligheter og ingen publisering – trygt for bidrag utenfra. Utgivelsene ligger i .github/workflows-venter/
 # til overgangen er ferdig (se docs/MIGRERING.md).
 name: Sjekk
@@ -168,10 +168,10 @@ jobs:
       - run: node --check server.js && node --check cloud.js
       - run: node --test test/*.test.js
 
-  hytte:
-    name: Hytte Backup (hytte/)
+  backup:
+    name: Skjold Backup (backup/)
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: hytte } }
+    defaults: { run: { working-directory: backup } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -187,7 +187,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: shellcheck -S error install/*.sh install/unraid/*.sh pi/proxmox/*.sh
-      - run: shellcheck -s sh -S error install/backup/skjold-backup.sh
+      - run: shellcheck -s sh -S error install/backup/skjold-nattkopi.sh install/backup/skjold-backup.sh
       - run: docker compose -f install/compose/docker-compose.yml config -q
         env: { KLANG_PASSWORD: test, MUSIC_DIR: /tmp }
       - run: docker compose -f install/compose/docker-compose.dokumenter.yml config -q

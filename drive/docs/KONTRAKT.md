@@ -20,7 +20,7 @@ av lagdelte ark/mappe. Kildene i `drive/merke/` (SVG + PNG 96/128/512/1024).
 | `drive/desktop` | Synkprogrammet for Mac og Windows (menylinje/systemstatusfelt, «Skjold Drive»-mappe) | Tauri 2 (Rust) + liten web-UI | – |
 | `drive/merke` | Logoen | SVG/PNG | – |
 
-## Lagring (viktig for Hytte Backup)
+## Lagring (viktig for Skjold Backup)
 
 Filene lagres som **vanlige filer** i en vanlig mappestruktur, så backup og gjenoppretting virker uten Drive:
 
@@ -31,8 +31,8 @@ Filene lagres som **vanlige filer** i en vanlig mappestruktur, så backup og gje
 - `/data/cache/` – miniatyrer (tas ikke med i backup).
 
 Endringer gjort direkte i `/filer` (f.eks. over SMB) oppdages av en skanner (`fs.watch` + full skanning hver time).
-Backup: `skjold-backup` tar `drive.db` av seg selv (SQLite i data-mappa). Hytte Backup: egen jobb for appdata og for
-fil-mappa. Lokal kopi: fil-mappa monteres som `/bibliotek/drive` i `skjold-backup`.
+Backup: Skjold Nattkopi (`skjold-nattkopi`) tar `drive.db` av seg selv (SQLite i data-mappa). Skjold Backup: egen jobb for appdata og for
+fil-mappa. Lokal kopi: fil-mappa monteres som `/bibliotek/drive` i `skjold-nattkopi`.
 
 ## Datamodell (SQLite)
 
@@ -131,7 +131,7 @@ Skjold Cloud
 
 - Image `ghcr.io/sebastiankristo/skjold/drive` (bygges av `.github/workflows/docker.yml`).
 - Unraid-mal `install/unraid/skjold-drive.xml` (+ ikon), compose `install/compose/docker-compose.drive.yml` med
-  `skjold-backup`, valg i `install/proxmox.sh`, produktside `docs/produkter/drive.md`.
+  `skjold-nattkopi`, valg i `install/proxmox.sh`, produktside `docs/produkter/drive.md`.
 
 ## Slik serveren er laget (tillegg og presiseringer, v1.1)
 

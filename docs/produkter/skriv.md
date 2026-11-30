@@ -72,7 +72,7 @@ slå på fjerntilgang. Delingslenker og invitasjoner bruker da `https://skriv-<n
 ## Backup
 
 Hver natt lager stacken en konsistent kopi av databasen i `data/hytte/`, og speiler alt til en lokal backupmappe.
-[Hytte Backup](https://skjold-lab.com/software/) henter data-mappa til hytta over Tailscale. Se [Backup](backup.md).
+[Skjold Backup](https://skjold-lab.com/software/) henter data-mappa til hytta over Tailscale. Se [Backup](backup.md).
 
 ## For utviklere
 

@@ -1,9 +1,13 @@
-# Hytte 3
+# Skjold Backup 3
 
+> **Nytt navn:** het Hytte Backup før. Produktet heter nå **Skjold Backup**; «hytta» er fortsatt stedet backupen
+> kjører på. Internt heter mye fortsatt `hytte` (lagringen `.hytte-store`, `HYTTE_*`-variablene, `KLANG_HYTTE_KEY`, `app: 'hytte'`
+> i `/api/health`), så installasjonene som finnes virker som før.
+>
 > **Opphav:** flyttet hit fra grenen `backup-gui` i `glass-dash` (mappa `extras/backup-gui`, Hytte 3.5.0).
 > Under overgangen oppdaterer LXC-en på hytta seg fortsatt fra `glass-dash`. Docker-imaget bygges herfra.
 
-Selvhostet backup over Tailscale. Hytte henter filer fra nodene dine over SSH, lagrer dem som
+Selvhostet backup over Tailscale. Skjold Backup henter filer fra nodene dine over SSH, lagrer dem som
 zstd-komprimerte og deduplisert 4 MiB-blokker, og lar deg bla i og gjenopprette fra hvert snapshot
 uten å pakke ut arkivet.
 
@@ -21,11 +25,11 @@ uten å pakke ut arkivet.
 ## Innlogging og sikkerhet
 
 - **Tofaktor (TOTP):** Innstillinger → Sikkerhet → Sett opp. Skann QR-koden i en autentiseringsapp.
-- **Passkeys:** krever https. Kjør `tailscale serve --bg 8090` i Hytte-containeren og åpne https-adressen den viser
-  (f.eks. `https://hytte-backup.<tailnet>.ts.net`). Legg til under Innstillinger → Sikkerhet.
-- **QR-kode fra Skjold Musikk-appen:** når Hytte er koblet til Skjold Musikk (Innstillinger → Skjold Musikk), kan du
+- **Passkeys:** krever https. Kjør `tailscale serve --bg 8090` i Skjold Backup-containeren og åpne https-adressen den viser
+  (f.eks. `https://skjold-backup.<tailnet>.ts.net`). Legg til under Innstillinger → Sikkerhet.
+- **QR-kode fra Skjold Musikk-appen:** når Skjold Backup er koblet til Skjold Musikk (Innstillinger → Skjold Musikk), kan du
   skanne koden på innloggingssiden med telefonen og godkjenne i appen. Bare admin i Skjold Musikk slipper inn.
-- **Låst ute i Docker?** `docker exec hytte-backup node -e 'const f="/data/config.json",c=require(f);delete c.auth.totp;require("fs").writeFileSync(f,JSON.stringify(c,null,2))' && docker restart hytte-backup`
+- **Låst ute i Docker?** `docker exec skjold-backup node -e 'const f="/data/config.json",c=require(f);delete c.auth.totp;require("fs").writeFileSync(f,JSON.stringify(c,null,2))' && docker restart skjold-backup`
 - **Låst ute?** Slå av tofaktor fra Proxmox-verten:
   `pct exec 103 -- node -e 'const f="/opt/backup-gui/data/config.json",c=require(f);delete c.auth.totp;require("fs").writeFileSync(f,JSON.stringify(c,null,2))' && pct exec 103 -- systemctl restart backup-gui`
 
@@ -33,9 +37,13 @@ uten å pakke ut arkivet.
 
 ### Docker (hjemme på Unraid)
 
-Imaget `ghcr.io/sebastiankristo/skjold/hytte:latest` bygges fra denne mappa (`Dockerfile`). Unraid-malen er
-[`install/unraid/hytte-backup.xml`](../install/unraid/hytte-backup.xml), og oppsettet står i
-[Hytte Backup hjemme](../install/unraid/README.md#hytte-backup-hjemme).
+Imaget `ghcr.io/sebastiankristo/skjold/backup:latest` bygges fra denne mappa (`Dockerfile`). Unraid-malen er
+[`install/unraid/skjold-backup.xml`](../install/unraid/skjold-backup.xml), og oppsettet står i
+[Skjold Backup hjemme](../install/unraid/README.md#skjold-backup-hjemme).
+
+> **Det gamle imaget `ghcr.io/sebastiankristo/skjold/hytte` oppdateres ikke lenger.** Har du installert det, bytt
+> *Repository* til `ghcr.io/sebastiankristo/skjold/backup:latest` (eller bruk den nye malen med de samme mappene).
+> Innstillingene og arkivet ligger utenfor containeren og blir med.
 
 | Miljøvariabel | Standard i Docker | |
 |---|---|---|
@@ -72,7 +80,7 @@ og legg den inn på nodene du vil ta backup av.
 
 ```bash
 node --test tests/*.test.js   # starter serveren med en lokal kilde: backup, inkrementell kjøring, gjenoppretting og speil
-python3 tests/layout.py        # skjermbilder på flere bredder (krever Playwright og en kjørende Hytte)
+python3 tests/layout.py        # skjermbilder på flere bredder (krever Playwright og en kjørende Skjold Backup)
 ```
 
 ## Neste versjon

@@ -5,8 +5,8 @@
 #   Proxmox:    install/proxmox.sh → «Skjold Skriv» og/eller «Skjold Notat» lager en egen container med denne stacken.
 #
 # Samarbeid: alle som redigerer samme dokument, jobber mot denne serveren (endringene flettes i sanntid), så det er
-# én felles kopi. Backup: «skjold-backup» lager hver natt konsistente kopier av databasene i
-# ${DOK_DATA}/hytte, som Hytte Backup på hytta henter sammen med resten av ${DOK_DATA} over Tailscale, og speiler
+# én felles kopi. Backup: «skjold-nattkopi» lager hver natt konsistente kopier av databasene i
+# ${DOK_DATA}/hytte, som Skjold Backup på hytta henter sammen med resten av ${DOK_DATA} over Tailscale, og speiler
 # ${DOK_DATA} til LOKAL_BACKUP_DIR (se install/README.md).
 #
 # Variabler:
@@ -109,13 +109,13 @@ services:
       - notat-db
 
   # ---------- Backup: lokalt og til hytta ----------
-  # Filene (vedlegg, bilder, PDF-er) ligger rett i ${DOK_DATA}. Databasekopier hver natt i data/hytte/ (pg_dump av Notat og SQLite-kopi av Skriv), som Hytte Backup henter
+  # Filene (vedlegg, bilder, PDF-er) ligger rett i ${DOK_DATA}. Databasekopier hver natt i data/hytte/ (pg_dump av Notat og SQLite-kopi av Skriv), som Skjold Backup henter
   # over Tailscale, og en lokal kopi av hele data-mappa til LOKAL_BACKUP_DIR (en annen disk).
-  skjold-backup:
+  skjold-nattkopi:
     image: alpine:3.20
     labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-backup-dokumenter.png"
-    container_name: skjold-backup-dokumenter
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-nattkopi-dokumenter.png"
+    container_name: skjold-nattkopi-dokumenter
     restart: unless-stopped
     environment:
       PGHOST: notat-db
@@ -128,11 +128,11 @@ services:
     volumes:
       - ${DOK_DATA:-./data}:/data
       - ${LOKAL_BACKUP_DIR:-./lokal-backup}/dokumenter:/lokal
-    # Henter backup-skriptet fra repoet (install/backup/skjold-backup.sh). Uten nett brukes forrige kopi.
+    # Henter nattkopi-skriptet fra repoet (install/backup/skjold-nattkopi.sh). Uten nett brukes forrige kopi.
     command:
       - /bin/sh
       - -c
       - |
-        S=/data/hytte/.skjold-backup.sh; mkdir -p /data/hytte
-        wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-backup.sh && mv "$$S.ny" "$$S"
+        S=/data/hytte/.skjold-nattkopi.sh; mkdir -p /data/hytte
+        wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-nattkopi.sh && mv "$$S.ny" "$$S"
         exec sh "$$S"

@@ -1,4 +1,6 @@
-// Hytte 3 – selvhostet backup over Tailscale.
+// Skjold Backup 3 (tidligere Hytte) – selvhostet backup over Tailscale.
+// Internt heter mye fortsatt «hytte» (app-id i /api/health, .hytte-store, HYTTE_*-variabler, KLANG_HYTTE_KEY) så
+// installasjonene som finnes fortsetter å virke.
 // Henter filer fra noder over SSH (tar-strøm), lagrer dem som zstd-komprimerte, deduplisert 4 MiB-blokker,
 // og lar deg bla i og gjenopprette fra hvert snapshot uten å pakke ut arkivet.
 // Ingen avhengigheter: Node 22.15+, ssh, tailscale (valgfritt).
@@ -20,7 +22,7 @@ const SOURCE_ROOT = (() => { const r = process.env.SOURCE_ROOT || '/kilde'; retu
 const LOCAL = SOURCE_ROOT ? 'Denne serveren' : null;
 const isLocal = name => !!LOCAL && name === LOCAL;
 const under = (p, root) => { const r = path.resolve(String(p || '/')); return r === root || r.startsWith(root === '/' ? '/' : root + '/') };
-// I Docker oppdateres Hytte ved å hente et nytt image, ikke med update-backup-gui.
+// I Docker oppdateres Skjold Backup ved å hente et nytt image, ikke med update-backup-gui.
 const IN_DOCKER = process.env.HYTTE_DOCKER === '1' || fs.existsSync('/.dockerenv');
 const UNRAID_NOTIFY = '/usr/local/emhttp/webGui/scripts/notify';
 const KEY = path.join(DATA, 'id_ed25519'), KNOWN = path.join(DATA, 'known_hosts');
@@ -133,7 +135,7 @@ function ssh(node, cmd, ms = 20000) {
 const nodeSpawn = (node, cmd) => { const [bin, args] = nodeCmd(node, cmd); return spawn(bin, args) };
 // Varsler går via Unraid sitt notify-skript på valgt node. Finnes det ikke (f.eks. i Docker), havner varselet i loggen.
 function notify(subject, desc, level = 'normal') {
-  const n = cfg.settings.notifyNode, cmd = `${UNRAID_NOTIFY} -e ${q('Hytte')} -s ${q(subject)} -d ${q(desc)} -i ${q(level)}`;
+  const n = cfg.settings.notifyNode, cmd = `${UNRAID_NOTIFY} -e ${q('Skjold Backup')} -s ${q(subject)} -d ${q(desc)} -i ${q(level)}`;
   const fallback = why => log(selfName, `Varsel (${why}): ${subject} – ${desc}`, level === 'alert' ? 'fail' : level === 'warning' ? 'warn' : 'info');
   if (!n) { if (IN_DOCKER) fallback('ingen varslingsnode'); return Promise.resolve() }
   if (isLocal(n) && !fs.existsSync(UNRAID_NOTIFY)) { fallback('Unraid-varsler finnes ikke i containeren'); return Promise.resolve() }
@@ -279,7 +281,7 @@ setInterval(() => {
   const today = stamp(d).slice(0, 10);
   if (cfg.settings.emailSummary && d.getHours() === 7 && cfg.lastSummary !== today) {
     cfg.lastSummary = today; ch = true; const h = cfg.history.filter(x => x.start > Date.now() - 864e5), bad = h.filter(x => x.status !== 'ok');
-    notify(bad.length ? `Hytte: ${bad.length} med advarsel/feil` : 'Hytte: alt OK siste døgn', `${h.length} kjøringer, ${fmtB(h.reduce((a, x) => a + (x.newBytes || 0), 0))} nye data.`, bad.length ? 'warning' : 'normal');
+    notify(bad.length ? `Skjold Backup: ${bad.length} med advarsel/feil` : 'Skjold Backup: alt OK siste døgn', `${h.length} kjøringer, ${fmtB(h.reduce((a, x) => a + (x.newBytes || 0), 0))} nye data.`, bad.length ? 'warning' : 'normal');
   }
   if (ch) saveCfg();
 }, 30000);
@@ -358,7 +360,7 @@ http.createServer(async (req, res) => {
     }
     if (p === '/api/update' && req.method === 'GET') return json(res, 200, { ...(await updateInfo(url.searchParams.has('force'))), running: Date.now() - updRunning < 5 * 60e3 });
     if (p === '/api/update' && req.method === 'POST') {
-      if (IN_DOCKER) return json(res, 400, { error: 'Hytte kjører i Docker. Oppdater imaget i Unraid (Docker → Check for Updates) eller med docker compose pull.' });
+      if (IN_DOCKER) return json(res, 400, { error: 'Skjold Backup kjører i Docker. Oppdater imaget i Unraid (Docker → Check for Updates) eller med docker compose pull.' });
       if (!fs.existsSync(UPD_BIN)) return json(res, 400, { error: 'Fant ikke update-backup-gui. Kjør installeren én gang fra Proxmox.' });
       if (Date.now() - updRunning < 60e3) return json(res, 409, { error: 'En oppdatering kjører allerede' });
       updRunning = Date.now(); log(selfName, 'Oppdatering startet fra GUI', 'info');
@@ -374,7 +376,7 @@ http.createServer(async (req, res) => {
       const src = url.searchParams.get('src') || 'app', n = Math.min(2000, +url.searchParams.get('n') || 400);
       if (src === 'app') { const lines = [...tailFile(LOGF() + '.1', n), ...tailFile(LOGF(), n)].slice(-n).map(l => { try { return JSON.parse(l) } catch (e) { return null } }).filter(Boolean); return json(res, 200, { src, lines }) }
       if (src === 'update') return json(res, 200, { src, text: tailFile(UPD_LOG, n).join('\n') });
-      if (src === 'service' && IN_DOCKER) return json(res, 200, { src, text: 'Hytte kjører i Docker. Tjenesteloggen ligger i Docker: Unraid → Docker → Hytte Backup → Logs, eller docker logs hytte-backup.' });
+      if (src === 'service' && IN_DOCKER) return json(res, 200, { src, text: 'Skjold Backup kjører i Docker. Tjenesteloggen ligger i Docker: Unraid → Docker → skjold-backup → Logs, eller docker logs skjold-backup.' });
       if (src === 'service') return execFile('journalctl', ['-u', 'backup-gui', '-n', String(n), '--no-pager', '-o', 'short-iso'], { timeout: 8000, maxBuffer: 8e6 }, (e, out, err) => json(res, 200, { src, text: e ? 'journalctl er ikke tilgjengelig her: ' + (err || e.message) : out }));
       return json(res, 400, { error: 'ukjent kilde' });
     }
@@ -470,7 +472,7 @@ http.createServer(async (req, res) => {
         }
         await w(Buffer.alloc(1024)); proc.stdin.end(); const code = await done;
         if (code) { const lines = err.trim().split('\n'), hit = lines.find(l => /Read-only file system|Permission denied|No space left/.test(l));
-          throw new Error(hit && /Read-only/.test(hit) ? 'Målmappa er skrivebeskyttet. Velg en mappe der Hytte kan skrive (f.eks. under ' + DEST_ROOT + ').' : (hit || lines.pop() || 'tar feilet på noden')) }
+          throw new Error(hit && /Read-only/.test(hit) ? 'Målmappa er skrivebeskyttet. Velg en mappe der Skjold Backup kan skrive (f.eks. under ' + DEST_ROOT + ').' : (hit || lines.pop() || 'tar feilet på noden')) }
         let check = '';
         if (single && list[0][6]) { const o = await ssh(node, `sha256sum -- ${q(target)}`).catch(() => ''); check = o.startsWith(list[0][6]) ? 'sjekksum OK' : 'sjekksum avviker' }
         Object.assign(rest[key], { status: 'ok', pct: 100, check }); log(node, `gjenopprettet ${fmtB(total)} fra ${selfName}${check ? ' · ' + check : ''}`, 'ok');
@@ -480,4 +482,4 @@ http.createServer(async (req, res) => {
     if (p === '/api/prune' && req.method === 'POST') { prune(); return json(res, 200, { ok: true }) }
     json(res, 404, { error: 'Ukjent' });
   } catch (e) { if (!res.headersSent) json(res, 500, { error: e.message }); else res.end() }
-}).listen(PORT, () => { console.log('Hytte ' + VERSION + ' på port ' + PORT + ', arkiv i ' + store.root + (LOCAL ? ', lokal kilde ' + SOURCE_ROOT : '') + (IN_DOCKER ? ' (Docker)' : '')); log(selfName, `Hytte ${VERSION} startet · ${store.have.size} blokker i arkivet`, 'ok') });
+}).listen(PORT, () => { console.log('Skjold Backup ' + VERSION + ' på port ' + PORT + ', arkiv i ' + store.root + (LOCAL ? ', lokal kilde ' + SOURCE_ROOT : '') + (IN_DOCKER ? ' (Docker)' : '')); log(selfName, `Skjold Backup ${VERSION} startet · ${store.have.size} blokker i arkivet`, 'ok') });

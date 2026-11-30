@@ -1,4 +1,4 @@
-// Hytte: backup og gjenoppretting fra en lokal kilde («Denne serveren»), uten SSH.
+// Skjold Backup: backup og gjenoppretting fra en lokal kilde («Denne serveren»), uten SSH.
 // Starter den ekte serveren med midlertidige mapper (SOURCE_ROOT, DEST_ROOT, DATA_DIR), lager en jobb,
 // kjører den to ganger (full og inkrementell) og gjenoppretter mappa og én fil.
 // Kjør:  node --test tests/

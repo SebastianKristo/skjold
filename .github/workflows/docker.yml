@@ -5,7 +5,7 @@
 #   skjold/bilder-ml  maskinlæringen til Skjold Bilder       fra bilder/ml/
 #   skjold/media    Skjold Media (server, web-app og Jellyfin-motoren)  fra media/
 #   skjold/drive    Skjold Drive (server og web-app)         fra drive/ (server + web)
-#   skjold/hytte    Hytte Backup (backup med web-grensesnitt) fra hytte/
+#   skjold/backup   Skjold Backup (backup med web-grensesnitt) fra backup/. Det gamle imaget skjold/hytte oppdateres ikke lenger.
 # Repoet er offentlig, så imagene er det også, og kan hentes uten innlogging (Unraid, Portainer, Proxmox).
 # Bare push til main og manuell kjøring. Pull requests bygger ikke, så ingen fra utsiden får skrive til registeret.
 name: Docker-images
@@ -13,14 +13,14 @@ name: Docker-images
 on:
   push:
     branches: [main]
-    paths: ['musikk/server/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'hytte/**', '.github/workflows/docker.yml']
+    paths: ['musikk/server/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'backup/**', '.github/workflows/docker.yml']
   workflow_dispatch:
     inputs:
       hva:
         description: 'Hvilket image'
         default: alle
         type: choice
-        options: [alle, musikk, stack, bilder, bilder-ml, media, drive, hytte]
+        options: [alle, musikk, stack, bilder, bilder-ml, media, drive, backup]
 
 permissions:
   contents: read
@@ -43,7 +43,7 @@ jobs:
         run: |
           valg="${{ inputs.hva }}"
           if [ -n "$valg" ] && [ "$valg" != alle ]; then liste="[\"$valg\"]"
-          elif [ "${{ github.event_name }}" = workflow_dispatch ] || ! git rev-parse -q HEAD~1 >/dev/null; then liste='["musikk","stack","bilder","bilder-ml","media","drive","hytte"]'
+          elif [ "${{ github.event_name }}" = workflow_dispatch ] || ! git rev-parse -q HEAD~1 >/dev/null; then liste='["musikk","stack","bilder","bilder-ml","media","drive","backup"]'
           else
             e=$(git diff --name-only HEAD~1 HEAD)
             l=()
@@ -53,7 +53,7 @@ jobs:
             echo "$e" | grep -qE '^(bilder/ml/|\.github/workflows/docker\.yml)' && l+=('"bilder-ml"')
             echo "$e" | grep -qE '^(media/(server|web)/|media/Dockerfile|\.github/workflows/docker\.yml)' && l+=('"media"')
             echo "$e" | grep -qE '^(drive/(server|web)/|drive/Dockerfile|\.github/workflows/docker\.yml)' && l+=('"drive"')
-            echo "$e" | grep -qE '^(hytte/|\.github/workflows/docker\.yml)' && l+=('"hytte"')
+            echo "$e" | grep -qE '^(backup/|\.github/workflows/docker\.yml)' && l+=('"backup"')
             liste="[$(IFS=,; echo "${l[*]}")]"
           fi
           echo "liste=$liste" >> "$GITHUB_OUTPUT"; echo "Bygger: $liste"
@@ -91,7 +91,7 @@ jobs:
                     echo "om=Filmer og serier. Basert på Silo og Jellyfin (Jellyfin er motoren)." >> "$GITHUB_OUTPUT" ;;
             drive)  echo "kontekst=drive" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Drive" >> "$GITHUB_OUTPUT"
                     echo "om=Filene dine på din egen server: mapper, deling, versjoner, synk og WebDAV. Vår egen kode (bygger ikke på et annet prosjekt)." >> "$GITHUB_OUTPUT" ;;
-            hytte)  echo "kontekst=hytte" >> "$GITHUB_OUTPUT"; echo "tittel=Hytte Backup" >> "$GITHUB_OUTPUT"
+            backup) echo "kontekst=backup" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Backup" >> "$GITHUB_OUTPUT"
                     echo "om=Versjonerte backuper med deduplisering og zstd, fra denne serveren og over SSH og Tailscale. Vår egen kode." >> "$GITHUB_OUTPUT" ;;
           esac
       - uses: docker/metadata-action@v5

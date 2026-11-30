@@ -74,13 +74,13 @@ services:
     volumes:
       - ${BILDER_DATA:-./data}/db:/var/lib/postgresql/data
 
-  # Backup: databasekopi hver natt i data/hytte/ (Hytte Backup henter data-mappa og bildene over Tailscale), og en
+  # Backup: databasekopi hver natt i data/hytte/ (Skjold Backup henter data-mappa og bildene over Tailscale), og en
   # lokal kopi av data-mappa og bildene til LOKAL_BACKUP_DIR. Se docs/produkter/backup.md.
-  skjold-backup:
+  skjold-nattkopi:
     image: alpine:3.20
     labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-backup-bilder.png"
-    container_name: skjold-backup-bilder
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-nattkopi-bilder.png"
+    container_name: skjold-nattkopi-bilder
     restart: unless-stopped
     environment:
       PGHOST: bilder-db
@@ -95,11 +95,11 @@ services:
       - ${BILDER_DATA:-./data}:/data
       - ${BILDER_DIR:?Sett BILDER_DIR}:/bibliotek/bilder:ro
       - ${LOKAL_BACKUP_DIR:-./lokal-backup}/bilder:/lokal
-    # Henter backup-skriptet fra repoet (install/backup/skjold-backup.sh). Uten nett brukes forrige kopi.
+    # Henter nattkopi-skriptet fra repoet (install/backup/skjold-nattkopi.sh). Uten nett brukes forrige kopi.
     command:
       - /bin/sh
       - -c
       - |
-        S=/data/hytte/.skjold-backup.sh; mkdir -p /data/hytte
-        wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-backup.sh && mv "$$S.ny" "$$S"
+        S=/data/hytte/.skjold-nattkopi.sh; mkdir -p /data/hytte
+        wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-nattkopi.sh && mv "$$S.ny" "$$S"
         exec sh "$$S"

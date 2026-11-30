@@ -98,8 +98,8 @@ altså én felles kopi, ikke filer som synkes mellom maskinene. Koble serverne t
 
 ### Backup: lokalt og til hytta
 
-Alt unntatt filmene og seriene tas backup av, både lokalt og med Hytte Backup over Tailscale. Tjenesten
-`skjold-backup` i begge stackene lager databasekopier hver natt i `hytte/` i data-mappa, og speiler data-mappa og
+Alt unntatt filmene og seriene tas backup av, både lokalt og med Skjold Backup over Tailscale. Tjenesten
+Skjold Nattkopi (`skjold-nattkopi`) i stackene lager databasekopier hver natt i `hytte/` i data-mappa, og speiler data-mappa og
 musikken til `LOKAL_BACKUP_DIR`. Oppsett, hva som tas med og gjenoppretting: **[Backup](../docs/produkter/backup.md)**.
 
 **Ta vare på `NOTAT_HEMMELIGHET`**: uten den kan ikke lagrede API-nøkler og krypterte sikkerhetskopier i Notat leses.
@@ -122,6 +122,9 @@ Sett `DRIVE_DIR` (se [`compose/.env.drive.example`](compose/.env.drive.example))
 
 - **Proxmox / Docker:** `cd /opt/skjold && docker compose pull && docker compose up -d` (i Musikk-containeren).
 - **Portainer:** Stacks → skjold → *Update the stack* med «Re-pull image».
+- **`skjold-backup` heter nå `skjold-nattkopi`:** den gamle tjenesten virker videre (skriptet den henter, kjører det nye).
+  Vil du ha det nye navnet: hent compose-fila på nytt fra `install/compose/` og kjør `docker compose up -d --remove-orphans`.
+  **Skjold Backup** er nå navnet på backupprogrammet med versjoner (tidligere Hytte Backup).
 - **Skjold Core og enhetene:** Innstillinger → Oppdatering i appen.
 
 ## Feilsøking

@@ -77,7 +77,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/m
 ## Backup
 
 Hver natt lager stacken en kopi av databasen (`pg_dump`) i `data/hytte/`, og speiler alt til en lokal backupmappe.
-Filene ligger i `data/notat/filer/`. [Hytte Backup](https://skjold-lab.com/software/) henter data-mappa til hytta over
+Filene ligger i `data/notat/filer/`. [Skjold Backup](https://skjold-lab.com/software/) henter data-mappa til hytta over
 Tailscale. Se [Backup](backup.md).
 
 ## For utviklere
