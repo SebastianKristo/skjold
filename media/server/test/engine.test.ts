@@ -205,3 +205,20 @@ test('person: jobs in Norwegian and links from provider ids and TMDB', async () 
   assert.deepEqual(personLinks({ Imdb: 'nm1' }, null).map((l) => l.url), ['https://www.imdb.com/name/nm1/']);
   assert.deepEqual(personLinks(null, null, 'javascript:alert(1)'), []);
 });
+
+test('pickTrailer: official YouTube trailer first, then teaser; others ignored', async () => {
+  const { pickTrailer } = await import('../src/metadata/tmdbTrailer.js');
+  assert.equal(pickTrailer([]), null);
+  assert.equal(pickTrailer([{ site: 'Vimeo', type: 'Trailer', key: 'abcdefg' }]), null);
+  assert.equal(pickTrailer([{ site: 'YouTube', type: 'Featurette', key: 'abcdefg' }]), null);
+  assert.equal(
+    pickTrailer([
+      { site: 'YouTube', type: 'Teaser', key: 'teaser1', official: true },
+      { site: 'YouTube', type: 'Trailer', key: 'fan0001', official: false },
+      { site: 'YouTube', type: 'Trailer', key: 'offic01', official: true, published_at: '2026-01-01' },
+      { site: 'YouTube', type: 'Trailer', key: 'offic02', official: true, published_at: '2026-03-01' },
+    ]),
+    'https://www.youtube.com/watch?v=offic02',
+  );
+  assert.equal(pickTrailer([{ site: 'YouTube', type: 'Teaser', key: 'teaser1' }]), 'https://www.youtube.com/watch?v=teaser1');
+});
