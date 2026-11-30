@@ -232,6 +232,25 @@ class Api {
     await this.saveSession(base, r.token, N.user(r.user ?? {}));
   }
 
+  /** «Koble til Skjold-konto» i appen: bytt koden og koble kontoen til den innloggede brukeren. Gir en Skjold-økt. */
+  async skjoldLinkExchange(code: string, codeVerifier: string, redirectUri: string) {
+    const r = await this.req<{ token: string; user: unknown }>('/api/auth/skjold/app/link', {
+      method: 'POST', body: { code, code_verifier: codeVerifier, redirect_uri: redirectUri },
+    });
+    await this.saveSession(this.serverUrl, r.token, N.user(r.user ?? {}));
+  }
+
+  /**
+   * «Koble til Skjold-konto» på web: serveren gir adressen til Skjold. Callbacken setter en ny Skjold-økt
+   * som informasjonskapsel. Derfor glemmer vi tokenet her, så appen bruker den nye økten når siden lastes igjen.
+   * Avbryter brukeren, gjelder den gamle informasjonskapselen fortsatt (web-appen fra samme server).
+   */
+  async skjoldLinkUrl(returnTo = '/innstillinger'): Promise<string> {
+    const r = await this.req<{ url: string }>('/api/auth/skjold/link', { method: 'POST', body: { return_to: returnTo } });
+    if (this.sameOrigin()) await setSecret(KEY_TOKEN, null);
+    return r.url;
+  }
+
   /** Web: økten er satt som informasjonskapsel av serveren (etter /api/auth/skjold/callback). */
   async adoptCookieSession(url: string) {
     const base = normalizeUrl(url);
