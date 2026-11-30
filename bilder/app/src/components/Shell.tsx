@@ -1,7 +1,8 @@
 import { type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { router, usePathname } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Stack, router, usePathname } from 'expo-router';
+import { NativeTabs } from 'expo-router/native-tabs';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { useApiVersion, useIsWide } from '../hooks';
 import { colors, fonts } from '../theme';
@@ -13,10 +14,17 @@ import { Glass } from './Glass';
 import { SearchOverlay } from './SearchPanel';
 import { MeAvatar } from './SkjoldRing';
 import { TopBar } from './TopBar';
-import { BottomInset, SidebarLayout } from './layout';
+import { BottomInset, nativeTabs, SidebarLayout } from './layout';
+
+export { nativeTabs };
 import { T } from './ui';
 
-// Skallet rundt hovedsidene: fanelinje nederst på mobil, sidemeny på iPad, nettbrett og web.
+// Skallet rundt hovedsidene.
+// - iPhone og iPad: systemets egen fanelinje (NativeTabs = UITabBarController). iOS 26 tegner den i Liquid Glass,
+//   krymper den når du ruller ned, og legger Søk (role="search") som egen rund knapp på iPhone. På iPad står
+//   fanelinja øverst, slik iPadOS gjør det.
+// - Android og web: vår egen glasskapsel nederst på smale skjermer, og sidemeny på brede (der finnes ikke Liquid Glass).
+// Hver fane har sin egen Stack (mappene (bilder), (sok), (album) og (bibliotek)), så sidene du åpner blir i fanen.
 
 type Nav = { href: string; label: string; icon: IconName; match: (p: string) => boolean };
 
@@ -44,6 +52,70 @@ const LIBRARY: Nav[] = [
 /** Høyden på fanekapselen, og luften under den. */
 const BAR_H = 62;
 
+/** Fanene på iOS. Ikonene er SF Symbols (fylte, som Apple anbefaler); egne ikoner brukes på Android og web. */
+export function NativeShell() {
+  const sel = useSelection();
+  const path = usePathname();
+  const searchOn = TABS[1].match(path);
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <NativeTabs
+        minimizeBehavior="onScrollDown"
+        tintColor={colors.accent}
+        // Fanelinja skjules mens du velger bilder, så handlingslinja får plassen.
+        hidden={sel.active}
+      >
+        <NativeTabs.Trigger name="(bilder)" disableAutomaticContentInsets>
+          <NativeTabs.Trigger.Icon sf="photo.on.rectangle.angled.fill" />
+          <NativeTabs.Trigger.Label>Bilder</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="(album)" disableAutomaticContentInsets>
+          <NativeTabs.Trigger.Icon sf="rectangle.stack.fill" />
+          <NativeTabs.Trigger.Label>Album</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="(bibliotek)" disableAutomaticContentInsets>
+          <NativeTabs.Trigger.Icon sf="books.vertical.fill" />
+          <NativeTabs.Trigger.Label>Bibliotek</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger
+          name="(sok)"
+          role="search"
+          disableAutomaticContentInsets
+          // Søkefeltet er vårt eget (ikke en søkelinje i navigasjonslinja): trykk på Søk mens du står der, setter markøren i det.
+          listeners={{ tabPress: () => { if (searchOn) focusSearchField(); } }}
+        >
+          <NativeTabs.Trigger.Icon sf="magnifyingglass" />
+          <NativeTabs.Trigger.Label>Søk</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+      </NativeTabs>
+      <SearchOverlay />
+    </View>
+  );
+}
+
+/**
+ * Stacken i hver fane. På iOS ligger fanen inne i UITabBarController: en egen SafeAreaProvider her måler da
+ * fanens trygge område (statuslinja øverst, fanelinja og hjemlinja nederst). Sidene legger luft nederst etter det,
+ * så innholdet kan rulle under glasset og fortsatt nås. Systemet tegner selv kanteffekten (scroll edge) under fanelinja.
+ */
+export function TabStack() {
+  const stack = (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: nativeTabs ? 'default' : 'fade' }} />
+  );
+  if (!nativeTabs) return stack;
+  return (
+    <SafeAreaProvider style={{ flex: 1, backgroundColor: colors.bg }}>
+      <TabInsets>{stack}</TabInsets>
+    </SafeAreaProvider>
+  );
+}
+
+function TabInsets({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return <BottomInset.Provider value={insets.bottom}>{children}</BottomInset.Provider>;
+}
+
+/** Android og web. */
 export function Shell({ children }: { children: ReactNode }) {
   const wide = useIsWide();
   if (wide) return <WideShell>{children}</WideShell>;
@@ -51,7 +123,7 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 /**
- * Telefon: en flytende glasskapsel nederst med Bilder, Album og Bibliotek, og en egen rund søkeknapp ved siden av
+ * Telefon (Android og web): en flytende glasskapsel nederst med Bilder, Album og Bibliotek, og en egen rund søkeknapp ved siden av
  * (som Bilder-appen i iOS 26). Kapselen skjules mens du velger bilder.
  */
 function PhoneShell({ children }: { children: ReactNode }) {

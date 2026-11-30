@@ -59,10 +59,16 @@ Oppsettet er det samme produktet som web-appen (`drive/web`): Hjem som dashbord,
 og etiketter. Mørkt er standard, lyst finnes også (Meg → Innstillinger → Utseende: System, Mørk eller Lys). Aksenten er
 korall (#e0705a), fontene Sora og IBM Plex Mono.
 
-- **Bunnmeny (telefon):** Hjem, Filer, en stor **+** i midten, Delt og Meg. **+** åpner et ark: last opp filer, bilder
-  og video, ta bilde, skann dokument, ny mappe og nytt prosjekt. Det havner i mappen du står i under Filer, ellers i
-  Min Drive.
-- **iPad (fra 700 punkter):** sidestolpe med «Ny», søk, Hjem, Min Drive, Delt og Meg, og under dem Prosjekter,
+- **Fanelinja på iPhone og iPad** er systemets egen (`NativeTabs` fra `expo-router/native-tabs`, altså
+  UITabBarController): Hjem, Filer, Delt og Meg med SF Symbols. iOS 26 tegner den i Liquid Glass og krymper den når du
+  ruller ned (`minimizeBehavior="onScrollDown"`). På iPad står den øverst. Lys og mørk følger valget i appen.
+  **+** er en handling, ikke et sted, og Apple sier at fanelinja bare er for navigasjon. Derfor står **+** som en rund
+  glassknapp øverst på Hjem og i Filer (der den legger ting i mappen du står i), ved siden av søk og varsler. Knappene er
+  interaktivt Liquid Glass (`GlassView` med `isInteractive`) når `isLiquidGlassAvailable()`, ellers som før.
+- **Bunnmeny (Android og web, telefon):** Hjem, Filer, en stor **+** i midten, Delt og Meg. **+** åpner et ark: last opp
+  filer, bilder og video, ta bilde, skann dokument, ny mappe og nytt prosjekt. Det havner i mappen du står i under
+  Filer, ellers i Min Drive.
+- **Brede skjermer på Android og web (fra 700 punkter):** sidestolpe med «Ny», søk, Hjem, Min Drive, Delt og Meg, og under dem Prosjekter,
   Aktivitet, Nylige, Stjernemerket, Papirkurv, etikettene og lagringen. Lista og forhåndsvisningen står i to kolonner
   fra 980 punkter.
 - **Hjem** (`GET /api/home`): «Hei, Kari» med profilbildet (Skjold-ringen i en Skjold-økt) og lagring brukt i prosent,
@@ -119,10 +125,14 @@ Tokenet lagres i Keychain/Keystore (expo-secure-store).
 
 ## Mappene
 
-- `app/` – skjermene (expo-router). `velkommen.tsx` og `login.tsx` før innlogging. `(drive)/` har skallet med
-  bunnmeny/sidestolpe: `index.tsx` er Hjem, `filer.tsx` er mappene, og `delt`, `meg`, `prosjekter`, `prosjekt`,
-  `etiketter`, `aktivitet`, `sok`, `nylige`, `stjernemerket`, `papirkurv`, `offline` og `innstillinger`. `fil.tsx` er
-  forhåndsvisningen.
+- `app/` – skjermene (expo-router). `velkommen.tsx` og `login.tsx` før innlogging. `(drive)/` har fanene, og hver fane
+  er en mappe med sin egen Stack: `(hjem)/index.tsx`, `(filer)/` (`filer`, `sok`), `(delt)/delt.tsx` og `(meg)/` (`meg`,
+  `prosjekter`, `prosjekt`, `etiketter`, `aktivitet`, `nylige`, `stjernemerket`, `papirkurv`, `offline`,
+  `innstillinger`). Mappenavnene i parentes er ikke med i adressen. `fil.tsx` er forhåndsvisningen.
+- `src/components/Shell.tsx` – `NativeShell` (iOS) og `Shell` (Android og web). `TabStack` legger en egen
+  `SafeAreaProvider` inne i hver fane på iOS, så `useSafeAreaInsets()` gir fanens trygge område (med fanelinja), og
+  sidene legger like mye luft nederst. Systemet tegner selv kanteffekten (scroll edge) under glasset.
+- `src/components/Glass.tsx` – `GlassIconButton`, de runde glassknappene øverst.
 - `src/core/` – ren TypeScript uten React Native: klienten (`client.ts`), stier, sortering, filtyper, biter,
   offline-planen og Skjold-ringen. Testes i `tests/`.
 - `src/api.ts` – innloggingen og klienten for hele appen. `src/uploads.ts` – opplastingskøen. `src/offline.ts` –

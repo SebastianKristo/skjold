@@ -1,23 +1,33 @@
 import { type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { router, useGlobalSearchParams, usePathname } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Stack, router, useGlobalSearchParams, usePathname } from 'expo-router';
+import { NativeTabs } from 'expo-router/native-tabs';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { LABELS } from '../core/color';
 import { cleanPath } from '../core/paths';
 import { useApiVersion, useIsWide } from '../hooks';
 import { useSelection } from '../store';
-import { colors, fonts, themed } from '../theme';
+import { colors, currentScheme, fonts, themed } from '../theme';
 import { addMenu } from './AddSheet';
+import { GlassIconButton } from './Glass';
 import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
 import { MeAvatar } from './SkjoldRing';
 import { StorageMeter } from './StorageMeter';
 import { UploadPanel } from './UploadPanel';
-import { BottomInset, SidebarLayout } from './layout';
+import { BottomInset, nativeTabs, SidebarLayout } from './layout';
+
+export { nativeTabs };
 import { T } from './ui';
 
-// Skallet: bunnmeny med en stor + i midten på telefon, sidestolpe på iPad, nettbrett og web.
+// Skallet.
+// - iPhone og iPad: systemets egen fanelinje (NativeTabs = UITabBarController) med Hjem, Filer, Delt og Meg. iOS 26
+//   tegner den i Liquid Glass og krymper den når du ruller ned. På iPad står fanelinja øverst, slik iPadOS gjør det.
+//   «+» er en handling, ikke et sted å gå, så den står som en glassknapp øverst på Hjem og i Filer (Apple: fanelinja er
+//   for navigasjon, handlinger hører hjemme i verktøylinja/navigasjonslinja).
+// - Android og web: bunnmeny med en stor + i midten på telefon, sidestolpe på brede skjermer.
+// Hver fane har sin egen Stack (mappene (hjem), (filer), (delt) og (meg)), så sidene du åpner blir i fanen.
 
 type Nav = { href: string; label: string; icon: IconName; match: (p: string, q: Record<string, string>) => boolean; dot?: string };
 
@@ -40,12 +50,76 @@ const WIDE_MORE: Nav[] = [
 const TAB_H = 64;
 
 /** Mappen «+» legger ting i: mappen du står i under Filer, ellers Min Drive. */
-function useAddDir(): string {
+export function useAddDir(): string {
   const path = usePathname();
   const q = useGlobalSearchParams<{ path?: string; id?: string }>();
   return path === '/filer' && q.path && !q.id ? cleanPath(String(q.path)) : '/';
 }
 
+/** Fanene på iOS. Ikonene er SF Symbols (fylte, som Apple anbefaler); egne ikoner brukes på Android og web. */
+export function NativeShell() {
+  const picking = useSelection().length > 0;
+  return (
+    <NativeTabs
+      minimizeBehavior="onScrollDown"
+      tintColor={colors.accent}
+      // Fanelinja skjules under flervalg, så handlingslinja får plassen.
+      hidden={picking}
+      // Lys eller mørk etter valget i appen (Meg → Innstillinger → Utseende), også når det er ulikt systemet.
+      unstable_nativeProps={{ colorScheme: currentScheme() }}
+    >
+      <NativeTabs.Trigger name="(hjem)" disableAutomaticContentInsets>
+        <NativeTabs.Trigger.Icon sf="house.fill" />
+        <NativeTabs.Trigger.Label>Hjem</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(filer)" disableAutomaticContentInsets>
+        <NativeTabs.Trigger.Icon sf="folder.fill" />
+        <NativeTabs.Trigger.Label>Filer</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(delt)" disableAutomaticContentInsets>
+        <NativeTabs.Trigger.Icon sf="person.2.fill" />
+        <NativeTabs.Trigger.Label>Delt</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(meg)" disableAutomaticContentInsets>
+        <NativeTabs.Trigger.Icon sf="person.crop.circle.fill" />
+        <NativeTabs.Trigger.Label>Meg</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+    </NativeTabs>
+  );
+}
+
+/**
+ * Stacken i hver fane. På iOS ligger fanen inne i UITabBarController: en egen SafeAreaProvider her måler da
+ * fanens trygge område (statuslinja øverst, fanelinja og hjemlinja nederst). Sidene legger luft nederst etter det,
+ * så innholdet kan rulle under glasset og fortsatt nås. Systemet tegner selv kanteffekten (scroll edge) under fanelinja.
+ */
+export function TabStack() {
+  const stack = (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: nativeTabs ? 'default' : 'fade' }} />
+  );
+  if (!nativeTabs) return stack;
+  return (
+    <SafeAreaProvider style={{ flex: 1, backgroundColor: colors.bg }}>
+      <TabInsets>
+        {stack}
+        <UploadPanel />
+      </TabInsets>
+    </SafeAreaProvider>
+  );
+}
+
+function TabInsets({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return <BottomInset.Provider value={insets.bottom}>{children}</BottomInset.Provider>;
+}
+
+/** «+» øverst på iOS: last opp, ta bilde, skann, ny mappe eller nytt prosjekt, i mappen du står i. */
+export function AddButton() {
+  const dir = useAddDir();
+  return <GlassIconButton icon="plus" label="Legg til: last opp, ta bilde, skann, ny mappe eller nytt prosjekt" onPress={() => addMenu(dir)} />;
+}
+
+/** Android og web. */
 export function Shell({ children }: { children: ReactNode }) {
   return useIsWide() ? <WideShell>{children}</WideShell> : <PhoneShell>{children}</PhoneShell>;
 }

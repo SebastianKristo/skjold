@@ -1,0 +1,245 @@
+import { useEffect, useState } from 'react';
+import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { api } from '../../../src/api';
+import {
+  backgroundAvailable, cancelBackup, resetBackup, runBackup, saveSettings, useBackupStatus,
+} from '../../../src/backup/engine';
+import { Icon } from '../../../src/components/Icon';
+import { Button, Card, Header, Kicker, Page, Progress, Row, T, Toggle } from '../../../src/components/ui';
+import { ago, count, plural } from '../../../src/format';
+import { toast } from '../../../src/store';
+import { colors } from '../../../src/theme';
+
+/** Backup fra telefonen (iPhone, iPad, Android). På web: last opp filer fra datamaskinen. */
+export default function Backup() {
+  if (Platform.OS === 'web') return <WebUpload />;
+  return <PhoneBackup />;
+}
+
+type DeviceAlbum = { id: string; title: string; assetCount: number };
+
+function PhoneBackup() {
+  const b = useBackupStatus();
+  const [albums, setAlbums] = useState<DeviceAlbum[] | null>(null);
+  const [perm, setPerm] = useState<'unknown' | 'granted' | 'limited' | 'denied'>('unknown');
+  const [bg, setBg] = useState<'available' | 'restricted' | 'unavailable'>('unavailable');
+
+  const loadAlbums = async (ask: boolean) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ML = require('expo-media-library/legacy') as typeof import('expo-media-library/legacy');
+    const p = ask ? await ML.requestPermissionsAsync(false, ['photo', 'video']) : await ML.getPermissionsAsync(false, ['photo', 'video']);
+    setPerm(p.granted ? (p.accessPrivileges === 'limited' ? 'limited' : 'granted') : p.canAskAgain ? 'unknown' : 'denied');
+    if (!p.granted) return;
+    const list = await ML.getAlbumsAsync({ includeSmartAlbums: true });
+    setAlbums(list.filter((a) => a.assetCount > 0).sort((x, y) => y.assetCount - x.assetCount).map((a) => ({ id: a.id, title: a.title, assetCount: a.assetCount })));
+  };
+
+  useEffect(() => {
+    void loadAlbums(false);
+    void backgroundAvailable().then(setBg);
+  }, []);
+
+  const enable = async (on: boolean) => {
+    if (on) {
+      await loadAlbums(true);
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const N = require('expo-notifications') as typeof import('expo-notifications');
+        await N.requestPermissionsAsync();
+      } catch { /* varsler er valgfrie */ }
+    }
+    await saveSettings({ enabled: on });
+    if (on) void runBackup();
+  };
+
+  const toggleAlbum = (id: string) => {
+    const set = new Set(b.albumIds);
+    if (set.has(id)) set.delete(id); else set.add(id);
+    void saveSettings({ albumIds: [...set] });
+  };
+
+  const running = b.state === 'running' || b.state === 'checking';
+  const progress = b.total ? b.backedUp / b.total : 0;
+  const stateText: Record<string, string> = {
+    off: 'Backup er av', idle: 'Klar', checking: 'Sjekker …', running: 'Laster opp …', waiting: 'Venter', done: 'Alt er tatt vare på', error: 'Noe gikk galt',
+  };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Header back title="Backup" />
+      <Page maxWidth={720}>
+        <Card style={{ padding: 18, gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={[s.status, { backgroundColor: b.state === 'error' ? 'rgba(231,115,95,0.15)' : colors.accentSoft }]}>
+              <Icon name="backup" size={22} color={b.state === 'error' ? colors.danger : b.state === 'done' ? colors.ok : colors.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <T weight="semibold" size={17}>{stateText[b.state] ?? b.state}</T>
+              <T size={12.5} color={colors.dim}>{b.message ?? (b.lastRun ? `Sist sjekket ${ago(b.lastRun)}` : 'Ikke kjørt ennå')}</T>
+            </View>
+            <Toggle value={b.enabled} onChange={enable} label="Slå backup av eller på" />
+          </View>
+          {b.enabled ? (
+            <>
+              <Progress value={progress} />
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <T size={12.5} mono color={colors.dim}>{count(b.backedUp)} av {count(b.total)} tatt vare på</T>
+                <T size={12.5} mono color={b.remaining ? colors.accent : colors.ok}>{b.remaining ? `${count(b.remaining)} igjen` : 'ferdig'}</T>
+              </View>
+              {b.current ? (
+                <View style={{ gap: 6 }}>
+                  <T size={13} numberOfLines={1}>Laster opp {b.current.name}</T>
+                  <Progress value={b.current.progress} style={{ height: 4 }} />
+                </View>
+              ) : null}
+              <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                {running ? <Button title="Stopp" variant="secondary" small icon="close" onPress={cancelBackup} /> : <Button title="Ta backup nå" small icon="upload" onPress={() => void runBackup()} />}
+                <Button title="Sjekk alt på nytt" variant="ghost" small icon="refresh" onPress={async () => { await resetBackup(); void runBackup(); }} />
+              </View>
+            </>
+          ) : (
+            <T size={13.5} color={colors.dim} style={{ lineHeight: 20 }}>
+              Bildene og videoene i albumene du velger, lastes opp til {api.serverUrl.replace(/^https?:\/\//, '')}. Det som alt finnes på serveren, lastes ikke opp på nytt.
+            </T>
+          )}
+        </Card>
+
+        {perm === 'denied' ? (
+          <Card style={{ padding: 16, marginTop: 14, gap: 10 }}>
+            <T size={14}>Skjold Bilder har ikke tilgang til bildene dine.</T>
+            <Button title="Åpne Innstillinger" small variant="secondary" onPress={() => void Linking.openSettings()} style={{ alignSelf: 'flex-start' }} />
+          </Card>
+        ) : null}
+        {perm === 'limited' ? (
+          <T size={12.5} color={colors.dim} style={{ marginTop: 10, marginHorizontal: 4 }}>Du har gitt tilgang til noen av bildene. Bare de blir tatt backup av.</T>
+        ) : null}
+
+        <Kicker style={s.kicker}>Hva som tas med</Kicker>
+        <Card>
+          {albums === null ? (
+            <Row icon="album" title="Velg album" subtitle="Gi tilgang til bildene først" onPress={() => void loadAlbums(true)} last />
+          ) : albums.map((a, i) => {
+            const on = b.albumIds.includes(a.id);
+            return (
+              <Pressable key={a.id} onPress={() => toggleAlbum(a.id)} style={[s.album, i < albums.length - 1 && s.albumLine]} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
+                <View style={[s.box, on && s.boxOn]}>{on ? <Icon name="check" size={14} color={colors.bgDeep} strokeWidth={2.6} /> : null}</View>
+                <T size={15} style={{ flex: 1 }} numberOfLines={1}>{a.title}</T>
+                <T size={12} mono color={colors.dim}>{count(a.assetCount)}</T>
+              </Pressable>
+            );
+          })}
+        </Card>
+
+        <Kicker style={s.kicker}>Når</Kicker>
+        <Card>
+          <Row icon="wifi" title="Bare på Wi-Fi" subtitle="Bruker ikke mobildata" right={<Toggle value={b.wifiOnly} onChange={(v) => void saveSettings({ wifiOnly: v })} label="Bare på Wi-Fi" />} />
+          <Row icon="battery" title="Bare når den lader" right={<Toggle value={b.chargingOnly} onChange={(v) => void saveSettings({ chargingOnly: v })} label="Bare når den lader" />} />
+          <Row icon="video" title="Ta med videoer" right={<Toggle value={b.videos} onChange={(v) => void saveSettings({ videos: v })} label="Ta med videoer" />} />
+          <Row
+            icon="refresh"
+            title="I bakgrunnen"
+            subtitle={bg === 'restricted' ? 'Slått av i systemet (Oppdatering i bakgrunnen / batterisparing)' : b.lastBackground ? `Sist i bakgrunnen ${ago(b.lastBackground)}` : 'Når systemet tillater det'}
+            right={<Toggle value={b.background} onChange={(v) => void saveSettings({ background: v })} label="Backup i bakgrunnen" />}
+            last
+          />
+        </Card>
+
+        <Kicker style={s.kicker}>Om bakgrunnen</Kicker>
+        <Card style={{ padding: 16, gap: 8 }}>
+          {Platform.OS === 'ios' ? (
+            <>
+              <T size={13.5} style={s.p}>iOS bestemmer selv når Skjold Bilder får kjøre i bakgrunnen. Det skjer som regel noen ganger i døgnet, oftest om natten når telefonen lader og er på Wi-Fi, og appen får bare rundt 30 sekunder hver gang.</T>
+              <T size={13.5} style={s.p}>Sveiper du appen bort fra appveksleren, stopper bakgrunnsbackupen til du åpner appen igjen. Lavstrømsmodus og «Oppdatering i bakgrunnen» av stopper den også.</T>
+              <T size={13.5} style={s.p}>Vil du ha alt med med én gang (f.eks. første gang), åpne denne siden og la telefonen ligge med appen åpen og skjermen på.</T>
+            </>
+          ) : (
+            <>
+              <T size={13.5} style={s.p}>Android sjekker etter nye bilder omtrent hvert 15. minutt når vilkårene over er oppfylt. Batterisparing og enkelte produsenter (Samsung, Xiaomi, Huawei) kan utsette eller stoppe det.</T>
+              <T size={13.5} style={s.p}>Hvis backupen ikke går av seg selv: gi Skjold Bilder «Ubegrenset» batteribruk i systemets innstillinger.</T>
+            </>
+          )}
+        </Card>
+      </Page>
+    </View>
+  );
+}
+
+/** Web: velg filer og last dem opp. Sjekksummene sendes først, så det som finnes, hoppes over. */
+function WebUpload() {
+  const [state, setState] = useState<{ total: number; done: number; skipped: number; current: string | null; error: string | null } | null>(null);
+
+  const pick = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = 'image/*,video/*';
+    input.onchange = () => void upload([...(input.files ?? [])]);
+    input.click();
+  };
+
+  const upload = async (files: File[]) => {
+    if (!files.length) return;
+    setState({ total: files.length, done: 0, skipped: 0, current: null, error: null });
+    try {
+      const sums: string[] = [];
+      for (const f of files) {
+        const d = await crypto.subtle.digest('SHA-1', await f.arrayBuffer());
+        sums.push([...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join(''));
+      }
+      const existing = await api.checkChecksums(sums);
+      let done = 0, skipped = 0;
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        if (existing.has(sums[i])) { skipped++; done++; setState((s0) => s0 && { ...s0, done, skipped }); continue; }
+        setState((s0) => s0 && { ...s0, current: f.name });
+        const form = new FormData();
+        form.append('file', f, f.name);
+        form.append('device_asset_id', `${f.name}-${f.size}-${f.lastModified}`);
+        form.append('device_id', 'web');
+        form.append('taken_at', new Date(f.lastModified).toISOString());
+        form.append('checksum', sums[i]);
+        const res = await fetch(`${api.serverUrl}/api/assets`, { method: 'POST', body: form, headers: api.authHeaders, credentials: 'include' });
+        if (!res.ok) throw new Error(`${f.name}: serveren svarte ${res.status}.`);
+        done++;
+        setState((s0) => s0 && { ...s0, done });
+      }
+      setState((s0) => s0 && { ...s0, current: null });
+      toast(`Lastet opp ${plural(done - skipped, 'fil', 'filer')}${skipped ? `, ${skipped} fantes fra før` : ''}`);
+      api.changed();
+    } catch (e) {
+      setState((s0) => s0 && { ...s0, error: (e as Error).message, current: null });
+    }
+  };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Header back title="Last opp" />
+      <Page maxWidth={720}>
+        <Card style={{ padding: 20, gap: 14 }}>
+          <T size={14} color={colors.dim} style={{ lineHeight: 21 }}>
+            Velg bilder og videoer fra datamaskinen. Det som allerede finnes på serveren, hoppes over. Backup som går av seg selv, finnes i appen for iPhone, iPad og Android.
+          </T>
+          <Button title="Velg filer" icon="upload" onPress={pick} style={{ alignSelf: 'flex-start' }} />
+          {state ? (
+            <View style={{ gap: 8 }}>
+              <Progress value={state.total ? state.done / state.total : 0} />
+              <T size={12.5} mono color={colors.dim}>{state.done} av {state.total}{state.skipped ? `  ·  ${state.skipped} fantes fra før` : ''}</T>
+              {state.current ? <T size={13} numberOfLines={1}>Laster opp {state.current}</T> : null}
+              {state.error ? <T size={13} color={colors.danger}>{state.error}</T> : null}
+            </View>
+          ) : null}
+        </Card>
+      </Page>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  status: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  kicker: { marginTop: 24, marginBottom: 10, marginLeft: 4 },
+  album: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, height: 52 },
+  albumLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
+  boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  p: { lineHeight: 20, color: colors.text },
+});
