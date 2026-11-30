@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { api } from '../../../src/api';
 import {
-  backgroundAvailable, cancelBackup, resetBackup, runBackup, saveSettings, useBackupStatus,
+  backgroundAvailable, cancelBackup, enableBackup, resetBackup, runBackup, saveSettings, useBackupStatus,
 } from '../../../src/backup/engine';
+import { adresseTekst, statusTekst } from '../../../src/backup/nett';
+import { setUseLocal, sjekkLokal, useLokal } from '../../../src/lokal';
 import { Icon } from '../../../src/components/Icon';
 import { Button, Card, Header, Kicker, Page, Progress, Row, T, Toggle } from '../../../src/components/ui';
 import { ago, count, plural } from '../../../src/format';
@@ -20,6 +22,7 @@ type DeviceAlbum = { id: string; title: string; assetCount: number };
 
 function PhoneBackup() {
   const b = useBackupStatus();
+  const l = useLokal();
   const [albums, setAlbums] = useState<DeviceAlbum[] | null>(null);
   const [perm, setPerm] = useState<'unknown' | 'granted' | 'limited' | 'denied'>('unknown');
   const [bg, setBg] = useState<'available' | 'restricted' | 'unavailable'>('unavailable');
@@ -40,29 +43,33 @@ function PhoneBackup() {
   }, []);
 
   const enable = async (on: boolean) => {
-    if (on) {
-      await loadAlbums(true);
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const N = require('expo-notifications') as typeof import('expo-notifications');
-        await N.requestPermissionsAsync();
-      } catch { /* varsler er valgfrie */ }
-    }
-    await saveSettings({ enabled: on });
-    if (on) void runBackup();
+    if (!on) { await saveSettings({ enabled: false }); return; }
+    const ok = await enableBackup();
+    await loadAlbums(false);
+    if (!ok) toast('Gi Skjold Bilder tilgang til bildene for å ta backup');
   };
 
+  // Et album valgt betyr «bare disse»; «Alle bilder og videoer» tar hele biblioteket.
   const toggleAlbum = (id: string) => {
     const set = new Set(b.albumIds);
     if (set.has(id)) set.delete(id); else set.add(id);
-    void saveSettings({ albumIds: [...set] });
+    void saveSettings({ albumIds: [...set], allPhotos: false });
   };
+
+  useEffect(() => { void sjekkLokal(); }, []);
+  const adresse = adresseTekst(l.useLocal ? l.aktiv : null, api.serverUrl);
+  const adresseUnder = l.sjekker
+    ? 'Ser etter serveren på dette nettet …'
+    : l.useLocal && l.aktiv
+      ? 'Telefonen er på samme nett som serveren. Opplastingen går rett dit.'
+      : !l.useLocal
+        ? 'Lokalt nett er slått av'
+        : l.kandidater.length
+          ? 'Fant ikke serveren på dette nettet. Store videoer (over 95 MB) venter til du er hjemme.'
+          : 'Serveren har ikke meldt noen adresse på hjemmenettet ennå. Åpne den én gang i nettleseren hjemme (http://<server>:2283).';
 
   const running = b.state === 'running' || b.state === 'checking';
   const progress = b.total ? b.backedUp / b.total : 0;
-  const stateText: Record<string, string> = {
-    off: 'Backup er av', idle: 'Klar', checking: 'Sjekker …', running: 'Laster opp …', waiting: 'Venter', done: 'Alt er tatt vare på', error: 'Noe gikk galt',
-  };
 
   return (
     <View style={{ flex: 1 }}>
@@ -74,8 +81,8 @@ function PhoneBackup() {
               <Icon name="backup" size={22} color={b.state === 'error' ? colors.danger : b.state === 'done' ? colors.ok : colors.accent} />
             </View>
             <View style={{ flex: 1 }}>
-              <T weight="semibold" size={17}>{stateText[b.state] ?? b.state}</T>
-              <T size={12.5} color={colors.dim}>{b.message ?? (b.lastRun ? `Sist sjekket ${ago(b.lastRun)}` : 'Ikke kjørt ennå')}</T>
+              <T weight="semibold" size={17}>{statusTekst(b)}</T>
+              <T size={12.5} color={colors.dim}>{(b.state !== 'waiting' && b.message) || (b.lastRun ? `Sist sjekket ${ago(b.lastRun)}` : b.enabled ? 'Ikke kjørt ennå' : 'Slå på for å ta vare på bildene av seg selv')}</T>
             </View>
             <Toggle value={b.enabled} onChange={enable} label="Slå backup av eller på" />
           </View>
@@ -99,7 +106,7 @@ function PhoneBackup() {
             </>
           ) : (
             <T size={13.5} color={colors.dim} style={{ lineHeight: 20 }}>
-              Bildene og videoene i albumene du velger, lastes opp til {api.serverUrl.replace(/^https?:\/\//, '')}. Det som alt finnes på serveren, lastes ikke opp på nytt.
+              Nye bilder og videoer lastes opp til {api.serverUrl.replace(/^https?:\/\//, '')} av seg selv. Det som alt finnes på serveren, lastes ikke opp på nytt.
             </T>
           )}
         </Card>
@@ -118,7 +125,14 @@ function PhoneBackup() {
         <Card>
           {albums === null ? (
             <Row icon="album" title="Velg album" subtitle="Gi tilgang til bildene først" onPress={() => void loadAlbums(true)} last />
-          ) : albums.map((a, i) => {
+          ) : null}
+          {albums !== null ? (
+            <Pressable onPress={() => void saveSettings({ allPhotos: !b.allPhotos })} style={[s.album, albums.length > 0 && s.albumLine]} accessibilityRole="checkbox" accessibilityState={{ checked: b.allPhotos }}>
+              <View style={[s.box, b.allPhotos && s.boxOn]}>{b.allPhotos ? <Icon name="check" size={14} color={colors.bgDeep} strokeWidth={2.6} /> : null}</View>
+              <T size={15} weight="medium" style={{ flex: 1 }} numberOfLines={1}>Alle bilder og videoer</T>
+            </Pressable>
+          ) : null}
+          {albums !== null && !b.allPhotos ? albums.map((a, i) => {
             const on = b.albumIds.includes(a.id);
             return (
               <Pressable key={a.id} onPress={() => toggleAlbum(a.id)} style={[s.album, i < albums.length - 1 && s.albumLine]} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
@@ -127,12 +141,29 @@ function PhoneBackup() {
                 <T size={12} mono color={colors.dim}>{count(a.assetCount)}</T>
               </Pressable>
             );
-          })}
+          }) : null}
+        </Card>
+
+        <Kicker style={s.kicker}>Nett</Kicker>
+        <Card>
+          <Row icon={l.useLocal && l.aktiv ? 'server' : 'cloud'} title={l.sjekker ? 'Sjekker …' : adresse} subtitle={adresseUnder} onPress={() => void sjekkLokal(true)} />
+          <Row
+            icon="server"
+            title="Bruk lokalt nett når mulig"
+            subtitle="Raskere hjemme, og ingen grense for store videoer"
+            right={<Toggle value={l.useLocal} onChange={(v) => { void setUseLocal(v); if (!v && b.localOnly) void saveSettings({ localOnly: false }); }} label="Bruk lokalt nett når mulig" />}
+          />
+          <Row
+            icon="server"
+            title="Bare last opp på lokalt nett"
+            subtitle="Venter til telefonen er hjemme"
+            right={<Toggle value={b.localOnly} onChange={(v) => { if (v && !l.useLocal) void setUseLocal(true); void saveSettings({ localOnly: v }).then(() => runBackup()); }} label="Bare last opp på lokalt nett" />}
+          />
+          <Row icon="wifi" title="Bare på Wi-Fi" subtitle="Bruker ikke mobildata" right={<Toggle value={b.wifiOnly} onChange={(v) => { void saveSettings({ wifiOnly: v }).then(() => runBackup()); }} label="Bare på Wi-Fi" />} last />
         </Card>
 
         <Kicker style={s.kicker}>Når</Kicker>
         <Card>
-          <Row icon="wifi" title="Bare på Wi-Fi" subtitle="Bruker ikke mobildata" right={<Toggle value={b.wifiOnly} onChange={(v) => void saveSettings({ wifiOnly: v })} label="Bare på Wi-Fi" />} />
           <Row icon="battery" title="Bare når den lader" right={<Toggle value={b.chargingOnly} onChange={(v) => void saveSettings({ chargingOnly: v })} label="Bare når den lader" />} />
           <Row icon="video" title="Ta med videoer" right={<Toggle value={b.videos} onChange={(v) => void saveSettings({ videos: v })} label="Ta med videoer" />} />
           <Row
@@ -150,6 +181,7 @@ function PhoneBackup() {
             <>
               <T size={13.5} style={s.p}>iOS bestemmer selv når Skjold Bilder får kjøre i bakgrunnen. Det skjer som regel noen ganger i døgnet, oftest om natten når telefonen lader og er på Wi-Fi, og appen får bare rundt 30 sekunder hver gang.</T>
               <T size={13.5} style={s.p}>Sveiper du appen bort fra appveksleren, stopper bakgrunnsbackupen til du åpner appen igjen. Lavstrømsmodus og «Oppdatering i bakgrunnen» av stopper den også.</T>
+              <T size={13.5} style={s.p}>Mens appen er åpen, tas nye bilder med med én gang. En opplasting som er startet, fortsetter selv om du legger appen bort.</T>
               <T size={13.5} style={s.p}>Vil du ha alt med med én gang (f.eks. første gang), åpne denne siden og la telefonen ligge med appen åpen og skjermen på.</T>
             </>
           ) : (

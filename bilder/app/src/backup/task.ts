@@ -7,7 +7,8 @@ import { BACKUP_TASK, runBackup } from './engine';
 // Ærlig om begrensningene:
 //  - iOS bestemmer selv når oppgaven kjører, som regel når telefonen lader og er på Wi-Fi, og noen ganger i døgnet.
 //    Den får omtrent 30 sekunder. Lukker du appen ved å sveipe den bort, kjører den ikke før du åpner appen igjen.
-//  - Android kjører den omtrent hvert 15. minutt, men batterisparing kan utsette den.
+//  - Android (WorkManager) kjører den omtrent hvert 15. minutt når nettet er oppe, men batterisparing kan utsette den.
+//    En jobb får kjøre i opptil 10 minutter, så vi bruker 8.
 //  - Opplastinger som er startet, fortsetter i systemets bakgrunnsøkt (NSURLSession på iOS) selv om appen legges bort.
 
 if (Platform.OS !== 'web') {
@@ -18,7 +19,7 @@ if (Platform.OS !== 'web') {
     const BT = require('expo-background-task') as typeof import('expo-background-task');
     TM.defineTask(BACKUP_TASK, async () => {
       try {
-        const n = await runBackup({ deadline: Date.now() + 25_000, background: true });
+        const n = await runBackup({ deadline: Date.now() + (Platform.OS === 'android' ? 8 * 60_000 : 25_000), background: true });
         if (n > 0) {
           try {
             // eslint-disable-next-line @typescript-eslint/no-require-imports

@@ -11,7 +11,8 @@ import { JobQueue } from './jobs.js';
 import { Cloud, type CloudOptions } from './cloud.js';
 import { ImmichImporter } from './immich.js';
 import { hashPassword, userForToken } from './auth.js';
-import { HttpError, tokenFrom } from './http.js';
+import { HttpError, requireUser, tokenFrom } from './http.js';
+import { serverId } from './lokal.js';
 import { startLibraryCron } from './library.js';
 import { authRoutes } from './routes/auth.js';
 import { assetRoutes, purgeAssets } from './routes/assets.js';
@@ -151,7 +152,20 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     req.user = await userForToken(sql, token);
   });
 
-  f.get('/api/health', async () => ({ ok: true, version: VERSION }));
+  // Husk adressene på hjemmenettet som serveren faktisk åpnes på (se lokal.ts). Venter ikke på databasen.
+  f.addHook('onRequest', async (req) => { void cloud.lokale.merk(req).catch(() => undefined); });
+
+  // server_id: appen sjekker at en lokal adresse er samme server før den bruker den.
+  let sid: string | null = null;
+  const hentServerId = async () => (sid ??= serverId(await cloud.instanceId()));
+  f.get('/api/health', async () => ({ ok: true, version: VERSION, server_id: await hentServerId().catch(() => null) }));
+
+  // Hva appen trenger etter innlogging: ID, versjon og adressene (hjemmenettet og den offentlige).
+  f.get('/api/server', async (req) => {
+    requireUser(req);
+    await cloud.lokale.last();
+    return { server_id: await hentServerId(), version: VERSION, local_urls: cloud.localUrls(), public_url: cloud.publicUrl() ?? null };
+  });
 
   authRoutes(f, app);
   assetRoutes(f, app);

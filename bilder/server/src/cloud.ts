@@ -1,11 +1,11 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { createHash, randomInt } from 'node:crypto';
-import { networkInterfaces } from 'node:os';
 import type { Ctx } from './context.js';
 import { deleteSetting, getSetting, setSetting } from './context.js';
 import { one } from './db.js';
 import type { UserRow } from './auth.js';
 import { absolutePicture } from './oidc.js';
+import { LokaleAdresser } from './lokal.js';
 
 /**
  * Kobling til Skjold Cloud. To måter:
@@ -90,7 +90,7 @@ export interface CloudOptions {
   schedule?: Schedule;
   /** Miljøet cloudflared får (standard process.env). */
   env?: NodeJS.ProcessEnv;
-  /** Adressene på hjemmenettet. Standard: SKJOLD_LOCAL_URL, ellers første IPv4-adresse på maskinen. */
+  /** Adressene på hjemmenettet. Standard: de samme som appene får (lokal.ts). */
   localUrls?: string[];
 }
 
@@ -104,13 +104,6 @@ export const pairDelay = (attempt: number) => Math.min(30_000 * 2 ** attempt, 30
 export const tunnelDelay = (attempt: number) => Math.min(1000 * 2 ** attempt, 60_000);
 
 const trimSlash = (s: string) => s.replace(/\/+$/, '');
-
-function lanUrls(port: number): string[] {
-  for (const list of Object.values(networkInterfaces())) {
-    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) return [`http://${a.address}:${port}`];
-  }
-  return [];
-}
 
 const defaultSchedule: Schedule = (fn, ms) => {
   const t = setTimeout(fn, ms);
@@ -140,8 +133,11 @@ export class Cloud {
   private tunnelToken: string | null = null;
   private readonly spawn: SpawnLike;
   private readonly schedule: Schedule;
+  /** Adressene på hjemmenettet (samme kilde for Skjold Cloud og appene). */
+  readonly lokale: LokaleAdresser;
 
   constructor(private ctx: Ctx, private version: string, private opts: CloudOptions = {}) {
+    this.lokale = new LokaleAdresser(ctx);
     this.spawn = opts.spawn ?? ((cmd, args, o) => nodeSpawn(cmd, args, { env: o.env, stdio: ['ignore', 'ignore', 'inherit'] }));
     this.schedule = opts.schedule ?? defaultSchedule;
   }
@@ -162,10 +158,9 @@ export class Cloud {
     return this.ctx.config.publicUrl ?? this.remoteUrl();
   }
 
-  private localUrls(): string[] {
+  localUrls(): string[] {
     if (this.opts.localUrls) return this.opts.localUrls;
-    if (this.ctx.config.localUrl) return [this.ctx.config.localUrl];
-    return lanUrls(this.ctx.config.port);
+    return this.lokale.liste();
   }
 
   /** Adressen «Logg inn med Skjold» sender brukeren tilbake til: offentlig adresse, Skjold-adressen eller hjemmenettet. */

@@ -3,7 +3,9 @@ import { AppState, Platform } from 'react-native';
 import { api } from '../api';
 import { Sha1 } from '../sha1';
 import { getJson, setJson } from '../storage';
+import { naavaerendeNett, sjekkLokal, lokal, startLokal } from '../lokal';
 import { isLivePhoto, needsBackup } from './live';
+import { debounce, hindring, opplastingsAdresse, ventPaLokal, type NettType } from './nett';
 
 // Backup fra telefonen til Skjold Bilder-serveren.
 //
@@ -21,7 +23,11 @@ import { isLivePhoto, needsBackup } from './live';
 //    Bilder som ble tatt backup av før dette fantes, får videoen lastet opp i neste runde (KEY_LIVE).
 //  - Android (Google/Samsung Motion Photos): videoen ligger inne i JPEG/HEIC-filen, så filen lastes opp som den er,
 //    og serveren henter ut videoen.
-// Kjøres mens appen er åpen, og av bakgrunnsoppgaven i task.ts når systemet tillater det.
+// Kjøres av seg selv: når appen åpnes og kommer i forgrunnen, når bildebiblioteket endres mens appen er åpen,
+// og av bakgrunnsoppgaven i task.ts når systemet tillater det.
+//
+// Lokalt nett (lokal.ts): er telefonen hjemme, går opplastingen rett til serveren på hjemmenettet. Ellers går den
+// gjennom Skjold Cloud, og da venter filer over 95 MB (Cloudflare tar høyst 100 MB per forespørsel) til du er hjemme.
 
 export const BACKUP_TASK = 'skjold-bilder-backup';
 
@@ -32,6 +38,10 @@ export interface BackupSettings {
   chargingOnly: boolean;
   videos: boolean;
   background: boolean;
+  /** «Bare last opp på lokalt nett». */
+  localOnly: boolean;
+  /** Hele bildebiblioteket (i stedet for valgte album). */
+  allPhotos: boolean;
 }
 
 export type BackupState = 'idle' | 'checking' | 'running' | 'waiting' | 'done' | 'error' | 'off';
@@ -45,6 +55,8 @@ export interface BackupStatus extends BackupSettings {
   remaining: number;
   current: { name: string; progress: number } | null;
   uploadedThisRun: number;
+  /** Store filer som venter på lokalt nett. */
+  deferred: number;
   lastRun: number | null;
   lastBackground: number | null;
 }
@@ -55,10 +67,11 @@ const KEY_SUMS = 'bilder.backup.sums';
 const KEY_META = 'bilder.backup.meta';
 const KEY_DEVICE = 'bilder.backup.device';
 const KEY_LIVE = 'bilder.backup.live';
+const KEY_OFFERED = 'bilder.backup.tilbudt';
 
-const DEFAULTS: BackupSettings = { enabled: false, albumIds: [], wifiOnly: true, chargingOnly: false, videos: true, background: true };
+const DEFAULTS: BackupSettings = { enabled: false, albumIds: [], wifiOnly: true, chargingOnly: false, videos: true, background: true, localOnly: false, allPhotos: false };
 
-let status: BackupStatus = { ...DEFAULTS, state: 'off', message: null, total: 0, backedUp: 0, remaining: 0, current: null, uploadedThisRun: 0, lastRun: null, lastBackground: null };
+let status: BackupStatus = { ...DEFAULTS, state: 'off', message: null, total: 0, backedUp: 0, remaining: 0, current: null, uploadedThisRun: 0, deferred: 0, lastRun: null, lastBackground: null };
 const ls = new Set<() => void>();
 function update(patch: Partial<BackupStatus>) {
   status = { ...status, ...patch };
@@ -84,8 +97,8 @@ void ensureLoaded();
 
 export async function getSettings(): Promise<BackupSettings> {
   await ensureLoaded();
-  const { enabled, albumIds, wifiOnly, chargingOnly, videos, background } = status;
-  return { enabled, albumIds, wifiOnly, chargingOnly, videos, background };
+  const { enabled, albumIds, wifiOnly, chargingOnly, videos, background, localOnly, allPhotos } = status;
+  return { enabled, albumIds, wifiOnly, chargingOnly, videos, background, localOnly, allPhotos };
 }
 
 export async function saveSettings(patch: Partial<BackupSettings>) {
@@ -129,25 +142,22 @@ async function deviceId(): Promise<string> {
   return id;
 }
 
-/** Er vilkårene (Wi-Fi, lading) oppfylt? Gir tilbake grunnen hvis ikke. */
-async function conditions(s: BackupSettings): Promise<string | null> {
-  if (s.wifiOnly) {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const Network = require('expo-network') as typeof import('expo-network');
-      const n = await Network.getNetworkStateAsync();
-      if (n.type !== Network.NetworkStateType.WIFI && n.type !== Network.NetworkStateType.ETHERNET) return 'Venter på Wi-Fi';
-    } catch { /* ukjent: prøv likevel */ }
-  }
+/** Er vilkårene (Wi-Fi, lokalt nett, lading) oppfylt? Gir tilbake grunnen hvis ikke, og den lokale adressen. */
+async function conditions(s: BackupSettings): Promise<{ why: string | null; lokal: string | null }> {
+  const nett: NettType = await naavaerendeNett();
+  const lokalUrl = nett === 'cellular' || nett === 'none' ? null : await sjekkLokal().catch(() => null);
+  let lader: boolean | null = null;
   if (s.chargingOnly) {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const Battery = require('expo-battery') as typeof import('expo-battery');
       const b = await Battery.getBatteryStateAsync();
-      if (b !== Battery.BatteryState.CHARGING && b !== Battery.BatteryState.FULL) return 'Venter på lading';
+      lader = b === Battery.BatteryState.CHARGING || b === Battery.BatteryState.FULL;
     } catch { /* ukjent */ }
   }
-  return null;
+  const useLocal = lokal.status.useLocal;
+  const why = hindring({ wifiOnly: s.wifiOnly, localOnly: s.localOnly, chargingOnly: s.chargingOnly, useLocal, nett, lokal: useLocal ? lokalUrl : null, lader });
+  return { why, lokal: useLocal ? lokalUrl : null };
 }
 
 async function sha1File(uri: string): Promise<string> {
@@ -175,7 +185,8 @@ async function listDeviceAssets(s: BackupSettings): Promise<MLAsset[]> {
   const ML = require('expo-media-library/legacy') as typeof import('expo-media-library/legacy');
   const types = s.videos ? [ML.MediaType.photo, ML.MediaType.video] : [ML.MediaType.photo];
   const seen = new Map<string, MLAsset>();
-  for (const album of s.albumIds) {
+  // Hele biblioteket: ett «album» uten filter.
+  for (const album of s.allPhotos ? [undefined] : s.albumIds) {
     let after: string | undefined;
     for (;;) {
       const page = await ML.getAssetsAsync({ album, first: 500, after, mediaType: types, sortBy: [[ML.SortBy.creationTime, false]] });
@@ -189,6 +200,8 @@ async function listDeviceAssets(s: BackupSettings): Promise<MLAsset[]> {
 
 let running: Promise<number> | null = null;
 let cancelled = false;
+/** Noe nytt kom mens en runde pågikk: kjør en runde til etterpå. */
+let again = false;
 
 export function cancelBackup() { cancelled = true; }
 
@@ -197,8 +210,15 @@ export function cancelBackup() { cancelled = true; }
  * Gir tilbake hvor mange filer som ble lastet opp.
  */
 export function runBackup(opts: { deadline?: number; background?: boolean } = {}): Promise<number> {
-  if (running) return running;
-  running = doRun(opts).finally(() => { running = null; });
+  if (running) {
+    if (!opts.background) again = true;
+    return running;
+  }
+  again = false;
+  running = doRun(opts).finally(() => {
+    running = null;
+    if (again && !opts.background && !cancelled) { again = false; void runBackup(); }
+  });
   return running;
 }
 
@@ -209,9 +229,12 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
   if (!s.enabled) { update({ state: 'off' }); return 0; }
   if (!api.ready) await api.load();
   if (!api.loggedIn) { update({ state: 'waiting', message: 'Logg inn for å ta backup' }); return 0; }
-  if (!s.albumIds.length) { update({ state: 'waiting', message: 'Velg hvilke album som skal med' }); return 0; }
-  const why = await conditions(s);
+  if (!s.allPhotos && !s.albumIds.length) { update({ state: 'waiting', message: 'Velg hvilke album som skal med' }); return 0; }
+  const { why, lokal: lokalUrl } = await conditions(s);
   if (why) { update({ state: 'waiting', message: why }); return 0; }
+  const base = opplastingsAdresse(api.serverUrl, lokalUrl, lokal.status.useLocal);
+  const viaLokal = base !== api.serverUrl || lokalUrl === api.serverUrl;
+  const harLokale = lokal.status.kandidater.length > 0;
 
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const ML = require('expo-media-library/legacy') as typeof import('expo-media-library/legacy');
@@ -221,12 +244,16 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
   if (!perm.granted) { update({ state: 'error', message: 'Skjold Bilder har ikke tilgang til bildene. Gi tilgang i Innstillinger.' }); return 0; }
 
   cancelled = false;
-  update({ state: 'checking', message: 'Ser etter nye bilder …', uploadedThisRun: 0, current: null });
+  update({ state: 'checking', message: 'Ser etter nye bilder …', uploadedThisRun: 0, deferred: 0, current: null });
   const done = await getJson<Record<string, number>>(KEY_DONE, {});
   const sums = await getJson<Record<string, string>>(KEY_SUMS, {});
   const liveDone = await getJson<Record<string, number>>(KEY_LIVE, {});
   const dev = await deviceId();
   let uploaded = 0;
+  let deferred = 0;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { File } = require('expo-file-system') as typeof import('expo-file-system');
+  const size = (uri: string) => { try { return new File(uri).size ?? null; } catch { return null; } };
   try {
     const all = await listDeviceAssets(s);
     const todo = all.filter((a) => needsBackup(a, done, liveDone));
@@ -242,6 +269,8 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
         const info = await ML.getAssetInfoAsync(a.id, { shouldDownloadFromNetwork: true });
         const uri = info.localUri ?? info.uri;
         if (!uri) continue;
+        // Store videoer går ikke gjennom Skjold Cloud: de venter til telefonen er hjemme.
+        if (ventPaLokal(size(uri), viaLokal, harLokale)) { deferred += 1; update({ deferred }); continue; }
         const key = `${a.id}:${a.modificationTime}`;
         const sum = sums[key] ?? (await sha1File(uri));
         sums[key] = sum;
@@ -263,7 +292,7 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
       const takenAt = (deviceAssetId: string) => times.get(deviceAssetId.replace(/#live$/, '')) ?? Date.now();
       const send = async (uri: string, name: string, deviceAssetId: string, sum: string) => {
         update({ current: { name, progress: 0 } });
-        const task = FS.createUploadTask(`${api.serverUrl}/api/assets`, uri, {
+        const task = FS.createUploadTask(`${base}/api/assets`, uri, {
           httpMethod: 'POST',
           uploadType: FS.FileSystemUploadType.MULTIPART,
           fieldName: 'file',
@@ -272,6 +301,7 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
           sessionType: FS.FileSystemSessionType.BACKGROUND,
         }, (p) => update({ current: { name, progress: p.totalBytesExpectedToSend ? p.totalBytesSent / p.totalBytesExpectedToSend : 0 } }));
         const res = await task.uploadAsync();
+        if (res?.status === 413) throw new Error(`${name} er for stor for Skjold Cloud. Den lastes opp når du er hjemme.`);
         if (!res || res.status >= 400) throw new Error(`Opplastingen av ${name} feilet (${res?.status ?? 'ingen svar'}).`);
         let dup = false;
         try { dup = Boolean((JSON.parse(res.body) as { duplicate?: boolean }).duplicate); } catch { /* ikke JSON */ }
@@ -297,10 +327,14 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
       await setJson(KEY_LIVE, liveDone);
     }
     const finished = status.remaining === 0;
-    update({ state: finished ? 'done' : 'idle', message: finished ? null : cancelled ? 'Stoppet' : 'Fortsetter neste gang', current: null, lastRun: Date.now(), ...(background ? { lastBackground: Date.now() } : {}) });
+    const onlyBig = !finished && deferred > 0 && deferred >= status.remaining;
+    const msg = finished ? null : cancelled ? 'Stoppet' : onlyBig ? (deferred === 1 ? 'Én stor video venter på lokalt nett' : `${deferred} store videoer venter på lokalt nett`) : 'Fortsetter neste gang';
+    update({ state: finished ? 'done' : 'idle', message: msg, current: null, lastRun: Date.now(), ...(background ? { lastBackground: Date.now() } : {}) });
     if (uploaded > 0) api.changed();
   } catch (e) {
     update({ state: 'error', message: (e as Error).message, current: null, lastRun: Date.now() });
+    // Kanskje har du gått ut av hjemmenettet midt i: sjekk adressen på nytt til neste runde.
+    if (viaLokal) void sjekkLokal(true).catch(() => undefined);
   } finally {
     await setJson(KEY_DONE, done);
     await setJson(KEY_SUMS, sums);
@@ -311,16 +345,57 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
 }
 
 let listening = false;
-/** Mens appen er åpen: ta backup ved start og hver gang appen kommer tilbake i forgrunnen. */
+/**
+ * Mens appen er åpen: ta backup ved start, hver gang appen kommer tilbake i forgrunnen, når nettet endres
+ * (f.eks. hjem på Wi-Fi), og når bildebiblioteket endres (nytt bilde tatt), med litt venting så en serie bilder blir én runde.
+ */
 export async function startForegroundBackup() {
   if (Platform.OS === 'web') return;
   await ensureLoaded();
   await syncBackgroundTask();
   if (!listening) {
     listening = true;
+    const soon = debounce(() => { if (status.enabled && AppState.currentState === 'active') void runBackup(); }, 4000);
     AppState.addEventListener('change', (st) => { if (st === 'active' && status.enabled) void runBackup(); });
+    startLokal(() => { if (status.enabled && (status.state === 'waiting' || status.remaining > 0)) soon(); });
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const ML = require('expo-media-library/legacy') as typeof import('expo-media-library/legacy');
+      ML.addListener(() => soon());
+    } catch { /* ikke tilgjengelig */ }
   }
   if (status.enabled) void runBackup();
+}
+
+/** Er «Ta vare på bildene automatisk?» vist før? */
+export async function backupOffered(): Promise<boolean> {
+  return Boolean(await getJson<boolean>(KEY_OFFERED, false));
+}
+
+export async function markBackupOffered() {
+  await setJson(KEY_OFFERED, true);
+}
+
+/**
+ * Slå på backup: spør om tilgang til bildene (og varsler), velg hele biblioteket hvis ingen album er valgt,
+ * og start første runde. Gir tilbake false hvis du ikke ga tilgang.
+ */
+export async function enableBackup(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const ML = require('expo-media-library/legacy') as typeof import('expo-media-library/legacy');
+  const p = await ML.requestPermissionsAsync(false, ['photo', 'video']);
+  if (!p.granted) return false;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const N = require('expo-notifications') as typeof import('expo-notifications');
+    await N.requestPermissionsAsync();
+  } catch { /* varsler er valgfrie */ }
+  const s = await getSettings();
+  await saveSettings({ enabled: true, ...(s.albumIds.length ? {} : { allPhotos: true }) });
+  await markBackupOffered();
+  void runBackup();
+  return true;
 }
 
 /** Glem hva som er sjekket (neste runde sjekker alt mot serveren igjen). */

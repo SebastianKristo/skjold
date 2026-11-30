@@ -98,7 +98,11 @@ Biblioteker, jobber og Immich-import (admin)
   archived, mode:'link'|'copy'}` → importerer assets (lenker til samme originalfiler når Immichs bibliotek er montert
   skrivebeskyttet, ellers kopierer via API), album, personer med navn, ansiktsbokser, favoritter, arkiv og stikkord.
   `GET /api/admin/immich/import` → fremdrift. Ansikter fra Immich gjenbrukes; mangler innebygging, lages den av `bilder/ml`.
-- `GET /api/health` → `{ok:true, version}` (offentlig)
+- `GET /api/health` → `{ok:true, version, server_id}` (offentlig). `server_id` er avledet av instans-ID-en og ikke
+  hemmelig; appen bruker den til å sjekke at en lokal adresse er samme server.
+- `GET /api/server` → `{server_id, version, local_urls, public_url}` (innlogget). `local_urls` er adressene på
+  hjemmenettet: `SKJOLD_LOCAL_URL` (komma), så adressene serveren faktisk er åpnet på hjemme (privat IP eller `*.local`
+  i Host, ikke via proxy; de siste fem huskes), og til sist maskinens IP. Samme liste meldes til Skjold Cloud.
 
 ## ML-tjenesten (bilder/ml, intern, ikke eksponert ut)
 

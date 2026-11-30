@@ -89,6 +89,21 @@ iOS bestemmer selv når appen får kjøre i bakgrunnen (som regel når telefonen
 30 sekunder. Sveipes appen bort, stopper bakgrunnsbackupen til den åpnes igjen. Android kjører omtrent hvert 15. minutt,
 men batterisparing kan utsette det. Appen sier dette til brukeren på Backup-siden.
 
+Backupen starter av seg selv når appen åpnes, når den kommer i forgrunnen, når nettet endres og når bildebiblioteket
+endres mens appen er åpen (`MediaLibrary.addListener`, med 4 sekunders venting). Første gang etter innlogging spør appen
+én gang «Ta vare på bildene automatisk?». Opplastingen bruker systemets bakgrunnsøkt (`sessionType: BACKGROUND`), så en
+fil som er startet, blir ferdig selv om appen legges bort.
+
+## Lokalt nett
+
+Du skriver ikke inn noen adresse. Serveren melder adressene sine på hjemmenettet (`GET /api/server` → `local_urls`:
+`SKJOLD_LOCAL_URL`, ellers adressene den faktisk er åpnet på hjemme). Appen (`src/lokal.ts`) prøver dem mot
+`/api/health` med 1,5 sekunders frist når nettet endres og når appen kommer i forgrunnen, og bruker bare en adresse der
+`server_id` er den samme. Da går opplasting, bilder og API-kall rett til serveren; ellers via Skjold Cloud. Filer over
+95 MB venter på lokalt nett, fordi Cloudflare tar høyst 100 MB per forespørsel. Valgene «Bruk lokalt nett når mulig»,
+«Bare last opp på lokalt nett» og «Bare på Wi-Fi» står på Backup-siden. Ren logikk ligger i `src/backup/nett.ts`
+(testet i `test/nett.test.ts`).
+
 ## Levende bilder
 
 Apple Live Photos og Motion Photos fra Google og Samsung vises som ett bilde med et LIVE-merke. I visningen slår

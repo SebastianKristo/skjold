@@ -3,6 +3,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBackupStatus } from '../../../src/backup/engine';
+import { statusTekst } from '../../../src/backup/nett';
 import { createAlbum } from '../../../src/actions';
 import { Glass } from '../../../src/components/Glass';
 import { Icon, type IconName } from '../../../src/components/Icon';
@@ -124,10 +125,10 @@ export function BackupPill() {
   let color: string = colors.text;
   if (Platform.OS === 'web') { icon = 'upload'; text = 'Last opp bilder'; }
   else if (!b.enabled) { icon = 'cloud'; text = 'Backup er av'; color = colors.dim; }
-  else if (b.state === 'running' || b.state === 'checking') { icon = 'spin'; text = b.remaining ? `Laster opp bilder · ${b.remaining} igjen` : 'Laster opp bilder …'; }
-  else if (b.state === 'waiting') { icon = 'pauseCircle'; text = 'Synk satt på pause'; color = colors.gold; }
+  else if (b.state === 'running' || b.state === 'checking') { icon = 'spin'; text = statusTekst(b); }
+  else if (b.state === 'waiting') { icon = 'pauseCircle'; text = statusTekst(b); color = colors.gold; }
   else if (b.state === 'error') { icon = 'info'; text = 'Backup feilet'; color = colors.danger; }
-  else if (b.remaining) { icon = 'backup'; text = `${b.remaining} venter på backup`; }
+  else if (b.remaining) { icon = 'backup'; text = statusTekst(b); if (b.deferred >= b.remaining) color = colors.gold; }
   else { icon = 'check'; text = 'Alt er tatt vare på'; color = colors.ok; }
   return (
     <Glass style={s.pill} interactive>
