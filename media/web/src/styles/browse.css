@@ -174,7 +174,11 @@
 }
 .shelves > .shelf:first-child,
 .shelves > .home__banner + .shelf {
-  margin-top: 12px;
+  margin-top: 4px;
+}
+/* A dismissed banner leaves an empty wrapper: no margin, and the first row sits right under the header */
+.shelves > .home__banner:empty {
+  display: none;
 }
 .shelf__header {
   display: flex;
@@ -264,6 +268,33 @@
 .shelf--person .shelf__row > * {
   width: var(--person-w);
 }
+/* Skillelinje mellom regi/manus og skuespillerne: tynn linje med SKUESPILLERE skrevet oppover */
+.shelf--person .shelf__row > .cast-divider {
+  width: auto;
+  flex: none;
+  align-self: flex-start;
+  height: var(--person-w);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+}
+.cast-divider::before {
+  content: '';
+  align-self: stretch;
+  width: 1px;
+  background: var(--separator);
+}
+.cast-divider span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font: 500 11px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--label-3, rgba(255, 255, 255, 0.45));
+  white-space: nowrap;
+}
+
 .shelf--wrap .shelf__row {
   flex-wrap: wrap;
   overflow: visible;

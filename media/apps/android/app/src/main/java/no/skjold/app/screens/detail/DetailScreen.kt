@@ -102,12 +102,14 @@ import no.skjold.core.model.BaseItem
 import no.skjold.core.model.ItemDetail
 import no.skjold.core.model.ItemSummary
 import no.skjold.core.model.ItemType
+import no.skjold.core.util.creditGroups
 import no.skjold.core.util.crewLines
 import no.skjold.core.util.displayRole
 import no.skjold.core.util.formatDate
 import no.skjold.core.util.formatRuntime
 import no.skjold.core.util.formatStars
 import no.skjold.core.util.seasonEpisodeText
+import no.skjold.app.ui.components.CreditDivider
 
 @Composable
 fun DetailScreen(id: String, navigator: Navigator) {
@@ -375,8 +377,13 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
                     Column {
                         SectionHeader(stringResource(R.string.cast_and_crew))
                         LazyRow(contentPadding = PaddingValues(horizontal = Skj.gutter), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            // Episodes: the show's regulars first, then the episode's guest stars («Tuco (gjest)»)
-                            items(detail.cast + detail.crew) { credit ->
+                            // Regi, skapt av og manus først, så skuespillerne (faste før gjester) – med en skillelinje imellom
+                            val (behind, actors) = detail.creditGroups()
+                            items(behind) { credit ->
+                                PersonCircle(credit.name, credit.displayRole(), Img.person(credit.profileUrl), onClick = { navigator.person(credit.personId) })
+                            }
+                            if (behind.isNotEmpty() && actors.isNotEmpty()) item("credit-divider") { CreditDivider() }
+                            items(actors) { credit ->
                                 PersonCircle(credit.name, credit.displayRole(), Img.person(credit.profileUrl), onClick = { navigator.person(credit.personId) })
                             }
                         }
