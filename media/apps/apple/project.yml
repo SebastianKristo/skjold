@@ -1,0 +1,247 @@
+# XcodeGen spec for the Skjold Apple clients.
+#   brew install xcodegen && xcodegen      (run in apps/apple)
+#
+# Three native app targets share the Shared/ source folder:
+#   SkjoldiOS  – iPhone + iPad (Mac Catalyst off)
+#   SkjoldTV   – Apple TV
+#   SkjoldMac  – native macOS (AppKit-hosted SwiftUI, AVPlayerView)
+name: Skjold
+
+options:
+  bundleIdPrefix: no.skjold
+  developmentLanguage: nb
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "17.0"
+    tvOS: "17.0"
+    macOS: "14.0"
+
+# Google Cast iOS Sender SDK (Chromecast). Google publishes no official Swift package; SRGSSR ships the official
+# dynamic GoogleCast.xcframework (unmodified, checksum-pinned binary target) as one. iOS target only – tvOS/macOS
+# don't link it (all Cast code is behind `#if os(iOS) && canImport(GoogleCast)` / `#if canImport(GoogleCast)`).
+packages:
+  GoogleCast:
+    url: https://github.com/SRGSSR/google-cast-sdk
+    exactVersion: 4.8.6
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Swift 5 language mode with minimal concurrency checking keeps the build robust across
+    # Xcode 16 / 26. The code is written to be MainActor-correct; switch to SWIFT_VERSION 6.0 /
+    # complete checking when you want the strict diagnostics.
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    CODE_SIGN_STYLE: Automatic
+    # ── Fyll inn før TestFlight ──────────────────────────────────────────────
+    # Team-ID: developer.apple.com → Membership → Team ID (10 tegn), eller velg i Xcode.
+    DEVELOPMENT_TEAM: "23A28PYU2U"
+    # Bundle-ID-prefiks: må være unikt for deg → no.kristo.skjold.media.app (iPhone/iPad + Apple TV) / .mac
+    # iOS og tvOS deler bundle-ID (universelt kjøp): Apple TV-appen er en ekstra plattform på samme app i App Store Connect.
+    SKJOLD_BUNDLE_PREFIX: no.kristo.skjold.media
+    # ─────────────────────────────────────────────────────────────────────────
+    # NO: the «Automatisk byggnummer» phase writes CFBundleVersion into the built Info.plist.
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    GENERATE_INFOPLIST_FILE: NO
+
+targets:
+  SkjoldiOS:
+    type: application
+    postBuildScripts:
+      # Google Cast ships as a binary without a dSYM → «Upload Symbols Failed» on every upload. Generate one from the
+      # embedded binary at archive time so App Store Connect gets the UUID it expects (crash reports stay symbol-less for
+      # Google's own code, but the warning goes away).
+      - name: dSYM for GoogleCast
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ "${ACTION}" = "install" ]; then
+            FW="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/GoogleCast.framework/GoogleCast"
+            OUT="${DWARF_DSYM_FOLDER_PATH}/GoogleCast.framework.dSYM"
+            if [ -f "$FW" ] && [ ! -d "$OUT" ]; then
+              xcrun dsymutil "$FW" -o "$OUT" || echo "warning: kunne ikke lage dSYM for GoogleCast"
+            fi
+          fi
+      # Automatic build number for every archive (and CI upload): UTC date.time, e.g. 261130.001512 – always higher
+      # than the previous one, so you never have to bump CURRENT_PROJECT_VERSION by hand. Runs before code signing.
+      - name: Automatisk byggnummer
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ "${ACTION}" = "install" ] || [ "${CONFIGURATION}" = "Release" ]; then
+            BUILD_NUMBER="$(date -u +%y%m%d.%H%M%S)"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER}" "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
+            echo "Byggnummer: ${BUILD_NUMBER}"
+          fi
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: Resources
+        # TVAssets.xcassets (tvOS-ikon og Top Shelf) hører bare til SkjoldTV.
+        excludes: ["Fonts/**", "TVAssets.xcassets", "TVAssets.xcassets/**"]
+      # Folder reference: the fonts end up in the bundle under Fonts/ (see UIAppFonts).
+      - path: Resources/Fonts
+        type: folder
+    dependencies:
+      - package: GoogleCast
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SKJOLD_BUNDLE_PREFIX).app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        PRODUCT_NAME: Skjold
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+    info:
+      path: Generated/iOS-Info.plist
+      properties:
+        CFBundleDisplayName: Skjold
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [nb]
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        UIRequiredDeviceCapabilities: [arm64]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes: [audio]
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Skjold kobler til medieserveren din og finner Chromecast- og AirPlay-enheter på det lokale nettverket, så du kan spille av på TV-en.
+        # _googlecast._tcp + the Default Media Receiver (CC1AD845) for Chromecast discovery
+        NSBonjourServices: [_skjold._tcp, _googlecast._tcp, _CC1AD845._googlecast._tcp]
+        NSCameraUsageDescription: Skjold bruker kameraet til å skanne QR-koden når du logger inn en annen enhet.
+        # skjold://auth?code=… (browser sign-in) and skjold://link?code=… («Koble til en enhet»).
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [skjold]
+        UIAppFonts:
+          - Fonts/sora_light.ttf
+          - Fonts/sora_regular.ttf
+          - Fonts/sora_semibold.ttf
+          - Fonts/plexmono_regular.ttf
+          - Fonts/plexmono_medium.ttf
+    scheme: {}
+
+  SkjoldTV:
+    type: application
+    postBuildScripts:
+      # Automatic build number for every archive (and CI upload): UTC date.time, e.g. 261130.001512 – always higher
+      # than the previous one, so you never have to bump CURRENT_PROJECT_VERSION by hand. Runs before code signing.
+      - name: Automatisk byggnummer
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ "${ACTION}" = "install" ] || [ "${CONFIGURATION}" = "Release" ]; then
+            BUILD_NUMBER="$(date -u +%y%m%d.%H%M%S)"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER}" "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
+            echo "Byggnummer: ${BUILD_NUMBER}"
+          fi
+    platform: tvOS
+    sources:
+      - path: Shared
+      - path: Resources/PrivacyInfo.xcprivacy
+      # Lagdelt app-ikon (parallakse) og Top Shelf-bilder. Lages av tools/make_icons.py.
+      - path: Resources/TVAssets.xcassets
+      - path: Resources/Fonts
+        type: folder
+    settings:
+      base:
+        # Samme bundle-ID som iOS = universelt kjøp: én app-post i App Store Connect og TestFlight for iPhone, iPad og Apple TV.
+        PRODUCT_BUNDLE_IDENTIFIER: $(SKJOLD_BUNDLE_PREFIX).app
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+        PRODUCT_NAME: Skjold
+        TARGETED_DEVICE_FAMILY: "3"
+    info:
+      path: Generated/tvOS-Info.plist
+      properties:
+        CFBundleDisplayName: Skjold
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [nb]
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UIRequiredDeviceCapabilities: [arm64]
+        UIUserInterfaceStyle: Dark
+        UIBackgroundModes: [audio]
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Skjold kobler til medieserveren din på det lokale nettverket.
+        NSBonjourServices: [_skjold._tcp]
+        UIAppFonts:
+          - Fonts/sora_light.ttf
+          - Fonts/sora_regular.ttf
+          - Fonts/sora_semibold.ttf
+          - Fonts/plexmono_regular.ttf
+          - Fonts/plexmono_medium.ttf
+    scheme: {}
+
+  SkjoldMac:
+    type: application
+    postBuildScripts:
+      # Automatic build number for every archive (and CI upload): UTC date.time, e.g. 261130.001512 – always higher
+      # than the previous one, so you never have to bump CURRENT_PROJECT_VERSION by hand. Runs before code signing.
+      - name: Automatisk byggnummer
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ "${ACTION}" = "install" ] || [ "${CONFIGURATION}" = "Release" ]; then
+            BUILD_NUMBER="$(date -u +%y%m%d.%H%M%S)"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER}" "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
+            echo "Byggnummer: ${BUILD_NUMBER}"
+          fi
+    platform: macOS
+    sources:
+      - path: Shared
+      - path: Resources
+        # TVAssets.xcassets (tvOS-ikon og Top Shelf) hører bare til SkjoldTV.
+        excludes: ["Fonts/**", "TVAssets.xcassets", "TVAssets.xcassets/**"]
+      - path: Resources/Fonts
+        type: folder
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SKJOLD_BUNDLE_PREFIX).mac
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        PRODUCT_NAME: Skjold
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+    entitlements:
+      path: Generated/SkjoldMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+    info:
+      path: Generated/macOS-Info.plist
+      properties:
+        CFBundleDisplayName: Skjold
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [nb]
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.entertainment
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Skjold kobler til medieserveren din på det lokale nettverket.
+        NSBonjourServices: [_skjold._tcp]
+        # skjold://auth?code=… (browser sign-in) and skjold://link?code=… («Koble til en enhet»).
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [skjold]
+        ATSApplicationFontsPath: Fonts
+    scheme: {}

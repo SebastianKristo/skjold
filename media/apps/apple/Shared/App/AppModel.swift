@@ -1,0 +1,549 @@
+import Foundation
+import Observation
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+enum AppTab: String, Hashable, CaseIterable, Identifiable {
+    case home, movies, shows, search, downloads, settings, libraries, discover, calendar
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .home: "Hjem"
+        case .movies: "Filmer"
+        case .shows: "Serier"
+        case .search: "Søk"
+        case .downloads: "Nedlastinger"
+        case .settings: "Innstillinger"
+        case .libraries: "Biblioteker"
+        case .discover: "For deg"
+        case .calendar: "Kalender"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .home: "house"
+        case .movies: "film"
+        case .shows: "tv"
+        case .search: "magnifyingglass"
+        case .downloads: "arrow.down.circle"
+        case .settings: "gearshape"
+        case .libraries: "books.vertical"
+        case .discover: "sparkles"
+        case .calendar: "calendar"
+        }
+    }
+}
+
+/// App-wide state: server, session, preferences, connectivity, downloads.
+@MainActor
+@Observable
+final class AppModel {
+    enum Phase: Equatable {
+        case launching, needsServer, needsLogin, ready
+    }
+
+    private(set) var phase: Phase = .launching
+    private(set) var serverURL: URL?
+    private(set) var serverInfo: SystemInfo?
+    private(set) var token: String?
+    private(set) var user: User?
+    private(set) var qualities: [QualityProfile] = QualityProfile.defaults
+
+    var selectedTab: AppTab = .home
+    /// Bumped whenever watched state / metadata changes so screens reload.
+    var libraryVersion = 0
+    /// macOS: a play request the root view turns into a player window.
+    var pendingPlayRequest: PlayRequest?
+    /// «Koble til en enhet» opened from a `skjold://link?code=…` link; shown once signed in.
+    var linkRequest: LinkRequest?
+
+    /// Household profiles of this device (empty when the device is not a household device or the server has none).
+    private(set) var profiles: [Profile] = []
+    /// «Hvem ser på?» is showing (after sign-in on household devices, or from the avatar / «Bytt profil»).
+    var showProfilePicker = false
+
+    let network = NetworkMonitor()
+    let progressQueue = ProgressQueue()
+    #if !os(tvOS)
+    let downloads = DownloadManager()
+    #endif
+
+    private static let serverKey = "serverURL"
+    private static let userKey = "cachedUser"
+
+    init() {
+        if let saved = UserDefaults.standard.string(forKey: Self.serverKey), let url = URL(string: saved) {
+            serverURL = url
+        }
+        network.onReconnect = { [weak self] in
+            Task { await self?.refreshSession() }
+        }
+        #if !os(tvOS)
+        downloads.attach(to: self)
+        #endif
+        #if os(iOS)
+        CastManager.shared.attach(model: self)
+        #endif
+    }
+
+    // MARK: Derived
+
+    var api: APIClient {
+        APIClient(baseURL: serverURL ?? URL(string: "http://localhost:7979")!, token: token)
+    }
+
+    var preferences: Preferences { user?.preferences ?? Preferences() }
+
+    var isAdmin: Bool { user?.isAdmin == true }
+
+    /// Sonarr/Radarr is set up on the server (`/api/system/info` → `arr`).
+    var arrEnabled: Bool { serverInfo?.arr?.anyEnabled == true }
+
+    /// «Last ned» / «Be om» buttons: arr is set up, the profile is not a kids profile, and either the user is an
+    /// admin or the server lets users request content (`arr.requests`).
+    var canRequestDownloads: Bool {
+        guard arrEnabled, user?.isKid != true else { return false }
+        return isAdmin || serverInfo?.arr?.requests == true
+    }
+
+    /// Admins (and auto-approved requests) download right away; others send a request.
+    var requestVerb: String { isAdmin ? "Last ned" : "Be om" }
+
+    /// Households: the server supports profiles and this device may switch between them.
+    var profilesEnabled: Bool { serverInfo?.profiles?.enabled == true && !profiles.isEmpty }
+
+    /// The profile this device uses right now (matches the signed-in user).
+    var activeProfile: Profile? {
+        profiles.first(where: { $0.id == user?.id }) ?? profiles.first(where: \.active)
+    }
+
+    /// Quality from preferences: cellular (NWPath.isExpensive) or remote access via the internet
+    /// (`SystemInfo.isRemote`) use `qualityCellular`, otherwise `qualityWifi`.
+    var preferredQuality: String {
+        (network.isExpensive || serverInfo?.isRemote == true) ? preferences.qualityCellular : preferences.qualityWifi
+    }
+
+    static var deviceType: String {
+        #if os(tvOS)
+        "tvos"
+        #elseif os(macOS)
+        "macos"
+        #else
+        "ios"
+        #endif
+    }
+
+    static var deviceName: String {
+        #if os(macOS)
+        Host.current().localizedName ?? "Mac"
+        #else
+        UIDevice.current.name
+        #endif
+    }
+
+    // MARK: Session lifecycle
+
+    func bootstrap() async {
+        guard phase == .launching else { return }
+        guard let serverURL else {
+            phase = .needsServer
+            return
+        }
+        token = Keychain.token(for: serverURL.absoluteString)
+        guard token != nil else {
+            phase = .needsLogin
+            serverInfo = try? await api.systemInfo()
+            return
+        }
+        if let data = UserDefaults.standard.data(forKey: Self.userKey),
+           let cached = try? JSONDecoder().decode(User.self, from: data) {
+            user = cached
+        }
+        phase = .ready
+        await refreshSession()
+        await loadProfiles(presentIfHousehold: true)
+    }
+
+    /// Re-validates the token and refreshes user, server info and qualities. Silent when offline.
+    func refreshSession() async {
+        guard phase == .ready else { return }
+        do {
+            serverInfo = try await api.systemInfo()
+            let me = try await api.me()
+            setUser(me)
+            if let list = try? await api.qualities(), !list.isEmpty { qualities = list }
+            await flushProgress()
+            #if !os(tvOS)
+            downloads.resumePending()
+            #endif
+        } catch APIError.unauthorized {
+            signOutLocally()
+        } catch {
+            // Offline or server unreachable: keep cached user so downloads keep working.
+        }
+    }
+
+    /// Protocol choice under «Avanserte valg» on the connect screen.
+    enum ConnectProtocol: String, CaseIterable, Identifiable, Sendable {
+        case auto, https, http
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .auto: "Auto"
+            case .https: "HTTPS"
+            case .http: "HTTP"
+            }
+        }
+    }
+
+    /// Connect screen entry point. `.auto` tries HTTPS, then HTTP, then Skjold's port 7979 –
+    /// probed in parallel, the first working candidate in that order wins.
+    @discardableResult
+    func connect(host input: String, protocol proto: ConnectProtocol, port: Int?) async throws -> SystemInfo {
+        let candidates = Self.candidateURLs(input, protocol: proto, port: port)
+        guard !candidates.isEmpty else { throw APIError.invalidURL }
+        let results: [Int: SystemInfo] = await withTaskGroup(of: (Int, SystemInfo?).self) { group in
+            for (index, url) in candidates.enumerated() {
+                group.addTask {
+                    let info = await Self.probe(url)
+                    return (index, info)
+                }
+            }
+            var found: [Int: SystemInfo] = [:]
+            for await (index, info) in group {
+                if let info { found[index] = info }
+            }
+            return found
+        }
+        guard let best = results.keys.min(), let info = results[best] else {
+            throw APIError.server(status: 0, message: "Fant ingen Skjold-server på denne adressen. Sjekk adressen, eller velg protokoll og port under Avanserte valg.")
+        }
+        return await finishConnect(url: candidates[best], info: info)
+    }
+
+    /// Asks a candidate address for /api/system/info, giving up after 6 seconds.
+    nonisolated private static func probe(_ url: URL) async -> SystemInfo? {
+        await withTaskGroup(of: SystemInfo?.self) { group in
+            group.addTask { try? await APIClient(baseURL: url, token: nil).systemInfo() }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(6))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+    }
+
+    /// Candidate base URLs for what the user typed, in priority order.
+    nonisolated static func candidateURLs(_ input: String, protocol proto: ConnectProtocol, port: Int?) -> [URL] {
+        var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return [] }
+        var typedScheme: String?
+        if let range = text.range(of: "://") {
+            typedScheme = String(text[..<range.lowerBound]).lowercased()
+            text = String(text[range.upperBound...])
+        }
+        guard let parsed = URLComponents(string: "http://" + text), let host = parsed.host, !host.isEmpty else { return [] }
+        let path = parsed.path == "/" ? "" : parsed.path
+        let chosenPort = port ?? parsed.port
+
+        func make(_ scheme: String, _ port: Int?) -> URL? {
+            var c = URLComponents()
+            c.scheme = scheme
+            c.host = host
+            c.port = port
+            c.path = path
+            return c.url
+        }
+
+        var list: [URL?] = []
+        let scheme: String? = proto == .auto ? typedScheme : proto.rawValue
+        if let scheme {
+            list.append(make(scheme, chosenPort))
+            if chosenPort == nil, scheme == "http" { list.append(make("http", 7979)) }
+        } else {
+            list.append(make("https", chosenPort))
+            list.append(make("http", chosenPort))
+            if chosenPort == nil { list.append(make("http", 7979)) }
+        }
+        var seen = Set<String>()
+        return list.compactMap { $0 }.filter { seen.insert($0.absoluteString).inserted }
+    }
+
+    /// Validates the address and stores it. Adds a scheme / default port when missing.
+    @discardableResult
+    func connect(to address: String) async throws -> SystemInfo {
+        guard let url = Self.normalizeServerURL(address) else { throw APIError.invalidURL }
+        let info = try await APIClient(baseURL: url, token: nil).systemInfo()
+        return await finishConnect(url: url, info: info)
+    }
+
+    private func finishConnect(url: URL, info: SystemInfo) async -> SystemInfo {
+        serverURL = url
+        serverInfo = info
+        UserDefaults.standard.set(url.absoluteString, forKey: Self.serverKey)
+        token = Keychain.token(for: url.absoluteString)
+        if token != nil, !info.setupRequired {
+            phase = .ready
+            await refreshSession()
+        } else {
+            token = nil
+            phase = .needsLogin
+        }
+        return info
+    }
+
+    func login(username: String, password: String) async throws {
+        let response = try await api.login(username: username, password: password,
+                                           deviceName: Self.deviceName, deviceType: Self.deviceType)
+        completeSignIn(response)
+    }
+
+    func setupServer(username: String, password: String, serverName: String?) async throws {
+        let response = try await api.setup(username: username, password: password, serverName: serverName)
+        completeSignIn(response)
+        serverInfo = try? await api.systemInfo()
+    }
+
+    // MARK: Passwordless sign-in
+
+    /// The code sign-in on this device was approved: store the token (fetch the user if the poll didn't include it).
+    func completeDeviceLogin(token: String, user: User?) async throws {
+        let resolved: User
+        if let user {
+            resolved = user
+        } else {
+            resolved = try await APIClient(baseURL: api.baseURL, token: token).me()
+        }
+        completeSignIn(AuthResponse(token: token, user: resolved))
+    }
+
+    /// Exchanges the one-time code from the browser flow for a session.
+    func exchange(code: String) async throws {
+        let response = try await api.exchangeLoginCode(code, deviceName: Self.deviceName, deviceType: Self.deviceType)
+        completeSignIn(response)
+    }
+
+    /// `<server>/auth/app?redirect=skjold://auth&deviceName=…&method=passkey|skjold`
+    func webSignInURL(_ method: WebSignInMethod) -> URL? {
+        api.url("/auth/app", query: [
+            URLQueryItem(name: "redirect", value: "skjold://auth"),
+            URLQueryItem(name: "deviceName", value: Self.deviceName),
+            URLQueryItem(name: "deviceType", value: Self.deviceType),
+            URLQueryItem(name: "method", value: method.rawValue),
+        ])
+    }
+
+    #if os(iOS) || os(macOS)
+    /// «Logg inn med passkey» / «Logg inn med Skjold»: the server's web page in ASWebAuthenticationSession,
+    /// then POST /api/auth/exchange with the returned code. Throws CancellationError when the user closes it.
+    func signInInBrowser(_ method: WebSignInMethod) async throws {
+        guard let url = webSignInURL(method) else { throw APIError.invalidURL }
+        let callback = try await WebAuthenticator.authenticate(url: url, callbackScheme: "skjold")
+        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        if let error = items.first(where: { $0.name == "error" })?.value, !error.isEmpty {
+            throw APIError.server(status: 0, message: Self.webSignInErrorMessage(error))
+        }
+        guard let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty else {
+            throw APIError.server(status: 0, message: "Innloggingen ga ingen kode tilbake. Prøv igjen.")
+        }
+        try await exchange(code: code)
+    }
+    #endif
+
+    private static func webSignInErrorMessage(_ code: String) -> String {
+        switch code {
+        case "access_denied", "cancelled", "canceled": "Innloggingen ble avbrutt."
+        case "no_account", "user_not_found": "Fant ingen konto på serveren for denne innloggingen. Spør administratoren."
+        default: code.contains(" ") ? code : "Innloggingen mislyktes (\(code))."
+        }
+    }
+
+    /// `skjold://link?code=…` (approve another device), `skjold://auth?code=…` (browser sign-in that came back
+    /// outside ASWebAuthenticationSession) and web links ending in `/link?code=…`.
+    func handleOpenURL(_ url: URL) {
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let code = components?.queryItems?.first(where: { $0.name.lowercased() == "code" })?.value
+        let target: String
+        if url.scheme?.lowercased() == "skjold" {
+            target = (url.host() ?? url.pathComponents.dropFirst().first ?? "").lowercased()
+        } else {
+            target = url.lastPathComponent.lowercased()
+        }
+        switch target {
+        case "link":
+            linkRequest = LinkRequest(code: code.map(DeviceCode.normalize))
+        case "auth":
+            guard let code, !code.isEmpty, phase == .needsLogin else { return }
+            Task { try? await exchange(code: code) }
+        default:
+            break
+        }
+    }
+
+    private func completeSignIn(_ response: AuthResponse) {
+        token = response.token
+        if let serverURL { Keychain.setToken(response.token, for: serverURL.absoluteString) }
+        setUser(response.user)
+        phase = .ready
+        Task {
+            await refreshSession()
+            await loadProfiles(presentIfHousehold: true)
+        }
+    }
+
+    // MARK: Household profiles
+
+    /// Loads the household profiles. `GET /api/profiles` only answers on household devices; anything else
+    /// (older server, ordinary device) leaves the list empty and hides «Bytt profil».
+    func loadProfiles(presentIfHousehold: Bool = false) async {
+        guard phase == .ready, serverInfo?.profiles?.enabled == true else {
+            profiles = []
+            return
+        }
+        guard let list = try? await api.profiles() else { return }
+        profiles = list
+        if presentIfHousehold, list.count > 1 { showProfilePicker = true }
+    }
+
+    /// Switches this device to another profile: new token in AppModel + Keychain, then everything reloads.
+    func switchProfile(_ profile: Profile, pin: String?) async throws {
+        if profile.id == user?.id {
+            showProfilePicker = false
+            return
+        }
+        await flushProgress()
+        let response = try await api.switchProfile(profile.id, pin: pin)
+        token = response.token
+        if let serverURL { Keychain.setToken(response.token, for: serverURL.absoluteString) }
+        setUser(response.user)
+        selectedTab = .home
+        showProfilePicker = false
+        libraryVersion += 1
+        await refreshSession()
+        await loadProfiles()
+    }
+
+    func createProfile(_ body: NewProfileBody) async throws {
+        try await api.createProfile(body)
+        await loadProfiles()
+    }
+
+    func logout() async {
+        try? await api.logout()
+        signOutLocally()
+    }
+
+    func signOutLocally() {
+        if let serverURL { Keychain.setToken(nil, for: serverURL.absoluteString) }
+        token = nil
+        user = nil
+        profiles = []
+        showProfilePicker = false
+        UserDefaults.standard.removeObject(forKey: Self.userKey)
+        phase = .needsLogin
+    }
+
+    func changeServer() {
+        showProfilePicker = false
+        phase = .needsServer
+        selectedTab = .home
+    }
+
+    private func setUser(_ user: User) {
+        self.user = user
+        if let data = try? JSONEncoder().encode(user) {
+            UserDefaults.standard.set(data, forKey: Self.userKey)
+        }
+    }
+
+    static func normalizeServerURL(_ input: String) -> URL? {
+        var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        let hadScheme = text.contains("://")
+        if !hadScheme { text = "http://" + text }
+        guard var components = URLComponents(string: text), let host = components.host, !host.isEmpty else { return nil }
+        let isLocal = host.split(separator: ".").allSatisfy { Int($0) != nil } // IPv4
+            || host.hasSuffix(".local") || !host.contains(".") || host.contains(":")
+        if !hadScheme, !isLocal {
+            components.scheme = "https" // public hostname (e.g. Cloudflare tunnel)
+        } else if components.port == nil, components.scheme == "http", isLocal {
+            components.port = 7979
+        }
+        if components.path == "/" { components.path = "" }
+        return components.url
+    }
+
+    // MARK: Preferences
+
+    func updatePreferences(_ change: (inout Preferences) -> Void) {
+        guard var current = user else { return }
+        change(&current.preferences)
+        setUser(current)
+        let preferences = current.preferences
+        Task {
+            if let updated = try? await api.updatePreferences(preferences) {
+                setUser(updated)
+            }
+        }
+    }
+
+    // MARK: Playback
+
+    func play(_ itemId: String, startPosition: Double? = nil, subtitleChoice: String? = nil,
+              audioIndex: Int? = nil, mediaSourceId: String? = nil) {
+        #if os(iOS)
+        // A Chromecast is connected: play on the TV (the phone is the remote).
+        if CastManager.shared.isConnected {
+            CastManager.shared.cast(itemId: itemId, startPosition: startPosition, subtitleChoice: subtitleChoice)
+            return
+        }
+        #endif
+        let request = PlayRequest(itemId: itemId, startPosition: startPosition, subtitleChoice: subtitleChoice,
+                                  audioIndex: audioIndex, mediaSourceId: mediaSourceId)
+        #if os(macOS)
+        pendingPlayRequest = request
+        #else
+        PlayerPresenter.shared.present(request, model: self)
+        #endif
+    }
+
+    /// Sends a progress report; queues it for later when offline.
+    func reportProgress(_ report: ProgressReport) {
+        let api = self.api
+        Task {
+            do {
+                try await api.reportProgress(report)
+                if report.event == "stop" { libraryVersion += 1 }
+            } catch {
+                progressQueue.enqueue(report)
+                if report.event == "stop" { libraryVersion += 1 }
+            }
+        }
+    }
+
+    func flushProgress() async {
+        guard !progressQueue.pending.isEmpty else { return }
+        await progressQueue.flush(using: api)
+        libraryVersion += 1
+    }
+
+    // MARK: Item actions
+
+    func togglePlayed(_ item: ItemSummary) async {
+        _ = try? await api.setPlayed(item.id, !item.userData.played)
+        libraryVersion += 1
+    }
+
+    func toggleFavorite(_ item: ItemSummary) async {
+        _ = try? await api.setFavorite(item.id, !item.userData.favorite)
+        libraryVersion += 1
+    }
+}

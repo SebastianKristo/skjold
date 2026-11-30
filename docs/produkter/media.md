@@ -77,7 +77,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/m
 
 ## For utviklere
 
-Koden ligger i [skjold-media-server](https://github.com/SebastianKristo/skjold-media-server) og flyttes inn i `media/` i dette repoet. Server: Node, TypeScript, Fastify, SQLite og ffmpeg.
+Koden ligger i [`media/`](../../media) (flyttet fra skjold-media-server). Server: Node, TypeScript, Fastify, SQLite og ffmpeg.
 Web: React og Vite. Appene: SwiftUI og Kotlin/Compose.
 
 ---

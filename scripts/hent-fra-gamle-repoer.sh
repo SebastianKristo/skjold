@@ -6,6 +6,7 @@
 #   bash scripts/hent-fra-gamle-repoer.sh skriv    # bare latex-editor → skriv/
 #   bash scripts/hent-fra-gamle-repoer.sh notat    # bare notat-program → notat/
 #
+# Skjold Media (media/) og Skjold Bilder (bilder/) har skjold som kilde og hentes ikke.
 # Skjold Stack (stack/) hentes ikke lenger: skjold er nå kilden, og glass-dash brukes ikke.
 # pult-forsterker havner på toppnivå (pi/, skjold/, docs/ …) og skjold-klang i musikk/. Det som bare finnes her
 # (install/, scripts/, CLAUDE.md, CONTRIBUTING.md, .github/workflows/sjekk.yml, docs/MIGRERING.md) røres ikke.

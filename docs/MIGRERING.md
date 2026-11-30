@@ -7,7 +7,7 @@ Alt i Skjold Lab flyttes hit fra `pult-forsterker` (lydsystemet, appene, nettsid
 
 - [x] Filene fra `pult-forsterker` på toppnivå, `skjold-klang` i `musikk/`, `latex-editor` i `skriv/` og
       `notat-program` i `notat/`, `glass-dash` (Skjold Stack) i `stack/`. Skjold Stack er ferdig flyttet: `stack/` endres
-      bare her, og `glass-dash` hentes ikke lenger. `skjold-media-server` kommer som `media/` (økta for medieserveren flytter den inn). Historikken ligger i de gamle repoene.
+      bare her, og `glass-dash` hentes ikke lenger. `skjold-media-server` er flyttet inn som `media/`, og imaget bygges her (`ghcr.io/sebastiankristo/skjold/media`). Historikken ligger i de gamle repoene.
       Første commit sier hvilke versjoner som ble flyttet.
 - [x] Installasjon: `install/proxmox.sh` (meny), `install/compose/` (Skjold-stacken og dokumentstacken),
       `install/unraid/` (maler for Docker-fanen), `install/backup/` (lokalt og til hytta), `install/README.md`.

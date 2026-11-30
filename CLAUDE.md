@@ -18,6 +18,7 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 | `musikk/app/` | Skjold Musikk-appen (Expo/React Native): iPhone, iPad, Android, web, Apple Watch | TypeScript |
 | `skriv/` | Skjold Skriv (LaTeX-rapporter, tidligere Kobling): `apps/web`, `apps/server`, `apps/desktop` (Tauri), `apps/mobile` (Capacitor), `packages/core`. Har egen README | TypeScript/JS |
 | `stack/` | Skjold Stack (dashbord for homelabben, tidligere Labdeck, bygger på Glance; repo `glass-dash`): `server.js` og `public/` | JavaScript |
+| `media/` | Skjold Media (filmer og serier, Jellyfin er motoren; flyttet fra `skjold-media-server`): `server`, `web`, `apps/apple`, `apps/android`. Har egen `CLAUDE.md` | TypeScript/Swift/Kotlin |
 | `bilder/` | Skjold Bilder (bygger på Immich, AGPL-3.0): `server`, `ml` (Python), `app` (Expo), `merke` (logoen). Kontrakt i `bilder/docs/KONTRAKT.md` | TypeScript/Python |
 | `docs/produkter/` | Produktsidene (én per tjeneste) og bannerne (`lag-bannere.mjs`) | Markdown |
 | `notat/` | Skjold Notat (notater og databaser, tidligere Marg): `src/` (React), `server/` (Node + Postgres), `electron/` | JavaScript |

@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>skjold-media</Name>
-  <Repository>ghcr.io/sebastiankristo/skjold-media-server:latest</Repository>
-  <Registry>https://github.com/SebastianKristo/skjold-media-server/pkgs/container/skjold-media-server</Registry>
+  <Repository>ghcr.io/sebastiankristo/skjold/media:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Fmedia</Registry>
   <Network>skjold</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
