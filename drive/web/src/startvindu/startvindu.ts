@@ -2,8 +2,8 @@
 // importerer denne fila). Ligger i drive/web fordi Docker-imaget til Drive bare ser drive/.
 //
 // Oppsettet følger startvinduet i de store kontorpakkene: smal skinne til venstre (profil, Hjem, Ny, Nylig, Delt,
-// Åpne), «Maler» som en rad med sider, «Anbefalt» (det andre har delt med deg), fanene Nylig / Favoritter / Delt med
-// meg over en tabell, og Avbryt / Opprett nede til høyre. Utseendet er Skjolds eget: Sora og IBM Plex Mono, nesten
+// Åpne), «Maler» som en rad med sider, «Anbefalt» (det andre har delt med deg), fanene Alle / Favoritter over en
+// tabell (klikk velger en rad, dobbeltklikk eller Enter åpner), og Avbryt / Opprett eller Åpne nede til høyre. Utseendet er Skjolds eget: Sora og IBM Plex Mono, nesten
 // svarte flater og Skjold-gull som aksent. Ingen logoer, ikoner eller navn fra andre.
 //
 // Ren TypeScript uten rammeverk og uten npm-pakker, så Drive-web (Preact) og skrivebordsprogrammet (Vite) kan bruke
@@ -126,7 +126,11 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
     søk: '',
     lukket: { maler: false, anbefalt: false },
     oppretter: false,
+    /** Raden som er valgt i tabellen (id). Da blir hovedknappen «Åpne». */
+    valgtFil: null as string | null,
   };
+  // Pekeskjerm: ett trykk åpner (ingen dobbeltklikk der).
+  const trykkskjerm = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   let død = false;
   const programmer: Slag[] = valg.programmer?.length ? valg.programmer : ['dokument', 'regneark', 'presentasjon'];
 
@@ -147,7 +151,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
   hent('delt');
 
   const malKort = (m: StartMal) => `
-    <button class="sv-mal${st.valgt?.id === m.id ? ' valgt' : ''}${m.slag === 'presentasjon' ? ' bred' : ''}" data-mal="${esc(m.id)}" title="${esc(m.navn)}">
+    <button class="sv-mal${st.valgt?.id === m.id && !st.valgtFil ? ' valgt' : ''}${m.slag === 'presentasjon' ? ' bred' : ''}" data-mal="${esc(m.id)}" title="${esc(m.navn)}">
       <span class="sv-side"><img src="${esc(m.bilde)}" alt="" loading="lazy" draggable="false"></span>
       <span class="sv-malnavn">${esc(m.navn)}</span>
     </button>`;
@@ -195,7 +199,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
         <th><button data-sorter="navn">Navn ${pil('navn')}</button></th>
         <th class="sv-tidkol"><button data-sorter="tid">${st.fane === 'delt' ? 'Delt med deg' : 'Sist åpnet av deg'} ${pil('tid')}</button></th>
         <th class="sv-handlingkol"><span class="skjult-tekst">Handlinger</span></th></tr></thead>
-      <tbody>${rader.map((f) => `<tr data-apne="${esc(f.id)}" data-liste="${st.fane}" tabindex="0">
+      <tbody>${rader.map((f) => `<tr data-apne="${esc(f.id)}" data-liste="${st.fane}" tabindex="0"${st.valgtFil === f.id ? ' class="valgt" aria-selected="true"' : ''}>
         <td><span class="sv-navncelle">${filIkon(slagFor(f.navn))}<span><b>${esc(f.navn)}</b><small>${esc(f.sti)}</small></span></span></td>
         <td class="sv-tidkol">${esc(når(f.tid))}</td>
         <td class="sv-handlingkol"><span class="sv-handlinger">
@@ -212,8 +216,8 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
       return programmer.map((s) => `
         <section class="sv-seksjon"><header><h2>${SLAG_NAVN[s]}</h2></header><div class="sv-maler bryt">${maler(s).map(malKort).join('')}</div></section>`).join('');
     }
-    const faner = `<div class="sv-faner" role="tablist">${(['nylige', 'favoritter', 'delt'] as Fane[]).map((f) =>
-      `<button role="tab" data-fane="${f}" aria-selected="${st.fane === f}">${f === 'nylige' ? 'Nylig' : f === 'favoritter' ? 'Favoritter' : 'Delt med meg'}</button>`).join('')}</div>`;
+    const faner = `<div class="sv-faner" role="tablist">${(['nylige', 'favoritter'] as Fane[]).map((f) =>
+      `<button role="tab" data-fane="${f}" aria-selected="${st.fane === f}">${f === 'nylige' ? 'Alle' : 'Favoritter'}</button>`).join('')}</div>`;
     if (st.side === 'nylig' || st.side === 'delt') return `<h1 class="sv-sidetittel">${st.side === 'nylig' ? 'Nylig' : 'Delt med meg'}</h1>${tabell()}`;
     return seksjon('maler', 'Maler', `<div class="sv-maler">${maler(st.slag).map(malKort).join('')}</div>`, '<button class="sv-lenke" data-side="ny">Flere maler <span>›</span></button>')
       + seksjon('anbefalt', 'Anbefalt', anbefalt())
@@ -224,6 +228,8 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
     const navn = `Skjold ${SLAG_NAVN[st.slag]}`;
     const aktiv = (s: Side) => (st.side === s ? ' aktiv' : '');
     const fokus = document.activeElement instanceof HTMLInputElement && rot.contains(document.activeElement);
+    // Behold rulleposisjonen når vinduet tegnes på nytt (f.eks. når en rad velges).
+    const rull = rot.querySelector<HTMLElement>('.sv-rull')?.scrollTop ?? 0;
     rot.innerHTML = `
       <header class="sv-tittellinje" data-tauri-drag-region>
         <span class="sv-tittel" data-tauri-drag-region><span class="sv-merke">SKJOLD</span> ${SLAG_NAVN[st.slag]}</span>
@@ -237,7 +243,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
           </div>
           <button class="sv-skinneknapp${aktiv('hjem')}" data-side="hjem">${IKON.hjem}<span>Hjem</span></button>
           <button class="sv-skinneknapp${aktiv('ny')}" data-side="ny">${IKON.ny}<span>Ny</span></button>
-          <button class="sv-skinneknapp${aktiv('nylig')}" data-side="nylig">${IKON.nylig}<span>Nylig</span></button>
+          <button class="sv-skinneknapp${aktiv('nylig')}" data-side="nylig">${IKON.nylig}<span>Nylige</span></button>
           <button class="sv-skinneknapp${aktiv('delt')}" data-side="delt">${IKON.delt}<span>Delt</span></button>
           ${kilde.åpneFraMaskin ? `<button class="sv-skinneknapp" data-handling="åpne">${IKON.åpne}<span>Åpne</span></button>` : ''}
         </nav>
@@ -245,10 +251,14 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
           <div class="sv-rull">${hoved()}</div>
           <footer class="sv-bunn">
             ${kilde.avbryt ? '<button class="sv-knapp" data-handling="avbryt">Avbryt</button>' : ''}
-            <button class="sv-knapp hoved" data-handling="opprett"${!st.valgt || st.oppretter ? ' disabled' : ''}>${st.oppretter ? 'Oppretter …' : 'Opprett'}</button>
+            ${valgtFil()
+              ? '<button class="sv-knapp hoved" data-handling="apne-valgt">Åpne</button>'
+              : `<button class="sv-knapp hoved" data-handling="opprett"${!st.valgt || st.oppretter ? ' disabled' : ''}>${st.oppretter ? 'Oppretter …' : 'Opprett'}</button>`}
           </footer>
         </main>
       </div>`;
+    const r = rot.querySelector<HTMLElement>('.sv-rull');
+    if (r && rull) r.scrollTop = rull;
     if (fokus) {
       const i = rot.querySelector<HTMLInputElement>('.sv-søk input');
       i?.focus();
@@ -258,6 +268,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
 
   const finnFil = (id: string, liste: string | undefined) =>
     (st.lister[(liste as Fane) || st.fane] ?? []).find((f) => f.id === id) ?? Object.values(st.lister).flat().find((f) => f?.id === id);
+  const valgtFil = () => (st.valgtFil ? finnFil(st.valgtFil, undefined) ?? null : null);
 
   const opprett = async () => {
     if (!st.valgt || st.oppretter) return;
@@ -277,6 +288,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
     const d = el.dataset;
     if (d.side) {
       st.side = d.side as Side;
+      st.valgtFil = null;
       if (st.side === 'nylig') st.fane = 'nylige';
       if (st.side === 'delt') st.fane = 'delt';
     } else if (d.lukk) st.lukket[d.lukk as 'maler' | 'anbefalt'] = !st.lukket[d.lukk as 'maler' | 'anbefalt'];
@@ -289,8 +301,9 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
     } else if (d.mal) {
       const m = st.maler.find((x) => x.id === d.mal);
       if (m && st.valgt?.id === m.id && ev.detail >= 2) return void opprett();
-      if (m) { st.valgt = m; st.slag = m.slag; }
+      if (m) { st.valgt = m; st.slag = m.slag; st.valgtFil = null; }
     } else if (d.handling === 'opprett') return void opprett();
+    else if (d.handling === 'apne-valgt') { const f = valgtFil(); if (f) kilde.åpne(f); return; }
     else if (d.handling === 'avbryt') return kilde.avbryt?.();
     else if (d.handling === 'åpne') return kilde.åpneFraMaskin?.();
     else if (d.del) { const f = finnFil(d.del, undefined); if (f) kilde.del?.(f); return; }
@@ -300,13 +313,23 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
       if (!f) return;
       f.stjerne = !f.stjerne;
       void Promise.resolve(kilde.stjerne?.(f, f.stjerne)).then(() => { st.lister.favoritter = null; if (st.fane === 'favoritter') hent('favoritter'); });
-    } else if (d.apne) { const f = finnFil(d.apne, d.liste); if (f) kilde.åpne(f); return; }
+    } else if (d.apne) {
+      // Klikk velger raden (gull), dobbeltklikk åpner. På pekeskjerm åpner ett trykk.
+      const f = finnFil(d.apne, d.liste);
+      if (!f) return;
+      if (trykkskjerm || ev.detail >= 2) return kilde.åpne(f);
+      st.valgtFil = f.id;
+      tegn();
+      rot.querySelector<HTMLElement>('tr.valgt')?.focus({ preventScroll: true });
+      return;
+    }
     else return;
     tegn();
   };
   const tast = (ev: KeyboardEvent) => {
     const t = ev.target as HTMLElement;
     if (ev.key === 'Enter' && t.matches('tr[data-apne]')) { const f = finnFil(t.dataset.apne!, t.dataset.liste); if (f) kilde.åpne(f); }
+    if (ev.key === 'Escape' && st.valgtFil) { st.valgtFil = null; tegn(); return; }
     if (ev.key === 'Escape' && kilde.avbryt) kilde.avbryt();
   };
   const skriv = (ev: Event) => {

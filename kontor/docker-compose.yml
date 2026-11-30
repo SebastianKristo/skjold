@@ -22,6 +22,7 @@
 #   KONTOR_HJEMMEMODUS  true (standard): ingen velkomst- og tilbakemeldingsvinduer, høyst 20 tilkoblinger og
 #                       10 dokumenter åpne samtidig. false: ingen grense, men motorens vinduer kommer.
 #   KONTOR_NETT         IPv4 hvis motoren ikke starter («Failed to listen»), ellers all (standard)
+#   KONTOR_SPRAK        språkene for stavekontroll (standard «nb_NO nn_NO en_US en_GB sv_SE da_DK de_DE»)
 
 services:
   kontor:
