@@ -112,6 +112,10 @@ export class DbSource implements ImmichSource {
       auUser: s.col(albumUsers, 'usersId', 'userId'),
       person: s.table('person'),
       faces: s.table('asset_face', 'asset_faces'),
+      // Nyere Immich (2.x): personene har ikke egen id, men (ownerId, personGroupId), og ansiktene peker på personGroupId.
+      personId: s.col(s.table('person'), 'id', 'personGroupId') ?? 'id',
+      facePerson: s.col(s.table('asset_face', 'asset_faces'), 'personId', 'personGroupId') ?? 'personId',
+      personByOwner: !s.col(s.table('person'), 'id') && !!s.col(s.table('person'), 'personGroupId'),
       tags: s.table('tag', 'tags'),
       tagAssets: s.table('tag_asset', 'tags_assets'),
       partners: s.table('partner', 'partners'),
@@ -284,13 +288,17 @@ class DbUserSource implements UserSource {
     if (!faces) return [];
     const deleted = s.col(faces, 'deletedAt');
     const visible = s.col(faces, 'isVisible');
-    const person = this.t.person;
+    const { person, personId, facePerson, personByOwner } = this.t;
+    // personGroupId deles mellom brukere i nyere Immich; navnet hentes fra personen til brukeren som importeres.
+    const join = person
+      ? `LEFT JOIN ${q(person)} p ON p.${q(personId)} = f.${q(facePerson)}${personByOwner ? ` AND p."ownerId" = $2::uuid` : ''}`
+      : '';
     const rows = await this.sql.query<Record<string, any>>(
       `SELECT f.id::text AS id, f."boundingBoxX1", f."boundingBoxY1", f."boundingBoxX2", f."boundingBoxY2", f."imageWidth", f."imageHeight",
-              f."personId"::text AS person_id, ${person ? 'p.name' : 'NULL'} AS person_name
-         FROM ${q(faces)} f ${person ? `LEFT JOIN ${q(person)} p ON p.id = f."personId"` : ''}
+              f.${q(facePerson)}::text AS person_id, ${person ? 'p.name' : 'NULL'} AS person_name
+         FROM ${q(faces)} f ${join}
         WHERE f."assetId"::text = $1 ${deleted ? `AND f.${q(deleted)} IS NULL` : ''} ${visible ? `AND f.${q(visible)}` : ''}`,
-      [assetId],
+      personByOwner && person ? [assetId, this.userId] : [assetId],
     );
     return rows.map((r) => ({
       id: r.id, boundingBoxX1: Number(r.boundingBoxX1), boundingBoxY1: Number(r.boundingBoxY1), boundingBoxX2: Number(r.boundingBoxX2),
@@ -300,11 +308,11 @@ class DbUserSource implements UserSource {
   }
 
   async people(): Promise<ImmichPerson[]> {
-    const { s, person } = this.t;
+    const { s, person, personId } = this.t;
     if (!person) return [];
     const rows = await this.sql.query<Record<string, any>>(
-      `SELECT p.id::text AS id, p.name, ${s.expr('p', person, 'NULL', 'birthDate')} AS "birthDate", ${s.expr('p', person, 'false', 'isHidden')} AS "isHidden"
-         FROM ${q(person)} p WHERE p."ownerId" = $1::uuid ORDER BY p.id`,
+      `SELECT p.${q(personId)}::text AS id, p.name, ${s.expr('p', person, 'NULL', 'birthDate')} AS "birthDate", ${s.expr('p', person, 'false', 'isHidden')} AS "isHidden"
+         FROM ${q(person)} p WHERE p."ownerId" = $1::uuid ORDER BY p.${q(personId)}`,
       [this.userId],
     );
     return rows.map((r) => ({ id: r.id, name: r.name, birthDate: dateOnly(r.birthDate), isHidden: Boolean(r.isHidden) }));
