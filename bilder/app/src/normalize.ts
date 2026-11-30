@@ -1,4 +1,5 @@
 import type {
+  Kandidat,
   Album, AlbumDetail, Asset, AssetDetail, Box, CloudPair, Explore, Face, ImmichProgress, JobQueue, Library, Marker,
   Memory, Person, Place, SharedLink, Thing, User,
 } from './types';
@@ -168,6 +169,31 @@ export function person(r: Raw): Person {
     count: num(pick(r, 'count', 'asset_count', 'face_count')) ?? 0,
     birthDate: str(pick(r, 'birth_date')),
     isHidden: Boolean(pick(r, 'is_hidden')),
+    skjold: pick(r, 'skjold_linked') ? {
+      sub: str(pick(r, 'skjold_sub')),
+      userId: str(pick(r, 'linked_user_id')),
+      name: str(pick(r, 'skjold_name')),
+      email: str(pick(r, 'skjold_email')),
+      picture: str(pick(r, 'skjold_picture')),
+    } : null,
+    isMe: Boolean(pick(r, 'is_me')),
+    sharePhotos: Boolean(pick(r, 'share_photos')),
+    useAvatar: Boolean(pick(r, 'use_avatar')),
+  };
+}
+
+export function kandidat(r: Raw): Kandidat {
+  const p = pick(r, 'person');
+  return {
+    sub: str(pick(r, 'sub')),
+    userId: str(pick(r, 'user_id')),
+    name: String(pick(r, 'name') ?? ''),
+    email: String(pick(r, 'email') ?? ''),
+    picture: str(pick(r, 'picture')),
+    hasUser: Boolean(pick(r, 'has_user')),
+    source: pick(r, 'source') === 'cloud' ? 'cloud' : 'server',
+    isMe: Boolean(pick(r, 'is_me')),
+    person: p ? { id: String(pick(p, 'id')), name: str(pick(p, 'name')) } : null,
   };
 }
 

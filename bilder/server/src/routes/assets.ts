@@ -91,7 +91,8 @@ export function assetRoutes(f: FastifyInstance, app: App) {
       sql.query('SELECT id, label, label_en, score, x1, y1, x2, y2 FROM objects WHERE asset_id = $1 ORDER BY score DESC', [id]),
       sql.query('SELECT t.id, t.name, at.source FROM asset_tags at JOIN tags t ON t.id = at.tag_id WHERE at.asset_id = $1 ORDER BY t.name', [id]),
       sql.query(
-        `SELECT al.id, al.name FROM album_assets aa JOIN albums al ON al.id = aa.album_id
+        `SELECT al.id, CASE WHEN al.person_id IS NOT NULL AND al.owner_id <> $2 THEN 'Bilder av deg' ELSE al.name END AS name
+           FROM album_assets aa JOIN albums al ON al.id = aa.album_id
           LEFT JOIN album_members m ON m.album_id = al.id AND m.user_id = $2
           WHERE aa.asset_id = $1 AND (al.owner_id = $2 OR m.user_id IS NOT NULL) ORDER BY al.name`,
         [id, u.id],

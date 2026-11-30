@@ -6,6 +6,7 @@ import { api } from '../../../../src/api';
 import { confirm, prompt } from '../../../../src/components/Dialog';
 import { bucketsFrom, PhotoGrid } from '../../../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar } from '../../../../src/components/SelectionBar';
+import { SkjoldKoblingArk, SkjoldKoblingKort } from '../../../../src/components/SkjoldKobling';
 import { PersonCircle } from '../../../../src/components/Tiles';
 import { Button, Empty, Header, IconButton, Loading, T } from '../../../../src/components/ui';
 import { plural } from '../../../../src/format';
@@ -20,6 +21,7 @@ export default function PersonScreen() {
   const assets = useQuery(() => api.personAssets(id), [id]);
   const buckets = useMemo(() => bucketsFrom(assets.data ?? []), [assets.data]);
   const [merging, setMerging] = useState(false);
+  const [linking, setLinking] = useState(false);
   const lookup = (x: string) => assets.data?.find((a) => a.id === x);
   const name = p.data?.name;
 
@@ -35,7 +37,7 @@ export default function PersonScreen() {
 
   const top = (
     <View>
-      <Header back title={name || 'Uten navn'} kicker={assets.data ? plural(assets.data.length, 'bilde', 'bilder') : undefined}
+      <Header back title={p.data?.isMe ? `${name || 'Uten navn'} (deg)` : name || 'Uten navn'} kicker={assets.data ? plural(assets.data.length, 'bilde', 'bilder') : undefined}
         right={
           <>
             <IconButton icon="merge" label="Slå sammen" onPress={() => setMerging(true)} />
@@ -44,12 +46,20 @@ export default function PersonScreen() {
         }
       />
       <View style={s.hero}>
-        <FaceAvatar personId={id} size={92} />
+        <FaceAvatar personId={id} size={92} skjoldCover={p.data?.useAvatar} />
         <View style={{ flex: 1, gap: 8 }}>
           {!name ? <T size={14} color={colors.dim}>Gi personen et navn, så kan du søke etter den.</T> : null}
-          <Button title={name ? 'Endre navn' : 'Gi navn'} icon="edit" small variant={name ? 'secondary' : 'primary'} onPress={rename} style={{ alignSelf: 'flex-start' }} />
+          <View style={s.actions}>
+            <Button title={name ? 'Endre navn' : 'Gi navn'} icon="edit" small variant={name ? 'secondary' : 'primary'} onPress={rename} />
+            {p.data && !p.data.skjold ? (
+              <Button title="Koble til Skjold-bruker" icon="link" small variant="secondary" onPress={() => setLinking(true)} />
+            ) : p.data?.skjold ? (
+              <Button title="Bytt konto" icon="link" small variant="ghost" onPress={() => setLinking(true)} />
+            ) : null}
+          </View>
         </View>
       </View>
+      {p.data?.skjold ? <SkjoldKoblingKort person={p.data} /> : null}
     </View>
   );
 
@@ -60,6 +70,7 @@ export default function PersonScreen() {
         <PhotoGrid buckets={buckets} groupByDay={false} scroller={buckets.length > 3} emptyView={<Empty icon="person" title="Ingen bilder" />} />
       )}
       <SelectionBar actions={defaultActions(lookup)} />
+      {linking && p.data ? <SkjoldKoblingArk person={p.data} onClose={() => setLinking(false)} /> : null}
       {merging ? <MergeDialog id={id} name={name} onClose={() => setMerging(false)} /> : null}
     </View>
   );
@@ -103,6 +114,7 @@ function MergeDialog({ id, name, onClose }: { id: string; name?: string | null; 
 }
 
 const s = StyleSheet.create({
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16, paddingBottom: 8 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 20 },
   box: { width: '100%', maxWidth: 560, backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 20, zIndex: 2 },

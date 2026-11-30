@@ -119,6 +119,37 @@ export interface Person {
   count: number;
   birthDate?: string | null;
   isHidden?: boolean;
+  /** Skjold-kontoen personen er koblet til (bare eieren av biblioteket ser den). */
+  skjold?: PersonSkjold | null;
+  /** Personen er deg (koblet til din egen konto). */
+  isMe?: boolean;
+  /** «Del bildene av <navn> med <navn>» er slått på. */
+  sharePhotos?: boolean;
+  /** Skjold-profilbildet brukes som omslag. */
+  useAvatar?: boolean;
+}
+
+export interface PersonSkjold {
+  sub?: string | null;
+  userId?: string | null;
+  name?: string | null;
+  email?: string | null;
+  picture?: string | null;
+}
+
+/** En Skjold-konto som kan kobles til en person (GET /api/people/:id/kandidater). */
+export interface Kandidat {
+  sub?: string | null;
+  userId?: string | null;
+  name: string;
+  email: string;
+  picture?: string | null;
+  /** Kontoen har en bruker på denne serveren (kan få delte bilder). */
+  hasUser: boolean;
+  source: 'cloud' | 'server';
+  isMe: boolean;
+  /** Personen kontoen allerede er koblet til. */
+  person?: { id: string; name?: string | null } | null;
 }
 
 export interface Place {
