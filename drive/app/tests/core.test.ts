@@ -136,3 +136,13 @@ describe('normalisering', () => {
     expect(N.me({ ring: true, quota_bytes: null }).ring).toBe(true);
   });
 });
+
+import { base64url } from '../src/core/pkce';
+describe('PKCE', () => {
+  it('base64url er lik Node sin', () => {
+    for (const n of [0, 1, 2, 3, 31, 32, 33]) {
+      const b = new Uint8Array(Array.from({ length: n }, (_, i) => (i * 37 + 11) & 255));
+      expect(base64url(b)).toBe(Buffer.from(b).toString('base64url'));
+    }
+  });
+});
