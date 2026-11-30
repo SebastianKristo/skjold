@@ -177,3 +177,15 @@ test('segments: an empty or broken Jellyfin intro does not hide Skjold\'s detect
   // Skjold's own broken rows are dropped too
   assert.deepEqual(mergeSegments([], [{ id: 'f', type: 'intro', start: 10, end: 10.5 }]), []);
 });
+
+test('person: jobs in Norwegian and links from provider ids and TMDB', async () => {
+  const { personJobs, personLinks } = await import('../src/engine/jellyfin/personInfo.js');
+  assert.deepEqual(personJobs(['Actor', 'Producer', 'Actor']), ['Skuespiller', 'Produsent']);
+  assert.deepEqual(personJobs(['Director', 'Writer'], 'Directing'), ['Regissør', 'Manusforfatter']);
+  assert.deepEqual(personJobs(['GuestStar'], 'Acting'), ['Skuespiller']);
+  const links = personLinks({ Imdb: 'nm1234567', Tmdb: '42' }, { id: '42', instagram_id: '@mike', twitter_id: 'mikec', facebook_id: null, tiktok_id: '' }, 'https://mike.eksempel.no');
+  assert.deepEqual(links.map((l) => l.kind), ['imdb', 'tmdb', 'instagram', 'x', 'web']);
+  assert.equal(links[2]!.url, 'https://www.instagram.com/mike/');
+  assert.deepEqual(personLinks({ Imdb: 'nm1' }, null).map((l) => l.url), ['https://www.imdb.com/name/nm1/']);
+  assert.deepEqual(personLinks(null, null, 'javascript:alert(1)'), []);
+});

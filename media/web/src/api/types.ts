@@ -346,7 +346,13 @@ export interface Person {
   knownFor: string | null;
 }
 
+export type PersonLinkKind = 'imdb' | 'tmdb' | 'instagram' | 'x' | 'facebook' | 'tiktok' | 'youtube' | 'web';
+
 export interface PersonDetail extends Person {
+  /** Yrker på norsk («Skuespiller», «Produsent» …) – nyere servere */
+  jobs?: string[];
+  alsoKnownAs?: string[];
+  links?: { kind: PersonLinkKind; url: string }[];
   biography: string | null;
   birthday: string | null;
   deathday: string | null;

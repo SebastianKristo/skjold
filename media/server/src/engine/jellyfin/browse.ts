@@ -18,6 +18,7 @@ import {
 } from './items.js';
 import './store.js';
 import { letterIndex } from '../../util/letters.js';
+import { personJobs, personLinks, refreshPersonLater, tmdbPerson } from './personInfo.js';
 import { cached } from '../../libraryRows.js';
 import { jellyfinRows } from './libraryRows.js';
 
@@ -493,17 +494,30 @@ export function registerBrowse() {
       sortOrder: 'Descending',
       limit: 300,
     });
+    const tmdbId = person.ProviderIds?.Tmdb ? Number(person.ProviderIds.Tmdb) : null;
+    const t = await tmdbPerson(tmdbId);
+    if (!t && !person.Overview && !person.PremiereDate) refreshPersonLater(person.Id);
+    const types = r.Items.flatMap((d) => (d.People ?? []).filter((x: Dto) => x.Id === person.Id).map((x: Dto) => String(x.Type ?? '')));
+    const jobs = personJobs(types, t?.knownForDepartment);
     return {
       id: person.Id,
       name: person.Name,
       profileUrl: person.ImageTags?.Primary ? `/api/images/people/${person.Id}` : null,
-      knownFor: null,
-      biography: person.Overview ?? null,
-      birthday: person.PremiereDate ? String(person.PremiereDate).slice(0, 10) : null,
-      deathday: person.EndDate ? String(person.EndDate).slice(0, 10) : null,
-      placeOfBirth: person.ProductionLocations?.[0] ?? null,
-      tmdbId: person.ProviderIds?.Tmdb ? Number(person.ProviderIds.Tmdb) : null,
-      items: r.Items.map((d) => ({ ...summary(d), role: (d.People ?? []).find((x: Dto) => x.Id === person.Id)?.Role || '' })),
+      knownFor: t?.knownForDepartment ?? null,
+      jobs,
+      biography: person.Overview || t?.biography || null,
+      birthday: (person.PremiereDate ? String(person.PremiereDate).slice(0, 10) : null) ?? t?.birthday ?? null,
+      deathday: (person.EndDate ? String(person.EndDate).slice(0, 10) : null) ?? t?.deathday ?? null,
+      placeOfBirth: person.ProductionLocations?.[0] ?? t?.placeOfBirth ?? null,
+      alsoKnownAs: t?.alsoKnownAs ?? [],
+      links: personLinks(person.ProviderIds, t?.external, t?.homepage),
+      tmdbId,
+      items: r.Items.map((d) => {
+        const roles = (d.People ?? []).filter((x: Dto) => x.Id === person.Id);
+        const acting = roles.find((x: Dto) => /actor|gueststar/i.test(String(x.Type ?? '')));
+        const crew = roles.map((x: Dto) => personJobs([String(x.Type ?? '')])[0]).filter(Boolean);
+        return { ...summary(d), role: acting?.Role || crew[0] || '' };
+      }),
     };
   });
 
