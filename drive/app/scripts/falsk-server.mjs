@@ -110,7 +110,8 @@ function writeFile(ownerId, p, data, mtime = Date.now(), opts = {}) {
 
 const sharesFor = (n) => shares.filter((s) => s.file_id === n.id);
 function entryJson(n, viewer) {
-  const e = { id: n.path === '/' ? 'root' : n.id, name: n.name, path: n.path, type: n.type, size: n.type === 'folder' ? folderSize(n) : n.size, mime: n.mime, mtime: n.mtime, etag: n.etag, starred: n.starred, shared: sharesFor(n).length > 0, has_thumb: Boolean(n.has_thumb) };
+  const e = { id: n.path === '/' ? 'root' : n.id, name: n.name, path: n.path, type: n.type, size: n.type === 'folder' ? folderSize(n) : n.size, mime: n.mime, mtime: n.mtime, etag: n.etag, starred: n.starred, shared: sharesFor(n).length > 0, has_thumb: Boolean(n.has_thumb),
+    color: n.type === 'folder' ? (n.color ?? null) : null, labels: n.labels ?? [], link_shared: sharesFor(n).some((s) => s.kind === 'link'), created_at: n.created_at };
   if (n.trashed_at) e.trashed_at = n.trashed_at;
   if (viewer && viewer.id !== n.owner_id) {
     const o = users.find((u) => u.id === n.owner_id);
@@ -443,6 +444,64 @@ async function handle(req, res) {
       });
       return send(res, 200, { folder: entryJson(n, user), entries: list });
     }
+
+    // ---------- v1.2 (forenklet): Hjem, festede, etiketter, prosjekter, PATCH, aktivitet ----------
+    const kindOfNode = (n) => n.type === 'folder' ? 'folder' : n.mime === 'application/pdf' ? 'pdf' : /^(image|video|audio)\//.test(n.mime) ? n.mime.split('/')[0] : /^text\/|word|document|sheet|presentation/.test(n.mime) ? 'document' : /zip|tar|compressed/.test(n.mime) ? 'archive' : 'other';
+    const mineAlive = () => [...files.values()].filter((n) => n.owner_id === user.id && !n.trashed_at && n.path !== '/');
+    user.pins ??= [];
+    if (p === '/api/files' && M === 'PATCH') {
+      const b = await json(req);
+      const n = bodyNode(user, b, 'path');
+      if (!n) return fail(res, 404, 'Fant ikke filen.');
+      if ('color' in b) { if (n.type !== 'folder') return fail(res, 400, 'Bare mapper kan ha farge.'); n.color = b.color ?? null; }
+      if (Array.isArray(b.labels)) n.labels = ['rod', 'gronn', 'bla', 'gra', 'gul'].filter((k) => b.labels.includes(k));
+      if (typeof b.starred === 'boolean') n.starred = b.starred;
+      return send(res, 200, entryJson(n, user));
+    }
+    if (p === '/api/pins' && M === 'GET') return send(res, 200, { entries: user.pins.map((id) => files.get(id)).filter((n) => n && !n.trashed_at).map((n) => entryJson(n, user)) });
+    if (p === '/api/pins' && M === 'POST') { const b = await json(req); if (!user.pins.includes(b.id)) user.pins.unshift(b.id); return send(res, 200, { entries: user.pins.map((id) => files.get(id)).filter(Boolean).map((n) => entryJson(n, user)) }); }
+    if ((m = /^\/api\/pins\/([^/]+)$/.exec(p)) && M === 'DELETE') { user.pins = user.pins.filter((x) => x !== m[1]); return send(res, 200, { entries: user.pins.map((id) => files.get(id)).filter(Boolean).map((n) => entryJson(n, user)) }); }
+    if (p === '/api/labels') {
+      const all = mineAlive();
+      return send(res, 200, { labels: [['rod', 'Rød', '#e0705a'], ['gronn', 'Grønn', '#5fb3a1'], ['bla', 'Blå', '#7a8cff'], ['gra', 'Grå', '#8b8b86'], ['gul', 'Gul', '#f0c46a']].map(([key, name, color]) => ({ key, name, color, count: all.filter((n) => n.labels?.includes(key)).length })) });
+    }
+    if (p === '/api/activity') return send(res, 200, { items: [], next_before: null });
+    if (p === '/api/home') {
+      const all = mineAlive();
+      const by = {};
+      for (const n of all) if (n.type === 'file') { const k = kindOfNode(n); by[k] ??= { count: 0, bytes: 0 }; by[k].count += 1; by[k].bytes += n.size; }
+      const used = all.filter((n) => n.type === 'file').reduce((t, n) => t + n.size, 0);
+      const folders = all.filter((n) => n.type === 'folder').sort((a, b) => b.updated_at - a.updated_at).slice(0, 8)
+        .map((n) => ({ ...entryJson(n, user), last_activity: n.updated_at, item_count: children(user.id, n.path).length }));
+      const recent = all.filter((n) => n.type === 'file').sort((a, b) => b.updated_at - a.updated_at).slice(0, 24).map((n) => ({ ...entryJson(n, user), reason: 'uploaded', reason_at: n.updated_at }));
+      return send(res, 200, { folders, files: recent, pins: user.pins.map((id) => files.get(id)).filter((n) => n && !n.trashed_at).map((n) => entryJson(n, user)), storage: { used_bytes: used, quota_bytes: user.quota_bytes, free_bytes: user.quota_bytes ? Math.max(0, user.quota_bytes - used) : 100e9, by_type: by } });
+    }
+    const projectJson = (pr) => {
+      const list = pr.ids.map((id) => files.get(id)).filter((n) => n && !n.trashed_at);
+      return { id: pr.id, name: pr.name, description: pr.description ?? '', color: pr.color ?? null, created_at: pr.created_at, updated_at: pr.updated_at, file_count: list.length, size: list.reduce((t, n) => t + (n.size || 0), 0), preview: list.slice(0, 4).map((n) => entryJson(n, user)) };
+    };
+    globalThis.projects ??= [];
+    const projects = globalThis.projects;
+    if (p === '/api/projects' && M === 'GET') return send(res, 200, { projects: projects.filter((x) => x.owner_id === user.id).sort((a, b) => b.updated_at - a.updated_at).map(projectJson) });
+    if (p === '/api/projects' && M === 'POST') {
+      const b = await json(req);
+      if (!b.name) return fail(res, 400, 'Prosjektet må ha et navn.');
+      const pr = { id: randomUUID(), owner_id: user.id, name: b.name, description: b.description ?? '', color: b.color ?? null, ids: b.ids ?? [], created_at: Date.now(), updated_at: Date.now() };
+      projects.push(pr);
+      return send(res, 201, projectJson(pr));
+    }
+    if ((m = /^\/api\/projects\/([^/]+)(\/files)?$/.exec(p))) {
+      const pr = projects.find((x) => x.id === m[1] && x.owner_id === user.id);
+      if (!pr) return fail(res, 404, 'Fant ikke prosjektet.');
+      if (!m[2] && M === 'GET') return send(res, 200, { ...projectJson(pr), entries: pr.ids.map((id) => files.get(id)).filter((n) => n && !n.trashed_at).map((n) => entryJson(n, user)) });
+      if (!m[2] && M === 'PATCH') { const b = await json(req); Object.assign(pr, Object.fromEntries(['name', 'description', 'color'].filter((k) => k in b).map((k) => [k, b[k]])), { updated_at: Date.now() }); return send(res, 200, projectJson(pr)); }
+      if (!m[2] && M === 'DELETE') { projects.splice(projects.indexOf(pr), 1); return send(res, 200, { ok: true }); }
+      if (m[2] && M === 'GET') return send(res, 200, { entries: pr.ids.map((id) => files.get(id)).filter(Boolean).map((n) => entryJson(n, user)) });
+      const b = await json(req);
+      const ids = b.ids ?? (q.get('ids') ?? '').split(',').filter(Boolean);
+      if (M === 'POST') { pr.ids = [...new Set([...pr.ids, ...ids])]; pr.updated_at = Date.now(); return send(res, 200, { ...projectJson(pr), added: ids.length }); }
+      if (M === 'DELETE') { pr.ids = pr.ids.filter((x) => !ids.includes(x)); pr.updated_at = Date.now(); return send(res, 200, { ...projectJson(pr), removed: ids.length }); }
+    }
     if (p === '/api/files' && M === 'DELETE') {
       const list = q.get('ids') ? q.get('ids').split(',').map((id) => target(user, new URLSearchParams({ id }))) : [target(user, q)];
       if (list.some((n) => !n || n.path === '/')) return fail(res, 404, 'Fant ikke filen.');
@@ -452,7 +511,7 @@ async function handle(req, res) {
     if (p === '/api/files/info') {
       const n = target(user, q);
       if (!n) return fail(res, 404, 'Fant ikke filen.');
-      return send(res, 200, { ...entryJson(n, user), versions: n.versions.length, shares: sharesFor(n).map(shareJson) });
+      return send(res, 200, { ...entryJson(n, user), versions: n.versions.length, shares: sharesFor(n).map(shareJson), pinned: (user.pins ?? []).includes(n.id), projects: (globalThis.projects ?? []).filter((x) => x.owner_id === user.id && x.ids.includes(n.id)).map((x) => ({ id: x.id, name: x.name, color: x.color })) });
     }
     if (p === '/api/files/download') {
       const n = target(user, q);
@@ -556,8 +615,8 @@ async function handle(req, res) {
     }
     if (p === '/api/starred') return send(res, 200, { entries: [...files.values()].filter((n) => n.owner_id === user.id && !n.trashed_at && n.starred).map((n) => entryJson(n, user)) });
     if (p === '/api/shared-with-me') {
-      const list = shares.filter((s) => s.kind === 'user' && s.user_id === user.id).map((s) => files.get(s.file_id)).filter((n) => n && !n.trashed_at);
-      return send(res, 200, { entries: list.map((n) => entryJson(n, user)) });
+      const list = shares.filter((s) => s.kind === 'user' && s.user_id === user.id).map((s) => [s, files.get(s.file_id)]).filter(([, n]) => n && !n.trashed_at);
+      return send(res, 200, { entries: list.map(([s, n]) => ({ ...entryJson(n, user), role: s.role, shared_at: s.created_at })) });
     }
     if (p === '/api/files/versions') {
       const n = target(user, q);
@@ -646,6 +705,9 @@ async function handle(req, res) {
       }
       shares.push(s);
       return send(res, 201, shareJson(s));
+    }
+    if (p === '/api/shares' && M === 'GET' && !q.get('path') && !q.get('id')) {
+      return send(res, 200, { shares: shares.filter((s) => s.owner_id === user.id).map((s) => { const n = files.get(s.file_id); const o = users.find((u) => u.id === s.user_id); return n && !n.trashed_at ? { ...shareJson(s), path: n.path, name: n.name, type: n.type, user: o ? { id: o.id, name: o.name, username: o.username } : null } : null; }).filter(Boolean) });
     }
     if (p === '/api/shares' && M === 'GET') {
       const n = findByPath(user.id, q.get('path') ?? '/');
