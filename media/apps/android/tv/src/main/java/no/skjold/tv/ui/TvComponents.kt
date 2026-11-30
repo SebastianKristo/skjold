@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Glow
@@ -55,6 +56,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import no.skjold.core.Skjold
 import no.skjold.core.model.BaseItem
 import no.skjold.core.model.ItemType
@@ -86,11 +88,21 @@ fun TvIcon(icon: ImageVector, tint: Color, modifier: Modifier = Modifier.size(24
 
 @Composable
 fun TvImage(model: Any?, contentDescription: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop, placeholder: String? = null) {
-    Box(modifier.background(TvColors.placeholder), contentAlignment = Alignment.Center) {
+    // Diskret lysstreif over plassholderen til bildet er lastet (Coil toner selve bildet inn).
+    var loading by remember(model) { mutableStateOf(model != null) }
+    Box(modifier.background(TvColors.placeholder).shimmer(loading), contentAlignment = Alignment.Center) {
         if (placeholder != null) {
             Text(placeholder, style = MaterialTheme.typography.bodySmall, color = TvColors.secondaryLabel, maxLines = 3, modifier = Modifier.padding(8.dp))
         }
-        if (model != null) AsyncImage(model = model, contentDescription = contentDescription, contentScale = contentScale, modifier = Modifier.fillMaxSize())
+        if (model != null) {
+            AsyncImage(
+                model = model,
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
+                onState = { if (it is AsyncImagePainter.State.Success || it is AsyncImagePainter.State.Error) loading = false },
+            )
+        }
     }
 }
 
@@ -131,11 +143,12 @@ fun TvItemCard(
     var focused by remember { mutableStateOf(false) }
     val width = if (style == TvCardStyle.Poster) 150.dp else 300.dp
     val title = if (item.type == ItemType.EPISODE && style == TvCardStyle.Thumb) item.showTitle ?: item.title else item.title
-    Column(modifier.width(width)) {
+    Column(modifier.zIndex(if (focused) 1f else 0f).width(width)) {
         Surface(
             onClick = onClick,
             onLongClick = onLongClick,
             modifier = Modifier
+                .focusLift(focused)
                 .fillMaxWidth()
                 .aspectRatio(if (style == TvCardStyle.Poster) 2f / 3f else 16f / 9f)
                 .rememberedFocus()
@@ -144,7 +157,7 @@ fun TvItemCard(
                     if (it.isFocused) onFocus?.invoke()
                 },
             shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
             border = cardBorder(),
             glow = cardGlow(),
             colors = ClickableSurfaceDefaults.colors(containerColor = TvColors.placeholder, focusedContainerColor = TvColors.placeholder),
@@ -201,16 +214,18 @@ fun <T : BaseItem> TvShelf(
     caption: ((T) -> String?)? = null,
 ) {
     if (items.isEmpty()) return
+    val firstAppearance = rememberFirstAppearance()
     Column(Modifier.padding(top = 20.dp)) {
         Text(title, style = MaterialTheme.typography.titleLarge, color = TvColors.label, modifier = Modifier.padding(start = TvGutter, bottom = 12.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = TvGutter, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            items(items) { item ->
+            itemsIndexed(items) { index, item ->
                 TvItemCard(
                     item,
                     onClick = { onClick(item) },
+                    modifier = Modifier.staggeredEntrance(index, firstAppearance),
                     style = style,
                     caption = if (caption != null) caption(item) else item.tvCaption(style),
                     onFocus = onFocus?.let { { it(item) } },

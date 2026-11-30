@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -94,6 +95,7 @@ import no.skjold.app.ui.components.SectionHeader
 import no.skjold.app.ui.components.Shelf
 import no.skjold.app.ui.components.SkjoldImage
 import no.skjold.app.ui.components.fadeToBackground
+import no.skjold.app.ui.Motion
 import no.skjold.app.ui.theme.Skj
 import no.skjold.app.cast.CastButton
 import no.skjold.core.Skjold
@@ -341,11 +343,12 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
             if (detail.type == ItemType.SHOW || detail.type == ItemType.SEASON) {
                 if (state.episodesLoading) {
                     item("episodes-loading") {
-                        Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.animateItem().fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(color = c.accent)
                         }
                     }
                 }
+                // Sesongbytte: episodene i den gamle sesongen toner ut, den nye listen toner inn.
                 items(state.episodes, key = { "ep-" + it.id }) { ep ->
                     EpisodeRow(
                         ep,
@@ -356,6 +359,10 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
                         },
                         onOpen = { navigator.detail(ep.id) },
                         onTogglePlayed = { vm.toggleEpisodePlayed(ep) },
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(Motion.ENTER, easing = Motion.EaseOut),
+                            fadeOutSpec = tween(Motion.EXIT, easing = Motion.EaseIn),
+                        ),
                     )
                 }
             }
@@ -559,10 +566,11 @@ private fun EpisodeRow(
     onPlay: () -> Unit,
     onOpen: () -> Unit,
     onTogglePlayed: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val c = Skj.colors
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clickable(onClick = onPlay)
             .padding(horizontal = Skj.gutter, vertical = 10.dp),

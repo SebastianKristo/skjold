@@ -14,6 +14,7 @@ import { HomePage } from './pages/HomePage';
 import { FavoritesPage, ForYouPage } from './pages/DiscoverPages';
 import { LibraryPage, LibraryRoute } from './pages/LibraryPage';
 import { PersonPage } from './pages/PersonPage';
+import { CollectionPage, CollectionsPage } from './pages/CollectionsPages';
 import { SearchPage } from './pages/SearchPage';
 import { installSpatialNav } from './utils/spatialNav';
 import { CalendarPage } from './pages/CalendarPage';
@@ -55,6 +56,8 @@ function Gate() {
           <Route path="library/:id" element={<LibraryRoute />} />
           <Route path="discover" element={<ForYouPage />} />
           <Route path="favorites" element={<FavoritesPage />} />
+          <Route path="collections" element={<CollectionsPage />} />
+          <Route path="collections/:id" element={<CollectionPage />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="downloads" element={<DownloadsPage />} />
           <Route path="calendar" element={<CalendarPage />} />
