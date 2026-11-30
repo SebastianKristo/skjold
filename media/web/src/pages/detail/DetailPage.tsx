@@ -465,7 +465,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
               />
               {isShow && item.trailerUrl && (
                 <a href={item.trailerUrl} target="_blank" rel="noreferrer" className="dbtn" title="Trailer" aria-label="Trailer" data-nav>
-                  <Icon name="trailer" size={24} />
+                  <Icon name="trailer" size={21} />
                 </a>
               )}
               <button
@@ -484,7 +484,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
               <ActionButton icon="share" label="Del – kopier lenke" onClick={share} />
               {isMovie && item.trailerUrl && (
                 <a href={item.trailerUrl} target="_blank" rel="noreferrer" className="dbtn" title="Trailer" aria-label="Trailer" data-nav>
-                  <Icon name="trailer" size={24} />
+                  <Icon name="trailer" size={21} />
                 </a>
               )}
               <Menu label="Flere valg" items={menuItems} buttonClassName="dbtn" align="left" trigger={<Icon name="dots" size={26} />} />
@@ -641,7 +641,7 @@ function people2links(list: Credit[]): ReactNode {
 function ActionButton({ icon, label, onClick, on, filled, disabled }: { icon: IconName; label: string; onClick: () => void; on?: boolean; filled?: boolean; disabled?: boolean }) {
   return (
     <button className={`dbtn ${on ? 'is-on' : ''}`} onClick={onClick} disabled={disabled} aria-label={label} title={label} aria-pressed={on === undefined ? undefined : on} data-nav>
-      <Icon name={icon} size={24} filled={filled} />
+      <Icon name={icon} size={21} filled={filled} />
     </button>
   );
 }

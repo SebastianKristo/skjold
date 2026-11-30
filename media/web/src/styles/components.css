@@ -448,7 +448,8 @@ select.input option {
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  transition: opacity 0.35s ease;
+  /* fades in over the placeholder once loaded (≈200 ms, no layout jump) */
+  transition: opacity 0.2s ease-out;
 }
 .img img.is-loaded {
   opacity: 1;

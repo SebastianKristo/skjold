@@ -108,11 +108,11 @@ const GLYPH: Record<string, string> = {
 };
 
 /** Flisen til en Skjold-tjeneste i appvelgeren. Drive bruker selve merket. */
-export function AppTileArt({ id, color }: { id: string; color: string }) {
-  if (id === 'drive') return <img src="/favicon.svg" width={44} height={44} alt="" style={{ borderRadius: 12 }} />;
+export function AppTileArt({ id, color, size = 44 }: { id: string; color: string; size?: number }) {
+  if (id === 'drive') return <img src="/favicon.svg" width={size} height={size} alt="" style={{ borderRadius: 12 }} />;
   const g = nextId();
   return (
-    <svg width="44" height="44" viewBox="0 0 40 40" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
       <defs>
         <linearGradient id={g} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stop-color={color} stop-opacity="0.45" />
@@ -124,5 +124,18 @@ export function AppTileArt({ id, color }: { id: string; color: string }) {
       <rect x="0.5" y="0.5" width="39" height="39" rx="10.5" fill="none" stroke="#fff" stroke-opacity="0.08" />
       <path d={GLYPH[id] ?? GLYPH.cloud} fill="none" stroke={color} stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
+  );
+}
+
+/** Stort kort for en snarvei til Skriv eller Notat: et ark i appens farge med appens flis og tittelen. */
+export function SnarveiArt({ app, color, tittel, utdrag }: { app: string; color: string; tittel: string; utdrag?: string }) {
+  return (
+    <div class="snarvei-kunst" style={{ '--app': color } as Record<string, string>}>
+      <div class="snarvei-ark">
+        <b>{tittel}</b>
+        {utdrag ? <p>{utdrag}</p> : <span class="snarvei-linjer" aria-hidden="true"><i /><i /><i /></span>}
+      </div>
+      <span class="snarvei-flis"><AppTileArt id={app} color={color} size={34} /></span>
+    </div>
   );
 }

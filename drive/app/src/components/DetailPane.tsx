@@ -1,4 +1,5 @@
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { visNavn } from '../core/snarvei';
 import { router } from 'expo-router';
 import { move, remove, rename, sendTo, shareLink, toggleOffline, toggleStar } from '../actions';
 import { api } from '../api';
@@ -39,7 +40,7 @@ export function DetailPane({ entry }: { entry: Entry | null }) {
   return (
     <View style={s.pane}>
       <View style={s.head}>
-        <T weight="semibold" size={16} numberOfLines={2} style={{ flex: 1 }}>{e.name}</T>
+        <T weight="semibold" size={16} numberOfLines={2} style={{ flex: 1 }}>{visNavn(e)}</T>
         <IconButton icon="open" label="Åpne i full skjerm" size={19} onPress={() => router.push({ pathname: '/fil', params: { id: e.id } })} />
         <IconButton icon="close" label="Lukk" size={19} onPress={() => selected.set(null)} />
       </View>

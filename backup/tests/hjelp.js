@@ -19,7 +19,12 @@ async function falskCloud() {
     base, auto: [], puts: [], nede: 2, kodeGodkjent: false, koder: new Map(),
     bruker: { sub: 'eier-1', email: 'eier@eksempel.no', name: 'Eier Eksempel', picture: '/oauth/bilde/eier-1?v=1' },
     medlemmer: [{ sub: 'eier-1', email: 'eier@eksempel.no', name: 'Eier Eksempel', role: 'owner' }],
+    // Auto-kobling: de andre serverne på kontoen, og tokenene Skjold Cloud har laget
+    naboer: [], tokens: [], nøkkel: crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }),
   };
+  const jwk = () => ({ ...S.nøkkel.publicKey.export({ format: 'jwk' }), kid: 'test1', alg: 'ES256', use: 'sig' });
+  const signer = c => { const b = o => Buffer.from(JSON.stringify(o)).toString('base64url'), d = b({ alg: 'ES256', typ: 'JWT', kid: 'test1' }) + '.' + b(c);
+    return d + '.' + crypto.sign('sha256', Buffer.from(d), { key: S.nøkkel.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url') };
   const kobling = () => ({ server_id: 'srv_1', server_secret: 'srv-hemmelighet', oidc: { issuer: base, client_id: 'cli_backup', client_secret: 'cli-hemmelighet' },
     account: { sub: 'eier-1', email: 'eier@eksempel.no', name: 'Eier Eksempel', picture: '/oauth/bilde/eier-1?v=1' },
     remote: { enabled: true, hostname: 'backup.eksempel.no', url: 'https://backup.eksempel.no', tunnel_id: 't1', tunnel_token: 'tunnel-hemmelighet' } });
@@ -40,6 +45,19 @@ async function falskCloud() {
     if (p === '/api/cloud/pair/poll' && req.method === 'POST') return S.kodeGodkjent ? send(res, 200, kobling()) : send(res, 428, { error: 'authorization_pending' });
     if (p === '/api/cloud/servers/srv_1' && req.method === 'PUT') { if (!basicOk(req)) return send(res, 401, {}); S.puts.push(j); return send(res, 200, { ok: true }) }
     if (p === '/api/cloud/servers/srv_1' && req.method === 'DELETE') return send(res, basicOk(req) ? 200 : 401, {});
+    if (p === '/.well-known/jwks.json') return send(res, 200, { keys: [jwk()] });
+    if (p === '/api/cloud/servers/srv_1/naboer') {
+      if (!basicOk(req)) return send(res, 401, {});
+      const k = (u.searchParams.get('kind') || '').split(',').filter(Boolean);
+      return send(res, 200, { servers: S.naboer.filter(x => !k.length || k.includes(x.kind)) });
+    }
+    if (p === '/api/cloud/servers/srv_1/tjenestetoken' && req.method === 'POST') {
+      if (!basicOk(req)) return send(res, 401, {});
+      if (!S.naboer.some(x => x.server_id === j.til)) return send(res, 404, { error: 'unknown_server' });
+      const t = Math.floor(Date.now() / 1000);
+      S.tokens.push(j);
+      return send(res, 200, { token: signer({ iss: base, aud: 'skjold-server:' + j.til, sub: 'skjold-server:srv_1', typ: 'skjold-tjeneste', kind_fra: 'skjold-backup', konto: 'eier-1', scope: j.scope, iat: t, exp: t + 300 }), expires_in: 300, scope: j.scope });
+    }
     if (p === '/api/cloud/servers/srv_1/members') return basicOk(req) ? send(res, 200, S.medlemmer) : send(res, 401, {});
     if (p.startsWith('/oauth/bilde/')) { res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#3b4a6b"/><circle cx="32" cy="25" r="12" fill="#e9d5b5"/><path d="M10 62c3-14 13-20 22-20s19 6 22 20z" fill="#e9d5b5"/></svg>') }
     if (p === '/.well-known/openid-configuration') return send(res, 200, { issuer: base, authorization_endpoint: base + '/oauth/authorize', token_endpoint: base + '/oauth/token', userinfo_endpoint: base + '/oauth/userinfo', jwks_uri: base + '/oauth/jwks' });

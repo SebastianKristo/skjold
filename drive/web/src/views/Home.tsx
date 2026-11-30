@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import qrcode from 'qrcode-generator';
 import { api, ApiError, type Entry, type HomeData, type Info } from '../api';
-import { ago, bytes, CATEGORIES, folderColor, shortDate } from '../format';
+import { ago, bytes, CATEGORIES, folderColor, shortDate, visNavn } from '../format';
 import { useDrive, useSelection } from '../ctx';
 import { Icon } from '../components/icons';
 import { Avatar, toast } from '../components/ui';
@@ -103,7 +103,7 @@ export function Home() {
           <div class="festet-rad">
             {data.pins.map((e) => (
               <button key={e.id} class={`festet${sel.selected.has(e.id) ? ' valgt' : ''}`} onClick={() => d.open(e)} onContextMenu={(ev) => onContext(e, ev)}>
-                <TypeIcon e={e} size={18} /> <span class="navn">{e.name}</span>
+                <TypeIcon e={e} size={18} /> <span class="navn">{visNavn(e)}</span>
               </button>
             ))}
           </div>

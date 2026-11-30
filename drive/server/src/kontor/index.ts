@@ -33,6 +33,19 @@ const START_MS = 2 * 60_000;
 export const filtype = (navn: string) => (navn.lastIndexOf('.') > 0 ? navn.slice(navn.lastIndexOf('.') + 1).toLowerCase() : '');
 export const erKontorFil = (navn: string) => (KONTOR_TYPER as readonly string[]).includes(filtype(navn));
 
+/** Lenken til en delelenke som åpner redigeringen direkte (`?path=` for en fil i en delt mappe). */
+export const kontorDeleLenke = (shareUrl: string, path?: string) =>
+  path && path !== '/' ? `${shareUrl}/kontor?path=${encodeURIComponent(path)}` : `${shareUrl}/kontor`;
+
+/**
+ * Lenken i e-posten fra Skjold Post: for filer Kontor åpner (når Kontor er satt opp) går den rett til redigeringen.
+ * Mottaker med konto: `/kontor/<id>`. Uten konto: delelenken + `/kontor`. Ellers lenken som den er.
+ */
+export async function kontorLenke(app: App, row: FileRow, lenke: string, opts: { bruker: boolean; driveBase: string }): Promise<string> {
+  if (row.type !== 'file' || !erKontorFil(row.name) || !(await kontorOppsett(app.ctx))) return lenke;
+  return opts.bruker ? `${opts.driveBase.replace(/\/+$/, '')}/kontor/${encodeURIComponent(row.id)}` : kontorDeleLenke(lenke);
+}
+
 export class Kontor {
   readonly nøkler: Nøkler;
   /** Engangsnøkler for appen (åpne redigeringen i en nettleser uten Drive-økt). */
@@ -128,6 +141,8 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
       const d = await kontor.oppdagelse.hent(o);
       return { typer: KONTOR_TYPER.filter((t) => d.get(t)?.edit || d.get(t)?.view), feil: null as string | null };
     } catch (e) {
+      // Standardadressen (kontor.<resten>) er bare en gjetning: svarer den ikke, er Kontor ikke satt opp.
+      if (o.kilde === 'standard') return null;
       // Motoren svarer ikke akkurat nå: vis valgene likevel, så får brukeren feilen når filen åpnes.
       return { typer: [...KONTOR_TYPER], feil: e instanceof Error ? e.message : String(e) };
     }
@@ -198,9 +213,7 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
   });
 
   // ---------- delelenker: gjester uten konto ----------
-  // Deling på e-post til folk uten konto lages av Skjold Post (POST /api/cloud/epost/del i Skjold Cloud), ikke her.
-  // TODO(Skjold Post): for filer Kontor åpner, send `<share.url>/kontor` (og `?path=` for en fil i en delt mappe), så
-  // åpnes redigeringen direkte. Rollen på lenken (viewer/commenter/editor) bestemmer hva gjesten kan.
+  // Deling på e-post (Skjold Post) går gjennom POST /api/shares/email (epost.ts), som bruker kontorLenke() under.
   // Er Kontor satt opp? (Delelenke-siden viser «Åpne i Skjold Kontor» bare da.) Lenken må finnes.
   f.get('/api/public/:token/kontor', async (req) => {
     const token = (req.params as { token: string }).token;

@@ -7,6 +7,8 @@ skjold-login.js
 steder.js
 reserve.js
 reserve-leder.js
+tjenester.js
+skjold-tjenestetoken.js
 public/index.html
 public/ambient.html
 public/icon.svg

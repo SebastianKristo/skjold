@@ -86,6 +86,12 @@ Docker-nett (`skjold`).
 | `KONTOR_WOPI_URL` | Drive-adressen | Der motoren når Drive (`http://skjold-drive:8484`). Må stå i `DRIVE_INTERN` hos Kontor |
 | `KONTOR_NOKKEL_MINUTTER` | `240` | Hvor lenge en tilgangsnøkkel varer (5–1440). Etterpå må siden lastes på nytt |
 
+**Standardadressen** (som for Skriv og Notat): har Drive Skjold-adressen `https://drive.<resten>`, prøver Drive
+`https://kontor.<resten>` når ingen adresse er satt. Svarer den ikke, er Kontor skjult. I Kontor-containeren er
+`DRIVE_ADRESSE` tilsvarende `https://drive.<resten>` når `KONTOR_ADRESSE` er `https://kontor.<resten>`, og den
+adressen godtas også som WOPI-vert i tillegg til `DRIVE_INTERN`. Med `kontor.skjold-lab.com` som Skjold-adresse trenger
+du altså ikke fylle inn noe annet enn `KONTOR_ADRESSE`.
+
 Uten adresse er Kontor skjult i Drive (ingen menyvalg). Adressen kan også komme fra Skjold Cloud: når Drive er koblet
 og `GET /api/apps` hos Skjold Cloud har en tjeneste med `id: "kontor"` og `url`, brukes den. (Skjold Cloud har ikke
 den lista ennå; da gjelder innstillingen i Drive.)
@@ -112,12 +118,13 @@ ber om det med `theme=skjold`, og sender lys eller mørk etter Drive sitt valg.
 
 ## Deling med e-post (Skjold Post)
 
-Deling med folk uten konto på e-post bygges av Skjold Post (`POST /api/cloud/epost/del` i Skjold Cloud). Kontor gjør
-ikke e-post selv. Kroken er Drive sine vanlige lenker:
+Kontor gjør ikke e-post selv. Del-dialogen i Drive sender invitasjonen med Skjold Post (`POST /api/shares/email`,
+se `drive/server/src/epost.ts`), med rollen **Kan se**, **Kan kommentere** eller **Kan redigere**. For filer Kontor
+åpner, går lenken i e-posten rett til redigeringen:
 
-- Lag en lenke med `POST /api/shares {id, kind: "link", role: "viewer" | "commenter" | "editor"}`.
-- For filer Kontor kan åpne, er lenken som åpner redigeringen direkte `<share.url>/kontor` (f.eks.
-  `https://drive.eksempel.no/s/<token>/kontor`). For en fil i en delt mappe: `…/s/<token>/kontor?path=/Referat.docx`.
+- Mottaker uten konto: en egen delelenke + `/kontor` (f.eks. `https://drive.eksempel.no/s/<token>/kontor`). For en
+  fil i en delt mappe: `…/s/<token>/kontor?path=/Referat.docx` (`kontorDeleLenke()` i `drive/server/src/kontor/index.ts`).
+- Mottaker med konto på serveren: `https://drive.eksempel.no/kontor/<id>`.
 - `GET /api/public/<token>/kontor` sier om Kontor er satt opp og hvilke filtyper den åpner.
 
 ## Utvikling

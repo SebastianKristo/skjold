@@ -1,4 +1,4 @@
-# Skjold Drive – arkitektur og API-kontrakt (v1, v1.1 og v1.2)
+# Skjold Drive – arkitektur og API-kontrakt (v1, v1.1, v1.2 og v1.3)
 
 Skjold Drive er filtjenesten i Skjold-familien, et selvhostet alternativ til Google Drive: mapper og filer, opplasting,
 forhåndsvisning, deling med lenke og med andre Skjold-brukere, versjoner, papirkurv, søk, nylige og stjernemerkede,
@@ -288,6 +288,151 @@ Klientene (v1.2)
   handlingslinje ved valg, detaljpanel (ⓘ), mappetre i sidestolpen, etiketter, prosjekter, Aktivitet, appvelger.
 - Appen: mappefarger (vises og kan endres) og Aktivitet.
 
+## Snarveier til Skriv og Notat (v1.3)
+
+Som Google Dokumenter i Google Disk: dokumenter fra **Skjold Skriv** og sider fra **Skjold Notat** ligger i Drive, og
+trykker du på dem, åpnes de i riktig app for visning og redigering. Innholdet blir i appen. Drive har bare en liten
+snarveifil. Alt fra v1–v1.2 gjelder, og eldre klienter ser snarveiene som vanlige små filer.
+
+### Snarveifilen
+
+`Rapport.skjold-skriv` eller `Møtenotat.skjold-notat`, UTF-8 JSON (pen, med linjeskift på slutten):
+
+```json
+{
+  "skjold": "snarvei",
+  "v": 1,
+  "app": "skriv",
+  "id": "8f0c…",
+  "url": "https://skriv.eksempel.no/?doc=8f0c…",
+  "tittel": "Rapport",
+  "endret": "2026-11-30T12:00:00.000Z",
+  "utdrag": "Valgfritt: de første ordene i dokumentet"
+}
+```
+
+| Felt | Regel |
+|---|---|
+| `skjold`, `v` | Alltid `"snarvei"` og `1`. Annet gir «ikke en snarvei». |
+| `app` | `skriv` eller `notat`. `app` + `id` er nøkkelen: samme dokument gir samme snarvei. |
+| `id` | Dokument-ID i appen (Skriv: dokument-ID, Notat: side-ID), 1–200 tegn. |
+| `url` | `http(s)` uten brukernavn/passord, høyst 2000 tegn. Skriv: `<server>/?doc=<id>`. Notat: `<server>/#page=<id>`. |
+| `tittel` | Høyst 200 tegn (kontrolltegn fjernes). Tom gir «Uten tittel». Filnavnet er tittelen + endelsen. |
+| `endret` | ISO-tid fra appen. `utdrag` er valgfritt (høyst 500 tegn) og vises på kortet. |
+
+| App | Endelse | MIME | Farge | Standardmappe |
+|---|---|---|---|---|
+| Skriv | `.skjold-skriv` | `application/vnd.skjold.skriv+json` | `#7a8cff` | `/Skjold Skriv` |
+| Notat | `.skjold-notat` | `application/vnd.skjold.notat+json` | `#5fb3a1` | `/Skjold Notat` |
+
+- Filene er vanlige filer: de synkes til Mac/Windows, er med i backup, versjoner, deling, papirkurv og WebDAV.
+  På skrivebordet åpnes de som tekst (et eget filformat i synkprogrammet kan komme senere).
+- Snarveier er `document` i `GET /api/search?type=` og i bruksoversikten. Søk på navn, Nylige, Hjem og Aktivitet
+  behandler dem som dokumenter. Store filer (over 16 kB) eller ugyldig JSON leses aldri som snarvei.
+
+### Adressene til appene (tillatelseslisten)
+
+Drive godtar bare snarveier (og sender bare brukeren videre) til adresser der Skriv og Notat faktisk kjører:
+
+1. **Administrasjon → Skjold Skriv og Skjold Notat** i Drive (lagres i `settings.app_adresser`), ellers
+2. miljøet: `SKJOLD_SKRIV_URL` og `SKJOLD_NOTAT_URL` (flere adresser skilles med komma, f.eks. hjemme og ute).
+
+En adresse er tillatt når protokoll, vert og port er like, og stien er den samme eller under (`https://x.eksempel.no/skriv`
+tillater `/skriv/?doc=1`, ikke `/skrivx`). Skjold Cloud har ennå ingen liste over brukerens tjenester for servere;
+når den kommer (se Fase 2), fylles lista derfra.
+
+- `GET /api/admin/apper` → `{skriv: {adresser, fra: 'innstilling'|'miljo'|'ingen'}, notat: {…}}` (admin).
+- `PUT /api/admin/apper {skriv?, notat?}` (streng med komma eller liste; `null` eller `''` = bruk miljøet). Ugyldig gir 400.
+- `GET /api/apps`: for Skriv og Notat er `url` den første kjente adressen, og `snarvei = {ext, mime, ny}`. `ny: true`
+  betyr at «Ny» kan lage dokumenter der.
+
+### API
+
+- `GET /api/snarvei?id=<fil-id>` → `{skjold, v, app, id, url, tittel, endret, utdrag?, kjent, produkt}`. Teller som at
+  filen er åpnet (Hjem). `kjent: false` = adressen er ikke på tillatelseslisten; klientene spør før de åpner den.
+  422 når filen ikke er en gyldig snarvei.
+- `POST /api/snarvei {app, id, url, tittel?, endret?, utdrag?, mappe?}` → `{ny, snarvei, entry}`. Lager eller oppdaterer:
+  - Finnes en snarvei med samme `app` + `id` (i mappa, også en delt mappe, eller i hele mitt tre), skrives den på nytt
+    der den ligger (ny versjon), og får nytt navn hvis tittelen er endret. Brukeren kan altså flytte den fritt.
+  - Ellers lages den i `mappe` (fil-ID, `root` for Min Drive; krever eier eller redaktør, ellers 404), eller i
+    standardmappa. Tatt navn gir «Rapport (2).skjold-skriv».
+  - 403 når adressen ikke er på tillatelseslisten (også når appen ikke har noen adresse), 400 ved ugyldig innhold.
+- `GET /api/snarvei/ny?app=&id=&url=&tittel=&mappe=&utdrag=&endret=&tilbake=` – det samme fra nettleseren:
+  - Ikke innlogget: 302 til `/?neste=<denne adressen>`. Web-appen logger inn (passord eller «Logg inn med Skjold»,
+    `return_to` tar med `neste`) og går så tilbake hit.
+  - `tilbake` på tillatelseslisten: 303 dit (tilbake til dokumentet). Ellers en liten side «Lagt i Drive» med lenke til
+    mappa, som lukker seg selv når den er åpnet som eget vindu. Feil vises som en side med norsk melding.
+  - Bevisst `GET` (en vanlig lenke fra appen, ingen ny tillit mellom serverne). Det verste en fremmed side kan gjøre, er
+    å lage en snarvei til et dokument på en av dine egne app-adresser. Ingen åpen videresending.
+
+### Flytene
+
+```
+Drive «Ny → Skriv-dokument»                     Skriv/Notat «Legg i Drive» (Fil-menyen / sidemenyen)
+  ├─ spør om tittel                               └─ åpner <drive>/api/snarvei/ny?…  (lite vindu)
+  └─ ny fane: <app>/?ny=1&tittel=…                     └─ «Lagt i Drive» og lukker seg
+       &drive_mappe=<mappe>&drive=<drive-adresse>
+         ├─ appen lager dokumentet (etter innlogging)
+         ├─ første gang: «Legge dokumentet i Skjold Drive på drive.eksempel.no?»
+         └─ <drive>/api/snarvei/ny?…&mappe=…&tilbake=<dokumentet>
+              └─ Drive lager snarveien → 303 tilbake til dokumentet
+```
+
+- Fra Hjem og andre sider uten mappe sendes ingen `drive_mappe`, og snarveien havner i `/Skjold Skriv` eller `/Skjold Notat`.
+- Appene husker Drive-adressen (localStorage `skriv:drive` / `marg:drive`) og hvilke Drive-adresser brukeren har sagt
+  ja til. «Bytt Drive-adresse …» i menyen.
+- **Dyplenker:** Skriv `/?doc=<id>` (også gjennom «Logg inn med Skjold»: `GET /api/auth/skjold/start?return_to=/…`,
+  bare relative adresser) og Notat `/#page=<id>` (innloggingen skjer i et eget vindu, så adressen står). Notat åpner
+  også siden når `#page=` endres mens appen kjører.
+- **Nytt navn og sletting (fase 1):** snarveien oppdateres når brukeren trykker «Legg i Drive» igjen (samme `id`, ny
+  tittel gir nytt filnavn). En snarvei til et slettet dokument blir liggende; appen åpner da startsiden. Fase 2 gjør
+  dette av seg selv.
+
+### Klientene
+
+- **Web:** snarveien vises med appens flis (Skriv-pennen eller Notat-arket i appens farge), tittelen uten endelse og et
+  merke «SKRIV»/«NOTAT». Kortet viser et ark med tittel og utdrag. Dobbeltklikk/Enter og «Åpne i Skjold Skriv» i menyen
+  åpner dokumentet i ny fane. Ukjent adresse: spør først. «Ny» har «Skriv-dokument» og «Notat-side» når adressene er kjent.
+- **Appen (iPhone, iPad, Android):** samme ikon og navn; trykk åpner adressen med `Linking.openURL` (nettleseren, eller
+  appen selv hvis den eier adressen). Arket har «Åpne i Skjold Skriv/Notat».
+
+### Fase 2: Drive holdes oppdatert uten nettleseren (forslag, ikke laget)
+
+Målet: alle dokumenter i Skriv og Notat (nye, nytt navn, slettet) speiles i Drive av seg selv, også fra Mac- og
+mobilappene, uten at brukeren trykker noe. Vurdering: det trengs to små tillegg i Skjold Cloud. Det kan ikke gjøres trygt
+og enkelt bare i Drive, Skriv og Notat, så fase 2 er beskrevet her og ikke laget.
+
+**Hvorfor ikke bare gjenbruke `skjold.godkjenn`?** Det `refresh_token` er knyttet til én økt i én app, varer så lenge
+økten varer, og `access_token` har `aud` = Skjold Cloud. Drive kan ikke godta et token laget for noe annet (da kan
+enhver Skjold-app som har et token skrive i Drive). Og sync må virke også når ingen økt er åpen.
+
+**Forslaget: tokenbytte per bruker, med Drive som mottaker**
+
+1. Nytt scope **`skjold.drive.snarvei`** («legge snarveier til dokumentene dine i Skjold Drive»). Notat og Skriv ber
+   om det i «Logg inn med Skjold» når brukeren slår på **Hold Drive oppdatert** i innstillingene (samtykke én gang).
+   Med scopet gir `/oauth/token` et `refresh_token` som Notat/Skriv lagrer **per bruker** (ikke per økt), kryptert med
+   AES-256-GCM som i `src/godkjenn.ts`. Rotasjon og gjenbruk-sjekk som for `skjold.godkjenn`.
+2. **Tokenbytte (RFC 8693)** i Skjold Cloud: `POST /oauth/token` med
+   `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`, `subject_token=<access_token>` og
+   `audience=<Drive-serverens client_id>`. Svaret er et JWT som varer 5 minutter med `aud` = Drive, `sub` = brukeren,
+   `scope=drive.snarvei`, `azp` = Notat/Skriv-serverens client_id og `kind` (`skjold-notat`/`skjold-skriv`). Cloud gir det
+   bare når Drive-serveren og Notat/Skriv-serveren hører til samme Skjold-konto (eier eller medlem på begge).
+3. **Tjenestelisten:** `GET /oauth/app/tjenester?kind=skjold-drive` (Bearer, samme scope) → `[{server_id, client_id, navn, urls}]`.
+   Notat/Skriv finner Drive der (ingen adresse å skrive inn), og Drive kan hente sin tillatelsesliste med
+   `?kind=skjold-notat,skjold-skriv` (erstatter innstillingen i Administrasjon).
+4. **Drive:** `POST /api/snarvei` og nye `DELETE /api/snarvei {app, id}` (legger snarveien i papirkurven) godtar også
+   `Authorization: Bearer <JWT fra punkt 2>`: sjekk signaturen mot Cloudens JWKS, `iss`, `aud` = egen client_id, `exp`,
+   `scope`, at `kind` passer med `app`, og at `url` er på tillatelseslisten for `azp`-serveren. Brukeren finnes med
+   `skjold_sub`. Tokenet gir bare disse to rutene, aldri resten av API-et. Grense: 600 kall i timen per bruker.
+5. **Notat/Skriv:** en kø på serveren. Notat sammenligner sidene før og etter `PUT /api/workspace` (ny side, ny tittel,
+   papirkurv); Skriv lytter på `POST/DELETE /api/docs` og tittelendringer i Yjs. Endringene slås sammen (30 s), sendes
+   med nytt token, og prøves igjen med backoff. `401/403` slår av synken og viser «Logg inn med Skjold på nytt».
+   «Fjern tilgang» i Skjold Cloud stopper alt med en gang (som for godkjenn).
+
+Arbeid: Skjold Cloud (`skjold/sky`, pult-forsterker): scope, tokenbytte, tjenesteliste og samtykketekst. Drive: JWT-sjekk
+for to ruter (gjenbruk `verifyIdToken`). Notat og Skriv: lagring av token per bruker, kø og innstillingen. Fase 1 virker
+videre ved siden av (samme `app` + `id`, så ingenting dobles).
+
 ## Godkjenn innlogging («Er det deg?») og «Skriv inn kode»
 
 Felles protokoll for alle Skjold-appene med egen server (Drive og Bilder nå; Media og Musikk i fase 2).
@@ -350,6 +495,24 @@ Kopier `src/godkjenn.ts` (bare lagringen er ulik), legg til tabellen, kall `husk
 «Logg inn med Skjold» lager en økt, `glem(...)` ved utlogging, be om scopet når discovery har det, og legg til de
 fire rutene. Klientene bruker samme kall og ordlyd. Apple- og Android-appene trenger ikke noe nytt fra Skjold Cloud.
 
+## Del med e-post (Skjold Post)
+
+E-posten sendes av Skjold Cloud fra skjold-lab.com via Proton Mail (pult-forsterker `skjold/sky`, README «Skjold Post»).
+Drive sender bare navn, tittel, lenke og en kort melding; Skjold Cloud bygger e-posten fra sin egen mal. Koden er i
+`drive/server/src/epost.ts`.
+
+- `POST /api/shares/email {path|id, email, role?, message?, password?, expires_at?, allow_upload?}` →
+  `{share: Share, url, email: {sent: true} | {sent: false, reason}}`.
+- Har adressen en bruker på serveren: vanlig deling med brukeren (`kind: 'user'`), lenken går til `/delt-med-meg`.
+- Ellers: en ny delelenke for akkurat denne mottakeren (passord og utløp som vanlige lenker). Passordet står aldri i
+  e-posten; e-posten sier at det er beskyttet, og at avsenderen gir passordet.
+- Delingen lages selv om e-posten ikke går. `reason`: `not_paired` (ikke koblet til Skjold Cloud), `ikke_satt_opp`
+  (Skjold Post mangler token), `avmeldt` (mottakeren har meldt seg av), `rate_limited`, `link_not_allowed` (lenken er ikke
+  en adresse serveren har meldt inn til Skjold Cloud, sett `PUBLIC_URL` eller slå på fjerntilgang), `unreachable`.
+  Klientene viser da lenken så brukeren kan sende den selv.
+- Skjold Cloud-kallet: `POST <cloud>/api/cloud/epost/del` med `Basic server_id:server_secret` og
+  `{til, fra_navn, tittel, lenke, melding?, har_passord?, utloper?}`.
+
 ## Skjold Kontor (v1.3)
 
 Dokument, Regneark og Presentasjon redigeres i nettleseren av Skjold Kontor (redigeringsmotoren Collabora Online, som
@@ -359,7 +522,9 @@ Oppsett
 - `KONTOR_URL` (adressen nettleseren bruker), `KONTOR_INTERN_URL` (der Drive henter `/hosting/discovery`),
   `KONTOR_WOPI_URL` (der motoren når Drive), `KONTOR_NOKKEL_MINUTTER` (standard 240). Miljøet vinner over
   innstillingen; uten begge brukes Skjold Cloud `GET /api/apps` (`{apps: [{id: "kontor", url}]}`) når Drive er koblet.
-- `GET /api/admin/kontor` → `{url, intern_url, wopi_url, kilde: 'miljø'|'innstilling'|'skjold-cloud'|null, miljo, ok, melding}`;
+  Ellers standardadressen: Drive på `https://drive.<resten>` gir `https://kontor.<resten>` (`kilde: 'standard'`; svarer
+  den ikke, er Kontor av).
+- `GET /api/admin/kontor` → `{url, intern_url, wopi_url, kilde: 'miljø'|'innstilling'|'skjold-cloud'|'standard'|null, miljo, ok, melding}`;
   `PUT /api/admin/kontor {url, intern_url?, wopi_url?}` (tomt = av).
 
 For klientene
@@ -377,6 +542,8 @@ For klientene
   → som `/api/kontor/apne`. `navn` er gjestens navn i samredigeringen.
 
 Roller
+- E-post (`POST /api/shares/email`, også `role: 'commenter'`): for filer Kontor åpner er `url`/lenken i e-posten
+  `<delelenke>/kontor` (gjest) eller `<drive>/kontor/<id>` (bruker med konto).
 - `shares.role` kan også være `'commenter'` («Kan kommentere»): som `'viewer'` i Drive, men kan kommentere i Kontor.
   Eier og `'editor'` redigerer.
 

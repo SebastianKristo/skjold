@@ -9,6 +9,7 @@ import type { ClusterConfig } from './config.js';
 import { NdClient, buildAliases, type NdCatalog, type NdConn, type NdState } from './navidrome.js';
 import { saveAliases } from '../aliases.js';
 import { startProxy } from './proxy.js';
+import { fraHeader } from '../tjenestetoken.js';
 
 export type Role = 'standby' | 'leader' | 'stepping-down';
 
@@ -73,6 +74,11 @@ export interface AgentOptions {
   timing?: Partial<typeof DEFAULT_TIMING>;
   /** Navidrome på dette stedet (fra miljøvariabler), brukes når stedet ikke har egne kilder lagret. */
   envSources?: SourceConfig[];
+  /**
+   * Tjenestetoken fra Skjold Cloud (en annen server på samme konto) i stedet for klyngenøkkelen.
+   * Lesing (status) godtar backup.les og musikk.klynge, resten bare musikk.klynge.
+   */
+  tokenSjekk?: (token: string, scopes: string[]) => Promise<boolean>;
 }
 
 const DEFAULT_TIMING = {
@@ -573,7 +579,12 @@ export class ClusterAgent {
   private async handle(req: IncomingMessage, res: ServerResponse) {
     const path = (req.url ?? '/').split('?')[0]!;
     if (path === '/cluster/ping') return send(res, 200, { ok: true, node: this.cfg.node });
-    if (!verify(this.cfg.key, req.headers[HEADER] as string | undefined, req.method ?? 'GET', path)) return send(res, 401, { error: 'ugyldig klyngenøkkel' });
+    if (!verify(this.cfg.key, req.headers[HEADER] as string | undefined, req.method ?? 'GET', path)) {
+      const tok = fraHeader(req.headers);
+      const lese = path === '/cluster/state' || path === '/cluster/status';
+      const ok = Boolean(tok && this.o.tokenSjekk && await this.o.tokenSjekk(tok, lese ? ['backup.les', 'musikk.klynge'] : ['musikk.klynge']).catch(() => false));
+      if (!ok) return send(res, 401, { error: 'ugyldig klyngenøkkel' });
+    }
     if (path === '/cluster/state') return send(res, 200, this.state());
     if (path === '/cluster/status') return send(res, 200, await this.status());
     if (path === '/cluster/bundle') {

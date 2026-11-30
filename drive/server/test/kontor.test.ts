@@ -370,3 +370,83 @@ describe('miljøvariabler', () => {
     }
   });
 });
+
+describe('standardadresse og Skjold Post', () => {
+  it('Drive på https://drive.<resten> gir Kontor på https://kontor.<resten>', async () => {
+    const { standardKontorAdresse } = await import('../src/kontor/oppsett.js');
+    expect(standardKontorAdresse('https://drive.eksempel.no')).toBe('https://kontor.eksempel.no');
+    expect(standardKontorAdresse('https://drive-hjem.eksempel.no')).toBe('https://kontor-hjem.eksempel.no');
+    expect(standardKontorAdresse('http://drive.eksempel.no')).toBeNull();
+    expect(standardKontorAdresse('https://filer.eksempel.no')).toBeNull();
+    expect(standardKontorAdresse(undefined)).toBeNull();
+
+    const t = await makeApp({ env: { PUBLIC_URL: 'https://drive.eksempel.no', KONTOR_INTERN_URL: motorUrl } });
+    try {
+      await setupAdmin(t);
+      const a = await t.api('GET', '/api/admin/kontor');
+      expect(a.json).toMatchObject({ url: 'https://kontor.eksempel.no', kilde: 'standard', ok: true });
+      expect((await t.api('GET', '/api/kontor')).json.aktiv).toBe(true);
+      // Innstillingen går foran standarden.
+      await t.api('PUT', '/api/admin/kontor', { url: KONTOR, intern_url: motorUrl });
+      expect((await t.api('GET', '/api/admin/kontor')).json.kilde).toBe('innstilling');
+    } finally {
+      await t.stop();
+    }
+  });
+
+  it('standardadressen som ikke svarer, gir ikke Kontor-valg', async () => {
+    const t = await makeApp({ env: { PUBLIC_URL: 'https://drive.eksempel.no' } });
+    try {
+      (t.app.ctx as { fetch: typeof fetch }).fetch = (async () => { throw new Error('finnes ikke'); }) as typeof fetch;
+      await setupAdmin(t);
+      expect((await t.api('GET', '/api/kontor')).json).toEqual({ aktiv: false, typer: [], ny: [] });
+      const a = await t.api('GET', '/api/admin/kontor');
+      expect(a.json).toMatchObject({ kilde: 'standard', ok: false });
+    } finally {
+      await t.stop();
+    }
+  });
+
+  it('e-post (POST /api/shares/email): Office-filer får lenken til redigeringen', async () => {
+    const t = await makeApp({ env: { PUBLIC_URL: 'https://drive.eksempel.no', KONTOR_URL: KONTOR, KONTOR_INTERN_URL: motorUrl } });
+    const sendt: any[] = [];
+    const ekte = globalThis.fetch;
+    (t.app.ctx as { fetch: typeof fetch }).fetch = (async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith('/api/cloud/epost/del')) {
+        sendt.push(JSON.parse(String(init!.body)));
+        return Response.json({ sendt: true });
+      }
+      return ekte(url, init);
+    }) as typeof fetch;
+    try {
+      await setupAdmin(t);
+      const ola = await addUser(t, 'ola');
+      t.app.ctx.db.setSetting('cloud', { url: 'https://hjem.eksempel.no', server_id: 'srv_abc', server_secret: 'sks_hemmelig', oidc: null, paired_at: '', auto: false });
+      const d = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument', navn: 'Søknad' })).json;
+      // Gjest uten konto: delelenken + /kontor, med rollen «Kan kommentere».
+      const g = await t.api('POST', '/api/shares/email', { id: d.id, email: 'nabo@eksempel.no', role: 'commenter' });
+      expect(g.status).toBe(200);
+      expect(g.json.share.role).toBe('commenter');
+      expect(g.json.url).toBe(`${g.json.share.url}/kontor`);
+      expect(sendt.at(-1).lenke).toBe(g.json.url);
+      const r = await t.api('POST', `/api/public/${g.json.share.token}/kontor`, {}, '');
+      expect(r.json.modus).toBe('kommentar');
+      // Mottaker med konto: rett til /kontor/<id>.
+      const b = await t.api('POST', '/api/shares/email', { id: d.id, email: 'ola@eksempel.no', role: 'editor' });
+      expect(b.json.url).toBe(`https://drive.eksempel.no/kontor/${d.id}`);
+      expect((await åpne(t, d.id, ola.token)).json.modus).toBe('rediger');
+      // Andre filer og mapper: vanlig lenke.
+      await t.put('/api/files/upload?path=/notat.txt', 'hei');
+      const tekst = await t.api('POST', '/api/shares/email', { path: '/notat.txt', email: 'nabo@eksempel.no' });
+      expect(tekst.json.url).toBe(tekst.json.share.url);
+    } finally {
+      await t.stop();
+    }
+  });
+});
+
+it('kontorDeleLenke: ?path= for en fil i en delt mappe', async () => {
+  const { kontorDeleLenke } = await import('../src/kontor/index.js');
+  expect(kontorDeleLenke('https://drive.eksempel.no/s/abc')).toBe('https://drive.eksempel.no/s/abc/kontor');
+  expect(kontorDeleLenke('https://drive.eksempel.no/s/abc', '/Referat 1.docx')).toBe('https://drive.eksempel.no/s/abc/kontor?path=%2FReferat%201.docx');
+});

@@ -1,5 +1,6 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { rmSync, writeFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { hashPassword } from './auth.js';
 import type { Db, Role, UserRow } from './db.js';
@@ -103,6 +104,11 @@ export interface SkjoldCloudOptions {
   env?: NodeJS.ProcessEnv;
   /** Hvor ofte medlemmene hentes på nytt (ms). Standard én time. 0 slår det av. */
   syncEvery?: number;
+  /**
+   * Fil med server_id, utsteder og konto (ingen hemmeligheter), så klyngeagenten på samme maskin kan sjekke
+   * tjenestetoken fra Skjold Cloud også når hovedserveren ikke kjører her (reserve).
+   */
+  idFile?: string;
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -308,6 +314,7 @@ export class SkjoldCloud {
     this.nextRetryAt = null;
     this.stopTunnel();
     for (const key of [K.pairing, K.key, K.badKey, K.members]) this.db.setSetting(key, '');
+    this.writeIdFile();
     if (this.opts.envKey) this.db.setSetting(K.offKey, sha(this.opts.envKey));
     if (this.syncTimer) clearInterval(this.syncTimer);
     this.syncTimer = null;
@@ -400,6 +407,7 @@ export class SkjoldCloud {
   private async afterPaired() {
     const p = this.pairing();
     if (!p) return;
+    this.writeIdFile();
     if (p.remote?.enabled && p.remote.tunnel_token) this.startTunnel(p.remote.tunnel_token);
     await this.updateServer().catch(() => undefined);
     await this.syncMembers().catch(() => undefined);
@@ -409,6 +417,23 @@ export class SkjoldCloud {
       this.syncTimer = setInterval(() => { void this.syncMembers().catch((e) => this.log.warn(`Skjold Cloud: fikk ikke hentet medlemmene (${(e as Error).message})`)); }, every);
       this.syncTimer.unref?.();
     }
+  }
+
+  // ---------- auto-kobling: tjenestetoken fra serverne på samme konto ----------
+  /** Egen server_id i Skjold Cloud (aud i tjenestetoken), eller null. */
+  serverId(): string | null { return this.pairing()?.server_id ?? null; }
+  /** Utstederen av tokenene (Skjold Cloud). */
+  issuer(): string { return (this.pairing()?.oidc?.issuer || this.pairing()?.cloudUrl || this.cloudUrl).replace(/\/+$/, ''); }
+  /** Kontoen serveren er koblet til (samme sub som i id_token). */
+  accountSub(): string | null { return this.pairing()?.account?.sub ?? null; }
+  private writeIdFile() {
+    const f = this.opts.idFile;
+    if (!f) return;
+    try {
+      const id = this.serverId();
+      if (!id) { rmSync(f, { force: true }); return; }
+      writeFileSync(f, JSON.stringify({ server_id: id, issuer: this.issuer(), konto: this.accountSub() }));
+    } catch (e) { this.log.warn(`Skjold Cloud: kunne ikke skrive ${f} (${(e as Error).message})`); }
   }
 
   private basic(p: StoredPairing) {

@@ -174,6 +174,12 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     syncTunnel();
     onPaired();
   }
+  // Tjenestetoken til de andre serverne på kontoen. Mangler fila (eldre fil-liste), virker resten som før.
+  let tokenHenter = { hent: async () => { throw new Error('Oppdater Skjold Backup (skjold-tjenestetoken.js mangler)') }, tøm() {} };
+  try {
+    tokenHenter = require('./skjold-tjenestetoken').lagHenter({ cloudUrl, fetch: fetchImpl,
+      serverId: () => (connected() ? st.pairing.server_id : ''), serverSecret: () => (connected() ? st.pairing.server_secret : '') });
+  } catch (e) { /* se over */ }
   const basic = () => ({ authorization: 'Basic ' + Buffer.from(st.pairing.server_id + ':' + st.pairing.server_secret).toString('base64') });
   const errText = (res, fallback) => (res.data && (res.data.error_description || res.data.error)) || fallback + ' (HTTP ' + res.status + ')';
 
@@ -291,15 +297,20 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
       if (res.status !== 200) throw new Error('HTTP ' + res.status);
       return Array.isArray(res.data) ? res.data : Array.isArray(res.data.members) ? res.data.members : [];
     },
-    // De andre serverne av samme type hos eieren (f.eks. Skjold Backup på hytta). Krever at Skjold Cloud har
-    // GET /api/cloud/servers/<id>/naboer (foreslått). Gir [] hvis Skjold Cloud ikke har det ennå.
+    // De andre serverne på kontoen i Skjold Cloud (GET /api/cloud/servers/<id>/naboer). kind: én type, flere med komma,
+    // eller '' for alle. Gir [] hvis Skjold Cloud ikke svarer eller ikke har det ennå.
     async naboer(kind = KIND) {
       if (!connected()) return [];
-      const res = await call('GET', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id) + '/naboer?kind=' + encodeURIComponent(kind), undefined, basic());
+      const res = await call('GET', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id) + '/naboer' + (kind ? '?kind=' + encodeURIComponent(kind) : ''), undefined, basic());
       if (res.status !== 200) return [];
       const l = Array.isArray(res.data) ? res.data : Array.isArray(res.data.servers) ? res.data.servers : [];
-      return l.filter(x => x && x.id !== st.pairing.server_id).map(x => ({ id: x.id, name: String(x.name || ''), urls: x.urls || {}, online: x.online }));
+      return l.map(x => ({ ...x, id: x.server_id || x.id })).filter(x => x && x.id && x.id !== st.pairing.server_id).map(x => ({
+        id: x.id, server_id: x.id, kind: String(x.kind || ''), name: String(x.name || x.navn || ''), navn: String(x.navn || x.name || ''), version: String(x.version || ''),
+        urls: { remote: trim((x.urls || {}).remote), local: ((x.urls || {}).local || []).map(trim), tailscale: ((x.urls || {}).tailscale || []).map(trim) },
+        sist_sett: x.sist_sett || null, online: x.online }));
     },
+    // Kortlevd token fra Skjold Cloud til en annen server på kontoen (gjenbrukes til like før det går ut).
+    tjenestetoken(til, scope) { return tokenHenter.hent(til, scope) },
     instanceId: () => st.instance_id,
     onPaired: fn => onPairedFns.push(fn),
     account: () => (connected() && st.pairing.account) || null,
@@ -374,6 +385,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
         if (![200, 204, 401, 404].includes(res.status)) cloudError = errText(res, 'Skjold Cloud svarte ikke');
       }
       delete st.pairing; delete st.key; delete st.failed;
+      tokenHenter.tøm();
       st.paused = true;
       save();
       tunnel && tunnel.stop();

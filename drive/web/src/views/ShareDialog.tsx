@@ -30,6 +30,24 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
   }, [q]);
 
   const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : 'Noe gikk galt', { error: true });
+  // Del med en e-postadresse (Skjold Post): POST /api/shares/email. For Dokument, Regneark og Presentasjon går lenken i
+  // e-posten rett til Skjold Kontor (serveren velger lenken).
+  const epost = q.trim();
+  const erEpost = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(epost);
+  const sendEpost = async () => {
+    try {
+      const r = await api.post<{ url: string; email: { sent: boolean; reason?: string } }>('/api/shares/email', { id: entry.id, email: epost, role });
+      setQ('');
+      if (r.email.sent) toast(`Invitasjonen er sendt til ${epost}`);
+      else {
+        await navigator.clipboard?.writeText(r.url).catch(() => undefined);
+        toast('Delt, men e-posten ble ikke sendt. Lenken er kopiert, så du kan sende den selv.');
+      }
+      void load();
+    } catch (e) {
+      fail(e);
+    }
+  };
   const addUser = async (u: User) => {
     try {
       await api.post('/api/shares', { id: entry.id, kind: 'user', user_id: u.id, role });
@@ -75,6 +93,16 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
             {roller.map((r) => <option key={r} value={r}>{ROLLE[r]}</option>)}
           </select>
         </div>
+        {erEpost && !hits.some((u) => u.email?.toLowerCase() === epost.toLowerCase()) && (
+          <ul class="treff">
+            <li>
+              <button onClick={() => void sendEpost()}>
+                <span class="lenke-ikon"><Icon name="share" size={18} /></span>
+                <span><b>Send invitasjon på e-post</b><small class="dempet">{epost}</small></span>
+              </button>
+            </li>
+          </ul>
+        )}
         {hits.length > 0 && (
           <ul class="treff">
             {hits.map((u) => (

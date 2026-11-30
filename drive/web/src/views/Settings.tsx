@@ -29,6 +29,7 @@ export function Admin({ me }: { me: Me }) {
       <h1 class="sidetittel">Administrasjon</h1>
       <CloudCard />
       <KontorKort />
+      <AppsCard />
       <Users me={me} />
       <Card icon="refresh" title="Filene på disken">
         <p class="dempet">Endringer gjort rett i fil-mappa (f.eks. over SMB) oppdages av seg selv. Skann nå hvis du har flyttet mye.</p>
@@ -211,6 +212,40 @@ interface CloudStatus {
   remote_error: string | null;
   tunnel: string;
   oidc: boolean;
+}
+
+type AppAdresser = Record<'skriv' | 'notat', { adresser: string[]; fra: 'innstilling' | 'miljo' | 'standard' | 'ingen' }>;
+
+/** Adressene til Skjold Skriv og Skjold Notat: for «Ny» i Drive og for snarveiene til dokumentene. */
+function AppsCard() {
+  const [s, setS] = useState<AppAdresser | null>(null);
+  const [f, setF] = useState({ skriv: '', notat: '' });
+  const vis = (r: AppAdresser) => {
+    setS(r);
+    setF({ skriv: r.skriv.fra === 'innstilling' ? r.skriv.adresser.join(', ') : '', notat: r.notat.fra === 'innstilling' ? r.notat.adresser.join(', ') : '' });
+  };
+  useEffect(() => void api.get<AppAdresser>('/api/admin/apper').then(vis).catch(() => undefined), []);
+  if (!s) return null;
+  const lagre = () => void api.put<AppAdresser>('/api/admin/apper', { skriv: f.skriv.trim() || null, notat: f.notat.trim() || null })
+    .then((r) => { vis(r); toast('Adressene er lagret'); }).catch(fail);
+  const rad = (k: 'skriv' | 'notat', navn: string) => (
+    <label class="felt">
+      <span>{navn}</span>
+      <input inputMode="url" placeholder={s[k].fra === 'miljo' ? `${s[k].adresser.join(', ')} (fra miljøet)` : s[k].fra === 'standard' ? `${s[k].adresser.join(', ')} (standard)` : `https://${k}.eksempel.no`} value={f[k]}
+        onInput={(e) => setF({ ...f, [k]: (e.target as HTMLInputElement).value })} />
+    </label>
+  );
+  return (
+    <Card icon="link" title="Skjold Skriv og Skjold Notat">
+      <p class="dempet">
+        Dokumenter fra Skriv og Notat vises i Drive som snarveier, og «Ny» kan lage dem. Står feltet tomt, brukes standardadressen ved siden av Drive (skriv.… og notat.…). Skriv en annen adresse bare hvis appene kjører et annet sted.
+        Flere adresser (f.eks. hjemme og ute) skilles med komma. Bare snarveier til disse adressene godtas.
+      </p>
+      {rad('skriv', 'Skjold Skriv')}
+      {rad('notat', 'Skjold Notat')}
+      <div class="knapperad"><button class="knapp hoved" onClick={lagre}>Lagre</button></div>
+    </Card>
+  );
 }
 
 /** Skjold Cloud-kortet: status, koblingsnøkkel, kobling med kode, synk av brukere og frakobling. */

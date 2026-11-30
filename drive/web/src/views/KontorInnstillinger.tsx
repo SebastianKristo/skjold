@@ -8,13 +8,13 @@ interface KontorAdmin {
   url: string | null;
   intern_url: string | null;
   wopi_url: string | null;
-  kilde: 'miljø' | 'innstilling' | 'skjold-cloud' | null;
+  kilde: 'miljø' | 'innstilling' | 'skjold-cloud' | 'standard' | null;
   miljo: boolean;
   ok: boolean;
   melding: string | null;
 }
 
-const KILDE = { 'miljø': 'miljøvariabelen KONTOR_URL', innstilling: 'innstillingen her', 'skjold-cloud': 'Skjold Cloud' };
+const KILDE = { 'miljø': 'miljøvariabelen KONTOR_URL', innstilling: 'innstillingen her', 'skjold-cloud': 'Skjold Cloud', standard: 'Skjold-adressen til Drive (standard)' };
 
 /** Administrasjon → Skjold Kontor: adressen til redigeringsmotoren. Uten adresse er Kontor skjult i Drive. */
 export function KontorKort() {
@@ -26,7 +26,7 @@ export function KontorKort() {
   const [lagrer, setLagrer] = useState(false);
   const vis = (r: KontorAdmin) => {
     setS(r);
-    setUrl(r.kilde === 'skjold-cloud' ? '' : r.url ?? '');
+    setUrl(r.kilde === 'skjold-cloud' || r.kilde === 'standard' ? '' : r.url ?? '');
     setIntern(r.intern_url ?? '');
     setWopi(r.wopi_url ?? '');
   };
@@ -45,20 +45,21 @@ export function KontorKort() {
       setLagrer(false);
     }
   };
-  const prikk = s.ok ? 'gronn' : s.url ? 'rod' : 'gra';
+  const satt = Boolean(s.url) && s.kilde !== 'standard';
+  const prikk = s.ok ? 'gronn' : satt ? 'rod' : 'gra';
   return (
     <section class="kort">
       <header>
         <Icon name="text" />
         <h2>Skjold Kontor</h2>
-        <span class={`status-prikk ${prikk}`}>{s.ok ? 'Klar' : s.url ? 'Svarer ikke' : 'Ikke satt opp'}</span>
+        <span class={`status-prikk ${prikk}`}>{s.ok ? 'Klar' : satt ? 'Svarer ikke' : 'Ikke satt opp'}</span>
       </header>
       <p class="dempet">
         Dokument, Regneark og Presentasjon i nettleseren, med samredigering. Skjold Kontor er en egen container
         (redigeringsmotoren bygger på Collabora Online og LibreOffice). Når adressen er satt, kan alle i Drive åpne
         .docx, .xlsx, .pptx, .odt, .ods, .odp, .doc, .xls, .ppt, .rtf og .csv, og lage nye filer med «Ny».
       </p>
-      {s.kilde && <p class="dempet liten">Adressen kommer fra {KILDE[s.kilde]}{s.kilde === 'skjold-cloud' ? `: ${s.url}` : ''}.</p>}
+      {s.kilde && <p class="dempet liten">Adressen kommer fra {KILDE[s.kilde]}{s.kilde === 'skjold-cloud' || s.kilde === 'standard' ? `: ${s.url}` : ''}.</p>}
       {s.melding && <p class="feilmelding">{s.melding}</p>}
       {s.miljo ? (
         <dl class="fakta">
@@ -69,7 +70,7 @@ export function KontorKort() {
       ) : (
         <>
           <label class="felt"><span>Adressen til Skjold Kontor (som nettleseren bruker)</span>
-            <input placeholder="https://kontor.eksempel.no" value={url} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
+            <input placeholder={s.kilde === 'standard' && s.url ? `${s.url} (standard)` : 'https://kontor.eksempel.no'} value={url} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
           </label>
           {flere ? (
             <>

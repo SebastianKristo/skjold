@@ -39,7 +39,7 @@ export interface KontorOppsett {
   url: string;
   internUrl: string;
   wopiUrl: string | null;
-  kilde: 'miljø' | 'innstilling' | 'skjold-cloud';
+  kilde: 'miljø' | 'innstilling' | 'skjold-cloud' | 'standard';
 }
 
 export const INNSTILLING = 'kontor';
@@ -88,6 +88,28 @@ async function fraSkjoldCloud(ctx: Ctx): Promise<string | null> {
   return url;
 }
 
+/**
+ * Standardadressen, som for Skriv og Notat (routes/snarvei.ts): har Drive Skjold-adressen https://drive.<resten>, er
+ * Kontor på https://kontor.<resten>. Bare med HTTPS.
+ */
+export function standardKontorAdresse(driveUrl: string | undefined | null): string | null {
+  if (!driveUrl) return null;
+  try {
+    const u = new URL(driveUrl);
+    if (u.protocol !== 'https:' || !/^drive(?=[.-])/.test(u.hostname)) return null;
+    return `https://${u.hostname.replace(/^drive/, 'kontor')}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Drive sin offentlige adresse: PUBLIC_URL, ellers Skjold-adressen (som Cloud.publicUrl()). */
+function driveAdresse(ctx: Ctx): string | undefined {
+  if (ctx.config.publicUrl) return ctx.config.publicUrl;
+  const r = ctx.db.getSetting<{ remote?: { enabled?: boolean; url?: string } }>('cloud')?.remote;
+  return r?.enabled && r.url ? r.url : undefined;
+}
+
 /** Oppsettet som gjelder nå, eller null når Skjold Kontor ikke er satt opp. */
 export async function kontorOppsett(ctx: Ctx): Promise<KontorOppsett | null> {
   const m = ctx.config.kontor;
@@ -96,5 +118,7 @@ export async function kontorOppsett(ctx: Ctx): Promise<KontorOppsett | null> {
   if (s?.url) return { url: s.url, internUrl: s.intern_url ?? m?.internUrl ?? s.url, wopiUrl: s.wopi_url ?? m?.wopiUrl ?? null, kilde: 'innstilling' };
   const sky = await fraSkjoldCloud(ctx);
   if (sky) return { url: sky, internUrl: m?.internUrl ?? sky, wopiUrl: m?.wopiUrl ?? null, kilde: 'skjold-cloud' };
+  const std = standardKontorAdresse(driveAdresse(ctx));
+  if (std) return { url: std, internUrl: m?.internUrl ?? std, wopiUrl: m?.wopiUrl ?? null, kilde: 'standard' };
   return null;
 }

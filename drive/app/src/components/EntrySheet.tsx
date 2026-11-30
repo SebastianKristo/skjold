@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SNARVEI, snarveiApp, visNavn } from '../core/snarvei';
 import { Platform, Pressable, ScrollView, View } from 'react-native';
 import {
   addToProject, copy, isMine, move, openEntry, remove, rename, sendTo, setColor, setLabels, setPinned, shareLink, toggleOffline, toggleStar,
@@ -50,11 +51,11 @@ function EntrySheet({ entry, inline, close }: { entry: Entry; inline?: boolean; 
   };
   const pickColor = (c: string | null) => { setE({ ...e, color: c }); void setColor(e, c); };
 
-  const subtitle = [folder ? 'Mappe' : KIND_LABEL[kind], !folder ? formatBytes(e.size) : null, e.mtime ? formatDate(e.mtime) : null, e.owner?.name ? `delt av ${e.owner.name}` : null].filter(Boolean).join(' · ');
+  const subtitle = [folder ? 'Mappe' : snarveiApp(e) ? SNARVEI[snarveiApp(e)!].produkt : KIND_LABEL[kind], !folder ? formatBytes(e.size) : null, e.mtime ? formatDate(e.mtime) : null, e.owner?.name ? `delt av ${e.owner.name}` : null].filter(Boolean).join(' · ');
 
   return (
     <View>
-      <SheetHead left={<FileIcon entry={e} size={44} />} title={e.name} subtitle={subtitle} onClose={close} />
+      <SheetHead left={<FileIcon entry={e} size={44} />} title={visNavn(e)} subtitle={subtitle} onClose={close} />
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 10, paddingVertical: 8 }}>
         {kanÅpnes(e) ? <RoundAction icon="edit" label="Rediger" color="#d9a441" onPress={after(() => åpneIKontor(e))} /> : null}
@@ -106,6 +107,7 @@ function EntrySheet({ entry, inline, close }: { entry: Entry; inline?: boolean; 
       ) : null}
 
       <View style={{ height: 12 }} />
+      {snarveiApp(e) ? <SheetRow icon="open" title={`Åpne i ${SNARVEI[snarveiApp(e)!].produkt}`} onPress={after(() => openEntry(e, { inline }))} /> : null}
       {!folder && canPreview(kind) ? <SheetRow icon="eye" title="Vis" onPress={after(() => openEntry(e, { inline }))} /> : null}
       <SheetRow icon="project" title="Legg i prosjekt" subtitle={info?.projects.length ? `Med i ${info.projects.map((p) => p.name).join(', ')}` : undefined} onPress={after(() => addToProject([e]))} />
       {mine && offlineSupported ? <SheetRow icon={off ? 'offlineOn' : 'offline'} title={off ? 'Fjern fra offline' : 'Tilgjengelig offline'} color={off ? colors.ok : undefined} onPress={after(() => toggleOffline(e))} /> : null}

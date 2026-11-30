@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError, type ActivityItem } from '../api';
-import { groupBy, shortDate, timeGroup, when } from '../format';
+import { groupBy, shortDate, timeGroup, visNavn, when } from '../format';
 import { useDrive } from '../ctx';
 import { Icon } from '../components/icons';
 import { Avatar } from '../components/ui';
@@ -56,7 +56,7 @@ export function ActivityRow({ a, compact }: { a: ActivityItem; compact?: boolean
             {a.entries.map((e) => (
               <button key={e.id} class="aktivitet-fil" onClick={() => d.open(e, a.entries)} title={e.name}>
                 {e.has_thumb ? <span class="liten-bilde"><Thumb e={e} icon={16} /></span> : <TypeIcon e={e} size={16} />}
-                <span class="navn">{e.name}</span>
+                <span class="navn">{visNavn(e)}</span>
               </button>
             ))}
             {a.count > a.entries.length && <span class="dempet liten">+ {a.count - a.entries.length} til</span>}

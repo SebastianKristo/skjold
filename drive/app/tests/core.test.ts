@@ -162,3 +162,23 @@ describe('v1.2: mappefarge og aktivitet', () => {
     expect(list[0]).toMatchObject({ type: 'created', count: 3, actor: { name: 'Kari' }, entry: { name: 'a.jpg' } });
   });
 });
+
+describe('snarveier til Skriv og Notat', () => {
+  it('kjenner igjen endelsen og MIME-typen og viser navnet uten endelse', async () => {
+    const { snarveiApp, visNavn } = await import('../src/core/snarvei');
+    expect(snarveiApp(e('Rapport.skjold-skriv'))).toBe('skriv');
+    expect(snarveiApp(e('x', { mime: 'application/vnd.skjold.notat+json' }))).toBe('notat');
+    expect(snarveiApp(e('Mappe.skjold-notat', { type: 'folder' }))).toBeNull();
+    expect(snarveiApp(e('rapport.pdf'))).toBeNull();
+    expect(visNavn(e('Møtenotat.skjold-notat'))).toBe('Møtenotat');
+    expect(visNavn(e('rapport.pdf'))).toBe('rapport.pdf');
+  });
+  it('åpner bare http(s)-adresser', async () => {
+    const { lesSnarveiSvar } = await import('../src/core/snarvei');
+    expect(lesSnarveiSvar({ app: 'skriv', url: 'https://skriv.eksempel.no/?doc=1', tittel: 'R', kjent: true })).toMatchObject({ app: 'skriv', kjent: true, produkt: 'Skjold Skriv' });
+    expect(lesSnarveiSvar({ app: 'skriv', url: 'javascript:alert(1)' })).toBeNull();
+    expect(lesSnarveiSvar({ app: 'notat', url: 'https://a:b@notat.eksempel.no/' })).toBeNull();
+    expect(lesSnarveiSvar({ app: 'regneark', url: 'https://x.eksempel.no/' })).toBeNull();
+    expect(lesSnarveiSvar(null)).toBeNull();
+  });
+});

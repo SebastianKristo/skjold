@@ -3,9 +3,11 @@
 #
 #   KONTOR_ADRESSE   adressen nettleserne bruker, f.eks. https://kontor.eksempel.no (tom: den som brukes i forespørselen)
 #   DRIVE_INTERN     adressen motoren når Skjold Drive på (WOPI), f.eks. http://skjold-drive:8484. Bare den får åpne filer.
-#                    Flere adresser skilles med komma.
+#                    Flere adresser skilles med komma. Er KONTOR_ADRESSE https://kontor.<resten>, godtas også
+#                    https://drive.<resten> (standardadressen, som for Skriv og Notat).
 #   DRIVE_ADRESSE    adressen til Drive i nettleseren, f.eks. https://drive.eksempel.no. Bare den får vise redigeringen
-#                    i en ramme (iframe). Flere skilles med mellomrom.
+#                    i en ramme (iframe). Flere skilles med mellomrom. Tom: https://drive.<resten> når KONTOR_ADRESSE
+#                    er https://kontor.<resten>.
 #   KONTOR_HJEMMEMODUS  true (standard): ingen velkomst- og tilbakemeldingsvinduer, men høyst 20 tilkoblinger og 10 åpne
 #                    dokumenter samtidig (motorens hjemmemodus). false: ingen grense, men vinduene kommer.
 #   KONTOR_NETT      IPv4, IPv6 eller all (standard all). Sett IPv4 hvis motoren ikke starter («Failed to listen»).
@@ -21,14 +23,20 @@ if [ -n "$KONTOR_ADRESSE" ]; then
   case "$KONTOR_ADRESSE" in https://*) set -- "$@" --o:ssl.termination=true ;; *) set -- "$@" --o:ssl.termination=false ;; esac
 fi
 
+# Standardadressen til Drive: https://kontor.<resten> → https://drive.<resten> (som standardAdresse i Drive).
+STANDARD_DRIVE=""
+case "$KONTOR_ADRESSE" in
+  https://kontor.*|https://kontor-*) STANDARD_DRIVE="https://drive${vert#kontor}" ;;
+esac
+[ -z "$DRIVE_ADRESSE" ] && DRIVE_ADRESSE="$STANDARD_DRIVE"
+
 # WOPI-vertene (Skjold Drive). coolwsd leser aliasgroupN fra miljøet (--use-env-vars).
-if [ -n "$DRIVE_INTERN" ]; then
-  i=1
-  for v in $(echo "$DRIVE_INTERN" | $B tr ',' ' '); do
-    export "aliasgroup$i=$v"
-    i=$((i + 1))
-  done
-fi
+i=1
+for v in $(echo "$DRIVE_INTERN,$STANDARD_DRIVE" | $B tr ',' ' '); do
+  [ -n "$v" ] || continue
+  export "aliasgroup$i=$v"
+  i=$((i + 1))
+done
 
 if [ -n "$DRIVE_ADRESSE" ]; then
   set -- "$@" "--o:net.content_security_policy=frame-ancestors $DRIVE_ADRESSE"

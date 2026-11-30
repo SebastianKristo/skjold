@@ -62,7 +62,18 @@ export interface HomeData {
   storage: { used_bytes: number; quota_bytes: number | null; free_bytes: number | null; by_type: Record<string, { count: number; bytes: number }> };
 }
 
-export interface AppTile { id: string; name: string; description: string; color: string; url: string | null }
+export interface AppTile {
+  id: string; name: string; description: string; color: string; url: string | null;
+  /** Skriv og Notat: snarveiene i Drive, og om «Ny» virker (adressen er kjent). */
+  snarvei?: { ext: string; mime: string; ny: boolean };
+}
+
+/** En snarvei til et dokument i Skjold Skriv eller Skjold Notat (GET /api/snarvei). */
+export interface SnarveiInfo {
+  app: 'skriv' | 'notat'; id: string; url: string; tittel: string; endret: string; utdrag?: string;
+  /** Adressen hører til en app Drive kjenner. */
+  kjent: boolean; produkt: string;
+}
 
 export interface User {
   id: string;
@@ -179,6 +190,7 @@ export const api = {
   deleteProject: (id: string) => call('DELETE', `/api/projects/${encodeURIComponent(id)}`),
   addToProject: (id: string, ids: string[]) => call<Project & { added: number }>('POST', `/api/projects/${encodeURIComponent(id)}/files`, { ids }),
   removeFromProject: (id: string, ids: string[]) => call<Project>('DELETE', `/api/projects/${encodeURIComponent(id)}/files`, { ids }),
+  snarvei: (id: string) => call<SnarveiInfo>('GET', `/api/snarvei?${q({ id })}`),
   apps: () => call<{ source: string; cloud_url: string | null; apps: AppTile[] }>('GET', '/api/apps'),
   search: (o: { q?: string; type?: string; source?: string; modified_after?: number; label?: string; sort?: string }) => call<{ entries: Entry[] }>('GET', `/api/search?${q(o)}`),
 
