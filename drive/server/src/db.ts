@@ -1,0 +1,193 @@
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+
+/**
+ * SQLite (node:sqlite) med WAL. Alt er synkront, så en spørring blokkerer ikke lenge, og vi slipper
+ * samtidighetsfeil inne i én forespørsel.
+ */
+export type Param = SQLInputValue | boolean | undefined;
+
+export class Db {
+  readonly raw: DatabaseSync;
+  constructor(file: string) {
+    this.raw = new DatabaseSync(file);
+    this.raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;');
+    migrate(this);
+  }
+
+  private norm(params: Param[]): SQLInputValue[] {
+    return params.map((p) => (p === undefined ? null : typeof p === 'boolean' ? (p ? 1 : 0) : p));
+  }
+
+  all<T = Record<string, any>>(sql: string, ...params: Param[]): T[] {
+    return this.raw.prepare(sql).all(...this.norm(params)) as T[];
+  }
+
+  get<T = Record<string, any>>(sql: string, ...params: Param[]): T | undefined {
+    return this.raw.prepare(sql).get(...this.norm(params)) as T | undefined;
+  }
+
+  run(sql: string, ...params: Param[]) {
+    return this.raw.prepare(sql).run(...this.norm(params));
+  }
+
+  /** Kjør fn i én transaksjon. */
+  tx<T>(fn: () => T): T {
+    this.raw.exec('BEGIN IMMEDIATE');
+    try {
+      const out = fn();
+      this.raw.exec('COMMIT');
+      return out;
+    } catch (e) {
+      this.raw.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  getSetting<T>(key: string): T | undefined {
+    const r = this.get<{ value: string }>('SELECT value FROM settings WHERE key = ?', key);
+    return r ? (JSON.parse(r.value) as T) : undefined;
+  }
+
+  setSetting(key: string, value: unknown) {
+    this.run(
+      `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+      key,
+      JSON.stringify(value),
+    );
+  }
+
+  deleteSetting(key: string) {
+    this.run('DELETE FROM settings WHERE key = ?', key);
+  }
+
+  close() {
+    this.raw.close();
+  }
+}
+
+const MIGRATIONS: string[] = [
+  `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+   CREATE TABLE users (
+     id TEXT PRIMARY KEY,
+     username TEXT NOT NULL UNIQUE,
+     email TEXT,
+     name TEXT NOT NULL DEFAULT '',
+     avatar_url TEXT,
+     avatar_custom INTEGER NOT NULL DEFAULT 0,
+     role TEXT NOT NULL DEFAULT 'user',
+     password_hash TEXT,
+     skjold_sub TEXT UNIQUE,
+     quota_bytes INTEGER,
+     disabled INTEGER NOT NULL DEFAULT 0,
+     created_at INTEGER NOT NULL
+   );
+   CREATE UNIQUE INDEX users_email ON users (lower(email)) WHERE email IS NOT NULL;
+   CREATE TABLE sessions (
+     token_hash TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     device_name TEXT,
+     skjold INTEGER NOT NULL DEFAULT 0,
+     created_at INTEGER NOT NULL,
+     last_seen_at INTEGER NOT NULL
+   );
+   CREATE TABLE app_passwords (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     name TEXT NOT NULL,
+     hash TEXT NOT NULL UNIQUE,
+     created_at INTEGER NOT NULL,
+     last_used_at INTEGER
+   );
+   CREATE TABLE files (
+     id TEXT PRIMARY KEY,
+     owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     parent_id TEXT REFERENCES files(id) ON DELETE CASCADE,
+     name TEXT NOT NULL,
+     path TEXT NOT NULL,
+     type TEXT NOT NULL,
+     size INTEGER NOT NULL DEFAULT 0,
+     mime TEXT,
+     mtime INTEGER NOT NULL,
+     etag TEXT NOT NULL,
+     starred INTEGER NOT NULL DEFAULT 0,
+     trashed_at INTEGER,
+     trash_root TEXT,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE UNIQUE INDEX files_path ON files (owner_id, path) WHERE trashed_at IS NULL;
+   CREATE INDEX files_parent ON files (parent_id);
+   CREATE INDEX files_trash ON files (owner_id, trash_root);
+   CREATE INDEX files_updated ON files (owner_id, updated_at);
+   CREATE TABLE versions (
+     id TEXT PRIMARY KEY,
+     file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+     size INTEGER NOT NULL,
+     etag TEXT NOT NULL,
+     mtime INTEGER NOT NULL,
+     created_at INTEGER NOT NULL,
+     path TEXT NOT NULL
+   );
+   CREATE INDEX versions_file ON versions (file_id, created_at);
+   CREATE TABLE shares (
+     id TEXT PRIMARY KEY,
+     file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+     owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     kind TEXT NOT NULL,
+     token TEXT UNIQUE,
+     user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+     role TEXT NOT NULL DEFAULT 'viewer',
+     password_hash TEXT,
+     expires_at INTEGER,
+     allow_upload INTEGER NOT NULL DEFAULT 0,
+     created_at INTEGER NOT NULL
+   );
+   CREATE INDEX shares_file ON shares (file_id);
+   CREATE INDEX shares_user ON shares (user_id);
+   CREATE TABLE changes (
+     seq INTEGER PRIMARY KEY AUTOINCREMENT,
+     user_id TEXT NOT NULL,
+     file_id TEXT,
+     path TEXT NOT NULL,
+     op TEXT NOT NULL,
+     from_path TEXT,
+     created_at INTEGER NOT NULL
+   );
+   CREATE INDEX changes_user ON changes (user_id, seq);
+   CREATE TABLE uploads (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     owner_id TEXT NOT NULL,
+     path TEXT NOT NULL,
+     size INTEGER NOT NULL,
+     mtime INTEGER,
+     offset INTEGER NOT NULL DEFAULT 0,
+     if_match TEXT,
+     conflict TEXT,
+     device TEXT,
+     created_at INTEGER NOT NULL
+   );
+   CREATE TABLE oidc_states (
+     state TEXT PRIMARY KEY,
+     code_verifier TEXT NOT NULL,
+     nonce TEXT NOT NULL,
+     redirect_uri TEXT NOT NULL,
+     return_to TEXT,
+     link_user_id TEXT,
+     created_at INTEGER NOT NULL
+   );`,
+];
+
+function migrate(db: Db) {
+  db.raw.exec('CREATE TABLE IF NOT EXISTS schema_version (v INTEGER NOT NULL)');
+  const row = db.get<{ v: number }>('SELECT v FROM schema_version');
+  let v = row?.v ?? 0;
+  if (!row) db.run('INSERT INTO schema_version (v) VALUES (0)');
+  while (v < MIGRATIONS.length) {
+    db.tx(() => {
+      db.raw.exec(MIGRATIONS[v]);
+      db.run('UPDATE schema_version SET v = ?', v + 1);
+    });
+    v++;
+  }
+}
