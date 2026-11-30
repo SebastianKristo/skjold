@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Startvinduet. Dokumentvinduene (Drive sin side) får ingen tilgang til kommandoene.",
+  "windows": ["start"],
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
+}

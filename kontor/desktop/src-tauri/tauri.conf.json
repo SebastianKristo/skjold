@@ -1,0 +1,73 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Skjold Kontor",
+  "version": "0.1.0",
+  "identifier": "no.kristo.skjold.kontor",
+  "build": {
+    "beforeDevCommand": "npm run dev:web",
+    "devUrl": "http://localhost:5179",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: http: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["skjoldkontor-desktop"]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg", "msi", "nsis"],
+    "category": "Productivity",
+    "shortDescription": "Dokument, Regneark og Presentasjon i Skjold Drive",
+    "longDescription": "Skjold Kontor åpner og lager dokumenter, regneark og presentasjoner (.docx, .xlsx, .pptx, .odt, .ods, .odp og flere) i din egen Skjold Drive. Bygger på Collabora Online og LibreOffice.",
+    "copyright": "Skjold Lab. Programvaren er MIT-lisensiert.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": ["docx", "doc", "odt", "rtf"],
+        "name": "Dokument",
+        "description": "Dokument (Skjold Kontor)",
+        "role": "Editor",
+        "rank": "Alternate",
+        "contentTypes": ["org.openxmlformats.wordprocessingml.document", "com.microsoft.word.doc", "org.oasis-open.opendocument.text", "public.rtf"]
+      },
+      {
+        "ext": ["xlsx", "xls", "ods", "csv"],
+        "name": "Regneark",
+        "description": "Regneark (Skjold Kontor)",
+        "role": "Editor",
+        "rank": "Alternate",
+        "contentTypes": ["org.openxmlformats.spreadsheetml.sheet", "com.microsoft.excel.xls", "org.oasis-open.opendocument.spreadsheet", "public.comma-separated-values-text"]
+      },
+      {
+        "ext": ["pptx", "ppt", "odp"],
+        "name": "Presentasjon",
+        "description": "Presentasjon (Skjold Kontor)",
+        "role": "Editor",
+        "rank": "Alternate",
+        "contentTypes": ["org.openxmlformats.presentationml.presentation", "com.microsoft.powerpoint.ppt", "org.oasis-open.opendocument.presentation"]
+      }
+    ],
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "windows": {
+      "nsis": { "languages": ["Norwegian"] },
+      "wix": { "language": "nb-NO" }
+    }
+  }
+}
