@@ -8,6 +8,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
  *     litt mindre (0,92) og gjennomsiktig, og glir på plass (420 ms, myk fjær). Når den lander, blomstrer en
  *     glød i dens egen farge bak den og sloknes til en svak glorie.
  *  3. Når den hvite lander: ett mykt, diagonalt lysstreif over hele logoen (450 ms).
+ *  3b. Navnet SKJOLD glir opp og tones inn under logoen (fra 560 ms, 520 ms).
  *  4. Holder til 1,44 s, så vokser logoen litt (1 → 1,05) og tones ut mens appen kommer frem (350 ms).
  * Er appen ikke klar, puster glorien videre til den er det (maks 4 s). Redusert bevegelse: statisk logo, rask toning.
  * index.html har en statisk kopi av første bilde (#boot-splash), så det aldri blinker hvitt før React er i gang.
@@ -143,6 +144,10 @@ export function LaunchSplash({ ready, skip = false }: { ready: boolean; skip?: b
           <rect className="ls-sweep" x="-111" y="62" width="190" height="900" fill="url(#ls-sweep-g)" />
         </g>
       </svg>
+      {/* Navnet under logoen (eierens valg 30.11.2026: bare SKJOLD, Sora SemiBold), tones inn når viften er på plass */}
+      <div className="launch-splash__name">
+        <span className="launch-splash__word">SKJOLD</span>
+      </div>
     </div>
   );
 }

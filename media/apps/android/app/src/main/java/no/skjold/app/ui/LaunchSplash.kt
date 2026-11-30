@@ -36,6 +36,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import no.skjold.app.ui.theme.SoraFamily
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
@@ -59,6 +67,9 @@ private object SplashTiming {
     const val GLIDE = 420f
     const val BLOOM_DELAY = 180f
     const val BLOOM = 800f
+    /** Navnet SKJOLD under logoen: start og varighet (ms) */
+    const val NAME_START = 560f
+    const val NAME = 520f
     const val SWEEP_START = 740f
     const val SWEEP = 450f
     const val HOLD_END = 1440f
@@ -149,6 +160,30 @@ fun LaunchSplash(isReady: Boolean, onFinished: () -> Unit) {
         ) {
             drawSplashFrame(time, logoPx, reduced, glowPaint, layerPaint)
         }
+        // Navnet under logoen (eierens valg 30.11.2026, som på web og Apple): SKJOLD i Sora SemiBold, glir opp og
+        // tones inn når viften er på plass. Logoen står fortsatt midt i bildet.
+        val fontSize = logoHeight.value * 0.24f
+        val n = if (reduced) 1f else Easing.out((time - SplashTiming.NAME_START) / SplashTiming.NAME)
+        Text(
+            text = "SKJOLD",
+            modifier = Modifier
+                .align(Alignment.Center)
+                .offset(y = (logoHeight.value * 0.4167f + logoHeight.value * 0.2f + fontSize / 2f + (1f - n) * 10f).dp)
+                .padding(start = (fontSize * 0.22f).dp)
+                .graphicsLayer {
+                    alpha = n
+                    val s = if (reduced) 1f else 1f + 0.03f * Easing.out(e)
+                    scaleX = s
+                    scaleY = s
+                },
+            style = TextStyle(
+                fontFamily = SoraFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = fontSize.sp,
+                letterSpacing = (fontSize * 0.22f).sp,
+                color = Color(0xFFF2F2EE),
+            ),
+        )
     }
 }
 
