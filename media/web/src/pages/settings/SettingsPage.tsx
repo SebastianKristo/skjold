@@ -20,6 +20,7 @@ import { DownloadersPage } from './DownloadersPage';
 import { ActivityPage, DashboardPage, HistoryPage, LogsPage, RequestsPage } from './StatusPages';
 import { StatsPage } from './StatsPage';
 import { LiveTvSettingsPage } from './LiveTvSettingsPage';
+import { FreeFilmsSettingsPage } from './FreeFilmsSettingsPage';
 import '../../styles/settings.css';
 
 const COMPONENTS: Record<string, ComponentType> = {
@@ -38,6 +39,7 @@ const COMPONENTS: Record<string, ComponentType> = {
   'server/transkoding': TranscodingPage,
   'server/nedlastere': DownloadersPage,
   'server/direkte-tv': LiveTvSettingsPage,
+  'server/gratis-filmer': FreeFilmsSettingsPage,
   'server/metadata': MetadataPage,
   'server/oppgaver': ScheduledTasksPage,
   'server/avansert': AdvancedPage,

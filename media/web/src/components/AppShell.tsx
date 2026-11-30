@@ -22,6 +22,7 @@ import { SelectionProvider } from './Selection';
 import { libraryHref, ShellDataProvider, useShellData } from './ShellData';
 import { UserAvatar } from './UserAvatar';
 import { useProfiles } from './ProfilePicker';
+import { freeFilmsVisible } from '../api/free';
 
 const IS_MAC = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
 const LAST_SEEN_KEY = 'skjold.newItemsSeenAt';
@@ -596,7 +597,9 @@ function Sidebar() {
   const showArrSearch = !user?.isKid && (arrOn || !!user?.isAdmin);
   const tab = new URLSearchParams(loc.search).get('tab');
   const moreRoutes = ['/search', '/favorites', '/discover', '/se-sammen'];
-  const onMore = moreRoutes.includes(loc.pathname) || loc.pathname.startsWith('/se-sammen') || loc.pathname.startsWith('/collections') || loc.pathname.startsWith('/settings') || tab === 'categories';
+  // Gratis filmer (docs/GRATIS-FILMER.md): bare når modulen er på og brukeren har tilgang
+  const showFree = freeFilmsVisible(system, user);
+  const onMore = moreRoutes.includes(loc.pathname) || loc.pathname.startsWith('/se-sammen') || (showFree && loc.pathname.startsWith('/gratis')) || loc.pathname.startsWith('/collections') || loc.pathname.startsWith('/settings') || tab === 'categories';
   const [moreOpen, setMoreOpen] = useState(() => readLocal('skjold.sidebarMore', false) || onMore);
   useEffect(() => {
     if (onMore) setMoreOpen(true);
@@ -654,6 +657,7 @@ function Sidebar() {
             <SideLink to="/collections" icon="stack" label="Samlinger" active={loc.pathname.startsWith('/collections')} />
             <SideLink to="/discover" icon="sparkles" label="For deg" active={loc.pathname === '/discover'} />
             <SideLink to="/se-sammen" icon="users" label="Se sammen" active={loc.pathname.startsWith('/se-sammen')} />
+            {showFree && <SideLink to="/gratis" icon="filmReel" label="Gratis filmer" active={loc.pathname.startsWith('/gratis')} />}
             <SideLink to="/settings" icon="settings" label="Innstillinger" active={loc.pathname.startsWith('/settings')} />
           </div>
         )}

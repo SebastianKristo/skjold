@@ -29,6 +29,8 @@ export interface SystemInfo {
   profiles?: { enabled: boolean };
   /** Direkte-TV (docs/DIREKTE-TV.md): «Direkte-TV» vises bare når det finnes kanaler */
   liveTv?: { channels: number };
+  /** Gratis filmer (docs/GRATIS-FILMER.md): bare med når modulen er på; `visibility` sier hvem som ser den */
+  freeFilms?: { enabled: boolean; visibility?: 'admins' | 'all' };
 }
 
 export type SubtitleMode = 'off' | 'auto' | 'always' | 'forcedOnly';
