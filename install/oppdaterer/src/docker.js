@@ -11,7 +11,8 @@ export class DockerFeil extends Error {
 // Image-referanser vi sender videre i adresser. Bare vanlige tegn, så ingen kan smugle inn noe annet i stien.
 const REF = /^[a-z0-9][a-z0-9._\/:@-]*$/;
 const sjekkRef = (ref) => {
-  if (!REF.test(ref)) throw new DockerFeil(400, `Ugyldig image: ${ref}`);
+  // «..» kunne gjort /images/<ref>/json til en annen sti i Docker-API-et (f.eks. /containers/…).
+  if (!REF.test(ref) || ref.split(/[/:@]/).some((d) => d === '..' || d === '.')) throw new DockerFeil(400, `Ugyldig image: ${ref}`);
   return ref;
 };
 const id = (x) => encodeURIComponent(x);
