@@ -31,8 +31,7 @@ ${mappe('#141415', '#f0c46a')}
 /** Flat utgave: bare motivet i én farge på gjennomsiktig bakgrunn (menylinje, systemstatusfelt, maler). */
 const flat = (farge = '#f2f2ee') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="160 160 704 704" width="704" height="704">
 ${ark(farge, [0.35, 0.6])}
-<mask id="m"><rect x="160" y="160" width="704" height="704" fill="#fff"/><path d="M300 520h300M300 592h190" stroke="#000" stroke-width="30" stroke-linecap="round"/></mask>
-<g mask="url(#m)">${mappe(farge, 'none')}</g></svg>`;
+${mappe(farge, 'none')}</svg>`;
 
 const ordmerke = (lys) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 120" width="560" height="120">
 <svg x="8" y="12" width="96" height="96" viewBox="0 0 1024 1024">${flis().replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>

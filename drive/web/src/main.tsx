@@ -1,0 +1,57 @@
+import '@fontsource/sora/400.css';
+import '@fontsource/sora/600.css';
+import '@fontsource/sora/700.css';
+import '@fontsource/sora/800.css';
+import '@fontsource/ibm-plex-mono/500.css';
+import './styles.css';
+import { render } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import { api, ApiError, type Me } from './api';
+import { Toasts } from './components/ui';
+import { usePath } from './router';
+import { Login } from './views/Login';
+import { Drive } from './views/Drive';
+import { PublicShare } from './views/PublicShare';
+
+// Tema: lagret valg, ellers systemets.
+try {
+  const t = localStorage.getItem('drive-tema');
+  if (t === 'lys' || t === 'mork') document.documentElement.dataset.theme = t === 'lys' ? 'light' : 'dark';
+} catch {
+  /* ingen lagring */
+}
+
+function App() {
+  const path = usePath();
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [needsAdmin, setNeedsAdmin] = useState(false);
+  const [skjold, setSkjold] = useState(false);
+
+  const load = async () => {
+    try {
+      setMe(await api.me());
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status === 401) {
+        const [s, info] = await Promise.all([api.get<{ needsAdmin: boolean }>('/api/setup').catch(() => ({ needsAdmin: false })), api.info().catch(() => null)]);
+        setNeedsAdmin(s.needsAdmin);
+        setSkjold(Boolean(info?.skjold.login));
+        setMe(null);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (path.startsWith('/s/')) return;
+    void load();
+    const out = () => setMe(null);
+    window.addEventListener('drive:logget-ut', out);
+    return () => window.removeEventListener('drive:logget-ut', out);
+  }, [path.startsWith('/s/')]);
+
+  if (path.startsWith('/s/')) return (<><PublicShare token={path.slice(3).split('/')[0] ?? ''} /><Toasts /></>);
+  if (me === undefined) return <div class="laster-side"><span class="spinner" /></div>;
+  if (me === null) return (<><Login needsAdmin={needsAdmin} skjold={skjold} onDone={load} /><Toasts /></>);
+  return (<><Drive me={me} reloadMe={load} /><Toasts /></>);
+}
+
+render(<App />, document.getElementById('app')!);
