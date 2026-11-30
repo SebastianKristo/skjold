@@ -1,5 +1,6 @@
-// Skjold Drive-merket: en avrundet flis med Skjold-gradienten (gull, korall, magenta, blå, grønn) og tre ark som
-// ligger lagvis oppå hverandre, med en mappe foran. Arkene er forskjøvet opp og til høyre, som en bunke man blar i.
+// Skjold Drive-merket: en mørk, avrundet flis med et skjold der toppen er en mappefane – skjoldet er mappen.
+// Samme familie som Skjold Skriv og Skjold Notat (mørk flis, farge i hjørnet, lyse linjer, én aksentfarge).
+// Aksenten er korall (#e0705a) fra Skjold-ringen.
 //   node drive/merke/lag-merke.mjs        (bruker sharp fra drive/server/node_modules til PNG-ene)
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
@@ -7,31 +8,25 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const D = dirname(fileURLToPath(import.meta.url));
-const FARGER = ['#f0c46a', '#e0705a', '#b04a9a', '#7a8cff', '#5fb3a1'];
+const AKSENT = '#e0705a', LYS = '#f2f2ee';
 
-// Motivet er tegnet i et 1024-rutenett. Arkene: bak, midt, mappe foran.
-const ark = (fyll, op) => [
-  `<rect x="330" y="214" width="420" height="500" rx="56" fill="${fyll}" fill-opacity="${op[0]}" transform="rotate(8 540 464)"/>`,
-  `<rect x="300" y="262" width="420" height="500" rx="56" fill="${fyll}" fill-opacity="${op[1]}" transform="rotate(-4 510 512)"/>`,
-].join('');
-// Mappa: en flik oppe til venstre og en skrå kant, så den ikke ligner en vanlig mappe-emoji.
-const mappe = (fyll, strek) => `<path d="M236 404c0-30 24-54 54-54h132c18 0 34 9 44 24l26 38h228c30 0 54 24 54 54v280c0 30-24 54-54 54H290c-30 0-54-24-54-54z" fill="${fyll}"/>
-<path d="M300 520h300" stroke="${strek}" stroke-width="30" stroke-linecap="round"/><path d="M300 592h190" stroke="${strek}" stroke-width="30" stroke-linecap="round" stroke-opacity=".55"/>`;
-
-const gradient = `<linearGradient id="g" x1="0" y1="0" x2="1" y2="1">${FARGER.map((f, i) => `<stop offset="${(i / (FARGER.length - 1)).toFixed(2)}" stop-color="${f}"/>`).join('')}</linearGradient>`;
+// Motivet er tegnet i et 200-rutenett og skaleres til 1024.
+const SKJOLD = 'M52 58 a8 8 0 0 1 8 -8 h26 a8 8 0 0 1 6.4 3.2 l6 8 h41.6 a8 8 0 0 1 8 8 v34 c0 26 -20 42 -48 52 c-28 -10 -48 -26 -48 -52 z';
+const motiv = (strek, linjer, fyll = strek, fyllOp = 0.06) =>
+  `<path d="${SKJOLD}" fill="${fyll}" fill-opacity="${fyllOp}" stroke="${strek}" stroke-opacity=".92" stroke-width="5" stroke-linejoin="round"/>` +
+  `<path d="M76 92 h48 M76 110 h34" stroke="${linjer}" stroke-width="7" stroke-linecap="round"/>`;
 
 const flis = (rx = 230) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-<defs>${gradient}<linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${AKSENT}" stop-opacity=".38"/><stop offset=".55" stop-color="#18181a"/><stop offset="1" stop-color="#0b0b0c"/></linearGradient></defs>
+<rect width="1024" height="1024" rx="${rx}" fill="#0b0b0c"/>
 <rect width="1024" height="1024" rx="${rx}" fill="url(#g)"/>
-<rect width="1024" height="1024" rx="${rx}" fill="url(#s)"/>
-${ark('#0b0b0c', [0.22, 0.4])}
-${mappe('#141415', '#f0c46a')}
+${rx ? `<rect x="5" y="5" width="1014" height="1014" rx="${rx - 5}" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="10"/>` : ''}
+<g transform="scale(5.12)">${motiv(LYS, AKSENT)}</g>
 </svg>`;
 
 /** Flat utgave: bare motivet i én farge på gjennomsiktig bakgrunn (menylinje, systemstatusfelt, maler). */
-const flat = (farge = '#f2f2ee') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="160 160 704 704" width="704" height="704">
-${ark(farge, [0.35, 0.6])}
-${mappe(farge, 'none')}</svg>`;
+const flat = (farge = LYS) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 40 120 120" width="120" height="120">
+${motiv(farge, farge, farge, 0.12)}</svg>`;
 
 const ordmerke = (lys) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 120" width="560" height="120">
 <svg x="8" y="12" width="96" height="96" viewBox="0 0 1024 1024">${flis().replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>

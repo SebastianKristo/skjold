@@ -7,24 +7,20 @@ import { colors, fonts } from '../theme';
  * og en mappe foran. Samme tegning som app-ikonene (`npm run icons` lager dem fra drive/merke/).
  */
 export function DriveMark({ size = 28 }: { size?: number }) {
+  // Samme tegning som drive/merke/skjold-drive-ikon.svg: mørk flis med korall i hjørnet og et skjold med mappefane.
   return (
-    <Svg width={size} height={size} viewBox="0 0 1024 1024" accessibilityIgnoresInvertColors>
+    <Svg width={size} height={size} viewBox="0 0 200 200" accessibilityIgnoresInvertColors>
       <Defs>
         <LinearGradient id="sdg" x1="0" y1="0" x2="1" y2="1">
-          {colors.gradient.map((c, i) => <Stop key={c} offset={i / (colors.gradient.length - 1)} stopColor={c} />)}
-        </LinearGradient>
-        <LinearGradient id="sds" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#fff" stopOpacity={0.22} />
-          <Stop offset="0.5" stopColor="#fff" stopOpacity={0} />
+          <Stop offset="0" stopColor="#e0705a" stopOpacity={0.38} />
+          <Stop offset="0.55" stopColor="#18181a" />
+          <Stop offset="1" stopColor="#0b0b0c" />
         </LinearGradient>
       </Defs>
-      <Rect width="1024" height="1024" rx="230" fill="url(#sdg)" />
-      <Rect width="1024" height="1024" rx="230" fill="url(#sds)" />
-      <Rect x="330" y="214" width="420" height="500" rx="56" fill="#0b0b0c" fillOpacity={0.22} rotation={8} origin="540, 464" />
-      <Rect x="300" y="262" width="420" height="500" rx="56" fill="#0b0b0c" fillOpacity={0.4} rotation={-4} origin="510, 512" />
-      <Path d="M236 404c0-30 24-54 54-54h132c18 0 34 9 44 24l26 38h228c30 0 54 24 54 54v280c0 30-24 54-54 54H290c-30 0-54-24-54-54z" fill="#141415" />
-      <Path d="M300 520h300" stroke="#f0c46a" strokeWidth={30} strokeLinecap="round" />
-      <Path d="M300 592h190" stroke="#f0c46a" strokeWidth={30} strokeLinecap="round" strokeOpacity={0.55} />
+      <Rect width="200" height="200" rx="45" fill="#0b0b0c" />
+      <Rect width="200" height="200" rx="45" fill="url(#sdg)" />
+      <Path d="M52 58 a8 8 0 0 1 8 -8 h26 a8 8 0 0 1 6.4 3.2 l6 8 h41.6 a8 8 0 0 1 8 8 v34 c0 26 -20 42 -48 52 c-28 -10 -48 -26 -48 -52 z" fill="#f2f2ee" fillOpacity={0.06} stroke="#f2f2ee" strokeOpacity={0.92} strokeWidth={5} strokeLinejoin="round" />
+      <Path d="M76 92 h48 M76 110 h34" stroke="#e0705a" strokeWidth={7} strokeLinecap="round" />
     </Svg>
   );
 }

@@ -17,7 +17,7 @@ const UT = join(HER, 'img');
 // Skjold Skriv og Skjold Notat har egne logoer (docs/produkter/logo/).
 const produktLogo = (id) => `data:image/svg+xml;base64,${readFileSync(join(HER, 'logo', 'skjold-' + id + '-ikon.svg')).toString('base64')}`;
 const EGEN_LOGO = new Set(['skriv', 'notat']);
-// Skjold Drive har eget merke (flisen med arkene), se drive/merke/.
+// Skjold Drive har eget merke (skjoldet med mappefane), se drive/merke/.
 const driveMerke = (navn) => `data:image/svg+xml;base64,${readFileSync(join(HER, '../../drive/merke', navn)).toString('base64')}`;
 const bildeMerke = (navn) => `data:image/svg+xml;base64,${readFileSync(join(HER, '../../bilder/merke', navn)).toString('base64')}`;
 mkdirSync(UT, { recursive: true });
@@ -153,7 +153,7 @@ const PRODUKTER = [
   { id: 'skriv', navn: 'Skriv', tag: 'LaTeX uten LaTeX', farge: '#7a8cff', tekst: 'Rapporter med ekte PDF, kretsskjema og samarbeid.' },
   { id: 'notat', navn: 'Notat', tag: 'Notater og databaser', farge: '#5fb3a1', tekst: 'Sider, tabeller og kalender på din egen server.' },
   { id: 'stack', navn: 'Stack', tag: 'Dashbordet for homelabben', farge: '#e8c46a', tekst: 'Alle tjenestene og serverne på én side. Redigeres i nettleseren.' },
-  { id: 'drive', navn: 'Drive', tag: 'Filene dine', farge: '#7a8cff', tekst: 'Mapper, deling, versjoner og synk. WebDAV for Finder og Utforsker.' },
+  { id: 'drive', navn: 'Drive', tag: 'Filene dine', farge: '#e0705a', tekst: 'Mapper, deling, versjoner og synk. WebDAV for Finder og Utforsker.' },
   { id: 'cloud', navn: 'Cloud', tag: 'Alt på ett sted', farge: '#5b8cf0', tekst: 'Én konto og ett dashbord for alle tjenestene.' },
 ];
 
