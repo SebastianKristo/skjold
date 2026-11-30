@@ -65,10 +65,11 @@ export function BrandWordmark({ height = 26 }: { height?: number }) {
   );
 }
 
+/** Skjold Media-ikonet (public/favicon.svg) i serverbrikken på innloggingen. */
 export function AppIcon({ size = 30 }: { size?: number }) {
   return (
     <span className="onb-appicon" style={{ width: size, height: size }} aria-hidden="true">
-      <BrandMark height={size * 0.42} />
+      <img src={`${import.meta.env.BASE_URL}favicon.svg`} width={size} height={size} alt="" draggable={false} />
     </span>
   );
 }

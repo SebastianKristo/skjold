@@ -107,11 +107,11 @@ function lagKlient(base) {
 }
 
 // ── Den ekte serveren ───────────────────────────────────────────────────────
-async function startServer({ env = {}, kilde } = {}) {
+async function startServer({ env = {}, kilde, port: fastPort } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-test-'));
   const data = path.join(root, 'data'), arkiv = path.join(root, 'arkiv');
   fs.mkdirSync(data); fs.mkdirSync(arkiv);
-  const port = await ledigPort(), base = 'http://127.0.0.1:' + port;
+  const port = fastPort || await ledigPort(), base = 'http://127.0.0.1:' + port;
   let logg = '';
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port), DATA_DIR: data, DEST_ROOT: arkiv, SOURCE_ROOT: kilde || path.join(root, 'ingen-kilde'),

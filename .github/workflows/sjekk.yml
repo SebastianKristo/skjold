@@ -206,3 +206,5 @@ jobs:
         env: { BILDER_DB_PASSORD: test, BILDER_DIR: /tmp }
       - run: docker compose -f install/compose/docker-compose.drive.yml config -q
         env: { DRIVE_DIR: /tmp }
+      - run: docker compose -f install/compose/docker-compose.reserve.yml config -q
+        env: { NOTAT_DB_PASSORD: test, BILDER_DB_PASSORD: test, NOTAT_HEMMELIGHET: test }

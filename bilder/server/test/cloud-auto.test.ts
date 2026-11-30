@@ -286,3 +286,34 @@ describe('Skjold Cloud: kobling med nøkkel', () => {
     }
   });
 });
+
+describe('Reserve på hytta (SKJOLD_RESERVE_STED=hytta)', () => {
+  it('kopien av databasen gir samme server og tunnel, uten ny kobling og uten å melde adresser', async () => {
+    const sql = await openDatabase('');
+    const hjem = await start(sql, fakes(), { SKJOLD_RESERVE_STED: 'hjem' });
+    const id = await hjem.cloud.instanceId();
+    expect((await hjem.f.inject({ method: 'GET', url: '/api/health' })).headers['x-skjold-sted']).toBe('hjem');
+    await hjem.close();
+    // Samme database (som etter pg_restore av kopien på hytta)
+    cloud.state.auto = []; cloud.state.puts = [];
+    const f = fakes();
+    const hytta = await start(sql, f, { SKJOLD_RESERVE_STED: 'hytta' });
+    try {
+      expect(await hytta.cloud.instanceId()).toBe(id);
+      expect(cloud.state.auto).toHaveLength(0);
+      expect(cloud.state.puts).toHaveLength(0);
+      expect(f.spawned).toHaveLength(1);
+      expect(f.spawned[0].env.TUNNEL_TOKEN).toBe('tunnel-hemmelig-token');
+      expect((await hytta.f.inject({ method: 'GET', url: '/api/health' })).headers['x-skjold-sted']).toBe('hytta');
+    } finally { await hytta.close(); }
+  });
+
+  it('reserve uten kobling i kopien kobler ikke til på nytt', async () => {
+    const f = fakes();
+    const app = await start(await openDatabase(''), f, { SKJOLD_RESERVE_STED: 'hytta' });
+    try {
+      expect(cloud.state.auto).toHaveLength(0);
+      expect(f.spawned).toHaveLength(0);
+    } finally { await app.close(); }
+  });
+});

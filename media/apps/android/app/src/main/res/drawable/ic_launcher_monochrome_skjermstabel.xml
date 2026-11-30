@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Laget av media/brand/lag-ikoner.mjs. Monokromt ikon (tema-ikoner, Android 13+) for «Skjermstabel». -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1536"
+    android:viewportHeight="1536">
+    <group
+        android:translateX="256"
+        android:translateY="256">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillAlpha="0.4"
+            android:pathData="M352,250h320a70,70 0 0 1 70,70v190a70,70 0 0 1 -70,70h-320a70,70 0 0 1 -70,-70v-190a70,70 0 0 1 70,-70z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillAlpha="0.65"
+            android:pathData="M352,340h320a70,70 0 0 1 70,70v190a70,70 0 0 1 -70,70h-320a70,70 0 0 1 -70,-70v-190a70,70 0 0 1 70,-70z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillAlpha="1"
+            android:fillType="evenOdd"
+            android:pathData="M352,430h320a70,70 0 0 1 70,70v190a70,70 0 0 1 -70,70h-320a70,70 0 0 1 -70,-70v-190a70,70 0 0 1 70,-70zM462,520Q462,500 479.03,510.48L574.97,569.52Q592,580 574.97,590.48L479.03,649.52Q462,660 462,640Z" />
+    </group>
+</vector>

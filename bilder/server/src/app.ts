@@ -114,6 +114,12 @@ export async function buildApp(deps: AppDeps): Promise<App> {
 
   await f.register(multipart, { limits: { fileSize: config.maxUploadBytes, files: 1, fields: 20 } });
 
+  // Reserve på hytta: hvert svar forteller hvilket sted det kom fra (Skjold Backup bruker det som stemme).
+  if (config.reserveSted) {
+    const sted = config.reserveSted;
+    f.addHook('onSend', async (_req, reply, payload) => { reply.header('x-skjold-sted', sted); return payload; });
+  }
+
   f.setErrorHandler((err: any, _req, reply) => {
     if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message, ...(err.extra ?? {}) });
     if (err?.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.message });

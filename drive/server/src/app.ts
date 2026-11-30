@@ -98,6 +98,12 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     }
   }
 
+  // Reserve på hytta: hvert svar forteller hvilket sted det kom fra (Skjold Backup bruker det som stemme).
+  if (config.reserveSted) {
+    const sted = config.reserveSted;
+    f.addHook('onSend', async (_req, reply, payload) => { reply.header('x-skjold-sted', sted); return payload; });
+  }
+
   f.setErrorHandler((err: any, _req, reply) => {
     if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message, ...(err.extra ?? {}) });
     if (err?.code === 'ENOENT') return reply.code(404).send({ error: 'Filen finnes ikke på disken' });

@@ -1,0 +1,189 @@
+# Skjold – reserven på hytta. Docker i Proxmox-LXC-en på hytta (samme LXC som Skjold Backup, se docs/reserve.md).
+#
+# Alle tjenestene står STOPPET som standard (profilen «reserve»): «docker compose up -d» uten navn starter ingenting.
+# Skjold Backup starter dem med «docker compose -f docker-compose.reserve.yml up -d drive …» når hytta tar over, og
+# stopper dem igjen ved «Gi tilbake». Ikke start dem selv mens hjem leder.
+#
+# Dataene ligger i RESERVE_DIR (Skjold Backup kopierer dit fra hjem): <tjeneste>/<mappe>/ og <tjeneste>/.kopi/
+# (databasekopiene). Postgres-databasene lages på nytt fra kopien ved hver overtakelse (named volumes her).
+#
+# Variabler (i .env ved siden av denne fila, se reserve.env.example):
+#   RESERVE_DIR          mappa med kopiene, samme som «Reserve → Innstillinger» viser (standard /mnt/unraid/reserve)
+#   RESERVE_VAKT         Skjold Backup på hytta, sett fra containerne (standard http://host.docker.internal:8090)
+#   RESERVE_NOKKEL       reservenøkkelen (Skjold Backup → Reserve → Kopier nøkkel)
+#   NOTAT_HEMMELIGHET    MÅ være den samme som hjemme (MARG_SECRET): koblingen til Skjold Cloud er kryptert med den
+#   NOTAT_DB_PASSORD, BILDER_DB_PASSORD   passordene til databasene her på hytta (nye, lange)
+#   DRIVE_PUID, DRIVE_PGID   eieren av Drive-filene (som hjemme: 99/100 på Unraid)
+#   COMPOSE_PROFILES=musikk  Skjold Musikk og Navidrome her (egen klynge, kjører hele tiden). KLANG_CLUSTER_*, KLANG_HYTTE_KEY,
+#                        NAVIDROME_PASSWORD, MUSIKK_DIR, se .env.reserve.example
+#
+# SKJOLD_CLOUD_KEY settes IKKE her. Kopien har allerede koblingen (samme server_id, instance_id og tunnel-token som
+# hjemme). cloudflared i hver tjeneste blir da en ny kobling i den samme tunnelen, og Skjold-adressene virker.
+x-reserve: &reserve
+  restart: unless-stopped
+  profiles: ["reserve"]
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  labels:
+    no.skjold.reserve: "1"
+
+x-vakt: &vakt
+  SKJOLD_RESERVE_STED: hytta
+  SKJOLD_RESERVE_VAKT: ${RESERVE_VAKT:-http://host.docker.internal:8090}
+  SKJOLD_RESERVE_NOKKEL: ${RESERVE_NOKKEL:-}
+  TZ: ${TZ:-Europe/Oslo}
+
+services:
+  drive:
+    <<: *reserve
+    image: ghcr.io/sebastiankristo/skjold/drive:latest
+    container_name: skjold-drive
+    ports: ["${DRIVE_PORT:-8484}:8484"]
+    environment:
+      <<: *vakt
+      PUID: ${DRIVE_PUID:-99}
+      PGID: ${DRIVE_PGID:-100}
+    volumes:
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/drive/data:/data
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/drive/filer:/filer
+
+  skriv:
+    <<: *reserve
+    image: ghcr.io/sebastiankristo/kobling-server:latest
+    container_name: skjold-skriv
+    ports: ["${SKRIV_PORT:-8080}:8080"]
+    environment:
+      <<: *vakt
+    volumes:
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/skriv/data:/data
+
+  notat-db:
+    <<: *reserve
+    image: pgvector/pgvector:pg16
+    container_name: skjold-notat-db
+    environment:
+      POSTGRES_USER: marg
+      POSTGRES_PASSWORD: ${NOTAT_DB_PASSORD:?Sett NOTAT_DB_PASSORD}
+      POSTGRES_DB: marg
+    volumes:
+      - notat-db:/var/lib/postgresql/data
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/notat/.kopi:/kopi:ro
+
+  notat-api:
+    <<: *reserve
+    image: ghcr.io/sebastiankristo/skjold-notat-api:latest
+    container_name: skjold-notat-api
+    environment:
+      <<: *vakt
+      SKJOLD_CLOUD_UPSTREAM: skjold-notat
+      DATABASE_URL: postgres://marg:${NOTAT_DB_PASSORD:?Sett NOTAT_DB_PASSORD}@notat-db:5432/marg
+      MARG_SECRET: ${NOTAT_HEMMELIGHET:?Sett NOTAT_HEMMELIGHET (samme som hjemme)}
+      FILES_DIR: /data/files
+    volumes:
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/notat/filer:/data/files
+    depends_on: [notat-db]
+
+  notat:
+    <<: *reserve
+    image: ghcr.io/sebastiankristo/skjold-notat-web:latest
+    container_name: skjold-notat
+    ports: ["${NOTAT_PORT:-8081}:80"]
+    environment:
+      DOMAIN: ":80"
+      API_UPSTREAM: notat-api:3000
+    depends_on: [notat-api]
+
+  bilder-db:
+    <<: *reserve
+    image: pgvector/pgvector:pg16
+    container_name: skjold-bilder-db
+    environment:
+      POSTGRES_USER: bilder
+      POSTGRES_PASSWORD: ${BILDER_DB_PASSORD:?Sett BILDER_DB_PASSORD}
+      POSTGRES_DB: bilder
+    volumes:
+      - bilder-db:/var/lib/postgresql/data
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/bilder/.kopi:/kopi:ro
+
+  # Bilder trenger Immich-filene (speilet til immich/, bare lesing), ikke Immich selv. Uten ML-tjenesten virker alt
+  # unntatt ansikter, ting og smart søk på nye bilder. Vil du ha den: COMPOSE_PROFILES=ml og ML_URL=http://bilder-ml:3003.
+  bilder:
+    <<: *reserve
+    image: ghcr.io/sebastiankristo/skjold/bilder:latest
+    container_name: skjold-bilder
+    ports: ["${BILDER_PORT:-2283}:2283"]
+    environment:
+      <<: *vakt
+      DATABASE_URL: postgres://bilder:${BILDER_DB_PASSORD:?Sett BILDER_DB_PASSORD}@bilder-db:5432/bilder
+      ML_URL: ${ML_URL:-}
+    volumes:
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/bilder/upload:/data/upload
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/bilder/immich:/immich:ro
+    depends_on: [bilder-db]
+
+  bilder-ml:
+    <<: *reserve
+    profiles: ["ml"]
+    image: ghcr.io/sebastiankristo/skjold/bilder-ml:latest
+    container_name: skjold-bilder-ml
+    environment:
+      ML_DEVICE: cpu
+    volumes:
+      - bilder-ml:/cache
+
+  stack:
+    <<: *reserve
+    image: ghcr.io/sebastiankristo/skjold/stack:latest
+    container_name: skjold-stack
+    ports: ["${STACK_PORT:-7575}:7575"]
+    environment:
+      <<: *vakt
+    volumes:
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/stack/data:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  # Skjold Musikk har sin egen klynge (musikk/docs/reserve-servere.md): den kjører HELE TIDEN her som reserve, holder en
+  # kopi hvert 10. sekund og tar over selv når hjem er borte. Som leder starter den tunnelen fra Skjold Cloud (samme
+  # kobling som hjemme, fra kopien), så musikk.skjold-lab.com og flisen i Skjold Cloud går hit. Slås på med
+  # COMPOSE_PROFILES=musikk i .env. Musikken speiles av Skjold Backup (Synk → Ny speiling) til MUSIKK_DIR.
+  musikk:
+    profiles: ["musikk"]
+    image: ghcr.io/sebastiankristo/skjold/musikk:latest
+    container_name: skjold-musikk
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports: ["4747:4747", "4748:4748"]
+    environment:
+      KLANG_CLUSTER_NODE: ${KLANG_CLUSTER_NODE:-hytta}
+      KLANG_CLUSTER_PEERS: ${KLANG_CLUSTER_PEERS:-}
+      KLANG_CLUSTER_KEY: ${KLANG_CLUSTER_KEY:-}
+      KLANG_HYTTE_URL: ${KLANG_HYTTE_URL:-http://host.docker.internal:8090}
+      KLANG_HYTTE_KEY: ${KLANG_HYTTE_KEY:-}
+      NAVIDROME_URL: http://navidrome:4533
+      NAVIDROME_USER: ${NAVIDROME_USER:-admin}
+      NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-}
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/musikk/data:/data
+    depends_on: [navidrome]
+
+  navidrome:
+    profiles: ["musikk"]
+    image: deluan/navidrome:latest
+    container_name: skjold-navidrome
+    hostname: navidrome
+    restart: unless-stopped
+    ports: ["4533:4533"]
+    environment:
+      ND_MUSICFOLDER: /music
+      ND_SCANSCHEDULE: 15m
+      ND_DEVAUTOCREATEADMINPASSWORD: ${NAVIDROME_PASSWORD:-}
+    volumes:
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/musikk/navidrome:/data
+      - ${MUSIKK_DIR:-/mnt/unraid/reserve/musikk/musikk}:/music:ro
+
+volumes:
+  notat-db:
+  bilder-db:
+  bilder-ml:

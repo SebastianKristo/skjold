@@ -39,10 +39,6 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- skjold://auth?code=… (passkey / Skjold-ID via Custom Tab) and skjold://link?code=… -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -52,5 +48,44 @@
                 <data android:scheme="skjold" android:host="link" />
             </intent-filter>
         </activity>
+
+        <!-- Appikonet: én alias per ikon, og bare én er slått på om gangen (Innstillinger → Appikon, se AppIcon.kt).
+             «Vifte» er standard. Startskjermen starter MainActivity gjennom aliasen som er på. -->
+        <activity-alias
+            android:name=".IkonVifte"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IkonStorOgLiten"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_stor_og_liten"
+            android:roundIcon="@mipmap/ic_launcher_stor_og_liten"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IkonSkjermstabel"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_skjermstabel"
+            android:roundIcon="@mipmap/ic_launcher_skjermstabel"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

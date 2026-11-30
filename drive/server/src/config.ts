@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { stedFraMiljø } from './reserve.js';
 
 export interface AppConfig {
   port: number;
@@ -28,6 +29,9 @@ export interface AppConfig {
   cloudUrl: string;
   /** Koblingsnøkkelen fra Skjold Cloud (SKJOLD_CLOUD_KEY). Med den kobler serveren seg til selv. */
   cloudKey?: string;
+  /** Reserve på hytta: stedet tjenesten kjører på (SKJOLD_RESERVE_STED). «hytta» = reserve-modus: ingen ny kobling til
+   *  Skjold Cloud og ingen nye adresser meldes, fordi kopien har samme server og tunnel som hjemme. */
+  reserveSted?: 'hjem' | 'hytta';
   /** SKJOLD_CLOUD_REMOTE: navnet tunnelen skal få (standard «drive»), eller «false» for ingen Skjold-adresse. */
   cloudRemote: string;
   /** Adressen på hjemmenettet, f.eks. http://192.168.1.20:8484 (SKJOLD_LOCAL_URL). Standard: maskinens IP-adresse. */
@@ -76,6 +80,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     cloudUrl: trimSlash(env.SKJOLD_CLOUD_URL || issuer),
     cloudKey: env.SKJOLD_CLOUD_KEY?.trim() || undefined,
+    reserveSted: stedFraMiljø(env),
     cloudRemote: env.SKJOLD_CLOUD_REMOTE?.trim() || 'drive',
     localUrl: env.SKJOLD_LOCAL_URL ? trimSlash(env.SKJOLD_LOCAL_URL.trim()) : undefined,
     versionsKeep: Math.max(0, Number(env.VERSIONS_KEEP ?? 30)),

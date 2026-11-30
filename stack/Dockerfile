@@ -12,7 +12,7 @@ RUN set -eu; \
     echo "${sum}  /usr/local/bin/cloudflared" | sha256sum -c -; \
     chmod 755 /usr/local/bin/cloudflared
 WORKDIR /app
-COPY server.js cloud.js skjold-login.js ./
+COPY server.js cloud.js skjold-login.js reserve.js ./
 COPY public ./public
 ENV PORT=7575 DATA_DIR=/app/data NODE_ENV=production
 VOLUME /app/data

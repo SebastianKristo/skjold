@@ -107,6 +107,15 @@ Ikke ta med filmene og seriene, eller selve **Arkiv**-sharen (da tar Skjold Back
 `install/backup/skjold-backup.sh` er et tynt skall som henter og kjører `skjold-nattkopi.sh`. Mappa `hytte/` i
 data-mappa har samme navn som før (Skjold Backup på hytta henter den).
 
+## Reserve på hytta
+
+Skjold Backup på hytta kan også holde en **reserve** av tjenestene hjemme: Drive, Skriv, Notat, Bilder og Stack
+(databasene hvert 5. minutt, filene hvert 15. minutt), og Skjold Musikk med sin egen klynge. Går hovedserveren ned, trykker du
+**Ta over nå** på siden **Reserve**, og tjenestene kjører videre på hytta med de samme Skjold-adressene. **Gi tilbake**
+sender endringene hjem når hjem er oppe igjen. Hytta tar bare over når flertallet av tre stemmer (hytta når hjem,
+Tailscale, Skjold-adressene) sier at hjem er borte, så to steder skriver aldri samtidig. Alt om oppsett og
+feilsituasjoner: [Reserve på hytta](../reserve.md).
+
 ## Gjenopprette
 
 Stopp tjenesten, hent tilbake filen og pakk den ut:

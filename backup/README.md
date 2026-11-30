@@ -154,6 +154,12 @@ node --test tests/*.test.js   # lokal kilde (backup, gjenoppretting, speil), Skj
 python3 tests/layout.py        # skjermbilder på flere bredder (krever Playwright og en kjørende Skjold Backup)
 ```
 
+## Reserve på hytta
+
+Siden **Reserve** (`reserve.js`, valget av leder i `reserve-leder.js`): kopi av Skjold-tjenestene hjemme, «Ta over nå»,
+«Gi tilbake», «Test overtakelse» og vakten `/api/reserve/vakt` som tjenestene spør ved oppstart. Se
+[docs/reserve.md](../docs/reserve.md).
+
 ## Neste versjon
 
 Flere backupsteder med leder, kvorum og replikering mellom seg (Backupsteder & Synk).
