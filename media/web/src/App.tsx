@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { CrashBoundary } from './components/CrashBoundary';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { AppShell } from './components/AppShell';
@@ -49,6 +50,7 @@ function Gate() {
 
   return (
     <PlayerHostProvider>
+    <CrashBoundary resetKey={pathname}>
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/play/:id" element={<PlayRoute />} />
@@ -87,6 +89,7 @@ function Gate() {
         </Route>
       </Routes>
     </Suspense>
+    </CrashBoundary>
     {/* Full screen on /play/:id, the mini player everywhere else (survives navigation) */}
     <PlayerHostView />
     </PlayerHostProvider>
