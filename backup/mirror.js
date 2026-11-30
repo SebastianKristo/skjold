@@ -1,10 +1,10 @@
-// Hytte · Speil og Skjold Musikk
+// Skjold Backup · Speil og Skjold Musikk
 //
 // «Speil» er vanlige filkopier (ikke det komprimerte arkivet): en mappe på en node hentes med rsync over SSH
 // (eller rett fra disken når noden er den lokale kilden, «Denne serveren») til en mappe her, så filene kan brukes direkte. Brukes til musikkbiblioteket, slik at Navidrome på
 // hytta har de samme sangene som hjemme og Skjold Musikk kan ta over hvis hjemmeserveren går ned.
 //
-// Skjold Musikk-koblingen: Hytte viser hvem som leder klyngen, og Skjold ber Hytte sende musikk som ble
+// Skjold Musikk-koblingen: Skjold Backup viser hvem som leder klyngen, og Skjold ber Skjold Backup sende musikk som ble
 // lastet ned her mens hytta ledet, tilbake hjem («send tilbake») før hjem tar over igjen.
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
@@ -111,10 +111,10 @@ module.exports = function mirror(ctx) {
   return {
     state: () => ({ mirrors: cfg.mirrors.map(view), skjold: { url: cfg.skjold.url || '', hasKey: !!cfg.skjold.key, status: skjoldState.data, error: skjoldState.error, at: skjoldState.at }, skjoldKey: cfg.skjoldKey }),
     busy: () => !!running,
-    // Før innlogging: Skjold Musikk snakker med Hytte med egen nøkkel.
+    // Før innlogging: Skjold Musikk snakker med Skjold Backup med egen nøkkel.
     async publicRoute(p, req, res, json) {
       if (!p.startsWith('/api/skjold/')) return false;
-      if (!keyOk(req)) { json(res, 401, { error: 'Feil Hytte-nøkkel' }); return true }
+      if (!keyOk(req)) { json(res, 401, { error: 'Feil backup-nøkkel (KLANG_HYTTE_KEY)' }); return true }
       if (p === '/api/skjold/status') { json(res, 200, { node: ctx.selfName(), mirrors: cfg.mirrors.filter(m => m.skjold).map(view) }); return true }
       if (p === '/api/skjold/pushback' && req.method === 'POST') {
         const list = cfg.mirrors.filter(m => m.skjold && m.enabled !== false); let n = 0;

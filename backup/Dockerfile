@@ -1,14 +1,14 @@
-# Hytte Backup i Docker (hjemme på Unraid). Samme kode som i LXC-en på hytta.
+# Skjold Backup (tidligere Hytte Backup) i Docker (hjemme på Unraid). Samme kode som i LXC-en på hytta.
 #
 #   /data    innstillinger, SSH-nøkkelen (id_ed25519), known_hosts og loggen   (DATA_DIR)
 #   /arkiv   arkivet (.hytte-store), speilene og gjenopprettede filer           (DEST_ROOT)
 #   /kilde   valgfri lokal kilde, f.eks. /mnt/user skrivebeskyttet              (SOURCE_ROOT)
 #
-# Nettverk: kjør med host-nettverk (Unraid: Network Type = Host). Da når Hytte nodene på tailnetet gjennom
+# Nettverk: kjør med host-nettverk (Unraid: Network Type = Host). Da når Skjold Backup nodene på tailnetet gjennom
 # Tailscale på verten (Unraid-pluginen), uten egen Tailscale i containeren. Monteres /var/run/tailscale inn,
-# viser Hytte også tailnet-oversikten og ping (tailscale-klienten under snakker med vertens tailscaled).
+# viser Skjold Backup også tailnet-oversikten og ping (tailscale-klienten under snakker med vertens tailscaled).
 #
-# Kjører som root: Hytte må kunne lese alle filene den tar backup av, uansett eier og rettigheter.
+# Kjører som root: Skjold Backup må kunne lese alle filene den tar backup av, uansett eier og rettigheter.
 ARG TAILSCALE_IMAGE=tailscale/tailscale:stable
 FROM ${TAILSCALE_IMAGE} AS tailscale
 

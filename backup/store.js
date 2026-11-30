@@ -1,4 +1,4 @@
-// Hytte – blokkarkiv: innholdsadresserte 4 MiB-blokker komprimert med zstd, deduplisert på tvers av jobber.
+// Skjold Backup – blokkarkiv: innholdsadresserte 4 MiB-blokker komprimert med zstd, deduplisert på tvers av jobber.
 // Snapshots er manifester (filtre → blokkliste). Filer kan leses uten å pakke ut arkivet.
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');

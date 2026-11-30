@@ -1,4 +1,4 @@
-"""Layout-test for Hytte: skjermbilder og sjekk av horisontal scroll på flere bredder og zoomnivåer.
+"""Layout-test for Skjold Backup: skjermbilder og sjekk av horisontal scroll på flere bredder og zoomnivåer.
 Bruk:  pip install playwright && playwright install chromium
        HYTTE_URL=http://localhost:8090 HYTTE_PW=passord python3 tests/layout.py
 """

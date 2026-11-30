@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hytte Backup – installerer web-GUI-et i backup-containeren og ZFS-hjelperen på Proxmox-verten.
+# Skjold Backup (tidligere Hytte Backup) – installerer web-GUI-et i backup-containeren og ZFS-hjelperen på Proxmox-verten.
 # Kjør på Proxmox-verten:  CTID=103 bash -c "$(curl -fsSL <raw-url>/install.sh)"
 set -euo pipefail
 CTID="${CTID:-103}"
@@ -12,7 +12,7 @@ DEST_ROOT="${DEST_ROOT:-/mnt/unraid}"
 
 command -v pct >/dev/null || { echo "Kjør dette på Proxmox-verten."; exit 1; }
 pct status "$CTID" >/dev/null || { echo "Fant ikke container $CTID."; exit 1; }
-echo "➜ Installerer Hytte Backup i CT $CTID (port $PORT, lagrer til $DEST_ROOT)"
+echo "➜ Installerer Skjold Backup i CT $CTID (port $PORT, lagrer til $DEST_ROOT)"
 
 # ── 1. Web-GUI i containeren ────────────────────────────────────────────────
 pct exec "$CTID" -- bash -s "$RAW" "$PORT" "$DEST_ROOT" <<'INNER'
@@ -33,7 +33,7 @@ echo "$RAW" | sed -E 's#.*/glass-dash/([^/]+)/extras.*#\1#' > /opt/backup-gui/VE
 chmod 700 /opt/backup-gui/data
 cat >/etc/systemd/system/backup-gui.service <<UNIT
 [Unit]
-Description=Hytte backup
+Description=Skjold Backup
 After=network-online.target
 Wants=network-online.target
 
@@ -69,7 +69,7 @@ echo "$SHA" > /opt/backup-gui/VERSION
 echo "$(date -Is) installerte ${SHA:0:7}"
 systemctl restart backup-gui
 sleep 1
-echo "Hytte oppdatert til ${SHA:0:7} ✓  ($(curl -s localhost:${PORT:-8090}/api/health))"
+echo "Skjold Backup oppdatert til ${SHA:0:7} ✓  ($(curl -s localhost:${PORT:-8090}/api/health))"
 UPD
 chmod +x /usr/local/bin/update-backup-gui
 ln -sf /usr/local/bin/update-backup-gui /usr/bin/update-backup-gui

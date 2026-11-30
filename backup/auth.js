@@ -1,4 +1,4 @@
-// Hytte · innlogging: passord, tofaktor (TOTP), passkeys og QR-kode fra Skjold Musikk-appen.
+// Skjold Backup · innlogging: passord, tofaktor (TOTP), passkeys og QR-kode fra Skjold Musikk-appen.
 // Ingen avhengigheter: TOTP, CBOR/COSE og signaturer gjøres med Node sin egen crypto.
 'use strict';
 const crypto = require('crypto');
@@ -33,7 +33,7 @@ module.exports = function auth(ctx) {
 
   // ── QR-innlogging med Skjold Musikk-appen ───────────────────────────────────
   // Nettleseren viser en QR-kode (skjoldklang://qr-login?app=hytte&server=…&id=…&k=…). Appen godkjenner med
-  // innloggingen sin i Skjold Musikk; Hytte sjekker den mot Skjold Musikk på dette stedet (må være admin).
+  // innloggingen sin i Skjold Musikk; Skjold Backup sjekker den mot Skjold Musikk på dette stedet (må være admin).
   const qr = new Map(); // id → { k, at, status, user }
   const skjoldMain = () => {
     const u = cfg.skjold && (cfg.skjold.mainUrl || cfg.skjold.url); if (!u) return null;
@@ -103,7 +103,7 @@ module.exports = function auth(ctx) {
       }
       // QR: nettleseren starter og venter
       if (p === '/api/qr/start' && req.method === 'POST') {
-        if (!skjoldMain()) return json(res, 400, { error: 'Koble Hytte til Skjold Musikk først (Innstillinger → Skjold Musikk)' }), true;
+        if (!skjoldMain()) return json(res, 400, { error: 'Koble Skjold Backup til Skjold Musikk først (Innstillinger → Skjold Musikk)' }), true;
         for (const [id, x] of qr) if (Date.now() - x.at > 5 * 60e3) qr.delete(id);
         const id = crypto.randomBytes(9).toString('base64url'), k = crypto.randomBytes(18).toString('base64url');
         const origin = String(req.headers.origin || `http://${req.headers.host}`);
@@ -122,12 +122,12 @@ module.exports = function auth(ctx) {
       if ((m = /^\/api\/qr\/([\w-]+)\/approve$/.exec(p)) && req.method === 'POST') {
         const b = await body(req), x = qr.get(m[1]), main = skjoldMain();
         if (!x || x.k !== b.k || Date.now() - x.at > 5 * 60e3) return json(res, 410, { error: 'QR-koden er utløpt. Last inn siden på nytt.' }), true;
-        if (!main) return json(res, 400, { error: 'Hytte er ikke koblet til Skjold Musikk' }), true;
+        if (!main) return json(res, 400, { error: 'Skjold Backup er ikke koblet til Skjold Musikk' }), true;
         try {
           const r = await fetch(main + '/api/me', { headers: { Authorization: 'Bearer ' + String(b.token || '') }, signal: AbortSignal.timeout(8000) });
           if (!r.ok) return json(res, 401, { error: 'Skjold Musikk godtok ikke innloggingen din' }), true;
           const u = await r.json();
-          if (u.role !== 'admin') return json(res, 403, { error: 'Bare admin i Skjold Musikk kan logge inn i Hytte' }), true;
+          if (u.role !== 'admin') return json(res, 403, { error: 'Bare admin i Skjold Musikk kan logge inn i Skjold Backup' }), true;
           x.status = 'approved'; x.user = u.username; return json(res, 200, { ok: true }), true;
         } catch (e) { return json(res, 502, { error: 'Fikk ikke kontakt med Skjold Musikk: ' + e.message }), true }
       }
@@ -166,8 +166,8 @@ module.exports = function auth(ctx) {
       if (p === '/api/2fa/setup' && req.method === 'POST') {
         const secret = b32enc(crypto.randomBytes(20));
         challenges.set('totp', { c: secret, at: Date.now() });
-        const label = encodeURIComponent('Hytte:' + (ctx.selfName() || 'hytte'));
-        return json(res, 200, { secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=Hytte&period=30&digits=6` }), true;
+        const label = encodeURIComponent('Skjold Backup:' + (ctx.selfName() || 'hytte'));
+        return json(res, 200, { secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent('Skjold Backup')}&period=30&digits=6` }), true;
       }
       if (p === '/api/2fa/enable' && req.method === 'POST') {
         const b = await body(req), x = challenges.get('totp');
@@ -188,7 +188,7 @@ module.exports = function auth(ctx) {
         let rp; try { rp = rpOf(req) } catch (e) { return json(res, 400, { error: e.message }), true }
         const c = crypto.randomBytes(32).toString('base64url'); challenges.set('reg', { c, at: Date.now() });
         return json(res, 200, {
-          challenge: c, rp: { name: 'Hytte', id: rp.rpId }, user: { id: b64u('hytte-admin'), name: 'admin', displayName: 'Hytte admin' },
+          challenge: c, rp: { name: 'Skjold Backup', id: rp.rpId }, user: { id: b64u('hytte-admin'), name: 'admin', displayName: 'Skjold Backup admin' },
           pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], timeout: 60000, attestation: 'none',
           authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
           excludeCredentials: ((cfg.auth && cfg.auth.passkeys) || []).map(p => ({ type: 'public-key', id: p.id })),
