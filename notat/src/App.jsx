@@ -12,7 +12,10 @@ import EmojiPicker from './EmojiPicker.jsx';
 import { AppIcon } from './appicons.jsx';
 import { applyNativeIcon } from './nativeIcon.js';
 import { PersonAvatar, MyAvatar, loadPeople, loadMe } from './Avatar.jsx';
-import { startServer, shortServer } from './server.js';
+import Appvelger from './Appvelger.jsx';
+import { startServer, shortServer, webOrigin } from './server.js';
+import { openExternal } from './api.js';
+import { driveAdresse, huskDrive, rensAdresse, godkjentDrive, godkjennDrive, lesNy, sideUrl, sideFraHash, snarveiUrl } from './drive.mjs';
 import AuthGate from './Auth.jsx';
 
 const KEY = 'marg:v1';
@@ -69,7 +72,7 @@ export default function App() {
   const wide = useWide();
   const [data, setData] = useState(initial);
   // Faner med egen tilbake/frem-historikk (vises på iPad/Mac; mobil bruker én fane)
-  const [tabs, setTabs] = useState(() => { const m = location.hash.match(/page=([\w-]+)/); return [{ id: 't1', screen: m ? 'page' : 'home', pageId: m ? m[1] : null, back: [], fwd: [] }]; });
+  const [tabs, setTabs] = useState(() => { const m = sideFraHash(location.hash); return [{ id: 't1', screen: m ? 'page' : 'home', pageId: m, back: [], fwd: [] }]; });
   const [activeTab, setActiveTab] = useState('t1');
   const cur = tabs.find(t => t.id === activeTab) || tabs[0];
   const screen = cur.screen, pageId = cur.pageId || 'velkommen';
@@ -195,6 +198,47 @@ export default function App() {
     go({ screen: 'page', pageId: id }); setAi(false); setFocus('title');
     showToast(parent ? 'Ny underside opprettet' : 'Ny side opprettet');
   };
+  // ---------- Skjold Drive: snarveier til sidene ----------
+  // Adressen som åpner en side: der appen er servert fra (nettet), ellers serveradressen (Mac og mobil).
+  const appBase = () => webOrigin() ? (location.origin + location.pathname).replace(/\/(index\.html)?$/, '') : data.server.replace(/\/$/, '');
+  const leggIDrive = (id, bytt) => {
+    const p = pages[id]; if (!p || id.startsWith('s:')) return;
+    let drive = bytt ? '' : driveAdresse();
+    if (!drive) {
+      const v = window.prompt('Adressen til Skjold Drive', driveAdresse() || 'https://drive.eksempel.no');
+      if (v == null) return;
+      drive = rensAdresse(v); if (!drive) return showToast('Ugyldig adresse');
+      huskDrive(drive);
+    }
+    // Drive lager snarveien (eller oppdaterer navnet) i et lite vindu og lukker det selv.
+    openExternal(snarveiUrl(drive, { id, url: sideUrl(appBase(), id), tittel: p.title, utdrag: pageText(p).slice(0, 200), endret: p.t }));
+  };
+  // Lenker til en side (#page=<id>) som åpnes mens appen kjører
+  const openRef = useRef(); openRef.current = id => { if (pages[id]) open(id); };
+  useEffect(() => { const f = () => { const id = sideFraHash(location.hash); if (id) openRef.current(id); }; window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
+  // «Ny → Notat-side» i Drive: lag siden, vent til den er lagret, og la Drive legge snarveien i mappa
+  const nyRef = useRef(lesNy(location.search));
+  const statusRef = useRef(sync.status); statusRef.current = sync.status;
+  useEffect(() => {
+    const ny = nyRef.current;
+    if (!ny || !sync.auth.token || sync.status !== 'synket') return;
+    nyRef.current = null;
+    const id = 'p' + uid();
+    setData(d => ({ ...d, pages: { ...d.pages, [id]: { icon: 'doc', title: ny.tittel, props: [], blocks: [{ id: uid(), type: 'p', text: '' }], parent: null, t: Date.now(), fullWidth: prefs.fullWidth || undefined } }, priv: [id, ...d.priv] }));
+    go({ screen: 'page', pageId: id }); setAi(false); setFocus(ny.tittel ? null : 'title');
+    try { history.replaceState(null, '', location.pathname + '#page=' + id); } catch { /* */ }
+    const drive = ny.drive;
+    if (!drive) return showToast('Ny side opprettet');
+    if (!godkjentDrive(drive)) { if (!window.confirm(`Legge siden i Skjold Drive på ${new URL(drive).host}?`)) return; godkjennDrive(drive); }
+    huskDrive(drive);
+    showToast('Legger siden i Drive …');
+    const start = Date.now(), url = sideUrl(appBase(), id);
+    const vent = () => (statusRef.current === 'synket' && Date.now() - start > 1500) || Date.now() - start > 8000
+      ? location.replace(snarveiUrl(drive, { id, url, tittel: ny.tittel, mappe: ny.mappe, tilbake: url }))
+      : setTimeout(vent, 300);
+    setTimeout(vent, 300);
+  }, [sync.auth.token, sync.status]);
+
   const children = id => sortIds(Object.keys(pages).filter(k => !pages[k].trashed && (pages[k].parent || null) === id));
   const isDescendant = (anc, id) => { for (let p = pages[id]?.parent; p; p = pages[p]?.parent) if (p === anc) return true; return false; };
   const setParent = (id, parent) => {
@@ -623,6 +667,7 @@ export default function App() {
       [p.private ? 'Fjern privat-merking' : 'Merk som privat (bare lokal AI)', () => { updPage(id, x => ({ ...x, private: !x.private })); showToast(p.private ? 'Ikke lenger privat' : 'Privat · sendes aldri til Gemini eller Claude'); }],
       ['Flytt til …', () => setModal({ type: 'move', id })],
       ['Kopier tekst', () => { navigator.clipboard?.writeText((p.title || '') + '\n\n' + pageText(p)); showToast('Kopiert'); }],
+      ...(id.startsWith('s:') ? [] : [['Legg i Drive', () => leggIDrive(id)], ...(driveAdresse() ? [['Bytt Drive-adresse …', () => leggIDrive(id, true)]] : [])]),
       ['Send som e-post', () => { location.href = `mailto:?subject=${encodeURIComponent(p.title || 'Notat')}&body=${encodeURIComponent(pageText(p).slice(0, 1800))}`; }],
       ['Eksporter som PDF', () => printPages([p], fileUrl) || showToast('Tillat popup-vinduer for å skrive ut')],
       ['Lagre som mal', () => saveTemplate(id)],
@@ -731,6 +776,7 @@ export default function App() {
             <span style={{ cursor: 'pointer' }} onClick={() => setModal({ type: 'history' })} title="Sidehistorikk">🕘</span>
             <span style={{ cursor: 'pointer' }} onClick={() => setAi(true)}>✦ AI</span>
             <span style={{ cursor: 'pointer', letterSpacing: 2 }} onClick={() => setMenu(!menu)}>···</span></div>}
+          <Appvelger />
         </div>
         <div style={{ flex: '1 1 0', overflow: 'auto', paddingBottom: 60 }} onClick={() => slash !== null && setSlash(null)}>{content}</div>
         {menu && PageMenu}

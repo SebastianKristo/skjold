@@ -76,7 +76,8 @@ export function createSkjoldAuth({ db, cloud, fetchImpl = fetch, log = () => {},
   }
 
   // Lager adressen til Skjold sin innloggingsside. mode = 'login' eller 'link' (koble til en lokal konto).
-  async function start({ origin, mode = 'login', userId = '' }) {
+  // returnTo: relativ adresse å gå til etterpå (f.eks. /?doc=… fra en snarvei i Skjold Drive).
+  async function start({ origin, mode = 'login', userId = '', returnTo = '' }) {
     const o = cloud.oidc();
     if (!o) fail('Skriv er ikke koblet til Skjold Cloud.');
     const { conf } = await discover(o.issuer);
@@ -84,7 +85,7 @@ export function createSkjoldAuth({ db, cloud, fetchImpl = fetch, log = () => {},
     if (pending.size > 500) pending.delete(pending.keys().next().value);
     const state = rand(), nonce = rand(), verifier = rand();
     const { base, redirectUri } = redirectFor(origin);
-    pending.set(state, { verifier, nonce, redirectUri, base, mode, userId, at: Date.now() });
+    pending.set(state, { verifier, nonce, redirectUri, base, mode, userId, returnTo, at: Date.now() });
     const q = new URLSearchParams({
       response_type: 'code', client_id: o.clientId, redirect_uri: redirectUri, scope: SCOPE, state, nonce,
       code_challenge: b64url(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256'
@@ -217,7 +218,7 @@ export function createSkjoldAuth({ db, cloud, fetchImpl = fetch, log = () => {},
       if (res.error) fail(res.error);
       if (!res.user) fail('Skjold-kontoen din har ikke tilgang til denne serveren. Be eieren legge deg til i Skjold Cloud.');
     }
-    return { user: res.user, base: p.base, linked: false };
+    return { user: res.user, base: p.base, linked: false, returnTo: p.returnTo || '' };
   }
 
   return {

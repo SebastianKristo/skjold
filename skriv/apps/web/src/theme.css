@@ -32,3 +32,6 @@ html:has([data-theme="dark"]),html:has([data-theme="dark"]) body{background:#0b0
 
 /* Skjold-fonter: Sora (tekst) og IBM Plex Mono (kode og etiketter), bundlet lokalt via @fontsource. */
 code,kbd,pre,samp{font-family:'IBM Plex Mono',ui-monospace,monospace}
+
+/* Appvelgeren («Skjold-tjenestene»), ved profilbildet (Appvelger.tsx). */
+.sav-knapp.skriv-appvelger{width:34px;height:34px;color:var(--k4a4742,#4a4742)}

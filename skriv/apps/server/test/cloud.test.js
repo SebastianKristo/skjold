@@ -228,3 +228,10 @@ test('tunnelen startes på nytt med økende ventetid og stoppes', async () => {
   assert.ok(logs.some(l => /Fant ikke cloudflared/.test(l)));
   u.stop();
 });
+
+test('serverName: container-ID gir «Skjold Skriv»', async () => {
+  const { serverName } = await import('../src/cloud.js');
+  assert.equal(serverName('20d44b8c1f49'), 'Skjold Skriv');
+  assert.equal(serverName(''), 'Skjold Skriv');
+  assert.equal(serverName('hjemmeserver'), 'hjemmeserver');
+});

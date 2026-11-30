@@ -74,8 +74,8 @@ const passLogin = async (email, password) => (await app.inject({ method: 'POST',
 const admin = (method, url, payload) => app.inject({ method, url, payload, headers: { authorization: 'Bearer ' + adminTok, host: HOST } });
 
 // Nettleseren: start → Skjold (falsk: lager kode for claims) → tilbakekall. Gir svaret fra tilbakekallet.
-async function skjoldLogin(claims, { mode = 'login', cookie = '', tamperState = false } = {}) {
-  const start = await app.inject({ method: 'GET', url: '/api/auth/skjold/start' + (mode === 'link' ? '?mode=link' : ''), headers: { host: HOST, ...(cookie ? { cookie: 'kobling=' + cookie } : {}) } });
+async function skjoldLogin(claims, { mode = 'login', cookie = '', tamperState = false, returnTo = '' } = {}) {
+  const start = await app.inject({ method: 'GET', url: '/api/auth/skjold/start' + (mode === 'link' ? '?mode=link' : returnTo ? '?return_to=' + encodeURIComponent(returnTo) : ''), headers: { host: HOST, ...(cookie ? { cookie: 'kobling=' + cookie } : {}) } });
   assert.equal(start.statusCode, 302);
   const loc = new URL(start.headers.location, 'http://' + HOST);
   if (loc.searchParams.get('skjold_feil')) return { start, error: loc.searchParams.get('skjold_feil') };
@@ -242,6 +242,16 @@ test('«Koble til Skjold-konto» på en lokal konto', async () => {
   const e = await passLogin('emil@eksempel.no', 'passord123');
   const dup = await skjoldLogin({ sub: 'u-lena', email: 'x@eksempel.no' }, { mode: 'link', cookie: e.token });
   assert.match(dup.error, /allerede koblet/);
+});
+
+test('dyplenke gjennom innloggingen: return_to tas med, men bare relative adresser', async () => {
+  const r = await skjoldLogin({ sub: 'u-emil', email: 'emil@eksempel.no' }, { returnTo: '/?doc=abc-123' });
+  assert.equal(r.location, '/?doc=abc-123');
+  const ny = await skjoldLogin({ sub: 'u-emil', email: 'emil@eksempel.no' }, { returnTo: '/?ny=1&tittel=Rapport&drive=https%3A%2F%2Fdrive.eksempel.no' });
+  assert.equal(ny.location, '/?ny=1&tittel=Rapport&drive=https%3A%2F%2Fdrive.eksempel.no');
+  for (const ond of ['//ond.example/', 'https://ond.example/', '/\\ond.example', '/\r\nSet-Cookie: x=1']) {
+    assert.equal((await skjoldLogin({ sub: 'u-emil', email: 'emil@eksempel.no' }, { returnTo: ond })).location, '/');
+  }
 });
 
 test('brukerlisten for admin viser bilde og Skjold', async () => {

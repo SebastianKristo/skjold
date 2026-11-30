@@ -263,5 +263,7 @@ export function createSkjoldCloud({
   }
   function stop() { stopTunnel(); clearInterval(memberTimer); clearTimeout(retryTimer); }
 
-  return { init, pair, setKey, disconnect, status, oidc, isMember, publicUrl: remoteUrl, syncMembers, update, stop, get instanceId() { return instanceId; }, get tunnel() { return tunnel; } };
+  // Koblingen for appvelgeren (naboene på samme konto). Brukes bare på serveren; sendes aldri til nettleseren.
+  const kobling = () => (pairing ? { url: cloud(), server_id: pairing.server_id, server_secret: pairing.server_secret } : null);
+  return { init, pair, setKey, disconnect, status, oidc, isMember, publicUrl: remoteUrl, syncMembers, update, stop, kobling, get instanceId() { return instanceId; }, get tunnel() { return tunnel; } };
 }

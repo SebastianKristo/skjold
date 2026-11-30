@@ -46,7 +46,12 @@ export function Login({ mode: start, error: startErr, onDone, platform }: Props)
     if (mode !== 'login' || isDesktop()) return;
     api('GET', '/api/auth/skjold/status', undefined, { timeout: 4000 }).then(r => setSkjold(!!r.enabled), () => setSkjold(false));
   }, [mode]);
-  const skjoldLogin = () => { setBusy(true); location.href = serverBase() + '/api/auth/skjold/start' };
+  // Adressen brukeren kom til (f.eks. /?doc=… fra Skjold Drive) tas med gjennom innloggingen.
+  const skjoldLogin = () => {
+    setBusy(true);
+    const back = location.pathname + location.search + location.hash;
+    location.href = serverBase() + '/api/auth/skjold/start' + (back !== '/' ? '?return_to=' + encodeURIComponent(back) : '');
+  };
 
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();

@@ -7,6 +7,7 @@ import { createAI } from './ai.js';
 import { createFeatures, checkTotp } from './features.js';
 import { createCollab } from './collab.js';
 import { createSkjoldCloud, dbStore, dbMembers } from './skjold.js';
+import { lagAppvelger } from './appvelger.js';
 import { createSetup } from './setup.js';
 
 const PORT = +process.env.PORT || 3000;
@@ -76,6 +77,8 @@ async function auth(req) {
   if (uid && Date.now() - (seen.get(t) || 0) > 60000) { seen.set(t, Date.now()); db.query('UPDATE sessions SET last_seen=now() WHERE token=$1', [t]).catch(() => {}); }
   return uid;
 }
+
+const appvelger = lagAppvelger({ her: 'notat', kobling: () => skjold.kobling() });
 
 const routes = {
   'GET /api/health': async (req, res) => {
@@ -204,6 +207,9 @@ const routes = {
     try { const r = await fetch(UPDATER + '/update', { method: 'POST' }); audit(uid, 'server_update', ''); send(res, r.status, await r.json()); }
     catch { send(res, 502, { error: 'Oppdateringstjenesten svarer ikke' }); }
   },
+
+  // ----- Appvelgeren («Skjold-tjenestene»): lenker rett til de andre tjenestene på kontoen (appvelger.js) -----
+  'GET /api/apps': async (req, res) => send(res, 200, await appvelger.liste()),
 
   // ----- Skjold Cloud (bare administrator) -----
   'GET /api/skjold': async (req, res, uid) => {
