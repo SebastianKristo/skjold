@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api, type Entry } from '../api';
-import { bytes, folderColor, kind, KIND_COLOR, LABEL_COLORS, shortDate, when, type SortBy } from '../format';
+import { bytes, folderColor, kind, KIND_COLOR, LABEL_COLORS, shortDate, SNARVEI, snarveiApp, visNavn, when, type SortBy } from '../format';
+import { AppTileArt, SnarveiArt } from './art';
 import { useDrive, type Selection } from '../ctx';
 import { Icon, kindIcon } from './icons';
 import { Avatar } from './ui';
@@ -10,6 +11,8 @@ import { Avatar } from './ui';
 export function Thumb({ e, size = 256, icon = 44 }: { e: Entry; size?: number; icon?: number }) {
   const [bad, setBad] = useState(false);
   const k = kind(e);
+  const app = snarveiApp(e);
+  if (app) return <span class="fil-ikon"><AppTileArt id={app} color={SNARVEI[app].farge} size={icon} /></span>;
   if (e.has_thumb && !bad) return <img class="miniatyr" src={api.thumb(e, size)} alt="" loading="lazy" onError={() => setBad(true)} />;
   if (k === 'folder') return <span class="fil-ikon"><Icon name="drive" size={icon} fill color={folderColor(e)} /></span>;
   return <span class="fil-ikon" style={{ color: KIND_COLOR[k] }}><Icon name={kindIcon(k)} size={icon} /></span>;
@@ -33,10 +36,36 @@ function TextPeek({ e }: { e: Entry }) {
   return <pre class="tekst-titt" aria-hidden="true">{text}</pre>;
 }
 
+/** Kortet for en snarvei: tittelen og utdraget fra snarveien (hvis den har et), med appens flis. */
+function SnarveiPeek({ e }: { e: Entry }) {
+  const app = snarveiApp(e)!;
+  const [utdrag, setUtdrag] = useState<string | undefined>();
+  useEffect(() => {
+    let stop = false;
+    fetch(`/api/files/download?id=${encodeURIComponent(e.id)}&inline=1&peek=1`, { credentials: 'same-origin' })
+      .then((r) => (r.ok && Number(r.headers.get('content-length') ?? 0) < 16384 ? r.json() : null))
+      .then((j) => !stop && typeof j?.utdrag === 'string' && setUtdrag(j.utdrag.slice(0, 300)))
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, [e.id, e.etag]);
+  return <SnarveiArt app={app} color={SNARVEI[app].farge} tittel={visNavn(e)} utdrag={utdrag} />;
+}
+
+/** «Skriv» / «Notat»: merket som sier hvilken app dokumentet åpnes i. */
+export function AppBadge({ e }: { e: Entry }) {
+  const app = snarveiApp(e);
+  if (!app) return null;
+  return <span class="app-merke" style={{ '--app': SNARVEI[app].farge } as Record<string, string>}>{SNARVEI[app].navn}</span>;
+}
+
 /** Lite, farget typeikon (foran navnet). */
 export function TypeIcon({ e, size = 20 }: { e: Entry; size?: number }) {
   const k = kind(e);
   if (k === 'folder') return <Icon name="drive" size={size} fill color={folderColor(e)} />;
+  const app = snarveiApp(e);
+  if (app) return <span class="type-ikon" title={`Åpnes i ${SNARVEI[app].produkt}`}><AppTileArt id={app} color={SNARVEI[app].farge} size={size} /></span>;
   return <span class="type-ikon" style={{ color: KIND_COLOR[k] }}><Icon name={kindIcon(k)} size={size} /></span>;
 }
 
@@ -135,11 +164,12 @@ export function FileCard({ e, p, footer }: { e: Entry; p: ItemProps; footer?: Co
     <div class={`filkort${p.sel.selected.has(e.id) ? ' valgt' : ''}`} {...common(e, p)}>
       <div class="filkort-topp">
         <TypeIcon e={e} size={18} />
-        <span class="navn" title={e.name}>{e.name}</span>
+        <span class="navn" title={e.name}>{visNavn(e)}</span>
+        <AppBadge e={e} />
         {e.starred && <Icon name="star" size={14} fill color="var(--gull)" />}
         <More e={e} p={p} />
       </div>
-      <div class="filkort-bilde">{!e.has_thumb && PEEK.test(e.mime ?? '') && e.size > 0 && e.size < 2_000_000 ? <TextPeek e={e} /> : <Thumb e={e} icon={52} />}</div>
+      <div class="filkort-bilde">{snarveiApp(e) ? <SnarveiPeek e={e} /> : !e.has_thumb && PEEK.test(e.mime ?? '') && e.size > 0 && e.size < 2_000_000 ? <TextPeek e={e} /> : <Thumb e={e} icon={52} />}</div>
       {footer && <div class="filkort-fot">{footer}</div>}
     </div>
   );
@@ -190,7 +220,7 @@ export function Table({ entries, p, sort, setSort, trash }: { entries: Entry[]; 
             <span class="navn-celle">
               <span class="liten-bilde"><Thumb e={e} size={256} icon={20} /></span>
               <span class="navn-stabel">
-                <span class="navn" title={e.path}>{e.name}</span>
+                <span class="navn" title={e.path}>{visNavn(e)} <AppBadge e={e} /></span>
                 {(e.shared || e.labels?.length > 0) && <span class="under-navn"><AccessBadge e={e} /><LabelDots e={e} /></span>}
               </span>
               {e.starred && <Icon name="star" size={14} fill color="var(--gull)" />}

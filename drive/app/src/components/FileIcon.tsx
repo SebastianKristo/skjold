@@ -8,6 +8,7 @@ import type { Entry } from '../core/types';
 import { colors, fonts } from '../theme';
 import { FolderMini } from './Art';
 import { folderColor } from '../core/color';
+import { SNARVEI, snarveiApp, type SnarveiApp } from '../core/snarvei';
 
 // Ikonet til en fil: miniatyr fra serveren når den finnes (/api/thumb), ellers et eget ark med typefargen.
 
@@ -42,6 +43,22 @@ function Sheet({ kind, ext, size }: { kind: Kind; ext: string; size: number }) {
   );
 }
 
+const APP_GLYPH: Record<SnarveiApp, string> = {
+  skriv: 'M11 29l3-9 12-12 6 6-12 12zM23 11l6 6M11 29l6-3',
+  notat: 'M11 8h18v24H11zM15 14h10M15 19h10M15 24h6',
+};
+
+/** Snarvei til Skriv eller Notat: appens flis (avrundet, med appens farge og tegn), som i Drive på nettet. */
+export function SnarveiGlyph({ app, size }: { app: SnarveiApp; size: number }) {
+  const c = SNARVEI[app].farge;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 40 40" accessibilityLabel={`Åpnes i ${SNARVEI[app].produkt}`}>
+      <Rect x={1} y={1} width={38} height={38} rx={11} fill={colors.card3} stroke={c} strokeOpacity={0.5} strokeWidth={1} />
+      <Path d={APP_GLYPH[app]} stroke={c} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </Svg>
+  );
+}
+
 /** Mappe: mappetegningen i mappens farge (v1.2), grå når den ikke har en (som i web-appen). */
 export function FolderGlyph({ size, shared, color }: { size: number; shared?: boolean; color?: string | null }) {
   return <FolderMini size={size} color={folderColor({ color })} shared={shared} />;
@@ -51,6 +68,8 @@ export function FileIcon({ entry, size = 40, thumbSize = 256, rounded = 8, fill 
   const [failed, setFailed] = useState(false);
   const kind = kindOf(entry);
   if (kind === 'folder') return <FolderGlyph size={size} shared={entry.shared && Boolean(entry.owner)} color={entry.color} />;
+  const app = snarveiApp(entry);
+  if (app) return <SnarveiGlyph app={app} size={fill ? Math.min(size, 96) : size} />;
   // PDF-sider er stort sett hvite: i små ikoner sier typeikonet mer enn miniatyren.
   if (entry.has_thumb && !failed && (fill || kind !== 'pdf' || size >= 72)) {
     return (

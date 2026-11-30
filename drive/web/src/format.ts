@@ -40,6 +40,7 @@ export function kind(e: Pick<Entry, 'type' | 'mime' | 'name'>): Kind {
   if (m.startsWith('video/')) return 'video';
   if (m.startsWith('audio/')) return 'audio';
   if (m === 'application/pdf') return 'pdf';
+  if (snarveiApp(e)) return 'document';
   if (/sheet|excel|csv|numbers/.test(m)) return 'sheet';
   if (/presentation|powerpoint|keynote/.test(m)) return 'slides';
   if (m.startsWith('text/') || m === 'application/json' || m === 'application/xml') return 'text';
@@ -58,6 +59,36 @@ export const KIND_NAME: Record<Kind, string> = {
   folder: 'Mappe', image: 'Bilde', video: 'Video', audio: 'Lyd', pdf: 'PDF', text: 'Tekst', document: 'Dokument',
   sheet: 'Regneark', slides: 'Presentasjon', archive: 'Arkiv', other: 'Fil',
 };
+
+/** Snarveiene til Skjold Skriv og Skjold Notat (små JSON-filer som åpner dokumentet i appen). */
+export const SNARVEI = {
+  skriv: { ext: '.skjold-skriv', mime: 'application/vnd.skjold.skriv+json', navn: 'Skriv', produkt: 'Skjold Skriv', farge: '#7a8cff' },
+  notat: { ext: '.skjold-notat', mime: 'application/vnd.skjold.notat+json', navn: 'Notat', produkt: 'Skjold Notat', farge: '#5fb3a1' },
+} as const;
+export type SnarveiApp = keyof typeof SNARVEI;
+
+export function snarveiApp(e: Pick<Entry, 'type' | 'mime' | 'name'>): SnarveiApp | null {
+  if (e.type !== 'file') return null;
+  const n = e.name.toLowerCase();
+  for (const k of ['skriv', 'notat'] as const) if (n.endsWith(SNARVEI[k].ext) || e.mime === SNARVEI[k].mime) return k;
+  return null;
+}
+
+/** Navnet som vises: snarveier uten endelsen («Rapport», ikke «Rapport.skjold-skriv»). */
+export function visNavn(e: Pick<Entry, 'type' | 'mime' | 'name'>): string {
+  const a = snarveiApp(e);
+  return a && e.name.toLowerCase().endsWith(SNARVEI[a].ext) ? e.name.slice(0, -SNARVEI[a].ext.length) : e.name;
+}
+
+/** Bare http(s)-adresser åpnes fra en snarvei. */
+export function trygUrl(v: string): string | null {
+  try {
+    const u = new URL(v);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? u.href : null;
+  } catch {
+    return null;
+  }
+}
 
 export const canPreview = (e: Entry) => ['image', 'video', 'audio', 'pdf', 'text'].includes(kind(e));
 

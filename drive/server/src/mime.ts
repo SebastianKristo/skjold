@@ -14,6 +14,7 @@ const TYPES: Record<string, string> = {
   odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet', odp: 'application/vnd.oasis.opendocument.presentation',
   pages: 'application/x-iwork-pages-sffpages', numbers: 'application/x-iwork-numbers-sffnumbers', key: 'application/x-iwork-keynote-sffkey',
   zip: 'application/zip', gz: 'application/gzip', tar: 'application/x-tar', '7z': 'application/x-7z-compressed', rar: 'application/vnd.rar',
+  'skjold-skriv': 'application/vnd.skjold.skriv+json', 'skjold-notat': 'application/vnd.skjold.notat+json',
   epub: 'application/epub+zip', dmg: 'application/x-apple-diskimage', iso: 'application/x-iso9660-image',
 };
 
@@ -31,6 +32,8 @@ export function kindOf(mime: string | null, type: string): string {
   if (m.startsWith('video/')) return 'video';
   if (m.startsWith('audio/')) return 'audio';
   if (m === 'application/pdf') return 'pdf';
+  // Snarveier til Skjold Skriv og Skjold Notat er dokumenter (søk etter type og bruksoversikten).
+  if (m.startsWith('application/vnd.skjold.')) return 'document';
   if (m.startsWith('text/') || /word|excel|sheet|presentation|powerpoint|opendocument|rtf|iwork|json|xml/.test(m)) return 'document';
   if (/zip|gzip|tar|7z|rar|diskimage|iso/.test(m)) return 'archive';
   return 'other';

@@ -376,6 +376,19 @@ textarea { font: inherit; color: inherit; resize: vertical; }
   .mapperutenett { grid-template-columns: 1fr; }
 }
 
+/* Snarveier til Skjold Skriv og Skjold Notat: et ark i appens farge med appens flis. */
+.app-merke { display: inline-flex; align-items: center; flex: none; padding: 1px 7px; border-radius: 999px; font: 600 10.5px/1.5 'IBM Plex Mono', monospace;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--app); background: color-mix(in srgb, var(--app) 16%, transparent); vertical-align: middle; }
+.snarvei-kunst { position: relative; align-self: stretch; justify-self: stretch; display: grid; place-items: end center; padding: 12px 12px 0;
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--app) 28%, transparent), transparent 70%); }
+.snarvei-ark { width: 100%; height: 100%; box-sizing: border-box; padding: 14px 14px 0; border-radius: 8px 8px 0 0; background: var(--kort);
+  border: 1px solid var(--linje); border-bottom: 0; border-top: 3px solid var(--app); overflow: hidden; }
+.snarvei-ark b { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.snarvei-ark p { margin: 6px 0 0; font-size: 11px; line-height: 1.45; color: var(--dempet); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.snarvei-linjer { display: grid; gap: 7px; margin-top: 10px; }
+.snarvei-linjer i { display: block; height: 5px; border-radius: 3px; background: var(--linje); }
+.snarvei-linjer i:nth-child(2) { width: 82%; } .snarvei-linjer i:nth-child(3) { width: 58%; }
+.snarvei-flis { position: absolute; right: 12px; bottom: 10px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .35)); }
 /* «Er det deg?» – godkjenn innlogging på Skjold-kontoen */
 .godkjenn-slor { z-index: 60; backdrop-filter: blur(8px); }
 .godkjenn-kort { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }

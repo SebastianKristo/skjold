@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react';
+import { visNavn } from '../core/snarvei';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { folderColor, labelColor } from '../core/color';
 import { formatBytes, formatDate } from '../core/format';
@@ -119,7 +120,7 @@ export function FileList({ entries, layout, onOpen, selectedId, header, empty, r
                   </View>
                   <View style={s.cardFoot}>
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <T size={13.5} weight="semibold" numberOfLines={1}>{e.name}</T>
+                      <T size={13.5} weight="semibold" numberOfLines={1}>{visNavn(e)}</T>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
                         <Badges e={e} offline={offline} />
                         <T size={11} color={colors.dim} numberOfLines={1} style={{ flex: 1 }}>{folder ? (e.mtime ? formatDate(e.mtime) : 'Mappe') : formatBytes(e.size)}</T>
@@ -137,7 +138,7 @@ export function FileList({ entries, layout, onOpen, selectedId, header, empty, r
                 {selecting ? <Check on={chosen} /> : null}
                 <FileIcon entry={e} size={42} />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <T size={15} weight="medium" numberOfLines={1}>{e.name}</T>
+                  <T size={15} weight="medium" numberOfLines={1}>{visNavn(e)}</T>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
                     <Badges e={e} offline={offline} />
                     <T size={12.5} color={colors.dim} numberOfLines={1} style={{ flex: 1 }}>{subtitle(e, showPath)}</T>

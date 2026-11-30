@@ -6,6 +6,8 @@ import { roleFor } from '../access.js';
 import { publicUser, type UserRow } from '../auth.js';
 import { HttpError, idList, requireUser, str } from '../http.js';
 import { kindOf } from '../mime.js';
+import { appAdresser } from './snarvei.js';
+import { SNARVEI_APPER } from '../snarvei.js';
 import { LABELS, SEL, checkColor, isHidden, parentPath, type Entry, type FileRow } from '../store.js';
 
 /**
@@ -336,14 +338,26 @@ export function workspaceRoutes(f: FastifyInstance, app: App) {
     requireUser(req);
     const s = await app.cloud.status();
     const cloud = s.paired ? s.cloud_url.replace(/\/$/, '') : null;
+    const kjente = appAdresser(app);
     const url = (id: string) => {
       if (id === 'drive') return '/';
+      // Skriv og Notat: adressen administratoren har lagt inn (brukes også for «Ny» og snarveier).
+      if ((id === 'skriv' || id === 'notat') && kjente[id].adresser[0]) return kjente[id].adresser[0];
       if (!cloud) return null;
       if (id === 'konto') return `${cloud}/konto/`;
       return `${cloud}/konto/?side=cloud`;
     };
     // Skjold Cloud har ennå ikke en liste over brukerens tjenester for servere, så listen er fast. Lenkene går til
     // Skjold Cloud, der tjenestene dine står, når Drive er koblet.
-    return { source: 'standard', cloud_url: cloud, apps: APPS.map((a) => ({ ...a, url: url(a.id) })) };
+    return {
+      source: 'standard',
+      cloud_url: cloud,
+      apps: APPS.map((a) => ({
+        ...a,
+        url: url(a.id),
+        // Skriv og Notat: om Drive kan lage dokumenter der («Ny») og åpne snarveiene.
+        ...(a.id === 'skriv' || a.id === 'notat' ? { snarvei: { ext: SNARVEI_APPER[a.id].ext, mime: SNARVEI_APPER[a.id].mime, ny: kjente[a.id].adresser.length > 0 } } : {}),
+      })),
+    };
   });
 }
