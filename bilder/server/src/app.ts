@@ -20,6 +20,7 @@ import { peopleRoutes } from './routes/people.js';
 import { discoverRoutes } from './routes/discover.js';
 import { sharedRoutes } from './routes/shared.js';
 import { adminRoutes } from './routes/admin.js';
+import { collectionRoutes } from './routes/collections.js';
 import { registerWeb } from './web.js';
 import { closeExiftool } from './media/exif.js';
 
@@ -138,6 +139,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   discoverRoutes(f, app);
   sharedRoutes(f, app);
   adminRoutes(f, app);
+  collectionRoutes(f, app);
   await registerWeb(f, config.webDir, VERSION);
 
   if (config.startWorker) jobs.start();

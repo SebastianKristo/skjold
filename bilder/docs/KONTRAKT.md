@@ -121,8 +121,12 @@ Biblioteker, jobber og Immich-import (admin)
 
 ## Appen (bilder/app)
 
-Faner: **Bilder** (tidslinje med datooverskrifter og rask rulling, «Minner» øverst), **Søk/Utforsk** (personer,
-steder, ting, smart søk), **Kart**, **Album**, **Bibliotek** (favoritter, arkiv, papirkurv, delt, videoer).
+Faner: **Bilder** (tidslinje med måned og dag som overskrifter, avkrysning per dag, knipe-zoom og rask rulling,
+store minnekort øverst), **Søk** (smart søk, filterbrikker for personer, sted, kamera og dato, ansikter, nylige søk,
+snarveier og «Nylig sett/redigert/delt»), **Album** (Alle / Delt med meg / Mine album, sortering, liste eller rutenett)
+og **Bibliotek** (favoritter, arkivert, delte lenker, papirkurv, personer, steder med kart, på denne enheten, minner,
+mapper). Kartet åpnes fra Steder. På telefon er fanene en flytende glasskapsel (Liquid Glass på iOS 26, uskarphet ellers)
+med en egen rund søkeknapp.
 Visning: sveip mellom bilder, zoom, info-panel (dato, sted på kart, kamera, personer, ting, album), del, favoritt,
 slett. **Backup**: velg album på telefonen, bakgrunnsopplasting, bare Wi-Fi, status. Innlogging: serveradresse +
 e-post/passord, eller «Logg inn med Skjold». Mørk modus som standard, Skjold-design. iPad og nettbrett: sidemeny.
@@ -178,6 +182,19 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
   og `distance` (cosinusavstand fra CLIP, null uten ML).
 - `GET /api/map/markers?bbox=vest,sør,øst,nord`. `GET /api/things/:label/assets` (som steder, for ting).
 - `GET /api/memories?date=YYYY-MM-DD` → `[{title: "For ett år siden", years_ago, year, assets}]` (samme dag ±1 tidligere år).
+- `GET /api/memories/highlights?date=YYYY-MM-DD` → `[{title, subtitle, kind, assets}]`: «Høydepunkter fra oktober»
+  (`kind: 'month'`, forrige måned, favorittene først, minst 4 bilder) og «Den gylne timen» (`kind: 'golden'`,
+  `subtitle: 'Gjennom årene'`, bilder tatt kl. 6–7 og 18–20 lokal tid, fra minst to år).
+- `GET /api/recent?kind=added|viewed|edited|shared&limit=` → `[asset]`, nyeste først. Uten `kind`:
+  `{added, viewed, edited, shared}` med `limit` (standard 4) hver. *Sett* = sist åpnet av eieren
+  (`POST /api/assets/:id/viewed`, appen sender det når et bilde vises). *Redigert* = dato, sted, beskrivelse eller
+  stikkord endret (`assets.edited_at`; favoritt og arkiv teller ikke). *Delt* = i en delt lenke eller et album med lenke.
+- `GET /api/folders?path=` → `{path, parent, root, folders: [{name, path, count, cover}], assets}`: mappene på serveren
+  (stien til originalfilen). Uten `path` begynner lista der mappene deler seg; felles start hoppes over (`root`).
+  En sti utenfor gir 404.
+- Kamera: `GET /api/explore` har `cameras: [{make, model, count}]`, og `GET /api/search?camera=` filtrerer på modell
+  eller «merke modell» (uten hensyn til store og små bokstaver).
+- `assets.viewed_at` og `assets.edited_at` (migrering 3).
 - `GET /api/people?with_hidden=true`; hver person har `face_count`, `asset_count`, `cover_face_id`, `cover_asset_id`.
   `PATCH /api/faces/:id {person_id}` godtar også `null` (fjern) og `"new"` (ny person, med `name`).
 - Deling: `POST /api/shared-links {album_id | asset_ids, description, password?, expires_at?, allow_download}` → med `url`
