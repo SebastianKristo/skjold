@@ -9,7 +9,7 @@ import Svg, { Path } from 'react-native-svg';
  * rett til hver tjeneste (adressene i Skjold Cloud). En flis uten adresse er nedtonet, og tjenesten man står i er
  * markert. Web åpner lenken i samme fane; appene åpner den i nettleseren eller appen som eier adressen.
  *
- * Samme komponent ligger i Skjold Bilder og Skjold Musikk. Hold dem like (bare importene og skriftene skiller).
+ * Samme komponent ligger i Skjold Bilder og Skjold Musikk. Hold dem like.
  */
 
 export interface AppvelgerApp {

@@ -11,7 +11,7 @@
  * - Kontor åpnes i Drive: {drive}/kontor/ny.
  * - Tjenesten man står i, har her: true og url «/».
  *
- * JavaScript-utgaven av drive/server/src/appvelger.ts. Den samme fila ligger i Backup, Stack og Notat (CommonJS) og Skriv (ESM). Hold dem like.
+ * JavaScript-utgaven av drive/server/src/appvelger.ts. Den samme fila ligger i Backup og Stack (CommonJS) og i Notat og Skriv (ESM). Hold dem like.
  */
 
 const SKJOLD_APPER = [
