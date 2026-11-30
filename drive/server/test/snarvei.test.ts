@@ -175,3 +175,15 @@ describe('snarvei: API', () => {
     expect((await t.api('GET', `/api/snarvei?id=${up.json.id}`)).status).toBe(422);
   });
 });
+
+describe('standardadresse fra Drives egen adresse', () => {
+  it('bytter «drive» først i vertsnavnet', async () => {
+    const { standardAdresse } = await import('../src/routes/snarvei.js');
+    expect(standardAdresse('https://drive.eksempel.no', 'skriv')).toBe('https://skriv.eksempel.no');
+    expect(standardAdresse('https://drive-hytta.eksempel.no/', 'notat')).toBe('https://notat-hytta.eksempel.no');
+    expect(standardAdresse('https://filer.eksempel.no', 'skriv')).toBeNull();
+    expect(standardAdresse('http://drive.eksempel.no', 'skriv')).toBeNull();
+    expect(standardAdresse(undefined, 'skriv')).toBeNull();
+    expect(standardAdresse('https://drivex.eksempel.no', 'skriv')).toBeNull();
+  });
+});

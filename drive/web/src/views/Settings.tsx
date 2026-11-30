@@ -212,7 +212,7 @@ interface CloudStatus {
   oidc: boolean;
 }
 
-type AppAdresser = Record<'skriv' | 'notat', { adresser: string[]; fra: 'innstilling' | 'miljo' | 'ingen' }>;
+type AppAdresser = Record<'skriv' | 'notat', { adresser: string[]; fra: 'innstilling' | 'miljo' | 'standard' | 'ingen' }>;
 
 /** Adressene til Skjold Skriv og Skjold Notat: for «Ny» i Drive og for snarveiene til dokumentene. */
 function AppsCard() {
@@ -229,14 +229,14 @@ function AppsCard() {
   const rad = (k: 'skriv' | 'notat', navn: string) => (
     <label class="felt">
       <span>{navn}</span>
-      <input inputMode="url" placeholder={s[k].fra === 'miljo' ? `${s[k].adresser.join(', ')} (fra miljøet)` : `https://${k}.eksempel.no`} value={f[k]}
+      <input inputMode="url" placeholder={s[k].fra === 'miljo' ? `${s[k].adresser.join(', ')} (fra miljøet)` : s[k].fra === 'standard' ? `${s[k].adresser.join(', ')} (standard)` : `https://${k}.eksempel.no`} value={f[k]}
         onInput={(e) => setF({ ...f, [k]: (e.target as HTMLInputElement).value })} />
     </label>
   );
   return (
     <Card icon="link" title="Skjold Skriv og Skjold Notat">
       <p class="dempet">
-        Dokumenter fra Skriv og Notat vises i Drive som snarveier, og «Ny» kan lage dem. Skriv adressen der appene kjører.
+        Dokumenter fra Skriv og Notat vises i Drive som snarveier, og «Ny» kan lage dem. Står feltet tomt, brukes standardadressen ved siden av Drive (skriv.… og notat.…). Skriv en annen adresse bare hvis appene kjører et annet sted.
         Flere adresser (f.eks. hjemme og ute) skilles med komma. Bare snarveier til disse adressene godtas.
       </p>
       {rad('skriv', 'Skjold Skriv')}
