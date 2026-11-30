@@ -10,6 +10,7 @@ describe('oppsett og innlogging', () => {
 
   it('første konto blir admin, og oppsettet kan bare gjøres én gang', async () => {
     expect((await t.api('GET', '/api/setup', undefined, '')).json).toEqual({ needsAdmin: true });
+    expect((await t.api('GET', '/api/auth/skjold/config', undefined, '')).json).toEqual({ enabled: false });
     expect((await t.api('GET', '/api/system/info', undefined, '')).json).toMatchObject({ name: 'Skjold Drive', setup: false, webdav: '/dav', skjold: { login: false } });
     const bad = await t.api('POST', '/api/setup', { username: 'Kari Nordmann', password: 'hemmelig-passord' }, '');
     expect(bad.status).toBe(400);

@@ -58,6 +58,10 @@ Innlogging og konto (samme mønster som Skjold Bilder)
 - Appene: `POST /api/auth/skjold/app {code, code_verifier, redirect_uri}` → `{token, user}`. Redirect-URI
   `skjolddrive://auth` (mobil) og `skjolddrive-desktop://auth` (Mac/Windows). Skjold Cloud godtar app-skjemaer som
   starter med `skjold`.
+- `GET /api/auth/skjold/config` (åpen) → `{enabled, issuer, client_id, authorization_endpoint, scope, app_redirect_uris}`,
+  eller `{enabled: false}`. Appene og synkprogrammet henter den før «Logg inn med Skjold» (samme som Skjold Bilder).
+  `redirect_uris` som sendes til Skjold Cloud ved kobling inneholder alltid `skjolddrive://auth` og
+  `skjolddrive-desktop://auth` (i tillegg til `<adresse>/api/auth/skjold/callback`).
 - `GET /api/me` → `{id, username, email, name, avatar_url, role, skjold, skjold_session, ring, quota_bytes, used_bytes}`.
   `ring` = vis Skjold-ringen (for brukeren selv bare i en Skjold-økt; i lister når brukeren har Skjold-konto).
 - `GET /api/system/info` (åpen) → `{name: "Skjold Drive", version, setup: bool, skjold: {login: bool}, webdav: "/dav"}`

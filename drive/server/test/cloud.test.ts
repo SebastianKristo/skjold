@@ -237,6 +237,12 @@ describe('Skjold Cloud', () => {
     try {
       cloud.state.members = [{ sub: 'sub-eier', email: 'eier@eksempel.no', name: 'Eier Skjold', role: 'owner' }];
       await t.app.cloud.syncMembers();
+      // Appene henter oppsettet først (åpent, uten innlogging).
+      const cfg = await t.api('GET', '/api/auth/skjold/config', undefined, '');
+      expect(cfg.status).toBe(200);
+      expect(cfg.json).toMatchObject({ enabled: true, client_id: 'drive-klient', authorization_endpoint: `${cloud.url}/oauth/authorize`, scope: 'openid profile email' });
+      expect(cfg.json.app_redirect_uris).toEqual(['skjolddrive://auth', 'skjolddrive-desktop://auth']);
+      expect(JSON.stringify(cfg.json)).not.toMatch(/hemmelig/);
       // Web: redirect til Skjold, så callback med kode.
       const start = await t.api('GET', '/api/auth/skjold/login?return_to=/mappe', undefined, '');
       expect(start.status).toBe(302);
