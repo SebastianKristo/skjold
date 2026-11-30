@@ -91,13 +91,10 @@
   scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
   padding-bottom: 8px;
 }
-/* short windows: the whole sidebar scrolls with the page instead of being cut */
-@media (max-height: 980px) and (min-width: 901px) {
-  .set-side {
-    position: static;
-    max-height: none;
-    overflow: visible;
-  }
+/* The sidebar always keeps its own scroll position (also in short windows): changing page scrolls only the page,
+   never the menu, so you don't lose your place. */
+.set-side {
+  overscroll-behavior: contain;
 }
 .set-search {
   position: relative;
