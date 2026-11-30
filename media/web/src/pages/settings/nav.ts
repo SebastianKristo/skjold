@@ -11,39 +11,44 @@ export interface SettingsPageDef {
   admin?: boolean;
   /** Setting labels on the page; the search jumps there with ?finn= */
   keywords?: string[];
+  /** Icon (AIcon name) and colour of the tile in the sidebar and the page header. */
+  icon: string;
+  tint: string;
 }
 
 export const PAGES: SettingsPageDef[] = [
-  { path: 'konto', label: 'Konto', group: 'user', keywords: ['Navn', 'Profilbilde', 'Passord', 'Skjold-konto', 'Logg ut'] },
-  { path: 'innlogging', label: 'Innlogging og sikkerhet', group: 'user', keywords: ['Passkeys', 'Koble til en enhet', 'Logg inn med Skjold'] },
-  { path: 'enheter', label: 'Enheter', group: 'user', keywords: ['Del enheten med husstanden', 'Logg ut enhet', 'IP-adresse'] },
-  { path: 'profiler', label: 'Profiler', group: 'user', keywords: ['Husstand', 'Barneprofil', 'Aldersgrense', 'PIN-kode', 'Ny profil'] },
+  { path: 'konto', icon: 'user', tint: '#5E8BFF', label: 'Konto', group: 'user', keywords: ['Navn', 'Profilbilde', 'Passord', 'Skjold-konto', 'Logg ut'] },
+  { path: 'innlogging', icon: 'key', tint: '#D9A441', label: 'Innlogging og sikkerhet', group: 'user', keywords: ['Passkeys', 'Koble til en enhet', 'Logg inn med Skjold'] },
+  { path: 'enheter', icon: 'monitor', tint: '#8E7CFF', label: 'Enheter', group: 'user', keywords: ['Del enheten med husstanden', 'Logg ut enhet', 'IP-adresse'] },
+  { path: 'profiler', icon: 'users', tint: '#F472B6', label: 'Profiler', group: 'user', keywords: ['Husstand', 'Barneprofil', 'Aldersgrense', 'PIN-kode', 'Ny profil'] },
 
-  { path: 'web/generelt', label: 'Generelt', group: 'web', keywords: ['Tidsformat', 'Husk valgt fane', 'Versjon', 'Loggnivå'] },
-  { path: 'web/avspilling', label: 'Avspilling', group: 'web', keywords: ['Kvalitet hjemme', 'Kvalitet utenfra', 'Juster automatisk på tregt nett', 'Spill av neste episode automatisk', 'Hopp over intro automatisk', 'Lydspråk', 'Vis avspillingsstatistikk'] },
-  { path: 'web/undertekster', label: 'Undertekster', group: 'web', keywords: ['Vis undertekster', 'Undertekstspråk', 'Størrelse', 'Bakgrunn', 'Posisjon'] },
+  { path: 'web/generelt', icon: 'globe', tint: '#64748B', label: 'Generelt', group: 'web', keywords: ['Tidsformat', 'Husk valgt fane', 'Versjon', 'Loggnivå'] },
+  { path: 'web/avspilling', icon: 'play', tint: '#22C55E', label: 'Avspilling', group: 'web', keywords: ['Kvalitet hjemme', 'Kvalitet utenfra', 'Juster automatisk på tregt nett', 'Spill av neste episode automatisk', 'Hopp over intro automatisk', 'Lydspråk', 'Vis avspillingsstatistikk'] },
+  { path: 'web/undertekster', icon: 'subtitles', tint: '#F59E0B', label: 'Undertekster', group: 'web', keywords: ['Vis undertekster', 'Undertekstspråk', 'Størrelse', 'Bakgrunn', 'Posisjon'] },
 
-  { path: 'server/generelt', label: 'Generelt', group: 'server', admin: true, keywords: ['Servernavn', 'Metadataspråk', 'Versjon', 'Se etter oppdateringer'] },
+  { path: 'server/generelt', icon: 'server', tint: '#64748B', label: 'Generelt', group: 'server', admin: true, keywords: ['Servernavn', 'Metadataspråk', 'Versjon', 'Se etter oppdateringer'] },
   {
     path: 'server/biblioteker',
+    icon: 'library',
+    tint: '#D9A441',
     label: 'Biblioteker',
     group: 'server',
     admin: true,
     keywords: ['Legg til bibliotek', 'Skann alle', 'Skann biblioteker automatisk', 'Skann jevnlig', 'Papirkurv', 'Tillat sletting av media', 'Fortsett å se', 'Sett-terskel', 'Forhåndsvisninger i tidslinjen', 'Intromarkører', 'Rulletekstmarkører', 'Samlinger', 'Forsiden', 'Hopp-over-markører'],
   },
-  { path: 'server/fjerntilgang', label: 'Fjerntilgang', group: 'server', admin: true, keywords: ['Skjold Cloud', 'Fjerntilgang', 'Egen adresse', 'Cloudflare', 'Lokale nettverk', 'Begrens strømming utenfra'] },
-  { path: 'server/brukere', label: 'Brukere og deling', group: 'server', admin: true, keywords: ['Legg til bruker', 'Administrator', 'Nytt passord', 'Brukere fra Skjold Cloud'] },
-  { path: 'server/transkoding', label: 'Transkoding', group: 'server', admin: true, keywords: ['Transkoderkvalitet', 'Maskinvareakselerasjon', 'HDR-tonemapping', 'Maks samtidige transkodinger', 'Midlertidig mappe', 'Nedlasting til enheter', 'Mappe for nedlastinger'] },
-  { path: 'server/nedlastere', label: 'Nedlastere', group: 'server', admin: true, keywords: ['Sonarr', 'Radarr', 'Test tilkobling', 'Kvalitetsprofil', 'Rotmappe', 'Brukere kan be om innhold', 'Godkjenn automatisk'] },
-  { path: 'server/metadata', label: 'Metadata og plugins', group: 'server', admin: true, keywords: ['Motor', 'Jellyfin', 'Plugins', 'OpenSubtitles', 'TMDB', 'Undertekstfiler', 'Plugin-kilder'] },
-  { path: 'server/oppgaver', label: 'Planlagte oppgaver', group: 'server', admin: true, keywords: ['Vedlikeholdsvindu', 'Sikkerhetskopier databasen', 'Optimaliser databasen', 'Fjern gammel buffer', 'Oppdater metadata', 'Analyser media'] },
-  { path: 'server/avansert', label: 'Avansert', group: 'server', admin: true, keywords: ['Databasebuffer', 'Logg inn med Skjold – manuelt oppsett', 'Systeminformasjon', 'Overfør til Jellyfin'] },
+  { path: 'server/fjerntilgang', icon: 'cloud', tint: '#38BDF8', label: 'Fjerntilgang', group: 'server', admin: true, keywords: ['Skjold Cloud', 'Fjerntilgang', 'Egen adresse', 'Cloudflare', 'Lokale nettverk', 'Begrens strømming utenfra'] },
+  { path: 'server/brukere', icon: 'users', tint: '#A78BFA', label: 'Brukere og deling', group: 'server', admin: true, keywords: ['Legg til bruker', 'Administrator', 'Nytt passord', 'Brukere fra Skjold Cloud'] },
+  { path: 'server/transkoding', icon: 'cpu', tint: '#EF4444', label: 'Transkoding', group: 'server', admin: true, keywords: ['Transkoderkvalitet', 'Maskinvareakselerasjon', 'HDR-tonemapping', 'Maks samtidige transkodinger', 'Midlertidig mappe', 'Nedlasting til enheter', 'Mappe for nedlastinger'] },
+  { path: 'server/nedlastere', icon: 'downloadCloud', tint: '#14B8A6', label: 'Nedlastere', group: 'server', admin: true, keywords: ['Sonarr', 'Radarr', 'Test tilkobling', 'Kvalitetsprofil', 'Rotmappe', 'Brukere kan be om innhold', 'Godkjenn automatisk'] },
+  { path: 'server/metadata', icon: 'puzzle', tint: '#EC4899', label: 'Metadata og plugins', group: 'server', admin: true, keywords: ['Motor', 'Jellyfin', 'Plugins', 'OpenSubtitles', 'TMDB', 'Undertekstfiler', 'Plugin-kilder'] },
+  { path: 'server/oppgaver', icon: 'clock', tint: '#F97316', label: 'Planlagte oppgaver', group: 'server', admin: true, keywords: ['Vedlikeholdsvindu', 'Sikkerhetskopier databasen', 'Optimaliser databasen', 'Fjern gammel buffer', 'Oppdater metadata', 'Analyser media'] },
+  { path: 'server/avansert', icon: 'sliders', tint: '#94A3B8', label: 'Avansert', group: 'server', admin: true, keywords: ['Databasebuffer', 'Logg inn med Skjold – manuelt oppsett', 'Systeminformasjon', 'Overfør til Jellyfin'] },
 
-  { path: 'status/dashbord', label: 'Dashbord', group: 'status', admin: true, keywords: ['Trenger oppmerksomhet', 'Aktive strømmer', 'Utgående trafikk', 'Lagring'] },
-  { path: 'status/aktivitet', label: 'Aktivitet', group: 'status', admin: true, keywords: ['Spilles nå', 'Stopp avspilling', 'Bakgrunnsoppgaver'] },
-  { path: 'status/historikk', label: 'Historikk', group: 'status', admin: true, keywords: ['FFmpeg-logg', 'Fullført', 'Delvis'] },
-  { path: 'status/foresporsler', label: 'Forespørsler', group: 'status', admin: true, keywords: ['Godkjenn', 'Avslå', 'Ventende'] },
-  { path: 'status/logger', label: 'Logger og varsler', group: 'status', admin: true, keywords: ['Serverlogg', 'Varsler', 'Feil', 'Advarsler'] },
+  { path: 'status/dashbord', icon: 'gauge', tint: '#22C55E', label: 'Dashbord', group: 'status', admin: true, keywords: ['Trenger oppmerksomhet', 'Aktive strømmer', 'Utgående trafikk', 'Lagring'] },
+  { path: 'status/aktivitet', icon: 'pulse', tint: '#0EA5E9', label: 'Aktivitet', group: 'status', admin: true, keywords: ['Spilles nå', 'Stopp avspilling', 'Bakgrunnsoppgaver'] },
+  { path: 'status/historikk', icon: 'calendar', tint: '#6366F1', label: 'Historikk', group: 'status', admin: true, keywords: ['FFmpeg-logg', 'Fullført', 'Delvis'] },
+  { path: 'status/foresporsler', icon: 'inbox', tint: '#FB923C', label: 'Forespørsler', group: 'status', admin: true, keywords: ['Godkjenn', 'Avslå', 'Ventende'] },
+  { path: 'status/logger', icon: 'log', tint: '#F43F5E', label: 'Logger og varsler', group: 'status', admin: true, keywords: ['Serverlogg', 'Varsler', 'Feil', 'Advarsler'] },
 ];
 
 export const pageFor = (path: string) => PAGES.find((p) => p.path === path);
