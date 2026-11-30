@@ -180,7 +180,8 @@ export async function probe(path: string): Promise<Probe> {
  * Stillbilde fra videoen: ett sekund inn (bare når videosporet er lengre enn to sekunder), ellers første bilde.
  *
  * Varigheten fra containeren kan være lengre enn videosporet (lyden varer lenger, eller et kort klipp fra iPhone).
- * Da gir `-ss` forbi slutten av videosporet ingen bilder, og ffmpeg avslutter likevel med 0 uten å skrive filen. Det
+ * Da gir `-ss` forbi slutten av videosporet ingen bilder. Noen ffmpeg-versjoner avslutter likevel med 0 uten å skrive
+ * filen, andre feiler («ff_frame_thread_encoder_init failed»); begge deler fanges opp her. Det
  * var én grunn til svarte videoer: stillbildet manglet, og miniatyren ble aldri laget. Nå sjekkes filen, og det
  * prøves på nytt fra starten. HDR (HLG/PQ, 10 bit fra iPhone) tonemappes til vanlig SDR når ffmpeg har zscale, ellers
  * gjøres det om til 8 bit, så bildet ikke blir mørkt eller grått.

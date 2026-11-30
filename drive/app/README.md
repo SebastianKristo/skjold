@@ -38,8 +38,8 @@ FALSK_TOM=1 node scripts/falsk-server.mjs    # tom server: viser førstegangsopp
 - **iPhone og iPad:** `./scripts/xcode.sh` på en Mac (lager `ios/` med `expo prebuild`, installerer CocoaPods og
   åpner Xcode).
 - **Android:** `./scripts/android-studio.sh` (åpner Android Studio) eller `./scripts/android-studio.sh --apk`.
-- **Arbeidsflyten** `.github/workflows-venter/drive-app.yml` bygger APK, usignert `.ipa` og TestFlight. Den venter i
-  `workflows-venter/` og flyttes til `.github/workflows/` når serveren og logoen er klare.
+- **Arbeidsflyten** `.github/workflows/drive-app.yml` bygger APK, usignert `.ipa` og TestFlight (på main, når
+  hemmelighetene `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` og `APPLE_TEAM_ID` finnes).
 - `eas.json` finnes hvis du heller vil bygge med EAS.
 
 ## Ikonene
