@@ -390,7 +390,8 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .iph .ph-head .lead { flex: 1; min-width: 0; }
 .iph .ph-head .ico { width: 34px; height: 34px; display: grid; place-items: center; color: #fff; }
 .iph .ph-head .ico svg.i { width: 22px; height: 22px; stroke-width: 2.4; }
-.iph .ph-av { width: 40px; height: 40px; border-radius: 50%; background: #141415; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); display: grid; place-items: center; font: 600 15px "Sora", sans-serif; color: #fff; }
+.iph .ph-av { width: 40px; height: 40px; border-radius: 50%; padding: 4px; background: conic-gradient(from -36deg, #f0c46a 3.5deg 68.5deg, transparent 68.5deg 75.5deg, #e0705a 75.5deg 140.5deg, transparent 140.5deg 147.5deg, #b04a9a 147.5deg 212.5deg, transparent 212.5deg 219.5deg, #7a8cff 219.5deg 284.5deg, transparent 284.5deg 291.5deg, #5fb3a1 291.5deg 356.5deg, transparent 356.5deg); display: grid; font: 600 15px "Sora", sans-serif; color: #fff; }
+.iph .ph-av > span { display: grid; place-items: center; border-radius: 50%; background: #141415; box-shadow: 0 0 0 1.5px #0b0b0c; }
 .iph .ph-t { font: 600 30px/1.1 "Sora", sans-serif; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .iph .ph-sub { color: var(--a-muted); font-size: 15px; margin-top: 2px; }
 .iph .wm { display: flex; align-items: center; gap: 10px; }
@@ -456,6 +457,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .ratechips { display: flex; gap: 10px; }
 .ipad .ph-head { padding-top: 6px; }
 .ipad .ph { padding-top: 92px !important; }
+.ipad .ph-head.padhead { position: absolute; top: 18px; left: 0; right: 0; height: 58px; z-index: 31; padding-top: 0; }
 .ipad .padtop { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); z-index: 30; height: 58px; border-radius: 29px; display: flex; align-items: center; gap: 2px; padding: 0 8px; }
 .ipad .padtop button { height: 46px; padding: 0 18px; border-radius: 23px; font-weight: 700; font-size: 17px; color: #fff; white-space: nowrap; }
 .ipad .padtop button.on { color: #F0C46A; background: rgba(0,0,0,.28); }
@@ -925,7 +927,7 @@ function navFor(d) {
   }
   if (d.nav === 'top' && d.os === 'tvos') {
     const tabs = [['home', 'Hjem'], ['movies', 'Filmer'], ['shows', 'Serier'], ['foryou', 'For deg'], ['calendar', 'Kalender']];
-    return `<div class="topnav" style="padding:40px ${d.gut}px"><div style="display:flex;align-items:center;gap:12px">${brandMark(34)}<b style="font:600 30px Sora;letter-spacing:.2em">SKJOLD</b></div><nav>${tabs.map(([k, l]) => `<button data-f data-nav="${k === 'foryou' || k === 'calendar' ? 'home' : k}" class="${active === k ? 'on' : ''}">${l}</button>`).join('')}</nav><span style="display:flex;gap:26px;align-items:center">${ic('search')}<button data-f data-go="profiles" class="avatar" style="width:64px;height:64px;font-size:28px">S</button></span></div>`;
+    return `<div class="topnav" style="padding:40px ${d.gut}px"><div style="display:flex;align-items:center;gap:12px" aria-label="Skjold Media">${vifte(48)}</div><nav>${tabs.map(([k, l]) => `<button data-f data-nav="${k === 'foryou' || k === 'calendar' ? 'home' : k}" class="${active === k ? 'on' : ''}">${l}</button>`).join('')}</nav><span style="display:flex;gap:26px;align-items:center">${ic('search')}<button data-f data-go="profiles" class="avatar" style="width:64px;height:64px;font-size:28px">S</button></span></div>`;
   }
   if (d.nav === 'top') {
     const logo = `<div class="logo">${mediaIcon(d.tv ? 34 : 22)}<span>Skjold</span></div>`;
@@ -1001,9 +1003,17 @@ const qbadges = (it) => {
   return [res, hdr, AUD[(it.h || 0) % AUD.length]].filter(Boolean);
 };
 const brandMark = (h = 22) => `<svg viewBox="0 0 169.12 117.65" style="height:${h}px;width:auto" aria-hidden="true">${[[0, 58.82, 0], [36.76, 88.24, 0], [73.53, 117.65, 1], [110.29, 88.24, 0], [147.06, 58.82, 0]].map(([x, hh, g]) => `<rect x="${x}" y="0" width="22.06" height="${hh}" rx="11.03" fill="${g ? '#D9A441' : '#F2F2EE'}"/>`).join('')}</svg>`;
-const wordmark = () => `<div class="wm" aria-label="Skjold Media">${brandMark(22)}<b>SKJOLD</b><span>MEDIA</span></div>`;
+/* The «Vifte» logo without background (media/brand/appikon/ikon-1-merke.svg) – the apps show only this, no «SKJOLD MEDIA» text */
+let vifteN = 0;
+function vifte(h) {
+  const id = 'vf' + (vifteN++);
+  const cols = [['#ffe66d', '#ffb627'], ['#ffb627', '#ff7b00'], ['#ff7096', '#ff3d6e'], ['#c77dff', '#9d4edd'], ['#ffffff', '#e7dcff']];
+  const p = (x) => `M${x},322Q${x},262 ${x + 51.56},292.69L${x + 368.44},481.31Q${x + 420},512 ${x + 368.44},542.69L${x + 51.56},731.31Q${x},762 ${x},702Z`;
+  return `<svg viewBox="150 222 720 600" style="height:${h}px;width:auto;flex:none" aria-hidden="true"><defs>${cols.map(([a, b], i) => `<linearGradient id="${id}g${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`).join('')}<linearGradient id="${id}gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".45" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>${cols.map((_, i) => `<path d="${p(190 + i * 62)}" fill="url(#${id}g${i})"/><path d="${p(190 + i * 62)}" fill="url(#${id}gl)"/>`).join('')}</svg>`;
+}
+const wordmark = () => `<div class="wm" aria-label="Skjold Media">${vifte(30)}</div>`;
 function phHead(lead) {
-  return `<div class="ph-head"><div class="lead">${lead}</div><button class="ico" data-nav="search" aria-label="Søk">${ic('search')}</button><button class="ico" data-act="noop" aria-label="Cast">${ic('cast')}</button><button class="ph-av" data-nav="settings" aria-label="Profil">S</button></div>`;
+  return `<div class="ph-head"><div class="lead">${lead}</div><button class="ico" data-nav="search" aria-label="Søk">${ic('search')}</button><button class="ico" data-act="noop" aria-label="Cast">${ic('cast')}</button><button class="ph-av" data-nav="settings" aria-label="Profil"><span>S</span></button></div>`;
 }
 const phTitle = (t, sub) => `<div class="ph-t">${t}</div>${sub ? `<div class="ph-sub">${sub}</div>` : ''}`;
 function phCard(it, o = {}) {
@@ -1038,7 +1048,7 @@ function padRow(title, cards, o = {}) {
   return `<section class="ph-sec">${o.more ? `<button class="pdh" data-nav="${o.more}">${head}</button>` : `<div class="pdh">${head}</div>`}<div class="ph-row">${cards}</div></section>`;
 }
 function padHome(d) {
-  const head = `<div class="ph-head"><div class="lead"><div class="wm" aria-label="Skjold Media">${brandMark(30)}<b>SKJOLD</b></div></div><button class="ico" data-nav="search" aria-label="Søk">${ic('search')}</button><button class="ico" data-act="noop" aria-label="Cast">${ic('cast')}</button><button class="ico" data-nav="foryou" aria-label="Favoritter">${ic('bookmark')}</button><button class="ph-av" data-nav="settings" aria-label="Profil">S</button></div>`;
+  const head = `<div class="ph-head padhead"><div class="lead"><div class="wm" aria-label="Skjold Media">${vifte(34)}</div></div><button class="ico" data-nav="search" aria-label="Søk">${ic('search')}</button><button class="ico" data-act="noop" aria-label="Cast">${ic('cast')}</button><button class="ico" data-nav="foryou" aria-label="Favoritter">${ic('bookmark')}</button><button class="ph-av" data-nav="settings" aria-label="Profil"><span>S</span></button></div>`;
   const rows = [
     padRow('Fortsett å se', [[S, .42, 'S1 • E3'], [M[1], .7, '2023'], [M[6], .15, '2021'], [S2, .3, 'S2 • E4'], [S3, .8, 'S1 • E2']].map(([it, p, sub]) => padCard(it, { p, sub, ep: true })).join('')),
     padRow('Nylig lagt til i Serier', [S3, S2, S, S3, S2].map((it) => padCard(it, { sub: 'S1 • E' + ((it.h % 6) + 1), played: false })).join(''), { more: 'libraries', sub: S3.t }),
@@ -1494,7 +1504,7 @@ function webRequest(d) {
 }
 function profilesScreen(d) {
   const ps = [['🦁', '#F0C46A', 'Sebastian', 1], ['😎', '#5b8cff', 'Ola'], ['🦊', '#6fd08c', 'Mia', 0, 1, 1], ['🚀', '#b48cff', 'Emil', 0, 1]];
-  return `<div class="prof"><div class="wm3">${brandMark(20)}<b>SKJOLD</b></div><div class="in"><h1>Hvem ser på?</h1>
+  return `<div class="prof"><div class="wm3" aria-label="Skjold Media">${vifte(30)}</div><div class="in"><h1>Hvem ser på?</h1>
     <div class="avs">${ps.map(([e, c, n, on, kid, pin]) => `<button class="av ${on ? 'on' : ''}" data-f data-go="home"><span class="c" style="background:${c}">${e}</span>${n}${kid ? `<span class="k">BARN${pin ? ' · 🔒' : ''}</span>` : ''}</button>`).join('')}<button class="av add" data-f><span class="c">+</span>Legg til profil</button></div>
     <small class="muted">Innlogget som sebastian · administrator</small>
     <div class="bts"><span>Bytt server</span><span>Logg ut</span></div></div></div>`;
