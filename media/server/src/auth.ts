@@ -128,8 +128,18 @@ export function publicUser(row: UserRow) {
 }
 
 /** publicUser() for the signed-in user, with `skjoldSession` (the web shows the Skjold ring when true). */
+/** The user is tied to a Skjold account (created from Skjold Cloud, or linked under Innlogging) – clients show the ring. */
+export function skjoldLinkedFor(row: Pick<UserRow, 'id'> & { source?: string | null }): boolean {
+  if (row.source === 'skjold') return true;
+  try {
+    return !!get('SELECT 1 AS x FROM skjold_id_links WHERE user_id = ? LIMIT 1', row.id);
+  } catch {
+    return false; // table not created yet (no Skjold sign-in set up)
+  }
+}
+
 export function selfUser(row: UserRow, skjoldSession: boolean) {
-  return { ...publicUser(row), skjoldSession };
+  return { ...publicUser(row), skjoldSession, skjoldLinked: skjoldLinkedFor(row) };
 }
 
 const touchCache = new Map<string, number>();

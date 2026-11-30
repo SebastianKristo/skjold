@@ -5,11 +5,11 @@ import { mediaUrl } from '../api/client';
 import type { User } from '../api/types';
 import { SkjoldRing } from './SkjoldRing';
 
-type AvatarUser = Pick<User, 'username' | 'displayName' | 'avatarUrl' | 'avatar' | 'skjoldSession'>;
+type AvatarUser = Pick<User, 'username' | 'displayName' | 'avatarUrl' | 'avatar' | 'skjoldSession' | 'skjoldLinked'>;
 
 export function UserAvatar({ user, small, bg }: { user: AvatarUser | null | undefined; small?: boolean; bg?: string }) {
   return (
-    <SkjoldRing on={user?.skjoldSession} size={small ? 28 : 32} bg={bg} title="Logget inn med Skjold">
+    <SkjoldRing on={user?.skjoldSession || user?.skjoldLinked} size={small ? 28 : 32} bg={bg} title={user?.skjoldSession ? 'Logget inn med Skjold' : 'Koblet til Skjold-kontoen'}>
       <AvatarFace user={user} small={small} />
     </SkjoldRing>
   );
