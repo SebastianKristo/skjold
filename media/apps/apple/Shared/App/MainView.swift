@@ -97,6 +97,8 @@ private struct PhoneMainView: View {
     @State private var cast = CastManager.shared
 
     var body: some View {
+        // The phone screens are shared with iPad; PhoneMetrics picks margins and artwork sizes from the width class
+        let _ = { PhoneMetrics.regular = sizeClass != .compact }()
         Group {
             if sizeClass == .compact {
                 CompactTabs()
@@ -167,8 +169,9 @@ private struct RegularTabs: View {
         @Bindable var model = model
         if #available(iOS 18, *) {
             TabView(selection: $model.selectedTab) {
+                // Plex-like home (large posters, «Fortsett å se», «Nylig lagt til i …») under the floating glass tab bar
                 Tab(AppTab.home.title, systemImage: AppTab.home.symbol, value: AppTab.home) {
-                    TabRoot { HomeView() }
+                    TabRoot { PhoneHomeView() }
                 }
                 TabSection("Bibliotek") {
                     Tab(AppTab.movies.title, systemImage: AppTab.movies.symbol, value: AppTab.movies) {
@@ -204,7 +207,7 @@ private struct RegularTabs: View {
             .skjoldTabBarMinimizesOnScroll()
         } else {
             TabView(selection: $model.selectedTab) {
-                TabRoot { HomeView() }
+                TabRoot { PhoneHomeView() }
                     .tabItem { Label(AppTab.home.title, systemImage: AppTab.home.symbol) }
                     .tag(AppTab.home)
                 TabRoot { LibraryView(kind: .movies) }

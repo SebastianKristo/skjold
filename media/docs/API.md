@@ -66,6 +66,7 @@ ItemSummary = {
   posterUrl: string | null, backdropUrl: string | null, thumbUrl: string | null, // thumb = 16:9 still for episodes
   logoUrl: string | null,
   rating: number | null,            // 0-10 (TMDB vote average)
+  criticRating?: number | null,     // 0-100 (critics, Jellyfin engine only)
   officialRating: string | null,    // "15", "PG-13" ...
   runtime: number | null,           // seconds
   genres: string[],
