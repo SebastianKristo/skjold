@@ -13,17 +13,22 @@ import { scanLibrary } from './library.js';
  * `FOR UPDATE SKIP LOCKED`, så flere arbeidere (og flere serverprosesser) kan dele køen.
  *
  * Flyten for en ny asset:  metadata → thumbnail (bilde) / video (video) → faces, objects, clip.
+ * Miniatyrene går foran i køen (PRI_VISNING), så bildene og videoene får forhåndsvisning først. Omkodingen av
+ * videoer er en egen jobb bakerst i køen (PRI_OMKODING), fordi den kan ta minutter per video.
  * En jobb som feiler prøves igjen senere (1, 4, 9 … minutter), høyst MAX_ATTEMPTS ganger.
  */
-export const JOB_TYPES = ['metadata', 'thumbnail', 'video', 'faces', 'objects', 'clip', 'face-cluster', 'library-scan'] as const;
+export const JOB_TYPES = ['metadata', 'thumbnail', 'video', 'transcode', 'faces', 'objects', 'clip', 'face-cluster', 'library-scan'] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 const MAX_ATTEMPTS = 5;
+const PRI_VISNING = 5;
+const PRI_OMKODING = -5;
 
 /** Kolonnen i asset_job_status som sier at jobben er gjort. */
 const STATUS_COL: Partial<Record<JobType, string>> = {
   metadata: 'metadata_at',
   thumbnail: 'thumbnail_at',
   video: 'video_at',
+  transcode: 'video_at',
   faces: 'faces_at',
   objects: 'objects_at',
   clip: 'clip_at',
@@ -122,7 +127,11 @@ export class JobQueue {
     if (!this.stopped) return;
     this.stopped = false;
     // Jobber som sto som «running» da serveren stoppet, kjøres på nytt.
-    void this.ctx.sql.query(`UPDATE jobs SET status = 'pending' WHERE status = 'running'`).then(() => this.kick());
+    // Miniatyrer som allerede står i kø, flyttes fram (køer fra før miniatyrene fikk forrang).
+    void this.ctx.sql
+      .query(`UPDATE jobs SET status = 'pending' WHERE status = 'running'`)
+      .then(() => this.ctx.sql.query(`UPDATE jobs SET priority = ${PRI_VISNING} WHERE type IN ('thumbnail', 'video') AND status = 'pending' AND priority < ${PRI_VISNING}`))
+      .then(() => this.kick(), () => this.kick());
     this.timer = setInterval(() => this.kick(), 5000);
     this.timer.unref?.();
   }
@@ -181,7 +190,7 @@ export class JobQueue {
     // Feilede jobber av denne typen prøves på nytt.
     await sql.query(`DELETE FROM jobs WHERE type = $1 AND status = 'failed'`, [type]);
     const col = STATUS_COL[type]!;
-    const typeFilter = type === 'video' ? `AND a.type = 'video'` : '';
+    const typeFilter = type === 'video' || type === 'transcode' ? `AND a.type = 'video'` : '';
     const rows = await sql.query<{ id: string }>(
       `SELECT a.id FROM assets a LEFT JOIN asset_job_status s ON s.asset_id = a.id
         WHERE NOT a.is_trashed AND NOT a.is_offline ${typeFilter} ${mode === 'missing' ? `AND s.${col} IS NULL` : ''}`,
@@ -229,6 +238,9 @@ export class JobQueue {
         break;
       case 'video':
         await this.video(asset);
+        break;
+      case 'transcode':
+        await this.transcodeVideo(asset);
         break;
       case 'faces':
         await this.faces(asset);
@@ -289,7 +301,7 @@ export class JobQueue {
         [a.owner_id, m.live_photo_cid],
       );
     }
-    await this.enqueue(a.type === 'video' ? 'video' : 'thumbnail', a.id);
+    await this.enqueue(a.type === 'video' ? 'video' : 'thumbnail', a.id, undefined, PRI_VISNING);
   }
 
   private async thumbnail(a: AssetRow, sourceOverride?: string) {
@@ -320,6 +332,18 @@ export class JobQueue {
       [a.id, still],
     );
     await this.thumbnail({ ...a, orientation: null }, still);
+    // Til omkodingen er ferdig spilles originalen (de fleste nettlesere og telefoner klarer den).
+    await sql.query(
+      `INSERT INTO asset_files (asset_id, kind, path) VALUES ($1, 'video_web', $2) ON CONFLICT (asset_id, kind) DO NOTHING`,
+      [a.id, a.original_path],
+    );
+    await this.enqueue('transcode', a.id, undefined, PRI_OMKODING);
+  }
+
+  private async transcodeVideo(a: AssetRow) {
+    const { sql, storage } = this.ctx;
+    if (a.type !== 'video') return;
+    const p = await probe(a.original_path);
     const out = await transcode(a.original_path, storage.videoPath(a.owner_id, a.id), p);
     await sql.query(
       `INSERT INTO asset_files (asset_id, kind, path) VALUES ($1, 'video_web', $2) ON CONFLICT (asset_id, kind) DO UPDATE SET path = EXCLUDED.path`,
@@ -330,7 +354,7 @@ export class JobQueue {
   private async previewOf(a: AssetRow): Promise<string> {
     const f = await one<{ path: string }>(this.ctx.sql, `SELECT path FROM asset_files WHERE asset_id = $1 AND kind = 'preview'`, [a.id]);
     if (!f || !existsSync(f.path)) {
-      await this.enqueue(a.type === 'video' ? 'video' : 'thumbnail', a.id);
+      await this.enqueue(a.type === 'video' ? 'video' : 'thumbnail', a.id, undefined, PRI_VISNING);
       throw new Error('Forhåndsvisningen mangler ennå');
     }
     return f.path;
