@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MalSide } from '../src/komponenter';
+import { MalSide, nyTekst } from '../src/komponenter';
 import { maler, ny } from '../src/kontor';
 import { useHent } from '../src/hooks';
 import { SLAG, type Slag } from '../src/logikk/filtyper';
@@ -10,13 +10,17 @@ import { visSti } from '../src/logikk/innkommende';
 import { standardNavn, type Mal } from '../src/logikk/maler';
 import { Feil, Felt, FilIkon, Knapp, Laster, T } from '../src/ui';
 import { colors } from '../src/theme';
+import { ETT_PROGRAM, HOVEDSLAG, VARIANT } from '../src/variant';
 
-/** «Ny»: velg Dokument, Regneark eller Presentasjon og en mal, gi filen et navn og opprett. */
+/**
+ * «Ny»: velg Dokument, Regneark eller Presentasjon og en mal, gi filen et navn og opprett. I appene med ett program
+ * (Skjold Dokument osv.) er det bare malene til det programmet, uten velgeren.
+ */
 export default function Ny() {
   const p = useLocalSearchParams<{ slag?: string; mappe?: string }>();
   const inn = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const [slag, setSlag] = useState<Slag>((['dokument', 'regneark', 'presentasjon'] as Slag[]).find((s) => s === p.slag) ?? 'dokument');
+  const [slag, setSlag] = useState<Slag>(VARIANT.slag.find((s) => s === p.slag) ?? HOVEDSLAG);
   const mappe = p.mappe || '/';
   const m = useHent(() => maler(slag), [slag]);
   const [valgt, setValgt] = useState<Mal | null>(null);
@@ -44,17 +48,17 @@ export default function Ny() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={{ padding: 18, paddingTop: 22, paddingBottom: 24, maxWidth: 900, width: '100%', alignSelf: 'center' }}>
-        <T size={26} weight="bold" style={{ letterSpacing: -0.6 }}>Ny</T>
+        <T size={26} weight="bold" style={{ letterSpacing: -0.6 }}>{ETT_PROGRAM ? nyTekst(slag) : 'Ny'}</T>
         <T size={12.5} mono color={colors.dim} style={{ marginTop: 4 }}>I {visSti(mappe)}</T>
-        <View style={{ flexDirection: 'row', gap: 6, marginTop: 16, padding: 4, borderRadius: 14, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.line }}>
-          {(['dokument', 'regneark', 'presentasjon'] as Slag[]).map((s) => (
+        {ETT_PROGRAM ? null : <View style={{ flexDirection: 'row', gap: 6, marginTop: 16, padding: 4, borderRadius: 14, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.line }}>
+          {VARIANT.slag.map((s) => (
             <Pressable key={s} onPress={() => setSlag(s)} accessibilityRole="tab" accessibilityState={{ selected: s === slag }}
               style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, borderRadius: 10, backgroundColor: s === slag ? colors.card3 : 'transparent' }}>
               <FilIkon slag={s} size={24} />
               <T size={13} weight={s === slag ? 'semibold' : 'regular'} color={s === slag ? colors.text : colors.dim} numberOfLines={1}>{SLAG[s].navn}</T>
             </Pressable>
           ))}
-        </View>
+        </View>}
         <T size={15} weight="semibold" style={{ marginTop: 22, marginBottom: 12 }}>Maler</T>
         {m.data ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>

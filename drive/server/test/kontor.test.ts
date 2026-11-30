@@ -419,6 +419,9 @@ describe('Skjold Kontor i Drive', () => {
     await t.put('/api/files/upload?path=/notat.txt', 'hei');
     const id = (await t.api('GET', `/api/files/info?path=/notat.txt`)).json.id;
     expect((await åpne(t, id)).status).toBe(415);
+    await t.put('/api/files/upload?path=/arkiv.zip', 'PK');
+    const zip = (await t.api('GET', `/api/files/info?path=/arkiv.zip`)).json.id;
+    expect((await åpne(t, zip)).status).toBe(415);
   });
 });
 

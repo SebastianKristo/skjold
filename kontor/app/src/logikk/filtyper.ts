@@ -4,6 +4,9 @@
 
 export type Slag = 'dokument' | 'regneark' | 'presentasjon';
 
+/** Alle tre programmene (den samlede Skjold Kontor). */
+const ALLE: Slag[] = ['dokument', 'regneark', 'presentasjon'];
+
 export interface Filtype {
   ext: string;
   mime: string;
@@ -19,6 +22,7 @@ export const FILTYPER: Filtype[] = [
   { ext: 'odt', mime: 'application/vnd.oasis.opendocument.text', uti: 'org.oasis-open.opendocument.text', slag: 'dokument' },
   { ext: 'doc', mime: 'application/msword', uti: 'com.microsoft.word.doc', slag: 'dokument' },
   { ext: 'rtf', mime: 'application/rtf', uti: 'public.rtf', slag: 'dokument' },
+  { ext: 'txt', mime: 'text/plain', uti: 'public.plain-text', slag: 'dokument' },
   { ext: 'xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', uti: 'org.openxmlformats.spreadsheetml.sheet', slag: 'regneark', ny: true },
   { ext: 'ods', mime: 'application/vnd.oasis.opendocument.spreadsheet', uti: 'org.oasis-open.opendocument.spreadsheet', slag: 'regneark' },
   { ext: 'xls', mime: 'application/vnd.ms-excel', uti: 'com.microsoft.excel.xls', slag: 'regneark' },
@@ -45,13 +49,17 @@ export const filendelse = (navn: string) => (navn.lastIndexOf('.') > 0 ? navn.sl
 
 export const typeForExt = (ext: string) => FILTYPER.find((t) => t.ext === ext.toLowerCase());
 
-export function typeForMime(mime: string | null | undefined): Filtype | undefined {
+export function typeForMime(mime: string | null | undefined, slag: Slag[] = ALLE): Filtype | undefined {
   const m = (mime ?? '').split(';')[0]!.trim().toLowerCase();
-  return FILTYPER.find((t) => t.mime === m) ?? (EKSTRA_MIME[m] ? typeForExt(EKSTRA_MIME[m]!) : undefined);
+  const t = FILTYPER.find((x) => x.mime === m) ?? (EKSTRA_MIME[m] ? typeForExt(EKSTRA_MIME[m]!) : undefined);
+  return t && slag.includes(t.slag) ? t : undefined;
 }
 
-/** Kan Skjold Kontor åpne filen? */
-export const erKontorFil = (navn: string) => Boolean(typeForExt(filendelse(navn)));
+/** Kan appen åpne filen? `slag` er programmene appen har (Skjold Dokument har bare «dokument»). */
+export const erKontorFil = (navn: string, slag: Slag[] = ALLE) => {
+  const t = typeForExt(filendelse(navn));
+  return Boolean(t && slag.includes(t.slag));
+};
 
 /** Dokument, Regneark eller Presentasjon ut fra navnet (Dokument når typen er ukjent). */
 export const slagFor = (navn: string): Slag => typeForExt(filendelse(navn))?.slag ?? 'dokument';
@@ -61,11 +69,11 @@ export const mimeFor = (navn: string) => typeForExt(filendelse(navn))?.mime ?? '
 // ---------- iOS og Android ----------
 
 /**
- * `CFBundleDocumentTypes` på iOS: én oppføring per program, med systemets typer. «Alternate»: appen åpner filene,
- * men tar ikke over som standard for dem i Filer.
+ * `CFBundleDocumentTypes` på iOS: én oppføring per program appen har, med systemets typer. «Alternate»: appen åpner
+ * filene, men tar ikke over som standard for dem i Filer.
  */
-export function iosDokumenttyper() {
-  return (['dokument', 'regneark', 'presentasjon'] as Slag[]).map((slag) => ({
+export function iosDokumenttyper(programmer: Slag[] = ALLE) {
+  return programmer.map((slag) => ({
     CFBundleTypeName: SLAG[slag].navn,
     CFBundleTypeRole: 'Editor',
     LSHandlerRank: 'Alternate',
@@ -74,11 +82,13 @@ export function iosDokumenttyper() {
 }
 
 /**
- * Intent-filtre på Android: «Åpne med» (VIEW) fra filbehandlere, e-post og nettlesere, for alle MIME-typene.
- * Android sender en content://-adresse, som appen kopierer, laster opp til Drive og åpner.
+ * Intent-filtre på Android: «Åpne med» (VIEW) fra filbehandlere, e-post og nettlesere, for MIME-typene til
+ * programmene appen har. Android sender en content://-adresse, som appen kopierer, laster opp til Drive og åpner.
  */
-export function androidIntentFiltre() {
-  const mimer = [...new Set([...FILTYPER.map((t) => t.mime), ...Object.keys(EKSTRA_MIME)])];
+export function androidIntentFiltre(programmer: Slag[] = ALLE) {
+  const egne = FILTYPER.filter((t) => programmer.includes(t.slag));
+  const ekstra = Object.entries(EKSTRA_MIME).filter(([, ext]) => egne.some((t) => t.ext === ext)).map(([m]) => m);
+  const mimer = [...new Set([...egne.map((t) => t.mime), ...ekstra])];
   return [
     {
       action: 'VIEW',

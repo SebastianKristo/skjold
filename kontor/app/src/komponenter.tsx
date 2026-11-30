@@ -9,6 +9,7 @@ import type { Mal } from './logikk/maler';
 import { malBilde } from './kontor';
 import { FilIkon, Ikon, Initialer, MappeIkon, Ordmerke, T, type Ikonnavn } from './ui';
 import { colors, themed, WIDE } from './theme';
+import { ETT_PROGRAM, VARIANT } from './variant';
 
 // Felles deler av skjermene: radene i listene, «Ny»-kortene, malsidene og skallet på Android og web.
 
@@ -43,12 +44,33 @@ export function Kort({ children }: { children: ReactNode }) {
   return <View style={{ borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>{children}</View>;
 }
 
-/** De tre «Ny»-kortene: Dokument, Regneark og Presentasjon. */
+/** Teksten på «Ny»-knappene: «Nytt dokument», «Nytt regneark», «Ny presentasjon». */
+export const nyTekst = (slag: Slag) => (slag === 'presentasjon' ? 'Ny presentasjon' : `Nytt ${SLAG[slag].navn.toLowerCase()}`);
+
+/**
+ * «Ny»-kortene: Dokument, Regneark og Presentasjon i Skjold Kontor. I appene med ett program er det ett bredt kort
+ * («Nytt dokument») med de tomme sidene til høyre.
+ */
 export function NyKort({ mappe = '/' }: { mappe?: string }) {
+  if (ETT_PROGRAM) {
+    const slag = VARIANT.slag[0]!;
+    return (
+      <Pressable onPress={() => router.push({ pathname: '/ny', params: { slag, mappe } })} accessibilityRole="button" accessibilityLabel={nyTekst(slag)}
+        style={(p) => [{ flexDirection: 'row', alignItems: 'center', borderRadius: 18, padding: 16, gap: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line }, p.pressed && { opacity: 0.8 }]}>
+        <FilIkon slag={slag} size={48} />
+        <View style={{ flex: 1 }}>
+          <T size={11} mono color={colors.dim} style={{ letterSpacing: 1 }}>NY</T>
+          <T size={16} weight="semibold" numberOfLines={1}>{nyTekst(slag)}</T>
+          <T size={12.5} color={colors.dim} numberOfLines={1} style={{ marginTop: 2 }}>Tomt, eller fra en mal</T>
+        </View>
+        <Ikon navn="pluss" size={22} color={colors.accent} />
+      </Pressable>
+    );
+  }
   return (
     <View style={{ flexDirection: 'row', gap: 10 }}>
-      {(['dokument', 'regneark', 'presentasjon'] as Slag[]).map((slag) => (
-        <Pressable key={slag} onPress={() => router.push({ pathname: '/ny', params: { slag, mappe } })} accessibilityRole="button" accessibilityLabel={`Nytt ${SLAG[slag].navn.toLowerCase()}`}
+      {VARIANT.slag.map((slag) => (
+        <Pressable key={slag} onPress={() => router.push({ pathname: '/ny', params: { slag, mappe } })} accessibilityRole="button" accessibilityLabel={nyTekst(slag)}
           style={(p) => [{ flex: 1, borderRadius: 18, padding: 14, gap: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line }, p.pressed && { opacity: 0.8 }]}>
           <FilIkon slag={slag} size={40} />
           <View>

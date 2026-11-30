@@ -1,4 +1,7 @@
-# Skjold Kontor – tekster til App Store
+# Skjold Kontor (samlet) – tekster til App Store
+
+> De tre appene Skjold Dokument, Regneark og Presentasjon har egne tekster (`dokument.md`, `regneark.md`,
+> `presentasjon.md`). Denne trengs bare hvis den samlede Skjold Kontor skal i App Store.
 
 Lim inn i App Store Connect → Skjold Kontor (bundle-ID `no.kristo.skjold.kontor`). Norsk (bokmål) er hovedspråk,
 engelsk som ekstra språk (App Information → Localizable Information → legg til English).

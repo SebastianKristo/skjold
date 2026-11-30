@@ -1,7 +1,10 @@
 name: Kontor – Mac og Windows
-# Skjold Kontor for Mac og Windows (kontor/desktop): .dmg (universal: Apple Silicon + Intel) på macOS og .msi/.exe på
-# Windows. Filene lastes opp som artefakter (Actions → kjøringen → Artifacts). Samme oppsett som
+# Skjold Dokument, Skjold Regneark og Skjold Presentasjon for Mac og Windows (kontor/desktop): tre egne programmer fra
+# samme kode, med Tauri-overlag (src-tauri/tauri.<app>.conf.json, `tauri build --config …`). .dmg (universal: Apple
+# Silicon + Intel) på macOS og .msi/.exe på Windows, for hver app. Filene lastes opp som artefakter (Actions →
+# kjøringen → Artifacts: skjold-dokument-mac, skjold-dokument-windows …). Samme oppsett som
 # workflows-venter/drive-desktop.yml, men aktiv her, fordi Kontor bare finnes i dette repoet.
+# Den samlede Skjold Kontor bygges når du starter arbeidsflyten selv og krysser av for den.
 #
 # Signering er valgfri og skjer bare når hemmelighetene finnes:
 #   Mac:     APPLE_CERTIFICATE (base64 .p12, «Developer ID Application»), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
@@ -10,6 +13,11 @@ name: Kontor – Mac og Windows
 # Uten dem er programmet usignert: på Mac åpnes det første gang med høyreklikk › Åpne.
 on:
   workflow_dispatch:
+    inputs:
+      med_kontor:
+        description: 'Bygg også den samlede Skjold Kontor (no.kristo.skjold.kontor)'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['kontor/desktop/**', 'kontor/merke/**', 'drive/web/src/startvindu/**', '.github/workflows/kontor-desktop.yml']
@@ -47,17 +55,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        app: ${{ fromJSON(inputs.med_kontor && '["dokument","regneark","presentasjon","kontor"]' || '["dokument","regneark","presentasjon"]') }}
+        os: [macos-latest, windows-latest]
         include:
           - os: macos-latest
+            system: mac
             args: --target universal-apple-darwin --bundles dmg
             filer: kontor/desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg
-            navn: skjold-kontor-mac
           - os: windows-latest
+            system: windows
             args: --bundles msi,nsis
             filer: |
               kontor/desktop/target/release/bundle/msi/*.msi
               kontor/desktop/target/release/bundle/nsis/*.exe
-            navn: skjold-kontor-windows
+    name: bygg (${{ matrix.app }}, ${{ matrix.system }})
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -75,8 +86,8 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with: { workspaces: kontor/desktop -> target }
       - run: npm ci
-      # Ikonene fra logoen i kontor/merke/.
-      - run: bash scripts/ikoner.sh
+      # Ikonene fra logoen i kontor/merke/ (bare for denne appen).
+      - run: bash scripts/ikoner.sh ${{ matrix.app }}
         shell: bash
       - name: Bygg
         shell: bash
@@ -93,9 +104,11 @@ jobs:
             [ -z "${!v}" ] && unset "$v"
           done
           if [ -z "${APPLE_CERTIFICATE:-}" ]; then unset APPLE_ID APPLE_PASSWORD APPLE_SIGNING_IDENTITY; echo "Bygger usignert."; fi
-          npx tauri build ${{ matrix.args }}
+          # Skjold Kontor er tauri.conf.json alene; de andre legger sitt overlag oppå.
+          if [ "${{ matrix.app }}" = kontor ]; then OVERLAG=(); else OVERLAG=(--config "src-tauri/tauri.${{ matrix.app }}.conf.json"); fi
+          npx tauri build "${OVERLAG[@]}" ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.navn }}
+          name: skjold-${{ matrix.app }}-${{ matrix.system }}
           path: ${{ matrix.filer }}
           if-no-files-found: error

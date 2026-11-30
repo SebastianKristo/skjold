@@ -1,9 +1,25 @@
-# Skjold Kontor – appen
+# Skjold Dokument, Regneark og Presentasjon – appene
 
-Appen for iPhone, iPad og Android (Expo og React Native, TypeScript, expo-router). Samme Expo-SDK som Skjold Drive-appen
-(`drive/app`). Den samme koden kan eksporteres til web, men web-utgaven av Kontor er `/kontor` i Drive-web.
+Tre egne apper for iPhone, iPad og Android fra samme kode (Expo og React Native, TypeScript, expo-router), som tre
+egne apper i App Store og Google Play. Samme Expo-SDK som Skjold Drive-appen (`drive/app`). Den samme koden kan
+eksporteres til web, men web-utgaven av Kontor er `/kontor` i Drive-web. Apple-team `23A28PYU2U`. Lisens MIT.
 
-Bundle-ID `no.kristo.skjold.kontor`, skjema `skjoldkontor`, Apple-team `23A28PYU2U`. Lisens MIT.
+| `KONTOR_APP` | Navn | Bundle-ID | Skjema | Filtyper |
+|---|---|---|---|---|
+| `dokument` | **Skjold Dokument** | `no.kristo.skjold.dokument` | `skjolddokument` | .docx .odt .doc .rtf .txt |
+| `regneark` | **Skjold Regneark** | `no.kristo.skjold.regneark` | `skjoldregneark` | .xlsx .ods .xls .csv |
+| `presentasjon` | **Skjold Presentasjon** | `no.kristo.skjold.presentasjon` | `skjoldpresentasjon` | .pptx .odp .ppt |
+| `kontor` (standard) | Skjold Kontor (alle tre) | `no.kristo.skjold.kontor` | `skjoldkontor` | alle over |
+
+Hver app har sitt eget navn, ikon (logoene i `kontor/merke/skjold-<app>-ikon.svg`, `assets/<app>/`), sine
+dokumenttyper på iOS og intent-filtre på Android, sin egen adresse tilbake fra «Logg inn med Skjold»
+(`skjolddokument://auth` …) og en Hjem-skjerm med bare sine egne maler og filer. Alt står i `src/logikk/variant.ts`;
+`app.config.ts` velger ut fra `KONTOR_APP`, og appen leser valget med expo-constants (`src/variant.ts`).
+
+**Hvorfor den samlede Skjold Kontor er med fortsatt:** den er standard når `KONTOR_APP` mangler, så `npx expo start`,
+web-eksporten og bygg som finnes fra før, virker som før, og de som har den fra TestFlight, mister den ikke. Den
+bygges ikke lenger av seg selv i arbeidsflyten (bare når du krysser av for den). Når de tre er ute, kan den fjernes:
+slett `kontor` i `VARIANTER` og bytt standarden til `dokument`.
 
 **Appen trenger nett.** Redigeringen skjer i Skjold Kontor (motoren, Collabora Online/LibreOffice) på serveren. Appen
 snakker bare med **Skjold Drive**: filene, malene og engangslenkene. Å redigere uten nett (LibreOffice inne i appen) er
@@ -14,17 +30,68 @@ ikke med.
 ```bash
 cd kontor/app
 npm ci
-npx expo start            # i for iPhone-simulator, a for Android, w for web
-npm test                  # vitest: filtyper, MIME, «Ny»-malene, filer fra andre apper
+KONTOR_APP=dokument npx expo start      # i for iPhone-simulator, a for Android, w for web
+npm test                  # vitest: filtyper, MIME, «Ny»-malene, filer fra andre apper, de fire appene
 npx tsc --noEmit
+KONTOR_APP=regneark npx expo config --type public   # se navn, bundle-ID og dokumenttyper for en app
 npx expo export -p web --output-dir dist
-npm run icons             # ikonene fra kontor/merke/
+npm run icons             # ikonene fra kontor/merke/ (alle fire; «npm run icons -- dokument» for én)
 ```
+
+Uten `KONTOR_APP` brukes appen i `.kontor-app` (skrevet av `scripts/xcode.sh`, ikke i git), ellers Skjold Kontor.
 
 Logg inn med adressen til Skjold Drive (f.eks. `drive.eksempel.no` eller `192.168.1.20:8484`). Drive må ha Skjold
 Kontor satt opp (Administrasjon → Skjold Kontor), ellers sier appen fra.
 
-## Hva appen kan
+## Bygg i Xcode (iPhone og iPad)
+
+Én app om gangen: Expo lager alltid iOS-prosjektet i `ios/`, så skriptet lager det på nytt for appen du velger. Det
+er trygt: alt i `ios/` kommer fra `app.config.ts` og koden.
+
+1. **Én gang på Macen:** Xcode fra App Store (åpne det én gang og godta lisensen), Node 22
+   (`brew install node@22`) og CocoaPods (`brew install cocoapods`).
+2. **Lag prosjektet og åpne Xcode:**
+   ```bash
+   cd kontor/app
+   ./scripts/xcode.sh dokument        # Skjold Dokument   → ios/SkjoldDokument.xcworkspace
+   ./scripts/xcode.sh regneark        # Skjold Regneark   → ios/SkjoldRegneark.xcworkspace
+   ./scripts/xcode.sh presentasjon    # Skjold Presentasjon → ios/SkjoldPresentasjon.xcworkspace
+   ```
+   Skriptet sjekker Node, Xcode og CocoaPods, kjører `npm ci`, `expo prebuild -p ios --clean` for appen og
+   `pod install`, og åpner arbeidsområdet i Xcode. Teamet er `23A28PYU2U`; et annet team:
+   `APPLE_TEAM_ID=ABCDE12345 ./scripts/xcode.sh dokument`.
+3. **Signering (første gang):** velg prosjektet (f.eks. «SkjoldDokument») til venstre og målet med samme navn →
+   **Signing & Capabilities** → «Automatically manage signing» på, Team «Skjold Lab». Xcode lager profilen selv.
+   Bygger du med en annen Apple-konto, velger du ditt team og endrer bundle-ID-en til noe eget.
+4. **Kjør:** velg iPhonen (koblet til med kabel, eller samme nett) eller en simulator øverst, og trykk ▶.
+5. **Last opp til TestFlight:**
+   1. Appen må finnes i App Store Connect (se under).
+   2. Målet → **General** → **Build**: et nytt, høyere byggnummer for hver opplasting (versjonen står i `app.config.ts`).
+   3. Velg **Any iOS Device (arm64)** øverst, og **Product → Archive**.
+   4. **Organizer** åpnes: velg arkivet → **Distribute App** → **App Store Connect** → **Upload** (standardvalgene).
+   5. Etter noen minutter ligger bygget i App Store Connect → appen → **TestFlight**. Legg til testere der.
+6. Neste app: kjør skriptet med et annet navn (`./scripts/xcode.sh regneark`) og gjør trinn 3–5 på nytt.
+
+## Appene i App Store Connect
+
+Lag tre apper (My Apps → **+** → **New App**), plattform iOS, primærspråk Norsk (bokmål), SKU f.eks. `skjold-dokument`.
+Bundle-ID-ene må registreres først (Certificates, Identifiers & Profiles → Identifiers → **+** → App IDs), eller
+velges fra lista om Xcode alt har laget dem:
+
+| Navn | Bundle-ID | Tekstene |
+|---|---|---|
+| Skjold Dokument | `no.kristo.skjold.dokument` | [`store/dokument.md`](store/dokument.md) |
+| Skjold Regneark | `no.kristo.skjold.regneark` | [`store/regneark.md`](store/regneark.md) |
+| Skjold Presentasjon | `no.kristo.skjold.presentasjon` | [`store/presentasjon.md`](store/presentasjon.md) |
+
+Navnene må være ledige i App Store; er ett tatt, bruk f.eks. «Skjold Dokument – Drive» som navn i butikken (navnet
+under ikonet er fortsatt «Skjold Dokument»). Den samlede Skjold Kontor (`no.kristo.skjold.kontor`,
+[`store/app-store.md`](store/app-store.md)) trengs ikke.
+
+## Hva appene kan
+
+Skjold Dokument, Regneark og Presentasjon viser bare sitt eget program: ett «Ny»-kort, bare sine maler, og bare sine
+filer i Nylig, Delt med meg og Drive. Skjold Kontor viser alle tre.
 
 - **Hjem:** «Ny» (Dokument, Regneark, Presentasjon), malene som sider, **Nylig** (`GET /api/kontor/nylige`: det du sist
   åpnet i Kontor, også delte filer, og så dine sist endrede Kontor-filer) og **Delt med meg**.
@@ -35,12 +102,12 @@ Kontor satt opp (Administrasjon → Skjold Kontor), ellers sier appen fra.
 - **Redigering:** appen ber Drive om en engangslenke (`POST /api/kontor/lenke`, 2 minutter, bare én gang) og åpner
   Drive sin Kontor-side i nettleseren inne i appen (SFSafariViewController på iPhone/iPad, Custom Tabs på Android).
   Motoren har egne visninger for telefon og nettbrett. Appens token sendes aldri i adressen.
-- **«Åpne i Skjold Kontor» fra andre apper:**
-  - iOS: `CFBundleDocumentTypes` med systemets typer (Word, Excel, PowerPoint, OpenDocument, RTF, CSV), rolle
+- **«Åpne i Skjold Dokument» (osv.) fra andre apper**, bare for appens egne filtyper:
+  - iOS: `CFBundleDocumentTypes` med systemets typer (Word, Excel, PowerPoint, OpenDocument, RTF, CSV, ren tekst), rolle
     *Editor*, rang *Alternate*. Appen står i «Åpne i …» og i delingsarket i Filer og Mail.
     `LSSupportsOpeningDocumentsInPlace` er **av** med vilje: iOS gir appen en kopi, som lastes opp til Drive. Å redigere
     originalen der den ligger, ville krevd at motoren kunne skrive tilbake til telefonen.
-  - Android: intent-filter for `VIEW` med MIME-typene (content:// og file://), altså «Åpne med Skjold Kontor» fra
+  - Android: intent-filter for `VIEW` med MIME-typene (content:// og file://), altså «Åpne med Skjold Dokument» (osv.) fra
     filbehandlere, Gmail og nettlesere.
   - Filen kommer til `app/+native-intent.tsx`, som sender den til `/mottatt`. Der lastes den opp til mappa
     **«Skjold Kontor»** i Drive (eller en mappe du velger) med `PUT /api/kontor/last-opp`, og åpnes.
@@ -50,9 +117,11 @@ Kontor satt opp (Administrasjon → Skjold Kontor), ellers sier appen fra.
 - **Liquid Glass:** fanelinja på iPhone og iPad er systemets egen (`NativeTabs`), som iOS 26 tegner i Liquid Glass og
   krymper når du ruller. Knappene øverst er interaktivt glass (`GlassView`) når `isLiquidGlassAvailable()`. Android og
   web har bunnmeny, og en skinne til venstre på brede skjermer (som startvinduet på Mac og Windows).
-- **Innlogging** som i Drive-appen: adressen til Drive, så **«Logg inn med Skjold»** (PKCE, `skjoldkontor://auth`,
-  `POST /api/auth/skjold/app`) eller brukernavn og passord. Tokenet i Keychain/Keystore. Drive godtar
-  `skjoldkontor://auth` som app-adresse hos Skjold fra denne versjonen (`OIDC_APP_REDIRECT_URIS`).
+- **Innlogging** som i Drive-appen: adressen til Drive, så **«Logg inn med Skjold»** (PKCE, `skjolddokument://auth`,
+  `skjoldregneark://auth`, `skjoldpresentasjon://auth` eller `skjoldkontor://auth`, `POST /api/auth/skjold/app`) eller
+  brukernavn og passord. Tokenet i Keychain/Keystore, for hver app. Drive godtar alle fire som app-adresser hos Skjold
+  (`OIDC_APP_REDIRECT_URIS`, se `drive/server/src/config.ts`). En Drive som var koblet til Skjold Cloud før, sender
+  de nye adressene neste gang den oppdaterer seg der.
 
 ## Felles kode med Drive-appen
 
@@ -77,15 +146,17 @@ merknad øverst.
 | `src/logikk/` | Ren TypeScript, testet: `filtyper.ts` (endelser, MIME, UTI, dokumenttypene på iOS, intent-filtrene på Android), `maler.ts` («Ny»), `innkommende.ts` (filer fra andre apper) |
 | `src/` | `api.ts` (innloggingen), `kontor.ts` (kallene mot Drive), `ui.tsx` (tekst, knapper, ikoner, logoen, glass), `komponenter.tsx` (rader, malsider, skallet), `theme.ts` |
 | `tests/` | vitest |
-| `store/app-store.md` | Tekstene til App Store (norsk og engelsk) |
-| `scripts/ikoner.mjs` | Ikonene fra `kontor/merke/skjold-kontor-ikon.svg` |
+| `src/logikk/variant.ts` | De fire appene: navn, bundle-ID, skjema, programmer, farge og ikoner |
+| `store/` | Tekstene til App Store (norsk og engelsk): `dokument.md`, `regneark.md`, `presentasjon.md` (og `app-store.md` for den samlede) |
+| `scripts/ikoner.mjs` | Ikonene fra `kontor/merke/skjold-<app>-ikon.svg` |
+| `scripts/xcode.sh` | Lager iOS-prosjektet for én app og åpner Xcode |
 
 ## Bygg
 
-- **Arbeidsflyten** `.github/workflows/kontor-app.yml`: APK (artefakt, og utgivelsen `kontor-android-latest` på main),
-  usignert `.ipa`, og TestFlight på main når hemmelighetene `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` og
-  `APPLE_TEAM_ID` finnes (de samme som Drive og Bilder).
-- **Før første TestFlight:** lag appen i App Store Connect (My Apps → + → New App) med bundle-ID
-  `no.kristo.skjold.kontor`, navn «Skjold Kontor», primærspråk norsk (bokmål). Tekstene står i `store/app-store.md`.
-- Lokalt: `npx expo prebuild` og så Xcode (`ios/SkjoldKontor.xcworkspace`) eller Android Studio. `eas.json` finnes hvis
-  du heller vil bruke EAS.
+- **Arbeidsflyten** `.github/workflows/kontor-app.yml`, én jobb per app (Dokument, Regneark, Presentasjon): APK
+  (artefakt, og utgivelsen `kontor-<app>-android-latest` på main), usignert `.ipa`, og TestFlight på main når
+  hemmelighetene `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` og `APPLE_TEAM_ID` finnes (de samme som Drive og Bilder).
+  Appene må finnes i App Store Connect først (over). Den samlede Skjold Kontor bygges bare når du starter
+  arbeidsflyten selv og krysser av for den.
+- Lokalt: `./scripts/xcode.sh <app>` (over), eller `KONTOR_APP=dokument npx expo run:android` for Android Studio.
+  `eas.json` finnes hvis du heller vil bruke EAS (`KONTOR_APP=dokument eas build -p ios`).

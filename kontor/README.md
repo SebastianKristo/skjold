@@ -3,8 +3,8 @@
 # Skjold Kontor
 
 **Dokument, Regneark og Presentasjon i Skjold Drive.** Åpne og lag .docx, .xlsx og .pptx (og .odt, .ods, .odp, .doc,
-.xls, .ppt, .rtf og .csv) rett i nettleseren, i Skjold Kontor for Mac og Windows og i Skjold Kontor-appen for iPhone,
-iPad og Android. Flere kan skrive i samme fil samtidig, og du kan dele med
+.xls, .ppt, .rtf, .csv og .txt) rett i nettleseren, og i tre egne apper for Mac, Windows, iPhone, iPad og Android:
+**Skjold Dokument**, **Skjold Regneark** og **Skjold Presentasjon** (og den samlede Skjold Kontor), alle fra samme kode. Flere kan skrive i samme fil samtidig, og du kan dele med
 lenke til folk uten konto: de kan se, kommentere eller redigere.
 
 > **Bygger på Collabora Online og LibreOffice.** Redigeringsmotoren er *Collabora Online Development Edition* (CODE),
@@ -37,8 +37,8 @@ Drive-web /kontor/<id>  ──▶  Drive lager en tilgangsnøkkel (HMAC, kort le
 | | Hvor | Hva |
 |---|---|---|
 | **Nettleseren** | Drive-web: `/kontor/ny?slag=` og `/kontor/<id>` | Startvinduet og redigeringen |
-| **Mac og Windows** | [`desktop/`](desktop/README.md) (Tauri 2) | Startvinduet, ett vindu per dokument, menyer og hurtigtaster, dobbeltklikk på .docx/.xlsx/.pptx … i Finder og Utforsker |
-| **iPhone, iPad og Android** | [`app/`](app/README.md) (Expo) | Hjem med Ny, Maler, Nylig og Drive; «Åpne i Skjold Kontor» fra Filer, e-post og andre apper |
+| **Mac og Windows** | [`desktop/`](desktop/README.md) (Tauri 2, ett overlag per app) | Startvinduet, ett vindu per dokument, menyer og hurtigtaster, dobbeltklikk på .docx/.xlsx/.pptx … i Finder og Utforsker |
+| **iPhone, iPad og Android** | [`app/`](app/README.md) (Expo, `KONTOR_APP`) | Hjem med Ny, Maler, Nylig og Drive; «Åpne i Skjold Dokument» (osv.) fra Filer, e-post og andre apper. Bygg i Xcode: `app/scripts/xcode.sh dokument` |
 
 Alle snakker bare med **Drive** (filer, maler, engangslenker), aldri direkte med motoren. Redigeringen skjer i motoren
 på serveren, så de trenger nett. Å redigere uten nett (LibreOffice inne i appen) er ikke med.

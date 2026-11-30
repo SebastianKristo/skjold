@@ -3,10 +3,10 @@ import * as WebBrowser from 'expo-web-browser';
 import { File, Paths } from 'expo-file-system';
 import { api, ApiError } from './api';
 import type { Entry } from './drive';
-import { erKontorFil } from './logikk/filtyper';
 import { lastOppAdresse, STANDARD_MAPPE } from './logikk/innkommende';
 import { malerFor, nyKropp, type Mal } from './logikk/maler';
 import type { Slag } from './logikk/filtyper';
+import { erMinFil } from './variant';
 
 // Det appen gjør mot Skjold Drive. Alt går gjennom Drive: filene, malene og engangslenkene til redigeringen.
 //
@@ -36,24 +36,27 @@ export async function maler(slag: Slag): Promise<Mal[]> {
 /** Adressen til bildet av en mal (åpen, trenger ikke innlogging). */
 export const malBilde = (m: Mal) => (m.bilde ? `${api.serverUrl}${m.bilde}` : null);
 
-/** Nylig: det du sist åpnet i Kontor, og så dine sist endrede Kontor-filer. Eldre servere: /api/recent. */
+/**
+ * Nylig: det du sist åpnet i Kontor, og så dine sist endrede Kontor-filer. Eldre servere: /api/recent.
+ * Bare filtypene appen har (Skjold Regneark viser bare regneark).
+ */
 export async function nylige(): Promise<NyligFil[]> {
   try {
-    return ((await api.client.req<{ entries: NyligFil[] }>('/api/kontor/nylige')).entries ?? []);
+    return ((await api.client.req<{ entries: NyligFil[] }>('/api/kontor/nylige')).entries ?? []).filter((x) => erMinFil(x.name));
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 404) throw e;
-    return (await api.client.recent()).filter((x) => erKontorFil(x.name));
+    return (await api.client.recent()).filter((x) => erMinFil(x.name));
   }
 }
 
 export async function deltMedMeg(): Promise<Entry[]> {
-  return (await api.client.sharedWithMe()).filter((e) => e.type === 'file' && erKontorFil(e.name));
+  return (await api.client.sharedWithMe()).filter((e) => e.type === 'file' && erMinFil(e.name));
 }
 
-/** Innholdet i en mappe: undermapper og Kontor-filer (ingen bilder, video osv.). */
+/** Innholdet i en mappe: undermapper og filene appen åpner (ingen bilder, video osv.). */
 export async function mappe(sti: string): Promise<Entry[]> {
   const r = await api.client.list(sti, 'name', 'asc');
-  return r.entries.filter((e) => e.type === 'folder' || erKontorFil(e.name));
+  return r.entries.filter((e) => e.type === 'folder' || erMinFil(e.name));
 }
 
 /** Åpne filen i redigeringen (engangslenke i nettleseren i appen). */

@@ -4,18 +4,21 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { api, normalizeUrl } from './api';
 import { base64url } from './drive';
+import { redirectUri } from './logikk/variant';
+import { VARIANT } from './variant';
 
 // «Logg inn med Skjold» (OIDC med PKCE, S256), som i Skjold Drive-appen (kopi av drive/app/src/skjoldLogin.ts med
-// Kontor sin adresse tilbake).
+// appens egen adresse tilbake: skjolddokument://auth, skjoldregneark://auth, skjoldpresentasjon://auth eller
+// skjoldkontor://auth).
 //
 // Telefon og nettbrett: appen henter GET /api/auth/skjold/config fra serveren ({enabled, issuer, client_id,
 // authorization_endpoint, scope, app_redirect_uris}), lager code_verifier og code_challenge, og åpner innloggingen hos Skjold i systemets nettleserark.
-// Skjold sender brukeren tilbake til skjoldkontor://auth?code=…&state=…, og appen bytter koden hos serveren med
+// Skjold sender brukeren tilbake til <skjema>://auth?code=…&state=…, og appen bytter koden hos serveren med
 // POST /api/auth/skjold/app {code, code_verifier, redirect_uri} → {token, user}.
 // Web: siden går til /api/auth/skjold/login?return_to=/ og serveren setter økten som informasjonskapsel.
 
 /** Adressen Skjold sender appen tilbake til (iOS og Android). Skjold Cloud godtar app-skjemaer som starter med «skjold». */
-export const APP_REDIRECT_URI = 'skjoldkontor://auth';
+export const APP_REDIRECT_URI = redirectUri(VARIANT);
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -37,7 +40,7 @@ export async function loginWithSkjold(serverUrl: string): Promise<'ok' | 'cancel
   }
   // Serveren sier hvilke app-adresser den har registrert hos Skjold Cloud (app_redirect_uris).
   if (cfg.appRedirectUris.length && !cfg.appRedirectUris.includes(APP_REDIRECT_URI)) {
-    throw new Error('Serveren har ikke registrert appen hos Skjold. Oppdater Skjold Drive på serveren (Skjold Kontor-appen kom i en nyere versjon) og koble den til Skjold Cloud på nytt.');
+    throw new Error(`Serveren har ikke registrert appen hos Skjold. Oppdater Skjold Drive på serveren (${VARIANT.navn} kom i en nyere versjon) og koble den til Skjold Cloud på nytt.`);
   }
   const { verifier, challenge } = await pkcePair();
   const state = base64url(Crypto.getRandomBytes(16));
@@ -47,7 +50,7 @@ export async function loginWithSkjold(serverUrl: string): Promise<'ok' | 'cancel
   };
   const qs = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   const url = `${cfg.authorizationEndpoint}${cfg.authorizationEndpoint.includes('?') ? '&' : '?'}${qs}`;
-  // Alltid skjoldkontor://auth, også i utviklingsbygg (Linking.createURL ville gitt exp://…, som Skjold ikke kjenner).
+  // Alltid appens egen adresse, også i utviklingsbygg (Linking.createURL ville gitt exp://…, som Skjold ikke kjenner).
   const res = await WebBrowser.openAuthSessionAsync(url, APP_REDIRECT_URI);
   if (res.type !== 'success') return 'cancelled';
   const q = Linking.parse(res.url).queryParams ?? {};

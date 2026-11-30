@@ -23,8 +23,9 @@ Android. Lag nye fra maler, skriv sammen med andre samtidig, og del med en lenke
 | **Deling** | Med personer på serveren eller med lenke: **Kan se**, **Kan kommentere** eller **Kan redigere**. Gjester uten konto skriver inn et navn |
 | **Versjoner** | Hver lagring blir en versjon i Drive. Gjenopprett med ett trykk |
 | **Ny** | Startvinduet: maler (CV, søknadsbrev, notater, kalender, budsjett, timeliste, lysbilder), Nylig, Favoritter og Delt med meg |
-| **Mac og Windows** | Eget program: ett vindu per dokument, norske menyer og hurtigtaster, dobbeltklikk på .docx/.xlsx/.pptx i Finder og Utforsker |
-| **iPhone, iPad og Android** | Egen app: Ny, Maler, Nylig og Drive, og «Åpne i Skjold Kontor» fra Filer, e-post og andre apper. Liquid Glass på iOS 26 |
+| **Tre apper** | **Skjold Dokument**, **Skjold Regneark** og **Skjold Presentasjon**: én app per program, hver med sitt ikon, sine maler og sine filtyper. Den samlede **Skjold Kontor** finnes også |
+| **Mac og Windows** | Egne programmer: ett vindu per dokument, norske menyer og hurtigtaster, dobbeltklikk på .docx/.xlsx/.pptx i Finder og Utforsker |
+| **iPhone, iPad og Android** | Egne apper: Ny, Maler, Nylig og Drive, og «Åpne i Skjold Dokument» (osv.) fra Filer, e-post og andre apper. Liquid Glass på iOS 26 |
 | **Drive-appen** | Trykk på en Office-fil i Drive-appen, så åpnes den i redigeringen |
 | **Mørk og lys** | Følger Drive. Skjold-farger, Sora og IBM Plex Mono |
 
@@ -58,9 +59,9 @@ KONTOR_ADRESSE=https://kontor.eksempel.no DRIVE_ADRESSE=https://drive.eksempel.n
 
 | | |
 |---|---|
-| **Mac og Windows** | Last ned fra arbeidsflyten «Kontor – Mac og Windows» (Actions → Artifacts): `.dmg` for Mac, `.msi`/`.exe` for Windows. Se [kontor/desktop](../../kontor/desktop/README.md) |
-| **iPhone og iPad** | TestFlight (bundle-ID `no.kristo.skjold.kontor`) |
-| **Android** | `SkjoldKontor.apk` fra utgivelsen `kontor-android-latest` |
+| **Mac og Windows** | Last ned fra arbeidsflyten «Kontor – Mac og Windows» (Actions → Artifacts): `skjold-dokument-mac`, `skjold-regneark-windows` osv. Eller bygg selv: `kontor/desktop/scripts/mac.sh dokument`. Se [kontor/desktop](../../kontor/desktop/README.md) |
+| **iPhone og iPad** | TestFlight: `no.kristo.skjold.dokument`, `no.kristo.skjold.regneark` og `no.kristo.skjold.presentasjon`. I Xcode: `kontor/app/scripts/xcode.sh dokument`. Se [kontor/app](../../kontor/app/README.md) |
+| **Android** | `SkjoldDokument.apk` osv. fra utgivelsene `kontor-dokument-android-latest`, `kontor-regneark-android-latest` og `kontor-presentasjon-android-latest` |
 
 Alle trenger nett: redigeringen skjer i Kontor på serveren, og filene ligger i Drive.
 
@@ -85,7 +86,7 @@ Ingenting å ta backup av i Kontor: filene og versjonene ligger i Drive. Se [Dri
 | [`drive/web/src/startvindu`](../../drive/web/src/startvindu) | Startvinduet, felles for web og Mac/Windows |
 | [`drive/app/src/kontor.ts`](../../drive/app/src/kontor.ts) | Drive-appen: engangslenke og nettleseren i appen |
 | [`kontor/app`](../../kontor/app) | Skjold Kontor-appen (Expo): iPhone, iPad og Android |
-| [`kontor/desktop`](../../kontor/desktop) | Skjold Kontor for Mac og Windows (Tauri 2) |
+| [`kontor/desktop`](../../kontor/desktop) | Skjold Dokument, Regneark og Presentasjon for Mac og Windows (Tauri 2) |
 
 ---
 

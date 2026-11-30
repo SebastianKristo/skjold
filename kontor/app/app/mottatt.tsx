@@ -11,6 +11,8 @@ import { navnForInnkommende, STANDARD_MAPPE, visSti } from '../src/logikk/innkom
 import { settVentende } from '../src/ventende';
 import { Feil, FilIkon, Ikon, Knapp, Laster, T } from '../src/ui';
 import { colors } from '../src/theme';
+import { VARIANT } from '../src/variant';
+import { endelserTekst, hvaTekst } from '../src/logikk/variant';
 
 /** Navn og MIME-type fra filen selv (Android gir ofte content://…/42 uten navn i adressen). */
 function lesFil(uri: string): { navn?: string; mime?: string } {
@@ -23,7 +25,7 @@ function lesFil(uri: string): { navn?: string; mime?: string } {
 }
 
 /**
- * En fil fra en annen app («Åpne i Skjold Kontor» i Filer, e-post eller delingsarket) eller fra «Åpne en fil fra
+ * En fil fra en annen app («Åpne i Skjold Dokument» osv. i Filer, e-post eller delingsarket) eller fra «Åpne en fil fra
  * telefonen». Den lastes opp til mappa «Skjold Kontor» i Drive (eller en mappe du velger) og åpnes.
  */
 export default function Mottatt() {
@@ -31,7 +33,7 @@ export default function Mottatt() {
   const inn = useSafeAreaInsets();
   const uri = p.fil ?? '';
   const [info] = useState(() => (uri ? lesFil(uri) : {}));
-  const navn = uri ? navnForInnkommende(uri, p.mime || info.mime, p.navn || info.navn) : null;
+  const navn = uri ? navnForInnkommende(uri, p.mime || info.mime, p.navn || info.navn, VARIANT.slag) : null;
   const [mappe, setMappe] = useState(STANDARD_MAPPE);
   const [velger, setVelger] = useState<string | null>(null);
   const [feil, setFeil] = useState('');
@@ -62,9 +64,9 @@ export default function Mottatt() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 26, gap: 16, maxWidth: 640, width: '100%', alignSelf: 'center' }}>
-        <T size={26} weight="bold" style={{ letterSpacing: -0.6 }}>Åpne i Skjold Kontor</T>
+        <T size={26} weight="bold" style={{ letterSpacing: -0.6 }}>Åpne i {VARIANT.navn}</T>
         {!uri || !navn ? (
-          <T size={14.5} color={colors.dim}>Skjold Kontor åpner dokumenter, regneark og presentasjoner (.docx, .xlsx, .pptx, .odt, .ods, .odp, .doc, .xls, .ppt, .rtf og .csv). Denne filen kjenner appen ikke igjen.</T>
+          <T size={14.5} color={colors.dim}>{VARIANT.navn} åpner {hvaTekst(VARIANT)} ({endelserTekst(VARIANT)}). Denne filen kjenner appen ikke igjen.</T>
         ) : (
           <>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line }}>

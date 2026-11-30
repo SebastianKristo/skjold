@@ -4,6 +4,7 @@ import { FilRad, Kort, Seksjon, Side } from '../../src/komponenter';
 import { velgFraTelefonen } from '../../src/velg';
 import { Initialer, Knapp, Ikon, T } from '../../src/ui';
 import { colors } from '../../src/theme';
+import { VARIANT } from '../../src/variant';
 
 /** Meg: kontoen, serveren, «Åpne fil fra telefonen» og logg ut. */
 export default function Meg() {
@@ -22,13 +23,13 @@ export default function Meg() {
           <FilRad navn="Åpne en fil fra telefonen" under="Lastes opp til «Skjold Kontor» i Drive og åpnes" onPress={() => void velgFraTelefonen()} sist />
         </Kort>
         <T size={12.5} color={colors.dim} style={{ marginTop: 10, lineHeight: 18 }}>
-          Du kan også trykke «Åpne i Skjold Kontor» (eller dele til appen) fra Filer, e-post og andre apper.
+          Du kan også trykke «Åpne i {VARIANT.navn}» (eller dele til appen) fra Filer, e-post og andre apper.
         </T>
       </Seksjon>
-      <Seksjon tittel="Om Skjold Kontor">
+      <Seksjon tittel={`Om ${VARIANT.navn}`}>
         <T size={13.5} color={colors.dim} style={{ lineHeight: 20 }}>
           Redigeringen skjer i Skjold Kontor på serveren, så appen trenger nett. Alt lagres i Skjold Drive, og hver lagring blir en
-          versjon. Skjold Kontor bygger på Collabora Online og LibreOffice (MPL-2.0).
+          versjon. {VARIANT.navn} bygger på Skjold Kontor, som bygger på Collabora Online og LibreOffice (MPL-2.0).
         </T>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
           <T size={13.5} weight="semibold" color={colors.accent} onPress={() => void Linking.openURL(api.serverUrl)}>Åpne Drive i nettleseren</T>

@@ -13,11 +13,8 @@ use rand::RngCore;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-/// Adressen Skjold sender programmet tilbake til etter «Logg inn med Skjold».
-pub const REDIRECT_URI: &str = "skjoldkontor-desktop://auth";
-
-/// Filtypene programmet åpner (samme som motoren, og filtilknytningene i tauri.conf.json).
-pub const KONTOR_TYPER: &[&str] = &["docx", "xlsx", "pptx", "odt", "ods", "odp", "doc", "xls", "ppt", "rtf", "csv"];
+/// Alle filtypene de fire programmene åpner (hvert program har sine i variant.rs og tauri.<app>.conf.json).
+pub const KONTOR_TYPER: &[&str] = &["docx", "xlsx", "pptx", "odt", "ods", "odp", "doc", "xls", "ppt", "rtf", "csv", "txt"];
 
 /// Mappa i Drive der filer fra maskinen havner.
 pub const STANDARD_MAPPE: &str = "/Skjold Kontor";
@@ -107,11 +104,12 @@ impl Pkce {
     }
 }
 
-pub fn innloggingsadresse(endepunkt: &str, client_id: &str, scope: &str, p: &Pkce) -> String {
+/// Adressen til innloggingen hos Skjold. `redirect` er programmets egen (`skjolddokument-desktop://auth` …).
+pub fn innloggingsadresse(endepunkt: &str, client_id: &str, scope: &str, redirect: &str, p: &Pkce) -> String {
     let deler = [
         ("response_type", "code"),
         ("client_id", client_id),
-        ("redirect_uri", REDIRECT_URI),
+        ("redirect_uri", redirect),
         ("scope", if scope.is_empty() { "openid profile email" } else { scope }),
         ("state", &p.state),
         ("code_challenge", &p.challenge),
@@ -127,9 +125,9 @@ pub enum Tilbake {
     Feil(String),
 }
 
-/// Leser `skjoldkontor-desktop://auth?code=…&state=…`. Sjekker at state stemmer.
-pub fn les_tilbake(adresse: &str, forventet_state: &str) -> Option<Tilbake> {
-    if !adresse.starts_with("skjoldkontor-desktop:") {
+/// Leser `<skjema>://auth?code=…&state=…` (f.eks. `skjolddokument-desktop://auth`). Sjekker at state stemmer.
+pub fn les_tilbake(adresse: &str, skjema: &str, forventet_state: &str) -> Option<Tilbake> {
+    if !adresse.strip_prefix(skjema).is_some_and(|r| r.starts_with(':')) {
         return None;
     }
     let q = adresse.split_once('?').map(|(_, q)| q).unwrap_or("").split('#').next().unwrap_or("");
@@ -213,8 +211,8 @@ impl Drive {
         Self::json(self.req("POST", "/api/auth/login").send_json(body)).map_err(|e| if e.contains("401") { "Feil brukernavn eller passord.".into() } else { e })
     }
 
-    pub fn skjold_app(&self, kode: &str, verifier: &str, enhet: &str) -> Result<Value, String> {
-        self.send("/api/auth/skjold/app", json!({ "code": kode, "code_verifier": verifier, "redirect_uri": REDIRECT_URI, "device_name": enhet }))
+    pub fn skjold_app(&self, kode: &str, verifier: &str, redirect: &str, enhet: &str) -> Result<Value, String> {
+        self.send("/api/auth/skjold/app", json!({ "code": kode, "code_verifier": verifier, "redirect_uri": redirect, "device_name": enhet }))
     }
 
     /// Engangslenken til redigeringen (2 minutter, bare én gang): `<drive>/kontor/<id>?start=…`.
@@ -251,10 +249,10 @@ mod tester {
 
     #[test]
     fn filtypene() {
-        for n in ["a.docx", "B.XLSX", "c.pptx", "d.odt", "e.ods", "f.odp", "g.doc", "h.xls", "i.ppt", "j.rtf", "k.csv"] {
+        for n in ["a.docx", "B.XLSX", "c.pptx", "d.odt", "e.ods", "f.odp", "g.doc", "h.xls", "i.ppt", "j.rtf", "k.csv", "notat.txt"] {
             assert!(er_kontorfil(n), "{n}");
         }
-        for n in ["bilde.png", ".docx", "docx", "notat.txt", "rapport.pdf"] {
+        for n in ["bilde.png", ".docx", "docx", "rapport.pdf"] {
             assert!(!er_kontorfil(n), "{n}");
         }
     }
@@ -281,18 +279,23 @@ mod tester {
         assert_eq!(challenge_for("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
         let p = Pkce::ny();
         assert_eq!(p.challenge, challenge_for(&p.verifier));
-        let a = innloggingsadresse("https://hjem.skjold-lab.com/oauth/authorize", "abc", "", &p);
-        assert!(a.contains("redirect_uri=skjoldkontor-desktop%3A%2F%2Fauth"));
+        let a = innloggingsadresse("https://hjem.skjold-lab.com/oauth/authorize", "abc", "", "skjolddokument-desktop://auth", &p);
+        assert!(a.contains("redirect_uri=skjolddokument-desktop%3A%2F%2Fauth"));
         assert!(a.contains("code_challenge_method=S256"));
         assert!(a.contains("scope=openid%20profile%20email"));
     }
 
     #[test]
     fn svaret_fra_skjold() {
-        assert_eq!(les_tilbake("skjoldkontor-desktop://auth?code=k%C3%B8de&state=s1", "s1"), Some(Tilbake::Kode("køde".into())));
-        assert!(matches!(les_tilbake("skjoldkontor-desktop://auth?code=k&state=annen", "s1"), Some(Tilbake::Feil(_))));
-        assert_eq!(les_tilbake("skjoldkontor-desktop://auth?error=access_denied&error_description=Avbrutt", "s1"), Some(Tilbake::Feil("Avbrutt".into())));
-        assert_eq!(les_tilbake("skjolddrive-desktop://auth?code=k&state=s1", "s1"), None);
+        let s = "skjoldkontor-desktop";
+        assert_eq!(les_tilbake("skjoldkontor-desktop://auth?code=k%C3%B8de&state=s1", s, "s1"), Some(Tilbake::Kode("køde".into())));
+        assert!(matches!(les_tilbake("skjoldkontor-desktop://auth?code=k&state=annen", s, "s1"), Some(Tilbake::Feil(_))));
+        assert_eq!(les_tilbake("skjoldkontor-desktop://auth?error=access_denied&error_description=Avbrutt", s, "s1"), Some(Tilbake::Feil("Avbrutt".into())));
+        assert_eq!(les_tilbake("skjolddrive-desktop://auth?code=k&state=s1", s, "s1"), None);
+        // Hvert program tar bare imot sitt eget skjema.
+        assert_eq!(les_tilbake("skjoldregneark-desktop://auth?code=k&state=s1", "skjoldregneark-desktop", "s1"), Some(Tilbake::Kode("k".into())));
+        assert_eq!(les_tilbake("skjoldregneark-desktop://auth?code=k&state=s1", "skjoldregneark", "s1"), None);
+        assert_eq!(les_tilbake("skjoldregneark-desktop://auth?code=k&state=s1", s, "s1"), None);
         assert_eq!(prosentdekod("100%"), "100%");
     }
 }

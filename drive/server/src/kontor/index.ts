@@ -12,7 +12,7 @@ import { Nøkler } from './nokkel.js';
 import { KONTOR_TYPER, OppdagelseBuffer, handlingsUrl } from './oppdagelse.js';
 import { INNSTILLING, kontorOppsett, sjekkAdresse, tømSkyBuffer, type KontorInnstilling } from './oppsett.js';
 import { brukerModus, lenkeModus, minst, type Modus } from './tilgang.js';
-import { malFor, kontorStartRoutes } from './start.js';
+import { LAST_OPP_TYPER, malFor, kontorStartRoutes } from './start.js';
 import { Låser, wopiRoutes } from './wopi.js';
 import { markOpened } from '../routes/files.js';
 
@@ -110,7 +110,8 @@ export class Kontor {
     const o = await kontorOppsett(this.app.ctx);
     if (!o) throw new HttpError(404, 'Skjold Kontor er ikke satt opp på denne serveren');
     const ext = filtype(row.name);
-    if (!erKontorFil(row.name)) throw new HttpError(415, 'Denne filtypen kan ikke åpnes i Skjold Kontor');
+    // Alle typene appene kan laste opp (også .txt for Skjold Dokument), så lenge motoren kan åpne dem (under).
+    if (!LAST_OPP_TYPER.includes(ext)) throw new HttpError(415, 'Denne filtypen kan ikke åpnes i Skjold Kontor');
     const h = (await this.oppdagelse.hent(o)).get(ext);
     if (!h || (!h.edit && !h.view)) throw new HttpError(415, 'Skjold Kontor kan ikke åpne denne filtypen');
     let modus = maks;

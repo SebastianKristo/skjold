@@ -105,6 +105,11 @@ export interface StartValg {
   tema?: 'lys' | 'mork';
   /** Tittellinje med plass til trafikklysene på Mac (skrivebordsprogrammet). */
   mac?: boolean;
+  /**
+   * Programmene vinduet viser maler for (standard alle tre). Skjold Dokument, Regneark og Presentasjon for Mac og
+   * Windows har bare sitt eget; da viser «Ny» bare de malene.
+   */
+  programmer?: Slag[];
 }
 
 /** Tegner startvinduet i `rot`. Gir en funksjon som rydder opp. */
@@ -123,6 +128,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
     oppretter: false,
   };
   let død = false;
+  const programmer: Slag[] = valg.programmer?.length ? valg.programmer : ['dokument', 'regneark', 'presentasjon'];
 
   rot.classList.add('sv');
   if (valg.mac) rot.classList.add('sv-mac');
@@ -134,7 +140,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
       .finally(() => !død && tegn());
   };
   kilde.maler().then((m) => {
-    st.maler = m;
+    st.maler = m.filter((x) => programmer.includes(x.slag));
     st.valgt = m.find((x) => x.slag === st.slag) ?? null;
   }).catch(() => undefined).finally(() => !død && tegn());
   hent('nylige');
@@ -203,7 +209,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
 
   function hoved(): string {
     if (st.side === 'ny') {
-      return (['dokument', 'regneark', 'presentasjon'] as Slag[]).map((s) => `
+      return programmer.map((s) => `
         <section class="sv-seksjon"><header><h2>${SLAG_NAVN[s]}</h2></header><div class="sv-maler bryt">${maler(s).map(malKort).join('')}</div></section>`).join('');
     }
     const faner = `<div class="sv-faner" role="tablist">${(['nylige', 'favoritter', 'delt'] as Fane[]).map((f) =>

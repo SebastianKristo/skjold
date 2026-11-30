@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Skjold Presentasjon",
+  "identifier": "no.kristo.skjold.presentasjon",
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["skjoldpresentasjon-desktop"]
+      }
+    }
+  },
+  "bundle": {
+    "shortDescription": "Presentasjoner i Skjold Drive",
+    "longDescription": "Skjold Presentasjon åpner og lager presentasjoner (.pptx, .odp og .ppt) i din egen Skjold Drive. Bygger på Skjold Kontor, med Collabora Online og LibreOffice.",
+    "icon": ["icons/presentasjon/32x32.png", "icons/presentasjon/128x128.png", "icons/presentasjon/128x128@2x.png", "icons/presentasjon/icon.icns", "icons/presentasjon/icon.ico"],
+    "fileAssociations": [
+      {
+        "ext": ["pptx", "ppt", "odp"],
+        "name": "Presentasjon",
+        "description": "Presentasjon (Skjold Presentasjon)",
+        "role": "Editor",
+        "rank": "Alternate",
+        "contentTypes": ["org.openxmlformats.presentationml.presentation", "com.microsoft.powerpoint.ppt", "org.oasis-open.opendocument.presentation"]
+      }
+    ]
+  }
+}
