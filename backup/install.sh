@@ -5,10 +5,11 @@
 # koblingsnøkkelen i containeren (og installerer cloudflared). Uten disse kjører Skjold Backup som før, uten Skjold-adresse.
 set -euo pipefail
 CTID="${CTID:-103}"
-BRANCH="${BRANCH:-backup-gui}"
-SHA=$(curl -fsSL -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/SebastianKristo/glass-dash/commits/$BRANCH" 2>/dev/null | tr -dc '0-9a-f' || true)
+# Koden ligger i skjold-repoet (mappa backup/). Siste commit som endret backup/ brukes, så raw-cachen ikke gir gamle filer.
+BRANCH="${BRANCH:-main}"
+SHA=$(curl -fsSL "https://api.github.com/repos/SebastianKristo/skjold/commits?sha=$BRANCH&path=backup&per_page=1" 2>/dev/null | grep -m1 '"sha"' | tr -dc '0-9a-f' || true)
 [ ${#SHA} -eq 40 ] || SHA=""
-RAW="https://raw.githubusercontent.com/SebastianKristo/glass-dash/${SHA:-$BRANCH}/extras/backup-gui"
+RAW="https://raw.githubusercontent.com/SebastianKristo/skjold/${SHA:-$BRANCH}/backup"
 PORT="${PORT:-8090}"
 DEST_ROOT="${DEST_ROOT:-/mnt/unraid}"
 SKJOLD_CLOUD_KEY="${SKJOLD_CLOUD_KEY:-}"
@@ -34,7 +35,7 @@ fi
 mkdir -p /opt/backup-gui/public/vendor /opt/backup-gui/data
 FILES=$(curl -fsSL "$RAW/files.txt" 2>/dev/null || echo "server.js store.js mirror.js auth.js public/vendor/qrcode.js public/index.html public/ambient.html public/icon.svg public/icon-180.png public/vendor/lucide.min.js")
 for f in $FILES; do mkdir -p "/opt/backup-gui/$(dirname "$f")"; curl -fsSL "$RAW/$f" -o "/opt/backup-gui/$f"; done
-echo "$RAW" | sed -E 's#.*/glass-dash/([^/]+)/extras.*#\1#' > /opt/backup-gui/VERSION
+echo "$RAW" | sed -E 's#.*/skjold/([^/]+)/backup$#\1#' > /opt/backup-gui/VERSION
 chmod 700 /opt/backup-gui/data
 # Skjold Cloud: cloudflared i fast versjon, sjekket med SHA-256 (samme som i Docker-imaget)
 if [ -n "$CLOUDFLARED" ]; then
@@ -79,10 +80,10 @@ cat >/usr/local/bin/update-backup-gui <<'UPD'
 #!/usr/bin/env bash
 # Henter nyeste commit direkte (unngår GitHub raw-cache), laster filene og restarter.
 set -euo pipefail
-BRANCH="${BRANCH:-backup-gui}"
-SHA=$(curl -fsSL -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/SebastianKristo/glass-dash/commits/$BRANCH" 2>/dev/null | tr -dc '0-9a-f' || true)
+BRANCH="${BRANCH:-main}"
+SHA=$(curl -fsSL "https://api.github.com/repos/SebastianKristo/skjold/commits?sha=$BRANCH&path=backup&per_page=1" 2>/dev/null | grep -m1 '"sha"' | tr -dc '0-9a-f' || true)
 [ ${#SHA} -eq 40 ] || { echo "Fant ikke siste commit på GitHub, bruker $BRANCH"; SHA="$BRANCH"; }
-RAW="https://raw.githubusercontent.com/SebastianKristo/glass-dash/$SHA/extras/backup-gui"
+RAW="https://raw.githubusercontent.com/SebastianKristo/skjold/$SHA/backup"
 mkdir -p /opt/backup-gui/public/vendor
 # Fillisten hentes fra repoet, så nye filer kommer med uten at dette skriptet må byttes
 FILES=$(curl -fsSL "$RAW/files.txt" 2>/dev/null || echo "server.js store.js mirror.js auth.js public/vendor/qrcode.js public/index.html public/ambient.html public/icon.svg public/icon-180.png public/vendor/lucide.min.js")

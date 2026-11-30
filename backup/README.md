@@ -5,7 +5,8 @@
 > i `/api/health`), så installasjonene som finnes virker som før.
 >
 > **Opphav:** flyttet hit fra grenen `backup-gui` i `glass-dash` (mappa `extras/backup-gui`, Hytte 3.5.0).
-> Under overgangen oppdaterer LXC-en på hytta seg fortsatt fra `glass-dash`. Docker-imaget bygges herfra.
+> LXC-en på hytta og Docker-imaget hentes nå begge herfra (skjold-repoet, mappa `backup/`). En LXC som ble installert
+> fra `glass-dash`, flyttes hit ved å kjøre installasjonen under én gang til.
 
 Selvhostet backup over Tailscale. Skjold Backup henter filer fra nodene dine over SSH, lagrer dem som
 zstd-komprimerte og deduplisert 4 MiB-blokker, og lar deg bla i og gjenopprette fra hvert snapshot
@@ -127,7 +128,7 @@ Imaget `ghcr.io/sebastiankristo/skjold/backup:latest` bygges fra denne mappa (`D
 På Proxmox-verten (CT 103 = backup-containeren med `/mnt/unraid` montert):
 
 ```bash
-CTID=103 bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/glass-dash/backup-gui/extras/backup-gui/install.sh)"
+CTID=103 bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/backup/install.sh)"
 ```
 
 Åpne `http://<CT-IP>:8090`, velg passord og følg oppsettsveiviseren.
