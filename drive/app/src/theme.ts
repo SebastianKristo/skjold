@@ -1,5 +1,9 @@
-// Skjold-paletten (kontrakten for Skjold Drive). Mørk modus er standard.
-export const colors = {
+import { useSyncExternalStore } from 'react';
+
+// Skjold-paletten for Skjold Drive. Mørk er standard, lys finnes også (som i web-appen).
+// Aksenten er korall (#e0705a), samme som web-appen og logoen.
+
+const dark = {
   bg: '#0b0b0c',
   bgDeep: '#070708',
   card: '#141415',
@@ -10,17 +14,119 @@ export const colors = {
   text: '#f2f2ee',
   dim: '#8b8b86',
   faint: '#5f5f5b',
-  // Aksentfargen til Skjold Drive er gullet: valgt fane, hovedknapper, «Drive» i ordmerket.
-  accent: '#f0c46a',
-  accentDeep: '#d9a441',
-  accentSoft: 'rgba(240,196,106,0.14)',
+  accent: '#e0705a',
+  /** Korall som tekst og ikon på mørk bakgrunn (litt lysere, så den leses godt). */
+  accentText: '#ef8a75',
+  accentDeep: '#c75c47',
+  accentSoft: 'rgba(224,112,90,0.16)',
+  accentLine: 'rgba(224,112,90,0.55)',
+  /** Tekst på korall-knapper. */
+  onAccent: '#0b0b0c',
+  /** Hvit kapselknapp («Ny», «Logg inn med Skjold»). */
+  pill: '#f2f2ee',
+  onPill: '#0b0b0c',
+  gold: '#f0c46a',
+  goldDeep: '#d9a441',
   // Skjold-gradienten (samme farger som Skjold-ringen).
   gradient: ['#f0c46a', '#e0705a', '#b04a9a', '#7a8cff', '#5fb3a1'],
   ok: '#7fc98f',
   danger: '#e7735f',
   dangerSoft: 'rgba(231,115,95,0.14)',
-  overlay: 'rgba(7,7,8,0.72)',
+  overlay: 'rgba(0,0,0,0.62)',
+  tabbar: 'rgba(20,20,21,0.97)',
+  /** Hvor sterkt kategorifargene skinner gjennom på kortene. */
+  tint: 0.16,
+  /** Arkene i mappetegningene. */
+  paper: '#ffffff',
+  paper2: '#e9e7e0',
 };
+
+export type Palette = typeof dark;
+
+const light: Palette = {
+  bg: '#f6f5f1',
+  bgDeep: '#efeee9',
+  card: '#ffffff',
+  card2: '#f1f0eb',
+  card3: '#e7e5df',
+  line: '#e2e0d9',
+  lineStrong: '#cfccc4',
+  text: '#141415',
+  dim: '#6f6e69',
+  faint: '#9a9893',
+  accent: '#d0604a',
+  accentText: '#b44c37',
+  accentDeep: '#b44c37',
+  accentSoft: 'rgba(208,96,74,0.12)',
+  accentLine: 'rgba(208,96,74,0.5)',
+  onAccent: '#ffffff',
+  pill: '#141415',
+  onPill: '#ffffff',
+  gold: '#b8862b',
+  goldDeep: '#9a6f1f',
+  gradient: ['#f0c46a', '#e0705a', '#b04a9a', '#7a8cff', '#5fb3a1'],
+  ok: '#3f9a5a',
+  danger: '#c9503b',
+  dangerSoft: 'rgba(201,80,59,0.1)',
+  overlay: 'rgba(20,20,21,0.38)',
+  tabbar: 'rgba(255,255,255,0.97)',
+  tint: 0.13,
+  paper: '#ffffff',
+  paper2: '#efede6',
+};
+
+/** Fargene som gjelder nå. Byttes når temaet endres (skallet tegnes da på nytt). */
+export const colors: Palette = { ...dark };
+
+export type Scheme = 'dark' | 'light';
+export type ThemeMode = 'system' | Scheme;
+
+let scheme: Scheme = 'dark';
+let version = 0;
+
+export const currentScheme = () => scheme;
+
+/** Bytt palett. Kalles av rotoppsettet før det tegner. */
+export function applyScheme(s: Scheme) {
+  if (s === scheme) return;
+  scheme = s;
+  Object.assign(colors, s === 'dark' ? dark : light);
+  version += 1;
+}
+
+/**
+ * Stiler som avhenger av fargene: `const S = themed(() => StyleSheet.create({...}))` og `const s = S()` i komponenten.
+ * Lages på nytt når temaet byttes.
+ */
+export function themed<T>(make: () => T): () => T {
+  let v = -1;
+  let cache: T;
+  return () => {
+    if (v !== version) { cache = make(); v = version; }
+    return cache;
+  };
+}
+
+// ---------- Valget (System / Mørk / Lys), huskes ----------
+
+const ls = new Set<() => void>();
+let mode: ThemeMode = 'system';
+export const getThemeMode = () => mode;
+export function setThemeMode(m: ThemeMode, persist = true) {
+  mode = m;
+  ls.forEach((l) => l());
+  if (persist) onModeChange?.(m);
+}
+let onModeChange: ((m: ThemeMode) => void) | undefined;
+/** Lagringen settes fra store.ts (unngår at theme.ts drar inn filsystemet). */
+export function persistThemeWith(fn: (m: ThemeMode) => void) { onModeChange = fn; }
+export const useThemeMode = () => useSyncExternalStore((l) => { ls.add(l); return () => { ls.delete(l); }; }, () => mode, () => mode);
+
+/** Lys tone av en farge til bakgrunnen på kort (kategorier, hurtigknapper). */
+export function tint(hex: string, alpha = colors.tint): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
 
 export const fonts = {
   light: 'Sora_300Light',
@@ -33,7 +139,7 @@ export const fonts = {
   monoMedium: 'IBMPlexMono_500Medium',
 };
 
-export const radius = { sm: 6, md: 10, lg: 14, xl: 20, pill: 999 };
+export const radius = { sm: 6, md: 10, lg: 14, xl: 20, xxl: 26, pill: 999 };
 
 /** Fra denne bredden får appen sidestolpe i stedet for fanelinje (iPad, nettbrett og web). */
 export const WIDE = 700;
