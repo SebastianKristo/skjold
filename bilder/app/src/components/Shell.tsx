@@ -28,7 +28,7 @@ import { T } from './ui';
 
 type Nav = { href: string; label: string; icon: IconName; match: (p: string) => boolean };
 
-const LIB_PATHS = ['/bibliotek', '/favoritter', '/arkiv', '/papirkurv', '/delt', '/videoer', '/personer', '/backup', '/innstillinger', '/admin', '/kart', '/mapper', '/minner'];
+const LIB_PATHS = ['/bibliotek', '/favoritter', '/arkiv', '/papirkurv', '/delt', '/videoer', '/levende', '/personer', '/backup', '/innstillinger', '/admin', '/kart', '/mapper', '/minner'];
 
 export const TABS: Nav[] = [
   { href: '/', label: 'Bilder', icon: 'photos', match: (p) => p === '/' || p.startsWith('/minne/') },
@@ -43,6 +43,7 @@ const LIBRARY: Nav[] = [
   { href: '/kart', label: 'Steder', icon: 'map', match: (p) => p.startsWith('/kart') },
   { href: '/minner', label: 'Minner', icon: 'sparkle', match: (p) => p.startsWith('/minner') },
   { href: '/videoer', label: 'Videoer', icon: 'video', match: (p) => p.startsWith('/videoer') },
+  { href: '/levende', label: 'Levende bilder', icon: 'live', match: (p) => p.startsWith('/levende') },
   { href: '/mapper', label: 'Mapper', icon: 'folder', match: (p) => p.startsWith('/mapper') },
   { href: '/delt', label: 'Delte lenker', icon: 'link', match: (p) => p.startsWith('/delt') },
   { href: '/arkiv', label: 'Arkivert', icon: 'archive', match: (p) => p.startsWith('/arkiv') },

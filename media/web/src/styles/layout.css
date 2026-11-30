@@ -13,7 +13,8 @@
   }
 }
 @media (min-width: 1100px) {
-  .shell:not(.shell--collapsed):not(.shell--minimized) {
+  /* not on /settings: its own sidebar replaces the main one (this rule used to win and left 260 px empty) */
+  .shell:not(.shell--collapsed):not(.shell--minimized):not(.shell--settings) {
     --sidebar-cur: var(--sidebar-w);
   }
 }
@@ -565,9 +566,9 @@ a.popover__row:hover,
     font-size: 16px;
     letter-spacing: 0.12em;
   }
-  .wordmark svg {
-    width: 26px;
-    height: 18px;
+  .wordmark .logo-mark {
+    width: 22px;
+    height: 22px;
   }
   .topbar__wrench,
   .topbar__avatar-chev,

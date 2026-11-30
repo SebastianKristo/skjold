@@ -1,6 +1,10 @@
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
-import { one } from './db.js';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname } from 'node:path';
+import { one, type Sql } from './db.js';
+import { insertAsset } from './assets.js';
+import { MOTION_EXT, findEmbeddedVideo } from './media/motion.js';
 import type { Ctx } from './context.js';
 import { readMetadata } from './media/exif.js';
 import { makeThumbs, probe, transcode, videoStill } from './media/images.js';
@@ -21,8 +25,13 @@ import { markOffline, relocate } from './relocate.js';
  * Finnes ikke originalfilen, prøves stioversettelsen på nytt (relocate.ts). Er den fortsatt borte, merkes asset-en
  * offline med en grunn, og jobben regnes ikke som feilet.
  * En jobb som feiler prøves igjen senere (1, 4, 9 … minutter), høyst MAX_ATTEMPTS ganger.
+ *
+ * Levende bilder: metadata-jobben kobler Apple Live Photos (bilde + MOV med samme ContentIdentifier) og henter ut
+ * videoen som ligger inne i Google- og Samsung-bilder (media/motion.ts). Videoen blir en egen video-asset som er
+ * skjult fra tidslinjen og koblet med `live_photo_video_id`, og går gjennom de vanlige videojobbene (omkoding).
+ * Jobben «live» gjør det samme for bilder som er lagt inn før (også fra Immich). Videodelen får ikke ML-jobber.
  */
-export const JOB_TYPES = ['metadata', 'thumbnail', 'video', 'transcode', 'faces', 'objects', 'clip', 'face-cluster', 'library-scan'] as const;
+export const JOB_TYPES = ['metadata', 'thumbnail', 'video', 'transcode', 'live', 'faces', 'objects', 'clip', 'face-cluster', 'library-scan'] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 const MAX_ATTEMPTS = 5;
 const PRI_VISNING = 5;
@@ -34,6 +43,7 @@ const STATUS_COL: Partial<Record<JobType, string>> = {
   thumbnail: 'thumbnail_at',
   video: 'video_at',
   transcode: 'video_at',
+  live: 'live_at',
   faces: 'faces_at',
   objects: 'objects_at',
   clip: 'clip_at',
@@ -53,6 +63,7 @@ interface AssetRow {
   owner_id: string;
   type: 'image' | 'video';
   original_path: string;
+  original_name: string | null;
   orientation: number | null;
   width: number | null;
   height: number | null;
@@ -197,7 +208,11 @@ export class JobQueue {
     // Feilede jobber av denne typen slettes og legges i kø på nytt, både med «Mangler» og «Alle».
     const failed = await sql.query<{ asset_id: string | null }>(`DELETE FROM jobs WHERE type = $1 AND status = 'failed' RETURNING asset_id`, [type]);
     const col = STATUS_COL[type]!;
-    const typeFilter = type === 'video' || type === 'transcode' ? `AND a.type = 'video'` : '';
+    const typeFilter =
+      type === 'video' || type === 'transcode' ? `AND a.type = 'video'`
+      : type === 'live' ? `AND a.type = 'image'`
+      : ML_JOBS.has(type) ? `AND NOT EXISTS (SELECT 1 FROM assets lp WHERE lp.live_photo_video_id = a.id)`
+      : '';
     // Offline-assets tas med: jobben ser etter filen igjen (og merker den offline på nytt hvis den fortsatt er borte).
     const rows = await sql.query<{ id: string }>(
       `SELECT a.id FROM assets a LEFT JOIN asset_job_status s ON s.asset_id = a.id
@@ -245,6 +260,8 @@ export class JobQueue {
       await sql.query('UPDATE assets SET is_offline = false, offline_reason = NULL WHERE id = $1', [asset.id]);
     }
     if (ML_JOBS.has(job.type) && !this.ctx.ml.enabled) return;
+    // Videodelen av et levende bilde trenger ikke ansikter, ting eller CLIP (bildet har dem).
+    if (ML_JOBS.has(job.type) && (await isLivePart(sql, asset.id))) return;
     switch (job.type) {
       case 'metadata':
         await this.metadata(asset);
@@ -257,6 +274,9 @@ export class JobQueue {
         break;
       case 'transcode':
         await this.transcodeVideo(asset);
+        break;
+      case 'live':
+        await this.live(asset);
         break;
       case 'faces':
         await this.faces(asset);
@@ -307,19 +327,21 @@ export class JobQueue {
     );
     // Immich-assets har tid fra Immich; mangler den helt, bruk filens.
     await sql.query(`UPDATE assets SET taken_at = COALESCE(taken_at, $2), local_taken_at = COALESCE(local_taken_at, $3) WHERE id = $1`, [a.id, m.taken_at, m.local_taken_at]);
-    // Live Photo: bildet og videoen har samme ContentIdentifier. Koble dem.
-    if (m.live_photo_cid) {
-      await sql.query(
-        `UPDATE assets img SET live_photo_video_id = vid.id
-           FROM assets vid
-          WHERE img.owner_id = $1 AND vid.owner_id = $1 AND img.live_photo_cid = $2 AND vid.live_photo_cid = $2
-            AND img.type = 'image' AND vid.type = 'video' AND img.live_photo_video_id IS NULL`,
-        [a.owner_id, m.live_photo_cid],
-      );
+    // Apple Live Photo: bildet og videoen har samme ContentIdentifier. Koble dem (rekkefølgen de kommer i, spiller
+    // ingen rolle: den som får metadata sist, kobler).
+    if (m.live_photo_cid) await linkByCid(sql, a.owner_id, m.live_photo_cid);
+    // Google/Samsung: videoen inne i bildet. En feil her skal ikke stoppe resten av behandlingen.
+    if (a.type === 'image') {
+      try {
+        await this.live({ ...a, live_photo_cid: m.live_photo_cid });
+        await this.markDone(a.id, 'live');
+      } catch (e) {
+        this.ctx.log.warn(`Levende bilde ${a.id}: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
     // Miniatyrene fra Immich-importen er allerede på plass: gå rett videre til ML (og omkoding for video).
     if (await this.hasThumbs(a.id, a.type)) {
-      if (this.ctx.ml.enabled) {
+      if (this.ctx.ml.enabled && !(await isLivePart(sql, a.id))) {
         const st = await one<Record<string, unknown>>(sql, 'SELECT faces_at, objects_at, clip_at FROM asset_job_status WHERE asset_id = $1', [a.id]);
         for (const type of ['faces', 'objects', 'clip'] as const) if (!st?.[`${type}_at`]) await this.enqueue(type, a.id);
       }
@@ -352,7 +374,7 @@ export class JobQueue {
       `UPDATE assets SET thumbhash = $2, width = COALESCE(width, $3), height = COALESCE(height, $4), updated_at = now() WHERE id = $1`,
       [a.id, t.thumbhash, t.width, t.height],
     );
-    if (this.ctx.ml.enabled) {
+    if (this.ctx.ml.enabled && !(await isLivePart(sql, a.id))) {
       for (const type of ['faces', 'objects', 'clip'] as const) await this.enqueue(type, a.id);
     }
     if (sourceOverride) await this.markDone(a.id, 'thumbnail');
@@ -385,6 +407,59 @@ export class JobQueue {
       `INSERT INTO asset_files (asset_id, kind, path) VALUES ($1, 'video_web', $2) ON CONFLICT (asset_id, kind) DO UPDATE SET path = EXCLUDED.path`,
       [a.id, out ?? a.original_path],
     );
+  }
+
+  /**
+   * Levende bilde: finn videoen som hører til bildet. Har bildet en video fra før (Apple, eller Immich har hentet den
+   * ut), er det nok. Ellers hentes MP4-en ut av Google- og Samsung-bilder og lagres som egen fil under lagringen
+   * (originalen endres ikke). Gir video-ID-en, eller null for et vanlig bilde.
+   */
+  async live(a: AssetRow): Promise<string | null> {
+    const { sql, storage } = this.ctx;
+    if (a.type !== 'image') return null;
+    const cur = await one<{ v: string | null; ok: boolean }>(
+      sql,
+      `SELECT a.live_photo_video_id AS v, EXISTS (SELECT 1 FROM assets v WHERE v.id = a.live_photo_video_id) AS ok FROM assets a WHERE a.id = $1`,
+      [a.id],
+    );
+    if (cur?.v && cur.ok) return cur.v;
+    if (a.live_photo_cid) {
+      await linkByCid(sql, a.owner_id, a.live_photo_cid);
+      const v = (await one<{ v: string | null }>(sql, 'SELECT live_photo_video_id AS v FROM assets WHERE id = $1', [a.id]))?.v;
+      if (v) return v;
+    }
+    const name = a.original_name ?? basename(a.original_path);
+    if (!MOTION_EXT.test(a.original_path) && !MOTION_EXT.test(name)) return null;
+    const st = await stat(a.original_path);
+    if (st.size > 512 * 1024 * 1024) return null;
+    const buf = await readFile(a.original_path);
+    const found = findEmbeddedVideo(buf, name);
+    if (!found) return null;
+    const video = buf.subarray(found.offset, found.offset + found.length);
+    const dest = storage.motionPath(a.owner_id, a.id);
+    await mkdir(dirname(dest), { recursive: true });
+    await writeFile(dest, video);
+    const img = (await one<{ taken_at: Date | null; local_taken_at: string | null; is_archived: boolean; is_trashed: boolean }>(
+      sql,
+      'SELECT taken_at, local_taken_at::text, is_archived, is_trashed FROM assets WHERE id = $1',
+      [a.id],
+    ))!;
+    const stem = name.slice(0, name.length - extname(name).length).replace(/\.MP$/i, '');
+    const r = await insertAsset(sql, {
+      owner_id: a.owner_id, type: 'video', original_path: dest, original_name: `${stem}.mp4`,
+      checksum: createHash('sha1').update(video).digest('hex'), file_size: video.length, file_mtime: st.mtime,
+      source: 'upload', taken_at: img.taken_at, local_taken_at: img.local_taken_at,
+    });
+    if (r.duplicate) {
+      const existing = await one<{ original_path: string }>(sql, 'SELECT original_path FROM assets WHERE id = $1', [r.id]);
+      if (existing?.original_path !== dest) await rm(dest, { force: true });
+    }
+    await sql.query('UPDATE assets SET live_photo_video_id = $2 WHERE id = $1', [a.id, r.id]);
+    // Videoen følger bildet i arkivet og papirkurven.
+    await sql.query('UPDATE assets SET is_archived = $2, is_trashed = $3, trashed_at = CASE WHEN $3 THEN now() END WHERE id = $1', [r.id, img.is_archived, img.is_trashed]);
+    if (!r.duplicate) await this.enqueue('metadata', r.id, undefined, 1);
+    this.ctx.log.info(`Levende bilde (${found.kind}): hentet ut ${video.length} byte video fra ${name}`);
+    return r.id;
   }
 
   private async previewOf(a: AssetRow): Promise<string> {
@@ -467,6 +542,22 @@ export class JobQueue {
       [a.id, toVector(normalize(e))],
     );
   }
+}
+
+/** Er dette videodelen av et levende bilde? */
+export async function isLivePart(sql: Sql, id: string): Promise<boolean> {
+  return Boolean(await one(sql, 'SELECT 1 FROM assets WHERE live_photo_video_id = $1 LIMIT 1', [id]));
+}
+
+/** Apple Live Photo: koble bildet og videoen med samme ContentIdentifier (hos samme eier). */
+export async function linkByCid(sql: Sql, ownerId: string, cid: string) {
+  await sql.query(
+    `UPDATE assets img SET live_photo_video_id = vid.id
+       FROM assets vid
+      WHERE img.owner_id = $1 AND vid.owner_id = $1 AND img.live_photo_cid = $2 AND vid.live_photo_cid = $2
+        AND img.type = 'image' AND vid.type = 'video' AND img.live_photo_video_id IS NULL`,
+    [ownerId, cid],
+  );
 }
 
 /** Fjern miniatyrer og videoer vi har laget for en asset (originalen slettes av kalleren, hvis den er vår). */

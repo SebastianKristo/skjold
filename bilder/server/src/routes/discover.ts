@@ -89,6 +89,8 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
       where.push(/^\d{4}-\d{2}-\d{2}$/.test(q.to) ? `${LOCAL} < ${p(q.to)}::date + 1` : `${LOCAL} <= ${p(q.to)}::timestamp`);
     }
     if (q.type === 'image' || q.type === 'video') where.push(`a.type = ${p(q.type)}`);
+    // «Levende bilder»: bilder med en kort video (Apple Live Photos, Google og Samsung Motion Photos).
+    if (q.type === 'live' || q.live === 'true') where.push(`a.type = 'image' AND a.live_photo_video_id IS NOT NULL`);
     // Kamera: modellen («iPhone 16 Pro»), eller merke og modell («Apple iPhone 16 Pro»).
     if (q.camera) where.push(`(a.camera_model ILIKE ${p(q.camera)} OR concat_ws(' ', a.camera_make, a.camera_model) ILIKE ${p(q.camera)})`);
     if (q.favorite === 'true') where.push('a.is_favorite');

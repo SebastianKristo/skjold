@@ -68,6 +68,8 @@ export function asset(r: Raw): Asset {
     city: str(pick(r, 'city')),
     country: str(pick(r, 'country')),
     fileName: path ? path.split(/[\\/]/).pop() ?? path : null,
+    // Eldre servere sender bare live_photo_video_id.
+    live: type !== 'video' && type !== 'VIDEO' && (pick(r, 'live') === true || Boolean(pick(r, 'live_photo_video_id'))),
   };
 }
 
@@ -114,7 +116,16 @@ export function assetDetail(r: Raw): AssetDetail {
     objects: list(pick(r, 'objects')).map((o: Raw) => ({ label: String(pick(o, 'label', 'label_en') ?? ''), score: num(pick(o, 'score')) ?? undefined, box: box(pick(o, 'box')) })),
     tags: list(pick(r, 'tags')).map((t: Raw) => (typeof t === 'string' ? { name: t } : { id: str(pick(t, 'id')) ?? undefined, name: String(pick(t, 'name') ?? '') })),
     albums: list(pick(r, 'albums')).map((a: Raw) => ({ id: String(pick(a, 'id')), name: String(pick(a, 'name') ?? '') })),
+    liveVideo: liveVideo(pick(r, 'live_video'), base.live ? str(pick(r, 'live_photo_video_id')) : null),
   };
+}
+
+function liveVideo(r: Raw, fallbackId: string | null): AssetDetail['liveVideo'] {
+  if (r && typeof r === 'object') {
+    return { id: String(pick(r, 'id') ?? fallbackId ?? ''), durationMs: num(pick(r, 'duration_ms')), ready: pick(r, 'ready') !== false };
+  }
+  // Eldre server uten live_video: anta at videoen er klar.
+  return fallbackId ? { id: fallbackId, durationMs: null, ready: true } : null;
 }
 
 export function assets(r: Raw): Asset[] {

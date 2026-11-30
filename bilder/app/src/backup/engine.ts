@@ -3,6 +3,7 @@ import { AppState, Platform } from 'react-native';
 import { api } from '../api';
 import { Sha1 } from '../sha1';
 import { getJson, setJson } from '../storage';
+import { isLivePhoto, needsBackup } from './live';
 
 // Backup fra telefonen til Skjold Bilder-serveren.
 //
@@ -12,6 +13,14 @@ import { getJson, setJson } from '../storage';
 //  3. Send sjekksummene til POST /api/assets/check. Det serveren allerede har, lastes ikke opp igjen.
 //  4. Last opp resten med POST /api/assets (multipart), én om gangen, med fremdrift.
 // Det som er ferdig, huskes (id + endringstid), så neste runde bare ser på nye bilder.
+//
+// Levende bilder:
+//  - iPhone (Live Photos): bildet og videoen er to ressurser i Bilder-biblioteket. expo-media-library (SDK 58) gir
+//    `mediaSubtypes: ['livePhoto']`, og `getAssetInfoAsync` skriver den sammenkoblede videoen (MOV med samme
+//    ContentIdentifier) til en midlertidig fil (`pairedVideoAsset.uri`). Vi laster opp begge; serveren kobler dem.
+//    Bilder som ble tatt backup av før dette fantes, får videoen lastet opp i neste runde (KEY_LIVE).
+//  - Android (Google/Samsung Motion Photos): videoen ligger inne i JPEG/HEIC-filen, så filen lastes opp som den er,
+//    og serveren henter ut videoen.
 // Kjøres mens appen er åpen, og av bakgrunnsoppgaven i task.ts når systemet tillater det.
 
 export const BACKUP_TASK = 'skjold-bilder-backup';
@@ -45,6 +54,7 @@ const KEY_DONE = 'bilder.backup.done';
 const KEY_SUMS = 'bilder.backup.sums';
 const KEY_META = 'bilder.backup.meta';
 const KEY_DEVICE = 'bilder.backup.device';
+const KEY_LIVE = 'bilder.backup.live';
 
 const DEFAULTS: BackupSettings = { enabled: false, albumIds: [], wifiOnly: true, chargingOnly: false, videos: true, background: true };
 
@@ -157,7 +167,7 @@ async function sha1File(uri: string): Promise<string> {
   return h.hex();
 }
 
-type MLAsset = { id: string; filename: string; mediaType: string; creationTime: number; modificationTime: number };
+type MLAsset = { id: string; filename: string; mediaType: string; mediaSubtypes?: string[]; creationTime: number; modificationTime: number };
 
 /** Alle bilder og videoer i albumene du har valgt (uten duplikater). */
 async function listDeviceAssets(s: BackupSettings): Promise<MLAsset[]> {
@@ -214,18 +224,19 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
   update({ state: 'checking', message: 'Ser etter nye bilder …', uploadedThisRun: 0, current: null });
   const done = await getJson<Record<string, number>>(KEY_DONE, {});
   const sums = await getJson<Record<string, string>>(KEY_SUMS, {});
+  const liveDone = await getJson<Record<string, number>>(KEY_LIVE, {});
   const dev = await deviceId();
   let uploaded = 0;
   try {
     const all = await listDeviceAssets(s);
-    const todo = all.filter((a) => done[a.id] !== a.modificationTime);
+    const todo = all.filter((a) => needsBackup(a, done, liveDone));
     update({ total: all.length, backedUp: all.length - todo.length, remaining: todo.length });
     const out = () => (deadline !== undefined && Date.now() > deadline) || cancelled;
 
     for (let i = 0; i < todo.length && !out(); i += 25) {
       const batch = todo.slice(i, i + 25);
       // 2. Sjekksummer
-      const withFiles: { a: MLAsset; uri: string; sum: string }[] = [];
+      const withFiles: { a: MLAsset; uri: string; sum: string; live?: { uri: string; sum: string; name: string } }[] = [];
       for (const a of batch) {
         if (out()) break;
         const info = await ML.getAssetInfoAsync(a.id, { shouldDownloadFromNetwork: true });
@@ -234,35 +245,56 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
         const key = `${a.id}:${a.modificationTime}`;
         const sum = sums[key] ?? (await sha1File(uri));
         sums[key] = sum;
-        withFiles.push({ a, uri, sum });
+        // Live Photo: videodelen (en midlertidig MOV-fil som expo-media-library har skrevet ut).
+        const paired = isLivePhoto(a) ? info.pairedVideoAsset : null;
+        let live: { uri: string; sum: string; name: string } | undefined;
+        if (paired?.uri) {
+          const lk = `${a.id}:${a.modificationTime}:live`;
+          const ls = sums[lk] ?? (await sha1File(paired.uri).catch(() => ''));
+          if (ls) { sums[lk] = ls; live = { uri: paired.uri, sum: ls, name: paired.filename || `${a.filename.replace(/\.[^.]+$/, '')}.MOV` }; }
+        }
+        withFiles.push({ a, uri, sum, live });
       }
       // 3. Hva har serveren allerede?
-      const existing = await api.checkChecksums(withFiles.map((x) => x.sum));
+      const existing = await api.checkChecksums(withFiles.flatMap((x) => (x.live ? [x.sum, x.live.sum] : [x.sum])));
       update({ state: 'running', message: null });
       // 4. Last opp det som mangler
+      const times = new Map(withFiles.map((x) => [x.a.id, x.a.creationTime]));
+      const takenAt = (deviceAssetId: string) => times.get(deviceAssetId.replace(/#live$/, '')) ?? Date.now();
+      const send = async (uri: string, name: string, deviceAssetId: string, sum: string) => {
+        update({ current: { name, progress: 0 } });
+        const task = FS.createUploadTask(`${api.serverUrl}/api/assets`, uri, {
+          httpMethod: 'POST',
+          uploadType: FS.FileSystemUploadType.MULTIPART,
+          fieldName: 'file',
+          parameters: { device_asset_id: deviceAssetId, device_id: dev, taken_at: new Date(takenAt(deviceAssetId)).toISOString(), checksum: sum },
+          headers: api.authHeaders,
+          sessionType: FS.FileSystemSessionType.BACKGROUND,
+        }, (p) => update({ current: { name, progress: p.totalBytesExpectedToSend ? p.totalBytesSent / p.totalBytesExpectedToSend : 0 } }));
+        const res = await task.uploadAsync();
+        if (!res || res.status >= 400) throw new Error(`Opplastingen av ${name} feilet (${res?.status ?? 'ingen svar'}).`);
+        let dup = false;
+        try { dup = Boolean((JSON.parse(res.body) as { duplicate?: boolean }).duplicate); } catch { /* ikke JSON */ }
+        return !dup;
+      };
       for (const f of withFiles) {
         if (out()) break;
-        if (!existing.has(f.sum)) {
-          update({ current: { name: f.a.filename, progress: 0 } });
-          const task = FS.createUploadTask(`${api.serverUrl}/api/assets`, f.uri, {
-            httpMethod: 'POST',
-            uploadType: FS.FileSystemUploadType.MULTIPART,
-            fieldName: 'file',
-            parameters: { device_asset_id: f.a.id, device_id: dev, taken_at: new Date(f.a.creationTime).toISOString(), checksum: f.sum },
-            headers: api.authHeaders,
-            sessionType: FS.FileSystemSessionType.BACKGROUND,
-          }, (p) => update({ current: { name: f.a.filename, progress: p.totalBytesExpectedToSend ? p.totalBytesSent / p.totalBytesExpectedToSend : 0 } }));
-          const res = await task.uploadAsync();
-          if (!res || res.status >= 400) throw new Error(`Opplastingen av ${f.a.filename} feilet (${res?.status ?? 'ingen svar'}).`);
-          let dup = false;
-          try { dup = Boolean((JSON.parse(res.body) as { duplicate?: boolean }).duplicate); } catch { /* ikke JSON */ }
-          if (!dup) uploaded += 1;
-        }
+        if (!existing.has(f.sum) && (await send(f.uri, f.a.filename, f.a.id, f.sum))) uploaded += 1;
+        // Videodelen av et Live Photo. Den telles ikke som et eget bilde.
+        if (f.live) {
+          try {
+            if (!existing.has(f.live.sum)) await send(f.live.uri, f.live.name, `${f.a.id}#live`, f.live.sum);
+            liveDone[f.a.id] = f.a.modificationTime;
+          } finally {
+            await FS.deleteAsync(f.live.uri, { idempotent: true }).catch(() => undefined);
+          }
+        } else if (isLivePhoto(f.a)) liveDone[f.a.id] = f.a.modificationTime;
         done[f.a.id] = f.a.modificationTime;
         update({ backedUp: status.backedUp + 1, remaining: Math.max(0, status.remaining - 1), uploadedThisRun: uploaded, current: null });
       }
       await setJson(KEY_DONE, done);
       await setJson(KEY_SUMS, sums);
+      await setJson(KEY_LIVE, liveDone);
     }
     const finished = status.remaining === 0;
     update({ state: finished ? 'done' : 'idle', message: finished ? null : cancelled ? 'Stoppet' : 'Fortsetter neste gang', current: null, lastRun: Date.now(), ...(background ? { lastBackground: Date.now() } : {}) });
@@ -272,6 +304,7 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
   } finally {
     await setJson(KEY_DONE, done);
     await setJson(KEY_SUMS, sums);
+    await setJson(KEY_LIVE, liveDone);
     await setJson(KEY_META, { lastRun: status.lastRun, lastBackground: status.lastBackground, total: status.total, backedUp: status.backedUp });
   }
   return uploaded;
@@ -293,6 +326,7 @@ export async function startForegroundBackup() {
 /** Glem hva som er sjekket (neste runde sjekker alt mot serveren igjen). */
 export async function resetBackup() {
   await setJson(KEY_DONE, {});
+  await setJson(KEY_LIVE, {});
   await setJson(KEY_META, { lastRun: null, lastBackground: null, total: 0, backedUp: 0 });
   update({ backedUp: 0, remaining: status.total, lastRun: null });
 }

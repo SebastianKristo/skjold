@@ -78,6 +78,8 @@ trykk ▶. En gratis Apple-konto holder for din egen telefon (appen må da insta
 - `src/components/SearchPanel.tsx`, `src/search.ts` – søkepanelet (søketype, personer, dato, steder, medier) og søket i adressen.
 - `src/components/TopBar.tsx` – linja øverst på web og nettbrett: søk, «Last opp», varsler og avataren.
 - `app/bilde/[id].tsx` – visningen: sveip, zoom, video og infopanelet med ansiktsbokser.
+- `src/livePlayback.ts`, `src/live.ts`, `src/components/LiveVideo.tsx`, `src/components/LiveIcon.tsx` – levende bilder: når
+  bevegelsen spilles, valget «Spill av levende bilder automatisk», videoen over stillbildet og LIVE-merket.
 - `src/backup/` – backup fra telefonen (expo-media-library, SHA-1, `/api/assets/check`, expo-background-task).
 - `src/skjoldLogin.ts` – «Logg inn med Skjold» (PKCE) via `/api/auth/skjold/config` og `/api/auth/skjold/app`.
 
@@ -86,3 +88,16 @@ trykk ▶. En gratis Apple-konto holder for din egen telefon (appen må da insta
 iOS bestemmer selv når appen får kjøre i bakgrunnen (som regel når telefonen lader og er på Wi-Fi), og bare i omtrent
 30 sekunder. Sveipes appen bort, stopper bakgrunnsbackupen til den åpnes igjen. Android kjører omtrent hvert 15. minutt,
 men batterisparing kan utsette det. Appen sier dette til brukeren på Backup-siden.
+
+## Levende bilder
+
+Apple Live Photos og Motion Photos fra Google og Samsung vises som ett bilde med et LIVE-merke. I visningen slår
+LIVE-knappen (øverst til venstre) automatisk avspilling av og på; valget huskes på enheten. Trykk og hold spiller
+bevegelsen så lenge du holder (også med musa på web). Videoen er lydløs, uten kontroller, og tones inn over stillbildet.
+
+Backup (Expo SDK 58, `expo-media-library/legacy`): på iPhone gir `getAssetsAsync` `mediaSubtypes` med `livePhoto`, og
+`getAssetInfoAsync` skriver ut den sammenkoblede videoen (`pairedVideoAsset.uri`, en midlertidig MOV). Appen laster opp
+både bildet og videoen, og serveren kobler dem på ContentIdentifier. Bilder som er tatt backup av før, får videoen i neste
+runde. På Android ligger videoen inne i bildefilen (Motion Photo), så filen lastes opp som den er og serveren henter den ut.
+Det som ikke går med Expo: å lese Live Photo-videoen uten å skrive den til en midlertidig fil, og å vise et Live Photo med
+systemets egen `PHLivePhotoView` (det krever en egen native modul).

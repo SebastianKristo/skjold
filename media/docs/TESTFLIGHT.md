@@ -83,7 +83,7 @@ Ikke bytt til en egen `.tv`-ID; da avviser App Store Connect opplastingen fordi 
 * **Bundle-ID:** tvOS-bygget **må** ha samme bundle-ID som iOS (`$(SKJOLD_BUNDLE_PREFIX).app` i `project.yml`).
 * **Ikon og Top Shelf:** ligger i `apps/apple/Resources/TVAssets.xcassets` (lagdelt ikon med parallakse,
   App Store-ikon 1280×768 og Top Shelf-bilder). App Store Connect avviser tvOS-bygg uten disse. De lages på nytt med
-  `python3 apps/apple/tools/make_icons.py`.
+  `node media/brand/lag-ikoner.mjs` (fra roten av repoet).
 * Apple TV-appen krever **tvOS 17** eller nyere; Liquid Glass vises på tvOS 26.
 
 ## Oppdatere iOS-appen (og Apple TV-appen)

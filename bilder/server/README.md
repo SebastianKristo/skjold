@@ -60,6 +60,11 @@ Første gang: åpne serveren og lag administratoren (`POST /api/setup`), eller s
 h264-mp4) → `faces`, `objects` og `clip` (via ML-tjenesten). En jobb som feiler prøves igjen senere, høyst fem ganger.
 I admin kan hver jobbtype kjøres for de som mangler, eller for alle.
 
+**Levende bilder.** Apple Live Photos kobles på `ContentIdentifier` (bildet og MOV-en i hvilken som helst rekkefølge).
+Google og Samsung Motion Photos har en MP4 inne i bildet: `metadata` henter den ut til
+`encoded-video/…/<bilde-id>-live.mp4` (originalen røres ikke), og den blir en skjult video-asset koblet med
+`live_photo_video_id`. Jobben `live` («Levende bilder») gjør det for bilder som finnes fra før. Se `docs/KONTRAKT.md`.
+
 **Steder** finnes uten nett: `data/cities.tsv.gz` er et utdrag fra [GeoNames](https://www.geonames.org/) (CC BY 4.0) med
 byer over 5000 innbyggere, og alle steder over 500 innbyggere i Norden. Navn på land er på norsk.
 

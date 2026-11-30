@@ -281,6 +281,8 @@ export function summary(d: Dto) {
     thumbUrl: refs.thumb ? img(d.Id, 'thumb') : null,
     logoUrl: refs.logo ? img(d.Id, 'logo') : null,
     rating: d.CommunityRating != null ? Math.round(d.CommunityRating * 10) / 10 : null,
+    /** Critics' score in percent (Rotten Tomatoes through Jellyfin's OMDb/TMDB data), null without one. */
+    criticRating: typeof d.CriticRating === 'number' ? Math.round(d.CriticRating) : null,
     officialRating: d.OfficialRating ?? null,
     runtime: d.RunTimeTicks ? seconds(d.RunTimeTicks) : null,
     genres: (d.Genres as string[]) ?? [],

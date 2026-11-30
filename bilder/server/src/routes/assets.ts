@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
-import { LIST_COLUMNS, VISIBLE, canView, insertAsset, processNew, serializeAsset } from '../assets.js';
+import { LIST_COLUMNS, NOT_LIVE_PART, VISIBLE, canView, insertAsset, processNew, serializeAsset, withLiveParts } from '../assets.js';
 import { HttpError, isUuid, needUuid, requireUser, sendFile, uuidList } from '../http.js';
 import { mediaType, mimeFor } from '../media/images.js';
 import { readMetadata } from '../media/exif.js';
@@ -18,9 +18,12 @@ import type { Ctx } from '../context.js';
 /** Lokal tid for tidslinjen. Uten metadata ennå brukes opplastingstiden. */
 export const LOCAL = `COALESCE(a.local_taken_at, a.created_at AT TIME ZONE 'UTC')`;
 
-/** Sletter assets for godt: rader, miniatyrer, og originalen hvis den er vår (aldri filer i eksterne biblioteker). */
+/**
+ * Sletter assets for godt: rader, miniatyrer, og originalen hvis den er vår (aldri filer i eksterne biblioteker).
+ * Videodelen av et levende bilde slettes sammen med bildet.
+ */
 export async function purgeAssets(ctx: Ctx, ids: string[]) {
-  for (const id of ids) {
+  for (const id of await withLiveParts(ctx.sql, ids)) {
     const a = await one<{ original_path: string; source: string; library_id: string | null }>(ctx.sql, 'SELECT original_path, source, library_id FROM assets WHERE id = $1', [id]);
     if (!a) continue;
     await removeDerived(ctx, id);
@@ -36,11 +39,12 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   // ---------- tidslinjen ----------
   f.get('/api/timeline/buckets', async (req) => {
     const u = requireUser(req);
-    const q = req.query as { size?: string; favorites?: string; type?: string };
+    const q = req.query as { size?: string; favorites?: string; type?: string; live?: string };
     const fmt = q.size === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM';
     const where = [`a.owner_id = $1`, VISIBLE, 'NOT a.is_archived'];
     if (q.favorites === 'true') where.push('a.is_favorite');
     if (q.type === 'image' || q.type === 'video') where.push(`a.type = '${q.type}'`);
+    if (q.type === 'live' || q.live === 'true') where.push(`a.type = 'image' AND a.live_photo_video_id IS NOT NULL`);
     return sql.query(
       `SELECT to_char(${LOCAL}, '${fmt}') AS bucket, count(*)::int AS count FROM assets a WHERE ${where.join(' AND ')}
         GROUP BY 1 ORDER BY 1 DESC`,
@@ -50,13 +54,14 @@ export function assetRoutes(f: FastifyInstance, app: App) {
 
   f.get('/api/timeline/bucket', async (req) => {
     const u = requireUser(req);
-    const q = req.query as { bucket?: string; favorites?: string; type?: string };
+    const q = req.query as { bucket?: string; favorites?: string; type?: string; live?: string };
     const b = String(q.bucket ?? '');
     const fmt = /^\d{4}-\d{2}-\d{2}$/.test(b) ? 'YYYY-MM-DD' : /^\d{4}-\d{2}$/.test(b) ? 'YYYY-MM' : null;
     if (!fmt) throw new HttpError(400, 'bucket må være på formen 2026-11 eller 2026-11-29');
     const where = [`a.owner_id = $1`, VISIBLE, 'NOT a.is_archived', `to_char(${LOCAL}, '${fmt}') = $2`];
     if (q.favorites === 'true') where.push('a.is_favorite');
     if (q.type === 'image' || q.type === 'video') where.push(`a.type = '${q.type}'`);
+    if (q.type === 'live' || q.live === 'true') where.push(`a.type = 'image' AND a.live_photo_video_id IS NOT NULL`);
     const rows = await sql.query(`SELECT ${LIST_COLUMNS} FROM assets a WHERE ${where.join(' AND ')} ORDER BY ${LOCAL} DESC, a.id`, [u.id, b]);
     return rows.map(serializeAsset);
   });
@@ -94,8 +99,17 @@ export function assetRoutes(f: FastifyInstance, app: App) {
       sql.query<{ kind: string }>('SELECT kind FROM asset_files WHERE asset_id = $1', [id]),
     ]);
     const out = serializeAsset(a);
+    // Levende bilde: om videoen er klar til å spilles, og hvor lang den er.
+    const live = a.type === 'image' && a.live_photo_video_id
+      ? await one<{ duration_ms: number | null; ready: boolean }>(
+          sql,
+          `SELECT v.duration_ms, EXISTS (SELECT 1 FROM asset_files f WHERE f.asset_id = v.id AND f.kind = 'video_web') AS ready FROM assets v WHERE v.id = $1`,
+          [a.live_photo_video_id],
+        )
+      : null;
     return {
       ...out,
+      live_video: live ? { id: a.live_photo_video_id, duration_ms: live.duration_ms, ready: live.ready } : null,
       exif: {
         camera_make: a.camera_make, camera_model: a.camera_model, lens: a.lens, iso: a.iso, aperture: a.aperture, shutter: a.shutter,
         focal_length: a.focal_length, orientation: a.orientation, width: a.width, height: a.height, file_size: Number(a.file_size),
@@ -160,7 +174,11 @@ export function assetRoutes(f: FastifyInstance, app: App) {
       sets.push(`${col} = $${vals.length}`);
     };
     if (typeof b.is_favorite === 'boolean') set('is_favorite', b.is_favorite);
-    if (typeof b.is_archived === 'boolean') set('is_archived', b.is_archived);
+    if (typeof b.is_archived === 'boolean') {
+      set('is_archived', b.is_archived);
+      // Videodelen av et levende bilde følger bildet.
+      await sql.query('UPDATE assets SET is_archived = $2 WHERE id = (SELECT live_photo_video_id FROM assets WHERE id = $1)', [id, b.is_archived]);
+    }
     if (b.description === null || typeof b.description === 'string') set('description', b.description ? b.description.slice(0, 5000) : null);
     if (typeof b.taken_at === 'string') {
       const d = new Date(b.taken_at);
@@ -198,14 +216,16 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   f.patch('/api/assets', async (req) => {
     const u = requireUser(req);
     const b = (req.body ?? {}) as { ids?: unknown; is_favorite?: boolean; is_archived?: boolean };
-    const ids = uuidList(b.ids);
+    const ids = await withLiveParts(sql, uuidList(b.ids));
     if (typeof b.is_favorite === 'boolean') await sql.query('UPDATE assets SET is_favorite = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id, b.is_favorite]);
     if (typeof b.is_archived === 'boolean') await sql.query('UPDATE assets SET is_archived = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id, b.is_archived]);
     return { ok: true };
   });
 
+  // Til papirkurven: videodelen av et levende bilde følger med.
   const trash = async (userId: string, ids: string[]) => {
-    await sql.query(`UPDATE assets SET is_trashed = true, trashed_at = now(), updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2 AND NOT is_trashed`, [ids, userId]);
+    const all = await withLiveParts(sql, ids);
+    await sql.query(`UPDATE assets SET is_trashed = true, trashed_at = now(), updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2 AND NOT is_trashed`, [all, userId]);
   };
 
   f.delete('/api/assets/:id', async (req) => {
@@ -316,7 +336,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   // ---------- papirkurv, arkiv, favoritter ----------
   f.get('/api/trash', async (req) => {
     const u = requireUser(req);
-    const rows = await sql.query(`SELECT ${LIST_COLUMNS} FROM assets a WHERE a.owner_id = $1 AND a.is_trashed ORDER BY a.trashed_at DESC`, [u.id]);
+    const rows = await sql.query(`SELECT ${LIST_COLUMNS} FROM assets a WHERE a.owner_id = $1 AND a.is_trashed AND ${NOT_LIVE_PART} ORDER BY a.trashed_at DESC`, [u.id]);
     return rows.map(serializeAsset);
   });
 
@@ -324,7 +344,8 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     const b = (req.body ?? {}) as { ids?: unknown };
     if (b.ids !== undefined) {
-      await sql.query('UPDATE assets SET is_trashed = false, trashed_at = NULL, updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2', [uuidList(b.ids), u.id]);
+      const ids = await withLiveParts(sql, uuidList(b.ids));
+      await sql.query('UPDATE assets SET is_trashed = false, trashed_at = NULL, updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id]);
     } else await sql.query('UPDATE assets SET is_trashed = false, trashed_at = NULL, updated_at = now() WHERE owner_id = $1 AND is_trashed', [u.id]);
     return { ok: true };
   });
