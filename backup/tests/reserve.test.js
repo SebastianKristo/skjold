@@ -136,6 +136,11 @@ test('kopiering: en ødelagt kopi godtas ikke, og den forrige blir stående', as
   assert.strictEqual(radAntall(path.join(R, 'drive', '.kopi', 'drive.db')), 50);
 });
 
+test('en tom SQLite-database godtas aldri som kopi', () => {
+  const f = D('tom.db'); const d = new DatabaseSync(f); d.exec('PRAGMA user_version=1'); d.close();
+  assert.throws(() => require('../reserve').sjekkSqlite(f), /tom/);
+});
+
 test('kopiering av mappene (rsync): filene, men ikke databasen eller cache', { skip: !harRsync && 'rsync mangler' }, async () => {
   const r = await res.kopierFiler(res.tj('drive'));
   assert.strictEqual(r.ok, true, r.feil);

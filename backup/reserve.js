@@ -54,8 +54,9 @@ const fmtB = b => b == null ? '—' : b >= 1e12 ? (b / 1e12).toFixed(2) + ' TB' 
 // Konsistent kopi av en SQLite-database i containeren hjemme, skrevet til stdout. Bruker sqlite3 hvis containeren har det,
 // ellers node:sqlite (VACUUM INTO). Begge er trygge mens tjenesten skriver.
 const SQLITE_JS = 'const[f,t]=process.argv.slice(1);const S=require("node:sqlite");const d=new S.DatabaseSync(f,{readOnly:true});d.exec("VACUUM INTO \'"+t.replace(/\'/g,"\'\'")+"\'");d.close()';
-const SQLITE_SH = 'd=$(mktemp -d) || exit 1; t="$d/kopi.db"; ' +
-  'if command -v sqlite3 >/dev/null 2>&1; then sqlite3 "$1" ".backup \'$t\'"; else node -e "$2" "$1" "$t" 2>/dev/null || node --experimental-sqlite -e "$2" "$1" "$t"; fi ' +
+// Fila må finnes: sqlite3 lager ellers en tom database, og en tom kopi skal aldri erstatte en god.
+const SQLITE_SH = '[ -f "$1" ] || { echo "Fant ikke databasen $1 i containeren" >&2; exit 1; }; d=$(mktemp -d) || exit 1; t="$d/kopi.db"; ' +
+  'if command -v sqlite3 >/dev/null 2>&1; then sqlite3 -readonly "$1" ".backup \'$t\'"; else node -e "$2" "$1" "$t" 2>/dev/null || node --experimental-sqlite -e "$2" "$1" "$t"; fi ' +
   '&& cat "$t"; s=$?; rm -rf "$d"; exit $s';
 const sqliteCmd = (container, fil) => `docker exec ${q(container)} sh -c ${q(SQLITE_SH)} sh ${q(fil)} ${q(SQLITE_JS)}`;
 const pgDumpCmd = (container, pg) => `docker exec ${q(container)} pg_dump -U ${q(pg.bruker)} -d ${q(pg.db)} -Fc`;
@@ -71,7 +72,11 @@ function sjekkSqlite(f) {
   if (b.toString('latin1') !== 'SQLite format 3\0') throw new Error('kopien er ikke en SQLite-database');
   let S; try { S = require('node:sqlite') } catch (e) { return }
   const d = new S.DatabaseSync(f, { readOnly: true });
-  try { const r = d.prepare('PRAGMA quick_check').get(); if (Object.values(r)[0] !== 'ok') throw new Error('kopien er skadet: ' + Object.values(r)[0]) } finally { d.close() }
+  try {
+    const r = d.prepare('PRAGMA quick_check').get(); if (Object.values(r)[0] !== 'ok') throw new Error('kopien er skadet: ' + Object.values(r)[0]);
+    // En database uten tabeller er aldri en ekte kopi (feil sti, eller en tom fil som ble laget underveis).
+    if (!d.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table'").get().n) throw new Error('kopien er tom (ingen tabeller)');
+  } finally { d.close() }
 }
 // Konsistent kopi av en SQLite-fil her (WAL tas med). Brukes ved tilbakeføring.
 function vacuumInto(fra, til) {
