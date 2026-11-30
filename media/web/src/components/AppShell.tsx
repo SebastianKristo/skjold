@@ -15,6 +15,7 @@ import { SETTINGS_HREF } from '../pages/settings/nav';
 import { CollectionPickerHost } from './CollectionPicker';
 import { ProgressBar, Spinner } from './Feedback';
 import { Icon, Wordmark, type IconName } from './Icon';
+import { SearchDropdown } from './SearchDropdown';
 import { Menu } from './Menu';
 import { PlayProvider } from './PlayContext';
 import { SelectionProvider } from './Selection';
@@ -275,6 +276,11 @@ function TopSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   const onSearch = loc.pathname === '/search';
   const urlQ = onSearch ? new URLSearchParams(loc.search).get('q') ?? '' : '';
   const [value, setValue] = useState(urlQ);
+  // «Topp treff» under the field (not on the search page itself, which already lists everything)
+  const [dropOpen, setDropOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [count, setCount] = useState(0);
+  const openHit = useRef<(() => boolean) | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -287,6 +293,8 @@ function TopSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open]);
+  useEffect(() => setDropOpen(false), [loc.pathname]);
+  useEffect(() => setActive(-1), [value]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -307,13 +315,20 @@ function TopSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
     const q = v.trim();
     navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/search', { replace: window.location.pathname === '/search' });
   };
+  const closeDrop = () => {
+    setDropOpen(false);
+    input.current?.blur();
+  };
+  const showDrop = dropOpen && !onSearch && value.trim().length >= 2;
 
   return (
     <form
-      className={`topsearch ${open ? 'is-open' : ''}`}
+      className={`topsearch ${open ? 'is-open' : ''} ${showDrop ? 'has-drop' : ''}`}
       role="search"
       onSubmit={(e) => {
         e.preventDefault();
+        if (showDrop && active >= 0 && openHit.current?.()) return;
+        setDropOpen(false);
         go(value);
       }}
     >
@@ -324,26 +339,66 @@ function TopSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
         className="topsearch__input"
         placeholder="Søk"
         aria-label="Søk i filmer, serier og personer"
+        aria-expanded={showDrop}
+        aria-autocomplete="list"
         value={value}
         onChange={(e) => {
           setValue(e.target.value);
-          go(e.target.value);
+          if (onSearch) go(e.target.value);
+          else setDropOpen(true);
         }}
+        onFocus={() => !onSearch && setDropOpen(true)}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') {
+          if (e.key === 'ArrowDown' && showDrop) {
+            e.preventDefault();
+            setActive((a) => Math.min(count - 1, a + 1));
+          } else if (e.key === 'ArrowUp' && showDrop) {
+            e.preventDefault();
+            setActive((a) => Math.max(-1, a - 1));
+          } else if (e.key === 'Escape') {
+            if (showDrop) {
+              setDropOpen(false);
+              return;
+            }
             setValue('');
             input.current?.blur();
             onClose();
           }
         }}
-        onBlur={() => !value && onClose()}
+        onBlur={() => {
+          setDropOpen(false);
+          if (!value) onClose();
+        }}
       />
-      <kbd className="topsearch__kbd" aria-hidden>
-        {IS_MAC ? '⌘K' : 'Ctrl K'}
-      </kbd>
+      {value ? (
+        <>
+          <button type="button" className="topsearch__tool" onMouseDown={(e) => e.preventDefault()} onClick={() => (setDropOpen(false), go(value))} aria-label="Alle resultater og filtre" title="Alle resultater og filtre">
+            <Icon name="sliders" size={18} />
+          </button>
+          <button
+            type="button"
+            className="topsearch__tool"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setValue('');
+              if (onSearch) go('');
+              input.current?.focus();
+            }}
+            aria-label="Tøm søket"
+            title="Tøm søket"
+          >
+            <Icon name="close" size={18} />
+          </button>
+        </>
+      ) : (
+        <kbd className="topsearch__kbd" aria-hidden>
+          {IS_MAC ? '⌘K' : 'Ctrl K'}
+        </kbd>
+      )}
       <button type="button" className="topsearch__cancel" onClick={onClose} aria-label="Lukk søk">
         <Icon name="close" size={20} />
       </button>
+      {showDrop && <SearchDropdown query={value} active={active} onActive={setActive} onCount={setCount} onPick={closeDrop} openRef={openHit} />}
     </form>
   );
 }
