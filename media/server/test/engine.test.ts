@@ -153,6 +153,22 @@ test('device profile carries quality limits', () => {
   assert.ok(web.CodecProfiles.some((c: any) => c.Conditions.some((x: any) => x.Property === 'VideoRangeType')));
 });
 
+test('HDR-formatene fra Apple-klientene havner i en VideoRangeType-betingelse per kodek', () => {
+  const device = { name: 'tvos', containers: ['mp4'], videoCodecs: ['h264', 'hevc'], audioCodecs: ['aac', 'eac3'], supportsHdr: true,
+    videoRangeTypes: ['hdr10', 'HDR10Plus', 'HLG', 'DOVI', 'DOVIWithHDR10', 'tull'] };
+  const p = jellyfinProfile(device, qualityById('original'));
+  const hevc = p.CodecProfiles.find((c: any) => c.Codec === 'hevc');
+  assert.ok(hevc, 'egen profil for hevc (Jellyfin setter hevc-rangetype bare med kodek)');
+  assert.equal(hevc.Conditions[0].Property, 'VideoRangeType');
+  assert.equal(hevc.Conditions[0].Value, 'SDR|HDR10|HDR10Plus|HLG|DOVI|DOVIWithHDR10');
+  assert.equal(p.CodecProfiles.find((c: any) => c.Codec === 'av1'), undefined);
+  // Uten feltet, eller uten HDR: som før
+  const old = jellyfinProfile({ ...device, videoRangeTypes: undefined }, qualityById('original'));
+  assert.ok(!old.CodecProfiles.some((c: any) => c.Codec === 'hevc'));
+  const sdr = jellyfinProfile({ ...device, supportsHdr: false }, qualityById('original'));
+  assert.ok(!sdr.CodecProfiles.some((c: any) => c.Codec === 'hevc'));
+});
+
 test('engine router matches builtin paths', () => {
   on('GET', '/api/test-engine/:itemId/:width/:index.jpg', async () => 'ok');
   const m = match('GET', '/api/test-engine/abc/320/7.jpg')!;

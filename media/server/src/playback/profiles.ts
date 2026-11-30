@@ -44,6 +44,13 @@ export interface DeviceProfile {
   /** Codecs the HLS player can decode (MSE for hls.js) – used for remux / transcode output. Default: videoCodecs / audioCodecs. */
   hlsVideoCodecs?: string[];
   hlsAudioCodecs?: string[];
+  /**
+   * HDR-formatene skjermen viser, med Jellyfins navn (`SDR`, `HDR10`, `HDR10Plus`, `HLG`, `DOVI`, `DOVIWithHDR10` …).
+   * Apple-appene sender dem fra `AVPlayer.availableHDRModes`. Brukes bare når `supportsHdr` er sann: da får Jellyfin
+   * vite at klienten tar Dolby Vision (remux beholder DV-laget og merkes `dvh1`), og en profil klienten ikke tar
+   * (f.eks. DV profil 7) remuxes som HDR10 i stedet. Uten feltet gjelder den gamle oppførselen (alt HDR godtas).
+   */
+  videoRangeTypes?: string[];
 }
 
 export interface DirectPlayEntry {
