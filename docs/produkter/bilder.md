@@ -82,13 +82,26 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/m
 
 ### Første gang
 
-1. Åpne `http://<server>:2283` og lag administratoren, eller koble serveren til [Skjold Cloud](cloud.md) med kode.
+1. Åpne `http://<server>:2283` og lag administratoren, eller koble serveren til [Skjold Cloud](cloud.md): sett `SKJOLD_CLOUD_KEY`, lim inn nøkkelen under Administrasjon → Skjold Cloud, eller bruk en kode.
 2. **Har du Immich?** Administrasjon → Immich-import: skriv inn adressen og en API-nøkkel fra Immich, og velg hva som
    skal med (album, personer, favoritter, arkiv og stikkord).
 3. Last ned appen og logg inn med serveradressen, eller med «Logg inn med Skjold».
 
-**Status:** serveren (59 tester), maskinlæringen (52 tester, og testet med ekte modeller) og appen (testet i nettleseren)
+**Status:** serveren (72 tester), maskinlæringen (52 tester, og testet med ekte modeller) og appen (testet i nettleseren)
 er ferdige, men ikke prøvd på ekte telefoner ennå. Appene for iPhone og Android kommer på TestFlight og som `.apk`.
+
+## Bygg appene selv
+
+Til appene er ute på TestFlight og som `.apk`, kan du bygge dem selv fra `bilder/app`:
+
+- **iPhone og iPad:** `./scripts/xcode.sh` på en Mac. Skriptet sjekker Node, Xcode og CocoaPods, lager prosjektet og
+  åpner det i Xcode. Velg **Signing & Capabilities → Team** (din Apple-konto) første gang. Bundle-ID-en kan endres der.
+- **Android:** `./scripts/android-studio.sh` åpner prosjektet i Android Studio, og `./scripts/android-studio.sh --apk`
+  bygger en APK du kan installere.
+- **Ferdige bygg fra GitHub:** arbeidsflyten «Bilder – app» lager en Android-APK og et usignert iOS-bygg hver gang appen
+  endres på main, og når du starter den selv under Actions.
+
+Se [bilder/app/README.md](../../bilder/app/README.md) for detaljer.
 
 ## For utviklere
 
