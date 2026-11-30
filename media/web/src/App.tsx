@@ -7,6 +7,7 @@ import { LaunchSplash } from './components/LaunchSplash';
 import { ToastProvider } from './components/Toast';
 import { AppAuthPage, AuthCallbackPage, LoginPage, SetupPage, UnreachablePage } from './pages/AuthPages';
 import { LinkDevicePage } from './pages/LinkDevicePage';
+import { AppHandoffPage, wantsHandoff } from './pages/AppHandoffPage';
 import { DetailPage } from './pages/detail/DetailPage';
 import { DownloadsPage } from './pages/DownloadsPage';
 import { HomePage } from './pages/HomePage';
@@ -27,7 +28,8 @@ const SubtitleEditorPage = lazy(() => import('./pages/SubtitleEditorPage').then(
 
 function Gate() {
   const { status } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const [inBrowser, setInBrowser] = useState(false);
   useEffect(() => installSpatialNav(), []);
 
   if (status === 'loading') return <PageLoader />;
@@ -35,6 +37,9 @@ function Gate() {
   // Browser sign-in for apps and the return from «Logg inn med Skjold» work signed in or not.
   if (pathname === '/auth/app') return <AppAuthPage />;
   if (pathname === '/auth/callback') return <AuthCallbackPage />;
+  // QR-koden fra en TV skannet med kameraet på mobilen: tilby å godkjenne i appen (innlogget eller ikke).
+  const handoff = inBrowser ? null : wantsHandoff(pathname, search);
+  if (handoff) return <AppHandoffPage code={handoff.code} platform={handoff.platform} onContinue={() => setInBrowser(true)} />;
   if (status === 'setup') return <SetupPage />;
   if (status === 'login') return <LoginPage />;
 

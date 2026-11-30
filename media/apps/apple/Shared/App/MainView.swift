@@ -184,10 +184,10 @@ private struct RegularTabs: View {
                 }
                 TabSection("Bibliotek") {
                     Tab(AppTab.movies.title, systemImage: AppTab.movies.symbol, value: AppTab.movies) {
-                        TabRoot { LibraryView(kind: .movies) }
+                        TabRoot { LibraryView(kind: .movies).modifier(PadTabChrome()) }
                     }
                     Tab(AppTab.shows.title, systemImage: AppTab.shows.symbol, value: AppTab.shows) {
-                        TabRoot { LibraryView(kind: .shows) }
+                        TabRoot { LibraryView(kind: .shows).modifier(PadTabChrome()) }
                     }
                 }
                 TabSection("Oppdag") {
@@ -199,10 +199,10 @@ private struct RegularTabs: View {
                     }
                 }
                 Tab(AppTab.downloads.title, systemImage: AppTab.downloads.symbol, value: AppTab.downloads) {
-                    TabRoot { DownloadsView() }
+                    TabRoot { DownloadsView().modifier(PadTabChrome()) }
                 }
                 Tab(AppTab.settings.title, systemImage: AppTab.settings.symbol, value: AppTab.settings) {
-                    TabRoot { SettingsView() }
+                    TabRoot { SettingsView().modifier(PadTabChrome()) }
                 }
                 .defaultVisibility(.hidden, for: .tabBar)
                 Tab(value: AppTab.search, role: .search) {
