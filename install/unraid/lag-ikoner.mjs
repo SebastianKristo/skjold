@@ -1,6 +1,8 @@
 // Lager ikonene til hjelpe-containerne (database, maskinlæring, API og backup), så hver container i Unraid har sitt
 // eget ikon. Hvert ikon har rollens symbol i tjenestens farge, og tjenestens logo i hjørnet.
 //   node install/unraid/lag-ikoner.mjs      (trenger Playwright med Chromium)
+// skjold-nattkopi*.png er hjelpetjenesten Skjold Nattkopi. Logoen til Skjold Backup (skjold-backup.png) lages av
+// backup/merke/lag-merke.mjs.
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

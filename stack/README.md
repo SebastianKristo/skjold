@@ -522,8 +522,8 @@ Testene bruker en falsk Skjold Cloud og en falsk `cloudflared`. De kjører i `sj
   <sub>Design laget med Claude Design · Inspirert av <a href="https://github.com/glanceapp/glance">Glance</a> · Ikoner fra <a href="https://github.com/homarr-labs/dashboard-icons">dashboard-icons</a></sub>
 </p>
 
-## Hytte Backup
+## Skjold Backup
 
-<img src="public/icons/hytte-backup.svg" width="48" align="left" alt="Hytte Backup">
+<img src="public/icons/skjold-backup.svg" width="48" align="left" alt="Skjold Backup">
 
-Skjold Stack kjenner igjen [Hytte Backup](extras/backup-gui) automatisk (port 8090, `/api/health`) og viser den med egen logo. Legg til widgeten «Hytte Backup» for status, med URL og API-nøkkel fra Hytte → Innstillinger.
+Skjold Stack kjenner igjen [Skjold Backup](../backup/) (tidligere Hytte Backup) automatisk (port 8090, `/api/health`) og viser den med egen logo. Legg til widgeten «Skjold Backup» for status, med URL og API-nøkkel fra Skjold Backup → Innstillinger. Widgeten virker som før: typen heter fortsatt `hytte`, og variablene `HYTTE_URL` og `HYTTE_API_KEY`.
