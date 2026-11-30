@@ -27,7 +27,7 @@ export function sharedRoutes(f: FastifyInstance, app: App) {
   const view = (req: FastifyRequest, l: LinkRow) => ({
     id: l.id,
     key: l.key,
-    url: `${baseUrl(req, ctx.config.publicUrl)}/s/${l.key}`,
+    url: `${baseUrl(req, app.cloud.publicUrl())}/s/${l.key}`,
     album_id: l.album_id,
     asset_ids: l.asset_ids,
     description: l.description,

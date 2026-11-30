@@ -375,7 +375,10 @@ class Api {
 
   async explore(): Promise<Explore> { return N.explore(await this.req('/api/explore')); }
   async search(f: SearchFilters): Promise<Asset[]> {
-    return N.assets(await this.req('/api/search', { query: { q: f.q, person: f.person, place: f.place, from: f.from, to: f.to, type: f.type, tag: f.tag, limit: 500 } }));
+    return N.assets(await this.req('/api/search', { query: {
+      q: f.q, search_type: f.q && f.searchType && f.searchType !== 'smart' ? f.searchType : undefined, person: f.person, place: f.place,
+      from: f.from, to: f.to, type: f.type, tag: f.tag, favorite: f.favorite || undefined, archived: f.archived || undefined, limit: 500,
+    } }));
   }
   async markers(opts: { from?: string; to?: string } = {}): Promise<Marker[]> { return N.markers(await this.req('/api/map/markers', { query: opts })); }
   async placeAssets(city: string): Promise<Asset[]> { return N.assets(await this.req(`/api/places/${encodeURIComponent(city)}/assets`)); }
@@ -419,6 +422,9 @@ class Api {
   async immichProgress(): Promise<ImmichProgress> { return N.immichProgress(await this.req('/api/admin/immich/import')); }
   async cloudPairStart(): Promise<CloudPair> { return N.cloudPair(await this.req('/api/admin/cloud/pair', { method: 'POST', body: {} })); }
   async cloudPairStatus(): Promise<CloudPair> { return N.cloudPair(await this.req('/api/admin/cloud/pair')); }
+  /** Lagre koblingsnøkkelen. Serveren kobler seg til med en gang hvis den ikke er koblet. */
+  async cloudSetKey(key: string): Promise<CloudPair> { return N.cloudPair(await this.req('/api/admin/cloud/key', { method: 'PUT', body: { key } })); }
+  async cloudDisconnect(): Promise<CloudPair> { return N.cloudPair(await this.req('/api/admin/cloud', { method: 'DELETE' })); }
 }
 
 export const api = new Api();

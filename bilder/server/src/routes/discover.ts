@@ -49,6 +49,14 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
    * Uten ML (eller hvis den ikke svarer) blir det bare tekstsøk. Filtre: person, place, from, to, type,
    * favorite, tag, album.
    */
+  /** Søketypene, med navnene appen og Immich bruker. */
+  const SEARCH_TYPES: Record<string, 'smart' | 'filename' | 'description' | 'path'> = {
+    smart: 'smart', content: 'smart', clip: 'smart', innhold: 'smart',
+    filename: 'filename', filnavn: 'filename',
+    description: 'description', beskrivelse: 'description',
+    path: 'path', folder: 'path', sti: 'path', mappe: 'path',
+  };
+
   f.get('/api/search', async (req) => {
     const u = requireUser(req);
     const q = req.query as Record<string, string | undefined>;
@@ -80,6 +88,20 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
     if (q.album && isUuid(q.album)) where.push(`EXISTS (SELECT 1 FROM album_assets aa WHERE aa.asset_id = a.id AND aa.album_id = ${p(q.album)})`);
 
     const text = (q.q ?? '').trim();
+    // Søketype: «smart» (innhold med CLIP, pluss treff i navn, stikkord, steder, ting og personer), eller bare
+    // i filnavnet, beskrivelsen eller stien (mappen).
+    const searchType = SEARCH_TYPES[String(q.search_type ?? q.mode ?? 'smart').toLowerCase()];
+    if (!searchType) throw new HttpError(400, 'Ukjent søketype. Gyldige: smart, filename, description, path');
+    if (text && searchType !== 'smart') {
+      const like = p(`%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+      const col = searchType === 'filename' ? 'a.original_name' : searchType === 'description' ? 'a.description' : 'a.original_path';
+      const rows = await sql.query(
+        `SELECT ${LIST_COLUMNS}, true AS text_match, NULL::float AS distance FROM assets a
+          WHERE ${where.join(' AND ')} AND COALESCE(${col} ILIKE ${like}, false) ORDER BY ${LOCAL} DESC LIMIT ${limit} OFFSET ${(page - 1) * limit}`,
+        vals,
+      );
+      return rows.map(serializeAsset);
+    }
     let textMatch = 'false';
     if (text) {
       const like = p(`%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);

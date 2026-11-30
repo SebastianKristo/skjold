@@ -36,7 +36,10 @@ Første gang: åpne serveren og lag administratoren (`POST /api/setup`), eller s
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | (tom) | OIDC-klienten. Trengs ikke hvis serveren er koblet til Skjold Cloud (da kommer klienten derfra) |
 | `OIDC_AUTO_REGISTER` | `false` | `true` lager nye brukere første gang noen logger inn med Skjold. Ellers må de finnes fra før (synket fra Skjold Cloud eller laget av admin) |
 | `OIDC_APP_REDIRECT_URI` | `skjoldbilder://auth` | Redirect-URI-en appene bruker. Meldes til Skjold Cloud ved kobling |
-| `CLOUD_URL` | samme som `OIDC_ISSUER` | Skjold Cloud, der serveren kobles med kode |
+| `SKJOLD_CLOUD_URL` | samme som `OIDC_ISSUER` (`https://hjem.skjold-lab.com`) | Skjold Cloud. `CLOUD_URL` virker også |
+| `SKJOLD_CLOUD_KEY` | (tom) | Koblingsnøkkelen fra Skjold Cloud. Med den kobler serveren seg til selv ved oppstart. Kan også legges inn i appen |
+| `SKJOLD_CLOUD_REMOTE` | (tom) | Navnet på Skjold-adressen (tunnelen), eller `false` for ingen. Tom: Skjold Cloud bestemmer |
+| `SKJOLD_LOCAL_URL` | maskinens IP-adresse | Adressen på hjemmenettet som meldes til Skjold Cloud, f.eks. `http://192.168.1.20:2283` |
 | `IMMICH_PATH_MAP` | (tom) | Stioversettelse for Immich-import i `link`-modus, f.eks. `/usr/src/app/upload=/immich` (flere med komma) |
 | `JOB_CONCURRENCY` | `2` | Antall jobber som kjører samtidig |
 | `MAX_UPLOAD_MB` | `20000` | Største fil ved opplasting |
@@ -75,7 +78,18 @@ inne i filen (exiftool), eller ffmpeg.
 
 Se «Logg inn med Skjold» og «Koble en server med kode» i [`skjold/sky/README.md`](../../skjold/sky/README.md).
 
-- **Koble til:** Admin → Skjold Cloud → Koble til (`POST /api/admin/cloud/pair`). Serveren viser en kode (og
+- **Koble til med nøkkel (automatisk):** lag en koblingsnøkkel i Skjold Cloud og sett `SKJOLD_CLOUD_KEY`, eller lim
+  den inn under Admin → Skjold Cloud (`PUT /api/admin/cloud/key {key}`). Er serveren ikke koblet, kaller den
+  `POST <SKJOLD_CLOUD_URL>/api/cloud/pair/auto` med `Authorization: Bearer <nøkkel>` og en `instance_id` (32 tegn, laget
+  én gang). Svaret lagres som ved kobling med kode. 401: feilen vises, og serveren prøver ikke igjen før nøkkelen
+  byttes. 429 og 5xx: nytt forsøk etter 30 s, 1 min, 2 min … høyst 30 min. Er serveren koblet, melder den i stedet
+  navn, versjon og adresser med `PUT /api/cloud/servers/<id>` (Basic) ved hver oppstart.
+- **Skjold-adressen:** gir koblingen en tunnel (`remote.tunnel_token`), kjører serveren
+  `cloudflared tunnel --no-autoupdate run` med tokenet i miljøvariabelen `TUNNEL_TOKEN` (aldri som argument), og
+  starter den igjen etter 1, 2, 4 … høyst 60 s hvis den stopper. `remote.url` brukes i delte lenker når `PUBLIC_URL`
+  ikke er satt. cloudflared følger med i imaget (`bilder/Dockerfile`).
+- `GET /api/admin/cloud` viser status (uten hemmeligheter), `DELETE /api/admin/cloud` kobler fra.
+- **Koble til med kode:** Admin → Skjold Cloud → Koble til (`POST /api/admin/cloud/pair`). Serveren viser en kode (og
   `verification_uri_complete` for QR). Godkjenn på `/koble`. Serveren får sin nøkkel og en OIDC-klient (kind
   `skjold-bilder`), og synker brukerne fra Skjold Cloud straks og så hver time. Medlemmer som fjernes, sperres.
 - **Uten kobling** kan du lage en klient selv på kontosiden (Tilkoblede apper) og sette `OIDC_CLIENT_ID` og

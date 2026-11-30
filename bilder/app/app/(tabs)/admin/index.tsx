@@ -21,7 +21,7 @@ export default function Admin() {
           <Row icon="library" title="Biblioteker" subtitle="Mapper på serveren som skannes" onPress={go('/admin/biblioteker')} />
           <Row icon="people" title="Brukere" onPress={go('/admin/brukere')} />
           <Row icon="import" title="Hent fra Immich" subtitle="Bilder, album, personer, favoritter og stikkord" onPress={go('/admin/immich')} />
-          <Row icon="cloud" title="Skjold Cloud" subtitle="Koble serveren til Skjold-kontoen med en kode" onPress={go('/admin/cloud')} last />
+          <Row icon="cloud" title="Skjold Cloud" subtitle="Koble serveren til Skjold-kontoen med nøkkel eller kode" onPress={go('/admin/cloud')} last />
         </Card>
       </Page>
     </View>

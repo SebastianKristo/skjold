@@ -226,6 +226,24 @@ export function authRoutes(f: FastifyInstance, app: App) {
     requireAdmin(req);
     return app.cloud.status();
   });
+  f.get('/api/admin/cloud', async (req) => {
+    requireAdmin(req);
+    return app.cloud.status();
+  });
+  /** Lagre koblingsnøkkelen fra Skjold Cloud. Er serveren ikke koblet, kobler den seg til med en gang. */
+  f.put('/api/admin/cloud/key', async (req) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as { key?: string };
+    try {
+      return await app.cloud.setKey(String(b.key ?? ''));
+    } catch (e) {
+      throw new HttpError(400, e instanceof Error ? e.message : String(e));
+    }
+  });
+  f.delete('/api/admin/cloud', async (req) => {
+    requireAdmin(req);
+    return app.cloud.disconnect();
+  });
   f.post('/api/admin/cloud/sync', async (req) => {
     requireAdmin(req);
     try {

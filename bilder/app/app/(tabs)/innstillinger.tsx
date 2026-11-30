@@ -8,6 +8,7 @@ import { MAX_LEVEL, setGridLevel, useGridLevel } from '../../src/grid';
 import { useApiVersion, useQuery } from '../../src/hooks';
 import { colors } from '../../src/theme';
 import { Button } from '../../src/components/ui';
+import { MeAvatar } from '../../src/components/SkjoldRing';
 
 /** Innstillinger: kontoen, serveren, rutenettet, backup og om appen. */
 export default function Settings() {
@@ -24,6 +25,13 @@ export default function Settings() {
       <Page maxWidth={720}>
         <Kicker style={{ marginBottom: 10, marginLeft: 4 }}>Konto</Kicker>
         <Card>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+            <MeAvatar size={64} background={colors.card} />
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <T size={18} weight="semibold" numberOfLines={1}>{u?.name || u?.email || 'Ukjent'}</T>
+              <T size={13} color={colors.dim} numberOfLines={1}>{u?.email}</T>
+            </View>
+          </View>
           <Row icon="person" title={u?.name || 'Ukjent'} subtitle={[u?.email, u?.role === 'admin' ? 'administrator' : null, u?.skjold ? 'Skjold-konto' : null].filter(Boolean).join('  ·  ')} />
           <Row icon="server" title="Server" subtitle={`${api.serverUrl.replace(/^https?:\/\//, '')}${health.data?.version ? `  ·  v${health.data.version}` : ''}`} />
           <Row icon="logout" title="Logg ut" danger onPress={logout} last />

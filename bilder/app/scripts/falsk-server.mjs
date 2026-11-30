@@ -269,7 +269,7 @@ function build() {
   ];
   for (const [name, description, ids] of albumDefs) {
     const uniq = [...new Set(ids)];
-    albums.push({ id: `al${albums.length + 1}`, name, description, asset_ids: uniq, cover_asset_id: uniq[0] ?? null, created_at: new Date(NOW.getTime() - albums.length * 86400_000 * 20).toISOString(), members: albums.length === 0 ? [{ user_id: 'u2', role: 'viewer' }] : [] });
+    albums.push({ id: `al${albums.length + 1}`, name, description, asset_ids: uniq, cover_asset_id: uniq[0] ?? null, created_at: new Date(NOW.getTime() - albums.length * 86400_000 * 20).toISOString(), members: albums.length === 0 ? [{ user_id: 'u2', name: 'Ola Nordmann', email: 'ola@eksempel.no', role: 'viewer' }, { user_id: 'u3', name: 'Ingrid', email: 'ingrid@eksempel.no', role: 'editor' }] : [] });
   }
   sharedLinks.push({ id: 'sl1', key: 'Lofoten2025abc', album_id: 'al1', asset_ids: [], password: null, expires_at: null, allow_download: true, created_at: new Date(NOW.getTime() - 40 * 86400_000).toISOString() });
   sharedLinks.push({ id: 'sl2', key: 'q8XyBursdag', album_id: null, asset_ids: assets.slice(10, 14).map((a) => a.id), password: 'hemmelig', expires_at: new Date(NOW.getTime() + 7 * 86400_000).toISOString(), allow_download: false, created_at: new Date(NOW.getTime() - 3 * 86400_000).toISOString() });
@@ -283,7 +283,7 @@ const users = EMPTY ? [] : [
 const tokens = new Map();
 const libraries = [{ id: 'lib1', path: '/bilder/familie', exclude: ['**/@eaDir/**'], scan_cron: '0 3 * * *', asset_count: assets.length }];
 const immich = { status: 'idle', startedAt: 0 };
-const pair = { status: 'none', startedAt: 0 };
+const pair = { status: 'none', startedAt: 0, auto: false, key: false };
 
 // ---------- Video ----------
 const CACHE = join(tmpdir(), 'skjold-bilder-falsk');
@@ -344,8 +344,15 @@ const STOP = new Set(['på', 'i', 'med', 'og', 'en', 'et', 'av', 'til', 'fra', '
 function search(q) {
   let list = visible();
   const words = String(q.q ?? '').toLowerCase().split(/\s+/).filter((w) => w && !STOP.has(w));
-  if (words.length) list = list.filter((a) => words.every((w) => match(a, w)));
-  if (q.person) { const ids = new Set(faces.filter((f) => f.person_id === q.person).map((f) => f.asset_id)); list = list.filter((a) => ids.has(a.id)); }
+  // Søketype: smart (standard), filename, description eller path.
+  const st = q.search_type ?? 'smart';
+  const text = String(q.q ?? '').toLowerCase().trim();
+  if (st !== 'smart' && text) {
+    const field = (a) => String((st === 'filename' ? a.original_file_name : st === 'description' ? a.description : `/bilder/${a.taken_at.slice(0, 4)}/${a.city ?? 'Ukjent'}/${a.original_file_name}`) ?? '').toLowerCase();
+    list = list.filter((a) => field(a).includes(text));
+  } else if (words.length) list = list.filter((a) => words.every((w) => match(a, w)));
+  for (const pid of String(q.person ?? '').split(',').filter(Boolean)) { const ids = new Set(faces.filter((f) => f.person_id === pid).map((f) => f.asset_id)); list = list.filter((a) => ids.has(a.id)); }
+  if (q.favorite === 'true') list = list.filter((a) => a.is_favorite);
   if (q.place) list = list.filter((a) => a.city === q.place);
   if (q.from) list = list.filter((a) => a.taken_at >= q.from);
   if (q.to) list = list.filter((a) => a.taken_at <= `${q.to}T23:59:59`);
@@ -359,7 +366,7 @@ function memories() {
   for (const yrs of [1, 2, 3]) {
     const d = new Date(NOW); d.setFullYear(d.getFullYear() - yrs);
     const list = visible().filter((a) => Math.abs(new Date(a.taken_at).getTime() - d.getTime()) < 3.5 * 86400_000);
-    if (list.length) out.push({ title: yrs === 1 ? 'For ett år siden' : `For ${['', '', 'to', 'tre'][yrs]} år siden`, subtitle: String(d.getFullYear()), assets: list.map(summary) });
+    if (list.length) out.push({ title: yrs === 1 ? 'For ett år siden' : `For ${['', '', 'to', 'tre'][yrs]} år siden`, years_ago: yrs, year: d.getFullYear(), subtitle: String(d.getFullYear()), assets: list.map(summary) });
   }
   const summer = visible().filter((a) => a.taken_at.startsWith(String(NOW.getFullYear() - 1)) && ['06', '07'].includes(a.taken_at.slice(5, 7))).slice(0, 40);
   if (summer.length) out.push({ title: `Sommeren ${NOW.getFullYear() - 1}`, subtitle: null, assets: summer.map(summary) });
@@ -607,6 +614,20 @@ const server = http.createServer(async (req, res) => {
     const phase = done < total ? 'assets' : t < 70 ? 'albums' : t < 80 ? 'people' : 'done';
     if (phase === 'done') immich.status = 'done';
     return send(res, 200, { state: immich.status, phase, done, total, imported: Math.round(done * 0.1), linked: Math.round(done * 0.9), copied: 0, existing: 0, skipped: 0, failed: 0, albums: phase === 'assets' ? 0 : 61, people: ['people', 'done'].includes(phase) ? 143 : 0, faces: 0, errors: [], started_at: new Date(immich.startedAt).toISOString() });
+  }
+  // Kobling med nøkkel: «skk_feil…» avvises, alt annet kobler til med en gang.
+  if (p === '/api/admin/cloud/key' && M === 'PUT') {
+    const b = body ?? {};
+    pair.key = true;
+    if (/^skk_feil/.test(String(b.key ?? ''))) { pair.status = 'invalid'; }
+    else { pair.status = 'paired'; pair.auto = true; }
+  }
+  if (p === '/api/admin/cloud' && M === 'DELETE') { pair.status = 'none'; pair.auto = false; pair.key = false; }
+  if (p.startsWith('/api/admin/cloud')) {
+    const autoInfo = { auto: pair.auto, key_saved: pair.key, env_key: false, tunnel: pair.auto ? 'running' : 'off', remote_url: pair.auto ? 'https://bilder-hjemme.eksempel.no' : null };
+    if (pair.status === 'invalid') return send(res, 200, { state: 'none', paired: false, auto_state: 'invalid_key', message: 'Nøkkelen er ugyldig. Lag en ny i Skjold Cloud og legg den inn her.', ...autoInfo });
+    if (pair.status === 'paired' && pair.auto) return send(res, 200, { state: 'paired', paired: true, auto_state: 'paired', server_id: 'srv_falsk', paired_at: new Date().toISOString(), account: { email: 'admin@eksempel.no', name: 'Kari Nordmann' }, ...autoInfo });
+    if (p !== '/api/admin/cloud/pair' && pair.status === 'none') return send(res, 200, { state: 'none', paired: false, auto_state: 'off', ...autoInfo });
   }
   if (p === '/api/admin/cloud/pair' && M === 'POST') { pair.status = 'pending'; pair.startedAt = Date.now(); }
   if (p === '/api/admin/cloud/pair') {

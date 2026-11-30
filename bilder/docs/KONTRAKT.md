@@ -53,6 +53,9 @@ Innlogging og konto
 - Førstegangsoppsett: `GET /api/setup` → `{needsAdmin}`; `POST /api/setup {email, name, password}`
 - Skjold Cloud-kobling (kode/QR, se `skjold/sky/README.md`): `POST /api/admin/cloud/pair` starter (kind `skjold-bilder`),
   `GET /api/admin/cloud/pair` status; brukere synkes fra `/api/cloud/servers/<id>/members`.
+- Skjold Cloud med nøkkel: `SKJOLD_CLOUD_KEY` eller `PUT /api/admin/cloud/key {key}` → `POST /api/cloud/pair/auto`
+  (Bearer-nøkkel, `instance_id`). `GET /api/admin/cloud` status `{paired, auto, auto_state, message, account,
+  remote_url, tunnel, …}`, `DELETE /api/admin/cloud` kobler fra. Se `bilder/server/README.md`.
 
 Tidslinje og bilder
 - `GET /api/timeline/buckets?size=month` → `[{bucket:'2026-11', count}]` (for rask rullefelt)
@@ -161,7 +164,9 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
 - Stikkord: `GET /api/tags`, `PUT /api/assets/:id/tags {names}`.
 - `GET /api/timeline/buckets?size=month|day` og `GET /api/timeline/bucket?bucket=2026-11|2026-11-29` (valgfritt
   `favorites=true`, `type=image|video`).
-- `GET /api/search`: i tillegg `favorite=true`, `tag=`, `album=`, `archived=true`, `limit` (≤ 500) og `page`. `person` kan
+- `GET /api/search`: i tillegg `favorite=true`, `tag=`, `album=`, `archived=true`, `limit` (≤ 500) og `page`. `search_type`
+  velger hva `q` søker i: `smart` (standard: CLIP og tekst), `filename`, `description` eller `path` (stien/mappen).
+  Ukjent søketype gir 400. `person` kan
   være flere ID-er med komma (alle må være med). `to` uten klokkeslett tar med hele dagen. Hvert treff har `text_match`
   og `distance` (cosinusavstand fra CLIP, null uten ML).
 - `GET /api/map/markers?bbox=vest,sør,øst,nord`. `GET /api/things/:label/assets` (som steder, for ting).

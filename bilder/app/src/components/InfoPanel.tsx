@@ -1,10 +1,10 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { Image } from 'expo-image';
 import { api } from '../api';
 import { bytes, longDate, time } from '../format';
 import { colors } from '../theme';
 import type { AssetDetail } from '../types';
+import { FaceAvatar } from './SkjoldRing';
 import { Icon, type IconName } from './Icon';
 import { MiniMap } from './MiniMap';
 import { IconButton, Kicker, Loading, T } from './ui';
@@ -82,7 +82,7 @@ export function InfoPanel({ detail, loading, onClose, showFaces, onToggleFaces }
             <View style={s.people}>
               {uniquePeople.map((f) => (
                 <Pressable key={f.personId!} onPress={() => router.navigate(`/personer/${encodeURIComponent(f.personId!)}` as never)} style={s.person} accessibilityRole="link">
-                  <Image source={api.source(api.personThumbUrl(f.personId!))} style={s.face} contentFit="cover" />
+                  <FaceAvatar personId={f.personId!} size={64} background={colors.card} />
                   <T size={12} numberOfLines={1} style={{ textAlign: 'center' }} color={f.personName ? colors.text : colors.dim}>{f.personName || 'Uten navn'}</T>
                 </Pressable>
               ))}
@@ -143,7 +143,6 @@ const s = StyleSheet.create({
   block: { marginTop: 14, gap: 10 },
   people: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   person: { width: 68, alignItems: 'center', gap: 6 },
-  face: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.card3, borderWidth: 1, borderColor: colors.line },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingHorizontal: 12, height: 32, borderRadius: 16, borderWidth: 1, borderColor: colors.line, justifyContent: 'center', backgroundColor: colors.bg },
   albumRow: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.bg },

@@ -17,12 +17,44 @@ Falsk server: `admin@eksempel.no` / `skjold123` (administrator) eller `ola@eksem
 Skjermbilder: `node scripts/skjermbilder.mjs` (Playwright med Chromium) → `skjermbilder/`.
 Ikonene: `npm run icons` (av merket i `bilder/merke`).
 
+## Bygg appene selv
+
+**iPhone og iPad (Xcode, på en Mac):**
+
+```sh
+./scripts/xcode.sh
+```
+
+Skriptet sjekker at Node, Xcode og CocoaPods finnes, og forteller hvordan du installerer det som mangler. Så kjører det
+`npm ci`, `npx expo prebuild -p ios --clean`, `pod install`, og åpner `ios/SkjoldBilder.xcworkspace` i Xcode.
+
+Første gang: velg målet **SkjoldBilder** → **Signing & Capabilities** → **Team** (din Apple-konto). Er bundle-ID-en
+(`no.kristo.skjold.bilder`) tatt, endrer du den der, eller i `app.config.ts` (`BUNDLE_ID`). Velg telefonen øverst og
+trykk ▶. En gratis Apple-konto holder for din egen telefon (appen må da installeres på nytt hver 7. dag).
+
+**Android (Android Studio):**
+
+```sh
+./scripts/android-studio.sh          # lager android/ og åpner det i Android Studio
+./scripts/android-studio.sh --apk    # bygger en APK: android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+`ios/` og `android/` lages av `expo prebuild` og er ikke i git. Lag dem på nytt når `app.config.ts` eller pakkene endres.
+
+**Ferdige bygg:** arbeidsflyten `.github/workflows/bilder-app.yml` bygger en Android-APK og et usignert iOS-bygg
+(artefakter) ved push til main når `bilder/app` endres, og når du starter den selv. Med hemmelighetene `ASC_KEY_ID`,
+`ASC_ISSUER_ID`, `ASC_KEY_P8` og `APPLE_TEAM_ID` lastes iOS-bygget også opp til TestFlight. APK-en ligger i utgivelsen
+`bilder-android-latest`.
+
 ## Oppbygning
 
 - `app/` – sidene (expo-router). `(tabs)/` har skallet: fanelinje på mobil, sidemeny på iPad og web.
 - `src/api.ts`, `src/normalize.ts` – klienten mot serveren. Tåler både `taken_at` og `takenAt`.
-- `src/components/PhotoGrid.tsx` – tidslinjen: måneder som lastes når de synes, dagsoverskrifter, 2–7 kolonner med
-  knipe-zoom (Ctrl + hjul på web), flervalg og rask rullefelt (`FastScroller.tsx`).
+- `src/components/PhotoGrid.tsx` – tidslinjen: måneder som lastes når de synes, dager side om side på samme linje,
+  kolonner etter bredden med knipe-zoom (Ctrl + hjul på web), flervalg og årsfelt/rask rullefelt (`FastScroller.tsx`).
+- `src/components/SkjoldRing.tsx` – Skjold-ringen rundt alle profilbilder (react-native-svg).
+- `src/components/SearchPanel.tsx`, `src/search.ts` – søkepanelet (søketype, personer, dato, steder, medier) og søket i adressen.
+- `src/components/TopBar.tsx` – linja øverst på web og nettbrett: søk, «Last opp», varsler og avataren.
 - `app/bilde/[id].tsx` – visningen: sveip, zoom, video og infopanelet med ansiktsbokser.
 - `src/backup/` – backup fra telefonen (expo-media-library, SHA-1, `/api/assets/check`, expo-background-task).
 - `src/skjoldLogin.ts` – «Logg inn med Skjold» (PKCE) via `/api/auth/skjold/config` og `/api/auth/skjold/app`.

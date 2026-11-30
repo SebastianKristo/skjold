@@ -85,8 +85,17 @@ export interface Album {
   ownerName?: string | null;
 }
 
+export interface AlbumMember {
+  userId: string;
+  name?: string | null;
+  email?: string | null;
+  avatarUrl?: string | null;
+  role: string;
+}
+
 export interface AlbumDetail extends Album {
   assets: Asset[];
+  members: AlbumMember[];
 }
 
 export interface Person {
@@ -125,6 +134,7 @@ export interface Marker {
 
 export interface Memory {
   title: string;
+  yearsAgo?: number | null;
   subtitle?: string | null;
   assets: Asset[];
 }
@@ -182,14 +192,34 @@ export interface CloudPair {
   expiresAt?: string | null;
   account?: { email?: string; name?: string } | null;
   serverId?: string | null;
+  /** Koblet med nøkkel (automatisk), ikke med kode. */
+  auto?: boolean;
+  /** off | pairing | waiting | paired | invalid_key | error */
+  autoState?: string;
+  message?: string | null;
+  nextRetryAt?: string | null;
+  envKey?: boolean;
+  keySaved?: boolean;
+  remoteUrl?: string | null;
+  remoteError?: string | null;
+  tunnel?: string;
+  pairedAt?: string | null;
+  lastSyncAt?: string | null;
 }
+
+/** Hva teksten søker i: innhold (CLIP), filnavn, beskrivelse eller sti/mappe. */
+export type SearchType = 'smart' | 'filename' | 'description' | 'path';
 
 export interface SearchFilters {
   q?: string;
+  searchType?: SearchType;
+  /** Én eller flere person-ID-er, skilt med komma (alle må være med). */
   person?: string;
   place?: string;
   from?: string;
   to?: string;
   type?: AssetType | '';
   tag?: string;
+  favorite?: boolean;
+  archived?: boolean;
 }

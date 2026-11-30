@@ -5,13 +5,15 @@ import { api } from '../../src/api';
 import { useBackupStatus } from '../../src/backup/engine';
 import { Wordmark } from '../../src/components/Brand';
 import { Icon } from '../../src/components/Icon';
+import { MeAvatar } from '../../src/components/SkjoldRing';
 import { useSidebarLayout } from '../../src/components/layout';
-import { Memories, MEMORIES_H } from '../../src/components/Memories';
+import { Memories, memoriesHeight } from '../../src/components/Memories';
 import { PhotoGrid } from '../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar } from '../../src/components/SelectionBar';
 import { Empty, ErrorView, IconButton, Loading, T } from '../../src/components/ui';
 import { zoomGrid } from '../../src/grid';
 import { useApiVersion, useIsWide } from '../../src/hooks';
+import { openSearch } from '../../src/search';
 import { select } from '../../src/store';
 import { colors } from '../../src/theme';
 import { useTimeline } from '../../src/timeline';
@@ -26,7 +28,7 @@ export default function Photos() {
   const wide = useIsWide();
   useApiVersion();
   const topPad = sidebar ? 6 : insets.top;
-  const topH = topPad + HEAD_H + MEMORIES_H;
+  const topH = topPad + HEAD_H + memoriesHeight(wide);
 
   const top = (
     <View>
@@ -39,10 +41,11 @@ export default function Photos() {
             <IconButton icon="zoomIn" label="Større bilder" onPress={() => zoomGrid('in')} />
           </>
         ) : null}
+        {!wide ? <IconButton icon="search" label="Søk" onPress={() => openSearch()} /> : null}
         <IconButton icon="select" label="Velg bilder" onPress={() => select.start()} />
         {!wide ? (
           <Pressable onPress={() => router.navigate('/innstillinger' as never)} style={s.avatar} accessibilityRole="button" accessibilityLabel="Innstillinger og konto">
-            <T size={13} weight="semibold" color={colors.bgDeep}>{(api.user?.name || api.user?.email || '?').slice(0, 1).toUpperCase()}</T>
+            <MeAvatar size={36} />
           </Pressable>
         ) : null}
       </View>
@@ -84,6 +87,6 @@ function BackupBadge() {
 
 const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 2 },
-  avatar: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', marginLeft: 6 },
+  avatar: { marginLeft: 6 },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 42, paddingHorizontal: 8 },
 });

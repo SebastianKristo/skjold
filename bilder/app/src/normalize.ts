@@ -133,7 +133,14 @@ export function album(r: Raw): Album {
 }
 
 export function albumDetail(r: Raw): AlbumDetail {
-  return { ...album(r), assets: assets(pick(r, 'assets') ?? []) };
+  const members = list(pick(r, 'members')).map((m: Raw) => ({
+    userId: String(pick(m, 'user_id', 'id') ?? ''),
+    name: str(pick(m, 'name')),
+    email: str(pick(m, 'email')),
+    avatarUrl: str(pick(m, 'avatar_url')),
+    role: String(pick(m, 'role') ?? 'viewer'),
+  }));
+  return { ...album(r), assets: assets(pick(r, 'assets') ?? []), members };
 }
 
 export function person(r: Raw): Person {
@@ -172,7 +179,7 @@ export function markers(r: Raw): Marker[] {
 
 export function memories(r: Raw): Memory[] {
   return list(r, 'memories')
-    .map((m: Raw) => ({ title: String(pick(m, 'title') ?? 'Minner'), subtitle: str(pick(m, 'subtitle')), assets: assets(pick(m, 'assets') ?? []) }))
+    .map((m: Raw) => ({ title: String(pick(m, 'title') ?? 'Minner'), yearsAgo: num(pick(m, 'years_ago')), subtitle: str(pick(m, 'subtitle')), assets: assets(pick(m, 'assets') ?? []) }))
     .filter((m) => m.assets.length > 0);
 }
 
@@ -255,5 +262,16 @@ export function cloudPair(r: Raw): CloudPair {
     expiresAt: str(pick(r, 'expires_at')),
     account: acc ? { email: str(pick(acc, 'email')) ?? undefined, name: str(pick(acc, 'name')) ?? undefined } : null,
     serverId: str(pick(r, 'server_id')),
+    auto: pick(r, 'auto') === true,
+    autoState: str(pick(r, 'auto_state')) ?? undefined,
+    message: str(pick(r, 'message')),
+    nextRetryAt: str(pick(r, 'next_retry_at')),
+    envKey: pick(r, 'env_key') === true,
+    keySaved: pick(r, 'key_saved') === true,
+    remoteUrl: str(pick(r, 'remote_url')),
+    remoteError: str(pick(r, 'remote_error')),
+    tunnel: str(pick(r, 'tunnel')) ?? undefined,
+    pairedAt: str(pick(r, 'paired_at')),
+    lastSyncAt: str(pick(r, 'last_sync_at')),
   };
 }

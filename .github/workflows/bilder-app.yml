@@ -1,5 +1,7 @@
 # Skjold Bilder-appen (bilder/app): Android-APK, usignert iOS-bygg og TestFlight.
-# Venter på overgangen: flyttes til .github/workflows/ i trinn 2 (se docs/MIGRERING.md).
+# Kjører ved push til main når bilder/app endres, og når du starter den selv (Actions → «Bilder – app» → Run workflow).
+# Bilder finnes bare i dette repoet, så arbeidsflyten er aktiv her allerede i trinn 1.
+# Bygg selv: bilder/app/scripts/xcode.sh (Mac) og bilder/app/scripts/android-studio.sh.
 #
 # - android:   expo prebuild + Gradle → SkjoldBilder.apk (artefakt, og utgivelsen «bilder-android-latest» på main).
 # - ios:       expo prebuild + xcodebuild uten signering → SkjoldBilder-usignert.ipa (artefakt). Alltid.
