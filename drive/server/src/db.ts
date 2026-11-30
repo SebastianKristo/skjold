@@ -240,6 +240,15 @@ const MIGRATIONS: string[] = [
      name TEXT NOT NULL,
      expires_at INTEGER NOT NULL
    );`,
+  // «Glemt passordet?»: engangsnøkler for nytt passord (bare sha256 lagres, 30 minutter, én gang). Se glemt.ts.
+  `CREATE TABLE password_resets (
+     token_hash TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     expires_at INTEGER NOT NULL,
+     used_at INTEGER,
+     created_at INTEGER NOT NULL
+   );
+   CREATE INDEX password_resets_user ON password_resets (user_id);`,
 ];
 
 function migrate(db: Db) {

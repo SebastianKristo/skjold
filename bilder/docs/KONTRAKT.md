@@ -367,3 +367,16 @@ Samme protokoll som Skjold Drive. Hele beskrivelsen står i `drive/docs/KONTRAKT
 - Appen: `src/godkjenn.tsx` (spør i forgrunnen, vinduet «Er det deg?» med Liquid Glass på iOS 26 og haptikk) og
   siden **Godkjenn innlogging** under Bibliotek og Innstillinger, med **Skriv inn kode**. Logikken som testes ligger i
   `src/godkjennLogikk.ts`.
+
+## Glemt passordet? (Skjold Post)
+
+Brukernes egne passord i Bilder (Skjold-kontoen har ikke passord). Koden ligger i `server/src/glemt.ts`; hele
+spesifikasjonen står i `docs/SKJOLD_POST.md` i repoet.
+
+- `GET /api/auth/glemt` → `{tilgjengelig}`; `POST /api/auth/glemt {bruker_eller_epost}` → alltid samme svar etter like lang tid.
+- `POST /api/auth/tilbakestill/sjekk {t}` → `{ok, epost, navn, har_passord, utloper}`; `POST /api/auth/tilbakestill {t, passord}`
+  logger ut alle øktene, nullstiller sperren og sender kvitteringen.
+- `POST /api/admin/users/:id/tilbakestill` (admin): «Send lenke for nytt passord».
+- Nøklene i `password_resets` (migrering 9): bare sha256, 30 minutter, én gang. Plassholder-e-post (`<sub>@skjold`) får ikke e-post.
+- Appen: «Glemt passordet?» under innloggingen (`src/components/GlemtPassord.tsx`), siden `app/tilbakestill.tsx`
+  (web: `/tilbakestill?t=…`, appen: `skjoldbilder://tilbakestill?t=…`) og valget i Brukere.

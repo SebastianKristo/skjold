@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { api } from '../../../../src/api';
 import { cloudMembers, createUser, immichTable, linkUser, userProgress, usersWithLinks, type CloudMember, type ImmichUserRow } from '../../../../src/adminImmich';
 import { choose } from '../../../../src/components/Dialog';
+import { harEkteEpost, sendLenkeTilBruker } from '../../../../src/glemt';
 import { UserProgressList } from '../../../../src/components/ImmichAdmin';
 import { Button, Card, ErrorView, Field, Header, Kicker, Loading, Page, Row, T } from '../../../../src/components/ui';
 import { count } from '../../../../src/format';
@@ -51,6 +52,7 @@ export default function Users() {
       { value: 'immich', label: u.links?.immich ? 'Bytt Immich-bruker' : 'Koble Immich-bruker', icon: 'import', subtitle: u.links?.immich ? `Nå: ${u.links.immich.name || u.links.immich.email}` : 'Importer bildene fra en bruker i Immich' },
       ...(u.links?.immich ? [{ value: 'unimmich', label: 'Fjern Immich-koblingen', icon: 'close' as const, subtitle: 'Bildene som er importert, blir værende' }] : []),
       ...(!u.links?.skjold ? [{ value: 'skjold', label: 'Koble Skjold Cloud-konto', icon: 'cloud' as const, subtitle: 'Brukeren logger inn med «Logg inn med Skjold»' }] : []),
+      ...(harEkteEpost(u.email) ? [{ value: 'tilbakestill', label: 'Send lenke for nytt passord', icon: 'mail' as const, subtitle: `E-post til ${u.email} (via Skjold Cloud)` }] : []),
     ]);
     try {
       if (what === 'role') {
@@ -67,6 +69,10 @@ export default function Users() {
         toast(r.immich_import === 'queued' ? 'Importen starter når den som går nå, er ferdig' : 'Importen er startet');
       } else if (what === 'unimmich') {
         await linkUser(u.id, { immichId: null });
+      } else if (what === 'tilbakestill') {
+        const r = await sendLenkeTilBruker(u.id);
+        toast(r.sent ? `Lenke for nytt passord er sendt til ${u.email}` : `E-posten ble ikke sendt (${r.reason ?? 'ukjent grunn'})`);
+        return;
       } else if (what === 'skjold') {
         const m = await pickMember(`Skjold Cloud-konto for ${u.name || u.email}`);
         if (!m) return;

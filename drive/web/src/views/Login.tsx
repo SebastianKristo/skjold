@@ -4,12 +4,14 @@ import { Wordmark } from '../components/ui';
 
 /** Førstegangsoppsett (første konto blir admin) eller innlogging. */
 /** `passkey`: serveren er koblet til Skjold Cloud, så den universelle Skjold-passkeyen kan brukes (ett trykk). */
-export function Login({ needsAdmin, skjold, passkey, onDone }: { needsAdmin: boolean; skjold: boolean; passkey?: boolean; onDone: () => void }) {
+/** `glemt`: serveren kan sende e-post (koblet til Skjold Cloud), så «Glemt passordet?» sender en lenke. Ellers vises den gamle teksten. */
+export function Login({ needsAdmin, skjold, passkey, glemt, onDone }: { needsAdmin: boolean; skjold: boolean; passkey?: boolean; glemt?: boolean; onDone: () => void }) {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [glemtÅpen, setGlemtÅpen] = useState(false);
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -67,8 +69,58 @@ export function Login({ needsAdmin, skjold, passkey, onDone }: { needsAdmin: boo
           {error && <p class="feilmelding">{error}</p>}
           <button class="knapp hoved bred" disabled={busy}>{busy ? 'Et øyeblikk …' : needsAdmin ? 'Lag kontoen' : 'Logg inn'}</button>
         </form>
+        {!needsAdmin && (glemt
+          ? (glemtÅpen
+            ? <GlemtSkjema start={username} onLukk={() => setGlemtÅpen(false)} />
+            : <p class="glemt"><button type="button" class="lenkeknapp" onClick={() => setGlemtÅpen(true)}>Glemt passordet?</button></p>)
+          : <p class="glemt dempet">Glemt passordet? Spør administratoren av serveren.</p>)}
       </div>
       <p class="mono fot">SKJOLD LAB · DRIVE</p>
     </main>
+  );
+}
+
+/** «Glemt passordet?»: brukernavn eller e-post. Svaret er det samme om kontoen finnes eller ikke. */
+function GlemtSkjema({ start, onLukk }: { start: string; onLukk: () => void }) {
+  const [hvem, setHvem] = useState(start);
+  const [busy, setBusy] = useState(false);
+  const [sendt, setSendt] = useState(false);
+  const [error, setError] = useState('');
+  const send = async (e: Event) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api.post('/api/auth/glemt', { bruker_eller_epost: hvem.trim() });
+      setSendt(true);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Fikk ikke kontakt med serveren');
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (sendt) {
+    return (
+      <div class="glemt-boks">
+        <b>Sjekk e-posten din</b>
+        <p class="dempet">Vi har sendt en e-post hvis kontoen finnes. Lenken virker i 30 minutter. Finner du den ikke, se i søppelposten eller spør administratoren av serveren.</p>
+        <button type="button" class="lenkeknapp" onClick={onLukk}>Tilbake til innlogging</button>
+      </div>
+    );
+  }
+  return (
+    <form class="glemt-boks" onSubmit={send}>
+      <b>Glemt passordet?</b>
+      <p class="dempet">Skriv brukernavnet eller e-postadressen. Vi sender en lenke for å lage nytt passord.</p>
+      <label class="felt">
+        <span>Brukernavn eller e-post</span>
+        <input autoFocus autoComplete="username" value={hvem} onInput={(e) => setHvem((e.target as HTMLInputElement).value)} required />
+      </label>
+      {error && <p class="feilmelding">{error}</p>}
+      <div class="glemt-knapper">
+        <button type="button" class="knapp" onClick={onLukk}>Avbryt</button>
+        <button class="knapp hoved" disabled={busy || !hvem.trim()}>{busy ? 'Sender …' : 'Send lenke'}</button>
+      </div>
+    </form>
   );
 }
