@@ -132,7 +132,8 @@ impl Motor {
         }
 
         // 2. Disken nå, og planen.
-        let lokalt = skann(&rot, &self.oppsett.utelatt)?;
+        // Bortvalgte mapper skannes også, så planen kan fjerne lokale kopier av dem.
+        let lokalt = skann(&rot, &[])?;
         let plan = planlegg(Inndata { grunnlag: &grunnlag, lokalt: &lokalt, endringer: &endringer, utelatt: &self.oppsett.utelatt, full });
         let mut igjen = plan.iter().filter(|h| h.er_overforing()).count();
         self.hendelser.status(&if igjen > 0 { Status::Synker { filer: igjen } } else { Status::Synkronisert });
