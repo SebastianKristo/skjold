@@ -843,8 +843,10 @@
 }
 .poster-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, var(--poster-w));
-  justify-content: start;
+  /* Full bredde (eierens ønske 30.11.2026): plakatstørrelsen er minstebredden, kortene strekker seg så raden fyller
+     hele bredden i stedet for å etterlate et tomrom til høyre */
+  grid-template-columns: repeat(auto-fill, minmax(var(--poster-w), 1fr));
+  justify-content: stretch;
   gap: 24px 16px;
   margin-top: 0;
 }
