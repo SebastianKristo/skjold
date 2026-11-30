@@ -148,6 +148,168 @@
   font-size: 14px;
 }
 
+/* ── nedlasting til biblioteket: tilstand på kort og detaljer */
+.free-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--label);
+}
+.free-state--running,
+.free-state--queued {
+  border-color: rgba(var(--accent-rgb), 0.55);
+  color: var(--accent-light);
+}
+.free-state--done {
+  border-color: rgba(50, 215, 75, 0.45);
+  color: #7fe08f;
+}
+.free-state--failed {
+  border-color: rgba(255, 69, 58, 0.5);
+  color: #ff8a80;
+}
+.free-state--card {
+  position: absolute;
+  left: 8px;
+  bottom: 10px;
+  z-index: 1;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 10.5px;
+  background: rgba(11, 11, 12, 0.82);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.free-stream-only {
+  height: 36px;
+  padding: 0 14px;
+}
+.free-part-of {
+  margin: 10px 0 0;
+  color: var(--label-2);
+  font-size: 13.5px;
+}
+.free-part-of a {
+  color: var(--accent-light);
+}
+
+/* ── episodelisten */
+.free-episodes {
+  margin-top: 28px;
+}
+.free-episodes__title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 600;
+}
+.free-episodes__title span {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--label-3);
+}
+.free-episodes__season h3 {
+  margin: 18px 0 8px;
+  font-size: 15px;
+  color: var(--label-2);
+}
+.free-episodes__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.free-ep {
+  display: grid;
+  grid-template-columns: 36px 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--fill);
+  border: 1px solid var(--separator);
+}
+.free-ep:hover {
+  background: var(--fill-hover);
+}
+.free-ep__play,
+.free-ep__dl {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--label);
+  cursor: pointer;
+}
+.free-ep__play:hover,
+.free-ep__dl:hover {
+  background: rgba(var(--accent-rgb), 0.25);
+  color: var(--accent-light);
+}
+.free-ep__num {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--label-3);
+}
+.free-ep__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.free-ep__text strong {
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.free-ep__text span {
+  color: var(--label-3);
+  font-size: 12.5px;
+}
+@media (max-width: 560px) {
+  .free-ep {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+  }
+  .free-ep__num {
+    display: none;
+  }
+}
+
+/* ── Innstillinger › Gratis filmer › Nedlastinger */
+.free-dl-bar {
+  display: block;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.free-dl-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+.free-dl-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
 /* ── spilleren */
 .free-player {
   position: fixed;

@@ -50,6 +50,14 @@ const STATUS_COL: Partial<Record<JobType, string>> = {
 };
 const ML_JOBS = new Set<JobType>(['faces', 'objects', 'clip']);
 
+/** Hvilke bilder og videoer en jobbtype gjelder (SQL med «a» som assets). Videodelen av levende bilder får ikke ML. */
+function typeFilterFor(type: JobType): string {
+  return type === 'video' || type === 'transcode' ? `AND a.type = 'video'`
+    : type === 'live' ? `AND a.type = 'image'`
+    : ML_JOBS.has(type) ? `AND NOT EXISTS (SELECT 1 FROM assets lp WHERE lp.live_photo_video_id = a.id)`
+    : '';
+}
+
 export interface JobRow {
   id: string;
   type: JobType;
@@ -193,6 +201,24 @@ export class JobQueue {
     return out;
   }
 
+  /**
+   * Hvor langt hver jobbtype er kommet: `done` av `total` bilder og videoer (ikke i papirkurven) som jobben gjelder.
+   * Bare jobbtypene som merkes per bilde (ikke personer og skanning). Brukes av Administrasjon.
+   */
+  async progress(): Promise<Record<string, { done: number; total: number }>> {
+    const types = Object.keys(STATUS_COL) as JobType[];
+    const cols = types.map((t, i) => {
+      const f = typeFilterFor(t).replace(/^AND /, '') || 'true';
+      return `count(*) FILTER (WHERE ${f})::int AS t${i}, count(*) FILTER (WHERE ${f} AND s.${STATUS_COL[t]} IS NOT NULL)::int AS d${i}`;
+    });
+    const [r] = await this.ctx.sql.query<Record<string, number>>(
+      `SELECT ${cols.join(', ')} FROM assets a LEFT JOIN asset_job_status s ON s.asset_id = a.id WHERE NOT a.is_trashed`,
+    );
+    const out: Record<string, { done: number; total: number }> = {};
+    types.forEach((t, i) => { out[t] = { done: Number(r?.[`d${i}`] ?? 0), total: Number(r?.[`t${i}`] ?? 0) }; });
+    return out;
+  }
+
   /** «Kjør manglende» eller «kjør alle» for en jobbtype. Gir antall jobber lagt i køen. */
   async runType(type: JobType, mode: 'missing' | 'all'): Promise<number> {
     const { sql } = this.ctx;
@@ -208,11 +234,7 @@ export class JobQueue {
     // Feilede jobber av denne typen slettes og legges i kø på nytt, både med «Mangler» og «Alle».
     const failed = await sql.query<{ asset_id: string | null }>(`DELETE FROM jobs WHERE type = $1 AND status = 'failed' RETURNING asset_id`, [type]);
     const col = STATUS_COL[type]!;
-    const typeFilter =
-      type === 'video' || type === 'transcode' ? `AND a.type = 'video'`
-      : type === 'live' ? `AND a.type = 'image'`
-      : ML_JOBS.has(type) ? `AND NOT EXISTS (SELECT 1 FROM assets lp WHERE lp.live_photo_video_id = a.id)`
-      : '';
+    const typeFilter = typeFilterFor(type);
     // Offline-assets tas med: jobben ser etter filen igjen (og merker den offline på nytt hvis den fortsatt er borte).
     const rows = await sql.query<{ id: string }>(
       `SELECT a.id FROM assets a LEFT JOIN asset_job_status s ON s.asset_id = a.id

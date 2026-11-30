@@ -9,15 +9,18 @@ import type { FastifyInstance } from 'fastify';
 import type { AuthUser } from '../auth.js';
 import { getSettings, onSettingsChange, type Settings } from '../settings.js';
 import { badRequest, HttpError } from '../util/misc.js';
-import { archiveDetail, archiveList, archiveSearch } from './archive.js';
+import { archiveClassics, archiveCuratedSeries, archiveDetail, archiveList, archivePopular, archiveSearch } from './archive.js';
 import { blenderDetail, blenderList, blenderSearch } from './blender.js';
 import { clearFreeCache, pruneFreeCache } from './cache.js';
 import { commonsDetail, commonsList, commonsSearch } from './commons.js';
+import { decorateDetail, decorateItems, listFreeDownloads, resumeFreeDownloads } from './download.js';
 import { errorText } from './http.js';
+import { norm } from './text.js';
 import { FREE_SOURCES, SOURCE_LABEL, type FreeDetail, type FreeItem, type FreeRow, type FreeSource, type SourceError } from './types.js';
 import { youtubeDetail, youtubeList, youtubeSearch } from './youtube.js';
 
 export type { FreeDetail, FreeItem, FreeRow, FreeSource } from './types.js';
+export { listFreeDownloads };
 
 /** Radene fra Internet Archive: tittel og samling. */
 export const ARCHIVE_ROWS: { id: string; title: string; collection: string }[] = [
@@ -50,8 +53,55 @@ export function requireFreeFilms(user: AuthUser | null | undefined) {
 const sourcesOn = (): Set<FreeSource> => new Set((getSettings().freeFilmsSources ?? FREE_SOURCES).filter((x) => FREE_SOURCES.includes(x)));
 const apiKey = () => getSettings().youtubeApiKey || '';
 
+/** Kan byttes ut i testene: titler (normalisert «tittel|år») som allerede finnes i biblioteket. */
+export const freeLibraryDeps = {
+  async titles(userId: string): Promise<Set<string>> {
+    const { engineActive } = await import('../engine/state.js');
+    const out = new Set<string>();
+    const add = (title: unknown, year: unknown) => {
+      if (typeof title === 'string' && title) out.add(`${norm(title)}|${Number(year) || ''}`);
+    };
+    if (!engineActive()) {
+      const { all } = await import('../db.js');
+      for (const r of all<{ title: string; year: number | null }>("SELECT title, year FROM items WHERE type IN ('movie', 'show')")) add(r.title, r.year);
+      return out;
+    }
+    const { queryItems } = await import('../engine/jellyfin/items.js');
+    const r = await queryItems(userId, { includeItemTypes: 'Movie,Series', fields: 'ProductionYear', enableImageTypes: '', limit: 50000 } as any);
+    for (const d of r.Items ?? []) add((d as any).Name, (d as any).ProductionYear);
+    return out;
+  },
+};
+
+let titleCache: { at: number; userId: string; v: Promise<Set<string>> } | null = null;
+function libraryTitles(userId: string): Promise<Set<string>> {
+  if (titleCache && titleCache.userId === userId && Date.now() - titleCache.at < 120_000) return titleCache.v;
+  const v = freeLibraryDeps.titles(userId).catch(() => new Set<string>());
+  titleCache = { at: Date.now(), userId, v };
+  return v;
+}
+
+/** Finnes en film med samme tittel og år allerede i biblioteket? (Uten år: bare tittelen.) */
+export function inLibrary(it: Pick<FreeItem, 'title' | 'year'>, titles: Set<string>): boolean {
+  const t = norm(it.title.replace(/\((1[89]\d\d|20\d\d)\)/g, ' '));
+  return titles.has(`${t}|${it.year ?? ''}`) || (it.year != null && (titles.has(`${t}|${it.year - 1}`) || titles.has(`${t}|${it.year + 1}`)));
+}
+
+/** «Ikke i biblioteket ennå»: forslagene uten det som er lastet ned eller finnes i biblioteket fra før. */
+export function notInLibrary(items: FreeItem[], titles: Set<string>, max = 30): FreeItem[] {
+  const seen = new Set<string>();
+  return items
+    .filter((it) => {
+      if (seen.has(it.id)) return false;
+      seen.add(it.id);
+      if (it.download && (it.download.status === 'done' || it.download.status === 'running' || it.download.status === 'queued')) return false;
+      return !inLibrary(it, titles);
+    })
+    .slice(0, max);
+}
+
 /** Alle radene. En kilde som feiler gir en melding i `errors`; resten vises likevel. */
-export async function freeRows(): Promise<{ rows: FreeRow[]; errors: SourceError[] }> {
+export async function freeRows(user?: Pick<AuthUser, 'id' | 'isAdmin'> | null): Promise<{ rows: FreeRow[]; errors: SourceError[] }> {
   pruneSometimes();
   const on = sourcesOn();
   const errors: SourceError[] = [];
@@ -60,7 +110,20 @@ export async function freeRows(): Promise<{ rows: FreeRow[]; errors: SourceError
     if (!errors.some((x) => x.source === source && x.message === message)) errors.push({ source, message });
   };
   const tasks: Promise<FreeRow | null>[] = [];
+  let suggest: Promise<[FreeItem[], FreeItem[]]> | null = null;
   if (on.has('archive')) {
+    // Forslagene øverst: populære og kjente klassikere, rangert etter nedlastinger og vurderinger
+    const popular = archivePopular().catch((e) => (fail('archive', e), [] as FreeItem[]));
+    const classics = archiveClassics().catch((e) => (fail('archive', e), [] as FreeItem[]));
+    suggest = Promise.all([popular, classics]);
+    tasks.push(popular.then((items) => ({ id: 'populaert', title: user?.isAdmin ? 'Populært å laste ned' : 'Populært', source: 'archive' as const, layout: 'poster' as const, items })));
+    tasks.push(classics.then((items) => ({ id: 'kjente-klassikere', title: 'Kjente klassikere', source: 'archive' as const, layout: 'poster' as const, items })));
+    tasks.push(
+      archiveCuratedSeries().then(
+        (items) => ({ id: 'serier', title: 'Serier og tegnefilmer', source: 'archive' as const, layout: 'poster' as const, items }),
+        (e) => (fail('archive', e), null),
+      ),
+    );
     for (const r of ARCHIVE_ROWS) {
       tasks.push(
         archiveList(r.collection).then(
@@ -92,7 +155,14 @@ export async function freeRows(): Promise<{ rows: FreeRow[]; errors: SourceError
       })),
     );
   }
-  const rows = (await Promise.all(tasks)).filter((r): r is FreeRow => !!r && r.items.length > 0);
+  const rows = (await Promise.all(tasks)).filter((r): r is FreeRow => !!r && r.items.length > 0).map((r) => ({ ...r, items: decorateItems(r.items) }));
+  // «Ikke i biblioteket ennå» – bare for administratorer (bare de kan laste ned)
+  if (suggest && user?.isAdmin) {
+    const [popular, classics] = await suggest;
+    const titles = await libraryTitles(user.id);
+    const items = notInLibrary(decorateItems([...classics, ...popular]), titles);
+    if (items.length) rows.splice(Math.min(2, rows.length), 0, { id: 'ikke-i-biblioteket', title: 'Ikke i biblioteket ennå', source: 'archive', layout: 'poster', items });
+  }
   return { rows, errors };
 }
 
@@ -117,10 +187,18 @@ export async function freeSearch(q: string): Promise<{ query: string; sections: 
     run('blender', () => blenderSearch(query)),
     run('commons', () => commonsSearch(query)),
   ]);
-  return { query, sections: sections.filter((s) => s.items.length), errors };
+  return { query, sections: sections.filter((s) => s.items.length).map((s) => ({ ...s, items: decorateItems(s.items) })), errors };
 }
 
+/** Detaljene med nedlastingstilstand og om filmen kan lastes ned (aldri YouTube). */
 export async function freeDetail(source: string, id: string): Promise<FreeDetail> {
+  const d = await freeDetailRaw(source, id);
+  const downloadable = d.source !== 'youtube' && (d.play?.kind === 'file' || (d.kind === 'series' && !!d.episodes?.length));
+  return decorateDetail({ ...d, kind: d.kind ?? 'film', downloadable });
+}
+
+/** Detaljene rett fra kilden (lisensregelen gjelder). Brukes også av nedlastingen. */
+export async function freeDetailRaw(source: string, id: string): Promise<FreeDetail> {
   if (!FREE_SOURCES.includes(source as FreeSource)) throw new HttpError(404, 'Ukjent kilde');
   if (!sourcesOn().has(source as FreeSource)) throw new HttpError(404, `${SOURCE_LABEL[source as FreeSource]} er slått av`);
   switch (source as FreeSource) {
@@ -187,6 +265,17 @@ export function validateFreePatch(patch: Record<string, unknown>) {
     out.youtubeApiKey = k;
   }
   delete out.youtubeHasKey;
+  for (const k of ['freeMoviesFolder', 'freeShowsFolder'] as const) {
+    if (patch[k] === undefined) continue;
+    if (typeof patch[k] !== 'string' || (patch[k] as string).length > 1000) throw badRequest('Ugyldig mappe');
+    out[k] = (patch[k] as string).trim();
+  }
+  if (patch.freeDownloadConcurrency !== undefined && patch.freeDownloadConcurrency !== 1 && patch.freeDownloadConcurrency !== 2) throw badRequest('Samtidige nedlastinger må være 1 eller 2');
+  if (patch.freeDownloadMaxGb !== undefined) {
+    const n = Number(patch.freeDownloadMaxGb);
+    if (!Number.isFinite(n) || n < 1 || n > 500) throw badRequest('Største fil må være mellom 1 og 500 GB');
+    out.freeDownloadMaxGb = Math.round(n);
+  }
   return out;
 }
 
@@ -197,6 +286,8 @@ async function freeHooksPlugin(app: FastifyInstance) {
       req.body = validateFreePatch(req.body as Record<string, unknown>);
     }
   });
+  // Nedlastinger som var i kø eller i gang da serveren stoppet, fortsetter
+  resumeFreeDownloads();
   onSettingsChange((changed) => {
     if (changed.includes('youtubeApiKey') || changed.includes('freeFilmsSources')) {
       try {

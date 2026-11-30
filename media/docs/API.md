@@ -1116,8 +1116,8 @@ with one XMLTV listing provider bound to it. Tables: `livetv_sources`, `livetv_c
 
 Lovlig gratis innhold: spillefilmer i offentlig eiendom fra Internet Archive, hele filmer som rettighetshaverne selv legger
 ut på YouTube, Blender Studio sine åpne filmer og kortfilmer/dokumentarer med fri lisens fra Wikimedia Commons. Skjold
-strømmer rett fra kilden og lagrer ingen filmer. Kode: `server/src/free/`, ruter `server/src/routes/free.ts`, web
-`web/src/pages/FreeFilmsPages.tsx` og Innstillinger › Gratis filmer.
+strømmer rett fra kilden; administratorer kan laste ned til biblioteket (aldri fra YouTube). Kode: `server/src/free/`, ruter
+`server/src/routes/free.ts`, web `web/src/pages/FreeFilmsPages.tsx` og Innstillinger › Gratis filmer.
 
 Av som standard. Innstillinger (`GET/PATCH /api/settings`, admin):
 
@@ -1127,6 +1127,10 @@ Av som standard. Innstillinger (`GET/PATCH /api/settings`, admin):
 | `freeFilmsVisibility` | `admins` \| `all` (`admins`) | hvem som ser modulen; barneprofiler (`isKid`) ser den aldri (`403`) |
 | `freeFilmsSources` | `("archive"\|"youtube"\|"blender"\|"commons")[]` (alle) | kildene som brukes; ukjente gir `400` |
 | `youtubeApiKey` | string (`SKJOLD_YOUTUBE_API_KEY`, tom) | valgfri YouTube Data API-nøkkel; skrives bare – GET gir `youtubeHasKey` |
+| `freeMoviesFolder` | string (tom) | bibliotekmappen nedlastede filmer legges i (motorens sti, `enginePath` fra `/api/admin/free/folders`); tom = den første Skjold kan skrive til |
+| `freeShowsFolder` | string (tom) | det samme for serier |
+| `freeDownloadConcurrency` | `1` \| `2` (1) | samtidige nedlastinger; annet gir `400` |
+| `freeDownloadMaxGb` | number (20) | største fil som lastes ned, 1–500 GB (rundes av) |
 
 `GET /api/system/info` har `freeFilms: { enabled: false }` eller `{ enabled: true, visibility: "admins" | "all" }`. Klientene viser
 «Gratis filmer» (web: under «Mer») bare når `enabled` er true, brukeren ikke er en barneprofil, og `visibility` er `all` eller
@@ -1142,25 +1146,66 @@ FreeItem = {
   title, year: number | null, overview: string | null, runtime: number | null /* sekunder */,
   posterUrl: string | null,            // 2:3 / kvadratisk (Archive), absolutt https-adresse hos kilden
   thumbUrl: string | null,             // 16:9 (YouTube, Commons, Blender)
-  licence: FreeLicence, attribution: string | null, sourceUrl: string, sourceLabel: string
+  licence: FreeLicence, attribution: string | null, sourceUrl: string, sourceLabel: string,
+  kind: "film" | "series",             // serie: sourceId «serie:<nøkkel>» (flere poster) eller en Archive-id med mange episodefiler
+  download: FreeDownloadState | null   // nedlasting til biblioteket (alle brukere ser tilstanden)
 }
+FreeDownloadState = { status: "queued" | "running" | "done" | "failed" | "cancelled", progress: number /* 0–1 */,
+                      done?: number, total?: number /* serier: episoder ferdig / totalt */ }
 FreePlay = { kind: "file", url, mime: string | null, width: number | null, height: number | null, sizeBytes: number | null }
          | { kind: "youtube", videoId, embedUrl /* youtube-nocookie.com */, watchUrl }
-FreeDetail = FreeItem & { play: FreePlay | null, tags: string[] }
+FreeEpisode = {
+  id: string,                          // «<Archive-id>» (én post = én episode) eller «<Archive-id>/<filnavn>»
+  season: number, episode: number, title: string, year: number | null, runtime: number | null,
+  itemId: string,                      // Archive-posten
+  file: string | null,                 // null: spill/åpne via GET /api/free/items/archive/<itemId>
+  play: FreePlay | null,               // satt når file er satt
+  thumbUrl: string | null, licence: FreeLicence, sourceUrl: string, download: FreeDownloadState | null
+}
+FreeDetail = FreeItem & {
+  play: FreePlay | null,               // null for serier
+  tags: string[],
+  episodes?: FreeEpisode[],            // bare serier
+  seriesId?: string,                   // filmen er en episode av denne serien («archive:serie:<nøkkel>»)
+  downloadable: boolean                // false for YouTube («Kan bare strømmes») og uten fil
+}
 FreeRow = { id, title, source, layout: "poster" | "thumb", items: FreeItem[] }
+FreeDownload = {
+  id, itemId /* film: FreeItem.id; episode: «<serie-id>#<episode-id>» */, seriesId: string | null, kind: "film" | "episode",
+  title, status: FreeDownloadState["status"], progress: number, bytesDone: number, bytesTotal: number | null,
+  speed: number | null /* byte/s */, error: string | null,
+  folder: string /* bibliotekmappen, motorens sti */, path: string /* «Tittel (År)/Tittel (År).mp4» */,
+  createdAt, finishedAt: string | null, missing: boolean /* ferdig, men filen er borte */
+}
+FreeFolder = { path: string | null /* Skjolds sti; null = Skjold ser ikke mappen */, enginePath: string, library: string,
+               libraryId: string | null, type: "movies" | "shows", writable: boolean, error: string | null, freeBytes: number | null }
 ```
 
 | Method | Path | Auth | Response |
 |---|---|---|---|
-| GET | `/api/free/rows` | bruker med tilgang | `{ rows: FreeRow[], errors: { source, message }[] }` – rader: `klassikere`, `film-noir`, `skrekk`, `stumfilm`, `komedie` (Archive, `poster`), `youtube` «Fra YouTube» (`thumb`), `kortfilmer` «Kortfilmer og dokumentarer» (Blender + Commons, `thumb`). Tomme rader utelates; en kilde som feiler gir en norsk melding i `errors` |
+| GET | `/api/free/rows` | bruker med tilgang | `{ rows: FreeRow[], errors: { source, message }[] }` – rader (Archive, `poster`): `populaert` «Populært å laste ned» (vanlige brukere: «Populært»), `kjente-klassikere` «Kjente klassikere», `ikke-i-biblioteket` «Ikke i biblioteket ennå» (bare admin), `serier` «Serier og tegnefilmer», `klassikere`, `film-noir`, `skrekk`, `stumfilm`, `komedie`; så `youtube` «Fra YouTube» (`thumb`) og `kortfilmer` «Kortfilmer og dokumentarer» (Blender + Commons, `thumb`). Tomme rader utelates; en kilde som feiler gir en norsk melding i `errors`. `Cache-Control: private, no-cache` (tilstanden for nedlastingene endrer seg) |
 | GET | `/api/free/search?q=` | bruker med tilgang | `{ query, sections: { source, title, items: FreeItem[] }[], errors }`; `q` minst 2 tegn (ellers `400`) |
-| GET | `/api/free/items/:source/:id` | bruker med tilgang | `FreeDetail`; `404` når filmen ikke består lisensregelen, YouTube-videoen ikke er fra en godkjent kanal, eller kilden er slått av |
+| GET | `/api/free/items/:source/:id` | bruker med tilgang | `FreeDetail`; `404` når filmen ikke består lisensregelen, YouTube-videoen ikke er fra en godkjent kanal, eller kilden er slått av. Serier: `/api/free/items/archive/serie%3A<nøkkel>` |
 | POST | `/api/admin/free/test` | admin | tømmer bufferen og henter litt fra hver kilde → `{ sources: { source, label, ok, ms, count, error }[] }` |
 | POST | `/api/admin/free/clear-cache` | admin | `{ ok: true }` |
+| GET | `/api/admin/free/folders` | admin | `{ movies: FreeFolder[], shows: FreeFolder[] }` – bibliotekmappene (Jellyfin: VirtualFolders med `movies`/`tvshows`; innebygd: `libraries`) og om Skjold kan skrive dit |
+| GET | `/api/admin/free/downloads` | admin | `{ downloads: FreeDownload[] }`, nyeste først |
+| POST | `/api/admin/free/downloads` | admin | body `{ source, id, episodes?: string[] }` → `{ downloads: FreeDownload[] }`. Film: én; serie: alle episodene, eller bare `episodes` (`FreeEpisode.id`). En enkelt Archive-post som er en episode lastes ned som episode av serien. Allerede i kø eller ferdig (og filen finnes): samme nedlasting igjen. `400` «Kan bare strømmes» for YouTube, `400` uten fil eller for stor fil, `409` uten bibliotek eller uten skrivetilgang (norsk forklaring) |
+| POST | `/api/admin/free/downloads/:id/cancel` | admin | `FreeDownload` (`cancelled`); `.part`-filen slettes |
+| POST | `/api/admin/free/downloads/:id/retry` | admin | `FreeDownload` (`queued`); fortsetter der den slapp (Range) |
+| DELETE | `/api/admin/free/downloads/:id` | admin | `{ ok: true }` – fjerner fra listen (avbryter først), filen i biblioteket blir liggende |
 
 Avspilling: `kind: "file"` spilles direkte fra kilden i en `<video>` (archive.org, upload.wikimedia.org og download.blender.org
 støtter Range; CORS trengs ikke). `kind: "youtube"` spilles i YouTube sin innebygde spiller (`embedUrl`); last aldri ned fra YouTube.
-Ingen fremdrift eller «sett»-status lagres for Gratis filmer.
+Ingen fremdrift eller «sett»-status lagres for Gratis filmer. En episode med `file` spilles i web fra
+`/gratis/:source/:id/spill?ep=<episode-id>`; uten `file` fra posten sin egen side.
+
+Nedlasting (docs/GRATIS-FILMER.md «Last ned til biblioteket»): bare filer fra `archive.org`, `upload.wikimedia.org` og
+`download.blender.org`. Navn: `Tittel (År)/Tittel (År).ext` og `Serie/Season 01/Serie - S01E01 - Episodenavn.ext`, med
+`<filnavn>.nfo` (lisens og kilde i `<plot>`), `kilde.txt` (og `tvshow.nfo` for serier). Midlertidig fil i
+`<bibliotek>/.skjold-nedlasting/`, flyttes på plass med `rename`. Køen `free-download` (tasks.ts), tabellen `free_downloads`;
+det som var i kø eller i gang, startes igjen ved oppstart. Ferdig → delvis skanning av den nye mappen
+(`jellyfinScanChanges`) eller skanning av biblioteket (innebygd motor).
 
 Buffer: svarene fra kildene ligger i minnet og i tabellen `free_cache` (rader 6 t, detaljer 24 t, søk og RSS 1 t, kanal-id-er 7 døgn).
 Feiler en kilde, brukes et utløpt svar hvis det finnes. Tidsavbrudd 12 s per kall.

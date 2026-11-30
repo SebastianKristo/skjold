@@ -1,84 +1,235 @@
-import { Platform, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Linking, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { api } from '../../../src/api';
-import { confirm } from '../../../src/components/Dialog';
-import { Card, Header, Kicker, Page, Row, T, Toggle } from '../../../src/components/ui';
-import { setLiveAuto, useLiveAuto } from '../../../src/live';
+import { byteTekst, diskTekst, lagringTekst } from '../../../src/adminLogikk';
+import { listFolders } from '../../../src/avlukket';
+import { useBackupStatus } from '../../../src/backup/engine';
+import { statusTekst } from '../../../src/backup/nett';
+import { confirm, prompt } from '../../../src/components/Dialog';
+import { Gruppe, Maaler, Pille, Verdi } from '../../../src/components/admin/deler';
+import { useBottomInset, useSidebarLayout } from '../../../src/components/layout';
+import { MeAvatar } from '../../../src/components/SkjoldRing';
+import { Button, Header, Row, T, Toggle } from '../../../src/components/ui';
+import { ago } from '../../../src/format';
 import { MAX_LEVEL, setGridLevel, useGridLevel } from '../../../src/grid';
 import { useApiVersion, useQuery } from '../../../src/hooks';
-import { colors } from '../../../src/theme';
-import { Button } from '../../../src/components/ui';
-import { MeAvatar } from '../../../src/components/SkjoldRing';
+import { setLiveAuto, useLiveAuto } from '../../../src/live';
+import { forgetSearches, useRecentSearches } from '../../../src/recentSearches';
 import { linkSkjoldAccount } from '../../../src/skjoldLogin';
 import { toast } from '../../../src/store';
+import { colors } from '../../../src/theme';
 
-/** Innstillinger: kontoen, serveren, rutenettet, levende bilder, backup og om appen. */
+const NIVAER = ['Størst', 'Store', 'Middels', 'Små', 'Mindre', 'Minst'];
+const ENHET: Record<string, string> = { ios: 'iPhone eller iPad', android: 'Android', web: 'Nettleseren', macos: 'Mac', windows: 'Windows' };
+
+type Meg = { has_password?: boolean; used_bytes?: number; quota_bytes?: number | null };
+type Lagring = { used_bytes: number; quota_bytes: number | null; disk_total_bytes?: number; disk_free_bytes?: number };
+
+/**
+ * Innstillinger for brukeren selv, gruppert som i iOS: Konto, Backup, Visning, Personvern, Varsler, Lagring, Enheter og
+ * økter, og Om. På Apple med Liquid Glass (iOS 26), ellers kort. På brede skjermer i to kolonner.
+ */
 export default function Settings() {
   useApiVersion();
+  const bottom = useBottomInset();
+  const sidebar = useSidebarLayout();
+  const { width } = useWindowDimensions();
+  const to = (sidebar ? width - 300 : width) >= 940;
   const level = useGridLevel();
   const liveAuto = useLiveAuto();
+  const backup = useBackupStatus();
+  const sok = useRecentSearches();
   const health = useQuery(() => api.health(api.serverUrl), []);
   const skjoldCfg = useQuery(() => api.skjoldConfig(api.serverUrl), []);
+  const meg = useQuery(() => api.req<Meg>('/api/me'), []);
+  const lagring = useQuery(() => api.req<Lagring>('/api/me/storage'), []);
+  const mapper = useQuery(() => listFolders().catch(() => []), []);
+  const personer = useQuery(() => api.people().catch(() => []), []);
+  const [varsler, setVarsler] = useState<'på' | 'av' | 'spør' | null>(null);
   const u = api.user;
+  const web = Platform.OS === 'web';
+
+  useEffect(() => {
+    if (web) return;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const Notifications = require('expo-notifications') as typeof import('expo-notifications');
+      void Notifications.getPermissionsAsync().then((p) => setVarsler(p.granted ? 'på' : p.canAskAgain ? 'spør' : 'av')).catch(() => undefined);
+    } catch { /* ikke tilgjengelig */ }
+  }, [web]);
+
   const linkSkjold = async () => {
     try {
       if ((await linkSkjoldAccount()) === 'ok' && api.user?.skjold) toast('Skjold-kontoen er koblet til.');
-    } catch (e) {
-      toast((e as Error).message);
-    }
+    } catch (e) { toast((e as Error).message); }
+  };
+  const endreNavn = async () => {
+    const navn = await prompt('Navn', { initial: u?.name ?? '', placeholder: 'Navnet ditt', text: 'Navnet vises for dem du deler album med.' });
+    if (navn === null || !navn.trim()) return;
+    try { await api.req('/api/me', { method: 'PATCH', body: { name: navn.trim() } }); await api.refreshMe(); toast('Navnet er lagret'); } catch (e) { toast((e as Error).message); }
+  };
+  const byttPassord = async () => {
+    const har = meg.data?.has_password !== false;
+    const naa = har ? await prompt('Nåværende passord', { secure: true, ok: 'Neste' }) : '';
+    if (naa === null) return;
+    const nytt = await prompt(har ? 'Nytt passord' : 'Lag et passord', { secure: true, text: 'Minst 8 tegn.', placeholder: 'Passord' });
+    if (!nytt) return;
+    try {
+      await api.req('/api/me', { method: 'PATCH', body: { password: nytt, ...(har ? { current_password: naa } : {}) } });
+      toast('Passordet er lagret');
+      meg.reload();
+    } catch (e) { toast((e as Error).message); }
+  };
+  const ber = async () => {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const Notifications = require('expo-notifications') as typeof import('expo-notifications');
+      const p = await Notifications.requestPermissionsAsync();
+      setVarsler(p.granted ? 'på' : p.canAskAgain ? 'spør' : 'av');
+    } catch { void Linking.openSettings(); }
   };
   const logout = async () => {
     if (await confirm('Logge ut?', 'Backup fra denne enheten stopper til du logger inn igjen.', { ok: 'Logg ut', danger: true })) await api.logout();
   };
+
+  const lag = lagring.data;
+  const brukt = lag ? lagringTekst(lag.used_bytes, lag.quota_bytes) : null;
+  const disk = lag ? diskTekst(lag.disk_total_bytes, lag.disk_free_bytes) : null;
+  const skjulte = (personer.data ?? []).filter((p) => p.isHidden).length;
+  const appVersjon = Constants.expoConfig?.version ?? '0.1.0';
+
+  // ---------- gruppene ----------
+  const profil = (
+    <Gruppe key="profil">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16 }}>
+        <MeAvatar size={64} background={colors.card} />
+        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+          <T size={19} weight="semibold" numberOfLines={1}>{u?.name || u?.email || 'Ukjent'}</T>
+          <T size={13} color={colors.dim} numberOfLines={1}>{u?.email}</T>
+          <View style={{ flexDirection: 'row', gap: 6, marginTop: 2 }}>
+            {u?.role === 'admin' ? <Pille tekst="ADMIN" tone="aktiv" mono /> : null}
+            {u?.skjold ? <Pille tekst="SKJOLD" tone="gull" prikk mono /> : null}
+          </View>
+        </View>
+      </View>
+    </Gruppe>
+  );
+
+  const konto = (
+    <Gruppe key="konto" tittel="Konto">
+      <Row icon="person" title="Navn" right={<Verdi>{u?.name || '–'}</Verdi>} onPress={endreNavn} />
+      <Row icon="link" title="Skjold-konto"
+        subtitle={u?.skjold ? 'Samme navn og profilbilde som i de andre Skjold-tjenestene' : skjoldCfg.data?.enabled ? 'Logg inn med Skjold neste gang' : 'Serveren er ikke koblet til Skjold Cloud'}
+        right={u?.skjold ? <Verdi tone="ok">Koblet</Verdi> : skjoldCfg.data?.enabled ? undefined : <Verdi>Ikke tilgjengelig</Verdi>}
+        onPress={!u?.skjold && skjoldCfg.data?.enabled ? linkSkjold : undefined} />
+      {skjoldCfg.data?.passkey ? (
+        <Row icon="lock" title="Passkey"
+          subtitle={u?.skjold ? 'Skjold-passkeyen din. Den styres i Skjold Cloud.' : 'Koble Skjold-kontoen for å logge inn med passkey'}
+          right={<Verdi tone={u?.skjold ? 'ok' : undefined}>{u?.skjold ? 'Klar' : 'Av'}</Verdi>}
+          onPress={u?.skjold && skjoldCfg.data?.issuer ? () => void Linking.openURL(skjoldCfg.data!.issuer!) : undefined} />
+      ) : null}
+      <Row icon="lock" title={meg.data?.has_password === false ? 'Lag passord' : 'Bytt passord'}
+        subtitle={meg.data?.has_password === false ? 'Du logger inn med Skjold. Et passord er valgfritt.' : undefined} onPress={byttPassord} last />
+    </Gruppe>
+  );
+
+  const backupGruppe = (
+    <Gruppe key="backup" tittel="Backup" fot={web ? undefined : backup.lastRun ? `Sist kjørt ${ago(backup.lastRun)}.` : undefined}>
+      <Row icon="backup" title={web ? 'Last opp' : 'Backup'} subtitle={web ? 'Last opp bilder og videoer fra datamaskinen' : statusTekst(backup)}
+        right={web ? undefined : <Verdi tone={backup.enabled && backup.state !== 'error' ? 'ok' : backup.state === 'error' ? 'feil' : undefined}>{backup.enabled ? 'På' : 'Av'}</Verdi>}
+        onPress={() => router.navigate('/backup' as never)} last />
+    </Gruppe>
+  );
+
+  const visning = (
+    <Gruppe key="visning" tittel="Visning" fot="Du kan også knipe med to fingre i tidslinjen (eller Ctrl + rullehjul).">
+      <Row icon="eye" title="Tema" subtitle="Alltid mørkt, så bildene står best fram" right={<Verdi>Mørkt</Verdi>} />
+      <View style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 10, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <T size={15} weight="medium" style={{ flex: 1 }}>Rutenett i tidslinjen</T>
+          <Verdi>{NIVAER[level]}</Verdi>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+          {Array.from({ length: MAX_LEVEL + 1 }, (_, i) => (
+            <Button key={i} title={NIVAER[i]} small variant={i === level ? 'primary' : 'secondary'} onPress={() => setGridLevel(i)} style={{ height: 32, paddingHorizontal: 12 }} />
+          ))}
+        </View>
+      </View>
+      <Row icon="live" title="Spill av levende bilder" subtitle="Bevegelsen spilles kort når du åpner bildet"
+        right={<Toggle label="Spill av levende bilder automatisk" value={liveAuto} onChange={setLiveAuto} />} last />
+    </Gruppe>
+  );
+
+  const personvern = (
+    <Gruppe key="personvern" tittel="Personvern">
+      <Row icon="vault" title="Avlukkede mapper" subtitle="Bilder som bare vises inne i mappa" right={<Verdi>{mapper.data ? String(mapper.data.length) : ''}</Verdi>} onPress={() => router.navigate('/mapper' as never)} />
+      <Row icon="eyeOff" title="Skjulte personer" subtitle="Vises ikke i Personer eller søk" right={<Verdi>{personer.data ? String(skjulte) : ''}</Verdi>} onPress={() => router.navigate('/personer?skjulte=1' as never)} />
+      <Row icon="search" title="Glem siste søk" subtitle={sok.length ? `${sok.length} søk huskes på denne enheten` : 'Ingen søk huskes nå'}
+        onPress={sok.length ? () => { forgetSearches(); toast('Siste søk er glemt'); } : undefined} right={<View />} last />
+    </Gruppe>
+  );
+
+  const varselGruppe = (
+    <Gruppe key="varsler" tittel="Varsler" fot={web ? 'Varsler finnes i appen for iPhone, iPad og Android.' : 'Du får et varsel når backup i bakgrunnen har tatt vare på nye bilder.'}>
+      <Row icon="bell" title="Varsler fra backup"
+        subtitle={web ? undefined : varsler === 'av' ? 'Slått av i innstillingene til telefonen' : varsler === 'spør' ? 'Trykk for å slå på' : undefined}
+        right={web ? <Verdi>Bare i appen</Verdi> : <Verdi tone={varsler === 'på' ? 'ok' : undefined}>{varsler === 'på' ? 'På' : varsler ? 'Av' : ''}</Verdi>}
+        onPress={web ? undefined : varsler === 'spør' ? ber : () => void Linking.openSettings()} last />
+    </Gruppe>
+  );
+
+  const lagringGruppe = (
+    <Gruppe key="lagring" tittel="Lagring" fot={lag?.quota_bytes ? 'Grensen settes av administratoren eller i Skjold Cloud.' : undefined}>
+      <View style={{ padding: 16, gap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+          <T size={22} weight="semibold" style={{ letterSpacing: -0.4 }}>{lag ? byteTekst(lag.used_bytes) : '–'}</T>
+          <T size={13} color={colors.dim} style={{ flex: 1 }}>{lag?.quota_bytes ? `av ${byteTekst(lag.quota_bytes)}` : 'brukt av deg'}</T>
+        </View>
+        {brukt?.andel != null ? <Maaler andel={brukt.andel} tone={brukt.full ? 'feil' : undefined} /> : disk ? <Maaler andel={disk.andel} tone={disk.lite ? 'feil' : undefined} /> : null}
+        <T size={12.5} mono color={brukt?.full ? colors.danger : colors.dim}>
+          {brukt?.full ? 'Nesten full. Slett noe, eller be om mer plass.' : lag?.quota_bytes ? `${byteTekst(Math.max(0, lag.quota_bytes - lag.used_bytes))} igjen` : disk ? `Serveren: ${disk.tekst}` : 'Ingen grense'}
+        </T>
+      </View>
+      <Row icon="trash" title="Papirkurv" subtitle="Tømmes av seg selv etter 30 dager" onPress={() => router.navigate('/papirkurv' as never)} last />
+    </Gruppe>
+  );
+
+  const enheter = (
+    <Gruppe key="enheter" tittel="Enheter og økter">
+      <Row icon={web ? 'globe' : 'phone'} title="Denne enheten" subtitle={u?.skjoldSession ? 'Logget inn med Skjold' : 'Logget inn med e-post og passord'} right={<Verdi>{ENHET[Platform.OS] ?? Platform.OS}</Verdi>} />
+      <Row icon="qr" title="Godkjenn innlogging" subtitle="«Er det deg?» for nye enheter, og kode fra en server" onPress={() => router.navigate('/godkjenn' as never)} />
+      <Row icon="logout" title="Logg ut" danger onPress={logout} last />
+    </Gruppe>
+  );
+
+  const om = (
+    <Gruppe key="om" tittel="Om" fot="Skjold Bilder bygger på Immich (AGPL-3.0).">
+      <Row icon="info" title="Skjold Bilder" right={<Verdi>v{appVersjon}</Verdi>} />
+      <Row icon="server" title="Server" subtitle={api.serverUrl.replace(/^https?:\/\//, '')} right={<Verdi>{health.data?.version ? `v${health.data.version}` : ''}</Verdi>} last={!api.isAdmin} />
+      {api.isAdmin ? <Row icon="sliders" title="Administrasjon" subtitle="Brukere, jobber, tilkoblinger og lagring" onPress={() => router.navigate('/admin' as never)} last /> : null}
+    </Gruppe>
+  );
+
+  const venstre: ReactNode[] = [profil, konto, enheter, om];
+  const hoyre: ReactNode[] = [backupGruppe, lagringGruppe, visning, personvern, varselGruppe];
+
   return (
     <View style={{ flex: 1 }}>
       <Header back title="Innstillinger" />
-      <Page maxWidth={720}>
-        <Kicker style={{ marginBottom: 10, marginLeft: 4 }}>Konto</Kicker>
-        <Card>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16, borderBottomWidth: 1, borderBottomColor: colors.line }}>
-            <MeAvatar size={64} background={colors.card} />
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <T size={18} weight="semibold" numberOfLines={1}>{u?.name || u?.email || 'Ukjent'}</T>
-              <T size={13} color={colors.dim} numberOfLines={1}>{u?.email}</T>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled">
+        <View style={{ width: '100%', maxWidth: to ? 1120 : 680, paddingHorizontal: 16, paddingTop: 4 }}>
+          {to ? (
+            <View style={{ flexDirection: 'row', gap: 20, alignItems: 'flex-start' }}>
+              <View style={{ flex: 1 }}>{venstre}</View>
+              <View style={{ flex: 1 }}>{hoyre}</View>
             </View>
-          </View>
-          <Row icon="person" title={u?.name || 'Ukjent'} subtitle={[u?.email, u?.role === 'admin' ? 'administrator' : null, u?.skjold ? 'Skjold-konto' : null].filter(Boolean).join('  ·  ')} />
-          {!u?.skjold && skjoldCfg.data?.enabled ? (
-            <Row icon="link" title="Koble til Skjold-konto" subtitle="Logg inn med Skjold neste gang, med samme navn og profilbilde som i de andre Skjold-tjenestene." onPress={linkSkjold} />
-          ) : null}
-          <Row icon="lock" title="Godkjenn innlogging" subtitle="«Er det deg?» for nye enheter, og skriv inn kode fra en server" onPress={() => router.navigate('/godkjenn' as never)} />
-          <Row icon="server" title="Server" subtitle={`${api.serverUrl.replace(/^https?:\/\//, '')}${health.data?.version ? `  ·  v${health.data.version}` : ''}`} />
-          <Row icon="logout" title="Logg ut" danger onPress={logout} last />
-        </Card>
-
-        <Kicker style={{ marginTop: 24, marginBottom: 10, marginLeft: 4 }}>Rutenett</Kicker>
-        <Card style={{ padding: 16, gap: 12 }}>
-          <T size={14} color={colors.dim}>Størrelsen på bildene i tidslinjen. Du kan også knipe med to fingre (eller Ctrl + rullehjul).</T>
-          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            {Array.from({ length: MAX_LEVEL + 1 }, (_, i) => (
-              <Button key={i} title={['Størst', 'Store', 'Middels', 'Små', 'Mindre', 'Minst'][i]} small variant={i === level ? 'primary' : 'secondary'} onPress={() => setGridLevel(i)} />
-            ))}
-          </View>
-        </Card>
-
-        <Kicker style={{ marginTop: 24, marginBottom: 10, marginLeft: 4 }}>Levende bilder</Kicker>
-        <Card style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-            <T size={15} weight="medium">Spill av levende bilder automatisk</T>
-            <T size={12.5} color={colors.dim}>Bevegelsen spilles kort når du åpner bildet. Trykk og hold på bildet for å se den uansett. Samme som LIVE-knappen i visningen.</T>
-          </View>
-          <Toggle label="Spill av levende bilder automatisk" value={liveAuto} onChange={setLiveAuto} />
-        </Card>
-
-        <Kicker style={{ marginTop: 24, marginBottom: 10, marginLeft: 4 }}>Mer</Kicker>
-        <Card>
-          <Row icon="backup" title={Platform.OS === 'web' ? 'Last opp' : 'Backup'} onPress={() => router.navigate('/backup' as never)} />
-          {api.isAdmin ? <Row icon="server" title="Administrasjon" onPress={() => router.navigate('/admin' as never)} /> : null}
-          <Row icon="info" title="Om Skjold Bilder" subtitle={`Versjon ${Constants.expoConfig?.version ?? '0.1.0'}  ·  Bygger på Immich  ·  AGPL-3.0`} last />
-        </Card>
-      </Page>
+          ) : (
+            [profil, konto, backupGruppe, visning, personvern, varselGruppe, lagringGruppe, enheter, om]
+          )}
+        </View>
+      </ScrollView>
     </View>
   );
 }

@@ -42,6 +42,43 @@ export interface FreeItem {
   /** siden hos kilden */
   sourceUrl: string;
   sourceLabel: string;
+  /** film (standard) eller series (en serie med episoder – detaljene har `episodes`) */
+  kind?: FreeKind;
+  /** Nedlasting til biblioteket (settes når svaret sendes, se download.ts). null = ikke lastet ned */
+  download?: FreeDownloadState | null;
+}
+
+export type FreeKind = 'film' | 'series';
+
+/** Tilstanden klientene viser på kortene: «Lastes ned 42 %», «I biblioteket». */
+export interface FreeDownloadState {
+  status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+  /** 0–1 */
+  progress: number;
+  /** for serier: hvor mange episoder som er lastet ned / i kø */
+  done?: number;
+  total?: number;
+}
+
+/** En episode i en serie. */
+export interface FreeEpisode {
+  /** «<Archive-id>» (én post = én episode) eller «<Archive-id>/<filnavn>» (én post med mange filer) */
+  id: string;
+  season: number;
+  episode: number;
+  title: string;
+  year: number | null;
+  runtime: number | null;
+  /** Archive-posten episoden ligger i */
+  itemId: string;
+  /** filen i posten; null = den beste filen i posten (hentes fra detaljene til `itemId`) */
+  file: string | null;
+  /** null når filen ikke er slått opp ennå (spill via detaljene til `itemId`) */
+  play: PlayInfo | null;
+  thumbUrl: string | null;
+  licence: Licence;
+  sourceUrl: string;
+  download?: FreeDownloadState | null;
 }
 
 export type PlayInfo =
@@ -52,6 +89,12 @@ export interface FreeDetail extends FreeItem {
   play: PlayInfo | null;
   /** «Sjanger», emneord o.l. fra kilden */
   tags: string[];
+  /** bare for serier */
+  episodes?: FreeEpisode[];
+  /** når filmen er en episode av en serie: seriens id («archive:serie:<nøkkel>») */
+  seriesId?: string;
+  /** false for YouTube («Kan bare strømmes») og når ingen fil finnes. Settes av freeDetail (index.ts) */
+  downloadable?: boolean;
 }
 
 export interface FreeRow {
