@@ -1,5 +1,5 @@
 import { cleanPath } from './paths';
-import type { ActivityItem, Change, ChangesPage, Entry, EntryInfo, Me, Share, SystemInfo, Usage, Version } from './types';
+import type { ActivityItem, Change, ChangesPage, Entry, EntryInfo, HomeData, Label, LabelKey, Me, MyShare, Project, Share, SystemInfo, Usage, Version } from './types';
 
 // Gjør svarene fra serveren om til typene appen bruker. Tåler at felt mangler, at tall kommer som tekst,
 // og at datoer kommer som ISO-tekst i stedet for millisekunder.
@@ -17,6 +17,16 @@ export function ms(x: unknown): number {
   if (/^\d+$/.test(String(x))) return ms(Number(x));
   const t = Date.parse(String(x));
   return Number.isNaN(t) ? 0 : t;
+}
+
+/** De fem etikettene i fast rekkefølge (som serveren). */
+export const LABEL_KEYS: LabelKey[] = ['rod', 'gronn', 'bla', 'gra', 'gul'];
+
+/** Etiketter kan komme som liste eller kommaliste. Ukjente hoppes over. */
+export function labelList(x: unknown): LabelKey[] {
+  const raw = Array.isArray(x) ? x.map(String) : typeof x === 'string' ? x.split(',') : [];
+  const set = new Set(raw.map((v) => v.trim()));
+  return LABEL_KEYS.filter((k) => set.has(k));
 }
 
 export function entry(x: unknown): Entry {
@@ -37,6 +47,11 @@ export function entry(x: unknown): Entry {
     shared: bool(o.shared),
     has_thumb: bool(o.has_thumb),
     color: typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : null,
+    labels: labelList(o.labels),
+    link_shared: bool(o.link_shared),
+    created_at: o.created_at === undefined || o.created_at === null ? undefined : ms(o.created_at),
+    shared_at: o.shared_at === undefined || o.shared_at === null ? undefined : ms(o.shared_at),
+    role: o.role === 'owner' || o.role === 'editor' || o.role === 'viewer' ? o.role : undefined,
     trashed_at: o.trashed_at === undefined || o.trashed_at === null ? null : ms(o.trashed_at),
     owner: owner ? { id: str(owner.id), name: str(owner.name) || undefined, username: str(owner.username) || undefined, avatar_url: (owner.avatar_url as string | null) ?? null, ring: bool(owner.ring) } : null,
   };
@@ -85,13 +100,78 @@ export function share(x: unknown): Share {
     user_id: (o.user_id as string | null) ?? null,
     expires_at: (o.expires_at as number | string | null) ?? null,
     allow_upload: bool(o.allow_upload),
+    has_password: bool(o.has_password),
     created_at: (o.created_at as number | string | undefined) ?? undefined,
   };
 }
 
 export function info(x: unknown): EntryInfo {
   const o = obj(x);
-  return { ...entry(o), versions: num(o.versions), shares: Array.isArray(o.shares) ? o.shares.map(share) : [] };
+  return {
+    ...entry(o),
+    versions: num(o.versions),
+    shares: Array.isArray(o.shares) ? o.shares.map(share) : [],
+    pinned: bool(o.pinned),
+    projects: Array.isArray(o.projects) ? o.projects.map(obj).map((p) => ({ id: str(p.id), name: str(p.name), color: typeof p.color === 'string' ? p.color : null })) : [],
+  };
+}
+
+export function myShare(x: unknown): MyShare {
+  const o = obj(x);
+  const user = o.user ? obj(o.user) : null;
+  return {
+    ...share(o),
+    path: cleanPath(str(o.path, '/')),
+    name: str(o.name),
+    type: o.type === 'folder' ? 'folder' : 'file',
+    file_id: str(o.file_id),
+    user_name: user ? str(user.name) || str(user.username) || null : null,
+  };
+}
+
+export function project(x: unknown): Project {
+  const o = obj(x);
+  return {
+    id: str(o.id),
+    name: str(o.name),
+    description: str(o.description),
+    color: typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : null,
+    created_at: ms(o.created_at),
+    updated_at: ms(o.updated_at),
+    file_count: num(o.file_count),
+    size: num(o.size),
+    preview: Array.isArray(o.preview) ? o.preview.map(entry) : [],
+  };
+}
+
+export function labels(x: unknown): Label[] {
+  const o = obj(x);
+  const list = Array.isArray(o.labels) ? o.labels.map(obj) : [];
+  return list.filter((l) => LABEL_KEYS.includes(str(l.key) as LabelKey)).map((l) => ({ key: str(l.key) as LabelKey, name: str(l.name), color: str(l.color), count: num(l.count) }));
+}
+
+export function home(x: unknown): HomeData {
+  const o = obj(x);
+  const st = obj(o.storage);
+  const by = obj(st.by_type);
+  return {
+    folders: (Array.isArray(o.folders) ? o.folders : []).map((f) => ({ ...entry(f), last_activity: ms(obj(f).last_activity), item_count: num(obj(f).item_count) })),
+    files: (Array.isArray(o.files) ? o.files : []).map((f) => {
+      const r = str(obj(f).reason);
+      return { ...entry(f), reason: (['opened', 'edited', 'uploaded', 'shared'].includes(r) ? r : 'edited') as HomeData['files'][number]['reason'], reason_at: ms(obj(f).reason_at) };
+    }),
+    pins: entries(o.pins),
+    storage: {
+      used_bytes: num(st.used_bytes),
+      quota_bytes: st.quota_bytes === null || st.quota_bytes === undefined ? null : num(st.quota_bytes),
+      free_bytes: st.free_bytes === null || st.free_bytes === undefined ? null : num(st.free_bytes),
+      by_type: Object.fromEntries(Object.entries(by).map(([k, v]) => {
+        const t = obj(v);
+        // Eldre form: bare antall byte per type.
+        return [k, typeof v === 'number' || typeof v === 'string' ? { count: 0, bytes: num(v) } : { count: num(t.count), bytes: num(t.bytes) }];
+      })),
+    },
+  };
 }
 
 export function version(x: unknown): Version {

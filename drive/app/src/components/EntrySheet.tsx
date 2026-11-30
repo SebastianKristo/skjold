@@ -1,0 +1,121 @@
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
+import {
+  addToProject, copy, isMine, move, openEntry, remove, rename, sendTo, setColor, setLabels, setPinned, shareLink, toggleOffline, toggleStar,
+} from '../actions';
+import { api } from '../api';
+import { FOLDER_COLORS, LABELS, folderColor } from '../core/color';
+import { canPreview, KIND_LABEL, kindOf } from '../core/filetype';
+import { formatBytes, formatDate } from '../core/format';
+import type { Entry, EntryInfo, LabelKey } from '../core/types';
+import { isOffline, offlineSupported } from '../offline';
+import { colors } from '../theme';
+import { FileIcon } from './FileIcon';
+import { Icon } from './Icon';
+import { openSheet, RoundAction, SheetHead, SheetLabel, SheetRow } from './Sheet';
+import { T } from './ui';
+
+// Arket for én fil eller mappe (⋮ og langt trykk i forhåndsvisningen): hurtigknapper, farge, etiketter, prosjekter
+// og resten av handlingene.
+
+/** Åpne arket for en fil eller mappe. */
+export function showActions(e: Entry, opts: { inline?: boolean } = {}) {
+  openSheet((close) => <EntrySheet entry={e} inline={opts.inline} close={close} />);
+}
+
+function EntrySheet({ entry, inline, close }: { entry: Entry; inline?: boolean; close: () => void }) {
+  const [info, setInfo] = useState<EntryInfo | null>(null);
+  const [e, setE] = useState<Entry>(entry);
+  const mine = isMine(entry);
+  useEffect(() => {
+    let alive = true;
+    api.client.info(mine ? { id: entry.id } : { id: entry.id }).then((i) => { if (alive) { setInfo(i); setE((o) => ({ ...o, ...i })); } }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [entry.id, mine]);
+  const kind = kindOf(e);
+  const folder = e.type === 'folder';
+  const pinned = info?.pinned ?? false;
+  const labels = e.labels ?? [];
+  const off = mine && isOffline(e.path);
+
+  // Kjør en handling etter at arket er lukket (dialogene vises over arket ellers).
+  const after = (fn: () => unknown) => () => { close(); setTimeout(() => void fn(), Platform.OS === 'web' ? 0 : 280); };
+
+  const toggleLabel = (k: LabelKey) => {
+    const next = labels.includes(k) ? labels.filter((x) => x !== k) : [...labels, k];
+    const ordered = LABELS.map((l) => l.key).filter((x) => next.includes(x));
+    setE({ ...e, labels: ordered });
+    void setLabels(e, ordered);
+  };
+  const pickColor = (c: string | null) => { setE({ ...e, color: c }); void setColor(e, c); };
+
+  const subtitle = [folder ? 'Mappe' : KIND_LABEL[kind], !folder ? formatBytes(e.size) : null, e.mtime ? formatDate(e.mtime) : null, e.owner?.name ? `delt av ${e.owner.name}` : null].filter(Boolean).join(' · ');
+
+  return (
+    <View>
+      <SheetHead left={<FileIcon entry={e} size={44} />} title={e.name} subtitle={subtitle} onClose={close} />
+
+      <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 10, paddingVertical: 8 }}>
+        {mine ? <RoundAction icon="link" label="Del lenke" color="#7a8cff" onPress={after(() => shareLink(e))} /> : null}
+        {!folder ? <RoundAction icon={Platform.OS === 'web' ? 'download' : 'share'} label={Platform.OS === 'web' ? 'Last ned' : 'Send til'} color="#5fb3a1" onPress={after(() => sendTo(e))} /> : (
+          <RoundAction icon="folder" label="Åpne" color="#5fb3a1" onPress={after(() => openEntry(e, { inline }))} />
+        )}
+        {mine ? <RoundAction icon={e.starred ? 'starFilled' : 'star'} label={e.starred ? 'Stjerne' : 'Stjernemerk'} color="#f0c46a" active={e.starred} onPress={() => { setE({ ...e, starred: !e.starred }); void toggleStar(e); }} /> : null}
+        <RoundAction icon="pushpin" label={pinned ? 'Festet' : 'Fest på Hjem'} color={colors.accent} active={pinned} onPress={() => { setInfo(info ? { ...info, pinned: !pinned } : info); void setPinned(e, !pinned); }} disabled={!info} />
+      </View>
+
+      {mine && folder ? (
+        <>
+          <SheetLabel>Farge</SheetLabel>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 18 }}>
+            {FOLDER_COLORS.map((c) => {
+              const on = (e.color ?? null) === c.color;
+              const fill = c.color ?? folderColor({ color: null });
+              return (
+                <Pressable key={c.name} onPress={() => pickColor(c.color)} accessibilityRole="button" accessibilityLabel={`Farge ${c.name}`} accessibilityState={{ selected: on }}
+                  style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: on ? colors.text : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: fill, alignItems: 'center', justifyContent: 'center' }}>
+                    {on ? <Icon name="check" size={16} color="#ffffff" strokeWidth={2.6} /> : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </>
+      ) : null}
+
+      {mine ? (
+        <>
+          <SheetLabel>Etiketter</SheetLabel>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 18 }}>
+            {LABELS.map((l) => {
+              const on = labels.includes(l.key);
+              return (
+                <Pressable key={l.key} onPress={() => toggleLabel(l.key)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={`Etikett ${l.name}`}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 7, height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: on ? l.color : colors.line, backgroundColor: on ? `${l.color}2e` : colors.card2 }}>
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: l.color }} />
+                  <T size={13} weight="medium">{l.name}</T>
+                  {on ? <Icon name="check" size={14} color={colors.text} strokeWidth={2.4} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
+
+      <View style={{ height: 12 }} />
+      {!folder && canPreview(kind) ? <SheetRow icon="eye" title="Vis" onPress={after(() => openEntry(e, { inline }))} /> : null}
+      <SheetRow icon="project" title="Legg i prosjekt" subtitle={info?.projects.length ? `Med i ${info.projects.map((p) => p.name).join(', ')}` : undefined} onPress={after(() => addToProject([e]))} />
+      {mine && offlineSupported ? <SheetRow icon={off ? 'offlineOn' : 'offline'} title={off ? 'Fjern fra offline' : 'Tilgjengelig offline'} color={off ? colors.ok : undefined} onPress={after(() => toggleOffline(e))} /> : null}
+      {mine ? <SheetRow icon="edit" title="Gi nytt navn" onPress={after(() => rename(e))} /> : null}
+      {mine ? <SheetRow icon="move" title="Flytt" onPress={after(() => move(e))} /> : null}
+      {mine ? <SheetRow icon="copy" title="Lag kopi" onPress={after(() => copy(e))} /> : null}
+      {mine ? <SheetRow icon="trash" title="Flytt til papirkurven" danger onPress={after(() => remove(e))} /> : null}
+      {info ? (
+        <T size={11.5} color={colors.faint} mono style={{ paddingHorizontal: 18, marginTop: 10 }}>
+          {[info.versions ? `${info.versions} ${info.versions === 1 ? 'versjon' : 'versjoner'}` : null, info.shares.length ? `${info.shares.length} ${info.shares.length === 1 ? 'deling' : 'delinger'}` : null, e.created_at ? `lastet opp ${formatDate(e.created_at)}` : null].filter(Boolean).join(' · ')}
+        </T>
+      ) : null}
+    </View>
+  );
+}

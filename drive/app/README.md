@@ -3,7 +3,7 @@
 Appen for iPhone, iPad og Android (Expo og React Native, TypeScript, expo-router). Den samme koden kan også
 eksporteres til web, men web-appen til Skjold Drive er `drive/web`.
 
-Appen følger API-kontrakten for Skjold Drive (v1 og tilleggene i v1.1, `drive/docs/KONTRAKT.md`). Den er testet mot
+Appen følger API-kontrakten for Skjold Drive (v1, v1.1 og v1.2, `drive/docs/KONTRAKT.md`). Den er testet mot
 den ekte serveren (`drive/server`, port 8484) og mot en falsk server (`scripts/falsk-server.mjs`) for utvikling uten server.
 
 Bundle-ID `no.kristo.skjold.drive`, skjema `skjolddrive`, Apple-team `23A28PYU2U`.
@@ -18,6 +18,8 @@ npx expo start                       # appen (i for iPhone-simulator, a for Andr
 ```
 
 Logg inn med serveradressen `localhost:8485` (eller `192.168.1.20:8485` fra telefonen) og `ola` / `skjold123`.
+Den falske serveren har en forenklet v1.2 (Hjem, festede, etiketter, prosjekter, mappefarger; Aktivitet er tom). Bruk
+den ekte serveren for å se alt slik det blir.
 «Logg inn med Skjold» virker også mot den falske serveren: den sender deg rett tilbake med en kode, og økten får
 Skjold-ringen rundt profilbildet.
 
@@ -53,20 +55,45 @@ FALSK_TOM=1 node scripts/falsk-server.mjs    # tom server: viser førstegangsopp
 
 ## Hva appen kan
 
-- **Min Drive:** bla i mapper med brødsmuler, liste eller rutenett, sortering (navn, sist endret, størrelse; huskes).
-- **Søk** på navn, med filter for type. **Nylige**, **Stjernemerket**, **Delt med meg** (delte mapper åpnes med id).
-- **Papirkurv:** gjenopprett, slett for alltid, tøm.
+Oppsettet er det samme produktet som web-appen (`drive/web`): Hjem som dashbord, mappetegninger i farger, prosjekter
+og etiketter. Mørkt er standard, lyst finnes også (Meg → Innstillinger → Utseende: System, Mørk eller Lys). Aksenten er
+korall (#e0705a), fontene Sora og IBM Plex Mono.
+
+- **Bunnmeny (telefon):** Hjem, Filer, en stor **+** i midten, Delt og Meg. **+** åpner et ark: last opp filer, bilder
+  og video, ta bilde, skann dokument, ny mappe og nytt prosjekt. Det havner i mappen du står i under Filer, ellers i
+  Min Drive.
+- **iPad (fra 700 punkter):** sidestolpe med «Ny», søk, Hjem, Min Drive, Delt og Meg, og under dem Prosjekter,
+  Aktivitet, Nylige, Stjernemerket, Papirkurv, etikettene og lagringen. Lista og forhåndsvisningen står i to kolonner
+  fra 980 punkter.
+- **Hjem** (`GET /api/home`): «Hei, Kari» med profilbildet (Skjold-ringen i en Skjold-økt) og lagring brukt i prosent,
+  lagringskortet med stablet stolpe per type, hurtigknapper (last opp, ny mappe, skann, ta bilde), kategorikort
+  (Dokumenter, Bilder, Video, Lyd med antall og plass; åpner søket med typen), Festet, foreslåtte mapper som
+  mappetegninger og nylige filer med ⋮.
+- **Filer:** mappetegninger i mappens farge (samme tegning som web-appen), liste eller rutenett, sortering (huskes),
+  filter på type og etikett, brødsmuler. **Langt trykk** starter flervalg med en handlingslinje: del, flytt, stjerne,
+  etikett, legg i prosjekt og slett.
+- **⋮ (arket for en fil eller mappe):** del lenke, send til/åpne, stjerne, fest på Hjem, farge (mapper), etiketter,
+  legg i prosjekt, offline, gi nytt navn, flytt, lag kopi og papirkurven.
+- **Delt:** «Delt med meg» gruppert etter tid (i dag, i går, denne uken …) med hvem som delte, og «Delt av meg» med
+  lenkene (kopier, del, slett) og det som er delt med andre.
+- **Meg:** profilbildet, planen, lagring per filtype og lenker til Offline, Prosjekter, Aktivitet, Stjernemerket,
+  Etiketter, Papirkurv og Innstillinger (tema, server, WebDAV-adressen, Mac og Windows, logg ut).
+- **Prosjekter** (`/api/projects`): samlinger av filer og mapper fra hvor som helst. **Etiketter** (`/api/labels`):
+  de fem fargene med antall, og alt med en etikett. **Aktivitet** (`/api/activity`).
+- **Skann dokument:** kameraet (expo-image-picker) tar én side om gangen («Skann en side til» / «Ferdig»). Sidene
+  lagres som **én PDF** eller som JPEG-bilder. PDF-en lages i appen uten innebygd kode: JPEG kan legges rett inn i
+  PDF (DCTDecode), så `src/core/pdf.ts` skriver en enkel PDF med én A4-side per bilde (testet i `tests/v12.test.ts`).
+  På Android kan siden beskjæres etter bildet. Det er ingen automatisk kantgjenkjenning; det krever en innebygd modul.
+- **Søk** på navn i hele Drive, med filter for type. **Nylige**, **Stjernemerket**, **Papirkurv** (gjenopprett, slett for
+  alltid, tøm).
 - **Forhåndsvisning:** bilde (knip for å zoome på iOS), video (expo-video), lyd (expo-audio), PDF (WebView på iOS,
   førsteside og «Åpne PDF» i systemets visning på Android, iframe på web), tekst og kode. Andre filer åpnes med
   systemets visning (Quick Look) eller sendes til en annen app.
 - **Last opp** fra bilder, kamera eller filer, med fremdrift. Filer over 50 MB lastes opp i biter
   (`/api/uploads`), og fortsetter der serveren slapp hvis nettet faller ut (`GET /api/uploads/:id`).
-- **Ny mappe, gi nytt navn, flytt (mappevelger), lag kopi, slett, stjerne, del lenke** (systemets delingsark).
 - **Tilgjengelig offline** for filer og mapper: lastes ned til appens dokumentmappe og holdes oppdatert med
   `/api/changes` (når appen åpnes, kommer i forgrunnen og hvert femte minutt). Endrede filer lastes ned på nytt,
   slettede fjernes, og flyttede merker følger med.
-- **Lagringsmåler** (fra `/api/me` og `/api/usage`), **innstillinger og konto**, WebDAV-adressen.
-- **iPad:** sidestolpe, og lista og forhåndsvisningen i to kolonner (fra 980 punkter bredde).
 - **Profilbilde med Skjold-ringen** når `/api/me` gir `ring: true` (fem buer, 72° med 7° mellomrom, første sentrert
   øverst; tykkelse `max(2, round(px/18))`, mellomrom `max(1.5, round(px/28))`). Målene ligger i `src/core/ring.ts`.
 
@@ -80,6 +107,10 @@ og bruk den samme opplastingskøen. Til da kan du på iPhone/iPad koble Filer-ap
 
 ## Innlogging
 
+Før innlogging kommer velkomstskjermen («Filene dine, på din egen server.») med «Logg inn med Skjold» og «Bruk
+serveradresse». Skjold-innloggingen går via serveren, så appen spør etter adressen først hvis den ikke kjenner den, og
+går rett videre til Skjold når serveren har det slått på.
+
 Serveradresse, så brukernavn/e-post og passord (`POST /api/auth/login`), eller **«Logg inn med Skjold»**: appen henter
 `GET /api/auth/skjold/config` (`client_id`, `authorization_endpoint`, `scope`, samme som i Skjold Bilder), lager PKCE
 (S256), åpner Skjold i systemets nettleserark (expo-web-browser) med redirect `skjolddrive://auth`, og bytter koden med
@@ -88,12 +119,18 @@ Tokenet lagres i Keychain/Keystore (expo-secure-store).
 
 ## Mappene
 
-- `app/` – skjermene (expo-router). `(drive)/` har skallet med fanelinje/sidestolpe; `fil.tsx` er forhåndsvisningen.
+- `app/` – skjermene (expo-router). `velkommen.tsx` og `login.tsx` før innlogging. `(drive)/` har skallet med
+  bunnmeny/sidestolpe: `index.tsx` er Hjem, `filer.tsx` er mappene, og `delt`, `meg`, `prosjekter`, `prosjekt`,
+  `etiketter`, `aktivitet`, `sok`, `nylige`, `stjernemerket`, `papirkurv`, `offline` og `innstillinger`. `fil.tsx` er
+  forhåndsvisningen.
 - `src/core/` – ren TypeScript uten React Native: klienten (`client.ts`), stier, sortering, filtyper, biter,
   offline-planen og Skjold-ringen. Testes i `tests/`.
 - `src/api.ts` – innloggingen og klienten for hele appen. `src/uploads.ts` – opplastingskøen. `src/offline.ts` –
   nedlasting og synk. `src/actions.ts` – det du kan gjøre med en fil.
-- `src/components/` – lista/rutenettet, forhåndsvisningen, mappevelgeren, skallet, dialogene og ringen.
+- `src/components/` – lista/rutenettet, arkene (`Sheet`, `EntrySheet`, `AddSheet`), tegningene (`Art`: mappene og
+  velkomstbildet), lagringskortet, forhåndsvisningen, mappevelgeren, skallet, dialogene og ringen.
+- `src/theme.ts` – mørk og lys palett. Stiler som bruker fargene lages med `themed(() => StyleSheet.create(...))`, og
+  skallet tegnes på nytt når temaet byttes.
 - `scripts/` – falsk server, ikoner, Xcode og Android Studio.
 
 Lisens: MIT (se `LISENS.md` i roten).

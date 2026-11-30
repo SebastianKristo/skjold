@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Entry, SortKey, SortOrder } from './core/types';
 import { getJson, setJson } from './storage';
+import { persistThemeWith, setThemeMode, type ThemeMode } from './theme';
 
 // Små globale tilstander: visning (liste/rutenett), sortering, valgt fil i to-kolonne-visningen og korte meldinger.
 
@@ -48,3 +49,14 @@ export function toast(text: string) {
   toastTimer = setTimeout(() => toastStore.set(null), 2800);
 }
 export const useToast = () => useStore(toastStore);
+
+// ---------- Tema (System / Mørk / Lys) ----------
+
+const THEME_KEY = 'drive.tema';
+persistThemeWith((m) => void setJson(THEME_KEY, m));
+void getJson<ThemeMode>(THEME_KEY, 'system').then((m) => { if (m === 'dark' || m === 'light') setThemeMode(m, false); });
+
+// ---------- Flervalg i lista ----------
+
+export const selection = createStore<Entry[]>([]);
+export const useSelection = () => useStore(selection);

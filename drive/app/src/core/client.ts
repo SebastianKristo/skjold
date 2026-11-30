@@ -1,6 +1,6 @@
 import * as N from './normalize';
 import { cleanPath } from './paths';
-import type { ActivityItem, ChangesPage, SkjoldConfig, Entry, EntryInfo, Me, Share, SortKey, SortOrder, SystemInfo, Usage, Version } from './types';
+import type { ActivityItem, ChangesPage, SkjoldConfig, Entry, EntryInfo, HomeData, Label, LabelKey, Me, MyShare, Project, Share, SortKey, SortOrder, SystemInfo, Usage, Version } from './types';
 
 // Klienten mot Skjold Drive-serveren (kontrakten v1). Ren TypeScript uten React Native, så den kan testes
 // mot den falske serveren (tests/client.test.ts). src/api.ts legger på lagring av innloggingen.
@@ -264,7 +264,34 @@ export class DriveClient {
   async activity(before?: number): Promise<ActivityItem[]> { return N.activity(await this.req('/api/activity', { query: { limit: '60', ...(before ? { before: String(before) } : {}) } })); }
   async star(ref: Ref, starred: boolean): Promise<void> { await this.req('/api/files/star', { method: 'POST', body: { ...refBody(ref), starred } }); }
 
-  async search(q: string, type?: string): Promise<Entry[]> { return N.entries(await this.req('/api/search', { query: { q, type } })); }
+  /** Søk (v1.2 tar også `source`, `label`, `modified_after` og `sort`). Kan gjøres med bare filtre. */
+  async search(q: string, type?: string, opts: { source?: 'mine' | 'shared' | 'all'; label?: LabelKey; modified_after?: number; sort?: 'size' } = {}): Promise<Entry[]> {
+    return N.entries(await this.req('/api/search', { query: { q: q || undefined, type, ...opts } }));
+  }
+
+  // ---------- Hjem, festede, etiketter og prosjekter (v1.2) ----------
+
+  async home(): Promise<HomeData> { return N.home(await this.req('/api/home')); }
+  async pins(): Promise<Entry[]> { return N.entries(await this.req('/api/pins')); }
+  /** Fest på Hjem, eller løsne. */
+  async pin(id: string, on: boolean): Promise<Entry[]> {
+    return N.entries(on ? await this.req('/api/pins', { method: 'POST', body: { id } }) : await this.req(`/api/pins/${encodeURIComponent(id)}`, { method: 'DELETE' }));
+  }
+  async labels(): Promise<Label[]> { return N.labels(await this.req('/api/labels')); }
+  /** Endre farge, etiketter eller stjerne (`PATCH /api/files`). */
+  async patch(ref: Ref, body: { color?: string | null; labels?: LabelKey[]; starred?: boolean }): Promise<Entry> {
+    return N.entry(await this.req('/api/files', { method: 'PATCH', body: { ...refBody(ref), ...body } }));
+  }
+  async projects(): Promise<Project[]> { const r = await this.req('/api/projects'); return (Array.isArray(r?.projects) ? r.projects : []).map(N.project); }
+  async project(id: string): Promise<Project & { entries: Entry[] }> {
+    const r = await this.req(`/api/projects/${encodeURIComponent(id)}`);
+    return { ...N.project(r), entries: N.entries(r) };
+  }
+  async createProject(b: { name: string; description?: string; color?: string | null; ids?: string[] }): Promise<Project> { return N.project(await this.req('/api/projects', { method: 'POST', body: b })); }
+  async editProject(id: string, b: { name?: string; description?: string; color?: string | null }): Promise<Project> { return N.project(await this.req(`/api/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: b })); }
+  async deleteProject(id: string): Promise<void> { await this.req(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+  async addToProject(id: string, ids: string[]): Promise<Project> { return N.project(await this.req(`/api/projects/${encodeURIComponent(id)}/files`, { method: 'POST', body: { ids } })); }
+  async removeFromProject(id: string, ids: string[]): Promise<Project> { return N.project(await this.req(`/api/projects/${encodeURIComponent(id)}/files`, { method: 'DELETE', body: { ids } })); }
   async recent(): Promise<Entry[]> { return N.entries(await this.req('/api/recent')); }
   async starred(): Promise<Entry[]> { return N.entries(await this.req('/api/starred')); }
   async sharedWithMe(): Promise<Entry[]> { return N.entries(await this.req('/api/shared-with-me')); }
@@ -303,6 +330,11 @@ export class DriveClient {
     const r = await this.req('/api/shares', { query: { path: cleanPath(path) } });
     const list = Array.isArray(r) ? r : (r?.shares ?? []);
     return (list as unknown[]).map(N.share);
+  }
+  /** Alle mine delinger (lenker og personer), med hva som er delt. */
+  async myShares(): Promise<MyShare[]> {
+    const r = await this.req('/api/shares');
+    return ((Array.isArray(r) ? r : (r?.shares ?? [])) as unknown[]).map(N.myShare);
   }
   async deleteShare(id: string): Promise<void> { await this.req(`/api/shares/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
   shareUrl(s: Share): string { return s.url || (s.token ? `${this.base}/s/${s.token}` : this.base); }

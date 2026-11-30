@@ -1,35 +1,43 @@
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { api } from '../../src/api';
 import { FileBrowser } from '../../src/components/FileBrowser';
 import { Chip, Field } from '../../src/components/ui';
-import { useDebounced } from '../../src/hooks';
+import { useDebounced, useIsWide } from '../../src/hooks';
 
 const TYPES = [
   { value: '', label: 'Alt' },
   { value: 'folder', label: 'Mapper' },
+  { value: 'document', label: 'Dokumenter' },
+  { value: 'pdf', label: 'PDF' },
   { value: 'image', label: 'Bilder' },
   { value: 'video', label: 'Video' },
   { value: 'audio', label: 'Lyd' },
-  { value: 'application/pdf', label: 'PDF' },
-  { value: 'text', label: 'Tekst' },
+  { value: 'archive', label: 'Arkiv' },
 ];
 
-/** Søk på navn i hele Drive (GET /api/search?q=&type=). */
+/** Søk i hele Drive (GET /api/search). Kategoriene på Hjem åpner søket med en type (`/sok?type=image`). */
 export default function Search() {
+  const p = useLocalSearchParams<{ type?: string; title?: string }>();
+  const wide = useIsWide();
   const [q, setQ] = useState('');
-  const [type, setType] = useState('');
+  const [type, setType] = useState(p.type ? String(p.type) : '');
   const dq = useDebounced(q.trim(), 250);
+  const active = Boolean(dq || type);
+  const title = !dq && type && p.title && type === p.type ? String(p.title) : 'Søk';
   return (
     <FileBrowser
-      title="Søk"
-      load={() => (dq ? api.client.search(dq, type || undefined) : Promise.resolve([]))}
+      title={title}
+      back={!wide || Boolean(p.type)}
+      load={() => (active ? api.client.search(dq, type || undefined, { source: 'all' }) : Promise.resolve([]))}
       deps={[dq, type]}
       showPath
-      empty={dq ? { icon: 'search', title: 'Fant ingenting', text: `Ingen filer eller mapper heter noe med «${dq}».` } : { icon: 'search', title: 'Søk i Drive', text: 'Skriv et navn, eller en del av et navn.' }}
+      filters={false}
+      empty={active ? { icon: 'search', title: 'Fant ingenting', text: dq ? `Ingen filer eller mapper heter noe med «${dq}».` : 'Ingen filer av denne typen ennå.' } : { icon: 'search', title: 'Søk i Drive', text: 'Skriv et navn, eller en del av et navn. Velg en type for å se alt av den typen.' }}
       top={
-        <View style={{ paddingHorizontal: 16, gap: 10, paddingBottom: 6 }}>
-          <Field icon="search" value={q} onChangeText={setQ} placeholder="Søk etter filer og mapper" autoFocus autoCapitalize="none" autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" accessibilityLabel="Søk" />
+        <View style={{ paddingHorizontal: 16, gap: 10, paddingBottom: 8 }}>
+          <Field icon="search" value={q} onChangeText={setQ} placeholder="Søk etter filer og mapper" autoFocus={!p.type} autoCapitalize="none" autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" accessibilityLabel="Søk" />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {TYPES.map((t) => <Chip key={t.value} label={t.label} active={type === t.value} onPress={() => setType(t.value)} />)}
           </ScrollView>

@@ -83,10 +83,26 @@ const P = {
   open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
   music: 'M9 17.5V5.5l11-2v12M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
   history: 'M4 12a8 8 0 1 0 2.3-5.6M4 4.5V9h4.5M12 8v4.5l3 1.5',
+  home: 'M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z',
+  scan: 'M4 8.5V5a1 1 0 0 1 1-1h3.5M15.5 4H19a1 1 0 0 1 1 1v3.5M20 15.5V19a1 1 0 0 1-1 1h-3.5M8.5 20H5a1 1 0 0 1-1-1v-3.5M7.5 9h9M7.5 12h9M7.5 15h6',
+  project: 'M6.5 5.5h11M5 9h14M4.5 12.5h15a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z',
+  pushpin: 'M9 4h6M10 4v5.5L7 13h10l-3-3.5V4M12 13v7',
+  sun: 'M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4',
+  moon: 'M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z',
+  laptop: 'M5 6h14a1 1 0 0 1 1 1v9H4V7a1 1 0 0 1 1-1zM2.5 16h19l-1 2.5h-17z',
+  filter: 'M4 5.5h16l-6.2 7.3v5.7l-3.6 1.8v-7.5z',
+  circle: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+  checkCircle: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.3l2.7 2.7L16 9.5',
+  arrowRight: 'M5 12h14M13.5 6.5 19 12l-5.5 5.5',
+  palette: 'M12 3.5a8.5 8.5 0 0 0 0 17c1.3 0 2-.8 2-1.8 0-1.4-1.3-1.6-1.3-2.8 0-1 .8-1.6 1.8-1.6h2.3a4 4 0 0 0 4-4C20.8 6.6 16.8 3.5 12 3.5zM7.5 12h.01M9.5 8h.01M14.5 8h.01',
+  doc: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 15.5h6M9 9h2',
   starFilled: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z',
 } as const;
 
 const FILLED: Partial<Record<keyof typeof P, true>> = { starFilled: true };
+
+/** Ikoner som tegnes med fyll i stedet for strek. */
+export const isFilled = (n: IconName) => Boolean(FILLED[n]);
 
 export type IconName = keyof typeof P;
 

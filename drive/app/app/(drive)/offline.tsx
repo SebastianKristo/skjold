@@ -40,7 +40,7 @@ export default function Offline() {
                   subtitle={`${parentPath(p) === '/' ? 'Min Drive' : parentPath(p).slice(1)} · ${single ? formatDate(single.mtime) : `${inside.length} filer`} · ${formatBytes(inside.reduce((n, f) => n + f.size, 0))}`}
                   onPress={() => {
                     if (single) { seen.set(single.id, { ...single, type: 'file', starred: false, shared: false, has_thumb: false }); router.push({ pathname: '/fil', params: { id: single.id } }); }
-                    else router.push({ pathname: '/', params: { path: p } });
+                    else router.push({ pathname: '/filer', params: { path: p } });
                   }}
                   right={<IconButton icon="close" label={`Fjern ${baseName(p)} fra offline`} size={18} color={colors.dim} onPress={() => void removeOffline(p)} />}
                   last={i === st.pins.length - 1}
@@ -50,7 +50,7 @@ export default function Offline() {
           </Card>
         ) : (
           <Empty icon="offline" title="Ingenting offline ennå" text="Trykk ⋯ på en fil eller mappe og velg «Tilgjengelig offline». Da kan du åpne den uten nett, og den oppdateres når noe endres.">
-            <Button title="Gå til Min Drive" variant="secondary" onPress={() => router.navigate('/')} />
+            <Button title="Gå til Min Drive" variant="secondary" onPress={() => router.navigate('/filer')} />
           </Empty>
         )}
       </Page>

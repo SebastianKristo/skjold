@@ -9,13 +9,14 @@ import type { Entry } from '../core/types';
 import { useQuery } from '../hooks';
 import { isOffline, offlineSupported, useOffline } from '../offline';
 import { selected } from '../store';
-import { colors, radius } from '../theme';
+import { colors, radius, themed } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Preview } from './Preview';
 import { IconButton, Kicker, T } from './ui';
 
 /** Høyre kolonne på iPad og web: forhåndsvisning, detaljer og knapper for den valgte filen. */
 export function DetailPane({ entry }: { entry: Entry | null }) {
+  const s = S();
   useOffline();
   const info = useQuery(() => api.client.info({ id: entry!.id }), [entry?.id, entry?.etag], Boolean(entry));
   if (!entry) {
@@ -78,10 +79,10 @@ export function DetailPane({ entry }: { entry: Entry | null }) {
   );
 }
 
-const s = StyleSheet.create({
+const S = themed(() => StyleSheet.create({
   pane: { width: 380, borderLeftWidth: 1, borderLeftColor: colors.line, backgroundColor: colors.bg },
   head: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 16, paddingRight: 6, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
   preview: { height: 300, backgroundColor: colors.bgDeep, borderBottomWidth: 1, borderBottomColor: colors.line },
   actions: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
   act: { alignItems: 'center', gap: 4, paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.md, minWidth: 64 },
-});
+}));

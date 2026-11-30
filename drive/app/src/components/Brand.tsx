@@ -42,7 +42,7 @@ export function Wordmark({ size = 18, mark = true }: { size?: number; mark?: boo
       {mark ? <DriveMark size={size * 1.6} /> : null}
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: size * 0.32 }}>
         <Text style={{ fontFamily: fonts.monoMedium, fontSize: size * 0.78, letterSpacing: size * 0.16, color: colors.text, includeFontPadding: false }}>SKJOLD</Text>
-        <Text style={{ fontFamily: fonts.bold, fontSize: size, letterSpacing: -size * 0.02, color: colors.accent, includeFontPadding: false }}>Drive</Text>
+        <Text style={{ fontFamily: fonts.bold, fontSize: size, letterSpacing: -size * 0.02, color: colors.accentText, includeFontPadding: false }}>Drive</Text>
       </View>
     </View>
   );
