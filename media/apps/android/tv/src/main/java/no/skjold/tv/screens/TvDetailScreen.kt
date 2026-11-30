@@ -46,6 +46,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.rounded.Groups
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.MaterialTheme
@@ -169,6 +172,14 @@ private class TvDetailViewModel(private val id: String) : ViewModel() {
             }
         }
     }
+}
+
+/** Rommet denne TV-en er med i (null = ingen). */
+@Composable
+private fun activePartyRoom(): no.skjold.core.party.PartyRoom? {
+    val active by Skjold.graph.party.active.collectAsStateWithLifecycle()
+    val snap = active?.state?.collectAsStateWithLifecycle()?.value
+    return snap?.room?.takeIf { snap.closed == null && snap.error == null }
 }
 
 @Composable
@@ -349,6 +360,16 @@ private fun TvDetailContent(d: ItemDetail, state: TvDetailViewModel.State, vm: T
                         stringResource(if (watched) R.string.mark_unwatched else R.string.mark_watched)
                     }
                     val moreLabel = stringResource(R.string.more)
+                    // «Se sammen»: vis i rommet du er vert for, foreslå i et «Alle stemmer»-rom, eller start et nytt.
+                    val partyRoom = activePartyRoom()
+                    val partyLabel = stringResource(
+                        when {
+                            partyRoom?.isVote == true -> R.string.party_suggest_in_room
+                            partyRoom?.isHost == true -> R.string.party_show_in_room
+                            else -> R.string.party_start_with_this
+                        },
+                    )
+                    val context = LocalContext.current
                     val actions = buildList {
                         if (target != null) {
                             val position = target.userData.position
@@ -376,6 +397,19 @@ private fun TvDetailContent(d: ItemDetail, state: TvDetailViewModel.State, vm: T
                                 onClick = { if (focusedEpisode != null) vm.toggleEpisodePlayed(focusedEpisode) else vm.togglePlayed() },
                                 active = watched,
                             ),
+                        )
+                        add(
+                            TvAction(Icons.Rounded.Groups, partyLabel, onClick = {
+                                val playable = target ?: d
+                                scope.launch {
+                                    try {
+                                        navigator.partyRoom(Skjold.graph.party.watchTogether(playable.id, playable.type).code)
+                                    } catch (e: Throwable) {
+                                        if (e is kotlinx.coroutines.CancellationException) throw e
+                                        Toast.makeText(context, e.userMessage(), Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }),
                         )
                         if (hasMore) {
                             add(

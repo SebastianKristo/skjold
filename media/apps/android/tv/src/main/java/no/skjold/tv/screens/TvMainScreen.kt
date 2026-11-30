@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
@@ -57,6 +58,7 @@ import no.skjold.core.model.Qualities
 import no.skjold.core.util.languageName
 import no.skjold.tv.R
 import no.skjold.tv.TvNavigator
+import no.skjold.tv.screens.party.TvPartyStart
 import no.skjold.tv.ui.LocalTvFocusMemory
 import no.skjold.tv.ui.TvButton
 import no.skjold.tv.ui.TvClock
@@ -70,12 +72,12 @@ import no.skjold.tv.ui.entranceOnce
 import no.skjold.tv.ui.rememberedFocus
 
 private enum class TvTab(val key: String) {
-    Search("search"), Home("home"), Movies("movies"), Shows("shows"), Favorites("favorites"), Calendar("calendar"), Settings("settings"),
+    Search("search"), Home("home"), Movies("movies"), Shows("shows"), Favorites("favorites"), Party("party"), Calendar("calendar"), Settings("settings"),
 }
 
 /**
  * The signed-in shell: Skjold's side menu on the left (profile, Søk, Hjem, Bibliotek › Filmer / Serier, Favoritter,
- * Kalender, Innstillinger) over full-screen content. Back from the content opens the menu; Back in the menu goes to
+ * Se sammen, Kalender, Innstillinger) over full-screen content. Back from the content opens the menu; Back in the menu goes to
  * Hjem, and from Hjem leaves the app.
  */
 @Composable
@@ -115,6 +117,7 @@ fun TvMainScreen(navigator: TvNavigator) {
         TvMenuEntry(TvTab.Movies.key, stringResource(R.string.tab_movies), Icons.Rounded.Movie, section = stringResource(R.string.library), onClick = { select(TvTab.Movies) }),
         TvMenuEntry(TvTab.Shows.key, stringResource(R.string.tab_shows), Icons.Rounded.Tv, onClick = { select(TvTab.Shows) }),
         TvMenuEntry(TvTab.Favorites.key, stringResource(R.string.favorites), Icons.Rounded.FavoriteBorder, section = "", onClick = { select(TvTab.Favorites) }),
+        TvMenuEntry(TvTab.Party.key, stringResource(R.string.party_title), Icons.Rounded.Groups, onClick = { select(TvTab.Party) }),
         TvMenuEntry(TvTab.Calendar.key, stringResource(R.string.calendar), Icons.Rounded.CalendarMonth, onClick = { select(TvTab.Calendar) }),
         TvMenuEntry(TvTab.Settings.key, stringResource(R.string.settings), Icons.Rounded.Settings, onClick = { select(TvTab.Settings) }),
     )
@@ -140,6 +143,7 @@ fun TvMainScreen(navigator: TvNavigator) {
                             TvPageHeader(stringResource(R.string.calendar))
                             TvCalendar(navigator)
                         }
+                        TvTab.Party -> TvPartyStart(navigator)
                         TvTab.Settings -> TvSettings(navigator)
                     }
                 }

@@ -19,6 +19,7 @@ import no.skjold.core.auth.DeepLinks
 import no.skjold.core.download.DownloadManager
 import no.skjold.core.download.DownloadStore
 import no.skjold.core.net.Connectivity
+import no.skjold.core.party.PartyManager
 import no.skjold.core.progress.ProgressReporter
 import no.skjold.core.repo.SkjoldRepository
 import no.skjold.core.session.SessionStore
@@ -44,6 +45,8 @@ class SkjoldGraph(val context: Context, val isTv: Boolean) {
     val repo = SkjoldRepository(this)
     /** `skjold://auth` / `skjold://link` intents waiting for a screen to handle them. */
     val deepLinks = DeepLinks()
+    /** «Se sammen»: rommet denne enheten er med i. */
+    val party = PartyManager(this)
 }
 
 object Skjold {

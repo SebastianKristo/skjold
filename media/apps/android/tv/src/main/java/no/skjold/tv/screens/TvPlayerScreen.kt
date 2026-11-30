@@ -98,6 +98,8 @@ import no.skjold.player.PlayerViewModel
 import no.skjold.tv.R
 import no.skjold.tv.TvNavigator
 import no.skjold.tv.ui.Motion
+import no.skjold.tv.screens.party.TvPartyChip
+import no.skjold.tv.screens.party.TvPartyNotice
 import no.skjold.tv.ui.TvButton
 import no.skjold.tv.ui.TvChip
 import no.skjold.tv.ui.TvColors
@@ -121,11 +123,41 @@ private enum class TvPanel { None, Subtitles, Settings, Quality, Audio, Options 
  * from the right. «Hopp over intro» and the next-episode card take focus when they appear.
  */
 @Composable
-fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigator) {
+fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigator, partyCode: String? = null) {
     val vm: PlayerViewModel = viewModel()
     val controller = vm.controller
     LaunchedEffect(itemId) { vm.loadOnce(itemId, startPosition, false) }
     val state by controller.state.collectAsStateWithLifecycle()
+
+    // «Se sammen»: følg rommet (åpnet fra rommet). Stenges rommet, slutter spilleren å følge og sier fra.
+    var followParty by remember(partyCode) { mutableStateOf(partyCode != null) }
+    LaunchedEffect(partyCode, followParty) { vm.followParty(partyCode?.takeIf { followParty }) }
+    val party by vm.party.collectAsStateWithLifecycle()
+    val partyUi = party?.ui?.collectAsStateWithLifecycle()?.value
+    val partySnap = party?.session?.state?.collectAsStateWithLifecycle()?.value
+    var notice by remember { mutableStateOf<String?>(null) }
+    var noticeSeq by remember { mutableIntStateOf(0) }
+    LaunchedEffect(party) {
+        party?.notices?.collect {
+            notice = it
+            noticeSeq++
+        }
+    }
+    LaunchedEffect(noticeSeq) {
+        if (notice != null) {
+            delay(3_500)
+            notice = null
+        }
+    }
+    val roomGone = stringResource(R.string.party_room_gone)
+    LaunchedEffect(partySnap?.closed, partySnap?.error) {
+        if (partySnap != null && (partySnap.closed != null || partySnap.error != null)) {
+            followParty = false
+            notice = partySnap.closed ?: partySnap.error ?: roomGone
+            noticeSeq++
+        }
+    }
+    val follower = partyUi?.takeIf { it.onItem }?.room?.let { !it.isHost } == true
 
     var controlsVisible by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf(TvPanel.None) }
@@ -182,8 +214,8 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
                 interaction++
                 when (event.key) {
                     Key.MediaPlayPause -> { controller.togglePlayPause(); controlsVisible = true; true }
-                    Key.MediaPlay -> { controller.play(); true }
-                    Key.MediaPause -> { controller.pause(); controlsVisible = true; true }
+                    Key.MediaPlay -> { controller.requestPlay(); true }
+                    Key.MediaPause -> { controller.requestPause(); controlsVisible = true; true }
                     Key.MediaFastForward -> { controller.seekBy(30.0); controlsVisible = true; true }
                     Key.MediaRewind -> { controller.seekBy(-30.0); controlsVisible = true; true }
                     Key.MediaNext -> { controller.playNext(); true }
@@ -227,6 +259,7 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
             TvControls(
                 reduced,
                 state, controller, scrubFocus,
+                follower = follower,
                 onSubtitles = { panel = TvPanel.Subtitles },
                 onSettings = { panel = TvPanel.Settings },
             )
@@ -305,6 +338,18 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
             }
         }
 
+        // «Se sammen»: brikken følger kontrollene; beskjeder vises alltid.
+        val chipRoom = partyUi?.room
+        AnimatedVisibility(
+            chipRoom != null && controlsVisible && panel == TvPanel.None,
+            enter = fadeIn(Motion.micro()),
+            exit = fadeOut(Motion.exit()),
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 32.dp, end = 64.dp),
+        ) {
+            if (chipRoom != null) TvPartyChip(chipRoom, partyUi?.state ?: no.skjold.player.PartySyncState.Waiting)
+        }
+        TvPartyNotice(notice, Modifier.align(Alignment.TopCenter).padding(top = 32.dp))
+
         state.error?.let { err ->
             Column(
                 Modifier
@@ -343,6 +388,7 @@ private fun AnimatedVisibilityScope.TvControls(
     scrubFocus: FocusRequester,
     onSubtitles: () -> Unit,
     onSettings: () -> Unit,
+    follower: Boolean = false,
 ) {
     Box(
         Modifier
@@ -397,7 +443,7 @@ private fun AnimatedVisibilityScope.TvControls(
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
                 TvIconButton(Icons.Rounded.SkipPrevious, stringResource(R.string.restart), onClick = { controller.seekTo(0.0) }, size = 46.dp)
-                if (state.nextEpisode != null) {
+                if (state.nextEpisode != null && !follower) {
                     TvIconButton(Icons.Rounded.SkipNext, stringResource(R.string.next_episode), onClick = { controller.playNext() }, size = 46.dp)
                 }
                 TvIconButton(Icons.Rounded.Subtitles, stringResource(R.string.subtitles), onClick = onSubtitles, size = 46.dp)
