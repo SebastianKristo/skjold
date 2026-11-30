@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { cp, copyFile, lstat, mkdir, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Transform, type Readable } from 'node:stream';
 import type { AppConfig } from './config.js';
@@ -228,9 +228,18 @@ export class Store {
     return join(this.config.filesDir, this.username(ownerId));
   }
 
-  /** Full sti på disk for en sti i brukerens tre. normPath har allerede stoppet «..». */
+  /**
+   * Full sti på disk for en sti i brukerens tre. normPath har allerede stoppet «..», men vi sjekker likevel at
+   * resultatet ligger i brukerens mappe (en sti som ikke er gått gjennom normPath, skal aldri nå resten av disken).
+   */
   abs(ownerId: string, path: string) {
-    return path === '/' ? this.rootDir(ownerId) : join(this.rootDir(ownerId), ...path.split('/').filter(Boolean));
+    const rot = this.rootDir(ownerId);
+    if (path === '/') return rot;
+    const deler = path.split('/').filter(Boolean);
+    if (deler.some((d) => d === '..' || d === '.' || d.includes('\\') || d.includes('\0'))) throw new HttpError(400, 'Ugyldig sti');
+    const full = join(rot, ...deler);
+    if (!full.startsWith(rot + sep)) throw new HttpError(400, 'Ugyldig sti');
+    return full;
   }
 
   versionFile(fileId: string, versionId: string) {

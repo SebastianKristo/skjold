@@ -27,6 +27,7 @@ const cloud=createCloud({reserve:STED==='hytta',dataDir:DATA,version:process.env
 const cloudApi=createRoutes(cloud);
 // «Logg inn med Skjold» for alt som kommer via Skjold-adressen (tunnelen). Hjemmenettet er åpent som før.
 const login=require('./skjold-login').createLogin({dataDir:DATA,cloud,log:cloudLog});
+const {fraAnnenSide}=require('./kryss');
 // ── Forhåndslasting ──────────────────────────────────────────────────────────
 // Alle GET-kall via proxyen og alle status-pinger huskes (uten secrets, med ${NAVN})
 // og hentes på nytt i bakgrunnen. Nettleseren får alltid siste svar umiddelbart.
@@ -389,6 +390,8 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://x'),p=url.pathname;
   try{
     if(await login(req,res,url))return;
+    // API-et (proxy med hemmeligheter, config) bare fra Stack selv, ikke fra andre nettsider (se kryss.js).
+    if(p.startsWith('/api/')&&!p.startsWith('/api/auth/')&&p!=='/api/health'&&fraAnnenSide(req))return json(res,403,{error:'Forespørsler fra andre nettsider godtas ikke'});
     if(p==='/api/kv'&&req.method==='GET')return json(res,200,{...kv,[SEC_KEY]:JSON.stringify(masked())});
     if(p.startsWith('/api/kv/')){
       const k=decodeURIComponent(p.slice(8));
@@ -408,8 +411,9 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/health')return json(res,200,{ok:true});
     if(await cloudApi(req,res,p))return;
     if(p.includes('{{'))return res.writeHead(404).end();   // mal-plassholdere fra før React har rendret
-    let f=path.normalize(path.join(PUB,p==='/'?'index.html':decodeURIComponent(p)));
-    if(!f.startsWith(PUB)||!fs.existsSync(f)||fs.statSync(f).isDirectory())f=path.join(PUB,'index.html');
+    let rel='index.html';try{rel=p==='/'?'index.html':decodeURIComponent(p)}catch(e){}
+    let f=path.normalize(path.join(PUB,rel));
+    if(!f.startsWith(PUB+path.sep)||!fs.existsSync(f)||fs.statSync(f).isDirectory())f=path.join(PUB,'index.html');
     return serveStatic(req,res,f);
   }catch(e){json(res,500,{error:e.message})}
 });

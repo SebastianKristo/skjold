@@ -5,6 +5,7 @@
   },
   "exclude": [
     "scripts",
+    "test",
     "node_modules",
     "dist",
     "ios",
