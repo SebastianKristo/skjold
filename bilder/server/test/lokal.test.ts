@@ -53,21 +53,33 @@ describe('/api/server og /api/health', () => {
   });
 
   it('husker adressen serveren åpnes på hjemme, og gir den til appen', async () => {
-    await t.f.inject({ method: 'GET', url: '/api/health', headers: { host: '192.168.1.20:2283' } });
+    const inn = { authorization: `Bearer ${t.token}` };
+    await t.f.inject({ method: 'GET', url: '/api/me', headers: { ...inn, host: '192.168.1.20:2283' } });
     await new Promise((r) => setTimeout(r, 50));
     const s = await t.api('GET', '/api/server');
     expect(s.json.local_urls[0]).toBe('http://192.168.1.20:2283');
     // Proxy-forespørsler huskes ikke.
-    await t.f.inject({ method: 'GET', url: '/api/health', headers: { host: '10.0.0.9:2283', 'x-forwarded-host': 'bilder.eksempel.no' } });
+    await t.f.inject({ method: 'GET', url: '/api/me', headers: { ...inn, host: '10.0.0.9:2283', 'x-forwarded-host': 'bilder.eksempel.no' } });
     await new Promise((r) => setTimeout(r, 50));
     expect((await t.api('GET', '/api/server')).json.local_urls).not.toContain('http://10.0.0.9:2283');
+  });
+
+  it('uten innlogging huskes ingen adresse (Host-hodet kan forfalskes, lista kan ikke forgiftes)', async () => {
+    for (let i = 0; i < 8; i++) {
+      await t.f.inject({ method: 'GET', url: '/api/health', headers: { host: `192.168.66.${i}:2283` } });
+      await t.f.inject({ method: 'GET', url: '/api/me', headers: { host: `192.168.77.${i}:2283`, authorization: 'Bearer feil' } });
+    }
+    await new Promise((r) => setTimeout(r, 50));
+    const l = (await t.api('GET', '/api/server')).json.local_urls as string[];
+    expect(l.some((u) => /192\.168\.(66|77)\./.test(u))).toBe(false);
+    expect(l[0]).toBe('http://192.168.1.20:2283');
   });
 
   it('SKJOLD_LOCAL_URL kommer først', async () => {
     const u = await makeApp({ env: { SKJOLD_LOCAL_URL: 'http://192.168.1.20:2283' } });
     try {
       await setupAdmin(u);
-      await u.f.inject({ method: 'GET', url: '/api/health', headers: { host: 'tower.local:2283' } });
+      await u.f.inject({ method: 'GET', url: '/api/me', headers: { host: 'tower.local:2283', authorization: `Bearer ${u.token}` } });
       await new Promise((r) => setTimeout(r, 50));
       expect((await u.api('GET', '/api/server')).json.local_urls).toEqual(['http://192.168.1.20:2283', 'http://tower.local:2283']);
     } finally {

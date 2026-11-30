@@ -159,7 +159,9 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   });
 
   // Husk adressene på hjemmenettet som serveren faktisk åpnes på (se lokal.ts). Venter ikke på databasen.
-  f.addHook('onRequest', async (req) => { void cloud.lokale.merk(req).catch(() => undefined); });
+  // Bare fra innloggede brukere: Host-hodet kan settes fritt, og ellers kunne hvem som helst som når porten fylle
+  // lista med falske adresser (som appene så prøver, og som melder seg til Skjold Cloud).
+  f.addHook('onRequest', async (req) => { if (req.user) void cloud.lokale.merk(req).catch(() => undefined); });
 
   // server_id: appen sjekker at en lokal adresse er samme server før den bruker den.
   let sid: string | null = null;

@@ -12,7 +12,7 @@
   <Category>Cloud: Productivity: Backup:</Category>
   <WebUI>http://[IP]:[PORT:8484]/</WebUI>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-drive.png</Icon>
-  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID --pids-limit 1024 --memory 2g</ExtraParams>
   <Config Name="Port" Target="8484" Default="8484" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">8484</Config>
   <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Koble til Skjold Cloud av seg selv: lag nøkkelen på hjem.skjold-lab.com/cloud → «Koble servere automatisk», og lim den inn her. Samme nøkkel i alle Skjold-containerne." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Filer" Target="/filer" Default="/mnt/user/drive" Mode="rw" Description="Filene i Drive, én mappe per bruker (vanlige filer, så du kan åpne dem over SMB også). Eldre versjoner og papirkurven ligger i .skjold/. Ta backup av denne sharen med Skjold Backup." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/drive</Config>

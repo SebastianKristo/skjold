@@ -42,3 +42,11 @@ test('andre kontoer får ikke tilgang', async () => {
   const cb = await call(login, '/api/auth/skjold/callback?code=c&state=' + state, tunnel({ cookie: s.h['Set-Cookie'].split(';')[0] }));
   assert.equal(cb.code, 403);
 });
+
+test('til=//vert sender ikke brukeren til en annen side etter innloggingen', async () => {
+  const login = ny('sub_eier');
+  const s = await call(login, '/api/auth/skjold/start?til=//ond.example/x', tunnel());
+  const flyt = s.h['Set-Cookie'].split(';')[0].split('=').slice(1).join('=');
+  const data = JSON.parse(Buffer.from(flyt.split('.')[0], 'base64url').toString());
+  assert.equal(data.back, '/');
+});

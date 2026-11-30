@@ -3,7 +3,7 @@ import { statfs, writeFile } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { App } from './app.js';
-import { LoginLimiter, sha256, userForAppPassword, userForToken, type UserRow } from './auth.js';
+import { Innloggingssperre, sha256, userForAppPassword, userForToken, type UserRow } from './auth.js';
 import { HttpError, sendFile, str } from './http.js';
 import { rawBody, uploadRaw } from './routes/files.js';
 import { ROOT_ID, baseName, normPath, parentPath, type FileRow } from './store.js';
@@ -70,7 +70,7 @@ async function readText(body: unknown, max = 1024 * 1024): Promise<string> {
 export function webdav(f: FastifyInstance, app: App) {
   const { store, db } = app.ctx;
   const locks = new Map<string, Lock>();
-  const limiter = new LoginLimiter(30);
+  const sperre = new Innloggingssperre({ hva: 'WebDAV', logg: (m) => app.ctx.log.warn(m) });
 
   for (const m of ['PROPFIND', 'PROPPATCH', 'MKCOL', 'COPY', 'MOVE', 'LOCK', 'UNLOCK']) {
     if (!f.supportedMethods.includes(m)) f.addHttpMethod(m, { hasBody: true });
@@ -100,9 +100,10 @@ export function webdav(f: FastifyInstance, app: App) {
     if (i < 0) return undefined;
     const login = dec.slice(0, i).trim();
     const pw = dec.slice(i + 1);
-    if (!limiter.allow(`${req.ip}`)) return undefined;
+    if (sperre.vent(req.ip, login) > 0) return undefined;
     const u = userForAppPassword(db, login, pw);
-    if (u) limiter.reset(req.ip);
+    if (u) sperre.lyktes(req.ip, login);
+    else sperre.feilet(req.ip, login);
     return u;
   }
 
@@ -220,6 +221,8 @@ export function webdav(f: FastifyInstance, app: App) {
           const html = `<!doctype html><meta charset="utf-8"><title>Skjold Drive – ${esc(path)}</title><body style="font-family:Sora,sans-serif;background:#0b0b0c;color:#f2f2ee;padding:24px"><h1>${esc(path)}</h1><ul>${list.map((c) => `<li><a style="color:#f0c46a" href="${esc(hrefFor(c.path, c.type === 'folder'))}">${esc(c.name)}${c.type === 'folder' ? '/' : ''}</a></li>`).join('')}</ul></body>`;
           return reply.type('text/html; charset=utf-8').send(method === 'HEAD' ? '' : html);
         }
+        // Åpnes /dav i en nettleser, skal en opplastet HTML-fil aldri kjøre skript fra Drive-adressen.
+        reply.header('content-security-policy', 'sandbox');
         return sendFile(req, reply, store.abs(u.id, row.path), row.mime ?? 'application/octet-stream', { etag: row.etag, mtime: row.mtime });
       }
       case 'PUT': {

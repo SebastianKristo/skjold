@@ -12,7 +12,7 @@
   <Category>Backup: Tools:</Category>
   <WebUI>http://[IP]:[PORT:8090]/</WebUI>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-backup.png</Icon>
-  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --pids-limit 1024 --memory 4g</ExtraParams>
   <Config Name="Port" Target="PORT" Default="8090" Mode="" Description="Porten web-grensesnittet lytter på. Nettverket er host, så porten må være ledig på Unraid." Type="Variable" Display="always" Required="true" Mask="false">8090</Config>
   <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Koble til Skjold Cloud av seg selv: lag nøkkelen på hjem.skjold-lab.com/cloud → «Koble servere automatisk», og lim den inn her. Samme nøkkel i alle Skjold-containerne. Gir Skjold-adressen (https://backup.skjold-lab.com) og «Logg inn med Skjold». Tom: Skjold Backup kjører som før." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/skjold-backup" Mode="rw" Description="Innstillinger, jobber, SSH-nøkkelen (id_ed25519) og loggen. Lite, men viktig: ta vare på den." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold-backup</Config>

@@ -12,6 +12,7 @@
   <Category>Tools: Productivity:</Category>
   <WebUI>http://[IP]:[PORT:7575]/</WebUI>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-stack.png</Icon>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop NET_RAW --cap-drop MKNOD --cap-drop AUDIT_WRITE --cap-drop SYS_CHROOT --cap-drop SETFCAP --pids-limit 512 --memory 512m</ExtraParams>
   <Config Name="Port" Target="7575" Default="7575" Mode="tcp" Type="Port" Display="always" Required="true">7575</Config>
   <Config Name="Data" Description="Fliser, faner og secrets" Target="/app/data" Default="/mnt/user/appdata/skjold/stack" Mode="rw" Type="Path" Display="always" Required="true">/mnt/user/appdata/skjold/stack</Config>
   <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Valgfri. Koblingsnøkkelen (skk_…) fra Skjold Cloud. Da kobler Stack seg til av seg selv og får en Skjold-adresse." Type="Variable" Display="always" Required="false" Mask="true"></Config>
@@ -43,7 +44,8 @@
   <Config Name="GLANCES_URL" Target="GLANCES_URL" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="PROXMOX_URL" Target="PROXMOX_URL" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="PROXMOX_TOKEN" Target="PROXMOX_TOKEN" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
-  <Config Name="Docker socket (finn containere automatisk)" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="Lar Skjold Stack se containerne på denne Unraid-serveren. Kun lesing." Type="Path" Display="always" Required="false">/var/run/docker.sock</Config>
+  <Config Name="Docker-proxy (finn containere automatisk)" Target="/proxy" Default="/var/run/skjold-docker-les" Mode="rw" Description="Mappa med socketen fra skjold-docker-les, en proxy som bare lar Stack liste containerne. Installer skjold-docker-les først. Tom = Stack finner ikke containerne selv. Ikke monter /var/run/docker.sock: den gir full kontroll over Unraid, også med «ro»." Type="Path" Display="always" Required="false">/var/run/skjold-docker-les</Config>
+  <Config Name="Docker-socket i containeren" Target="DOCKER_SOCK" Default="/proxy/docker.sock" Mode="" Description="Ikke endre." Type="Variable" Display="advanced" Required="false" Mask="false">/proxy/docker.sock</Config>
   <Config Name="UNRAID_URL" Target="UNRAID_URL" Default="" Mode="" Description="F.eks. http://192.168.1.20 – gir også VM-ene (krever UNRAID_API_KEY)" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="UNRAID_API_KEY" Target="UNRAID_API_KEY" Default="" Mode="" Description="Innstillinger → Management Access → API Keys (rolle Viewer)" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="DOCKER_HOST_IP" Target="DOCKER_HOST_IP" Default="" Mode="" Description="IP-en til Unraid, brukes i lenkene til containere (tom = adressen du åpner dashbordet på)" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>

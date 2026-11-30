@@ -7,10 +7,11 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/SebastianKristo/skjold</Support>
   <Project>https://skjold-lab.com/</Project>
-  <Overview>Skjold Notat – API-et. Installer etter skjold-notat-db. Ingen port ut – web-appen (skjold-notat) snakker med den på nettverket skjold.</Overview>
+  <Overview>Skjold Notat – API-et. Installer etter skjold-notat-db. Ingen port ut – web-appen (skjold-notat) snakker med den på nettverket skjold. Kobles også til skjold-db (databasen) under Post Arguments.</Overview>
   <Category>Productivity: Tools:</Category>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat-api.png</Icon>
-  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop ALL --pids-limit 256 --memory 1g</ExtraParams>
+  <PostArgs>&amp;&amp; docker network connect skjold-db skjold-notat-api</PostArgs>
   <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Koble til Skjold Cloud av seg selv: lag nøkkelen på hjem.skjold-lab.com/cloud → «Koble servere automatisk», og lim den inn her. Samme nøkkel i alle Skjold-containerne." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Web-containeren" Target="SKJOLD_CLOUD_UPSTREAM" Default="skjold-notat" Mode="" Description="Navnet på web-containeren som tunnelen sender trafikken til. Ikke endre." Type="Variable" Display="advanced" Required="false" Mask="false">skjold-notat</Config>
   <Config Name="Database-adresse" Target="DATABASE_URL" Default="postgres://marg:PASSORD@skjold-notat-db:5432/marg" Mode="" Description="Bytt PASSORD med databasepassordet." Type="Variable" Display="always" Required="true" Mask="true">postgres://marg:PASSORD@skjold-notat-db:5432/marg</Config>

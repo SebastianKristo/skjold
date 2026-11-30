@@ -11,10 +11,10 @@
   <Overview>Skjold Drive Lager: gjør en mappe her til en disk i Skjold Drive (din egen, eller en du er medlem av). Filene blir her. Åpner ingen porter: Lager kobler seg ut til Drive. Lag en koblingskode i Drive (Lagring → «Koble til en disk») og lim den inn. Vår egen kode (MIT).</Overview>
   <Category>Cloud: Tools:</Category>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-drive.png</Icon>
-  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID --pids-limit 256 --memory 1g</ExtraParams>
   <Config Name="Adressen til Drive" Target="SKJOLD_DRIVE_URL" Default="" Mode="" Description="F.eks. https://drive.eksempel.no. Står i «Koble til en disk» i Drive." Type="Variable" Display="always" Required="true" Mask="false"></Config>
   <Config Name="Koblingskode" Target="SKJOLD_DRIVE_KODE" Default="" Mode="" Description="Koden fra Drive (Lagring → «Koble til en disk»). Gjelder i 10 minutter og trengs bare første gang." Type="Variable" Display="always" Required="false" Mask="false"></Config>
-  <Config Name="Mappa" Target="/disk" Default="/mnt/user/" Mode="rw" Description="Mappa som skal vises i Drive. Velg en share eller en mappe i den." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/</Config>
+  <Config Name="Mappa" Target="/disk" Default="" Mode="rw" Description="Mappa som skal vises i Drive. Velg én share eller en mappe i den, ikke hele /mnt/user. Sett «Bare lesing» hvis Drive bare skal lese." Type="Path" Display="always" Required="true" Mask="false"></Config>
   <Config Name="Navn i Drive" Target="DISK_NAVN" Default="" Mode="" Description="Tom: navnet du ga i Drive." Type="Variable" Display="always" Required="false" Mask="false"></Config>
   <Config Name="Oppsett" Target="/config" Default="/mnt/user/appdata/skjold-drive-lager" Mode="rw" Description="Koblingen til Drive (lager.json)." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/skjold-drive-lager</Config>
   <Config Name="Bare lesing" Target="LESEBESKYTTET" Default="false" Mode="" Description="true: Drive kan bare lese mappa." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>

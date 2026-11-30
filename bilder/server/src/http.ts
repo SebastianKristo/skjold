@@ -32,7 +32,13 @@ export function parseCookies(h: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   for (const part of (h ?? '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) {
+      try {
+        out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+      } catch {
+        /* ugyldig cookie */
+      }
+    }
   }
   return out;
 }
@@ -60,11 +66,23 @@ export function baseUrl(req: FastifyRequest, publicUrl?: string): string {
   return `${proto}://${host}`;
 }
 
+/**
+ * Typen en fil sendes med. Typen kan komme fra innholdet (exiftool), så en «.jpg» med HTML eller SVG inni skal aldri
+ * vises som en side fra vår adresse: bare bilder, video og lyd sendes med sin type, resten som nedlasting.
+ */
+export function trygMediaType(type: string): string {
+  const t = String(type ?? '').toLowerCase();
+  if (/^image\/svg/.test(t) || /xml|html|javascript/.test(t)) return 'application/octet-stream';
+  if (/^(image|video|audio)\/[\w.+-]+$/.test(t)) return t;
+  return 'application/octet-stream';
+}
+
 /** Sender en fil, med støtte for Range (video i nettleseren og på iPhone trenger det). */
 export function sendFile(req: FastifyRequest, reply: FastifyReply, path: string, type: string, opts: { cache?: string; download?: string } = {}) {
   if (!existsSync(path)) throw new HttpError(404, 'Filen finnes ikke');
   const size = statSync(path).size;
-  reply.header('content-type', type);
+  reply.header('content-type', trygMediaType(type));
+  reply.header('x-content-type-options', 'nosniff');
   reply.header('accept-ranges', 'bytes');
   reply.header('cache-control', opts.cache ?? 'private, max-age=86400');
   if (opts.download) reply.header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(opts.download)}`);

@@ -11,7 +11,7 @@
   <Category>MediaServer:Music</Category>
   <WebUI>http://[IP]:9000/</WebUI>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/lyrion.png</Icon>
-  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop NET_RAW --cap-drop MKNOD --cap-drop AUDIT_WRITE --cap-drop SYS_CHROOT --cap-drop SETFCAP --pids-limit 512 --memory 1g</ExtraParams>
   <Config Name="Konfig" Target="/config" Default="/mnt/user/appdata/skjold/lyrion" Mode="rw" Description="" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold/lyrion</Config>
   <Config Name="Musikk" Target="/music" Default="/mnt/user/media/musikk" Mode="ro" Description="" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/media/musikk</Config>
   <Config Name="Spillelister" Target="/playlist" Default="/mnt/user/appdata/skjold/lyrion-playlists" Mode="rw" Description="" Type="Path" Display="advanced" Required="false" Mask="false">/mnt/user/appdata/skjold/lyrion-playlists</Config>
