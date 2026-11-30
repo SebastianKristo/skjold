@@ -26,11 +26,6 @@ permissions:
   contents: read
   packages: write
 
-# En ny push avbryter et bygg som fortsatt går, så det nyeste kommer fortest ut.
-concurrency:
-  group: docker-images
-  cancel-in-progress: true
-
 jobs:
   endret:
     runs-on: ubuntu-latest
@@ -63,6 +58,11 @@ jobs:
     if: needs.endret.outputs.liste != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Ett bygg per image om gangen: en ny push avbryter bare bygget av det samme imaget (som den bygger på nytt),
+    # aldri de andre imagene. Før avbrøt hver push alle byggene, og imagene som ikke var endret ble aldri bygget.
+    concurrency:
+      group: docker-${{ matrix.navn }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
