@@ -238,7 +238,7 @@ export class JobQueue {
     const { sql } = this.ctx;
     if (job.type === 'face-cluster') {
       if (job.payload?.mode === 'all') await reclusterAll(sql);
-      else await clusterPending(sql);
+      else await clusterPending(sql, job.payload?.owner_id);
       return;
     }
     if (job.type === 'library-scan') {

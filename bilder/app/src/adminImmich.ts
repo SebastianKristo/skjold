@@ -45,6 +45,8 @@ export interface UserImportProgress {
   done: number;
   counts: Record<string, number>;
   error?: string | null;
+  /** Album eller avlukket mappe (mangler: biblioteket). */
+  dest?: { kind: 'album' | 'folder'; name?: string } | null;
 }
 
 export interface OfflineStatus {
@@ -56,7 +58,7 @@ export interface OfflineStatus {
 }
 
 const withToken = (path: string) => `${api.serverUrl}${path}${api.token ? `${path.includes('?') ? '&' : '?'}t=${encodeURIComponent(api.token)}` : ''}`;
-const COUNTS = ['imported', 'linked', 'copied', 'existing', 'skipped', 'failed', 'missing', 'people', 'faces', 'thumbs', 'relocated'];
+const COUNTS = ['imported', 'linked', 'copied', 'existing', 'skipped', 'failed', 'missing', 'people', 'faces', 'thumbs', 'relocated', 'moved', 'kept'];
 
 export async function immichSettings(): Promise<{ configured: boolean; url: string | null; api: boolean; db: boolean; source: 'api' | 'db' | null }> {
   return api.req('/api/admin/immich');
@@ -111,7 +113,7 @@ export async function userProgress(): Promise<{ users: UserImportProgress[]; par
   return {
     users: (r.users ?? []).map((u: any) => ({
       immichId: u.immich_id, name: u.name, email: u.email, userId: u.user_id, state: u.state, phase: u.phase ?? null, total: u.total ?? null,
-      done: u.done ?? 0, error: u.error ?? null,
+      done: u.done ?? 0, error: u.error ?? null, dest: u.dest ? { kind: u.dest.kind, name: u.dest.name } : null,
       counts: Object.fromEntries(COUNTS.filter((k) => typeof u[k] === 'number' && u[k] > 0).map((k) => [k, u[k]])),
     })),
     partners: r.partners ?? 0,

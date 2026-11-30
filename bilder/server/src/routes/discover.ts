@@ -15,7 +15,7 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
     const base = `a.owner_id = $1 AND ${VISIBLE} AND NOT a.is_archived`;
     const [people, places, things, tags, cameras] = await Promise.all([
       sql.query(
-        `SELECT * FROM (SELECT ${PEOPLE_LIST} FROM people p WHERE p.owner_id = $1 AND NOT p.is_hidden) x WHERE face_count > 0
+        `SELECT * FROM (SELECT ${PEOPLE_LIST} FROM people p WHERE p.owner_id = $1 AND p.folder_id IS NULL AND NOT p.is_hidden) x WHERE face_count > 0
           ORDER BY (name IS NULL OR name = ''), face_count DESC LIMIT 30`,
         [u.id],
       ),

@@ -11,6 +11,9 @@ import type { Sql } from './db.js';
  *    eller når jobben «faces» kjøres for manglende.
  *
  * Ansikter brukeren har flyttet selv (source = 'user') endres aldri.
+ *
+ * Avlukkede mapper: et ansikt ser bare etter naboer i den samme mappa (eller i biblioteket, hvis bildet ligger der),
+ * og en ny person hører til den samme mappa (`people.folder_id`). Personene i en mappe blandes aldri med de vanlige.
  */
 export interface ClusterOptions {
   maxDistance: number;
@@ -20,19 +23,21 @@ export const DEFAULT_CLUSTER: ClusterOptions = { maxDistance: 0.5, minFaces: 3 }
 
 export async function assignFace(sql: Sql, faceId: string, opts: ClusterOptions = DEFAULT_CLUSTER): Promise<string | null> {
   return sql.tx(async (q) => {
-    const [face] = await q.query<{ id: string; owner_id: string; person_id: string | null; has: boolean }>(
-      'SELECT id, owner_id, person_id, embedding IS NOT NULL AS has FROM faces WHERE id = $1 FOR UPDATE',
+    const [face] = await q.query<{ id: string; owner_id: string; person_id: string | null; has: boolean; folder_id: string | null }>(
+      `SELECT f.id, f.owner_id, f.person_id, f.embedding IS NOT NULL AS has, a.folder_id
+         FROM faces f JOIN assets a ON a.id = f.asset_id WHERE f.id = $1 FOR UPDATE OF f`,
       [faceId],
     );
     if (!face || face.person_id || !face.has) return face?.person_id ?? null;
     const neighbors = await q.query<{ id: string; person_id: string | null; d: number }>(
       `SELECT f.id, f.person_id, f.embedding <=> me.embedding AS d
-         FROM faces f, faces me
+         FROM faces f JOIN assets fa ON fa.id = f.asset_id, faces me
         WHERE me.id = $1 AND f.owner_id = me.owner_id AND f.id <> me.id AND f.embedding IS NOT NULL
+          AND fa.folder_id IS NOT DISTINCT FROM $3::uuid
           AND (f.embedding <=> me.embedding) < $2
         ORDER BY d
         LIMIT 100`,
-      [faceId, opts.maxDistance],
+      [faceId, opts.maxDistance, face.folder_id],
     );
     const withPerson = neighbors.find((n) => n.person_id);
     if (withPerson) {
@@ -40,7 +45,7 @@ export async function assignFace(sql: Sql, faceId: string, opts: ClusterOptions 
       return withPerson.person_id;
     }
     if (neighbors.length + 1 < opts.minFaces) return null;
-    const [p] = await q.query<{ id: string }>('INSERT INTO people (owner_id) VALUES ($1) RETURNING id', [face.owner_id]);
+    const [p] = await q.query<{ id: string }>('INSERT INTO people (owner_id, folder_id) VALUES ($1, $2) RETURNING id', [face.owner_id, face.folder_id]);
     const ids = [faceId, ...neighbors.map((n) => n.id)];
     await q.query('UPDATE faces SET person_id = $2 WHERE id = ANY($1::uuid[]) AND person_id IS NULL', [ids, p.id]);
     await refreshCover(q, p.id);
@@ -83,10 +88,18 @@ export async function reclusterAll(sql: Sql, opts: ClusterOptions = DEFAULT_CLUS
   return clusterPending(sql, undefined, opts);
 }
 
-/** Slå sammen personer: alle ansiktene flyttes til `target`, de andre slettes. */
+/**
+ * Slå sammen personer: alle ansiktene flyttes til `target`, de andre slettes. Bare personer fra samme sted (biblioteket
+ * eller samme avlukkede mappe) slås sammen; de andre hoppes over.
+ */
 export async function mergePeople(sql: Sql, ownerId: string, target: string, ids: string[]) {
-  const others = ids.filter((id) => id !== target);
   await sql.tx(async (q) => {
+    const same = await q.query<{ id: string }>(
+      `SELECT p.id FROM people p, people t WHERE t.id = $1 AND p.id = ANY($2::uuid[]) AND p.id <> t.id AND p.owner_id = $3
+          AND p.folder_id IS NOT DISTINCT FROM t.folder_id`,
+      [target, ids, ownerId],
+    );
+    const others = same.map((r) => r.id);
     await q.query('UPDATE faces SET person_id = $1 WHERE person_id = ANY($2::uuid[]) AND owner_id = $3', [target, others, ownerId]);
     await q.query('DELETE FROM people WHERE id = ANY($1::uuid[]) AND owner_id = $2', [others, ownerId]);
     await refreshCover(q, target);

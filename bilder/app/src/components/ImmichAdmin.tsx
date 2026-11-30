@@ -4,12 +4,14 @@ import { Icon } from './Icon';
 import { count } from '../format';
 import { colors } from '../theme';
 import type { OfflineStatus, UserImportProgress } from '../adminImmich';
+import { destLabel } from '../avlukketLogikk';
 
 /** Felles for Immich-import og Brukere: fremdriften per bruker, og filer som ikke finnes. */
 
 const TELL: Record<string, string> = {
   imported: 'importert', linked: 'lenket', copied: 'kopiert', existing: 'fantes fra før', skipped: 'hoppet over', failed: 'feilet',
   missing: 'mangler', people: 'personer', faces: 'ansikter', thumbs: 'miniatyrer fra Immich', relocated: 'funnet igjen',
+  moved: 'flyttet til mappa', kept: 'lå i biblioteket (hoppet over)',
 };
 const STATE: Record<string, string> = { waiting: 'Venter', running: 'Importerer', done: 'Ferdig', failed: 'Stoppet' };
 
@@ -24,7 +26,7 @@ export function UserProgressList({ users }: { users: UserImportProgress[] }) {
           <View key={u.immichId} style={{ gap: 6 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Icon name={u.state === 'done' ? 'check' : u.state === 'failed' ? 'info' : 'import'} size={16} color={color} />
-              <T weight="medium" size={14.5} style={{ flex: 1 }} numberOfLines={1}>{u.name || u.email}</T>
+              <T weight="medium" size={14.5} style={{ flex: 1 }} numberOfLines={1}>{u.name || u.email}{u.dest ? `  →  ${destLabel(u.dest)}` : ''}</T>
               <T size={12} mono color={colors.dim}>
                 {STATE[u.state] ?? u.state}{u.state === 'running' && u.phase ? `: ${u.phase}` : ''}{u.total ? `  ${count(u.done)} / ${count(u.total)}` : ''}
               </T>

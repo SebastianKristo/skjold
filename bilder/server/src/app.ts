@@ -23,6 +23,7 @@ import { sharedRoutes } from './routes/shared.js';
 import { adminRoutes } from './routes/admin.js';
 import { collectionRoutes } from './routes/collections.js';
 import { skjoldRoutes } from './routes/skjold.js';
+import { folderRoutes } from './routes/folders.js';
 import { SkjoldGodkjenn } from './godkjenn.js';
 import { discover, oidcConfig } from './oidc.js';
 import { registerWeb } from './web.js';
@@ -184,6 +185,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   adminRoutes(f, app);
   collectionRoutes(f, app);
   skjoldRoutes(f, app);
+  folderRoutes(f, app);
   await registerWeb(f, config.webDir, VERSION);
 
   if (config.startWorker) jobs.start();

@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
-import { LIST_COLUMNS, NOT_LIVE_PART, serializeAsset } from '../assets.js';
+import { IN_LIBRARY, LIST_COLUMNS, NOT_LIVE_PART, serializeAsset } from '../assets.js';
 import { HttpError, baseUrl, isUuid, needUuid, requireUser, sendFile, uuidList } from '../http.js';
 import { hashPassword, Innloggingssperre, randomKey, safeEqual, shareAccess, sperretMelding, verifyPassword } from '../auth.js';
 import { mimeFor } from '../media/images.js';
@@ -56,8 +56,9 @@ export function sharedRoutes(f: FastifyInstance, app: App) {
     } else {
       assetIds = uuidList(b.asset_ids);
       if (!assetIds.length) throw new HttpError(400, 'Velg et album eller minst ett bilde');
-      const mine = await sql.query<{ id: string }>('SELECT id FROM assets WHERE id = ANY($1::uuid[]) AND owner_id = $2', [assetIds, u.id]);
+      const mine = await sql.query<{ id: string; folder_id: string | null }>('SELECT id, folder_id FROM assets WHERE id = ANY($1::uuid[]) AND owner_id = $2', [assetIds, u.id]);
       if (mine.length !== new Set(assetIds).size) throw new HttpError(404, 'Du kan bare dele dine egne bilder');
+      if (mine.some((r) => r.folder_id)) throw new HttpError(400, 'Bilder i en avlukket mappe kan ikke deles. Flytt dem til biblioteket først.');
     }
     let expires: Date | null = null;
     if (b.expires_at) {
@@ -90,12 +91,15 @@ export function sharedRoutes(f: FastifyInstance, app: App) {
   const sharedAssetIds = async (l: LinkRow): Promise<string[]> => {
     if (l.album_id) {
       const rows = await sql.query<{ asset_id: string }>(
-        'SELECT aa.asset_id FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = $1 AND NOT a.is_trashed',
+        `SELECT aa.asset_id FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = $1 AND NOT a.is_trashed AND ${IN_LIBRARY}`,
         [l.album_id],
       );
       return rows.map((r) => r.asset_id);
     }
-    return l.asset_ids ?? [];
+    // Lenker med enkeltbilder: bilder som er flyttet til en avlukket mappe etterpå, deles ikke lenger.
+    if (!l.asset_ids?.length) return [];
+    const rows = await sql.query<{ id: string }>(`SELECT a.id FROM assets a WHERE a.id = ANY($1::uuid[]) AND ${IN_LIBRARY}`, [l.asset_ids]);
+    return rows.map((r) => r.id);
   };
 
   /** Passordet sendes som ?password= eller header x-share-password. Svaret har `access` til bildeadressene. */
@@ -118,7 +122,7 @@ export function sharedRoutes(f: FastifyInstance, app: App) {
     }
     const ids = await sharedAssetIds(l);
     const assets = await sql.query(
-      `SELECT ${LIST_COLUMNS} FROM assets a WHERE a.id = ANY($1::uuid[]) AND NOT a.is_trashed AND ${NOT_LIVE_PART} ORDER BY ${LOCAL} DESC`,
+      `SELECT ${LIST_COLUMNS} FROM assets a WHERE a.id = ANY($1::uuid[]) AND NOT a.is_trashed AND ${IN_LIBRARY} AND ${NOT_LIVE_PART} ORDER BY ${LOCAL} DESC`,
       [ids],
     );
     const album = l.album_id ? await one(sql, 'SELECT id, name, description FROM albums WHERE id = $1', [l.album_id]) : null;

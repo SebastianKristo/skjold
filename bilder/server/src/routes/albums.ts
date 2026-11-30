@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
-import { LIST_COLUMNS, NOT_LIVE_PART, serializeAsset } from '../assets.js';
+import { IN_LIBRARY, LIST_COLUMNS, NOT_LIVE_PART, serializeAsset } from '../assets.js';
 import { HttpError, isUuid, needUuid, requireUser, uuidList } from '../http.js';
 import { LOCAL } from './assets.js';
 import { SHARED_WITH_ME_NAME, syncPersonShare, syncSharesFor } from '../personSkjold.js';
@@ -41,10 +41,10 @@ export function albumRoutes(f: FastifyInstance, app: App) {
 
   const SUMMARY = `al.id, al.owner_id, al.person_id, al.name, al.description, al.created_at, al.updated_at,
     COALESCE(al.cover_asset_id, (SELECT aa.asset_id FROM album_assets aa JOIN assets a ON a.id = aa.asset_id
-                                  WHERE aa.album_id = al.id AND NOT a.is_trashed ORDER BY ${LOCAL} DESC LIMIT 1)) AS cover_asset_id,
-    (SELECT count(*)::int FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed AND ${NOT_LIVE_PART}) AS asset_count,
-    (SELECT min(${LOCAL}) FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed) AS start_date,
-    (SELECT max(${LOCAL}) FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed) AS end_date,
+                                  WHERE aa.album_id = al.id AND NOT a.is_trashed AND ${IN_LIBRARY} ORDER BY ${LOCAL} DESC LIMIT 1)) AS cover_asset_id,
+    (SELECT count(*)::int FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed AND ${IN_LIBRARY} AND ${NOT_LIVE_PART}) AS asset_count,
+    (SELECT min(${LOCAL}) FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed AND ${IN_LIBRARY}) AS start_date,
+    (SELECT max(${LOCAL}) FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed AND ${IN_LIBRARY}) AS end_date,
     EXISTS (SELECT 1 FROM album_members m2 WHERE m2.album_id = al.id) AS shared,
     u.name AS owner_name`;
 
@@ -74,10 +74,10 @@ export function albumRoutes(f: FastifyInstance, app: App) {
   });
 
   async function addAssets(userId: string, albumId: string, ids: string[]) {
-    // Bare egne bilder kan legges i et album (eller bilder som allerede er i albumet).
+    // Bare egne bilder kan legges i et album (eller bilder som allerede er i albumet), og ikke bilder i en avlukket mappe.
     const r = await sql.query<{ asset_id: string }>(
       `INSERT INTO album_assets (album_id, asset_id, added_by)
-       SELECT $1, a.id, $3 FROM assets a WHERE a.id = ANY($2::uuid[]) AND a.owner_id = $3
+       SELECT $1, a.id, $3 FROM assets a WHERE a.id = ANY($2::uuid[]) AND a.owner_id = $3 AND ${IN_LIBRARY}
        ON CONFLICT DO NOTHING RETURNING asset_id`,
       [albumId, ids, userId],
     );
@@ -90,7 +90,7 @@ export function albumRoutes(f: FastifyInstance, app: App) {
     if (album.person_id) await syncPersonShare(sql, album.person_id);
     const summary = await one<AlbumRow>(sql, `SELECT ${SUMMARY} FROM albums al JOIN users u ON u.id = al.owner_id WHERE al.id = $1`, [id]);
     const assets = await sql.query(
-      `SELECT ${LIST_COLUMNS} FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = $1 AND NOT a.is_trashed AND ${NOT_LIVE_PART} ORDER BY ${LOCAL} DESC`,
+      `SELECT ${LIST_COLUMNS} FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = $1 AND NOT a.is_trashed AND ${IN_LIBRARY} AND ${NOT_LIVE_PART} ORDER BY ${LOCAL} DESC`,
       [id],
     );
     const members = await sql.query(
