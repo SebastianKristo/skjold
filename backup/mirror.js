@@ -47,16 +47,21 @@ module.exports = function mirror(ctx) {
     if (lokal) {
       // Lokal kilde: vanlig rsync mellom to mapper i containeren, uten SSH.
       if (!ctx.under(m.path, ctx.SOURCE_ROOT)) throw new Error(`Mappa må ligge under ${ctx.SOURCE_ROOT}`);
-      remote = m.path.replace(/\/+$/, '') + '/'; base = ['-a', '--partial', '--stats'];
+      remote = m.path.replace(/\/+$/, '') + '/'; base = ['-a', '--partial', '--stats', '-W'];
     } else {
       const t = sshTarget(m.node), e = 'ssh ' + sshArgs(t).slice(0, -1).map(a => /[\s'"]/.test(a) ? `'${a}'` : a).join(' ');
-      remote = `${t.addr}:${m.path.replace(/\/+$/, '')}/`; base = ['-a', '--partial', '--stats', '-e', e];
+      remote = `${t.addr}:${m.path.replace(/\/+$/, '')}/`; base = ['-a', '--partial', '--stats', ...(ctx.rsyncValg ? ctx.rsyncValg(m.node) : []), '-e', e];
     }
     fs.mkdirSync(local, { recursive: true });
     const args = dir === 'pull'
       ? [...base, ...(m.delete ? ['--delete-after'] : []), remote, local]
       : [...base, '--update', local, remote];
-    const r = await rsync(args);
+    let r;
+    try { r = await rsync(args) }
+    catch (e) {
+      if (dir === 'push' && require('./lesetilgang').avvist(e.message)) throw new Error(`${m.node} gir bare lesetilgang (slik det skal være). Skjold Musikk hjemme henter musikken fra hytta selv, eller kopier mappa ${destOf(m)} hjem.`);
+      throw e;
+    }
     const reg = /Number of files:[^\n]*?reg: ([\d,.]+)/.exec(r.out);
     return { files: reg ? Number(reg[1].replace(/[,.]/g, '')) : stat(r.out, 'Number of files'), sent: stat(r.out, 'Number of regular files transferred'), bytes: stat(r.out, 'Total file size'), moved: stat(r.out, 'Total transferred file size'), vanished: r.vanished };
   }
@@ -140,12 +145,16 @@ module.exports = function mirror(ctx) {
       let m;
       if (p === '/api/mirrors' && req.method === 'POST') {
         const b = await body(req); if (!b.node || !b.path) { json(res, 400, { error: 'Velg node og mappe' }); return true }
+        if (typeof b.path !== 'string' || !b.path.startsWith('/') || /[\0\n\r]/.test(b.path)) { json(res, 400, { error: 'Mappa må være en absolutt sti' }); return true }
         if (isLocal(b.node) && !ctx.under(b.path, ctx.SOURCE_ROOT)) { json(res, 400, { error: `Mappa må ligge under ${ctx.SOURCE_ROOT} på denne serveren` }); return true }
         const id = String(b.id || (b.node + '-' + path.basename(b.path))).toLowerCase().normalize('NFKD').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'speil';
         let x = b.orig && cfg.mirrors.find(y => y.id === b.orig);
         if (cfg.mirrors.some(y => y !== x && y.id === id)) { json(res, 400, { error: `Speil «${id}» finnes allerede` }); return true }
         const dest = String(b.dest || '').trim();
         if (dest && !path.resolve(dest).startsWith(path.resolve(DEST_ROOT) + path.sep)) { json(res, 400, { error: `Målmappa må ligge under ${DEST_ROOT}` }); return true }
+        // Aldri i arkivet: et speil med sletting kunne ellers fjernet versjonene.
+        const st = path.resolve(ctx.storeRoot || path.join(DEST_ROOT, '.hytte-store'));
+        if (dest && (path.resolve(dest) === st || path.resolve(dest).startsWith(st + path.sep))) { json(res, 400, { error: 'Målmappa kan ikke ligge i arkivet (.hytte-store)' }); return true }
         if (!x) { x = { created: Date.now() }; cfg.mirrors.push(x) }
         Object.assign(x, { id, node: String(b.node), path: String(b.path), dest: dest || undefined, every: [5, 15, 30, 60, 360, 1440].includes(+b.every) ? +b.every : 15, delete: !!b.delete, skjold: !!b.skjold, enabled: b.enabled !== false });
         saveCfg(); log(ctx.selfName(), `speil ${id} lagret (${x.node}:${x.path} → ${destOf(x)})`);
