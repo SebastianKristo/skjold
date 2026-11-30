@@ -1,0 +1,155 @@
+import { useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBackupStatus } from '../../../src/backup/engine';
+import { createAlbum } from '../../../src/actions';
+import { Glass } from '../../../src/components/Glass';
+import { Icon, type IconName } from '../../../src/components/Icon';
+import { MeAvatar } from '../../../src/components/SkjoldRing';
+import { Notifications } from '../../../src/components/TopBar';
+import { nativeTabs, useSidebarLayout } from '../../../src/components/layout';
+import { Memories, memoriesHeight } from '../../../src/components/Memories';
+import { PhotoGrid } from '../../../src/components/PhotoGrid';
+import { defaultActions, SelectionBar } from '../../../src/components/SelectionBar';
+import { Empty, ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
+import { zoomGrid } from '../../../src/grid';
+import { useApiVersion, useIsWide } from '../../../src/hooks';
+import { select } from '../../../src/store';
+import { colors } from '../../../src/theme';
+import { useTimeline } from '../../../src/timeline';
+
+const HEAD_H = 60;
+
+/**
+ * Bilder-fanen: pillen med backup-status, +, varsler og profilbildet øverst, så minnekortene, og tidslinjen
+ * med måned og dag som overskrifter (avkrysning per dag) i et tett rutenett med knipe-zoom.
+ */
+export default function Photos() {
+  const t = useTimeline();
+  const insets = useSafeAreaInsets(); // på iOS: fanens trygge område (TabStack)
+  const sidebar = useSidebarLayout();
+  const wide = useIsWide();
+  const [bell, setBell] = useState(false);
+  const [plus, setPlus] = useState(false);
+  useApiVersion();
+  const topPad = sidebar ? 6 : insets.top;
+  const topH = topPad + HEAD_H + memoriesHeight(wide);
+
+  const top = (
+    <View style={{ zIndex: 5 }}>
+      <View style={[s.head, { paddingTop: topPad, height: topPad + HEAD_H }]}>
+        {wide ? <T weight="bold" size={26} style={{ letterSpacing: -0.5, marginRight: 12 }}>Bilder</T> : null}
+        {Platform.OS === 'web' && wide ? null : <BackupPill />}
+        <View style={{ flex: 1 }} />
+        {wide ? (
+          <>
+            <IconButton icon="zoomOut" label="Mindre bilder" onPress={() => zoomGrid('out')} />
+            <IconButton icon="zoomIn" label="Større bilder" onPress={() => zoomGrid('in')} />
+            <IconButton icon="select" label="Velg bilder" onPress={() => select.start()} />
+          </>
+        ) : null}
+        {/* På telefon, og på iPad med systemets fanelinje (der finnes ingen toppstripe), står +, varsler og profil her. */}
+        {!wide || nativeTabs ? (
+          // Vanlig rad (ikke GlassContainer): menyene under knappene skal ikke klippes av glasset.
+          <View style={s.buttons}>
+            <View>
+              <RoundButton icon="plus" label="Legg til" onPress={() => { setPlus(!plus); setBell(false); }} />
+              {plus ? <PlusMenu close={() => setPlus(false)} /> : null}
+            </View>
+            <Notifications glass open={bell} setOpen={(v) => { setBell(v); setPlus(false); }} />
+            <Pressable onPress={() => router.navigate('/innstillinger' as never)} style={s.avatar} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
+              <MeAvatar size={42} />
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+      <Memories />
+    </View>
+  );
+
+  if (t.loading) return <View style={{ flex: 1 }}>{top}<Loading /></View>;
+  if (t.error && !t.buckets.length) return <View style={{ flex: 1 }}>{top}<ErrorView message={t.error} /></View>;
+
+  return (
+    <View style={{ flex: 1 }}>
+      <PhotoGrid
+        buckets={t.buckets}
+        loadBucket={t.loadBucket}
+        top={top}
+        topHeight={topH}
+        emptyView={
+          <Empty icon="photos" title="Ingen bilder ennå" text="Slå på backup fra telefonen, legg til et bibliotek på serveren, eller hent bildene fra Immich under Administrasjon." />
+        }
+      />
+      <SelectionBar actions={defaultActions(t.lookup)} />
+    </View>
+  );
+}
+
+function RoundButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  return (
+    <Glass style={s.round} interactive>
+      <Pressable onPress={onPress} style={s.roundInner} accessibilityRole="button" accessibilityLabel={label}>
+        <Icon name={icon} size={21} color={colors.text} />
+      </Pressable>
+    </Glass>
+  );
+}
+
+/** «+»: nytt album, eller last opp / backup. */
+function PlusMenu({ close }: { close: () => void }) {
+  const items: { icon: IconName; label: string; run: () => void }[] = [
+    { icon: 'album', label: 'Nytt album', run: () => void createAlbum() },
+    { icon: Platform.OS === 'web' ? 'upload' : 'backup', label: Platform.OS === 'web' ? 'Last opp bilder' : 'Backup fra telefonen', run: () => router.navigate('/backup' as never) },
+    { icon: 'select', label: 'Velg bilder', run: () => select.start() },
+  ];
+  return (
+    <View style={s.menu}>
+      {items.map((it) => (
+        <Pressable key={it.label} onPress={() => { close(); it.run(); }} style={(st) => [s.menuItem, (st.pressed || (st as { hovered?: boolean }).hovered) && { backgroundColor: colors.card3 }]} accessibilityRole="menuitem">
+          <Icon name={it.icon} size={18} color={colors.accent} />
+          <T size={14}>{it.label}</T>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** Pillen øverst: «Laster opp bilder …», «Synk satt på pause», «Alt er tatt vare på» eller «Backup er av». */
+export function BackupPill() {
+  const b = useBackupStatus();
+  let icon: IconName | 'spin' = 'backup';
+  let text: string;
+  let color: string = colors.text;
+  if (Platform.OS === 'web') { icon = 'upload'; text = 'Last opp bilder'; }
+  else if (!b.enabled) { icon = 'cloud'; text = 'Backup er av'; color = colors.dim; }
+  else if (b.state === 'running' || b.state === 'checking') { icon = 'spin'; text = b.remaining ? `Laster opp bilder · ${b.remaining} igjen` : 'Laster opp bilder …'; }
+  else if (b.state === 'waiting') { icon = 'pauseCircle'; text = 'Synk satt på pause'; color = colors.gold; }
+  else if (b.state === 'error') { icon = 'info'; text = 'Backup feilet'; color = colors.danger; }
+  else if (b.remaining) { icon = 'backup'; text = `${b.remaining} venter på backup`; }
+  else { icon = 'check'; text = 'Alt er tatt vare på'; color = colors.ok; }
+  return (
+    <Glass style={s.pill} interactive>
+      <Pressable onPress={() => router.navigate('/backup' as never)} style={s.pillInner} accessibilityRole="button" accessibilityLabel={`${text}. Åpne backup`}>
+        {icon === 'spin' ? <ActivityIndicator size="small" color={colors.accent} style={{ transform: [{ scale: 0.8 }] }} /> : <Icon name={icon} size={16} color={color} />}
+        <T size={12.5} weight="medium" numberOfLines={1} color={colors.text}>{text}</T>
+      </Pressable>
+    </Glass>
+  );
+}
+
+const s = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 8, zIndex: 10 },
+  buttons: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  avatar: { marginLeft: 2 },
+  round: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
+  roundInner: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
+  pill: { height: 36, flexShrink: 1 },
+  pillInner: { height: 36, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 11, paddingRight: 14 },
+  menu: {
+    position: 'absolute', top: 48, right: 0, width: 230, padding: 6, borderRadius: 16, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.lineStrong, zIndex: 30,
+    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 8,
+  },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 11, borderRadius: 10 },
+});

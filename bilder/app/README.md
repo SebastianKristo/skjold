@@ -49,12 +49,26 @@ trykk ▶. En gratis Apple-konto holder for din egen telefon (appen må da insta
 
 ## Oppbygning
 
-- `app/` – sidene (expo-router). `(tabs)/` har skallet: en flytende glasskapsel (Bilder, Album, Bibliotek) med en egen
-  rund søkeknapp på telefon, sidemeny på iPad og web. Fanene er `index.tsx` (Bilder), `utforsk.tsx` (Søk),
-  `album/` og `bibliotek.tsx`. Nye sider: `nylig/[kind].tsx` (nylig tatt, lagt til, sett, redigert, delt), `minner.tsx`
-  og `mapper.tsx`.
-- `src/components/Glass.tsx` – glasset: Liquid Glass på iOS 26 (`expo-glass-effect`), `expo-blur` ellers, og
-  `backdrop-filter` på web.
+- `app/` – sidene (expo-router). `(tabs)/` har fanene, og hver fane er en egen mappe med sin egen Stack:
+  `(bilder)/` (tidslinjen `index.tsx` og `minne/`), `(album)/` (`album/`, `velg/`), `(bibliotek)/` (Bibliotek og alt
+  under: favoritter, personer, kart, minner, mapper, backup, innstillinger, admin) og `(sok)/` (`utforsk.tsx`, `sted/`,
+  `ting/`, `nylig/`). Mappenavnene i parentes er ikke med i adressen, så `/favoritter` og `/utforsk` er som før.
+- `src/components/Shell.tsx` – skallet:
+  - **iPhone og iPad:** systemets egen fanelinje (`NativeTabs` fra `expo-router/native-tabs`, altså UITabBarController).
+    iOS 26 tegner den i Liquid Glass, krymper den når du ruller ned (`minimizeBehavior="onScrollDown"`) og viser Søk
+    (`role="search"`) som en egen rund knapp på iPhone. Ikonene er SF Symbols. På iPad står fanelinja øverst. Vi bruker
+    ikke `sidebarAdaptable`, fordi sidene regner bredden ut fra vinduet; Bibliotek-fanen har resten av sidene.
+    Fanelinja skjules mens du velger bilder. Eldre iOS får den vanlige fanelinja.
+  - **Innhold under fanelinja:** `TabStack` legger en egen `SafeAreaProvider` inne i hver fane, så `useSafeAreaInsets()`
+    gir fanens trygge område (med fanelinja). `BottomInset` blir det, og sidene legger like mye luft nederst. Systemet
+    tegner selv kanteffekten (scroll edge) og krympingen. Derfor står `disableAutomaticContentInsets` på fanene.
+  - **Android og web:** vår egen glasskapsel (Bilder, Album, Bibliotek) med en rund søkeknapp på telefon, og sidemeny
+    på brede skjermer. Der finnes ikke Liquid Glass.
+- `src/components/Glass.tsx` – glasset for de få egne knappene øverst (+, varsler) og backup-pillen: interaktivt
+  Liquid Glass (`GlassView` med `isInteractive`) når `isLiquidGlassAvailable()`, `expo-blur` ellers, og
+  `backdrop-filter` på web. Apple ber oss bruke glass sparsomt og bare i navigasjonslaget, aldri på innholdet.
+- `app.config.ts` – `CFBundleDevelopmentRegion`/`CFBundleLocalizations` er `nb`, så systemets egne tekster (som Søk-fanen)
+  er på norsk. Minste iOS er fortsatt Expo sin standard (16.4); iOS 26-funksjonene slås på av seg selv på iOS 26.
 - `src/components/Memories.tsx` – de store minnekortene (høydepunkter og «n år siden») i tidslinjen og på Minner-siden.
 - `src/albumList.ts`, `src/recentList.ts` – ren logikk for Album-fanen og «Nylige søk» (testes med `npm test`).
 - `src/api.ts`, `src/normalize.ts` – klienten mot serveren. Tåler både `taken_at` og `takenAt`.
