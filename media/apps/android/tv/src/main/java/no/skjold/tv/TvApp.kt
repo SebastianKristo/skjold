@@ -1,6 +1,11 @@
 package no.skjold.tv
 
 import android.net.Uri
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +31,9 @@ import no.skjold.tv.screens.TvPersonScreen
 import no.skjold.tv.screens.TvPlayerScreen
 import no.skjold.tv.screens.TvProfilesScreen
 import no.skjold.tv.screens.TvSetupScreen
+import no.skjold.tv.ui.Motion
 import no.skjold.tv.ui.TvColors
+import no.skjold.tv.ui.rememberReducedMotion
 
 object TvRoutes {
     const val CONNECT = "connect"
@@ -96,7 +103,23 @@ fun TvApp() {
         }
     }
     Box(Modifier.fillMaxSize().background(TvColors.background)) {
-        NavHost(nav, startDestination = start, modifier = Modifier.fillMaxSize()) {
+        // Sidene toner over i hverandre (kortere enn standarden på 700 ms); en ny side vokser fra 98 %.
+        val reduced = rememberReducedMotion()
+        NavHost(
+            nav,
+            startDestination = start,
+            modifier = Modifier.fillMaxSize(),
+            enterTransition = {
+                val fade = fadeIn(tween(Motion.ENTER, easing = Motion.EaseOut))
+                if (reduced) fade else fade + scaleIn(tween(Motion.ENTER, easing = Motion.EaseOut), initialScale = 0.98f)
+            },
+            exitTransition = { fadeOut(tween(Motion.EXIT, easing = Motion.EaseIn)) },
+            popEnterTransition = { fadeIn(tween(Motion.ENTER, easing = Motion.EaseOut)) },
+            popExitTransition = {
+                val fade = fadeOut(tween(Motion.EXIT, easing = Motion.EaseIn))
+                if (reduced) fade else fade + scaleOut(tween(Motion.EXIT, easing = Motion.EaseIn), targetScale = 0.98f)
+            },
+        ) {
             composable(TvRoutes.CONNECT) { TvConnectScreen(navigator) }
             composable(TvRoutes.LOGIN) { TvLoginScreen(navigator) }
             composable(TvRoutes.SETUP) { TvSetupScreen(navigator) }

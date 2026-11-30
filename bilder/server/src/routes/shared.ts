@@ -3,7 +3,7 @@ import type { App } from '../app.js';
 import { one } from '../db.js';
 import { LIST_COLUMNS, NOT_LIVE_PART, serializeAsset } from '../assets.js';
 import { HttpError, baseUrl, isUuid, needUuid, requireUser, sendFile, uuidList } from '../http.js';
-import { hashPassword, randomKey, safeEqual, shareAccess, verifyPassword } from '../auth.js';
+import { hashPassword, Innloggingssperre, randomKey, safeEqual, shareAccess, sperretMelding, verifyPassword } from '../auth.js';
 import { mimeFor } from '../media/images.js';
 import { LOCAL } from './assets.js';
 
@@ -23,6 +23,7 @@ interface LinkRow {
 export function sharedRoutes(f: FastifyInstance, app: App) {
   const { ctx } = app;
   const { sql } = ctx;
+  const sperre = new Innloggingssperre({ hva: 'delt lenke', logg: (m) => ctx.log.warn(m) });
 
   const view = (req: FastifyRequest, l: LinkRow) => ({
     id: l.id,
@@ -104,9 +105,16 @@ export function sharedRoutes(f: FastifyInstance, app: App) {
     const q = req.query as { password?: string; access?: string };
     const given = String(req.headers['x-share-password'] ?? q.password ?? '');
     const access = shareAccess(ctx.secret, l.key, l.password_hash);
-    if (l.password_hash) {
-      const ok = (q.access && safeEqual(q.access, access)) || (given && (await verifyPassword(l.password_hash, given)));
-      if (!ok) throw new HttpError(401, given ? 'Feil passord' : 'Lenken er beskyttet med passord', { password_required: true });
+    if (l.password_hash && !(q.access && safeEqual(q.access, access))) {
+      const nøkkel = `lenke:${l.id}`;
+      const vent = sperre.vent(req.ip, nøkkel);
+      if (vent > 0) throw new HttpError(429, sperretMelding(vent), { password_required: true, retry_after: Math.ceil(vent / 1000) });
+      const ok = given && (await verifyPassword(l.password_hash, given));
+      if (!ok) {
+        if (given) sperre.feilet(req.ip, nøkkel);
+        throw new HttpError(401, given ? 'Feil passord' : 'Lenken er beskyttet med passord', { password_required: true });
+      }
+      sperre.lyktes(req.ip, nøkkel);
     }
     const ids = await sharedAssetIds(l);
     const assets = await sql.query(

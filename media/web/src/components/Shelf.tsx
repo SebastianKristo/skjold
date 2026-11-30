@@ -19,6 +19,7 @@ export function Shelf({ title, seeAll, children, variant = 'poster', extra, wrap
   const row = useRef<HTMLDivElement>(null);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);
+  const enter = useEnterOnce<HTMLElement>();
 
   const update = useCallback(() => {
     const el = row.current;
@@ -45,7 +46,7 @@ export function Shelf({ title, seeAll, children, variant = 'poster', extra, wrap
   };
 
   return (
-    <section className={`shelf shelf--${variant} ${wrap ? 'shelf--wrap' : ''}`} aria-label={title}>
+    <section ref={enter.ref} data-enter={enter.state} className={`shelf shelf--${variant} ${wrap ? 'shelf--wrap' : ''}`} aria-label={title}>
       <header className="shelf__header">
         <h2 className="shelf__title">
           {seeAll ? (
@@ -74,4 +75,38 @@ export function Shelf({ title, seeAll, children, variant = 'poster', extra, wrap
       </div>
     </section>
   );
+}
+
+/**
+ * First-appearance entrance for a row: «wait» (cards hidden) until the row scrolls into view, then «run» (cards rise in,
+ * staggered – see motion.css), then «done» so re-renders, new cards and polling never animate again.
+ * Skipped entirely with «Reduser bevegelse» or without IntersectionObserver.
+ */
+function useEnterOnce<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [state, setState] = useState<'wait' | 'run' | 'done'>(() =>
+    typeof IntersectionObserver === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'done' : 'wait',
+  );
+  useEffect(() => {
+    const el = ref.current;
+    if (state !== 'wait' || !el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect();
+          setState('run');
+        }
+      },
+      { rootMargin: '0px 0px -40px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [state]);
+  useEffect(() => {
+    if (state !== 'run') return;
+    // 8 staggered cards × 35 ms + 320 ms, with margin
+    const t = setTimeout(() => setState('done'), 750);
+    return () => clearTimeout(t);
+  }, [state]);
+  return { ref, state };
 }

@@ -448,11 +448,25 @@ select.input option {
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  /* fades in over the placeholder once loaded (≈200 ms, no layout jump) */
-  transition: opacity 0.2s ease-out;
+  /* fades in over the placeholder once loaded and settles from 1.02 (no layout jump) */
+  transform: scale(1.02);
+  transition:
+    opacity var(--dur-3) var(--ease-standard),
+    transform var(--dur-4) var(--ease-out);
 }
 .img img.is-loaded {
   opacity: 1;
+  transform: none;
+}
+/* soft shimmer over the placeholder while a picture is on its way (shows only if it takes a moment) */
+.img.is-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.07) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: m-shimmer 1.4s var(--ease-standard) 400ms infinite;
+  pointer-events: none;
 }
 .img--placeholder {
   display: flex;
@@ -694,7 +708,7 @@ select.input option {
   height: 100%;
   background: var(--accent);
   border-radius: inherit;
-  transition: width 0.4s var(--ease);
+  transition: width var(--dur-4) var(--ease-standard);
 }
 
 /* ───────────────────────────── Modal */
@@ -706,7 +720,7 @@ select.input option {
   display: grid;
   place-items: center;
   padding: var(--s4);
-  animation: fade-in 0.2s ease;
+  animation: m-fade-in var(--dur-2) var(--ease-standard);
 }
 .modal {
   width: 100%;
@@ -716,7 +730,7 @@ select.input option {
   border-radius: var(--radius-sheet);
   background: var(--surface-strong);
   box-shadow: var(--shadow-pop);
-  animation: sheet-in 0.28s var(--ease);
+  animation: m-dialog-in var(--dur-3) var(--ease-out);
   color: var(--label);
 }
 .modal--sm {
@@ -770,6 +784,8 @@ select.input option {
   }
   .modal {
     max-height: 92vh;
+    /* phones: a sheet sliding up from the bottom edge */
+    animation-name: m-sheet-up;
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
@@ -806,7 +822,9 @@ select.input option {
   border-radius: 14px;
   background: var(--surface-strong);
   box-shadow: var(--shadow-pop);
-  animation: sheet-in 0.18s var(--ease);
+  /* grows out of the button it belongs to */
+  animation: m-pop-in var(--dur-2) var(--ease-out);
+  transform-origin: top right;
 }
 .menu__popover--right {
   right: 0;
@@ -826,8 +844,10 @@ select.input option {
 }
 .menu__popover--left {
   left: 0;
+  transform-origin: top left;
 }
 .menu__item {
+  transition: background var(--dur-1) var(--ease-standard);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -878,7 +898,10 @@ select.input option {
   font-weight: 500;
   box-shadow: var(--shadow-pop);
   background: var(--surface-strong);
-  animation: sheet-in 0.25s var(--ease);
+  animation: m-toast-in var(--dur-3) var(--ease-out);
+}
+.toast.is-leaving {
+  animation: m-toast-out var(--dur-2) var(--ease-in) forwards;
 }
 .toast--error {
   border-color: rgba(255, 69, 58, 0.5);

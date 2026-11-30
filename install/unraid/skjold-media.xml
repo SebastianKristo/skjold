@@ -12,7 +12,7 @@
   <Category>MediaServer:Video</Category>
   <WebUI>http://[IP]:[PORT:7979]/</WebUI>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-media.png</Icon>
-  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop NET_RAW --cap-drop MKNOD --cap-drop AUDIT_WRITE --cap-drop SYS_CHROOT --cap-drop SETFCAP --pids-limit 2048 --memory 6g</ExtraParams>
   <Config Name="Web-port" Target="7979" Default="7979" Mode="tcp" Description="Porten appene og nettleseren bruker." Type="Port" Display="always" Required="true" Mask="false">7979</Config>
   <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Koble til Skjold Cloud av seg selv: lag nøkkelen på hjem.skjold-lab.com/cloud → «Koble servere automatisk», og lim den inn her. Samme nøkkel i alle Skjold-containerne." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Appdata" Target="/config" Default="/mnt/user/appdata/skjold/media" Mode="rw" Description="Database, bilder, trickplay og transkoding. Kan bli flere GB – legg den på cache (SSD)." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold/media</Config>

@@ -33,6 +33,8 @@ import { ARR_WEBHOOK_PUBLIC } from './arr/webhook.js';
 import arrHooks from './arr/index.js';
 import profileRoutes from './routes/profiles.js';
 import profileHooks from './profiles/hooks.js';
+import partyRoutes from './routes/party.js';
+import collectionRoutes from './routes/collections.js';
 
 const PUBLIC = [/^\/api\/health$/, /^\/api\/system\/info$/, /^\/api\/setup$/, /^\/api\/auth\/login$/, /^\/api\/hls\//, /^\/api\/images\//, /^\/api\/trickplay\//, /^\/api\/engine\/s\//, PASSWORDLESS_PUBLIC, CLOUD_PUBLIC, AVATARS_PUBLIC, ARR_PUBLIC, ARR_WEBHOOK_PUBLIC];
 
@@ -114,6 +116,8 @@ await app.register(avatarRoutes);
 await app.register(adminExtraRoutes);
 await app.register(arrRoutes);
 await app.register(profileRoutes);
+await app.register(partyRoutes);
+await app.register(collectionRoutes);
 
 app.get('/api/health', async () => ({ ok: true }));
 
@@ -123,8 +127,15 @@ if (fs.existsSync(path.join(config.webDir, 'index.html'))) {
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'Ikke funnet' });
     // assets with hashes are long-cacheable; everything else is the SPA entry
-    const file = path.join(config.webDir, decodeURIComponent(req.url.split('?')[0]!));
-    if (file.startsWith(config.webDir) && fs.existsSync(file) && fs.statSync(file).isFile()) return reply.sendFile(path.relative(config.webDir, file));
+    let rel: string;
+    try {
+      rel = decodeURIComponent(req.url.split('?')[0]!);
+    } catch {
+      rel = '/';
+    }
+    const file = path.join(config.webDir, rel);
+    // Hele mappenavnet må stemme («/app/web» skal ikke slippe gjennom «/app/web-annet» med ../).
+    if (file.startsWith(config.webDir.replace(/[\\/]+$/, '') + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()) return reply.sendFile(path.relative(config.webDir, file));
     reply.header('Cache-Control', 'no-cache');
     return reply.sendFile('index.html');
   });

@@ -173,6 +173,8 @@ export function summary(item: ItemRow, userId: string) {
     addedAt: item.added_at,
     overview: item.type === 'episode' ? item.overview : undefined,
     badges: item.type === 'movie' || item.type === 'episode' ? qualityBadges(item.id) : [],
+    /** Filmer/serier uten treff hos TMDB/IMDb/TVDB (kortet viser «UTEN TREFF»). Utelatt når tittelen har treff. */
+    unmatched: (item.type === 'movie' || item.type === 'show') && !item.tmdb_id && !item.imdb_id && !item.tvdb_id ? true : undefined,
     userData: ud.userData,
   };
 }

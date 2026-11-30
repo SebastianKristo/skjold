@@ -4,6 +4,9 @@
 // Stack med i Skjold Cloud slipper inn.
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { tryggSti } = require('./kryss');
+/** Lik signatur, sammenlignet i konstant tid (ulik lengde er bare feil). */
+const likSignatur = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y) };
 
 const CALLBACK = '/api/auth/skjold/callback';
 const COOKIE = 'skjold_stack';
@@ -18,7 +21,8 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
   const sign = s => crypto.createHmac('sha256', st.secret).update(s).digest('base64url');
   let members = { t: 0, list: [] };
 
-  const cookies = req => Object.fromEntries(String(req.headers.cookie || '').split(';').map(x => x.trim().split('=')).filter(x => x[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
+  const dek = (v) => { try { return decodeURIComponent(v) } catch (e) { return '' } };
+  const cookies = req => Object.fromEntries(String(req.headers.cookie || '').split(';').map(x => x.trim().split('=')).filter(x => x[0]).map(([k, ...v]) => [k, dek(v.join('='))]));
   // Kom forespørselen via tunnelen? cloudflared setter disse; på hjemmenettet mangler de.
   const viaTunnel = req => !!(req.headers['cf-connecting-ip'] || req.headers['cf-ray']);
 
@@ -26,7 +30,7 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
     const v = cookies(req)[COOKIE];
     if (!v) return null;
     const [data, mac] = v.split('.');
-    if (!data || !mac || mac.length !== 43 || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(sign(data)))) return null;
+    if (!data || !mac || !likSignatur(mac, sign(data))) return null;
     let s; try { s = JSON.parse(Buffer.from(data, 'base64url').toString()) } catch (e) { return null }
     return s && s.exp > Date.now() && s.sid === cloud.serverId() ? s : null;
   }
@@ -61,7 +65,8 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
     if (p === '/api/auth/skjold/start') {
       const state = b64u(crypto.randomBytes(18)), verifier = b64u(crypto.randomBytes(32));
       const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-      const back = (url.searchParams.get('til') || '/').startsWith('/') ? url.searchParams.get('til') || '/' : '/';
+      // Bare en sti her etter innloggingen («//vert» ville sendt brukeren til en annen side).
+      const back = tryggSti(url.searchParams.get('til') || '/');
       const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri: base + CALLBACK, scope: 'openid profile email', state, code_challenge: challenge, code_challenge_method: 'S256' });
       const tmp = b64u(JSON.stringify({ state, verifier, back }));
       res.writeHead(302, { Location: oidc.issuer.replace(/\/+$/, '') + '/oauth/authorize?' + q, 'Set-Cookie': `${COOKIE}_flyt=${tmp}.${sign(tmp)}; Path=/api/auth/skjold; Max-Age=600; HttpOnly; Secure; SameSite=Lax`, 'Cache-Control': 'no-store' });
@@ -70,7 +75,7 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
     if (p === CALLBACK) {
       const raw = cookies(req)[COOKIE + '_flyt'] || '', [data, mac] = raw.split('.');
       let flyt = null;
-      if (data && mac && mac === sign(data)) { try { flyt = JSON.parse(Buffer.from(data, 'base64url').toString()) } catch (e) { /* ugyldig */ } }
+      if (data && mac && likSignatur(mac, sign(data))) { try { flyt = JSON.parse(Buffer.from(data, 'base64url').toString()) } catch (e) { /* ugyldig */ } }
       if (!flyt || flyt.state !== url.searchParams.get('state')) return page(res, 400, 'Innloggingen gikk ut', 'Start innloggingen på nytt.'), true;
       if (url.searchParams.get('error')) return page(res, 403, 'Innloggingen ble avbrutt', 'Skjold Cloud ga ikke tilgang.'), true;
       try {
@@ -87,7 +92,7 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
           return page(res, 403, 'Ingen tilgang', 'Kontoen din har ikke tilgang til denne Skjold Stack. Be eieren dele den med deg i Skjold Cloud.'), true;
         }
         const s = b64u(JSON.stringify({ sub: u.sub, email: u.email || '', name: u.name || '', sid: cloud.serverId(), exp: Date.now() + DAYS * 864e5 }));
-        res.writeHead(302, { Location: flyt.back || '/', 'Cache-Control': 'no-store', 'Set-Cookie': [
+        res.writeHead(302, { Location: tryggSti(flyt.back), 'Cache-Control': 'no-store', 'Set-Cookie': [
           `${COOKIE}=${s}.${sign(s)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`,
           `${COOKIE}_flyt=; Path=/api/auth/skjold; Max-Age=0; HttpOnly; Secure; SameSite=Lax`] });
         log('Innlogget med Skjold: ' + (u.email || u.sub));

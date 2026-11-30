@@ -121,6 +121,8 @@ export interface ItemSummary {
   overview?: string | null;
   /** Short quality badges, e.g. ["4K", "HDR", "ATMOS"]. May be missing on older servers. */
   badges?: string[];
+  /** Film/serie uten treff (ingen TMDB/IMDb/TVDB-id) – kortet viser «UTEN TREFF». */
+  unmatched?: true;
   userData: UserData;
 }
 
@@ -245,7 +247,7 @@ export interface Library {
   lastScanAt: string | null;
 }
 
-export type SortKey = 'title' | 'year' | 'added' | 'rating' | 'played' | 'random';
+export type SortKey = 'title' | 'year' | 'added' | 'rating' | 'played' | 'random' | 'premiere' | 'runtime';
 
 export interface ItemsQuery {
   libraryId?: string;
@@ -258,6 +260,42 @@ export interface ItemsQuery {
   favorite?: boolean;
   limit?: number;
   offset?: number;
+}
+
+export interface LetterIndex {
+  letter: string;
+  offset: number;
+  count: number;
+}
+
+export interface RecommendedRow {
+  key: string;
+  title: string;
+  /** Spørrestreng til Bibliotek-fanen, f.eks. «?tab=library&sort=added&order=desc». */
+  seeAll?: string;
+  items: ItemSummary[];
+}
+
+export interface CollectionSummary {
+  id: string;
+  kind: 'personal' | 'server';
+  name: string;
+  description: string | null;
+  count: number;
+  posterUrl: string | null;
+  posters: string[];
+  canEdit: boolean;
+  updatedAt: string | null;
+  contains?: boolean;
+}
+
+export interface CollectionDetail extends CollectionSummary {
+  items: ItemSummary[];
+}
+
+export interface CollectionsResponse {
+  collections: CollectionSummary[];
+  server: { supported: boolean; canEdit: boolean; reason?: string };
 }
 
 export interface ItemsResponse {

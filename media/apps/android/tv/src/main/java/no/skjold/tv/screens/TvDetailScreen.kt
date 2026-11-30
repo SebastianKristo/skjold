@@ -1,5 +1,6 @@
 package no.skjold.tv.screens
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +69,7 @@ import no.skjold.core.util.episodeCode
 import no.skjold.core.util.subtitleLine
 import no.skjold.tv.R
 import no.skjold.tv.TvNavigator
+import no.skjold.tv.ui.Motion
 import no.skjold.tv.ui.TvAction
 import no.skjold.tv.ui.TvActionRow
 import no.skjold.tv.ui.TvArtCard
@@ -85,7 +87,14 @@ import no.skjold.tv.ui.heroBackdrop
 import no.skjold.tv.ui.heroLogo
 import no.skjold.tv.ui.heroMeta
 import no.skjold.tv.ui.heroTitle
+import no.skjold.tv.ui.entranceOnce
 import no.skjold.tv.ui.overviewText
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
+import no.skjold.core.util.creditGroups
 
 private class TvDetailViewModel(private val id: String) : ViewModel() {
     data class State(
@@ -217,7 +226,8 @@ private fun TvDetailContent(d: ItemDetail, state: TvDetailViewModel.State, vm: T
 
         LazyColumn(Modifier.fillMaxSize(), state = listState) {
             item("fold") {
-                Column(Modifier.fillParentMaxHeight().fillMaxWidth().padding(top = 22.dp, bottom = 14.dp)) {
+                // Siden toner inn og løftes litt første gang (ikke når man kommer tilbake fra avspilleren).
+                Column(Modifier.fillParentMaxHeight().fillMaxWidth().entranceOnce().padding(top = 22.dp, bottom = 14.dp)) {
                     // Season chips (shows) and the clock.
                     Row(Modifier.fillMaxWidth().padding(start = TvGutter, end = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (d.type == ItemType.SHOW && state.seasons.isNotEmpty()) {
@@ -293,8 +303,13 @@ private fun TvDetailContent(d: ItemDetail, state: TvDetailViewModel.State, vm: T
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             itemsIndexed(state.episodes, key = { _, ep -> ep.id }) { _, ep ->
+                                // Sesongbytte: de gamle episodene toner ut og de nye toner inn.
                                 TvArtCard(
                                     ep,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = tween(Motion.ENTER, easing = Motion.EaseOut),
+                                        fadeOutSpec = tween(Motion.EXIT, easing = Motion.EaseIn),
+                                    ),
                                     style = TvCardStyle.Thumb,
                                     width = 208.dp,
                                     badge = ep.episodeNumber?.let { "E$it" },
@@ -383,11 +398,17 @@ private fun TvDetailContent(d: ItemDetail, state: TvDetailViewModel.State, vm: T
                     Column(Modifier.padding(top = 20.dp)) {
                         TvRowTitle(stringResource(R.string.cast_and_crew))
                         LazyRow(contentPadding = PaddingValues(start = TvGutter, end = 48.dp, top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            itemsIndexed(d.cast + d.crew) { i, c ->
-                                TvPersonCard(
-                                    c.name, c.displayRole(), Skjold.graph.urls.image(c.profileUrl, 300),
-                                    modifier = if (i == 0) Modifier.focusRequester(moreFocus) else Modifier,
-                                ) { navigator.person(c.personId) }
+                            // Regi, skapt av og manus først, så skuespillerne – med en skillelinje imellom
+                            val (behind, actors) = d.creditGroups()
+                            val people = behind + actors
+                            itemsIndexed(people) { i, c ->
+                                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                    if (i == behind.size && behind.isNotEmpty() && actors.isNotEmpty()) TvCreditDivider()
+                                    TvPersonCard(
+                                        c.name, c.displayRole(), Skjold.graph.urls.image(c.profileUrl, 300),
+                                        modifier = if (i == 0) Modifier.focusRequester(moreFocus) else Modifier,
+                                    ) { navigator.person(c.personId) }
+                                }
                             }
                         }
                     }
@@ -442,6 +463,35 @@ fun TvPersonScreen(id: String, navigator: TvNavigator) {
                     TvItemCard(item, onClick = { navigator.detail(item.id) }, caption = item.role ?: item.year?.toString())
                 }
             }
+        }
+    }
+}
+
+/** Thin line with «SKUESPILLERE» written upwards, between the crew and the cast in «Skuespillere og team». */
+@androidx.compose.runtime.Composable
+fun TvCreditDivider(height: androidx.compose.ui.unit.Dp = 120.dp) {
+    androidx.compose.foundation.layout.Row(
+        androidx.compose.ui.Modifier.height(height).padding(horizontal = 6.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier.width(1.dp).fillMaxHeight()
+                .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f)),
+        )
+        androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier.width(16.dp).fillMaxHeight(),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            androidx.tv.material3.Text(
+                "SKUESPILLERE",
+                fontSize = 13.sp,
+                letterSpacing = 3.sp,
+                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f),
+                maxLines = 1,
+                softWrap = false,
+                modifier = androidx.compose.ui.Modifier.wrapContentSize(unbounded = true).graphicsLayer { rotationZ = -90f },
+            )
         }
     }
 }

@@ -1,6 +1,11 @@
 package no.skjold.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,12 +41,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -56,6 +67,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import no.skjold.app.ui.Motion
+import no.skjold.app.ui.pressScale
+import no.skjold.app.ui.rememberFirstAppearance
+import no.skjold.app.ui.rememberReducedMotion
+import no.skjold.app.ui.shimmer
+import no.skjold.app.ui.staggeredEntrance
 import no.skjold.app.R
 import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
@@ -64,6 +82,10 @@ import no.skjold.core.model.ItemType
 import no.skjold.core.util.episodeCode
 import no.skjold.core.util.episodeFacts
 import no.skjold.core.util.subtitleLine
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
 
 // ---------------------------------------------------------------- surfaces
 
@@ -93,7 +115,9 @@ fun SkjoldImage(
     contentScale: ContentScale = ContentScale.Crop,
     placeholderText: String? = null,
 ) {
-    Box(modifier.background(Skj.colors.placeholder), contentAlignment = Alignment.Center) {
+    // Diskret lysstreif over plassholderen til bildet er lastet (Coil toner selve bildet inn).
+    var loading by remember(model) { mutableStateOf(model != null) }
+    Box(modifier.background(Skj.colors.placeholder).shimmer(loading), contentAlignment = Alignment.Center) {
         if (placeholderText != null) {
             Text(
                 placeholderText,
@@ -110,6 +134,7 @@ fun SkjoldImage(
                 contentDescription = contentDescription,
                 contentScale = contentScale,
                 modifier = Modifier.fillMaxSize(),
+                onState = { if (it is AsyncImagePainter.State.Success || it is AsyncImagePainter.State.Error) loading = false },
             )
         }
     }
@@ -196,13 +221,20 @@ fun PosterCard(
     onLongClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(12.dp)
+    val interaction = remember { MutableInteractionSource() }
     Column(modifier) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
+                .pressScale(interaction)
                 .clip(shape)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .combinedClickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                )
                 .border(0.5.dp, Skj.colors.separator, shape),
         ) {
             SkjoldImage(imageModel, item.title, Modifier.fillMaxSize(), placeholderText = item.title)
@@ -259,13 +291,20 @@ fun ThumbCard(
     onLongClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(12.dp)
+    val interaction = remember { MutableInteractionSource() }
     Column(modifier) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
+                .pressScale(interaction)
                 .clip(shape)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .combinedClickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                )
                 .border(0.5.dp, Skj.colors.separator, shape),
         ) {
             SkjoldImage(imageModel, title, Modifier.fillMaxSize(), placeholderText = title)
@@ -301,11 +340,13 @@ fun ThumbCard(
 
 @Composable
 fun PersonCircle(name: String, role: String?, imageUrl: String?, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 76.dp) {
+    val interaction = remember { MutableInteractionSource() }
     Column(
         modifier
             .width(size + 12.dp)
+            .pressScale(interaction)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         SkjoldImage(
@@ -352,26 +393,36 @@ fun <T : BaseItem> Shelf(
     onLongClick: ((T) -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
+    // Stabile nøkler: kort som flyttes eller forsvinner («Fortsett å se» etter avspilling) glir på plass.
+    val keys = remember(items) { uniqueKeys(items) }
+    val firstAppearance = rememberFirstAppearance()
     Column {
         SectionHeader(title)
         LazyRow(
             contentPadding = PaddingValues(horizontal = Skj.gutter),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(items) { item ->
+            itemsIndexed(items, key = { i, _ -> keys.getOrElse(i) { "i$i" } }) { index, item ->
+                val motion = Modifier.animateItem().staggeredEntrance(index, firstAppearance)
                 when (style) {
                     ShelfStyle.Poster -> PosterCard(
-                        item, onClick = { onClick(item) }, modifier = Modifier.width(118.dp),
+                        item, onClick = { onClick(item) }, modifier = motion.width(118.dp),
                         onLongClick = onLongClick?.let { { it(item) } },
                     )
                     ShelfStyle.Thumb -> ThumbCard(
-                        item, onClick = { onClick(item) }, modifier = Modifier.width(252.dp),
+                        item, onClick = { onClick(item) }, modifier = motion.width(252.dp),
                         onLongClick = onLongClick?.let { { it(item) } },
                     )
                 }
             }
         }
     }
+}
+
+/** Nøkler for lazy-lister: ID-en, og ID + plass for en eventuell dublett (to like nøkler krasjer listen). */
+fun uniqueKeys(items: List<BaseItem>): List<String> {
+    val seen = HashSet<String>()
+    return items.mapIndexed { i, item -> if (seen.add(item.id)) item.id else "${item.id}#$i" }
 }
 
 /** Large title header (34/700) with optional trailing actions. */
@@ -423,12 +474,14 @@ fun AccentButton(
     enabled: Boolean = true,
 ) {
     val c = Skj.colors
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier
             .height(50.dp)
+            .pressScale(interaction)
             .clip(RoundedCornerShape(12.dp))
             .background(if (enabled) c.accent else c.accent.copy(alpha = 0.4f))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -456,13 +509,15 @@ fun AccentButton(
 @Composable
 fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     val c = Skj.colors
+    val interaction = remember { MutableInteractionSource() }
     Row(
         modifier
             .height(50.dp)
+            .pressScale(interaction)
             .clip(RoundedCornerShape(12.dp))
             .background(c.glass)
             .border(BorderStroke(0.5.dp, c.separator), RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -487,16 +542,43 @@ fun GlassIconButton(
     active: Boolean = false,
 ) {
     val c = Skj.colors
+    val interaction = remember { MutableInteractionSource() }
+    val reduced = rememberReducedMotion()
+    val background by animateColorAsState(if (active) c.accent.copy(alpha = 0.22f) else c.glass, Motion.micro(), label = "icon-bg")
+    val iconTint by animateColorAsState(if (active) c.accent else tint, Motion.micro(), label = "icon-tint")
+    // Lite «pop» når ikonet slås av eller på (favoritt, sett), ikke første gang det vises.
+    val pop = remember { Animatable(1f) }
+    var lastActive by remember { mutableStateOf(active) }
+    LaunchedEffect(active) {
+        if (active != lastActive) {
+            lastActive = active
+            if (!reduced) {
+                pop.animateTo(1.18f, tween(90, easing = Motion.EaseOut))
+                pop.animateTo(1f, Motion.spring())
+            }
+        }
+    }
     Box(
         modifier
             .size(size)
+            .pressScale(interaction, pressedScale = 0.92f)
             .clip(CircleShape)
-            .background(if (active) c.accent.copy(alpha = 0.22f) else c.glass)
+            .background(background)
             .border(0.5.dp, c.separator, CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = if (active) c.accent else tint, modifier = Modifier.size(size * 0.5f))
+        Icon(
+            icon,
+            contentDescription = contentDescription,
+            tint = iconTint,
+            modifier = Modifier
+                .size(size * 0.5f)
+                .graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                },
+        )
     }
 }
 
@@ -504,25 +586,29 @@ fun GlassIconButton(
 @Composable
 fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     val c = Skj.colors
+    val interaction = remember { MutableInteractionSource() }
+    val background by animateColorAsState(if (selected) c.label else c.glass, Motion.micro(), label = "chip-bg")
+    val content by animateColorAsState(if (selected) c.background else c.label, Motion.micro(), label = "chip-content")
     Row(
         modifier
             .height(34.dp)
+            .pressScale(interaction, pressedScale = 0.95f)
             .clip(CircleShape)
-            .background(if (selected) c.label else c.glass)
+            .background(background)
             .border(0.5.dp, if (selected) Color.Transparent else c.separator, CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, null, tint = if (selected) c.background else c.label, modifier = Modifier.size(16.dp))
+            Icon(icon, null, tint = content, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
         }
         Text(
             text,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = if (selected) c.background else c.label,
+            color = content,
             maxLines = 1,
         )
     }
@@ -619,5 +705,27 @@ fun EmptyState(title: String, message: String?, icon: ImageVector, modifier: Mod
         Icon(icon, contentDescription = null, tint = Skj.colors.secondaryLabel, modifier = Modifier.size(48.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, color = Skj.colors.label)
         if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium, color = Skj.colors.secondaryLabel)
+    }
+}
+
+/** Thin line with «SKUESPILLERE» written upwards, between the crew and the cast in «Skuespillere og team». */
+@Composable
+fun CreditDivider(height: Dp = 76.dp) {
+    Row(
+        Modifier.height(height).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+        Box(Modifier.width(12.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Text(
+                "SKUESPILLERE",
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.wrapContentSize(unbounded = true).graphicsLayer { rotationZ = -90f },
+            )
+        }
     }
 }

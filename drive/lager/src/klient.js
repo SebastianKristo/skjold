@@ -1,6 +1,7 @@
 // Skjold Drive Lager: forbindelsen til Drive. Lager åpner ingen porter. Den spør Drive om oppgaver
 // (lang spørring mot /api/lager/poll), gjør dem på disken og sender svaret tilbake. Alt går UT fra TrueNAS,
 // så det virker bak NAT og brannmur, og bare den ene Drive-serveren disken er koblet til, kan bruke den.
+// Lager følger aldri videresendinger (redirect: 'error'): nøkkelen og filene går bare til adressen i SKJOLD_DRIVE_URL.
 
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
@@ -73,6 +74,7 @@ export class Klient {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ code: this.kode, name: this.navn || undefined, host: hostname(), version: this.versjon }),
         signal: AbortSignal.timeout(30_000),
+        redirect: 'error',
       });
     } catch (e) {
       this.logg(`Får ikke kontakt med Drive på ${this.url}: ${e?.cause?.code ?? e?.message ?? e}`);
@@ -135,6 +137,7 @@ export class Klient {
       body: JSON.stringify({ version: this.versjon, host: hostname(), read_only: this.lager.lesebeskyttet, ...plass }),
       // Ikke avbrutt ved stopp: spørringen er ferdig etter høyst noen sekunder uansett (LAGER_POLL_MS i Drive).
       signal: AbortSignal.timeout(90_000),
+      redirect: 'error',
     });
     if (this.stopp.signal.aborted) {
       await r.arrayBuffer().catch(() => undefined);
@@ -199,7 +202,7 @@ export class Klient {
   }
 
   async hentKropp(j) {
-    const r = await this.fetch(`${this.url}/api/lager/jobs/${encodeURIComponent(j.id)}/body`, { headers: this.auth() });
+    const r = await this.fetch(`${this.url}/api/lager/jobs/${encodeURIComponent(j.id)}/body`, { headers: this.auth(), redirect: 'error' });
     if (!r.ok || !r.body) throw new LagerFeil(410, 'Opplastingen er avbrutt');
     return Readable.fromWeb(r.body);
   }
@@ -216,6 +219,7 @@ export class Klient {
       headers: { ...this.auth(), ...headers, 'x-lager-status': String(status) },
       body,
       duplex: 'half',
+      redirect: 'error',
     });
     await r.arrayBuffer().catch(() => undefined);
     if (body && typeof body !== 'string' && !body.destroyed) body.destroy();

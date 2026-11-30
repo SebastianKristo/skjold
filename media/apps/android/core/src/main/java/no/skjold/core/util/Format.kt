@@ -95,6 +95,24 @@ fun ItemDetail.crewLines(): List<Pair<String, String>> {
     ).filter { it.second.isNotEmpty() }.map { it.first to it.second.joinToString(", ") }
 }
 
+/**
+ * «Skuespillere og team» split in two (owner's choice 30.11.2026): regi, skapt av and manus first (once per person),
+ * then the cast (regulars before guest stars, as the server sends them).
+ */
+fun ItemDetail.creditGroups(): Pair<List<Credit>, List<Credit>> {
+    fun rank(role: String): Int? {
+        val r = role.lowercase()
+        return when {
+            "direct" in r || "regi" in r -> 0
+            "creator" in r || "skaper" in r || "skapt" in r -> 1
+            listOf("writ", "screenplay", "manus", "novel", "roman", "story", "historie").any { it in r } -> 2
+            else -> null
+        }
+    }
+    val behind = crew.mapNotNull { c -> rank(c.role)?.let { c to it } }.sortedBy { it.second }.map { it.first }.distinctBy { it.personId }
+    return behind to cast.take(40)
+}
+
 /** "S1 E3" */
 fun BaseItem.episodeCode(): String? {
     val s = seasonNumber ?: return null

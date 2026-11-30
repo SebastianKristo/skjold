@@ -496,7 +496,7 @@
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform var(--dur-1) var(--ease-standard);
 }
 .abtn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.06);

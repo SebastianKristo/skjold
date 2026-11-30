@@ -22,6 +22,12 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `skjold-kontor` | Skjold Kontor – Dokument, Regneark og Presentasjon i Drive (bygger på Collabora Online og LibreOffice) | 9980 | `skjold-kontor.xml` |
 | `skjold-backup` | Skjold Backup (tidligere Hytte Backup) – versjonerte backuper til en annen disk (vår egen kode) | 8090 (host) | `skjold-backup.xml` |
 | `skjold-oppdaterer` | Skjold Oppdaterer – «Oppdater nå» inne i appene (først Skjold Musikk) | – | `skjold-oppdaterer.xml` |
+| `skjold-docker-proxy` | Docker-proxy for oppdatereren: bare kallene den trenger, ingen exec | – | `skjold-docker-proxy.xml` |
+| `skjold-docker-les` | Docker-proxy for Skjold Stack: bare «list containerne» | – | `skjold-docker-les.xml` |
+
+Malene er herdet (se [docs/SIKKERHET.md](../../docs/SIKKERHET.md)): `no-new-privileges`, færre rettigheter
+(`--cap-drop`), grenser på prosesser og minne, databasene på det interne nettverket `skjold-db`, og ingen tjeneste med
+den rå Docker-socketen. Har du installert før, se [Herde det du har](#herde-det-du-har-fra-før).
 
 Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under «Rekkefølge».
 
@@ -33,7 +39,10 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 2. Åpne **Terminal** (`>_` øverst til høyre) og lag nettverket containerne snakker med hverandre på:
    ```bash
    docker network create skjold
+   docker network create --internal skjold-db
    ```
+   `skjold-db` er for databasene. Det er internt: ingenting der kommer ut på internett eller hjemmenettet, og bare
+   containerne som kobles til det, når databasene.
 3. Lag passord og nøkler du trenger (kjør én gang per passord, og lagre dem i passordbehandleren):
    ```bash
    openssl rand -hex 32
@@ -45,11 +54,15 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-kontor skjold-backup skjold-oppdaterer; do
+for m in navidrome lyrion skjold-musikk skjold-media skjold-docker-les skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-kontor skjold-backup skjold-docker-proxy skjold-oppdaterer; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
 ```
+
+**Har du malene fra før,** overskriver løkka over verdiene du har fylt inn (passord, mapper). Containerne virker
+videre, men neste gang du trykker **Edit** må du fylle inn på nytt. Hent heller bare de nye malene, og herd resten for
+hånd: [Herde det du har](#herde-det-du-har-fra-før).
 
 **Eller fra PC-en:** last ned repoet (Code → Download ZIP), og kopier filene i `install/unraid/*.xml` til
 `\\TOWER\flash\config\plugins\dockerMan\templates-user\` (navngi dem `my-<navn>.xml`). Flash-delingen slås på under
@@ -68,20 +81,25 @@ done
 | 3 | `skjold-musikk` | **Admin-passord**. Under *Show more settings*: **Navidrome-passord** = passordet fra steg 1 |
 | 4 | `skjold-media` | **Filmer og serier**-mappa (med `movies/` og `tv/`) og **Unraid-adressen** (`http://<unraid-ip>:7979`). Intel/AMD-grafikk: sett *Maskinvarekoding* = `vaapi` og *GPU* = `/dev/dri` |
 | 5 | `skjold-skriv` | Ingenting påkrevd. Administratoren lages første gang du åpner den |
-| 6 | `skjold-notat-db` | **Passord** (nytt, langt) |
+| 6 | `skjold-notat-db` | **Passord** (nytt, langt). Nettverket er `skjold-db` |
 | 7 | `skjold-notat-api` | **Database-adresse**: bytt `PASSORD` med passordet fra steg 6. **Hemmelig nøkkel**: ny, lang – ta vare på den |
 | 8 | `skjold-notat` | Ingenting påkrevd. Første konto blir administrator |
 | 9 | `skjold-notat-backup` | Samme database-adresse og nøkkel som i steg 7 (valgfri) |
-| 10 | `skjold-stack` | Ingenting påkrevd. Åpne den og trykk **Rediger**; den finner containerne selv |
-| 11 | `skjold-bilder-db` | **Passord** (nytt, langt) |
+| 10a | `skjold-docker-les` | Ingenting. Nettverket er `none` – ikke endre |
+| 10 | `skjold-stack` | Ingenting påkrevd. Åpne den og trykk **Rediger**; den finner containerne selv (gjennom `skjold-docker-les`) |
+| 11 | `skjold-bilder-db` | **Passord** (nytt, langt). Nettverket er `skjold-db` |
 | 12 | `skjold-bilder-ml` | Ingenting påkrevd. Laster ned modellene første gang (ca. 1,7 GB) |
 | 13 | `skjold-bilder` | **Bilder**-mappa og **Database-adresse** (bytt `PASSORD` med passordet fra steg 11). Har du Immich: velg mappen Immich lagrer bildene i (den Immich har som `/data`, «UPLOAD_LOCATION»), og importer under Administrasjon → Immich-import |
 | 14 | `skjold-drive` | **Filer** (en share, f.eks. `/mnt/user/drive`) og **Data** (`/mnt/user/appdata/skjold-drive`). Første konto blir administrator. Mappene får riktig eier av seg selv (PUID 99, PGID 100), så filene kan åpnes over SMB |
 | 14b | `skjold-kontor` | Valgfri, etter `skjold-drive`. Bare **Skjold Cloud-nøkkel** (`SKJOLD_CLOUD_KEY`, samme som i de andre containerne) → **Apply**. Kontor kobler seg selv til Skjold Cloud, får `https://kontor.skjold-lab.com`, og Drive finner den uten oppsett. Uten Skjold Cloud: se [kontor/README.md](../../kontor/README.md#uten-skjold-cloud) |
+| 15a | `skjold-docker-proxy` | Ingenting. Nettverket er `none` – ikke endre |
 | 15 | `skjold-oppdaterer` | Ingenting påkrevd. Se [Oppdatere fra appen](#oppdatere-fra-appen-skjold-oppdaterer) |
 | 16 | `skjold-backup` | **Arkiv** (en share på en annen disk, f.eks. `/mnt/user/backup/arkiv`). Se [Skjold Backup hjemme](#skjold-backup-hjemme). Nettverket er `host` – ikke endre |
 
-Alle unntatt `lyrion` og `skjold-backup` ligger på nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-notat-db` …).
+Alle unntatt `lyrion` og `skjold-backup` (vertens nettverk), databasene (`skjold-db`) og Docker-proxyene (`none`) ligger på
+nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-oppdaterer` …). `skjold-bilder`,
+`skjold-notat-api` og `skjold-notat-backup` kobles også til `skjold-db` (står under **Post Arguments** i malen:
+`&& docker network connect skjold-db <navn>`), så de når databasen sin.
 
 ## 4. Koble alt til Skjold Cloud (automatisk)
 
@@ -190,13 +208,17 @@ Med **Skjold Oppdaterer** kan du oppdatere Skjold Musikk inne i web-appen: **Inn
 endringslogg → Oppdater nå**. Appen viser versjonen, om en ny finnes, fremdriften og loggen, og kobler til igjen av seg
 selv når serveren har startet på nytt.
 
-1. **Docker → Add Container → Template → `skjold-oppdaterer`** (hent malen i steg 2 hvis den mangler).
-2. Sjekk at **Network Type** er `skjold`, og at **Docker-socket** er `/var/run/docker.sock`. Ikke legg til en port.
-3. **Apply**. Loggen skal vise `Skjold Oppdaterer lytter på port 8099`.
+1. **Docker → Add Container → Template → `skjold-docker-proxy`** → **Apply**. Den har ikke nettverk, og lager en
+   socket i `/var/run/skjold-docker-proxy` som bare slipper gjennom kallene oppdatereren trenger.
+2. **Docker → Add Container → Template → `skjold-oppdaterer`** (hent malene i steg 2 hvis de mangler).
+3. Sjekk at **Network Type** er `skjold`, og at **Docker-proxy** er `/var/run/skjold-docker-proxy`. Ikke legg til en port.
+4. **Apply**. Loggen skal vise `Skjold Oppdaterer lytter på port 8099`. I Docker-fanen: dra `skjold-docker-proxy` over
+   `skjold-oppdaterer`, så den starter først.
 4. Åpne Skjold Musikk → **Innstillinger → Oppdateringer og endringslogg**. Der står nå versjonen og
    **Se etter oppdateringer** / **Oppdater nå**.
 
-Slik er den trygg: bare denne containeren har Docker-socketen, den rører bare images fra
+Slik er den trygg: ingen app har Docker-socketen. Oppdatereren snakker med en proxy som avviser alt annet enn det den
+trenger (ingen `exec`, ingen volumer, og nye containere kan bare få mapper under `/mnt`). Den rører bare images fra
 `ghcr.io/sebastiankristo/skjold/`, aldri seg selv, og hver container får bare oppdatere **seg selv** (den kjennes igjen
 på IP-adressen på `skjold`). Mer i [`../oppdaterer/README.md`](../oppdaterer/README.md#sikkerhet).
 
@@ -224,6 +246,33 @@ på IP-adressen på `skjold`). Mer i [`../oppdaterer/README.md`](../oppdaterer/R
   `chown -R 1000:100 /mnt/user/bilder/skjold`.
 - **Skjold Notat viser feil mot API:** sjekk at `skjold-notat-db` og `skjold-notat-api` kjører, og at passordet i
   database-adressen er det samme som i databasen.
+
+## Herde det du har fra før
+
+Malene i repoet er herdet. Containere du har lagt inn før, endrer du i Docker-fanen (**Edit** → endre → **Apply**),
+så du beholder passord og mapper. Ta én container om gangen, og sjekk at den starter og virker før du tar neste.
+
+1. **Lag databasenettverket:** `docker network create --internal skjold-db` i terminalen.
+2. **Databasene** (`skjold-bilder-db`, `skjold-notat-db`): **Network Type** → `skjold-db`.
+3. **De som bruker databasene** (`skjold-bilder`, `skjold-notat-api`, `skjold-notat-backup`): **Advanced View** →
+   **Post Arguments**: `&& docker network connect skjold-db skjold-bilder` (bytt navnet). Nattkopien
+   ([`skjold-nattkopi.sh`](skjold-nattkopi.sh)) kobler seg til selv; hent den nye versjonen inn i User Scripts.
+4. **Extra Parameters** (Advanced View): kopier linja fra malen i repoet for hver container
+   (`install/unraid/<navn>.xml`, `<ExtraParams>`). Typisk:
+   `--restart unless-stopped --security-opt no-new-privileges=true --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID --pids-limit 1024 --memory 2g`
+5. **Skjold Stack:** legg inn `skjold-docker-les` (ny mal). I `skjold-stack`: fjern stien `/var/run/docker.sock`,
+   legg til stien `/var/run/skjold-docker-les` → `/proxy` og variabelen `DOCKER_SOCK` = `/proxy/docker.sock`.
+6. **Skjold Oppdaterer:** legg inn `skjold-docker-proxy` (ny mal). I `skjold-oppdaterer`: fjern `/var/run/docker.sock`,
+   legg til stien `/var/run/skjold-docker-proxy` → `/proxy` og variabelen `DOCKER_SOCKET` = `/proxy/docker.sock`.
+7. **Filmer, musikk og bilder** som bare leses: sjekk at stien står med **Access Mode: Read Only** (Skjold Media,
+   Navidrome, Lyrion, Immich-mappene i Skjold Bilder).
+8. Kjør sjekken: `bash /mnt/user/appdata/skjold/sjekk-sikkerhet.sh` (hent den med
+   `curl -fsSLo /mnt/user/appdata/skjold/sjekk-sikkerhet.sh https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/sjekk-sikkerhet.sh`).
+   Den leser bare, og viser hva som gjenstår.
+
+**Starter ikke en container etter endringen?** Se loggen. Typisk er en grense for lav (`--memory`, `--pids-limit`):
+øk den. Står det `operation not permitted`, fjern `--cap-drop …`-delen for den containeren. Det du endret, rulles
+tilbake ved å sette feltet tilbake og trykke **Apply**.
 
 ## Med Docker Compose i stedet
 

@@ -2,7 +2,7 @@
 // over a near-black canvas, a rounded sidebar panel on the left and the content column on the right.
 // ≥1100 px: full sidebar (hamburger → icon rail) · 861–1099: icon rail (hamburger → overlay) · ≤860: drawer.
 // The «minimer» button hides the sidebar entirely (compact layout).
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { api } from '../api/endpoints';
 import type { Library, PlaybackSession, Task } from '../api/types';
@@ -12,6 +12,7 @@ import { useInterval, useMediaQuery } from '../utils/hooks';
 import { readLocal, writeLocal } from '../utils/storage';
 import { ADMIN_HREF } from './adminLink';
 import { SETTINGS_HREF } from '../pages/settings/nav';
+import { CollectionPickerHost } from './CollectionPicker';
 import { ProgressBar, Spinner } from './Feedback';
 import { Icon, Wordmark, type IconName } from './Icon';
 import { Menu } from './Menu';
@@ -93,8 +94,45 @@ function Shell() {
       <Sidebar />
       {drawer && <div className="sidebar-scrim" onClick={() => setDrawer(false)} aria-hidden />}
       <main id="main" className="main">
-        <Outlet />
+        <RouteView pathname={loc.pathname}>
+          <Outlet />
+        </RouteView>
       </main>
+      <CollectionPickerHost />
+    </div>
+  );
+}
+
+/** Which «page» a path belongs to. Settings has its own menu and animates its content itself, and one detail page
+ *  leading to another is handled by the detail page (its content rises in when the new item has loaded). */
+function routeKey(pathname: string): string {
+  if (pathname.startsWith('/settings')) return '/settings';
+  if (pathname.startsWith('/item/')) return '/item';
+  return pathname;
+}
+
+/** Sideskift: the content area fades in and rises 8 px when the page changes – not on query-only changes and not on
+ *  re-renders. The class is removed when the animation ends, so no transform lingers on the content. */
+function RouteView({ pathname, children }: { pathname: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const key = routeKey(pathname);
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // The first page is revealed by the launch splash.
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    el.classList.remove('is-entering');
+    void el.offsetWidth; // restart the animation
+    el.classList.add('is-entering');
+  }, [key]);
+  return (
+    <div ref={ref} className="route-view" onAnimationEnd={(e) => e.target === e.currentTarget && e.currentTarget.classList.remove('is-entering')}>
+      {children}
     </div>
   );
 }
@@ -502,8 +540,8 @@ function Sidebar() {
   const arrOn = !!(system?.arr?.sonarr || system?.arr?.radarr);
   const showArrSearch = !user?.isKid && (arrOn || !!user?.isAdmin);
   const tab = new URLSearchParams(loc.search).get('tab');
-  const moreRoutes = ['/search', '/favorites', '/discover'];
-  const onMore = moreRoutes.includes(loc.pathname) || loc.pathname.startsWith('/settings') || tab === 'categories';
+  const moreRoutes = ['/search', '/favorites', '/discover', '/se-sammen'];
+  const onMore = moreRoutes.includes(loc.pathname) || loc.pathname.startsWith('/se-sammen') || loc.pathname.startsWith('/collections') || loc.pathname.startsWith('/settings') || tab === 'categories';
   const [moreOpen, setMoreOpen] = useState(() => readLocal('skjold.sidebarMore', false) || onMore);
   useEffect(() => {
     if (onMore) setMoreOpen(true);
@@ -557,7 +595,9 @@ function Sidebar() {
             <SideLink to="/search" icon="search" label="Søk" active={loc.pathname === '/search'} />
             <SideLink to={genreTarget} icon="tag" label="Sjangre" active={false} />
             <SideLink to="/favorites" icon="bookmark" label="Favoritter" active={loc.pathname === '/favorites'} />
+            <SideLink to="/collections" icon="stack" label="Samlinger" active={loc.pathname.startsWith('/collections')} />
             <SideLink to="/discover" icon="sparkles" label="For deg" active={loc.pathname === '/discover'} />
+            <SideLink to="/se-sammen" icon="users" label="Se sammen" active={loc.pathname.startsWith('/se-sammen')} />
             <SideLink to="/settings" icon="settings" label="Innstillinger" active={loc.pathname.startsWith('/settings')} />
           </div>
         )}

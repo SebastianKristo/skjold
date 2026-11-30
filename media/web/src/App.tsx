@@ -14,15 +14,17 @@ import { HomePage } from './pages/HomePage';
 import { FavoritesPage, ForYouPage } from './pages/DiscoverPages';
 import { LibraryPage, LibraryRoute } from './pages/LibraryPage';
 import { PersonPage } from './pages/PersonPage';
+import { CollectionPage, CollectionsPage } from './pages/CollectionsPages';
 import { SearchPage } from './pages/SearchPage';
 import { installSpatialNav } from './utils/spatialNav';
 import { CalendarPage } from './pages/CalendarPage';
 import { ArrSearchPage } from './pages/ArrSearchPage';
 import { ProfilesProvider } from './components/ProfilePicker';
 import { AdminRedirect } from './pages/settings/redirects';
+import { PlayerHostProvider, PlayerHostView, PlayRoute } from './player/PlayerHost';
 
 // Heavier, less frequently used screens are split out (player pulls in hls.js on demand).
-const PlayerRoute = lazy(() => import('./player/PlayerPage').then((m) => ({ default: m.PlayerRoute })));
+const PartyPage = lazy(() => import('./pages/PartyPage').then((m) => ({ default: m.PartyPage })));
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const SubtitleEditorPage = lazy(() => import('./pages/SubtitleEditorPage').then((m) => ({ default: m.SubtitleEditorPage })));
 
@@ -44,9 +46,10 @@ function Gate() {
   if (status === 'login') return <LoginPage />;
 
   return (
+    <PlayerHostProvider>
     <Suspense fallback={<PageLoader />}>
       <Routes>
-        <Route path="/play/:id" element={<PlayerRoute />} />
+        <Route path="/play/:id" element={<PlayRoute />} />
         <Route path="/admin/*" element={<AdminRedirect />} />
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
@@ -55,12 +58,16 @@ function Gate() {
           <Route path="library/:id" element={<LibraryRoute />} />
           <Route path="discover" element={<ForYouPage />} />
           <Route path="favorites" element={<FavoritesPage />} />
+          <Route path="collections" element={<CollectionsPage />} />
+          <Route path="collections/:id" element={<CollectionPage />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="downloads" element={<DownloadsPage />} />
           <Route path="calendar" element={<CalendarPage />} />
           <Route path="request" element={<ArrSearchPage />} />
           <Route path="settings/*" element={<SettingsPage />} />
           <Route path="link" element={<LinkDevicePage />} />
+          <Route path="se-sammen" element={<PartyPage />} />
+          <Route path="se-sammen/:code" element={<PartyPage />} />
           <Route path="item/:id" element={<DetailPage />} />
           <Route path="person/:id" element={<PersonPage />} />
           <Route path="subtitles/:id/edit" element={<SubtitleEditorPage />} />
@@ -75,6 +82,9 @@ function Gate() {
         </Route>
       </Routes>
     </Suspense>
+    {/* Full screen on /play/:id, the mini player everywhere else (survives navigation) */}
+    <PlayerHostView />
+    </PlayerHostProvider>
   );
 }
 

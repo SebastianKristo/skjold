@@ -11,7 +11,7 @@
   <Overview>Maskinlæringen til Skjold Bilder: ansiktsgjenkjenning, objekter og smart søk. Alt kjører på serveren din. Modellene (ca. 1,7 GB) lastes ned første gang, og den bruker ca. 2,5 GB minne. Ingen port ut.</Overview>
   <Category>MediaServer:Photos</Category>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-bilder-ml.png</Icon>
-  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop NET_RAW --cap-drop MKNOD --cap-drop AUDIT_WRITE --cap-drop SYS_CHROOT --cap-drop SETFCAP --pids-limit 1024 --memory 4g</ExtraParams>
   <Config Name="Modeller" Target="/cache" Default="/mnt/user/appdata/skjold-bilder/ml-cache" Mode="rw" Description="Modellene lagres her, så de ikke lastes ned på nytt." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold-bilder/ml-cache</Config>
   <Config Name="Maskinvare" Target="ML_DEVICE" Default="cpu" Mode="" Description="cpu, cuda (NVIDIA, krever eget image) eller openvino" Type="Variable" Display="advanced" Required="false" Mask="false">cpu</Config>
   <Config Name="TZ" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
