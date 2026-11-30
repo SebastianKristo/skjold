@@ -70,7 +70,7 @@ Det som ikke kan gjøres med motorens tema og innstillinger (uten å bygge motor
 | Statuslinja: tilgjengelighet, Fokus, glidebryter for zoom | Motoren har side, ord og tegn, språk, visningsknapper og zoom med − / + og prosent. Resten finnes ikke |
 | Siden lys i mørk modus | Motoren tegner dokumentet mørkt i mørk modus (som de fleste kontorpakker). Flaten rundt er vår farge |
 
-
+## Installer i Unraid, steg for steg
 
 Du trenger Skjold Drive (`skjold-drive`) på nettverket `skjold` først, koblet til Skjold Cloud med
 `SKJOLD_CLOUD_KEY`. Se [install/unraid](../install/unraid/README.md).
