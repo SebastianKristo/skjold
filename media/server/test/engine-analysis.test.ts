@@ -8,7 +8,7 @@ import http from 'node:http';
 
 process.env.SKJOLD_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'skjold-analysis-test-'));
 
-const { markerKinds, seasonSignature, chaptersOf, hasTrickplay } = await import('../src/engine/jellyfin/analysis.js');
+const { markerKinds, seasonSignature, chaptersOf, hasTrickplay, shouldResumeTrickplay } = await import('../src/engine/jellyfin/analysis.js');
 const { detectEpisodes } = await import('../src/segments/detect.js');
 const { POINT } = await import('../src/segments/fingerprint.js');
 const { segmentsFor } = await import('../src/engine/jellyfin/items.js');
@@ -140,4 +140,18 @@ test('missing media file: a renamed folder next to it is suggested', async () =>
   assert.equal(lookAlike(path.join(root, 'Gran Torino (2008) [1080p]')), path.join(root, 'Gran Torino (2008)'));
   assert.equal(lookAlike(path.join(root, 'Heat (1995)')), null);
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('shouldResumeTrickplay: only after Jellyfin restarted mid-job, once per run, within a day', () => {
+  const now = Date.parse('2026-11-30T21:00:00Z');
+  const task = (Status: string, EndTimeUtc = '2026-11-30T20:36:00Z', State = 'Idle') => ({ State, LastExecutionResult: { Status, EndTimeUtc } });
+  const o = { mode: 'scan', resumedFor: null as string | null, now };
+  assert.equal(shouldResumeTrickplay(task('Aborted'), o), true);
+  assert.equal(shouldResumeTrickplay(task('Aborted'), { ...o, resumedFor: '2026-11-30T20:36:00Z' }), false);
+  assert.equal(shouldResumeTrickplay(task('Cancelled'), o), false);
+  assert.equal(shouldResumeTrickplay(task('Completed'), o), false);
+  assert.equal(shouldResumeTrickplay(task('Aborted', '2026-11-28T20:36:00Z'), o), false);
+  assert.equal(shouldResumeTrickplay(task('Aborted', undefined, 'Running'), o), false);
+  assert.equal(shouldResumeTrickplay(task('Aborted'), { ...o, mode: 'never' }), false);
+  assert.equal(shouldResumeTrickplay(undefined, o), false);
 });

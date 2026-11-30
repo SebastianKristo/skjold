@@ -460,6 +460,32 @@ export async function kickTrickplayOnce() {
   return true;
 }
 
+/**
+ * Skal «Generate Trickplay Images» startes igjen? Ja når forrige kjøring ble stoppet fordi Jellyfin startet på nytt
+ * («Aborted» – f.eks. en oppdatering av serveren), den sluttet for under et døgn siden og vi ikke allerede har startet
+ * den igjen for akkurat den kjøringen. «Cancelled» (vedlikeholdsvinduet tok slutt, eller stoppet for hånd) lar vi være (ren – testet).
+ */
+export function shouldResumeTrickplay(task: Dto | undefined, opts: { mode: string; resumedFor: string | null; now: number }): boolean {
+  if (!task || opts.mode === 'never' || task.State === 'Running') return false;
+  const r = task.LastExecutionResult;
+  if (!r || r.Status !== 'Aborted' || !r.EndTimeUtc) return false;
+  if (opts.resumedFor === r.EndTimeUtc) return false;
+  const end = Date.parse(r.EndTimeUtc);
+  return Number.isFinite(end) && opts.now - end < 24 * 3600_000;
+}
+
+/** Etter en omstart av Jellyfin: fortsett trickplay-jobben som ble stoppet (den hopper over det som er laget). */
+export async function resumeInterruptedTrickplay() {
+  const tasks = await jf<Dto[]>('GET', '/ScheduledTasks', { query: { isHidden: false } });
+  const t = tasks.find((x) => x.Key === 'RefreshTrickplayImages') ?? tasks.find((x) => /trickplay/i.test(`${x.Key} ${x.Name}`));
+  const key = `trickplay-resume:${engineState.serverId ?? ''}`;
+  if (!shouldResumeTrickplay(t, { mode: getSettings().trickplayMode, resumedFor: state(key), now: Date.now() })) return false;
+  await jf('POST', `/ScheduledTasks/Running/${t!.Id}`);
+  setState(key, String(t!.LastExecutionResult.EndTimeUtc));
+  console.log('[engine] trickplay: Jellyfin startet på nytt midt i jobben – fortsetter «Generate Trickplay Images»');
+  return true;
+}
+
 // ---------- Lifecycle ----------
 
 let started = false;
@@ -499,7 +525,13 @@ async function probe() {
 export function startJellyfinAnalysis() {
   lastProbe = '';
   // Trickplay kick after Jellyfin had time to start up (its own startup scan runs first)
-  setTimeout(() => void kickTrickplayOnce().catch((e) => console.warn(`[engine] trickplay: ${e?.message ?? e}`)), 60_000).unref();
+  setTimeout(
+    () =>
+      void kickTrickplayOnce()
+        .then((kicked) => (kicked ? false : resumeInterruptedTrickplay()))
+        .catch((e) => console.warn(`[engine] trickplay: ${e?.message ?? e}`)),
+    60_000,
+  ).unref();
   if (started) return;
   started = true;
   const tick = () => void probe().catch((e) => console.warn(`[engine] markører: ${e?.message ?? e}`));
