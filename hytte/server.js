@@ -2,16 +2,26 @@
 // Henter filer fra noder over SSH (tar-strøm), lagrer dem som zstd-komprimerte, deduplisert 4 MiB-blokker,
 // og lar deg bla i og gjenopprette fra hvert snapshot uten å pakke ut arkivet.
 // Ingen avhengigheter: Node 22.15+, ssh, tailscale (valgfritt).
+// Kjører enten i en LXC med systemd (hytta) eller i Docker (hjemme på Unraid). I Docker kan jobbene også ha en
+// lokal kilde: en mappe montert inn i containeren (SOURCE_ROOT, f.eks. /kilde = /mnt/user), uten SSH.
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 const { Store, TarReader, tarHeader, tarPad, BLOCK } = require('./store');
 
-const VERSION = '3.5.0';
+const VERSION = '3.6.0';
 const PORT = +process.env.PORT || 8090;
 const DATA = process.env.DATA_DIR || '/opt/backup-gui/data';
 const DEST_ROOT = process.env.DEST_ROOT || '/mnt/unraid';
 const PUB = path.join(__dirname, 'public');
+// Lokal kilde: mappa her på maskinen som jobber og speil kan hente fra uten SSH. Vises som noden «Denne serveren».
+const SOURCE_ROOT = (() => { const r = process.env.SOURCE_ROOT || (fs.existsSync('/kilde') ? '/kilde' : ''); return r ? path.resolve(r) : '' })();
+const LOCAL = SOURCE_ROOT ? 'Denne serveren' : null;
+const isLocal = name => !!LOCAL && name === LOCAL;
+const under = (p, root) => { const r = path.resolve(String(p || '/')); return r === root || r.startsWith(root === '/' ? '/' : root + '/') };
+// I Docker oppdateres Hytte ved å hente et nytt image, ikke med update-backup-gui.
+const IN_DOCKER = process.env.HYTTE_DOCKER === '1' || fs.existsSync('/.dockerenv');
+const UNRAID_NOTIFY = '/usr/local/emhttp/webGui/scripts/notify';
 const KEY = path.join(DATA, 'id_ed25519'), KNOWN = path.join(DATA, 'known_hosts');
 const CFG_F = path.join(DATA, 'config.json');
 fs.mkdirSync(DATA, { recursive: true });
@@ -45,7 +55,8 @@ let updCache = null, updRunning = 0;
 async function gh(u) { const r = await fetch('https://api.github.com/repos/' + REPO + u, { headers: { 'User-Agent': 'hytte', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('GitHub svarte ' + r.status); return r.json() }
 async function updateInfo(force) {
   if (!force && updCache && Date.now() - updCache.at < 5 * 60e3) return updCache;
-  const out = { at: Date.now(), current: BUILD, version: VERSION, branch: UPD_BRANCH, latest: null, behind: null, commits: [], canUpdate: fs.existsSync(UPD_BIN), error: null };
+  const out = { at: Date.now(), current: BUILD, version: VERSION, branch: UPD_BRANCH, latest: null, behind: null, commits: [], canUpdate: !IN_DOCKER && fs.existsSync(UPD_BIN), docker: IN_DOCKER, error: null };
+  if (IN_DOCKER) return (updCache = out);   // imaget oppdateres av Docker/Unraid, ikke herfra
   try {
     const head = await gh('/commits/' + UPD_BRANCH); out.latest = head.sha; out.latestDate = head.commit.committer.date;
     if (BUILD && /^[0-9a-f]{7,40}$/.test(BUILD)) {
@@ -55,7 +66,7 @@ async function updateInfo(force) {
   } catch (e) { out.error = e.message }
   return (updCache = out);
 }
-let selfName = 'hytte';
+let selfName = process.env.HYTTE_NAME || 'hytte';
 
 // ── Tailscale ────────────────────────────────────────────────────────────────
 let tailnet = { ok: false, self: null, peers: [], version: null, suffix: null, t: 0 };
@@ -87,10 +98,12 @@ refreshTailnet().then(pingAll);
 // Alle kjente noder: tailnet-peers + manuelt lagt til (host uten tailscale)
 function nodeList() {
   const peers = tailnet.peers.map(p => ({ ...p, ...(cfg.nodes[p.name] || {}), ping: pings[p.ip] || null }));
+  if (LOCAL) peers.unshift({ name: LOCAL, host: 'lokal', dns: '', ip: '', os: 'linux', online: true, tunnel: 'Lokal', lastSeen: null, loc: (cfg.nodes[LOCAL] || {}).loc, ping: null, local: true, root: SOURCE_ROOT });
   for (const [name, n] of Object.entries(cfg.nodes)) if (n.host && !peers.some(p => p.name === name)) peers.push({ name, host: n.host, dns: n.host, ip: n.host, os: n.os || '', online: n.online ?? true, tunnel: 'Uten tailscale', lastSeen: null, ...n, ping: null, manual: true });
   return peers;
 }
 function classify(n) {
+  if (n.local) return 'server';
   const os = (n.os || '').toLowerCase(), h = ((n.host || '') + ' ' + (n.name || '')).toLowerCase();
   if (/android|ios|ipados/.test(os) || /iphone|ipad|pixel|galaxy|phone|tablet/.test(h)) return /ipad|tablet|tab\b/.test(h) || os === 'ipados' ? 'tablet' : 'mobile';
   if (/homeassistant|hass|esp|shelly|tasmota|iot|pikvm|octo/.test(h)) return 'iot';
@@ -109,17 +122,25 @@ function sshTarget(name) {
   return { addr: (c.user || 'root') + '@' + (n.ip || n.host || name), port: String(c.port || 22) };
 }
 const sshArgs = t => ['-i', KEY, '-p', t.port, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=30', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'UserKnownHostsFile=' + KNOWN, t.addr];
+// Kjører en kommando på noden: over SSH, eller rett her med sh når noden er den lokale kilden.
+const nodeCmd = (node, cmd) => isLocal(node) ? ['sh', ['-c', cmd]] : ['ssh', [...sshArgs(sshTarget(node)), cmd]];
 function ssh(node, cmd, ms = 20000) {
-  return new Promise((ok, no) => execFile('ssh', [...sshArgs(sshTarget(node)), cmd], { timeout: ms, maxBuffer: 64e6 }, (e, out, err) =>
-    e ? no(new Error((err || e.message).trim().split('\n').pop() || 'SSH feilet')) : ok(out)));
+  const [bin, args] = nodeCmd(node, cmd);
+  return new Promise((ok, no) => execFile(bin, args, { timeout: ms, maxBuffer: 64e6 }, (e, out, err) =>
+    e ? no(new Error((err || e.message).trim().split('\n').pop() || (isLocal(node) ? 'Kommandoen feilet' : 'SSH feilet'))) : ok(out)));
 }
+const nodeSpawn = (node, cmd) => { const [bin, args] = nodeCmd(node, cmd); return spawn(bin, args) };
+// Varsler går via Unraid sitt notify-skript på valgt node. Finnes det ikke (f.eks. i Docker), havner varselet i loggen.
 function notify(subject, desc, level = 'normal') {
-  const n = cfg.settings.notifyNode; if (!n) return Promise.resolve();
-  return ssh(n, `/usr/local/emhttp/webGui/scripts/notify -e ${q('Hytte')} -s ${q(subject)} -d ${q(desc)} -i ${q(level)}`).catch(() => {});
+  const n = cfg.settings.notifyNode, cmd = `${UNRAID_NOTIFY} -e ${q('Hytte')} -s ${q(subject)} -d ${q(desc)} -i ${q(level)}`;
+  const fallback = why => log(selfName, `Varsel (${why}): ${subject} – ${desc}`, level === 'alert' ? 'fail' : level === 'warning' ? 'warn' : 'info');
+  if (!n) { if (IN_DOCKER) fallback('ingen varslingsnode'); return Promise.resolve() }
+  if (isLocal(n) && !fs.existsSync(UNRAID_NOTIFY)) { fallback('Unraid-varsler finnes ikke i containeren'); return Promise.resolve() }
+  return ssh(n, cmd).catch(e => fallback(`kunne ikke sende via ${n}: ${e.message}`));
 }
 
 // ── Speil (vanlige filkopier) og Skjold Musikk ───────────────────────────────
-const mirrors = require('./mirror')({ cfg, saveCfg, log, emit, sshArgs, sshTarget, nodeByName, DEST_ROOT, selfName: () => selfName });
+const mirrors = require('./mirror')({ cfg, saveCfg, log, emit, sshArgs, sshTarget, nodeByName, DEST_ROOT, isLocal, SOURCE_ROOT, under, selfName: () => selfName });
 
 // ── Innlogging ───────────────────────────────────────────────────────────────
 const hash = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
@@ -146,6 +167,7 @@ function enqueue(job, why) {
 const snapId = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}` };
 async function runJob(job, run) {
   const exc = excluder(job.excludes), src = job.path.replace(/\/+$/, '') || '/';
+  if (isLocal(job.node) && !under(src, SOURCE_ROOT)) throw new Error(`Mappa må ligge under ${SOURCE_ROOT}`);
   // 1. Liste over filer på noden
   run.phase = 'liste';
   const out = await ssh(job.node, `cd ${q(src)} && find . -xdev -mindepth 1 \\( -type f -o -type d -o -type l \\) -printf '%y\\t%s\\t%T@\\t%m\\t%l\\t%P\\0'`, 900000);
@@ -165,8 +187,7 @@ async function runJob(job, run) {
   run.phase = 'sync'; run.total = total; run.done = 0; let newBytes = 0, newBlocks = 0;
   const byName = new Map(changed.map(e => [e[0], e])), got = new Set();
   if (changed.length) await new Promise((resolve, reject) => {
-    const t = sshTarget(job.node);
-    const p = spawn('ssh', [...sshArgs(t), `cd ${q(src)} && tar -cf - --null --no-recursion --ignore-failed-read -T - 2>/dev/null; true`]); run.proc = p;
+    const p = nodeSpawn(job.node, `cd ${q(src)} && tar -cf - --null --no-recursion --ignore-failed-read -T - 2>/dev/null; true`); run.proc = p;
     const tr = new TarReader((name, size) => {
       const e = byName.get(name); let buf = [], blen = 0; const sha = crypto.createHash('sha256'), blocks = [];
       const flush = () => { if (!blen) return; const b = buf.length === 1 ? buf[0] : Buffer.concat(buf, blen); buf = []; blen = 0;
@@ -324,18 +345,19 @@ http.createServer(async (req, res) => {
       clients.add(res); const iv = setInterval(() => { res.write(': ping\n\n'); if (running) emit('job.progress', { id: running.id, pct: running.pct, phase: running.phase }) }, 2000);
       req.on('close', () => { clearInterval(iv); clients.delete(res) }); return;
     }
-    if (p === '/api/tailnet/devices') return json(res, 200, nodeList().map(n => ({ name: n.name, host: n.host, ip: n.ip, os: n.os, online: n.online, lastSeen: n.lastSeen, tunnel: n.tunnel, ping: n.ping, loc: n.loc || '', manual: !!n.manual, kind: classify(n) })));
+    if (p === '/api/tailnet/devices') return json(res, 200, nodeList().map(n => ({ name: n.name, host: n.host, ip: n.ip, os: n.os, online: n.online, lastSeen: n.lastSeen, tunnel: n.tunnel, ping: n.ping, loc: n.loc || '', manual: !!n.manual, local: !!n.local, root: n.root, kind: classify(n) })));
     if (p === '/api/state') {
       const d = await disk(), jobs = cfg.jobs.map(jobView);
       return json(res, 200, {
         version: VERSION, self: tailnet.self || { name: selfName, ip: '', os: 'linux', online: true, tunnel: 'Lokal' }, tailnet: { ok: tailnet.ok, version: tailnet.version, suffix: tailnet.suffix },
-        nodes: nodeList(), jobs, disk: d, store: { bytes: store.bytes, blocks: store.have.size }, settings: cfg.settings, apiKey: cfg.apiKey, pubkey: pubKey(), destRoot: DEST_ROOT,
+        nodes: nodeList(), jobs, disk: d, store: { bytes: store.bytes, blocks: store.have.size }, settings: cfg.settings, apiKey: cfg.apiKey, pubkey: pubKey(), destRoot: DEST_ROOT, local: LOCAL ? { name: LOCAL, root: SOURCE_ROOT } : null, docker: IN_DOCKER,
         running: running && { id: running.id, pct: running.pct, phase: running.phase, done: running.done, total: running.total }, log: logBuf.slice(-40), history: cfg.history.slice(-500),
         restores: rest, ...mirrors.state(), security: auth.settings(),
       });
     }
     if (p === '/api/update' && req.method === 'GET') return json(res, 200, { ...(await updateInfo(url.searchParams.has('force'))), running: Date.now() - updRunning < 5 * 60e3 });
     if (p === '/api/update' && req.method === 'POST') {
+      if (IN_DOCKER) return json(res, 400, { error: 'Hytte kjører i Docker. Oppdater imaget i Unraid (Docker → Check for Updates) eller med docker compose pull.' });
       if (!fs.existsSync(UPD_BIN)) return json(res, 400, { error: 'Fant ikke update-backup-gui. Kjør installeren én gang fra Proxmox.' });
       if (Date.now() - updRunning < 60e3) return json(res, 409, { error: 'En oppdatering kjører allerede' });
       updRunning = Date.now(); log(selfName, 'Oppdatering startet fra GUI', 'info');
@@ -351,6 +373,7 @@ http.createServer(async (req, res) => {
       const src = url.searchParams.get('src') || 'app', n = Math.min(2000, +url.searchParams.get('n') || 400);
       if (src === 'app') { const lines = [...tailFile(LOGF() + '.1', n), ...tailFile(LOGF(), n)].slice(-n).map(l => { try { return JSON.parse(l) } catch (e) { return null } }).filter(Boolean); return json(res, 200, { src, lines }) }
       if (src === 'update') return json(res, 200, { src, text: tailFile(UPD_LOG, n).join('\n') });
+      if (src === 'service' && IN_DOCKER) return json(res, 200, { src, text: 'Hytte kjører i Docker. Tjenesteloggen ligger i Docker: Unraid → Docker → Hytte Backup → Logs, eller docker logs hytte-backup.' });
       if (src === 'service') return execFile('journalctl', ['-u', 'backup-gui', '-n', String(n), '--no-pager', '-o', 'short-iso'], { timeout: 8000, maxBuffer: 8e6 }, (e, out, err) => json(res, 200, { src, text: e ? 'journalctl er ikke tilgjengelig her: ' + (err || e.message) : out }));
       return json(res, 400, { error: 'ukjent kilde' });
     }
@@ -359,23 +382,27 @@ http.createServer(async (req, res) => {
     let m;
     if ((m = /^\/api\/nodes\/([^/]+)\/ping$/.exec(p)) && req.method === 'POST') {
       const n = nodeByName(decodeURIComponent(m[1])); if (!n) return json(res, 404, { error: 'Ukjent node' });
+      if (n.local) return json(res, 200, { ms: 0, loss: 0, via: 'lokal' });
       if (n.manual) { const t = Date.now(); try { await ssh(n.name, 'true', 10000); return json(res, 200, { ms: Date.now() - t, loss: 0, via: 'ssh' }) } catch (e) { return json(res, 200, { ms: null, loss: 100, error: e.message }) } }
       const r = await tsPing(n.ip); log(n.name, r ? `ping ${r.ms} ms · ${r.tunnel}` : 'ping: ingen svar', r ? 'info' : 'warn'); return json(res, 200, r ? { ms: r.ms, loss: 0, tunnel: r.tunnel } : { ms: null, loss: 100 });
     }
     if ((m = /^\/api\/nodes\/([^/]+)$/.exec(p)) && req.method === 'PATCH') {
       const name = decodeURIComponent(m[1]), b = await body(req); cfg.nodes[name] = { ...(cfg.nodes[name] || {}) };
+      if (isLocal(name)) { cfg.nodes[name] = { loc: String(b.loc || '').trim() || undefined }; saveCfg(); return json(res, 200, { ok: true }) }
       for (const k of ['user', 'loc', 'host', 'os']) if (k in b) cfg.nodes[name][k] = String(b[k] || '').trim() || undefined; if ('port' in b) cfg.nodes[name].port = +b.port || 22; saveCfg(); return json(res, 200, { ok: true });
     }
     if ((m = /^\/api\/nodes\/([^/]+)\/test$/.exec(p)) && req.method === 'POST') {
       const name = decodeURIComponent(m[1]); try { const o = await ssh(name, 'hostname; (tar --version | head -1); (sha256sum --version | head -1)'); return json(res, 200, { ok: true, info: o.trim().split('\n') }) } catch (e) { return json(res, 200, { ok: false, error: e.message }) }
     }
     if (p === '/api/browse') {
-      const node = url.searchParams.get('node'), dir = (url.searchParams.get('path') || '/').replace(/\/+$/, '') || '/';
+      const node = url.searchParams.get('node'); let dir = (url.searchParams.get('path') || '/').replace(/\/+$/, '') || '/';
+      if (isLocal(node) && !under(dir, SOURCE_ROOT)) dir = SOURCE_ROOT;   // mappevelgeren holder seg innenfor den monterte kilden
       try { const o = await ssh(node, `cd ${q(dir)} && find . -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%f\\n' | sort -f`); const dirs = o.split('\n').filter(Boolean); return json(res, 200, { path: dir, dirs: dirs.map(d => ({ name: d, path: (dir === '/' ? '' : dir) + '/' + d })) }) }
       catch (e) { return json(res, 200, { path: dir, dirs: [], error: e.message }) }
     }
     if (p === '/api/jobs' && req.method === 'POST') {
       const b = await body(req); if (!b.node || !b.path) return json(res, 400, { error: 'Velg node og mappe' });
+      if (isLocal(b.node) && !under(b.path, SOURCE_ROOT)) return json(res, 400, { error: `Mappa må ligge under ${SOURCE_ROOT} på denne serveren` });
       let j = b.orig && cfg.jobs.find(x => x.id === b.orig); const id = slug(b.id || (b.node + '-' + path.basename(b.path)));
       if (cfg.jobs.some(x => x !== j && x.id === id)) return json(res, 400, { error: `Jobb-id «${id}» finnes allerede` });
       if (j && j.id !== id && store.listSnaps(j.id).length) return json(res, 400, { error: 'Id kan ikke endres når jobben har snapshots' });
@@ -419,6 +446,7 @@ http.createServer(async (req, res) => {
       const b = await body(req); let man; try { man = store.loadSnap(b.job, b.snap) } catch (e) { return json(res, 404, { error: 'Fant ikke snapshotet' }) }
       const rel = String(b.path || '').replace(/^\/+|\/+$/g, ''), target = String(b.targetPath || '').trim(), node = String(b.node || '');
       if (!node || !target.startsWith('/')) return json(res, 400, { error: 'Velg node og en absolutt målsti' });
+      if (isLocal(node) && !under(target, path.resolve(DEST_ROOT)) && !under(target, SOURCE_ROOT)) return json(res, 400, { error: `På denne serveren kan du gjenopprette til en mappe under ${DEST_ROOT} eller ${SOURCE_ROOT}` });
       const list = man.entries.filter(e => rel === '' || e[0] === rel || e[0].startsWith(rel + '/'));
       if (!list.length) return json(res, 404, { error: 'Ingenting å gjenopprette' });
       const single = list.length === 1 && list[0][1] === 'f' && list[0][0] === rel;
@@ -427,7 +455,7 @@ http.createServer(async (req, res) => {
       json(res, 200, { ok: true, key });
       // Målmappe: for én fil er target full filsti, ellers mappen innholdet legges i
       const base = single ? path.posix.dirname(target) : target, strip = single ? path.posix.dirname(rel) : rel;
-      const t = sshTarget(node), proc = spawn('ssh', [...sshArgs(t), `mkdir -p ${q(base)} && tar -xf - -C ${q(base)}`]);
+      const proc = nodeSpawn(node, `mkdir -p ${q(base)} && tar -xf - -C ${q(base)}`);
       let err = ''; proc.stderr.on('data', d => err += d);
       const done = new Promise(r => proc.on('close', r));
       const w = async buf => { if (!proc.stdin.write(buf)) await new Promise(r => proc.stdin.once('drain', r)) };
@@ -450,4 +478,4 @@ http.createServer(async (req, res) => {
     if (p === '/api/prune' && req.method === 'POST') { prune(); return json(res, 200, { ok: true }) }
     json(res, 404, { error: 'Ukjent' });
   } catch (e) { if (!res.headersSent) json(res, 500, { error: e.message }); else res.end() }
-}).listen(PORT, () => { console.log('Hytte ' + VERSION + ' på port ' + PORT + ', arkiv i ' + store.root); log(selfName, `Hytte ${VERSION} startet · ${store.have.size} blokker i arkivet`, 'ok') });
+}).listen(PORT, () => { console.log('Hytte ' + VERSION + ' på port ' + PORT + ', arkiv i ' + store.root + (LOCAL ? ', lokal kilde ' + SOURCE_ROOT : '') + (IN_DOCKER ? ' (Docker)' : '')); log(selfName, `Hytte ${VERSION} startet · ${store.have.size} blokker i arkivet`, 'ok') });

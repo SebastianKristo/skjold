@@ -1,7 +1,7 @@
 // Hytte · Speil og Skjold Musikk
 //
 // «Speil» er vanlige filkopier (ikke det komprimerte arkivet): en mappe på en node hentes med rsync over SSH
-// til en mappe her, så filene kan brukes direkte. Brukes til musikkbiblioteket, slik at Navidrome på
+// (eller rett fra disken når noden er den lokale kilden, «Denne serveren») til en mappe her, så filene kan brukes direkte. Brukes til musikkbiblioteket, slik at Navidrome på
 // hytta har de samme sangene som hjemme og Skjold Musikk kan ta over hvis hjemmeserveren går ned.
 //
 // Skjold Musikk-koblingen: Hytte viser hvem som leder klyngen, og Skjold ber Hytte sende musikk som ble
@@ -12,6 +12,7 @@ const { spawn } = require('child_process');
 
 module.exports = function mirror(ctx) {
   const { cfg, saveCfg, log, emit, sshArgs, sshTarget, nodeByName, DEST_ROOT } = ctx;
+  const isLocal = ctx.isLocal || (() => false);
   cfg.mirrors = cfg.mirrors || [];
   cfg.skjold = cfg.skjold || {};
   if (!cfg.skjoldKey) { cfg.skjoldKey = crypto.randomBytes(20).toString('hex'); saveCfg() }
@@ -41,10 +42,17 @@ module.exports = function mirror(ctx) {
 
   // dir: 'pull' (node → her) eller 'push' (her → node, aldri sletting, overskriver ikke nyere filer der)
   async function run(m, dir) {
-    const t = sshTarget(m.node), e = 'ssh ' + sshArgs(t).slice(0, -1).map(a => /[\s'"]/.test(a) ? `'${a}'` : a).join(' ');
-    const remote = `${t.addr}:${m.path.replace(/\/+$/, '')}/`, local = destOf(m).replace(/\/+$/, '') + '/';
+    const lokal = isLocal(m.node), local = destOf(m).replace(/\/+$/, '') + '/';
+    let remote, base;
+    if (lokal) {
+      // Lokal kilde: vanlig rsync mellom to mapper i containeren, uten SSH.
+      if (!ctx.under(m.path, ctx.SOURCE_ROOT)) throw new Error(`Mappa må ligge under ${ctx.SOURCE_ROOT}`);
+      remote = m.path.replace(/\/+$/, '') + '/'; base = ['-a', '--partial', '--stats'];
+    } else {
+      const t = sshTarget(m.node), e = 'ssh ' + sshArgs(t).slice(0, -1).map(a => /[\s'"]/.test(a) ? `'${a}'` : a).join(' ');
+      remote = `${t.addr}:${m.path.replace(/\/+$/, '')}/`; base = ['-a', '--partial', '--stats', '-e', e];
+    }
     fs.mkdirSync(local, { recursive: true });
-    const base = ['-a', '--partial', '--stats', '-e', e];
     const args = dir === 'pull'
       ? [...base, ...(m.delete ? ['--delete-after'] : []), remote, local]
       : [...base, '--update', local, remote];
@@ -120,6 +128,7 @@ module.exports = function mirror(ctx) {
       let m;
       if (p === '/api/mirrors' && req.method === 'POST') {
         const b = await body(req); if (!b.node || !b.path) { json(res, 400, { error: 'Velg node og mappe' }); return true }
+        if (isLocal(b.node) && !ctx.under(b.path, ctx.SOURCE_ROOT)) { json(res, 400, { error: `Mappa må ligge under ${ctx.SOURCE_ROOT} på denne serveren` }); return true }
         const id = String(b.id || (b.node + '-' + path.basename(b.path))).toLowerCase().normalize('NFKD').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'speil';
         let x = b.orig && cfg.mirrors.find(y => y.id === b.orig);
         if (cfg.mirrors.some(y => y !== x && y.id === id)) { json(res, 400, { error: `Speil «${id}» finnes allerede` }); return true }
