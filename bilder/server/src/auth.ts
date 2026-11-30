@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { one, type Sql } from './db.js';
+import { quotaNumber } from './kvote.js';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number, opts: object) => Promise<Buffer>;
 
@@ -58,6 +59,8 @@ export interface UserRow {
   /** Brukeren har satt et eget profilbilde. Da overskriver ikke Skjold det. */
   avatar_custom: boolean;
   is_disabled: boolean;
+  /** Lagringsgrensen i byte (Postgres gir bigint som tekst). NULL = ingen grense. */
+  quota_bytes: string | number | null;
   created_at: Date;
   /** Bare satt for brukeren i forespørselen: om økten er startet med «Logg inn med Skjold». */
   session_skjold?: boolean;
@@ -99,6 +102,7 @@ export function publicUser(u: UserRow, sessionSkjold?: boolean) {
     ring: sessionSkjold === undefined && u.session_skjold === undefined ? skjold : session,
     has_password: Boolean(u.password_hash),
     is_disabled: u.is_disabled,
+    quota_bytes: quotaNumber(u.quota_bytes),
     created_at: u.created_at,
   };
 }

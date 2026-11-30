@@ -6,6 +6,7 @@ import { one } from './db.js';
 import type { UserRow } from './auth.js';
 import { absolutePicture } from './oidc.js';
 import { LokaleAdresser } from './lokal.js';
+import { parseQuota } from './kvote.js';
 
 /**
  * Kobling til Skjold Cloud. To måter:
@@ -73,6 +74,24 @@ export interface Member {
   email?: string;
   picture?: string;
   role: 'owner' | 'admin' | 'member';
+  /**
+   * Lagringsgrensen eieren har satt i Skjold Cloud: tall = grense i byte, null = ingen grense.
+   * Mangler feltet, styres ikke grensen fra Cloud, og grensen her blir stående.
+   */
+  quota_bytes?: number | null;
+}
+
+/** Hvor ofte medlemmer og lagringsgrenser hentes fra Skjold Cloud. */
+export const SYNC_MS = 5 * 60_000;
+
+/**
+ * Lagringsgrensen et medlem skal ha her: tall (byte), null (ingen grense) eller undefined (ikke styrt fra Cloud,
+ * ikke rør grensen). Eieren får aldri grense. En ugyldig verdi behandles som at feltet mangler.
+ */
+export function cloudQuota(m: Member): number | null | undefined {
+  if (!('quota_bytes' in m)) return undefined;
+  if (m.role === 'owner') return null;
+  return parseQuota(m.quota_bytes);
 }
 
 /** Det vi trenger av en barneprosess (byttes ut i tester). */
@@ -548,7 +567,9 @@ export class Cloud {
       const bySub = await one<UserRow>(this.ctx.sql, 'SELECT * FROM users WHERE skjold_sub = $1', [m.sub]);
       const byEmail = !bySub && m.email ? await one<UserRow>(this.ctx.sql, 'SELECT * FROM users WHERE lower(email) = lower($1) AND skjold_sub IS NULL', [m.email]) : undefined;
       const u = bySub ?? byEmail;
+      const quota = cloudQuota(m);
       if (u) {
+        if (quota !== undefined) await this.ctx.sql.query('UPDATE users SET quota_bytes = $2 WHERE id = $1', [u.id, quota]);
         await this.ctx.sql.query(
           `UPDATE users SET skjold_sub = $2, name = COALESCE(NULLIF($3, ''), name), email = COALESCE(NULLIF($4, ''), email),
                   avatar_url = CASE WHEN avatar_custom THEN avatar_url ELSE COALESCE($5, avatar_url) END, role = CASE WHEN role = 'admin' THEN 'admin' ELSE $6 END, is_disabled = false
@@ -558,8 +579,8 @@ export class Cloud {
         res.updated++;
       } else {
         await this.ctx.sql.query(
-          `INSERT INTO users (email, name, avatar_url, role, skjold_sub) VALUES ($1, $2, $3, $4, $5)`,
-          [m.email || `${m.sub}@skjold`, m.name ?? '', picture, role, m.sub],
+          `INSERT INTO users (email, name, avatar_url, role, skjold_sub, quota_bytes) VALUES ($1, $2, $3, $4, $5, $6)`,
+          [m.email || `${m.sub}@skjold`, m.name ?? '', picture, role, m.sub, quota ?? null],
         );
         res.created++;
       }
@@ -576,12 +597,12 @@ export class Cloud {
     return res;
   }
 
-  /** Synk brukerne hver time. */
+  /** Synk brukerne og lagringsgrensene hvert 5. minutt, så endringer i Skjold Cloud kommer raskt. */
   startSync() {
     if (this.syncTimer) return;
     this.syncTimer = setInterval(() => {
       void this.load().then((s) => s && this.syncMembers().catch((e) => this.ctx.log.warn(`Synk av brukere feilet: ${String(e)}`)));
-    }, 3600_000);
+    }, SYNC_MS);
     this.syncTimer.unref?.();
   }
 

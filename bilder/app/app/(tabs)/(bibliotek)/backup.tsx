@@ -100,8 +100,8 @@ function PhoneBackup() {
                 </View>
               ) : null}
               <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-                {running ? <Button title="Stopp" variant="secondary" small icon="close" onPress={cancelBackup} /> : <Button title="Ta backup nå" small icon="upload" onPress={() => void runBackup()} />}
-                <Button title="Sjekk alt på nytt" variant="ghost" small icon="refresh" onPress={async () => { await resetBackup(); void runBackup(); }} />
+                {running ? <Button title="Stopp" variant="secondary" small icon="close" onPress={cancelBackup} /> : <Button title="Ta backup nå" small icon="upload" onPress={() => void runBackup({ manual: true })} />}
+                <Button title="Sjekk alt på nytt" variant="ghost" small icon="refresh" onPress={async () => { await resetBackup(); void runBackup({ manual: true }); }} />
               </View>
             </>
           ) : (

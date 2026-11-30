@@ -66,12 +66,32 @@ export interface PairState {
 export type AutoState = 'off' | 'pairing' | 'waiting' | 'paired' | 'invalid_key' | 'error';
 export type TunnelState = 'off' | 'running' | 'restarting' | 'missing';
 
-interface Member {
+export interface Member {
   sub: string;
   name?: string;
   email?: string;
   picture?: string;
   role: 'owner' | 'admin' | 'member';
+  /**
+   * Lagringsgrensen eieren har satt i Skjold Cloud: tall = grense i byte, null = ingen grense.
+   * Mangler feltet, styres ikke grensen fra Cloud, og en grense satt av admin her blir stående.
+   */
+  quota_bytes?: number | null;
+}
+
+/** Hvor ofte medlemmer og lagringsgrenser hentes fra Skjold Cloud. */
+export const SYNC_MS = 5 * 60_000;
+
+/**
+ * Lagringsgrensen et medlem skal ha her: tall (byte), null (ingen grense) eller undefined (ikke styrt fra Cloud,
+ * ikke rør grensen). Eieren får aldri grense. En ugyldig verdi behandles som at feltet mangler.
+ */
+export function cloudQuota(m: Member): number | null | undefined {
+  if (!('quota_bytes' in m)) return undefined;
+  if (m.role === 'owner') return null;
+  const q = m.quota_bytes;
+  if (q === null) return null;
+  return typeof q === 'number' && Number.isFinite(q) && q > 0 ? Math.floor(q) : undefined;
 }
 
 /** Det vi trenger av en barneprosess (byttes ut i tester). */
@@ -566,7 +586,9 @@ export class Cloud {
       const bySub = db.get<UserRow>('SELECT * FROM users WHERE skjold_sub = ?', m.sub);
       const byEmail = !bySub && m.email ? db.get<UserRow>('SELECT * FROM users WHERE lower(email) = lower(?) AND skjold_sub IS NULL', m.email) : undefined;
       const u = bySub ?? byEmail;
+      const quota = cloudQuota(m);
       if (u) {
+        if (quota !== undefined) db.run('UPDATE users SET quota_bytes = ? WHERE id = ?', quota, u.id);
         db.run(
           `UPDATE users SET skjold_sub = ?, name = COALESCE(NULLIF(?, ''), name), email = COALESCE(NULLIF(?, ''), email),
                   avatar_url = CASE WHEN avatar_custom = 1 THEN avatar_url ELSE COALESCE(?, avatar_url) END,
@@ -577,8 +599,8 @@ export class Cloud {
         res.updated++;
       } else {
         db.run(
-          'INSERT INTO users (id, username, email, name, avatar_url, role, skjold_sub, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-          randomUUID(), suggestUsername(db, m.email, m.name), m.email || null, m.name ?? '', picture, role, m.sub, Date.now(),
+          'INSERT INTO users (id, username, email, name, avatar_url, role, skjold_sub, quota_bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          randomUUID(), suggestUsername(db, m.email, m.name), m.email || null, m.name ?? '', picture, role, m.sub, quota ?? null, Date.now(),
         );
         res.created++;
       }
@@ -598,12 +620,12 @@ export class Cloud {
     return res;
   }
 
-  /** Synk brukerne hver time. */
+  /** Synk brukerne og lagringsgrensene hvert 5. minutt, så endringer i Skjold Cloud kommer raskt. */
   startSync() {
     if (this.syncTimer) return;
     this.syncTimer = setInterval(() => {
       void this.load().then((s) => s && this.syncMembers().catch((e) => this.ctx.log.warn(`Synk av brukere feilet: ${String(e)}`)));
-    }, 3600_000);
+    }, SYNC_MS);
     this.syncTimer.unref?.();
   }
 

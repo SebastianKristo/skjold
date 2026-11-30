@@ -274,4 +274,36 @@ describe('Skjold Cloud', () => {
       await t.stop();
     }
   });
+
+  it('lagringsgrensen fra Skjold Cloud: tall setter, null fjerner, felt som mangler rører ikke grensen', async () => {
+    const t = await makeApp({ env: env() });
+    const before = cloud.state.members;
+    try {
+      const quota = (sub: string) => t.app.ctx.db.get<{ quota_bytes: number | null }>('SELECT quota_bytes FROM users WHERE skjold_sub = ?', sub)?.quota_bytes;
+      // Ny bruker med grense, og eieren får aldri grense.
+      cloud.state.members = [
+        { sub: 'sub-eier', email: 'eier@eksempel.no', name: 'Eier Skjold', role: 'owner', quota_bytes: 5000 },
+        { sub: 'sub-venn', email: 'venn@eksempel.no', name: 'Venn Skjold', role: 'member', quota_bytes: 1000 },
+      ] as any;
+      await t.app.cloud.syncMembers();
+      expect(quota('sub-venn')).toBe(1000);
+      expect(quota('sub-eier')).toBeNull();
+      // Admin setter en grense lokalt. Uten feltet fra Cloud blir den stående.
+      t.app.ctx.db.run('UPDATE users SET quota_bytes = 2000 WHERE skjold_sub = ?', 'sub-venn');
+      cloud.state.members = [{ sub: 'sub-venn', email: 'venn@eksempel.no', name: 'Venn Skjold', role: 'member' }];
+      await t.app.cloud.syncMembers();
+      expect(quota('sub-venn')).toBe(2000);
+      // Eksisterende bruker får ny grense fra Cloud.
+      cloud.state.members = [{ sub: 'sub-venn', email: 'venn@eksempel.no', name: 'Venn Skjold', role: 'member', quota_bytes: 3000 }] as any;
+      await t.app.cloud.syncMembers();
+      expect(quota('sub-venn')).toBe(3000);
+      // null = eieren har valgt «ingen grense».
+      cloud.state.members = [{ sub: 'sub-venn', email: 'venn@eksempel.no', name: 'Venn Skjold', role: 'member', quota_bytes: null }] as any;
+      await t.app.cloud.syncMembers();
+      expect(quota('sub-venn')).toBeNull();
+    } finally {
+      cloud.state.members = before;
+      await t.stop();
+    }
+  });
 });

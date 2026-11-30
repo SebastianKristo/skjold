@@ -73,7 +73,8 @@ Innlogging og konto (samme mønster som Skjold Bilder)
 - App-passord for WebDAV: `GET/POST/DELETE /api/me/app-passwords`
 - Admin: `GET/PATCH /api/admin/users`, `GET /api/admin/stats`
 - Universal bruker: når serveren er koblet til Skjold Cloud, synkes brukere fra `/api/cloud/servers/<id>/members`
-  (navn, e-post, bilde). Eieren blir admin.
+  (navn, e-post, bilde) hvert 5. minutt. Eieren blir admin. Lagringsgrensen følger `quota_bytes` på medlemmet: tall = grense
+  i byte, `null` = ingen grense, feltet mangler = grensen her (satt av admin) blir stående. Eieren får aldri grense.
 
 Filer
 - `GET /api/files?path=/&sort=name|mtime|size&order=asc|desc` → `{folder: Entry, entries: Entry[]}`

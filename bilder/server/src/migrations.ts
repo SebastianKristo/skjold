@@ -386,4 +386,11 @@ CREATE TABLE password_resets (
 CREATE INDEX password_resets_user_idx ON password_resets (user_id);
 `,
   },
+  {
+    // Lagringsgrense per bruker (byte). NULL = ingen grense. Settes av admin her, eller av eieren i Skjold Cloud (synkes).
+    version: 10,
+    sql: `
+ALTER TABLE users ADD COLUMN quota_bytes bigint;
+`,
+  },
 ];

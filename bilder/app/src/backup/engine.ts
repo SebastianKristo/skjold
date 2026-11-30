@@ -68,6 +68,18 @@ const KEY_META = 'bilder.backup.meta';
 const KEY_DEVICE = 'bilder.backup.device';
 const KEY_LIVE = 'bilder.backup.live';
 const KEY_OFFERED = 'bilder.backup.tilbudt';
+const KEY_FULL = 'bilder.backup.full';
+
+/** Lagringsgrensen på serveren er nådd (507). Køen stopper, i stedet for å prøve den samme filen om og om igjen. */
+class FullError extends Error {}
+/** Hvor lenge backup venter av seg selv etter 507. «Ta backup nå» prøver med en gang. */
+const FULL_PAUSE_MS = 60 * 60_000;
+/** Meldingen fra serveren («Lagringsgrensen din er nådd (… av …).»), eller en egen hvis svaret ikke har den. */
+function fullMelding(body: string | undefined): string {
+  let m = '';
+  try { m = String((JSON.parse(body ?? '') as { error?: unknown }).error ?? ''); } catch { /* ikke JSON */ }
+  return `${m || 'Lagringsgrensen din er nådd.'} Slett noe, eller be eieren om mer plass. Backup er satt på pause.`;
+}
 
 const DEFAULTS: BackupSettings = { enabled: false, albumIds: [], wifiOnly: true, chargingOnly: false, videos: true, background: true, localOnly: false, allPhotos: false };
 
@@ -220,7 +232,7 @@ export function cancelBackup() { cancelled = true; }
  * Én runde med backup. `deadline` (ms) brukes i bakgrunnen, der iOS gir appen omtrent 30 sekunder.
  * Gir tilbake hvor mange filer som ble lastet opp.
  */
-export function runBackup(opts: { deadline?: number; background?: boolean } = {}): Promise<number> {
+export function runBackup(opts: { deadline?: number; background?: boolean; manual?: boolean } = {}): Promise<number> {
   if (running) {
     if (!opts.background) again = true;
     return running;
@@ -233,11 +245,14 @@ export function runBackup(opts: { deadline?: number; background?: boolean } = {}
   return running;
 }
 
-async function doRun({ deadline, background }: { deadline?: number; background?: boolean }): Promise<number> {
+async function doRun({ deadline, background, manual }: { deadline?: number; background?: boolean; manual?: boolean }): Promise<number> {
   if (Platform.OS === 'web') return 0;
   await ensureLoaded();
   const s = await getSettings();
   if (!s.enabled) { update({ state: 'off' }); return 0; }
+  // Lagringsgrensen var nådd: vent en stund før neste forsøk (med mindre du trykker «Ta backup nå»).
+  const full = await getJson<{ until: number; message: string } | null>(KEY_FULL, null);
+  if (full && !manual && Date.now() < full.until) { update({ state: 'error', message: full.message, current: null }); return 0; }
   if (!api.ready) await api.load();
   if (!api.loggedIn) { update({ state: 'waiting', message: 'Logg inn for å ta backup' }); return 0; }
   if (!s.allPhotos && !s.albumIds.length) { update({ state: 'waiting', message: 'Velg hvilke album som skal med' }); return 0; }
@@ -317,6 +332,7 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
           sessionType: FS.FileSystemSessionType.BACKGROUND,
         }, (p) => update({ current: { name, progress: p.totalBytesExpectedToSend ? p.totalBytesSent / p.totalBytesExpectedToSend : 0 } }));
         const res = await task.uploadAsync();
+        if (res?.status === 507) throw new FullError(fullMelding(res.body));
         if (res?.status === 413) throw new Error(`${name} er for stor for Skjold Cloud. Den lastes opp når du er hjemme.`);
         if (!res || res.status >= 400) throw new Error(`Opplastingen av ${name} feilet (${res?.status ?? 'ingen svar'}).`);
         let dup = false;
@@ -350,9 +366,16 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
     const onlyBig = !finished && deferred > 0 && deferred >= status.remaining;
     const msg = finished ? null : cancelled ? 'Stoppet' : onlyBig ? (deferred === 1 ? 'Én stor video venter på lokalt nett' : `${deferred} store videoer venter på lokalt nett`) : 'Fortsetter neste gang';
     update({ state: finished ? 'done' : 'idle', message: msg, current: null, lastRun: Date.now(), ...(background ? { lastBackground: Date.now() } : {}) });
+    if (full) await setJson(KEY_FULL, null);
     if (uploaded > 0) api.changed();
   } catch (e) {
     update({ state: 'error', message: (e as Error).message, current: null, lastRun: Date.now() });
+    if (e instanceof FullError) {
+      // Ikke start en ny runde av seg selv; den ville bare få 507 igjen.
+      again = false;
+      await setJson(KEY_FULL, { until: Date.now() + FULL_PAUSE_MS, message: e.message });
+      return uploaded;
+    }
     // Kanskje har du gått ut av hjemmenettet midt i: sjekk adressen på nytt til neste runde.
     if (viaLokal) void sjekkLokal(true).catch(() => undefined);
   } finally {

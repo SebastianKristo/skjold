@@ -267,6 +267,12 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
   tar `skjold_sub` og `immich_id` (`null` fjerner koblingen). `GET /api/admin/users` har `immich: {immich_id, name, email,
   last_import_at} | null` per bruker. `GET /api/admin/cloud/members` → `{paired, members: [{sub, email, name, picture, role,
   user_id, linked}]}`.
+- Lagringsgrense: `users.quota_bytes` (byte, `null` = ingen grense). `PATCH /api/admin/users/:id {quota_bytes}` setter den,
+  `GET /api/admin/users` har `quota_bytes` og `used_bytes` per bruker. `GET /api/me` har `quota_bytes` og `used_bytes`, og
+  `GET /api/me/storage` → `{used_bytes, quota_bytes}`. Forbruket er filene brukeren eier, unntatt eksterne bibliotek.
+  `POST /api/assets` over grensen → 507 `{error: "Lagringsgrensen din er nådd (X av Y).", used_bytes, quota_bytes}`; en fil
+  serveren har fra før godtas fortsatt. Fra Skjold Cloud (synk hvert 5. minutt) følger grensen `quota_bytes` på medlemmet:
+  tall = grense, `null` = ingen grense, feltet mangler = grensen her blir stående. Eieren får aldri grense.
 
 **Filer som ikke finnes.** Finner en jobb ikke originalen, prøves stioversettelsen på nytt (`findLocal`: mappene i
 `IMMICH_ROOTS`, standard `/immich`, `/external`, `/bibliotek`, med og uten `library/` og `upload/`, og Immich sin
