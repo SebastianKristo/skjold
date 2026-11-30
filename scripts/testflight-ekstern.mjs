@@ -91,7 +91,8 @@ console.log(`✓ Betagjennomgang: kontakt${demo ? ' og demokonto' : ' (uten demo
 // 3. Ekstern gruppe med offentlig lenke
 const GRUPPE = 'Skjold-testere';
 const grupper = await asc('GET', `/betaGroups?filter[app]=${app.id}&filter[isInternalGroup]=false&limit=50`);
-let gruppe = grupper.data.find((g) => g.attributes.name === GRUPPE);
+// En ekstern gruppe du har laget selv (f.eks. «Kaniner») brukes; ellers lages «Skjold-testere».
+let gruppe = grupper.data.find((g) => g.attributes.name === GRUPPE) ?? grupper.data[0];
 if (!gruppe) {
   gruppe = (await asc('POST', '/betaGroups', { type: 'betaGroups', attributes: { name: GRUPPE, publicLinkEnabled: true, publicLinkLimitEnabled: true, publicLinkLimit: 100, feedbackEnabled: true },
     relationships: { app: { data: { type: 'apps', id: app.id } } } })).data;
