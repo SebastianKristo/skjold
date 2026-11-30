@@ -605,6 +605,9 @@ struct DetailView: View {
         if d.type == .episode, let showId = d.showId {
             Button { navigate(.item(showId)) } label: { Label("Gå til serien", systemImage: "tv") }
         }
+        if [.movie, .episode, .show, .season].contains(d.type) {
+            PartyMenuButton(item: d.summary)
+        }
         if model.isAdmin {
             Section("Administrator") {
                 if d.type == .movie || d.type == .show {
