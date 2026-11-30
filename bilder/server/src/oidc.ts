@@ -59,8 +59,11 @@ export async function discover(ctx: Ctx, issuer: string): Promise<Discovery> {
 
 export const pkceChallenge = (verifier: string) => createHash('sha256').update(verifier).digest('base64url');
 
-/** Lager innloggingsadressen og husker state, code_verifier og nonce til callbacken. */
-export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: string): Promise<string> {
+/**
+ * Lager innloggingsadressen og husker state, code_verifier og nonce til callbacken.
+ * Med `linkUserId` kobler callbacken Skjold-kontoen til den brukeren («Koble til Skjold-konto»).
+ */
+export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: string, linkUserId?: string): Promise<string> {
   const cfg = await oidcConfig(ctx);
   if (!cfg) throw new OidcError('Innlogging med Skjold er ikke satt opp');
   const d = await discover(ctx, cfg.issuer);
@@ -68,8 +71,8 @@ export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: strin
   const verifier = randomKey(48);
   const nonce = randomKey(24);
   await ctx.sql.query(`DELETE FROM oidc_states WHERE created_at < now() - interval '15 minutes'`);
-  await ctx.sql.query('INSERT INTO oidc_states (state, code_verifier, nonce, redirect_uri, return_to) VALUES ($1, $2, $3, $4, $5)', [
-    state, verifier, nonce, redirectUri, returnTo ?? null,
+  await ctx.sql.query('INSERT INTO oidc_states (state, code_verifier, nonce, redirect_uri, return_to, link_user_id) VALUES ($1, $2, $3, $4, $5, $6)', [
+    state, verifier, nonce, redirectUri, returnTo ?? null, linkUserId ?? null,
   ]);
   const u = new URL(d.authorization_endpoint);
   u.search = new URLSearchParams({
@@ -87,8 +90,8 @@ export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: strin
 
 /** Henter og sletter lagret state (kan brukes én gang). */
 export async function takeState(ctx: Ctx, state: string) {
-  const rows = await ctx.sql.query<{ code_verifier: string; nonce: string; redirect_uri: string; return_to: string | null }>(
-    `DELETE FROM oidc_states WHERE state = $1 AND created_at > now() - interval '15 minutes' RETURNING code_verifier, nonce, redirect_uri, return_to`,
+  const rows = await ctx.sql.query<{ code_verifier: string; nonce: string; redirect_uri: string; return_to: string | null; link_user_id: string | null }>(
+    `DELETE FROM oidc_states WHERE state = $1 AND created_at > now() - interval '15 minutes' RETURNING code_verifier, nonce, redirect_uri, return_to, link_user_id`,
     [state],
   );
   return rows[0];
@@ -116,7 +119,15 @@ export async function exchangeCode(ctx: Ctx, code: string, verifier: string, red
       if (info.sub === id.sub) Object.assign(id, { email: id.email ?? info.email, email_verified: id.email_verified ?? info.email_verified, name: id.name ?? info.name, picture: id.picture ?? info.picture });
     }
   }
+  id.picture = absolutePicture(id.picture, cfg.issuer);
   return id;
+}
+
+/** Profilbildet fra Skjold som hel adresse. En sti (/oauth/bilde/<sub>?v=…) gjelder hos utstederen. */
+export function absolutePicture(picture: string | null | undefined, issuer: string): string | undefined {
+  if (!picture) return undefined;
+  if (/^https?:\/\//i.test(picture)) return picture;
+  return picture.startsWith('/') ? `${issuer.replace(/\/+$/, '')}${picture}` : undefined;
 }
 
 async function jwks(ctx: Ctx, uri: string, force = false): Promise<JsonWebKey[]> {

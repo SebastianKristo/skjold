@@ -37,11 +37,12 @@ const SESSION_DAYS = 365;
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 export const randomKey = (bytes = 24) => randomBytes(bytes).toString('base64url');
 
-export async function createSession(sql: Sql, userId: string, device?: string): Promise<string> {
+/** `skjold` er true når økten er startet med «Logg inn med Skjold». Bare da vises ringen. */
+export async function createSession(sql: Sql, userId: string, device?: string, skjold = false): Promise<string> {
   const token = randomKey(32);
   await sql.query(
-    `INSERT INTO sessions (token_hash, user_id, device, expires_at) VALUES ($1, $2, $3, now() + ($4 || ' days')::interval)`,
-    [sha256(token), userId, device ?? null, String(SESSION_DAYS)],
+    `INSERT INTO sessions (token_hash, user_id, device, expires_at, skjold) VALUES ($1, $2, $3, now() + ($4 || ' days')::interval, $5)`,
+    [sha256(token), userId, device ?? null, String(SESSION_DAYS), skjold],
   );
   return token;
 }
@@ -54,8 +55,12 @@ export interface UserRow {
   role: 'admin' | 'user';
   password_hash: string | null;
   skjold_sub: string | null;
+  /** Brukeren har satt et eget profilbilde. Da overskriver ikke Skjold det. */
+  avatar_custom: boolean;
   is_disabled: boolean;
   created_at: Date;
+  /** Bare satt for brukeren i forespørselen: om økten er startet med «Logg inn med Skjold». */
+  session_skjold?: boolean;
 }
 
 export async function userForToken(sql: Sql, token: string | undefined): Promise<UserRow | undefined> {
@@ -64,7 +69,7 @@ export async function userForToken(sql: Sql, token: string | undefined): Promise
     sql,
     `UPDATE sessions s SET last_seen_at = now() FROM users u
       WHERE s.token_hash = $1 AND s.expires_at > now() AND u.id = s.user_id AND NOT u.is_disabled
-      RETURNING u.*`,
+      RETURNING u.*, s.skjold AS session_skjold`,
     [sha256(token)],
   );
   return u;
@@ -74,15 +79,24 @@ export async function deleteSession(sql: Sql, token: string) {
   await sql.query('DELETE FROM sessions WHERE token_hash = $1', [sha256(token)]);
 }
 
-/** Det brukeren får se om seg selv (aldri passord-hash). */
-export function publicUser(u: UserRow) {
+/**
+ * Det brukeren får se om seg selv (aldri passord-hash).
+ * `skjold`: brukeren har Skjold-konto. `skjold_session`: denne økten er startet med «Logg inn med Skjold».
+ * `ring`: vis Skjold-ringen rundt profilbildet. For brukeren selv bare i en Skjold-økt.
+ * Gi `sessionSkjold` for brukeren selv. Uten den (brukerlister) følger ringen `skjold`.
+ */
+export function publicUser(u: UserRow, sessionSkjold?: boolean) {
+  const skjold = Boolean(u.skjold_sub);
+  const session = skjold && Boolean(sessionSkjold ?? u.session_skjold);
   return {
     id: u.id,
     email: u.email,
     name: u.name,
     avatar_url: u.avatar_url,
     role: u.role,
-    skjold: Boolean(u.skjold_sub),
+    skjold,
+    skjold_session: session,
+    ring: sessionSkjold === undefined && u.session_skjold === undefined ? skjold : session,
     has_password: Boolean(u.password_hash),
     is_disabled: u.is_disabled,
     created_at: u.created_at,
