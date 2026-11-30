@@ -9,6 +9,7 @@ reserve.js
 reserve-leder.js
 tjenester.js
 skjold-tjenestetoken.js
+drive-disker.js
 public/index.html
 public/ambient.html
 public/icon.svg

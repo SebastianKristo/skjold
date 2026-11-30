@@ -6,6 +6,7 @@ import { folderUrl, navigate, searchUrl, type Route } from '../router';
 import { Icon } from './icons';
 import { Avatar } from './ui';
 import { AppTileArt } from './art';
+import { DiskNav, useDisks } from '../views/Disk';
 
 const go = (to: string) => (e: Event) => {
   e.preventDefault();
@@ -62,8 +63,9 @@ function TreeNode({ f, depth, current, drop }: { f: Entry; depth: number; curren
 }
 
 export function Sidebar({ route, folderOwner, currentFolder, onNew }: { route: Route; folderOwner: boolean; currentFolder: string | null; onNew: (ev: MouseEvent) => void }) {
-  const { me, labels, drop } = useDrive();
+  const { me, labels, drop, tick } = useDrive();
   const [treeOpen, setTreeOpen] = useState(false);
+  const { disks } = useDisks(tick);
   const usage = me.used_bytes;
   const v = route.view;
   const inMine = v === 'mappe' && !folderOwner;
@@ -87,6 +89,8 @@ export function Sidebar({ route, folderOwner, currentFolder, onNew }: { route: R
         </div>
         {treeOpen && <Tree parent="root" depth={1} current={currentFolder} />}
         <NavLink to="/delt-av-meg" icon="sharedDrive" label="Delte mapper" active={v === 'delt-av-meg'} />
+        {disks.length > 0 && <hr />}
+        <DiskNav disks={disks} current={v === 'disk' ? route.id : null} />
         <hr />
         <NavLink to="/delt-med-meg" icon="people" label="Delt med meg" active={v === 'delt' || (v === 'mappe' && folderOwner)} />
         <NavLink to="/nylige" icon="recent" label="Nylige" active={v === 'nylige'} />

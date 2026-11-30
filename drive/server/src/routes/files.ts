@@ -6,6 +6,7 @@ import { deviceName, need, resolveRow, resolveTarget, roleFor } from '../access.
 import type { UserRow } from '../auth.js';
 import { HttpError, contentDisposition, idList, requireUser, sendFile, str } from '../http.js';
 import { kindOf } from '../mime.js';
+import { diskDelegat } from '../disker.js';
 import { ROOT_ID, SEL, baseName, checkColor, checkLabels, isHidden, receive, type FileRow, type Store } from '../store.js';
 
 type Q = Record<string, unknown>;
@@ -95,7 +96,10 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     return { folder: entry(folder, u), entries: sortRows(rows, str(q.sort), str(q.order)).map((r) => entry(r, u)) };
   });
 
-  f.get('/api/files/info', async (req) => {
+  f.get('/api/files/info', async (req, reply) => {
+    // Filer på en ekstern disk (`?id=disk:<disk>:<sti>`) svares av disker.ts.
+    const disk = await diskDelegat(app, req, reply, 'info');
+    if (disk) return disk;
     const u = requireUser(req);
     const row = resolveRow(store, u, req.query as Q);
     const role = roleFor(store, u, row) ?? 'owner';
@@ -115,6 +119,8 @@ export function fileRoutes(f: FastifyInstance, app: App) {
   });
 
   const download = async (req: FastifyRequest, reply: FastifyReply) => {
+    const disk = await diskDelegat(app, req, reply, 'download');
+    if (disk) return disk;
     const u = requireUser(req);
     const q = req.query as Q;
     const row = resolveRow(store, u, q);
@@ -216,6 +222,8 @@ export function fileRoutes(f: FastifyInstance, app: App) {
   });
 
   f.get('/api/thumb', async (req, reply) => {
+    const disk = await diskDelegat(app, req, reply, 'thumb');
+    if (disk) return disk;
     const u = requireUser(req);
     const q = req.query as Q;
     const row = resolveRow(store, u, q);

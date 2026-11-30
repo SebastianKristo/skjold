@@ -1,0 +1,27 @@
+# Skjold Drive Lager på TrueNAS SCALE (24.10 Electric Eel, 25.04 Fangtooth og nyere).
+# Apps → Discover Apps → ⋮ (ved «Custom App») → Install via YAML. Navn: skjold-drive-lager. Lim inn alt under.
+#
+# Bytt:
+#   SKJOLD_DRIVE_URL   adressen til Drive (står i «Koble til en disk» i Drive)
+#   SKJOLD_DRIVE_KODE  koden fra «Koble til en disk» (gjelder i 10 minutter, brukes én gang)
+#   /mnt/tank/filer    datasettet som skal vises i Drive
+# Drive viser denne teksten med adressen og koden fylt inn, så du kan kopiere den derfra i stedet.
+services:
+  skjold-drive-lager:
+    image: ghcr.io/sebastiankristo/skjold/drive-lager:latest
+    restart: unless-stopped
+    environment:
+      SKJOLD_DRIVE_URL: "https://drive.eksempel.no"
+      SKJOLD_DRIVE_KODE: "ABCD-EFGH"
+      DISK_NAVN: "PC-disk (TrueNAS)"
+      # Brukeren filene leses og skrives som. 568 er «apps» på TrueNAS.
+      PUID: "568"
+      PGID: "568"
+      # "true" = Drive kan bare lese disken.
+      LESEBESKYTTET: "false"
+      TZ: "Europe/Oslo"
+    volumes:
+      - /mnt/tank/filer:/disk
+      - lager-config:/config
+volumes:
+  lager-config:

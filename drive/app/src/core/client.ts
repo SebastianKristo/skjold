@@ -1,6 +1,6 @@
 import * as N from './normalize';
 import { cleanPath } from './paths';
-import type { ActivityItem, ChangesPage, GodkjennStatus, KobleInfo, SkjoldConfig, Entry, EntryInfo, HomeData, Label, LabelKey, Me, MyShare, Project, Share, SortKey, SortOrder, SystemInfo, Usage, Version } from './types';
+import type { ActivityItem, ChangesPage, Disk, GodkjennStatus, KobleInfo, SkjoldConfig, Entry, EntryInfo, HomeData, Label, LabelKey, Me, MyShare, Project, Share, SortKey, SortOrder, SystemInfo, Usage, Version } from './types';
 
 // Klienten mot Skjold Drive-serveren (kontrakten v1). Ren TypeScript uten React Native, så den kan testes
 // mot den falske serveren (tests/client.test.ts). src/api.ts legger på lagring av innloggingen.
@@ -219,6 +219,29 @@ export class DriveClient {
   async list(ref: Ref, sort: SortKey = 'name', order: SortOrder = 'asc'): Promise<{ folder: Entry; entries: Entry[] }> {
     const r = await this.req('/api/files', { query: { ...refQuery(ref), sort, order } });
     return { folder: N.entry(r?.folder ?? { path: typeof ref === 'string' ? ref : '/', type: 'folder' }), entries: N.entries(r) };
+  }
+
+  // ---------- Eksterne disker (Skjold Drive Lager) ----------
+
+  /** Diskene til brukeren. Eldre servere uten disker gir en tom liste. */
+  async disks(): Promise<Disk[]> {
+    try {
+      const r = await this.req<any>('/api/disks');
+      return (Array.isArray(r?.disks) ? r.disks : []).map((d: any): Disk => ({
+        id: String(d.id), name: String(d.name ?? 'Disk'), online: Boolean(d.online), host: d.host ?? null, read_only: Boolean(d.read_only),
+        total_bytes: typeof d.total_bytes === 'number' ? d.total_bytes : null, free_bytes: typeof d.free_bytes === 'number' ? d.free_bytes : null,
+        backup: Boolean(d.backup), last_seen_at: typeof d.last_seen_at === 'number' ? d.last_seen_at : null, root_id: String(d.root_id ?? `disk:${d.id}:/`),
+      }));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return [];
+      throw e;
+    }
+  }
+
+  /** En mappe på en disk. 503 med «Disken er ikke tilkoblet» når den er av. */
+  async diskList(id: string, path: string): Promise<{ folder: Entry; entries: Entry[] }> {
+    const r = await this.req(`/api/disks/${encodeURIComponent(id)}/files`, { query: { path: cleanPath(path) } });
+    return { folder: N.entry(r?.folder ?? { path, type: 'folder' }), entries: N.entries(r) };
   }
 
   async info(ref: Ref): Promise<EntryInfo> { return N.info(await this.req('/api/files/info', { query: refQuery(ref) })); }

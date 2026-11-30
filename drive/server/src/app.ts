@@ -23,6 +23,7 @@ import { epostRoutes } from './epost.js';
 import { SkjoldGodkjenn } from './godkjenn.js';
 import { discover, oidcConfig } from './oidc.js';
 import { webdav } from './webdav.js';
+import { DiskHub, diskRoutes } from './disker.js';
 import { registerWeb } from './web.js';
 
 export const VERSION = '0.1.0';
@@ -32,6 +33,8 @@ export interface App {
   ctx: Ctx;
   cloud: Cloud;
   shares: Shares;
+  /** Eksterne disker (Skjold Drive Lager). */
+  disker: DiskHub;
   scanner: Scanner;
   /** «Godkjenn innlogging» fra appen (Skjold Cloud). */
   godkjenn: SkjoldGodkjenn;
@@ -77,6 +80,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     ctx,
     cloud,
     shares: undefined as unknown as Shares,
+    disker: undefined as unknown as DiskHub,
     scanner,
     godkjenn: new SkjoldGodkjenn({
       fetch: ctx.fetch,
@@ -106,6 +110,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     },
   };
   app.shares = new Shares(app);
+  app.disker = new DiskHub(app);
 
   // Admin fra miljøvariablene, hvis det ikke finnes noen brukere ennå.
   if (config.adminPassword && (config.adminUsername || config.adminEmail)) {
@@ -138,7 +143,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
 
   // Hvem er innlogget? Settes på hver API-forespørsel; rutene sjekker selv om de krever innlogging.
   f.addHook('onRequest', async (req) => {
-    if (!req.url.startsWith('/api/') || req.url.startsWith('/api/health') || req.url.startsWith('/api/public/')) return;
+    if (!req.url.startsWith('/api/') || req.url.startsWith('/api/health') || req.url.startsWith('/api/public/') || req.url.startsWith('/api/lager/')) return;
     const token = tokenFrom(req);
     if (!token) return;
     req.token = token;
@@ -155,6 +160,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   snarveiRoutes(f, app);
   skjoldRoutes(f, app);
   kontorRoutes(f, app);
+  diskRoutes(f, app);
   webdav(f, app);
   await registerWeb(f, config.webDir, VERSION);
   await f.ready();

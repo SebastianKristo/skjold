@@ -58,6 +58,12 @@ export interface AppConfig {
   /** Adressene til Skjold Skriv og Skjold Notat (SKJOLD_SKRIV_URL, SKJOLD_NOTAT_URL; flere skilles med komma).
    *  Brukes for snarveier og «Ny». Innstillingen i Administrasjon går foran. */
   appAdresser: { skriv: string[]; notat: string[] };
+  /** Eksterne disker med Skjold Drive Lager (EKSTERNE_DISKER, standard på). */
+  disker: boolean;
+  /** Lengste tid Lager venter på oppgaver i én spørring (ms, LAGER_POLL_MS). Under 100 s, så Cloudflare ikke bryter den. */
+  lagerPollMs: number;
+  /** Største bit Drive leser fra Lager i én forespørsel (byte, LAGER_BIT). Under grensen til Cloudflare (100 MB). */
+  lagerBit: number;
 }
 
 const trimSlash = (s: string) => s.replace(/\/+$/, '');
@@ -107,5 +113,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     background: env.BACKGROUND !== 'false',
     kontor: kontorFraMiljø(env),
     appAdresser: { skriv: adresseliste(env.SKJOLD_SKRIV_URL), notat: adresseliste(env.SKJOLD_NOTAT_URL) },
+    disker: env.EKSTERNE_DISKER !== 'false',
+    lagerPollMs: Math.min(90_000, Math.max(100, Number(env.LAGER_POLL_MS ?? 25_000))),
+    lagerBit: Math.min(64 * 1024 * 1024, Math.max(1024, Number(env.LAGER_BIT ?? 16 * 1024 * 1024))),
   };
 }

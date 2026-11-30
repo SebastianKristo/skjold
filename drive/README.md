@@ -10,6 +10,7 @@ Produktsiden: [docs/produkter/drive.md](../docs/produkter/drive.md). API og arki
 | `web/` | Web-appen (Vite + Preact). Bygges inn i Docker-imaget og serveres av serveren |
 | `app/` | Appen for iPhone, iPad og Android (Expo) |
 | `desktop/` | Synkprogrammet for Mac og Windows (Tauri 2) |
+| `lager/` | Skjold Drive Lager: en mappe på TrueNAS eller en annen maskin som disk i Drive ([README](lager/README.md)) |
 | `merke/` | Logoen. `node merke/lag-merke.mjs` lager SVG og PNG (sharp fra `server/`) |
 | `Dockerfile` | Server + web, med ffmpeg, pdftoppm og cloudflared (sjekket med SHA-256) |
 
@@ -52,3 +53,6 @@ falsk Skjold Cloud). Bygg web: `cd drive/web && npm run build`.
 | `TRASH_DAYS` | `30` | |
 | `WATCH`, `SCAN_MINUTES` | `true`, `60` | Endringer gjort rett i `/filer` |
 | `CHUNK_SIZE` | 8 MB | Bitene ved store opplastinger |
+| `EKSTERNE_DISKER` | `true` | Eksterne disker med Skjold Drive Lager. `false` slår dem av |
+| `LAGER_POLL_MS` | `25000` | Hvor lenge Lager venter på oppgaver i én spørring (under 100 s for Cloudflare) |
+| `LAGER_BIT` | 16 MB | Største bit Drive leser fra Lager om gangen |

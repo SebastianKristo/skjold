@@ -27,6 +27,8 @@ export interface BrowserProps {
   deps: unknown[];
   /** Mappen vi står i (gir brødsmuler). */
   folder?: string | null;
+  /** Navnet på roten i brødsmulene (standard «Min Drive»; en disk har sitt eget navn). */
+  rootName?: string;
   /** Behold rekkefølgen fra serveren (nylige). */
   keepOrder?: boolean;
   showPath?: boolean;
@@ -57,7 +59,7 @@ const TYPES: { value: string; label: string; kinds: Kind[] }[] = [
   { value: 'archive', label: 'Arkiv', kinds: ['archive'] },
 ];
 
-export function FileBrowser({ title, kicker, back, load, deps, folder, keepOrder, showPath, empty, right, top, onMore, enabled = true, onBreadcrumb, onOpen, filters = true, selectable, extraActions }: BrowserProps) {
+export function FileBrowser({ title, kicker, back, load, deps, folder, rootName, keepOrder, showPath, empty, right, top, onMore, enabled = true, onBreadcrumb, onOpen, filters = true, selectable, extraActions }: BrowserProps) {
   const s = S();
   const prefs = usePrefs();
   const two = useTwoColumns();
@@ -101,7 +103,7 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, keepOrder
       {top}
       {folder && folder !== '/' ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.crumbs}>
-          {breadcrumbs(folder).map((c, i, a) => (
+          {breadcrumbs(folder, rootName).map((c, i, a) => (
             <View key={c.path} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               {i > 0 ? <Icon name="chevronRight" size={13} color={colors.faint} /> : null}
               <Pressable disabled={i === a.length - 1} onPress={() => onBreadcrumb?.(c.path)} hitSlop={6} accessibilityRole="link">

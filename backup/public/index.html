@@ -727,7 +727,7 @@ function pwDlg(){dlg('Bytt passord','key-round','',`<input class="inp" type="pas
 // Backup finner Musikk, Drive, Bilder, Notat, Skriv, Media og Stack selv, og foreslår backup av dem. Ingen adresser eller nøkler.
 let TJ=null,TJSEL=null,TJBUSY=false;
 const TJIK={'skjold-musikk':'music','skjold-drive':'folder','skjold-bilder':'image','skjold-notat':'notebook-pen','skjold-skriv':'file-text','skjold-media':'clapperboard','skjold-stack':'layout-dashboard'};
-const TJTYPE={jobb:['Jobb','archive'],speil:['Speil','copy'],reserve:['Reserve','life-buoy']};
+const TJTYPE={jobb:['Jobb','archive'],speil:['Speil','copy'],reserve:['Reserve','life-buoy'],disk:['Disk','hard-drive']};
 async function tjHent(oppdater){if(TJBUSY)return;TJBUSY=true;try{tjSett(await api('/api/tjenester'+(oppdater?'?oppdater':'')))}catch(e){toast(e.message)}TJBUSY=false;if(view==='settings')render();if(W)drawWizard()}
 function tjSett(v){TJ=v;const ids=new Set((v.forslag||[]).filter(f=>!f.finnes).map(f=>f.id));TJSEL=new Set([...ids].filter(id=>!TJSEL||TJSEL.has(id)||!TJSEL.seen||!TJSEL.seen.has(id)));TJSEL.seen=new Set((v.forslag||[]).map(f=>f.id));if(W){W.tj=v}}
 function tjListe(v){const l=(v&&v.tjenester)||[];if(!l.length)return`<span class="mu" style="font-size:13px;line-height:1.5">${v&&v.at?'Fant ingen andre Skjold-tjenester på kontoen din i Skjold Cloud.':'Leter etter tjenestene …'}</span>`;

@@ -5,6 +5,7 @@
 #   skjold/bilder-ml  maskinlæringen til Skjold Bilder       fra bilder/ml/
 #   skjold/media    Skjold Media (server, web-app og Jellyfin-motoren)  fra media/
 #   skjold/drive    Skjold Drive (server og web-app)         fra drive/ (server + web)
+#   skjold/drive-lager  Skjold Drive Lager (en disk på TrueNAS eller en annen maskin i Drive)  fra drive/lager/
 #   skjold/backup   Skjold Backup (backup med web-grensesnitt) fra backup/. Det gamle imaget skjold/hytte oppdateres ikke lenger.
 #   skjold/oppdaterer  Skjold Oppdaterer («Oppdater nå» i appene)  fra install/oppdaterer/
 #   skjold/kontor   Skjold Kontor (redigeringsmotoren Collabora Online med Skjold-temaet)  fra kontor/
@@ -15,14 +16,14 @@ name: Docker-images
 on:
   push:
     branches: [main]
-    paths: ['musikk/server/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'backup/**', 'install/oppdaterer/**', 'kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', '.github/workflows/docker.yml']
+    paths: ['musikk/server/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'drive/lager/**', 'backup/**', 'install/oppdaterer/**', 'kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', '.github/workflows/docker.yml']
   workflow_dispatch:
     inputs:
       hva:
         description: 'Hvilket image'
         default: alle
         type: choice
-        options: [alle, musikk, stack, bilder, bilder-ml, media, drive, backup, oppdaterer, kontor]
+        options: [alle, musikk, stack, bilder, bilder-ml, media, drive, drive-lager, backup, oppdaterer, kontor]
 
 permissions:
   contents: read
@@ -40,7 +41,7 @@ jobs:
         run: |
           valg="${{ inputs.hva }}"
           if [ -n "$valg" ] && [ "$valg" != alle ]; then liste="[\"$valg\"]"
-          elif [ "${{ github.event_name }}" = workflow_dispatch ] || ! git rev-parse -q HEAD~1 >/dev/null; then liste='["musikk","stack","bilder","bilder-ml","media","drive","backup","oppdaterer","kontor"]'
+          elif [ "${{ github.event_name }}" = workflow_dispatch ] || ! git rev-parse -q HEAD~1 >/dev/null; then liste='["musikk","stack","bilder","bilder-ml","media","drive","drive-lager","backup","oppdaterer","kontor"]'
           else
             e=$(git diff --name-only HEAD~1 HEAD)
             l=()
@@ -50,6 +51,7 @@ jobs:
             echo "$e" | grep -qE '^(bilder/ml/|\.github/workflows/docker\.yml)' && l+=('"bilder-ml"')
             echo "$e" | grep -qE '^(media/(server|web)/|media/Dockerfile|\.github/workflows/docker\.yml)' && l+=('"media"')
             echo "$e" | grep -qE '^(drive/(server|web)/|drive/Dockerfile|\.github/workflows/docker\.yml)' && l+=('"drive"')
+            echo "$e" | grep -qE '^(drive/lager/|\.github/workflows/docker\.yml)' && l+=('"drive-lager"')
             echo "$e" | grep -qE '^(backup/|\.github/workflows/docker\.yml)' && l+=('"backup"')
             echo "$e" | grep -qE '^(install/oppdaterer/|\.github/workflows/docker\.yml)' && l+=('"oppdaterer"')
             echo "$e" | grep -qE '^(kontor/(Dockerfile|start\.sh|sky\.sh|tema/)|\.github/workflows/docker\.yml)' && l+=('"kontor"')
@@ -95,6 +97,8 @@ jobs:
                     echo "om=Filmer og serier. Basert på Silo og Jellyfin (Jellyfin er motoren)." >> "$GITHUB_OUTPUT" ;;
             drive)  echo "kontekst=drive" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Drive" >> "$GITHUB_OUTPUT"
                     echo "om=Filene dine på din egen server: mapper, deling, versjoner, synk og WebDAV. Vår egen kode (bygger ikke på et annet prosjekt)." >> "$GITHUB_OUTPUT" ;;
+            drive-lager) echo "kontekst=drive/lager" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Drive Lager" >> "$GITHUB_OUTPUT"
+                    echo "om=Gjør en mappe på TrueNAS eller en annen maskin til en disk i Skjold Drive. Åpner ingen porter. Vår egen kode." >> "$GITHUB_OUTPUT" ;;
             backup) echo "kontekst=backup" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Backup" >> "$GITHUB_OUTPUT"
                     echo "om=Versjonerte backuper med deduplisering og zstd, fra denne serveren og over SSH og Tailscale. Vår egen kode." >> "$GITHUB_OUTPUT" ;;
             oppdaterer) echo "kontekst=install/oppdaterer" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Oppdaterer" >> "$GITHUB_OUTPUT"
