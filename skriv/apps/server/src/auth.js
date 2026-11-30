@@ -23,16 +23,24 @@ export function ensureAdmin(db, cfg) {
   if (!u) createUser(db, { email: cfg.adminEmail, name: cfg.adminEmail.split('@')[0], password: cfg.adminPassword, role: 'admin' });
 }
 
-export function newSession(db, userId) {
+// via = 'skjold' når økten er startet med «Logg inn med Skjold».
+export function newSession(db, userId, via = '') {
   const token = randomBytes(32).toString('hex');
-  db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)').run(token, userId, Date.now() + 30 * DAY);
+  db.prepare('INSERT INTO sessions (token, user_id, expires, via) VALUES (?, ?, ?, ?)').run(token, userId, Date.now() + 30 * DAY, via);
   return token;
 }
 
 export function userFromToken(db, token) {
   if (!token) return null;
-  return db.prepare(`SELECT u.id, u.email, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id
-    WHERE s.token = ? AND s.expires > ?`).get(token, Date.now()) || null;
+  const u = db.prepare(`SELECT u.id, u.email, u.name, u.role, u.skjold_sub, u.avatar, s.via FROM sessions s JOIN users u ON u.id = s.user_id
+    WHERE s.token = ? AND s.expires > ?`).get(token, Date.now());
+  return u ? publicUser(u, u.via) : null;
+}
+
+// Brukeren slik klienten ser den. Ringen vises bare når brukeren har Skjold-konto og økten er en Skjold-økt.
+export function publicUser(u, via = '') {
+  const skjold = !!u.skjold_sub, session = skjold && via === 'skjold';
+  return { id: u.id, email: u.email, name: u.name, role: u.role, picture: u.avatar || '', skjold, skjold_session: session, ring: session };
 }
 
 export function tokenOf(req) {

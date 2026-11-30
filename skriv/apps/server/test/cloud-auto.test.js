@@ -82,7 +82,8 @@ test('ved oppstart: kobler til med nøkkelen, lagrer og starter tunnelen', async
     assert.equal(body.kind, 'skjold-skriv');
     assert.equal(body.port, 8080);
     assert.equal(body.upstream, '127.0.0.1');
-    assert.deepEqual(body.redirect_uris, []);
+    // Tilbakekall for «Logg inn med Skjold» på hver lokale adresse
+    assert.deepEqual(body.redirect_uris, body.urls.local.map(u => u + '/api/auth/skjold/callback'));
     assert.equal(body.urls.remote, '');
     assert.ok(Array.isArray(body.urls.local));
     assert.match(body.instance_id, /^[A-Za-z0-9]{32}$/);

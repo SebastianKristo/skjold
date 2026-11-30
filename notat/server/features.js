@@ -153,13 +153,13 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
     'GET /api/users': async (req, res, uid) => {
       const r = await db.query('SELECT id, email, name, picture, skjold_sub IS NOT NULL skjold, role, totp_enabled, created_at, (SELECT max(last_seen) FROM sessions s WHERE s.user_id=u.id) last_seen FROM users u ORDER BY id');
       const admin = await isAdmin(uid);
-      send(res, 200, r.rows.map((u, i) => ({ ...u, role: i === 0 ? 'admin' : u.role, me: u.id === uid, canEdit: admin })));
+      send(res, 200, r.rows.map(u => ({ ...u, me: u.id === uid, canEdit: admin })));
     },
     'POST /api/users': async (req, res, uid) => {
       if (!(await adminOnly(uid, res))) return;
       const { email, password, role = 'member' } = await readJson(req);
       if (!email || !password || password.length < 8) return send(res, 400, { error: 'E-post og passord (minst 8 tegn) kreves' });
-      try { await db.query('INSERT INTO users(email, pw_hash, role) VALUES ($1,$2,$3)', [email.toLowerCase().trim(), hash(password), role === 'guest' ? 'guest' : 'member']); }
+      try { await db.query('INSERT INTO users(email, pw_hash, role) VALUES ($1,$2,$3)', [email.toLowerCase().trim(), hash(password), ['admin', 'guest'].includes(role) ? role : 'member']); }
       catch { return send(res, 409, { error: 'Brukeren finnes allerede' }); }
       audit(uid, 'user_invited', email); send(res, 200, { ok: true });
     },
@@ -312,7 +312,7 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
       const { role, remove } = await readJson(req);
       if (+id === uid) return send(res, 400, { error: 'Du kan ikke endre deg selv' });
       if (remove) await db.query('DELETE FROM users WHERE id=$1', [id]);
-      else await db.query('UPDATE users SET role=$1 WHERE id=$2', [role === 'guest' ? 'guest' : 'member', id]);
+      else await db.query('UPDATE users SET role=$1 WHERE id=$2', [['admin', 'guest'].includes(role) ? role : 'member', id]);
       audit(uid, remove ? 'user_removed' : 'user_role', id); send(res, 200, { ok: true });
     }],
     [/^(GET|POST)$/, /^\/p\/([\w%æøå-]+)$/, true, async (req, res, uid, [slug]) => {

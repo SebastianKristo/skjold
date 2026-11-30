@@ -230,7 +230,7 @@ export function SkjoldCloud({ toast, onChange }: { toast: (m: string) => void; o
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13.5 }}>
           <Row label="Kobling">{s.autoPaired ? <><Dot color={C.ok} /><span>Koblet automatisk</span></> : <span>Med kode</span>}</Row>
           <Row label="Konto">
-            {s.account ? <SkjoldAvatar size={24} src={s.account.picture || ''} bg={C.soft} color="var(--acc,#d9a441)" fontSize={10}
+            {s.account ? <SkjoldAvatar ring size={24} src={s.account.picture || ''} bg={C.soft} color="var(--acc,#d9a441)" fontSize={10}
               initials={(s.account.name || s.account.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('')} /> : null}
             <span>{s.account ? (s.account.name ? s.account.name + ' · ' : '') + s.account.email : '–'}</span>
           </Row>

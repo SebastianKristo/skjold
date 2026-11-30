@@ -6,8 +6,9 @@ import path from 'node:path';
 const rid = () => crypto.randomBytes(5).toString('base64url');
 const KEEP = ['parent', 'fav', 'private', 'trashed'];   // eierens egne felt som ikke overskrives av andre
 
-export function createCollab({ db, send, readJson, audit, isAdmin, settings, saveWs, workspace, FILES, cors, hash, skjold, publicBase }) {
+export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = async () => 'member', settings, saveWs, workspace, FILES, cors, hash, skjold, publicBase }) {
   const userByEmail = async email => (await db.query('SELECT id, email FROM users WHERE email=$1', [String(email || '').toLowerCase().trim()])).rows[0];
+  const userBySub = async sub => (await db.query('SELECT id, email FROM users WHERE skjold_sub=$1', [String(sub)])).rows[0];
 
   // ---------- SSO (OIDC authorization code) ----------
   // To leverandører: egen OIDC (Authentik, Keycloak …) og «Logg inn med Skjold» fra Skjold Cloud-koblingen.
@@ -31,9 +32,11 @@ export function createCollab({ db, send, readJson, audit, isAdmin, settings, sav
     if (!p) return html(res, 400, name === 'skjold' ? 'Skjold-innlogging er ikke slått på. Koble Notat til Skjold Cloud først.' : 'SSO er ikke satt opp på serveren.');
     const state = new URL(req.url, 'http://x').searchParams.get('state');
     if (!/^[\w-]{16,}$/.test(state || '')) return html(res, 400, 'Ugyldig forespørsel.');
+    // «Koble til Skjold-konto»: tilstanden er laget av serveren for en innlogget bruker (POST /api/auth/skjold/link).
+    const link = pending.get(state)?.linkUid && pending.get(state).provider === name ? pending.get(state).linkUid : null;
     try {
       const d = await discovery(p.issuer), verifier = crypto.randomBytes(32).toString('base64url'), nonce = rid(), redirect = p.base(req) + p.callback;
-      pending.set(state, { provider: name, redirect, verifier, nonce, at: Date.now() });
+      pending.set(state, { provider: name, redirect, verifier, nonce, at: Date.now(), ...(link ? { linkUid: link } : {}) });
       const u = new URL(d.authorization_endpoint);
       Object.entries({ response_type: 'code', client_id: p.client_id, redirect_uri: redirect, scope: 'openid email profile', state, nonce,
         code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }).forEach(([k, v]) => u.searchParams.set(k, v));
@@ -53,15 +56,26 @@ export function createCollab({ db, send, readJson, audit, isAdmin, settings, sav
       if (claims.nonce !== p.nonce || claims.aud !== prov.client_id && !(Array.isArray(claims.aud) && claims.aud.includes(prov.client_id))) throw new Error('Ugyldig ID-token');
       if (!claims.email && d.userinfo_endpoint) claims = { ...claims, ...(await (await fetch(d.userinfo_endpoint, { headers: { Authorization: `Bearer ${tok.access_token}` } })).json()) };
       if (!claims.email) throw new Error('Innloggingstjenesten sendte ingen e-post');
-      // Kontoen kobles til en eksisterende bruker med samme e-post.
-      let u = await userByEmail(claims.email);
-      if (!u) {
-        if (!(await prov.mayCreate(claims.email))) throw new Error('Ingen konto for ' + claims.email);
-        u = (await db.query('INSERT INTO users(email, pw_hash, role) VALUES ($1,$2,$3) ON CONFLICT (email) DO UPDATE SET email=excluded.email RETURNING id, email', [claims.email.toLowerCase().trim(), hash(crypto.randomBytes(24).toString('hex')), 'member'])).rows[0];
+      // Koble Skjold til en lokal konto som allerede er logget inn. Ingen ny økt.
+      if (name === 'skjold' && p.linkUid) {
+        if (!claims.sub) throw new Error('Skjold sendte ingen bruker-ID');
+        const other = await userBySub(claims.sub);
+        if (other && other.id !== p.linkUid) throw new Error('Denne Skjold-kontoen er allerede koblet til en annen bruker');
+        await db.query('UPDATE users SET skjold_sub=$2, name=coalesce($3, name), picture=coalesce($4, picture) WHERE id=$1', [p.linkUid, claims.sub, claims.name || null, claims.picture || null]);
+        Object.assign(p, { linked: true }); audit(p.linkUid, 'skjold_linked', claims.email);
+        return html(res, 200, 'Skjold-kontoen er koblet til. Gå tilbake til Skjold Notat.');
       }
+      // Kontoen finnes først på skjold_sub, så på e-post.
+      // Eieren av Skjold-koblingen blir administrator. Ellers følger rollen reglene i setup.js.
+      let u = (name === 'skjold' && claims.sub && await userBySub(claims.sub)) || await userByEmail(claims.email);
+      const role = await ssoRole(claims.email, name);
+      if (!u) {
+        if (role !== 'admin' && !(await prov.mayCreate(claims.email))) throw new Error('Ingen konto for ' + claims.email);
+        u = (await db.query('INSERT INTO users(email, pw_hash, role) VALUES ($1,$2,$3) ON CONFLICT (email) DO UPDATE SET email=excluded.email RETURNING id, email', [claims.email.toLowerCase().trim(), hash(crypto.randomBytes(24).toString('hex')), role])).rows[0];
+      } else if (role === 'admin' && name === 'skjold') await db.query("UPDATE users SET role='admin' WHERE id=$1", [u.id]);
       if (name === 'skjold') await db.query('UPDATE users SET skjold_sub=$2, name=coalesce($3, name), picture=coalesce($4, picture) WHERE id=$1', [u.id, claims.sub || null, claims.name || null, claims.picture || null]);
       const token = crypto.randomBytes(32).toString('hex');
-      await db.query('INSERT INTO sessions(token, user_id, user_agent) VALUES ($1,$2,$3)', [token, u.id, prov.label + ' · ' + String(req.headers['user-agent'] || '').slice(0, 180)]);
+      await db.query('INSERT INTO sessions(token, user_id, user_agent, via) VALUES ($1,$2,$3,$4)', [token, u.id, prov.label + ' · ' + String(req.headers['user-agent'] || '').slice(0, 180), name]);
       Object.assign(p, { token, email: u.email }); audit(u.id, prov.audit, prov.label);
       html(res, 200, 'Du er logget inn. Gå tilbake til Skjold Notat.');
     } catch (e) { p.error = e.message; html(res, 400, e.message); }
@@ -158,10 +172,28 @@ export function createCollab({ db, send, readJson, audit, isAdmin, settings, sav
     'GET /api/sso/callback': ssoCallback('sso'),
     'GET /api/auth/skjold/start': ssoStart('skjold'),
     'GET /api/auth/skjold/callback': ssoCallback('skjold'),
+    // Start «Koble til Skjold-konto» for den som er logget inn. Svaret er tilstanden appen åpner start-adressen med.
+    'POST /api/auth/skjold/link': async (req, res, uid) => {
+      if (!providers.skjold()) return send(res, 400, { error: 'Skjold-innlogging er ikke slått på. Koble Notat til Skjold Cloud først.' });
+      const state = crypto.randomBytes(18).toString('hex');
+      pending.set(state, { provider: 'skjold', linkUid: uid, at: Date.now() });
+      send(res, 200, { state, start: '/api/auth/skjold/start?state=' + state });
+    },
+
+    // Den som er logget inn. skjold: kontoen har Skjold. skjold_session: økten er startet med «Logg inn med Skjold».
+    // ring: Skjold-ringen vises bare når begge er sanne.
+    'GET /api/me': async (req, res, uid) => {
+      const u = (await db.query('SELECT id, email, name, picture, role, skjold_sub FROM users WHERE id=$1', [uid])).rows[0];
+      if (!u) return send(res, 404, { error: 'Fant ikke brukeren' });
+      const token = (req.headers.authorization || '').replace(/^Bearer /, '');
+      const via = token ? (await db.query('SELECT via FROM sessions WHERE token=$1 AND user_id=$2', [token, uid])).rows[0]?.via : null;
+      const skjoldAcc = !!u.skjold_sub, skjoldSession = skjoldAcc && via === 'skjold';
+      send(res, 200, { id: u.id, email: u.email, name: u.name || '', picture: u.picture || '', role: u.role, skjold: skjoldAcc, skjold_session: skjoldSession, ring: skjoldSession });
+    },
     'GET /api/sso/poll': async (req, res) => {
       const state = new URL(req.url, 'http://x').searchParams.get('state'), p = pending.get(state);
       if (!p) return send(res, 404, { error: 'Utløpt' });
-      if (p.token || p.error) { pending.delete(state); return send(res, p.error ? 400 : 200, p.error ? { error: p.error } : { token: p.token, email: p.email }); }
+      if (p.token || p.error || p.linked) { pending.delete(state); return send(res, p.error ? 400 : 200, p.error ? { error: p.error } : p.linked ? { linked: true } : { token: p.token, email: p.email }); }
       send(res, 202, { waiting: true });
     },
 

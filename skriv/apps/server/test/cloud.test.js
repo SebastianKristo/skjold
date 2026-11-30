@@ -95,7 +95,8 @@ test('kobling med kode: start, venter, så godkjent og lagret', async () => {
   assert.equal(st.startBody.name, 'Skriv hjemme');
   assert.equal(st.startBody.port, 8080);
   assert.ok(st.startBody.urls.local.includes('http://192.168.1.20:8080'));
-  assert.deepEqual(st.startBody.redirect_uris, []);
+  assert.ok(st.startBody.redirect_uris.includes('http://192.168.1.20:8080/api/auth/skjold/callback'));
+  assert.ok(st.startBody.redirect_uris.every(u => u.endsWith('/api/auth/skjold/callback')));
   // Venter: status er fortsatt pending, ingenting er lagret
   await wait(80);
   assert.equal((await a.call('GET', '/api/admin/cloud/pair')).json().pair.status, 'pending');

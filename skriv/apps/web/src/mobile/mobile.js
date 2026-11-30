@@ -112,6 +112,8 @@ function mobileVals(app, v, dev) {
   const me = app.account();
   o.meInitials = (v.meInitials || (me.name || '?').slice(0, 2)).toUpperCase();
   o.meColor = v.meColor || '#c8553d';
+  o.mePicture = v.mePicture || '';
+  o.meSkjoldRing = !!v.meSkjoldRing;
   o.q = m.q;
   o.onQ = e => app.mob({ q: e.target.value });
   const groups = [...new Set(s.docs.map(d => d.folder).filter(Boolean))];
@@ -298,7 +300,7 @@ function mobileVals(app, v, dev) {
   o.logEmpty = !!v.logEmpty;
 
   // Deling
-  o.people = (v.people || []).map(p => ({ i: p.initials, c: p.color, n: p.name, r: p.role, onRole: p.onRole, canChange: !p.isOwner && !!p.onRole }));
+  o.people = (v.people || []).map(p => ({ i: p.initials, c: p.color, n: p.name, r: p.role, pic: p.picture || '', ring: !!p.ring, onRole: p.onRole, canChange: !p.isOwner && !!p.onRole }));
   o.linkDot = v.linkExt ? '#138a36' : '#b26a1e';
   o.copyLabel = s.copied ? 'Kopiert' : 'Kopier';
 

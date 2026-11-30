@@ -358,6 +358,13 @@ export interface User {
   avatar?: string | null;
   /** Brukeren er koblet til en Skjold-konto («Logg inn med Skjold»). */
   skjold?: boolean;
+  /** Profilbildet fra Skjold (offentlig adresse), når det er det som vises. Ellers null. */
+  picture?: string | null;
+  email?: string | null;
+  /** Bare for brukeren selv: økten ble startet med «Logg inn med Skjold». */
+  skjold_session?: boolean;
+  /** Vis Skjold-ringen. For brukeren selv: bare i en Skjold-økt. I lister: Skjold-brukere. */
+  ring?: boolean;
 }
 
 export interface PlaylistSyncItem { name: string; added: number; removed: number; created: string[]; notFound: number }

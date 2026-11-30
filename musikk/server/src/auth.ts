@@ -14,14 +14,16 @@ export interface TokenPayload {
   tv: number;
   exp: number; // sekunder
   dev?: string;
+  /** 1 når økten ble startet med «Logg inn med Skjold». */
+  sk?: 1;
 }
 
 function b64(buf: Buffer | string): string {
   return Buffer.from(buf).toString('base64url');
 }
 
-export function signToken(secret: string, uid: number, tv: number, device?: string, now = Date.now()): string {
-  const payload: TokenPayload = { uid, tv, exp: Math.floor(now / 1000) + TOKEN_DAYS * 86400, dev: device };
+export function signToken(secret: string, uid: number, tv: number, device?: string, now = Date.now(), skjold = false): string {
+  const payload: TokenPayload = { uid, tv, exp: Math.floor(now / 1000) + TOKEN_DAYS * 86400, dev: device, ...(skjold ? { sk: 1 as const } : {}) };
   const body = b64(JSON.stringify(payload));
   const sig = b64(createHmac('sha256', secret).update(body).digest());
   return `${body}.${sig}`;

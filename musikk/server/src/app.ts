@@ -27,7 +27,7 @@ import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthe
 import { createHash, randomBytes } from 'node:crypto';
 import type { Role, UserRow } from './db.js';
 import { Library, normalize } from './library.js';
-import { SkjoldCloud, type CloudAccount, type Schedule, type SpawnLike } from './skjoldCloud.js';
+import { SkjoldCloud, type Schedule, type SpawnLike } from './skjoldCloud.js';
 import { downloadAndroid, latestAndroid } from './androidApp.js';
 import { defaultRecognizer, type Recognizer } from './recognize.js';
 import { buildRecap, mostPlayedAlbums, mostPlayedTracks, recentlyPlayedAlbums, topArtists } from './recap.js';
@@ -50,6 +50,8 @@ export const VERSION = '0.2.0';
 declare module 'fastify' {
   interface FastifyRequest {
     user?: UserRow;
+    /** Økten ble startet med «Logg inn med Skjold», og brukeren er fortsatt koblet til Skjold. */
+    skjoldSession?: boolean;
   }
 }
 
@@ -140,6 +142,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const user = payload ? db.getUser(payload.uid) : undefined;
     if (!payload || !user || user.token_version !== payload.tv) throw new HttpError(401, 'Ikke logget inn');
     req.user = user;
+    req.skjoldSession = payload.sk === 1 && Boolean(user.skjold_sub);
   });
 
   const me = (req: FastifyRequest): UserRow => req.user!;
@@ -148,11 +151,33 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const requireAdmin = (req: FastifyRequest) => {
     if (me(req).role !== 'admin') throw new HttpError(403, 'Bare admin kan gjøre dette');
   };
-  const publicUser = (u: UserRow) => ({
-    id: u.id, username: u.username, displayName: u.display_name, role: u.role, createdAt: u.created_at,
-    twoFactor: Boolean(u.totp_secret), avatar: u.avatar ? u.avatar.split('.')[1] ?? '1' : null,
-    skjold: Boolean(u.skjold_sub),
-  });
+  /** Tidspunktet (ms) et eget profilbilde ble lastet opp. Står i versjonen: `<ext>.<tid i base36>`. */
+  const localAvatarAt = (u: UserRow) => (u.avatar ? parseInt(u.avatar.split('.')[1] ?? '', 36) || 0 : 0);
+  /** Bildet fra Skjold vises, med mindre brukeren har lastet opp et eget bilde etter at Skjold-bildet sist ble endret. */
+  const skjoldPictureWins = (u: UserRow) => Boolean(u.skjold_sub && u.skjold_picture && (!u.avatar || localAvatarAt(u) < u.skjold_picture_at));
+  /**
+   * Brukeren slik appen ser den. `session` er med bare for brukeren selv (innlogging og /api/me):
+   * da er `ring` true bare når økten er startet med «Logg inn med Skjold». I lister er `ring` lik `skjold`.
+   */
+  const publicUser = (u: UserRow, session?: boolean) => {
+    const skjold = Boolean(u.skjold_sub);
+    const fromSkjold = skjoldPictureWins(u);
+    return {
+      id: u.id, username: u.username, displayName: u.display_name, role: u.role, createdAt: u.created_at,
+      email: u.email ?? null,
+      twoFactor: Boolean(u.totp_secret),
+      // Versjonen av profilbildet. /api/users/<id>/avatar gir bildet (eller sender videre til Skjold-bildet).
+      avatar: fromSkjold ? `s${createHash('sha1').update(u.skjold_picture!).digest('hex').slice(0, 12)}` : u.avatar ? u.avatar.split('.')[1] ?? '1' : null,
+      /** Profilbildet fra Skjold (offentlig adresse), når det er det som vises. */
+      picture: fromSkjold ? u.skjold_picture : null,
+      skjold,
+      ...(session === undefined ? { ring: skjold } : { skjold_session: skjold && session, ring: skjold && session }),
+    };
+  };
+  const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim()) && e.length <= 200;
+  const self = (req: FastifyRequest, u?: UserRow) => publicUser(u ?? db.getUser(me(req).id)!, Boolean(req.skjoldSession));
+  /** Nytt token for brukeren selv. En Skjold-økt forblir en Skjold-økt. */
+  const resign = (req: FastifyRequest, u: UserRow) => signToken(secret, u.id, u.token_version, undefined, Date.now(), Boolean(req.skjoldSession));
 
   /** Sjekker en tofaktorkode (6 siffer fra appen) eller en engangs reservekode. */
   const secondFactorOk = (u: UserRow, code: string): boolean => {
@@ -183,7 +208,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       if (!secondFactorOk(user, code)) throw new HttpError(401, 'Feil kode. Prøv den som står i appen nå.');
     }
     limiter.reset(req.ip);
-    return { token: signToken(secret, user.id, user.token_version, body.device), user: publicUser(user), version: VERSION };
+    return { token: signToken(secret, user.id, user.token_version, body.device), user: publicUser(user, false), version: VERSION };
   });
 
   // ---------- innlogging med QR-kode (nettleseren viser koden, mobilappen godkjenner) ----------
@@ -214,7 +239,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const u = me(req);
     x.status = 'approved';
     x.token = signToken(secret, u.id, u.token_version, 'web');
-    x.user = publicUser(u);
+    x.user = publicUser(u, false);
     return { ok: true };
   });
 
@@ -294,7 +319,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const user = db.getUser(pk.user_id);
     if (!user) throw new HttpError(401, 'Brukeren finnes ikke lenger');
     limiter.reset(req.ip);
-    return { token: signToken(secret, user.id, user.token_version, 'web'), user: publicUser(user), version: VERSION };
+    return { token: signToken(secret, user.id, user.token_version, 'web'), user: publicUser(user, false), version: VERSION };
   });
 
   // ---------- Skjold Cloud (admin) ----------
@@ -319,46 +344,51 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
 
   // ---------- Logg inn med Skjold (OIDC fra Skjold Cloud) ----------
-  const skjoldFlows = new Map<string, { nonce: string; verifier: string; redirectUri: string; returnTo: string; at: number }>();
-  const skjoldCodes = new Map<string, { uid: number; at: number }>();
+  // Nettleseren: /api/auth/skjold/start?return=/login. Tilbake kommer /login?skjold=<engangskode>.
+  // Appen (iOS/Android): /api/auth/skjold/start?app=skjoldklang://skjold-login&app_challenge=<S256>. Skjold Cloud sender
+  // fortsatt til web-tilbakekallet her, og det sender videre til den dype lenken med engangskoden. Appen bytter koden
+  // med app_verifier, så en annen app som fanger lenken ikke kan bruke den.
+  // Koble til en lokal bruker: /api/auth/skjold/start?link=<billett fra POST /api/me/skjold/link>.
+  type SkjoldFlow = { nonce: string; verifier: string; redirectUri: string; returnTo: string; at: number; appChallenge?: string; linkUid?: number };
+  const skjoldFlows = new Map<string, SkjoldFlow>();
+  const skjoldCodes = new Map<string, { uid: number; at: number; appChallenge?: string }>();
+  const skjoldLinks = new Map<string, { uid: number; at: number }>();
   const sweepSkjold = () => {
     for (const [k, v] of skjoldFlows) if (Date.now() - v.at > 10 * 60_000) skjoldFlows.delete(k);
     for (const [k, v] of skjoldCodes) if (Date.now() - v.at > 2 * 60_000) skjoldCodes.delete(k);
+    for (const [k, v] of skjoldLinks) if (Date.now() - v.at > 5 * 60_000) skjoldLinks.delete(k);
   };
   /** Bare stier på denne serveren (ikke andre nettsteder) er lov å sende brukeren tilbake til. */
   const safeReturn = (r: unknown) => (typeof r === 'string' && /^\/(?![/\\])/.test(r) ? r : '/login');
+  /** Den dype lenken i appen (skjemaet skjoldklang://). Andre adresser godtas ikke. */
+  const appReturn = (r: unknown) => (typeof r === 'string' && /^skjoldklang:\/\/[A-Za-z0-9/_-]*$/.test(r) ? r : null);
   const withParam = (path: string, key: string, value: string) => `${path}${path.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`;
-  /** Finn brukeren til en Skjold-konto. Medlemmer som ikke har bruker her ennå, får en. */
-  const userForAccount = async (acc: CloudAccount): Promise<UserRow | null> => {
-    cloud.linkOwner();
-    const linked = db.getUserBySub(acc.sub);
-    if (linked) return linked;
-    let member = cloud.members().find((m) => m.sub === acc.sub);
-    if (!member) member = (await cloud.syncMembers().catch(() => [])).find((m) => m.sub === acc.sub);
-    const again = db.getUserBySub(acc.sub);
-    if (again) return again;
-    if (!member) return null;
-    const base = ((acc.email ?? member.email ?? '').split('@')[0] || (acc.name ?? member.name ?? 'skjold')).normalize('NFKD').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 28) || 'skjold';
-    let username = base.length >= 2 ? base : `${base}-skjold`;
-    for (let i = 2; db.getUserByName(username); i++) username = `${base.slice(0, 28)}${i}`;
-    const role: Role = /^(owner|admin|eier)$/i.test(member.role ?? '') ? 'admin' : 'user';
-    const created = db.createUser({ username, displayName: acc.name ?? member.name, passwordHash: hashPassword(randomBytes(24).toString('base64url')), role });
-    db.setUserSub(created.id, acc.sub);
-    return db.getUser(created.id)!;
-  };
+  const s256 = (v: string) => createHash('sha256').update(v).digest('base64url');
+  const NO_ACCESS = 'Skjold-kontoen din har ikke tilgang til denne serveren. Be eieren invitere deg i Skjold Cloud.';
 
   app.get('/api/auth/public/skjold', async () => ({ enabled: cloud.oidcEnabled() }));
 
   app.get('/api/auth/skjold/start', async (req, reply) => {
     sweepSkjold();
-    const returnTo = safeReturn((req.query as { return?: string }).return);
+    const q = req.query as { return?: string; app?: string; app_challenge?: string; link?: string };
+    const appUrl = appReturn(q.app);
+    const appChallenge = appUrl && typeof q.app_challenge === 'string' && /^[A-Za-z0-9_-]{43}$/.test(q.app_challenge) ? q.app_challenge : undefined;
+    const returnTo = appUrl ?? safeReturn(q.return);
+    if (appUrl && !appChallenge) return reply.redirect(withParam(returnTo, 'skjold_error', 'Appen sendte ingen app_challenge'));
     const base = cloud.baseUrl();
     if (!cloud.oidcEnabled() || !base) return reply.redirect(withParam(returnTo, 'skjold_error', 'Logg inn med Skjold er ikke slått på'));
+    let linkUid: number | undefined;
+    if (q.link) {
+      const t = skjoldLinks.get(q.link);
+      skjoldLinks.delete(q.link);
+      if (!t) return reply.redirect(withParam(returnTo, 'skjold_error', 'Koblingen gikk ut på tid. Prøv igjen.'));
+      linkUid = t.uid;
+    }
     if (skjoldFlows.size > 500) throw new HttpError(429, 'For mange innloggingsforsøk. Prøv igjen om litt.');
     try {
       const redirectUri = `${base}/api/auth/skjold/callback`;
       const a = await cloud.authorizeUrl(redirectUri);
-      skjoldFlows.set(a.state, { nonce: a.nonce, verifier: a.verifier, redirectUri, returnTo, at: Date.now() });
+      skjoldFlows.set(a.state, { nonce: a.nonce, verifier: a.verifier, redirectUri, returnTo, at: Date.now(), appChallenge, linkUid });
       return reply.redirect(a.url);
     } catch (e) {
       return reply.redirect(withParam(returnTo, 'skjold_error', (e as Error).message));
@@ -374,11 +404,24 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (q.error || !q.code) return reply.redirect(withParam(back, 'skjold_error', q.error === 'access_denied' ? 'Innloggingen ble avbrutt' : q.error_description || 'Innloggingen ble avbrutt'));
     try {
       const acc = await cloud.exchange(q.code, flow.redirectUri, flow.verifier, flow.nonce);
-      const user = await userForAccount(acc);
-      if (!user) return reply.redirect(withParam(back, 'skjold_error', 'Skjold-kontoen din har ikke tilgang til denne serveren. Be eieren invitere deg i Skjold Cloud.'));
+      let user;
+      if (flow.linkUid !== undefined) {
+        // «Koble til Skjold-konto» for en bruker som er logget inn.
+        const target = db.getUser(flow.linkUid);
+        if (!target) return reply.redirect(withParam(back, 'skjold_error', 'Brukeren finnes ikke lenger'));
+        if (!cloud.access(acc.sub)) await cloud.syncMembers().catch(() => []);
+        if (!cloud.access(acc.sub)) return reply.redirect(withParam(back, 'skjold_error', NO_ACCESS));
+        const other = db.getUserBySub(acc.sub);
+        if (other && other.id !== target.id) return reply.redirect(withParam(back, 'skjold_error', `Skjold-kontoen er allerede koblet til brukeren ${other.username}.`));
+        db.setUserSub(target.id, acc.sub);
+        user = await cloud.userFor(acc);
+      } else {
+        user = await cloud.userFor(acc);
+      }
+      if (!user) return reply.redirect(withParam(back, 'skjold_error', NO_ACCESS));
       // Engangskode i adressen. Selve innloggings-tokenet hentes med POST, så det havner aldri i historikken.
       const one = randomBytes(18).toString('base64url');
-      skjoldCodes.set(one, { uid: user.id, at: Date.now() });
+      skjoldCodes.set(one, { uid: user.id, at: Date.now(), appChallenge: flow.appChallenge });
       return reply.redirect(withParam(back, 'skjold', one));
     } catch (e) {
       req.log.warn(`Logg inn med Skjold feilet: ${(e as Error).message}`);
@@ -389,22 +432,35 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.post('/api/auth/public/skjold/exchange', async (req) => {
     sweepSkjold();
     if (!limiter.allow(req.ip)) throw new HttpError(429, 'For mange forsøk. Vent et kvarter.');
-    const b = (req.body ?? {}) as { code?: string; device?: string };
+    const b = (req.body ?? {}) as { code?: string; device?: string; app_verifier?: string };
     const c = b.code ? skjoldCodes.get(b.code) : undefined;
     if (b.code) skjoldCodes.delete(b.code);
     const user = c ? db.getUser(c.uid) : undefined;
-    if (!c || !user) throw new HttpError(401, 'Innloggingen gikk ut på tid. Prøv igjen.');
+    if (!c || !user || !user.skjold_sub) throw new HttpError(401, 'Innloggingen gikk ut på tid. Prøv igjen.');
+    if (c.appChallenge && (typeof b.app_verifier !== 'string' || s256(b.app_verifier) !== c.appChallenge)) throw new HttpError(401, 'Innloggingen stemmer ikke. Prøv igjen.');
     limiter.reset(req.ip);
-    return { token: signToken(secret, user.id, user.token_version, b.device), user: publicUser(user), version: VERSION };
+    return { token: signToken(secret, user.id, user.token_version, b.device, Date.now(), true), user: publicUser(user, true), version: VERSION };
+  });
+
+  /** «Koble til Skjold-konto»: en billett som gjelder i fem minutter, brukt i /api/auth/skjold/start?link=… */
+  app.post('/api/me/skjold/link', async (req) => {
+    sweepSkjold();
+    if (!cloud.oidcEnabled()) throw new HttpError(400, 'Logg inn med Skjold er ikke slått på. Admin må koble serveren til Skjold Cloud.');
+    if (skjoldLinks.size > 200) throw new HttpError(429, 'For mange forsøk. Prøv igjen om litt.');
+    const ticket = randomBytes(18).toString('base64url');
+    skjoldLinks.set(ticket, { uid: me(req).id, at: Date.now() });
+    return { ticket };
   });
 
   // ---------- meg selv ----------
-  app.get('/api/me', async (req) => publicUser(me(req)));
+  app.get('/api/me', async (req) => self(req, me(req)));
 
   // Endre eget navn og brukernavn.
   app.patch('/api/me', async (req) => {
-    const b = (req.body ?? {}) as { username?: string; displayName?: string | null };
+    const b = (req.body ?? {}) as { username?: string; displayName?: string | null; email?: string | null };
     const u = me(req);
+    if (b.email !== undefined && b.email !== null && b.email.trim() && !validEmail(b.email)) throw new HttpError(400, 'Skriv en gyldig e-postadresse');
+    if (b.email !== undefined) db.setEmail(u.id, b.email);
     if (b.username !== undefined) {
       const name = b.username.trim();
       if (!validUsername(name)) throw new HttpError(400, 'Brukernavnet må være 2–32 tegn: bokstaver, tall, punktum, - eller _');
@@ -415,7 +471,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       ...(b.username !== undefined ? { username: b.username.trim() } : {}),
       ...(b.displayName !== undefined ? { displayName: b.displayName?.trim() || null } : {}),
     });
-    return publicUser(db.getUser(u.id)!);
+    return self(req);
   });
 
   // ---------- tofaktor ----------
@@ -440,7 +496,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     // Andre innloggede enheter logges ut; denne får nytt token.
     db.setTotp(u.id, { secret: u.totp_pending, pending: null, last: step, recovery: codes.map(hashRecovery) }, true);
     const fresh = db.getUser(u.id)!;
-    return { recoveryCodes: codes, token: signToken(secret, fresh.id, fresh.token_version), user: publicUser(fresh) };
+    return { recoveryCodes: codes, token: resign(req, fresh), user: self(req, fresh) };
   });
 
   app.post('/api/me/2fa/disable', async (req) => {
@@ -448,7 +504,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const b = (req.body ?? {}) as { password?: string };
     if (!verifyPassword(u.password_hash, b.password ?? '')) throw new HttpError(400, 'Feil passord');
     db.setTotp(u.id, { secret: null, pending: null, last: 0, recovery: null });
-    return { user: publicUser(db.getUser(u.id)!) };
+    return { user: self(req) };
   });
 
   app.post('/api/me/2fa/recovery', async (req) => {
@@ -490,18 +546,20 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     clearAvatar(u.id);
     writeFileSync(join(avatarDir, `${u.id}.${ext}`), buf);
     db.setAvatar(u.id, `${ext}.${Date.now().toString(36)}`);
-    return { user: publicUser(db.getUser(u.id)!) };
+    return { user: self(req) };
   });
 
   app.delete('/api/me/avatar', async (req) => {
     const u = me(req);
     clearAvatar(u.id);
     db.setAvatar(u.id, null);
-    return { user: publicUser(db.getUser(u.id)!) };
+    return { user: self(req) };
   });
 
   app.get('/api/users/:id/avatar', async (req, reply) => {
     const u = db.getUser(Number((req.params as { id: string }).id));
+    // Bildet fra Skjold ligger hos Skjold Cloud. Eldre apper som bare kjenner denne adressen, sendes dit.
+    if (u && skjoldPictureWins(u)) return reply.header('Cache-Control', 'private, max-age=3600').redirect(u.skjold_picture!);
     const ext = u?.avatar?.split('.')[0];
     const file = u && ext ? join(avatarDir, `${u.id}.${ext}`) : '';
     if (!file || !existsSync(file)) throw new HttpError(404, 'Ingen profilbilde');
@@ -518,24 +576,25 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (problem) throw new HttpError(400, problem);
     db.updateUser(u.id, { passwordHash: hashPassword(b.password!) });
     const fresh = db.getUser(u.id)!;
-    return { token: signToken(secret, fresh.id, fresh.token_version), user: publicUser(fresh) };
+    return { token: resign(req, fresh), user: self(req, fresh) };
   });
 
   // ---------- brukere (admin) ----------
   app.get('/api/users', async (req) => {
     requireAdmin(req);
-    return { users: db.listUsers().map(publicUser) };
+    return { users: db.listUsers().map((u) => publicUser(u)) };
   });
 
   app.post('/api/users', async (req, reply) => {
     requireAdmin(req);
-    const b = (req.body ?? {}) as { username?: string; password?: string; role?: Role; displayName?: string };
+    const b = (req.body ?? {}) as { username?: string; password?: string; role?: Role; displayName?: string; email?: string };
+    if (b.email?.trim() && !validEmail(b.email)) throw new HttpError(400, 'Skriv en gyldig e-postadresse');
     const username = (b.username ?? '').trim();
     if (!validUsername(username)) throw new HttpError(400, 'Brukernavnet må være 2–32 tegn: bokstaver, tall, punktum, - eller _');
     if (db.getUserByName(username)) throw new HttpError(409, 'Brukernavnet er tatt');
     const problem = passwordProblem(b.password);
     if (problem) throw new HttpError(400, problem);
-    const user = db.createUser({ username, displayName: b.displayName?.trim() || undefined, passwordHash: hashPassword(b.password!), role: b.role === 'admin' ? 'admin' : 'user' });
+    const user = db.createUser({ username, displayName: b.displayName?.trim() || undefined, passwordHash: hashPassword(b.password!), role: b.role === 'admin' ? 'admin' : 'user', email: b.email });
     reply.status(201);
     return { user: publicUser(user) };
   });
@@ -545,7 +604,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const id = Number((req.params as { id: string }).id);
     const target = db.getUser(id);
     if (!target) throw new HttpError(404, 'Fant ikke brukeren');
-    const b = (req.body ?? {}) as { password?: string; role?: Role; displayName?: string | null; username?: string; disableTwoFactor?: boolean };
+    const b = (req.body ?? {}) as { password?: string; role?: Role; displayName?: string | null; username?: string; disableTwoFactor?: boolean; email?: string | null };
+    if (b.email !== undefined && b.email !== null && b.email.trim() && !validEmail(b.email)) throw new HttpError(400, 'Skriv en gyldig e-postadresse');
+    if (b.email !== undefined) db.setEmail(id, b.email);
     // Admin kan slå av tofaktor for noen som har mistet telefonen.
     if (b.disableTwoFactor) db.setTotp(id, { secret: null, pending: null, last: 0, recovery: null }, true);
     if (b.role && !['admin', 'user'].includes(b.role)) throw new HttpError(400, 'Rollen må være admin eller user');

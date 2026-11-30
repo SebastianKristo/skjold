@@ -6,7 +6,7 @@ import { Avatar, PersonAvatar, usePeople } from './Avatar.jsx';
 const btn = (bg = 'var(--s3)', fg = 'var(--text)') => ({ height: 34, padding: '0 14px', borderRadius: 8, border: 0, background: bg, color: fg, font: 'inherit', fontSize: 14, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' });
 const field = { width: '100%', boxSizing: 'border-box', height: 36, borderRadius: 8, border: 0, background: 'var(--s3)', color: 'var(--text)', padding: '0 11px', font: 'inherit', fontSize: 14 };
 const fmt = d => new Date(d).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const needLogin = <div style={{ color: 'var(--muted)', fontSize: 14 }}>Logg inn på serveren (Innstillinger → Min konto) for å bruke dette.</div>;
+const needLogin = <div style={{ color: 'var(--muted)', fontSize: 14 }}>Logg inn på serveren for å bruke dette.</div>;
 
 export function Modal({ title, onClose, width = 520, children, footer }) {
   useEffect(() => { const f = e => e.key === 'Escape' && onClose(); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [onClose]);
@@ -36,7 +36,7 @@ function Invite({ pageId, toast }) {
       <select value={role} onChange={e => setRole(e.target.value)} style={{ ...field, width: 'auto' }}><option value="edit">Kan redigere</option><option value="read">Kan lese</option></select>
       <button style={btn('var(--text)', 'var(--bg)')} onClick={() => post('/api/shares', { pageId, email, role }).then(() => { setEmail(''); load(); toast('Delt'); }).catch(e => toast(e.message))}>Inviter</button></div>
     {(list || []).map(m => <div key={m.member_id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderTop: '1px solid var(--line)', fontSize: 14 }}>
-      <Avatar src={m.picture} name={m.name} email={m.email} size={26} bg="var(--s1)" /><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.name ? `${m.name} · ${m.email}` : m.email}</span><span style={{ color: 'var(--muted)' }}>{m.role === 'read' ? 'Kan lese' : 'Kan redigere'}</span>
+      <PersonAvatar src={m.picture} name={m.name} email={m.email} size={26} bg="var(--s1)" /><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.name ? `${m.name} · ${m.email}` : m.email}</span><span style={{ color: 'var(--muted)' }}>{m.role === 'read' ? 'Kan lese' : 'Kan redigere'}</span>
       <span onClick={() => post('/api/shares/remove', { pageId, memberId: m.member_id }).then(load)} style={{ cursor: 'pointer', color: 'var(--faint)' }}>×</span></div>)}
   </div>;
 }
@@ -212,7 +212,7 @@ export function MeetingModal({ onClose, onDone, ask, toast }) {
       </div>
       {err && <div style={{ color: 'var(--red-fg)', fontSize: 13.5, marginBottom: 10 }}>{err}</div>}
       {(text || st === 'rec') && <textarea value={text} placeholder="Teksten dukker opp her etter ca. 20 sekunder …" onChange={e => setText(e.target.value)} rows={8} style={{ ...field, height: 'auto', padding: 10, resize: 'vertical' }} />}
-      <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 10 }}>Opptaket sendes i biter til whisper på serveren din mens du snakker (Innstillinger → Møtenotater). Ingenting går ut av nettverket med mindre du har valgt Gemini eller Claude for sammendraget.</div>
+      <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 10 }}>Opptaket sendes i biter til whisper på serveren din mens du snakker (Innstillinger → Skjold Notat AI). Ingenting går ut av nettverket med mindre du har valgt Gemini eller Claude for sammendraget.</div>
     </>}
   </Modal>;
 }

@@ -1,4 +1,4 @@
-// Innlogging, førstegangsoppsett (første bruker blir administrator) og valg av server i desktop-appen.
+// Innlogging («Logg inn med Skjold» først når serveren er koblet til Skjold Cloud), førstegangsoppsett (første bruker blir administrator) og valg av server i desktop-appen.
 import React from 'react';
 import { api, isDesktop, serverBase, setServerBase, setToken } from './api';
 import { SkjoldMark, Wordmark } from './Brand';
@@ -15,6 +15,16 @@ const useDark = () => {
   return dark;
 };
 const input: React.CSSProperties = { padding: '9px 12px', border: '1px solid var(--line)', borderRadius: 8, outline: 'none', fontFamily: 'inherit', fontSize: 14, color: 'var(--ink)', background: 'var(--field)' };
+// Feilmelding fra «Logg inn med Skjold» kommer tilbake i adressen (?skjold_feil=…). Den fjernes fra adressen etterpå.
+export function takeSkjoldParam(name: string): string {
+  try {
+    const u = new URL(location.href), v = u.searchParams.get(name);
+    if (v === null) return '';
+    u.searchParams.delete(name);
+    history.replaceState(null, '', u.pathname + (u.search ? u.search : '') + u.hash);
+    return v || ' ';
+  } catch { return '' }
+}
 const label: React.CSSProperties = { fontSize: 13, color: 'var(--ink3)' };
 const THEME = {
   light: { '--app': '#eceef2', '--card': '#fff', '--field': '#fff', '--line': '#e4e6ea', '--ink': '#16181d', '--ink3': '#5b616d', '--ink4': '#8b919c', '--acc': '#d9a441', '--acc-ink': '#8a6212', '--acc-on': '#0b0b0c', '--brand-bar': '#0b0b0c', '--brand-gold': '#d9a441' },
@@ -27,9 +37,16 @@ export function Login({ mode: start, error: startErr, onDone, platform }: Props)
   const [name, setName] = React.useState('');
   const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
-  const [err, setErr] = React.useState(startErr || '');
+  const [err, setErr] = React.useState(() => takeSkjoldParam('skjold_feil').trim() || startErr || '');
   const [busy, setBusy] = React.useState(false);
+  // «Logg inn med Skjold» finnes når serveren er koblet til Skjold Cloud. Bare på nettet: appene har ikke tilbakekallet.
+  const [skjold, setSkjold] = React.useState(false);
   const dark = useDark();
+  React.useEffect(() => {
+    if (mode !== 'login' || isDesktop()) return;
+    api('GET', '/api/auth/skjold/status', undefined, { timeout: 4000 }).then(r => setSkjold(!!r.enabled), () => setSkjold(false));
+  }, [mode]);
+  const skjoldLogin = () => { setBusy(true); location.href = serverBase() + '/api/auth/skjold/start' };
 
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -59,7 +76,9 @@ export function Login({ mode: start, error: startErr, onDone, platform }: Props)
   const title = mode === 'setup' ? 'Opprett administrator' : mode === 'server' ? 'Koble til server' : 'Logg inn';
   const sub = mode === 'setup'
     ? 'Serveren er ny. Den første kontoen blir administrator og kan invitere de andre.'
-    : mode === 'server' ? 'Skriv adressen til Skjold Skriv-serveren din.' : 'Logg inn for å åpne dokumentene dine.';
+    : mode === 'server' ? 'Skriv adressen til Skjold Skriv-serveren din.'
+    : skjold ? 'Bruk Skjold-kontoen din. Da får du samme navn og bilde i alle Skjold-tjenestene.' : 'Logg inn for å åpne dokumentene dine.';
+  const showSkjold = mode === 'login' && skjold;
   const btn = busy ? 'Vent …' : mode === 'setup' ? 'Opprett og logg inn' : mode === 'server' ? 'Koble til' : 'Logg inn';
 
   return (
@@ -75,6 +94,17 @@ export function Login({ mode: start, error: startErr, onDone, platform }: Props)
             <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-.01em' }}>{title}</div>
             <div style={{ fontSize: 13.5, color: 'var(--ink3)', marginTop: 6, lineHeight: 1.5 }}>{sub}</div>
           </div>
+          {showSkjold && (
+            <>
+              <button type="button" onClick={skjoldLogin} disabled={busy} autoFocus
+                style={{ marginTop: 4, padding: '11px 14px', borderRadius: 999, border: 'none', background: ACC, color: 'var(--acc-on)', fontWeight: 600, fontSize: 14, fontFamily: 'inherit', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.7 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+                <SkjoldMark height={14} bar="var(--acc-on)" gold="var(--acc-on)" />Logg inn med Skjold
+              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: 'var(--ink4)' }}>
+                <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />eller med e-post og passord<span style={{ flex: 1, height: 1, background: 'var(--line)' }} />
+              </div>
+            </>
+          )}
           {mode === 'server' && (
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span style={label}>Serveradresse</span>
               <input style={input} value={server} onChange={e => setServer(e.target.value)} placeholder="https://mitt-navn.duckdns.org" autoFocus /></label>
@@ -86,13 +116,13 @@ export function Login({ mode: start, error: startErr, onDone, platform }: Props)
           {mode !== 'server' && (
             <>
               <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span style={label}>E-post</span>
-                <input style={input} type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="navn@student.no" autoFocus={mode === 'login'} autoComplete="username" /></label>
+                <input style={input} type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="navn@student.no" autoFocus={mode === 'login' && !showSkjold} autoComplete="username" /></label>
               <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span style={label}>Passord</span>
                 <input style={input} type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete={mode === 'setup' ? 'new-password' : 'current-password'} placeholder={mode === 'setup' ? 'Minst 8 tegn' : ''} /></label>
             </>
           )}
           {err && <div role="alert" style={{ fontSize: 13, color: dark ? '#ff8a80' : '#b3261e', lineHeight: 1.45 }}>{err}</div>}
-          <button type="submit" disabled={busy} style={{ marginTop: 4, padding: '10px 14px', borderRadius: 999, border: 'none', background: ACC, color: 'var(--acc-on)', fontWeight: 600, fontSize: 14, fontFamily: 'inherit', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.7 : 1 }}>{btn}</button>
+          <button type="submit" disabled={busy} style={{ marginTop: 4, padding: '10px 14px', borderRadius: 999, ...(showSkjold ? { border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink)' } : { border: 'none', background: ACC, color: 'var(--acc-on)' }), fontWeight: 600, fontSize: 14, fontFamily: 'inherit', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.7 : 1 }}>{btn}</button>
           {mode === 'login' && <div style={{ fontSize: 12.5, color: 'var(--ink4)', lineHeight: 1.5 }}>Fikk du en invitasjon? Åpne lenken i e-posten, så kommer du rett inn i dokumentet.</div>}
           {isDesktop() && mode !== 'server' && (
             <div onClick={() => { setErr(''); setMode('server') }} style={{ fontSize: 12.5, color: 'var(--acc-ink)', cursor: 'pointer' }}>Bytt server ({serverBase().replace(/^https?:\/\//, '')})</div>

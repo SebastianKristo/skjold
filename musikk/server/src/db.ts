@@ -49,6 +49,12 @@ export interface UserRow {
   avatar: string | null;
   /** Kontoen i Skjold Cloud («Logg inn med Skjold»), hvis brukeren er koblet til en. */
   skjold_sub: string | null;
+  /** E-post. Brukes til å koble en Skjold-konto til en bruker som finnes fra før. */
+  email: string | null;
+  /** Profilbildet fra Skjold (offentlig adresse med ?v=<versjon>). */
+  skjold_picture: string | null;
+  /** Når profilbildet fra Skjold sist ble endret (ms). Et eget bilde lastet opp senere vinner. */
+  skjold_picture_at: number;
 }
 
 export class Db {
@@ -187,7 +193,7 @@ export class Db {
     this.sql.exec('CREATE INDEX IF NOT EXISTS plays_user ON plays(user_id, played_at)');
     // Tofaktor og profilbilde.
     const ucols = (this.sql.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
-    for (const [col, def] of [['totp_secret', 'TEXT'], ['totp_pending', 'TEXT'], ['totp_last', 'INTEGER NOT NULL DEFAULT 0'], ['totp_recovery', 'TEXT'], ['avatar', 'TEXT'], ['skjold_sub', 'TEXT']] as const) {
+    for (const [col, def] of [['totp_secret', 'TEXT'], ['totp_pending', 'TEXT'], ['totp_last', 'INTEGER NOT NULL DEFAULT 0'], ['totp_recovery', 'TEXT'], ['avatar', 'TEXT'], ['skjold_sub', 'TEXT'], ['email', 'TEXT'], ['skjold_picture', 'TEXT'], ['skjold_picture_at', 'INTEGER NOT NULL DEFAULT 0']] as const) {
       if (!ucols.includes(col)) this.sql.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
     }
   }
@@ -209,10 +215,17 @@ export class Db {
     return (this.sql.prepare("SELECT COUNT(*) n FROM users WHERE role = 'admin'").get() as { n: number }).n;
   }
 
-  createUser(u: { username: string; displayName?: string; passwordHash: string; role: Role }): UserRow {
+  /** Bruker med denne e-posten (store og små bokstaver er likt). */
+  getUserByEmail(email: string): UserRow | undefined {
+    const e = email.trim().toLowerCase();
+    if (!e) return undefined;
+    return this.sql.prepare('SELECT * FROM users WHERE lower(email) = ? ORDER BY id LIMIT 1').get(e) as UserRow | undefined;
+  }
+
+  createUser(u: { username: string; displayName?: string; passwordHash: string; role: Role; email?: string }): UserRow {
     const r = this.sql
-      .prepare('INSERT INTO users(username, display_name, password_hash, role, created_at) VALUES(?, ?, ?, ?, ?)')
-      .run(u.username, u.displayName ?? null, u.passwordHash, u.role, new Date().toISOString());
+      .prepare('INSERT INTO users(username, display_name, password_hash, role, created_at, email) VALUES(?, ?, ?, ?, ?, ?)')
+      .run(u.username, u.displayName ?? null, u.passwordHash, u.role, new Date().toISOString(), u.email?.trim() || null);
     return this.getUser(Number(r.lastInsertRowid))!;
   }
 
@@ -257,6 +270,24 @@ export class Db {
   setUserSub(id: number, sub: string | null): void {
     if (sub) this.sql.prepare('UPDATE users SET skjold_sub = NULL WHERE skjold_sub = ? AND id != ?').run(sub, id);
     this.sql.prepare('UPDATE users SET skjold_sub = ? WHERE id = ?').run(sub, id);
+  }
+
+  setEmail(id: number, email: string | null): void {
+    this.sql.prepare('UPDATE users SET email = ? WHERE id = ?').run(email?.trim() || null, id);
+  }
+
+  /**
+   * Navn, e-post og bilde fra Skjold. Bildet får nytt tidspunkt bare når adressen endres (ny versjon),
+   * så et eget bilde lastet opp etter det vinner til Skjold-bildet byttes.
+   */
+  setSkjoldProfile(id: number, p: { name?: string; email?: string; picture?: string | null }, now = Date.now()): void {
+    const cur = this.getUser(id);
+    if (!cur) return;
+    const name = p.name?.trim() || cur.display_name;
+    const email = p.email?.trim() || cur.email;
+    const picture = p.picture === undefined ? cur.skjold_picture : p.picture || null;
+    const at = picture !== cur.skjold_picture ? (picture ? now : 0) : cur.skjold_picture_at;
+    this.sql.prepare('UPDATE users SET display_name = ?, email = ?, skjold_picture = ?, skjold_picture_at = ? WHERE id = ?').run(name, email, picture, at, id);
   }
 
   setAvatar(id: number, avatar: string | null): void {

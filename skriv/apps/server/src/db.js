@@ -30,6 +30,17 @@ export function openDb(dataDir) {
       user_id TEXT, doc_id TEXT, url TEXT, body TEXT, attachments TEXT
     );
   `);
+  // Skjold-bruker: skjold_sub kobler kontoen til Skjold Cloud. avatar er bildet som vises.
+  // skjold_picture er bildet fra Skjold ved siste synk. avatar_local = 1 når brukeren har satt eget bilde.
+  // sessions.via er 'skjold' når økten er startet med «Logg inn med Skjold».
+  const cols = t => db.prepare(`PRAGMA table_info(${t})`).all().map(c => c.name);
+  const add = (t, c, def) => { if (!cols(t).includes(c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`) };
+  add('users', 'skjold_sub', 'TEXT');
+  add('users', 'avatar', "TEXT NOT NULL DEFAULT ''");
+  add('users', 'skjold_picture', "TEXT NOT NULL DEFAULT ''");
+  add('users', 'avatar_local', 'INTEGER NOT NULL DEFAULT 0');
+  add('sessions', 'via', "TEXT NOT NULL DEFAULT ''");
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_skjold_sub ON users (skjold_sub) WHERE skjold_sub IS NOT NULL');
   return db;
 }
 
