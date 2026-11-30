@@ -3,7 +3,7 @@
 # src-tauri/ – programmet (menylinje/systemstatusfelt, innstillingsvindu, innlogging)
 [workspace]
 resolver = "2"
-members = ["synk"]
+members = ["synk", "src-tauri"]
 
 [profile.release]
 lto = true
