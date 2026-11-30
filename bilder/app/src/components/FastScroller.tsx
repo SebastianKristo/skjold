@@ -34,6 +34,28 @@ function useAarsTikk(year: string | undefined, dragging: boolean) {
   return tikker;
 }
 
+/**
+ * Dra-håndtering som tåler at komponenten tegnes på nytt midt i et drag. PanResponder lages én gang (ellers byttes
+ * håndtererne ut mens fingeren er nede, og på iPad stoppet dra-bevegelsen etter første hopp). Håndtererne leser
+ * alltid de siste verdiene via en ref, og posisjonen tas fra berøringen (pageY), ikke fra gestureState.
+ */
+function useDra(h: { start: (pageY: number) => void; flytt: (pageY: number) => void; slutt: () => void }) {
+  const siste = useRef(h);
+  siste.current = h;
+  return useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onStartShouldSetPanResponderCapture: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponderCapture: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
+    onPanResponderGrant: (e) => siste.current.start(e.nativeEvent.pageY),
+    onPanResponderMove: (e) => siste.current.flytt(e.nativeEvent.pageY),
+    onPanResponderRelease: () => siste.current.slutt(),
+    onPanResponderTerminate: () => siste.current.slutt(),
+  })).current;
+}
+
 const THUMB = 44;
 /** Minste avstand mellom årene langs feltet på telefon (etiketten er 18 høy). */
 const YEAR_GAP = 30;
@@ -85,19 +107,24 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
     onSeek(near.y, near.key);
   };
 
-  const pan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: () => true,
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: (e) => {
-      const pageY = e.nativeEvent.pageY;
+  // Toppen av feltet i vinduet: måles når feltet legges ut, og på nytt når du tar i det.
+  const mal = () => strip.current?.measureInWindow((_x: number, wy: number) => { stripTop.current = wy; });
+  const startY = useRef(0);
+  const flyttet = useRef(false);
+  const pan = useDra({
+    start: (pageY) => {
+      startY.current = pageY; flyttet.current = false;
       if (tikker.tikk(Date.now())) tikk();
-      strip.current?.measureInWindow((_x: number, wy: number) => { stripTop.current = wy; tapAt(pageY); });
+      tapAt(pageY);
+      mal();
     },
-    onPanResponderMove: (_e, g) => { if (Math.abs(g.dy) > 3) seekTo(g.moveY); },
-    onPanResponderRelease: () => setDrag(null),
-    onPanResponderTerminate: () => setDrag(null),
-  }), [trackH, maxScroll, onSeek, years]); // eslint-disable-line react-hooks/exhaustive-deps
+    flytt: (pageY) => {
+      if (!flyttet.current && Math.abs(pageY - startY.current) < 3) return;
+      flyttet.current = true;
+      seekTo(pageY);
+    },
+    slutt: () => setDrag(null),
+  });
 
   const at = posOf(y);
   const hoverMark = hover !== null ? markAt(hover) : null;
@@ -114,7 +141,7 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
 
   return (
     <View pointerEvents="box-none" style={[s.rail, { top, height: trackH }]}>
-      <View ref={strip} style={StyleSheet.absoluteFill} {...pan.panHandlers} {...webHover} accessibilityRole="adjustable" accessibilityLabel={`Årsfelt, ${current?.label ?? ''}`}>
+      <View ref={strip} onLayout={mal} style={StyleSheet.absoluteFill} {...pan.panHandlers} {...webHover} accessibilityRole="adjustable" accessibilityLabel={`Årsfelt, ${current?.label ?? ''}`}>
         {years.map((yr) => (
           <View key={yr.year} pointerEvents="none" style={[s.railYear, { top: Math.min(trackH - 14, Math.max(0, yr.pos - 7)) }]}>
             <View style={s.railTick} />
@@ -183,21 +210,17 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
     onSeek(target);
   };
 
-  const pan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: () => true,
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: (e) => {
-      const pageY = e.nativeEvent.pageY;
+  const mal = () => strip.current?.measureInWindow((_x: number, wy: number) => { stripTop.current = wy; });
+  const pan = useDra({
+    start: (pageY) => {
       // Tikk når du griper håndtaket.
       if (tikker.tikk(Date.now())) tikk();
-      strip.current?.measureInWindow((_x: number, wy: number) => { stripTop.current = wy; seekTo(pageY); });
+      seekTo(pageY);
+      mal();
     },
-    onPanResponderMove: (_e, g) => seekTo(g.moveY),
-    onPanResponderRelease: () => setDrag(null),
-    onPanResponderTerminate: () => setDrag(null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [trackH, maxScroll, onSeek]);
+    flytt: (pageY) => seekTo(pageY),
+    slutt: () => setDrag(null),
+  });
 
   return (
     <Animated.View pointerEvents="box-none" style={[s.wrap, { top, height: trackH, opacity: fade }]}>
@@ -215,7 +238,7 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
           <T size={13} weight="semibold" style={{ fontFamily: fonts.semibold }}>{current.label}</T>
         </View>
       ) : null}
-      <View ref={strip} style={s.strip} {...pan.panHandlers} accessibilityRole="adjustable" accessibilityLabel={`Rullefelt, ${current?.label ?? ''}`}>
+      <View ref={strip} onLayout={mal} style={s.strip} {...pan.panHandlers} accessibilityRole="adjustable" accessibilityLabel={`Rullefelt, ${current?.label ?? ''}`}>
         <View style={[s.thumb, { top: thumbY }, drag !== null && s.thumbOn]}>
           <View style={s.grip} /><View style={s.grip} />
         </View>
