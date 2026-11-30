@@ -133,7 +133,7 @@ async function startServer({ env = {}, kilde, port: fastPort } = {}) {
   let logg = '';
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port), DATA_DIR: data, DEST_ROOT: arkiv, SOURCE_ROOT: kilde || path.join(root, 'ingen-kilde'),
-      HYTTE_DOCKER: '1', CLOUDFLARED_BIN: '/finnes/ikke/cloudflared', SKJOLD_CLOUD_RETRY_MS: '150', SKJOLD_LOCAL_URL: base, ...env },
+      HYTTE_DOCKER: '1', VAKT_PORT: '0', CLOUDFLARED_BIN: '/finnes/ikke/cloudflared', SKJOLD_CLOUD_RETRY_MS: '150', SKJOLD_LOCAL_URL: base, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   proc.stdout.on('data', d => logg += d); proc.stderr.on('data', d => logg += d);

@@ -134,7 +134,10 @@ async function kjørJobb(job, run, ctx) {
   const uniq = new Map(); let orig = 0, files = 0;
   for (const e of final) if (e[1] === 'f') { files++; orig += e[2]; for (const b of e[5]) uniq.set(b[0], b[1]) }
   const stored = [...uniq.values()].reduce((a, b) => a + b, 0), now = new Date();
-  const m = { v: 2, id: snapId(now), job: job.id, createdAt: now.getTime(), level, src: { node: job.node, path: src }, entries: final, warnings: vanished,
+  // To kjøringer i samme sekund får hver sin id (en versjon kan aldri overskrives).
+  const fs = require('fs'), base = snapId(now); let id = base;
+  for (let k = 2; fs.existsSync(store.snapFile(job.id, id)) || fs.existsSync(store.snapFile(job.id, id, true)); k++) id = base + '-' + k;
+  const m = { v: 2, id, job: job.id, createdAt: now.getTime(), level, src: { node: job.node, path: src }, entries: final, warnings: vanished,
     stats: { files, orig, stored, blocks: uniq.size, newBytes, newBlocks, changed: changed.length, full: !prev } };
   if (vurdering && vurdering.mistenkelig && !job.godkjennNeste) {
     m.vurdering = { grunner: vurdering.grunner, tall: vurdering.tall };

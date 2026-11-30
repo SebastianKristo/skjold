@@ -14,7 +14,7 @@ const LT = require('./lesetilgang');
 const { kjørJobb } = require('./jobb');
 const { sjekkUrl, vask } = require('./trygg-url');
 
-const VERSION = '3.6.0';
+const VERSION = '3.7.0';
 const PORT = +process.env.PORT || 8090;
 const DATA = process.env.DATA_DIR || '/opt/backup-gui/data';
 const DEST_ROOT = process.env.DEST_ROOT || '/mnt/unraid';
@@ -58,23 +58,27 @@ function log(node, msg, kind = 'info') {
 function tailFile(f, n) { try { const st = fs.statSync(f), len = Math.min(st.size, 1.5e6), fd = fs.openSync(f, 'r'), b = Buffer.alloc(len); fs.readSync(fd, b, 0, len, st.size - len); fs.closeSync(fd); return b.toString('utf8').split('\n').filter(Boolean).slice(-n) } catch (e) { return [] } }
 // ── Oppdatering fra GUI ──
 const REPO = 'SebastianKristo/skjold', UPD_PATH = 'backup', UPD_BRANCH = process.env.HYTTE_BRANCH || 'main', UPD_LOG = '/var/log/hytte-update.log', UPD_BIN = '/usr/local/bin/update-backup-gui';
-const BUILD = (() => { try { return fs.readFileSync(path.join(__dirname, 'VERSION'), 'utf8').trim() } catch (e) { return '' } })();
+const OPP = require('./oppdater');
+const INSTALLERT = OPP.lesVersjon(__dirname), BUILD = INSTALLERT.sha;
 let updCache = null, updRunning = 0;
-async function gh(u) { const r = await fetch('https://api.github.com/repos/' + REPO + u, { headers: { 'User-Agent': 'hytte', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('GitHub svarte ' + r.status); return r.json() }
 async function updateInfo(force) {
   if (!force && updCache && Date.now() - updCache.at < 5 * 60e3) return updCache;
-  const out = { at: Date.now(), current: BUILD, version: VERSION, branch: UPD_BRANCH, latest: null, behind: null, commits: [], canUpdate: !IN_DOCKER && fs.existsSync(UPD_BIN), docker: IN_DOCKER, error: null };
+  const out = { at: Date.now(), current: BUILD, currentDate: INSTALLERT.dato, currentMsg: INSTALLERT.melding, version: VERSION, branch: UPD_BRANCH, latest: null, latestDate: null, behind: null, commits: [],
+    canUpdate: !IN_DOCKER && (fs.existsSync(UPD_BIN) || fs.existsSync(path.join(__dirname, 'oppdater.js'))), docker: IN_DOCKER, error: null, kilde: null };
   if (IN_DOCKER) return (updCache = out);   // imaget oppdateres av Docker/Unraid, ikke herfra
   try {
-    // Bare commits som endret backup/ i skjold-repoet teller (repoet har mye annet også).
-    const list = await gh('/commits?sha=' + UPD_BRANCH + '&path=' + UPD_PATH + '&per_page=30');
-    const head = list[0]; out.latest = head.sha; out.latestDate = head.commit.committer.date;
-    const mine = BUILD && /^[0-9a-f]{7,40}$/.test(BUILD) ? list.findIndex(x => x.sha.startsWith(BUILD)) : -1;
-    const nye = mine >= 0 ? list.slice(0, mine) : list.slice(0, BUILD ? 30 : 1);
-    out.behind = mine >= 0 ? mine : (BUILD ? nye.length : null);
-    out.commits = nye.map(x => ({ sha: x.sha.slice(0, 7), msg: x.commit.message.split('\n')[0], date: x.commit.committer.date }));
+    // Bare commits som endret backup/ teller. API → commit-feed → git-refs, så en sperret API ikke stopper noe.
+    const c = await OPP.finnCommit({ branch: UPD_BRANCH });
+    out.latest = c.sha; out.latestDate = c.dato; out.kilde = c.kilde;
+    const mine = BUILD ? c.commits.findIndex(x => x.sha.startsWith(BUILD)) : -1;
+    out.behind = mine >= 0 ? mine : (BUILD && c.sha.startsWith(BUILD) ? 0 : (BUILD && c.kilde !== 'git' ? c.commits.length : null));
+    out.commits = (mine >= 0 ? c.commits.slice(0, mine) : c.commits.slice(0, BUILD ? 30 : 1)).filter(x => !BUILD || !x.sha.startsWith(BUILD)).map(x => ({ sha: x.sha.slice(0, 7), msg: x.melding, date: x.dato }));
   } catch (e) { out.error = e.message }
   return (updCache = out);
+}
+// Oppdateringsskallet peker alltid på oppdater.js her (eldre installasjoner hadde et som hentet fra et annet repo).
+if (!IN_DOCKER && process.getuid && process.getuid() === 0 && fs.existsSync('/usr/local/bin') && fs.existsSync(path.join(__dirname, 'oppdater.js')) && __dirname === '/opt/backup-gui') {
+  try { if ((() => { try { return fs.readFileSync(UPD_BIN, 'utf8') } catch (e) { return '' } })() !== OPP.SKALL) { fs.writeFileSync(UPD_BIN, OPP.SKALL, { mode: 0o755 }); console.log('Oppdateringsskallet er skrevet på nytt (' + UPD_BIN + ')') } } catch (e) {}
 }
 // Navnet på backupstedet: valgt i oppsettet, ellers navnet i tailnetet, ellers HYTTE_NAME.
 const siteName = () => String((cfg.oppsett && cfg.oppsett.name) || '').trim();
@@ -90,7 +94,7 @@ const shortName = p => (p.DNSName || '').split('.')[0] || p.HostName;
 function tunnelOf(p) { if (!p.Online) return 'Frakoblet'; if (p.CurAddr) return 'Direkte'; return p.Relay ? 'DERP · ' + p.Relay : 'Direkte' }
 async function refreshTailnet() {
   const j = await tsJSON(); if (!j || !j.Self) { tailnet.ok = false; return }
-  const mk = (p, isSelf) => ({ name: shortName(p), host: p.HostName, dns: (p.DNSName || '').replace(/\.$/, ''), ip: (p.TailscaleIPs || [])[0] || '', os: p.OS || '', online: isSelf ? true : !!p.Online,
+  const mk = (p, isSelf) => ({ name: shortName(p), host: p.HostName, dns: (p.DNSName || '').replace(/\.$/, ''), ip: (p.TailscaleIPs || [])[0] || '', ips: p.TailscaleIPs || [], os: p.OS || '', online: isSelf ? true : !!p.Online,
     lastSeen: p.LastSeen && !p.LastSeen.startsWith('0001') ? Date.parse(p.LastSeen) : null, tunnel: isSelf ? 'Lokal' : tunnelOf(p), relay: p.Relay || '', self: !!isSelf });
   const prevOnline = Object.fromEntries(tailnet.peers.map(p => [p.name, p.online]));
   tailnet = { ok: true, self: mk(j.Self, true), peers: Object.values(j.Peer || {}).map(p => mk(p)), version: (j.Version || '').split('-')[0], suffix: j.MagicDNSSuffix || '', t: Date.now() };
@@ -176,11 +180,11 @@ function notify(subject, desc, level = 'normal') {
 
 // ── Speil (vanlige filkopier) og Skjold Musikk ───────────────────────────────
 let tjenester = null;   // Skjold-tjenestene på samme konto (lages etter Skjold Cloud, under)
-const mirrors = require('./mirror')({ cfg, saveCfg, log, emit, sshArgs, sshTarget, nodeByName, DEST_ROOT, isLocal, SOURCE_ROOT, under, selfName: () => selfName, rsyncValg,
+const mirrors = require('./mirror')({ cfg, saveCfg, log, emit, sshArgs, sshTarget, nodeByName, DEST_ROOT, isLocal, SOURCE_ROOT, under, selfName: () => selfName, rsyncValg, storeRoot: store.root,
   autoMusikk: () => (tjenester ? tjenester.musikkStatus() : null) });
 
 // ── Reserve på hytta: kopi av Skjold-tjenestene hjemme, overtakelse og tilbakeføring (reserve.js) ──
-const reserve = require('./reserve')({ cfg, saveCfg, log, emit, DEST_ROOT, DATA, isLocal, port: PORT, nodeCmd, sshArgs, sshTarget, rsyncValg, storeRoot: store.root,
+const reserve = require('./reserve')({ cfg, saveCfg, log, emit, DEST_ROOT, DATA, isLocal, port: PORT, vaktPort: () => (process.env.VAKT_PORT === undefined ? 8091 : +process.env.VAKT_PORT) || PORT, nodeCmd, sshArgs, sshTarget, rsyncValg, storeRoot: store.root,
   notify: (s, d, l) => notify(s, d, l), tailnet: () => tailnet });
 reserve.start();
 
@@ -200,8 +204,7 @@ const bekreft = require('./bekreft')({ cfg, saveCfg, auth, log: (m, k) => log(se
 // ── Lesetilgang hjemme: linjen til authorized_keys («Kopier til Unraid») ──
 function lesetilgang() {
   const self = tailnet.self || {}, ips = [];
-  const j = tailnet.ok && tailnet.self ? tailnet.self.ip : '';
-  if (j) ips.push(j);
+  if (tailnet.ok && tailnet.self) ips.push(...(tailnet.self.ips || [tailnet.self.ip]).filter(Boolean));
   if (Array.isArray(cfg.settings.ekstraFra)) ips.push(...cfg.settings.ekstraFra);
   const R = require('./reserve');
   let linje = '', feil = '';
@@ -616,12 +619,13 @@ http.createServer(async (req, res) => {
     if (p === '/api/update' && req.method === 'GET') return json(res, 200, { ...(await updateInfo(url.searchParams.has('force'))), running: Date.now() - updRunning < 5 * 60e3 });
     if (p === '/api/update' && req.method === 'POST') {
       if (IN_DOCKER) return json(res, 400, { error: 'Skjold Backup kjører i Docker. Oppdater imaget i Unraid (Docker → Check for Updates) eller med docker compose pull.' });
-      if (!fs.existsSync(UPD_BIN)) return json(res, 400, { error: 'Fant ikke update-backup-gui. Kjør installeren én gang fra Proxmox.' });
+      const oppd = fs.existsSync(UPD_BIN) ? UPD_BIN : fs.existsSync(path.join(__dirname, 'oppdater.js')) ? `${process.execPath} ${path.join(__dirname, 'oppdater.js')}` : '';
+      if (!oppd) return json(res, 400, { error: 'Fant ikke oppdateringen. Kjør installeren én gang fra Proxmox.' });
       if (Date.now() - updRunning < 60e3) return json(res, 409, { error: 'En oppdatering kjører allerede' });
       updRunning = Date.now(); log(selfName, 'Oppdatering startet fra GUI', 'info');
       try { fs.appendFileSync(UPD_LOG, `\n=== ${new Date().toISOString()} oppdatering startet fra GUI ===\n`) } catch (e) {}
       // systemd-run gjør at skriptet overlever at tjenesten restartes
-      const cmd = `${UPD_BIN} >> ${UPD_LOG} 2>&1`;
+      const cmd = `BRANCH=${q(UPD_BRANCH)} PORT=${PORT} ${oppd} >> ${UPD_LOG} 2>&1`;
       let fell = false; const fallback = () => { if (fell) return; fell = true; spawn('setsid', ['/bin/bash', '-c', cmd], { detached: true, stdio: 'ignore' }).unref() };
       const child = spawn('systemd-run', ['--unit=hytte-update-' + Date.now(), '--collect', '--quiet', '/bin/bash', '-c', cmd], { stdio: 'ignore' });
       child.on('error', fallback); child.on('exit', code => { if (code) fallback() });
@@ -764,9 +768,9 @@ http.createServer(async (req, res) => {
       // Målmappe: for én fil er target full filsti, ellers mappen innholdet legges i
       const base = single ? path.posix.dirname(target) : target, strip = single ? path.posix.dirname(rel) : rel;
       const proc = nodeSpawn(node, `mkdir -p ${q(base)} && tar -xf - -C ${q(base)}`);
-      let err = ''; proc.stderr.on('data', d => err += d);
-      const done = new Promise(r => proc.on('close', r));
-      const w = async buf => { if (!proc.stdin.write(buf)) await new Promise(r => proc.stdin.once('drain', r)) };
+      let err = '', lukket = false; proc.stderr.on('data', d => err += d); proc.stdin.on('error', () => {});
+      const done = new Promise(r => proc.on('close', c => { lukket = true; r(c) }));
+      const w = async buf => { if (lukket || proc.stdin.destroyed) throw new Error('avbrutt'); if (!proc.stdin.write(buf)) await Promise.race([new Promise(r => proc.stdin.once('drain', r)), done]) };
       try {
         log(selfName, `gjenoppretter ${b.job}:${rel || '/'} → ${node}:${target}`, 'run');
         for (const e of list) {
@@ -782,10 +786,32 @@ http.createServer(async (req, res) => {
         let check = '';
         if (single && list[0][6]) { const o = await ssh(node, `sha256sum -- ${q(target)}`).catch(() => ''); check = o.startsWith(list[0][6]) ? 'sjekksum OK' : 'sjekksum avviker' }
         Object.assign(rest[key], { status: 'ok', pct: 100, check }); log(node, `gjenopprettet ${fmtB(total)} fra ${selfName}${check ? ' · ' + check : ''}`, 'ok');
-      } catch (e) { try { proc.kill() } catch (x) {} Object.assign(rest[key], { status: 'fail', error: e.message }); log(node, `gjenoppretting feilet: ${e.message}`, 'fail') }
+      } catch (e) {
+        try { proc.kill() } catch (x) {} await Promise.race([done, new Promise(r => setTimeout(r, 2000))]);
+        const msg = LT.avvist(err) ? `${node} gir Skjold Backup bare lesetilgang (slik det skal være). Gjenopprett til en mappe her (under ${DEST_ROOT}), eller last ned mappa som tar og legg filene på plass hjemme.` : e.message === 'avbrutt' ? (err.trim().split('\n').pop() || 'tar stoppet på noden') : e.message;
+        Object.assign(rest[key], { status: 'fail', error: msg }); log(node, `gjenoppretting feilet: ${msg}`, 'fail') }
       emit('restore.progress', { key, pct: rest[key].pct, status: rest[key].status }); return;
     }
     if (p === '/api/prune' && req.method === 'POST') { prune(); return json(res, 200, { ok: true }) }
     json(res, 404, { error: 'Ukjent' });
   } catch (e) { if (!res.headersSent) json(res, 500, { error: e.message }); else res.end() }
 }).listen(PORT, () => { console.log('Skjold Backup ' + VERSION + ' på port ' + PORT + ', arkiv i ' + store.root + (LOCAL ? ', lokal kilde ' + SOURCE_ROOT : '') + (IN_DOCKER ? ' (Docker)' : '')); log(selfName, `Skjold Backup ${VERSION} startet · ${store.have.size} blokker i arkivet`, 'ok'); if (cloud) cloud.start().catch(e => log(selfName, 'Skjold Cloud: ' + e.message, 'warn')) });
+
+// ── Egen port for maskin-til-maskin (vakten, «Gi tilbake» og Skjold Musikk) ──
+// Hjemme (Unraid) trenger bare disse. På en egen port (standard 8091) kan Tailscale-ACL-en og brannmuren slippe
+// hjem inn hit, uten at hjem når innloggingssiden og resten av Skjold Backup på 8090. VAKT_PORT=0 slår den av.
+// Rutene finnes også på hovedporten, så eldre oppsett (vakt på :8090) virker til de er flyttet.
+const VAKT_PORT = process.env.VAKT_PORT === undefined ? 8091 : +process.env.VAKT_PORT;
+if (VAKT_PORT && VAKT_PORT !== PORT) {
+  const vs = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x'), p = url.pathname;
+    try {
+      if (p === '/api/health') return json(res, 200, { ok: true, app: 'hytte', vakt: true });
+      if (await mirrors.publicRoute(p, req, res, json)) return;
+      if (await reserve.publicRoute(p, req, res, json, url)) return;
+      json(res, 404, { error: 'Bare vakten, «Gi tilbake» og Skjold Musikk er her. Skjold Backup er på port ' + PORT + '.' });
+    } catch (e) { if (!res.headersSent) json(res, 500, { error: e.message }); else res.end() }
+  });
+  vs.on('error', e => log(selfName, `Fikk ikke åpnet vakt-porten ${VAKT_PORT}: ${e.message}`, 'warn'));
+  vs.listen(VAKT_PORT);
+}

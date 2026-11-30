@@ -10,6 +10,12 @@ reserve-leder.js
 tjenester.js
 skjold-tjenestetoken.js
 drive-disker.js
+lesetilgang.js
+jobb.js
+utpressing.js
+bekreft.js
+trygg-url.js
+oppdater.js
 public/index.html
 public/ambient.html
 public/icon.svg

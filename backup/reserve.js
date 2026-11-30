@@ -474,7 +474,7 @@ module.exports = function reserve(ctx) {
   function hentKommando() {
     if (!tilbake) return '';
     const tn = ctx.tailnet ? ctx.tailnet() : null, adr = tn && tn.self ? (tn.self.dns || tn.self.ip) : '<hyttas-adresse>';
-    const url = `http://${adr}:${ctx.port || 8090}`;
+    const url = `http://${adr}:${ctx.vaktPort ? ctx.vaktPort() : ctx.port || 8090}`;
     return `curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-hent-tilbake.sh | bash -s -- ${url} ${tilbake.kode}`;
   }
   const kodeOk = k => { if (!tilbake || tilbake.utløper < nå()) return false; const a = Buffer.from(String(k || '')), b = Buffer.from(tilbake.kode); return a.length === b.length && crypto.timingSafeEqual(a, b) };
