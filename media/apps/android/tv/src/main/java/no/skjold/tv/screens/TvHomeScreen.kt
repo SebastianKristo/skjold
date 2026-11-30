@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,6 +81,7 @@ import no.skjold.tv.ui.TvImage
 import no.skjold.tv.ui.TvLogoOrTitle
 import no.skjold.tv.ui.TvRatingTag
 import no.skjold.tv.ui.TvRowTitle
+import no.skjold.tv.ui.Motion
 import no.skjold.tv.ui.cardBorder
 import no.skjold.tv.ui.cardGlow
 import no.skjold.tv.ui.heroBackdrop
@@ -86,7 +89,9 @@ import no.skjold.tv.ui.heroLogo
 import no.skjold.tv.ui.heroMeta
 import no.skjold.tv.ui.heroTitle
 import no.skjold.tv.ui.overviewText
+import no.skjold.tv.ui.rememberFirstAppearance
 import no.skjold.tv.ui.rememberedFocus
+import no.skjold.tv.ui.staggeredEntrance
 
 /** /api/home plus «Nylig utgitte episoder» (newest episodes among the recently added ones). */
 private data class TvHomeData(val home: HomeResponse, val recentEpisodes: List<ItemSummary>)
@@ -190,6 +195,7 @@ private fun TvRecommended(data: TvHomeData, hero: BaseItem?, onHero: (BaseItem) 
         onHero(p)
     }
 
+    val firstAppearance = rememberFirstAppearance()
     Column(Modifier.fillMaxSize()) {
         TvHeroInfo(hero, Modifier.height(222.dp))
         if (visible.isEmpty()) CenterText(stringResource(R.string.nothing_here))
@@ -209,6 +215,8 @@ private fun TvRecommended(data: TvHomeData, hero: BaseItem?, onHero: (BaseItem) 
                             }
                             TvArtCard(
                                 item,
+                                // Kortene kommer inn diagonalt (rad + plass) første gang Hjem vises.
+                                modifier = Modifier.staggeredEntrance(rowIndex + i, firstAppearance),
                                 style = shelf.style,
                                 badge = if (shelf.style == TvCardStyle.Thumb) item.episodeNumber?.let { "E$it" } else null,
                                 focusRequester = requester,
@@ -236,7 +244,11 @@ private fun TvHeroInfo(item: BaseItem?, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(start = TvGutter, end = 48.dp, bottom = 6.dp), contentAlignment = Alignment.BottomStart) {
         AnimatedContent(
             targetState = item,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            // Teksten følger fokus: den gamle toner raskt ut, den nye toner inn og glir et lite stykke opp.
+            transitionSpec = {
+                (fadeIn(Motion.enter(delayMillis = 60)) + slideInVertically(Motion.enter(delayMillis = 60)) { it / 16 }) togetherWith
+                    fadeOut(tween(Motion.MICRO, easing = Motion.EaseIn))
+            },
             contentKey = { it?.id },
             label = "hero",
         ) { current ->

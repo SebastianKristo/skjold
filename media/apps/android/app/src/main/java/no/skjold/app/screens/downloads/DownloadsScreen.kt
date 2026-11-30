@@ -123,14 +123,16 @@ private fun DeviceDownloads(navigator: Navigator) {
                 item { GroupHeader(stringResource(R.string.section_movies)) }
                 items(movies, key = { it.itemId }) { d ->
                     DownloadRow(d, onPlay = { navigator.play(d.itemId, d.position.takeIf { it > 0 }, offline = true) },
-                        onDelete = { toDelete = d }, onRetry = { graph.downloadManager.retry(d.itemId) })
+                        onDelete = { toDelete = d }, onRetry = { graph.downloadManager.retry(d.itemId) },
+                        modifier = Modifier.animateItem())
                 }
             }
             shows.forEach { (show, eps) ->
                 item(key = "header-$show") { GroupHeader(show) }
                 items(eps, key = { it.itemId }) { d ->
                     DownloadRow(d, onPlay = { navigator.play(d.itemId, d.position.takeIf { it > 0 }, offline = true) },
-                        onDelete = { toDelete = d }, onRetry = { graph.downloadManager.retry(d.itemId) })
+                        onDelete = { toDelete = d }, onRetry = { graph.downloadManager.retry(d.itemId) },
+                        modifier = Modifier.animateItem())
                 }
             }
         }
@@ -153,9 +155,10 @@ private fun GroupHeader(title: String) {
 }
 
 @Composable
-private fun DownloadRow(d: OfflineItem, onPlay: () -> Unit, onDelete: () -> Unit, onRetry: () -> Unit) {
+private fun DownloadRow(d: OfflineItem, onPlay: () -> Unit, onDelete: () -> Unit, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val c = Skj.colors
-    GlassSurface(Modifier.fillMaxWidth()) {
+    // animateItem: slettede nedlastinger toner ut, og radene under glir opp.
+    GlassSurface(modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
