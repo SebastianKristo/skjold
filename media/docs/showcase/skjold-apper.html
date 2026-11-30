@@ -2180,6 +2180,12 @@ function moveFocus(dir) {
   const els = focusables();
   const cur = els[focusIdx]?.getBoundingClientRect();
   if (!cur) { focusIdx = 0; return applyFocus(); }
+  // Som på Apple TV: høyre fra en hvilken som helst rad i den åpne menyen går inn på siden (første kort / Spill av).
+  if (dir === 'right' && els[focusIdx].closest('.tvmenu')) {
+    const page = els.filter((e) => !e.closest('.tvmenu'));
+    const target = page.find((e) => e.classList.contains('tvplay') || e.classList.contains('card')) || page[0];
+    if (target) { focusIdx = els.indexOf(target); return applyFocus(); }
+  }
   const cx = cur.left + cur.width / 2, cy = cur.top + cur.height / 2;
   let best = -1, bestScore = Infinity;
   els.forEach((el, i) => {
