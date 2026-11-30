@@ -102,7 +102,7 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .maaler { height: 5px; border-radius: 3px; background: var(--linje); overflow: hidden; }
 .maaler i { display: block; height: 100%; background: linear-gradient(90deg, #f0c46a, #e0705a, #b04a9a, #7a8cff, #5fb3a1); background-size: 300px 100%; border-radius: 3px; transition: width 0.2s; }
 .side-slor { display: none; }
-.hoved { min-width: 0; display: flex; flex-direction: column; }
+.hovedfelt { min-width: 0; display: flex; flex-direction: column; }
 .toppfelt { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); }
 .meny-knapp { display: none; }
 .sok { flex: 1; max-width: 720px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 14px; background: var(--kort); border: 1px solid var(--linje); color: var(--dempet); }
@@ -121,8 +121,8 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .smule { display: inline-flex; align-items: center; gap: 4px; }
 .smule .sidetittel { padding: 4px 8px; color: var(--tekst); }
 .verktoy { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-.valgt { display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 12px; border-radius: 12px; background: var(--valgt); color: var(--gull); }
-.valgt .mono { font-size: 11px; letter-spacing: 0.1em; margin-right: 6px; }
+.valgt-verktoy { display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 12px; border-radius: 12px; background: var(--valgt); color: var(--gull); }
+.valgt-verktoy .mono { font-size: 11px; letter-spacing: 0.1em; margin-right: 6px; }
 .bryter { display: flex; border: 1px solid var(--linje); border-radius: 11px; overflow: hidden; }
 .bryter button { border: 0; background: transparent; padding: 7px 12px; cursor: pointer; color: var(--dempet); display: flex; }
 .bryter button.pa { background: var(--valgt); color: var(--gull); }
@@ -225,6 +225,7 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .versjoner li > span { flex: 1; display: flex; flex-direction: column; }
 .versjoner li.naa { color: var(--gull); }
 .lenke-ikon { width: 32px; height: 32px; border-radius: 50%; background: var(--valgt); color: var(--gull); display: grid; place-items: center; flex-shrink: 0; }
+.ny-lenke .knapp { flex-shrink: 0; }
 .avkryss { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .velger-sti { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-height: 34px; }
 .mappevelger button span { flex: 1; }

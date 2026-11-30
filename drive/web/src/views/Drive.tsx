@@ -364,7 +364,7 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
       </aside>
       <div class="side-slor" onClick={() => setSideOpen(false)} />
 
-      <div class="hoved">
+      <div class="hovedfelt">
         <header class="toppfelt">
           <button class="ikonknapp meny-knapp" onClick={() => setSideOpen(true)} aria-label="Meny"><Icon name="menu" /></button>
           <form class="sok" onSubmit={(e) => { e.preventDefault(); if (q.trim()) navigate(`/sok?q=${encodeURIComponent(q.trim())}`); }}>
@@ -403,7 +403,7 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
               <Crumbs route={route} folder={folder} title={title} onDrop={onDrop} />
               <div class="verktoy">
                 {selected.size > 0 && route.view !== 'papirkurv' && (
-                  <span class="valgt">
+                  <span class="valgt-verktoy">
                     <span class="mono">{selected.size} VALGT</span>
                     <button class="ikonknapp" title="Last ned" onClick={() => download(selectedEntries)}><Icon name="download" /></button>
                     <button class="ikonknapp" title="Flytt" onClick={() => setMoving({ items: selectedEntries, copy: false })}><Icon name="move" /></button>
