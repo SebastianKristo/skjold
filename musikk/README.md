@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>Én app for hele musikksamlingen din: Navidrome, Jellyfin, Plex, YouTube Music og podkaster.</b><br>
+  <b>Én app for hele musikksamlingen din: Navidrome, Jellyfin, Plex, YouTube Music, podkaster, lydbøker og e-bøker.</b><br>
   Selvhostet, privat og med reserve-servere på hytta. Del av <b>Skjold Lab</b>.
 </p>
 
@@ -95,6 +95,9 @@ Sanger du ikke har, spilles rett fra YouTube Music. Serveren varmer opp de neste
 
 ### 🎙️ Podkaster
 NRK-podkaster, **Podme** (med innlogging) og vanlige RSS-feeder, også videopodkaster. **Hopp over reklame**: serveren finner lydbiter som går igjen i flere episoder (innlagt reklame, jingler), og du kan markere resten selv – hele familien får det med seg.
+
+### 📚 Lydbøker og e-bøker
+Lydbøker og e-bøker fra mapper på serveren, og valgfritt fra **Audiobookshelf**. Kapitler, hastighet 0,75–3×, sovetimer til slutten av kapitlet, nedlasting og avspilling på Skjold-høyttalerne. EPUB-leser med sider, skriftstørrelse og lys, sepia eller mørkt tema. Plassen følger deg mellom enhetene. Se [docs/boker.md](docs/boker.md).
 
 ### 📊 Recap
 Et år med lytting, i samme stil som Spotify Wrapped: minutter per kilde, toppartister og -sanger, årets sang og et delekort. Avspillinger scrobbles også tilbake til Navidrome, Jellyfin og Plex.
@@ -259,6 +262,7 @@ Detaljer og feilsøking: **[docs/reserve-servere.md](docs/reserve-servere.md)**.
 | [Installasjon](docs/installasjon.md) | Ferdig Docker-image for Docker, Portainer, Unraid og TrueNAS |
 | [iOS-publisering](docs/ios-publisering.md) | Xcode, signering, TestFlight og App Store |
 | [Widgets](docs/widgets.md) | Widgets på hjem- og låseskjerm, Mac og Apple Watch |
+| [Lydbøker og e-bøker](docs/boker.md) | Mappene, Audiobookshelf, leseren og API-et for bøker |
 
 <details>
 <summary><b>Fjerntilgang med Cloudflare Tunnel</b></summary>
@@ -295,6 +299,9 @@ Alle kall unntatt `/api/health` og `/api/auth/login` krever `Authorization: Bear
 | POST | `/api/plays` | avspilling → logg + scrobble |
 | GET | `/api/recap/:år` | Recap |
 | GET/PUT | `/api/cluster` · `/api/cluster/preferred` | status for reserve-servere, velg foretrukket sted |
+| GET | `/api/books` · `/api/books/audio/:id` · `/api/books/ebook/:id` | lydbøker og e-bøker med fremdrift ([alt om bøker](docs/boker.md#api)) |
+| GET | `/api/books/audio/:id/part/:n` · `/api/books/ebook/:id/file` | lyd og filer med Range-støtte |
+| PUT | `/api/books/:id/progress` | fremdrift per bruker (sekunder eller EPUB-CFI) |
 | GET/POST/PATCH/DELETE | `/api/sources` | administrer kilder |
 </details>
 

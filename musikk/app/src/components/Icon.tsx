@@ -21,6 +21,8 @@ const STROKE: Record<string, string> = {
   fwd30: 'M20 12a8 8 0 1 1-2.4-5.7M20 4v4.5h-4.5',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5',
   library: 'M4 4v16M9 4v16M14 4l6 15',
+  book: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5M8 7h8M8 11h5',
+  headphones: 'M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v6H5a1 1 0 0 1-1-1zM20 15h-3v6h2a1 1 0 0 0 1-1z',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   refresh: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
   back: 'm15 6-6 6 6 6',

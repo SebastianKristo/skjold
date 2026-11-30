@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { getItem, setItem } from './storage';
-import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist, PlaylistWithTracks, Recap, SearchResponse, Settings, SourceInfo, SourceKind, SourceStatus, Track, Warning, YubalState, User, Role, Lyrics, Album, ChartSummary, ChartFull, LyricsScanState, PlaylistSyncState, GenreSummary, PredictState, NewResponse, Output, OutputStatus, PodcastFeed, ServerUpdate, PodcastHome, PodcastShow, PodcastVideo } from './types';
+import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist, PlaylistWithTracks, Recap, SearchResponse, Settings, SourceInfo, SourceKind, SourceStatus, Track, Warning, YubalState, User, Role, Lyrics, Album, ChartSummary, ChartFull, LyricsScanState, PlaylistSyncState, GenreSummary, PredictState, NewResponse, Output, OutputStatus, PodcastFeed, ServerUpdate, PodcastHome, PodcastShow, PodcastVideo, AudioBook, EBook, BooksHome, BookProgress } from './types';
 
 const KEY_URL = 'klang.serverUrl';
 const KEY_LOCAL = 'klang.localUrl';
@@ -420,6 +420,8 @@ class Api {
     if (!coverId) return undefined;
     // Podkastbilder og YouTube Music-bilder er vanlige nettadresser.
     if (/^https?:\/\//.test(coverId)) return this.imageUrl(coverId, size);
+    // Lydbøker og e-bøker: «bok:<id>».
+    if (coverId.startsWith('bok:')) return this.bookCoverUrl(coverId.slice(4));
     return `${this.serverUrl}/api/cover/${encodeURIComponent(coverId)}?size=${size}&t=${encodeURIComponent(this.token)}`;
   }
 
@@ -533,6 +535,27 @@ class Api {
   /** Adresse på Klang-serveren med innloggingsnøkkel (for lyd som spilles direkte, f.eks. Podme). */
   absolute(path: string) {
     return `${this.serverUrl}${path}${path.includes('?') ? '&' : '?'}t=${encodeURIComponent(this.token)}`;
+  }
+  // ---------- lydbøker og e-bøker ----------
+  books = () => this.req<BooksHome>('/api/books');
+  audiobook = (id: string) => this.req<AudioBook & { parts: NonNullable<AudioBook['parts']>; chapters: NonNullable<AudioBook['chapters']> }>(`/api/books/audio/${encodeURIComponent(id)}`);
+  ebook = (id: string) => this.req<EBook>(`/api/books/ebook/${encodeURIComponent(id)}`);
+  bookProgress = (id: string, p: { positionSec?: number; durationSec?: number; cfi?: string; percent?: number; completed?: boolean }) =>
+    this.req<BookProgress>(`/api/books/${encodeURIComponent(id)}/progress`, { method: 'PUT', body: p });
+  clearBookProgress = (id: string) => this.req<{ ok: boolean }>(`/api/books/${encodeURIComponent(id)}/progress`, { method: 'DELETE' });
+  scanBooks = () => this.req<{ audiobooks: number; ebooks: number; errors: string[] }>('/api/books/scan', { method: 'POST' });
+  bookSettings = () => this.req<{ audioDir: string | null; ebookDir: string | null; absUrl: string | null; absToken: boolean }>('/api/books/settings');
+  saveBookSettings = (b: { absUrl?: string; absToken?: string }) =>
+    this.req<{ ok: boolean; audiobookshelf: { ok: boolean; libraries: number; error?: string } | null }>('/api/books/settings', { method: 'PUT', body: b });
+  bookCoverUrl(id: string) {
+    return `${this.serverUrl}/api/books/${encodeURIComponent(id)}/cover?t=${encodeURIComponent(this.token)}`;
+  }
+  /** Leseren (EPUB og CBZ) som egen side på serveren. */
+  readerUrl(id: string) {
+    return `${this.serverUrl}/api/books/ebook/${encodeURIComponent(id)}/read?t=${encodeURIComponent(this.token)}`;
+  }
+  ebookFileUrl(id: string, download = false) {
+    return `${this.serverUrl}/api/books/ebook/${encodeURIComponent(id)}/file?t=${encodeURIComponent(this.token)}${download ? '&dl=1' : ''}`;
   }
   serverUpdate = () => this.req<ServerUpdate>('/api/system/update');
   requestServerUpdate = (action: 'check' | 'update') => this.req<{ ok: boolean }>('/api/system/update', { method: 'POST', body: { action } });

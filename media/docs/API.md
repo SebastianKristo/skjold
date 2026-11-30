@@ -1110,3 +1110,56 @@ channels, `tvg-id` + `tvg-chno`), `GET /api/livetv/feed/presets.xml` (XMLTV from
 playlist with absolute URLs, or redirects). Each enabled source is one Jellyfin M3U tuner (`FriendlyName` «Skjold: …»)
 with one XMLTV listing provider bound to it. Tables: `livetv_sources`, `livetv_channels`, `livetv_meta` (`server/src/livetv/store.ts`).
 
+
+## Gratis filmer (docs/GRATIS-FILMER.md)
+
+Lovlig gratis innhold: spillefilmer i offentlig eiendom fra Internet Archive, hele filmer som rettighetshaverne selv legger
+ut på YouTube, Blender Studio sine åpne filmer og kortfilmer/dokumentarer med fri lisens fra Wikimedia Commons. Skjold
+strømmer rett fra kilden og lagrer ingen filmer. Kode: `server/src/free/`, ruter `server/src/routes/free.ts`, web
+`web/src/pages/FreeFilmsPages.tsx` og Innstillinger › Gratis filmer.
+
+Av som standard. Innstillinger (`GET/PATCH /api/settings`, admin):
+
+| key | type (default) | effect |
+|---|---|---|
+| `freeFilmsEnabled` | bool (false) | av: alle `/api/free/*` svarer `404`, `freeFilms.enabled` er false |
+| `freeFilmsVisibility` | `admins` \| `all` (`admins`) | hvem som ser modulen; barneprofiler (`isKid`) ser den aldri (`403`) |
+| `freeFilmsSources` | `("archive"\|"youtube"\|"blender"\|"commons")[]` (alle) | kildene som brukes; ukjente gir `400` |
+| `youtubeApiKey` | string (`SKJOLD_YOUTUBE_API_KEY`, tom) | valgfri YouTube Data API-nøkkel; skrives bare – GET gir `youtubeHasKey` |
+
+`GET /api/system/info` har `freeFilms: { enabled: false }` eller `{ enabled: true, visibility: "admins" | "all" }`. Klientene viser
+«Gratis filmer» (web: under «Mer») bare når `enabled` er true, brukeren ikke er en barneprofil, og `visibility` er `all` eller
+brukeren er administrator.
+
+```ts
+FreeLicence = { code: "pd" | "cc0" | "cc-by" | "cc-by-sa" | "cc-by-nd" | "cc-by-nc" | "cc-by-nc-sa" | "cc-by-nc-nd" | "youtube",
+                label: string /* «Offentlig eiendom», «CC BY 3.0», «Lagt ut gratis av rettighetshaveren» */, url: string | null }
+FreeItem = {
+  id: string,                          // "<source>:<sourceId>"
+  source: "archive" | "youtube" | "blender" | "commons",
+  sourceId: string,                    // Archive-identifikator, YouTube-video-id, Blender-slug, Commons-filnavn uten «File:»
+  title, year: number | null, overview: string | null, runtime: number | null /* sekunder */,
+  posterUrl: string | null,            // 2:3 / kvadratisk (Archive), absolutt https-adresse hos kilden
+  thumbUrl: string | null,             // 16:9 (YouTube, Commons, Blender)
+  licence: FreeLicence, attribution: string | null, sourceUrl: string, sourceLabel: string
+}
+FreePlay = { kind: "file", url, mime: string | null, width: number | null, height: number | null, sizeBytes: number | null }
+         | { kind: "youtube", videoId, embedUrl /* youtube-nocookie.com */, watchUrl }
+FreeDetail = FreeItem & { play: FreePlay | null, tags: string[] }
+FreeRow = { id, title, source, layout: "poster" | "thumb", items: FreeItem[] }
+```
+
+| Method | Path | Auth | Response |
+|---|---|---|---|
+| GET | `/api/free/rows` | bruker med tilgang | `{ rows: FreeRow[], errors: { source, message }[] }` – rader: `klassikere`, `film-noir`, `skrekk`, `stumfilm`, `komedie` (Archive, `poster`), `youtube` «Fra YouTube» (`thumb`), `kortfilmer` «Kortfilmer og dokumentarer» (Blender + Commons, `thumb`). Tomme rader utelates; en kilde som feiler gir en norsk melding i `errors` |
+| GET | `/api/free/search?q=` | bruker med tilgang | `{ query, sections: { source, title, items: FreeItem[] }[], errors }`; `q` minst 2 tegn (ellers `400`) |
+| GET | `/api/free/items/:source/:id` | bruker med tilgang | `FreeDetail`; `404` når filmen ikke består lisensregelen, YouTube-videoen ikke er fra en godkjent kanal, eller kilden er slått av |
+| POST | `/api/admin/free/test` | admin | tømmer bufferen og henter litt fra hver kilde → `{ sources: { source, label, ok, ms, count, error }[] }` |
+| POST | `/api/admin/free/clear-cache` | admin | `{ ok: true }` |
+
+Avspilling: `kind: "file"` spilles direkte fra kilden i en `<video>` (archive.org, upload.wikimedia.org og download.blender.org
+støtter Range; CORS trengs ikke). `kind: "youtube"` spilles i YouTube sin innebygde spiller (`embedUrl`); last aldri ned fra YouTube.
+Ingen fremdrift eller «sett»-status lagres for Gratis filmer.
+
+Buffer: svarene fra kildene ligger i minnet og i tabellen `free_cache` (rader 6 t, detaljer 24 t, søk og RSS 1 t, kanal-id-er 7 døgn).
+Feiler en kilde, brukes et utløpt svar hvis det finnes. Tidsavbrudd 12 s per kall.

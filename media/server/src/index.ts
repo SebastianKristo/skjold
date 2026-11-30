@@ -38,6 +38,8 @@ import collectionRoutes from './routes/collections.js';
 import livetvRoutes, { LIVETV_PUBLIC } from './routes/livetv.js';
 import extrasRoutes from './routes/extras.js';
 import themeRoutes from './routes/theme.js';
+import freeRoutes from './routes/free.js';
+import freeHooks from './free/index.js';
 
 const PUBLIC = [/^\/api\/health$/, /^\/api\/system\/info$/, /^\/api\/setup$/, /^\/api\/auth\/login$/, /^\/api\/hls\//, /^\/api\/images\//, /^\/api\/trickplay\//, /^\/api\/engine\/s\//, PASSWORDLESS_PUBLIC, CLOUD_PUBLIC, AVATARS_PUBLIC, ARR_PUBLIC, ARR_WEBHOOK_PUBLIC, LIVETV_PUBLIC];
 
@@ -105,6 +107,8 @@ await app.register(adminHooks);
 // Sonarr/Radarr settings validation + queue watcher; kids filter for household profiles (both engine modes)
 await app.register(arrHooks);
 await app.register(profileHooks);
+// Gratis filmer: sjekk av innstillingene (free/index.ts)
+await app.register(freeHooks);
 
 await app.register(authRoutes);
 await app.register(libraryRoutes);
@@ -124,6 +128,7 @@ await app.register(collectionRoutes);
 await app.register(livetvRoutes);
 await app.register(extrasRoutes);
 await app.register(themeRoutes);
+await app.register(freeRoutes);
 
 app.get('/api/health', async () => ({ ok: true }));
 

@@ -92,6 +92,7 @@ export default function RootLayout() {
         <Stack.Screen name="qr-login" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="video" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
         <Stack.Screen name="recap" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
+        <Stack.Screen name="reader" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       </Stack>
       </View>
       <MenuHost />

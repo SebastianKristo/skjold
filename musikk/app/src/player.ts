@@ -6,6 +6,7 @@ import { remoteOut } from './cast/remote';
 import { offline } from './offline';
 import type { Output, Track } from './types';
 import { rememberSession } from './sessions';
+import { getItem, setItem } from './storage';
 
 
 // Låseskjermen, Dynamic Island og Kontrollsenter: forrige/neste sang (iOS skjuler knappene uten disse),
@@ -15,7 +16,7 @@ import { rememberSession } from './sessions';
  * 15 s tilbake og 30 s frem (samme som i spilleren). iOS viser bare én av delene, så neste/forrige slås av for podkaster.
  */
 const lockOpts = (t?: Track) =>
-  t?.podcast
+  t?.podcast || t?.book
     ? { showNextTrack: false, showPreviousTrack: false, showSeekForward: true, showSeekBackward: true, seekForwardIntervalSeconds: 30, seekBackwardIntervalSeconds: 15 }
     : { showNextTrack: true, showPreviousTrack: true, showSeekForward: false, showSeekBackward: false };
 // Én avspillingskø for hele appen, bygget på expo-audio sin AudioPlaylist.
@@ -34,8 +35,10 @@ export interface PlayerState {
   repeat: 'none' | 'all' | 'single';
   /** 0–1 (brukes på web og Mac; på telefon styrer volumknappene). */
   volume: number;
-  /** Sovetimer: når musikken stopper (ms), eller «track» for slutten av sangen. */
-  sleepAt: number | 'track' | null;
+  /** Sovetimer: når musikken stopper (ms), «track» for slutten av sangen, «chapter» for slutten av kapitlet. */
+  sleepAt: number | 'track' | 'chapter' | null;
+  /** Hastigheten for lydbøker (0,75–3). Musikk og podkaster spilles alltid i 1×. */
+  bookRate: number;
   /** Spiller på en annen enhet (Lyrion), ellers null = denne enheten. */
   output: Output | null;
   /** Mens vi kobler til en Skjold/Squeezebox. */
@@ -44,7 +47,7 @@ export interface PlayerState {
   connectError?: string | null;
 }
 
-const initial: PlayerState = { queue: [], index: -1, playing: false, buffering: false, positionSec: 0, durationSec: 0, shuffle: false, repeat: 'none', volume: 1, sleepAt: null, output: null, context: null };
+const initial: PlayerState = { queue: [], index: -1, playing: false, buffering: false, positionSec: 0, durationSec: 0, shuffle: false, repeat: 'none', volume: 1, sleepAt: null, output: null, context: null, bookRate: 1 };
 
 class Player {
   state: PlayerState = initial;
@@ -96,7 +99,7 @@ class Player {
     const wasPlaying = this.state.playing;
     this.set({ playing: s.playing, buffering: s.isBuffering, positionSec: s.currentTime, durationSec: s.duration || (this.current?.durationMs ?? 0) / 1000 });
     const t = this.current;
-    if (t && !t.podcast && s.playing) this.maybeAutoplay(t);
+    if (t && !t.podcast && !t.book && s.playing) this.maybeAutoplay(t);
     // «Fortsett der du slapp»: hopp til stedet når sangen har startet.
     if (this.pendingSeek && s.duration > 0) {
       const at = this.pendingSeek;
@@ -108,6 +111,7 @@ class Player {
       this.sessionSaved = now;
       rememberSession(this.state.context, { trackId: t.id, title: t.title, positionSec: s.currentTime, at: now });
     }
+    if (t?.book) this.onBookStatus(t, s.currentTime, s.duration, wasPlaying, s.playing, now);
     if (t?.podcast) {
       this.podcastPos = s.currentTime;
       if ((wasPlaying && !s.playing) || (s.playing && now - this.podcastSaved > 15_000)) this.savePodcast(t);
@@ -144,8 +148,116 @@ class Player {
 
   private sleepTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** Sovetimer: pause etter et antall minutter, ved slutten av sangen («track»), eller av (null). */
-  setSleepTimer(v: number | 'track' | null) {
+  // ---------- lydbøker ----------
+  private bookPos = 0;
+  private bookSaved = 0;
+  private bookSeek: { index: number; sec: number } | null = null;
+
+  private onBookStatus(t: Track, sec: number, duration: number, wasPlaying: boolean, playing: boolean, now: number) {
+    const b = t.book!;
+    if (this.bookSeek && this.bookSeek.index === this.state.index && duration > 0) {
+      const at = this.bookSeek.sec;
+      this.bookSeek = null;
+      if (at > 1) this.seek(at);
+      return;
+    }
+    // Fortsett der du slapp (en gang per avspilling).
+    if (b.resumeSec && duration > 0 && sec < 2) {
+      const at = b.resumeSec;
+      b.resumeSec = undefined;
+      this.seek(at);
+      return;
+    }
+    this.bookPos = b.startSec + sec;
+    if ((wasPlaying && !playing) || (playing && now - this.bookSaved > 15_000)) this.saveBook(t);
+    // Sovetimer: slutten av kapitlet.
+    if (this.state.sleepAt === 'chapter' && playing && this.sleepChapterEnd != null && this.bookPos >= this.sleepChapterEnd - 0.5) {
+      this.sleepChapterEnd = null;
+      this.playlist?.pause();
+      this.set({ sleepAt: null });
+    }
+  }
+
+  /** Hvor langt du har kommet i boka som spilles (sekunder fra starten av boka). */
+  bookPosition(): number {
+    const t = this.current;
+    return t?.book ? t.book.startSec + this.state.positionSec : 0;
+  }
+
+  private saveBook(t: Track, ended = false) {
+    if (!t.book) return;
+    const last = ended && t.book.part === this.state.queue.length - 1;
+    const part = (t.durationMs ?? 0) / 1000;
+    const pos = last && part && this.bookPos >= t.book.startSec + part - 2 ? t.book.durationSec : this.bookPos;
+    if (pos < 5) return;
+    this.bookSaved = Date.now();
+    api.bookProgress(t.book.id, { positionSec: pos, durationSec: t.book.durationSec }).catch(() => undefined);
+  }
+
+  /** Gå til et sted i boka (sekunder fra starten). Bytter fil hvis boka er delt opp. */
+  seekBook(sec: number) {
+    const t = this.current;
+    if (!t?.book) return;
+    let index = this.state.index;
+    this.state.queue.forEach((q, i) => { if (q.book?.id === t.book!.id && q.book.startSec <= sec + 0.01) index = i; });
+    const start = this.state.queue[index]?.book?.startSec ?? 0;
+    const offset = Math.max(0, sec - start);
+    if (index === this.state.index) return this.seek(offset);
+    this.bookSeek = { index, sec: offset };
+    this.skipTo(index);
+  }
+
+  private chapterIndex(): number {
+    const t = this.current;
+    if (!t?.book) return -1;
+    const pos = this.bookPosition();
+    let i = 0;
+    t.book.chapters.forEach((c, j) => { if (c.startSec <= pos + 0.25) i = j; });
+    return i;
+  }
+
+  /** Neste kapittel. */
+  nextChapter() {
+    const t = this.current;
+    const i = this.chapterIndex();
+    const next = t?.book?.chapters[i + 1];
+    if (next) this.seekBook(next.startSec);
+  }
+
+  /** Forrige kapittel (eller starten av dette, når du er mer enn 3 sekunder inn). */
+  previousChapter() {
+    const t = this.current;
+    const i = this.chapterIndex();
+    const cur = t?.book?.chapters[i];
+    if (!t?.book || !cur) return;
+    const prev = this.bookPosition() - cur.startSec > 3 ? cur : t.book.chapters[Math.max(0, i - 1)]!;
+    this.seekBook(prev.startSec);
+  }
+
+  /** Hastighet for lydbøker. Huskes på enheten. */
+  setBookRate(r: number) {
+    const rate = Math.max(0.5, Math.min(3, r));
+    this.set({ bookRate: rate });
+    void setItem('klang.bookRate', String(rate));
+    this.applyBookRate();
+  }
+
+  /** Bruk lydbok-hastigheten når en bok spilles, ellers 1×. */
+  applyBookRate() {
+    const pl = this.playlist;
+    if (!pl) return;
+    const want = this.current?.book ? this.state.bookRate : 1;
+    try {
+      if (pl.playbackRate !== want) pl.playbackRate = want;
+    } catch {
+      // eldre plattform
+    }
+  }
+
+  private sleepChapterEnd: number | null = null;
+
+  /** Sovetimer: pause etter et antall minutter, ved slutten av sangen («track») eller kapitlet («chapter»), eller av (null). */
+  setSleepTimer(v: number | 'track' | 'chapter' | null) {
     if (this.sleepTimer) clearTimeout(this.sleepTimer);
     this.sleepTimer = null;
     if (typeof v === 'number') {
@@ -156,6 +268,12 @@ class Player {
       }, v * 60_000);
       this.set({ sleepAt: at });
     } else {
+      if (v === 'chapter') {
+        const t = this.current;
+        const c = t?.book?.chapters[this.chapterIndex()];
+        this.sleepChapterEnd = c ? c.endSec : null;
+        if (!c) return this.set({ sleepAt: null });
+      }
       this.set({ sleepAt: v });
     }
   }
@@ -191,6 +309,7 @@ class Player {
     }
     this.flushPlay(this.state.queue[prev]);
     this.set({ index: next, positionSec: 0 });
+    this.applyBookRate();
     this.updateLockScreen();
   }
 
@@ -199,6 +318,7 @@ class Player {
     const ms = this.listenedMs;
     this.listenedMs = 0;
     if (t?.podcast) return this.savePodcast(t, true);
+    if (t?.book) return this.saveBook(t, true);
     if (t && ms >= 5000) api.reportPlay(t, ms).catch(() => undefined);
   }
 
@@ -318,7 +438,8 @@ class Player {
     let queue = tracks;
     let index = startIndex;
     this.originalOrder = null;
-    if (this.state.shuffle) {
+    this.bookSeek = null;
+    if (this.state.shuffle && !tracks[startIndex]?.book) {
       this.originalOrder = tracks;
       const first = tracks[startIndex];
       queue = [first, ...shuffled(tracks.filter((_, i) => i !== startIndex))];
@@ -330,6 +451,7 @@ class Player {
     this.pinned = { index, until: Date.now() + 1500, fixed: false };
     this.set({ queue, index, positionSec: 0 });
     this.warmAhead(index + 1);
+    this.applyBookRate();
     pl.play();
     try {
       pl.setActiveForLockScreen(true, this.metadata(queue[index]), lockOpts(queue[index]));
@@ -491,6 +613,11 @@ function shuffled<T>(arr: T[]): T[] {
 }
 
 export const player = new Player();
+// Hastigheten for lydbøker huskes mellom gangene appen åpnes.
+void getItem('klang.bookRate').then((v) => {
+  const r = Number(v);
+  if (r >= 0.5 && r <= 3) player.setBookRate(r);
+}).catch(() => undefined);
 
 export function usePlayer(): PlayerState {
   return useSyncExternalStore(player.subscribe, player.get, player.get);

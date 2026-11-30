@@ -10,6 +10,7 @@ import { openAddToPlaylist } from '../addToPlaylist';
 import { formatDuration } from '../hooks';
 import { go } from '../nav';
 import { artistPath } from '../podcast';
+import { chapterMenu } from './BookControls';
 import { usePodcastVideo } from '../video/usePodcastVideo';
 import { player, usePlayer } from '../player';
 import { colors } from '../theme';
@@ -96,7 +97,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
     void api.dislike(t).catch(() => undefined);
     void player.next();
   };
-  const meta = t.podcast ? [t.artist] : [t.artist, t.album].filter(Boolean);
+  const meta = t.podcast || t.book ? [t.artist] : [t.artist, t.album].filter(Boolean);
 
   // Som YouTube Music: kontrollene til venstre, sangen midt på (med tommel opp/ned og meny), verktøyene til
   // høyre, og en tynn tidslinje langs hele toppen.
@@ -108,14 +109,14 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
       </View>
 
       <View style={s.left}>
-        {t.podcast
-          ? <Tool icon="back15" label="15 sekunder tilbake" onPress={() => player.seek(Math.max(0, st.positionSec - 15))} />
+        {t.podcast || t.book
+          ? <Tool icon="back15" label="15 sekunder tilbake" onPress={() => (t.book ? player.seekBook(Math.max(0, player.bookPosition() - 15)) : player.seek(Math.max(0, st.positionSec - 15)))} />
           : <Pressable onPress={() => { tap(); void player.previous(); }} style={s.skip} accessibilityRole="button" accessibilityLabel="Forrige"><Icon name="prev" size={24} /></Pressable>}
         <Pressable onPress={() => { tap(); void player.toggle(); }} style={({ pressed }) => [s.play, pressed && { transform: [{ scale: 0.92 }] }]} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
           <Icon name={st.playing ? 'pause' : 'play'} size={34} color={colors.text} />
         </Pressable>
-        {t.podcast
-          ? <Tool icon="fwd30" label="30 sekunder frem" onPress={() => player.seek(Math.min(st.durationSec || Infinity, st.positionSec + 30))} />
+        {t.podcast || t.book
+          ? <Tool icon="fwd30" label="30 sekunder frem" onPress={() => (t.book ? player.seekBook(Math.min(t.book.durationSec, player.bookPosition() + 30)) : player.seek(Math.min(st.durationSec || Infinity, st.positionSec + 30)))} />
           : <Pressable onPress={() => { tap(); void player.next(); }} style={s.skip} accessibilityRole="button" accessibilityLabel="Neste"><Icon name="next" size={24} /></Pressable>}
         <T size={12} color={colors.textDim} style={s.time}>{formatDuration(st.positionSec * 1000) || '0:00'} / {formatDuration(st.durationSec * 1000) || '0:00'}</T>
       </View>
@@ -125,14 +126,14 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
           <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={54} rounded={6} />
         </Pressable>
         <View style={{ flexShrink: 1, minWidth: 0, maxWidth: 420 }}>
-          <Pressable onPress={() => t.albumId && go(`/album/${encodeURIComponent(t.albumId)}`)} accessibilityRole="link">
+          <Pressable onPress={() => (t.book ? go(`/book/${encodeURIComponent(t.book.id)}`) : t.albumId && go(`/album/${encodeURIComponent(t.albumId)}`))} accessibilityRole="link">
             <Marquee weight="semibold" size={15}>{t.title}</Marquee>
           </Pressable>
           <Pressable onPress={() => { const p = artistPath(t); if (p) go(p); }} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.podcast ? 'podkasten' : 'artisten'}`}>
             <T size={13} color={colors.textDim} numberOfLines={1}>{meta.join(' • ')}</T>
           </Pressable>
         </View>
-        {t.podcast ? null : (
+        {t.podcast || t.book ? null : (
           <>
             <Pressable onPress={toggleStar} hitSlop={6} style={s.tool} accessibilityRole="button" accessibilityLabel={t.starred ? 'Fjern fra favoritter' : 'Liker'}>
               <Icon name="thumbUp" size={21} color={t.starred ? colors.text : colors.textDim} strokeWidth={t.starred ? 2.6 : 1.9} />
@@ -165,7 +166,8 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
         <View style={{ width: 90 }}>
           <Slider value={st.volume} onChange={(v) => player.setVolume(v)} label="Volum" live />
         </View>
-        {t.podcast ? null : (
+        {t.book ? <Tool icon="list" label="Kapitler" onPress={chapterMenu} /> : null}
+        {t.podcast || t.book ? null : (
           <>
             <View>
               <Tool icon="repeat" label={`Gjenta: ${st.repeat}`} onPress={() => { tap(); void player.cycleRepeat(); }} active={st.repeat !== 'none'} />

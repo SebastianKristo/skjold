@@ -29,6 +29,9 @@ const PartyPage = lazy(() => import('./pages/PartyPage').then((m) => ({ default:
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const LiveTvPage = lazy(() => import('./pages/LiveTvPage').then((m) => ({ default: m.LiveTvPage })));
 const LivePlayerPage = lazy(() => import('./player/LivePlayer').then((m) => ({ default: m.LivePlayerPage })));
+const FreeFilmsPage = lazy(() => import('./pages/FreeFilmsPages').then((m) => ({ default: m.FreeFilmsPage })));
+const FreeDetailPage = lazy(() => import('./pages/FreeFilmsPages').then((m) => ({ default: m.FreeDetailPage })));
+const FreePlayerPage = lazy(() => import('./pages/FreeFilmsPages').then((m) => ({ default: m.FreePlayerPage })));
 const SubtitleEditorPage = lazy(() => import('./pages/SubtitleEditorPage').then((m) => ({ default: m.SubtitleEditorPage })));
 
 function Gate() {
@@ -55,6 +58,7 @@ function Gate() {
       <Routes>
         <Route path="/play/:id" element={<PlayRoute />} />
         <Route path="/tv/play/:channelId" element={<LivePlayerPage />} />
+        <Route path="/gratis/:source/:id/spill" element={<FreePlayerPage />} />
         <Route path="/admin/*" element={<AdminRedirect />} />
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
@@ -71,6 +75,8 @@ function Gate() {
           <Route path="tv" element={<LiveTvPage />} />
           <Route path="tv/guide" element={<LiveTvPage />} />
           <Route path="request" element={<ArrSearchPage />} />
+          <Route path="gratis" element={<FreeFilmsPage />} />
+          <Route path="gratis/:source/:id" element={<FreeDetailPage />} />
           <Route path="settings/*" element={<SettingsPage />} />
           <Route path="link" element={<LinkDevicePage />} />
           <Route path="se-sammen" element={<PartyPage />} />

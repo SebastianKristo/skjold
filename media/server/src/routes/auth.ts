@@ -11,6 +11,7 @@ import { engineInfo } from '../engine/state.js';
 import { ipInNetworks } from '../admin/network.js';
 import { arrInfo } from '../arr/index.js';
 import { activeCount as liveTvChannelCount } from '../livetv/store.js';
+import { freeFilmsInfo } from '../free/index.js';
 
 export function isRemoteRequest(cfIp: string | undefined, ip: string) {
   // «Lokale nettverk» (Nettverk page): addresses the admin listed always count as home
@@ -46,6 +47,9 @@ export default async function authRoutes(app: FastifyInstance) {
       profiles: { enabled: true },
       // Direkte-TV (docs/DIREKTE-TV.md): klientene viser «Direkte-TV» bare når det finnes kanaler
       liveTv: { channels: engineInfo().mode === 'jellyfin' ? liveTvChannelCount() : 0 },
+      // Gratis filmer (docs/GRATIS-FILMER.md): klientene viser menypunktet bare når enabled er true og brukeren har
+      // tilgang (visibility 'all', eller administrator). Barneprofiler ser det aldri.
+      freeFilms: freeFilmsInfo(),
     };
   });
 

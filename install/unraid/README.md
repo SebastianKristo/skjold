@@ -283,3 +283,13 @@ tilbake ved å sette feltet tilbake og trykke **Apply**.
 Foretrekker du stacker: installer **Docker Compose Manager** fra Apps, og bruk
 [`../compose/docker-compose.yml`](../compose/docker-compose.yml) med [`skjold.env`](skjold.env) og
 [`../compose/docker-compose.dokumenter.yml`](../compose/docker-compose.dokumenter.yml) med [`dokumenter.env`](dokumenter.env).
+
+## Riktige ikoner i Unraid
+
+Unraid husker ikonet fra da en container ble lagt inn. Har en container feil eller gammel logo, kjør dette i Unraid-terminalen og ta så «Force update» på containerne som ble endret:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/riktige-ikoner.sh)
+```
+
+Skriptet skriver riktig ikonadresse i malene under `/boot/config/plugins/dockerMan/templates-user/` (med en kopi av den gamle malen) og tømmer ikonmellomlageret for Skjold-containerne.

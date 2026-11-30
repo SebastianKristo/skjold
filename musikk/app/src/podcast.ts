@@ -21,6 +21,7 @@ export function episodeTrack(e: PodcastEpisode, show?: { title?: string; image?:
 /** Hvor «artisten» peker: podkastsiden for episoder, ellers artistsiden. */
 export function artistPath(t: Track): string | null {
   if (t.podcast) return `/podcast/${encodeURIComponent(t.podcast.feedUrl)}`;
+  if (t.book) return `/book/${encodeURIComponent(t.book.id)}`;
   if (t.artistId) return `/artist/${encodeURIComponent(t.artistId)}`;
   // Uten artist-id (f.eks. sanger fra YouTube Music): slå opp artisten på navn.
   const name = t.artist?.split(/,| & | feat\.? | ft\.? /i)[0]?.trim();

@@ -62,6 +62,11 @@ export interface Settings extends MediaSettings {
   radarrMinimumAvailability: 'announced' | 'inCinemas' | 'released';
   requestsEnabled: boolean; // non-admins may request content
   requestsAutoApprove: 'admins' | 'everyone';
+  // Gratis filmer (docs/GRATIS-FILMER.md, free/) – av som standard, og bare for administratorer når den slås på
+  freeFilmsEnabled: boolean;
+  freeFilmsVisibility: 'admins' | 'all';
+  freeFilmsSources: ('archive' | 'youtube' | 'blender' | 'commons')[];
+  youtubeApiKey: string; // valgfri; skrives bare – GET gir youtubeHasKey
 }
 
 export interface CloudMember {
@@ -143,6 +148,10 @@ const defaults: Settings = {
   radarrMinimumAvailability: 'released',
   requestsEnabled: true,
   requestsAutoApprove: 'admins',
+  freeFilmsEnabled: false,
+  freeFilmsVisibility: 'admins',
+  freeFilmsSources: ['archive', 'youtube', 'blender', 'commons'],
+  youtubeApiKey: process.env.SKJOLD_YOUTUBE_API_KEY ?? '',
 };
 
 /** Written only by the server itself (Skjold Cloud pairing) – ignored in PATCH /api/settings. */
@@ -151,7 +160,7 @@ export const INTERNAL_KEYS: (keyof Settings)[] = ['cloudServerId', 'cloudServerS
 
 const SECRET_KEYS: (keyof Settings)[] = ['tmdbApiKey', 'openSubtitlesApiKey', 'openSubtitlesPassword', 'skjoldIdClientSecret',
   'jellyfinApiKey', 'jellyfinManagedApiKey', 'jellyfinAdminPassword', 'cloudServerSecret', 'cloudTunnelToken',
-  'sonarrApiKey', 'radarrApiKey'];
+  'sonarrApiKey', 'radarrApiKey', 'youtubeApiKey'];
 type Listener = (changed: (keyof Settings)[]) => void;
 const listeners = new Set<Listener>();
 
@@ -232,5 +241,8 @@ export function maskedSettings() {
   s.radarrHasKey = !!getSettings().radarrApiKey;
   delete s.sonarrApiKey;
   delete s.radarrApiKey;
+  // YouTube Data API-nøkkel (Gratis filmer): også bare skrives
+  s.youtubeHasKey = !!getSettings().youtubeApiKey;
+  delete s.youtubeApiKey;
   return s;
 }

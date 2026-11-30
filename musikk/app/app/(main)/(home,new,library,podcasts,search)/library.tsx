@@ -172,6 +172,13 @@ export default function Library() {
               <T size={12} color={colors.textDim} numberOfLines={1}>Følger</T>
             </Pressable>
           ) : null}
+          {!filter ? (
+            <Pressable onPress={() => go('/books')} style={{ width: cell }} accessibilityRole="button">
+              <BooksTile size={cell} />
+              <T weight="bold" size={13} numberOfLines={1} style={{ marginTop: 6 }}>Bøker</T>
+              <T size={12} color={colors.textDim} numberOfLines={1}>Lydbøker og e-bøker</T>
+            </Pressable>
+          ) : null}
           {dl && (dl.count || dl.pending) && (!filter || filter === 'playlist') ? (
             <Pressable onPress={() => go('/downloads')} style={{ width: cell }} accessibilityRole="button">
               <DlCover size={cell} />
@@ -210,6 +217,15 @@ export default function Library() {
               </View>
             </Pressable>
           ) : null}
+          {!filter ? (
+            <Pressable onPress={() => go('/books')} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button">
+              <BooksTile size={64} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T weight="bold" size={16}>Bøker</T>
+                <T size={13} color={colors.textDim}>Lydbøker og e-bøker</T>
+              </View>
+            </Pressable>
+          ) : null}
           {dl && (dl.count || dl.pending) && (!filter || filter === 'playlist') ? (
             <Pressable onPress={() => go('/downloads')} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button">
               <DlCover size={64} />
@@ -242,6 +258,14 @@ function PodCover({ size }: { size: number }) {
   return (
     <LinearGradient colors={['#1F8C84', '#4F5BD5']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: size, height: size, borderRadius: 4, alignItems: 'center', justifyContent: 'center' }}>
       <Icon name="mic" size={size * 0.42} color="#fff" />
+    </LinearGradient>
+  );
+}
+
+function BooksTile({ size }: { size: number }) {
+  return (
+    <LinearGradient colors={['#B85A2E', '#FFC247']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ width: size, height: size, borderRadius: 4, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="book" size={size * 0.42} color="#fff" />
     </LinearGradient>
   );
 }

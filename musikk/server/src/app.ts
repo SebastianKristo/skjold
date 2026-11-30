@@ -14,6 +14,8 @@ import { PlaylistSync } from './playlistSync.js';
 import { Lyrion, discoverSkjold, listOutputs, type SkjoldInfo } from './outputs.js';
 import { oppdatererKlient, OppdatererFeil, tilAppStatus } from './oppdaterer.js';
 import { PodmeClient, PodmeError, isPodme, podmeEpisodeId, podmeShowId } from './podme.js';
+import { Books } from './books/library.js';
+import { registerBooks } from './books/routes.js';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import { Readable } from 'node:stream';
@@ -91,6 +93,8 @@ export interface AppDeps {
   cloud?: { fetch?: typeof fetch; spawn?: SpawnLike; schedule?: Schedule; localUrls?: string[]; env?: NodeJS.ProcessEnv };
   /** Byttes ut i tester: Skjold Oppdaterer. */
   oppdatererFetch?: typeof fetch;
+  /** Byttes ut i tester: Audiobookshelf. */
+  booksFetch?: typeof fetch;
   /** Kjører vi i Docker? (Standard: finnes /.dockerenv.) */
   iDocker?: boolean;
 }
@@ -151,7 +155,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
 
   // ---------- innlogging ----------
-  const isPublic = (url: string) => url.startsWith('/api/skjold/') || url.startsWith('/s/') || url.startsWith('/api/video/p/') || url.startsWith('/api/health') || url.startsWith('/api/auth/login') || url.startsWith('/api/auth/public/') || url.startsWith('/api/auth/skjold/') || !url.startsWith('/api/');
+  const isPublic = (url: string) => url.startsWith('/api/skjold/') || url.startsWith('/s/') || url.startsWith('/api/video/p/') || url.startsWith('/api/health') || url.startsWith('/api/auth/login') || url.startsWith('/api/auth/public/') || url.startsWith('/api/auth/skjold/') || url.startsWith('/api/books/reader/') || !url.startsWith('/api/');
   app.addHook('onRequest', async (req) => {
     if (isPublic(req.url)) return;
     const header = req.headers.authorization;
@@ -1413,6 +1417,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   }
 
   app.get('/api/stream/:id', async (req, reply) => {
+    // Lydbøker: bok:<bok-id>:<del>. Samme adresse for appen, Lyrion (Skjold-høyttalerne) og Chromecast.
+    const bok = /^bok:([\w-]+):(\d+)$/.exec((req.params as { id: string }).id);
+    if (bok) return bookRoutes.streamPart(req, reply, bok[1]!, Number(bok[2]), Boolean((req.query as Record<string, string>).dl));
     const { sourceId, id } = splitId((req.params as { id: string }).id);
     const { maxBitRate, dl, format } = req.query as Record<string, string>;
     const src = lib(req).source(sourceId);
@@ -2373,6 +2380,21 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     }
     return { ok: true };
   });
+
+  // ---------- lydbøker og e-bøker ----------
+  const books = new Books({
+    db, dataDir: config.dataDir, audioDir: config.audiobookDir, ebookDir: config.ebookDir,
+    absUrl: config.audiobookshelfUrl, absToken: config.audiobookshelfToken, fetch: deps.booksFetch,
+    log: (m) => app.log.warn(m),
+  });
+  const bookRoutes = registerBooks(app, {
+    books, me, requireAdmin, fetch: deps.booksFetch,
+  });
+  if (deps.lyricsSchedule && (books.audioDir || books.ebookDir || books.absClient())) {
+    // Skann kort etter oppstart, og så hver 6. time (nye bøker dukker opp av seg selv).
+    setTimeout(() => void books.scan().catch(() => undefined), 20_000).unref();
+    setInterval(() => void books.scan().catch(() => undefined), 6 * 3600_000).unref();
+  }
 
   // ---------- hopp over reklame i podkaster ----------
   // Lydbiter som går igjen i flere episoder (innlagt reklame, jingler) finnes automatisk; resten markerer brukerne.

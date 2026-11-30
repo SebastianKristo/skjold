@@ -11,6 +11,8 @@ import { APill, Button, Empty, ErrorBox, Loading, Page, Row, Section, Seg, usePo
 type Filter = 'alle' | 'intro' | 'trickplay' | 'feil';
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+/** Jobbens fremdrift: én desimal under 10 % (med tusenvis av titler går den sakte forbi 0 %). */
+const pctText = (p: number) => `${(p * 100).toLocaleString('nb-NO', { maximumFractionDigits: p < 0.1 ? 1 : 0 })} %`;
 
 function Coverage({ label, n, total }: { label: string; n: number; total: number }) {
   const p = pct(n, total);
@@ -87,7 +89,7 @@ export function AnalysisPage() {
 
   const taskLine = (t: AnalysisOverview['tasks'][number]) =>
     t.state === 'running'
-      ? `Kjører nå${t.progress != null ? ` – ${Math.round(t.progress * 100)} %` : ''}`
+      ? `Kjører nå${t.progress != null ? ` – ${pctText(t.progress)}` : ''}`
       : t.lastEnd
         ? `Sist kjørt ${formatDateTime(t.lastEnd)}${t.lastStatus ? ` (${STATUS[t.lastStatus] ?? t.lastStatus})` : ''}`
         : 'Har ikke kjørt ennå';
@@ -139,7 +141,7 @@ export function AnalysisPage() {
               label="Lag forhåndsbilder (trickplay)"
               help={
                 <>
-                  Jellyfin lager små bilder for tidslinjen for alt som mangler. Det går sakte med vilje (én tråd, lav prioritet).
+                  Jellyfin lager små bilder for tidslinjen for alt som mangler, fra nøkkelbildene i filen og med lav prioritet. Prosenten gjelder alle filmer og episoder, så den går sakte. {totals.episodes + data.movies.total > 0 && <>Har forhåndsbilder nå: {(totals.trickplay + data.movies.trickplay).toLocaleString('nb-NO')} av {(totals.episodes + data.movies.total).toLocaleString('nb-NO')}.</>}
                   <br />
                   {trickTask ? (
                     <>
