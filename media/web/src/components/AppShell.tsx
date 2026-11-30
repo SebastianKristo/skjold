@@ -502,7 +502,7 @@ function Sidebar() {
   const arrOn = !!(system?.arr?.sonarr || system?.arr?.radarr);
   const showArrSearch = !user?.isKid && (arrOn || !!user?.isAdmin);
   const tab = new URLSearchParams(loc.search).get('tab');
-  const moreRoutes = ['/search', '/favorites', '/discover'];
+  const moreRoutes = ['/search', '/favorites', '/discover', '/se-sammen'];
   const onMore = moreRoutes.includes(loc.pathname) || loc.pathname.startsWith('/settings') || tab === 'categories';
   const [moreOpen, setMoreOpen] = useState(() => readLocal('skjold.sidebarMore', false) || onMore);
   useEffect(() => {
@@ -558,6 +558,7 @@ function Sidebar() {
             <SideLink to={genreTarget} icon="tag" label="Sjangre" active={false} />
             <SideLink to="/favorites" icon="bookmark" label="Favoritter" active={loc.pathname === '/favorites'} />
             <SideLink to="/discover" icon="sparkles" label="For deg" active={loc.pathname === '/discover'} />
+            <SideLink to="/se-sammen" icon="users" label="Se sammen" active={loc.pathname.startsWith('/se-sammen')} />
             <SideLink to="/settings" icon="settings" label="Innstillinger" active={loc.pathname.startsWith('/settings')} />
           </div>
         )}

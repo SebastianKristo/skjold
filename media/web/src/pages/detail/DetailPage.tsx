@@ -32,6 +32,7 @@ import { SiblingStepper } from './SiblingStepper';
 import { SubtitlesDialog } from './SubtitlesDialog';
 import { admin } from '../../api/admin';
 import { MissingEpisodes } from '../../components/arr/MissingEpisodes';
+import { useStartParty } from '../../party/start';
 
 type Dialog = null | 'identify' | 'edit' | 'segments' | 'subtitles' | 'download' | 'rating';
 const BACKDROP_KEY = 'skjold.detailBackdrop';
@@ -108,6 +109,7 @@ function useItemLibrary(item: ItemDetail): Library | null {
 function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () => void; setItem: (d: ItemDetail) => void }) {
   const { user, system } = useAuth();
   const notify = useToast();
+  const startParty = useStartParty();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -244,6 +246,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   const seasonId = isSeason ? item.id : item.seasonId;
 
   const menuItems: (MenuItem | 'separator')[] = [
+    { label: 'Start «Se sammen» med denne', icon: 'users', onSelect: () => playTarget && void startParty({ item: playTarget }), hidden: !playTarget },
     { label: 'Spill av fra start', icon: 'replay10', onSelect: () => playTarget && navigate(playHref(playTarget.id, { t: 0, sub })), hidden: !resumeAt || !playTarget },
     {
       label: cast.state === 'connected' ? `Spill av på ${cast.device ?? 'TV'}` : 'Spill av på TV',
