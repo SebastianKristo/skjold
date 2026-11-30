@@ -55,7 +55,7 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with: { workspaces: drive/desktop -> target }
       - run: npm ci
-      # Ikonene fra logoen i drive/merke/ (plassholderen brukes til logoen finnes).
+      # Ikonene fra logoen i drive/merke/.
       - run: bash scripts/ikoner.sh
         shell: bash
       - run: npx tauri build ${{ matrix.args }}

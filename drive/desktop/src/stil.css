@@ -48,7 +48,8 @@ html, body {
 main { padding: 44px 20px 24px; display: flex; flex-direction: column; gap: 14px; max-width: 640px; margin: 0 auto; }
 
 .topp { display: flex; align-items: center; justify-content: center; padding-bottom: 4px; }
-.ordmerke { display: flex; align-items: baseline; gap: 7px; }
+.ordmerke { display: flex; align-items: center; gap: 8px; }
+.ordmerke .logo { width: 28px; height: 28px; margin-right: 4px; flex: none; }
 .ordmerke .skjold { font-weight: 600; letter-spacing: 0.22em; font-size: 13px; }
 .ordmerke .drive { font-weight: 400; font-size: 17px; color: var(--gull-ord); }
 

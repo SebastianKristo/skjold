@@ -3,22 +3,28 @@ import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { colors, fonts } from '../theme';
 
 /**
- * Midlertidig Skjold Drive-merke: en avrundet flis med Skjold-gradienten og tre lagdelte ark.
- * Den ekte logoen kommer i drive/merke/ (skjold-drive-ikon.svg). Når den finnes, lager
- * `npm run icons` (scripts/ikoner.mjs) app-ikonene av den; denne komponenten kan da byttes til samme tegning.
+ * Skjold Drive-logoen (drive/merke/skjold-drive-ikon.svg): en avrundet flis med Skjold-gradienten, to ark bak
+ * og en mappe foran. Samme tegning som app-ikonene (`npm run icons` lager dem fra drive/merke/).
  */
 export function DriveMark({ size = 28 }: { size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 64 64" accessibilityIgnoresInvertColors>
+    <Svg width={size} height={size} viewBox="0 0 1024 1024" accessibilityIgnoresInvertColors>
       <Defs>
-        <LinearGradient id="dg" x1="0" y1="0" x2="1" y2="1">
+        <LinearGradient id="sdg" x1="0" y1="0" x2="1" y2="1">
           {colors.gradient.map((c, i) => <Stop key={c} offset={i / (colors.gradient.length - 1)} stopColor={c} />)}
         </LinearGradient>
+        <LinearGradient id="sds" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#fff" stopOpacity={0.22} />
+          <Stop offset="0.5" stopColor="#fff" stopOpacity={0} />
+        </LinearGradient>
       </Defs>
-      <Rect x="2" y="2" width="60" height="60" rx="16" fill="url(#dg)" />
-      <Path d="M17 25.5 32 18l15 7.5-15 7.5z" fill="#0b0b0c" fillOpacity={0.88} />
-      <Path d="M17 32.5 32 40l15-7.5" stroke="#0b0b0c" strokeOpacity={0.7} strokeWidth={3.4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      <Path d="M17 39.5 32 47l15-7.5" stroke="#0b0b0c" strokeOpacity={0.5} strokeWidth={3.4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Rect width="1024" height="1024" rx="230" fill="url(#sdg)" />
+      <Rect width="1024" height="1024" rx="230" fill="url(#sds)" />
+      <Rect x="330" y="214" width="420" height="500" rx="56" fill="#0b0b0c" fillOpacity={0.22} rotation={8} origin="540, 464" />
+      <Rect x="300" y="262" width="420" height="500" rx="56" fill="#0b0b0c" fillOpacity={0.4} rotation={-4} origin="510, 512" />
+      <Path d="M236 404c0-30 24-54 54-54h132c18 0 34 9 44 24l26 38h228c30 0 54 24 54 54v280c0 30-24 54-54 54H290c-30 0-54-24-54-54z" fill="#141415" />
+      <Path d="M300 520h300" stroke="#f0c46a" strokeWidth={30} strokeLinecap="round" />
+      <Path d="M300 592h190" stroke="#f0c46a" strokeWidth={30} strokeLinecap="round" strokeOpacity={0.55} />
     </Svg>
   );
 }

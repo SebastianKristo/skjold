@@ -8,6 +8,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { profilbilde } from './ring';
+// Logoen fra drive/merke/ (samme tegning som programikonet).
+import logo from '../../merke/skjold-drive-ikon.svg';
 
 type Status =
   | { tilstand: 'starter' | 'synkronisert' | 'pause' | 'utlogget' }
@@ -84,7 +86,13 @@ export function bytes(n: number): string {
 }
 
 function ordmerke(): HTMLElement {
-  return el('div', { class: 'ordmerke' }, el('span', { class: 'skjold' }, 'SKJOLD'), el('span', { class: 'drive' }, 'Drive'));
+  return el(
+    'div',
+    { class: 'ordmerke', role: 'heading', 'aria-label': 'Skjold Drive' },
+    el('img', { class: 'logo', src: logo, alt: '', width: '28', height: '28' }),
+    el('span', { class: 'skjold' }, 'SKJOLD'),
+    el('span', { class: 'drive' }, 'Drive'),
+  );
 }
 
 function statusPunkt(s: Status | null): string {
