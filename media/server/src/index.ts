@@ -33,6 +33,7 @@ import { ARR_WEBHOOK_PUBLIC } from './arr/webhook.js';
 import arrHooks from './arr/index.js';
 import profileRoutes from './routes/profiles.js';
 import profileHooks from './profiles/hooks.js';
+import partyRoutes from './routes/party.js';
 import collectionRoutes from './routes/collections.js';
 
 const PUBLIC = [/^\/api\/health$/, /^\/api\/system\/info$/, /^\/api\/setup$/, /^\/api\/auth\/login$/, /^\/api\/hls\//, /^\/api\/images\//, /^\/api\/trickplay\//, /^\/api\/engine\/s\//, PASSWORDLESS_PUBLIC, CLOUD_PUBLIC, AVATARS_PUBLIC, ARR_PUBLIC, ARR_WEBHOOK_PUBLIC];
@@ -115,6 +116,7 @@ await app.register(avatarRoutes);
 await app.register(adminExtraRoutes);
 await app.register(arrRoutes);
 await app.register(profileRoutes);
+await app.register(partyRoutes);
 await app.register(collectionRoutes);
 
 app.get('/api/health', async () => ({ ok: true }));

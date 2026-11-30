@@ -15,6 +15,7 @@ import { playHref, usePlay } from './PlayContext';
 import { useSelection } from './Selection';
 import { openCollectionPicker } from './CollectionPicker';
 import { useToast } from './Toast';
+import { useStartParty } from '../party/start';
 
 type Variant = 'poster' | 'thumb';
 
@@ -125,6 +126,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
   const isMedia = item.type === 'movie' || item.type === 'episode';
   const canDelete = useDeleteAllowed(isAdmin);
   const queue = useQueue();
+  const startParty = useStartParty();
   const what = item.type === 'show' ? 'Serien' : item.type === 'season' ? 'Sesongen' : item.type === 'episode' ? 'Episoden' : 'Filmen';
 
   /** «Spill alle» / «Bland»: spill den første, resten blir køen. */
@@ -227,6 +229,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
     { label: 'Spill neste', icon: 'queueNext', onSelect: () => void enqueue(true) },
     { label: 'Legg til i kø', icon: 'queueAdd', onSelect: () => void enqueue(false) },
     { label: `Tøm køen (${queue.length})`, icon: 'close', onSelect: () => (clearQueue(), notify('Køen er tømt', 'info')), hidden: queue.length === 0 },
+    { label: 'Se sammen …', icon: 'users', onSelect: () => void startParty({ item }) },
     'separator',
     { label: ud.played ? 'Merk som usett' : 'Merk som sett', icon: 'checkCircle', onSelect: togglePlayed, hidden: isGroup },
     // Serier og sesonger kan være delvis sett: begge valgene, som i Plex
