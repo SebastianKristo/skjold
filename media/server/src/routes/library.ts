@@ -9,6 +9,8 @@ import { itemImage, personImage, contentTypeFor } from '../images.js';
 import { notFound, badRequest, now, sortTitle } from '../util/misc.js';
 import { tmdbEnabled } from '../metadata/tmdb.js';
 import { getRating, setRating } from '../ratings.js';
+import { letterIndex } from '../util/letters.js';
+import { builtinRows, cached } from '../libraryRows.js';
 
 const SORTS: Record<string, string> = {
   title: 'i.sort_title COLLATE NOCASE',
@@ -18,7 +20,55 @@ const SORTS: Record<string, string> = {
   played: "COALESCE(ud.last_played_at, '')",
   random: 'RANDOM()',
   premiere: "COALESCE(i.premiere_date, '')",
+  runtime: 'COALESCE(i.runtime, 0)',
 };
+
+/** Filteret for GET /api/items (og /api/items/letters): `FROM items i LEFT JOIN user_data ud … WHERE …` + parametre. */
+function itemsFilter(q: Record<string, string | undefined>, userId: string) {
+  const where: string[] = [];
+  const params: any[] = [userId];
+  const types = (q.type ?? 'movie,show').split(',').filter((t) => ['movie', 'show', 'season', 'episode'].includes(t));
+  where.push(`i.type IN (${types.map(() => '?').join(',')})`);
+  params.push(...types);
+  if (q.libraryId) {
+    where.push('i.library_id = ?');
+    params.push(q.libraryId);
+  }
+  if (q.parentId) {
+    where.push('i.parent_id = ?');
+    params.push(q.parentId);
+  }
+  if (q.genre) {
+    where.push('EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?)');
+    params.push(q.genre);
+  }
+  if (q.year) {
+    where.push('i.year = ?');
+    params.push(Number(q.year));
+  }
+  if (q.search) {
+    where.push('(norm(i.title) LIKE ? OR norm(i.original_title) LIKE ?)');
+    const s = `%${searchNorm(q.search)}%`;
+    params.push(s, s);
+  }
+  if (q.letter) {
+    if (q.letter === '#') where.push("substr(i.sort_title, 1, 1) NOT BETWEEN 'a' AND 'z'");
+    else {
+      where.push('substr(i.sort_title, 1, 1) = ?');
+      params.push(q.letter.toLowerCase());
+    }
+  }
+  if (q.favorite === '1') where.push('ud.favorite = 1');
+  if (q.unplayed === '1') {
+    where.push(`(
+      (i.type IN ('movie','episode') AND COALESCE(ud.played, 0) = 0) OR
+      (i.type = 'show' AND EXISTS (SELECT 1 FROM items e LEFT JOIN user_data u2 ON u2.item_id = e.id AND u2.user_id = ?
+         WHERE e.show_id = i.id AND e.type = 'episode' AND COALESCE(u2.played, 0) = 0))
+    )`);
+    params.push(userId);
+  }
+  return { base: `FROM items i LEFT JOIN user_data ud ON ud.item_id = i.id AND ud.user_id = ? WHERE ${where.join(' AND ')}`, params };
+}
 
 export default async function libraryRoutes(app: FastifyInstance) {
   app.get('/api/home', async (req) => home(req.user.id));
@@ -39,56 +89,29 @@ export default async function libraryRoutes(app: FastifyInstance) {
 
   app.get<{ Querystring: Record<string, string> }>('/api/items', async (req) => {
     const q = req.query;
-    const where: string[] = [];
-    const params: any[] = [req.user.id];
-    const types = (q.type ?? 'movie,show').split(',').filter((t) => ['movie', 'show', 'season', 'episode'].includes(t));
-    where.push(`i.type IN (${types.map(() => '?').join(',')})`);
-    params.push(...types);
-    if (q.libraryId) {
-      where.push('i.library_id = ?');
-      params.push(q.libraryId);
-    }
-    if (q.parentId) {
-      where.push('i.parent_id = ?');
-      params.push(q.parentId);
-    }
-    if (q.genre) {
-      where.push('EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?)');
-      params.push(q.genre);
-    }
-    if (q.year) {
-      where.push('i.year = ?');
-      params.push(Number(q.year));
-    }
-    if (q.search) {
-      where.push('(norm(i.title) LIKE ? OR norm(i.original_title) LIKE ?)');
-      const s = `%${searchNorm(q.search)}%`;
-      params.push(s, s);
-    }
-    if (q.letter) {
-      if (q.letter === '#') where.push("substr(i.sort_title, 1, 1) NOT BETWEEN 'a' AND 'z'");
-      else {
-        where.push('substr(i.sort_title, 1, 1) = ?');
-        params.push(q.letter.toLowerCase());
-      }
-    }
-    if (q.favorite === '1') where.push('ud.favorite = 1');
-    if (q.unplayed === '1') {
-      where.push(`(
-        (i.type IN ('movie','episode') AND COALESCE(ud.played, 0) = 0) OR
-        (i.type = 'show' AND EXISTS (SELECT 1 FROM items e LEFT JOIN user_data u2 ON u2.item_id = e.id AND u2.user_id = ?
-           WHERE e.show_id = i.id AND e.type = 'episode' AND COALESCE(u2.played, 0) = 0))
-      )`);
-      params.push(req.user.id);
-    }
+    const { base, params } = itemsFilter(q, req.user.id);
     const sort = SORTS[q.sort ?? 'title'] ?? SORTS.title!;
     const order = q.order === 'desc' ? 'DESC' : q.order === 'asc' ? 'ASC' : ['added', 'rating', 'played', 'year', 'premiere'].includes(q.sort ?? '') ? 'DESC' : 'ASC';
     const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
     const offset = Math.max(0, Number(q.offset) || 0);
-    const base = `FROM items i LEFT JOIN user_data ud ON ud.item_id = i.id AND ud.user_id = ? WHERE ${where.join(' AND ')}`;
     const total = get<{ c: number }>(`SELECT COUNT(*) AS c ${base}`, ...params)!.c;
     const rows = all<ItemRow>(`SELECT i.* ${base} ORDER BY ${sort} ${order}, i.sort_title LIMIT ? OFFSET ?`, ...params, limit, offset);
     return { items: rows.map((r) => summary(r, req.user.id)), total };
+  });
+
+  // A–Å-skinnen: første plass per bokstav i listen sortert på tittel (samme filtre som /api/items)
+  app.get<{ Querystring: Record<string, string> }>('/api/items/letters', async (req) => {
+    const { base, params } = itemsFilter({ ...req.query, letter: '' }, req.user.id);
+    const order = req.query.order === 'desc' ? 'DESC' : 'ASC';
+    const rows = all<{ t: string | null }>(`SELECT i.sort_title AS t ${base} ORDER BY ${SORTS.title} ${order}, i.sort_title`, ...params);
+    return { total: rows.length, letters: letterIndex(rows.map((r) => r.t)) };
+  });
+
+  // «Anbefalt»-fanen på biblioteksidene (libraryRows.ts)
+  app.get<{ Querystring: { type?: string; libraryId?: string } }>('/api/recommended', async (req) => {
+    const type = req.query.type === 'show' ? 'show' : 'movie';
+    const libraryId = req.query.libraryId || undefined;
+    return cached(`b:${req.user.id}:${type}:${libraryId ?? ''}`, async () => builtinRows(req.user.id, type, libraryId));
   });
 
   app.get<{ Params: { id: string } }>('/api/items/:id', async (req) => {

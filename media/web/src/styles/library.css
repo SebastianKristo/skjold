@@ -1,0 +1,627 @@
+/* ───────────────────────────── Biblioteksidene (Silo-stil i Skjold-merkevaren) og samlinger
+   Sti «BIBLIOTEK / FILMER», «Bland» + glasskapsel med fanene, kontrollrad, A–Å-skinne, «UTEN TREFF», samlingsfliser. */
+
+/* ── Toppen av siden */
+.lib-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  min-height: 72px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.library.page > .lib-head,
+.coll-page > .lib-head {
+  padding-left: 0;
+  padding-right: 0;
+}
+.lib-head__id {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.lib-head__tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lib-crumb {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--label-3);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.lib-crumb__part {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lib-crumb__part[aria-current='page'] {
+  color: var(--label);
+}
+.lib-crumb__sep {
+  margin: 0 0.7em;
+  color: var(--label-3);
+}
+
+.lib-shuffle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 18px 0 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--label);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: background 0.15s, border-color 0.15s, transform 0.15s var(--ease);
+}
+.lib-shuffle:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.lib-shuffle:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.lib-shuffle:focus-visible {
+  border-radius: 999px;
+}
+
+/* Glasskapsel med fanene */
+.lib-tabs {
+  display: inline-flex;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lib-tabs::-webkit-scrollbar {
+  display: none;
+}
+.lib-tabs__tab {
+  height: 30px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--label-2);
+  white-space: nowrap;
+  transition: background 0.18s var(--ease), color 0.15s;
+}
+.lib-tabs__tab:hover {
+  color: var(--label);
+}
+.lib-tabs__tab.is-active {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.lib-tabs__tab:focus-visible {
+  border-radius: 999px;
+}
+
+/* ── Anbefalt: store plakater, «UTFORSK ALLE» ved radtittelen */
+.lib-rec .shelf--poster .shelf__row > * {
+  width: calc(var(--poster-w) * 1.12);
+}
+.lib-explore {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--label-2);
+  padding: 6px 2px;
+  transition: color 0.15s;
+}
+.lib-explore:hover {
+  color: var(--accent);
+}
+.lib-explore:focus-visible {
+  border-radius: 6px;
+}
+
+/* ── Bibliotek: kontrollrad, filtre, rutenett og A–Å-skinne */
+.lib-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 16px;
+}
+.lib-controls__spacer {
+  flex: 1;
+}
+.lib-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px 0 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--label);
+  background: var(--fill);
+  border: 1px solid var(--separator);
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.lib-select:hover,
+.lib-select[aria-expanded='true'] {
+  background: var(--fill-hover);
+}
+.lib-select.is-on {
+  color: var(--accent);
+  border-color: rgba(224, 169, 62, 0.45);
+}
+.lib-select:focus-visible {
+  border-radius: 999px;
+}
+.lib-select__label {
+  color: var(--label-3);
+  margin-right: 2px;
+}
+.lib-select__badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent-contrast);
+  background: var(--accent);
+}
+.lib-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 6px;
+  margin: -4px 0 18px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--separator);
+}
+.lib-filters__group {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.lib-filters__label {
+  flex: none;
+  width: 72px;
+  padding-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--label-3);
+}
+.lib-filters .chips {
+  padding-bottom: 8px;
+}
+
+.lib-body.has-rail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  gap: 14px;
+}
+.lib-body__main {
+  min-width: 0;
+}
+.lib-body .poster-grid > * {
+  scroll-margin-top: calc(var(--nav-h) + 24px);
+}
+.az-rail {
+  position: sticky;
+  top: calc(var(--nav-h) + 12px);
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.az-rail__letter {
+  width: 26px;
+  height: clamp(15px, calc((100vh - var(--nav-h) - 140px) / 29), 22px);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--label-2);
+  border-radius: 6px;
+  transition: color 0.12s, background 0.12s;
+}
+.az-rail__letter:hover:not(:disabled) {
+  color: var(--accent);
+  background: rgba(255, 255, 255, 0.08);
+}
+.az-rail__letter.is-active {
+  color: var(--accent);
+}
+.az-rail__letter:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+/* «UTEN TREFF»: rød ramme i stedet for kvalitetsmerkene */
+.qbadge.qbadge--unmatched {
+  color: #ff7a70;
+  background: rgba(30, 8, 8, 0.78);
+  border-color: rgba(255, 69, 58, 0.85);
+}
+
+/* ── Knapper til samlinger */
+.btn--white {
+  background: #fff;
+  color: #0b0b0c;
+}
+.btn--white:hover:not(:disabled) {
+  background: #ececec;
+}
+.btn--pill {
+  border-radius: 999px;
+  height: 40px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+.btn--pill.is-on {
+  color: var(--accent);
+}
+
+/* ── Samlinger: flisene */
+.coll-view {
+  padding-bottom: 32px;
+}
+.coll-view__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 8px 0 22px;
+}
+.coll-view__title {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.coll-view__sub {
+  margin-top: 4px;
+  font-size: 15px;
+  color: var(--label-2);
+}
+.coll-view__new {
+  flex: none;
+}
+.coll-view__empty {
+  padding: 56px 0;
+  text-align: center;
+  color: var(--label-2);
+  font-size: 15px;
+}
+.coll-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--poster-w) * 1.05), 1fr));
+  gap: 26px 18px;
+}
+.coll-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.coll-tile__art,
+.coll-hero__art {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--placeholder);
+  margin-bottom: 6px;
+  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+.coll-tile__art.is-mosaic,
+.coll-hero__art.is-mosaic {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+}
+.coll-tile__art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--accent);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+@media (hover: hover) {
+  .coll-tile:hover .coll-tile__art {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-card);
+  }
+}
+.coll-tile:hover .coll-tile__art::after,
+.coll-tile:focus-visible .coll-tile__art::after {
+  opacity: 1;
+}
+.coll-tile:focus-visible {
+  outline: none;
+}
+.coll-tile__kind {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+  background: rgba(10, 10, 12, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.coll-tile__kind.is-server {
+  color: var(--gold-light);
+  border-color: rgba(240, 196, 106, 0.4);
+}
+.coll-tile__kind--inline {
+  position: static;
+  align-self: flex-start;
+}
+.coll-tile__name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.coll-tile__sub {
+  font-size: 13px;
+  color: var(--label-2);
+}
+
+/* ── Én samling */
+.coll-hero {
+  display: flex;
+  align-items: flex-end;
+  gap: 28px;
+  margin: 4px 0 30px;
+}
+.coll-hero__art {
+  width: 180px;
+  flex: none;
+  margin: 0;
+  box-shadow: var(--shadow-card);
+}
+.coll-hero__text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.coll-hero__title {
+  font-size: 38px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.coll-hero__count {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--label-2);
+}
+.coll-hero__desc {
+  max-width: 68ch;
+  color: var(--label-2);
+  line-height: 1.5;
+}
+.coll-hero__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.coll-hero__delete:hover:not(:disabled) {
+  color: var(--danger);
+}
+.coll-items {
+  padding-bottom: 32px;
+}
+.coll-items__cell {
+  position: relative;
+  min-width: 0;
+}
+.coll-items.is-editing .coll-items__cell .card__art {
+  opacity: 0.72;
+}
+.coll-items.is-editing .card__quality {
+  opacity: 0;
+}
+.coll-items__remove {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  z-index: 3;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: var(--danger);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: transform 0.15s var(--ease);
+}
+.coll-items__remove:hover {
+  transform: scale(1.08);
+}
+.coll-items__remove:focus-visible {
+  border-radius: 50%;
+}
+
+/* ── «Ny samling» og «Legg til i samling …» */
+.coll-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.coll-form__kind {
+  margin: 0;
+  border-radius: 999px;
+}
+.coll-form__kind > button {
+  border-radius: 999px;
+}
+.coll-pick__for {
+  margin: -4px 0 12px;
+  font-size: 14px;
+  color: var(--label-2);
+}
+.coll-pick__loading {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.coll-pick {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+}
+.coll-pick__row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 10px;
+  text-align: left;
+  transition: background 0.12s;
+}
+.coll-pick__row:hover:not(:disabled) {
+  background: var(--fill);
+}
+.coll-pick__row:focus-visible {
+  border-radius: 10px;
+}
+.coll-pick__art {
+  width: 40px;
+  height: 60px;
+  flex: none;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--placeholder);
+}
+.coll-pick__art--new {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.coll-pick__name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.coll-pick__meta {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--label-2);
+}
+.coll-pick__check {
+  width: 24px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+.coll-pick__empty,
+.coll-pick__hint {
+  padding: 10px 8px;
+  font-size: 14px;
+  color: var(--label-2);
+}
+
+/* ── Smale skjermer */
+@media (max-width: 760px) {
+  .coll-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+  .coll-hero__art {
+    width: 140px;
+  }
+  .coll-hero__title {
+    font-size: 28px;
+  }
+}
+@media (max-width: 640px) {
+  .lib-head {
+    min-height: 0;
+    padding-top: 12px;
+  }
+  .lib-head__tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .lib-body.has-rail {
+    grid-template-columns: minmax(0, 1fr) 20px;
+    gap: 6px;
+  }
+  .az-rail__letter {
+    width: 20px;
+    font-size: 10px;
+  }
+  .coll-view__head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .coll-view__title {
+    font-size: 24px;
+  }
+  .lib-filters__group {
+    flex-direction: column;
+    gap: 4px;
+  }
+}

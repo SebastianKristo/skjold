@@ -624,6 +624,37 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .wslider { display: flex; align-items: center; gap: 12px; color: rgba(255,255,255,.7); }
 .wslider i { display: block; width: 80px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, rgba(255,255,255,.7) 55%, rgba(255,255,255,.2) 55%); position: relative; }
 .wslider i::after { content: ""; position: absolute; left: 55%; top: -5px; width: 13px; height: 13px; margin-left: -6px; border-radius: 50%; background: #fff; }
+.wlh2 { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 16px 0 20px; }
+.wlh2 .crumb { font-family: 'IBM Plex Mono', monospace; font-size: .78em; letter-spacing: .16em; color: rgba(255,255,255,.4); }
+.wlh2 .crumb i { font-style: normal; margin: 0 .6em; }
+.wlh2 .crumb b { color: #fff; font-weight: 500; }
+.wlh2 .tools { display: flex; align-items: center; gap: 10px; }
+.app .wshuf { display: inline-flex; align-items: center; gap: 8px; padding: .5em 1.1em; border-radius: 999px; font-weight: 600; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
+.wshuf svg { width: 1.05em; height: 1.05em; }
+.wcaps { display: flex; padding: 4px; gap: 2px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(20px); }
+.app .wcaps button { padding: .38em 1.05em; border-radius: 999px; font-weight: 500; color: rgba(255,255,255,.6); }
+.app .wcaps button.on { color: #fff; background: rgba(255,255,255,.16); }
+.wctl { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; }
+.wsel { display: inline-flex; align-items: center; gap: 6px; padding: .45em .9em; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1); font-weight: 500; font-size: .9em; }
+.wsel small { color: rgba(255,255,255,.4); font-size: 1em; }
+.wsel svg { width: 1em; height: 1em; }
+.wcount { font-family: 'IBM Plex Mono', monospace; font-size: .8em; color: rgba(255,255,255,.6); padding: .3em .7em; border-radius: 999px; background: rgba(255,255,255,.06); }
+.wrail { display: flex; flex-direction: column; align-items: center; align-self: start; position: sticky; top: 12px; padding: 4px 0; border-radius: 999px; background: rgba(255,255,255,.04); font-family: 'IBM Plex Mono', monospace; font-size: .62em; line-height: 1.75; color: rgba(255,255,255,.62); }
+.wrail .off { opacity: .28; }
+.wrail .on { color: var(--a-accent); }
+.qb.red { color: #ff7a70; border-color: rgba(255,69,58,.85) !important; background: rgba(30,8,8,.78) !important; }
+.wcolh { display: flex; align-items: flex-end; justify-content: space-between; margin: 6px 0 20px; }
+.wcolh h2 { margin: 0; font-size: 1.7em; font-weight: 700; }
+.wcolh small { color: rgba(255,255,255,.6); }
+.app .wwhite { display: inline-flex; align-items: center; gap: 8px; padding: .6em 1.2em; border-radius: 999px; background: #fff; color: #0b0b0c; font-weight: 600; }
+.wwhite svg { width: 1em; height: 1em; }
+.wcol { display: grid; gap: 3px; text-align: left; }
+.wcol .m { position: relative; aspect-ratio: 2/3; border-radius: 10px; overflow: hidden; margin-bottom: 6px; }
+.wcol .m > div { position: relative; overflow: hidden; width: 100%; height: 100%; }
+.wcol .m.mos { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; }
+.wcol .m span { position: absolute; left: 8px; top: 8px; font-family: 'IBM Plex Mono', monospace; font-size: .6em; letter-spacing: .08em; padding: .2em .7em; border-radius: 999px; background: rgba(10,10,12,.74); border: 1px solid rgba(255,255,255,.14); }
+.wcol .m span.srv { color: #f0c46a; }
+.wcol small { color: rgba(255,255,255,.6); }
 .wgenre { position: relative; aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; display: flex; align-items: flex-end; padding: 14px; font-weight: 700; font-size: 1.1em; }
 .wgenre::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 30%, rgba(0,0,0,.8)); }
 .wgenre span { position: relative; z-index: 2; }
@@ -970,6 +1001,8 @@ const IC = {
   max: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>',
   sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  shuffle: '<path d="M3 7h3.5c2 0 3.2 1 4.3 2.7l2.4 4.6c1.1 1.7 2.3 2.7 4.3 2.7H21M18 14l3 3-3 3M3 17h3.5c1.3 0 2.2-.4 3-1.2M13.5 8.2c.8-.8 1.7-1.2 3-1.2H21M18 4l3 3-3 3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
   vol: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   minimize: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
   grid: '<rect x="4" y="4" width="4" height="4"/><rect x="10" y="4" width="4" height="4"/><rect x="16" y="4" width="4" height="4"/><rect x="4" y="10" width="4" height="4"/><rect x="10" y="10" width="4" height="4"/><rect x="16" y="10" width="4" height="4"/><rect x="4" y="16" width="4" height="4"/><rect x="10" y="16" width="4" height="4"/><rect x="16" y="16" width="4" height="4"/>',
@@ -1018,7 +1051,7 @@ const DEVICES = {
   web: { label: 'Web', icon: 'globe', frame: 'window web', w: 1280, h: 800, nav: 'webshell', fs: 15, gut: 40, os: 'web',
     tech: ['React 18', 'Vite', 'hls.js', 'TypeScript'], path: 'web/', title: 'Webapp',
     status: 'Bygget og testet i nettleser mot serveren. Admin, Skjold Cloud og casting er nye.',
-    points: ['Skuespillere og team: regi, skapt av og manus først, så en skillelinje merket SKUESPILLERE og rollelisten (alle klienter)', 'Innstillinger › «Intro og forhåndsbilder»: intro, rulletekst og forhåndsbilder per serie, kø og siste feil, og knapper for å starte jobbene', 'Kortmeny som i Plex: Spill av, Spill alle, Bland, Spill neste, Legg til i kø, og for administratorer Oppdater metadata, Analyser, Fiks treff, Rediger, Vis avspillingshistorikk og Slett', 'Ny spiller som Plex: tynn tidslinje der introen er lilla og rulleteksten rosa, forhåndsbilde og sonenavn når du holder over, info til venstre og kontroller i midten', 'Oppstartsanimasjon med Vifte-logoen', 'Koksgrå bakgrunn og systemskrift', 'Innstillinger husker hvor langt du har rullet, også i sidepanelet', 'Ny logo og favicon: Skjold Media-ikonet «Vifte»', 'Plex Web-oppsett i Skjold-merkevare: toppfelt med bredt søk, enkelt sidepanel, rader med piler', 'Fortsett å se som plakater med gull fremdriftslinje, hjørnemerker og hover-verktøy', 'Detaljsider med artwork-farget bakgrunn, «Fortsett», «Gi vurdering» og «Fortsett avspilling»-dialog', 'Innstillinger samlet i Plex-stil: Konto · Skjold Web · Server · Status – samme oppsett på hver side, lagre-linje bare ved endringer', '«Sett opp med Skjold»: QR/kode → Skjold Cloud fyller inn innlogging, fjerntilgang og brukere', 'Chromecast fra Chrome/Edge og AirPlay fra Safari', 'Skjold-ringen rundt profilbildet når du er logget inn med Skjold-kontoen'] },
+    points: ['Biblioteksidene i Silo-stil: «BIBLIOTEK / FILMER», «Bland» og glasskapsel med Anbefalt / Bibliotek / Samlinger; Anbefalt med mange rader (Nylig utgitt, Nylig lagt til, Topp i sjanger, Topp av regissør, Topp usette, Juletid, Nylig sett) og «UTFORSK ALLE»', 'Bibliotek-fanen: sortering, Stigende/Synkende, «Filtre», A–Å-skinne til høyre og rød «UTEN TREFF» på titler uten treff', 'Skuespillere og team: regi, skapt av og manus først, så en skillelinje merket SKUESPILLERE og rollelisten (alle klienter)', 'Innstillinger › «Intro og forhåndsbilder»: intro, rulletekst og forhåndsbilder per serie, kø og siste feil, og knapper for å starte jobbene', 'Kortmeny som i Plex: Spill av, Spill alle, Bland, Spill neste, Legg til i kø, og for administratorer Oppdater metadata, Analyser, Fiks treff, Rediger, Vis avspillingshistorikk og Slett', 'Ny spiller som Plex: tynn tidslinje der introen er lilla og rulleteksten rosa, forhåndsbilde og sonenavn når du holder over, info til venstre og kontroller i midten', 'Oppstartsanimasjon med Vifte-logoen', 'Koksgrå bakgrunn og systemskrift', 'Innstillinger husker hvor langt du har rullet, også i sidepanelet', 'Ny logo og favicon: Skjold Media-ikonet «Vifte»', 'Plex Web-oppsett i Skjold-merkevare: toppfelt med bredt søk, enkelt sidepanel, rader med piler', 'Fortsett å se som plakater med gull fremdriftslinje, hjørnemerker og hover-verktøy', 'Detaljsider med artwork-farget bakgrunn, «Fortsett», «Gi vurdering» og «Fortsett avspilling»-dialog', 'Innstillinger samlet i Plex-stil: Konto · Skjold Web · Server · Status – samme oppsett på hver side, lagre-linje bare ved endringer', '«Sett opp med Skjold»: QR/kode → Skjold Cloud fyller inn innlogging, fjerntilgang og brukere', 'Chromecast fra Chrome/Edge og AirPlay fra Safari', 'Skjold-ringen rundt profilbildet når du er logget inn med Skjold-kontoen', 'Samlinger: personlige og serverens (Jellyfin), «+ Ny samling», mosaikkfliser, samlingsside med «Spill alle» / «Bland», og «Legg til i samling …» i kortmenyen'] },
   iphone: { label: 'iPhone', icon: 'phone', frame: 'phone ios', w: 393, h: 852, nav: 'bottom', fs: 14, gut: 16, os: 'ios',
     tech: ['SwiftUI', 'AVKit', 'iOS 17+', 'Liquid Glass (iOS 26)'], path: 'apps/apple/', title: 'iPhone',
     status: 'Bygges i GitHub Actions med Xcode 26 (iOS, tvOS og macOS). Nytt iPhone-oppsett: Plex-struktur med Silo-stil.',
@@ -1562,14 +1595,23 @@ function webHome(d) {
 function webLibrary(d, type) {
   const { pw } = sizes(d);
   const tab = st.wtab || 'rec';
-  const items = type === 'shows' ? [S, S2, S3, S, S2, S3, S, S2, S3, S2] : [...M, ...M.slice(0, 5)];
-  const head = `<div class="wlh"><div><h1>${type === 'shows' ? 'Serier' : 'Filmer'}</h1><small>Hjemme</small></div><span class="muted">${ic('more', 'style="transform:rotate(90deg)"')}</span>
-    <nav class="wtabs">${[['rec', 'Anbefalt'], ['lib', 'Bibliotek'], ['cat', 'Kategorier']].map(([k, l]) => `<button data-wtab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</nav>
-    <div class="wslider"><i></i>${ic('film')}</div></div>`;
+  const shows = type === 'shows';
+  const items = shows ? [S, S2, S3, S, S2, S3, S, S2, S3, S2] : [...M, ...M.slice(0, 5)];
+  // Silo-oppsett: sti «BIBLIOTEK / FILMER», «Bland» og glasskapsel med Anbefalt / Bibliotek / Samlinger
+  const head = `<div class="wlh2"><div class="crumb">BIBLIOTEK <i>/</i> <b>${shows ? 'SERIER' : 'FILMER'}</b></div>
+    <div class="tools"><button class="wshuf" data-act="noop">${ic('shuffle')} Bland</button>
+    <nav class="wcaps">${[['rec', 'Anbefalt'], ['lib', 'Bibliotek'], ['col', 'Samlinger']].map(([k, l]) => `<button data-wtab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</nav></div></div>`;
+  const rail = `<nav class="wrail">${['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), 'Æ', 'Ø', 'Å'].map((l, i) => `<span class="${/[EKQWXYÆ]/.test(l) ? 'off' : l === 'D' ? 'on' : ''}">${l}</span>`).join('')}</nav>`;
+  const unmatched = (it, i) => (i === 3 && !shows ? card({ ...it, badges: [] }, d, 'poster', pw).replace('<div class="qbs"></div>', '<div class="qbs"><span class="qb red">UTEN TREFF</span></div>') : card(it, d, 'poster', pw, { played: i === 2 }));
+  const explore = (t, cards) => shelf(t, cards, d).replace('VIS ALLE', 'UTFORSK ALLE');
+  const tiles = [['Søndagsfilmer', 'Personlig', 6, [M[0], M[1], M[2], M[3]]], ['Kari Strand', 'Server', 5, [M[4]]], ['Juleklassikere', 'Personlig', 4, [M[5], M[6], M[1], M[2]]]];
   let body;
-  if (tab === 'lib') body = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(${pw}px,1fr));gap:22px 16px">${items.map((it, i) => card(it, d, 'poster', pw, { played: i === 3 })).join('')}</div>`;
+  if (tab === 'lib') body = `<div class="wctl"><span class="wsel"><small>Sorter</small> Tittel ${ic('chev')}</span><span class="wsel">Stigende ${ic('chev')}</span><span class="wsel">${ic('sliders')} Filtre</span><span style="flex:1"></span><span class="wcount">${items.length}</span><div class="wslider"><i></i></div></div>
+    <div style="display:grid;grid-template-columns:1fr 22px;gap:12px"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(${pw}px,1fr));gap:22px 16px">${items.map(unmatched).join('')}</div>${rail}</div>`;
+  else if (tab === 'col') body = `<div class="wcolh"><div><h2>Samlinger</h2><small>Dine og serverens.</small></div><button class="wwhite" data-act="noop">${ic('plus')} Ny samling</button></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(${pw}px,1fr));gap:22px 16px">${tiles.map(([n, k, c, its]) => `<button class="wcol"><div class="m ${its.length > 1 ? 'mos' : ''}">${its.map((it) => `<div>${art(it, its.length > 1 ? 'thumb' : 'poster', .6)}</div>`).join('')}<span class="${k === 'Server' ? 'srv' : ''}">${k.toUpperCase()}</span></div><b>${n}</b><small>${c} titler</small></button>`).join('')}</div>`;
   else if (tab === 'cat') body = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px">${['Drama', 'Krim', 'Thriller', 'Komedie', 'Dokumentar', 'Eventyr', 'Sci-fi', 'Historisk'].map((g, i) => `<button class="wgenre" data-wtab="lib">${art({ ...M[i % M.length] }, 'thumb')}<span>${g}<small>${12 + i * 7} titler</small></span></button>`).join('')}</div>`;
-  else body = `<div style="display:grid;gap:28px">${shelf(type === 'shows' ? 'Neste episode' : 'Fortsett å se', items.slice(0, 6).map((it) => card(it, d, 'poster', pw)).join(''), d)}${shelf('Start å se', items.slice(2, 9).map((it) => card(it, d, 'poster', pw)).join(''), d)}${shelf('Høyest rangert', items.slice(1, 8).reverse().map((it) => card(it, d, 'poster', pw)).join(''), d)}</div>`;
+  else body = `<div style="display:grid;gap:28px">${shelf('Fortsett å se', items.slice(0, 6).map((it) => card(it, d, 'poster', pw)).join(''), d).replace('<span class="wall">VIS ALLE</span>', '')}${shows ? explore('Nye episoder', items.slice(1, 7).map((it) => card(it, d, 'poster', pw)).join('')) : ''}${explore(`Nylig utgitte ${shows ? 'serier' : 'filmer'}`, items.slice(2, 9).map((it) => card(it, d, 'poster', pw)).join(''))}${explore(`Nylig lagt til i ${shows ? 'Serier' : 'Filmer'}`, items.slice(1, 8).reverse().map((it) => card(it, d, 'poster', pw)).join(''))}${explore(`Topp ${shows ? 'serier' : 'filmer'} i drama`, items.slice(0, 7).map((it) => card(it, d, 'poster', pw)).join(''))}${explore('Juletid', items.slice(3, 8).map((it) => card(it, d, 'poster', pw)).join('')).replace('<span class="wall">UTFORSK ALLE</span>', '')}</div>`;
   return wrap(d, gut(d, head + body));
 }
 function webDetail(d) {
