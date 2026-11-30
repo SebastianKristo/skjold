@@ -20,6 +20,7 @@ type Nav = { href: string; label: string; icon: IconName; match: (p: string) => 
 
 const NAV: Nav[] = [
   { href: '/', label: 'Min Drive', icon: 'drive', match: (p) => p === '/' },
+  { href: '/aktivitet', label: 'Aktivitet', icon: 'bell', match: (p) => p.startsWith('/aktivitet') },
   { href: '/delt', label: 'Delt med meg', icon: 'users', match: (p) => p.startsWith('/delt') },
   { href: '/nylige', label: 'Nylige', icon: 'clock', match: (p) => p.startsWith('/nylige') },
   { href: '/stjernemerket', label: 'Stjernemerket', icon: 'star', match: (p) => p.startsWith('/stjernemerket') },
@@ -32,7 +33,7 @@ const TABS: Nav[] = [
   { href: '/sok', label: 'Søk', icon: 'search', match: (p) => p.startsWith('/sok') },
   { href: '/nylige', label: 'Nylige', icon: 'clock', match: (p) => p.startsWith('/nylige') },
   { href: '/delt', label: 'Delt', icon: 'users', match: (p) => p.startsWith('/delt') },
-  { href: '/meg', label: 'Meg', icon: 'person', match: (p) => ['/meg', '/innstillinger', '/stjernemerket', '/papirkurv', '/offline'].some((x) => p.startsWith(x)) },
+  { href: '/meg', label: 'Meg', icon: 'person', match: (p) => ['/meg', '/innstillinger', '/aktivitet', '/stjernemerket', '/papirkurv', '/offline'].some((x) => p.startsWith(x)) },
 ];
 
 const TAB_H = 62;

@@ -1,6 +1,6 @@
 import * as N from './normalize';
 import { cleanPath } from './paths';
-import type { ChangesPage, SkjoldConfig, Entry, EntryInfo, Me, Share, SortKey, SortOrder, SystemInfo, Usage, Version } from './types';
+import type { ActivityItem, ChangesPage, SkjoldConfig, Entry, EntryInfo, Me, Share, SortKey, SortOrder, SystemInfo, Usage, Version } from './types';
 
 // Klienten mot Skjold Drive-serveren (kontrakten v1). Ren TypeScript uten React Native, så den kan testes
 // mot den falske serveren (tests/client.test.ts). src/api.ts legger på lagring av innloggingen.
@@ -258,6 +258,10 @@ export class DriveClient {
     const query = Array.isArray(ref) ? { ids: ref.join(',') } : refQuery(ref);
     await this.req('/api/files', { method: 'DELETE', query });
   }
+  /** Mappefarge (v1.2): `#rrggbb`, eller null for standard. */
+  async setColor(ref: Ref, color: string | null): Promise<Entry> { return N.entry(await this.req('/api/files', { method: 'PATCH', body: { ...refBody(ref), color } })); }
+  /** Aktivitet (v1.2): nye filer, endringer, flytting, sletting og deling. */
+  async activity(before?: number): Promise<ActivityItem[]> { return N.activity(await this.req('/api/activity', { query: { limit: '60', ...(before ? { before: String(before) } : {}) } })); }
   async star(ref: Ref, starred: boolean): Promise<void> { await this.req('/api/files/star', { method: 'POST', body: { ...refBody(ref), starred } }); }
 
   async search(q: string, type?: string): Promise<Entry[]> { return N.entries(await this.req('/api/search', { query: { q, type } })); }

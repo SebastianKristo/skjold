@@ -43,6 +43,24 @@ export async function rename(e: Entry) {
   } catch (x) { toast((x as Error).message); }
 }
 
+/** Mappefargene (samme som i web-appen). */
+export const FOLDER_COLORS: { name: string; color: string | null }[] = [
+  { name: 'Standard', color: null }, { name: 'Korall', color: '#e0705a' }, { name: 'Gull', color: '#f0c46a' },
+  { name: 'Grønn', color: '#5fb3a1' }, { name: 'Blå', color: '#7a8cff' }, { name: 'Lilla', color: '#b04a9a' },
+  { name: 'Rosa', color: '#e88aa8' }, { name: 'Hav', color: '#5aa9c8' }, { name: 'Oliven', color: '#a3b86c' },
+  { name: 'Leire', color: '#b07a5a' }, { name: 'Skifer', color: '#6f7a86' },
+];
+
+export async function setColor(e: Entry) {
+  const v = await choose(`Farge på «${e.name}»`, FOLDER_COLORS.map((c) => ({ value: c.color ?? '', label: c.name + ((e.color ?? null) === c.color ? ' ✓' : ''), icon: 'folder' as const })));
+  if (v === null || v === undefined) return;
+  try {
+    await api.client.setColor(isMine(e) ? e.path : { id: e.id }, v || null);
+    api.changed();
+    toast('Fargen er endret');
+  } catch (x) { toast((x as Error).message); }
+}
+
 export async function move(e: Entry) {
   const to = await pickFolder({ title: `Flytt «${e.name}»`, exclude: e.type === 'folder' ? e.path : undefined, start: parentPath(e.path) });
   if (to === null || to === parentPath(e.path)) return;
@@ -155,6 +173,7 @@ export async function showActions(e: Entry, opts: { inline?: boolean } = {}) {
     mine ? { value: 'star', label: e.starred ? 'Fjern stjerne' : 'Stjernemerk', icon: 'star' as const } : null,
     mine && offlineSupported ? { value: 'offline', label: isOffline(e.path) ? 'Fjern fra offline' : 'Tilgjengelig offline', icon: (isOffline(e.path) ? 'offlineOn' : 'offline') as 'offline' } : null,
     mine ? { value: 'rename', label: 'Gi nytt navn', icon: 'edit' as const } : null,
+    mine && e.type === 'folder' ? { value: 'color', label: 'Endre farge', icon: 'folder' as const } : null,
     mine ? { value: 'move', label: 'Flytt', icon: 'move' as const } : null,
     mine ? { value: 'copy', label: 'Lag kopi', icon: 'copy' as const } : null,
     mine ? { value: 'delete', label: 'Flytt til papirkurven', icon: 'trash' as const } : null,
@@ -167,6 +186,7 @@ export async function showActions(e: Entry, opts: { inline?: boolean } = {}) {
     case 'star': await toggleStar(e); break;
     case 'offline': await toggleOffline(e); break;
     case 'rename': await rename(e); break;
+    case 'color': await setColor(e); break;
     case 'move': await move(e); break;
     case 'copy': await copy(e); break;
     case 'delete': await remove(e); break;
