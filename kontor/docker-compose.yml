@@ -1,0 +1,50 @@
+# Skjold Kontor – Dokument, Regneark og Presentasjon i Skjold Drive. Redigeringsmotoren bygger på Collabora Online og
+# LibreOffice (MPL-2.0); imaget er motorens offisielle image med Skjold-temaet lagt til (kontor/Dockerfile).
+#
+# Kontor har ingen egne filer og ingen database: alt lagres i Skjold Drive. Drive må ligge på samme Docker-nett
+# («skjold»), så motoren når Drive på http://skjold-drive:8484.
+#
+#   docker network create skjold     (én gang, hvis det ikke finnes)
+#   docker compose -f kontor/docker-compose.yml up -d
+#
+# Så i Drive: Administrasjon → Skjold Kontor → adressen (KONTOR_ADRESSE under), eller sett KONTOR_URL,
+# KONTOR_INTERN_URL og KONTOR_WOPI_URL på Drive-containeren (se kontor/README.md).
+#
+# Variabler (.env ved siden av fila, eller i Portainer):
+#   KONTOR_ADRESSE      adressen nettleserne bruker, f.eks. https://kontor.eksempel.no (via Cloudflare Tunnel).
+#                       På hjemmenettet uten HTTPS: http://192.168.1.20:9980
+#   DRIVE_ADRESSE       adressen(e) Drive åpnes på i nettleseren, skilt med mellomrom, f.eks.
+#                       "https://drive.eksempel.no http://192.168.1.20:8484". Bare de får vise redigeringen i en ramme.
+#   DRIVE_INTERN        adressen motoren når Drive på (standard http://skjold-drive:8484)
+#   KONTOR_PORT         porten på verten (standard 9980)
+#   KONTOR_HJEMMEMODUS  true (standard): ingen velkomst- og tilbakemeldingsvinduer, høyst 20 tilkoblinger og
+#                       10 dokumenter åpne samtidig. false: ingen grense, men motorens vinduer kommer.
+#   KONTOR_NETT         IPv4 hvis motoren ikke starter («Failed to listen»), ellers all (standard)
+
+services:
+  kontor:
+    image: ghcr.io/sebastiankristo/skjold/kontor:latest
+    # Uten eget image: bygg fra kontor/Dockerfile
+    build: .
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-kontor.png"
+    container_name: skjold-kontor
+    restart: unless-stopped
+    ports:
+      - "${KONTOR_PORT:-9980}:9980"
+    # MKNOD lar motoren lage egne «fengsler» per dokument raskere. Uten den virker det også, bare litt tregere.
+    cap_add:
+      - MKNOD
+    environment:
+      KONTOR_ADRESSE: ${KONTOR_ADRESSE:-}
+      DRIVE_ADRESSE: ${DRIVE_ADRESSE:-}
+      DRIVE_INTERN: ${DRIVE_INTERN:-http://skjold-drive:8484}
+      KONTOR_HJEMMEMODUS: ${KONTOR_HJEMMEMODUS:-true}
+      KONTOR_NETT: ${KONTOR_NETT:-all}
+      TZ: ${TZ:-Europe/Oslo}
+    networks:
+      - skjold
+
+networks:
+  skjold:
+    external: true

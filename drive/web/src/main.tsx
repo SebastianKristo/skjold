@@ -14,6 +14,7 @@ import { usePath } from './router';
 import { Login } from './views/Login';
 import { Drive } from './views/Drive';
 import { PublicShare } from './views/PublicShare';
+import { KontorView } from './views/Kontor';
 
 // Tema: lagret valg, ellers systemets.
 try {
@@ -53,9 +54,16 @@ function App() {
     return () => window.removeEventListener('drive:logget-ut', out);
   }, [path.startsWith('/s/')]);
 
+  // Skjold Kontor: /s/<token>/kontor?path= (delelenke), /kontor/<id>?start= (fra appen) og /kontor/<id>.
+  const lenkeKontor = path.match(/^\/s\/([^/?]+)\/kontor(?:\?|$)/);
+  if (lenkeKontor) return (<><KontorView kilde={{ slag: 'lenke', token: decodeURIComponent(lenkeKontor[1]!), path: new URLSearchParams(path.split('?')[1] ?? '').get('path') ?? '/' }} /><Toasts /></>);
+  const kontor = path.match(/^\/kontor\/([^/?]+)/);
+  const start = kontor ? new URLSearchParams(path.split('?')[1] ?? '').get('start') : null;
+  if (kontor && start) return (<><KontorView kilde={{ slag: 'start', id: decodeURIComponent(kontor[1]!), start }} /><Toasts /></>);
   if (path.startsWith('/s/')) return (<><PublicShare token={path.slice(3).split('/')[0] ?? ''} /><Toasts /></>);
   if (me === undefined) return <div class="laster-side"><span class="spinner" /></div>;
   if (me === null) return (<><Login needsAdmin={needsAdmin} skjold={skjold} onDone={load} /><Toasts /></>);
+  if (kontor) return (<><KontorView key={kontor[1]} kilde={{ slag: 'bruker', id: decodeURIComponent(kontor[1]!), me }} /><Toasts /></>);
   return (<><Drive me={me} reloadMe={load} /><Toasts /></>);
 }
 

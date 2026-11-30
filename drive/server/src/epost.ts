@@ -7,6 +7,7 @@ import type { CloudSetting } from './cloud.js';
 import { HttpError, baseUrl, requireUser, str } from './http.js';
 import { ROOT_ID } from './store.js';
 import type { ShareRow } from './routes/shares.js';
+import { kontorLenke } from './kontor/index.js';
 
 /**
  * Del med en e-postadresse (Skjold Post). Skjold Cloud sender e-posten fra skjold-lab.com via Proton Mail; Drive sender
@@ -70,7 +71,8 @@ export function epostRoutes(f: FastifyInstance, app: App) {
     const row = resolveRow(store, u, b);
     if (row.id === ROOT_ID) throw new HttpError(400, 'Du kan ikke dele hele Min Drive. Del en mappe.');
     if (row.owner_id !== u.id) throw new HttpError(403, 'Bare eieren kan dele');
-    const role = b.role === 'editor' ? 'editor' : 'viewer';
+    // «Kan kommentere» gjelder i Skjold Kontor (i Drive er det som «Kan se»).
+    const role = b.role === 'editor' ? 'editor' : b.role === 'commenter' ? 'commenter' : 'viewer';
     const message = str(b.message)?.trim().slice(0, 500) || undefined;
     const expires = parseExpiry(b.expires_at);
     const now = Date.now();
@@ -104,6 +106,8 @@ export function epostRoutes(f: FastifyInstance, app: App) {
       share = db.get<ShareRow>('SELECT * FROM shares WHERE id = ?', id)!;
       link = app.shares.url(req, share.token!);
     }
+    // Dokument, Regneark og Presentasjon: lenken åpner Skjold Kontor direkte.
+    link = await kontorLenke(app, row, link, { bruker: Boolean(other), driveBase: app.ctx.config.publicUrl ?? app.cloud.publicUrl() ?? baseUrl(req) });
     store.events.emit('change', u.id);
     const result = await sendShareEmail(app, {
       til: email, fra_navn: u.name || u.username, tittel: row.name, lenke: link, melding: message, har_passord: password, utloper: expires,

@@ -512,3 +512,47 @@ Drive sender bare navn, tittel, lenke og en kort melding; Skjold Cloud bygger e-
   Klientene viser da lenken så brukeren kan sende den selv.
 - Skjold Cloud-kallet: `POST <cloud>/api/cloud/epost/del` med `Basic server_id:server_secret` og
   `{til, fra_navn, tittel, lenke, melding?, har_passord?, utloper?}`.
+
+## Skjold Kontor (v1.3)
+
+Dokument, Regneark og Presentasjon redigeres i nettleseren av Skjold Kontor (redigeringsmotoren Collabora Online, som
+bygger på LibreOffice). Drive er **WOPI-vert**. Alt er av til adressen til Kontor er satt. Se `kontor/README.md`.
+
+Oppsett
+- `KONTOR_URL` (adressen nettleseren bruker), `KONTOR_INTERN_URL` (der Drive henter `/hosting/discovery`),
+  `KONTOR_WOPI_URL` (der motoren når Drive), `KONTOR_NOKKEL_MINUTTER` (standard 240). Miljøet vinner over
+  innstillingen; uten begge brukes Skjold Cloud `GET /api/apps` (`{apps: [{id: "kontor", url}]}`) når Drive er koblet.
+  Ellers standardadressen: Drive på `https://drive.<resten>` gir `https://kontor.<resten>` (`kilde: 'standard'`; svarer
+  den ikke, er Kontor av).
+- `GET /api/admin/kontor` → `{url, intern_url, wopi_url, kilde: 'miljø'|'innstilling'|'skjold-cloud'|'standard'|null, miljo, ok, melding}`;
+  `PUT /api/admin/kontor {url, intern_url?, wopi_url?}` (tomt = av).
+
+For klientene
+- `GET /api/kontor` → `{aktiv, typer: ['docx', …], ny: ['dokument', 'regneark', 'presentasjon'], feil?}`. Skjul
+  menyvalgene når `aktiv` er false.
+- `POST /api/kontor/ny {slag, parent_id? | mappe?, navn?}` → `Entry`. Tom .docx/.xlsx/.pptx fra en mal, ledig navn
+  («Dokument uten navn (2).docx»).
+- `POST /api/kontor/apne {id, modus?: 'se', tema?: 'lys'|'mork', start?}` →
+  `{id, navn, modus: 'rediger'|'kommentar'|'se', rolle, action, form: {access_token, access_token_ttl, ui_defaults, theme}, motor}`.
+  Klienten poster `form` til `action` i en iframe (aldri tokenet i adressen), og godtar `postMessage` bare fra `motor`.
+- `POST /api/kontor/lenke {id}` → `{url, utloper}`: engangslenke (2 min) til `/kontor/<id>?start=…` for appene, som
+  åpner den i nettleseren i appen uten Drive-økt.
+- Web-rutene: `/kontor/<id>` (innlogget), `/kontor/<id>?start=` (fra appen), `/s/<token>/kontor?path=` (delelenke).
+- Delelenker: `GET /api/public/:token/kontor` → `{aktiv, typer}`; `POST /api/public/:token/kontor {path?, navn?, tema?, access?}`
+  → som `/api/kontor/apne`. `navn` er gjestens navn i samredigeringen.
+
+Roller
+- E-post (`POST /api/shares/email`, også `role: 'commenter'`): for filer Kontor åpner er `url`/lenken i e-posten
+  `<delelenke>/kontor` (gjest) eller `<drive>/kontor/<id>` (bruker med konto).
+- `shares.role` kan også være `'commenter'` («Kan kommentere»): som `'viewer'` i Drive, men kan kommentere i Kontor.
+  Eier og `'editor'` redigerer.
+
+WOPI (`/wopi/files/:id?access_token=`)
+- Nøkkelen er `base64url(json).HMAC-SHA256` med `{f, u|s, w, o, g?, e, n}` (fil, bruker eller deling, ba om å skrive,
+  nettleserens opprinnelse, gjestenavn, utløp, tilfeldig). Tilgangen sjekkes på nytt ved hvert kall (401 når den er borte).
+- `GET` CheckFileInfo (`UserCanWrite`, `UserCanOnlyComment`, `SupportsLocks`, `SupportsRename`, `EnableShare` for eieren,
+  `PostMessageOrigin` …), `GET /contents` GetFile, `POST /contents` PutFile, `POST` med `X-WOPI-Override` = `LOCK`
+  (også UnlockAndRelock med `X-WOPI-OldLock`), `GET_LOCK`, `REFRESH_LOCK`, `UNLOCK`, `PUT_RELATIVE`, `RENAME_FILE`.
+- Låsene varer 30 min (tabellen `kontor_locks`). PutFile: annen lås → 409 med `X-WOPI-Lock`; lås-hode uten lås → 409;
+  `X-COOL-WOPI-Timestamp` som ikke stemmer med `LastModifiedTime` → 409 `{COOLStatusCode: 1010}`.
+- Hver lagring blir en versjon (samme regler som opplasting). Enheten i konfliktkopier er «Skjold Kontor».

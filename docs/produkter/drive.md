@@ -28,6 +28,7 @@ ta backup av dem som en vanlig mappe, og gjenopprette dem uten Drive.
 | **Synk** | Skrivebordsprogrammet for Mac og Windows og «tilgjengelig offline» i appene bruker endringsloggen (`/api/changes`) |
 | **WebDAV** | Finder (Gå → Koble til tjener), Windows Utforsker (Tilordne nettverksstasjon) og Filer-appen på iPhone og iPad, med app-passord |
 | **Endringer utenfra** | Legger du filer rett i mappa (f.eks. over SMB), finner Drive dem selv |
+| **Dokument, Regneark og Presentasjon** | Med [Skjold Kontor](skjold-kontor.md): åpne og lag .docx, .xlsx og .pptx i nettleseren og appen, skriv sammen med andre, del med lenke (se, kommentere, redigere) |
 | **Logg inn med Skjold** | Én konto for alle Skjold-tjenestene. Brukerne følger medlemmene i Skjold Cloud |
 
 ## Appene

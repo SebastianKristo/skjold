@@ -19,6 +19,7 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `skjold-bilder-ml` | Skjold Bilder – ansikter, ting og smart søk | – | `skjold-bilder-ml.xml` |
 | `skjold-bilder` | Skjold Bilder – bilder og video (basert på Immich) | 2283 | `skjold-bilder.xml` |
 | `skjold-drive` | Skjold Drive – filene dine, deling, synk og WebDAV (vår egen kode) | 8484 | `skjold-drive.xml` |
+| `skjold-kontor` | Skjold Kontor – Dokument, Regneark og Presentasjon i Drive (bygger på Collabora Online og LibreOffice) | 9980 | `skjold-kontor.xml` |
 | `skjold-backup` | Skjold Backup (tidligere Hytte Backup) – versjonerte backuper til en annen disk (vår egen kode) | 8090 (host) | `skjold-backup.xml` |
 | `skjold-oppdaterer` | Skjold Oppdaterer – «Oppdater nå» inne i appene (først Skjold Musikk) | – | `skjold-oppdaterer.xml` |
 
@@ -44,7 +45,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-backup skjold-oppdaterer; do
+for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-kontor skjold-backup skjold-oppdaterer; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
@@ -76,6 +77,7 @@ done
 | 12 | `skjold-bilder-ml` | Ingenting påkrevd. Laster ned modellene første gang (ca. 1,7 GB) |
 | 13 | `skjold-bilder` | **Bilder**-mappa og **Database-adresse** (bytt `PASSORD` med passordet fra steg 11). Har du Immich: velg mappen Immich lagrer bildene i (den Immich har som `/data`, «UPLOAD_LOCATION»), og importer under Administrasjon → Immich-import |
 | 14 | `skjold-drive` | **Filer** (en share, f.eks. `/mnt/user/drive`) og **Data** (`/mnt/user/appdata/skjold-drive`). Første konto blir administrator. Mappene får riktig eier av seg selv (PUID 99, PGID 100), så filene kan åpnes over SMB |
+| 14b | `skjold-kontor` | Valgfri, etter `skjold-drive`. **Adressen til Kontor** (f.eks. `https://kontor.eksempel.no`) og **Adressen til Drive** (`https://drive.eksempel.no http://<unraid-ip>:8484`). Så i Drive: **Administrasjon → Skjold Kontor** → samme adresse → **Lagre og test**. Steg for steg i [kontor/README.md](../../kontor/README.md) |
 | 15 | `skjold-oppdaterer` | Ingenting påkrevd. Se [Oppdatere fra appen](#oppdatere-fra-appen-skjold-oppdaterer) |
 | 16 | `skjold-backup` | **Arkiv** (en share på en annen disk, f.eks. `/mnt/user/backup/arkiv`). Se [Skjold Backup hjemme](#skjold-backup-hjemme). Nettverket er `host` – ikke endre |
 

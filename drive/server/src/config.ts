@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { stedFraMiljø } from './reserve.js';
+import { kontorFraMiljø, type KontorMiljø } from './kontor/oppsett.js';
 import { adresseliste } from './snarvei.js';
 
 export interface AppConfig {
@@ -52,6 +53,8 @@ export interface AppConfig {
   longPollMs: number;
   /** Kjør bakgrunnsjobber (skanning, tømming). Testene slår dem av. */
   background: boolean;
+  /** Skjold Kontor (redigering av dokumenter): KONTOR_URL m.fl. Se kontor/oppsett.ts. */
+  kontor?: KontorMiljø;
   /** Adressene til Skjold Skriv og Skjold Notat (SKJOLD_SKRIV_URL, SKJOLD_NOTAT_URL; flere skilles med komma).
    *  Brukes for snarveier og «Ny». Innstillingen i Administrasjon går foran. */
   appAdresser: { skriv: string[]; notat: string[] };
@@ -95,6 +98,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     chunkSize: Math.max(1024, Number(env.CHUNK_SIZE ?? 8 * 1024 * 1024)),
     longPollMs: Math.max(100, Number(env.LONG_POLL_MS ?? 55_000)),
     background: env.BACKGROUND !== 'false',
+    kontor: kontorFraMiljø(env),
     appAdresser: { skriv: adresseliste(env.SKJOLD_SKRIV_URL), notat: adresseliste(env.SKJOLD_NOTAT_URL) },
   };
 }

@@ -18,6 +18,7 @@ import { Shares, shareRoutes } from './routes/shares.js';
 import { workspaceRoutes } from './routes/workspace.js';
 import { snarveiRoutes } from './routes/snarvei.js';
 import { skjoldRoutes } from './routes/skjold.js';
+import { kontorRoutes } from './kontor/index.js';
 import { epostRoutes } from './epost.js';
 import { SkjoldGodkjenn } from './godkjenn.js';
 import { discover, oidcConfig } from './oidc.js';
@@ -153,6 +154,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   workspaceRoutes(f, app);
   snarveiRoutes(f, app);
   skjoldRoutes(f, app);
+  kontorRoutes(f, app);
   webdav(f, app);
   await registerWeb(f, config.webDir, VERSION);
   await f.ready();

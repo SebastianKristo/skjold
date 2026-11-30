@@ -5,6 +5,7 @@ import { Icon } from '../components/icons';
 import { Avatar, Modal, toast } from '../components/ui';
 import { useDrive } from '../ctx';
 import { GodkjennKort } from './Godkjenn';
+import { KontorKort } from './KontorInnstillinger';
 
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : 'Noe gikk galt', { error: true });
 
@@ -27,6 +28,7 @@ export function Admin({ me }: { me: Me }) {
     <main class="innhold innstillinger">
       <h1 class="sidetittel">Administrasjon</h1>
       <CloudCard />
+      <KontorKort />
       <AppsCard />
       <Users me={me} />
       <Card icon="refresh" title="Filene på disken">

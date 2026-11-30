@@ -1,0 +1,150 @@
+<p align="center"><img src="merke/skjold-kontor-ordmerke-mork-bakgrunn.svg" width="360" alt="Skjold Kontor"></p>
+
+# Skjold Kontor
+
+**Dokument, Regneark og Presentasjon i Skjold Drive.** Åpne og lag .docx, .xlsx og .pptx (og .odt, .ods, .odp, .doc,
+.xls, .ppt, .rtf og .csv) rett i nettleseren og i appen. Flere kan skrive i samme fil samtidig, og du kan dele med
+lenke til folk uten konto: de kan se, kommentere eller redigere.
+
+> **Bygger på Collabora Online og LibreOffice.** Redigeringsmotoren er *Collabora Online Development Edition* (CODE),
+> som er LibreOffice i nettleseren, under **MPL-2.0**. Skjold Kontor er motorens offisielle Docker-image med vårt eget
+> tema (farger, fonter, logo) og en liten startfil. Koden i Drive som snakker med motoren (WOPI) er vår egen (MIT).
+> «Collabora Online» og «LibreOffice» er varemerkene til eierne sine; vi bruker dem bare for å si hva vi bygger på.
+
+Hvorfor denne motoren, og hva vi har tatt med fra de store kontorpakkene: [docs/VALG.md](docs/VALG.md).
+
+## Slik virker det
+
+```
+Drive-web /kontor/<id>  ──▶  Drive lager en tilgangsnøkkel (HMAC, kort levetid, én fil og én bruker)
+        │
+        └─ iframe ──▶ Skjold Kontor (motoren)  ── WOPI ──▶  Drive: henter og lagrer filen, låser, versjoner
+```
+
+- **Drive eier alt:** filene, hvem som har tilgang, versjonene. Kontor lagrer ingenting selv (ingen volum, ingen
+  database), så backup av Drive er nok.
+- **Tilgang:** eier og «Kan redigere» redigerer, «Kan kommentere» kommenterer, «Kan se» leser. Det sjekkes på nytt ved
+  hvert kall fra motoren, så en deling som stoppes virker med en gang.
+- **Lagring:** motoren lagrer av seg selv mens du skriver og når du lukker. Hver lagring blir en ny versjon i Drive
+  (Versjoner i høyreklikkmenyen).
+- **Samredigering:** alle som har filen åpen, er i samme økt og ser hverandres pekere.
+- **Deling:** Drive sin vanlige deling. Del-knappen øverst til høyre (og «Del» i motoren) åpner Drive sin del-dialog.
+  Lenker kan gi «Kan se», «Kan kommentere» eller «Kan redigere». Gjester skriver inn et navn som de andre ser.
+
+## Installer i Unraid, steg for steg
+
+Du trenger Skjold Drive (`skjold-drive`) på nettverket `skjold` først. Se [install/unraid](../install/unraid/README.md).
+
+1. **Hent malen** (Unraid-terminalen):
+   ```bash
+   curl -fsSL -o /boot/config/plugins/dockerMan/templates-user/my-skjold-kontor.xml \
+     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-kontor.xml
+   ```
+2. **Docker → Add Container → Template → skjold-kontor**, og fyll inn:
+   - **Adressen til Kontor:** `https://kontor.eksempel.no` (adressen du lager i steg 3).
+   - **Adressen til Drive:** adressene du åpner Drive på, skilt med mellomrom, f.eks.
+     `https://drive.eksempel.no http://192.168.1.20:8484`.
+   - Resten kan stå. **Apply.** Første start tar et halvt minutt.
+3. **Gi Kontor en adresse utenfra (Cloudflare Tunnel).** Motoren må nås fra nettleseren over HTTPS når Drive brukes
+   over HTTPS. I Cloudflare: **Zero Trust → Networks → Tunnels →** tunnelen som går til Unraid → **Public Hostname →
+   Add**: `kontor` · `eksempel.no` → **Service** `HTTP` · `skjold-kontor:9980`. (Tunnel-containeren må ligge på
+   nettverket `skjold`, ellers bruk `<unraid-ip>:9980`.) WebSocket er på som standard i Cloudflare.
+4. **Koble Drive til Kontor:** åpne Drive som administrator → **Administrasjon → Skjold Kontor** → adressen fra steg 3
+   → **Lagre og test**. Prikken blir grønn.
+   Eller sett på `skjold-drive` (avansert): `KONTOR_URL=https://kontor.eksempel.no` (standardverdiene for
+   `KONTOR_INTERN_URL=http://skjold-kontor:9980` og `KONTOR_WOPI_URL=http://skjold-drive:8484` passer på Unraid).
+5. **Prøv:** i Drive, **Ny → Dokument**. Dokumentet åpnes i Skjold Kontor.
+
+Bare på hjemmenettet, uten HTTPS: bruk `http://<unraid-ip>:9980` som adresse i steg 2 og 4, og åpne Drive på
+`http://<unraid-ip>:8484`. (En HTTPS-side kan ikke vise en HTTP-ramme, så bland ikke.)
+
+### Docker Compose / Portainer
+
+[`docker-compose.yml`](docker-compose.yml) i denne mappa. Samme variabler som over. Drive og Kontor må være på samme
+Docker-nett (`skjold`).
+
+## Innstillingene
+
+**Skjold Kontor-containeren**
+
+| Variabel | Standard | |
+|---|---|---|
+| `KONTOR_ADRESSE` | | Adressen nettleserne bruker. `https://…` gir riktige adresser bak Cloudflare (SSL avsluttes der) |
+| `DRIVE_ADRESSE` | | Adressen(e) Drive åpnes på. Bare de får vise redigeringen i en ramme (`frame-ancestors`) |
+| `DRIVE_INTERN` | `http://skjold-drive:8484` | Adressen motoren når Drive på. Bare denne Drive-serveren får bruke motoren (WOPI-vert) |
+| `KONTOR_HJEMMEMODUS` | `true` | Ingen velkomst- og tilbakemeldingsvinduer; høyst 20 tilkoblinger og 10 åpne dokumenter. `false`: ingen grense, men vinduene kommer |
+| `KONTOR_NETT` | `all` | `IPv4` hvis motoren stopper med «Failed to listen» (Docker uten IPv6) |
+| `KONTOR_ADMIN_BRUKER`, `KONTOR_ADMIN_PASSORD` | | Motorens egen adminside, `/browser/dist/admin/admin.html` |
+| `extra_params` | | Flere innstillinger rett til motoren (`--o:navn=verdi`) |
+
+**Skjold Drive** (eller Administrasjon → Skjold Kontor)
+
+| Variabel | | |
+|---|---|---|
+| `KONTOR_URL` | | Adressen til Kontor for nettleseren. Når den er satt, vinner den over innstillingen i Drive |
+| `KONTOR_INTERN_URL` | samme som `KONTOR_URL` | Der Drive henter `/hosting/discovery` (`http://skjold-kontor:9980`) |
+| `KONTOR_WOPI_URL` | Drive-adressen | Der motoren når Drive (`http://skjold-drive:8484`). Må stå i `DRIVE_INTERN` hos Kontor |
+| `KONTOR_NOKKEL_MINUTTER` | `240` | Hvor lenge en tilgangsnøkkel varer (5–1440). Etterpå må siden lastes på nytt |
+
+**Standardadressen** (som for Skriv og Notat): har Drive Skjold-adressen `https://drive.<resten>`, prøver Drive
+`https://kontor.<resten>` når ingen adresse er satt. Svarer den ikke, er Kontor skjult. I Kontor-containeren er
+`DRIVE_ADRESSE` tilsvarende `https://drive.<resten>` når `KONTOR_ADRESSE` er `https://kontor.<resten>`, og den
+adressen godtas også som WOPI-vert i tillegg til `DRIVE_INTERN`. Med `kontor.skjold-lab.com` som Skjold-adresse trenger
+du altså ikke fylle inn noe annet enn `KONTOR_ADRESSE`.
+
+Uten adresse er Kontor skjult i Drive (ingen menyvalg). Adressen kan også komme fra Skjold Cloud: når Drive er koblet
+og `GET /api/apps` hos Skjold Cloud har en tjeneste med `id: "kontor"` og `url`, brukes den. (Skjold Cloud har ikke
+den lista ennå; da gjelder innstillingen i Drive.)
+
+## Temaet: hva vi kan og ikke kan endre
+
+Temaet ligger i [`tema/`](tema/) og legges *etter* motorens egne filer i imaget ([`Dockerfile`](Dockerfile)). Drive
+ber om det med `theme=skjold`, og sender lys eller mørk etter Drive sitt valg.
+
+| Kan endres (gjort) | Kan ikke endres (eller ikke uten å bygge motoren selv) |
+|---|---|
+| Alle farger i rammen (CSS-variabler), lys og mørk | Selve dokumentflaten: den tegnes av LibreOffice (f.eks. rutenettet i regnearket og bakgrunnen rundt siden i mørk modus) |
+| Aksentfargen: Skjold-gull i alle tre (motoren har grønn/blå/oransje) | Ikonene i båndet (motorens ikonsett; kan byttes ut, men det er mange hundre) |
+| Fonten i grensesnittet: Sora, og IBM Plex Mono for filnavn, celleadresser og statuslinjen | Fontene *i* dokumentene: de som finnes i imaget (Carlito, Caladea, Liberation, DejaVu …). Sora i dokumenter krever at fonten legges inn i motoren |
+| Logoen i motoren, navnet «Skjold Kontor», «Velkommen til Skjold Kontor» i omvisningen | «Om»-vinduet viser fortsatt Collabora Online og LibreOffice (og at vi bygger på dem) |
+| Båndet med faner, sidepanel av/på, linjal (`ui_defaults`) | Hjemmemodus-grensen (20/10) når velkomstvinduene skal være av |
+| Vår toppstripe i Drive: filnavn, «Lagret i Drive», Del, tilbake | |
+
+## Malene
+
+«Ny → Dokument / Regneark / Presentasjon» lager en tom .docx, .xlsx eller .pptx. Malene er laget av motoren selv
+(norsk bokmål som språk) og ligger i `drive/server/src/kontor/maler.ts`. Lag dem på nytt med
+[`maler/lag-maler.sh`](maler/lag-maler.sh) mens motoren kjører.
+
+## Deling med e-post (Skjold Post)
+
+Kontor gjør ikke e-post selv. Del-dialogen i Drive sender invitasjonen med Skjold Post (`POST /api/shares/email`,
+se `drive/server/src/epost.ts`), med rollen **Kan se**, **Kan kommentere** eller **Kan redigere**. For filer Kontor
+åpner, går lenken i e-posten rett til redigeringen:
+
+- Mottaker uten konto: en egen delelenke + `/kontor` (f.eks. `https://drive.eksempel.no/s/<token>/kontor`). For en
+  fil i en delt mappe: `…/s/<token>/kontor?path=/Referat.docx` (`kontorDeleLenke()` i `drive/server/src/kontor/index.ts`).
+- Mottaker med konto på serveren: `https://drive.eksempel.no/kontor/<id>`.
+- `GET /api/public/<token>/kontor` sier om Kontor er satt opp og hvilke filtyper den åpner.
+
+## Utvikling
+
+```bash
+docker build -t skjold-kontor kontor/
+docker network create skjold 2>/dev/null
+docker run -d --name skjold-kontor --network skjold -p 9980:9980 \
+  -e DRIVE_INTERN=http://172.17.0.1:8484 -e DRIVE_ADRESSE="http://127.0.0.1:8484" -e KONTOR_NETT=IPv4 skjold-kontor
+# Drive (drive/server): KONTOR_URL=http://127.0.0.1:9980 KONTOR_WOPI_URL=http://172.17.0.1:8484 npm run dev
+```
+
+WOPI-delen og testene: `drive/server/src/kontor/` og `drive/server/test/kontor.test.ts`. Kontrakten:
+[drive/docs/KONTRAKT.md](../drive/docs/KONTRAKT.md#skjold-kontor-v13).
+
+## Lisenser
+
+- Skjold Kontor-temaet, startfila og WOPI-koden i Drive: MIT (som resten av Skjold-programvaren).
+- Collabora Online og LibreOffice: [MPL-2.0](https://www.mozilla.org/MPL/2.0/). Kildekoden:
+  [github.com/CollaboraOnline/online](https://github.com/CollaboraOnline/online) og
+  [libreoffice.org](https://www.libreoffice.org/about-us/source-code/).
+- Fontene i temaet: Sora og IBM Plex Mono, [SIL Open Font License 1.1](https://openfontlicense.org).
+- Logoen (`merke/`): Skjold Lab, CC BY-NC-SA 4.0 som annen Skjold-design.

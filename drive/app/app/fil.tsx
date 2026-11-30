@@ -11,6 +11,7 @@ import type { Entry } from '../src/core/types';
 import { useQuery } from '../src/hooks';
 import { localUri } from '../src/offline';
 import { colors } from '../src/theme';
+import { kanÅpnes, åpneIKontor } from '../src/kontor';
 
 /** Forhåndsvisningen i full skjerm (`/fil?id=`). */
 export default function FileScreen() {
@@ -36,6 +37,7 @@ export default function FileScreen() {
           {e ? <T size={11.5} color={colors.dim} numberOfLines={1}>{formatBytes(e.size)} · {formatDate(e.mtime)}{localUri(e) ? ' · offline' : ''}</T> : null}
         </View>
         {e && mine ? <IconButton icon={e.starred ? 'starFilled' : 'star'} label={e.starred ? 'Fjern stjerne' : 'Stjernemerk'} color={e.starred ? colors.gold : colors.text} onPress={() => void toggleStar(e).then(q.reload)} /> : null}
+        {e && kanÅpnes(e) ? <IconButton icon="edit" label="Rediger i Skjold Kontor" color={colors.gold} onPress={() => void åpneIKontor(e)} /> : null}
         {e && mine ? <IconButton icon="link" label="Del lenke" onPress={() => void shareLink(e)} /> : null}
         {e ? <IconButton icon="share" label="Send til" onPress={() => void sendTo(e)} /> : null}
         {e ? <IconButton icon="more" label="Mer" onPress={() => void showActions(e)} /> : null}

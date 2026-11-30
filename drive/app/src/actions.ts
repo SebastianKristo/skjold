@@ -11,6 +11,7 @@ import type { Entry, LabelKey, Project } from './core/types';
 import { isOffline, localUri, makeOffline, offlineSupported, removeOffline } from './offline';
 import { selected, toast } from './store';
 import { enqueue, pagesToPdf, scanPages, stamp } from './uploads';
+import { hentKontor, kanÅpnes, åpneIKontor } from './kontor';
 
 // Det du kan gjøre med en fil eller mappe. Brukes av lista, forhåndsvisningen og høyre kolonne på iPad.
 
@@ -29,6 +30,9 @@ export function openEntry(e: Entry, opts: { inline?: boolean } = {}) {
     router.push({ pathname: '/filer', params });
     return;
   }
+  // Dokument, Regneark og Presentasjon: rett til Skjold Kontor når det er satt opp på serveren.
+  if (kanÅpnes(e)) { void åpneIKontor(e); return; }
+  void hentKontor();
   if (snarveiApp(e)) { void openSnarvei(e); return; }
   if (opts.inline) { selected.set(e); return; }
   router.push({ pathname: '/fil', params: { id: e.id } });
