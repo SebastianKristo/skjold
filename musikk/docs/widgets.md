@@ -13,7 +13,7 @@ Appen oppdaterer widgetene selv når sangen eller pausen endrer seg.
 Widget-målet `SkjoldWidget` ligger ferdig i Xcode-prosjektet (`app/ios/SkjoldWidget`). Én gang i Xcode:
 
 1. Velg målet **SkjoldWidget** → **Signing & Capabilities** → velg samme **Team** som for SkjoldKlang.
-2. Under **App Groups** (på både SkjoldKlang og SkjoldWidget): huk av `group.no.kristo.skjoldklang`
+2. Under **App Groups** (på både SkjoldKlang og SkjoldWidget): huk av `group.no.kristo.skjold.musikk` (før 30.11.2026: `group.no.kristo.skjoldklang`)
    (trykk ↻ hvis den ikke finnes ennå, så lager Xcode den hos Apple).
 3. Bygg og kjør appen som vanlig.
 4. Commit og push `app/ios` etterpå, så Team-valget blir med:

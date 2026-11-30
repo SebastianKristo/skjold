@@ -4,7 +4,7 @@ import WidgetKit
 // Skjold Musikk-widgetene for iPhone, iPad og Mac: «Spilles nå» (Hjem-skjerm og låseskjerm)
 // og «Hør på nytt». Appen skriver dataene til App Group-en; her leses de og omslagene lastes ned.
 
-private let group = "group.no.kristo.skjoldklang"
+private let group = "group.no.kristo.skjold.musikk"
 private let accent = Color(red: 1.0, green: 0.48, blue: 0.35)
 private let bg = Color(red: 0.08, green: 0.07, blue: 0.11)
 

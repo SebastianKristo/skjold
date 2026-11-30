@@ -401,7 +401,7 @@
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "no.kristo.skjoldklang";
+				PRODUCT_BUNDLE_IDENTIFIER = "no.kristo.skjold.musikk";
 				PRODUCT_NAME = "SkjoldKlang";
 				SWIFT_OBJC_BRIDGING_HEADER = "SkjoldKlang/SkjoldKlang-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -443,7 +443,7 @@
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "no.kristo.skjoldklang";
+				PRODUCT_BUNDLE_IDENTIFIER = "no.kristo.skjold.musikk";
 				PRODUCT_NAME = "SkjoldKlang";
 				SWIFT_OBJC_BRIDGING_HEADER = "SkjoldKlang/SkjoldKlang-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -612,7 +612,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = "no.kristo.skjoldklang.SkjoldWidget";
+				PRODUCT_BUNDLE_IDENTIFIER = "no.kristo.skjold.musikk.widget";
 				CODE_SIGN_ENTITLEMENTS = SkjoldWidget/SkjoldWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				SWIFT_VERSION = 5.0;
@@ -634,7 +634,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = "no.kristo.skjoldklang.SkjoldWidget";
+				PRODUCT_BUNDLE_IDENTIFIER = "no.kristo.skjold.musikk.widget";
 				CODE_SIGN_ENTITLEMENTS = SkjoldWidget/SkjoldWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				SWIFT_VERSION = 5.0;
@@ -658,13 +658,13 @@
 				INFOPLIST_FILE = SkjoldWatch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Skjold;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = no.kristo.skjoldklang;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = no.kristo.skjold.musikk;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = no.kristo.skjoldklang.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = no.kristo.skjold.musikk.watchkitapp;
 				PRODUCT_NAME = SkjoldWatch;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -686,13 +686,13 @@
 				INFOPLIST_FILE = SkjoldWatch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Skjold;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = no.kristo.skjoldklang;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = no.kristo.skjold.musikk;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = no.kristo.skjoldklang.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = no.kristo.skjold.musikk.watchkitapp;
 				PRODUCT_NAME = SkjoldWatch;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;

@@ -28,7 +28,7 @@
         <key>CFBundleURLSchemes</key>
         <array>
           <string>skjoldklang</string>
-          <string>no.kristo.skjoldklang</string>
+          <string>no.kristo.skjold.musikk</string>
         </array>
       </dict>
     </array>

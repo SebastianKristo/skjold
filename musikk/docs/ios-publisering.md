@@ -1,7 +1,7 @@
 # Publiser Skjold Klang for iPhone og iPad (Xcode)
 
 `app/ios/` er et ferdig Xcode-prosjekt laget med `expo prebuild`. Bundle-ID-en er
-`no.kristo.skjoldklang`, og prosjektet har bakgrunnslyd, låseskjermkontroller, iPad-støtte,
+`no.kristo.skjold.musikk`, og prosjektet har bakgrunnslyd, låseskjermkontroller, iPad-støtte,
 lokal nettverkstilgang (http til serveren hjemme) og alle ti alternative app-ikoner.
 
 ## Dette trenger du
@@ -26,7 +26,7 @@ open ios/SkjoldKlang.xcworkspace      # åpne .xcworkspace, ikke .xcodeproj
 
 1. Velg prosjektet **SkjoldKlang** i venstremenyen, deretter target **SkjoldKlang** og fanen **Signing & Capabilities**.
 2. Kryss av for **Automatically manage signing** og velg ditt **Team**. (Kjører du `bash app/scripts/sett-team.sh` etter `pod install`, settes Team på alle målene – appen, widgeten og Apple Watch – automatisk. Team ID lagres i `~/.skjold-team`.)
-3. Vil du ha en annen bundle-ID enn `no.kristo.skjoldklang`, bytt `BUNDLE_ID` i `app/app.config.ts`
+3. Vil du ha en annen bundle-ID enn `no.kristo.skjold.musikk`, bytt `BUNDLE_ID` i `app/app.config.ts`
    og kjør prebuild på nytt *før* første opplasting. Den kan ikke endres etterpå.
 
 ## 3. Test på egen iPhone
@@ -38,7 +38,7 @@ open ios/SkjoldKlang.xcworkspace      # åpne .xcworkspace, ikke .xcodeproj
 ## 4. Last opp til App Store Connect
 
 1. Gå til [App Store Connect](https://appstoreconnect.apple.com) → **Apper → +** → **Ny app**.
-   Plattform iOS, bundle-ID `no.kristo.skjoldklang`, og et navn (App Store-navnet må være unikt).
+   Plattform iOS, bundle-ID `no.kristo.skjold.musikk`, og et navn (App Store-navnet må være unikt).
 2. I Xcode: velg **Any iOS Device (arm64)** som mål, deretter **Product → Archive**.
 3. Organizer åpner seg: **Distribute App → App Store Connect → Upload**.
 4. Hver ny opplasting trenger et høyere byggnummer: øk `ios.buildNumber` i `app.config.ts`

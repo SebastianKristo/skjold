@@ -3,8 +3,9 @@ import type { ExpoConfig } from 'expo/config';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ICONS: { id: string; native: string; isDefault: boolean }[] = require('./assets/icons/manifest.json');
 
-// Bytt BUNDLE_ID før første opplasting til App Store hvis du vil ha en annen. Den kan ikke endres etterpå.
-const BUNDLE_ID = 'no.kristo.skjoldklang';
+// Bundle-ID (iOS) og pakkenavn (Android). Byttet fra no.kristo.skjoldklang 30.11.2026, da appen ble laget på nytt
+// som «Skjold Musikk» i App Store Connect. Skjemaet skjoldklang:// er det samme (innlogging, QR og widgets).
+const BUNDLE_ID = 'no.kristo.skjold.musikk';
 const BG = '#0E0B14';
 
 const config: ExpoConfig = {

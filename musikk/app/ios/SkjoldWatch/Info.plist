@@ -7,7 +7,7 @@
 	<key>WKApplication</key>
 	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>
-	<string>no.kristo.skjoldklang</string>
+	<string>no.kristo.skjold.musikk</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

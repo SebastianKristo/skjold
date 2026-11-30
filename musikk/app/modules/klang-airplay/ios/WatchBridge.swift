@@ -10,7 +10,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
   static let shared = WatchBridge()
 
   private struct Job { let id: String; let url: URL; let kind: String }
-  private let q = DispatchQueue(label: "no.kristo.skjoldklang.watch")
+  private let q = DispatchQueue(label: "no.kristo.skjold.musikk.watch")
   private var pending: [Job] = []
   private var running = Set<String>()
   private let maxParallel = 2

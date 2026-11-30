@@ -13,7 +13,7 @@ gjennomgangen, fyller arbeidsflyten **TestFlight ekstern** inn. Noe må likevel 
 | Skjold Bilder | `no.kristo.skjold.bilder` | `bilder-app.yml` |
 | Skjold Media (iOS + tvOS) | `no.kristo.skjold.media.app` | `media/apps/apple` (Xcode) |
 | Skjold Media Mac | `no.kristo.skjold.media.mac` | `media/apps/apple` (Xcode) |
-| SkjoldKlang (Skjold Musikk) | `no.kristo.skjoldklang` | `musikk/app` |
+| Skjold Musikk (laget på nytt; den gamle «SkjoldKlang» slettes) | `no.kristo.skjold.musikk` | `musikk/app` |
 | Skjold Dokument / Regneark / Presentasjon | `no.kristo.skjold.dokument` / `.regneark` / `.presentasjon` | `kontor-app.yml` |
 
 **Rydd opp:** Er det to «Skjold Media», så sjekk bundle-ID-en under App Information. Den som ikke er

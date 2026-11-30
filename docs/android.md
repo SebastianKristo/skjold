@@ -9,7 +9,7 @@ startskjermen som app (PWA).
 | App | Last ned | Pakke (applicationId) | Bygges av |
 |---|---|---|---|
 | **Skjold** (enhetene) | [Siste `app-v…` i pult-forsterker](https://github.com/SebastianKristo/pult-forsterker/releases?q=app-v&expanded=true): `skjold-android-app-v….apk` (og `skjold-wear-app-v….apk` for klokka) | `no.kristo.skjold.app` | `pult-forsterker` til overgangen |
-| **Skjold Musikk** | [SkjoldMusikk.apk](https://github.com/SebastianKristo/skjold/releases/download/musikk-android-latest/SkjoldMusikk.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/musikk-android-latest) | `no.kristo.skjoldklang` | `musikk-android.yml` |
+| **Skjold Musikk** | [SkjoldMusikk.apk](https://github.com/SebastianKristo/skjold/releases/download/musikk-android-latest/SkjoldMusikk.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/musikk-android-latest) | `no.kristo.skjold.musikk` | `musikk-android.yml` |
 | **Skjold Media** (telefon og nettbrett) | [SkjoldMedia.apk](https://github.com/SebastianKristo/skjold/releases/download/media-android-latest/SkjoldMedia.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/media-android-latest) | `no.kristo.skjold.media` | `media-android.yml` |
 | **Skjold Media** (Android TV) | [SkjoldMediaTV.apk](https://github.com/SebastianKristo/skjold/releases/download/media-android-latest/SkjoldMediaTV.apk) – se [media/docs/ANDROID-TV.md](../media/docs/ANDROID-TV.md) | `no.kristo.skjold.media.tv` | `media-android.yml` |
 | **Skjold Bilder** | [SkjoldBilder.apk](https://github.com/SebastianKristo/skjold/releases/download/bilder-android-latest/SkjoldBilder.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/bilder-android-latest) | `no.kristo.skjold.bilder` | `bilder-app.yml` |
@@ -72,7 +72,7 @@ siden av. Avinstaller den gamle:
 | Skjold Skriv | `app.kobling.mobile` | `no.kristo.skjold.skriv` |
 | Skjold Notat | `no.kristo.marg` | `no.kristo.skjold.notat` |
 
-Skjold Musikk beholder `no.kristo.skjoldklang`, fordi pakkenavnet er det samme som iPhone-appen har i App Store Connect.
+Skjold Musikk har `no.kristo.skjold.musikk`, som iPhone-appen (før 30.11.2026: `no.kristo.skjoldklang`; den gamle appen må avinstalleres én gang).
 Det endres i `skjold-klang` (musikk/app/app.config.ts) når Musikk flyttes hit for godt.
 
 **Oppdatering inne i Skjold Musikk** (Innstillinger → Appen → Oppdatering) henter fortsatt APK-en fra `android-latest`
