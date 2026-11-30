@@ -13,6 +13,9 @@ interface Props {
   trickplay?: Trickplay | null;
 }
 
+const ZONE_LABEL: Partial<Record<MediaSegment['type'], string>> = { intro: 'Intro', recap: 'Sammendrag', credits: 'Rulletekst' };
+const zoneKind = (s: MediaSegment) => (s.type === 'credits' ? 'credits' : 'intro');
+
 /** Background style that shows the trickplay thumbnail for time `t`. */
 function trickplayStyle(tp: Trickplay, t: number, scale: number) {
   const i = Math.min(tp.count - 1, Math.max(0, Math.floor(t / tp.interval)));
@@ -32,7 +35,10 @@ function trickplayStyle(tp: Trickplay, t: number, scale: number) {
   };
 }
 
-/** Seek bar with buffered range, hover time tooltip, segment markers; seeks on release. */
+/**
+ * Thin full-width timeline: played (gold), buffered, intro / recap (blue-violet) and credits (rose) zones, hover time +
+ * trickplay preview with the zone name; seeks on release.
+ */
 export function Scrubber({ current, duration, buffered, segments, onSeek, onScrubbing, trickplay }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -75,6 +81,8 @@ export function Scrubber({ current, duration, buffered, segments, onSeek, onScru
   const shown = drag ?? current;
   const pct = (v: number) => `${Math.min(100, Math.max(0, (v / d) * 100))}%`;
   const tip = drag ?? hover;
+  const zones = segments.filter((s) => s.end > s.start && (s.type === 'intro' || s.type === 'credits' || s.type === 'recap'));
+  const tipZone = tip != null ? zones.find((s) => tip >= s.start && tip < s.end) : undefined;
 
   return (
     <div
@@ -99,19 +107,30 @@ export function Scrubber({ current, duration, buffered, segments, onSeek, onScru
     >
       <div className="scrub__track">
         <div className="scrub__buffered" style={{ width: pct(buffered) }} />
-        {segments
-          .filter((s) => s.type === 'intro' || s.type === 'credits' || s.type === 'recap')
-          .map((s) => (
-            <div key={s.id} className={`scrub__segment scrub__segment--${s.type}`} style={{ left: pct(s.start), width: `calc(${pct(s.end)} - ${pct(s.start)})` }} />
-          ))}
         <div className="scrub__played" style={{ width: pct(shown) }} />
         {hover != null && drag == null && <div className="scrub__hover" style={{ width: pct(hover) }} />}
+        {/* Skip zones: drawn over the gold fill, weaker where already played so both stay readable. */}
+        {zones.map((s) => {
+          const played = Math.min(100, Math.max(0, ((shown - s.start) / Math.max(0.001, s.end - s.start)) * 100));
+          return (
+            <div
+              key={s.id}
+              className={`scrub__segment scrub__segment--${zoneKind(s)}`}
+              style={{ left: pct(s.start), width: `calc(${pct(s.end)} - ${pct(s.start)})`, ['--played' as string]: `${played}%` }}
+            />
+          );
+        })}
       </div>
       <div className="scrub__thumb" style={{ left: pct(shown) }} />
       {tip != null && (
         <div className={`scrub__tip ${trickplay ? 'scrub__tip--preview' : ''}`} style={{ left: pct(tip) }}>
           {trickplay && <div className="scrub__preview" style={trickplayStyle(trickplay, tip, 0.75)} aria-hidden="true" />}
-          <span>{formatClock(tip)}</span>
+          <span className="scrub__tip-row">
+            {tipZone && (
+              <span className={`scrub__zone scrub__zone--${zoneKind(tipZone)}`}>{ZONE_LABEL[tipZone.type] ?? ''}</span>
+            )}
+            <span>{formatClock(tip)}</span>
+          </span>
         </div>
       )}
     </div>
