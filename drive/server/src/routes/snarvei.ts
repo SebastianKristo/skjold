@@ -24,14 +24,32 @@ import {
 type Q = Record<string, unknown>;
 const INNSTILLING = 'app_adresser';
 
-/** Adressene til appene: innstillingen i Administrasjon, ellers miljøet (SKJOLD_SKRIV_URL / SKJOLD_NOTAT_URL). */
-export function appAdresser(app: App): Record<SnarveiApp, { adresser: string[]; fra: 'innstilling' | 'miljo' | 'ingen' }> {
+/**
+ * Standardadressen til en app, laget av Drives egen Skjold-adresse: «drive» byttes med «skriv»/«notat» først i vertsnavnet
+ * (drive.eksempel.no → skriv.eksempel.no, drive-hytta.eksempel.no → skriv-hytta.eksempel.no). Skjold Cloud gir tjenestene
+ * navn på samme måte, så det stemmer uten oppsett. Gir null når Drive ikke har en slik adresse.
+ */
+export function standardAdresse(driveUrl: string | undefined | null, a: SnarveiApp): string | null {
+  if (!driveUrl) return null;
+  try {
+    const u = new URL(driveUrl);
+    if (u.protocol !== 'https:' || !/^drive(?=[.-])/.test(u.hostname)) return null;
+    return `https://${u.hostname.replace(/^drive/, a)}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Adressene til appene: innstillingen i Administrasjon, ellers miljøet (SKJOLD_SKRIV_URL / SKJOLD_NOTAT_URL), ellers standard. */
+export function appAdresser(app: App): Record<SnarveiApp, { adresser: string[]; fra: 'innstilling' | 'miljo' | 'standard' | 'ingen' }> {
   const s = app.ctx.db.getSetting<Partial<Record<SnarveiApp, string[] | null>>>(INNSTILLING) ?? {};
   const en = (a: SnarveiApp) => {
     const lagret = s[a];
     if (Array.isArray(lagret) && lagret.length) return { adresser: adresseliste(lagret), fra: 'innstilling' as const };
     const env = app.ctx.config.appAdresser[a];
-    return env.length ? { adresser: env, fra: 'miljo' as const } : { adresser: [], fra: 'ingen' as const };
+    if (env.length) return { adresser: env, fra: 'miljo' as const };
+    const std = standardAdresse(app.cloud.publicUrl(), a);
+    return std ? { adresser: [std], fra: 'standard' as const } : { adresser: [], fra: 'ingen' as const };
   };
   return { skriv: en('skriv'), notat: en('notat') };
 }
