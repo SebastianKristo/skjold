@@ -570,6 +570,7 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
     if (!engineActive() || !engineState.ready) throw new HttpError(409, 'Jellyfin-motoren er ikke klar ennå');
     const { what, itemId } = req.body ?? {};
     const a = await import('../engine/jellyfin/analysis.js');
+    a.invalidateCoverage();
     if (what === 'trickplay') return a.startTrickplay(typeof itemId === 'string' && itemId ? itemId : undefined);
     if (what === 'markers') {
       if (typeof itemId === 'string' && itemId) return { queued: await a.queueSeasonsOf([itemId]) };

@@ -393,6 +393,8 @@ export interface AnalysisOverview {
   modes: { intro: MarkerMode; credits: MarkerMode; trickplay: MarkerMode };
   shows: { id: string; title: string; episodes: number; intro: number; credits: number; manual: number; analysed: number; trickplay: number; error: string | null }[];
   movies: { total: number; trickplay: number; credits: number };
+  /** Tellingen av episoder og filmer går i bakgrunnen (kan ta litt tid på store biblioteker). */
+  coverage?: { loading: boolean; refreshing: boolean; at: string | null; error: string | null };
   tasks: { id: string; kind: 'trickplay' | 'segments'; name: string; state: 'running' | 'cancelling' | 'idle'; progress: number | null; lastStatus: string | null; lastEnd: string | null; lastError: string | null }[];
   queue: { id: string; title: string; status: 'queued' | 'running'; progress: number }[];
   failures: { label: string; message: string; at: string }[];

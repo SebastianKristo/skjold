@@ -356,12 +356,66 @@ async function analysisTasks() {
  * Jellyfin's tasks, Skjold's own detection queue and the latest errors.
  */
 export async function analysisOverview() {
-  const [shows, movies, tasks] = await Promise.all([markerCoverage({ trickplay: true }), movieCoverage(), analysisTasks()]);
+  // Dekningen går gjennom alle episoder og filmer i Jellyfin og kan ta lang tid på store biblioteker. Den hentes i
+  // bakgrunnen (én telling om gangen) og gjenbrukes i to minutter, så siden får svar med en gang. Før ble den
+  // hentet på nytt ved hver oppdatering (hvert 5. sekund), forespørslene hopet seg opp og siden ble stående på «Laster …».
+  if (!coverage || Date.now() - coverage.at > COVERAGE_TTL_MS) {
+    const job = refreshCoverage();
+    if (!coverage) await Promise.race([job.catch(() => undefined), new Promise((r) => setTimeout(r, COVERAGE_FIRST_WAIT_MS))]);
+  }
+  const tasks = await analysisTasks().catch(() => []);
   const queue = listTasks()
     .filter((t) => t.type === 'segments' && (t.status === 'queued' || t.status === 'running'))
     .map((t) => ({ id: t.id, title: t.title, status: t.status, progress: t.progress }));
   const failures = [...failReasons.values()].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20);
-  return { modes: { intro: getSettings().introMarkersMode, credits: getSettings().creditsMarkersMode, trickplay: getSettings().trickplayMode }, shows, movies, tasks, queue, failures };
+  return {
+    modes: { intro: getSettings().introMarkersMode, credits: getSettings().creditsMarkersMode, trickplay: getSettings().trickplayMode },
+    shows: coverage?.shows ?? [],
+    movies: coverage?.movies ?? { total: 0, trickplay: 0, credits: 0 },
+    coverage: {
+      loading: !coverage,
+      refreshing: coverageJob !== null,
+      at: coverage ? new Date(coverage.at).toISOString() : null,
+      error: coverageError,
+    },
+    tasks,
+    queue,
+    failures,
+  };
+}
+
+type Coverage = { shows: Awaited<ReturnType<typeof markerCoverage>>; movies: Awaited<ReturnType<typeof movieCoverage>>; at: number };
+let coverage: Coverage | null = null;
+let coverageJob: Promise<Coverage> | null = null;
+let coverageError: string | null = null;
+const COVERAGE_TTL_MS = Number(process.env.SKJOLD_ANALYSIS_TTL_MS || 120_000);
+/** Første gang: vent så lenge på tellingen før siden får svar uten den. */
+const COVERAGE_FIRST_WAIT_MS = Number(process.env.SKJOLD_ANALYSIS_WAIT_MS || 4_000);
+
+function refreshCoverage(): Promise<Coverage> {
+  if (!coverageJob) {
+    const job = (async () => {
+      try {
+        const [shows, movies] = await Promise.all([markerCoverage({ trickplay: true }), movieCoverage()]);
+        coverage = { shows, movies, at: Date.now() };
+        coverageError = null;
+        return coverage;
+      } catch (e) {
+        coverageError = e instanceof Error ? e.message : String(e);
+        throw e;
+      } finally {
+        coverageJob = null;
+      }
+    })();
+    job.catch(() => undefined);
+    coverageJob = job;
+  }
+  return coverageJob;
+}
+
+/** Etter «Start»: tell på nytt ved neste oppdatering. */
+export function invalidateCoverage() {
+  if (coverage) coverage.at = 0;
 }
 
 /**

@@ -817,11 +817,20 @@ export function usePoll<T>(load: () => Promise<T>, ms: number, deps: unknown[] =
   const [at, setAt] = useState<number>(0);
   const ref = useRef(load);
   ref.current = load;
-  const reload = useCallback(() => ref.current().then((d) => {
-    setData(d);
-    setError(null);
-    setAt(Date.now());
-  }, setError), []);
+  // Én forespørsel om gangen: tar et svar lenger tid enn intervallet, venter neste runde på det (ellers hoper de seg opp)
+  const inFlight = useRef<Promise<void> | null>(null);
+  const reload = useCallback(() => {
+    inFlight.current ??= ref.current()
+      .then((d) => {
+        setData(d);
+        setError(null);
+        setAt(Date.now());
+      }, setError)
+      .finally(() => {
+        inFlight.current = null;
+      });
+    return inFlight.current;
+  }, []);
   useEffect(() => {
     void reload();
     if (!ms) return;
