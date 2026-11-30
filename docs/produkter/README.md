@@ -35,7 +35,11 @@
 <b><a href="drive.md">Skjold Drive</a></b> <sub><code>NY</code></sub><br>
 <sub>Filene dine på din egen server: deling, versjoner, synk med Mac og Windows, og WebDAV. Vår egen kode.</sub>
 </td>
-<td valign="top"></td>
+<td valign="top">
+<a href="hytte.md"><img src="img/backup-ikon.png" width="56" align="left" alt=""></a>
+<b><a href="hytte.md">Hytte Backup</a></b> <sub><code>NY</code></sub><br>
+<sub>Versjonerte backuper med dedup og zstd: hjemme til en annen disk, og på hytta over Tailscale. Vår egen kode.</sub>
+</td>
 </tr>
 <tr>
 <td valign="top">
@@ -77,7 +81,7 @@ Skjold står på skuldrene til gode åpne prosjekter. Takk til alle som lager de
 
 ## Backup
 
-Alt unntatt filmene og seriene tas backup av to steder: **lokalt** på en annen disk, og **på hytta** med Hytte Backup
+Alt unntatt filmene og seriene tas backup av to steder: **lokalt** på en annen disk, og **på hytta** med [Hytte Backup](hytte.md)
 over Tailscale. Det settes opp av seg selv i stackene. Se **[Backup](backup.md)**.
 
 ## Hvilken stack?
