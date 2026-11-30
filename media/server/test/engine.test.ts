@@ -6,7 +6,7 @@ import path from 'node:path';
 
 process.env.SKJOLD_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'skjold-engine-test-'));
 
-const { summary, imageRefs, badgesFrom, subtitleTracks, audioStreams, segment, containerOf, credits } = await import('../src/engine/jellyfin/map.js');
+const { summary, imageRefs, badgesFrom, subtitleTracks, audioStreams, segment, containerOf, credits, mergeSegments } = await import('../src/engine/jellyfin/map.js');
 const { mergeShowCredits } = await import('../src/items.js');
 const { parseProviderQuery } = await import('../src/engine/jellyfin/browse.js');
 const { jellyfinProfile } = await import('../src/engine/jellyfin/playback.js');
@@ -159,4 +159,21 @@ test('engine router matches builtin paths', () => {
   assert.deepEqual(m.params, { itemId: 'abc', width: '320', index: '7' });
   assert.equal(match('HEAD', '/api/test-engine/abc/320/7.jpg')?.params.index, '7');
   assert.equal(match('GET', '/api/test-engine/abc/320'), null);
+});
+
+test('segments: an empty or broken Jellyfin intro does not hide Skjold\'s detected intro', () => {
+  const jfSegs = [
+    { id: 'a', type: 'intro', start: 0, end: 0 },
+    { id: 'b', type: 'credits', start: 2500, end: 2620 },
+  ];
+  const own = [
+    { id: 'c', type: 'intro', start: 62, end: 121 },
+    { id: 'd', type: 'credits', start: 2480, end: 2620 },
+  ];
+  const merged = mergeSegments(jfSegs, own);
+  assert.deepEqual(merged.map((s) => s.id), ['c', 'b']);
+  // A valid Jellyfin intro still wins over Skjold's own
+  assert.deepEqual(mergeSegments([{ id: 'e', type: 'intro', start: 30, end: 90 }], own).map((s) => s.id), ['e', 'd']);
+  // Skjold's own broken rows are dropped too
+  assert.deepEqual(mergeSegments([], [{ id: 'f', type: 'intro', start: 10, end: 10.5 }]), []);
 });

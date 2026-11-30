@@ -169,6 +169,16 @@ export function AnalysisPage() {
           </Section>
 
           <Section title="Oversikt">
+            {data.coverage?.loading && (
+              <p className="a-muted" style={{ margin: '0 0 10px' }}>
+                Teller episoder og filmer i Jellyfin … Det kan ta et minutt på store biblioteker. Siden oppdateres av seg selv.
+              </p>
+            )}
+            {data.coverage?.error && (
+              <p className="a-error" style={{ margin: '0 0 10px' }}>
+                Fikk ikke telt episodene: {data.coverage.error}
+              </p>
+            )}
             <div className="a-filters">
               <APill>
                 Episoder med intro: <span className="num">{totals.intro}/{totals.episodes}</span>
@@ -215,7 +225,7 @@ export function AnalysisPage() {
             }
           >
             {shows.length === 0 ? (
-              <Empty title={data.shows.length ? 'Ingen serier her' : 'Ingen serier ennå'} />
+              <Empty title={data.coverage?.loading ? 'Teller serier …' : data.shows.length ? 'Ingen serier her' : 'Ingen serier ennå'} />
             ) : (
               shows.map((s) => (
                 <Row

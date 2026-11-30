@@ -5,7 +5,7 @@ import { mergeShowCredits } from '../../items.js';
 import { jf, type Query } from './client.js';
 import { jfUser } from './users.js';
 import {
-  DETAIL_FIELDS, LIST_FIELDS, LOCK_FROM_JF, credits, mediaSources, segment, statusOf, summary, type Dto, type Summary,
+  DETAIL_FIELDS, LIST_FIELDS, LOCK_FROM_JF, credits, mediaSources, mergeSegments, segment, statusOf, summary, type Dto, type Summary,
 } from './map.js';
 import './store.js';
 
@@ -233,14 +233,11 @@ export async function segmentsFor(itemId: string) {
   } catch {
     /* no segments / no provider */
   }
-  const have = new Set(fromJf.map((s) => s.type));
   const own = all<{ id: string; type: string; start: number; end: number; source: string }>(
     `SELECT id, type, start, "end", source FROM jf_segments WHERE item_id = ? AND source <> 'manual'`,
     itemId,
-  )
-    .filter((s) => !have.has(s.type as any))
-    .map((s) => ({ id: s.id, type: s.type, start: s.start, end: s.end, source: (s.source === 'chapter' ? 'chapter' : 'detected') as 'chapter' | 'detected' }));
-  return [...fromJf, ...own].sort((a, b) => a.start - b.start);
+  ).map((s) => ({ id: s.id, type: s.type, start: s.start, end: s.end, source: (s.source === 'chapter' ? 'chapter' : 'detected') as 'chapter' | 'detected' }));
+  return mergeSegments(fromJf, own);
 }
 
 // ---------- Libraries ----------
