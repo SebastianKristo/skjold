@@ -55,6 +55,10 @@ RUN set -e; \
     wget -qO /usr/local/bin/cloudflared "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-${ARCH}"; \
     echo "$SUM  /usr/local/bin/cloudflared" | sha256sum -c -; \
     chmod a+rx /usr/local/bin/cloudflared
+# Commit imaget er bygget fra (docker.yml sender BUILD). Vises i appen under Oppdateringer. Sist, så hurtigbufferen
+# for lagene over ikke blir ugyldig ved hver commit.
+ARG BUILD=lokal
+ENV KLANG_BUILD=$BUILD
 VOLUME ["/data"]
 EXPOSE 4747 4748
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD wget -qO- http://127.0.0.1:4747/api/health || exit 1

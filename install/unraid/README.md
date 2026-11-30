@@ -20,6 +20,7 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `skjold-bilder` | Skjold Bilder – bilder og video (basert på Immich) | 2283 | `skjold-bilder.xml` |
 | `skjold-drive` | Skjold Drive – filene dine, deling, synk og WebDAV (vår egen kode) | 8484 | `skjold-drive.xml` |
 | `skjold-backup` | Skjold Backup (tidligere Hytte Backup) – versjonerte backuper til en annen disk (vår egen kode) | 8090 (host) | `skjold-backup.xml` |
+| `skjold-oppdaterer` | Skjold Oppdaterer – «Oppdater nå» inne i appene (først Skjold Musikk) | – | `skjold-oppdaterer.xml` |
 
 Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under «Rekkefølge».
 
@@ -43,7 +44,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-backup; do
+for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-backup skjold-oppdaterer; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
@@ -75,7 +76,8 @@ done
 | 12 | `skjold-bilder-ml` | Ingenting påkrevd. Laster ned modellene første gang (ca. 1,7 GB) |
 | 13 | `skjold-bilder` | **Bilder**-mappa og **Database-adresse** (bytt `PASSORD` med passordet fra steg 11). Har du Immich: velg mappen Immich lagrer bildene i (den Immich har som `/data`, «UPLOAD_LOCATION»), og importer under Administrasjon → Immich-import |
 | 14 | `skjold-drive` | **Filer** (en share, f.eks. `/mnt/user/drive`) og **Data** (`/mnt/user/appdata/skjold-drive`). Første konto blir administrator. Mappene får riktig eier av seg selv (PUID 99, PGID 100), så filene kan åpnes over SMB |
-| 15 | `skjold-backup` | **Arkiv** (en share på en annen disk, f.eks. `/mnt/user/backup/arkiv`). Se [Skjold Backup hjemme](#skjold-backup-hjemme). Nettverket er `host` – ikke endre |
+| 15 | `skjold-oppdaterer` | Ingenting påkrevd. Se [Oppdatere fra appen](#oppdatere-fra-appen-skjold-oppdaterer) |
+| 16 | `skjold-backup` | **Arkiv** (en share på en annen disk, f.eks. `/mnt/user/backup/arkiv`). Se [Skjold Backup hjemme](#skjold-backup-hjemme). Nettverket er `host` – ikke endre |
 
 Alle unntatt `lyrion` og `skjold-backup` ligger på nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-notat-db` …).
 
@@ -180,9 +182,34 @@ Proxmox-serveren på hytta kan ta over Drive, Skriv, Notat, Bilder, Stack og Skj
 Malene har standardmappene (`appdata/skjold-drive`, `drive`, `bilder/skjold` …). Har du andre mapper, endre dem under
 Reserve → tjenesten → **Endre** på hytta. Mer: [Reserve på hytta](../../docs/reserve.md).
 
+## Oppdatere fra appen (Skjold Oppdaterer)
+
+Med **Skjold Oppdaterer** kan du oppdatere Skjold Musikk inne i web-appen: **Innstillinger → Oppdateringer og
+endringslogg → Oppdater nå**. Appen viser versjonen, om en ny finnes, fremdriften og loggen, og kobler til igjen av seg
+selv når serveren har startet på nytt.
+
+1. **Docker → Add Container → Template → `skjold-oppdaterer`** (hent malen i steg 2 hvis den mangler).
+2. Sjekk at **Network Type** er `skjold`, og at **Docker-socket** er `/var/run/docker.sock`. Ikke legg til en port.
+3. **Apply**. Loggen skal vise `Skjold Oppdaterer lytter på port 8099`.
+4. Åpne Skjold Musikk → **Innstillinger → Oppdateringer og endringslogg**. Der står nå versjonen og
+   **Se etter oppdateringer** / **Oppdater nå**.
+
+Slik er den trygg: bare denne containeren har Docker-socketen, den rører bare images fra
+`ghcr.io/sebastiankristo/skjold/`, aldri seg selv, og hver container får bare oppdatere **seg selv** (den kjennes igjen
+på IP-adressen på `skjold`). Mer i [`../oppdaterer/README.md`](../oppdaterer/README.md#sikkerhet).
+
+- **Musikk sier «Installer Skjold Oppdaterer i Unraid»:** oppdatereren kjører ikke, eller ligger ikke på nettverket
+  `skjold`. Begge containerne må være på `skjold`.
+- **«Vet ikke hvilken container du er»:** Skjold Musikk er ikke på nettverket `skjold` (f.eks. `bridge`). Bytt
+  **Network Type** til `skjold`.
+- **Oppdateringen feilet og ble rullet tilbake:** den gamle versjonen kjører igjen. Se loggen i appen eller loggen til
+  `skjold-oppdaterer`.
+- Oppdatereren selv oppdateres fra Docker-fanen (den oppdaterer aldri seg selv).
+
 ## Oppdatere og feilsøke
 
-- **Oppdatere:** Docker-fanen → **Check for Updates** → **apply update** per container.
+- **Oppdatere:** Docker-fanen → **Check for Updates** → **apply update** per container. Skjold Musikk kan også
+  oppdateres inne i appen med [Skjold Oppdaterer](#oppdatere-fra-appen-skjold-oppdaterer).
 - **Logg:** trykk ikonet → **Logs**.
 - **«network skjold not found»:** kjør `docker network create skjold` igjen, og sjekk *Preserve user defined networks* (steg 1).
 - **Skjold Musikk-imaget lastes ikke ned (`unauthorized` eller `denied`):** du har en gammel mal med

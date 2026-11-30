@@ -20,6 +20,14 @@ export interface AppConfig {
   cloudUrl?: string;
   /** Navnet tunnelen får i Skjold Cloud («false» slår av ekstern adresse). */
   cloudRemote?: string;
+  /** Skjold Oppdaterer (SKJOLD_OPPDATERER_URL, standard http://skjold-oppdaterer:8099). Tom: av. */
+  oppdatererUrl?: string;
+  /** SKJOLD_OPPDATERER_NOKKEL, bare hvis oppdatereren krever den (f.eks. uten felles Docker-nettverk). */
+  oppdatererNokkel?: string;
+  /** Navnet på vår container. Standard «meg» (oppdatereren finner oss på IP-adressen); med nøkkel: HOSTNAME. */
+  oppdatererContainer?: string;
+  /** Commit imaget ble bygget fra (KLANG_BUILD, satt av Dockerfile). */
+  build?: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -39,5 +47,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cloudKey: env.SKJOLD_CLOUD_KEY?.trim() || undefined,
     cloudUrl: env.SKJOLD_CLOUD_URL?.trim().replace(/\/+$/, '') || undefined,
     cloudRemote: env.SKJOLD_CLOUD_REMOTE?.trim() || undefined,
+    oppdatererUrl: (env.SKJOLD_OPPDATERER_URL ?? 'http://skjold-oppdaterer:8099').trim().replace(/\/+$/, ''),
+    oppdatererNokkel: env.SKJOLD_OPPDATERER_NOKKEL?.trim() || undefined,
+    oppdatererContainer: env.SKJOLD_OPPDATERER_CONTAINER?.trim() || (env.SKJOLD_OPPDATERER_NOKKEL?.trim() && env.HOSTNAME) || 'meg',
+    build: env.KLANG_BUILD?.trim() && env.KLANG_BUILD !== 'lokal' ? env.KLANG_BUILD.trim() : undefined,
   };
 }

@@ -1,0 +1,16 @@
+{
+  "name": "skjold-oppdaterer",
+  "version": "0.1.0",
+  "description": "Skjold Oppdaterer: oppdaterer Skjold-containerne fra web-grensesnittet",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

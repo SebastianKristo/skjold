@@ -200,6 +200,12 @@ Alle stedene følger GitHub og oppdaterer seg selv innen 5 minutter (se [Reserve
 cd /opt/skjold-klang && git pull && docker compose -f docker-compose.proxmox.yml up -d --build
 ```
 
+**I Docker (Unraid, Portainer, Compose)** oppdaterer du fra web-appen: **Innstillinger → Oppdateringer og endringslogg →
+Oppdater nå**. Det krever containeren **Skjold Oppdaterer** (`ghcr.io/sebastiankristo/skjold/oppdaterer`, malen
+`skjold-oppdaterer` i skjold-repoet, `install/oppdaterer/`) på samme Docker-nettverk. Serveren finner den på
+`SKJOLD_OPPDATERER_URL` (standard `http://skjold-oppdaterer:8099`). Uten den brukes filene til `scripts/klang-update.sh`
+(Proxmox), og finnes ingen av dem, sier appen hvordan Skjold Oppdaterer installeres.
+
 ### Appen
 
 ```bash

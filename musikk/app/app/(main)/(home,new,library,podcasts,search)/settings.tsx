@@ -17,7 +17,7 @@ import { ANDROID_UPDATES, checkAndroidUpdate, currentBuild, installAndroidUpdate
 import { showMenu } from '../../../src/components/Menu';
 import { Button, Card, Chip, Logo, Row, T } from '../../../src/components/ui';
 import { toast } from '../../../src/toast';
-import { UPDATE_LABEL, useServerUpdate } from '../../../src/serverUpdate';
+import { newText, updateLabel, useServerUpdate } from '../../../src/serverUpdate';
 import { colors, fonts, radius, sourceColor } from '../../../src/theme';
 import type { LyricsScanState, PlaylistSyncState, PredictState, SourceKind, SourceInfo, User } from '../../../src/types';
 import { YUBAL_ENABLED } from '../../../src/features';
@@ -163,11 +163,11 @@ function ServerCard({ admin, version }: { admin: boolean; version?: string }) {
   const { d, st, working, restarting } = useServerUpdate(admin);
   const behind = st?.behind ?? 0;
   const status = !admin || !d ? null
-    : !d.installed ? 'Slå på oppdatering fra appen'
+    : !d.installed ? (d.docker ? 'Installer Skjold Oppdaterer for å oppdatere herfra' : 'Slå på oppdatering fra appen')
     : restarting ? 'Starter på nytt …'
-    : working ? (UPDATE_LABEL[st?.state ?? ''] ?? 'Oppdaterer …')
+    : working ? (updateLabel(d, st?.state ?? '') ?? 'Oppdaterer …')
     : st?.state === 'failed' ? 'Siste oppdatering feilet'
-    : behind > 0 ? `${behind} ${behind === 1 ? 'ny oppdatering' : 'nye oppdateringer'} klar`
+    : behind > 0 ? (d.mode === 'docker' ? newText(d, behind) : `${newText(d, behind)} klar`)
     : 'Du har nyeste versjon';
   return (
     <Card style={{ marginHorizontal: 16 }}>
