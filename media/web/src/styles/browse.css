@@ -281,6 +281,18 @@
 .card__art {
   position: relative;
   border-radius: var(--radius-poster);
+  /* subtle lift on hover, slight press on click */
+  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+@media (hover: hover) {
+  .card__art:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.55), 0 2px 5px rgba(0, 0, 0, 0.18);
+  }
+}
+.card__art:active {
+  transform: translateY(-1px) scale(0.98);
+  transition-duration: 0.1s;
 }
 .card--poster .card__art {
   aspect-ratio: 2 / 3;

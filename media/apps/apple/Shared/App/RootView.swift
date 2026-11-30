@@ -12,6 +12,8 @@ struct RootView: View {
 
     var body: some View {
         content
+            // «Vifte»-animasjonen ved kaldstart (Design/LaunchAnimation.swift); tones over i appen når første skjerm er klar.
+            .launchSplash(isReady: model.phase != .launching)
             .environment(\.layout, layout)
             .tint(Theme.accent)
             .preferredColorScheme(colorScheme)
