@@ -1,17 +1,24 @@
-// Skjold Backup · innlogging: passord, tofaktor (TOTP), passkeys og QR-kode fra Skjold Musikk-appen.
+// Skjold Backup · innlogging: passord, tofaktor (TOTP), passkeys og QR-kode (godkjent i Skjold Musikk-appen eller
+// med Skjold-kontoen). «Logg inn med Skjold» ligger i skjold-login.js og bruker startSession og QR-oppføringene her.
 // Ingen avhengigheter: TOTP, CBOR/COSE og signaturer gjøres med Node sin egen crypto.
 'use strict';
 const crypto = require('crypto');
 
 module.exports = function auth(ctx) {
   const { cfg, saveCfg, sessions, hash, log } = ctx;
+  const sessionInfo = ctx.sessionInfo || new Map();   // økt → { via: 'passord'|'passkey'|'qr'|'skjold', name, email, picture }
 
   // ── økter ──────────────────────────────────────────────────────────────────
-  function startSession(res) {
-    const tok = crypto.randomBytes(24).toString('hex'); sessions.set(tok, Date.now() + 30 * 864e5);
-    res.setHeader('Set-Cookie', `bsid=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${30 * 86400}`);
+  // Secure når siden er åpnet over https (Skjold-adressen eller tailscale serve), ellers virker det ikke på http://ip:8090.
+  function startSession(res, meta = { via: 'passord' }, secure = false) {
+    const tok = crypto.randomBytes(24).toString('hex'); sessions.set(tok, Date.now() + 30 * 864e5); sessionInfo.set(tok, meta);
+    res.setHeader('Set-Cookie', `bsid=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${30 * 86400}${secure ? '; Secure' : ''}`);
   }
-  const passwordOk = pw => !!(cfg.auth && pw && crypto.timingSafeEqual(Buffer.from(hash(pw, cfg.auth.salt), 'hex'), Buffer.from(cfg.auth.hash, 'hex')));
+  const isHttps = req => String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' || !!(req.socket && req.socket.encrypted) || viaTunnel(req);
+  // Kom forespørselen via tunnelen fra Skjold Cloud? cloudflared setter disse; på hjemmenettet mangler de.
+  const viaTunnel = req => !!(req.headers['cf-connecting-ip'] || req.headers['cf-ray']);
+  const hasPassword = () => !!(cfg.auth && cfg.auth.hash && cfg.auth.salt);
+  const passwordOk = pw => !!(hasPassword() && pw && crypto.timingSafeEqual(Buffer.from(hash(pw, cfg.auth.salt), 'hex'), Buffer.from(cfg.auth.hash, 'hex')));
 
   // ── TOTP (RFC 6238) ────────────────────────────────────────────────────────
   const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -86,36 +93,50 @@ module.exports = function auth(ctx) {
   }
 
   return {
+    startSession, viaTunnel, isHttps, hasPassword,
+    /** QR-oppføringen hvis id og k stemmer og den ikke er utløpt (brukes av «Logg inn med Skjold» på telefonen). */
+    qrGet(id, k) { const x = qr.get(String(id || '')); return x && x.k === k && Date.now() - x.at < 5 * 60e3 ? x : null },
+    canQrSkjold: () => !!(ctx.skjoldReady && ctx.skjoldReady()),
     has2fa: () => !!(cfg.auth && cfg.auth.totp),
     hasPasskeys: () => !!(cfg.auth && (cfg.auth.passkeys || []).length),
-    canQr: () => !!skjoldMain(),
+    canQr: () => !!skjoldMain() || !!(ctx.skjoldReady && ctx.skjoldReady()),
+    canQrMusikk: () => !!skjoldMain(),
     settings: () => ({ twoFactor: !!(cfg.auth && cfg.auth.totp), passkeys: ((cfg.auth && cfg.auth.passkeys) || []).map(p => ({ id: p.id, name: p.name, created: p.created, used: p.used || null })), qr: !!skjoldMain(), skjoldMain: skjoldMain() }),
 
     /** Ruter som virker uten innlogging. */
     async publicRoute(p, req, res, json, body) {
       if (p === '/api/login' && req.method === 'POST') {
         const b = await body(req); if (!b.password || b.password.length < 6) return json(res, 400, { error: 'Minst 6 tegn' }), true;
+        // Førstegangsoppsett over Skjold-adressen: hvem som helst på nettet kunne ellers valgt passordet. Der må det gjøres med Skjold.
+        if (!cfg.auth && viaTunnel(req)) return json(res, 403, { error: 'Velg passordet på hjemmenettet, eller logg inn med Skjold.' }), true;
+        if (cfg.auth && !hasPassword()) return json(res, 400, { error: 'Det er ikke satt noe passord. Logg inn med Skjold, eller sett et passord under Innstillinger.' }), true;
         if (!cfg.auth) { const salt = crypto.randomBytes(16).toString('hex'); cfg.auth = { salt, hash: hash(b.password, salt) }; saveCfg() }
         else if (!passwordOk(b.password)) return json(res, 401, { error: 'Feil passord' }), true;
         if (cfg.auth.totp && !b.code) return json(res, 401, { need2fa: true, error: 'Skriv inn koden fra autentiseringsappen' }), true;
         if (!checkTotp(b.code)) return json(res, 401, { need2fa: true, error: 'Feil kode' }), true;
-        startSession(res); return json(res, 200, { ok: true }), true;
+        startSession(res, { via: 'passord' }, isHttps(req)); return json(res, 200, { ok: true }), true;
       }
       // QR: nettleseren starter og venter
       if (p === '/api/qr/start' && req.method === 'POST') {
-        if (!skjoldMain()) return json(res, 400, { error: 'Koble Skjold Backup til Skjold Musikk først (Innstillinger → Skjold Musikk)' }), true;
+        // mode: 'skjold' (godkjenn med Skjold-kontoen på telefonen) eller 'musikk' (godkjenn i Skjold Musikk-appen, som før)
+        const b = await body(req), sk = ctx.skjoldReady && ctx.skjoldReady();
+        const mode = b.mode === 'musikk' || !sk ? 'musikk' : 'skjold';
+        if (mode === 'musikk' && !skjoldMain()) return json(res, 400, { error: 'Koble Skjold Backup til Skjold Musikk eller Skjold Cloud først (Innstillinger)' }), true;
         for (const [id, x] of qr) if (Date.now() - x.at > 5 * 60e3) qr.delete(id);
         const id = crypto.randomBytes(9).toString('base64url'), k = crypto.randomBytes(18).toString('base64url');
         const origin = String(req.headers.origin || `http://${req.headers.host}`);
-        qr.set(id, { k, at: Date.now(), status: 'pending' });
-        const link = `skjoldklang://qr-login?${new URLSearchParams({ app: 'hytte', server: origin, id, k })}`;
-        return json(res, 200, { id, k, link, expiresInSec: 300 }), true;
+        qr.set(id, { k, at: Date.now(), status: 'pending', mode, ip: String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || ''), ua: String(req.headers['user-agent'] || '').slice(0, 200) });
+        // Skjold-kontoen: QR-koden åpner Skjold-adressen (https) på telefonen, eller adressen skjermen bruker når den mangler.
+        const link = mode === 'skjold'
+          ? `${(ctx.qrBase && ctx.qrBase()) || origin}/api/auth/skjold/start?${new URLSearchParams({ qr: id, k })}`
+          : `skjoldklang://qr-login?${new URLSearchParams({ app: 'hytte', server: origin, id, k })}`;
+        return json(res, 200, { id, k, link, mode, expiresInSec: 300, musikk: !!skjoldMain(), skjold: !!sk }), true;
       }
       let m;
       if ((m = /^\/api\/qr\/([\w-]+)$/.exec(p)) && req.method === 'GET') {
         const x = qr.get(m[1]), k = new URL(req.url, 'http://x').searchParams.get('k');
         if (!x || x.k !== k || Date.now() - x.at > 5 * 60e3) return json(res, 200, { status: 'expired' }), true;
-        if (x.status === 'approved') { qr.delete(m[1]); startSession(res); log('hytte', `logget inn med QR-kode (${x.user})`, 'ok') }
+        if (x.status === 'approved') { qr.delete(m[1]); startSession(res, x.meta || { via: 'qr', name: x.user }, isHttps(req)); log('hytte', `logget inn med QR-kode (${x.user})`, 'ok') }
         return json(res, 200, { status: x.status }), true;
       }
       // QR: appen godkjenner (med Skjold Musikk-innloggingen sin)
@@ -155,7 +176,7 @@ module.exports = function auth(ctx) {
           if (a.counter && pk.counter && a.counter <= pk.counter) throw new Error('Passkeyen ser kopiert ut');
           pk.counter = a.counter; pk.used = Date.now(); saveCfg();
         } catch (e) { return json(res, 401, { error: 'Passkey ble ikke godtatt: ' + e.message }), true }
-        startSession(res); log('hytte', `logget inn med passkey (${pk.name || 'passkey'})`, 'ok');
+        startSession(res, { via: 'passkey' }, isHttps(req)); log('hytte', `logget inn med passkey (${pk.name || 'passkey'})`, 'ok');
         return json(res, 200, { ok: true }), true;
       }
       return false;
@@ -179,7 +200,7 @@ module.exports = function auth(ctx) {
       }
       if (p === '/api/2fa/disable' && req.method === 'POST') {
         const b = await body(req);
-        if (!passwordOk(b.password)) return json(res, 401, { error: 'Feil passord' }), true;
+        if (hasPassword() && !passwordOk(b.password)) return json(res, 401, { error: 'Feil passord' }), true;
         if (!checkTotp(b.code)) return json(res, 401, { error: 'Feil kode' }), true;
         delete cfg.auth.totp; saveCfg(); log('hytte', 'tofaktor slått av', 'warn');
         return json(res, 200, { ok: true }), true;

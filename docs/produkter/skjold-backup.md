@@ -52,6 +52,7 @@ Malen ligger i [`install/unraid/skjold-backup.xml`](../../install/unraid/skjold-
 | Arkiv | `/arkiv` | `/mnt/user/backup/arkiv` (en annen disk eller share) |
 | Kilde | `/kilde` (skrivebeskyttet) | `/mnt/user` |
 | Tailscale (valgfri) | `/var/run/tailscale` | `/var/run/tailscale` |
+| Skjold Cloud-nøkkel (valgfri) | `SKJOLD_CLOUD_KEY` | `skk_…` fra hjem.skjold-lab.com/cloud |
 
 Imaget er `ghcr.io/sebastiankristo/skjold/backup:latest` (Intel/AMD og ARM). Det gamle imaget
 `ghcr.io/sebastiankristo/skjold/hytte` oppdateres ikke lenger: bytt *Repository* til det nye, og behold mappene.
@@ -74,7 +75,7 @@ services:
     container_name: skjold-backup
     network_mode: host
     restart: unless-stopped
-    environment: { PORT: "8090", TZ: Europe/Oslo }
+    environment: { PORT: "8090", TZ: Europe/Oslo, SKJOLD_CLOUD_KEY: "" }   # nøkkelen er valgfri
     volumes:
       - /srv/skjold-backup/data:/data
       - /mnt/backup/arkiv:/arkiv
@@ -92,6 +93,20 @@ CTID=103 bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo
 
 Under overgangen til samle-repoet oppdaterer LXC-en seg fortsatt fra `glass-dash` (knappen **Oppdater nå** i
 Innstillinger). Se [`backup/README.md`](../../backup/README.md).
+
+## Skjold Cloud og innlogging
+
+- **Skjold-adressen:** med en Skjold Cloud-nøkkel (eller kobling med kode under **Innstillinger → Skjold Cloud**) får Skjold
+  Backup adressen `https://backup.skjold-lab.com`, gjennom en Cloudflare-tunnel. `cloudflared` følger med i Docker-imaget. I
+  LXC installeres den med `CLOUDFLARED=1` (eller `SKJOLD_CLOUD_KEY=…`) til installeren. Uten den virker alt som før.
+- **Logg inn med Skjold:** bare eieren og dem eieren har delt serveren med i Skjold Cloud, slipper inn. Den første
+  innloggingen kan gjøre oppsettet ferdig uten passord. Passord, tofaktor og passkeys virker som før.
+- **Passkey** krever https: bruk Skjold-adressen. **QR-kode** kan godkjennes med Skjold-kontoen på telefonen eller i
+  Skjold Musikk-appen.
+- **Oppsettsveiviseren** kommer ved første start og under **Innstillinger → Oppsett**: navn og rolle, Skjold Cloud,
+  Tailscale, maskiner (SSH-nøkkel, ferdig kommando og «Test tilkobling»), de første jobbene og varsler.
+
+Mer i [`backup/README.md`](../../backup/README.md#skjold-cloud-skjold-adressen-og-innlogging).
 
 ## Lokal kilde og SSH-noder
 
