@@ -1,0 +1,17 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "exclude": [
+    "scripts",
+    "tests",
+    "vitest.config.mjs",
+    "node_modules",
+    "dist",
+    "ios",
+    "android"
+  ]
+}
