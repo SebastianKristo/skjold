@@ -63,7 +63,7 @@
 
 /* ---------- hovedflaten ---------- */
 .sv-hoved { display: grid; grid-template-rows: 1fr auto; min-height: 0; min-width: 0; }
-.sv-rull { overflow: auto; padding: 18px 28px 28px; }
+.sv-rull { overflow: auto; padding: 22px 28px 28px; }
 .sv-sidetittel { font-size: 20px; font-weight: 600; margin: 6px 0 16px; }
 .sv-seksjon { margin-bottom: 26px; }
 .sv-seksjon > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
@@ -119,6 +119,7 @@
 .sv-faner button { padding: 6px 14px; border-radius: 7px; font-size: 13px; color: var(--sv-dempet); }
 .sv-faner button[aria-selected='true'] { background: var(--sv-hover); color: var(--sv-tekst); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
 .sv-tabell { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.sv-tabell th.sv-tidkol { font-family: inherit; font-size: 12px; }
 .sv-tabell th { text-align: left; font-weight: 500; color: var(--sv-dempet); font-size: 12px; padding: 6px 10px; border-bottom: 1px solid var(--sv-linje); }
 .sv-tabell th button { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; }
 .sv-tabell th button:hover { color: var(--sv-tekst); }
