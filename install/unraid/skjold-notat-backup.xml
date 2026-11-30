@@ -9,7 +9,7 @@
   <Project>https://skjold-lab.com/</Project>
   <Overview>Skjold Notat – sikkerhetskopi til SMB (NAS), styres i appen under Innstillinger → Sikkerhetskopi. Valgfri.</Overview>
   <Category>Backup:</Category>
-  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat.png</Icon>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat-backup.png</Icon>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <Config Name="Database-adresse" Target="DATABASE_URL" Default="postgres://marg:PASSORD@skjold-notat-db:5432/marg" Mode="" Description="Samme som i skjold-notat-api" Type="Variable" Display="always" Required="true" Mask="true">postgres://marg:PASSORD@skjold-notat-db:5432/marg</Config>
   <Config Name="Hemmelig nøkkel" Target="MARG_SECRET" Default="" Mode="" Description="Samme som i skjold-notat-api" Type="Variable" Display="always" Required="true" Mask="true"></Config>

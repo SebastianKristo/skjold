@@ -43,7 +43,7 @@ services:
   skjold-backup:
     image: alpine:3.20
     labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-backup.png"
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-backup-drive.png"
     container_name: skjold-backup-drive
     restart: unless-stopped
     environment:
