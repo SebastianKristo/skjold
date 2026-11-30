@@ -236,7 +236,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
   /** Medlemmet i Skjold Cloud med denne sub-en (for «Ny bruker» og «Koble Skjold Cloud-konto»). */
   async function cloudMember(sub: string) {
     const m = (await app.cloud.members().catch((e) => {
-      throw new HttpError(502, `Fikk ikke hentet medlemmene fra Skjold Cloud: ${e instanceof Error ? e.message : String(e)}`);
+      throw new HttpError(424, `Fikk ikke hentet medlemmene fra Skjold Cloud: ${e instanceof Error ? e.message : String(e)}`);
     })).find((x) => x.sub === sub);
     if (!m) throw new HttpError(400, 'Fant ikke medlemmet i Skjold Cloud');
     return m;
@@ -354,7 +354,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     try {
       return await app.cloud.start(b.name?.trim() || 'Skjold Bilder');
     } catch (e) {
-      throw new HttpError(502, `Kunne ikke starte koblingen: ${e instanceof Error ? e.message : String(e)}`);
+      throw new HttpError(424, `Kunne ikke starte koblingen: ${e instanceof Error ? e.message : String(e)}`);
     }
   });
   f.get('/api/admin/cloud/pair', async (req) => {
@@ -384,7 +384,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     try {
       return await app.cloud.syncMembers();
     } catch (e) {
-      throw new HttpError(502, e instanceof Error ? e.message : String(e));
+      throw new HttpError(424, e instanceof Error ? e.message : String(e));
     }
   });
 }

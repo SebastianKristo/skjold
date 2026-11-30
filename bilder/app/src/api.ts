@@ -41,7 +41,7 @@ function message(status: number, body: unknown): string {
   if (status === 401) return 'Feil e-post eller passord.';
   if (status === 403) return 'Du har ikke tilgang til dette.';
   if (status === 404) return 'Fant ikke det du lette etter.';
-  if (status >= 502 && status <= 504) return 'Får ikke kontakt med serveren akkurat nå. Prøv igjen om litt.';
+  if ((status >= 502 && status <= 504) || status === 424) return 'Får ikke kontakt med serveren akkurat nå. Prøv igjen om litt.';
   return `Serveren svarte ${status}.`;
 }
 

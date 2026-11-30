@@ -141,7 +141,7 @@ export function adminRoutes(f: FastifyInstance, app: App) {
         if (out.users === undefined) out.users = await im.adminUsers().then((l) => l.length, () => null);
       } catch (e) {
         if (e instanceof ImmichError) throw new HttpError(400, e.message);
-        throw new HttpError(502, `Fikk ikke kontakt med Immich: ${e instanceof Error ? e.message : String(e)}`);
+        throw new HttpError(424, `Fikk ikke kontakt med Immich: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
     await setSetting(sql, 'immich', next);
@@ -171,7 +171,7 @@ export function adminRoutes(f: FastifyInstance, app: App) {
     }
     try {
       const immichUsers = await src.users().catch((e) => {
-        throw new HttpError(502, `Fikk ikke hentet brukerne fra Immich: ${e instanceof Error ? e.message : String(e)}`);
+        throw new HttpError(424, `Fikk ikke hentet brukerne fra Immich: ${e instanceof Error ? e.message : String(e)}`);
       });
       for (const u of immichUsers) await rememberImmichUser(u);
       const links = new Map(
