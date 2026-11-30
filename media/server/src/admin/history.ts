@@ -121,6 +121,8 @@ export interface HistoryFilter {
   device?: string;
   status?: string; // completed | partial
   method?: string;
+  /** One film or episode («Vis avspillingshistorikk» in the card menu). */
+  itemId?: string;
   limit?: number;
   offset?: number;
 }
@@ -143,6 +145,10 @@ export function historyRows(f: HistoryFilter) {
   if (f.method && ['direct', 'remux', 'transcode'].includes(f.method)) {
     where.push('method = ?');
     args.push(f.method);
+  }
+  if (f.itemId) {
+    where.push('item_id = ?');
+    args.push(f.itemId);
   }
   const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const limit = Math.min(200, Math.max(1, f.limit ?? 25));

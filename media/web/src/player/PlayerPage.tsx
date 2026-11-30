@@ -1,4 +1,5 @@
 import type HlsType from 'hls.js';
+import { consumeQueue, useQueue } from './queue';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { imageUrl, mediaUrl } from '../api/client';
@@ -121,7 +122,11 @@ function Player({ itemId }: { itemId: string }) {
 
   const duration = info?.duration || mediaDuration || 0;
   const segments: MediaSegment[] = info?.segments?.length ? info.segments : item?.segments ?? [];
-  const next = info?.nextEpisode ?? null;
+  // The play queue («Spill neste», «Legg til i kø», «Spill alle», «Bland») goes before the show's next episode.
+  const queue = useQueue();
+  useEffect(() => consumeQueue(itemId), [itemId]);
+  const queued = queue.find((x) => x.id !== itemId) ?? null;
+  const next = queued ?? info?.nextEpisode ?? null;
   // Never render a subtitle client side when the server burned it into the picture.
   const activeSub = subTracks.find((t) => t.id === subtitleId && t.textBased && t.url && !(info?.subtitleBurnedIn && t.id === info.selectedSubtitleId)) ?? null;
   const subSrc = activeSub ? mediaUrl(activeSub.url, { offsetMs: activeSub.offsetMs }) : null;

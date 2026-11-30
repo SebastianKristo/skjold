@@ -324,19 +324,23 @@ export function HistoryPage() {
   const [device, setDevice] = useState('');
   const [status, setStatus] = useState('');
   const [offset, setOffset] = useState(0);
+  // «Vis avspillingshistorikk» from a card: ?item=<id>&title=<tittel>
+  const [params, setParams] = useSearchParams();
+  const itemId = params.get('item') ?? '';
+  const itemTitle = params.get('title') ?? '';
   const LIMIT = 25;
-  const h = usePoll(() => admin.history({ userId: userId || undefined, device: device || undefined, status: status || undefined, limit: LIMIT, offset }), 0, [userId, device, status, offset]);
+  const h = usePoll(() => admin.history({ userId: userId || undefined, device: device || undefined, status: status || undefined, itemId: itemId || undefined, limit: LIMIT, offset }), 0, [userId, device, status, itemId, offset]);
   const [open, setOpen] = useState<{ row: HistoryRow; tab: 'logg' | 'ffmpeg' } | null>(null);
-  useEffect(() => setOffset(0), [userId, device, status]);
-  const filtered = userId || device || status;
+  useEffect(() => setOffset(0), [userId, device, status, itemId]);
+  const filtered = userId || device || status || itemId;
   return (
     <Page
       title="Historikk"
-      description="Avsluttede avspillinger med metode, sett tid og logg."
+      description={itemId ? `Avspillinger av «${itemTitle || 'dette'}».` : 'Avsluttede avspillinger med metode, sett tid og logg.'}
       actions={
         <>
           {filtered && (
-            <Button variant="ghost" onClick={() => (setUserId(''), setDevice(''), setStatus(''))}>
+            <Button variant="ghost" onClick={() => (setUserId(''), setDevice(''), setStatus(''), setParams({}, { replace: true }))}>
               Nullstill filtre
             </Button>
           )}
