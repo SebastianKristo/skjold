@@ -1,0 +1,163 @@
+/* Skjold-stil: mørk som standard, lys når systemet er lyst. Fontene Sora og IBM Plex Mono. */
+:root {
+  --bakgrunn: #0b0b0c;
+  --kort: #141415;
+  --linje: #242426;
+  --tekst: #f2f2ee;
+  --dempet: #8b8b86;
+  --gull: #f0c46a;
+  --gull-mork: #d9a441;
+  --gull-ord: #f0c46a;
+  --rod: #e0705a;
+  --gronn: #5fb3a1;
+  --felt: #0f0f10;
+  --radius: 14px;
+  --sans: 'Sora', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bakgrunn: #f4f3ef;
+    --kort: #ffffff;
+    --linje: #e3e1da;
+    --tekst: #151515;
+    --dempet: #6d6c67;
+    --gull-mork: #b9852a;
+    --gull-ord: #b9852a;
+    --felt: #faf9f6;
+    color-scheme: light;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--bakgrunn);
+  color: var(--tekst);
+  font: 14px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* Plass til trafikklysene på Mac (tittellinjen ligger over innholdet). */
+.dra { position: fixed; inset: 0 0 auto 0; height: 34px; z-index: 10; }
+
+main { padding: 44px 20px 24px; display: flex; flex-direction: column; gap: 14px; max-width: 640px; margin: 0 auto; }
+
+.topp { display: flex; align-items: center; justify-content: center; padding-bottom: 4px; }
+.ordmerke { display: flex; align-items: baseline; gap: 7px; }
+.ordmerke .skjold { font-weight: 600; letter-spacing: 0.22em; font-size: 13px; }
+.ordmerke .drive { font-weight: 400; font-size: 17px; color: var(--gull-ord); }
+
+.kort {
+  background: var(--kort);
+  border: 1px solid var(--linje);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+h1 { font-size: 20px; font-weight: 600; margin: 0; }
+h2 { font-size: 13px; font-weight: 600; margin: 0; letter-spacing: 0.02em; }
+p { margin: 0; }
+.dempet { color: var(--dempet); }
+.liten { font-size: 12px; }
+.mono, code { font-family: var(--mono); font-size: 12.5px; }
+.feil { color: var(--rod); min-height: 0; }
+.feil:empty { display: none; }
+
+.skjema { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; }
+label { display: flex; flex-direction: column; gap: 5px; }
+label > span { font-size: 12px; color: var(--dempet); }
+input[type=text], input[type=password], input[type=number] {
+  font: 14px var(--sans);
+  color: var(--tekst);
+  background: var(--felt);
+  border: 1px solid var(--linje);
+  border-radius: 10px;
+  padding: 9px 12px;
+  outline: none;
+  user-select: text;
+}
+input[type=number] { font-family: var(--mono); }
+input:focus { border-color: var(--gull-mork); }
+
+.eller { display: flex; align-items: center; gap: 10px; color: var(--dempet); font-size: 12px; }
+.eller::before, .eller::after { content: ''; flex: 1; height: 1px; background: var(--linje); }
+
+.knapp {
+  font: 600 13px var(--sans);
+  color: var(--tekst);
+  background: transparent;
+  border: 1px solid var(--linje);
+  border-radius: 999px;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+.knapp:hover { border-color: var(--dempet); }
+.knapp:disabled { opacity: 0.5; cursor: default; }
+.knapp.hoved { background: var(--gull); border-color: var(--gull); color: #141415; padding: 10px 16px; }
+.knapp.hoved:hover { background: var(--gull-mork); border-color: var(--gull-mork); }
+.knapp.stille { border-color: transparent; color: var(--dempet); padding-inline: 8px; }
+.knapp.stille:hover { color: var(--tekst); }
+.skjold-knapp { padding: 10px 16px; position: relative; }
+/* Skjold-gradienten som en tynn kant. */
+.skjold-knapp::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(90deg, #f0c46a, #e0705a, #b04a9a, #7a8cff, #5fb3a1);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.knapper { display: flex; gap: 8px; flex-wrap: wrap; }
+[hidden] { display: none !important; }
+
+.statuslinje { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.punkt { width: 9px; height: 9px; border-radius: 50%; background: var(--dempet); flex: none; }
+.punkt.gronn { background: var(--gronn); }
+.punkt.gull { background: var(--gull); animation: puls 1.4s ease-in-out infinite; }
+.punkt.rod { background: var(--rod); }
+@keyframes puls { 50% { opacity: 0.35; } }
+
+.konto-topp { display: flex; align-items: center; gap: 14px; }
+.konto-navn { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.konto-navn strong { font-weight: 600; font-size: 15px; }
+.konto-navn .server { color: var(--dempet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profilbilde { border-radius: 50%; flex: none; }
+.ansikt {
+  width: 100%; height: 100%; border-radius: 50%; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: #3a3a3d; color: #fff; font-weight: 600; line-height: 1;
+}
+.ansikt img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.lagring { display: flex; flex-direction: column; gap: 6px; }
+.lagring-tekst { display: flex; justify-content: space-between; font-size: 12px; color: var(--dempet); }
+.maaler { height: 6px; border-radius: 999px; background: var(--linje); overflow: hidden; }
+.maaler .fyll { height: 100%; background: var(--gull); border-radius: inherit; }
+.maaler.nesten-full .fyll { background: var(--rod); }
+
+.sti {
+  display: block; padding: 8px 10px; border-radius: 8px; background: var(--felt); border: 1px solid var(--linje);
+  overflow-wrap: anywhere; user-select: text;
+}
+
+.mapper { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 220px; overflow: auto; }
+.mapper li { padding: 6px 0; border-bottom: 1px solid var(--linje); }
+.mapper li:last-child { border-bottom: 0; }
+
+.bryter { flex-direction: row; align-items: center; gap: 10px; cursor: pointer; }
+.bryter > span { font-size: 14px; color: var(--tekst); }
+input[type=checkbox] { accent-color: var(--gull-mork); width: 16px; height: 16px; margin: 0; }
+
+.fart { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
