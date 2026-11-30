@@ -160,6 +160,26 @@ snapshot og hente ut filer i nettleseren. Skjold Backup på hytta henter fortsat
   `ghcr.io/sebastiankristo/skjold/backup:latest` i containeren (eller legg den inn på nytt fra `skjold-backup`-malen
   med de samme mappene for Data og Arkiv). Innstillingene og arkivet blir med.
 
+## Reserve på hytta
+
+Proxmox-serveren på hytta kan ta over Drive, Skriv, Notat, Bilder, Stack og Skjold Musikk hvis Unraid går ned. Hjemme trengs:
+
+1. **SSH fra Skjold Backup på hytta til Unraid** (som for jobbene): nøkkelen fra hytta i `/root/.ssh/authorized_keys`
+   (varig via `/boot/config/ssh/root/authorized_keys`). Hytta kjører `docker exec`, `docker stop/start` og `rsync`
+   over den.
+2. **Vakten i Drive, Bilder og Stack** (anbefalt): i hver container, *Show more settings* → **Reserve: vakt**
+   `http://<hytta-ts-ip>:8090` og **Reserve: nøkkel** (Skjold Backup på hytta → Reserve → Kopier nøkkel). Da venter
+   tjenesten ved oppstart mens hytta leder, i stedet for å starte tunnelen sin. Svarer ikke hytta, starter den etter 2 min.
+3. **Skjold Musikk i klyngen:** `skjold-musikk` → **Klynge-port** `4748`, **Klynge: dette stedet** `hjem`,
+   **Klynge: alle stedene** og **Klynge: nøkkel** (se [Skjold Musikk i docs/reserve.md](../../docs/reserve.md#skjold-musikk)).
+   Uten dette har Musikk ingen reserve, og hytta kan ikke ta over.
+4. **Autostart kan stå på.** Leder hytta når Unraid starter igjen, stopper Skjold Backup på hytta tjenestene her
+   (gjerdet), og Drive, Bilder og Stack venter på vakten. Trykk **Gi tilbake** på hytta når du er klar.
+5. Før tilbakeføring tas den gamle databasen hjemme vare på i `/mnt/user/appdata/skjold-reserve-sikring`.
+
+Malene har standardmappene (`appdata/skjold-drive`, `drive`, `bilder/skjold` …). Har du andre mapper, endre dem under
+Reserve → tjenesten → **Endre** på hytta. Mer: [Reserve på hytta](../../docs/reserve.md).
+
 ## Oppdatere og feilsøke
 
 - **Oppdatere:** Docker-fanen → **Check for Updates** → **apply update** per container.

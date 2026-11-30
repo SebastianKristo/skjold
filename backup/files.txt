@@ -4,6 +4,9 @@ mirror.js
 auth.js
 cloud.js
 skjold-login.js
+steder.js
+reserve.js
+reserve-leder.js
 public/index.html
 public/ambient.html
 public/icon.svg

@@ -118,6 +118,31 @@ Sett `DRIVE_DIR` (se [`compose/.env.drive.example`](compose/.env.drive.example))
 `DRIVE_DIR/<brukernavn>/`. I Proxmox-menyen heter den **Skjold Drive**. Mer på
 [produktsiden](../docs/produkter/drive.md).
 
+## Reserve på hytta
+
+På Proxmox-verten på hytta, der Skjold Backup allerede kjører (CT 103):
+
+```bash
+SKJOLD_VALG=reserve bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/proxmox.sh)"
+```
+
+- Slår på `nesting` (og `keyctl` i en uprivilegert LXC) i Skjold Backup-LXC-en, og starter den på nytt én gang.
+- Installerer Docker der, legger [`docker-compose.reserve.yml`](compose/docker-compose.reserve.yml) og en `.env`
+  (passord, reservenøkkelen fra Skjold Backup) i `/opt/skjold-reserve`, og henter imagene. **Ingenting startes**:
+  Skjold Backup starter containerne når hytta tar over.
+- Spør om `NOTAT_HEMMELIGHET` (må være den samme som hjemme) og om Skjold Musikk skal være med (klyngenøkkelen,
+  Tailscale-IP-en hjemme og Navidrome-passordet). Musikk og Navidrome kjører hele tiden som reserve i klyngen.
+- Så: Skjold Backup → **Reserve**: velg hjem-noden, slå på tjenestene og «Reserve på», og trykk **Test overtakelse**.
+
+| Variabel | Standard | |
+|---|---|---|
+| `SKJOLD_RESERVE_CTID` | `103` | Skjold Backup-LXC-en |
+| `SKJOLD_RESERVE_DIR` | `/mnt/unraid/reserve` | Kopiene (DEST_ROOT/reserve i Skjold Backup) |
+| `NOTAT_HEMMELIGHET` | spørres | MARG_SECRET hjemme |
+| `KLANG_CLUSTER_KEY`, `KLANG_CLUSTER_PEERS`, `SKJOLD_HJEM_TS`, `NAVIDROME_PASSWORD` | spørres | Skjold Musikk (tom nøkkel = uten Musikk) |
+
+Alt om hvordan det virker: [docs/reserve.md](../docs/reserve.md).
+
 ## Oppdatere
 
 - **Proxmox / Docker:** `cd /opt/skjold && docker compose pull && docker compose up -d` (i Musikk-containeren).
