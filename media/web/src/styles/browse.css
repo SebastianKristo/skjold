@@ -7,9 +7,10 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 16px;
-  min-height: 72px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  /* Lav rad som Plex (eierens ønske 30.11.2026): tittel, faner og verktøy på én linje, kort vei ned til første rad */
+  min-height: 48px;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 .phead__id {
   display: flex;
@@ -44,14 +45,14 @@
 .phead__tabs {
   display: flex;
   justify-content: center;
-  gap: 6px;
+  gap: 18px;
 }
 .phead__tab {
   position: relative;
-  height: 44px;
+  height: 40px;
   padding: 0 16px;
   font-size: 17px;
-  font-weight: 500;
+  font-weight: 600;
   color: rgba(255, 255, 255, 0.72);
   transition: color 0.15s;
 }
@@ -64,10 +65,11 @@
 .phead__tab::after {
   content: '';
   position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 2px;
-  height: 2px;
+  left: 0;
+  right: 0;
+  bottom: 3px;
+  height: 3px;
+  border-radius: 2px;
   background: var(--accent);
   transform: scaleX(0);
   transition: transform 0.2s var(--ease);
@@ -175,6 +177,11 @@
 .shelves > .shelf:first-child,
 .shelves > .home__banner + .shelf {
   margin-top: 4px;
+}
+/* Rett under topprad: første rad uten ekstra luft */
+.phead + .shelves > .shelf:first-child,
+.phead + .shelves > .home__banner + .shelf {
+  margin-top: 0;
 }
 /* A dismissed banner leaves an empty wrapper: no margin, and the first row sits right under the header */
 .shelves > .home__banner:empty {
