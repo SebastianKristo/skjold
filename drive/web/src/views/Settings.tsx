@@ -334,6 +334,11 @@ function Users({ me }: { me: Me }) {
   const load = () => api.get<{ users: AdminUser[] }>('/api/admin/users').then((r) => setList(r.users));
   useEffect(() => void load(), []);
   const patch = (u: AdminUser, body: object) => api.patchUrl(`/api/admin/users/${u.id}`, body).then(load).catch(fail);
+  /** «Send lenke for nytt passord» (Skjold Post via Skjold Cloud). */
+  const sendLenke = (u: AdminUser) =>
+    void api.post<{ email: { sent: boolean; reason?: string } }>(`/api/admin/users/${u.id}/tilbakestill`)
+      .then((r) => toast(r.email.sent ? `Lenke for nytt passord er sendt til ${u.email}` : `E-posten ble ikke sendt (${r.email.reason})`, { error: !r.email.sent }))
+      .catch(fail);
   return (
     <Card icon="users" title="Brukere" right={<button class="knapp" onClick={() => setAdding(true)}><Icon name="plus" size={18} /> Ny bruker</button>}>
       <ul class="brukere">
@@ -350,6 +355,9 @@ function Users({ me }: { me: Me }) {
               <option value="admin">Admin</option>
             </select>
             <button class="ikonknapp" title="Kvote" onClick={() => setQuota(u)}><Icon name="storage" size={18} /></button>
+            {u.email && !u.disabled && (
+              <button class="ikonknapp" title="Send lenke for nytt passord" aria-label="Send lenke for nytt passord" onClick={() => sendLenke(u)}><Icon name="key" size={18} /></button>
+            )}
             {u.id !== me.id && (
               <button class="knapp liten" onClick={() => void patch(u, { disabled: !u.disabled })}>{u.disabled ? 'Åpne' : 'Sperr'}</button>
             )}

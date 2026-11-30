@@ -230,3 +230,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--aksent); }
   .scene { padding: 8px 8px 24px; }
   .toaster { left: 16px; right: 16px; bottom: 16px; }
 }
+
+/* «Glemt passordet?» på innloggingen */
+.glemt { margin: 16px 0 0; text-align: center; font-size: 13.5px; }
+.glemt-boks { margin-top: 18px; padding: 16px; border: 1px solid var(--linje); border-radius: 14px; display: flex; flex-direction: column; gap: 10px; }
+.glemt-boks p { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.glemt-boks .felt { margin: 0; }
+.glemt-knapper { display: flex; gap: 8px; justify-content: flex-end; }

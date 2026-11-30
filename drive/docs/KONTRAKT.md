@@ -518,6 +518,27 @@ Drive sender bare navn, tittel, lenke og en kort melding; Skjold Cloud bygger e-
 - Skjold Cloud-kallet: `POST <cloud>/api/cloud/epost/del` med `Basic server_id:server_secret` og
   `{til, fra_navn, tittel, lenke, melding?, har_passord?, utloper?}`.
 
+## Glemt passordet? (Skjold Post)
+
+Gjelder brukernes egne passord i Drive (Skjold-kontoen har ikke passord). Koden ligger i `server/src/glemt.ts`.
+Hele spesifikasjonen, også for de andre tjenestene, står i `docs/SKJOLD_POST.md` i repoet.
+
+- `GET /api/auth/glemt` → `{tilgjengelig}`: serveren er koblet til Skjold Cloud og kan sende e-post. Ellers viser
+  innloggingen «Glemt passordet? Spør administratoren av serveren.»
+- `POST /api/auth/glemt {bruker_eller_epost}` → alltid `{ok, melding}` etter like lang tid (≈ 0,4 s), også når brukeren
+  ikke finnes, ikke har e-post eller serveren ikke er koblet (det står da i loggen). Grenser: 10 per IP, 5 per konto
+  (det som ble skrevet) i timen og 3 per IP + konto per kvarter → `429`.
+- Engangsnøkkel: 32 tilfeldige byte (base64url), bare sha256 lagres i `password_resets` (migrering 5), virker i 30
+  minutter, én gang; en ny nøkkel sletter de eldre. Lenken `<PUBLIC_URL eller Skjold-adressen>/tilbakestill?t=…` sendes
+  av Skjold Cloud (`POST /api/cloud/epost/tilbakestill`).
+- `POST /api/auth/tilbakestill/sjekk {t}` → `{ok, brukernavn, navn, har_passord, utloper}` eller `400`.
+- `POST /api/auth/tilbakestill {t, passord}` → `{ok, brukernavn}`. Samme passordkrav som ellers. Logger ut alle øktene,
+  nullstiller innloggingssperren for brukeren (alle IP-er) og sender kvitteringen «Passordet ditt er endret».
+  App-passordene (WebDAV) beholdes.
+- `POST /api/admin/users/:id/tilbakestill` (admin) → `{email: {sent, reason?}}`: «Send lenke for nytt passord».
+- Brukere fra «Logg inn med Skjold» uten passord kan lage et passord med den samme lenken.
+- Web: «Glemt passordet?» under innloggingsskjemaet og siden `/tilbakestill?t=…` (nytt passord to ganger).
+
 ## Skjold Kontor (v1.3)
 
 Dokument, Regneark og Presentasjon redigeres i nettleseren av Skjold Kontor (redigeringsmotoren Collabora Online, som

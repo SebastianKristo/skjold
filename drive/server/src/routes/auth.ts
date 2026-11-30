@@ -7,6 +7,7 @@ import {
   validEmail, validUsername, verifyPassword, type UserRow,
 } from '../auth.js';
 import { HttpError, baseUrl, clearCookie, requireAdmin, requireUser, sessionCookie, str } from '../http.js';
+import { glemtRoutes } from '../glemt.js';
 import { discover, exchangeCode, kanPasskey, oidcConfig, OidcError, oidcScope, startLogin, takeState, type OidcIdentity } from '../oidc.js';
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -22,6 +23,8 @@ export function authRoutes(f: FastifyInstance, app: App) {
     (ctx.config.publicUrl ?? '').startsWith('https:') || String(req.headers['x-forwarded-proto'] ?? req.protocol) === 'https';
   const userById = (id: string) => db.get<UserRow>('SELECT * FROM users WHERE id = ?', id)!;
   const count = () => db.get<{ n: number }>('SELECT count(*) AS n FROM users')!.n;
+  // «Glemt passordet?» (Skjold Post): nytt passord via e-post fra Skjold Cloud. Nullstiller sperren under.
+  glemtRoutes(f, app, sperre);
 
   // ---------- åpent ----------
   f.get('/api/health', async () => ({ ok: true, version: app.version }));
