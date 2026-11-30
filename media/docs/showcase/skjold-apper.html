@@ -1502,7 +1502,13 @@ function profilesScreen(d) {
 
 function adminScreen(d) {
   // 0.6: one Plex-style settings area – plain text groups, active item gold with a thin bar
-  const grp = (title, items, on) => `<div class="lab">${title}</div>${items.map((l) => `<button class="${l === on ? 'on' : ''}" style="${l === on ? 'color:var(--a-accent);background:none;box-shadow:inset 2px 0 0 var(--a-accent)' : ''}">${l}</button>`).join('')}`;
+  // Each page has its own icon colour (no coloured box); the active page is a soft gold pill
+  const IC_SET = { 'Konto': ['user', '#5E8BFF'], 'Innlogging og sikkerhet': ['lock', '#D9A441'], 'Enheter': ['laptop', '#8E7CFF'], 'Profiler': ['users', '#F472B6'],
+    'Generelt': ['globe', '#64748B'], 'Avspilling': ['play', '#22C55E'], 'Undertekster': ['cc', '#F59E0B'], 'Generelt ': ['layers', '#64748B'], 'Biblioteker': ['books', '#D9A441'],
+    'Fjerntilgang': ['wifi', '#38BDF8'], 'Brukere og deling': ['users', '#A78BFA'], 'Transkoding': ['activity', '#EF4444'], 'Nedlastere': ['down', '#14B8A6'],
+    'Metadata og plugins': ['wand', '#EC4899'], 'Planlagte oppgaver': ['clock', '#F97316'], 'Avansert': ['wrench', '#94A3B8'], 'Dashbord': ['grid', '#22C55E'],
+    'Aktivitet': ['activity', '#0EA5E9'], 'Historikk': ['cal', '#6366F1'], 'Forespørsler': ['bookmark', '#FB923C'], 'Logger og varsler': ['alert', '#F43F5E'] };
+  const grp = (title, items, on) => `<div class="lab">${title}</div>${items.map((l) => `<button class="${l === on ? 'on' : ''}" style="display:flex;align-items:center;gap:10px;${l === on ? 'color:var(--a-accent);background:rgba(217,164,65,.12);box-shadow:inset 0 0 0 1px rgba(217,164,65,.22)' : 'color:var(--a-text)'}"><span style="color:${(IC_SET[l] || ['gear', '#94A3B8'])[1]};display:grid">${ic((IC_SET[l] || ['gear'])[0])}</span>${l}</button>`).join('')}`;
   const side = `<div class="as"><div class="srch">${ic('search')} Søk i innstillinger</div>
     <div style="display:flex;align-items:center;gap:8px;padding:6px 10px 2px"><span class="avatar" style="width:26px;height:26px;font-size:12px">S</span><b>sebastian</b></div>
     ${grp('', ['Konto', 'Innlogging og sikkerhet', 'Enheter', 'Profiler'])}
