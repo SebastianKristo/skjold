@@ -36,6 +36,7 @@ export interface AdminSettings extends ServerSettings {
   cloudPairedAt?: string;
   libraryAutoScan: boolean;
   libraryMonitorDelaySec: number;
+  partialScan: boolean;
   libraryScanIntervalHours: number;
   libraryEmptyTrash: boolean;
   allowMediaDeletion: boolean;
@@ -295,6 +296,9 @@ export interface FolderMonitor {
   status: 'active' | 'unsupported' | 'error' | 'off';
   fsType: string | null;
   message: string | null;
+  /** events = filsystemet varsler (fs.watch / Jellyfin); poll = nettverksdisk som Skjold sjekker jevnlig */
+  mode?: 'events' | 'poll';
+  pollSec?: number;
 }
 
 export interface AdminLibrary {

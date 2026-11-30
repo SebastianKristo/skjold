@@ -1,11 +1,13 @@
 /**
  * Sonarr/Radarr download queue (GET /api/arr/queue) + the watcher that polls it every 60 s while it is non-empty and
  * asks for a library scan (builtin) / Jellyfin library refresh when a download has finished.
+ * Jellyfin med «Skann bare mappen som endret seg»: bare serie-/filmmappen skannes (engine/jellyfin/partialScan.ts).
  */
 import { all } from '../db.js';
 import { engineActive } from '../engine/state.js';
 import { arr, arrConfigured, arrImageUrl, cached, parseTimeLeft, type ArrKind } from './client.js';
 import { forgetLibraryIndex } from './library.js';
+import type { PathChange } from '../engine/jellyfin/partialScan.js';
 
 export interface QueueEntry {
   id: number;
@@ -137,14 +139,38 @@ export async function removeFromQueue(kind: ArrKind, id: number, blocklist: bool
 
 // ---------- watcher ----------
 
+export interface RefreshOptions {
+  /** Stier som endret seg (webhooken), sett fra Sonarr/Radarr */
+  changes?: PathChange[] | null;
+  /** Nedlastinger som ble ferdige (køen) – serie-/filmmappen hentes fra Sonarr/Radarr */
+  finished?: QueueEntry[];
+}
+
+/** Serie-/filmmappene til ferdige nedlastinger, slik Sonarr/Radarr ser dem. null når en av dem ikke kan slås opp. */
+export async function finishedChanges(done: QueueEntry[]): Promise<PathChange[] | null> {
+  const out: PathChange[] = [];
+  for (const q of done) {
+    const id = q.kind === 'sonarr' ? q.seriesId : q.movieId;
+    if (!id) return null;
+    const r = await arr<any>(q.kind, 'GET', q.kind === 'sonarr' ? `/api/v3/series/${id}` : `/api/v3/movie/${id}`).catch(() => null);
+    const p = typeof r?.path === 'string' && r.path ? r.path : typeof r?.folderName === 'string' && r.folderName ? r.folderName : null;
+    if (!p) return null;
+    if (!out.some((c) => c.path === p)) out.push({ path: p, type: 'Modified' });
+  }
+  return out.length ? out : null;
+}
+
 /** Overridable in tests. */
 export const arrHooks = {
   /** Called when downloads of these kinds have finished (left the queue / completed). */
-  refreshLibrary: async (kinds: ArrKind[]) => {
+  refreshLibrary: async (kinds: ArrKind[], opts: RefreshOptions = {}) => {
     forgetLibraryIndex();
     if (engineActive()) {
-      const { jf } = await import('../engine/jellyfin/client.js');
-      await jf('POST', '/Library/Refresh').catch(() => undefined);
+      const { jellyfinScanChanges } = await import('../engine/jellyfin/partialScan.js');
+      const { getSettings } = await import('../settings.js');
+      // Stiene fra webhooken, ellers mappene til nedlastingene som ble ferdige (null = ukjent → full skanning)
+      const changes = opts.changes ?? (opts.finished?.length && getSettings().partialScan ? await finishedChanges(opts.finished) : null);
+      await jellyfinScanChanges(changes).catch(() => undefined);
       return;
     }
     const { scanLibraryTask } = await import('../library/scanner.js');
@@ -177,7 +203,7 @@ export const watcher = {
     if (finished.length) {
       queueCache.clear();
       const kinds = [...new Set(finished.map((f) => f.kind))];
-      void arrHooks.refreshLibrary(kinds).catch(() => undefined);
+      void arrHooks.refreshLibrary(kinds, { finished }).catch(() => undefined);
       for (const fn of arrHooks.onFinished) {
         try {
           fn(finished);
