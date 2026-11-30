@@ -41,6 +41,7 @@ Identifier `no.kristo.skjold.drive.desktop`. Lisens MIT.
 |---|---|
 | `synk/` | Synk-motoren (ren Rust, uten Tauri): `plan.rs` (hva som skal gjøres), `motor.rs` (utfører), `api.rs`, `tilstand.rs` (SQLite), `ignorer.rs`, `konflikt.rs`, `skann.rs`, `strupe.rs`, `pkce.rs` |
 | `synk/tests/falsk_server.rs` | Tester mot en liten falsk Skjold Drive-server i minnet |
+| `synk/tests/ekte_server.rs` | Toveis synk mot den ekte serveren (`drive/server`) når `SKJOLD_DRIVE_TEST_URL` er satt |
 | `src-tauri/` | Programmet: menylinjen, kommandoene til vinduet, innlogging, nøkkelringen, innstillingene |
 | `src/` | Innstillingsvinduet (Vite + TypeScript, ingen rammeverk) |
 | `scripts/ikoner.sh` | Lager ikonene fra logoen i `drive/merke/` |
@@ -51,6 +52,8 @@ Identifier `no.kristo.skjold.drive.desktop`. Lisens MIT.
 cd drive/desktop
 npm install
 cargo test -p skjold-drive-synk   # synk-motoren, uten Tauri
+# Mot den ekte serveren (start den med midlertidige mapper, se drive/README.md):
+SKJOLD_DRIVE_TEST_URL=http://localhost:8484 cargo test -p skjold-drive-synk --test ekte_server
 npm run dev                       # programmet med web-UI-en fra Vite
 npm run build                     # .app/.dmg på Mac, .msi/.exe på Windows
 ```
@@ -61,9 +64,9 @@ Serveradressen kan være `http://192.168.1.20:8484` på hjemmenettet eller `http
 
 ## Ikonet
 
-Logoen lages i `drive/merke/`. Når `drive/merke/skjold-drive-ikon-1024.png` finnes, lager `scripts/ikoner.sh`
-(`npx tauri icon ../merke/skjold-drive-ikon-1024.png`) alle ikonene. Til da brukes en **midlertidig plassholder**
-(`src-tauri/icons/plassholder-1024.png`, laget med `scripts/plassholder-ikon.py`). Arbeidsflyten kjører
+Ikonene lages av `scripts/ikoner.sh` fra logoen i `drive/merke/`: programikonet (icns, ico, png) fra
+`skjold-drive-1024.png`, og menylinje-ikonet på Mac (`src-tauri/icons/meny-mal.png`, et malbilde macOS farger selv) fra
+`skjold-drive-ikon-flat-mork.svg`. Innstillingsvinduet viser `skjold-drive-ikon.svg`. Arbeidsflyten kjører
 `ikoner.sh` før bygget.
 
 ## Bygg i GitHub Actions

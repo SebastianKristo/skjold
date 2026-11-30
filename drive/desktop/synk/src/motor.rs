@@ -118,11 +118,17 @@ impl Motor {
 
         // 1. Endringer fra serveren.
         let start = self.db.cursor();
-        let full = start == 0;
+        let mut full = start == 0;
         let mut cursor = start;
         let mut endringer: Vec<Endring> = Vec::new();
         loop {
             let r = self.api.endringer(cursor)?;
+            if r.reset {
+                // Serveren kjente ikke cursoren vår (f.eks. databasen er gjenopprettet): svaret er hele treet.
+                log::info!("serveren kjente ikke cursor {cursor}; full synk");
+                full = true;
+                endringer.clear();
+            }
             endringer.extend(r.changes);
             let ferdig = !r.more || r.cursor == cursor;
             cursor = r.cursor;
@@ -190,7 +196,7 @@ impl Motor {
                 let e = self.api.lag_mappe(sti)?;
                 self.lagre_mappe(sti, &e.map(|e| e.etag).unwrap_or_default())?;
             }
-            Handling::FlyttServer { fra, til } => match self.api.flytt(fra, til) {
+            Handling::FlyttServer { fra, til } => match self.flytt_pa_server(fra, til) {
                 Ok(e) => {
                     self.db.flytt(fra, til).map_err(db_feil)?;
                     let m = std::fs::metadata(self.disk(til))?;
@@ -231,6 +237,15 @@ impl Motor {
             Handling::FullSynk => {}
         }
         Ok(())
+    }
+
+    /// Nytt navn i samme mappe går med `POST /api/files/rename`, ellers `POST /api/files/move`.
+    fn flytt_pa_server(&self, fra: &str, til: &str) -> Result<Option<Entry>, ApiFeil> {
+        let mappe = |s: &str| s.rsplit_once('/').map(|x| x.0.to_string()).unwrap_or_default();
+        match til.rsplit_once('/') {
+            Some((_, navn)) if mappe(fra) == mappe(til) && !navn.is_empty() => self.api.gi_nytt_navn(fra, navn),
+            _ => self.api.flytt(fra, til),
+        }
     }
 
     fn lagre_mappe(&self, sti: &str, etag: &str) -> Result<(), ApiFeil> {
@@ -447,6 +462,8 @@ impl Kjorer {
 
 /// Hvor lenge det må være stille på disken før en runde starter.
 const DEBOUNCE: Duration = Duration::from_millis(1500);
+/// Hvor lenge serveren skal holde long-poll-kallet åpent (serveren venter høyst 55 s; klienten venter 75 s).
+const LONG_POLL_S: u64 = 50;
 /// Full runde med jevne mellomrom, også når ingenting har sagt fra.
 const KLOKKE: Duration = Duration::from_secs(10 * 60);
 
@@ -468,8 +485,9 @@ pub fn start(mut motor: Motor, pauset: bool) -> Kjorer {
                         continue;
                     }
                     let t0 = Instant::now();
-                    match api.vent_pa_endringer(cursor.load(Ordering::Relaxed)) {
-                        Ok(()) => {
+                    match api.vent_pa_endringer(cursor.load(Ordering::Relaxed), LONG_POLL_S) {
+                        Ok((false, _)) => vent = Duration::from_secs(2),
+                        Ok((true, _)) => {
                             vent = Duration::from_secs(2);
                             if tx.send(Signal::Fjern).is_err() {
                                 break;

@@ -1,4 +1,6 @@
-//! Synk-motoren mot en liten falsk Skjold Drive-server i minnet (tiny_http), etter kontrakten v1.
+//! Synk-motoren mot en liten falsk Skjold Drive-server i minnet (tiny_http), etter kontrakten v1 og v1.1
+//! (`entry: null` for linjer der filen er borte senere, `reset: true` for ukjent cursor).
+//! `tests/ekte_server.rs` kjører motoren mot den ekte serveren.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -114,20 +116,24 @@ fn start_server() -> (String, Arc<Mutex<Server>>) {
             } else {
                 match (metode.as_str(), sti.as_str()) {
                     ("POST", "/api/auth/login") => (200, json!({"token": "hemmelig", "user": {"username": "kari"}}).to_string().into_bytes()),
-                    ("GET", "/api/changes/wait") => (200, b"{\"changed\":true}".to_vec()),
+                    ("GET", "/api/changes/wait") => (200, json!({"changed": true, "cursor": s.endringer.len()}).to_string().into_bytes()),
                     ("GET", "/api/changes") => {
-                        let c: i64 = q.get("cursor").and_then(|c| c.parse().ok()).unwrap_or(0);
+                        let mut c: i64 = q.get("cursor").and_then(|c| c.parse().ok()).unwrap_or(0);
                         let siste = s.endringer.len() as i64;
+                        let reset = c > siste;
+                        if reset {
+                            c = 0;
+                        }
                         let changes: Vec<Value> = if c == 0 {
                             s.filer.keys().map(|k| json!({"seq": siste, "op": "upsert", "path": k, "from_path": null, "entry": s.entry(k)})).collect()
                         } else {
                             s.endringer.iter().filter(|e| e.0 > c).map(|(seq, op, p, fra)| {
+                                // Som den ekte serveren: entry er null for delete og når filen er borte senere.
                                 let entry = if op == "delete" || !s.filer.contains_key(p) { Value::Null } else { s.entry(p) };
-                                let op = if op != "delete" && entry.is_null() { "delete" } else { op.as_str() };
                                 json!({"seq": seq, "op": op, "path": p, "from_path": fra, "entry": entry})
                             }).collect()
                         };
-                        (200, json!({"cursor": siste, "more": false, "changes": changes}).to_string().into_bytes())
+                        (200, json!({"cursor": siste, "more": false, "reset": reset, "changes": changes}).to_string().into_bytes())
                     }
                     ("GET", "/api/files/download") => match s.filer.get(&q["path"]) {
                         Some(n) if !n.mappe => (200, n.data.clone()),
@@ -195,6 +201,19 @@ fn start_server() -> (String, Arc<Mutex<Server>>) {
                         let (fra, til) = (b["from"].as_str().unwrap().to_string(), b["to"].as_str().unwrap().to_string());
                         if !s.filer.contains_key(&fra) {
                             (404, b"{}".to_vec())
+                        } else {
+                            s.flytt(&fra, &til);
+                            (200, s.entry(&til).to_string().into_bytes())
+                        }
+                    }
+                    ("POST", "/api/files/rename") => {
+                        let b: Value = serde_json::from_slice(&body).unwrap();
+                        let fra = b["path"].as_str().unwrap().to_string();
+                        let til = format!("{}/{}", fra.rsplit_once('/').unwrap().0, b["name"].as_str().unwrap());
+                        if !s.filer.contains_key(&fra) {
+                            (404, b"{}".to_vec())
+                        } else if s.filer.contains_key(&til) {
+                            (409, b"{\"error\":\"finnes\"}".to_vec())
                         } else {
                             s.flytt(&fra, &til);
                             (200, s.entry(&til).to_string().into_bytes())
@@ -458,4 +477,26 @@ fn bakgrunnen_fanger_opp_lokale_endringer_og_pause() {
     k.pause(false);
     assert!(vent_pa(&|| s.lock().unwrap().filer.contains_key("/under-pause.txt")));
     k.stopp();
+}
+
+#[test]
+fn ukjent_cursor_gir_reset_og_full_synk() {
+    let (adr, s) = start_server();
+    let d = tempfile::tempdir().unwrap();
+    s.lock().unwrap().skriv("/a.txt", b"a");
+    s.lock().unwrap().skriv("/b.txt", b"b");
+    let (mut m, _) = motor(&adr, d.path(), vec![]);
+    m.synk_en_gang().unwrap();
+    // «Databasen på serveren er gjenopprettet»: b.txt finnes ikke lenger der, og cursoren vår er ukjent.
+    {
+        let mut s = s.lock().unwrap();
+        s.filer.remove("/b.txt");
+        s.endringer.truncate(1);
+    }
+    m.db.sett_cursor(999).unwrap();
+    m.synk_en_gang().unwrap();
+    assert!(d.path().join("a.txt").exists());
+    assert!(!d.path().join("b.txt").exists(), "full synk etter reset skal fjerne det som ikke finnes på serveren");
+    assert_eq!(m.db.cursor(), 1);
+    assert!(s.lock().unwrap().papirkurv.is_empty(), "reset skal ikke slette noe på serveren");
 }

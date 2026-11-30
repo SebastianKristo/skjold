@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::modell::{Endringer, Entry};
+use crate::modell::{Endringer, Entry, SkjoldOppsett};
 use crate::strupe::{Strupe, StrupetLeser};
 
 /// Filer over denne størrelsen lastes opp i biter (`POST /api/uploads`).
@@ -143,8 +143,9 @@ impl Api {
     }
 
     /// Oppsettet for «Logg inn med Skjold» (samme mønster som Skjold Bilder: `GET /api/auth/skjold/config`).
-    pub fn skjold_oppsett(&self) -> Svar<Value> {
-        Self::json(self.req("GET", "/api/auth/skjold/config").call().map_err(feil)?)
+    pub fn skjold_oppsett(&self) -> Svar<SkjoldOppsett> {
+        let v = Self::json(self.req("GET", "/api/auth/skjold/config").call().map_err(feil)?)?;
+        serde_json::from_value(v).map_err(|e| ApiFeil::Format(e.to_string()))
     }
 
     /// `POST /api/auth/skjold/app {code, code_verifier, redirect_uri}` → `{token, user}`.
@@ -205,16 +206,21 @@ impl Api {
         r.into_json::<Endringer>().map_err(|e| ApiFeil::Format(e.to_string()))
     }
 
-    /// Long-poll: kommer tilbake når noe er endret, eller etter opptil 55 s.
-    pub fn vent_pa_endringer(&self, cursor: i64) -> Svar<()> {
+    /// Long-poll (`GET /api/changes/wait?cursor=&timeout=`): kommer tilbake når noe er endret etter `cursor`, eller etter
+    /// `timeout` sekunder (serveren venter høyst 55 s). Gir `(changed, cursor)`. `cursor = -1` gir bare gjeldende cursor.
+    pub fn vent_pa_endringer(&self, cursor: i64, timeout: u64) -> Svar<(bool, i64)> {
         let t = self.token.read().unwrap().clone();
-        self.agent_lang
-            .get(&self.url("/api/changes/wait"))
-            .set("Authorization", &format!("Bearer {t}"))
-            .query("cursor", &cursor.to_string())
-            .call()
-            .map_err(feil)?;
-        Ok(())
+        let v = Self::json(
+            self.agent_lang
+                .get(&self.url("/api/changes/wait"))
+                .set("Authorization", &format!("Bearer {t}"))
+                .query("cursor", &cursor.to_string())
+                .query("timeout", &timeout.to_string())
+                .call()
+                .map_err(feil)?,
+        )?;
+        let endret = v.get("changed").and_then(|c| c.as_bool()).unwrap_or(true);
+        Ok((endret, v.get("cursor").and_then(|c| c.as_i64()).unwrap_or(cursor)))
     }
 
     /// Laster ned til `ut`. Gir antall byte.
@@ -316,8 +322,15 @@ impl Api {
         }
     }
 
+    /// Flytt eller gi nytt navn. 409 når navnet er tatt (motoren sender aldri `overwrite`).
     pub fn flytt(&self, fra: &str, til: &str) -> Svar<Option<Entry>> {
         let r = self.req("POST", "/api/files/move").send_json(json!({ "from": fra, "to": til })).map_err(feil)?;
+        Ok(Self::entry(r).ok())
+    }
+
+    /// `POST /api/files/rename {path, name}` (v1.1): nytt navn i samme mappe.
+    pub fn gi_nytt_navn(&self, sti: &str, navn: &str) -> Svar<Option<Entry>> {
+        let r = self.req("POST", "/api/files/rename").send_json(json!({ "path": sti, "name": navn })).map_err(feil)?;
         Ok(Self::entry(r).ok())
     }
 

@@ -195,7 +195,7 @@ fn hent_tilstand(app: AppHandle, t: Felles) -> Visning {
 fn sjekk_server(server: String) -> Result<Value, String> {
     let api = Api::ny(&server, "");
     let info = api.system_info().map_err(|e| e.to_string())?;
-    let skjold = api.skjold_oppsett().ok().and_then(|v| v.get("enabled").and_then(|e| e.as_bool())).unwrap_or(false)
+    let skjold = api.skjold_oppsett().map(|c| c.enabled).unwrap_or(false)
         || info.pointer("/skjold/login").and_then(|v| v.as_bool()).unwrap_or(false);
     Ok(json!({ "server": api.base, "info": info, "skjold": skjold }))
 }
@@ -239,13 +239,15 @@ fn logg_inn_skjold(app: AppHandle, server: String) -> Result<(), String> {
     let server = normaliser_adresse(&server);
     let api = Api::ny(&server, "");
     let cfg = api.skjold_oppsett().map_err(|e| e.to_string())?;
-    let ende = cfg.get("authorization_endpoint").and_then(|v| v.as_str()).unwrap_or("");
-    let klient = cfg.get("client_id").and_then(|v| v.as_str()).unwrap_or("");
-    if !cfg.get("enabled").and_then(|v| v.as_bool()).unwrap_or(false) || ende.is_empty() || klient.is_empty() {
+    if !cfg.enabled || cfg.authorization_endpoint.is_empty() || cfg.client_id.is_empty() {
         return Err("«Logg inn med Skjold» er ikke slått på på serveren. Koble serveren til Skjold Cloud først.".into());
     }
+    // Serveren sier hvilke app-adresser den har registrert hos Skjold Cloud.
+    if !cfg.app_redirect_uris.is_empty() && !cfg.app_redirect_uris.iter().any(|u| u == pkce::REDIRECT_URI) {
+        return Err("Serveren har ikke registrert Skjold Drive for Mac og Windows hos Skjold. Oppdater serveren og koble den til Skjold Cloud på nytt.".into());
+    }
     let p = Pkce::ny();
-    let adresse = pkce::innloggingsadresse(ende, klient, cfg.get("scope").and_then(|v| v.as_str()).unwrap_or(""), &p);
+    let adresse = pkce::innloggingsadresse(&cfg.authorization_endpoint, &cfg.client_id, &cfg.scope, &p);
     *app.state::<Tilstander>().pkce.lock().unwrap() = Some((p, server));
     app.opener().open_url(adresse, None::<&str>).map_err(|e| e.to_string())
 }
@@ -420,6 +422,12 @@ fn lag_meny(app: &AppHandle) -> tauri::Result<()> {
     let meny = Menu::with_items(app, &[&status, &skille1, &apne, &nett, &synk, &pause, &skille2, &innst, &avslutt])?;
 
     let mut b = TrayIconBuilder::with_id("hoved").menu(&meny).tooltip("Skjold Drive").show_menu_on_left_click(true);
+    // Mac: det flate motivet som malbilde (macOS farger det selv i lys og mørk menylinje). Ellers programikonet.
+    #[cfg(target_os = "macos")]
+    {
+        b = b.icon(tauri::image::Image::from_bytes(include_bytes!("../icons/meny-mal.png"))?).icon_as_template(true);
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Some(ikon) = app.default_window_icon() {
         b = b.icon(ikon.clone());
     }

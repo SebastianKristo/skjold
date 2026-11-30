@@ -160,19 +160,20 @@ pub fn planlegg(inn: Inndata) -> Vec<Handling> {
                     }
                     _ => {}
                 }
-                match &e.entry {
-                    Some(entry) => {
-                        fjern.insert(til, Fjern::Oppdatert(entry.clone()));
-                    }
-                    None => full_synk = true,
+                // `entry` er null når den er borte senere; da kommer en `delete` lenger ut i lista (v1.1).
+                if let Some(entry) = &e.entry {
+                    fjern.insert(til, Fjern::Oppdatert(entry.clone()));
                 }
             }
-            _ => match &e.entry {
-                Some(entry) => {
-                    fjern.insert(e.path.clone(), Fjern::Oppdatert(entry.clone()));
+            // upsert. `entry` er filen slik den er nå (v1.1), så den føres på stien den har nå: er den flyttet
+            // senere (også sammen med en mappe over), stemmer stien, og en senere `delete` på den gamle stien
+            // rører den ikke. Null betyr at den er borte senere, og at en `delete` kommer etterpå.
+            _ => {
+                if let Some(entry) = &e.entry {
+                    let sti = if entry.path.is_empty() { e.path.clone() } else { entry.path.clone() };
+                    fjern.insert(sti, Fjern::Oppdatert(entry.clone()));
                 }
-                None => full_synk = true,
-            },
+            }
         }
     }
 
@@ -643,5 +644,40 @@ mod tester {
         assert!(under("/M/a", "/M"));
         assert!(under("/M", "/M"));
         assert!(!under("/Musikk", "/M"));
+    }
+
+    // ---------- v1.1: slik den ekte serveren sender endringene ----------
+
+    #[test]
+    fn upsert_uten_entry_er_borte_senere_og_gir_ikke_full_synk() {
+        let borte = Endring { seq: 2, op: "upsert".into(), path: "/x.txt".into(), from_path: None, entry: None };
+        let p = kjor(vec![], vec![], vec![borte, slett("/x.txt")]);
+        assert!(p.is_empty(), "{p:?}");
+    }
+
+    #[test]
+    fn upsert_fores_pa_stien_filen_har_na() {
+        // Ny fil i /A, så flyttes /A til /B. Serveren sender ikke en linje per fil under en flyttet mappe, men
+        // upsert-linjen har entry med stien filen har nå.
+        let e = Endring { seq: 1, op: "upsert".into(), path: "/A/x.txt".into(), from_path: None, entry: Some(entry("/B/x.txt", "e1")) };
+        let a = Endring { seq: 1, op: "upsert".into(), path: "/A".into(), from_path: None, entry: Some(mappe_entry("/B")) };
+        let p = kjor(vec![], vec![], vec![a, e, flytt("/A", "/B", mappe_entry("/B"))]);
+        assert!(p.contains(&Handling::LastNed { sti: "/B/x.txt".into(), entry: entry("/B/x.txt", "e1") }), "{p:?}");
+        assert!(p.contains(&Handling::LagLokalMappe { sti: "/B".into(), etag: "m2".into() }), "{p:?}");
+        assert!(!p.contains(&Handling::FullSynk));
+    }
+
+    #[test]
+    fn sletting_av_gammel_sti_rorer_ikke_fil_som_er_flyttet_bort() {
+        // Fil endret (upsert), flyttet ut av /A, og så slettes /A.
+        let e = Endring { seq: 1, op: "upsert".into(), path: "/A/x.txt".into(), from_path: None, entry: Some(entry("/C/x.txt", "e2")) };
+        let p = kjor(
+            vec![gm("/A"), g("/A/x.txt", "e1", 10, 3)],
+            vec![lm("/A"), l("/A/x.txt", 10, 3)],
+            vec![e, flytt("/A/x.txt", "/C/x.txt", entry("/C/x.txt", "e2")), slett("/A")],
+        );
+        assert!(p.contains(&Handling::FlyttLokal { fra: "/A/x.txt".into(), til: "/C/x.txt".into() }), "{p:?}");
+        assert!(p.contains(&Handling::LastNed { sti: "/C/x.txt".into(), entry: entry("/C/x.txt", "e2") }), "{p:?}");
+        assert!(p.contains(&Handling::SlettLokal { sti: "/A".into(), mappe: true }), "{p:?}");
     }
 }

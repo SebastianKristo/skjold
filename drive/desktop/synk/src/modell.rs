@@ -33,7 +33,8 @@ impl Entry {
     }
 }
 
-/// Én endring fra `GET /api/changes`.
+/// Én endring fra `GET /api/changes`. `entry` er `null` for `delete`, og for linjer der filen er borte senere (v1.1).
+/// `entry` er alltid filen slik den er nå, så `entry.path` kan være nyere enn `path`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Endring {
     #[serde(default)]
@@ -51,8 +52,28 @@ pub struct Endringer {
     pub cursor: i64,
     #[serde(default)]
     pub more: bool,
+    /// Serveren kjente ikke cursoren (f.eks. etter gjenoppretting av databasen): `changes` er hele treet (v1.1).
+    #[serde(default)]
+    pub reset: bool,
     #[serde(default)]
     pub changes: Vec<Endring>,
+}
+
+/// `GET /api/auth/skjold/config` (v1.1). Bare `enabled` er med når «Logg inn med Skjold» er slått av.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SkjoldOppsett {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub issuer: String,
+    #[serde(default)]
+    pub client_id: String,
+    #[serde(default)]
+    pub authorization_endpoint: String,
+    #[serde(default)]
+    pub scope: String,
+    #[serde(default)]
+    pub app_redirect_uris: Vec<String>,
 }
 
 /// Det vi vet om en sti etter forrige vellykkede synk (rad i SQLite).
