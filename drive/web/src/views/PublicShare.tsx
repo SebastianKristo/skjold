@@ -4,6 +4,7 @@ import { bytes, canPreview, kind, KIND_COLOR, when } from '../format';
 import { Icon, kindIcon } from '../components/icons';
 import { Avatar, toast, Wordmark } from '../components/ui';
 import { Preview } from './Preview';
+import { filtype } from '../kontor';
 
 interface PublicData {
   share: { role: string; allow_upload: boolean; expires_at: number | null; needs_password: boolean; owner: { name: string; avatar_url: string | null; ring: boolean } };
@@ -27,6 +28,8 @@ export function PublicShare({ token }: { token: string }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [preview, setPreview] = useState<Entry | null>(null);
   const [busy, setBusy] = useState(0);
+  // Skjold Kontor: filtypene som kan åpnes for redigering/visning, når Kontor er satt opp.
+  const [kontorTyper, setKontorTyper] = useState<string[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const base = `/api/public/${encodeURIComponent(token)}`;
   const qa = (o: Record<string, string>) => new URLSearchParams({ ...o, ...(access ? { access } : {}) }).toString();
@@ -46,6 +49,9 @@ export function PublicShare({ token }: { token: string }) {
     }
   };
   useEffect(() => void load(), [access]);
+  useEffect(() => void fetch(`${base}/kontor`).then((r) => (r.ok ? r.json() : null)).then((j) => setKontorTyper(j?.typer ?? [])).catch(() => undefined), []);
+  const iKontor = (e: Entry) => e.type === 'file' && kontorTyper.includes(filtype(e.name));
+  const åpneKontor = (e: Entry | null) => location.assign(`/s/${encodeURIComponent(token)}/kontor${e && e.path !== '/' ? `?path=${encodeURIComponent(e.path)}` : ''}`);
 
   const openDir = async (p: string) => {
     const r = await fetch(`${base}/files?${qa({ path: p })}`).then((x) => x.json());
@@ -138,7 +144,7 @@ export function PublicShare({ token }: { token: string }) {
                 {entries.map((e) => {
                   const k = kind(e);
                   return (
-                    <div key={e.id} class="liste-rad" tabIndex={0} onClick={() => (e.type === 'folder' ? void openDir(e.path) : canPreview(e) ? setPreview(e) : location.assign(urls.download(e)))}>
+                    <div key={e.id} class="liste-rad" tabIndex={0} onClick={() => (e.type === 'folder' ? void openDir(e.path) : iKontor(e) ? åpneKontor(e) : canPreview(e) ? setPreview(e) : location.assign(urls.download(e)))}>
                       <span class="navn-celle">
                         {e.has_thumb ? <img class="miniatyr" src={`${base}/thumb?${qa({ path: e.path, size: '256' })}`} alt="" loading="lazy" /> : <span class="fil-ikon" style={{ color: KIND_COLOR[k] }}><Icon name={kindIcon(k)} size={22} fill={k === 'folder'} color={k === 'folder' ? KIND_COLOR.folder : undefined} /></span>}
                         <span class="navn">{e.name}</span>
@@ -162,6 +168,11 @@ export function PublicShare({ token }: { token: string }) {
               <Icon name={kindIcon(kind(root))} size={64} color={KIND_COLOR[kind(root)]} />
             )}
             <h1>{root.name}</h1>
+            {iKontor(root) && (
+              <button class="knapp hoved" onClick={() => åpneKontor(null)}>
+                <Icon name="edit" size={18} /> {data.share.role === 'editor' ? 'Rediger i Skjold Kontor' : 'Åpne i Skjold Kontor'}
+              </button>
+            )}
             <p class="dempet mono">{bytes(root.size)} · {when(root.mtime)}</p>
           </div>
         )}

@@ -86,7 +86,7 @@ export interface Share {
   id: string;
   file_id: string;
   kind: 'link' | 'user';
-  role: 'viewer' | 'editor';
+  role: 'viewer' | 'commenter' | 'editor';
   token: string | null;
   url: string | null;
   user: User | null;

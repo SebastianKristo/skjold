@@ -1,0 +1,140 @@
+/*
+ * Skjold Kontor – Skjold-temaet for redigeringsmotoren (Collabora Online / LibreOffice).
+ *
+ * Legges ETTER motorens egen branding.css (Dockerfile setter dem sammen), så reglene her vinner.
+ * Lys: html:not([data-theme='dark']). Mørk: html[data-theme='dark'] (motorens mørke modus).
+ * Velgerne har én type mer enn motorens egne (`:root` / `[data-theme='dark']`), så de vinner uten !important.
+ *
+ * Fargene er Skjold-paletten: bakgrunn #0b0b0c, kort #141415, linjer #242426, tekst #f2f2ee, dempet #8b8b86,
+ * gull #f0c46a / #d9a441. Fontene er Sora (grensesnitt) og IBM Plex Mono (tall og koder).
+ * Selve dokumentet tegnes av LibreOffice med fontene i dokumentet; dette temaet endrer bare rammen rundt.
+ */
+
+@font-face { font-family: 'Sora'; font-weight: 400; font-display: swap; src: url('fonter/sora-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Sora'; font-weight: 400; font-display: swap; src: url('fonter/sora-latin-ext-400-normal.woff2') format('woff2'); unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: 'Sora'; font-weight: 600; font-display: swap; src: url('fonter/sora-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Sora'; font-weight: 700; font-display: swap; src: url('fonter/sora-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 500; font-display: swap; src: url('fonter/ibm-plex-mono-latin-500-normal.woff2') format('woff2'); }
+
+html:root {
+  --cool-font: 'Sora', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --skjold-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --skjold-gull: #d9a441;
+  --skjold-gull-lys: #f0c46a;
+  --border-radius: 8px;
+  --border-radius-large: 14px;
+}
+
+/* ---------- lys ---------- */
+html:not([data-theme='dark']),
+html:not([data-theme='dark']) body {
+  --color-main-text: #1b1b1a;
+  --color-text-dark: #1b1b1a;
+  --color-text-darker: #000;
+  --color-text-light: #5d5d58;
+  --color-main-background: #f6f5f1;
+  --color-background-dark: #ebe9e2;
+  --color-background-darker: #dcd9cf;
+  --color-background-lighter: #ffffff;
+  --color-background-tabs-group: #efede6;
+  --color-background-hover: #efe7d2;
+  --color-canvas: #ecebe6;
+  --color-primary: #b3832a;
+  --color-primary-text: #0b0b0c;
+  --color-primary-dark: #9a6f1f;
+  --color-primary-darker: #7d5913;
+  --color-primary-lighter: #f0c46a;
+  --color-overlay: #d9a44122;
+  --color-border: #d6d3c9;
+  --color-border-dark: #b9b5a8;
+  --color-border-darker: #a19c8d;
+  --color-border-lighter: #ebe9e2;
+  --color-toolbar-border: #e2dfd5;
+  --color-btn-primary-hover-bg: #f7ebcf;
+  --color-scrollbar-thumb: #a19c8d;
+  --color-scrollbar-railway: #ebe9e2;
+}
+
+/* ---------- mørk ---------- */
+/* Motoren setter data-theme på flere elementer (også body), så variablene settes der også. */
+html[data-theme='dark'],
+html[data-theme='dark'] [data-theme='dark'] {
+  --color-main-text: #f2f2ee;
+  --color-text-dark: #f2f2ee;
+  --color-text-darker: #ffffff;
+  --color-text-light: #8b8b86;
+  --color-text-lighter: #f2f2ee;
+  --color-text-placeholder: #6f6f6b;
+  --color-main-background: #0b0b0c;
+  --color-background-dark: #1c1c1e;
+  --color-background-darker: #050506;
+  --color-background-lighter: #141415;
+  --color-background-tabs-group: #19191b;
+  --color-background-hover: #232325;
+  --color-background-document: #0b0b0c;
+  --color-canvas: #101011;
+  --color-primary: #d9a441;
+  --color-primary-text: #0b0b0c;
+  --color-primary-dark: #f0c46a;
+  --color-primary-darker: #f7d58e;
+  --color-primary-lighter: #5a4519;
+  --color-overlay: #f0c46a1f;
+  --color-border: #2c2c2f;
+  --color-border-dark: #3a3a3d;
+  --color-border-darker: #4a4a4e;
+  --color-border-lighter: #242426;
+  --color-toolbar-border: #242426;
+  --color-btn-border: #3a3a3d;
+  --color-btn-primary-hover-bg: #2a2416;
+  --color-scrollbar-thumb: #4a4a4e;
+  --color-scrollbar-railway: #141415;
+}
+
+/* ---------- aksentfargen: Skjold-gull for alle tre (motoren har en egen farge per program) ---------- */
+html:not([data-theme='dark']) [data-doctype] { --doc-type: 138, 100, 24; }
+html[data-theme='dark'] [data-doctype] { --doc-type: 240, 196, 106; }
+
+/* ---------- form: mykere hjørner, gull på det som er valgt ---------- */
+html:root .notebookbar-tabs-container .ui-tab.selected,
+html:root .ui-tab.notebookbar.selected {
+  box-shadow: inset 0 -3px 0 var(--color-primary);
+  font-weight: 600;
+}
+html:root .unotoolbutton.selected,
+html:root .unospan.selected,
+html:root .notebookbar .selected button {
+  border-radius: 8px;
+}
+html:root button.button-primary,
+html:root .jsdialog .button-primary {
+  border-radius: 999px;
+  font-weight: 600;
+}
+html:root #document-name-input,
+html:root .spreadsheet-header-columns,
+html:root .spreadsheet-header-rows,
+html:root #addressInput input,
+html:root .ui-statusbar .ui-text {
+  font-family: var(--skjold-mono);
+}
+html:root .jsdialog-container,
+html:root .jsdialog.ui-dialog,
+html:root .lokdialog_container,
+html:root .ui-dialog {
+  border-radius: var(--border-radius-large);
+}
+
+/* ---------- logoen: Skjold Kontor i stedet for motorens merke ---------- */
+html:root .img-coda-app-logo,
+html:root .document-logo {
+  background-image: url('bilder/ikon.svg') !important;
+  background-size: contain !important;
+  background-repeat: no-repeat !important;
+  background-position: center !important;
+}
+html:not([data-theme='dark']) .leaflet-progress-spinner::before {
+  background: url('bilder/ikon.svg') no-repeat center / 78px;
+}
+html[data-theme='dark'] .leaflet-progress-spinner::before {
+  background: url('bilder/ikon.svg') no-repeat center / 78px;
+}

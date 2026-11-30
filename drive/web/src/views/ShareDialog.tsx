@@ -2,13 +2,21 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError, type Entry, type Share, type User } from '../api';
 import { Icon } from '../components/icons';
 import { Avatar, Modal, toast } from '../components/ui';
+import { useKontor } from '../kontor';
+
+type Rolle = 'viewer' | 'commenter' | 'editor';
+const ROLLE: Record<Rolle, string> = { viewer: 'Kan se', commenter: 'Kan kommentere', editor: 'Kan redigere' };
 
 /** Del-dialogen: med andre brukere på serveren, og med lenke (passord, utløp, opplasting). */
 export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => void }) {
   const [shares, setShares] = useState<Share[]>([]);
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<User[]>([]);
-  const [role, setRole] = useState<'viewer' | 'editor'>('viewer');
+  const [role, setRole] = useState<Rolle>('viewer');
+  const [linkRole, setLinkRole] = useState<Rolle>('viewer');
+  // «Kan kommentere» gjelder bare i Skjold Kontor (i Drive er det det samme som «Kan se»).
+  const kontor = useKontor();
+  const roller: Rolle[] = kontor.aktiv ? ['viewer', 'commenter', 'editor'] : ['viewer', 'editor'];
   const [pw, setPw] = useState('');
   const [days, setDays] = useState('');
   const [upload, setUpload] = useState(false);
@@ -35,7 +43,7 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
   const addLink = async () => {
     try {
       const s = await api.post<Share>('/api/shares', {
-        id: entry.id, kind: 'link', password: pw || undefined, allow_upload: upload,
+        id: entry.id, kind: 'link', role: linkRole, password: pw || undefined, allow_upload: upload,
         expires_at: days ? Date.now() + Number(days) * 86400_000 : undefined,
       });
       await navigator.clipboard?.writeText(s.url!).catch(() => undefined);
@@ -63,9 +71,8 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
         <h3>Personer</h3>
         <div class="sok-bruker">
           <input placeholder="Navn, brukernavn eller e-post" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
-          <select value={role} onChange={(e) => setRole((e.target as HTMLSelectElement).value as 'viewer' | 'editor')}>
-            <option value="viewer">Kan se</option>
-            <option value="editor">Kan redigere</option>
+          <select value={role} onChange={(e) => setRole((e.target as HTMLSelectElement).value as Rolle)}>
+            {roller.map((r) => <option key={r} value={r}>{ROLLE[r]}</option>)}
           </select>
         </div>
         {hits.length > 0 && (
@@ -87,8 +94,7 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
               <Avatar name={s.user!.name} url={s.user!.avatar_url} ring={s.user!.ring} px={32} />
               <span class="hvem"><b>{s.user!.name}</b><small class="dempet">{s.user!.email ?? s.user!.username}</small></span>
               <select value={s.role} onChange={(e) => void setShareRole(s, (e.target as HTMLSelectElement).value)}>
-                <option value="viewer">Kan se</option>
-                <option value="editor">Kan redigere</option>
+                {[...new Set([...roller, s.role as Rolle])].map((r) => <option key={r} value={r}>{ROLLE[r]}</option>)}
               </select>
               <button class="ikonknapp" onClick={() => void remove(s)} aria-label="Fjern"><Icon name="close" size={18} /></button>
             </li>
@@ -105,7 +111,7 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
               <span class="hvem">
                 <code class="mono">{s.url}</code>
                 <small class="dempet">
-                  {[s.has_password && 'passord', s.allow_upload && 'opplasting', s.expires_at && `utløper ${new Date(s.expires_at).toLocaleDateString('nb-NO')}`].filter(Boolean).join(' · ') || 'alle med lenken kan se'}
+                  {[s.role !== 'viewer' && ROLLE[s.role as Rolle], s.has_password && 'passord', s.allow_upload && 'opplasting', s.expires_at && `utløper ${new Date(s.expires_at).toLocaleDateString('nb-NO')}`].filter(Boolean).join(' · ') || 'alle med lenken kan se'}
                 </small>
               </span>
               <button class="ikonknapp" title="Kopier" onClick={() => void navigator.clipboard.writeText(s.url!).then(() => toast('Kopiert'))}><Icon name="copy" size={18} /></button>
@@ -115,6 +121,9 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
         </ul>
         <div class="ny-lenke">
           <input type="password" placeholder="Passord (valgfritt)" value={pw} onInput={(e) => setPw((e.target as HTMLInputElement).value)} autoComplete="new-password" />
+          <select value={linkRole} onChange={(e) => setLinkRole((e.target as HTMLSelectElement).value as Rolle)} aria-label="Hva kan de med lenken gjøre?">
+            {roller.map((r) => <option key={r} value={r}>{ROLLE[r]}</option>)}
+          </select>
           <select value={days} onChange={(e) => setDays((e.target as HTMLSelectElement).value)}>
             <option value="">Utløper aldri</option>
             <option value="1">1 dag</option>

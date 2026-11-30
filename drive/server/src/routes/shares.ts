@@ -14,7 +14,8 @@ export interface ShareRow {
   kind: 'link' | 'user';
   token: string | null;
   user_id: string | null;
-  role: 'viewer' | 'editor';
+  /** 'commenter' («Kan kommentere») er som 'viewer' i Drive, men kan kommentere i Skjold Kontor. */
+  role: 'viewer' | 'commenter' | 'editor';
   password_hash: string | null;
   expires_at: number | null;
   allow_upload: number;
@@ -75,7 +76,7 @@ export function shareRoutes(f: FastifyInstance, app: App) {
     const row = resolveRow(store, u, b);
     if (row.id === ROOT_ID) throw new HttpError(400, 'Du kan ikke dele hele Min Drive. Del en mappe.');
     if (row.owner_id !== u.id) throw new HttpError(403, 'Bare eieren kan dele');
-    const role = b.role === 'editor' ? 'editor' : 'viewer';
+    const role = b.role === 'editor' ? 'editor' : b.role === 'commenter' ? 'commenter' : 'viewer';
     const now = Date.now();
     const id = randomUUID();
     if (b.kind === 'user') {
@@ -124,7 +125,7 @@ export function shareRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     const s = own(u, (req.params as { id: string }).id);
     const b = (req.body ?? {}) as Record<string, unknown>;
-    if (b.role === 'viewer' || b.role === 'editor') db.run('UPDATE shares SET role = ? WHERE id = ?', b.role, s.id);
+    if (b.role === 'viewer' || b.role === 'commenter' || b.role === 'editor') db.run('UPDATE shares SET role = ? WHERE id = ?', b.role, s.id);
     if ('expires_at' in b) db.run('UPDATE shares SET expires_at = ? WHERE id = ?', parseExpiry(b.expires_at), s.id);
     if (typeof b.allow_upload === 'boolean') db.run('UPDATE shares SET allow_upload = ? WHERE id = ?', b.allow_upload, s.id);
     if (b.password === null || b.password === '') db.run('UPDATE shares SET password_hash = NULL WHERE id = ?', s.id);

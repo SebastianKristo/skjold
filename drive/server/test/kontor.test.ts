@@ -1,0 +1,372 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Nøkler } from '../src/kontor/nokkel.js';
+import { handlingsUrl, lesOppdagelse } from '../src/kontor/oppdagelse.js';
+import { fraWopiNavn, tilWopiNavn } from '../src/kontor/wopi.js';
+import { addUser, enc, makeApp, setupAdmin, type TestApp } from './helpers.js';
+
+// En liten falsk motor: bare /hosting/discovery, slik Collabora Online svarer.
+const XML = (base: string) => `<?xml version="1.0" encoding="utf-8"?>
+<wopi-discovery><net-zone name="external-http">
+ <app favIconUrl="${base}/x.svg" name="writer">
+  <action default="true" ext="docx" name="edit" urlsrc="${base}/browser/abc/cool.html?"/>
+  <action ext="docx" name="view" urlsrc="${base}/browser/abc/cool.html?"/>
+  <action ext="doc" name="view" urlsrc="${base}/browser/abc/cool.html?"/>
+ </app>
+ <app name="calc"><action ext="xlsx" name="edit" urlsrc="${base}/browser/abc/cool.html?"/></app>
+ <app name="impress"><action ext="pptx" name="edit" urlsrc="${base}/browser/abc/cool.html?&lt;ui=UI_LLCC&amp;&gt;"/></app>
+</net-zone></wopi-discovery>`;
+
+let motor: Server;
+let motorUrl = '';
+beforeAll(async () => {
+  motor = createServer((req, res) => {
+    if (req.url === '/hosting/discovery') {
+      res.writeHead(200, { 'content-type': 'text/xml' });
+      res.end(XML('http://skjold-kontor:9980'));
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise<void>((r) => motor.listen(0, '127.0.0.1', r));
+  motorUrl = `http://127.0.0.1:${(motor.address() as AddressInfo).port}`;
+});
+afterAll(() => new Promise<void>((r) => motor.close(() => r())));
+
+const KONTOR = 'https://kontor.eksempel.no';
+
+async function medKontor(t: TestApp) {
+  const r = await t.api('PUT', '/api/admin/kontor', { url: KONTOR, intern_url: motorUrl, wopi_url: 'http://skjold-drive:8484' });
+  expect(r.status).toBe(200);
+  expect(r.json.ok).toBe(true);
+}
+
+/** Rå WOPI-kall (som motoren gjør dem). */
+async function wopi(t: TestApp, method: 'GET' | 'POST', url: string, headers: Record<string, string> = {}, body?: string | Buffer) {
+  const r = await t.app.f.inject({ method, url, headers: { 'content-type': 'application/octet-stream', ...headers }, ...(body !== undefined ? { payload: body } : {}) });
+  let json: any;
+  try {
+    json = r.json();
+  } catch {
+    json = undefined;
+  }
+  return { status: r.statusCode, json, headers: r.headers, body: r.body, raw: r.rawPayload };
+}
+
+async function åpne(t: TestApp, id: string, token?: string, extra: Record<string, unknown> = {}) {
+  const r = await t.api('POST', '/api/kontor/apne', { id, ...extra }, token, { origin: 'https://drive.eksempel.no' });
+  return r;
+}
+
+const fil = (r: { json: any }) => `/wopi/files/${r.json.id}`;
+const tok = (r: { json: any }) => `access_token=${enc(r.json.form.access_token)}`;
+
+describe('hjelpere', () => {
+  it('leser oppdagelsen og lager adressen iframen poster til', () => {
+    const d = lesOppdagelse(XML('http://skjold-kontor:9980'));
+    expect(d.get('docx')).toEqual({ edit: 'http://skjold-kontor:9980/browser/abc/cool.html?', view: 'http://skjold-kontor:9980/browser/abc/cool.html?' });
+    expect(d.get('doc')?.edit).toBeUndefined();
+    expect(d.get('pptx')?.edit).toContain('<ui=UI_LLCC&>');
+    const u = handlingsUrl(d.get('pptx')!.edit!, KONTOR, 'http://skjold-drive:8484/wopi/files/abc');
+    expect(u).toBe(`${KONTOR}/browser/abc/cool.html?WOPISrc=${enc('http://skjold-drive:8484/wopi/files/abc')}&lang=nb-NO`);
+  });
+
+  it('koder og leser filnavn i WOPI-hoder (UTF-7)', () => {
+    expect(fraWopiNavn('Rapport +AOU-rsplan.docx')).toBe('Rapport årsplan.docx');
+    expect(fraWopiNavn('a+-b.docx')).toBe('a+b.docx');
+    expect(fraWopiNavn(Buffer.from('Møte.docx').toString('latin1'))).toBe('Møte.docx');
+    expect(fraWopiNavn(tilWopiNavn('Søknad + vedlegg (2).docx'))).toBe('Søknad + vedlegg (2).docx');
+  });
+
+  it('nøkler: signert, bundet til fil og med utløp', () => {
+    const n = new Nøkler('hemmelig');
+    const a = n.lag({ f: 'fil1', u: 'u1', s: null, w: 1, o: 'https://drive.eksempel.no' }, 60_000);
+    expect(n.les(a.token)?.f).toBe('fil1');
+    expect(new Nøkler('annen').les(a.token)).toBeNull();
+    const [body, sig] = a.token.split('.');
+    const endret = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body!, 'base64url').toString()), w: 1, f: 'fil2' })).toString('base64url');
+    expect(n.les(`${endret}.${sig}`)).toBeNull();
+    expect(n.les(n.lag({ f: 'fil1', u: 'u1', s: null, w: 1, o: '' }, -1).token)).toBeNull();
+    expect(n.les('tull')).toBeNull();
+  });
+});
+
+describe('Skjold Kontor i Drive', () => {
+  let t: TestApp;
+  let ola: { token: string; user: any };
+  let per: { token: string; user: any };
+  beforeAll(async () => {
+    t = await makeApp();
+    await setupAdmin(t);
+    ola = await addUser(t, 'ola');
+    per = await addUser(t, 'per');
+  });
+  afterAll(() => t.stop());
+
+  it('er av til adressen er satt, og bare admin kan sette den', async () => {
+    expect((await t.api('GET', '/api/kontor')).json).toEqual({ aktiv: false, typer: [], ny: [] });
+    expect((await t.api('PUT', '/api/admin/kontor', { url: KONTOR }, ola.token)).status).toBe(403);
+    expect((await t.api('PUT', '/api/admin/kontor', { url: 'ftp://x' })).status).toBe(400);
+    expect((await t.api('POST', '/api/kontor/ny', { slag: 'dokument' })).status).toBe(200);
+    const id = (await t.api('GET', '/api/files?path=/')).json.entries[0].id;
+    expect((await åpne(t, id)).status).toBe(404);
+    await medKontor(t);
+    const k = await t.api('GET', '/api/kontor');
+    expect(k.json.aktiv).toBe(true);
+    expect(k.json.typer).toEqual(['docx', 'xlsx', 'pptx', 'doc']);
+    expect(k.json.ny).toEqual(['dokument', 'regneark', 'presentasjon']);
+    const a = await t.api('GET', '/api/admin/kontor');
+    expect(a.json).toMatchObject({ url: KONTOR, intern_url: motorUrl, wopi_url: 'http://skjold-drive:8484', kilde: 'innstilling', miljo: false, ok: true });
+  });
+
+  it('Ny → Dokument / Regneark / Presentasjon lager filer fra malene med ledige navn', async () => {
+    const d = await t.api('POST', '/api/kontor/ny', { slag: 'dokument' });
+    expect(d.json.name).toBe('Dokument uten navn (2).docx');
+    const r = await t.api('POST', '/api/kontor/ny', { slag: 'regneark', navn: 'Budsjett 2027' });
+    expect(r.json.name).toBe('Budsjett 2027.xlsx');
+    expect(r.json.size).toBeGreaterThan(1000);
+    const p = await t.api('POST', '/api/kontor/ny', { slag: 'presentasjon', navn: 'Foredrag.pptx' });
+    expect(p.json.name).toBe('Foredrag.pptx');
+    expect((await t.api('POST', '/api/kontor/ny', { slag: 'tegning' })).status).toBe(400);
+    // Med sti i eget tre (appene).
+    await t.api('POST', '/api/files/folder', { path: '/Jobb' });
+    const m = await t.api('POST', '/api/kontor/ny', { slag: 'dokument', mappe: '/Jobb', navn: 'Notat' });
+    expect(m.json.path).toBe('/Jobb/Notat.docx');
+    expect((await t.api('POST', '/api/kontor/ny', { slag: 'dokument', mappe: '/Finnes ikke' })).status).toBe(404);
+    // I en mappe som er delt med meg som leser: ikke lov.
+    const mappe = await t.api('POST', '/api/files/folder', { path: '/Delt' });
+    await t.api('POST', '/api/shares', { id: mappe.json.id, kind: 'user', user_id: ola.user.id, role: 'viewer' });
+    expect((await t.api('POST', '/api/kontor/ny', { slag: 'dokument', parent_id: mappe.json.id }, ola.token)).status).toBe(403);
+  });
+
+  it('åpner med riktig modus etter delingen, og CheckFileInfo følger med', async () => {
+    const d = await t.api('POST', '/api/kontor/ny', { slag: 'dokument', navn: 'Plan' });
+    const id = d.json.id;
+    const eier = await åpne(t, id, undefined, { tema: 'lys' });
+    expect(eier.status).toBe(200);
+    expect(eier.json.modus).toBe('rediger');
+    expect(eier.json.action).toBe(`${KONTOR}/browser/abc/cool.html?WOPISrc=${enc(`http://skjold-drive:8484/wopi/files/${id}`)}&lang=nb-NO`);
+    expect(eier.json.form.ui_defaults).toContain('UITheme=light');
+    expect(eier.json.form.theme).toBe('skjold');
+    expect(Number(eier.json.form.access_token_ttl)).toBeGreaterThan(Date.now());
+    const info = await wopi(t, 'GET', `${fil(eier)}?${tok(eier)}`);
+    expect(info.status).toBe(200);
+    expect(info.json).toMatchObject({ BaseFileName: 'Plan.docx', UserCanWrite: true, ReadOnly: false, IsOwner: true, EnableShare: true, SupportsLocks: true, PostMessageOrigin: 'https://drive.eksempel.no', UserFriendlyName: 'Kari Nordmann' });
+    expect(info.headers['cache-control']).toBe('no-store');
+
+    // Uten tilgang: finnes ikke.
+    expect((await åpne(t, id, ola.token)).status).toBe(404);
+    // Leser: bare se.
+    const s = await t.api('POST', '/api/shares', { id, kind: 'user', user_id: ola.user.id, role: 'viewer' });
+    const leser = await åpne(t, id, ola.token);
+    expect(leser.json.modus).toBe('se');
+    const li = await wopi(t, 'GET', `${fil(leser)}?${tok(leser)}`);
+    expect(li.json).toMatchObject({ UserCanWrite: false, ReadOnly: true, IsOwner: false, EnableShare: false, UserCanNotWriteRelative: true });
+    expect((await wopi(t, 'POST', `${fil(leser)}/contents?${tok(leser)}`, { 'x-wopi-override': 'PUT' }, 'hei')).status).toBe(403);
+    expect((await wopi(t, 'POST', `${fil(leser)}?${tok(leser)}`, { 'x-wopi-override': 'LOCK', 'x-wopi-lock': 'l' })).status).toBe(403);
+    // Kommentator: kan kommentere.
+    await t.api('PATCH', `/api/shares/${s.json.id}`, { role: 'commenter' });
+    const kom = await åpne(t, id, ola.token);
+    expect(kom.json.modus).toBe('kommentar');
+    expect((await wopi(t, 'GET', `${fil(kom)}?${tok(kom)}`)).json).toMatchObject({ UserCanWrite: true, UserCanOnlyComment: true });
+    // Redaktør: redigerer. Nedgradert underveis: samme nøkkel kan ikke lenger skrive.
+    await t.api('PATCH', `/api/shares/${s.json.id}`, { role: 'editor' });
+    const red = await åpne(t, id, ola.token);
+    expect(red.json.modus).toBe('rediger');
+    expect((await wopi(t, 'GET', `${fil(red)}?${tok(red)}`)).json.UserCanWrite).toBe(true);
+    await t.api('PATCH', `/api/shares/${s.json.id}`, { role: 'viewer' });
+    expect((await wopi(t, 'GET', `${fil(red)}?${tok(red)}`)).json.UserCanWrite).toBe(false);
+    // Delingen stoppes: nøkkelen virker ikke lenger.
+    await t.api('DELETE', `/api/shares/${s.json.id}`);
+    expect((await wopi(t, 'GET', `${fil(red)}?${tok(red)}`)).status).toBe(401);
+    // Ber eieren bare om å se, får den bare se.
+    expect((await åpne(t, id, undefined, { modus: 'se' })).json.modus).toBe('se');
+  });
+
+  it('avviser ugyldige, endrede, utløpte og feil-fil-nøkler', async () => {
+    const a = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument', navn: 'A' })).json.id;
+    const b = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument', navn: 'B' })).json.id;
+    const ra = await åpne(t, a);
+    expect((await wopi(t, 'GET', `/wopi/files/${a}`)).status).toBe(401);
+    expect((await wopi(t, 'GET', `/wopi/files/${a}?access_token=tull`)).status).toBe(401);
+    expect((await wopi(t, 'GET', `/wopi/files/${b}?${tok(ra)}`)).status).toBe(401);
+    expect((await wopi(t, 'GET', `/wopi/files/${b}/contents?${tok(ra)}`)).status).toBe(401);
+    const n = new Nøkler(t.app.ctx.secret);
+    const utløpt = n.lag({ f: a, u: ola.user.id, s: null, w: 1, o: '' }, -1000);
+    expect((await wopi(t, 'GET', `/wopi/files/${a}?access_token=${enc(utløpt.token)}`)).status).toBe(401);
+    // Riktig signatur, men en bruker uten tilgang.
+    const fremmed = n.lag({ f: a, u: per.user.id, s: null, w: 1, o: '' }, 60_000);
+    expect((await wopi(t, 'GET', `/wopi/files/${a}?access_token=${enc(fremmed.token)}`)).status).toBe(401);
+    // I papirkurven: finnes ikke.
+    await t.api('DELETE', `/api/files?id=${a}`);
+    expect((await wopi(t, 'GET', `/wopi/files/${a}?${tok(ra)}`)).status).toBe(404);
+  });
+
+  it('GetFile, låser og PutFile med konflikter og versjoner', async () => {
+    const d = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument', navn: 'Lås' })).json;
+    const r = await åpne(t, d.id);
+    const url = `${fil(r)}?${tok(r)}`;
+    const innhold = await wopi(t, 'GET', `${fil(r)}/contents?${tok(r)}`);
+    expect(innhold.status).toBe(200);
+    expect(innhold.raw.subarray(0, 2).toString()).toBe('PK');
+    expect(innhold.headers['x-wopi-itemversion']).toBe(d.etag);
+
+    const L = (lock: string, override: string, extra: Record<string, string> = {}) => wopi(t, 'POST', url, { 'x-wopi-override': override, 'x-wopi-lock': lock, ...extra });
+    expect((await L('', 'GET_LOCK')).headers['x-wopi-lock']).toBe('');
+    expect((await L('A', 'LOCK')).status).toBe(200);
+    expect((await L('A', 'LOCK')).status).toBe(200); // samme lås igjen = forny
+    const k = await L('B', 'LOCK');
+    expect(k.status).toBe(409);
+    expect(k.headers['x-wopi-lock']).toBe('A');
+    expect((await L('', 'GET_LOCK')).headers['x-wopi-lock']).toBe('A');
+    expect((await L('B', 'REFRESH_LOCK')).status).toBe(409);
+    expect((await L('A', 'REFRESH_LOCK')).status).toBe(200);
+    expect((await L('B', 'UNLOCK')).status).toBe(409);
+    // UnlockAndRelock
+    expect((await L('C', 'LOCK', { 'x-wopi-oldlock': 'feil' })).status).toBe(409);
+    expect((await L('C', 'LOCK', { 'x-wopi-oldlock': 'A' })).status).toBe(200);
+    expect((await L('', 'GET_LOCK')).headers['x-wopi-lock']).toBe('C');
+
+    const put = (lock: string | null, data: string, extra: Record<string, string> = {}) =>
+      wopi(t, 'POST', `${fil(r)}/contents?${tok(r)}`, { 'x-wopi-override': 'PUT', ...(lock !== null ? { 'x-wopi-lock': lock } : {}), ...extra }, data);
+    // Låst av en annen økt.
+    const p1 = await put('A', 'feil lås');
+    expect(p1.status).toBe(409);
+    expect(p1.headers['x-wopi-lock']).toBe('C');
+    // Riktig lås: lagres, og den gamle blir en versjon.
+    const p2 = await put('C', 'versjon 2');
+    expect(p2.status).toBe(200);
+    expect(Date.parse(p2.json.LastModifiedTime)).toBeGreaterThan(0);
+    const info = await t.api('GET', `/api/files/info?id=${d.id}`);
+    expect(info.json.size).toBe('versjon 2'.length);
+    expect(info.json.versions).toBe(1);
+    expect(p2.headers['x-wopi-itemversion']).toBe(info.json.etag);
+    // Endret et annet sted siden motoren åpnet filen (Collabora: X-COOL-WOPI-Timestamp): 1010.
+    const p3 = await put('C', 'gammel', { 'x-cool-wopi-timestamp': new Date(info.json.mtime - 5000).toISOString() });
+    expect(p3.status).toBe(409);
+    expect(p3.json.COOLStatusCode).toBe(1010);
+    const p4 = await put('C', 'versjon 3', { 'x-cool-wopi-timestamp': p2.json.LastModifiedTime });
+    expect(p4.status).toBe(200);
+    // Låsen er borte, men klienten tror den har den: konflikt. Uten lås-hode: lagres.
+    expect((await L('C', 'UNLOCK')).status).toBe(200);
+    expect((await put('C', 'tapt lås')).status).toBe(409);
+    expect((await put(null, 'versjon 4')).status).toBe(200);
+    expect((await t.api('GET', `/api/files/versions?id=${d.id}`)).json.versions.length).toBe(3);
+    // CheckFileInfo viser ny versjon.
+    const ci = await wopi(t, 'GET', url);
+    expect(ci.json.Size).toBe('versjon 4'.length);
+  });
+
+  it('PutRelativeFile (Lagre som) og RenameFile', async () => {
+    const d = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument', navn: 'Søknad' })).json;
+    const r = await åpne(t, d.id);
+    const url = `${fil(r)}?${tok(r)}`;
+    const rel = await wopi(t, 'POST', url, { 'x-wopi-override': 'PUT_RELATIVE', 'x-wopi-suggestedtarget': '.pdf', 'x-wopi-size': '3' }, 'pdf');
+    expect(rel.status).toBe(200);
+    expect(rel.json.Name).toBe('Søknad.pdf');
+    expect(rel.json.Url).toMatch(/^http:\/\/skjold-drive:8484\/wopi\/files\/[^?]+\?access_token=/);
+    const nyUrl = new URL(rel.json.Url);
+    expect((await wopi(t, 'GET', `${nyUrl.pathname}${nyUrl.search}`)).json.BaseFileName).toBe('Søknad.pdf');
+    // Samme forslag igjen: ledig navn.
+    const rel2 = await wopi(t, 'POST', url, { 'x-wopi-override': 'PUT_RELATIVE', 'x-wopi-suggestedtarget': '.pdf' }, 'pdf');
+    expect(rel2.json.Name).toBe('Søknad (2).pdf');
+    // Fast navn som finnes: 409 med et ledig forslag. Med overskriving: lagres.
+    const fast = await wopi(t, 'POST', url, { 'x-wopi-override': 'PUT_RELATIVE', 'x-wopi-relativetarget': tilWopiNavn('Søknad.pdf') }, 'x');
+    expect(fast.status).toBe(409);
+    expect(fraWopiNavn(fast.headers['x-wopi-validrelativetarget'] as string)).toBe('Søknad (3).pdf');
+    const over = await wopi(t, 'POST', url, { 'x-wopi-override': 'PUT_RELATIVE', 'x-wopi-relativetarget': tilWopiNavn('Søknad.pdf'), 'x-wopi-overwriterelativetarget': 'true' }, 'ny pdf');
+    expect(over.status).toBe(200);
+    expect(over.json.Name).toBe('Søknad.pdf');
+    // Nytt navn (uten filtype).
+    const nn = await wopi(t, 'POST', url, { 'x-wopi-override': 'RENAME_FILE', 'x-wopi-requestedname': tilWopiNavn('Søknad til kommunen') });
+    expect(nn.status).toBe(200);
+    expect(nn.json.Name).toBe('Søknad til kommunen');
+    expect((await t.api('GET', `/api/files/info?id=${d.id}`)).json.name).toBe('Søknad til kommunen.docx');
+    const opptatt = await wopi(t, 'POST', url, { 'x-wopi-override': 'RENAME_FILE', 'x-wopi-requestedname': 'Søknad' });
+    expect(opptatt.status).toBe(200); // «Søknad.docx» er ledig nå
+    const ugyldig = await wopi(t, 'POST', url, { 'x-wopi-override': 'RENAME_FILE', 'x-wopi-requestedname': 'a/b' });
+    expect(ugyldig.status).toBe(400);
+    expect((await wopi(t, 'POST', url, { 'x-wopi-override': 'NOE_ANNET' })).status).toBe(501);
+  });
+
+  it('delelenker: gjester uten konto ser, kommenterer eller redigerer', async () => {
+    const d = (await t.api('POST', '/api/kontor/ny', { slag: 'regneark', navn: 'Dugnad' })).json;
+    const se = await t.api('POST', '/api/shares', { id: d.id, kind: 'link', role: 'viewer' });
+    const r1 = await t.api('POST', `/api/public/${se.json.token}/kontor`, { navn: 'Nabo' }, '');
+    expect(r1.status).toBe(200);
+    expect(r1.json.modus).toBe('se');
+    const i1 = await wopi(t, 'GET', `${fil(r1)}?${tok(r1)}`);
+    expect(i1.json).toMatchObject({ UserCanWrite: false, IsAnonymousUser: true, UserFriendlyName: 'Nabo (gjest)', UserCanNotWriteRelative: true });
+    expect(i1.json.UserId).toMatch(/^gjest-/);
+
+    const red = await t.api('POST', '/api/shares', { id: d.id, kind: 'link', role: 'editor', password: 'hemmelig1' });
+    expect((await t.api('POST', `/api/public/${red.json.token}/kontor`, {}, '')).status).toBe(401);
+    const access = (await t.api('POST', `/api/public/${red.json.token}/access`, { password: 'hemmelig1' }, '')).json.access;
+    const r2 = await t.api('POST', `/api/public/${red.json.token}/kontor`, { access }, '');
+    expect(r2.json.modus).toBe('rediger');
+    expect((await wopi(t, 'GET', `${fil(r2)}?${tok(r2)}`)).json).toMatchObject({ UserCanWrite: true, UserFriendlyName: 'Gjest (gjest)', UserCanRename: false });
+    expect((await wopi(t, 'POST', `${fil(r2)}/contents?${tok(r2)}`, { 'x-wopi-override': 'PUT' }, 'fra gjesten')).status).toBe(200);
+    // Gjester kan ikke lage nye filer.
+    expect((await wopi(t, 'POST', `${fil(r2)}?${tok(r2)}`, { 'x-wopi-override': 'PUT_RELATIVE', 'x-wopi-suggestedtarget': '.pdf' }, 'x')).status).toBe(501);
+
+    const kom = await t.api('POST', '/api/shares', { id: d.id, kind: 'link', role: 'commenter' });
+    expect(kom.json.role).toBe('commenter');
+    const r3 = await t.api('POST', `/api/public/${kom.json.token}/kontor`, {}, '');
+    expect(r3.json.modus).toBe('kommentar');
+
+    // Lenken stoppes: nøkkelen slutter å virke.
+    await t.api('DELETE', `/api/shares/${red.json.id}`);
+    expect((await wopi(t, 'GET', `${fil(r2)}?${tok(r2)}`)).status).toBe(401);
+    // Mappe-lenke: filer inne i mappa.
+    const mappe = await t.api('POST', '/api/files/folder', { path: '/Felles' });
+    await t.api('POST', '/api/kontor/ny', { slag: 'dokument', navn: 'Referat', parent_id: mappe.json.id });
+    const ml = await t.api('POST', '/api/shares', { id: mappe.json.id, kind: 'link', role: 'editor' });
+    const r4 = await t.api('POST', `/api/public/${ml.json.token}/kontor`, { path: '/Referat.docx' }, '');
+    expect(r4.json.navn).toBe('Referat.docx');
+    expect((await wopi(t, 'GET', `${fil(r4)}?${tok(r4)}`)).json.UserCanWrite).toBe(true);
+    // En annen fil enn den som er delt: nei.
+    const nøkler = new Nøkler(t.app.ctx.secret);
+    const n = nøkler.lag({ f: d.id, u: null, s: ml.json.id, w: 1, o: '' }, 60_000);
+    expect((await wopi(t, 'GET', `/wopi/files/${d.id}?access_token=${enc(n.token)}`)).status).toBe(401);
+  });
+
+  it('engangslenke for appen virker én gang uten Drive-økt', async () => {
+    const d = (await t.api('POST', '/api/kontor/ny', { slag: 'presentasjon', navn: 'Lysbilder' })).json;
+    const l = await t.api('POST', '/api/kontor/lenke', { id: d.id });
+    expect(l.status).toBe(200);
+    const u = new URL(l.json.url);
+    expect(u.pathname).toBe(`/kontor/${d.id}`);
+    const start = u.searchParams.get('start')!;
+    expect((await t.api('POST', '/api/kontor/apne', { id: 'annen', start }, '')).status).toBe(401);
+    const r = await t.api('POST', '/api/kontor/apne', { id: d.id, start }, '');
+    expect(r.status).toBe(200);
+    expect(r.json.modus).toBe('rediger');
+    expect((await t.api('POST', '/api/kontor/apne', { id: d.id, start }, '')).status).toBe(401);
+    expect((await t.api('POST', '/api/kontor/lenke', { id: d.id }, per.token)).status).toBe(404);
+  });
+
+  it('filtyper motoren ikke kan åpne, gir 415', async () => {
+    await t.put('/api/files/upload?path=/notat.txt', 'hei');
+    const id = (await t.api('GET', `/api/files/info?path=/notat.txt`)).json.id;
+    expect((await åpne(t, id)).status).toBe(415);
+  });
+});
+
+describe('miljøvariabler', () => {
+  it('KONTOR_URL vinner over innstillingen', async () => {
+    const t = await makeApp({ env: { KONTOR_URL: KONTOR, KONTOR_INTERN_URL: motorUrl } });
+    try {
+      await setupAdmin(t);
+      const a = await t.api('GET', '/api/admin/kontor');
+      expect(a.json).toMatchObject({ url: KONTOR, miljo: true, kilde: 'miljø', ok: true });
+      const d = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument' })).json;
+      const r = await åpne(t, d.id);
+      // Uten KONTOR_WOPI_URL: Drive-adressen fra forespørselen.
+      expect(r.json.action).toContain(`WOPISrc=${enc('http://localhost:80/wopi/files/')}`);
+    } finally {
+      await t.stop();
+    }
+  });
+});

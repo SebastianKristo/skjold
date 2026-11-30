@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-kontor</Name>
+  <Repository>ghcr.io/sebastiankristo/skjold/kontor:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Fkontor</Registry>
+  <Network>skjold</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold/issues</Support>
+  <Project>https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/skjold-kontor.md</Project>
+  <Overview>Skjold Kontor: Dokument, Regneark og Presentasjon i Skjold Drive. Åpner og lagrer .docx, .xlsx, .pptx, .odt, .ods, .odp og eldre Office-filer rett i Drive, med samredigering og deling med lenke. Ingen egne filer: alt lagres i Drive (krever skjold-drive på nettverket skjold). Bygger på Collabora Online og LibreOffice (MPL-2.0), med Skjold-temaet.</Overview>
+  <Category>Productivity: Cloud:</Category>
+  <WebUI>http://[IP]:[PORT:9980]/hosting/discovery</WebUI>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-kontor.png</Icon>
+  <ExtraParams>--restart unless-stopped --cap-add MKNOD</ExtraParams>
+  <Config Name="Port" Target="9980" Default="9980" Mode="tcp" Description="Porten til redigeringsmotoren. Cloudflare Tunnel peker hit (http://skjold-kontor:9980)." Type="Port" Display="always" Required="true" Mask="false">9980</Config>
+  <Config Name="Adressen til Kontor" Target="KONTOR_ADRESSE" Default="" Mode="" Description="Adressen nettleserne bruker, f.eks. https://kontor.eksempel.no (via Cloudflare Tunnel). Sett den samme adressen i Drive: Administrasjon → Skjold Kontor." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Adressen til Drive" Target="DRIVE_ADRESSE" Default="" Mode="" Description="Adressen(e) Drive åpnes på i nettleseren, skilt med mellomrom, f.eks. https://drive.eksempel.no http://192.168.1.20:8484. Bare de får vise redigeringen." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Drive på nettverket" Target="DRIVE_INTERN" Default="http://skjold-drive:8484" Mode="" Description="Adressen Kontor henter og lagrer filene på. Bare denne Drive-serveren får bruke Kontor. Flere skilles med komma." Type="Variable" Display="advanced" Required="true" Mask="false">http://skjold-drive:8484</Config>
+  <Config Name="Hjemmemodus" Target="KONTOR_HJEMMEMODUS" Default="true" Mode="" Description="true: ingen velkomst- og tilbakemeldingsvinduer fra motoren, høyst 20 tilkoblinger og 10 dokumenter åpne samtidig (nok for en familie). false: ingen grense, men vinduene kommer." Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
+  <Config Name="Nettverk" Target="KONTOR_NETT" Default="all" Mode="" Description="Sett IPv4 hvis containeren stopper med «Failed to listen» i loggen." Type="Variable" Display="advanced" Required="false" Mask="false">all</Config>
+  <Config Name="Admin-bruker (valgfri)" Target="KONTOR_ADMIN_BRUKER" Default="" Mode="" Description="Innlogging til motorens egen adminside (/browser/dist/admin/admin.html). Tom = av." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Admin-passord (valgfri)" Target="KONTOR_ADMIN_PASSORD" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="TZ" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>

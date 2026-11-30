@@ -11,6 +11,7 @@ import type { Entry, EntryInfo, LabelKey } from '../core/types';
 import { isOffline, offlineSupported } from '../offline';
 import { colors } from '../theme';
 import { FileIcon } from './FileIcon';
+import { kanÅpnes, åpneIKontor } from '../kontor';
 import { Icon } from './Icon';
 import { openSheet, RoundAction, SheetHead, SheetLabel, SheetRow } from './Sheet';
 import { T } from './ui';
@@ -56,6 +57,7 @@ function EntrySheet({ entry, inline, close }: { entry: Entry; inline?: boolean; 
       <SheetHead left={<FileIcon entry={e} size={44} />} title={e.name} subtitle={subtitle} onClose={close} />
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 10, paddingVertical: 8 }}>
+        {kanÅpnes(e) ? <RoundAction icon="edit" label="Rediger" color="#d9a441" onPress={after(() => åpneIKontor(e))} /> : null}
         {mine ? <RoundAction icon="link" label="Del lenke" color="#7a8cff" onPress={after(() => shareLink(e))} /> : null}
         {!folder ? <RoundAction icon={Platform.OS === 'web' ? 'download' : 'share'} label={Platform.OS === 'web' ? 'Last ned' : 'Send til'} color="#5fb3a1" onPress={after(() => sendTo(e))} /> : (
           <RoundAction icon="folder" label="Åpne" color="#5fb3a1" onPress={after(() => openEntry(e, { inline }))} />

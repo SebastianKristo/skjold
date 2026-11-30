@@ -1,0 +1,77 @@
+<p align="center"><img src="../../kontor/merke/skjold-kontor-ordmerke-mork-bakgrunn.svg" width="420" alt="Skjold Kontor"></p>
+
+<p align="center">
+<img src="../../kontor/merke/skjold-kontor-ikon.svg" width="72" alt="Skjold Kontor-ikonet"><br>
+<sub><code>NY</code></sub>
+</p>
+
+**Skjold Kontor** er Dokument, Regneark og Presentasjon i [Skjold Drive](drive.md). Åpne Word-, Excel- og
+PowerPoint-filer (og OpenDocument) rett i nettleseren og i appen, lag nye med «Ny», skriv sammen med andre samtidig, og
+del med en lenke, også til folk uten konto.
+
+> **Bygger på Collabora Online og LibreOffice (MPL-2.0).** Redigeringsmotoren er LibreOffice i nettleseren. Skjold
+> Kontor legger på vårt eget utseende og kobler den til Drive. Hvorfor denne motoren: [kontor/docs/VALG.md](../../kontor/docs/VALG.md).
+
+## Dette kan den
+
+| | |
+|---|---|
+| **Dokument** | Tekst, stiler, tabeller, bilder, topp- og bunntekst, innholdsfortegnelse, kommentarer og spor endringer. .docx, .odt, .doc, .rtf |
+| **Regneark** | Formler med formellinje, flere ark, diagrammer, pivottabeller, filtre og betinget formatering. .xlsx, .ods, .xls, .csv |
+| **Presentasjon** | Lysbildeliste, oppsett, overganger, notater og fremvisning i nettleseren. .pptx, .odp, .ppt |
+| **Samredigering** | Alle som har tilgang, kan skrive samtidig og ser hverandres pekere |
+| **Deling** | Med personer på serveren eller med lenke: **Kan se**, **Kan kommentere** eller **Kan redigere**. Gjester uten konto skriver inn et navn |
+| **Versjoner** | Hver lagring blir en versjon i Drive. Gjenopprett med ett trykk |
+| **Ny** | «Ny → Dokument / Regneark / Presentasjon» i Drive lager en tom fil og åpner den |
+| **Appen** | Trykk på en Office-fil i Drive-appen, så åpnes den i redigeringen (nettleseren i appen) |
+| **Mørk og lys** | Følger Drive. Skjold-farger, Sora og IBM Plex Mono |
+
+## Installer
+
+Skjold Kontor er én ekstra container ved siden av Skjold Drive. Den lagrer ingenting selv.
+
+| Container | Hva | Port |
+|---|---|---|
+| `skjold-kontor` | Redigeringsmotoren med Skjold-temaet | 9980 |
+
+<details open>
+<summary><b>Unraid</b></summary>
+
+Malen `skjold-kontor`, steg for steg i [kontor/README.md](../../kontor/README.md#installer-i-unraid-steg-for-steg):
+fyll inn adressen til Kontor og til Drive, gi Kontor en adresse i Cloudflare Tunnel (`kontor.eksempel.no` →
+`skjold-kontor:9980`), og sett adressen i Drive under **Administrasjon → Skjold Kontor**.
+</details>
+
+<details>
+<summary><b>Docker</b> og <b>Portainer</b></summary>
+
+```bash
+docker network create skjold 2>/dev/null
+curl -fsSLO https://raw.githubusercontent.com/SebastianKristo/skjold/main/kontor/docker-compose.yml
+KONTOR_ADRESSE=https://kontor.eksempel.no DRIVE_ADRESSE=https://drive.eksempel.no docker compose up -d
+```
+</details>
+
+## Backup
+
+Ingenting å ta backup av i Kontor: filene og versjonene ligger i Drive. Se [Drive](drive.md#backup).
+
+## Bygger på
+
+| | |
+|---|---|
+| [Collabora Online](https://www.collaboraonline.com/code/) (CODE) | Redigeringen i nettleseren, samredigeringen og WOPI. MPL-2.0 |
+| [LibreOffice](https://www.libreoffice.org) | Motoren under: leser og skriver formatene. MPL-2.0 |
+
+## For utviklere
+
+| Mappe | Hva |
+|---|---|
+| [`kontor/`](../../kontor) | Dockerfile (motoren + temaet), startfila, temaet, malene, logoen |
+| [`drive/server/src/kontor`](../../drive/server/src/kontor) | WOPI-verten i Drive: nøkler, tilgang, låser, CheckFileInfo/GetFile/PutFile/PutRelativeFile |
+| [`drive/web/src/views/Kontor.tsx`](../../drive/web/src/views/Kontor.tsx) | Visningen i Drive-web (toppstripen og rammen) |
+| [`drive/app/src/kontor.ts`](../../drive/app/src/kontor.ts) | Appen: engangslenke og nettleseren i appen |
+
+---
+
+<p align="center"><sub>← <a href="drive.md">Skjold Drive</a> · <a href="README.md">Alle produktene</a> · <a href="skriv.md">Skjold Skriv</a> →</sub></p>

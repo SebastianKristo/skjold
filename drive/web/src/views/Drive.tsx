@@ -19,6 +19,7 @@ import { Activity } from './Activity';
 import { Projects, ProjectView } from './Projects';
 import { Storage } from './Storage';
 import { Details } from './Details';
+import { kanÅpnes, kontorUrl, nyFil, SLAG, useKontor } from '../kontor';
 import { ColorDialog, HelpDialog, LabelsDialog, ProjectForm, ProjectPicker, SearchFilters } from './dialogs';
 
 type Dialog =
@@ -58,6 +59,7 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   const [labels, setLabels] = useState<Label[]>(Object.entries(LABEL_COLORS).map(([key, l]) => ({ key: key as Label['key'], ...l, count: 0 })));
   const [apps, setApps] = useState<{ apps: AppTile[]; cloud_url: string | null }>({ apps: [], cloud_url: null });
   const [folder, setFolder] = useState<Info | null>(null);
+  const kontor = useKontor();
   const uploadTarget = useRef('root');
   const fileInput = useRef<HTMLInputElement>(null);
   const dirInput = useRef<HTMLInputElement>(null);
@@ -115,6 +117,7 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   const open = (e: Entry, list: Entry[] = []) => {
     if (e.trashed_at) return;
     if (e.type === 'folder') navigate(folderUrl(e.id));
+    else if (kanÅpnes(kontor, e)) navigate(kontorUrl(e.id));
     else if (canPreview(e)) setPreview({ e, list: list.filter((x) => x.type === 'file' && canPreview(x)) });
     else download([e]);
   };
@@ -186,7 +189,8 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
     const folders = items.every((x) => x.type === 'folder');
     const starred = items.every((x) => x.starred);
     return [
-      { label: e.type === 'folder' ? 'Åpne' : 'Forhåndsvis', icon: e.type === 'folder' ? 'drive' : 'image', onClick: () => open(e), hidden: many },
+      { label: e.type === 'folder' ? 'Åpne' : 'Forhåndsvis', icon: e.type === 'folder' ? 'drive' : 'image', onClick: () => open(e), hidden: many || kanÅpnes(kontor, e) },
+      { label: 'Åpne i Skjold Kontor', icon: 'edit', onClick: () => navigate(kontorUrl(e.id)), hidden: many || !kanÅpnes(kontor, e) },
       { label: many ? `Last ned ${items.length}` : e.type === 'folder' ? 'Last ned som zip' : 'Last ned', icon: 'download', onClick: () => download(items) },
       'skille',
       { label: 'Del', icon: 'share', onClick: () => setSharing(e), hidden: many || !own },
@@ -296,6 +300,12 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
       { label: 'Last opp filer', icon: 'upload', onClick: () => pickFiles(t) },
       { label: 'Last opp mappe', icon: 'upload', onClick: () => pickFolder(t) },
       'skille',
+      // Skjold Kontor: bare når Kontor er satt opp.
+      ...kontor.ny.map((slag) => ({
+        label: SLAG[slag].navn, icon: SLAG[slag].ikon,
+        onClick: () => void nyFil(slag, t).then((x) => navigate(kontorUrl(x.id))).catch((err) => fail(err, 'Kunne ikke lage filen')),
+      })),
+      ...(kontor.ny.length ? ['skille' as const] : []),
       { label: 'Nytt prosjekt', icon: 'project', onClick: () => setDialog({ kind: 'nytt-prosjekt' }) },
       { label: 'Nytt dokument i Skriv', icon: 'text', hidden: !skriv, onClick: () => window.open(skriv!.url!, '_blank', 'noreferrer') },
       { label: 'Nytt notat i Notat', icon: 'edit', hidden: !notat, onClick: () => window.open(notat!.url!, '_blank', 'noreferrer') },
@@ -400,7 +410,7 @@ function View({ route, folder, setDialog }: { route: Route; folder: Info | null;
       const titleMenu = (ev: MouseEvent) => {
         const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
         const items: Menu = root || !folder ? newMenu('root') : [
-          ...(canWrite ? newMenu(folder.id).filter((i) => i === 'skille' || ['Ny mappe', 'Last opp filer', 'Last opp mappe'].includes(i.label)) : []),
+          ...(canWrite ? newMenu(folder.id).filter((i) => i === 'skille' || ['Ny mappe', 'Last opp filer', 'Last opp mappe', 'Dokument', 'Regneark', 'Presentasjon'].includes(i.label)) : []),
           'skille',
           ...entryMenu(folder, [folder]).filter((i) => i === 'skille' || !['Åpne', 'Detaljer'].includes(i.label)),
         ];

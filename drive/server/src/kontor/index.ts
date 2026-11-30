@@ -1,0 +1,284 @@
+import { createHash } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { App } from '../app.js';
+import { resolveTarget } from '../access.js';
+import { safeEqual, shareAccess } from '../auth.js';
+import { HttpError, baseUrl, requireAdmin, requireUser, str } from '../http.js';
+import type { ShareRow } from '../routes/shares.js';
+import { ROOT_ID, freeName, isHidden, joinPath, normPath, parentPath, type FileRow } from '../store.js';
+import { MALER, malBytes, type Slag } from './maler.js';
+import { Nøkler } from './nokkel.js';
+import { KONTOR_TYPER, OppdagelseBuffer, handlingsUrl } from './oppdagelse.js';
+import { INNSTILLING, kontorOppsett, sjekkAdresse, tømSkyBuffer, type KontorInnstilling } from './oppsett.js';
+import { brukerModus, lenkeModus, minst, type Modus } from './tilgang.js';
+import { Låser, wopiRoutes } from './wopi.js';
+
+/**
+ * Skjold Kontor i Drive: Dokument, Regneark og Presentasjon redigeres i nettleseren av redigeringsmotoren
+ * (Collabora Online, bygger på LibreOffice). Drive er WOPI-vert: motoren henter og lagrer filene her, og alle som
+ * har tilgang til filen kan redigere samtidig.
+ *
+ *   GET  /api/kontor                 → {aktiv, typer, ny}            (er Kontor satt opp, og hvilke filtyper)
+ *   POST /api/kontor/apne {id, modus?, tema?, start?}                 (adressen og skjemaet iframen poster)
+ *   POST /api/kontor/ny {parent_id? | mappe?, slag, navn?} → Entry   (tom fil fra en mal)
+ *   POST /api/kontor/lenke {id} → {url}                               (engangslenke for appen, 2 minutter)
+ *   POST /api/public/:token/kontor {path?, navn?, tema?}              (delelenke: gjester uten konto)
+ *   GET/PUT /api/admin/kontor                                         (adressen til motoren)
+ *   /wopi/files/:id…                                                  (WOPI, se wopi.ts)
+ */
+export const KONTOR_SLAG: Slag[] = ['dokument', 'regneark', 'presentasjon'];
+const START_MS = 2 * 60_000;
+
+export const filtype = (navn: string) => (navn.lastIndexOf('.') > 0 ? navn.slice(navn.lastIndexOf('.') + 1).toLowerCase() : '');
+export const erKontorFil = (navn: string) => (KONTOR_TYPER as readonly string[]).includes(filtype(navn));
+
+export class Kontor {
+  readonly nøkler: Nøkler;
+  /** Engangsnøkler for appen (åpne redigeringen i en nettleser uten Drive-økt). */
+  readonly start: Nøkler;
+  readonly låser: Låser;
+  readonly oppdagelse: OppdagelseBuffer;
+  private brukt = new Map<string, number>();
+
+  constructor(private app: App) {
+    this.nøkler = new Nøkler(app.ctx.secret);
+    this.start = new Nøkler(app.ctx.secret, 'skjold-kontor-start');
+    this.låser = new Låser(app);
+    this.oppdagelse = new OppdagelseBuffer(app.ctx);
+  }
+
+  levetid() {
+    return (this.app.ctx.config.kontor?.nøkkelMinutter ?? 240) * 60_000;
+  }
+
+  /** Adressen til Drive i nettleseren (lenker tilbake til Drive). */
+  driveBase(req: FastifyRequest) {
+    return (this.app.ctx.config.publicUrl ?? this.app.cloud.publicUrl() ?? baseUrl(req)).replace(/\/+$/, '');
+  }
+
+  /** Adressen motoren når Drive på (WOPISrc). Samme for alle brukere, så de havner i samme redigeringsøkt. */
+  wopiBase(req: FastifyRequest) {
+    const s = this.app.ctx.db.getSetting<KontorInnstilling>(INNSTILLING);
+    return (this.app.ctx.config.kontor?.wopiUrl ?? s?.wopi_url ?? this.driveBase(req)).replace(/\/+$/, '');
+  }
+
+  /** Nettleserens opprinnelse (PostMessageOrigin): Origin-hodet, ellers Drive-adressen. */
+  opprinnelse(req: FastifyRequest) {
+    const o = str(req.headers.origin);
+    if (o && /^https?:\/\/[^/\s]+$/i.test(o)) return o;
+    try {
+      return new URL(this.driveBase(req)).origin;
+    } catch {
+      return this.driveBase(req);
+    }
+  }
+
+  /** Bruk en engangsnøkkel (start=). Gir bruker-id og fil-id, eller kaster. */
+  brukStart(token: string, id: string) {
+    const n = this.start.les(token);
+    if (!n || n.f !== id || !n.u) throw new HttpError(401, 'Lenken er utløpt. Åpne filen på nytt fra appen.');
+    const nå = Date.now();
+    for (const [k, e] of this.brukt) if (e < nå) this.brukt.delete(k);
+    if (this.brukt.has(n.n)) throw new HttpError(401, 'Lenken er allerede brukt. Åpne filen på nytt fra appen.');
+    this.brukt.set(n.n, n.e);
+    return n;
+  }
+
+  /** Det iframen trenger: adressen den poster til, og feltene (tilgangsnøkkel, utseende). */
+  async åpne(req: FastifyRequest, row: FileRow, maks: Modus, hvem: { u: string | null; s: string | null; g?: string }, tema: unknown) {
+    const o = await kontorOppsett(this.app.ctx);
+    if (!o) throw new HttpError(404, 'Skjold Kontor er ikke satt opp på denne serveren');
+    const ext = filtype(row.name);
+    if (!erKontorFil(row.name)) throw new HttpError(415, 'Denne filtypen kan ikke åpnes i Skjold Kontor');
+    const h = (await this.oppdagelse.hent(o)).get(ext);
+    if (!h || (!h.edit && !h.view)) throw new HttpError(415, 'Skjold Kontor kan ikke åpne denne filtypen');
+    let modus = maks;
+    if (!h.edit) modus = 'se';
+    const src = modus === 'se' ? h.view ?? h.edit! : h.edit!;
+    const tok = this.nøkler.lag({ f: row.id, u: hvem.u, s: hvem.s, ...(hvem.g ? { g: hvem.g } : {}), w: modus === 'se' ? 0 : 1, o: this.opprinnelse(req) }, this.levetid());
+    const wopiSrc = `${this.wopiBase(req)}/wopi/files/${encodeURIComponent(row.id)}`;
+    const lys = tema === 'lys' || tema === 'light';
+    return {
+      id: row.id,
+      navn: row.name,
+      modus,
+      action: handlingsUrl(src, o.url, wopiSrc),
+      form: {
+        access_token: tok.token,
+        access_token_ttl: String(tok.ttl),
+        // Båndet med faner (som i de nyeste kontorpakkene), Skjold-temaet og lys/mørk som i Drive.
+        ui_defaults: `UIMode=tabbed;UITheme=${lys ? 'light' : 'dark'};TextRuler=false;TextSidebar=false;SpreadsheetSidebar=false;PresentationSidebar=true`,
+        theme: 'skjold',
+      },
+      motor: new URL(o.url).origin,
+    };
+  }
+}
+
+export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
+  const { store, db, secret } = app.ctx;
+  const kontor = new Kontor(app);
+  wopiRoutes(f, app, kontor);
+
+  const typer = async () => {
+    const o = await kontorOppsett(app.ctx);
+    if (!o) return null;
+    try {
+      const d = await kontor.oppdagelse.hent(o);
+      return { typer: KONTOR_TYPER.filter((t) => d.get(t)?.edit || d.get(t)?.view), feil: null as string | null };
+    } catch (e) {
+      // Motoren svarer ikke akkurat nå: vis valgene likevel, så får brukeren feilen når filen åpnes.
+      return { typer: [...KONTOR_TYPER], feil: e instanceof Error ? e.message : String(e) };
+    }
+  };
+
+  f.get('/api/kontor', async (req) => {
+    requireUser(req);
+    const t = await typer();
+    if (!t) return { aktiv: false, typer: [], ny: [] };
+    return { aktiv: true, typer: t.typer, ny: KONTOR_SLAG.filter((s) => t.typer.includes(MALER[s].ext as never)), feil: t.feil };
+  });
+
+  f.post('/api/kontor/apne', async (req) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const id = str(b.id);
+    if (!id) throw new HttpError(400, 'id mangler');
+    let user = req.user;
+    if (!user && typeof b.start === 'string') {
+      const n = kontor.brukStart(b.start, id);
+      user = db.get('SELECT * FROM users WHERE id = ? AND disabled = 0', n.u) ?? undefined;
+    }
+    if (!user) throw new HttpError(401, 'Du må logge inn');
+    const row = id === ROOT_ID ? undefined : store.byId(id);
+    if (!row || row.trashed_at || row.type !== 'file') throw new HttpError(404, 'Filen finnes ikke');
+    const m = brukerModus(store, user, row);
+    if (!m) throw new HttpError(404, 'Finnes ikke');
+    const ønsket: Modus = b.modus === 'se' ? 'se' : 'rediger';
+    return { ...(await kontor.åpne(req, row, minst(m, ønsket), { u: user.id, s: null }, b.tema)), rolle: m };
+  });
+
+  f.post('/api/kontor/lenke', async (req) => {
+    const u = requireUser(req);
+    const id = str((req.body as Record<string, unknown> | undefined)?.id);
+    const row = id ? store.byId(id) : undefined;
+    if (!row || row.trashed_at || row.type !== 'file' || !brukerModus(store, u, row)) throw new HttpError(404, 'Filen finnes ikke');
+    if (!(await kontorOppsett(app.ctx))) throw new HttpError(404, 'Skjold Kontor er ikke satt opp på denne serveren');
+    const t = kontor.start.lag({ f: row.id, u: u.id, s: null, w: 1, o: '' }, START_MS);
+    return { url: `${kontor.driveBase(req)}/kontor/${encodeURIComponent(row.id)}?start=${encodeURIComponent(t.token)}`, utloper: t.ttl };
+  });
+
+  f.post('/api/kontor/ny', async (req) => {
+    const u = requireUser(req);
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const slag = b.slag as Slag;
+    if (!KONTOR_SLAG.includes(slag)) throw new HttpError(400, 'slag må være dokument, regneark eller presentasjon');
+    const mal = MALER[slag];
+    const ønsket = (str(b.navn)?.trim() || mal.navn).replace(/\.(docx|xlsx|pptx)$/i, '');
+    // Mappa: parent_id (også delt med meg som redaktør), eller mappe = sti i eget tre (appene).
+    const mål = typeof b.mappe === 'string'
+      ? { ownerId: u.id, path: joinPath(normPath(b.mappe), `${ønsket}.${mal.ext}`) }
+      : resolveTarget(store, u, { parent_id: str(b.parent_id) ?? ROOT_ID, name: `${ønsket}.${mal.ext}` });
+    const mappe = parentPath(mål.path);
+    if (mappe !== '/') {
+      const m = store.byPath(mål.ownerId, mappe);
+      if (!m || m.type !== 'folder') throw new HttpError(404, 'Mappa finnes ikke');
+    }
+    const navn = freeName(`${ønsket}.${mal.ext}`, (n) => Boolean(store.byPath(mål.ownerId, joinPath(mappe, n))));
+    const data = malBytes(slag);
+    const tmp = store.tmpFile();
+    await writeFile(tmp, data);
+    const row = await store.commit(mål.ownerId, joinPath(mappe, navn), tmp, {
+      size: data.length,
+      etag: createHash('sha256').update(data).digest('hex'),
+      ifNoneMatch: '*',
+      device: 'Skjold Kontor',
+    });
+    return store.entry(row, u.id);
+  });
+
+  // ---------- delelenker: gjester uten konto ----------
+  // Deling på e-post til folk uten konto lages av Skjold Post (POST /api/cloud/epost/del i Skjold Cloud), ikke her.
+  // TODO(Skjold Post): for filer Kontor åpner, send `<share.url>/kontor` (og `?path=` for en fil i en delt mappe), så
+  // åpnes redigeringen direkte. Rollen på lenken (viewer/commenter/editor) bestemmer hva gjesten kan.
+  // Er Kontor satt opp? (Delelenke-siden viser «Åpne i Skjold Kontor» bare da.) Lenken må finnes.
+  f.get('/api/public/:token/kontor', async (req) => {
+    const token = (req.params as { token: string }).token;
+    if (!db.get(`SELECT 1 AS x FROM shares WHERE token = ? AND kind = 'link'`, token)) throw new HttpError(404, 'Lenken finnes ikke');
+    const t = await typer();
+    return t ? { aktiv: true, typer: t.typer } : { aktiv: false, typer: [] };
+  });
+
+  f.post('/api/public/:token/kontor', async (req) => {
+    const token = (req.params as { token: string }).token;
+    const s = db.get<ShareRow>(`SELECT * FROM shares WHERE token = ? AND kind = 'link'`, token);
+    const rot = s ? store.byId(s.file_id) : undefined;
+    if (!s || !rot || rot.trashed_at) throw new HttpError(404, 'Lenken finnes ikke, eller delingen er stoppet');
+    if (s.expires_at && s.expires_at < Date.now()) throw new HttpError(410, 'Lenken er utløpt');
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const access = str(b.access) ?? str(req.headers['x-share-access']);
+    if (s.password_hash && !(access && safeEqual(access, shareAccess(secret, token, s.password_hash)))) {
+      throw new HttpError(401, 'Lenken er beskyttet med passord', { needs_password: true });
+    }
+    let row = rot;
+    const rel = normPath(b.path ?? '/');
+    if (rel !== '/') {
+      if (rot.type !== 'folder') throw new HttpError(404, 'Finnes ikke');
+      const r = store.byPath(rot.owner_id, rot.path + rel);
+      if (!r || isHidden(r.name)) throw new HttpError(404, 'Finnes ikke');
+      row = r;
+    }
+    if (row.type !== 'file') throw new HttpError(400, 'Dette er en mappe');
+    const gjest = (str(b.navn) ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40);
+    const ønsket: Modus = b.modus === 'se' ? 'se' : 'rediger';
+    return { ...(await kontor.åpne(req, row, minst(lenkeModus(s), ønsket), { u: null, s: s.id, g: gjest || undefined }, b.tema)), rolle: lenkeModus(s) };
+  });
+
+  // ---------- administrasjon ----------
+  const status = async () => {
+    const m = app.ctx.config.kontor;
+    const s = db.getSetting<KontorInnstilling>(INNSTILLING);
+    const o = await kontorOppsett(app.ctx);
+    let ok = false;
+    let melding: string | null = null;
+    if (o) {
+      try {
+        await kontor.oppdagelse.hent(o);
+        ok = true;
+      } catch (e) {
+        melding = e instanceof Error ? e.message : String(e);
+      }
+    }
+    return {
+      url: o?.url ?? s?.url ?? null,
+      intern_url: s?.intern_url ?? m?.internUrl ?? null,
+      wopi_url: s?.wopi_url ?? m?.wopiUrl ?? null,
+      kilde: o?.kilde ?? null,
+      miljo: Boolean(m?.url),
+      ok,
+      melding,
+    };
+  };
+
+  f.get('/api/admin/kontor', async (req) => {
+    requireAdmin(req);
+    return status();
+  });
+
+  f.put('/api/admin/kontor', async (req) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const ny: KontorInnstilling = {
+      url: sjekkAdresse(b.url, 'Adressen'),
+      intern_url: sjekkAdresse(b.intern_url, 'Den interne adressen'),
+      wopi_url: sjekkAdresse(b.wopi_url, 'Adressen motoren når Drive på'),
+    };
+    if (!ny.url && !ny.intern_url && !ny.wopi_url) db.deleteSetting(INNSTILLING);
+    else db.setSetting(INNSTILLING, ny);
+    kontor.oppdagelse.tøm();
+    tømSkyBuffer();
+    return status();
+  });
+
+  return kontor;
+}

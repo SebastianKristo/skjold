@@ -43,6 +43,14 @@
 </tr>
 <tr>
 <td valign="top">
+<a href="skjold-kontor.md"><img src="../../kontor/merke/skjold-kontor-ikon.svg" width="56" align="left" alt=""></a>
+<b><a href="skjold-kontor.md">Skjold Kontor</a></b> <sub><code>NY</code></sub><br>
+<sub>Dokument, Regneark og Presentasjon i Drive, med samredigering og deling. Bygger på Collabora Online og LibreOffice.</sub>
+</td>
+<td valign="top"></td>
+</tr>
+<tr>
+<td valign="top">
 <a href="skriv.md"><img src="img/skriv-ikon.png" width="56" align="left" alt=""></a>
 <b><a href="skriv.md">Skjold Skriv</a></b><br>
 <sub>LaTeX-rapporter uten å kunne LaTeX. Kretsskjema og samarbeid.</sub>
@@ -78,6 +86,7 @@ Skjold står på skuldrene til gode åpne prosjekter. Takk til alle som lager de
 | **Skjold Bilder** | [Immich](https://immich.app) | Funksjonene, oppsettet og maskinlæringen følger Immich |
 | **Skjold Stack** | [Glance](https://github.com/glanceapp/glance) | Utseendet og widgetene er hentet fra Glance og fellesskapet |
 | **Skjold Lyd** | [Lyrion](https://lyrion.org) | Lyrion holder spillerne i takt i alle rom |
+| **Skjold Kontor** | [Collabora Online](https://www.collaboraonline.com/code/) og [LibreOffice](https://www.libreoffice.org) | Redigeringen i nettleseren og formatene. Utseendet og koblingen til Drive er våre |
 
 ## Backup
 
