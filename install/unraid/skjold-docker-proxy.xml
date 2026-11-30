@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-docker-proxy</Name>
+  <Repository>wollomatic/socket-proxy:1</Repository>
+  <Registry>https://hub.docker.com/r/wollomatic/socket-proxy</Registry>
+  <Network>none</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold/blob/main/docs/SIKKERHET.md</Support>
+  <Project>https://github.com/wollomatic/socket-proxy</Project>
+  <Overview>Docker-proxy for Skjold Oppdaterer. Slipper bare gjennom kallene oppdatereren bruker (lese containere og images, hente image, lage, starte, stoppe, gi nytt navn til og fjerne containere, koble til nettverk). Ingen exec, volumer, bygging eller swarm, og bare mapper under /mnt kan monteres i nye containere. Har ikke nettverk: oppdatereren når den bare gjennom en socket i /var/run/skjold-docker-proxy. Installer denne før skjold-oppdaterer. Bygger på wollomatic/socket-proxy (MIT).</Overview>
+  <Category>Tools: Security:</Category>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-oppdaterer.png</Icon>
+  <ExtraParams>--restart unless-stopped --user 0:0 --read-only --security-opt no-new-privileges=true --cap-drop ALL --pids-limit 64 --memory 64m</ExtraParams>
+  <Config Name="Docker-socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="Den ekte Docker-socketen. Bare proxyen har den. Ikke endre." Type="Path" Display="always" Required="true" Mask="false">/var/run/docker.sock</Config>
+  <Config Name="Socket til oppdatereren" Target="/proxy" Default="/var/run/skjold-docker-proxy" Mode="rw" Description="Her lager proxyen socketen sin (docker.sock). Samme mappe som «Docker-proxy» i skjold-oppdaterer. Ikke endre." Type="Path" Display="always" Required="true" Mask="false">/var/run/skjold-docker-proxy</Config>
+  <Config Name="Socket-sti" Target="SP_PROXYSOCKETENDPOINT" Default="/proxy/docker.sock" Mode="" Description="Ikke endre." Type="Variable" Display="advanced" Required="true" Mask="false">/proxy/docker.sock</Config>
+  <Config Name="Socket-rettigheter" Target="SP_PROXYSOCKETENDPOINTFILEMODE" Default="0600" Mode="" Description="Bare root i oppdatereren kan bruke socketen. Ikke endre." Type="Variable" Display="advanced" Required="true" Mask="false">0600</Config>
+  <Config Name="Tillatt GET" Target="SP_ALLOW_GET" Default="(/v[0-9.]+)?/(_ping|version|containers/json|containers/[^/]+/json|images/.+/json|distribution/.+/json)" Mode="" Description="Kallene oppdatereren får lese med. ^ og $ legges til automatisk." Type="Variable" Display="advanced" Required="true" Mask="false">(/v[0-9.]+)?/(_ping|version|containers/json|containers/[^/]+/json|images/.+/json|distribution/.+/json)</Config>
+  <Config Name="Tillatt HEAD" Target="SP_ALLOW_HEAD" Default="(/v[0-9.]+)?/_ping" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">(/v[0-9.]+)?/_ping</Config>
+  <Config Name="Tillatt POST" Target="SP_ALLOW_POST" Default="(/v[0-9.]+)?/(images/create|containers/create|containers/[^/]+/(start|stop|rename)|networks/[^/]+/connect)" Mode="" Description="Hente image, lage, starte, stoppe og gi nytt navn til containere, koble til nettverk. Ikke exec." Type="Variable" Display="advanced" Required="true" Mask="false">(/v[0-9.]+)?/(images/create|containers/create|containers/[^/]+/(start|stop|rename)|networks/[^/]+/connect)</Config>
+  <Config Name="Tillatt DELETE" Target="SP_ALLOW_DELETE" Default="(/v[0-9.]+)?/(containers/[^/]+|images/.+)" Mode="" Description="Fjerne den gamle containeren og det gamle imaget." Type="Variable" Display="advanced" Required="true" Mask="false">(/v[0-9.]+)?/(containers/[^/]+|images/.+)</Config>
+  <Config Name="Mapper som kan monteres" Target="SP_ALLOWBINDMOUNTFROM" Default="/mnt,/var/run/skjold-docker-les,/var/run/tailscale" Mode="" Description="Nye containere kan bare få mapper herfra (ikke /, /boot eller Docker-socketen). Har en Skjold-container en mappe et annet sted, legg den til her, ellers feiler oppdateringen (og rulles tilbake)." Type="Variable" Display="advanced" Required="true" Mask="false">/mnt,/var/run/skjold-docker-les,/var/run/tailscale</Config>
+  <Config Name="Loggnivå" Target="SP_LOGLEVEL" Default="INFO" Mode="" Description="DEBUG viser hvert kall (nyttig hvis noe blir avvist)." Type="Variable" Display="advanced" Required="false" Mask="false">INFO</Config>
+</Container>

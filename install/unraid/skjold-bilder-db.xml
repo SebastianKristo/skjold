@@ -2,15 +2,15 @@
 <Container version="2">
   <Name>skjold-bilder-db</Name>
   <Repository>pgvector/pgvector:pg16</Repository>
-  <Network>skjold</Network>
+  <Network>skjold-db</Network>
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
   <Support>https://github.com/SebastianKristo/skjold/issues</Support>
   <Project>https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/bilder.md</Project>
-  <Overview>Databasen til Skjold Bilder (Postgres med pgvector). Installer denne først. Ingen port ut – Skjold Bilder når den på nettverket skjold.</Overview>
+  <Overview>Databasen til Skjold Bilder (Postgres med pgvector). Installer denne først. Ingen port ut. Ligger på det interne nettverket skjold-db (uten internett): lag det først med «docker network create --internal skjold-db». Bare skjold-bilder og nattkopien når den.</Overview>
   <Category>MediaServer:Photos</Category>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-bilder-db.png</Icon>
-  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID --pids-limit 512 --memory 2g</ExtraParams>
   <Config Name="Database" Target="/var/lib/postgresql/data" Default="/mnt/user/appdata/skjold-bilder/db" Mode="rw" Description="Legg den på cache (SSD)." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold-bilder/db</Config>
   <Config Name="Passord" Target="POSTGRES_PASSWORD" Default="" Mode="" Description="Langt og tilfeldig. Samme passord brukes i database-adressen i skjold-bilder." Type="Variable" Display="always" Required="true" Mask="true"></Config>
   <Config Name="Bruker" Target="POSTGRES_USER" Default="bilder" Mode="" Description="Ikke endre" Type="Variable" Display="advanced" Required="true" Mask="false">bilder</Config>
