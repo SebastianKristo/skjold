@@ -44,6 +44,14 @@ import no.skjold.core.model.SystemInfo
 import no.skjold.core.model.TaskRef
 import no.skjold.core.model.User
 import no.skjold.core.model.UserData
+import no.skjold.core.party.PartyCreateRequest
+import no.skjold.core.party.PartyHeartbeat
+import no.skjold.core.party.PartyHostRequest
+import no.skjold.core.party.PartyItemRequest
+import no.skjold.core.party.PartyOk
+import no.skjold.core.party.PartyPlaybackRequest
+import no.skjold.core.party.PartyRoom
+import no.skjold.core.party.PartyStartRequest
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -265,4 +273,50 @@ interface SkjoldApi {
 
     @PATCH("api/me/device")
     suspend fun setHouseholdDevice(@Body body: HouseholdDeviceRequest): Response<Unit>
+
+    // --- «Se sammen» (docs/API.md › Se sammen). Hendelsene (SSE) hentes med OkHttp i PartySession.
+    @GET("api/party")
+    suspend fun parties(): List<PartyRoom>
+
+    @POST("api/party")
+    suspend fun createParty(@Body body: PartyCreateRequest): PartyRoom
+
+    @GET("api/party/{code}")
+    suspend fun party(@Path("code") code: String): PartyRoom
+
+    @POST("api/party/{code}/join")
+    suspend fun joinParty(@Path("code") code: String, @Body body: JsonObject = JsonObject(emptyMap())): PartyRoom
+
+    @POST("api/party/{code}/leave")
+    suspend fun leaveParty(@Path("code") code: String, @Body body: JsonObject = JsonObject(emptyMap())): PartyOk
+
+    @POST("api/party/{code}/heartbeat")
+    suspend fun partyHeartbeat(@Path("code") code: String, @Body body: JsonObject = JsonObject(emptyMap())): PartyHeartbeat
+
+    @POST("api/party/{code}/item")
+    suspend fun partyItem(@Path("code") code: String, @Body body: PartyItemRequest): PartyRoom
+
+    @POST("api/party/{code}/start")
+    suspend fun partyStart(@Path("code") code: String, @Body body: PartyStartRequest): PartyRoom
+
+    @POST("api/party/{code}/playback")
+    suspend fun partyPlayback(@Path("code") code: String, @Body body: PartyPlaybackRequest): PartyRoom
+
+    @POST("api/party/{code}/host")
+    suspend fun partyHost(@Path("code") code: String, @Body body: PartyHostRequest): PartyRoom
+
+    @POST("api/party/{code}/suggest")
+    suspend fun partySuggest(@Path("code") code: String, @Body body: PartyItemRequest): PartyRoom
+
+    @POST("api/party/{code}/vote")
+    suspend fun partyVote(@Path("code") code: String, @Body body: PartyItemRequest): PartyRoom
+
+    @DELETE("api/party/{code}/suggestions/{itemId}")
+    suspend fun partyRemoveSuggestion(@Path("code") code: String, @Path("itemId") itemId: String): PartyRoom
+
+    @POST("api/party/{code}/winner")
+    suspend fun partyWinner(@Path("code") code: String, @Body body: JsonObject = JsonObject(emptyMap())): PartyRoom
+
+    @POST("api/party/{code}/end")
+    suspend fun endParty(@Path("code") code: String, @Body body: JsonObject = JsonObject(emptyMap())): PartyOk
 }

@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +94,8 @@ import no.skjold.app.ui.components.AccentButton
 import no.skjold.app.ui.components.GlassButton
 import no.skjold.app.ui.components.Img
 import no.skjold.app.ui.components.SkjoldImage
+import no.skjold.app.screens.party.PartyNotice
+import no.skjold.app.screens.party.PartyPlayerChip
 import no.skjold.app.ui.Motion
 import no.skjold.app.ui.pressScale
 import no.skjold.app.ui.rememberReducedMotion
@@ -110,16 +113,63 @@ import no.skjold.player.PlayerController
 import no.skjold.player.PlayerSurface
 import no.skjold.player.PlayerUiState
 import no.skjold.player.PlayerViewModel
+import no.skjold.player.PartySyncState
 import java.util.Locale
 
 private enum class Panel { None, Tracks, Quality, SubtitleSearch }
 
 @Composable
-fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navigator: Navigator) {
+fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navigator: Navigator, partyCode: String? = null) {
     val vm: PlayerViewModel = viewModel()
     val controller = vm.controller
     LaunchedEffect(itemId) { vm.loadOnce(itemId, startPosition, offline) }
     val state by controller.state.collectAsStateWithLifecycle()
+
+    // «Se sammen»: følg rommet (åpnet fra rommet med ?party=). «Slutt å følge» gjelder til spilleren lukkes.
+    var followParty by rememberSaveable(partyCode) { mutableStateOf(partyCode != null) }
+    LaunchedEffect(partyCode, followParty) { vm.followParty(partyCode?.takeIf { followParty }) }
+    val party by vm.party.collectAsStateWithLifecycle()
+    val partyUi = party?.ui?.collectAsStateWithLifecycle()?.value
+    val partySnap = party?.session?.state?.collectAsStateWithLifecycle()?.value
+    var notice by remember { mutableStateOf<String?>(null) }
+    var noticeSeq by remember { mutableIntStateOf(0) }
+    LaunchedEffect(party) {
+        party?.notices?.collect {
+            notice = it
+            noticeSeq++
+        }
+    }
+    LaunchedEffect(noticeSeq) {
+        if (notice != null) {
+            delay(3_500)
+            notice = null
+        }
+    }
+    // Rommet er stengt / vi er fjernet: slutt å følge og si fra.
+    val roomGone = stringResource(R.string.party_room_gone)
+    LaunchedEffect(partySnap?.closed, partySnap?.error) {
+        if (partySnap != null && (partySnap.closed != null || partySnap.error != null)) {
+            followParty = false
+            notice = partySnap.closed ?: partySnap.error ?: roomGone
+            noticeSeq++
+        }
+    }
+    val partyRoom = partyUi?.takeIf { it.onItem }?.room
+    val follower = partyRoom != null && !partyRoom.isHost
+    val chipRoom = partyUi?.room
+    val chipState = partyUi?.state ?: PartySyncState.Waiting
+    val partyChip: (@Composable () -> Unit)? = if (chipRoom != null) {
+        {
+            PartyPlayerChip(
+                chipRoom,
+                chipState,
+                onRoom = { navigator.partyRoom(chipRoom.code) },
+                onStopFollowing = { followParty = false },
+            )
+        }
+    } else {
+        null
+    }
 
     ImmersiveLandscape()
     BackHandler { navigator.back() }
@@ -206,6 +256,8 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
                 onTracks = { panel = Panel.Tracks; poke() },
                 onQuality = { panel = Panel.Quality; poke() },
                 onInteract = { poke() },
+                follower = follower,
+                partyChip = partyChip,
             )
         }
 
@@ -269,6 +321,14 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
             }
         }
 
+        PartyNotice(
+            notice,
+            Modifier
+                .align(Alignment.TopCenter)
+                .safeDrawingPadding()
+                .padding(top = 64.dp),
+        )
+
         state.error?.let { err ->
             Column(
                 Modifier
@@ -298,6 +358,8 @@ private fun AnimatedVisibilityScope.Controls(
     onTracks: () -> Unit,
     onQuality: () -> Unit,
     onInteract: () -> Unit,
+    follower: Boolean = false,
+    partyChip: (@Composable () -> Unit)? = null,
 ) {
     var scrubbing by remember { mutableStateOf<Float?>(null) }
     Box(
@@ -332,12 +394,16 @@ private fun AnimatedVisibilityScope.Controls(
                 Text(state.title, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 state.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f), maxLines = 1) }
             }
+            if (partyChip != null) {
+                partyChip()
+                Spacer(Modifier.width(4.dp))
+            }
             CastButton()
             IconButton(onClick = onTracks) { Icon(Icons.Rounded.Subtitles, stringResource(R.string.audio_and_subtitles), tint = Color.White) }
             if (!state.offline) {
                 IconButton(onClick = onQuality) { Icon(Icons.Rounded.HighQuality, stringResource(R.string.quality), tint = Color.White) }
             }
-            if (state.nextEpisode != null) {
+            if (state.nextEpisode != null && !follower) {
                 IconButton(onClick = { controller.playNext() }) { Icon(Icons.Rounded.SkipNext, stringResource(R.string.next_episode), tint = Color.White) }
             }
         }

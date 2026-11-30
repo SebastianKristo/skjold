@@ -691,6 +691,7 @@ Quality ids `1080p-20`, `1080p-2` and `720p-2` were added.
 | GET / DELETE | `/api/admin/alerts?level=&source=` | admin | `{ alerts: { id, at, lastAt, level, source: scan\|task\|ffmpeg\|cloud\|jellyfin\|maintenance\|metadata, message, count }[], errors, warnings /* 24 h */ }` (last 500 kept) |
 | GET / DELETE | `/api/admin/history?userId=&device=&status=&method=&limit=&offset=` | admin | `{ total, completed, partial, rows: HistoryRow[], devices, users, limit, offset }`; table `playback_history` |
 | GET | `/api/admin/history/:id` | admin | `HistoryRow & { ffmpegLog: string \| null }` (builtin HLS sessions log to `<data>/logs/ffmpeg/<session>.log`) |
+| GET | `/api/admin/stats?from=&to=&userId=` | admin | Statistikk (Status › Statistikk): summert avspillingshistorikk for perioden – se «Statistikk» under |
 | GET | `/api/admin/maintenance` | admin | `{ tasks: { id, title, intervalDays, enabled, lastRunAt, lastStatus, lastError, durationMs, detail, running, nextWindow }[], backups: { name, size, createdAt }[], windowOpen }` |
 | POST | `/api/admin/maintenance/:task/run` | admin | `backup \| optimize \| cleanCache \| refreshMetadata \| analyze` now (ignores the window) → `{ taskId }` |
 | GET | `/api/admin/system` | admin | version, git sha, node, ffmpeg capabilities (`toneMap.bt2390`, encoders, render devices), engine, `jellyfinSync: { at, ok, error, applied }`, db size |
@@ -708,6 +709,43 @@ Quality ids `1080p-20`, `1080p-2` and `720p-2` were added.
 | GET | `/api/admin/providers` | admin | subtitle / marker / metadata providers with `status: connected\|needsSetup\|disconnected` |
 | POST | `/api/admin/providers/opensubtitles/test` | admin | `{ ok, detail?, error? }` |
 | DELETE | `/api/admin/items/:id/media` | admin | deletes the files from disk (requires `allowMediaDeletion`) → `{ ok, deleted }` |
+
+### Statistikk – `GET /api/admin/stats` (admin)
+
+Kode: `server/src/admin/stats.ts`, side `web/src/pages/settings/StatsPage.tsx` (Innstillinger › Status › Statistikk).
+Summerer `playback_history` i SQL. «Ser nå» hentes fra `GET /api/admin/sessions`, ikke herfra.
+
+- `from` / `to`: `YYYY-MM-DD` (lokal dag på serveren; `to`-dagen er med) eller ISO-tidspunkt. Uten `to`: nå. Uten `from`: fra første
+  avspilling (for brukeren hvis `userId` er satt). `from` etter `to` → 400.
+- `userId`: bare denne brukeren (gjelder alle tallene). `allUsers` er alltid alle.
+- **Tidssone:** dager, uker (mandag–søndag), måneder, ukedag og time regnes i serverens lokale sone (`TZ`); `range.timeZone` sier hvilken.
+  En økt teller på dagen og timen den startet.
+- **Avspilling:** en historikkrad som ikke er en omstart (bytte av kvalitet/lyd, `endReason: "restart"`). Sett tid tar med alle rader.
+- Alle tider er sekunder; klienten formaterer («2 t 5 min»).
+- Første kall fyller `item_type`/`show_*` på eldre rader (bolker på 500, Jellyfin via `/Items?ids=` med 100 id-er per kall; slettede
+  elementer leses ut av tittelen «Serie – S1E3 Navn»). Nye økter får faktaene når de starter.
+
+```ts
+{
+  range: { from, to /* ISO */, fromDay, toDay /* YYYY-MM-DD lokal */, days, bucket: 'day' | 'week' | 'month', timeZone },
+  userId: string | null,
+  totals: { watchSec, plays, completed, remotePlays, users, titles /* filmer + serier */, items, movies, episodes, avgPerDaySec },
+  series: { start /* YYYY-MM-DD, første dag i perioden */, watchSec, plays, users: Record<userId, sekunder> }[], // tomme perioder er med
+  users: { id, username, displayName, avatarUrl, avatar, deleted, watchSec, plays, completed, lastAt,
+           last: { itemId, title, at, device, type, showId } | null, topShow: { title, showId, watchSec } | null,
+           devices: { device, plays, watchSec }[] }[],                                    // mest sett tid først
+  topMovies: { itemId, title, watchSec, plays, users, lastAt }[],                         // 10
+  topShows: { showId, title, watchSec, plays, users, episodes, lastAt }[],                // 10, episoder summert per serie
+  heatmap: number[7][24], heatPlays: number[7][24],                                       // [ukedag 0 = mandag][time] → sekunder / avspillinger
+  devices: { device, watchSec, plays, users }[],                                          // 10
+  methods: { direct | remux | transcode: { plays, watchSec } },
+  recent: { id, userId, username, itemId, title, type, showId, showTitle, season, episode, watchSec, duration, position,
+            status, method, device, remote, startedAt, endedAt }[],                       // siste 30
+  allUsers: { id, username, displayName, avatarUrl, avatar, deleted, watchSec /* totalt */ }[] // mest sett først – fargene i grafen følger denne
+}
+```
+Dag-søyler for perioder opptil 92 dager, uker opptil 731 dager, ellers måneder. Web-siden Historikk leser `?bruker=<id>`
+(og `?item=`) som filter, så statistikken kan lenke dit.
 
 ## Sonarr / Radarr – kalender, søk og nedlasting (docs/ARR.md)
 

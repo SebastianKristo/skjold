@@ -46,6 +46,7 @@ export const PAGES: SettingsPageDef[] = [
   { path: 'server/avansert', icon: 'sliders', tint: '#94A3B8', label: 'Avansert', group: 'server', admin: true, keywords: ['Databasebuffer', 'Logg inn med Skjold – manuelt oppsett', 'Systeminformasjon', 'Overfør til Jellyfin'] },
 
   { path: 'status/dashbord', icon: 'gauge', tint: '#22C55E', label: 'Dashbord', group: 'status', admin: true, keywords: ['Trenger oppmerksomhet', 'Aktive strømmer', 'Utgående trafikk', 'Lagring'] },
+  { path: 'status/statistikk', icon: 'chart', tint: '#D9A441', label: 'Statistikk', group: 'status', admin: true, keywords: ['Sett tid', 'Mest sette filmer', 'Mest sette serier', 'Ser nå', 'Per bruker', 'Enheter', 'Direkte eller transkodet'] },
   { path: 'status/aktivitet', icon: 'pulse', tint: '#0EA5E9', label: 'Aktivitet', group: 'status', admin: true, keywords: ['Spilles nå', 'Stopp avspilling', 'Bakgrunnsoppgaver'] },
   { path: 'status/historikk', icon: 'calendar', tint: '#6366F1', label: 'Historikk', group: 'status', admin: true, keywords: ['FFmpeg-logg', 'Fullført', 'Delvis'] },
   { path: 'status/foresporsler', icon: 'inbox', tint: '#FB923C', label: 'Forespørsler', group: 'status', admin: true, keywords: ['Godkjenn', 'Avslå', 'Ventende'] },
@@ -145,6 +146,7 @@ export const SETTINGS_HREF = {
   account: '/settings/konto',
   serverGeneral: '/settings/server/generelt',
   dashboard: '/settings/status/dashbord',
+  stats: '/settings/status/statistikk',
   libraries: '/settings/server/biblioteker',
   providers: '/settings/server/metadata#kilder',
   downloaders: '/settings/server/nedlastere',
