@@ -16,7 +16,7 @@ name: Docker-images
 on:
   push:
     branches: [main]
-    paths: ['musikk/server/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'drive/lager/**', 'backup/**', 'install/oppdaterer/**', 'kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', '.github/workflows/docker.yml']
+    paths: ['musikk/server/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'drive/lager/**', 'backup/**', 'install/oppdaterer/**', 'kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', '.github/workflows/docker.yml']
   workflow_dispatch:
     inputs:
       hva:
@@ -54,7 +54,7 @@ jobs:
             echo "$e" | grep -qE '^(drive/lager/|\.github/workflows/docker\.yml)' && l+=('"drive-lager"')
             echo "$e" | grep -qE '^(backup/|\.github/workflows/docker\.yml)' && l+=('"backup"')
             echo "$e" | grep -qE '^(install/oppdaterer/|\.github/workflows/docker\.yml)' && l+=('"oppdaterer"')
-            echo "$e" | grep -qE '^(kontor/(Dockerfile|start\.sh|sky\.sh|tema/)|\.github/workflows/docker\.yml)' && l+=('"kontor"')
+            echo "$e" | grep -qE '^(kontor/(Dockerfile|start\.sh|sky\.sh|tema/|motor/)|\.github/workflows/docker\.yml)' && l+=('"kontor"')
             liste="[$(IFS=,; echo "${l[*]}")]"
           fi
           echo "liste=$liste" >> "$GITHUB_OUTPUT"; echo "Bygger: $liste"

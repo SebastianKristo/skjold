@@ -15,6 +15,9 @@
 #                    dokumenter samtidig (motorens hjemmemodus). false: ingen grense, men vinduene kommer.
 #   KONTOR_NETT      IPv4, IPv6 eller all (standard all). Sett IPv4 hvis motoren ikke starter («Failed to listen»).
 #   KONTOR_ADMIN_BRUKER / KONTOR_ADMIN_PASSORD  valgfri innlogging til motorens adminside (/browser/dist/admin/admin.html)
+#   KONTOR_SPRAK     språkene for stavekontroll, orddeling og synonymer (standard «nb_NO nn_NO en_US en_GB sv_SE
+#                    da_DK de_DE»). Færre språk gir litt raskere oppstart.
+#   KONTOR_FORHANDSSTART  hvor mange motorprosesser som står klare for nye dokumenter (motorens standard er 4)
 #   extra_params     flere innstillinger rett til motoren (--o:navn=verdi), som i motorens eget image.
 #   SKJOLD_CLOUD_KEY koblingsnøkkelen fra Skjold Cloud (samme som i de andre Skjold-containerne). Da kobler Kontor seg
 #                    selv til Skjold Cloud og får adressen https://kontor.<domene> gjennom en tunnel (sky.sh), og
@@ -76,8 +79,13 @@ if [ -n "$DRIVE_ADRESSE" ]; then
 fi
 
 set -- "$@" "--o:home_mode.enable=${KONTOR_HJEMMEMODUS:-true}" "--o:net.proto=${KONTOR_NETT:-all}"
-# Norsk ordbok og grensesnitt som standard (brukeren kan bytte i motoren).
-export dictionaries="${dictionaries:-nb_NO nn_NO en_GB en_US de_DE sv_SE da_DK}"
+# Stavekontroll, orddeling og synonymer: ordbøkene finnes i motoren (også norsk bokmål og nynorsk), men motoren laster
+# bare språkene i allowed_languages. Standarden der har ikke norsk, så uten dette ble ingen norske ord understreket.
+# (Miljøvariabelen dictionaries brukes ikke av motoren lenger.) KONTOR_SPRAK overstyrer listen.
+SPRAK=${KONTOR_SPRAK:-${dictionaries:-nb_NO nn_NO en_US en_GB sv_SE da_DK de_DE}}
+set -- "$@" "--o:allowed_languages=$(echo "$SPRAK" | $B tr ',-' ' _' | $B sed 's/  */ /g; s/^ //; s/ $//')"
+# Forhåndsstartede motorprosesser: et dokument åpnes raskere når en prosess står klar (standard 4 i motoren).
+[ -n "$KONTOR_FORHANDSSTART" ] && set -- "$@" "--o:num_prespawn_children=$KONTOR_FORHANDSSTART"
 [ -n "$KONTOR_ADMIN_BRUKER" ] && export username="$KONTOR_ADMIN_BRUKER"
 [ -n "$KONTOR_ADMIN_PASSORD" ] && export password="$KONTOR_ADMIN_PASSORD"
 

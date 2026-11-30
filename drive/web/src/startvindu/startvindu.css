@@ -127,6 +127,11 @@
 .sv-tabell td { padding: 7px 10px; border-bottom: 1px solid color-mix(in srgb, var(--sv-linje) 60%, transparent); vertical-align: middle; }
 .sv-tabell tbody tr { cursor: pointer; }
 .sv-tabell tbody tr:hover { background: var(--sv-hover); }
+/* Valgt rad: gull flate og en tynn gull kant til venstre. Åpne nede til høyre åpner den. */
+.sv-tabell tbody tr.valgt, .sv-tabell tbody tr.valgt:hover { background: color-mix(in srgb, var(--sv-gull) 16%, transparent); }
+.sv-tabell tbody tr.valgt td:first-child { box-shadow: inset 2px 0 0 var(--sv-gull); }
+.sv-tabell tbody tr.valgt .sv-handlinger { opacity: 1; }
+.sv-tabell tbody tr.valgt:focus-visible { outline: 0; }
 .sv-tidkol { width: 170px; color: var(--sv-dempet); font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; white-space: nowrap; }
 .sv-handlingkol { width: 112px; }
 .sv-navncelle { display: flex; align-items: center; gap: 10px; min-width: 0; }

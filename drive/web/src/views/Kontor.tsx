@@ -29,6 +29,8 @@ export function KontorView(props: { kilde: Kilde }) {
   const [feil, setFeil] = useState('');
   const [navn, setNavn] = useState('');
   const [status, setStatus] = useState<'laster' | 'klar' | 'endret' | 'lagrer' | 'lagret'>('laster');
+  // Når filen sist ble lagret i Drive (vises som «✓ Lagret 14:32» i tittellinja).
+  const [lagretTid, setLagretTid] = useState(0);
   const [info, setInfo] = useState<Info | null>(null);
   const [deler, setDeler] = useState(false);
   const [meny, setMeny] = useState<{ x: number; y: number; items: (MenuItem | 'skille')[] } | null>(null);
@@ -114,7 +116,7 @@ export function KontorView(props: { kilde: Kilde }) {
   const eier = kilde.slag === 'bruker' && !!info && !info.owner;
   const redigerer = data?.modus === 'rediger';
   const statusTekst = !data ? 'Åpner …' : data.modus !== 'rediger' ? MODUS[data.modus]
-    : status === 'laster' ? 'Åpner …' : status === 'endret' ? 'Endringer lagres …' : status === 'lagrer' ? 'Lagrer …' : 'Lagret i Drive';
+    : status === 'laster' ? 'Åpner …' : status === 'endret' ? 'Endret' : status === 'lagrer' ? 'Lagrer …' : 'Lagret i Drive';
   // Motorens API for verter (postMessage), bare til motorens egen opprinnelse.
   const til = (MessageId: string, Values: Record<string, unknown> = {}) => {
     if (data) ramme.current?.contentWindow?.postMessage(JSON.stringify({ MessageId, SendTime: Date.now(), Values }), data.motor);
@@ -167,6 +169,12 @@ export function KontorView(props: { kilde: Kilde }) {
     'skille',
     { label: 'Åpne mappa i Drive', icon: 'folder', hidden: kilde.slag !== 'bruker', onClick: () => void lukk() },
   ];
+  // «Redigerer ⌄» i tittellinja: bytt mellom redigering og lesing (samme som i ⋯).
+  const modusMeny = (): (MenuItem | 'skille')[] => [
+    { label: 'Redigering', icon: 'edit', hidden: lesemodus || data?.modus !== 'rediger', onClick: () => undefined },
+    { label: 'Redigering', icon: 'edit', hidden: !lesemodus, onClick: () => { setData(null); setLesemodus(false); } },
+    { label: 'Bare lesing', icon: 'info', hidden: lesemodus || data?.modus !== 'rediger' || kilde.slag === 'start', onClick: () => { setData(null); setLesemodus(true); } },
+  ];
   // Menyen åpnes under knappen, høyrejustert. Fokus flyttes til menyen, så et klikk tilbake i dokumentet lukker den.
   const visMeny = (x: number, y: number, items: (MenuItem | 'skille')[]) => {
     setMeny({ x: Math.max(8, x - 240), y: y + 6, items });
@@ -212,16 +220,22 @@ export function KontorView(props: { kilde: Kilde }) {
             else visMeny(x, y, merMeny());
           } else if (v.knapp === 'last-ned') lastNed();
           else if (v.knapp === 'mer') visMeny(x, y, merMeny());
+          else if (v.knapp === 'modus') {
+            const valg = modusMeny();
+            if (valg.some((i) => i !== 'skille' && !i.hidden)) visMeny(x, y, valg);
+          }
           break;
         }
         case 'Doc_ModifiedStatus':
           setStatus(v.Modified ? 'endret' : 'lagret');
+          if (!v.Modified) setLagretTid(Date.now());
           break;
         case 'Action_Save_Resp': {
           lagret.current?.();
           // «unmodified»: ingenting å lagre (DontSaveIfUnmodified), altså lagret.
           const ok = v.success !== false || v.result === 'unmodified';
           setStatus(ok ? 'lagret' : 'endret');
+          if (ok) setLagretTid(Date.now());
           if (!ok) toast('Kunne ikke lagre. Prøver igjen.', { error: true });
           break;
         }
@@ -249,11 +263,14 @@ export function KontorView(props: { kilde: Kilde }) {
     til('Skjold_Tilstand', {
       status: statusTekst,
       endret: status === 'endret' || status === 'lagrer',
+      // Tidspunktet for siste lagring (0: ikke lagret i denne økten ennå, da vises bare «Lagret»-teksten).
+      lagret: status === 'lagret' || status === 'klar' ? lagretTid || info?.mtime || 0 : 0,
+      modus: lesemodus ? 'se' : data?.modus,
       lastNed: kilde.slag === 'bruker',
       del: eier,
       mer: merMeny().some((i) => i !== 'skille' && !i.hidden),
     });
-  }, [fanerad, statusTekst, status, eier, info, sporer]);
+  }, [fanerad, statusTekst, status, eier, info, sporer, lagretTid, lesemodus, data?.modus]);
 
   if (!gjestKlar) {
     return (
