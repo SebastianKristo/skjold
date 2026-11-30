@@ -47,6 +47,9 @@ export function DashboardPage() {
           <Button icon="refresh" onClick={() => void o.reload()}>
             Oppdater
           </Button>
+          <ButtonLink to="/settings/status/statistikk" icon="chart">
+            Statistikk
+          </ButtonLink>
           <Button variant="primary" icon="scan" onClick={() => admin.scanAll().then(() => notify('Skanner alle biblioteker', 'success'), (e: unknown) => notify(errorMessage(e), 'error'))}>
             Skann biblioteker
           </Button>
@@ -320,12 +323,12 @@ export function ActivityPage() {
 
 /* ───────────────────────────── Historikk */
 export function HistoryPage() {
-  const [userId, setUserId] = useState('');
+  // «Vis avspillingshistorikk» from a card: ?item=<id>&title=<tittel>; Statistikk links with ?bruker=<id>
+  const [params, setParams] = useSearchParams();
+  const [userId, setUserId] = useState(() => params.get('bruker') ?? '');
   const [device, setDevice] = useState('');
   const [status, setStatus] = useState('');
   const [offset, setOffset] = useState(0);
-  // «Vis avspillingshistorikk» from a card: ?item=<id>&title=<tittel>
-  const [params, setParams] = useSearchParams();
   const itemId = params.get('item') ?? '';
   const itemTitle = params.get('title') ?? '';
   const LIMIT = 25;

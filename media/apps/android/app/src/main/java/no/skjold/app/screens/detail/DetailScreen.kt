@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Movie
@@ -186,6 +187,23 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    // «Se sammen»: vis i rommet du er vert for, foreslå i et «Alle stemmer»-rom, eller start et nytt.
+    val activeParty by graph.party.active.collectAsStateWithLifecycle()
+    val partyRoom = activeParty?.state?.collectAsStateWithLifecycle()?.value?.room
+    val partyLabel = stringResource(
+        when {
+            partyRoom?.isVote == true -> R.string.party_suggest_in_room
+            partyRoom?.isHost == true -> R.string.party_show_in_room
+            else -> R.string.party_start_with_this
+        },
+    )
+    val nowShowingTemplate = stringResource(R.string.party_now_showing, "%s")
+    val partyTexts = PartyTexts(
+        noEpisode = stringResource(R.string.party_no_episode),
+        suggested = stringResource(R.string.party_suggested),
+        nowShowing = { title -> nowShowingTemplate.replace("%s", title) },
+    )
+
     val texts = DetailTexts(
         refreshed = stringResource(R.string.metadata_refreshed),
         matched = stringResource(R.string.match_updated),
@@ -284,6 +302,11 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
                                     text = { Text(stringResource(if (detail.userData.played) R.string.mark_unwatched else R.string.mark_watched)) },
                                     leadingIcon = { Icon(Icons.Rounded.Check, null) },
                                     onClick = { menuOpen = false; vm.togglePlayed() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(partyLabel) },
+                                    leadingIcon = { Icon(Icons.Rounded.Groups, null) },
+                                    onClick = { menuOpen = false; vm.watchTogether(detail, partyTexts) { code -> navigator.partyRoom(code) } },
                                 )
                                 if (detail.type == ItemType.SHOW || detail.type == ItemType.SEASON) {
                                     DropdownMenuItem(

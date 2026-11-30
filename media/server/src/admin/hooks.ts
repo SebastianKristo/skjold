@@ -10,7 +10,7 @@
  */
 import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { db, get, run } from '../db.js';
+import { db, run } from '../db.js';
 import { getSettings } from '../settings.js';
 import { QUALITIES, qualityById } from '../playback/profiles.js';
 import { isRemoteRequest } from '../routes/auth.js';
@@ -19,6 +19,7 @@ import { validateSettingsPatch } from './validate.js';
 import { trackEnd, trackStart } from './metrics.js';
 import { endSession, getLive, reportProgress, startSession, touchSession, wasStopped } from './history.js';
 import { applyHomeRules } from './playRules.js';
+import { resolveItems } from './stats.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS token_seen (
   token_hash TEXT PRIMARY KEY, ip TEXT, user_agent TEXT, seen_at TEXT NOT NULL
@@ -65,23 +66,6 @@ function parse(payload: unknown): any {
   if (typeof payload !== 'string') return null;
   try {
     return JSON.parse(payload);
-  } catch {
-    return null;
-  }
-}
-
-async function titleFor(itemId: string): Promise<string | null> {
-  try {
-    if (engineActive()) {
-      const { jf } = await import('../engine/jellyfin/client.js');
-      const d = await jf<any>('GET', `/Items/${itemId}`);
-      return d.Type === 'Episode' ? `${d.SeriesName ?? ''} – S${d.ParentIndexNumber ?? 0}E${d.IndexNumber ?? 0} ${d.Name ?? ''}`.trim() : d.Name ?? null;
-    }
-    const it = get<{ title: string; type: string; show_id: string | null; season_number: number | null; episode_number: number | null }>('SELECT title, type, show_id, season_number, episode_number FROM items WHERE id = ?', itemId);
-    if (!it) return null;
-    if (it.type !== 'episode') return it.title;
-    const show = it.show_id ? get<{ title: string }>('SELECT title FROM items WHERE id = ?', it.show_id)?.title : '';
-    return `${show} – S${it.season_number}E${it.episode_number} ${it.title}`;
   } catch {
     return null;
   }
@@ -136,10 +120,18 @@ async function adminHooks(app: FastifyInstance) {
           ip: (req.headers['cf-connecting-ip'] as string | undefined) ?? req.ip, bitrate: null, reasons: info.transcodeReasons ?? [],
           logPath: null, mediaSourceId: sourceId ?? null,
         });
-        void titleFor(m[1]!).then((t) => {
-          const s = getLive(sid);
-          if (s) s.title = t;
-        });
+        // Tittel og film/episode-fakta til Historikk og Statistikk (feiler stille – fylles senere av backfillHistory)
+        void resolveItems([m[1]!]).then(
+          (found) => {
+            const s = getLive(sid);
+            const it = found.get(m[1]!);
+            if (s && it) {
+              s.title = it.title;
+              s.meta = { type: it.type, showId: it.showId, showTitle: it.showTitle, season: it.season, episode: it.episode };
+            }
+          },
+          () => undefined,
+        );
       }
       return payload;
     }
