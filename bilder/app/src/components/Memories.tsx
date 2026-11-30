@@ -3,34 +3,82 @@ import { Platform, Pressable, ScrollView, StyleSheet, View, type NativeScrollEve
 import { router } from 'expo-router';
 import { LinearGradientFallback } from './Gradient';
 import { api } from '../api';
+import { MONTHS } from '../format';
 import { useIsWide, useQuery } from '../hooks';
-import { colors } from '../theme';
+import { colors, fonts } from '../theme';
 import type { Memory } from '../types';
 import { Icon } from './Icon';
 import { AssetImage } from './Thumb';
 import { T } from './ui';
 
-// «Minner» øverst i tidslinjen: en vannrett rad med store kort («For 1 år siden» …) og piler på web og nettbrett.
+// Minnene øverst i tidslinjen: en vannrett rad med store kort («Høydepunkter fra oktober», «Den gylne timen»,
+// «2 år siden» …) som blas sidelengs. Tittelen står over bildet nederst, en liten linje i Plex Mono øverst.
 
-const CARD = { wide: { w: 176, h: 236 }, phone: { w: 132, h: 184 } };
+const CARD = { wide: { w: 196, h: 264 }, phone: { w: 168, h: 232 } };
 
 /** Høyden raden tar i tidslinjen (kortet pluss luft). */
-export const memoriesHeight = (wide: boolean) => (wide ? CARD.wide.h : CARD.phone.h) + 20;
+export const memoriesHeight = (wide: boolean) => (wide ? CARD.wide.h : CARD.phone.h) + 22;
 
 let cached: Memory[] = [];
 export const getMemory = (i: number) => cached[i];
 
-/** «For 1 år siden», «For 3 år siden» … Ellers tittelen fra serveren. */
+/** Minnene i samme rekkefølge som raden (høydepunktene først). Hentes én gang og deles. */
+export function useMemories() {
+  const q = useQuery(() => api.allMemories(), []);
+  if (q.data) cached = q.data;
+  return q;
+}
+
+/** «2 år siden», «Ett år siden». Ellers tittelen fra serveren. */
 export function memoryTitle(m: Memory) {
-  return m.yearsAgo && m.yearsAgo > 0 ? `For ${m.yearsAgo} år siden` : m.title;
+  if (m.yearsAgo && m.yearsAgo > 0) return m.yearsAgo === 1 ? 'Ett år siden' : `${m.yearsAgo} år siden`;
+  return m.title;
+}
+
+/** Den lille linja øverst på kortet: året, måneden eller «Gjennom årene». */
+export function memoryKicker(m: Memory) {
+  if (m.kind === 'month') {
+    const name = MONTHS.find((x) => m.title.toLowerCase().endsWith(x));
+    return [name, m.subtitle].filter(Boolean).join(' ') || 'Høydepunkter';
+  }
+  if (m.kind === 'golden') return m.subtitle ?? 'Gjennom årene';
+  if (m.yearsAgo) {
+    const y = m.assets[0]?.takenAt?.slice(0, 4);
+    return y ?? '';
+  }
+  return m.subtitle ?? '';
+}
+
+/** Et stort minnekort. Brukes i tidslinjen og på Minner-siden. */
+export function MemoryCard({ m, index, width, height, titleSize = 17 }: { m: Memory; index: number; width: number; height: number; titleSize?: number }) {
+  const cover = m.assets.find((a) => a.isFavorite) ?? m.assets[0];
+  return (
+    <Pressable
+      onPress={() => router.push(`/minne/${index}` as never)}
+      style={(st) => [s.card, { width, height }, st.pressed && { opacity: 0.82, transform: [{ scale: 0.98 }] }, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]}
+      accessibilityRole="button"
+      accessibilityLabel={`Minne: ${memoryTitle(m)}`}
+    >
+      <AssetImage id={cover.id} kind="preview" thumbhash={cover.thumbhash} />
+      <LinearGradientFallback style={[StyleSheet.absoluteFill, { top: '35%' }]} to="rgba(0,0,0,0.78)" />
+      <LinearGradientFallback style={[StyleSheet.absoluteFill, { bottom: '70%' }]} from="rgba(0,0,0,0.45)" to="rgba(0,0,0,0)" />
+      <View style={s.kicker}>
+        {m.kind === 'golden' ? <Icon name="sparkle" size={12} color={colors.gold} /> : null}
+        <T style={s.kickerText} numberOfLines={1}>{memoryKicker(m).toUpperCase()}</T>
+      </View>
+      <View style={s.label}>
+        <T size={titleSize} weight="bold" numberOfLines={3} style={{ letterSpacing: -0.3, lineHeight: titleSize * 1.18 }} color="#fff">{memoryTitle(m)}</T>
+        <T size={11} color="rgba(242,242,238,0.72)" mono>{m.assets.length} {m.assets.length === 1 ? 'bilde' : 'bilder'}</T>
+      </View>
+    </Pressable>
+  );
 }
 
 export function Memories() {
-  const q = useQuery(() => api.memories(), []);
+  const q = useMemories();
   const wide = useIsWide();
   const size = wide ? CARD.wide : CARD.phone;
   const list = q.data ?? [];
-  cached = list;
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const [x, setX] = useState(0);
   const [viewW, setViewW] = useState(0);
@@ -48,45 +96,31 @@ export function Memories() {
   const scrollBy = (dir: 1 | -1) => ref.current?.scrollTo({ x: Math.max(0, x + dir * step), animated: true });
   const showArrows = wide || Platform.OS === 'web';
   const canLeft = x > 4;
-  // Bredden på raden: kortene, mellomrommene og luft i begge ender.
-  const contentW = list.length * (size.w + 12) - 12 + 28;
+  const contentW = list.length * (size.w + 12) - 12 + 32;
   const canRight = viewW > 0 && contentW - viewW - x > 4;
 
   return (
-    <View style={{ height: h, paddingTop: 6 }}>
+    <View style={{ height: h, paddingTop: 4 }}>
       <ScrollView
         ref={ref}
         horizontal
         onLayout={(e) => setViewW(e.nativeEvent.layout.width)}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 14, gap: 12 }}
+        decelerationRate="fast"
+        snapToInterval={size.w + 12}
+        contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
         onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => setX(e.nativeEvent.contentOffset.x)}
         scrollEventThrottle={32}
       >
-        {list.map((m, i) => (
-          <Pressable
-            key={`${m.title}-${i}`}
-            onPress={() => router.push(`/minne/${i}` as never)}
-            style={(st) => [s.card, { width: size.w, height: size.h }, st.pressed && { opacity: 0.8 }, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]}
-            accessibilityRole="button"
-            accessibilityLabel={`Minne: ${memoryTitle(m)}`}
-          >
-            <AssetImage id={m.assets[0].id} kind="preview" thumbhash={m.assets[0].thumbhash} />
-            <LinearGradientFallback style={StyleSheet.absoluteFill} />
-            <View style={s.label}>
-              <T size={wide ? 15.5 : 14} weight="semibold" numberOfLines={2}>{memoryTitle(m)}</T>
-              <T size={11} color="rgba(242,242,238,0.75)" mono>{m.assets.length} bilder</T>
-            </View>
-          </Pressable>
-        ))}
+        {list.map((m, i) => <MemoryCard key={`${m.title}-${i}`} m={m} index={i} width={size.w} height={size.h} titleSize={wide ? 19 : 17} />)}
       </ScrollView>
       {showArrows && canLeft ? (
-        <Pressable onPress={() => scrollBy(-1)} style={[s.arrow, { left: 8, top: 6 + size.h / 2 - 20 }]} accessibilityRole="button" accessibilityLabel="Forrige minner">
+        <Pressable onPress={() => scrollBy(-1)} style={[s.arrow, { left: 8, top: 4 + size.h / 2 - 20 }]} accessibilityRole="button" accessibilityLabel="Forrige minner">
           <Icon name="chevronLeft" size={20} color={colors.text} />
         </Pressable>
       ) : null}
       {showArrows && canRight ? (
-        <Pressable onPress={() => scrollBy(1)} style={[s.arrow, { right: 8, top: 6 + size.h / 2 - 20 }]} accessibilityRole="button" accessibilityLabel="Flere minner">
+        <Pressable onPress={() => scrollBy(1)} style={[s.arrow, { right: 8, top: 4 + size.h / 2 - 20 }]} accessibilityRole="button" accessibilityLabel="Flere minner">
           <Icon name="chevronRight" size={20} color={colors.text} />
         </Pressable>
       ) : null}
@@ -95,8 +129,10 @@ export function Memories() {
 }
 
 const s = StyleSheet.create({
-  card: { borderRadius: 16, overflow: 'hidden', backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.line },
-  label: { position: 'absolute', left: 12, right: 12, bottom: 12, gap: 3 },
+  card: { borderRadius: 22, overflow: 'hidden', backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.line },
+  kicker: { position: 'absolute', top: 12, left: 14, right: 14, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  kickerText: { fontFamily: fonts.monoMedium, fontSize: 10, letterSpacing: 1.4, color: 'rgba(255,255,255,0.86)' },
+  label: { position: 'absolute', left: 14, right: 14, bottom: 14, gap: 4 },
   arrow: {
     position: 'absolute', width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(27,27,29,0.92)', borderWidth: 1, borderColor: colors.lineStrong,

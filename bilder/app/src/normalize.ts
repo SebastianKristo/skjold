@@ -132,6 +132,9 @@ export function album(r: Raw): Album {
     createdAt: str(pick(r, 'created_at')) ?? undefined,
     shared: Boolean(pick(r, 'shared')) || members.length > 0,
     ownerName: str(pick(r, 'owner_name')),
+    role: str(pick(r, 'role')),
+    updatedAt: str(pick(r, 'updated_at')),
+    endDate: str(pick(r, 'end_date')),
   };
 }
 
@@ -172,6 +175,9 @@ export function explore(r: Raw): Explore {
     places: list(pick(r, 'places')).map(place),
     things: list(pick(r, 'things')).map(thing),
     tags: list(pick(r, 'tags')).map(thing),
+    cameras: list(pick(r, 'cameras'))
+      .map((c: Raw) => ({ make: str(pick(c, 'make', 'camera_make')), model: String(pick(c, 'model', 'camera_model') ?? ''), count: num(pick(c, 'count')) ?? 0 }))
+      .filter((c) => c.model),
   };
 }
 
@@ -183,7 +189,7 @@ export function markers(r: Raw): Marker[] {
 
 export function memories(r: Raw): Memory[] {
   return list(r, 'memories')
-    .map((m: Raw) => ({ title: String(pick(m, 'title') ?? 'Minner'), yearsAgo: num(pick(m, 'years_ago')), subtitle: str(pick(m, 'subtitle')), assets: assets(pick(m, 'assets') ?? []) }))
+    .map((m: Raw) => ({ title: String(pick(m, 'title') ?? 'Minner'), yearsAgo: num(pick(m, 'years_ago')), subtitle: str(pick(m, 'subtitle')), kind: str(pick(m, 'kind')), assets: assets(pick(m, 'assets') ?? []) }))
     .filter((m) => m.assets.length > 0);
 }
 

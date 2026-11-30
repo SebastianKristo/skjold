@@ -1,56 +1,156 @@
-import { View, useWindowDimensions } from 'react-native';
+import { useEffect, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { api } from '../../../src/api';
-import { prompt } from '../../../src/components/Dialog';
-import { useSidebarLayout } from '../../../src/components/layout';
+import { createAlbum } from '../../../src/actions';
+import { ALBUM_FILTERS, ALBUM_SORTS, albumSubtitle, filterAlbums, type AlbumFilter, type AlbumSort } from '../../../src/albumList';
+import { Icon } from '../../../src/components/Icon';
+import { useBottomInset, useSidebarLayout } from '../../../src/components/layout';
 import { CoverTile } from '../../../src/components/Tiles';
-import { Button, Empty, ErrorView, Header, Loading, Page } from '../../../src/components/ui';
-import { plural } from '../../../src/format';
+import { AssetImage } from '../../../src/components/Thumb';
+import { Button, Empty, ErrorView, Header, IconButton, Loading, T } from '../../../src/components/ui';
 import { useQuery } from '../../../src/hooks';
-import { toast } from '../../../src/store';
+import { getJson, setJson } from '../../../src/storage';
+import { colors, fonts } from '../../../src/theme';
+import type { Album } from '../../../src/types';
 
-/** Album-fanen: albumene dine og de som er delt med deg. */
+const KEY = 'bilder.album-visning';
+
+/**
+ * Album-fanen: søkefelt, «Alle / Delt med meg / Mine album», sortering («Sist brukte» …) og en bryter mellom liste
+ * (stort omslag, navn, «233 elementer · Eier») og rutenett.
+ */
 export default function Albums() {
   const q = useQuery(() => api.albums(), []);
   const { width } = useWindowDimensions();
   const sidebar = useSidebarLayout();
-  const avail = Math.min((sidebar ? width - 262 : width) - 32, 1100);
-  const cols = Math.max(2, Math.floor(avail / 190));
-  const tileW = (avail - (cols - 1) * 14) / cols;
+  const bottom = useBottomInset();
+  const [text, setText] = useState('');
+  const [filter, setFilter] = useState<AlbumFilter>('all');
+  const [sort, setSort] = useState<AlbumSort>('recent');
+  const [grid, setGrid] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
 
-  const create = async () => {
-    const name = await prompt('Nytt album', { placeholder: 'Navn på albumet', ok: 'Lag album' });
-    if (!name) return;
-    try {
-      const a = await api.createAlbum(name);
-      router.push(`/album/${encodeURIComponent(a.id)}` as never);
-    } catch (e) { toast((e as Error).message); }
-  };
+  // Husk visningen (liste eller rutenett) og sorteringen.
+  useEffect(() => {
+    getJson<{ grid?: boolean; sort?: AlbumSort }>(KEY, {}).then((v) => { if (v.grid !== undefined) setGrid(v.grid); if (v.sort) setSort(v.sort); }).catch(() => undefined);
+  }, []);
+  const save = (patch: { grid?: boolean; sort?: AlbumSort }) => void setJson(KEY, { grid, sort, ...patch } as never);
+
+  const avail = Math.min((sidebar ? width - 318 : width) - 32, 1100);
+  const cols = grid ? Math.max(2, Math.floor(avail / 180)) : Math.max(1, Math.floor(avail / 440));
+  const tileW = (avail - (cols - 1) * 14) / cols;
+  const list = filterAlbums(q.data ?? [], { q: text, filter, sort });
+  const sortLabel = ALBUM_SORTS.find((x) => x.value === sort)!.label;
+
+  const head = (
+    <View style={{ gap: 12, paddingBottom: 12, zIndex: 5 }}>
+      <View style={s.search}>
+        <Icon name="search" size={18} color={colors.dim} />
+        <TextInput value={text} onChangeText={setText} placeholder="Søk i albumene" placeholderTextColor={colors.faint} keyboardAppearance="dark" style={s.input} accessibilityLabel="Søk i albumene" />
+        {text ? <Pressable onPress={() => setText('')} hitSlop={8} accessibilityLabel="Tøm"><Icon name="close" size={16} color={colors.dim} /></Pressable> : null}
+      </View>
+      <View style={s.segment} accessibilityRole="tablist">
+        {ALBUM_FILTERS.map((f) => {
+          const on = f.value === filter;
+          return (
+            <Pressable key={f.value} onPress={() => setFilter(f.value)} style={[s.segItem, on && s.segOn]} accessibilityRole="tab" accessibilityState={{ selected: on }}>
+              <T size={13.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.bgDeep : colors.text}>{f.label}</T>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={s.tools}>
+        <View>
+          <Pressable onPress={() => setSortOpen(!sortOpen)} style={s.sortBtn} accessibilityRole="button" accessibilityLabel={`Sortering: ${sortLabel}`}>
+            <Icon name="sort" size={16} color={colors.dim} />
+            <T size={13.5} weight="medium" color={colors.dim}>{sortLabel}</T>
+            <Icon name="chevronDown" size={14} color={colors.dim} />
+          </Pressable>
+          {sortOpen ? (
+            <View style={s.menu}>
+              {ALBUM_SORTS.map((o) => (
+                <Pressable key={o.value} onPress={() => { setSort(o.value); save({ sort: o.value }); setSortOpen(false); }} style={(st) => [s.menuItem, (st.pressed || (st as { hovered?: boolean }).hovered) && { backgroundColor: colors.card3 }]} accessibilityRole="menuitem">
+                  <T size={14} style={{ flex: 1 }}>{o.label}</T>
+                  {o.value === sort ? <Icon name="check" size={16} color={colors.accent} /> : null}
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </View>
+        <View style={{ flex: 1 }} />
+        <IconButton icon={grid ? 'list' : 'grid'} label={grid ? 'Vis som liste' : 'Vis som rutenett'} size={20} onPress={() => { setGrid(!grid); save({ grid: !grid }); }} />
+      </View>
+    </View>
+  );
+
+  const rows: Album[][] = [];
+  for (let i = 0; i < list.length; i += cols) rows.push(list.slice(i, i + cols));
 
   return (
     <View style={{ flex: 1 }}>
-      <Header title="Album" right={<Button title="Nytt album" icon="plus" small onPress={create} />} />
+      <Header title="Album" right={<IconButton icon="plus" label="Nytt album" onPress={() => void createAlbum()} />} />
       {q.loading && !q.data ? <Loading /> : q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : !q.data?.length ? (
         <Empty icon="album" title="Ingen album ennå" text="Samle bilder fra en tur, en fest eller et prosjekt i et album, og del det med andre.">
-          <Button title="Lag det første albumet" icon="plus" onPress={create} style={{ marginTop: 8 }} />
+          <Button title="Lag det første albumet" icon="plus" onPress={() => void createAlbum()} style={{ marginTop: 8 }} />
         </Empty>
       ) : (
-        <Page maxWidth={1132}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingTop: 4 }}>
-            {q.data.map((a) => (
-              <CoverTile
-                key={a.id}
-                cover={a.coverAssetId}
-                title={a.name}
-                subtitle={`${plural(a.count, 'bilde', 'bilder')}${a.shared ? '  ·  delt' : ''}`}
-                width={tileW}
-                icon="album"
-                onPress={() => router.push(`/album/${encodeURIComponent(a.id)}` as never)}
-              />
-            ))}
-          </View>
-        </Page>
+        <FlatList
+          data={rows}
+          key={`${grid}-${cols}`}
+          keyExtractor={(r) => r.map((a) => a.id).join()}
+          ListHeaderComponent={head}
+          ListHeaderComponentStyle={{ zIndex: 5 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: bottom + 24, maxWidth: 1132, width: '100%' }}
+          ListEmptyComponent={<T size={14} color={colors.dim} style={{ paddingVertical: 30, textAlign: 'center' }}>{filter === 'shared' && !text ? 'Ingen har delt album med deg ennå.' : 'Ingen album passer.'}</T>}
+          renderItem={({ item }) => (
+            <View style={{ flexDirection: 'row', gap: 14, marginBottom: grid ? 16 : 4 }}>
+              {item.map((a) => grid ? (
+                <View key={a.id} style={{ width: tileW, gap: 6 }}>
+                  <CoverTile cover={a.coverAssetId} title="" width={tileW} icon="album" onPress={() => router.push(`/album/${encodeURIComponent(a.id)}` as never)} />
+                  <T size={14} weight="semibold" numberOfLines={1}>{a.name}</T>
+                  <T size={11.5} color={colors.dim} numberOfLines={1}>{albumSubtitle(a)}</T>
+                </View>
+              ) : (
+                <AlbumRow key={a.id} album={a} width={tileW} />
+              ))}
+            </View>
+          )}
+        />
       )}
     </View>
   );
 }
+
+function AlbumRow({ album: a, width }: { album: Album; width: number }) {
+  return (
+    <Pressable onPress={() => router.push(`/album/${encodeURIComponent(a.id)}` as never)} style={(st) => [s.row, { width }, st.pressed && { opacity: 0.7 }, (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card }]} accessibilityRole="button" accessibilityLabel={`${a.name}, ${albumSubtitle(a)}`}>
+      <View style={s.cover}>
+        {a.coverAssetId ? <AssetImage id={a.coverAssetId} /> : <View style={s.noCover}><Icon name="album" size={26} color={colors.faint} /></View>}
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+        <T size={16} weight="semibold" numberOfLines={1}>{a.name}</T>
+        <T size={12.5} color={colors.dim} numberOfLines={1}>{albumSubtitle(a)}</T>
+      </View>
+      {a.shared ? <Icon name="people" size={17} color={colors.faint} /> : null}
+    </Pressable>
+  );
+}
+
+const s = StyleSheet.create({
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingHorizontal: 14, borderRadius: 23, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.line },
+  input: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as never,
+  segment: { flexDirection: 'row', alignSelf: 'flex-start', padding: 3, gap: 2, borderRadius: 20, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.line },
+  segItem: { height: 32, paddingHorizontal: 14, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: colors.accent },
+  tools: { flexDirection: 'row', alignItems: 'center', marginTop: -2 },
+  sortBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34 },
+  menu: {
+    position: 'absolute', top: 38, left: 0, width: 210, padding: 6, borderRadius: 14, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.lineStrong, zIndex: 30,
+    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 8,
+  },
+  menuItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6, paddingRight: 6, borderRadius: 14 },
+  cover: { width: 76, height: 76, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.card2 },
+  noCover: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+});

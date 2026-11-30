@@ -7,6 +7,9 @@ import { useApiVersion, useIsWide } from '../hooks';
 import { colors, fonts } from '../theme';
 import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
+import { useSelection } from '../store';
+import { focusSearchField } from '../search';
+import { Glass } from './Glass';
 import { SearchOverlay } from './SearchPanel';
 import { MeAvatar } from './SkjoldRing';
 import { TopBar } from './TopBar';
@@ -17,24 +20,29 @@ import { T } from './ui';
 
 type Nav = { href: string; label: string; icon: IconName; match: (p: string) => boolean };
 
+const LIB_PATHS = ['/bibliotek', '/favoritter', '/arkiv', '/papirkurv', '/delt', '/videoer', '/personer', '/backup', '/innstillinger', '/admin', '/kart', '/mapper', '/minner'];
+
 export const TABS: Nav[] = [
   { href: '/', label: 'Bilder', icon: 'photos', match: (p) => p === '/' || p.startsWith('/minne') },
-  { href: '/utforsk', label: 'Utforsk', icon: 'compass', match: (p) => ['/utforsk', '/sted', '/ting', '/sok'].some((x) => p.startsWith(x)) },
-  { href: '/kart', label: 'Kart', icon: 'map', match: (p) => p.startsWith('/kart') },
+  { href: '/utforsk', label: 'Søk', icon: 'search', match: (p) => ['/utforsk', '/sted', '/ting', '/sok', '/nylig'].some((x) => p.startsWith(x)) },
   { href: '/album', label: 'Album', icon: 'album', match: (p) => p.startsWith('/album') },
-  { href: '/bibliotek', label: 'Bibliotek', icon: 'library', match: (p) => ['/bibliotek', '/favoritter', '/arkiv', '/papirkurv', '/delt', '/videoer', '/personer', '/backup', '/innstillinger', '/admin'].some((x) => p.startsWith(x)) },
+  { href: '/bibliotek', label: 'Bibliotek', icon: 'library', match: (p) => LIB_PATHS.some((x) => p.startsWith(x)) },
 ];
 
 const LIBRARY: Nav[] = [
   { href: '/favoritter', label: 'Favoritter', icon: 'heart', match: (p) => p.startsWith('/favoritter') },
   { href: '/personer', label: 'Personer', icon: 'people', match: (p) => p.startsWith('/personer') },
+  { href: '/kart', label: 'Steder', icon: 'map', match: (p) => p.startsWith('/kart') },
+  { href: '/minner', label: 'Minner', icon: 'sparkle', match: (p) => p.startsWith('/minne') },
   { href: '/videoer', label: 'Videoer', icon: 'video', match: (p) => p.startsWith('/videoer') },
+  { href: '/mapper', label: 'Mapper', icon: 'folder', match: (p) => p.startsWith('/mapper') },
   { href: '/delt', label: 'Delte lenker', icon: 'link', match: (p) => p.startsWith('/delt') },
-  { href: '/arkiv', label: 'Arkiv', icon: 'archive', match: (p) => p.startsWith('/arkiv') },
+  { href: '/arkiv', label: 'Arkivert', icon: 'archive', match: (p) => p.startsWith('/arkiv') },
   { href: '/papirkurv', label: 'Papirkurv', icon: 'trash', match: (p) => p.startsWith('/papirkurv') },
 ];
 
-const TAB_H = 64;
+/** Høyden på fanekapselen, og luften under den. */
+const BAR_H = 62;
 
 export function Shell({ children }: { children: ReactNode }) {
   const wide = useIsWide();
@@ -42,26 +50,40 @@ export function Shell({ children }: { children: ReactNode }) {
   return <PhoneShell>{children}</PhoneShell>;
 }
 
+/**
+ * Telefon: en flytende glasskapsel nederst med Bilder, Album og Bibliotek, og en egen rund søkeknapp ved siden av
+ * (som Bilder-appen i iOS 26). Kapselen skjules mens du velger bilder.
+ */
 function PhoneShell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const path = usePathname();
-  const bottom = Math.max(insets.bottom, 10);
+  const sel = useSelection();
+  const bottom = Math.max(insets.bottom - 6, 12);
+  const [main, search] = [TABS.filter((t) => t.href !== '/utforsk'), TABS.find((t) => t.href === '/utforsk')!];
+  const searchOn = search.match(path);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <BottomInset.Provider value={TAB_H + bottom + 8}>{children}</BottomInset.Provider>
-      <View style={[s.tabbar, { paddingBottom: bottom, height: TAB_H + bottom }]} accessibilityRole="tablist">
-        {TABS.map((t) => {
-          const on = t.match(path);
-          return (
-            <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={s.tab} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
-              <View style={[s.tabPill, on && s.tabPillOn]}>
-                <Icon name={t.icon} size={22} color={on ? colors.accent : colors.dim} strokeWidth={on ? 2.1 : 1.8} />
-              </View>
-              <T size={10.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.text : colors.dim}>{t.label}</T>
+      <BottomInset.Provider value={BAR_H + bottom + 14}>{children}</BottomInset.Provider>
+      {sel.active ? null : (
+        <View style={[s.dock, { bottom }]} pointerEvents="box-none" accessibilityRole="tablist">
+          <Glass style={s.capsule} interactive>
+            {main.map((t) => {
+              const on = t.match(path);
+              return (
+                <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={[s.tab, on && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
+                  <Icon name={t.icon} size={22} color={on ? colors.accent : colors.text} strokeWidth={on ? 2.1 : 1.8} />
+                  <T size={10.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.accent : colors.text}>{t.label}</T>
+                </Pressable>
+              );
+            })}
+          </Glass>
+          <Glass style={s.searchBtn} interactive>
+            <Pressable onPress={() => (searchOn ? focusSearchField() : router.navigate(search.href as never))} style={[s.searchInner, searchOn && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: searchOn }} accessibilityLabel="Søk">
+              <Icon name="search" size={24} color={searchOn ? colors.accent : colors.text} strokeWidth={searchOn ? 2.2 : 1.9} />
             </Pressable>
-          );
-        })}
-      </View>
+          </Glass>
+        </View>
+      )}
       <SearchOverlay />
     </View>
   );
@@ -128,13 +150,12 @@ function WideShell({ children }: { children: ReactNode }) {
 }
 
 const s = StyleSheet.create({
-  tabbar: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', paddingTop: 6,
-    backgroundColor: 'rgba(20,20,21,0.97)', borderTopWidth: 1, borderTopColor: colors.line,
-  },
-  tab: { flex: 1, alignItems: 'center', gap: 3 },
-  tabPill: { width: 54, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  tabPillOn: { backgroundColor: colors.accentSoft },
+  dock: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  capsule: { flexDirection: 'row', alignItems: 'center', height: BAR_H, padding: 5, gap: 2 },
+  tab: { width: 86, height: BAR_H - 10, borderRadius: (BAR_H - 10) / 2, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  tabOn: { backgroundColor: 'rgba(255,255,255,0.10)' },
+  searchBtn: { width: BAR_H, height: BAR_H },
+  searchInner: { flex: 1, margin: 5, borderRadius: BAR_H / 2, alignItems: 'center', justifyContent: 'center' },
   sidebar: { width: 300, paddingHorizontal: 12, paddingBottom: 12 },
   brand: { height: 88, justifyContent: 'center', paddingHorizontal: 12 },
   side: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 42, paddingHorizontal: 12, borderRadius: 10, marginBottom: 2 },
