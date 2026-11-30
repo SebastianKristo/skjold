@@ -11,7 +11,7 @@ import type { FastifyInstance } from 'fastify';
 
 process.env.SKJOLD_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'skjold-livetv-'));
 
-const { parseM3u, buildM3u, parseExtinf, absolutizePlaylist } = await import('../src/livetv/m3u.js');
+const { parseM3u, buildM3u, parseExtinf, absolutizePlaylist, singleVariantPlaylist } = await import('../src/livetv/m3u.js');
 const { buildXmltv, parseXmltv, xmltvTime, parseXmltvTime, xmlEscape } = await import('../src/livetv/xmltv.js');
 const { parseNrkEpg, parseSvtTabla, parseTime, parseDuration, dedupe, placeholders, kindsFor, PLACEHOLDER_DESC } = await import('../src/livetv/epg.js');
 const { PRESETS, PRESET_GROUPS, NOT_AVAILABLE } = await import('../src/livetv/presets.js');
@@ -576,4 +576,38 @@ describe('API and Jellyfin', () => {
     assert.ok(!providers.some((p) => p.Path === `${base}/epg.xml`));
     assert.ok(hosts.some((h) => h.Id === 'annen'));
   });
+});
+
+test('singleVariantPlaylist: one H.264 variant up to 6 Mbit/s and one (Nordic) audio track', () => {
+  const master = [
+    '#EXTM3U',
+    '#EXT-X-VERSION:6',
+    '#EXT-X-INDEPENDENT-SEGMENTS',
+    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="a-en.m3u8"',
+    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Norsk",LANGUAGE="nor",DEFAULT=NO,AUTOSELECT=NO,URI="a-no.m3u8"',
+    '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="Norsk",LANGUAGE="nor",URI="s.m3u8"',
+    '#EXT-X-STREAM-INF:BANDWIDTH=64000,CODECS="mp4a.40.2",AUDIO="aud"',
+    'audio-only.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2",AUDIO="aud",SUBTITLES="sub"',
+    'v360.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=5500000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2",AUDIO="aud",SUBTITLES="sub"',
+    'v1080.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=12000000,RESOLUTION=3840x2160,CODECS="hvc1.2.4.L150,mp4a.40.2",AUDIO="aud"',
+    'v2160-hevc.m3u8',
+    '#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=200000,URI="iframe.m3u8"',
+  ].join('\n');
+  const out = singleVariantPlaylist(master);
+  const lines = out.split('\n').filter(Boolean);
+  assert.deepEqual(lines.filter((l) => !l.startsWith('#')), ['v1080.m3u8']);
+  const media = lines.filter((l) => l.startsWith('#EXT-X-MEDIA'));
+  assert.equal(media.length, 1);
+  assert.match(media[0]!, /LANGUAGE="nor"/);
+  assert.match(media[0]!, /DEFAULT=YES/);
+  assert.ok(!out.includes('I-FRAME'));
+  // A media playlist (no variants) is left alone
+  const media1 = '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nseg1.ts\n';
+  assert.equal(singleVariantPlaylist(media1), media1);
+  // Muxed audio (no AUDIO group): just the variant
+  const muxed = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720\nhd.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360\nsd.m3u8\n';
+  assert.deepEqual(singleVariantPlaylist(muxed).split('\n').filter((l) => l && !l.startsWith('#')), ['hd.m3u8']);
 });

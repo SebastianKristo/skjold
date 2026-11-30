@@ -1,12 +1,13 @@
 /* Mini player: the same <video> as the full player, docked at the bottom of the app while you browse.
+   Lav linje (eierens ønske 30.11.2026): 84 px høy, lite bilde – som en musikkspiller.
    Thin gold progress line on top, live 16:9 picture + title left, transport centred, more / settings / volume right. */
 
 body.has-miniplayer {
-  --mini-h: 136px;
+  --mini-h: 84px;
 }
 @media (max-width: 860px) {
   body.has-miniplayer {
-    --mini-h: 88px;
+    --mini-h: 68px;
   }
 }
 /* Pages and the sidebar end above the bar so nothing hides behind it. */
@@ -46,11 +47,11 @@ body.has-miniplayer .toasts {
 /* The live picture */
 .player--mini .player__video {
   inset: auto;
-  top: 12px;
+  top: 10px;
   left: max(16px, env(safe-area-inset-left));
-  width: 200px;
-  height: 112px;
-  border-radius: 8px;
+  width: 114px;
+  height: 64px;
+  border-radius: 7px;
   object-fit: cover;
   pointer-events: none;
   z-index: 1;
@@ -61,10 +62,10 @@ body.has-miniplayer .toasts {
   z-index: 2;
   height: var(--mini-h);
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: 114px minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: var(--s4);
-  padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
+  padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
 }
 .mini__progress {
   position: absolute;
@@ -81,9 +82,9 @@ body.has-miniplayer .toasts {
   transition: width 0.25s linear;
 }
 .mini__thumb {
-  width: 200px;
-  height: 112px;
-  border-radius: 8px;
+  width: 114px;
+  height: 64px;
+  border-radius: 7px;
   background: transparent;
 }
 .mini__thumb:hover {
@@ -99,9 +100,9 @@ body.has-miniplayer .toasts {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: 1px;
   text-align: left;
-  line-height: 1.3;
+  line-height: 1.25;
   color: #fff;
 }
 .mini__title {
@@ -128,6 +129,10 @@ body.has-miniplayer .toasts {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+.mini .pbtn--play {
+  width: 46px;
+  height: 46px;
 }
 .mini__extra {
   display: flex;
@@ -175,27 +180,27 @@ body.has-miniplayer .toasts {
 }
 @media (max-width: 860px) {
   .player--mini .player__video {
-    top: 10px;
-    width: 120px;
-    height: 68px;
+    top: 8px;
+    width: 92px;
+    height: 52px;
     border-radius: 6px;
   }
   .mini {
-    grid-template-columns: 120px minmax(0, 1fr) auto;
+    grid-template-columns: 92px minmax(0, 1fr) auto;
     gap: var(--s3);
-    padding-top: 10px;
-    padding-bottom: 10px;
+    padding-top: 8px;
+    padding-bottom: 8px;
   }
   .mini__thumb {
-    width: 120px;
-    height: 68px;
+    width: 92px;
+    height: 52px;
   }
   .mini__extra {
     display: none;
   }
   .mini .pbtn--play {
-    width: 42px;
-    height: 42px;
+    width: 38px;
+    height: 38px;
     margin: 0 2px;
   }
 }
