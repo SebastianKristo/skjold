@@ -294,4 +294,13 @@ CREATE TABLE immich_users (
 );
 `,
   },
+  {
+    // Levende bilder: videoen hentet ut av Google/Samsung-bilder (jobben «live»), og en indeks så det går raskt å
+    // skjule videodelen i tidslinjen (NOT EXISTS … live_photo_video_id = a.id).
+    version: 5,
+    sql: `
+ALTER TABLE asset_job_status ADD COLUMN live_at timestamptz;
+CREATE INDEX assets_live_video_idx ON assets (live_photo_video_id) WHERE live_photo_video_id IS NOT NULL;
+`,
+  },
 ];

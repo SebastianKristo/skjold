@@ -283,6 +283,20 @@ describe('Immich-import for alle brukerne (fra databasen)', () => {
     expect((await t.ctx.sql.query('SELECT count(*)::int AS n FROM people'))[0].n).toBe(2);
   });
 
+  it('levende bilde importert før uten videodelen: en ny import kobler den (encoded-video/…-MP.mp4)', async () => {
+    const [img] = await t.ctx.sql.query<{ id: string; v: string }>(`SELECT id, live_photo_video_id AS v FROM assets WHERE immich_id = $1`, [id(104)]);
+    await t.ctx.sql.query('UPDATE assets SET live_photo_video_id = NULL WHERE id = $1', [img.id]);
+    expect((await t.api('GET', `/api/assets/${img.id}`, undefined, kariToken())).json.live).toBe(false);
+    await t.api('POST', '/api/admin/immich/import', { all: true });
+    await t.immich.wait();
+    expect(t.immich.progress.errors).toEqual([]);
+    const a = (await t.api('GET', `/api/assets/${img.id}`, undefined, kariToken())).json;
+    expect(a).toMatchObject({ live: true, live_photo_video_id: img.v });
+    // Fortsatt ingen egen video i tidslinjen for videodelen.
+    const kb = (await t.api('GET', '/api/timeline/bucket?bucket=2023-08', undefined, kariToken())).json;
+    expect(kb.map((x: any) => x.id)).not.toContain(img.v);
+  });
+
   it('«hopp over» tar ikke med brukeren', async () => {
     await t.api('PUT', '/api/admin/immich/users', { links: [{ immich_id: PER, skip: true }] });
     await t.api('POST', '/api/admin/immich/import', { all: true });

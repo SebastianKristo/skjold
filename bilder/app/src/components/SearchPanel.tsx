@@ -140,6 +140,7 @@ function SearchPanel({ initial }: { initial: SearchFilters }) {
               <Chip label="Alle" active={!f.type} onPress={() => set({ type: '' })} />
               <Chip label="Bilder" active={f.type === 'image'} onPress={() => set({ type: 'image' })} />
               <Chip label="Videoer" active={f.type === 'video'} onPress={() => set({ type: 'video' })} />
+              <Chip label="Levende bilder" active={f.type === 'live'} onPress={() => set({ type: 'live' })} />
             </View>
           </View>
 

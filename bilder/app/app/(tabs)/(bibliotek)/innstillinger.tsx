@@ -3,7 +3,8 @@ import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { api } from '../../../src/api';
 import { confirm } from '../../../src/components/Dialog';
-import { Card, Header, Kicker, Page, Row, T } from '../../../src/components/ui';
+import { Card, Header, Kicker, Page, Row, T, Toggle } from '../../../src/components/ui';
+import { setLiveAuto, useLiveAuto } from '../../../src/live';
 import { MAX_LEVEL, setGridLevel, useGridLevel } from '../../../src/grid';
 import { useApiVersion, useQuery } from '../../../src/hooks';
 import { colors } from '../../../src/theme';
@@ -12,10 +13,11 @@ import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { linkSkjoldAccount } from '../../../src/skjoldLogin';
 import { toast } from '../../../src/store';
 
-/** Innstillinger: kontoen, serveren, rutenettet, backup og om appen. */
+/** Innstillinger: kontoen, serveren, rutenettet, levende bilder, backup og om appen. */
 export default function Settings() {
   useApiVersion();
   const level = useGridLevel();
+  const liveAuto = useLiveAuto();
   const health = useQuery(() => api.health(api.serverUrl), []);
   const skjoldCfg = useQuery(() => api.skjoldConfig(api.serverUrl), []);
   const u = api.user;
@@ -58,6 +60,15 @@ export default function Settings() {
               <Button key={i} title={['Størst', 'Store', 'Middels', 'Små', 'Mindre', 'Minst'][i]} small variant={i === level ? 'primary' : 'secondary'} onPress={() => setGridLevel(i)} />
             ))}
           </View>
+        </Card>
+
+        <Kicker style={{ marginTop: 24, marginBottom: 10, marginLeft: 4 }}>Levende bilder</Kicker>
+        <Card style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <T size={15} weight="medium">Spill av levende bilder automatisk</T>
+            <T size={12.5} color={colors.dim}>Bevegelsen spilles kort når du åpner bildet. Trykk og hold på bildet for å se den uansett. Samme som LIVE-knappen i visningen.</T>
+          </View>
+          <Toggle label="Spill av levende bilder automatisk" value={liveAuto} onChange={setLiveAuto} />
         </Card>
 
         <Kicker style={{ marginTop: 24, marginBottom: 10, marginLeft: 4 }}>Mer</Kicker>

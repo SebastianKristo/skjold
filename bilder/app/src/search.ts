@@ -25,7 +25,7 @@ export function filtersFromParams(p: Params): SearchFilters {
     place: one(p.place),
     from: one(p.from),
     to: one(p.to),
-    type: type === 'image' || type === 'video' ? (type as AssetType) : '',
+    type: type === 'image' || type === 'video' ? (type as AssetType) : type === 'live' ? 'live' : '',
     tag: one(p.tag),
     camera: one(p.kamera),
     favorite: one(p.fav) === '1',
