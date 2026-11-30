@@ -2,19 +2,46 @@
 # Kjøres av busybox sh (motorens image har ikke noe skall).
 #
 #   KONTOR_ADRESSE   adressen nettleserne bruker, f.eks. https://kontor.eksempel.no (tom: den som brukes i forespørselen)
-#   DRIVE_INTERN     adressen motoren når Skjold Drive på (WOPI), f.eks. http://skjold-drive:8484. Bare den får åpne filer.
-#                    Flere adresser skilles med komma. Er KONTOR_ADRESSE https://kontor.<resten>, godtas også
-#                    https://drive.<resten> (standardadressen, som for Skriv og Notat).
+#   DRIVE_INTERN     adressen motoren når Skjold Drive på (WOPI), standard http://skjold-drive:8484. Flere skilles med
+#                    komma. Motoren godtar filer fra disse, fra DRIVE_ADRESSE, fra https://drive.<resten> når
+#                    KONTOR_ADRESSE er https://kontor.<resten> (standardadressen, som for Skriv og Notat), og fra
+#                    Drive-serverne på samme konto i Skjold Cloud. Da virker det også når Drive sender sin egen
+#                    adresse (den nettleseren bruker) som WOPISrc.
 #   DRIVE_ADRESSE    adressen til Drive i nettleseren, f.eks. https://drive.eksempel.no. Bare den får vise redigeringen
-#                    i en ramme (iframe). Flere skilles med mellomrom. Tom: https://drive.<resten> når KONTOR_ADRESSE
-#                    er https://kontor.<resten>.
+#                    i en ramme (iframe). Flere skilles med mellomrom eller komma. Tom: https://drive.<resten> når
+#                    KONTOR_ADRESSE er https://kontor.<resten>. Drive-adressene på samme konto i Skjold Cloud (Skjold-
+#                    adressen og de interne) kommer alltid i tillegg.
 #   KONTOR_HJEMMEMODUS  true (standard): ingen velkomst- og tilbakemeldingsvinduer, men høyst 20 tilkoblinger og 10 åpne
 #                    dokumenter samtidig (motorens hjemmemodus). false: ingen grense, men vinduene kommer.
 #   KONTOR_NETT      IPv4, IPv6 eller all (standard all). Sett IPv4 hvis motoren ikke starter («Failed to listen»).
 #   KONTOR_ADMIN_BRUKER / KONTOR_ADMIN_PASSORD  valgfri innlogging til motorens adminside (/browser/dist/admin/admin.html)
 #   extra_params     flere innstillinger rett til motoren (--o:navn=verdi), som i motorens eget image.
+#   SKJOLD_CLOUD_KEY koblingsnøkkelen fra Skjold Cloud (samme som i de andre Skjold-containerne). Da kobler Kontor seg
+#                    selv til Skjold Cloud og får adressen https://kontor.<domene> gjennom en tunnel (sky.sh), og
+#                    KONTOR_ADRESSE blir den når den er tom. Uten nøkkel: som før.
+#   KONTOR_DATA      mappa for koblingen til Skjold Cloud (standard /data). Legg et volum her, så beholder Kontor
+#                    adressen når containeren lages på nytt.
+#   KONTOR_SKY_VENT  hvor mange sekunder motoren venter på Skjold Cloud ved første kobling (standard 45)
 B=/skjold/busybox
 set -e
+
+# Imaget starter som root bare for å gi datamappa til motorens bruker (cool). Resten kjører som cool, som før.
+if [ "$($B id -u)" = 0 ]; then
+  D=${KONTOR_DATA:-/data}
+  $B mkdir -p "$D" 2>/dev/null && $B chown cool:cool "$D" 2>/dev/null || true
+  export HOME=/opt/cool
+  exec $B setuidgid cool $B sh "$0" "$@"
+fi
+
+# Skjold Cloud: adressen kontor.<domene> uten oppsett i Cloudflare. Venter på koblingen (høyst KONTOR_SKY_VENT s),
+# så motoren starter med riktig adresse. Kommer adressen senere, starter sky.sh containeren på nytt.
+if [ -n "$SKJOLD_CLOUD_KEY" ]; then
+  sky=$($B sh /skjold/sky.sh kobl) || sky=""
+  SKY_ADRESSE=$(echo "$sky" | $B sed -n 1p)
+  SKY_DRIVE=$(echo "$sky" | $B sed -n 2p)
+  if [ -n "$KONTOR_ADRESSE" ]; then export KONTOR_ADRESSE_EGEN=1; else KONTOR_ADRESSE=$SKY_ADRESSE; fi
+  $B sh /skjold/sky.sh vakt "$SKY_ADRESSE" "$SKY_DRIVE" &
+fi
 
 set -- --o:ssl.enable=false
 if [ -n "$KONTOR_ADRESSE" ]; then
@@ -28,11 +55,17 @@ STANDARD_DRIVE=""
 case "$KONTOR_ADRESSE" in
   https://kontor.*|https://kontor-*) STANDARD_DRIVE="https://drive${vert#kontor}" ;;
 esac
+# Komma eller mellomrom mellom adressene; motoren vil ha mellomrom.
+DRIVE_ADRESSE=$(echo "${DRIVE_ADRESSE:-}" | $B tr ',' ' ' | $B sed 's/  */ /g; s/^ //; s/ $//')
+# Tom: standardadressen. Drive-adressene på samme konto i Skjold Cloud kommer alltid i tillegg.
 [ -z "$DRIVE_ADRESSE" ] && DRIVE_ADRESSE="$STANDARD_DRIVE"
+DRIVE_ADRESSE=$(echo "$DRIVE_ADRESSE ${SKY_DRIVE:-}" | $B tr ' ' '\n' | $B grep . | $B sort -u | $B tr '\n' ' ' | $B sed 's/ *$//')
 
-# WOPI-vertene (Skjold Drive). coolwsd leser aliasgroupN fra miljøet (--use-env-vars).
+# WOPI-vertene (Skjold Drive). coolwsd leser aliasgroupN fra miljøet (--use-env-vars). Tom DRIVE_INTERN (satt, men
+# tom) betyr ingen intern adresse; mangler den helt, gjelder standarden på nettverket skjold.
+DRIVE_INTERN=${DRIVE_INTERN-http://skjold-drive:8484}
 i=1
-for v in $(echo "$DRIVE_INTERN,$STANDARD_DRIVE" | $B tr ',' ' '); do
+for v in $(echo "$DRIVE_INTERN $STANDARD_DRIVE $DRIVE_ADRESSE ${SKY_DRIVE:-}" | $B tr ',' ' ' | $B tr ' ' '\n' | $B sed 's#/*$##' | $B grep -E '^https?://' | $B sort -u); do
   [ -n "$v" ] || continue
   export "aliasgroup$i=$v"
   i=$((i + 1))

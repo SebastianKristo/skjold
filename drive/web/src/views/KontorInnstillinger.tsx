@@ -12,6 +12,8 @@ interface KontorAdmin {
   miljo: boolean;
   ok: boolean;
   melding: string | null;
+  /** Det Drive fant selv (Skjold Cloud, standardadressen og den interne adressen som svarte). */
+  auto?: { url: string | null; intern_url: string | null; wopi_url: string | null };
 }
 
 const KILDE = { 'miljø': 'miljøvariabelen KONTOR_URL', innstilling: 'innstillingen her', 'skjold-cloud': 'Skjold Cloud', standard: 'Skjold-adressen til Drive (standard)' };
@@ -60,6 +62,14 @@ export function KontorKort() {
         .docx, .xlsx, .pptx, .odt, .ods, .odp, .doc, .xls, .ppt, .rtf og .csv, og lage nye filer med «Ny».
       </p>
       {s.kilde && <p class="dempet liten">Adressen kommer fra {KILDE[s.kilde]}{s.kilde === 'skjold-cloud' || s.kilde === 'standard' ? `: ${s.url}` : ''}.</p>}
+      {(s.auto?.intern_url || s.auto?.wopi_url) && (
+        <p class="dempet liten">
+          Funnet automatisk{s.kilde === 'skjold-cloud' ? ' via Skjold Cloud' : ''}:
+          {s.auto.intern_url && <> Drive når Kontor på {s.auto.intern_url}.</>}
+          {s.auto.wopi_url && <> Kontor henter filene på {s.auto.wopi_url}.</>}
+          {' '}Du trenger ikke fylle inn noe; feltene under overstyrer.
+        </p>
+      )}
       {s.melding && <p class="feilmelding">{s.melding}</p>}
       {s.miljo ? (
         <dl class="fakta">
@@ -75,10 +85,10 @@ export function KontorKort() {
           {flere ? (
             <>
               <label class="felt"><span>Intern adresse Drive når Kontor på (valgfri)</span>
-                <input placeholder="http://skjold-kontor:9980" value={intern} onInput={(e) => setIntern((e.target as HTMLInputElement).value)} />
+                <input placeholder={s.auto?.intern_url ? `${s.auto.intern_url} (funnet automatisk)` : 'http://skjold-kontor:9980'} value={intern} onInput={(e) => setIntern((e.target as HTMLInputElement).value)} />
               </label>
-              <label class="felt"><span>Adressen Kontor når Drive på (valgfri, må stå i DRIVE_INTERN hos Kontor)</span>
-                <input placeholder="http://skjold-drive:8484" value={wopi} onInput={(e) => setWopi((e.target as HTMLInputElement).value)} />
+              <label class="felt"><span>Adressen Kontor når Drive på (valgfri)</span>
+                <input placeholder={s.auto?.wopi_url ? `${s.auto.wopi_url} (funnet automatisk)` : 'http://skjold-drive:8484'} value={wopi} onInput={(e) => setWopi((e.target as HTMLInputElement).value)} />
               </label>
             </>
           ) : (

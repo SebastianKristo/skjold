@@ -523,10 +523,15 @@ bygger på LibreOffice). Drive er **WOPI-vert**. Alt er av til adressen til Kont
 Oppsett
 - `KONTOR_URL` (adressen nettleseren bruker), `KONTOR_INTERN_URL` (der Drive henter `/hosting/discovery`),
   `KONTOR_WOPI_URL` (der motoren når Drive), `KONTOR_NOKKEL_MINUTTER` (standard 240). Miljøet vinner over
-  innstillingen; uten begge brukes Skjold Cloud `GET /api/apps` (`{apps: [{id: "kontor", url}]}`) når Drive er koblet.
-  Ellers standardadressen: Drive på `https://drive.<resten>` gir `https://kontor.<resten>` (`kilde: 'standard'`; svarer
-  den ikke, er Kontor av).
-- `GET /api/admin/kontor` → `{url, intern_url, wopi_url, kilde: 'miljø'|'innstilling'|'skjold-cloud'|'standard'|null, miljo, ok, melding}`;
+  innstillingen; uten begge brukes Skjold Cloud når Drive er koblet: Kontor på samme konto
+  (`GET /api/cloud/servers/<id>/naboer?kind=skjold-kontor` → `urls.remote`). Ellers standardadressen: Drive på
+  `https://drive.<resten>` gir `https://kontor.<resten>` (`kilde: 'standard'`; svarer den ikke, er Kontor av).
+- Null oppsett: uten `KONTOR_INTERN_URL`/innstilling prøver Drive `http://skjold-kontor:9980` og Kontor sine
+  `urls.local` fra Skjold Cloud; den første som svarer på `/hosting/discovery` brukes. Svarer Kontor internt, og
+  `KONTOR_WOPI_URL`/innstilling mangler, er WOPISrc `http://skjold-drive:<port>` når navnet peker på Drive selv, ellers
+  Drive sin egen IP (når Drive er koblet til Skjold Cloud, så Kontor kjenner den). Se `drive/server/src/kontor/intern.ts`.
+- `GET /api/admin/kontor` → `{url, intern_url, wopi_url, kilde: 'miljø'|'innstilling'|'skjold-cloud'|'standard'|null, miljo, ok, melding,
+  auto: {url, intern_url, wopi_url}}` (`auto`: det Drive fant selv; `intern_url`/`wopi_url` er bare det som er satt for hånd);
   `PUT /api/admin/kontor {url, intern_url?, wopi_url?}` (tomt = av).
 
 For klientene

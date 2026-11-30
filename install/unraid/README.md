@@ -77,7 +77,7 @@ done
 | 12 | `skjold-bilder-ml` | Ingenting påkrevd. Laster ned modellene første gang (ca. 1,7 GB) |
 | 13 | `skjold-bilder` | **Bilder**-mappa og **Database-adresse** (bytt `PASSORD` med passordet fra steg 11). Har du Immich: velg mappen Immich lagrer bildene i (den Immich har som `/data`, «UPLOAD_LOCATION»), og importer under Administrasjon → Immich-import |
 | 14 | `skjold-drive` | **Filer** (en share, f.eks. `/mnt/user/drive`) og **Data** (`/mnt/user/appdata/skjold-drive`). Første konto blir administrator. Mappene får riktig eier av seg selv (PUID 99, PGID 100), så filene kan åpnes over SMB |
-| 14b | `skjold-kontor` | Valgfri, etter `skjold-drive`. **Adressen til Kontor** (f.eks. `https://kontor.eksempel.no`) og **Adressen til Drive** (`https://drive.eksempel.no http://<unraid-ip>:8484`). Så i Drive: **Administrasjon → Skjold Kontor** → samme adresse → **Lagre og test**. Steg for steg i [kontor/README.md](../../kontor/README.md) |
+| 14b | `skjold-kontor` | Valgfri, etter `skjold-drive`. Bare **Skjold Cloud-nøkkel** (`SKJOLD_CLOUD_KEY`, samme som i de andre containerne) → **Apply**. Kontor kobler seg selv til Skjold Cloud, får `https://kontor.skjold-lab.com`, og Drive finner den uten oppsett. Uten Skjold Cloud: se [kontor/README.md](../../kontor/README.md#uten-skjold-cloud) |
 | 15 | `skjold-oppdaterer` | Ingenting påkrevd. Se [Oppdatere fra appen](#oppdatere-fra-appen-skjold-oppdaterer) |
 | 16 | `skjold-backup` | **Arkiv** (en share på en annen disk, f.eks. `/mnt/user/backup/arkiv`). Se [Skjold Backup hjemme](#skjold-backup-hjemme). Nettverket er `host` – ikke endre |
 
