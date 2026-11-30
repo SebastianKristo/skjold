@@ -15,6 +15,7 @@ import { fileRoutes } from './routes/files.js';
 import { uploadRoutes, cleanUploads } from './routes/uploads.js';
 import { syncRoutes } from './routes/sync.js';
 import { Shares, shareRoutes } from './routes/shares.js';
+import { workspaceRoutes } from './routes/workspace.js';
 import { webdav } from './webdav.js';
 import { registerWeb } from './web.js';
 
@@ -119,6 +120,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   uploadRoutes(f, app);
   syncRoutes(f, app);
   shareRoutes(f, app);
+  workspaceRoutes(f, app);
   webdav(f, app);
   await registerWeb(f, config.webDir, VERSION);
   await f.ready();

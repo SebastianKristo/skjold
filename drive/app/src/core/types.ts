@@ -16,6 +16,8 @@ export interface Entry {
   starred: boolean;
   shared: boolean;
   has_thumb: boolean;
+  /** Mappefarge (`#rrggbb`) fra serveren (v1.2), ellers null. */
+  color?: string | null;
   /** Bare i papirkurven: når den ble slettet (ms). */
   trashed_at?: number | null;
   /** Bare i «Delt med meg»: hvem som eier den. */
@@ -32,6 +34,22 @@ export interface Share {
   expires_at?: number | string | null;
   allow_upload?: boolean;
   created_at?: number | string;
+}
+
+/** En linje i Aktivitet (`GET /api/activity`, v1.2). */
+export interface ActivityItem {
+  id: string;
+  type: 'created' | 'folder_created' | 'edited' | 'moved' | 'renamed' | 'trashed' | 'shared_link' | 'shared_user' | 'shared_with_you';
+  at: number;
+  actor: { id: string; name: string; avatar_url?: string | null; ring?: boolean } | null;
+  entry: Entry | null;
+  name: string;
+  path: string;
+  from_path: string | null;
+  target: { id: string; name: string } | null;
+  role: string | null;
+  count: number;
+  entries: Entry[];
 }
 
 export interface EntryInfo extends Entry {

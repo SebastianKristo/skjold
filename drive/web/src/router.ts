@@ -23,21 +23,44 @@ export function usePath(): string {
 }
 
 export type Route =
+  | { view: 'hjem' }
   | { view: 'mappe'; id: string }
-  | { view: 'delt' | 'nylige' | 'stjerne' | 'papirkurv' | 'innstillinger' }
-  | { view: 'sok'; q: string };
+  | { view: 'prosjekt'; id: string }
+  | { view: 'etikett'; key: string }
+  | { view: 'aktivitet' | 'prosjekter' | 'delt' | 'delt-av-meg' | 'nylige' | 'stjerne' | 'papirkurv' | 'lagring' | 'innstillinger' | 'admin' }
+  | { view: 'sok'; q: string; type: string; source: string; after: number; label: string };
+
+const SIMPLE: Record<string, Route['view']> = {
+  aktivitet: 'aktivitet', prosjekter: 'prosjekter', 'delt-med-meg': 'delt', 'delt-av-meg': 'delt-av-meg', nylige: 'nylige',
+  stjernemerket: 'stjerne', papirkurv: 'papirkurv', lagring: 'lagring', innstillinger: 'innstillinger', admin: 'admin',
+};
 
 export function parse(path: string): Route {
   const [p, s] = path.split('?');
   const seg = (p ?? '/').split('/').filter(Boolean);
+  if (!seg.length) return { view: 'hjem' };
+  if (seg[0] === 'min-drive') return { view: 'mappe', id: 'root' };
   if (seg[0] === 'mappe' && seg[1]) return { view: 'mappe', id: decodeURIComponent(seg[1]) };
-  if (seg[0] === 'sok') return { view: 'sok', q: new URLSearchParams(s ?? '').get('q') ?? '' };
-  if (seg[0] === 'delt-med-meg') return { view: 'delt' };
-  if (seg[0] === 'nylige') return { view: 'nylige' };
-  if (seg[0] === 'stjernemerket') return { view: 'stjerne' };
-  if (seg[0] === 'papirkurv') return { view: 'papirkurv' };
-  if (seg[0] === 'innstillinger') return { view: 'innstillinger' };
-  return { view: 'mappe', id: 'root' };
+  if (seg[0] === 'prosjekt' && seg[1]) return { view: 'prosjekt', id: decodeURIComponent(seg[1]) };
+  if (seg[0] === 'etikett' && seg[1]) return { view: 'etikett', key: decodeURIComponent(seg[1]) };
+  if (seg[0] === 'sok') {
+    const u = new URLSearchParams(s ?? '');
+    return { view: 'sok', q: u.get('q') ?? '', type: u.get('type') ?? '', source: u.get('kilde') ?? '', after: Number(u.get('etter')) || 0, label: u.get('etikett') ?? '' };
+  }
+  const v = SIMPLE[seg[0]!];
+  if (v) return { view: v } as Route;
+  return { view: 'hjem' };
 }
 
-export const folderUrl = (id: string) => (id === 'root' ? '/' : `/mappe/${encodeURIComponent(id)}`);
+export const folderUrl = (id: string) => (id === 'root' ? '/min-drive' : `/mappe/${encodeURIComponent(id)}`);
+
+/** Lenke til et søk (med filtre). */
+export function searchUrl(o: { q?: string; type?: string; source?: string; after?: number; label?: string }) {
+  const u = new URLSearchParams();
+  if (o.q) u.set('q', o.q);
+  if (o.type) u.set('type', o.type);
+  if (o.source) u.set('kilde', o.source);
+  if (o.after) u.set('etter', String(o.after));
+  if (o.label) u.set('etikett', o.label);
+  return `/sok?${u.toString()}`;
+}

@@ -43,7 +43,7 @@ export function TopBar() {
 type Note = { icon: 'activity' | 'star' | 'info'; text: string; href?: string; warn?: boolean };
 
 /** Enkle varsler: minner i dag, og for administratorer jobbkøen (feilede og ventende jobber). */
-function Notifications({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => void }) {
+export function Notifications({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => void }) {
   const mem = useQuery(() => api.memories(), []);
   const jobs = useQuery(() => api.jobs(), [], api.isAdmin);
   const notes: Note[] = [];

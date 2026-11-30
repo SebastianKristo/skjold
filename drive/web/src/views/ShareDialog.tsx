@@ -51,7 +51,7 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
     void load();
   };
   const setShareRole = async (s: Share, r: string) => {
-    await api.patch(`/api/shares/${s.id}`, { role: r }).catch(fail);
+    await api.patchUrl(`/api/shares/${s.id}`, { role: r }).catch(fail);
     void load();
   };
 

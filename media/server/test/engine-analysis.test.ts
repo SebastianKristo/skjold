@@ -124,3 +124,13 @@ test('trickplay info: Jellyfin tile layout, sheet URL names the source that has 
   assert.equal(trickplayFor(d, 'b'.repeat(32))!.sheetUrl, `/api/trickplay/${'a'.repeat(32)}/320/{index}.jpg`);
   assert.equal(trickplayFor({ Id: 'c'.repeat(32) }, 'c'.repeat(32)), null);
 });
+
+test('missing media file: a renamed folder next to it is suggested', async () => {
+  const { lookAlike } = await import('../src/engine/jellyfin/missingFile.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skjold-missing-'));
+  fs.mkdirSync(path.join(root, 'Gran Torino (2008)'));
+  fs.mkdirSync(path.join(root, 'Gravity (2013)'));
+  assert.equal(lookAlike(path.join(root, 'Gran Torino (2008) [1080p]')), path.join(root, 'Gran Torino (2008)'));
+  assert.equal(lookAlike(path.join(root, 'Heat (1995)')), null);
+  fs.rmSync(root, { recursive: true, force: true });
+});

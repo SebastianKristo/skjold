@@ -29,7 +29,7 @@ export default function PersonScreen() {
   };
   const hide = async () => {
     const hidden = Boolean(p.data?.isHidden);
-    if (!hidden && !(await confirm('Skjule personen?', 'Personen vises ikke i Utforsk og Personer. Du finner den igjen under «Skjulte».', { ok: 'Skjul' }))) return;
+    if (!hidden && !(await confirm('Skjule personen?', 'Personen vises ikke i Søk og Personer. Du finner den igjen under «Skjulte».', { ok: 'Skjul' }))) return;
     await api.updatePerson(id, { is_hidden: !hidden }).catch((e: Error) => toast(e.message));
   };
 

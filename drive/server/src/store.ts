@@ -32,7 +32,10 @@ export interface FileRow {
   trash_root: string | null;
   created_at: number;
   updated_at: number;
+  color?: string | null;
+  labels?: string | null;
   share_count?: number;
+  link_count?: number;
 }
 
 export interface Entry {
@@ -47,15 +50,46 @@ export interface Entry {
   starred: boolean;
   shared: boolean;
   has_thumb: boolean;
+  /** Mappa over (null i roten). */
+  parent_id: string | null;
+  /** Fargen på en mappe (`#rrggbb`), eller null. Alltid null for filer. */
+  color: string | null;
+  /** Etikettene (LABELS), i fast rekkefølge. */
+  labels: string[];
+  /** Delt med en lenke (ellers bare med utvalgte personer, «begrenset»). */
+  link_shared: boolean;
+  created_at: number;
   /** Bare for filer som eies av en annen bruker (delt med meg). */
-  owner?: { id: string; username: string; name: string };
+  owner?: { id: string; username: string; name: string; avatar_url: string | null; ring: boolean };
   trashed_at?: number | null;
 }
 
 export const ROOT_ID = 'root';
 
+/** Gyldig mappefarge: `#rrggbb` (små bokstaver), eller null for standardfargen. Kaster ved noe annet. */
+export function checkColor(v: unknown): string | null {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) throw new HttpError(400, 'Fargen må være på formen #rrggbb');
+  return v.toLowerCase();
+}
+
 /** SELECT med antall delinger, så `shared` kan settes uten ekstra spørringer. */
-export const SEL = `SELECT f.*, (SELECT count(*) FROM shares s WHERE s.file_id = f.id) AS share_count FROM files f`;
+export const SEL = `SELECT f.*, (SELECT count(*) FROM shares s WHERE s.file_id = f.id) AS share_count,
+  (SELECT count(*) FROM shares s WHERE s.file_id = f.id AND s.kind = 'link') AS link_count FROM files f`;
+
+/** Etikettene: fem faste farger. Navnene vises i appene. */
+export const LABELS = ['rod', 'gronn', 'bla', 'gra', 'gul'] as const;
+export type Label = (typeof LABELS)[number];
+export const parseLabels = (v: string | null | undefined): Label[] => (v ? LABELS.filter((l) => v.split(',').includes(l)) : []);
+/** Gyldige etiketter fra API-et. Kaster ved ukjente. Gir strengen som lagres (null for ingen). */
+export function checkLabels(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !(LABELS as readonly string[]).includes(x))) {
+    throw new HttpError(400, `Etiketter må være en liste med ${LABELS.join(', ')}`);
+  }
+  const set = LABELS.filter((l) => v.includes(l));
+  return set.length ? set.join(',') : null;
+}
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 export const folderEtag = (mtime: number, size: number) => sha(`${mtime}:${size}`);
@@ -253,7 +287,7 @@ export class Store {
     const t = this.db.get<{ m: number | null }>('SELECT max(updated_at) AS m FROM files WHERE owner_id = ?', ownerId)?.m ?? 0;
     return {
       id: ROOT_ID, owner_id: ownerId, parent_id: null, name: '', path: '/', type: 'folder', size: 0, mime: null, mtime: t,
-      etag: folderEtag(t, 0), starred: 0, trashed_at: null, trash_root: null, created_at: 0, updated_at: t, share_count: 0,
+      etag: folderEtag(t, 0), starred: 0, trashed_at: null, trash_root: null, created_at: 0, updated_at: t, share_count: 0, link_count: 0,
     };
   }
 
@@ -270,11 +304,17 @@ export class Store {
       starred: Boolean(r.starred),
       shared: Boolean(r.share_count),
       has_thumb: r.type === 'file' && canThumb(r.mime),
+      parent_id: r.id === ROOT_ID ? null : r.parent_id,
+      color: r.type === 'folder' ? r.color ?? null : null,
+      labels: parseLabels(r.labels),
+      link_shared: Boolean(r.link_count),
+      created_at: r.created_at,
     };
     if (r.trashed_at) e.trashed_at = r.trashed_at;
     if (viewerId && viewerId !== r.owner_id && r.id !== ROOT_ID) {
-      const o = this.db.get<{ id: string; username: string; name: string }>('SELECT id, username, name FROM users WHERE id = ?', r.owner_id);
-      if (o) e.owner = { id: o.id, username: o.username, name: o.name || o.username };
+      const o = this.db.get<{ id: string; username: string; name: string; avatar_url: string | null; skjold_sub: string | null }>(
+        'SELECT id, username, name, avatar_url, skjold_sub FROM users WHERE id = ?', r.owner_id);
+      if (o) e.owner = { id: o.id, username: o.username, name: o.name || o.username, avatar_url: o.avatar_url, ring: Boolean(o.skjold_sub) };
     }
     return e;
   }
@@ -478,6 +518,7 @@ export class Store {
           const pid = r.id === src.id ? parentId : ids.get(r.parent_id!) ?? null;
           const np = newPath(r.path);
           const ins = this.insertRow({ id, owner_id: toOwner, parent_id: pid, name: baseName(np), path: np, type: r.type, size: r.size, mime: r.mime, mtime: r.mtime, etag: r.etag });
+          if (r.type === 'folder' && r.color) this.db.run('UPDATE files SET color = ? WHERE id = ?', r.color, id);
           first ??= ins;
         }
       });

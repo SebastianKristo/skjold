@@ -16,7 +16,8 @@ import { getSettings } from '../../settings.js';
 import { activateHwFallback, effectiveHwAccel, ffmpegFailureFor, setTranscodeLogger, type FfmpegFailure } from './transcode.js';
 import { sendFileRange } from '../../routes/playback.js';
 import { on } from '../router.js';
-import { engineActive } from '../state.js';
+import { engineActive, engineState } from '../state.js';
+import { assertMediaFile } from './missingFile.js';
 import { jf, jfFetch, ticks, seconds } from './client.js';
 import { jfUser, jfUserToken, deviceIdFor } from './users.js';
 import { audioStreams, audioTrack, subtitleTracks, summary, containerOf, type Dto } from './map.js';
@@ -357,6 +358,7 @@ async function playback(req: FastifyRequest, itemId: string) {
   if (info.ErrorCode) throw new HttpError(409, `Jellyfin kan ikke spille av: ${info.ErrorCode}`);
   let ms: Dto = info.MediaSources?.find((m: Dto) => m.Id === ms0.Id) ?? info.MediaSources?.[0];
   if (!ms) throw notFound('Ingen mediefil');
+  if (engineState.managed && (ms.Protocol ?? 'File') === 'File') await assertMediaFile(ms.Path, d.Name ?? 'elementet', req.log);
   const selCodec = audioRel !== null ? audio[audioRel]?.codec ?? null : null;
   const vCodec = () => (ms.MediaStreams?.find((x: Dto) => x.Type === 'Video')?.Codec as string | undefined) ?? null;
   // Jellyfin and Skjold must agree that the client can open the file: the exact container + codec combination is
