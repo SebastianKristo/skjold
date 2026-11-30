@@ -30,6 +30,10 @@ export interface AdminSettings extends ServerSettings {
   freeFilmsSources: ('archive' | 'youtube' | 'blender' | 'commons')[];
   youtubeApiKey?: string;
   youtubeHasKey?: boolean;
+  freeMoviesFolder: string;
+  freeShowsFolder: string;
+  freeDownloadConcurrency: number;
+  freeDownloadMaxGb: number;
   vaapiDevice: string;
   subtitleLanguages: string;
   engineMode: 'builtin' | 'jellyfin';

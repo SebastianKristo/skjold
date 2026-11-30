@@ -1,11 +1,11 @@
 // Server › Gratis filmer (docs/GRATIS-FILMER.md): slå modulen på, hvem som ser den, kildene og en valgfri
 // YouTube Data API-nøkkel. Av som standard, og bare for administratorer når den slås på.
 import { useState } from 'react';
-import { freeApi, type FreeSourceTest } from '../../api/free';
+import { freeApi, type FreeDownload, type FreeFolder, type FreeSourceTest } from '../../api/free';
 import type { AdminSettings } from '../../api/admin';
 import { useToast } from '../../components/Toast';
-import { errorMessage } from '../../utils/hooks';
-import { Button, ButtonLink, Dot, FormBody, Note, Page, Row, Section, Seg, TextField, Toggle, useSettingsForm } from './ui';
+import { errorMessage, useAsync } from '../../utils/hooks';
+import { APill, Button, ButtonLink, Dot, Empty, fmtAgo, fmtBytes, FormBody, Note, NumberField, Page, Row, Section, Seg, Select, TextField, Toggle, usePoll, useSettingsForm } from './ui';
 
 type SourceId = AdminSettings['freeFilmsSources'][number];
 
@@ -51,7 +51,7 @@ export function FreeFilmsSettingsPage() {
   };
 
   return (
-    <Page title="Gratis filmer" description="Lovlige gratis filmer fra Internet Archive, offisielle YouTube-kanaler, Blender Studio og Wikimedia Commons. Strømmes rett fra kilden.">
+    <Page title="Gratis filmer" description="Lovlige gratis filmer fra Internet Archive, offisielle YouTube-kanaler, Blender Studio og Wikimedia Commons. Strømmes rett fra kilden, og kan lastes ned til biblioteket.">
       <FormBody f={{ ...f, save }}>
         {form && (
           <>
@@ -98,6 +98,29 @@ export function FreeFilmsSettingsPage() {
               </Section>
             )}
 
+            <Section
+              title="Last ned til biblioteket"
+              description="Administratorer kan laste ned filmer og serier fra Internet Archive, Blender Studio og Wikimedia Commons til bibliotekene. YouTube-filmer kan bare strømmes. Lisensen og kilden skrives i en .nfo ved siden av filen og i kilde.txt."
+            >
+              <FolderRows form={form} set={f.set} />
+              <Row label="Samtidige nedlastinger" help="Én om gangen skåner nettet og kildene.">
+                <Seg
+                  label="Samtidige nedlastinger"
+                  value={String(form.freeDownloadConcurrency ?? 1) as '1' | '2'}
+                  onChange={(v) => f.set('freeDownloadConcurrency', Number(v))}
+                  options={[
+                    { value: '1', label: 'Én' },
+                    { value: '2', label: 'To' },
+                  ]}
+                />
+              </Row>
+              <Row label="Største fil" help="Større filer lastes ikke ned. Skjold sjekker også at det er nok ledig plass (minst 1 GB igjen).">
+                <NumberField label="Største fil" value={form.freeDownloadMaxGb ?? 20} min={1} max={500} unit="GB" onChange={(v) => f.set('freeDownloadMaxGb', v)} />
+              </Row>
+            </Section>
+
+            <DownloadList />
+
             <Section title="Sjekk kildene" description="Henter litt fra hver kilde og viser om den svarer. Tømmer bufferen først.">
               <Row label="Test kildene" help={tests ? null : 'Tar noen sekunder.'}>
                 <Button icon="refresh" disabled={testing} onClick={() => void runTest()}>
@@ -130,5 +153,143 @@ export function FreeFilmsSettingsPage() {
         )}
       </FormBody>
     </Page>
+  );
+}
+
+/** «Mappe for filmer» og «Mappe for serier»: bibliotekmappene i Skjold/Jellyfin, med om Skjold kan skrive dit. */
+function FolderRows({ form, set }: { form: AdminSettings; set: <K extends keyof AdminSettings>(k: K, v: AdminSettings[K]) => void }) {
+  const folders = useAsync(() => freeApi.folders(), []);
+  if (folders.error) {
+    return (
+      <Row label="Mapper" help={<span className="a-error">{errorMessage(folders.error)}</span>}>
+        <Button icon="refresh" onClick={folders.reload}>
+          Prøv igjen
+        </Button>
+      </Row>
+    );
+  }
+  const one = (key: 'freeMoviesFolder' | 'freeShowsFolder', label: string, list: FreeFolder[] | undefined, what: string) => {
+    const value = form[key] ?? '';
+    const chosen = list?.find((x) => x.enginePath === value) ?? list?.find((x) => x.writable) ?? list?.[0];
+    const help = !list
+      ? 'Henter bibliotekmappene …'
+      : !list.length
+        ? `Det finnes ikke noe bibliotek for ${what}. Lag et under Biblioteker.`
+        : chosen && !chosen.writable
+          ? <span className="a-error">{chosen.error}</span>
+          : chosen
+            ? `${chosen.library}${chosen.freeBytes != null ? ` · ${fmtBytes(chosen.freeBytes)} ledig` : ''}`
+            : null;
+    return (
+      <Row label={label} help={help}>
+        {list && list.length > 0 && (
+          <Select
+            wide
+            label={label}
+            value={value}
+            onChange={(v) => set(key, v)}
+            options={[
+              { value: '', label: 'Den første Skjold kan skrive til', hint: list.find((x) => x.writable)?.enginePath ?? 'Ingen kan skrives til' },
+              ...list.map((x) => ({ value: x.enginePath, label: x.enginePath, hint: x.writable ? x.library : `${x.library} · kan ikke skrive hit` })),
+            ]}
+          />
+        )}
+      </Row>
+    );
+  };
+  return (
+    <>
+      {one('freeMoviesFolder', 'Mappe for filmer', folders.data?.movies, 'filmer')}
+      {one('freeShowsFolder', 'Mappe for serier', folders.data?.shows, 'serier')}
+    </>
+  );
+}
+
+const STATUS: Record<FreeDownload['status'], { label: string; tone?: 'gold' | 'green' | 'amber' | 'red' | 'blue' }> = {
+  queued: { label: 'I kø', tone: 'blue' },
+  running: { label: 'Lastes ned', tone: 'gold' },
+  done: { label: 'I biblioteket', tone: 'green' },
+  failed: { label: 'Feilet', tone: 'red' },
+  cancelled: { label: 'Avbrutt' },
+};
+
+/** «Nedlastinger»: køen med fremdrift, avbryt, prøv igjen og fjern. */
+function DownloadList() {
+  const notify = useToast();
+  const [fast, setFast] = useState(false);
+  const poll = usePoll(
+    async () => {
+      const r = await freeApi.downloads();
+      setFast(r.downloads.some((d) => d.status === 'running' || d.status === 'queued'));
+      return r.downloads;
+    },
+    fast ? 2000 : 15000,
+    [fast],
+  );
+  const act = async (fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+      await poll.reload();
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    }
+  };
+  const list = poll.data ?? [];
+  return (
+    <Section title="Nedlastinger" description="Filmer og serier som lastes ned eller er lastet ned til biblioteket. Avbrutte nedlastinger fortsetter der de slapp når de prøves igjen.">
+      {poll.error && !poll.data ? <Row label="Nedlastinger" help={<span className="a-error">{errorMessage(poll.error)}</span>} /> : null}
+      {poll.data && !list.length && <Empty title="Ingen nedlastinger ennå">Velg «Last ned til biblioteket» på en film i Gratis filmer.</Empty>}
+      {list.map((d) => {
+        const st = STATUS[d.status];
+        const pct = Math.round(d.progress * 100);
+        const sizes = d.bytesTotal ? `${fmtBytes(d.bytesDone)} av ${fmtBytes(d.bytesTotal)}` : d.bytesDone ? fmtBytes(d.bytesDone) : null;
+        const help =
+          d.status === 'running'
+            ? [`${pct} %`, sizes, d.speed ? `${fmtBytes(d.speed)}/s` : null].filter(Boolean).join(' · ')
+            : d.status === 'failed'
+              ? <span className="a-error">{d.error}</span>
+              : d.status === 'done'
+                ? d.missing
+                  ? <span className="a-error">Filen er borte fra biblioteket</span>
+                  : `${d.folder}/${d.path}${d.finishedAt ? ` · ${fmtAgo(d.finishedAt)}` : ''}`
+                : `${d.folder}/${d.path}`;
+        return (
+          <Row
+            key={d.id}
+            label={
+              <>
+                <APill tone={st.tone}>{d.status === 'running' ? `${st.label} ${pct} %` : st.label}</APill> {d.title}
+              </>
+            }
+            help={
+              <>
+                {help}
+                {d.status === 'running' && (
+                  <span className="free-dl-bar" aria-hidden>
+                    <span style={{ width: `${Math.max(2, pct)}%` }} />
+                  </span>
+                )}
+              </>
+            }
+          >
+            <span className="free-dl-actions">
+              {(d.status === 'running' || d.status === 'queued') && (
+                <Button size="sm" icon="stop" onClick={() => void act(() => freeApi.cancel(d.id))}>
+                  Avbryt
+                </Button>
+              )}
+              {(d.status === 'failed' || d.status === 'cancelled' || (d.status === 'done' && d.missing)) && (
+                <Button size="sm" icon="refresh" onClick={() => void act(() => freeApi.retry(d.id))}>
+                  Prøv igjen
+                </Button>
+              )}
+              {d.status !== 'running' && d.status !== 'queued' && (
+                <Button size="sm" variant="ghost" icon="trash" iconOnly aria-label="Fjern fra listen" title="Fjern fra listen (filen blir liggende)" onClick={() => void act(() => freeApi.remove(d.id))} />
+              )}
+            </span>
+          </Row>
+        );
+      })}
+    </Section>
   );
 }

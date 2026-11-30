@@ -67,6 +67,10 @@ export interface Settings extends MediaSettings {
   freeFilmsVisibility: 'admins' | 'all';
   freeFilmsSources: ('archive' | 'youtube' | 'blender' | 'commons')[];
   youtubeApiKey: string; // valgfri; skrives bare – GET gir youtubeHasKey
+  freeMoviesFolder: string; // Gratis filmer: bibliotekmappen for nedlastede filmer ('' = den første Skjold kan skrive til)
+  freeShowsFolder: string; // … og for serier
+  freeDownloadConcurrency: number; // 1 eller 2 samtidige nedlastinger
+  freeDownloadMaxGb: number; // største fil som lastes ned (GB)
 }
 
 export interface CloudMember {
@@ -152,6 +156,10 @@ const defaults: Settings = {
   freeFilmsVisibility: 'admins',
   freeFilmsSources: ['archive', 'youtube', 'blender', 'commons'],
   youtubeApiKey: process.env.SKJOLD_YOUTUBE_API_KEY ?? '',
+  freeMoviesFolder: '',
+  freeShowsFolder: '',
+  freeDownloadConcurrency: 1,
+  freeDownloadMaxGb: 20,
 };
 
 /** Written only by the server itself (Skjold Cloud pairing) – ignored in PATCH /api/settings. */
