@@ -529,6 +529,12 @@ export class Cloud {
     };
   }
 
+  /** Koblingen til Skjold Cloud for appvelgeren (naboene på samme konto). Null når serveren ikke er koblet. */
+  async kobling(): Promise<{ url: string; server_id: string; server_secret: string } | null> {
+    const s = await this.load();
+    return s ? { url: s.url || this.cloudUrl, server_id: s.server_id, server_secret: s.server_secret } : null;
+  }
+
   private basic(s: CloudSetting) {
     return `Basic ${Buffer.from(`${s.server_id}:${s.server_secret}`).toString('base64')}`;
   }

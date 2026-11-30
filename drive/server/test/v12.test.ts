@@ -136,8 +136,37 @@ describe('v1.2', () => {
   it('appvelgeren gir standardlisten uten Skjold Cloud', async () => {
     const r = await t.api('GET', '/api/apps');
     expect(r.json).toMatchObject({ source: 'standard', cloud_url: null });
-    expect(r.json.apps.map((a: any) => a.id)).toEqual(['musikk', 'media', 'bilder', 'drive', 'skriv', 'notat', 'stack', 'cloud', 'konto']);
-    expect(r.json.apps.find((a: any) => a.id === 'drive').url).toBe('/');
+    expect(r.json.apps.map((a: any) => a.id)).toEqual(['musikk', 'media', 'bilder', 'drive', 'kontor', 'skriv', 'notat', 'stack', 'backup', 'cloud', 'konto']);
+    expect(r.json.apps.find((a: any) => a.id === 'drive')).toMatchObject({ url: '/', her: true });
     expect(r.json.apps.find((a: any) => a.id === 'musikk').url).toBeNull();
+    expect(r.json.apps.find((a: any) => a.id === 'kontor').url).toBe('/kontor/ny');
+  });
+
+  it('appvelgeren lenker rett til naboene i Skjold Cloud', async () => {
+    const ekte = t.app.ctx.fetch;
+    (t.app.ctx as { fetch: typeof fetch }).fetch = (async (url: string) => {
+      if (String(url).includes('/naboer')) {
+        return Response.json({ servers: [
+          { server_id: 'srv_m', kind: 'skjold-musikk', urls: { remote: 'https://musikk.eksempel.no', local: ['http://192.168.1.20:4747'] } },
+          { server_id: 'srv_n', kind: 'skjold-notat', urls: { remote: null, local: ['http://192.168.1.20:3000'] } },
+        ] });
+      }
+      throw new Error('uventet');
+    }) as typeof fetch;
+    t.app.ctx.db.setSetting('cloud', { url: 'https://hjem.eksempel.no', server_id: 'srv_abc', server_secret: 'sks_hemmelig', oidc: null, paired_at: '', auto: true });
+    try {
+      const r = (await t.api('GET', '/api/apps')).json;
+      const a = (id: string) => r.apps.find((x: any) => x.id === id);
+      expect(r.cloud_url).toBe('https://hjem.eksempel.no');
+      expect(a('musikk').url).toBe('https://musikk.eksempel.no');
+      expect(a('notat')).toMatchObject({ url: 'http://192.168.1.20:3000', snarvei: { ny: false } });
+      expect(a('cloud').url).toBe('https://hjem.eksempel.no/konto/?side=cloud');
+      expect(a('konto').url).toBe('https://hjem.eksempel.no/konto/');
+      expect(a('media').url).toBeNull();
+      expect(a('drive').her).toBe(true);
+    } finally {
+      (t.app.ctx as { fetch: typeof fetch }).fetch = ekte;
+      t.app.ctx.db.setSetting('cloud', null);
+    }
   });
 });

@@ -6,6 +6,7 @@ import { roleFor } from '../access.js';
 import { publicUser, type UserRow } from '../auth.js';
 import { HttpError, idList, requireUser, str } from '../http.js';
 import { kindOf } from '../mime.js';
+import { lagAppvelger } from '../appvelger.js';
 import { appAdresser } from './snarvei.js';
 import { SNARVEI_APPER } from '../snarvei.js';
 import { LABELS, SEL, checkColor, isHidden, parentPath, type Entry, type FileRow } from '../store.js';
@@ -25,18 +26,6 @@ export const LABEL_INFO: Record<(typeof LABELS)[number], { name: string; color: 
   gul: { name: 'Gul', color: '#f0c46a' },
 };
 
-/** Skjold-familien i appvelgeren. Fargene er de samme som på produktsidene. */
-const APPS = [
-  { id: 'musikk', name: 'Musikk', description: 'Biblioteket og podkastene', color: '#d9a441' },
-  { id: 'media', name: 'Media', description: 'Filmer og serier', color: '#b04a9a' },
-  { id: 'bilder', name: 'Bilder', description: 'Bilder og video', color: '#e0705a' },
-  { id: 'drive', name: 'Drive', description: 'Filene dine', color: '#e0705a' },
-  { id: 'skriv', name: 'Skriv', description: 'Rapporter i LaTeX', color: '#7a8cff' },
-  { id: 'notat', name: 'Notat', description: 'Notater og databaser', color: '#5fb3a1' },
-  { id: 'stack', name: 'Stack', description: 'Dashbordet for homelabben', color: '#e8c46a' },
-  { id: 'cloud', name: 'Cloud', description: 'Serverne og Skjold-adressene', color: '#f0c46a' },
-  { id: 'konto', name: 'Konto', description: 'Skjold-kontoen din', color: '#8b8b86' },
-] as const;
 
 export type ActivityType = 'created' | 'folder_created' | 'edited' | 'moved' | 'renamed' | 'trashed' | 'shared_link' | 'shared_user' | 'shared_with_you';
 
@@ -334,30 +323,39 @@ export function workspaceRoutes(f: FastifyInstance, app: App) {
   });
 
   // ---------- appvelgeren ----------
+  // Appvelgeren: lenkene går rett til tjenestene (naboene i Skjold Cloud). Se appvelger.ts.
+  const appvelger = lagAppvelger({
+    her: 'drive',
+    fetch: (...a) => app.ctx.fetch(...a),
+    kobling: () => {
+      const s = db.getSetting<{ url: string; server_id: string; server_secret: string }>('cloud');
+      return s?.server_id && s.server_secret ? s : null;
+    },
+    // Skriv og Notat: adressen administratoren har lagt inn (Administrasjon eller miljøet) går foran naboen.
+    overstyr: () => {
+      const k = appAdresser(app);
+      const valgt = (a: 'skriv' | 'notat') => (k[a].fra === 'innstilling' || k[a].fra === 'miljo' ? k[a].adresser[0] : undefined);
+      return { skriv: valgt('skriv'), notat: valgt('notat') };
+    },
+  });
   f.get('/api/apps', async (req) => {
     requireUser(req);
-    const s = await app.cloud.status();
-    const cloud = s.paired ? s.cloud_url.replace(/\/$/, '') : null;
     const kjente = appAdresser(app);
-    const url = (id: string) => {
-      if (id === 'drive') return '/';
-      // Skriv og Notat: adressen administratoren har lagt inn (brukes også for «Ny» og snarveier).
-      if ((id === 'skriv' || id === 'notat') && kjente[id].adresser[0]) return kjente[id].adresser[0];
-      if (!cloud) return null;
-      if (id === 'konto') return `${cloud}/konto/`;
-      return `${cloud}/konto/?side=cloud`;
-    };
-    // Skjold Cloud har ennå ikke en liste over brukerens tjenester for servere, så listen er fast. Lenkene går til
-    // Skjold Cloud, der tjenestene dine står, når Drive er koblet.
+    const liste = await appvelger.liste();
     return {
-      source: 'standard',
-      cloud_url: cloud,
-      apps: APPS.map((a) => ({
-        ...a,
-        url: url(a.id),
-        // Skriv og Notat: om Drive kan lage dokumenter der («Ny») og åpne snarveiene.
-        ...(a.id === 'skriv' || a.id === 'notat' ? { snarvei: { ext: SNARVEI_APPER[a.id].ext, mime: SNARVEI_APPER[a.id].mime, ny: kjente[a.id].adresser.length > 0 } } : {}),
-      })),
+      source: liste.cloud_url ? 'skjold-cloud' : 'standard',
+      cloud_url: liste.cloud_url,
+      apps: liste.apps.map((a) => {
+        if (a.id !== 'skriv' && a.id !== 'notat') return a;
+        return {
+          ...a,
+          // Ingen nabo i Skjold Cloud: standardadressen (skriv.<samme domene som Drive>), hvis Drive har en.
+          url: a.url ?? kjente[a.id].adresser[0] ?? null,
+          // Om Drive kan lage dokumenter der («Ny») og åpne snarveiene.
+          snarvei: { ext: SNARVEI_APPER[a.id].ext, mime: SNARVEI_APPER[a.id].mime, ny: kjente[a.id].adresser.length > 0 },
+          adresser: kjente[a.id].adresser,
+        };
+      }),
     };
   });
 }

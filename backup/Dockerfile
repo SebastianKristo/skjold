@@ -38,7 +38,7 @@ RUN set -eu; \
 
 WORKDIR /app
 COPY server.js store.js mirror.js auth.js cloud.js skjold-login.js steder.js reserve.js reserve-leder.js tjenester.js skjold-tjenestetoken.js drive-disker.js \
-     lesetilgang.js jobb.js utpressing.js bekreft.js trygg-url.js oppdater.js ./
+     lesetilgang.js jobb.js utpressing.js bekreft.js trygg-url.js oppdater.js appvelger.js ./
 COPY public ./public
 ARG BUILD=""
 RUN echo "$BUILD" > VERSION && mkdir -p /data /arkiv

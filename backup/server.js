@@ -230,6 +230,10 @@ function zfsSnap() {
 // Kobling med SKJOLD_CLOUD_KEY eller kode, Skjold-adressen (cloudflared) og «Logg inn med Skjold».
 // Mangler filene (f.eks. en LXC som har oppdatert seg fra en eldre fil-liste), kjører Backup som før.
 let cloud = null;
+// Naboene kommer fra cloud.naboer('') (alle typer), og huskes i fem minutter.
+const appvelger = require('./appvelger').lagAppvelger({ her: 'backup',
+  cloudUrl: () => { const s = cloud && cloud.status(); return s && s.connected ? s.cloudUrl : null },
+  naboer: () => cloud.naboer('') });
 try {
   const C = require('./cloud');
   const tunnel = C.createTunnel({ log: m => log(selfName, 'Skjold Cloud: ' + m, 'info') });
@@ -600,6 +604,8 @@ http.createServer(async (req, res) => {
     if (await reserve.route(p, req, res, json, body)) return;
     if (await auth.route(p, req, res, json, body)) return;
     if (p === '/api/logout') { const t = sessTok(req); sessions.delete(t); sessionInfo.delete(t); return json(res, 200, { ok: true }) }
+    // Appvelgeren («Skjold-tjenestene»): lenker rett til de andre tjenestene på kontoen (appvelger.js).
+    if (p === '/api/apps' && req.method === 'GET') return json(res, 200, await appvelger.liste());
     if (await cloudRoute(p, req, res)) return;
     if (await setupRoute(p, req, res, url)) return;
 

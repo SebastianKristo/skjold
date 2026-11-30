@@ -24,6 +24,7 @@ const cloudLog=m=>console.log('[Skjold Cloud] '+m);
 // Reserve på hytta (reserve.js): STED er hjem eller hytta; på hytta kobler Stack seg aldri til Skjold Cloud på nytt.
 const reserve=require('./reserve'),STED=reserve.stedFraMiljø(process.env),VAKT=reserve.vaktFraMiljø(process.env,'stack');
 const cloud=createCloud({reserve:STED==='hytta',dataDir:DATA,version:process.env.STACK_VERSION||'',port:PORT,log:cloudLog,tunnel:createTunnel({log:cloudLog}),localHost:()=>sec('DOCKER_HOST_IP')});
+const appvelger=require('./appvelger').lagAppvelger({her:'stack',kobling:()=>cloud.kobling()});
 const cloudApi=createRoutes(cloud);
 // «Logg inn med Skjold» for alt som kommer via Skjold-adressen (tunnelen). Hjemmenettet er åpent som før.
 const login=require('./skjold-login').createLogin({dataDir:DATA,cloud,log:cloudLog});
@@ -392,6 +393,8 @@ const server=http.createServer(async(req,res)=>{
     if(await login(req,res,url))return;
     // API-et (proxy med hemmeligheter, config) bare fra Stack selv, ikke fra andre nettsider (se kryss.js).
     if(p.startsWith('/api/')&&!p.startsWith('/api/auth/')&&p!=='/api/health'&&fraAnnenSide(req))return json(res,403,{error:'Forespørsler fra andre nettsider godtas ikke'});
+    // Appvelgeren («Skjold-tjenestene»): lenker rett til de andre tjenestene på kontoen (appvelger.js).
+    if(p==='/api/apps'&&req.method==='GET')return json(res,200,await appvelger.liste());
     if(p==='/api/kv'&&req.method==='GET')return json(res,200,{...kv,[SEC_KEY]:JSON.stringify(masked())});
     if(p.startsWith('/api/kv/')){
       const k=decodeURIComponent(p.slice(8));

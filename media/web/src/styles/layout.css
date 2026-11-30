@@ -870,3 +870,6 @@ a.popover__row:hover,
 .sdrop .sdrop__face {
   padding: 0;
 }
+
+/* Appvelgeren («Skjold-tjenestene»): knappen settes inn av src/skjold/skjold-appvelger.js. */
+.topbar__appvelger { display: contents; }

@@ -167,11 +167,12 @@ function AppPicker({ onClose }: { onClose: () => void }) {
       <div class="app-rutenett">
         {apps.map((a) => {
           const inner = (<><AppTileArt id={a.id} color={a.color} /><span>{a.name}</span></>);
-          return a.url ? (
-            <a key={a.id} class={`app-flis${a.id === 'drive' ? ' her' : ''}`} href={a.url} target={a.id === 'drive' ? undefined : '_blank'} rel="noreferrer" title={a.description}
-              onClick={a.id === 'drive' ? (e) => { e.preventDefault(); onClose(); navigate('/'); } : undefined}>{inner}</a>
-          ) : (
-            <span key={a.id} class="app-flis av" title={`${a.description} – koble Drive til Skjold Cloud for å åpne`}>{inner}</span>
+          if (!a.url) return <span key={a.id} class="app-flis av" title={`${a.description} – koble Drive til Skjold Cloud for å åpne`}>{inner}</span>;
+          // Lenkene åpnes i samme fane. Adresser i Drive selv («/», «/kontor/ny») går gjennom ruteren.
+          const intern = a.url.startsWith('/');
+          return (
+            <a key={a.id} class={`app-flis${a.her ? ' her' : ''}`} href={a.url} title={a.description} aria-current={a.her ? 'page' : undefined}
+              onClick={intern ? (e) => { e.preventDefault(); onClose(); navigate(a.url!); } : undefined}>{inner}</a>
           );
         })}
       </div>

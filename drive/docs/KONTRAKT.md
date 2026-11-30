@@ -282,10 +282,12 @@ Prosjekter (samlinger av filer og mapper fra hvor som helst, uten å flytte dem)
   eller som jeg ikke lenger har tilgang til, vises ikke.
 
 Appvelgeren
-- `GET /api/apps` → `{source: 'standard', cloud_url, apps:[{id, name, description, color, url}]}` for Musikk, Media, Bilder,
-  Drive, Skriv, Notat, Stack, Cloud og Konto. Når serveren er koblet til Skjold Cloud, går lenkene til Skjold Cloud
-  (`/konto/` og `/konto/?side=cloud`, der tjenestene står), ellers er `url` null (bortsett fra Drive). Skjold Cloud har ennå
-  ikke en liste over brukerens tjenester for servere; når den kommer, fylles listen derfra og `source` blir `cloud`.
+- `GET /api/apps` → `{source: 'standard' | 'skjold-cloud', cloud_url, apps:[{id, name, description, color, kind?, url, her?}]}` for
+  Musikk, Media, Bilder, Drive, Kontor, Skriv, Notat, Stack, Backup, Cloud og Konto (appvelgeren, `src/appvelger.ts`).
+  Lenkene går rett til tjenestene: naboene i Skjold Cloud (`GET {cloud}/api/cloud/servers/<id>/naboer`, huskes i fem
+  minutter) gir den offentlige adressen (`urls.remote`), ellers den første lokale. Ingen adresse gir `url: null` (nedtonet).
+  Cloud går til `{cloud}/konto/?side=cloud`, Konto til `{cloud}/konto/`, Kontor til `/kontor/ny`. Drive selv har
+  `url: '/'` og `her: true`. De andre Skjold-serverne har det samme endepunktet.
 
 Klientene (v1.2)
 - Web: Hjem er et dashbord (hilsen, lagringsoversikt med stablet stolpe, kategorier, festede, foreslåtte mapper og filer,
@@ -349,7 +351,8 @@ når den kommer (se Fase 2), fylles lista derfra.
 
 - `GET /api/admin/apper` → `{skriv: {adresser, fra: 'innstilling'|'miljo'|'ingen'}, notat: {…}}` (admin).
 - `PUT /api/admin/apper {skriv?, notat?}` (streng med komma eller liste; `null` eller `''` = bruk miljøet). Ugyldig gir 400.
-- `GET /api/apps`: for Skriv og Notat er `url` den første kjente adressen, og `snarvei = {ext, mime, ny}`. `ny: true`
+- `GET /api/apps`: for Skriv og Notat er `url` adressen administratoren har lagt inn, ellers naboen i Skjold Cloud, ellers
+  standardadressen. `snarvei = {ext, mime, ny}` og `adresser` (de kjente adressene). `ny: true`
   betyr at «Ny» kan lage dokumenter der.
 
 ### API

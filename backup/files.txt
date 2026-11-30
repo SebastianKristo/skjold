@@ -16,6 +16,7 @@ utpressing.js
 bekreft.js
 trygg-url.js
 oppdater.js
+appvelger.js
 public/index.html
 public/ambient.html
 public/icon.svg
@@ -23,6 +24,7 @@ public/icon-180.png
 public/manifest.webmanifest
 public/sw.js
 public/pwa.js
+public/skjold-appvelger.js
 public/offline.html
 public/pwa/ikon-192.png
 public/pwa/ikon-512.png
