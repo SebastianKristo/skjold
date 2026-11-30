@@ -173,7 +173,7 @@ describe('Immich-import for alle brukerne (fra databasen)', () => {
     const p = tab.users.find((u: any) => u.immich_id === PER);
     expect(kari).toMatchObject({ name: 'Kari Nordmann', asset_count: 5, readable: true, suggestion: { user_id: me.id, reason: 'email' } });
     expect(p).toMatchObject({ email: 'per@eksempel.no', asset_count: 2, suggestion: { reason: 'cloud', create: { skjold_sub: 'sub-per' } } });
-    expect(tab.cloud_members).toEqual([expect.objectContaining({ sub: 'sub-per' })]);
+    expect(tab.cloud_members.map((m: any) => m.sub)).toEqual(['sub-per', 'sub-lise']);
   });
 
   it('lagrer koblingene og lager Per fra Skjold Cloud', async () => {
