@@ -23,7 +23,7 @@ type Nav = { href: string; label: string; icon: IconName; match: (p: string) => 
 const LIB_PATHS = ['/bibliotek', '/favoritter', '/arkiv', '/papirkurv', '/delt', '/videoer', '/personer', '/backup', '/innstillinger', '/admin', '/kart', '/mapper', '/minner'];
 
 export const TABS: Nav[] = [
-  { href: '/', label: 'Bilder', icon: 'photos', match: (p) => p === '/' || p.startsWith('/minne') },
+  { href: '/', label: 'Bilder', icon: 'photos', match: (p) => p === '/' || p.startsWith('/minne/') },
   { href: '/utforsk', label: 'Søk', icon: 'search', match: (p) => ['/utforsk', '/sted', '/ting', '/sok', '/nylig'].some((x) => p.startsWith(x)) },
   { href: '/album', label: 'Album', icon: 'album', match: (p) => p.startsWith('/album') },
   { href: '/bibliotek', label: 'Bibliotek', icon: 'library', match: (p) => LIB_PATHS.some((x) => p.startsWith(x)) },
@@ -33,7 +33,7 @@ const LIBRARY: Nav[] = [
   { href: '/favoritter', label: 'Favoritter', icon: 'heart', match: (p) => p.startsWith('/favoritter') },
   { href: '/personer', label: 'Personer', icon: 'people', match: (p) => p.startsWith('/personer') },
   { href: '/kart', label: 'Steder', icon: 'map', match: (p) => p.startsWith('/kart') },
-  { href: '/minner', label: 'Minner', icon: 'sparkle', match: (p) => p.startsWith('/minne') },
+  { href: '/minner', label: 'Minner', icon: 'sparkle', match: (p) => p.startsWith('/minner') },
   { href: '/videoer', label: 'Videoer', icon: 'video', match: (p) => p.startsWith('/videoer') },
   { href: '/mapper', label: 'Mapper', icon: 'folder', match: (p) => p.startsWith('/mapper') },
   { href: '/delt', label: 'Delte lenker', icon: 'link', match: (p) => p.startsWith('/delt') },

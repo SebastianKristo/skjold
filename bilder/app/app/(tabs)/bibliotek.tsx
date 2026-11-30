@@ -190,6 +190,6 @@ const s = StyleSheet.create({
   faces: { flex: 1, flexDirection: 'row', flexWrap: 'wrap' },
   mosaic: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   mosaicCell: { width: '48%', flexGrow: 1, height: '48%', borderRadius: 12, overflow: 'hidden', backgroundColor: colors.card2 },
-  placeLabel: { position: 'absolute', left: 12, bottom: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  placeLabel: { position: 'absolute', left: 12, top: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 5 },
   deviceIcon: { width: 54, height: 54, borderRadius: 27, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
 });

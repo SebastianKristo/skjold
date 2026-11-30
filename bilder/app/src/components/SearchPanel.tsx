@@ -128,7 +128,7 @@ function SearchPanel({ initial }: { initial: SearchFilters }) {
             <View style={s.group}>
               <Kicker>Kamera</Kicker>
               <View style={s.chips}>
-                {ex.data.cameras.slice(0, 14).map((c) => <Chip key={`${c.make}-${c.model}`} icon="camera" label={c.model} active={f.camera === c.model} onPress={() => set({ camera: f.camera === c.model ? undefined : c.model })} />)}
+                {ex.data.cameras.slice(0, 14).map((c) => <Chip key={`${c.make}-${c.model}`} label={c.model} active={f.camera === c.model} onPress={() => set({ camera: f.camera === c.model ? undefined : c.model })} />)}
               </View>
             </View>
           ) : null}

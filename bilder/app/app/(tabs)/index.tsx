@@ -40,7 +40,7 @@ export default function Photos() {
     <View style={{ zIndex: 5 }}>
       <View style={[s.head, { paddingTop: topPad, height: topPad + HEAD_H }]}>
         {wide ? <T weight="bold" size={26} style={{ letterSpacing: -0.5, marginRight: 12 }}>Bilder</T> : null}
-        <BackupPill />
+        {Platform.OS === 'web' && wide ? null : <BackupPill />}
         <View style={{ flex: 1 }} />
         {wide ? (
           <>

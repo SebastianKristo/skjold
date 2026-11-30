@@ -14,6 +14,7 @@ npm start                            # Expo (telefon: development build, siden a
 
 Falsk server: `admin@eksempel.no` / `skjold123` (administrator) eller `ola@eksempel.no` / `skjold123`.
 `FALSK_TOM=1 PORT=2291 node scripts/falsk-server.mjs` gir en tom server som ber om førstegangsoppsett.
+Tester: `npm test` (Node sin testløper, `test/*.test.ts`) og `npx tsc --noEmit`.
 Skjermbilder: `node scripts/skjermbilder.mjs` (Playwright med Chromium) → `skjermbilder/`.
 Ikonene: `npm run icons` (av merket i `bilder/merke`).
 
@@ -48,7 +49,14 @@ trykk ▶. En gratis Apple-konto holder for din egen telefon (appen må da insta
 
 ## Oppbygning
 
-- `app/` – sidene (expo-router). `(tabs)/` har skallet: fanelinje på mobil, sidemeny på iPad og web.
+- `app/` – sidene (expo-router). `(tabs)/` har skallet: en flytende glasskapsel (Bilder, Album, Bibliotek) med en egen
+  rund søkeknapp på telefon, sidemeny på iPad og web. Fanene er `index.tsx` (Bilder), `utforsk.tsx` (Søk),
+  `album/` og `bibliotek.tsx`. Nye sider: `nylig/[kind].tsx` (nylig tatt, lagt til, sett, redigert, delt), `minner.tsx`
+  og `mapper.tsx`.
+- `src/components/Glass.tsx` – glasset: Liquid Glass på iOS 26 (`expo-glass-effect`), `expo-blur` ellers, og
+  `backdrop-filter` på web.
+- `src/components/Memories.tsx` – de store minnekortene (høydepunkter og «n år siden») i tidslinjen og på Minner-siden.
+- `src/albumList.ts`, `src/recentList.ts` – ren logikk for Album-fanen og «Nylige søk» (testes med `npm test`).
 - `src/api.ts`, `src/normalize.ts` – klienten mot serveren. Tåler både `taken_at` og `takenAt`.
 - `src/components/PhotoGrid.tsx` – tidslinjen: måneder som lastes når de synes, dager side om side på samme linje,
   kolonner etter bredden med knipe-zoom (Ctrl + hjul på web), flervalg og årsfelt/rask rullefelt (`FastScroller.tsx`).

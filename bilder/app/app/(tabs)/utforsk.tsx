@@ -61,7 +61,7 @@ export default function Search() {
     const t = setTimeout(() => rememberSearch(describeSearch(urlParams, personName)), 1200);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, searching]);
+  }, [key, searching, ex.data]);
 
   const clearAll = Object.fromEntries(Object.keys(params).map((k) => [k, undefined]));
   const set = (patch: Partial<SearchFilters>) => router.setParams({ ...clearAll, ...paramsFromFilters({ ...filters, ...patch }) } as never);
