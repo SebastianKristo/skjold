@@ -191,7 +191,7 @@ export function CollectionPage() {
           <p className="coll-hero__count">{countText(data.count)}</p>
           {data.description && <p className="coll-hero__desc">{data.description}</p>}
           <div className="coll-hero__actions">
-            <button className="btn btn--primary" onClick={() => void start(false)} disabled={!data.items.length || starting} data-nav>
+            <button className="btn btn--play" onClick={() => void start(false)} disabled={!data.items.length || starting} data-nav>
               {starting ? <Spinner size={18} /> : <Icon name="play" size={18} />}
               Spill alle
             </button>

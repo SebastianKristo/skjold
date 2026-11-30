@@ -6,8 +6,12 @@
 
 /* ───────────────────────────── Knapper
    Én form: avrundet rektangel (--r-md). Tre høyder: --btn--sm 32, standard 38, --btn--lg 46.
-   Varianter: primary (aksent – hovedhandlingen, også «Spill av»), secondary (grå flate), ghost (bare tekst),
-   danger (rød), glass (over bilder). Ikonknapper er runde (.icon-btn). Lenker i tekst: .link-btn. */
+   Varianter (eierens valg 30.11.2026):
+   - play: aksent (gull) – bare avspilling: «Spill av», «Fortsett», «Spill alle», «Bland», «Se nå»
+   - primary: hvit med svart tekst – alle andre hovedhandlinger: «Lagre», «Lag rom», «Opprett», «Be om», «Legg til»
+     (samme som den hvite kapselen på innlogging og oppsett)
+   - secondary (standard, grå flate), ghost (bare tekst), danger (rød), glass (over bilder).
+   Ikonknapper er runde (.icon-btn). Lenker i tekst: .link-btn. */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -54,13 +58,20 @@
   color: var(--accent);
   border-color: rgba(var(--accent-rgb), 0.4);
 }
-.btn--primary,
+.btn--primary {
+  background: var(--brand-light);
+  border-color: transparent;
+  color: #0b0b0c;
+}
+.btn--primary:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: transparent;
+}
 .btn--play {
   background: var(--accent);
   border-color: transparent;
   color: var(--accent-contrast);
 }
-.btn--primary:hover:not(:disabled),
 .btn--play:hover:not(:disabled) {
   background: var(--accent-hover);
   border-color: transparent;

@@ -1468,7 +1468,7 @@ function Player({ session }: { session: PlayerSession }) {
               )}
             </p>
             <div className="still__actions">
-              <button className="btn btn--primary" onClick={continueWatching} autoFocus>
+              <button className="btn btn--play" onClick={continueWatching} autoFocus>
                 <Icon name="play" size={16} />
                 <span>Fortsett å se</span>
               </button>
@@ -1489,7 +1489,7 @@ function Player({ session }: { session: PlayerSession }) {
             </h2>
             {episodeLine && <p className="still__text">{episodeLine}</p>}
             <div className="still__actions">
-              <button className="btn btn--primary" onClick={watchAgain} autoFocus>
+              <button className="btn btn--play" onClick={watchAgain} autoFocus>
                 <Icon name="play" size={16} />
                 <span>Se igjen</span>
               </button>

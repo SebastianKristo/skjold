@@ -553,12 +553,12 @@ function NowShowing({
         <div className="party-now__line">{itemLine(item)}</div>
         <div className="party-now__actions">
           {room.started ? (
-            <button className="btn btn--primary btn--lg" onClick={onWatch} data-nav>
+            <button className="btn btn--play btn--lg" onClick={onWatch} data-nav>
               <Icon name="play" size={16} />
               {following ? 'Åpne spilleren' : 'Se med'}
             </button>
           ) : room.isHost ? (
-            <button className="btn btn--primary btn--lg" onClick={onStart} disabled={busy === 'start'} data-nav>
+            <button className="btn btn--play btn--lg" onClick={onStart} disabled={busy === 'start'} data-nav>
               <Icon name="play" size={16} />
               Start
             </button>

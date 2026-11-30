@@ -322,7 +322,7 @@ function ProgramSheet({ program, channel, onClose, onPlay }: { program: LiveProg
         )}
         <div className="btn-row">
           {airing && (
-            <button className="btn btn--primary" onClick={onPlay} autoFocus>
+            <button className="btn btn--play" onClick={onPlay} autoFocus>
               <Icon name="play" size={16} /> Se nå
             </button>
           )}

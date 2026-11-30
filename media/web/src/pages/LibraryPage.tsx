@@ -2,14 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/endpoints';
 import type { Genre, ItemSummary, LetterIndex, RecommendedRow, SortKey } from '../api/types';
-import { useAuth } from '../auth/AuthContext';
 import { EmptyState, ErrorState, PageLoader, Spinner } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { Img } from '../components/Img';
 import { LibraryMenu } from '../components/LibraryMenu';
 import { MediaCard } from '../components/MediaCard';
 import { Menu } from '../components/Menu';
-import { PageHeader, POSTER_MAX, POSTER_MIN, posterVars, usePosterSize } from '../components/PageHeader';
+import { POSTER_MAX, POSTER_MIN, posterVars, usePosterSize } from '../components/PageHeader';
 import { usePlay } from '../components/PlayContext';
 import { useShellData } from '../components/ShellData';
 import { Shelf } from '../components/Shelf';
@@ -68,10 +67,27 @@ function useLibraryFilters() {
   };
 }
 
-/** Et bibliotek (`libraryId`) eller alle av en type (`/movies`, `/shows`). Felles sidehode: navnet, faner i midten, «Bland» til høyre. */
+/** Stien øverst på biblioteksidene: «BIBLIOTEK / FILMER» i IBM Plex Mono. */
+function LibraryCrumb({ parts }: { parts: string[] }) {
+  return (
+    <nav className="lib-crumb" aria-label="Plassering">
+      {parts.map((p, i) => (
+        <span key={i} className="lib-crumb__part" aria-current={i === parts.length - 1 ? 'page' : undefined}>
+          {i > 0 && (
+            <span className="lib-crumb__sep" aria-hidden>
+              /
+            </span>
+          )}
+          {p}
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+/** Et bibliotek (`libraryId`) eller alle av en type (`/movies`, `/shows`). Silo-oppsett: sti, «Bland» og faner øverst. */
 export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'movie' | 'show' }) {
   const { libraries } = useShellData();
-  const { system } = useAuth();
   const [params, setParams] = useSearchParams();
   const { play } = usePlay();
   const notify = useToast();
@@ -130,21 +146,27 @@ export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'm
 
   return (
     <div className="library" style={posterVars(size)}>
-      <PageHeader
-        className="page"
-        title={title}
-        subtitle={system?.name}
-        menu={<LibraryMenu library={lib} />}
-        tabs={TABS}
-        tab={tab}
-        onTab={setTab}
-        extra={
-          <button className="btn btn--sm" onClick={() => void shuffle()} disabled={shuffling} data-nav>
-            {shuffling ? <Spinner size={16} /> : <Icon name="shuffle" size={16} strokeWidth={2} />}
+      {/* Bibliotekene beholder Silo-hodet (eierens valg 30.11.2026): stien i mono til venstre, «Bland» og fanene i en
+          kapsel til høyre. Alle andre sider bruker PageHeader. */}
+      <header className="lib-head page">
+        <div className="lib-head__id">
+          <LibraryCrumb parts={['Bibliotek', title]} />
+          <LibraryMenu library={lib} />
+        </div>
+        <div className="lib-head__tools">
+          <button className="btn lib-shuffle" onClick={() => void shuffle()} disabled={shuffling} data-nav>
+            {shuffling ? <Spinner size={16} /> : <Icon name="shuffle" size={17} strokeWidth={2} />}
             Bland
           </button>
-        }
-      />
+          <nav className="lib-tabs" role="tablist" aria-label="Visning">
+            {TABS.map((t) => (
+              <button key={t.id} role="tab" aria-selected={tab === t.id} className={`lib-tabs__tab ${tab === t.id ? 'is-active' : ''}`} onClick={() => setTab(t.id)} data-nav>
+                {t.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </header>
 
       {tab === 'recommended' && <Recommended type={type} libraryId={libraryId} />}
       {tab === 'library' && <LibraryGrid type={type} libraryId={libraryId} title={title} size={size} onSize={setSize} />}

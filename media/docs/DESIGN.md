@@ -129,9 +129,14 @@ Alt står i `web/src/styles/tokens.css`. Stilfilene bruker rollene, ikke egne fa
 Klassene ligger i `components.css`; React-komponentene i `components/` (og `pages/settings/ui.tsx` for administrasjonen,
 som nå lager de samme klassene).
 
-- **Knapp** `.btn` (+ `--primary`, `--ghost`, `--danger`, `--glass`, `--sm`, `--lg`, `--icon`, `--block`, `.is-on`):
-  avrundet rektangel. Primær er aksentfargen overalt (også «Spill av», `.btn--play`). Standard er grå flate med tynn
-  ramme. Bare oppsett og innlogging har den hvite kapselen (regel 3, `onboarding.css`).
+- **Knapp** `.btn` (+ `--play`, `--primary`, `--ghost`, `--danger`, `--glass`, `--sm`, `--lg`, `--icon`, `--block`,
+  `.is-on`): avrundet rektangel. Standard er grå flate med tynn ramme. **Fargeregelen (eierens valg 30.11.2026):**
+  - `.btn--play` = aksentfargen (gull): bare avspilling – «Spill av», «Fortsett», «Fortsett å se», «Se igjen»,
+    «Spill alle», «Se nå», «Se med», «Start» i «Se sammen» og «Spill av nå» på neste episode.
+  - `.btn--primary` = hvit med svart tekst: alle andre hovedhandlinger – «Lagre», «Lag rom», «Opprett», «Be om»,
+    «Legg til», lagrelinjen i innstillingene, dialoger. Samme uttrykk som den hvite kapselen på innlogging og oppsett.
+    I administrasjonen gir både `variant="primary"` og `variant="gold"` hvit primærknapp.
+  - Én hovedhandling per flate. Resten er standard (grå) eller ghost.
 - **Ikonknapp** `.icon-btn` (runde 40 / 32 / 52), og samme utseende på `.phead__icon`, `.shelf__arrow` og `.dbtn`.
 - **Merke** `.pill` (mono, versaler, kapsel – 4K, HDR, PERSONLIG) og kvalitetsmerkene `.qbadge` på kortene.
 - **Statusmerke** `.tag` / `.apill` (vanlig tekst i kapsel, med tone).
@@ -139,9 +144,12 @@ som nå lager de samme klassene).
 - **Felt** `.input` / `.afield` / `.aselect` (38 høye, `--surface-3`, aksentring ved fokus), **søkefelt** `.searchfield`
   (kapsel, som søket i toppfeltet), **bryter** `.switch` / `.aswitch` (44 × 26, aksent når den er på).
 - **Kort og grupper** `.surface` / `.glass-card` / `.agroup`: `--surface-2`, `--line`, `--r-lg`.
-- **Sidehode** `PageHeader` (`.phead`): navn og server til venstre, faner i midten, verktøy til høyre. Brukes på alle
-  sidene i bla-delen: Hjem, bibliotekene, detaljsidene, samlingene, Nedlastinger, Kalender, Søk, «Søk og last ned»,
-  For deg, Favoritter, Direkte-TV og «Se sammen». Administrasjonen bruker `Page` (ikon, tittel `--fs-title`,
+- **Sidehode** `PageHeader` (`.phead`): navn og server til venstre, faner i midten, verktøy til høyre. Brukes på
+  sidene i bla-delen: Hjem, detaljsidene, samlingene, Nedlastinger, Kalender, Søk, «Søk og last ned», For deg,
+  Favoritter, Direkte-TV og «Se sammen».
+- **Bibliotekhodet** (`.lib-head`, eierens valg 30.11.2026): biblioteksidene (Filmer, Serier og de andre
+  bibliotekene) beholder Silo-hodet – stien «BIBLIOTEK / FILMER» i IBM Plex Mono til venstre, «Bland» og fanene
+  «Anbefalt / Bibliotek / Samlinger» i en glasskapsel til høyre. Det bygger på de felles tokens og `.btn`. Administrasjonen bruker `Page` (ikon, tittel `--fs-title`,
   beskrivelse, handlinger) med valgt side markert som i sidepanelet (aksenttekst og strek i kanten).
 - **Seksjonshode** `.sect-head` og hyllene `.shelf__title` (`--fs-heading`).
 - **Tom tilstand / feil / lasting** `EmptyState`, `ErrorState`, `PageLoader`, `Spinner` (`components/Feedback.tsx`);
@@ -151,7 +159,7 @@ som nå lager de samme klassene).
 
 ### Regler for nye sider
 
-1. Start med `PageHeader` (eller `Page` i administrasjonen). Ingen egne store titler.
+1. Start med `PageHeader` (biblioteksidene: `.lib-head`, administrasjonen: `Page`). Ingen egne store titler.
 2. Bruk tokens for farge, hjørner, skrift og avstand. Ingen nye fargekoder utenom merkevaren og bilder.
 3. Bruk `.btn`, `.icon-btn`, `.pill`, `.tag`, `.chip`, `.segmented`, `.input`, `.searchfield` og `.surface` før du
    lager noe eget. Trenger du en ny variant, legg den i `components.css` og her.
@@ -162,4 +170,5 @@ som nå lager de samme klassene).
 - Spilleren (`player.css`, `miniplayer.css`) har sitt eget mørke glass over videoen; bare menyene er felles.
 - Oppsett og innlogging (`onboarding.css`, `cloud.css`) og «Hvem ser på?» følger sin egen mal (regel 3).
 - «Gratis filmer» (`free.css`) er ikke gått gjennom ennå; den får de nye verdiene gjennom tokens.
+- Spill av/pause-knappen i spilleren (`.pbtn--play`) er fortsatt mørkt glass, ikke gull.
 - Profilvelgeren, metadata-redigeringen og administrasjonens grafer har fortsatt noen egne farger.
