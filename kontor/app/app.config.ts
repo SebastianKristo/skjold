@@ -61,7 +61,8 @@ const config: ExpoConfig = {
   android: {
     package: V.bundleId,
     versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1),
-    adaptiveIcon: { foregroundImage: `${V.ikoner}/adaptive-icon.png`, backgroundColor: BG },
+    // Skjold Kontor har bakgrunnen som eget bilde (kontor/merke/lag-merke.mjs); de andre bruker fargen.
+    adaptiveIcon: { foregroundImage: `${V.ikoner}/adaptive-icon.png`, backgroundColor: BG, ...(V.id === 'kontor' ? { backgroundImage: `${V.ikoner}/adaptive-bakgrunn.png` } : {}) },
     // «Åpne med» fra filbehandlere, e-post og nettlesere, bare for filtypene til programmet.
     intentFilters: androidIntentFiltre(V.slag),
     permissions: [],

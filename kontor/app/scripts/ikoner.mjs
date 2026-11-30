@@ -1,17 +1,18 @@
 // Lager app-ikonet, det adaptive Android-ikonet, splash og favicon for appene fra logoene i kontor/merke/.
-//   npm run icons                 alle fire (Skjold Kontor, Dokument, Regneark og Presentasjon)
+//   npm run icons                 Dokument, Regneark og Presentasjon
+//   Skjold Kontor (assets/) lages av kontor/merke/lag-merke.mjs, fordi logoen har skygge og glans som tegnes i Chromium.
 //   npm run icons -- dokument     bare én
 //
 //   ../merke/skjold-<app>-ikon.svg  flisen med runde hjørner. iOS og Android legger på sine egne hjørner, så
 //                                   app-ikonet tegnes med en firkantet bakgrunn i samme farge bak flisen.
-//   Skjold Kontor havner i assets/, de andre i assets/<app>/ (samme mapper som i src/logikk/variant.ts).
+//   Appene havner i assets/<app>/ (samme mapper som i src/logikk/variant.ts).
 import sharp from 'sharp';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const APPER = { kontor: 'assets', dokument: 'assets/dokument', regneark: 'assets/regneark', presentasjon: 'assets/presentasjon' };
+const APPER = { dokument: 'assets/dokument', regneark: 'assets/regneark', presentasjon: 'assets/presentasjon' };
 const valgt = process.argv.slice(2);
 for (const a of valgt) if (!APPER[a]) { console.error(`Ukjent app «${a}». Bruk ${Object.keys(APPER).join(', ')}.`); process.exit(1); }
 
