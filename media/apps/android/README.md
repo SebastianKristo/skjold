@@ -36,6 +36,12 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties   # or export ANDROID_HOME
 Release builds (`assembleRelease`) are signed with the debug key so they install directly; configure your
 own `signingConfig` before publishing anywhere.
 
+## Android TV / Google TV without the Play Store
+
+Sideloading over ADB, ready-made APKs from GitHub Actions («Media – Android», release `media-android-latest`) and an
+optional, reversible clean-up of ads/recommendations/tracking: see [`docs/ANDROID-TV.md`](../../docs/ANDROID-TV.md) and
+`tools/tv.sh` (`koble`, `par`, `installer`, `rydd`, `angre`, `status`).
+
 ## Install
 
 **Phone / tablet** (USB debugging or wireless debugging on):
