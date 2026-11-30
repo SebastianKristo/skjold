@@ -134,3 +134,48 @@ export function absolutizePlaylist(text: string, base: string): string {
     })
     .join('\n');
 }
+
+const attrsOf = (line: string): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const m of line.matchAll(/([A-Z0-9-]+)=("([^"]*)"|[^,]*)/g)) out[m[1]!] = m[3] ?? m[2]!;
+  return out;
+};
+
+/**
+ * En hovedspilleliste (master) med mange kvaliteter og lydspor gjøres om til én: den beste H.264-varianten opp til
+ * ~6 Mbit/s og ett lydspor (norsk/svensk/dansk først). ffmpeg i Jellyfin ser da nøyaktig ett bilde- og ett lydspor.
+ * Med hele listen kunne Jellyfin koble feil spor og gi svart bilde (NRK). Er det ingen varianter, returneres teksten urørt (ren – testet).
+ */
+export function singleVariantPlaylist(text: string, maxBandwidth = 6_000_000): string {
+  const lines = text.split(/\r?\n/);
+  type Variant = { inf: string; uri: string; a: Record<string, string> };
+  const variants: Variant[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!.trim();
+    if (!l.startsWith('#EXT-X-STREAM-INF:')) continue;
+    let j = i + 1;
+    while (j < lines.length && (!lines[j]!.trim() || lines[j]!.trim().startsWith('#'))) j++;
+    if (j < lines.length) variants.push({ inf: l, uri: lines[j]!.trim(), a: attrsOf(l.slice('#EXT-X-STREAM-INF:'.length)) });
+  }
+  if (!variants.length) return text;
+  const video = variants.filter((v) => v.a.RESOLUTION && (!v.a.CODECS || /avc1/i.test(v.a.CODECS)));
+  const pool = video.length ? video : variants;
+  const bw = (v: Variant) => Number(v.a['AVERAGE-BANDWIDTH'] || v.a.BANDWIDTH) || 0;
+  const under = pool.filter((v) => bw(v) <= maxBandwidth).sort((x, y) => bw(y) - bw(x));
+  const pick = under[0] ?? [...pool].sort((x, y) => bw(x) - bw(y))[0]!;
+
+  const head = lines.filter((l) => /^#EXTM3U|^#EXT-X-VERSION|^#EXT-X-INDEPENDENT-SEGMENTS/.test(l.trim()));
+  const media: string[] = [];
+  const group = pick.a.AUDIO;
+  if (group) {
+    const audio = lines
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith('#EXT-X-MEDIA:'))
+      .map((l) => ({ l, a: attrsOf(l.slice('#EXT-X-MEDIA:'.length)) }))
+      .filter((m) => m.a.TYPE === 'AUDIO' && m.a['GROUP-ID'] === group);
+    const lang = (m: { a: Record<string, string> }) => /^(no|nb|nn|nor|sv|swe|da|dan)/i.test(m.a.LANGUAGE ?? '');
+    const best = audio.find((m) => lang(m) && m.a.DEFAULT === 'YES') ?? audio.find(lang) ?? audio.find((m) => m.a.DEFAULT === 'YES') ?? audio[0];
+    if (best) media.push(best.l.replace(/DEFAULT=NO/, 'DEFAULT=YES').replace(/AUTOSELECT=NO/, 'AUTOSELECT=YES'));
+  }
+  return [...(head.length ? head : ['#EXTM3U']), ...media, pick.inf, pick.uri, ''].join('\n');
+}

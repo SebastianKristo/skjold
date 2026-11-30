@@ -15,7 +15,7 @@ import { run, tx } from '../db.js';
 import { HttpError, badRequest, notFound, now } from '../util/misc.js';
 import { engineMode, engineState } from '../engine/state.js';
 import { jfFetch } from '../engine/jellyfin/client.js';
-import { parseM3u, absolutizePlaylist, type M3uChannel } from '../livetv/m3u.js';
+import { parseM3u, absolutizePlaylist, singleVariantPlaylist, type M3uChannel } from '../livetv/m3u.js';
 import { parseXmltv } from '../livetv/xmltv.js';
 import { GEO_LABEL, NOT_AVAILABLE, PRESET_GROUPS, PRESETS, presetById } from '../livetv/presets.js';
 import { resolveStream, forgetResolved } from '../livetv/resolve.js';
@@ -304,12 +304,13 @@ export default async function livetvRoutes(app: FastifyInstance) {
       req.log.warn({ channel: row.name, err: String(e?.message ?? e) }, 'direkte-TV: fant ikke strømmen');
       return reply.code(502).type('text/plain; charset=utf-8').send(String(e?.message ?? 'Strømmen er ikke tilgjengelig'));
     }
-    // Spillelisten hentes og gjøres absolutt (ffmpeg i Jellyfin leser den herfra); ellers videresending.
+    // Spillelisten hentes, kortes ned til én kvalitet og ett lydspor (svart bilde på NRK med hele listen) og gjøres
+    // absolutt (ffmpeg i Jellyfin leser den herfra); ellers videresending.
     try {
       const r = await fetchText(url, null, 10_000);
       if (!r.text.trimStart().startsWith('#EXTM3U')) throw new Error('ikke HLS');
       reply.header('Cache-Control', 'no-store');
-      return reply.type('application/vnd.apple.mpegurl').send(absolutizePlaylist(r.text, r.finalUrl));
+      return reply.type('application/vnd.apple.mpegurl').send(absolutizePlaylist(singleVariantPlaylist(r.text), r.finalUrl));
     } catch {
       forgetResolved(preset.id);
       return reply.redirect(url, 302);
