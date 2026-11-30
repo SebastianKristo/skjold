@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { api } from '../../src/api';
-import { FileBrowser } from '../../src/components/FileBrowser';
-import { Chip, Field } from '../../src/components/ui';
-import { useDebounced, useIsWide } from '../../src/hooks';
+import { api } from '../../../src/api';
+import { useSidebarLayout } from '../../../src/components/layout';
+import { FileBrowser } from '../../../src/components/FileBrowser';
+import { Chip, Field } from '../../../src/components/ui';
+import { useDebounced } from '../../../src/hooks';
 
 const TYPES = [
   { value: '', label: 'Alt' },
@@ -20,7 +21,7 @@ const TYPES = [
 /** Søk i hele Drive (GET /api/search). Kategoriene på Hjem åpner søket med en type (`/sok?type=image`). */
 export default function Search() {
   const p = useLocalSearchParams<{ type?: string; title?: string }>();
-  const wide = useIsWide();
+  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
   const [q, setQ] = useState('');
   const [type, setType] = useState(p.type ? String(p.type) : '');
   const dq = useDebounced(q.trim(), 250);

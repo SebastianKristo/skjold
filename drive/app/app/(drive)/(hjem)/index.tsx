@@ -1,24 +1,26 @@
 import { Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { newFolder, openEntry, remember, scanDocument } from '../../src/actions';
-import { api } from '../../src/api';
-import { FolderArt } from '../../src/components/Art';
-import { showActions } from '../../src/components/EntrySheet';
-import { FileIcon } from '../../src/components/FileIcon';
-import { Icon, type IconName } from '../../src/components/Icon';
-import { RoundAction } from '../../src/components/Sheet';
-import { MeAvatar } from '../../src/components/SkjoldRing';
-import { StorageCard, usedShare } from '../../src/components/Storage';
-import { useBottomInset, useSidebarLayout } from '../../src/components/layout';
-import { ErrorView, IconButton, Loading, T } from '../../src/components/ui';
-import { CATEGORIES, folderColor, sumTypes } from '../../src/core/color';
-import { formatBytes, formatDate, greeting } from '../../src/core/format';
-import type { HomeData } from '../../src/core/types';
-import { useApiVersion, useQuery } from '../../src/hooks';
-import { toast } from '../../src/store';
-import { colors, radius, tint } from '../../src/theme';
-import { enqueue, pickFiles, takePhoto } from '../../src/uploads';
+import { newFolder, openEntry, remember, scanDocument } from '../../../src/actions';
+import { api } from '../../../src/api';
+import { FolderArt } from '../../../src/components/Art';
+import { showActions } from '../../../src/components/EntrySheet';
+import { FileIcon } from '../../../src/components/FileIcon';
+import { GlassIconButton } from '../../../src/components/Glass';
+import { Icon, type IconName } from '../../../src/components/Icon';
+import { RoundAction } from '../../../src/components/Sheet';
+import { MeAvatar } from '../../../src/components/SkjoldRing';
+import { StorageCard, usedShare } from '../../../src/components/Storage';
+import { nativeTabs, useBottomInset, useSidebarLayout } from '../../../src/components/layout';
+import { AddButton } from '../../../src/components/Shell';
+import { ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
+import { CATEGORIES, folderColor, sumTypes } from '../../../src/core/color';
+import { formatBytes, formatDate, greeting } from '../../../src/core/format';
+import type { HomeData } from '../../../src/core/types';
+import { useApiVersion, useQuery } from '../../../src/hooks';
+import { toast } from '../../../src/store';
+import { colors, radius, tint } from '../../../src/theme';
+import { enqueue, pickFiles, takePhoto } from '../../../src/uploads';
 
 const REASON: Record<HomeData['files'][number]['reason'], string> = { opened: 'Du åpnet', edited: 'Endret', uploaded: 'Lastet opp', shared: 'Delt med deg' };
 const CAT_ICON: Record<string, IconName> = { document: 'doc', image: 'image', video: 'video', audio: 'music' };
@@ -66,8 +68,12 @@ export default function Home() {
           {d ? `Lagring brukt: ${Math.round(usedShare(d.storage) * 100)} %` : `${greeting()}!`}
         </T>
       </View>
-      <IconButton icon="search" label="Søk" onPress={() => router.navigate('/sok')} style={{ backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line }} />
-      <IconButton icon="bell" label="Aktivitet" onPress={() => router.navigate('/aktivitet')} style={{ backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <GlassIconButton icon="search" label="Søk" onPress={() => router.navigate('/sok')} />
+        <GlassIconButton icon="bell" label="Aktivitet" onPress={() => router.navigate('/aktivitet')} />
+        {/* iOS: + står her (og i Filer), siden systemets fanelinje bare er for navigasjon. */}
+        {nativeTabs ? <AddButton /> : null}
+      </View>
     </View>
   );
 

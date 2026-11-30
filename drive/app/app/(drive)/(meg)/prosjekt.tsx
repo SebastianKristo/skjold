@@ -1,12 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { api } from '../../src/api';
-import { choose, confirm, prompt } from '../../src/components/Dialog';
-import { FileBrowser } from '../../src/components/FileBrowser';
-import { IconButton } from '../../src/components/ui';
-import { FOLDER_COLORS } from '../../src/core/color';
-import type { Entry } from '../../src/core/types';
-import { useQuery } from '../../src/hooks';
-import { toast } from '../../src/store';
+import { api } from '../../../src/api';
+import { choose, confirm, prompt } from '../../../src/components/Dialog';
+import { FileBrowser } from '../../../src/components/FileBrowser';
+import { IconButton } from '../../../src/components/ui';
+import { FOLDER_COLORS } from '../../../src/core/color';
+import type { Entry } from '../../../src/core/types';
+import { useQuery } from '../../../src/hooks';
+import { toast } from '../../../src/store';
 
 /** Ett prosjekt (`/prosjekt?id=`): filene og mappene i det, med «Fjern fra prosjektet» ved flervalg. */
 export default function ProjectScreen() {

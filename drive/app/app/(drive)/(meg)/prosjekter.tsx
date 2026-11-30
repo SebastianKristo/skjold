@@ -1,19 +1,18 @@
 import { Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
-import { newProject } from '../../src/actions';
-import { api } from '../../src/api';
-import { FileIcon } from '../../src/components/FileIcon';
-import { Icon } from '../../src/components/Icon';
-import { useBottomInset, useSidebarLayout } from '../../src/components/layout';
-import { Button, Empty, ErrorView, Header, Loading, T } from '../../src/components/ui';
-import { formatBytes, formatDate } from '../../src/core/format';
-import type { Project } from '../../src/core/types';
-import { useIsWide, useQuery } from '../../src/hooks';
-import { colors, radius, tint } from '../../src/theme';
+import { newProject } from '../../../src/actions';
+import { api } from '../../../src/api';
+import { FileIcon } from '../../../src/components/FileIcon';
+import { Icon } from '../../../src/components/Icon';
+import { useBottomInset, useSidebarLayout } from '../../../src/components/layout';
+import { Button, Empty, ErrorView, Header, Loading, T } from '../../../src/components/ui';
+import { formatBytes, formatDate } from '../../../src/core/format';
+import type { Project } from '../../../src/core/types';
+import { useQuery } from '../../../src/hooks';
+import { colors, radius, tint } from '../../../src/theme';
 
 /** Prosjekter: samlinger av filer og mapper fra hvor som helst, uten å flytte dem (v1.2). */
 export default function Projects() {
-  const wide = useIsWide();
   const sidebar = useSidebarLayout();
   const bottom = useBottomInset();
   const { width } = useWindowDimensions();
@@ -24,7 +23,7 @@ export default function Projects() {
   const w = (inner - (cols - 1) * 12) / cols;
   return (
     <View style={{ flex: 1 }}>
-      <Header title="Prosjekter" back={!wide} right={<Button title="Nytt" icon="plus" small onPress={() => void add()} />} />
+      <Header title="Prosjekter" back={!sidebar} right={<Button title="Nytt" icon="plus" small onPress={() => void add()} />} />
       {q.error && !q.data ? <ErrorView message={q.error} onRetry={q.reload} /> : !q.data ? <Loading /> : !q.data.length ? (
         <Empty icon="project" title="Ingen prosjekter ennå" text="Samle filer og mapper fra hvor som helst i et prosjekt, uten å flytte dem. Bra for en reise, en oppussing eller en rapport.">
           <Button title="Lag et prosjekt" icon="plus" onPress={() => void add()} />

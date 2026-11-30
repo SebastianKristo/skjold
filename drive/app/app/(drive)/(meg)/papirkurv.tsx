@@ -1,10 +1,11 @@
-import { api } from '../../src/api';
-import { choose, confirm } from '../../src/components/Dialog';
-import { FileBrowser } from '../../src/components/FileBrowser';
-import { Button } from '../../src/components/ui';
-import type { Entry } from '../../src/core/types';
-import { useIsWide, useQuery } from '../../src/hooks';
-import { toast } from '../../src/store';
+import { api } from '../../../src/api';
+import { useSidebarLayout } from '../../../src/components/layout';
+import { choose, confirm } from '../../../src/components/Dialog';
+import { FileBrowser } from '../../../src/components/FileBrowser';
+import { Button } from '../../../src/components/ui';
+import type { Entry } from '../../../src/core/types';
+import { useQuery } from '../../../src/hooks';
+import { toast } from '../../../src/store';
 
 async function restore(ids: string[]) {
   try { await api.client.restoreTrash(ids); api.changed(); toast('Gjenopprettet'); } catch (e) { toast((e as Error).message); }
@@ -23,7 +24,7 @@ async function onMore(e: Entry) {
 
 /** Papirkurven: gjenopprett eller slett for alltid. Tømmes av serveren etter 30 dager. */
 export default function Trash() {
-  const wide = useIsWide();
+  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
   const count = useQuery(() => api.client.trash(), []);
   const empty = async () => {
     if (!(await confirm('Tømme papirkurven?', 'Alt i papirkurven slettes for alltid. Dette kan ikke angres.', { ok: 'Tøm papirkurven', danger: true }))) return;

@@ -1,22 +1,23 @@
 import { Platform, Pressable, View } from 'react-native';
 import Constants from 'expo-constants';
 import * as Clipboard from 'expo-clipboard';
-import { api } from '../../src/api';
-import { confirm } from '../../src/components/Dialog';
-import { MeAvatar } from '../../src/components/SkjoldRing';
-import { Card, Header, Kicker, Page, Row, Section, T } from '../../src/components/ui';
-import { formatBytes } from '../../src/core/format';
-import { offlineBytes } from '../../src/core/offline';
-import { useApiVersion, useIsWide, useQuery } from '../../src/hooks';
-import { offlineSupported, syncOffline, useOffline } from '../../src/offline';
-import { toast } from '../../src/store';
-import { colors, setThemeMode, useThemeMode, type ThemeMode } from '../../src/theme';
-import { Icon, type IconName } from '../../src/components/Icon';
+import { api } from '../../../src/api';
+import { useSidebarLayout } from '../../../src/components/layout';
+import { confirm } from '../../../src/components/Dialog';
+import { MeAvatar } from '../../../src/components/SkjoldRing';
+import { Card, Header, Kicker, Page, Row, Section, T } from '../../../src/components/ui';
+import { formatBytes } from '../../../src/core/format';
+import { offlineBytes } from '../../../src/core/offline';
+import { useApiVersion, useQuery } from '../../../src/hooks';
+import { offlineSupported, syncOffline, useOffline } from '../../../src/offline';
+import { toast } from '../../../src/store';
+import { colors, setThemeMode, useThemeMode, type ThemeMode } from '../../../src/theme';
+import { Icon, type IconName } from '../../../src/components/Icon';
 
 
 export default function Settings() {
   useApiVersion();
-  const wide = useIsWide();
+  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
   const off = useOffline();
   const u = api.user;
   const info = useQuery(() => api.client.systemInfo(), []);

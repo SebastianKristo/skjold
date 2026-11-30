@@ -1,14 +1,15 @@
 import { Pressable, View } from 'react-native';
-import { api } from '../../src/api';
-import { openEntry } from '../../src/actions';
-import { FileIcon } from '../../src/components/FileIcon';
-import { Icon } from '../../src/components/Icon';
-import { UserAvatar } from '../../src/components/SkjoldRing';
-import { Card, Empty, ErrorView, Header, Loading, Page, T } from '../../src/components/ui';
-import { formatDate } from '../../src/core/format';
-import type { ActivityItem } from '../../src/core/types';
-import { useIsWide, useQuery } from '../../src/hooks';
-import { colors } from '../../src/theme';
+import { api } from '../../../src/api';
+import { useSidebarLayout } from '../../../src/components/layout';
+import { openEntry } from '../../../src/actions';
+import { FileIcon } from '../../../src/components/FileIcon';
+import { Icon } from '../../../src/components/Icon';
+import { UserAvatar } from '../../../src/components/SkjoldRing';
+import { Card, Empty, ErrorView, Header, Loading, Page, T } from '../../../src/components/ui';
+import { formatDate } from '../../../src/core/format';
+import type { ActivityItem } from '../../../src/core/types';
+import { useQuery } from '../../../src/hooks';
+import { colors } from '../../../src/theme';
 
 const folderName = (p: string | null) => {
   if (!p) return 'Min Drive';
@@ -35,7 +36,7 @@ export function describe(a: ActivityItem, meId?: string): string {
 
 /** Aktivitet: det som har skjedd med filene dine, og det andre har delt med deg. */
 export default function Activity() {
-  const wide = useIsWide();
+  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
   const q = useQuery(() => api.client.activity(), []);
   return (
     <View style={{ flex: 1 }}>

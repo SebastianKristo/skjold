@@ -1,19 +1,20 @@
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import { api } from '../../src/api';
-import { MeAvatar } from '../../src/components/SkjoldRing';
-import { StackedBar, usedShare } from '../../src/components/Storage';
-import { Card, Header, Kicker, Page, Row, T } from '../../src/components/ui';
-import { STORAGE_PARTS, sumTypes } from '../../src/core/color';
-import { formatBytes } from '../../src/core/format';
-import { useApiVersion, useIsWide, useQuery } from '../../src/hooks';
-import { offlineSupported, useOffline } from '../../src/offline';
-import { colors, radius } from '../../src/theme';
+import { api } from '../../../src/api';
+import { useSidebarLayout } from '../../../src/components/layout';
+import { MeAvatar } from '../../../src/components/SkjoldRing';
+import { StackedBar, usedShare } from '../../../src/components/Storage';
+import { Card, Header, Kicker, Page, Row, T } from '../../../src/components/ui';
+import { STORAGE_PARTS, sumTypes } from '../../../src/core/color';
+import { formatBytes } from '../../../src/core/format';
+import { useApiVersion, useQuery } from '../../../src/hooks';
+import { offlineSupported, useOffline } from '../../../src/offline';
+import { colors, radius } from '../../../src/theme';
 
 /** Meg: kontoen med Skjold-ringen, planen, lagring per filtype og resten av sidene. */
 export default function Me() {
   useApiVersion();
-  const wide = useIsWide();
+  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
   const off = useOffline();
   const u = api.user;
   const home = useQuery(() => api.client.home(), []);

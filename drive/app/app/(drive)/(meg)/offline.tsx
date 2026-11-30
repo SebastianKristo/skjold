@@ -1,18 +1,18 @@
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import { seen } from '../../src/actions';
-import { Header, Page, Card, Row, Empty, Button, T, Kicker, IconButton } from '../../src/components/ui';
-import { offlineBytes } from '../../src/core/offline';
-import { formatBytes, formatDate } from '../../src/core/format';
-import { baseName, isInside, parentPath } from '../../src/core/paths';
-import { useIsWide } from '../../src/hooks';
-import { removeOffline, syncOffline, useOffline } from '../../src/offline';
-import { colors } from '../../src/theme';
+import { seen } from '../../../src/actions';
+import { useSidebarLayout } from '../../../src/components/layout';
+import { Header, Page, Card, Row, Empty, Button, T, Kicker, IconButton } from '../../../src/components/ui';
+import { offlineBytes } from '../../../src/core/offline';
+import { formatBytes, formatDate } from '../../../src/core/format';
+import { baseName, isInside, parentPath } from '../../../src/core/paths';
+import { removeOffline, syncOffline, useOffline } from '../../../src/offline';
+import { colors } from '../../../src/theme';
 
 /** Det som er tilgjengelig offline, og synken som holder det oppdatert. */
 export default function Offline() {
   const st = useOffline();
-  const wide = useIsWide();
+  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
   const files = Object.values(st.files);
   const missing = files.filter((f) => !f.local).length;
   return (

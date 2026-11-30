@@ -1,18 +1,19 @@
 import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { api } from '../../src/api';
-import { FileBrowser } from '../../src/components/FileBrowser';
-import { Icon } from '../../src/components/Icon';
-import { Card, ErrorView, Header, Loading, Page, T } from '../../src/components/ui';
-import { LABELS } from '../../src/core/color';
-import type { LabelKey } from '../../src/core/types';
-import { useIsWide, useQuery } from '../../src/hooks';
-import { colors, tint } from '../../src/theme';
+import { api } from '../../../src/api';
+import { useSidebarLayout } from '../../../src/components/layout';
+import { FileBrowser } from '../../../src/components/FileBrowser';
+import { Icon } from '../../../src/components/Icon';
+import { Card, ErrorView, Header, Loading, Page, T } from '../../../src/components/ui';
+import { LABELS } from '../../../src/core/color';
+import type { LabelKey } from '../../../src/core/types';
+import { useQuery } from '../../../src/hooks';
+import { colors, tint } from '../../../src/theme';
 
 /** Etiketter: de fem fargene med antall, og alt med en etikett (`/etiketter?label=rod`). */
 export default function Labels() {
   const p = useLocalSearchParams<{ label?: string }>();
-  const wide = useIsWide();
+  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
   const key = LABELS.find((l) => l.key === p.label)?.key ?? null;
   if (key) return <LabelList k={key} />;
   return <Overview back={!wide} />;

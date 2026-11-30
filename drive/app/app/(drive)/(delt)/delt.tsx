@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import { Platform, Pressable, RefreshControl, ScrollView, Share as RNShare, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { openEntry, remember } from '../../src/actions';
-import { api } from '../../src/api';
-import { choose, confirm } from '../../src/components/Dialog';
-import { showActions } from '../../src/components/EntrySheet';
-import { FileIcon, FolderGlyph } from '../../src/components/FileIcon';
-import { Icon } from '../../src/components/Icon';
-import { UserAvatar } from '../../src/components/SkjoldRing';
-import { useBottomInset } from '../../src/components/layout';
-import { Empty, ErrorView, Header, IconButton, Loading, T } from '../../src/components/ui';
-import { formatBytes, formatDate, groupByTime } from '../../src/core/format';
-import type { Entry, MyShare } from '../../src/core/types';
-import { useIsWide, useQuery } from '../../src/hooks';
-import { toast } from '../../src/store';
-import { colors, radius } from '../../src/theme';
+import { openEntry, remember } from '../../../src/actions';
+import { api } from '../../../src/api';
+import { choose, confirm } from '../../../src/components/Dialog';
+import { showActions } from '../../../src/components/EntrySheet';
+import { FileIcon, FolderGlyph } from '../../../src/components/FileIcon';
+import { Icon } from '../../../src/components/Icon';
+import { UserAvatar } from '../../../src/components/SkjoldRing';
+import { useBottomInset } from '../../../src/components/layout';
+import { Empty, ErrorView, Header, IconButton, Loading, T } from '../../../src/components/ui';
+import { formatBytes, formatDate, groupByTime } from '../../../src/core/format';
+import type { Entry, MyShare } from '../../../src/core/types';
+import { useIsWide, useQuery } from '../../../src/hooks';
+import { toast } from '../../../src/store';
+import { colors, radius } from '../../../src/theme';
 
 type Tab = 'meg' | 'lenker';
 
