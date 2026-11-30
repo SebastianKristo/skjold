@@ -216,6 +216,23 @@ fun SkjoldApp() {
     val adaptive = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
     val layoutType = if (route == null || route in Routes.fullscreen) NavigationSuiteType.None else adaptive
 
+    // @Composable defaults must be read here – navigationSuiteItems is not a composable scope
+    val tabItemColors = NavigationSuiteDefaults.itemColors(
+        navigationBarItemColors = NavigationBarItemDefaults.colors(
+            selectedIconColor = c.accent,
+            selectedTextColor = c.accent,
+            indicatorColor = Color.Transparent,
+            unselectedIconColor = c.secondaryLabel,
+            unselectedTextColor = c.secondaryLabel,
+        ),
+        navigationRailItemColors = NavigationRailItemDefaults.colors(
+            selectedIconColor = c.accent,
+            selectedTextColor = c.accent,
+            indicatorColor = c.accent.copy(alpha = 0.16f),
+            unselectedIconColor = c.secondaryLabel,
+            unselectedTextColor = c.secondaryLabel,
+        ),
+    )
     NavigationSuiteScaffold(
         layoutType = layoutType,
         containerColor = c.background,
@@ -233,22 +250,7 @@ fun SkjoldApp() {
                     onClick = { navigator.tab(tab.route) },
                     icon = { Icon(tab.icon, contentDescription = null) },
                     label = { Text(stringResource(tab.label)) },
-                    colors = NavigationSuiteDefaults.itemColors(
-                        navigationBarItemColors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = c.accent,
-                            selectedTextColor = c.accent,
-                            indicatorColor = Color.Transparent,
-                            unselectedIconColor = c.secondaryLabel,
-                            unselectedTextColor = c.secondaryLabel,
-                        ),
-                        navigationRailItemColors = NavigationRailItemDefaults.colors(
-                            selectedIconColor = c.accent,
-                            selectedTextColor = c.accent,
-                            indicatorColor = c.accent.copy(alpha = 0.16f),
-                            unselectedIconColor = c.secondaryLabel,
-                            unselectedTextColor = c.secondaryLabel,
-                        ),
-                    ),
+                    colors = tabItemColors,
                 )
             }
         },
