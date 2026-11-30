@@ -1,3 +1,4 @@
+import { statfs } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
@@ -81,7 +82,12 @@ export function authRoutes(f: FastifyInstance, app: App) {
   });
 
   /** Forbruk og lagringsgrense for brukeren. */
-  f.get('/api/me/storage', async (req) => storageOf(sql, requireUser(req).id));
+  // Med disken bilder lagres på (disk_total_bytes / disk_free_bytes), så sidemenyen kan vise «X av Y brukt».
+  f.get('/api/me/storage', async (req) => {
+    const st = await storageOf(sql, requireUser(req).id);
+    const disk = await statfs(ctx.config.uploadDir).then((d) => ({ disk_total_bytes: d.blocks * d.bsize, disk_free_bytes: d.bavail * d.bsize })).catch(() => ({}));
+    return { ...st, ...disk };
+  });
 
   f.patch('/api/me', async (req) => {
     const u = requireUser(req);

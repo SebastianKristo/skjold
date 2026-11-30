@@ -4,7 +4,7 @@ import { Stack, router, usePathname } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
-import { useApiVersion, useIsWide } from '../hooks';
+import { useApiVersion, useIsWide, useQuery } from '../hooks';
 import { colors, fonts } from '../theme';
 import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
@@ -37,18 +37,70 @@ export const TABS: Nav[] = [
   { href: '/bibliotek', label: 'Bibliotek', icon: 'library', match: (p) => LIB_PATHS.some((x) => p.startsWith(x)) },
 ];
 
-const LIBRARY: Nav[] = [
+
+/**
+ * Sidemenyen på brede skjermer: de fire mest brukte øverst (store rader), så «Bibliotek» og «Mer», og lagring og
+ * serverstatus nederst. Rekkefølgen følger det folk kjenner fra bildetjenester; utseendet er Skjolds eget.
+ */
+const SIDE_TOP: Nav[] = [
+  TABS[0]!,
+  { ...TABS[1]!, label: 'Utforsk', icon: 'compass' },
+  { href: '/kart', label: 'Kart', icon: 'map', match: (p) => p.startsWith('/kart') },
+  { href: '/delt', label: 'Deling', icon: 'share', match: (p) => p.startsWith('/delt') },
+];
+const SIDE_LIB: Nav[] = [
   { href: '/favoritter', label: 'Favoritter', icon: 'heart', match: (p) => p.startsWith('/favoritter') },
+  TABS[2]!,
   { href: '/personer', label: 'Personer', icon: 'people', match: (p) => p.startsWith('/personer') },
-  { href: '/kart', label: 'Steder', icon: 'map', match: (p) => p.startsWith('/kart') },
   { href: '/minner', label: 'Minner', icon: 'sparkle', match: (p) => p.startsWith('/minner') },
   { href: '/videoer', label: 'Videoer', icon: 'video', match: (p) => p.startsWith('/videoer') },
   { href: '/levende', label: 'Levende bilder', icon: 'live', match: (p) => p.startsWith('/levende') },
-  { href: '/mapper', label: 'Mapper', icon: 'folder', match: (p) => p.startsWith('/mapper') },
-  { href: '/delt', label: 'Delte lenker', icon: 'link', match: (p) => p.startsWith('/delt') },
+  { href: '/mapper', label: 'Avlukkede mapper', icon: 'lock', match: (p) => p.startsWith('/mapper') || p.startsWith('/mappe/') },
   { href: '/arkiv', label: 'Arkivert', icon: 'archive', match: (p) => p.startsWith('/arkiv') },
   { href: '/papirkurv', label: 'Papirkurv', icon: 'trash', match: (p) => p.startsWith('/papirkurv') },
 ];
+
+/** «1,5 TB» */
+function bytes(n: number): string {
+  const e = ['byte', 'kB', 'MB', 'GB', 'TB', 'PB'];
+  let i = 0, v = n;
+  while (v >= 1000 && i < e.length - 1) { v /= 1000; i += 1; }
+  return `${v.toLocaleString('nb-NO', { maximumFractionDigits: v < 100 && i > 0 ? 1 : 0 })} ${e[i]}`;
+}
+
+type Lagring = { used_bytes: number; quota_bytes: number | null; disk_total_bytes?: number; disk_free_bytes?: number };
+
+/** Lagringskortet nederst i sidemenyen: din grense hvis du har en, ellers disken på serveren. Og om serveren svarer. */
+function LagringKort() {
+  const ver = useApiVersion();
+  const st = useQuery(() => api.req<Lagring>('/api/me/storage'), [ver], api.loggedIn);
+  const helse = useQuery(() => api.health(api.serverUrl), [api.serverUrl], api.loggedIn);
+  const d = st.data;
+  let tekst = '', andel: number | null = null;
+  if (d && d.quota_bytes) { tekst = `${bytes(d.used_bytes)} av ${bytes(d.quota_bytes)} brukt`; andel = d.used_bytes / d.quota_bytes; }
+  else if (d && d.disk_total_bytes) {
+    const brukt = d.disk_total_bytes - (d.disk_free_bytes ?? 0);
+    tekst = `${bytes(brukt)} av ${bytes(d.disk_total_bytes)} brukt`; andel = brukt / d.disk_total_bytes;
+  } else if (d) tekst = `${bytes(d.used_bytes)} brukt`;
+  const full = andel != null && andel > 0.9;
+  const nett = !helse.error && !!helse.data?.ok;
+  return (
+    <View style={s.lagring}>
+      <T size={13} weight="semibold">{d?.quota_bytes ? 'Din lagringsplass' : 'Lagringsplass'}</T>
+      <T size={12} color={colors.dim}>{tekst || 'Henter …'}</T>
+      {andel != null ? (
+        <View style={s.bar} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(andel * 100) }}>
+          <View style={[s.barFyll, { width: `${Math.min(100, Math.max(2, andel * 100))}%`, backgroundColor: full ? colors.danger : colors.accent }]} />
+        </View>
+      ) : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+        <View style={[s.prikk, { backgroundColor: helse.loading ? colors.faint : nett ? colors.ok : colors.danger }]} />
+        <T size={11.5} color={colors.dim} style={{ flex: 1 }}>{helse.loading ? 'Kobler til …' : nett ? 'Serveren er på nett' : 'Får ikke kontakt'}</T>
+        {helse.data?.version ? <T size={11} color={colors.faint} mono>v{helse.data.version}</T> : null}
+      </View>
+    </View>
+  );
+}
 
 /** Høyden på fanekapselen, og luften under den. */
 const BAR_H = 62;
@@ -169,10 +221,10 @@ function SideItem({ n, path, indent }: { n: Nav; path: string; indent?: boolean 
       onPress={() => router.navigate(n.href as never)}
       accessibilityRole="link"
       accessibilityState={{ selected: on }}
-      style={(st) => [s.side, indent && { height: 38 }, on && s.sideOn, !on && (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card2 }]}
+      style={(st) => [s.side, indent ? s.sideLiten : s.sideStor, on && s.sideOn, !on && (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card2 }]}
     >
-      <Icon name={n.icon} size={indent ? 18 : 20} color={on ? colors.accent : colors.dim} />
-      <T size={indent ? 13.5 : 14.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.text : indent ? colors.dim : colors.text}>{n.label}</T>
+      <Icon name={n.icon} size={indent ? 19 : 22} color={on ? colors.accent : indent ? colors.dim : colors.text} strokeWidth={on ? 2.1 : 1.8} />
+      <T size={indent ? 14 : 15.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.accent : colors.text}>{n.label}</T>
     </Pressable>
   );
 }
@@ -193,12 +245,13 @@ function WideShell({ children }: { children: ReactNode }) {
           <Wordmark size={21} markScale={1.9} />
         </Pressable>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
-          {TABS.map((t) => <SideItem key={t.href} n={t.href === '/bibliotek' ? { ...t, match: (p) => p.startsWith('/bibliotek') } : t} path={path} />)}
+          {SIDE_TOP.map((t) => <SideItem key={t.href} n={t} path={path} />)}
           <T style={s.group}>BIBLIOTEK</T>
-          {LIBRARY.map((t) => <SideItem key={t.href} n={t} path={path} indent />)}
+          {SIDE_LIB.map((t) => <SideItem key={t.href} n={t} path={path} indent />)}
           <T style={s.group}>MER</T>
           {extra.map((t) => <SideItem key={t.href} n={t} path={path} indent />)}
         </ScrollView>
+        {api.user ? <LagringKort /> : null}
         {api.user ? (
           <Pressable onPress={() => router.navigate('/innstillinger' as never)} style={s.me} accessibilityRole="link">
             <MeAvatar size={38} background={colors.card} />
@@ -231,8 +284,14 @@ const s = StyleSheet.create({
   searchInner: { flex: 1, margin: 5, borderRadius: BAR_H / 2, alignItems: 'center', justifyContent: 'center' },
   sidebar: { width: 300, paddingHorizontal: 12, paddingBottom: 12 },
   brand: { height: 88, justifyContent: 'center', paddingHorizontal: 12 },
-  side: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 42, paddingHorizontal: 12, borderRadius: 10, marginBottom: 2 },
-  sideOn: { backgroundColor: colors.card3 },
+  side: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, marginBottom: 2 },
+  sideStor: { height: 48, borderRadius: 24 },
+  sideLiten: { height: 40, borderRadius: 20 },
+  sideOn: { backgroundColor: colors.accentSoft },
+  lagring: { gap: 4, padding: 14, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, marginBottom: 8 },
+  bar: { height: 6, borderRadius: 3, backgroundColor: colors.card3, overflow: 'hidden', marginTop: 6 },
+  barFyll: { height: 6, borderRadius: 3 },
+  prikk: { width: 8, height: 8, borderRadius: 4 },
   group: { fontFamily: fonts.monoMedium, fontSize: 10.5, letterSpacing: 1.5, color: colors.faint, marginTop: 20, marginBottom: 6, paddingHorizontal: 12 },
   me: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   main: { flex: 1, backgroundColor: colors.bg, borderRadius: 14, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', marginRight: 8 },
