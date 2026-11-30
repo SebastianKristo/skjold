@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Se sammen» (docs/API.md › Se sammen) – samme tekster som på nettet. -->
+<resources>
+    <string name="party_title">Se sammen</string>
+    <string name="party_eyebrow">SE SAMMEN</string>
+    <string name="party_hero">Se sammen, uansett hvor dere er.</string>
+    <string name="party_lead">Åpne et rom, del koden, og alle spiller av samtidig. Verten velger hva som vises, eller hele rommet stemmer.</string>
+    <string name="party_rejoin">Du er med i rommet %1$s</string>
+    <string name="party_go_to_room">Gå til rommet</string>
+
+    <string name="party_start_title">Start en visning</string>
+    <string name="party_start_text">Åpne et tomt rom nå og velg hva dere skal se når folk har kommet.</string>
+    <string name="party_mode_host">Verten velger</string>
+    <string name="party_mode_host_text">Du velger, alle ser.</string>
+    <string name="party_mode_vote">Alle stemmer</string>
+    <string name="party_mode_vote_text">Alle foreslår, rommet stemmer.</string>
+    <string name="party_create">Lag rom</string>
+    <string name="party_start_note">Vet du allerede hva du vil se? Åpne siden for filmen eller serien og velg «Start «Se sammen» med denne» i menyen.</string>
+
+    <string name="party_join_title">Bli med</string>
+    <string name="party_join_text">Har du fått en kode fra verten? Skriv den inn her. Invitasjonslenker åpner rommet direkte.</string>
+    <string name="party_code_label">Romkode</string>
+    <string name="party_code_hint">Åtte tegn, bokstaver og tall</string>
+    <string name="party_paste">Lim inn</string>
+    <string name="party_paste_none">Fant ingen kode på åtte tegn i utklippstavlen</string>
+    <string name="party_join">Bli med</string>
+
+    <string name="party_step1_title">Åpne et rom</string>
+    <string name="party_step1_text">Lag et her, eller start fra en hvilken som helst film eller episode.</string>
+    <string name="party_step2_title">Del koden</string>
+    <string name="party_step2_text">Send invitasjonslenken eller den åtte tegn lange koden.</string>
+    <string name="party_step3_title">Se samtidig</string>
+    <string name="party_step3_text">Spill av, pause og spol sammen.</string>
+
+    <string name="party_joining">Blir med i rommet …</string>
+    <string name="party_cannot_join">Kan ikke bli med</string>
+    <string name="party_closed_title">Rommet er stengt</string>
+    <string name="party_gone_title">Kan ikke vise rommet</string>
+    <string name="party_back_to_start">Til «Se sammen»</string>
+
+    <string name="party_eyebrow_host">SE SAMMEN · VERTEN VELGER</string>
+    <string name="party_eyebrow_vote">SE SAMMEN · ALLE STEMMER</string>
+    <string name="party_pick_title">Velg hva dere skal se</string>
+    <string name="party_lead_host_vote">Du er verten. Alle kan foreslå og stemme – du kan starte forslaget som leder når som helst.</string>
+    <string name="party_lead_host_started">Du er verten. Avspilling, pause og spoling gjelder for alle.</string>
+    <string name="party_lead_host">Du er verten. Velg en tittel og trykk Start når alle er klare.</string>
+    <string name="party_lead_vote">Foreslå noe eller stem på et forslag. Får ett forslag flertall, starter det for alle.</string>
+    <string name="party_lead_member">%1$s velger hva dere ser og styrer avspillingen.</string>
+    <string name="party_host_fallback">Verten</string>
+    <string name="party_waiting_host">Venter på verten</string>
+    <string name="party_empty_host">Søk under. Du kan bytte når som helst.</string>
+    <string name="party_empty_vote">Søk under og foreslå noe – så stemmer rommet.</string>
+    <string name="party_empty_member">%1$s velger snart.</string>
+
+    <string name="party_status_playing">Spilles nå</string>
+    <string name="party_status_paused">På pause</string>
+    <string name="party_status_ready">Klar</string>
+    <string name="party_start">Start</string>
+    <string name="party_watch">Se med</string>
+    <string name="party_waiting_start">Venter på at verten starter …</string>
+
+    <string name="party_suggestions">Forslag</string>
+    <string name="party_suggestions_hint">Én stemme hver. %1$d av %2$d stemmer starter forslaget.</string>
+    <string name="party_start_leader">Start lederen</string>
+    <string name="party_no_suggestions">Ingen forslag ennå.</string>
+    <plurals name="party_votes">
+        <item quantity="one">%1$d stemme</item>
+        <item quantity="other">%1$d stemmer</item>
+    </plurals>
+    <string name="party_vote">Stem</string>
+    <string name="party_voted">Stemt</string>
+    <string name="party_remove_suggestion">Fjern forslaget</string>
+
+    <string name="party_find_title">Finn noe å se</string>
+    <string name="party_suggest_title">Foreslå noe</string>
+    <string name="party_search_hint">Søk etter film eller serie</string>
+    <string name="party_no_match">Fant ingenting som passer «%1$s».</string>
+    <string name="party_pick">Velg</string>
+    <string name="party_switch">Bytt</string>
+    <string name="party_suggest">Foreslå</string>
+    <string name="party_next_episode">Serie – neste episode</string>
+    <string name="party_no_episode">Fant ingen episode å se</string>
+
+    <string name="party_invite">Invitasjon</string>
+    <string name="party_share_invite">Del invitasjon</string>
+    <string name="party_copy_code">Kopier kode</string>
+    <string name="party_code_copied">Koden er kopiert</string>
+    <string name="party_share_text">Bli med og se sammen i Skjold Media: %1$s (romkode %2$s)</string>
+
+    <string name="party_in_room">I rommet</string>
+    <string name="party_you">(deg)</string>
+    <string name="party_host">Vert</string>
+    <string name="party_away">Borte</string>
+    <string name="party_make_host">Gjør til vert</string>
+    <plurals name="party_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d personer</item>
+    </plurals>
+
+    <string name="party_leave">Forlat rommet</string>
+    <string name="party_end">Avslutt for alle</string>
+    <string name="party_end_confirm">Avslutte visningen for alle i rommet?</string>
+    <string name="party_end_confirm_text">Alle blir sendt ut, og rommet stenges.</string>
+    <string name="party_cancel">Avbryt</string>
+    <string name="party_fine">Alle strømmer i sin egen kvalitet – bare tidslinjen deles.</string>
+
+    <string name="party_start_with_this">Start «Se sammen» med denne</string>
+    <string name="party_show_in_room">Vis i «Se sammen»-rommet</string>
+    <string name="party_suggest_in_room">Foreslå i «Se sammen»-rommet</string>
+    <string name="party_now_showing">Rommet viser nå «%1$s»</string>
+    <string name="party_suggested">Foreslått i rommet</string>
+
+    <string name="party_sync_synced">I takt</string>
+    <string name="party_sync_catching">Tar igjen …</string>
+    <string name="party_sync_paused">På pause</string>
+    <string name="party_sync_waiting">Venter …</string>
+    <string name="party_rule_host">Du er verten: avspilling, pause og spoling gjelder for alle.</string>
+    <string name="party_rule_vote">Alle kan spille av, pause og spole – det gjelder for hele rommet.</string>
+    <string name="party_rule_member">%1$s styrer avspillingen. Du følger med automatisk – pause og spoling er låst.</string>
+    <string name="party_to_room">Til rommet</string>
+    <string name="party_stop_following">Slutt å følge</string>
+    <string name="party_room_gone">Rommet er stengt – spilleren følger ikke lenger.</string>
+</resources>

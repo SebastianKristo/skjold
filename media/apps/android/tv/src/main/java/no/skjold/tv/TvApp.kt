@@ -31,6 +31,8 @@ import no.skjold.tv.screens.TvPersonScreen
 import no.skjold.tv.screens.TvPlayerScreen
 import no.skjold.tv.screens.TvProfilesScreen
 import no.skjold.tv.screens.TvSetupScreen
+import no.skjold.tv.screens.party.TvPartyRoomScreen
+import no.skjold.core.party.PartyCode
 import no.skjold.tv.ui.Motion
 import no.skjold.tv.ui.TvColors
 import no.skjold.tv.ui.rememberReducedMotion
@@ -42,7 +44,9 @@ object TvRoutes {
     const val MAIN = "main"
     const val DETAIL = "detail/{id}"
     const val PERSON = "person/{id}"
-    const val PLAYER = "player/{id}?start={start}"
+    const val PLAYER = "player/{id}?start={start}&party={party}"
+    /** «Se sammen»-rommet (blir med når siden åpnes). */
+    const val PARTY_ROOM = "party/{code}"
     /** «Hvem ser på?» from the avatar / settings. */
     const val PROFILES = "profiles"
     /** «Hvem ser på?» after sign-in / at start of a household device (continues on when there is nothing to pick). */
@@ -53,7 +57,11 @@ class TvNavigator(private val nav: NavHostController) {
     fun back() { nav.popBackStack() }
     fun detail(id: String) = nav.navigate("detail/${Uri.encode(id)}")
     fun person(id: String) = nav.navigate("person/${Uri.encode(id)}")
-    fun play(id: String, start: Double? = null) = nav.navigate("player/${Uri.encode(id)}?start=${start ?: ""}")
+    fun play(id: String, start: Double? = null) = nav.navigate("player/${Uri.encode(id)}?start=${start ?: ""}&party=")
+    /** Avspilleren som følger «Se sammen»-rommet [code]. */
+    fun playParty(id: String, start: Double?, code: String) = nav.navigate("player/${Uri.encode(id)}?start=${start ?: ""}&party=${Uri.encode(code)}")
+    /** «Se sammen»-rommet. */
+    fun partyRoom(code: String) = nav.navigate("party/${Uri.encode(code)}") { launchSingleTop = true }
     fun toMain() = nav.navigate(TvRoutes.MAIN) { popUpTo(nav.graph.id) { inclusive = true } }
     fun toLogin() = nav.navigate(TvRoutes.LOGIN) { popUpTo(nav.graph.id) { inclusive = true } }
     fun toConnect() = nav.navigate(TvRoutes.CONNECT) { popUpTo(nav.graph.id) { inclusive = true } }
@@ -141,13 +149,22 @@ fun TvApp() {
                         nullable = true
                         defaultValue = null
                     },
+                    navArgument("party") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
                 ),
             ) {
                 TvPlayerScreen(
                     it.arguments?.getString("id").orEmpty(),
                     it.arguments?.getString("start")?.toDoubleOrNull(),
                     navigator,
+                    partyCode = it.arguments?.getString("party")?.takeIf { code -> code.isNotBlank() },
                 )
+            }
+            composable(TvRoutes.PARTY_ROOM, arguments = listOf(navArgument("code") { type = NavType.StringType })) {
+                TvPartyRoomScreen(PartyCode.clean(it.arguments?.getString("code").orEmpty()), navigator)
             }
         }
     }

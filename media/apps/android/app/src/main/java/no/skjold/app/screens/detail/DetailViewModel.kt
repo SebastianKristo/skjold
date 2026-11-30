@@ -201,6 +201,30 @@ class DetailViewModel(private val id: String) : ViewModel() {
 
     fun showMessage(message: String) = _state.update { it.copy(message = message) }
 
+    /**
+     * «Se sammen» med [item] (serier og sesonger: neste episode). Er du vert i et rom, vises den der; i et
+     * «Alle stemmer»-rom foreslås den; ellers åpnes et nytt rom. [onRoom] får romkoden.
+     */
+    fun watchTogether(item: BaseItem, texts: PartyTexts, onRoom: (String) -> Unit) = launchAction {
+        val party = no.skjold.core.Skjold.graph.party
+        val target = party.playableFor(item.id, item.type) ?: throw IllegalStateException(texts.noEpisode)
+        val active = party.active.value
+        val room = active?.state?.value?.room
+        when {
+            active != null && room != null && room.isVote -> {
+                active.suggest(target)
+                _state.update { it.copy(message = texts.suggested) }
+                onRoom(active.code)
+            }
+            active != null && room != null && room.isHost -> {
+                val r = active.setItem(target)
+                _state.update { it.copy(message = texts.nowShowing(r.item?.displayTitle ?: item.title)) }
+                onRoom(active.code)
+            }
+            else -> onRoom(party.create(no.skjold.core.party.PartyMode.HOST, target).code)
+        }
+    }
+
     private fun launchAction(block: suspend () -> Unit) {
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
@@ -216,6 +240,9 @@ class DetailViewModel(private val id: String) : ViewModel() {
         }
     }
 }
+
+/** Tekster for «Se sammen» fra detaljsiden (strengressurser leses i komposisjonen). */
+class PartyTexts(val noEpisode: String, val suggested: String, val nowShowing: (String) -> String)
 
 /** Server text for a created request + how many episodes it covered. */
 data class ArrRequestText(val serverText: String, val count: Int)

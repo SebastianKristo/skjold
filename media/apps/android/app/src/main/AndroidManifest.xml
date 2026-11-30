@@ -39,13 +39,14 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-            <!-- skjold://auth?code=… (passkey / Skjold-ID via Custom Tab) and skjold://link?code=… -->
+            <!-- skjold://auth?code=… (passkey / Skjold-ID via Custom Tab), skjold://link?code=… og skjold://party?code=… («Se sammen») -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="skjold" android:host="auth" />
                 <data android:scheme="skjold" android:host="link" />
+                <data android:scheme="skjold" android:host="party" />
             </intent-filter>
         </activity>
 
