@@ -50,6 +50,7 @@ module.exports = function auth(ctx) {
 
   // ── passkeys (WebAuthn, ES256/RS256) ───────────────────────────────────────
   const b64u = b => Buffer.from(b).toString('base64url');
+  const likt = (a, b) => { a = Buffer.from(String(a || '')); b = Buffer.from(String(b || '')); return a.length === b.length && crypto.timingSafeEqual(a, b) };
   function cbor(buf) { // nok CBOR til attestationObject og COSE-nøkler
     let i = 0;
     const len = ai => ai < 24 ? ai : ai === 24 ? buf[i++] : ai === 25 ? (i += 2, buf.readUInt16BE(i - 2)) : ai === 26 ? (i += 4, buf.readUInt32BE(i - 4)) : (() => { throw new Error('CBOR: for lang') })();
@@ -93,10 +94,52 @@ module.exports = function auth(ctx) {
     if (cd.origin !== origin) throw new Error('Feil adresse');
   }
 
+  // Utfordring for å logge inn eller bekrefte med passkey.
+  function passkeyOptions(req) {
+    const rp = rpOf(req);
+    for (const [k, x] of challenges) if (Date.now() - x.at > 5 * 60e3) challenges.delete(k);
+    const flow = crypto.randomBytes(9).toString('base64url'), c = crypto.randomBytes(32).toString('base64url');
+    challenges.set('auth:' + flow, { c, at: Date.now() });
+    return { flow, options: { challenge: c, rpId: rp.rpId, timeout: 60000, userVerification: 'preferred', allowCredentials: [] } };
+  }
+  // Sjekker et passkey-svar (innlogging og ekstra bekreftelse). Gir passkeyen, eller kaster med en norsk feilmelding.
+  async function verifyPasskey(req, flow, r = {}) {
+    const rp = rpOf(req), c = takeChallenge('auth:' + flow); r = r || {};
+    if (!c) throw Object.assign(new Error('Innloggingen gikk ut på tid. Prøv igjen.'), { status: 400 });
+    const pk = ((cfg.auth && cfg.auth.passkeys) || []).find(x => x.id === r.id);
+    if (!pk) throw new Error('Ukjent passkey. Legg den til under Innstillinger først.');
+    try {
+      checkClient(r.clientDataJSON, 'webauthn.get', c, rp.origin);
+      const ad = Buffer.from(r.authenticatorData, 'base64url'), a = parseAuthData(ad);
+      if (!a.rpIdHash.equals(crypto.createHash('sha256').update(rp.rpId).digest())) throw new Error('Feil domene');
+      if (!(a.flags & 1)) throw new Error('Ikke bekreftet av brukeren');
+      const data = Buffer.concat([ad, crypto.createHash('sha256').update(Buffer.from(r.clientDataJSON, 'base64url')).digest()]);
+      const key = crypto.createPublicKey(pk.pem);
+      if (!crypto.verify('sha256', data, key, Buffer.from(r.signature, 'base64url'))) throw new Error('Feil signatur');
+      if (a.counter && pk.counter && a.counter <= pk.counter) throw new Error('Passkeyen ser kopiert ut');
+      pk.counter = a.counter; pk.used = Date.now(); saveCfg();
+    } catch (e) { throw new Error('Passkey ble ikke godtatt: ' + e.message) }
+    return pk;
+  }
+
+  // ── Bremse for gjetting: 10 feil fra samme adresse på 15 min gir pause, 50 feil totalt låser alle i 15 min ──
+  const forsøk = new Map(); let totalt = { n: 0, at: 0 };
+  const ipOf = req => String((viaTunnel(req) && req.headers['cf-connecting-ip']) || (req.socket && req.socket.remoteAddress) || '');
+  function låst(req) {
+    const now = Date.now(), x = forsøk.get(ipOf(req));
+    if (now - totalt.at > 15 * 60e3) totalt = { n: 0, at: now };
+    return (x && now - x.at < 15 * 60e3 && x.n >= 10) || totalt.n >= 50;
+  }
+  function feil(req) {
+    const now = Date.now(), k = ipOf(req), x = forsøk.get(k);
+    forsøk.set(k, x && now - x.at < 15 * 60e3 ? { n: x.n + 1, at: x.at } : { n: 1, at: now }); totalt.n++;
+    if (forsøk.size > 5000) forsøk.clear();
+  }
+
   return {
-    startSession, viaTunnel, isHttps, hasPassword,
+    startSession, viaTunnel, isHttps, hasPassword, passwordOk, passkeyOptions, verifyPasskey,
     /** QR-oppføringen hvis id og k stemmer og den ikke er utløpt (brukes av «Logg inn med Skjold» på telefonen). */
-    qrGet(id, k) { const x = qr.get(String(id || '')); return x && x.k === k && Date.now() - x.at < 5 * 60e3 ? x : null },
+    qrGet(id, k) { const x = qr.get(String(id || '')); return x && likt(x.k, k) && Date.now() - x.at < 5 * 60e3 ? x : null },
     canQrSkjold: () => !!(ctx.skjoldReady && ctx.skjoldReady()),
     has2fa: () => !!(cfg.auth && cfg.auth.totp),
     hasPasskeys: () => !!(cfg.auth && (cfg.auth.passkeys || []).length),
@@ -108,13 +151,14 @@ module.exports = function auth(ctx) {
     async publicRoute(p, req, res, json, body) {
       if (p === '/api/login' && req.method === 'POST') {
         const b = await body(req); if (!b.password || b.password.length < 6) return json(res, 400, { error: 'Minst 6 tegn' }), true;
+        if (låst(req)) return json(res, 429, { error: 'For mange forsøk. Vent 15 minutter og prøv igjen.' }), true;
         // Førstegangsoppsett over Skjold-adressen: hvem som helst på nettet kunne ellers valgt passordet. Der må det gjøres med Skjold.
         if (!cfg.auth && viaTunnel(req)) return json(res, 403, { error: 'Velg passordet på hjemmenettet, eller logg inn med Skjold.' }), true;
         if (cfg.auth && !hasPassword()) return json(res, 400, { error: 'Det er ikke satt noe passord. Logg inn med Skjold, eller sett et passord under Innstillinger.' }), true;
         if (!cfg.auth) { const salt = crypto.randomBytes(16).toString('hex'); cfg.auth = { salt, hash: hash(b.password, salt) }; saveCfg() }
-        else if (!passwordOk(b.password)) return json(res, 401, { error: 'Feil passord' }), true;
+        else if (!passwordOk(b.password)) { feil(req); return json(res, 401, { error: 'Feil passord' }), true }
         if (cfg.auth.totp && !b.code) return json(res, 401, { need2fa: true, error: 'Skriv inn koden fra autentiseringsappen' }), true;
-        if (!checkTotp(b.code)) return json(res, 401, { need2fa: true, error: 'Feil kode' }), true;
+        if (!checkTotp(b.code)) { feil(req); return json(res, 401, { need2fa: true, error: 'Feil kode' }), true }
         startSession(res, { via: 'passord' }, isHttps(req)); return json(res, 200, { ok: true }), true;
       }
       // QR: nettleseren starter og venter
@@ -136,14 +180,14 @@ module.exports = function auth(ctx) {
       let m;
       if ((m = /^\/api\/qr\/([\w-]+)$/.exec(p)) && req.method === 'GET') {
         const x = qr.get(m[1]), k = new URL(req.url, 'http://x').searchParams.get('k');
-        if (!x || x.k !== k || Date.now() - x.at > 5 * 60e3) return json(res, 200, { status: 'expired' }), true;
+        if (!x || !likt(x.k, k) || Date.now() - x.at > 5 * 60e3) return json(res, 200, { status: 'expired' }), true;
         if (x.status === 'approved') { qr.delete(m[1]); startSession(res, x.meta || { via: 'qr', name: x.user }, isHttps(req)); log('hytte', `logget inn med QR-kode (${x.user})`, 'ok') }
         return json(res, 200, { status: x.status }), true;
       }
       // QR: appen godkjenner (med Skjold Musikk-innloggingen sin)
       if ((m = /^\/api\/qr\/([\w-]+)\/approve$/.exec(p)) && req.method === 'POST') {
         const b = await body(req), x = qr.get(m[1]), main = skjoldMain();
-        if (!x || x.k !== b.k || Date.now() - x.at > 5 * 60e3) return json(res, 410, { error: 'QR-koden er utløpt. Last inn siden på nytt.' }), true;
+        if (!x || !likt(x.k, b.k) || Date.now() - x.at > 5 * 60e3) return json(res, 410, { error: 'QR-koden er utløpt. Last inn siden på nytt.' }), true;
         if (!main) return json(res, 400, { error: 'Skjold Backup er ikke koblet til Skjold Musikk' }), true;
         try {
           const r = await fetch(main + '/api/me', { headers: { Authorization: 'Bearer ' + String(b.token || '') }, signal: AbortSignal.timeout(8000) });
@@ -156,27 +200,12 @@ module.exports = function auth(ctx) {
       // Passkey: logg inn
       if (p === '/api/passkey/login/options' && req.method === 'POST') {
         let rp; try { rp = rpOf(req) } catch (e) { return json(res, 400, { error: e.message }), true }
-        const flow = crypto.randomBytes(9).toString('base64url'), c = crypto.randomBytes(32).toString('base64url');
-        challenges.set('auth:' + flow, { c, at: Date.now() });
-        return json(res, 200, { flow, options: { challenge: c, rpId: rp.rpId, timeout: 60000, userVerification: 'preferred', allowCredentials: [] } }), true;
+        return json(res, 200, passkeyOptions(req)), true;
       }
       if (p === '/api/passkey/login' && req.method === 'POST') {
-        let rp; try { rp = rpOf(req) } catch (e) { return json(res, 400, { error: e.message }), true }
-        const b = await body(req), c = takeChallenge('auth:' + b.flow), r = b.response || {};
-        if (!c) return json(res, 400, { error: 'Innloggingen gikk ut på tid. Prøv igjen.' }), true;
-        const pk = ((cfg.auth && cfg.auth.passkeys) || []).find(x => x.id === r.id);
-        if (!pk) return json(res, 401, { error: 'Ukjent passkey. Legg den til under Innstillinger først.' }), true;
-        try {
-          checkClient(r.clientDataJSON, 'webauthn.get', c, rp.origin);
-          const ad = Buffer.from(r.authenticatorData, 'base64url'), a = parseAuthData(ad);
-          if (!a.rpIdHash.equals(crypto.createHash('sha256').update(rp.rpId).digest())) throw new Error('Feil domene');
-          if (!(a.flags & 1)) throw new Error('Ikke bekreftet av brukeren');
-          const data = Buffer.concat([ad, crypto.createHash('sha256').update(Buffer.from(r.clientDataJSON, 'base64url')).digest()]);
-          const key = crypto.createPublicKey(pk.pem);
-          if (!crypto.verify('sha256', data, key, Buffer.from(r.signature, 'base64url'))) throw new Error('Feil signatur');
-          if (a.counter && pk.counter && a.counter <= pk.counter) throw new Error('Passkeyen ser kopiert ut');
-          pk.counter = a.counter; pk.used = Date.now(); saveCfg();
-        } catch (e) { return json(res, 401, { error: 'Passkey ble ikke godtatt: ' + e.message }), true }
+        const b = await body(req); let pk;
+        if (låst(req)) return json(res, 429, { error: 'For mange forsøk. Vent litt og prøv igjen.' }), true;
+        try { pk = await verifyPasskey(req, b.flow, b.response) } catch (e) { feil(req); return json(res, e.status || 401, { error: e.message }), true }
         startSession(res, { via: 'passkey' }, isHttps(req)); log('hytte', `logget inn med passkey (${pk.name || 'passkey'})`, 'ok');
         return json(res, 200, { ok: true }), true;
       }

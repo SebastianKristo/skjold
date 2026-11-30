@@ -5,51 +5,105 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto'), zl
 const BLOCK = 4 * 1024 * 1024;
 if (typeof zlib.zstdCompressSync !== 'function') throw new Error('Node 22.15+ kreves (zstd i zlib)');
 
+// Blokkene og snapshot-filene er uforanderlige: en snapshot-fil skrives én gang (link, ikke rename over noe som finnes),
+// gjøres skrivebeskyttet, og kan bare slettes av oppryddingen (dropSnap) når den er eldre enn låsen. En jobb kan aldri
+// overskrive en versjon som finnes.
+//
+// Små filer pakkes sammen i felles blokker («pakker»): en oppføring i blokklista kan da være en bit av en blokk,
+// [hash, komprimert lengde på pakken, lengde, start, lengde på pakken]. Det gir mange færre filer i arkivet.
+const LÅS_MIN_DAGER = 1;   // ingen versjon kan slettes før den er minst så gammel, uansett innstilling
+
+// Lar dataene seg komprimere? Prøver en liten bit med zstd 1. Bilder, video og arkiver gjør det ikke, og da brukes
+// det raskeste nivået (zstd -5), så CPU-en ikke kaster bort tid.
+function komprimerbar(buf) {
+  if (buf.length < 16384) return true;
+  const prøve = Buffer.concat([buf.subarray(0, 4096), buf.subarray(buf.length >> 1, (buf.length >> 1) + 4096)]);
+  const c = zlib.zstdCompressSync(prøve, { params: { [zlib.constants.ZSTD_c_compressionLevel]: 1 } });
+  return c.length < prøve.length * 0.95;
+}
+
 class Store {
   constructor(root) {
     this.root = root; this.bdir = path.join(root, 'blocks'); this.sdir = path.join(root, 'snaps');
     fs.mkdirSync(this.bdir, { recursive: true }); fs.mkdirSync(this.sdir, { recursive: true });
-    this.have = new Map(); this.bytes = 0; this.mcache = new Map();
+    this.have = new Map(); this.bytes = 0; this.mcache = new Map(); this.underveis = new Map(); this.dirs = new Set(); this.siste = null;
     for (const d of fs.readdirSync(this.bdir)) {
-      const dd = path.join(this.bdir, d); if (!/^[0-9a-f]{2}$/.test(d)) continue;
+      const dd = path.join(this.bdir, d); if (!/^[0-9a-f]{2}$/.test(d)) continue; this.dirs.add(dd);
       for (const f of fs.readdirSync(dd)) { if (f.endsWith('.tmp')) { try { fs.unlinkSync(path.join(dd, f)) } catch (e) {} continue }
         const s = fs.statSync(path.join(dd, f)).size; this.have.set(f, s); this.bytes += s }
     }
   }
   bpath(h) { return path.join(this.bdir, h.slice(0, 2), h) }
+  skrivBlokk(h, c) {
+    const p = this.bpath(h), d = path.dirname(p);
+    if (!this.dirs.has(d)) { fs.mkdirSync(d, { recursive: true }); this.dirs.add(d) }
+    fs.writeFileSync(p + '.tmp', c, { mode: 0o444 }); fs.renameSync(p + '.tmp', p);
+    this.have.set(h, c.length); this.bytes += c.length;
+  }
+  nivå(buf, level) { return komprimerbar(buf) ? level : -5 }
   // Lagrer en blokk hvis den er ny. Returnerer [hash, komprimert lengde, lengde, ny?]
   put(buf, level) {
     const h = crypto.createHash('sha256').update(buf).digest('hex');
     if (this.have.has(h)) return [h, this.have.get(h), buf.length, false];
-    const c = zlib.zstdCompressSync(buf, { params: { [zlib.constants.ZSTD_c_compressionLevel]: level } });
-    const p = this.bpath(h); fs.mkdirSync(path.dirname(p), { recursive: true });
-    fs.writeFileSync(p + '.tmp', c); fs.renameSync(p + '.tmp', p);
-    this.have.set(h, c.length); this.bytes += c.length; return [h, c.length, buf.length, true];
+    const c = zlib.zstdCompressSync(buf, { params: { [zlib.constants.ZSTD_c_compressionLevel]: this.nivå(buf, level) } });
+    this.skrivBlokk(h, c); return [h, c.length, buf.length, true];
   }
-  get(h) { return zlib.zstdDecompressSync(fs.readFileSync(this.bpath(h))) }
+  // Som put, men komprimeringen går i trådene til libuv (flere kjerner samtidig). hash kan sendes med hvis den er kjent.
+  putAsync(buf, level, hash) {
+    const h = hash || crypto.createHash('sha256').update(buf).digest('hex');
+    if (this.have.has(h)) return Promise.resolve([h, this.have.get(h), buf.length, false]);
+    if (this.underveis.has(h)) return this.underveis.get(h).then(r => [h, r[1], buf.length, false]);
+    const p = new Promise((ok, no) => zlib.zstdCompress(buf, { params: { [zlib.constants.ZSTD_c_compressionLevel]: this.nivå(buf, level) } }, (e, c) => {
+      if (e) return no(e);
+      try { if (!this.have.has(h)) this.skrivBlokk(h, c); ok([h, this.have.get(h), buf.length, true]) } catch (x) { no(x) }
+    }));
+    this.underveis.set(h, p); const ferdig = () => this.underveis.delete(h); p.then(ferdig, ferdig);
+    return p;
+  }
+  get(h) {
+    if (this.siste && this.siste[0] === h) return this.siste[1];
+    const b = zlib.zstdDecompressSync(fs.readFileSync(this.bpath(h))); this.siste = [h, b]; return b;
+  }
+  // Komprimert størrelse for en fil (en bit av en pakke teller med sin andel).
+  csize(e) { return e[1] !== 'f' ? 0 : e[5].reduce((a, b) => a + (b.length > 3 ? Math.round(b[1] * b[2] / (b[4] || b[2] || 1)) : b[1]), 0) }
   // ── Snapshots ──
-  snapFile(job, id) { return path.join(this.sdir, job, id + '.json.zst') }
-  saveSnap(m) {
-    const f = this.snapFile(m.job, m.id); fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f + '.tmp', zlib.zstdCompressSync(Buffer.from(JSON.stringify(m)))); fs.renameSync(f + '.tmp', f);
-    const meta = { id: m.id, job: m.job, createdAt: m.createdAt, level: m.level, src: m.src, stats: m.stats, warnings: m.warnings || 0 };
-    fs.writeFileSync(f.replace(/\.json\.zst$/, '.meta.json'), JSON.stringify(meta));
+  snapFile(job, id, vent) { return path.join(this.sdir, job, id + (vent ? '.vent' : '') + '.json.zst') }
+  metaFile(job, id, vent) { return this.snapFile(job, id, vent).replace(/\.json\.zst$/, '.meta.json') }
+  // Skriver en fil én gang: finnes den fra før, feiler det (EEXIST). Skrivebeskyttet etterpå.
+  skrivEnGang(f, data) {
+    const tmp = f + '.' + crypto.randomBytes(4).toString('hex') + '.tmp';
+    fs.writeFileSync(tmp, data, { mode: 0o444 });
+    try {
+      try { fs.linkSync(tmp, f) }
+      catch (e) { if (e.code === 'EEXIST') throw e; fs.copyFileSync(tmp, f, fs.constants.COPYFILE_EXCL) }   // filsystem uten harde lenker
+    } finally { try { fs.unlinkSync(tmp) } catch (e) {} }
   }
-  listSnaps(job) {
+  saveSnap(m, { vent = false } = {}) {
+    if (!/^[\w-]+$/.test(m.job) || !/^[\w-]+$/.test(m.id)) throw new Error('Ugyldig jobb eller snapshot');
+    const f = this.snapFile(m.job, m.id, vent); fs.mkdirSync(path.dirname(f), { recursive: true });
+    if (fs.existsSync(this.snapFile(m.job, m.id)) || fs.existsSync(this.snapFile(m.job, m.id, true))) throw new Error(`Versjonen ${m.id} finnes allerede og kan ikke overskrives`);
+    this.skrivEnGang(f, zlib.zstdCompressSync(Buffer.from(JSON.stringify(m))));
+    const meta = { id: m.id, job: m.job, createdAt: m.createdAt, level: m.level, src: m.src, stats: m.stats, warnings: m.warnings || 0, ...(vent ? { vent: true, vurdering: m.vurdering || null } : {}) };
+    this.skrivEnGang(this.metaFile(m.job, m.id, vent), JSON.stringify(meta));
+  }
+  listSnaps(job, { vent = false } = {}) {
     const d = path.join(this.sdir, job); let out = [];
-    try { out = fs.readdirSync(d).filter(f => f.endsWith('.meta.json')).map(f => JSON.parse(fs.readFileSync(path.join(d, f), 'utf8'))) } catch (e) {}
+    const slutt = vent ? '.vent.meta.json' : '.meta.json';
+    try { out = fs.readdirSync(d).filter(f => f.endsWith(slutt) && (vent || !f.endsWith('.vent.meta.json'))).map(f => JSON.parse(fs.readFileSync(path.join(d, f), 'utf8'))) } catch (e) {}
     return out.sort((a, b) => a.createdAt - b.createdAt);
   }
   jobsWithSnaps() { try { return fs.readdirSync(this.sdir) } catch (e) { return [] } }
+  lesManifest(job, id, vent) { return JSON.parse(zlib.zstdDecompressSync(fs.readFileSync(this.snapFile(job, id, vent))).toString()) }
   loadSnap(job, id) {
+    if (!/^[\w-]+$/.test(job) || !/^[\w-]+$/.test(id)) throw new Error('Ugyldig jobb eller snapshot');
     const k = job + '/' + id; if (this.mcache.has(k)) { const v = this.mcache.get(k); this.mcache.delete(k); this.mcache.set(k, v); return v }
-    const m = JSON.parse(zlib.zstdDecompressSync(fs.readFileSync(this.snapFile(job, id))).toString());
+    const m = this.lesManifest(job, id);
     // Indeks: sti → oppføring, mappe → barn og summer
     m.byPath = new Map(); m.dirs = new Map([['', { kids: new Set(), size: 0, csize: 0, files: 0, mtime: 0 }]]);
     const dir = p => { let d = m.dirs.get(p); if (!d) { d = { kids: new Set(), size: 0, csize: 0, files: 0, mtime: 0 }; m.dirs.set(p, d) } return d };
     for (const e of m.entries) {
       const [p, t, size, mtime] = e; m.byPath.set(p, e);
-      const parts = p.split('/'), csize = t === 'f' ? e[5].reduce((a, b) => a + b[1], 0) : 0;
+      const parts = p.split('/'), csize = this.csize(e);
       for (let i = 0; i < parts.length; i++) {
         const parent = parts.slice(0, i).join('/'), d = dir(parent); d.kids.add(parts[i]);
         if (t === 'f') { d.size += size; d.csize += csize; d.files++; if (mtime > d.mtime) d.mtime = mtime }
@@ -59,23 +113,46 @@ class Store {
     this.mcache.set(k, m); if (this.mcache.size > 4) this.mcache.delete(this.mcache.keys().next().value);
     return m;
   }
-  dropSnap(job, id) {
-    for (const f of [this.snapFile(job, id), this.snapFile(job, id).replace(/\.json\.zst$/, '.meta.json')]) try { fs.unlinkSync(f) } catch (e) {}
-    this.mcache.delete(job + '/' + id);
+  // Sletter en versjon. Bare oppryddingen gjør dette, og bare når versjonen er eldre enn låsen (minst LÅS_MIN_DAGER).
+  dropSnap(job, id, { låsDager = LÅS_MIN_DAGER, nå = Date.now() } = {}) {
+    const meta = this.listSnaps(job).find(s => s.id === id); if (!meta) return false;
+    const grense = Math.max(LÅS_MIN_DAGER, +låsDager || 0) * 864e5;
+    if (nå - meta.createdAt < grense) throw new Error(`Versjonen ${id} er låst i ${Math.max(LÅS_MIN_DAGER, låsDager)} dager og kan ikke slettes ennå`);
+    for (const f of [this.snapFile(job, id), this.metaFile(job, id)]) try { fs.unlinkSync(f) } catch (e) {}
+    this.mcache.delete(job + '/' + id); return true;
   }
-  // Fjerner blokker som ingen snapshot bruker lenger
+  // ── Versjoner som venter på godkjenning (mistanke om løsepengevirus) ──
+  savePending(m) { this.saveSnap(m, { vent: true }) }
+  listPending(job) { return this.listSnaps(job, { vent: true }) }
+  // Godkjent: versjonen blir en vanlig versjon (samme innhold, ny fil), og ventefila fjernes.
+  approvePending(job, id) {
+    const m = this.lesManifest(job, id, true); delete m.vurdering;
+    this.skrivEnGang(this.snapFile(job, id), zlib.zstdCompressSync(Buffer.from(JSON.stringify(m))));
+    const meta = JSON.parse(fs.readFileSync(this.metaFile(job, id, true), 'utf8')); delete meta.vent; meta.godkjent = Date.now();
+    this.skrivEnGang(this.metaFile(job, id), JSON.stringify(meta));
+    this.dropPending(job, id);
+  }
+  dropPending(job, id) { for (const f of [this.snapFile(job, id, true), this.metaFile(job, id, true)]) try { fs.unlinkSync(f) } catch (e) {} }
+  // Fjerner blokker som ingen snapshot (eller ventende versjon) bruker lenger
   gc() {
     const used = new Set();
-    for (const j of this.jobsWithSnaps()) for (const s of this.listSnaps(j)) {
-      const m = JSON.parse(zlib.zstdDecompressSync(fs.readFileSync(this.snapFile(j, s.id))).toString());
+    for (const j of this.jobsWithSnaps()) for (const vent of [false, true]) for (const s of this.listSnaps(j, { vent })) {
+      const m = this.lesManifest(j, s.id, vent);
       for (const e of m.entries) if (e[1] === 'f') for (const b of e[5]) used.add(b[0]);
     }
     let n = 0, freed = 0;
-    for (const [h, s] of this.have) if (!used.has(h)) { try { fs.unlinkSync(this.bpath(h)) } catch (e) {} this.have.delete(h); this.bytes -= s; freed += s; n++ }
+    for (const [h, s] of this.have) if (!used.has(h) && !this.underveis.has(h)) { try { fs.unlinkSync(this.bpath(h)) } catch (e) {} this.have.delete(h); this.bytes -= s; freed += s; n++ }
     return { blocks: n, bytes: freed };
   }
-  // Strømmer en fil fra blokkene (bare de blokkene som trengs)
-  *readFile(e, limit = Infinity) { let sent = 0; for (const b of e[5]) { if (sent >= limit) return; const buf = this.get(b[0]); sent += buf.length; yield sent > limit ? buf.subarray(0, buf.length - (sent - limit)) : buf } }
+  // Strømmer en fil fra blokkene (bare de blokkene som trengs). Biter av pakker gis som en del av pakken.
+  *readFile(e, limit = Infinity) {
+    let sent = 0;
+    for (const b of e[5]) {
+      if (sent >= limit) return;
+      let buf = this.get(b[0]); if (b.length > 3) buf = buf.subarray(b[3], b[3] + b[2]);
+      sent += buf.length; yield sent > limit ? buf.subarray(0, buf.length - (sent - limit)) : buf;
+    }
+  }
 }
 
 // ── Tar ───────────────────────────────────────────────────────────────────────
@@ -136,4 +213,4 @@ function tarHeader(name, { size = 0, mode = 0o644, mtime = Date.now() / 1000, ty
 }
 const tarPad = size => Buffer.alloc((512 - size % 512) % 512);
 
-module.exports = { Store, TarReader, tarHeader, tarPad, BLOCK };
+module.exports = { Store, TarReader, tarHeader, tarPad, BLOCK, LÅS_MIN_DAGER, komprimerbar };
