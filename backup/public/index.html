@@ -165,7 +165,7 @@ let S=null,view='overview',selNode=null,selDay=null,poll=null,X={job:null,snaps:
 function route(){const p=location.pathname.replace(/\/$/,'')||'/';view=Object.keys(VIEWS).find(k=>VIEWS[k][2]===p)||'overview'}
 function go(v){view=v;history.pushState({},'',VIEWS[v][2]);render();if(v==='files')initFiles();if(v==='logs')loadLogs();if(v==='settings')loadUpd();window.scrollTo(0,0)}
 window.onpopstate=()=>{route();render();if(view==='files')initFiles();if(view==='logs')loadLogs();if(view==='settings')loadUpd()};
-async function boot(){route();const w=await fetch('/api/whoami').then(r=>r.json());if(!w.authed)return showLogin(w.setup,w);await refresh();if(S&&!(S.oppsett&&S.oppsett.done)&&!W)openWizard();if(view==='files')initFiles();if(view==='logs')loadLogs();loadUpd();sse()}
+async function boot(){route();const w=await fetch('/api/whoami').then(r=>r.json());if(!w.authed)return showLogin(w.setup,w);await refresh();loadSteder();if(S&&!(S.oppsett&&S.oppsett.done)&&!W)openWizard();if(view==='files')initFiles();if(view==='logs')loadLogs();loadUpd();sse()}
 function showLogin(setup,w){if(!w||w.authed===undefined){return fetch('/api/whoami').then(r=>r.json()).then(x=>showLogin(x.setup,x)).catch(()=>showLogin(setup,{authed:false}))}clearTimeout(poll);if($('#lf'))return;LW=w;
  // Med Skjold Cloud: «Logg inn med Skjold» først. Ved oppsett er passordet valgfritt («Bruk passord i stedet»).
  const sk=!!w.skjold,pwHidden=sk&&(setup||!w.password),til=encodeURIComponent(location.pathname+location.search);
@@ -222,12 +222,32 @@ function sse(){try{const es=new EventSource('/api/events');es.addEventListener('
 
 // ── Avledet ──
 const src=()=>S.nodes.filter(n=>n.name!==S.self.name);
+// Tailscale-visningen viser bare nodene Backup bruker (kilder, speil, backupsteder, reserven), med mindre «Vis alle i tailnetet» er på.
+let VISALLE=(()=>{try{return localStorage.getItem('hytte.visAlle')==='1'}catch(e){return false}})();
+function setVisAlle(v){VISALLE=!!v;try{localStorage.setItem('hytte.visAlle',VISALLE?'1':'0')}catch(e){}render()}
+const relSet=()=>new Set(S.relevante||S.jobs.map(j=>j.node));
+const srcVis=()=>VISALLE?src():src().filter(n=>n.local||relSet().has(n.name));
+const visAlleBryter=(farge)=>`<label style="display:flex;align-items:center;gap:10px;font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap${farge?';color:'+farge:''}"><button class="tg ${VISALLE?'on':''}" onclick="setVisAlle(!VISALLE)" aria-label="Vis alle i tailnetet"><span></span></button>Vis alle i tailnetet</label>`;
+// ── Backupstedene: nedtrekkslista oppe til høyre ──
+let STEDER=null,STEDMENY=false;
+async function loadSteder(oppdater){try{STEDER=(await api('/api/steder'+(oppdater?'?oppdater':''))).steder}catch(e){}if(STEDMENY)render()}
+const vertAv=u=>{try{const x=new URL(u);return x.host}catch(e){return u||''}};
+function stedKapsel(){const tn=S.tailnet,navn=S.site||S.self.name,list=STEDER||[{navn,gjeldende:true,online:true,adresse:(S.cloud&&S.cloud.remote&&S.cloud.remote.url)||''}];
+ const rad=x=>`<button role="menuitem" ${x.gjeldende?'aria-current="true"':''} onclick="${x.gjeldende||!x.adresse?'STEDMENY=false;render()':`location.href='${jq(x.adresse)}'`}" style="display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border:0;border-radius:16px;cursor:pointer;text-align:left;background:${x.gjeldende?'var(--soft)':'transparent'};color:var(--ink)">
+  <span class="cb" style="width:36px;height:36px;flex:none;background:${x.gjeldende?'var(--inv)':'var(--chip)'};color:${x.gjeldende?'var(--or)':'var(--ink)'};cursor:inherit">${I('hard-drive',16)}</span>
+  <span style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1"><span style="font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px"><span class="dot" style="background:${x.online===false?'var(--off)':x.online?'var(--ok)':'var(--mu)'}"></span>${esc(x.navn||'—')}</span><span class="m mu" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(vertAv(x.adresse)||'ingen adresse')}${x.online===false?' · offline':''}</span></span>
+  ${x.gjeldende?`<span style="color:var(--bl)" title="Du er her">${I('check',18,2.2)}</span>`:I('arrow-up-right',16)}</button>`;
+ return`<div id="stedmeny" style="position:relative"><button class="m" aria-haspopup="menu" aria-expanded="${STEDMENY}" onclick="STEDMENY=!STEDMENY;render();if(STEDMENY)loadSteder(true)" title="Bytt backupsted · ${esc(tn.ok?tn.suffix:'tailscale svarer ikke')}" style="display:flex;align-items:center;gap:8px;height:48px;padding:0 14px 0 18px;border:0;border-radius:999px;background:var(--inv);color:#fff;font-size:12.5px;font-weight:500;white-space:nowrap;cursor:pointer"><span class="dot" style="background:${tn.ok?'var(--bl)':'var(--off)'}"></span>${esc(navn)}<span style="opacity:.6;transform:rotate(${STEDMENY?180:0}deg);display:flex">${I('chevron-down',16)}</span></button>
+  ${STEDMENY?`<div role="menu" style="position:absolute;right:0;top:56px;z-index:40;width:min(340px,calc(100vw - 32px));padding:10px;border-radius:24px;background:var(--sf);box-shadow:0 18px 50px rgba(0,0,0,.22),0 0 0 1px var(--line);display:flex;flex-direction:column;gap:4px">
+   <span class="lbl" style="padding:6px 12px 4px">Backupsteder · ${list.length}</span>${list.map(rad).join('')}
+   <span class="mu" style="font-size:11.5px;line-height:1.5;padding:8px 12px 4px">Hvert sted har sin egen innlogging. Logg inn med Skjold der.${tn.ok?' Tailnet: '+esc(tn.suffix):''}</span></div>`:''}</div>`}
+document.addEventListener('click',e=>{if(STEDMENY&&!e.target.closest('#stedmeny')){STEDMENY=false;render()}});
 // Lokal kilde («Denne serveren», i Docker): mappevelgeren starter i og holder seg under den monterte kilden.
 const isLoc=n=>!!(S.local&&n===S.local.name);
 const startDir=n=>isLoc(n)?S.local.root:'/mnt/user';
 const clampDir=(n,p)=>isLoc(n)&&!(p===S.local.root||p.startsWith(S.local.root+'/'))?S.local.root:p;
 const vault=()=>({...S.self,loc:(S.nodes.find(n=>n.name===S.self.name)||{}).loc||'',role:'Leder'});
-function locs(){const has=new Set(S.jobs.map(j=>j.node)),m={};for(const n of src()){const l=n.loc||(has.has(n.name)?'Kilder':'Tailnet');(m[l]=m[l]||[]).push(n)}
+function locs(){const has=new Set(S.jobs.map(j=>j.node)),st=new Set(S.stedNoder||[]),m={};for(const n of srcVis()){const l=n.loc||(has.has(n.name)?'Kilder':st.has(n.name)?'Backupsteder':'Tailnet');(m[l]=m[l]||[]).push(n)}
  const keys=Object.keys(m).sort((a,b)=>(a==='Tailnet')-(b==='Tailnet')||a.localeCompare(b,'nb'));return keys.map((k,i)=>({loc:k,nodes:m[k],c:k==='Tailnet'?'#D8D8D2':LOCH[i]||'#D8D8D2'}))}
 const locColorOfNode=name=>{const g=locs().find(g=>g.nodes.some(n=>n.name===name));return g?g.c:'#D8D8D2'};
 function render(){if(!S)return;const d=new Date(),tn=S.tailnet;
@@ -242,7 +262,7 @@ function render(){if(!S)return;const d=new Date(),tn=S.tailnet;
    <div style="margin-left:auto;display:flex;align-items:center;gap:10px;flex:1 1 320px;justify-content:flex-end;min-width:0">
     <label style="display:flex;align-items:center;gap:10px;height:48px;padding:0 18px 0 16px;border-radius:999px;background:var(--sf);color:var(--mu);font-size:13.5px">${I('search',17)}<input id="q" value="${esc(search)}" placeholder="Søk i noder og filer" onkeydown="if(event.key==='Enter')doSearch(this.value)" style="border:0;outline:0;background:transparent;width:170px;color:var(--ink)"></label>
     <button class="cb" title="${isDark()?'Lyst tema':'Mørkt tema'}" onclick="setTheme(isDark()?'light':'dark')" style="width:48px;height:48px;background:var(--sf);color:var(--ink)">${I(isDark()?'sun':'moon',18)}</button>
-    <span class="m" style="display:flex;align-items:center;gap:8px;height:48px;padding:0 18px;border-radius:999px;background:var(--inv);color:#fff;font-size:12.5px;font-weight:500;white-space:nowrap" title="${tn.ok?'Tailnet':'tailscale svarer ikke'}"><span class="dot" style="background:${tn.ok?'var(--bl)':'var(--off)'}"></span>${esc((tn.suffix||'uten tailscale').split('.')[0])}</span>
+    ${stedKapsel()}
    </div></header>
   ${view==='overview'?overview():view==='sync'?syncView():view==='files'?filesView():view==='logs'?logsView():settingsView()}
  </main></div>`;
@@ -253,10 +273,10 @@ document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){
 
 // ── Oversikt ──
 function overview(){
- const N=src(),onl=N.filter(n=>n.online).length,jobs=S.jobs,G=locs(),H=S.history,now=new Date();
+ const N=srcVis(),onl=N.filter(n=>n.online).length,jobs=S.jobs,G=locs(),H=S.history,now=new Date();
  const done=jobs.filter(j=>j.orig>0),orig=done.reduce((a,j)=>a+j.orig,0),stored=done.length?done.reduce((a,j)=>a+(j.stored||0),0):S.store.bytes,saved=orig?Math.max(0,1-stored/orig):0;
  // ring
- const segs=[...G.map(g=>({l:g.loc,n:g.nodes.length,c:g.c})),{l:'Backupsteder',n:1,c:'#B9A8FF'}],tot=segs.reduce((a,s)=>a+s.n,0);let acc=0;
+ const segs=[...G.filter(g=>g.loc!=='Backupsteder').map(g=>({l:g.loc,n:g.nodes.length,c:g.c})),{l:'Backupsteder',n:1+((G.find(g=>g.loc==='Backupsteder')||{nodes:[]}).nodes.length),c:'#B9A8FF'}],tot=segs.reduce((a,s)=>a+s.n,0);let acc=0;
  const gap=segs.length>1?2:0,ring='conic-gradient('+segs.map(s=>{const a=acc/tot*100,b=(acc+s.n)/tot*100;acc+=s.n;return`${s.c} ${a}% ${Math.max(a,b-gap)}%, transparent ${Math.max(a,b-gap)}% ${b}%`}).join(',')+')';
  // søyler: 12 x 2 t i dag, stablet per lokasjon (3 første)
  const t0=new Date(now);t0.setHours(0,0,0,0);const bars=[];for(let i=0;i<12;i++){const s=t0.getTime()+i*72e5,e=s+72e5,v=[0,0,0];for(const h of H)if(h.start>=s&&h.start<e){const job=S.jobs.find(j=>j.id===h.job),gi=job?G.findIndex(g=>g.nodes.some(n=>n.name===job.node)):-1;v[gi>=0&&gi<3?gi:0]+=h.newBytes||0}bars.push({v,future:s>Date.now()})}
@@ -277,7 +297,7 @@ function overview(){
   <div style="display:flex;gap:8px"><button class="bp" onclick="runAll()" ${jobs.length?'':'disabled'}>Kjør alle jobber<span class="ar">${I('arrow-right',16,2)}</span></button><button class="cb" style="width:52px;height:52px;border:1.5px solid var(--ctl);background:transparent" title="Ny jobb" onclick="openJob()">${I('plus',20)}</button></div></div>
  <div class="bento">
   <section class="card dark ga-hero" style="padding:clamp(20px,2cqi,32px);gap:clamp(16px,2cqi,28px)">
-   <div style="display:flex;justify-content:space-between;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:4px"><span class="t26">Tailnet i dag</span><span class="mu" style="font-size:13.5px">${esc(S.tailnet.suffix||'uten tailscale')} · ${S.tailnet.ok?'WireGuard':'SSH'}</span></div><button class="cb" style="width:52px;height:52px;background:var(--chip);color:var(--ink)" onclick="go('sync')">${I('arrow-up-right',20)}</button></div>
+   <div style="display:flex;justify-content:space-between;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:4px"><span class="t26">Tailnet i dag</span><span class="mu" style="font-size:13.5px">${esc(S.tailnet.suffix||'uten tailscale')} · ${S.tailnet.ok?'WireGuard':'SSH'} · ${VISALLE?'alle noder':'nodene Backup bruker'}</span><div style="margin-top:8px">${visAlleBryter()}</div></div><button class="cb" style="width:52px;height:52px;background:var(--chip);color:var(--ink)" onclick="go('sync')">${I('arrow-up-right',20)}</button></div>
    <div style="display:flex;align-items:center;gap:clamp(16px,3cqi,32px);flex-wrap:wrap"><div style="position:relative;width:min(100%,260px);aspect-ratio:1;border-radius:50%;background:${ring};flex:0 1 260px"><div style="position:absolute;inset:15%;border-radius:50%;background:var(--inv);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px"><span class="mu" style="font-size:13px">Noder</span><span class="big" style="font-weight:600;letter-spacing:-.05em;line-height:1">${tot}</span><span style="font-size:12.5px;color:var(--or)">${onl+1}/${tot} online</span></div></div>
     <div style="display:flex;flex-direction:column;gap:12px;flex:1;min-width:160px">${segs.map(s=>`<div style="display:flex;align-items:center;gap:12px"><span style="width:14px;height:14px;border-radius:5px;background:${s.c}"></span><span>${esc(s.l)}</span><span style="margin-left:auto;font-size:15px;font-weight:600">${s.n}</span></div>`).join('')}</div></div>
    <div style="margin-top:auto;display:flex;flex-direction:column;gap:14px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="t15">Overført i dag</span><span class="t15" style="color:var(--or)">${fB(today)}</span></div>
@@ -312,7 +332,7 @@ let TD=null;const KIND_IC={server:'server',desktop:'monitor',laptop:'laptop',mob
 let OD=(()=>{try{return{open:false,filter:'all',q:'',all:false,...JSON.parse(localStorage.getItem('hytte.others')||'{}')}}catch(e){return{open:false,filter:'all',q:'',all:false}}})();
 const saveOD=()=>{try{localStorage.setItem('hytte.others',JSON.stringify({open:OD.open,filter:OD.filter,q:OD.q}))}catch(e){}};
 async function loadDevices(){try{TD=await api('/api/tailnet/devices')}catch(e){if(e.message==='auth')throw e}}
-function useTailnetDevices(){const devs=TD||S.nodes.map(n=>({...n,kind:'server'})),used=new Set(S.jobs.map(j=>j.node)),selfN=S.self.name;
+function useTailnetDevices(){const devs=TD||S.nodes.map(n=>({...n,kind:'server'})),used=relSet(),selfN=S.self.name;
  const vaults=[vault()],sources=[],others=[];for(const d of devs){if(d.name===selfN)continue;(used.has(d.name)?sources:others).push(d)}
  const byOn=(a,b)=>(b.online-a.online)||a.name.localeCompare(b.name,'nb');sources.sort(byOn);others.sort(byOn);
  const mob=d=>d.kind==='mobile'||d.kind==='tablet',F={all:d=>!mob(d),servers:d=>d.kind==='server'||d.kind==='iot',computers:d=>d.kind==='desktop'||d.kind==='laptop',mobile:mob,offline:d=>!d.online&&!mob(d)};
@@ -323,7 +343,7 @@ function latHTML(n){if(n.local)return'<span class="mu" style="font-weight:500">l
 const stDot=n=>!n.online?'var(--off)':/DERP/.test(n.ping?.tunnel||n.tunnel||'')?'var(--warn)':'var(--ok)';
 function nodesCard(sel,jobNodes){const T=useTailnetDevices(),v=T.vaults[0],d=S.disk||{used:0,size:0};
  const srcBtn=n=>{const active=sel&&sel.name===n.name;return`<button class="nb" onclick="selNode='${jq(n.name)}';render()" style="border-color:${active?'var(--ink)':jobNodes.has(n.name)?'var(--or)':'transparent'};background:${active?'var(--ort)':''}">
-   <span class="cb" style="width:42px;height:42px;background:var(--chip);cursor:inherit">${I(KIND_IC[n.kind]||'server',18)}</span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(n.name)}</span><span class="m mu" style="font-size:11.5px;white-space:nowrap">${esc(n.local?n.root||'':n.ip)}${n.loc?' · '+esc(n.loc):''}</span></span>
+   <span class="cb" style="width:42px;height:42px;background:var(--chip);cursor:inherit">${I(KIND_IC[n.kind]||'server',18)}</span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(n.name)}</span><span class="m mu" style="font-size:11.5px;white-space:nowrap">${esc(n.local?n.root||'':n.ip)}${n.loc?' · '+esc(n.loc):''}${(S.stedNoder||[]).includes(n.name)?' · backupsted':''}</span></span>
    <span style="margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;white-space:nowrap"><span class="dot" style="background:${stDot(n)}"></span>${latHTML(n)}</span></button>`};
  const sources=T.sources.length?T.sources.map(srcBtn).join(''):`<div style="display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:16px;border-radius:22px;background:var(--soft)"><span class="mu" style="font-size:13px">Ingen kilder ennå</span><button class="bs" style="height:40px" onclick="OD.open=true;OD.filter='servers';saveOD();render()">Velg fra tailnet</button></div>`;
  const vaultHTML=`<button onclick="selNode='${jq(v.name)}';render()" class="nb" style="flex-direction:column;align-items:stretch;gap:10px;padding:16px;border-radius:24px;border-color:${sel&&sel.name===v.name?'var(--ink)':'transparent'}">
@@ -331,13 +351,14 @@ function nodesCard(sel,jobNodes){const T=useTailnetDevices(),v=T.vaults[0],d=S.d
      <span style="font-weight:600;font-size:15px">${esc(v.name)}</span><span class="m mu" style="font-size:11.5px">${esc(v.ip||'—')} · lokal</span>
      <span style="display:block;height:8px;border-radius:999px;background:var(--chip);overflow:hidden"><span style="display:block;height:100%;border-radius:999px;width:${d.size?d.used/d.size*100:0}%;background:var(--ink)"></span></span><span class="mu" style="font-size:12px">${fB(d.used)} av ${fB(d.size)}</span></button>
     <button class="bs" style="height:40px;align-self:flex-start" onclick="openVault()">${I('plus',15)}Legg til backupsted</button>`;
- return`<section class="card ga-noder scrollc" style="padding:26px 28px;gap:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="t26">Noder</span>
+ return`<section class="card ga-noder scrollc" style="padding:26px 28px;gap:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="t26">Noder</span>${visAlleBryter('var(--ink2)')}
    <div class="mu" style="display:flex;gap:14px;font-size:12.5px"><span style="display:flex;align-items:center;gap:6px"><span class="dot" style="background:var(--ok)"></span>Direkte</span><span style="display:flex;align-items:center;gap:6px"><span class="dot" style="background:var(--warn)"></span>DERP-relay</span><span style="display:flex;align-items:center;gap:6px"><span class="dot" style="background:var(--off)"></span>Frakoblet</span></div></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;align-items:start">
-   <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">Kilder · ${T.sources.length}</span>${sources}</div>
+   <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">Brukes av Backup · ${T.sources.length}</span>${sources}</div>
    <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">Backupsteder · ${T.vaults.length}</span>${vaultHTML}</div></div>
   ${othersHTML(T)}</section>`}
 function othersHTML(T){const c=T.counts;if(!c.total)return'';
+ if(!VISALLE)return`<div style="border-top:1px solid var(--line);padding-top:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="mu" style="font-size:12.5px">${c.total} andre ${c.total===1?'enhet':'enheter'} i tailnetet er skjult (${c.online} online).</span><button class="bs" style="height:36px;padding:0 14px;margin-left:auto" onclick="setVisAlle(true)">Vis alle</button></div>`;
  const head=`<button onclick="OD.open=!OD.open;saveOD();render()" style="display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:0;cursor:pointer;text-align:left"><span class="t15">Andre enheter på tailnet</span><span class="pill">${c.total}</span><span class="mu" style="font-size:12.5px">${c.online} online · ${c.offlineAll} offline</span><span style="margin-left:auto;transform:rotate(${OD.open?180:0}deg);transition:.2s">${I('chevron-down',18)}</span></button>`;
  if(!OD.open)return`<div style="border-top:1px solid var(--line);padding-top:18px">${head}</div>`;
  const q=OD.q.trim().toLowerCase(),list=T.others.filter(T.F[OD.filter]||T.F.all).filter(d=>!q||d.name.toLowerCase().includes(q)||(d.ip||'').includes(q)),shown=OD.all?list:list.slice(0,8);

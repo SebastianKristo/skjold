@@ -171,6 +171,18 @@ try {
   login = require('./skjold-login')({ cfg, saveCfg, cloud, auth, log: m => log(selfName, m, /feilet|avviste/i.test(m) ? 'warn' : 'ok') });
 } catch (e) { console.error('Skjold Cloud er ikke tilgjengelig: ' + e.message) }
 
+// ── Backupstedene (nedtrekkslista oppe til høyre) ───────────────────────────
+const steder = require('./steder')({ cfg, tailnet: () => tailnet, cloud: () => cloud,
+  meg: () => ({ navn: siteName() || selfName, url: cloud ? cloud.publicUrl() : '', ip: tailnet.self ? tailnet.self.ip : '', tailnetUrl: tailnet.self ? `http://${tailnet.self.dns || tailnet.self.ip}:${PORT}` : '' }) });
+// Nodene som er relevante for Backup: kilder for jobber og speil, de andre backupstedene og nodene reserven bruker.
+function relevante() {
+  const s = new Set([...cfg.jobs.map(j => j.node), ...(cfg.mirrors || []).map(m => m.node), ...steder.noder()]);
+  const r = cfg.reserve || {}; for (const n of [r.hjemNode, r.dockerNode, r.hjemTailscale]) if (n) s.add(n);
+  for (const t of Object.values(r.tjenester || {})) if (t && t.hjemNode) s.add(t.hjemNode);
+  if (cfg.settings.notifyNode) s.add(cfg.settings.notifyNode);
+  return [...s];
+}
+
 // ── Unntak ───────────────────────────────────────────────────────────────────
 function excluder(list) {
   const rx = (list || []).filter(Boolean).map(p => {
@@ -472,7 +484,7 @@ http.createServer(async (req, res) => {
       if (!f.startsWith(PUB) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end() }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': (f.includes('/vendor/') || f.includes('/fonts/')) ? 'max-age=604800' : 'no-cache' }); return fs.createReadStream(f).pipe(res);
     }
-    if (p === '/api/health') return json(res, 200, { ok: true, app: 'hytte', version: VERSION, build: BUILD.slice(0, 7) });
+    if (p === '/api/health') return json(res, 200, { ok: true, app: 'hytte', version: VERSION, build: BUILD.slice(0, 7), name: siteName() || selfName, url: cloud ? cloud.publicUrl() : '' });
     if (p === '/api/whoami') return json(res, 200, { authed: authed(req), setup: !cfg.auth, twoFactor: auth.has2fa(), passkeys: auth.hasPasskeys(), qr: auth.canQr(),
       qrMusikk: auth.canQrMusikk(), qrSkjold: auth.canQrSkjold(), skjold: !!(login && login.ready()), password: auth.hasPassword(), https: auth.isHttps(req), tunnel: auth.viaTunnel(req),
       skjoldUrl: cloud ? cloud.publicUrl() : '', me: me(req), oppsett: !!(cfg.oppsett && cfg.oppsett.done) });
@@ -505,6 +517,7 @@ http.createServer(async (req, res) => {
       clients.add(res); const iv = setInterval(() => { res.write(': ping\n\n'); if (running) emit('job.progress', { id: running.id, pct: running.pct, phase: running.phase }) }, 2000);
       req.on('close', () => { clearInterval(iv); clients.delete(res) }); return;
     }
+    if (p === '/api/steder') { if (url.searchParams.has('oppdater')) await steder.oppdater(); return json(res, 200, { steder: steder.liste() }) }
     if (p === '/api/tailnet/devices') return json(res, 200, nodeList().map(n => ({ name: n.name, host: n.host, ip: n.ip, os: n.os, online: n.online, lastSeen: n.lastSeen, tunnel: n.tunnel, ping: n.ping, loc: n.loc || '', manual: !!n.manual, local: !!n.local, root: n.root, kind: classify(n) })));
     if (p === '/api/state') {
       const d = await disk(), jobs = cfg.jobs.map(jobView);
@@ -512,7 +525,7 @@ http.createServer(async (req, res) => {
         version: VERSION, self: tailnet.self || { name: selfName, ip: '', os: 'linux', online: true, tunnel: 'Lokal' }, tailnet: { ok: tailnet.ok, version: tailnet.version, suffix: tailnet.suffix },
         nodes: nodeList(), jobs, disk: d, store: { bytes: store.bytes, blocks: store.have.size }, settings: cfg.settings, apiKey: cfg.apiKey, pubkey: pubKey(), destRoot: DEST_ROOT, local: LOCAL ? { name: LOCAL, root: SOURCE_ROOT } : null, docker: IN_DOCKER,
         running: running && { id: running.id, pct: running.pct, phase: running.phase, done: running.done, total: running.total }, log: logBuf.slice(-40), history: cfg.history.slice(-500),
-        restores: rest, ...mirrors.state(), security: { ...auth.settings(), password: auth.hasPassword() }, me: me(req), cloud: cloud ? cloud.status() : null, site: siteName(), oppsett: cfg.oppsett || {},
+        restores: rest, ...mirrors.state(), security: { ...auth.settings(), password: auth.hasPassword() }, me: me(req), cloud: cloud ? cloud.status() : null, site: siteName(), oppsett: cfg.oppsett || {}, relevante: relevante(), stedNoder: steder.noder(),
       });
     }
     if (p === '/api/update' && req.method === 'GET') return json(res, 200, { ...(await updateInfo(url.searchParams.has('force'))), running: Date.now() - updRunning < 5 * 60e3 });

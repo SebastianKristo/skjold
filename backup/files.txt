@@ -4,6 +4,7 @@ mirror.js
 auth.js
 cloud.js
 skjold-login.js
+steder.js
 public/index.html
 public/ambient.html
 public/icon.svg

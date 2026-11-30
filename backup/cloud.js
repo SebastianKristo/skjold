@@ -291,6 +291,15 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
       if (res.status !== 200) throw new Error('HTTP ' + res.status);
       return Array.isArray(res.data) ? res.data : Array.isArray(res.data.members) ? res.data.members : [];
     },
+    // De andre serverne av samme type hos eieren (f.eks. Skjold Backup på hytta). Krever at Skjold Cloud har
+    // GET /api/cloud/servers/<id>/naboer (foreslått). Gir [] hvis Skjold Cloud ikke har det ennå.
+    async naboer(kind = KIND) {
+      if (!connected()) return [];
+      const res = await call('GET', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id) + '/naboer?kind=' + encodeURIComponent(kind), undefined, basic());
+      if (res.status !== 200) return [];
+      const l = Array.isArray(res.data) ? res.data : Array.isArray(res.data.servers) ? res.data.servers : [];
+      return l.filter(x => x && x.id !== st.pairing.server_id).map(x => ({ id: x.id, name: String(x.name || ''), urls: x.urls || {}, online: x.online }));
+    },
     instanceId: () => st.instance_id,
     onPaired: fn => onPairedFns.push(fn),
     account: () => (connected() && st.pairing.account) || null,

@@ -37,7 +37,7 @@ RUN set -eu; \
     chmod 755 /usr/local/bin/cloudflared
 
 WORKDIR /app
-COPY server.js store.js mirror.js auth.js cloud.js skjold-login.js ./
+COPY server.js store.js mirror.js auth.js cloud.js skjold-login.js steder.js ./
 COPY public ./public
 ARG BUILD=""
 RUN echo "$BUILD" > VERSION && mkdir -p /data /arkiv
