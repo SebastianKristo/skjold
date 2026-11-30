@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
 import { DarkTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -11,7 +11,7 @@ import { backupOffered, enableBackup, getSettings, markBackupOffered, startForeg
 import { skalTilbyBackup } from '../src/backup/nett';
 import { confirm, DialogHost, ToastHost } from '../src/components/Dialog';
 import { GodkjennHost, useGodkjennPoll } from '../src/godkjenn';
-import { Loading } from '../src/components/ui';
+import { Button, Loading, T } from '../src/components/ui';
 import { useApiVersion } from '../src/hooks';
 import { toast } from '../src/store';
 import { colors } from '../src/theme';
@@ -28,6 +28,21 @@ if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getEle
 
 SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 api.load();
+
+/**
+ * Feil under tegning: vis feilen i stedet for å krasje appen. I et release-bygg lukker React Native appen ved en
+ * uhåndtert feil, og da ser brukeren ingenting. Her står meldingen, så den kan sendes til oss.
+ */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24, gap: 14 }}>
+      <T size={22} weight="semibold">Noe gikk galt</T>
+      <T color={colors.dim}>Skjold Bilder møtte en feil. Prøv igjen. Skjer det igjen, send oss teksten under.</T>
+      <T size={12} mono color={colors.dim} selectable>{`${error?.name ?? 'Error'}: ${error?.message ?? String(error)}`}</T>
+      <Button title="Prøv igjen" onPress={() => void retry()} />
+    </ScrollView>
+  );
+}
 
 /** Sider du kan se uten å være logget inn. */
 const PUBLIC = new Set(['login', 'auth', 'tilbakestill']);
