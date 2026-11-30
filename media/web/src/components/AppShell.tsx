@@ -12,6 +12,7 @@ import { useInterval, useMediaQuery } from '../utils/hooks';
 import { readLocal, writeLocal } from '../utils/storage';
 import { ADMIN_HREF } from './adminLink';
 import { SETTINGS_HREF } from '../pages/settings/nav';
+import { CollectionPickerHost } from './CollectionPicker';
 import { ProgressBar, Spinner } from './Feedback';
 import { Icon, Wordmark, type IconName } from './Icon';
 import { Menu } from './Menu';
@@ -95,6 +96,7 @@ function Shell() {
       <main id="main" className="main">
         <Outlet />
       </main>
+      <CollectionPickerHost />
     </div>
   );
 }
@@ -503,7 +505,7 @@ function Sidebar() {
   const showArrSearch = !user?.isKid && (arrOn || !!user?.isAdmin);
   const tab = new URLSearchParams(loc.search).get('tab');
   const moreRoutes = ['/search', '/favorites', '/discover'];
-  const onMore = moreRoutes.includes(loc.pathname) || loc.pathname.startsWith('/settings') || tab === 'categories';
+  const onMore = moreRoutes.includes(loc.pathname) || loc.pathname.startsWith('/collections') || loc.pathname.startsWith('/settings') || tab === 'categories';
   const [moreOpen, setMoreOpen] = useState(() => readLocal('skjold.sidebarMore', false) || onMore);
   useEffect(() => {
     if (onMore) setMoreOpen(true);
@@ -557,6 +559,7 @@ function Sidebar() {
             <SideLink to="/search" icon="search" label="Søk" active={loc.pathname === '/search'} />
             <SideLink to={genreTarget} icon="tag" label="Sjangre" active={false} />
             <SideLink to="/favorites" icon="bookmark" label="Favoritter" active={loc.pathname === '/favorites'} />
+            <SideLink to="/collections" icon="stack" label="Samlinger" active={loc.pathname.startsWith('/collections')} />
             <SideLink to="/discover" icon="sparkles" label="For deg" active={loc.pathname === '/discover'} />
             <SideLink to="/settings" icon="settings" label="Innstillinger" active={loc.pathname.startsWith('/settings')} />
           </div>

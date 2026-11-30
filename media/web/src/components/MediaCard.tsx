@@ -12,6 +12,7 @@ import { Menu, type MenuItem } from './Menu';
 import { playableItems, queueAdd, queueNext, setQueue, shuffled, clearQueue, useQueue } from '../player/queue';
 import { playHref, usePlay } from './PlayContext';
 import { useSelection } from './Selection';
+import { openCollectionPicker } from './CollectionPicker';
 import { useToast } from './Toast';
 
 type Variant = 'poster' | 'thumb';
@@ -187,6 +188,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
     'separator',
     { label: ud.played ? 'Merk som usett' : 'Merk som sett', icon: 'checkCircle', onSelect: togglePlayed },
     { label: ud.favorite ? 'Fjern fra favoritter' : 'Legg til i favoritter', icon: 'bookmark', onSelect: toggleFav },
+    { label: 'Legg til i samling …', icon: 'stack', onSelect: () => openCollectionPicker(playable) },
     { label: 'Last ned', icon: 'download', onSelect: () => navigate(withAction('download')), hidden: item.type === 'show' },
     { label: 'Gå til serie', icon: 'tv', onSelect: () => item.showId && navigate(`/item/${encodeURIComponent(item.showId)}`), hidden: !item.showId },
     { label: 'Gå til sesong', icon: 'list', onSelect: () => item.seasonId && navigate(`/item/${encodeURIComponent(item.seasonId)}`), hidden: !item.seasonId || item.type !== 'episode' },
@@ -227,7 +229,11 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
           }}
         >
           <Img src={img} title={text.title} width={variant === 'poster' ? 342 : 560} />
-          {badges.length > 0 && (
+          {item.unmatched ? (
+            <div className="card__quality" aria-hidden>
+              <span className="qbadge qbadge--unmatched">Uten treff</span>
+            </div>
+          ) : badges.length > 0 && (
             <div className="card__quality" aria-hidden>
               {badges.map((b) => (
                 <span key={b} className="qbadge">

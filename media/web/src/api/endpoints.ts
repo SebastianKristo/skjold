@@ -13,6 +13,8 @@ import type {
   ItemSummary,
   ItemsQuery,
   ItemsResponse,
+  LetterIndex,
+  RecommendedRow,
   Library,
   MediaSegment,
   MetadataPatch,
@@ -74,6 +76,15 @@ export const api = {
         offset: q.offset,
       },
     }),
+  /** A–Å-skinnen: første plass per bokstav i listen sortert på tittel (samme filtre som items()). */
+  letters: (q: ItemsQuery, signal?: AbortSignal) =>
+    request<{ total: number; letters: LetterIndex[] }>('/api/items/letters', {
+      signal,
+      query: { libraryId: q.libraryId, type: q.type, genre: q.genre, order: q.order, unplayed: q.unplayed, favorite: q.favorite },
+    }),
+  /** Radene i «Anbefalt»-fanen på biblioteksidene. */
+  recommended: (type: 'movie' | 'show', libraryId?: string, signal?: AbortSignal) =>
+    request<{ rows: RecommendedRow[] }>('/api/recommended', { query: { type, libraryId }, signal }),
   item: (itemId: string, signal?: AbortSignal) => request<ItemDetail>(`/api/items/${id(itemId)}`, { signal }),
   children: (itemId: string, signal?: AbortSignal) =>
     request<ItemSummary[]>(`/api/items/${id(itemId)}/children`, { signal }),
