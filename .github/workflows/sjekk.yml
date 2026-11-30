@@ -116,6 +116,47 @@ jobs:
       - run: npm ci
       - run: npm run build
 
+  drive-app:
+    name: Skjold Drive-appen (drive/app)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: "drive/*/package-lock.json" }
+      - run: npm ci && npx tsc --noEmit && npm test
+        working-directory: drive/app
+      # Kontrakttesten mot den ekte serveren (startes av testen med midlertidige mapper).
+      - run: npm ci && npm run build
+        working-directory: drive/server
+      - run: npm run test:ekte
+        working-directory: drive/app
+
+  drive-synk:
+    name: Skjold Drive synkmotoren (drive/desktop/synk)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: drive/desktop }
+      - run: cargo test -p skjold-drive-synk
+        working-directory: drive/desktop
+      # Toveis synk mot den ekte serveren.
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: drive/server/package-lock.json }
+      - run: npm ci && npm run build
+        working-directory: drive/server
+      - name: Start serveren
+        working-directory: drive/server
+        run: |
+          mkdir -p "$RUNNER_TEMP/drive/data" "$RUNNER_TEMP/drive/filer"
+          DATA_DIR="$RUNNER_TEMP/drive/data" FILES_DIR="$RUNNER_TEMP/drive/filer" SKJOLD_CLOUD_REMOTE=false PORT=8484 \
+            nohup node --disable-warning=ExperimentalWarning dist/index.js > "$RUNNER_TEMP/drive/server.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8484/api/system/info >/dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/drive/server.log"; exit 1
+      - run: cargo test -p skjold-drive-synk --test ekte_server
+        working-directory: drive/desktop
+        env: { SKJOLD_DRIVE_TEST_URL: "http://localhost:8484" }
+
   stack:
     name: Skjold Stack (stack/)
     runs-on: ubuntu-latest
