@@ -348,6 +348,73 @@ describe('Skjold Kontor i Drive', () => {
     expect((await t.api('POST', '/api/kontor/lenke', { id: d.id }, per.token)).status).toBe(404);
   });
 
+  it('startvinduet: malgalleriet, ny fil fra en mal, og bildet av første side', async () => {
+    const m = await t.api('GET', '/api/kontor/maler?slag=dokument');
+    expect(m.status).toBe(200);
+    const ider = m.json.maler.map((x: any) => x.id);
+    expect(ider.slice(0, 1)).toEqual(['dokument-tom']);
+    expect(ider).toEqual(expect.arrayContaining(['dokument-velkommen', 'dokument-notater', 'dokument-kalender', 'dokument-cv', 'dokument-soknad']));
+    expect(m.json.maler.every((x: any) => x.slag === 'dokument' && x.ext === 'docx')).toBe(true);
+    expect((await t.api('GET', '/api/kontor/maler')).json.maler.some((x: any) => x.slag === 'regneark')).toBe(true);
+    // Bildet er åpent (brukes i <img>), og er WebP.
+    const b = await t.app.f.inject({ method: 'GET', url: '/api/kontor/maler/dokument-cv/bilde' });
+    expect(b.statusCode).toBe(200);
+    expect(b.headers['content-type']).toBe('image/webp');
+    expect(b.rawPayload.subarray(8, 12).toString()).toBe('WEBP');
+    expect((await t.app.f.inject({ method: 'GET', url: '/api/kontor/maler/finnes-ikke/bilde' })).statusCode).toBe(404);
+    // Ny fra en mal: navnet er malens, innholdet en ekte .docx (zip).
+    const cv = await t.api('POST', '/api/kontor/ny', { slag: 'dokument', mal: 'dokument-cv', mappe: '/Jobb' });
+    expect(cv.json.path).toBe('/Jobb/CV.docx');
+    const fil = await t.app.f.inject({ method: 'GET', url: `/api/files/download?id=${cv.json.id}`, headers: { authorization: `Bearer ${t.token}` } });
+    expect(fil.rawPayload.subarray(0, 2).toString()).toBe('PK');
+    expect(fil.rawPayload.length).toBeGreaterThan(3000);
+    const tom = await t.api('POST', '/api/kontor/ny', { slag: 'regneark', mal: 'regneark-tom', mappe: '/Jobb' });
+    expect(tom.json.name).toBe('Regneark uten navn.xlsx');
+    expect((await t.api('POST', '/api/kontor/ny', { slag: 'regneark', mal: 'dokument-cv' })).status).toBe(400);
+    expect((await t.api('POST', '/api/kontor/ny', { slag: 'dokument', mal: 'tull' })).status).toBe(400);
+  });
+
+  it('startvinduet: Nylig viser sist åpnet av deg først, også filer som er delt med deg', async () => {
+    const egen = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument', navn: 'Nylig egen' }, ola.token)).json;
+    await t.api('POST', '/api/kontor/ny', { slag: 'regneark', navn: 'Endret' }, ola.token);
+    const delt = (await t.api('POST', '/api/kontor/ny', { slag: 'presentasjon', navn: 'Fra Per' }, per.token)).json;
+    await t.api('POST', '/api/shares', { id: delt.id, kind: 'user', user_id: ola.user.id, role: 'editor' }, per.token);
+    await t.put('/api/files/upload?path=/bilde.png', 'ikke kontor', {}, ola.token);
+    expect((await åpne(t, egen.id, ola.token)).status).toBe(200);
+    expect((await åpne(t, delt.id, ola.token)).status).toBe(200);
+    const n = await t.api('GET', '/api/kontor/nylige', undefined, ola.token);
+    expect(n.status).toBe(200);
+    const navn = n.json.entries.map((e: any) => e.name);
+    expect(navn.slice(0, 2)).toEqual(['Fra Per.pptx', 'Nylig egen.docx']);
+    expect(navn).toContain('Endret.xlsx');
+    expect(navn).not.toContain('bilde.png');
+    expect(n.json.entries[0].apnet_at).toBeGreaterThan(0);
+    expect(n.json.entries[0].owner.username).toBe('per');
+    expect(n.json.entries.find((e: any) => e.name === 'Endret.xlsx').apnet_at).toBeNull();
+    // Når delingen stoppes, forsvinner filen fra lista.
+    const s = (await t.api('GET', `/api/shares?path=${enc(delt.path)}`, undefined, per.token)).json;
+    for (const x of Array.isArray(s) ? s : s.shares) await t.api('DELETE', `/api/shares/${x.id}`, undefined, per.token);
+    expect((await t.api('GET', '/api/kontor/nylige', undefined, ola.token)).json.entries.map((e: any) => e.name)).not.toContain('Fra Per.pptx');
+    expect((await t.api('GET', '/api/kontor/nylige', undefined, '')).status).toBe(401);
+  });
+
+  it('startvinduet: last opp en fil fra maskinen eller en annen app til «Skjold Kontor»', async () => {
+    const a = await t.put(`/api/kontor/last-opp?navn=${enc('Rapport.docx')}`, 'PK innhold', {}, ola.token);
+    expect(a.status).toBe(200);
+    expect(a.json.path).toBe('/Skjold Kontor/Rapport.docx');
+    const b = await t.put(`/api/kontor/last-opp?navn=${enc('Rapport.docx')}`, 'PK annet', {}, ola.token);
+    expect(b.json.path).toBe('/Skjold Kontor/Rapport (2).docx');
+    await t.api('POST', '/api/files/folder', { path: '/Skole' }, ola.token);
+    const c = await t.put(`/api/kontor/last-opp?navn=${enc('Tall.csv')}&mappe=${enc('/Skole')}`, 'a;b\n1;2\n', {}, ola.token);
+    expect(c.json.path).toBe('/Skole/Tall.csv');
+    expect((await t.put(`/api/kontor/last-opp?navn=${enc('virus.exe')}`, 'x', {}, ola.token)).status).toBe(415);
+    expect((await t.put('/api/kontor/last-opp', 'x', {}, ola.token)).status).toBe(400);
+    expect((await t.put(`/api/kontor/last-opp?navn=${enc('../../ut.docx')}`, 'x', {}, ola.token)).json.path).toBe('/Skjold Kontor/ut.docx');
+    expect((await t.put(`/api/kontor/last-opp?navn=a.docx`, 'x', {}, '')).status).toBe(401);
+    // Opplastet fil står øverst i Nylig.
+    expect((await t.api('GET', '/api/kontor/nylige', undefined, ola.token)).json.entries[0].name).toBe('ut.docx');
+  });
+
   it('filtyper motoren ikke kan åpne, gir 415', async () => {
     await t.put('/api/files/upload?path=/notat.txt', 'hei');
     const id = (await t.api('GET', `/api/files/info?path=/notat.txt`)).json.id;

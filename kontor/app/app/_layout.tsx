@@ -1,0 +1,59 @@
+import { useEffect } from 'react';
+import { Platform, View } from 'react-native';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import * as SystemUI from 'expo-system-ui';
+import { useFonts, Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold } from '@expo-google-fonts/sora';
+import { IBMPlexMono_400Regular, IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono';
+import { api } from '../src/api';
+import { useApi } from '../src/hooks';
+import { Laster } from '../src/ui';
+import { taVentende } from '../src/ventende';
+import { applyScheme, colors, useSystemScheme } from '../src/theme';
+
+void api.load();
+
+/** Sider du kan se uten å være logget inn. */
+const ÅPNE = new Set(['velkommen', 'login', 'auth', 'mottatt']);
+
+export default function Rot() {
+  const [fonter] = useFonts({ Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular, IBMPlexMono_500Medium });
+  useApi();
+  const scheme = useSystemScheme();
+  applyScheme(scheme);
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
+    if (Platform.OS === 'web' && typeof document !== 'undefined') document.body.style.backgroundColor = colors.bg;
+  }, [scheme]);
+  const segments = useSegments() as string[];
+  const først = segments[0] ?? '';
+
+  useEffect(() => {
+    if (!api.ready) return;
+    if (!api.loggedIn && !ÅPNE.has(først)) router.replace('/velkommen');
+    if (api.loggedIn && (først === 'login' || først === 'velkommen')) {
+      const f = taVentende();
+      router.replace(f ? { pathname: '/mottatt', params: { fil: f.uri, navn: f.navn ?? '' } } : '/');
+    }
+  }, [api.ready, api.loggedIn, først]);
+
+  if (!fonter || !api.ready) return <View style={{ flex: 1, backgroundColor: colors.bg }}><Laster /></View>;
+
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const tema = { ...base, dark: scheme === 'dark', colors: { ...base.colors, background: colors.bg, card: colors.bg, primary: colors.accent, text: colors.text, border: colors.line } };
+  return (
+    <SafeAreaProvider key={scheme}>
+      <ThemeProvider value={tema}>
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
+          <Stack.Screen name="(faner)" />
+          <Stack.Screen name="velkommen" />
+          <Stack.Screen name="login" />
+          <Stack.Screen name="ny" options={{ presentation: Platform.OS === 'ios' ? 'formSheet' : 'modal', animation: Platform.OS === 'ios' ? 'default' : 'slide_from_bottom', sheetAllowedDetents: [0.92], sheetGrabberVisible: true, sheetCornerRadius: 28 }} />
+          <Stack.Screen name="mottatt" options={{ presentation: Platform.OS === 'ios' ? 'formSheet' : 'modal', sheetAllowedDetents: [0.75, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28 }} />
+        </Stack>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}

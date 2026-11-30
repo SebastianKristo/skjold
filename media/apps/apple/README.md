@@ -82,7 +82,7 @@ Shared/
   innlogging og førstegangsoppsett (`/api/setup`), token i Keychain per server, bufret bruker for
   offline-oppstart, automatisk utlogging ved 401.
 * **Navigasjon:** iOS 18+ `TabView` med `Tab`-API og `.sidebarAdaptable` (sidepanel på iPad), fallback til
-  `tabItem` på iOS 17; tvOS topp-fanelinje; macOS `NavigationSplitView` med sidepanel + egen
+  `tabItem` på iOS 17; tvOS sammenleggbar glassmeny til venstre; macOS `NavigationSplitView` med sidepanel + egen
   Innstillinger-scene (⌘,). Én `NavigationStack` per fane med typede ruter.
 * **Hjem:** hero-karusell (bakgrunn, logo, vurdering/år/sjanger-piller, «Spill av»/«Mer info», paging,
   auto-bytte på iOS/macOS), hyller: Fortsett å se (16:9 + fremdrift), Neste episode, Nylig lagt til –
@@ -96,11 +96,24 @@ Shared/
   **Admin:** Rett treff (TMDB-søk → `POST identify`), Rediger metadata (`PATCH`, låste felt),
   Oppdater metadata, Rediger intro/rulletekst (`PUT segments`), Finn intro automatisk.
 * **Søk:** `.searchable` med debounce, seksjoner Filmer/Serier/Episoder/Personer, sjangerfliser.
-* **Apple TV (Silo-inspirert, `Screens/TVScreens.swift`):** eget toppfelt (merke + ordmerke, sentrert glasskapsel
-  Hjem / Filmer / Serier / For deg / Kalender med lys pille, søk og avatar), helskjerms hero som følger kortet i
-  fokus (logo, metalinje med TMDB-chip og «igjen», handling, «Medvirkende», kvalitetspiller), detaljside med
-  VERSJON / LYD / UNDERTEKSTER-linje, hvit «Spill av»-kapsel og runde glassknapper, sesongpiller, episodehylle
-  og «Manglende episoder», egen kalender. Menu-knappen på en faneside flytter fokus til toppfeltet.
+* **Apple TV (eget TV-design i Skjold-merkevaren):**
+  * Navigasjon (`Screens/TVNavigation.swift`): sammenleggbar glassmeny til venstre. Sammenlagt bare ikoner; når
+    fokus går til venstre folder den seg ut med profil øverst, Søk, Hjem, «Bibliotek» (Filmer, Serier, Favoritter),
+    «Mer» (For deg, Kalender) og Innstillinger. Hviler du på et valg, vises siden bak menyen; Menu-knappen på en
+    side flytter fokus til menyen (og går tilbake på en åpnet side). Én `NavigationStack` per menyvalg.
+  * Hjem og bibliotek (`Screens/TVHome.swift`): «Anbefalt / Bla gjennom / Kategorier». Anbefalt har helskjerms
+    bakgrunn av kortet i fokus med tittelkunst, én metalinje (S · E, dato, lengde, alder), omtale (3 linjer) og
+    medvirkende; radene «Fortsett å se» (plakater med fremdrift), «Nylig utgitte episoder» (kalenderen, siste
+    14 dager), populært og nylig lagt til. Går fokus forbi første rad, glir radene opp og bakgrunnen dempes.
+    Bla gjennom er et plakatrutenett med sortering; Kategorier er sjangerfliser.
+  * Serie / sesong (`Screens/TVDetail.swift`, `TVShowPage`): sesongpiller øverst, tittelkunst og omtale for kortet i
+    fokus, episoderad med 16:9-bilder («Sesong 1»-merke på første kort, «✓ E1» for sette, fremdrift), runde
+    handlinger under (spill av/fortsett, start på nytt, favoritt, merk som sett, mer) og «Aktivitet fra deg».
+    Filmer og episoder har VERSJON / LYD / UNDERTEKSTER-linje, hvit «Spill av»-kapsel og runde glassknapper.
+  * Søk (`Screens/TVSearchView.swift`): én vannrett tastaturrad (a–å, 123, mellomrom, slett), nylige søk som
+    brikker (hold inne for å fjerne, «Tøm søkehistorikk»), «Populære søk», resultater mens du skriver.
+  * «Hvem ser på?»: store runde avatarer og en liten «Administrer»-pille (legg til profil, innstillinger, bytt
+    server, logg ut). Felles byggeklosser (kort, rader, bakgrunn, knappestiler) i `Screens/TVScreens.swift`.
 * **Apple TV – oppsett og innlogging (`Screens/TVOnboardingViews.swift`):** egne skjermer i full størrelse med
   samme glød og logo. Innloggingen viser først et stort hvitt kort med QR-kode og kode («Skann med mobilen for å
   logge inn»): QR-en peker til serverens `/link?code=…`, mobilen godkjenner, og TV-en logger inn selv
@@ -125,7 +138,10 @@ Shared/
     en periodisk tidsobservatør. Automatisk hopp hvis `autoSkipIntro`. Nedtelling og autoavspilling hvis
     `autoPlayNext`.
   * Menyene **Undertekster** (inkl. forskyvning ±0,1/±1 s, nullstill, lagre på serveren), **Lyd** og
-    **Kvalitet** via `transportBarCustomMenuItems` på tvOS. På iOS brukes samme egenskap hvis
+    **Kvalitet** via `transportBarCustomMenuItems`. På tvOS (`Player/TVPlayerChrome.swift`): «Undertekster»
+    (radioliste «Engelsk (SRT)» med detaljer, «Av») og «Innstillinger» (Kvalitet, Undertekster, Lyd,
+    Avspillingsalternativer med gjeldende verdi), tittel + «S1 · E1 · Serie · 41 minutter» øverst til venstre
+    (metadata på `AVPlayerItem`) og et «Neste episode»-kort øverst til høyre under rulleteksten. På iOS brukes samme egenskap hvis
     systemet eksponerer den (sjekkes med `responds(to:)`), ellers vises en kontekstknapp
     «Lyd og undertekster» når avspillingen er pauset som åpner et SwiftUI-ark (med «Søk etter undertekster»).
   * macOS: eget vindu (`WindowGroup(for: PlayRequest.self)`) med `AVPlayerView` og SwiftUI-overlegg:

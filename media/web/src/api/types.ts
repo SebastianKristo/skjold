@@ -58,6 +58,8 @@ export interface User {
   /** true when this session came from «Logg inn med Skjold» / Skjold Cloud – the web shows the Skjold ring.
    * Only on the signed-in user (`/api/me`, `AuthResponse.user`). */
   skjoldSession?: boolean;
+  /** Tied to a Skjold account (from Skjold Cloud or linked under Innlogging) – shows the Skjold ring too */
+  skjoldLinked?: boolean;
   active?: boolean;
   /** Household profile fields (docs/PROFILES.md) */
   avatar?: { kind: 'emoji'; value: string; bg: string } | null;

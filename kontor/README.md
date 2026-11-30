@@ -3,7 +3,8 @@
 # Skjold Kontor
 
 **Dokument, Regneark og Presentasjon i Skjold Drive.** Åpne og lag .docx, .xlsx og .pptx (og .odt, .ods, .odp, .doc,
-.xls, .ppt, .rtf og .csv) rett i nettleseren og i appen. Flere kan skrive i samme fil samtidig, og du kan dele med
+.xls, .ppt, .rtf og .csv) rett i nettleseren, i Skjold Kontor for Mac og Windows og i Skjold Kontor-appen for iPhone,
+iPad og Android. Flere kan skrive i samme fil samtidig, og du kan dele med
 lenke til folk uten konto: de kan se, kommentere eller redigere.
 
 > **Bygger på Collabora Online og LibreOffice.** Redigeringsmotoren er *Collabora Online Development Edition* (CODE),
@@ -31,7 +32,45 @@ Drive-web /kontor/<id>  ──▶  Drive lager en tilgangsnøkkel (HMAC, kort le
 - **Deling:** Drive sin vanlige deling. Del-knappen øverst til høyre (og «Del» i motoren) åpner Drive sin del-dialog.
   Lenker kan gi «Kan se», «Kan kommentere» eller «Kan redigere». Gjester skriver inn et navn som de andre ser.
 
-## Installer i Unraid, steg for steg
+## Programmene og appene
+
+| | Hvor | Hva |
+|---|---|---|
+| **Nettleseren** | Drive-web: `/kontor/ny?slag=` og `/kontor/<id>` | Startvinduet og redigeringen |
+| **Mac og Windows** | [`desktop/`](desktop/README.md) (Tauri 2) | Startvinduet, ett vindu per dokument, menyer og hurtigtaster, dobbeltklikk på .docx/.xlsx/.pptx … i Finder og Utforsker |
+| **iPhone, iPad og Android** | [`app/`](app/README.md) (Expo) | Hjem med Ny, Maler, Nylig og Drive; «Åpne i Skjold Kontor» fra Filer, e-post og andre apper |
+
+Alle snakker bare med **Drive** (filer, maler, engangslenker), aldri direkte med motoren. Redigeringen skjer i motoren
+på serveren, så de trenger nett. Å redigere uten nett (LibreOffice inne i appen) er ikke med.
+
+### Startvinduet og redigeringen
+
+Oppsettet følger de store kontorpakkene, men utseendet er Skjolds eget (Sora, IBM Plex Mono, nesten svarte flater og
+Skjold-gull, ingen logoer, ikoner eller navn fra andre):
+
+- **Startvinduet** (`drive/web/src/startvindu/`, felles for web og Mac/Windows): smal skinne med profil, Hjem, Ny,
+  Nylig, Delt og Åpne; **Maler** som sider (valgt mal med gull ring); **Anbefalt** (det andre har delt med deg);
+  fanene **Nylig / Favoritter / Delt med meg** over en tabell med «Sist åpnet av deg»; **Avbryt** og **Opprett**.
+  «Ny → Dokument / Regneark / Presentasjon» i Drive går hit.
+- **Tittellinja** i redigeringen (Drive sin, motorens eget toppfelt er skjult): «Lagre automatisk», Hjem, Lagre,
+  Angre/Gjenta, Skriv ut og ⋯ til venstre, navnet i midten, kommentar, «Redigering ▾» (Redigering, Se gjennom med
+  sporing av endringer, Visning), «Del ▾» i gull og søk til høyre. Knappene styrer motoren med postMessage.
+- **Båndet:** fanene med gull understrek, båndet som et avrundet, litt hevet panel, gruppene skilt med tynne streker
+  uten navn under. Angre/Gjenta står i tittellinja, ikke i båndet.
+- **Siden** står på 100 % midt på en mørk flate (`#141416`) på store skjermer, med statuslinja nederst.
+
+Det som ikke kan gjøres med motorens tema og innstillinger (uten å bygge motoren selv):
+
+| Ønsket | Status |
+|---|---|
+| Fanene Tegn, Utforming og Masseutsendelse | Finnes ikke i motoren. Fanene er Fil, Hjem, Sett inn, Oppsett, Referanser, Se gjennom (omdøpt fra «Gjennomgang»), Format og Vis. Skjema og Hjelp er skjult |
+| Stilkortene «Normal», «Ingen avstand», «Overskrift 1/2» | Stilgalleriet er motorens (LibreOffice-navnene «Standard avsnitt», «Overskrift» …), tegnet av motoren. Vi gir det ramme og gull markering |
+| Store knapper «Stiler», «Diktering», «Redigering» | Diktering finnes ikke i motoren. Søk og Erstatt står til høyre i Hjem; stilene i Format og sidepanelet |
+| «Lagre automatisk» av | Motoren lagrer alltid selv (og hver lagring blir en versjon). Bryteren står på og forklarer det |
+| Statuslinja: tilgjengelighet, Fokus, glidebryter for zoom | Motoren har side, ord og tegn, språk, visningsknapper og zoom med − / + og prosent. Resten finnes ikke |
+| Siden lys i mørk modus | Motoren tegner dokumentet mørkt i mørk modus (som de fleste kontorpakker). Flaten rundt er vår farge |
+
+
 
 Du trenger Skjold Drive (`skjold-drive`) på nettverket `skjold` først, koblet til Skjold Cloud med
 `SKJOLD_CLOUD_KEY`. Se [install/unraid](../install/unraid/README.md).
@@ -149,6 +188,12 @@ ber om det med `theme=skjold`, og sender lys eller mørk etter Drive sitt valg.
 «Ny → Dokument / Regneark / Presentasjon» lager en tom .docx, .xlsx eller .pptx. Malene er laget av motoren selv
 (norsk bokmål som språk) og ligger i `drive/server/src/kontor/maler.ts`. Lag dem på nytt med
 [`maler/lag-maler.sh`](maler/lag-maler.sh) mens motoren kjører.
+
+**Malgalleriet** i startvinduet: Velkommen til Skjold Kontor, Notater, Kalender, CV og Søknadsbrev (Dokument), Budsjett,
+Timeliste og Gjøremål (Regneark), Mørk, Lys og Prosjektstatus (Presentasjon). Kildene står i
+[`maler/lag-galleri.mjs`](maler/lag-galleri.mjs) (HTML for dokumentene, flat ODS/ODP for de andre). Motoren gjør dem
+om til ekte .docx/.xlsx/.pptx og lager et bilde av første side; resultatet er `drive/server/src/kontor/galleri.ts`.
+`node kontor/maler/lag-galleri.mjs` mens motoren kjører.
 
 ## Deling med e-post (Skjold Post)
 

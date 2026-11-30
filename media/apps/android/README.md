@@ -114,21 +114,39 @@ most self-hosted servers run plain HTTP on the LAN.
 * Skjold brand: gold `#D9A441`, background `#0B0B0C`, Sora + IBM Plex Mono (`res/font`, copied from `brand/`).
 
 ### Android TV (`:tv`)
+TV-first design in the Skjold identity (translucent dark panels, Skjold gold focus ring, Sora/IBM Plex Mono). Shared
+building blocks live in `tv/…/ui/TvKit.kt` (chips, image-only cards, round actions, side panels, clock) and
+`ui/TvSideMenu.kt`.
 * Connect / login / setup with D-pad friendly text fields.
-* *Hvem ser på?* after sign-in / at start (household devices) and from the avatar in the top bar: focus-scaled
-  round avatars with a light ring, *BARN* badge, *Legg til profil*, on-screen PIN pad (D-pad or number keys).
-* *Kalender* tab: one row of release cards per day, *Følger / Alle*, week switcher.
-* Top navigation (Hjem, Filmer, Serier, Kalender, Søk, Innstillinger).
-* Home: full-screen backdrop of the focused item, rotating hero with *Spill av* (initial focus) / *Mer info*,
-  rows of focusable cards (scale 1.08, amber focus ring, glow).
-* Library grids (sort cycling, unwatched filter, paging), search, person page, settings (playback prefs cycle on
-  select, logout, change server).
-* Detail: backdrop, logo/title, pills, Play/Resume/From start, watched, favourite, season buttons, episode row,
-  cast row, similar.
-* Player: D-pad controls (◀/▶ seek 10 s when controls are hidden or the scrubber is focused, OK shows controls,
-  media keys play/pause/ff/rw/next, Back closes panels → hides controls → exits), track & quality panels, subtitle
-  offset. **"Hopp over intro" takes focus automatically when an intro starts**; the next-episode card takes focus
-  during credits.
+* *Hvem ser på?* after sign-in / at start (household devices) and from the profile entry in the menu: large round
+  avatars centred, name below, *BARN* badge, on-screen PIN pad (D-pad or number keys). *Administrer* pill → edit
+  mode (admins: rename, kids' profile, remove PIN, delete; *Legg til profil*), *Bytt server*, *Logg ut*.
+* Side menu (NavigationDrawer pattern, own look): a slim pill of icons on the left that opens into a glass panel
+  with labels when focused – profile, Søk, Hjem, *Bibliotek* (Filmer, Serier), Favoritter, Kalender, Innstillinger.
+  ← from the leftmost card enters it on the selected entry, → returns to the last focused card, Back opens it
+  (and from Hjem leaves the app).
+* Home: *Anbefalt / Bla gjennom / Kategorier* chips and a clock at the top. *Anbefalt* = full-bleed backdrop of the
+  focused title (crossfade), logo or title, episode title, one meta line, three-line overview; rows below
+  (*Fortsett å se* posters with progress, *Neste episode*, *Nylig utgitte episoder*, *Utvalgt*, recently added,
+  server rows) of image-only cards (focus scale 1.06, soft shadow). OK plays continue-watching items, long press opens
+  the detail page. Focus returns to the same card after detail/player. *Bla gjennom* = poster grid (sort, unwatched),
+  *Kategorier* = genre tiles → filtered grid.
+* Library pages (Filmer, Serier, Favoritter): title + sort / *Bare usette* chips, poster grid with paging.
+* Detail: backdrop, season chips (shows), logo/title, season or episode line, meta line, overview; 16:9 episode row
+  (✓ / progress, long press toggles watched) – the focused episode drives the text and the actions; round actions
+  *Spill av / Fortsett*, *Start på nytt*, *Favoritt*, *Merk som sett*, *Mer* (jumps to cast and *Mer som dette*).
+* Search: query in large type, one row of on-screen keys (a–å / 0–9, mellomrom, slett – hold to clear), letters and
+  digits from the remote/keyboard typed directly, recent searches as chips (hold OK to remove one, *Slett
+  søkehistorikk*), *Populære søk* posters (highest rated – the server has no popularity list), results while typing.
+* Player: title + «S1 · E1 · Serie · 41 minutter» top left; round buttons (start på nytt, neste episode,
+  undertekster, innstillinger) above a scrubber with elapsed / remaining time, intro/recap zones in blue-violet and
+  credits in rose. Side panels from the right: *Undertekster* (radio list incl. *Av*, offset) and *Innstillinger*
+  (Kvalitet, Undertekster, Lyd with current values, *Avspillingsalternativer*: auto-skip intro, autoplay next,
+  start over). ◀/▶ seek 10 s, OK = play/pause on the scrubber, media keys, Back closes panels → hides controls →
+  exits. **"Hopp over intro" takes focus automatically when an intro starts**; the next-episode card (countdown)
+  takes focus during credits.
+* Kalender: one row of release cards per day, *Følger / Alle*, week switcher. Settings: playback prefs cycle on
+  select, account, server.
 
 ### Offline & networking (`:core`)
 * `DownloadManager.download(item, quality)` → `POST /api/downloads` (movie/episode → 1 job; season/show → one

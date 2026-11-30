@@ -1,36 +1,32 @@
 package no.skjold.tv.screens
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,395 +37,105 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import no.skjold.core.Skjold
 import no.skjold.core.api.userMessage
-import no.skjold.core.model.BaseItem
-import no.skjold.core.model.HomeResponse
-import no.skjold.core.model.ItemSummary
 import no.skjold.core.model.ItemType
 import no.skjold.core.model.Qualities
-import no.skjold.core.model.SearchResults
-import no.skjold.core.repo.ItemsQuery
-import no.skjold.core.ui.Async
-import no.skjold.core.ui.AsyncViewModel
-import no.skjold.core.util.formatRating
-import no.skjold.core.util.formatRuntime
 import no.skjold.core.util.languageName
 import no.skjold.tv.R
 import no.skjold.tv.TvNavigator
+import no.skjold.tv.ui.LocalTvFocusMemory
 import no.skjold.tv.ui.TvButton
-import no.skjold.tv.ui.TvCardStyle
+import no.skjold.tv.ui.TvClock
 import no.skjold.tv.ui.TvColors
+import no.skjold.tv.ui.TvFocusMemory
 import no.skjold.tv.ui.TvGutter
-import no.skjold.tv.ui.TvImg
-import no.skjold.tv.ui.TvItemCard
 import no.skjold.tv.ui.TvListRow
-import no.skjold.tv.ui.TvPill
-import no.skjold.tv.ui.TvShelf
-import no.skjold.tv.ui.TvTextField
+import no.skjold.tv.ui.TvMenuEntry
+import no.skjold.tv.ui.TvSideMenuScaffold
+import no.skjold.tv.ui.rememberedFocus
 
-private enum class TvTab(val label: Int) {
-    Home(R.string.tab_home), Movies(R.string.tab_movies), Shows(R.string.tab_shows), Calendar(R.string.calendar),
-    Search(R.string.tab_search), Settings(R.string.settings),
+private enum class TvTab(val key: String) {
+    Search("search"), Home("home"), Movies("movies"), Shows("shows"), Favorites("favorites"), Calendar("calendar"), Settings("settings"),
 }
 
+/**
+ * The signed-in shell: Skjold's side menu on the left (profile, Søk, Hjem, Bibliotek › Filmer / Serier, Favoritter,
+ * Kalender, Innstillinger) over full-screen content. Back from the content opens the menu; Back in the menu goes to
+ * Hjem, and from Hjem leaves the app.
+ */
 @Composable
 fun TvMainScreen(navigator: TvNavigator) {
     var tab by rememberSaveable { mutableStateOf(TvTab.Home) }
-    Column(Modifier.fillMaxSize()) {
-        TopNavigation(tab, onSelect = { tab = it }, onProfile = { navigator.switchProfile() })
-        Box(Modifier.fillMaxSize()) {
+    val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
+    val memory = remember { TvFocusMemory() }
+    val menuFocus = remember { FocusRequester() }
+    var menuFocused by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = !menuFocused || tab != TvTab.Home) {
+        if (!menuFocused) {
+            runCatching { menuFocus.requestFocus() }
+        } else {
+            tab = TvTab.Home
+        }
+    }
+
+    fun select(t: TvTab) {
+        if (t != tab) memory.last = null
+        tab = t
+    }
+
+    val user = session.user
+    val profilesOn = session.profilesEnabled && session.householdDevice != false
+    val entries = listOf(
+        TvMenuEntry(
+            key = "profile",
+            label = user?.displayName ?: stringResource(R.string.settings_account),
+            leading = { _ ->
+                if (user != null) TvAvatar(user.displayName, user.avatarUrl, user.avatar, 44.dp)
+            },
+            onClick = { if (profilesOn) navigator.switchProfile() else select(TvTab.Settings) },
+        ),
+        TvMenuEntry(TvTab.Search.key, stringResource(R.string.tab_search), Icons.Rounded.Search, onClick = { select(TvTab.Search) }),
+        TvMenuEntry(TvTab.Home.key, stringResource(R.string.tab_home), Icons.Rounded.Home, onClick = { select(TvTab.Home) }),
+        TvMenuEntry(TvTab.Movies.key, stringResource(R.string.tab_movies), Icons.Rounded.Movie, section = stringResource(R.string.library), onClick = { select(TvTab.Movies) }),
+        TvMenuEntry(TvTab.Shows.key, stringResource(R.string.tab_shows), Icons.Rounded.Tv, onClick = { select(TvTab.Shows) }),
+        TvMenuEntry(TvTab.Favorites.key, stringResource(R.string.favorites), Icons.Rounded.FavoriteBorder, section = "", onClick = { select(TvTab.Favorites) }),
+        TvMenuEntry(TvTab.Calendar.key, stringResource(R.string.calendar), Icons.Rounded.CalendarMonth, onClick = { select(TvTab.Calendar) }),
+        TvMenuEntry(TvTab.Settings.key, stringResource(R.string.settings), Icons.Rounded.Settings, onClick = { select(TvTab.Settings) }),
+    )
+
+    CompositionLocalProvider(LocalTvFocusMemory provides memory) {
+        TvSideMenuScaffold(
+            entries = entries,
+            selectedKey = tab.key,
+            menuFocus = menuFocus,
+            memory = memory,
+            onMenuFocusChanged = { menuFocused = it },
+        ) {
             when (tab) {
                 TvTab.Home -> TvHome(navigator)
-                TvTab.Movies -> TvLibrary(ItemType.MOVIE, navigator)
-                TvTab.Shows -> TvLibrary(ItemType.SHOW, navigator)
-                TvTab.Calendar -> TvCalendar(navigator)
                 TvTab.Search -> TvSearch(navigator)
+                TvTab.Movies -> TvLibraryPage(stringResource(R.string.tab_movies), listOf(ItemType.MOVIE), navigator)
+                TvTab.Shows -> TvLibraryPage(stringResource(R.string.tab_shows), listOf(ItemType.SHOW), navigator)
+                TvTab.Favorites -> TvLibraryPage(stringResource(R.string.favorites), listOf(ItemType.MOVIE, ItemType.SHOW), navigator, favorite = true)
+                TvTab.Calendar -> Column(Modifier.fillMaxSize()) {
+                    TvPageHeader(stringResource(R.string.calendar))
+                    TvCalendar(navigator)
+                }
                 TvTab.Settings -> TvSettings(navigator)
-            }
-        }
-    }
-}
-
-@Composable
-private fun TopNavigation(selected: TvTab, onSelect: (TvTab) -> Unit, onProfile: () -> Unit) {
-    val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = TvGutter, vertical = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, color = TvColors.accent, modifier = Modifier.padding(end = 24.dp))
-        TvTab.entries.forEach { t ->
-            val isSelected = t == selected
-            Surface(
-                onClick = { onSelect(t) },
-                modifier = Modifier.height(40.dp),
-                shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-                colors = ClickableSurfaceDefaults.colors(
-                    containerColor = if (isSelected) Color.White.copy(alpha = 0.16f) else Color.Transparent,
-                    contentColor = if (isSelected) TvColors.label else TvColors.secondaryLabel,
-                    focusedContainerColor = Color.White,
-                    focusedContentColor = Color.Black,
-                ),
-            ) {
-                Box(Modifier.fillMaxHeight().padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-                    Text(stringResource(t.label), style = MaterialTheme.typography.titleSmall)
-                }
-            }
-        }
-        // Avatar → «Hvem ser på?» (household devices, docs/PROFILES.md).
-        val user = session.user
-        if (session.profilesEnabled && session.householdDevice != false && user != null) {
-            Spacer(Modifier.weight(1f))
-            Surface(
-                onClick = onProfile,
-                modifier = Modifier.size(44.dp),
-                shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.12f),
-                border = ClickableSurfaceDefaults.border(
-                    focusedBorder = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(3.dp, Color.White), shape = CircleShape),
-                ),
-                colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
-            ) {
-                TvAvatar(user.displayName, user.avatarUrl, user.avatar, 44.dp)
-            }
-        }
-    }
-}
-
-// ------------------------------------------------------------------ home
-
-@Composable
-private fun TvHome(navigator: TvNavigator) {
-    val vm: AsyncViewModel<HomeResponse> = viewModel(key = "tv-home") { AsyncViewModel { Skjold.graph.repo.home() } }
-    val state by vm.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { vm.refreshIfOlderThan(5_000) }
-    when (val s = state) {
-        is Async.Loading -> CenterText(stringResource(R.string.loading))
-        is Async.Failure -> TvError(s.message) { vm.reload() }
-        is Async.Success -> TvHomeContent(s.value, navigator)
-    }
-}
-
-@Composable
-private fun TvHomeContent(home: HomeResponse, navigator: TvNavigator) {
-    var backdropItem by remember { mutableStateOf<BaseItem?>(home.featured.firstOrNull() ?: home.continueWatching.firstOrNull()) }
-    var heroIndex by remember { mutableIntStateOf(0) }
-    var heroFocused by remember { mutableStateOf(false) }
-    val playFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
-    // Rotate featured items while the hero isn't being interacted with.
-    LaunchedEffect(home.featured.size, heroFocused) {
-        while (home.featured.size > 1 && !heroFocused) {
-            delay(10_000)
-            heroIndex = (heroIndex + 1) % home.featured.size
-            backdropItem = home.featured[heroIndex]
-        }
-    }
-
-    Box(Modifier.fillMaxSize()) {
-        // Backdrop of the focused item, fading into the background.
-        Crossfade(targetState = backdropItem?.let { TvImg.backdrop(it) }, label = "backdrop") { url ->
-            Box(Modifier.fillMaxSize()) {
-                if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Brush.horizontalGradient(0f to TvColors.background, 0.55f to TvColors.background.copy(alpha = 0.4f), 1f to Color.Transparent)),
-                )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.85f to TvColors.background)),
-                )
-            }
-        }
-
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
-            val featured = home.featured.getOrNull(heroIndex)
-            if (featured != null) {
-                item("hero") {
-                    Column(
-                        Modifier
-                            .padding(horizontal = TvGutter)
-                            .padding(top = 24.dp, bottom = 16.dp)
-                            .widthIn(max = 560.dp)
-                            .onFocusChanged {
-                                heroFocused = it.hasFocus
-                                if (it.hasFocus) backdropItem = featured
-                            },
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        val logo = TvImg.logo(featured)
-                        if (logo != null) {
-                            AsyncImage(
-                                model = logo, contentDescription = featured.title, contentScale = ContentScale.Fit,
-                                alignment = Alignment.CenterStart, modifier = Modifier.fillMaxWidth(0.8f).height(110.dp),
-                            )
-                        } else {
-                            Text(featured.title, style = MaterialTheme.typography.displaySmall, color = TvColors.label, maxLines = 2)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            formatRating(featured.rating)?.let { TvPill("★ $it") }
-                            featured.year?.let { TvPill(it.toString()) }
-                            featured.officialRating?.let { TvPill(it) }
-                            if (featured.type == ItemType.MOVIE) formatRuntime(featured.runtime)?.let { TvPill(it) }
-                            featured.genres.take(2).forEach { TvPill(it) }
-                        }
-                        featured.overview?.let {
-                            Text(it, style = MaterialTheme.typography.bodyLarge, color = TvColors.secondaryLabel, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            TvButton(
-                                stringResource(R.string.play), icon = Icons.Rounded.PlayArrow, accent = true,
-                                modifier = Modifier.focusRequester(playFocus),
-                                onClick = {
-                                    val next = featured.nextUp
-                                    when {
-                                        featured.type == ItemType.SHOW && next != null -> navigator.open(next, playDirectly = true)
-                                        featured.type == ItemType.SHOW -> navigator.detail(featured.id)
-                                        else -> navigator.open(featured, playDirectly = true)
-                                    }
-                                },
-                            )
-                            TvButton(stringResource(R.string.more_info), icon = Icons.Rounded.Info, onClick = { navigator.detail(featured.id) })
-                        }
-                        if (home.featured.size > 1) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                home.featured.indices.forEach { i ->
-                                    Box(
-                                        Modifier
-                                            .size(if (i == heroIndex) 8.dp else 6.dp)
-                                            .clip(CircleShape)
-                                            .background(if (i == heroIndex) TvColors.label else TvColors.label.copy(alpha = 0.35f)),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                item("spacer") { Spacer(Modifier.height(240.dp)) }
-            }
-            val onFocus: (ItemSummary) -> Unit = { backdropItem = it }
-            item("cw") {
-                TvShelf(stringResource(R.string.continue_watching), home.continueWatching, { navigator.open(it, playDirectly = true) }, TvCardStyle.Thumb, onFocus)
-            }
-            item("nu") {
-                TvShelf(stringResource(R.string.next_up), home.nextUp, { navigator.open(it, playDirectly = true) }, TvCardStyle.Thumb, onFocus)
-            }
-            item("rm") { TvShelf(stringResource(R.string.recent_movies), home.recentMovies, { navigator.detail(it.id) }, onFocus = onFocus) }
-            item("rs") { TvShelf(stringResource(R.string.recent_shows), home.recentShows, { navigator.detail(it.id) }, onFocus = onFocus) }
-            home.rows.forEachIndexed { i, row ->
-                item("row-$i") { TvShelf(row.title, row.items, { navigator.detail(it.id) }, onFocus = onFocus) }
-            }
-        }
-    }
-}
-
-// ------------------------------------------------------------------ library
-
-private class TvLibraryViewModel(private val type: String) : ViewModel() {
-    data class State(
-        val items: List<ItemSummary> = emptyList(),
-        val total: Int = 0,
-        val loading: Boolean = true,
-        val error: String? = null,
-        val sort: Int = 0,
-        val unplayed: Boolean = false,
-    )
-
-    val sorts = listOf("title" to "asc", "added" to "desc", "year" to "desc", "rating" to "desc")
-    private val _state = MutableStateFlow(State())
-    val state = _state.asStateFlow()
-    private var loadingMore = false
-
-    init { reload() }
-
-    fun cycleSort() { _state.update { it.copy(sort = (it.sort + 1) % sorts.size) }; reload() }
-    fun toggleUnplayed() { _state.update { it.copy(unplayed = !it.unplayed) }; reload() }
-
-    fun reload() = load(reset = true)
-
-    fun loadMore() {
-        val s = _state.value
-        if (s.loading || loadingMore || s.items.size >= s.total) return
-        load(reset = false)
-    }
-
-    private fun load(reset: Boolean) {
-        val s = _state.value
-        if (reset) _state.update { it.copy(loading = true, error = null) } else loadingMore = true
-        viewModelScope.launch {
-            try {
-                val (sort, order) = sorts[s.sort]
-                val page = Skjold.graph.repo.items(
-                    ItemsQuery(types = listOf(type), sort = sort, order = order, unplayed = s.unplayed, offset = if (reset) 0 else s.items.size),
-                )
-                _state.update { it.copy(items = if (reset) page.items else it.items + page.items, total = page.total, loading = false) }
-            } catch (e: Throwable) {
-                _state.update { it.copy(loading = false, error = e.userMessage()) }
-            } finally {
-                loadingMore = false
-            }
-        }
-    }
-}
-
-@Composable
-private fun TvLibrary(type: String, navigator: TvNavigator) {
-    val vm: TvLibraryViewModel = viewModel(key = "tv-library-$type") { TvLibraryViewModel(type) }
-    val state by vm.state.collectAsStateWithLifecycle()
-    val sortLabels = listOf(
-        stringResource(R.string.sort_title), stringResource(R.string.sort_added),
-        stringResource(R.string.sort_year), stringResource(R.string.sort_rating),
-    )
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = TvGutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TvButton(stringResource(R.string.sort_by, sortLabels[state.sort]), onClick = { vm.cycleSort() })
-            TvButton(stringResource(R.string.filter_unwatched), onClick = { vm.toggleUnplayed() }, selected = state.unplayed)
-        }
-        when {
-            state.loading && state.items.isEmpty() -> CenterText(stringResource(R.string.loading))
-            state.error != null && state.items.isEmpty() -> TvError(state.error ?: "") { vm.reload() }
-            state.items.isEmpty() -> CenterText(stringResource(R.string.nothing_here))
-            else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(150.dp),
-                contentPadding = PaddingValues(horizontal = TvGutter, vertical = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalArrangement = Arrangement.spacedBy(28.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                itemsIndexed(state.items) { index, item ->
-                    if (index >= state.items.size - 18) LaunchedEffect(state.items.size) { vm.loadMore() }
-                    TvItemCard(item, onClick = { navigator.detail(item.id) })
-                }
-            }
-        }
-    }
-}
-
-// ------------------------------------------------------------------ search
-
-@Composable
-private fun TvSearch(navigator: TvNavigator) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<SearchResults?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    LaunchedEffect(query) {
-        val q = query.trim()
-        if (q.length < 2) {
-            results = null
-            return@LaunchedEffect
-        }
-        delay(350)
-        try {
-            results = Skjold.graph.repo.search(q)
-            error = null
-        } catch (e: Throwable) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            error = e.userMessage()
-        }
-    }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
-        item {
-            TvTextField(
-                query, { query = it }, stringResource(R.string.search_hint),
-                imeAction = androidx.compose.ui.text.input.ImeAction.Search,
-                modifier = Modifier
-                    .padding(horizontal = TvGutter, vertical = 8.dp)
-                    .widthIn(max = 720.dp)
-                    .focusRequester(focus),
-            )
-        }
-        val r = results
-        when {
-            error != null -> item { CenterText(error ?: "") }
-            r == null -> Unit
-            r.isEmpty -> item { CenterText(stringResource(R.string.no_results)) }
-            else -> {
-                item { TvShelf(stringResource(R.string.section_movies), r.movies, { navigator.detail(it.id) }) }
-                item { TvShelf(stringResource(R.string.section_shows), r.shows, { navigator.detail(it.id) }) }
-                item { TvShelf(stringResource(R.string.section_episodes), r.episodes, { navigator.detail(it.id) }, TvCardStyle.Thumb) }
-                if (r.people.isNotEmpty()) {
-                    item {
-                        Column(Modifier.padding(top = 20.dp)) {
-                            Text(stringResource(R.string.section_people), style = MaterialTheme.typography.titleLarge, color = TvColors.label, modifier = Modifier.padding(start = TvGutter, bottom = 12.dp))
-                            LazyRow(contentPadding = PaddingValues(horizontal = TvGutter, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                                items(r.people) { p ->
-                                    TvPersonCard(p.name, p.knownFor, Skjold.graph.urls.image(p.profileUrl, 300)) { navigator.person(p.id) }
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -472,14 +178,17 @@ private fun TvSettings(navigator: TvNavigator) {
     val on = stringResource(R.string.on)
     val off = stringResource(R.string.off)
 
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = TvGutter, vertical = 16.dp),
+        contentPadding = PaddingValues(start = TvGutter, end = TvGutter, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        item { TvPageHeader(stringResource(R.string.settings), gutter = false) }
         item { SettingsHeader(stringResource(R.string.settings_playback)) }
         item {
-            TvListRow(stringResource(R.string.quality), Qualities.label(prefs.qualityWifi), onClick = {
+            TvListRow(stringResource(R.string.quality), Qualities.label(prefs.qualityWifi), modifier = Modifier.focusRequester(firstFocus), onClick = {
                 val ids = qualities.map { it.id }
                 update("qualityWifi", next(ids, prefs.qualityWifi))
             })
@@ -569,6 +278,23 @@ private fun SettingsHeader(text: String) {
 
 // ------------------------------------------------------------------ shared bits
 
+/** Page title on the left, clock on the right. */
+@Composable
+fun TvPageHeader(title: String, modifier: Modifier = Modifier, gutter: Boolean = true, trailing: @Composable () -> Unit = {}) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(start = if (gutter) TvGutter else 0.dp, end = if (gutter) 48.dp else 0.dp, top = 28.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineLarge, color = TvColors.label, maxLines = 1)
+        Spacer(Modifier.width(24.dp))
+        trailing()
+        Spacer(Modifier.weight(1f))
+        TvClock()
+    }
+}
+
 @Composable
 fun CenterText(text: String) {
     Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
@@ -585,11 +311,11 @@ fun TvError(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-fun TvPersonCard(name: String, role: String?, imageUrl: String?, onClick: () -> Unit) {
+fun TvPersonCard(name: String, role: String?, imageUrl: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(Modifier.width(130.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             onClick = onClick,
-            modifier = Modifier.size(120.dp),
+            modifier = modifier.size(120.dp).rememberedFocus(),
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
             border = ClickableSurfaceDefaults.border(

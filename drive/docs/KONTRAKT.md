@@ -56,12 +56,14 @@ Innlogging og konto (samme mønster som Skjold Bilder)
 - `POST /api/auth/login {username|email, password, device_name?}` → `{token, user}`; `POST /api/auth/logout`
 - `GET /api/auth/skjold/login?return_to=` → OIDC (PKCE S256) mot Skjold Cloud; `GET /api/auth/skjold/callback` → økt.
 - Appene: `POST /api/auth/skjold/app {code, code_verifier, redirect_uri}` → `{token, user}`. Redirect-URI
-  `skjolddrive://auth` (mobil) og `skjolddrive-desktop://auth` (Mac/Windows). Skjold Cloud godtar app-skjemaer som
+  `skjolddrive://auth` (mobil) og `skjolddrive-desktop://auth` (Mac/Windows), og for Skjold Kontor
+  `skjoldkontor://auth` (mobil) og `skjoldkontor-desktop://auth` (Mac/Windows). Skjold Cloud godtar app-skjemaer som
   starter med `skjold`.
 - `GET /api/auth/skjold/config` (åpen) → `{enabled, issuer, client_id, authorization_endpoint, scope, app_redirect_uris}`,
   eller `{enabled: false}`. Appene og synkprogrammet henter den før «Logg inn med Skjold» (samme som Skjold Bilder).
-  `redirect_uris` som sendes til Skjold Cloud ved kobling inneholder alltid `skjolddrive://auth` og
-  `skjolddrive-desktop://auth` (i tillegg til `<adresse>/api/auth/skjold/callback`).
+  `redirect_uris` som sendes til Skjold Cloud ved kobling inneholder alltid de fire app-adressene over (i tillegg til
+  `<adresse>/api/auth/skjold/callback`; `OIDC_APP_REDIRECT_URIS` overstyrer lista). En Drive som ble koblet før
+  Kontor-adressene kom med, sender dem neste gang den oppdaterer seg hos Skjold Cloud.
 - `GET /api/me` → `{id, username, email, name, avatar_url, role, skjold, skjold_session, ring, quota_bytes, used_bytes}`.
   `ring` = vis Skjold-ringen (for brukeren selv bare i en Skjold-økt; i lister når brukeren har Skjold-konto).
 - `GET /api/system/info` (åpen) → `{name: "Skjold Drive", version, setup: bool, skjold: {login: bool}, webdav: "/dav"}`
@@ -535,8 +537,17 @@ Oppsett
 For klientene
 - `GET /api/kontor` → `{aktiv, typer: ['docx', …], ny: ['dokument', 'regneark', 'presentasjon'], feil?}`. Skjul
   menyvalgene når `aktiv` er false.
-- `POST /api/kontor/ny {slag, parent_id? | mappe?, navn?}` → `Entry`. Tom .docx/.xlsx/.pptx fra en mal, ledig navn
-  («Dokument uten navn (2).docx»).
+- `POST /api/kontor/ny {slag, parent_id? | mappe?, mal?, navn?}` → `Entry`. Fra en mal i galleriet (`mal`, se under),
+  ellers tom .docx/.xlsx/.pptx. Ledig navn («Dokument uten navn (2).docx»; med mal: malens navn, f.eks. «CV.docx»).
+- Startvinduet (web, Mac/Windows og appene):
+  - `GET /api/kontor/maler?slag=` → `{maler: [{id, slag, navn, beskrivelse, ext, bilde}]}`. Den tomme malen er
+    `<slag>-tom`. `bilde` er `/api/kontor/maler/<id>/bilde` (WebP av første side, åpen uten innlogging).
+  - `GET /api/kontor/nylige?limit=` (standard 50, høyst 200) → `{entries: [Entry & {apnet_at}]}`: Kontor-filene du sist
+    åpnet (også delte med deg, så lenge du har tilgang), så dine sist endrede Kontor-filer (`apnet_at: null`).
+    `POST /api/kontor/apne` teller som åpnet.
+  - `PUT /api/kontor/last-opp?navn=&mappe=` (rå body) → `Entry`. Fil fra maskinen eller en annen app. Mappa lages
+    (standard `/Skjold Kontor`), navnet blir ledig («Rapport (2).docx»), mapper og punktum foran i navnet fjernes.
+    Bare filtyper Kontor åpner (ellers 415).
 - `POST /api/kontor/apne {id, modus?: 'se', tema?: 'lys'|'mork', start?}` →
   `{id, navn, modus: 'rediger'|'kommentar'|'se', rolle, action, form: {access_token, access_token_ttl, ui_defaults, theme}, motor}`.
   Klienten poster `form` til `action` i en iframe (aldri tokenet i adressen), og godtar `postMessage` bare fra `motor`.

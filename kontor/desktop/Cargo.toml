@@ -1,0 +1,10 @@
+# Arbeidsområdet for Skjold Kontor for Mac og Windows (eget, ved siden av drive/desktop).
+# src-tauri/ – programmet: startvinduet, ett vindu per dokument, menyene, filtilknytningene og innloggingen.
+[workspace]
+resolver = "2"
+members = ["src-tauri"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

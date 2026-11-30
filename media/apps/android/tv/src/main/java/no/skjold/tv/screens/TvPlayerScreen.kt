@@ -5,16 +5,18 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -23,18 +25,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Forward10
-import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,13 +44,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -69,6 +75,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import no.skjold.core.Skjold
+import no.skjold.core.api.userMessage
+import no.skjold.core.model.ItemType
 import no.skjold.core.model.Qualities
 import no.skjold.core.model.SegmentType
 import no.skjold.core.util.channelLabel
@@ -82,14 +92,26 @@ import no.skjold.player.PlayerViewModel
 import no.skjold.tv.R
 import no.skjold.tv.TvNavigator
 import no.skjold.tv.ui.TvButton
+import no.skjold.tv.ui.TvChip
 import no.skjold.tv.ui.TvColors
+import no.skjold.tv.ui.TvIcon
 import no.skjold.tv.ui.TvIconButton
 import no.skjold.tv.ui.TvImage
 import no.skjold.tv.ui.TvImg
-import no.skjold.tv.ui.TvListRow
+import no.skjold.tv.ui.TvPanelHeader
+import no.skjold.tv.ui.TvPanelRow
+import no.skjold.tv.ui.TvSidePanel
+import kotlin.math.roundToInt
 
-private enum class TvPanel { None, Tracks, Quality }
+/** Side panels from the right. Quality / Audio / Options are sub-pages of Settings (Back returns there). */
+private enum class TvPanel { None, Subtitles, Settings, Quality, Audio, Options }
 
+/**
+ * Player: title + «S1 · E1 · Serie · 41 minutter» top left; at the bottom round buttons (start på nytt, neste episode,
+ * undertekster, innstillinger) over a scrubber with elapsed / remaining time and intro/recap (blue-violet) and credits
+ * (rose) zones. «Undertekster» and «Innstillinger» (Kvalitet, Undertekster, Lyd, Avspillingsalternativer) slide in
+ * from the right. «Hopp over intro» and the next-episode card take focus when they appear.
+ */
 @Composable
 fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigator) {
     val vm: PlayerViewModel = viewModel()
@@ -101,20 +123,20 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
     var panel by remember { mutableStateOf(TvPanel.None) }
     var interaction by remember { mutableIntStateOf(0) }
     val rootFocus = remember { FocusRequester() }
-    val playFocus = remember { FocusRequester() }
+    val scrubFocus = remember { FocusRequester() }
     val skipFocus = remember { FocusRequester() }
     val nextFocus = remember { FocusRequester() }
-    val panelFocus = remember { FocusRequester() }
+    // One requester per panel: while panels cross-fade both are composed, so they must not share one.
+    val panelFocus = remember { TvPanel.entries.associateWith { FocusRequester() } }
 
     KeepScreenOn()
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { controller.pause() }
     BackHandler {
-        if (panel != TvPanel.None) {
-            panel = TvPanel.None
-        } else if (controlsVisible) {
-            controlsVisible = false
-        } else {
-            navigator.back()
+        when {
+            panel == TvPanel.Quality || panel == TvPanel.Audio || panel == TvPanel.Options -> panel = TvPanel.Settings
+            panel != TvPanel.None -> panel = TvPanel.None
+            controlsVisible -> controlsVisible = false
+            else -> navigator.back()
         }
     }
 
@@ -125,16 +147,16 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
             controlsVisible = false
         }
     }
-    // Focus management: skip/next overlays steal focus, otherwise controls or the key catcher.
+    // Focus: skip/next overlays steal focus, otherwise the panel, the scrubber or the key catcher.
     val skipVisible = state.skipSegment != null && !state.showNextCard
     LaunchedEffect(controlsVisible, panel, skipVisible, state.showNextCard) {
-        delay(30)
+        delay(if (panel != TvPanel.None) 120 else 30)
         runCatching {
             when {
-                panel != TvPanel.None -> panelFocus.requestFocus()
+                panel != TvPanel.None -> panelFocus.getValue(panel).requestFocus()
                 state.showNextCard -> nextFocus.requestFocus()
                 skipVisible -> skipFocus.requestFocus()
-                controlsVisible -> playFocus.requestFocus()
+                controlsVisible -> scrubFocus.requestFocus()
                 else -> rootFocus.requestFocus()
             }
         }
@@ -189,9 +211,9 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
 
         AnimatedVisibility(controlsVisible && panel == TvPanel.None, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             TvControls(
-                state, controller, playFocus,
-                onTracks = { panel = TvPanel.Tracks },
-                onQuality = { panel = TvPanel.Quality },
+                state, controller, scrubFocus,
+                onSubtitles = { panel = TvPanel.Subtitles },
+                onSettings = { panel = TvPanel.Settings },
             )
         }
 
@@ -203,7 +225,7 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
                 accent = true,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 80.dp, bottom = if (controlsVisible) 200.dp else 64.dp)
+                    .padding(end = 64.dp, bottom = if (controlsVisible) 170.dp else 64.dp)
                     .focusRequester(skipFocus),
             )
         }
@@ -215,23 +237,36 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
                 onDismiss = { controller.dismissNext() },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 80.dp, bottom = 64.dp),
+                    .padding(end = 64.dp, bottom = 64.dp),
             )
         }
 
+        // Side panels.
         if (panel != TvPanel.None) {
-            Box(
-                Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxHeight()
-                    .width(440.dp)
-                    .background(Color(0xF0141418)),
-            ) {
-                when (panel) {
-                    TvPanel.Tracks -> TracksPanel(state, controller, panelFocus)
-                    TvPanel.Quality -> QualityPanel(state, controller, panelFocus) { panel = TvPanel.None }
-                    TvPanel.None -> Unit
-                }
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
+        }
+        AnimatedContent(
+            targetState = panel,
+            transitionSpec = {
+                (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+            },
+            contentAlignment = Alignment.CenterEnd,
+            label = "panel",
+            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+        ) { p ->
+            when (p) {
+                TvPanel.None -> Spacer(Modifier.width(1.dp))
+                TvPanel.Subtitles -> SubtitlesPanel(state, controller, panelFocus.getValue(p))
+                TvPanel.Settings -> SettingsPanel(
+                    state, panelFocus.getValue(p),
+                    onQuality = { panel = TvPanel.Quality },
+                    onSubtitles = { panel = TvPanel.Subtitles },
+                    onAudio = { panel = TvPanel.Audio },
+                    onOptions = { panel = TvPanel.Options },
+                )
+                TvPanel.Quality -> QualityPanel(state, controller, panelFocus.getValue(p)) { panel = TvPanel.Settings }
+                TvPanel.Audio -> AudioPanel(state, controller, panelFocus.getValue(p)) { panel = TvPanel.Settings }
+                TvPanel.Options -> OptionsPanel(controller, panelFocus.getValue(p))
             }
         }
 
@@ -239,8 +274,8 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
             Column(
                 Modifier
                     .align(Alignment.Center)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(TvColors.glassStrong)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(TvColors.panel)
                     .padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -255,95 +290,129 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
     }
 }
 
+/** «S1 · E1 · Serie · 41 minutter» (episodes) / «2019 · 112 minutter» (movies). */
+private fun PlayerUiState.metaLine(): String {
+    val minutes = (durationSec / 60.0).roundToInt().takeIf { it > 0 }?.let { "$it minutter" }
+    return if (itemType == ItemType.EPISODE) {
+        listOfNotNull(seasonNumber?.let { "S$it" }, episodeNumber?.let { "E$it" }, showTitle ?: title.takeIf { it.isNotBlank() }, minutes)
+    } else {
+        listOfNotNull(year?.toString(), minutes)
+    }.joinToString(" · ")
+}
+
 @Composable
 private fun TvControls(
     state: PlayerUiState,
     controller: PlayerController,
-    playFocus: FocusRequester,
-    onTracks: () -> Unit,
-    onQuality: () -> Unit,
+    scrubFocus: FocusRequester,
+    onSubtitles: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     Box(
         Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.6f),
-                    0.25f to Color.Transparent,
-                    0.6f to Color.Transparent,
+                    0f to Color.Black.copy(alpha = 0.65f),
+                    0.22f to Color.Transparent,
+                    0.62f to Color.Transparent,
                     1f to Color.Black.copy(alpha = 0.85f),
                 ),
             ),
     ) {
-        Column(Modifier.align(Alignment.TopStart).padding(horizontal = 80.dp, vertical = 40.dp)) {
-            Text(state.title, style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            state.subtitle?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.7f)) }
+        Column(Modifier.align(Alignment.TopStart).padding(start = 64.dp, end = 64.dp, top = 36.dp).widthIn(max = 720.dp)) {
+            Text(
+                state.itemTitle.ifBlank { state.title },
+                style = MaterialTheme.typography.headlineMedium,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = state.metaLine()
+            if (meta.isNotBlank()) {
+                Text(meta, style = MaterialTheme.typography.titleSmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
+            }
         }
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 80.dp, vertical = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(start = 64.dp, end = 64.dp, bottom = 34.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SeekBar(state, controller)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                TvIconButton(Icons.Rounded.Replay10, stringResource(R.string.rewind_10), onClick = { controller.seekBy(-10.0) })
-                TvIconButton(
-                    if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    stringResource(if (state.isPlaying) R.string.pause else R.string.play),
-                    onClick = { controller.togglePlayPause() },
-                    size = 68.dp,
-                    modifier = Modifier.focusRequester(playFocus),
-                )
-                TvIconButton(Icons.Rounded.Forward10, stringResource(R.string.forward_10), onClick = { controller.seekBy(10.0) })
-                Spacer(Modifier.weight(1f))
-                TvButton(stringResource(R.string.audio_and_subtitles), onClick = onTracks, icon = Icons.Rounded.Subtitles)
-                TvButton(Qualities.label(state.qualityOverride ?: state.quality), onClick = onQuality, icon = Icons.Rounded.HighQuality)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                TvIconButton(Icons.Rounded.SkipPrevious, stringResource(R.string.restart), onClick = { controller.seekTo(0.0) }, size = 46.dp)
                 if (state.nextEpisode != null) {
-                    TvButton(stringResource(R.string.next_episode), onClick = { controller.playNext() }, icon = Icons.Rounded.SkipNext)
+                    TvIconButton(Icons.Rounded.SkipNext, stringResource(R.string.next_episode), onClick = { controller.playNext() }, size = 46.dp)
                 }
+                TvIconButton(Icons.Rounded.Subtitles, stringResource(R.string.subtitles), onClick = onSubtitles, size = 46.dp)
+                TvIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onClick = onSettings, size = 46.dp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TvIcon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, Color.White, Modifier.size(26.dp))
+                Spacer(Modifier.width(14.dp))
+                Text(formatClock(state.positionSec), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.width(14.dp))
+                Scrubber(state, controller, scrubFocus, Modifier.weight(1f))
+                Spacer(Modifier.width(14.dp))
+                val remaining = (state.durationSec - state.positionSec).coerceAtLeast(0.0)
+                Text("-" + formatClock(remaining), color = Color.White, style = MaterialTheme.typography.labelLarge)
             }
         }
     }
 }
 
-/** Focusable scrubber: ◀ / ▶ seek 10 s while focused. */
+/**
+ * Focusable scrubber: ◀ / ▶ seek 10 s, OK = play/pause. Intro/recap zones in blue-violet, credits in rose,
+ * playhead in Skjold gold.
+ */
 @Composable
-private fun SeekBar(state: PlayerUiState, controller: PlayerController) {
+private fun Scrubber(state: PlayerUiState, controller: PlayerController, focus: FocusRequester, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val duration = state.durationSec.coerceAtLeast(1.0)
     val progress = (state.positionSec / duration).toFloat().coerceIn(0f, 1f)
     val buffered = (state.bufferedSec / duration).toFloat().coerceIn(0f, 1f)
-    Column {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(if (focused) 10.dp else 6.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.25f))
-                .then(if (focused) Modifier.border(2.dp, TvColors.accent, CircleShape) else Modifier)
-                .onFocusChanged { focused = it.isFocused }
-                .onKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    when (event.key) {
-                        Key.DirectionLeft -> { controller.seekBy(-10.0); true }
-                        Key.DirectionRight -> { controller.seekBy(10.0); true }
-                        Key.DirectionCenter, Key.Enter -> { controller.togglePlayPause(); true }
-                        else -> false
-                    }
+    val segments = state.segments
+    val introColor = TvColors.introZone
+    val creditsColor = TvColors.creditsZone
+    val playColor = TvColors.accentLight
+    Box(
+        modifier
+            .height(24.dp)
+            .focusRequester(focus)
+            .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (event.key) {
+                    Key.DirectionLeft -> { controller.seekBy(-10.0); true }
+                    Key.DirectionRight -> { controller.seekBy(10.0); true }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { controller.togglePlayPause(); true }
+                    else -> false
                 }
-                .focusable(),
-        ) {
-            Box(Modifier.fillMaxWidth(buffered).fillMaxHeight().background(Color.White.copy(alpha = 0.25f)))
-            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(TvColors.accent))
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text(formatClock(state.positionSec), color = Color.White, style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.weight(1f))
-            Text("-" + formatClock((duration - state.positionSec).coerceAtLeast(0.0)), color = Color.White, style = MaterialTheme.typography.labelLarge)
-        }
-    }
+            }
+            .focusable()
+            .drawBehind {
+                val trackH = (if (focused) 8.dp else 5.dp).toPx()
+                val top = (size.height - trackH) / 2
+                val w = size.width
+                val radius = CornerRadius(trackH / 2, trackH / 2)
+                drawRoundRect(Color.White.copy(alpha = 0.22f), topLeft = Offset(0f, top), size = Size(w, trackH), cornerRadius = radius)
+                drawRoundRect(Color.White.copy(alpha = 0.2f), topLeft = Offset(0f, top), size = Size(w * buffered, trackH), cornerRadius = radius)
+                drawRoundRect(playColor, topLeft = Offset(0f, top), size = Size(w * progress, trackH), cornerRadius = radius)
+                segments.forEach { seg ->
+                    val color = when (seg.type) {
+                        SegmentType.INTRO, SegmentType.RECAP -> introColor
+                        SegmentType.CREDITS -> creditsColor
+                        else -> null
+                    } ?: return@forEach
+                    val x0 = (seg.start / duration).toFloat().coerceIn(0f, 1f) * w
+                    val x1 = (seg.end / duration).toFloat().coerceIn(0f, 1f) * w
+                    if (x1 > x0) drawRect(color.copy(alpha = 0.9f), topLeft = Offset(x0, top), size = Size(x1 - x0, trackH))
+                }
+                val thumb = (if (focused) 9.dp else 6.dp).toPx()
+                drawCircle(Color.White, radius = thumb, center = Offset(w * progress, size.height / 2))
+            },
+    )
 }
 
 @Composable
@@ -352,15 +421,15 @@ private fun TvNextCard(state: PlayerUiState, focus: FocusRequester, onPlay: () -
     Row(
         modifier
             .width(620.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(TvColors.glassStrong)
+            .clip(RoundedCornerShape(24.dp))
+            .background(TvColors.panel)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TvImage(TvImg.thumb(next, 480), next.title, Modifier.width(220.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)))
+        TvImage(TvImg.thumb(next, 480), next.title, Modifier.width(220.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.next_episode).uppercase(), style = MaterialTheme.typography.labelSmall, color = TvColors.accent)
+            Text(stringResource(R.string.next_episode).uppercase(), style = MaterialTheme.typography.labelSmall, color = TvColors.accentLight)
             Text(listOfNotNull(next.episodeCode(), next.title).joinToString(" · "), style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
             state.nextCountdown?.let { Text(stringResource(R.string.starts_in, it), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f)) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -371,81 +440,185 @@ private fun TvNextCard(state: PlayerUiState, focus: FocusRequester, onPlay: () -
     }
 }
 
+// ------------------------------------------------------------------ panels
+
+private fun audioLabel(state: PlayerUiState): String? {
+    val t = state.audioTracks.firstOrNull { it.index == state.selectedAudioIndex } ?: state.audioTracks.firstOrNull() ?: return null
+    val name = t.title?.takeIf { it.isNotBlank() } ?: languageName(t.language)
+    return "$name (${listOf(t.codec.uppercase(), channelLabel(t.channels)).filter { it.isNotBlank() }.joinToString(" ")})"
+}
+
 @Composable
-private fun TracksPanel(state: PlayerUiState, controller: PlayerController, focus: FocusRequester) {
-    LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        item { PanelHeader(stringResource(R.string.subtitles)) }
-        item {
-            TvListRow(stringResource(R.string.off), selected = state.selectedSubtitleId == null, onClick = { controller.selectSubtitle(null) }, modifier = Modifier.focusRequester(focus))
+private fun SubtitlesPanel(state: PlayerUiState, controller: PlayerController, focus: FocusRequester) {
+    val offsetText = stringResource(
+        R.string.subtitle_offset,
+        String.format(java.util.Locale.forLanguageTag("nb-NO"), "%+.1f", state.subtitleOffsetMs / 1000.0),
+    )
+    val forcedLabel = stringResource(R.string.forced)
+    TvSidePanel(stringResource(R.string.subtitles)) {
+        item("off") {
+            TvPanelRow(
+                stringResource(R.string.off),
+                onClick = { controller.selectSubtitle(null) },
+                radio = state.selectedSubtitleId == null,
+                modifier = Modifier.focusRequester(focus),
+            )
         }
-        itemsIndexed(state.subtitleTracks) { _, t ->
-            TvListRow(PlayerController.subtitleLabel(t), t.format.uppercase(), selected = t.id == state.selectedSubtitleId, onClick = { controller.selectSubtitle(t.id) })
+        items(state.subtitleTracks, key = { it.id }) { t ->
+            TvPanelRow(
+                "${languageName(t.language)} (${t.format.uppercase()})",
+                onClick = { controller.selectSubtitle(t.id) },
+                supporting = listOfNotNull(t.title?.takeIf { it.isNotBlank() }, forcedLabel.takeIf { t.forced }).joinToString(" | ").ifBlank { null },
+                radio = t.id == state.selectedSubtitleId,
+            )
         }
         val sel = state.subtitleTracks.firstOrNull { it.id == state.selectedSubtitleId }
         if (!state.offline && sel?.textBased == true) {
-            item {
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
-                    Text(
-                        stringResource(R.string.subtitle_offset, String.format(java.util.Locale.forLanguageTag("nb-NO"), "%+.1f", state.subtitleOffsetMs / 1000.0)),
-                        color = Color.White, style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                        TvButton("−0,5", onClick = { controller.adjustSubtitleOffset(-500) })
-                        TvButton("−0,1", onClick = { controller.adjustSubtitleOffset(-100) })
-                        TvButton("+0,1", onClick = { controller.adjustSubtitleOffset(100) })
-                        TvButton("+0,5", onClick = { controller.adjustSubtitleOffset(500) })
+            item("offset") {
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                    Text(offsetText, color = TvColors.label, style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        TvChip("−0,5", onClick = { controller.adjustSubtitleOffset(-500) }, containerColor = Color.White.copy(alpha = 0.1f))
+                        TvChip("−0,1", onClick = { controller.adjustSubtitleOffset(-100) }, containerColor = Color.White.copy(alpha = 0.1f))
+                        TvChip("+0,1", onClick = { controller.adjustSubtitleOffset(100) }, containerColor = Color.White.copy(alpha = 0.1f))
+                        TvChip("+0,5", onClick = { controller.adjustSubtitleOffset(500) }, containerColor = Color.White.copy(alpha = 0.1f))
                     }
                 }
             }
         }
-        if (state.audioTracks.size > 1) {
-            item { PanelHeader(stringResource(R.string.audio)) }
-            itemsIndexed(state.audioTracks) { _, t ->
-                TvListRow(
-                    t.title?.takeIf { it.isNotBlank() } ?: languageName(t.language),
-                    "${t.codec.uppercase()} ${channelLabel(t.channels)}",
-                    selected = t.index == state.selectedAudioIndex,
-                    onClick = { controller.selectAudio(t.index) },
-                )
-            }
-        }
+    }
+}
+
+@Composable
+private fun SettingsPanel(
+    state: PlayerUiState,
+    focus: FocusRequester,
+    onQuality: () -> Unit,
+    onSubtitles: () -> Unit,
+    onAudio: () -> Unit,
+    onOptions: () -> Unit,
+) {
+    val autoLabel = stringResource(R.string.quality_auto)
+    val quality = state.qualityOverride?.let { Qualities.label(it) } ?: "$autoLabel (${Qualities.label(state.quality)})"
+    val subtitle = state.subtitleTracks.firstOrNull { it.id == state.selectedSubtitleId }
+        ?.let { "${languageName(it.language)} (${it.format.uppercase()})" }
+        ?: stringResource(R.string.off)
+    val audio = audioLabel(state)
+    TvSidePanel(stringResource(R.string.settings)) {
+        item("quality") { TvPanelRow(stringResource(R.string.quality), onClick = onQuality, value = quality, modifier = Modifier.focusRequester(focus)) }
+        item("subtitles") { TvPanelRow(stringResource(R.string.subtitles), onClick = onSubtitles, value = subtitle) }
+        if (audio != null) item("audio") { TvPanelRow(stringResource(R.string.audio), onClick = onAudio, value = audio) }
+        item("options") { TvPanelRow(stringResource(R.string.playback_options), onClick = onOptions, chevron = true) }
     }
 }
 
 @Composable
 private fun QualityPanel(state: PlayerUiState, controller: PlayerController, focus: FocusRequester, onDone: () -> Unit) {
     var qualities by remember { mutableStateOf(Qualities.defaults) }
-    LaunchedEffect(Unit) { qualities = no.skjold.core.Skjold.graph.repo.qualities() }
+    LaunchedEffect(Unit) { qualities = Skjold.graph.repo.qualities() }
     val method = when (state.method) {
         "direct" -> stringResource(R.string.method_direct)
         "remux" -> stringResource(R.string.method_remux)
+        "offline" -> stringResource(R.string.method_offline)
         else -> stringResource(R.string.method_transcode)
     }
-    LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        item { PanelHeader(stringResource(R.string.quality)) }
-        item {
-            Column(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
-                Text(method, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
-                state.transcodeReasons.forEach { Text("• $it", color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.bodySmall) }
+    val autoLabel = stringResource(R.string.quality_auto)
+    val preferred = Qualities.label(Skjold.graph.repo.preferredQuality())
+    TvSidePanel(stringResource(R.string.quality)) {
+        item("method") {
+            Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 8.dp)) {
+                Text(method, color = TvColors.label.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
+                state.transcodeReasons.forEach { Text("• $it", color = TvColors.secondaryLabel, style = MaterialTheme.typography.bodySmall) }
             }
         }
-        item {
-            TvListRow(
-                stringResource(R.string.quality_auto), Qualities.label(no.skjold.core.Skjold.graph.repo.preferredQuality()),
-                selected = state.qualityOverride == null,
+        item("auto") {
+            TvPanelRow(
+                autoLabel,
+                supporting = preferred,
+                radio = state.qualityOverride == null,
                 onClick = { controller.selectQuality(null); onDone() },
                 modifier = Modifier.focusRequester(focus),
             )
         }
-        itemsIndexed(qualities) { _, q ->
-            TvListRow(q.label, selected = state.qualityOverride == q.id, onClick = { controller.selectQuality(q.id); onDone() })
+        items(qualities, key = { it.id }) { q ->
+            TvPanelRow(q.label, radio = state.qualityOverride == q.id, onClick = { controller.selectQuality(q.id); onDone() })
         }
     }
 }
 
 @Composable
-private fun PanelHeader(text: String) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(start = 18.dp, top = 16.dp, bottom = 6.dp))
+private fun AudioPanel(state: PlayerUiState, controller: PlayerController, focus: FocusRequester, onDone: () -> Unit) {
+    TvSidePanel(stringResource(R.string.audio)) {
+        if (state.audioTracks.isEmpty()) {
+            item("none") { TvPanelRow(stringResource(R.string.none), onClick = onDone, modifier = Modifier.focusRequester(focus)) }
+        }
+        items(state.audioTracks, key = { it.index }) { t ->
+            TvPanelRow(
+                t.title?.takeIf { it.isNotBlank() } ?: languageName(t.language),
+                supporting = listOf(languageName(t.language), "${t.codec.uppercase()} ${channelLabel(t.channels)}").joinToString(" | "),
+                radio = t.index == state.selectedAudioIndex,
+                onClick = { controller.selectAudio(t.index); onDone() },
+                modifier = if (t == state.audioTracks.first()) Modifier.focusRequester(focus) else Modifier,
+            )
+        }
+    }
+}
+
+/** «Avspillingsalternativer»: auto-skip intro, autoplay next (synced to the server), start over. */
+@Composable
+private fun OptionsPanel(controller: PlayerController, focus: FocusRequester) {
+    val graph = Skjold.graph
+    val session by graph.session.state.collectAsStateWithLifecycle()
+    val prefs = session.user?.preferences ?: no.skjold.core.model.UserPreferences()
+    val scope = rememberCoroutineScope()
+    var error by remember { mutableStateOf<String?>(null) }
+    val on = stringResource(R.string.on)
+    val off = stringResource(R.string.off)
+    fun update(key: String, value: Any?) {
+        scope.launch {
+            try {
+                graph.repo.updatePreferences(mapOf(key to value))
+                error = null
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                error = e.userMessage()
+            }
+        }
+    }
+    TvSidePanel(stringResource(R.string.playback_options)) {
+        item("skip") {
+            TvPanelRow(
+                stringResource(R.string.auto_skip_intro),
+                value = if (prefs.autoSkipIntro) on else off,
+                onClick = { update("autoSkipIntro", !prefs.autoSkipIntro) },
+                modifier = Modifier.focusRequester(focus),
+            )
+        }
+        item("next") {
+            TvPanelRow(
+                stringResource(R.string.autoplay_next),
+                value = if (prefs.autoPlayNext) on else off,
+                onClick = { update("autoPlayNext", !prefs.autoPlayNext) },
+            )
+        }
+        item("restart") { TvPanelRow(stringResource(R.string.restart), onClick = { controller.seekTo(0.0) }) }
+        error?.let { e -> item("error") { TvPanelHeader(e) } }
+        item("legend") {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ZoneLegend(TvColors.introZone, stringResource(R.string.zone_intro))
+                ZoneLegend(TvColors.creditsZone, stringResource(R.string.zone_credits))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZoneLegend(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(22.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(color))
+        Spacer(Modifier.width(10.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = TvColors.secondaryLabel)
+    }
 }
 
 @Composable

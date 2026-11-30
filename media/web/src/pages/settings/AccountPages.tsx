@@ -121,7 +121,7 @@ export function AccountPage() {
     <Page title="Konto" description="Navnet og bildet ditt, passordet og koblingen til Skjold-kontoen.">
       <Section title="Profil">
         <Row label="Profilbilde" help="Vises i menyen, i «Hvem ser på?» og for administratoren.">
-          <Face name={baseName} avatar={user.avatar} src={user.avatarUrl} size={44} ring={user.skjoldSession} ringTitle="Logget inn med Skjold" />
+          <Face name={baseName} avatar={user.avatar} src={user.avatarUrl} size={44} ring={user.skjoldSession || user.skjoldLinked} ringTitle={user.skjoldSession ? 'Logget inn med Skjold' : 'Koblet til Skjold-kontoen'} />
           <Button size="sm" icon="camera" disabled={busy} onClick={() => file.current?.click()}>
             Last opp bilde
           </Button>
@@ -751,7 +751,7 @@ function MyProfile() {
     <Page title="Profiler" description="Profilen din i «Hvem ser på?» og de andre i husstanden.">
       <Section title="Din profil">
         <div className="arow arow--media">
-          <Face name={user.displayName || user.username} avatar={user.avatar} src={user.avatarUrl} size={40} ring={user.skjoldSession} ringTitle="Logget inn med Skjold" />
+          <Face name={user.displayName || user.username} avatar={user.avatar} src={user.avatarUrl} size={40} ring={user.skjoldSession || user.skjoldLinked} ringTitle={user.skjoldSession ? 'Logget inn med Skjold' : 'Koblet til Skjold-kontoen'} />
           <div className="arow__text">
             <div className="arow__label">{user.displayName || user.username}</div>
             <div className="arow__help">Bilde og navn endres under Konto.</div>

@@ -23,6 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +64,10 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import no.skjold.core.api.userMessage
 import no.skjold.core.Skjold
 import no.skjold.core.model.AvatarColors
 import no.skjold.core.model.Profile
@@ -69,6 +76,7 @@ import no.skjold.core.ui.ProfilesViewModel
 import no.skjold.tv.R
 import no.skjold.tv.TvNavigator
 import no.skjold.tv.ui.TvButton
+import no.skjold.tv.ui.TvChip
 import no.skjold.tv.ui.TvColors
 import no.skjold.tv.ui.TvGutter
 import no.skjold.tv.ui.TvIcon
@@ -89,6 +97,8 @@ fun TvProfilesScreen(atStart: Boolean, navigator: TvNavigator) {
     val scope = rememberCoroutineScope()
     val firstFocus = remember { FocusRequester() }
     var adding by remember { mutableStateOf(false) }
+    var managing by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Profile?>(null) }
 
     LaunchedEffect(state.switchedTo) {
         if (state.switchedTo != null) {
@@ -112,8 +122,9 @@ fun TvProfilesScreen(atStart: Boolean, navigator: TvNavigator) {
         Modifier
             .fillMaxSize()
             .tvOnboardingGlow(warm = false)
-            .padding(vertical = 56.dp),
+            .padding(vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(
             stringResource(R.string.who_is_watching),
@@ -121,7 +132,7 @@ fun TvProfilesScreen(atStart: Boolean, navigator: TvNavigator) {
             color = TvColors.label,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(48.dp))
+        Spacer(Modifier.height(40.dp))
         when {
             state.loading -> CenterText(stringResource(R.string.loading))
             state.error != null && state.profiles.isEmpty() -> {
@@ -141,32 +152,53 @@ fun TvProfilesScreen(atStart: Boolean, navigator: TvNavigator) {
                         TvProfileTile(
                             profile = p,
                             busy = state.switching == p.id && state.pinFor == null,
-                            onClick = { vm.select(p) },
+                            editing = managing && session.isAdmin,
+                            onClick = {
+                                if (managing && session.isAdmin) {
+                                    editing = p
+                                } else {
+                                    vm.select(p)
+                                }
+                            },
                             modifier = if (index == activeIndex) Modifier.focusRequester(firstFocus) else Modifier,
                         )
                     }
-                    if (session.isAdmin) {
+                    if (session.isAdmin && managing) {
                         item { TvAddProfileTile { adding = true } }
                     }
                 }
                 state.error?.let { Text(it, color = TvColors.red, style = MaterialTheme.typography.bodyLarge) }
             }
         }
-        Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (!atStart) TvButton(stringResource(R.string.back_label), onClick = { navigator.back() })
-            TvButton(stringResource(R.string.change_server), onClick = {
-                scope.launch {
-                    graph.session.forgetServer()
-                    navigator.toConnect()
-                }
-            })
-            TvButton(stringResource(R.string.log_out), onClick = {
-                scope.launch {
-                    graph.repo.logout()
-                    navigator.toLogin()
-                }
-            })
+        Spacer(Modifier.height(28.dp))
+        // «Administrer»: edit profiles (admins), switch server, log out. Hidden behind one pill to keep the picker calm.
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!managing) {
+                TvChip(stringResource(R.string.manage), onClick = { managing = true }, icon = Icons.Rounded.Edit, containerColor = Color.White.copy(alpha = 0.14f))
+            } else {
+                TvChip(stringResource(R.string.done), onClick = { managing = false }, icon = Icons.Rounded.Check, containerColor = Color.White.copy(alpha = 0.14f))
+                if (!atStart) TvChip(stringResource(R.string.back_label), onClick = { navigator.back() }, containerColor = Color.White.copy(alpha = 0.08f))
+                TvChip(stringResource(R.string.change_server), onClick = {
+                    scope.launch {
+                        graph.session.forgetServer()
+                        navigator.toConnect()
+                    }
+                }, containerColor = Color.White.copy(alpha = 0.08f))
+                TvChip(stringResource(R.string.log_out), onClick = {
+                    scope.launch {
+                        graph.repo.logout()
+                        navigator.toLogin()
+                    }
+                }, containerColor = Color.White.copy(alpha = 0.08f))
+            }
+        }
+        if (managing && session.isAdmin) {
+            Text(
+                stringResource(R.string.manage_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = TvColors.secondaryLabel,
+                modifier = Modifier.padding(top = 14.dp),
+            )
         }
     }
 
@@ -177,6 +209,54 @@ fun TvProfilesScreen(atStart: Boolean, navigator: TvNavigator) {
             busy = state.switching == profile.id,
             onSubmit = { vm.submitPin(it) },
             onDismiss = { vm.cancelPin() },
+        )
+    }
+    editing?.let { profile ->
+        TvEditProfileDialog(
+            profile = profile,
+            onDismiss = { editing = null },
+            onSave = { name, kid, done ->
+                scope.launch {
+                    try {
+                        graph.repo.updateProfile(
+                            profile.id,
+                            buildJsonObject {
+                                put("name", name)
+                                put("isKid", kid)
+                            },
+                        )
+                        vm.load()
+                        done(null)
+                    } catch (e: Throwable) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        done(e.userMessage())
+                    }
+                }
+            },
+            onRemovePin = { done ->
+                scope.launch {
+                    try {
+                        graph.repo.updateProfile(profile.id, buildJsonObject { put("pin", JsonNull) })
+                        vm.load()
+                        done(null)
+                    } catch (e: Throwable) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        done(e.userMessage())
+                    }
+                }
+            },
+            onDelete = { done ->
+                scope.launch {
+                    try {
+                        graph.repo.deleteProfile(profile.id)
+                        vm.load()
+                        done(null)
+                    } catch (e: Throwable) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        done(e.userMessage())
+                    }
+                }
+            },
         )
     }
     if (adding) {
@@ -229,7 +309,7 @@ private fun TvKidBadge(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TvProfileTile(profile: Profile, busy: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun TvProfileTile(profile: Profile, busy: Boolean, editing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(180.dp)) {
         Box(contentAlignment = Alignment.Center) {
@@ -250,6 +330,10 @@ private fun TvProfileTile(profile: Profile, busy: Boolean, onClick: () -> Unit, 
                 if (busy) {
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                         Text("…", color = Color.White, fontSize = 32.sp)
+                    }
+                } else if (editing) {
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+                        TvIcon(Icons.Rounded.Edit, Color.White, Modifier.size(44.dp))
                     }
                 }
             }
@@ -444,6 +528,98 @@ private fun TvCreateProfileDialog(onDismiss: () -> Unit, onCreate: (String, Bool
                                 busy = false
                                 if (err == null) onDismiss() else error = err
                             }
+                        },
+                    )
+                    TvButton(stringResource(R.string.cancel), onClick = onDismiss)
+                }
+            }
+        }
+    }
+}
+
+/** Admin: edit a household profile – name, kids' profile, remove the PIN, delete (press twice). */
+@Composable
+private fun TvEditProfileDialog(
+    profile: Profile,
+    onDismiss: () -> Unit,
+    onSave: (String, Boolean, (String?) -> Unit) -> Unit,
+    onRemovePin: ((String?) -> Unit) -> Unit,
+    onDelete: ((String?) -> Unit) -> Unit,
+) {
+    var name by remember(profile.id) { mutableStateOf(profile.name) }
+    var kid by remember(profile.id) { mutableStateOf(profile.isKid) }
+    var busy by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { focus.requestFocus() }
+    }
+    val finish: (String?) -> Unit = { err ->
+        busy = false
+        if (err == null) onDismiss() else error = err
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Row(
+            Modifier
+                .fillMaxSize()
+                .background(TvColors.background.copy(alpha = 0.96f))
+                .padding(horizontal = TvGutter, vertical = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                TvAvatar(name.ifBlank { profile.name }, profile.avatarUrl, profile.avatar, 150.dp)
+                if (kid) {
+                    Spacer(Modifier.height(10.dp))
+                    TvKidBadge()
+                }
+            }
+            Spacer(Modifier.width(64.dp))
+            Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(stringResource(R.string.edit_profile), style = MaterialTheme.typography.headlineLarge, color = TvColors.label)
+                TvTextField(name, { name = it.take(24) }, stringResource(R.string.profile_name), modifier = Modifier.fillMaxWidth().focusRequester(focus))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TvChip(
+                        stringResource(R.string.profile_kid) + ": " + stringResource(if (kid) R.string.on else R.string.off),
+                        onClick = { kid = !kid },
+                        selected = kid,
+                        containerColor = Color.White.copy(alpha = 0.1f),
+                    )
+                    if (profile.hasPin) {
+                        TvChip(stringResource(R.string.remove_pin), onClick = {
+                            if (busy) return@TvChip
+                            busy = true
+                            onRemovePin(finish)
+                        }, icon = Icons.Rounded.Lock, containerColor = Color.White.copy(alpha = 0.1f))
+                    }
+                    if (!profile.isAdmin && !profile.active) {
+                        TvChip(
+                            stringResource(if (confirmDelete) R.string.delete_profile_confirm else R.string.delete_profile),
+                            onClick = {
+                                if (busy) return@TvChip
+                                if (!confirmDelete) {
+                                    confirmDelete = true
+                                } else {
+                                    busy = true
+                                    onDelete(finish)
+                                }
+                            },
+                            icon = Icons.Rounded.Delete,
+                            containerColor = if (confirmDelete) TvColors.red.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.1f),
+                        )
+                    }
+                }
+                error?.let { Text(it, color = TvColors.red, style = MaterialTheme.typography.bodyLarge) }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TvButton(
+                        if (busy) stringResource(R.string.loading) else stringResource(R.string.save),
+                        accent = true,
+                        onClick = {
+                            if (busy || name.isBlank()) return@TvButton
+                            busy = true
+                            onSave(name.trim(), kid, finish)
                         },
                     )
                     TvButton(stringResource(R.string.cancel), onClick = onDismiss)

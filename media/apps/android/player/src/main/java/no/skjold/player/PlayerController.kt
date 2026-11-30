@@ -80,6 +80,14 @@ data class PlayerUiState(
     val nextCountdown: Int? = null,
     val ended: Boolean = false,
     val offline: Boolean = false,
+    /** Intro/recap/credits zones (seconds) – coloured on the TV scrubber. */
+    val segments: List<MediaSegment> = emptyList(),
+    /** The episode's or movie's own title (TV header: «Tittel» over «S1 · E1 · Serie · 41 minutter»). */
+    val itemTitle: String = "",
+    val showTitle: String? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
+    val year: Int? = null,
 )
 
 /**
@@ -265,6 +273,12 @@ class PlayerController(private val context: Context, private val scope: Coroutin
                 durationSec = pb.duration,
                 offline = false,
                 ended = false,
+                segments = segments,
+                itemTitle = d?.title ?: it.itemTitle,
+                showTitle = d?.showTitle,
+                seasonNumber = d?.seasonNumber,
+                episodeNumber = d?.episodeNumber,
+                year = d?.year,
             )
         }
     }
@@ -308,6 +322,12 @@ class PlayerController(private val context: Context, private val scope: Coroutin
                 durationSec = item.item.runtime ?: 0.0,
                 offline = true,
                 ended = false,
+                segments = segments,
+                itemTitle = d?.title ?: item.item.title,
+                showTitle = d?.showTitle ?: item.item.showTitle,
+                seasonNumber = d?.seasonNumber ?: item.item.seasonNumber,
+                episodeNumber = d?.episodeNumber ?: item.item.episodeNumber,
+                year = d?.year ?: item.item.year,
             )
         }
     }
