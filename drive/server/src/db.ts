@@ -210,6 +210,12 @@ const MIGRATIONS: string[] = [
      pinned_at INTEGER NOT NULL,
      PRIMARY KEY (user_id, file_id)
    );`,
+  // «Godkjenn innlogging»: refresh_token fra Skjold Cloud (kryptert) per økt. Forsvinner med økten.
+  `CREATE TABLE skjold_godkjenn (
+     token_hash TEXT PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE,
+     rt TEXT NOT NULL,
+     updated_at INTEGER NOT NULL
+   );`,
 ];
 
 function migrate(db: Db) {

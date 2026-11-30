@@ -3,6 +3,8 @@ import { api, ApiError, type Me, type User } from '../api';
 import { bytes, full, when } from '../format';
 import { Icon } from '../components/icons';
 import { Avatar, Modal, toast } from '../components/ui';
+import { useDrive } from '../ctx';
+import { GodkjennKort } from './Godkjenn';
 
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : 'Noe gikk galt', { error: true });
 
@@ -11,6 +13,7 @@ export function Settings({ me, onChange }: { me: Me; onChange: () => void }) {
     <main class="innhold innstillinger">
       <h1 class="sidetittel">Innstillinger</h1>
       <Profile me={me} onChange={onChange} />
+      <Godkjenn me={me} />
       <AppPasswords me={me} />
       <Theme onChange={onChange} />
     </main>
@@ -31,6 +34,11 @@ export function Admin({ me }: { me: Me }) {
       </Card>
     </main>
   );
+}
+
+function Godkjenn({ me }: { me: Me }) {
+  const { godkjenn, oppdaterGodkjenn } = useDrive();
+  return <GodkjennKort data={godkjenn} oppdater={oppdaterGodkjenn} skjold={me.skjold} />;
 }
 
 function Theme({ onChange }: { onChange: () => void }) {

@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as N from './normalize';
 import { getSecret, setSecret } from './storage';
+import { normGodkjenn, normKoble, type GodkjennStatus, type KobleInfo } from './godkjennLogikk';
 import type {
   Album, AlbumDetail, Asset, AssetDetail, Bucket, CloudPair, Explore, ImmichOptions, ImmichProgress, JobQueue, Library,
   FolderView, Marker, Memory, Person, RecentKind, SearchFilters, SharedLink, User,
@@ -47,6 +48,8 @@ function message(status: number, body: unknown): string {
 
 class Api {
   serverUrl = '';
+  /** Adressen på hjemmenettet når telefonen er hjemme og den er samme server (se lokal.ts). Bare på telefon. */
+  localBase: string | null = null;
   token = '';
   user: User | null = null;
   ready = false;
@@ -69,6 +72,19 @@ class Api {
   changed() {
     this.version += 1;
     this.emit();
+  }
+
+  /** Adressen kallene går til nå: hjemmenettet hvis det svarer, ellers serveradressen. */
+  get base(): string {
+    return this.localBase && Platform.OS !== 'web' ? this.localBase : this.serverUrl;
+  }
+
+  setLocalBase(url: string | null) {
+    this.localBase = url;
+  }
+
+  private ownBase(base: string) {
+    return base === this.serverUrl || (this.localBase !== null && base === this.localBase);
   }
 
   get loggedIn() {
@@ -146,7 +162,7 @@ class Api {
   }
 
   private async raw(path: string, init: RequestInit & { base?: string; query?: Query } = {}): Promise<unknown> {
-    const base = init.base ?? this.serverUrl;
+    const base = init.base ?? this.base;
     if (!base) throw new ApiError(0, 'Ingen server valgt.');
     let url = base + path;
     if (init.query) {
@@ -157,19 +173,24 @@ class Api {
       if (qs) url += (url.includes('?') ? '&' : '?') + qs;
     }
     const headers: Record<string, string> = { Accept: 'application/json', ...(init.headers as Record<string, string> | undefined) };
-    if (this.token && (base === this.serverUrl)) headers.Authorization = `Bearer ${this.token}`;
+    if (this.token && this.ownBase(base)) headers.Authorization = `Bearer ${this.token}`;
     if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
     let res: Response;
     try {
       res = await fetch(url, { ...init, headers, credentials: Platform.OS === 'web' ? 'include' : undefined });
     } catch {
+      // Hjemmenettet svarer ikke lenger (du har gått ut): prøv serveradressen.
+      if (!init.base && this.localBase && base === this.localBase) {
+        this.localBase = null;
+        return this.raw(path, init);
+      }
       throw new ApiError(0, 'Får ikke kontakt med serveren. Sjekk adressen og nettet.');
     }
     const text = await res.text();
     let body: unknown = null;
     try { body = text ? JSON.parse(text) : null; } catch { body = text; }
     if (!res.ok) {
-      if (res.status === 401 && base === this.serverUrl && this.loggedIn && !path.startsWith('/api/auth/')) {
+      if (res.status === 401 && this.ownBase(base) && this.loggedIn && !path.startsWith('/api/auth/')) {
         // Økten er utløpt: logg ut, så innloggingen vises.
         void this.logout();
       }
@@ -191,9 +212,16 @@ class Api {
 
   // ---------- Server og innlogging ----------
 
-  async health(url: string): Promise<{ ok: boolean; version?: string }> {
-    const r = await this.req<{ ok?: boolean; version?: string }>('/api/health', { base: normalizeUrl(url) });
-    return { ok: r?.ok !== false, version: r?.version };
+  async health(url: string): Promise<{ ok: boolean; version?: string; serverId: string | null }> {
+    const r = await this.req<{ ok?: boolean; version?: string; server_id?: string | null }>('/api/health', { base: normalizeUrl(url) });
+    return { ok: r?.ok !== false, version: r?.version, serverId: r?.server_id ?? null };
+  }
+
+  /** ID-en og adressene på hjemmenettet (GET /api/server). Alltid mot serveradressen. */
+  async serverInfo(): Promise<{ serverId: string | null; localUrls: string[]; publicUrl: string | null }> {
+    const r = await this.req<{ server_id?: string; local_urls?: unknown; public_url?: string | null }>('/api/server', { base: this.serverUrl });
+    const urls = Array.isArray(r?.local_urls) ? r.local_urls.filter((u): u is string => typeof u === 'string') : [];
+    return { serverId: r?.server_id ?? null, localUrls: urls, publicUrl: r?.public_url ?? null };
   }
 
   async setupStatus(url: string): Promise<{ needsAdmin: boolean; skjold: boolean }> {
@@ -258,6 +286,24 @@ class Api {
     await this.saveSession(base, '', N.user(me));
   }
 
+  // ---------- «Godkjenn innlogging» og «Skriv inn kode» (Skjold Cloud via serveren) ----------
+
+  /** Innlogginger på Skjold-kontoen som venter på godkjenning. `trengerNyInnlogging`: logg inn med Skjold på nytt. */
+  async godkjenn(): Promise<GodkjennStatus> { return normGodkjenn(await this.req('/api/skjold/godkjenn')); }
+
+  /** Svar på «Er det deg?»: tallet fra den andre skjermen, eller «avvis». */
+  async godkjennSvar(rid: string, svar: number | 'avvis'): Promise<'godkjent' | 'avvist'> {
+    const r = await this.req<{ status?: string }>(`/api/skjold/godkjenn/${encodeURIComponent(rid)}`, { method: 'POST', body: { svar } });
+    return r?.status === 'godkjent' ? 'godkjent' : 'avvist';
+  }
+
+  async kobleInfo(kode: string): Promise<KobleInfo> { return normKoble(await this.req('/api/skjold/koble', { query: { kode } }), kode); }
+
+  async koble(kode: string, ja: boolean, fjern?: boolean): Promise<{ status: 'koblet' | 'avvist'; navn: string }> {
+    const r = await this.req<{ status?: string; navn?: string }>('/api/skjold/koble', { method: 'POST', body: { kode, svar: ja ? 'ja' : 'nei', ...(fjern === false ? { fjern: false } : {}) } });
+    return { status: r?.status === 'koblet' ? 'koblet' : 'avvist', navn: String(r?.navn ?? '') };
+  }
+
   async refreshMe() {
     const me = N.user(await this.req('/api/me'));
     this.user = me;
@@ -274,16 +320,19 @@ class Api {
   }
 
   fileUrl(id: string, kind: 'thumb' | 'preview' | 'original' | 'video') {
-    return this.withToken(`${this.serverUrl}/api/assets/${encodeURIComponent(id)}/${kind}`);
+    return this.withToken(`${this.base}/api/assets/${encodeURIComponent(id)}/${kind}`);
   }
 
   personThumbUrl(id: string) {
-    return this.withToken(`${this.serverUrl}/api/people/${encodeURIComponent(id)}/thumb`);
+    return this.withToken(`${this.base}/api/people/${encodeURIComponent(id)}/thumb`);
   }
 
   /** Kilde til expo-image / expo-video: med Authorization på telefon, informasjonskapsel på web. */
-  source(uri: string): { uri: string; headers?: Record<string, string> } {
-    return this.token && Platform.OS !== 'web' ? { uri, headers: { Authorization: `Bearer ${this.token}` } } : { uri };
+  source(uri: string): { uri: string; headers?: Record<string, string>; cacheKey?: string } {
+    if (!this.token || Platform.OS === 'web') return { uri };
+    // Samme hurtigbuffer hjemme og ute: nøkkelen er stien, ikke adressen.
+    const cacheKey = this.localBase && uri.startsWith(this.localBase) ? uri.slice(this.localBase.length) : uri.startsWith(this.serverUrl) ? uri.slice(this.serverUrl.length) : undefined;
+    return { uri, headers: { Authorization: `Bearer ${this.token}` }, ...(cacheKey ? { cacheKey } : {}) };
   }
 
   get authHeaders(): Record<string, string> {

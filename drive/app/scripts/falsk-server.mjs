@@ -226,6 +226,7 @@ function cors(req) {
 function readBody(req) {
   return new Promise((ok, bad) => { const parts = []; req.on('data', (c) => parts.push(c)); req.on('end', () => ok(Buffer.concat(parts))); req.on('error', bad); });
 }
+let falskVentende = [{ rid: 'rid123', navn: 'Safari på iPad', sted: 'Oslo, NO', t: Math.floor(Date.now() / 1000), valg: [12, 34, 56] }];
 async function json(req) { const b = await readBody(req); try { return b.length ? JSON.parse(b.toString('utf8')) : {}; } catch { return {}; } }
 function cookie(req, name) {
   const m = new RegExp(`(?:^|; )${name}=([^;]*)`).exec(req.headers.cookie ?? '');
@@ -431,6 +432,24 @@ async function handle(req, res) {
   try {
     if (p === '/api/auth/logout') { sessions.delete(ses.token); return send(res, 200, { ok: true }); }
     if (p === '/api/me') return send(res, 200, meJson(user, ses.skjold));
+    // «Godkjenn innlogging»: bare økter fra «Logg inn med Skjold» kan godkjenne (som den ekte serveren).
+    if (p === '/api/skjold/godkjenn' && M === 'GET') {
+      if (!ses.skjold) return send(res, 200, { ventende: [], trengerNyInnlogging: true, tilgjengelig: true });
+      return send(res, 200, { ventende: falskVentende });
+    }
+    if (p.startsWith('/api/skjold/godkjenn/') && M === 'POST') {
+      if (!ses.skjold) return send(res, 409, { error: 'Logg inn med Skjold på nytt for å godkjenne fra denne enheten.', trengerNyInnlogging: true });
+      const b = await json(req); const rid = decodeURIComponent(p.slice(21));
+      const f = falskVentende.find((x) => x.rid === rid);
+      if (!f) return send(res, 404, { error: 'forespørselen er utløpt' });
+      falskVentende = falskVentende.filter((x) => x !== f);
+      return send(res, 200, { status: b.svar === 34 ? 'godkjent' : 'avvist' });
+    }
+    if (p === '/api/skjold/koble' && M === 'GET') {
+      if (url.searchParams.get('kode') !== 'ABCD-EFGH') return send(res, 404, { error: 'Koden er ukjent eller utløpt. Be serveren om en ny kode.' });
+      return send(res, 200, { kode: 'ABCD-EFGH', navn: 'Media hjemme', type: 'Skjold Media', versjon: '1.0', fra: 'Oslo, NO', adresser: ['http://192.168.1.20:7979'], innlogging: true, fjerntilgang: false });
+    }
+    if (p === '/api/skjold/koble' && M === 'POST') { const b = await json(req); return send(res, 200, b.svar === 'ja' ? { status: 'koblet', navn: 'Media hjemme', adresse: '' } : { status: 'avvist', navn: 'Media hjemme' }); }
 
     if (p === '/api/files' && M === 'GET') {
       const n = target(user, q);

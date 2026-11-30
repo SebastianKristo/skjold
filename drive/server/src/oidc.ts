@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, verify as cryptoVerify, type JsonWebKey } from 'node:crypto';
 import type { Ctx } from './context.js';
 import { randomKey } from './auth.js';
+import { GODKJENN_SCOPE, type SkjoldTokens } from './godkjenn.js';
 
 /**
  * «Logg inn med Skjold»: en generisk OpenID Connect-klient (authorization code + PKCE S256 + nonce).
@@ -22,7 +23,13 @@ interface Discovery {
   token_endpoint: string;
   userinfo_endpoint?: string;
   jwks_uri: string;
+  revocation_endpoint?: string;
+  scopes_supported?: string[];
 }
+
+/** Scopes vi ber om: skjold.godkjenn bare når utstederen (Skjold Cloud) har det. */
+export const oidcScope = (d: Pick<Discovery, 'scopes_supported'> | null | undefined) =>
+  d?.scopes_supported?.includes(GODKJENN_SCOPE) ? `openid profile email ${GODKJENN_SCOPE}` : 'openid profile email';
 
 export interface OidcIdentity {
   sub: string;
@@ -30,6 +37,8 @@ export interface OidcIdentity {
   email_verified?: boolean;
   name?: string;
   picture?: string;
+  /** Tokenene fra innloggingen (refresh_token med skjold.godkjenn). Lagres aldri i klartekst. */
+  tokens?: SkjoldTokens;
 }
 
 export class OidcError extends Error {}
@@ -77,7 +86,7 @@ export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: strin
     response_type: 'code',
     client_id: cfg.clientId,
     redirect_uri: redirectUri,
-    scope: 'openid profile email',
+    scope: oidcScope(d),
     state,
     nonce,
     code_challenge: pkceChallenge(verifier),
@@ -104,7 +113,7 @@ export async function exchangeCode(ctx: Ctx, code: string, verifier: string, red
   const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
   if (cfg.clientSecret) headers.authorization = `Basic ${Buffer.from(`${encodeURIComponent(cfg.clientId)}:${encodeURIComponent(cfg.clientSecret)}`).toString('base64')}`;
   const r = await ctx.fetch(d.token_endpoint, { method: 'POST', headers, body, signal: AbortSignal.timeout(15_000) });
-  const tok = (await r.json().catch(() => ({}))) as { id_token?: string; access_token?: string; error?: string };
+  const tok = (await r.json().catch(() => ({}))) as SkjoldTokens & { id_token?: string; error?: string };
   if (!r.ok || !tok.id_token) throw new OidcError(`Skjold godtok ikke innloggingen (${tok.error ?? r.status})`);
   const claims = await verifyIdToken(ctx, tok.id_token, d, cfg.clientId);
   if (nonce !== null && claims.nonce !== nonce) throw new OidcError('Feil nonce i id_token');
@@ -118,6 +127,7 @@ export async function exchangeCode(ctx: Ctx, code: string, verifier: string, red
     }
   }
   id.picture = absolutePicture(id.picture, cfg.issuer);
+  Object.defineProperty(id, 'tokens', { value: { access_token: tok.access_token, refresh_token: tok.refresh_token, expires_in: tok.expires_in, scope: tok.scope }, enumerable: false });
   return id;
 }
 

@@ -13,6 +13,7 @@ import { Loading } from '../src/components/ui';
 import { useApiVersion } from '../src/hooks';
 import { startOfflineSync } from '../src/offline';
 import { SheetHost } from '../src/components/Sheet';
+import { GodkjennHost, useGodkjennPoll } from '../src/godkjenn';
 import { applyScheme, colors, currentScheme, useThemeMode } from '../src/theme';
 
 function webCss() {
@@ -46,6 +47,8 @@ export default function RootLayout() {
   }, [api.ready, api.loggedIn, first]);
 
   useEffect(() => { if (api.ready && api.loggedIn) startOfflineSync(); }, [api.ready, api.loggedIn]);
+  // «Er det deg?»: spør etter innlogginger som venter på godkjenning (bare i forgrunnen)
+  useGodkjennPoll(api.ready && api.loggedIn);
 
   if (!fontsLoaded || !api.ready) return <View style={{ flex: 1, backgroundColor: colors.bg }}><Loading /></View>;
 
@@ -63,6 +66,7 @@ export default function RootLayout() {
         </Stack>
         <FolderPickerHost />
         <SheetHost />
+        <GodkjennHost />
         <DialogHost />
         <ToastHost />
       </ThemeProvider>

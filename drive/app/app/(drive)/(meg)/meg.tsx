@@ -9,6 +9,7 @@ import { STORAGE_PARTS, sumTypes } from '../../../src/core/color';
 import { formatBytes } from '../../../src/core/format';
 import { useApiVersion, useQuery } from '../../../src/hooks';
 import { offlineSupported, useOffline } from '../../../src/offline';
+import { useGodkjenn } from '../../../src/godkjenn';
 import { colors, radius } from '../../../src/theme';
 
 /** Meg: kontoen med Skjold-ringen, planen, lagring per filtype og resten av sidene. */
@@ -20,6 +21,8 @@ export default function Me() {
   const home = useQuery(() => api.client.home(), []);
   const projects = useQuery(() => api.client.projects(), []);
   const s = home.data?.storage;
+  const gk = useGodkjenn();
+  const godkjennTekst = gk?.ventende.length ? `${gk.ventende.length} venter på svar` : gk?.trengerNyInnlogging ? 'Logg inn med Skjold for å bruke det' : 'Ingen venter nå · skriv inn kode';
   const plan = u?.skjold_session ? 'Skjold-konto' : u?.skjold ? 'Skjold-konto koblet til' : 'Lokal konto';
   return (
     <View style={{ flex: 1 }}>
@@ -76,6 +79,7 @@ export default function Me() {
           {!wide ? <Row icon="star" title="Stjernemerket" onPress={() => router.push('/stjernemerket')} /> : null}
           {!wide ? <Row icon="tag" title="Etiketter" onPress={() => router.push('/etiketter')} /> : null}
           <Row icon="trash" title="Papirkurv" onPress={() => router.push('/papirkurv')} />
+          <Row icon="lock" title="Godkjenn innlogging" subtitle={godkjennTekst} onPress={() => router.push('/godkjenn')} />
           <Row icon="settings" title="Innstillinger" subtitle="Tema, WebDAV, Mac og Windows, logg ut" onPress={() => router.push('/innstillinger')} last />
         </Card>
         <Kicker style={{ textAlign: 'center', marginTop: 24 }} color={colors.faint}>SKJOLD LAB</Kicker>

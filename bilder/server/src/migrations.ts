@@ -303,4 +303,15 @@ ALTER TABLE asset_job_status ADD COLUMN live_at timestamptz;
 CREATE INDEX assets_live_video_idx ON assets (live_photo_video_id) WHERE live_photo_video_id IS NOT NULL;
 `,
   },
+  {
+    // «Godkjenn innlogging»: refresh_token fra Skjold Cloud (kryptert) per økt. Forsvinner med økten.
+    version: 6,
+    sql: `
+CREATE TABLE skjold_godkjenn (
+  token_hash text PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE,
+  rt text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+`,
+  },
 ];
