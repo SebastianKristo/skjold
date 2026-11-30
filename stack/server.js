@@ -21,7 +21,9 @@ const json=(res,code,o)=>{res.writeHead(code,{'Content-Type':'application/json'}
 // Hemmelighetene ligger i <data>/cloud.json og sendes aldri til nettleseren.
 const {createCloud,createTunnel,createRoutes,cloudTile}=require('./cloud');
 const cloudLog=m=>console.log('[Skjold Cloud] '+m);
-const cloud=createCloud({dataDir:DATA,version:process.env.STACK_VERSION||'',port:PORT,log:cloudLog,tunnel:createTunnel({log:cloudLog}),localHost:()=>sec('DOCKER_HOST_IP')});
+// Reserve på hytta (reserve.js): STED er hjem eller hytta; på hytta kobler Stack seg aldri til Skjold Cloud på nytt.
+const reserve=require('./reserve'),STED=reserve.stedFraMiljø(process.env),VAKT=reserve.vaktFraMiljø(process.env,'stack');
+const cloud=createCloud({reserve:STED==='hytta',dataDir:DATA,version:process.env.STACK_VERSION||'',port:PORT,log:cloudLog,tunnel:createTunnel({log:cloudLog}),localHost:()=>sec('DOCKER_HOST_IP')});
 const cloudApi=createRoutes(cloud);
 // «Logg inn med Skjold» for alt som kommer via Skjold-adressen (tunnelen). Hjemmenettet er åpent som før.
 const login=require('./skjold-login').createLogin({dataDir:DATA,cloud,log:cloudLog});
@@ -382,7 +384,8 @@ async function discover(res,force,reqHost){
   const v={t:Date.now(),items,errors:[p.error,d.error,u.error,h.error,sk.error].filter(Boolean),
     sources:{proxmox:!p.skipped,portainer:!d.skipped,unraid:!u.skipped||!sk.skipped,docker:!h.skipped}};
   discCache={t:Date.now(),v};json(res,200,v)}
-http.createServer(async(req,res)=>{
+const server=http.createServer(async(req,res)=>{
+  if(STED)res.setHeader('x-skjold-sted',STED);
   const url=new URL(req.url,'http://x'),p=url.pathname;
   try{
     if(await login(req,res,url))return;
@@ -409,6 +412,12 @@ http.createServer(async(req,res)=>{
     if(!f.startsWith(PUB)||!fs.existsSync(f)||fs.statSync(f).isDirectory())f=path.join(PUB,'index.html');
     return serveStatic(req,res,f);
   }catch(e){json(res,500,{error:e.message})}
-}).listen(PORT,()=>{console.log('Skjold Stack kjører på port '+PORT+', data i '+DATA);cloud.start().catch(e=>cloudLog('Feil: '+e.message))});
+});
+// Med vakt: vent til Stack får lede her (hvile-serveren svarer 503 på porten så lenge), og stopp hvis et annet sted tar over.
+(async()=>{
+  if(VAKT){const h=await reserve.hvileServer(PORT,VAKT.sted);await reserve.ventPåLedelse(VAKT,{log:m=>console.log(m)});if(h)await new Promise(r=>{h.close(r);h.closeAllConnections()})}
+  server.listen(PORT,()=>{console.log('Skjold Stack kjører på port '+PORT+', data i '+DATA);cloud.start().catch(e=>cloudLog('Feil: '+e.message))});
+  if(VAKT)reserve.vakt(VAKT,leder=>{console.log('Reserve: '+(leder==='ingen'?'lederen byttes':leder+' leder nå')+'. Skjold Stack stopper her (Docker starter den igjen).');try{cloud.stop&&cloud.stop()}catch(e){}process.exit(0)});
+})();
 // Stopp tunnelen når containeren stoppes (node er PID 1 og må svare på SIGTERM selv)
 for(const sig of['SIGTERM','SIGINT'])process.on(sig,()=>{cloud.stop();process.exit(0)});

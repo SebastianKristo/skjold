@@ -104,7 +104,9 @@ function createTunnel({ spawn = nodeSpawn, bin = findBin, log = () => {}, baseMs
 // Koblingen. Alt lagres i <dataDir>/cloud.json (modus 600).
 // env: miljøet (SKJOLD_CLOUD_KEY, SKJOLD_CLOUD_URL …). retryMs/retryMaxMs: ventetid ved 429/5xx (30 s … 30 min).
 function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, log = m => console.log('[Skjold Cloud] ' + m),
-  version = '', port = 7575, retryMs = 30000, retryMaxMs = 30 * 60000, localHost = () => '' } = {}) {
+  version = '', port = 7575, retryMs = 30000, retryMaxMs = 30 * 60000, localHost = () => '', reserve = false } = {}) {
+  // reserve: Stack kjører som reserve på hytta med en kopi av data-mappa. Koblingen (og tunnelen) i kopien brukes som den er:
+  // ingen ny kobling og ingen nye adresser til Skjold Cloud (de ville overskrevet adressene hjemme).
   const FILE = path.join(dataDir, 'cloud.json');
   const read = () => { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')) || {} } catch (e) { return {} } };
   const write = o => { fs.writeFileSync(FILE + '.tmp', JSON.stringify(o, null, 2), { mode: 0o600 }); fs.renameSync(FILE + '.tmp', FILE) };
@@ -167,6 +169,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     if (busy) return busy;
     busy = (async () => {
       const k = key();
+      if (reserve) { state = connected() ? 'koblet' : 'av'; return status() }
       if (!k) { state = connected() ? 'koblet' : 'av'; return status() }
       if (connected() && !force) return status();
       if (st.failed && st.failed.key === hash(k)) { state = 'ugyldig'; lastError = st.failed.error; return status() }
@@ -256,6 +259,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     start() {
       // Koblet før Stack fikk «Logg inn med Skjold» (ingen innloggingsapp, eller adressen av): koble til på nytt
       // med nøkkelen, så adressen og innloggingen kommer på plass. Samme instans, så det blir samme server i Cloud.
+      if (reserve) { if (connected()) syncTunnel(); else log('Reserve-modus uten kobling i kopien: kobler ikke til herfra.'); return Promise.resolve(status()) }
       const mangler = connected() && key() && !st.login_repair && (!st.pairing.oidc || (!remoteOn() && remoteReq().enabled !== false));
       if (mangler) { st.login_repair = Date.now(); save(); return pair({ force: true }) }
       if (connected()) { syncTunnel(); report().catch(() => {}); return Promise.resolve(status()) }

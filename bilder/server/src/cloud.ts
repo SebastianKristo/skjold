@@ -249,9 +249,16 @@ export class Cloud {
   async init(): Promise<void> {
     this.stopped = false;
     await this.instanceId();
+    // Reserve på hytta: kopien har samme server, nøkkel og tunnel som hjemme. Start tunnelen, men meld ikke nye adresser
+    // (de ville overskrevet adressene hjemme), og koble aldri til på nytt (det kunne gitt en ny server i Skjold Cloud).
+    const reserve = this.ctx.config.reserveSted === 'hytta';
     if (await this.load()) {
       this.autoState = 'paired';
-      await this.afterPaired(true);
+      await this.afterPaired(!reserve);
+      return;
+    }
+    if (reserve) {
+      this.ctx.log.warn('Skjold Cloud: reserve-modus uten kobling i kopien. Kobler ikke til på nytt herfra (koble til hjemme).');
       return;
     }
     await this.pairNow();
@@ -306,6 +313,7 @@ export class Cloud {
 
   private async tryAutoPair(): Promise<void> {
     if (this.stopped || (await this.load())) return;
+    if (this.ctx.config.reserveSted === 'hytta') return;
     const key = await this.activeKey();
     if (!key) {
       this.autoState = 'off';
