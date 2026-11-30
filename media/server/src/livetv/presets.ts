@@ -13,7 +13,7 @@ export type Geo = 'NO' | 'SE' | 'DK';
 
 export type StreamSpec =
   /** psapi.nrk.no/playback/manifest/channel/<id> – første id som gir en spillbar strøm brukes */
-  | { kind: 'nrk'; ids: string[] }
+  | { kind: 'nrk'; ids: string[]; /** NRKs egen «muxed»-strøm (bilde og lyd i samme spor) – prøves først */ muxed?: string }
   /** api.svt.se/video/ch-<id> */
   | { kind: 'svt'; id: string }
   /** Kanalens egen, faste HLS-adresse */
@@ -88,6 +88,9 @@ const NRK_NOTE = 'NRK tilbyr kanalen gratis på tv.nrk.no. Strømmen hentes fra 
 const SVT_NOTE = 'SVT tilbyr kanalen gratis på SVT Play. Bare til privat bruk i Sverige (geosperret).';
 const DR_NOTE = 'DR tilbyr kanalen gratis på DRTV. Bare til privat bruk; sperret utenfor Danmark (DR åpner noe for EU/EØS).';
 
+/** Kanalene NRK også sender som én «muxed» HLS-strøm på sitt eget CDN (samme adresse som Free-TV-listen bruker). */
+const NRK_MUXED = new Set(['nrk1', 'nrk2', 'nrk3', 'nrksuper']);
+
 const nrk = (id: string, name: string, number: number, color: string, extra: Partial<PresetChannel> = {}): PresetChannel => ({
   id,
   name,
@@ -96,7 +99,7 @@ const nrk = (id: string, name: string, number: number, color: string, extra: Par
   geo: 'NO',
   language: 'nor',
   color,
-  stream: { kind: 'nrk', ids: [id] },
+  stream: { kind: 'nrk', ids: [id], ...(NRK_MUXED.has(id) ? { muxed: `https://nrk-live-no.akamaized.net/${id}/muxed.m3u8` } : {}) },
   epg: { kind: 'nrk', id },
   sourceUrl: `https://tv.nrk.no/direkte/${id}`,
   termsUrl: 'https://psapi.nrk.no/documentation',

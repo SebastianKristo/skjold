@@ -11,10 +11,11 @@ import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireAdmin } from '../auth.js';
-import { run, tx } from '../db.js';
+import { all, get, run, tx } from '../db.js';
 import { HttpError, badRequest, notFound, now } from '../util/misc.js';
 import { engineMode, engineState } from '../engine/state.js';
 import { jfFetch } from '../engine/jellyfin/client.js';
+import { FREE_TV_COUNTRIES, cleanChannel, freeTvCountry, freeTvSource } from '../livetv/freetv.js';
 import { parseM3u, absolutizePlaylist, singleVariantPlaylist, type M3uChannel } from '../livetv/m3u.js';
 import { parseXmltv } from '../livetv/xmltv.js';
 import { GEO_LABEL, NOT_AVAILABLE, PRESET_GROUPS, PRESETS, presetById } from '../livetv/presets.js';
@@ -107,7 +108,8 @@ async function importM3u(src: SourceRow): Promise<number> {
   const { text } = await fetchText(src.m3u_url!, src.user_agent);
   let list: M3uChannel[];
   try {
-    list = parseM3u(text);
+    // Uten YouTube-sider (spilles ikke i Jellyfin) og uten merkene Free-TV setter i navnene (Ⓖ, Ⓨ …)
+    list = parseM3u(text).map(cleanChannel).filter((c): c is M3uChannel => !!c);
   } catch (e: any) {
     throw badRequest(e?.message ?? 'Ugyldig M3U');
   }
@@ -428,6 +430,35 @@ export default async function livetvRoutes(app: FastifyInstance) {
     run(
       'INSERT INTO livetv_sources (id, kind, name, m3u_url, xmltv_url, user_agent, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)',
       id, 'm3u', name, m3u, xmltv, ua, now(),
+    );
+    try {
+      await importM3u(sourceById(id)!);
+    } catch (e) {
+      run('DELETE FROM livetv_channels WHERE source_id = ?', id);
+      run('DELETE FROM livetv_sources WHERE id = ?', id);
+      throw e;
+    }
+    scheduleSync();
+    return overview();
+  });
+
+  // Gratis kanaler fra Free-TV-listen, ett land om gangen (livetv/freetv.ts)
+  app.get('/api/admin/livetv/freetv', async (req) => {
+    requireAdmin(req);
+    const have = new Set(all<{ m3u_url: string }>("SELECT m3u_url FROM livetv_sources WHERE kind = 'm3u'").map((r) => r.m3u_url));
+    return FREE_TV_COUNTRIES.map((c) => ({ id: c.id, name: c.name, guide: !!c.epg, added: have.has(freeTvSource(c).m3uUrl) }));
+  });
+  app.post<{ Body: { country?: string } }>('/api/admin/livetv/freetv', async (req) => {
+    requireAdmin(req);
+    const c = freeTvCountry(req.body?.country);
+    if (!c) throw badRequest('Ukjent land');
+    const s = freeTvSource(c);
+    if (get("SELECT id FROM livetv_sources WHERE kind = 'm3u' AND m3u_url = ?", s.m3uUrl)) throw badRequest(`${c.name} er allerede lagt til`);
+    const id = crypto.randomBytes(6).toString('hex');
+    // Programoversikten sjekkes ikke her (Jellyfin henter den selv); finnes den ikke, blir det bare uten guide.
+    run(
+      'INSERT INTO livetv_sources (id, kind, name, m3u_url, xmltv_url, user_agent, enabled, created_at) VALUES (?, ?, ?, ?, ?, NULL, 1, ?)',
+      id, 'm3u', s.name, s.m3uUrl, s.xmltvUrl, now(),
     );
     try {
       await importM3u(sourceById(id)!);

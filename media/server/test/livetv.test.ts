@@ -15,7 +15,7 @@ const { parseM3u, buildM3u, parseExtinf, absolutizePlaylist, singleVariantPlayli
 const { buildXmltv, parseXmltv, xmltvTime, parseXmltvTime, xmlEscape } = await import('../src/livetv/xmltv.js');
 const { parseNrkEpg, parseSvtTabla, parseTime, parseDuration, dedupe, placeholders, kindsFor, PLACEHOLDER_DESC } = await import('../src/livetv/epg.js');
 const { PRESETS, PRESET_GROUPS, NOT_AVAILABLE } = await import('../src/livetv/presets.js');
-const { nrkManifestUrl, svtManifestUrl, resolveStream, StreamUnavailable } = await import('../src/livetv/resolve.js');
+const { nrkManifestUrl, svtManifestUrl, resolveStream, StreamUnavailable, forgetResolved } = await import('../src/livetv/resolve.js');
 
 describe('M3U', () => {
   test('reads attributes, names with commas, user agent and group lines', () => {
@@ -610,4 +610,36 @@ test('singleVariantPlaylist: one H.264 variant up to 6 Mbit/s and one (Nordic) a
   // Muxed audio (no AUDIO group): just the variant
   const muxed = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720\nhd.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360\nsd.m3u8\n';
   assert.deepEqual(singleVariantPlaylist(muxed).split('\n').filter((l) => l && !l.startsWith('#')), ['hd.m3u8']);
+});
+
+test('Free-TV: names without the list marks, YouTube pages left out, one source per country', async () => {
+  const { cleanChannel, freeTvSource, freeTvCountry, FREE_TV_COUNTRIES } = await import('../src/livetv/freetv.js');
+  assert.equal(cleanChannel({ name: 'NRK1 Ⓖ', url: 'https://nrk.eksempel.no/nrk1.m3u8' })!.name, 'NRK1');
+  assert.equal(cleanChannel({ name: 'BBC Scotland Ⓢ Ⓖ', url: 'https://bbc.eksempel.no/s.m3u8' })!.name, 'BBC Scotland');
+  assert.equal(cleanChannel({ name: 'Kanal 10 Ⓨ', url: 'https://www.youtube.com/watch?v=abc' }), null);
+  assert.equal(cleanChannel({ name: 'Y', url: 'https://youtu.be/abc' }), null);
+  const no = freeTvSource(freeTvCountry('no')!);
+  assert.equal(no.name, 'Free-TV – Norge');
+  assert.match(no.m3uUrl, /\/playlists\/playlist_norway\.m3u8$/);
+  assert.match(no.xmltvUrl!, /NO1\.xml\.gz$/);
+  assert.equal(freeTvSource(freeTvCountry('is')!).xmltvUrl, null);
+  assert.equal(new Set(FREE_TV_COUNTRIES.map((c) => c.id)).size, FREE_TV_COUNTRIES.length);
+});
+
+test('NRK: the muxed stream is used first, the API only when it does not answer', async () => {
+  const nrk1 = PRESETS.find((p) => p.id === 'nrk1')!;
+  forgetResolved();
+  const asked: string[] = [];
+  const url = await resolveStream(nrk1, async (u) => {
+    asked.push(u);
+    return { status: 200, json: null };
+  });
+  assert.equal(url, 'https://nrk-live-no.akamaized.net/nrk1/muxed.m3u8');
+  assert.deepEqual(asked, [url]);
+  forgetResolved();
+  const url2 = await resolveStream(nrk1, async (u) =>
+    u.includes('muxed') ? { status: 403, json: null } : { status: 200, json: { playable: { assets: [{ url: 'https://nrk.eksempel.no/nrk1.m3u8', format: 'HLS' }] } } },
+  );
+  assert.equal(url2, 'https://nrk.eksempel.no/nrk1.m3u8');
+  forgetResolved();
 });

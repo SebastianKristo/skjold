@@ -87,6 +87,25 @@ Eieren ba om disse. De kan ikke tilbys lovlig gratis her:
 FAST-tjenester (Pluto TV, Samsung TV Plus, Plex, Roku) er lovlige i sine egne apper, men adressene inne i appene er ikke
 publisert for andre. Skjold henter dem ikke ut.
 
+## Gratis kanaler fra hele verden (Free-TV)
+
+*Innstillinger › Server › Direkte-TV › Gratis kanaler fra hele verden*: én knapp per land (Norge, Sverige, Danmark,
+Finland, Island, Storbritannia, Irland, USA, Canada, Australia, Tyskland, Nederland, Frankrike, Spania, Italia).
+
+- Listene kommer fra [Free-TV/IPTV](https://github.com/Free-TV/IPTV), et åpent prosjekt som bare tar med kanaler som
+  sendes gratis i hjemlandet (bakkenett, satellitt eller kringkasterens egen nettstrøm). Ingen betalingskanaler.
+- Hvert land blir en egen kilde under «Egne kilder», med TV-guide fra epgshare01 der den finnes. Jellyfin henter
+  guiden selv; finnes den ikke, blir kanalene bare uten guide.
+- Kanaler som bare er en YouTube-side tas ikke med (Jellyfin kan ikke spille dem), og merkene i navnene (Ⓖ = sperret
+  utenfor landet, Ⓨ, Ⓢ) fjernes.
+- Mange kanaler er sperret utenfor landet sitt. Listene vedlikeholdes av andre og kan endre seg; bruk «Les inn» for å
+  hente siste versjon, og «Test» per kanal.
+- Andre lister (f.eks. iptv-org) kan legges inn som egen kilde. De er større, men har også uoffisielle videresendinger –
+  sjekk selv at du har lov til å se kanalene.
+
+NRK1, NRK2, NRK3 og NRK Super spilles fra NRKs egen «muxed»-strøm (bilde og lyd i samme spor) og faller tilbake til
+NRKs API hvis den ikke svarer.
+
 ## Legge til en egen lovlig kilde
 
 *Innstillinger › Server › Direkte-TV › Egne kilder › Egen kilde*:

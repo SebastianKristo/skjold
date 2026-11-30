@@ -139,6 +139,9 @@ export const livetvApi = {
     addPresets: (presetIds: string[]) => request<LiveAdminOverview>('/api/admin/livetv/presets', { method: 'POST', body: { presetIds } }),
     settings: (patch: { internalUrl?: string; svtApiKey?: string }) => request<LiveAdminOverview>('/api/admin/livetv/settings', { method: 'PATCH', body: patch }),
     addSource: (b: { name: string; m3uUrl: string; xmltvUrl?: string; userAgent?: string }) => request<LiveAdminOverview>('/api/admin/livetv/sources', { method: 'POST', body: b }),
+    /** Gratis kanaler fra Free-TV-listen, ett land om gangen */
+    freeTv: () => request<{ id: string; name: string; guide: boolean; added: boolean }[]>('/api/admin/livetv/freetv'),
+    addFreeTv: (country: string) => request<LiveAdminOverview>('/api/admin/livetv/freetv', { method: 'POST', body: { country } }),
     patchSource: (id: string, b: { name?: string; xmltvUrl?: string | null; userAgent?: string | null; enabled?: boolean }) =>
       request<LiveAdminOverview>(`/api/admin/livetv/sources/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
     reloadSource: (id: string) => request<LiveAdminOverview>(`/api/admin/livetv/sources/${encodeURIComponent(id)}/reload`, { method: 'POST' }),
