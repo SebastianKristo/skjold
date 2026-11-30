@@ -8,6 +8,7 @@ import { GodkjennKort } from './Godkjenn';
 import { KontorKort } from './KontorInnstillinger';
 import { ConnectDiskDialog, useDisks } from './Disk';
 import { navigate } from '../router';
+import { SmbAdminKort, SmbKort } from './SmbImport';
 
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : 'Noe gikk galt', { error: true });
 
@@ -18,6 +19,7 @@ export function Settings({ me, onChange }: { me: Me; onChange: () => void }) {
       <Profile me={me} onChange={onChange} />
       <Godkjenn me={me} />
       <DisksCard />
+      <SmbSettings />
       <AppPasswords me={me} />
       <Theme onChange={onChange} />
     </main>
@@ -33,6 +35,7 @@ export function Admin({ me }: { me: Me }) {
       <CloudCard />
       <KontorKort />
       <AppsCard />
+      <SmbAdminKort />
       <Users me={me} />
       <Card icon="refresh" title="Filene på disken">
         <p class="dempet">Endringer gjort rett i fil-mappa (f.eks. over SMB) oppdages av seg selv. Skann nå hvis du har flyttet mye.</p>
@@ -60,6 +63,11 @@ function DisksCard() {
       {open && <ConnectDiskDialog onClose={() => { setOpen(false); reload(); }} />}
     </Card>
   );
+}
+
+function SmbSettings() {
+  const { importerSmb } = useDrive();
+  return <SmbKort onImport={(d) => importerSmb(d)} />;
 }
 
 function Godkjenn({ me }: { me: Me }) {

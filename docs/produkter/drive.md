@@ -28,6 +28,7 @@ ta backup av dem som en vanlig mappe, og gjenopprette dem uten Drive.
 | **Synk** | Skrivebordsprogrammet for Mac og Windows og «tilgjengelig offline» i appene bruker endringsloggen (`/api/changes`) |
 | **WebDAV** | Finder (Gå → Koble til tjener), Windows Utforsker (Tilordne nettverksstasjon) og Filer-appen på iPhone og iPad, med app-passord |
 | **Endringer utenfra** | Legger du filer rett i mappa (f.eks. over SMB), finner Drive dem selv |
+| **Import fra nettverksdeling** | «Ny → Importer fra nettverksdeling (SMB)»: hent mapper og filer fra en Windows-deling, Unraid, TrueNAS eller en NAS. Velg mapper og filer, og hvor de skal. Mappene og datoene beholdes, like filer hoppes over, og delingen kan lagres så du senere bare henter det som er nytt |
 | **Dokument, Regneark og Presentasjon** | Med [Skjold Kontor](skjold-kontor.md): åpne og lag .docx, .xlsx og .pptx i nettleseren og appen, skriv sammen med andre, del med lenke (se, kommentere, redigere) |
 | **Ekstern disk** | Har du en egen maskin med en disk, f.eks. TrueNAS? Installer [Skjold Drive Lager](../../drive/lager/README.md) der, så vises disken i Drive-en din. Filene blir hjemme hos deg og teller ikke i kvoten. Ingen porter å åpne. Kan tas med i eierens Skjold Backup med én bryter |
 | **Logg inn med Skjold** | Én konto for alle Skjold-tjenestene. Brukerne følger medlemmene i Skjold Cloud |

@@ -441,3 +441,61 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .sidestolpe::-webkit-scrollbar
   .disk-sok { margin-left: 0; width: 100%; }
   .disk-sok input { width: 100%; }
 }
+
+/* ---------- import fra nettverksdeling (SMB) ---------- */
+.smb-intro { margin: 0 0 14px; }
+.smb-lagrede { margin-bottom: 16px; }
+.smb-lagrede .mappevelger li { display: flex; gap: 8px; align-items: center; }
+.smb-lagrede .mappevelger li > button:first-child { flex: 1; min-width: 0; }
+.smb-lagrede .mappevelger li > .knapp { width: auto; flex-shrink: 0; background: transparent; padding: 6px 12px; border: 1px solid var(--linje); }
+.smb-lagrede .mappevelger small { flex-shrink: 0; }
+.smb-lagrede .mappevelger li.pa > button:first-child { box-shadow: inset 0 0 0 1px var(--aksent); }
+.smb-lagrede .mappevelger span { display: flex; flex-direction: column; min-width: 0; }
+.smb-adr { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smb-felt { display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 1px solid var(--linje); border-radius: 11px; background: var(--kort2); color: var(--dempet); }
+.smb-felt:focus-within { border-color: var(--aksent); }
+.smb-felt.feil { border-color: var(--rod); }
+.smb-felt input { flex: 1; width: 0; min-width: 0; border: 0; background: transparent; padding: 10px 0; outline: none; color: var(--tekst); font: inherit; }
+.felt > small code, .smb-melding code { font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
+.smb-to { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.smb-melding { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; font-size: 14px; }
+.smb-melding .ikon { flex-shrink: 0; margin-top: 2px; }
+.smb-melding.ok { color: #5fb3a1; }
+.smb-smuler { flex-wrap: wrap; gap: 2px; margin-bottom: 8px; }
+.smb-smuler span { display: inline-flex; align-items: center; gap: 2px; color: var(--dempet); }
+.smb-alle { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 8px 10px; color: var(--dempet); cursor: pointer; }
+.smb-skjema { display: block; }
+.smb-skjema .felt { min-width: 0; }
+.smb-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 46vh; overflow: auto; }
+.smb-liste > li.dempet { padding: 8px 10px; }
+.smb-rad { display: flex; align-items: center; gap: 10px; padding: 0 0 0 10px; border: 1px solid transparent; background: var(--kort2); border-radius: 10px; }
+.smb-rad.pa { border-color: var(--valgt-kant); background: var(--valgt); }
+.smb-rad .avkrysning:disabled { opacity: 0.6; cursor: default; }
+.smb-liste .smb-navn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: transparent; border: 0; padding: 9px 10px 9px 0; cursor: pointer; text-align: left; color: var(--tekst); font: inherit; }
+.smb-navn span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smb-oppsummering { margin-right: auto; align-self: center; }
+.modal footer .smb-oppsummering { order: 0; }
+.smb-valg { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 18px; }
+.smb-alternativ { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--linje); border-radius: 12px; cursor: pointer; }
+.smb-alternativ.pa { border-color: var(--aksent); background: var(--aksent-bg); }
+.smb-alternativ input[type='radio'] { margin-top: 3px; accent-color: var(--aksent); }
+.smb-alternativ > span { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.smb-mappenavn { padding: 8px 10px; border-radius: 9px; border: 1px solid var(--linje); background: var(--kort2); color: var(--tekst); font: inherit; }
+.smb-mappenavn:disabled { opacity: 0.5; }
+.smb-bryter { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; cursor: pointer; font-size: 14px; line-height: 1.45; }
+.smb-bryter input { margin-top: 3px; accent-color: var(--aksent); }
+.smb-panel { bottom: 24px; }
+.smb-panel header .ikon { color: var(--aksent-tekst); margin-right: 4px; }
+.smb-panel-innhold { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 14px; }
+.smb-panel-innhold p { margin: 0; }
+.smb-panel-innhold > .knapp { align-self: flex-start; }
+.smb-gjeldende { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.smb-feil { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.smb-feil li { display: flex; flex-direction: column; font-size: 12.5px; }
+.smb-feil li.feil small { color: var(--rod); }
+.smb-feil .navn { font-family: 'IBM Plex Mono', monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opplasting.smb-panel + .opplasting { bottom: 96px; }
+@media (max-width: 600px) {
+  .smb-to { grid-template-columns: 1fr; }
+  .smb-oppsummering, .smb-navn .skjul-mobil, .smb-lagrede .mappevelger small { display: none; }
+}

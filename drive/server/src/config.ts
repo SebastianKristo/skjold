@@ -64,6 +64,20 @@ export interface AppConfig {
   lagerPollMs: number;
   /** Største bit Drive leser fra Lager i én forespørsel (byte, LAGER_BIT). Under grensen til Cloudflare (100 MB). */
   lagerBit: number;
+  /** Import fra nettverksdeling (SMB). Se smb/klient.ts. */
+  smb: {
+    /** Hvem kan bruke den (SMB_IMPORT): 'alle' innloggede (standard), 'admin' eller 'av'. Administrasjon kan endre det. */
+    tilgang: 'alle' | 'admin' | 'av';
+    /** Programmet (SMBCLIENT, standard smbclient). */
+    program: string;
+    /** Tidsavbrudd i sekunder (SMB_TIDSAVBRUDD, standard 60). */
+    tidsavbrudd: number;
+    /** Grenser per jobb: antall filer (SMB_MAKS_FILER) og total størrelse i GB (SMB_MAKS_GB). */
+    maksFiler: number;
+    maksByte: number;
+    /** Egen nøkkel for lagrede passord (SMB_NOKKEL). Uten den brukes serverens hemmelighet i databasen. */
+    nøkkel?: string;
+  };
 }
 
 const trimSlash = (s: string) => s.replace(/\/+$/, '');
@@ -116,5 +130,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     disker: env.EKSTERNE_DISKER !== 'false',
     lagerPollMs: Math.min(90_000, Math.max(100, Number(env.LAGER_POLL_MS ?? 25_000))),
     lagerBit: Math.min(64 * 1024 * 1024, Math.max(1024, Number(env.LAGER_BIT ?? 16 * 1024 * 1024))),
+    smb: {
+      tilgang: env.SMB_IMPORT === 'admin' || env.SMB_IMPORT === 'av' ? env.SMB_IMPORT : 'alle',
+      program: env.SMBCLIENT?.trim() || 'smbclient',
+      tidsavbrudd: Math.min(600, Math.max(5, Number(env.SMB_TIDSAVBRUDD ?? 60) || 60)),
+      maksFiler: Math.max(1, Number(env.SMB_MAKS_FILER ?? 100_000) || 100_000),
+      maksByte: Math.max(1, Number(env.SMB_MAKS_GB ?? 1000) || 1000) * 1e9,
+      nøkkel: env.SMB_NOKKEL?.trim() || undefined,
+    },
   };
 }

@@ -116,7 +116,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--aksent); }
 .meny hr:first-child, .meny hr:last-child, .meny hr + hr { display: none; }
 .slor { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; padding: 16px; animation: inn 0.12s ease-out; }
 @keyframes inn { from { opacity: 0; } }
-.modal { width: 100%; max-width: 460px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--kort); border: 1px solid var(--linje); border-radius: 20px; box-shadow: var(--skygge); }
+.modal { width: 100%; min-width: 0; max-width: 460px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--kort); border: 1px solid var(--linje); border-radius: 20px; box-shadow: var(--skygge); }
 .modal.bred { max-width: 620px; }
 .modal header { display: flex; align-items: center; gap: 12px; padding: 18px 18px 6px 22px; }
 .modal header h2 { flex: 1; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
