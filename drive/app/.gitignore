@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.expo/
+web-build/
+# Lages av «expo prebuild» i byggejobben
+ios/
+android/
+*.log

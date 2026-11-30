@@ -1,0 +1,266 @@
+import * as N from './normalize';
+import { cleanPath } from './paths';
+import type { ChangesPage, Entry, EntryInfo, Me, Share, SortKey, SortOrder, SystemInfo, Usage, Version } from './types';
+
+// Klienten mot Skjold Drive-serveren (kontrakten v1). Ren TypeScript uten React Native, så den kan testes
+// mot den falske serveren (tests/client.test.ts). src/api.ts legger på lagring av innloggingen.
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public body?: unknown) {
+    super(message);
+  }
+}
+
+export type Query = Record<string, string | number | boolean | undefined | null>;
+
+/** «drive.eksempel.no» → «https://drive.eksempel.no». Lokale adresser får http. Fjerner «/» på slutten. */
+export function normalizeUrl(u: string): string {
+  let s = u.trim().replace(/\/+$/, '');
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) {
+    const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local\b|:\d+$/.test(s);
+    s = `${local ? 'http' : 'https'}://${s}`;
+  }
+  return s;
+}
+
+export function errorMessage(status: number, body: unknown): string {
+  const m = body && typeof body === 'object' ? ((body as { message?: string }).message ?? (body as { error?: string }).error) : null;
+  if (m) return String(m);
+  if (status === 0) return 'Får ikke kontakt med serveren. Sjekk adressen og nettet.';
+  if (status === 401) return 'Feil brukernavn eller passord.';
+  if (status === 403) return 'Du har ikke tilgang til dette.';
+  if (status === 404) return 'Fant ikke filen eller mappen.';
+  if (status === 409) return 'Det finnes allerede noe med det navnet.';
+  if (status === 412) return 'Filen er endret et annet sted i mellomtiden.';
+  if (status === 413) return 'Filen er for stor for serveren.';
+  if (status === 507) return 'Lagringsplassen er full.';
+  if (status >= 502 && status <= 504) return 'Får ikke kontakt med serveren akkurat nå. Prøv igjen om litt.';
+  return `Serveren svarte ${status}.`;
+}
+
+export function withQuery(url: string, query?: Query): string {
+  if (!query) return url;
+  const qs = Object.entries(query)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+    .join('&');
+  return qs ? url + (url.includes('?') ? '&' : '?') + qs : url;
+}
+
+export interface ClientOptions {
+  base?: string;
+  token?: string;
+  fetch?: typeof fetch;
+  /** Web fra samme server: send informasjonskapselen. */
+  credentials?: RequestCredentials;
+  /** Kalles når serveren svarer 401 på et vanlig kall (økten er utløpt). */
+  onUnauthorized?: () => void;
+  deviceName?: string;
+}
+
+/** Spør etter `path` eller `id`, slik kontrakten sier. */
+export type Ref = string | { id: string };
+const refQuery = (r: Ref): Query => (typeof r === 'string' ? { path: cleanPath(r) } : { id: r.id });
+
+export class DriveClient {
+  base: string;
+  token: string;
+  private f: typeof fetch;
+  credentials?: RequestCredentials;
+  onUnauthorized?: () => void;
+  deviceName?: string;
+
+  constructor(o: ClientOptions = {}) {
+    this.base = o.base ? normalizeUrl(o.base) : '';
+    this.token = o.token ?? '';
+    this.f = o.fetch ?? ((...a) => fetch(...a));
+    this.credentials = o.credentials;
+    this.onUnauthorized = o.onUnauthorized;
+    this.deviceName = o.deviceName;
+  }
+
+  url(path: string, query?: Query): string {
+    return withQuery(this.base + path, query);
+  }
+
+  get authHeaders(): Record<string, string> {
+    return this.token ? { Authorization: `Bearer ${this.token}` } : {};
+  }
+
+  async raw(path: string, init: { method?: string; query?: Query; body?: unknown; headers?: Record<string, string>; base?: string; json?: boolean } = {}): Promise<Response> {
+    const base = init.base ?? this.base;
+    if (!base) throw new ApiError(0, 'Ingen server valgt.');
+    const full = withQuery((init.base ? normalizeUrl(init.base) : this.base) + path, init.query);
+    const headers: Record<string, string> = { Accept: 'application/json', ...(!init.base || normalizeUrl(init.base) === this.base ? this.authHeaders : {}), ...init.headers };
+    let body: BodyInit | undefined;
+    if (init.body !== undefined) {
+      if (init.json === false) body = init.body as BodyInit;
+      else { body = JSON.stringify(init.body); headers['Content-Type'] = 'application/json'; }
+    }
+    let res: Response;
+    try {
+      res = await this.f(full, { method: init.method ?? 'GET', headers, body, credentials: this.credentials });
+    } catch {
+      throw new ApiError(0, errorMessage(0, null));
+    }
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      let b: unknown = text;
+      try { b = text ? JSON.parse(text) : null; } catch { /* tekst */ }
+      if (res.status === 401 && !init.base && !path.startsWith('/api/auth/')) this.onUnauthorized?.();
+      throw new ApiError(res.status, errorMessage(res.status, b), b);
+    }
+    return res;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  async req<T = any>(path: string, init: { method?: string; query?: Query; body?: unknown; base?: string } = {}): Promise<T> {
+    const res = await this.raw(path, init);
+    const text = await res.text();
+    try { return (text ? JSON.parse(text) : null) as T; } catch { return text as unknown as T; }
+  }
+
+  // ---------- Server og innlogging ----------
+
+  async systemInfo(base?: string): Promise<SystemInfo> {
+    return N.systemInfo(await this.req('/api/system/info', { base }));
+  }
+
+  async setupStatus(base?: string): Promise<{ needsAdmin: boolean }> {
+    const r = await this.req<{ needsAdmin?: boolean; needs_admin?: boolean }>('/api/setup', { base });
+    return { needsAdmin: Boolean(r?.needsAdmin ?? r?.needs_admin) };
+  }
+
+  async setup(base: string, input: { username: string; email: string; password: string }): Promise<{ token: string; user: Me } | null> {
+    const r = await this.req<{ token?: string; user?: unknown }>('/api/setup', { base, method: 'POST', body: input });
+    return r?.token ? { token: r.token, user: N.me(r.user) } : null;
+  }
+
+  /** `login` er brukernavn eller e-post. */
+  async login(base: string, login: string, password: string): Promise<{ token: string; user: Me }> {
+    const l = login.trim();
+    const body = { ...(l.includes('@') ? { email: l } : { username: l }), password, device_name: this.deviceName };
+    const r = await this.req<{ token?: string; user?: unknown }>('/api/auth/login', { base, method: 'POST', body });
+    if (!r?.token) throw new ApiError(500, 'Serveren sendte ikke noe token.');
+    return { token: r.token, user: N.me(r.user) };
+  }
+
+  async logout() {
+    await this.req('/api/auth/logout', { method: 'POST', body: {} });
+  }
+
+  /**
+   * Det appen trenger for sin egen PKCE-innlogging hos Skjold (samme som Skjold Bilder):
+   * {enabled, client_id, authorization_endpoint, scope}.
+   */
+  async skjoldConfig(base: string): Promise<{ enabled: boolean; clientId?: string; authorizationEndpoint?: string | null; scope?: string }> {
+    const r = await this.req<{ enabled?: boolean; client_id?: string; authorization_endpoint?: string | null; scope?: string }>('/api/auth/skjold/config', { base });
+    return { enabled: Boolean(r?.enabled), clientId: r?.client_id, authorizationEndpoint: r?.authorization_endpoint, scope: r?.scope };
+  }
+
+  async skjoldApp(base: string, code: string, codeVerifier: string, redirectUri: string): Promise<{ token: string; user: Me }> {
+    const r = await this.req<{ token?: string; user?: unknown }>('/api/auth/skjold/app', { base, method: 'POST', body: { code, code_verifier: codeVerifier, redirect_uri: redirectUri } });
+    if (!r?.token) throw new ApiError(500, 'Serveren sendte ikke noe token.');
+    return { token: r.token, user: N.me(r.user) };
+  }
+
+  async me(): Promise<Me> { return N.me(await this.req('/api/me')); }
+
+  // ---------- Filer ----------
+
+  /** Innholdet i en mappe. Delte mapper fra andre åpnes med id. */
+  async list(ref: Ref, sort: SortKey = 'name', order: SortOrder = 'asc'): Promise<{ folder: Entry; entries: Entry[] }> {
+    const r = await this.req('/api/files', { query: { ...refQuery(ref), sort, order } });
+    return { folder: N.entry(r?.folder ?? { path: typeof ref === 'string' ? ref : '/', type: 'folder' }), entries: N.entries(r) };
+  }
+
+  async info(ref: Ref): Promise<EntryInfo> { return N.info(await this.req('/api/files/info', { query: refQuery(ref) })); }
+
+  downloadUrl(ref: Ref, inline = false): string {
+    return this.url('/api/files/download', { ...refQuery(ref), inline: inline ? 1 : undefined });
+  }
+
+  zipUrl(path: string): string { return this.url('/api/files/zip', { path: cleanPath(path) }); }
+
+  thumbUrl(ref: Ref, size: 256 | 1024 = 256): string { return this.url('/api/thumb', { ...refQuery(ref), size }); }
+
+  async text(ref: Ref, max = 512 * 1024): Promise<{ text: string; truncated: boolean }> {
+    const res = await this.raw('/api/files/download', { query: { ...refQuery(ref), inline: 1 }, headers: { Range: `bytes=0-${max - 1}`, Accept: '*/*' } });
+    const t = await res.text();
+    const total = Number(res.headers.get('content-range')?.split('/')[1] ?? NaN);
+    return { text: t, truncated: res.status === 206 && Number.isFinite(total) && total > max };
+  }
+
+  /** Liten fil i ett kall (rå body). `ifMatch` gir 412 ved konflikt. */
+  async upload(path: string, body: BodyInit, opts: { mtime?: number; ifMatch?: string; conflict?: 'rename'; mime?: string } = {}): Promise<Entry> {
+    const res = await this.raw('/api/files/upload', {
+      method: 'PUT',
+      query: { path: cleanPath(path), mtime: opts.mtime, conflict: opts.conflict },
+      body,
+      json: false,
+      headers: { 'Content-Type': opts.mime || 'application/octet-stream', ...(opts.ifMatch ? { 'If-Match': opts.ifMatch } : {}) },
+    });
+    return N.entry(await res.json());
+  }
+
+  uploadUrl(path: string, opts: { mtime?: number; conflict?: 'rename' } = {}): string {
+    return this.url('/api/files/upload', { path: cleanPath(path), mtime: opts.mtime, conflict: opts.conflict });
+  }
+
+  // Store filer i biter.
+  async startUpload(path: string, size: number, mtime?: number): Promise<{ id: string; chunk_size: number }> {
+    const r = await this.req('/api/uploads', { method: 'POST', body: { path: cleanPath(path), size, mtime } });
+    return { id: String(r.id), chunk_size: Number(r.chunk_size) || 0 };
+  }
+  chunkUrl(id: string, offset: number): string { return this.url(`/api/uploads/${encodeURIComponent(id)}`, { offset }); }
+  async putChunk(id: string, offset: number, body: BodyInit): Promise<void> {
+    await this.raw(`/api/uploads/${encodeURIComponent(id)}`, { method: 'PUT', query: { offset }, body, json: false, headers: { 'Content-Type': 'application/octet-stream' } });
+  }
+  async uploadOffset(id: string): Promise<number> { return Number((await this.req(`/api/uploads/${encodeURIComponent(id)}`))?.offset ?? 0); }
+  async finishUpload(id: string, sha256?: string): Promise<Entry> {
+    return N.entry(await this.req(`/api/uploads/${encodeURIComponent(id)}/finish`, { method: 'POST', body: sha256 ? { sha256 } : {} }));
+  }
+
+  async mkdir(path: string): Promise<Entry> { return N.entry(await this.req('/api/files/folder', { method: 'POST', body: { path: cleanPath(path) } })); }
+  async move(from: string, to: string): Promise<Entry> { return N.entry(await this.req('/api/files/move', { method: 'POST', body: { from: cleanPath(from), to: cleanPath(to) } })); }
+  async copy(from: string, to: string): Promise<Entry> { return N.entry(await this.req('/api/files/copy', { method: 'POST', body: { from: cleanPath(from), to: cleanPath(to) } })); }
+  async remove(ref: Ref): Promise<void> { await this.req('/api/files', { method: 'DELETE', query: refQuery(ref) }); }
+  async star(path: string, starred: boolean): Promise<void> { await this.req('/api/files/star', { method: 'POST', body: { path: cleanPath(path), starred } }); }
+
+  async search(q: string, type?: string): Promise<Entry[]> { return N.entries(await this.req('/api/search', { query: { q, type } })); }
+  async recent(): Promise<Entry[]> { return N.entries(await this.req('/api/recent')); }
+  async starred(): Promise<Entry[]> { return N.entries(await this.req('/api/starred')); }
+  async sharedWithMe(): Promise<Entry[]> { return N.entries(await this.req('/api/shared-with-me')); }
+
+  async versions(path: string): Promise<Version[]> {
+    const r = await this.req('/api/files/versions', { query: { path: cleanPath(path) } });
+    return (Array.isArray(r?.versions) ? r.versions : []).map(N.version);
+  }
+  async restoreVersion(id: string): Promise<void> { await this.req(`/api/files/versions/${encodeURIComponent(id)}/restore`, { method: 'POST', body: {} }); }
+
+  async trash(): Promise<Entry[]> { return N.entries(await this.req('/api/trash')); }
+  async restoreTrash(ids: string[]): Promise<void> { await this.req('/api/trash/restore', { method: 'POST', body: { ids } }); }
+  /** Uten ids: tøm hele papirkurven. */
+  async emptyTrash(ids?: string[]): Promise<void> { await this.req('/api/trash', { method: 'DELETE', body: ids ? { ids } : {} }); }
+
+  async usage(): Promise<Usage> { return N.usage(await this.req('/api/usage')); }
+
+  async changes(cursor: number, limit = 1000): Promise<ChangesPage> { return N.changesPage(await this.req('/api/changes', { query: { cursor, limit } })); }
+
+  // ---------- Deling ----------
+
+  async createLink(path: string, opts: { expires_at?: number | string; password?: string; allow_upload?: boolean; role?: 'viewer' | 'editor' } = {}): Promise<Share> {
+    return N.share(await this.req('/api/shares', { method: 'POST', body: { path: cleanPath(path), kind: 'link', ...opts } }));
+  }
+  async shareWithUser(path: string, who: { user_id?: string; email?: string }, role: 'viewer' | 'editor'): Promise<Share> {
+    return N.share(await this.req('/api/shares', { method: 'POST', body: { path: cleanPath(path), kind: 'user', ...who, role } }));
+  }
+  async shares(path: string): Promise<Share[]> {
+    const r = await this.req('/api/shares', { query: { path: cleanPath(path) } });
+    const list = Array.isArray(r) ? r : (r?.shares ?? []);
+    return (list as unknown[]).map(N.share);
+  }
+  async deleteShare(id: string): Promise<void> { await this.req(`/api/shares/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+  shareUrl(s: Share): string { return s.url || (s.token ? `${this.base}/s/${s.token}` : this.base); }
+}
