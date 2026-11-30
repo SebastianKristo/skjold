@@ -88,11 +88,12 @@ services:
 På Proxmox-verten, med containeren som har backupdisken montert:
 
 ```bash
-CTID=103 bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/glass-dash/backup-gui/extras/backup-gui/install.sh)"
+CTID=103 SKJOLD_CLOUD_KEY=skk_… bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/backup/install.sh)"
 ```
 
-Under overgangen til samle-repoet oppdaterer LXC-en seg fortsatt fra `glass-dash` (knappen **Oppdater nå** i
-Innstillinger). Se [`backup/README.md`](../../backup/README.md).
+`SKJOLD_CLOUD_KEY` er valgfri: med den kobler Skjold Backup seg til Skjold Cloud av seg selv og får en egen
+Skjold-adresse. LXC-en oppdaterer seg fra skjold-repoet (knappen **Oppdater nå** i Innstillinger). En LXC som ble
+installert fra `glass-dash`, flyttes hit ved å kjøre kommandoen over én gang til. Se [`backup/README.md`](../../backup/README.md).
 
 ## Skjold Cloud og innlogging
 

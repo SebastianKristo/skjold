@@ -53,7 +53,7 @@ function log(node, msg, kind = 'info') {
 }
 function tailFile(f, n) { try { const st = fs.statSync(f), len = Math.min(st.size, 1.5e6), fd = fs.openSync(f, 'r'), b = Buffer.alloc(len); fs.readSync(fd, b, 0, len, st.size - len); fs.closeSync(fd); return b.toString('utf8').split('\n').filter(Boolean).slice(-n) } catch (e) { return [] } }
 // ── Oppdatering fra GUI ──
-const REPO = 'SebastianKristo/glass-dash', UPD_BRANCH = process.env.HYTTE_BRANCH || 'backup-gui', UPD_LOG = '/var/log/hytte-update.log', UPD_BIN = '/usr/local/bin/update-backup-gui';
+const REPO = 'SebastianKristo/skjold', UPD_PATH = 'backup', UPD_BRANCH = process.env.HYTTE_BRANCH || 'main', UPD_LOG = '/var/log/hytte-update.log', UPD_BIN = '/usr/local/bin/update-backup-gui';
 const BUILD = (() => { try { return fs.readFileSync(path.join(__dirname, 'VERSION'), 'utf8').trim() } catch (e) { return '' } })();
 let updCache = null, updRunning = 0;
 async function gh(u) { const r = await fetch('https://api.github.com/repos/' + REPO + u, { headers: { 'User-Agent': 'hytte', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('GitHub svarte ' + r.status); return r.json() }
@@ -62,11 +62,13 @@ async function updateInfo(force) {
   const out = { at: Date.now(), current: BUILD, version: VERSION, branch: UPD_BRANCH, latest: null, behind: null, commits: [], canUpdate: !IN_DOCKER && fs.existsSync(UPD_BIN), docker: IN_DOCKER, error: null };
   if (IN_DOCKER) return (updCache = out);   // imaget oppdateres av Docker/Unraid, ikke herfra
   try {
-    const head = await gh('/commits/' + UPD_BRANCH); out.latest = head.sha; out.latestDate = head.commit.committer.date;
-    if (BUILD && /^[0-9a-f]{7,40}$/.test(BUILD)) {
-      if (head.sha.startsWith(BUILD)) out.behind = 0;
-      else { const c = await gh('/compare/' + BUILD + '...' + head.sha); out.behind = c.ahead_by; out.commits = c.commits.filter(x => (x.files || []).length === 0 || true).slice(-30).reverse().map(x => ({ sha: x.sha.slice(0, 7), msg: x.commit.message.split('\n')[0], date: x.commit.committer.date })) }
-    } else { out.commits = [{ sha: head.sha.slice(0, 7), msg: head.commit.message.split('\n')[0], date: out.latestDate }] }
+    // Bare commits som endret backup/ i skjold-repoet teller (repoet har mye annet også).
+    const list = await gh('/commits?sha=' + UPD_BRANCH + '&path=' + UPD_PATH + '&per_page=30');
+    const head = list[0]; out.latest = head.sha; out.latestDate = head.commit.committer.date;
+    const mine = BUILD && /^[0-9a-f]{7,40}$/.test(BUILD) ? list.findIndex(x => x.sha.startsWith(BUILD)) : -1;
+    const nye = mine >= 0 ? list.slice(0, mine) : list.slice(0, BUILD ? 30 : 1);
+    out.behind = mine >= 0 ? mine : (BUILD ? nye.length : null);
+    out.commits = nye.map(x => ({ sha: x.sha.slice(0, 7), msg: x.commit.message.split('\n')[0], date: x.commit.committer.date }));
   } catch (e) { out.error = e.message }
   return (updCache = out);
 }
