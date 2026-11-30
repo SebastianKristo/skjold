@@ -161,6 +161,12 @@ export function authRoutes(f: FastifyInstance, app: App) {
       u = db.get<UserRow>('SELECT * FROM users WHERE lower(email) = lower(?) AND skjold_sub IS NULL', id.email);
       if (u) db.run('UPDATE users SET skjold_sub = ? WHERE id = ?', id.sub, u.id);
     }
+    // Ny eller sperret Skjold-bruker: spør Skjold Cloud med en gang (ellers må personen vente på timesynken etter at
+    // eieren har delt serveren). Synken lager brukeren, eller åpner den igjen, hvis personen er medlem.
+    if (!u || (u.disabled && u.skjold_sub === id.sub)) {
+      await app.cloud.syncMembers().catch(() => undefined);
+      u = db.get<UserRow>('SELECT * FROM users WHERE skjold_sub = ?', id.sub) ?? u;
+    }
     if (!u) {
       const n = count();
       if (!ctx.config.oidc.autoRegister && n > 0) {
