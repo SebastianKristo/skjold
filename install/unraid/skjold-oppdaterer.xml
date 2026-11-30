@@ -8,11 +8,12 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/SebastianKristo/skjold/issues</Support>
   <Project>https://github.com/SebastianKristo/skjold/blob/main/install/oppdaterer/README.md</Project>
-  <Overview>Skjold Oppdaterer: lar Skjold Musikk (og etter hvert de andre Skjold-tjenestene) oppdatere seg selv fra web-appen med «Oppdater nå». Bare denne containeren har Docker-socketen. Den oppdaterer bare containere med image fra ghcr.io/sebastiankristo/skjold/, og hver container får bare oppdatere seg selv. Ingen port på Unraid: de andre containerne når den på http://skjold-oppdaterer:8099 på nettverket skjold.</Overview>
+  <Overview>Skjold Oppdaterer: lar Skjold Musikk (og etter hvert de andre Skjold-tjenestene) oppdatere seg selv fra web-appen med «Oppdater nå». Den har ikke den rå Docker-socketen, men en proxy (skjold-docker-proxy, installer den først) som bare slipper gjennom kallene den trenger. Den oppdaterer bare containere med image fra ghcr.io/sebastiankristo/skjold/, og hver container får bare oppdatere seg selv. Ingen port på Unraid: de andre containerne når den på http://skjold-oppdaterer:8099 på nettverket skjold.</Overview>
   <Category>Tools: Status:Stable</Category>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-oppdaterer.png</Icon>
-  <ExtraParams>--restart unless-stopped</ExtraParams>
-  <Config Name="Docker-socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="rw" Description="Trengs for å hente nye images og bytte ut containerne. Ikke endre." Type="Path" Display="always" Required="true" Mask="false">/var/run/docker.sock</Config>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop ALL --read-only --tmpfs /tmp --pids-limit 128 --memory 256m</ExtraParams>
+  <Config Name="Docker-proxy" Target="/proxy" Default="/var/run/skjold-docker-proxy" Mode="rw" Description="Mappa med socketen fra skjold-docker-proxy (samme mappe som der). Ikke endre." Type="Path" Display="always" Required="true" Mask="false">/var/run/skjold-docker-proxy</Config>
+  <Config Name="Docker-socket i containeren" Target="DOCKER_SOCKET" Default="/proxy/docker.sock" Mode="" Description="Ikke endre. (Uten proxy: /var/run/docker.sock, og monter den rå socketen. Frarådes, se docs/SIKKERHET.md.)" Type="Variable" Display="advanced" Required="true" Mask="false">/proxy/docker.sock</Config>
   <Config Name="Nøkkel" Target="SKJOLD_OPPDATERER_NOKKEL" Default="" Mode="" Description="Valgfri. Med nøkkelen kan et verktøy oppdatere alle Skjold-containerne (ikke bare seg selv), f.eks. containere med host-nettverk. Lag den med: openssl rand -hex 32" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="Tidssone" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
 </Container>

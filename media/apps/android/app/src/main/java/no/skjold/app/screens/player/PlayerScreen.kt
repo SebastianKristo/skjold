@@ -7,6 +7,11 @@ import android.content.pm.ActivityInfo
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -88,6 +93,9 @@ import no.skjold.app.ui.components.AccentButton
 import no.skjold.app.ui.components.GlassButton
 import no.skjold.app.ui.components.Img
 import no.skjold.app.ui.components.SkjoldImage
+import no.skjold.app.ui.Motion
+import no.skjold.app.ui.pressScale
+import no.skjold.app.ui.rememberReducedMotion
 import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
 import no.skjold.core.api.userMessage
@@ -183,8 +191,15 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
             CircularProgressIndicator(color = Skj.colors.accent, modifier = Modifier.align(Alignment.Center).size(48.dp), strokeWidth = 3.dp)
         }
 
-        AnimatedVisibility(controlsVisible && panel == Panel.None, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        val reduced = rememberReducedMotion()
+        AnimatedVisibility(
+            controlsVisible && panel == Panel.None,
+            enter = fadeIn(tween(Motion.MICRO + 40, easing = Motion.EaseOut)),
+            exit = fadeOut(tween(Motion.EXIT, easing = Motion.EaseIn)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
             Controls(
+                reduced,
                 state,
                 controller,
                 onBack = { navigator.back() },
@@ -194,29 +209,47 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
             )
         }
 
+        // «Hopp over intro» og neste episode glir inn fra høyre og følger kontrollene opp og ned.
+        val overlayBottom by animateDpAsState(if (controlsVisible) 96.dp else 30.dp, Motion.spring(), label = "overlay-bottom")
+        val overlayEnter = if (reduced) fadeIn(tween(Motion.MICRO)) else slideInHorizontally(Motion.enter()) { it / 3 } + fadeIn(Motion.enter())
+        val overlayExit = if (reduced) fadeOut(tween(Motion.MICRO)) else slideOutHorizontally(Motion.exit()) { it / 3 } + fadeOut(Motion.exit())
+
         // Skip intro – visible regardless of the controls.
-        state.skipSegment?.let { seg ->
-            if (!state.showNextCard) {
-                SkipPill(
-                    text = stringResource(if (seg.type == SegmentType.RECAP) R.string.skip_recap else R.string.skip_intro),
-                    onClick = { controller.skipSegment() },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .safeDrawingPadding()
-                        .padding(end = 24.dp, bottom = if (controlsVisible) 96.dp else 32.dp),
-                )
-            }
+        val skip = state.skipSegment
+        var lastSkipType by remember { mutableStateOf(skip?.type) }
+        if (skip != null) lastSkipType = skip.type
+        AnimatedVisibility(
+            skip != null && !state.showNextCard,
+            enter = overlayEnter,
+            exit = overlayExit,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .safeDrawingPadding()
+                .padding(end = 24.dp, bottom = overlayBottom),
+        ) {
+            SkipPill(
+                text = stringResource(if (lastSkipType == SegmentType.RECAP) R.string.skip_recap else R.string.skip_intro),
+                onClick = { controller.skipSegment() },
+            )
         }
 
-        if (state.showNextCard && state.nextEpisode != null) {
+        // Kortet beholder siste innhold mens det glir ut (nextEpisode kan allerede være borte).
+        val nextShown = state.showNextCard && state.nextEpisode != null
+        var nextState by remember { mutableStateOf(state) }
+        if (nextShown) nextState = state
+        AnimatedVisibility(
+            nextShown,
+            enter = overlayEnter,
+            exit = overlayExit,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .safeDrawingPadding()
+                .padding(end = 24.dp, bottom = overlayBottom),
+        ) {
             NextEpisodeCard(
-                state,
+                nextState,
                 onPlay = { controller.playNext() },
                 onDismiss = { controller.dismissNext() },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .safeDrawingPadding()
-                    .padding(end = 24.dp, bottom = if (controlsVisible) 96.dp else 28.dp),
             )
         }
 
@@ -257,7 +290,8 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
 }
 
 @Composable
-private fun Controls(
+private fun AnimatedVisibilityScope.Controls(
+    reduced: Boolean,
     state: PlayerUiState,
     controller: PlayerController,
     onBack: () -> Unit,
@@ -279,11 +313,17 @@ private fun Controls(
             )
             .safeDrawingPadding(),
     ) {
-        // Top bar
+        // Top bar – glir litt ned når kontrollene kommer fram (bare toning når animasjoner er av).
         Row(
             Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
+                .then(
+                    if (reduced) Modifier else Modifier.animateEnterExit(
+                        enter = slideInVertically(Motion.enter()) { -it / 2 },
+                        exit = slideOutVertically(Motion.exit()) { -it / 2 },
+                    ),
+                )
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -322,6 +362,12 @@ private fun Controls(
             Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .then(
+                    if (reduced) Modifier else Modifier.animateEnterExit(
+                        enter = slideInVertically(Motion.enter()) { it / 2 },
+                        exit = slideOutVertically(Motion.exit()) { it / 2 },
+                    ),
+                )
                 .padding(horizontal = 24.dp, vertical = 12.dp),
         ) {
             val duration = state.durationSec.coerceAtLeast(1.0)
@@ -351,12 +397,14 @@ private fun Controls(
 
 @Composable
 private fun RoundControl(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
         Modifier
             .size(size)
+            .pressScale(interaction, pressedScale = 0.9f)
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.35f))
-            .clickable(onClick = onClick),
+            .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, description, tint = Color.White, modifier = Modifier.size(size * 0.6f))

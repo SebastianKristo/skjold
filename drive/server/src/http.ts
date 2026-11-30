@@ -71,6 +71,14 @@ export function contentDisposition(name: string, inline: boolean) {
   return `${inline ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
+/**
+ * Typen en opplastet fil vises med i nettleseren. HTML, SVG og XML (som kan ha XHTML med skript) vises aldri som en
+ * side fra vår adresse, bare som tekst.
+ */
+export function trygInlineType(type: string): string {
+  return /^(text\/html|application\/xhtml|image\/svg|text\/xml|application\/xml|application\/[\w.+-]+\+xml|text\/xsl)/i.test(type) ? 'text/plain; charset=utf-8' : type;
+}
+
 /** Sender en fil, med støtte for Range, ETag og If-None-Match. */
 export function sendFile(
   req: FastifyRequest,
@@ -81,9 +89,7 @@ export function sendFile(
 ) {
   if (!existsSync(path)) throw new HttpError(404, 'Filen finnes ikke');
   const size = statSync(path).size;
-  // Tekst og HTML vises aldri som en side fra vår adresse (ingen skript fra opplastede filer).
-  const safeType = /^(text\/html|application\/xhtml|image\/svg)/.test(type) && opts.inline ? 'text/plain; charset=utf-8' : type;
-  reply.header('content-type', safeType);
+  reply.header('content-type', opts.inline ? trygInlineType(type) : type);
   reply.header('accept-ranges', 'bytes');
   reply.header('x-content-type-options', 'nosniff');
   reply.header('cache-control', opts.cache ?? 'private, no-cache');

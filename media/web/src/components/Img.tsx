@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { imageUrl } from '../api/client';
 import { hueFor } from '../utils/format';
 
@@ -17,9 +17,18 @@ interface Props {
 
 /** Lazy image with a graceful gradient + title placeholder when missing or broken. */
 export function Img({ src, title, width, className = '', showTitle = true, eager, style, round }: Props) {
-  const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
   const url = imageUrl(src, width);
+  // Tracked per URL, so a new picture in the same slot fades in again instead of popping.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const failed = !!url && failedUrl === url;
+  const loaded = !!url && loadedUrl === url;
+  const imgRef = useRef<HTMLImageElement>(null);
+  // Already in the browser cache: show it at once (before the first paint) – no fade for pictures we have.
+  useLayoutEffect(() => {
+    const el = imgRef.current;
+    if (url && el?.complete && el.naturalWidth > 0) setLoadedUrl(url);
+  }, [url]);
   const hue = hueFor(title || '?');
   const placeholderStyle: CSSProperties = {
     background: `linear-gradient(145deg, hsl(${hue} 32% 26%), hsl(${(hue + 40) % 360} 38% 12%))`,
@@ -33,16 +42,18 @@ export function Img({ src, title, width, className = '', showTitle = true, eager
     );
   }
   return (
-    <div className={`img ${round ? 'img--round' : ''} ${className}`} style={placeholderStyle}>
+    <div className={`img ${round ? 'img--round' : ''} ${loaded ? '' : 'is-loading'} ${className}`} style={placeholderStyle}>
       <img
+        key={url}
+        ref={imgRef}
         src={url}
         alt={title}
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
         draggable={false}
         className={loaded ? 'is-loaded' : ''}
-        onLoad={() => setLoaded(true)}
-        onError={() => setFailed(true)}
+        onLoad={() => setLoadedUrl(url)}
+        onError={() => setFailedUrl(url)}
       />
     </div>
   );

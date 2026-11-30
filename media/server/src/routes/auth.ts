@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { get, run, json } from '../db.js';
-import { createUser, hasPassword, issueToken, publicUser, selfUser, verifyPassword, defaultPreferences, type UserRow } from '../auth.js';
+import { createUser, hasPassword, hashPassword, issueToken, publicUser, selfUser, verifyPassword, defaultPreferences, type UserRow } from '../auth.js';
+import { Innloggingssperre, sperretMelding } from '../util/sperre.js';
 import { getSettings, updateSettings } from '../settings.js';
 import { config } from '../config.js';
 import { HttpError } from '../util/misc.js';
@@ -21,7 +22,10 @@ export function setupRequired() {
   return !get('SELECT id FROM users LIMIT 1');
 }
 
-const attempts = new Map<string, { n: number; until: number }>();
+/** Felles innloggingssperre (util/sperre.ts). Eksportert for testene. */
+export const loginLock = new Innloggingssperre({ hva: 'Media', logg: (m) => console.warn(m) });
+/** Sjekkes mot når brukeren ikke finnes, så svartiden ikke røper hvilke brukernavn som finnes. */
+let dummyHash: string | null = null;
 
 export default async function authRoutes(app: FastifyInstance) {
   app.get('/api/system/info', async (req) => {
@@ -52,16 +56,16 @@ export default async function authRoutes(app: FastifyInstance) {
 
   app.post<{ Body: { username: string; password: string; deviceName?: string; deviceType?: string } }>('/api/auth/login', async (req) => {
     const { username, password, deviceName, deviceType } = req.body ?? ({} as any);
-    const key = `${req.ip}:${String(username).toLowerCase()}`;
-    const a = attempts.get(key);
-    if (a && a.until > Date.now()) throw new HttpError(429, 'For mange forsøk – vent litt');
-    const row = username ? get<UserRow>('SELECT * FROM users WHERE username = ?', String(username).trim()) : undefined;
-    if (!row || row.active === 0 || !verifyPassword(String(password ?? ''), row.password_hash)) {
-      const n = (a?.n ?? 0) + 1;
-      attempts.set(key, { n, until: n >= 5 ? Date.now() + 60_000 : 0 });
+    const login = String(username ?? '').trim();
+    const wait = loginLock.vent(req.ip, login);
+    if (wait > 0) throw new HttpError(429, sperretMelding(wait));
+    const row = login ? get<UserRow>('SELECT * FROM users WHERE username = ?', login) : undefined;
+    const ok = row ? verifyPassword(String(password ?? ''), row.password_hash) : verifyPassword(String(password ?? ''), (dummyHash ??= hashPassword(String(Math.random()))));
+    if (!row || row.active === 0 || !ok) {
+      loginLock.feilet(req.ip, login);
       throw new HttpError(401, 'Feil brukernavn eller passord');
     }
-    attempts.delete(key);
+    loginLock.lyktes(req.ip, login);
     return { token: issueToken(row.id, deviceName, deviceType), user: selfUser(row, false) };
   });
 

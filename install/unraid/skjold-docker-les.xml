@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-docker-les</Name>
+  <Repository>wollomatic/socket-proxy:1</Repository>
+  <Registry>https://hub.docker.com/r/wollomatic/socket-proxy</Registry>
+  <Network>none</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold/blob/main/docs/SIKKERHET.md</Support>
+  <Project>https://github.com/wollomatic/socket-proxy</Project>
+  <Overview>Docker-proxy for Skjold Stack: svarer bare på «list containerne» (GET /containers/json). Stack kan altså se containerne, men ikke starte, stoppe, endre eller kjøre noe. Har ikke nettverk: Stack når den bare gjennom en socket i /var/run/skjold-docker-les. Installer denne før skjold-stack. Bygger på wollomatic/socket-proxy (MIT).</Overview>
+  <Category>Tools: Security:</Category>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-stack.png</Icon>
+  <ExtraParams>--restart unless-stopped --user 0:0 --read-only --security-opt no-new-privileges=true --cap-drop ALL --pids-limit 64 --memory 64m</ExtraParams>
+  <Config Name="Docker-socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="Den ekte Docker-socketen. Bare proxyen har den. Ikke endre." Type="Path" Display="always" Required="true" Mask="false">/var/run/docker.sock</Config>
+  <Config Name="Socket til Stack" Target="/proxy" Default="/var/run/skjold-docker-les" Mode="rw" Description="Her lager proxyen socketen sin (docker.sock). Samme mappe som «Docker-proxy» i skjold-stack. Ikke endre." Type="Path" Display="always" Required="true" Mask="false">/var/run/skjold-docker-les</Config>
+  <Config Name="Socket-sti" Target="SP_PROXYSOCKETENDPOINT" Default="/proxy/docker.sock" Mode="" Description="Ikke endre." Type="Variable" Display="advanced" Required="true" Mask="false">/proxy/docker.sock</Config>
+  <Config Name="Socket-rettigheter" Target="SP_PROXYSOCKETENDPOINTFILEMODE" Default="0600" Mode="" Description="Ikke endre." Type="Variable" Display="advanced" Required="true" Mask="false">0600</Config>
+  <Config Name="Tillatt GET" Target="SP_ALLOW_GET" Default="(/v[0-9.]+)?/(_ping|containers/json)" Mode="" Description="Bare listen over containere. ^ og $ legges til automatisk." Type="Variable" Display="advanced" Required="true" Mask="false">(/v[0-9.]+)?/(_ping|containers/json)</Config>
+  <Config Name="Tillatt HEAD" Target="SP_ALLOW_HEAD" Default="(/v[0-9.]+)?/_ping" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">(/v[0-9.]+)?/_ping</Config>
+  <Config Name="Loggnivå" Target="SP_LOGLEVEL" Default="INFO" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">INFO</Config>
+</Container>

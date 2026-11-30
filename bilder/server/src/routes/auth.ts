@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
 import {
-  createSession, deleteSession, hashPassword, sha256, LoginLimiter, passwordProblem, publicUser, validEmail, verifyPassword, type UserRow,
+  createSession, deleteSession, hashPassword, sha256, Innloggingssperre, passwordProblem, safeReturn, sperretMelding, ukjentBrukerHash, publicUser, validEmail, verifyPassword, type UserRow,
 } from '../auth.js';
 import { immichOf, linkAndImport } from '../immich-links.js';
 import { HttpError, baseUrl, clearCookie, needUuid, requireAdmin, requireUser, sessionCookie } from '../http.js';
@@ -13,7 +13,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 export function authRoutes(f: FastifyInstance, app: App) {
   const { ctx } = app;
   const { sql } = ctx;
-  const limiter = new LoginLimiter();
+  const sperre = new Innloggingssperre({ hva: 'Bilder', logg: (m) => ctx.log.warn(m) });
   const secure = (req: { protocol: string; headers: Record<string, unknown> }) =>
     (ctx.config.publicUrl ?? '').startsWith('https:') || String(req.headers['x-forwarded-proto'] ?? req.protocol) === 'https';
 
@@ -44,12 +44,18 @@ export function authRoutes(f: FastifyInstance, app: App) {
   // ---------- e-post og passord ----------
   f.post('/api/auth/login', async (req, reply) => {
     const b = (req.body ?? {}) as { email?: string; password?: string; device?: string };
-    if (!limiter.allow(req.ip)) throw new HttpError(429, 'For mange forsøk. Vent litt og prøv igjen.');
-    const u = typeof b.email === 'string' ? await one<UserRow>(sql, 'SELECT * FROM users WHERE lower(email) = lower($1)', [b.email.trim()]) : undefined;
-    const ok = await verifyPassword(u?.password_hash, String(b.password ?? ''));
-    if (!u || !ok) throw new HttpError(401, 'Feil e-post eller passord');
+    const login = typeof b.email === 'string' ? b.email.trim() : '';
+    const vent = sperre.vent(req.ip, login);
+    if (vent > 0) throw new HttpError(429, sperretMelding(vent), { retry_after: Math.ceil(vent / 1000) });
+    const u = login ? await one<UserRow>(sql, 'SELECT * FROM users WHERE lower(email) = lower($1)', [login]) : undefined;
+    // Sjekk mot en hash også når brukeren ikke finnes, så svartiden ikke røper hvilke e-poster som finnes.
+    const ok = await verifyPassword(u?.password_hash ?? (await ukjentBrukerHash()), String(b.password ?? ''));
+    if (!u || !u.password_hash || !ok) {
+      sperre.feilet(req.ip, login);
+      throw new HttpError(401, 'Feil e-post eller passord');
+    }
     if (u.is_disabled) throw new HttpError(403, 'Brukeren er sperret');
-    limiter.reset(req.ip);
+    sperre.lyktes(req.ip, login);
     const token = await createSession(sql, u.id, b.device);
     reply.header('set-cookie', sessionCookie(token, secure(req)));
     return { token, user: publicUser(u, false) };
@@ -147,7 +153,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
 
   f.get('/api/auth/skjold/login', async (req, reply) => {
     const q = req.query as { return_to?: string; passkey?: string };
-    const returnTo = typeof q.return_to === 'string' && q.return_to.startsWith('/') && !q.return_to.startsWith('//') ? q.return_to : '/';
+    const returnTo = safeReturn(q.return_to);
     const url = await startLogin(ctx, `${baseUrl(req, ctx.config.publicUrl)}/api/auth/skjold/callback`, returnTo, undefined, q.passkey === '1');
     return reply.redirect(url, 302);
   });
@@ -156,7 +162,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
   f.post('/api/auth/skjold/link', async (req) => {
     const u = requireUser(req);
     const b = (req.body ?? {}) as { return_to?: string };
-    const returnTo = typeof b.return_to === 'string' && b.return_to.startsWith('/') && !b.return_to.startsWith('//') ? b.return_to : '/innstillinger';
+    const returnTo = safeReturn(b.return_to, '/innstillinger');
     try {
       return { url: await startLogin(ctx, `${baseUrl(req, ctx.config.publicUrl)}/api/auth/skjold/callback`, returnTo, u.id) };
     } catch (e) {

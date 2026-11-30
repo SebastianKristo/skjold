@@ -50,6 +50,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.LocalContentColor
@@ -167,7 +168,7 @@ fun heroTitle(item: BaseItem): String =
 @Composable
 fun TvBackdrop(url: String?, modifier: Modifier = Modifier, leftShade: Float = 0.55f) {
     Box(modifier.fillMaxSize().background(TvColors.background)) {
-        Crossfade(targetState = url, animationSpec = tween(600), label = "backdrop") { u ->
+        Crossfade(targetState = url, animationSpec = tween(Motion.ENTER + 80, easing = Motion.EaseOut), label = "backdrop") { u ->
             if (u != null) AsyncImage(model = u, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
         Box(
@@ -324,11 +325,13 @@ fun TvArtCard(
     onLongClick: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    Column(modifier.then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())) {
+    // Fokus: kortet løftes med en myk fjær og tegnes over naboene.
+    Column(modifier.zIndex(if (focused) 1f else 0f).then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())) {
         Surface(
             onClick = onClick,
             onLongClick = onLongClick,
             modifier = Modifier
+                .focusLift(focused)
                 .fillMaxWidth()
                 .aspectRatio(if (style == TvCardStyle.Poster) 2f / 3f else 16f / 9f)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
@@ -338,7 +341,7 @@ fun TvArtCard(
                     if (it.isFocused) onFocus?.invoke()
                 },
             shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
             border = cardBorder(),
             glow = cardGlow(),
             colors = ClickableSurfaceDefaults.colors(containerColor = TvColors.placeholder, focusedContainerColor = TvColors.placeholder),

@@ -217,6 +217,8 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     const b = (req.body ?? {}) as Q;
     const row = notRoot(resolveRow(store, u, b));
+    // Stjernen ligger på filen (eierens), så bare eieren kan sette den (som i PATCH /api/files).
+    if (row.owner_id !== u.id) throw new HttpError(403, 'Bare eieren kan stjernemerke');
     db.run('UPDATE files SET starred = ? WHERE id = ?', b.starred !== false, row.id);
     return entry(store.byId(row.id)!, u);
   });

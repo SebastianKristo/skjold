@@ -143,6 +143,31 @@ SKJOLD_VALG=reserve bash -c "$(curl -fsSL https://raw.githubusercontent.com/Seba
 
 Alt om hvordan det virker: [docs/reserve.md](../docs/reserve.md).
 
+## Sikkerhet (herding)
+
+Hele bildet: **[docs/SIKKERHET.md](../docs/SIKKERHET.md)**. Kort:
+
+- **Cloudflare:** [`cloudflare/herd.sh`](cloudflare/herd.sh) blokkerer skannere og kjente angrepsverktøy, legger en
+  grense på innlogging og slår på HTTPS/HSTS/TLS 1.2+ for alle `*.skjold-lab.com`. Se [cloudflare/README.md](cloudflare/README.md).
+- **Docker:** stackene og Unraid-malene har `no-new-privileges`, færre rettigheter, grenser på prosesser og minne,
+  databasene på et internt nettverk uten vei ut, og ingen tjeneste med den rå Docker-socketen (Stack og Oppdaterer
+  går gjennom en proxy som bare slipper gjennom det de trenger).
+- **Tailscale:** [`tailscale/acl.hujson`](tailscale/acl.hujson): hytta henter fra Unraid, Unraid når ikke backupene.
+- **Hytta:** `SKJOLD_VALG=brannmur` i Proxmox-menyen setter Proxmox-brannmuren foran Skjold Backup-LXC-en:
+
+  ```bash
+  SKJOLD_VALG=brannmur bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/proxmox.sh)"
+  ```
+
+  | Variabel | Standard | |
+  |---|---|---|
+  | `SKJOLD_BRANNMUR_CTID` | `103` | Skjold Backup-LXC-en |
+  | `SKJOLD_BRANNMUR_LAN` | `192.168.1.0/24` | Hjemmenettet på hytta som får åpne nettsiden (8090) og reservetjenestene |
+  | `SKJOLD_BRANNMUR_UT_LAN` | `tillat` | `blokker`: LXC-en når bare ruteren og internett, ikke andre maskiner på nettet |
+  | `SKJOLD_BRANNMUR_DATASENTER` | spørres (`0`) | `1`: slå på brannmuren for datasenteret (trengs for at reglene virker) |
+
+- **Sjekk:** [`sjekk-sikkerhet.sh`](sjekk-sikkerhet.sh) på Unraid viser hva som gjenstår (leser bare).
+
 ## Oppdatere
 
 - **Proxmox / Docker:** `cd /opt/skjold && docker compose pull && docker compose up -d` (i Musikk-containeren).

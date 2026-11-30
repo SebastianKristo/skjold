@@ -20,7 +20,7 @@ import { useToast } from '../../components/Toast';
 import { UserAvatar } from '../../components/UserAvatar';
 import { castItem, chromecastSupported, useCast } from '../../player/cast';
 import { channelLabel, creditRole, crewGroups, episodeCode, formatDate, formatRating, formatRemaining, formatRuntime, languageName, mediaBadges, subtitleLabel } from '../../utils/format';
-import { errorMessage, useAsync, useDocumentTitle } from '../../utils/hooks';
+import { errorMessage, useAsync, useDocumentTitle, usePop } from '../../utils/hooks';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { usePalette } from './artwork';
 import { DownloadDialog } from './DownloadDialog';
@@ -119,6 +119,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   const [showBackdrop, setShowBackdrop] = useState<boolean>(() => readLocal(BACKDROP_KEY, false));
   const [myRating, setMyRating] = useState<number | null>(null);
   const isAdmin = !!user?.isAdmin;
+  const playedPop = usePop<HTMLButtonElement>(item.userData.played);
   // Biblioteker › Innstillinger «Tillat sletting av media»
   const [canDelete, setCanDelete] = useState(false);
   useEffect(() => {
@@ -304,14 +305,16 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   const palette = usePalette(showBackdrop ? null : item.posterUrl ?? bgSrc);
   const bgStyle = palette ? ({ '--tint-a': palette.a, '--tint-b': palette.b, '--tint-c': palette.c } as CSSProperties) : undefined;
 
-  const people: Credit[] = useMemo(() => {
+  // «Skuespillere og team»: regi, skapt av og manus først (én gang per person), så skuespillerne – med en
+  // skillelinje merket SKUESPILLERE imellom (eierens valg 30.11.2026).
+  const people: { crew: Credit[]; cast: Credit[] } = useMemo(() => {
     const seen = new Set<string>();
-    return [...item.cast.slice(0, 40), ...directors, ...writers, ...creators].filter((c) => {
-      const k = c.personId + '|' + c.role;
-      if (seen.has(k)) return false;
-      seen.add(k);
+    const crew = [...directors, ...creators, ...writers].filter((c) => {
+      if (seen.has(c.personId)) return false;
+      seen.add(c.personId);
       return true;
     });
+    return { crew, cast: item.cast.slice(0, 40) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item]);
 
@@ -472,6 +475,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
                 </a>
               )}
               <button
+                ref={playedPop}
                 className={`dbtn ${item.userData.played ? 'is-on' : ''}`}
                 onClick={togglePlayed}
                 disabled={busy === 'played'}
@@ -575,9 +579,17 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
           </section>
         )}
 
-        {people.length > 0 && (
+        {people.crew.length + people.cast.length > 0 && (
           <Shelf title="Skuespillere og team" variant="person">
-            {people.map((c) => (
+            {people.crew.map((c) => (
+              <PersonCard key={'crew' + c.personId + c.role} id={c.personId} name={c.name} role={creditRole(c, roleLabel)} profileUrl={c.profileUrl} />
+            ))}
+            {people.crew.length > 0 && people.cast.length > 0 && (
+              <div className="cast-divider" aria-hidden="true">
+                <span>Skuespillere</span>
+              </div>
+            )}
+            {people.cast.map((c) => (
               <PersonCard key={c.personId + c.role} id={c.personId} name={c.name} role={creditRole(c, roleLabel)} profileUrl={c.profileUrl} />
             ))}
           </Shelf>
@@ -642,8 +654,9 @@ function people2links(list: Credit[]): ReactNode {
 }
 
 function ActionButton({ icon, label, onClick, on, filled, disabled }: { icon: IconName; label: string; onClick: () => void; on?: boolean; filled?: boolean; disabled?: boolean }) {
+  const pop = usePop<HTMLButtonElement>(on);
   return (
-    <button className={`dbtn ${on ? 'is-on' : ''}`} onClick={onClick} disabled={disabled} aria-label={label} title={label} aria-pressed={on === undefined ? undefined : on} data-nav>
+    <button ref={pop} className={`dbtn ${on ? 'is-on' : ''}`} onClick={onClick} disabled={disabled} aria-label={label} title={label} aria-pressed={on === undefined ? undefined : on} data-nav>
       <Icon name={icon} size={21} filled={filled} />
     </button>
   );
