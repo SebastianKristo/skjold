@@ -4,42 +4,11 @@ import { get, run, json } from './db.js';
 import { HttpError, newId, now } from './util/misc.js';
 import { avatarUrlFor } from './avatars.js'; // also adds the active/source/display_name/avatar_* columns
 import { profileFields, type ProfileColumns } from './profiles/schema.js'; // also adds the profile columns (docs/PROFILES.md)
+import { defaultPreferences, readPreferences, type Preferences } from './preferences.js';
 
-export interface Preferences {
-  subtitleLanguage: string | null;
-  subtitleMode: 'off' | 'auto' | 'always' | 'forcedOnly';
-  audioLanguage: string | null;
-  qualityWifi: string;
-  qualityCellular: string;
-  autoSkipIntro: boolean;
-  autoPlayNext: boolean;
-  metadataLanguage: string;
-  /** Aksentfargen i klientene (docs/API.md «Fargetema»). */
-  accentTheme: AccentTheme;
-}
-
-/** Fargetemaene brukeren kan velge (Innstillinger › Skjold Web › Generelt). `gull` = Skjold-gull, standard. */
-export const ACCENT_THEMES = ['gull', 'havbla', 'nordlys', 'solnedgang', 'fiolett', 'rose', 'grafitt'] as const;
-export type AccentTheme = (typeof ACCENT_THEMES)[number];
-
-/** Sjekker verdiene i en PATCH av preferansene; kaster 400 med norsk melding for ugyldige verdier. */
-export function validatePreferences(patch: Record<string, unknown>) {
-  if ('accentTheme' in patch && !ACCENT_THEMES.includes(patch.accentTheme as AccentTheme)) {
-    throw new HttpError(400, `Ukjent fargetema – velg ett av: ${ACCENT_THEMES.join(', ')}`);
-  }
-}
-
-export const defaultPreferences: Preferences = {
-  subtitleLanguage: 'nor',
-  subtitleMode: 'auto',
-  audioLanguage: null,
-  qualityWifi: 'original',
-  qualityCellular: '720p-3',
-  autoSkipIntro: false,
-  autoPlayNext: true,
-  metadataLanguage: 'nb-NO',
-  accentTheme: 'gull',
-};
+// Innstillingene (og flyttingen av den gamle «Hopp over intro automatisk») ligger i preferences.ts.
+export { defaultPreferences, type Preferences } from './preferences.js';
+export { ACCENT_THEMES, validatePreferences, type AccentTheme } from './preferences.js';
 
 export interface UserRow extends ProfileColumns {
   id: string;
@@ -137,7 +106,7 @@ export function publicUser(row: UserRow) {
     active: row.active !== 0,
     // household profiles: avatar, isKid, maxRating, hasPin, inHousehold
     ...profileFields(row),
-    preferences: { ...defaultPreferences, ...json<Partial<Preferences>>(row.preferences, {}) },
+    preferences: readPreferences(json<Record<string, unknown>>(row.preferences, {})),
   };
 }
 

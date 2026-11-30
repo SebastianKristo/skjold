@@ -23,6 +23,20 @@ import { PlaybackSettings, rateLabel } from './PlaybackSettings';
 import { usePlayerHost, type PlayerSession } from './PlayerHost';
 import { usePartySync } from '../party/usePartySync';
 import { PartyChip } from '../party/PartyChip';
+import { Img } from '../components/Img';
+import {
+  activeSkipSegment,
+  comfortPrefs,
+  creditsRunToEnd,
+  creditsSegment,
+  noteAutoAdvance,
+  noteUserInput,
+  resumeStart,
+  rewindAfterPause,
+  SKIP_WORD,
+  skipModeFor,
+  stillWatchingDue,
+} from './comfort';
 import '../styles/miniplayer.css';
 
 /** «settings» = Avspillingsinnstillinger (sliders), «more» = the ⋮ menu. */
@@ -65,6 +79,8 @@ function Player({ session }: { session: PlayerSession }) {
   const host = usePlayerHost();
   const { user, qualities, system, updatePreferences } = useAuth();
   const prefs = user?.preferences;
+  // «Hopp over» og «Fortsett» (Innstillinger › Skjold Web › Avspilling) – med standardverdier mot en eldre server
+  const comfort = useMemo(() => comfortPrefs(prefs), [prefs]);
   const navigate = useNavigate();
   /** Another item in this player (next episode, the room moved on) – stays full screen or mini. */
   const openItem = useCallback(
@@ -117,6 +133,13 @@ function Player({ session }: { session: PlayerSession }) {
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [rate, setRate] = useState(1);
   const [prevEpisode, setPrevEpisode] = useState<ItemSummary | null>(null);
+  /** «Hoppet over intro · Angre» (automatisk hopp, ~5 s) */
+  const [undo, setUndo] = useState<{ text: string; run: () => void } | null>(null);
+  /** «Ser du fortsatt på?» før neste episode */
+  const [stillAsk, setStillAsk] = useState(false);
+  /** Filmen (eller siste episode) er ferdig: «Hva nå?» */
+  const [finished, setFinished] = useState(false);
+  const [moreLikeThis, setMoreLikeThis] = useState<ItemSummary[]>([]);
   const panelRef = useRef<HTMLDivElement>(null);
   const swallowClickRef = useRef(false);
 
@@ -132,6 +155,8 @@ function Player({ session }: { session: PlayerSession }) {
   const pendingStartRef = useRef<number | null>(null);
   const hideTimer = useRef<number | undefined>(undefined);
   const noticeTimer = useRef<number | undefined>(undefined);
+  const undoTimer = useRef<number | undefined>(undefined);
+  const pausedAtRef = useRef<number | null>(null);
   const offsetTimer = useRef<number | undefined>(undefined);
   const lastSubRef = useRef<string | null>(null);
 
@@ -148,9 +173,17 @@ function Player({ session }: { session: PlayerSession }) {
   const burned = !!info && (info.subtitleBurnedIn ?? subTracks.some((t) => t.id === info.selectedSubtitleId && !t.textBased));
 
   const showNotice = useCallback((text: string) => {
+    setUndo(null);
     setNotice(text);
     clearTimeout(noticeTimer.current);
     noticeTimer.current = window.setTimeout(() => setNotice(null), 2800);
+  }, []);
+  /** Melding med «Angre» i fem sekunder (automatisk hopp over). */
+  const showUndo = useCallback((text: string, run: () => void) => {
+    setNotice(null);
+    setUndo({ text, run });
+    clearTimeout(undoTimer.current);
+    undoTimer.current = window.setTimeout(() => setUndo(null), 5000);
   }, []);
 
   // ---------------------------------------------------------------- stream setup
@@ -206,8 +239,8 @@ function Player({ session }: { session: PlayerSession }) {
           return;
         }
         setItem(it);
-        const t = session.t;
-        const start = t != null ? Math.max(0, t) : !it.userData.played && it.userData.position > 30 ? it.userData.position : 0;
+        // «Spol tilbake når du fortsetter»: en lagret posisjon starter litt før (aldri før 0)
+        const start = resumeStart({ t: session.t, saved: it.userData.position, played: it.userData.played, rewind: comfort.resumeRewind, party: !!session.party });
         lastPosRef.current = start;
         const sub = session.sub;
         // ?sub=off → explicitly no subtitles; ?sub=<id> → that track; absent → server picks from preferences.
@@ -532,6 +565,7 @@ function Player({ session }: { session: PlayerSession }) {
   useEffect(() => () => {
     clearTimeout(hideTimer.current);
     clearTimeout(noticeTimer.current);
+    clearTimeout(undoTimer.current);
     clearTimeout(offsetTimer.current);
   }, []);
 
@@ -718,15 +752,24 @@ function Player({ session }: { session: PlayerSession }) {
   }, [panel]);
 
   // ---------------------------------------------------------------- segments & next episode
-  const skipSeg = segments.find((s) => (s.type === 'intro' || s.type === 'recap') && time >= s.start && time < s.end - 0.5) ?? null;
+  // «Se sammen»: den som følger verten hopper aldri over av seg selv – vertens hopp flytter rommet. I et rom der alle
+  // kan styre, vises knappene også for de andre.
+  const canSkip = !follower || !!partySync.room?.canControl;
+  const skipSeg = activeSkipSegment(segments, time, comfort);
+  const skipMode = skipSeg ? skipModeFor(skipSeg.type, comfort) : 'off';
 
+  // «Automatisk»: hopp over intro / sammendrag / reklame med «Angre» i fem sekunder.
   useEffect(() => {
-    if (!skipSeg || !prefs?.autoSkipIntro || scrubbing || skippedRef.current.has(skipSeg.id)) return;
+    if (!skipSeg || skipMode !== 'auto' || follower || scrubbing || skippedRef.current.has(skipSeg.id)) return;
     skippedRef.current.add(skipSeg.id);
+    const from = Math.max(skipSeg.start, lastPosRef.current);
     seek(skipSeg.end);
-    showNotice(skipSeg.type === 'intro' ? 'Hoppet over intro' : 'Hoppet over sammendrag');
+    showUndo(`Hoppet over ${SKIP_WORD[skipSeg.type] ?? ''}`, () => {
+      setUndo(null);
+      seek(from);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [skipSeg?.id]);
+  }, [skipSeg?.id, skipMode]);
 
   const skipSegment = () => {
     if (!skipSeg) return;
@@ -734,11 +777,66 @@ function Player({ session }: { session: PlayerSession }) {
     seek(skipSeg.end);
   };
 
-  const credits = segments.find((s) => s.type === 'credits');
+  const credits = creditsSegment(segments);
+  const creditsMode = comfort.skipCredits;
   const inCredits = !!credits && time >= credits.start;
+  const creditsPlaying = !!credits && time > 0 && time >= credits.start && time < credits.end - 0.5;
   const nearEnd = duration > 60 && duration - time <= 30;
-  const showNext = !!next && !nextDismissed && !error && time > 0 && (inCredits || nearEnd);
+  // Rulletekst «Av»: neste-episode-kortet kommer først de siste 30 sekundene.
+  const showNext = !!next && !nextDismissed && !error && !stillAsk && !finished && time > 0 && ((inCredits && creditsMode !== 'off') || nearEnd);
   const autoNext = prefs?.autoPlayNext !== false && !follower;
+  // «Hopp over rulletekst» for filmer og siste episode (ellers er neste-episode-kortet knappen).
+  const creditsPill = !!credits && !next && creditsPlaying && canSkip && !finished && (creditsMode === 'ask' || skippedRef.current.has(credits.id) || follower);
+
+  /** Ferdig med tittelen: meld «stop» (merkes som sett) og vis «Hva nå?» – eller lukk spilleren. */
+  const finish = useCallback(
+    (showEnd: boolean) => {
+      videoRef.current?.pause();
+      lastPosRef.current = Math.max(lastPosRef.current, duration);
+      report('stop');
+      if (showEnd && !mini) setFinished(true);
+      else stopPlayback();
+    },
+    [duration, report, mini, stopPlayback],
+  );
+
+  /** Neste episode av seg selv – men spør «Ser du fortsatt på?» etter N episoder på rad uten at noen har rørt noe. */
+  const autoAdvance = useCallback(() => {
+    if (!next || follower) return;
+    if (stillWatchingDue(comfort.stillWatchingAfter)) {
+      videoRef.current?.pause();
+      setCountdown(null);
+      setStillAsk(true);
+      return;
+    }
+    noteAutoAdvance();
+    goNext();
+  }, [next, follower, comfort.stillWatchingAfter, goNext]);
+
+  const skipCredits = () => {
+    if (!credits) return;
+    skippedRef.current.add(credits.id);
+    if (creditsRunToEnd(credits, duration)) finish(true);
+    else seek(credits.end);
+  };
+
+  // Rulletekst «Automatisk»: episoder går rett til neste (eller til kortet når neste ikke starter av seg selv); filmer
+  // og siste episode slutter. Kommer det en scene etter rulleteksten, hopper vi bare til den.
+  useEffect(() => {
+    if (!creditsPlaying || !credits || creditsMode !== 'auto' || follower || scrubbing || stillAsk || skippedRef.current.has(credits.id)) return;
+    skippedRef.current.add(credits.id);
+    if (!creditsRunToEnd(credits, duration)) {
+      const from = Math.max(credits.start, lastPosRef.current);
+      seek(credits.end);
+      showUndo('Hoppet over rulletekst', () => {
+        setUndo(null);
+        seek(from);
+      });
+    } else if (next && autoNext) autoAdvance();
+    else if (next) seek(duration);
+    else finish(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creditsPlaying, credits?.id, creditsMode]);
 
   useEffect(() => {
     setCountdown(showNext && autoNext ? NEXT_COUNTDOWN : null);
@@ -747,8 +845,50 @@ function Player({ session }: { session: PlayerSession }) {
   useInterval(() => setCountdown((c) => (c == null ? c : c - 1)), countdown != null && countdown > 0 && playing ? 1000 : null);
 
   useEffect(() => {
-    if (countdown != null && countdown <= 0) goNext();
-  }, [countdown, goNext]);
+    if (countdown != null && countdown <= 0) autoAdvance();
+  }, [countdown, autoAdvance]);
+
+  // Et tastetrykk, klikk eller berøring betyr at noen ser på: «Er du fortsatt der?» teller fra null igjen.
+  useEffect(() => {
+    const on = () => noteUserInput();
+    const o = { capture: true, passive: true } as const;
+    window.addEventListener('keydown', on, o);
+    window.addEventListener('pointerdown', on, o);
+    window.addEventListener('wheel', on, o);
+    return () => {
+      window.removeEventListener('keydown', on, o);
+      window.removeEventListener('pointerdown', on, o);
+      window.removeEventListener('wheel', on, o);
+    };
+  }, []);
+
+  const continueWatching = () => {
+    noteUserInput();
+    setStillAsk(false);
+    goNext();
+  };
+
+  // «Hva nå?»: noen titler som ligner (for en episode: serien).
+  useEffect(() => {
+    if (!finished || !item) return;
+    const ac = new AbortController();
+    api
+      .similar(item.type === 'episode' && item.showId ? item.showId : item.id, ac.signal)
+      .then((list) => setMoreLikeThis(list.slice(0, 4)))
+      .catch(() => undefined);
+    return () => ac.abort();
+  }, [finished, item]);
+
+  const watchAgain = () => {
+    setFinished(false);
+    skippedRef.current.clear();
+    seek(0);
+    videoRef.current?.play().catch(() => undefined);
+  };
+  const openDetail = (id: string) => {
+    host.close();
+    navigate(`/item/${encodeURIComponent(id)}`, { replace: session.mode === 'full' });
+  };
 
   // ---------------------------------------------------------------- media session
   useEffect(() => {
@@ -787,6 +927,7 @@ function Player({ session }: { session: PlayerSession }) {
     // The mini player leaves the keyboard to the page (its buttons work with Tab / Enter as usual).
     if (mini) return;
     if (document.body.classList.contains('has-modal')) return;
+    if (stillAsk || finished) return; // kortene har egne knapper (Tab / Enter / mellomrom)
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement | null;
     const inField = !!t && ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
@@ -824,6 +965,7 @@ function Player({ session }: { session: PlayerSession }) {
         break;
       case 's':
         if (skipSeg) skipSegment();
+        else if (creditsPill) skipCredits();
         else if (showNext) goNext();
         else return;
         break;
@@ -903,13 +1045,31 @@ function Player({ session }: { session: PlayerSession }) {
   };
   const onPause = () => {
     setPlaying(false);
+    if (startedRef.current && !videoRef.current?.ended) pausedAtRef.current = Date.now();
     if (startedRef.current && pendingStartRef.current == null && !videoRef.current?.ended) report('progress');
+  };
+  /** «Spol tilbake når du fortsetter»: etter mer enn 10 minutters pause starter vi litt før (ikke i «Se sammen»). */
+  const onPlay = () => {
+    setPlaying(true);
+    const at = pausedAtRef.current;
+    pausedAtRef.current = null;
+    const v = videoRef.current;
+    if (at == null || !v || partySync.active || casting) return;
+    const to = rewindAfterPause(v.currentTime, Date.now() - at, comfort.resumeRewind);
+    if (to != null && to < v.currentTime) {
+      seek(to);
+      showNotice(`Spolte ${comfort.resumeRewind} sekunder tilbake`);
+    }
   };
   const onEnded = () => {
     setPlaying(false);
     report('stop');
-    if (next && autoNext) goNext();
-    else if (!next && !follower) stopPlayback();
+    if (next && autoNext) autoAdvance();
+    // Rulletekst «Spør»: «Hva nå?» når filmen er ferdig; ellers lukkes spilleren som før.
+    else if (!next && !follower) {
+      if (creditsMode === 'ask' && !mini) setFinished(true);
+      else stopPlayback();
+    }
   };
   const onVideoError = () => {
     const v = videoRef.current;
@@ -1059,7 +1219,7 @@ function Player({ session }: { session: PlayerSession }) {
         crossOrigin="anonymous"
         preload="auto"
         poster={imageUrl(item?.backdropUrl ?? item?.thumbUrl, 1280) ?? undefined}
-        onPlay={() => setPlaying(true)}
+        onPlay={onPlay}
         onPlaying={onPlaying}
         onPause={onPause}
         onWaiting={onStall}
@@ -1256,9 +1416,16 @@ function Player({ session }: { session: PlayerSession }) {
         />
       )}
 
-      {!mini && skipSeg && !scrubbing && !(prefs?.autoSkipIntro && !skippedRef.current.has(skipSeg.id)) && (
-        <button className="skip-pill glass" onClick={skipSegment} autoFocus>
-          {skipSeg.type === 'intro' ? 'Hopp over intro' : 'Hopp over sammendrag'}
+      {!mini && skipSeg && canSkip && !scrubbing && !finished && (skipMode === 'ask' || follower || skippedRef.current.has(skipSeg.id)) && (
+        <button className={`skip-pill glass ${skipSeg.type === 'commercial' ? 'skip-pill--ad' : ''}`} onClick={skipSegment} autoFocus>
+          Hopp over {SKIP_WORD[skipSeg.type]}
+          <Icon name="skip" size={16} />
+        </button>
+      )}
+
+      {!mini && creditsPill && !scrubbing && (
+        <button className="skip-pill glass" onClick={skipCredits} autoFocus>
+          Hopp over rulletekst
           <Icon name="skip" size={16} />
         </button>
       )}
@@ -1267,7 +1434,85 @@ function Player({ session }: { session: PlayerSession }) {
         <NextEpisodeCard episode={next} countdown={countdown} total={NEXT_COUNTDOWN} onPlay={goNext} onDismiss={() => setNextDismissed(true)} />
       )}
 
-      {notice && <div className="player__notice glass" role="status">{notice}</div>}
+      {undo ? (
+        <div className="player__notice player__notice--undo glass" role="status">
+          <span>{undo.text}</span>
+          <span className="player__notice-dot" aria-hidden>
+            ·
+          </span>
+          <button className="player__undo" onClick={undo.run}>
+            Angre
+          </button>
+        </div>
+      ) : (
+        notice && (
+          <div className="player__notice glass" role="status">
+            {notice}
+          </div>
+        )
+      )}
+
+      {stillAsk && (
+        <div className="still" role="dialog" aria-modal={!mini} aria-labelledby="still-title">
+          <div className="still__card">
+            <h2 id="still-title" className="still__title">
+              Ser du fortsatt på?
+            </h2>
+            <p className="still__text">
+              {next ? (
+                <>
+                  Neste: {[episodeCode(next), next.title].filter(Boolean).join(' — ')}
+                </>
+              ) : (
+                'Avspillingen er satt på pause.'
+              )}
+            </p>
+            <div className="still__actions">
+              <button className="btn btn--primary" onClick={continueWatching} autoFocus>
+                <Icon name="play" size={16} />
+                <span>Fortsett å se</span>
+              </button>
+              <button className="btn btn--glass" onClick={stopPlayback}>
+                Stopp
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {finished && !mini && (
+        <div className="still still--end" role="dialog" aria-modal="true" aria-labelledby="end-title">
+          <div className="still__card">
+            <div className="still__label">Ferdig</div>
+            <h2 id="end-title" className="still__title">
+              {title}
+            </h2>
+            {episodeLine && <p className="still__text">{episodeLine}</p>}
+            <div className="still__actions">
+              <button className="btn btn--primary" onClick={watchAgain} autoFocus>
+                <Icon name="play" size={16} />
+                <span>Se igjen</span>
+              </button>
+              <button className="btn btn--glass" onClick={stopPlayback}>
+                Lukk
+              </button>
+            </div>
+            {moreLikeThis.length > 0 && (
+              <>
+                <div className="still__label still__label--more">Mer som dette</div>
+                <div className="still__row">
+                  {moreLikeThis.map((x) => (
+                    <button key={x.id} className="still__poster" onClick={() => openDetail(x.id)} title={x.title}>
+                      <Img src={x.posterUrl} title={x.title} width={240} />
+                      <span>{x.title}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Skjold Web › Spiller: subtitle size / background */}
       <style>{`.player__video::cue{font-size:calc(clamp(18px,2.6vw,42px) * ${SUB_SIZE[webPrefs.subtitleSize]});background:${SUB_BG[webPrefs.subtitleBackground].bg};text-shadow:${SUB_BG[webPrefs.subtitleBackground].shadow}}`}</style>

@@ -660,7 +660,7 @@ export function registerBrowse() {
     if (!Array.isArray(raw)) throw badRequest('segments mangler');
     const d = await getDto(uid(req), p.id!);
     const segs = raw.filter(
-      (s: any) => ['intro', 'recap', 'credits', 'preview'].includes(s.type) && Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start,
+      (s: any) => ['intro', 'recap', 'credits', 'preview', 'commercial'].includes(s.type) && Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start,
     );
     // Jellyfin 10.11 has no API to write media segments – manual segments are Skjold overrides.
     tx(() => {

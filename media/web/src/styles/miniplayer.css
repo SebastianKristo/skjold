@@ -154,6 +154,18 @@ body.has-miniplayer .toasts {
   top: auto;
   bottom: calc(100% + 14px);
 }
+/* «Ser du fortsatt på?» over miniavspilleren */
+.player--mini .still {
+  inset: auto max(12px, env(safe-area-inset-right)) calc(100% + 14px) auto;
+  width: min(420px, calc(100vw - 24px));
+  padding: var(--s5);
+  border-radius: 18px;
+  background: rgba(20, 20, 24, 0.92);
+  box-shadow: var(--shadow-pop);
+}
+.player--mini .still__title {
+  font-size: 22px;
+}
 
 /* Narrower: drop the extra transport buttons, then shrink the picture */
 @media (max-width: 1100px) {
