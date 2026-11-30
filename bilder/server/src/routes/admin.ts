@@ -8,6 +8,7 @@ import { JOB_TYPES, removeDerived, type JobType } from '../jobs.js';
 import { scanLibrary } from '../library.js';
 import { ImmichClient, ImmichError, type ImmichSettings, type ImmichUser, type ImportOptions } from '../immich.js';
 import { OfflineRescan, learnedMaps } from '../relocate.js';
+import { saveImportDefaults } from '../immich-links.js';
 import { validEmail } from '../auth.js';
 import { getSetting, setSetting } from '../context.js';
 import { parsePathMap, type PathMap } from '../config.js';
@@ -314,6 +315,7 @@ export function adminRoutes(f: FastifyInstance, app: App) {
       copy_missing: Boolean(b.copy_missing),
     };
     if (!app.immich.start(opts)) throw new HttpError(409, 'En import pågår allerede');
+    await saveImportDefaults(ctx, opts);
     reply.code(202);
     return app.immich.progress;
   });

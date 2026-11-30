@@ -455,6 +455,8 @@ export interface ImportProgress extends Record<Counter, number> {
   /** Partnerdelinger i Immich (importeres ikke; Bilder har ikke partnerdeling). */
   partners: number;
   errors: string[];
+  /** Opplysninger som ikke er feil, f.eks. «Fant Immich-filene: /data → /immich». */
+  notes: string[];
   users: UserProgress[];
   started_at?: string;
   finished_at?: string;
@@ -462,7 +464,7 @@ export interface ImportProgress extends Record<Counter, number> {
 
 const zero = () => Object.fromEntries(COUNTERS.map((k) => [k, 0])) as Record<Counter, number>;
 const emptyProgress = (): ImportProgress => ({
-  state: 'idle', total: null, done: 0, ...zero(), albums: 0, shared_albums: 0, partners: 0, errors: [], users: [],
+  state: 'idle', total: null, done: 0, ...zero(), albums: 0, shared_albums: 0, partners: 0, errors: [], notes: [], users: [],
 });
 
 /** «2023-06-01T12:00:00.000Z» (Immichs localDateTime er lokal tid skrevet som UTC) → «2023-06-01 12:00:00». */
@@ -540,8 +542,20 @@ export class ImmichImporter {
         this.progress.finished_at = new Date().toISOString();
         this.progress.phase = undefined;
         this.running = null;
+        const next = this.queue.shift();
+        if (next) this.start(next);
       });
     return true;
+  }
+
+  /** Importer som venter på at den som går nå, blir ferdig (f.eks. en ny bruker koblet til en Immich-bruker). */
+  queue: ImportOptions[] = [];
+
+  /** Start nå, eller legg i kø hvis en import pågår. */
+  startOrQueue(opts: ImportOptions): 'started' | 'queued' {
+    if (this.start(opts)) return 'started';
+    this.queue.push(opts);
+    return 'queued';
   }
 
   get busy() {
@@ -550,7 +564,7 @@ export class ImmichImporter {
 
   /** Vent til importen er ferdig (brukes i tester). */
   async wait() {
-    await this.running;
+    while (this.running) await this.running;
   }
 
   private note(m: string, u?: UserProgress) {
@@ -558,6 +572,12 @@ export class ImmichImporter {
     this.progress.errors.push(text);
     if (this.progress.errors.length > 50) this.progress.errors.shift();
     this.ctx.log.warn(`Immich-import: ${text}`);
+  }
+
+  /** Noe som er verdt å vite, men ikke en feil (f.eks. hvor filene ble funnet). */
+  private info(m: string) {
+    if (!this.progress.notes.includes(m)) this.progress.notes.push(m);
+    this.ctx.log.info(`Immich-import: ${m}`);
   }
 
   private bump(u: UserProgress, k: Counter, n = 1) {
@@ -748,7 +768,7 @@ export class ImmichImporter {
     if (funnet.learned) {
       o.path_map.unshift(funnet.learned);
       await rememberMap(sql, funnet.learned);
-      this.note(`Fant Immich-filene: ${funnet.learned.from} → ${funnet.learned.to}`);
+      this.info(`Fant Immich-filene: ${funnet.learned.from} → ${funnet.learned.to}`);
     }
     const local = funnet.path;
     if (o.mode === 'link' && existsSync(local)) {
