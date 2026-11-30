@@ -1,0 +1,64 @@
+# Gjør en app klar for ekstern testing i TestFlight: testinformasjon, betagjennomgang (kontakt og demokonto),
+# gruppen «Skjold-testere» med offentlig lenke, og siste bygg sendt til Apples gjennomgang. Se docs/testflight.md.
+#
+# Secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (som i app-byggene), og
+#   TESTFLIGHT_KONTAKT_FORNAVN, TESTFLIGHT_KONTAKT_ETTERNAVN, TESTFLIGHT_KONTAKT_TELEFON, TESTFLIGHT_KONTAKT_EPOST,
+#   TESTFLIGHT_DEMO_BRUKER, TESTFLIGHT_DEMO_PASSORD (demokontoen i Skjold Cloud, med brukernavn og passord).
+name: TestFlight ekstern
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Appen
+        type: choice
+        options: [alle, skjold, drive, bilder, media, musikk, dokument, regneark, presentasjon]
+        default: alle
+      server:
+        description: Adressen Apple logger inn på (f.eks. https://drive.eksempel.no). Tom = står bare i merknaden
+        required: false
+      nytt:
+        description: Hva skal testes i dette bygget (valgfritt)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  klargjor:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        bundle: [no.kristo.skjold, no.kristo.skjold.drive, no.kristo.skjold.bilder, no.kristo.skjold.media.app, no.kristo.skjoldklang, no.kristo.skjold.dokument, no.kristo.skjold.regneark, no.kristo.skjold.presentasjon]
+    steps:
+      - name: Velg
+        id: velg
+        env: { APP: '${{ inputs.app }}', B: '${{ matrix.bundle }}' }
+        run: |
+          case "$B" in
+            no.kristo.skjold) n=skjold ;; no.kristo.skjold.drive) n=drive ;; no.kristo.skjold.bilder) n=bilder ;;
+            no.kristo.skjold.media.app) n=media ;; no.kristo.skjoldklang) n=musikk ;; *.dokument) n=dokument ;;
+            *.regneark) n=regneark ;; *.presentasjon) n=presentasjon ;; *) n=ukjent ;;
+          esac
+          if [ "$APP" = alle ] || [ "$APP" = "$n" ]; then echo "kjor=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.velg.outputs.kjor == '1'
+      - uses: actions/setup-node@v4
+        if: steps.velg.outputs.kjor == '1'
+        with: { node-version: 22 }
+      - name: Klargjør ekstern testing
+        if: steps.velg.outputs.kjor == '1'
+        env:
+          BUNDLE_ID: ${{ matrix.bundle }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          KONTAKT_FORNAVN: ${{ secrets.TESTFLIGHT_KONTAKT_FORNAVN }}
+          KONTAKT_ETTERNAVN: ${{ secrets.TESTFLIGHT_KONTAKT_ETTERNAVN }}
+          KONTAKT_TELEFON: ${{ secrets.TESTFLIGHT_KONTAKT_TELEFON }}
+          KONTAKT_EPOST: ${{ secrets.TESTFLIGHT_KONTAKT_EPOST }}
+          DEMO_BRUKER: ${{ secrets.TESTFLIGHT_DEMO_BRUKER }}
+          DEMO_PASSORD: ${{ secrets.TESTFLIGHT_DEMO_PASSORD }}
+          DEMO_SERVER: ${{ inputs.server }}
+          NYTT: ${{ inputs.nytt }}
+        run: node scripts/testflight-ekstern.mjs
