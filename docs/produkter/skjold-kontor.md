@@ -6,8 +6,8 @@
 </p>
 
 **Skjold Kontor** er Dokument, Regneark og Presentasjon i [Skjold Drive](drive.md). Åpne Word-, Excel- og
-PowerPoint-filer (og OpenDocument) rett i nettleseren og i appen, lag nye med «Ny», skriv sammen med andre samtidig, og
-del med en lenke, også til folk uten konto.
+PowerPoint-filer (og OpenDocument) i nettleseren, i programmet for Mac og Windows og i appen for iPhone, iPad og
+Android. Lag nye fra maler, skriv sammen med andre samtidig, og del med en lenke, også til folk uten konto.
 
 > **Bygger på Collabora Online og LibreOffice (MPL-2.0).** Redigeringsmotoren er LibreOffice i nettleseren. Skjold
 > Kontor legger på vårt eget utseende og kobler den til Drive. Hvorfor denne motoren: [kontor/docs/VALG.md](../../kontor/docs/VALG.md).
@@ -22,8 +22,10 @@ del med en lenke, også til folk uten konto.
 | **Samredigering** | Alle som har tilgang, kan skrive samtidig og ser hverandres pekere |
 | **Deling** | Med personer på serveren eller med lenke: **Kan se**, **Kan kommentere** eller **Kan redigere**. Gjester uten konto skriver inn et navn |
 | **Versjoner** | Hver lagring blir en versjon i Drive. Gjenopprett med ett trykk |
-| **Ny** | «Ny → Dokument / Regneark / Presentasjon» i Drive lager en tom fil og åpner den |
-| **Appen** | Trykk på en Office-fil i Drive-appen, så åpnes den i redigeringen (nettleseren i appen) |
+| **Ny** | Startvinduet: maler (CV, søknadsbrev, notater, kalender, budsjett, timeliste, lysbilder), Nylig, Favoritter og Delt med meg |
+| **Mac og Windows** | Eget program: ett vindu per dokument, norske menyer og hurtigtaster, dobbeltklikk på .docx/.xlsx/.pptx i Finder og Utforsker |
+| **iPhone, iPad og Android** | Egen app: Ny, Maler, Nylig og Drive, og «Åpne i Skjold Kontor» fra Filer, e-post og andre apper. Liquid Glass på iOS 26 |
+| **Drive-appen** | Trykk på en Office-fil i Drive-appen, så åpnes den i redigeringen |
 | **Mørk og lys** | Følger Drive. Skjold-farger, Sora og IBM Plex Mono |
 
 ## Installer
@@ -52,6 +54,16 @@ KONTOR_ADRESSE=https://kontor.eksempel.no DRIVE_ADRESSE=https://drive.eksempel.n
 ```
 </details>
 
+## Programmene
+
+| | |
+|---|---|
+| **Mac og Windows** | Last ned fra arbeidsflyten «Kontor – Mac og Windows» (Actions → Artifacts): `.dmg` for Mac, `.msi`/`.exe` for Windows. Se [kontor/desktop](../../kontor/desktop/README.md) |
+| **iPhone og iPad** | TestFlight (bundle-ID `no.kristo.skjold.kontor`) |
+| **Android** | `SkjoldKontor.apk` fra utgivelsen `kontor-android-latest` |
+
+Alle trenger nett: redigeringen skjer i Kontor på serveren, og filene ligger i Drive.
+
 ## Backup
 
 Ingenting å ta backup av i Kontor: filene og versjonene ligger i Drive. Se [Drive](drive.md#backup).
@@ -70,7 +82,10 @@ Ingenting å ta backup av i Kontor: filene og versjonene ligger i Drive. Se [Dri
 | [`kontor/`](../../kontor) | Dockerfile (motoren + temaet), startfila, temaet, malene, logoen |
 | [`drive/server/src/kontor`](../../drive/server/src/kontor) | WOPI-verten i Drive: nøkler, tilgang, låser, CheckFileInfo/GetFile/PutFile/PutRelativeFile |
 | [`drive/web/src/views/Kontor.tsx`](../../drive/web/src/views/Kontor.tsx) | Visningen i Drive-web (toppstripen og rammen) |
-| [`drive/app/src/kontor.ts`](../../drive/app/src/kontor.ts) | Appen: engangslenke og nettleseren i appen |
+| [`drive/web/src/startvindu`](../../drive/web/src/startvindu) | Startvinduet, felles for web og Mac/Windows |
+| [`drive/app/src/kontor.ts`](../../drive/app/src/kontor.ts) | Drive-appen: engangslenke og nettleseren i appen |
+| [`kontor/app`](../../kontor/app) | Skjold Kontor-appen (Expo): iPhone, iPad og Android |
+| [`kontor/desktop`](../../kontor/desktop) | Skjold Kontor for Mac og Windows (Tauri 2) |
 
 ---
 
