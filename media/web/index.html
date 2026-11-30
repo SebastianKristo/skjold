@@ -14,6 +14,13 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Skjold</title>
+    <script>
+      // Fargetemaet før første bilde (utils/accent.ts) – ellers blinker siden gull før /api/me er hentet.
+      try {
+        var a = localStorage.getItem('skjold.accent');
+        if (a && /^[a-z]{2,20}$/.test(a)) document.documentElement.setAttribute('data-accent', a);
+      } catch (e) {}
+    </script>
     <style>
       /* Første bilde av oppstartsanimasjonen (components/LaunchSplash.tsx): mørk bakgrunn og lilla glød, så siden
          aldri blinker hvitt før React er i gang. React fjerner den; tones ut av seg selv etter 8 s som reserve. */

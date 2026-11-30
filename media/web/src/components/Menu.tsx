@@ -9,6 +9,8 @@ export interface MenuItem {
   danger?: boolean;
   checked?: boolean;
   hidden?: boolean;
+  /** Liten andre linje under teksten (f.eks. «1080p · HDR · 12,4 GB» for en utgave). */
+  hint?: string;
 }
 
 interface Props {
@@ -127,7 +129,14 @@ export function Menu({
             data-nav
           >
             {item.icon && <Icon name={item.icon} size={18} />}
-            <span>{item.label}</span>
+            {item.hint ? (
+              <span className="menu__text">
+                <span>{item.label}</span>
+                <span className="menu__hint">{item.hint}</span>
+              </span>
+            ) : (
+              <span>{item.label}</span>
+            )}
             {item.checked && <Icon name="check" size={16} className="menu__check" />}
           </button>
         ),

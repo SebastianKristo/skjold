@@ -40,6 +40,8 @@ export interface Preferences {
   autoSkipIntro: boolean;
   autoPlayNext: boolean;
   metadataLanguage: string;
+  /** Aksentfargen (Innstillinger › Skjold Web › Generelt), se utils/accent.ts. Mangler på eldre servere. */
+  accentTheme?: string;
 }
 
 export interface User {
@@ -181,6 +183,20 @@ export interface MediaSource {
   video: VideoInfo | null;
   audioTracks: AudioTrack[];
   subtitleTracks: SubtitleTrack[];
+  /** Navnet på utgaven: «Director's Cut», ellers oppløsningen («4K HDR») – docs/API.md «Flere utgaver» */
+  name?: string;
+  /** Utgaven fra filnavnet, eller null */
+  edition?: string | null;
+}
+
+/** Trailer eller ekstramateriale (GET /api/items/:id/extras). Spilles som vanlig på /play/:id. */
+export type ExtraKind = 'trailer' | 'behindTheScenes' | 'deletedScene' | 'featurette' | 'interview' | 'short' | 'other';
+export interface Extra {
+  id: string;
+  title: string;
+  kind: ExtraKind;
+  runtime: number | null;
+  thumbUrl: string | null;
 }
 
 export type SegmentType = 'intro' | 'recap' | 'credits' | 'preview';

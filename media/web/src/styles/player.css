@@ -3,10 +3,10 @@
   --label: #fff;
   --label-2: rgba(235, 235, 245, 0.7);
   --label-3: rgba(235, 235, 245, 0.4);
-  --accent: #f0c46a;
-  --accent-strong: #d9a441;
-  --accent-contrast: #1a1204;
-  --accent-soft: rgba(217, 164, 65, 0.18);
+  /* lysere aksent i spilleren (svart bakgrunn) – følger brukerens fargetema */
+  --accent: var(--accent-light);
+  --accent-strong: var(--accent-base);
+  --accent-soft: rgba(var(--accent-base-rgb), 0.18);
   --zone-intro: 139, 128, 245;
   --zone-credits: 240, 110, 136;
   --pbar-h: 90px;
@@ -494,7 +494,7 @@
   cursor: default;
 }
 .pset__select select:focus-visible {
-  outline: 1.5px solid rgba(240, 196, 106, 0.6);
+  outline: 1.5px solid rgba(var(--accent-light-rgb), 0.6);
   outline-offset: 3px;
 }
 .pset__select option {

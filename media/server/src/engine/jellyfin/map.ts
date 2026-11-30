@@ -2,6 +2,7 @@
 import crypto from 'node:crypto';
 import { all } from '../../db.js';
 import { normalizeLang } from '../../util/lang.js';
+import { labelSources } from '../../util/edition.js';
 import { seconds } from './client.js';
 import './store.js';
 
@@ -343,6 +344,13 @@ export function mediaSource(itemId: string, ms: Dto) {
     subtitleTracks: subtitleTracks(itemId, ms),
     embeddedSubtitleCount: (ms.MediaStreams ?? []).filter((s: Dto) => s.Type === 'Subtitle' && !s.IsExternal).length,
   };
+}
+
+/** Alle kildene (utgavene) til et element, med `name` / `edition` (util/edition.ts). Jellyfins eget navn er reserven. */
+export function mediaSources(itemId: string, title: string | null | undefined, list: Dto[] | undefined) {
+  const raw = list ?? [];
+  const mapped = raw.map((ms) => mediaSource(itemId, ms));
+  return labelSources(mapped, { title, fallback: (s) => raw[mapped.indexOf(s)]?.Name ?? null });
 }
 
 const SEGMENT_TYPES: Record<string, 'intro' | 'credits' | 'recap' | 'preview'> = { Intro: 'intro', Outro: 'credits', Recap: 'recap', Preview: 'preview' };

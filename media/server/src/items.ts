@@ -1,5 +1,6 @@
 import { all, get, json, run } from './db.js';
 import { now } from './util/misc.js';
+import { labelSources } from './util/edition.js';
 import { getSettings } from './settings.js';
 import { isFinished } from './admin/playRules.js';
 import type { ItemRow } from './metadata/matcher.js';
@@ -357,7 +358,7 @@ export function detail(item: ItemRow, userId: string) {
     externalIds: { tmdb: item.tmdb_id, imdb: item.imdb_id, tvdb: item.tvdb_id },
     cast,
     crew,
-    mediaSources: srcs.map(mediaSource),
+    mediaSources: labelSources(srcs.map(mediaSource), { title: item.title }),
     seasons,
     nextUp,
     segments: segmentsFor(item.id),

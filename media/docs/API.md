@@ -37,8 +37,29 @@ Preferences = {
   autoSkipIntro: boolean            // default false (show button)
   autoPlayNext: boolean             // default true
   metadataLanguage: string          // e.g. "nb-NO"
+  accentTheme: AccentTheme          // default "gull" – see «Fargetema» below
 }
 ```
+
+### Fargetema (`accentTheme`)
+
+Each user picks the accent colour of the clients (web: Innstillinger › Skjold Web › Generelt). Stored on the account so
+the apps can follow later. `PATCH /api/me/preferences` with any other value answers `400 { error: "Ukjent fargetema – …" }`
+and saves nothing from that request.
+
+| id | name | base (dark-safe) | light variant | text on accent |
+|---|---|---|---|---|
+| `gull` (default) | Skjold-gull | `#D9A441` | `#F0C46A` | `#1A1204` |
+| `havbla` | Havblå | `#3D9FE6` | `#9CD2FF` | `#04121F` |
+| `nordlys` | Nordlys | `#2FB47A` | `#7EE8B5` | `#04160D` |
+| `solnedgang` | Solnedgang | `#EE6F48` | `#FFA486` | `#1F0904` |
+| `fiolett` | Fiolett | `#A084F7` | `#CFBDFF` | `#120A24` |
+| `rose` | Rosé | `#E5709F` | `#FFB6D0` | `#24080F` |
+| `grafitt` | Grafitt | `#A9ADB4` | `#E6E8EB` | `#111214` |
+
+Base colours have ≥ 4.5:1 contrast against the dark surfaces (`#1F1F1F`, `#2A2A2A`), the light variant ≥ 7:1, text on the
+accent ≥ 6:1. Brand elements (the Skjold logo, the Skjold Cloud ring, sign-in) always stay gold. The web client keeps the
+last choice in `localStorage['skjold.accent']` and sets it before the first paint (no gold flash).
 
 ## Quality profiles (`QualityId`)
 
@@ -104,6 +125,8 @@ Credit = { personId: string, name: string, role: string /* character or job */, 
 // `rating` (one decimal, null without votes) is set for episodes too – in list summaries as well (TMDB season details /
 // Jellyfin CommunityRating).
 MediaSource = { id: string, path: string, container: string, size: number, duration: number, bitrate: number,
+  name: string,             // «Flere utgaver»: the edition, else resolution (+ HDR), e.g. "Director's Cut", "4K HDR"
+  edition: string | null,   // edition parsed from the file name, null when the file names none
   video: { codec: string, width: number, height: number, profile: string | null, hdr: "SDR"|"HDR10"|"HLG"|"DV", bitDepth: number } | null,
   audioTracks: AudioTrack[], subtitleTracks: SubtitleTrack[] }
 AudioTrack = { index: number, language: string | null, title: string | null, codec: string, channels: number, default: boolean }
@@ -138,6 +161,49 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview", st
 | GET | `/api/calendar?from=ÅÅÅÅ-MM-DD&to=ÅÅÅÅ-MM-DD&scope=mine` | episodes by air date → `{ days: { date, items: (ItemSummary & { premiere: boolean })[] }[] }`. With Sonarr/Radarr set up the days also hold their episodes / releases (`source: "sonarr"\|"radarr"`) – see «Sonarr / Radarr» below. Library items get `source: "library"` |
 
 `Person = { id: string, name: string, profileUrl: string | null, knownFor: string | null }`
+
+### Flere utgaver (versions / editions)
+
+A movie (or episode) can have several files – Director's Cut, Extended, 4K and 1080p. `ItemDetail.mediaSources` lists all
+of them (Jellyfin groups versions in one item: each source id is the version's own item id). Every source has `name` and
+`edition` (`server/src/util/edition.ts`, tested in `test/utgaver.test.ts`):
+
+* `{edition-…}` in the file name (`Film (2010) {edition-Director's Cut}.mkv`) → that text.
+* Known words anywhere after the title: Director's Cut, Final Cut, Extended, Theatrical, Unrated, Uncut, Remastered, IMAX,
+  Special Edition, Collector's Edition, Ultimate, Anniversary, Criterion, Open Matte → a fixed spelling (`Extended Cut` → `Extended`).
+* Otherwise the text after the last « - » (`Film (2010) - Sjefens versjon.mkv`) unless it is only quality words or a year.
+* No edition → `name` is the resolution («4K», «1080p») plus HDR; Jellyfin's own source name is the last fallback.
+  Equal names get the resolution and then a number appended.
+
+Clients show a «Versjon» picker when there is more than one source and send the choice as `mediaSourceId` to
+`POST /api/items/:id/playback` (both engines). An id that no longer exists falls back to the first source. The web client
+remembers the choice per title in the browser (`localStorage['skjold.versions']`) and shows `edition` as a pill in the meta line.
+
+### Trailere og ekstramateriale
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/items/:id/extras` | `Extra[]` – local trailers and special features, trailers first. Unknown / hidden item → 404 |
+
+```ts
+Extra = { id: string, title: string,
+  kind: "trailer" | "behindTheScenes" | "deletedScene" | "featurette" | "interview" | "short" | "other",
+  runtime: number | null,     // seconds
+  thumbUrl: string | null }   // 16:9 still, null when there is none
+```
+* **Jellyfin engine:** `GET /Items/{id}/LocalTrailers` + `/Items/{id}/SpecialFeatures` for the user (`ExtraType` → `kind`;
+  theme songs/videos and samples are left out). Extras are Jellyfin items: `GET /api/items/:extraId` and
+  `POST /api/items/:extraId/playback` work like for a movie (the web plays them on `/play/:id`).
+* **Builtin engine:** files next to the movie/show in `trailers/`, `extras/`, `behind the scenes/`, `deleted scenes/`,
+  `featurettes/`, `interviews/`, `shorts/` (… `scenes/`, `other/`), and files with a suffix such as `Film (2010)-trailer.mkv`
+  (Jellyfin/Plex naming). A movie directly in the library root only gets suffix files that start with its own file name.
+  Ids are `bx` + a hash of the path (table `builtin_extras`, runtime from ffprobe, `thumbUrl` always null). They play
+  through the normal `/playback` (direct or HLS, no subtitles, no next episode), `/api/items/:id` returns a minimal
+  `ItemDetail` with `extraOf` (the movie/show id) and `extraKind`; progress is not stored. Seasons/episodes → `[]`.
+* Labels in the clients: «Trailer», «Bak kulissene», «Slettet scene», «Featurette», «Intervju», «Kortfilm», «Ekstra».
+* Web: the round film-reel button «Spill av trailer» plays the first local trailer (seasons/episodes: the show's); without
+  one it opens `trailerUrl` (YouTube in an in-app `youtube-nocookie.com` player, other addresses in a new tab). It sends
+  the window event `skjold:theme-pause` so theme music can fade out.
 
 ### Samlinger (collections)
 
