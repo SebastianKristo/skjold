@@ -19,23 +19,24 @@ export function bucketLabel(bucket: string): string {
   return `${cap(MONTHS[(m || 1) - 1])} ${y}`;
 }
 
+/** Månedsoverskriften i tidslinjen: «November» i år, ellers «November 2025». */
+export function monthHeading(bucket: string, now = new Date()): string {
+  const [y, m] = bucket.split('-').map(Number);
+  const name = cap(MONTHS[(m || 1) - 1]);
+  return y === now.getFullYear() ? name : `${name} ${y}`;
+}
+
 /** «2026-11» → «nov. 2026» (rullefeltet). */
 export function bucketShort(bucket: string): string {
   const [y, m] = bucket.split('-').map(Number);
   return `${MONTHS_SHORT[(m || 1) - 1]} ${y}`;
 }
 
-/** Overskrift for en dag i tidslinjen: «I dag», «I går», «Lør. 28. nov.» (med år hvis det ikke er i år). */
-export function dayLabel(key: string, now = new Date()): string {
+/** Overskrift for en dag i tidslinjen: «man. 30. nov. 2026». */
+export function dayLabel(key: string): string {
   const [y, m, d] = key.split('-').map(Number);
   const date = new Date(y, m - 1, d);
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const diff = Math.round((today.getTime() - date.getTime()) / 86400000);
-  if (diff === 0) return 'I dag';
-  if (diff === 1) return 'I går';
-  // «søn. 8. nov.», som i Immich, men på norsk.
-  const base = `${DAYS_SHORT[date.getDay()]} ${d}. ${MONTHS_SHORT[m - 1]}`;
-  return y === now.getFullYear() ? base : `${base} ${y}`;
+  return `${DAYS_SHORT[date.getDay()]} ${d}. ${MONTHS_SHORT[m - 1]} ${y}`;
 }
 
 /** «Lørdag 28. november 2026 kl. 14.05». */

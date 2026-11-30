@@ -263,4 +263,15 @@ ALTER TABLE users ADD COLUMN avatar_custom boolean NOT NULL DEFAULT false;
 ALTER TABLE oidc_states ADD COLUMN link_user_id uuid REFERENCES users(id) ON DELETE CASCADE;
 `,
   },
+  {
+    // «Nylig sett» og «Nylig redigert» i appen: når eieren sist åpnet bildet, og sist endret dato, sted,
+    // beskrivelse eller stikkord (ikke jobbene, som også endrer updated_at).
+    version: 3,
+    sql: `
+ALTER TABLE assets ADD COLUMN viewed_at timestamptz;
+ALTER TABLE assets ADD COLUMN edited_at timestamptz;
+CREATE INDEX assets_viewed_idx ON assets (owner_id, viewed_at DESC) WHERE viewed_at IS NOT NULL;
+CREATE INDEX assets_edited_idx ON assets (owner_id, edited_at DESC) WHERE edited_at IS NOT NULL;
+`,
+  },
 ];

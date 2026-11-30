@@ -84,7 +84,7 @@ for (const [view, opts] of Object.entries(VIEWS)) {
   await page.getByPlaceholder('deg@eksempel.no').fill('admin@eksempel.no');
   await page.getByPlaceholder('Passord', { exact: true }).fill('skjold123');
   await page.getByRole('button', { name: 'Logg inn', exact: true }).click();
-  await page.getByText('For ett år siden').first().waitFor();
+  await page.getByText('Ett år siden').first().waitFor();
   await page.waitForTimeout(1200);
   await shot(page, `${view}-tidslinje`);
 
@@ -99,7 +99,7 @@ for (const [view, opts] of Object.entries(VIEWS)) {
   await page.goto(`${BASE}/utforsk`);
   await page.getByText('Steder', { exact: true }).waitFor();
   await page.waitForTimeout(1200);
-  await shot(page, `${view}-utforsk`);
+  await shot(page, `${view}-sok-start`);
 
   await page.goto(`${BASE}/kart`);
   await page.locator('.skjold-klynge').first().waitFor();

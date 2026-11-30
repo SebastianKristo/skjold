@@ -8,7 +8,7 @@ import { FaceAvatar } from './SkjoldRing';
 import { AssetImage } from './Thumb';
 import { T } from './ui';
 
-/** Rundt ansikt med navn under (Utforsk og Personer). */
+/** Rundt ansikt med navn under (Søk og Personer). */
 export function PersonCircle({ person, size = 76, onPress, selected }: { person: Person; size?: number; onPress?: () => void; selected?: boolean }) {
   return (
     <Pressable onPress={onPress} style={(st) => [{ width: size + 8, alignItems: 'center', gap: 6 }, st.pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={person.name || 'Person uten navn'}>

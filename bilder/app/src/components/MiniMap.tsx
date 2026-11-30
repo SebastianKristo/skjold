@@ -3,9 +3,11 @@ import MapView, { Marker } from 'react-native-maps';
 import { colors } from '../theme';
 
 /** Lite kart i infopanelet (Apple Maps på iPhone/iPad, Google Maps på Android). */
-export function MiniMap({ lat, lon, height = 150 }: { lat: number; lon: number; height?: number }) {
+export function MiniMap({ lat, lon, height = 150, zoom = 11, framed = true }: { lat: number; lon: number; height?: number; zoom?: number; framed?: boolean }) {
+  // Zoomnivå som på web: 11 ≈ en by, 7 ≈ en landsdel.
+  const delta = 0.05 * 2 ** (11 - zoom);
   return (
-    <View style={{ height, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.line }}>
+    <View style={[{ height, overflow: 'hidden' }, framed && { borderRadius: 12, borderWidth: 1, borderColor: colors.line }]}>
       <MapView
         style={{ flex: 1 }}
         liteMode
@@ -13,7 +15,7 @@ export function MiniMap({ lat, lon, height = 150 }: { lat: number; lon: number; 
         pointerEvents="none"
         scrollEnabled={false}
         zoomEnabled={false}
-        initialRegion={{ latitude: lat, longitude: lon, latitudeDelta: 0.05, longitudeDelta: 0.05 }}
+        initialRegion={{ latitude: lat, longitude: lon, latitudeDelta: delta, longitudeDelta: delta }}
       >
         <Marker coordinate={{ latitude: lat, longitude: lon }} pinColor={colors.accent} />
       </MapView>

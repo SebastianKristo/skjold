@@ -10,8 +10,8 @@ import { Icon } from './Icon';
 import { FaceAvatar } from './SkjoldRing';
 import { Button, Chip, Kicker, T, Toggle } from './ui';
 
-// Søkepanelet: åpnes fra søkefeltet øverst (web og nettbrett) eller fra filterknappen i Utforsk.
-// Filterbrikker for søketype, personer, dato, steder og medier, og «Flere filtre». «Søk» viser treffene i Utforsk.
+// Søkepanelet: åpnes fra søkefeltet øverst (web og nettbrett) eller fra filterknappen i Søk-fanen.
+// Filterbrikker for søketype, personer, dato, steder, kamera og medier, og «Flere filtre». «Søk» viser treffene i Søk-fanen.
 
 const YEAR = new Date().getFullYear();
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -120,6 +120,15 @@ function SearchPanel({ initial }: { initial: SearchFilters }) {
               <Kicker>Steder</Kicker>
               <View style={s.chips}>
                 {ex.data.places.slice(0, 14).map((p) => <Chip key={p.city} label={p.city} active={f.place === p.city} onPress={() => set({ place: f.place === p.city ? undefined : p.city })} />)}
+              </View>
+            </View>
+          ) : null}
+
+          {ex.data?.cameras.length ? (
+            <View style={s.group}>
+              <Kicker>Kamera</Kicker>
+              <View style={s.chips}>
+                {ex.data.cameras.slice(0, 14).map((c) => <Chip key={`${c.make}-${c.model}`} label={c.model} active={f.camera === c.model} onPress={() => set({ camera: f.camera === c.model ? undefined : c.model })} />)}
               </View>
             </View>
           ) : null}

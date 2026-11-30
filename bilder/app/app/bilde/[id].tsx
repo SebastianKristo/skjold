@@ -44,6 +44,9 @@ export default function Viewer() {
 
   const current = list[index];
 
+  // «Nylig sett» i Søk.
+  useEffect(() => { if (current) api.markViewed(current.id); }, [current?.id]);
+
   // Detaljene (exif, ansikter, ting, album) til bildet som vises.
   useEffect(() => {
     if (!current) return;
