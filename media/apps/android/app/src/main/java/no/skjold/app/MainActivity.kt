@@ -7,11 +7,15 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import no.skjold.app.nav.SkjoldApp
+import no.skjold.app.ui.LaunchSplashOverlay
 import no.skjold.app.ui.theme.SkjoldTheme
 import no.skjold.core.Skjold
 
@@ -44,7 +48,11 @@ class MainActivity : FragmentActivity() {
                 onDispose {}
             }
             SkjoldTheme(theme) {
-                SkjoldApp()
+                Box(Modifier.fillMaxSize()) {
+                    SkjoldApp()
+                    // «Vifte»-animasjonen ved kaldstart; første skjerm velges synkront, så appen er klar med en gang.
+                    LaunchSplashOverlay()
+                }
             }
         }
     }

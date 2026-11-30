@@ -8,6 +8,7 @@ import './styles/layout.css';
 import './styles/pages.css';
 import './styles/browse.css';
 import './styles/player.css';
+import './styles/splash.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

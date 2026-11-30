@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { AppShell } from './components/AppShell';
 import { EmptyState, PageLoader } from './components/Feedback';
+import { LaunchSplash } from './components/LaunchSplash';
 import { ToastProvider } from './components/Toast';
 import { AppAuthPage, AuthCallbackPage, LoginPage, SetupPage, UnreachablePage } from './pages/AuthPages';
 import { LinkDevicePage } from './pages/LinkDevicePage';
@@ -72,6 +73,14 @@ function Gate() {
   );
 }
 
+/** «Vifte» ved sideinnlasting; tones over i appen når innloggingsstatusen er kjent. Ikke i nettleserinnloggingen for apper. */
+function Splash() {
+  const { status } = useAuth();
+  const { pathname } = useLocation();
+  const [skip] = useState(() => pathname.startsWith('/auth/'));
+  return <LaunchSplash ready={status !== 'loading'} skip={skip} />;
+}
+
 export function App() {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -79,6 +88,7 @@ export function App() {
         <ToastProvider>
           <ProfilesProvider>
             <Gate />
+            <Splash />
           </ProfilesProvider>
         </ToastProvider>
       </AuthProvider>

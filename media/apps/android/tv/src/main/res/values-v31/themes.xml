@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: systemets oppstartsskjerm er bare den mørke bakgrunnen (uten ikon), så den går sømløst
+         over i «Vifte»-animasjonen (ui/LaunchSplash.kt). Ellers lik values/themes.xml. -->
+    <style name="Theme.SkjoldTv" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/skjold_background</item>
+        <item name="android:colorAccent">@color/skjold_accent</item>
+        <item name="android:windowSplashScreenBackground">@color/skjold_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

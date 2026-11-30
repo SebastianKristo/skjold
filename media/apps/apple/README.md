@@ -101,6 +101,12 @@ Shared/
   fokus (logo, metalinje med TMDB-chip og «igjen», handling, «Medvirkende», kvalitetspiller), detaljside med
   VERSJON / LYD / UNDERTEKSTER-linje, hvit «Spill av»-kapsel og runde glassknapper, sesongpiller, episodehylle
   og «Manglende episoder», egen kalender. Menu-knappen på en faneside flytter fokus til toppfeltet.
+* **Apple TV – oppsett og innlogging (`Screens/TVOnboardingViews.swift`):** egne skjermer i full størrelse med
+  samme glød og logo. Innloggingen viser først et stort hvitt kort med QR-kode og kode («Skann med mobilen for å
+  logge inn»): QR-en peker til serverens `/link?code=…`, mobilen godkjenner, og TV-en logger inn selv
+  (`DeviceCodeLoginSession` spør `/api/auth/device/poll`; utløpt kode byttes automatisk). «Logg inn med passord»
+  åpner en egen skjerm med store felt (også «Opprett administrator»). Serverskjermen viser sist brukte server og
+  servere funnet med Bonjour (`_skjold._tcp`) som store fliser, og adressefelt med «Avanserte valg».
 * **Sonarr/Radarr (docs/ARR.md, `Screens/ArrViews.swift`):** vises bare når `/api/system/info` har `arr`.
   Kalenderen viser klokkeslett-pille, PREMIERE og status («Kommer», «Lastes ned 42 %»); oppføringer utenfor
   biblioteket åpner «Last ned» / «Be om». Søket får «Ikke i biblioteket» (film → forespørsel, serie → ark med

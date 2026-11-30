@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { imageUrl, mediaUrl } from '../api/client';
 import { api } from '../api/endpoints';
-import type { ItemDetail, MediaSegment, PlaybackInfo, QualityId, SubtitleTrack } from '../api/types';
+import type { ItemDetail, ItemSummary, MediaSegment, PlaybackInfo, QualityId, SubtitleTrack } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { Spinner } from '../components/Feedback';
 import { Icon } from '../components/Icon';
@@ -14,12 +14,20 @@ import { errorMessage, useInterval } from '../utils/hooks';
 import { airplaySupported, castControls, castItem, castTime, chromecastSupported, endCastSession, isCasting, useCast } from './cast';
 import { buildDeviceProfile, isCellular, preferNativeHls, preferredQuality } from './deviceProfile';
 import { NextEpisodeCard } from './NextEpisodeCard';
-import { clientLog, getWebPrefs, STEP_DOWN, useWebPrefs } from '../utils/webPrefs';
+import { clientLog, getWebPrefs, setWebPrefs, STEP_DOWN, useWebPrefs } from '../utils/webPrefs';
 import { cueLine, SUB_BG, SUB_SIZE } from '../pages/settings/subtitleStyle';
 import { Scrubber } from './Scrubber';
-import { AudioPanel, QualityPanel, SubtitlePanel, type PanelKind } from './TrackPanel';
+import { PlaybackSettings, rateLabel } from './PlaybackSettings';
+
+/** «settings» = Avspillingsinnstillinger (sliders), «more» = the ⋮ menu. */
+type PanelKind = 'settings' | 'more';
 
 const VOLUME_KEY = 'skjold.volume';
+const METHOD_LABEL: Record<PlaybackInfo['method'], string> = {
+  direct: 'Direkte avspilling',
+  remux: 'Direkte strøm (remux)',
+  transcode: 'Omkoding',
+};
 const HIDE_AFTER_MS = 3000;
 
 export function PlayerRoute() {
@@ -47,7 +55,7 @@ function readVolume(): number {
 }
 
 function Player({ itemId }: { itemId: string }) {
-  const { user, qualities, system } = useAuth();
+  const { user, qualities, system, updatePreferences } = useAuth();
   const prefs = user?.preferences;
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -91,6 +99,10 @@ function Player({ itemId }: { itemId: string }) {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [scrubbing, setScrubbing] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [rate, setRate] = useState(1);
+  const [prevEpisode, setPrevEpisode] = useState<ItemSummary | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const swallowClickRef = useRef(false);
 
   const sessionRef = useRef<{ id: string; isHls: boolean } | null>(null);
   const requestRef = useRef(0);
@@ -187,6 +199,21 @@ function Player({ itemId }: { itemId: string }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemId]);
+
+  // «Forrige»: the episode before this one in the same season (the API only gives the next one).
+  useEffect(() => {
+    if (item?.type !== 'episode' || !item.seasonId) return;
+    const ac = new AbortController();
+    api
+      .children(item.seasonId, ac.signal)
+      .then((list) => {
+        const eps = list.filter((x) => x.type === 'episode').sort((a, b) => (a.episodeNumber ?? 0) - (b.episodeNumber ?? 0));
+        const i = eps.findIndex((x) => x.id === item.id);
+        setPrevEpisode(i > 0 ? eps[i - 1] : null);
+      })
+      .catch(() => undefined);
+    return () => ac.abort();
+  }, [item?.id, item?.type, item?.seasonId]);
 
   // Attach the source whenever PlaybackInfo changes.
   useEffect(() => {
@@ -451,7 +478,6 @@ function Player({ itemId }: { itemId: string }) {
   if (subtitleId) lastSubRef.current = subtitleId;
 
   const selectSubtitle = (id: string | null) => {
-    setPanel(null);
     const t = subTracks.find((x) => x.id === id);
     const needsBurn = !!t && !t.textBased;
     setSubtitleId(id);
@@ -526,6 +552,17 @@ function Player({ itemId }: { itemId: string }) {
     if (videoRef.current) videoRef.current.volume = volume;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Avspillingshastighet: defaultPlaybackRate survives a reloaded source (quality / audio switch).
+  const changeRate = (r: number) => {
+    const v = videoRef.current;
+    if (v) {
+      v.defaultPlaybackRate = r;
+      v.playbackRate = r;
+    }
+    setRate(r);
+    showNotice(`Hastighet ${rateLabel(r)}`);
+  };
 
   const toggleFullscreen = useCallback(() => {
     const el = containerRef.current;
@@ -602,6 +639,31 @@ function Player({ itemId }: { itemId: string }) {
     navigate(`/play/${encodeURIComponent(next.id)}`, { replace: true });
   }, [navigate, next]);
 
+  const goPrev = useCallback(() => {
+    if (!prevEpisode) return;
+    navigate(`/play/${encodeURIComponent(prevEpisode.id)}`, { replace: true });
+  }, [navigate, prevEpisode]);
+
+  /** «Stopp»: stop and close the player (the unmount reports the position and ends the session). */
+  const stopPlayback = useCallback(() => {
+    if (isCasting()) endCastSession();
+    videoRef.current?.pause();
+    exit();
+  }, [exit]);
+
+  // Clicking anywhere outside an open panel closes it (and that click does nothing else).
+  useEffect(() => {
+    if (!panel) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (!t || panelRef.current?.contains(t) || t.closest(`[data-panel-toggle="${panel}"]`)) return;
+      setPanel(null);
+      if (t.closest('.player__click')) swallowClickRef.current = true;
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [panel]);
+
   // ---------------------------------------------------------------- segments & next episode
   const skipSeg = segments.find((s) => (s.type === 'intro' || s.type === 'recap') && time >= s.start && time < s.end - 0.5) ?? null;
 
@@ -648,6 +710,7 @@ function Player({ itemId }: { itemId: string }) {
       navigator.mediaSession.setActionHandler('seekbackward', () => seekBy(-10));
       navigator.mediaSession.setActionHandler('seekforward', () => seekBy(10));
       navigator.mediaSession.setActionHandler('nexttrack', next ? goNext : null);
+      navigator.mediaSession.setActionHandler('previoustrack', prevEpisode ? goPrev : null);
     } catch {
       /* unsupported action */
     }
@@ -657,12 +720,13 @@ function Player({ itemId }: { itemId: string }) {
         navigator.mediaSession.setActionHandler('seekbackward', null);
         navigator.mediaSession.setActionHandler('seekforward', null);
         navigator.mediaSession.setActionHandler('nexttrack', null);
+        navigator.mediaSession.setActionHandler('previoustrack', null);
       } catch {
         /* ignore */
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, next]);
+  }, [item, next, prevEpisode]);
 
   // ---------------------------------------------------------------- keyboard
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined);
@@ -670,7 +734,9 @@ function Player({ itemId }: { itemId: string }) {
     if (document.body.classList.contains('has-modal')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement | null;
-    if (t && ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+    const inField = !!t && ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+    // Esc still closes the settings panel from one of its dropdowns / the checkbox.
+    if (inField && !(panel && e.key === 'Escape')) return;
     if (panel && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' ', 'Tab'].includes(e.key)) {
       poke();
       return; // spatial nav / native buttons inside the panel
@@ -711,6 +777,9 @@ function Player({ itemId }: { itemId: string }) {
         break;
       case 'N':
         if (next) goNext();
+        break;
+      case 'P':
+        if (prevEpisode) goPrev();
         break;
       case 'Escape':
         if (panel) setPanel(null);
@@ -757,6 +826,8 @@ function Player({ itemId }: { itemId: string }) {
     setBuffered(end);
   };
   const onPlaying = () => {
+    const v = videoRef.current;
+    if (v && v.playbackRate !== rate) v.playbackRate = rate;
     setPlaying(true);
     setWaiting(false);
     setLoadingStream(false);
@@ -786,9 +857,12 @@ function Player({ itemId }: { itemId: string }) {
 
   // ---------------------------------------------------------------- render
   const title = item?.type === 'episode' ? item.showTitle ?? item.title : item?.title ?? '';
-  const subtitle = item?.type === 'episode' ? [episodeCode(item), item.title].filter(Boolean).join(' · ') : item?.year ? String(item.year) : '';
+  // «S1 · E5 — Episodetittel» (episodes only)
+  const episodeLine = item?.type === 'episode' ? [episodeCode(item), item.title].filter(Boolean).join(' — ') : '';
   const volIcon = muted || volume === 0 ? 'mute' : volume < 0.5 ? 'volumeLow' : 'volume';
-  const currentQualityLabel = qualities.find((q) => q.id === quality)?.label ?? quality;
+  const shownTime = casting ? cast.time : time;
+  const shownDuration = casting ? cast.duration || duration : duration;
+  const isPlaying = casting ? cast.playing : playing;
 
   return (
     <div
@@ -833,6 +907,10 @@ function Player({ itemId }: { itemId: string }) {
       <div
         className="player__click"
         onClick={(e) => {
+          if (swallowClickRef.current) {
+            swallowClickRef.current = false;
+            return;
+          }
           if (panel) return setPanel(null);
           if ((e.nativeEvent as PointerEvent).pointerType === 'touch') return;
           togglePlay();
@@ -861,45 +939,143 @@ function Player({ itemId }: { itemId: string }) {
       )}
 
       <header className="player__top">
-        <button className="icon-btn icon-btn--glass" onClick={exit} aria-label="Lukk spiller">
-          <Icon name="back" size={22} />
+        <button className="ptop__btn" onClick={exit} aria-label="Lukk spilleren" title="Tilbake (Esc)">
+          <Icon name="chevronDown" size={22} />
         </button>
-        <div className="player__titles">
-          <div className="player__title">{title}</div>
-          {subtitle && <div className="player__subtitle">{subtitle}</div>}
-        </div>
+        <button className="ptop__btn" onClick={toggleFullscreen} aria-label={fullscreen ? 'Avslutt fullskjerm' : 'Fullskjerm'} title={fullscreen ? 'Avslutt fullskjerm (f)' : 'Fullskjerm (f)'}>
+          <Icon name={fullscreen ? 'minimize' : 'maximize'} size={20} />
+        </button>
       </header>
 
       <div className="player__bottom">
         <Scrubber
-          current={casting ? cast.time : time}
-          duration={casting ? cast.duration || duration : duration}
+          current={shownTime}
+          duration={shownDuration}
           buffered={casting ? 0 : buffered}
           segments={segments}
           onSeek={casting ? castControls.seek : seek}
           onScrubbing={setScrubbing}
           trickplay={info?.trickplay ?? null}
         />
-        <div className="player__bar">
-          <div className="player__group">
-            <button
-              className="pbtn"
-              onClick={casting ? castControls.playPause : togglePlay}
-              aria-label={(casting ? cast.playing : playing) ? 'Pause' : 'Spill av'}
-              title={(casting ? cast.playing : playing) ? 'Pause (mellomrom)' : 'Spill av (mellomrom)'}
-            >
-              <Icon name={(casting ? cast.playing : playing) ? 'pause' : 'play'} size={26} />
+        <div className="pbar">
+          <div className="pbar__info">
+            <div className="pbar__title">{title}</div>
+            {episodeLine && <div className="pbar__line">{episodeLine}</div>}
+            <div className="pbar__line tabular">
+              {formatClock(shownTime)} / {formatClock(shownDuration)}
+            </div>
+          </div>
+
+          <div className="pbar__transport">
+            <button className="pbtn" onClick={goPrev} disabled={!prevEpisode} aria-label="Forrige episode" title="Forrige episode (Shift+P)">
+              <Icon name="previous" size={18} />
             </button>
             <button className="pbtn" onClick={() => (casting ? castControls.seek(Math.max(0, cast.time - 10)) : seekBy(-10))} aria-label="Tilbake 10 sekunder" title="−10 s (←)">
-              <Icon name="replay10" size={24} />
+              <Icon name="replay10" size={22} />
             </button>
-            <button className="pbtn" onClick={() => (casting ? castControls.seek(cast.time + 10) : seekBy(10))} aria-label="Frem 10 sekunder" title="+10 s (→)">
-              <Icon name="forward10" size={24} />
+            <button
+              className="pbtn pbtn--play"
+              onClick={casting ? castControls.playPause : togglePlay}
+              aria-label={isPlaying ? 'Pause' : 'Spill av'}
+              title={isPlaying ? 'Pause (mellomrom)' : 'Spill av (mellomrom)'}
+            >
+              <Icon name={isPlaying ? 'pause' : 'play'} size={20} />
+            </button>
+            <button className="pbtn" onClick={() => (casting ? castControls.seek(cast.time + 30) : seekBy(30))} aria-label="Frem 30 sekunder" title="+30 s">
+              <Icon name="forward30" size={22} />
+            </button>
+            <button className="pbtn" onClick={goNext} disabled={!next} aria-label="Neste episode" title="Neste episode (Shift+N)">
+              <Icon name="next" size={18} />
+            </button>
+            <button className="pbtn" onClick={stopPlayback} aria-label="Stopp" title="Stopp">
+              <Icon name="stop" size={18} />
+            </button>
+          </div>
+
+          <div className="pbar__extra">
+            <div className="pmore">
+              <button
+                className={`pbtn ${panel === 'more' ? 'is-active' : ''}`}
+                onClick={() => setPanel(panel === 'more' ? null : 'more')}
+                aria-label="Mer"
+                title="Mer"
+                aria-haspopup="menu"
+                aria-expanded={panel === 'more'}
+                data-panel-toggle="more"
+              >
+                <Icon name="moreVertical" size={20} />
+              </button>
+              {panel === 'more' && (
+                <div className="pmore__menu glass" role="menu" aria-label="Mer" ref={panelRef} data-nav-scope>
+                  {pipSupported && (
+                    <button className="menu__item" role="menuitem" onClick={() => (setPanel(null), void togglePip())} data-nav>
+                      <Icon name="pip" size={18} />
+                      <span>{pip ? 'Avslutt bilde i bilde' : 'Bilde i bilde'}</span>
+                    </button>
+                  )}
+                  {canAirplay && (
+                    <button className="menu__item" role="menuitem" onClick={() => (setPanel(null), showAirplayPicker())} data-nav>
+                      <Icon name="airplay" size={18} />
+                      <span>AirPlay</span>
+                    </button>
+                  )}
+                  {canChromecast && (
+                    <button className="menu__item" role="menuitem" onClick={() => (setPanel(null), casting ? endCastSession() : void startCasting())} data-nav>
+                      <Icon name="cast" size={18} />
+                      <span>{casting ? `Slutt å spille av på ${cast.device ?? 'TV'}` : 'Spill av på TV'}</span>
+                    </button>
+                  )}
+                  {(pipSupported || canAirplay || canChromecast) && <div className="menu__sep" role="separator" />}
+                  <button
+                    className="menu__item"
+                    role="menuitem"
+                    onClick={() => {
+                      setPanel(null);
+                      videoRef.current?.pause();
+                      setSearchOpen(true);
+                    }}
+                    data-nav
+                  >
+                    <Icon name="search" size={18} />
+                    <span>Søk etter undertekster…</span>
+                  </button>
+                  {activeSub && (
+                    <button className="menu__item" role="menuitem" onClick={() => navigate(`/subtitles/${encodeURIComponent(activeSub.id)}/edit?item=${encodeURIComponent(itemId)}`)} data-nav>
+                      <Icon name="edit" size={18} />
+                      <span>Rediger undertekst…</span>
+                    </button>
+                  )}
+                  {info && (
+                    <>
+                      <div className="menu__sep" role="separator" />
+                      <div className="pmore__info">
+                        <div className="pmore__info-title">Avspillingsinfo</div>
+                        <div>
+                          {METHOD_LABEL[info.method]}
+                          {cellular ? ' · mobildata' : remote ? ' · ekstern tilkobling' : ''}
+                        </div>
+                        {(info.transcodeReasons ?? []).map((r) => (
+                          <div key={r} className="pmore__reason">
+                            {r}
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+            <button
+              className={`pbtn ${panel === 'settings' ? 'is-on' : ''}`}
+              onClick={() => setPanel(panel === 'settings' ? null : 'settings')}
+              aria-label="Avspillingsinnstillinger"
+              title="Avspillingsinnstillinger"
+              aria-expanded={panel === 'settings'}
+              data-panel-toggle="settings"
+            >
+              <Icon name="sliders" size={20} />
             </button>
             <div className="player__volume">
-              <button className="pbtn" onClick={toggleMute} aria-label={muted ? 'Slå på lyd' : 'Demp'} title="Demp (m)">
-                <Icon name={volIcon} size={24} />
-              </button>
               <input
                 type="range"
                 className="volume-slider"
@@ -911,99 +1087,43 @@ function Player({ itemId }: { itemId: string }) {
                 aria-label="Volum"
                 style={{ ['--val' as string]: `${(muted ? 0 : volume) * 100}%` }}
               />
+              <button className="pbtn" onClick={toggleMute} aria-label={muted ? 'Slå på lyd' : 'Demp'} title="Demp (m)">
+                <Icon name={volIcon} size={20} />
+              </button>
             </div>
-            <span className="player__time tabular">
-              {formatClock(casting ? cast.time : time)} <span className="muted">/ {formatClock(casting ? cast.duration || duration : duration)}</span>
-            </span>
-          </div>
-          <div className="player__group">
-            {next && (
-              <button className="pbtn" onClick={goNext} aria-label="Neste episode" title="Neste episode (Shift+N)">
-                <Icon name="next" size={22} />
-              </button>
-            )}
-            <button className={`pbtn ${panel === 'subtitles' ? 'is-active' : ''} ${subtitleId ? 'is-on' : ''}`} onClick={() => setPanel(panel === 'subtitles' ? null : 'subtitles')} aria-label="Undertekster" title="Undertekster (c)" aria-expanded={panel === 'subtitles'}>
-              <Icon name="subtitles" size={24} />
-            </button>
-            <button className={`pbtn ${panel === 'audio' ? 'is-active' : ''}`} onClick={() => setPanel(panel === 'audio' ? null : 'audio')} aria-label="Lyd" title="Lydspor" aria-expanded={panel === 'audio'}>
-              <Icon name="audio" size={22} />
-            </button>
-            <button className={`pbtn pbtn--text ${panel === 'quality' ? 'is-active' : ''}`} onClick={() => setPanel(panel === 'quality' ? null : 'quality')} aria-label={`Kvalitet: ${currentQualityLabel}`} title="Kvalitet" aria-expanded={panel === 'quality'}>
-              <Icon name="quality" size={22} />
-              <span className="pbtn__label">{quality === 'original' ? 'Original' : quality.split('-')[0]}</span>
-            </button>
-            {pipSupported && (
-              <button className={`pbtn ${pip ? 'is-on' : ''}`} onClick={togglePip} aria-label="Bilde i bilde" title="Bilde i bilde">
-                <Icon name="pip" size={22} />
-              </button>
-            )}
-            {canAirplay && (
-              <button className="pbtn" onClick={showAirplayPicker} aria-label="AirPlay" title="AirPlay">
-                <Icon name="airplay" size={22} />
-              </button>
-            )}
-            {canChromecast && (
-              <button
-                className={`pbtn ${casting ? 'is-on' : ''}`}
-                onClick={() => (casting ? endCastSession() : void startCasting())}
-                aria-label={casting ? `Slutt å spille av på ${cast.device ?? 'TV'}` : 'Spill av på TV'}
-                title={casting ? `Spilles på ${cast.device ?? 'TV'} – trykk for å koble fra` : 'Spill av på TV (Chromecast)'}
-              >
-                <Icon name="cast" size={22} />
-              </button>
-            )}
-            <button className="pbtn" onClick={toggleFullscreen} aria-label={fullscreen ? 'Avslutt fullskjerm' : 'Fullskjerm'} title="Fullskjerm (f)">
-              <Icon name={fullscreen ? 'exitFullscreen' : 'fullscreen'} size={22} />
-            </button>
           </div>
         </div>
       </div>
 
-      {panel && (
-        <div className="player__panel">
-          {panel === 'subtitles' && (
-            <SubtitlePanel
-              tracks={subTracks}
-              selectedId={subtitleId}
-              onSelect={selectSubtitle}
-              offsetMs={activeSub?.offsetMs ?? 0}
-              onOffset={changeOffset}
-              onSearch={() => {
-                setPanel(null);
-                videoRef.current?.pause();
-                setSearchOpen(true);
-              }}
-              onEdit={(id) => navigate(`/subtitles/${encodeURIComponent(id)}/edit?item=${encodeURIComponent(itemId)}`)}
-            />
-          )}
-          {panel === 'audio' && info && (
-            <AudioPanel
-              tracks={info.audioTracks}
-              selectedIndex={info.selectedAudioIndex}
-              onSelect={(i) => {
-                setPanel(null);
-                if (i !== info.selectedAudioIndex) restart({ audioIndex: i });
-              }}
-            />
-          )}
-          {panel === 'quality' && info && (
-            <QualityPanel
-              qualities={qualities}
-              current={quality}
-              method={info.method}
-              cellular={cellular}
-              remote={remote}
-              reasons={info.transcodeReasons ?? []}
-              onSelect={(q) => {
-                setPanel(null);
-                if (q !== quality) {
-                  setQuality(q);
-                  restart({ quality: q });
-                }
-              }}
-            />
-          )}
-        </div>
+      {panel === 'settings' && (
+        <PlaybackSettings
+          ref={panelRef}
+          qualities={qualities}
+          quality={quality}
+          onQuality={(q) => {
+            if (q === quality) return;
+            setQuality(q);
+            restart({ quality: q });
+          }}
+          rate={rate}
+          onRate={changeRate}
+          info={info}
+          onAudio={(i) => {
+            if (info && i !== info.selectedAudioIndex) restart({ audioIndex: i });
+          }}
+          subTracks={subTracks}
+          subtitleId={subtitleId}
+          onSubtitle={selectSubtitle}
+          activeSub={activeSub}
+          offsetMs={activeSub?.offsetMs ?? 0}
+          onOffset={changeOffset}
+          webPrefs={webPrefs}
+          onWebPrefs={setWebPrefs}
+          autoPlayNext={autoNext}
+          onAutoPlayNext={(on) => void updatePreferences({ autoPlayNext: on }).catch(() => showNotice('Kunne ikke lagre innstillingen'))}
+          isEpisode={item?.type === 'episode'}
+          casting={casting}
+        />
       )}
 
       {skipSeg && !scrubbing && !(prefs?.autoSkipIntro && !skippedRef.current.has(skipSeg.id)) && (

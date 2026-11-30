@@ -84,11 +84,15 @@ const PATHS = {
   lock: 'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 7M18 14a6 6 0 0 1 4 7',
   backspace: 'M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7zM12 9l6 6M18 9l-6 6',
+  previous: 'M19 5v14l-9-7zM7 5H5v14h2z',
+  forward30: 'M20 12a8 8 0 1 1-2.4-5.7M20 4v4h-4M8.6 10h2.7l-1.5 2.1a1.45 1.45 0 1 1-1.4 2.4M13.2 10h2.4v5h-2.4z',
+  stop: 'M7.5 6h9A1.5 1.5 0 0 1 18 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 16.5v-9A1.5 1.5 0 0 1 7.5 6z',
+  sliders: 'M4 6h8M16 6h4M14 4v4M4 12h2M10 12h10M8 10v4M4 18h10M18 18h2M16 16v4',
 } as const;
 
 export type IconName = keyof typeof PATHS;
 
-const FILLED: Partial<Record<IconName, true>> = { play: true, pause: true, skip: true, next: true, caretDown: true };
+const FILLED: Partial<Record<IconName, true>> = { play: true, pause: true, skip: true, next: true, previous: true, stop: true, caretDown: true };
 
 /** Icons drawn with dots that need a heavier stroke. */
 const HEAVY: Partial<Record<IconName, number>> = { more: 3, dots: 3, moreVertical: 3.2 };
