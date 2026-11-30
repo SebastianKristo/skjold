@@ -134,7 +134,11 @@ mapper). Kartet åpnes fra Steder. På iPhone og iPad er fanelinja systemets ege
 iOS 26 tegner i Liquid Glass, med Søk som egen rund knapp på iPhone. På Android og web er fanene en flytende glasskapsel
 med en egen rund søkeknapp.
 Visning: sveip mellom bilder, zoom, info-panel (dato, sted på kart, kamera, personer, ting, album), del, favoritt,
-slett. **Backup**: velg album på telefonen, bakgrunnsopplasting, bare Wi-Fi, status. Innlogging: serveradresse +
+slett. Kontrollene ligger i glass over bildet: datokapsel (trykk gir info), «…»-meny (Kopier, Dupliser, Skjul,
+lysbildefremvisning, legg til i album eller avlukket mappe, endre dato og sted, ikke vis en person) og filmstripe.
+**Redigering** (Stiler, Juster, Beskjær, Verktøy) gjøres i appen. Serveren har ingen versjoner av et bilde: det redigerte
+lastes opp som et nytt bilde med `POST /api/assets` (samme `taken_at`), og sted, beskrivelse og favoritt kopieres med
+`PATCH /api/assets/:id`. «Erstatt» legger det nye i de samme albumene og flytter originalen til papirkurven. **Backup**: velg album på telefonen, bakgrunnsopplasting, bare Wi-Fi, status. Innlogging: serveradresse +
 e-post/passord, eller «Logg inn med Skjold». Mørk modus som standard, Skjold-design. iPad og nettbrett: sidemeny.
 
 ## Presiseringer og tillegg fra serveren (bilder/server)
