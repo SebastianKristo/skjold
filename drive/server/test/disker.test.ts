@@ -156,6 +156,22 @@ describe('eksterne disker (Skjold Drive Lager)', () => {
     expect((await t.api('GET', '/api/me', undefined, ola)).json.used_bytes).toBe(15);
   });
 
+  it('en ondsinnet Lager kan ikke skrive utenfor brukerens mappe med filnavnet (kopier til Min Drive)', async () => {
+    const ekte = klient.lager.stat.bind(klient.lager);
+    try {
+      for (const navn of ['../kari/ond.txt', '../../data/ond.txt', '..', 'a/../../ond.txt']) {
+        klient.lager.stat = async (sti: string) => ({ ...(await ekte(sti)), name: navn });
+        const c = await t.api('POST', `/api/disks/${diskId}/copy-to-drive`, { path: '/Bilder/notat.txt' }, ola);
+        expect(c.status).toBe(400);
+      }
+    } finally {
+      klient.lager.stat = ekte;
+    }
+    expect(existsSync(join(t.dir, 'filer', 'kari', 'ond.txt'))).toBe(false);
+    expect(existsSync(join(t.dir, 'data', 'ond.txt'))).toBe(false);
+    expect(existsSync(join(t.dir, 'filer', 'ond.txt'))).toBe(false);
+  });
+
   it('Skjold Backup: bare med bryteren på, bare lesing, og stopper når den slås av', async () => {
     // Drive er koblet til Skjold Cloud (falsk), og Cloud-nøkkelen signerer tjenestetokenene.
     const iss = 'https://cloud.eksempel.no';
