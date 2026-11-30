@@ -41,6 +41,7 @@ const MARKER = ['never', 'scheduled', 'scheduledAndAdded'] as const;
 const RULES: { [K in keyof MediaSettings]?: (v: unknown) => MediaSettings[K] } = {
   libraryAutoScan: (v) => bool('libraryAutoScan', v),
   libraryMonitorDelaySec: (v) => int('libraryMonitorDelaySec', v, 5, 3600, 'Forsinkelse for overvåking'),
+  partialScan: (v) => bool('partialScan', v),
   libraryScanIntervalHours: (v) => int('libraryScanIntervalHours', v, 0, 168, 'Skanneintervall'),
   libraryEmptyTrash: (v) => bool('libraryEmptyTrash', v),
   allowMediaDeletion: (v) => bool('allowMediaDeletion', v),

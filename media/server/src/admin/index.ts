@@ -14,6 +14,7 @@ import { startMetrics } from './metrics.js';
 import { liveSessions } from './history.js';
 import { DEFAULT_DOWNLOADS_DIR } from './mediaSettings.js';
 import { startJellyfinSettingsSync } from '../engine/jellyfin/settingsSync.js';
+import { startPartialScanPoller } from '../engine/jellyfin/partialScan.js';
 
 export function applyDbCache() {
   const mb = getSettings().dbCacheSizeMB || 16;
@@ -94,4 +95,5 @@ export function startAdmin() {
   });
   startMaintenance();
   startJellyfinSettingsSync();
+  startPartialScanPoller();
 }

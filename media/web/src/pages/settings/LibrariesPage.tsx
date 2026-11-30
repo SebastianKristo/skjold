@@ -16,6 +16,8 @@ import {
 } from './ui';
 
 const JF = 'Med Jellyfin som motor';
+/** «hvert minutt», «hvert 2. minutt», «hvert 30. sekund» */
+const every = (sec: number) => (sec % 60 === 0 ? (sec === 60 ? 'hvert minutt' : `hvert ${sec / 60}. minutt`) : `hvert ${sec}. sekund`);
 const MARKER_OPTIONS: { value: MarkerMode; label: string }[] = [
   { value: 'never', label: 'Aldri' },
   { value: 'scheduled', label: 'I vedlikeholdsvinduet' },
@@ -68,7 +70,15 @@ export function LibrariesPage() {
     if (!ms.length) return null;
     const bad = ms.find((m) => m.status === 'unsupported' || m.status === 'error');
     if (bad) return <span title={bad.message ?? ''}><APill tone="amber">Overvåking: {bad.status === 'error' ? 'feil' : 'støttes ikke'}</APill></span>;
-    if (ms.every((m) => m.status === 'active')) return <APill tone="green">Overvåkes</APill>;
+    if (ms.every((m) => m.status === 'active')) {
+      const poll = ms.find((m) => m.mode === 'poll');
+      if (!poll) return <APill tone="green">Overvåkes</APill>;
+      return (
+        <span title="Nettverksdisker varsler ikke om endringer. Skjold sjekker mappene og skanner bare det som er nytt.">
+          <APill tone="green">Overvåkes (nettverksdisk – sjekkes {every(poll.pollSec ?? 60)})</APill>
+        </span>
+      );
+    }
     return null;
   };
   const closeDrawer = () => {
@@ -182,6 +192,15 @@ export function LibrariesPage() {
               <Row label="Skann biblioteker automatisk" help={jf ? 'Jellyfin følger med på mappene og skanner når filer endres.' : 'Skanner når filer legges til, flyttes eller slettes. Nettverksdisker varsler ikke – bruk jevnlig skanning for dem.'}>
                 <Toggle checked={s.libraryAutoScan} onChange={(v) => f.set('libraryAutoScan', v)} label="Skann biblioteker automatisk" />
               </Row>
+              {s.libraryAutoScan && (
+                <Row
+                  label="Skann bare mappen som endret seg"
+                  help="Når en endring oppdages, skannes bare mappen som endret seg – nye filmer og episoder kommer inn med en gang."
+                  disabledReason={jf ? null : 'Gjelder Jellyfin-motoren. Den innebygde skanneren leser bare nye og endrede filer.'}
+                >
+                  <Toggle checked={s.partialScan} onChange={(v) => f.set('partialScan', v)} label="Skann bare mappen som endret seg" disabled={!jf} />
+                </Row>
+              )}
               <Row label="Forsinkelse før skanning" help="Hvor lenge serveren venter etter siste endring, så kopier kan bli ferdige." advanced>
                 <NumberField value={s.libraryMonitorDelaySec} min={5} max={3600} unit="sekunder" label="Forsinkelse før skanning" onChange={(v) => f.set('libraryMonitorDelaySec', v)} />
               </Row>

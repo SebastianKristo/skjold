@@ -786,6 +786,7 @@ Unknown keys are ignored. In Jellyfin mode the marked (J) settings are also writ
 |---|---|---|
 | `libraryAutoScan` | bool (`SKJOLD_WATCH_FS`, true) | builtin: fs.watch per library folder (network file systems are reported as unsupported); J: `EnableRealtimeMonitor` per library |
 | `libraryMonitorDelaySec` | 5–3600 (30) | delay after the last change before scanning; J: `LibraryMonitorDelay` |
+| `partialScan` | bool (true) | «Skann bare mappen som endret seg» (vises når `libraryAutoScan` er på). Bare Jellyfin: når Skjold vet hvilke stier som endret seg, sendes `POST /Library/Media/Updated { Updates: [{ Path, UpdateType: Created\|Modified\|Deleted }] }` i stedet for `POST /Library/Refresh` – fra Sonarr/Radarr-webhooken (filene i hendelsen), nedlastingskøen (serie-/filmmappen) og pollingen av nettverksdisker. Bibliotekmapper på NFS/SMB/FUSE (Unraid-shares) sjekkes hvert minutt (`SKJOLD_PARTIAL_POLL_MS`, 60000): øverste nivå + sesongmappene, nye/endrede/borte mapper meldes etter `libraryMonitorDelaySec`. Lokale disker polles ikke (Jellyfins sanntidsovervåking ser dem). Sonarr/Radarr-stier oversettes til Jellyfins mapper med `SKJOLD_PATH_MAP` (`/tv=/media/tv;/movies=/media/movies`) eller en mappe med samme navn; ukjent sti, mer enn 500 endringer eller av = full skanning som før (`server/src/engine/jellyfin/partialScan.ts`) |
 | `libraryScanIntervalHours` | 0–168 (`SKJOLD_SCAN_INTERVAL_HOURS`, 6) | periodic scan, 0 = off; J: `RefreshLibrary` IntervalTrigger |
 | `libraryEmptyTrash` | bool (true) | builtin: missing files are deleted after a scan; off = kept in the trash. Files under an offline/empty library folder are never deleted. Not available in Jellyfin mode |
 | `allowMediaDeletion` | bool (false) | enables `DELETE /api/admin/items/:id/media` |
@@ -839,7 +840,7 @@ Quality ids `1080p-20`, `1080p-2` and `720p-2` were added.
 | GET | `/api/admin/system` | admin | version, git sha, node, ffmpeg capabilities (`toneMap.bt2390`, encoders, render devices), engine, `jellyfinSync: { at, ok, error, applied }`, db size |
 | POST | `/api/admin/system/check-update` | admin | GitHub releases check (only when the admin presses the button) |
 | POST | `/api/admin/jellyfin/sync` | admin | write the settings to Jellyfin now |
-| GET | `/api/admin/libraries` | admin | libraries + `monitors: { path, status: active\|unsupported\|error\|off, fsType, message }[]`, `files`, `sizeBytes`, `trash` |
+| GET | `/api/admin/libraries` | admin | libraries + `monitors: { path, status: active\|unsupported\|error\|off, fsType, message, mode: events\|poll, pollSec? }[]` (`poll` = nettverksdisk som Skjold sjekker selv, se `partialScan`; web: «Overvåkes (nettverksdisk – sjekkes hvert minutt)»), `files`, `sizeBytes`, `trash` |
 | GET | `/api/admin/library-health` | admin | `{ unmatched: { count, items }, pending: { count, tmdb }, troubleshooting: { count, items } }` |
 | POST | `/api/admin/libraries/:id/refresh-metadata` · `/analyze` | admin | full metadata refresh / markers + trickplay for one library |
 | POST | `/api/admin/libraries/maintenance` | admin | «Katalogvedlikehold»: empty trash, clean cache, optimise database → `{ taskId }` |

@@ -22,6 +22,7 @@ import { readLogs } from '../admin/logbuf.js';
 import { currentMbps, series, RANGES, type RangeId } from '../admin/metrics.js';
 import { taskRuns, runTask, listBackups, TASKS, type MaintenanceTask, cleanCache, optimizeDatabase } from '../admin/maintenance.js';
 import { folderMonitors, fsTypeOf, trashCount, trashList, emptyTrash } from '../admin/libraryAuto.js';
+import { pollStatus } from '../engine/jellyfin/partialScan.js';
 import { capabilities } from '../admin/capabilities.js';
 import { enqueue } from '../tasks.js';
 import { lastSync, syncJellyfinSettingsNow, jellyfinLibraryStatus, jellyfinAnalyze } from '../engine/jellyfin/settingsSync.js';
@@ -430,8 +431,13 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
       libraries: libs.map((l) => {
         const j = jfStatus.find((x) => x.id === l.id);
         const monitors = engineActive()
-          ? (l.paths ?? []).map((p: string) => ({ path: p, status: j?.monitor ? 'active' : 'off', fsType: null, message: j?.monitor ? null : 'Overvåking er slått av' }))
-          : folderMonitors(l.id);
+          ? (l.paths ?? []).map((p: string) => {
+              // Nettverksdisk: Jellyfin ser ikke endringene selv, Skjold sjekker mappen jevnlig (delvis skanning)
+              const poll = j?.monitor ? pollStatus(p) : null;
+              if (poll) return { path: p, status: poll.status, fsType: poll.fsType, message: poll.message, mode: 'poll', pollSec: poll.pollSec };
+              return { path: p, status: j?.monitor ? 'active' : 'off', fsType: null, message: j?.monitor ? null : 'Overvåking er slått av', mode: 'events' };
+            })
+          : folderMonitors(l.id).map((m) => ({ ...m, mode: 'events' }));
         const files = engineActive() ? null : get<{ c: number; s: number | null }>('SELECT COUNT(*) AS c, SUM(ms.size) AS s FROM media_sources ms JOIN items i ON i.id = ms.item_id WHERE i.library_id = ?', l.id);
         return {
           ...l, enabled: true, monitors, files: files?.c ?? null, sizeBytes: files?.s ?? null, trash: engineActive() ? 0 : trashCount(l.id),

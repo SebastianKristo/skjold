@@ -65,7 +65,8 @@ decided_by, message). Ikke-admins får `pending` når auto-godkjenning ikke gjel
 Sonarr + Radarr `/api/v3/queue?includeSeries=true&includeEpisode=true&includeMovie=true` →
 `[{ id, kind, title, subtitle ("S2 · E3"), posterUrl, progress 0–1, sizeLeft, timeLeft, status, quality,
      requestedBy }]`. Admin: `DELETE /api/arr/queue/:kind/:id` (fjern fra kø, valgfritt blokker utgivelse).
-Når en nedlasting er ferdig, ber Skjold om ny skanning av biblioteket (innebygd motor) / Jellyfin-refresh.
+Når en nedlasting er ferdig, ber Skjold om ny skanning av biblioteket (innebygd motor) / Jellyfin-refresh. Med Jellyfin og
+«Skann bare mappen som endret seg» (`partialScan`) skannes bare serie- eller filmmappen (Skjold slår den opp i Sonarr/Radarr).
 
 `/api/system/info` får `arr: { sonarr: boolean, radarr: boolean, requests: boolean }` slik at klientene viser
 «Søk og last ned», kalender-utgivelser og serverkøen bare når det er satt opp.
@@ -83,6 +84,12 @@ Skjold legger selv inn en tilkobling «Skjold Media» (type Webhook, POST) i Son
 hendelsene *Import/On Download*, *On Upgrade*, *On Rename*, *On Delete* (serie/film og fil). Hver slik hendelse oppdaterer
 biblioteket (Jellyfin: bibliotekskanning, innebygd: skanning av bibliotekene av riktig type), samlet i én skanning per 20 s –
 Jellyfin merker ikke at filer får nytt navn gjennom Docker/Unraid-mappene, og en gammel sti gir svart bilde ved avspilling.
+
+**Delvis skanning (Jellyfin):** med «Skann bare mappen som endret seg» på sender Skjold bare filene i hendelsene til
+Jellyfin (`POST /Library/Media/Updated`), så nye filmer og episoder kommer inn med en gang uten å skanne alt. Ser
+Sonarr/Radarr mappene under en annen sti enn Jellyfin (`/tv` mot `/media/tv`), oversetter Skjold stien: først
+`SKJOLD_PATH_MAP` (`/tv=/media/tv;/movies=/media/movies`), ellers en mappe med samme navn som bibliotekmappen. Finnes
+ingen treff, skannes hele biblioteket som før.
 
 * `POST /api/arr/webhook/:kind/:secret` – offentlig; `secret` er et tilfeldig token som lagres på serveren. Feil token → 404.
 * Registrering skjer 20 s etter start, når adresse/nøkkel endres og hver 6. time. Sonarr/Radarr sender en «Test» før de lagrer,

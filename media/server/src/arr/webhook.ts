@@ -2,6 +2,7 @@
  * Sonarr / Radarr → Skjold: a «Webhook» connection that Skjold sets up in Sonarr/Radarr itself (docs/ARR.md §7).
  * When a file is imported, upgraded, renamed, moved or deleted, the library is refreshed right away – Jellyfin does not
  * notice renames through the Docker/Unraid mount, and a stale path means a black picture on playback.
+ * Med «Skann bare mappen som endret seg» (Jellyfin) skannes bare filene/mappene i hendelsene (engine/jellyfin/partialScan.ts).
  *
  *   POST /api/arr/webhook/:kind/:secret   (public; the secret is a random token stored on the server)
  *
@@ -18,6 +19,7 @@ import { localUrls } from '../cloud/pairing.js';
 import { notFound } from '../util/misc.js';
 import { arr, arrConfigured, arrTarget, ARR_KINDS, ARR_NAME, isArrKind, type ArrKind } from './client.js';
 import { arrHooks } from './queue.js';
+import { webhookChanges, type PathChange } from '../engine/jellyfin/partialScan.js';
 
 export const ARR_WEBHOOK_PUBLIC = /^\/api\/arr\/webhook\//;
 const NAME = 'Skjold Media';
@@ -139,18 +141,24 @@ export async function ensureWebhook(kind: ArrKind): Promise<WebhookStatus> {
 // ---------- receiving ----------
 
 let pending = new Set<ArrKind>();
+/** Stiene fra hendelsene siden forrige skanning; null = minst én hendelse uten sti (da skannes alt). */
+let pendingChanges: PathChange[] | null = [];
 let timer: NodeJS.Timeout | null = null;
 /** Debounce: Sonarr/Radarr send one event per file (a rename of a whole library is hundreds) – refresh once. */
 export const webhookTiming = { debounceMs: 20_000 };
 
-function scheduleRefresh(kind: ArrKind) {
+function scheduleRefresh(kind: ArrKind, changes: PathChange[]) {
   pending.add(kind);
+  if (!changes.length) pendingChanges = null;
+  else pendingChanges?.push(...changes);
   if (timer) return;
   timer = setTimeout(() => {
     const kinds = [...pending];
+    const paths = pendingChanges;
     pending = new Set();
+    pendingChanges = [];
     timer = null;
-    void arrHooks.refreshLibrary(kinds).catch(() => undefined);
+    void arrHooks.refreshLibrary(kinds, { changes: paths?.length ? paths : null }).catch(() => undefined);
   }, webhookTiming.debounceMs);
   timer.unref();
 }
@@ -172,7 +180,7 @@ export function registerArrWebhook(app: FastifyInstance) {
     status[kind].lastEvent = { type, at: new Date().toISOString(), title: titleOf(body) };
     if (FILE_EVENTS.has(type)) {
       req.log.info({ kind, event: type, title: titleOf(body) }, `${ARR_NAME[kind]}: ${type} – biblioteket oppdateres`);
-      scheduleRefresh(kind);
+      scheduleRefresh(kind, webhookChanges(body));
     }
     return { ok: true };
   });

@@ -22,6 +22,7 @@ export interface MediaSettings {
   // ── Bibliotek
   libraryAutoScan: boolean; // fs watch (builtin) / EnableRealtimeMonitor (Jellyfin)
   libraryMonitorDelaySec: number; // debounce after a change (builtin) / LibraryMonitorDelay (Jellyfin)
+  partialScan: boolean; // Jellyfin: skann bare stiene som endret seg (POST /Library/Media/Updated) + polling av nettverksdisker
   libraryScanIntervalHours: number; // 0 = never
   libraryEmptyTrash: boolean; // remove missing files after every scan
   allowMediaDeletion: boolean; // admins may delete media files from Skjold
@@ -72,6 +73,7 @@ export const DEFAULT_DOWNLOADS_DIR = paths.downloads;
 export const mediaDefaults: MediaSettings = {
   libraryAutoScan: config.watchFs,
   libraryMonitorDelaySec: 30,
+  partialScan: true,
   libraryScanIntervalHours: config.scanIntervalHours,
   libraryEmptyTrash: true,
   allowMediaDeletion: false,

@@ -26,6 +26,11 @@ wget -O /boot/config/plugins/dockerMan/templates-user/my-Skjold.xml https://raw.
 Åpne `http://<unraid-ip>:7979` (eller klikk Skjold-ikonet → **WebUI**), opprett administratorkonto, og
 bibliotekene Filmer og Serier skannes automatisk. Følg fremdriften under **Innstillinger → Oppgaver**.
 
+**Nye filer med en gang:** Unraid-shares (`/mnt/user/...`) er et FUSE-filsystem, og en NAS-mappe er NFS/SMB. Der varsler
+ikke filsystemet om endringer inne i en container. Med Jellyfin som motor og «Skann bare mappen som endret seg» på
+(Biblioteker › Innstillinger › Skanning, standard) sjekker Skjold disse mappene hvert minutt og ber Jellyfin skanne bare
+den nye eller endrede mappen. Biblioteker-tabellen viser «Overvåkes (nettverksdisk – sjekkes hvert minutt)».
+
 ## Maskinvaretranskoding
 * **Intel iGPU (Quick Sync) / AMD:** sett *Maskinvarekoding* = `vaapi`, og behold enheten `/dev/dri`
   (vis «Show more settings»). Sjekk først at `/dev/dri` finnes: `ls /dev/dri` i terminalen.
