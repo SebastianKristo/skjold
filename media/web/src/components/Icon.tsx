@@ -119,26 +119,15 @@ export function Icon({
   );
 }
 
-/** Skjold mark (brand/logo/skjold-merke-*.svg): five rounded bars hanging from a common top, the middle one gold. */
-const BARS: [number, number, boolean][] = [
-  [0, 58.82, false],
-  [36.76, 88.24, false],
-  [73.53, 117.65, true],
-  [110.29, 88.24, false],
-  [147.06, 58.82, false],
-];
-
+/**
+ * Skjold Media-ikonet «Vifte»: fem blanke play-trekanter i vifte på dyp lilla. Samme fil som favicon
+ * (public/favicon.svg, laget av media/brand/lag-ikoner.mjs).
+ */
 export function Logo({ size = 28 }: { size?: number }) {
-  return (
-    <svg width={(size * 169.12) / 117.65} height={size} viewBox="0 0 169.12 117.65" aria-hidden="true" focusable="false" className="logo-mark">
-      {BARS.map(([x, h, gold]) => (
-        <rect key={x} x={x} y={0} width={22.06} height={h} rx={11.03} fill={gold ? '#D9A441' : 'var(--logo-bar, #F2F2EE)'} />
-      ))}
-    </svg>
-  );
+  return <img src={`${import.meta.env.BASE_URL}favicon.svg`} width={size} height={size} alt="" aria-hidden="true" draggable={false} className="logo-mark" />;
 }
 
-/** Mark + SKJOLD wordmark (Sora SemiBold) for the top bar. */
+/** Ikonet + SKJOLD-ordmerket (Sora SemiBold) i toppfeltet. */
 export function Wordmark({ size = 22 }: { size?: number }) {
   return (
     <span className="wordmark" role="img" aria-label="Skjold Media">

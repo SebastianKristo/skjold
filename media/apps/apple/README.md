@@ -47,10 +47,14 @@ open Skjold.xcodeproj
   * iPhone/iPad: velg skjemaet `SkjoldiOS` og en simulator eller enhet.
   * Apple TV: skjemaet `SkjoldTV` og en Apple TV-simulator / enhet.
   * Mac: skjemaet `SkjoldMac` → *My Mac*.
-* **Ikoner:** `Resources/Assets.xcassets/AppIcon` (iOS 1024 + macOS-størrelser) og
-  `Resources/TVAssets.xcassets/App Icon & Top Shelf Image` (lagdelt tvOS-ikon med parallakse + Top Shelf, bare i
-  `SkjoldTV`). Alt lages fra Skjold-merket med `python3 tools/make_icons.py` (Pillow + numpy), som også sjekker mål,
-  alfa og `Contents.json`. Endre skriptet, ikke PNG-ene.
+* **Ikoner:** `Resources/Assets.xcassets/AppIcon` (iOS 1024 + macOS-størrelser), de alternative ikonene
+  `AppIcon-StorOgLiten` og `AppIcon-Skjermstabel` (bare iOS/iPadOS), forhåndsvisningene `Appikon-*` og Dock-ikonene
+  `Dokkikon-*` for Mac, og `Resources/TVAssets.xcassets/App Icon & Top Shelf Image` (tvOS-ikon i tre lag med
+  parallakse + Top Shelf, bare i `SkjoldTV`). Alt lages med `node media/brand/lag-ikoner.mjs` (Playwright + Chromium).
+  Endre skriptet, ikke PNG-ene.
+* **Appikon:** Innstillinger → Appikon lar brukeren velge «Vifte» (standard), «Stor og liten» eller «Skjermstabel»
+  (`Shared/App/AppIconChoice.swift`). iOS/iPadOS bruker `setAlternateIconName`; Mac bytter Dock-ikonet mens appen
+  kjører; Apple TV har bare standardikonet.
 * Serveren nås over `http://` på LAN (`NSAllowsArbitraryLoads` + `NSAllowsLocalNetworking`).
   Første gang ber iOS om tilgang til lokalt nettverk (`NSLocalNetworkUsageDescription`).
   Bonjour-søk etter `_skjold._tcp` er valgfritt – adressen kan alltid skrives inn manuelt

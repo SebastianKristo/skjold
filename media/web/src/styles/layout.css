@@ -565,9 +565,9 @@ a.popover__row:hover,
     font-size: 16px;
     letter-spacing: 0.12em;
   }
-  .wordmark svg {
-    width: 26px;
-    height: 18px;
+  .wordmark .logo-mark {
+    width: 22px;
+    height: 22px;
   }
   .topbar__wrench,
   .topbar__avatar-chev,
