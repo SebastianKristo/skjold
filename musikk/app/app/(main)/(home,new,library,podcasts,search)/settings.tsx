@@ -949,10 +949,34 @@ function Account() {
   const [editName, setEditName] = useState(false);
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [username, setUsername] = useState(user?.username ?? '');
+  const [email, setEmail] = useState(user?.email ?? '');
+  // «Koble til Skjold-konto»: vises når serveren har «Logg inn med Skjold» og kontoen ikke er koblet ennå.
+  const [skjoldOn, setSkjoldOn] = useState(false);
+  const [linking, setLinking] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (api.serverUrl) api.skjoldLoginEnabled(api.serverUrl).then((on) => alive && setSkjoldOn(on));
+    return () => { alive = false; };
+  }, []);
+  const linkSkjold = async () => {
+    setMsg(null);
+    setLinking(true);
+    try {
+      if (Platform.OS === 'web') {
+        window.location.href = await api.skjoldLinkUrl('/login');
+        return;
+      }
+      if (await api.skjoldLoginApp(api.serverUrl, { link: true })) setMsg({ ok: true, text: 'Kontoen er koblet til Skjold. Navn og profilbilde hentes fra Skjold.' });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setLinking(false);
+    }
+  };
   const saveName = async () => {
     setMsg(null);
     try {
-      await api.updateMe({ username: username.trim(), displayName: displayName.trim() || null });
+      await api.updateMe({ username: username.trim(), displayName: displayName.trim() || null, email: email.trim() || null });
       setMsg({ ok: true, text: 'Lagret. Bruk det nye brukernavnet neste gang du logger inn.' });
       setEditName(false);
     } catch (e) {
@@ -976,16 +1000,27 @@ function Account() {
   };
   return (
     <Card style={{ marginHorizontal: 16 }}>
-      <Row onPress={() => avatarMenu(Boolean(user?.avatar), setMsg)} accessibilityRole="button" accessibilityLabel="Bytt profilbilde">
+      <Row onPress={() => avatarMenu(Boolean(user?.avatar && !user?.picture), setMsg)} accessibilityRole="button" accessibilityLabel="Bytt profilbilde">
         <View>
           <Avatar user={user} size={52} />
           <View style={s.avatarEdit}><Icon name="plus" size={12} color={colors.bgDeep} strokeWidth={3} /></View>
         </View>
         <View style={{ flex: 1 }}>
           <T weight="semibold">{user?.displayName || user?.username || 'Ukjent'}</T>
-          <T size={12} color={colors.textDim}>{user ? `@${user.username} · ${user.role === 'admin' ? 'Admin' : 'Bruker'}` : ''}</T>
+          <T size={12} color={colors.textDim}>{user ? `@${user.username} · ${user.role === 'admin' ? 'Admin' : 'Bruker'}${user.skjold ? ' · Skjold-konto' : ''}` : ''}</T>
+          {user?.picture ? <T size={12} color={colors.textFaint}>Profilbildet kommer fra Skjold. Last opp et eget for å bruke det i stedet.</T> : null}
         </View>
       </Row>
+      {skjoldOn && user && !user.skjold ? (
+        <Row onPress={linkSkjold} style={s.divider} accessibilityRole="button" disabled={linking}>
+          <Icon name="globe" size={20} color={colors.textDim} />
+          <View style={{ flex: 1 }}>
+            <T>Koble til Skjold-konto</T>
+            <T size={12} color={colors.textDim}>Logg inn med Skjold neste gang, med samme navn og profilbilde overalt.</T>
+          </View>
+          {linking ? <ActivityIndicator size="small" color={colors.gold} /> : <Icon name="chevronRight" size={16} color={colors.textFaint} />}
+        </Row>
+      ) : null}
       <Row onPress={() => setEditName((o) => !o)} style={s.divider} accessibilityRole="button">
         <Icon name="person" size={20} color={colors.textDim} />
         <T style={{ flex: 1 }}>Navn og brukernavn</T>
@@ -995,6 +1030,7 @@ function Account() {
         <View style={{ padding: 14, gap: 10 }}>
           <TextInput keyboardAppearance="dark" value={displayName} onChangeText={setDisplayName} placeholder="Navn" placeholderTextColor={colors.textFaint} style={s.input} accessibilityLabel="Navn" />
           <TextInput keyboardAppearance="dark" value={username} onChangeText={setUsername} placeholder="Brukernavn" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Brukernavn" />
+          <TextInput keyboardAppearance="dark" value={email} onChangeText={setEmail} placeholder="E-post (kobler deg til Skjold-kontoen din)" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" style={s.input} accessibilityLabel="E-post" />
           <Button title="Lagre" onPress={saveName} disabled={username.trim().length < 2} />
         </View>
       ) : null}

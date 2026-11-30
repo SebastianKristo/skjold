@@ -45,13 +45,39 @@ Du trenger ingen egen Cloudflare-konto eller tunnel.
 
 ## Logg inn med Skjold
 
-Når svaret har OIDC, viser innloggingssiden i nettleseren **«Logg inn med Skjold»**.
+Når svaret har OIDC, er **«Logg inn med Skjold»** førstevalget på innloggingssiden: på web, i iPhone- og iPad-appen
+og i Android-appen.
 
-- **Eieren** (kontoen som laget nøkkelen) logges inn som den første admin-brukeren.
-- **Medlemmer** fra Skjold Cloud får en egen bruker første gang de logger inn. Eier og admin i Skjold Cloud blir
-  admin her, de andre vanlige brukere.
+- **Brukeren finnes** først på Skjold-kontoen (`skjold_sub`), så på e-post. Finnes ingen, lages en ny bruker.
+- **Eieren** (kontoen som laget nøkkelen) blir administrator. Den kobles på e-post, ellers til den første admin-brukeren.
+- **Medlemmer** fra Skjold Cloud får bruker ved medlemssynken (ved oppstart og hver time), eller får sin bruker koblet
+  på e-post. Eier og admin i Skjold Cloud blir admin her når brukeren lages, de andre vanlige brukere.
 - **Andre** Skjold-kontoer slipper ikke inn.
 - Brukernavn og passord virker som før.
+
+### Navn og profilbilde
+
+Navn, e-post og profilbilde (`picture`) hentes fra Skjold ved hver Skjold-innlogging og ved medlemssynken.
+Profilbildet vises øverst, i Innstillinger, under Konto og i Brukere. Regelen er enkel: laster brukeren opp et eget
+bilde etter at Skjold-bildet sist ble endret, vises det egne bildet. Når Skjold-bildet byttes (ny `?v=`), vises det igjen.
+
+### Skjold-ringen
+
+Ringen rundt profilbildet vises bare når brukeren har en Skjold-konto **og** økten ble startet med «Logg inn med
+Skjold». I lister (Brukere) har alle Skjold-brukere ring. Lokale kontoer får aldri ring. API-et gir `skjold`,
+`skjold_session` og `ring` for brukeren.
+
+### Appen (iOS og Android)
+
+Appen åpner `/api/auth/skjold/start?app=skjoldklang://skjold-login&app_challenge=<S256>` i en nettleser-økt
+(`expo-web-browser`). Skjold Cloud sender som før tilbake til web-tilbakekallet på serveren, så det trengs ingen ny
+`redirect_uri`. Serveren sender videre til `skjoldklang://skjold-login?skjold=<engangskode>`. Appen bytter koden med
+`app_verifier`, så en annen app som fanger lenken, kan ikke bruke den.
+
+### Koble til Skjold-konto
+
+En lokal bruker kan trykke **Innstillinger → Konto → Koble til Skjold-konto**. Appen henter en billett
+(`POST /api/me/skjold/link`) og starter innloggingen med `link=<billett>`. Skjold-kontoen lagres på brukeren.
 
 ## Koble fra
 
@@ -66,6 +92,9 @@ med `SKJOLD_CLOUD_KEY`, brukes den ikke igjen før du bytter den eller limer den
 | PUT | `/api/cloud` | `{ key }`: lagre nøkkelen og koble til (admin) |
 | DELETE | `/api/cloud` | koble fra (admin) |
 | GET | `/api/auth/public/skjold` | `{ enabled }`: om «Logg inn med Skjold» er på |
-| GET | `/api/auth/skjold/start?return=/login` | send brukeren til Skjold Cloud |
+| GET | `/api/auth/skjold/start?return=/login` | send brukeren til Skjold Cloud (web) |
+| GET | `/api/auth/skjold/start?app=skjoldklang://skjold-login&app_challenge=…` | samme, fra appen |
+| GET | `/api/auth/skjold/start?link=…` | koble Skjold-kontoen til brukeren som er logget inn |
 | GET | `/api/auth/skjold/callback` | tilbake fra Skjold Cloud, gir en engangskode |
-| POST | `/api/auth/public/skjold/exchange` | `{ code }` → `{ token, user }` |
+| POST | `/api/auth/public/skjold/exchange` | `{ code, app_verifier? }` → `{ token, user }` |
+| POST | `/api/me/skjold/link` | `{ ticket }` til «Koble til Skjold-konto» (gjelder i 5 min) |

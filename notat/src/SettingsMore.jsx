@@ -1,14 +1,46 @@
 import React, { useEffect, useState } from 'react';
 import { importMarkdownFiles, filesFromZip, makeZip, pageToMd, download, printPages } from './io.js';
-import { uploadFile, pickFile, fileUrl } from './api.js';
-import { Avatar } from './Avatar.jsx';
+import { uploadFile, pickFile, fileUrl, openExternal } from './api.js';
+import { Avatar, loadMe, loadPeople } from './Avatar.jsx';
+import { SkjoldRing } from './Auth.jsx';
 import { SkjoldCloud } from './SkjoldCloud.jsx';
 
 const fmt = d => d ? new Date(d).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
 const agentName = a => !a ? 'Ukjent enhet' : /iPhone/.test(a) ? 'iPhone' : /iPad/.test(a) ? 'iPad' : /Android/.test(a) ? 'Android' : /Electron/.test(a) ? 'Skjold Notat for Mac' : /Macintosh/.test(a) ? 'Mac (nettleser)' : /Windows/.test(a) ? 'Windows' : /curl/.test(a) ? 'Skript' : 'Nettleser';
 
 // Små komponenter med egen tilstand (hver innstillingsside)
-function Security({ ctx }) {
+// «Koble til Skjold-konto» under Min konto: legger Skjold til en lokal konto.
+// Vises bare når kontoen ikke har Skjold og serveren har «Logg inn med Skjold».
+export function LinkSkjold({ ctx, me }) {
+  const { api, Row, Group, btn, toast, base } = ctx;
+  const [on, setOn] = useState(false), [busy, setBusy] = useState(false);
+  useEffect(() => { api('/api/sso/config').then(c => setOn(!!c.skjold)).catch(() => setOn(false)); }, []);
+  if (!on || me.skjold || !me.id) return null;
+  const link = async () => {
+    setBusy(true);
+    try {
+      const { state, start } = await api('/api/auth/skjold/link', { method: 'POST' });
+      await openExternal(base + start);
+      toast('Fullfør koblingen i vinduet som åpnet seg');
+      for (let i = 0; i < 120; i++) {
+        await new Promise(r => setTimeout(r, 1500));
+        const r = await fetch(`${base}/api/sso/poll?state=${state}`).catch(() => null); if (!r) continue;
+        if (r.status === 202) continue;
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 200 && j.linked) { await loadMe(true); loadPeople(true); toast('Skjold-kontoen er koblet til'); }
+        else toast(j.error || 'Koblingen feilet');
+        return;
+      }
+    } catch (e) { toast(e.message); } finally { setBusy(false); }
+  };
+  return <Group title="Skjold">
+    <Row label="Koble til Skjold-konto" desc="Bruk samme navn og profilbilde som i de andre Skjold-tjenestene, og logg inn med Skjold neste gang.">
+      <button style={{ ...btn(), display: 'flex', alignItems: 'center', gap: 8 }} disabled={busy} onClick={link}><SkjoldRing size={16} />Koble til</button></Row>
+  </Group>;
+}
+
+// Passord, tofaktor og enheter for den som er logget inn (vises under Min konto).
+export function Security({ ctx }) {
   const { api, Row, Group, btn, field, mono, toast } = ctx;
   const [sec, setSec] = useState(null), [pw, setPw] = useState({ current: '', next: '' }), [setup, setSetup] = useState(null), [code, setCode] = useState('');
   const load = () => api('/api/security').then(setSec).catch(e => toast(e.message));
@@ -17,8 +49,8 @@ function Security({ ctx }) {
   return <>
     <Group title="Passord">
       <Row label="Bytt passord" desc="Minst 8 tegn">
-        <input type="password" placeholder="Nåværende" value={pw.current} onChange={e => setPw({ ...pw, current: e.target.value })} style={{ ...field, width: 130 }} />
-        <input type="password" placeholder="Nytt" value={pw.next} onChange={e => setPw({ ...pw, next: e.target.value })} style={{ ...field, width: 130 }} />
+        <input type="password" placeholder="Nåværende" value={pw.current} onChange={e => setPw({ ...pw, current: e.target.value })} style={{ ...field, flex: '1 1 110px', minWidth: 0 }} />
+        <input type="password" placeholder="Nytt" value={pw.next} onChange={e => setPw({ ...pw, next: e.target.value })} style={{ ...field, flex: '1 1 110px', minWidth: 0 }} />
         <button style={btn()} onClick={() => api('/api/security/password', { method: 'POST', body: JSON.stringify(pw) }).then(() => { setPw({ current: '', next: '' }); toast('Passordet er byttet'); }).catch(e => toast(e.message))}>Lagre</button></Row>
     </Group>
     <Group title="Tofaktorautentisering">
@@ -35,13 +67,6 @@ function Security({ ctx }) {
           <button style={btn('var(--text)', 'var(--bg)')} onClick={() => api('/api/security/totp/enable', { method: 'POST', body: JSON.stringify({ code }) }).then(() => { setSetup(null); setCode(''); load(); toast('Tofaktor er slått på'); }).catch(e => toast(e.message))}>Bekreft</button></div>
       </div>}
     </Group>
-    {ctx.admin && <Group title="Single sign-on (OIDC)">
-      <div style={{ fontSize: 13, color: 'var(--muted)', margin: '4px 0 8px', lineHeight: 1.5 }}>Fungerer med Authentik, Keycloak, Google m.fl. Opprett en OAuth2/OpenID-klient med redirect-adressen <code>{ctx.base}/api/sso/callback</code>.</div>
-      {[['oidc_name', 'Navn på knappen', 'Authentik'], ['oidc_issuer', 'Issuer-adresse', 'https://auth.eksempel.no/application/o/skjold-notat/'], ['oidc_client_id', 'Client ID', ''], ['oidc_client_secret', 'Client secret', ctx.s?.oidc_client_secret_set ? '••••••••  (lagret)' : ''], ['public_url', 'Offentlig adresse til Skjold Notat', ctx.base]].map(([k, l, ph]) =>
-        <Row key={k} label={l}><input type={k.includes('secret') ? 'password' : 'text'} value={ctx.v(k)} placeholder={ph} onChange={e => ctx.set(k, e.target.value)} style={{ ...field, ...(k === 'oidc_name' ? {} : mono), maxWidth: 280 }} /></Row>)}
-      <Row label="Lag konto automatisk ved første innlogging" desc="Av: bare personer som allerede er lagt til kan logge inn med SSO"><ctx.Toggle on={ctx.v('oidc_auto_create') === 'true'} onChange={x => ctx.set('oidc_auto_create', String(x))} /></Row>
-      {ctx.dirty(['oidc_', 'public_url']) && <button style={btn('var(--text)', 'var(--bg)')} onClick={() => ctx.save(['oidc_', 'public_url'])}>Lagre</button>}
-    </Group>}
     <Group title="Aktive enheter">
       {sec.sessions.map(x => <Row key={x.id} label={<>{agentName(x.agent)}{x.current && <span style={{ fontSize: 11, marginLeft: 8, padding: '1px 6px', borderRadius: 4, background: 'var(--green-bg)', color: 'var(--green-fg)' }}>Denne enheten</span>}</>} desc={`Logget inn ${fmt(x.created)} · sist aktiv ${fmt(x.seen)}`} />)}
       <Row label="Logg ut fra alle andre enheter" desc="Du blir logget ut overalt bortsett fra her"><button style={btn('var(--red-bg)', 'var(--red-fg)')} onClick={() => api('/api/security/logout-others', { method: 'POST' }).then(r => { toast(`Logget ut fra ${r.count} enheter`); load(); })}>Logg ut</button></Row>
@@ -49,32 +74,51 @@ function Security({ ctx }) {
   </>;
 }
 
+// Innlogging med egen OIDC-tjeneste (bare administrator).
+function SsoSettings({ ctx }) {
+  const { Row, Group, btn, field, mono } = ctx;
+  return <>
+    <div style={{ fontSize: 13.5, color: 'var(--muted)', marginBottom: 18, lineHeight: 1.5 }}>Er serveren koblet til Skjold Cloud, logger medlemmene inn med Skjold (se Skjold Cloud). Her kan du i tillegg sette opp en egen innloggingstjeneste.</div>
+    <Group title="Single sign-on (OIDC)">
+      <div style={{ fontSize: 13, color: 'var(--muted)', margin: '4px 0 8px', lineHeight: 1.5 }}>Fungerer med Authentik, Keycloak, Google m.fl. Opprett en OAuth2/OpenID-klient med redirect-adressen <code>{ctx.base}/api/sso/callback</code>.</div>
+      {[['oidc_name', 'Navn på knappen', 'Authentik'], ['oidc_issuer', 'Issuer-adresse', 'https://auth.eksempel.no/application/o/skjold-notat/'], ['oidc_client_id', 'Client ID', ''], ['oidc_client_secret', 'Client secret', ctx.s?.oidc_client_secret_set ? '••••••••  (lagret)' : ''], ['public_url', 'Offentlig adresse til Skjold Notat', ctx.base]].map(([k, l, ph]) =>
+        <Row key={k} label={l}><input type={k.includes('secret') ? 'password' : 'text'} value={ctx.v(k)} placeholder={ph} onChange={e => ctx.set(k, e.target.value)} style={{ ...field, ...(k === 'oidc_name' ? {} : mono), maxWidth: 280 }} /></Row>)}
+      <Row label="Lag konto automatisk ved første innlogging" desc="Av: bare personer som allerede er lagt til kan logge inn med SSO"><ctx.Toggle on={ctx.v('oidc_auto_create') === 'true'} onChange={x => ctx.set('oidc_auto_create', String(x))} /></Row>
+      {ctx.dirty(['oidc_', 'public_url']) && <button style={btn('var(--text)', 'var(--bg)')} onClick={() => ctx.save(['oidc_', 'public_url'])}>Lagre</button>}
+    </Group>
+  </>;
+}
+
 function People({ ctx }) {
-  const { api, Row, Group, btn, field, toast, admin, v, set, save, Toggle, dirty } = ctx;
+  const { api, Row, Group, btn, field, toast, admin, v, set, save, dirty } = ctx;
   const [users, setUsers] = useState(null), [f, setF] = useState({ email: '', password: '', role: 'member' });
   const load = () => api('/api/users').then(setUsers).catch(e => toast(e.message));
   useEffect(() => { load(); }, []);
   const ROLE = { admin: 'Administrator', member: 'Medlem', guest: 'Gjest' };
+  const roleSelect = (value, onChange) => <select value={value} onChange={e => onChange(e.target.value)} style={{ ...field, width: 'auto' }}>{Object.entries(ROLE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>;
+  const signup = v('allow_signup') === 'true' ? 'open' : v('allow_guests') === 'true' ? 'guests' : 'closed';
   return <>
     <Group title="Medlemmer">
-      {!users ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : users.map(u => <Row key={u.id} label={<span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}><Avatar src={u.picture} name={u.name} email={u.email} size={30} bg="var(--s1)" /><span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{u.name || u.email}{u.me && <span style={{ color: 'var(--muted)', fontWeight: 400 }}> (deg)</span>}</span></span>} desc={`${u.name ? u.email + ' · ' : ''}${ROLE[u.role]}${u.skjold ? ' · Skjold' : ''}${u.totp_enabled ? ' · tofaktor' : ''} · sist aktiv ${fmt(u.last_seen)}`}>
-        {admin && !u.me && u.role !== 'admin' && <>
-          <select value={u.role} onChange={e => api(`/api/users/${u.id}`, { method: 'POST', body: JSON.stringify({ role: e.target.value }) }).then(load)} style={{ ...field, width: 'auto' }}><option value="member">Medlem</option><option value="guest">Gjest</option></select>
+      {!users ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : users.map(u => <Row key={u.id} label={<span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}><Avatar src={u.picture} name={u.name} email={u.email} size={30} bg="var(--s1)" ring={!!u.skjold} /><span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{u.name || u.email}{u.me && <span style={{ color: 'var(--muted)', fontWeight: 400 }}> (deg)</span>}</span></span>} desc={`${u.name ? u.email + ' · ' : ''}${ROLE[u.role]}${u.skjold ? ' · Skjold' : ''}${u.totp_enabled ? ' · tofaktor' : ''} · sist aktiv ${fmt(u.last_seen)}`}>
+        {admin && !u.me && <>
+          {roleSelect(u.role, role => api(`/api/users/${u.id}`, { method: 'POST', body: JSON.stringify({ role }) }).then(load).catch(e => toast(e.message)))}
           <button style={btn('var(--red-bg)', 'var(--red-fg)')} onClick={() => confirm(`Fjerne ${u.email}? Kontoen og sidene deres slettes.`) && api(`/api/users/${u.id}`, { method: 'POST', body: JSON.stringify({ remove: true }) }).then(load)}>Fjern</button></>}
       </Row>)}
     </Group>
-    {admin && <Group title="Legg til medlem">
+    {admin && <Group title="Inviter">
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '10px 0', borderTop: '1px solid var(--line)' }}>
         <input placeholder="E-post" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} style={{ ...field, width: 200 }} />
         <input type="password" placeholder="Startpassord" value={f.password} onChange={e => setF({ ...f, password: e.target.value })} style={{ ...field, width: 150 }} />
-        <select value={f.role} onChange={e => setF({ ...f, role: e.target.value })} style={{ ...field, width: 'auto' }}><option value="member">Medlem</option><option value="guest">Gjest</option></select>
+        {roleSelect(f.role, role => setF({ ...f, role }))}
         <button style={btn('var(--text)', 'var(--bg)')} onClick={() => api('/api/users', { method: 'POST', body: JSON.stringify(f) }).then(() => { setF({ email: '', password: '', role: 'member' }); load(); toast('Lagt til · del e-post og passord med personen'); }).catch(e => toast(e.message))}>Legg til</button>
       </div>
-      <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>Hver person har sitt eget arbeidsområde på serveren. Del sider med andre ved å publisere dem (Del → Publiser), eventuelt med passord.</div>
+      <div style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.5 }}>Del e-post og startpassord med personen. Er serveren koblet til Skjold Cloud, får medlemmene der konto av seg selv og logger inn med Skjold.</div>
     </Group>}
-    {admin && <Group title="Gjester">
-      <Row label="Tillat at gjester lager konto selv" desc="Gjester kan ikke endre serverinnstillinger"><Toggle on={v('allow_guests') === 'true'} onChange={x => set('allow_guests', String(x))} /></Row>
-      {dirty(['allow_guests']) && <button style={btn('var(--text)', 'var(--bg)')} onClick={() => save(['allow_guests'])}>Lagre</button>}
+    {admin && <Group title="Registrering">
+      <Row label="Hvem kan lage konto selv" desc="Gjester kan ikke endre serverinnstillinger. ALLOW_SIGNUP=true i server/.env åpner for alle uansett.">
+        <select value={signup} onChange={e => { const x = e.target.value; set('allow_signup', String(x === 'open')); set('allow_guests', String(x === 'guests')); }} style={{ ...field, width: 'auto' }}>
+          <option value="closed">Ingen (bare invitasjon)</option><option value="guests">Alle, som gjest</option><option value="open">Alle, som medlem</option></select></Row>
+      {dirty(['allow_guests', 'allow_signup']) && <button style={btn('var(--text)', 'var(--bg)')} onClick={() => save(['allow_guests', 'allow_signup'])}>Lagre</button>}
     </Group>}
   </>;
 }
@@ -186,7 +230,7 @@ function Emojis({ ctx }) {
   </Group>;
 }
 
-function Offline({ ctx }) {
+export function Offline({ ctx }) {
   const { Row, Group, btn, toast, data, setData, sync, api } = ctx;
   const size = (() => { try { return Object.keys(localStorage).reduce((a, k) => a + (localStorage.getItem(k) || '').length, 0); } catch { return 0; } })();
   const n = Object.keys(data.pages).length;
@@ -197,44 +241,49 @@ function Offline({ ctx }) {
   </Group>;
 }
 
+// Transkripsjon av møtenotater (vises på siden Skjold Notat AI).
+export function Whisper({ ctx, ownSave = true }) {
+  const { Row, Group, Select, v, set, save, dirty, btn, field, mono } = ctx;
+  return <>
+    <Group title="Møtenotater (transkripsjon)">
+      <Row label="Whisper-adresse" desc={<>Start med <code>docker compose --profile whisper up -d</code> og bruk <code>http://whisper:9000</code>, eller pek til en annen whisper-tjeneste.</>}><input value={v('whisper_url')} placeholder="http://whisper:9000" onChange={e => set('whisper_url', e.target.value)} style={{ ...field, ...mono, maxWidth: 260 }} /></Row>
+      <Row label="Språk"><Select value={v('whisper_lang')} onChange={x => set('whisper_lang', x)} options={[['no', 'Norsk'], ['auto', 'Automatisk'], ['en', 'English']]} /></Row>
+    </Group>
+    {ownSave && dirty(['whisper_']) && <button style={{ ...btn('var(--text)', 'var(--bg)'), marginBottom: 22 }} onClick={() => save(['whisper_'])}>Lagre</button>}
+  </>;
+}
+
 export function moreSections(ctx) {
   const { Row, Group, Toggle, Select, prefs, setPref, guardLogin, guard, v, set, save, dirty, btn, field, mono, data, setData, toast } = ctx;
+  const notAdmin = <div style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.5 }}>Administratoren legger inn kalenderne for serveren.</div>;
   return [
-    { id: 'varsler', group: 'Konto', label: 'Varsler', icon: '🔔', words: 'varsel påminnelse skrivebord push', render: () => <Group title="Varsler">
+    { id: 'varsler', words: 'varsel påminnelse skrivebord push', render: () => <Group title="Varsler">
       <Row label="Skrivebordsvarsler" desc="Vis et systemvarsel for nye hendelser i innboksen"><Toggle on={prefs.notifyDesktop} onChange={async x => { if (x && 'Notification' in window && Notification.permission !== 'granted') { const p = await Notification.requestPermission(); if (p !== 'granted') return toast('Varsler er blokkert i nettleseren'); } setPref('notifyDesktop', x); }} /></Row>
       <Row label="Kommentarer og omtaler" desc="Når noen kommenterer på sidene dine"><Toggle on={prefs.mentions} onChange={x => setPref('mentions', x)} /></Row>
       <Row label="Påminnelser" desc="Datoer i databaser som er i dag"><Toggle on={prefs.reminders} onChange={x => setPref('reminders', x)} /></Row>
       <Row label="Test varsel"><button style={btn()} onClick={() => { if ('Notification' in window && Notification.permission === 'granted') new Notification('Skjold Notat', { body: 'Varsler fungerer.' }); else toast('Slå på skrivebordsvarsler først'); }}>Send test</button></Row>
     </Group> },
-    { id: 'epost', group: 'Konto', label: 'E-post og kalender', icon: '📅', words: 'kalender ics ical google outlook abonnement', render: () => guard(<Group title="Kalenderabonnement">
-      <div style={{ fontSize: 13.5, color: 'var(--muted)', margin: '4px 0 10px' }}>Lim inn ICS-adresser (én per linje), f.eks. «hemmelig adresse i iCal-format» fra Google Kalender eller en publisert Outlook-kalender. Hendelsene vises i Kalender.</div>
+    { id: 'epost', words: 'kalender ics ical google outlook abonnement', render: () => guardLogin(!ctx.s ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : !ctx.admin ? notAdmin : <Group title="Kalenderabonnement">
+      <div style={{ fontSize: 13.5, color: 'var(--muted)', margin: '4px 0 10px', lineHeight: 1.5 }}>Lim inn ICS-adresser, én per linje. For eksempel «hemmelig adresse i iCal-format» fra Google Kalender eller en publisert Outlook-kalender. Hendelsene vises i Kalender.</div>
       <textarea value={v('ical_urls')} onChange={e => set('ical_urls', e.target.value)} rows={4} placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" style={{ ...field, height: 'auto', padding: 10, ...mono, fontSize: 13 }} />
       {dirty(['ical_urls']) && <button style={{ ...btn('var(--text)', 'var(--bg)'), marginTop: 10 }} onClick={() => save(['ical_urls'])}>Lagre</button>}
     </Group>) },
-    { id: 'sidestolpe', group: 'Innstillinger', label: 'Sidestolpe', icon: '📑', words: 'sidestolpe vis skjul sorter', render: () => <>
+    { id: 'sidestolpe', words: 'sidestolpe vis skjul sorter', render: () => <>
       <Group title="Vis">{[['sbHome', 'Hjem'], ['sbInbox', 'Innboks'], ['sbCal', 'Kalender'], ['sbFav', 'Favoritter'], ['sbRecent', 'Nylige']].map(([k, l]) => <Row key={k} label={l}><Toggle on={prefs[k]} onChange={x => setPref(k, x)} /></Row>)}</Group>
       <Group title="Rekkefølge"><Row label="Sorter sider"><Select value={prefs.sort} onChange={x => setPref('sort', x)} options={[['manual', 'Manuelt'], ['alpha', 'Alfabetisk'], ['edited', 'Sist redigert']]} /></Row></Group>
     </> },
-    { id: 'generelt', group: 'Arbeidsområde', label: 'Generelt', icon: '🏠', words: 'navn arbeidsområde', render: () => <Group title="Arbeidsområde">
-      <Row label="Navn" desc="Vises øverst i sidestolpen"><input value={data.workspaceName ?? 'Skjold Notat'} onChange={e => setData(d => ({ ...d, workspaceName: e.target.value }))} style={{ ...field, maxWidth: 260 }} /></Row>
-      <Row label="Språk" desc="Skjold Notat er på norsk (bokmål)"><span style={{ color: 'var(--muted)', fontSize: 14 }}>Norsk</span></Row>
-    </Group> },
-    { id: 'personer', group: 'Arbeidsområde', label: 'Personer', icon: '👥', words: 'medlemmer gjester roller inviter brukere', render: () => guardLogin(<People ctx={ctx} />) },
-    { id: 'sikkerhet', group: 'Arbeidsområde', label: 'Sikkerhet', icon: '🔐', words: 'passord tofaktor 2fa totp enheter logg ut', render: () => guardLogin(<Security ctx={ctx} />) },
-    { id: 'skjold', group: 'Arbeidsområde', label: 'Skjold Cloud', icon: '🛡️', words: 'skjold cloud kobling nøkkel skk tunnel adresse logg inn medlemmer', render: () => guard(<SkjoldCloud ctx={ctx} />) },
-    { id: 'domener', group: 'Arbeidsområde', label: 'Domener og publisering', icon: '🌐', words: 'domene publiser offentlig side lenke', render: () => guardLogin(<Published ctx={ctx} />) },
-    { id: 'import', group: 'Arbeidsområde', label: 'Importer og eksporter', icon: '⇅', words: 'notion obsidian markdown json pdf eksport import zip', render: () => <ImportExport ctx={ctx} /> },
-    { id: 'mote', group: 'Funksjoner', label: 'Møtenotater', icon: '🎙️', words: 'whisper transkripsjon opptak møte', render: () => guard(<>
-      <Group title="Transkripsjon">
-        <Row label="Whisper-adresse" desc={<>Start med <code>docker compose --profile whisper up -d</code> og bruk <code>http://whisper:9000</code>, eller pek til en whisper-tjeneste på Mac miniene.</>}><input value={v('whisper_url')} placeholder="http://whisper:9000" onChange={e => set('whisper_url', e.target.value)} style={{ ...field, ...mono, maxWidth: 260 }} /></Row>
-        <Row label="Språk"><Select value={v('whisper_lang')} onChange={x => set('whisper_lang', x)} options={[['no', 'Norsk'], ['auto', 'Automatisk'], ['en', 'English']]} /></Row>
+    { id: 'generelt', words: 'navn arbeidsområde språk emoji egne last opp', render: () => <>
+      <Group title="Arbeidsområde">
+        <Row label="Navn" desc="Vises øverst i sidestolpen"><input value={data.workspaceName ?? 'Skjold Notat'} onChange={e => setData(d => ({ ...d, workspaceName: e.target.value }))} style={{ ...field, maxWidth: 260 }} /></Row>
+        <Row label="Språk" desc="Skjold Notat er på norsk (bokmål)"><span style={{ color: 'var(--muted)', fontSize: 14 }}>Norsk</span></Row>
       </Group>
-      {dirty(['whisper_']) && <button style={btn('var(--text)', 'var(--bg)')} onClick={() => save(['whisper_'])}>Lagre</button>}
-      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 14 }}>Start et opptak fra «Møtenotater» i sidestolpen. Etterpå lager AI sammendrag, beslutninger og gjøremål, og gjøremålene kan legges i Oppgaver.</div>
-    </>) },
-    { id: 'tilk', group: 'Funksjoner', label: 'Tilkoblinger', icon: '🔗', words: 'webhook integrasjon', render: () => guardLogin(<Webhooks ctx={ctx} />) },
-    { id: 'mcp', group: 'Funksjoner', label: 'Skjold Notat MCP', icon: '🧩', words: 'mcp claude api nøkkel token', render: () => guardLogin(<Mcp ctx={ctx} />) },
-    { id: 'emoji', group: 'Funksjoner', label: 'Emoji', icon: '😀', words: 'egne emoji last opp', render: () => <Emojis ctx={ctx} /> },
-    { id: 'offline', group: 'Funksjoner', label: 'Offline', icon: '✈️', words: 'offline lokal lagring synk', render: () => <Offline ctx={ctx} /> }
+      <Emojis ctx={ctx} />
+    </> },
+    { id: 'personer', words: 'medlemmer gjester roller inviter brukere registrering administrator', render: () => guard(<People ctx={ctx} />) },
+    { id: 'sikkerhet', words: 'sso oidc authentik keycloak innlogging', render: () => guard(<SsoSettings ctx={ctx} />) },
+    { id: 'skjold', words: 'skjold cloud kobling nøkkel skk tunnel adresse logg inn medlemmer', render: () => guard(<SkjoldCloud ctx={ctx} />) },
+    { id: 'domener', words: 'domene publiser offentlig side lenke', render: () => guardLogin(<Published ctx={ctx} />) },
+    { id: 'import', words: 'notion obsidian markdown json pdf eksport import zip', render: () => <ImportExport ctx={ctx} /> },
+    { id: 'tilk', words: 'webhook integrasjon mcp claude cursor api nøkkel token', render: () => guardLogin(<><Mcp ctx={ctx} /><Webhooks ctx={ctx} /></>) }
   ];
 }

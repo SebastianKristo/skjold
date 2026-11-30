@@ -2581,6 +2581,9 @@ export default class Component extends DCLogic {
         .slice(0, 2)
         .join('');
       v.meColor = me.color || (USERS[me.id] || {}).color || ACC;
+      // Profilbildet og Skjold-ringen (bare i Skjold-økter).
+      v.mePicture = me.picture || '';
+      v.meSkjoldRing = !!me.ring;
       v.meName = me.name + (me.admin ? ' · admin' : '');
       v.meEmail = me.email;
       v.meTitle = me.name + ' · Innstillinger';

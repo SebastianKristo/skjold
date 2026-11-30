@@ -168,11 +168,12 @@ export default function Login() {
     }
   };
 
-  // «Logg inn med Skjold» (nettleseren): vises når serveren er koblet til Skjold Cloud med OIDC.
-  // Skjold Cloud sender tilbake til /login?skjold=<engangskode>, som byttes i en innlogging her.
+  // «Logg inn med Skjold»: førstevalget når serveren er koblet til Skjold Cloud med OIDC.
+  // Nettleseren: Skjold Cloud sender tilbake til /login?skjold=<engangskode>, som byttes i en innlogging her.
+  // Appen (iOS/Android): innloggingen åpnes i en nettleser-økt og kommer tilbake via skjoldklang://skjold-login.
   const [skjoldOn, setSkjoldOn] = useState(false);
   useEffect(() => {
-    if (Platform.OS !== 'web' || !server) return;
+    if (!server) return;
     let alive = true;
     api.skjoldLoginEnabled(server.url).then((on) => alive && setSkjoldOn(on));
     return () => { alive = false; };
@@ -188,7 +189,19 @@ export default function Login() {
     setBusy(true);
     api.skjoldLogin(window.location.origin, one!).catch((e: Error) => { setStep('login'); setError(e.message); }).finally(() => setBusy(false));
   }, []);
-  const skjoldLogin = () => { if (server) window.location.href = api.skjoldLoginUrl(server.url, '/login'); };
+  const skjoldLogin = async () => {
+    if (!server) return;
+    if (Platform.OS === 'web') { window.location.href = api.skjoldLoginUrl(server.url, '/login'); return; }
+    setError('');
+    setBusy(true);
+    try {
+      await api.skjoldLoginApp(server.url);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // Passkey (Face ID / Touch ID / passordbehandler): bare i nettleseren, og bare over https.
   const passkey = async () => {
@@ -312,6 +325,19 @@ export default function Login() {
           </Pressable>
         ) : null}
       </View>
+      {skjoldOn ? (
+        <>
+          <Pressable onPress={skjoldLogin} disabled={busy} style={({ pressed }) => [s.skjold, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+            <SkjoldMark size={18} />
+            <T weight="bold" size={16} color={colors.bgDeep}>Logg inn med Skjold</T>
+          </Pressable>
+          <View style={s.or}>
+            <View style={s.orLine} />
+            <T size={12} weight="semibold" color={colors.textFaint}>eller med brukernavn</T>
+            <View style={s.orLine} />
+          </View>
+        </>
+      ) : null}
       <Field
         icon="person"
         value={username}
@@ -342,12 +368,6 @@ export default function Login() {
         <Pressable onPress={passkey} disabled={busy} style={({ pressed }) => [s.passkey, pressed && { opacity: 0.7 }]} accessibilityRole="button">
           <Icon name="lock" size={18} />
           <T weight="bold" size={15}>Logg inn med passkey</T>
-        </Pressable>
-      ) : null}
-      {skjoldOn ? (
-        <Pressable onPress={skjoldLogin} disabled={busy} style={({ pressed }) => [s.passkey, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-          <SkjoldMark size={16} />
-          <T weight="bold" size={15}>Logg inn med Skjold</T>
         </Pressable>
       ) : null}
       {Platform.OS === 'web' && server ? <View style={{ marginTop: 8 }}><QrLogin serverUrl={server.url} /></View> : null}
@@ -448,6 +468,9 @@ export default function Login() {
 }
 
 const s = StyleSheet.create({
+  skjold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 52, borderRadius: 26, backgroundColor: colors.gold },
+  or: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 2 },
+  orLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.18)' },
   passkey: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 50, borderRadius: 25, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
   root: { flex: 1, backgroundColor: colors.bgDeep },
   scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, gap: 8 },

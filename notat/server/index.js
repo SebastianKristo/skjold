@@ -7,6 +7,7 @@ import { createAI } from './ai.js';
 import { createFeatures, checkTotp } from './features.js';
 import { createCollab } from './collab.js';
 import { createSkjoldCloud, dbStore, dbMembers } from './skjold.js';
+import { createSetup } from './setup.js';
 
 const PORT = +process.env.PORT || 3000;
 const UPDATER = process.env.UPDATER_URL || 'http://updater:8080';
@@ -20,7 +21,7 @@ const settings = {
   fallback: 'ollama', private_local: 'true',
   smb_host: '', smb_path: 'marg', smb_user: '', smb_pass: '', smb_domain: 'WORKGROUP', smb_version: 'SMB3',
   bk_schedule: 'nightly', bk_keep: '30', bk_encrypt: 'true', bk_key: '',
-  whisper_url: process.env.WHISPER_URL || '', whisper_lang: 'no', ical_urls: '', workspace_name: 'Skjold Notat', allow_guests: 'false',
+  whisper_url: process.env.WHISPER_URL || '', whisper_lang: 'no', ical_urls: '', workspace_name: 'Skjold Notat', allow_guests: 'false', allow_signup: process.env.ALLOW_SIGNUP === 'true' ? 'true' : 'false',
   oidc_name: 'Authentik', oidc_issuer: '', oidc_client_id: '', oidc_client_secret: '', oidc_auto_create: 'false', public_url: ''
 };
 const SECRET = new Set(['gemini_key', 'claude_key', 'smb_pass', 'bk_key', 'oidc_client_secret']);
@@ -33,9 +34,7 @@ async function saveSetting(k, v) {
 }
 // Nøkler og passord sendes aldri til klienten, bare om de er satt.
 const publicSettings = () => Object.fromEntries(Object.entries(settings).map(([k, v]) => SECRET.has(k) ? [k + '_set', !!v] : [k, v]));
-const isAdmin = async uid => (await db.query('SELECT min(id) id FROM users')).rows[0].id === uid;
 const ollama = () => settings.ollama_url.replace(/\/$/, '');
-const ALLOW_SIGNUP = process.env.ALLOW_SIGNUP === 'true';
 const HISTORY_EVERY_MS = 5 * 60 * 1000;
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const ai = createAI({ db, settings });
@@ -45,11 +44,14 @@ const VERSION = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta
 const skjold = createSkjoldCloud({ store: dbStore(db, { encrypt, decrypt }), members: dbMembers(db, (...a) => hash(...a)), name: () => settings.workspace_name || 'Skjold Notat', version: VERSION, publicUrlSetting: () => settings.public_url });
 // Den offentlige adressen i lenker: Skjold-adressen først, så «Offentlig adresse» fra innstillingene, så adressen forespørselen kom på.
 const requestBase = req => `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
+// Førstegangsoppsett, roller og registrering (se setup.js).
+const setup = createSetup({ db, hash: (...a) => hash(...a), skjold, audit: (...a) => audit(...a), send: (...a) => send(...a), readJson: (...a) => readJson(...a), settings });
+const isAdmin = setup.isAdmin;
 const publicBase = req => skjold.publicUrl() || settings.public_url?.replace(/\/$/, '') || (req ? requestBase(req) : '');
 
 async function migrate() {
   for (let i = 0; ; i++) {
-    try { await db.query(fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')); return; }
+    try { await db.query(fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')); await setup.ensureAdmin(); return; }
     catch (e) { if (i > 30) throw e; console.log('Venter på database …'); await new Promise(r => setTimeout(r, 2000)); }
   }
 }
@@ -78,18 +80,16 @@ async function auth(req) {
 const routes = {
   'GET /api/health': async (req, res) => {
     let ollama = false; try { ollama = (await fetch(ollama() + '/api/tags', { signal: AbortSignal.timeout(2000) })).ok; } catch {}
-    const users = (await db.query('SELECT count(*)::int n FROM users')).rows[0].n;
-    send(res, 200, { ok: true, ollama, signup: ALLOW_SIGNUP || users === 0 || settings.allow_guests === 'true', name: settings.workspace_name, public_url: publicBase(req) });
+    send(res, 200, { ok: true, ollama, signup: !!(await setup.signupRole()), name: settings.workspace_name, public_url: publicBase(req) });
   },
 
   'POST /api/register': async (req, res) => {
     const { email, password } = await readJson(req);
     if (!email || !password || password.length < 8) return send(res, 400, { error: 'E-post og passord (minst 8 tegn) kreves' });
-    const users = (await db.query('SELECT count(*)::int n FROM users')).rows[0].n;
-    const guest = users > 0 && !ALLOW_SIGNUP && settings.allow_guests === 'true';
-    if (!ALLOW_SIGNUP && users > 0 && !guest) return send(res, 403, { error: 'Registrering er stengt' });
+    const role = await setup.signupRole();
+    if (!role) return send(res, 403, { error: 'Registrering er stengt. Be administratoren om en invitasjon.' });
     try {
-      const u = await db.query('INSERT INTO users(email, pw_hash, role) VALUES ($1,$2,$3) RETURNING id', [email.toLowerCase().trim(), hash(password), guest ? 'guest' : 'member']);
+      const u = await db.query('INSERT INTO users(email, pw_hash, role) VALUES ($1,$2,$3) RETURNING id', [email.toLowerCase().trim(), hash(password), role]);
       const token = crypto.randomBytes(32).toString('hex');
       await db.query('INSERT INTO sessions(token, user_id, user_agent) VALUES ($1,$2,$3)', [token, u.rows[0].id, String(req.headers['user-agent'] || '').slice(0, 200)]);
       audit(u.rows[0].id, 'register', email);
@@ -248,9 +248,11 @@ const PUBLIC = new Set(['GET /api/health', 'POST /api/register', 'POST /api/logi
 
 features = createFeatures({ db, send, readJson, audit, isAdmin, hash, verify, settings, saveSetting, cors, publicBase });
 Object.assign(routes, features.routes);
-const collab = createCollab({ db, send, readJson, audit, isAdmin, settings, saveWs: features.saveWs, workspace: features.workspace, FILES: features.FILES, cors, hash, skjold, publicBase });
+const collab = createCollab({ db, send, readJson, audit, isAdmin, ssoRole: setup.ssoRole, settings, saveWs: features.saveWs, workspace: features.workspace, FILES: features.FILES, cors, hash, skjold, publicBase });
 Object.assign(routes, collab.routes);
 collab.publicKeys.forEach(k => PUBLIC.add(k));
+Object.assign(routes, setup.routes);
+setup.publicKeys.forEach(k => PUBLIC.add(k));
 
 http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { EventEmitter } from 'node:events';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,14 +24,16 @@ interface FakeCloud {
   pairReplies: number[];
   pairs: { auth?: string; body: Record<string, unknown> }[];
   puts: { auth?: string; body: Record<string, unknown> }[];
-  members: { sub: string; email?: string; name?: string; role?: string }[];
+  members: { sub: string; email?: string; name?: string; picture?: string; role?: string }[];
+  /** Det id-tokenet sier om kontoen (navn, e-post, bilde), per sub. */
+  profiles: Record<string, { email?: string; name?: string; picture?: string }>;
   nonce: string;
   tokenCalls: { auth?: string; body: Record<string, string> }[];
 }
 
 async function fakeCloud(): Promise<FakeCloud> {
   const app = Fastify();
-  const f: FakeCloud = { app, url: '', pairReplies: [200], pairs: [], puts: [], members: [], nonce: '', tokenCalls: [] };
+  const f: FakeCloud = { app, url: '', pairReplies: [200], pairs: [], puts: [], members: [], profiles: {}, nonce: '', tokenCalls: [] };
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_r, body, done) => done(null, Object.fromEntries(new URLSearchParams(String(body)))));
   app.post('/api/cloud/pair/auto', async (req, reply) => {
     f.pairs.push({ auth: req.headers.authorization, body: req.body as Record<string, unknown> });
@@ -59,10 +62,11 @@ async function fakeCloud(): Promise<FakeCloud> {
   app.post('/oidc/token', async (req, reply) => {
     const body = req.body as Record<string, string>;
     f.tokenCalls.push({ auth: req.headers.authorization, body });
-    const sub = body.code === 'kode-eier' ? 'eier-1' : body.code === 'kode-medlem' ? 'medlem-1' : 'fremmed-1';
+    // kode-<navn> logger inn kontoen <navn>-1 (kode-eier → eier-1).
+    const sub = `${String(body.code).replace(/^kode-/, '')}-1`;
     if (!body.code_verifier) return reply.status(400).send({ error: 'invalid_grant' });
     const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
-    const claims = { iss: `${f.url}/oidc`, aud: 'klient-1', sub, exp: Math.floor(Date.now() / 1000) + 300, nonce: f.nonce, email: `${sub}@eksempel.no`, name: sub === 'medlem-1' ? 'Mona Medlem' : 'Eier' };
+    const claims = { iss: `${f.url}/oidc`, aud: 'klient-1', sub, exp: Math.floor(Date.now() / 1000) + 300, nonce: f.nonce, email: `${sub}@eksempel.no`, name: sub === 'medlem-1' ? 'Mona Medlem' : 'Eier', ...f.profiles[sub] };
     return { access_token: 'a', token_type: 'Bearer', id_token: `${b64({ alg: 'RS256' })}.${b64(claims)}.sig` };
   });
   f.url = await app.listen({ port: 0, host: '127.0.0.1' });
@@ -91,6 +95,7 @@ beforeEach(() => {
   cloud.pairs = [];
   cloud.puts = [];
   cloud.members = [];
+  cloud.profiles = {};
   cloud.tokenCalls = [];
   spawned = [];
   timers = [];
@@ -326,7 +331,8 @@ describe('Logg inn med Skjold', () => {
 
     const member = await loginWith(s, 'kode-medlem');
     const mx = await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/exchange', payload: { code: member.searchParams.get('skjold') } });
-    expect(mx.json().user).toMatchObject({ username: 'medlem-1', displayName: 'Mona Medlem', role: 'user', skjold: true });
+    // Medlemmet fikk bruker allerede ved medlemssynken (brukernavn fra e-posten i Skjold Cloud).
+    expect(mx.json().user).toMatchObject({ username: 'mona', displayName: 'Mona Medlem', role: 'user', skjold: true });
 
     const stranger = await loginWith(s, 'kode-fremmed');
     expect(stranger.searchParams.get('skjold')).toBeNull();
@@ -339,6 +345,195 @@ describe('Logg inn med Skjold', () => {
     await s.cloud.start();
     const r = await s.app.inject({ url: '/api/auth/skjold/callback?code=kode-eier&state=finnes-ikke' });
     expect(r.headers.location).toMatch(/skjold_error=/);
+    await s.close();
+  });
+});
+
+describe('Universell Skjold-bruker', () => {
+  type S = Awaited<ReturnType<typeof server>>;
+  const b64url = (v: string) => createHash('sha256').update(v).digest('base64url');
+
+  /** Gå gjennom innloggingen. `query` legges til start-adressen. Gir tilbake adressen serveren sendte tilbake til. */
+  async function flow(s: S, code: string, query = 'return=/login') {
+    const start = await s.app.inject({ url: `/api/auth/skjold/start?${query}` });
+    expect(start.statusCode).toBe(302);
+    const loc = new URL(start.headers.location as string, 'http://x');
+    if (!loc.searchParams.get('state')) return loc;
+    cloud.nonce = loc.searchParams.get('nonce')!;
+    const cb = await s.app.inject({ url: `/api/auth/skjold/callback?code=${code}&state=${loc.searchParams.get('state')}` });
+    expect(cb.statusCode).toBe(302);
+    return new URL(cb.headers.location as string, 'http://x');
+  }
+  async function skjoldLogin(s: S, code: string) {
+    const back = await flow(s, code);
+    const ex = await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/exchange', payload: { code: back.searchParams.get('skjold') } });
+    expect(ex.statusCode).toBe(200);
+    return ex.json() as { token: string; user: Record<string, unknown> };
+  }
+  const passwordLogin = async (s: S, username: string, password: string) =>
+    (await s.app.inject({ method: 'POST', url: '/api/auth/login', payload: { username, password } })).json() as { token: string; user: Record<string, unknown> };
+  const usersOf = async (s: S) => (await s.app.inject({ url: '/api/users', headers: s.auth })).json().users as Record<string, unknown>[];
+
+  it('innlogging kobler en bruker som finnes fra før på e-post, med navn og bilde fra Skjold', async () => {
+    const s = await server();
+    await s.cloud.start();
+    const made = await s.app.inject({ method: 'POST', url: '/api/users', headers: s.auth, payload: { username: 'ola', password: 'passord123', email: 'Ola@Eksempel.no' } });
+    expect(made.statusCode).toBe(201);
+    const olaId = made.json().user.id;
+    cloud.members = [{ sub: 'ola-1', email: 'ola@eksempel.no', name: 'Ola Nordmann' }];
+    cloud.profiles['ola-1'] = { email: 'ola@eksempel.no', name: 'Ola Nordmann', picture: 'https://hjem.eksempel.no/oauth/bilde/ola-1?v=1' };
+    const r = await skjoldLogin(s, 'kode-ola');
+    expect(r.user).toMatchObject({ id: olaId, username: 'ola', displayName: 'Ola Nordmann', skjold: true, picture: 'https://hjem.eksempel.no/oauth/bilde/ola-1?v=1' });
+    expect(r.user.avatar).toMatch(/^s/);
+    // Ingen ekstra bruker ble laget.
+    expect((await usersOf(s)).filter((u) => u.username !== 'admin' && u.username !== 'eier1')).toHaveLength(1);
+    await s.close();
+  });
+
+  it('navn og bilde oppdateres ved medlemssynk og innlogging, men et eget bilde lastet opp etterpå vinner', async () => {
+    cloud.members = [{ sub: 'mona-1', email: 'mona@eksempel.no', name: 'Mona', picture: 'https://hjem.eksempel.no/oauth/bilde/mona-1?v=1' }];
+    const s = await server();
+    await s.cloud.start();
+    const mona = () => usersOf(s).then((l) => l.find((u) => u.username === 'mona')!);
+    expect(await mona()).toMatchObject({ displayName: 'Mona', skjold: true, ring: true, picture: 'https://hjem.eksempel.no/oauth/bilde/mona-1?v=1' });
+
+    cloud.members = [{ sub: 'mona-1', email: 'mona@eksempel.no', name: 'Mona Medlem', picture: 'https://hjem.eksempel.no/oauth/bilde/mona-1?v=2' }];
+    await s.cloud.syncMembers();
+    expect(await mona()).toMatchObject({ displayName: 'Mona Medlem', picture: 'https://hjem.eksempel.no/oauth/bilde/mona-1?v=2' });
+
+    cloud.profiles['mona-1'] = { name: 'Mona M.', email: 'mona@eksempel.no', picture: 'https://hjem.eksempel.no/oauth/bilde/mona-1?v=3' };
+    const r = await skjoldLogin(s, 'kode-mona');
+    expect(r.user).toMatchObject({ displayName: 'Mona M.', picture: 'https://hjem.eksempel.no/oauth/bilde/mona-1?v=3' });
+
+    // Adressen til profilbildet sender videre til Skjold-bildet (for eldre apper).
+    const pic = await s.app.inject({ url: `/api/users/${r.user.id}/avatar?t=${r.token}` });
+    expect(pic.statusCode).toBe(302);
+    expect(pic.headers.location).toBe('https://hjem.eksempel.no/oauth/bilde/mona-1?v=3');
+
+    // Eget bilde lastet opp etter synken vinner, også når synken kjører igjen med samme bilde.
+    await new Promise((ok) => setTimeout(ok, 5));
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200)]);
+    const up = await s.app.inject({ method: 'PUT', url: '/api/me/avatar', headers: { authorization: `Bearer ${r.token}` }, payload: { image: png.toString('base64') } });
+    expect(up.json().user).toMatchObject({ picture: null });
+    expect(up.json().user.avatar).not.toMatch(/^s/);
+    cloud.members = [{ sub: 'mona-1', email: 'mona@eksempel.no', name: 'Mona M.', picture: 'https://hjem.eksempel.no/oauth/bilde/mona-1?v=3' }];
+    await s.cloud.syncMembers();
+    expect(await mona()).toMatchObject({ picture: null });
+
+    // Et nytt bilde i Skjold (ny versjon) vises igjen.
+    await new Promise((ok) => setTimeout(ok, 5));
+    cloud.members = [{ sub: 'mona-1', email: 'mona@eksempel.no', name: 'Mona M.', picture: 'https://hjem.eksempel.no/oauth/bilde/mona-1?v=4' }];
+    await s.cloud.syncMembers();
+    expect(await mona()).toMatchObject({ picture: 'https://hjem.eksempel.no/oauth/bilde/mona-1?v=4' });
+    await s.close();
+  });
+
+  it('eieren blir administrator, også når kontoen kobles på e-post til en vanlig bruker', async () => {
+    const db = new Db(':memory:');
+    const first = await server({ db, key: undefined });
+    await first.app.inject({ method: 'POST', url: '/api/users', headers: first.auth, payload: { username: 'eier', password: 'passord123', email: 'eier@eksempel.no' } });
+    await first.close();
+    const s = await server({ db });
+    await s.cloud.start();
+    const eier = db.getUserByName('eier')!;
+    expect(eier).toMatchObject({ role: 'admin', skjold_sub: 'eier-1', skjold_picture: 'https://bilde.eksempel.no/eier.png' });
+    // Admin-brukeren som fantes, ble ikke koblet.
+    expect(db.getUserByName('admin')!.skjold_sub).toBeNull();
+    const r = await skjoldLogin(s, 'kode-eier');
+    expect(r.user).toMatchObject({ username: 'eier', role: 'admin' });
+    await s.close();
+  });
+
+  it('en fremmed Skjold-konto avvises', async () => {
+    cloud.members = [{ sub: 'mona-1', email: 'mona@eksempel.no' }];
+    const s = await server();
+    await s.cloud.start();
+    const back = await flow(s, 'kode-fremmed');
+    expect(back.searchParams.get('skjold')).toBeNull();
+    expect(back.searchParams.get('skjold_error')).toMatch(/ikke tilgang/);
+    expect(s.db.getUserBySub('fremmed-1')).toBeUndefined();
+    await s.close();
+  });
+
+  it('ringen er på bare i Skjold-økter', async () => {
+    const s = await server();
+    await s.cloud.start();
+    // Admin er koblet til eieren, men logget inn med passord: Skjold-bruker, ikke Skjold-økt.
+    const pw = await passwordLogin(s, 'admin', 'klang');
+    expect(pw.user).toMatchObject({ skjold: true, skjold_session: false, ring: false });
+    expect((await s.app.inject({ url: '/api/me', headers: { authorization: `Bearer ${pw.token}` } })).json()).toMatchObject({ skjold: true, skjold_session: false, ring: false });
+
+    const sk = await skjoldLogin(s, 'kode-eier');
+    expect(sk.user).toMatchObject({ skjold: true, skjold_session: true, ring: true });
+    const meRes = (await s.app.inject({ url: '/api/me', headers: { authorization: `Bearer ${sk.token}` } })).json();
+    expect(meRes).toMatchObject({ skjold: true, skjold_session: true, ring: true, picture: 'https://bilde.eksempel.no/eier.png' });
+
+    // En lokal bruker uten Skjold får aldri ring.
+    await s.app.inject({ method: 'POST', url: '/api/users', headers: s.auth, payload: { username: 'lokal', password: 'passord123' } });
+    const lokal = await passwordLogin(s, 'lokal', 'passord123');
+    expect(lokal.user).toMatchObject({ skjold: false, skjold_session: false, ring: false, picture: null });
+    const list = await usersOf(s);
+    expect(list.find((u) => u.username === 'lokal')).toMatchObject({ ring: false });
+    expect(list.find((u) => u.username === 'admin')).toMatchObject({ ring: true });
+
+    // Når serveren kobles fra, er det ikke lenger en Skjold-økt.
+    await s.app.inject({ method: 'DELETE', url: '/api/cloud', headers: { authorization: `Bearer ${sk.token}` } });
+    expect((await s.app.inject({ url: '/api/me', headers: { authorization: `Bearer ${sk.token}` } })).json()).toMatchObject({ skjold: false, ring: false, picture: null });
+    await s.close();
+  });
+
+  it('appen: sendes videre til den dype lenken, og engangskoden krever app_verifier', async () => {
+    const s = await server();
+    await s.cloud.start();
+    const verifier = 'v'.repeat(48);
+    const q = `app=${encodeURIComponent('skjoldklang://skjold-login')}&app_challenge=${b64url(verifier)}`;
+    const back = await flow(s, 'kode-eier', q);
+    expect(back.protocol).toBe('skjoldklang:');
+    expect(back.href.startsWith('skjoldklang://skjold-login?skjold=')).toBe(true);
+    const code = back.searchParams.get('skjold');
+    // Uten riktig app_verifier virker ikke koden, og den er brukt opp.
+    expect((await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/exchange', payload: { code, app_verifier: 'feil' } })).statusCode).toBe(401);
+    expect((await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/exchange', payload: { code, app_verifier: verifier } })).statusCode).toBe(401);
+
+    const again = await flow(s, 'kode-eier', q);
+    const ok = await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/exchange', payload: { code: again.searchParams.get('skjold'), app_verifier: verifier, device: 'ios' } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().user).toMatchObject({ role: 'admin', ring: true });
+
+    // Uten app_challenge: feil tilbake til appen. Andre skjemaer enn skjoldklang:// godtas ikke.
+    const noChallenge = await flow(s, 'kode-eier', `app=${encodeURIComponent('skjoldklang://skjold-login')}`);
+    expect(noChallenge.href).toMatch(/^skjoldklang:\/\/skjold-login\?skjold_error=/);
+    const evil = await flow(s, 'kode-eier', `app=${encodeURIComponent('https://ond.eksempel.no/x')}&app_challenge=${b64url(verifier)}`);
+    expect(evil.origin + evil.pathname).toBe('http://x/login');
+    await s.close();
+  });
+
+  it('«Koble til Skjold-konto» kobler en lokal bruker og gir en Skjold-økt', async () => {
+    cloud.members = [{ sub: 'kari-1', name: 'Kari', picture: 'https://hjem.eksempel.no/oauth/bilde/kari-1?v=1' }];
+    cloud.profiles['kari-1'] = { email: 'kari@eksempel.no', name: 'Kari Nordmann' };
+    const s = await server();
+    // Kari har ikke e-post i medlemslista, så synken lager en egen bruker for henne. Den lokale kontoen kobles i stedet.
+    await s.app.inject({ method: 'POST', url: '/api/users', headers: s.auth, payload: { username: 'kari', password: 'passord123' } });
+    const kari = await passwordLogin(s, 'kari', 'passord123');
+    const ticket = (await s.app.inject({ method: 'POST', url: '/api/me/skjold/link', headers: { authorization: `Bearer ${kari.token}` } })).json().ticket;
+    // Før koblingen: ikke koblet til Skjold Cloud ennå.
+    expect(ticket).toBeUndefined();
+    await s.cloud.start();
+    const t2 = (await s.app.inject({ method: 'POST', url: '/api/me/skjold/link', headers: { authorization: `Bearer ${kari.token}` } })).json().ticket as string;
+    expect(t2).toBeTruthy();
+    // Synken laget allerede en Skjold-bruker for kari-1: koblingen avvises, for kontoen hører til en annen bruker.
+    const taken = await flow(s, 'kode-kari', `link=${t2}&return=/login`);
+    expect(taken.searchParams.get('skjold_error')).toMatch(/allerede koblet/);
+
+    // Uten den andre brukeren går det.
+    s.db.deleteUser(s.db.getUserBySub('kari-1')!.id);
+    const t3 = (await s.app.inject({ method: 'POST', url: '/api/me/skjold/link', headers: { authorization: `Bearer ${kari.token}` } })).json().ticket as string;
+    const back = await flow(s, 'kode-kari', `link=${t3}&return=/login`);
+    const ex = await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/exchange', payload: { code: back.searchParams.get('skjold') } });
+    expect(ex.json().user).toMatchObject({ id: kari.user.id, username: 'kari', displayName: 'Kari Nordmann', email: 'kari@eksempel.no', skjold: true, ring: true, picture: 'https://hjem.eksempel.no/oauth/bilde/kari-1?v=1' });
+    // Billetten virker bare én gang.
+    const reused = await flow(s, 'kode-kari', `link=${t3}&return=/login`);
+    expect(reused.searchParams.get('skjold_error')).toMatch(/gikk ut på tid/);
     await s.close();
   });
 });

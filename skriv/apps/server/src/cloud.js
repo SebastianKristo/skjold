@@ -23,6 +23,7 @@ const sha = v => createHash('sha256').update(String(v)).digest('hex');
 // Ventetid før neste forsøk ved 429 og 5xx: 30 s, 1 min, 2 min … maks 30 min.
 export const autoDelay = (n, base = 30000) => Math.min(base * 2 ** n, base * 60);
 const trim = u => String(u || '').replace(/\/+$/, '');
+export const CALLBACK = '/api/auth/skjold/callback';
 
 // Første IPv4-adresse på nettet (ikke 127.0.0.1). I Docker er dette containerens adresse.
 export function lanIp() {
@@ -107,7 +108,8 @@ export function createTunnel({ spawnImpl = nodeSpawn, bin = findBin, log = () =>
 
 // Kobling og fjerntilgang. getSetting/setSetting er innstillingene i SQLite.
 // autoBaseMs brukes bare i tester (kortere ventetid mellom forsøk).
-export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch, tunnel, log = () => {}, version = '', pollMs = 0, autoBaseMs = 30000 }) {
+// onPaired kalles når Skriv er koblet (med kode eller nøkkel), så medlemmene kan synkes straks.
+export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch, tunnel, log = () => {}, version = '', pollMs = 0, autoBaseMs = 30000, onPaired = () => {} }) {
   const issuer = () => trim(cfg.cloudUrl || CLOUD_URL);
   const saved = () => getSetting(db, KEY, {}) || {};
   const save = v => setSetting(db, KEY, v);
@@ -153,10 +155,15 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
 
   const localUrls = extra => {
     const out = [], remote = linkUrl();
-    for (const u of [...(extra || []), cfg.localUrl, lanIp() && 'http://' + lanIp() + ':' + cfg.extPort])
+    // Adressen admin brukte ved kobling med kode lagres, så den er med også ved oppstart.
+    for (const u of [...(extra || []), ...(saved().localUrls || []), cfg.localUrl, lanIp() && 'http://' + lanIp() + ':' + cfg.extPort])
       if (u && /^https?:\/\//.test(u) && !/\/\/(localhost|127\.|\[::1\])/.test(u) && !out.includes(trim(u)) && trim(u) !== remote) out.push(trim(u));
     return out;
   };
+
+  // «Logg inn med Skjold»: tilbakekallsadressen på Skjold-adressen og på hver lokale adresse.
+  const redirectBases = extra => [...new Set([linkUrl(), ...localUrls(extra)].filter(Boolean))];
+  const redirectUris = extra => redirectBases(extra).map(b => b + CALLBACK);
 
   // Lagrer svaret fra pair/poll eller pair/auto. Samme format for begge.
   const store = (d, extra = {}) => {
@@ -194,7 +201,7 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
       auto = { ...auto, status: 'connecting', error: '', nextAt: 0 };
       const res = await call('POST', '/api/cloud/pair/auto', {
         kind: KIND, name: String(hostname() || 'Skjold Skriv').slice(0, 80), version, port: cfg.port, upstream: '127.0.0.1',
-        urls: { remote: '', local: localUrls() }, redirect_uris: [], instance_id: instanceId()
+        urls: { remote: '', local: localUrls() }, redirect_uris: redirectUris(), instance_id: instanceId()
       }, key);
       if (autoKey().key !== key) return; // nøkkelen er byttet imens
       if (connected()) { auto = { ...auto, status: saved().auto ? 'done' : 'off' }; return } // koblet med kode imens
@@ -203,6 +210,7 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
         auto = { status: 'done', error: '', nextAt: 0, attempts: 0 };
         log({ ok: true, txt: 'Koblet automatisk til Skjold Cloud' + (c.account?.email ? ' som ' + c.account.email : '') + '.' });
         syncTunnel();
+        onPaired(c);
         return;
       }
       if (res.status === 401) {
@@ -251,11 +259,12 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
     if (pair !== p) return; // avbrutt eller startet på nytt
     const code = res.data?.error;
     if (res.status === 200 && res.data.server_id && res.data.server_secret) {
-      const c = store(res.data);
+      const c = store(res.data, p.localUrls?.length ? { localUrls: p.localUrls } : {});
       stopAuto();
       p.status = 'done'; p.deviceCode = '';
       log({ ok: true, txt: 'Koblet til Skjold Cloud' + (c.account?.email ? ' som ' + c.account.email : '') + '.' });
       syncTunnel();
+      onPaired(c);
       return;
     }
     if (res.status === 428 || code === 'authorization_pending') return schedule(p.interval);
@@ -271,10 +280,26 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
     verificationUriComplete: pair.verificationUriComplete, expiresAt: pair.expiresAt, error: pair.error || ''
   };
 
-  return {
+  const self = {
     linkUrl,
     connected,
     issuer,
+    redirectBases,
+    // OIDC-klienten fra koblingssvaret. Uten client_id finnes ingen «Logg inn med Skjold».
+    oidc() {
+      const c = saved(), o = c.oidc;
+      if (!connected() || !o || !o.client_id) return null;
+      return { issuer: trim(o.issuer || c.issuer || issuer()), clientId: o.client_id, clientSecret: o.client_secret || '' };
+    },
+    account: () => (connected() ? saved().account || null : null),
+    // Medlemmene av serveren i Skjold Cloud: [{ sub, name, email, picture, role }].
+    async members() {
+      const c = saved();
+      if (!connected()) return { ok: false, status: 409, members: [] };
+      const res = await call('GET', '/api/cloud/servers/' + encodeURIComponent(c.serverId) + '/members', undefined, c);
+      const list = Array.isArray(res.data) ? res.data : Array.isArray(res.data?.members) ? res.data.members : null;
+      return res.status === 200 && list ? { ok: true, status: 200, members: list } : { ok: false, status: res.status, members: [], error: errText(res, 'Kunne ikke hente medlemmene') };
+    },
     status() {
       const c = saved();
       return {
@@ -304,7 +329,7 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
       pair = null;
       const res = await call('POST', '/api/cloud/pair/start', {
         kind: KIND, name: String(name || hostname() || 'Skjold Skriv').slice(0, 80), version, port: cfg.port,
-        urls: { remote: linkUrl(), local: localUrls(extraUrls) }, redirect_uris: []
+        urls: { remote: linkUrl(), local: localUrls(extraUrls) }, redirect_uris: redirectUris(extraUrls)
       });
       if (res.status !== 200 || !res.data.device_code) return { ok: false, status: res.status || 502, error: errText(res, 'Kunne ikke starte koblingen') };
       const d = res.data;
@@ -313,7 +338,8 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
         verificationUriComplete: d.verification_uri_complete || d.verification_uri,
         expiresAt: Date.now() + (Number(d.expires_in) || 600) * 1000,
         // pollMs brukes bare i tester; ellers ventes det så lenge Skjold Cloud ber om (minst 1 s).
-        interval: pollMs || Math.max(1000, (Number(d.interval) || 3) * 1000)
+        interval: pollMs || Math.max(1000, (Number(d.interval) || 3) * 1000),
+        localUrls: localUrls(extraUrls)
       };
       schedule(pair.interval);
       return { ok: true, pair: pairView() };
@@ -339,6 +365,8 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
         save(applyRemote({ ...saved() }, { enabled: false }));
       }
       syncTunnel();
+      // Skjold-adressen er endret: meld fra om nye tilbakekallsadresser for innloggingen.
+      self.report().catch(() => {});
       return { ok: true };
     },
     // Oppdaterer navn, versjon og adresser i Skjold Cloud (ved oppstart).
@@ -346,7 +374,8 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
       const c = saved();
       if (!connected()) return { ok: false };
       const res = await call('PUT', '/api/cloud/servers/' + encodeURIComponent(c.serverId), {
-        name: String(name || hostname() || 'Skjold Skriv').slice(0, 80), version, port: cfg.port, urls: { remote: linkUrl(), local: localUrls() }
+        name: String(name || hostname() || 'Skjold Skriv').slice(0, 80), version, port: cfg.port, urls: { remote: linkUrl(), local: localUrls() },
+        redirect_uris: redirectUris()
       }, c);
       return { ok: res.status === 200, status: res.status };
     },
@@ -369,4 +398,5 @@ export function createCloud({ db, getSetting, setSetting, cfg, fetchImpl = fetch
     start() { syncTunnel(); return autoConnect() },
     stop() { stopPoll(); stopAuto(); tunnel?.stop() }
   };
+  return self;
 }

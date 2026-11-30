@@ -1,7 +1,8 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
-import type { Db } from './db.js';
+import { hashPassword } from './auth.js';
+import type { Db, Role, UserRow } from './db.js';
 
 /*
  * Kobling til Skjold Cloud.
@@ -100,6 +101,8 @@ export interface SkjoldCloudOptions {
   log?: { info(msg: string): void; warn(msg: string): void; error(msg: string): void };
   /** Miljøet cloudflared får (standard process.env). */
   env?: NodeJS.ProcessEnv;
+  /** Hvor ofte medlemmene hentes på nytt (ms). Standard én time. 0 slår det av. */
+  syncEvery?: number;
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -144,6 +147,7 @@ export class SkjoldCloud {
   private tunnelAttempt = 0;
   private cancelTunnel: (() => void) | null = null;
   private tunnelToken: string | null = null;
+  private syncTimer: ReturnType<typeof setInterval> | null = null;
   // OIDC (Logg inn med Skjold).
   private discovery: { issuer: string; at: number; doc: { authorization_endpoint: string; token_endpoint: string; issuer?: string } } | null = null;
 
@@ -275,6 +279,8 @@ export class SkjoldCloud {
 
   stop(): void {
     this.stopped = true;
+    if (this.syncTimer) clearInterval(this.syncTimer);
+    this.syncTimer = null;
     this.cancelRetry?.();
     this.cancelRetry = null;
     this.stopTunnel();
@@ -303,7 +309,9 @@ export class SkjoldCloud {
     this.stopTunnel();
     for (const key of [K.pairing, K.key, K.badKey, K.members]) this.db.setSetting(key, '');
     if (this.opts.envKey) this.db.setSetting(K.offKey, sha(this.opts.envKey));
-    this.db.sql.prepare('UPDATE users SET skjold_sub = NULL').run();
+    if (this.syncTimer) clearInterval(this.syncTimer);
+    this.syncTimer = null;
+    this.db.sql.prepare('UPDATE users SET skjold_sub = NULL, skjold_picture = NULL, skjold_picture_at = 0').run();
     this.discovery = null;
     this.state = 'off';
     this.message = this.opts.envKey ? 'Koblet fra. SKJOLD_CLOUD_KEY brukes ikke igjen før du bytter nøkkelen eller legger den inn her.' : null;
@@ -395,6 +403,12 @@ export class SkjoldCloud {
     if (p.remote?.enabled && p.remote.tunnel_token) this.startTunnel(p.remote.tunnel_token);
     await this.updateServer().catch(() => undefined);
     await this.syncMembers().catch(() => undefined);
+    // Medlemmene, navn og bilder hentes på nytt hver time.
+    const every = this.opts.syncEvery ?? 3600_000;
+    if (every > 0 && !this.syncTimer && !this.stopped) {
+      this.syncTimer = setInterval(() => { void this.syncMembers().catch((e) => this.log.warn(`Skjold Cloud: fikk ikke hentet medlemmene (${(e as Error).message})`)); }, every);
+      this.syncTimer.unref?.();
+    }
   }
 
   private basic(p: StoredPairing) {
@@ -434,20 +448,74 @@ export class SkjoldCloud {
     const members = list.map((m) => ({ sub: m.sub, email: m.email, name: m.name, picture: m.picture, role: m.role }));
     this.db.setSetting(K.members, JSON.stringify(members));
     this.linkOwner();
-    // Navn fra Skjold Cloud brukes der brukeren ikke har satt et selv.
-    for (const m of members) {
-      const u = this.db.getUserBySub(m.sub);
-      if (u && !u.display_name && m.name) this.db.updateUser(u.id, { displayName: m.name });
-    }
+    // Hvert medlem får bruker (eller får sin bruker koblet), med navn og bilde fra Skjold.
+    for (const m of members) this.linkMember(m);
     return members;
   }
 
-  /** Kontoen som koblet serveren hører til den første admin-brukeren. */
+  /**
+   * Kontoen som koblet serveren (eieren) blir administrator. Den kobles på sub, så på e-post, ellers til den
+   * første admin-brukeren som ikke er koblet. Navn og bilde fra koblingssvaret brukes bare første gang.
+   */
   linkOwner() {
-    const sub = this.pairing()?.account?.sub;
-    if (!sub || this.db.getUserBySub(sub)) return;
-    const admin = this.db.listUsers().find((u) => u.role === 'admin' && !u.skjold_sub);
-    if (admin) this.db.setUserSub(admin.id, sub);
+    const a = this.pairing()?.account;
+    if (!a?.sub) return;
+    const linked = this.db.getUserBySub(a.sub);
+    if (linked) {
+      if (linked.role !== 'admin') this.db.updateUser(linked.id, { role: 'admin' });
+      return;
+    }
+    const byEmail = a.email ? this.db.getUserByEmail(a.email) : undefined;
+    const target = byEmail && !byEmail.skjold_sub ? byEmail : this.db.listUsers().find((u) => u.role === 'admin' && !u.skjold_sub);
+    if (target) this.db.setUserSub(target.id, a.sub);
+    this.linkMember({ ...a, role: 'owner' });
+  }
+
+  /** Eieren eller et medlem i Skjold Cloud. Null betyr ingen tilgang. */
+  access(sub: string): CloudMember | null {
+    const a = this.pairing()?.account;
+    if (a?.sub === sub) return { ...a, role: 'owner' };
+    return this.members().find((m) => m.sub === sub) ?? null;
+  }
+
+  /**
+   * Finn brukeren til en Skjold-konto: først på sub, så på e-post. Finnes ingen, lages en.
+   * Navn, e-post og bilde oppdateres fra Skjold. Eieren (og admin i Skjold Cloud, for nye brukere) blir admin.
+   */
+  linkMember(m: CloudMember): UserRow {
+    let u = this.db.getUserBySub(m.sub);
+    if (!u && m.email) {
+      const e = this.db.getUserByEmail(m.email);
+      if (e && !e.skjold_sub) u = e;
+    }
+    const owner = m.role === 'owner' || this.pairing()?.account?.sub === m.sub;
+    if (!u) {
+      const base = ((m.email ?? '').split('@')[0] || (m.name ?? 'skjold')).normalize('NFKD').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 28) || 'skjold';
+      let username = base.length >= 2 ? base : `${base}-skjold`;
+      for (let i = 2; this.db.getUserByName(username); i++) username = `${base.slice(0, 28)}${i}`;
+      const role: Role = owner || /^(owner|admin|eier)$/i.test(m.role ?? '') ? 'admin' : 'user';
+      u = this.db.createUser({ username, displayName: m.name, email: m.email, passwordHash: hashPassword(randomBytes(24).toString('base64url')), role });
+    }
+    if (u.skjold_sub !== m.sub) this.db.setUserSub(u.id, m.sub);
+    if (owner && u.role !== 'admin') this.db.updateUser(u.id, { role: 'admin' });
+    this.db.setSkjoldProfile(u.id, { name: m.name, email: m.email, picture: m.picture });
+    return this.db.getUser(u.id)!;
+  }
+
+  /** Brukeren til en innlogget Skjold-konto, eller null når kontoen ikke har tilgang til serveren. */
+  async userFor(acc: CloudAccount): Promise<UserRow | null> {
+    this.linkOwner();
+    let m = this.access(acc.sub);
+    if (!m) {
+      await this.syncMembers().catch(() => []);
+      m = this.access(acc.sub);
+    }
+    if (!m) return null;
+    // Det som står i innloggingen er ferskest. Mangler det, brukes medlemslista.
+    return this.linkMember({
+      sub: acc.sub, role: m.role,
+      email: acc.email ?? m.email, name: acc.name ?? m.name, picture: acc.picture ?? m.picture,
+    });
   }
 
   // ---------- tunnel ----------

@@ -33,7 +33,7 @@ export function SkjoldCloud({ ctx }) {
       {st.connected ? <>
         <Row label="Koblet til Skjold Cloud" badge="Koblet" desc={`Koblet ${how} · ${fmt(st.paired_at)}`}>
           <button disabled={busy} style={btn('var(--red-bg)', 'var(--red-fg)')} onClick={disconnect}>Koble fra</button></Row>
-        {st.account && <Row label={<span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Avatar src={st.account.picture} name={st.account.name} email={st.account.email} size={32} bg="var(--s1)" />{st.account.name || st.account.email}</span>} desc={st.account.name ? st.account.email : 'Skjold-konto'} />}
+        {st.account && <Row label={<span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Avatar src={st.account.picture} name={st.account.name} email={st.account.email} size={32} bg="var(--s1)" ring />{st.account.name || st.account.email}</span>} desc={st.account.name ? st.account.email : 'Skjold-konto'} />}
         <Row label="Adresse" desc={st.url ? 'Delte og publiserte lenker bruker denne adressen' : st.remote?.error || 'Ingen offentlig adresse fra Skjold Cloud'}>
           {st.url ? <a href={st.url} target="_blank" rel="noreferrer" style={{ ...mono, fontSize: 13, color: 'var(--text)' }}>{st.url.replace(/^https?:\/\//, '')}</a> : <span style={{ color: 'var(--muted)', fontSize: 13 }}>–</span>}</Row>
         <Row label="Tunnel" desc="cloudflared i API-containeren">{<span style={{ fontSize: 13, color: st.tunnel.running ? 'var(--green-fg)' : 'var(--muted)' }}>{st.tunnel.running ? '● Kjører' : st.url ? 'Starter …' : 'Av'}</span>}</Row>

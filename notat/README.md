@@ -25,7 +25,12 @@ cp .env.example .env              # sett POSTGRES_PASSWORD (og evt. DOMAIN for H
 docker compose up -d --build
 ```
 
-Alt annet gjøres i appen under **Innstillinger** (profilknappen / ⚙️). Første konto blir administrator.
+Åpne appen i nettleseren. Er serveren ny, viser den en velkomstside der du lager administratoren
+(eller logger inn med Skjold hvis serveren er koblet til Skjold Cloud; da blir eieren av koblingen administrator).
+Dette virker selv om `ALLOW_SIGNUP=false`, men bare til serveren har en administrator. Etterpå bestemmer
+administratoren under **Innstillinger → Personer** hvem som kan lage konto selv. Mac- og mobilappen spør først etter serveradressen.
+
+Alt annet gjøres i appen under **Innstillinger** (profilknappen / ⚙️):
 - **Skjold Notat AI:** Ollama (lokalt, f.eks. Mac mini), Google Gemini (gratis nivå) og Anthropic Claude (betalt, med månedsbudsjett). API-nøkler lagres kryptert med `MARG_SECRET`. Standardmodell, reserve til Ollama hvis en skytjeneste feiler, og «hold private sider lokalt». Ollama må lytte på nettverket: `launchctl setenv OLLAMA_HOST 0.0.0.0`.
 - **Sikkerhetskopi:** til en SMB-deling (NAS) med test, tidsplan, lagringstid, AES-256-kryptering, manuell backup og gjenoppretting.
 - **Serverapplikasjon:** viser versjon og nye endringer, og «Oppdater server» henter siste kode og bygger tjenestene på nytt.

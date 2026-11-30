@@ -1,4 +1,7 @@
 import { AppState, Platform } from 'react-native';
+import * as Crypto from 'expo-crypto';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import { getItem, setItem } from './storage';
 import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist, PlaylistWithTracks, Recap, SearchResponse, Settings, SourceInfo, SourceKind, SourceStatus, Track, Warning, YubalState, User, Role, Lyrics, Album, ChartSummary, ChartFull, LyricsScanState, PlaylistSyncState, GenreSummary, PredictState, NewResponse, Output, OutputStatus, PodcastFeed, ServerUpdate, PodcastHome, PodcastShow, PodcastVideo } from './types';
 
@@ -55,6 +58,11 @@ export class ApiError extends Error {
 
 type Listener = () => void;
 
+/** Den dype lenken «Logg inn med Skjold» kommer tilbake til i appen (app.config.ts: scheme skjoldklang). */
+export const SKJOLD_APP_RETURN = 'skjoldklang://skjold-login';
+/** Innloggingen med Skjold som venter på den dype lenken. Verifier-en forlater aldri appen før koden byttes. */
+let pendingSkjold: { serverUrl: string; verifier: string } | null = null;
+
 /** Klient mot Skjold Klang Server. Holder adresse og token, og varsler når innloggingen endres. */
 class Api {
   serverUrl = '';
@@ -104,6 +112,8 @@ class Api {
     }
     this.ready = true;
     this.emit();
+    // Hent brukeren på nytt i bakgrunnen: navn og profilbilde kan ha endret seg i Skjold siden sist.
+    if (this.token) this.me().catch(() => undefined);
     // Hjemme eller ute? Velg adresse i bakgrunnen (lokal om den svarer, ellers ekstern).
     if (Platform.OS !== 'web' && this.localUrl) this.pickAddress().catch(() => undefined);
     // …og på nytt hver gang appen kommer frem igjen (du kan ha gått hjemmefra siden sist).
@@ -111,6 +121,7 @@ class Api {
       this.watching = true;
       AppState.addEventListener('change', (st) => {
         if (st === 'active' && this.localUrl) this.pickAddress().catch(() => undefined);
+        if (st === 'active' && this.token) this.me().catch(() => undefined);
       });
     }
   }
@@ -268,6 +279,49 @@ class Api {
     const r = await this.pub<{ token: string; user: User }>(serverUrl, '/api/auth/public/skjold/exchange', { code, device: Platform.OS });
     await this.adopt(normalizeUrl(serverUrl), r);
   }
+  /** Nettleseren: «Koble til Skjold-konto» for brukeren som er logget inn. Gir adressen nettleseren sendes til. */
+  async skjoldLinkUrl(returnTo = '/login') {
+    const { ticket } = await this.req<{ ticket: string }>('/api/me/skjold/link', { method: 'POST' });
+    return `${this.serverUrl}/api/auth/skjold/start?${new URLSearchParams({ link: ticket, return: returnTo })}`;
+  }
+
+  /**
+   * «Logg inn med Skjold» i appen (iOS og Android). Innloggingen åpnes i en nettleser-økt i appen. Skjold Cloud sender
+   * tilbake til serveren, og serveren sender videre til den dype lenken skjoldklang://skjold-login med en engangskode.
+   * Koden virker bare med app_verifier, som bare appen kjenner. `link` kobler Skjold-kontoen til brukeren som er logget inn.
+   * Gir false når brukeren avbrøt.
+   */
+  async skjoldLoginApp(serverUrl: string, opts: { link?: boolean } = {}): Promise<boolean> {
+    const url = normalizeUrl(serverUrl);
+    const verifier = Array.from(Crypto.getRandomBytes(32), (b) => b.toString(16).padStart(2, '0')).join('');
+    const challenge = (await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, { encoding: Crypto.CryptoEncoding.BASE64 }))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const q: Record<string, string> = { app: SKJOLD_APP_RETURN, app_challenge: challenge };
+    if (opts.link) q.link = (await this.req<{ ticket: string }>('/api/me/skjold/link', { method: 'POST' })).ticket;
+    pendingSkjold = { serverUrl: url, verifier };
+    const r = await WebBrowser.openAuthSessionAsync(`${url}/api/auth/skjold/start?${new URLSearchParams(q)}`, SKJOLD_APP_RETURN);
+    if (r.type !== 'success') {
+      // Android: lenken kan ha kommet til appen (skjermen skjold-login) i stedet for hit.
+      if (!pendingSkjold) return true;
+      pendingSkjold = null;
+      return false;
+    }
+    await this.finishSkjoldLogin(r.url);
+    return true;
+  }
+
+  /** Den dype lenken skjoldklang://skjold-login?skjold=… Gjør ingenting når ingen innlogging venter (eller den er ferdig). */
+  async finishSkjoldLogin(link: string) {
+    const p = pendingSkjold;
+    if (!p) return;
+    pendingSkjold = null;
+    const q = Linking.parse(link).queryParams ?? {};
+    const one = typeof q.skjold === 'string' ? q.skjold : '';
+    const err = typeof q.skjold_error === 'string' ? q.skjold_error : '';
+    if (err || !one) throw new ApiError(0, err || 'Innloggingen ble avbrutt');
+    const r = await this.pub<{ token: string; user: User }>(p.serverUrl, '/api/auth/public/skjold/exchange', { code: one, app_verifier: p.verifier, device: Platform.OS });
+    await this.adopt(p.serverUrl, r);
+  }
 
   /** Logg inn med passkey (nettleseren: Face ID / Touch ID / passordbehandler). */
   async passkeyLogin(serverUrl: string) {
@@ -377,7 +431,7 @@ class Api {
     this.emit();
     return u;
   };
-  updateMe = async (patch: { username?: string; displayName?: string | null }) => {
+  updateMe = async (patch: { username?: string; displayName?: string | null; email?: string | null }) => {
     const u = await this.req<User>('/api/me', { method: 'PATCH', body: patch });
     this.user = u;
     await setItem(KEY_USER, JSON.stringify(u));
@@ -414,7 +468,9 @@ class Api {
   /** `image` er en data-URL (data:image/jpeg;base64,…). */
   setAvatar = async (image: string) => this.setSession(await this.req<{ user: User }>('/api/me/avatar', { method: 'PUT', body: { image } }));
   removeAvatar = async () => this.setSession(await this.req<{ user: User }>('/api/me/avatar', { method: 'DELETE' }));
-  avatarUrl(u: Pick<User, 'id' | 'avatar'> | null | undefined) {
+  avatarUrl(u: Pick<User, 'id' | 'avatar' | 'picture'> | null | undefined) {
+    // Profilbildet fra Skjold er en offentlig adresse hos Skjold Cloud.
+    if (u?.picture) return u.picture;
     if (!u?.avatar) return null;
     return `${this.serverUrl}/api/users/${u.id}/avatar?v=${encodeURIComponent(u.avatar)}&t=${encodeURIComponent(this.token)}`;
   }

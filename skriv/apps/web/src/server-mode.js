@@ -4,10 +4,11 @@
 import React from 'react';
 import { docCode, lintTex, figPreamble, extractFigures, clone, now, slug, smtpFrom, skeleton, EMAIL_RE, DEF_DUCK, DEF_SMB, DEF_SMTP, DEF_DEP, DEF_SET, DEF_UPD } from '@kobling/core';
 import { applyDocToY, docFromY, commentsFromY, applyCommentsToY, historyFromY, pushHistory, isEmptyY } from '@kobling/core/ydoc';
-import { api, b64, setToken, serverBase, authQuery } from './api';
+import { api, b64, setToken, serverBase, authQuery, isDesktop } from './api';
 import { YSocket } from './ysocket';
 import { PdfView } from './PdfView';
 import { SkjoldCloud } from './SkjoldCloud';
+import { SkjoldAvatar } from './SkjoldRing';
 
 const HUES = [30, 150, 300, 80, 200, 250, 340, 110];
 export const colorFor = id => 'oklch(0.62 0.13 ' + HUES[[...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length] + ')';
@@ -50,7 +51,8 @@ export class ServerSession {
 
   account() {
     const u = this.user;
-    return { id: initialsOf(u.name), initials: initialsOf(u.name), name: u.name, email: u.email, admin: u.role === 'admin', color: colorFor(u.id) };
+    // ring: Skjold-konto og økt startet med «Logg inn med Skjold». picture: profilbildet (fra Skjold eller eget).
+    return { id: initialsOf(u.name), initials: initialsOf(u.name), name: u.name, email: u.email, admin: u.role === 'admin', color: colorFor(u.id), picture: u.picture || '', ring: !!u.ring, skjold: !!u.skjold };
   }
 
   attach(app) {
@@ -103,6 +105,14 @@ export class ServerSession {
 
   // ---------- livssyklus ----------
   mount() {
+    // Svar fra «Koble til Skjold-konto» kommer tilbake i adressen.
+    const q = new URLSearchParams(location.search), feil = q.get('skjold_feil'), koblet = q.get('skjold') === 'koblet';
+    if (feil !== null || koblet) {
+      q.delete('skjold_feil'); q.delete('skjold');
+      try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash) } catch { /* */ }
+      setTimeout(() => this.app.toast(koblet ? 'Kontoen er koblet til Skjold' : feil || 'Kunne ikke koble til Skjold'), 300);
+    }
+    api('GET', '/api/auth/skjold/status').then(r => { this.skjoldOn = !!r.enabled; this.app.forceUpdate() }, () => {});
     this.bind(this.app.state.cur);
     this.loadPeople();
     if (this.user.role === 'admin') this.loadAdmin();
@@ -441,7 +451,8 @@ export class ServerSession {
     const id = this.app.state.cur;
     try {
       const r = await api('GET', '/api/docs/' + id + '/people');
-      const people = r.people.map(p => ({ id: p.id, name: p.id === this.user.id ? p.name + ' (deg)' : p.name, email: p.email, initials: initialsOf(p.name), color: colorFor(p.id), role: p.role }))
+      // I lister får brukere med Skjold-konto ringen. Brukeren selv får den bare i en Skjold-økt.
+      const people = r.people.map(p => ({ id: p.id, name: p.id === this.user.id ? p.name + ' (deg)' : p.name, email: p.email, initials: initialsOf(p.name), color: colorFor(p.id), role: p.role, picture: p.picture || '', ring: p.id === this.user.id ? !!this.user.ring : !!p.skjold }))
         .concat(r.invites.map(i => ({ id: 'inv:' + i.email, name: i.email, email: i.email, initials: initialsOf(i.email), color: colorFor(i.email), role: i.role, status: 'Invitert', pending: true })));
       if (this.app.state.cur === id) this.app.setState({ people, linkRole: LINK_ROLE[r.linkRole] || 'Ingen tilgang', smtpReady: r.smtpReady, linkBase: r.link || null });
     } catch { /* */ }
@@ -802,7 +813,29 @@ export class ServerSession {
   }
 
   kontoRows({ head, btns, note }) {
-    return [head('ØKT'), note('Dokumentene lagres på serveren og synkroniseres i sanntid med alle som har tilgang.'), btns([['Logg ut', () => this.logout()]])];
+    return [...this.skjoldRows({ head, btns, note }), head('ØKT'), note('Dokumentene lagres på serveren og synkroniseres i sanntid med alle som har tilgang.'), btns([['Logg ut', () => this.logout()]])];
+  }
+
+  // Innstillinger › Konto › SKJOLD-KONTO: profilbildet og «Koble til Skjold-konto».
+  skjoldRows({ head, btns, note }) {
+    const me = this.account(), u = this.user;
+    const card = text => ({
+      isEl: true,
+      el: React.createElement('div', { style: { display: 'flex', alignItems: 'center', gap: 12, padding: '4px 0' } },
+        React.createElement(SkjoldAvatar, { size: 40, ring: me.ring, src: me.picture, initials: me.initials, color: me.color, fontSize: 14 }),
+        React.createElement('div', { style: { display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13.5, lineHeight: 1.45 } },
+          React.createElement('b', null, me.name), React.createElement('span', { style: { color: 'var(--k6b6862,#6b6862)' } }, text)))
+    });
+    if (u.skjold) return [head('SKJOLD-KONTO'), card(u.skjold_session
+      ? 'Logget inn med Skjold. Navn og profilbilde hentes fra Skjold-kontoen din.'
+      : 'Koblet til Skjold. Logg inn med Skjold for å bruke Skjold-økten.')];
+    if (!this.skjoldOn) return [head('PROFIL'), card('Lokal konto på denne serveren.')];
+    if (isDesktop()) return [head('SKJOLD-KONTO'), card('Lokal konto.'), note('Åpne Skjold Skriv i nettleseren for å koble kontoen til Skjold.')];
+    return [
+      head('SKJOLD-KONTO'), card('Lokal konto. Ikke koblet til Skjold.'),
+      note('Koble kontoen til Skjold, så får du samme navn og profilbilde i alle Skjold-tjenestene og kan logge inn med Skjold.'),
+      btns([['Koble til Skjold-konto', () => { location.href = serverBase() + '/api/auth/skjold/start?mode=link' }]])
+    ];
   }
 
   // Lenkebasen kommer fra serveren (DuckDNS-adressen når den er på og brukes i lenker).
@@ -818,8 +851,8 @@ export class ServerSession {
     v.onInviteKey = e => { if (e.key === 'Enter') this.sendInvite() };
     v.onLinkRole = e => this.setLinkRole(e.target.value);
     v.people = v.people.map(p => ({ ...p, onRole: e => this.setRole(p, e.target.value) }));
-    v.avatars = s.people.filter(p => !p.pending).slice(0, 4).map(p => ({ initials: p.initials, color: p.color, name: p.name }));
-    if (!v.avatars.length) { const me = this.account(); v.avatars = [{ initials: me.initials, color: me.color, name: me.name }] }
+    v.avatars = s.people.filter(p => !p.pending).slice(0, 4).map(p => ({ initials: p.initials, color: p.color, name: p.name, picture: p.picture || '', ring: !!p.ring }));
+    if (!v.avatars.length) { const me = this.account(); v.avatars = [{ initials: me.initials, color: me.color, name: me.name, picture: me.picture, ring: me.ring }] }
     const pb = this.linkBase(), link = pb.url + '/?doc=' + s.cur;
     v.shareFull = link;
     v.shareUrl = link.replace(/^https?:\/\//, '');

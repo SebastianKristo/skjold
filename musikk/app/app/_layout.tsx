@@ -57,9 +57,10 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!api.ready) return;
-    if (!api.loggedIn && !onLogin) router.replace('/login');
+    // skjold-login fullfører «Logg inn med Skjold» selv og går videre etterpå.
+    if (!api.loggedIn && !onLogin && segments[0] !== 'skjold-login') router.replace('/login');
     if (api.loggedIn && onLogin) router.replace('/');
-  }, [api.ready, api.loggedIn, onLogin]);
+  }, [api.ready, api.loggedIn, onLogin, segments[0]]);
 
   if (!fontsLoaded || !api.ready) {
     return (
@@ -85,6 +86,7 @@ export default function RootLayout() {
         <Stack.Screen name="pick-playlist" options={DIALOG} />
         <Stack.Screen name="recognize" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="cast" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
+        <Stack.Screen name="skjold-login" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="qr-login" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
         <Stack.Screen name="video" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
         <Stack.Screen name="recap" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />

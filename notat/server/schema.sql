@@ -97,3 +97,5 @@ CREATE TABLE IF NOT EXISTS shares (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS picture TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS skjold_sub TEXT;
+-- Hvordan økten ble startet: 'skjold' for «Logg inn med Skjold». Brukes til Skjold-ringen.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS via TEXT;

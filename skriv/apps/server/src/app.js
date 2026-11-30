@@ -8,7 +8,7 @@ import { existsSync, createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { openDb, getSetting, setSetting } from './db.js';
-import { checkPass, hashPass, createUser, ensureAdmin, newSession, userFromToken, tokenOf, docRole, RANK } from './auth.js';
+import { checkPass, hashPass, createUser, ensureAdmin, newSession, userFromToken, tokenOf, docRole, RANK, publicUser } from './auth.js';
 import { compileTex, compileCache, synctexEdit, synctexView } from './compile.js';
 import { figureStore, renderFigures } from './figures.js';
 import { sendMail, inviteMail, sharedMail, commentMail, testMail, smtpProblem, transport } from './mail.js';
@@ -18,6 +18,7 @@ import { createSync, HIST, baseId } from './ysync.js';
 import { startTls } from './tls.js';
 import { createUpdater, currentVersion } from './update.js';
 import { createCloud, createTunnel } from './cloud.js';
+import { createSkjoldAuth } from './skjold-auth.js';
 
 const WEEK = 7 * 864e5;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -55,7 +56,14 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
   const cloudLog = [];
   const logCloud = x => { cloudLog.unshift({ t: Date.now(), ok: x.ok, txt: x.txt }); cloudLog.length = Math.min(cloudLog.length, 12); app.log.info({ cloud: x.txt }) };
   const tunnel = background || cloudOpts.spawnImpl ? createTunnel({ spawnImpl: cloudOpts.spawnImpl, bin: cloudOpts.bin, log: logCloud }) : null;
-  const cloud = createCloud({ db, getSetting, setSetting, cfg, fetchImpl: cloudOpts.fetchImpl || fetchImpl, tunnel, log: logCloud, version: currentVersion().ver, pollMs: cloudOpts.pollMs, autoBaseMs: cloudOpts.autoBaseMs });
+  let skjoldAuth = null;
+  const cloud = createCloud({
+    db, getSetting, setSetting, cfg, fetchImpl: cloudOpts.fetchImpl || fetchImpl, tunnel, log: logCloud, version: currentVersion().ver, pollMs: cloudOpts.pollMs, autoBaseMs: cloudOpts.autoBaseMs,
+    // Rett etter koblingen: hent medlemmene, så de kan logge inn med Skjold.
+    onPaired: () => { skjoldAuth?.syncMembers().catch(() => {}) }
+  });
+  // «Logg inn med Skjold» og medlemssynk (ved oppstart og hver time).
+  skjoldAuth = createSkjoldAuth({ db, cloud, fetchImpl: cloudOpts.fetchImpl || fetchImpl, log: logCloud });
 
   // Delingslenker og invitasjoner (README §10), i denne rekkefølgen:
   // 1. Skjold-adressen når Skriv er koblet til Skjold Cloud og fjerntilgang er på.
@@ -91,10 +99,10 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
   };
   const setCookie = (reply, token, age = 30 * 86400) =>
     reply.header('set-cookie', `kobling=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}`);
-  const login = (reply, u) => {
-    const token = newSession(db, u.id);
+  const login = (reply, u, via = '') => {
+    const token = newSession(db, u.id, via);
     setCookie(reply, token);
-    return { token, user: { id: u.id, email: u.email, name: u.name, role: u.role } };
+    return { token, user: publicUser(u, via) };
   };
   // Innstillinger › Server › TILGANG FOR ANDRE BRUKERE
   const access = () => ({ histOthers: true, ...getSetting(db, 'access', {}) });
@@ -138,15 +146,53 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
   });
   app.get('/api/me', { preHandler: authed }, async req => ({ user: req.user, access: { histOthers: histVisible(req.user) } }));
   app.put('/api/me', { preHandler: authed }, async (req, reply) => {
-    const { name, password, current } = req.body || {};
+    const { name, password, current, avatar } = req.body || {};
     if (name) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(String(name).slice(0, 80), req.user.id);
+    // Eget profilbilde (lite bilde som data-URL eller https-adresse). Tomt bilde går tilbake til bildet fra Skjold.
+    if (typeof avatar === 'string') {
+      const a = avatar.trim();
+      if (a && !(/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(a) && a.length <= 400000) && !/^https:\/\/[^\s"'<>]{1,500}$/.test(a))
+        return reply.code(400).send({ error: 'Bildet må være PNG, JPEG, WebP eller GIF og under 300 kB.' });
+      if (a) db.prepare('UPDATE users SET avatar = ?, avatar_local = 1 WHERE id = ?').run(a, req.user.id);
+      else db.prepare('UPDATE users SET avatar = skjold_picture, avatar_local = 0 WHERE id = ?').run(req.user.id);
+    }
     if (password) {
       const u = db.prepare('SELECT pass FROM users WHERE id = ?').get(req.user.id);
       if (u.pass && !checkPass(String(current || ''), u.pass)) return reply.code(400).send({ error: 'Nåværende passord er feil.' });
       if (String(password).length < 8) return reply.code(400).send({ error: 'Passordet må ha minst 8 tegn.' });
       db.prepare('UPDATE users SET pass = ? WHERE id = ?').run(hashPass(String(password)), req.user.id);
     }
-    return { user: db.prepare('SELECT id, email, name, role FROM users WHERE id = ?').get(req.user.id) };
+    return { user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id), req.user.skjold_session ? 'skjold' : '') };
+  });
+
+  // ---- Logg inn med Skjold (OIDC) ----
+  const authOrigin = req => (req.headers.host ? `${req.headers['x-forwarded-proto'] || req.protocol}://${req.headers.host}` : cfg.publicUrl);
+  const skjoldFail = (reply, msg) => reply.redirect('/?skjold_feil=' + encodeURIComponent(msg));
+  app.get('/api/auth/skjold/status', async () => ({ enabled: skjoldAuth.enabled() }));
+  // mode=link: koble Skjold til kontoen som er logget inn (Innstillinger › Konto).
+  app.get('/api/auth/skjold/start', async (req, reply) => {
+    const mode = req.query?.mode === 'link' ? 'link' : 'login';
+    if (mode === 'link' && !req.user) return skjoldFail(reply, 'Logg inn først.');
+    try {
+      return reply.redirect(await skjoldAuth.start({ origin: authOrigin(req), mode, userId: req.user?.id || '' }));
+    } catch (e) {
+      if (!(e instanceof skjoldAuth.SkjoldError)) app.log.error(e);
+      return skjoldFail(reply, e instanceof skjoldAuth.SkjoldError ? e.message : 'Kunne ikke starte innloggingen med Skjold.');
+    }
+  });
+  app.get('/api/auth/skjold/callback', async (req, reply) => {
+    const q = req.query || {};
+    try {
+      const r = await skjoldAuth.callback({ code: q.code, state: q.state, error: q.error, currentUserId: req.user?.id || '' });
+      // Ny økt startet med Skjold. Ved kobling erstattes den gamle økten.
+      const old = tokenOf(req);
+      if (r.linked && old) db.prepare('DELETE FROM sessions WHERE token = ?').run(old);
+      setCookie(reply, newSession(db, r.user.id, 'skjold'));
+      return reply.redirect(r.linked ? '/?skjold=koblet' : '/');
+    } catch (e) {
+      if (!(e instanceof skjoldAuth.SkjoldError)) app.log.error(e);
+      return skjoldFail(reply, e instanceof skjoldAuth.SkjoldError ? e.message : 'Innloggingen med Skjold feilet.');
+    }
   });
   // E-poster jeg har sendt (SISTE E-POSTER i delingspanelet)
   app.get('/api/mails', { preHandler: authed }, async req =>
@@ -176,9 +222,9 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
 
   // ---- deling ----
   app.get('/api/docs/:id/people', { preHandler: needRole('Kan lese') }, async req => ({
-    people: db.prepare(`SELECT u.id, u.name, u.email, CASE WHEN d.owner = u.id THEN 'Eier' ELSE m.role END AS role FROM documents d
+    people: db.prepare(`SELECT u.id, u.name, u.email, u.avatar AS picture, (u.skjold_sub IS NOT NULL) AS skjold, CASE WHEN d.owner = u.id THEN 'Eier' ELSE m.role END AS role FROM documents d
       JOIN users u ON u.id = d.owner OR u.id IN (SELECT user_id FROM memberships WHERE doc_id = d.id)
-      LEFT JOIN memberships m ON m.doc_id = d.id AND m.user_id = u.id WHERE d.id = ? ORDER BY CASE WHEN d.owner = u.id THEN 0 ELSE 1 END, u.name`).all(req.params.id),
+      LEFT JOIN memberships m ON m.doc_id = d.id AND m.user_id = u.id WHERE d.id = ? ORDER BY CASE WHEN d.owner = u.id THEN 0 ELSE 1 END, u.name`).all(req.params.id).map(p => ({ ...p, skjold: !!p.skjold })),
     invites: db.prepare(`SELECT email, role, expires FROM invites WHERE doc_id = ? AND accepted IS NULL AND expires > ?
       AND email NOT IN (SELECT u.email FROM users u JOIN memberships m ON m.user_id = u.id WHERE m.doc_id = ?)`).all(req.params.id, Date.now(), req.params.id),
     linkRole: db.prepare('SELECT link_role FROM documents WHERE id = ?').get(req.params.id).link_role,
@@ -305,7 +351,12 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
     if (body.access && body.access.histOthers === false) sync.closeHistoryFor(u => !u || u.role !== 'admin');
     return adminState();
   });
-  app.get('/api/admin/users', { preHandler: admin }, async () => db.prepare('SELECT id, email, name, role, created FROM users ORDER BY created').all());
+  app.get('/api/admin/users', { preHandler: admin }, async () => db.prepare('SELECT id, email, name, role, created, avatar AS picture, skjold_sub IS NOT NULL AS skjold FROM users ORDER BY created').all()
+    .map(u => ({ ...u, skjold: !!u.skjold })));
+  app.post('/api/admin/users/skjold-sync', { preHandler: admin }, async () => {
+    const r = await skjoldAuth.syncMembers();
+    return { ok: r.ok, count: r.count };
+  });
   app.post('/api/admin/users', { preHandler: admin }, async (req, reply) => {
     const { email, name, password, role } = req.body || {};
     if (!EMAIL_RE.test(String(email || ''))) return reply.code(400).send({ error: 'Skriv en gyldig e-postadresse.' });
@@ -503,9 +554,11 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
     const wasConnected = cloud.connected();
     cloud.start().catch(() => {});
     if (wasConnected) cloud.report().catch(() => {});
+    skjoldAuth.startTimer();
   });
-  app.addHook('onClose', async () => { cloud.stop(); job?.stop(); updJob?.stop(); clearTimeout(updWait); updater.stop(); stopDuck?.(); tls?.stop(); sync.flushAll(); cache.clear(); db.close() });
+  app.addHook('onClose', async () => { skjoldAuth.stop(); cloud.stop(); job?.stop(); updJob?.stop(); clearTimeout(updWait); updater.stop(); stopDuck?.(); tls?.stop(); sync.flushAll(); cache.clear(); db.close() });
   app.decorate('sync', sync);
   app.decorate('cloud', cloud);
+  app.decorate('skjoldAuth', skjoldAuth);
   return app;
 }
