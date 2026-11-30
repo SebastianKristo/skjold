@@ -1,5 +1,7 @@
 package no.skjold.app.screens.home
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +58,7 @@ import no.skjold.app.ui.components.Pill
 import no.skjold.app.ui.components.Shelf
 import no.skjold.app.ui.components.ShelfStyle
 import no.skjold.app.ui.components.SkjoldImage
+import no.skjold.app.ui.Motion
 import no.skjold.app.ui.rememberAsync
 import no.skjold.app.ui.theme.Skj
 import no.skjold.app.cast.CastButton
@@ -207,11 +210,15 @@ private fun Hero(featured: List<ItemDetail>, navigator: Navigator) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 repeat(featured.size) { i ->
+                    // Prikkene vokser og lysner mykt når siden skifter.
+                    val current = i == pager.currentPage
+                    val dot by animateDpAsState(if (current) 8.dp else 6.dp, Motion.spring(), label = "hero-dot")
+                    val dotColor by animateColorAsState(if (current) c.label else c.label.copy(alpha = 0.35f), Motion.micro(), label = "hero-dot-color")
                     Box(
                         Modifier
-                            .size(if (i == pager.currentPage) 8.dp else 6.dp)
+                            .size(dot)
                             .clip(CircleShape)
-                            .background(if (i == pager.currentPage) c.label else c.label.copy(alpha = 0.35f)),
+                            .background(dotColor),
                     )
                 }
             }

@@ -1,6 +1,14 @@
 package no.skjold.app.nav
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -31,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -59,6 +68,8 @@ import no.skjold.app.screens.person.PersonScreen
 import no.skjold.app.screens.player.PlayerScreen
 import no.skjold.app.screens.search.SearchScreen
 import no.skjold.app.screens.settings.SettingsScreen
+import no.skjold.app.ui.Motion
+import no.skjold.app.ui.rememberReducedMotion
 import no.skjold.app.ui.theme.Skj
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -256,7 +267,16 @@ fun SkjoldApp() {
         },
     ) {
         Box(Modifier.fillMaxSize()) {
-            NavHost(navController = nav, startDestination = start, modifier = Modifier.fillMaxSize()) {
+            val reduced = rememberReducedMotion()
+            NavHost(
+                navController = nav,
+                startDestination = start,
+                modifier = Modifier.fillMaxSize(),
+                enterTransition = { navEnter(reduced, pop = false) },
+                exitTransition = { navExit(reduced, pop = false) },
+                popEnterTransition = { navEnter(reduced, pop = true) },
+                popExitTransition = { navExit(reduced, pop = true) },
+            ) {
                 composable(Routes.CONNECT) { ConnectScreen(navigator) }
                 composable(Routes.LOGIN) { LoginScreen(navigator) }
                 composable(Routes.SETUP) { SetupScreen(navigator) }
@@ -344,6 +364,29 @@ fun SkjoldApp() {
             CastExpandedSheet()
         }
     }
+}
+
+// ---------------------------------------------------------------- overganger
+
+private val tabRoutes = tabs.map { it.route }.toSet()
+
+/** Fanebytte, avspilleren og innlogging toner bare; andre sider toner inn og glir et lite stykke. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.fadeOnly(reduced: Boolean): Boolean {
+    val from = initialState.destination.route.orEmpty()
+    val to = targetState.destination.route.orEmpty()
+    return reduced || (from in tabRoutes && to in tabRoutes) || from in Routes.fullscreen || to in Routes.fullscreen
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navEnter(reduced: Boolean, pop: Boolean): EnterTransition {
+    val fade = fadeIn(tween(if (reduced) Motion.MICRO else Motion.ENTER, easing = Motion.EaseOut))
+    if (fadeOnly(reduced)) return fade
+    return fade + slideInHorizontally(tween(Motion.ENTER, easing = Motion.EaseOut)) { w -> if (pop) -w / 24 else w / 12 }
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navExit(reduced: Boolean, pop: Boolean): ExitTransition {
+    val fade = fadeOut(tween(if (reduced) Motion.MICRO else Motion.EXIT, easing = Motion.EaseIn))
+    if (fadeOnly(reduced)) return fade
+    return fade + slideOutHorizontally(tween(Motion.ENTER, easing = Motion.EaseOut)) { w -> if (pop) w / 12 else -w / 24 }
 }
 
 private fun derivedLoggedIn(graph: SkjoldGraph): Flow<Boolean> =

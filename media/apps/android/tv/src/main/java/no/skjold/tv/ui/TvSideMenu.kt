@@ -1,6 +1,11 @@
 package no.skjold.tv.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -28,7 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -78,7 +83,8 @@ fun TvSideMenuScaffold(
     content: @Composable () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val scrim by animateFloatAsState(if (open) 1f else 0f, label = "menu-scrim")
+    // Menyen åpnes med en myk fjær; dimmingen og etikettene toner i takt med den.
+    val scrim by animateFloatAsState(if (open) 1f else 0f, if (open) Motion.enter() else Motion.exit(), label = "menu-scrim")
     // Entering the menu (← from the content) always lands on the selected entry.
     LaunchedEffect(open) {
         if (open) runCatching { menuFocus.requestFocus() }
@@ -91,7 +97,7 @@ fun TvSideMenuScaffold(
         Box(
             Modifier
                 .fillMaxSize()
-                .alpha(scrim)
+                .graphicsLayer { alpha = scrim }
                 .background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.85f), 0.45f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent)),
         )
 
@@ -101,7 +107,7 @@ fun TvSideMenuScaffold(
                 .align(Alignment.CenterStart)
                 .padding(start = 16.dp, top = 24.dp, bottom = 24.dp)
                 .then(if (open) Modifier.fillMaxHeight() else Modifier)
-                .animateContentSize()
+                .animateContentSize(Motion.spring())
                 .width(if (open) 272.dp else 56.dp)
                 .background(if (open) TvColors.panel else TvColors.chip, shape)
                 .border(1.dp, TvColors.panelBorder, shape)
@@ -185,15 +191,21 @@ private fun TvMenuItem(entry: TvMenuEntry, open: Boolean, selected: Boolean, mod
             } else if (entry.icon != null) {
                 TvIcon(entry.icon, if (selected && !focused) TvColors.accentLight else LocalContentColor.current, Modifier.size(24.dp))
             }
-            if (open) {
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    entry.label,
-                    style = if (entry.leading != null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                    color = LocalContentColor.current,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            AnimatedVisibility(
+                visible = open,
+                enter = fadeIn(Motion.enter(delayMillis = 60)) + slideInHorizontally(Motion.enter(delayMillis = 60)) { -it / 6 },
+                exit = fadeOut(tween(Motion.MICRO - 60, easing = Motion.EaseIn)),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        entry.label,
+                        style = if (entry.leading != null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                        color = LocalContentColor.current,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

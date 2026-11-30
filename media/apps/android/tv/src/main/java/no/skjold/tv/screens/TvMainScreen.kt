@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +66,7 @@ import no.skjold.tv.ui.TvGutter
 import no.skjold.tv.ui.TvListRow
 import no.skjold.tv.ui.TvMenuEntry
 import no.skjold.tv.ui.TvSideMenuScaffold
+import no.skjold.tv.ui.entranceOnce
 import no.skjold.tv.ui.rememberedFocus
 
 private enum class TvTab(val key: String) {
@@ -125,17 +127,22 @@ fun TvMainScreen(navigator: TvNavigator) {
             memory = memory,
             onMenuFocusChanged = { menuFocused = it },
         ) {
-            when (tab) {
-                TvTab.Home -> TvHome(navigator)
-                TvTab.Search -> TvSearch(navigator)
-                TvTab.Movies -> TvLibraryPage(stringResource(R.string.tab_movies), listOf(ItemType.MOVIE), navigator)
-                TvTab.Shows -> TvLibraryPage(stringResource(R.string.tab_shows), listOf(ItemType.SHOW), navigator)
-                TvTab.Favorites -> TvLibraryPage(stringResource(R.string.favorites), listOf(ItemType.MOVIE, ItemType.SHOW), navigator, favorite = true)
-                TvTab.Calendar -> Column(Modifier.fillMaxSize()) {
-                    TvPageHeader(stringResource(R.string.calendar))
-                    TvCalendar(navigator)
+            // Ny side i menyen toner inn (bare inn: den gamle forsvinner med en gang, så fokus aldri havner i den).
+            key(tab) {
+                Box(Modifier.fillMaxSize().entranceOnce()) {
+                    when (tab) {
+                        TvTab.Home -> TvHome(navigator)
+                        TvTab.Search -> TvSearch(navigator)
+                        TvTab.Movies -> TvLibraryPage(stringResource(R.string.tab_movies), listOf(ItemType.MOVIE), navigator)
+                        TvTab.Shows -> TvLibraryPage(stringResource(R.string.tab_shows), listOf(ItemType.SHOW), navigator)
+                        TvTab.Favorites -> TvLibraryPage(stringResource(R.string.favorites), listOf(ItemType.MOVIE, ItemType.SHOW), navigator, favorite = true)
+                        TvTab.Calendar -> Column(Modifier.fillMaxSize()) {
+                            TvPageHeader(stringResource(R.string.calendar))
+                            TvCalendar(navigator)
+                        }
+                        TvTab.Settings -> TvSettings(navigator)
+                    }
                 }
-                TvTab.Settings -> TvSettings(navigator)
             }
         }
     }
