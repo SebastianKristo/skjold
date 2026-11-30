@@ -51,7 +51,7 @@ body.has-miniplayer .toasts {
   left: max(16px, env(safe-area-inset-left));
   width: 114px;
   height: 64px;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   object-fit: cover;
   pointer-events: none;
   z-index: 1;
@@ -84,7 +84,7 @@ body.has-miniplayer .toasts {
 .mini__thumb {
   width: 114px;
   height: 64px;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: transparent;
 }
 .mini__thumb:hover {
@@ -107,8 +107,8 @@ body.has-miniplayer .toasts {
 }
 .mini__title {
   max-width: 100%;
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--fs-body);
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -119,7 +119,7 @@ body.has-miniplayer .toasts {
 }
 .mini__line {
   max-width: 100%;
-  font-size: 13px;
+  font-size: var(--fs-small);
   color: var(--label-2);
   white-space: nowrap;
   overflow: hidden;
@@ -149,7 +149,7 @@ body.has-miniplayer .toasts {
   bottom: calc(100% + 8px);
   width: min(620px, calc(100vw - 24px));
   max-height: min(70vh, 560px);
-  border-radius: 16px;
+  border-radius: var(--r-lg);
   box-shadow: var(--shadow-pop);
 }
 .player--mini .pmore__menu {
@@ -164,12 +164,12 @@ body.has-miniplayer .toasts {
   inset: auto max(12px, env(safe-area-inset-right)) calc(100% + 14px) auto;
   width: min(420px, calc(100vw - 24px));
   padding: var(--s5);
-  border-radius: 18px;
+  border-radius: var(--r-lg);
   background: rgba(20, 20, 24, 0.92);
   box-shadow: var(--shadow-pop);
 }
 .player--mini .still__title {
-  font-size: 22px;
+  font-size: var(--fs-heading);
 }
 
 /* Narrower: drop the extra transport buttons, then shrink the picture */
@@ -183,7 +183,7 @@ body.has-miniplayer .toasts {
     top: 8px;
     width: 92px;
     height: 52px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
   }
   .mini {
     grid-template-columns: 92px minmax(0, 1fr) auto;

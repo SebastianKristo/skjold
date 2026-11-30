@@ -5,7 +5,7 @@
   flex: none;
   display: inline-grid;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   color: #fff;
   font-weight: 700;
   letter-spacing: 0.01em;
@@ -30,10 +30,10 @@
   align-items: center;
   height: 20px;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--fill);
   color: var(--label-2);
-  font-size: 11px;
+  font-size: var(--fs-label);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -43,11 +43,11 @@
   gap: 6px;
   height: 22px;
   padding: 0 9px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(229, 57, 53, 0.92);
   color: #fff;
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);
-  font-size: 11px;
+  font-size: var(--fs-label);
   font-weight: 600;
   letter-spacing: 0.08em;
 }
@@ -58,7 +58,7 @@
   height: 18px;
   padding: 0 7px;
   margin-left: 8px;
-  font-size: 10px;
+  font-size: var(--fs-micro);
 }
 .live-badge__dot {
   width: 7px;
@@ -94,7 +94,7 @@
 .tvnow__tile {
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
+  border-radius: var(--r-lg);
   background: var(--panel, #252525);
   box-shadow: inset 0 0 0 1px var(--separator);
   overflow: hidden;
@@ -119,12 +119,12 @@
 }
 .tvnow__num {
   color: var(--label-3);
-  font-size: 13px;
+  font-size: var(--fs-small);
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);
 }
 .tvnow__name {
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--fs-control);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -148,7 +148,7 @@
 }
 .tvnow__title {
   margin-top: 6px;
-  font-size: 17px;
+  font-size: var(--fs-headline);
   font-weight: 600;
   line-height: 1.25;
   display: -webkit-box;
@@ -158,7 +158,7 @@
 }
 .tvnow__time {
   color: var(--label-2);
-  font-size: 13px;
+  font-size: var(--fs-small);
 }
 .tvnow__bar,
 .live-guide__bar,
@@ -179,9 +179,9 @@
 }
 .tvnow__next {
   padding: 10px 14px;
-  border-top: 1px solid var(--separator);
+  border-top: 1px solid var(--line);
   color: var(--label-2);
-  font-size: 13px;
+  font-size: var(--fs-small);
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
@@ -214,10 +214,10 @@
 .tvg-nowbtn {
   height: 34px;
   padding: 0 14px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--fill);
   color: var(--label-2);
-  font-size: 13px;
+  font-size: var(--fs-small);
   font-weight: 600;
   white-space: nowrap;
   transition: background 0.15s, color 0.15s;
@@ -243,7 +243,7 @@
   overflow: auto;
   max-height: calc(100vh - var(--nav-h, 64px) - 190px);
   min-height: 320px;
-  border-radius: 14px;
+  border-radius: var(--r-lg);
   background: var(--panel, #252525);
   box-shadow: inset 0 0 0 1px var(--separator);
   overscroll-behavior: contain;
@@ -258,7 +258,7 @@
   width: 100%;
   height: 36px;
   background: #1b1b1c;
-  border-bottom: 1px solid var(--separator);
+  border-bottom: 1px solid var(--line);
 }
 .tvg__corner {
   position: sticky;
@@ -271,9 +271,9 @@
   padding: 0 12px;
   background: #1b1b1c;
   color: var(--label-2);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 600;
-  border-right: 1px solid var(--separator);
+  border-right: 1px solid var(--line);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -286,7 +286,7 @@
   align-items: center;
   padding-left: 8px;
   color: var(--label-3);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);
   border-left: 1px solid rgba(255, 255, 255, 0.04);
 }
@@ -299,10 +299,10 @@
   top: 7px;
   transform: translateX(-50%);
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--accent);
   color: var(--accent-contrast);
-  font-size: 11px;
+  font-size: var(--fs-label);
   font-weight: 700;
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);
   z-index: 1;
@@ -323,18 +323,18 @@
   gap: 8px;
   padding: 0 10px;
   background: #222223;
-  border-right: 1px solid var(--separator);
+  border-right: 1px solid var(--line);
 }
 .tvg__num {
   width: 22px;
   color: var(--label-3);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);
   text-align: right;
 }
 .tvg__chname {
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--fs-small);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -353,7 +353,7 @@
   justify-content: center;
   gap: 2px;
   padding: 0 10px;
-  border-radius: 9px;
+  border-radius: var(--r-sm);
   background: rgba(255, 255, 255, 0.06);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
   text-align: left;
@@ -389,14 +389,14 @@
   background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 8px, rgba(255, 255, 255, 0.06) 8px 16px);
 }
 .tvg__ptitle {
-  font-size: 13px;
+  font-size: var(--fs-small);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .tvg__ptime {
-  font-size: 11px;
+  font-size: var(--fs-label);
   color: var(--label-3);
   white-space: nowrap;
 }
@@ -427,13 +427,13 @@
   align-items: center;
   gap: 8px;
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--fs-control);
 }
 .tvp__time {
   display: flex;
   align-items: center;
   color: var(--label-2);
-  font-size: 14px;
+  font-size: var(--fs-control);
 }
 .tvp__ep {
   font-weight: 600;
@@ -460,7 +460,7 @@
 }
 .live-top__name {
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--fs-body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -478,10 +478,10 @@
   height: 32px;
   margin-left: 8px;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(229, 57, 53, 0.92);
   color: #fff;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 700;
 }
 .live-guide {
@@ -492,7 +492,7 @@
   width: min(380px, calc(100vw - 24px));
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
+  border-radius: var(--r-lg);
   background: rgba(24, 24, 26, 0.9);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
@@ -518,7 +518,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px;
-  border-radius: 10px;
+  border-radius: var(--r-md);
   text-align: left;
   color: #fff;
 }
@@ -531,7 +531,7 @@
 .live-guide__num {
   width: 22px;
   color: rgba(235, 235, 245, 0.45);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   text-align: right;
 }
 .live-guide__text {
@@ -543,14 +543,14 @@
 }
 .live-guide__name {
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--fs-control);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .live-guide__sub {
   color: rgba(235, 235, 245, 0.6);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -583,7 +583,7 @@
   align-items: center;
   gap: 10px;
   padding: 10px;
-  border-radius: 10px;
+  border-radius: var(--r-md);
   background: rgba(255, 255, 255, 0.04);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
   text-align: left;
@@ -603,10 +603,10 @@
 }
 .ltv-preset__name {
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--fs-control);
 }
 .ltv-preset__meta {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--label-3);
 }
 .ltv-preset__check {
@@ -625,9 +625,9 @@
   width: 64px;
   height: 32px;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--line-strong);
   color: inherit;
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);
 }
@@ -636,14 +636,14 @@
 }
 .ltv-chrow__name {
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--fs-control);
 }
 .ltv-chrow__meta {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 4px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--label-3);
 }
 .ltv-chrow__actions {
@@ -659,7 +659,7 @@
 .ltv-na li {
   padding: 8px 0;
   border-top: 1px solid rgba(255, 255, 255, 0.05);
-  font-size: 13px;
+  font-size: var(--fs-small);
   color: var(--label-2);
   line-height: 1.45;
 }
