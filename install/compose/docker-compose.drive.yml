@@ -16,6 +16,8 @@
 #   SKJOLD_CLOUD_KEY    koblingsnøkkel fra Skjold Cloud (Koble servere automatisk): «Logg inn med Skjold», brukere og
 #                       Skjold-adresse. Samme nøkkel i alle stackene.
 #   SKJOLD_LOCAL_URL    adressen på hjemmenettet, f.eks. http://192.168.1.20:8484 (valgfritt)
+#   SKJOLD_SKRIV_URL    adressen til Skjold Skriv, f.eks. https://skriv.eksempel.no (valgfritt; for snarveier og «Ny»)
+#   SKJOLD_NOTAT_URL    adressen til Skjold Notat, f.eks. https://notat.eksempel.no (valgfritt; kan også settes i Administrasjon)
 #   LOKAL_BACKUP_DIR    lokal backup (helst en annen disk, standard ./lokal-backup)
 #   TZ                  tidssone (standard Europe/Oslo)
 
@@ -33,6 +35,8 @@ services:
       SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
       SKJOLD_LOCAL_URL: ${SKJOLD_LOCAL_URL:-}
       PUBLIC_URL: ${PUBLIC_URL:-}
+      SKJOLD_SKRIV_URL: ${SKJOLD_SKRIV_URL:-}
+      SKJOLD_NOTAT_URL: ${SKJOLD_NOTAT_URL:-}
       TZ: ${TZ:-Europe/Oslo}
     volumes:
       - ${DRIVE_DATA:-./data}:/data

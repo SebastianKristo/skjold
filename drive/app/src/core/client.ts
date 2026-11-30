@@ -321,6 +321,8 @@ export class DriveClient {
   async deleteProject(id: string): Promise<void> { await this.req(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
   async addToProject(id: string, ids: string[]): Promise<Project> { return N.project(await this.req(`/api/projects/${encodeURIComponent(id)}/files`, { method: 'POST', body: { ids } })); }
   async removeFromProject(id: string, ids: string[]): Promise<Project> { return N.project(await this.req(`/api/projects/${encodeURIComponent(id)}/files`, { method: 'DELETE', body: { ids } })); }
+  /** En snarvei til Skjold Skriv/Notat (huskes som åpnet). */
+  async snarvei(id: string): Promise<unknown> { return this.req('/api/snarvei', { query: { id } }); }
   async recent(): Promise<Entry[]> { return N.entries(await this.req('/api/recent')); }
   async starred(): Promise<Entry[]> { return N.entries(await this.req('/api/starred')); }
   async sharedWithMe(): Promise<Entry[]> { return N.entries(await this.req('/api/shared-with-me')); }

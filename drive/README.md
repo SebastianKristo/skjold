@@ -44,6 +44,8 @@ falsk Skjold Cloud). Bygg web: `cd drive/web && npm run build`.
 | `SKJOLD_CLOUD_URL` / `OIDC_ISSUER` | `https://hjem.skjold-lab.com` | |
 | `SKJOLD_CLOUD_REMOTE` | `drive` | Navnet på Skjold-adressen, eller `false` |
 | `SKJOLD_LOCAL_URL` | maskinens IP | F.eks. `http://192.168.1.20:8484` |
+| `SKJOLD_SKRIV_URL` | | Adressen til Skjold Skriv (snarveier og «Ny»). Flere med komma. Administrasjon går foran |
+| `SKJOLD_NOTAT_URL` | | Adressen til Skjold Notat, som over |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | | Bare uten Skjold Cloud-kobling |
 | `OIDC_AUTO_REGISTER` | `false` | Nye Skjold-kontoer får bruker uten å være medlem |
 | `VERSIONS_KEEP`, `VERSIONS_DAYS` | `30`, `90` | |
