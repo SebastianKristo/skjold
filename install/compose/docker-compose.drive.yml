@@ -20,6 +20,8 @@
 #   SKJOLD_NOTAT_URL    adressen til Skjold Notat, f.eks. https://notat.eksempel.no (valgfritt; kan også settes i Administrasjon)
 #   LOKAL_BACKUP_DIR    lokal backup (helst en annen disk, standard ./lokal-backup)
 #   TZ                  tidssone (standard Europe/Oslo)
+#
+# Herding (docs/SIKKERHET.md): no-new-privileges, færre rettigheter og grenser på prosesser og minne.
 
 services:
   drive:
@@ -41,6 +43,12 @@ services:
     volumes:
       - ${DRIVE_DATA:-./data}:/data
       - ${DRIVE_DIR:?Sett DRIVE_DIR}:/filer
+    # Starter som root bare for å gi /data og /filer riktig eier, og bytter så til PUID:PGID (docker-entrypoint.sh).
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    pids_limit: 1024
+    mem_limit: 2g
 
   # Backup: kopi av drive.db hver natt i data/hytte/ (Skjold Backup henter data-mappa og filene over Tailscale), og en
   # lokal kopi av data-mappa og filene til LOKAL_BACKUP_DIR. Se docs/produkter/backup.md.
@@ -58,6 +66,10 @@ services:
       - ${DRIVE_DATA:-./data}:/data
       - ${DRIVE_DIR:?Sett DRIVE_DIR}:/bibliotek/drive:ro
       - ${LOKAL_BACKUP_DIR:-./lokal-backup}/drive:/lokal
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT, SETFCAP]
+    pids_limit: 256
+    mem_limit: 1g
     # Henter nattkopi-skriptet fra repoet (install/backup/skjold-nattkopi.sh). Uten nett brukes forrige kopi.
     command:
       - /bin/sh

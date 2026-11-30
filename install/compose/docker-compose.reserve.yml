@@ -17,6 +17,10 @@
 #   COMPOSE_PROFILES=musikk  Skjold Musikk og Navidrome her (egen klynge, kjører hele tiden). KLANG_CLUSTER_*, KLANG_HYTTE_KEY,
 #                        NAVIDROME_PASSWORD, MUSIKK_DIR, se .env.reserve.example
 #
+# Herding (docs/SIKKERHET.md): databasene ligger på et internt nettverk («db», uten internett), alle tjenestene har
+# no-new-privileges, og Skjold Stack får IKKE Docker-socketen her. Denne LXC-en har også backupene: den som har
+# Docker-socketen, har dem også.
+#
 # SKJOLD_CLOUD_KEY settes IKKE her. Kopien har allerede koblingen (samme server_id, instance_id og tunnel-token som
 # hjemme). cloudflared i hver tjeneste blir da en ny kobling i den samme tunnelen, og Skjold-adressene virker.
 x-reserve: &reserve
@@ -26,6 +30,8 @@ x-reserve: &reserve
     - "host.docker.internal:host-gateway"
   labels:
     no.skjold.reserve: "1"
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 1024
 
 x-vakt: &vakt
   SKJOLD_RESERVE_STED: hytta
@@ -68,6 +74,7 @@ services:
     volumes:
       - notat-db:/var/lib/postgresql/data
       - ${RESERVE_DIR:-/mnt/unraid/reserve}/notat/.kopi:/kopi:ro
+    networks: [db]
 
   notat-api:
     <<: *reserve
@@ -82,6 +89,7 @@ services:
     volumes:
       - ${RESERVE_DIR:-/mnt/unraid/reserve}/notat/filer:/data/files
     depends_on: [notat-db]
+    networks: [default, db]
 
   notat:
     <<: *reserve
@@ -104,6 +112,7 @@ services:
     volumes:
       - bilder-db:/var/lib/postgresql/data
       - ${RESERVE_DIR:-/mnt/unraid/reserve}/bilder/.kopi:/kopi:ro
+    networks: [db]
 
   # Bilder trenger Immich-filene (speilet til immich/, bare lesing), ikke Immich selv. Uten ML-tjenesten virker alt
   # unntatt ansikter, ting og smart søk på nye bilder. Vil du ha den: COMPOSE_PROFILES=ml og ML_URL=http://bilder-ml:3003.
@@ -120,6 +129,7 @@ services:
       - ${RESERVE_DIR:-/mnt/unraid/reserve}/bilder/upload:/data/upload
       - ${RESERVE_DIR:-/mnt/unraid/reserve}/bilder/immich:/immich:ro
     depends_on: [bilder-db]
+    networks: [default, db]
 
   bilder-ml:
     <<: *reserve
@@ -140,7 +150,7 @@ services:
       <<: *vakt
     volumes:
       - ${RESERVE_DIR:-/mnt/unraid/reserve}/stack/data:/app/data
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+    # Ingen Docker-socket her: Stack er på nett under overtakelsen, og socketen ville gitt tilgang til backupene.
 
   # Skjold Musikk har sin egen klynge (musikk/docs/reserve-servere.md): den kjører HELE TIDEN her som reserve, holder en
   # kopi hvert 10. sekund og tar over selv når hjem er borte. Som leder starter den tunnelen fra Skjold Cloud (samme
@@ -167,6 +177,11 @@ services:
     volumes:
       - ${RESERVE_DIR:-/mnt/unraid/reserve}/musikk/data:/data
     depends_on: [navidrome]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    pids_limit: 1024
+    mem_limit: 2g
 
   navidrome:
     profiles: ["musikk"]
@@ -182,8 +197,17 @@ services:
     volumes:
       - ${RESERVE_DIR:-/mnt/unraid/reserve}/musikk/navidrome:/data
       - ${MUSIKK_DIR:-/mnt/unraid/reserve/musikk/musikk}:/music:ro
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: 1g
 
 volumes:
   notat-db:
   bilder-db:
   bilder-ml:
+
+networks:
+  default:
+  # Databasene: internt nettverk uten vei ut.
+  db:
+    internal: true

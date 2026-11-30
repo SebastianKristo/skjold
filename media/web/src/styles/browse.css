@@ -174,7 +174,11 @@
 }
 .shelves > .shelf:first-child,
 .shelves > .home__banner + .shelf {
-  margin-top: 12px;
+  margin-top: 4px;
+}
+/* A dismissed banner leaves an empty wrapper: no margin, and the first row sits right under the header */
+.shelves > .home__banner:empty {
+  display: none;
 }
 .shelf__header {
   display: flex;
@@ -264,6 +268,33 @@
 .shelf--person .shelf__row > * {
   width: var(--person-w);
 }
+/* Skillelinje mellom regi/manus og skuespillerne: tynn linje med SKUESPILLERE skrevet oppover */
+.shelf--person .shelf__row > .cast-divider {
+  width: auto;
+  flex: none;
+  align-self: flex-start;
+  height: var(--person-w);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+}
+.cast-divider::before {
+  content: '';
+  align-self: stretch;
+  width: 1px;
+  background: var(--separator);
+}
+.cast-divider span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font: 500 11px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--label-3, rgba(255, 255, 255, 0.45));
+  white-space: nowrap;
+}
+
 .shelf--wrap .shelf__row {
   flex-wrap: wrap;
   overflow: visible;
@@ -282,7 +313,9 @@
   position: relative;
   border-radius: var(--radius-poster);
   /* subtle lift on hover, slight press on click */
-  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
+  transition:
+    transform var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
 }
 @media (hover: hover) {
   .card__art:hover {
@@ -290,9 +323,14 @@
     box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.55), 0 2px 5px rgba(0, 0, 0, 0.18);
   }
 }
+/* keyboard / remote focus lifts the card the same way */
+.card__art:has(.card__link:focus-visible) {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.55), 0 2px 5px rgba(0, 0, 0, 0.18);
+}
 .card__art:active {
-  transform: translateY(-1px) scale(0.98);
-  transition-duration: 0.1s;
+  transform: scale(0.97);
+  transition-duration: var(--dur-1);
 }
 .card--poster .card__art {
   aspect-ratio: 2 / 3;
@@ -315,7 +353,7 @@
   inset: 0;
   background: rgba(0, 0, 0, 0.5);
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity var(--dur-2) var(--ease-standard);
   pointer-events: none;
 }
 .card__art::after {
@@ -352,7 +390,7 @@
   z-index: 2;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity var(--dur-2) var(--ease-standard);
 }
 .card__art:hover .card__hover,
 .card__art:focus-within .card__hover {
@@ -380,11 +418,23 @@
   color: var(--accent-contrast);
   background: var(--accent);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-  transition: transform 0.15s var(--ease), background 0.15s;
+  /* grows in with the hover overlay */
+  transform: scale(0.86);
+  transition:
+    transform var(--dur-2) var(--ease-out),
+    background var(--dur-1);
 }
-.card__play:hover {
+.card__art:hover .card__play,
+.card__art:focus-within .card__play {
+  transform: scale(1);
+}
+.card__art .card__play:hover {
   background: var(--accent-hover);
   transform: scale(1.08);
+}
+.card__art .card__play:active {
+  transform: scale(0.94);
+  transition-duration: var(--dur-1);
 }
 .card__select {
   position: absolute;
@@ -516,6 +566,7 @@
   display: block;
   height: 100%;
   background: var(--accent);
+  transition: width var(--dur-4) var(--ease-standard);
 }
 .card__meta {
   display: block;
@@ -607,7 +658,7 @@
   background: #2a2a2c;
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: var(--shadow-pop);
-  animation: sheet-in 0.18s var(--ease);
+  animation: m-toast-in var(--dur-3) var(--ease-out);
   max-width: calc(100vw - 24px);
   overflow-x: auto;
 }
@@ -877,7 +928,12 @@
     radial-gradient(90% 80% at 0% 0%, var(--tint-a) 0%, transparent 70%),
     radial-gradient(80% 80% at 100% 0%, var(--tint-b) 0%, transparent 72%),
     linear-gradient(to bottom, var(--tint-c) 0%, var(--bg) 100%);
-  transition: left 0.2s var(--ease);
+  /* the artwork colours glide in when the palette is ready (the --tint-* properties are registered in motion.css) */
+  transition:
+    left 0.2s var(--ease),
+    --tint-a var(--dur-4) var(--ease-standard),
+    --tint-b var(--dur-4) var(--ease-standard),
+    --tint-c var(--dur-4) var(--ease-standard);
 }
 .detail__bg-tint {
   position: absolute;
@@ -1272,7 +1328,7 @@
   background: rgba(0, 0, 0, 0.62);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  animation: fade-in 0.15s ease;
+  animation: m-fade-in var(--dur-2) var(--ease-standard);
 }
 .resume {
   width: min(520px, 100%);
@@ -1281,7 +1337,7 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: var(--shadow-pop);
   overflow: hidden;
-  animation: sheet-in 0.18s var(--ease);
+  animation: m-dialog-in var(--dur-3) var(--ease-out);
 }
 .resume__head {
   display: flex;

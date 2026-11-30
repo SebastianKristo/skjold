@@ -11,7 +11,7 @@
   <Category>Productivity: Tools:</Category>
   <WebUI>http://[IP]:[PORT:8081]/</WebUI>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat.png</Icon>
-  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop NET_RAW --cap-drop MKNOD --cap-drop AUDIT_WRITE --cap-drop SYS_CHROOT --cap-drop SETFCAP --pids-limit 256 --memory 256m</ExtraParams>
   <Config Name="Web-port" Target="80" Default="8081" Mode="tcp" Description="Porten appene og nettleseren bruker" Type="Port" Display="always" Required="true" Mask="false">8081</Config>
   <Config Name="API" Target="API_UPSTREAM" Default="skjold-notat-api:3000" Mode="" Description="Ikke endre" Type="Variable" Display="advanced" Required="true" Mask="false">skjold-notat-api:3000</Config>
   <Config Name="Domene" Target="DOMAIN" Default=":80" Mode="" Description="La stå som :80 bak en proxy eller tunnel" Type="Variable" Display="advanced" Required="true" Mask="false">:80</Config>

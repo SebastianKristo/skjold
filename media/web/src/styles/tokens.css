@@ -98,6 +98,17 @@
   --person-w: 220px;
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Motion (felles bevegelsesspråk for alle klientene, se motion.css):
+     mikrointeraksjoner 120–200 ms, innganger og sideskift 250–400 ms. Bare transform og opacity. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1); /* innganger: rask start, myk landing */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1); /* vanlige tilstandsskift */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1); /* utganger */
+  --dur-1: 140ms; /* hover, trykk */
+  --dur-2: 200ms; /* menyer, toggles */
+  --dur-3: 320ms; /* sideskift, innganger */
+  --dur-4: 480ms; /* bilder som tones inn, store flater */
+  --stagger: 35ms;
 }
 
 @media (max-width: 1099px) {

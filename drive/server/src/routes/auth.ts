@@ -3,19 +3,21 @@ import { statfs } from 'node:fs/promises';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
 import {
-  createAppPassword, createSession, deleteSession, sha256, hashPassword, LoginLimiter, meUser, passwordProblem, publicUser, suggestUsername,
+  createAppPassword, createSession, deleteSession, sha256, hashPassword, Innloggingssperre, meUser, sperretMelding, ukjentBrukerHash, passwordProblem, publicUser, suggestUsername,
   validEmail, validUsername, verifyPassword, type UserRow,
 } from '../auth.js';
 import { HttpError, baseUrl, clearCookie, requireAdmin, requireUser, sessionCookie, str } from '../http.js';
 import { discover, exchangeCode, kanPasskey, oidcConfig, OidcError, oidcScope, startLogin, takeState, type OidcIdentity } from '../oidc.js';
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const safeReturn = (v: unknown, fallback = '/') => (typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') ? v : fallback);
+/** Bare en sti på denne serveren. «//vert» og «/\\vert» er adresser til andre sider (nettleserne leser \\ som /). */
+export const safeReturn = (v: unknown, fallback = '/') =>
+  typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') && !/[\\\u0000-\u001f]/.test(v) ? v : fallback;
 
 export function authRoutes(f: FastifyInstance, app: App) {
   const { ctx } = app;
   const { db } = ctx;
-  const limiter = new LoginLimiter();
+  const sperre = new Innloggingssperre({ hva: 'Drive', logg: (m) => ctx.log.warn(m) });
   const secure = (req: FastifyRequest) =>
     (ctx.config.publicUrl ?? '').startsWith('https:') || String(req.headers['x-forwarded-proto'] ?? req.protocol) === 'https';
   const userById = (id: string) => db.get<UserRow>('SELECT * FROM users WHERE id = ?', id)!;
@@ -62,13 +64,18 @@ export function authRoutes(f: FastifyInstance, app: App) {
   // ---------- brukernavn/e-post og passord ----------
   f.post('/api/auth/login', async (req, reply) => {
     const b = (req.body ?? {}) as { username?: string; email?: string; password?: string; device_name?: string };
-    if (!limiter.allow(req.ip)) throw new HttpError(429, 'For mange forsøk. Vent litt og prøv igjen.');
     const login = String(b.username ?? b.email ?? '').trim();
+    const vent = sperre.vent(req.ip, login);
+    if (vent > 0) throw new HttpError(429, sperretMelding(vent), { retry_after: Math.ceil(vent / 1000) });
     const u = login ? db.get<UserRow>('SELECT * FROM users WHERE username = ? OR lower(email) = lower(?)', login.toLowerCase(), login) : undefined;
-    const ok = await verifyPassword(u?.password_hash, String(b.password ?? ''));
-    if (!u || !ok) throw new HttpError(401, 'Feil brukernavn eller passord');
+    // Sjekk mot en hash også når brukeren ikke finnes, så svartiden ikke røper hvilke brukernavn som finnes.
+    const ok = await verifyPassword(u?.password_hash ?? (await ukjentBrukerHash()), String(b.password ?? ''));
+    if (!u || !u.password_hash || !ok) {
+      sperre.feilet(req.ip, login);
+      throw new HttpError(401, 'Feil brukernavn eller passord');
+    }
     if (u.disabled) throw new HttpError(403, 'Brukeren er sperret');
-    limiter.reset(req.ip);
+    sperre.lyktes(req.ip, login);
     const token = createSession(db, u.id, str(b.device_name) ?? 'web');
     reply.header('set-cookie', sessionCookie(token, secure(req)));
     return { token, user: meUser(db, u) };
@@ -330,6 +337,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     if (typeof b.name === 'string') db.run('UPDATE users SET name = ? WHERE id = ?', b.name.trim(), u.id);
     if (typeof b.email === 'string') {
       if (!validEmail(b.email)) throw new HttpError(400, 'Skriv en gyldig e-postadresse');
+      if (db.get('SELECT 1 FROM users WHERE lower(email) = lower(?) AND id <> ?', b.email.trim(), u.id)) throw new HttpError(409, 'E-postadressen er i bruk');
       db.run('UPDATE users SET email = ? WHERE id = ?', b.email.trim(), u.id);
     }
     if (b.role === 'admin' || b.role === 'user') db.run('UPDATE users SET role = ? WHERE id = ?', b.role, u.id);

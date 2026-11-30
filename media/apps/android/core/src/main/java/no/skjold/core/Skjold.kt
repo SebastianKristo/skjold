@@ -22,6 +22,7 @@ import no.skjold.core.net.Connectivity
 import no.skjold.core.progress.ProgressReporter
 import no.skjold.core.repo.SkjoldRepository
 import no.skjold.core.session.SessionStore
+import no.skjold.core.ui.animationsOff
 
 /** Tiny manual dependency graph shared by the phone and TV apps. */
 class SkjoldGraph(val context: Context, val isTv: Boolean) {
@@ -80,6 +81,7 @@ abstract class SkjoldApplication : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { Skjold.graph.apiClient.okHttp })) }
-            .crossfade(true)
+            // Plakater og bakgrunner toner mykt inn (Coil hopper over det for bilder i minnet, altså ikke ved oppdatering).
+            .crossfade(if (animationsOff()) 0 else 250)
             .build()
 }

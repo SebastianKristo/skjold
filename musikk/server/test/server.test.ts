@@ -528,6 +528,11 @@ describe('flere brukere', () => {
     expect(hit.alternatives ?? []).not.toContain('jellyfin:j-1');
     const adminHit = (await app.inject({ url: '/api/search?q=Min%20Hemmelighet&remote=false', headers: auth() })).json().tracks.find((t: { title: string }) => t.title === 'Min Hemmelighet');
     expect(adminHit.alternatives).toContain('jellyfin:j-1');
+    // Direkte med id-en (strøm, omslag, deling) gir heller ikke tilgang til kilden.
+    expect((await app.inject({ url: '/api/stream/jellyfin:j-1', headers: h })).statusCode).toBe(404);
+    expect((await app.inject({ url: '/api/cover/jellyfin:j-1', headers: h })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: '/api/share', headers: h, payload: { kind: 'playlist', title: 'x', coverId: 'jellyfin:j-1' } })).statusCode).toBe(404);
+    expect((await app.inject({ url: '/api/stream/jellyfin:j-1', headers: auth() })).statusCode).not.toBe(404);
     await app.inject({ method: 'PATCH', url: '/api/sources/jellyfin', headers: auth(), payload: { users: [] } });
   });
 

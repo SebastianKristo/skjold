@@ -13,7 +13,7 @@
   <Category>Productivity: Tools:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-skriv.png</Icon>
-  <ExtraParams/>
+  <ExtraParams>--security-opt no-new-privileges=true --cap-drop NET_RAW --cap-drop MKNOD --cap-drop AUDIT_WRITE --cap-drop SYS_CHROOT --cap-drop SETFCAP --pids-limit 1024 --memory 2g</ExtraParams>
   <PostArgs/>
   <Config Name="Web-port" Target="8080" Default="8080" Mode="tcp" Description="Port for nettleser og Mac-app" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
   <Config Name="HTTPS-port" Target="8443" Default="8443" Mode="tcp" Description="Bare for Let’s Encrypt i Skjold Skriv. Ikke bruk 443 på Unraid – den bruker Unraid selv." Type="Port" Display="advanced" Required="false" Mask="false">8443</Config>

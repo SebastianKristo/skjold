@@ -7,6 +7,12 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -91,6 +97,7 @@ import no.skjold.player.PlayerUiState
 import no.skjold.player.PlayerViewModel
 import no.skjold.tv.R
 import no.skjold.tv.TvNavigator
+import no.skjold.tv.ui.Motion
 import no.skjold.tv.ui.TvButton
 import no.skjold.tv.ui.TvChip
 import no.skjold.tv.ui.TvColors
@@ -100,6 +107,7 @@ import no.skjold.tv.ui.TvImage
 import no.skjold.tv.ui.TvImg
 import no.skjold.tv.ui.TvPanelHeader
 import no.skjold.tv.ui.TvPanelRow
+import no.skjold.tv.ui.rememberReducedMotion
 import no.skjold.tv.ui.TvSidePanel
 import kotlin.math.roundToInt
 
@@ -209,35 +217,61 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
             Text(stringResource(R.string.loading), color = Color.White.copy(alpha = 0.8f), modifier = Modifier.align(Alignment.Center))
         }
 
-        AnimatedVisibility(controlsVisible && panel == TvPanel.None, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        val reduced = rememberReducedMotion()
+        AnimatedVisibility(
+            controlsVisible && panel == TvPanel.None,
+            enter = fadeIn(tween(Motion.MICRO + 40, easing = Motion.EaseOut)),
+            exit = fadeOut(tween(Motion.EXIT, easing = Motion.EaseIn)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
             TvControls(
+                reduced,
                 state, controller, scrubFocus,
                 onSubtitles = { panel = TvPanel.Subtitles },
                 onSettings = { panel = TvPanel.Settings },
             )
         }
 
-        if (skipVisible) {
+        // «Hopp over intro» og neste episode glir inn fra høyre; knappen følger kontrollene opp og ned.
+        val overlayEnter = if (reduced) fadeIn(tween(Motion.MICRO)) else slideInHorizontally(Motion.enter()) { it / 3 } + fadeIn(Motion.enter())
+        val overlayExit = if (reduced) fadeOut(tween(Motion.MICRO)) else slideOutHorizontally(Motion.exit()) { it / 3 } + fadeOut(Motion.exit())
+        val skipBottom by animateDpAsState(if (controlsVisible) 170.dp else 64.dp, Motion.spring(), label = "skip-bottom")
+        var lastSkipType by remember { mutableStateOf(state.skipSegment?.type) }
+        state.skipSegment?.let { lastSkipType = it.type }
+        AnimatedVisibility(
+            skipVisible,
+            enter = overlayEnter,
+            exit = overlayExit,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 64.dp, bottom = skipBottom),
+        ) {
             TvButton(
-                stringResource(if (state.skipSegment?.type == SegmentType.RECAP) R.string.skip_recap else R.string.skip_intro),
+                stringResource(if (lastSkipType == SegmentType.RECAP) R.string.skip_recap else R.string.skip_intro),
                 onClick = { controller.skipSegment() },
                 icon = Icons.Rounded.SkipNext,
                 accent = true,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 64.dp, bottom = if (controlsVisible) 170.dp else 64.dp)
-                    .focusRequester(skipFocus),
+                modifier = Modifier.focusRequester(skipFocus),
             )
         }
 
-        if (state.showNextCard && state.nextEpisode != null) {
+        // Kortet beholder siste innhold mens det glir ut (nextEpisode kan allerede være borte).
+        val nextShown = state.showNextCard && state.nextEpisode != null
+        var nextState by remember { mutableStateOf(state) }
+        if (nextShown) nextState = state
+        AnimatedVisibility(
+            nextShown,
+            enter = overlayEnter,
+            exit = overlayExit,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 64.dp, bottom = 64.dp),
+        ) {
             TvNextCard(
-                state, nextFocus,
+                nextState, nextFocus,
                 onPlay = { controller.playNext() },
                 onDismiss = { controller.dismissNext() },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 64.dp, bottom = 64.dp),
+                modifier = Modifier,
             )
         }
 
@@ -248,7 +282,8 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
         AnimatedContent(
             targetState = panel,
             transitionSpec = {
-                (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+                (slideInHorizontally(Motion.enter()) { it / 3 } + fadeIn(Motion.enter())) togetherWith
+                    (slideOutHorizontally(Motion.exit()) { it / 3 } + fadeOut(Motion.exit()))
             },
             contentAlignment = Alignment.CenterEnd,
             label = "panel",
@@ -301,7 +336,8 @@ private fun PlayerUiState.metaLine(): String {
 }
 
 @Composable
-private fun TvControls(
+private fun AnimatedVisibilityScope.TvControls(
+    reduced: Boolean,
     state: PlayerUiState,
     controller: PlayerController,
     scrubFocus: FocusRequester,
@@ -320,7 +356,20 @@ private fun TvControls(
                 ),
             ),
     ) {
-        Column(Modifier.align(Alignment.TopStart).padding(start = 64.dp, end = 64.dp, top = 36.dp).widthIn(max = 720.dp)) {
+        // Tittelen glir litt ned og knappene/tidslinjen litt opp når kontrollene kommer fram.
+        val slide = !reduced
+        Column(
+            Modifier
+                .align(Alignment.TopStart)
+                .then(
+                    if (slide) Modifier.animateEnterExit(
+                        enter = slideInVertically(Motion.enter()) { -it / 3 },
+                        exit = slideOutVertically(Motion.exit()) { -it / 3 },
+                    ) else Modifier,
+                )
+                .padding(start = 64.dp, end = 64.dp, top = 36.dp)
+                .widthIn(max = 720.dp),
+        ) {
             Text(
                 state.itemTitle.ifBlank { state.title },
                 style = MaterialTheme.typography.headlineMedium,
@@ -336,6 +385,12 @@ private fun TvControls(
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
+                .then(
+                    if (slide) Modifier.animateEnterExit(
+                        enter = slideInVertically(Motion.enter()) { it / 3 },
+                        exit = slideOutVertically(Motion.exit()) { it / 3 },
+                    ) else Modifier,
+                )
                 .fillMaxWidth()
                 .padding(start = 64.dp, end = 64.dp, bottom = 34.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -369,6 +424,8 @@ private fun TvControls(
 @Composable
 private fun Scrubber(state: PlayerUiState, controller: PlayerController, focus: FocusRequester, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
+    // Tidslinjen blir mykt tykkere når den får fokus.
+    val grow by animateFloatAsState(if (focused) 1f else 0f, Motion.micro(), label = "scrub-focus")
     val duration = state.durationSec.coerceAtLeast(1.0)
     val progress = (state.positionSec / duration).toFloat().coerceIn(0f, 1f)
     val buffered = (state.bufferedSec / duration).toFloat().coerceIn(0f, 1f)
@@ -392,7 +449,7 @@ private fun Scrubber(state: PlayerUiState, controller: PlayerController, focus: 
             }
             .focusable()
             .drawBehind {
-                val trackH = (if (focused) 8.dp else 5.dp).toPx()
+                val trackH = (5.dp + 3.dp * grow).toPx()
                 val top = (size.height - trackH) / 2
                 val w = size.width
                 val radius = CornerRadius(trackH / 2, trackH / 2)
@@ -409,7 +466,7 @@ private fun Scrubber(state: PlayerUiState, controller: PlayerController, focus: 
                     val x1 = (seg.end / duration).toFloat().coerceIn(0f, 1f) * w
                     if (x1 > x0) drawRect(color.copy(alpha = 0.9f), topLeft = Offset(x0, top), size = Size(x1 - x0, trackH))
                 }
-                val thumb = (if (focused) 9.dp else 6.dp).toPx()
+                val thumb = (6.dp + 3.dp * grow).toPx()
                 drawCircle(Color.White, radius = thumb, center = Offset(w * progress, size.height / 2))
             },
     )

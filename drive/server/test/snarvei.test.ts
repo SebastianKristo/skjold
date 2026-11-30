@@ -154,19 +154,41 @@ describe('snarvei: API', () => {
     expect(ut.status).toBe(302);
     expect(ut.headers.location).toBe(`/?neste=${enc(`/api/snarvei/ny?${q}`)}`);
 
-    const tilbake = await t.api('GET', `/api/snarvei/ny?${q}&tilbake=${enc('https://skriv.eksempel.no/?doc=d3')}`);
+    const fraSkriv = { referer: 'https://skriv.eksempel.no/?doc=d3' };
+    const tilbake = await t.api('GET', `/api/snarvei/ny?${q}&tilbake=${enc('https://skriv.eksempel.no/?doc=d3')}`, undefined, undefined, fraSkriv);
     expect(tilbake.status).toBe(303);
     expect(tilbake.headers.location).toBe('https://skriv.eksempel.no/?doc=d3');
 
-    const ond = await t.api('GET', `/api/snarvei/ny?${q}&tilbake=${enc('https://ond.example/')}`);
+    const ond = await t.api('GET', `/api/snarvei/ny?${q}&tilbake=${enc('https://ond.example/')}`, undefined, undefined, fraSkriv);
     expect(ond.status).toBe(200);
     expect(ond.body).toContain('Oppdatert i Drive');
     expect(ond.body).not.toContain('ond.example');
 
-    const feil = await t.api('GET', `/api/snarvei/ny?app=skriv&id=d4&url=${enc('https://ond.example/')}&tittel=${enc('<b>x</b>')}`);
+    const feil = await t.api('GET', `/api/snarvei/ny?app=skriv&id=d4&url=${enc('https://ond.example/')}&tittel=${enc('<b>x</b>')}`, undefined, undefined, fraSkriv);
     expect(feil.status).toBe(403);
     expect(feil.body).toContain('Kunne ikke legge i Drive');
     expect(feil.body).not.toContain('<b>x</b>');
+  });
+
+  it('CSRF: en fremmed side kan ikke lage snarveier med en lenke (GET); brukeren må bekrefte i Drive', async () => {
+    const q = `app=skriv&id=csrf1&url=${enc('https://skriv.eksempel.no/?doc=csrf1')}&tittel=${enc('<i>Ond</i>')}`;
+    const ond = await t.api('GET', `/api/snarvei/ny?${q}`, undefined, undefined, { referer: 'https://ond.example/side' });
+    expect(ond.status).toBe(200);
+    expect(ond.body).toContain('Legge i Drive?');
+    expect(ond.body).not.toContain('<i>Ond</i>');
+    const finnes = await t.api('GET', `/api/search?q=${enc('Ond')}`);
+    expect(JSON.stringify(finnes.json)).not.toContain('csrf1');
+    const lenke = /href="([^"]+bekreft=[^"]+)"/.exec(ond.body)![1].replace(/&#38;/g, '&');
+    // Feil bekreftelse virker ikke.
+    const feil = await t.api('GET', lenke.replace(/bekreft=[^&]+/, 'bekreft=feil'), undefined, undefined, { referer: 'https://ond.example/side' });
+    expect(feil.body).toContain('Legge i Drive?');
+    const ok = await t.api('GET', lenke, undefined, undefined, { 'sec-fetch-site': 'same-origin' });
+    expect(ok.body).toContain('Lagt i Drive');
+    // Bekreftelsen fra én økt virker ikke i en annen.
+    const annen = await t.api('POST', '/api/auth/login', { username: 'kari', password: 'hemmelig-passord' }, '');
+    expect(annen.status).toBe(200);
+    const x = await t.api('GET', lenke.replace('csrf1', 'csrf2'), undefined, annen.json.token, { referer: 'https://ond.example/' });
+    expect(x.body).toContain('Legge i Drive?');
   });
 
   it('en fil som ikke er en gyldig snarvei gir 422', async () => {

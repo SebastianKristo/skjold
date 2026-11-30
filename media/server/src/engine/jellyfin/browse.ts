@@ -1,4 +1,6 @@
 /** Browsing, metadata and image endpoints of docs/API.md served from Jellyfin. */
+import fs from 'node:fs';
+import path from 'node:path';
 import { Readable } from 'node:stream';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { run, tx, all } from '../../db.js';
@@ -444,6 +446,36 @@ export function registerBrowse() {
       tmdbId: person.ProviderIds?.Tmdb ? Number(person.ProviderIds.Tmdb) : null,
       items: r.Items.map((d) => ({ ...summary(d), role: (d.People ?? []).find((x: Dto) => x.Id === person.Id)?.Role || '' })),
     };
+  });
+
+  // «Fjern fra Fortsett å se»: forget the saved position (the played state stays as it is)
+  on('POST', '/api/items/:id/hide-resume', async (req, _r, p) => {
+    const u = await jfUser(uid(req));
+    await jf('POST', `/UserItems/${p.id}/UserData`, { query: { userId: u }, body: { PlaybackPositionTicks: 0 } });
+    forgetItem(p.id!);
+    return userData(await getDto(uid(req), p.id!, { fresh: true }));
+  });
+
+  // «Lagre fil»: the original file as a download (films and episodes the user can see)
+  on('GET', '/api/items/:id/file', async (req, reply, p) => {
+    const d = await getDto(uid(req), p.id!, { fields: ['Path', 'MediaSources'] });
+    if (d.Type !== 'Movie' && d.Type !== 'Episode') throw badRequest('Bare filmer og episoder kan lagres som fil');
+    const file: string | undefined = d.MediaSources?.[0]?.Path ?? d.Path;
+    if (!file) throw notFound('Fant ikke filen');
+    let size = 0;
+    try {
+      const st = await fs.promises.stat(file);
+      if (!st.isFile()) throw new Error('ikke en fil');
+      size = st.size;
+    } catch {
+      throw notFound('Filen finnes ikke på serveren lenger – skann biblioteket på nytt');
+    }
+    const name = path.basename(file);
+    reply.header('Content-Type', 'application/octet-stream');
+    reply.header('Content-Length', String(size));
+    reply.header('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '')}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    reply.header('Cache-Control', 'private, no-store');
+    return reply.send(fs.createReadStream(file));
   });
 
   for (const [method, played] of [['POST', true], ['DELETE', false]] as const) {

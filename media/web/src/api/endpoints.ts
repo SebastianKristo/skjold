@@ -109,6 +109,7 @@ export const api = {
     request<IdentifyResult[]>(`/api/items/${id(itemId)}/identify`, { query: { q, year: year ?? undefined } }),
   identify: (itemId: string, tmdbId: number) =>
     request<ItemDetail>(`/api/items/${id(itemId)}/identify`, { method: 'POST', body: { tmdbId } }),
+  hideResume: (itemId: string) => request<UserData>(`/api/items/${id(itemId)}/hide-resume`, { method: 'POST' }),
   refresh: (itemId: string) => request<ItemDetail>(`/api/items/${id(itemId)}/refresh`, { method: 'POST' }),
   patchItem: (itemId: string, body: MetadataPatch) =>
     request<ItemDetail>(`/api/items/${id(itemId)}`, { method: 'PATCH', body }),
