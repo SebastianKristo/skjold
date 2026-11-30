@@ -37,10 +37,22 @@ export interface Preferences {
   audioLanguage: string | null;
   qualityWifi: QualityId;
   qualityCellular: QualityId;
+  /** @deprecated speiler `skipIntro === 'auto'` (eldre klienter) – bruk skipIntro */
   autoSkipIntro: boolean;
   autoPlayNext: boolean;
   metadataLanguage: string;
+  /** «Hopp over» (docs/API.md): 'ask' = knapp, 'auto' = hopp over med «Angre», 'off' = ingen knapp */
+  skipIntro: SkipMode;
+  skipRecap: SkipMode;
+  skipCredits: SkipMode;
+  skipCommercials: SkipMode;
+  /** «Er du fortsatt der?»: episoder på rad uten at noen rører noe (0 = av) */
+  stillWatchingAfter: number;
+  /** «Spol tilbake når du fortsetter»: sekunder (0 = av) */
+  resumeRewind: number;
 }
+
+export type SkipMode = 'ask' | 'auto' | 'off';
 
 export interface User {
   id: string;
@@ -183,7 +195,7 @@ export interface MediaSource {
   subtitleTracks: SubtitleTrack[];
 }
 
-export type SegmentType = 'intro' | 'recap' | 'credits' | 'preview';
+export type SegmentType = 'intro' | 'recap' | 'credits' | 'preview' | 'commercial';
 
 export interface MediaSegment {
   id: string;

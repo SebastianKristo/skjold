@@ -1,7 +1,8 @@
 // «Skjold Web» – this browser: Generelt, Avspilling, Undertekster. Most choices are stored in the browser; languages,
-// autoplay and intro skip are account preferences (they follow you to the apps), and a fixed quality is saved on the account too.
+// autoplay, «Hopp over» and «Fortsett» are account preferences (they follow you to the apps), and a fixed quality is saved on
+// the account too.
 import { useEffect, useMemo, useState } from 'react';
-import type { Preferences, QualityId, SubtitleMode } from '../../api/types';
+import type { Preferences, QualityId, SkipMode, SubtitleMode } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../../components/Toast';
 import { LANGUAGE_CHOICES } from '../../utils/format';
@@ -9,8 +10,21 @@ import { errorMessage } from '../../utils/hooks';
 import { getWebPrefs, setWebPrefs, type WebPrefs, type WebQuality } from '../../utils/webPrefs';
 import { APill, Page, Row, SaveBar, Section, Select, Toggle, useShowAdvanced } from './ui';
 import { SUB_BG, SUB_SIZE } from './subtitleStyle';
+import { comfortPrefs } from '../../player/comfort';
 
-type AccountPrefs = Pick<Preferences, 'autoPlayNext' | 'autoSkipIntro' | 'audioLanguage' | 'subtitleLanguage' | 'subtitleMode'>;
+type AccountPrefs = Pick<
+  Preferences,
+  | 'autoPlayNext'
+  | 'audioLanguage'
+  | 'subtitleLanguage'
+  | 'subtitleMode'
+  | 'skipIntro'
+  | 'skipRecap'
+  | 'skipCredits'
+  | 'skipCommercials'
+  | 'stillWatchingAfter'
+  | 'resumeRewind'
+>;
 
 /** One draft for the browser prefs and the account prefs shown on a page. */
 function useWebForm() {
@@ -18,7 +32,8 @@ function useWebForm() {
   const notify = useToast();
   const initialAccount: AccountPrefs = useMemo(() => {
     const p = user!.preferences;
-    return { autoPlayNext: p.autoPlayNext, autoSkipIntro: p.autoSkipIntro, audioLanguage: p.audioLanguage, subtitleLanguage: p.subtitleLanguage, subtitleMode: p.subtitleMode };
+    // comfortPrefs: standardverdier (og den gamle «Hopp over intro automatisk») også mot en eldre server
+    return { autoPlayNext: p.autoPlayNext, audioLanguage: p.audioLanguage, subtitleLanguage: p.subtitleLanguage, subtitleMode: p.subtitleMode, ...comfortPrefs(p) };
   }, [user]);
   const [base, setBase] = useState({ web: getWebPrefs(), acc: initialAccount });
   const [web, setWeb] = useState<WebPrefs>(base.web);
@@ -97,6 +112,37 @@ export function WebGeneralPage() {
 }
 
 /* ───────────────────────────── Avspilling */
+/* «Hopp over»: Spør / Automatisk / Av, med én setning om hva valget gjør */
+const SKIP_OPTIONS: { value: SkipMode; label: string }[] = [
+  { value: 'ask', label: 'Spør' },
+  { value: 'auto', label: 'Automatisk' },
+  { value: 'off', label: 'Av' },
+];
+const SKIP_HELP: Record<'skipIntro' | 'skipRecap' | 'skipCredits' | 'skipCommercials', Record<SkipMode, string>> = {
+  skipIntro: {
+    ask: 'Viser knappen «Hopp over intro» mens introen spilles.',
+    auto: 'Hopper over introen med en gang – «Angre» vises i noen sekunder.',
+    off: 'Ingen knapp. Introen spilles som vanlig.',
+  },
+  skipRecap: {
+    ask: 'Viser knappen «Hopp over sammendrag» når episoden starter med «tidligere i serien».',
+    auto: 'Hopper over sammendraget med en gang – «Angre» vises i noen sekunder.',
+    off: 'Ingen knapp. Sammendraget spilles som vanlig.',
+  },
+  skipCredits: {
+    ask: 'Serier viser neste episode når rulleteksten starter. Filmer får «Hopp over rulletekst» og «Hva nå?» til slutt.',
+    auto: 'Serier går rett videre til neste episode. Filmer avsluttes når rulleteksten starter.',
+    off: 'Rulleteksten spilles. Neste episode vises først de siste 30 sekundene.',
+  },
+  skipCommercials: {
+    ask: 'Viser knappen «Hopp over reklame» i reklamepauser (f.eks. TV-opptak).',
+    auto: 'Hopper over reklamepausene – «Angre» vises i noen sekunder.',
+    off: 'Ingen knapp. Reklamen spilles, men vises fortsatt på tidslinjen.',
+  },
+};
+const REWIND_OPTIONS = [0, 5, 10, 15, 30].map((n) => ({ value: n, label: n ? `${n} sekunder` : 'Av' }));
+const STILL_OPTIONS = [0, 2, 3, 4, 5].map((n) => ({ value: n, label: n ? `Etter ${n} episoder` : 'Av' }));
+
 const QUALITY_OPTIONS: { value: WebQuality; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'original', label: 'Original' },
@@ -113,7 +159,7 @@ export function WebPlaybackPage() {
   const adv = useShowAdvanced();
   const langs = [{ value: '', label: 'Originalspråk' }, ...LANGUAGE_CHOICES.map((l) => ({ value: l.code, label: l.name }))];
   return (
-    <Page title="Avspilling" description="Kvalitet, neste episode og lyd. Du kan alltid endre kvaliteten i spilleren." advanced>
+    <Page title="Avspilling" description="Kvalitet, neste episode, hopp over og lyd. Du kan alltid endre kvaliteten i spilleren." advanced>
       <Section title="Kvalitet">
         <Row label="Kvalitet hjemme" help="På samme nettverk som serveren. Auto bruker kontoens valg (standard Original).">
           <Select label="Kvalitet hjemme" value={f.web.qualityHome} onChange={(v) => f.w('qualityHome', v)} options={QUALITY_OPTIONS} />
@@ -134,8 +180,43 @@ export function WebPlaybackPage() {
             <Select label="Nedtelling" value={f.web.nextCountdown} onChange={(v) => f.w('nextCountdown', v)} options={[5, 10, 15, 20, 30].map((n) => ({ value: n, label: `${n} sekunder` }))} />
           </Row>
         )}
-        <Row label={<>Hopp over intro automatisk {ACCOUNT}</>} help="Ellers vises knappen «Hopp over intro».">
-          <Toggle checked={f.acc.autoSkipIntro} onChange={(v) => f.a('autoSkipIntro', v)} label="Hopp over intro automatisk" />
+      </Section>
+      <Section title="Hopp over">
+        {(
+          [
+            ['skipIntro', 'Intro'],
+            ['skipRecap', 'Sammendrag'],
+            ['skipCredits', 'Rulletekst'],
+            ['skipCommercials', 'Reklamepauser'],
+          ] as const
+        ).map(([key, label]) => (
+          <Row key={key} label={<>{label} {ACCOUNT}</>} help={SKIP_HELP[key][f.acc[key]]}>
+            <Select label={label} value={f.acc[key]} onChange={(v) => f.a(key, v)} options={SKIP_OPTIONS} />
+          </Row>
+        ))}
+      </Section>
+      <Section title="Fortsett">
+        <Row
+          label={<>Spol tilbake når du fortsetter {ACCOUNT}</>}
+          help={
+            f.acc.resumeRewind
+              ? `Starter ${f.acc.resumeRewind} sekunder før der du slapp – også etter mer enn 10 minutters pause.`
+              : 'Starter akkurat der du slapp.'
+          }
+        >
+          <Select label="Spol tilbake når du fortsetter" value={f.acc.resumeRewind} onChange={(v) => f.a('resumeRewind', v)} options={REWIND_OPTIONS} />
+        </Row>
+        <Row
+          label={<>Er du fortsatt der? {ACCOUNT}</>}
+          help={
+            f.acc.autoPlayNext === false
+              ? 'Gjelder bare når neste episode starter automatisk.'
+              : f.acc.stillWatchingAfter
+                ? `Setter på pause og spør etter ${f.acc.stillWatchingAfter} episoder på rad uten at du har trykket på noe.`
+                : 'Spør aldri – episodene fortsetter til serien er slutt.'
+          }
+        >
+          <Select label="Er du fortsatt der?" value={f.acc.stillWatchingAfter} onChange={(v) => f.a('stillWatchingAfter', v)} options={STILL_OPTIONS} />
         </Row>
       </Section>
       <Section title="Lyd">

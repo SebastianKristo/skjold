@@ -34,11 +34,40 @@ Preferences = {
   audioLanguage: string | null      // e.g. "eng"
   qualityWifi: QualityId            // default "original"
   qualityCellular: QualityId        // default "720p-3"
-  autoSkipIntro: boolean            // default false (show button)
+  autoSkipIntro: boolean            // deprecated: = skipIntro === "auto" (still accepted in PATCH, see below)
   autoPlayNext: boolean             // default true
   metadataLanguage: string          // e.g. "nb-NO"
+  // «Hopp over» – SkipMode = "ask" | "auto" | "off"
+  skipIntro: SkipMode               // default "ask"
+  skipRecap: SkipMode               // default "ask" (recap = «tidligere i serien»)
+  skipCredits: SkipMode             // default "ask"
+  skipCommercials: SkipMode         // default "ask" (segments of type "commercial")
+  // «Fortsett»
+  stillWatchingAfter: 0 | 2 | 3 | 4 | 5   // episodes in a row without input before «Ser du fortsatt på?»; 0 = off; default 3
+  resumeRewind: 0 | 5 | 10 | 15 | 30      // seconds; 0 = off; default 5
 }
 ```
+
+### Playback preferences («Hopp over» / «Fortsett»)
+
+Stored per user so every client behaves the same. `PATCH` validates these keys (400 with a Norwegian message for any
+other value; unknown keys are ignored as before). Server side: `server/src/preferences.ts`; web: `web/src/player/comfort.ts`.
+
+| Key | Value | What the player does |
+|---|---|---|
+| `skipIntro` / `skipRecap` / `skipCommercials` | `ask` | Shows «Hopp over intro» / «Hopp over sammendrag» / «Hopp over reklame» while the segment plays |
+| | `auto` | Skips at once and shows «Hoppet over intro · Angre» for ~5 s (Angre seeks back; the segment is then not skipped again and the button shows) |
+| | `off` | No button; the segment plays (zones still show on the timeline) |
+| `skipCredits` | `ask` | Episodes: the next-episode card appears when the credits start (countdown if `autoPlayNext`). Films / last episode: «Hopp over rulletekst» – jumps to the end and shows «Ferdig» («Se igjen», «Lukk», «Mer som dette»); the same card shows when a film ends by itself |
+| | `auto` | Episodes: straight to the next episode (or, with `autoPlayNext` off, to the end with the card, no countdown). Films / last episode: playback ends and the player closes. A scene after the credits (credits end > 2 s before the file ends) is never skipped – only the credits, with «Angre» |
+| | `off` | Credits play; the next-episode card only shows in the last 30 s; the player closes at the end |
+| `stillWatchingAfter` | N > 0 | After N episodes in a row started automatically with no key, click, touch or scroll, pause before the next one and ask «Ser du fortsatt på?» («Fortsett å se» / «Stopp»). Any input resets the count |
+| `resumeRewind` | S > 0 | Resuming from a saved position starts S s earlier (never before 0); after a pause longer than 10 min, playing again rewinds S s |
+
+Migration: a stored `autoSkipIntro: true` without the new keys reads as `skipIntro = skipRecap = "auto"`. Older clients
+that `PATCH { autoSkipIntro }` set both: `true` → `auto`, `false` → `ask` (an `off` stays `off`); the new key wins when
+both are sent. «Se sammen»: members who follow the host never skip on their own and get no buttons (in a room where
+everyone can control, they get the buttons); the host's skip moves the room. Rewind after a long pause is off in a room.
 
 ## Quality profiles (`QualityId`)
 
@@ -111,7 +140,7 @@ SubtitleTrack = { id: string, language: string | null, title: string | null, for
   source: "embedded" | "external" | "downloaded" | "uploaded", forced: boolean, default: boolean,
   textBased: boolean, offsetMs: number, edited: boolean, hearingImpaired: boolean, streamIndex: number | null,
   url: string | null /* WebVTT url for text subs, null for image subs */ }
-MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview", start: number, end: number,
+MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview" | "commercial", start: number, end: number,
   source: "detected" | "manual" | "chapter" }
 ```
 
@@ -316,6 +345,10 @@ from the TV's IP – sessions are matched by id only). If the phone goes silent 
 | POST | `/api/playback/progress` | `{ itemId, sessionId?, position: number, paused: boolean, event?: "start"\|"progress"\|"stop" }` – every ~10 s and on pause/stop. Position ≥ 90 % (or inside credits segment) marks played. |
 
 ## Media segments (intro / credits)
+
+`commercial` = a commercial break (several per item are allowed): from Jellyfin's media segments (type Commercial, e.g.
+a segment provider plugin or recorded TV) or set by hand with `PUT /segments`. Skjold's own detection finds only
+intro / recap / credits / preview.
 
 | Method | Path | Notes |
 |---|---|---|
@@ -617,7 +650,7 @@ clients). Media segment requests of one session go to Jellyfin one at a time, an
 cancelled (AVPlayer does on every seek) is dropped before it reaches Jellyfin – Jellyfin restarts ffmpeg for a far segment
 under a lock, so abandoned seeks would otherwise queue up restarts. A paused session (last progress report `paused`) is
 kept 4 h instead of 10 min. `SubtitleTrack.id` is `js_<mediaSourceId>_<key>`; cue edits and offsets are stored in Skjold.
-Segments: Jellyfin's media segments (Intro→intro, Outro→credits, Recap, Preview – needs a provider plugin such as Intro
+Segments: Jellyfin's media segments (Intro→intro, Outro→credits, Recap, Preview, Commercial→commercial – needs a provider plugin such as Intro
 Skipper) + Skjold's own detection for episodes (same detector as builtin, run per season by the server; builtin results for
 the same files are reused) for the kinds Jellyfin has none of; manual segments (`PUT /segments`) are Skjold overrides on top.
 Identify accepts pasted TMDB/IMDb links or ids in `q`; results also carry `providerIds`, `imdbId`, `tvdbId`, `provider`.

@@ -13,8 +13,8 @@ interface Props {
   trickplay?: Trickplay | null;
 }
 
-const ZONE_LABEL: Partial<Record<MediaSegment['type'], string>> = { intro: 'Intro', recap: 'Sammendrag', credits: 'Rulletekst' };
-const zoneKind = (s: MediaSegment) => (s.type === 'credits' ? 'credits' : 'intro');
+const ZONE_LABEL: Partial<Record<MediaSegment['type'], string>> = { intro: 'Intro', recap: 'Sammendrag', credits: 'Rulletekst', commercial: 'Reklame' };
+const zoneKind = (s: MediaSegment) => (s.type === 'credits' ? 'credits' : s.type === 'commercial' ? 'ad' : 'intro');
 
 /** Background style that shows the trickplay thumbnail for time `t`. */
 function trickplayStyle(tp: Trickplay, t: number, scale: number) {
@@ -36,7 +36,7 @@ function trickplayStyle(tp: Trickplay, t: number, scale: number) {
 }
 
 /**
- * Thin full-width timeline: played (gold), buffered, intro / recap (blue-violet) and credits (rose) zones, hover time +
+ * Thin full-width timeline: played (gold), buffered, intro / recap (blue-violet), credits (rose) and commercial (teal) zones, hover time +
  * trickplay preview with the zone name; seeks on release.
  */
 export function Scrubber({ current, duration, buffered, segments, onSeek, onScrubbing, trickplay }: Props) {
@@ -81,7 +81,7 @@ export function Scrubber({ current, duration, buffered, segments, onSeek, onScru
   const shown = drag ?? current;
   const pct = (v: number) => `${Math.min(100, Math.max(0, (v / d) * 100))}%`;
   const tip = drag ?? hover;
-  const zones = segments.filter((s) => s.end > s.start && (s.type === 'intro' || s.type === 'credits' || s.type === 'recap'));
+  const zones = segments.filter((s) => s.end > s.start && (s.type === 'intro' || s.type === 'credits' || s.type === 'recap' || s.type === 'commercial'));
   const tipZone = tip != null ? zones.find((s) => tip >= s.start && tip < s.end) : undefined;
 
   return (

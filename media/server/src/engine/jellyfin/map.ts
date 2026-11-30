@@ -345,7 +345,8 @@ export function mediaSource(itemId: string, ms: Dto) {
   };
 }
 
-const SEGMENT_TYPES: Record<string, 'intro' | 'credits' | 'recap' | 'preview'> = { Intro: 'intro', Outro: 'credits', Recap: 'recap', Preview: 'preview' };
+// Commercial = reklamepauser (f.eks. opptak fra TV eller en segment-plugin) – spilleren kan hoppe over dem («skipCommercials»).
+const SEGMENT_TYPES: Record<string, 'intro' | 'credits' | 'recap' | 'preview' | 'commercial'> = { Intro: 'intro', Outro: 'credits', Recap: 'recap', Preview: 'preview', Commercial: 'commercial' };
 export function segment(s: Dto) {
   const type = SEGMENT_TYPES[s.Type];
   if (!type) return null;
