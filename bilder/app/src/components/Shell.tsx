@@ -12,7 +12,6 @@ import { useSelection } from '../store';
 import { focusSearchField } from '../search';
 import { Glass } from './Glass';
 import { SearchOverlay } from './SearchPanel';
-import { MeAvatar } from './SkjoldRing';
 import { TopBar } from './TopBar';
 import { BottomInset, nativeTabs, SidebarLayout } from './layout';
 
@@ -252,15 +251,6 @@ function WideShell({ children }: { children: ReactNode }) {
           {extra.map((t) => <SideItem key={t.href} n={t} path={path} indent />)}
         </ScrollView>
         {api.user ? <LagringKort /> : null}
-        {api.user ? (
-          <Pressable onPress={() => router.navigate('/innstillinger' as never)} style={s.me} accessibilityRole="link">
-            <MeAvatar size={38} background={colors.card} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <T size={13} weight="medium" numberOfLines={1}>{api.user.name || api.user.email}</T>
-              <T size={11} color={colors.dim} numberOfLines={1} mono>{api.serverUrl.replace(/^https?:\/\//, '')}</T>
-            </View>
-          </Pressable>
-        ) : null}
       </View>
       <View style={{ flex: 1 }}>
         <TopBar />
@@ -288,11 +278,10 @@ const s = StyleSheet.create({
   sideStor: { height: 48, borderRadius: 24 },
   sideLiten: { height: 40, borderRadius: 20 },
   sideOn: { backgroundColor: colors.accentSoft },
-  lagring: { gap: 4, padding: 14, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, marginBottom: 8 },
+  lagring: { gap: 4, padding: 14, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   bar: { height: 6, borderRadius: 3, backgroundColor: colors.card3, overflow: 'hidden', marginTop: 6 },
   barFyll: { height: 6, borderRadius: 3 },
   prikk: { width: 8, height: 8, borderRadius: 4 },
   group: { fontFamily: fonts.monoMedium, fontSize: 10.5, letterSpacing: 1.5, color: colors.faint, marginTop: 20, marginBottom: 6, paddingHorizontal: 12 },
-  me: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   main: { flex: 1, backgroundColor: colors.bg, borderRadius: 14, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', marginRight: 8 },
 });
