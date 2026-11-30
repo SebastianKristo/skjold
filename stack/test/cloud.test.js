@@ -22,7 +22,7 @@ async function until(fn, ms = 3000) {
 }
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'stack-cloud-'));
 const ok = (remote = { enabled: true, hostname: 'stack-ola.skjold-lab.com', url: 'https://stack-ola.skjold-lab.com', tunnel_id: 't1', tunnel_token: TOKEN }) => ({
-  status: 200, body: { server_id: 'srv_abc', server_secret: SECRET, oidc: null,
+  status: 200, body: { server_id: 'srv_abc', server_secret: SECRET, oidc: { issuer: 'https://hjem.skjold-lab.com', client_id: 'skjold_test', client_secret: 'skh_test' },
     account: { sub: 'u1', email: 'ola@eksempel.no', name: 'Ola', picture: 'https://eksempel.no/ola.png' }, remote }
 });
 
@@ -86,7 +86,7 @@ test('kobler til ved oppstart og lagrer svaret på serveren', async t => {
   assert.equal(c.body.kind, 'skjold-stack');
   assert.equal(c.body.port, 7575);
   assert.equal(c.body.upstream, '127.0.0.1');
-  assert.deepEqual(c.body.redirect_uris, []);
+  assert.deepEqual(c.body.redirect_uris, ['http://192.168.1.20:7575/api/auth/skjold/callback']);
   assert.deepEqual(c.body.urls, { remote: '', local: ['http://192.168.1.20:7575'] });
   assert.match(c.body.instance_id, /^[A-Za-z0-9]{32}$/);
   assert.equal(c.body.version, '1.2.3');
@@ -284,13 +284,13 @@ test('server.js starter og kobler til med SKJOLD_CLOUD_KEY', async t => {
   assert.ok(!html.includes(SECRET) && !html.includes(KEY));
 });
 
-test('Skjold-adressen er av som standard (Stack har ingen innlogging), og kan slås på', async t => {
+test('Skjold-adressen er på som standard (bak «Logg inn med Skjold»), og kan slås av', async t => {
   const fc = await fakeCloud(); t.after(fc.close);
   const a = make(tmp(), fc.url); t.after(() => a.cloud.stop());
   await a.cloud.start();
-  assert.deepEqual(fc.calls.find(c => c.url === '/api/cloud/pair/auto').body.remote, { enabled: false });
+  assert.deepEqual(fc.calls.find(c => c.url === '/api/cloud/pair/auto').body.remote, { name: 'stack' });
   const fc2 = await fakeCloud(); t.after(fc2.close);
-  const b = make(tmp(), fc2.url, { env: { SKJOLD_CLOUD_REMOTE: 'på' } }); t.after(() => b.cloud.stop());
+  const b = make(tmp(), fc2.url, { env: { SKJOLD_CLOUD_REMOTE: 'av' } }); t.after(() => b.cloud.stop());
   await b.cloud.start();
-  assert.deepEqual(fc2.calls.find(c => c.url === '/api/cloud/pair/auto').body.remote, { name: 'stack' });
+  assert.deepEqual(fc2.calls.find(c => c.url === '/api/cloud/pair/auto').body.remote, { enabled: false });
 });

@@ -431,7 +431,7 @@ Skjold Stack kobler seg til [Skjold Cloud](../docs/produkter/cloud.md) av seg se
 | `SKJOLD_CLOUD_URL` | `https://hjem.skjold-lab.com` | Adressen til Skjold Cloud |
 | `SKJOLD_CLOUD_NAME` | `Skjold Stack` | Navnet i Skjold Cloud |
 | `SKJOLD_CLOUD_REMOTE_NAME` | `stack` | Ønsket navn i Skjold-adressen |
-| `SKJOLD_CLOUD_REMOTE` | av | Sett til `på` for Skjold-adresse (tunnel). Bare hvis adressen er beskyttet, f.eks. med Cloudflare Access: Stack har ingen innlogging |
+| `SKJOLD_CLOUD_REMOTE` | på | Sett til `av` for ingen Skjold-adresse (tunnel). Adressen krever «Logg inn med Skjold» |
 | `SKJOLD_LOCAL_URL` | | Adressen hjemme, f.eks. `http://192.168.1.20:7575`. Ellers brukes `DOCKER_HOST_IP` eller containerens IP |
 
 - **Hemmelighetene blir på serveren.** Svaret fra Skjold Cloud (serverens nøkkel og tunnel-tokenet) og nøkkelen du limer
@@ -446,8 +446,8 @@ Skjold Stack kobler seg til [Skjold Cloud](../docs/produkter/cloud.md) av seg se
 - **Flis:** når Stack er koblet, foreslås en flis for Skjold Cloud under **finn nye tjenester**, eller med
   **+ flis for Skjold Cloud**.
 
-> **Viktig:** Stack har ingen innlogging. Med Skjold-adressen kan alle som har adressen åpne dashbordet, med mindre
-> Skjold Cloud beskytter den. Derfor er tunnelen av som standard; slå den på med `SKJOLD_CLOUD_REMOTE=på` bare når adressen er beskyttet.
+> **Innlogging:** på hjemmenettet er Stack åpen som før. Alt som kommer via Skjold-adressen, krever «Logg inn med Skjold»
+> (`skjold-login.js`). Bare eieren og dem eieren har delt Stack med i Skjold Cloud slipper inn. Økten varer i 30 dager.
 
 ---
 

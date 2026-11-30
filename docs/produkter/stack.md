@@ -82,8 +82,8 @@ den inn under ☰ → **Secrets** → **Skjold Cloud**. Da kobler Stack seg til 
 Hemmelighetene ligger bare på serveren (`/app/data/cloud.json`). Der ser du også konto og adresse, kan bytte nøkkel og
 koble fra. Når Stack er koblet, foreslår den en flis for Skjold Cloud.
 
-> Stack har ingen innlogging, så den kobles til Skjold Cloud **uten** Skjold-adresse som standard. Vil du likevel ha
-> den på nett, beskytt adressen (f.eks. med Cloudflare Access) og sett `SKJOLD_CLOUD_REMOTE=på`.
+> På hjemmenettet er Stack åpen som før. Skjold-adressen (`stack.skjold-lab.com`) krever **Logg inn med Skjold**, og bare
+> du og dem du deler Stack med i Skjold Cloud slipper inn. Vil du ikke ha den på nett, sett `SKJOLD_CLOUD_REMOTE=av`.
 > Flere valg i [stack/README.md](../../stack/README.md#skjold-cloud).
 
 ## For utviklere
