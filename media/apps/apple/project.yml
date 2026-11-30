@@ -171,6 +171,12 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
         PRODUCT_NAME: Skjold
         TARGETED_DEVICE_FAMILY: "3"
+      configs:
+        # Arkivering (Release) signeres med Apple Distribution: Xcode lager da en App Store-profil, som ikke krever
+        # en registrert Apple TV («Your team has no devices …»). Kjøring på egen Apple TV (Debug) trenger fortsatt
+        # at Apple TV-en er paret i Xcode (Window › Devices and Simulators).
+        Release:
+          CODE_SIGN_IDENTITY: "Apple Distribution"
     info:
       path: Generated/tvOS-Info.plist
       properties:
