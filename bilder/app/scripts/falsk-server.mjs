@@ -557,6 +557,7 @@ const server = http.createServer(async (req, res) => {
 
   if (p === '/api/auth/logout') return send(res, 200, { ok: true }, { 'Set-Cookie': 'skjold_bilder=; Path=/; Max-Age=0' });
   if (p === '/api/me') return send(res, 200, userJson(user));
+  if (p === '/api/me/storage') return send(res, 200, { used_bytes: 482e9, quota_bytes: null, disk_total_bytes: 18.2e12, disk_free_bytes: 7.3e12 });
 
   // Tidslinje
   if (p === '/api/timeline/buckets') {

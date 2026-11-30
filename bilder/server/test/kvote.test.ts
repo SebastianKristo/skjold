@@ -30,7 +30,7 @@ describe('lagringsgrense', () => {
     expect((await t.upload(a, 'a.jpg', {}, kari)).status).toBe(200);
     const me = (await t.api('GET', '/api/me', undefined, kari)).json;
     expect(me).toMatchObject({ quota_bytes: null, used_bytes: a.length });
-    expect((await t.api('GET', '/api/me/storage', undefined, kari)).json).toEqual({ used_bytes: a.length, quota_bytes: null });
+    expect((await t.api('GET', '/api/me/storage', undefined, kari)).json).toMatchObject({ used_bytes: a.length, quota_bytes: null });
   });
 
   it('admin setter grensen; over grensen svarer 507 med en norsk melding, og filen lagres ikke', async () => {
