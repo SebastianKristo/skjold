@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-drive</Name>
+  <Repository>ghcr.io/sebastiankristo/skjold/drive:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Fdrive</Registry>
+  <Network>skjold</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold/issues</Support>
+  <Project>https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/drive.md</Project>
+  <Overview>Skjold Drive: filene dine på din egen server. Mapper, opplasting, forhåndsvisning, deling med lenke og med andre brukere, versjoner, papirkurv og søk. Synk med Mac og Windows, apper for iPhone, iPad og Android, og WebDAV for Finder, Utforsker og Filer-appen. Filene lagres som vanlige filer i en mappe per bruker. Vår egen kode (MIT).</Overview>
+  <Category>Cloud: Productivity: Backup:</Category>
+  <WebUI>http://[IP]:[PORT:8484]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-drive.png</Icon>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <Config Name="Port" Target="8484" Default="8484" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">8484</Config>
+  <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Koble til Skjold Cloud av seg selv: lag nøkkelen på hjem.skjold-lab.com/cloud → «Koble servere automatisk», og lim den inn her. Samme nøkkel i alle Skjold-containerne." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Filer" Target="/filer" Default="/mnt/user/drive" Mode="rw" Description="Filene i Drive, én mappe per bruker (vanlige filer, så du kan åpne dem over SMB også). Eldre versjoner og papirkurven ligger i .skjold/. Ta backup av denne sharen med Hytte Backup." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/drive</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/skjold-drive" Mode="rw" Description="Databasen (drive.db) og miniatyrene." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold-drive</Config>
+  <Config Name="Offentlig adresse" Target="PUBLIC_URL" Default="" Mode="" Description="Adressen i delte lenker, f.eks. https://drive.eksempel.no. Tom: Skjold-adressen fra Skjold Cloud, ellers adressen du bruker." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Adresse på hjemmenettet" Target="SKJOLD_LOCAL_URL" Default="" Mode="" Description="F.eks. http://192.168.1.20:8484. Tom: serverens IP-adresse." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="TZ" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>
