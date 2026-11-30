@@ -367,6 +367,10 @@ export function LoginSecurityPage() {
 
 function PasskeysSection() {
   const notify = useToast();
+  const { system } = useAuth();
+  // Koblet til Skjold Cloud: den universelle Skjold-passkeyen gjelder her også, de lokale er valgfrie.
+  const sk = system?.auth?.skjoldId;
+  const universal = sk?.enabled && sk.passkey ? (sk.passkeyAccountUrl ?? null) : undefined;
   const pk = usePoll(() => pwless.passkeys(), 0);
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false);
@@ -415,11 +419,42 @@ function PasskeysSection() {
       aside={
         supported && !adding ? (
           <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
-            Legg til passkey
+            {universal !== undefined ? 'Legg til lokal passkey' : 'Legg til passkey'}
           </Button>
         ) : undefined
       }
     >
+      {universal !== undefined && (
+        <>
+          <div className="pk-universal">
+            <span className="pk-universal__icon" aria-hidden>
+              <AIcon name="shield" size={18} />
+            </span>
+            <div className="pk-universal__text">
+              <b>
+                Skjold-passkey (universell) <APill tone="gold">Alle Skjold-tjenestene</APill>
+              </b>
+              <p>
+                Én passkey for Media, Musikk, Drive, Bilder og resten av Skjold. «Logg inn med passkey» bruker den: ett trykk på Face ID eller Touch ID.
+                Den lages og administreres i Skjold Cloud.
+              </p>
+            </div>
+            {universal && (
+              <ButtonLink size="sm" to={universal} icon="external">
+                Administrer i Skjold Cloud
+              </ButtonLink>
+            )}
+          </div>
+          <Row
+            label={
+              <>
+                Bare for denne serveren <APill>Valgfritt</APill>
+              </>
+            }
+            help="Lokale passkeys virker bare her. Du trenger dem ikke når du har Skjold-passkeyen."
+          />
+        </>
+      )}
       {!supported && (
         <div className="arow">
           <Note tone="amber">Passkeys krever HTTPS (eller localhost) og en nettleser som støtter dem.</Note>
@@ -430,7 +465,11 @@ function PasskeysSection() {
       ) : !pk.data ? (
         <Loading />
       ) : pk.data.length === 0 && !adding ? (
-        <Row label="Ingen passkeys ennå" help="Legg til en for å logge inn med ett trykk på denne enheten." />
+        universal !== undefined ? (
+          <Row label="Ingen lokale passkeys" help="Valgfritt. Skjold-passkeyen over virker allerede på denne serveren." />
+        ) : (
+          <Row label="Ingen passkeys ennå" help="Legg til en for å logge inn med ett trykk på denne enheten." />
+        )
       ) : (
         pk.data.map((p) => (
           <Row

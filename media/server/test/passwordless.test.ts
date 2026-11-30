@@ -182,3 +182,11 @@ test('Skjold-ID is enabled only with client ID and secret; secret never returned
   updateSettings({ skjoldIdClientSecret: '••••••••' }); // masked echo leaves it unchanged
   assert.equal(getSettings().skjoldIdClientSecret, 'skh_hemmelig');
 });
+
+test('universal passkey: the hint only goes to Skjold Cloud', async () => {
+  const { kanPasskey } = await import('../src/passwordless/skjoldId.js');
+  assert.equal(kanPasskey(true, null), true);
+  assert.equal(kanPasskey(false, null), false);
+  assert.equal(kanPasskey(false, { scopes_supported: ['openid', 'profile', 'email'] }), false);
+  assert.equal(kanPasskey(false, { scopes_supported: ['openid', 'skjold.godkjenn'] }), true);
+});

@@ -2768,3 +2768,48 @@ a.st-rank__row:focus-visible {
     text-align: left;
   }
 }
+
+/* Innlogging og sikkerhet → Passkeys: den universelle Skjold-passkeyen (koblet til Skjold Cloud) */
+.pk-universal {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px 16px;
+  align-items: center;
+  margin: 12px 16px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(var(--accent-light-rgb), 0.28);
+  background: linear-gradient(135deg, rgba(var(--accent-base-rgb), 0.16), rgba(var(--accent-base-rgb), 0.04) 60%);
+}
+.pk-universal__icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: var(--accent-light);
+  background: rgba(var(--accent-base-rgb), 0.18);
+}
+.pk-universal__text b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--a-text);
+}
+.pk-universal__text p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--a-muted);
+}
+@media (max-width: 640px) {
+  .pk-universal {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .pk-universal > .abtn {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}

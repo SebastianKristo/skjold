@@ -197,6 +197,13 @@
     <string name="use_remote_address">Bruk ekstern adresse (%1$s)</string>
     <string name="admin_web_hint">Biblioteker, brukere, metadata-nøkler og ekstern tilgang administreres i webgrensesnittet.</string>
     <string name="open_web_admin">Åpne webgrensesnittet</string>
+    <string name="settings_passkeys">Passkeys</string>
+    <string name="universal_passkey_title">Skjold-passkey (universell)</string>
+    <string name="universal_passkey_text">Én passkey for alle Skjold-tjenestene. «Logg inn med passkey» bruker den: ett trykk på fingeravtrykk eller ansikt.</string>
+    <string name="manage_in_skjold_cloud">Administrer i Skjold Cloud</string>
+    <string name="local_passkeys">Bare for denne serveren</string>
+    <string name="optional">Valgfritt</string>
+    <string name="local_passkeys_hint">Lokale passkeys virker bare på denne serveren og legges til i webgrensesnittet. Du trenger dem ikke når du har Skjold-passkeyen.</string>
 
     <!-- Player -->
     <string name="pause">Pause</string>

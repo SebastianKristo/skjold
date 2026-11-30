@@ -109,8 +109,8 @@ Kontrakten er den samme overalt:
 | **Drive** (web) | Ferdig: `passkey=1`, `system/info.skjold.passkey`, `config.passkey`, knappen på innloggingen | Drive-appen (`drive/app`) og skrivebordsappen: knappen og hintet, som Bilder-appen |
 | **Kontor** | Logger inn via Drive (`skjoldkontor://auth` m.fl.) | Samme som Drive-appen (`kontor/app`, `kontor/desktop`): les `config.passkey` fra Drive og legg til hintet |
 | **Bilder** (app og web) | Ferdig: `passkey=1`, `config.passkey`, knappen i appen (iOS, Android, web) | – |
-| **Media** | Har «Skjold ID» (`media/server/src/passwordless/skjoldId.ts`) og egne passkeys (`passkeys.ts`) | Ta imot `passkey=1` når authorize-adressen lages og legg til hintet; vis «Logg inn med passkey» i web, Apple og Android når serveren er koblet; behold de lokale passkeyene for frittstående servere |
-| **Musikk** | OIDC i `musikk/server/src/skjoldCloud.ts` (authorize-adressen bygges rundt linje 623) | Hintet der; knappen i `musikk/app` |
+| **Media** | Ferdig: `/api/auth/skjold/start?passkey=1`, `system/info.auth.skjoldId.passkey`, knappen i web, Apple og Android, kortet «Skjold-passkey (universell)» under Innlogging og sikkerhet. Lokale passkeys er reserve | – |
+| **Musikk** | Ferdig: `passkey=1` i `musikk/server/src/skjoldCloud.ts`, knappen i `musikk/app` (innlogging) og kortet i Innstillinger | – |
 | **Skriv** | `skriv/apps/server/src/skjold-auth.js` | Hintet i authorize-adressen; knappen i web, Tauri og Capacitor |
 | **Notat** | `notat/server/collab.js` | Hintet; knappen i `src/` og Electron |
 | **Stack** | `stack/skjold-login.js` | Hintet; knappen i `public/` |

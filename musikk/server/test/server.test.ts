@@ -7,6 +7,17 @@ import { lyricsKey, parseLrc } from '../src/lyrics.js';
 import { parseArtistStats } from '../src/ytmusic.js';
 import { fakeJellyfin, fakeNavidrome, fakePlex, fakeYubal, type Fake } from './fakes.js';
 
+
+/** Syntetisk podkastlyd: ulik «tale» (støy) per episode, samme reklame (25 s) på ulike steder. */
+const noise = (seed: number, n: number) => { const out = new Float32Array(n); let x = seed; for (let i = 0; i < n; i++) { x = (Math.imul(x, 1103515245) + 12345) >>> 0; out[i] = (x / 2 ** 32 - 0.5) * 0.6; } return out; };
+function fakeEpisodeAudio(url: string): Float32Array {
+  const sr = 5512, ad = noise(999, 25 * sr);
+  const at = url.endsWith('/1.mp3') ? 300 : url.endsWith('/2.mp3') ? 100 : -1;
+  const pcm = noise(url.length + (url.endsWith('1.mp3') ? 1 : 2), 600 * sr);
+  if (at >= 0) pcm.set(ad, at * sr);
+  return pcm;
+}
+
 let app: FastifyInstance;
 let nd: Fake, jf: Fake, plex: Fake;
 let yubal: Fake & { jobs: Record<string, unknown>[] };
@@ -85,6 +96,7 @@ beforeAll(async () => {
   const built = await buildApp({
     config: { port: 0, host: '127.0.0.1', dataDir: ':memory:', password: 'klang', ytmusicSearch: true, yubalUrl: yubal.url },
     db: new Db(':memory:'),
+    adDecode: async (url: string) => fakeEpisodeAudio(url),
     podmeFetch,
     outputsFetch,
     podcastFetch: (async (input: string | URL | Request) => {
@@ -813,3 +825,38 @@ describe('deling', () => {
     expect((await app.inject({ url: '/s/tull.feil' })).statusCode).toBe(404);
   });
 });
+
+describe('hopp over reklame i podkaster', () => {
+  const auth = () => ({ authorization: `Bearer ${token}` });
+  it('finner reklamen som går igjen i to episoder', async () => {
+    const q = 'guid=ep-1&feedUrl=' + encodeURIComponent('https://pod.example/feed.xml');
+    const first = await app.inject({ method: 'GET', url: `/api/podcasts/segments?${q}`, headers: auth() });
+    expect(first.statusCode).toBe(200);
+    expect(['i kø', 'analyserer']).toContain(first.json().status);
+    let body: { status: string; segments: { id: number; startSec: number; endSec: number; kind: string }[] } = first.json();
+    for (let i = 0; i < 100 && body.status !== 'ferdig'; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      body = (await app.inject({ method: 'GET', url: `/api/podcasts/segments?${q}`, headers: auth() })).json();
+    }
+    expect(body.status).toBe('ferdig');
+    expect(body.segments).toHaveLength(1);
+    expect(body.segments[0]!.kind).toBe('reklame');
+    expect(body.segments[0]!.startSec).toBeGreaterThan(298);
+    expect(body.segments[0]!.startSec).toBeLessThan(301);
+    expect(body.segments[0]!.endSec).toBeGreaterThan(324);
+    expect(body.segments[0]!.endSec).toBeLessThan(327);
+  }, 30_000);
+
+  it('lar brukeren markere selv og fjerne («ikke reklame»)', async () => {
+    const add = await app.inject({ method: 'POST', url: '/api/podcasts/segments', headers: auth(), payload: { guid: 'ep-2', feedUrl: 'https://pod.example/feed.xml', startSec: 500, endSec: 560 } });
+    expect(add.statusCode).toBe(200);
+    const id = add.json().id as number;
+    expect(add.json().segments.some((x: { id: number }) => x.id === id)).toBe(true);
+    const bad = await app.inject({ method: 'POST', url: '/api/podcasts/segments', headers: auth(), payload: { guid: 'ep-2', feedUrl: 'x', startSec: 10, endSec: 11 } });
+    expect(bad.statusCode).toBe(400);
+    expect((await app.inject({ method: 'DELETE', url: `/api/podcasts/segments/${id}`, headers: auth() })).statusCode).toBe(200);
+    const after = (await app.inject({ method: 'GET', url: '/api/podcasts/segments?guid=ep-2', headers: auth() })).json();
+    expect(after.segments.some((x: { id: number }) => x.id === id)).toBe(false);
+  });
+});
+

@@ -62,12 +62,15 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
   const location = useLocation();
   const passkeys = canUsePasskeys() && system?.auth?.passkeys !== false;
   const skjold = system?.auth?.skjoldId?.enabled ? system.auth.skjoldId : null;
+  // Koblet til Skjold Cloud: «Logg inn med passkey» bruker den universelle Skjold-passkeyen (Face ID / Touch ID hos Cloud).
+  // De lokale passkeyene (bare denne serveren) virker fortsatt, som reserve.
+  const universal = !!skjold?.passkey;
   const deviceLogin = !appRedirect && system?.auth?.deviceLogin !== false;
-  const home: View = passkeys ? 'main' : 'password';
+  const home: View = passkeys || universal ? 'main' : 'password';
   const [view, setView] = useState<View>(home);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState<null | 'password' | 'passkey' | 'skjold'>(null);
+  const [busy, setBusy] = useState<null | 'password' | 'passkey' | 'local-passkey' | 'skjold'>(null);
   const [error, setError] = useState<string | null>(initialError ?? (location.state as { authError?: string } | null)?.authError ?? null);
   const [redirecting, setRedirecting] = useState<string | null>(null);
   useDocumentTitle(appRedirect ? 'Logg inn i appen' : 'Logg inn');
@@ -104,8 +107,9 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
     }
   };
 
-  const signInWithPasskey = async () => {
-    setBusy('passkey');
+  /** Lokal passkey (registrert på denne serveren). */
+  const signInWithLocalPasskey = async (state: 'passkey' | 'local-passkey' = 'passkey') => {
+    setBusy(state);
     setError(null);
     try {
       const { challengeId, options } = await pwless.passkeyLoginOptions(view === 'password' && username.trim() ? username.trim() : undefined);
@@ -118,19 +122,22 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
     }
   };
 
-  const signInWithSkjold = async () => {
-    setBusy('skjold');
+  /** «Logg inn med Skjold»; med `passkey` ber serveren Skjold Cloud om passkeyen med en gang (login_hint=passkey). */
+  const signInWithSkjold = async (passkey = false) => {
+    setBusy(passkey ? 'passkey' : 'skjold');
     setError(null);
     try {
       const here = `${location.pathname}${location.search}`;
       const next = here.startsWith('/auth/') ? '/' : here;
-      const { url } = await pwless.skjoldStart(appRedirect ?? `/auth/callback?next=${encodeURIComponent(next)}`);
+      const { url } = await pwless.skjoldStart(appRedirect ?? `/auth/callback?next=${encodeURIComponent(next)}`, passkey);
       window.location.href = url;
     } catch (err) {
       setError(errorMessage(err));
       setBusy(null);
     }
   };
+
+  const signInWithPasskey = () => (universal ? signInWithSkjold(true) : signInWithLocalPasskey());
 
   const top = (
     <>
@@ -173,13 +180,18 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
 
   const alternatives = (
     <div className="onb-stack">
-      {passkeys && view === 'password' && (
+      {(passkeys || universal) && view === 'password' && (
         <SecondaryButton icon={<OnbIcon name="key" />} loading={busy === 'passkey'} onClick={signInWithPasskey}>
           Logg inn med passkey
         </SecondaryButton>
       )}
+      {universal && passkeys && view === 'password' && (
+        <SecondaryButton icon={<OnbIcon name="key" />} loading={busy === 'local-passkey'} onClick={() => signInWithLocalPasskey('local-passkey')}>
+          Passkey bare for denne serveren
+        </SecondaryButton>
+      )}
       {skjold && (
-        <SecondaryButton icon={<BrandMark height={13} />} loading={busy === 'skjold'} onClick={signInWithSkjold}>
+        <SecondaryButton icon={<BrandMark height={13} />} loading={busy === 'skjold'} onClick={() => signInWithSkjold()}>
           {skjold.label || 'Logg inn med Skjold'}
         </SecondaryButton>
       )}
@@ -241,7 +253,7 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
               Logg inn
             </PrimaryButton>
           </form>
-          {(passkeys || skjold || deviceLogin) && (
+          {(passkeys || universal || skjold || deviceLogin) && (
             <>
               <OrDivider />
               {alternatives}

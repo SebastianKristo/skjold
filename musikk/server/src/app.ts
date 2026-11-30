@@ -9,6 +9,7 @@ import { Predictor, mainArtist } from './predict.js';
 import { LyricsScanner, LyricsService, type LyricsQuery } from './lyrics.js';
 import type { Artist, Lyrics } from './types.js';
 import { getFeed, searchPodcasts, topPodcasts, type PodcastFeed } from './podcasts.js';
+import { AdFinder } from './adskip.js';
 import { PlaylistSync } from './playlistSync.js';
 import { Lyrion, discoverSkjold, listOutputs, type SkjoldInfo } from './outputs.js';
 import { oppdatererKlient, OppdatererFeil, tilAppStatus } from './oppdaterer.js';
@@ -60,6 +61,8 @@ declare module 'fastify' {
 export interface AppDeps {
   config: AppConfig;
   db?: Db;
+  /** Dekoding av podkastlyd for reklamesøket (byttes ut i tester). */
+  adDecode?: (url: string) => Promise<Float32Array>;
   /** Byttes ut i tester så vi ikke snakker med ekte YouTube. */
   ytSearch?: typeof searchYouTubeMusic;
   /** Gjenkjenning av sang fra opptak (byttes ut i tester). */
@@ -392,11 +395,13 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const s256 = (v: string) => createHash('sha256').update(v).digest('base64url');
   const NO_ACCESS = 'Skjold-kontoen din har ikke tilgang til denne serveren. Be eieren invitere deg i Skjold Cloud.';
 
-  app.get('/api/auth/public/skjold', async () => ({ enabled: cloud.oidcEnabled() }));
+  // passkey: «Logg inn med passkey» bruker den universelle Skjold-passkeyen (login_hint=passkey hos Skjold Cloud).
+  app.get('/api/auth/public/skjold', async () =>
+    cloud.oidcEnabled() ? { enabled: true, passkey: cloud.passkeyEnabled(), passkeyAccountUrl: cloud.passkeyAccountUrl() } : { enabled: false });
 
   app.get('/api/auth/skjold/start', async (req, reply) => {
     sweepSkjold();
-    const q = req.query as { return?: string; app?: string; app_challenge?: string; link?: string };
+    const q = req.query as { return?: string; app?: string; app_challenge?: string; link?: string; passkey?: string };
     const appUrl = appReturn(q.app);
     const appChallenge = appUrl && typeof q.app_challenge === 'string' && /^[A-Za-z0-9_-]{43}$/.test(q.app_challenge) ? q.app_challenge : undefined;
     const returnTo = appUrl ?? safeReturn(q.return);
@@ -413,7 +418,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (skjoldFlows.size > 500) throw new HttpError(429, 'For mange innloggingsforsøk. Prøv igjen om litt.');
     try {
       const redirectUri = `${base}/api/auth/skjold/callback`;
-      const a = await cloud.authorizeUrl(redirectUri);
+      // passkey=1: «Logg inn med passkey» (universell Skjold-passkey). Ikke ved «Koble til Skjold-konto».
+      const a = await cloud.authorizeUrl(redirectUri, q.passkey === '1' && linkUid === undefined);
       skjoldFlows.set(a.state, { nonce: a.nonce, verifier: a.verifier, redirectUri, returnTo, at: Date.now(), appChallenge, linkUid });
       return reply.redirect(a.url);
     } catch (e) {
@@ -2365,6 +2371,49 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       const done = b.completed ?? Boolean(b.durationSec && b.positionSec >= b.durationSec - 60);
       pm.saveProgress(eid, b.positionSec, b.completed !== undefined || done ? done : undefined).catch((err: Error) => req.log.warn({ err }, 'kunne ikke lagre Podme-fremdrift'));
     }
+    return { ok: true };
+  });
+
+  // ---------- hopp over reklame i podkaster ----------
+  // Lydbiter som går igjen i flere episoder (innlagt reklame, jingler) finnes automatisk; resten markerer brukerne.
+  const adFinder = new AdFinder(db, config.dataDir, {
+    episodes: async (feedUrl) => {
+      if (isPodme(feedUrl)) return podmeClient ? (await podmeClient.episodes(podmeShowId(feedUrl), 1)).map(({ progress: _p, ...e }) => e) : [];
+      return (await getFeed(feedUrl, pFetch)).episodes;
+    },
+    resolveAudio: async (u) => {
+      const nrk = /^\/api\/podcasts\/nrk\/audio\/(podcast|series)\/([^/?]+)/.exec(u);
+      if (nrk) return nrkAudio(nrk[1] as 'podcast' | 'series', decodeURIComponent(nrk[2]!), pFetch);
+      const pm = /^\/api\/podme\/stream\/(\d+)/.exec(u);
+      if (pm) {
+        if (!podmeClient) throw new Error('Podme er ikke satt opp');
+        return podmeClient.audioUrl(Number(pm[1]));
+      }
+      if (!/^https?:\/\//i.test(u)) throw new Error('ukjent lydadresse');
+      return u;
+    },
+    decode: deps.adDecode,
+    log: (m) => app.log.info(m),
+  });
+
+  app.get('/api/podcasts/segments', async (req) => {
+    const { guid, feedUrl } = req.query as Record<string, string>;
+    if (!guid) throw new HttpError(400, 'guid mangler');
+    const status = feedUrl ? adFinder.request(feedUrl, guid) : adFinder.status(guid);
+    return { segments: db.adSegments(guid), status };
+  });
+
+  app.post('/api/podcasts/segments', async (req) => {
+    const b = (req.body ?? {}) as { guid?: string; feedUrl?: string; startSec?: number; endSec?: number };
+    const start = Number(b.startSec), end = Number(b.endSec);
+    if (!b.guid || !b.feedUrl) throw new HttpError(400, 'guid og feedUrl mangler');
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end - start < 2 || end - start > 20 * 60) throw new HttpError(400, 'Ugyldig start eller slutt (2 s–20 min)');
+    const id = db.addAdSegment({ guid: b.guid, feedUrl: b.feedUrl, startSec: start, endSec: end, kind: 'reklame', userId: me(req).id });
+    return { id, segments: db.adSegments(b.guid) };
+  });
+
+  app.delete('/api/podcasts/segments/:id', async (req) => {
+    if (!db.hideAdSegment(Number((req.params as { id: string }).id))) throw new HttpError(404, 'Fant ikke biten');
     return { ok: true };
   });
 

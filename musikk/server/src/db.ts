@@ -1,6 +1,7 @@
 import type { StoredLyrics } from './lyrics.js';
 
 export interface PodcastSub { feedUrl: string; title: string; author: string | null; image: string | null; addedAt: string }
+export interface AdSegment { id: number; startSec: number; endSec: number; kind: 'reklame' | 'intro' | 'outro'; origin: 'auto' | 'user' }
 export interface EpisodeProgress { positionSec: number; durationSec?: number; completed: boolean; updatedAt: string }
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
@@ -134,6 +135,25 @@ export class Db {
         completed INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL,
         PRIMARY KEY (user_id, guid)
+      );
+      CREATE TABLE IF NOT EXISTS ad_segments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        guid TEXT NOT NULL,
+        feed_url TEXT NOT NULL,
+        start_sec REAL NOT NULL,
+        end_sec REAL NOT NULL,
+        kind TEXT NOT NULL,
+        origin TEXT NOT NULL,
+        user_id INTEGER,
+        hidden INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS ad_segments_guid ON ad_segments(guid);
+      CREATE TABLE IF NOT EXISTS ad_analysis (
+        guid TEXT PRIMARY KEY,
+        feed_url TEXT NOT NULL,
+        compared INTEGER NOT NULL DEFAULT 0,
+        analyzed_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS playlist_sync (
         key TEXT PRIMARY KEY,
@@ -352,6 +372,46 @@ export class Db {
       guid: string; position_sec: number; duration_sec: number | null; completed: number; updated_at: string;
     }[];
     return Object.fromEntries(rows.map((r) => [r.guid, { positionSec: r.position_sec, durationSec: r.duration_sec ?? undefined, completed: Boolean(r.completed), updatedAt: r.updated_at }]));
+  }
+
+  // ---------- reklame og jingler i podkaster ----------
+  /** Bitene appen skal tilby å hoppe over (skjulte = merket «ikke reklame»). */
+  adSegments(guid: string): AdSegment[] {
+    return (this.sql.prepare('SELECT id, start_sec, end_sec, kind, origin FROM ad_segments WHERE guid = ? AND hidden = 0 ORDER BY start_sec').all(guid) as {
+      id: number; start_sec: number; end_sec: number; kind: string; origin: string;
+    }[]).map((r) => ({ id: r.id, startSec: r.start_sec, endSec: r.end_sec, kind: r.kind as AdSegment['kind'], origin: r.origin as AdSegment['origin'] }));
+  }
+
+  addAdSegment(p: { guid: string; feedUrl: string; startSec: number; endSec: number; kind: AdSegment['kind']; userId: number }): number {
+    const r = this.sql.prepare('INSERT INTO ad_segments(guid, feed_url, start_sec, end_sec, kind, origin, user_id, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(p.guid, p.feedUrl, p.startSec, p.endSec, p.kind, 'user', p.userId, new Date().toISOString());
+    return Number(r.lastInsertRowid);
+  }
+
+  /** «Ikke reklame»: egne markeringer slettes, automatiske skjules (så de ikke kommer tilbake ved neste analyse). */
+  hideAdSegment(id: number): boolean {
+    const row = this.sql.prepare('SELECT origin FROM ad_segments WHERE id = ?').get(id) as { origin: string } | undefined;
+    if (!row) return false;
+    if (row.origin === 'user') this.sql.prepare('DELETE FROM ad_segments WHERE id = ?').run(id);
+    else this.sql.prepare('UPDATE ad_segments SET hidden = 1 WHERE id = ?').run(id);
+    return true;
+  }
+
+  /** Erstatt de automatiske bitene for en episode. Biter som overlapper en skjult («ikke reklame») tas ikke med. */
+  setAutoAdSegments(guid: string, feedUrl: string, list: { startSec: number; endSec: number; kind: AdSegment['kind'] }[], compared: number): void {
+    const hidden = this.sql.prepare("SELECT start_sec, end_sec FROM ad_segments WHERE guid = ? AND origin = 'auto' AND hidden = 1").all(guid) as { start_sec: number; end_sec: number }[];
+    const overlaps = (a: { startSec: number; endSec: number }) => hidden.some((h) => Math.min(a.endSec, h.end_sec) - Math.max(a.startSec, h.start_sec) > 2);
+    const now = new Date().toISOString();
+    this.sql.prepare("DELETE FROM ad_segments WHERE guid = ? AND origin = 'auto' AND hidden = 0").run(guid);
+    const ins = this.sql.prepare("INSERT INTO ad_segments(guid, feed_url, start_sec, end_sec, kind, origin, created_at) VALUES(?, ?, ?, ?, ?, 'auto', ?)");
+    for (const a of list) if (!overlaps(a)) ins.run(guid, feedUrl, a.startSec, a.endSec, a.kind, now);
+    this.sql.prepare('INSERT INTO ad_analysis(guid, feed_url, compared, analyzed_at) VALUES(?, ?, ?, ?) ON CONFLICT(guid) DO UPDATE SET compared = excluded.compared, analyzed_at = excluded.analyzed_at')
+      .run(guid, feedUrl, compared, now);
+  }
+
+  adAnalysis(guid: string): { compared: number; analyzedAt: string } | null {
+    const r = this.sql.prepare('SELECT compared, analyzed_at FROM ad_analysis WHERE guid = ?').get(guid) as { compared: number; analyzed_at: string } | undefined;
+    return r ? { compared: r.compared, analyzedAt: r.analyzed_at } : null;
   }
 
   savePodcastProgress(userId: number, p: { guid: string; feedUrl: string; positionSec: number; durationSec?: number; completed?: boolean }): void {

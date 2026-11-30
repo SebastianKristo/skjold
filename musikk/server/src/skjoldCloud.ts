@@ -613,8 +613,24 @@ export class SkjoldCloud {
     return { oidc, doc };
   }
 
-  /** Lag adressen brukeren sendes til. PKCE og nonce lages her og må tas vare på til tilbakekallet. */
-  async authorizeUrl(redirectUri: string) {
+  /**
+   * Universell Skjold-passkey (docs/UNIVERSELL_PASSKEY.md i skjold-repoet): OIDC-klienten kommer alltid fra koblingen
+   * til Skjold Cloud, så «Logg inn med passkey» kan be Cloud om passkeyen med en gang (login_hint=passkey).
+   */
+  passkeyEnabled(): boolean {
+    return this.oidcEnabled();
+  }
+
+  /** Der brukeren lager og administrerer den universelle passkeyen (Skjold Cloud → Konto → Sikkerhet). */
+  passkeyAccountUrl(): string {
+    return `${(this.pairing()?.cloudUrl || this.cloudUrl).replace(/\/+$/, '')}/konto/?side=sikkerhet`;
+  }
+
+  /**
+   * Lag adressen brukeren sendes til. PKCE og nonce lages her og må tas vare på til tilbakekallet.
+   * Med `passkey` får adressen login_hint=passkey: Skjold Cloud starter Face ID / Touch ID med en gang.
+   */
+  async authorizeUrl(redirectUri: string, passkey = false) {
     const { oidc, doc } = await this.oidcConfig();
     const state = randomBytes(18).toString('base64url');
     const nonce = randomBytes(18).toString('base64url');
@@ -624,6 +640,7 @@ export class SkjoldCloud {
     u.search = new URLSearchParams({
       response_type: 'code', client_id: oidc.client_id, redirect_uri: redirectUri, scope: 'openid profile email',
       state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
+      ...(passkey && this.passkeyEnabled() ? { login_hint: 'passkey' } : {}),
     }).toString();
     return { url: u.toString(), state, nonce, verifier };
   }
