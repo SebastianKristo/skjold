@@ -194,7 +194,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
   f.get('/api/auth/skjold/login', async (req, reply) => {
     const q = req.query as { return_to?: string };
     try {
-      const url = await startLogin(ctx, `${baseUrl(req, ctx.config.publicUrl)}/api/auth/skjold/callback`, safeReturn(q.return_to));
+      const url = await startLogin(ctx, await app.cloud.webRedirect(baseUrl(req, ctx.config.publicUrl)), safeReturn(q.return_to));
       return reply.redirect(url, 302);
     } catch (e) {
       if (e instanceof OidcError) throw new HttpError(400, e.message);
@@ -206,7 +206,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     const b = (req.body ?? {}) as { return_to?: string };
     try {
-      return { url: await startLogin(ctx, `${baseUrl(req, ctx.config.publicUrl)}/api/auth/skjold/callback`, safeReturn(b.return_to, '/innstillinger'), u.id) };
+      return { url: await startLogin(ctx, await app.cloud.webRedirect(baseUrl(req, ctx.config.publicUrl)), safeReturn(b.return_to, '/innstillinger'), u.id) };
     } catch (e) {
       if (e instanceof OidcError) throw new HttpError(400, e.message);
       throw e;

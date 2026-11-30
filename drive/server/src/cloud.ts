@@ -28,6 +28,7 @@ const K = {
   key: 'cloud_key',
   badKey: 'cloud_bad_key',
   offKey: 'cloud_off_key',
+  webBases: 'cloud_web_bases',
 } as const;
 
 export interface CloudRemote {
@@ -174,8 +175,28 @@ export class Cloud {
   private redirectUris(): string[] {
     const base = this.baseUrl();
     const out = base ? [`${trimSlash(base)}/api/auth/skjold/callback`] : [];
+    // Adressene brukerne faktisk åpner Drive på (f.eks. http://192.168.1.20:8484), så «Logg inn med Skjold» virker der også.
+    for (const b of this.ctx.db.getSetting<string[]>(K.webBases) ?? []) out.push(`${trimSlash(b)}/api/auth/skjold/callback`);
     out.push(...this.ctx.config.oidc.appRedirectUris);
     return [...new Set(out)];
+  }
+
+  /**
+   * Tilbakeadressen for «Logg inn med Skjold» fra nettleseren. Er adressen brukeren åpnet Drive på, ikke kjent i Skjold
+   * Cloud ennå, legges den til (høyst 10) og Skjold Cloud oppdateres før innloggingen starter. Går ikke det, brukes
+   * Skjold-adressen, så innloggingen virker uansett.
+   */
+  async webRedirect(base: string): Promise<string> {
+    const cb = `${trimSlash(base)}/api/auth/skjold/callback`;
+    if (!this.setting || this.redirectUris().includes(cb)) return cb;
+    let ok = false;
+    if (/^https?:\/\/[^/?#\s]+$/i.test(trimSlash(base))) {
+      const liste = [...new Set([...(this.ctx.db.getSetting<string[]>(K.webBases) ?? []), trimSlash(base)])].slice(-10);
+      this.ctx.db.setSetting(K.webBases, liste);
+      ok = await this.updateServer();
+    }
+    const pub = this.publicUrl();
+    return ok || !pub ? cb : `${trimSlash(pub)}/api/auth/skjold/callback`;
   }
 
   private serverInfo(name = 'Skjold Drive') {
