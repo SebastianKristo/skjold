@@ -58,8 +58,11 @@ export function Menu({
     if (align === 'right') style.right = Math.max(8, window.innerWidth - r.right);
     else style.left = Math.max(8, r.left);
     // Open upwards when there's not enough space below.
-    if (vh - r.bottom < 260 && r.top > vh - r.bottom) style.bottom = vh - r.top + 6;
+    const up = vh - r.bottom < 260 && r.top > vh - r.bottom;
+    if (up) style.bottom = vh - r.top + 6;
     else style.top = r.bottom + 6;
+    // Grow out of the button (motion.css: m-pop-in).
+    style.transformOrigin = `${up ? 'bottom' : 'top'} ${align === 'right' ? 'right' : 'left'}`;
     setPos(style);
   }, [open, portal, align]);
 
