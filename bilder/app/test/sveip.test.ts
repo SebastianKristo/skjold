@@ -1,0 +1,86 @@
+// Tester for sveipet i visningen og årsfeltet (ren logikk). Kjøres med npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { skalApneInfo, skalLukke, sveipFremdrift, sveipRetning, sveipSkala } from '../src/sveip.ts';
+import { aarsEtiketter, lagTikker } from '../src/aarsfelt.ts';
+
+test('sveip: retning bare når det er tydelig loddrett', () => {
+  assert.equal(sveipRetning(0, 5), null, 'for kort');
+  assert.equal(sveipRetning(2, 20), 'ned');
+  assert.equal(sveipRetning(-3, -20), 'opp');
+  assert.equal(sveipRetning(20, 20), null, 'på skrå: bladingen får det');
+  assert.equal(sveipRetning(40, 10), null, 'vannrett');
+});
+
+test('sveip: lukk etter terskel eller fart, ellers sprett tilbake', () => {
+  const h = 800;
+  assert.equal(skalLukke(50, 0, h), false, 'kort drag uten fart');
+  assert.equal(skalLukke(130, 0, h), true, 'forbi terskelen (15 % av høyden)');
+  assert.equal(skalLukke(110, 0, h), false, 'under 120 på en høy skjerm');
+  assert.equal(skalLukke(105, 0, 500), true, 'minst 100 på en lav skjerm');
+  assert.equal(skalLukke(30, 1.2, h), true, 'kastet ned med fart');
+  assert.equal(skalLukke(10, 1.2, h), false, 'fart, men nesten ikke flyttet');
+  assert.equal(skalLukke(300, -0.8, h), false, 'dratt tilbake opp før slipp');
+  assert.equal(skalLukke(-50, 0, h), false);
+});
+
+test('sveip: fremdrift og skala', () => {
+  assert.equal(sveipFremdrift(0, 800), 0);
+  assert.equal(sveipFremdrift(200, 800), 0.5);
+  assert.equal(sveipFremdrift(2000, 800), 1);
+  assert.equal(sveipFremdrift(-100, 800), 0);
+  assert.equal(sveipSkala(0, 800), 1);
+  assert.equal(sveipSkala(400, 800), 0.75);
+  assert.equal(sveipSkala(9999, 800), 0.75);
+});
+
+test('sveip: opp åpner info', () => {
+  assert.equal(skalApneInfo(-80, 0), true);
+  assert.equal(skalApneInfo(-30, -1), true);
+  assert.equal(skalApneInfo(-30, 0), false);
+  assert.equal(skalApneInfo(40, -1), false);
+});
+
+const yrs = (l: [string, number][]) => l.map(([year, pos]) => ({ year, pos }));
+const names = (l: { year: string }[]) => l.map((x) => x.year);
+
+test('årsfelt: ingen kollisjoner, første og siste år alltid med', () => {
+  // Fra skjermbildet: mange år tett i bunnen av feltet.
+  const alle = yrs([['2026', 22], ['2025', 120], ['2024', 260], ['2020', 380], ['2016', 500], ['2013', 512], ['2010', 524], ['2008', 536]]);
+  const ut = aarsEtiketter(alle, 30);
+  assert.deepEqual(names(ut), ['2026', '2025', '2024', '2020', '2016', '2008']);
+  for (let i = 1; i < ut.length; i++) assert.ok(ut[i].pos - ut[i - 1].pos >= 30, 'minst 30 mellom');
+});
+
+test('årsfelt: siste år vinner over et år like før', () => {
+  const ut = aarsEtiketter(yrs([['2024', 0], ['2023', 100], ['2022', 110]]), 30);
+  assert.deepEqual(names(ut), ['2024', '2022']);
+});
+
+test('årsfelt: hvert år én gang, også når året kommer igjen senere', () => {
+  const ut = aarsEtiketter(yrs([['2020', 0], ['2019', 50], ['2020', 100], ['2018', 150]]), 30);
+  assert.deepEqual(names(ut), ['2020', '2019', '2018']);
+});
+
+test('årsfelt: første og siste kolliderer, bare det første vises', () => {
+  assert.deepEqual(names(aarsEtiketter(yrs([['2021', 10], ['2020', 20]]), 30)), ['2021']);
+  assert.deepEqual(names(aarsEtiketter(yrs([['2021', 10]]), 30)), ['2021']);
+  assert.deepEqual(aarsEtiketter([], 30), []);
+});
+
+test('årsfelt: år under boblen skjules', () => {
+  const ut = aarsEtiketter(yrs([['2024', 0], ['2023', 100], ['2022', 200]]), 30, { fra: 80, til: 120 });
+  assert.deepEqual(names(ut), ['2024', '2022']);
+});
+
+test('tikk: når året endres, høyst hvert 40. ms', () => {
+  const t = lagTikker(40);
+  assert.equal(t.tikk(0), true, 'grep håndtaket');
+  assert.equal(t.endret('2020', 5), false, 'første år er ikke en endring');
+  assert.equal(t.endret('2020', 100), false, 'samme år');
+  assert.equal(t.endret('2019', 110), true);
+  assert.equal(t.endret('2018', 130), false, 'for tett etter forrige tikk');
+  assert.equal(t.endret('2017', 151), true);
+  t.nullstill(null);
+  assert.equal(t.endret('2016', 500), false, 'nytt drag: første år er ikke en endring');
+});

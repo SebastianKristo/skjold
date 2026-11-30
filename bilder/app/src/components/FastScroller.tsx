@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Animated, PanResponder, Platform, StyleSheet, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { aarsEtiketter, lagTikker } from '../aarsfelt';
 import { colors, fonts } from '../theme';
 import { T } from './ui';
 
@@ -7,6 +9,7 @@ import { T } from './ui';
 // Mens du drar vises måneden du er på, og årene står langs feltet.
 // På web og nettbrett («rail») er det et fast årsfelt langs høyre kant: årene står alltid der, og du kan
 // klikke på et år eller dra i feltet for å hoppe.
+// Et lett «tikk» (haptikk) når du griper håndtaket og hver gang året endrer seg mens du drar (høyst hvert 40. ms).
 
 export interface ScrollMark {
   key: string;
@@ -15,7 +18,25 @@ export interface ScrollMark {
   year: string;
 }
 
+/** Lett tikk på telefonen (iOS og Android). */
+function tikk() {
+  if (Platform.OS === 'web') return;
+  Haptics.selectionAsync().catch(() => undefined);
+}
+
+/** Tikk når året endrer seg mens du drar. */
+function useAarsTikk(year: string | undefined, dragging: boolean) {
+  const tikker = useRef(lagTikker(40)).current;
+  useEffect(() => {
+    if (!dragging) { tikker.nullstill(null); return; }
+    if (year && tikker.endret(year, Date.now())) tikk();
+  }, [year, dragging, tikker]);
+  return tikker;
+}
+
 const THUMB = 44;
+/** Minste avstand mellom årene langs feltet på telefon (etiketten er 18 høy). */
+const YEAR_GAP = 30;
 const STRIP = 46;
 /** Bredden på årsfeltet på web og nettbrett. Rutenettet holder av plass til det. */
 export const RAIL_W = 56;
@@ -47,20 +68,11 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
   };
   const current = useMemo(() => markAt(y), [marks, y]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const years = useMemo(() => {
-    const out: { year: string; pos: number; y: number; key: string }[] = [];
-    let lastPos = -100;
-    let lastYear = '';
-    for (const m of marks) {
-      if (m.year === lastYear) continue;
-      lastYear = m.year;
-      const pos = posOf(m.y);
-      if (pos - lastPos < 18) continue;
-      out.push({ year: m.year, pos, y: m.y, key: m.key });
-      lastPos = pos;
-    }
-    return out;
-  }, [marks, maxScroll, trackH]); // eslint-disable-line react-hooks/exhaustive-deps
+  const years = useMemo(
+    () => aarsEtiketter(marks.map((m) => ({ year: m.year, pos: posOf(m.y), y: m.y, key: m.key })), 18),
+    [marks, maxScroll, trackH], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const tikker = useAarsTikk(current?.year, drag !== null);
 
   const yFor = (pageY: number) => (Math.min(1, Math.max(0, (pageY - stripTop.current) / trackH))) * maxScroll;
   const seekTo = (pageY: number) => { const t = yFor(pageY); setDrag(t); onSeek(t); };
@@ -79,6 +91,7 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: (e) => {
       const pageY = e.nativeEvent.pageY;
+      if (tikker.tikk(Date.now())) tikk();
       strip.current?.measureInWindow((_x: number, wy: number) => { stripTop.current = wy; tapAt(pageY); });
     },
     onPanResponderMove: (_e, g) => { if (Math.abs(g.dy) > 3) seekTo(g.moveY); },
@@ -152,20 +165,16 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
     return m;
   }, [marks, y]);
 
-  const years = useMemo(() => {
-    const out: { year: string; pos: number }[] = [];
-    let lastPos = -100;
-    let lastYear = '';
-    for (const m of marks) {
-      if (m.year === lastYear) continue;
-      lastYear = m.year;
-      const pos = (Math.min(maxScroll, m.y) / maxScroll) * (trackH - THUMB) + THUMB / 2;
-      if (pos - lastPos < 22) continue;
-      out.push({ year: m.year, pos });
-      lastPos = pos;
-    }
-    return out;
-  }, [marks, maxScroll, trackH]);
+  const tikker = useAarsTikk(current?.year, drag !== null);
+
+  // Årene langs feltet, jevnt fordelt uten å kollidere (det første og det siste året står alltid der).
+  const allYears = useMemo(
+    () => aarsEtiketter(marks.map((m) => ({ year: m.year, pos: (Math.min(maxScroll, m.y) / maxScroll) * (trackH - THUMB) + THUMB / 2 })), YEAR_GAP),
+    [marks, maxScroll, trackH],
+  );
+  // Mens du drar står måneden i en boble ved håndtaket: år som ville ligget under boblen, skjules.
+  const bubbleMid = thumbY + THUMB / 2;
+  const years = drag !== null ? allYears.filter((yr) => Math.abs(yr.pos - bubbleMid) > 28) : allYears;
 
   const seekTo = (pageY: number) => {
     const frac = Math.min(1, Math.max(0, (pageY - stripTop.current - THUMB / 2) / (trackH - THUMB)));
@@ -180,6 +189,8 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: (e) => {
       const pageY = e.nativeEvent.pageY;
+      // Tikk når du griper håndtaket.
+      if (tikker.tikk(Date.now())) tikk();
       strip.current?.measureInWindow((_x: number, wy: number) => { stripTop.current = wy; seekTo(pageY); });
     },
     onPanResponderMove: (_e, g) => seekTo(g.moveY),
@@ -190,11 +201,15 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
 
   return (
     <Animated.View pointerEvents="box-none" style={[s.wrap, { top, height: trackH, opacity: fade }]}>
-      {drag !== null || active ? years.map((yr) => (
-        <View key={yr.year} pointerEvents="none" style={[s.year, { top: yr.pos - 8 }]}>
-          <T size={10.5} mono color={colors.dim}>{yr.year}</T>
-        </View>
-      )) : null}
+      {drag !== null || active ? years.map((yr) => {
+        // Uten å dra: året du er i får en tydelig pille. Mens du drar har boblen med måneden den rollen.
+        const on = drag === null && current?.year === yr.year;
+        return (
+          <View key={yr.year} pointerEvents="none" style={[s.year, on && s.yearOn, { top: Math.max(0, Math.min(trackH - 18, yr.pos - 9)) }]}>
+            <T size={10.5} mono weight={on ? 'semibold' : undefined} color={on ? colors.text : 'rgba(242,242,238,0.72)'} style={on ? undefined : s.yearShadow}>{yr.year}</T>
+          </View>
+        );
+      }) : null}
       {drag !== null && current ? (
         <View pointerEvents="none" style={[s.bubble, { top: thumbY + THUMB / 2 - 17 }]}>
           <T size={13} weight="semibold" style={{ fontFamily: fonts.semibold }}>{current.label}</T>
@@ -224,6 +239,8 @@ const s = StyleSheet.create({
   },
   thumbOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   grip: { width: 12, height: 2, borderRadius: 1, backgroundColor: colors.text, opacity: 0.8 },
-  year: { position: 'absolute', right: 40, paddingHorizontal: 6, height: 16, borderRadius: 8, backgroundColor: 'rgba(11,11,12,0.8)', justifyContent: 'center' },
+  year: { position: 'absolute', right: 40, paddingHorizontal: 7, height: 18, borderRadius: 9, justifyContent: 'center' },
+  yearOn: { backgroundColor: colors.card3, borderWidth: 1, borderColor: colors.lineStrong },
+  yearShadow: { textShadowColor: 'rgba(0,0,0,0.85)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
   bubble: { position: 'absolute', right: 44, height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: colors.card3, borderWidth: 1, borderColor: colors.lineStrong, justifyContent: 'center' },
 });

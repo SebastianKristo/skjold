@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router } from 'expo-router';
-import { bucketShort, dayKey, dayLabel, monthHeading } from '../format';
+import { bucketLabel, dayKey, dayLabel, monthHeading } from '../format';
 import { useColumns } from '../grid';
 import { select, setViewerList, useSelection } from '../store';
 import { colors, WIDE } from '../theme';
@@ -114,7 +114,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     const marks: ScrollMark[] = [];
     let y = topHeight;
     for (const b of buckets) {
-      marks.push({ key: b.key, y, label: bucketShort(b.key), year: b.key.slice(0, 4) });
+      marks.push({ key: b.key, y, label: bucketLabel(b.key), year: b.key.slice(0, 4) });
       if (showMonths) { rows.push({ kind: 'month', key: `m${b.key}`, bucket: b.key, h: MONTH_H }); y += MONTH_H; }
       if (!b.assets) {
         // Anslag: rader med bilder pluss noen dagsoverskrifter.

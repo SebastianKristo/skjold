@@ -86,7 +86,8 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="login" />
-          <Stack.Screen name="bilde/[id]" options={{ presentation: Platform.OS === 'web' ? 'transparentModal' : 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
+          {/* Gjennomsiktig, så rutenettet synes under når du drar bildet ned for å lukke (visningen tegner sin egen svarte bakgrunn). */}
+          <Stack.Screen name="bilde/[id]" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
         </Stack>
         <GodkjennHost />
         <DialogHost />

@@ -1,19 +1,38 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { api } from '../api';
 import { duration } from '../format';
+import { lokalFeilet } from '../lokal';
 import { colors } from '../theme';
 import type { Asset } from '../types';
 import { Icon } from './Icon';
 import { LiveBadge } from './LiveIcon';
 import { T } from './ui';
 
+/**
+ * Kilden til et bilde fra serveren, med reserve: lastes det ikke fra adressen på hjemmenettet (du har gått
+ * hjemmefra, eller telefonen når ikke serveren der), prøves serveradressen, og den lokale adressen sjekkes på nytt.
+ * Uten dette ble bildet stående som den uskarpe plassholderen (thumbhash).
+ */
+export function useServerImage(uri: string) {
+  const [feilet, setFeilet] = useState<string | null>(null);
+  const reserve = feilet === uri ? api.viaServer(uri) : null;
+  const onError = () => {
+    if (feilet === uri || !api.viaServer(uri)) return;
+    setFeilet(uri);
+    lokalFeilet();
+  };
+  return { source: api.source(reserve ?? uri), onError };
+}
+
 /** Bilde fra serveren med thumbhash som plassholder mens det lastes. */
 export function AssetImage({ id, kind = 'thumb', thumbhash, style, fit = 'cover' }: { id: string; kind?: 'thumb' | 'preview'; thumbhash?: string | null; style?: StyleProp<ViewStyle>; fit?: 'cover' | 'contain' }) {
+  const img = useServerImage(api.fileUrl(id, kind));
   return (
     <Image
-      source={api.source(api.fileUrl(id, kind))}
+      source={img.source}
+      onError={img.onError}
       placeholder={thumbhash ? { thumbhash } : undefined}
       placeholderContentFit={fit}
       contentFit={fit}

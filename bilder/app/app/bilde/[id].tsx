@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -16,6 +16,7 @@ import { IconButton, T } from '../../src/components/ui';
 import { VideoPage } from '../../src/components/VideoPage';
 import { fitSize, ZoomImage } from '../../src/components/ZoomImage';
 import { getViewerList } from '../../src/store';
+import { skalApneInfo, skalLukke, type SveipHandlere } from '../../src/sveip';
 import { colors } from '../../src/theme';
 import type { Asset, AssetDetail } from '../../src/types';
 
@@ -24,6 +25,8 @@ import type { Asset, AssetDetail } from '../../src/types';
  * (til høyre på brede skjermer, under bildet på telefon) med ansiktsboksene tegnet på bildet.
  * Levende bilder: LIVE-knappen øverst til venstre slår automatisk avspilling av og på (huskes på enheten), og
  * trykk og hold på bildet spiller bevegelsen så lenge du holder.
+ * Dra bildet (eller videoen) ned for å lukke: det følger fingeren og krymper litt, og bakgrunnen tones ut. Slipper du
+ * langt nok ned eller med fart, lukkes visningen; ellers spretter bildet tilbake. Dra opp åpner infopanelet.
  */
 export default function Viewer() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -40,6 +43,10 @@ export default function Viewer() {
   const [detail, setDetail] = useState<AssetDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const pager = useRef<FlatList<Asset>>(null);
+  // Sveip ned for å lukke: hvor langt bildet er dratt, og om et sveip pågår (da står bladingen stille).
+  const dragX = useRef(new Animated.Value(0)).current;
+  const dragY = useRef(new Animated.Value(0)).current;
+  const [dismissing, setDismissing] = useState(false);
 
   // Åpnet direkte (lenke eller ny fane): bare dette bildet.
   useEffect(() => {
@@ -78,6 +85,62 @@ export default function Viewer() {
   }, [current?.id, api.version]);
 
   const close = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/')), []);
+
+  // Sveip opp/ned fra bildet eller videoen. Handlerne er stabile (refs), så sidene ikke tegnes på nytt for hvert sveip.
+  const sveipState = useRef({ mode: null as 'ned' | 'opp' | null, closing: false });
+  const sveipCtx = useRef({ phoneInfo: false, info: false, height: 0, index: 0 });
+  const native = Platform.OS !== 'web';
+  const springBack = useCallback(() => {
+    Animated.parallel([
+      Animated.spring(dragX, { toValue: 0, useNativeDriver: native, friction: 8, tension: 70 }),
+      Animated.spring(dragY, { toValue: 0, useNativeDriver: native, friction: 8, tension: 70 }),
+    ]).start();
+  }, [dragX, dragY, native]);
+  const sveip = useMemo<SveipHandlere>(() => ({
+    start: (r) => {
+      if (sveipState.current.closing) return;
+      sveipState.current.mode = r;
+      // Med infopanelet åpent på telefon flytter vi ikke bildet: ned lukker panelet.
+      if (r === 'ned' && !sveipCtx.current.phoneInfo) setDismissing(true);
+    },
+    move: (dx, dy) => {
+      const { mode, closing } = sveipState.current;
+      if (closing || mode !== 'ned' || sveipCtx.current.phoneInfo) return;
+      dragX.setValue(dx);
+      dragY.setValue(dy);
+    },
+    end: (_dx, dy, vy) => {
+      const { mode } = sveipState.current;
+      sveipState.current.mode = null;
+      const ctx = sveipCtx.current;
+      if (mode === 'opp') {
+        if (!ctx.info && skalApneInfo(dy, vy)) setInfo(true);
+        return;
+      }
+      if (mode !== 'ned') return;
+      if (ctx.phoneInfo) {
+        if (dy > 40) setInfo(false);
+        return;
+      }
+      if (skalLukke(dy, vy, ctx.height)) {
+        sveipState.current.closing = true;
+        // Fortsett nedover i fartens retning, og ton bakgrunnen helt ut før visningen lukkes.
+        const duration = Math.max(140, Math.min(260, (ctx.height - dy) / Math.max(1.2, vy)));
+        Animated.timing(dragY, { toValue: ctx.height, duration, useNativeDriver: native }).start(() => close());
+        return;
+      }
+      springBack();
+      setDismissing(false);
+      // Bladingen kan ha flyttet seg litt før sveipet ble bestemt: legg siden tilbake på plass.
+      pager.current?.scrollToIndex({ index: ctx.index, animated: true });
+    },
+    cancel: () => {
+      if (sveipState.current.closing) return;
+      sveipState.current.mode = null;
+      springBack();
+      setDismissing(false);
+    },
+  }), [dragX, dragY, native, close, springBack]);
 
   const go = useCallback((d: number) => {
     const next = Math.max(0, Math.min(list.length - 1, index + d));
@@ -147,7 +210,7 @@ export default function Viewer() {
   const faces = detail && detail.id === current?.id && info && showFaces ? detail.faces : [];
 
   const renderPage = useCallback(({ item, index: i }: { item: Asset; index: number }) => {
-    if (item.type === 'video') return <VideoPage asset={item} width={size.w} height={size.h} active={i === index} />;
+    if (item.type === 'video') return <VideoPage asset={item} width={size.w} height={size.h} active={i === index} sveip={i === index ? sveip : undefined} />;
     const fit = fitSize(item, size.w, size.h);
     const active = i === index;
     const liveHere = active && item.live && liveReady;
@@ -160,6 +223,7 @@ export default function Viewer() {
         onTap={() => setChrome((c) => !c)}
         onHoldStart={liveHere ? holdStart : undefined}
         onHoldEnd={liveHere ? holdEnd : undefined}
+        sveip={active ? sveip : undefined}
         overlay={active && (faces.length || liveHere) ? (
           <>
             {liveHere ? <LiveVideo assetId={item.id} width={fit.w} height={fit.h} play={live.playing !== null} loop={liveLoops(live)} onEnd={liveEnded} /> : null}
@@ -176,9 +240,17 @@ export default function Viewer() {
         ) : null}
       />
     );
-  }, [size.w, size.h, index, faces, live, liveReady, holdStart, holdEnd, liveEnded]);
+  }, [size.w, size.h, index, faces, live, liveReady, holdStart, holdEnd, liveEnded, sveip]);
 
   const phoneInfo = info && !wide;
+  sveipCtx.current = { phoneInfo, info, height: size.h, index };
+
+  // Bildet krymper til 75 % og bakgrunnen (og knappene) tones ut mens du drar ned.
+  const fadeRange = Math.max(1, size.h * 0.45);
+  const scaleRange = Math.max(1, size.h * 0.5);
+  const bgOpacity = dragY.interpolate({ inputRange: [0, fadeRange], outputRange: [1, 0], extrapolate: 'clamp' });
+  const pageScale = dragY.interpolate({ inputRange: [0, scaleRange], outputRange: [1, 0.75], extrapolate: 'clamp' });
+  const chromeOpacity = dragY.interpolate({ inputRange: [0, 60], outputRange: [1, 0], extrapolate: 'clamp' });
   const pageHeightStyle = phoneInfo ? { height: Math.round(win.height * 0.42) } : { flex: 1 };
   const title = current ? longDate(current.takenAt) : '';
   const sub = current ? `kl. ${time(current.takenAt)}${current.city ? `  ·  ${current.city}` : ''}` : '';
@@ -186,17 +258,20 @@ export default function Viewer() {
   const data = useMemo(() => list, [list]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#000', flexDirection: wide ? 'row' : 'column' }}>
+    <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
+      {/* Bakgrunnen er egen, så den kan tones ut og vise rutenettet under når du drar bildet ned. */}
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: bgOpacity }]} />
       <StatusBar style="light" hidden={!chrome && !info} />
-      <View style={[{ backgroundColor: '#000' }, wide ? { flex: 1 } : pageHeightStyle]}>
-        <View style={{ flex: 1 }} onLayout={onLayout}>
+      <View style={wide ? { flex: 1 } : pageHeightStyle}>
+        <Animated.View style={{ flex: 1, transform: [{ translateX: dragX }, { translateY: dragY }, { scale: pageScale }] }} onLayout={onLayout}>
           {list.length ? (
             <FlatList
               ref={pager}
               data={data}
               horizontal
               pagingEnabled
-              scrollEnabled={!zoomed}
+              directionalLockEnabled
+              scrollEnabled={!zoomed && !dismissing}
               showsHorizontalScrollIndicator={false}
               keyExtractor={(a) => a.id}
               renderItem={renderPage}
@@ -210,10 +285,10 @@ export default function Viewer() {
               maxToRenderPerBatch={2}
             />
           ) : null}
-        </View>
+        </Animated.View>
 
         {chrome ? (
-          <View style={[st.top, { paddingTop: (wide ? 8 : insets.top) + 4 }]}>
+          <Animated.View style={[st.top, { opacity: chromeOpacity }, { paddingTop: (wide ? 8 : insets.top) + 4 }]}>
             <IconButton icon="back" label="Lukk" onPress={close} color="#fff" />
             <View style={{ flex: 1, minWidth: 0, paddingHorizontal: 4 }}>
               <T weight="semibold" size={14.5} numberOfLines={1} color="#fff">{title}</T>
@@ -225,13 +300,13 @@ export default function Viewer() {
             {wide ? <IconButton icon="archive" label={current?.isArchived ? 'Ta ut av arkivet' : 'Arkiver'} onPress={doArchive} color="#fff" /> : null}
             <IconButton icon="trash" label="Slett" onPress={remove} color="#fff" />
             <IconButton icon="info" label="Info" onPress={() => setInfo((v) => !v)} color={info ? colors.accent : '#fff'} active={info} />
-          </View>
+          </Animated.View>
         ) : null}
 
         {chrome && isLive ? (
-          <View style={[st.live, { top: (wide ? 8 : insets.top) + 4 + 52 }]}>
+          <Animated.View style={[st.live, { opacity: chromeOpacity, top: (wide ? 8 : insets.top) + 4 + 52 }]}>
             <LiveButton on={auto} playing={live.playing !== null} onPress={toggleLive} />
-          </View>
+          </Animated.View>
         ) : null}
 
         {Platform.OS === 'web' && chrome && list.length > 1 ? (
@@ -243,9 +318,9 @@ export default function Viewer() {
       </View>
 
       {info ? (
-        <View style={wide ? st.side : [st.sheet, { paddingBottom: insets.bottom }]}>
+        <Animated.View style={wide ? [st.side, { opacity: bgOpacity }] : [st.sheet, { paddingBottom: insets.bottom }]}>
           <InfoPanel detail={detail && detail.id === current?.id ? detail : null} loading={loading} onClose={() => setInfo(false)} showFaces={showFaces} onToggleFaces={() => setShowFaces((v) => !v)} />
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );
