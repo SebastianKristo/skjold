@@ -48,6 +48,7 @@ export default function Settings() {
           {!u?.skjold && skjoldCfg.data?.enabled ? (
             <Row icon="link" title="Koble til Skjold-konto" subtitle="Logg inn med Skjold neste gang, med samme navn og profilbilde som i de andre Skjold-tjenestene." onPress={linkSkjold} />
           ) : null}
+          <Row icon="lock" title="Godkjenn innlogging" subtitle="«Er det deg?» for nye enheter, og skriv inn kode fra en server" onPress={() => router.navigate('/godkjenn' as never)} />
           <Row icon="server" title="Server" subtitle={`${api.serverUrl.replace(/^https?:\/\//, '')}${health.data?.version ? `  ·  v${health.data.version}` : ''}`} />
           <Row icon="logout" title="Logg ut" danger onPress={logout} last />
         </Card>

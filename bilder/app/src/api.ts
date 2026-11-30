@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as N from './normalize';
 import { getSecret, setSecret } from './storage';
+import { normGodkjenn, normKoble, type GodkjennStatus, type KobleInfo } from './godkjennLogikk';
 import type {
   Album, AlbumDetail, Asset, AssetDetail, Bucket, CloudPair, Explore, ImmichOptions, ImmichProgress, JobQueue, Library,
   FolderView, Marker, Memory, Person, RecentKind, SearchFilters, SharedLink, User,
@@ -256,6 +257,24 @@ class Api {
     const base = normalizeUrl(url);
     const me = await this.req('/api/me', { base });
     await this.saveSession(base, '', N.user(me));
+  }
+
+  // ---------- «Godkjenn innlogging» og «Skriv inn kode» (Skjold Cloud via serveren) ----------
+
+  /** Innlogginger på Skjold-kontoen som venter på godkjenning. `trengerNyInnlogging`: logg inn med Skjold på nytt. */
+  async godkjenn(): Promise<GodkjennStatus> { return normGodkjenn(await this.req('/api/skjold/godkjenn')); }
+
+  /** Svar på «Er det deg?»: tallet fra den andre skjermen, eller «avvis». */
+  async godkjennSvar(rid: string, svar: number | 'avvis'): Promise<'godkjent' | 'avvist'> {
+    const r = await this.req<{ status?: string }>(`/api/skjold/godkjenn/${encodeURIComponent(rid)}`, { method: 'POST', body: { svar } });
+    return r?.status === 'godkjent' ? 'godkjent' : 'avvist';
+  }
+
+  async kobleInfo(kode: string): Promise<KobleInfo> { return normKoble(await this.req('/api/skjold/koble', { query: { kode } }), kode); }
+
+  async koble(kode: string, ja: boolean, fjern?: boolean): Promise<{ status: 'koblet' | 'avvist'; navn: string }> {
+    const r = await this.req<{ status?: string; navn?: string }>('/api/skjold/koble', { method: 'POST', body: { kode, svar: ja ? 'ja' : 'nei', ...(fjern === false ? { fjern: false } : {}) } });
+    return { status: r?.status === 'koblet' ? 'koblet' : 'avvist', navn: String(r?.navn ?? '') };
   }
 
   async refreshMe() {

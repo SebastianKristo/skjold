@@ -9,6 +9,7 @@ import { IBMPlexMono_400Regular, IBMPlexMono_500Medium } from '@expo-google-font
 import { api } from '../src/api';
 import { startForegroundBackup } from '../src/backup/engine';
 import { DialogHost, ToastHost } from '../src/components/Dialog';
+import { GodkjennHost, useGodkjennPoll } from '../src/godkjenn';
 import { Loading } from '../src/components/ui';
 import { useApiVersion } from '../src/hooks';
 import { colors } from '../src/theme';
@@ -46,6 +47,9 @@ export default function RootLayout() {
     if (api.ready && api.loggedIn && Platform.OS !== 'web') void startForegroundBackup();
   }, [api.ready, api.loggedIn]);
 
+  // «Er det deg?»: spør etter innlogginger som venter på godkjenning (bare i forgrunnen)
+  useGodkjennPoll(api.ready && api.loggedIn);
+
   if (!fontsLoaded || !api.ready) {
     return <View style={{ flex: 1, backgroundColor: colors.bg }}><Loading /></View>;
   }
@@ -59,6 +63,7 @@ export default function RootLayout() {
           <Stack.Screen name="login" />
           <Stack.Screen name="bilde/[id]" options={{ presentation: Platform.OS === 'web' ? 'transparentModal' : 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
         </Stack>
+        <GodkjennHost />
         <DialogHost />
         <ToastHost />
       </ThemeProvider>

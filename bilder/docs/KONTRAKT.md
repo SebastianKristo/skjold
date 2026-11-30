@@ -279,3 +279,14 @@ ikke bakerst i køen, og HDR omkodes alltid til h264 SDR.
 - Appen: «LIVE»-merke i rutenettet, «LIVE»-knapp øverst til venstre i visningen (på/av, huskes på enheten), kort lydløs
   avspilling når bildet åpnes hvis det er på, og trykk og hold spiller bevegelsen så lenge man holder. Innstillingen
   «Spill av levende bilder automatisk» ligger under Innstillinger. Backup fra iPhone laster opp både bildet og videodelen.
+
+## Godkjenn innlogging («Er det deg?») og «Skriv inn kode»
+
+Samme protokoll som Skjold Drive. Hele beskrivelsen står i `drive/docs/KONTRAKT.md` («Godkjenn innlogging»).
+
+- Serveren: `src/godkjenn.ts` (samme fil som i Drive), tabellen `skjold_godkjenn` (migrering 6, kryptert
+  `refresh_token` per økt) og rutene `GET /api/skjold/godkjenn`, `POST /api/skjold/godkjenn/:rid`,
+  `GET /api/skjold/koble?kode=` og `POST /api/skjold/koble`. Scopet `skjold.godkjenn` bes om når Skjold Cloud har det.
+- Appen: `src/godkjenn.tsx` (spør i forgrunnen, vinduet «Er det deg?» med Liquid Glass på iOS 26 og haptikk) og
+  siden **Godkjenn innlogging** under Bibliotek og Innstillinger, med **Skriv inn kode**. Logikken som testes ligger i
+  `src/godkjennLogikk.ts`.

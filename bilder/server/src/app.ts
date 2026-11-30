@@ -21,6 +21,9 @@ import { discoverRoutes } from './routes/discover.js';
 import { sharedRoutes } from './routes/shared.js';
 import { adminRoutes } from './routes/admin.js';
 import { collectionRoutes } from './routes/collections.js';
+import { skjoldRoutes } from './routes/skjold.js';
+import { SkjoldGodkjenn } from './godkjenn.js';
+import { discover, oidcConfig } from './oidc.js';
 import { registerWeb } from './web.js';
 import { closeExiftool } from './media/exif.js';
 
@@ -33,6 +36,8 @@ export interface App {
   /** Ferdig når Skjold Cloud er sjekket ved oppstart (kobling eller oppdatering). Testene venter på den. */
   cloudReady: Promise<void>;
   immich: ImmichImporter;
+  /** «Godkjenn innlogging» fra appen (Skjold Cloud). */
+  godkjenn: SkjoldGodkjenn;
   close(): Promise<void>;
 }
 
@@ -89,6 +94,22 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     cloud,
     cloudReady: Promise.resolve(),
     immich,
+    godkjenn: new SkjoldGodkjenn({
+      fetch: ctx.fetch,
+      secret,
+      klient: () => oidcConfig(ctx),
+      discover: (issuer) => discover(ctx, issuer),
+      warn: (m) => log.warn(m),
+      lager: {
+        hent: async (okt) => (await one<{ rt: string }>(sql, 'SELECT rt FROM skjold_godkjenn WHERE token_hash = $1', [okt]))?.rt,
+        lagre: async (okt, rt) => {
+          await sql.query('INSERT INTO skjold_godkjenn (token_hash, rt) VALUES ($1, $2) ON CONFLICT (token_hash) DO UPDATE SET rt = EXCLUDED.rt, updated_at = now()', [okt, rt]);
+        },
+        slett: async (okt) => {
+          await sql.query('DELETE FROM skjold_godkjenn WHERE token_hash = $1', [okt]);
+        },
+      },
+    }),
     async close() {
       stopCron();
       clearInterval(trashTimer);
@@ -140,6 +161,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   sharedRoutes(f, app);
   adminRoutes(f, app);
   collectionRoutes(f, app);
+  skjoldRoutes(f, app);
   await registerWeb(f, config.webDir, VERSION);
 
   if (config.startWorker) jobs.start();
