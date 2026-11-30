@@ -30,6 +30,22 @@ kjor() {   # kjor <miljøfil> <docker-argumenter …>
     -v "$S:/skjold-nattkopi.sh:ro" "${@:2}" alpine:3.20 sh /skjold-nattkopi.sh
 }
 TOM=$(mktemp); PG=$(mktemp); chmod 600 "$PG"; trap 'rm -f "$TOM" "$PG"' EXIT
+# Postgres-tilgang som tjenesten faktisk bruker: DATABASE_URL i app-containeren (postgres://bruker:passord@vert:port/db).
+# Faller tilbake på POSTGRES_PASSWORD i database-containeren. Passordet kan ha blitt endret etter at databasen ble laget.
+pg_fra() {   # pg_fra <app-container> <db-container> <standard-bruker> <standard-db> <navn> → skriver $PG
+  local url pw user db
+  url=$(docker inspect "$1" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^DATABASE_URL=//p' | head -1)
+  : > "$PG"
+  if [[ "$url" =~ ^postgres(ql)?://([^:@/]+):([^@]*)@[^/]+/([^?]+) ]]; then
+    user=${BASH_REMATCH[2]}; pw=${BASH_REMATCH[3]}; db=${BASH_REMATCH[4]}
+    pw=$(printf '%b' "${pw//%/\\x}")   # %2F → / osv.
+  else
+    user=$3; db=$4
+    pw=$(docker inspect "$2" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^POSTGRES_PASSWORD=//p')
+  fi
+  [ -n "$pw" ] && printf 'PGHOST=%s\nPGUSER=%s\nPGDATABASE=%s\nBACKUP_PG_NAVN=%s\nPGPASSWORD=%s\n' "$2" "$user" "$db" "$5" "$pw" > "$PG"
+  return 0
+}
 FEIL=0
 
 echo "== Skjold (Musikk, Media, Stack, Navidrome, Lyrion)"
@@ -40,9 +56,7 @@ kjor "$TOM" "${ARG[@]}" || FEIL=1
 
 if [ -d "$APP/skjold-bilder" ]; then
   echo "== Skjold Bilder"
-  PW=$(docker inspect skjold-bilder-db --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^POSTGRES_PASSWORD=//p')
-  : > "$PG"
-  [ -n "$PW" ] && printf 'PGHOST=skjold-bilder-db\nPGUSER=bilder\nPGDATABASE=bilder\nBACKUP_PG_NAVN=bilder\nPGPASSWORD=%s\n' "$PW" > "$PG"
+  pg_fra skjold-bilder skjold-bilder-db bilder bilder bilder
   ARG=(-v "$APP/skjold-bilder:/data")
   [ -d "$BILDER" ] && ARG+=(-v "$BILDER:/bibliotek/bilder:ro")
   [ -n "$LOKAL" ] && mkdir -p "$LOKAL/bilder" && ARG+=(-v "$LOKAL/bilder:/lokal")
@@ -59,9 +73,7 @@ fi
 
 if [ -d "$APP/skjold-dokumenter" ]; then
   echo "== Dokumenter (Skriv og Notat)"
-  PW=$(docker inspect skjold-notat-db --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^POSTGRES_PASSWORD=//p')
-  : > "$PG"
-  [ -n "$PW" ] && printf 'PGHOST=skjold-notat-db\nPGUSER=marg\nPGDATABASE=marg\nPGPASSWORD=%s\n' "$PW" > "$PG"
+  pg_fra skjold-notat-api skjold-notat-db marg marg notat
   ARG=(-v "$APP/skjold-dokumenter:/data")
   [ -n "$LOKAL" ] && mkdir -p "$LOKAL/dokumenter" && ARG+=(-v "$LOKAL/dokumenter:/lokal")
   kjor "$PG" "${ARG[@]}" || FEIL=1
