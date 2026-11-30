@@ -254,6 +254,21 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => setScrollY(e.nativeEvent.contentOffset.y);
 
+  // Hopp til en måned (fra årsfeltet). Høyden på måneder som ikke er lastet, er bare anslått. Når de lastes,
+  // flytter måneden seg, så vi følger etter en liten stund.
+  const pending = useRef<{ key: string; until: number } | null>(null);
+  const seek = useCallback((y: number, key?: string) => {
+    pending.current = key ? { key, until: Date.now() + 3000 } : null;
+    list.current?.scrollToOffset({ offset: y, animated: false });
+  }, []);
+  useEffect(() => {
+    const p = pending.current;
+    if (!p) return;
+    if (Date.now() > p.until) { pending.current = null; return; }
+    const m = marks.find((x) => x.key === p.key);
+    if (m) list.current?.scrollToOffset({ offset: m.y, animated: false });
+  }, [marks]);
+
   if (!buckets.length && emptyView) {
     return <View style={{ flex: 1 }}>{top ? <View style={{ height: topHeight }}>{top}</View> : null}{emptyView}</View>;
   }
@@ -287,7 +302,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
           viewportHeight={height}
           topInset={topHeight}
           bottomInset={bottom}
-          onSeek={(y) => list.current?.scrollToOffset({ offset: y, animated: false })}
+          onSeek={seek}
         />
       ) : null}
     </View>

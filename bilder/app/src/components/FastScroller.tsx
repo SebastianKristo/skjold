@@ -21,7 +21,7 @@ const STRIP = 46;
 export const RAIL_W = 56;
 
 export function FastScroller({ marks, scrollY, contentHeight, viewportHeight, topInset, bottomInset, onSeek, rail = false }: {
-  marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; topInset: number; bottomInset: number; onSeek: (y: number) => void; rail?: boolean;
+  marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; topInset: number; bottomInset: number; onSeek: (y: number, key?: string) => void; rail?: boolean;
 }) {
   if (rail) return <YearRail marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} bottomInset={bottomInset} onSeek={onSeek} />;
   return <TouchScroller marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} topInset={topInset} bottomInset={bottomInset} onSeek={onSeek} />;
@@ -29,7 +29,7 @@ export function FastScroller({ marks, scrollY, contentHeight, viewportHeight, to
 
 /** Årsfeltet på web og nettbrett: årene langs høyre kant, en strek der du er, og måneden mens du drar. */
 function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, onSeek }: {
-  marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; bottomInset: number; onSeek: (y: number) => void;
+  marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; bottomInset: number; onSeek: (y: number, key?: string) => void;
 }) {
   const top = 10;
   const trackH = Math.max(60, viewportHeight - top - bottomInset - 10);
@@ -48,7 +48,7 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
   const current = useMemo(() => markAt(y), [marks, y]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const years = useMemo(() => {
-    const out: { year: string; pos: number; y: number }[] = [];
+    const out: { year: string; pos: number; y: number; key: string }[] = [];
     let lastPos = -100;
     let lastYear = '';
     for (const m of marks) {
@@ -56,7 +56,7 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
       lastYear = m.year;
       const pos = posOf(m.y);
       if (pos - lastPos < 18) continue;
-      out.push({ year: m.year, pos, y: m.y });
+      out.push({ year: m.year, pos, y: m.y, key: m.key });
       lastPos = pos;
     }
     return out;
@@ -64,6 +64,14 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
 
   const yFor = (pageY: number) => (Math.min(1, Math.max(0, (pageY - stripTop.current) / trackH))) * maxScroll;
   const seekTo = (pageY: number) => { const t = yFor(pageY); setDrag(t); onSeek(t); };
+  /** Et klikk nær et år hopper til starten av året. */
+  const tapAt = (pageY: number) => {
+    const local = pageY - stripTop.current;
+    const near = years.find((yr) => Math.abs(yr.pos - local) <= 9);
+    if (!near) return seekTo(pageY);
+    setDrag(near.y);
+    onSeek(near.y, near.key);
+  };
 
   const pan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
@@ -71,12 +79,12 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: (e) => {
       const pageY = e.nativeEvent.pageY;
-      strip.current?.measureInWindow((_x: number, wy: number) => { stripTop.current = wy; seekTo(pageY); });
+      strip.current?.measureInWindow((_x: number, wy: number) => { stripTop.current = wy; tapAt(pageY); });
     },
-    onPanResponderMove: (_e, g) => seekTo(g.moveY),
+    onPanResponderMove: (_e, g) => { if (Math.abs(g.dy) > 3) seekTo(g.moveY); },
     onPanResponderRelease: () => setDrag(null),
     onPanResponderTerminate: () => setDrag(null),
-  }), [trackH, maxScroll, onSeek]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [trackH, maxScroll, onSeek, years]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const at = posOf(y);
   const hoverMark = hover !== null ? markAt(hover) : null;

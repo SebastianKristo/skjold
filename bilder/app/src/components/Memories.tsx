@@ -53,10 +53,11 @@ export function Memories() {
   const canRight = viewW > 0 && contentW - viewW - x > 4;
 
   return (
-    <View style={{ height: h, paddingTop: 6 }} onLayout={(e) => setViewW(e.nativeEvent.layout.width)}>
+    <View style={{ height: h, paddingTop: 6 }}>
       <ScrollView
         ref={ref}
         horizontal
+        onLayout={(e) => setViewW(e.nativeEvent.layout.width)}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 14, gap: 12 }}
         onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => setX(e.nativeEvent.contentOffset.x)}
