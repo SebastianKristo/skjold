@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import no.skjold.core.model.User
+import no.skjold.core.party.PartyCode
 import java.time.Instant
 import java.time.OffsetDateTime
 
@@ -112,7 +113,8 @@ object DeviceCode {
 }
 
 /**
- * `skjold://auth?code=…` (Custom Tab sign-in came back) and `skjold://link?code=…` («Koble til en enhet»).
+ * `skjold://auth?code=…` (Custom Tab sign-in came back), `skjold://link?code=…` («Koble til en enhet») and
+ * `skjold://party?code=…` («Se sammen»).
  * The activity feeds intents in; screens observe and consume.
  */
 class DeepLinks {
@@ -125,6 +127,10 @@ class DeepLinks {
 
     data class AuthCallback(val code: String?, val error: String?)
 
+    private val _partyCode = MutableStateFlow<String?>(null)
+    /** `skjold://party?code=…` («Se sammen»-invitasjon) som venter på innlogging / en skjerm. */
+    val partyCode: StateFlow<String?> = _partyCode.asStateFlow()
+
     /** Returns true when the URI was one of ours. */
     fun handle(uri: Uri?): Boolean {
         if (uri == null) return false
@@ -133,6 +139,11 @@ class DeepLinks {
         return when (target?.lowercase()) {
             "link" -> {
                 _linkCode.value = code?.let { DeviceCode.normalize(it) } ?: ""
+                true
+            }
+            "party" -> {
+                val party = code?.let { PartyCode.clean(it) }?.takeIf { PartyCode.isValid(it) } ?: return false
+                _partyCode.value = party
                 true
             }
             "auth" -> {
@@ -148,5 +159,6 @@ class DeepLinks {
     }
 
     fun consumeLinkCode(): String? = _linkCode.value.also { _linkCode.value = null }
+    fun consumePartyCode(): String? = _partyCode.value.also { _partyCode.value = null }
     fun consumeAuthResult(): AuthCallback? = _authResult.value.also { _authResult.value = null }
 }

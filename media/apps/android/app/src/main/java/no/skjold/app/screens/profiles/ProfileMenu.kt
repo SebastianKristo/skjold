@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Settings
@@ -35,7 +36,7 @@ import no.skjold.app.ui.components.ProfileAvatarView
 import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
 
-/** Avatar button with the profile menu: «Bytt profil» (household devices), Kalender, Søk og last ned, Innstillinger. */
+/** Avatar button with the profile menu: «Bytt profil» (household devices), Se sammen, Kalender, Søk og last ned, Innstillinger. */
 @Composable
 fun ProfileMenuButton(navigator: Navigator, modifier: Modifier = Modifier) {
     val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
@@ -67,6 +68,11 @@ fun ProfileMenuButton(navigator: Navigator, modifier: Modifier = Modifier) {
                     onClick = { open = false; navigator.switchProfile() },
                 )
             }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.party_title)) },
+                leadingIcon = { Icon(Icons.Rounded.Groups, null) },
+                onClick = { open = false; navigator.party() },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.calendar)) },
                 leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null) },

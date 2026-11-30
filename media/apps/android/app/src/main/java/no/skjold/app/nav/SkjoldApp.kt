@@ -64,6 +64,8 @@ import no.skjold.app.screens.downloads.DownloadsScreen
 import no.skjold.app.screens.home.HomeScreen
 import no.skjold.app.screens.library.LibraryScreen
 import no.skjold.app.screens.link.LinkDeviceScreen
+import no.skjold.app.screens.party.PartyRoomScreen
+import no.skjold.app.screens.party.PartyStartScreen
 import no.skjold.app.screens.person.PersonScreen
 import no.skjold.app.screens.player.PlayerScreen
 import no.skjold.app.screens.search.SearchScreen
@@ -77,6 +79,7 @@ import kotlinx.coroutines.flow.map
 import no.skjold.core.Skjold
 import no.skjold.core.SkjoldGraph
 import no.skjold.core.model.ItemType
+import no.skjold.core.party.PartyCode
 
 object Routes {
     const val CONNECT = "connect"
@@ -91,7 +94,7 @@ object Routes {
     const val DETAIL = "detail/{id}"
     const val PERSON = "person/{id}"
     const val GENRE = "genre/{type}/{name}"
-    const val PLAYER = "player/{id}?start={start}&offline={offline}"
+    const val PLAYER = "player/{id}?start={start}&offline={offline}&party={party}"
     const val LINK = "link?code={code}"
     const val CALENDAR = "calendar"
     const val ARR_SEARCH = "arr-search?q={q}"
@@ -100,13 +103,18 @@ object Routes {
     const val PROFILES = "profiles"
     /** «Hvem ser på?» as the start screen of a household device (no args: safe as start destination). */
     const val PROFILES_START = "profiles-start"
+    /** «Se sammen»: start en visning eller bli med med en kode. */
+    const val PARTY = "party"
+    /** «Se sammen»-rommet (blir med når siden åpnes). */
+    const val PARTY_ROOM = "party/{code}"
 
     fun detail(id: String) = "detail/${Uri.encode(id)}"
     fun person(id: String) = "person/${Uri.encode(id)}"
     fun genre(type: String, name: String) = "genre/${Uri.encode(type)}/${Uri.encode(name)}"
     fun link(code: String?) = "link?code=${Uri.encode(code.orEmpty())}"
-    fun player(id: String, start: Double? = null, offline: Boolean = false) =
-        "player/${Uri.encode(id)}?start=${start ?: ""}&offline=$offline"
+    fun player(id: String, start: Double? = null, offline: Boolean = false, party: String? = null) =
+        "player/${Uri.encode(id)}?start=${start ?: ""}&offline=$offline&party=${party.orEmpty()}"
+    fun partyRoom(code: String) = "party/${Uri.encode(code)}"
     fun arrSearch(query: String?) = "arr-search?q=${Uri.encode(query.orEmpty())}"
 
     val fullscreen = setOf(CONNECT, LOGIN, SETUP, PLAYER, PROFILES, PROFILES_START)
@@ -141,6 +149,32 @@ class Navigator(private val nav: NavHostController) {
     fun requests() = nav.navigate(Routes.REQUESTS) { launchSingleTop = true }
     /** «Bytt profil» from the profile menu. */
     fun switchProfile() = nav.navigate(Routes.PROFILES) { launchSingleTop = true }
+
+    /** «Se sammen»-startsiden. [replaceRoom]: etter «Forlat rommet» / «Avslutt for alle» (rommet fjernes fra historikken). */
+    fun party(replaceRoom: Boolean = false) {
+        if (replaceRoom && nav.popBackStack(Routes.PARTY, inclusive = false)) return
+        nav.navigate(Routes.PARTY) {
+            launchSingleTop = true
+            if (replaceRoom) popUpTo(Routes.PARTY_ROOM) { inclusive = true }
+        }
+    }
+
+    /** «Se sammen»-rommet; fra avspilleren tilbake til rommet som allerede ligger i historikken. */
+    fun partyRoom(code: String) {
+        val current = nav.currentBackStackEntry
+        if (current?.destination?.route == Routes.PARTY_ROOM && current.arguments?.getString("code") == code) return
+        val previous = nav.previousBackStackEntry
+        if (current?.destination?.route == Routes.PLAYER && previous?.destination?.route == Routes.PARTY_ROOM &&
+            previous.arguments?.getString("code") == code
+        ) {
+            nav.popBackStack()
+            return
+        }
+        nav.navigate(Routes.partyRoom(code)) { launchSingleTop = true }
+    }
+
+    /** Avspilleren som følger «Se sammen»-rommet [code] (alltid på denne enheten, ikke Chromecast). */
+    fun playParty(id: String, start: Double?, code: String) = nav.navigate(Routes.player(id, start, false, code))
 
     fun tab(route: String) = nav.navigate(route) {
         popUpTo(Routes.HOME) { saveState = true }
@@ -216,6 +250,13 @@ fun SkjoldApp() {
         if (pendingLink != null && sessionState.isLoggedIn && route != null && route !in Routes.fullscreen) {
             val code = graph.deepLinks.consumeLinkCode()
             navigator.linkDevice(code?.takeIf { it.isNotBlank() })
+        }
+    }
+    // skjold://party?code=… («Se sammen»-invitasjon) → rommet når du er logget inn.
+    val pendingParty by graph.deepLinks.partyCode.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingParty, sessionState.isLoggedIn, route) {
+        if (pendingParty != null && sessionState.isLoggedIn && route != null && route !in Routes.fullscreen) {
+            graph.deepLinks.consumePartyCode()?.let { navigator.partyRoom(it) }
         }
     }
     var selectedTab by rememberSaveable { mutableStateOf(Routes.HOME) }
@@ -302,6 +343,10 @@ fun SkjoldApp() {
                 composable(Routes.PROFILES) { ProfilesScreen(atStart = false, navigator = navigator) }
                 composable(Routes.PROFILES_START) { ProfilesScreen(atStart = true, navigator = navigator) }
                 composable(Routes.SETTINGS) { SettingsScreen(navigator) }
+                composable(Routes.PARTY) { PartyStartScreen(navigator) }
+                composable(Routes.PARTY_ROOM, arguments = listOf(navArgument("code") { type = NavType.StringType })) { entry ->
+                    PartyRoomScreen(PartyCode.clean(entry.arguments?.getString("code").orEmpty()), navigator)
+                }
                 composable(
                     Routes.LINK,
                     arguments = listOf(
@@ -344,12 +389,18 @@ fun SkjoldApp() {
                             type = NavType.BoolType
                             defaultValue = false
                         },
+                        navArgument("party") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
                     ),
                 ) { entry ->
                     PlayerScreen(
                         itemId = entry.arguments?.getString("id").orEmpty(),
                         startPosition = entry.arguments?.getString("start")?.toDoubleOrNull(),
                         offline = entry.arguments?.getBoolean("offline") ?: false,
+                        partyCode = entry.arguments?.getString("party")?.takeIf { it.isNotBlank() },
                         navigator = navigator,
                     )
                 }

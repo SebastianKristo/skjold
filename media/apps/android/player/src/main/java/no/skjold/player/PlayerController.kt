@@ -133,6 +133,12 @@ class PlayerController(private val context: Context, private val scope: Coroutin
 
     private val prefs: UserPreferences get() = graph.session.current.user?.preferences ?: UserPreferences()
 
+    /** «Se sammen»: rommet bestemmer over brukerens avspill/pause/spoling og neste episode ([PartySync]). */
+    var gate: PlaybackGate? = null
+
+    /** Følger verten (ingen neste episode / automatisk hopp her – rommet bestemmer). */
+    private val followsHost: Boolean get() = gate?.followsHost == true
+
     private val listener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
             if (pendingAudio) applyAudioSelection()
@@ -550,16 +556,44 @@ class PlayerController(private val context: Context, private val scope: Coroutin
     // ------------------------------------------------------------------ transport
 
     fun togglePlayPause() {
-        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+        val ended = player.playbackState == Player.STATE_ENDED
+        val wantsPlay = ended || !player.playWhenReady
+        if (gate?.beforeToggle(wantsPlay, player.currentPosition / 1000.0) == true) return
+        if (ended) player.seekTo(0)
         player.playWhenReady = !player.playWhenReady
     }
 
+    /** Uten «Se sammen»-regler (livssyklus, Chromecast-overlevering, synkronisering). */
     fun play() { player.play() }
     fun pause() { player.pause() }
 
+    /** Brukerens avspill / pause (medietaster): følger rommets regler. */
+    fun requestPlay() {
+        if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) return
+        togglePlayPause()
+    }
+
+    fun requestPause() {
+        if (!player.playWhenReady) return
+        togglePlayPause()
+    }
+
+    /** Brukerens spoling: følger rommets regler. */
     fun seekTo(seconds: Double) {
+        val target = seconds.coerceAtLeast(0.0)
+        if (gate?.beforeSeek(target) == true) return
+        syncSeekTo(target)
+    }
+
+    /** Spoling uten regler (synkroniseringen bruker denne). */
+    fun syncSeekTo(seconds: Double) {
         player.seekTo((seconds.coerceAtLeast(0.0) * 1000).toLong())
         tick()
+    }
+
+    /** Fart for å ta igjen / vente på rommet (0,95 / 1 / 1,05). */
+    fun setSyncSpeed(speed: Float) {
+        if (player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
     }
 
     fun seekBy(seconds: Double) = seekTo(player.currentPosition / 1000.0 + seconds)
@@ -572,6 +606,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
 
     fun playNext() {
         val next = info?.nextEpisode ?: return
+        if (gate?.beforeNext(next.id) == true) return
         val start = next.userData.position.takeIf { !next.userData.played && it > 0 } ?: 0.0
         load(next.id, start)
     }
@@ -604,7 +639,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         var skip: MediaSegment? = introLike
         if (introLike != null) {
             val key = segmentKey(introLike)
-            if (p.autoSkipIntro && key !in skippedSegments && player.isPlaying) {
+            if (p.autoSkipIntro && key !in skippedSegments && player.isPlaying && !followsHost) {
                 skippedSegments += key
                 player.seekTo((introLike.end * 1000).toLong())
                 skip = null
@@ -616,7 +651,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         val credits = segments.firstOrNull { it.type == SegmentType.CREDITS && pos >= it.start && pos < it.end }
         var showNext = false
         var countdown: Int? = null
-        if (next != null && credits != null && !creditsDismissed) {
+        if (next != null && credits != null && !creditsDismissed && !followsHost) {
             showNext = true
             if (p.autoPlayNext && player.isPlaying) {
                 val now = System.currentTimeMillis()
@@ -643,7 +678,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
                 bufferedSec = player.bufferedPosition / 1000.0,
                 isPlaying = player.isPlaying,
                 skipSegment = skip,
-                showNextCard = showNext || (it.ended && next != null),
+                showNextCard = showNext || (it.ended && next != null && !followsHost),
                 nextCountdown = countdown,
             )
         }
@@ -654,11 +689,11 @@ class PlayerController(private val context: Context, private val scope: Coroutin
 
     private fun handleEnded() {
         val next = info?.nextEpisode
-        if (next != null && prefs.autoPlayNext && !creditsDismissed) {
+        if (next != null && prefs.autoPlayNext && !creditsDismissed && !followsHost) {
             playNext()
         } else {
             report("stop", paused = true)
-            _state.update { it.copy(ended = true, showNextCard = next != null, nextCountdown = null) }
+            _state.update { it.copy(ended = true, showNextCard = next != null && !followsHost, nextCountdown = null) }
         }
     }
 
