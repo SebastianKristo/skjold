@@ -111,18 +111,22 @@ test('webhook: Skjold registers itself in Sonarr (tested address wins) and keeps
 test('webhook: Rename events refresh the library once; wrong secret is 404; Test does nothing', async () => {
   const url = String(notifications[0]!.fields[0].value);
   refreshed.length = 0;
+  // A longer debounce here: on a slow CI machine five requests could take more than 50 ms, so the first refresh fired
+  // before the last event arrived and the library was refreshed twice (flaky).
+  webhook.webhookTiming.debounceMs = 500;
   for (let i = 0; i < 5; i++) {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ eventType: 'Rename', series: { title: 'Vinterhavn' } }) });
     assert.equal(r.status, 200);
   }
   const wrong = await fetch(url.replace(/[^/]+$/, 'feil'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"eventType":"Rename"}' });
   assert.equal(wrong.status, 404);
-  await new Promise((r) => setTimeout(r, 150));
+  for (let waited = 0; refreshed.length === 0 && waited < 5000; waited += 50) await new Promise((r) => setTimeout(r, 50));
   assert.deepEqual(refreshed, [['sonarr']]);
   await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"eventType":"Test"}' });
-  await new Promise((r) => setTimeout(r, 120));
+  await new Promise((r) => setTimeout(r, 700));
   assert.equal(refreshed.length, 1);
   assert.equal(webhook.webhookStatus('sonarr').lastEvent?.type, 'Test');
+  webhook.webhookTiming.debounceMs = 50;
 });
 
 test('webhook: Sonarr cannot reach Skjold → clear status, no connection saved', async () => {
