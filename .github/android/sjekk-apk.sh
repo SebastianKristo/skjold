@@ -12,7 +12,11 @@ MERKE=$("$BT/aapt2" dump badging "$APK" | head -n1)
 ID=$(sed -n "s/.* name='\([^']*\)'.*/\1/p" <<<"$MERKE")
 KODE=$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" <<<"$MERKE")
 NAVN=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<<"$MERKE")
-FP=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n1)
+# apksigner skriver «Signer #1 certificate SHA-256 digest: …», eller «Signer (minSdkVersion=…) certificate …» med
+# signeringsskjema v3.1. Ta den første, uansett form, og skriv hele utdata hvis ingen ble funnet.
+SIG=$("$BT/apksigner" verify --print-certs "$APK" 2>&1 || true)
+FP=$(sed -n 's/^Signer.*certificate SHA-256 digest: *//p' <<<"$SIG" | head -n1 | tr -d ' :' | tr 'A-F' 'a-f')
+[ -n "$FP" ] || { echo "::warning::Fant ikke sertifikatet i utdata fra apksigner:"; echo "$SIG"; }
 
 echo "$(basename "$APK"): $ID $NAVN (versionCode $KODE), sertifikat $FP"
 FEIL=0
