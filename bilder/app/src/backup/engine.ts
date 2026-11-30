@@ -160,6 +160,17 @@ async function conditions(s: BackupSettings): Promise<{ why: string | null; loka
   return { why, lokal: useLocal ? lokalUrl : null };
 }
 
+/** Kopi av en fil fra bildebiblioteket i appens mellomlager (iOS). Filnavnet beholder endelsen, så serveren kjenner typen. */
+async function kopiTilCache(FS: typeof import('expo-file-system/legacy'), uri: string, id: string): Promise<string> {
+  const endelse = (/\.([A-Za-z0-9]{1,5})(?:\?|$)/.exec(uri)?.[1] ?? 'bin').toLowerCase();
+  const mappe = `${FS.cacheDirectory}backup/`;
+  await FS.makeDirectoryAsync(mappe, { intermediates: true }).catch(() => undefined);
+  const til = `${mappe}${id.replace(/[^A-Za-z0-9_-]/g, '_')}.${endelse}`;
+  await FS.deleteAsync(til, { idempotent: true }).catch(() => undefined);
+  await FS.copyAsync({ from: uri, to: til });
+  return til;
+}
+
 async function sha1File(uri: string): Promise<string> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { File } = require('expo-file-system') as typeof import('expo-file-system');
@@ -260,17 +271,22 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
     update({ total: all.length, backedUp: all.length - todo.length, remaining: todo.length });
     const out = () => (deadline !== undefined && Date.now() > deadline) || cancelled;
 
-    for (let i = 0; i < todo.length && !out(); i += 25) {
-      const batch = todo.slice(i, i + 25);
+    // På iOS kopieres hver fil til mellomlageret før opplasting, så færre om gangen (store videoer tar plass).
+    const BATCH = Platform.OS === 'ios' ? 5 : 25;
+    for (let i = 0; i < todo.length && !out(); i += BATCH) {
+      const batch = todo.slice(i, i + BATCH);
       // 2. Sjekksummer
-      const withFiles: { a: MLAsset; uri: string; sum: string; live?: { uri: string; sum: string; name: string } }[] = [];
+      const withFiles: { a: MLAsset; uri: string; sum: string; live?: { uri: string; sum: string; name: string }; kopi?: boolean }[] = [];
       for (const a of batch) {
         if (out()) break;
         const info = await ML.getAssetInfoAsync(a.id, { shouldDownloadFromNetwork: true });
-        const uri = info.localUri ?? info.uri;
-        if (!uri) continue;
+        const original = info.localUri ?? info.uri;
+        if (!original) continue;
         // Store videoer går ikke gjennom Skjold Cloud: de venter til telefonen er hjemme.
-        if (ventPaLokal(size(uri), viaLokal, harLokale)) { deferred += 1; update({ deferred }); continue; }
+        if (ventPaLokal(size(original), viaLokal, harLokale)) { deferred += 1; update({ deferred }); continue; }
+        // iOS: filene i bildebiblioteket (DCIM/101APPLE …) kan bare leses, og systemets bakgrunnsopplasting når dem ikke.
+        // Kopier filen til appens egen mappe først, og les og last opp kopien (den slettes etter opplasting).
+        const uri = Platform.OS === 'ios' ? await kopiTilCache(FS, original, a.id) : original;
         const key = `${a.id}:${a.modificationTime}`;
         const sum = sums[key] ?? (await sha1File(uri));
         sums[key] = sum;
@@ -282,7 +298,7 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
           const ls = sums[lk] ?? (await sha1File(paired.uri).catch(() => ''));
           if (ls) { sums[lk] = ls; live = { uri: paired.uri, sum: ls, name: paired.filename || `${a.filename.replace(/\.[^.]+$/, '')}.MOV` }; }
         }
-        withFiles.push({ a, uri, sum, live });
+        withFiles.push({ a, uri, sum, live, kopi: uri !== original });
       }
       // 3. Hva har serveren allerede?
       const existing = await api.checkChecksums(withFiles.flatMap((x) => (x.live ? [x.sum, x.live.sum] : [x.sum])));
@@ -309,7 +325,11 @@ async function doRun({ deadline, background }: { deadline?: number; background?:
       };
       for (const f of withFiles) {
         if (out()) break;
-        if (!existing.has(f.sum) && (await send(f.uri, f.a.filename, f.a.id, f.sum))) uploaded += 1;
+        try {
+          if (!existing.has(f.sum) && (await send(f.uri, f.a.filename, f.a.id, f.sum))) uploaded += 1;
+        } finally {
+          if (f.kopi) await FS.deleteAsync(f.uri, { idempotent: true }).catch(() => undefined);
+        }
         // Videodelen av et Live Photo. Den telles ikke som et eget bilde.
         if (f.live) {
           try {
