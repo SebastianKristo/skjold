@@ -246,6 +246,9 @@ describe('Skjold Cloud', () => {
       // Web: redirect til Skjold, så callback med kode.
       const start = await t.api('GET', '/api/auth/skjold/login?return_to=/mappe', undefined, '');
       expect(start.status).toBe(302);
+      // Adressen nettleseren brukte, meldes til Skjold Cloud før innloggingen, så redirect_uri er registrert.
+      const ru = new URL(String(start.headers.location)).searchParams.get('redirect_uri');
+      expect(cloud.state.puts.at(-1)?.body.redirect_uris).toContain(ru);
       const a = cloud.authorize(String(start.headers.location), { sub: 'sub-eier', email: 'eier@eksempel.no' });
       const cb = await t.api('GET', `/api/auth/skjold/callback?code=${a.code}&state=${a.state}`, undefined, '');
       expect(cb.status).toBe(302);
