@@ -214,6 +214,10 @@ function lesetilgang() {
 
 // ── ZFS-snapshots på verten (Proxmox): synlige inne i LXC-en i .zfs/snapshot, men kan ikke slettes herfra ──
 function zfsSnapshots() {
+  const kald = (() => { try { return JSON.parse(fs.readFileSync(path.join(DEST_ROOT, '.kaldkopi.json'), 'utf8')) } catch (e) { return null } })();
+  return { ...zfsSnap(), kald };
+}
+function zfsSnap() {
   const d = path.join(DEST_ROOT, '.zfs', 'snapshot');
   try {
     const navn = fs.readdirSync(d).filter(n => !n.startsWith('.'));
