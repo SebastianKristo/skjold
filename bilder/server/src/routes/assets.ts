@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
-import { LIST_COLUMNS, NOT_LIVE_PART, VISIBLE, canView, insertAsset, processNew, serializeAsset, withLiveParts } from '../assets.js';
+import { IN_LIBRARY, LIST_COLUMNS, NOT_LIVE_PART, VISIBLE, canView, insertAsset, processNew, serializeAsset, withLiveParts } from '../assets.js';
 import { HttpError, isUuid, needUuid, requireUser, sendFile, uuidList } from '../http.js';
 import { mediaType, mimeFor } from '../media/images.js';
 import { readMetadata } from '../media/exif.js';
@@ -82,7 +82,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     const id = (req.params as { id: string }).id;
     const u = await viewable(req, id);
     const a = (await one<Record<string, any>>(sql, 'SELECT * FROM assets WHERE id = $1', [id]))!;
-    const [faces, objects, tags, albums, files] = await Promise.all([
+    const [faces, objects, tags, albums, files, folder] = await Promise.all([
       sql.query(
         `SELECT f.id, f.x1, f.y1, f.x2, f.y2, f.score, f.source, f.person_id, p.name AS person_name, p.is_hidden AS person_hidden
            FROM faces f LEFT JOIN people p ON p.id = f.person_id WHERE f.asset_id = $1 ORDER BY f.x1`,
@@ -98,6 +98,8 @@ export function assetRoutes(f: FastifyInstance, app: App) {
         [id, u.id],
       ),
       sql.query<{ kind: string }>('SELECT kind FROM asset_files WHERE asset_id = $1', [id]),
+      // Den avlukkede mappa bildet ligger i (bare eieren ser bilder i en mappe).
+      a.folder_id ? one<{ id: string; name: string; require_unlock: boolean }>(sql, 'SELECT id, name, require_unlock FROM folders WHERE id = $1', [a.folder_id]) : null,
     ]);
     const out = serializeAsset(a);
     // Levende bilde: om videoen er klar til å spilles, og hvor lang den er.
@@ -121,6 +123,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
       tags,
       albums,
       files: files.map((x) => x.kind),
+      folder: folder ?? null,
       is_owner: a.owner_id === u.id,
     };
   });
@@ -337,7 +340,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   // ---------- papirkurv, arkiv, favoritter ----------
   f.get('/api/trash', async (req) => {
     const u = requireUser(req);
-    const rows = await sql.query(`SELECT ${LIST_COLUMNS} FROM assets a WHERE a.owner_id = $1 AND a.is_trashed AND ${NOT_LIVE_PART} ORDER BY a.trashed_at DESC`, [u.id]);
+    const rows = await sql.query(`SELECT ${LIST_COLUMNS} FROM assets a WHERE a.owner_id = $1 AND a.is_trashed AND ${IN_LIBRARY} AND ${NOT_LIVE_PART} ORDER BY a.trashed_at DESC`, [u.id]);
     return rows.map(serializeAsset);
   });
 
@@ -353,7 +356,8 @@ export function assetRoutes(f: FastifyInstance, app: App) {
 
   f.post('/api/trash/empty', async (req) => {
     const u = requireUser(req);
-    const rows = await sql.query<{ id: string }>('SELECT id FROM assets WHERE owner_id = $1 AND is_trashed', [u.id]);
+    // Bilder fra en avlukket mappe vises ikke i den vanlige papirkurven, og tømmes ikke herfra (de slettes etter 30 dager).
+    const rows = await sql.query<{ id: string }>(`SELECT a.id FROM assets a WHERE a.owner_id = $1 AND a.is_trashed AND ${IN_LIBRARY}`, [u.id]);
     await purgeAssets(ctx, rows.map((r) => r.id));
     return { deleted: rows.length };
   });
@@ -374,8 +378,10 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   f.get('/api/tags', async (req) => {
     const u = requireUser(req);
     return sql.query(
-      `SELECT t.id, t.name, count(at.asset_id)::int AS count FROM tags t LEFT JOIN asset_tags at ON at.tag_id = t.id
-        WHERE t.owner_id = $1 GROUP BY t.id ORDER BY t.name`,
+      // Bare bilder i biblioteket teller. Stikkord som bare finnes på bilder i en avlukket mappe, vises ikke.
+      `SELECT t.id, t.name, count(a.id)::int AS count FROM tags t LEFT JOIN asset_tags at ON at.tag_id = t.id
+         LEFT JOIN assets a ON a.id = at.asset_id AND ${IN_LIBRARY}
+        WHERE t.owner_id = $1 GROUP BY t.id HAVING count(a.id) > 0 OR count(at.asset_id) = 0 ORDER BY t.name`,
       [u.id],
     );
   });

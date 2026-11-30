@@ -303,6 +303,60 @@ ikke bakerst i køen, og HDR omkodes alltid til h264 SDR.
   avspilling når bildet åpnes hvis det er på, og trykk og hold spiller bevegelsen så lenge man holder. Innstillingen
   «Spill av levende bilder automatisk» ligger under Innstillinger. Backup fra iPhone laster opp både bildet og videodelen.
 
+## Avlukkede mapper («Runes bilder») og import til en annen bruker
+
+Bilder som hører til brukeren, men som bare vises inne i en egen mappe. Typisk: admin henter bildene til en Immich-bruker
+(Rune) inn i en mappe hos en annen bruker, uten at de blandes med resten av biblioteket.
+
+- **Datamodell** (migrering 8): `folders` (id, owner_id, name, require_unlock, pin_hash), `assets.folder_id` (NULL = det
+  vanlige biblioteket), `assets.left_folder_at` (brukeren flyttet selv bildet ut), `people.folder_id` (personen hører til
+  mappa), `immich_imports` (lagrede importer: immich_id, user_id, kind 'library'|'album'|'folder', album_id, folder_id,
+  on_duplicate 'move'|'skip', options, last_run_at).
+- **Filteret:** `VISIBLE` i `server/src/assets.ts` har `a.folder_id IS NULL` (`IN_LIBRARY`) med, og alle listene bruker
+  det: tidslinjen, søk, utforsk (steder, ting, stikkord, kameraer), personer, kart, minner, høydepunkter, «nylig», mapper
+  på disken, favoritter, arkiv, papirkurv, stikkord, album (innhold, antall og omslag), delte lenker og «Bilder av deg».
+  Album-medlemmer kommer ikke til et bilde fra en mappe selv om det står i albumet. Mappe-bilder kan ikke legges i album
+  eller deles med lenke. `test/avlukket-filter.test.ts` går gjennom alle listene og ser at mappe-bildene ikke er med.
+- **Personer:** ansiktene i en mappe gjenkjennes, men grupperes bare med ansikter i den samme mappa, og personene de lager
+  hører til mappa. En person er altså enten i biblioteket eller i én mappe. Personene i en mappe vises bare inne i mappa,
+  og kan ikke deles («Del bildene med personen»). Flyttes et bilde, slippes ansiktet fra personen på stedet det forlot og
+  grupperes på nytt der det havner (jobben `face-cluster`). Slettes mappa med «tilbake til biblioteket», blir personene
+  vanlige personer.
+- **Backup** fra telefonen havner aldri i en mappe. Finnes filen i en mappe fra før, regnes den som lastet opp (ingen
+  duplikat).
+- **Lås** («Krev Face ID/PIN for å åpne», `require_unlock`): i appen Face ID / Touch ID / koden til telefonen
+  (expo-local-authentication). På web: PIN-koden til mappa (4–8 sifre) eller passordet til kontoen
+  (`POST /api/private-folders/:id/unlock`, sperre mot gjetting som ved innlogging). Låsen er i klienten: den beskytter mot
+  at andre ser mappa på en ulåst telefon eller datamaskin. Serveren gir bildene til eieren uten opplåsing. Låste mapper har
+  ikke omslag i lista.
+
+API (brukeren, egne mapper):
+
+- `GET /api/private-folders` → `[{id, name, require_unlock, has_pin, asset_count, cover_asset_id}]`
+- `POST /api/private-folders {name, require_unlock?, pin?, asset_ids?}`
+- `GET /api/private-folders/:id` → `{...mappa, assets, people}`; `?trashed=true` gir bildene fra mappa i papirkurven
+- `PATCH /api/private-folders/:id {name?, require_unlock?, pin?: '1234' | null}`
+- `DELETE /api/private-folders/:id {assets: 'library' | 'trash'}`
+- `PUT /api/private-folders/:id/assets {ids}` flytter inn (fra biblioteket eller en annen mappe), `DELETE …/assets {ids}`
+  flytter tilbake til biblioteket → `{moved}`. Videodelen av levende bilder følger med.
+- `POST /api/private-folders/:id/unlock {pin} | {password}` → `{ok: true}` eller 401/429
+- `GET /api/assets/:id` har `folder: {id, name, require_unlock} | null`. Listene har `folder_id`.
+
+API (admin, import fra en Immich-bruker til en annen bruker):
+
+- `POST /api/admin/immich/imports {immich_id, user_id, dest: {kind: 'library'|'album'|'folder', album_id? | album_name?,
+  folder_id? | folder_name?, require_unlock?}, on_duplicate: 'move'|'skip', mode?, people?, favorites?, tags?, archived?,
+  thumbs?, copy_missing?, run?}` lager albumet eller mappa hos brukeren, lagrer importen og starter den (202). Fremdriften
+  er den vanlige (`GET /api/admin/immich/import`), med `dest` per bruker og tallene `moved` (flyttet til mappa) og `kept`
+  (lå i biblioteket, hoppet over).
+- `POST /api/admin/immich/imports/:id/run` kjører den igjen: nye bilder fra Immich havner samme sted.
+  `GET /api/admin/immich/imports`, `DELETE /api/admin/immich/imports/:id` (bildene beholdes).
+- `GET /api/admin/users/:id/destinations` → `{albums, folders}` (å velge et eksisterende mål).
+- Filene leses der de er (lenke-modus, Immich-biblioteket montert skrivebeskyttet, også eksterne biblioteker som
+  /external); originalene kopieres ikke. Samme fil importeres aldri to ganger til samme bruker (Immich-ID eller sha1).
+  Finnes den i biblioteket, bestemmer `on_duplicate`: «flytt til mappa» eller «hopp over». Et bilde brukeren selv har
+  flyttet ut av mappa, flyttes ikke tilbake. Album fra Immich tas ikke med for slike importer.
+
 ## Godkjenn innlogging («Er det deg?») og «Skriv inn kode»
 
 Samme protokoll som Skjold Drive. Hele beskrivelsen står i `drive/docs/KONTRAKT.md` («Godkjenn innlogging»).

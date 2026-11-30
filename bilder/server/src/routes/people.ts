@@ -5,13 +5,13 @@ import sharp from 'sharp';
 import type { FastifyInstance } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
-import { LIST_COLUMNS, VISIBLE, serializeAsset } from '../assets.js';
+import { LIST_COLUMNS, VISIBLE_ANYWHERE, serializeAsset } from '../assets.js';
 import { HttpError, isUuid, needUuid, requireUser, sendFile, uuidList } from '../http.js';
 import { mergePeople, refreshCover } from '../faces.js';
 import { LOCAL } from './assets.js';
 import { LINKED_USER, syncPersonShare } from '../personSkjold.js';
 
-export const PEOPLE_LIST = `p.id, p.name, p.birth_date, p.is_hidden, p.cover_face_id, p.created_at, p.updated_at,
+export const PEOPLE_LIST = `p.id, p.folder_id, p.name, p.birth_date, p.is_hidden, p.cover_face_id, p.created_at, p.updated_at,
   (SELECT count(*)::int FROM faces f JOIN assets a ON a.id = f.asset_id WHERE f.person_id = p.id AND NOT a.is_trashed) AS face_count,
   (SELECT count(DISTINCT f.asset_id)::int FROM faces f JOIN assets a ON a.id = f.asset_id WHERE f.person_id = p.id AND NOT a.is_trashed) AS asset_count,
   (SELECT f.asset_id FROM faces f WHERE f.id = p.cover_face_id) AS cover_asset_id,
@@ -57,7 +57,7 @@ export function peopleRoutes(f: FastifyInstance, app: App) {
     const vals: unknown[] = [u.id, Math.max(1, Number(q.min_faces ?? 1) || 1)];
     if (text) vals.push(likeOf(text));
     const rows = await sql.query(
-      `SELECT * FROM (SELECT ${PEOPLE_LIST} FROM people p WHERE p.owner_id = $1 ${q.with_hidden === 'true' ? '' : 'AND NOT p.is_hidden'}
+      `SELECT * FROM (SELECT ${PEOPLE_LIST} FROM people p WHERE p.owner_id = $1 AND p.folder_id IS NULL ${q.with_hidden === 'true' ? '' : 'AND NOT p.is_hidden'}
                       ${text ? `AND ${PERSON_MATCH('p', '$3')}` : ''}) x
         WHERE face_count >= $2
         ORDER BY is_me DESC, (name IS NULL OR name = ''), face_count DESC, name`,
@@ -106,7 +106,9 @@ export function peopleRoutes(f: FastifyInstance, app: App) {
     const id = (req.params as { id: string }).id;
     await person(u.id, id);
     const rows = await sql.query(
-      `SELECT ${LIST_COLUMNS} FROM assets a WHERE a.owner_id = $2 AND ${VISIBLE}
+      // En person i en avlukket mappe viser bildene i mappa; en vanlig person bare bildene i biblioteket.
+      `SELECT ${LIST_COLUMNS} FROM assets a WHERE a.owner_id = $2 AND ${VISIBLE_ANYWHERE}
+          AND a.folder_id IS NOT DISTINCT FROM (SELECT folder_id FROM people WHERE id = $1)
           AND EXISTS (SELECT 1 FROM faces f WHERE f.asset_id = a.id AND f.person_id = $1)
         ORDER BY ${LOCAL} DESC`,
       [id, u.id],
@@ -233,6 +235,7 @@ export function peopleRoutes(f: FastifyInstance, app: App) {
     const id = (req.params as { id: string }).id;
     const p = await person(u.id, id);
     const b = (req.body ?? {}) as { sub?: string; user_id?: string; share_photos?: boolean; use_avatar?: boolean };
+    if (p.folder_id && b.share_photos) throw new HttpError(400, 'Bildene i en avlukket mappe kan ikke deles');
     if (b.sub !== undefined || b.user_id !== undefined) {
       const { candidates } = await kandidater(u.id);
       const c = b.sub
@@ -312,15 +315,21 @@ export function peopleRoutes(f: FastifyInstance, app: App) {
   f.patch('/api/faces/:id', async (req) => {
     const u = requireUser(req);
     const id = needUuid((req.params as { id: string }).id, 'ansikt');
-    const face = await one<{ id: string; person_id: string | null }>(sql, 'SELECT id, person_id FROM faces WHERE id = $1 AND owner_id = $2', [id, u.id]);
+    const face = await one<{ id: string; person_id: string | null; folder_id: string | null }>(
+      sql,
+      'SELECT f.id, f.person_id, a.folder_id FROM faces f JOIN assets a ON a.id = f.asset_id WHERE f.id = $1 AND f.owner_id = $2',
+      [id, u.id],
+    );
     if (!face) throw new HttpError(404, 'Finner ikke ansiktet');
     const b = (req.body ?? {}) as { person_id?: string | null; name?: string };
     let target: string | null = null;
     if (b.person_id === 'new') {
-      const [p] = await sql.query<{ id: string }>('INSERT INTO people (owner_id, name) VALUES ($1, $2) RETURNING id', [u.id, b.name?.trim() || null]);
+      // Den nye personen hører til samme sted som bildet (biblioteket eller den avlukkede mappa).
+      const [p] = await sql.query<{ id: string }>('INSERT INTO people (owner_id, name, folder_id) VALUES ($1, $2, $3) RETURNING id', [u.id, b.name?.trim() || null, face.folder_id]);
       target = p.id;
     } else if (b.person_id) {
-      await person(u.id, b.person_id);
+      const tp = await person(u.id, b.person_id);
+      if ((tp.folder_id ?? null) !== (face.folder_id ?? null)) throw new HttpError(400, 'Personen hører til et annet sted enn bildet (biblioteket eller en avlukket mappe)');
       target = b.person_id;
     }
     await sql.query(`UPDATE faces SET person_id = $2, source = CASE WHEN source = 'ml' THEN 'user' ELSE source END WHERE id = $1`, [id, target]);

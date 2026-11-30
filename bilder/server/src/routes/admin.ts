@@ -6,7 +6,8 @@ import { one } from '../db.js';
 import { HttpError, needUuid, requireAdmin } from '../http.js';
 import { JOB_TYPES, removeDerived, type JobType } from '../jobs.js';
 import { scanLibrary } from '../library.js';
-import { ImmichClient, ImmichError, type ImmichSettings, type ImmichUser, type ImportOptions } from '../immich.js';
+import { ImmichClient, ImmichError, type ImmichSettings, type ImmichUser, type ImportDest, type ImportOptions } from '../immich.js';
+import { folderByName } from '../folders.js';
 import { OfflineRescan, learnedMaps } from '../relocate.js';
 import { saveImportDefaults } from '../immich-links.js';
 import { validEmail } from '../auth.js';
@@ -323,6 +324,146 @@ export function adminRoutes(f: FastifyInstance, app: App) {
   f.get('/api/admin/immich/import', async (req) => {
     requireAdmin(req);
     return app.immich.progress;
+  });
+
+  // ---------- import til et album eller en avlukket mappe ----------
+  /**
+   * «Importer fra en Immich-bruker til en annen bruker»: kilden er en Immich-bruker, eieren en Bilder-bruker, og målet
+   * biblioteket, et album eller en avlukket mappe hos eieren. Valget lagres (`immich_imports`), så importen kan kjøres
+   * igjen: nye bilder fra Immich havner da samme sted. Fremdriften er den samme som for Immich-importen.
+   */
+  interface RuleRow {
+    id: string;
+    immich_id: string;
+    user_id: string;
+    kind: 'library' | 'album' | 'folder';
+    album_id: string | null;
+    folder_id: string | null;
+    on_duplicate: 'move' | 'skip';
+    options: Partial<ImportOptions>;
+    last_run_at: Date | null;
+    created_at: Date;
+  }
+
+  const RULES = `SELECT r.*, iu.name AS immich_name, iu.email AS immich_email, u.name AS user_name, u.email AS user_email,
+      COALESCE(fo.name, al.name) AS dest_name, fo.require_unlock
+    FROM immich_imports r JOIN users u ON u.id = r.user_id LEFT JOIN immich_users iu ON iu.immich_id = r.immich_id
+    LEFT JOIN folders fo ON fo.id = r.folder_id LEFT JOIN albums al ON al.id = r.album_id`;
+
+  const ruleOptions = (r: RuleRow): ImportOptions => {
+    const o = r.options ?? {};
+    const dest: ImportDest = { kind: r.kind, album_id: r.album_id, folder_id: r.folder_id, on_duplicate: r.on_duplicate };
+    return {
+      users: [{ immich_id: r.immich_id, user_id: r.user_id, dest, rule_id: r.id }],
+      mode: o.mode === 'copy' ? 'copy' : 'link',
+      albums: false,
+      people: o.people !== false,
+      favorites: o.favorites !== false,
+      tags: o.tags !== false,
+      archived: o.archived !== false,
+      thumbs: o.thumbs !== false,
+      path_map: [...ctx.config.immichPathMap],
+      copy_missing: Boolean(o.copy_missing),
+    };
+  };
+
+  const runRule = async (id: string) => {
+    const r = await one<RuleRow & { dest_name: string | null }>(sql, `${RULES} WHERE r.id = $1`, [id]);
+    if (!r) throw new HttpError(404, 'Finner ikke importen');
+    if (r.kind === 'folder' && !r.folder_id) throw new HttpError(409, 'Mappa finnes ikke lenger. Lag importen på nytt.');
+    if (r.kind === 'album' && !r.album_id) throw new HttpError(409, 'Albumet finnes ikke lenger. Lag importen på nytt.');
+    await app.immich.source().then((src) => src.close?.(), (e) => {
+      throw new HttpError(400, e.message);
+    });
+    const opts = ruleOptions(r);
+    opts.users![0].dest!.name = r.dest_name ?? undefined;
+    return app.immich.startOrQueue(opts);
+  };
+
+  /** Albumene og de avlukkede mappene til en bruker (å velge mellom som mål). */
+  f.get('/api/admin/users/:id/destinations', async (req) => {
+    requireAdmin(req);
+    const id = needUuid((req.params as { id: string }).id, 'bruker');
+    const [albums, folders] = await Promise.all([
+      sql.query('SELECT id, name FROM albums WHERE owner_id = $1 AND person_id IS NULL ORDER BY lower(name)', [id]),
+      sql.query('SELECT id, name, require_unlock FROM folders WHERE owner_id = $1 ORDER BY lower(name)', [id]),
+    ]);
+    return { albums, folders };
+  });
+
+  f.get('/api/admin/immich/imports', async (req) => {
+    requireAdmin(req);
+    return sql.query(`${RULES} ORDER BY r.created_at`);
+  });
+
+  /**
+   * Ny import: {immich_id, user_id, dest: {kind: 'library'|'album'|'folder', album_id? | album_name?, folder_id? |
+   * folder_name?, require_unlock?}, on_duplicate?: 'move'|'skip', mode?, people?, favorites?, tags?, archived?, thumbs?,
+   * copy_missing?, run? (standard true)}. Et nytt album eller en ny mappe lages hos brukeren.
+   */
+  f.post('/api/admin/immich/imports', async (req, reply) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as Partial<ImportOptions> & {
+      immich_id?: string; user_id?: string; on_duplicate?: string; run?: boolean;
+      dest?: { kind?: string; album_id?: string; album_name?: string; folder_id?: string; folder_name?: string; require_unlock?: boolean };
+    };
+    const immichId = String(b.immich_id ?? '').trim();
+    if (!immichId) throw new HttpError(400, 'Velg Immich-brukeren bildene skal hentes fra');
+    const userId = needUuid(b.user_id, 'bruker');
+    if (!(await one(sql, 'SELECT 1 FROM users WHERE id = $1 AND NOT is_disabled', [userId]))) throw new HttpError(400, 'Fant ikke Bilder-brukeren');
+    const kind = b.dest?.kind === 'album' || b.dest?.kind === 'folder' ? b.dest.kind : 'library';
+    let albumId: string | null = null;
+    let folderId: string | null = null;
+    if (kind === 'album') {
+      if (b.dest?.album_id) {
+        if (!(await one(sql, 'SELECT 1 FROM albums WHERE id = $1 AND owner_id = $2 AND person_id IS NULL', [needUuid(b.dest.album_id, 'album'), userId]))) {
+          throw new HttpError(400, 'Albumet hører ikke til brukeren');
+        }
+        albumId = b.dest.album_id;
+      } else {
+        const name = String(b.dest?.album_name ?? '').trim();
+        if (!name) throw new HttpError(400, 'Gi albumet et navn');
+        const [al] = await sql.query<{ id: string }>(`INSERT INTO albums (owner_id, name, description) VALUES ($1, $2, 'Importert fra Immich') RETURNING id`, [userId, name.slice(0, 200)]);
+        albumId = al.id;
+      }
+    } else if (kind === 'folder') {
+      if (b.dest?.folder_id) {
+        if (!(await one(sql, 'SELECT 1 FROM folders WHERE id = $1 AND owner_id = $2', [needUuid(b.dest.folder_id, 'mappe'), userId]))) {
+          throw new HttpError(400, 'Mappa hører ikke til brukeren');
+        }
+        folderId = b.dest.folder_id;
+      } else {
+        const name = String(b.dest?.folder_name ?? '').trim();
+        if (!name) throw new HttpError(400, 'Gi mappa et navn, f.eks. «Runes bilder»');
+        folderId = (await folderByName(sql, userId, name, Boolean(b.dest?.require_unlock))).id;
+      }
+    }
+    const options = {
+      mode: b.mode === 'copy' ? 'copy' : 'link', people: b.people !== false, favorites: b.favorites !== false, tags: b.tags !== false,
+      archived: b.archived !== false, thumbs: b.thumbs !== false, copy_missing: Boolean(b.copy_missing),
+    };
+    const [rule] = await sql.query<{ id: string }>(
+      `INSERT INTO immich_imports (immich_id, user_id, kind, album_id, folder_id, on_duplicate, options) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb) RETURNING id`,
+      [immichId, userId, kind, albumId, folderId, b.on_duplicate === 'move' ? 'move' : 'skip', JSON.stringify(options)],
+    );
+    const state = b.run === false ? null : await runRule(rule.id);
+    reply.code(b.run === false ? 200 : 202);
+    return { ...(await one(sql, `${RULES} WHERE r.id = $1`, [rule.id])), state };
+  });
+
+  /** Kjør importen igjen: nye bilder fra Immich havner samme sted. */
+  f.post('/api/admin/immich/imports/:id/run', async (req, reply) => {
+    requireAdmin(req);
+    const state = await runRule(needUuid((req.params as { id: string }).id));
+    reply.code(202);
+    return { state, progress: app.immich.progress };
+  });
+
+  /** Glem importen (bildene, albumet og mappa beholdes). */
+  f.delete('/api/admin/immich/imports/:id', async (req) => {
+    requireAdmin(req);
+    await sql.query('DELETE FROM immich_imports WHERE id = $1', [needUuid((req.params as { id: string }).id)]);
+    return { ok: true };
   });
 
   // ---------- filer som ikke finnes ----------

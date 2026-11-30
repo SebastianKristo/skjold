@@ -10,6 +10,7 @@ import type { Ctx } from './context.js';
 import { getSetting } from './context.js';
 import { one, type Sql } from './db.js';
 import { insertAsset, processNew, sha1File } from './assets.js';
+import { moveAssets } from './folders.js';
 import { refreshCover } from './faces.js';
 import { makeThumbs, mediaType } from './media/images.js';
 import { randomKey } from './auth.js';
@@ -411,11 +412,36 @@ export function findLocal(p: string, maps: PathMap[], roots: string | string[], 
   return { path: direkte };
 }
 
+/**
+ * Hvor bildene skal: biblioteket (som før), et album, eller en avlukket mappe hos brukeren. Albumet eller mappa er
+ * laget før importen starter (admin-rutene), så her er det alltid en ID.
+ */
+export interface ImportDest {
+  kind: 'library' | 'album' | 'folder';
+  album_id?: string | null;
+  folder_id?: string | null;
+  /** Navnet på albumet eller mappa (til fremdriften). */
+  name?: string;
+  /**
+   * Samme fil finnes allerede i biblioteket til brukeren (bare for mappe): «move» flytter den inn i mappa, «skip» lar
+   * den ligge. Bilder brukeren selv har flyttet ut av en mappe, flyttes aldri tilbake.
+   */
+  on_duplicate?: 'move' | 'skip';
+}
+
+export interface ImportTarget {
+  immich_id: string;
+  user_id: string;
+  dest?: ImportDest;
+  /** Lagret import (`immich_imports`), så den kan kjøres igjen til samme sted. */
+  rule_id?: string;
+}
+
 export interface ImportOptions {
   /** Én bruker (som før): Immich-brukeren til nøkkelen importeres til denne Bilder-brukeren. */
   owner_id?: string;
-  /** Flere brukere: hver Immich-bruker til sin Bilder-bruker. */
-  users?: { immich_id: string; user_id: string }[];
+  /** Flere brukere: hver Immich-bruker til sin Bilder-bruker (og eventuelt et album eller en mappe). */
+  users?: ImportTarget[];
   mode: 'link' | 'copy';
   albums: boolean;
   people: boolean;
@@ -429,7 +455,7 @@ export interface ImportOptions {
   copy_missing: boolean;
 }
 
-const COUNTERS = ['imported', 'linked', 'copied', 'existing', 'skipped', 'failed', 'missing', 'people', 'faces', 'thumbs', 'relocated'] as const;
+const COUNTERS = ['imported', 'linked', 'copied', 'existing', 'skipped', 'failed', 'missing', 'people', 'faces', 'thumbs', 'relocated', 'moved', 'kept'] as const;
 type Counter = (typeof COUNTERS)[number];
 
 export interface UserProgress extends Record<Counter, number> {
@@ -437,6 +463,9 @@ export interface UserProgress extends Record<Counter, number> {
   name: string;
   email: string;
   user_id: string;
+  /** Album eller avlukket mappe (mangler: biblioteket). */
+  dest?: ImportDest;
+  rule_id?: string;
   state: 'waiting' | 'running' | 'done' | 'failed';
   phase?: string;
   total: number | null;
@@ -598,7 +627,12 @@ export class ImmichImporter {
       if (!targets[0].user_id) throw new Error('Velg hvem bildene skal høre til');
       p.users = targets.map((t) => {
         const iu = users.find((x) => x.id === t.immich_id);
-        return { immich_id: t.immich_id, name: iu?.name ?? '', email: iu?.email ?? '', user_id: t.user_id, state: 'waiting', total: null, done: 0, ...zero() };
+        const dest = 'dest' in t && t.dest && t.dest.kind !== 'library' ? t.dest : undefined;
+        const rule = 'rule_id' in t ? t.rule_id : undefined;
+        return {
+          immich_id: t.immich_id, name: iu?.name ?? '', email: iu?.email ?? '', user_id: t.user_id, ...(dest ? { dest } : {}), ...(rule ? { rule_id: rule } : {}),
+          state: 'waiting' as const, total: null, done: 0, ...zero(),
+        };
       });
       // Allerede importert fra før (en tidligere kjøring), så album kan peke på bilder fra alle brukerne.
       const assetMap = new Map<string, { id: string; owner: string }>();
@@ -612,7 +646,8 @@ export class ImmichImporter {
           p.total = p.users.reduce<number | null>((sum, x) => (x.total === null ? sum : (sum ?? 0) + x.total), null);
           await this.importUser(us, u, o, assetMap);
           u.state = 'done';
-          await sql.query('UPDATE immich_users SET last_import_at = now() WHERE immich_id = $1', [u.immich_id]);
+          if (u.rule_id) await sql.query('UPDATE immich_imports SET last_run_at = now() WHERE id = $1', [u.rule_id]);
+          else await sql.query('UPDATE immich_users SET last_import_at = now() WHERE immich_id = $1', [u.immich_id]);
         } catch (e) {
           u.state = 'failed';
           u.error = msg(e);
@@ -638,18 +673,24 @@ export class ImmichImporter {
     const p = this.progress;
     // 1. Personer (med navn) først, så ansiktene kan kobles til dem.
     const personMap = new Map<string, string>();
+    // Til en avlukket mappe: personene hører til mappa, så de ikke blandes med brukerens vanlige personer.
+    const folderId = u.dest?.kind === 'folder' ? u.dest.folder_id ?? null : null;
     if (o.people) {
       u.phase = p.phase = 'personer';
       for (const ip of await us.people()) {
         const name = ip.name?.trim() || null;
-        const existing = await one<{ id: string }>(sql, 'SELECT id FROM people WHERE owner_id = $1 AND immich_id = $2', [u.user_id, ip.id]);
+        const existing = await one<{ id: string }>(
+          sql,
+          'SELECT id FROM people WHERE owner_id = $1 AND immich_id = $2 AND folder_id IS NOT DISTINCT FROM $3::uuid',
+          [u.user_id, ip.id, folderId],
+        );
         if (existing) {
           await sql.query('UPDATE people SET name = COALESCE(name, $2), birth_date = COALESCE(birth_date, $3), updated_at = now() WHERE id = $1', [existing.id, name, ip.birthDate || null]);
           personMap.set(ip.id, existing.id);
         } else {
           const [row] = await sql.query<{ id: string }>(
-            'INSERT INTO people (owner_id, name, birth_date, is_hidden, immich_id) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-            [u.user_id, name, ip.birthDate || null, Boolean(ip.isHidden), ip.id],
+            'INSERT INTO people (owner_id, name, birth_date, is_hidden, immich_id, folder_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
+            [u.user_id, name, ip.birthDate || null, Boolean(ip.isHidden), ip.id, folderId],
           );
           personMap.set(ip.id, row.id);
           this.bump(u, 'people');
@@ -684,7 +725,8 @@ export class ImmichImporter {
   private async importAlbums(src: ImmichSource, o: ImportOptions, assetMap: Map<string, { id: string; owner: string }>) {
     const { sql } = this.ctx;
     const p = this.progress;
-    const target = new Map(p.users.filter((u) => u.state === 'done').map((u) => [u.immich_id, u.user_id]));
+    // Album fra Immich tas bare med for brukere som importeres til biblioteket (ikke til et album eller en mappe).
+    const target = new Map(p.users.filter((u) => u.state === 'done' && !u.dest).map((u) => [u.immich_id, u.user_id]));
     const ourUsers = [...new Set(target.values())];
     for (const al of await src.albums()) {
       try {
@@ -745,7 +787,8 @@ export class ImmichImporter {
       this.bump(u, 'skipped');
       return null;
     }
-    // Allerede importert (eller samme fil finnes fra før)?
+    // Allerede importert (eller samme fil finnes fra før, i biblioteket eller en mappe)? Samme fil importeres aldri to
+    // ganger til samme bruker.
     let ours = (await one<{ id: string }>(sql, 'SELECT id FROM assets WHERE owner_id = $1 AND immich_id = $2', [owner, a.id]))?.id;
     const hex = hexChecksum(a.checksum);
     if (!ours && hex) {
@@ -755,7 +798,8 @@ export class ImmichImporter {
     const ex = a.exifInfo ?? {};
     const takenAt = ex.dateTimeOriginal ?? a.fileCreatedAt;
     if (ours) {
-      this.bump(u, 'existing');
+      if (isLivePart) this.bump(u, 'existing');
+      else if (!(await this.place(ours, u))) return null;
       await this.applyFlags(ours, a, o);
       await this.refreshExisting(ours, a, o, u, us);
       // Importert før uten videodelen (eller Immich har hentet den ut siden): koble den nå.
@@ -802,12 +846,14 @@ export class ImmichImporter {
     const r = await insertAsset(sql, {
       owner_id: owner, type, original_path: path, original_name: a.originalFileName, checksum, file_size: st.size,
       file_mtime: st.mtime, source, taken_at: new Date(takenAt), local_taken_at: localFrom(a.localDateTime ?? takenAt), immich_id: a.id,
+      folder_id: u.dest?.kind === 'folder' ? u.dest.folder_id ?? null : null,
     });
     if (r.duplicate) {
       // Samme fil fantes fra før med en annen sti. Kopien vår trengs ikke.
       if (storage.owns(path)) await rm(path, { force: true });
       await sql.query('UPDATE assets SET immich_id = COALESCE(immich_id, $2), immich_path = COALESCE(immich_path, $3) WHERE id = $1', [r.id, a.id, a.originalPath]);
-      this.bump(u, 'existing');
+      if (isLivePart) this.bump(u, 'existing');
+      else if (!(await this.place(r.id, u))) return null;
       await this.applyFlags(r.id, a, o);
       return r.id;
     }
@@ -855,6 +901,7 @@ export class ImmichImporter {
     }
     const liveId = detail.livePhotoVideoId ?? a.livePhotoVideoId;
     if (liveId && !isLivePart) await this.importLivePart(us, liveId, r.id, a, o, u, personMap);
+    if (!isLivePart && u.dest?.kind === 'album' && u.dest.album_id) await this.addToAlbum(u.dest.album_id, [r.id], owner);
     this.bump(u, 'imported');
     if (await this.importThumbs(us, a, r.id, owner, type, o)) this.bump(u, 'thumbs');
     await processNew(this.ctx, r.id);
@@ -940,6 +987,49 @@ export class ImmichImporter {
     } finally {
       await rm(tmp, { force: true });
     }
+  }
+
+  /**
+   * En asset som fantes fra før hos brukeren: legg den der importen skal (album eller mappe). Gir false hvis den skal
+   * hoppes over (finnes i biblioteket, og valget er «hopp over»).
+   *
+   * - Biblioteket: som før («fantes fra før»).
+   * - Album: legges i albumet, hvis den ikke er i en avlukket mappe.
+   * - Mappe: er den allerede i mappa, er den «fra før». Ligger den i biblioteket, flyttes den inn («flytt til mappa»)
+   *   eller får ligge («hopp over»). Har brukeren selv flyttet den ut av en mappe, eller ligger den i en annen mappe,
+   *   får den ligge.
+   */
+  private async place(id: string, u: UserProgress): Promise<boolean> {
+    const d = u.dest;
+    if (!d || d.kind === 'library') {
+      this.bump(u, 'existing');
+      return true;
+    }
+    const row = await one<{ folder_id: string | null; left: boolean }>(this.ctx.sql, 'SELECT folder_id, left_folder_at IS NOT NULL AS left FROM assets WHERE id = $1', [id]);
+    if (d.kind === 'album') {
+      if (!row?.folder_id && d.album_id) await this.addToAlbum(d.album_id, [id], u.user_id);
+      this.bump(u, 'existing');
+      return true;
+    }
+    if (row?.folder_id === d.folder_id) {
+      this.bump(u, 'existing');
+      return true;
+    }
+    if (!row?.folder_id && d.on_duplicate === 'move' && !row?.left && d.folder_id) {
+      await moveAssets(this.ctx, u.user_id, [id], d.folder_id, false);
+      this.bump(u, 'moved');
+      return true;
+    }
+    this.bump(u, 'kept');
+    return false;
+  }
+
+  private async addToAlbum(albumId: string, ids: string[], owner: string) {
+    await this.ctx.sql.query(
+      `INSERT INTO album_assets (album_id, asset_id, added_by) SELECT $1, unnest($2::uuid[]), $3 ON CONFLICT DO NOTHING`,
+      [albumId, ids, owner],
+    );
+    await this.ctx.sql.query('UPDATE albums SET updated_at = now() WHERE id = $1', [albumId]);
   }
 
   private async applyFlags(id: string, a: ImmichAsset, o: ImportOptions) {

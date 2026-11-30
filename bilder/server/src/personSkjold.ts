@@ -60,7 +60,7 @@ export async function syncPersonShare(sql: Sql, personId: string): Promise<strin
     const added = await q.query(
       `INSERT INTO album_assets (album_id, asset_id, added_by)
        SELECT $1, a.id, a.owner_id FROM assets a
-        WHERE a.owner_id = $2 AND NOT a.is_trashed AND NOT a.is_archived
+        WHERE a.owner_id = $2 AND NOT a.is_trashed AND NOT a.is_archived AND a.folder_id IS NULL
           AND EXISTS (SELECT 1 FROM faces f WHERE f.asset_id = a.id AND f.person_id = $3)
        ON CONFLICT DO NOTHING RETURNING asset_id`,
       [albumId, p.owner_id, p.id],
@@ -68,7 +68,7 @@ export async function syncPersonShare(sql: Sql, personId: string): Promise<strin
     const removed = await q.query(
       `DELETE FROM album_assets aa WHERE aa.album_id = $1 AND NOT EXISTS (
           SELECT 1 FROM assets a JOIN faces f ON f.asset_id = a.id
-           WHERE a.id = aa.asset_id AND f.person_id = $2 AND NOT a.is_trashed AND NOT a.is_archived)
+           WHERE a.id = aa.asset_id AND f.person_id = $2 AND NOT a.is_trashed AND NOT a.is_archived AND a.folder_id IS NULL)
        RETURNING asset_id`,
       [albumId, p.id],
     );

@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as A from '../actions';
+import { moveToFolderAction } from '../avlukket';
 import { count } from '../format';
 import { select, useSelection } from '../store';
 import { colors } from '../theme';
@@ -20,6 +21,8 @@ export function defaultActions(lookup: (id: string) => Asset | undefined, opts: 
     },
     { icon: 'share', label: 'Del', run: (ids) => A.shareAssets(ids) },
     { icon: 'album', label: 'Legg i album', run: async (ids) => { if (await A.addToAlbum(ids)) select.clear(); } },
+    // Avlukket mappe: bildene vises da bare inne i mappa (Bibliotek → Mapper).
+    { icon: 'vault', label: 'Flytt til mappe', run: async (ids) => { if (await moveToFolderAction(ids)) select.clear(); } },
     { icon: 'archive', label: opts.archived ? 'Ta ut av arkivet' : 'Arkiver', run: async (ids) => { if (await A.archive(ids, opts.archived)) select.clear(); } },
     { icon: 'trash', label: 'Slett', danger: true, run: async (ids) => { if (await A.trash(ids)) select.clear(); } },
   ];
