@@ -160,7 +160,7 @@ describe('Skjold Cloud', () => {
         port: 8484,
         upstream: '127.0.0.1',
         urls: { remote: '', local: ['http://192.168.1.20:8484'] },
-        redirect_uris: ['http://192.168.1.20:8484/api/auth/skjold/callback', 'skjolddrive://auth', 'skjolddrive-desktop://auth'],
+        redirect_uris: ['http://192.168.1.20:8484/api/auth/skjold/callback', 'skjolddrive://auth', 'skjolddrive-desktop://auth', 'skjoldkontor://auth', 'skjoldkontor-desktop://auth'],
         remote: { name: 'drive' },
       });
       expect(body.instance_id).toMatch(/^[A-Za-z0-9]{32}$/);
@@ -241,7 +241,7 @@ describe('Skjold Cloud', () => {
       const cfg = await t.api('GET', '/api/auth/skjold/config', undefined, '');
       expect(cfg.status).toBe(200);
       expect(cfg.json).toMatchObject({ enabled: true, client_id: 'drive-klient', authorization_endpoint: `${cloud.url}/oauth/authorize`, scope: 'openid profile email' });
-      expect(cfg.json.app_redirect_uris).toEqual(['skjolddrive://auth', 'skjolddrive-desktop://auth']);
+      expect(cfg.json.app_redirect_uris).toEqual(['skjolddrive://auth', 'skjolddrive-desktop://auth', 'skjoldkontor://auth', 'skjoldkontor-desktop://auth']);
       expect(JSON.stringify(cfg.json)).not.toMatch(/hemmelig/);
       // Web: redirect til Skjold, så callback med kode.
       const start = await t.api('GET', '/api/auth/skjold/login?return_to=/mappe', undefined, '');

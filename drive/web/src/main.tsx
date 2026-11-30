@@ -15,6 +15,7 @@ import { Login } from './views/Login';
 import { Drive } from './views/Drive';
 import { PublicShare } from './views/PublicShare';
 import { KontorView } from './views/Kontor';
+import { KontorStart } from './views/KontorStart';
 
 // Tema: lagret valg, ellers systemets.
 try {
@@ -63,6 +64,11 @@ function App() {
   if (path.startsWith('/s/')) return (<><PublicShare token={path.slice(3).split('/')[0] ?? ''} /><Toasts /></>);
   if (me === undefined) return <div class="laster-side"><span class="spinner" /></div>;
   if (me === null) return (<><Login needsAdmin={needsAdmin} skjold={skjold} onDone={load} /><Toasts /></>);
+  if (kontor?.[1] === 'ny') {
+    const q = new URLSearchParams(path.split('?')[1] ?? '');
+    const slag = (['dokument', 'regneark', 'presentasjon'] as const).find((s) => s === q.get('slag')) ?? 'dokument';
+    return (<><KontorStart me={me} slag={slag} mappe={q.get('mappe') || 'root'} /><Toasts /></>);
+  }
   if (kontor) return (<><KontorView key={kontor[1]} kilde={{ slag: 'bruker', id: decodeURIComponent(kontor[1]!), me }} /><Toasts /></>);
   return (<><Drive me={me} reloadMe={load} /><Toasts /></>);
 }

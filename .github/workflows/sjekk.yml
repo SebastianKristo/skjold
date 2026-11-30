@@ -1,4 +1,4 @@
-# Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk, Skjold Bilder, Skjold Drive, Skjold Stack, Skjold Backup og Skjold Oppdaterer.
+# Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk, Skjold Bilder, Skjold Drive, Skjold Kontor, Skjold Stack, Skjold Backup og Skjold Oppdaterer.
 # Ingen hemmeligheter og ingen publisering – trygt for bidrag utenfra. Utgivelsene ligger i .github/workflows-venter/
 # til overgangen er ferdig (se docs/MIGRERING.md).
 name: Sjekk
@@ -140,6 +140,18 @@ jobs:
         working-directory: drive/server
       - run: npm run test:ekte
         working-directory: drive/app
+
+  kontor-app:
+    name: Skjold Kontor-appen (kontor/app)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: kontor/app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: kontor/app/package-lock.json }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
 
   drive-synk:
     name: Skjold Drive synkmotoren (drive/desktop/synk)

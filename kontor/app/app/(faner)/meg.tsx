@@ -1,0 +1,43 @@
+import { Linking, View } from 'react-native';
+import { api } from '../../src/api';
+import { FilRad, Kort, Seksjon, Side } from '../../src/komponenter';
+import { velgFraTelefonen } from '../../src/velg';
+import { Initialer, Knapp, Ikon, T } from '../../src/ui';
+import { colors } from '../../src/theme';
+
+/** Meg: kontoen, serveren, «Åpne fil fra telefonen» og logg ut. */
+export default function Meg() {
+  const u = api.user;
+  return (
+    <Side tittel={<T size={24} weight="bold" style={{ letterSpacing: -0.6 }}>Meg</T>}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 18 }}>
+        <Initialer navn={u?.name || u?.username || '?'} size={56} />
+        <View style={{ flex: 1 }}>
+          <T size={18} weight="semibold">{u?.name || u?.username}</T>
+          <T size={12.5} mono color={colors.dim} numberOfLines={1}>{api.serverUrl.replace(/^https?:\/\//, '')}</T>
+        </View>
+      </View>
+      <Seksjon tittel="Filer">
+        <Kort>
+          <FilRad navn="Åpne en fil fra telefonen" under="Lastes opp til «Skjold Kontor» i Drive og åpnes" onPress={() => void velgFraTelefonen()} sist />
+        </Kort>
+        <T size={12.5} color={colors.dim} style={{ marginTop: 10, lineHeight: 18 }}>
+          Du kan også trykke «Åpne i Skjold Kontor» (eller dele til appen) fra Filer, e-post og andre apper.
+        </T>
+      </Seksjon>
+      <Seksjon tittel="Om Skjold Kontor">
+        <T size={13.5} color={colors.dim} style={{ lineHeight: 20 }}>
+          Redigeringen skjer i Skjold Kontor på serveren, så appen trenger nett. Alt lagres i Skjold Drive, og hver lagring blir en
+          versjon. Skjold Kontor bygger på Collabora Online og LibreOffice (MPL-2.0).
+        </T>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+          <T size={13.5} weight="semibold" color={colors.accent} onPress={() => void Linking.openURL(api.serverUrl)}>Åpne Drive i nettleseren</T>
+          <Ikon navn="pil" size={16} color={colors.accent} />
+        </View>
+      </Seksjon>
+      <View style={{ marginTop: 32 }}>
+        <Knapp variant="flate" tittel="Logg ut" ikon={<Ikon navn="ut" size={18} color={colors.danger} />} onPress={() => void api.logout()} />
+      </View>
+    </Side>
+  );
+}

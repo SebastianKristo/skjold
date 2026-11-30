@@ -40,6 +40,30 @@ window.addEventListener('load', function () {
     var t = document.querySelectorAll('[id*="onboarding"]');
     for (var i = 0; i < t.length; i++) byttNavn(t[i]);
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  // Fanene: «Se gjennom» i stedet for motorens «Gjennomgang» (samme ord som i de vanlige kontorpakkene).
+  var FANER = { 'Review-tab-label': 'Se gjennom' };
+  function navnPåFaner() {
+    for (var id in FANER) {
+      var f = document.getElementById(id);
+      if (f && f.textContent !== FANER[id]) f.textContent = FANER[id];
+    }
+  }
+  new MutationObserver(navnPåFaner).observe(document.body, { childList: true, subtree: true });
+  // Dokument på stor skjerm: start på 100 % med siden midt på flaten (motoren fyller ellers bredden).
+  // Bruker motorens egen zoomkontroll; finnes den ikke (annen versjon), skjer ingenting.
+  function hundreProsent() {
+    var a = window.app;
+    if (!a || !a.map || !a.zoomControl) return setTimeout(hundreProsent, 300);
+    function sett() {
+      try {
+        if (a.map.getDocType() === 'text' && window.innerWidth >= 1100) a.zoomControl.zoomTo(a.map.options.zoom, undefined, true);
+      } catch (e) { /* ikke så farlig */ }
+    }
+    if (a.map._docLoaded) sett();
+    else a.map.once('docloaded', function () { setTimeout(sett, 50); });
+  }
   settLogo();
   settOm();
+  navnPåFaner();
+  hundreProsent();
 });
