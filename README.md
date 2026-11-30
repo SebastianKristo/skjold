@@ -121,6 +121,24 @@ Alt ligger samlet i [siste utgivelse](https://github.com/SebastianKristo/pult-fo
 - **Filer til 3D-printer:** `skjold-3d-print.zip` med én mappe per produkt. Hver mappe har ferdige plater for Creality K2 (`.3mf`), enkeltdeler (STL), kilde (OpenSCAD) og egen `LES_MEG.md`
 - **Bruksanvisning** (PDF) og **fastvare** for Røst
 
+### Android
+
+Alle Skjold-appene finnes som APK, klare til å installeres rett på telefonen. Se [docs/android.md](docs/android.md)
+for hvordan du installerer, og hva du gjør når det står «Appen ble ikke installert» (som regel: avinstaller den gamle
+appen én gang, fordi den er signert med en annen nøkkel).
+
+| App | APK |
+|---|---|
+| Skjold (enhetene) | [siste `app-v…` i pult-forsterker](https://github.com/SebastianKristo/pult-forsterker/releases?q=app-v&expanded=true) |
+| Skjold Musikk | [SkjoldMusikk.apk](https://github.com/SebastianKristo/skjold/releases/download/musikk-android-latest/SkjoldMusikk.apk) |
+| Skjold Media | [SkjoldMedia.apk](https://github.com/SebastianKristo/skjold/releases/download/media-android-latest/SkjoldMedia.apk) · [Android TV](https://github.com/SebastianKristo/skjold/releases/download/media-android-latest/SkjoldMediaTV.apk) |
+| Skjold Bilder | [SkjoldBilder.apk](https://github.com/SebastianKristo/skjold/releases/download/bilder-android-latest/SkjoldBilder.apk) |
+| Skjold Drive | [SkjoldDrive.apk](https://github.com/SebastianKristo/skjold/releases/download/drive-android-latest/SkjoldDrive.apk) |
+| Skjold Dokument, Regneark, Presentasjon | [Dokument](https://github.com/SebastianKristo/skjold/releases/download/kontor-dokument-android-latest/SkjoldDokument.apk) · [Regneark](https://github.com/SebastianKristo/skjold/releases/download/kontor-regneark-android-latest/SkjoldRegneark.apk) · [Presentasjon](https://github.com/SebastianKristo/skjold/releases/download/kontor-presentasjon-android-latest/SkjoldPresentasjon.apk) |
+| Skjold Skriv | [SkjoldSkriv.apk](https://github.com/SebastianKristo/skjold/releases/download/skriv-android-latest/SkjoldSkriv.apk) |
+| Skjold Notat | [SkjoldNotat.apk](https://github.com/SebastianKristo/skjold/releases/download/notat-android-latest/SkjoldNotat.apk) |
+| Skjold Stack, Skjold Backup | nettsiden som app: Chrome → **Legg til på startskjermen** (krever https) |
+
 ## Hva som ligger hvor
 
 | Mappe | Innhold |

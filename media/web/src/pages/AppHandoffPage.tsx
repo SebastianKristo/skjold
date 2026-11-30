@@ -8,7 +8,7 @@ import { useDocumentTitle } from '../utils/hooks';
 import '../styles/linkdevice.css';
 
 /** Android-pakken til Skjold Media for telefon og nettbrett (apps/android/app). */
-const ANDROID_PACKAGE = 'no.skjold.app';
+const ANDROID_PACKAGE = 'no.kristo.skjold.media';
 /** Husker «Fortsett i nettleseren» for denne fanen, så siden ikke spør igjen. */
 export const HANDOFF_SKIP_KEY = 'skjold.link.web';
 

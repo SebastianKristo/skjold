@@ -1,0 +1,32 @@
+// Felles for alle Android-byggene i Skjold. Lastes med «./gradlew --init-script "$SKJOLD_GRADLE_INIT" …».
+// Miljøet settes av .github/actions/android-signering:
+//   SKJOLD_ANDROID_KEYSTORE, SKJOLD_ANDROID_KEYSTORE_PASSORD, SKJOLD_ANDROID_KEY_ALIAS, SKJOLD_ANDROID_KEY_PASSORD
+//       nøkkelen release-bygget signeres med (samme for alle appene, så oppdateringer kan installeres over de gamle)
+//   ANDROID_VERSION_CODE   byggnummeret (versionCode)
+//   SKJOLD_APP_ID          valgfritt: applicationId, for apper der Android-prosjektet kommer fra et annet repo
+//
+// Endringene gjøres i finalizeDsl: etter at byggeskriptet til appen har kjørt, og før variantene lages.
+// Da virker det likt for Expo (prebuild), Capacitor og vanlige Gradle-prosjekter (Groovy og Kotlin).
+def miljo = System.getenv()
+
+gradle.allprojects { prosjekt ->
+    prosjekt.plugins.withId('com.android.application') {
+        def komponenter = prosjekt.extensions.getByName('androidComponents')
+        komponenter.finalizeDsl({ android ->
+            def fil = miljo['SKJOLD_ANDROID_KEYSTORE']
+            if (fil) {
+                def nokkel = android.signingConfigs.findByName('skjoldFelles') ?: android.signingConfigs.create('skjoldFelles')
+                nokkel.storeFile = new File(fil)
+                nokkel.storePassword = miljo['SKJOLD_ANDROID_KEYSTORE_PASSORD']
+                nokkel.keyAlias = miljo['SKJOLD_ANDROID_KEY_ALIAS']
+                nokkel.keyPassword = miljo['SKJOLD_ANDROID_KEY_PASSORD'] ?: miljo['SKJOLD_ANDROID_KEYSTORE_PASSORD']
+                android.buildTypes.getByName('release').signingConfig = nokkel
+                prosjekt.logger.lifecycle("Skjold: ${prosjekt.path} signeres med ${new File(fil).name} (${miljo['SKJOLD_ANDROID_KEY_ALIAS']}).")
+            }
+            def kode = miljo['ANDROID_VERSION_CODE']
+            if (kode) android.defaultConfig.versionCode = kode as Integer
+            def appId = miljo['SKJOLD_APP_ID']
+            if (appId) android.defaultConfig.applicationId = appId
+        } as Action)
+    }
+}

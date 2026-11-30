@@ -1,0 +1,176 @@
+# Felles signeringsnøkkel og byggnummer for alle Android-appene i Skjold.
+#
+# Alle Android-byggene må signeres med SAMME nøkkel. Ellers nekter Android å installere en ny versjon over den gamle
+# («Appen ble ikke installert»). Bruk:
+#
+#   - uses: ./.github/actions/android-signering
+#     with:
+#       keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+#       keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+#       key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+#       key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+#   - run: ./gradlew --init-script "$SKJOLD_GRADLE_INIT" assembleRelease
+#
+# Med hemmelighetene: release-nøkkelen (lag den med scripts/lag-android-nokkel.sh).
+# Uten dem: en reservenøkkel som lages første gang og huskes i Actions-cachen (samme nøkkel for alle appene i repoet),
+# så nye bygg likevel kan installeres over de gamle. Jobbsammendraget sier tydelig fra om at release-nøkkelen mangler.
+# Merk: GitHub sletter en cache som ikke er brukt på 7 dager. Da lages en ny reservenøkkel, og appene må avinstalleres
+# én gang. Reservenøkkelen er heller ikke hemmelig (repoet er offentlig, og cachen kan leses av arbeidsflyter i
+# pull requests). Den er bare for å komme i gang: legg inn release-nøkkelen.
+#
+# Setter i miljøet til resten av jobben:
+#   ANDROID_VERSION_CODE      byggnummeret (minutter siden 1.1.2020, alltid stigende, også på tvers av repoer)
+#   SKJOLD_GRADLE_INIT        init-skriptet som signerer release-bygget og setter byggnummeret (.github/android/)
+#   SKJOLD_ANDROID_KEYSTORE, SKJOLD_ANDROID_KEYSTORE_PASSORD, SKJOLD_ANDROID_KEY_ALIAS, SKJOLD_ANDROID_KEY_PASSORD
+#   SKJOLD_SERTIFIKAT_SHA256  fingeravtrykket til sertifikatet (sjekkes av .github/android/sjekk-apk.sh)
+name: Android-signering
+description: Felles signeringsnøkkel (eller en husket reservenøkkel) og byggnummer for Android-appene i Skjold.
+
+inputs:
+  keystore:
+    description: Nøkkelfila (.jks/.keystore) som base64 (hemmeligheten ANDROID_KEYSTORE_BASE64).
+    required: false
+    default: ''
+  keystore-passord:
+    description: Passordet til nøkkelfila (ANDROID_KEYSTORE_PASSORD).
+    required: false
+    default: ''
+  key-alias:
+    description: Navnet på nøkkelen i fila (ANDROID_KEY_ALIAS).
+    required: false
+    default: ''
+  key-passord:
+    description: Passordet til nøkkelen (ANDROID_KEY_PASSORD). Tomt = samme som keystore-passord.
+    required: false
+    default: ''
+
+outputs:
+  kilde:
+    description: «release» (hemmelighetene) eller «reserve» (nøkkelen fra cachen).
+    value: ${{ steps.valg.outputs.kilde }}
+
+runs:
+  using: composite
+  steps:
+    - name: Byggnummer og release-nøkkel
+      id: valg
+      shell: bash
+      env:
+        KS_B64: ${{ inputs.keystore }}
+        KS_PASS: ${{ inputs.keystore-passord }}
+        KS_ALIAS: ${{ inputs.key-alias }}
+        KEY_PASS: ${{ inputs.key-passord }}
+      run: |
+        set -euo pipefail
+        # Byggnummer: minutter siden 1.1.2020. Stiger alltid, passer i versionCode (maks 2 100 000 000)
+        # og er høyere enn alle de gamle byggnumrene (github.run_number).
+        CODE=$(( ($(date +%s) - 1577836800) / 60 ))
+        echo "ANDROID_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+        echo "SKJOLD_GRADLE_INIT=$GITHUB_WORKSPACE/.github/android/skjold-android.gradle" >> "$GITHUB_ENV"
+        echo "Byggnummer (versionCode): $CODE"
+
+        if [ -z "$KS_B64" ]; then
+          echo "kilde=reserve" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        DIR="$RUNNER_TEMP/skjold-android"; mkdir -p "$DIR"
+        printf '%s' "$KS_B64" | base64 -d > "$DIR/release.keystore"
+        if [ -z "$KS_PASS" ]; then
+          # Den gamle hemmeligheten var en debug.keystore med Androids standardpassord.
+          echo "::notice::ANDROID_KEYSTORE_PASSORD mangler – prøver nøkkelfila som en gammel debug.keystore (passord «android»)."
+          KS_PASS=android; KS_ALIAS=${KS_ALIAS:-androiddebugkey}
+        fi
+        KEY_PASS=${KEY_PASS:-$KS_PASS}
+        if [ -z "$KS_ALIAS" ]; then
+          echo "::error::ANDROID_KEY_ALIAS mangler. Sett den til navnet du ga nøkkelen i scripts/lag-android-nokkel.sh (vanligvis «skjold»)."
+          exit 1
+        fi
+        export KS_PASS
+        if ! keytool -list -keystore "$DIR/release.keystore" -storepass:env KS_PASS -alias "$KS_ALIAS" >/dev/null 2>&1; then
+          echo "::error::Fikk ikke åpnet release-nøkkelen. Sjekk ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSORD og ANDROID_KEY_ALIAS."
+          exit 1
+        fi
+        {
+          echo "SKJOLD_ANDROID_KEYSTORE=$DIR/release.keystore"
+          echo "SKJOLD_ANDROID_KEYSTORE_PASSORD=$KS_PASS"
+          echo "SKJOLD_ANDROID_KEY_ALIAS=$KS_ALIAS"
+          echo "SKJOLD_ANDROID_KEY_PASSORD=$KEY_PASS"
+        } >> "$GITHUB_ENV"
+        echo "kilde=release" >> "$GITHUB_OUTPUT"
+
+    # Uten hemmelighetene: én reservenøkkel for hele repoet, husket i cachen (samme nøkkel i alle arbeidsflytene).
+    - name: Hent reservenøkkelen fra cachen
+      if: steps.valg.outputs.kilde == 'reserve'
+      id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.skjold-android-reserve
+        key: skjold-android-reservenokkel-v1
+
+    - name: Lag reservenøkkelen (første gang)
+      if: steps.valg.outputs.kilde == 'reserve' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p ~/.skjold-android-reserve
+        # Passordet er ikke hemmelig: nøkkelen ligger bare i Actions-cachen til dette repoet.
+        keytool -genkeypair -v -keystore ~/.skjold-android-reserve/reserve.keystore -storetype PKCS12 \
+          -storepass skjold-reserve -keypass skjold-reserve -alias skjold-reserve \
+          -keyalg RSA -keysize 4096 -validity 10000 \
+          -dname "CN=Skjold Lab (reservenokkel), O=Skjold Lab, C=NO" >/dev/null
+        echo "Laget en ny reservenøkkel."
+
+    - name: Husk reservenøkkelen
+      if: steps.valg.outputs.kilde == 'reserve' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.skjold-android-reserve
+        key: skjold-android-reservenokkel-v1
+
+    # Starter flere Android-bygg samtidig første gang (f.eks. Kontor-appene), lager hver sin nøkkel, og bare én blir lagret.
+    # Vent litt og hent den som ble lagret, så alle byggene bruker samme nøkkel.
+    - name: Vent på at nøkkelen er lagret
+      if: steps.valg.outputs.kilde == 'reserve' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: sleep 20
+
+    - name: Hent reservenøkkelen som ble lagret
+      if: steps.valg.outputs.kilde == 'reserve' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.skjold-android-reserve
+        key: skjold-android-reservenokkel-v1
+
+    - name: Bruk reservenøkkelen
+      if: steps.valg.outputs.kilde == 'reserve'
+      shell: bash
+      run: |
+        {
+          echo "SKJOLD_ANDROID_KEYSTORE=$HOME/.skjold-android-reserve/reserve.keystore"
+          echo "SKJOLD_ANDROID_KEYSTORE_PASSORD=skjold-reserve"
+          echo "SKJOLD_ANDROID_KEY_ALIAS=skjold-reserve"
+          echo "SKJOLD_ANDROID_KEY_PASSORD=skjold-reserve"
+        } >> "$GITHUB_ENV"
+        echo "::warning::Release-nøkkelen mangler (ANDROID_KEYSTORE_BASE64). Bygget signeres med reservenøkkelen fra cachen."
+        {
+          echo "### Release-nøkkelen mangler"
+          echo
+          echo "APK-en er signert med **reservenøkkelen** fra Actions-cachen, ikke med release-nøkkelen."
+          echo "Nye bygg kan installeres over de gamle så lenge cachen finnes, men GitHub sletter den etter 7 dager uten bruk."
+          echo "Reservenøkkelen er ikke hemmelig (cachen kan leses fra pull requests), så den er bare for å komme i gang."
+          echo
+          echo "Lag release-nøkkelen med \`scripts/lag-android-nokkel.sh\` og legg inn hemmelighetene"
+          echo "\`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_KEYSTORE_PASSORD\`, \`ANDROID_KEY_ALIAS\` og \`ANDROID_KEY_PASSORD\`."
+          echo "Bytter du nøkkel, må appene avinstalleres én gang (se docs/android.md)."
+          echo
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Fingeravtrykket til sertifikatet
+      shell: bash
+      run: |
+        set -euo pipefail
+        FP=$(keytool -list -v -keystore "$SKJOLD_ANDROID_KEYSTORE" -storepass:env SKJOLD_ANDROID_KEYSTORE_PASSORD -alias "$SKJOLD_ANDROID_KEY_ALIAS" \
+          | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | head -n1 | tr -d ':' | tr 'A-F' 'a-f')
+        [ -n "$FP" ] || { echo "::error::Fant ikke fingeravtrykket til nøkkelen."; exit 1; }
+        echo "SKJOLD_SERTIFIKAT_SHA256=$FP" >> "$GITHUB_ENV"
+        echo "Sertifikat (SHA-256): $FP"

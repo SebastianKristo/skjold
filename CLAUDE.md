@@ -28,7 +28,7 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 | `custom_components/`, `ha-kort/`, `homey/`, `esphome/` | Integrasjoner og ESP-enhetene | |
 | `pcb/`, `kabinett/`, `radio/`, `3d-visning/` | Maskinvare (CC BY-NC-SA) | |
 | `docs/` | Veiledninger og API | |
-| `.github/workflows/` | Aktive arbeidsflyter (bare `sjekk.yml` til overgangen) | |
+| `.github/workflows/` | Aktive arbeidsflyter: `sjekk.yml`, Docker-bildene og Android-appene (`*-android.yml`, `*-app.yml`; se `docs/android.md`) | |
 | `.github/workflows-venter/` | Utgivelsene, venter på overgangen (flyttes inn i `workflows/` i trinn 2) | |
 
 ## Hvordan delene henger sammen

@@ -1,0 +1,108 @@
+# Skjold Musikk for Android (musikk/app, Expo): APK til sideloading – ingen Play-konto trengs.
+# Kjører ved push til main når appen endres, og når du starter den selv (Actions → «Musikk – Android» → Run workflow).
+# Flyttet fra skjold-klang (trinn 1 i docs/MIGRERING.md). Koden i musikk/ hentes fortsatt derfra, så selve appen endres i
+# skjold-klang; denne arbeidsflyten er vår egen.
+#
+# - sjekk:   TypeScript.
+# - android: expo prebuild + Gradle → SkjoldMusikk.apk (artefakt, og utgivelsen «musikk-android-latest» på main).
+#
+# Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering, hemmelighetene ANDROID_KEYSTORE_BASE64,
+# ANDROID_KEYSTORE_PASSORD, ANDROID_KEY_ALIAS og ANDROID_KEY_PASSORD; se docs/android.md).
+# Pakken er fortsatt no.kristo.skjoldklang (samme som iPhone-appen i App Store Connect, se musikk/app/app.config.ts).
+# Tittelen «… (bygg N)» er versionCode: Skjold Musikk-serveren leser den når appen ser etter oppdateringer.
+name: Musikk – Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['musikk/app/**', '.github/workflows/musikk-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: musikk-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sjekk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: musikk/app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: musikk/app/package-lock.json
+      - run: npm ci
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+  android:
+    needs: sjekk
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: musikk/app
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: musikk/app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Installer avhengigheter
+        run: npm ci
+
+      # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
+      - name: Signeringsnøkkel og byggnummer
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+
+      - name: Lag Android-prosjektet (expo prebuild)
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Bygg APK
+        working-directory: musikk/app/android
+        run: ./gradlew --init-script "$SKJOLD_GRADLE_INIT" assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      - name: Gi APK-en et navn
+        run: cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldMusikk.apk"
+
+      - name: Sjekk signeringen
+        run: bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldMusikk.apk" no.kristo.skjoldklang
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkjoldMusikk-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/SkjoldMusikk.apk
+
+      - name: Publiser på «musikk-android-latest»
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete musikk-android-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create musikk-android-latest "$RUNNER_TEMP/SkjoldMusikk.apk" \
+            --title "Skjold Musikk for Android (bygg $ANDROID_VERSION_CODE)" \
+            --notes "Bygget fra ${GITHUB_SHA::7}. Last ned SkjoldMusikk.apk på telefonen og åpne den for å installere." \
+            --prerelease --target "$GITHUB_SHA"

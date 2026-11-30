@@ -14,7 +14,7 @@ const sub=s=>String(s).replace(/\$\{(\w+)\}/g,(_,n)=>sec(n));
 // Pi-hole-adresser lagres ofte som http://ip/admin, men API-et ligger på /api
 const target=u=>sub(u).replace(/\/admin\/+api\/(auth|stats|history)/,'/api/$1');
 const masked=()=>{const o={};new Set([...DEF,...Object.keys(secrets)]).forEach(n=>o[n]=sec(n)?'${'+n+'}':'');return o};
-const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.json':'application/json','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8'};
+const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8'};
 const body=req=>new Promise(r=>{const c=[];req.on('data',d=>c.push(d));req.on('end',()=>r(Buffer.concat(c)))});
 const json=(res,code,o)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(o))};
 // ── Skjold Cloud: automatisk kobling med SKJOLD_CLOUD_KEY (se cloud.js) ──────

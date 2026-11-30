@@ -2,13 +2,14 @@
 # Kjører ved push til main og i pull requests når appen endres, og når du starter den selv
 # (Actions → «Media – Android» → Run workflow).
 #
-# - SkjoldMediaTV.apk  (Android TV / Google TV, no.skjold.tv)
-# - SkjoldMedia.apk    (telefon og nettbrett, no.skjold.app)
+# - SkjoldMediaTV.apk  (Android TV / Google TV, no.kristo.skjold.media.tv)
+# - SkjoldMedia.apk    (telefon og nettbrett, no.kristo.skjold.media)
 # Begge lastes opp som artefakter, og på main til utgivelsen «media-android-latest».
 # Installering på TV-en: media/docs/ANDROID-TV.md og media/apps/android/tools/tv.sh.
 #
-# Valgfritt: ANDROID_KEYSTORE_BASE64 – en fast debug.keystore (samme som Skjold Bilder bruker). Med den kan nye bygg
-# installeres over de gamle; uten den signeres hvert bygg med en ny nøkkel, og appen må avinstalleres før oppdatering.
+# Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering, hemmelighetene ANDROID_KEYSTORE_BASE64,
+# ANDROID_KEYSTORE_PASSORD, ANDROID_KEY_ALIAS og ANDROID_KEY_PASSORD). Uten dem brukes reservenøkkelen fra cachen, så nye
+# bygg likevel kan installeres over de gamle. Se docs/android.md.
 name: Media – Android
 
 on:
@@ -42,27 +43,29 @@ jobs:
       # The runner already has the Android SDK (ANDROID_HOME); setup-android fails on its sdkmanager «tools» package
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Signeringsnøkkel
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          mkdir -p "$HOME/.android"
-          if [ -n "$KEYSTORE" ]; then
-            echo "$KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
-            echo "Bruker fast signeringsnøkkel."
-          else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 mangler – APK-ene signeres med en midlertidig nøkkel (avinstaller før oppdatering)."
-          fi
+      # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
+      - name: Signeringsnøkkel og byggnummer
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
 
       - name: Bygg APK-ene
         run: |
           chmod +x gradlew
-          ./gradlew :tv:assembleRelease :app:assembleRelease --no-daemon -PversionCode=${{ github.run_number }}
+          ./gradlew --init-script "$SKJOLD_GRADLE_INIT" :tv:assembleRelease :app:assembleRelease --no-daemon -PversionCode="$ANDROID_VERSION_CODE"
 
       - name: Gi APK-ene navn
         run: |
           cp tv/build/outputs/apk/release/tv-release.apk "$RUNNER_TEMP/SkjoldMediaTV.apk"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldMedia.apk"
+
+      - name: Sjekk signeringen
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldMediaTV.apk" no.kristo.skjold.media.tv
+          bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldMedia.apk" no.kristo.skjold.media
 
       - uses: actions/upload-artifact@v4
         with:
@@ -79,6 +82,6 @@ jobs:
         run: |
           gh release delete media-android-latest --yes --cleanup-tag 2>/dev/null || true
           gh release create media-android-latest "$RUNNER_TEMP/SkjoldMediaTV.apk" "$RUNNER_TEMP/SkjoldMedia.apk" \
-            --title "Skjold Media for Android og Android TV (bygg ${{ github.run_number }})" \
+            --title "Skjold Media for Android og Android TV (bygg $ANDROID_VERSION_CODE)" \
             --notes "Bygget fra ${GITHUB_SHA::7}. TV: se media/docs/ANDROID-TV.md (installer med tools/tv.sh). Telefon: last ned SkjoldMedia.apk og åpne den." \
             --prerelease --target "$GITHUB_SHA"

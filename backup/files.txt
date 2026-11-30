@@ -20,6 +20,13 @@ public/index.html
 public/ambient.html
 public/icon.svg
 public/icon-180.png
+public/manifest.webmanifest
+public/sw.js
+public/pwa.js
+public/offline.html
+public/pwa/ikon-192.png
+public/pwa/ikon-512.png
+public/pwa/ikon-maskable-512.png
 public/vendor/lucide.min.js
 public/vendor/qrcode.js
 public/fonts/jetbrains-mono-latin-400-normal.woff2
