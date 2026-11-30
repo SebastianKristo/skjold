@@ -1,15 +1,16 @@
 package no.skjold.tv.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,23 +18,28 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,8 +49,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -57,22 +63,29 @@ import no.skjold.core.model.ItemSummary
 import no.skjold.core.model.ItemType
 import no.skjold.core.ui.Async
 import no.skjold.core.ui.AsyncViewModel
-import no.skjold.core.util.crewLines
 import no.skjold.core.util.displayRole
-import no.skjold.core.util.formatDate
-import no.skjold.core.util.formatRuntime
-import no.skjold.core.util.formatStars
-import no.skjold.core.util.seasonEpisodeText
+import no.skjold.core.util.episodeCode
+import no.skjold.core.util.subtitleLine
 import no.skjold.tv.R
 import no.skjold.tv.TvNavigator
-import no.skjold.tv.ui.TvButton
+import no.skjold.tv.ui.TvAction
+import no.skjold.tv.ui.TvActionRow
+import no.skjold.tv.ui.TvArtCard
+import no.skjold.tv.ui.TvBackdrop
 import no.skjold.tv.ui.TvCardStyle
+import no.skjold.tv.ui.TvChipBar
+import no.skjold.tv.ui.TvClock
 import no.skjold.tv.ui.TvColors
 import no.skjold.tv.ui.TvGutter
-import no.skjold.tv.ui.TvImg
 import no.skjold.tv.ui.TvItemCard
-import no.skjold.tv.ui.TvPill
-import no.skjold.tv.ui.TvShelf
+import no.skjold.tv.ui.TvLogoOrTitle
+import no.skjold.tv.ui.TvRatingTag
+import no.skjold.tv.ui.TvRowTitle
+import no.skjold.tv.ui.heroBackdrop
+import no.skjold.tv.ui.heroLogo
+import no.skjold.tv.ui.heroMeta
+import no.skjold.tv.ui.heroTitle
+import no.skjold.tv.ui.overviewText
 
 private class TvDetailViewModel(private val id: String) : ViewModel() {
     data class State(
@@ -130,6 +143,15 @@ private class TvDetailViewModel(private val id: String) : ViewModel() {
         }
     }
 
+    fun toggleEpisodePlayed(ep: ItemSummary) {
+        viewModelScope.launch {
+            runCatching { repo.setPlayed(ep.id, !ep.userData.played) }.getOrNull()?.let { ud ->
+                _state.update { s -> s.copy(episodes = s.episodes.map { if (it.id == ep.id) it.copy(userData = ud) else it }) }
+                load()
+            }
+        }
+    }
+
     fun toggleFavorite() {
         val d = _state.value.detail ?: return
         viewModelScope.launch {
@@ -153,133 +175,241 @@ fun TvDetailScreen(id: String, navigator: TvNavigator) {
     }
 }
 
+/**
+ * Detail page, TV layout: full-bleed backdrop, season chips at the top (shows), logo/title, season or episode line,
+ * one meta line and three lines of overview; for shows a row of 16:9 episode stills (✓ / progress) – the focused
+ * episode drives the text above and the actions below; then round actions (spill av / fortsett, start på nytt,
+ * favoritt, merk som sett, mer). Cast and «Mer som dette» sit below the fold.
+ */
 @Composable
 private fun TvDetailContent(d: ItemDetail, state: TvDetailViewModel.State, vm: TvDetailViewModel, navigator: TvNavigator) {
     val playFocus = remember { FocusRequester() }
-    LaunchedEffect(d.id) { runCatching { playFocus.requestFocus() } }
+    val moreFocus = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    val episodeRow = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var focusedEpisodeId by remember(d.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(d.id) {
+        delay(60)
+        runCatching { playFocus.requestFocus() }
+    }
+
+    val isShowLike = d.type == ItemType.SHOW || d.type == ItemType.SEASON
+    val focusedEpisode = focusedEpisodeId?.let { id -> state.episodes.firstOrNull { it.id == id } }
+    val defaultTarget: BaseItem? = when (d.type) {
+        ItemType.SHOW -> d.nextUp ?: state.episodes.firstOrNull { !it.userData.played } ?: state.episodes.firstOrNull()
+        ItemType.SEASON -> state.episodes.firstOrNull { !it.userData.played } ?: state.episodes.firstOrNull()
+        else -> d
+    }
+    val target: BaseItem? = focusedEpisode ?: defaultTarget
+
+    // Start the episode row at the episode «Spill av» would play.
+    LaunchedEffect(state.episodes, defaultTarget?.id) {
+        val i = state.episodes.indexOfFirst { it.id == defaultTarget?.id }
+        if (i > 0 && focusedEpisodeId == null) episodeRow.scrollToItem(i)
+    }
+
+    val hasMore = d.cast.isNotEmpty() || d.crew.isNotEmpty() || state.similar.isNotEmpty()
+    val seasonTitle = state.seasons.firstOrNull { it.id == state.seasonId }?.title ?: d.title.takeIf { d.type == ItemType.SEASON }
 
     Box(Modifier.fillMaxSize()) {
-        AsyncImage(model = TvImg.backdrop(d), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to TvColors.background, 0.6f to TvColors.background.copy(alpha = 0.55f), 1f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 1f to TvColors.background)))
+        TvBackdrop(heroBackdrop(d), leftShade = 0.6f)
 
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 56.dp, bottom = 56.dp)) {
-            item("info") {
-                Column(Modifier.padding(horizontal = TvGutter).widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (d.type == ItemType.EPISODE && d.showTitle != null) {
-                        Text(d.showTitle ?: "", style = MaterialTheme.typography.titleLarge, color = TvColors.accent)
-                    }
-                    val logo = TvImg.logo(d)
-                    if (logo != null && d.type != ItemType.EPISODE) {
-                        AsyncImage(model = logo, contentDescription = d.title, contentScale = ContentScale.Fit, alignment = androidx.compose.ui.Alignment.CenterStart, modifier = Modifier.fillMaxWidth(0.8f).height(120.dp))
-                    } else {
-                        Text(d.title, style = MaterialTheme.typography.displaySmall, color = TvColors.label)
-                    }
-                    // Episodes: «Sesong 1 · Episode 3 · Sendt 20. november 2026»
-                    if (d.type == ItemType.EPISODE) {
-                        listOfNotNull(d.seasonEpisodeText(), formatDate(d.premiereDate)?.let { "Sendt $it" }).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
-                            Text(it, style = MaterialTheme.typography.titleMedium, color = TvColors.label)
+        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            item("fold") {
+                Column(Modifier.fillParentMaxHeight().fillMaxWidth().padding(top = 22.dp, bottom = 14.dp)) {
+                    // Season chips (shows) and the clock.
+                    Row(Modifier.fillMaxWidth().padding(start = TvGutter, end = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (d.type == ItemType.SHOW && state.seasons.isNotEmpty()) {
+                            val selected = state.seasons.indexOfFirst { it.id == state.seasonId }.coerceAtLeast(0)
+                            TvChipBar(
+                                state.seasons.map { it.title },
+                                selected = selected,
+                                onSelect = { i ->
+                                    focusedEpisodeId = null
+                                    vm.selectSeason(state.seasons[i].id)
+                                },
+                            )
+                        } else {
+                            Text(
+                                stringResource(
+                                    when (d.type) {
+                                        ItemType.MOVIE -> R.string.type_movie
+                                        ItemType.EPISODE -> R.string.type_episode
+                                        else -> R.string.type_show
+                                    },
+                                ).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TvColors.secondaryLabel,
+                            )
                         }
+                        Spacer(Modifier.weight(1f))
+                        TvClock()
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (d.type != ItemType.EPISODE) d.year?.let { TvPill(it.toString()) }
-                        formatStars(d.rating)?.let { TvPill(it) }
-                        formatRuntime(d.runtime)?.let { TvPill(it) }
-                        d.officialRating?.let { TvPill(it) }
-                        d.mediaSources.firstOrNull()?.video?.let { v ->
-                            if (v.width >= 3200 || v.height >= 2000) TvPill("4K")
-                            if (v.hdr != "SDR") TvPill(if (v.hdr == "DV") "Dolby Vision" else v.hdr)
+                    Spacer(Modifier.weight(1f))
+
+                    // Title block – follows the focused episode.
+                    Column(Modifier.padding(start = TvGutter, end = 48.dp).widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TvLogoOrTitle(heroLogo(d), heroTitle(d), height = 66.dp)
+                        val info: BaseItem = focusedEpisode ?: d
+                        val line = when {
+                            focusedEpisode != null -> listOfNotNull(focusedEpisode.episodeCode(), focusedEpisode.title).joinToString(" · ")
+                            d.type == ItemType.EPISODE -> listOfNotNull(d.episodeCode(), d.title).joinToString(" · ")
+                            isShowLike -> seasonTitle
+                            else -> d.tagline?.takeIf { it.isNotBlank() }
                         }
-                    }
-                    d.tagline?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = TvColors.label) }
-                    d.overview?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = TvColors.secondaryLabel, maxLines = 4, overflow = TextOverflow.Ellipsis) }
-                    if (d.genres.isNotEmpty()) Text(d.genres.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = TvColors.secondaryLabel)
-                    // «Regi: … · Manus: … · Skapt av: … · Kanal: NRK1 · Første episode: …»
-                    val facts = buildList<String> {
-                        d.crewLines().forEach { (label, names) -> add("$label: $names") }
-                        if (d.studios.isNotEmpty()) add((if (d.type == ItemType.MOVIE) "Studio: " else "Kanal: ") + d.studios.take(2).joinToString())
-                        if (d.type == ItemType.SHOW || d.type == ItemType.SEASON) {
-                            formatDate(d.premiereDate)?.let { add((if (d.type == ItemType.SHOW) "Første episode: " else "Premiere: ") + it) }
+                        if (!line.isNullOrBlank()) {
+                            Text(line, style = MaterialTheme.typography.titleLarge, color = TvColors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                    }
-                    if (facts.isNotEmpty()) {
-                        Text(facts.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = TvColors.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 8.dp)) {
-                        val target: BaseItem? = when (d.type) {
-                            ItemType.SHOW -> d.nextUp
-                            ItemType.SEASON -> state.episodes.firstOrNull { !it.userData.played } ?: state.episodes.firstOrNull()
-                            else -> d
-                        }
-                        if (target != null) {
-                            val ud = target.userData
-                            val resume = !ud.played && ud.position > 30
-                            val label = when {
-                                d.type == ItemType.SHOW || d.type == ItemType.SEASON -> {
-                                    val code = if (target.seasonNumber != null) "S${target.seasonNumber} E${target.episodeNumber}" else ""
-                                    stringResource(if (resume) R.string.resume_episode else R.string.play_episode, code)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(info.heroMeta(), style = MaterialTheme.typography.titleSmall, color = TvColors.label.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            info.officialRating?.takeIf { it.isNotBlank() }?.let {
+                                Spacer(Modifier.width(10.dp))
+                                TvRatingTag(it)
+                            }
+                            if (focusedEpisode == null) {
+                                d.mediaSources.firstOrNull()?.video?.let { v ->
+                                    if (v.width >= 3200 || v.height >= 2000) {
+                                        Spacer(Modifier.width(8.dp))
+                                        TvRatingTag("4K")
+                                    }
+                                    if (v.hdr != "SDR") {
+                                        Spacer(Modifier.width(8.dp))
+                                        TvRatingTag(if (v.hdr == "DV") "Dolby Vision" else v.hdr)
+                                    }
                                 }
-                                resume -> stringResource(R.string.resume)
-                                else -> stringResource(R.string.play)
-                            }
-                            TvButton(label, icon = Icons.Rounded.PlayArrow, accent = true, modifier = Modifier.focusRequester(playFocus), onClick = {
-                                navigator.play(target.id, if (resume) ud.position else null)
-                            })
-                            if (resume) {
-                                TvButton(stringResource(R.string.from_start), icon = Icons.Rounded.Replay, onClick = { navigator.play(target.id, 0.0) })
                             }
                         }
-                        TvButton(
-                            stringResource(if (d.userData.played) R.string.mark_unwatched else R.string.mark_watched),
-                            icon = Icons.Rounded.Check, selected = d.userData.played, onClick = { vm.togglePlayed() },
-                        )
-                        TvButton(
-                            stringResource(R.string.favorite),
-                            icon = if (d.userData.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            selected = d.userData.favorite, onClick = { vm.toggleFavorite() },
-                        )
+                        (info.overviewText() ?: d.overview)?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = TvColors.secondaryLabel, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
                     }
+
+                    // Episodes of the selected season.
+                    if (isShowLike && state.episodes.isNotEmpty()) {
+                        LazyRow(
+                            state = episodeRow,
+                            contentPadding = PaddingValues(start = TvGutter, end = 48.dp, top = 14.dp, bottom = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            itemsIndexed(state.episodes, key = { _, ep -> ep.id }) { _, ep ->
+                                TvArtCard(
+                                    ep,
+                                    style = TvCardStyle.Thumb,
+                                    width = 208.dp,
+                                    badge = ep.episodeNumber?.let { "E$it" },
+                                    onFocus = { focusedEpisodeId = ep.id },
+                                    onClick = { navigator.play(ep.id, ep.userData.position.takeIf { !ep.userData.played && it > 0 }) },
+                                    onLongClick = { vm.toggleEpisodePlayed(ep) },
+                                )
+                            }
+                        }
+                    } else {
+                        Spacer(Modifier.height(18.dp))
+                    }
+
+                    // Round actions.
+                    val playLabel: String
+                    val resume: Boolean
+                    if (target != null) {
+                        val ud = target.userData
+                        resume = !ud.played && ud.position > 30
+                        val code = if (target.type == ItemType.EPISODE) target.episodeCode().orEmpty() else ""
+                        playLabel = when {
+                            code.isNotEmpty() -> stringResource(if (resume) R.string.resume_episode else R.string.play_episode, code)
+                            resume -> stringResource(R.string.resume)
+                            else -> stringResource(R.string.play)
+                        }
+                    } else {
+                        resume = false
+                        playLabel = ""
+                    }
+                    val restartLabel = stringResource(R.string.restart)
+                    val favoriteLabel = stringResource(if (d.userData.favorite) R.string.remove_favorite else R.string.add_favorite)
+                    val watchedTarget: BaseItem = focusedEpisode ?: d
+                    val watched = watchedTarget.userData.played
+                    val watchedLabel = if (focusedEpisode != null) {
+                        stringResource(if (watched) R.string.mark_episode_unwatched else R.string.mark_episode_watched, focusedEpisode.episodeCode().orEmpty())
+                    } else {
+                        stringResource(if (watched) R.string.mark_unwatched else R.string.mark_watched)
+                    }
+                    val moreLabel = stringResource(R.string.more)
+                    val actions = buildList {
+                        if (target != null) {
+                            val position = target.userData.position
+                            add(
+                                TvAction(
+                                    if (resume) Icons.Rounded.PlayCircle else Icons.Rounded.PlayArrow,
+                                    playLabel,
+                                    onClick = { navigator.play(target.id, if (resume) position else null) },
+                                ),
+                            )
+                            if (resume) add(TvAction(Icons.Rounded.Replay, restartLabel, onClick = { navigator.play(target.id, 0.0) }))
+                        }
+                        add(
+                            TvAction(
+                                if (d.userData.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                favoriteLabel,
+                                onClick = { vm.toggleFavorite() },
+                                active = d.userData.favorite,
+                            ),
+                        )
+                        add(
+                            TvAction(
+                                if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.Check,
+                                watchedLabel,
+                                onClick = { if (focusedEpisode != null) vm.toggleEpisodePlayed(focusedEpisode) else vm.togglePlayed() },
+                                active = watched,
+                            ),
+                        )
+                        if (hasMore) {
+                            add(
+                                TvAction(Icons.Rounded.MoreHoriz, moreLabel, onClick = {
+                                    scope.launch {
+                                        listState.animateScrollToItem(1)
+                                        delay(80)
+                                        runCatching { moreFocus.requestFocus() }
+                                    }
+                                }),
+                            )
+                        }
+                    }
+                    TvActionRow(actions, Modifier.padding(start = TvGutter, top = 6.dp), firstFocus = playFocus)
                 }
             }
 
-            if (state.seasons.size > 1) {
-                item("seasons") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = TvGutter, vertical = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(top = 24.dp),
-                    ) {
-                        items(state.seasons) { s ->
-                            TvButton(s.title, onClick = { vm.selectSeason(s.id) }, selected = s.id == state.seasonId)
-                        }
-                    }
-                }
-            }
-            if (state.episodes.isNotEmpty()) {
-                item("episodes") {
-                    TvShelf(
-                        stringResource(R.string.episodes),
-                        state.episodes,
-                        onClick = { ep -> navigator.play(ep.id, ep.userData.position.takeIf { !ep.userData.played && it > 0 }) },
-                        style = TvCardStyle.Thumb,
-                        caption = { ep -> listOfNotNull(ep.episodeNumber?.let { "Episode $it" }, formatRuntime(ep.runtime), formatStars(ep.rating)).joinToString(" · ") },
-                    )
-                }
-            }
             if (d.cast.isNotEmpty() || d.crew.isNotEmpty()) {
                 item("cast") {
                     Column(Modifier.padding(top = 20.dp)) {
-                        Text(stringResource(R.string.cast_and_crew), style = MaterialTheme.typography.titleLarge, color = TvColors.label, modifier = Modifier.padding(start = TvGutter, bottom = 12.dp))
-                        LazyRow(contentPadding = PaddingValues(horizontal = TvGutter, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            items(d.cast + d.crew) { c ->
-                                TvPersonCard(c.name, c.displayRole(), Skjold.graph.urls.image(c.profileUrl, 300)) { navigator.person(c.personId) }
+                        TvRowTitle(stringResource(R.string.cast_and_crew))
+                        LazyRow(contentPadding = PaddingValues(start = TvGutter, end = 48.dp, top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                            itemsIndexed(d.cast + d.crew) { i, c ->
+                                TvPersonCard(
+                                    c.name, c.displayRole(), Skjold.graph.urls.image(c.profileUrl, 300),
+                                    modifier = if (i == 0) Modifier.focusRequester(moreFocus) else Modifier,
+                                ) { navigator.person(c.personId) }
                             }
                         }
                     }
                 }
             }
             if (state.similar.isNotEmpty()) {
-                item("similar") { TvShelf(stringResource(R.string.more_like_this), state.similar, { navigator.detail(it.id) }) }
+                item("similar") {
+                    Column(Modifier.padding(top = 20.dp, bottom = 48.dp)) {
+                        TvRowTitle(stringResource(R.string.more_like_this))
+                        LazyRow(contentPadding = PaddingValues(start = TvGutter, end = 48.dp, top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            itemsIndexed(state.similar) { i, item ->
+                                TvArtCard(
+                                    item,
+                                    onClick = { navigator.detail(item.id) },
+                                    showTitle = true,
+                                    caption = item.subtitleLine(),
+                                    focusRequester = if (i == 0 && d.cast.isEmpty() && d.crew.isEmpty()) moreFocus else null,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -101,14 +101,14 @@ fun TvProgress(progress: Float, modifier: Modifier = Modifier, height: Dp = 4.dp
     }
 }
 
-/** Focus scale 1.08 + amber focus ring + soft glow (DESIGN.md "Focus is the UI on TV"). */
+/** Focus scale 1.06 + gold focus ring + soft shadow (DESIGN.md "Focus is the UI on TV"). */
 @Composable
-private fun cardBorder() = ClickableSurfaceDefaults.border(
-    focusedBorder = Border(BorderStroke(3.dp, TvColors.accent), shape = RoundedCornerShape(12.dp)),
+internal fun cardBorder() = ClickableSurfaceDefaults.border(
+    focusedBorder = Border(BorderStroke(3.dp, TvColors.accentLight), shape = RoundedCornerShape(12.dp)),
 )
 
 @Composable
-private fun cardGlow() = ClickableSurfaceDefaults.glow(focusedGlow = Glow(elevationColor = Color.Black.copy(alpha = 0.6f), elevation = 16.dp))
+internal fun cardGlow() = ClickableSurfaceDefaults.glow(focusedGlow = Glow(elevationColor = Color.Black.copy(alpha = 0.7f), elevation = 18.dp))
 
 enum class TvCardStyle { Poster, Thumb }
 
@@ -126,6 +126,7 @@ fun TvItemCard(
     style: TvCardStyle = TvCardStyle.Poster,
     caption: String? = item.tvCaption(style),
     onFocus: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val width = if (style == TvCardStyle.Poster) 150.dp else 300.dp
@@ -133,15 +134,17 @@ fun TvItemCard(
     Column(modifier.width(width)) {
         Surface(
             onClick = onClick,
+            onLongClick = onLongClick,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(if (style == TvCardStyle.Poster) 2f / 3f else 16f / 9f)
+                .rememberedFocus()
                 .onFocusChanged {
                     focused = it.isFocused || it.hasFocus
                     if (it.isFocused) onFocus?.invoke()
                 },
             shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
             border = cardBorder(),
             glow = cardGlow(),
             colors = ClickableSurfaceDefaults.colors(containerColor = TvColors.placeholder, focusedContainerColor = TvColors.placeholder),

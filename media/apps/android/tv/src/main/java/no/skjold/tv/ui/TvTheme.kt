@@ -30,6 +30,18 @@ object TvColors {
     val onAccent = Color(0xFF1A1200)
     val success = Color(0xFF6FCF7F)
     val placeholder = Color(0xFF1C1C21)
+
+    /** Translucent panels over artwork (side menu, player panels, chips). */
+    val panel = Color(0xD9141418)
+    val panelBorder = Color(0x24FFFFFF)
+    val chip = Color(0x8C141418)
+    /** Focused row in a panel / chip: warm white, dark text. */
+    val focusFill = Color(0xFFF4EFE6)
+    val onFocusFill = Color(0xFF141418)
+
+    /** Scrubber zones: intro/recap (blue-violet) and credits (rose). */
+    val introZone = Color(0xFF8C7CF0)
+    val creditsZone = Color(0xFFE77A9C)
 }
 
 /** Skjold brand typefaces (brand/fonts). */
