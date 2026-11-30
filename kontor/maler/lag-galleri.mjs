@@ -105,7 +105,7 @@ function fods(ark) {
 const kr = (v) => ({ v, s: 'kr' });
 const REGNEARK = [
   { id: 'budsjett', navn: 'Budsjett', beskrivelse: 'Inntekter og utgifter per måned', fods: fods([{ navn: 'Budsjett', bredder: [6, 3.5, 3.5, 3.5], rader: [
-    [{ v: 'Budsjett 2027', s: 'tittel' }], [{ v: 'Fyll inn de gule tallene. Summene regnes ut av seg selv.', s: 'dempet' }], [],
+    [{ v: 'Budsjett 2027', s: 'tittel' }], [{ v: 'Fyll inn tallene. Summene regnes ut av seg selv.', s: 'dempet' }], [],
     [{ v: 'Inntekter', s: 'hode' }, { v: 'Januar', s: 'hode' }, { v: 'Februar', s: 'hode' }, { v: 'Mars', s: 'hode' }],
     ['Lønn', kr(42000), kr(42000), kr(42000)], ['Annet', kr(0), kr(1500), kr(0)],
     [{ v: 'Sum inntekter', s: 'sumtekst' }, { f: '=SUM([.B5:.B6])', s: 'sum' }, { f: '=SUM([.C5:.C6])', s: 'sum' }, { f: '=SUM([.D5:.D6])', s: 'sum' }], [],
