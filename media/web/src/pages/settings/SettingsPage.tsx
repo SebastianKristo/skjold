@@ -19,6 +19,7 @@ import { MetadataPage } from './MetadataPage';
 import { DownloadersPage } from './DownloadersPage';
 import { ActivityPage, DashboardPage, HistoryPage, LogsPage, RequestsPage } from './StatusPages';
 import { StatsPage } from './StatsPage';
+import { LiveTvSettingsPage } from './LiveTvSettingsPage';
 import '../../styles/settings.css';
 
 const COMPONENTS: Record<string, ComponentType> = {
@@ -36,6 +37,7 @@ const COMPONENTS: Record<string, ComponentType> = {
   'server/brukere': UsersPage,
   'server/transkoding': TranscodingPage,
   'server/nedlastere': DownloadersPage,
+  'server/direkte-tv': LiveTvSettingsPage,
   'server/metadata': MetadataPage,
   'server/oppgaver': ScheduledTasksPage,
   'server/avansert': AdvancedPage,

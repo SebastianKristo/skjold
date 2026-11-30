@@ -26,6 +26,8 @@ import { PlayerHostProvider, PlayerHostView, PlayRoute } from './player/PlayerHo
 // Heavier, less frequently used screens are split out (player pulls in hls.js on demand).
 const PartyPage = lazy(() => import('./pages/PartyPage').then((m) => ({ default: m.PartyPage })));
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const LiveTvPage = lazy(() => import('./pages/LiveTvPage').then((m) => ({ default: m.LiveTvPage })));
+const LivePlayerPage = lazy(() => import('./player/LivePlayer').then((m) => ({ default: m.LivePlayerPage })));
 const SubtitleEditorPage = lazy(() => import('./pages/SubtitleEditorPage').then((m) => ({ default: m.SubtitleEditorPage })));
 
 function Gate() {
@@ -50,6 +52,7 @@ function Gate() {
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/play/:id" element={<PlayRoute />} />
+        <Route path="/tv/play/:channelId" element={<LivePlayerPage />} />
         <Route path="/admin/*" element={<AdminRedirect />} />
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
@@ -63,6 +66,8 @@ function Gate() {
           <Route path="search" element={<SearchPage />} />
           <Route path="downloads" element={<DownloadsPage />} />
           <Route path="calendar" element={<CalendarPage />} />
+          <Route path="tv" element={<LiveTvPage />} />
+          <Route path="tv/guide" element={<LiveTvPage />} />
           <Route path="request" element={<ArrSearchPage />} />
           <Route path="settings/*" element={<SettingsPage />} />
           <Route path="link" element={<LinkDevicePage />} />

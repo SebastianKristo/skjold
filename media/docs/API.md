@@ -10,7 +10,7 @@ Send `Authorization: Bearer <token>` on every request. For URLs consumed by play
 `<video>` / AVPlayer / ExoPlayer, append `?token=<token>` (or `&token=`) instead – the server accepts both.
 All URLs returned by the server (`posterUrl`, `url`, ...) are **relative** paths (`/api/...`) that do
 NOT contain the token – the client prefixes the base URL and appends `token` (with `&` if the URL already has a `?`).
-Public (no token needed): `/api/system/info`, `/api/setup`, `/api/auth/login`, `/api/images/*`, `/api/hls/*`, plus the passwordless
+Public (no token needed): `/api/system/info`, `/api/setup`, `/api/auth/login`, `/api/images/*`, `/api/hls/*`, `/api/livetv/images/*`, `/api/livetv/feed/*` (secret key, for Jellyfin), plus the passwordless
 sign-in endpoints listed under «Innlogging uten passord (v2)»
 (the HLS session id is an unguessable capability, so AVPlayer/ExoPlayer need no headers).
 
@@ -899,3 +899,67 @@ largest recent `serverTime − Date.now()`). The web client seeks when it is mor
   in the card menu and «Start «Se sammen» med denne» in the detail page menu. The player follows the room (`/play/:id?party=<code>`) and
   shows a «Se sammen» chip with the room, members and sync state. In a «Verten velger» room members can't pause or seek (the player
   says so); in a «Alle stemmer» room anyone may. The tab stays in the room after the player is closed, until «Forlat rommet».
+
+## Direkte-TV (docs/DIREKTE-TV.md)
+
+Live TV with a programme guide. Jellyfin is the engine (M3U tuner + XMLTV listings, channel mapping, opening the live
+stream, remux/transcode to HLS); Skjold builds the sources, owns the API and the settings. Requires the Jellyfin engine –
+in builtin mode the user endpoints return empty lists and playback answers `409`.
+`GET /api/system/info` has `liveTv: { channels: number }` (enabled channels) – clients show «Direkte-TV» only when > 0.
+Kids profiles (`isKid`) only see kids channels (NRK Super, SVT Barn, DR Ramasjang).
+
+```ts
+LiveProgram = {
+  id, channelId, title, episodeTitle: string | null, overview: string | null,
+  start: string, end: string,              // ISO-8601
+  genres: string[], isNews, isKids, isSports, isMovie, isSeries, isLive, isRepeat, isPremiere: boolean,
+  placeholder: boolean,                    // the channel publishes no guide: «<kanal> – direkte» blocks
+  seasonNumber: number | null, episodeNumber: number | null, officialRating: string | null,
+  imageUrl: string | null                  // /api/livetv/images/<id>?tag=… (public)
+}
+LiveChannel = {
+  id,                                      // Jellyfin channel id (32 hex) – used for playback and the guide
+  number: number | null, name, logoUrl: string | null,   // logo only for own sources (Skjold never ships broadcaster logos)
+  color: string | null,                    // tile colour for built-in channels (draw the name on it)
+  skjoldId, presetId: string | null, geo: "NO" | "SE" | "DK" | null, geoLabel: string | null /* "bare i Norge" */, kids: boolean,
+  now?: LiveProgram | null, next?: LiveProgram | null    // GET /api/livetv/channels only
+}
+```
+
+| Method | Path | Body / query | Response |
+|---|---|---|---|
+| GET | `/api/livetv/channels` | – | `LiveChannel[]` with `now` / `next`, sorted by number |
+| GET | `/api/livetv/guide` | `?from=&to=` (ISO or ms, default −1 h … +6 h, max 50 h) `&channelIds=a,b` | `{ from, to, channels: LiveChannel[], programs: LiveProgram[] }` |
+| GET | `/api/livetv/programs/:id` | – | `LiveProgram & { channel: LiveChannel }` |
+| GET | `/api/livetv/recommended` | `?limit=` (1–50) | `LiveProgram[]` airing now (Jellyfin's recommendations) |
+| POST | `/api/livetv/channels/:id/playback` | `{ quality?: QualityId, device?: DeviceProfile }` | `{ sessionId, channelId, live: true, method: "remux" \| "transcode", url, isHls: true, quality, transcodeReasons }` |
+| DELETE | `/api/hls/:sessionId` | – | stops the session and closes the live stream in Jellyfin |
+
+Playback: always HLS from Jellyfin (`AutoOpenLiveStream`, no direct play), served under the same capability path as
+films (`/api/engine/s/<key>/…`, no token needed). There is no seekable timeline: play from the live edge, pause and
+«Til direkte». Progress reports are not needed for live TV.
+
+Admin (all `isAdmin`; every write returns the new `LiveAdminOverview` and syncs Jellyfin a couple of seconds later):
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/api/admin/livetv` | – | `LiveAdminOverview = { engine: { mode, ready }, settings: { internalUrl, internalUrlDefault, svtApiKeySet }, sources: Source[], channels: AdminChannel[], status: { channels, jellyfinChannels, guide: { updatedAt, programmes, withGuide, errors[] }, guideTask: { state, progress, lastRunAt, lastStatus, lastError } \| null } }` |
+| GET | `/api/admin/livetv/presets` | – | `{ groups: [{ id: "no"\|"se"\|"dk"\|"int", label, note, channels: [{ id, name, number, geo, geoLabel, language, kids, color, hasGuide, guideNote, sourceUrl, termsUrl, termsNote, added }] }], notAvailable: [{ name, reason, alternative }] }` |
+| POST | `/api/admin/livetv/presets` | `{ presetIds: string[] }` | adds built-in channels (suggested number or the next free one); unknown ids → 400 |
+| POST | `/api/admin/livetv/sources` | `{ name, m3uUrl, xmltvUrl?, userAgent? }` | own source: http(s) only, user agent ≤ 300 chars without control characters, the M3U is fetched and parsed (≤ 3000 channels; all on when ≤ 100), the XMLTV is checked → 400 / 502 with a Norwegian message |
+| PATCH | `/api/admin/livetv/sources/:id` | `{ name?, enabled?, xmltvUrl?, userAgent? }` | `xmltvUrl` / `userAgent` only for own sources |
+| POST | `/api/admin/livetv/sources/:id/reload` | – | reads the playlist again; numbers and on/off are kept, channels that left it are removed |
+| DELETE | `/api/admin/livetv/sources/:id` | – | removes the source, its channels and its tuner/listing in Jellyfin |
+| PATCH | `/api/admin/livetv/channels/:id` | `{ enabled?, number? (1–9999, unique → 409), name? }` | |
+| DELETE | `/api/admin/livetv/channels/:id` | – | built-in channels only (own sources: turn off) |
+| PUT | `/api/admin/livetv/channels/order` | `{ ids: string[] }` | numbers 1, 2, 3 … in that order, the rest follow |
+| POST | `/api/admin/livetv/channels/:id/test` | – | `{ ok, ms, error }` – fetches the stream from the server (geo blocks, dead URLs) |
+| PATCH | `/api/admin/livetv/settings` | `{ internalUrl?, svtApiKey? }` | `internalUrl`: the Skjold address Jellyfin uses (empty = `http://127.0.0.1:<port>`, right for the bundled Jellyfin); `svtApiKey`: SVT Tablåtjänsten key |
+| POST | `/api/admin/livetv/refresh` | – | builds the guide, syncs Jellyfin and starts «Refresh Guide» → `{ ok, tuners, listings, errors, guideRefreshStarted, overview }` |
+
+For Jellyfin (public, `?k=<secret>`; the secret lives in `livetv_meta`): `GET /api/livetv/feed/<sourceId>.m3u` (enabled
+channels, `tvg-id` + `tvg-chno`), `GET /api/livetv/feed/presets.xml` (XMLTV from the official schedule APIs, cached 30 min,
+−1 … +7 days) and `GET /api/livetv/feed/ch/<channelId>.m3u8` (looks up the NRK/SVT stream at play time and returns its
+playlist with absolute URLs, or redirects). Each enabled source is one Jellyfin M3U tuner (`FriendlyName` «Skjold: …»)
+with one XMLTV listing provider bound to it. Tables: `livetv_sources`, `livetv_channels`, `livetv_meta` (`server/src/livetv/store.ts`).
+

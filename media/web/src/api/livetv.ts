@@ -1,0 +1,172 @@
+// Direkte-TV (docs/DIREKTE-TV.md, API i docs/API.md § Direkte-TV)
+import { request } from './client';
+import type { DeviceProfile, QualityId } from './types';
+
+export interface LiveProgram {
+  id: string;
+  channelId: string;
+  title: string;
+  episodeTitle: string | null;
+  overview: string | null;
+  start: string;
+  end: string;
+  genres: string[];
+  isNews: boolean;
+  isKids: boolean;
+  isSports: boolean;
+  isMovie: boolean;
+  isSeries: boolean;
+  isLive: boolean;
+  isRepeat: boolean;
+  isPremiere: boolean;
+  /** Kanalen har ingen tablå – «<kanal> – direkte» */
+  placeholder: boolean;
+  seasonNumber: number | null;
+  episodeNumber: number | null;
+  officialRating: string | null;
+  imageUrl: string | null;
+}
+
+export interface LiveChannel {
+  id: string;
+  number: number | null;
+  name: string;
+  logoUrl: string | null;
+  color: string | null;
+  skjoldId: string | null;
+  presetId: string | null;
+  geo: string | null;
+  geoLabel: string | null;
+  kids: boolean;
+  now?: LiveProgram | null;
+  next?: LiveProgram | null;
+}
+
+export interface LiveGuide {
+  from: string;
+  to: string;
+  channels: LiveChannel[];
+  programs: LiveProgram[];
+}
+
+export interface LivePlayback {
+  sessionId: string;
+  channelId: string;
+  live: true;
+  method: 'remux' | 'transcode';
+  url: string;
+  isHls: true;
+  quality: QualityId;
+  transcodeReasons: string[];
+}
+
+// ---- admin
+export interface LiveAdminSource {
+  id: string;
+  kind: 'presets' | 'm3u';
+  name: string;
+  m3uUrl: string | null;
+  xmltvUrl: string | null;
+  userAgent: string | null;
+  enabled: boolean;
+  channelCount: number;
+  enabledCount: number;
+  inJellyfin: boolean;
+  lastSyncAt: string | null;
+  lastError: string | null;
+}
+export interface LiveAdminChannel {
+  id: string;
+  sourceId: string;
+  sourceName: string | null;
+  presetId: string | null;
+  name: string;
+  number: number | null;
+  enabled: boolean;
+  group: string | null;
+  geo: string | null;
+  geoLabel: string | null;
+  kids: boolean;
+  color: string | null;
+  hasGuide: boolean;
+  streamUrl: string | null;
+}
+export interface LiveAdminOverview {
+  engine: { mode: string; ready: boolean };
+  settings: { internalUrl: string; internalUrlDefault: string; svtApiKeySet: boolean };
+  sources: LiveAdminSource[];
+  channels: LiveAdminChannel[];
+  status: {
+    channels: number;
+    jellyfinChannels: number | null;
+    guide: { updatedAt: string | null; programmes: number; withGuide: number; errors: string[] };
+    guideTask: { state: 'running' | 'idle'; progress: number | null; lastRunAt: string | null; lastStatus: string | null; lastError: string | null } | null;
+  };
+}
+export interface LivePreset {
+  id: string;
+  name: string;
+  number: number;
+  geo: string | null;
+  geoLabel: string | null;
+  language: string;
+  kids: boolean;
+  color: string;
+  hasGuide: boolean;
+  guideNote: string | null;
+  sourceUrl: string;
+  termsUrl: string;
+  termsNote: string;
+  added: boolean;
+}
+export interface LivePresetList {
+  groups: { id: string; label: string; note: string; channels: LivePreset[] }[];
+  notAvailable: { name: string; reason: string; alternative: string }[];
+}
+
+export const livetvApi = {
+  channels: (signal?: AbortSignal) => request<LiveChannel[]>('/api/livetv/channels', { signal }),
+  guide: (q: { from: string; to: string; channelIds?: string[] }, signal?: AbortSignal) =>
+    request<LiveGuide>('/api/livetv/guide', { query: { from: q.from, to: q.to, channelIds: q.channelIds }, signal }),
+  program: (id: string) => request<LiveProgram & { channel: LiveChannel }>(`/api/livetv/programs/${encodeURIComponent(id)}`),
+  play: (channelId: string, body: { quality?: QualityId; device?: DeviceProfile }) =>
+    request<LivePlayback>(`/api/livetv/channels/${encodeURIComponent(channelId)}/playback`, { method: 'POST', body }),
+  stop: (sessionId: string) => request<{ ok: true }>(`/api/hls/${encodeURIComponent(sessionId)}`, { method: 'DELETE', keepalive: true }),
+
+  admin: {
+    overview: () => request<LiveAdminOverview>('/api/admin/livetv'),
+    presets: () => request<LivePresetList>('/api/admin/livetv/presets'),
+    addPresets: (presetIds: string[]) => request<LiveAdminOverview>('/api/admin/livetv/presets', { method: 'POST', body: { presetIds } }),
+    settings: (patch: { internalUrl?: string; svtApiKey?: string }) => request<LiveAdminOverview>('/api/admin/livetv/settings', { method: 'PATCH', body: patch }),
+    addSource: (b: { name: string; m3uUrl: string; xmltvUrl?: string; userAgent?: string }) => request<LiveAdminOverview>('/api/admin/livetv/sources', { method: 'POST', body: b }),
+    patchSource: (id: string, b: { name?: string; xmltvUrl?: string | null; userAgent?: string | null; enabled?: boolean }) =>
+      request<LiveAdminOverview>(`/api/admin/livetv/sources/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
+    reloadSource: (id: string) => request<LiveAdminOverview>(`/api/admin/livetv/sources/${encodeURIComponent(id)}/reload`, { method: 'POST' }),
+    deleteSource: (id: string) => request<LiveAdminOverview>(`/api/admin/livetv/sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    patchChannel: (id: string, b: { enabled?: boolean; number?: number; name?: string }) =>
+      request<LiveAdminOverview>(`/api/admin/livetv/channels/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
+    deleteChannel: (id: string) => request<LiveAdminOverview>(`/api/admin/livetv/channels/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    order: (ids: string[]) => request<LiveAdminOverview>('/api/admin/livetv/channels/order', { method: 'PUT', body: { ids } }),
+    test: (id: string) => request<{ ok: boolean; ms: number; error: string | null }>(`/api/admin/livetv/channels/${encodeURIComponent(id)}/test`, { method: 'POST' }),
+    refresh: () => request<{ ok: boolean; errors: string[]; guideRefreshStarted: boolean; overview: LiveAdminOverview }>('/api/admin/livetv/refresh', { method: 'POST' }),
+  },
+};
+
+// ---- små hjelpere delt av sidene og spilleren
+const timeFmt = new Intl.DateTimeFormat('nb-NO', { hour: '2-digit', minute: '2-digit' });
+export const clock = (iso: string | number | Date) => timeFmt.format(new Date(iso));
+export const span = (p: Pick<LiveProgram, 'start' | 'end'>) => `${clock(p.start)}–${clock(p.end)}`;
+export function progressOf(p: Pick<LiveProgram, 'start' | 'end'> | null | undefined, at = Date.now()): number {
+  if (!p) return 0;
+  const s = Date.parse(p.start);
+  const e = Date.parse(p.end);
+  return e > s ? Math.min(1, Math.max(0, (at - s) / (e - s))) : 0;
+}
+export const isAiring = (p: Pick<LiveProgram, 'start' | 'end'>, at = Date.now()) => Date.parse(p.start) <= at && Date.parse(p.end) > at;
+/** Initialer til kanalbrikken når kanalen ikke har logo (vi bruker ikke kringkasternes logoer). */
+export function channelMark(name: string): string {
+  const compact = name.replace(/\s+/g, ' ').trim();
+  if (compact.length <= 6) return compact;
+  const words = compact.split(' ');
+  return words.length > 1 ? words.map((w) => w[0]).join('').slice(0, 4).toUpperCase() : compact.slice(0, 5);
+}

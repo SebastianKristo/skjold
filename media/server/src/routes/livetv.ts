@@ -1,0 +1,558 @@
+/**
+ * Direkte-TV (docs/DIREKTE-TV.md, API i docs/API.md § Direkte-TV). Jellyfin gjør jobben (tuner, programoversikt,
+ * strømmer); Skjold lager kildene, eier API-et og innstillingene.
+ *
+ *  - /api/livetv/feed/…  (offentlig, med hemmelig nøkkel): spillelisten/programoversikten Jellyfin henter, og
+ *    oppslaget av NRK/SVT-strømmer ved avspilling
+ *  - /api/livetv/…        kanaler med nå/neste, TV-guide, program, avspilling
+ *  - /api/admin/livetv/…  kilder, kanaler, innstillinger, status (admin)
+ */
+import crypto from 'node:crypto';
+import { Readable } from 'node:stream';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { requireAdmin } from '../auth.js';
+import { run, tx } from '../db.js';
+import { HttpError, badRequest, notFound, now } from '../util/misc.js';
+import { engineMode, engineState } from '../engine/state.js';
+import { jfFetch } from '../engine/jellyfin/client.js';
+import { parseM3u, absolutizePlaylist, type M3uChannel } from '../livetv/m3u.js';
+import { parseXmltv } from '../livetv/xmltv.js';
+import { GEO_LABEL, NOT_AVAILABLE, PRESET_GROUPS, PRESETS, presetById } from '../livetv/presets.js';
+import { resolveStream, forgetResolved } from '../livetv/resolve.js';
+import { presetXmltv, sourceM3u, guideStatus, forgetGuide } from '../livetv/feeds.js';
+import {
+  PRESET_SOURCE, activeCount, channelById, channels, channelsOf, defaultInternalUrl, ensurePresetSource, feedKeyOk, freeNumber,
+  liveSettings, setLiveSettings, sourceById, sources, takenNumbers, type ChannelRow, type SourceRow,
+} from '../livetv/store.js';
+import {
+  channelsFor, forgetChannels, guideTaskStatus, liveChannels, liveReady, playChannel, programById, programs, recommended, syncJellyfin,
+  withNowNext, refreshGuideTask,
+} from '../livetv/jellyfin.js';
+
+/** Offentlige stier (nøkkel / uforutsigbare id-er) – brukes i index.ts. */
+export const LIVETV_PUBLIC = /^\/api\/livetv\/(feed|images)\//;
+
+const UA = 'SkjoldMedia/1 (+https://github.com/SebastianKristo/skjold)';
+const MAX_LIST_BYTES = 30 * 1024 * 1024;
+const MAX_CHANNELS = 3000;
+
+// ---------------------------------------------------------------- validering (eksportert for testene)
+
+export function validUrl(v: unknown, field: string, opts: { optional?: boolean } = {}): string | null {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s) {
+    if (opts.optional) return null;
+    throw badRequest(`${field} mangler`);
+  }
+  if (s.length > 2000) throw badRequest(`${field} er for lang`);
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    throw badRequest(`${field} er ikke en gyldig adresse`);
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw badRequest(`${field} må begynne med http:// eller https://`);
+  return u.toString();
+}
+
+export function validUserAgent(v: unknown): string | null {
+  if (v == null || v === '') return null;
+  const s = String(v).trim();
+  if (s.length > 300) throw badRequest('Brukeragenten er for lang (maks 300 tegn)');
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001F\u007F]/.test(s)) throw badRequest('Brukeragenten kan ikke ha linjeskift eller kontrolltegn');
+  return s || null;
+}
+
+export function validNumber(v: unknown): number {
+  const n = typeof v === 'number' ? v : Number.parseInt(String(v ?? ''), 10);
+  if (!Number.isInteger(n) || n < 1 || n > 9999) throw badRequest('Kanalnummer må være et heltall fra 1 til 9999');
+  return n;
+}
+
+export function validName(v: unknown, field = 'Navn'): string {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s) throw badRequest(`${field} mangler`);
+  if (s.length > 100) throw badRequest(`${field} er for langt`);
+  return s;
+}
+
+// ---------------------------------------------------------------- hjelpere
+
+async function fetchText(url: string, userAgent: string | null, timeoutMs = 20_000): Promise<{ text: string; finalUrl: string; type: string }> {
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: { 'User-Agent': userAgent || UA, Accept: '*/*' }, signal: AbortSignal.timeout(timeoutMs), redirect: 'follow' });
+  } catch (e: any) {
+    throw new HttpError(502, e?.name === 'TimeoutError' ? 'Kilden svarte ikke i tide' : 'Får ikke kontakt med kilden');
+  }
+  if (!res.ok) throw new HttpError(502, `Kilden svarte ${res.status}`);
+  const len = Number(res.headers.get('content-length') ?? 0);
+  if (len > MAX_LIST_BYTES) throw new HttpError(413, 'Lista er for stor');
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > MAX_LIST_BYTES) throw new HttpError(413, 'Lista er for stor');
+  let text: string;
+  // Komprimert XMLTV (.xml.gz) er vanlig
+  if (buf[0] === 0x1f && buf[1] === 0x8b) {
+    const { gunzipSync } = await import('node:zlib');
+    text = gunzipSync(buf).toString('utf8');
+  } else text = buf.toString('utf8');
+  return { text, finalUrl: res.url || url, type: res.headers.get('content-type') ?? '' };
+}
+
+const customId = (sourceId: string, key: string) => `c_${crypto.createHash('sha1').update(`${sourceId}\n${key}`).digest('hex').slice(0, 16)}`;
+
+/** Leser en egen M3U-liste og legger kanalene inn (eksisterende kanaler beholder nummer og på/av). */
+async function importM3u(src: SourceRow): Promise<number> {
+  const { text } = await fetchText(src.m3u_url!, src.user_agent);
+  let list: M3uChannel[];
+  try {
+    list = parseM3u(text);
+  } catch (e: any) {
+    throw badRequest(e?.message ?? 'Ugyldig M3U');
+  }
+  if (!list.length) throw badRequest('Spillelisten har ingen kanaler');
+  if (list.length > MAX_CHANNELS) throw badRequest(`Spillelisten har for mange kanaler (maks ${MAX_CHANNELS})`);
+  const existing = new Map(channelsOf(src.id).map((c) => [c.id, c]));
+  const taken = new Set([...takenNumbers()].filter((n) => ![...existing.values()].some((c) => c.number === n)));
+  const enableByDefault = list.length <= 100;
+  const seen = new Set<string>();
+  tx(() => {
+    for (const c of list) {
+      let key = c.tvgId || c.url;
+      while (seen.has(key)) key += '+';
+      seen.add(key);
+      const id = customId(src.id, key);
+      const old = existing.get(id);
+      existing.delete(id);
+      const tvg = c.tvgId && !seen.has(`tvg:${c.tvgId}`) ? c.tvgId : `skjold.${id}`;
+      seen.add(`tvg:${tvg}`);
+      const number = old?.number != null && !taken.has(old.number) ? (taken.add(old.number), old.number) : freeNumber(c.number ?? 100, taken);
+      run(
+        `INSERT INTO livetv_channels (id, source_id, preset_id, tvg_id, name, number, logo, stream_url, group_title, enabled)
+         VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET tvg_id = excluded.tvg_id, name = excluded.name, number = excluded.number, logo = excluded.logo,
+           stream_url = excluded.stream_url, group_title = excluded.group_title`,
+        id, src.id, tvg, c.name.slice(0, 120), number, c.logo, c.url, c.group, old ? old.enabled : enableByDefault ? 1 : 0,
+      );
+    }
+    for (const gone of existing.values()) run('DELETE FROM livetv_channels WHERE id = ?', gone.id);
+  });
+  return list.length;
+}
+
+let syncTimer: NodeJS.Timeout | null = null;
+/** Etter endringer i admin: synk mot Jellyfin litt senere (flere endringer på rad samles). */
+function scheduleSync() {
+  forgetChannels();
+  forgetGuide();
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    syncTimer = null;
+    if (liveReady()) void syncJellyfin().catch(() => undefined);
+  }, 2000);
+  syncTimer.unref?.();
+}
+
+function adminChannel(c: ChannelRow, src: SourceRow | undefined) {
+  const p = presetById(c.preset_id);
+  return {
+    id: c.id,
+    sourceId: c.source_id,
+    sourceName: src?.name ?? null,
+    presetId: c.preset_id,
+    name: c.name,
+    number: c.number,
+    enabled: !!c.enabled,
+    group: p ? PRESET_GROUPS.find((g) => g.id === p.group)?.label ?? null : c.group_title,
+    geo: p?.geo ?? null,
+    geoLabel: p?.geo ? GEO_LABEL[p.geo] : null,
+    kids: !!p?.kids,
+    color: p?.color ?? null,
+    hasGuide: p ? !!p.epg && (p.epg.kind !== 'svt' || !!liveSettings().svtApiKey) : !!src?.xmltv_url,
+    streamUrl: p ? null : c.stream_url,
+  };
+}
+
+function adminSource(s: SourceRow) {
+  const ch = channelsOf(s.id);
+  return {
+    id: s.id,
+    kind: s.kind,
+    name: s.name,
+    m3uUrl: s.m3u_url,
+    xmltvUrl: s.xmltv_url,
+    userAgent: s.user_agent,
+    enabled: !!s.enabled,
+    channelCount: ch.length,
+    enabledCount: ch.filter((c) => c.enabled).length,
+    inJellyfin: !!s.jf_tuner_id,
+    lastSyncAt: s.last_sync_at,
+    lastError: s.last_error,
+  };
+}
+
+async function overview() {
+  const all = channels();
+  const srcs = sources();
+  const byId = new Map(srcs.map((s) => [s.id, s]));
+  const ready = liveReady();
+  let jellyfinChannels: number | null = null;
+  if (ready) jellyfinChannels = (await liveChannels().catch(() => [])).length;
+  const s = liveSettings();
+  return {
+    engine: { mode: engineMode(), ready: engineState.ready },
+    settings: { internalUrl: s.internalUrl, internalUrlDefault: defaultInternalUrl(), svtApiKeySet: !!s.svtApiKey },
+    sources: srcs.map(adminSource),
+    channels: all.map((c) => adminChannel(c, byId.get(c.source_id))),
+    status: {
+      channels: activeCount(),
+      jellyfinChannels,
+      guide: guideStatus(),
+      guideTask: ready ? await guideTaskStatus() : null,
+    },
+  };
+}
+
+function presetList() {
+  const added = new Set(channelsOf(PRESET_SOURCE).map((c) => c.preset_id));
+  const svtKey = !!liveSettings().svtApiKey;
+  return {
+    groups: PRESET_GROUPS.map((g) => ({
+      id: g.id,
+      label: g.label,
+      note: g.note,
+      channels: PRESETS.filter((p) => p.group === g.id).map((p) => ({
+        id: p.id,
+        name: p.name,
+        number: p.number,
+        geo: p.geo,
+        geoLabel: p.geo ? GEO_LABEL[p.geo] : null,
+        language: p.language,
+        kids: !!p.kids,
+        color: p.color,
+        hasGuide: !!p.epg && (p.epg.kind !== 'svt' || svtKey),
+        guideNote: !p.epg ? 'Ingen offentlig tablå' : p.epg.kind === 'svt' && !svtKey ? 'Tablå krever SVT-nøkkel' : null,
+        sourceUrl: p.sourceUrl,
+        termsUrl: p.termsUrl,
+        termsNote: p.termsNote,
+        added: added.has(p.id),
+      })),
+    })),
+    notAvailable: NOT_AVAILABLE,
+  };
+}
+
+function parseWhen(v: unknown, fallback: number): Date {
+  if (v == null || v === '') return new Date(fallback);
+  const n = Number(v);
+  const t = Number.isFinite(n) && /^\d+$/.test(String(v)) ? n : Date.parse(String(v));
+  if (!Number.isFinite(t)) throw badRequest('Ugyldig tidspunkt (bruk ISO-8601)');
+  return new Date(t);
+}
+
+async function sendImage(req: FastifyRequest, reply: FastifyReply, id: string) {
+  if (!/^[0-9a-f]{32}$/i.test(id.replace(/-/g, ''))) throw notFound();
+  const q = req.query as { tag?: string; w?: string };
+  const w = q.w ? Math.min(1920, Math.max(32, Number(q.w) || 0)) || undefined : undefined;
+  const etag = `"lt-${id}-${q.tag ?? ''}-${w ?? 0}"`;
+  if (req.headers['if-none-match'] === etag) return reply.code(304).send();
+  const res = await jfFetch('GET', `/Items/${id}/Images/Primary`, { query: { tag: q.tag, maxWidth: w, quality: 90 }, timeoutMs: 30_000 });
+  if (!res.ok || !res.body) throw notFound('Bilde mangler');
+  reply.header('Content-Type', res.headers.get('content-type') ?? 'image/png');
+  reply.header('Cache-Control', 'private, max-age=3600, stale-while-revalidate=86400');
+  reply.header('ETag', etag);
+  return reply.send(Readable.fromWeb(res.body as any));
+}
+
+// ---------------------------------------------------------------- ruter
+
+export default async function livetvRoutes(app: FastifyInstance) {
+  // Synk mot Jellyfin når motoren er (re)startet – adressen til Skjold eller kildene kan ha endret seg.
+  let syncedFor: string | null = null;
+  const tick = setInterval(() => {
+    if (!liveReady() || !engineState.startedAt || syncedFor === engineState.startedAt) return;
+    syncedFor = engineState.startedAt;
+    if (sources().length) void syncJellyfin().catch(() => undefined);
+  }, 15_000);
+  tick.unref();
+  app.addHook('onClose', async () => clearInterval(tick));
+
+  // ---- Kilder for Jellyfin (offentlige, med nøkkel) ----
+  app.get<{ Params: { file: string }; Querystring: { k?: string } }>('/api/livetv/feed/:file', async (req, reply) => {
+    if (!feedKeyOk(req.query.k)) throw notFound();
+    const m = /^([\w-]+)\.(m3u|xml)$/.exec(req.params.file);
+    if (!m) throw notFound();
+    const src = sourceById(m[1]!);
+    if (!src) throw notFound();
+    reply.header('Cache-Control', 'no-store');
+    if (m[2] === 'm3u') return reply.type('audio/x-mpegurl; charset=utf-8').send(sourceM3u(src.id));
+    if (src.kind !== 'presets') throw notFound();
+    return reply.type('application/xml; charset=utf-8').send(await presetXmltv());
+  });
+
+  app.get<{ Params: { file: string }; Querystring: { k?: string } }>('/api/livetv/feed/ch/:file', async (req, reply) => {
+    if (!feedKeyOk(req.query.k)) throw notFound();
+    const m = /^([\w-]+)\.m3u8$/.exec(req.params.file);
+    const row = m ? channelById(m[1]!) : undefined;
+    const preset = presetById(row?.preset_id);
+    if (!row || !preset) throw notFound();
+    let url: string;
+    try {
+      url = await resolveStream(preset);
+    } catch (e: any) {
+      req.log.warn({ channel: row.name, err: String(e?.message ?? e) }, 'direkte-TV: fant ikke strømmen');
+      return reply.code(502).type('text/plain; charset=utf-8').send(String(e?.message ?? 'Strømmen er ikke tilgjengelig'));
+    }
+    // Spillelisten hentes og gjøres absolutt (ffmpeg i Jellyfin leser den herfra); ellers videresending.
+    try {
+      const r = await fetchText(url, null, 10_000);
+      if (!r.text.trimStart().startsWith('#EXTM3U')) throw new Error('ikke HLS');
+      reply.header('Cache-Control', 'no-store');
+      return reply.type('application/vnd.apple.mpegurl').send(absolutizePlaylist(r.text, r.finalUrl));
+    } catch {
+      forgetResolved(preset.id);
+      return reply.redirect(url, 302);
+    }
+  });
+
+  app.get<{ Params: { id: string } }>('/api/livetv/images/:id', async (req, reply) => {
+    if (!liveReady()) throw notFound();
+    return sendImage(req, reply, req.params.id);
+  });
+
+  // ---- For brukerne ----
+  app.get('/api/livetv/channels', async (req) => {
+    if (!liveReady()) return [];
+    return withNowNext(await channelsFor(req));
+  });
+
+  app.get<{ Querystring: { from?: string; to?: string; channelIds?: string } }>('/api/livetv/guide', async (req) => {
+    const t = Date.now();
+    const from = parseWhen(req.query.from, t - 3600_000);
+    const to = parseWhen(req.query.to, t + 6 * 3600_000);
+    if (!(to > from)) throw badRequest('to må være etter from');
+    if (to.getTime() - from.getTime() > 50 * 3600_000) throw badRequest('Maks 50 timer per forespørsel');
+    if (!liveReady()) return { from: from.toISOString(), to: to.toISOString(), channels: [], programs: [] };
+    const visible = await channelsFor(req);
+    const want = req.query.channelIds ? new Set(req.query.channelIds.split(',').filter(Boolean)) : null;
+    const chans = want ? visible.filter((c) => want.has(c.id)) : visible;
+    const progs = await programs({ from, to, channelIds: chans.map((c) => c.id) });
+    return { from: from.toISOString(), to: to.toISOString(), channels: chans, programs: progs };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/livetv/programs/:id', async (req) => {
+    if (!liveReady()) throw notFound();
+    const p = await programById(req.user.id, req.params.id);
+    const ch = (await channelsFor(req)).find((c) => c.id === p.channelId);
+    if (!ch) throw notFound();
+    return { ...p, channel: ch };
+  });
+
+  app.get<{ Querystring: { limit?: string } }>('/api/livetv/recommended', async (req) => {
+    if (!liveReady()) return [];
+    const visible = new Set((await channelsFor(req)).map((c) => c.id));
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    return (await recommended(req.user.id, limit)).filter((p) => visible.has(p.channelId));
+  });
+
+  app.post<{ Params: { id: string } }>('/api/livetv/channels/:id/playback', async (req) => playChannel(req, req.params.id));
+
+  // ---- Admin ----
+  app.get('/api/admin/livetv', async (req) => {
+    requireAdmin(req);
+    return overview();
+  });
+
+  app.get('/api/admin/livetv/presets', async (req) => {
+    requireAdmin(req);
+    return presetList();
+  });
+
+  app.post<{ Body: { presetIds?: string[] } }>('/api/admin/livetv/presets', async (req) => {
+    requireAdmin(req);
+    const ids = req.body?.presetIds;
+    if (!Array.isArray(ids) || !ids.length) throw badRequest('presetIds mangler');
+    const unknown = ids.filter((id) => !presetById(String(id)));
+    if (unknown.length) throw badRequest(`Ukjent kanal: ${unknown.join(', ')}`);
+    ensurePresetSource();
+    const taken = takenNumbers();
+    tx(() => {
+      for (const id of ids) {
+        const p = presetById(String(id))!;
+        if (channelById(p.id)) {
+          run('UPDATE livetv_channels SET enabled = 1 WHERE id = ?', p.id);
+          continue;
+        }
+        run(
+          'INSERT INTO livetv_channels (id, source_id, preset_id, tvg_id, name, number, enabled) VALUES (?, ?, ?, ?, ?, ?, 1)',
+          p.id, PRESET_SOURCE, p.id, `skjold.${p.id}`, p.name, freeNumber(p.number, taken),
+        );
+      }
+    });
+    scheduleSync();
+    return overview();
+  });
+
+  app.patch<{ Body: { internalUrl?: string; svtApiKey?: string } }>('/api/admin/livetv/settings', async (req) => {
+    requireAdmin(req);
+    const b = req.body ?? {};
+    const patch: { internalUrl?: string; svtApiKey?: string } = {};
+    if (b.internalUrl !== undefined) patch.internalUrl = (validUrl(b.internalUrl, 'Adressen', { optional: true }) ?? '').replace(/\/+$/, '');
+    if (b.svtApiKey !== undefined && !/^•+$/.test(String(b.svtApiKey))) {
+      const k = String(b.svtApiKey ?? '').trim();
+      if (k.length > 200 || /\s/.test(k)) throw badRequest('Ugyldig SVT-nøkkel');
+      patch.svtApiKey = k;
+    }
+    setLiveSettings(patch);
+    scheduleSync();
+    return overview();
+  });
+
+  app.post<{ Body: { name?: string; m3uUrl?: string; xmltvUrl?: string; userAgent?: string } }>('/api/admin/livetv/sources', async (req) => {
+    requireAdmin(req);
+    const b = req.body ?? {};
+    const name = validName(b.name);
+    const m3u = validUrl(b.m3uUrl, 'M3U-adressen')!;
+    const xmltv = validUrl(b.xmltvUrl, 'XMLTV-adressen', { optional: true });
+    const ua = validUserAgent(b.userAgent);
+    if (xmltv) {
+      try {
+        parseXmltv((await fetchText(xmltv, ua)).text.slice(0, 5 * 1024 * 1024));
+      } catch (e: any) {
+        throw badRequest(`XMLTV: ${e?.message ?? 'kunne ikke leses'}`);
+      }
+    }
+    const id = crypto.randomBytes(6).toString('hex');
+    run(
+      'INSERT INTO livetv_sources (id, kind, name, m3u_url, xmltv_url, user_agent, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)',
+      id, 'm3u', name, m3u, xmltv, ua, now(),
+    );
+    try {
+      await importM3u(sourceById(id)!);
+    } catch (e) {
+      run('DELETE FROM livetv_channels WHERE source_id = ?', id);
+      run('DELETE FROM livetv_sources WHERE id = ?', id);
+      throw e;
+    }
+    scheduleSync();
+    return overview();
+  });
+
+  app.patch<{ Params: { id: string }; Body: { name?: string; xmltvUrl?: string | null; userAgent?: string | null; enabled?: boolean } }>(
+    '/api/admin/livetv/sources/:id',
+    async (req) => {
+      requireAdmin(req);
+      const src = sourceById(req.params.id);
+      if (!src) throw notFound('Kilden finnes ikke');
+      const b = req.body ?? {};
+      if (b.name !== undefined) run('UPDATE livetv_sources SET name = ? WHERE id = ?', validName(b.name), src.id);
+      if (b.enabled !== undefined) run('UPDATE livetv_sources SET enabled = ? WHERE id = ?', b.enabled ? 1 : 0, src.id);
+      if (src.kind === 'm3u') {
+        if (b.xmltvUrl !== undefined) run('UPDATE livetv_sources SET xmltv_url = ? WHERE id = ?', validUrl(b.xmltvUrl, 'XMLTV-adressen', { optional: true }), src.id);
+        if (b.userAgent !== undefined) run('UPDATE livetv_sources SET user_agent = ? WHERE id = ?', validUserAgent(b.userAgent), src.id);
+      } else if (b.xmltvUrl !== undefined || b.userAgent !== undefined) throw badRequest('De ferdige kanalene har egen programoversikt og brukeragent');
+      scheduleSync();
+      return overview();
+    },
+  );
+
+  app.post<{ Params: { id: string } }>('/api/admin/livetv/sources/:id/reload', async (req) => {
+    requireAdmin(req);
+    const src = sourceById(req.params.id);
+    if (!src) throw notFound('Kilden finnes ikke');
+    if (src.kind !== 'm3u') throw badRequest('Bare egne kilder kan lastes inn på nytt');
+    await importM3u(src);
+    scheduleSync();
+    return overview();
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/livetv/sources/:id', async (req) => {
+    requireAdmin(req);
+    const src = sourceById(req.params.id);
+    if (!src) throw notFound('Kilden finnes ikke');
+    tx(() => {
+      run('DELETE FROM livetv_channels WHERE source_id = ?', src.id);
+      run('DELETE FROM livetv_sources WHERE id = ?', src.id);
+    });
+    // Synk med en gang så tuneren forsvinner fra Jellyfin
+    if (liveReady()) await syncJellyfin({ refreshGuide: true }).catch(() => undefined);
+    scheduleSync();
+    return overview();
+  });
+
+  app.patch<{ Params: { id: string }; Body: { enabled?: boolean; number?: number; name?: string } }>('/api/admin/livetv/channels/:id', async (req) => {
+    requireAdmin(req);
+    const c = channelById(req.params.id);
+    if (!c) throw notFound('Kanalen finnes ikke');
+    const b = req.body ?? {};
+    if (b.number !== undefined) {
+      const n = validNumber(b.number);
+      if (takenNumbers(c.id).has(n)) throw new HttpError(409, `Kanalnummer ${n} er allerede i bruk`);
+      run('UPDATE livetv_channels SET number = ? WHERE id = ?', n, c.id);
+    }
+    if (b.enabled !== undefined) run('UPDATE livetv_channels SET enabled = ? WHERE id = ?', b.enabled ? 1 : 0, c.id);
+    if (b.name !== undefined) run('UPDATE livetv_channels SET name = ? WHERE id = ?', validName(b.name, 'Kanalnavn'), c.id);
+    scheduleSync();
+    return overview();
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/livetv/channels/:id', async (req) => {
+    requireAdmin(req);
+    const c = channelById(req.params.id);
+    if (!c) throw notFound('Kanalen finnes ikke');
+    if (c.source_id !== PRESET_SOURCE) throw badRequest('Kanaler fra en egen kilde slås av, eller fjernes fra kildens spilleliste');
+    run('DELETE FROM livetv_channels WHERE id = ?', c.id);
+    scheduleSync();
+    return overview();
+  });
+
+  /** Ny rekkefølge: kanalene får nummer 1, 2, 3 … i den gitte rekkefølgen (resten beholder sine, men flyttes bak). */
+  app.put<{ Body: { ids?: string[] } }>('/api/admin/livetv/channels/order', async (req) => {
+    requireAdmin(req);
+    const ids = req.body?.ids;
+    if (!Array.isArray(ids) || !ids.length) throw badRequest('ids mangler');
+    if (new Set(ids).size !== ids.length) throw badRequest('Samme kanal står flere ganger');
+    const missing = ids.filter((id) => !channelById(String(id)));
+    if (missing.length) throw badRequest(`Ukjent kanal: ${missing.slice(0, 3).join(', ')}`);
+    const listed = new Set(ids.map(String));
+    tx(() => {
+      run('UPDATE livetv_channels SET number = NULL');
+      ids.forEach((id, i) => run('UPDATE livetv_channels SET number = ? WHERE id = ?', i + 1, String(id)));
+      let n = ids.length + 1;
+      for (const c of channels()) if (!listed.has(c.id)) run('UPDATE livetv_channels SET number = ? WHERE id = ?', n++, c.id);
+    });
+    scheduleSync();
+    return overview();
+  });
+
+  /** Prøver strømmen fra Skjold-serveren (geosperre, døde adresser). */
+  app.post<{ Params: { id: string } }>('/api/admin/livetv/channels/:id/test', async (req) => {
+    requireAdmin(req);
+    const c = channelById(req.params.id);
+    if (!c) throw notFound('Kanalen finnes ikke');
+    const p = presetById(c.preset_id);
+    const src = sourceById(c.source_id);
+    const started = Date.now();
+    try {
+      const url = p ? (forgetResolved(p.id), await resolveStream(p)) : c.stream_url!;
+      const r = await fetchText(url, p ? null : src?.user_agent ?? null, 10_000);
+      const ok = r.text.trimStart().startsWith('#EXTM3U') || /mpegurl|mp2t|video/i.test(r.type);
+      return { ok, ms: Date.now() - started, error: ok ? null : 'Svaret var ikke en videostrøm' };
+    } catch (e: any) {
+      return { ok: false, ms: Date.now() - started, error: String(e?.message ?? e) };
+    }
+  });
+
+  app.post('/api/admin/livetv/refresh', async (req) => {
+    requireAdmin(req);
+    forgetGuide();
+    forgetChannels();
+    if (!liveReady()) throw new HttpError(409, 'Direkte-TV krever Jellyfin som medie-motor (Innstillinger › Metadata og plugins)');
+    // Bygg programoversikten først (status oppdateres), så synk og «Refresh Guide» i Jellyfin
+    if (channelsOf(PRESET_SOURCE).some((c) => c.enabled)) await presetXmltv().catch(() => undefined);
+    const result = await syncJellyfin({ refreshGuide: false });
+    const started = await refreshGuideTask().catch(() => false);
+    return { ...result, guideRefreshStarted: started, overview: await overview() };
+  });
+}
