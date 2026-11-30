@@ -534,7 +534,7 @@ Hele spesifikasjonen, også for de andre tjenestene, står i `docs/SKJOLD_POST.m
 - `POST /api/auth/tilbakestill/sjekk {t}` → `{ok, brukernavn, navn, har_passord, utloper}` eller `400`.
 - `POST /api/auth/tilbakestill {t, passord}` → `{ok, brukernavn}`. Samme passordkrav som ellers. Logger ut alle øktene,
   nullstiller innloggingssperren for brukeren (alle IP-er) og sender kvitteringen «Passordet ditt er endret».
-  App-passordene (WebDAV) beholdes.
+  App-passordene (WebDAV, synk) og ventende diskkoder slettes også; diskene som alt er koblet, beholdes.
 - `POST /api/admin/users/:id/tilbakestill` (admin) → `{email: {sent, reason?}}`: «Send lenke for nytt passord».
 - Brukere fra «Logg inn med Skjold» uten passord kan lage et passord med den samme lenken.
 - Web: «Glemt passordet?» under innloggingsskjemaet og siden `/tilbakestill?t=…` (nytt passord to ganger).

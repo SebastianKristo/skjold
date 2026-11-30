@@ -80,7 +80,9 @@ Regler:
 5. **Sendes ikke** til brukere uten e-post (eller med plassholder som `<sub>@skjold`), sperrede brukere eller fra en
    server uten Skjold Cloud. Svaret er det samme; det står i loggen så administratoren ser det.
 6. **Nytt passord:** samme krav som ellers (minst 8 tegn). I én transaksjon: merk nøkkelen brukt (bare én kan vinne),
-   slett de andre nøklene, sett passordet, **slett alle øktene**. Nullstill innloggingssperren for brukeren (alle IP-er:
+   slett de andre nøklene, sett passordet, **slett alle øktene og alle langlivede nøkler for kontoen** (app-passord for
+   WebDAV/synk, API-nøkler, app-tokens) – ofte tilbakestilles passordet fordi noen andre kom inn. Kvitteringen sier at
+   apper og enheter som synker, må settes opp på nytt. Nullstill innloggingssperren for brukeren (alle IP-er:
    `Innloggingssperre.nullstill`). Send kvitteringen (`hva: "endret"`) hvis det går.
 7. Brukere fra **«Logg inn med Skjold»** uten passord kan lage et passord med den samme lenken (`har_passord: false`
    gir overskriften «Lag et passord»).

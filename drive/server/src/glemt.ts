@@ -13,7 +13,7 @@ import { HttpError, baseUrl, requireAdmin } from './http.js';
  *   byte, bare sha256 lagres, 30 minutter, eldre nøkler for brukeren slettes), og Skjold Cloud sender lenken
  *   `<server>/tilbakestill?t=…` (`POST /api/cloud/epost/tilbakestill`). Ellers sendes ingenting, og det står i loggen.
  * - `POST /api/auth/tilbakestill {t, passord}` setter nytt passord, logger ut alle øktene, nullstiller innloggingssperren
- *   og sender kvitteringen «Passordet ditt er endret».
+ *   sletter app-passordene (WebDAV, synk) og sender kvitteringen «Passordet ditt er endret».
  * - `POST /api/auth/tilbakestill/sjekk {t}` sier om lenken virker (for siden som spør etter nytt passord).
  * - `POST /api/admin/users/:id/tilbakestill` (admin): «Send lenke for nytt passord».
  * - `GET /api/auth/glemt` → `{tilgjengelig}`: om serveren kan sende e-post (koblet til Skjold Cloud).
@@ -182,12 +182,16 @@ export function glemtRoutes(f: FastifyInstance, app: App, sperre: Innloggingsspe
       db.run('DELETE FROM password_resets WHERE user_id = ? AND token_hash <> ?', u.id, row.token_hash);
       db.run('UPDATE users SET password_hash = ? WHERE id = ?', hash, u.id);
       db.run('DELETE FROM sessions WHERE user_id = ?', u.id);   // logger ut overalt (Godkjenn-nøklene følger med)
+      // Ofte tilbakestilles passordet fordi noen andre kom inn: app-passordene (WebDAV, synk) og ventende
+      // koder for nye disker slettes også. Diskene som alt er koblet (Lager), beholdes.
+      db.run('DELETE FROM app_passwords WHERE user_id = ?', u.id);
+      db.run('DELETE FROM disk_codes WHERE user_id = ?', u.id);
       return true;
     });
     if (!brukt) throw new HttpError(400, 'Lenken er allerede brukt. Be om en ny hvis du trenger det.');
     sperre.nullstill(u.username);
     if (u.email) sperre.nullstill(u.email);
-    ctx.log.info(`Glemt passord: «${u.username}» har laget nytt passord. Alle øktene er logget ut.`);
+    ctx.log.info(`Glemt passord: «${u.username}» har laget nytt passord. Alle øktene og app-passordene er slettet.`);
     if (u.email && validEmail(u.email) && cloud()) {
       bakgrunn(tilCloud({ til: u.email, navn: u.name || u.username, hva: 'endret', lenke: `${base(req)}/` }).then((r) => {
         if (!r.sent) ctx.log.warn(`Glemt passord: kvitteringen til «${u.username}» ble ikke sendt (${r.reason})`);

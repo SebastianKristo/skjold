@@ -77,6 +77,9 @@ describe('glemt passord', () => {
   it('nytt passord: logger ut alle øktene, nullstiller sperren, sender kvittering, og lenken virker bare én gang', async () => {
     const økt = (await t.api('POST', '/api/auth/login', { username: 'ola', password: 'gammelt-passord' }, '')).json.token;
     expect((await t.api('GET', '/api/me', undefined, økt)).status).toBe(200);
+    const ap = (await t.api('POST', '/api/me/app-passwords', { name: 'Synk' }, økt)).json.password as string;
+    const dav = () => t.app.f.inject({ method: 'PROPFIND', url: '/dav/', headers: { authorization: `Basic ${Buffer.from(`ola:${ap}`).toString('base64')}`, depth: '0' } });
+    expect((await dav()).statusCode).toBe(207);
     // sperr kontoen med feil passord fra en annen IP
     for (let i = 0; i < 6; i++) await t.app.f.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'ola', password: 'feil' }, remoteAddress: '10.9.9.9' });
     expect((await t.app.f.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'ola', password: 'feil' }, remoteAddress: '10.9.9.9' })).statusCode).toBe(429);
@@ -87,6 +90,9 @@ describe('glemt passord', () => {
     expect(r.status).toBe(200);
     expect(r.json).toEqual({ ok: true, brukernavn: 'ola' });
     expect((await t.api('GET', '/api/me', undefined, økt)).status).toBe(401);
+    // app-passordet (WebDAV) er slettet
+    expect((await dav()).statusCode).toBe(401);
+    expect(t.app.ctx.db.get<{ n: number }>(`SELECT count(*) AS n FROM app_passwords a JOIN users u ON u.id = a.user_id WHERE u.username = 'ola'`)!.n).toBe(0);
     // sperren er borte, også for IP-en som feilet
     const inn = await t.app.f.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'ola', password: 'helt-nytt-passord' }, remoteAddress: '10.9.9.9' });
     expect(inn.statusCode).toBe(200);
