@@ -57,7 +57,7 @@ services:
   notat-api:
     image: ghcr.io/sebastiankristo/skjold-notat-api:latest
     labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat.png"
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat-api.png"
     container_name: skjold-notat-api
     restart: unless-stopped
     environment:
@@ -96,7 +96,7 @@ services:
   notat-backup:
     image: ghcr.io/sebastiankristo/skjold-notat-backup:latest
     labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat.png"
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat-backup.png"
     container_name: skjold-notat-backup
     restart: unless-stopped
     environment:
@@ -114,7 +114,7 @@ services:
   skjold-backup:
     image: alpine:3.20
     labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-backup.png"
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-backup-dokumenter.png"
     container_name: skjold-backup-dokumenter
     restart: unless-stopped
     environment:

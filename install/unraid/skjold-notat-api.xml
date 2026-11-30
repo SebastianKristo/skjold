@@ -9,7 +9,7 @@
   <Project>https://skjold-lab.com/</Project>
   <Overview>Skjold Notat – API-et. Installer etter skjold-notat-db. Ingen port ut – web-appen (skjold-notat) snakker med den på nettverket skjold.</Overview>
   <Category>Productivity: Tools:</Category>
-  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat.png</Icon>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat-api.png</Icon>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Koble til Skjold Cloud av seg selv: lag nøkkelen på hjem.skjold-lab.com/cloud → «Koble servere automatisk», og lim den inn her. Samme nøkkel i alle Skjold-containerne." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Web-containeren" Target="SKJOLD_CLOUD_UPSTREAM" Default="skjold-notat" Mode="" Description="Navnet på web-containeren som tunnelen sender trafikken til. Ikke endre." Type="Variable" Display="advanced" Required="false" Mask="false">skjold-notat</Config>
