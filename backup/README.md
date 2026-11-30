@@ -93,6 +93,13 @@ Når Backup er koblet til Skjold Cloud, trengs ingen adresser eller nøkler til 
 - **Skjold Musikk:** Backup henter et tjenestetoken (scope `backup.les`, 5 min) fra Skjold Cloud og spør Musikk om klyngen
   (`GET /api/skjold/klynge`). Klyngenøkkelen og adressen trengs ikke. Feltene for hånd ligger under **Avansert** i kortet,
   og vises bare når automatikken ikke virker, med grunnen. `KLANG_HYTTE_KEY` virker som før.
+- **Disker i Skjold Drive:** har et medlem koblet en disk (f.eks. TrueNAS) til Drive med Skjold Drive Lager og slått på
+  «Ta med i backup», blir disken et forslag («Disk: PC-disk (TrueNAS) (Ola)»). Jobben leser gjennom Drive med
+  tjenestetoken (`backup.les`), så Backup trenger ikke nå TrueNAS, og medlemmet trenger ikke være i tailnetet. Hver natt kl.
+  01:30, høyst 20 Mbit/s (`kilde.mbit` i jobben), deduplisert og versjonert som andre jobber, og fortsetter etter brudd
+  (`<data>/delvis/`). Slår medlemmet av bryteren, feiler jobben med «ikke med i backup lenger», og snapshotene blir
+  liggende til de går ut. Gjenoppretting: bla og last ned, eller gjenopprett til en mappe her; Backup skriver aldri til
+  disken. Se «Ekstern disk» i [`drive/docs/KONTRAKT.md`](../drive/docs/KONTRAKT.md).
 - Uten Skjold Cloud står det «Koble til Skjold Cloud for å finne tjenestene automatisk», med knappen for å koble til.
 
 API (innlogget): `GET /api/tjenester[?oppdater]` → `{cloud, tjenester, forslag}`,

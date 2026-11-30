@@ -220,7 +220,14 @@ function enqueue(job, why) {
   job.waiting = false; queue.push({ id: job.id, why }); setImmediate(next); emit('job.status', { id: job.id, status: 'queued' }); return true;
 }
 const snapId = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}` };
+// Eksterne disker i Skjold Drive (drive-disker.js): leses gjennom Drive med tjenestetoken, ikke over SSH.
+let diskJobb = null, disker = { erDisk: () => false, vaskKilde: () => null };
+try { disker = require('./drive-disker') } catch (e) { /* eldre fil-liste: ingen diskjobber */ }
 async function runJob(job, run) {
+  if (disker.erDisk(job)) {
+    if (!diskJobb) diskJobb = disker.lagDiskJobb({ store, BLOCK, DATA, excluder, snapId, tilgang: id => tjenester.tilgang(id) });
+    return diskJobb.kjør(job, run);
+  }
   const exc = excluder(job.excludes), src = job.path.replace(/\/+$/, '') || '/';
   if (isLocal(job.node) && !under(src, SOURCE_ROOT)) throw new Error(`Mappa må ligge under ${SOURCE_ROOT}`);
   // 1. Liste over filer på noden
@@ -271,6 +278,7 @@ async function runJob(job, run) {
   return { m, vanished };
 }
 async function verify(job, m) {
+  if (disker.erDisk(job)) return { checked: 0, bad: 0 };   // disken nås bare gjennom Drive (ingen sha256sum der)
   const files = m.entries.filter(e => e[1] === 'f' && e[2] > 0 && e[2] < 200e6); if (!files.length) return { checked: 0, bad: 0 };
   const pick = []; for (let i = 0, n = Math.min(25, files.length); i < n; i++) pick.push(files.splice(Math.floor(Math.random() * files.length), 1)[0]);
   const outp = await ssh(job.node, `cd ${q(m.src.path)} && sha256sum -- ${pick.map(e => q(e[0])).join(' ')} 2>/dev/null`, 180000).catch(() => '');
@@ -351,7 +359,7 @@ setTimeout(() => { let ch = false; for (const j of cfg.jobs) { const p = tailnet
 // ── Visningsdata ─────────────────────────────────────────────────────────────
 function jobView(j) {
   const snaps = store.listSnaps(j.id), last = snaps[snaps.length - 1], r = running && running.id === j.id;
-  return { id: j.id, node: j.node, path: j.path, dests: [selfName], schedule: j.schedule, level: j.level || 6, retentionDays: j.retentionDays, excludes: j.excludes || [], enabled: j.enabled !== false,
+  return { id: j.id, node: j.node, path: j.path, kilde: j.kilde || null, dests: [selfName], schedule: j.schedule, level: j.level || 6, retentionDays: j.retentionDays, excludes: j.excludes || [], enabled: j.enabled !== false,
     orig: last ? last.stats.orig : null, stored: last ? last.stats.stored : null, snapshots: snaps.length, last: j.last || null, nextRun: nextRun(j),
     status: r ? 'running' : queue.some(x => x.id === j.id) ? 'queued' : j.waiting ? 'waiting' : j.last ? j.last.status : 'scheduled',
     progress: r ? running.pct : null, phase: r ? running.phase : null };
@@ -361,7 +369,9 @@ function disk() { return new Promise(ok => execFile('df', ['-B1', '--output=size
 // Lager eller endrer en jobb. Gir { job } eller { error }. Brukes av jobbdialogen og oppsettsveiviseren.
 function upsertJob(b) {
   if (!b.node || !b.path) return { error: 'Velg node og mappe' };
-  if (isLocal(b.node) && !under(b.path, SOURCE_ROOT)) return { error: `Mappa må ligge under ${SOURCE_ROOT} på denne serveren` };
+  const kilde = b.kilde ? disker.vaskKilde(b.kilde) : null;
+  if (b.kilde && !kilde) return { error: 'Ugyldig kilde' };
+  if (!kilde && isLocal(b.node) && !under(b.path, SOURCE_ROOT)) return { error: `Mappa må ligge under ${SOURCE_ROOT} på denne serveren` };
   let j = b.orig && cfg.jobs.find(x => x.id === b.orig); const id = slug(b.id || (b.node + '-' + path.basename(b.path)));
   if (cfg.jobs.some(x => x !== j && x.id === id)) return { error: `Jobb-id «${id}» finnes allerede` };
   if (j && j.id !== id && store.listSnaps(j.id).length) return { error: 'Id kan ikke endres når jobben har snapshots' };
@@ -370,6 +380,8 @@ function upsertJob(b) {
   Object.assign(j, { id, node: String(b.node), path: String(b.path), level: [1, 3, 6, 9, 19].includes(+b.level) ? +b.level : 6, retentionDays: [7, 30, 90, 365].includes(+b.retentionDays) ? +b.retentionDays : 30,
     excludes: (b.excludes || []).map(String).filter(Boolean).slice(0, 50), enabled: b.enabled !== false,
     schedule: { type: ['hourly', '6h', 'daily', 'weekly'].includes(sc.type) ? sc.type : 'daily', time: /^\d\d:\d\d$/.test(sc.time) ? sc.time : '02:00', day: +(sc.day || 0) } });
+  // Kilden følger jobben (jobbdialogen sender den ikke, så den beholdes når jobben endres der).
+  if (kilde) j.kilde = { ...(j.kilde || {}), ...kilde };
   j.lastKey = slotKey(j, new Date()); saveCfg(); log(selfName, `jobb ${id} lagret (${j.node}:${j.path})`);
   return { job: j };
 }

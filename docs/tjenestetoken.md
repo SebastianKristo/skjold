@@ -101,9 +101,10 @@ const { token } = await henter.hent('<server_id til mottakeren>', 'drive.snarvei
 | Tjeneste | Status |
 |---|---|
 | Skjold Cloud | `naboer` og `tjenestetoken` (`skjold/sky` i `pult-forsterker`) |
-| Skjold Backup | Finner tjenestene (Innstillinger → Skjold-tjenester og veiviseren), henter token til Musikk |
+| Skjold Backup | Finner tjenestene (Innstillinger → Skjold-tjenester og veiviseren), henter token til Musikk og Drive (disker) |
 | Skjold Musikk | `GET /api/skjold/klynge` og kontrollporten 4748 godtar tokenet |
-| Skjold Drive, Bilder, Notat, Skriv | Bør ta inn modulen (se under) |
+| Skjold Drive | Godtar `backup.les` fra Skjold Backup for eksterne disker med «Ta med i backup» (`GET /api/skjold/lager`, `/tre`, `/fil`; se «Ekstern disk» i `drive/docs/KONTRAKT.md`) |
+| Skjold Bilder, Notat, Skriv | Bør ta inn modulen (se under) |
 
 ### Drive, Bilder, Notat og Skriv: anbefalt
 

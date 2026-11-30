@@ -13,8 +13,13 @@
 //
 // Skjold Musikk: Backup henter et tjenestetoken (scope backup.les) fra Skjold Cloud og spør Musikk om klyngen
 // (GET /api/skjold/klynge). Klyngenøkkelen og adressen trengs ikke lenger.
+//
+// Skjold Drive: diskene medlemmene har koblet til Drive med Skjold Drive Lager (f.eks. TrueNAS hjemme hos dem) og
+// slått på «Ta med i backup» for, blir forslag her (GET /api/skjold/lager med tjenestetoken). Jobben leser gjennom
+// Drive (drive-disker.js), så Backup trenger ikke å nå TrueNAS.
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os');
+const STANDARD_MBIT = (() => { try { return require('./drive-disker').STANDARD_MBIT } catch (e) { return 20 } })();
 
 // Hvor Nattkopi legger databasekopiene (Unraid-malene i install/unraid). Flere tjenester kan dele mappe.
 const KATALOG = {
@@ -35,6 +40,7 @@ module.exports = function tjenester(ctx) {
   const { cfg, saveCfg, log } = ctx;
   const fetchFn = ctx.fetch || fetch;
   let liste = [], at = 0, feil = '', henter = null;
+  let disker = [];           // [{ server_id, drive, disk }] fra Skjold Drive (disker med «Ta med i backup»)
   const helse = new Map();   // server_id → { ok, url, at, versjon }
 
   // Adressene vi prøver, i rekkefølge: Tailscale, hjemmenettet (ikke Docker-interne 172.17–31), Skjold-adressen.
@@ -59,11 +65,43 @@ module.exports = function tjenester(ctx) {
         liste = (await c.naboer('')).filter(s => KATALOG[s.kind]);
         feil = ''; at = Date.now();
         await Promise.all(liste.map(sjekkHelse));
+        disker = await hentDisker(c);
       } catch (e) { feil = e.message }
       ctx.emit && ctx.emit('tjenester', {});
       return liste;
     })().finally(() => { henter = null });
     return henter;
+  }
+
+  // Diskene i Skjold Drive som er med i backup. En Drive som ikke svarer eller er eldre (404), gir ingen disker.
+  async function hentDisker(c) {
+    const ut = [];
+    for (const s of liste.filter(x => x.kind === 'skjold-drive')) {
+      const h = helse.get(s.server_id);
+      if (!h || !h.ok) continue;
+      try {
+        const { token } = await c.tjenestetoken(s.server_id, 'backup.les');
+        const r = await fetchFn(h.url + '/api/skjold/lager', { headers: { authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(6000) });
+        if (!r.ok) continue;
+        const j = await r.json();
+        for (const d of j.disks || []) ut.push({ server_id: s.server_id, drive: s.navn || s.name || 'Skjold Drive', disk: d });
+      } catch (e) { /* Drive uten disker, eller ikke koblet */ }
+    }
+    return ut;
+  }
+
+  /** Adressen til Drive og et ferskt tjenestetoken (backup.les), for jobbene i drive-disker.js. */
+  async function tilgang(serverId) {
+    const c = ctx.cloud && ctx.cloud();
+    if (!c || !c.connected()) throw new Error('Skjold Backup er ikke koblet til Skjold Cloud');
+    if (!liste.some(s => s.server_id === serverId)) await oppdater();
+    const s = liste.find(x => x.server_id === serverId);
+    if (!s) throw new Error('Finner ikke Skjold Drive på Skjold-kontoen');
+    let h = helse.get(serverId);
+    if (!h || !h.ok) { await sjekkHelse(s); h = helse.get(serverId) }
+    if (!h || !h.ok) throw new Error('Skjold Drive svarer ikke');
+    const { token } = await c.tjenestetoken(serverId, 'backup.les');
+    return { url: h.url, token };
   }
 
   // Hvor tjenesten kjører, sett herfra. Gir { node, sti, hvorfor } eller { node: '' } når vi ikke vet.
@@ -119,6 +157,15 @@ module.exports = function tjenester(ctx) {
           why: `Kopi av databasen og filene hvert 5. og 15. minutt fra ${m.node}. Kan ta over med «Ta over nå».`, finnes: !!(r.på && o.på) });
       }
     }
+    // Eksterne disker i Drive (medlemmet har slått på «Ta med i backup»). Leses gjennom Drive, om natten.
+    for (const x of disker) {
+      const d = x.disk, eier = (d.owner && (d.owner.name || d.owner.username)) || '';
+      ut.push({ id: ctx.slug('disk-' + d.name + '-' + d.id.slice(0, 6)), type: 'disk', node: 'Skjold Drive', path: '/disker/' + d.name,
+        label: `Disk: ${d.name}${eier ? ' (' + eier + ')' : ''}`,
+        why: `Filene på disken ${eier ? 'til ' + eier + ' ' : ''}gjennom ${x.drive}${d.online ? '' : ' (ikke tilkoblet nå)'}. Hver natt kl. 01:30, høyst ${STANDARD_MBIT} Mbit/s, fortsetter etter brudd.`,
+        finnes: (cfg.jobs || []).some(j => j.kilde && j.kilde.disk_id === d.id),
+        kilde: { type: 'drive-disk', server_id: x.server_id, disk_id: d.id, navn: d.name, eier, mbit: STANDARD_MBIT } });
+    }
     return ut;
   }
 
@@ -137,6 +184,9 @@ module.exports = function tjenester(ctx) {
         while (cfg.mirrors.some(x => x.id === id)) id = f.id + '-' + n++;
         cfg.mirrors.push({ id, node: f.node, path: f.path, dest: f.dest, every: 15, delete: false, skjold: true, enabled: true, created: Date.now() });
         laget.push({ id, type: f.type, label: f.label });
+      } else if (f.type === 'disk') {
+        const r = ctx.upsertJob({ node: f.node, path: f.path, id: f.id, kilde: f.kilde, excludes: [], level: cfg.settings.defaultLevel || 6, retentionDays, schedule: { type: 'daily', time: '01:30' } });
+        if (r.error) feilet.push({ id: f.id, label: f.label, error: r.error }); else laget.push({ id: f.id, type: f.type, label: f.label });
       } else if (f.type === 'reserve') {
         const R = cfg.reserve; R.tjenester = R.tjenester || {};
         R.tjenester[f.reserve] = { ...(R.tjenester[f.reserve] || {}), på: true };
@@ -185,10 +235,11 @@ module.exports = function tjenester(ctx) {
           adresse: (h && h.url) || s.urls.remote || (s.urls.local || [])[0] || '', svarer: h ? h.ok : null, sist_sett: s.sist_sett || null, maskin: m.node, hvorfor: m.hvorfor };
       }),
       forslag: forslag(),
+      disker: disker.map(x => ({ server_id: x.server_id, drive: x.drive, id: x.disk.id, navn: x.disk.name, eier: x.disk.owner, online: !!x.disk.online })),
     };
   }
 
   const t = setInterval(() => oppdater().catch(() => {}), 10 * 60e3); t.unref && t.unref();
-  return { oppdater, forslag, settOpp, musikkStatus, visning, KATALOG, liste: () => liste };
+  return { oppdater, forslag, settOpp, musikkStatus, visning, tilgang, KATALOG, liste: () => liste, disker: () => disker };
 };
 module.exports.KATALOG = KATALOG;
