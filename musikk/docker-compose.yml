@@ -21,6 +21,9 @@ services:
       - "4747:4747"
     volumes:
       - ./data:/data
+      # Lydbøker og e-bøker (valgfritt): fjern # og sett LYDBOK_DIR / EBOK_DIR i .env. Bare lesetilgang trengs.
+      #- ${LYDBOK_DIR}:/boker/lyd:ro
+      #- ${EBOK_DIR}:/boker/ebok:ro
     depends_on:
       - yubal
 

@@ -31,6 +31,7 @@ import { PlayerBar, Slider } from '../src/components/PlayerBar';
 import { NATIVE_TABS } from '../src/nav';
 import type { Track } from '../src/types';
 import { MenuHost } from '../src/components/Menu';
+import { BookBar, chapterMenu, rateMenu } from '../src/components/BookControls';
 import { trackMenu } from '../src/components/media';
 import { Cover, SourceBadge, T, Loading } from '../src/components/ui';
 import { colors, placeholderColor } from '../src/theme';
@@ -178,7 +179,7 @@ function PlayerBody() {
   const artistLink = artistPath(t);
   const openArtist = () => artistLink && (router.back(), go(artistLink));
   // For podkaster er «albumet» selve podkasten.
-  const openAlbum = () => (t.podcast ? openArtist() : t.albumId && (router.back(), go(`/album/${encodeURIComponent(t.albumId)}`)));
+  const openAlbum = () => (t.podcast || t.book ? openArtist() : t.albumId && (router.back(), go(`/album/${encodeURIComponent(t.albumId)}`)));
   const share = () => shareItem(t.podcast ? { kind: 'episode', title: t.title, artist: t.artist, image: t.coverId } : { kind: 'track', title: t.title, artist: t.artist, coverId: t.coverId });
   const upNext = st.queue.slice(st.index + 1, st.index + 6);
 
@@ -195,7 +196,7 @@ function PlayerBody() {
         if (Date.now() < auto.current) return;
         // Ruller du selv, følger knappene med: tekst eller kø lyser når du er der.
         const h = e.nativeEvent.layoutMeasurement.height;
-        const where = y < 60 ? null : queueY && y + h * 0.5 > lyricsY + queueY ? 'queue' : !t?.podcast && y >= lyricsY - insets.top - 80 ? 'lyrics' : null;
+        const where = y < 60 ? null : queueY && y + h * 0.5 > lyricsY + queueY ? 'queue' : !(t?.podcast || t?.book) && y >= lyricsY - insets.top - 80 ? 'lyrics' : null;
         if (where !== opened) setOpened(where);
       }} bounces={false} contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
         {/* ----- Første skjermbilde: selve spilleren ----- */}
@@ -220,15 +221,15 @@ function PlayerBody() {
               {/* Tittel (YT: pil til albumet) og favoritt (Spotify: hake) */}
               <View style={s.titleRow}>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Pressable onPress={openAlbum} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityRole="link" accessibilityLabel={`${t.title}, gå til ${t.podcast ? 'podkasten' : 'albumet'}`}>
+                  <Pressable onPress={openAlbum} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityRole="link" accessibilityLabel={`${t.title}, gå til ${t.book ? 'boka' : t.podcast ? 'podkasten' : 'albumet'}`}>
                     <Marquee weight="extrabold" size={26} style={{ letterSpacing: -0.6 }} containerStyle={{ flexShrink: 1, minWidth: 0 }}>{t.title}</Marquee>
-                    {t.albumId || t.podcast ? <Icon name="chevronRight" size={20} color="rgba(255,255,255,0.75)" strokeWidth={2.6} /> : null}
+                    {t.albumId || (t.podcast || t.book) ? <Icon name="chevronRight" size={20} color="rgba(255,255,255,0.75)" strokeWidth={2.6} /> : null}
                   </Pressable>
-                  <Pressable onPress={openArtist} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.podcast ? 'podkasten' : 'artisten'}`}>
+                  <Pressable onPress={openArtist} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.book ? 'boka' : t.podcast ? 'podkasten' : 'artisten'}`}>
                     <T size={17} color="rgba(255,255,255,0.72)" numberOfLines={1}>{t.artist}</T>
                   </Pressable>
                 </View>
-                {t.podcast ? null : (
+                {(t.podcast || t.book) ? null : (
                 <Pressable onPress={toggleStar} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.starred ? 'Fjern fra favoritter' : 'Legg til i favoritter'}>
                   {t.starred ? (
                     <View style={s.saved}><Icon name="check" size={20} color={colors.bgDeep} strokeWidth={3} /></View>
@@ -241,7 +242,13 @@ function PlayerBody() {
 
               {/* Handlinger i rad (YT Music) */}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -24, marginTop: 18 - 20, marginBottom: -20 }} contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 20, gap: 10 }}>
-                {t.podcast ? (
+                {t.book ? (
+                  <>
+                    <Pill icon="list" label="Kapitler" onPress={chapterMenu} />
+                    <Pill icon="waves" label="Hastighet" onPress={rateMenu} />
+                    <Pill icon="book" label="Boka" onPress={openArtist} />
+                  </>
+                ) : (t.podcast || t.book) ? (
                   <>
                     {video ? <Pill icon="play" label="Video" tint={colors.gold} onPress={openVideo} /> : null}
                     <Pill icon="mic" label="Podkasten" onPress={openArtist} />
@@ -253,13 +260,14 @@ function PlayerBody() {
                   </>
                 )}
                 <Pill icon="queue" label="Kø" tint={opened === 'queue' ? colors.gold : undefined} onPress={() => toggle('queue')} />
-                {t.artistId && !t.podcast ? <Pill icon="person" label="Artist" onPress={openArtist} /> : null}
+                {t.artistId && !(t.podcast || t.book) ? <Pill icon="person" label="Artist" onPress={openArtist} /> : null}
                 <Pill icon="share" label="Del" onPress={share} />
               </ScrollView>
 
               <Scrubber />
 
               <AdSkipBar />
+              <BookBar />
               <Controls />
 
               {/* Bunnlinje (Spotify): kilde og kvalitet, del, kø */}
@@ -279,7 +287,7 @@ function PlayerBody() {
 
         {/* ----- Under: tekst og kø i kort (Spotify) ----- */}
         <View onLayout={(e: LayoutChangeEvent) => setLyricsY(e.nativeEvent.layout.y)} style={{ paddingHorizontal: 16, gap: 14, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
-          {t?.podcast ? null : <LyricsCard />}
+          {(t?.podcast || t?.book) ? null : <LyricsCard />}
           <View onLayout={(e: LayoutChangeEvent) => setQueueY(e.nativeEvent.layout.y)}>
           <Glass radius={20} style={{ padding: 16 }}>
             <T weight="bold" size={17} style={{ marginBottom: 6 }}>Neste i kø</T>
@@ -338,14 +346,14 @@ function WidePlayer() {
       if (a.inert) a.inert = false;
     }
   }, [web]);
-  const related = useQuery(() => api.mix(t), [t.id], tab === 'relatert' && !t.podcast);
+  const related = useQuery(() => api.mix(t), [t.id], tab === 'relatert' && !(t.podcast || t.book));
   const cover = t.coverId ? api.coverUrl(t.coverId, 600) : undefined;
   // Plass i høyden: vinduet minus topplinja (web), spillelinja (84) og tittel/artist under omslaget (~110).
-  const room = height - (web ? 64 : 0) - 84 - 20 - 110 - (t?.podcast ? 56 : 0);
+  const room = height - (web ? 64 : 0) - 84 - 20 - 110 - (t?.podcast || t?.book ? 56 : 0);
   const coverSize = Math.max(Math.min((width - 560) * 0.8, room, 640), 200);
   const tabs = [
     { id: 'neste' as const, label: 'Neste' },
-    ...(t.podcast ? [] : [{ id: 'tekst' as const, label: 'Sangtekst' }, { id: 'relatert' as const, label: 'Relatert' }]),
+    ...(t.podcast || t.book ? [] : [{ id: 'tekst' as const, label: 'Sangtekst' }, { id: 'relatert' as const, label: 'Relatert' }]),
   ];
   const Row = ({ x, i, onPress, current }: { x: Track; i: number; onPress: () => void; current?: boolean }) => (
     <Pressable key={`${x.id}-${i}`} onPress={onPress} style={(state) => [s.wRow, current && s.wRowOn, (state as { hovered?: boolean }).hovered && !current && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
@@ -383,10 +391,11 @@ function WidePlayer() {
           </Pressable>
           <View style={{ width: coverSize, marginTop: 22 }}>
             <Marquee weight="extrabold" size={28} style={{ letterSpacing: -0.7 }}>{t.title}</Marquee>
-            <Pressable onPress={() => { const p = artistPath(t); if (p) { router.back(); go(p); } }} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.podcast ? 'podkasten' : 'artisten'}`}>
-              <T size={17} color="rgba(255,255,255,0.7)" numberOfLines={1}>{t.podcast ? t.artist : [t.artist, t.album].filter(Boolean).join(' · ')}</T>
+            <Pressable onPress={() => { const p = artistPath(t); if (p) { router.back(); go(p); } }} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.book ? 'boka' : t.podcast ? 'podkasten' : 'artisten'}`}>
+              <T size={17} color="rgba(255,255,255,0.7)" numberOfLines={1}>{(t.podcast || t.book) ? t.artist : [t.artist, t.album].filter(Boolean).join(' · ')}</T>
             </Pressable>
             {t.podcast ? <View style={{ alignItems: 'flex-start', marginTop: 8 }}><AdSkipBar /></View> : null}
+            {t.book ? <View style={{ alignItems: 'flex-start', marginTop: 8 }}><BookBar /></View> : null}
           </View>
         </View>
 
@@ -502,8 +511,8 @@ function Controls() {
   const t = st.queue[st.index];
   return (
     <View style={s.controls}>
-      {t?.podcast ? (
-        <Pressable onPress={() => player.seek(Math.max(0, st.positionSec - 15))} style={s.small} accessibilityRole="button" accessibilityLabel="15 sekunder tilbake">
+      {(t?.podcast || t?.book) ? (
+        <Pressable onPress={() => (t.book ? player.seekBook(Math.max(0, player.bookPosition() - 15)) : player.seek(Math.max(0, st.positionSec - 15)))} style={s.small} accessibilityRole="button" accessibilityLabel="15 sekunder tilbake">
           <Icon name="back15" size={30} />
           <T size={9} weight="bold" style={s.skipNum}>15</T>
         </Pressable>
@@ -513,17 +522,17 @@ function Controls() {
         {st.shuffle ? <View style={s.dot} /> : null}
       </Pressable>
       )}
-      <Pressable onPress={() => { tap(); void player.previous(); }} style={s.small} accessibilityRole="button" accessibilityLabel="Forrige">
+      <Pressable onPress={() => { tap(); if (t?.book) player.previousChapter(); else void player.previous(); }} style={s.small} accessibilityRole="button" accessibilityLabel={t?.book ? 'Forrige kapittel' : 'Forrige'}>
         <Icon name="prev" size={38} />
       </Pressable>
       <Pressable onPress={() => { tap(); void player.toggle(); }} style={({ pressed }) => [s.play, pressed && { transform: [{ scale: 0.94 }] }]} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
         <Icon name={st.playing ? 'pause' : 'play'} size={36} color="#0E0B14" />
       </Pressable>
-      <Pressable onPress={() => { tap(); void player.next(); }} style={s.small} accessibilityRole="button" accessibilityLabel="Neste">
+      <Pressable onPress={() => { tap(); if (t?.book) player.nextChapter(); else void player.next(); }} style={s.small} accessibilityRole="button" accessibilityLabel={t?.book ? 'Neste kapittel' : 'Neste'}>
         <Icon name="next" size={38} />
       </Pressable>
-      {t?.podcast ? (
-        <Pressable onPress={() => player.seek(Math.min(st.durationSec || Infinity, st.positionSec + 30))} style={s.small} accessibilityRole="button" accessibilityLabel="30 sekunder frem">
+      {(t?.podcast || t?.book) ? (
+        <Pressable onPress={() => (t.book ? player.seekBook(Math.min(t.book.durationSec, player.bookPosition() + 30)) : player.seek(Math.min(st.durationSec || Infinity, st.positionSec + 30)))} style={s.small} accessibilityRole="button" accessibilityLabel="30 sekunder frem">
           <Icon name="fwd30" size={30} />
           <T size={9} weight="bold" style={s.skipNum}>30</T>
         </Pressable>
@@ -577,12 +586,13 @@ function CinemaPlayer() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Marquee weight="extrabold" size={26} style={{ letterSpacing: -0.6 }}>{t.title}</Marquee>
-              <T size={17} color="rgba(255,255,255,0.72)" numberOfLines={1}>{t.artist}{t.album && !t.podcast ? ` · ${t.album}` : ''}</T>
+              <T size={17} color="rgba(255,255,255,0.72)" numberOfLines={1}>{t.artist}{t.album && !(t.podcast || t.book) ? ` · ${t.album}` : ''}</T>
             </View>
             <RoundButton icon="chevronDown" label="Lukk" onPress={close} />
           </View>
           <Scrubber />
           <AdSkipBar />
+              <BookBar />
               <Controls />
         </Animated.View>
       )}
@@ -597,7 +607,7 @@ function PadPlayer() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const want = useLocalSearchParams<{ side?: string }>().side;
-  const [side, setSide] = useState<'lyrics' | 'queue' | null>(want === 'queue' ? 'queue' : t.podcast ? null : 'lyrics');
+  const [side, setSide] = useState<'lyrics' | 'queue' | null>(want === 'queue' ? 'queue' : (t.podcast || t.book) ? null : 'lyrics');
   // Uten tekst/kø (Apple Music): alt sentrert, stort omslag. Med: omslag og kontroller til venstre.
   const leftW = side ? Math.min(width * 0.42, 520) : Math.min(width * 0.48, 620);
   const coverSize = side ? Math.min(leftW - 40, height * 0.42) : Math.min(leftW, height * 0.46);
@@ -644,11 +654,11 @@ function PadPlayer() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Marquee weight="extrabold" size={24} style={{ letterSpacing: -0.5 }}>{t.title}</Marquee>
-              <Pressable onPress={openArtist} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.podcast ? 'podkasten' : 'artisten'}`}>
+              <Pressable onPress={openArtist} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.book ? 'boka' : t.podcast ? 'podkasten' : 'artisten'}`}>
                 <T size={18} color="rgba(255,255,255,0.7)" numberOfLines={1}>{t.artist}</T>
               </Pressable>
             </View>
-            {t.podcast ? null : (
+            {(t.podcast || t.book) ? null : (
               <Pressable onPress={toggleStar} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.starred ? 'Fjern fra favoritter' : 'Legg til i favoritter'}>
                 <Icon name={t.starred ? 'star' : 'starOutline'} size={26} color={t.starred ? colors.gold : colors.text} />
               </Pressable>
@@ -659,6 +669,7 @@ function PadPlayer() {
           </View>
           <Scrubber />
           <AdSkipBar />
+              <BookBar />
               <Controls />
           <View style={s.padVolume}>
             <Icon name="mute" size={16} color="rgba(255,255,255,0.55)" />
@@ -684,7 +695,7 @@ function PadPlayer() {
             <Icon name="play" size={20} color={colors.gold} />
           </Pressable>
         ) : null}
-        {t.podcast ? null : (
+        {(t.podcast || t.book) ? null : (
           <Pressable onPress={() => toggle('lyrics')} hitSlop={10} style={[s.padToggle, side === 'lyrics' && s.padToggleOn]} accessibilityRole="button" accessibilityLabel={side === 'lyrics' ? 'Skjul sangteksten' : 'Vis sangteksten'} accessibilityState={{ selected: side === 'lyrics' }}>
             <Icon name="lyrics" size={22} color={side === 'lyrics' ? colors.bgDeep : colors.text} />
           </Pressable>
@@ -702,7 +713,7 @@ function PadPlayer() {
 function PadQueue({ upNext }: { upNext: Track[] }) {
   const st = usePlayer();
   const t = st.queue[st.index];
-  const mix = useQuery(() => (t && !t.podcast ? api.mix(t) : Promise.resolve({ tracks: [] as Track[] })), [t?.id]);
+  const mix = useQuery(() => (t && !(t.podcast || t.book) ? api.mix(t) : Promise.resolve({ tracks: [] as Track[] })), [t?.id]);
   const queued = new Set(st.queue.map((x) => x.id));
   const auto = (mix.data?.tracks ?? []).filter((x) => !queued.has(x.id)).slice(0, 12);
   const from = t?.album ?? null;

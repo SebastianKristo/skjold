@@ -24,7 +24,9 @@ FROM node:22-alpine
 ENV NODE_ENV=production \
     KLANG_PORT=4747 \
     KLANG_DATA_DIR=/data \
-    KLANG_WEB_DIR=/srv/web
+    KLANG_WEB_DIR=/srv/web \
+    KLANG_LYDBOK_DIR=/boker/lyd \
+    KLANG_EBOK_DIR=/boker/ebok
 WORKDIR /srv/server
 COPY --from=server-build /src/server/package.json ./
 COPY --from=server-build /src/server/node_modules ./node_modules

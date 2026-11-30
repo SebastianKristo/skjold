@@ -28,6 +28,13 @@ export interface AppConfig {
   oppdatererContainer?: string;
   /** Commit imaget ble bygget fra (KLANG_BUILD, satt av Dockerfile). */
   build?: string;
+  /** Mappa med lydbøker (KLANG_LYDBOK_DIR): én mappe per bok, eller .m4b-filer. */
+  audiobookDir?: string;
+  /** Mappa med e-bøker (KLANG_EBOK_DIR): .epub, .pdf og .cbz. */
+  ebookDir?: string;
+  /** Audiobookshelf (valgfritt): adresse og API-token. Kan også settes i appen. */
+  audiobookshelfUrl?: string;
+  audiobookshelfToken?: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -51,5 +58,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     oppdatererNokkel: env.SKJOLD_OPPDATERER_NOKKEL?.trim() || undefined,
     oppdatererContainer: env.SKJOLD_OPPDATERER_CONTAINER?.trim() || (env.SKJOLD_OPPDATERER_NOKKEL?.trim() && env.HOSTNAME) || 'meg',
     build: env.KLANG_BUILD?.trim() && env.KLANG_BUILD !== 'lokal' ? env.KLANG_BUILD.trim() : undefined,
+    audiobookDir: env.KLANG_LYDBOK_DIR?.trim() ? resolve(env.KLANG_LYDBOK_DIR.trim()) : undefined,
+    ebookDir: env.KLANG_EBOK_DIR?.trim() ? resolve(env.KLANG_EBOK_DIR.trim()) : undefined,
+    audiobookshelfUrl: env.AUDIOBOOKSHELF_URL?.trim().replace(/\/+$/, '') || undefined,
+    audiobookshelfToken: env.AUDIOBOOKSHELF_TOKEN?.trim() || undefined,
   };
 }

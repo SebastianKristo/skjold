@@ -33,6 +33,7 @@ const ALL_NAV: NavItem[] = [
   { href: '/search', label: 'Søk', icon: 'search', match: (p) => p.startsWith('/search') || p.startsWith('/yubal') },
   { href: '/library', label: 'Bibliotek', icon: 'library', match: (p) => ['/library', '/album', '/artist', '/playlist', '/favorites'].some((x) => p.startsWith(x)) },
   { href: '/podcasts', label: 'Podkaster', icon: 'mic', match: (p) => p.startsWith('/podcast') },
+  { href: '/books', label: 'Bøker', icon: 'book', match: (p) => p.startsWith('/book') || p.startsWith('/ebook') },
 ];
 // Yubal ligger i Søk: det du ikke har, får en nedlastingsknapp der.
 const NAV = ALL_NAV;
@@ -267,6 +268,7 @@ const NAV_TABS: { label: string; href: string; match: (p: string) => boolean }[]
   { label: 'Nytt', href: '/new', match: (p) => p.startsWith('/new') },
   { label: 'Bibliotek', href: '/library', match: (p) => p.startsWith('/library') || p.startsWith('/browse') },
   { label: 'Podkaster', href: '/podcasts', match: (p) => p.startsWith('/podcast') },
+  { label: 'Bøker', href: '/books', match: (p) => p.startsWith('/book') || p.startsWith('/ebook') },
 ];
 
 type LibKind = 'playlist' | 'album' | 'artist';

@@ -25,7 +25,13 @@ services:
       NAVIDROME_URL: ${NAVIDROME_URL:-}
       NAVIDROME_USER: ${NAVIDROME_USER:-}
       NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-}
+      # Audiobookshelf som ekstra kilde for lydbøker og e-bøker (valgfritt, kan settes i appen).
+      AUDIOBOOKSHELF_URL: ${AUDIOBOOKSHELF_URL:-}
+      AUDIOBOOKSHELF_TOKEN: ${AUDIOBOOKSHELF_TOKEN:-}
       TZ: ${TZ:-Europe/Oslo}
     volumes:
       # Database, innstillinger og mellomlager. Ta backup av denne mappa.
       - ${KLANG_DATA:-./data}:/data
+      # Lydbøker og e-bøker (valgfritt): fjern # og pek på mappene dine. Bare lesetilgang trengs.
+      #- /mnt/user/Lydboker:/boker/lyd:ro
+      #- /mnt/user/Eboker:/boker/ebok:ro

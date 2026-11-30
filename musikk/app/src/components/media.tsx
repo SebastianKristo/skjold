@@ -144,13 +144,13 @@ function TrackRowInner({ track, onPress, showCover = true, index, select, onLong
 /** Sovetimeren: valgene, og hva som står i menyen når den er på. */
 export function sleepMenu() {
   const cur = player.state.sleepAt;
-  const set = (v: number | 'track' | null) => () => player.setSleepTimer(v);
+  const set = (v: number | 'track' | 'chapter' | null) => () => player.setSleepTimer(v);
   showMenu({
     title: 'Sovetimer',
     subtitle: cur ? 'Musikken stopper av seg selv' : 'Stopp musikken etter en stund',
     actions: [
       ...[15, 30, 45, 60, 90].map((m) => ({ text: m < 60 ? `${m} minutter` : m === 60 ? '1 time' : '1,5 time', icon: 'moon' as const, onPress: set(m) })),
-      { text: 'Slutten av sangen', icon: 'next' as const, onPress: set('track') },
+      player.current?.book ? { text: 'Slutten av kapitlet', icon: 'next' as const, onPress: set('chapter') } : { text: 'Slutten av sangen', icon: 'next' as const, onPress: set('track') },
       ...(cur ? [{ text: 'Slå av sovetimer', icon: 'close' as const, destructive: true, onPress: set(null) }] : []),
     ],
   });
@@ -159,6 +159,7 @@ export function sleepMenu() {
 function sleepDetail() {
   const at = player.state.sleepAt;
   if (at === 'track') return 'Stopper etter denne sangen';
+  if (at === 'chapter') return 'Stopper etter dette kapitlet';
   if (typeof at === 'number') return `${Math.max(1, Math.round((at - Date.now()) / 60000))} min igjen`;
   return undefined;
 }
