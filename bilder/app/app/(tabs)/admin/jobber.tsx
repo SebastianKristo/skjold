@@ -8,7 +8,7 @@ import { colors } from '../../../src/theme';
 
 const NAMES: Record<string, string> = {
   thumbnail: 'Miniatyrer', 'face-cluster': 'Personer (gruppering)', 'library-scan': 'Skanning av biblioteker', thumbs: 'Miniatyrer', thumb: 'Miniatyrer', thumbnails: 'Miniatyrer', metadata: 'Metadata (EXIF og GPS)', faces: 'Ansikter',
-  objects: 'Ting (objekter)', clip: 'Smart søk (CLIP)', video: 'Video', people: 'Personer (gruppering)', library: 'Biblioteker',
+  objects: 'Ting (objekter)', clip: 'Smart søk (CLIP)', video: 'Videobilder', transcode: 'Omkoding av video', people: 'Personer (gruppering)', library: 'Biblioteker',
 };
 const COUNTS: Record<string, string> = { pending: 'venter', running: 'i gang', waiting: 'venter', active: 'i gang', failed: 'feilet', done: 'ferdig', completed: 'ferdig', delayed: 'utsatt' };
 

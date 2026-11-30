@@ -186,7 +186,7 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
   Filene: `GET /api/shared/:key/assets/:id/thumb|preview|video|original?access=<access>`. Utløpt lenke gir 410.
 - Biblioteker: `POST /api/admin/libraries {path, name?, exclude?, scan_cron?, owner_id?}`; skanning straks ved oppretting.
   `POST /api/admin/libraries/:id/scan?wait=true` venter og gir `{added, updated, offline, duplicates}`.
-- Jobber: typene er `metadata`, `thumbnail`, `video`, `faces`, `objects`, `clip`, `face-cluster`, `library-scan`.
+- Jobber: typene er `metadata`, `thumbnail`, `video` (bildet), `transcode` (omkoding, bakerst i køen), `faces`, `objects`, `clip`, `face-cluster`, `library-scan`.
   `GET /api/admin/jobs` → `{queues: {<type>: {pending, running, failed}}, failed: [...], ml: <ML-helse>}`.
 - Immich: `GET /api/admin/immich` (er den satt opp). `POST /api/admin/immich/import` tar i tillegg `path_map`
   (liste `[{from, to}]` eller tekst `"/usr/src/app/upload=/immich"`; standard fra `IMMICH_PATH_MAP`), `copy_missing`
