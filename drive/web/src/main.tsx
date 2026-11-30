@@ -32,6 +32,9 @@ function App() {
   const load = async () => {
     try {
       setMe(await api.me());
+      // Innlogging fra en snarvei (Skjold Skriv/Notat → «Legg i Drive»): fortsett der brukeren kom fra.
+      const neste = new URLSearchParams(location.search).get('neste');
+      if (neste && neste.startsWith('/api/snarvei/ny?')) location.replace(neste);
     } catch (e) {
       if (!(e instanceof ApiError) || e.status === 401) {
         const [s, info] = await Promise.all([api.get<{ needsAdmin: boolean }>('/api/setup').catch(() => ({ needsAdmin: false })), api.info().catch(() => null)]);

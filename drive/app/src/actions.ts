@@ -1,4 +1,6 @@
 import { Platform, Share as RNShare } from 'react-native';
+import * as Linking from 'expo-linking';
+import { lesSnarveiSvar, snarveiApp } from './core/snarvei';
 import { router } from 'expo-router';
 import { api } from './api';
 import { choose, confirm, prompt } from './components/Dialog';
@@ -27,8 +29,21 @@ export function openEntry(e: Entry, opts: { inline?: boolean } = {}) {
     router.push({ pathname: '/filer', params });
     return;
   }
+  if (snarveiApp(e)) { void openSnarvei(e); return; }
   if (opts.inline) { selected.set(e); return; }
   router.push({ pathname: '/fil', params: { id: e.id } });
+}
+
+/** Snarvei til Skriv eller Notat: åpne dokumentet i appen (nettleseren, eller appen selv hvis den tar adressen). */
+export async function openSnarvei(e: Entry) {
+  try {
+    const s = lesSnarveiSvar(await api.client.snarvei(e.id));
+    if (!s) { toast('Snarveien har en ugyldig adresse'); return; }
+    if (!s.kjent && !(await confirm(`Åpne ${new URL(s.url).host}?`, `Adressen er ikke en ${s.produkt}-server som Drive kjenner.`))) return;
+    await Linking.openURL(s.url);
+  } catch (err) {
+    toast(err instanceof Error ? err.message : 'Kunne ikke åpne dokumentet');
+  }
 }
 
 export async function rename(e: Entry) {

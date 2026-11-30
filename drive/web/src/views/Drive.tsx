@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, ApiError, uploadFile, type AppTile, type Entry, type Info, type Label, type Me, type UploadJob } from '../api';
-import { canPreview, KIND_NAME, LABEL_COLORS } from '../format';
+import { canPreview, KIND_NAME, LABEL_COLORS, SNARVEI, snarveiApp, trygUrl, type SnarveiApp } from '../format';
 import { Ctx, useDrive as useContextDrive, type DriveCtx, type Menu } from '../ctx';
 import { Icon } from '../components/icons';
 import { ContextMenu, Prompt, toast } from '../components/ui';
@@ -22,6 +22,7 @@ import { ColorDialog, HelpDialog, LabelsDialog, ProjectForm, ProjectPicker, Sear
 
 type Dialog =
   | { kind: 'mappe'; target: string }
+  | { kind: 'nytt-dokument'; app: SnarveiApp; url: string; target?: string }
   | { kind: 'navn'; e: Entry }
   | { kind: 'farge'; items: Entry[] }
   | { kind: 'etiketter'; items: Entry[] }
@@ -113,8 +114,42 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   const open = (e: Entry, list: Entry[] = []) => {
     if (e.trashed_at) return;
     if (e.type === 'folder') navigate(folderUrl(e.id));
+    else if (snarveiApp(e)) void openSnarvei(e);
     else if (canPreview(e)) setPreview({ e, list: list.filter((x) => x.type === 'file' && canPreview(x)) });
     else download([e]);
+  };
+
+  /** Snarvei til Skriv eller Notat: åpne dokumentet i appen (ny fane), som Google Dokumenter fra Google Disk. */
+  const openSnarvei = async (e: Entry) => {
+    // Fanen åpnes med en gang (mens klikket fortsatt gjelder), ellers stopper nettleseren den.
+    const w = window.open('', '_blank');
+    try {
+      const s = await api.snarvei(e.id);
+      const url = trygUrl(s.url);
+      if (!url) throw new Error('Snarveien har en ugyldig adresse');
+      if (!s.kjent && !confirm(`Åpne ${new URL(url).host}? Adressen er ikke en ${s.produkt}-server som Drive kjenner.`)) {
+        w?.close();
+        return;
+      }
+      if (w) {
+        w.opener = null;
+        w.location.href = url;
+      } else location.href = url;
+    } catch (err) {
+      w?.close();
+      fail(err, 'Kunne ikke åpne dokumentet');
+    }
+  };
+
+  /** «Ny → Skriv-dokument / Notat-side»: appen lager dokumentet og sender snarveien tilbake til mappa. */
+  const newDocument = (app: SnarveiApp, base: string, tittel: string, target?: string) => {
+    const u = new URL(`${base.replace(/\/+$/, '')}/`);
+    u.searchParams.set('ny', '1');
+    if (tittel) u.searchParams.set('tittel', tittel);
+    if (target) u.searchParams.set('drive_mappe', target);
+    u.searchParams.set('drive', location.origin);
+    if (!window.open(u.href, '_blank')) location.href = u.href;
+    toast(`${SNARVEI[app].produkt} åpnes i en ny fane. Snarveien kommer hit når dokumentet er laget.`);
   };
 
   const download = (items: Entry[]) => {
@@ -184,7 +219,7 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
     const folders = items.every((x) => x.type === 'folder');
     const starred = items.every((x) => x.starred);
     return [
-      { label: e.type === 'folder' ? 'Åpne' : 'Forhåndsvis', icon: e.type === 'folder' ? 'drive' : 'image', onClick: () => open(e), hidden: many },
+      { label: e.type === 'folder' ? 'Åpne' : snarveiApp(e) ? `Åpne i ${SNARVEI[snarveiApp(e)!].produkt}` : 'Forhåndsvis', icon: e.type === 'folder' ? 'drive' : snarveiApp(e) ? 'edit' : 'image', onClick: () => open(e), hidden: many },
       { label: many ? `Last ned ${items.length}` : e.type === 'folder' ? 'Last ned som zip' : 'Last ned', icon: 'download', onClick: () => download(items) },
       'skille',
       { label: 'Del', icon: 'share', onClick: () => setSharing(e), hidden: many || !own },
@@ -286,8 +321,10 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   const currentTarget = route.view === 'mappe' && (route.id === 'root' || (folder && folder.role !== 'viewer')) ? route.id : 'root';
   const newMenu = (target: string | null): Menu => {
     const t = target ?? currentTarget;
-    const skriv = apps.apps.find((a) => a.id === 'skriv' && a.url);
-    const notat = apps.apps.find((a) => a.id === 'notat' && a.url);
+    // Snarveien legges i mappa du står i. Fra Hjem og andre sider: i «Skjold Skriv»/«Skjold Notat».
+    const mappe = target ?? (route.view === 'mappe' ? currentTarget : undefined);
+    const skriv = apps.apps.find((a) => a.id === 'skriv' && a.url && a.snarvei?.ny);
+    const notat = apps.apps.find((a) => a.id === 'notat' && a.url && a.snarvei?.ny);
     return [
       { label: 'Ny mappe', icon: 'folderPlus', onClick: () => setDialog({ kind: 'mappe', target: t }) },
       'skille',
@@ -295,8 +332,9 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
       { label: 'Last opp mappe', icon: 'upload', onClick: () => pickFolder(t) },
       'skille',
       { label: 'Nytt prosjekt', icon: 'project', onClick: () => setDialog({ kind: 'nytt-prosjekt' }) },
-      { label: 'Nytt dokument i Skriv', icon: 'text', hidden: !skriv, onClick: () => window.open(skriv!.url!, '_blank', 'noreferrer') },
-      { label: 'Nytt notat i Notat', icon: 'edit', hidden: !notat, onClick: () => window.open(notat!.url!, '_blank', 'noreferrer') },
+      ...(skriv || notat ? ['skille' as const] : []),
+      { label: 'Skriv-dokument', icon: 'text', hidden: !skriv, onClick: () => setDialog({ kind: 'nytt-dokument', app: 'skriv', url: skriv!.url!, target: mappe }) },
+      { label: 'Notat-side', icon: 'edit', hidden: !notat, onClick: () => setDialog({ kind: 'nytt-dokument', app: 'notat', url: notat!.url!, target: mappe }) },
     ];
   };
 
@@ -349,6 +387,11 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
           <Prompt title="Ny mappe" label="Navn" initial="Ny mappe" okLabel="Lag mappe" onClose={() => setDialog(null)}
             onOk={(name) => void api.mkdir(dialog.target, name).then(() => { setDialog(null); refresh(); }).catch(fail)} />
         )}
+        {dialog?.kind === 'nytt-dokument' && (
+          <Prompt title={dialog.app === 'skriv' ? 'Nytt Skriv-dokument' : 'Ny Notat-side'} label="Tittel" initial="Uten tittel"
+            okLabel={`Lag i ${SNARVEI[dialog.app].produkt}`} onClose={() => setDialog(null)}
+            onOk={(name) => { newDocument(dialog.app, dialog.url, name.trim(), dialog.target); setDialog(null); }} />
+        )}
         {dialog?.kind === 'navn' && (
           <Prompt title="Gi nytt navn" label="Navn" initial={dialog.e.name} okLabel="Lagre" onClose={() => setDialog(null)}
             select={[0, dialog.e.type === 'file' && dialog.e.name.lastIndexOf('.') > 0 ? dialog.e.name.lastIndexOf('.') : dialog.e.name.length]}
@@ -397,7 +440,7 @@ function View({ route, folder, setDialog }: { route: Route; folder: Info | null;
       const titleMenu = (ev: MouseEvent) => {
         const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
         const items: Menu = root || !folder ? newMenu('root') : [
-          ...(canWrite ? newMenu(folder.id).filter((i) => i === 'skille' || ['Ny mappe', 'Last opp filer', 'Last opp mappe'].includes(i.label)) : []),
+          ...(canWrite ? newMenu(folder.id).filter((i) => i === 'skille' || ['Ny mappe', 'Last opp filer', 'Last opp mappe', 'Skriv-dokument', 'Notat-side'].includes(i.label)) : []),
           'skille',
           ...entryMenu(folder, [folder]).filter((i) => i === 'skille' || !['Åpne', 'Detaljer'].includes(i.label)),
         ];
