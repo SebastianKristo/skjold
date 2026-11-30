@@ -18,6 +18,15 @@ export interface Entry {
   has_thumb: boolean;
   /** Mappefarge (`#rrggbb`) fra serveren (v1.2), ellers null. */
   color?: string | null;
+  /** Etikettene (v1.2), i fast rekkefølge. */
+  labels?: LabelKey[];
+  /** Det finnes en lenke til den (v1.2). `shared && !link_shared` er «begrenset». */
+  link_shared?: boolean;
+  /** Når den ble lastet opp (ms, v1.2). */
+  created_at?: number;
+  /** Bare i «Delt med meg»: når den ble delt med deg, og rollen din. */
+  shared_at?: number;
+  role?: 'owner' | 'editor' | 'viewer';
   /** Bare i papirkurven: når den ble slettet (ms). */
   trashed_at?: number | null;
   /** Bare i «Delt med meg»: hvem som eier den. */
@@ -33,6 +42,7 @@ export interface Share {
   user_id?: string | null;
   expires_at?: number | string | null;
   allow_upload?: boolean;
+  has_password?: boolean;
   created_at?: number | string;
 }
 
@@ -55,6 +65,45 @@ export interface ActivityItem {
 export interface EntryInfo extends Entry {
   versions: number;
   shares: Share[];
+  /** v1.2: festet på Hjem, og prosjektene den er med i. */
+  pinned: boolean;
+  projects: { id: string; name: string; color: string | null }[];
+}
+
+/** De fem etikettene (v1.2). */
+export type LabelKey = 'rod' | 'gronn' | 'bla' | 'gra' | 'gul';
+export interface Label { key: LabelKey; name: string; color: string; count: number }
+
+/** Et prosjekt: en samling filer og mapper fra hvor som helst (v1.2). */
+export interface Project {
+  id: string;
+  name: string;
+  description: string;
+  color: string | null;
+  created_at: number;
+  updated_at: number;
+  file_count: number;
+  size: number;
+  preview: Entry[];
+}
+
+export interface TypeUsage { count: number; bytes: number }
+
+/** `GET /api/home` (v1.2). */
+export interface HomeData {
+  folders: (Entry & { last_activity: number; item_count: number })[];
+  files: (Entry & { reason: 'opened' | 'edited' | 'uploaded' | 'shared'; reason_at: number })[];
+  pins: Entry[];
+  storage: { used_bytes: number; quota_bytes: number | null; free_bytes: number | null; by_type: Record<string, TypeUsage> };
+}
+
+/** En av mine delinger (`GET /api/shares` uten sti), med hva som er delt. */
+export interface MyShare extends Share {
+  path: string;
+  name: string;
+  type: EntryType;
+  file_id: string;
+  user_name?: string | null;
 }
 
 export interface Version {

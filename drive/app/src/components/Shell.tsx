@@ -1,11 +1,14 @@
 import { type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { router, usePathname } from 'expo-router';
+import { router, useGlobalSearchParams, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
+import { LABELS } from '../core/color';
+import { cleanPath } from '../core/paths';
 import { useApiVersion, useIsWide } from '../hooks';
-import { offlineSupported } from '../offline';
-import { colors, fonts } from '../theme';
+import { useSelection } from '../store';
+import { colors, fonts, themed } from '../theme';
+import { addMenu } from './AddSheet';
 import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
 import { MeAvatar } from './SkjoldRing';
@@ -14,87 +17,121 @@ import { UploadPanel } from './UploadPanel';
 import { BottomInset, SidebarLayout } from './layout';
 import { T } from './ui';
 
-// Skallet: fanelinje nederst på telefon, sidestolpe på iPad, nettbrett og web.
+// Skallet: bunnmeny med en stor + i midten på telefon, sidestolpe på iPad, nettbrett og web.
 
-type Nav = { href: string; label: string; icon: IconName; match: (p: string) => boolean };
+type Nav = { href: string; label: string; icon: IconName; match: (p: string, q: Record<string, string>) => boolean; dot?: string };
 
-const NAV: Nav[] = [
-  { href: '/', label: 'Min Drive', icon: 'drive', match: (p) => p === '/' },
-  { href: '/aktivitet', label: 'Aktivitet', icon: 'bell', match: (p) => p.startsWith('/aktivitet') },
-  { href: '/delt', label: 'Delt med meg', icon: 'users', match: (p) => p.startsWith('/delt') },
-  { href: '/nylige', label: 'Nylige', icon: 'clock', match: (p) => p.startsWith('/nylige') },
-  { href: '/stjernemerket', label: 'Stjernemerket', icon: 'star', match: (p) => p.startsWith('/stjernemerket') },
-  ...(offlineSupported ? [{ href: '/offline', label: 'Offline', icon: 'offline' as IconName, match: (p: string) => p.startsWith('/offline') }] : []),
-  { href: '/papirkurv', label: 'Papirkurv', icon: 'trash', match: (p) => p.startsWith('/papirkurv') },
+const at = (...xs: string[]) => (p: string) => xs.some((x) => p === x || p.startsWith(`${x}/`));
+
+const HOME: Nav = { href: '/', label: 'Hjem', icon: 'home', match: (p) => p === '/' };
+const FILES: Nav = { href: '/filer', label: 'Filer', icon: 'folder', match: at('/filer', '/sok') };
+const SHARED: Nav = { href: '/delt', label: 'Delt', icon: 'users', match: at('/delt') };
+const ME: Nav = { href: '/meg', label: 'Meg', icon: 'person', match: at('/meg', '/innstillinger', '/offline', '/aktivitet', '/stjernemerket', '/papirkurv', '/prosjekter', '/prosjekt', '/etiketter', '/nylige') };
+
+const WIDE_MAIN: Nav[] = [HOME, { ...FILES, label: 'Min Drive', icon: 'drive' }, { ...SHARED, label: 'Delt' }, { ...ME, match: at('/meg', '/innstillinger', '/offline') }];
+const WIDE_MORE: Nav[] = [
+  { href: '/prosjekter', label: 'Prosjekter', icon: 'project', match: at('/prosjekter', '/prosjekt') },
+  { href: '/aktivitet', label: 'Aktivitet', icon: 'activity', match: at('/aktivitet') },
+  { href: '/nylige', label: 'Nylige', icon: 'clock', match: at('/nylige') },
+  { href: '/stjernemerket', label: 'Stjernemerket', icon: 'star', match: at('/stjernemerket') },
+  { href: '/papirkurv', label: 'Papirkurv', icon: 'trash', match: at('/papirkurv') },
 ];
 
-const TABS: Nav[] = [
-  NAV[0],
-  { href: '/sok', label: 'Søk', icon: 'search', match: (p) => p.startsWith('/sok') },
-  { href: '/nylige', label: 'Nylige', icon: 'clock', match: (p) => p.startsWith('/nylige') },
-  { href: '/delt', label: 'Delt', icon: 'users', match: (p) => p.startsWith('/delt') },
-  { href: '/meg', label: 'Meg', icon: 'person', match: (p) => ['/meg', '/innstillinger', '/aktivitet', '/stjernemerket', '/papirkurv', '/offline'].some((x) => p.startsWith(x)) },
-];
+const TAB_H = 64;
 
-const TAB_H = 62;
+/** Mappen «+» legger ting i: mappen du står i under Filer, ellers Min Drive. */
+function useAddDir(): string {
+  const path = usePathname();
+  const q = useGlobalSearchParams<{ path?: string; id?: string }>();
+  return path === '/filer' && q.path && !q.id ? cleanPath(String(q.path)) : '/';
+}
 
 export function Shell({ children }: { children: ReactNode }) {
   return useIsWide() ? <WideShell>{children}</WideShell> : <PhoneShell>{children}</PhoneShell>;
 }
 
 function PhoneShell({ children }: { children: ReactNode }) {
+  const s = S();
   const insets = useSafeAreaInsets();
   const path = usePathname();
-  const bottom = Math.max(insets.bottom, 10);
+  const dir = useAddDir();
+  const picking = useSelection().length > 0;
+  useApiVersion();
+  const bottom = Math.max(insets.bottom, 8);
+  const tab = (t: Nav) => {
+    const on = t.match(path, {});
+    return (
+      <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={s.tab} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
+        <View style={[s.tabPill, on && s.tabPillOn]}>
+          {t === ME ? <MeAvatar size={26} background={colors.card} /> : <Icon name={t.icon} size={22} color={on ? colors.accentText : colors.dim} strokeWidth={on ? 2.1 : 1.8} />}
+        </View>
+        <T size={10.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.text : colors.dim}>{t.label}</T>
+      </Pressable>
+    );
+  };
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <BottomInset.Provider value={TAB_H + bottom}>
         {children}
         <UploadPanel />
       </BottomInset.Provider>
-      <View style={[s.tabbar, { paddingBottom: bottom, height: TAB_H + bottom }]} accessibilityRole="tablist">
-        {TABS.map((t) => {
-          const on = t.match(path);
-          return (
-            <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={s.tab} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
-              <View style={[s.tabPill, on && s.tabPillOn]}>
-                {t.href === '/meg' ? <MeAvatar size={26} background={on ? '#2a2618' : colors.card} /> : <Icon name={t.icon} size={22} color={on ? colors.accent : colors.dim} strokeWidth={on ? 2.1 : 1.8} />}
-              </View>
-              <T size={10.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.text : colors.dim}>{t.label}</T>
-            </Pressable>
-          );
-        })}
+      <View style={[s.tabbar, { paddingBottom: bottom, height: TAB_H + bottom }, picking && { opacity: 0.35 }]} accessibilityRole="tablist" pointerEvents={picking ? 'none' : 'auto'}>
+        {tab(HOME)}
+        {tab(FILES)}
+        <View style={s.tab}>
+          <Pressable onPress={() => addMenu(dir)} style={(p) => [s.plus, p.pressed && { transform: [{ scale: 0.94 }] }]} accessibilityRole="button" accessibilityLabel="Legg til: last opp, ta bilde, skann, ny mappe eller nytt prosjekt">
+            <Icon name="plus" size={28} color={colors.onAccent} strokeWidth={2.4} />
+          </Pressable>
+        </View>
+        {tab(SHARED)}
+        {tab(ME)}
       </View>
     </View>
   );
 }
 
-function SideItem({ n, path }: { n: Nav; path: string }) {
-  const on = n.match(path);
+function SideItem({ n, path, dot, indent }: { n: Nav; path: string; dot?: string; indent?: boolean }) {
+  const s = S();
+  const on = n.match(path, {});
   return (
-    <Pressable onPress={() => router.navigate(n.href as never)} accessibilityRole="link" accessibilityState={{ selected: on }} style={(st) => [s.side, on && s.sideOn, !on && (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card2 }]}>
-      <Icon name={n.icon} size={20} color={on ? colors.accent : colors.dim} />
-      <T size={14.5} weight={on ? 'semibold' : 'medium'}>{n.label}</T>
+    <Pressable onPress={() => router.navigate(n.href as never)} accessibilityRole="link" accessibilityState={{ selected: on }} style={(st) => [s.side, on && s.sideOn, !on && (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card2 }, indent && { height: 36 }]}>
+      {dot ? <View style={{ width: 20, alignItems: 'center' }}><View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: dot }} /></View> : <Icon name={n.icon} size={20} color={on ? colors.accentText : colors.dim} />}
+      <T size={indent ? 13.5 : 14.5} weight={on ? 'semibold' : 'medium'} color={indent && !on ? colors.dim : colors.text}>{n.label}</T>
     </Pressable>
   );
 }
 
 function WideShell({ children }: { children: ReactNode }) {
+  const s = S();
   const insets = useSafeAreaInsets();
   const path = usePathname();
+  const q = useGlobalSearchParams<{ label?: string }>();
+  const dir = useAddDir();
   useApiVersion();
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bgDeep, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
       <View style={s.sidebar}>
-        <Pressable onPress={() => router.navigate('/' as never)} style={s.brand} accessibilityRole="link" accessibilityLabel="Skjold Drive, til Min Drive">
+        <Pressable onPress={() => router.navigate('/' as never)} style={s.brand} accessibilityRole="link" accessibilityLabel="Skjold Drive, til Hjem">
           <Wordmark size={20} />
         </Pressable>
-        <Pressable onPress={() => router.navigate('/sok' as never)} style={(p) => [s.search, (p as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]} accessibilityRole="search" accessibilityLabel="Søk i Drive">
-          <Icon name="search" size={18} color={colors.dim} />
-          <T size={14} color={colors.dim}>Søk i Drive</T>
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+          <Pressable onPress={() => addMenu(dir)} style={(p) => [s.newBtn, (p as { hovered?: boolean }).hovered && { opacity: 0.9 }, p.pressed && { transform: [{ scale: 0.97 }] }]} accessibilityRole="button" accessibilityLabel="Ny: last opp, skann, ny mappe eller prosjekt">
+            <Icon name="plus" size={20} color={colors.onPill} strokeWidth={2.4} />
+            <T size={14.5} weight="semibold" color={colors.onPill}>Ny</T>
+          </Pressable>
+          <Pressable onPress={() => router.navigate('/sok' as never)} style={(p) => [s.search, (p as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }]} accessibilityRole="search" accessibilityLabel="Søk i Drive">
+            <Icon name="search" size={18} color={colors.dim} />
+            <T size={14} color={colors.dim}>Søk</T>
+          </Pressable>
+        </View>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
-          {NAV.map((n) => <SideItem key={n.href} n={n} path={path} />)}
+          {WIDE_MAIN.map((n) => <SideItem key={n.href} n={n} path={path} />)}
+          <T style={s.group}>MER</T>
+          {WIDE_MORE.map((n) => <SideItem key={n.href} n={n} path={path} />)}
+          <T style={s.group}>ETIKETTER</T>
+          {LABELS.map((l) => (
+            <SideItem key={l.key} indent dot={l.color} path={path} n={{ href: `/etiketter?label=${l.key}`, label: l.name, icon: 'tag', match: (p) => p === '/etiketter' && q.label === l.key }} />
+          ))}
           <T style={s.group}>LAGRING</T>
           <View style={{ paddingHorizontal: 12 }}><StorageMeter /></View>
         </ScrollView>
@@ -121,17 +158,23 @@ function WideShell({ children }: { children: ReactNode }) {
   );
 }
 
-const s = StyleSheet.create({
-  tabbar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', paddingTop: 6, backgroundColor: 'rgba(20,20,21,0.97)', borderTopWidth: 1, borderTopColor: colors.line },
+const S = themed(() => StyleSheet.create({
+  tabbar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', paddingTop: 7, backgroundColor: colors.tabbar, borderTopWidth: 1, borderTopColor: colors.line },
   tab: { flex: 1, alignItems: 'center', gap: 3 },
   tabPill: { width: 54, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   tabPillOn: { backgroundColor: colors.accentSoft },
+  plus: {
+    width: 58, height: 58, borderRadius: 29, marginTop: -22, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 4, borderColor: colors.bg,
+    shadowColor: colors.accent, shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8,
+  },
   sidebar: { width: Platform.OS === 'web' ? 280 : 270, paddingHorizontal: 12, paddingBottom: 12 },
-  brand: { height: 76, justifyContent: 'center', paddingHorizontal: 12 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 42, paddingHorizontal: 14, borderRadius: 21, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, marginBottom: 14 },
+  brand: { height: 72, justifyContent: 'center', paddingHorizontal: 12 },
+  newBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: colors.pill },
+  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
   side: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 42, paddingHorizontal: 12, borderRadius: 10, marginBottom: 2 },
-  sideOn: { backgroundColor: colors.card3 },
-  group: { fontFamily: fonts.monoMedium, fontSize: 10.5, letterSpacing: 1.5, color: colors.faint, marginTop: 22, marginBottom: 8, paddingHorizontal: 12 },
+  sideOn: { backgroundColor: colors.accentSoft },
+  group: { fontFamily: fonts.monoMedium, fontSize: 10.5, letterSpacing: 1.5, color: colors.faint, marginTop: 20, marginBottom: 8, paddingHorizontal: 12 },
   me: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   main: { flex: 1, backgroundColor: colors.bg, borderRadius: 14, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', marginRight: 8 },
-});
+}));

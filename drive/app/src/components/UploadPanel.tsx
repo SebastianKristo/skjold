@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { formatBytes } from '../core/format';
 import { cancelUpload, clearFinished, useUploads } from '../uploads';
-import { colors, radius } from '../theme';
+import { colors, radius, themed } from '../theme';
 import { Icon } from './Icon';
 import { useBottomInset } from './layout';
 import { Progress, T } from './ui';
 
 /** Fremdriften for opplastinger, nederst på skjermen. Kan foldes sammen. */
 export function UploadPanel() {
+  const s = S();
   const items = useUploads();
   const bottom = useBottomInset();
   const [open, setOpen] = useState(true);
@@ -50,9 +51,9 @@ export function UploadPanel() {
   );
 }
 
-const s = StyleSheet.create({
+const S = themed(() => StyleSheet.create({
   wrap: { position: 'absolute', left: 12, right: 12, alignItems: 'flex-end' },
   panel: { width: '100%', maxWidth: 380, backgroundColor: colors.card2, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.lineStrong, paddingBottom: 6, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 6 },
-});
+}));

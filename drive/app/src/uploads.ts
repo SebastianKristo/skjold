@@ -192,7 +192,7 @@ async function chunked(dest: string, src: UploadSource, size: number, mime: stri
 
 // ---------- Velgerne: bilder, kamera og filer ----------
 
-function stamp() {
+export function stamp() {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`;
@@ -227,4 +227,78 @@ export async function pickFiles(): Promise<UploadSource[]> {
   const r = await DP.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
   if (r.canceled) return [];
   return r.assets.map((a) => ({ name: a.name, uri: a.uri, size: a.size, mime: a.mimeType, mtime: a.lastModified || undefined, webFile: a.file }));
+}
+
+// ---------- Skanning ----------
+
+/**
+ * Ta bilde av sidene i et dokument med kameraet, én og én. Gir JPEG-filer (kameraet lagrer JPEG når kvaliteten er
+ * under 1). På Android kan siden beskjæres rett etter bildet; på iPhone beskjærer systemet bare kvadratisk, så der
+ * brukes hele bildet.
+ */
+export async function scanPages(): Promise<UploadSource[]> {
+  const IP = await import('expo-image-picker');
+  const { choose } = await import('./components/Dialog');
+  if (Platform.OS !== 'web') {
+    const perm = await IP.requestCameraPermissionsAsync();
+    if (!perm.granted) throw new Error('Skjold Drive får ikke bruke kameraet. Gi tilgang i Innstillinger.');
+  }
+  const pages: UploadSource[] = [];
+  for (;;) {
+    const r = await IP.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: Platform.OS === 'android', exif: false });
+    if (r.canceled) break;
+    const a = r.assets[0];
+    pages.push({ name: `Side ${pages.length + 1}.jpg`, uri: a.uri, size: a.fileSize, mime: 'image/jpeg', webFile: a.file });
+    const v = await choose(`Side ${pages.length} er skannet`, [
+      { value: 'mer', label: 'Skann en side til', icon: 'scan' },
+      { value: 'ferdig', label: 'Ferdig', icon: 'check' },
+    ]);
+    if (v !== 'mer') break;
+  }
+  return pages;
+}
+
+async function bytesOf(src: UploadSource): Promise<Uint8Array> {
+  if (src.webFile) return new Uint8Array(await src.webFile.arrayBuffer());
+  if (Platform.OS === 'web') return new Uint8Array(await (await fetch(src.uri)).arrayBuffer());
+  const { File } = await import('expo-file-system');
+  return new Uint8Array(await new File(src.uri).arrayBuffer());
+}
+
+/** Nettleseren kan gi PNG eller HEIC fra filvelgeren: tegn bildet på et lerret og lag JPEG. */
+async function toJpegWeb(bytes: Uint8Array): Promise<Uint8Array> {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return bytes;
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('Kunne ikke lese bildet.')); i.src = url; });
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    c.getContext('2d')!.drawImage(img, 0, 0);
+    const blob = await new Promise<Blob>((ok, bad) => c.toBlob((b) => (b ? ok(b) : bad(new Error('Kunne ikke lage JPEG.'))), 'image/jpeg', 0.85));
+    return new Uint8Array(await blob.arrayBuffer());
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Sett sidene sammen til én PDF (core/pdf.ts) og gi den som en fil som kan lastes opp. */
+export async function pagesToPdf(pages: UploadSource[], name: string): Promise<UploadSource> {
+  const { jpegsToPdf } = await import('./core/pdf');
+  const jpgs: Uint8Array[] = [];
+  for (const p of pages) {
+    const b = await bytesOf(p);
+    jpgs.push(Platform.OS === 'web' ? await toJpegWeb(b) : b);
+  }
+  const pdf = jpegsToPdf(jpgs);
+  if (Platform.OS === 'web') {
+    const blob = new Blob([pdf as BlobPart], { type: 'application/pdf' });
+    return { name, uri: '', size: blob.size, mime: 'application/pdf', webFile: blob };
+  }
+  const { File, Paths } = await import('expo-file-system');
+  const f = new File(Paths.cache, `skann-${Date.now()}.pdf`);
+  if (f.exists) f.delete();
+  f.create();
+  f.write(pdf);
+  return { name, uri: f.uri, size: pdf.length, mime: 'application/pdf' };
 }

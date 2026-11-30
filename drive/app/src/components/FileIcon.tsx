@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { View } from 'react-native';
 import { Image } from 'expo-image';
 import Svg, { Path, Rect, Text as SvgText } from 'react-native-svg';
 import { api } from '../api';
@@ -7,7 +6,8 @@ import { KIND_COLOR, kindOf, type Kind } from '../core/filetype';
 import { extension } from '../core/paths';
 import type { Entry } from '../core/types';
 import { colors, fonts } from '../theme';
-import { Icon } from './Icon';
+import { FolderMini } from './Art';
+import { folderColor } from '../core/color';
 
 // Ikonet til en fil: miniatyr fra serveren når den finnes (/api/thumb), ellers et eget ark med typefargen.
 
@@ -42,21 +42,17 @@ function Sheet({ kind, ext, size }: { kind: Kind; ext: string; size: number }) {
   );
 }
 
-/** Mappe: i mappens farge (v1.2) når den har en, ellers Skjold-gull. */
+/** Mappe: mappetegningen i mappens farge (v1.2), grå når den ikke har en (som i web-appen). */
 export function FolderGlyph({ size, shared, color }: { size: number; shared?: boolean; color?: string | null }) {
-  const c = color ?? colors.accent;
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={shared ? 'users' : 'folder'} size={size * 0.82} color={c} fill={shared ? undefined : color ? `${color}55` : 'rgba(240,196,106,0.16)'} />
-    </View>
-  );
+  return <FolderMini size={size} color={folderColor({ color })} shared={shared} />;
 }
 
 export function FileIcon({ entry, size = 40, thumbSize = 256, rounded = 8, fill = false }: { entry: Entry; size?: number; thumbSize?: 256 | 1024; rounded?: number; /** Fyll hele flaten (rutenett). */ fill?: boolean }) {
   const [failed, setFailed] = useState(false);
   const kind = kindOf(entry);
   if (kind === 'folder') return <FolderGlyph size={size} shared={entry.shared && Boolean(entry.owner)} color={entry.color} />;
-  if (entry.has_thumb && !failed) {
+  // PDF-sider er stort sett hvite: i små ikoner sier typeikonet mer enn miniatyren.
+  if (entry.has_thumb && !failed && (fill || kind !== 'pdf' || size >= 72)) {
     return (
       <Image
         source={api.thumb({ id: entry.id }, thumbSize)}

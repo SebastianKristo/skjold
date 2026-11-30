@@ -41,3 +41,36 @@ export function usageFraction(used: number, quota: number | null | undefined): n
   if (!quota || quota <= 0) return null;
   return Math.max(0, Math.min(1, used / quota));
 }
+
+/** Hilsenen på Hjem etter tid på døgnet. */
+export function greeting(now: Date = new Date()): string {
+  const h = now.getHours();
+  return h < 5 ? 'God natt' : h < 10 ? 'God morgen' : h < 17 ? 'God dag' : 'God kveld';
+}
+
+export type TimeGroup = 'I dag' | 'I går' | 'Denne uken' | 'Denne måneden' | 'Tidligere';
+const GROUPS: TimeGroup[] = ['I dag', 'I går', 'Denne uken', 'Denne måneden', 'Tidligere'];
+
+/** Hvilken tidsgruppe et tidspunkt hører til («Delt med meg» grupperes slik). Uken starter mandag. */
+export function timeGroup(t: number, now: Date = new Date()): TimeGroup {
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const d = new Date(t);
+  const diff = Math.round((day(now) - day(d)) / 86_400_000);
+  if (diff <= 0) return 'I dag';
+  if (diff === 1) return 'I går';
+  const weekday = (now.getDay() + 6) % 7; // mandag = 0
+  if (diff <= weekday) return 'Denne uken';
+  if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) return 'Denne måneden';
+  return 'Tidligere';
+}
+
+/** Del en liste i tidsgrupper, i fast rekkefølge, uten tomme grupper. */
+export function groupByTime<T>(list: T[], at: (x: T) => number, now: Date = new Date()): { title: TimeGroup; items: T[] }[] {
+  const m = new Map<TimeGroup, T[]>();
+  for (const x of list) {
+    const g = timeGroup(at(x), now);
+    if (!m.has(g)) m.set(g, []);
+    m.get(g)!.push(x);
+  }
+  return GROUPS.filter((g) => m.has(g)).map((g) => ({ title: g, items: m.get(g)! }));
+}

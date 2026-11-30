@@ -109,6 +109,29 @@ describe('klienten', () => {
     expect(e.etag).toBe(createHash('sha256').update(data).digest('hex'));
   });
 
+  it('v1.2: Hjem, farge, etiketter, festet, prosjekter og mine delinger', async () => {
+    await c.mkdir('/Farget');
+    const f = await c.patch('/Farget', { color: '#5fb3a1', labels: ['gul', 'rod'] });
+    expect(f.color).toBe('#5fb3a1');
+    expect(f.labels).toEqual(['rod', 'gul']);
+    expect((await c.labels()).find((l) => l.key === 'rod')?.count).toBeGreaterThan(0);
+    await c.pin(f.id, true);
+    expect((await c.info({ id: f.id })).pinned).toBe(true);
+    const h = await c.home();
+    expect(h.pins.map((e) => e.id)).toContain(f.id);
+    expect(h.folders.length).toBeGreaterThan(0);
+    expect(h.storage.used_bytes).toBeGreaterThan(0);
+    const p = await c.createProject({ name: 'Test', color: '#7a8cff', ids: [f.id] });
+    expect(p.file_count).toBe(1);
+    expect((await c.project(p.id)).entries.map((e) => e.id)).toEqual([f.id]);
+    expect((await c.removeFromProject(p.id, [f.id])).file_count).toBe(0);
+    await c.deleteProject(p.id);
+    expect((await c.projects()).find((x) => x.id === p.id)).toBeUndefined();
+    const link = await c.createLink('/Farget');
+    expect((await c.myShares()).find((x) => x.id === link.id)).toMatchObject({ name: 'Farget', type: 'folder', kind: 'link' });
+    await c.pin(f.id, false);
+  });
+
   it('del-lenke', async () => {
     const s = await c.createLink('/Dokumenter/Handleliste.txt');
     expect(s.url).toMatch(/\/s\//);

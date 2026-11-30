@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { Platform, View } from 'react-native';
-import { DarkTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
+import { Platform, View, useColorScheme } from 'react-native';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as SystemUI from 'expo-system-ui';
@@ -12,49 +12,57 @@ import { FolderPickerHost } from '../src/components/FolderPicker';
 import { Loading } from '../src/components/ui';
 import { useApiVersion } from '../src/hooks';
 import { startOfflineSync } from '../src/offline';
-import { colors } from '../src/theme';
+import { SheetHost } from '../src/components/Sheet';
+import { applyScheme, colors, currentScheme, useThemeMode } from '../src/theme';
 
-const NAV_THEME = { ...DarkTheme, colors: { ...DarkTheme.colors, background: colors.bg, card: colors.bg, primary: colors.accent, text: colors.text, border: colors.line } };
-
-if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('drive-css')) {
-  const st = document.createElement('style');
-  st.id = 'drive-css';
-  st.textContent = `html,body{background:${colors.bg};color-scheme:dark}*{scrollbar-width:thin;scrollbar-color:${colors.lineStrong} transparent}input,textarea{outline:none}`;
-  document.head.appendChild(st);
+function webCss() {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+  let st = document.getElementById('drive-css');
+  if (!st) { st = document.createElement('style'); st.id = 'drive-css'; document.head.appendChild(st); }
+  st.textContent = `html,body{background:${colors.bg};color-scheme:${currentScheme()}}*{scrollbar-width:thin;scrollbar-color:${colors.lineStrong} transparent}input,textarea{outline:none}`;
 }
 
-SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 void api.load();
 
 /** Sider du kan se uten å være logget inn. */
-const PUBLIC = new Set(['login', 'auth']);
+const PUBLIC = new Set(['velkommen', 'login', 'auth']);
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ Sora_300Light, Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular, IBMPlexMono_500Medium });
   useApiVersion();
+  const mode = useThemeMode();
+  const system = useColorScheme();
+  const scheme = mode === 'system' ? (system === 'light' ? 'light' : 'dark') : mode;
+  // Byttes før noe tegnes, så alle stiler får riktig palett. Skallet tegnes helt på nytt (key) når temaet endres.
+  applyScheme(scheme);
+  useEffect(() => { webCss(); SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined); }, [scheme]);
   const segments = useSegments() as string[];
   const first = segments[0] ?? '';
 
   useEffect(() => {
     if (!api.ready) return;
-    if (!api.loggedIn && !PUBLIC.has(first)) router.replace('/login');
-    if (api.loggedIn && first === 'login') router.replace('/');
+    if (!api.loggedIn && !PUBLIC.has(first)) router.replace('/velkommen');
+    if (api.loggedIn && (first === 'login' || first === 'velkommen')) router.replace('/');
   }, [api.ready, api.loggedIn, first]);
 
   useEffect(() => { if (api.ready && api.loggedIn) startOfflineSync(); }, [api.ready, api.loggedIn]);
 
   if (!fontsLoaded || !api.ready) return <View style={{ flex: 1, backgroundColor: colors.bg }}><Loading /></View>;
 
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const navTheme = { ...base, dark: scheme === 'dark', colors: { ...base.colors, background: colors.bg, card: colors.bg, primary: colors.accent, text: colors.text, border: colors.line } };
   return (
-    <SafeAreaProvider>
-      <ThemeProvider value={NAV_THEME}>
-        <StatusBar style="light" />
+    <SafeAreaProvider key={scheme}>
+      <ThemeProvider value={navTheme}>
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
           <Stack.Screen name="(drive)" />
+          <Stack.Screen name="velkommen" />
           <Stack.Screen name="login" />
           <Stack.Screen name="fil" options={{ presentation: Platform.OS === 'web' ? 'transparentModal' : 'fullScreenModal', animation: Platform.OS === 'ios' ? 'slide_from_bottom' : 'fade', contentStyle: { backgroundColor: colors.bgDeep } }} />
         </Stack>
         <FolderPickerHost />
+        <SheetHost />
         <DialogHost />
         <ToastHost />
       </ThemeProvider>

@@ -3,12 +3,12 @@ import { router } from 'expo-router';
 import { api } from './api';
 import { choose, confirm, prompt } from './components/Dialog';
 import { pickFolder } from './components/FolderPicker';
-import { canPreview, kindOf } from './core/filetype';
 import { baseName, joinPath, nameError, parentPath } from './core/paths';
-import type { Entry } from './core/types';
+import { FOLDER_COLORS, LABELS } from './core/color';
+import type { Entry, LabelKey, Project } from './core/types';
 import { isOffline, localUri, makeOffline, offlineSupported, removeOffline } from './offline';
 import { selected, toast } from './store';
-import { enqueue, pickFiles, pickPhotos, takePhoto } from './uploads';
+import { enqueue, pagesToPdf, scanPages, stamp } from './uploads';
 
 // Det du kan gjøre med en fil eller mappe. Brukes av lista, forhåndsvisningen og høyre kolonne på iPad.
 
@@ -16,7 +16,7 @@ import { enqueue, pickFiles, pickPhotos, takePhoto } from './uploads';
 export const seen = new Map<string, Entry>();
 export function remember(list: Entry[]) { for (const e of list) seen.set(e.id, e); }
 
-const isMine = (e: Entry) => !e.owner || e.owner.id === api.user?.id;
+export const isMine = (e: Entry) => !e.owner || e.owner.id === api.user?.id;
 
 /** Åpne: mapper i lista, filer i forhåndsvisningen (eller i høyre kolonne når `inline`). */
 export function openEntry(e: Entry, opts: { inline?: boolean } = {}) {
@@ -24,7 +24,7 @@ export function openEntry(e: Entry, opts: { inline?: boolean } = {}) {
   if (e.type === 'folder') {
     selected.set(null);
     const params: Record<string, string> = isMine(e) ? { path: e.path } : { id: e.id, name: e.name };
-    router.push({ pathname: '/', params });
+    router.push({ pathname: '/filer', params });
     return;
   }
   if (opts.inline) { selected.set(e); return; }
@@ -43,23 +43,133 @@ export async function rename(e: Entry) {
   } catch (x) { toast((x as Error).message); }
 }
 
-/** Mappefargene (samme som i web-appen). */
-export const FOLDER_COLORS: { name: string; color: string | null }[] = [
-  { name: 'Standard', color: null }, { name: 'Korall', color: '#e0705a' }, { name: 'Gull', color: '#f0c46a' },
-  { name: 'Grønn', color: '#5fb3a1' }, { name: 'Blå', color: '#7a8cff' }, { name: 'Lilla', color: '#b04a9a' },
-  { name: 'Rosa', color: '#e88aa8' }, { name: 'Hav', color: '#5aa9c8' }, { name: 'Oliven', color: '#a3b86c' },
-  { name: 'Leire', color: '#b07a5a' }, { name: 'Skifer', color: '#6f7a86' },
-];
-
-export async function setColor(e: Entry) {
-  const v = await choose(`Farge på «${e.name}»`, FOLDER_COLORS.map((c) => ({ value: c.color ?? '', label: c.name + ((e.color ?? null) === c.color ? ' ✓' : ''), icon: 'folder' as const })));
-  if (v === null || v === undefined) return;
+/** Mappefarge (v1.2). null gir standardfargen. */
+export async function setColor(e: Entry, color: string | null) {
   try {
-    await api.client.setColor(isMine(e) ? e.path : { id: e.id }, v || null);
+    await api.client.setColor(isMine(e) ? e.path : { id: e.id }, color);
     api.changed();
-    toast('Fargen er endret');
   } catch (x) { toast((x as Error).message); }
 }
+
+/** Etiketter (v1.2). */
+export async function setLabels(e: Entry, labels: LabelKey[]) {
+  try {
+    await api.client.patch(isMine(e) ? e.path : { id: e.id }, { labels });
+    api.changed();
+  } catch (x) { toast((x as Error).message); }
+}
+
+/** Fest på Hjem, eller løsne (v1.2). */
+export async function setPinned(e: Entry, on: boolean) {
+  try {
+    await api.client.pin(e.id, on);
+    api.changed();
+    toast(on ? 'Festet på Hjem' : 'Løsnet fra Hjem');
+  } catch (x) { toast((x as Error).message); }
+}
+
+/** Nytt prosjekt, eventuelt med noen filer i. Gir prosjektet, eller null hvis brukeren avbrøt. */
+export async function newProject(ids: string[] = []): Promise<Project | null> {
+  const name = await prompt('Nytt prosjekt', { ok: 'Lag prosjekt', placeholder: 'Navn på prosjektet', text: 'Et prosjekt samler filer og mapper fra hvor som helst, uten å flytte dem.' });
+  if (!name) return null;
+  const color = await choose('Farge', FOLDER_COLORS.filter((c) => c.color).map((c) => ({ value: c.color!, label: c.name, icon: 'project' as const, color: c.color! })));
+  try {
+    const p = await api.client.createProject({ name, color: color || null, ids: ids.length ? ids : undefined });
+    api.changed();
+    toast(ids.length ? `La ${ids.length === 1 ? 'det' : ids.length + ' elementer'} i «${p.name}»` : 'Prosjektet er laget');
+    return p;
+  } catch (x) { toast((x as Error).message); return null; }
+}
+
+/** Legg i et prosjekt: velg et av mine, eller lag et nytt. */
+export async function addToProject(list: Entry[]) {
+  if (!list.length) return;
+  let projects: Project[] = [];
+  try { projects = await api.client.projects(); } catch (x) { toast((x as Error).message); return; }
+  const v = await choose('Legg i prosjekt', [
+    ...projects.map((p) => ({ value: p.id, label: p.name, subtitle: `${p.file_count} ${p.file_count === 1 ? 'element' : 'elementer'}`, icon: 'project' as const, color: p.color ?? undefined })),
+    { value: '__ny', label: 'Nytt prosjekt …', icon: 'plus' as const },
+  ], list.length === 1 ? `«${list[0].name}»` : `${list.length} elementer`);
+  if (!v) return;
+  if (v === '__ny') { await newProject(list.map((e) => e.id)); return; }
+  try {
+    await api.client.addToProject(v, list.map((e) => e.id));
+    api.changed();
+    toast(`Lagt i «${projects.find((p) => p.id === v)?.name ?? 'prosjektet'}»`);
+  } catch (x) { toast((x as Error).message); }
+}
+
+// ---------- Flere på en gang (flervalg) ----------
+
+export async function removeMany(list: Entry[]): Promise<boolean> {
+  const mine = list.filter(isMine);
+  if (!mine.length) return false;
+  if (!(await confirm(`Flytte ${mine.length === 1 ? `«${mine[0].name}»` : `${mine.length} elementer`} til papirkurven?`, 'Du kan gjenopprette fra papirkurven i 30 dager.', { ok: 'Flytt til papirkurven', danger: true }))) return false;
+  try {
+    await api.client.remove(mine.map((e) => e.id));
+    for (const e of mine) if (isOffline(e.path)) await removeOffline(e.path);
+    api.changed();
+    toast(mine.length === 1 ? 'Flyttet til papirkurven' : `${mine.length} elementer flyttet til papirkurven`);
+    return true;
+  } catch (x) { toast((x as Error).message); return false; }
+}
+
+export async function moveMany(list: Entry[]): Promise<boolean> {
+  const mine = list.filter(isMine);
+  if (!mine.length) return false;
+  if (mine.length === 1) { await move(mine[0]); return true; }
+  const to = await pickFolder({ title: `Flytt ${mine.length} elementer`, start: parentPath(mine[0].path) });
+  if (to === null) return false;
+  let ok = 0;
+  for (const e of mine) {
+    if (parentPath(e.path) === to || (e.type === 'folder' && (to === e.path || to.startsWith(e.path + '/')))) continue;
+    try { await api.client.move(e.path, joinPath(to, e.name)); ok += 1; } catch (x) { toast((x as Error).message); }
+  }
+  api.changed();
+  if (ok) toast(`Flyttet ${ok} til ${to === '/' ? 'Min Drive' : baseName(to)}`);
+  return true;
+}
+
+export async function starMany(list: Entry[]) {
+  const mine = list.filter(isMine);
+  const on = mine.some((e) => !e.starred);
+  for (const e of mine) { try { await api.client.star(e.path, on); } catch { /* fortsett */ } }
+  api.changed();
+  toast(on ? 'Stjernemerket' : 'Fjernet stjerne');
+}
+
+/** Legg til en etikett på alle (eller fjern den hvis alle har den). */
+export async function labelMany(list: Entry[]) {
+  const mine = list.filter(isMine);
+  if (!mine.length) return;
+  const v = await choose('Etikett', LABELS.map((l) => ({ value: l.key, label: l.name, icon: 'tag' as const, color: l.color, subtitle: mine.every((e) => e.labels?.includes(l.key)) ? 'Alle har den. Trykk for å fjerne.' : undefined })));
+  if (!v) return;
+  const key = v as LabelKey;
+  const all = mine.every((e) => e.labels?.includes(key));
+  for (const e of mine) {
+    const cur = e.labels ?? [];
+    const next = all ? cur.filter((k) => k !== key) : [...new Set([...cur, key])];
+    try { await api.client.patch(e.path, { labels: next }); } catch (x) { toast((x as Error).message); }
+  }
+  api.changed();
+  toast(all ? 'Etiketten er fjernet' : 'Etiketten er lagt til');
+}
+
+/** Skann et dokument med kameraet: én eller flere sider, lagret som PDF (eller som JPEG-bilder). */
+export async function scanDocument(dir: string) {
+  try {
+    const pages = await scanPages();
+    if (!pages.length) return;
+    const as = await choose(`${pages.length} ${pages.length === 1 ? 'side' : 'sider'} skannet`, [
+      { value: 'pdf', label: 'Lagre som PDF', icon: 'doc', subtitle: pages.length > 1 ? 'Én fil med alle sidene' : undefined },
+      { value: 'jpg', label: pages.length > 1 ? 'Lagre som bilder (JPEG)' : 'Lagre som bilde (JPEG)', icon: 'image' },
+    ], dir === '/' ? 'Til Min Drive' : `Til ${baseName(dir)}`);
+    if (!as) return;
+    if (as === 'jpg') { enqueue(dir, pages.map((p, i) => ({ ...p, name: `Skann ${stamp()}${pages.length > 1 ? ` (${i + 1})` : ''}.jpg` }))); return; }
+    enqueue(dir, [await pagesToPdf(pages, `Skann ${stamp()}.pdf`)]);
+  } catch (x) { toast((x as Error).message); }
+}
+
 
 export async function move(e: Entry) {
   const to = await pickFolder({ title: `Flytt «${e.name}»`, exclude: e.type === 'folder' ? e.path : undefined, start: parentPath(e.path) });
@@ -161,39 +271,6 @@ export async function toggleOffline(e: Entry) {
   else await makeOffline(e);
 }
 
-/** Menyen for en fil eller mappe. */
-export async function showActions(e: Entry, opts: { inline?: boolean } = {}) {
-  const mine = isMine(e);
-  const kind = kindOf(e);
-  const choices = [
-    e.type === 'file' && canPreview(kind) ? { value: 'open', label: 'Vis', icon: 'eye' as const } : null,
-    e.type === 'folder' ? { value: 'open', label: 'Åpne', icon: 'folder' as const } : null,
-    mine ? { value: 'share', label: 'Del lenke', icon: 'link' as const } : null,
-    e.type === 'file' ? { value: 'send', label: Platform.OS === 'web' ? 'Last ned' : 'Send til / åpne i …', icon: 'share' as const } : null,
-    mine ? { value: 'star', label: e.starred ? 'Fjern stjerne' : 'Stjernemerk', icon: 'star' as const } : null,
-    mine && offlineSupported ? { value: 'offline', label: isOffline(e.path) ? 'Fjern fra offline' : 'Tilgjengelig offline', icon: (isOffline(e.path) ? 'offlineOn' : 'offline') as 'offline' } : null,
-    mine ? { value: 'rename', label: 'Gi nytt navn', icon: 'edit' as const } : null,
-    mine && e.type === 'folder' ? { value: 'color', label: 'Endre farge', icon: 'folder' as const } : null,
-    mine ? { value: 'move', label: 'Flytt', icon: 'move' as const } : null,
-    mine ? { value: 'copy', label: 'Lag kopi', icon: 'copy' as const } : null,
-    mine ? { value: 'delete', label: 'Flytt til papirkurven', icon: 'trash' as const } : null,
-  ].filter(Boolean) as { value: string; label: string; icon: 'eye' }[];
-  const v = await choose(e.name, choices);
-  switch (v) {
-    case 'open': openEntry(e, opts); break;
-    case 'share': await shareLink(e); break;
-    case 'send': await sendTo(e); break;
-    case 'star': await toggleStar(e); break;
-    case 'offline': await toggleOffline(e); break;
-    case 'rename': await rename(e); break;
-    case 'color': await setColor(e); break;
-    case 'move': await move(e); break;
-    case 'copy': await copy(e); break;
-    case 'delete': await remove(e); break;
-    default: break;
-  }
-}
-
 export async function newFolder(dir: string) {
   const name = await prompt('Ny mappe', { ok: 'Lag mappe', placeholder: 'Navn på mappen', initial: 'Ny mappe' });
   if (!name) return;
@@ -202,18 +279,3 @@ export async function newFolder(dir: string) {
   try { await api.client.mkdir(joinPath(dir, name)); api.changed(); toast('Mappen er laget'); } catch (x) { toast((x as Error).message); }
 }
 
-/** «+»-knappen: last opp fra bilder, kamera eller filer, eller lag en mappe. */
-export async function addMenu(dir: string) {
-  const v = await choose('Legg til', [
-    { value: 'photos', label: 'Bilder og videoer', icon: 'image' },
-    ...(Platform.OS !== 'web' ? [{ value: 'camera', label: 'Ta bilde eller video', icon: 'camera' as const }] : []),
-    { value: 'files', label: 'Filer', icon: 'file' },
-    { value: 'folder', label: 'Ny mappe', icon: 'folderPlus' },
-  ], dir === '/' ? 'Til Min Drive' : `Til ${baseName(dir)}`);
-  try {
-    if (v === 'photos') enqueue(dir, await pickPhotos());
-    else if (v === 'camera') enqueue(dir, await takePhoto());
-    else if (v === 'files') enqueue(dir, await pickFiles());
-    else if (v === 'folder') await newFolder(dir);
-  } catch (x) { toast((x as Error).message); }
-}
