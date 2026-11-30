@@ -3,8 +3,10 @@ import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'reac
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 
-// Glass for flytende kontroller (fanekapselen, søkeknappen, pillen øverst):
-// Liquid Glass på iOS 26, uskarphet (expo-blur) på eldre iOS og Android, og backdrop-filter på web.
+// Glass for de få egne kontrollene i navigasjonslaget (knappene øverst og backup-pillen).
+// Fanelinja på iOS er systemets egen (NativeTabs), og den tegner Liquid Glass selv.
+// Liquid Glass (expo-glass-effect) på iOS 26, uskarphet (expo-blur) på eldre iOS og Android, backdrop-filter på web.
+// Apple: bruk glass sparsomt og bare på kontroller som ligger over innholdet, aldri på selve innholdet.
 
 let liquid = false;
 try {
@@ -24,8 +26,9 @@ export function Glass({ children, style, radius = 999, interactive = false, stro
 }) {
   const shape = { borderRadius: radius, overflow: 'hidden' as const };
   if (liquid) {
+    // colorScheme «auto» følger appen (Bilder er alltid mørk), så glasset får riktig tone selv.
     return (
-      <GlassView glassEffectStyle="regular" colorScheme="dark" isInteractive={interactive} tintColor={strong ? 'rgba(20,20,21,0.4)' : undefined} style={[shape, style]}>
+      <GlassView glassEffectStyle="regular" colorScheme="auto" isInteractive={interactive} tintColor={strong ? 'rgba(20,20,21,0.4)' : undefined} style={[shape, style]}>
         {children}
       </GlassView>
     );

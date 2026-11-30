@@ -31,6 +31,9 @@ const config: ExpoConfig = {
     appleTeamId: process.env.APPLE_TEAM_ID,
     infoPlist: {
       CFBundleDisplayName: 'Skjold Bilder',
+      // Appen er på norsk. Da bruker også systemets egne deler norsk, f.eks. Søk-fanen (role="search") i fanelinja.
+      CFBundleDevelopmentRegion: 'nb',
+      CFBundleLocalizations: ['nb'],
       // Hjemme snakker appen med serveren over vanlig http på hjemmenettet.
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoadsForMedia: true },
       NSLocalNetworkUsageDescription: 'Skjold Bilder kobler til bildeserveren din på hjemmenettet.',

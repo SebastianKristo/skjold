@@ -1,4 +1,8 @@
 import { createContext, useContext } from 'react';
+import { Platform } from 'react-native';
+
+/** Sant når appen bruker systemets fanelinje (NativeTabs på iPhone og iPad). Android og web har vårt eget skall. */
+export const nativeTabs = Platform.OS === 'ios';
 
 /** Hvor mye plass innholdet må ha nederst så det ikke havner under fanelinjen. */
 export const BottomInset = createContext(0);

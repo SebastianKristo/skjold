@@ -5,6 +5,7 @@ import { api } from '../api';
 import { useQuery } from '../hooks';
 import { openSearch } from '../search';
 import { colors } from '../theme';
+import { Glass } from './Glass';
 import { Icon } from './Icon';
 import { MeAvatar } from './SkjoldRing';
 import { T } from './ui';
@@ -43,7 +44,7 @@ export function TopBar() {
 type Note = { icon: 'activity' | 'star' | 'info'; text: string; href?: string; warn?: boolean };
 
 /** Enkle varsler: minner i dag, og for administratorer jobbkøen (feilede og ventende jobber). */
-export function Notifications({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => void }) {
+export function Notifications({ open, setOpen, glass = false }: { open: boolean; setOpen: (v: boolean) => void; glass?: boolean }) {
   const mem = useQuery(() => api.memories(), []);
   const jobs = useQuery(() => api.jobs(), [], api.isAdmin);
   const notes: Note[] = [];
@@ -57,12 +58,16 @@ export function Notifications({ open, setOpen }: { open: boolean; setOpen: (v: b
     if (pending) notes.push({ icon: 'activity', text: `${pending} jobber i køen`, href: '/admin/jobber' });
   }
   const dot = notes.some((n) => n.warn);
+  const button = (
+    <Pressable onPress={() => { setOpen(!open); if (!open) { mem.reload(); if (api.isAdmin) jobs.reload(); } }} style={[s.bell, glass && s.bellGlass]} accessibilityRole="button" accessibilityLabel={`Varsler${notes.length ? `, ${notes.length}` : ''}`}>
+      <Icon name="bell" size={glass ? 21 : 20} color={open ? colors.accent : colors.text} />
+      {notes.length ? <View style={[s.dot, glass && s.dotGlass, dot && { backgroundColor: colors.danger }]} /> : null}
+    </Pressable>
+  );
   return (
     <View>
-      <Pressable onPress={() => { setOpen(!open); if (!open) { mem.reload(); if (api.isAdmin) jobs.reload(); } }} style={s.bell} accessibilityRole="button" accessibilityLabel={`Varsler${notes.length ? `, ${notes.length}` : ''}`}>
-        <Icon name="bell" size={20} color={open ? colors.accent : colors.text} />
-        {notes.length ? <View style={[s.dot, dot && { backgroundColor: colors.danger }]} /> : null}
-      </Pressable>
+      {/* Glasset ligger bare rundt knappen, så lista under ikke klippes. */}
+      {glass ? <Glass interactive style={s.bellGlass}>{button}</Glass> : button}
       {open ? (
         <View style={s.pop}>
           <T size={12} mono color={colors.faint} style={{ paddingHorizontal: 12, paddingTop: 4, paddingBottom: 6 }}>VARSLER</T>
@@ -83,7 +88,9 @@ const s = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 44, width: '100%', maxWidth: 620, flexShrink: 1, paddingHorizontal: 16, borderRadius: 22, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   upload: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
   bell: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  bellGlass: { width: 42, height: 42, borderRadius: 21 },
   dot: { position: 'absolute', top: 9, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.bgDeep },
+  dotGlass: { top: 10, right: 11, borderColor: 'transparent' },
   pop: {
     position: 'absolute', top: 46, right: 0, width: 280, padding: 6, borderRadius: 14, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.lineStrong,
     shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 8,
