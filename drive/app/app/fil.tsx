@@ -1,7 +1,8 @@
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { seen, sendTo, shareLink, showActions, toggleStar } from '../src/actions';
+import { seen, sendTo, shareLink, toggleStar } from '../src/actions';
+import { showActions } from '../src/components/EntrySheet';
 import { api } from '../src/api';
 import { Preview } from '../src/components/Preview';
 import { ErrorView, IconButton, Loading, T } from '../src/components/ui';
@@ -34,7 +35,7 @@ export default function FileScreen() {
           <T size={15} weight="semibold" numberOfLines={1}>{e?.name ?? ''}</T>
           {e ? <T size={11.5} color={colors.dim} numberOfLines={1}>{formatBytes(e.size)} · {formatDate(e.mtime)}{localUri(e) ? ' · offline' : ''}</T> : null}
         </View>
-        {e && mine ? <IconButton icon={e.starred ? 'starFilled' : 'star'} label={e.starred ? 'Fjern stjerne' : 'Stjernemerk'} color={e.starred ? colors.accent : colors.text} onPress={() => void toggleStar(e).then(q.reload)} /> : null}
+        {e && mine ? <IconButton icon={e.starred ? 'starFilled' : 'star'} label={e.starred ? 'Fjern stjerne' : 'Stjernemerk'} color={e.starred ? colors.gold : colors.text} onPress={() => void toggleStar(e).then(q.reload)} /> : null}
         {e && mine ? <IconButton icon="link" label="Del lenke" onPress={() => void shareLink(e)} /> : null}
         {e ? <IconButton icon="share" label="Send til" onPress={() => void sendTo(e)} /> : null}
         {e ? <IconButton icon="more" label="Mer" onPress={() => void showActions(e)} /> : null}

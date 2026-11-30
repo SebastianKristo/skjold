@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, normalizeUrl } from '../src/api';
-import { DriveMark, SkjoldMark, Wordmark } from '../src/components/Brand';
-import { Icon, type IconName } from '../src/components/Icon';
+import { DriveMark, SkjoldMark } from '../src/components/Brand';
+import { Icon } from '../src/components/Icon';
 import { Button, Field, Kicker, Loading, T } from '../src/components/ui';
 import { loginWithSkjold } from '../src/skjoldLogin';
-import { colors, radius } from '../src/theme';
+import { colors, radius, themed } from '../src/theme';
 
 type Step = 'checking' | 'server' | 'login' | 'setup';
 
@@ -15,9 +17,13 @@ type Step = 'checking' | 'server' | 'login' | 'setup';
  * Er serveren ny (needsAdmin), lages administratoren her.
  */
 export default function Login() {
+  const s = S();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const wide = width >= 900;
+  const params = useLocalSearchParams<{ skjold?: string }>();
+  const wantSkjold = params.skjold === '1';
+  const autoTried = useRef(false);
   const [url, setUrl] = useState(api.serverUrl || api.defaultUrl());
   const [step, setStep] = useState<Step>(url ? 'checking' : 'server');
   const [version, setVersion] = useState<string | undefined>();
@@ -41,6 +47,11 @@ export default function Login() {
       const st = await api.client.setupStatus(base).catch(() => ({ needsAdmin: false }));
       setUrl(base);
       setStep(st.needsAdmin ? 'setup' : 'login');
+      // Fra «Logg inn med Skjold» på velkomstskjermen: gå rett videre til Skjold når serveren har det.
+      if (wantSkjold && info.skjold.login && !st.needsAdmin && !autoTried.current) {
+        autoTried.current = true;
+        if (Platform.OS !== 'web') void run(() => loginWithSkjold(base));
+      }
     } catch (e) {
       setError((e as Error).message);
       setStep('server');
@@ -68,7 +79,7 @@ export default function Login() {
       <View style={s.okDot} />
       <T size={12.5} mono numberOfLines={1} style={{ flexShrink: 1 }}>{url.replace(/^https?:\/\//, '')}</T>
       {version ? <T size={11} mono color={colors.faint}>v{version}</T> : null}
-      <T size={12} weight="semibold" color={colors.accent}>Bytt</T>
+      <T size={12} weight="semibold" color={colors.accentText}>Bytt</T>
     </Pressable>
   );
 
@@ -78,94 +89,79 @@ export default function Login() {
   } else if (step === 'server') {
     form = (
       <View style={{ gap: 14 }}>
-        <View>
-          <T weight="semibold" size={26} style={{ letterSpacing: -0.6 }}>Finn serveren din</T>
-          <T size={14} color={colors.dim} style={{ marginTop: 6, lineHeight: 20 }}>Adressen til Skjold Drive, hjemme eller ute.</T>
-        </View>
         <Field label="Serveradresse" icon="server" value={url} onChangeText={setUrl} placeholder="drive.eksempel.no eller 192.168.1.20:8484" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" onSubmitEditing={() => void check(url)} autoFocus={!url} />
-        {error ? <T size={13} color={colors.danger}>{error}</T> : null}
-        <Button title="Fortsett" onPress={() => void check(url)} loading={busy} disabled={!url.trim()} />
+        {error ? <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}><Icon name="info" size={16} color={colors.danger} /><T size={13} color={colors.danger} style={{ flex: 1 }}>{error}</T></View> : null}
+        <Button title="Fortsett" variant="pill" onPress={() => void check(url)} loading={busy} disabled={!url.trim()} />
       </View>
     );
   } else if (step === 'setup') {
     form = (
       <View style={{ gap: 14 }}>
-        <View>
-          <Kicker color={colors.accent}>Første gang</Kicker>
-          <T weight="semibold" size={26} style={{ letterSpacing: -0.6, marginTop: 4 }}>Lag administratoren</T>
-          <T size={14} color={colors.dim} style={{ marginTop: 6, lineHeight: 20 }}>Serveren er ny. Den første kontoen blir administrator.</T>
-          <View style={{ marginTop: 10 }}>{serverChip}</View>
-        </View>
+        {serverChip}
         <Field label="Brukernavn" icon="person" value={login} onChangeText={setLogin} placeholder="ola" autoCapitalize="none" autoCorrect={false} textContentType="username" />
         <Field label="E-post" icon="mail" value={email} onChangeText={setEmail} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" />
         <Field label="Passord" icon="lock" value={password} onChangeText={setPassword} placeholder="Minst 8 tegn" secureTextEntry textContentType="newPassword" />
         <Field label="Gjenta passordet" icon="lock" value={password2} onChangeText={setPassword2} placeholder="Samme en gang til" secureTextEntry onSubmitEditing={setup} textContentType="newPassword" />
-        {error ? <T size={13} color={colors.danger}>{error}</T> : null}
-        <Button title="Lag administrator og logg inn" onPress={setup} loading={busy} disabled={!login.trim() || !password} />
+        {error ? <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}><Icon name="info" size={16} color={colors.danger} /><T size={13} color={colors.danger} style={{ flex: 1 }}>{error}</T></View> : null}
+        <Button title="Lag administrator og logg inn" variant="pill" onPress={setup} loading={busy} disabled={!login.trim() || !password} />
       </View>
     );
   } else {
     form = (
       <View style={{ gap: 14 }}>
-        <View>
-          <T weight="semibold" size={26} style={{ letterSpacing: -0.6 }}>Logg inn</T>
-          <View style={{ marginTop: 10 }}>{serverChip}</View>
-        </View>
+        {serverChip}
         {skjold ? (
           <>
-            <Pressable onPress={() => void run(() => loginWithSkjold(url))} disabled={busy} style={(st) => [s.skjold, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong, backgroundColor: colors.card2 }, st.pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel="Logg inn med Skjold">
-              <SkjoldMark size={15} />
-              <T weight="semibold" size={15}>Logg inn med Skjold</T>
+            <Pressable onPress={() => void run(() => loginWithSkjold(url))} disabled={busy} style={(st) => [s.skjold, (st as { hovered?: boolean }).hovered && { opacity: 0.92 }, st.pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel="Logg inn med Skjold">
+              <SkjoldMark size={15} color={colors.onPill} accent={colors.accent} />
+              <T weight="semibold" size={15} color={colors.onPill}>Logg inn med Skjold</T>
             </Pressable>
             <View style={s.or}><View style={s.orLine} /><T size={12} mono color={colors.faint}>ELLER</T><View style={s.orLine} /></View>
           </>
         ) : null}
         <Field label="Brukernavn eller e-post" icon="person" value={login} onChangeText={setLogin} placeholder="ola eller deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" returnKeyType="next" />
         <Field label="Passord" icon="lock" value={password} onChangeText={setPassword} placeholder="Passord" secureTextEntry textContentType="password" returnKeyType="go" onSubmitEditing={() => void run(() => api.login(url, login, password))} />
-        {error ? <T size={13} color={colors.danger}>{error}</T> : null}
-        <Button title="Logg inn" onPress={() => void run(() => api.login(url, login, password))} loading={busy} disabled={!login.trim() || !password} />
+        {error ? <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}><Icon name="info" size={16} color={colors.danger} /><T size={13} color={colors.danger} style={{ flex: 1 }}>{error}</T></View> : null}
+        <Button title="Logg inn" variant={skjold ? 'secondary' : 'pill'} onPress={() => void run(() => api.login(url, login, password))} loading={busy} disabled={!login.trim() || !password} />
       </View>
     );
   }
 
-  const FEATURES: [IconName, string][] = [['folder', 'Mapper og filer, på din egen server'], ['offline', 'Tilgjengelig offline, også uten nett'], ['link', 'Del med lenke eller med andre på serveren']];
+  const title = step === 'server' ? 'Finn serveren din' : step === 'setup' ? 'Lag administratoren' : step === 'checking' ? 'Kobler til' : 'Logg inn';
+  const lead = step === 'server'
+    ? (wantSkjold ? 'Skjold-innloggingen går via din egen server. Skriv adressen til Skjold Drive først.' : 'Adressen til Skjold Drive, hjemme eller ute.')
+    : step === 'setup' ? 'Serveren er ny. Den første kontoen blir administrator.' : step === 'login' ? 'Med Skjold-kontoen eller brukernavn og passord.' : '';
+  const back = () => {
+    if (step === 'login' || step === 'setup') { setStep('server'); setError(''); return; }
+    if (router.canGoBack()) router.back(); else router.replace('/velkommen');
+  };
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={[s.scroll, wide && s.scrollWide, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
-        <View style={[s.hero, wide && { flex: 1, alignItems: 'flex-start' }]}>
-          <DriveMark size={wide ? 104 : 72} />
-          <View style={{ marginTop: wide ? 30 : 18, alignItems: wide ? 'flex-start' : 'center' }}>
-            <Wordmark size={wide ? 30 : 22} mark={false} />
-            <T size={wide ? 16 : 14} color={colors.dim} style={{ marginTop: 10, textAlign: wide ? 'left' : 'center', lineHeight: wide ? 24 : 20, maxWidth: 420 }}>
-              Filene dine, på din egen server. Last opp fra telefonen, del med lenke og ha det viktigste med deg offline.
-            </T>
-          </View>
-          {wide ? (
-            <View style={{ marginTop: 34, gap: 12 }}>
-              {FEATURES.map(([ic, t]) => (
-                <View key={t} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <View style={s.feat}><Icon name={ic} size={18} color={colors.accent} /></View>
-                  <T size={14.5}>{t}</T>
-                </View>
-              ))}
-            </View>
-          ) : null}
+      <LinearGradient colors={step === 'login' ? ['rgba(224,112,90,0.34)', 'rgba(240,196,106,0.08)', 'rgba(0,0,0,0)'] : ['rgba(122,140,255,0.22)', 'rgba(224,112,90,0.14)', 'rgba(0,0,0,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.6 }} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.55 }} />
+      <ScrollView contentContainerStyle={[s.scroll, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
+        <View style={s.top}>
+          <Pressable onPress={back} style={s.back} accessibilityRole="button" accessibilityLabel="Tilbake"><Icon name="back" size={20} color={colors.text} /></Pressable>
+          <DriveMark size={40} />
         </View>
-        <View style={[s.card, { width: wide ? 440 : Math.min(width - 32, 460) }]}>{form}</View>
+        <View style={{ flex: 1, minHeight: wide ? 80 : 40 }} />
+        <View style={[s.body, { width: Math.min(width - 48, wide ? 460 : 520) }]}>
+          <T weight="extrabold" size={wide ? 44 : 38} style={{ letterSpacing: -1.4, lineHeight: wide ? 50 : 44 }}>{title}</T>
+          {lead ? <T size={15} color={colors.dim} style={{ marginTop: 8, lineHeight: 22 }}>{lead}</T> : null}
+          <View style={{ marginTop: 24 }}>{form}</View>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-const s = StyleSheet.create({
-  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, gap: 28 },
-  scrollWide: { flexDirection: 'row', gap: 72, paddingHorizontal: 64, maxWidth: 1180, alignSelf: 'center', width: '100%' },
-  hero: { alignItems: 'center' },
-  card: { backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 22 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line, maxWidth: '100%' },
+const S = themed(() => StyleSheet.create({
+  scroll: { flexGrow: 1, paddingHorizontal: 24 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  back: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  body: { alignSelf: 'center' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, maxWidth: '100%' },
   okDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.ok },
-  skjold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.bg },
+  skjold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 52, borderRadius: 26, backgroundColor: colors.pill },
   or: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   orLine: { flex: 1, height: 1, backgroundColor: colors.line },
-  feat: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
-});
+}));

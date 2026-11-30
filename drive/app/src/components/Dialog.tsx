@@ -1,13 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { colors, fonts, radius } from '../theme';
+import { colors, currentScheme, fonts, radius, themed } from '../theme';
 import { useToast } from '../store';
 import { Icon, type IconName } from './Icon';
 import { Button, T } from './ui';
 
 // Egne dialoger (bekreft, skriv inn, velg) som ser like ut på iPhone, Android og web.
 
-type Choice = { value: string; label: string; icon?: IconName; subtitle?: string };
+type Choice = { value: string; label: string; icon?: IconName; subtitle?: string; color?: string };
 type Req =
   | { kind: 'confirm'; title: string; text?: string; ok: string; danger?: boolean; resolve: (v: boolean) => void }
   | { kind: 'prompt'; title: string; text?: string; ok: string; placeholder?: string; initial?: string; resolve: (v: string | null) => void }
@@ -30,6 +30,7 @@ export function choose(title: string, choices: Choice[], text?: string): Promise
 }
 
 export function DialogHost() {
+  const st = ST_();
   const req = useSyncExternalStore((l) => { ls.add(l); return () => { ls.delete(l); }; }, () => current);
   const [value, setValue] = useState('');
   useEffect(() => { if (req?.kind === 'prompt') setValue(req.initial ?? ''); }, [req]);
@@ -53,7 +54,7 @@ export function DialogHost() {
               autoFocus
               placeholder={req.placeholder}
               placeholderTextColor={colors.faint}
-              keyboardAppearance="dark"
+              keyboardAppearance={currentScheme()}
               onSubmitEditing={() => value.trim() && close(value.trim())}
               style={st.input}
               accessibilityLabel={req.title}
@@ -63,7 +64,7 @@ export function DialogHost() {
             <ScrollView style={{ maxHeight: 380, marginTop: 12 }}>
               {req.choices.map((c) => (
                 <Pressable key={c.value} onPress={() => close(c.value)} style={(p) => [st.choice, ((p as { hovered?: boolean }).hovered || p.pressed) && { backgroundColor: colors.card3 }]} accessibilityRole="button">
-                  {c.icon ? <Icon name={c.icon} size={18} color={colors.accent} /> : null}
+                  {c.icon ? <Icon name={c.icon} size={18} color={c.color ?? colors.accent} fill={c.color && c.icon !== 'plus' ? `${c.color}40` : undefined} /> : null}
                   <View style={{ flex: 1 }}>
                     <T size={15}>{c.label}</T>
                     {c.subtitle ? <T size={12} color={colors.dim}>{c.subtitle}</T> : null}
@@ -84,6 +85,7 @@ export function DialogHost() {
 }
 
 export function ToastHost() {
+  const st = ST_();
   const t = useToast();
   if (!t) return null;
   return (
@@ -93,7 +95,7 @@ export function ToastHost() {
   );
 }
 
-const st = StyleSheet.create({
+const ST_ = themed(() => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 20 },
   box: { width: '100%', maxWidth: 420, backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 20 },
   input: { marginTop: 14, height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.accentDeep, backgroundColor: colors.bg, color: colors.text, paddingHorizontal: 14, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as never,
@@ -101,4 +103,4 @@ const st = StyleSheet.create({
   choice: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10, borderRadius: radius.md },
   toastWrap: { position: 'absolute', left: 0, right: 0, bottom: 110, alignItems: 'center' },
   toast: { backgroundColor: colors.card3, borderRadius: radius.pill, paddingHorizontal: 18, paddingVertical: 11, borderWidth: 1, borderColor: colors.lineStrong, maxWidth: '90%' },
-});
+}));

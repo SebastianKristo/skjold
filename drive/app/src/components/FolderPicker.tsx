@@ -4,7 +4,7 @@ import { api } from '../api';
 import { breadcrumbs, isInside, joinPath, nameError } from '../core/paths';
 import { sortEntries } from '../core/sort';
 import type { Entry } from '../core/types';
-import { colors, radius } from '../theme';
+import { colors, radius, themed } from '../theme';
 import { prompt } from './Dialog';
 import { Icon } from './Icon';
 import { Button, T } from './ui';
@@ -21,6 +21,7 @@ export function pickFolder(opts: { title: string; ok?: string; exclude?: string;
 }
 
 export function FolderPickerHost() {
+  const st = ST_();
   const req = useSyncExternalStore((l) => { ls.add(l); return () => { ls.delete(l); }; }, () => current);
   const [path, setPath] = useState('/');
   const [list, setList] = useState<Entry[] | null>(null);
@@ -95,10 +96,10 @@ export function FolderPickerHost() {
   );
 }
 
-const st = StyleSheet.create({
+const ST_ = themed(() => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   box: { width: '100%', maxWidth: 480, maxHeight: '86%', backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 18 },
   list: { marginTop: 12, height: 320, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.bg, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, height: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   buttons: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, flexWrap: 'wrap' },
-});
+}));
