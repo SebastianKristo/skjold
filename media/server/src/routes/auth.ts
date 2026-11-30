@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { get, run, json } from '../db.js';
-import { createUser, hasPassword, hashPassword, issueToken, publicUser, selfUser, verifyPassword, defaultPreferences, type UserRow } from '../auth.js';
+import { validatePreferences, createUser, hasPassword, hashPassword, issueToken, publicUser, selfUser, verifyPassword, defaultPreferences, type UserRow } from '../auth.js';
 import { Innloggingssperre, sperretMelding } from '../util/sperre.js';
 import { getSettings, updateSettings } from '../settings.js';
 import { config } from '../config.js';
@@ -77,6 +77,7 @@ export default async function authRoutes(app: FastifyInstance) {
   app.get('/api/me', async (req) => selfUser(get<UserRow>('SELECT * FROM users WHERE id = ?', req.user.id)!, req.user.skjoldSession));
 
   app.patch<{ Body: Record<string, unknown> }>('/api/me/preferences', async (req) => {
+    validatePreferences(req.body ?? {});
     const row = get<UserRow>('SELECT * FROM users WHERE id = ?', req.user.id)!;
     const current = { ...defaultPreferences, ...json(row.preferences, {}) };
     const next: any = { ...current };
