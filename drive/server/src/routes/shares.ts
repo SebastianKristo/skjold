@@ -212,7 +212,6 @@ export function shareRoutes(f: FastifyInstance, app: App) {
     return sendFile(req, reply, store.abs(row.owner_id, row.path), row.mime ?? 'application/octet-stream', { name: row.name, inline: q.inline === '1', etag: row.etag, mtime: row.mtime });
   };
   f.get('/api/public/:token/download', download);
-  f.head('/api/public/:token/download', download);
 
   f.get('/api/public/:token/zip', async (req, reply) => {
     const { root } = open(req);

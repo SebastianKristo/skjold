@@ -86,20 +86,27 @@ export function uploadRoutes(f: FastifyInstance, app: App) {
         (req.body as Readable).resume();
         return reply.code(409).send({ error: `Feil offset. Fortsett fra ${have}.`, offset: have });
       }
+      // For mye data: skriv det som får plass, les (og kast) resten, og svar 400 etterpå.
+      // (Å avbryte strømmen midt i gjør at svaret aldri kommer fram til klienten.)
       let n = have;
+      let over = false;
       const limit = new Transform({
         transform(chunk: Buffer, _e, cb) {
+          const room = up.size - n;
           n += chunk.length;
-          if (n > up.size) return cb(new HttpError(400, 'Mer data enn størrelsen som ble oppgitt'));
+          if (chunk.length > room) {
+            over = true;
+            return cb(null, room > 0 ? chunk.subarray(0, room) : undefined);
+          }
           cb(null, chunk);
         },
       });
       try {
         await pipeline(req.body as Readable, limit, createWriteStream(partFile(up.id), { flags: 'a' }));
-      } catch (e) {
-        if (e instanceof HttpError) throw e;
+      } catch {
         // Brudd underveis: det som kom fram, er lagret. Klienten spør GET /api/uploads/:id og fortsetter.
       }
+      if (over) throw new HttpError(400, 'Mer data enn størrelsen som ble oppgitt', { offset: await sizeOf(up.id) });
       return { offset: await sizeOf(up.id), size: up.size };
     });
   });

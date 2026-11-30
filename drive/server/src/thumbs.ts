@@ -83,7 +83,14 @@ export class Thumbs {
         );
         if (!input.length) throw new Error('ingen bilder i videoen');
       } else if (mime === 'application/pdf') {
-        input = await run('pdftoppm', ['-png', '-f', '1', '-l', '1', '-singlefile', '-scale-to', String(size), absPath, '-']);
+        // pdftoppm skriver til en fil (utdata til stdout virker ikke i alle versjoner).
+        const prefix = `${out}.pdf`;
+        try {
+          await run('pdftoppm', ['-png', '-f', '1', '-l', '1', '-singlefile', '-scale-to', String(size), absPath, prefix]);
+          input = await readFile(`${prefix}.png`);
+        } finally {
+          await rm(`${prefix}.png`, { force: true });
+        }
       }
       const buf = await sharp(input, { failOn: 'none', limitInputPixels: 268_402_689, density: mime === 'image/svg+xml' ? 150 : undefined })
         .rotate()

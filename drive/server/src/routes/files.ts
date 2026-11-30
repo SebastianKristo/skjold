@@ -46,9 +46,17 @@ export function sendZip(store: Store, reply: FastifyReply, row: FileRow, name?: 
 
 /** Opplasting med rå body: les If-Match, mtime og konfliktvalg, motta og legg på plass. */
 export async function uploadRaw(app: App, req: FastifyRequest, ownerId: string, path: string, q: Q) {
-  const got = await receive(app.ctx.store, req.body as Readable);
+  // Med kvote: slutt å lagre når grensen er nådd (svarer 507), i stedet for å fylle disken først.
+  const { db, store } = app.ctx;
+  const quota = db.get<{ quota_bytes: number | null }>('SELECT quota_bytes FROM users WHERE id = ?', ownerId)?.quota_bytes;
+  let max = Infinity;
+  if (quota != null) {
+    const used = db.get<{ n: number }>(`SELECT COALESCE(sum(size), 0) AS n FROM files WHERE owner_id = ? AND type = 'file'`, ownerId)!.n;
+    max = Math.max(0, quota - used + (store.byPath(ownerId, path)?.size ?? 0));
+  }
+  const got = await receive(store, req.body as Readable, max);
   const mtime = Number(q.mtime);
-  const row = await app.ctx.store.commit(ownerId, path, got.tmp, {
+  const row = await store.commit(ownerId, path, got.tmp, {
     size: got.size,
     etag: got.etag,
     mtime: Number.isFinite(mtime) && mtime > 0 ? mtime : undefined,
@@ -111,7 +119,6 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     });
   };
   f.get('/api/files/download', download);
-  f.head('/api/files/download', download);
 
   f.get('/api/files/zip', async (req, reply) => {
     const u = requireUser(req);

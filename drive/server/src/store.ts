@@ -100,10 +100,13 @@ export async function receive(store: Store, body: Readable, maxBytes = Infinity)
   const tmp = store.tmpFile();
   const hash = createHash('sha256');
   let size = 0;
+  let over = false;
   const counter = new Transform({
     transform(chunk: Buffer, _enc, cb) {
       size += chunk.length;
-      if (size > maxBytes) return cb(new HttpError(507, 'Det er ikke nok lagringsplass igjen'));
+      // Over grensen: les resten uten å lagre den, så klienten får svaret (507).
+      if (size > maxBytes) over = true;
+      if (over) return cb();
       hash.update(chunk);
       cb(null, chunk);
     },
@@ -113,6 +116,10 @@ export async function receive(store: Store, body: Readable, maxBytes = Infinity)
   } catch (e) {
     await rm(tmp, { force: true });
     throw e;
+  }
+  if (over) {
+    await rm(tmp, { force: true });
+    throw new HttpError(507, 'Det er ikke nok lagringsplass igjen');
   }
   return { tmp, size, etag: hash.digest('hex') };
 }
