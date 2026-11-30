@@ -19,6 +19,7 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `skjold-bilder-ml` | Skjold Bilder – ansikter, ting og smart søk | – | `skjold-bilder-ml.xml` |
 | `skjold-bilder` | Skjold Bilder – bilder og video (basert på Immich) | 2283 | `skjold-bilder.xml` |
 | `skjold-drive` | Skjold Drive – filene dine, deling, synk og WebDAV (vår egen kode) | 8484 | `skjold-drive.xml` |
+| `hytte-backup` | Hytte Backup – versjonerte backuper til en annen disk (vår egen kode) | 8090 (host) | `hytte-backup.xml` |
 
 Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under «Rekkefølge».
 
@@ -42,7 +43,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive; do
+for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive hytte-backup; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
@@ -74,8 +75,9 @@ done
 | 12 | `skjold-bilder-ml` | Ingenting påkrevd. Laster ned modellene første gang (ca. 1,7 GB) |
 | 13 | `skjold-bilder` | **Bilder**-mappa og **Database-adresse** (bytt `PASSORD` med passordet fra steg 11). Har du Immich: velg mappen Immich lagrer bildene i (den Immich har som `/data`, «UPLOAD_LOCATION»), og importer under Administrasjon → Immich-import |
 | 14 | `skjold-drive` | **Filer** (en share, f.eks. `/mnt/user/drive`) og **Data** (`/mnt/user/appdata/skjold-drive`). Første konto blir administrator. Mappene får riktig eier av seg selv (PUID 99, PGID 100), så filene kan åpnes over SMB |
+| 15 | `hytte-backup` | **Arkiv** (en share på en annen disk, f.eks. `/mnt/user/backup/hytte`). Se [Hytte Backup hjemme](#hytte-backup-hjemme). Nettverket er `host` – ikke endre |
 
-Alle unntatt `lyrion` ligger på nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-notat-db` …).
+Alle unntatt `lyrion` og `hytte-backup` ligger på nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-notat-db` …).
 
 ## 4. Koble alt til Skjold Cloud (automatisk)
 
@@ -111,6 +113,43 @@ Alt unntatt filmene og seriene tas backup av: databasene, innstillingene, dokume
    gjenopprettes uten Drive. `.skjold/` i Drive-sharen holder eldre versjoner og papirkurven.
 
 Mer om hva som tas med og hvordan du gjenoppretter: [Backup](../../docs/produkter/backup.md).
+
+## Hytte Backup hjemme
+
+Hytte Backup kan også kjøre her hjemme, som en container, og ta versjonerte backuper av mappene på Unraid til en annen
+disk. Den leser rett fra disken (ingen SSH), lagrer dedupliserte og zstd-komprimerte blokker, og lar deg bla i hvert
+snapshot og hente ut filer i nettleseren. Hytte Backup på hytta henter fortsatt over Tailscale i tillegg.
+
+1. **Lag en share for arkivet** på en annen disk enn det du tar backup av: **Shares → Add Share** → navn `backup` →
+   *Included disk(s)*: én disk (f.eks. `disk3`) → *Primary storage*: `Array` (ikke cache).
+2. **Docker → Add Container → Template → `hytte-backup`** og fyll inn:
+
+   | Felt | Verdi | |
+   |---|---|---|
+   | **Port** | `8090` | Nettverket er `host`, så porten må være ledig på Unraid |
+   | **Data** | `/mnt/user/appdata/hytte-backup` | Innstillingene, jobbene og SSH-nøkkelen |
+   | **Arkiv** | `/mnt/user/backup/hytte` | Hvor backupene lagres |
+   | **Kilde** | `/mnt/user` → `/kilde`, skrivebeskyttet | Det Hytte kan ta backup av. Vises som **Denne serveren** |
+   | **Tailscale** (*Show more settings*) | `/var/run/tailscale` | Valgfri: tailnet-oversikt og ping fra Tailscale-pluginen |
+
+3. **Apply**, og åpne WebUI (`http://192.168.1.20:8090`). Velg et passord.
+4. **Ny jobb** → **Denne serveren** → bla til mappa (f.eks. `/kilde/appdata/skjold`) → **Velg** → plan **daglig 04:00**.
+   Anbefalte jobber står i [Backup → Anbefalt oppsett](../../docs/produkter/backup.md#anbefalt-oppsett).
+
+**Godt å vite:**
+
+- **Hvorfor host-nettverk?** Tailscale kjører som plugin på verten. Med host-nettverk når Hytte de andre maskinene på
+  tailnetet gjennom den, uten egen Tailscale i containeren.
+- **Hvorfor root?** Hytte må kunne lese alle filene, uansett eier. Kilden er montert skrivebeskyttet, så originalene
+  kan ikke endres.
+- **Gjenopprette:** kilden er skrivebeskyttet, så Hytte legger filene i `Arkiv/gjenopprettet/<jobb>/`. Flytt dem på
+  plass over SMB eller i terminalen. Gjenopprettede filer eies av root: `chown -R nobody:users <mappe>` gjør dem
+  vanlige igjen.
+- **Andre maskiner:** kopier SSH-nøkkelen fra **Innstillinger → SSH-nøkkel** til `~/.ssh/authorized_keys` på maskinen.
+- **Varsler:** containeren har ikke Unraid sitt varslingsskript. Vil du ha varsler i Unraid: legg SSH-nøkkelen i
+  `/root/.ssh/authorized_keys` på Unraid (gjør det varig via `/boot/config/ssh/root/authorized_keys`), legg til Unraid
+  som **Annen vert** (`192.168.1.20`), og velg den under **Send varsler via Unraid på**. Ellers havner varslene i loggen.
+- **Oppdatere:** Docker-fanen → **Check for Updates**. Knappen inne i Hytte er av i Docker.
 
 ## Oppdatere og feilsøke
 
