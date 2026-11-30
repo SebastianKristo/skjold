@@ -1,7 +1,8 @@
 import { existsSync, statSync } from 'node:fs';
+import { statfs } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import type { App } from '../app.js';
+import { VERSION, type App } from '../app.js';
 import { one } from '../db.js';
 import { HttpError, needUuid, requireAdmin } from '../http.js';
 import { JOB_TYPES, removeDerived, type JobType } from '../jobs.js';
@@ -68,12 +69,70 @@ export function adminRoutes(f: FastifyInstance, app: App) {
   // ---------- jobber ----------
   f.get('/api/admin/jobs', async (req) => {
     requireAdmin(req);
-    const [queues, failed, ml] = await Promise.all([
+    const [queues, failed, ml, progress] = await Promise.all([
       ctx.jobs.stats(),
       sql.query(`SELECT id::text, type, asset_id, error, attempts, updated_at FROM jobs WHERE status = 'failed' ORDER BY updated_at DESC LIMIT 50`),
       ctx.ml.health(),
+      ctx.jobs.progress(),
     ]);
-    return { queues, failed, ml };
+    // progress: {type: {done, total}} for jobbtypene som merkes per bilde (fremdriften i Administrasjon).
+    return { queues, failed, ml, progress };
+  });
+
+  // ---------- oversikt ----------
+  /**
+   * Alt Administrasjon viser øverst, i ett kall: serveren (versjon, disk), bilder og videoer, brukere, biblioteker,
+   * jobber (i kø, i gang, feilet), maskinlæringen og Skjold Cloud. Feiler en del, blir den null (resten vises).
+   */
+  f.get('/api/admin/oversikt', async (req) => {
+    requireAdmin(req);
+    const safe = <T>(p: Promise<T>) => p.catch(() => null);
+    const [assets, users, libraries, people, queues, progress, ml, cloud, disk] = await Promise.all([
+      safe(one<{ images: number; videos: number; trashed: number; offline: number; library: number; bytes: string }>(
+        sql,
+        `SELECT count(*) FILTER (WHERE a.type = 'image' AND NOT a.is_trashed)::int AS images,
+                count(*) FILTER (WHERE a.type = 'video' AND NOT a.is_trashed
+                                 AND NOT EXISTS (SELECT 1 FROM assets lp WHERE lp.live_photo_video_id = a.id))::int AS videos,
+                count(*) FILTER (WHERE a.is_trashed)::int AS trashed,
+                count(*) FILTER (WHERE a.is_offline)::int AS offline,
+                count(*) FILTER (WHERE a.library_id IS NOT NULL)::int AS library,
+                COALESCE(sum(a.file_size) FILTER (WHERE a.source <> 'library'), 0)::text AS bytes
+           FROM assets a`,
+      )),
+      safe(one<{ total: number; admins: number; disabled: number }>(
+        sql,
+        `SELECT count(*)::int AS total, count(*) FILTER (WHERE role = 'admin')::int AS admins, count(*) FILTER (WHERE is_disabled)::int AS disabled FROM users`,
+      )),
+      safe(one<{ n: number }>(sql, 'SELECT count(*)::int AS n FROM libraries')),
+      safe(one<{ people: number; named: number; faces: number }>(
+        sql,
+        `SELECT (SELECT count(*)::int FROM people WHERE NOT is_hidden) AS people,
+                (SELECT count(*)::int FROM people WHERE NOT is_hidden AND COALESCE(name, '') <> '') AS named,
+                (SELECT count(*)::int FROM faces) AS faces`,
+      )),
+      safe(ctx.jobs.stats()),
+      safe(ctx.jobs.progress()),
+      safe(ctx.ml.health()),
+      safe(app.cloud.status()),
+      safe(statfs(ctx.config.uploadDir)),
+    ]);
+    const sum = (k: 'pending' | 'running' | 'failed') => Object.values(queues ?? {}).reduce((n, q) => n + (q[k] ?? 0), 0);
+    return {
+      version: VERSION,
+      uptime_s: Math.round(process.uptime()),
+      disk: disk ? { total_bytes: disk.blocks * disk.bsize, free_bytes: disk.bavail * disk.bsize } : null,
+      assets: assets ? { images: assets.images, videos: assets.videos, trashed: assets.trashed, offline: assets.offline, library: assets.library, bytes: Number(assets.bytes) } : null,
+      users: users ?? null,
+      libraries: libraries?.n ?? 0,
+      people: people ?? null,
+      jobs: queues ? { pending: sum('pending'), running: sum('running'), failed: sum('failed') } : null,
+      progress: progress ?? {},
+      // configured: ML_URL er satt. ok: tjenesten svarte på /health.
+      ml: { configured: Boolean(ctx.config.mlUrl), ok: Boolean(ml?.ok), models: ml?.models ?? null },
+      cloud: cloud
+        ? { paired: cloud.paired, account: cloud.account?.email ?? null, remote_url: cloud.remote_url, tunnel: cloud.tunnel ?? null, last_sync_at: cloud.last_sync_at ?? null }
+        : null,
+    };
   });
 
   f.post('/api/admin/jobs/:type', async (req) => {

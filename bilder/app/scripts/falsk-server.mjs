@@ -293,7 +293,9 @@ albums.push({ id: 'al-ola', name: 'Turer med Ola', description: null, asset_ids:
 
 const users = EMPTY ? [] : [
   { id: 'u1', email: 'admin@eksempel.no', name: 'Kari Nordmann', role: 'admin', password: 'skjold123', skjold_sub: 'skjold-sub-1' },
-  { id: 'u2', email: 'ola@eksempel.no', name: 'Ola Nordmann', role: 'user', password: 'skjold123', skjold_sub: null },
+  { id: 'u2', email: 'ola@eksempel.no', name: 'Ola Nordmann', role: 'user', password: 'skjold123', skjold_sub: null, quota_bytes: 200e9, used_bytes: 143e9 },
+  { id: 'u3', email: 'rune@eksempel.no', name: 'Rune Berg', role: 'user', password: null, skjold_sub: 'skjold-sub-3', used_bytes: 61e9, immich: { immich_id: 'im-3', name: 'Rune', email: 'rune@eksempel.no' } },
+  { id: 'u4', email: 'per@eksempel.no', name: 'Per Lund', role: 'user', password: 'skjold123', skjold_sub: null, is_disabled: true, used_bytes: 2.1e9 },
 ];
 const tokens = new Map();
 const libraries = [{ id: 'lib1', path: '/bilder/familie', exclude: ['**/@eaDir/**'], scan_cron: '0 3 * * *', asset_count: assets.length }];
@@ -556,7 +558,8 @@ const server = http.createServer(async (req, res) => {
   if (!user) return send(res, 401, { message: 'Du må logge inn.' });
 
   if (p === '/api/auth/logout') return send(res, 200, { ok: true }, { 'Set-Cookie': 'skjold_bilder=; Path=/; Max-Age=0' });
-  if (p === '/api/me') return send(res, 200, userJson(user));
+  if (p === '/api/me' && M === 'PATCH') { if (typeof body.name === 'string') user.name = body.name; if (typeof body.password === 'string') user.password = body.password; return send(res, 200, userJson(user)); }
+  if (p === '/api/me') return send(res, 200, { ...userJson(user), has_password: Boolean(user.password), used_bytes: 482e9, quota_bytes: null });
   if (p === '/api/me/storage') return send(res, 200, { used_bytes: 482e9, quota_bytes: null, disk_total_bytes: 18.2e12, disk_free_bytes: 7.3e12 });
 
   // Tidslinje
@@ -685,8 +688,32 @@ const server = http.createServer(async (req, res) => {
 
   // Admin
   if (p.startsWith('/api/admin/') && user.role !== 'admin') return send(res, 403, { message: 'Bare for administratorer.' });
-  if (p === '/api/admin/users' && M === 'GET') return send(res, 200, users.map(userJson));
-  if (p === '/api/admin/users' && M === 'PATCH') { const u = users.find((x) => x.id === body.id); if (u) Object.assign(u, { role: body.role ?? u.role, name: body.name ?? u.name }); return send(res, 200, { ok: true }); }
+  const adminRad = (u) => ({ ...userJson(u), has_password: Boolean(u.password), is_disabled: Boolean(u.is_disabled), quota_bytes: u.quota_bytes ?? null, used_bytes: u.used_bytes ?? (u.id === 'u1' ? 482e9 : 0), asset_count: u.id === 'u1' ? assets.length : Math.round((u.used_bytes ?? 0) / 4e6), immich: u.immich ?? null });
+  if (p === '/api/admin/users' && M === 'GET') return send(res, 200, users.map(adminRad));
+  if ((p === '/api/admin/users' || (m = /^\/api\/admin\/users\/([^/]+)$/.exec(p))) && M === 'PATCH') {
+    const u = users.find((x) => x.id === (m?.[1] ?? body.id));
+    if (!u) return send(res, 404, { message: 'Brukeren finnes ikke' });
+    if (body.role) u.role = body.role;
+    if (typeof body.name === 'string') u.name = body.name;
+    if (body.quota_bytes !== undefined) u.quota_bytes = body.quota_bytes;
+    if (typeof body.is_disabled === 'boolean') u.is_disabled = body.is_disabled;
+    if (typeof body.password === 'string') u.password = body.password;
+    return send(res, 200, adminRad(u));
+  }
+  if (p === '/api/admin/oversikt' && M === 'GET') {
+    const imgs = assets.filter((a) => a.type === 'image').length;
+    return send(res, 200, {
+      version: '0.1.0-falsk', uptime_s: 3 * 86400 + 5000, disk: { total_bytes: 18.2e12, free_bytes: 7.3e12 },
+      assets: { images: imgs, videos: assets.length - imgs, trashed: 14, offline: 0, library: assets.length, bytes: 688e9 },
+      users: { total: users.length, admins: users.filter((u) => u.role === 'admin').length, disabled: users.filter((u) => u.is_disabled).length },
+      libraries: libraries.length, people: { people: people.length, named: people.filter((x) => x.name).length, faces: people.length * 37 },
+      jobs: { pending: 1024 + Math.round(assets.length / 4), running: 10, failed: 2 },
+      progress: { thumbnail: { done: assets.length, total: assets.length }, metadata: { done: assets.length, total: assets.length }, faces: { done: Math.round(assets.length * 0.82), total: assets.length }, objects: { done: Math.round(assets.length * 0.74), total: assets.length }, clip: { done: Math.round(assets.length * 0.55), total: assets.length } },
+      ml: { configured: true, ok: true, models: null },
+      cloud: { paired: pair.status === 'paired', account: pair.status === 'paired' ? 'admin@eksempel.no' : null, remote_url: pair.auto ? 'https://bilder-hjemme.eksempel.no' : null, tunnel: pair.auto ? 'running' : 'off', last_sync_at: null },
+    });
+  }
+  if (p === '/api/admin/cloud/sync' && M === 'POST') return send(res, 200, { created: 0, updated: users.length });
   if (p === '/api/admin/libraries' && M === 'GET') return send(res, 200, libraries);
   if (p === '/api/admin/libraries' && M === 'POST') { const l = { id: `lib${Date.now()}`, path: body.path, exclude: body.exclude ?? [], scan_cron: body.scan_cron ?? null, asset_count: 0 }; libraries.push(l); return send(res, 201, l); }
   if ((m = /^\/api\/admin\/libraries\/([^/]+)(\/scan)?$/.exec(p))) {
@@ -702,7 +729,12 @@ const server = http.createServer(async (req, res) => {
         faces: { pending: 214, running: 4, failed: 0 }, objects: { pending: Math.round(n / 4), running: 2, failed: 0 }, clip: { pending: 512, running: 2, failed: 0 },
         'face-cluster': { pending: 1, running: 0, failed: 0 }, 'library-scan': { pending: 0, running: 0, failed: 0 },
       },
-      failed: [], ml: { ok: true },
+      failed: [
+        { id: '91', type: 'metadata', asset_id: null, error: 'exiftool: Filen er skadet (IMG_2231.HEIC)', attempts: 5, updated_at: new Date().toISOString() },
+        { id: '92', type: 'metadata', asset_id: null, error: 'exiftool: Ukjent filformat (scan-004.tif)', attempts: 5, updated_at: new Date().toISOString() },
+      ],
+      ml: { ok: true },
+      progress: { thumbnail: { done: n, total: n }, metadata: { done: n - 2, total: n }, video: { done: 9, total: 13 }, transcode: { done: 13, total: 13 }, live: { done: n - 13, total: n }, faces: { done: Math.round(n * 0.82), total: n }, objects: { done: Math.round(n * 0.74), total: n }, clip: { done: Math.round(n * 0.55), total: n } },
     });
   }
   if ((m = /^\/api\/admin\/jobs\/([^/]+)$/.exec(p)) && M === 'POST') return send(res, 200, { ok: true });

@@ -232,7 +232,12 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
 - Biblioteker: `POST /api/admin/libraries {path, name?, exclude?, scan_cron?, owner_id?}`; skanning straks ved oppretting.
   `POST /api/admin/libraries/:id/scan?wait=true` venter og gir `{added, updated, offline, duplicates}`.
 - Jobber: typene er `metadata`, `thumbnail`, `video` (bildet), `transcode` (omkoding, side om side med ML-jobbene), `live` (levende bilder, se under), `faces`, `objects`, `clip`, `face-cluster`, `library-scan`.
-  `GET /api/admin/jobs` → `{queues: {<type>: {pending, running, failed}}, failed: [...], ml: <ML-helse>}`.
+  `GET /api/admin/jobs` → `{queues: {<type>: {pending, running, failed}}, failed: [...], ml: <ML-helse>, progress: {<type>: {done,
+  total}}}` (`progress` bare for typene som merkes per bilde).
+- Oversikt: `GET /api/admin/oversikt` → `{version, uptime_s, disk: {total_bytes, free_bytes}, assets: {images, videos, trashed,
+  offline, library, bytes}, users: {total, admins, disabled}, libraries, people: {people, named, faces}, jobs: {pending,
+  running, failed}, progress: {<type>: {done, total}}, ml: {configured, ok, models}, cloud: {paired, account, remote_url, tunnel, last_sync_at}}`. En del som
+  feiler, blir `null`.
 - Immich: `GET /api/admin/immich` (er den satt opp). `POST /api/admin/immich/import` tar i tillegg `path_map`
   (liste `[{from, to}]` eller tekst `"/usr/src/app/upload=/immich"`; standard fra `IMMICH_PATH_MAP`), `copy_missing`
   (last ned filer som mangler i link-modus) og `owner_id`. Alle valgene er på hvis de ikke sendes. Svar 202 med fremdriften
