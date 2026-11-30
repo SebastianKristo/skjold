@@ -39,6 +39,8 @@ function start(name: string) {
   const a: ClusterAgent = new ClusterAgent(cfg, {
     dataDir: dirs[name]!, mainPort: BASE + NAMES.indexOf(name), mainHost: '127.0.0.1',
     startLeader: () => miniLeader(name),
+    // Tjenestetoken (sjekkes ekte i tjenestetoken.test.ts): «les» har backup.les, «kly» har musikk.klynge.
+    tokenSjekk: async (t, scopes) => (t === 'les.les.les' && scopes.includes('backup.les')) || (t === 'kly.kly.kly' && scopes.includes('musikk.klynge')),
     // «Docker» starter prosessen på nytt.
     exit: () => setTimeout(async () => { await a.stop(); if (!down.has(name)) start(name); }, 50),
     log: (m) => { if (process.env.KLYNGE_LOGG) console.log(Date.now() % 100000, m); },
@@ -93,6 +95,17 @@ describe('klyngen', () => {
     expect(await via('toten', '/who')).toEqual({ node: 'hjem' });
     expect(await via('stromstad', '/get?k=x')).toEqual({ v: '1' });
   }, 20000);
+
+  it('kontrollporten godtar tjenestetoken i stedet for nøkkelen: backup.les bare til lesing', async () => {
+    const ctl = (path: string, token?: string, method = 'GET') => fetch(`http://127.0.0.1:${BASE + 101}${path}`, { method, headers: token ? { authorization: `Bearer ${token}` } : {}, body: method === 'POST' ? '{"node":"hjem"}' : undefined });
+    expect((await ctl('/cluster/status')).status).toBe(401);
+    expect((await ctl('/cluster/status', 'feil.feil.feil')).status).toBe(401);
+    const r = await ctl('/cluster/status', 'les.les.les');
+    expect(r.status).toBe(200);
+    expect((await r.json() as { me: string }).me).toBe('toten');
+    expect((await ctl('/cluster/preferred', 'les.les.les', 'POST')).status).toBe(401);
+    expect((await ctl('/cluster/preferred', 'kly.kly.kly', 'POST')).status).toBe(200);
+  });
 
   it('kopierer endringer til reservene', async () => {
     await via('toten', '/set?k=y&v=2');

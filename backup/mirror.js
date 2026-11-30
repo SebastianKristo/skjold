@@ -93,7 +93,17 @@ module.exports = function mirror(ctx) {
     return { 'x-skjold-cluster': `${now}.${mac}`, 'x-skjold-from': 'hytte' };
   }
   async function pollSkjold() {
-    if (!cfg.skjold.url || !cfg.skjold.key) { skjoldState = { at: 0, data: null, error: null }; return }
+    // Uten adresse og nøkkel for hånd: finn Skjold Musikk via Skjold Cloud og spør med tjenestetoken (tjenester.js).
+    if (!cfg.skjold.url || !cfg.skjold.key) {
+      const prev = skjoldState.data && skjoldState.data.leader;
+      try {
+        const r = ctx.autoMusikk ? await ctx.autoMusikk() : null;
+        skjoldState = r ? { at: Date.now(), data: r.data, error: null, auto: true, autoUrl: r.url, klynge: r.klynge, navn: r.navn } : { at: 0, data: null, error: null };
+      } catch (e) { skjoldState = { at: Date.now(), data: skjoldState.data, error: e.message, auto: true } }
+      if (prev && skjoldState.data && skjoldState.data.leader !== prev) log('skjold', `Skjold Musikk: ${skjoldState.data.leader || 'ingen'} leder nå (før: ${prev})`, skjoldState.data.leader ? 'ok' : 'warn');
+      emit('skjold.status', {});
+      return;
+    }
     try {
       const r = await fetch(cfg.skjold.url.replace(/\/+$/, '') + '/cluster/status', { headers: signed('/cluster/status'), signal: AbortSignal.timeout(6000) });
       if (!r.ok) throw new Error('Skjold svarte ' + r.status);
@@ -109,8 +119,10 @@ module.exports = function mirror(ctx) {
   const keyOk = req => { const k = String(req.headers['x-hytte-key'] || ''); return k.length === cfg.skjoldKey.length && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(cfg.skjoldKey)) };
 
   return {
-    state: () => ({ mirrors: cfg.mirrors.map(view), skjold: { url: cfg.skjold.url || '', hasKey: !!cfg.skjold.key, status: skjoldState.data, error: skjoldState.error, at: skjoldState.at }, skjoldKey: cfg.skjoldKey }),
+    state: () => ({ mirrors: cfg.mirrors.map(view), skjold: { url: cfg.skjold.url || '', hasKey: !!cfg.skjold.key, status: skjoldState.data, error: skjoldState.error, at: skjoldState.at,
+      auto: !!skjoldState.auto, autoUrl: skjoldState.autoUrl || '', klynge: skjoldState.klynge ?? null, navn: skjoldState.navn || '' }, skjoldKey: cfg.skjoldKey }),
     busy: () => !!running,
+    pollSkjold,
     // Før innlogging: Skjold Musikk snakker med Skjold Backup med egen nøkkel.
     async publicRoute(p, req, res, json) {
       if (!p.startsWith('/api/skjold/')) return false;

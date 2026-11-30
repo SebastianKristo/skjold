@@ -29,6 +29,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Role, UserRow } from './db.js';
 import { Library, normalize } from './library.js';
 import { SkjoldCloud, type Schedule, type SpawnLike } from './skjoldCloud.js';
+import { fraHeader, lagSjekker } from './tjenestetoken.js';
 import { downloadAndroid, latestAndroid } from './androidApp.js';
 import { defaultRecognizer, type Recognizer } from './recognize.js';
 import { buildRecap, mostPlayedAlbums, mostPlayedTracks, recentlyPlayedAlbums, topArtists } from './recap.js';
@@ -124,7 +125,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const cloud = new SkjoldCloud({
     db, version: VERSION, port: config.port || 4747, envKey: config.cloudKey, cloudUrl: config.cloudUrl, remote: config.cloudRemote,
     publicUrl: config.publicUrl, fetch: deps.cloud?.fetch, spawn: deps.cloud?.spawn, schedule: deps.cloud?.schedule,
-    localUrls: deps.cloud?.localUrls, env: deps.cloud?.env,
+    localUrls: deps.cloud?.localUrls, env: deps.cloud?.env, idFile: join(config.dataDir, 'skjold-cloud-id.json'),
     log: { info: (m) => app.log.info(m), warn: (m) => app.log.warn(m), error: (m) => app.log.error(m) },
   });
   app.addHook('onClose', async () => cloud.stop());
@@ -138,7 +139,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
 
   // ---------- innlogging ----------
-  const isPublic = (url: string) => url.startsWith('/s/') || url.startsWith('/api/video/p/') || url.startsWith('/api/health') || url.startsWith('/api/auth/login') || url.startsWith('/api/auth/public/') || url.startsWith('/api/auth/skjold/') || !url.startsWith('/api/');
+  const isPublic = (url: string) => url.startsWith('/api/skjold/') || url.startsWith('/s/') || url.startsWith('/api/video/p/') || url.startsWith('/api/health') || url.startsWith('/api/auth/login') || url.startsWith('/api/auth/public/') || url.startsWith('/api/auth/skjold/') || !url.startsWith('/api/');
   app.addHook('onRequest', async (req) => {
     if (isPublic(req.url)) return;
     const header = req.headers.authorization;
@@ -1852,6 +1853,17 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       return Buffer.from(text);
     }
     return pipeUpstream(req, reply, { url, headers: podVideo.headersFor(url) }, 3600, undefined);
+  });
+
+  // ---------- auto-kobling: andre Skjold-servere på samme konto (tjenestetoken fra Skjold Cloud) ----------
+  // Skjold Backup ser hvem som leder klyngen uten klyngenøkkel og uten adresse å skrive inn: den finner Musikk i
+  // Skjold Cloud (naboer) og spør med et tjenestetoken (scope backup.les eller musikk.klynge, aud = denne serveren).
+  const tjenesteSjekker = lagSjekker({ issuer: () => cloud.issuer(), serverId: () => cloud.serverId(), konto: () => cloud.accountSub(), fetch: deps.cloud?.fetch });
+  app.get('/api/skjold/klynge', async (req) => {
+    const r = await tjenesteSjekker.sjekk(fraHeader(req.headers), { scope: ['backup.les', 'musikk.klynge'] });
+    if (!r.ok) throw new HttpError(401, `Ugyldig tjenestetoken: ${r.feil}`);
+    if (!deps.cluster) return { enabled: false, server: 'skjold-musikk', version: VERSION };
+    return { enabled: true, server: 'skjold-musikk', version: VERSION, ...(await deps.cluster.status()) };
   });
 
   // ---------- reserve-servere (klynge) ----------

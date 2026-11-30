@@ -3,6 +3,9 @@ import { loadConfig } from './config.js';
 import type { SourceConfig, SourceKind } from './types.js';
 import { loadClusterConfig } from './cluster/config.js';
 import { ClusterAgent } from './cluster/agent.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { lagSjekker } from './tjenestetoken.js';
 
 // En kilde som feiler skal aldri ta ned hele serveren: logg feilen og fortsett.
 process.on('unhandledRejection', (reason) => {
@@ -43,6 +46,23 @@ async function startServer(agent?: ClusterAgent) {
   return built;
 }
 
+/**
+ * Tjenestetoken på kontrollporten: koblingen til Skjold Cloud ligger i databasen til lederen, så hovedserveren skriver
+ * server_id og utsteder til skjold-cloud-id.json (ingen hemmeligheter). Agenten leser fila (høyst hvert 30. s).
+ */
+function klyngeTokenSjekk() {
+  const fil = join(config.dataDir, 'skjold-cloud-id.json');
+  let id: { at: number; server_id?: string; issuer?: string; konto?: string | null } = { at: 0 };
+  const les = () => {
+    if (Date.now() - id.at > 30_000) {
+      try { id = { at: Date.now(), ...JSON.parse(readFileSync(fil, 'utf8')) }; } catch { id = { at: Date.now() }; }
+    }
+    return id;
+  };
+  const s = lagSjekker({ issuer: () => les().issuer, serverId: () => les().server_id, konto: () => les().konto });
+  return async (token: string, scopes: string[]) => (await s.sjekk(token, { scope: scopes })).ok;
+}
+
 if (!cluster) {
   const { app, db } = await startServer();
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
@@ -59,6 +79,7 @@ if (!cluster) {
     mainPort: config.port,
     mainHost: config.host,
     envSources: envSources(),
+    tokenSjekk: klyngeTokenSjekk(),
     log: (m) => console.log(m),
     exit: () => setTimeout(() => process.exit(0), 200),
     startLeader: async () => {

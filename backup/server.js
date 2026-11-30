@@ -148,7 +148,9 @@ function notify(subject, desc, level = 'normal') {
 }
 
 // ── Speil (vanlige filkopier) og Skjold Musikk ───────────────────────────────
-const mirrors = require('./mirror')({ cfg, saveCfg, log, emit, sshArgs, sshTarget, nodeByName, DEST_ROOT, isLocal, SOURCE_ROOT, under, selfName: () => selfName });
+let tjenester = null;   // Skjold-tjenestene på samme konto (lages etter Skjold Cloud, under)
+const mirrors = require('./mirror')({ cfg, saveCfg, log, emit, sshArgs, sshTarget, nodeByName, DEST_ROOT, isLocal, SOURCE_ROOT, under, selfName: () => selfName,
+  autoMusikk: () => (tjenester ? tjenester.musikkStatus() : null) });
 
 // ── Reserve på hytta: kopi av Skjold-tjenestene hjemme, overtakelse og tilbakeføring (reserve.js) ──
 const reserve = require('./reserve')({ cfg, saveCfg, log, emit, DEST_ROOT, DATA, isLocal, nodeCmd, sshArgs, sshTarget,
@@ -162,7 +164,8 @@ const sessTok = req => { const m = /(?:^|;\s*)bsid=([a-f0-9]+)/.exec(req.headers
 const authed = req => { const t = sessions.get(sessTok(req)); return !!(t && t > Date.now()) };
 const me = req => authed(req) ? (sessionInfo.get(sessTok(req)) || { via: 'passord' }) : null;
 let login = null;   // «Logg inn med Skjold» (skjold-login.js), når Skjold Cloud-koden finnes
-const auth = require('./auth')({ cfg, saveCfg, sessions, sessionInfo, hash, log, selfName: () => selfName, skjoldReady: () => !!(login && login.ready()), qrBase: () => login ? login.qrBase() : '' });
+const auth = require('./auth')({ cfg, saveCfg, sessions, sessionInfo, hash, log, selfName: () => selfName, skjoldReady: () => !!(login && login.ready()), qrBase: () => login ? login.qrBase() : '',
+  musikkUrl: () => { const sk = mirrors.state().skjold; return sk.auto && !sk.error ? sk.autoUrl : '' } });
 
 // ── Skjold Cloud ─────────────────────────────────────────────────────────────
 // Kobling med SKJOLD_CLOUD_KEY eller kode, Skjold-adressen (cloudflared) og «Logg inn med Skjold».
@@ -179,6 +182,18 @@ try {
 // ── Backupstedene (nedtrekkslista oppe til høyre) ───────────────────────────
 const steder = require('./steder')({ cfg, tailnet: () => tailnet, cloud: () => cloud,
   meg: () => ({ navn: siteName() || selfName, url: cloud ? cloud.publicUrl() : '', ip: tailnet.self ? tailnet.self.ip : '', tailnetUrl: tailnet.self ? `http://${tailnet.self.dns || tailnet.self.ip}:${PORT}` : '' }) });
+// ── Skjold-tjenestene på samme konto (tjenester.js): funnet via Skjold Cloud, forslag i veiviseren ──
+// Mangler fila (en LXC som har oppdatert seg fra en eldre fil-liste), kjører Backup som før uten forslagene.
+try {
+  tjenester = require('./tjenester')({ cfg, saveCfg, log: (m, k) => log(selfName, m, k), emit, cloud: () => cloud, tailnet: () => tailnet,
+    LOCAL, SOURCE_ROOT, DEST_ROOT, slug, upsertJob: b => upsertJob(b), reserveTjenester: reserve.TJENESTER, startReserve: () => reserve.start() });
+} catch (e) {
+  console.error('Skjold-tjenestene er ikke tilgjengelige: ' + e.message);
+  const tom = () => ({ cloud: false, at: 0, feil: 'Oppdater Skjold Backup', tjenester: [], forslag: [] });
+  tjenester = { oppdater: async () => [], visning: tom, settOpp: () => ({ laget: [], feil: [] }), musikkStatus: async () => null };
+}
+if (cloud) cloud.onPaired(() => { tjenester.oppdater().then(() => mirrors.pollSkjold()).catch(() => {}) });
+setTimeout(() => { tjenester.oppdater().then(() => mirrors.pollSkjold()).catch(() => {}) }, 5000).unref();
 // Nodene som er relevante for Backup: kilder for jobber og speil, de andre backupstedene og nodene reserven bruker.
 function relevante() {
   const s = new Set([...cfg.jobs.map(j => j.node), ...(cfg.mirrors || []).map(m => m.node), ...steder.noder()]);
@@ -444,7 +459,15 @@ async function setupRoute(p, req, res, url) {
   if (p === '/api/oppsett' && req.method === 'GET') {
     return json(res, 200, { ...(cfg.oppsett || {}), name: siteName(), suggestedName: (tailnet.self && tailnet.self.name) || process.env.HYTTE_NAME || '', docker: IN_DOCKER,
       local: LOCAL ? { name: LOCAL, root: SOURCE_ROOT } : null, tailscale: await tsDiag(), suggestions: suggestions(), pubkey: pubKey(), user: process.env.USER || 'root',
-      jobs: cfg.jobs.length, cloud: cloud ? cloud.status() : null }), true;
+      jobs: cfg.jobs.length, cloud: cloud ? cloud.status() : null, tjenester: tjenester.visning() }), true;
+  }
+  // Skjold-tjenestene: GET viser det som er funnet og forslagene, ?oppdater spør Skjold Cloud på nytt.
+  if (p === '/api/tjenester' && req.method === 'GET') { if (url.searchParams.has('oppdater')) { await tjenester.oppdater(); mirrors.pollSkjold().catch(() => {}) } return json(res, 200, tjenester.visning()), true }
+  if (p === '/api/tjenester/sett-opp' && req.method === 'POST') {
+    const b = await body(req), valgt = Array.isArray(b.valgt) ? b.valgt.map(String).slice(0, 50) : [];
+    const time = /^\d\d:\d\d$/.test(b.time) ? b.time : '03:15', retentionDays = [7, 30, 90, 365].includes(+b.retentionDays) ? +b.retentionDays : 30;
+    const r = tjenester.settOpp(valgt, { time, retentionDays });
+    return json(res, 200, { ok: !r.feil.length || !!r.laget.length, ...r, ...tjenester.visning() }), true;
   }
   if (p === '/api/oppsett' && req.method === 'POST') {
     const b = await body(req); cfg.oppsett = { ...(cfg.oppsett || {}) };

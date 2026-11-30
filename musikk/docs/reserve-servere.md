@@ -91,8 +91,11 @@ cd /opt/skjold-klang && git pull && docker compose -f docker-compose.proxmox.yml
 1. Oppdater Hytte (`update-backup-gui` i CT 103 på Toten). På Strömstad installerer du Hytte i en egen CT med installeren.
 2. Gå til **Synk → Ny speiling**. Velg noden der musikken ligger hjemme (Unraid eller Proxmox), og velg musikkmappa.
 3. Slå på **Musikk til Skjold Musikk** og velg «Hvert 15. min». La «Speil slettinger» være av.
-4. Gå til **Innstillinger → Skjold Musikk**. Skriv inn Skjold-adressen på dette stedet (`http://<skjold-ct-ip>:4748`)
-   og klyngenøkkelen, og trykk «Lagre og test».
+4. **Med Skjold Cloud trengs ikke dette steget:** når Skjold Musikk og Skjold Backup er koblet til samme Skjold-konto,
+   finner Backup Musikk selv (naboer i Skjold Cloud) og spør med et tjenestetoken (`GET /api/skjold/klynge` på port 4747,
+   eller kontrollporten 4748). Klyngenøkkelen trengs bare mellom Musikk-stedene. Uten Skjold Cloud: gå til
+   **Innstillinger → Avansert → Skjold Musikk**, skriv inn adressen på dette stedet (`http://<skjold-ct-ip>:4748`) og
+   klyngenøkkelen, og trykk «Lagre og test».
 5. Kopier **Hytte-nøkkelen** derfra. Den skal inn i `KLANG_HYTTE_KEY` på Skjold på samme sted.
 6. Gi Skjold-containeren tilgang til mappa. Kjør dette på Proxmox-verten (bytt ut CT-nummeret):
 

@@ -249,8 +249,8 @@ Workeren ligger i `pult-forsterker` (`skjold/sky/src/index.js`). Forslag:
    `{ sted, epoke, utløper }` hvis ingen annen har en gyldig lease, ellers 409 med den som har den. Hjem fornyer hvert
    30. sekund (ttl 90 s). Hytta kan bare ta over når leasen er utløpt, og vakten i tjenestene sjekker leasen ved
    oppstart. Overtakelse øker epoken, så en gammel leder kan ikke fornye.
-2. **`GET /api/cloud/servers/<id>/naboer?kind=skjold-backup`** (Basic) – de andre serverne av samme type hos eieren, med
-   navn, `urls.remote` og om de er online. Skjold Backup bruker det i nedtrekkslista over backupstedene.
+2. ~~**`GET /api/cloud/servers/<id>/naboer?kind=skjold-backup`**~~ **Laget** (sammen med tjenestetoken): Skjold Backup
+   bruker det i nedtrekkslista over backupstedene og til å finne Skjold-tjenestene. Se [tjenestetoken.md](tjenestetoken.md).
 3. **Antall koblinger i tunnelen** i `GET /api/cloud/servers/<id>` (fra Cloudflare `cfd_tunnel/<id>/connections`), så
    Skjold Backup kan se *hvor* koblingene er, ikke bare at adressen svarer.
 
