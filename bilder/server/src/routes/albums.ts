@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
-import { LIST_COLUMNS, serializeAsset } from '../assets.js';
+import { LIST_COLUMNS, NOT_LIVE_PART, serializeAsset } from '../assets.js';
 import { HttpError, isUuid, needUuid, requireUser, uuidList } from '../http.js';
 import { LOCAL } from './assets.js';
 
@@ -34,7 +34,7 @@ export function albumRoutes(f: FastifyInstance, app: App) {
   const SUMMARY = `al.id, al.owner_id, al.name, al.description, al.created_at, al.updated_at,
     COALESCE(al.cover_asset_id, (SELECT aa.asset_id FROM album_assets aa JOIN assets a ON a.id = aa.asset_id
                                   WHERE aa.album_id = al.id AND NOT a.is_trashed ORDER BY ${LOCAL} DESC LIMIT 1)) AS cover_asset_id,
-    (SELECT count(*)::int FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed) AS asset_count,
+    (SELECT count(*)::int FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed AND ${NOT_LIVE_PART}) AS asset_count,
     (SELECT min(${LOCAL}) FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed) AS start_date,
     (SELECT max(${LOCAL}) FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed) AS end_date,
     EXISTS (SELECT 1 FROM album_members m2 WHERE m2.album_id = al.id) AS shared,
@@ -78,7 +78,7 @@ export function albumRoutes(f: FastifyInstance, app: App) {
     const { role } = await access(userId, id);
     const summary = await one(sql, `SELECT ${SUMMARY} FROM albums al JOIN users u ON u.id = al.owner_id WHERE al.id = $1`, [id]);
     const assets = await sql.query(
-      `SELECT ${LIST_COLUMNS} FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = $1 AND NOT a.is_trashed ORDER BY ${LOCAL} DESC`,
+      `SELECT ${LIST_COLUMNS} FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = $1 AND NOT a.is_trashed AND ${NOT_LIVE_PART} ORDER BY ${LOCAL} DESC`,
       [id],
     );
     const members = await sql.query(

@@ -204,7 +204,7 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
   Filene: `GET /api/shared/:key/assets/:id/thumb|preview|video|original?access=<access>`. Utløpt lenke gir 410.
 - Biblioteker: `POST /api/admin/libraries {path, name?, exclude?, scan_cron?, owner_id?}`; skanning straks ved oppretting.
   `POST /api/admin/libraries/:id/scan?wait=true` venter og gir `{added, updated, offline, duplicates}`.
-- Jobber: typene er `metadata`, `thumbnail`, `video` (bildet), `transcode` (omkoding, side om side med ML-jobbene), `faces`, `objects`, `clip`, `face-cluster`, `library-scan`.
+- Jobber: typene er `metadata`, `thumbnail`, `video` (bildet), `transcode` (omkoding, side om side med ML-jobbene), `live` (levende bilder, se under), `faces`, `objects`, `clip`, `face-cluster`, `library-scan`.
   `GET /api/admin/jobs` → `{queues: {<type>: {pending, running, failed}}, failed: [...], ml: <ML-helse>}`.
 - Immich: `GET /api/admin/immich` (er den satt opp). `POST /api/admin/immich/import` tar i tillegg `path_map`
   (liste `[{from, to}]` eller tekst `"/usr/src/app/upload=/immich"`; standard fra `IMMICH_PATH_MAP`), `copy_missing`
@@ -257,3 +257,25 @@ source, reason, owner_email}], roots, learned_paths, rescan}`. `POST /api/admin/
 gir noe bilde. HDR (HLG/PQ) tonemappes når ffmpeg har zscale. Omkodingen (`transcode`) går side om side med ML-jobbene,
 ikke bakerst i køen, og HDR omkodes alltid til h264 SDR.
 
+**Levende bilder** (Apple Live Photos, Google og Samsung Motion Photos). Vises som *ett* bilde i tidslinjen.
+- Apple: bildet (HEIC/JPEG) og videoen (MOV) er to filer med samme `ContentIdentifier` (`live_photo_cid`). Metadata-jobben
+  kobler dem uansett hvilken som kommer først (opplasting, bibliotek eller Immich).
+- Google (Pixel, også `MVIMG_*.jpg` og `*.MP.jpg`) og Samsung: MP4 inne i JPEG/HEIC. Oppdages i `src/media/motion.ts`:
+  Samsung-markøren `MotionPhoto_Data`; XMP `Camera:MotionPhoto` / `GCamera:MicroVideo` med `GCamera:MicroVideoOffset` eller
+  `Container:Directory` (`Item:Semantic="MotionPhoto"`, `Item:Length`, `Item:Padding`); som reserve letes det bakfra etter
+  `ftyp`-boksen når XMP, markøren eller filnavnet tyder på et levende bilde. MP4-boksene må være hele (`moov` og `mdat`).
+- Videoen skrives ut til `encoded-video/<bruker>/<ab>/<cd>/<bilde-id>-live.mp4` (originalen endres ikke) og blir en
+  video-asset koblet med `live_photo_video_id`. Den går gjennom de vanlige videojobbene (HEVC omkodes til h264), men får
+  ikke ML-jobber. Har bildet en video fra før (Apple, eller Immich sin `livePhotoVideoId` / `encoded-video/…-MP.mp4`),
+  brukes den. En ny Immich-import kobler videodelen til bilder som ble importert uten den.
+- Videodelen telles og vises aldri for seg selv: ikke i tidslinjen, videoer, søk, album, delte lenker, papirkurven eller
+  antall. Den følger bildet i arkivet, papirkurven (også gjenoppretting) og ved sletting for godt.
+- Jobben `live` («Levende bilder», `POST /api/admin/jobs/live {run:'missing'|'all'}`) går gjennom bildene som finnes fra før.
+  `asset_job_status.live_at` (migrering 5).
+- API: hver asset i lister har `live` (true for et bilde med video) og `live_photo_video_id`. `GET /api/assets/:id` har i
+  tillegg `live_video: {id, duration_ms, ready} | null`. Videoen spilles fra `GET /api/assets/<bilde-id>/video` (og
+  `/api/shared/:key/assets/<bilde-id>/video`). Filter: `GET /api/search?live=true` (eller `type=live`) og
+  `GET /api/timeline/bucket(s)?type=live`.
+- Appen: «LIVE»-merke i rutenettet, «LIVE»-knapp øverst til venstre i visningen (på/av, huskes på enheten), kort lydløs
+  avspilling når bildet åpnes hvis det er på, og trykk og hold spiller bevegelsen så lenge man holder. Innstillingen
+  «Spill av levende bilder automatisk» ligger under Innstillinger. Backup fra iPhone laster opp både bildet og videodelen.

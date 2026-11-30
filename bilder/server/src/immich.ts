@@ -758,6 +758,11 @@ export class ImmichImporter {
       this.bump(u, 'existing');
       await this.applyFlags(ours, a, o);
       await this.refreshExisting(ours, a, o, u, us);
+      // Importert før uten videodelen (eller Immich har hentet den ut siden): koble den nå.
+      if (!isLivePart && a.type === 'IMAGE' && a.livePhotoVideoId) {
+        const has = await one<{ v: string | null }>(sql, 'SELECT live_photo_video_id AS v FROM assets WHERE id = $1', [ours]);
+        if (!has?.v) await this.importLivePart(us, a.livePhotoVideoId, ours, a, o, u, personMap);
+      }
       return ours;
     }
 
@@ -849,16 +854,24 @@ export class ImmichImporter {
       }
     }
     const liveId = detail.livePhotoVideoId ?? a.livePhotoVideoId;
-    if (liveId && !isLivePart) {
-      // Videodelen er en bonus: mangler den, beholdes bildet.
-      const v = await us.asset(liveId).catch(() => null);
-      const vid = v ? await this.importAsset(us, v, o, u, personMap, true).catch((e) => (this.note(`Live Photo-video til ${a.originalFileName}: ${msg(e)}`, u), null)) : null;
-      if (vid) await sql.query('UPDATE assets SET live_photo_video_id = $2 WHERE id = $1', [r.id, vid]);
-    }
+    if (liveId && !isLivePart) await this.importLivePart(us, liveId, r.id, a, o, u, personMap);
     this.bump(u, 'imported');
     if (await this.importThumbs(us, a, r.id, owner, type, o)) this.bump(u, 'thumbs');
     await processNew(this.ctx, r.id);
     return r.id;
+  }
+
+  /**
+   * Videodelen av et levende bilde (Apple Live Photo, eller Google/Samsung-videoen Immich har hentet ut som
+   * encoded-video/…-MP.mp4). Den er en bonus: mangler den, beholdes bildet. Videoen følger bildet i arkivet.
+   */
+  private async importLivePart(us: UserSource, liveId: string, imageId: string, a: ImmichAsset, o: ImportOptions, u: UserProgress, personMap: Map<string, string>) {
+    const { sql } = this.ctx;
+    const v = await us.asset(liveId).catch(() => null);
+    const vid = v ? await this.importAsset(us, v, o, u, personMap, true).catch((e) => (this.note(`Levende bilde, videoen til ${a.originalFileName}: ${msg(e)}`, u), null)) : null;
+    if (!vid || vid === imageId) return;
+    await sql.query('UPDATE assets SET live_photo_video_id = $2 WHERE id = $1', [imageId, vid]);
+    await sql.query('UPDATE assets v SET is_archived = i.is_archived FROM assets i WHERE i.id = $1 AND v.id = $2', [imageId, vid]);
   }
 
   /**

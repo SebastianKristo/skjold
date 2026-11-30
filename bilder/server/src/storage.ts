@@ -7,6 +7,7 @@ import { extname, join, relative, resolve, sep, basename } from 'node:path';
  *   <bruker-id>/<år>/<måned>/<filnavn>          opplastinger og kopier fra Immich
  *   thumbs/<bruker-id>/<ab>/<cd>/<id>-thumb.webp miniatyrer, forhåndsvisninger og stillbilder
  *   encoded-video/<bruker-id>/<ab>/<cd>/<id>.mp4 videoer som er gjort om til h264
+ *   encoded-video/<bruker-id>/<ab>/<cd>/<id>-live.mp4 videoen hentet ut av et levende bilde
  *   .tmp/                                      opplastinger som pågår
  */
 export class Storage {
@@ -46,6 +47,10 @@ export class Storage {
   }
   videoPath(ownerId: string, id: string) {
     return this.derived('encoded-video', ownerId, id, `${id}.mp4`);
+  }
+  /** Videoen hentet ut av et levende bilde (Google/Samsung). `id` er bildets ID. Originalen røres ikke. */
+  motionPath(ownerId: string, id: string) {
+    return this.derived('encoded-video', ownerId, id, `${id}-live.mp4`);
   }
 
   /** Er filen vår (under UPLOAD_DIR), så vi kan slette den? Filer i eksterne biblioteker røres aldri. */

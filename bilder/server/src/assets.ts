@@ -57,12 +57,26 @@ export const LIST_COLUMNS = `a.id, a.owner_id, a.type, a.original_name, a.mime_t
   a.local_taken_at, a.timezone, a.lat, a.lon, a.city, a.country, a.is_favorite, a.is_archived, a.is_trashed, a.trashed_at,
   a.live_photo_video_id, a.thumbhash, a.source, a.file_size, a.created_at, a.updated_at`;
 
-/** Felles filter: synlig i tidslinjen (ikke i papirkurven, ikke borte fra disken, ikke videodelen av et Live Photo). */
-export const VISIBLE = `NOT a.is_trashed AND NOT a.is_offline
-  AND NOT EXISTS (SELECT 1 FROM assets lp WHERE lp.live_photo_video_id = a.id)`;
+/** Ikke videodelen av et levende bilde (den vises sammen med bildet, aldri som egen video). */
+export const NOT_LIVE_PART = `NOT EXISTS (SELECT 1 FROM assets lp WHERE lp.live_photo_video_id = a.id)`;
+
+/** Felles filter: synlig i tidslinjen (ikke i papirkurven, ikke borte fra disken, ikke videodelen av et levende bilde). */
+export const VISIBLE = `NOT a.is_trashed AND NOT a.is_offline AND ${NOT_LIVE_PART}`;
+
+/** Bildene og videodelene deres: `ids` pluss videoene som hører til levende bilder blant dem. */
+export async function withLiveParts(sql: Sql, ids: string[]): Promise<string[]> {
+  if (!ids.length) return ids;
+  const rows = await sql.query<{ v: string }>(
+    'SELECT live_photo_video_id AS v FROM assets WHERE id = ANY($1::uuid[]) AND live_photo_video_id IS NOT NULL',
+    [ids],
+  );
+  return [...new Set([...ids, ...rows.map((r) => r.v)])];
+}
 
 export function serializeAsset(r: Record<string, any>) {
   const out: Record<string, any> = { ...r };
+  // Levende bilde: bildet har en kort video (`GET /api/assets/<id>/video`).
+  if ('live_photo_video_id' in r) out.live = r.type === 'image' && Boolean(r.live_photo_video_id);
   if (r.local_taken_at) out.local_taken_at = String(r.local_taken_at).replace(' ', 'T');
   if (typeof r.file_size === 'string') out.file_size = Number(r.file_size);
   delete out.original_path;
