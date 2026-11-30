@@ -19,7 +19,7 @@ import { Activity } from './Activity';
 import { Projects, ProjectView } from './Projects';
 import { Storage } from './Storage';
 import { Details } from './Details';
-import { kanÅpnes, kontorUrl, nyFil, SLAG, useKontor } from '../kontor';
+import { kanÅpnes, kontorUrl, SLAG, useKontor } from '../kontor';
 import { ColorDialog, HelpDialog, LabelsDialog, ProjectForm, ProjectPicker, SearchFilters } from './dialogs';
 
 type Dialog =
@@ -340,7 +340,8 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
       // Skjold Kontor: bare når Kontor er satt opp.
       ...kontor.ny.map((slag) => ({
         label: SLAG[slag].navn, icon: SLAG[slag].ikon,
-        onClick: () => void nyFil(slag, t).then((x) => navigate(kontorUrl(x.id))).catch((err) => fail(err, 'Kunne ikke lage filen')),
+        // Startvinduet: velg en mal (eller tom), så lages filen i mappa du står i.
+        onClick: () => navigate(`/kontor/ny?slag=${slag}&mappe=${encodeURIComponent(t)}`),
       })),
       ...(kontor.ny.length ? ['skille' as const] : []),
       { label: 'Nytt prosjekt', icon: 'project', onClick: () => setDialog({ kind: 'nytt-prosjekt' }) },
