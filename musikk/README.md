@@ -94,7 +94,7 @@ Søk, album, artister, spillelister og favoritter fra **Navidrome**, **Jellyfin*
 Sanger du ikke har, spilles rett fra YouTube Music. Serveren varmer opp de neste sangene i køen, så avspillingen starter med en gang. Velg enkeltsanger eller hele album og hent dem til biblioteket med **Yubal**. Spillelister kan synkes hver natt.
 
 ### 🎙️ Podkaster
-NRK-podkaster, **Podme** (med innlogging) og vanlige RSS-feeder, også videopodkaster.
+NRK-podkaster, **Podme** (med innlogging) og vanlige RSS-feeder, også videopodkaster. **Hopp over reklame**: serveren finner lydbiter som går igjen i flere episoder (innlagt reklame, jingler), og du kan markere resten selv – hele familien får det med seg.
 
 ### 📊 Recap
 Et år med lytting, i samme stil som Spotify Wrapped: minutter per kilde, toppartister og -sanger, årets sang og et delekort. Avspillinger scrobbles også tilbake til Navidrome, Jellyfin og Plex.

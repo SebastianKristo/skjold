@@ -7,6 +7,7 @@ import {
 } from '../../../../src/adminImmich';
 import { choose, prompt } from '../../../../src/components/Dialog';
 import { OfflineBanner, UserProgressList } from '../../../../src/components/ImmichAdmin';
+import { ImportTilBruker } from '../../../../src/components/ImportTilBruker';
 import { UserAvatar } from '../../../../src/components/SkjoldRing';
 import { Icon } from '../../../../src/components/Icon';
 import { Button, Card, Field, Header, Kicker, Page, Progress, T } from '../../../../src/components/ui';
@@ -261,6 +262,17 @@ export default function ImmichImport() {
           brukerne. Miniatyrene fra Immich brukes, så bildene og videoene vises med en gang. Ansikter fra Immich gjenbrukes; mangler noe
           (f.eks. smart søk), lages det etterpå. Du kan importere flere ganger: det som finnes, hoppes over, og nye bilder kommer med.
         </T>
+
+        {table ? (
+          <>
+            <Kicker style={s.kicker}>Til en annen bruker: album eller avlukket mappe</Kicker>
+            <T size={12.5} color={colors.dim} style={{ lineHeight: 18, marginBottom: 10 }}>
+              Hent bildene til én Immich-bruker inn hos en annen bruker, f.eks. Runes bilder i en egen mappe hos deg. Bildene i en
+              avlukket mappe vises bare inne i mappa (Bibliotek → Mapper), ikke i tidslinjen, søk, minner, personer eller kart.
+            </T>
+            <ImportTilBruker table={table} opts={opts} running={running} onStarted={() => void poll()} />
+          </>
+        ) : null}
       </Page>
     </View>
   );

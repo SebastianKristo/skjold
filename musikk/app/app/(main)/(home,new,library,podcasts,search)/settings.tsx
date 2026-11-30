@@ -95,7 +95,45 @@ function AndroidUpdateRow() {
 /** Admin: GitHub-nøkkel (bare lesetilgang til repoet), så serveren kan hente nye Android-bygg til appen. */
 /** Passkeys (bare i nettleseren over https): logg inn med Face ID / Touch ID / passordbehandler i stedet for passord. */
 const PASSKEYS = Platform.OS === 'web' && typeof window !== 'undefined' && 'PublicKeyCredential' in window && (window.location?.protocol === 'https:' || window.location?.hostname === 'localhost');
-function PasskeyCard() {
+/**
+ * Passkeys. Koblet til Skjold Cloud: den universelle Skjold-passkeyen øverst (virker i alle Skjold-tjenestene, lages og
+ * administreres i Skjold Cloud). De lokale passkeyene («Bare for denne serveren») er valgfrie, som reserve.
+ */
+function PasskeysSection() {
+  const info = useQuery(() => (api.serverUrl ? api.skjoldInfo(api.serverUrl) : Promise.resolve(null)), []);
+  const universal = info.data?.passkey ? info.data : null;
+  if (!universal && !PASSKEYS) return null;
+  const manage = () => {
+    const url = universal?.passkeyAccountUrl;
+    if (!url) return;
+    if (Platform.OS === 'web') window.open(url, '_blank', 'noopener');
+    else void Linking.openURL(url);
+  };
+  return (
+    <>
+      <T size={13} weight="semibold" color={colors.textDim} style={{ paddingHorizontal: 20, paddingTop: 22, paddingBottom: 8 }}>PASSKEYS</T>
+      {universal ? (
+        <Card style={{ marginHorizontal: 16, padding: 14, gap: 10, borderWidth: 1, borderColor: 'rgba(217,164,65,0.35)' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Icon name="lock" size={18} color={colors.gold} />
+            <T weight="semibold" style={{ flex: 1 }}>Skjold-passkey (universell)</T>
+          </View>
+          <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>
+            Én passkey for alle Skjold-tjenestene: Musikk, Media, Drive, Bilder og resten. «Logg inn med passkey» bruker den, med ett trykk på Face ID eller Touch ID.
+          </T>
+          {universal.passkeyAccountUrl ? (
+            <View style={{ flexDirection: 'row' }}>
+              <Button title="Administrer i Skjold Cloud" icon="globe" onPress={manage} />
+            </View>
+          ) : null}
+        </Card>
+      ) : null}
+      {PASSKEYS ? <PasskeyCard universal={Boolean(universal)} /> : null}
+    </>
+  );
+}
+
+function PasskeyCard({ universal }: { universal: boolean }) {
   const list = useQuery(() => api.passkeys(), []);
   const [busy, setBusy] = useState(false);
   const add = async () => {
@@ -113,10 +151,17 @@ function PasskeyCard() {
   };
   return (
     <>
-      <T size={13} weight="semibold" color={colors.textDim} style={{ paddingHorizontal: 20, paddingTop: 22, paddingBottom: 8 }}>PASSKEYS</T>
-      <Card style={{ marginHorizontal: 16, padding: 14, gap: 10 }}>
+      <Card style={{ marginHorizontal: 16, marginTop: universal ? 10 : 0, padding: 14, gap: 10 }}>
+        {universal ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <T weight="semibold" style={{ flex: 1 }}>Bare for denne serveren</T>
+            <T size={12} weight="semibold" color={colors.textFaint}>Valgfritt</T>
+          </View>
+        ) : null}
         <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>
-          Logg inn med Face ID, Touch ID eller passordbehandleren din i stedet for passord. Passkeyen lagres på enheten (og i iCloud-nøkkelringen), ikke på serveren.
+          {universal
+            ? 'Lokale passkeys virker bare her. Du trenger dem ikke når du har Skjold-passkeyen.'
+            : 'Logg inn med Face ID, Touch ID eller passordbehandleren din i stedet for passord. Passkeyen lagres på enheten (og i iCloud-nøkkelringen), ikke på serveren.'}
         </T>
         {(list.data?.passkeys ?? []).map((p) => (
           <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -131,7 +176,7 @@ function PasskeyCard() {
           </View>
         ))}
         <View style={{ flexDirection: 'row' }}>
-          <Button title={busy ? 'Venter …' : 'Legg til passkey'} onPress={() => void add()} disabled={busy} />
+          <Button title={busy ? 'Venter …' : universal ? 'Legg til lokal passkey' : 'Legg til passkey'} onPress={() => void add()} disabled={busy} />
         </View>
       </Card>
     </>
@@ -612,7 +657,7 @@ export default function Settings() {
 
   add({ id: 'konto', label: 'Konto', icon: 'person', tint: '#4C7DFF', content: (<>
     <Account />
-    {PASSKEYS ? <PasskeyCard /> : null}
+    <PasskeysSection />
   </>) });
   add({ id: 'server', label: 'Server', icon: 'server', tint: '#5A5A66', content: (<>
     <ServerCard admin={admin} version={settings.data?.version} />

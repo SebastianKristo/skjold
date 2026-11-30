@@ -20,7 +20,7 @@ export interface SystemInfo {
   /** Request reached the server via Cloudflare / the internet. */
   isRemote?: boolean;
   /** Passwordless sign-in options (API v2). */
-  auth?: { passkeys: boolean; deviceLogin: boolean; skjoldId: { enabled: boolean; label: string; appClientId?: string }; cloud?: { paired: boolean } };
+  auth?: { passkeys: boolean; deviceLogin: boolean; skjoldId: { enabled: boolean; label: string; appClientId?: string; passkey?: boolean; passkeyAccountUrl?: string | null }; cloud?: { paired: boolean } };
   /** Media engine: 'builtin' or 'jellyfin' (Jellyfin fetches metadata itself). */
   engine?: { mode: string; version: string | null };
   /** Sonarr/Radarr set up (docs/ARR.md) – «Søk og last ned», calendar releases and the server queue */

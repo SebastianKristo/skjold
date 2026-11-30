@@ -32,6 +32,10 @@ data class AuthMethods(
 data class SkjoldIdInfo(
     val enabled: Boolean = false,
     val label: String = "",
+    /** Koblet til Skjold Cloud: «Logg inn med passkey» bruker den universelle Skjold-passkeyen (login_hint=passkey). */
+    val passkey: Boolean = false,
+    /** `<cloud>/konto/?side=sikkerhet` – der den universelle passkeyen administreres. */
+    val passkeyAccountUrl: String? = null,
 )
 
 // ---- «Logg inn med kode» / «Koble til en enhet» / browser exchange (docs/API.md «Innlogging uten passord»)

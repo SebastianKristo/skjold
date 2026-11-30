@@ -314,7 +314,7 @@ describe('Logg inn med Skjold', () => {
     cloud.members = [{ sub: 'eier-1', email: 'eier@eksempel.no', name: 'Eier' }, { sub: 'medlem-1', email: 'mona@eksempel.no', name: 'Mona Medlem' }];
     const s = await server();
     await s.cloud.start();
-    expect((await s.app.inject({ url: '/api/auth/public/skjold' })).json()).toEqual({ enabled: true });
+    expect((await s.app.inject({ url: '/api/auth/public/skjold' })).json()).toEqual({ enabled: true, passkey: true, passkeyAccountUrl: `${cloud.url}/konto/?side=sikkerhet` });
 
     const owner = await loginWith(s, 'kode-eier');
     expect(owner.pathname).toBe('/login');
@@ -337,6 +337,21 @@ describe('Logg inn med Skjold', () => {
     const stranger = await loginWith(s, 'kode-fremmed');
     expect(stranger.searchParams.get('skjold')).toBeNull();
     expect(stranger.searchParams.get('skjold_error')).toMatch(/ikke tilgang/);
+    await s.close();
+  });
+
+  it('universell passkey: login_hint=passkey bare med passkey=1', async () => {
+    const s = await server();
+    await s.cloud.start();
+    const start = async (q: string) => new URL((await s.app.inject({ url: `/api/auth/skjold/start?${q}` })).headers.location as string);
+    const med = await start('return=/login&passkey=1');
+    expect(med.origin + med.pathname).toBe(`${cloud.url}/oidc/authorize`);
+    expect(med.searchParams.get('login_hint')).toBe('passkey');
+    expect(med.searchParams.get('code_challenge_method')).toBe('S256');
+    expect((await start('return=/login')).searchParams.has('login_hint')).toBe(false);
+    // Appen: samme hint, med app_challenge og den dype lenken.
+    const app = await start(`app=${encodeURIComponent('skjoldklang://skjold-login')}&app_challenge=${'a'.repeat(43)}&passkey=1`);
+    expect(app.searchParams.get('login_hint')).toBe('passkey');
     await s.close();
   });
 

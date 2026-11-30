@@ -86,7 +86,7 @@ const KIND_ICON: Record<Kind, string> = {
 };
 export const kindIcon = (k: Kind) => KIND_ICON[k];
 
-/** Merket: flisen med Skjold-gradienten og arkene (samme som drive/merke/skjold-drive-ikon.svg). */
+/** Merket: tre mapper i vifte på en mørk flis (samme som drive/merke/skjold-drive-ikon.svg). */
 export function Mark({ size = 28 }: { size?: number }) {
   return <img src="/favicon.svg" width={size} height={size} alt="" style={{ borderRadius: size * 0.22 }} />;
 }

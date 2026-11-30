@@ -36,8 +36,49 @@ export function skjoldIdEnabled() {
   return !!(issuerSetting() && s.skjoldIdClientId?.trim() && s.skjoldIdClientSecret?.trim());
 }
 
+export const GODKJENN_SCOPE = 'skjold.godkjenn';
+
+/** «Logg inn med Skjold» uses the OIDC client that pairing with Skjold Cloud filled in (not one typed in by the admin). */
+export function skjoldIdFromCloud() {
+  const s = getSettings();
+  return skjoldIdEnabled() && !!s.cloudOidcClientId && s.skjoldIdClientId?.trim() === s.cloudOidcClientId;
+}
+
+/**
+ * Universal Skjold passkey (docs/UNIVERSELL_PASSKEY.md): Skjold Cloud starts Face ID / Touch ID right away when the
+ * authorize URL carries login_hint=passkey. Only for Skjold Cloud (client from pairing, or an issuer that offers
+ * skjold.godkjenn) – other OIDC issuers would read the hint as a user name.
+ */
+export const kanPasskey = (fromCloud: boolean, meta: { scopes_supported?: string[] } | null | undefined) =>
+  Boolean(fromCloud || meta?.scopes_supported?.includes(GODKJENN_SCOPE));
+
+/** Metadata from the last discovery, if it still belongs to the current settings (no network call). */
+function cachedMetadata() {
+  const s = getSettings();
+  const key = [issuerSetting(), s.skjoldIdClientId?.trim(), s.skjoldIdClientSecret?.trim()].join('\n');
+  return cached && cached.key === key ? cached.config.serverMetadata() : null;
+}
+
+/** «Logg inn med passkey» uses the universal Skjold passkey on this server. */
+export function universalPasskey() {
+  return skjoldIdEnabled() && kanPasskey(skjoldIdFromCloud(), cachedMetadata());
+}
+
+/** Where the user manages the universal passkey (Skjold Cloud → Konto → Sikkerhet). */
+export const passkeyAccountUrl = () => {
+  const cloud = skjoldIdFromCloud() ? getSettings().cloudUrl?.trim() : '';
+  return `${(cloud || issuerSetting()).replace(/\/+$/, '')}/konto/?side=sikkerhet`;
+};
+
 export function skjoldIdFlags() {
-  return { enabled: skjoldIdEnabled(), label: getSettings().skjoldIdLabel?.trim() || 'Logg inn med Skjold' };
+  const passkey = universalPasskey();
+  return {
+    enabled: skjoldIdEnabled(),
+    label: getSettings().skjoldIdLabel?.trim() || 'Logg inn med Skjold',
+    // «Logg inn med passkey» = OIDC with login_hint=passkey (GET /api/auth/skjold/start?passkey=1)
+    passkey,
+    passkeyAccountUrl: passkey ? passkeyAccountUrl() : null,
+  };
 }
 
 export const callbackUrl = (req: FastifyRequest) => `${publicBase(req)}${CALLBACK_PATH}`;
@@ -150,7 +191,7 @@ function allowedOrigins(req: FastifyRequest) {
 }
 
 /** Build the authorize URL; stores state/nonce/PKCE verifier server-side. */
-export async function startSkjoldId(req: FastifyRequest, opts: { redirect?: unknown; linkUserId?: string | null }) {
+export async function startSkjoldId(req: FastifyRequest, opts: { redirect?: unknown; linkUserId?: string | null; passkey?: boolean }) {
   const fallback = opts.linkUserId ? '/settings?tab=account' : '/';
   const target = opts.redirect === undefined || opts.redirect === '' ? fallback : validateRedirect(opts.redirect, allowedOrigins(req));
   if (!target) throw new HttpError(400, 'Ugyldig redirect – bare skjold:// og samme opprinnelse er tillatt');
@@ -179,6 +220,7 @@ export async function startSkjoldId(req: FastifyRequest, opts: { redirect?: unkn
       nonce,
       code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
       code_challenge_method: 'S256',
+      ...(opts.passkey && kanPasskey(skjoldIdFromCloud(), config.serverMetadata()) ? { login_hint: 'passkey' } : {}),
     })
     .toString();
 }

@@ -334,4 +334,42 @@ ALTER TABLE albums ADD COLUMN person_id uuid REFERENCES people(id) ON DELETE CAS
 CREATE UNIQUE INDEX albums_person_idx ON albums (person_id) WHERE person_id IS NOT NULL;
 `,
   },
+  {
+    // Avlukkede mapper: bilder som hører til brukeren, men som bare vises inne i mappa (ikke i tidslinjen, søk, minner,
+    // personer, kart eller delte album). `assets.folder_id` er NULL for alt i det vanlige biblioteket. Personer som lages
+    // av ansikter i en mappe, hører til mappa (`people.folder_id`), så de ikke blandes med de vanlige personene.
+    // `left_folder_at`: når brukeren selv flyttet bildet ut av en mappe (en ny import flytter det da ikke tilbake).
+    // `immich_imports`: «Importer fra en Immich-bruker til et album eller en mappe hos en annen bruker», så importen kan
+    // kjøres igjen til samme sted.
+    version: 8,
+    sql: `
+CREATE TABLE folders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  require_unlock boolean NOT NULL DEFAULT false,
+  pin_hash text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX folders_owner_idx ON folders (owner_id);
+ALTER TABLE assets ADD COLUMN folder_id uuid REFERENCES folders(id) ON DELETE SET NULL;
+ALTER TABLE assets ADD COLUMN left_folder_at timestamptz;
+CREATE INDEX assets_folder_idx ON assets (folder_id) WHERE folder_id IS NOT NULL;
+ALTER TABLE people ADD COLUMN folder_id uuid REFERENCES folders(id) ON DELETE CASCADE;
+CREATE INDEX people_folder_idx ON people (folder_id) WHERE folder_id IS NOT NULL;
+CREATE TABLE immich_imports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  immich_id text NOT NULL,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('library', 'album', 'folder')),
+  album_id uuid REFERENCES albums(id) ON DELETE SET NULL,
+  folder_id uuid REFERENCES folders(id) ON DELETE SET NULL,
+  on_duplicate text NOT NULL DEFAULT 'skip' CHECK (on_duplicate IN ('move', 'skip')),
+  options jsonb NOT NULL DEFAULT '{}',
+  last_run_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+`,
+  },
 ];

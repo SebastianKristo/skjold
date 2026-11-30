@@ -22,7 +22,8 @@ import { go } from '../src/nav';
 import { artistPath } from '../src/podcast';
 import { usePodcastVideo } from '../src/video/usePodcastVideo';
 import { openAddToPlaylist } from '../src/addToPlaylist';
-import { player, usePlayer } from '../src/player';
+import { player, usePlayer, usePlayerValue } from '../src/player';
+import { adLabel, cancelMark, mark, notAd, setAuto, skip, undoSkip, useAdSkip } from '../src/adskip';
 import { Glass, GlassGroup } from '../src/components/Glass';
 import { Icon, type IconName } from '../src/components/Icon';
 import { OutputBanner, OutputButton } from '../src/components/Outputs';
@@ -258,6 +259,7 @@ function PlayerBody() {
 
               <Scrubber />
 
+              <AdSkipBar />
               <Controls />
 
               {/* Bunnlinje (Spotify): kilde og kvalitet, del, kø */}
@@ -339,7 +341,7 @@ function WidePlayer() {
   const related = useQuery(() => api.mix(t), [t.id], tab === 'relatert' && !t.podcast);
   const cover = t.coverId ? api.coverUrl(t.coverId, 600) : undefined;
   // Plass i høyden: vinduet minus topplinja (web), spillelinja (84) og tittel/artist under omslaget (~110).
-  const room = height - (web ? 64 : 0) - 84 - 20 - 110;
+  const room = height - (web ? 64 : 0) - 84 - 20 - 110 - (t?.podcast ? 56 : 0);
   const coverSize = Math.max(Math.min((width - 560) * 0.8, room, 640), 200);
   const tabs = [
     { id: 'neste' as const, label: 'Neste' },
@@ -384,6 +386,7 @@ function WidePlayer() {
             <Pressable onPress={() => { const p = artistPath(t); if (p) { router.back(); go(p); } }} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.podcast ? 'podkasten' : 'artisten'}`}>
               <T size={17} color="rgba(255,255,255,0.7)" numberOfLines={1}>{t.podcast ? t.artist : [t.artist, t.album].filter(Boolean).join(' · ')}</T>
             </Pressable>
+            {t.podcast ? <View style={{ alignItems: 'flex-start', marginTop: 8 }}><AdSkipBar /></View> : null}
           </View>
         </View>
 
@@ -430,6 +433,70 @@ function WidePlayer() {
 }
 
 /** Spill, forrige/neste, tilfeldig og gjenta (podkaster: 15 s tilbake og 30 s frem). */
+/**
+ * Podkaster: «Hopp over reklame» når en kjent reklamebit spilles, «Angre» etter et hopp, og markering av
+ * reklame (første trykk = start, andre = slutt). «Auto» hopper over uten å spørre.
+ */
+function AdSkipBar() {
+  const t = usePlayerValue((x) => x.queue[x.index]);
+  const ad = useAdSkip();
+  const [, tick] = useState(0);
+  const recent = ad.lastSkip && Date.now() - ad.lastSkip.at < 6000 ? ad.lastSkip : null;
+  useEffect(() => {
+    if (!recent) return;
+    const id = setTimeout(() => tick((n) => n + 1), 6000 - (Date.now() - recent.at));
+    return () => clearTimeout(id);
+  }, [recent]);
+  if (!t?.podcast) return null;
+  const searching = ad.status === 'i kø' || ad.status === 'analyserer';
+  return (
+    <View style={s.adRow}>
+      {ad.active ? (
+        <>
+          <Pressable onPress={() => { tap(); skip(); }} style={({ pressed }) => [s.adSkip, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel={`Hopp over ${adLabel(ad.active.kind)}`}>
+            <T size={14} weight="bold" color="#0E0B14">Hopp over {adLabel(ad.active.kind)}</T>
+            <Icon name="next" size={16} color="#0E0B14" />
+          </Pressable>
+          <Pressable onPress={() => void notAd(ad.active!)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Dette er ikke reklame">
+            <T size={13} color="rgba(255,255,255,0.6)">Ikke {adLabel(ad.active.kind)}?</T>
+          </Pressable>
+        </>
+      ) : recent ? (
+        <>
+          <T size={13} color="rgba(255,255,255,0.75)">Hoppet over {adLabel(recent.seg.kind)}</T>
+          <Pressable onPress={() => { tap(); undoSkip(); }} style={s.adChip} accessibilityRole="button" accessibilityLabel="Angre">
+            <T size={13} weight="bold">Angre</T>
+          </Pressable>
+          <Pressable onPress={() => void notAd(recent.seg)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Dette var ikke reklame">
+            <T size={13} color="rgba(255,255,255,0.6)">Ikke {adLabel(recent.seg.kind)}?</T>
+          </Pressable>
+        </>
+      ) : ad.markStart != null ? (
+        <>
+          <Pressable onPress={() => { tap(); void mark(); }} style={[s.adChip, { borderColor: colors.accent }]} accessibilityRole="button" accessibilityLabel="Reklamen slutter her">
+            <View style={[s.adDot, { backgroundColor: colors.accent }]} />
+            <T size={13} weight="bold">Reklamen slutter her</T>
+          </Pressable>
+          <Pressable onPress={cancelMark} hitSlop={8} accessibilityRole="button" accessibilityLabel="Avbryt markering">
+            <T size={13} color="rgba(255,255,255,0.6)">Avbryt</T>
+          </Pressable>
+        </>
+      ) : (
+        <>
+          <Pressable onPress={() => { tap(); void mark(); }} style={s.adChip} accessibilityRole="button" accessibilityLabel="Merk reklame: trykk når reklamen starter">
+            <Icon name="flag" size={14} />
+            <T size={13} weight="semibold">Merk reklame</T>
+          </Pressable>
+          <Pressable onPress={() => void setAuto(!ad.auto)} style={[s.adChip, ad.auto && { backgroundColor: 'rgba(255,255,255,0.16)' }]} accessibilityRole="switch" accessibilityState={{ checked: ad.auto }} accessibilityLabel="Hopp over reklame automatisk">
+            <T size={13} weight="semibold" color={ad.auto ? colors.accent : undefined}>Auto-hopp {ad.auto ? 'på' : 'av'}</T>
+          </Pressable>
+          {searching ? <T size={12} color="rgba(255,255,255,0.45)">Leter etter reklame …</T> : ad.segments.length ? <T size={12} color="rgba(255,255,255,0.45)">{ad.segments.length} {ad.segments.length === 1 ? 'bit' : 'biter'} å hoppe over</T> : null}
+        </>
+      )}
+    </View>
+  );
+}
+
 function Controls() {
   const st = usePlayer();
   const t = st.queue[st.index];
@@ -515,7 +582,8 @@ function CinemaPlayer() {
             <RoundButton icon="chevronDown" label="Lukk" onPress={close} />
           </View>
           <Scrubber />
-          <Controls />
+          <AdSkipBar />
+              <Controls />
         </Animated.View>
       )}
       <MenuHost />
@@ -590,7 +658,8 @@ function PadPlayer() {
             </Pressable>
           </View>
           <Scrubber />
-          <Controls />
+          <AdSkipBar />
+              <Controls />
           <View style={s.padVolume}>
             <Icon name="mute" size={16} color="rgba(255,255,255,0.55)" />
             <PadVolume local={!st.output} volume={st.volume} />
@@ -861,6 +930,10 @@ const s = StyleSheet.create({
   wSave: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: colors.text },
   skipNum: { position: 'absolute', alignSelf: 'center', top: 20 },
   root: { flex: 1, backgroundColor: colors.bg, overflow: 'hidden' },
+  adRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 10, minHeight: 38, marginVertical: 6 },
+  adSkip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.accent, paddingHorizontal: 16, height: 36, borderRadius: 18 },
+  adChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 32, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
+  adDot: { width: 8, height: 8, borderRadius: 4 },
   wSheet: { marginTop: 64, marginRight: 8, borderTopLeftRadius: 12, borderTopRightRadius: 12 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cover: { shadowColor: '#000', shadowOpacity: 0.55, shadowRadius: 34, shadowOffset: { width: 0, height: 20 } },

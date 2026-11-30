@@ -5,6 +5,7 @@ import { colors } from '../theme';
 
 const STROKE: Record<string, string> = {
   home: 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z',
+  flag: 'M5 21V4M5 4h12l-2.5 4 2.5 4H5',
   // «Hvilken sang er dette?» (lydbølger)
   waves: 'M2 10v4M6 6v12M10 3v18M14 8v8M18 5v14M22 10v4',
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z',

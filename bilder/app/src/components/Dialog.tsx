@@ -10,7 +10,7 @@ import { Button, T } from './ui';
 type Choice = { value: string; label: string; icon?: IconName; subtitle?: string };
 type Req =
   | { kind: 'confirm'; title: string; text?: string; ok: string; cancel?: string; danger?: boolean; resolve: (v: boolean) => void }
-  | { kind: 'prompt'; title: string; text?: string; ok: string; placeholder?: string; initial?: string; resolve: (v: string | null) => void }
+  | { kind: 'prompt'; title: string; text?: string; ok: string; placeholder?: string; initial?: string; secure?: boolean; numeric?: boolean; resolve: (v: string | null) => void }
   | { kind: 'choose'; title: string; text?: string; choices: Choice[]; resolve: (v: string | null) => void };
 
 let current: Req | null = null;
@@ -21,8 +21,9 @@ export function confirm(title: string, text?: string, opts: { ok?: string; cance
   return new Promise((resolve) => set({ kind: 'confirm', title, text, ok: opts.ok ?? 'OK', cancel: opts.cancel, danger: opts.danger, resolve }));
 }
 
-export function prompt(title: string, opts: { text?: string; ok?: string; placeholder?: string; initial?: string } = {}): Promise<string | null> {
-  return new Promise((resolve) => set({ kind: 'prompt', title, text: opts.text, ok: opts.ok ?? 'Lagre', placeholder: opts.placeholder, initial: opts.initial, resolve }));
+/** `secure`: skjult tekst (passord, PIN). `numeric`: talltastatur. */
+export function prompt(title: string, opts: { text?: string; ok?: string; placeholder?: string; initial?: string; secure?: boolean; numeric?: boolean } = {}): Promise<string | null> {
+  return new Promise((resolve) => set({ kind: 'prompt', title, text: opts.text, ok: opts.ok ?? 'Lagre', placeholder: opts.placeholder, initial: opts.initial, secure: opts.secure, numeric: opts.numeric, resolve }));
 }
 
 export function choose(title: string, choices: Choice[], text?: string): Promise<string | null> {
@@ -54,6 +55,10 @@ export function DialogHost() {
               placeholder={req.placeholder}
               placeholderTextColor={colors.faint}
               keyboardAppearance="dark"
+              secureTextEntry={req.secure}
+              keyboardType={req.numeric ? 'number-pad' : 'default'}
+              autoCapitalize={req.secure ? 'none' : undefined}
+              autoCorrect={req.secure ? false : undefined}
               onSubmitEditing={() => value.trim() && close(value.trim())}
               style={st.input}
               accessibilityLabel={req.title}

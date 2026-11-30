@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -239,6 +240,42 @@ fun SettingsScreen(navigator: Navigator) {
                     ActionRow(stringResource(R.string.devices)) { showDevices = true }
                     Divider()
                     ActionRow(stringResource(R.string.log_out), destructive = true) { confirmLogout = true }
+                }
+
+                // ---- passkeys: koblet til Skjold Cloud → den universelle Skjold-passkeyen øverst, de lokale er valgfrie
+                val skjoldId = info?.auth?.skjoldId
+                if (skjoldId != null && skjoldId.enabled && skjoldId.passkey) {
+                    Group(stringResource(R.string.settings_passkeys)) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Key, null, tint = Skj.colors.accent)
+                                Spacer(Modifier.width(10.dp))
+                                Text(stringResource(R.string.universal_passkey_title), style = MaterialTheme.typography.bodyLarge, color = Skj.colors.label)
+                            }
+                            Spacer(Modifier.size(4.dp))
+                            Text(stringResource(R.string.universal_passkey_text), style = MaterialTheme.typography.bodySmall, color = Skj.colors.secondaryLabel)
+                        }
+                        skjoldId.passkeyAccountUrl?.let { url ->
+                            Divider()
+                            ActionRow(stringResource(R.string.manage_in_skjold_cloud)) {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            }
+                        }
+                        if (info?.auth?.passkeys == true) {
+                            Divider()
+                            ValueRow(stringResource(R.string.local_passkeys), stringResource(R.string.optional)) {
+                                session.serverUrl?.let { base ->
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${base.trimEnd('/')}/settings/innlogging"))) }
+                                }
+                            }
+                        }
+                        Text(
+                            stringResource(R.string.local_passkeys_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Skj.colors.secondaryLabel,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
                 }
 
                 // ---- server

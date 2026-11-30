@@ -10,7 +10,14 @@ import { rememberSession } from './sessions';
 
 // Låseskjermen, Dynamic Island og Kontrollsenter: forrige/neste sang (iOS skjuler knappene uten disse),
 // og du kan dra i tidslinja.
-const LOCK_OPTS = { showNextTrack: true, showPreviousTrack: true, showSeekForward: false, showSeekBackward: false };
+/**
+ * Knappene på låseskjermen, i Kontrollsenter og på klokka: forrige/neste for musikk, og for podkaster
+ * 15 s tilbake og 30 s frem (samme som i spilleren). iOS viser bare én av delene, så neste/forrige slås av for podkaster.
+ */
+const lockOpts = (t?: Track) =>
+  t?.podcast
+    ? { showNextTrack: false, showPreviousTrack: false, showSeekForward: true, showSeekBackward: true, seekForwardIntervalSeconds: 30, seekBackwardIntervalSeconds: 15 }
+    : { showNextTrack: true, showPreviousTrack: true, showSeekForward: false, showSeekBackward: false };
 // Én avspillingskø for hele appen, bygget på expo-audio sin AudioPlaylist.
 // Den gir bakgrunnsavspilling, låseskjerm, Android-mediekontroller og neste/forrige der.
 
@@ -131,7 +138,7 @@ class Player {
       const pl = await this.ensure();
       more.forEach((x) => pl.add(this.source(x)));
       this.set({ queue: [...this.state.queue, ...more] });
-      try { pl.setActiveForLockScreen(true, this.metadata(t), LOCK_OPTS); } catch { /* låseskjermen: neste-knappen blir aktiv */ }
+      try { pl.setActiveForLockScreen(true, this.metadata(t), lockOpts(t)); } catch { /* låseskjermen: neste-knappen blir aktiv */ }
     }).catch(() => { this.autoplayFor = null; });
   }
 
@@ -216,7 +223,7 @@ class Player {
     if (!t || !this.playlist) return;
     try {
       // Ny sang: sett hele låseskjerm-oppsettet på nytt, så forrige/neste blir aktive (avhenger av køen).
-      try { this.playlist.setActiveForLockScreen(true, this.metadata(t), LOCK_OPTS); } catch { this.playlist.updateLockScreenMetadata(this.metadata(t)); }
+      try { this.playlist.setActiveForLockScreen(true, this.metadata(t), lockOpts(t)); } catch { this.playlist.updateLockScreenMetadata(this.metadata(t)); }
     } catch {
       // ikke støttet på denne plattformen
     }
@@ -325,7 +332,7 @@ class Player {
     this.warmAhead(index + 1);
     pl.play();
     try {
-      pl.setActiveForLockScreen(true, this.metadata(queue[index]), LOCK_OPTS);
+      pl.setActiveForLockScreen(true, this.metadata(queue[index]), lockOpts(queue[index]));
     } catch {
       // web/eldre plattform
     }
@@ -391,7 +398,7 @@ class Player {
     const t = this.current;
     if (!this.playlist || !t) return;
     try {
-      this.playlist.setActiveForLockScreen(true, this.metadata(t), LOCK_OPTS);
+      this.playlist.setActiveForLockScreen(true, this.metadata(t), lockOpts(t));
     } catch {
       // eldre plattform
     }

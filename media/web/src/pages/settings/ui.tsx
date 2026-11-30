@@ -236,6 +236,15 @@ export function Button({
 }
 
 export function ButtonLink({ to, variant, size, icon, children }: { to: string; variant?: ButtonVariant; size?: 'sm'; icon?: AIconName; children: ReactNode }) {
+  // Adresser utenfor appen (f.eks. Skjold Cloud) åpnes i en ny fane.
+  if (/^https?:\/\//i.test(to)) {
+    return (
+      <a href={to} target="_blank" rel="noreferrer" className={btnClass(variant, size)}>
+        {icon && <AIcon name={icon} size={size === 'sm' ? 14 : 15} />}
+        {children}
+      </a>
+    );
+  }
   return (
     <Link to={to} className={btnClass(variant, size)}>
       {icon && <AIcon name={icon} size={size === 'sm' ? 14 : 15} />}

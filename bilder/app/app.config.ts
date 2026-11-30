@@ -75,6 +75,8 @@ const config: ExpoConfig = {
     'expo-web-browser',
     'expo-sharing',
     'expo-background-task',
+    // «Krev Face ID/PIN for å åpne» på avlukkede mapper.
+    ['expo-local-authentication', { faceIDPermission: 'Skjold Bilder bruker Face ID for å åpne låste mapper.' }],
     [
       'expo-media-library',
       { photosPermission: PHOTOS, savePhotosPermission: PHOTOS_ADD, isAccessMediaLocationEnabled: true, granularPermissions: ['photo', 'video'] },

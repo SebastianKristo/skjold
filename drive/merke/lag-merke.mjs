@@ -1,63 +1,45 @@
-// Skjold Drive-merket: en mørk, avrundet flis med et skjold der toppen er en mappefane – skjoldet er mappen.
-// Samme familie som Skjold Skriv og Skjold Notat (mørk flis, farge i hjørnet, lyse linjer, én aksentfarge).
-// Aksenten er korall (#e0705a) fra Skjold-ringen.
-//   node drive/merke/lag-merke.mjs        (bruker sharp fra drive/server/node_modules til PNG-ene)
-import { createRequire } from 'node:module';
+// Skjold Drive-merket: tre mapper stablet i vifte, fra rust bak til korall foran, på en mørk flis.
+// Tegningen ligger i docs/produkter/logo/logoer.mjs (felles for Drive, Kontor, Skriv og Notat).
+//   node drive/merke/lag-merke.mjs        (trenger Playwright med Chromium, lokalt eller globalt)
+// Lager merket her, web-ikonene (drive/web/public), app-ikonene (drive/app/assets) og Unraid-ikonet.
+// Programikonene til skrivebordet lages etterpå av drive/desktop/scripts/ikoner.sh fra skjold-drive-1024.png.
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ikon, flat, ordmerke, splash, tegner } from '../../docs/produkter/logo/logoer.mjs';
 
 const D = dirname(fileURLToPath(import.meta.url));
-const AKSENT = '#e0705a', LYS = '#f2f2ee';
-
-// Motivet er tegnet i et 200-rutenett og skaleres til 1024.
-const SKJOLD = 'M52 58 a8 8 0 0 1 8 -8 h26 a8 8 0 0 1 6.4 3.2 l6 8 h41.6 a8 8 0 0 1 8 8 v34 c0 26 -20 42 -48 52 c-28 -10 -48 -26 -48 -52 z';
-const motiv = (strek, linjer, fyll = strek, fyllOp = 0.06) =>
-  `<path d="${SKJOLD}" fill="${fyll}" fill-opacity="${fyllOp}" stroke="${strek}" stroke-opacity=".92" stroke-width="5" stroke-linejoin="round"/>` +
-  `<path d="M76 92 h48 M76 110 h34" stroke="${linjer}" stroke-width="7" stroke-linecap="round"/>`;
-
-const flis = (rx = 230) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${AKSENT}" stop-opacity=".38"/><stop offset=".55" stop-color="#18181a"/><stop offset="1" stop-color="#0b0b0c"/></linearGradient></defs>
-<rect width="1024" height="1024" rx="${rx}" fill="#0b0b0c"/>
-<rect width="1024" height="1024" rx="${rx}" fill="url(#g)"/>
-${rx ? `<rect x="5" y="5" width="1014" height="1014" rx="${rx - 5}" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="10"/>` : ''}
-<g transform="scale(5.12)">${motiv(LYS, AKSENT)}</g>
-</svg>`;
-
-/** Flat utgave: bare motivet i én farge på gjennomsiktig bakgrunn (menylinje, systemstatusfelt, maler). */
-const flat = (farge = LYS) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 40 120 120" width="120" height="120">
-${motiv(farge, farge, farge, 0.12)}</svg>`;
-
-const ordmerke = (lys) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 120" width="560" height="120">
-<svg x="8" y="12" width="96" height="96" viewBox="0 0 1024 1024">${flis().replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>
-<text x="124" y="62" font-family="'IBM Plex Mono', ui-monospace, monospace" font-weight="600" font-size="20" letter-spacing="7" fill="${lys ? '#5a5a56' : '#8b8b86'}">SKJOLD</text>
-<text x="122" y="100" font-family="Sora, Helvetica, Arial, sans-serif" font-weight="800" font-size="40" letter-spacing="-1" fill="${lys ? '#0b0b0c' : '#f2f2ee'}">Drive</text></svg>`;
+const R = join(D, '..', '..');
+const N = 'drive';
 
 const filer = {
-  'skjold-drive-ikon.svg': flis(),
-  'skjold-drive-ikon-flat.svg': flat(),
-  'skjold-drive-ikon-flat-mork.svg': flat('#0b0b0c'),
-  'skjold-drive-ordmerke-mork-bakgrunn.svg': ordmerke(false),
-  'skjold-drive-ordmerke-lys-bakgrunn.svg': ordmerke(true),
+  'skjold-drive-ikon.svg': ikon(N, { str: 1024 }),
+  'skjold-drive-ikon-flat.svg': flat(N, '#f2f2ee', 120),
+  'skjold-drive-ikon-flat-mork.svg': flat(N, '#0b0b0c', 120),
+  'skjold-drive-ordmerke-mork-bakgrunn.svg': ordmerke(N, false),
+  'skjold-drive-ordmerke-lys-bakgrunn.svg': ordmerke(N, true),
 };
-for (const [n, s] of Object.entries(filer)) writeFileSync(join(D, n), s);
-console.log(Object.keys(filer).join('\n'));
+for (const [n, s] of Object.entries(filer)) writeFileSync(join(D, n), s + '\n');
+// Web: favicon (også merket i appen) og «Legg til på Hjem-skjerm»
+writeFileSync(join(R, 'drive/web/public/favicon.svg'), ikon(N) + '\n');
+console.log(Object.keys(filer).join('\n') + '\ndrive/web/public/favicon.svg');
 
-// PNG med sharp (fra drive/server). Mangler den, lages bare SVG-ene.
-let sharp;
-try {
-  sharp = createRequire(join(D, '..', 'server', 'package.json'))('sharp');
-} catch {
-  console.log('Fant ikke sharp (kjør npm ci i drive/server). Lager bare SVG.');
-}
-if (sharp) {
-  for (const size of [96, 128, 512, 1024]) {
-    const f = `skjold-drive-${size}.png`;
-    await sharp(Buffer.from(flis()), { density: 300 }).resize(size, size).png().toFile(join(D, f));
-    console.log(f);
-  }
-  // Unraid-ikonet og app-ikoner uten runde hjørner (iOS og Android legger på sine egne).
-  await sharp(Buffer.from(flis()), { density: 300 }).resize(512, 512).png().toFile(join(D, '..', '..', 'install', 'unraid', 'skjold-drive.png'));
-  await sharp(Buffer.from(flis(0)), { density: 300 }).resize(1024, 1024).png().toFile(join(D, 'skjold-drive-app-ikon.png'));
-  console.log('install/unraid/skjold-drive.png\nskjold-drive-app-ikon.png');
-}
+const t = await tegner();
+const png = async (svg, str, fil, o) => { await t.png(svg, str, join(R, fil), o); console.log(fil); };
+for (const s of [96, 128, 512, 1024]) await png(ikon(N), s, `drive/merke/skjold-drive-${s}.png`);
+// Uten runde hjørner (iOS og Android legger på sine egne)
+await png(ikon(N, { rund: false }), 1024, 'drive/merke/skjold-drive-app-ikon.png');
+await png(ikon(N, { rund: false }), 180, 'drive/web/public/apple-touch-icon.png');
+await png(ikon(N), 512, 'install/unraid/skjold-drive.png');
+// Appen (Expo): app-ikon, adaptivt Android-ikon (forgrunn og bakgrunn), splash, favicon og merket i appen.
+// Forgrunnen er 108 dp; flisen svarer til de midterste 72 dp, så motivet holder seg i den trygge sonen (66 dp).
+await png(ikon(N, { rund: false }), 1024, 'drive/app/assets/icon.png', { fyll: '#0e0b0a' });
+await png(ikon(N, { bakgrunn: false, skala: 72 / 108 }), 1024, 'drive/app/assets/adaptive-icon.png');
+await png(ikon(N, { motiv: false, rund: false }), 1024, 'drive/app/assets/adaptive-bakgrunn.png');
+await png(splash(N, 1024, 1024, 0.86), 1024, 'drive/app/assets/splash-icon.png');
+await png(ikon(N), 96, 'drive/app/assets/favicon.png');
+await png(ikon(N), 256, 'drive/app/assets/merke.png');
+// Velgeren av Skjold-programmer i Drive (drive/web/public/logo/) viser de andre logoene
+await png(ikon('skriv'), 128, 'drive/web/public/logo/skriv.png');
+await png(ikon('notat'), 128, 'drive/web/public/logo/notat.png');
+await t.lukk();

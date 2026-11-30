@@ -132,7 +132,8 @@ fun LoginScreen(navigator: Navigator) {
 
     fun openBrowser(method: String) {
         altError = null
-        val url = graph.repo.webSignInUrl(method) ?: return
+        val universal = info?.auth?.skjoldId?.let { it.enabled && it.passkey } == true
+        val url = graph.repo.webSignInUrl(method, universal) ?: return
         val uri = Uri.parse(url)
         val opened = runCatching {
             CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
@@ -145,7 +146,8 @@ fun LoginScreen(navigator: Navigator) {
     val serverName = info?.name ?: session.serverName ?: stringResource(R.string.app_name)
     val auth = info?.auth
     val showCode = auth?.deviceLogin == true
-    val showPasskey = auth?.passkeys == true
+    // Koblet til Skjold Cloud: den universelle Skjold-passkeyen; ellers serverens egne passkeys.
+    val showPasskey = auth?.passkeys == true || auth?.skjoldId?.let { it.enabled && it.passkey } == true
     val showSkjold = auth?.skjoldId?.enabled == true
 
     OnboardingScaffold(

@@ -30,6 +30,15 @@ const { app, library } = await buildApp({
     return new Response('nei', { status: 404 });
   }) as typeof fetch,
   fetchLyrics: async (q) => (q.title === 'Min Hemmelighet' ? { synced: true, lines: [{ startMs: 0, text: 'Du er min hemmelighet' }, { startMs: 4000, text: 'som ingen andre vet' }] } : null),
+  // Reklamesøk: syntetisk lyd der samme 25 s «reklame» ligger på 2 min i alle episodene.
+  adDecode: async (url: string) => {
+    const sr = 5512, n = 600 * sr, out = new Float32Array(n);
+    let x = url.length * 7919 + url.charCodeAt(url.length - 5);
+    for (let i = 0; i < n; i++) { x = (Math.imul(x, 1103515245) + 12345) >>> 0; out[i] = (x / 2 ** 32 - 0.5) * 0.6; }
+    let y = 99;
+    for (let i = 120 * sr; i < 145 * sr; i++) { y = (Math.imul(y, 1103515245) + 12345) >>> 0; out[i] = (y / 2 ** 32 - 0.5) * 0.6; }
+    return out;
+  },
   podcastFetch: (async (input: string | URL | Request) => {
     const url = String(input);
     const show = (n: number) => ({ collectionId: n, collectionName: ['Klangpodden', 'Lyd og bilde', 'Homelab-kvarteret', 'Robotpraten'][n % 4], artistName: 'Skjold Lab', feedUrl: `https://pod.example/${n}.xml`, artworkUrl600: '' });

@@ -528,7 +528,7 @@ Users link their Skjold account under Konto; a link is `(issuer, sub) → user` 
 
 | Method | Path | Auth | |
 |---|---|---|---|
-| GET | `/api/auth/skjold/start?redirect=<target>&link=0\|1&format=json` | public (link=1 needs `token`) | 302 → `<issuer>/oauth/authorize`; `format=json` returns `{ url }` instead (so errors can be shown inline) |
+| GET | `/api/auth/skjold/start?redirect=<target>&link=0\|1&format=json&passkey=1` | public (link=1 needs `token`) | 302 → `<issuer>/oauth/authorize`; `format=json` returns `{ url }` instead (so errors can be shown inline); `passkey=1` adds `login_hint=passkey` (universal Skjold passkey, see below) |
 | GET | `/api/auth/skjold/callback` | public | 302 → `<target>?code=<one-time>` (or `?error=<Norwegian message>`); link mode → `<target>?linked=1` |
 | GET | `/api/auth/skjold/link` | user | `{ linked: false }` or `{ linked: true, issuer, sub, email, name, picture, createdAt, lastLoginAt }` |
 | DELETE | `/api/auth/skjold/link` | user | unlink |
@@ -539,6 +539,14 @@ Sign-in: an existing link → that user; no link and `skjoldIdAutoCreateUsers` �
 `preferred_username` / e-mail / `name`, made unique) is created and linked; otherwise the error is
 «Kontoen er ikke koblet til en bruker – logg inn og koble den under Konto». Default targets: `/` (sign-in), `/settings?tab=account` (link).
 Same-origin path targets return to the origin the flow *started* on, even when the callback runs on `remoteUrl`.
+
+**Universell Skjold-passkey** (`docs/UNIVERSELL_PASSKEY.md` i skjold-repoet). Når serveren er koblet til Skjold Cloud
+(OIDC-klienten kom fra koblingen, eller utstederen har scopet `skjold.godkjenn`), gir `GET /api/system/info`
+`auth.skjoldId.passkey: true` og `auth.skjoldId.passkeyAccountUrl: "<cloud>/konto/?side=sikkerhet"`. «Logg inn med passkey»
+går da til `/api/auth/skjold/start?passkey=1`, og authorize-adressen får `login_hint=passkey`: Cloud starter Face ID / Touch ID
+med en gang. Apple og Android åpner `/api/auth/skjold/start?redirect=skjold://auth&passkey=1` direkte i
+`ASWebAuthenticationSession` / Custom Tabs. Andre utstedere får aldri hintet. De lokale passkeyene (`/api/auth/passkey/*`)
+virker fortsatt, som reserve for servere uten Cloud.
 
 **Contract with Skjold-hjem (what the server does)**
 * Discovery `<issuer>/.well-known/openid-configuration` (cached 1 h); JWKS `<issuer>/.well-known/jwks.json`.
