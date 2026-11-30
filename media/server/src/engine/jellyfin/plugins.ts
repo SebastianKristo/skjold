@@ -8,12 +8,18 @@ import type { Dto } from './map.js';
 export const OFFICIAL_REPOSITORY = { name: 'Jellyfin Stable', url: 'https://repo.jellyfin.org/files/plugin/manifest.json' };
 /** From the Intro Skipper README (github.com/intro-skipper/intro-skipper): version-aware manifest. Editable in the UI. */
 export const INTRO_SKIPPER_REPOSITORY = { name: 'Intro Skipper', url: 'https://intro-skipper.org/manifest.json' };
+/** Pluginen som henter temasanger automatisk (github.com/danieladov/jellyfin-plugin-themesongs). */
+export const THEME_SONGS = { guid: 'afe1de9c-63e4-4692-8d8c-7c964df19eb2', name: 'Theme Songs' };
+/** Kilden fra pluginens README. Legges aldri til av seg selv – administratoren velger det under Plugin-kilder. */
+export const THEME_SONGS_REPOSITORY = { name: 'Theme Songs (danieladov)', url: 'https://raw.githubusercontent.com/danieladov/JellyfinPluginManifest/master/manifest.json' };
 
 const norm = (g: string | null | undefined) => String(g ?? '').replace(/-/g, '').toLowerCase();
-const STATUS: Record<string, string> = {
+export const STATUS: Record<string, string> = {
   Active: 'active', Restart: 'restart', Deleted: 'deleted', Superceded: 'superseded', Superseded: 'superseded',
   Malfunctioned: 'malfunctioned', NotSupported: 'notSupported', Disabled: 'disabled',
 };
+
+export const pluginStatus = (s: unknown) => STATUS[String(s)] ?? String(s ?? '').toLowerCase();
 
 export function registerPluginRoutes(app: FastifyInstance, guard: (req: any) => void) {
   const opts = { preHandler: async (req: any) => guard(req) };
@@ -25,7 +31,7 @@ export function registerPluginRoutes(app: FastifyInstance, guard: (req: any) => 
       name: p.Name,
       version: p.Version,
       description: p.Description ?? '',
-      status: STATUS[p.Status] ?? String(p.Status ?? '').toLowerCase(),
+      status: pluginStatus(p.Status),
       canUninstall: !!p.CanUninstall,
       hasConfiguration: !!p.ConfigurationFileName,
       imageUrl: p.HasImage ? `/api/plugins/${p.Id}/${encodeURIComponent(p.Version)}/image` : null,
@@ -116,6 +122,7 @@ export function registerPluginRoutes(app: FastifyInstance, guard: (req: any) => 
   app.get('/api/plugins/repositories/suggested', opts, async () => [
     { ...OFFICIAL_REPOSITORY, description: 'Offisielle Jellyfin-plugins' },
     { ...INTRO_SKIPPER_REPOSITORY, description: 'Finner intro og rulletekst automatisk (lydfingeravtrykk)' },
+    { ...THEME_SONGS_REPOSITORY, description: 'Henter temasanger til serier og filmer (Temamusikk på detaljsidene)' },
   ]);
 }
 

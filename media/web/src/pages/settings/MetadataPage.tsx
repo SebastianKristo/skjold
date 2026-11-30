@@ -22,7 +22,7 @@ export function MetadataPage() {
     <Page title="Metadata og plugins" description="Motoren som skanner og henter informasjon, kildene for metadata og undertekster, og plugins." advanced={engine.data?.mode === 'jellyfin'}>
       <EngineSection engine={engine} />
       <ProvidersSection onSubtitleFiles={() => setSubs(true)} />
-      <PluginsSection status={engine.data ?? null} onChanged={() => void engine.reload()} />
+      <PluginsSection status={engine.data ?? null} onChanged={() => void engine.reload()} openRepos={params.get('vis') === 'kilder'} />
       {subs && (
         <SubtitleFilesDrawer
           onClose={() => {
@@ -391,14 +391,15 @@ type PFilter = 'all' | 'attention' | 'update' | 'off';
 const ATTN = new Set(['malfunctioned', 'restart', 'notSupported']);
 const PSTATUS: Record<string, string> = { active: 'Aktiv', restart: 'Omstart kreves', disabled: 'Av', malfunctioned: 'Feilet', notSupported: 'Ikke støttet', superseded: 'Erstattet', deleted: 'Avinstalleres' };
 
-function PluginsSection({ status, onChanged }: { status: EngineStatus | null; onChanged: () => void }) {
+function PluginsSection({ status, onChanged, openRepos }: { status: EngineStatus | null; onChanged: () => void; openRepos?: boolean }) {
   const ready = status?.mode === 'jellyfin' && status.ready;
   const inst = usePoll(() => (ready ? engineApi.plugins() : Promise.resolve([] as InstalledPlugin[])), 0, [ready]);
   const cat = usePoll(() => (ready ? engineApi.catalog() : Promise.resolve([] as CatalogPlugin[])), 0, [ready]);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<PFilter>('all');
   const [cfg, setCfg] = useState<InstalledPlugin | null>(null);
-  const [drawer, setDrawer] = useState<'catalog' | 'repos' | null>(null);
+  // ?vis=kilder (fra Biblioteker › Temamusikk) åpner Plugin-kilder
+  const [drawer, setDrawer] = useState<'catalog' | 'repos' | null>(openRepos ? 'repos' : null);
   const notify = useToast();
 
   const updates = useMemo(() => {
@@ -588,6 +589,8 @@ function ReposDrawer({ onClose }: { onClose: () => void }) {
   const list = draft ?? r.data ?? [];
   const introSkipper = suggested.data?.find((x) => /intro/i.test(x.name));
   const hasIntroSkipper = list.some((x) => /intro-skipper/i.test(x.url));
+  const themeSongs = suggested.data?.find((x) => /theme songs/i.test(x.name));
+  const hasThemeSongs = !!themeSongs && list.some((x) => x.url.trim() === themeSongs.url);
   const update = (i: number, patch: Partial<PluginRepository>) => setDraft(list.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const save = async (next = list) => {
     setBusy(true);
@@ -624,6 +627,15 @@ function ReposDrawer({ onClose }: { onClose: () => void }) {
           <div className="arow">
             <Note action={<Button size="sm" variant="primary" disabled={busy} onClick={() => void save([...list, { name: introSkipper.name, url: introSkipper.url, enabled: true }])}>Legg til</Button>}>
               <b>Intro Skipper</b> finner intro og rulletekst automatisk, så «Hopp over intro» virker på alle serier.
+            </Note>
+          </div>
+        </div>
+      )}
+      {themeSongs && !hasThemeSongs && r.data && (
+        <div className="agroup">
+          <div className="arow">
+            <Note action={<Button size="sm" variant="primary" disabled={busy} onClick={() => void save([...list, { name: themeSongs.name, url: themeSongs.url, enabled: true }])}>Legg til</Button>}>
+              <b>Theme Songs</b> henter temasanger til serier og filmer, så Temamusikk virker uten egne filer. Kilden er fra en annen utvikler (danieladov), ikke Jellyfin.
             </Note>
           </div>
         </div>

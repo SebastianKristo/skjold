@@ -36,6 +36,7 @@ export interface MediaSettings {
   dbCacheSizeMB: number;
   libraryOrder: string[]; // library ids in display order (drag handles)
   autoCollections: boolean; // Jellyfin: AutomaticallyAddToCollection (Biblioteker › Samlinger)
+  themeMusicEnabled: boolean; // Temamusikk på detaljsidene (GET /api/items/:id/theme, theme.ts)
   homeSections: { id: HomeSection; enabled: boolean }[];
   // ── Planlagte oppgaver
   maintenanceStartHour: number; // 0-23
@@ -85,6 +86,7 @@ export const mediaDefaults: MediaSettings = {
   dbCacheSizeMB: 16,
   libraryOrder: [],
   autoCollections: false,
+  themeMusicEnabled: true,
   homeSections: HOME_SECTIONS.map((id) => ({ id, enabled: true })),
   maintenanceStartHour: 2,
   maintenanceEndHour: 5,

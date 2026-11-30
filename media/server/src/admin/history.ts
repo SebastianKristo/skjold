@@ -18,6 +18,32 @@ db.exec(`CREATE TABLE IF NOT EXISTS playback_history (
 );
 CREATE INDEX IF NOT EXISTS playback_history_started ON playback_history(started_at);`);
 
+// Fakta til Statistikk (admin/stats.ts): film eller episode, og hvilken serie. Fylles når økten starter; eldre rader
+// fylles i bolker av backfillHistory() første gang statistikken åpnes.
+{
+  const cols = (db.prepare('PRAGMA table_info(playback_history)').all() as { name: string }[]).map((c) => c.name);
+  for (const [name, def] of [
+    ['item_type', 'TEXT'], // movie | episode | other – NULL = ikke slått opp ennå
+    ['show_id', 'TEXT'],
+    ['show_title', 'TEXT'],
+    ['season_number', 'INTEGER'],
+    ['episode_number', 'INTEGER'],
+  ] as const) {
+    if (!cols.includes(name)) db.exec(`ALTER TABLE playback_history ADD COLUMN ${name} ${def}`);
+  }
+  db.exec(`CREATE INDEX IF NOT EXISTS playback_history_user_started ON playback_history(user_id, started_at);
+CREATE INDEX IF NOT EXISTS playback_history_unresolved ON playback_history(item_id) WHERE item_type IS NULL;`);
+}
+
+/** Film-/episodefakta som lagres med hver historikkrad (se resolveItems i stats.ts). */
+export interface ItemMeta {
+  type: 'movie' | 'episode' | 'other';
+  showId: string | null;
+  showTitle: string | null;
+  season: number | null;
+  episode: number | null;
+}
+
 export interface LiveSession {
   sessionId: string;
   userId: string;
@@ -42,9 +68,13 @@ export interface LiveSession {
   logPath: string | null;
   mediaSourceId: string | null;
   stoppedByAdmin: boolean;
+  meta?: ItemMeta | null;
 }
 
 const live = new Map<string, LiveSession>();
+/** Økes når historikken endres – Statistikk bruker den til å vite når mellomlagrede tall er utdatert. */
+export let historyVersion = 0;
+export const bumpHistoryVersion = () => void historyVersion++;
 const stopped = new Map<string, number>(); // session id → time stopped by an admin (so the client is told)
 const IDLE_MS = 5 * 60_000;
 
@@ -81,13 +111,17 @@ export function endSession(sessionId: string, reason: string) {
   if (!s) return null;
   live.delete(sessionId);
   const id = newId();
+  const m = s.meta ?? null;
   run(
     `INSERT INTO playback_history (id, session_id, user_id, username, device, item_id, title, method, quality, watch_sec, duration, position, status,
-       started_at, ended_at, log_path, engine, remote, ip, end_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       started_at, ended_at, log_path, engine, remote, ip, end_reason, item_type, show_id, show_title, season_number, episode_number)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id, s.sessionId, s.userId, s.username, s.device, s.itemId, s.title, s.method, s.quality, Math.round(s.watchSec), s.duration, s.position,
     s.played ? 'completed' : 'partial', new Date(s.startedAt).toISOString(), new Date(s.lastAt).toISOString(),
     s.logPath && fs.existsSync(s.logPath) ? s.logPath : null, engineActive() ? 'jellyfin' : 'builtin', s.remote ? 1 : 0, s.ip, s.stoppedByAdmin ? 'admin' : reason,
+    m?.type ?? null, m?.showId ?? null, m?.showTitle ?? null, m?.season ?? null, m?.episode ?? null,
   );
+  historyVersion++;
   return id;
 }
 
@@ -215,4 +249,5 @@ export function pruneFfmpegLogs(dir: string, keep = 200) {
 
 export function clearHistory() {
   run('DELETE FROM playback_history');
+  historyVersion++;
 }

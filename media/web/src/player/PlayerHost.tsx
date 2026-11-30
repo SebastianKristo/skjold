@@ -5,6 +5,7 @@ import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useM
 import { useParams, useSearchParams } from 'react-router-dom';
 import { PageLoader } from '../components/Feedback';
 import { PartyPresence } from '../party/store';
+import { stopTheme } from './themeMusic';
 
 export type PlayerMode = 'full' | 'mini';
 
@@ -59,6 +60,11 @@ export function PlayerHostProvider({ children }: { children: ReactNode }) {
   const setParty = useCallback((code: string | null) => setSession((s) => (s && s.party !== code ? { ...s, party: code } : s)), []);
 
   const value = useMemo(() => ({ session, open, minimize, close, setParty }), [session, open, minimize, close, setParty]);
+  // En video starter: temamusikken på detaljsiden tones ut med en gang (player/themeMusic.ts)
+  const playing = session ? `${session.itemId}:${session.nonce}` : null;
+  useEffect(() => {
+    if (playing) stopTheme();
+  }, [playing]);
   return (
     <Ctx.Provider value={value}>
       {children}
