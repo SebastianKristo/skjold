@@ -520,19 +520,19 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ob-bg.warm { background: radial-gradient(72% 46% at -6% 7%, rgba(28,51,158,.85), transparent 70%), radial-gradient(42% 28% at 52% 15%, rgba(140,13,31,.6), transparent 72%), radial-gradient(58% 40% at 106% -2%, rgba(219,122,13,.58), transparent 70%), #000; }
 .ob-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,0) 22%, #000 58%); }
 @keyframes obBreathe { to { transform: scale(1.07); } }
-.ob-col { position: relative; display: flex; flex-direction: column; min-height: 100%; max-width: 40em; margin: 0 auto; gap: 1.15em; }
-.ob-spacer { flex: 1; min-height: 2em; }
+.ob-col { position: relative; display: flex; flex-direction: column; min-height: 100%; max-width: 34em; margin: 0 auto; gap: .95em; }
+.ob-spacer { flex: .55; min-height: 2em; }
 .ob-brand { display: flex; align-items: center; gap: .3em; font-weight: 700; font-size: 3.3em; letter-spacing: -.035em; }
 .ob-brand svg { width: 1.05em; height: 1.05em; }
-.ob-title { font: 800 2.9em/1.04 -apple-system, BlinkMacSystemFont, "SF Pro Display", var(--body); letter-spacing: -.035em; margin: 0; }
+.ob-title { font: 800 2.4em/1.04 -apple-system, BlinkMacSystemFont, "SF Pro Display", var(--body); letter-spacing: -.035em; margin: 0; }
 .app.android .ob-title { font-family: "Roboto", var(--body); }
-.ob-sub { font-size: 1.36em; color: rgba(255,255,255,.62); margin: -.35em 0 .55em; font-weight: 500; }
-.ob-field { display: flex; align-items: center; gap: 1.05em; min-height: 4.25em; padding: 0 1.45em; border-radius: 1.6em; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.13); transition: border-color .2s, background .2s; }
+.ob-sub { font-size: 1.12em; color: rgba(255,255,255,.62); margin: -.35em 0 .55em; font-weight: 500; }
+.ob-field { display: flex; align-items: center; gap: .95em; min-height: 3.45em; padding: 0 1.2em; border-radius: 1.35em; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.13); transition: border-color .2s, background .2s; }
 .ob-field.err, .ob-gf.err { border-color: rgba(255,102,92,.65); background: rgba(255,102,92,.07); }
 .ob-field svg.i { color: rgba(255,255,255,.45); width: 1.45em; height: 1.45em; }
-.ob input { all: unset; flex: 1; min-width: 0; font-size: 1.36em; color: #fff; caret-color: var(--a-accent); }
+.ob input { all: unset; flex: 1; min-width: 0; font-size: 1.15em; color: #fff; caret-color: var(--a-accent); }
 .ob input::placeholder { color: rgba(255,255,255,.4); }
-.ob-gf { border-radius: 1.6em; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.13); overflow: hidden; }
+.ob-gf { border-radius: 1.35em; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.13); overflow: hidden; }
 .ob-gf .ob-field { border: 0; border-radius: 0; background: none; }
 .ob-gf .ob-field + .ob-field { border-top: .5px solid rgba(255,255,255,.10); }
 .ob-gf .ob-field.dim { background: rgba(255,255,255,.035); }
@@ -551,11 +551,11 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ob-seg button { padding: .38em .85em; border-radius: 999px; font-weight: 600; font-size: .84em; color: rgba(255,255,255,.85); transition: background .2s; }
 .ob-seg button.on { background: rgba(255,255,255,.22); color: #fff; }
 .ob-help { color: rgba(255,255,255,.45); font-size: 1.12em; margin: -.3em .55em 0; line-height: 1.4; }
-.ob-cta { width: 100%; min-height: 4.15em; border-radius: 999px; background: #efefef !important; color: #000 !important; font-weight: 700; font-size: 1.45em !important; margin-top: .45em; box-shadow: none !important; }
+.ob-cta { width: 100%; min-height: 3.3em; border-radius: 999px; background: #efefef !important; color: #000 !important; font-weight: 700; font-size: 1.2em !important; margin-top: .45em; box-shadow: none !important; }
 .ob-cta:active { transform: scale(.98); }
-.ob-foot { text-align: center; color: rgba(255,255,255,.45); font-size: 1.15em; margin: .3em 0 0; }
+.ob-foot { text-align: center; color: rgba(255,255,255,.45); font-size: 1em; margin: .3em 0 0; }
 .ob-top { display: flex; justify-content: space-between; align-items: center; }
-.ob-back { width: 3.6em; height: 3.6em; border-radius: 50%; display: grid; place-items: center; background: rgba(90,90,160,.35); }
+.ob-back { width: 3em; height: 3em; border-radius: 50%; display: grid; place-items: center; background: rgba(90,90,160,.35); }
 .ob-back svg.i { width: 1.6em; height: 1.6em; stroke-width: 2.6; }
 .ob-chip { display: flex; align-items: center; gap: .55em; padding: .4em 1.05em .4em .45em; border-radius: 999px; font-weight: 600; font-size: 1.25em; background: rgba(140,56,26,.35); }
 .ob-chip .chev svg.i { width: .85em; height: .85em; stroke-width: 2.6; color: rgba(255,255,255,.6); }
@@ -1423,7 +1423,7 @@ function iosDetail(d) {
   const pad = compact ? 22 : 56;
   return `<div class="idp" style="background:linear-gradient(135deg, hsl(${it.h},50%,20%), hsl(${it.h},45%,12%) 55%, #0b0b0f)">${compact ? '' : `<button class="dcast glass" data-act="noop" aria-label="Cast">${ic('cast')}</button>`}
     <div class="idart ${compact ? 'full' : ''}" style="width:${compact ? '100%' : '72%'};height:${H}px"><div>${art(it, 'thumb')}</div></div>
-    <div style="position:relative;padding:${top}px ${pad}px 60px ${d.nav === 'sidebar' ? padL(d) + 24 : pad}px;display:grid;grid-template-columns:minmax(0,1fr);gap:${compact ? 14 : 18}px;max-width:${compact ? 'none' : '880px'}">
+    <div style="position:relative;padding:${top}px ${pad}px 60px ${d.nav === 'sidebar' ? padL(d) + 24 : pad}px;display:grid;grid-template-columns:minmax(0,1fr);gap:${compact ? 14 : 18}px">
       <div class="ilogo" style="font-size:${compact ? 46 : 76}px">${it.t}</div>
       <button class="isw" data-act="iseasons" style="font-size:${compact ? 22 : 30}px">Sesong 1 ${ic('chev')}</button>
       <div class="meta" style="gap:1em;font-size:1.05em;font-weight:500"><span>2022</span><span>2 sesonger</span>${compact ? '' : '<span>Krim, Drama</span>'}<span class="iage">15</span>${(it.badges || []).map((b) => `<span class="pill">${b}</span>`).join('')}</div>
@@ -1433,7 +1433,7 @@ function iosDetail(d) {
         <button class="iplay" data-play="s1" style="${compact ? '' : 'width:380px;white-space:nowrap'}">${compact ? `${ic('play')} Fortsett S1:E3` : '<span class="rring" style="--p:42%"></span> Fortsett S1 · E3 · 30 min igjen'}</button>
         <div style="display:flex;justify-content:space-between;gap:${compact ? 0 : 10}px">${compact ? '' : lab('refresh', 'Start på nytt')}${lab('heart', 'Favoritt')}${lab('check', 'Merk som sett')}${lab('down', 'Last ned sesongen', 'data-nav="downloads"')}${lab('more', 'Mer', 'data-act="menu"')}</div>
       </div>
-      <p style="font-size:${compact ? 1 : 1.2}em;margin:${compact ? 10 : 16}px 0 0;line-height:1.45">${it.ov}</p>
+      <p style="font-size:${compact ? 1 : 1.2}em;margin:${compact ? 10 : 16}px 0 0;line-height:1.45;max-width:880px">${it.ov}</p>
       <div style="font-weight:600;color:rgba(255,255,255,.6)">Skapt av Kari Strand</div>
       ${cast}
       ${compact ? `<section><h3 style="font-size:1.45em;margin:.4em 0 .2em">5 episoder</h3>${eps}</section>`
