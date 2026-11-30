@@ -60,10 +60,19 @@
 <sub>Én konto og ett dashbord for alt</sub>
 </td>
 <td valign="top" align="center">
+<a href="docs/produkter/drive.md"><img src="docs/produkter/img/drive-ikon.png" width="64" alt=""></a><br>
+<b><a href="docs/produkter/drive.md">Skjold Drive</a></b><br>
+<sub>Filene dine, deling og synk. Vår egen kode<br><code>NY</code></sub>
+</td>
+</tr>
+<tr>
+<td valign="top" align="center">
 <a href="docs/produkter/backup.md"><img src="docs/produkter/img/backup-ikon.png" width="64" alt=""></a><br>
 <b><a href="docs/produkter/backup.md">Backup</a></b><br>
 <sub>Lokalt og til hytta, av seg selv</sub>
 </td>
+<td></td>
+<td></td>
 </tr>
 </table>
 
@@ -77,8 +86,9 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/m
 
 **Unraid:** hver tjeneste som en container i Docker-fanen, med ferdige maler. Se [install/unraid](install/unraid/README.md).
 
-**Portainer, TrueNAS og Docker:** to stacker, [Skjold](install/compose/docker-compose.yml) (Musikk, Media, Stack,
-Navidrome, Lyrion) og [Dokumenter](install/compose/docker-compose.dokumenter.yml) (Skriv og Notat). Se
+**Portainer, TrueNAS og Docker:** stacker for [Skjold](install/compose/docker-compose.yml) (Musikk, Media, Stack,
+Navidrome, Lyrion), [Dokumenter](install/compose/docker-compose.dokumenter.yml) (Skriv og Notat),
+[Bilder](install/compose/docker-compose.bilder.yml) og [Drive](install/compose/docker-compose.drive.yml). Se
 [install/README.md](install/README.md).
 
 Alt unntatt filmene og seriene tas backup av lokalt og til hytta (Hytte Backup over Tailscale). Se [Backup](docs/produkter/backup.md).
@@ -100,6 +110,7 @@ smarthus: [docs/TOTALINSTRUKS.md](docs/TOTALINSTRUKS.md).
 Skjold står på skuldrene til gode åpne prosjekter: **[Navidrome](https://www.navidrome.org)** (Skjold Musikk),
 **Silo** og **[Jellyfin](https://jellyfin.org)** (Skjold Media), **[Immich](https://immich.app)** (Skjold Bilder),
 **[Glance](https://github.com/glanceapp/glance)** (Skjold Stack) og **[Lyrion](https://lyrion.org)** (multirom). Takk!
+Skjold Drive er vår egen kode og bygger ikke på et annet prosjekt.
 
 ## Last ned
 
@@ -120,6 +131,7 @@ Alt ligger samlet i [siste utgivelse](https://github.com/SebastianKristo/pult-fo
 | [`notat/`](notat/) | Skjold Notat: notater, databaser og kalender (server, web, Mac og mobil) |
 | [`stack/`](stack/) | Skjold Stack: dashbordet for homelabben (tidligere Labdeck) |
 | [`bilder/`](bilder/) | Skjold Bilder: server, maskinlæring og appene (AGPL-3.0) |
+| [`drive/`](drive/) | Skjold Drive: server, web-appen, mobilappen og synkprogrammet (MIT) |
 | [`pi/`](pi/) | Forsterkerprogrammet (`ki_amp_daemon.py`), installasjon, oppdatering og tester |
 | [`skjold/app/`](skjold/app/) | Web-appen (Preact) og skjermbildet til Touch |
 | [`skjold/ios/`](skjold/ios/), [`skjold/android/`](skjold/android/) | Appene for iPhone (SwiftUI) og Android (Compose) |

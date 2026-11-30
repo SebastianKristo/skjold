@@ -132,3 +132,79 @@ Skjold Cloud
 - Image `ghcr.io/sebastiankristo/skjold/drive` (bygges av `.github/workflows/docker.yml`).
 - Unraid-mal `install/unraid/skjold-drive.xml` (+ ikon), compose `install/compose/docker-compose.drive.yml` med
   `skjold-backup`, valg i `install/proxmox.sh`, produktside `docs/produkter/drive.md`.
+
+## Slik serveren er laget (tillegg og presiseringer, v1.1)
+
+Alt over gjelder. Dette er det serveren har i tillegg, eller som er presisert. Klientene kan stole på det.
+
+Generelt
+- Feil gir `{error: "<norsk melding>"}` med riktig status (400, 401, 403, 404, 409, 410, 412, 413, 415, 507).
+- Rotmappa har `id: "root"`. `?id=root` er det samme som `?path=/`.
+- Andre brukeres filer (delt med meg) brukes med `?id=`. `Entry.owner = {id, username, name}` er satt når filen eies av
+  en annen. `path` er da eierens sti.
+- Mål som ikke finnes ennå kan gis som `parent_id` + `name` i stedet for `path` (opplasting, `POST /api/files/folder`,
+  `POST /api/uploads`, flytt og kopi). Det er slik man laster opp i en mappe som er delt med en som redaktør.
+- `X-Device-Name` (header) gir enhetsnavnet i konfliktkopier. Ellers brukes `device_name` fra innloggingen.
+- Filer som operativsystemene lager selv (`.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`) lagres, men vises ikke i
+  lister, søk eller `/api/changes`. WebDAV viser dem.
+- `?t=<token>` virker i stedet for `Authorization` (for `<img>` og `<video>`).
+
+Innlogging og konto
+- `POST /api/setup` og `POST /api/auth/login` svarer `{token, user}`, der `user` er det samme som `GET /api/me`.
+  Brukernavn: små bokstaver, tall, `.`, `_`, `-` (1–32 tegn). Det blir mappenavnet i `/filer`.
+- `PATCH /api/me {name?, email?, password?, current_password?, avatar_url?}`.
+- `POST /api/me/app-passwords {name}` → `{id, name, created_at, password, username}` (passordet vises bare her).
+  `GET` → `{app_passwords:[{id, name, created_at, last_used_at}]}`. `DELETE /api/me/app-passwords/:id`.
+- `POST /api/auth/skjold/link` (web) og `POST /api/auth/skjold/app/link` (appene): koble Skjold-konto til innlogget bruker.
+- `GET /api/users/search?q=` → `{users: User[]}` (uten meg selv). `User.ring` følger Skjold-kontoen.
+- Admin: `GET /api/admin/users` → `{users}`, `POST /api/admin/users {username, email?, name?, password?, role?, quota_bytes?}`,
+  `PATCH /api/admin/users/:id` (eller med `id` i body) `{name?, email?, role?, disabled?, quota_bytes?, password?}`,
+  `GET /api/admin/stats`, `POST /api/admin/scan` (skann `/filer` nå).
+- Skjold Cloud for admin: `GET /api/admin/cloud` (status), `PUT /api/admin/cloud/key {key}`, `POST /api/admin/cloud/pair`
+  (kobling med kode; serveren snakker med `/api/cloud/pair/start|poll` hos Skjold Cloud), `GET /api/admin/cloud/pair`,
+  `POST /api/admin/cloud/sync`, `DELETE /api/admin/cloud`. Brukere fra Skjold Cloud får brukernavn laget av e-posten.
+- `GET /api/system/info` har også `chunk_size`.
+
+Filer
+- `GET /api/files/info` gir i tillegg `role` ('owner'|'editor'|'viewer') og `ancestors:[{id, name, path}]` (for smuler).
+- `POST /api/files/rename {path|id, name}`. `POST /api/files/move` og `copy` tar `{from|id, to}` eller
+  `{id, parent_id, name?}`, og `overwrite: true` (det som lå der går i papirkurven). Ellers 409 når navnet er tatt.
+- `DELETE /api/files?ids=a,b,c` sletter flere. Mapper som flyttes eller slettes tar med alt under.
+- Opplasting: `If-None-Match: *` gir 412 hvis filen finnes. Samme innhold som før gir ingen ny versjon.
+- `GET /api/files/download` på en mappe gir zip. Tekst/HTML/SVG vises som ren tekst med `?inline=1`.
+- `GET /api/search?type=` tar `folder|image|video|audio|pdf|document|archive|other|file`.
+- `GET /api/shared-with-me` → `entries` med `role` og `shared_at`.
+- `GET /api/trash` → `entries` med `trashed_at` og `purge_at`. Gjenoppretting til et tatt navn gir «navn (gjenopprettet)».
+- `GET /api/usage` har også `trash_bytes` og `versions_bytes`. `by_type` bruker samme typer som søk.
+- Kvote: 507 ved opplasting når `quota_bytes` er nådd.
+
+Store filer
+- `POST /api/uploads` → `{id, chunk_size, offset: 0, size}`; tar også `if_match` og `conflict`.
+- `PUT /api/uploads/:id?offset=` → `{offset, size}`. Feil offset gir 409 `{offset}` (fortsett derfra). Mer enn `size` gir 400.
+- `POST /api/uploads/:id/finish` før alt er sendt gir 409 `{offset}`. Feil `sha256` gir 400, og opplastingen forkastes.
+- `DELETE /api/uploads/:id` avbryter. Uferdige opplastinger slettes etter 7 dager.
+
+Synk
+- `GET /api/changes`: `entry` er `null` for `delete`, og for linjer der filen er borte senere. `move` og `delete` på en
+  mappe gjelder alt under den; `upsert` sendes per element ved kopi og gjenoppretting. `reset: true` betyr at cursoren var
+  ukjent (f.eks. etter gjenoppretting av databasen) og at svaret er hele treet (som `cursor=0`).
+- `GET /api/changes/wait?cursor=&timeout=<s>` → `{changed, cursor}`. Gir straks svar hvis cursoren ikke er den nyeste.
+  `cursor=-1` gir bare gjeldende cursor.
+- Endringsloggen gjelder brukerens eget tre (ikke filer andre har delt med deg).
+
+Deling
+- `Share = {id, file_id, kind, role, token, url, user, has_password, expires_at, allow_upload, created_at}`.
+  `expires_at` er ms eller ISO-dato. Bare eieren kan dele. Hele Min Drive kan ikke deles.
+- `GET /api/shares` uten sti gir alle mine delinger (med `path`, `name`, `type`). `PATCH /api/shares/:id {role?, expires_at?,
+  password?, allow_upload?}`. Deling med samme bruker igjen endrer rollen.
+- Offentlig: `GET /api/public/:token` → `{share:{role, allow_upload, expires_at, needs_password, owner:{name, avatar_url, ring}},
+  entry, entries}` (stier relative til det som er delt, `/` er roten). `POST /api/public/:token/access {password}` →
+  `{access}`; send `?access=` (eller `X-Share-Access`) etterpå. `GET /api/public/:token/files?path=`, `/download?path=`,
+  `/zip?path=`, `/thumb?path=&size=`, `PUT /api/public/:token/upload?path=` (når lenken tillater opplasting; samme navn gir
+  «navn (2)»). Utløpt lenke: 410. Stoppet: 404.
+- `/s/:token` er en side i web-appen.
+
+WebDAV
+- Bare app-passord (ikke kontopassordet) med Basic. `Authorization: Bearer` virker også.
+- DELETE legger i papirkurven. PUT lager ny versjon. PROPPATCH svarer 207 uten å lagre egenskapene. LOCK på en fil som
+  ikke finnes lager en tom fil (201). `quota-used-bytes` og `quota-available-bytes` på mapper.

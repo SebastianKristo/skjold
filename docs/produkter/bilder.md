@@ -119,4 +119,4 @@ til ikke-kommersiell bruk. Se `bilder/ml/NOTICE.md`.
 
 ---
 
-<p align="center"><sub>← <a href="media.md">Skjold Media</a> · <a href="README.md">Alle produktene</a> · <a href="skriv.md">Skjold Skriv</a> →</sub></p>
+<p align="center"><sub>← <a href="media.md">Skjold Media</a> · <a href="README.md">Alle produktene</a> · <a href="drive.md">Skjold Drive</a> →</sub></p>
