@@ -1,0 +1,269 @@
+import SwiftUI
+
+/// Determinate progress ring (download progress).
+struct ProgressRing: View {
+    let value: Double
+    var lineWidth: CGFloat = 3
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.2), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: min(max(value, 0.02), 1))
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Lastes ned")
+        .accessibilityValue("\(Int(value * 100)) prosent")
+    }
+}
+
+/// Row in the episode list (iPhone / iPad / Mac).
+struct EpisodeRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.layout) private var layout
+    let item: ItemSummary
+    var onDownload: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 18) {
+            Button {
+                model.play(item.id)
+            } label: {
+                HStack(alignment: .center, spacing: 18) {
+                    thumbnail
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title)
+                            .font(layout.gutter <= 16 ? .headline : .title3)
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        HStack(spacing: 8) {
+                            if let date = Format.shortDate(item.premiereDate) { Text(date) }
+                            if let runtime = Format.compactRuntime(item.runtime) { Text(runtime) }
+                            if let rating = Format.rating(item.rating) {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "star.fill").font(.caption2).foregroundStyle(Theme.accent)
+                                    Text(rating).monospacedDigit()
+                                }
+                                .accessibilityElement(children: .combine)
+                                .accessibilityLabel("Vurdering \(rating) av 10")
+                            }
+                            if item.userData.isResumable, let left = Format.remaining(position: item.userData.position, runtime: item.runtime) {
+                                Text(left).foregroundStyle(Theme.accent)
+                            }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.6))
+                        if let overview = item.overview, !overview.isEmpty {
+                            Text(overview)
+                                .font(.subheadline)
+                                .foregroundStyle(.white.opacity(0.7))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            #if !os(tvOS)
+            if let onDownload {
+                DownloadStatusButton(itemId: item.id, action: onDownload)
+            }
+            #endif
+        }
+        .itemContextMenu(item)
+    }
+
+    /// 16:9 still with an "E1" tab in the top-right corner, progress bar and watched check.
+    private var thumbnail: some View {
+        ArtworkView(url: model.api.imageURL(item.thumbUrl ?? item.backdropUrl, width: ImageWidth.thumb),
+                    aspectRatio: 16.0 / 9.0, cornerRadius: 10, placeholderSymbol: "play.rectangle")
+            .frame(width: layout.episodeThumbWidth)
+            .overlay(alignment: .topTrailing) {
+                if let code = episodeCode {
+                    Text(code)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(
+                            UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 8,
+                                                   bottomTrailingRadius: 0, topTrailingRadius: 10, style: .continuous)
+                                .fill(Color.black.opacity(0.78))
+                        )
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if item.userData.isResumable {
+                    ProgressBar(value: item.userData.progress, height: 3).padding(7)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if item.userData.played {
+                    Image(systemName: "checkmark.circle.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, Theme.played)
+                        .font(.title3)
+                        .padding(6)
+                        .accessibilityLabel("Sett")
+                }
+            }
+    }
+
+    private var episodeCode: String? {
+        guard let n = item.episodeNumber else { return nil }
+        if let end = item.episodeEnd, end > n { return "E\(n)–\(end)" }
+        return "E\(n)"
+    }
+}
+
+/// Sheet listing the seasons of a show (poster, "8 episoder", watched check) + "Gå til serie".
+struct SeasonPickerSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let showTitle: String
+    let seasons: [ItemSummary]
+    let selectedId: String?
+    var showGoToShow: Bool
+    let onSelect: (ItemSummary) -> Void
+    let onGoToShow: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(showTitle)
+                .font(.title2.weight(.bold))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+                .padding(.top, 28)
+                .padding(.bottom, 14)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(seasons) { season in
+                        Button {
+                            onSelect(season)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 18) {
+                                ArtworkView(url: model.api.imageURL(season.posterUrl, width: ImageWidth.poster),
+                                            aspectRatio: 2.0 / 3.0, cornerRadius: 8, placeholderSymbol: "tv")
+                                    .frame(width: 58)
+                                    .overlay(alignment: .top) {
+                                        if season.userData.played {
+                                            Image(systemName: "checkmark")
+                                                .font(.headline.weight(.bold))
+                                                .foregroundStyle(.white)
+                                                .shadow(radius: 3)
+                                                .padding(.top, 8)
+                                        }
+                                    }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(season.title).font(.title3)
+                                    if let count = season.childCount {
+                                        Text(count == 1 ? "1 episode" : "\(count) episoder")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                                if season.id == selectedId {
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent).font(.title3)
+                                }
+                            }
+                            .padding(.horizontal, 24)
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Rectangle().fill(Color.white.opacity(0.1)).frame(height: 0.5).padding(.horizontal, 16)
+                    }
+                }
+            }
+            if showGoToShow {
+                Button {
+                    onGoToShow()
+                    dismiss()
+                } label: {
+                    Text("Gå til serie")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(Capsule().fill(Color.white.opacity(0.12)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 18)
+            }
+        }
+        .foregroundStyle(.white)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+#if !os(tvOS)
+/// Small download icon that reflects the local download state.
+struct DownloadStatusButton: View {
+    @Environment(AppModel.self) private var model
+    let itemId: String
+    let action: () -> Void
+
+    var body: some View {
+        let entry = model.downloads.entry(forItem: itemId)
+        Button(action: action) {
+            Group {
+                switch entry?.state {
+                case .completed?:
+                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(Theme.accent)
+                case .downloading?, .preparing?:
+                    ProgressRing(value: entry?.overallProgress ?? 0).frame(width: 20, height: 20)
+                case .failed?:
+                    Image(systemName: "exclamationmark.circle").foregroundStyle(.red)
+                case nil:
+                    Image(systemName: "arrow.down.circle")
+                }
+            }
+            .font(.title3)
+            .frame(width: 32, height: 32)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(entry != nil)
+        .accessibilityLabel(entry == nil ? "Last ned" : "Lastet ned")
+    }
+}
+#endif
+
+struct InfoRow: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title.uppercased())
+                .font(.caption.weight(.semibold))
+                .tracking(0.5)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.callout)
+                .textSelectionIfAvailable()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func textSelectionIfAvailable() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        self.textSelection(.enabled)
+        #endif
+    }
+}

@@ -75,7 +75,7 @@ services:
   # Skjold Media: filmer og serier med appene (port 7979). Første administrator lages i nettleseren, eller med
   # «Sett opp med Skjold» (kode/QR → Skjold Cloud fyller inn alt, også «Logg inn med Skjold» og fjerntilgang).
   skjold-media:
-    image: ghcr.io/sebastiankristo/skjold-media-server:latest
+    image: ghcr.io/sebastiankristo/skjold/media:latest
     labels:
       net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-media.png"
       net.unraid.docker.webui: "http://[IP]:[PORT:7979]/"

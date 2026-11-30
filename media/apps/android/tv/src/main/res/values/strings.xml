@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Skjold</string>
+
+    <string name="tab_home">Hjem</string>
+    <string name="tab_movies">Filmer</string>
+    <string name="tab_shows">Serier</string>
+    <string name="tab_search">Søk</string>
+    <string name="settings">Innstillinger</string>
+
+    <string name="loading">Laster …</string>
+    <string name="retry">Prøv igjen</string>
+    <string name="close">Lukk</string>
+    <string name="none">Ingen</string>
+    <string name="on">På</string>
+    <string name="off">Av</string>
+    <string name="no_results">Ingen treff</string>
+    <string name="nothing_here">Ingenting her</string>
+
+    <string name="connect_subtitle">Koble til din egen mediaserver</string>
+    <string name="connect_help">Skriv inn IP-adressen eller domenet til Skjold-serveren, f.eks. 192.168.1.10:7979.</string>
+    <string name="server_address">Serveradresse</string>
+    <string name="connect">Koble til</string>
+    <string name="connecting">Kobler til …</string>
+    <string name="username">Brukernavn</string>
+    <string name="password">Passord</string>
+    <string name="log_in">Logg inn</string>
+    <string name="logging_in">Logger inn …</string>
+    <string name="change_server">Bytt server</string>
+    <string name="setup_title">Velkommen til Skjold</string>
+    <string name="setup_subtitle">Opprett administratorkontoen for serveren din</string>
+    <string name="server_name">Servernavn</string>
+    <string name="tmdb_key_optional">TMDB API-nøkkel (valgfritt)</string>
+    <string name="create_account">Opprett konto</string>
+
+    <string name="continue_watching">Fortsett å se</string>
+    <string name="next_up">Neste episode</string>
+    <string name="recent_movies">Nylig lagt til – Filmer</string>
+    <string name="recent_shows">Nylig lagt til – Serier</string>
+    <string name="play">Spill av</string>
+    <string name="resume">Fortsett</string>
+    <string name="from_start">Fra start</string>
+    <string name="play_episode">Spill av %1$s</string>
+    <string name="resume_episode">Fortsett %1$s</string>
+    <string name="more_info">Mer info</string>
+    <string name="mark_watched">Merk som sett</string>
+    <string name="mark_unwatched">Merk som usett</string>
+    <string name="favorite">Favoritt</string>
+    <string name="episodes">Episoder</string>
+    <string name="cast_and_crew">Skuespillere og team</string>
+    <string name="more_like_this">Mer som dette</string>
+
+    <string name="sort_by">Sortering: %1$s</string>
+    <string name="sort_title">Tittel</string>
+    <string name="sort_added">Nylig lagt til</string>
+    <string name="sort_year">Utgivelsesår</string>
+    <string name="sort_rating">Vurdering</string>
+    <string name="filter_unwatched">Bare usette</string>
+
+    <string name="search_hint">Søk etter filmer, serier og personer</string>
+    <string name="section_movies">Filmer</string>
+    <string name="section_shows">Serier</string>
+    <string name="section_episodes">Episoder</string>
+    <string name="section_people">Personer</string>
+
+    <string name="settings_playback">Avspilling</string>
+    <string name="settings_account">Konto</string>
+    <string name="settings_server">Server</string>
+    <string name="quality">Kvalitet</string>
+    <string name="quality_remote">Kvalitet via internett</string>
+    <string name="quality_auto">Automatisk</string>
+    <string name="subtitle_language">Undertekstspråk</string>
+    <string name="subtitle_mode">Når undertekster vises</string>
+    <string name="sub_mode_off">Aldri</string>
+    <string name="sub_mode_auto">Automatisk</string>
+    <string name="sub_mode_always">Alltid</string>
+    <string name="sub_mode_forced">Bare tvungne</string>
+    <string name="audio_language">Lydspråk</string>
+    <string name="original_language">Originalspråk</string>
+    <string name="auto_skip_intro">Hopp over intro automatisk</string>
+    <string name="autoplay_next">Spill neste episode automatisk</string>
+    <string name="log_out">Logg ut</string>
+    <string name="admin_web_hint">Biblioteker, brukere og metadata administreres i webgrensesnittet.</string>
+
+    <string name="pause">Pause</string>
+    <string name="rewind_10">10 sekunder tilbake</string>
+    <string name="forward_10">10 sekunder frem</string>
+    <string name="audio_and_subtitles">Lyd og undertekster</string>
+    <string name="audio">Lyd</string>
+    <string name="subtitles">Undertekster</string>
+    <string name="subtitle_offset">Forskyvning: %1$s s</string>
+    <string name="method_direct">Direkte avspilling</string>
+    <string name="method_remux">Remuksing</string>
+    <string name="method_transcode">Omkoding</string>
+    <string name="skip_intro">Hopp over intro</string>
+    <string name="skip_recap">Hopp over sammendrag</string>
+    <string name="next_episode">Neste episode</string>
+    <string name="starts_in">Starter om %1$d s</string>
+    <string name="play_now">Spill nå</string>
+    <string name="watch_credits">Se rulletekst</string>
+
+    <string name="login_with_code">Logg inn med kode</string>
+    <string name="login_with_password">Logg inn med passord</string>
+    <string name="code_login_title">Logg inn med kode</string>
+    <string name="code_login_subtitle">Åpne %1$s på telefonen eller datamaskinen der du er logget inn, eller skann koden med kameraet.</string>
+    <string name="your_code">Koden din</string>
+    <string name="code_expires_in">Utløper om %1$s</string>
+    <string name="code_fetching">Henter kode …</string>
+    <string name="code_waiting">Venter på godkjenning …</string>
+    <string name="code_approved">Godkjent – logger inn …</string>
+    <string name="code_expired">Koden er utløpt. Lag en ny kode.</string>
+    <string name="code_denied">Innloggingen ble avvist på den andre enheten.</string>
+    <string name="new_code">Lag ny kode</string>
+    <string name="qr_code_description">QR-kode for innlogging</string>
+    <string name="forgot_password">Glemt passordet? Spør administratoren av serveren.</string>
+
+    <string name="cancel">Avbryt</string>
+    <string name="save">Lagre</string>
+    <string name="back_label">Tilbake</string>
+
+    <!-- Kalender (docs/ARR.md §2) -->
+    <string name="calendar">Kalender</string>
+    <string name="calendar_following">Følger</string>
+    <string name="calendar_all">Alle</string>
+    <string name="calendar_today">I dag</string>
+    <string name="calendar_previous_week">Forrige uke</string>
+    <string name="calendar_next_week">Neste uke</string>
+    <string name="calendar_premiere">Premiere</string>
+    <string name="calendar_empty_mine">Ingenting denne uken fra seriene du følger. Velg «Alle» for å se alt som kommer.</string>
+    <string name="calendar_empty_all">Ingen episoder eller filmer kommer ut denne uken.</string>
+
+    <!-- Hvem ser på? (docs/PROFILES.md) -->
+    <string name="who_is_watching">Hvem ser på?</string>
+    <string name="switch_profile">Bytt profil</string>
+    <string name="add_profile">Legg til profil</string>
+    <string name="profiles_continue">Fortsett uten å bytte</string>
+    <string name="kid_badge">BARN</string>
+    <string name="pin_title">PIN-kode for %1$s</string>
+    <string name="pin_hint">Bruk piltastene eller talltastene på fjernkontrollen.</string>
+    <string name="profile_name">Navn</string>
+    <string name="profile_kid">Barneprofil</string>
+    <string name="household_device">Del enheten med husstanden</string>
+</resources>
