@@ -157,6 +157,13 @@ export class Innloggingssperre {
   lyktes(ip: string, bruker: string) {
     for (const [k] of this.nøkler(ip, bruker)) this.feil.delete(k);
   }
+
+  /** Nytt passord (tilbakestilt): glem alle feilene for brukeren, fra alle IP-er. */
+  nullstill(bruker: string) {
+    const b = String(bruker ?? '').trim().toLowerCase().slice(0, 200);
+    if (!b) return;
+    for (const k of [...this.feil.keys()]) if (k === `b:${b}` || (k.startsWith('ip:') && k.endsWith(`|${b}`))) this.feil.delete(k);
+  }
 }
 
 /** Feilmeldingen når sperren slår inn (429). */

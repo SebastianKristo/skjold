@@ -372,4 +372,18 @@ CREATE TABLE immich_imports (
 );
 `,
   },
+  {
+    // «Glemt passordet?»: engangsnøkler for nytt passord (bare sha256 lagres, 30 minutter, én gang). Se glemt.ts.
+    version: 9,
+    sql: `
+CREATE TABLE password_resets (
+  token_hash text PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  used_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX password_resets_user_idx ON password_resets (user_id);
+`,
+  },
 ];

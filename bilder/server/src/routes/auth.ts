@@ -4,6 +4,7 @@ import { one } from '../db.js';
 import {
   createSession, deleteSession, hashPassword, sha256, Innloggingssperre, passwordProblem, safeReturn, sperretMelding, ukjentBrukerHash, publicUser, validEmail, verifyPassword, type UserRow,
 } from '../auth.js';
+import { glemtRoutes } from '../glemt.js';
 import { immichOf, linkAndImport } from '../immich-links.js';
 import { HttpError, baseUrl, clearCookie, needUuid, requireAdmin, requireUser, sessionCookie } from '../http.js';
 import { discover, exchangeCode, kanPasskey, oidcConfig, OidcError, oidcScope, startLogin, takeState, type OidcIdentity } from '../oidc.js';
@@ -14,6 +15,8 @@ export function authRoutes(f: FastifyInstance, app: App) {
   const { ctx } = app;
   const { sql } = ctx;
   const sperre = new Innloggingssperre({ hva: 'Bilder', logg: (m) => ctx.log.warn(m) });
+  // «Glemt passordet?» (Skjold Post): nytt passord via e-post fra Skjold Cloud. Nullstiller sperren.
+  glemtRoutes(f, app, sperre);
   const secure = (req: { protocol: string; headers: Record<string, unknown> }) =>
     (ctx.config.publicUrl ?? '').startsWith('https:') || String(req.headers['x-forwarded-proto'] ?? req.protocol) === 'https';
 

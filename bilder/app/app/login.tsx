@@ -3,6 +3,8 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, normalizeUrl } from '../src/api';
 import { BilderMark, SkjoldMark, Wordmark } from '../src/components/Brand';
+import { GlemtPassord } from '../src/components/GlemtPassord';
+import { glemtTilgjengelig } from '../src/glemt';
 import { Icon } from '../src/components/Icon';
 import { Button, Field, Kicker, Loading, T } from '../src/components/ui';
 import { loginWithSkjold } from '../src/skjoldLogin';
@@ -23,6 +25,7 @@ export default function Login() {
   const [version, setVersion] = useState<string | undefined>();
   const [skjold, setSkjold] = useState(true);
   const [passkey, setPasskey] = useState(false);
+  const [glemt, setGlemt] = useState(false);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -40,6 +43,7 @@ export default function Login() {
       const st = await api.setupStatus(base).catch(() => ({ needsAdmin: false, skjold: true, passkey: false }));
       setSkjold(st.skjold);
       setPasskey(st.passkey);
+      setGlemt(await glemtTilgjengelig(base));
       setUrl(base);
       setStep(st.needsAdmin ? 'setup' : 'login');
     } catch (e) {
@@ -134,6 +138,7 @@ export default function Login() {
         <Field label="Passord" icon="lock" value={password} onChangeText={setPassword} placeholder="Passord" secureTextEntry autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={login} />
         {error ? <T size={13} color={colors.danger}>{error}</T> : null}
         <Button title="Logg inn" onPress={login} loading={busy} disabled={!email.trim() || !password} />
+        <GlemtPassord url={url} tilgjengelig={glemt} start={email} />
       </View>
     );
   }
