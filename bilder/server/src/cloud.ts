@@ -67,7 +67,7 @@ export interface PairState {
 export type AutoState = 'off' | 'pairing' | 'waiting' | 'paired' | 'invalid_key' | 'error';
 export type TunnelState = 'off' | 'running' | 'restarting' | 'missing';
 
-interface Member {
+export interface Member {
   sub: string;
   name?: string;
   email?: string;
@@ -517,7 +517,8 @@ export class Cloud {
    * bruker (uten passord; de logger inn med Skjold). Fjernede medlemmer sperres, men slettes ikke.
    * Navn og profilbilde følger Skjold, unntatt bildet når brukeren har satt et eget (avatar_custom).
    */
-  async syncMembers(): Promise<{ created: number; updated: number; disabled: number }> {
+  /** Medlemmene av serveren i Skjold Cloud, uten å endre noe her. Profilbildet er en full adresse. */
+  async members(): Promise<Member[]> {
     const s = await this.load();
     if (!s) throw new Error('Serveren er ikke koblet til Skjold Cloud');
     const r = await this.ctx.fetch(`${s.url}/api/cloud/servers/${encodeURIComponent(s.server_id)}/members`, {
@@ -526,15 +527,21 @@ export class Cloud {
     });
     if (!r.ok) throw new Error(`Skjold Cloud svarte ${r.status} på medlemslisten`);
     const body = (await r.json()) as Member[] | { members?: Member[] };
-    const members = Array.isArray(body) ? body : body.members ?? [];
     const base = s.oidc?.issuer ?? s.url;
+    return (Array.isArray(body) ? body : body.members ?? []).filter((m) => m?.sub).map((m) => ({ ...m, picture: absolutePicture(m.picture, base) ?? undefined }));
+  }
+
+  async syncMembers(): Promise<{ created: number; updated: number; disabled: number }> {
+    const s = await this.load();
+    if (!s) throw new Error('Serveren er ikke koblet til Skjold Cloud');
+    const members = await this.members();
     const res = { created: 0, updated: 0, disabled: 0 };
     const subs: string[] = [];
     for (const m of members) {
       if (!m?.sub) continue;
       subs.push(m.sub);
       const role = m.role === 'owner' || m.role === 'admin' ? 'admin' : 'user';
-      const picture = absolutePicture(m.picture, base) ?? null;
+      const picture = m.picture ?? null;
       const bySub = await one<UserRow>(this.ctx.sql, 'SELECT * FROM users WHERE skjold_sub = $1', [m.sub]);
       const byEmail = !bySub && m.email ? await one<UserRow>(this.ctx.sql, 'SELECT * FROM users WHERE lower(email) = lower($1) AND skjold_sub IS NULL', [m.email]) : undefined;
       const u = bySub ?? byEmail;

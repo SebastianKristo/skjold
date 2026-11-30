@@ -6,7 +6,9 @@ import { one } from '../db.js';
 import { HttpError, needUuid, requireAdmin } from '../http.js';
 import { JOB_TYPES, removeDerived, type JobType } from '../jobs.js';
 import { scanLibrary } from '../library.js';
-import { ImmichClient, ImmichError, type ImportOptions } from '../immich.js';
+import { ImmichClient, ImmichError, type ImmichSettings, type ImmichUser, type ImportOptions } from '../immich.js';
+import { OfflineRescan, learnedMaps } from '../relocate.js';
+import { validEmail } from '../auth.js';
 import { getSetting, setSetting } from '../context.js';
 import { parsePathMap, type PathMap } from '../config.js';
 
@@ -83,44 +85,231 @@ export function adminRoutes(f: FastifyInstance, app: App) {
   // ---------- Immich ----------
   f.get('/api/admin/immich', async (req) => {
     requireAdmin(req);
-    const s = await getSetting<{ url: string; api_key: string }>(sql, 'immich');
-    return { configured: Boolean(s), url: s?.url ?? null, path_map: ctx.config.immichPathMap };
+    const s = await app.immich.settings();
+    return {
+      configured: Boolean((s.url && s.api_key) || s.db_url),
+      url: s.url ?? null,
+      api: Boolean(s.url && s.api_key),
+      db: Boolean(s.db_url),
+      source: s.db_url ? 'db' : s.url ? 'api' : null,
+      path_map: ctx.config.immichPathMap,
+      learned_paths: await learnedMaps(sql),
+      roots: ctx.config.immichRoots.map((path) => ({ path, exists: existsSync(path) })),
+    };
   });
 
-  /** Test og lagre adressen og API-nøkkelen. */
+  /**
+   * Test og lagre tilkoblingen: adressen og API-nøkkelen ({url, api_key}), og/eller Immich sin database ({db_url},
+   * bare lesing). Med databasen kan alle brukerne importeres uten nøkler.
+   */
   f.post('/api/admin/immich', async (req) => {
     requireAdmin(req);
-    const b = (req.body ?? {}) as { url?: string; api_key?: string };
-    const url = String(b.url ?? '').trim();
-    const key = String(b.api_key ?? '').trim();
-    if (!/^https?:\/\//.test(url) || !key) throw new HttpError(400, 'Skriv adressen til Immich (http:// eller https://) og en API-nøkkel');
-    const im = new ImmichClient(url, key, ctx.fetch);
-    try {
-      const info = await im.test();
-      await setSetting(sql, 'immich', { url: im.base, api_key: key });
-      return { ok: true, version: info.version, user: info.user, assets: await im.count() };
-    } catch (e) {
-      if (e instanceof ImmichError) throw new HttpError(400, e.message);
-      throw new HttpError(502, `Fikk ikke kontakt med Immich: ${e instanceof Error ? e.message : String(e)}`);
+    const b = (req.body ?? {}) as { url?: string; api_key?: string; db_url?: string | null };
+    const current = (await getSetting<ImmichSettings>(sql, 'immich')) ?? {};
+    const next: ImmichSettings = { ...current };
+    const out: Record<string, unknown> = { ok: true };
+    if (b.db_url !== undefined) {
+      if (b.db_url === null || b.db_url === '') delete next.db_url;
+      else {
+        const dbUrl = String(b.db_url).trim();
+        if (!/^postgres(ql)?:\/\//.test(dbUrl)) throw new HttpError(400, 'Databaseadressen må være på formen postgres://bruker:passord@vert:5432/immich');
+        let db;
+        try {
+          db = await app.immich.openDb(dbUrl);
+          const { DbSource } = await import('../immich-db.js');
+          const src = new DbSource(db, { api: null, resolve: async (x) => x });
+          out.users = (await src.users()).length;
+          next.db_url = dbUrl;
+        } catch (e) {
+          throw new HttpError(400, `Fikk ikke lest Immich sin database: ${e instanceof Error ? e.message : String(e)}`);
+        } finally {
+          await db?.close().catch(() => {});
+        }
+      }
     }
+    if (b.url !== undefined || b.api_key !== undefined) {
+      const url = String(b.url ?? '').trim();
+      const key = String(b.api_key ?? '').trim();
+      if (!/^https?:\/\//.test(url) || !key) throw new HttpError(400, 'Skriv adressen til Immich (http:// eller https://) og en API-nøkkel');
+      const im = new ImmichClient(url, key, ctx.fetch);
+      try {
+        const info = await im.test();
+        next.url = im.base;
+        next.api_key = key;
+        Object.assign(out, { version: info.version, user: info.user, assets: await im.count() });
+        if (out.users === undefined) out.users = await im.adminUsers().then((l) => l.length, () => null);
+      } catch (e) {
+        if (e instanceof ImmichError) throw new HttpError(400, e.message);
+        throw new HttpError(502, `Fikk ikke kontakt med Immich: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    await setSetting(sql, 'immich', next);
+    out.source = next.db_url || ctx.config.immichDbUrl ? 'db' : 'api';
+    return out;
+  });
+
+  /** Lagre en Immich-bruker vi har sett, så koblingen kan huskes. */
+  const rememberImmichUser = (u: ImmichUser) =>
+    sql.query(
+      `INSERT INTO immich_users (immich_id, email, name) VALUES ($1, $2, $3)
+       ON CONFLICT (immich_id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name`,
+      [u.id, u.email ?? '', u.name ?? ''],
+    );
+
+  /**
+   * Koblingstabellen: alle Immich-brukerne, hvem de er koblet til i Bilder (eller forslag: samme e-post, også
+   * medlemmer i Skjold Cloud som ikke finnes her ennå), og hvor mange bilder de har.
+   */
+  f.get('/api/admin/immich/users', async (req) => {
+    requireAdmin(req);
+    let src;
+    try {
+      src = await app.immich.source();
+    } catch (e) {
+      throw new HttpError(400, e instanceof Error ? e.message : String(e));
+    }
+    try {
+      const immichUsers = await src.users().catch((e) => {
+        throw new HttpError(502, `Fikk ikke hentet brukerne fra Immich: ${e instanceof Error ? e.message : String(e)}`);
+      });
+      for (const u of immichUsers) await rememberImmichUser(u);
+      const links = new Map(
+        (await sql.query<{ immich_id: string; user_id: string | null; skip: boolean; api_key: string | null; last_import_at: Date | null }>(
+          'SELECT immich_id, user_id, skip, api_key, last_import_at FROM immich_users',
+        )).map((r) => [r.immich_id, r]),
+      );
+      const bilder = await sql.query<{ id: string; email: string; name: string; avatar_url: string | null; skjold: boolean; is_disabled: boolean }>(
+        `SELECT id, email, name, avatar_url, (skjold_sub IS NOT NULL) AS skjold, is_disabled FROM users ORDER BY name, email`,
+      );
+      const members = await app.cloud.members().catch(() => []);
+      const subs = new Set((await sql.query<{ sub: string }>('SELECT skjold_sub AS sub FROM users WHERE skjold_sub IS NOT NULL')).map((r) => r.sub));
+      const cloudNew = members.filter((m) => !subs.has(m.sub) && !bilder.some((u) => m.email && u.email.toLowerCase() === m.email.toLowerCase()));
+      const rows = [];
+      for (const u of immichUsers) {
+        const link = links.get(u.id);
+        const us = await src.forUser(u.id).catch(() => null);
+        const email = (u.email ?? '').toLowerCase();
+        const sameEmail = bilder.find((b) => email && b.email.toLowerCase() === email);
+        const cloud = !sameEmail ? cloudNew.find((m) => email && m.email?.toLowerCase() === email) : undefined;
+        rows.push({
+          immich_id: u.id,
+          email: u.email,
+          name: u.name,
+          is_admin: Boolean(u.is_admin),
+          avatar_url: u.has_avatar ? `/api/admin/immich/users/${encodeURIComponent(u.id)}/avatar` : null,
+          asset_count: us ? await us.count().catch(() => null) : null,
+          /** Kan innholdet leses (database, eller API med nøkkel for brukeren)? */
+          readable: Boolean(us),
+          has_key: Boolean(link?.api_key),
+          user_id: link?.user_id ?? null,
+          skip: Boolean(link?.skip),
+          last_import_at: link?.last_import_at ?? null,
+          suggestion: sameEmail
+            ? { user_id: sameEmail.id, reason: 'email' }
+            : cloud
+              ? { create: { skjold_sub: cloud.sub, email: cloud.email ?? null, name: cloud.name ?? '' }, reason: 'cloud' }
+              : null,
+        });
+      }
+      return {
+        source: src.kind,
+        users: rows,
+        bilder_users: bilder.filter((u) => !u.is_disabled).map(({ is_disabled, ...u }) => u),
+        cloud_members: cloudNew.map((m) => ({ sub: m.sub, email: m.email ?? null, name: m.name ?? '', picture: m.picture ?? null })),
+      };
+    } finally {
+      await src.close?.();
+    }
+  });
+
+  /** Profilbildet til en Immich-bruker (til tabellen). */
+  f.get('/api/admin/immich/users/:id/avatar', async (req, reply) => {
+    requireAdmin(req);
+    const src = await app.immich.source().catch(() => null);
+    if (!src) throw new HttpError(404, 'Immich er ikke satt opp');
+    try {
+      const img = await src.avatar((req.params as { id: string }).id);
+      if (!img) throw new HttpError(404, 'Ingen profilbilde');
+      return reply.header('content-type', img.type).header('cache-control', 'private, max-age=3600').send(img.body);
+    } finally {
+      await src.close?.();
+    }
+  });
+
+  /**
+   * Lagre koblingene: {links: [{immich_id, user_id? , skip?, create?: {skjold_sub} | {email, name}, api_key?}]}.
+   * `create` lager Bilder-brukeren (et medlem fra Skjold Cloud logger inn med «Logg inn med Skjold»).
+   */
+  f.put('/api/admin/immich/users', async (req) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as { links?: Array<{ immich_id?: string; user_id?: string | null; skip?: boolean; create?: { skjold_sub?: string; email?: string; name?: string }; api_key?: string | null }> };
+    if (!Array.isArray(b.links)) throw new HttpError(400, 'links må være en liste');
+    const members = b.links.some((l) => l.create?.skjold_sub) ? await app.cloud.members().catch(() => []) : [];
+    const created: string[] = [];
+    for (const l of b.links) {
+      const immichId = String(l.immich_id ?? '').trim();
+      if (!immichId) throw new HttpError(400, 'immich_id mangler');
+      let userId: string | null = l.user_id === undefined ? null : l.user_id;
+      if (userId !== null && !(await one(sql, 'SELECT 1 FROM users WHERE id = $1', [needUuid(userId, 'bruker')]))) throw new HttpError(400, 'Fant ikke Bilder-brukeren');
+      if (l.create) {
+        const m = l.create.skjold_sub ? members.find((x) => x.sub === l.create!.skjold_sub) : undefined;
+        if (l.create.skjold_sub && !m) throw new HttpError(400, 'Fant ikke medlemmet i Skjold Cloud');
+        const email = String(m?.email ?? l.create.email ?? '').trim();
+        if (!validEmail(email) && !m) throw new HttpError(400, 'Skriv en gyldig e-postadresse for den nye brukeren');
+        const existing = await one<{ id: string }>(
+          sql,
+          'SELECT id FROM users WHERE ($1::text IS NOT NULL AND skjold_sub = $1) OR ($2 <> \'\' AND lower(email) = lower($2)) LIMIT 1',
+          [m?.sub ?? null, email],
+        );
+        if (existing) userId = existing.id;
+        else {
+          const [u] = await sql.query<{ id: string }>(
+            `INSERT INTO users (email, name, avatar_url, role, skjold_sub) VALUES ($1, $2, $3, 'user', $4) RETURNING id`,
+            [email || `${m!.sub}@skjold`, (m?.name ?? l.create.name ?? '').trim(), m?.picture ?? null, m?.sub ?? null],
+          );
+          userId = u.id;
+          created.push(u.id);
+        }
+      }
+      const key = l.api_key === undefined ? undefined : l.api_key ? String(l.api_key).trim() : null;
+      await sql.query(
+        `INSERT INTO immich_users (immich_id, user_id, skip, api_key, updated_at) VALUES ($1, $2, $3, $4, now())
+         ON CONFLICT (immich_id) DO UPDATE SET user_id = EXCLUDED.user_id, skip = EXCLUDED.skip,
+           api_key = CASE WHEN $5 THEN EXCLUDED.api_key ELSE immich_users.api_key END, updated_at = now()`,
+        [immichId, l.skip ? null : userId, Boolean(l.skip), key ?? null, key !== undefined],
+      );
+    }
+    return { ok: true, created };
   });
 
   f.post('/api/admin/immich/import', async (req, reply) => {
     const me = requireAdmin(req);
-    const b = (req.body ?? {}) as Partial<Omit<ImportOptions, 'path_map'>> & { path_map?: PathMap[] | string };
+    const b = (req.body ?? {}) as Partial<Omit<ImportOptions, 'path_map' | 'users'>> & { path_map?: PathMap[] | string; users?: string[] | 'all'; all?: boolean };
     const mode = b.mode === 'copy' ? 'copy' : 'link';
-    const pathMap = typeof b.path_map === 'string' ? parsePathMap(b.path_map) : Array.isArray(b.path_map) ? b.path_map.filter((m) => m?.from && m?.to) : ctx.config.immichPathMap;
-    await app.immich.client().catch((e) => {
+    const pathMap = typeof b.path_map === 'string' ? parsePathMap(b.path_map) : Array.isArray(b.path_map) ? b.path_map.filter((m) => m?.from && m?.to) : [...ctx.config.immichPathMap];
+    await app.immich.source().then((s) => s.close?.(), (e) => {
       throw new HttpError(400, e.message);
     });
+    // Alle brukerne (eller de valgte) etter koblingstabellen.
+    let users: ImportOptions['users'];
+    if (b.all || b.users === 'all' || Array.isArray(b.users)) {
+      const rows = await sql.query<{ immich_id: string; user_id: string }>(
+        `SELECT iu.immich_id, iu.user_id FROM immich_users iu JOIN users u ON u.id = iu.user_id
+          WHERE NOT iu.skip AND iu.user_id IS NOT NULL ORDER BY iu.name, iu.email`,
+      );
+      users = Array.isArray(b.users) ? rows.filter((r) => (b.users as string[]).includes(r.immich_id)) : rows;
+      if (!users.length) throw new HttpError(400, 'Koble minst én Immich-bruker til en bruker i Bilder først');
+    }
     const opts: ImportOptions = {
       owner_id: b.owner_id ? needUuid(b.owner_id) : me.id,
+      users,
       mode,
       albums: b.albums !== false,
       people: b.people !== false,
       favorites: b.favorites !== false,
       tags: b.tags !== false,
       archived: b.archived !== false,
+      thumbs: b.thumbs !== false,
       path_map: pathMap,
       copy_missing: Boolean(b.copy_missing),
     };
@@ -132,5 +321,37 @@ export function adminRoutes(f: FastifyInstance, app: App) {
   f.get('/api/admin/immich/import', async (req) => {
     requireAdmin(req);
     return app.immich.progress;
+  });
+
+  // ---------- filer som ikke finnes ----------
+  const rescan = new OfflineRescan(ctx);
+
+  /** Hvor mange filer som er borte, med eksempler og grunnen, så admin kan rette monteringen. */
+  f.get('/api/admin/offline', async (req) => {
+    requireAdmin(req);
+    const [count] = await sql.query<{ n: number; immich: number }>(
+      `SELECT count(*)::int AS n, count(*) FILTER (WHERE source = 'immich')::int AS immich FROM assets WHERE is_offline AND NOT is_trashed`,
+    );
+    const examples = await sql.query(
+      `SELECT a.id, a.original_name, a.original_path, a.immich_path, a.source, a.offline_reason AS reason, u.email AS owner_email
+         FROM assets a JOIN users u ON u.id = a.owner_id WHERE a.is_offline AND NOT a.is_trashed ORDER BY a.updated_at DESC LIMIT 5`,
+    );
+    return {
+      count: count.n,
+      immich: count.immich,
+      examples,
+      roots: ctx.config.immichRoots.map((path) => ({ path, exists: existsSync(path) })),
+      learned_paths: await learnedMaps(sql),
+      rescan: rescan.status,
+    };
+  });
+
+  /** «Søk etter filene igjen»: oversettelsen kjøres på nytt for alle offline-assets, og de som finnes, legges i kø. */
+  f.post('/api/admin/offline/rescan', async (req, reply) => {
+    requireAdmin(req);
+    const run = rescan.start();
+    if ((req.query as { wait?: string }).wait === 'true') return run;
+    reply.code(202);
+    return rescan.status;
   });
 }

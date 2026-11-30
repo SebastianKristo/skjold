@@ -45,6 +45,13 @@ export interface AppConfig {
   immichPathMap: PathMap[];
   /** Der Immich-biblioteket er montert i containeren (bare lesing). Brukes til å finne filene av seg selv. */
   immichRoot: string;
+  /**
+   * Alle mappene Immich-filene kan ligge i her (IMMICH_ROOTS, komma). Standard: immichRoot, /external og /bibliotek.
+   * Når en fil ikke finnes, prøves de i rekkefølge (se `findLocal`).
+   */
+  immichRoots: string[];
+  /** Immich sin Postgres (IMMICH_DB_URL), for import av alle Immich-brukerne uten API-nøkler. */
+  immichDbUrl?: string;
   /** Antall jobber som kjører samtidig. */
   jobConcurrency: number;
   /** Slå av jobbkøen (tester kjører jobbene selv). */
@@ -99,6 +106,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     localUrl: env.SKJOLD_LOCAL_URL ? trimSlash(env.SKJOLD_LOCAL_URL.trim()) : undefined,
     immichPathMap: parsePathMap(env.IMMICH_PATH_MAP),
     immichRoot: env.IMMICH_ROOT || '/immich',
+    immichRoots: [...new Set([env.IMMICH_ROOT || '/immich', ...(env.IMMICH_ROOTS ?? '/external,/bibliotek').split(',')].map((x) => trimSlash(x.trim())).filter(Boolean))],
+    immichDbUrl: env.IMMICH_DB_URL?.trim() || env.IMMICH_DATABASE_URL?.trim() || undefined,
     jobConcurrency: Math.max(1, Number(env.JOB_CONCURRENCY ?? 2)),
     startWorker: env.START_WORKER !== 'false',
     geodataFile: env.GEODATA_FILE || undefined,
