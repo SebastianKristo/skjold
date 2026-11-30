@@ -133,9 +133,13 @@ snapshot og hente ut filer i nettleseren. Skjold Backup på hytta henter fortsat
    | **Arkiv** | `/mnt/user/backup/arkiv` | Hvor backupene lagres |
    | **Kilde** | `/mnt/user` → `/kilde`, skrivebeskyttet | Det Skjold Backup kan ta backup av. Vises som **Denne serveren** |
    | **Tailscale** (*Show more settings*) | `/var/run/tailscale` | Valgfri: tailnet-oversikt og ping fra Tailscale-pluginen |
+   | **Skjold Cloud-nøkkel** | `skk_…` | Valgfri: Skjold-adressen `https://backup.skjold-lab.com` og «Logg inn med Skjold». Samme nøkkel som i de andre Skjold-containerne |
 
-3. **Apply**, og åpne WebUI (`http://192.168.1.20:8090`). Velg et passord.
-4. **Ny jobb** → **Denne serveren** → bla til mappa (f.eks. `/kilde/appdata/skjold`) → **Velg** → plan **daglig 04:00**.
+3. **Apply**, og åpne WebUI (`http://192.168.1.20:8090`). Med Skjold Cloud-nøkkel: **Logg inn med Skjold** (passord er
+   valgfritt). Uten: velg et passord.
+4. **Oppsettsveiviseren** tar deg gjennom navn, Skjold Cloud, Tailscale, maskiner og de første jobbene (forslag ut fra
+   `/kilde`: `appdata/skjold*`, musikk, bilder og Drive). Du kan også lage jobber selv: **Ny jobb** → **Denne serveren** →
+   bla til mappa → **Velg**.
    Anbefalte jobber står i [Backup → Anbefalt oppsett](../../docs/produkter/backup.md#anbefalt-oppsett).
 
 **Godt å vite:**

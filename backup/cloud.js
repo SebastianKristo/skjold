@@ -262,13 +262,15 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     return status();
   }
 
+  // Profilbildet som hel adresse: Skjold Cloud gir ofte en sti (/oauth/bilde/<sub>?v=…) hos utstederen.
+  const absPicture = pic => !pic ? '' : /^https?:\/\//i.test(pic) ? pic : pic.startsWith('/') ? trim((st.pairing && st.pairing.oidc && st.pairing.oidc.issuer) || cloudUrl()) + pic : '';
   function status() {
     const p = connected() ? st.pairing : null;
     return {
       state, connected: !!p, auto: !!(p && p.auto), cloudUrl: (p && p.cloud_url) || cloudUrl(),
       hasKey: !!key(), keySource: keySource(), paused: !!st.paused, error: lastError,
       nextRetryAt: nextRetryAt || 0,
-      account: p && p.account ? { email: p.account.email, name: p.account.name, picture: p.account.picture } : null,
+      account: p && p.account ? { email: p.account.email, name: p.account.name, picture: absPicture(p.account.picture) } : null,
       remote: p ? { enabled: remoteOn(), url: publicUrl(), hostname: (p.remote && p.remote.hostname) || '', error: (p.remote && p.remote.error) || '' } : null,
       pairedAt: (p && p.paired_at) || 0,
       tunnel: tunnel && p ? tunnel.status() : null,

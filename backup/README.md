@@ -25,13 +25,73 @@ uten å pakke ut arkivet.
 ## Innlogging og sikkerhet
 
 - **Tofaktor (TOTP):** Innstillinger → Sikkerhet → Sett opp. Skann QR-koden i en autentiseringsapp.
-- **Passkeys:** krever https. Kjør `tailscale serve --bg 8090` i Skjold Backup-containeren og åpne https-adressen den viser
-  (f.eks. `https://skjold-backup.<tailnet>.ts.net`). Legg til under Innstillinger → Sikkerhet.
+- **Passkeys:** krever https. Enklest over Skjold-adressen (se under). Ellers: kjør `tailscale serve --bg 8090` og åpne
+  https-adressen den viser (f.eks. `https://skjold-backup.<tailnet>.ts.net`). Legg til under Innstillinger → Sikkerhet.
 - **QR-kode fra Skjold Musikk-appen:** når Skjold Backup er koblet til Skjold Musikk (Innstillinger → Skjold Musikk), kan du
   skanne koden på innloggingssiden med telefonen og godkjenne i appen. Bare admin i Skjold Musikk slipper inn.
 - **Låst ute i Docker?** `docker exec skjold-backup node -e 'const f="/data/config.json",c=require(f);delete c.auth.totp;require("fs").writeFileSync(f,JSON.stringify(c,null,2))' && docker restart skjold-backup`
 - **Låst ute?** Slå av tofaktor fra Proxmox-verten:
   `pct exec 103 -- node -e 'const f="/opt/backup-gui/data/config.json",c=require(f);delete c.auth.totp;require("fs").writeFileSync(f,JSON.stringify(c,null,2))' && pct exec 103 -- systemctl restart backup-gui`
+
+## Skjold Cloud, Skjold-adressen og innlogging
+
+Skjold Backup kan kobles til **Skjold Cloud**, med samme konto som de andre Skjold-tjenestene. Da får den:
+
+- **Skjold-adressen** `https://backup.skjold-lab.com` (en Cloudflare-tunnel med `cloudflared`, uten åpne porter hjemme).
+- **«Logg inn med Skjold»** (OpenID Connect med PKCE S256) på innloggingssiden og ved førstegangsoppsettet. Bare eieren og dem
+  eieren har delt serveren med i Skjold Cloud, slipper inn (medlemslisten hentes fra Skjold Cloud). Andre får «Ingen tilgang».
+
+**Koble til**, på én av to måter:
+
+1. **Med nøkkel (automatisk):** lag en koblingsnøkkel på hjem.skjold-lab.com/cloud → «Koble servere automatisk» og sett den som
+   `SKJOLD_CLOUD_KEY` (feltet «Skjold Cloud-nøkkel» i Unraid-malen), eller lim den inn under **Innstillinger → Skjold Cloud**.
+   Backup kobler seg til selv. En ugyldig nøkkel (401) prøves ikke igjen før nøkkelen er byttet. Er Skjold Cloud nede, prøver
+   Backup igjen med økende ventetid (30 s til 30 min).
+2. **Med kode:** **Innstillinger → Skjold Cloud → Koble med kode**, og godkjenn koden i Skjold Cloud.
+
+Kortet i Innstillinger viser status, kontoen (med Skjold-ringen), Skjold-adressen, tunnelen og **Koble fra**. Hemmelighetene
+(nøkkelen, serverens nøkkel og tunnel-tokenet) ligger bare i `<data>/cloud.json` (modus 600) og sendes aldri til nettleseren.
+`instance_id` lagres der også, så samme installasjon blir samme server i Skjold Cloud.
+
+| Miljøvariabel | | |
+|---|---|---|
+| `SKJOLD_CLOUD_KEY` | tom | Koblingsnøkkelen (`skk_…`) |
+| `SKJOLD_CLOUD_REMOTE` | på | `av` slår av Skjold-adressen |
+| `SKJOLD_CLOUD_REMOTE_NAME` | `backup` | Navnet i Skjold-adressen |
+| `SKJOLD_LOCAL_URL` | `http://<IP>:8090` | Adressen på hjemmenettet som meldes til Skjold Cloud |
+| `CLOUDFLARED_BIN` | `cloudflared` i PATH | Uten cloudflared kjører Backup som før, uten Skjold-adresse |
+
+**Innlogging:**
+
+- **Førstegangsoppsett:** med Skjold Cloud koblet kan den første «Logg inn med Skjold» gjøre oppsettet ferdig uten passord
+  («Bruk passord i stedet» finnes). Passordet kan settes senere under Innstillinger. Over Skjold-adressen kan ingen velge
+  passord: der gjøres oppsettet med Skjold. Uten passord og passkey kan Skjold Cloud ikke kobles fra (da kommer du ikke inn igjen).
+- **Redirect-adresser:** Skjold-adressen, adressen på hjemmenettet og adressene nettleserne faktisk bruker (høyst 10). En ny
+  adresse meldes til Skjold Cloud (PUT) før innloggingen starter.
+- **Passkey** krever https. Over Skjold-adressen virker det alltid. På `http://<IP>:8090` forklarer innloggingssiden det.
+- **QR-kode:** godkjennes med Skjold-kontoen (QR-koden åpner Skjold-adressen på telefonen, du logger inn med Skjold og
+  bekrefter) eller i Skjold Musikk-appen som før.
+- **Skjold-ringen** rundt profilbildet vises bare når økten er startet med «Logg inn med Skjold».
+- Passord, tofaktor, passkeys, QR via Skjold Musikk, widgeten i Skjold Stack og nøkkelen til Skjold Musikk (`x-hytte-key`)
+  virker som før. «Logg inn med Skjold» hopper over tofaktor; Skjold-kontoen har sin egen sikkerhet.
+
+## Oppsettsveiviseren
+
+Ved første start (etter passord eller «Logg inn med Skjold») kommer en veiviser. Den kan åpnes igjen under
+**Innstillinger → Oppsett**. Installasjoner som allerede har jobber, får den ikke av seg selv.
+
+1. **Navn og rolle:** navnet på backupstedet (f.eks. «Hjemme» eller «Hytta») og om det skal ta backup av denne serveren, hente
+   fra andre maskiner eller begge deler.
+2. **Skjold Cloud:** lim inn koblingsnøkkelen eller koble med kode. Viser Skjold-adressen når den er klar.
+3. **Tailscale:** om klienten finnes, om socketen fra verten er montert (Docker) eller `tailscaled` kjører (LXC), om maskinen er
+   logget inn, tailnet og IP. I LXC kan Backup kjøre `tailscale up` og vise innloggingslenken, eller ta imot en auth-nøkkel.
+   I Docker forklarer den Tailscale-pluginen og feltet `/var/run/tailscale`. Når den er koblet, velger du maskinene her.
+4. **Maskiner:** SSH-nøkkelen med «Kopier», én ferdig kommando som legger den i `authorized_keys`, og «Test tilkobling»
+   (ssh + tar) med grønn eller rød status og forklaring av vanlige feil. Maskiner uten Tailscale legges til med vertsnavn eller
+   IP. En annen Skjold Backup legges til som maskin; flere backupsteder som synker kommer i neste versjon.
+5. **Første jobber:** forslag ut fra det som finnes i `/kilde` (`appdata/skjold*`, musikk-, bilde- og Drive-sharen), daglig etter
+   03:15 og hvor lenge versjonene beholdes. Lag jobbene med ett trykk.
+6. **Varsler og ferdig:** varsler via Unraid (og e-post, hvis det er satt opp i Unraid) og en oppsummering.
 
 ## Installere
 
@@ -52,7 +112,8 @@ Imaget `ghcr.io/sebastiankristo/skjold/backup:latest` bygges fra denne mappa (`D
 | `DEST_ROOT` | `/arkiv` | Arkivet (`.hytte-store`), speilene (`speil/`) og gjenopprettede filer |
 | `SOURCE_ROOT` | `/kilde` | Lokal kilde. Finnes mappa, vises noden «Denne serveren», og jobber og speil leser rett fra disken uten SSH |
 | `HYTTE_DOCKER` | `1` | Slår av selvoppdateringen (oppdater imaget i stedet) |
-| `HYTTE_NAME` | `hytte` | Navnet på backupstedet når Tailscale ikke svarer |
+| `HYTTE_NAME` | `hytte` | Navnet på backupstedet når Tailscale ikke svarer (navnet fra oppsettsveiviseren går foran) |
+| `SKJOLD_CLOUD_KEY` | tom | Koblingsnøkkel til Skjold Cloud (se over) |
 
 - **Nettverk:** host. Tailscale kjører på verten (Unraid-pluginen), og containeren når tailnetet gjennom den. Imaget har
   bare `tailscale`-klienten; monter inn `/var/run/tailscale` for tailnet-oversikt og ping.
@@ -69,8 +130,16 @@ På Proxmox-verten (CT 103 = backup-containeren med `/mnt/unraid` montert):
 CTID=103 bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/glass-dash/backup-gui/extras/backup-gui/install.sh)"
 ```
 
-Åpne `http://<CT-IP>:8090`, velg passord, kopier SSH-nøkkelen fra Innstillinger (tannhjulet nede til venstre)
-og legg den inn på nodene du vil ta backup av.
+Åpne `http://<CT-IP>:8090`, velg passord og følg oppsettsveiviseren.
+
+Med Skjold Cloud: `CLOUDFLARED=1` installerer cloudflared (fast versjon, sjekket med SHA-256), og `SKJOLD_CLOUD_KEY=skk_…`
+lagrer nøkkelen i `/opt/backup-gui/data/cloud.env` (lest av systemd med `EnvironmentFile`):
+
+```bash
+CTID=103 SKJOLD_CLOUD_KEY=skk_… bash -c "$(curl -fsSL …/install.sh)"
+```
+
+Uten disse kjører Skjold Backup som før, uten Skjold-adresse. Selvoppdateringen (`update-backup-gui`) endrer ikke tjenesten.
 
 ## Lagring
 
@@ -79,7 +148,8 @@ og legg den inn på nodene du vil ta backup av.
 ## Tester
 
 ```bash
-node --test tests/*.test.js   # starter serveren med en lokal kilde: backup, inkrementell kjøring, gjenoppretting og speil
+node --test tests/*.test.js   # lokal kilde (backup, gjenoppretting, speil), Skjold Cloud (falsk Cloud: 200/401/503, kode,
+                              # «Logg inn med Skjold», QR med Skjold-kontoen, passord) og oppsettsveiviseren
 python3 tests/layout.py        # skjermbilder på flere bredder (krever Playwright og en kjørende Skjold Backup)
 ```
 
