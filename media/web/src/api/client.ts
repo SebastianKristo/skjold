@@ -79,7 +79,9 @@ export interface RequestOptions {
 
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  // Blob/File (bildeopplasting) sendes som de er, med sin egen type; alt annet som JSON
+  const blob = typeof Blob !== 'undefined' && opts.body instanceof Blob ? opts.body : null;
+  if (opts.body !== undefined) headers['Content-Type'] = blob ? blob.type || 'application/octet-stream' : 'application/json';
   if (!opts.anonymous && token) headers.Authorization = `Bearer ${token}`;
 
   let res: Response;
@@ -87,7 +89,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     res = await fetch(`${API_BASE}${path}${buildQuery(opts.query)}`, {
       method: opts.method ?? 'GET',
       headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: blob ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
       signal: opts.signal,
       keepalive: opts.keepalive,
     });

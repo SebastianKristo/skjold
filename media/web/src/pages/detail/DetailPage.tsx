@@ -605,7 +605,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
       </div>
 
       {dialog === 'identify' && <IdentifyDialog item={item} onClose={() => setDialog(null)} onDone={(d) => { setItem(d); setDialog(null); }} />}
-      {dialog === 'edit' && <EditMetadataDialog item={item} onClose={() => setDialog(null)} onDone={(d) => { setItem(d); setDialog(null); }} />}
+      {dialog === 'edit' && <EditMetadataDialog item={item} onClose={() => setDialog(null)} onDone={(d) => { setItem(d); setDialog(null); }} onIdentify={() => setDialog('identify')} />}
       {dialog === 'segments' && <SegmentsDialog item={item} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); reload(); }} />}
       {dialog === 'subtitles' && <SubtitlesDialog item={item} onClose={() => setDialog(null)} onChanged={reload} />}
       {dialog === 'download' && <DownloadDialog item={item} season={null} onClose={() => setDialog(null)} />}
