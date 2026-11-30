@@ -157,7 +157,8 @@
   --fs-subtitle: 20px; /* dialogtitler, tomme tilstander */
   --fs-heading: 22px; /* seksjoner og hyller */
   --fs-title: 28px; /* sidetitler */
-  --fs-display: clamp(32px, 3.6vw, 48px); /* hero, detaljside, landingssider */
+  --fs-hero: clamp(26px, 2.4vw, 36px); /* titler på detaljsider: film, serie, person, samling */
+  --fs-display: clamp(32px, 3.6vw, 48px); /* hero på forsiden og landingssider («Se sammen») */
 
   --poster-w: 182px;
   --thumb-w: clamp(250px, 22vw, 380px);

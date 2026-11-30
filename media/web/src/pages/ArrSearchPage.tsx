@@ -7,12 +7,17 @@ import { ArrSetupHint, MovieSheet, ShowSheet, StatusPill, useArr } from '../comp
 import { EmptyState, ErrorState, PageLoader } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { Img } from '../components/Img';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toast';
 import { formatRelative } from '../utils/format';
 import { errorMessage, useAsync, useDebounced, useDocumentTitle } from '../utils/hooks';
 import '../styles/arr.css';
 
 type Kind = 'movie' | 'show';
+const KIND_TABS: { id: Kind; label: string }[] = [
+  { id: 'movie', label: 'Filmer' },
+  { id: 'show', label: 'Serier' },
+];
 
 const REQ_LABEL: Record<ArrRequest['status'], string> = { pending: 'Venter', approved: 'Godkjent', declined: 'Avslått', done: 'Ferdig', failed: 'Feilet' };
 const REQ_TONE: Record<ArrRequest['status'], string> = { pending: 'requested', approved: 'downloading', declined: 'declined', done: 'available', failed: 'failed' };
@@ -44,10 +49,8 @@ export function ArrSearchPage() {
 
   if (!arr.any) {
     return (
-      <div className="page page--padded-top arr-search">
-        <header className="page-header">
-          <h1 className="large-title">Søk og last ned</h1>
-        </header>
+      <div className="page arr-search">
+        <PageHeader title="Søk og last ned" />
         <ArrSetupHint what="å søke etter filmer og serier og laste dem ned" />
         <EmptyState icon="downloadCloud" title="Ikke tilgjengelig">
           Sonarr og Radarr er ikke satt opp på denne serveren.
@@ -58,11 +61,15 @@ export function ArrSearchPage() {
 
   const list = kind === 'movie' ? results.data?.movies ?? [] : results.data?.shows ?? [];
   return (
-    <div className="page page--padded-top arr-search">
-      <header className="page-header">
-        <h1 className="large-title">Søk og last ned</h1>
-      </header>
-      <label className="arr-search__bar">
+    <div className="page arr-search">
+      <PageHeader
+        title="Søk og last ned"
+        subtitle={arr.needsApproval ? 'Forespørsler må godkjennes av en administrator.' : undefined}
+        tabs={KIND_TABS.filter((t) => (t.id === 'movie' ? arr.radarr : arr.sonarr))}
+        tab={kind}
+        onTab={setKind}
+      />
+      <label className="searchfield arr-search__bar">
         <Icon name="search" size={22} />
         <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'movie' ? 'Søk etter filmer …' : 'Søk etter serier …'} aria-label="Søk etter filmer og serier" data-nav />
         {text && (
@@ -71,21 +78,6 @@ export function ArrSearchPage() {
           </button>
         )}
       </label>
-      <div className="arr-search__tools">
-        <div className="segmented" role="tablist" aria-label="Type">
-          {arr.radarr && (
-            <button role="tab" aria-selected={kind === 'movie'} className={kind === 'movie' ? 'is-active' : ''} onClick={() => setKind('movie')} data-nav>
-              <Icon name="film" size={16} /> Filmer
-            </button>
-          )}
-          {arr.sonarr && (
-            <button role="tab" aria-selected={kind === 'show'} className={kind === 'show' ? 'is-active' : ''} onClick={() => setKind('show')} data-nav>
-              <Icon name="tv" size={16} /> Serier
-            </button>
-          )}
-        </div>
-        {arr.needsApproval && <span className="muted" style={{ fontSize: 13 }}>Forespørsler må godkjennes av en administrator.</span>}
-      </div>
 
       {q && results.loading && !results.data && <PageLoader />}
       {results.error && <ErrorState error={results.error} onRetry={results.reload} />}

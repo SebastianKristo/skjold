@@ -62,11 +62,11 @@
   font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 600; letter-spacing: 0.1em;
   background: rgba(125, 211, 168, 0.18); color: #9ff0c4; border: 0.5px solid rgba(125, 211, 168, 0.4);
 }
-.pp-badge--lock { background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.75); border-color: rgba(255, 255, 255, 0.18); letter-spacing: 0; padding: 0 7px; }
-.pp-prof--add .pp-prof__av { background: rgba(255, 255, 255, 0.06); border: 1.5px dashed rgba(255, 255, 255, 0.3); box-shadow: none; color: rgba(255, 255, 255, 0.8); }
+.pp-badge--lock { background: var(--fill-hover); color: rgba(255, 255, 255, 0.75); border-color: rgba(255, 255, 255, 0.18); letter-spacing: 0; padding: 0 7px; }
+.pp-prof--add .pp-prof__av { background: var(--fill); border: 1.5px dashed rgba(255, 255, 255, 0.3); box-shadow: none; color: rgba(255, 255, 255, 0.8); }
 .pp__foot { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; padding: 24px 24px 40px; }
-.pp-close { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.08); border: 0.5px solid rgba(255, 255, 255, 0.16); color: #fff; }
-.pp-close:hover { background: rgba(255, 255, 255, 0.16); }
+.pp-close { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line-strong); color: #fff; }
+.pp-close:hover { background: var(--fill-active); }
 
 /* PIN pad */
 .pin { display: flex; flex-direction: column; align-items: center; gap: 18px; animation: pp-in 0.25s var(--ease); }
@@ -83,11 +83,11 @@
 .pin__pad { display: grid; grid-template-columns: repeat(3, 76px); gap: 16px 22px; }
 .pin__key {
   width: 76px; height: 76px; border-radius: 50%; font-size: var(--fs-title); font-weight: 500; color: #fff;
-  background: rgba(255, 255, 255, 0.1); border: 0.5px solid rgba(255, 255, 255, 0.16);
+  background: var(--fill-hover); border: 1px solid var(--line-strong);
   -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
   display: grid; place-items: center; font-variant-numeric: tabular-nums; transition: background 0.12s, transform 0.12s;
 }
-.pin__key:hover { background: rgba(255, 255, 255, 0.18); }
+.pin__key:hover { background: var(--fill-active); }
 .pin__key:active { transform: scale(0.94); background: rgba(255, 255, 255, 0.3); }
 .pin__key--ghost { background: transparent; border-color: transparent; font-size: var(--fs-body); }
 .pin__key:disabled { opacity: 0.35; }

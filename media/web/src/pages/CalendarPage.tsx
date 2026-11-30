@@ -7,6 +7,7 @@ import { ArrSetupHint, DownloadStateLabel, MovieSheet, ShowSheet, useArr } from 
 import { ErrorState, PageLoader, ProgressBar } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { Img } from '../components/Img';
+import { PageHeader } from '../components/PageHeader';
 import { useAsync, useDocumentTitle } from '../utils/hooks';
 import { readLocal, writeLocal } from '../utils/storage';
 import '../styles/arr.css';
@@ -34,6 +35,11 @@ function timeOf(it: CalendarEntry): string | null {
 }
 
 const RELEASE: Record<string, string> = { cinema: 'Kinopremiere', digital: 'Digital utgivelse', physical: 'Fysisk utgivelse' };
+
+const SCOPE_TABS: { id: 'mine' | 'all'; label: string }[] = [
+  { id: 'mine', label: 'Følger' },
+  { id: 'all', label: 'Alle' },
+];
 
 export function CalendarPage() {
   useDocumentTitle('Kalender');
@@ -93,10 +99,8 @@ export function CalendarPage() {
   const visible = days.filter((d) => (byDay.get(ymd(d))?.length ?? 0) > 0 || ymd(d) === selected);
 
   return (
-    <div className="page page--padded-top cal">
-      <header className="page-header">
-        <h1 className="large-title">Kalender</h1>
-      </header>
+    <div className="page cal">
+      <PageHeader title="Kalender" tabs={SCOPE_TABS} tab={scope} onTab={setScope} />
       <ArrSetupHint what="kommende episoder og filmer fra Sonarr og Radarr i kalenderen" />
 
       <section className="cal-week" aria-label="Uke">
@@ -104,7 +108,7 @@ export function CalendarPage() {
           <div className="cal-week__month">{monthLabel}</div>
           <span className="spacer" />
           {ymd(mondayOf(today)) !== ymd(week) && (
-            <button className="cal-today-btn" onClick={() => shiftWeek(0)} data-nav>
+            <button className="btn btn--sm" onClick={() => shiftWeek(0)} data-nav>
               I dag
             </button>
           )}
@@ -138,13 +142,6 @@ export function CalendarPage() {
       </section>
 
       <div className="cal-toolbar">
-        <div className="segmented" role="tablist" aria-label="Vis">
-          {(['mine', 'all'] as const).map((k) => (
-            <button key={k} role="tab" aria-selected={scope === k} className={scope === k ? 'is-active' : ''} onClick={() => setScope(k)} data-nav>
-              {k === 'mine' ? 'Følger' : 'Alle'}
-            </button>
-          ))}
-        </div>
         <div className="cal-legend" aria-hidden>
           <span><i className="st-dot st-dot--available" /> I biblioteket</span>
           <span><i className="st-dot st-dot--downloading" /> Laster ned</span>

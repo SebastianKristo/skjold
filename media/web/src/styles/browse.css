@@ -91,30 +91,6 @@
   gap: 6px;
   min-width: 0;
 }
-.phead__icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: inline-grid;
-  place-items: center;
-  color: rgba(255, 255, 255, 0.82);
-  flex: none;
-  transition: background 0.15s, color 0.15s;
-}
-.phead__icon:hover:not(:disabled),
-.phead__icon[aria-expanded='true'] {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-}
-.phead__icon.is-on {
-  color: var(--accent);
-}
-.phead__icon:disabled {
-  opacity: 0.35;
-}
-.phead__icon:focus-visible {
-  border-radius: 50%;
-}
 .size-slider {
   display: inline-flex;
   align-items: center;
@@ -164,7 +140,7 @@
 }
 .stepper__list:hover,
 .stepper__list[aria-expanded='true'] {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--fill-hover);
   color: #fff;
 }
 .stepper__list:focus-visible {
@@ -226,24 +202,6 @@
   margin-left: auto;
   display: flex;
   gap: 4px;
-}
-.shelf__arrow {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: #fff;
-  transition: background 0.15s, opacity 0.15s;
-}
-.shelf__arrow:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-}
-.shelf__arrow:disabled {
-  opacity: 0.28;
-}
-.shelf__arrow:focus-visible {
-  border-radius: 50%;
 }
 @media (hover: none) {
   .shelf__arrows {
@@ -500,7 +458,7 @@
 .card__tool--edit:hover,
 .card__tool-btn:hover,
 .card__tool-btn[aria-expanded='true'] {
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--fill-active);
 }
 .card__tool--edit:focus-visible,
 .card__tool-btn:focus-visible {
@@ -691,7 +649,7 @@
 }
 .selbar__btn:hover:not(:disabled),
 .selbar__close:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--fill-hover);
 }
 .selbar__close {
   width: 36px;
@@ -744,7 +702,7 @@
   transition: background 0.15s;
 }
 .act-row:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--fill);
 }
 .act-row:focus-visible {
   border-radius: var(--r-sm);
@@ -836,7 +794,7 @@
   color: var(--label-2);
   padding: 4px 10px;
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--fill);
 }
 .poster-grid {
   display: grid;
@@ -982,7 +940,7 @@
 .detail__poster {
   position: relative;
   aspect-ratio: 2 / 3;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
   overflow: hidden;
   background: var(--placeholder);
 }
@@ -1040,7 +998,7 @@
   flex-direction: column;
 }
 .detail__title {
-  font-size: clamp(24px, 2.1vw, 34px);
+  font-size: var(--fs-hero);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.12;
@@ -1168,31 +1126,56 @@
   padding: 0 18px 0 14px;
   margin-right: 10px;
 }
+/* Runde ikonknapper i sidehodet, på hyllene og på detaljsiden – samme utseende som .icon-btn (components.css).
+   Sidehodet og hyllepilene er litt mindre (36) fordi de står i lave rader. */
+.phead__icon,
+.shelf__arrow,
 .dbtn {
+  display: inline-grid;
+  place-items: center;
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  display: inline-grid;
-  place-items: center;
-  color: rgba(255, 255, 255, 0.92);
-  --check-ink: #141416;
-  transition: background 0.15s, color 0.15s, transform 0.15s var(--ease);
+  flex: none;
+  color: var(--text);
+  transition:
+    background var(--dur-1),
+    color var(--dur-1),
+    opacity var(--dur-1),
+    transform var(--dur-1) var(--ease-standard);
 }
+.phead__icon,
+.shelf__arrow {
+  width: 36px;
+  height: 36px;
+}
+.phead__icon:hover:not(:disabled),
+.phead__icon[aria-expanded='true'],
+.shelf__arrow:hover:not(:disabled),
 .dbtn:hover:not(:disabled),
 .dbtn[aria-expanded='true'] {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--fill-hover);
 }
-.dbtn:active:not(:disabled) {
+.dbtn:active:not(:disabled),
+.phead__icon:active:not(:disabled) {
   transform: scale(0.92);
 }
+.phead__icon:disabled,
+.shelf__arrow:disabled,
 .dbtn:disabled {
-  opacity: 0.5;
+  opacity: 0.32;
 }
+.phead__icon.is-on,
 .dbtn.is-on {
   color: var(--accent);
 }
+.phead__icon:focus-visible,
+.shelf__arrow:focus-visible,
 .dbtn:focus-visible {
   border-radius: 50%;
+}
+.dbtn {
+  --check-ink: #141416;
 }
 /* Temamusikk: høyttaler med tre små søyler som beveger seg mens sangen spilles */
 .theme-btn {
@@ -1395,7 +1378,7 @@
   color: var(--label-2);
 }
 .resume__close:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--fill-hover);
   color: #fff;
 }
 .resume__rows {
@@ -1420,7 +1403,7 @@
 }
 .resume__row.is-focused {
   outline-color: var(--accent);
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--fill-hover);
   color: #fff;
 }
 .resume__row:focus-visible {

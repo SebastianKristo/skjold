@@ -9,6 +9,7 @@ import { useAuth } from '../auth/AuthContext';
 import { Spinner } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { Img } from '../components/Img';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toast';
 import { PartyAvatar } from '../party/PartyAvatar';
 import { enterRoom, playableFor, useStartParty } from '../party/start';
@@ -43,6 +44,7 @@ export function PartyPage() {
 // ---------------------------------------------------------------- start page
 
 function PartyStart() {
+  const { system } = useAuth();
   const navigate = useNavigate();
   const notify = useToast();
   const startParty = useStartParty();
@@ -80,9 +82,9 @@ function PartyStart() {
   };
 
   return (
-    <div className="page page--padded-top party">
+    <div className="page party">
+      <PageHeader title="Se sammen" subtitle={system?.name} />
       <header className="party__hero">
-        <div className="party__eyebrow">SE SAMMEN</div>
         <h1 className="party__title">Se sammen, uansett hvor dere er.</h1>
         <p className="party__lead">Åpne et rom, del koden, og alle spiller av samtidig. Verten velger hva som vises, eller hele rommet stemmer.</p>
       </header>
@@ -349,7 +351,7 @@ function Room({ code }: { code: string }) {
     <div className="page page--padded-top party party--room">
       <header className="party-room__head">
         <div>
-          <div className="party__eyebrow">SE SAMMEN · {vote ? 'ALLE STEMMER' : 'VERTEN VELGER'}</div>
+          <div className="t-label party__eyebrow">SE SAMMEN · {vote ? 'ALLE STEMMER' : 'VERTEN VELGER'}</div>
           <h1 className="party-room__title">{item ? item.showTitle ?? item.title : 'Velg hva dere skal se'}</h1>
           <p className="party__lead party__lead--sm">
             {room.isHost

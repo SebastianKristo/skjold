@@ -1,9 +1,9 @@
 /* «Se sammen» – the start page, the room and the chip in the player. Skjold gold on the dark canvas, Silo-soft cards. */
 
 .party {
-  --party-card: #262626;
-  --party-card-2: #2e2e2e;
-  --party-line: rgba(255, 255, 255, 0.08);
+  --party-card: var(--surface-2);
+  --party-card-2: var(--surface-3);
+  --party-line: var(--line);
   max-width: 1180px;
 }
 .party--center {
@@ -11,20 +11,17 @@
   display: grid;
   place-items: center;
 }
+/* «Øyenbrynet» over romtittelen: felles .t-label i aksentfarge */
+.party__eyebrow {
+  color: var(--accent);
+  margin-bottom: var(--s2);
+}
 .party__hero {
   max-width: 760px;
-  margin: var(--s4) 0 var(--s7);
-}
-.party__eyebrow {
-  font-family: var(--font-mono);
-  font-size: var(--fs-caption);
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  color: var(--accent);
-  margin-bottom: var(--s3);
+  margin: var(--s2) 0 var(--s7);
 }
 .party__title {
-  font-size: clamp(32px, 4.4vw, 54px);
+  font-size: var(--fs-display);
   line-height: 1.04;
   font-weight: 800;
   letter-spacing: -0.025em;
@@ -78,7 +75,7 @@
 }
 @media (max-width: 860px) {
   .party__cards {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .party-card,
@@ -197,6 +194,7 @@
 .party-join {
   width: 100%;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s3);
   margin-top: var(--s2);
 }
@@ -207,8 +205,8 @@
   height: 64px;
   padding: 0 8px 0 20px;
   border-radius: var(--r-lg);
-  background: rgba(0, 0, 0, 0.28);
-  box-shadow: inset 0 0 0 1px var(--party-line);
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
   transition: box-shadow 0.15s;
 }
 .party-code:focus-within {
@@ -297,7 +295,7 @@
   margin: var(--s3) 0 var(--s6);
 }
 .party-room__title {
-  font-size: clamp(28px, 3.4vw, 42px);
+  font-size: var(--fs-hero);
   line-height: 1.08;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -523,7 +521,7 @@
   max-width: 220px;
   height: 4px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--fill-hover);
   overflow: hidden;
 }
 .party-votes__bar span {
@@ -683,14 +681,14 @@
   height: 34px;
   padding: 0 6px 0 12px;
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--fill-hover);
   color: #fff;
   font-size: var(--fs-small);
   font-weight: 600;
 }
 .pchip__btn:hover,
 .pchip__btn.is-open {
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--fill-active);
 }
 .pchip__dot {
   width: 8px;

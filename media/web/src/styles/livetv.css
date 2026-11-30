@@ -17,7 +17,7 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 .live-chip--logo {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--fill);
   padding: 4px;
 }
 .live-chip--logo img {
@@ -52,7 +52,7 @@
   letter-spacing: 0.08em;
 }
 .live-badge.is-behind {
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--fill-active);
 }
 .live-badge--sm {
   height: 18px;
@@ -354,7 +354,7 @@
   gap: 2px;
   padding: 0 10px;
   border-radius: var(--r-sm);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--fill);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
   text-align: left;
   color: var(--label);
@@ -375,7 +375,7 @@
 }
 .tvg__prog:hover,
 .tvg__prog:focus-visible {
-  background: rgba(255, 255, 255, 0.13);
+  background: var(--fill-hover);
 }
 .tvg__prog.is-live {
   background: rgba(217, 164, 65, 0.16);
@@ -467,7 +467,7 @@
 }
 .live-progress {
   height: 4px;
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--fill-hover);
 }
 .live-progress span {
   display: block;
@@ -549,7 +549,7 @@
   text-overflow: ellipsis;
 }
 .live-guide__sub {
-  color: rgba(235, 235, 245, 0.6);
+  color: var(--text-2);
   font-size: var(--fs-caption);
   white-space: nowrap;
   overflow: hidden;
@@ -557,7 +557,7 @@
 }
 .live-guide__bar {
   height: 3px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--fill-hover);
 }
 @media (max-width: 640px) {
   .tvg {
@@ -626,7 +626,7 @@
   height: 32px;
   padding: 0 8px;
   border-radius: var(--r-sm);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--fill);
   border: 1px solid var(--line-strong);
   color: inherit;
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);

@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/endpoints';
 import type { Genre, ItemSummary, LetterIndex, RecommendedRow, SortKey } from '../api/types';
+import { useAuth } from '../auth/AuthContext';
 import { EmptyState, ErrorState, PageLoader, Spinner } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { Img } from '../components/Img';
 import { LibraryMenu } from '../components/LibraryMenu';
 import { MediaCard } from '../components/MediaCard';
 import { Menu } from '../components/Menu';
-import { POSTER_MAX, POSTER_MIN, posterVars, usePosterSize } from '../components/PageHeader';
+import { PageHeader, POSTER_MAX, POSTER_MIN, posterVars, usePosterSize } from '../components/PageHeader';
 import { usePlay } from '../components/PlayContext';
 import { useShellData } from '../components/ShellData';
 import { Shelf } from '../components/Shelf';
@@ -16,7 +17,7 @@ import { useToast } from '../components/Toast';
 import { errorMessage, useDocumentTitle, useIntersection } from '../utils/hooks';
 import { readLocal, writeLocal } from '../utils/storage';
 import { getWebPrefs } from '../utils/webPrefs';
-import { Breadcrumb, CollectionsView } from './CollectionsPages';
+import { CollectionsView } from './CollectionsPages';
 import '../styles/library.css';
 
 const PAGE = 60;
@@ -67,9 +68,10 @@ function useLibraryFilters() {
   };
 }
 
-/** Et bibliotek (`libraryId`) eller alle av en type (`/movies`, `/shows`). Silo-oppsett: sti, «Bland» og faner øverst. */
+/** Et bibliotek (`libraryId`) eller alle av en type (`/movies`, `/shows`). Felles sidehode: navnet, faner i midten, «Bland» til høyre. */
 export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'movie' | 'show' }) {
   const { libraries } = useShellData();
+  const { system } = useAuth();
   const [params, setParams] = useSearchParams();
   const { play } = usePlay();
   const notify = useToast();
@@ -128,25 +130,21 @@ export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'm
 
   return (
     <div className="library" style={posterVars(size)}>
-      <header className="lib-head page">
-        <div className="lib-head__id">
-          <Breadcrumb parts={['Bibliotek', title]} />
-          <LibraryMenu library={lib} />
-        </div>
-        <div className="lib-head__tools">
-          <button className="lib-shuffle" onClick={() => void shuffle()} disabled={shuffling} data-nav>
-            {shuffling ? <Spinner size={16} /> : <Icon name="shuffle" size={17} strokeWidth={2} />}
+      <PageHeader
+        className="page"
+        title={title}
+        subtitle={system?.name}
+        menu={<LibraryMenu library={lib} />}
+        tabs={TABS}
+        tab={tab}
+        onTab={setTab}
+        extra={
+          <button className="btn btn--sm" onClick={() => void shuffle()} disabled={shuffling} data-nav>
+            {shuffling ? <Spinner size={16} /> : <Icon name="shuffle" size={16} strokeWidth={2} />}
             Bland
           </button>
-          <nav className="lib-tabs" role="tablist" aria-label="Visning">
-            {TABS.map((t) => (
-              <button key={t.id} role="tab" aria-selected={tab === t.id} className={`lib-tabs__tab ${tab === t.id ? 'is-active' : ''}`} onClick={() => setTab(t.id)} data-nav>
-                {t.label}
-              </button>
-            ))}
-          </nav>
-        </div>
-      </header>
+        }
+      />
 
       {tab === 'recommended' && <Recommended type={type} libraryId={libraryId} />}
       {tab === 'library' && <LibraryGrid type={type} libraryId={libraryId} title={title} size={size} onSize={setSize} />}

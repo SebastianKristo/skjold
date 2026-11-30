@@ -42,7 +42,7 @@ export function LiveTvPage() {
   const play = useCallback((c: Pick<LiveChannel, 'id'>) => navigate(`/tv/play/${encodeURIComponent(c.id)}`), [navigate]);
 
   return (
-    <div className="page page--padded-top livetv">
+    <div className="page livetv">
       <PageHeader
         title="Direkte-TV"
         subtitle={system?.name}
