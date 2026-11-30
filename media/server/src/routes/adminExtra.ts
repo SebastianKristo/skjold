@@ -16,6 +16,7 @@ import { engineActive, engineState } from '../engine/state.js';
 import { listSessions, destroySession } from '../playback/hls.js';
 import { tokenHash, blockDirectStream } from '../admin/hooks.js';
 import { liveSessions, markStopped, historyRows, historyEntry, readFfmpegLog, activeUsers, clearHistory, getLive, type LiveSession } from '../admin/history.js';
+import { backfillHistory, historyStats } from '../admin/stats.js';
 import { listAlerts, alertCounts, clearAlerts, recordAlert } from '../admin/alerts.js';
 import { readLogs } from '../admin/logbuf.js';
 import { currentMbps, series, RANGES, type RangeId } from '../admin/metrics.js';
@@ -364,6 +365,12 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
   app.delete('/api/admin/history', adminOnly, async () => {
     clearHistory();
     return { ok: true };
+  });
+
+  // ───────────── Statistikk (hva folk har sett, hvor lenge og når)
+  app.get<{ Querystring: { from?: string; to?: string; userId?: string } }>('/api/admin/stats', adminOnly, async (req) => {
+    await backfillHistory().catch(() => 0);
+    return historyStats({ from: req.query.from || undefined, to: req.query.to || undefined, userId: req.query.userId || undefined });
   });
 
   // ───────────── Maintenance (Planlagte oppgaver)

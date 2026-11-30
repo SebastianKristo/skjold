@@ -18,6 +18,7 @@ import { UsersPage } from './UsersPage';
 import { MetadataPage } from './MetadataPage';
 import { DownloadersPage } from './DownloadersPage';
 import { ActivityPage, DashboardPage, HistoryPage, LogsPage, RequestsPage } from './StatusPages';
+import { StatsPage } from './StatsPage';
 import '../../styles/settings.css';
 
 const COMPONENTS: Record<string, ComponentType> = {
@@ -39,6 +40,7 @@ const COMPONENTS: Record<string, ComponentType> = {
   'server/oppgaver': ScheduledTasksPage,
   'server/avansert': AdvancedPage,
   'status/dashbord': DashboardPage,
+  'status/statistikk': StatsPage,
   'status/aktivitet': ActivityPage,
   'status/historikk': HistoryPage,
   'status/foresporsler': RequestsPage,
