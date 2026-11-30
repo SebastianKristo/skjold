@@ -116,6 +116,8 @@ export function LiveTvSettingsPage() {
         )}
       </Section>
 
+      <FreeTv disabled={!jellyfin} sourcesKey={custom.map((c) => c.id).join(',')} apply={apply} />
+
       <NotAvailable />
 
       <Advanced data={data} apply={apply} />
@@ -424,6 +426,50 @@ function OwnSourceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (o
       </Row>
       {err && <Note tone="red">{err}</Note>}
     </Sheet>
+  );
+}
+
+/** Gratis kanaler fra Free-TV-listen (github.com/Free-TV/IPTV): ett land om gangen, med TV-guide der den finnes. */
+function FreeTv({
+  disabled,
+  sourcesKey,
+  apply,
+}: {
+  disabled: boolean;
+  sourcesKey: string;
+  apply: (what: string, fn: () => Promise<LiveAdminOverview>, ok?: string) => Promise<void>;
+}) {
+  const [list, setList] = useState<{ id: string; name: string; guide: boolean; added: boolean }[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {
+    livetvApi.admin.freeTv().then(setList, () => setList([]));
+  }, [sourcesKey]);
+  if (!list?.length) return null;
+  return (
+    <Section
+      title="Gratis kanaler fra hele verden"
+      description="Ferdige lister fra Free-TV-prosjektet på GitHub. Listene har bare kanaler som sendes gratis i hjemlandet – ingen betalingskanaler. Mange er sperret utenfor landet sitt, og noen kan slutte å virke uten varsel."
+    >
+      <div className="a-filters">
+        {list.map((c) => (
+          <Button
+            key={c.id}
+            size="sm"
+            icon={c.added ? 'check' : 'plus'}
+            variant={c.added ? undefined : 'gold'}
+            disabled={disabled || c.added || busy !== null}
+            onClick={async () => {
+              setBusy(c.id);
+              await apply(`freetv-${c.id}`, () => livetvApi.admin.addFreeTv(c.id), `${c.name}: kanalene er lagt til under «Egne kilder»`);
+              setBusy(null);
+            }}
+          >
+            {busy === c.id ? 'Legger til …' : c.name}
+            {c.guide ? '' : ' (uten guide)'}
+          </Button>
+        ))}
+      </div>
+    </Section>
   );
 }
 

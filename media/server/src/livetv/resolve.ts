@@ -58,7 +58,12 @@ export async function resolveStream(p: PresetChannel, fetchJson: FetchJson = def
   else if (s.kind === 'nrk') {
     let lastErr: Error | null = null;
     url = '';
-    for (const id of s.ids) {
+    // Først NRKs «muxed»-strøm: bilde og lyd i samme spor, så Jellyfin ikke kan koble feil (svart bilde).
+    if (s.muxed) {
+      const r = await fetchJson(s.muxed).catch(() => null);
+      if (r && r.status >= 200 && r.status < 300) url = s.muxed;
+    }
+    for (const id of url ? [] : s.ids) {
       try {
         const r = await fetchJson(`${NRK_PSAPI}/playback/manifest/channel/${encodeURIComponent(id)}`);
         if (r.status === 404) {
