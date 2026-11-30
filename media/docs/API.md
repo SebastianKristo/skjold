@@ -733,3 +733,56 @@ tilgjengelig for denne profilen" }`. Rating ages: A/G/TV-Y/TV-G = 0, TV-Y7 = 7, 
 and can't create requests. Jellyfin mode: the profile's hidden Jellyfin user gets `Policy.MaxParentalRating = <age>` and
 `BlockUnratedItems` (Movie, Trailer, Series, Other, ChannelContent, LiveTvProgram) on create/edit/switch and the kid's first request.
 
+
+## Se sammen (watch party)
+
+Rooms where everybody plays the same film or episode at the same time (`server/src/party/`, `server/src/routes/party.ts`). Signed-in
+users only. Rooms live in memory – they disappear when the server restarts. Every member streams with their own normal
+`POST /api/items/:id/playback` session and quality; only the **timeline** is shared. Codes are 8 characters from
+`ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no 0/O, 1/I/L); the server accepts lower case, spaces and `-`. The invitation link is
+`<web>/se-sammen/<code>`.
+
+```ts
+PartyRoom = { code, mode: "host" | "vote", hostId, you /* my user id */, isHost, canControl /* may play/pause/seek */, createdAt,
+  members: { id, name, avatarUrl, avatar, isHost, online }[],      // sorted by join time
+  item: PartyItem | null, started: boolean,
+  playback: { playing, position /* s */, at /* server ms */, rate, seq /* grows on every change */, by /* user id */,
+              action: "start" | "play" | "pause" | "seek" | "sync" | "item" | null },
+  suggestions: { item: PartyItem, by, votes: string[] /* user ids */, mine }[],   // most votes first
+  majority /* votes that start a suggestion */, serverTime /* ms */ }
+PartyItem = { id, type: "movie" | "episode", title, year, showId, showTitle, seasonNumber, episodeNumber, runtime, posterUrl, backdropUrl, thumbUrl }
+```
+Expected position now = `playing ? position + (serverNow − at) / 1000 × rate : position`, where `serverNow` = local time + (the
+largest recent `serverTime − Date.now()`). The web client seeks when it is more than 1.5 s off and nudges `playbackRate` to
+0.95 / 1.05 for smaller drift. The host re-anchors the timeline with `sync` when their own video drifts more than 1 s
+(buffering, slow start) or their play state differs.
+
+| Method | Path | Who | Body → response |
+|---|---|---|---|
+| GET | `/api/party` | user | `PartyRoom[]` – rooms I am in |
+| POST | `/api/party` | user | `{ mode?: "host" \| "vote", itemId? }` → `PartyRoom` (I am host). Max 3 rooms per host, 200 in all (`429`/`503`) |
+| GET | `/api/party/:code` | member | `PartyRoom` (`403` when not a member, `404` unknown code) |
+| POST | `/api/party/:code/join` | user | `PartyRoom`. `403` when I may not see the current item |
+| POST | `/api/party/:code/leave` | member | `{ ok }`. The host leaving hands the room to the member who joined first |
+| POST | `/api/party/:code/heartbeat` | member | `{ serverTime }` – keeps a client without the event stream in the room |
+| GET | `/api/party/:code/events?token=` | member | Server-Sent Events: `state` (PartyRoom) at once and on every change, `ping` `{ serverTime }` every 15 s, `closed` `{ reason }`, `removed` `{ reason }` |
+| POST | `/api/party/:code/item` | host | `{ itemId }` → `PartyRoom`: new title, not started, paused at 0 |
+| POST | `/api/party/:code/start` | host | `{ position? }` → playing from `position` (default the current one) |
+| POST | `/api/party/:code/playback` | host; anyone in a vote room (`sync`: host only) | `{ action: "play" \| "pause" \| "seek" \| "sync", position, playing? }` → `PartyRoom` |
+| POST | `/api/party/:code/host` | host | `{ userId }` → hand over the host role |
+| POST | `/api/party/:code/suggest` | member, vote room | `{ itemId }` → adds the suggestion and my vote |
+| POST | `/api/party/:code/vote` | member, vote room | `{ itemId \| null }` – one vote each (moves my vote / takes it back). A strict majority (and at least two people) picks and starts it |
+| DELETE | `/api/party/:code/suggestions/:itemId` | host or the suggester | → `PartyRoom` |
+| POST | `/api/party/:code/winner` | host | starts the suggestion with most votes |
+| POST | `/api/party/:code/end` | host | `{ ok }` – everybody gets `closed` |
+
+* **Access:** the item must be a film or an episode that **every member** may see (Jellyfin mode: fetched as each member's own
+  Jellyfin user, i.e. library access and parental rating; builtin: the database; kids profiles: `maxRating`). Otherwise `item` /
+  `suggest` / `winner` answer `409 { error: "<navn> har ikke tilgang til «…». Velg noe alle i rommet kan se." }`, `POST /api/party` with
+  `itemId` answers `404`, and joining a room that shows such an item answers `403`. Shows and seasons: the client picks the next episode.
+* **Cleanup** (every 15 s): a member without an open event stream and without requests for 45 s is removed; an empty room is closed
+  after 2 min; a room with no activity for 12 h (and nobody connected) is closed.
+* **Web:** `/se-sammen` (start a room or join with a code), `/se-sammen/:code` (the room; invitation links join directly), «Se sammen …»
+  in the card menu and «Start «Se sammen» med denne» in the detail page menu. The player follows the room (`/play/:id?party=<code>`) and
+  shows a «Se sammen» chip with the room, members and sync state. In a «Verten velger» room members can't pause or seek (the player
+  says so); in a «Alle stemmer» room anyone may. The tab stays in the room after the player is closed, until «Forlat rommet».
