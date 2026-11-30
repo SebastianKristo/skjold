@@ -162,6 +162,8 @@ Docker-nett (`skjold`).
 | `DRIVE_INTERN` | `http://skjold-drive:8484` | Adressen motoren når Drive på. Godtas som WOPI-vert, i tillegg til `DRIVE_ADRESSE` og Drive-adressene i Skjold Cloud |
 | `KONTOR_HJEMMEMODUS` | `true` | Ingen velkomst- og tilbakemeldingsvinduer; høyst 20 tilkoblinger og 10 åpne dokumenter. `false`: ingen grense, men vinduene kommer |
 | `KONTOR_NETT` | `all` | `IPv4` hvis motoren stopper med «Failed to listen» (Docker uten IPv6) |
+| `KONTOR_SPRAK` | `nb_NO nn_NO en_US en_GB sv_SE da_DK de_DE` | Språkene for stavekontroll, orddeling og synonymer. Motoren laster bare disse (standarden i motoren har ikke norsk) |
+| `KONTOR_FORHANDSSTART` | `4` (motorens) | Hvor mange motorprosesser som står klare, så dokumenter åpnes raskere |
 | `KONTOR_ADMIN_BRUKER`, `KONTOR_ADMIN_PASSORD` | | Motorens egen adminside, `/browser/dist/admin/admin.html` |
 | `extra_params` | | Flere innstillinger rett til motoren (`--o:navn=verdi`) |
 
@@ -190,12 +192,15 @@ ber om det med `theme=skjold`, og sender lys eller mørk etter Drive sitt valg.
 
 | Kan endres (gjort) | Kan ikke endres (eller ikke uten å bygge motoren selv) |
 |---|---|
-| Alle farger i rammen (CSS-variabler), lys og mørk | Selve dokumentflaten: den tegnes av LibreOffice (f.eks. rutenettet i regnearket og bakgrunnen rundt siden i mørk modus) |
+| Alle farger i rammen (CSS-variabler), lys og mørk. Siden, cellene og lysbildene er hvite også i mørk modus (motorens «snu bakgrunnen» er av som standard; brukeren kan slå den på i Vis) | Innholdet i dokumentflaten tegnes av LibreOffice |
 | Aksentfargen: Skjold-gull i alle tre (motoren har grønn/blå/oransje) | Ikonene i båndet (motorens ikonsett; kan byttes ut, men det er mange hundre) |
-| Fonten i grensesnittet: Sora, og IBM Plex Mono for filnavn, celleadresser og statuslinjen | Fontene *i* dokumentene: de som finnes i imaget (Carlito, Caladea, Liberation, DejaVu …). Sora i dokumenter krever at fonten legges inn i motoren |
+| Fonten i grensesnittet: Sora, og IBM Plex Mono for celleadresser og tall | Forhåndsvisningene i stilgalleriet (bildene lages av LibreOffice i fast størrelse; lange navn kuttes) |
+| Fontene *i* dokumentene: motorens egne (Carlito, Caladea, Liberation, DejaVu, Noto, Open Sans …) pluss Inter, IBM Plex Sans/Serif/Mono, Sora, Lato, Roboto, Montserrat, Merriweather, EB Garamond, Lora, Gelasio, Source Serif 4, Source Sans 3 og Noto Sans Mono (`Dockerfile`, låst med sha256). Erstatninger for vanlige fonter som ikke kan følge med (Aptos → Inter, Georgia → Gelasio, Calibri → Carlito …) står i [`motor/fonter.conf`](motor/fonter.conf) | |
+| Standarden i LibreOffice ([`motor/skjold.xcd`](motor/skjold.xcd)): norsk bokmål som dokumentspråk, stavekontroll mens du skriver, Carlito i nye dokumenter | |
 | Logoen i motoren, navnet «Skjold Kontor», «Velkommen til Skjold Kontor» i omvisningen | «Om»-vinduet viser fortsatt Collabora Online og LibreOffice (og at vi bygger på dem) |
 | Båndet med faner, sidepanel av/på, linjal (`ui_defaults`) | Hjemmemodus-grensen (20/10) når velkomstvinduene skal være av |
-| Én tittellinje med fanene: ‹ tilbake, filnavn, «Lagret i Drive», last ned, Del og ⋯ (`branding.js`) | |
+| Tittellinja (`branding.js`): ‹ tilbake, «✓ Lagret 14:32», angre/gjør om, navnet i midten, kommentar, «Redigerer ⌄», Del, søk og ⋯. Fanene på egen rad, båndet som et avrundet panel, stilkort i mørk stil, statuslinja ren. Oppsettet er inspirert av vanlige kontorprogrammer, men utseendet og ikonene er Skjolds egne | |
+| Lasteskjermen med Skjold-merket mens dokumentet åpnes (ren CSS, så ingenting blinker) | |
 
 ## Malene
 
@@ -240,4 +245,6 @@ WOPI-delen og testene: `drive/server/src/kontor/` og `drive/server/test/kontor.t
   [github.com/CollaboraOnline/online](https://github.com/CollaboraOnline/online) og
   [libreoffice.org](https://www.libreoffice.org/about-us/source-code/).
 - Fontene i temaet: Sora og IBM Plex Mono, [SIL Open Font License 1.1](https://openfontlicense.org).
+- Fontene som legges inn i motoren (fra Google Fonts sitt repo): SIL Open Font License 1.1. Lisensfilene ligger i
+  imaget i `/opt/collaboraoffice/share/fonts/truetype/skjold/lisenser/`.
 - Logoen (`merke/`): Skjold Lab, CC BY-NC-SA 4.0 som annen Skjold-design.

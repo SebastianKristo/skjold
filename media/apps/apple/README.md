@@ -82,7 +82,7 @@ Shared/
   innlogging og førstegangsoppsett (`/api/setup`), token i Keychain per server, bufret bruker for
   offline-oppstart, automatisk utlogging ved 401.
 * **Navigasjon:** iOS 18+ `TabView` med `Tab`-API og `.sidebarAdaptable` (sidepanel på iPad), fallback til
-  `tabItem` på iOS 17; tvOS sammenleggbar glassmeny til venstre; macOS `NavigationSplitView` med sidepanel + egen
+  `tabItem` på iOS 17; tvOS 18+ systemets sidemeny (`.sidebarAdaptable`), egen glassmeny på tvOS 17; macOS `NavigationSplitView` med sidepanel + egen
   Innstillinger-scene (⌘,). Én `NavigationStack` per fane med typede ruter.
 * **Hjem:** hero-karusell (bakgrunn, logo, vurdering/år/sjanger-piller, «Spill av»/«Mer info», paging,
   auto-bytte på iOS/macOS), hyller: Fortsett å se (16:9 + fremdrift), Neste episode, Nylig lagt til –
@@ -97,10 +97,11 @@ Shared/
   Oppdater metadata, Rediger intro/rulletekst (`PUT segments`), Finn intro automatisk.
 * **Søk:** `.searchable` med debounce, seksjoner Filmer/Serier/Episoder/Personer, sjangerfliser.
 * **Apple TV (eget TV-design i Skjold-merkevaren):**
-  * Navigasjon (`Screens/TVNavigation.swift`): sammenleggbar glassmeny til venstre. Sammenlagt bare ikoner; når
-    fokus går til venstre folder den seg ut med profil øverst, Søk, Hjem, «Bibliotek» (Filmer, Serier, Favoritter),
-    «Mer» (For deg, Kalender) og Innstillinger. Hviler du på et valg, vises siden bak menyen; Menu-knappen på en
-    side flytter fokus til menyen (og går tilbake på en åpnet side). Én `NavigationStack` per menyvalg.
+  * Navigasjon (`Screens/TVNavigation.swift`): på tvOS 18+ systemets sidemeny (`TabView` med `Tab`/`TabSection` og
+    `.sidebarAdaptable`, Liquid Glass på tvOS 26): profilen øverst («Bytt profil»), Søk, Hjem, «Bibliotek» (Filmer,
+    Serier, Favoritter), «Mer» (For deg, Kalender, Se sammen) og Innstillinger. Systemet styrer fokus inn og ut av
+    menyen og Menu-knappen. På tvOS 17 brukes den egenlagde, sammenleggbare glassmenyen som reserve.
+    Én `NavigationStack` per menyvalg.
   * Hjem og bibliotek (`Screens/TVHome.swift`): «Anbefalt / Bla gjennom / Kategorier». Anbefalt har helskjerms
     bakgrunn av kortet i fokus med tittelkunst, én metalinje (S · E, dato, lengde, alder), omtale (3 linjer) og
     medvirkende; radene «Fortsett å se» (plakater med fremdrift), «Nylig utgitte episoder» (kalenderen, siste
@@ -110,8 +111,8 @@ Shared/
     fokus, episoderad med 16:9-bilder («Sesong 1»-merke på første kort, «✓ E1» for sette, fremdrift), runde
     handlinger under (spill av/fortsett, start på nytt, favoritt, merk som sett, mer) og «Aktivitet fra deg».
     Filmer og episoder har VERSJON / LYD / UNDERTEKSTER-linje, hvit «Spill av»-kapsel og runde glassknapper.
-  * Søk (`Screens/TVSearchView.swift`): én vannrett tastaturrad (a–å, 123, mellomrom, slett), nylige søk som
-    brikker (hold inne for å fjerne, «Tøm søkehistorikk»), «Populære søk», resultater mens du skriver.
+  * Søk (`Screens/TVSearchView.swift`): systemets søkefelt og tastatur (`.searchable`), så du kan snakke inn søket
+    med mikrofonen på fjernkontrollen; nylige søk som brikker (hold inne for å fjerne, «Tøm søkehistorikk»), «Populære søk», resultater mens du skriver.
   * «Hvem ser på?»: store runde avatarer og en liten «Administrer»-pille (legg til profil, innstillinger, bytt
     server, logg ut). Felles byggeklosser (kort, rader, bakgrunn, knappestiler) i `Screens/TVScreens.swift`.
 * **Apple TV – oppsett og innlogging (`Screens/TVOnboardingViews.swift`):** egne skjermer i full størrelse med
