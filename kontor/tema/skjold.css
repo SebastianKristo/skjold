@@ -141,32 +141,182 @@ html[data-theme='dark'] .leaflet-progress-spinner::before {
 }
 
 /* =====================================================================================================
- * Oppsettet: én tittellinje (Drive sin, se drive/web/src/kontor.css), så fanene, så båndet som et avrundet,
- * litt hevet panel, så siden på en mørk flate og statuslinja nederst. Mønsteret er det samme som i de store
- * kontorpakkene; fargene, formene og ikonene er Skjolds (motorens egne ikoner).
- * Drive viser alltid sin egen tittellinje over motoren (theme=skjold), så motorens toppfelt er skjult her.
+ * Oppsettet: én tittellinje med fanene (som i kontorprogrammene på maskinen), så båndet som et avrundet, litt hevet
+ * panel, så siden på en mørk flate og statuslinja nederst. Drive har ingen egen linje over motoren lenger.
+ * Tittellinja: ‹ tilbake til Drive helt til venstre, så fanene (Fil, Hjem …), navnet og lagringsstatusen i midten,
+ * og last ned, Del og ⋯ til høyre. Knappene lages av branding.js (#skjold-tilbake, #skjold-status, #skjold-hoyre).
+ * Fargene, formene og ikonene er Skjolds.
  * ===================================================================================================== */
 
-/* Motorens topp: bare fanene står igjen. Logo, lagre, filnavn, modus og del finnes i Drive sin tittellinje. */
+/* Motorens egne knapper i toppen som Skjold har sine egne for (logo, hurtiglinje, modus, del, lukk). */
 html:root #document-header > .document-logo,
 html:root #document-logo,
 html:root #shortcutstoolbox,
-html:root #document-titlebar,
+html:root .notebookbar-shortcuts-bar,
 html:root #viewMode,
 html:root #shareas,
+html:root #shareAsContainer,
+html:root #closebuttonwrapperseparator,
 html:root #closebuttonwrapper,
 html:root #userListHeader,
 html:root #optionscontainer,
-html:root #home-do,
-html:root #home-undoredo-break {
+html:root #document-titlebar .loading-bar-container,
+html:root #document-name-input-loading-bar,
+html:root #document-name-input-progress-bar,
+html:root #document-last-saved {
   display: none !important;
 }
 html:root .main-nav.hasnotebookbar {
   background: var(--color-main-background);
   border-bottom: 0;
-  height: 36px;
-  padding-left: 10px;
+  height: 42px;
+  padding: 0 8px 0 6px;
+  gap: 2px;
 }
+/* Motorens lyse modus farger linja i programfargen (med !important). Skjold: samme flate som båndet rundt. */
+html:not([data-theme='dark']) .main-nav.hasnotebookbar,
+html:not([data-theme='dark']) .main-nav.readonly {
+  background-color: var(--color-main-background) !important;
+}
+html:root .main-nav.hasnotebookbar #document-header {
+  display: flex;
+  align-items: center;
+  width: auto;
+  min-width: 0;
+  margin: 0 4px 0 0;
+  padding: 0;
+}
+
+/* Knappene i tittellinja. */
+html:root .skjold-knapp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-main-text);
+  font: 600 13px var(--cool-font);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+html:root .skjold-knapp[hidden] { display: none !important; }
+html:root .skjold-knapp:hover { background: var(--color-background-hover); }
+html:root .skjold-knapp:focus-visible { outline: 2px solid var(--skjold-gull-lys); outline-offset: 1px; }
+html:root #skjold-tilbake {
+  width: 32px;
+  padding: 0;
+  border-radius: 999px;
+}
+html:root #skjold-tilbake svg { width: 20px; height: 20px; }
+html:root .skjold-knapp.gull {
+  background: var(--skjold-gull-lys);
+  color: #0b0b0c;
+  padding: 0 14px 0 11px;
+  margin: 0 2px;
+}
+html:root .skjold-knapp.gull:hover { background: var(--skjold-gull-lys); filter: brightness(1.06); }
+html:not([data-theme='dark']) .skjold-knapp.gull { background: #b3832a; color: #fff; }
+html:not([data-theme='dark']) .skjold-knapp.gull:hover { background: #b3832a; }
+html:root .skjold-knapp.gull svg { width: 16px; height: 16px; }
+html:root #skjold-hoyre {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+/* Navnet og statusen i midten av den ledige plassen. Navnefeltet er motorens eget (klikk for å gi nytt navn). */
+html:root .hasnotebookbar #document-titlebar {
+  display: flex !important;
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: center;
+  margin: 0 8px;
+}
+html:root .hasnotebookbar #document-titlebar .document-title {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  width: auto;
+}
+html:root .hasnotebookbar #document-name-input {
+  font: 600 13.5px var(--cool-font);
+  /* Motorens lyse modus har hvit tekst her (for linja i programfargen). */
+  color: var(--color-main-text) !important;
+  -webkit-text-fill-color: var(--color-main-text);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 3px 7px;
+  height: 30px;
+  width: auto !important;
+  field-sizing: content;
+  min-width: 4ch;
+  max-width: 38vw;
+  text-overflow: ellipsis;
+}
+html:root .hasnotebookbar #document-name-input.editable:hover:not(:focus) {
+  border-color: var(--color-border-dark);
+  background: none;
+}
+html:root .hasnotebookbar #document-name-input:focus {
+  border-color: var(--skjold-gull-lys);
+  outline: 0;
+}
+html:root #document-titlebar label {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+html:root #skjold-status {
+  font: 400 11.5px var(--cool-font);
+  color: var(--color-text-light);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+html:root #skjold-status b {
+  font: 500 9.5px var(--skjold-mono);
+  letter-spacing: .14em;
+  color: var(--color-primary);
+  margin-right: 2px;
+}
+html:root #skjold-status.endret { color: var(--color-main-text); }
+
+/* Mobil: motoren har sin egen linje med ‹ (toolbar-mobile-back). Del og ⋯ står før menyknappen. */
+html:root #skjold-hoyre.mobil { margin: 0 2px; gap: 6px; }
+html:root #skjold-hoyre.mobil .skjold-knapp { border: 0 !important; background: none !important; box-shadow: none !important; height: 34px; }
+html:root #skjold-hoyre.mobil .skjold-knapp.gull { background: var(--skjold-gull-lys) !important; color: #0b0b0c !important; }
+/* Lys modus på mobil: motorens linje har programfargen (gull), så knappene er hvite der. */
+html:not([data-theme='dark']) #skjold-hoyre.mobil .skjold-knapp { color: #fff !important; }
+html:not([data-theme='dark']) #skjold-hoyre.mobil .skjold-knapp.gull { background: #fff !important; color: #7d5913 !important; }
+html:root #skjold-hoyre.mobil #skjold-lastned { display: none !important; }
+html:root #skjold-hoyre.mobil .skjold-knapp.gull { padding: 0 9px; }
+html:root #skjold-hoyre.mobil .skjold-knapp.gull span { display: none; }
+
+/* Smalere vinduer: statusen, så navnet og så teksten på Del forsvinner (navnet står alltid i vindustittelen). */
+@media (max-width: 1150px) {
+  html:root #skjold-status { display: none; }
+}
+@media (max-width: 900px) {
+  html:root .hasnotebookbar #document-titlebar { display: none !important; }
+}
+@media (max-width: 700px) {
+  html:root #skjold-hoyre .skjold-knapp.gull span,
+  html:root #skjold-lastned { display: none !important; }
+  html:root #skjold-hoyre .skjold-knapp.gull { padding: 0 9px; }
+}
+
 html:root .notebookbar-tabs-container .ui-tab.notebookbar {
   background: none !important;
   border: 0 !important;

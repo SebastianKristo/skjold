@@ -1,42 +1,23 @@
-/* Skjold Kontor i Drive: toppstripe over redigeringsmotoren. Originalt Skjold-design (Sora, IBM Plex Mono, gull). */
-/* Tittellinja følger oppsettet i de store kontorpakkene: hurtigknapper til venstre, navnet i midten, kommentarer,
-   modus, Del og søk til høyre. Under den kommer motorens faner og bånd (temaet i kontor/tema), uten en ekstra linje. */
-.kontor { position: fixed; inset: 0; display: flex; flex-direction: column; background: #141416;
+/* Skjold Kontor i Drive: motoren fyller hele vinduet. Tittellinja (‹, navn, status, last ned, Del, ⋯) står i motorens
+   fanelinje (kontor/tema). Reservelinja under vises bare når motoren er et eldre Kontor-image uten den. */
+.kontor { position: fixed; inset: 0; height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; background: #141416;
   --k-linje: #1b1b1e; --k-hover: #2a2a2e; --k-tekst: #f2f2ee; --k-dempet: #8b8b86; --k-gull: #f0c46a; }
 html[data-theme='light'] .kontor { background: #ecebe6; --k-linje: #f1efe9; --k-hover: #e2dfd5; --k-tekst: #1b1b1a; --k-dempet: #6b6b66; --k-gull: #a8781f; }
 @media (prefers-color-scheme: light) { html:not([data-theme='dark']) .kontor { background: #ecebe6; --k-linje: #f1efe9; --k-hover: #e2dfd5; --k-tekst: #1b1b1a; --k-dempet: #6b6b66; --k-gull: #a8781f; } }
-.kontor-topp { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center; gap: 12px; height: 46px; padding: 0 10px;
-  background: var(--k-linje); color: var(--k-tekst); flex-shrink: 0; min-width: 0; }
-.kontor-venstre, .kontor-høyre { display: flex; align-items: center; gap: 2px; min-width: 0; }
-.kontor-høyre { justify-content: flex-end; gap: 6px; }
-.kontor-midt { display: flex; align-items: center; gap: 8px; min-width: 0; justify-content: center; }
-.kontor-ikon { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; border: 0; background: none;
+.kontor-topp { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px; background: var(--k-linje); color: var(--k-tekst); flex-shrink: 0; min-width: 0; }
+.kontor-ikon { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; border: 0; background: none;
   color: var(--k-tekst); cursor: pointer; flex-shrink: 0; }
 .kontor-ikon:hover { background: var(--k-hover); }
-.kontor-skille { width: 1px; height: 20px; background: var(--k-hover); margin: 0 6px; }
-.kontor-autolagring { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--k-dempet); white-space: nowrap; cursor: default; padding-left: 4px; }
-.kontor-bryter { position: relative; width: 30px; height: 17px; border-radius: 999px; background: var(--k-hover); flex-shrink: 0; }
-.kontor-bryter::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: left .15s; }
-.kontor-bryter.på { background: var(--k-gull); }
-.kontor-bryter.på::after { left: 15px; background: #0b0b0c; }
 .kontor-slag { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; flex-shrink: 0;
   color: var(--slag); background: color-mix(in srgb, var(--slag) 16%, transparent); }
-.kontor-navn { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; text-align: left; }
-.kontor-navn b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+.kontor-navn { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.2; }
+.kontor-navn b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kontor-status { font-size: 11px; color: var(--k-dempet); white-space: nowrap; }
 .kontor-merke { font-family: 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: 0.14em; font-size: 9.5px; color: var(--k-gull); }
 .kontor-status.endret, .kontor-status.lagrer { color: var(--k-tekst); }
-.kontor-modusknapp { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px 0 12px; border-radius: 7px; cursor: pointer;
-  border: 1px solid var(--k-hover); background: none; color: var(--k-tekst); font: inherit; font-size: 12.5px; white-space: nowrap; }
-.kontor-modusknapp:hover { background: var(--k-hover); }
-.kontor-modusknapp svg { width: 15px; height: 15px; }
-.kontor-delgruppe { display: inline-flex; }
 .kontor-del { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px; border: 0; cursor: pointer; font: inherit;
-  font-size: 13px; font-weight: 600; background: var(--k-gull); color: #0b0b0c; border-radius: 7px 0 0 7px; }
+  font-size: 13px; font-weight: 600; background: var(--k-gull); color: #0b0b0c; border-radius: 8px; flex-shrink: 0; }
 .kontor-del:hover { filter: brightness(1.06); }
-.kontor-delpil { padding: 0 6px; border-radius: 0 7px 7px 0; border-left: 1px solid rgba(0, 0, 0, .22); }
-.kontor-delpil.alene { border-radius: 7px; border-left: 0; padding: 0 8px 0 12px; }
-.kontor-delpil svg:last-child { width: 15px; height: 15px; }
 html[data-theme='light'] .kontor-del { color: #fff; }
 .kontor-flate { position: relative; flex: 1; min-height: 0; }
 .kontor-flate iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #141416; }
@@ -44,14 +25,8 @@ html[data-theme='light'] .kontor-del { color: #fff; }
 .kontor-feil { max-width: 460px; margin: 12vh auto 0; padding: 0 16px; text-align: center; display: grid; gap: 12px; justify-items: center; }
 .kontor-gjest { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
 .skjult { display: none !important; }
-@media (max-width: 900px) {
-  .kontor-autolagring, .kontor-skille { display: none; }
-}
 @media (max-width: 640px) {
-  .kontor-topp { grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px; padding: 0 4px; }
-  .kontor-venstre .kontor-ikon:not(:nth-of-type(1)) { display: none; }
-  .kontor-slag, .kontor-modusknapp { display: none; }
-  .kontor-midt { justify-content: flex-start; }
+  .kontor-slag { display: none; }
   .kontor-del { padding: 0 10px; }
 }
 
