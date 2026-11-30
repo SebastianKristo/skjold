@@ -7,12 +7,14 @@ import { safeEqual, shareAccess } from '../auth.js';
 import { HttpError, baseUrl, requireAdmin, requireUser, str } from '../http.js';
 import type { ShareRow } from '../routes/shares.js';
 import { ROOT_ID, freeName, isHidden, joinPath, normPath, parentPath, type FileRow } from '../store.js';
-import { MALER, malBytes, type Slag } from './maler.js';
+import { MALER, type Slag } from './maler.js';
 import { Nøkler } from './nokkel.js';
 import { KONTOR_TYPER, OppdagelseBuffer, handlingsUrl } from './oppdagelse.js';
 import { INNSTILLING, kontorOppsett, sjekkAdresse, tømSkyBuffer, type KontorInnstilling } from './oppsett.js';
 import { brukerModus, lenkeModus, minst, type Modus } from './tilgang.js';
+import { malFor, kontorStartRoutes } from './start.js';
 import { Låser, wopiRoutes } from './wopi.js';
+import { markOpened } from '../routes/files.js';
 
 /**
  * Skjold Kontor i Drive: Dokument, Regneark og Presentasjon redigeres i nettleseren av redigeringsmotoren
@@ -21,7 +23,8 @@ import { Låser, wopiRoutes } from './wopi.js';
  *
  *   GET  /api/kontor                 → {aktiv, typer, ny}            (er Kontor satt opp, og hvilke filtyper)
  *   POST /api/kontor/apne {id, modus?, tema?, start?}                 (adressen og skjemaet iframen poster)
- *   POST /api/kontor/ny {parent_id? | mappe?, slag, navn?} → Entry   (tom fil fra en mal)
+ *   POST /api/kontor/ny {parent_id? | mappe?, slag, mal?, navn?} → Entry   (fra en mal i galleriet, ellers tom)
+ *   Startvinduet (maler, nylige, last opp): se start.ts
  *   POST /api/kontor/lenke {id} → {url}                               (engangslenke for appen, 2 minutter)
  *   POST /api/public/:token/kontor {path?, navn?, tema?}              (delelenke: gjester uten konto)
  *   GET/PUT /api/admin/kontor                                         (adressen til motoren)
@@ -133,6 +136,7 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
   const { store, db, secret } = app.ctx;
   const kontor = new Kontor(app);
   wopiRoutes(f, app, kontor);
+  kontorStartRoutes(f, app);
 
   const typer = async () => {
     const o = await kontorOppsett(app.ctx);
@@ -170,7 +174,9 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     const m = brukerModus(store, user, row);
     if (!m) throw new HttpError(404, 'Finnes ikke');
     const ønsket: Modus = b.modus === 'se' ? 'se' : 'rediger';
-    return { ...(await kontor.åpne(req, row, minst(m, ønsket), { u: user.id, s: null }, b.tema)), rolle: m };
+    const svar = { ...(await kontor.åpne(req, row, minst(m, ønsket), { u: user.id, s: null }, b.tema)), rolle: m };
+    markOpened(app, user.id, row.id); // «Sist åpnet av deg» i startvinduet
+    return svar;
   });
 
   f.post('/api/kontor/lenke', async (req) => {
@@ -188,7 +194,7 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     const b = (req.body ?? {}) as Record<string, unknown>;
     const slag = b.slag as Slag;
     if (!KONTOR_SLAG.includes(slag)) throw new HttpError(400, 'slag må være dokument, regneark eller presentasjon');
-    const mal = MALER[slag];
+    const mal = malFor(slag, str(b.mal));
     const ønsket = (str(b.navn)?.trim() || mal.navn).replace(/\.(docx|xlsx|pptx)$/i, '');
     // Mappa: parent_id (også delt med meg som redaktør), eller mappe = sti i eget tre (appene).
     const mål = typeof b.mappe === 'string'
@@ -200,7 +206,7 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
       if (!m || m.type !== 'folder') throw new HttpError(404, 'Mappa finnes ikke');
     }
     const navn = freeName(`${ønsket}.${mal.ext}`, (n) => Boolean(store.byPath(mål.ownerId, joinPath(mappe, n))));
-    const data = malBytes(slag);
+    const data = mal.data;
     const tmp = store.tmpFile();
     await writeFile(tmp, data);
     const row = await store.commit(mål.ownerId, joinPath(mappe, navn), tmp, {

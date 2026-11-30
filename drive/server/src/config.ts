@@ -83,7 +83,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       clientId: env.OIDC_CLIENT_ID || undefined,
       clientSecret: env.OIDC_CLIENT_SECRET || undefined,
       autoRegister: env.OIDC_AUTO_REGISTER === 'true',
-      appRedirectUris: (env.OIDC_APP_REDIRECT_URIS || 'skjolddrive://auth,skjolddrive-desktop://auth').split(',').map((s) => s.trim()).filter(Boolean),
+      appRedirectUris: (env.OIDC_APP_REDIRECT_URIS || 'skjolddrive://auth,skjolddrive-desktop://auth,skjoldkontor://auth,skjoldkontor-desktop://auth').split(',').map((s) => s.trim()).filter(Boolean),
     },
     cloudUrl: trimSlash(env.SKJOLD_CLOUD_URL || issuer),
     cloudKey: env.SKJOLD_CLOUD_KEY?.trim() || undefined,
