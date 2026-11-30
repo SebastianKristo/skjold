@@ -48,8 +48,8 @@ Vi tar med **oppsett og brukervennlighet**, ikke logoer, navn, ikoner, farger el
 - Båndet med faner (Hjem, Sett inn, Oppsett …) som kan gjøres enklere. Filnavnet øverst og «Lagret» som status.
   «Del»-knappen øverst til høyre med hvem som er inne.
 - Formellinjen i regnearket og lysbildelisten til venstre i presentasjoner.
-- *Tatt med:* motorens bånd med faner (`UIMode=tabbed`), Skjolds egen toppstripe med filnavn og lagringsstatus
-  («Lagret i Drive»), «Del» øverst til høyre. Formellinjen og lysbildelisten kommer fra LibreOffice.
+- *Tatt med:* motorens bånd med faner (`UIMode=tabbed`), og én tittellinje med fanene: ‹ tilbake før «Fil»,
+  filnavn og lagringsstatus («Lagret i Drive») i midten, «Del» til høyre. Formellinjen og lysbildelisten kommer fra LibreOffice.
 
 **Google Dokumenter, Regneark og Presentasjoner**
 - Lite pynt, alt i nettleseren, «Ny» rett fra Drive, deling med tre nivåer (lese, kommentere, redigere) og «alle med

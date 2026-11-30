@@ -67,7 +67,7 @@ function driveKilde(t: Tilstand): StartKilde {
     opprett: (m) => invoke<void>('opprett', { slag: m.slag, mal: m.id }).catch(feil),
     åpneFraMaskin: () => void invoke('apne_fra_maskin').catch(feil),
     avbryt: () => void invoke('lukk_start'),
-    del: (f) => void invoke('apne', { id: f.id, navn: f.navn }).then(() => melding('Del fra «Del» øverst til høyre i dokumentet.')).catch(feil),
+    del: (f) => void invoke('apne', { id: f.id, navn: f.navn }).then(() => melding('Del fra «Del» til høyre i fanelinja i dokumentet.')).catch(feil),
     stjerne: (f, på) => invoke('stjerne', { id: f.id, pa: på }).then(() => undefined).catch(feil),
   };
 }

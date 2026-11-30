@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, ApiError, type Info, type Me } from '../api';
 import { Icon } from '../components/icons';
-import { Avatar, ContextMenu, toast, type MenuItem } from '../components/ui';
+import { ContextMenu, toast, type MenuItem } from '../components/ui';
 import { SLAG, slagFor, tema, type KontorÅpning, type Modus } from '../kontor';
 import { VersionsDialog } from './VersionsDialog';
 import { folderUrl, navigate } from '../router';
@@ -10,31 +10,18 @@ import '../kontor.css';
 
 const MODUS: Record<Modus, string> = { rediger: 'Redigerer', kommentar: 'Kan kommentere', se: 'Bare lesing' };
 
-// Ikonene i tittellinja: egne, enkle strektegninger (ingen ikoner fra andre kontorpakker).
-const T = (d: string) => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: d }} />
-);
-const IK = {
-  hjem: T('<path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>'),
-  lagre: T('<path d="M5 4.5h11l3 3V19a.5.5 0 0 1-.5.5h-13A.5.5 0 0 1 5 19z"/><path d="M8 4.5V9h7V4.5M8 19.5v-5h8v5"/>'),
-  angre: T('<path d="M9 14 4.5 9.5 9 5"/><path d="M4.5 9.5H14a5 5 0 0 1 0 10h-3"/>'),
-  gjenta: T('<path d="m15 14 4.5-4.5L15 5"/><path d="M19.5 9.5H10a5 5 0 0 0 0 10h3"/>'),
-  skrivUt: T('<path d="M7 9V4.5h10V9"/><rect x="4" y="9" width="16" height="7.5" rx="1.5"/><path d="M7 14h10v5.5H7z"/>'),
-  mer: T('<circle cx="6" cy="12" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="18" cy="12" r="1.1"/>'),
-  kommentar: T('<path d="M5 5.5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4.5 3.5v-3.5H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/>'),
-  søk: T('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>'),
-  pil: T('<path d="m7 10 5 5 5-5"/>'),
-};
-
 type Kilde =
   | { slag: 'bruker'; id: string; me: Me }
   | { slag: 'start'; id: string; start: string }
   | { slag: 'lenke'; token: string; path: string };
 
 /**
- * Skjold Kontor: Dokument, Regneark og Presentasjon i egen visning. Skjolds egen toppstripe (tilbake til Drive,
- * filnavn, lagringsstatus, del) og redigeringsmotoren i en ramme under. Motoren får skjemaet (tilgangsnøkkel og
- * utseende) med POST, så nøkkelen aldri havner i adressen eller historikken.
+ * Skjold Kontor: Dokument, Regneark og Presentasjon i hele vinduet. Drive har ingen egen linje over motoren: ‹
+ * (tilbake), navnet, lagringsstatusen, last ned, Del og ⋯ står i motorens fanelinje (kontor/tema/branding.js).
+ * Motoren og Drive snakker sammen med postMessage: motorens API for verter, pluss Skjold_Tilstand (hit → motoren)
+ * og Skjold_Fanerad og Skjold_Knapp (motoren → hit). Har motoren ikke den tittellinja (et eldre Kontor-image),
+ * viser Drive en enkel reservelinje over motoren.
+ * Motoren får skjemaet (tilgangsnøkkel og utseende) med POST, så nøkkelen aldri havner i adressen eller historikken.
  */
 export function KontorView(props: { kilde: Kilde }) {
   const { kilde } = props;
@@ -48,6 +35,9 @@ export function KontorView(props: { kilde: Kilde }) {
   const [versjoner, setVersjoner] = useState(false);
   const [sporer, setSporer] = useState(false);
   const [lesemodus, setLesemodus] = useState(false);
+  // Motoren har Skjolds tittellinje (Skjold_Fanerad). Kommer den ikke, viser Drive reservelinja.
+  const [fanerad, setFanerad] = useState(false);
+  const [reserve, setReserve] = useState(false);
   const [gjest, setGjest] = useState(() => {
     try {
       return localStorage.getItem('kontor-gjest') ?? '';
@@ -58,11 +48,18 @@ export function KontorView(props: { kilde: Kilde }) {
   const [gjestKlar, setGjestKlar] = useState(kilde.slag !== 'lenke');
   const ramme = useRef<HTMLIFrameElement>(null);
   const skjema = useRef<HTMLFormElement>(null);
+  // Venter på at motoren bekrefter lagringen før vi går tilbake (Action_Save_Resp).
+  const lagret = useRef<(() => void) | null>(null);
+  const lukker = useRef(false);
+  const reservetid = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(reservetid.current), []);
 
   // Åpne: be Drive om adressen og tilgangsnøkkelen.
   useEffect(() => {
     if (!gjestKlar) return;
     let stopp = false;
+    setFanerad(false);
+    setReserve(false);
     (async () => {
       try {
         let d: KontorÅpning;
@@ -88,7 +85,6 @@ export function KontorView(props: { kilde: Kilde }) {
         if (stopp) return;
         setData(d);
         setNavn(d.navn);
-        document.title = `${d.navn} · Skjold Kontor`;
       } catch (e) {
         if (!stopp) setFeil(e instanceof ApiError ? e.message : 'Fikk ikke kontakt med serveren');
       }
@@ -98,7 +94,12 @@ export function KontorView(props: { kilde: Kilde }) {
     };
   }, [gjestKlar, lesemodus]);
 
-  // Eieren kan dele fra toppstripen (og fra «Del» i motoren).
+  // Navnet står alltid i vindustittelen (fanen i nettleseren, vinduet i Mac- og Windows-programmet).
+  useEffect(() => {
+    if (navn) document.title = `${navn} · Skjold Kontor`;
+  }, [navn]);
+
+  // Eieren kan dele (Del i fanelinja og «Del» i motorens Fil-meny).
   useEffect(() => {
     if (kilde.slag === 'bruker') void api.fileInfo(kilde.id).then(setInfo).catch(() => undefined);
   }, [data?.id]);
@@ -108,11 +109,73 @@ export function KontorView(props: { kilde: Kilde }) {
     if (data) skjema.current?.submit();
   }, [data]);
 
-  // Meldinger fra motoren (postMessage). Bare fra motorens egen opprinnelse.
+  const sl = slagFor(navn || data?.navn || '');
+  const s = SLAG[sl];
+  const eier = kilde.slag === 'bruker' && !!info && !info.owner;
+  const redigerer = data?.modus === 'rediger';
+  const statusTekst = !data ? 'Åpner …' : data.modus !== 'rediger' ? MODUS[data.modus]
+    : status === 'laster' ? 'Åpner …' : status === 'endret' ? 'Endringer lagres …' : status === 'lagrer' ? 'Lagrer …' : 'Lagret i Drive';
+  // Motorens API for verter (postMessage), bare til motorens egen opprinnelse.
+  const til = (MessageId: string, Values: Record<string, unknown> = {}) => {
+    if (data) ramme.current?.contentWindow?.postMessage(JSON.stringify({ MessageId, SendTime: Date.now(), Values }), data.motor);
+  };
+  const uno = (Command: string) => til('Send_UNO_Command', { Command });
+  const lastNed = () => location.assign(api.download((kilde as { id: string }).id));
+
+  const tilbake = () => {
+    if (kilde.slag === 'bruker') {
+      const mappe = info?.owner ? '/delt-med-meg' : folderUrl(info?.parent_id ?? 'root');
+      navigate(mappe);
+    } else if (kilde.slag === 'lenke') {
+      location.assign(`/s/${encodeURIComponent(kilde.token)}`);
+    } else if (history.length > 1) history.back();
+    else window.close();
+  };
+  // ‹ i fanelinja (motoren sender UI_Close) eller i reservelinja: lagre det som ikke er lagret, vent på svaret fra
+  // motoren og gå tilbake. Motoren lagrer også når den siste visningen lukkes, men slik er filen i Drive oppdatert
+  // før mappa vises.
+  const lukk = async () => {
+    if (lukker.current) return;
+    lukker.current = true;
+    if (data && data.modus !== 'se' && !feil) {
+      setStatus('lagrer');
+      await new Promise<void>((ferdig) => {
+        const t = setTimeout(ferdig, 8000);
+        lagret.current = () => {
+          clearTimeout(t);
+          ferdig();
+        };
+        til('Action_Save', { DontTerminateEdit: true, DontSaveIfUnmodified: true, Notify: true });
+      });
+      lagret.current = null;
+    }
+    lukker.current = false;
+    tilbake();
+  };
+
+  // ⋯ (og Del for dem som ikke eier filen): det som før lå i Drive sin linje.
+  const merMeny = (): (MenuItem | 'skille')[] => [
+    { label: 'Del med andre …', icon: 'share', hidden: !eier, onClick: () => setDeler(true) },
+    { label: 'Kopier lenken', icon: 'link', hidden: kilde.slag !== 'bruker', onClick: () => void navigator.clipboard?.writeText(`${location.origin}/kontor/${encodeURIComponent((kilde as { id: string }).id)}`).then(() => toast('Lenken er kopiert. Den virker for dem som har tilgang til filen.')) },
+    { label: 'Last ned en kopi', icon: 'download', hidden: kilde.slag !== 'bruker', onClick: lastNed },
+    { label: 'Versjoner', icon: 'history', hidden: !info, onClick: () => setVersjoner(true) },
+    'skille',
+    { label: 'Finn og erstatt', icon: 'search', hidden: !redigerer, onClick: () => uno('.uno:SearchDialog') },
+    { label: sporer ? 'Slå av sporing av endringer' : 'Spor endringer', icon: 'history', hidden: !redigerer || sl !== 'dokument', onClick: () => { uno('.uno:TrackChanges'); setSporer(!sporer); } },
+    { label: 'Visning (bare lese)', icon: 'info', hidden: !redigerer || kilde.slag === 'start', onClick: () => { setData(null); setLesemodus(true); } },
+    { label: 'Redigering', icon: 'edit', hidden: !lesemodus, onClick: () => { setData(null); setLesemodus(false); } },
+    'skille',
+    { label: 'Åpne mappa i Drive', icon: 'folder', hidden: kilde.slag !== 'bruker', onClick: () => void lukk() },
+  ];
+  // Menyen åpnes under knappen, høyrejustert. Fokus flyttes til menyen, så et klikk tilbake i dokumentet lukker den.
+  const visMeny = (x: number, y: number, items: (MenuItem | 'skille')[]) => {
+    setMeny({ x: Math.max(8, x - 240), y: y + 6, items });
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.meny button')?.focus({ focusVisible: false } as FocusOptions));
+  };
+
+  // Meldinger fra motoren (postMessage). Bare fra motorens egen opprinnelse og vår egen ramme.
   useEffect(() => {
     if (!data) return;
-    const send = (MessageId: string, Values: Record<string, unknown> = {}) =>
-      ramme.current?.contentWindow?.postMessage(JSON.stringify({ MessageId, SendTime: Date.now(), Values }), data.motor);
     const på = (ev: MessageEvent) => {
       if (ev.origin !== data.motor || ev.source !== ramme.current?.contentWindow) return;
       let m: { MessageId?: string; Values?: Record<string, any> };
@@ -124,24 +187,52 @@ export function KontorView(props: { kilde: Kilde }) {
       const v = m.Values ?? {};
       switch (m.MessageId) {
         case 'App_LoadingStatus':
-          if (v.Status === 'Frame_Ready') send('Host_PostmessageReady');
-          if (v.Status === 'Document_Loaded') setStatus('klar');
+          if (v.Status === 'Frame_Ready') {
+            til('Host_PostmessageReady');
+            // Drive lukker selv, etter lagringen (lukk), ikke motoren.
+            til('Disable_Default_UIAction', { action: 'UI_Close', disable: true });
+          }
+          if (v.Status === 'Document_Loaded') {
+            setStatus('klar');
+            clearTimeout(reservetid.current);
+            reservetid.current = setTimeout(() => setReserve(true), 4000);
+          }
           break;
+        case 'Skjold_Fanerad':
+          clearTimeout(reservetid.current);
+          setFanerad(true);
+          setReserve(false);
+          if (typeof v.navn === 'string' && v.navn) setNavn(v.navn);
+          break;
+        case 'Skjold_Knapp': {
+          const x = Number(v.x) || 0;
+          const y = Number(v.y) || 0;
+          if (v.knapp === 'del') {
+            if (eier) setDeler(true);
+            else visMeny(x, y, merMeny());
+          } else if (v.knapp === 'last-ned') lastNed();
+          else if (v.knapp === 'mer') visMeny(x, y, merMeny());
+          break;
+        }
         case 'Doc_ModifiedStatus':
           setStatus(v.Modified ? 'endret' : 'lagret');
           break;
-        case 'Action_Save_Resp':
-          setStatus(v.success === false ? 'endret' : 'lagret');
-          if (v.success === false) toast('Kunne ikke lagre. Prøver igjen.', { error: true });
+        case 'Action_Save_Resp': {
+          lagret.current?.();
+          // «unmodified»: ingenting å lagre (DontSaveIfUnmodified), altså lagret.
+          const ok = v.success !== false || v.result === 'unmodified';
+          setStatus(ok ? 'lagret' : 'endret');
+          if (!ok) toast('Kunne ikke lagre. Prøver igjen.', { error: true });
           break;
+        }
         case 'File_Rename':
           if (typeof v.NewName === 'string') setNavn(v.NewName);
           break;
         case 'UI_Share':
-          if (info?.role === 'owner' || (!info?.owner && kilde.slag === 'bruker')) setDeler(true);
+          if (eier) setDeler(true);
           break;
         case 'UI_Close':
-          tilbake();
+          void lukk();
           break;
         case 'Session_Closed':
           setFeil('Økten i Skjold Kontor er avsluttet. Last inn siden på nytt for å fortsette.');
@@ -150,17 +241,19 @@ export function KontorView(props: { kilde: Kilde }) {
     };
     addEventListener('message', på);
     return () => removeEventListener('message', på);
-  }, [data, info]);
+  }, [data, info, sporer, lesemodus, feil]);
 
-  const tilbake = () => {
-    if (kilde.slag === 'bruker') {
-      const mappe = info?.owner ? '/delt-med-meg' : folderUrl(info?.parent_id ?? 'root');
-      navigate(mappe);
-    } else if (kilde.slag === 'lenke') {
-      location.assign(`/s/${encodeURIComponent(kilde.token)}`);
-    } else if (history.length > 1) history.back();
-    else window.close();
-  };
+  // Fortell motoren hva fanelinja skal vise.
+  useEffect(() => {
+    if (!fanerad) return;
+    til('Skjold_Tilstand', {
+      status: statusTekst,
+      endret: status === 'endret' || status === 'lagrer',
+      lastNed: kilde.slag === 'bruker',
+      del: eier,
+      mer: merMeny().some((i) => i !== 'skille' && !i.hidden),
+    });
+  }, [fanerad, statusTekst, status, eier, info, sporer]);
 
   if (!gjestKlar) {
     return (
@@ -184,77 +277,23 @@ export function KontorView(props: { kilde: Kilde }) {
     );
   }
 
-  const s = SLAG[slagFor(navn || data?.navn || '')];
-  const sl = slagFor(navn || data?.navn || '');
-  const eier = kilde.slag === 'bruker' && info && !info.owner;
-  const redigerer = data?.modus === 'rediger';
-  const statusTekst = !data ? 'Åpner …' : data.modus !== 'rediger' ? MODUS[data.modus]
-    : status === 'laster' ? 'Åpner …' : status === 'endret' ? 'Endringer lagres …' : status === 'lagrer' ? 'Lagrer …' : 'Lagret i Drive';
-  // Knappene i tittellinja styrer motoren med postMessage (motorens eget API for verter).
-  const til = (MessageId: string, Values: Record<string, unknown> = {}) => {
-    if (data) ramme.current?.contentWindow?.postMessage(JSON.stringify({ MessageId, SendTime: Date.now(), Values }), data.motor);
-  };
-  const uno = (Command: string) => til('Send_UNO_Command', { Command });
-  const lagre = () => {
-    setStatus('lagrer');
-    til('Action_Save', { DontTerminateEdit: true, DontSaveIfUnmodified: false, Notify: true });
-  };
-  const åpneMeny = (ev: MouseEvent, items: (MenuItem | 'skille')[], høyre = false) => {
-    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-    setMeny({ x: høyre ? r.right - 220 : r.left, y: r.bottom + 6, items });
-  };
-  const modusTekst = !redigerer ? (lesemodus ? 'Visning' : MODUS[data?.modus ?? 'se']) : sporer ? 'Se gjennom' : 'Redigering';
   return (
     <div class="kontor">
-      <header class="kontor-topp">
-        <div class="kontor-venstre">
-          <span class="kontor-autolagring" title="Skjold Kontor lagrer alltid til Drive mens du skriver. Hver lagring blir en versjon.">
-            <span class="kontor-bryter på" role="switch" aria-checked="true" aria-disabled="true" /> <span class="kontor-autotekst">Lagre automatisk</span>
-          </span>
-          <span class="kontor-skille" />
-          <button class="kontor-ikon" onClick={tilbake} aria-label="Hjem: tilbake til Drive" title="Hjem (tilbake til Drive)">{IK.hjem}</button>
-          {redigerer && <button class="kontor-ikon" onClick={lagre} aria-label="Lagre" title="Lagre (⌘/Ctrl+S)">{IK.lagre}</button>}
-          {redigerer && <button class="kontor-ikon" onClick={() => uno('.uno:Undo')} aria-label="Angre" title="Angre (⌘/Ctrl+Z)">{IK.angre}</button>}
-          {redigerer && <button class="kontor-ikon" onClick={() => uno('.uno:Redo')} aria-label="Gjenta" title="Gjenta (⌘/Ctrl+Y)">{IK.gjenta}</button>}
-          <button class="kontor-ikon" onClick={() => til('Action_Print')} aria-label="Skriv ut" title="Skriv ut (⌘/Ctrl+P)">{IK.skrivUt}</button>
-          <button class="kontor-ikon" aria-label="Mer" title="Mer" onClick={(ev) => åpneMeny(ev, [
-            { label: 'Last ned', icon: 'download', hidden: kilde.slag !== 'bruker', onClick: () => location.assign(api.download((kilde as { id: string }).id)) },
-            { label: 'Versjoner', icon: 'history', hidden: !info, onClick: () => setVersjoner(true) },
-            { label: 'Finn og erstatt', icon: 'search', hidden: !redigerer, onClick: () => uno('.uno:SearchDialog') },
-            'skille',
-            { label: 'Åpne mappa i Drive', icon: 'folder', hidden: kilde.slag !== 'bruker', onClick: tilbake },
-          ])}>{IK.mer}</button>
-        </div>
-        <div class="kontor-midt">
+      {reserve && !fanerad && (
+        <header class="kontor-topp">
+          <button class="kontor-ikon" onClick={() => void lukk()} aria-label="Tilbake til Drive" title="Tilbake til Drive"><Icon name="back" size={18} /></button>
           <span class="kontor-slag" style={{ '--slag': s.farge } as any} title={s.navn}><Icon name={s.ikon} size={16} /></span>
           <div class="kontor-navn">
             <b title={navn}>{navn || ' '}</b>
             <small class={`kontor-status ${status}`}><span class="kontor-merke">SKJOLD</span> {statusTekst}</small>
           </div>
-        </div>
-        <div class="kontor-høyre">
-          {info?.owner && <Avatar name={info.owner.name} url={info.owner.avatar_url} ring={info.owner.ring} px={26} />}
-          {data && data.modus !== 'se' && (
-            <button class="kontor-ikon" onClick={() => uno('.uno:InsertAnnotation')} aria-label="Ny kommentar" title="Ny kommentar">{IK.kommentar}</button>
-          )}
-          <button class="kontor-modusknapp" disabled={!data} onClick={(ev) => åpneMeny(ev, [
-            { label: 'Redigering', icon: 'edit', hidden: !redigerer && !lesemodus, onClick: () => { if (lesemodus) { setData(null); setLesemodus(false); } else if (sporer) { uno('.uno:TrackChanges'); setSporer(false); } } },
-            { label: sporer ? 'Slå av sporing av endringer' : 'Se gjennom (spor endringer)', icon: 'history', hidden: !redigerer || sl !== 'dokument', onClick: () => { uno('.uno:TrackChanges'); setSporer(!sporer); } },
-            { label: 'Visning (bare lese)', icon: 'info', hidden: !redigerer || kilde.slag === 'start', onClick: () => { setData(null); setLesemodus(true); } },
-          ], true)}>{modusTekst} {IK.pil}</button>
-          <span class="kontor-delgruppe">
-            {eier && <button class="kontor-del" onClick={() => setDeler(true)}><Icon name="share" size={16} /> Del</button>}
-            {(eier || kilde.slag === 'bruker') && (
-              <button class={`kontor-del kontor-delpil${eier ? '' : ' alene'}`} aria-label="Flere valg for deling" onClick={(ev) => åpneMeny(ev, [
-                { label: 'Del med andre …', icon: 'share', hidden: !eier, onClick: () => setDeler(true) },
-                { label: 'Kopier lenken', icon: 'link', onClick: () => void navigator.clipboard?.writeText(`${location.origin}/kontor/${encodeURIComponent((kilde as { id: string }).id)}`).then(() => toast('Lenken er kopiert. Den virker for dem som har tilgang til filen.')) },
-                { label: 'Last ned en kopi', icon: 'download', onClick: () => location.assign(api.download((kilde as { id: string }).id)) },
-              ], true)}>{eier ? IK.pil : <><Icon name="share" size={16} /> Del {IK.pil}</>}</button>
-            )}
-          </span>
-          {redigerer && <button class="kontor-ikon" onClick={() => uno('.uno:SearchDialog')} aria-label="Søk" title="Søk i dokumentet">{IK.søk}</button>}
-        </div>
-      </header>
+          {eier && <button class="kontor-del" onClick={() => setDeler(true)}><Icon name="share" size={16} /> Del</button>}
+          <button class="kontor-ikon" aria-label="Mer" title="Mer" onClick={(ev) => {
+            const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+            visMeny(r.right, r.bottom, merMeny());
+          }}><Icon name="more" size={18} /></button>
+        </header>
+      )}
       <div class="kontor-flate">
         {feil ? (
           <div class="kontor-feil">
