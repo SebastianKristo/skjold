@@ -9,6 +9,7 @@ import { errorMessage } from '../utils/hooks';
 import { Icon } from './Icon';
 import { Img } from './Img';
 import { Menu, type MenuItem } from './Menu';
+import { mediaUrl } from '../api/client';
 import { playableItems, queueAdd, queueNext, setQueue, shuffled, clearQueue, useQueue } from '../player/queue';
 import { playHref, usePlay } from './PlayContext';
 import { useSelection } from './Selection';
@@ -149,6 +150,47 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
       notify(errorMessage(e), 'error');
     }
   };
+  const hideResume = async () => {
+    try {
+      setUd(await api.hideResume(item.id));
+      notify('Fjernet fra Fortsett å se', 'success');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    }
+  };
+  const markAll = async (played: boolean) => {
+    try {
+      setUd(await api.setPlayed(item.id, played));
+      notify(played ? 'Merket som sett' : 'Merket som usett', 'success');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    }
+  };
+  /** «Del …»: systemets delingsark der det finnes, ellers kopieres lenken. */
+  const share = async () => {
+    const url = `${window.location.origin}${detailHref}`;
+    try {
+      if (navigator.share) await navigator.share({ title: text.title, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        notify('Lenken er kopiert', 'success');
+      }
+    } catch {
+      /* avbrutt */
+    }
+  };
+  /** «Lagre fil»: originalfilen lastes ned i nettleseren. */
+  const saveFile = () => {
+    const href = mediaUrl(`/api/items/${encodeURIComponent(item.id)}/file`);
+    if (!href) return;
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = '';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    notify('Nedlastingen av filen starter', 'info');
+  };
   const refresh = async () => {
     try {
       await api.refresh(item.id);
@@ -185,9 +227,15 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
     { label: 'Legg til i kø', icon: 'queueAdd', onSelect: () => void enqueue(false) },
     { label: `Tøm køen (${queue.length})`, icon: 'close', onSelect: () => (clearQueue(), notify('Køen er tømt', 'info')), hidden: queue.length === 0 },
     'separator',
-    { label: ud.played ? 'Merk som usett' : 'Merk som sett', icon: 'checkCircle', onSelect: togglePlayed },
+    { label: ud.played ? 'Merk som usett' : 'Merk som sett', icon: 'checkCircle', onSelect: togglePlayed, hidden: isGroup },
+    // Serier og sesonger kan være delvis sett: begge valgene, som i Plex
+    { label: 'Merk som sett', icon: 'checkCircle', onSelect: () => void markAll(true), hidden: !isGroup },
+    { label: 'Merk som usett', icon: 'circle', onSelect: () => void markAll(false), hidden: !isGroup },
+    { label: 'Fjern fra Fortsett å se', icon: 'close', onSelect: () => void hideResume(), hidden: !isMedia || ud.played || (ud.position ?? 0) < 30 },
     { label: ud.favorite ? 'Fjern fra favoritter' : 'Legg til i favoritter', icon: 'bookmark', onSelect: toggleFav },
     { label: 'Last ned', icon: 'download', onSelect: () => navigate(withAction('download')), hidden: item.type === 'show' },
+    { label: 'Lagre fil', icon: 'downloadCloud', onSelect: saveFile, hidden: !isMedia },
+    { label: 'Del …', icon: 'share', onSelect: () => void share() },
     { label: 'Gå til serie', icon: 'tv', onSelect: () => item.showId && navigate(`/item/${encodeURIComponent(item.showId)}`), hidden: !item.showId },
     { label: 'Gå til sesong', icon: 'list', onSelect: () => item.seasonId && navigate(`/item/${encodeURIComponent(item.seasonId)}`), hidden: !item.seasonId || item.type !== 'episode' },
     ...(isAdmin
