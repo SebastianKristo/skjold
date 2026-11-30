@@ -4,6 +4,7 @@ import { one } from '../db.js';
 import { LIST_COLUMNS, NOT_LIVE_PART, serializeAsset } from '../assets.js';
 import { HttpError, isUuid, needUuid, requireUser, uuidList } from '../http.js';
 import { LOCAL } from './assets.js';
+import { SHARED_WITH_ME_NAME, syncPersonShare, syncSharesFor } from '../personSkjold.js';
 
 interface AlbumRow {
   id: string;
@@ -13,6 +14,13 @@ interface AlbumRow {
   cover_asset_id: string | null;
   created_at: Date;
   updated_at: Date;
+  person_id: string | null;
+}
+
+/** Det automatiske albumet «Bilder av <navn>» heter «Bilder av deg» for den det er delt med. */
+function forViewer<T extends { owner_id: string; person_id?: string | null; name: string }>(al: T, userId: string): T & { person_share: boolean } {
+  const personShare = Boolean(al.person_id);
+  return { ...al, name: personShare && al.owner_id !== userId ? SHARED_WITH_ME_NAME : al.name, person_share: personShare };
 }
 
 export function albumRoutes(f: FastifyInstance, app: App) {
@@ -31,7 +39,7 @@ export function albumRoutes(f: FastifyInstance, app: App) {
     return { album, role: r.owner_id === userId ? 'owner' : member_role! };
   }
 
-  const SUMMARY = `al.id, al.owner_id, al.name, al.description, al.created_at, al.updated_at,
+  const SUMMARY = `al.id, al.owner_id, al.person_id, al.name, al.description, al.created_at, al.updated_at,
     COALESCE(al.cover_asset_id, (SELECT aa.asset_id FROM album_assets aa JOIN assets a ON a.id = aa.asset_id
                                   WHERE aa.album_id = al.id AND NOT a.is_trashed ORDER BY ${LOCAL} DESC LIMIT 1)) AS cover_asset_id,
     (SELECT count(*)::int FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed AND ${NOT_LIVE_PART}) AS asset_count,
@@ -42,7 +50,9 @@ export function albumRoutes(f: FastifyInstance, app: App) {
 
   f.get('/api/albums', async (req) => {
     const u = requireUser(req);
-    return sql.query(
+    // De automatiske albumene for personer holdes likt med bildene når lista hentes.
+    await syncSharesFor(sql, u.id);
+    const rows = await sql.query<AlbumRow>(
       `SELECT ${SUMMARY}, CASE WHEN al.owner_id = $1 THEN 'owner' ELSE m.role END AS role
          FROM albums al JOIN users u ON u.id = al.owner_id
          LEFT JOIN album_members m ON m.album_id = al.id AND m.user_id = $1
@@ -50,6 +60,7 @@ export function albumRoutes(f: FastifyInstance, app: App) {
         ORDER BY al.updated_at DESC`,
       [u.id],
     );
+    return rows.map((r) => forViewer(r, u.id));
   });
 
   f.post('/api/albums', async (req) => {
@@ -75,8 +86,9 @@ export function albumRoutes(f: FastifyInstance, app: App) {
   }
 
   async function getAlbum(userId: string, id: string) {
-    const { role } = await access(userId, id);
-    const summary = await one(sql, `SELECT ${SUMMARY} FROM albums al JOIN users u ON u.id = al.owner_id WHERE al.id = $1`, [id]);
+    const { album, role } = await access(userId, id);
+    if (album.person_id) await syncPersonShare(sql, album.person_id);
+    const summary = await one<AlbumRow>(sql, `SELECT ${SUMMARY} FROM albums al JOIN users u ON u.id = al.owner_id WHERE al.id = $1`, [id]);
     const assets = await sql.query(
       `SELECT ${LIST_COLUMNS} FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = $1 AND NOT a.is_trashed AND ${NOT_LIVE_PART} ORDER BY ${LOCAL} DESC`,
       [id],
@@ -85,7 +97,7 @@ export function albumRoutes(f: FastifyInstance, app: App) {
       `SELECT u.id AS user_id, u.name, u.email, u.avatar_url, (u.skjold_sub IS NOT NULL) AS skjold, m.role FROM album_members m JOIN users u ON u.id = m.user_id WHERE m.album_id = $1 ORDER BY u.name`,
       [id],
     );
-    return { ...summary, role, members, assets: assets.map(serializeAsset) };
+    return { ...forViewer(summary!, userId), role, members, assets: assets.map(serializeAsset) };
   }
 
   f.get('/api/albums/:id', async (req) => getAlbum(requireUser(req).id, (req.params as { id: string }).id));
@@ -113,6 +125,8 @@ export function albumRoutes(f: FastifyInstance, app: App) {
     const id = (req.params as { id: string }).id;
     const { role } = await access(u.id, id);
     if (role !== 'owner') throw new HttpError(403, 'Bare eieren kan slette albumet');
+    // Sletter eieren det automatiske albumet, slås delingen av personen av.
+    await sql.query('UPDATE people SET share_photos = false WHERE id = (SELECT person_id FROM albums WHERE id = $1)', [id]);
     await sql.query('DELETE FROM albums WHERE id = $1', [id]);
     return { ok: true };
   });
@@ -120,8 +134,9 @@ export function albumRoutes(f: FastifyInstance, app: App) {
   f.put('/api/albums/:id/assets', async (req) => {
     const u = requireUser(req);
     const id = (req.params as { id: string }).id;
-    const { role } = await access(u.id, id);
+    const { album, role } = await access(u.id, id);
     if (role === 'viewer') throw new HttpError(403, 'Du kan bare se dette albumet');
+    if (album.person_id) throw new HttpError(400, 'Albumet følger personen automatisk. Endre delingen under Personer.');
     const added = await addAssets(u.id, id, uuidList(((req.body ?? {}) as { ids?: unknown }).ids));
     return { added };
   });
@@ -129,8 +144,9 @@ export function albumRoutes(f: FastifyInstance, app: App) {
   f.delete('/api/albums/:id/assets', async (req) => {
     const u = requireUser(req);
     const id = (req.params as { id: string }).id;
-    const { role } = await access(u.id, id);
+    const { album, role } = await access(u.id, id);
     if (role === 'viewer') throw new HttpError(403, 'Du kan bare se dette albumet');
+    if (album.person_id) throw new HttpError(400, 'Albumet følger personen automatisk. Endre delingen under Personer.');
     const ids = uuidList(((req.body ?? {}) as { ids?: unknown }).ids);
     // Redaktører kan bare ta ut bilder de selv la inn.
     const r = await sql.query(
@@ -145,8 +161,9 @@ export function albumRoutes(f: FastifyInstance, app: App) {
   f.put('/api/albums/:id/members', async (req) => {
     const u = requireUser(req);
     const id = (req.params as { id: string }).id;
-    const { role } = await access(u.id, id);
+    const { album, role } = await access(u.id, id);
     if (role !== 'owner') throw new HttpError(403, 'Bare eieren kan dele albumet');
+    if (album.person_id) throw new HttpError(400, 'Albumet følger personen automatisk. Endre delingen under Personer.');
     const b = (req.body ?? {}) as { members?: Array<{ user_id?: string; email?: string; role?: string }> };
     if (!Array.isArray(b.members)) throw new HttpError(400, 'members må være en liste');
     const resolved: Array<{ id: string; role: string }> = [];

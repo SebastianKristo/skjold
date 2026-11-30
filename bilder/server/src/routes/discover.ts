@@ -4,7 +4,7 @@ import { LIST_COLUMNS, VISIBLE, serializeAsset } from '../assets.js';
 import { HttpError, isUuid, requireUser } from '../http.js';
 import { normalize, toVector } from '../ml.js';
 import { LOCAL } from './assets.js';
-import { PEOPLE_LIST } from './people.js';
+import { PEOPLE_LIST, PERSON_MATCH } from './people.js';
 
 export function discoverRoutes(f: FastifyInstance, app: App) {
   const { sql } = app.ctx;
@@ -118,7 +118,7 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
       textMatch = `COALESCE(a.original_name ILIKE ${like} OR a.city ILIKE ${like} OR a.country ILIKE ${like} OR a.description ILIKE ${like}
         OR EXISTS (SELECT 1 FROM asset_tags at JOIN tags t ON t.id = at.tag_id WHERE at.asset_id = a.id AND t.name ILIKE ${like})
         OR EXISTS (SELECT 1 FROM objects o WHERE o.asset_id = a.id AND o.score >= 0.4 AND (o.label ILIKE ${like} OR o.label_en ILIKE ${like}))
-        OR EXISTS (SELECT 1 FROM faces f JOIN people pe ON pe.id = f.person_id WHERE f.asset_id = a.id AND pe.name ILIKE ${like}), false)`;
+        OR EXISTS (SELECT 1 FROM faces f JOIN people pe ON pe.id = f.person_id WHERE f.asset_id = a.id AND ${PERSON_MATCH('pe', like)}), false)`;
     }
     let vec: number[] | null = null;
     const ml = app.ctx.ml;

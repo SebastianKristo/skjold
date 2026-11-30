@@ -105,16 +105,16 @@ export function MeAvatar({ size, background }: { size: number; background?: stri
 }
 
 /** Ansiktet til en person. Personer er ikke Skjold-kontoer, så de får ikke ringen. */
-export function FaceAvatar({ personId, size }: { personId: string; size: number; background?: string }) {
+export function FaceAvatar({ personId, size, skjoldCover = false }: { personId: string; size: number; background?: string; skjoldCover?: boolean }) {
   return (
     <Plain size={size}>
-      <PersonImage personId={personId} />
+      <PersonImage personId={personId} skjoldCover={skjoldCover} />
     </Plain>
   );
 }
 
 /** Ansiktsbildet, med reserve til serveradressen hvis hjemmenettet ikke svarer (se useServerImage). */
-function PersonImage({ personId }: { personId: string }) {
-  const img = useServerImage(api.personThumbUrl(personId));
-  return <Image source={img.source} onError={img.onError} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={120} recyclingKey={`person-${personId}`} />;
+function PersonImage({ personId, skjoldCover }: { personId: string; skjoldCover: boolean }) {
+  const img = useServerImage(api.personThumbUrl(personId, skjoldCover));
+  return <Image source={img.source} onError={img.onError} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={120} recyclingKey={`person-${personId}-${skjoldCover ? 's' : 'f'}`} />;
 }

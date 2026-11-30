@@ -164,7 +164,7 @@ export const api = {
   put: <T>(url: string, body?: unknown) => call<T>('PUT', url, body ?? {}),
   del: <T>(url: string, body?: unknown) => call<T>('DELETE', url, body),
 
-  info: () => call<{ name: string; version: string; setup: boolean; skjold: { login: boolean }; webdav: string; chunk_size: number }>('GET', '/api/system/info'),
+  info: () => call<{ name: string; version: string; setup: boolean; skjold: { login: boolean; passkey?: boolean }; webdav: string; chunk_size: number }>('GET', '/api/system/info'),
   me: () => call<Me>('GET', '/api/me'),
   list: (id: string, sort = 'name', order = 'asc') => call<{ folder: Entry; entries: Entry[] }>('GET', `/api/files?${q({ id, sort, order })}`),
   fileInfo: (id: string) => call<Info>('GET', `/api/files/info?${q({ id })}`),

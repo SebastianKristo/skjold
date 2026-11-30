@@ -29,7 +29,7 @@ Drive-web /kontor/<id>  ──▶  Drive lager en tilgangsnøkkel (HMAC, kort le
 - **Lagring:** motoren lagrer av seg selv mens du skriver og når du lukker. Hver lagring blir en ny versjon i Drive
   (Versjoner i høyreklikkmenyen).
 - **Samredigering:** alle som har filen åpen, er i samme økt og ser hverandres pekere.
-- **Deling:** Drive sin vanlige deling. Del-knappen øverst til høyre (og «Del» i motoren) åpner Drive sin del-dialog.
+- **Deling:** Drive sin vanlige deling. «Del» til høyre i fanelinja (og «Del» i motorens Fil-meny) åpner Drive sin del-dialog.
   Lenker kan gi «Kan se», «Kan kommentere» eller «Kan redigere». Gjester skriver inn et navn som de andre ser.
 
 ## Programmene og appene
@@ -52,11 +52,25 @@ Skjold-gull, ingen logoer, ikoner eller navn fra andre):
   Nylig, Delt og Åpne; **Maler** som sider (valgt mal med gull ring); **Anbefalt** (det andre har delt med deg);
   fanene **Nylig / Favoritter / Delt med meg** over en tabell med «Sist åpnet av deg»; **Avbryt** og **Opprett**.
   «Ny → Dokument / Regneark / Presentasjon» i Drive går hit.
-- **Tittellinja** i redigeringen (Drive sin, motorens eget toppfelt er skjult): «Lagre automatisk», Hjem, Lagre,
-  Angre/Gjenta, Skriv ut og ⋯ til venstre, navnet i midten, kommentar, «Redigering ▾» (Redigering, Se gjennom med
-  sporing av endringer, Visning), «Del ▾» i gull og søk til høyre. Knappene styrer motoren med postMessage.
+- **Hele vinduet** i redigeringen: Drive har ingen egen linje over motoren. Alt står på én linje, som i et
+  kontorprogram på maskinen: **‹** helt til venstre før «Fil» (tilbake til mappa i Drive, til delelenken eller til
+  startvinduet), fanene, **navnet** og «SKJOLD Lagret i Drive» i midten (klikk på navnet for å gi nytt navn, WOPI
+  `RenameFile`), og **last ned**, **Del** (gull, eieren) og **⋯** (del, kopier lenken, last ned, versjoner, finn og
+  erstatt, spor endringer, visning, åpne mappa) til høyre. Navnet står også i vindustittelen. Knappene lages av
+  `tema/branding.js` inne i motoren:
+  - ‹ kjører motorens egen lukkehandling (`closeapp`, samme som motorens lukkeknapp): den godtar en celle som er under
+    redigering og sender `UI_Close`. Drive har slått av motorens egen lukking (`Disable_Default_UIAction`), sender
+    `Action_Save` og går tilbake først når `Action_Save_Resp` er kommet (høyst 8 s), så filen i Drive er oppdatert.
+  - Last ned, Del og ⋯ sender `Skjold_Knapp` til Drive, som åpner sin egen deledialog eller meny ved knappen.
+  - Drive sender `Skjold_Tilstand` (status og hvilke knapper som vises). Meldingene går bare til og fra
+    `PostMessageOrigin` fra CheckFileInfo.
+  - Eldre Kontor-image uten denne linja: Drive får ikke `Skjold_Fanerad` og viser en enkel reservelinje over motoren.
+  - Mobil: motorens egen mobillinje med ‹ (samme lukkehandling), og Del og ⋯ før menyknappen.
+  - Hvorfor egne knapper og ikke motorens `closebutton`/`Insert_Button`: motorens lukkeknapp står helt til høyre i
+    linja, og `Insert_Button` legger knapper i hurtiglinja ved siden av fanene. Ingen av dem kan stå før «Fil» eller
+    til høyre for navnet, så knappene lages i `branding.js`, men ‹ bruker motorens egen lukkehandling.
 - **Båndet:** fanene med gull understrek, båndet som et avrundet, litt hevet panel, gruppene skilt med tynne streker
-  uten navn under. Angre/Gjenta står i tittellinja, ikke i båndet.
+  uten navn under. Angre/Gjenta står først i Hjem.
 - **Siden** står på 100 % midt på en mørk flate (`#141416`) på store skjermer, med statuslinja nederst.
 
 Det som ikke kan gjøres med motorens tema og innstillinger (uten å bygge motoren selv):
@@ -181,7 +195,7 @@ ber om det med `theme=skjold`, og sender lys eller mørk etter Drive sitt valg.
 | Fonten i grensesnittet: Sora, og IBM Plex Mono for filnavn, celleadresser og statuslinjen | Fontene *i* dokumentene: de som finnes i imaget (Carlito, Caladea, Liberation, DejaVu …). Sora i dokumenter krever at fonten legges inn i motoren |
 | Logoen i motoren, navnet «Skjold Kontor», «Velkommen til Skjold Kontor» i omvisningen | «Om»-vinduet viser fortsatt Collabora Online og LibreOffice (og at vi bygger på dem) |
 | Båndet med faner, sidepanel av/på, linjal (`ui_defaults`) | Hjemmemodus-grensen (20/10) når velkomstvinduene skal være av |
-| Vår toppstripe i Drive: filnavn, «Lagret i Drive», Del, tilbake | |
+| Én tittellinje med fanene: ‹ tilbake, filnavn, «Lagret i Drive», last ned, Del og ⋯ (`branding.js`) | |
 
 ## Malene
 

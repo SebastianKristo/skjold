@@ -314,4 +314,24 @@ CREATE TABLE skjold_godkjenn (
 );
 `,
   },
+  {
+    // Personer koblet til Skjold-kontoer: en person (ansiktsklynge) kan kobles til en Skjold-konto (sub fra Skjold Cloud)
+    // og/eller en bruker her. Én konto hører til høyst én person per bibliotek (eier). Navn, e-post og profilbilde
+    // lagres fra kontoen så søk og visning virker uten Skjold Cloud. «Del bildene av personen med personen» lager et
+    // automatisk album (albums.person_id) som holdes likt med personens bilder.
+    version: 7,
+    sql: `
+ALTER TABLE people ADD COLUMN skjold_sub text;
+ALTER TABLE people ADD COLUMN user_id uuid REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE people ADD COLUMN skjold_name text;
+ALTER TABLE people ADD COLUMN skjold_email text;
+ALTER TABLE people ADD COLUMN skjold_picture text;
+ALTER TABLE people ADD COLUMN use_avatar boolean NOT NULL DEFAULT false;
+ALTER TABLE people ADD COLUMN share_photos boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX people_owner_sub_idx ON people (owner_id, skjold_sub) WHERE skjold_sub IS NOT NULL;
+CREATE UNIQUE INDEX people_owner_user_idx ON people (owner_id, user_id) WHERE user_id IS NOT NULL;
+ALTER TABLE albums ADD COLUMN person_id uuid REFERENCES people(id) ON DELETE CASCADE;
+CREATE UNIQUE INDEX albums_person_idx ON albums (person_id) WHERE person_id IS NOT NULL;
+`,
+  },
 ];

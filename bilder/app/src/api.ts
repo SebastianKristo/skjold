@@ -4,6 +4,7 @@ import { getSecret, setSecret } from './storage';
 import { bufferNokkel, tilServerAdresse } from './backup/nett';
 import { normGodkjenn, normKoble, type GodkjennStatus, type KobleInfo } from './godkjennLogikk';
 import type {
+  Kandidat,
   Album, AlbumDetail, Asset, AssetDetail, Bucket, CloudPair, Explore, ImmichOptions, ImmichProgress, JobQueue, Library,
   FolderView, Marker, Memory, Person, RecentKind, SearchFilters, SharedLink, User,
 } from './types';
@@ -225,17 +226,18 @@ class Api {
     return { serverId: r?.server_id ?? null, localUrls: urls, publicUrl: r?.public_url ?? null };
   }
 
-  async setupStatus(url: string): Promise<{ needsAdmin: boolean; skjold: boolean }> {
+  /** `passkey`: serveren er koblet til Skjold Cloud, så den universelle Skjold-passkeyen kan brukes. */
+  async setupStatus(url: string): Promise<{ needsAdmin: boolean; skjold: boolean; passkey: boolean }> {
     const base = normalizeUrl(url);
     const r = await this.req<{ needsAdmin?: boolean; needs_admin?: boolean; skjold?: boolean }>('/api/setup', { base });
     const cfg = await this.skjoldConfig(base).catch(() => null);
-    return { needsAdmin: Boolean(r?.needsAdmin ?? r?.needs_admin), skjold: cfg ? cfg.enabled : r?.skjold !== false };
+    return { needsAdmin: Boolean(r?.needsAdmin ?? r?.needs_admin), skjold: cfg ? cfg.enabled : r?.skjold !== false, passkey: Boolean(cfg?.enabled && cfg.passkey) };
   }
 
   /** Er «Logg inn med Skjold» slått på, og hva trenger appen for sin egen PKCE-flyt. */
-  async skjoldConfig(url: string): Promise<{ enabled: boolean; issuer?: string; clientId?: string; authorizationEndpoint?: string | null; scope?: string; appRedirectUri?: string }> {
-    const r = await this.req<{ enabled?: boolean; issuer?: string; client_id?: string; authorization_endpoint?: string | null; scope?: string; app_redirect_uri?: string }>('/api/auth/skjold/config', { base: normalizeUrl(url) });
-    return { enabled: Boolean(r?.enabled), issuer: r?.issuer, clientId: r?.client_id, authorizationEndpoint: r?.authorization_endpoint, scope: r?.scope, appRedirectUri: r?.app_redirect_uri };
+  async skjoldConfig(url: string): Promise<{ enabled: boolean; issuer?: string; clientId?: string; authorizationEndpoint?: string | null; scope?: string; appRedirectUri?: string; passkey?: boolean }> {
+    const r = await this.req<{ enabled?: boolean; issuer?: string; client_id?: string; authorization_endpoint?: string | null; scope?: string; app_redirect_uri?: string; passkey?: boolean }>('/api/auth/skjold/config', { base: normalizeUrl(url) });
+    return { enabled: Boolean(r?.enabled), issuer: r?.issuer, clientId: r?.client_id, authorizationEndpoint: r?.authorization_endpoint, scope: r?.scope, appRedirectUri: r?.app_redirect_uri, passkey: Boolean(r?.passkey) };
   }
 
   async createAdmin(url: string, input: { email: string; name: string; password: string }) {
@@ -317,15 +319,16 @@ class Api {
 
   /** Web: <img> og <video> kan ikke sende Authorization, så tokenet går som ?t= (serveren godtar det). */
   private withToken(url: string) {
-    return Platform.OS === 'web' && this.token ? `${url}?t=${encodeURIComponent(this.token)}` : url;
+    return Platform.OS === 'web' && this.token ? `${url}${url.includes('?') ? '&' : '?'}t=${encodeURIComponent(this.token)}` : url;
   }
 
   fileUrl(id: string, kind: 'thumb' | 'preview' | 'original' | 'video') {
     return this.withToken(`${this.base}/api/assets/${encodeURIComponent(id)}/${kind}`);
   }
 
-  personThumbUrl(id: string) {
-    return this.withToken(`${this.base}/api/people/${encodeURIComponent(id)}/thumb`);
+  /** `skjold`: omslaget er Skjold-profilbildet (egen adresse, så hurtigbufferen ikke blander dem). */
+  personThumbUrl(id: string, skjold = false) {
+    return this.withToken(`${this.base}/api/people/${encodeURIComponent(id)}/thumb${skjold ? '?omslag=skjold' : ''}`);
   }
 
   /** Kilde til expo-image / expo-video: med Authorization på telefon, informasjonskapsel på web. */
@@ -442,6 +445,18 @@ class Api {
     await this.req(`/api/people/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch });
     this.changed();
   }
+  /** Skjold-kontoene som kan kobles til personen: medlemmene i Skjold Cloud og brukerne her. */
+  async personCandidates(id: string): Promise<{ cloud: boolean; cloudError?: string | null; candidates: Kandidat[] }> {
+    const r = await this.req(`/api/people/${encodeURIComponent(id)}/kandidater`);
+    return { cloud: Boolean(r?.cloud), cloudError: r?.cloud_error ?? null, candidates: N.list(r?.candidates ?? r, 'candidates').map(N.kandidat) };
+  }
+  /** Koble til en konto ({sub} eller {user_id}) og/eller endre valgene (share_photos, use_avatar). */
+  async linkPerson(id: string, body: { sub?: string; user_id?: string; share_photos?: boolean; use_avatar?: boolean }): Promise<Person> {
+    const p = N.person(await this.req(`/api/people/${encodeURIComponent(id)}/skjold`, { method: 'PUT', body }));
+    this.changed();
+    return p;
+  }
+  async unlinkPerson(id: string) { await this.req(`/api/people/${encodeURIComponent(id)}/skjold`, { method: 'DELETE' }); this.changed(); }
   async mergePeople(id: string, ids: string[]) { await this.req(`/api/people/${encodeURIComponent(id)}/merge`, { method: 'POST', body: { ids } }); this.changed(); }
   async moveFace(faceId: string, personId: string | null) { await this.req(`/api/faces/${encodeURIComponent(faceId)}`, { method: 'PATCH', body: { person_id: personId } }); this.changed(); }
 

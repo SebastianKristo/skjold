@@ -22,6 +22,7 @@ export default function Login() {
   const [step, setStep] = useState<Step>(url ? 'checking' : 'server');
   const [version, setVersion] = useState<string | undefined>();
   const [skjold, setSkjold] = useState(true);
+  const [passkey, setPasskey] = useState(false);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -36,8 +37,9 @@ export default function Login() {
       const base = normalizeUrl(u);
       const h = await api.health(base);
       setVersion(h.version);
-      const st = await api.setupStatus(base).catch(() => ({ needsAdmin: false, skjold: true }));
+      const st = await api.setupStatus(base).catch(() => ({ needsAdmin: false, skjold: true, passkey: false }));
       setSkjold(st.skjold);
+      setPasskey(st.passkey);
       setUrl(base);
       setStep(st.needsAdmin ? 'setup' : 'login');
     } catch (e) {
@@ -56,10 +58,10 @@ export default function Login() {
     try { await api.login(url, email, password); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
 
-  const withSkjold = async () => {
+  const withSkjold = async (medPasskey = false) => {
     setError('');
     setBusy(true);
-    try { await loginWithSkjold(url); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    try { await loginWithSkjold(url, medPasskey); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
 
   const setup = async () => {
@@ -120,7 +122,8 @@ export default function Login() {
         </View>
         {skjold ? (
           <>
-            <Pressable onPress={withSkjold} disabled={busy} style={(st) => [s.skjold, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong, backgroundColor: colors.card2 }, st.pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel="Logg inn med Skjold">
+            {passkey ? <Button title="Logg inn med passkey" icon="lock" onPress={() => void withSkjold(true)} loading={busy} /> : null}
+            <Pressable onPress={() => void withSkjold()} disabled={busy} style={(st) => [s.skjold, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong, backgroundColor: colors.card2 }, st.pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel="Logg inn med Skjold">
               <SkjoldMark size={15} />
               <T weight="semibold" size={15}>Logg inn med Skjold</T>
             </Pressable>
