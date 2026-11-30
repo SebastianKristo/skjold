@@ -27,6 +27,8 @@ export interface SystemInfo {
   arr?: { sonarr: boolean; radarr: boolean; requests: boolean };
   /** Household profiles (docs/PROFILES.md) */
   profiles?: { enabled: boolean };
+  /** Direkte-TV (docs/DIREKTE-TV.md): «Direkte-TV» vises bare når det finnes kanaler */
+  liveTv?: { channels: number };
 }
 
 export type SubtitleMode = 'off' | 'auto' | 'always' | 'forcedOnly';

@@ -1,0 +1,677 @@
+/* Direkte-TV: «Nå», TV-guide-rutenettet og direktemodus i spilleren (Silo-stil i Skjold-merkevaren) */
+
+/* ───────── felles */
+.live-chip {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.live-chip--logo {
+  background: rgba(255, 255, 255, 0.06);
+  padding: 4px;
+}
+.live-chip--logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--label-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(229, 57, 53, 0.92);
+  color: #fff;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.live-badge.is-behind {
+  background: rgba(255, 255, 255, 0.16);
+}
+.live-badge--sm {
+  height: 18px;
+  padding: 0 7px;
+  margin-left: 8px;
+  font-size: 10px;
+}
+.live-badge__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+  animation: live-pulse 1.6s ease-in-out infinite;
+}
+.live-badge.is-behind .live-badge__dot {
+  animation: none;
+  opacity: 0.6;
+}
+@keyframes live-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-badge__dot {
+    animation: none;
+  }
+}
+
+/* ───────── Nå */
+.tvnow {
+  list-style: none;
+  margin: var(--s3) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+.tvnow__tile {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--panel, #252525);
+  box-shadow: inset 0 0 0 1px var(--separator);
+  overflow: hidden;
+  transition: transform 0.15s var(--ease), box-shadow 0.15s;
+}
+.tvnow__tile:hover {
+  box-shadow: inset 0 0 0 1px rgba(240, 196, 106, 0.45);
+}
+.tvnow__main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 14px 12px;
+  text-align: left;
+  color: inherit;
+}
+.tvnow__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.tvnow__num {
+  color: var(--label-3);
+  font-size: 13px;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+}
+.tvnow__name {
+  font-weight: 600;
+  font-size: 14px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tvnow__play {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--label);
+  transition: background 0.15s, color 0.15s;
+}
+.tvnow__tile:hover .tvnow__play {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+.tvnow__title {
+  margin-top: 6px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tvnow__time {
+  color: var(--label-2);
+  font-size: 13px;
+}
+.tvnow__bar,
+.live-guide__bar,
+.tvg__pbar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.tvnow__bar span,
+.live-guide__bar span,
+.tvg__pbar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+.tvnow__next {
+  padding: 10px 14px;
+  border-top: 1px solid var(--separator);
+  color: var(--label-2);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tvnow__next span {
+  color: var(--label-3);
+  margin-right: 6px;
+}
+.tvnow__next:hover {
+  background: var(--fill);
+  color: var(--label);
+}
+
+/* ───────── TV-guide */
+.tvg-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: var(--s3) 0 12px;
+  flex-wrap: wrap;
+}
+.tvg-days {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tvg-day,
+.tvg-nowbtn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--label-2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.tvg-day:hover,
+.tvg-nowbtn:hover {
+  background: var(--fill-hover);
+  color: var(--label);
+}
+.tvg-day.is-on {
+  background: var(--label);
+  color: #111;
+}
+.tvg-nowbtn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+}
+.tvg {
+  position: relative;
+  overflow: auto;
+  max-height: calc(100vh - var(--nav-h, 64px) - 190px);
+  min-height: 320px;
+  border-radius: 14px;
+  background: var(--panel, #252525);
+  box-shadow: inset 0 0 0 1px var(--separator);
+  overscroll-behavior: contain;
+}
+.tvg__inner {
+  position: relative;
+}
+.tvg__times {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  width: 100%;
+  height: 36px;
+  background: #1b1b1c;
+  border-bottom: 1px solid var(--separator);
+}
+.tvg__corner {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: var(--side-w);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  background: #1b1b1c;
+  color: var(--label-2);
+  font-size: 12px;
+  font-weight: 600;
+  border-right: 1px solid var(--separator);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tvg__slot {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding-left: 8px;
+  color: var(--label-3);
+  font-size: 12px;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  border-left: 1px solid rgba(255, 255, 255, 0.04);
+}
+.tvg__slot.is-hour {
+  color: var(--label-2);
+  border-left-color: var(--separator);
+}
+.tvg__now-tag {
+  position: absolute;
+  top: 7px;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  z-index: 1;
+}
+.tvg__row {
+  display: flex;
+  height: var(--row-h);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.tvg__chan {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: none;
+  width: var(--side-w);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: #222223;
+  border-right: 1px solid var(--separator);
+}
+.tvg__num {
+  width: 22px;
+  color: var(--label-3);
+  font-size: 12px;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  text-align: right;
+}
+.tvg__chname {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tvg__lane {
+  position: relative;
+  flex: none;
+}
+.tvg__prog {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  text-align: left;
+  color: var(--label);
+  /* clip (ikke hidden): ellers blir knappen rullebeholder og tittelen kan ikke stå klistret */
+  overflow: clip;
+  transition: background 0.15s;
+}
+.tvg__pin {
+  position: sticky;
+  left: calc(var(--side-w) + 10px);
+  /* smal (ikke strukket) – ellers er det ingen plass å flytte seg på inne i knappen */
+  align-self: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tvg__prog:hover,
+.tvg__prog:focus-visible {
+  background: rgba(255, 255, 255, 0.13);
+}
+.tvg__prog.is-live {
+  background: rgba(217, 164, 65, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(240, 196, 106, 0.4);
+}
+.tvg__prog.is-past {
+  color: var(--label-3);
+  background: rgba(255, 255, 255, 0.03);
+}
+.tvg__prog.is-placeholder {
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 8px, rgba(255, 255, 255, 0.06) 8px 16px);
+}
+.tvg__ptitle {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tvg__ptime {
+  font-size: 11px;
+  color: var(--label-3);
+  white-space: nowrap;
+}
+.tvg__pbar {
+  height: 3px;
+  margin-top: 2px;
+}
+.tvg__nowline {
+  position: absolute;
+  top: 36px;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(240, 196, 106, 0.6);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* programdetaljer */
+.tvp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tvp__chan {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.tvp__time {
+  display: flex;
+  align-items: center;
+  color: var(--label-2);
+  font-size: 14px;
+}
+.tvp__ep {
+  font-weight: 600;
+}
+.tvp__desc {
+  margin: 0;
+  color: var(--label-2);
+  line-height: 1.5;
+}
+.tvp__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ───────── spilleren i direktemodus */
+.live-top__id {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+}
+.live-top__name {
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.live-progress {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.live-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.live-golive {
+  height: 32px;
+  margin-left: 8px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(229, 57, 53, 0.92);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.live-guide {
+  position: absolute;
+  top: calc(56px + env(safe-area-inset-top));
+  right: 12px;
+  bottom: calc(var(--pbar-h) + 16px);
+  width: min(380px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: rgba(24, 24, 26, 0.9);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  z-index: 3;
+  overflow: hidden;
+}
+.live-guide__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 10px 6px 16px;
+}
+.live-guide__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px 8px;
+  overflow-y: auto;
+}
+.live-guide__row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  text-align: left;
+  color: #fff;
+}
+.live-guide__row:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.live-guide__row.is-current {
+  background: rgba(217, 164, 65, 0.18);
+}
+.live-guide__num {
+  width: 22px;
+  color: rgba(235, 235, 245, 0.45);
+  font-size: 12px;
+  text-align: right;
+}
+.live-guide__text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.live-guide__name {
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.live-guide__sub {
+  color: rgba(235, 235, 245, 0.6);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.live-guide__bar {
+  height: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+@media (max-width: 640px) {
+  .tvg {
+    --side-w: 120px !important;
+  }
+  .tvg__chname {
+    display: none;
+  }
+  .live-top__id .live-pill {
+    display: none;
+  }
+}
+
+/* ───────── innstillinger › Direkte-TV */
+.ltv-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+  padding: 12px 16px 16px;
+}
+.ltv-preset {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  text-align: left;
+}
+.ltv-preset.is-on {
+  box-shadow: inset 0 0 0 1px rgba(240, 196, 106, 0.55);
+  background: rgba(217, 164, 65, 0.1);
+}
+.ltv-preset.is-added {
+  opacity: 0.6;
+}
+.ltv-preset__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ltv-preset__name {
+  font-weight: 600;
+  font-size: 14px;
+}
+.ltv-preset__meta {
+  font-size: 12px;
+  color: var(--label-3);
+}
+.ltv-preset__check {
+  margin-left: auto;
+  flex: none;
+}
+.ltv-chrow {
+  display: grid;
+  grid-template-columns: 76px 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+.ltv-chrow__num input {
+  width: 64px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: inherit;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+}
+.ltv-chrow__text {
+  min-width: 0;
+}
+.ltv-chrow__name {
+  font-weight: 600;
+  font-size: 14px;
+}
+.ltv-chrow__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--label-3);
+}
+.ltv-chrow__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ltv-na {
+  list-style: none;
+  margin: 0;
+  padding: 4px 16px 12px;
+}
+.ltv-na li {
+  padding: 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 13px;
+  color: var(--label-2);
+  line-height: 1.45;
+}
+.ltv-na b {
+  color: var(--label);
+}
+@media (max-width: 640px) {
+  .ltv-chrow {
+    grid-template-columns: 70px 40px minmax(0, 1fr);
+  }
+  .ltv-chrow__actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}

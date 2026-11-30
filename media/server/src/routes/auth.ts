@@ -10,6 +10,7 @@ import { authFlags } from './passwordless.js';
 import { engineInfo } from '../engine/state.js';
 import { ipInNetworks } from '../admin/network.js';
 import { arrInfo } from '../arr/index.js';
+import { activeCount as liveTvChannelCount } from '../livetv/store.js';
 
 export function isRemoteRequest(cfIp: string | undefined, ip: string) {
   // «Lokale nettverk» (Nettverk page): addresses the admin listed always count as home
@@ -43,6 +44,8 @@ export default async function authRoutes(app: FastifyInstance) {
       // Sonarr/Radarr (docs/ARR.md) and household profiles (docs/PROFILES.md)
       arr: arrInfo(),
       profiles: { enabled: true },
+      // Direkte-TV (docs/DIREKTE-TV.md): klientene viser «Direkte-TV» bare når det finnes kanaler
+      liveTv: { channels: engineInfo().mode === 'jellyfin' ? liveTvChannelCount() : 0 },
     };
   });
 
