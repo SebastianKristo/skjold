@@ -474,7 +474,8 @@ module.exports = function reserve(ctx) {
       const id = String(url.searchParams.get('tjeneste') || ''), sted = String(url.searchParams.get('sted') || 'hjem');
       if (!L.STEDER.includes(sted)) { json(res, 400, { error: 'sted må være hjem eller hytta' }); return true }
       const med = !!(R.på && TJENESTER[id] && (R.tjenester[id] || {}).på);
-      json(res, 200, L.vaktSvar(T, { tjeneste: id, sted, med })); return true;
+      // hjemBorte: hytta sitt flertall akkurat nå. Skjold Musikk kan bruke det som tredje stemme (se docs/reserve.md).
+      json(res, 200, { ...L.vaktSvar(T, { tjeneste: id, sted, med }), hjemBorte: vurdering ? !!vurdering.kanTaOver : null, vurdert: vurdering ? vurdering.at : null }); return true;
     },
     async route(p, req, res, json, body) {
       if (p !== '/api/reserve' && !p.startsWith('/api/reserve/')) return false;

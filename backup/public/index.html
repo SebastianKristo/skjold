@@ -463,8 +463,18 @@ function reserveView(){const R=S.reserve;if(!R)return'<section class="card">Rese
   ${R.på?'':`<section class="card" style="padding:22px 26px;gap:8px;background:var(--pe);color:var(--onor)"><span class="t22">Reserven er av</span><span style="line-height:1.55;font-size:13.5px">Skjold Backup på hytta kan holde en kopi av Skjold Drive, Skriv, Notat, Bilder og Stack, og starte dem her hvis hjemmeserveren går ned. Fyll inn hjem-noden, slå på tjenestene og «Reserve på» under.</span></section>`}
   <div class="row">${hero}${driftKort||logg}</div>
   <section class="card" style="padding:26px 28px;gap:16px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="t26">Tjenestene</span><span class="mu" style="font-size:12.5px">Databasene hvert ${st.dbMin}. min, filene hvert ${st.filMin}. min, mens hjem leder</span></div>
-   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px">${tjen}</div></section>
+   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px">${tjen}${musikkKort()}</div></section>
   <div class="row">${innst}${driftKort?logg:''}</div>`}
+// Skjold Musikk har sin egen klynge (kopi hvert 10. s, tar over selv). Her vises bare hvem som leder og musikkspeilet.
+function musikkKort(){const sk=S.skjold||{},ms=sk.status,sp=(S.mirrors||[]).filter(m=>m.skjold);
+ const leder=ms?(ms.leader||'ingen (venter på flertall)'):sk.url?(sk.error||'henter status …'):'';
+ return`<div style="display:flex;flex-direction:column;gap:10px;padding:16px 18px;border-radius:22px;background:var(--soft)">
+  <div style="display:flex;align-items:center;gap:10px"><span class="cb" style="width:40px;height:40px;background:var(--inv);color:var(--or);cursor:default">${I('music',17)}</span>
+   <span style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:0"><span style="font-weight:600">Skjold Musikk</span><span class="m mu" style="font-size:11.5px">egen klynge · kopi hvert 10. s</span></span>
+   ${ms?`<span class="pill" style="background:${ms.leader&&ms.leader!==ms.preferred?'var(--or)':'var(--chip)'};color:${ms.leader&&ms.leader!==ms.preferred?'var(--onor)':'var(--ink)'}">${esc(ms.leader||'—')} leder</span>`:''}</div>
+  ${sk.url?`<div class="kv" style="font-size:12.5px"><span>Leder</span><span>${esc(leder)}</span><span>Steder</span><span>${ms?ms.nodes.map(n=>esc(n.name)+(n.reachable?'':' (nede)')).join(', '):'—'}</span><span>Musikken</span><span>${sp.length?sp.map(m=>m.stats?fB(m.stats.bytes)+' · '+ago(m.last&&m.last.end):'ikke speilet ennå').join(', '):'<span style="color:var(--warn)">ikke speilet</span>'}</span></div>`
+   :`<span style="font-size:12.5px;line-height:1.5;color:var(--warn)">Ikke koblet. Musikk på hytta trenger klyngen (KLANG_CLUSTER_* hjemme og her), et musikkspeil og Innstillinger → Skjold Musikk. Se docs/reserve.md.</span>`}
+  <div style="display:flex;gap:8px"><button class="bs" style="height:36px;padding:0 14px" onclick="go('${sk.url?'sync':'settings'}')">${I(sk.url?'arrow-up-right':'link',14)}${sk.url?'Detaljer':'Koble til'}</button></div></div>`}
 async function rvSett(b){try{S.reserve=await api('/api/reserve/innstillinger',{body:b});render()}catch(e){toast(e.message)}}
 function rvLagre(){const b={};for(const k of ['hjemNode','hjemTailscale','hjemHelse','dockerNode','composeMappe','sikringMappe','varselUrl','ventMin','dbMin','filMin'])b[k]=$('#rv-'+k).value;rvSett(b).then(()=>toast('Lagret'))}
 async function rvTj(id,b){try{S.reserve=await api('/api/reserve/tjeneste/'+id,{body:b});render()}catch(e){toast(e.message)}}

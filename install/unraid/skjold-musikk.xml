@@ -25,4 +25,8 @@
   <Config Name="Navidrome-bruker" Target="NAVIDROME_USER" Default="admin" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">admin</Config>
   <Config Name="Navidrome-passord" Target="NAVIDROME_PASSWORD" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="Tidssone" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+  <Config Name="Klynge-port" Target="4748" Default="4748" Mode="tcp" Description="Reserve-servere: kontrollporten de andre stedene (hytta) snakker med over Tailscale. Brukes bare når klyngen er satt opp under." Type="Port" Display="advanced" Required="false" Mask="false">4748</Config>
+  <Config Name="Klynge: dette stedet" Target="KLANG_CLUSTER_NODE" Default="" Mode="" Description="Reserve på hytta: «hjem» her. Tom = ingen klynge (Skjold Musikk kjører alene, og hytta kan ikke ta over)." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Klynge: alle stedene" Target="KLANG_CLUSTER_PEERS" Default="" Mode="" Description="Først = foretrukket leder. F.eks. hjem=http://100.64.0.2:4748|http://100.64.0.2:4747,hytta=http://100.64.0.3:4748|http://100.64.0.3:4747 (Tailscale-IP-ene). Likt på alle stedene." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Klynge: nøkkel" Target="KLANG_CLUSTER_KEY" Default="" Mode="" Description="Lik på alle stedene, minst 24 tegn (openssl rand -hex 32)." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
 </Container>
