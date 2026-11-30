@@ -141,8 +141,50 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview", st
 | GET | `/api/items/:id/identify?q=&year=` | search TMDB: `{ tmdbId, title, year, overview, posterUrl /* absolute TMDB url */, type }[]` |
 | POST | `/api/items/:id/identify` | `{ tmdbId }` → re-match and refresh, returns `ItemDetail` |
 | POST | `/api/items/:id/refresh` | refetch metadata → `ItemDetail` |
-| PATCH | `/api/items/:id` | `{ title?, sortTitle?, year?, overview?, tagline?, genres?, officialRating? }` – edited fields become locked → `ItemDetail` |
-| POST | `/api/items/:id/unlock` | `{ fields: string[] }` |
+| GET | `/api/items/:id/metadata` | the editor («Rediger …»): `MetadataEditor` (see below) |
+| PATCH | `/api/items/:id` | `MetadataPatch` – edited fields become locked → `ItemDetail`. 400 with a Norwegian message for invalid values |
+| POST | `/api/items/:id/unlock` | `{ fields: string[] }` (same as `PATCH { unlock }`) |
+| GET | `/api/items/:id/images/:kind/candidates` | images from the metadata providers: `{ providers: string[], candidates: ImageCandidate[] }` (Jellyfin engine) |
+| POST | `/api/items/:id/images/:kind` | `{ url }` → `{ kind, url }`: a candidate `url` is downloaded by the engine; any other address is fetched and checked by Skjold, then uploaded |
+| PUT | `/api/items/:id/images/:kind` | raw image body (`Content-Type: image/jpeg\|png\|webp\|gif`, max 20 MB) → `{ kind, url }` |
+| GET | `/api/images/remote/:sig?u=` | public preview of a candidate (`thumbUrl`); only signed addresses the server handed out |
+
+```ts
+MetadataField = "title" | "sortTitle" | "originalTitle" | "premiereDate" | "year" | "officialRating" | "rating"
+  | "studios" | "tagline" | "overview" | "genres" | "tags"
+MetadataPatch = {
+  title?: string, sortTitle?: string | null, originalTitle?: string | null, year?: number | null,
+  premiereDate?: "ÅÅÅÅ-MM-DD" | null,      // «Først tilgjengelig» / «Sendt dato» for episodes
+  overview?: string | null, tagline?: string | null, officialRating?: string | null,
+  rating?: number | null,                  // 0–10, the community rating the item shows (`rating` in ItemSummary) –
+                                           //   not the user's own rating (`/rating`); clients show 0–5 stars (half steps)
+  genres?: string[], studios?: string[], tags?: string[],   // tags: Jellyfin engine only
+  lock?: MetadataField[],                  // lock without changing (keeps the current value)
+  unlock?: MetadataField[],                // wins over the automatic lock of an edited field
+  lockAll?: boolean                        // Jellyfin LockData: the engine changes no field of the item on refresh
+}
+MetadataEditor = {
+  fields: MetadataField[],                 // what this item can edit on this engine (movie/show: all; season: title,
+                                           //   sortTitle, overview; episode: title, premiereDate, year, overview)
+  values: Partial<Record<MetadataField, string | number | string[] | null>>, // current values (premiereDate as ÅÅÅÅ-MM-DD)
+  lockedFields: MetadataField[],
+  lockAll: boolean | null,                 // null = the engine has no «lås alle» (builtin)
+  imageKinds: ("poster" | "backdrop" | "logo" | "thumb")[], // movie/show: poster, backdrop, logo; season: poster;
+                                           //   episode: thumb (the still). [] = images can't be changed (builtin)
+  ratingOptions: string[]                  // suggestions for officialRating (Jellyfin's parental ratings)
+}
+ImageCandidate = { url: string /* the provider's address – send it back to POST to choose it */,
+  thumbUrl: string /* /api/images/remote/… */, provider: string | null, width: number | null, height: number | null,
+  language: string | null /* null = textless */, rating: number | null, votes: number | null }
+```
+
+Locks: Skjold keeps every locked field (`jf_locks`) and writes it back after «Oppdater metadata» and «Fiks treff»; fields
+Jellyfin can lock itself (`Name`, `Overview`, `Genres`, `Tags`, `Studios`, `OfficialRating`) are also set in
+`LockedFields`. Images (Jellyfin engine, admin): choosing a candidate calls Jellyfin's `RemoteImages/Download`; uploads and
+typed addresses are sent to `POST /Items/{id}/Images/{type}` (base64). A new backdrop is moved first so it becomes the main
+one. Typed addresses must be `http(s)`, may not point to local/private networks (checked on every DNS lookup and redirect),
+must be an image and at most 20 MB. The response `url` carries `?v=<tag>` so clients don't show the cached old image.
+The builtin engine edits the same fields except `tags`, has no `lockAll` and answers 501 on the image routes.
 
 ## Playback
 

@@ -68,6 +68,11 @@ export function imageRefs(d: Dto): Record<Kind, ImgRef | null> {
   return refs;
 }
 
+/** Glem bildereferanser til et element – også hos barn som låner bildet (episoder med seriens plakat). */
+export function forgetRefs(id: string) {
+  for (const [k, v] of refCache) if (k === id || Object.values(v.refs).some((r) => r?.id === id)) refCache.delete(k);
+}
+
 export function cachedRefs(id: string) {
   const c = refCache.get(id);
   return c && Date.now() - c.at < 10 * 60_000 ? c.refs : null;
@@ -347,7 +352,7 @@ export function segment(s: Dto) {
 
 /** Jellyfin MetadataField ↔ Skjold PATCH field */
 export const LOCK_FIELDS: Record<string, string> = {
-  title: 'Name', overview: 'Overview', genres: 'Genres', officialRating: 'OfficialRating', studios: 'Studios',
+  title: 'Name', overview: 'Overview', genres: 'Genres', officialRating: 'OfficialRating', studios: 'Studios', tags: 'Tags',
 };
 export const LOCK_FROM_JF = Object.fromEntries(Object.entries(LOCK_FIELDS).map(([k, v]) => [v, k]));
 

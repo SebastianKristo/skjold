@@ -15,6 +15,9 @@ import type {
   ItemsResponse,
   Library,
   MediaSegment,
+  EditImageKind,
+  ImageCandidate,
+  MetadataEditorInfo,
   MetadataPatch,
   PersonDetail,
   PlaybackInfo,
@@ -103,6 +106,13 @@ export const api = {
     request<ItemDetail>(`/api/items/${id(itemId)}`, { method: 'PATCH', body }),
   unlock: (itemId: string, fields: string[]) =>
     request<unknown>(`/api/items/${id(itemId)}/unlock`, { method: 'POST', body: { fields } }),
+  metadataEditor: (itemId: string, signal?: AbortSignal) => request<MetadataEditorInfo>(`/api/items/${id(itemId)}/metadata`, { signal }),
+  imageCandidates: (itemId: string, kind: EditImageKind, signal?: AbortSignal) =>
+    request<{ providers: string[]; candidates: ImageCandidate[] }>(`/api/items/${id(itemId)}/images/${kind}/candidates`, { signal }),
+  setImageFromUrl: (itemId: string, kind: EditImageKind, url: string) =>
+    request<{ kind: EditImageKind; url: string | null }>(`/api/items/${id(itemId)}/images/${kind}`, { method: 'POST', body: { url } }),
+  uploadImage: (itemId: string, kind: EditImageKind, file: Blob) =>
+    request<{ kind: EditImageKind; url: string | null }>(`/api/items/${id(itemId)}/images/${kind}`, { method: 'PUT', body: file }),
 
   // Segments
   segments: (itemId: string) => request<MediaSegment[]>(`/api/items/${id(itemId)}/segments`),

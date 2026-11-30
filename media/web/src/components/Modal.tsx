@@ -1,13 +1,17 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 
 interface Props {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
+  /** Ikon foran tittelen. */
+  icon?: IconName;
+  /** Ekstra klasse på arket (egne oppsett, f.eks. redigering med sidemeny). */
+  className?: string;
   /** Portal target (e.g. the fullscreen player element). Defaults to document.body. */
   container?: Element | null;
 }
@@ -16,7 +20,7 @@ const stack: number[] = [];
 let nextId = 1;
 
 /** Glass sheet dialog. Escape / backdrop closes; focus is moved in and restored on close. */
-export function Modal({ title, onClose, children, footer, size = 'md', container }: Props) {
+export function Modal({ title, onClose, children, footer, size = 'md', container, icon, className = '' }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -63,7 +67,7 @@ export function Modal({ title, onClose, children, footer, size = 'md', container
   return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
-        className={`modal glass modal--${size}`}
+        className={`modal glass modal--${size} ${className}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -72,7 +76,10 @@ export function Modal({ title, onClose, children, footer, size = 'md', container
         data-nav-scope
       >
         <header className="modal__header">
-          <h2 className="modal__title">{title}</h2>
+          <h2 className="modal__title">
+            {icon && <Icon name={icon} size={20} className="modal__title-icon" />}
+            {title}
+          </h2>
           <button className="icon-btn modal__close" onClick={onClose} aria-label="Lukk" data-nav>
             <Icon name="close" />
           </button>
