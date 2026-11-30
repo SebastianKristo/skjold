@@ -1,0 +1,118 @@
+import { cleanPath } from './paths';
+import type { Change, ChangesPage, Entry, EntryInfo, Me, Share, SystemInfo, Usage, Version } from './types';
+
+// Gjør svarene fra serveren om til typene appen bruker. Tåler at felt mangler, at tall kommer som tekst,
+// og at datoer kommer som ISO-tekst i stedet for millisekunder.
+
+type O = Record<string, unknown>;
+const obj = (x: unknown): O => (x && typeof x === 'object' ? (x as O) : {});
+const str = (x: unknown, d = '') => (x === null || x === undefined ? d : String(x));
+const num = (x: unknown, d = 0) => { const n = Number(x); return Number.isFinite(n) ? n : d; };
+const bool = (x: unknown) => x === true || x === 1 || x === '1' || x === 'true';
+
+/** Tid som millisekunder. Tåler sekunder, ms og ISO-tekst. */
+export function ms(x: unknown): number {
+  if (x === null || x === undefined || x === '') return 0;
+  if (typeof x === 'number') return x < 1e11 ? x * 1000 : x;
+  if (/^\d+$/.test(String(x))) return ms(Number(x));
+  const t = Date.parse(String(x));
+  return Number.isNaN(t) ? 0 : t;
+}
+
+export function entry(x: unknown): Entry {
+  const o = obj(x);
+  const path = cleanPath(str(o.path, '/'));
+  const name = str(o.name) || (path === '/' ? '' : path.slice(path.lastIndexOf('/') + 1));
+  const owner = o.owner ? obj(o.owner) : null;
+  return {
+    id: str(o.id),
+    name,
+    path,
+    type: o.type === 'folder' || o.type === 'dir' || o.type === 'directory' ? 'folder' : 'file',
+    size: num(o.size),
+    mime: str(o.mime, o.type === 'folder' ? 'inode/directory' : 'application/octet-stream'),
+    mtime: ms(o.mtime),
+    etag: str(o.etag),
+    starred: bool(o.starred),
+    shared: bool(o.shared),
+    has_thumb: bool(o.has_thumb),
+    trashed_at: o.trashed_at === undefined || o.trashed_at === null ? null : ms(o.trashed_at),
+    owner: owner ? { id: str(owner.id), name: str(owner.name) || undefined, username: str(owner.username) || undefined, avatar_url: (owner.avatar_url as string | null) ?? null, ring: bool(owner.ring) } : null,
+  };
+}
+
+/** Lister kan komme som [..] eller {entries: [..]} (eller items/files). */
+export function entries(x: unknown, key = 'entries'): Entry[] {
+  const o = obj(x);
+  const list = Array.isArray(x) ? x : (o[key] ?? o.entries ?? o.items ?? o.files ?? []);
+  return Array.isArray(list) ? list.map(entry) : [];
+}
+
+export function share(x: unknown): Share {
+  const o = obj(x);
+  return {
+    id: str(o.id),
+    kind: o.kind === 'user' ? 'user' : 'link',
+    url: (o.url as string | null) ?? null,
+    token: (o.token as string | null) ?? null,
+    role: o.role === 'editor' ? 'editor' : 'viewer',
+    user_id: (o.user_id as string | null) ?? null,
+    expires_at: (o.expires_at as number | string | null) ?? null,
+    allow_upload: bool(o.allow_upload),
+    created_at: (o.created_at as number | string | undefined) ?? undefined,
+  };
+}
+
+export function info(x: unknown): EntryInfo {
+  const o = obj(x);
+  return { ...entry(o), versions: num(o.versions), shares: Array.isArray(o.shares) ? o.shares.map(share) : [] };
+}
+
+export function version(x: unknown): Version {
+  const o = obj(x);
+  return { id: str(o.id), size: num(o.size), mtime: ms(o.mtime), created_at: (o.created_at as number | string) ?? 0 };
+}
+
+export function me(x: unknown): Me {
+  const o = obj(x);
+  return {
+    id: str(o.id),
+    username: str(o.username),
+    email: str(o.email),
+    name: str(o.name) || str(o.username) || str(o.email),
+    avatar_url: (o.avatar_url as string | null) ?? null,
+    role: o.role === 'admin' ? 'admin' : 'user',
+    skjold: bool(o.skjold),
+    skjold_session: bool(o.skjold_session),
+    ring: bool(o.ring),
+    quota_bytes: o.quota_bytes === null || o.quota_bytes === undefined ? null : num(o.quota_bytes),
+    used_bytes: num(o.used_bytes),
+  };
+}
+
+export function usage(x: unknown): Usage {
+  const o = obj(x);
+  const by = obj(o.by_type);
+  return {
+    used_bytes: num(o.used_bytes),
+    quota_bytes: o.quota_bytes === null || o.quota_bytes === undefined ? null : num(o.quota_bytes),
+    by_type: Object.fromEntries(Object.entries(by).map(([k, v]) => [k, num(v)])),
+  };
+}
+
+export function systemInfo(x: unknown): SystemInfo {
+  const o = obj(x);
+  const sk = obj(o.skjold);
+  return { name: str(o.name, 'Skjold Drive'), version: str(o.version), setup: bool(o.setup), skjold: { login: bool(sk.login) }, webdav: str(o.webdav, '/dav') };
+}
+
+export function change(x: unknown): Change {
+  const o = obj(x);
+  const op = o.op === 'delete' || o.op === 'move' ? o.op : 'upsert';
+  return { seq: num(o.seq), op, path: cleanPath(str(o.path)), from_path: o.from_path ? cleanPath(str(o.from_path)) : null, entry: o.entry ? entry(o.entry) : null };
+}
+
+export function changesPage(x: unknown): ChangesPage {
+  const o = obj(x);
+  return { cursor: num(o.cursor), more: bool(o.more), changes: Array.isArray(o.changes) ? o.changes.map(change) : [] };
+}

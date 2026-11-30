@@ -1,0 +1,56 @@
+import { Platform } from 'react-native';
+import * as Crypto from 'expo-crypto';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
+import { api, normalizeUrl } from './api';
+import { base64url } from './core/pkce';
+
+// «Logg inn med Skjold» (OIDC med PKCE, S256), som i Skjold Bilder.
+//
+// Telefon og nettbrett: appen henter GET /api/auth/skjold/config fra serveren ({client_id, authorization_endpoint,
+// scope}), lager code_verifier og code_challenge, og åpner innloggingen hos Skjold i systemets nettleserark.
+// Skjold sender brukeren tilbake til skjolddrive://auth?code=…&state=…, og appen bytter koden hos serveren med
+// POST /api/auth/skjold/app {code, code_verifier, redirect_uri} → {token, user}.
+// Web: siden går til /api/auth/skjold/login?return_to=/ og serveren setter økten som informasjonskapsel.
+
+/** Adressen Skjold sender appen tilbake til (iOS og Android). Skjold Cloud godtar app-skjemaer som starter med «skjold». */
+export const APP_REDIRECT_URI = 'skjolddrive://auth';
+
+WebBrowser.maybeCompleteAuthSession();
+
+export async function pkcePair() {
+  const verifier = base64url(Crypto.getRandomBytes(32));
+  const digest = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, new TextEncoder().encode(verifier));
+  return { verifier, challenge: base64url(new Uint8Array(digest)) };
+}
+
+export async function loginWithSkjold(serverUrl: string): Promise<'ok' | 'cancelled'> {
+  const base = normalizeUrl(serverUrl);
+  if (Platform.OS === 'web') {
+    window.location.href = `${base}/api/auth/skjold/login?return_to=${encodeURIComponent('/')}`;
+    return 'ok';
+  }
+  const cfg = await api.client.skjoldConfig(base).catch(() => null);
+  if (!cfg?.enabled || !cfg.clientId || !cfg.authorizationEndpoint) {
+    throw new Error('«Logg inn med Skjold» er ikke slått på på serveren. Koble serveren til Skjold Cloud først.');
+  }
+  const { verifier, challenge } = await pkcePair();
+  const state = base64url(Crypto.getRandomBytes(16));
+  const params: Record<string, string> = {
+    response_type: 'code', client_id: cfg.clientId, redirect_uri: APP_REDIRECT_URI, scope: cfg.scope || 'openid profile email',
+    state, code_challenge: challenge, code_challenge_method: 'S256',
+  };
+  const qs = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  const url = `${cfg.authorizationEndpoint}${cfg.authorizationEndpoint.includes('?') ? '&' : '?'}${qs}`;
+  // Alltid skjolddrive://auth, også i utviklingsbygg (Linking.createURL ville gitt exp://…, som Skjold ikke kjenner).
+  const res = await WebBrowser.openAuthSessionAsync(url, APP_REDIRECT_URI);
+  if (res.type !== 'success') return 'cancelled';
+  const q = Linking.parse(res.url).queryParams ?? {};
+  if (q.error) throw new Error(String(q.error_description ?? q.error));
+  if (String(q.state ?? '') !== state) throw new Error('Innloggingen ble avbrutt (feil state). Prøv igjen.');
+  const code = String(q.code ?? '');
+  if (!code) throw new Error('Fikk ingen kode fra Skjold.');
+  const r = await api.client.skjoldApp(base, code, verifier, APP_REDIRECT_URI);
+  await api.saveSession(base, r.token, r.user);
+  return 'ok';
+}
