@@ -28,11 +28,11 @@
 
 .set,
 .set-portal {
-  --a-bg: #0b0b0c;
-  --a-surface: #141416;
-  --a-surface-2: #1a1a1d;
-  --a-surface-3: #232327;
-  --a-pop: #1b1b1e;
+  --a-bg: #1f1f1f;
+  --a-surface: #272727;
+  --a-surface-2: #2d2d2d;
+  --a-surface-3: #353535;
+  --a-pop: #2a2a2a;
   --a-line: rgba(255, 255, 255, 0.07);
   --a-line-2: rgba(255, 255, 255, 0.13);
   --a-text: #f3f1ec;
@@ -46,7 +46,7 @@
   --a-red: #f2685e;
   --a-blue: #7aa7ff;
   --a-radius: 16px;
-  --a-sans: 'Sora', -apple-system, system-ui, sans-serif;
+  --a-sans: var(--font, -apple-system, system-ui, sans-serif);
   --a-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   color-scheme: dark;
   color: var(--a-text);
