@@ -243,6 +243,9 @@ describe('Skjold Cloud', () => {
       expect(cfg.json).toMatchObject({ enabled: true, client_id: 'drive-klient', authorization_endpoint: `${cloud.url}/oauth/authorize`, scope: 'openid profile email' });
       expect(cfg.json.app_redirect_uris).toEqual(['skjolddrive://auth', 'skjolddrive-desktop://auth', 'skjoldkontor://auth', 'skjoldkontor-desktop://auth', 'skjolddokument://auth', 'skjolddokument-desktop://auth', 'skjoldregneark://auth', 'skjoldregneark-desktop://auth', 'skjoldpresentasjon://auth', 'skjoldpresentasjon-desktop://auth']);
       expect(JSON.stringify(cfg.json)).not.toMatch(/hemmelig/);
+      // Koblet til Skjold Cloud: «Logg inn med passkey» (universell Skjold-passkey) vises
+      expect(cfg.json.passkey).toBe(true);
+      expect((await t.api('GET', '/api/system/info', undefined, '')).json.skjold).toEqual({ login: true, passkey: true });
       // Web: redirect til Skjold, så callback med kode.
       const start = await t.api('GET', '/api/auth/skjold/login?return_to=/mappe', undefined, '');
       expect(start.status).toBe(302);

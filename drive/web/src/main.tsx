@@ -30,6 +30,7 @@ function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [needsAdmin, setNeedsAdmin] = useState(false);
   const [skjold, setSkjold] = useState(false);
+  const [passkey, setPasskey] = useState(false);
 
   const load = async () => {
     try {
@@ -42,6 +43,7 @@ function App() {
         const [s, info] = await Promise.all([api.get<{ needsAdmin: boolean }>('/api/setup').catch(() => ({ needsAdmin: false })), api.info().catch(() => null)]);
         setNeedsAdmin(s.needsAdmin);
         setSkjold(Boolean(info?.skjold.login));
+        setPasskey(Boolean(info?.skjold.passkey));
         setMe(null);
       }
     }
@@ -63,7 +65,7 @@ function App() {
   if (kontor && start) return (<><KontorView kilde={{ slag: 'start', id: decodeURIComponent(kontor[1]!), start }} /><Toasts /></>);
   if (path.startsWith('/s/')) return (<><PublicShare token={path.slice(3).split('/')[0] ?? ''} /><Toasts /></>);
   if (me === undefined) return <div class="laster-side"><span class="spinner" /></div>;
-  if (me === null) return (<><Login needsAdmin={needsAdmin} skjold={skjold} onDone={load} /><Toasts /></>);
+  if (me === null) return (<><Login needsAdmin={needsAdmin} skjold={skjold} passkey={passkey} onDone={load} /><Toasts /></>);
   if (kontor?.[1] === 'ny') {
     const q = new URLSearchParams(path.split('?')[1] ?? '');
     const slag = (['dokument', 'regneark', 'presentasjon'] as const).find((s) => s === q.get('slag')) ?? 'dokument';

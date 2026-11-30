@@ -225,17 +225,18 @@ class Api {
     return { serverId: r?.server_id ?? null, localUrls: urls, publicUrl: r?.public_url ?? null };
   }
 
-  async setupStatus(url: string): Promise<{ needsAdmin: boolean; skjold: boolean }> {
+  /** `passkey`: serveren er koblet til Skjold Cloud, så den universelle Skjold-passkeyen kan brukes. */
+  async setupStatus(url: string): Promise<{ needsAdmin: boolean; skjold: boolean; passkey: boolean }> {
     const base = normalizeUrl(url);
     const r = await this.req<{ needsAdmin?: boolean; needs_admin?: boolean; skjold?: boolean }>('/api/setup', { base });
     const cfg = await this.skjoldConfig(base).catch(() => null);
-    return { needsAdmin: Boolean(r?.needsAdmin ?? r?.needs_admin), skjold: cfg ? cfg.enabled : r?.skjold !== false };
+    return { needsAdmin: Boolean(r?.needsAdmin ?? r?.needs_admin), skjold: cfg ? cfg.enabled : r?.skjold !== false, passkey: Boolean(cfg?.enabled && cfg.passkey) };
   }
 
   /** Er «Logg inn med Skjold» slått på, og hva trenger appen for sin egen PKCE-flyt. */
-  async skjoldConfig(url: string): Promise<{ enabled: boolean; issuer?: string; clientId?: string; authorizationEndpoint?: string | null; scope?: string; appRedirectUri?: string }> {
-    const r = await this.req<{ enabled?: boolean; issuer?: string; client_id?: string; authorization_endpoint?: string | null; scope?: string; app_redirect_uri?: string }>('/api/auth/skjold/config', { base: normalizeUrl(url) });
-    return { enabled: Boolean(r?.enabled), issuer: r?.issuer, clientId: r?.client_id, authorizationEndpoint: r?.authorization_endpoint, scope: r?.scope, appRedirectUri: r?.app_redirect_uri };
+  async skjoldConfig(url: string): Promise<{ enabled: boolean; issuer?: string; clientId?: string; authorizationEndpoint?: string | null; scope?: string; appRedirectUri?: string; passkey?: boolean }> {
+    const r = await this.req<{ enabled?: boolean; issuer?: string; client_id?: string; authorization_endpoint?: string | null; scope?: string; app_redirect_uri?: string; passkey?: boolean }>('/api/auth/skjold/config', { base: normalizeUrl(url) });
+    return { enabled: Boolean(r?.enabled), issuer: r?.issuer, clientId: r?.client_id, authorizationEndpoint: r?.authorization_endpoint, scope: r?.scope, appRedirectUri: r?.app_redirect_uri, passkey: Boolean(r?.passkey) };
   }
 
   async createAdmin(url: string, input: { email: string; name: string; password: string }) {

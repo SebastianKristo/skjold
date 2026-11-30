@@ -6,7 +6,7 @@ import {
 } from '../auth.js';
 import { immichOf, linkAndImport } from '../immich-links.js';
 import { HttpError, baseUrl, clearCookie, needUuid, requireAdmin, requireUser, sessionCookie } from '../http.js';
-import { discover, exchangeCode, oidcConfig, OidcError, oidcScope, startLogin, takeState, type OidcIdentity } from '../oidc.js';
+import { discover, exchangeCode, kanPasskey, oidcConfig, OidcError, oidcScope, startLogin, takeState, type OidcIdentity } from '../oidc.js';
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -140,13 +140,15 @@ export function authRoutes(f: FastifyInstance, app: App) {
       authorization_endpoint: d?.authorization_endpoint ?? null,
       scope: oidcScope(d),
       app_redirect_uri: ctx.config.oidc.appRedirectUri,
+      // Appen legger til login_hint=passkey for «Logg inn med passkey» (universell Skjold-passkey) når dette er true
+      passkey: kanPasskey(cfg, d),
     };
   });
 
   f.get('/api/auth/skjold/login', async (req, reply) => {
-    const q = req.query as { return_to?: string };
+    const q = req.query as { return_to?: string; passkey?: string };
     const returnTo = typeof q.return_to === 'string' && q.return_to.startsWith('/') && !q.return_to.startsWith('//') ? q.return_to : '/';
-    const url = await startLogin(ctx, `${baseUrl(req, ctx.config.publicUrl)}/api/auth/skjold/callback`, returnTo);
+    const url = await startLogin(ctx, `${baseUrl(req, ctx.config.publicUrl)}/api/auth/skjold/callback`, returnTo, undefined, q.passkey === '1');
     return reply.redirect(url, 302);
   });
 

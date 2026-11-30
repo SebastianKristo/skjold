@@ -7,7 +7,7 @@ import {
   validEmail, validUsername, verifyPassword, type UserRow,
 } from '../auth.js';
 import { HttpError, baseUrl, clearCookie, requireAdmin, requireUser, sessionCookie, str } from '../http.js';
-import { discover, exchangeCode, oidcConfig, OidcError, oidcScope, startLogin, takeState, type OidcIdentity } from '../oidc.js';
+import { discover, exchangeCode, kanPasskey, oidcConfig, OidcError, oidcScope, startLogin, takeState, type OidcIdentity } from '../oidc.js';
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const safeReturn = (v: unknown, fallback = '/') => (typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') ? v : fallback);
@@ -28,7 +28,8 @@ export function authRoutes(f: FastifyInstance, app: App) {
     name: 'Skjold Drive',
     version: app.version,
     setup: count() > 0,
-    skjold: { login: Boolean(await oidcConfig(ctx)) },
+    // passkey: serveren er koblet til Skjold Cloud, så «Logg inn med passkey» bruker den universelle Skjold-passkeyen
+    skjold: await oidcConfig(ctx).then((c) => ({ login: Boolean(c), passkey: Boolean(c?.cloud) })),
     webdav: '/dav',
     chunk_size: ctx.config.chunkSize,
   }));
@@ -191,13 +192,15 @@ export function authRoutes(f: FastifyInstance, app: App) {
       authorization_endpoint: d?.authorization_endpoint ?? null,
       scope: oidcScope(d),
       app_redirect_uris: ctx.config.oidc.appRedirectUris,
+      // Appene legger til login_hint=passkey for «Logg inn med passkey» (universell Skjold-passkey) når dette er true
+      passkey: kanPasskey(cfg, d),
     };
   });
 
   f.get('/api/auth/skjold/login', async (req, reply) => {
-    const q = req.query as { return_to?: string };
+    const q = req.query as { return_to?: string; passkey?: string };
     try {
-      const url = await startLogin(ctx, await app.cloud.webRedirect(baseUrl(req, ctx.config.publicUrl)), safeReturn(q.return_to));
+      const url = await startLogin(ctx, await app.cloud.webRedirect(baseUrl(req, ctx.config.publicUrl)), safeReturn(q.return_to), undefined, q.passkey === '1');
       return reply.redirect(url, 302);
     } catch (e) {
       if (e instanceof OidcError) throw new HttpError(400, e.message);
