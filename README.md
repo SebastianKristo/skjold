@@ -91,7 +91,7 @@ Navidrome, Lyrion), [Dokumenter](install/compose/docker-compose.dokumenter.yml) 
 [Bilder](install/compose/docker-compose.bilder.yml) og [Drive](install/compose/docker-compose.drive.yml). Se
 [install/README.md](install/README.md).
 
-Alt unntatt filmene og seriene tas backup av lokalt og til hytta (Hytte Backup over Tailscale). Se [Backup](docs/produkter/backup.md).
+Alt unntatt filmene og seriene tas backup av lokalt og til hytta (Skjold Backup over Tailscale). Se [Backup](docs/produkter/backup.md).
 
 ## Kom i gang med en Skjold-enhet
 

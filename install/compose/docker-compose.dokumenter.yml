@@ -6,7 +6,7 @@
 #
 # Samarbeid: alle som redigerer samme dokument, jobber mot denne serveren (endringene flettes i sanntid), så det er
 # én felles kopi. Backup: «skjold-nattkopi» lager hver natt konsistente kopier av databasene i
-# ${DOK_DATA}/hytte, som Hytte Backup på hytta henter sammen med resten av ${DOK_DATA} over Tailscale, og speiler
+# ${DOK_DATA}/hytte, som Skjold Backup på hytta henter sammen med resten av ${DOK_DATA} over Tailscale, og speiler
 # ${DOK_DATA} til LOKAL_BACKUP_DIR (se install/README.md).
 #
 # Variabler:
@@ -109,7 +109,7 @@ services:
       - notat-db
 
   # ---------- Backup: lokalt og til hytta ----------
-  # Filene (vedlegg, bilder, PDF-er) ligger rett i ${DOK_DATA}. Databasekopier hver natt i data/hytte/ (pg_dump av Notat og SQLite-kopi av Skriv), som Hytte Backup henter
+  # Filene (vedlegg, bilder, PDF-er) ligger rett i ${DOK_DATA}. Databasekopier hver natt i data/hytte/ (pg_dump av Notat og SQLite-kopi av Skriv), som Skjold Backup henter
   # over Tailscale, og en lokal kopi av hele data-mappa til LOKAL_BACKUP_DIR (en annen disk).
   skjold-nattkopi:
     image: alpine:3.20

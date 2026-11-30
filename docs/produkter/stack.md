@@ -23,7 +23,7 @@ status og widgets. Du setter det opp i nettleseren i stedet for i konfigurasjons
 | **Redigeres i nettleseren** | Dra og slipp tjenester og widgets, lag faner og bytt tema. Ingen YAML |
 | **Finner tjenestene selv** | Spør Proxmox, Unraid og Docker/Portainer, og foreslår nye fliser med riktig adresse og ikon |
 | **Live status** | Hver tjeneste pinges hvert minutt, med responstid |
-| **Widgets** | Serverstatistikk, DNS-blokkering, Cloudflare-tunneler, Plex, Immich, Hytte Backup, kalender, vær og mer |
+| **Widgets** | Serverstatistikk, DNS-blokkering, Cloudflare-tunneler, Plex, Immich, Skjold Backup, kalender, vær og mer |
 | **Nøklene blir på serveren** | API-nøkler skrives som `${NAVN}` og fylles inn av serveren. Nettleseren ser dem aldri |
 | **Skjold Cloud** | Kobler seg til av seg selv med `SKJOLD_CLOUD_KEY`, og får en Skjold-adresse via tunnel |
 | **Søk** | Trykk `S` eller `/`: søk i tjenestene, åpne en adresse, eller `!yt`, `!gh`, `!w` |

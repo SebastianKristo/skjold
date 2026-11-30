@@ -38,7 +38,7 @@ services:
       - ${DRIVE_DATA:-./data}:/data
       - ${DRIVE_DIR:?Sett DRIVE_DIR}:/filer
 
-  # Backup: kopi av drive.db hver natt i data/hytte/ (Hytte Backup henter data-mappa og filene over Tailscale), og en
+  # Backup: kopi av drive.db hver natt i data/hytte/ (Skjold Backup henter data-mappa og filene over Tailscale), og en
   # lokal kopi av data-mappa og filene til LOKAL_BACKUP_DIR. Se docs/produkter/backup.md.
   skjold-nattkopi:
     image: alpine:3.20

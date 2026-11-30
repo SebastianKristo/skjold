@@ -46,7 +46,7 @@ Skjold Drive har sin egen stack:
 | Container | Hva | Port |
 |---|---|---|
 | `skjold-drive` | Serveren, web-appen og WebDAV | 8484 |
-| `skjold-backup-drive` | Kopi av databasen hver natt og lokal kopi av filene. Se [Backup](backup.md) | – |
+| `skjold-nattkopi-drive` | Kopi av databasen hver natt og lokal kopi av filene. Se [Backup](backup.md) | – |
 
 <details open>
 <summary><b>Docker</b> og <b>Portainer</b></summary>
@@ -98,8 +98,8 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/m
 
 ## Backup
 
-`skjold-backup` tar en kopi av `drive.db` hver natt (i `hytte/` i data-mappa) og speiler filene til `LOKAL_BACKUP_DIR`.
-Lag to jobber i Hytte Backup: én for data-mappa og én for fil-mappa. Miniatyrene (`cache/`) tas ikke med; de lages på
+Skjold Nattkopi (`skjold-nattkopi`) tar en kopi av `drive.db` hver natt (i `hytte/` i data-mappa) og speiler filene til `LOKAL_BACKUP_DIR`.
+Lag to jobber i Skjold Backup: én for data-mappa og én for fil-mappa. Miniatyrene (`cache/`) tas ikke med; de lages på
 nytt. Se [Backup](backup.md).
 
 ## For utviklere

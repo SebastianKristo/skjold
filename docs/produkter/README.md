@@ -36,8 +36,8 @@
 <sub>Filene dine på din egen server: deling, versjoner, synk med Mac og Windows, og WebDAV. Vår egen kode.</sub>
 </td>
 <td valign="top">
-<a href="hytte.md"><img src="img/backup-ikon.png" width="56" align="left" alt=""></a>
-<b><a href="hytte.md">Hytte Backup</a></b> <sub><code>NY</code></sub><br>
+<a href="skjold-backup.md"><img src="img/backup-ikon.png" width="56" align="left" alt=""></a>
+<b><a href="skjold-backup.md">Skjold Backup</a></b> <sub><code>NY</code></sub><br>
 <sub>Versjonerte backuper med dedup og zstd: hjemme til en annen disk, og på hytta over Tailscale. Vår egen kode.</sub>
 </td>
 </tr>
@@ -81,7 +81,7 @@ Skjold står på skuldrene til gode åpne prosjekter. Takk til alle som lager de
 
 ## Backup
 
-Alt unntatt filmene og seriene tas backup av to steder: **lokalt** på en annen disk, og **på hytta** med [Hytte Backup](hytte.md)
+Alt unntatt filmene og seriene tas backup av to steder: **lokalt** på en annen disk, og **på hytta** med [Skjold Backup](skjold-backup.md)
 over Tailscale. Det settes opp av seg selv i stackene. Se **[Backup](backup.md)**.
 
 ## Hvilken stack?
@@ -116,7 +116,7 @@ flowchart LR
   end
   Lyrion --> Enheter["🔊 Skjold-enhetene<br/>i hvert rom"]
   Cloud -. Logg inn med Skjold .-> Musikk & Media & Bilder & Drive
-  Hjemme -- hver natt --> Hytta["🏔️ Hytte Backup"]
+  Hjemme -- hver natt --> Hytta["🏔️ Skjold Backup på hytta"]
   Hjemme -- hver natt --> Lokal["💽 Lokal backup"]
 ```
 

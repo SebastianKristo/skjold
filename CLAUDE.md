@@ -20,7 +20,7 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 | `stack/` | Skjold Stack (dashbord for homelabben, tidligere Labdeck, bygger på Glance; repo `glass-dash`): `server.js` og `public/` | JavaScript |
 | `media/` | Skjold Media (filmer og serier, Jellyfin er motoren; flyttet fra `skjold-media-server`): `server`, `web`, `apps/apple`, `apps/android`. Har egen `CLAUDE.md` | TypeScript/Swift/Kotlin |
 | `drive/` | Skjold Drive (filer, deling, synk, WebDAV; vår egen kode): `server` (Fastify + node:sqlite, port 8484), `web` (Preact), `app` (Expo), `desktop` (Tauri), `merke`. Kontrakt i `drive/docs/KONTRAKT.md` | TypeScript/Rust |
-| `backup/` | Skjold Backup (tidligere Hytte Backup; versjonerte backuper med dedup over SSH/Tailscale og fra «Denne serveren»; flyttet fra `glass-dash`, grenen `backup-gui`): `server.js`, `public/`. Kjører i LXC på hytta og som Docker hjemme (`ghcr.io/sebastiankristo/skjold/backup`) | JavaScript |
+| `backup/` | Skjold Backup (tidligere Skjold Backup; versjonerte backuper med dedup over SSH/Tailscale og fra «Denne serveren»; flyttet fra `glass-dash`, grenen `backup-gui`): `server.js`, `public/`. Kjører i LXC på hytta og som Docker hjemme (`ghcr.io/sebastiankristo/skjold/backup`) | JavaScript |
 | `bilder/` | Skjold Bilder (bygger på Immich, AGPL-3.0): `server`, `ml` (Python), `app` (Expo), `merke` (logoen). Kontrakt i `bilder/docs/KONTRAKT.md` | TypeScript/Python |
 | `docs/produkter/` | Produktsidene (én per tjeneste) og bannerne (`lag-bannere.mjs`) | Markdown |
 | `notat/` | Skjold Notat (notater og databaser, tidligere Marg): `src/` (React), `server/` (Node + Postgres), `electron/` | JavaScript |
@@ -38,8 +38,8 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 - **Skjold Musikk** er biblioteket og podkastene. Den spiller på Lyrion-spillerne via `/api/outputs`.
 - **Skjold-appen** (iOS) bruker Skjold Musikk som kilde (`skjold/ios/Skjold/Klang.swift`, kilden «Skjold Musikk») og
   spiller i rommene via Skjold-enheten (`/api/lyrion/play`, `/api/pod/play`).
-- **Backup:** `skjold-backup` i begge stackene (`install/backup/skjold-backup.sh`) tar alt unntatt filmer og serier:
-  databasekopier i `<data>/hytte/` (Hytte Backup henter over Tailscale) og en lokal kopi til `LOKAL_BACKUP_DIR`.
+- **Backup:** Skjold Nattkopi (`skjold-nattkopi`) i alle stackene (`install/backup/skjold-nattkopi.sh`) tar alt unntatt filmer og serier:
+  databasekopier i `<data>/hytte/` (Skjold Backup henter over Tailscale) og en lokal kopi til `LOKAL_BACKUP_DIR`.
 - **Bygger på** (skal stå tydelig i dokumentasjonen): Musikk bruker Navidrome, Media er basert på Silo og Jellyfin,
   Bilder på Immich, Stack på Glance.
 - Internt heter Skjold Musikk-serveren fortsatt «Klang» mange steder (variabler `KLANG_*`, `KlangAPI`, repo

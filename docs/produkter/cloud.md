@@ -15,7 +15,7 @@ kontoene, hjemmene og koblingene.
 
 | | |
 |---|---|
-| **Dashbord** | Alle tjenestene som fliser med status: Skjold-enhetene, Musikk, Media, Bilder, Skriv, Notat, Hytte Backup og egne lenker |
+| **Dashbord** | Alle tjenestene som fliser med status: Skjold-enhetene, Musikk, Media, Bilder, Skriv, Notat, Skjold Backup og egne lenker |
 | **Logg inn med Skjold** | OpenID Connect for alle tjenestene. Én konto, ett passord |
 | **Koble med kode** | Start kobling i tjenesten, skriv koden på `/koble` eller skann QR-koden. Ferdig |
 | **Fjerntilgang** | For administratorer: Cloudflare-tunnel og en egen adresse settes opp av seg selv. Ingen åpne porter |

@@ -19,7 +19,7 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `skjold-bilder-ml` | Skjold Bilder – ansikter, ting og smart søk | – | `skjold-bilder-ml.xml` |
 | `skjold-bilder` | Skjold Bilder – bilder og video (basert på Immich) | 2283 | `skjold-bilder.xml` |
 | `skjold-drive` | Skjold Drive – filene dine, deling, synk og WebDAV (vår egen kode) | 8484 | `skjold-drive.xml` |
-| `hytte-backup` | Hytte Backup – versjonerte backuper til en annen disk (vår egen kode) | 8090 (host) | `hytte-backup.xml` |
+| `skjold-backup` | Skjold Backup (tidligere Hytte Backup) – versjonerte backuper til en annen disk (vår egen kode) | 8090 (host) | `skjold-backup.xml` |
 
 Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under «Rekkefølge».
 
@@ -43,7 +43,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive hytte-backup; do
+for m in navidrome lyrion skjold-musikk skjold-media skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-backup; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
@@ -75,9 +75,9 @@ done
 | 12 | `skjold-bilder-ml` | Ingenting påkrevd. Laster ned modellene første gang (ca. 1,7 GB) |
 | 13 | `skjold-bilder` | **Bilder**-mappa og **Database-adresse** (bytt `PASSORD` med passordet fra steg 11). Har du Immich: velg mappen Immich lagrer bildene i (den Immich har som `/data`, «UPLOAD_LOCATION»), og importer under Administrasjon → Immich-import |
 | 14 | `skjold-drive` | **Filer** (en share, f.eks. `/mnt/user/drive`) og **Data** (`/mnt/user/appdata/skjold-drive`). Første konto blir administrator. Mappene får riktig eier av seg selv (PUID 99, PGID 100), så filene kan åpnes over SMB |
-| 15 | `hytte-backup` | **Arkiv** (en share på en annen disk, f.eks. `/mnt/user/backup/hytte`). Se [Hytte Backup hjemme](#hytte-backup-hjemme). Nettverket er `host` – ikke endre |
+| 15 | `skjold-backup` | **Arkiv** (en share på en annen disk, f.eks. `/mnt/user/backup/arkiv`). Se [Skjold Backup hjemme](#skjold-backup-hjemme). Nettverket er `host` – ikke endre |
 
-Alle unntatt `lyrion` og `hytte-backup` ligger på nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-notat-db` …).
+Alle unntatt `lyrion` og `skjold-backup` ligger på nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-notat-db` …).
 
 ## 4. Koble alt til Skjold Cloud (automatisk)
 
@@ -102,34 +102,36 @@ Skjold og egen Skjold-adresse. Mer på [Skjold Cloud-siden](../../docs/produkter
 Alt unntatt filmene og seriene tas backup av: databasene, innstillingene, dokumentene, musikken, bildene og Drive-filene.
 
 1. Installer **User Scripts** fra **Apps**.
-2. **Settings → User Scripts → Add New Script** → navn `skjold-backup` → lim inn innholdet i
-   [`skjold-backup.sh`](skjold-backup.sh). Sett `LOKAL` øverst til en mappe på en annen disk (eller `""` for ingen lokal
+2. **Settings → User Scripts → Add New Script** → navn `skjold-nattkopi` → lim inn innholdet i
+   [`skjold-nattkopi.sh`](skjold-nattkopi.sh) (Skjold Nattkopi, het `skjold-backup` før). Sett `LOKAL` øverst til en mappe på en annen disk (eller `""` for ingen lokal
    kopi), `MUSIKK` til musikk-sharen og `DRIVE` til Drive-sharen → **Schedule: Custom** `15 3 * * *` (hver natt 03:15).
    Skriptet lager konsistente databasekopier i `appdata/skjold/hytte/`, `appdata/skjold-drive/hytte/` og
    `appdata/skjold-dokumenter/hytte/`, og speiler appdata, musikken og Drive-filene til `LOKAL`.
-3. Installer **Tailscale** fra Apps. I Hytte Backup på hytta: én jobb hver for `/mnt/user/appdata/skjold`,
+   Har du allerede et User Script som heter `skjold-backup`, virker det fortsatt (det kjører `skjold-nattkopi.sh`),
+   men bytt det gjerne ut.
+3. Installer **Tailscale** fra Apps. I Skjold Backup på hytta: én jobb hver for `/mnt/user/appdata/skjold`,
    `/mnt/user/appdata/skjold-dokumenter`, `/mnt/user/appdata/skjold-bilder`, `/mnt/user/appdata/skjold-drive`,
    musikk-sharen, bilde-sharen og Drive-sharen (daglig, etter 03:15). Drive-filene er vanlige filer, så de kan
    gjenopprettes uten Drive. `.skjold/` i Drive-sharen holder eldre versjoner og papirkurven.
 
 Mer om hva som tas med og hvordan du gjenoppretter: [Backup](../../docs/produkter/backup.md).
 
-## Hytte Backup hjemme
+## Skjold Backup hjemme
 
-Hytte Backup kan også kjøre her hjemme, som en container, og ta versjonerte backuper av mappene på Unraid til en annen
+Skjold Backup (tidligere Hytte Backup) kan også kjøre her hjemme, som en container, og ta versjonerte backuper av mappene på Unraid til en annen
 disk. Den leser rett fra disken (ingen SSH), lagrer dedupliserte og zstd-komprimerte blokker, og lar deg bla i hvert
-snapshot og hente ut filer i nettleseren. Hytte Backup på hytta henter fortsatt over Tailscale i tillegg.
+snapshot og hente ut filer i nettleseren. Skjold Backup på hytta henter fortsatt over Tailscale i tillegg.
 
 1. **Lag en share for arkivet** på en annen disk enn det du tar backup av: **Shares → Add Share** → navn `backup` →
    *Included disk(s)*: én disk (f.eks. `disk3`) → *Primary storage*: `Array` (ikke cache).
-2. **Docker → Add Container → Template → `hytte-backup`** og fyll inn:
+2. **Docker → Add Container → Template → `skjold-backup`** og fyll inn:
 
    | Felt | Verdi | |
    |---|---|---|
    | **Port** | `8090` | Nettverket er `host`, så porten må være ledig på Unraid |
-   | **Data** | `/mnt/user/appdata/hytte-backup` | Innstillingene, jobbene og SSH-nøkkelen |
-   | **Arkiv** | `/mnt/user/backup/hytte` | Hvor backupene lagres |
-   | **Kilde** | `/mnt/user` → `/kilde`, skrivebeskyttet | Det Hytte kan ta backup av. Vises som **Denne serveren** |
+   | **Data** | `/mnt/user/appdata/skjold-backup` | Innstillingene, jobbene og SSH-nøkkelen |
+   | **Arkiv** | `/mnt/user/backup/arkiv` | Hvor backupene lagres |
+   | **Kilde** | `/mnt/user` → `/kilde`, skrivebeskyttet | Det Skjold Backup kan ta backup av. Vises som **Denne serveren** |
    | **Tailscale** (*Show more settings*) | `/var/run/tailscale` | Valgfri: tailnet-oversikt og ping fra Tailscale-pluginen |
 
 3. **Apply**, og åpne WebUI (`http://192.168.1.20:8090`). Velg et passord.
@@ -138,18 +140,21 @@ snapshot og hente ut filer i nettleseren. Hytte Backup på hytta henter fortsatt
 
 **Godt å vite:**
 
-- **Hvorfor host-nettverk?** Tailscale kjører som plugin på verten. Med host-nettverk når Hytte de andre maskinene på
+- **Hvorfor host-nettverk?** Tailscale kjører som plugin på verten. Med host-nettverk når Skjold Backup de andre maskinene på
   tailnetet gjennom den, uten egen Tailscale i containeren.
-- **Hvorfor root?** Hytte må kunne lese alle filene, uansett eier. Kilden er montert skrivebeskyttet, så originalene
+- **Hvorfor root?** Skjold Backup må kunne lese alle filene, uansett eier. Kilden er montert skrivebeskyttet, så originalene
   kan ikke endres.
-- **Gjenopprette:** kilden er skrivebeskyttet, så Hytte legger filene i `Arkiv/gjenopprettet/<jobb>/`. Flytt dem på
+- **Gjenopprette:** kilden er skrivebeskyttet, så Skjold Backup legger filene i `Arkiv/gjenopprettet/<jobb>/`. Flytt dem på
   plass over SMB eller i terminalen. Gjenopprettede filer eies av root: `chown -R nobody:users <mappe>` gjør dem
   vanlige igjen.
 - **Andre maskiner:** kopier SSH-nøkkelen fra **Innstillinger → SSH-nøkkel** til `~/.ssh/authorized_keys` på maskinen.
 - **Varsler:** containeren har ikke Unraid sitt varslingsskript. Vil du ha varsler i Unraid: legg SSH-nøkkelen i
   `/root/.ssh/authorized_keys` på Unraid (gjør det varig via `/boot/config/ssh/root/authorized_keys`), legg til Unraid
   som **Annen vert** (`192.168.1.20`), og velg den under **Send varsler via Unraid på**. Ellers havner varslene i loggen.
-- **Oppdatere:** Docker-fanen → **Check for Updates**. Knappen inne i Hytte er av i Docker.
+- **Oppdatere:** Docker-fanen → **Check for Updates**. Knappen inne i Skjold Backup er av i Docker.
+- **Installerte du `hytte-backup`?** Den malen og imaget `skjold/hytte` oppdateres ikke lenger. Bytt *Repository* til
+  `ghcr.io/sebastiankristo/skjold/backup:latest` i containeren (eller legg den inn på nytt fra `skjold-backup`-malen
+  med de samme mappene for Data og Arkiv). Innstillingene og arkivet blir med.
 
 ## Oppdatere og feilsøke
 

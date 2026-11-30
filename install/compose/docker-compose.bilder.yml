@@ -74,7 +74,7 @@ services:
     volumes:
       - ${BILDER_DATA:-./data}/db:/var/lib/postgresql/data
 
-  # Backup: databasekopi hver natt i data/hytte/ (Hytte Backup henter data-mappa og bildene over Tailscale), og en
+  # Backup: databasekopi hver natt i data/hytte/ (Skjold Backup henter data-mappa og bildene over Tailscale), og en
   # lokal kopi av data-mappa og bildene til LOKAL_BACKUP_DIR. Se docs/produkter/backup.md.
   skjold-nattkopi:
     image: alpine:3.20
