@@ -22,13 +22,14 @@ uten å pakke ut arkivet.
 - **Lokal kilde** («Denne serveren»): i Docker kan jobber og speil lese en montert mappe direkte, uten SSH
 - **Speil:** vanlige filkopier (rsync over SSH) av en mappe til dette stedet, f.eks. musikkbiblioteket, så filene kan brukes direkte (Navidrome). Hvert 5. min til daglig, med eller uten speiling av slettinger, og «Send tilbake» for filer som er nye her
 - **Skjold Musikk:** viser hvem som leder reserve-serverne, og sender musikk lastet ned her tilbake hjem når hjemmeserveren tar over igjen (se `docs/reserve-servere.md` i skjold-klang)
+- **Skjold-tjenester:** med Skjold Cloud finner Backup de andre tjenestene på samme konto selv, og foreslår backup av dem (se under)
 
 ## Innlogging og sikkerhet
 
 - **Tofaktor (TOTP):** Innstillinger → Sikkerhet → Sett opp. Skann QR-koden i en autentiseringsapp.
 - **Passkeys:** krever https. Enklest over Skjold-adressen (se under). Ellers: kjør `tailscale serve --bg 8090` og åpne
   https-adressen den viser (f.eks. `https://skjold-backup.<tailnet>.ts.net`). Legg til under Innstillinger → Sikkerhet.
-- **QR-kode fra Skjold Musikk-appen:** når Skjold Backup er koblet til Skjold Musikk (Innstillinger → Skjold Musikk), kan du
+- **QR-kode fra Skjold Musikk-appen:** når Skjold Backup har funnet Skjold Musikk (via Skjold Cloud, eller for hånd under Innstillinger → Skjold-tjenester → Avansert), kan du
   skanne koden på innloggingssiden med telefonen og godkjenne i appen. Bare admin i Skjold Musikk slipper inn.
 - **Låst ute i Docker?** `docker exec skjold-backup node -e 'const f="/data/config.json",c=require(f);delete c.auth.totp;require("fs").writeFileSync(f,JSON.stringify(c,null,2))' && docker restart skjold-backup`
 - **Låst ute?** Slå av tofaktor fra Proxmox-verten:
@@ -76,6 +77,27 @@ Kortet i Innstillinger viser status, kontoen (med Skjold-ringen), Skjold-adresse
 - Passord, tofaktor, passkeys, QR via Skjold Musikk, widgeten i Skjold Stack og nøkkelen til Skjold Musikk (`x-hytte-key`)
   virker som før. «Logg inn med Skjold» hopper over tofaktor; Skjold-kontoen har sin egen sikkerhet.
 
+## Skjold-tjenestene finnes av seg selv
+
+Når Backup er koblet til Skjold Cloud, trengs ingen adresser eller nøkler til de andre tjenestene:
+
+- **Funnet:** Backup spør Skjold Cloud om serverne på samme konto (`naboer`) og viser dem under
+  **Innstillinger → Skjold-tjenester** (Musikk, Drive, Bilder, Notat, Skriv, Media, Stack) med status (svarer på
+  `/api/health` over Tailscale, hjemmenettet eller Skjold-adressen) og maskinen de kjører på.
+- **Forslag, alle merket:** Nattkopi-mappa per tjeneste (`appdata/…/hytte/`, databasekopiene fra hver natt; én jobb når
+  flere deler mappe), musikkspeilet når Musikk kjører på en annen maskin, og reserven (Drive, Skriv, Notat, Bilder,
+  Stack) når tjenesten kjører på en annen maskin. **Sett opp** lager dem. Det samme står i veiviseren (steg 5).
+- **Maskinen:** «Denne serveren» når mappa finnes i den lokale kilden, ellers maskinen i tailnetet med samme
+  Tailscale-adresse, en maskin lagt til for hånd med samme adresse, eller hjemmemaskinen til reserven. Ukjent maskin gir
+  ingen forslag.
+- **Skjold Musikk:** Backup henter et tjenestetoken (scope `backup.les`, 5 min) fra Skjold Cloud og spør Musikk om klyngen
+  (`GET /api/skjold/klynge`). Klyngenøkkelen og adressen trengs ikke. Feltene for hånd ligger under **Avansert** i kortet,
+  og vises bare når automatikken ikke virker, med grunnen. `KLANG_HYTTE_KEY` virker som før.
+- Uten Skjold Cloud står det «Koble til Skjold Cloud for å finne tjenestene automatisk», med knappen for å koble til.
+
+API (innlogget): `GET /api/tjenester[?oppdater]` → `{cloud, tjenester, forslag}`,
+`POST /api/tjenester/sett-opp {valgt: [id…], time, retentionDays}`. Protokollen: [`docs/tjenestetoken.md`](../docs/tjenestetoken.md).
+
 ## Oppsettsveiviseren
 
 Ved første start (etter passord eller «Logg inn med Skjold») kommer en veiviser. Den kan åpnes igjen under
@@ -90,7 +112,7 @@ Ved første start (etter passord eller «Logg inn med Skjold») kommer en veivis
 4. **Maskiner:** SSH-nøkkelen med «Kopier», én ferdig kommando som legger den i `authorized_keys`, og «Test tilkobling»
    (ssh + tar) med grønn eller rød status og forklaring av vanlige feil. Maskiner uten Tailscale legges til med vertsnavn eller
    IP. En annen Skjold Backup legges til som maskin; flere backupsteder som synker kommer i neste versjon.
-5. **Første jobber:** forslag ut fra det som finnes i `/kilde` (`appdata/skjold*`, musikk-, bilde- og Drive-sharen), daglig etter
+5. **Første jobber:** først **Skjold-tjenester** (funnet via Skjold Cloud, alle forslag merket, «Sett opp»), så forslag ut fra det som finnes i `/kilde` (`appdata/skjold*`, musikk-, bilde- og Drive-sharen), daglig etter
    03:15 og hvor lenge versjonene beholdes. Lag jobbene med ett trykk.
 6. **Varsler og ferdig:** varsler via Unraid (og e-post, hvis det er satt opp i Unraid) og en oppsummering.
 

@@ -43,7 +43,8 @@ module.exports = function auth(ctx) {
   // innloggingen sin i Skjold Musikk; Skjold Backup sjekker den mot Skjold Musikk på dette stedet (må være admin).
   const qr = new Map(); // id → { k, at, status, user }
   const skjoldMain = () => {
-    const u = cfg.skjold && (cfg.skjold.mainUrl || cfg.skjold.url); if (!u) return null;
+    // For hånd (Innstillinger → Avansert), ellers adressen Backup fant via Skjold Cloud (tjenester.js).
+    const u = (cfg.skjold && (cfg.skjold.mainUrl || cfg.skjold.url)) || (ctx.musikkUrl && ctx.musikkUrl()); if (!u) return null;
     try { const x = new URL(u); if (!cfg.skjold.mainUrl && x.port === '4748') x.port = '4747'; return x.origin } catch (e) { return null }
   };
 
