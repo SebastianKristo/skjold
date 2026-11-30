@@ -12,11 +12,11 @@ for f in "$kilde" "$meny"; do
     exit 1
   fi
 done
-npx tauri icon "$kilde" -o src-tauri/icons
+npx -y @tauri-apps/cli@2 icon "$kilde" -o src-tauri/icons
 # Android- og iOS-ikonene trengs ikke for skrivebordet.
 rm -rf src-tauri/icons/android src-tauri/icons/ios
 # Menylinjen på Mac: 22 pt, altså 44 px for Retina.
 tmp=$(mktemp -d)
-npx tauri icon "$meny" -o "$tmp" -p 44
+npx -y @tauri-apps/cli@2 icon "$meny" -o "$tmp" -p 44
 mv "$tmp/44x44.png" src-tauri/icons/meny-mal.png
 rm -rf "$tmp"
