@@ -121,6 +121,17 @@ function reasonText(r: string, ctx: { container: string; vcodec: string; acodec:
   }
 }
 
+/** Jellyfins navn på HDR-formater (Jellyfin.Data.Enums.VideoRangeType). Ukjente navn fra klienten droppes. */
+const RANGE_TYPES = ['SDR', 'HDR10', 'HDR10Plus', 'HLG', 'DOVI', 'DOVIWithHDR10', 'DOVIWithHLG', 'DOVIWithSDR', 'DOVIWithEL',
+  'DOVIWithHDR10Plus', 'DOVIWithELHDR10Plus', 'DOVIInvalid'];
+
+/** `device.videoRangeTypes` med Jellyfins skrivemåte, uten duplikater; SDR er alltid med. */
+export function rangeTypes(device: DeviceProfile): string[] {
+  if (!Array.isArray(device.videoRangeTypes) || !device.videoRangeTypes.length) return [];
+  const wanted = new Set(device.videoRangeTypes.map((r) => String(r).toLowerCase()));
+  return RANGE_TYPES.filter((r) => r === 'SDR' || wanted.has(r.toLowerCase()));
+}
+
 const TEXT_SUB_FORMATS = ['srt', 'subrip', 'ass', 'ssa', 'vtt', 'webvtt', 'mov_text', 'ttml', 'smi', 'microdvd', 'sub', 'subviewer'];
 const IMAGE_SUB_FORMATS = ['pgssub', 'pgs', 'dvdsub', 'dvd_subtitle', 'dvbsub', 'dvb_subtitle', 'vobsub', 'xsub'];
 const HLS_AUDIO = ['aac', 'mp3', 'ac3', 'eac3'];
@@ -147,6 +158,15 @@ export function jellyfinProfile(device: DeviceProfile, quality: Quality, opts: {
   }
   if (!device.supportsHdr) videoConditions.push({ Condition: 'EqualsAny', Property: 'VideoRangeType', Value: 'SDR', IsRequired: false });
   if (videoConditions.length) codecProfiles.push({ Type: 'Video', Conditions: videoConditions });
+  // HDR-formatene klienten viser (Apple: AVPlayer.availableHDRModes). Må ligge i en profil per kodek: Jellyfin setter
+  // bare da `hevc-rangetype` i strøm-URL-en, og det er den som avgjør om en remux beholder Dolby Vision (`dvh1`) eller
+  // fjerner DV-laget (profil 7 → HDR10). DOVI uten reserve (profil 5) omkodes når klienten ikke lister DOVI.
+  const ranges = rangeTypes(device);
+  if (device.supportsHdr && ranges.length) {
+    for (const codec of ['hevc', 'av1'].filter((c) => vc.includes(c) || hv.includes(c))) {
+      codecProfiles.push({ Type: 'Video', Codec: codec, Conditions: [{ Condition: 'EqualsAny', Property: 'VideoRangeType', Value: ranges.join('|'), IsRequired: false }] });
+    }
+  }
   if (device.name !== 'android' && device.name !== 'androidtv') {
     codecProfiles.push({ Type: 'Video', Codec: 'h264', Conditions: [{ Condition: 'LessThanEqual', Property: 'VideoBitDepth', Value: '8', IsRequired: false }] });
   }
@@ -418,9 +438,15 @@ async function playback(req: FastifyRequest, itemId: string) {
     // With direct play turned off Jellyfin only says «DirectPlayError» – the stream's video codec tells whether it encodes
     const outVideo = (tu.searchParams.get('VideoCodec') ?? '').toLowerCase().split(',').filter(Boolean);
     const videoEncoded = !!outVideo.length && ctx.vcodec !== '?' && !outVideo.includes(ctx.vcodec.toLowerCase());
-    method = forceTranscode || videoEncoded || raw.some((r) => VIDEO_REASONS.has(r)) || burn ? 'transcode' : 'remux';
+    // Dolby Vision-profil klienten ikke tar (f.eks. profil 7) mens HDR10 går: Jellyfin fjerner DV-laget og kopierer
+    // HDR10-grunnlaget. Det er en remux, ikke «HDR → SDR».
+    const dvToHdr10 = !videoEncoded && raw.includes('VideoRangeTypeNotSupported') && String(v?.VideoRangeType ?? '').startsWith('DOVI')
+      && rangeTypes(device).includes('HDR10');
+    const videoRaw = dvToHdr10 ? raw.filter((r) => r !== 'VideoRangeTypeNotSupported') : raw;
+    method = forceTranscode || videoEncoded || videoRaw.some((r) => VIDEO_REASONS.has(r)) || burn ? 'transcode' : 'remux';
     if (videoEncoded && !raw.includes('VideoCodecNotSupported')) raw.push('VideoCodecNotSupported');
-    reasons = [...new Set(raw.map((r) => reasonText(r, ctx)))].filter((r) => !(noDirect && r === 'direkteavspilling feilet'));
+    reasons = [...new Set(raw.map((r) => (dvToHdr10 && r === 'VideoRangeTypeNotSupported' ? 'Dolby Vision → HDR10' : reasonText(r, ctx))))]
+      .filter((r) => !(noDirect && r === 'direkteavspilling feilet'));
     if (otherAudio && !reasons.includes('annet lydspor valgt')) reasons.push('annet lydspor valgt');
     if (burn && !reasons.includes('brenner inn undertekst')) reasons.push('brenner inn undertekst');
     // Why HLS although the file itself would have been fine (Jellyfin then gives no / only a generic reason)

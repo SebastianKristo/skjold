@@ -333,8 +333,13 @@ DeviceProfile = { name: string, /* "web" | "ios" | "tvos" | "macos" | "android" 
   // Optional, more exact (the web client sends them, from canPlayType / MediaSource.isTypeSupported):
   directPlay?: { container: string /* "mp4,m4v,mov" */, videoCodecs: string[], audioCodecs: string[] }[],
                           // direct play only when container + video + audio codec are in ONE entry
-  hlsVideoCodecs?: string[], hlsAudioCodecs?: string[] } // what the HLS player decodes (default videoCodecs / audioCodecs)
+  hlsVideoCodecs?: string[], hlsAudioCodecs?: string[], // what the HLS player decodes (default videoCodecs / audioCodecs)
+  videoRangeTypes?: string[] } // HDR formats the display shows, Jellyfin names: "SDR","HDR10","HDR10Plus","HLG","DOVI",
+                          // "DOVIWithHDR10","DOVIWithHLG","DOVIWithSDR",… (Apple: from AVPlayer.availableHDRModes)
 ```
+* `videoRangeTypes` (Jellyfin mode, only with `supportsHdr: true`): becomes a `VideoRangeType` condition per codec (hevc, av1),
+  so a remux keeps Dolby Vision (`dvh1`) when the list has `DOVI`, and a DV profile the client lacks (e.g. profile 7 →
+  `DOVIWithEL`) is remuxed as HDR10 («Dolby Vision → HDR10», method `remux`). Without the field all HDR is accepted (old behaviour).
 * `direct` is only answered when the server agrees the client can open the file (container + codecs). An empty
   `containers` list means no direct play (Jellyfin reads an empty container as «any»).
 * A client that asks for the same file again and again without ever reporting `start` (`/api/playback/progress`) gets

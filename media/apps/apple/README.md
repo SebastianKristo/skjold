@@ -68,7 +68,8 @@ Shared/
   Models/       Codable-modeller som speiler docs/API.md (tolerant dekoding), formatering, språkkoder
   Networking/   APIClient (async/await, Bearer, token-URLer), endepunkter, Keychain, NetworkMonitor,
                 Bonjour (ServerBrowser), ProgressQueue (offline fremdrift)
-  Design/       Tema/tokens, glass-modifikatorer, ImagePipeline (minne + disk), kort, hyller
+  Design/       Tema/tokens, glass-modifikatorer, ImagePipeline (minne + disk, dekoding i bakgrunnen,
+                forhåndslasting), kort, hyller
   Screens/      Koble til, logg inn/oppsett, Hjem, Bibliotek, Detalj (+ admin-ark), Person, Søk,
                 Nedlastinger, Innstillinger
   Player/       PlayerController (felles logikk), AVPlayerViewController (iOS/tvOS), AVPlayerView (macOS),
@@ -131,9 +132,15 @@ Shared/
   PIN-tastatur, «Legg til profil» for admin, «Bytt server» / «Logg ut». Bytte gir nytt token i Keychain og
   laster alt på nytt.
 * **Avspilling:** `POST /api/items/:id/playback` med enhetsprofil (`ios`/`tvos`/`macos`, mp4/m4v/mov,
-  h264/hevc + av1 ved maskinvarestøtte, aac/ac3/eac3/mp3/flac/alac, HDR via
-  `AVPlayer.eligibleForHDRPlayback`). Kvalitet fra preferansene: `qualityCellular` på mobilnett
-  (`NWPath.isExpensive`) eller når serveren melder `isRemote`, ellers `qualityWifi`.
+  h264 + hevc/av1 ved maskinvarestøtte, aac/ac3/eac3/mp3/flac/alac, `directPlay` og `hlsVideoCodecs`/`hlsAudioCodecs`,
+  HDR via `AVPlayer.eligibleForHDRPlayback` og `videoRangeTypes` fra `AVPlayer.availableHDRModes`, så en remux beholder
+  Dolby Vision der skjermen tar det; Apple TV HD ber om høyst 1080p). Kvalitet fra preferansene: `qualityCellular` på
+  mobilnett (`NWPath.isExpensive`) eller når serveren melder `isRemote`, ellers `qualityWifi`.
+  * **Reserveplan og ny tilkobling:** starter ikke strømmen, prøver spilleren HLS (`noDirectPlay`) og så full omkoding
+    (`forceTranscode`); faller en strøm som har spilt ut, ber den om ny økt fra samme sted (etter 1, 3 og 8 s).
+    Frist på 45 s for oppstart.
+  * **Apple TV – «Tilpass innhold»** (`Player/DisplayModeMatcher.swift`): TV-en bytter til filmens bildefrekvens og
+    HDR-format før første bilde, og tilbake når spilleren lukkes.
   * iOS/tvOS: modal `AVPlayerViewController` (PiP, AirPlay, Siri Remote). **«Hopp over intro»** /
     «Hopp over sammendrag» og **«Neste episode (10)»** + «Se rulletekst» som `contextualActions`, styrt av
     en periodisk tidsobservatør. Automatisk hopp hvis `autoSkipIntro`. Nedtelling og autoavspilling hvis
@@ -153,8 +160,8 @@ Shared/
     `subtitleMode` (av/auto/alltid/kun tvungne) og språkpreferansene.
   * Bytte av lyd/kvalitet/innbrent undertekst ber om ny avspilling fra gjeldende posisjon.
     `DELETE /api/hls/:sessionId` ved lukking/bytte.
-  * Fremdrift: `start`, hvert 10. sekund, ved pause og `stop`. Feilede rapporter (offline) lagres og sendes
-    når nettet er tilbake.
+  * Fremdrift: `start`, hvert 10. sekund, ved pause og `stop`, og straks appen går i bakgrunnen (Apple TV pauser da
+    filmen). Feilede rapporter (offline) lagres og sendes når nettet er tilbake.
 * **Nedlastinger (iOS/iPadOS/macOS):** kvalitetsvalg, `POST /api/downloads` (film, episode, sesong eller hel
   serie), polling av jobben til `ready`, bakgrunns-`URLSession` for `/api/downloads/:id/file`
   (fortsetter når appen er i bakgrunnen; iOS vekker appen via `handleEventsForBackgroundURLSession`).
@@ -178,6 +185,9 @@ Shared/
   og når casting slutter tilbys «Fortsett på telefonen». All Cast-kode ligger bak `#if os(iOS)` / `#if canImport(GoogleCast)`.
 
 ## Kjente begrensninger / ikke implementert
+
+Se også [docs/LAERING-APPLE-TV.md](docs/LAERING-APPLE-TV.md): hva vi lærte av en annen åpen Apple-klient og hva som
+står igjen (Top Shelf, tapsfri lyd ved omkoding, fokus per rad).
 
 * Serveradministrasjon (biblioteker, brukere, nøkler, fjerntilgang) gjøres i webklienten – appen lenker dit.
 * Ingen A–Å-indeks i biblioteket, ingen trickplay-forhåndsvisning (`trickplayUrl` er reservert).
