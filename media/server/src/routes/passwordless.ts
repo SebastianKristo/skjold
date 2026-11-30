@@ -122,11 +122,13 @@ export default async function passwordlessRoutes(app: FastifyInstance) {
   });
 
   // ───────────── Logg inn med Skjold (OIDC)
-  app.get<{ Querystring: { redirect?: string; link?: string; format?: string } }>('/api/auth/skjold/start', async (req, reply) => {
+  app.get<{ Querystring: { redirect?: string; link?: string; format?: string; passkey?: string } }>('/api/auth/skjold/start', async (req, reply) => {
     rateLimit(`skjold-start:${req.ip}`, 30, 10 * 60_000);
     const link = req.query.link === '1' || req.query.link === 'true';
     if (link && !req.user) throw new HttpError(401, 'Ikke innlogget');
-    const url = await startSkjoldId(req, { redirect: req.query.redirect, linkUserId: link ? req.user.id : null });
+    // passkey=1: «Logg inn med passkey» with the universal Skjold passkey (login_hint=passkey, only to Skjold Cloud)
+    const passkey = req.query.passkey === '1' || req.query.passkey === 'true';
+    const url = await startSkjoldId(req, { redirect: req.query.redirect, linkUserId: link ? req.user.id : null, passkey });
     if (req.query.format === 'json') return { url };
     return reply.redirect(url);
   });

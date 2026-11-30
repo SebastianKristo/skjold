@@ -194,6 +194,34 @@ test('setup with Skjold: QR + code, approval creates the admin from the Skjold a
   assert.equal(info.body.auth.skjoldId.enabled, true);
 });
 
+test('universal Skjold passkey: login_hint=passkey only with passkey=1 and only for the Skjold Cloud client', async () => {
+  const info = await req('GET', '/api/system/info', undefined, null);
+  assert.equal(info.body.auth.skjoldId.passkey, true, 'paired with Skjold Cloud → «Logg inn med passkey» uses the universal passkey');
+  assert.equal(info.body.auth.skjoldId.passkeyAccountUrl, `${hjem.url}/konto/?side=sikkerhet`);
+  const start = async (q: string) => {
+    const r = await req('GET', `/api/auth/skjold/start?${q}`, undefined, null);
+    assert.equal(r.status, 200, r.raw);
+    return new URL(r.body.url);
+  };
+  const med = await start('format=json&passkey=1&redirect=skjold%3A%2F%2Fauth');
+  assert.equal(med.searchParams.get('login_hint'), 'passkey');
+  assert.equal(med.searchParams.get('code_challenge_method'), 'S256');
+  const uten = await start('format=json&redirect=%2F');
+  assert.equal(uten.searchParams.has('login_hint'), false, 'without passkey=1 the authorize URL is as before');
+
+  // An OIDC client the admin typed in (not from pairing) and an issuer without skjold.godkjenn never gets the hint.
+  const s = settings.getSettings();
+  settings.updateSettings({ skjoldIdClientId: 'egen-klient' });
+  try {
+    const egen = await req('GET', '/api/system/info', undefined, null);
+    assert.equal(egen.body.auth.skjoldId.passkey, false);
+    assert.equal(egen.body.auth.skjoldId.passkeyAccountUrl, null);
+    assert.equal((await start('format=json&passkey=1')).searchParams.has('login_hint'), false);
+  } finally {
+    settings.updateSettings({ skjoldIdClientId: s.skjoldIdClientId });
+  }
+});
+
 test('secrets are never returned by any GET and cannot be set through PATCH /api/settings', async () => {
   const s = settings.getSettings();
   assert.ok(s.cloudServerSecret.startsWith('sks_'));

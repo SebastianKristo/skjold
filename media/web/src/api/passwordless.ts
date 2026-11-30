@@ -74,8 +74,8 @@ export const pwless = {
 
   // Skjold-ID
   /** Authorize URL for «Logg inn med Skjold» (JSON so configuration / discovery errors can be shown inline). */
-  skjoldStart: (redirect: string) =>
-    request<{ url: string }>('/api/auth/skjold/start', { query: { redirect, format: 'json' }, anonymous: true }),
+  skjoldStart: (redirect: string, passkey = false) =>
+    request<{ url: string }>('/api/auth/skjold/start', { query: { redirect, format: 'json', ...(passkey ? { passkey: 1 } : {}) }, anonymous: true }),
   skjoldLinkUrl: (redirect: string) =>
     request<{ url: string }>('/api/auth/skjold/start', { query: { link: 1, redirect, format: 'json' } }),
   skjoldLink: () => request<SkjoldIdLink>('/api/auth/skjold/link'),

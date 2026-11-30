@@ -64,6 +64,9 @@ export const SKJOLD_APP_RETURN = 'skjoldklang://skjold-login';
 let pendingSkjold: { serverUrl: string; verifier: string } | null = null;
 
 /** Klient mot Skjold Klang Server. Holder adresse og token, og varsler når innloggingen endres. */
+export interface AdSegment { id: number; startSec: number; endSec: number; kind: 'reklame' | 'intro' | 'outro'; origin: 'auto' | 'user' }
+export type AdStatus = 'ferdig' | 'analyserer' | 'i kø' | 'feilet' | 'ikke analysert';
+
 class Api {
   serverUrl = '';
   /** Har appen vært koblet til en server før (da hopper velkomsten rett til innlogging). */
@@ -271,9 +274,21 @@ class Api {
   qrApprove = (id: string, k: string) => this.req(`/api/auth/qr/${encodeURIComponent(id)}/approve`, { method: 'POST', body: { k } });
 
   /** Om serveren har «Logg inn med Skjold» (koblet til Skjold Cloud med OIDC). */
-  skjoldLoginEnabled = (serverUrl: string) => this.pub<{ enabled: boolean }>(serverUrl, '/api/auth/public/skjold').then((r) => r.enabled).catch(() => false);
-  /** Adressen nettleseren sendes til for «Logg inn med Skjold». Serveren sender tilbake til `returnTo` med en engangskode. */
-  skjoldLoginUrl = (serverUrl: string, returnTo = '/login') => `${normalizeUrl(serverUrl)}/api/auth/skjold/start?return=${encodeURIComponent(returnTo)}`;
+  skjoldLoginEnabled = (serverUrl: string) => this.skjoldInfo(serverUrl).then((r) => r.enabled);
+  /**
+   * «Logg inn med Skjold» på serveren. `passkey`: serveren er koblet til Skjold Cloud, så «Logg inn med passkey» bruker den
+   * universelle Skjold-passkeyen (Cloud starter Face ID / Touch ID med en gang). `passkeyAccountUrl`: der den administreres.
+   */
+  skjoldInfo = (serverUrl: string) =>
+    this.pub<{ enabled: boolean; passkey?: boolean; passkeyAccountUrl?: string }>(serverUrl, '/api/auth/public/skjold')
+      .then((r) => ({ enabled: Boolean(r.enabled), passkey: Boolean(r.enabled && r.passkey), passkeyAccountUrl: r.passkeyAccountUrl ?? null }))
+      .catch(() => ({ enabled: false, passkey: false, passkeyAccountUrl: null as string | null }));
+  /**
+   * Adressen nettleseren sendes til for «Logg inn med Skjold». Serveren sender tilbake til `returnTo` med en engangskode.
+   * Med `passkey` ber serveren Skjold Cloud om den universelle passkeyen (login_hint=passkey).
+   */
+  skjoldLoginUrl = (serverUrl: string, returnTo = '/login', passkey = false) =>
+    `${normalizeUrl(serverUrl)}/api/auth/skjold/start?return=${encodeURIComponent(returnTo)}${passkey ? '&passkey=1' : ''}`;
   /** Bytt engangskoden fra «Logg inn med Skjold» i en innlogging. */
   async skjoldLogin(serverUrl: string, code: string) {
     const r = await this.pub<{ token: string; user: User }>(serverUrl, '/api/auth/public/skjold/exchange', { code, device: Platform.OS });
@@ -289,15 +304,17 @@ class Api {
    * «Logg inn med Skjold» i appen (iOS og Android). Innloggingen åpnes i en nettleser-økt i appen. Skjold Cloud sender
    * tilbake til serveren, og serveren sender videre til den dype lenken skjoldklang://skjold-login med en engangskode.
    * Koden virker bare med app_verifier, som bare appen kjenner. `link` kobler Skjold-kontoen til brukeren som er logget inn.
+   * `passkey`: «Logg inn med passkey» med den universelle Skjold-passkeyen (login_hint=passkey hos Skjold Cloud).
    * Gir false når brukeren avbrøt.
    */
-  async skjoldLoginApp(serverUrl: string, opts: { link?: boolean } = {}): Promise<boolean> {
+  async skjoldLoginApp(serverUrl: string, opts: { link?: boolean; passkey?: boolean } = {}): Promise<boolean> {
     const url = normalizeUrl(serverUrl);
     const verifier = Array.from(Crypto.getRandomBytes(32), (b) => b.toString(16).padStart(2, '0')).join('');
     const challenge = (await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, { encoding: Crypto.CryptoEncoding.BASE64 }))
       .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const q: Record<string, string> = { app: SKJOLD_APP_RETURN, app_challenge: challenge };
     if (opts.link) q.link = (await this.req<{ ticket: string }>('/api/me/skjold/link', { method: 'POST' })).ticket;
+    else if (opts.passkey) q.passkey = '1';
     pendingSkjold = { serverUrl: url, verifier };
     const r = await WebBrowser.openAuthSessionAsync(`${url}/api/auth/skjold/start?${new URLSearchParams(q)}`, SKJOLD_APP_RETURN);
     if (r.type !== 'success') {
@@ -552,6 +569,12 @@ class Api {
   unsubscribePodcast = (feedUrl: string) => this.req<{ ok: boolean }>(`/api/podcasts?url=${encodeURIComponent(feedUrl)}`, { method: 'DELETE' });
   podcastProgress = (p: { guid: string; feedUrl: string; positionSec: number; durationSec?: number; completed?: boolean }) =>
     this.req<{ ok: boolean }>('/api/podcasts/progress', { method: 'PUT', body: p });
+  /** Biter å hoppe over i en podkastepisode (reklame, intro, outro). Med feedUrl settes episoden i kø for analyse. */
+  adSegments = (guid: string, feedUrl?: string) =>
+    this.req<{ segments: AdSegment[]; status: AdStatus }>(`/api/podcasts/segments?guid=${encodeURIComponent(guid)}${feedUrl ? `&feedUrl=${encodeURIComponent(feedUrl)}` : ''}`);
+  addAdSegment = (p: { guid: string; feedUrl: string; startSec: number; endSec: number }) =>
+    this.req<{ id: number; segments: AdSegment[] }>('/api/podcasts/segments', { method: 'POST', body: p });
+  removeAdSegment = (id: number) => this.req<{ ok: boolean }>(`/api/podcasts/segments/${id}`, { method: 'DELETE' });
   lyricsScan = () => this.req<LyricsScanState>('/api/lyrics-scan');
   startLyricsScan = () => this.req<LyricsScanState>('/api/lyrics-scan', { method: 'POST' });
   stopLyricsScan = () => this.req<{ ok: boolean }>('/api/lyrics-scan', { method: 'DELETE' });

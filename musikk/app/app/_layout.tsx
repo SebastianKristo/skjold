@@ -19,6 +19,8 @@ import { ToastHost } from '../src/components/ToastHost';
 import { Loading } from '../src/components/ui';
 import { colors } from '../src/theme';
 import { NATIVE_TABS } from '../src/nav';
+// Hopp over reklame i podkaster: følger spilleren hele tiden (også med spilleren lukket).
+import '../src/adskip';
 
 // På web legger dialogene seg over siden (gjennomsiktig); på telefon er de vanlige ark.
 const DIALOG = Platform.OS === 'web'

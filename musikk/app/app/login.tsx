@@ -171,11 +171,17 @@ export default function Login() {
   // «Logg inn med Skjold»: førstevalget når serveren er koblet til Skjold Cloud med OIDC.
   // Nettleseren: Skjold Cloud sender tilbake til /login?skjold=<engangskode>, som byttes i en innlogging her.
   // Appen (iOS/Android): innloggingen åpnes i en nettleser-økt og kommer tilbake via skjoldklang://skjold-login.
+  // Koblet til Skjold Cloud: «Logg inn med passkey» bruker den universelle Skjold-passkeyen (hovedknappen, øverst).
   const [skjoldOn, setSkjoldOn] = useState(false);
+  const [skjoldPasskey, setSkjoldPasskey] = useState(false);
   useEffect(() => {
     if (!server) return;
     let alive = true;
-    api.skjoldLoginEnabled(server.url).then((on) => alive && setSkjoldOn(on));
+    api.skjoldInfo(server.url).then((r) => {
+      if (!alive) return;
+      setSkjoldOn(r.enabled);
+      setSkjoldPasskey(r.passkey);
+    });
     return () => { alive = false; };
   }, [server?.url]);
   useEffect(() => {
@@ -189,13 +195,13 @@ export default function Login() {
     setBusy(true);
     api.skjoldLogin(window.location.origin, one!).catch((e: Error) => { setStep('login'); setError(e.message); }).finally(() => setBusy(false));
   }, []);
-  const skjoldLogin = async () => {
+  const skjoldLogin = async (passkey = false) => {
     if (!server) return;
-    if (Platform.OS === 'web') { window.location.href = api.skjoldLoginUrl(server.url, '/login'); return; }
+    if (Platform.OS === 'web') { window.location.href = api.skjoldLoginUrl(server.url, '/login', passkey); return; }
     setError('');
     setBusy(true);
     try {
-      await api.skjoldLoginApp(server.url);
+      await api.skjoldLoginApp(server.url, { passkey });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -327,9 +333,15 @@ export default function Login() {
       </View>
       {skjoldOn ? (
         <>
-          <Pressable onPress={skjoldLogin} disabled={busy} style={({ pressed }) => [s.skjold, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+          {skjoldPasskey ? (
+            <Pressable onPress={() => void skjoldLogin(true)} disabled={busy} style={({ pressed }) => [s.skjold, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityHint="Bruker Skjold-passkeyen din, med Face ID eller Touch ID">
+              <Icon name="lock" size={18} color={colors.bgDeep} strokeWidth={2.4} />
+              <T weight="bold" size={16} color={colors.bgDeep}>Logg inn med passkey</T>
+            </Pressable>
+          ) : null}
+          <Pressable onPress={() => void skjoldLogin()} disabled={busy} style={({ pressed }) => [skjoldPasskey ? s.passkey : s.skjold, pressed && { opacity: 0.8 }]} accessibilityRole="button">
             <SkjoldMark size={18} />
-            <T weight="bold" size={16} color={colors.bgDeep}>Logg inn med Skjold</T>
+            <T weight="bold" size={skjoldPasskey ? 15 : 16} color={skjoldPasskey ? colors.text : colors.bgDeep}>Logg inn med Skjold</T>
           </Pressable>
           <View style={s.or}>
             <View style={s.orLine} />
@@ -367,7 +379,7 @@ export default function Login() {
       {PASSKEYS ? (
         <Pressable onPress={passkey} disabled={busy} style={({ pressed }) => [s.passkey, pressed && { opacity: 0.7 }]} accessibilityRole="button">
           <Icon name="lock" size={18} />
-          <T weight="bold" size={15}>Logg inn med passkey</T>
+          <T weight="bold" size={15}>{skjoldPasskey ? 'Passkey bare for denne serveren' : 'Logg inn med passkey'}</T>
         </Pressable>
       ) : null}
       {Platform.OS === 'web' && server ? <View style={{ marginTop: 8 }}><QrLogin serverUrl={server.url} /></View> : null}
