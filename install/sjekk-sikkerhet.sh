@@ -178,7 +178,8 @@ if [ -d "$DELINGER" ]; then
   for f in "$DELINGER"/*.cfg; do
     [ -e "$f" ] || continue
     d=$(basename "$f" .cfg)
-    eksport=$(sed -n 's/^shareExport="\(.*\)"/\1/p' "$f"); sikkerhet=$(sed -n 's/^shareSecurity="\(.*\)"/\1/p' "$f")
+    # Unraid skriver .cfg med CRLF: fjern \r, ellers blir verdiene feil og utskriften rotete.
+    eksport=$(tr -d '\r' <"$f" | sed -n 's/^shareExport="\(.*\)"/\1/p'); sikkerhet=$(tr -d '\r' <"$f" | sed -n 's/^shareSecurity="\(.*\)"/\1/p')
     [ "$eksport" = "-" ] && { bra "$d: ikke delt over SMB"; continue; }
     case "$sikkerhet" in
       public) feil "$d: delt over SMB som «Public» (alle på nettet kan lese og skrive). Bruk Secure eller Private" ;;
