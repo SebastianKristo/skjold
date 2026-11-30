@@ -44,7 +44,7 @@ databaser() {
   mkdir -p "$UT"
   # Alle SQLite-filer i data-mappa (utenom hytte/ og cache), så nye tjenester kommer med av seg selv.
   find "$DATA" -maxdepth 3 -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) \
-    -not -path "$UT/*" -not -path '*/cache/*' -not -path '*/ml-cache/*' -not -path '*/db/*' 2>/dev/null | while read -r f; do
+    -not -path "$UT/*" -not -path '*/cache/*' -not -path '*/ml-cache/*' -not -path '*/db/*' -not -path '*/backups/*' 2>/dev/null | while read -r f; do
     rel=${f#"$DATA"/}; navn=$(echo "${rel%.*}" | tr '/' '-')
     if sqlite3 "$f" ".backup '$UT/$navn-$d.db'" 2>/dev/null; then
       zstd -q -f --rm "$UT/$navn-$d.db" && logg "SQLite: $rel → hytte/$navn-$d.db.zst"
