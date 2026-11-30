@@ -1,79 +1,87 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { api, ApiError, uploadFile, type Entry, type Info, type Me, type UploadJob } from '../api';
-import { bytes, canPreview, kind, KIND_COLOR, KIND_NAME, when } from '../format';
-import { Icon, kindIcon } from '../components/icons';
-import { Avatar, ContextMenu, Prompt, toast, Wordmark, type MenuItem } from '../components/ui';
-import { folderUrl, navigate, parse, usePath, type Route } from '../router';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { api, ApiError, uploadFile, type AppTile, type Entry, type Info, type Label, type Me, type UploadJob } from '../api';
+import { canPreview, KIND_NAME, LABEL_COLORS } from '../format';
+import { Ctx, useDrive as useContextDrive, type DriveCtx, type Menu } from '../ctx';
+import { Icon } from '../components/icons';
+import { ContextMenu, Prompt, toast } from '../components/ui';
+import { Sidebar, Topbar } from '../components/chrome';
+import { EmptyArt } from '../components/art';
+import { folderUrl, navigate, parse, searchUrl, usePath, type Route } from '../router';
 import { Preview } from './Preview';
 import { ShareDialog } from './ShareDialog';
 import { VersionsDialog } from './VersionsDialog';
 import { MoveDialog } from './MoveDialog';
-import { Settings } from './Settings';
+import { Admin, Settings } from './Settings';
+import { Browser } from './Browser';
+import { Home } from './Home';
+import { Activity } from './Activity';
+import { Projects, ProjectView } from './Projects';
+import { Storage } from './Storage';
+import { Details } from './Details';
+import { ColorDialog, HelpDialog, LabelsDialog, ProjectForm, ProjectPicker, SearchFilters } from './dialogs';
 
-type Mode = 'rutenett' | 'liste';
-const store = {
-  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
-  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ingen lagring */ } },
-};
-
-const TITLES: Record<string, string> = { delt: 'Delt med meg', nylige: 'Nylige', stjerne: 'Stjernemerket', papirkurv: 'Papirkurv', innstillinger: 'Innstillinger' };
+type Dialog =
+  | { kind: 'mappe'; target: string }
+  | { kind: 'navn'; e: Entry }
+  | { kind: 'farge'; items: Entry[] }
+  | { kind: 'etiketter'; items: Entry[] }
+  | { kind: 'prosjekt'; items: Entry[] }
+  | { kind: 'nytt-prosjekt'; ids?: string[] }
+  | { kind: 'hjelp' }
+  | { kind: 'filtre' };
 
 export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   const path = usePath();
   const route = parse(path);
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [folder, setFolder] = useState<Info | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [mode, setMode] = useState<Mode>((store.get('drive-visning') as Mode) || 'rutenett');
-  const [sort, setSort] = useState<{ by: 'name' | 'mtime' | 'size'; order: 'asc' | 'desc' }>({ by: 'name', order: 'asc' });
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [menu, setMenu] = useState<{ x: number; y: number; items: (MenuItem | 'skille')[] } | null>(null);
-  const [preview, setPreview] = useState<Entry | null>(null);
+  const routeKey = JSON.stringify(route);
+  const [tick, setTick] = useState(0);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: Menu } | null>(null);
+  const [preview, setPreview] = useState<{ e: Entry; list: Entry[] } | null>(null);
   const [sharing, setSharing] = useState<Entry | null>(null);
   const [versions, setVersions] = useState<Entry | null>(null);
   const [moving, setMoving] = useState<{ items: Entry[]; copy: boolean } | null>(null);
-  const [prompt, setPrompt] = useState<{ kind: 'mappe' } | { kind: 'navn'; e: Entry } | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
   const [uploads, setUploads] = useState<UploadJob[]>([]);
-  const [dragOver, setDragOver] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
+  const [details, setDetails] = useState(() => {
+    try {
+      return localStorage.getItem('drive-detaljer') === '1' && innerWidth > 1100;
+    } catch {
+      return false;
+    }
+  });
+  const [focus, setFocus] = useState<Entry | null>(null);
   const [q, setQ] = useState(route.view === 'sok' ? route.q : '');
-  const [tick, setTick] = useState(0);
+  const [pins, setPins] = useState<Set<string>>(new Set());
+  const [labels, setLabels] = useState<Label[]>(Object.entries(LABEL_COLORS).map(([key, l]) => ({ key: key as Label['key'], ...l, count: 0 })));
+  const [apps, setApps] = useState<{ apps: AppTile[]; cloud_url: string | null }>({ apps: [], cloud_url: null });
+  const [folder, setFolder] = useState<Info | null>(null);
+  const uploadTarget = useRef('root');
   const fileInput = useRef<HTMLInputElement>(null);
   const dirInput = useRef<HTMLInputElement>(null);
-  const routeKey = JSON.stringify(route);
 
-  const folderId = route.view === 'mappe' ? route.id : 'root';
-  const canWrite = route.view === 'mappe' && (!folder || folder.role !== 'viewer');
-
-  const load = useCallback(async (quiet = false) => {
-    if (route.view === 'innstillinger') return;
-    if (!quiet) setLoading(true);
-    setError('');
-    try {
-      if (route.view === 'mappe') {
-        const [l, info] = await Promise.all([api.list(route.id, sort.by, sort.order), route.id === 'root' ? Promise.resolve(null) : api.fileInfo(route.id)]);
-        setEntries(l.entries);
-        setFolder(info);
-      } else {
-        const url = { delt: '/api/shared-with-me', nylige: '/api/recent', stjerne: '/api/starred', papirkurv: '/api/trash', sok: `/api/search?q=${encodeURIComponent((route as { q: string }).q)}` }[route.view];
-        const r = await api.get<{ entries: Entry[] }>(url!);
-        setEntries(r.entries);
-        setFolder(null);
-      }
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Fikk ikke kontakt med serveren');
-      setEntries([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [routeKey, sort.by, sort.order]);
+  const refresh = () => {
+    setTick((t) => t + 1);
+    reloadMe();
+  };
 
   useEffect(() => {
-    setSelected(new Set());
     setSideOpen(false);
-    void load();
-  }, [load]);
+    setFocus(null);
+    if (route.view !== 'sok') setQ('');
+  }, [routeKey]);
+
+  // Mappa man står i (tittel, smuler, rolle).
+  useEffect(() => {
+    if (route.view === 'mappe' && route.id !== 'root') void api.fileInfo(route.id).then(setFolder).catch(() => setFolder(null));
+    else setFolder(null);
+  }, [routeKey, tick]);
+
+  useEffect(() => {
+    void api.pins().then((r) => setPins(new Set(r.entries.map((e) => e.id)))).catch(() => undefined);
+    void api.labels().then((r) => setLabels(r.labels)).catch(() => undefined);
+  }, [tick]);
+  useEffect(() => void api.apps().then(setApps).catch(() => undefined), []);
 
   // Endringer fra andre enheter (synk, WebDAV, mobilen): long-poll og last inn på nytt.
   useEffect(() => {
@@ -98,57 +106,15 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
       stop = true;
     };
   }, []);
-  useEffect(() => {
-    if (tick) void load(true);
-  }, [tick]);
 
-  const usage = me.used_bytes;
-  const refresh = () => {
-    void load(true);
-    reloadMe();
-  };
-
-  const selectedEntries = useMemo(() => entries.filter((e) => selected.has(e.id)), [entries, selected]);
+  const fail = (e: unknown, fallback = 'Noe gikk galt') => toast(e instanceof ApiError ? e.message : fallback, { error: true });
 
   // ---------- handlinger ----------
-  const open = (e: Entry) => {
-    if (route.view === 'papirkurv') return;
+  const open = (e: Entry, list: Entry[] = []) => {
+    if (e.trashed_at) return;
     if (e.type === 'folder') navigate(folderUrl(e.id));
-    else if (canPreview(e)) setPreview(e);
-    else window.location.href = api.download(e.id);
-  };
-
-  const trash = async (items: Entry[]) => {
-    try {
-      await api.trash(items.map((e) => e.id));
-      toast(items.length === 1 ? `«${items[0]!.name}» er lagt i papirkurven` : `${items.length} elementer er lagt i papirkurven`, {
-        action: { label: 'Angre', run: () => void api.post('/api/trash/restore', { ids: items.map((e) => e.id) }).then(refresh) },
-      });
-      setSelected(new Set());
-      refresh();
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'Kunne ikke slette', { error: true });
-    }
-  };
-
-  const star = async (e: Entry) => {
-    await api.star(e.id, !e.starred).catch((err) => toast(err.message, { error: true }));
-    refresh();
-  };
-
-  const restore = async (items: Entry[]) => {
-    await api.post('/api/trash/restore', { ids: items.map((e) => e.id) });
-    toast(items.length === 1 ? `«${items[0]!.name}» er gjenopprettet` : `${items.length} elementer er gjenopprettet`);
-    setSelected(new Set());
-    refresh();
-  };
-
-  const purge = async (items?: Entry[]) => {
-    const msg = items ? `Slette ${items.length === 1 ? `«${items[0]!.name}»` : `${items.length} elementer`} for godt? Det kan ikke angres.` : 'Tømme papirkurven? Alt i den slettes for godt.';
-    if (!confirm(msg)) return;
-    await api.del('/api/trash', items ? { ids: items.map((e) => e.id) } : {});
-    setSelected(new Set());
-    refresh();
+    else if (canPreview(e)) setPreview({ e, list: list.filter((x) => x.type === 'file' && canPreview(x)) });
+    else download([e]);
   };
 
   const download = (items: Entry[]) => {
@@ -162,35 +128,32 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
     }
   };
 
-  const menuFor = (e: Entry): (MenuItem | 'skille')[] => {
-    const items = selected.has(e.id) && selected.size > 1 ? selectedEntries : [e];
-    const many = items.length > 1;
-    if (route.view === 'papirkurv') {
-      return [
-        { label: 'Gjenopprett', icon: 'restore', onClick: () => void restore(items) },
-        { label: 'Slett for godt', icon: 'trash', danger: true, onClick: () => void purge(items) },
-      ];
+  const trash = async (items: Entry[]) => {
+    try {
+      await api.trash(items.map((e) => e.id));
+      toast(items.length === 1 ? `«${items[0]!.name}» er lagt i papirkurven` : `${items.length} elementer er lagt i papirkurven`, {
+        action: { label: 'Angre', run: () => void api.post('/api/trash/restore', { ids: items.map((e) => e.id) }).then(refresh) },
+      });
+      refresh();
+    } catch (e) {
+      fail(e, 'Kunne ikke slette');
     }
-    const own = !e.owner;
-    const editor = own || e.role === 'editor' || folder?.role === 'editor';
-    return [
-      { label: e.type === 'folder' ? 'Åpne' : 'Forhåndsvis', icon: e.type === 'folder' ? 'drive' : 'image', onClick: () => open(e), hidden: many },
-      { label: many ? `Last ned ${items.length}` : e.type === 'folder' ? 'Last ned som zip' : 'Last ned', icon: 'download', onClick: () => download(items) },
-      'skille',
-      { label: 'Del', icon: 'share', onClick: () => setSharing(e), hidden: many || !own },
-      { label: 'Kopier lenke', icon: 'link', hidden: many || !own, onClick: () => void quickLink(e) },
-      { label: e.starred ? 'Fjern stjerne' : 'Stjernemerk', icon: 'star', onClick: () => void star(e), hidden: many || !own },
-      'skille',
-      { label: 'Gi nytt navn', icon: 'edit', onClick: () => setPrompt({ kind: 'navn', e }), hidden: many || !editor },
-      { label: 'Flytt til …', icon: 'move', onClick: () => setMoving({ items, copy: false }), hidden: !editor },
-      { label: 'Lag en kopi i …', icon: 'copy', onClick: () => setMoving({ items, copy: true }) },
-      { label: 'Versjoner', icon: 'history', onClick: () => setVersions(e), hidden: many || e.type === 'folder' },
-      'skille',
-      { label: 'Legg i papirkurven', icon: 'trash', danger: true, onClick: () => void trash(items), hidden: !editor },
-    ];
   };
 
-  const quickLink = async (e: Entry) => {
+  const restore = async (items: Entry[]) => {
+    await api.post('/api/trash/restore', { ids: items.map((e) => e.id) }).catch(fail);
+    toast(items.length === 1 ? `«${items[0]!.name}» er gjenopprettet` : `${items.length} elementer er gjenopprettet`);
+    refresh();
+  };
+
+  const purge = async (items?: Entry[]) => {
+    const msg = items ? `Slette ${items.length === 1 ? `«${items[0]!.name}»` : `${items.length} elementer`} for godt? Det kan ikke angres.` : 'Tømme papirkurven? Alt i den slettes for godt.';
+    if (!confirm(msg)) return;
+    await api.del('/api/trash', items ? { ids: items.map((e) => e.id) } : {}).catch(fail);
+    refresh();
+  };
+
+  const copyLink = async (e: Entry) => {
     try {
       const info = await api.fileInfo(e.id);
       const existing = info.shares.find((s) => s.kind === 'link' && !s.has_password && (!s.expires_at || s.expires_at > Date.now()));
@@ -199,12 +162,53 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
       toast('Lenken er kopiert');
       refresh();
     } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Kunne ikke kopiere lenken', { error: true });
+      fail(err, 'Kunne ikke kopiere lenken');
     }
   };
 
+  const setStar = (items: Entry[], on: boolean) => void Promise.all(items.map((e) => api.star(e.id, on))).then(refresh).catch(fail);
+  const setPin = (e: Entry, on: boolean) => void api.pin(e.id, on).then((r) => { setPins(new Set(r.entries.map((x) => x.id))); refresh(); toast(on ? `«${e.name}» er festet på Hjem` : 'Ikke festet lenger'); }).catch(fail);
+
+  const entryMenu: DriveCtx['entryMenu'] = (e, selection, opts = {}) => {
+    const items = selection.length ? selection : [e];
+    const many = items.length > 1;
+    const done = () => opts.onChange?.();
+    if (opts.trash || e.trashed_at) {
+      return [
+        { label: 'Gjenopprett', icon: 'restore', onClick: () => void restore(items).then(done) },
+        { label: 'Slett for godt', icon: 'trash', danger: true, onClick: () => void purge(items).then(done) },
+      ];
+    }
+    const own = items.every((x) => !x.owner);
+    const editor = own || items.every((x) => x.role === 'editor') || folder?.role === 'editor';
+    const folders = items.every((x) => x.type === 'folder');
+    const starred = items.every((x) => x.starred);
+    return [
+      { label: e.type === 'folder' ? 'Åpne' : 'Forhåndsvis', icon: e.type === 'folder' ? 'drive' : 'image', onClick: () => open(e), hidden: many },
+      { label: many ? `Last ned ${items.length}` : e.type === 'folder' ? 'Last ned som zip' : 'Last ned', icon: 'download', onClick: () => download(items) },
+      'skille',
+      { label: 'Del', icon: 'share', onClick: () => setSharing(e), hidden: many || !own },
+      { label: 'Kopier lenke', icon: 'link', hidden: many || !own, onClick: () => void copyLink(e) },
+      'skille',
+      { label: 'Gi nytt navn', icon: 'edit', onClick: () => setDialog({ kind: 'navn', e }), hidden: many || !editor },
+      { label: 'Endre farge', icon: 'palette', onClick: () => setDialog({ kind: 'farge', items }), hidden: !folders || !editor },
+      { label: 'Etiketter', icon: 'tag', onClick: () => setDialog({ kind: 'etiketter', items }), hidden: !editor },
+      { label: starred ? 'Fjern stjerne' : 'Stjernemerk', icon: 'star', onClick: () => setStar(items, !starred), hidden: !own },
+      { label: pins.has(e.id) ? 'Løsne fra Hjem' : 'Fest på Hjem', icon: 'pin', onClick: () => setPin(e, !pins.has(e.id)), hidden: many },
+      { label: 'Legg i prosjekt …', icon: 'project', onClick: () => setDialog({ kind: 'prosjekt', items }) },
+      ...(opts.project ? [{ label: 'Fjern fra prosjektet', icon: 'close', onClick: () => void api.removeFromProject(opts.project!.id, items.map((x) => x.id)).then(() => { done(); refresh(); }).catch(fail) }] : []),
+      'skille',
+      { label: 'Flytt til …', icon: 'move', onClick: () => setMoving({ items, copy: false }), hidden: !editor },
+      { label: 'Lag en kopi i …', icon: 'copy', onClick: () => setMoving({ items, copy: true }) },
+      { label: 'Versjoner', icon: 'history', onClick: () => setVersions(e), hidden: many || e.type === 'folder' },
+      { label: 'Detaljer', icon: 'info', onClick: () => { setFocus(e); setDetails(true); }, hidden: many },
+      'skille',
+      { label: 'Legg i papirkurven', icon: 'trash', danger: true, onClick: () => void trash(items).then(done), hidden: !editor },
+    ];
+  };
+
   // ---------- opplasting ----------
-  const startUploads = async (files: { file: File; rel: string }[], target = folderId) => {
+  const startUploads = async (files: { file: File; rel: string }[], target: string) => {
     if (!files.length) return;
     const jobs: UploadJob[] = files.map((f, i) => ({ id: `${Date.now()}-${i}`, name: f.rel || f.file.name, size: f.file.size, done: 0, state: 'venter' }));
     setUploads((u) => [...u.filter((j) => j.state === 'laster' || j.state === 'venter'), ...jobs]);
@@ -233,7 +237,15 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
     const input = e.target as HTMLInputElement;
     const files = Array.from(input.files ?? []).map((f) => ({ file: f, rel: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name }));
     input.value = '';
-    void startUploads(files);
+    void startUploads(files, uploadTarget.current);
+  };
+  const pickFiles = (target: string) => {
+    uploadTarget.current = target;
+    fileInput.current?.click();
+  };
+  const pickFolder = (target: string) => {
+    uploadTarget.current = target;
+    dirInput.current?.click();
   };
 
   const readEntry = async (entry: FileSystemEntry, prefix: string, out: { file: File; rel: string }[]) => {
@@ -250,21 +262,17 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
     }
   };
 
-  const onDrop = async (e: DragEvent, target = folderId) => {
+  const drop = async (e: DragEvent, target: string | null) => {
     e.preventDefault();
     e.stopPropagation();
-    setDragOver(false);
     const dt = e.dataTransfer;
-    if (!dt) return;
+    if (!dt || !target) return;
     const ids = dt.getData('application/x-skjold-drive');
     if (ids) {
-      // Flytt innenfor Drive (dratt inn på en mappe).
-      for (const id of ids.split(',')) if (id !== target) await api.move(id, target).catch((err) => toast(err.message, { error: true }));
+      let n = 0;
+      for (const id of ids.split(',')) if (id !== target) await api.move(id, target).then(() => n++).catch((err) => fail(err));
+      if (n) toast(n === 1 ? 'Flyttet' : `${n} elementer er flyttet`);
       refresh();
-      return;
-    }
-    if (!canWrite && target === folderId) {
-      toast(route.view === 'mappe' ? 'Du har bare lesetilgang her' : 'Åpne en mappe for å laste opp', { error: true });
       return;
     }
     const out: { file: File; rel: string }[] = [];
@@ -275,348 +283,227 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
     void startUploads(out, target);
   };
 
-  // ---------- tastatur ----------
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || preview || sharing || versions || moving || prompt) return;
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedEntries.length && route.view !== 'papirkurv') {
-        e.preventDefault();
-        void trash(selectedEntries);
-      } else if (e.key === 'Enter' && selectedEntries.length === 1) open(selectedEntries[0]!);
-      else if (e.key === 'a' && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        setSelected(new Set(entries.map((x) => x.id)));
-      } else if (e.key === 'Escape') setSelected(new Set());
-    };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  });
-
-  const select = (e: Entry, ev: MouseEvent) => {
-    const s = new Set(ev.metaKey || ev.ctrlKey ? selected : []);
-    if (ev.shiftKey && selected.size) {
-      const ids = entries.map((x) => x.id);
-      const last = ids.indexOf([...selected].pop()!);
-      const cur = ids.indexOf(e.id);
-      for (let i = Math.min(last, cur); i <= Math.max(last, cur); i++) s.add(ids[i]!);
-    } else if (s.has(e.id) && (ev.metaKey || ev.ctrlKey)) s.delete(e.id);
-    else s.add(e.id);
-    setSelected(s);
+  const currentTarget = route.view === 'mappe' && (route.id === 'root' || (folder && folder.role !== 'viewer')) ? route.id : 'root';
+  const newMenu = (target: string | null): Menu => {
+    const t = target ?? currentTarget;
+    const skriv = apps.apps.find((a) => a.id === 'skriv' && a.url);
+    const notat = apps.apps.find((a) => a.id === 'notat' && a.url);
+    return [
+      { label: 'Ny mappe', icon: 'folderPlus', onClick: () => setDialog({ kind: 'mappe', target: t }) },
+      'skille',
+      { label: 'Last opp filer', icon: 'upload', onClick: () => pickFiles(t) },
+      { label: 'Last opp mappe', icon: 'upload', onClick: () => pickFolder(t) },
+      'skille',
+      { label: 'Nytt prosjekt', icon: 'project', onClick: () => setDialog({ kind: 'nytt-prosjekt' }) },
+      { label: 'Nytt dokument i Skriv', icon: 'text', hidden: !skriv, onClick: () => window.open(skriv!.url!, '_blank', 'noreferrer') },
+      { label: 'Nytt notat i Notat', icon: 'edit', hidden: !notat, onClick: () => window.open(notat!.url!, '_blank', 'noreferrer') },
+    ];
   };
 
-  const onContext = (e: Entry, ev: MouseEvent) => {
-    ev.preventDefault();
-    if (!selected.has(e.id)) setSelected(new Set([e.id]));
-    setMenu({ x: ev.clientX, y: ev.clientY, items: menuFor(e) });
+  const ctx: DriveCtx = {
+    me, reloadMe, tick, refresh, pins, labels, apps: apps.apps, cloudUrl: apps.cloud_url,
+    open, showMenu: (x, y, items) => setMenu({ x, y, items }), entryMenu, newMenu,
+    download, trash, restore, purge, share: setSharing, copyLink, move: (items, copy) => setMoving({ items, copy }),
+    drop: (ev, t) => void drop(ev, t), pickFiles, newProject: (ids) => setDialog({ kind: 'nytt-prosjekt', ids }),
+    details, toggleDetails: (on) => setDetails((d) => {
+      const v = on ?? !d;
+      try {
+        localStorage.setItem('drive-detaljer', v ? '1' : '0');
+      } catch {
+        /* ingen lagring */
+      }
+      return v;
+    }),
+    focus, setFocus,
   };
-
-  const newMenu = (ev: MouseEvent) => {
-    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-    setMenu({
-      x: r.left,
-      y: r.bottom + 6,
-      items: [
-        { label: 'Ny mappe', icon: 'folderPlus', onClick: () => setPrompt({ kind: 'mappe' }) },
-        'skille',
-        { label: 'Last opp filer', icon: 'upload', onClick: () => fileInput.current?.click() },
-        { label: 'Last opp mappe', icon: 'upload', onClick: () => dirInput.current?.click() },
-      ],
-    });
-  };
-
-  const sortBy = (by: 'name' | 'mtime' | 'size') => setSort((s) => ({ by, order: s.by === by && s.order === 'asc' ? 'desc' : 'asc' }));
-  const setModeSaved = (m: Mode) => {
-    setMode(m);
-    store.set('drive-visning', m);
-  };
-
-  const title = route.view === 'mappe' ? (route.id === 'root' ? 'Min Drive' : folder?.name ?? '') : route.view === 'sok' ? `Søk: «${route.q}»` : TITLES[route.view]!;
 
   return (
-    <div class={`skall${sideOpen ? ' side-apen' : ''}`}>
-      <aside class="sidestolpe">
-        <div class="side-topp">
-          <a href="/" onClick={(e) => { e.preventDefault(); navigate('/'); }}><Wordmark /></a>
-        </div>
-        <button class="knapp ny" onClick={newMenu} disabled={!canWrite} title={canWrite ? '' : 'Åpne en mappe du kan skrive i'}>
-          <Icon name="plus" /> Ny
-        </button>
-        <nav>
-          <NavLink to="/" icon="drive" label="Min Drive" active={route.view === 'mappe' && (route.id === 'root' || !folder?.owner)} onDrop={(e) => onDrop(e, 'root')} />
-          <NavLink to="/delt-med-meg" icon="shared" label="Delt med meg" active={route.view === 'delt' || (route.view === 'mappe' && Boolean(folder?.owner))} />
-          <NavLink to="/nylige" icon="recent" label="Nylige" active={route.view === 'nylige'} />
-          <NavLink to="/stjernemerket" icon="star" label="Stjernemerket" active={route.view === 'stjerne'} />
-          <NavLink to="/papirkurv" icon="trash" label="Papirkurv" active={route.view === 'papirkurv'} />
-        </nav>
-        <div class="lagring">
-          <div class="lagring-tittel"><Icon name="storage" size={16} /> Lagring</div>
-          {me.quota_bytes ? (
-            <>
-              <div class="maaler"><i style={{ width: `${Math.min(100, (usage / me.quota_bytes) * 100)}%` }} /></div>
-              <small>{bytes(usage)} av {bytes(me.quota_bytes)} brukt</small>
-            </>
-          ) : (
-            <small>{bytes(usage)} brukt</small>
-          )}
-        </div>
-        <NavLink to="/innstillinger" icon="settings" label="Innstillinger" active={route.view === 'innstillinger'} />
-      </aside>
-      <div class="side-slor" onClick={() => setSideOpen(false)} />
-
-      <div class="hovedfelt">
-        <header class="toppfelt">
-          <button class="ikonknapp meny-knapp" onClick={() => setSideOpen(true)} aria-label="Meny"><Icon name="menu" /></button>
-          <form class="sok" onSubmit={(e) => { e.preventDefault(); if (q.trim()) navigate(`/sok?q=${encodeURIComponent(q.trim())}`); }}>
-            <Icon name="search" size={18} />
-            <input type="search" placeholder="Søk i Drive" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
-          </form>
-          <ProfileButton me={me} onChange={reloadMe} />
-        </header>
-
-        {route.view === 'innstillinger' ? (
-          <Settings me={me} onChange={reloadMe} />
-        ) : (
-          <main
-            class={`innhold${dragOver ? ' slipp' : ''}`}
-            onDragOver={(e) => {
-              if (e.dataTransfer?.types.includes('Files')) {
-                e.preventDefault();
-                setDragOver(true);
-              }
-            }}
-            onDragLeave={(e) => {
-              if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOver(false);
-            }}
-            onDrop={(e) => void onDrop(e)}
-            onClick={(e) => e.target === e.currentTarget && setSelected(new Set())}
-            onContextMenu={(e) => {
-              if (e.target !== e.currentTarget || !canWrite) return;
-              e.preventDefault();
-              setMenu({ x: e.clientX, y: e.clientY, items: [
-                { label: 'Ny mappe', icon: 'folderPlus', onClick: () => setPrompt({ kind: 'mappe' }) },
-                { label: 'Last opp filer', icon: 'upload', onClick: () => fileInput.current?.click() },
-              ] });
-            }}
-          >
-            <div class="tittelrad">
-              <Crumbs route={route} folder={folder} title={title} onDrop={onDrop} />
-              <div class="verktoy">
-                {selected.size > 0 && route.view !== 'papirkurv' && (
-                  <span class="valgt-verktoy">
-                    <span class="mono">{selected.size} VALGT</span>
-                    <button class="ikonknapp" title="Last ned" onClick={() => download(selectedEntries)}><Icon name="download" /></button>
-                    <button class="ikonknapp" title="Flytt" onClick={() => setMoving({ items: selectedEntries, copy: false })}><Icon name="move" /></button>
-                    <button class="ikonknapp" title="Legg i papirkurven" onClick={() => void trash(selectedEntries)}><Icon name="trash" /></button>
-                  </span>
-                )}
-                {route.view === 'papirkurv' && entries.length > 0 && <button class="knapp" onClick={() => void purge()}>Tøm papirkurven</button>}
-                <div class="bryter" role="group" aria-label="Visning">
-                  <button class={mode === 'rutenett' ? 'pa' : ''} onClick={() => setModeSaved('rutenett')} title="Rutenett"><Icon name="grid" size={18} /></button>
-                  <button class={mode === 'liste' ? 'pa' : ''} onClick={() => setModeSaved('liste')} title="Liste"><Icon name="list" size={18} /></button>
-                </div>
-              </div>
-            </div>
-            {route.view === 'papirkurv' && <p class="dempet info-linje">Det som ligger i papirkurven, slettes for godt etter 30 dager.</p>}
-
-            {loading ? (
-              <div class="tomt"><span class="spinner" /></div>
-            ) : error ? (
-              <div class="tomt"><p class="feilmelding">{error}</p><button class="knapp" onClick={() => void load()}>Prøv igjen</button></div>
-            ) : entries.length === 0 ? (
-              <Empty route={route} canWrite={canWrite} onUpload={() => fileInput.current?.click()} />
-            ) : mode === 'rutenett' ? (
-              <Grid entries={entries} selected={selected} onSelect={select} onOpen={open} onContext={onContext} onDropInto={(e, id) => void onDrop(e, id)} />
-            ) : (
-              <List entries={entries} selected={selected} onSelect={select} onOpen={open} onContext={onContext} sort={sort} sortBy={sortBy} trash={route.view === 'papirkurv'} onDropInto={(e, id) => void onDrop(e, id)} />
+    <Ctx.Provider value={ctx}>
+      <div class={`skall${sideOpen ? ' side-apen' : ''}${details ? ' med-detaljer' : ''}`}>
+        <Sidebar route={route} folderOwner={Boolean(route.view === 'mappe' && folder?.owner)} currentFolder={route.view === 'mappe' ? route.id : null}
+          onNew={(ev) => {
+            const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+            setMenu({ x: r.left, y: r.bottom + 6, items: newMenu(null) });
+          }} />
+        <div class="side-slor" onClick={() => setSideOpen(false)} />
+        <div class="hovedfelt">
+          <Topbar q={q} setQ={setQ} onMenu={() => setSideOpen(true)} onFilters={() => setDialog({ kind: 'filtre' })} onHelp={() => setDialog({ kind: 'hjelp' })} />
+          <div class="arbeidsflate">
+            <View route={route} folder={folder} setDialog={setDialog} />
+            {details && (
+              <Details entry={focus} onClose={() => ctx.toggleDetails(false)} onVersions={setVersions} onLabels={(e) => setDialog({ kind: 'etiketter', items: [e] })} />
             )}
-            {dragOver && <div class="slipp-hint"><Icon name="upload" size={28} /> Slipp for å laste opp til {title || 'Min Drive'}</div>}
-          </main>
+          </div>
+        </div>
+
+        <input ref={fileInput} type="file" multiple hidden onChange={onPick} />
+        <input ref={dirInput} type="file" hidden onChange={onPick} {...{ webkitdirectory: '' }} />
+
+        {uploads.length > 0 && <UploadPanel jobs={uploads} onClose={() => setUploads([])} />}
+        {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+        {preview && <Preview entry={preview.e} list={preview.list} onClose={() => { setPreview(null); refresh(); }} onShare={(e) => { setPreview(null); setSharing(e); }} />}
+        {sharing && <ShareDialog entry={sharing} onClose={() => { setSharing(null); refresh(); }} />}
+        {versions && <VersionsDialog entry={versions} onClose={() => { setVersions(null); refresh(); }} />}
+        {moving && <MoveDialog items={moving.items} copy={moving.copy} onClose={() => setMoving(null)} onDone={() => { setMoving(null); refresh(); }} />}
+        {dialog?.kind === 'mappe' && (
+          <Prompt title="Ny mappe" label="Navn" initial="Ny mappe" okLabel="Lag mappe" onClose={() => setDialog(null)}
+            onOk={(name) => void api.mkdir(dialog.target, name).then(() => { setDialog(null); refresh(); }).catch(fail)} />
+        )}
+        {dialog?.kind === 'navn' && (
+          <Prompt title="Gi nytt navn" label="Navn" initial={dialog.e.name} okLabel="Lagre" onClose={() => setDialog(null)}
+            select={[0, dialog.e.type === 'file' && dialog.e.name.lastIndexOf('.') > 0 ? dialog.e.name.lastIndexOf('.') : dialog.e.name.length]}
+            onOk={(name) => void api.rename(dialog.e.id, name).then(() => { setDialog(null); refresh(); }).catch(fail)} />
+        )}
+        {dialog?.kind === 'farge' && (
+          <ColorDialog title={dialog.items.length === 1 ? `Farge på «${dialog.items[0]!.name}»` : `Farge på ${dialog.items.length} mapper`}
+            current={dialog.items.length === 1 ? dialog.items[0]!.color : null} onClose={() => setDialog(null)}
+            onPick={(c) => void Promise.all(dialog.items.map((e) => api.patch(e.id, { color: c }))).then(() => { setDialog(null); refresh(); }).catch(fail)} />
+        )}
+        {dialog?.kind === 'etiketter' && <LabelsDialog items={dialog.items} onClose={() => { setDialog(null); refresh(); }} onDone={() => undefined} />}
+        {dialog?.kind === 'prosjekt' && <ProjectPicker items={dialog.items} onClose={() => { setDialog(null); refresh(); }} onNew={() => setDialog({ kind: 'nytt-prosjekt', ids: dialog.items.map((e) => e.id) })} />}
+        {dialog?.kind === 'nytt-prosjekt' && (
+          <ProjectForm ids={dialog.ids} onClose={() => setDialog(null)} onDone={(p) => { setDialog(null); refresh(); navigate(`/prosjekt/${p.id}`); }} />
+        )}
+        {dialog?.kind === 'hjelp' && <HelpDialog onClose={() => setDialog(null)} />}
+        {dialog?.kind === 'filtre' && (
+          <SearchFilters initial={route.view === 'sok' ? route : { q, type: '', source: '', after: 0, label: '' }} onClose={() => setDialog(null)} />
         )}
       </div>
-
-      <input ref={fileInput} type="file" multiple hidden onChange={onPick} />
-      <input ref={dirInput} type="file" hidden onChange={onPick} {...{ webkitdirectory: '' }} />
-
-      {uploads.length > 0 && <UploadPanel jobs={uploads} onClose={() => setUploads([])} />}
-      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
-      {preview && <Preview entry={preview} list={entries.filter((e) => e.type === 'file' && canPreview(e))} onClose={() => setPreview(null)} onShare={(e) => { setPreview(null); setSharing(e); }} />}
-      {sharing && <ShareDialog entry={sharing} onClose={() => { setSharing(null); refresh(); }} />}
-      {versions && <VersionsDialog entry={versions} onClose={() => { setVersions(null); refresh(); }} />}
-      {moving && <MoveDialog items={moving.items} copy={moving.copy} onClose={() => setMoving(null)} onDone={() => { setMoving(null); setSelected(new Set()); refresh(); }} />}
-      {prompt?.kind === 'mappe' && (
-        <Prompt title="Ny mappe" label="Navn" initial="Ny mappe" okLabel="Lag mappe" onClose={() => setPrompt(null)}
-          onOk={(name) => void api.mkdir(folderId, name).then(() => { setPrompt(null); refresh(); }).catch((e) => toast(e.message, { error: true }))} />
-      )}
-      {prompt?.kind === 'navn' && (
-        <Prompt title="Gi nytt navn" label="Navn" initial={prompt.e.name} okLabel="Lagre" onClose={() => setPrompt(null)}
-          select={[0, prompt.e.type === 'file' && prompt.e.name.lastIndexOf('.') > 0 ? prompt.e.name.lastIndexOf('.') : prompt.e.name.length]}
-          onOk={(name) => void api.rename(prompt.e.id, name).then(() => { setPrompt(null); refresh(); }).catch((e) => toast(e.message, { error: true }))} />
-      )}
-    </div>
+    </Ctx.Provider>
   );
 }
 
-function NavLink({ to, icon, label, active, onDrop }: { to: string; icon: string; label: string; active: boolean; onDrop?: (e: DragEvent) => void }) {
-  const [over, setOver] = useState(false);
-  return (
-    <a href={to} class={`nav${active ? ' aktiv' : ''}${over ? ' over' : ''}`} onClick={(e) => { e.preventDefault(); navigate(to); }}
-      onDragOver={onDrop ? (e) => { e.preventDefault(); setOver(true); } : undefined} onDragLeave={() => setOver(false)}
-      onDrop={onDrop ? (e) => { setOver(false); onDrop(e); } : undefined}>
-      <Icon name={icon} /> <span>{label}</span>
-    </a>
-  );
+const go = (to: string) => (e: Event) => {
+  e.preventDefault();
+  navigate(to);
+};
+
+/** Innholdet for ruten. */
+function View({ route, folder, setDialog }: { route: Route; folder: Info | null; setDialog: (d: Dialog) => void }) {
+  const ctx = useContextDrive();
+  const { me, newMenu, showMenu, entryMenu, pickFiles, drop } = ctx;
+  switch (route.view) {
+    case 'hjem': return <Home />;
+    case 'aktivitet': return <Activity />;
+    case 'prosjekter': return <Projects />;
+    case 'prosjekt': return <ProjectView id={route.id} />;
+    case 'lagring': return <Storage />;
+    case 'innstillinger': return <Settings me={me} onChange={ctx.reloadMe} />;
+    case 'admin': return me.role === 'admin' ? <Admin me={me} /> : <Settings me={me} onChange={ctx.reloadMe} />;
+    case 'mappe': {
+      const root = route.id === 'root';
+      const canWrite = root || (folder != null && folder.role !== 'viewer');
+      const shared = Boolean(folder?.owner);
+      const titleMenu = (ev: MouseEvent) => {
+        const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+        const items: Menu = root || !folder ? newMenu('root') : [
+          ...(canWrite ? newMenu(folder.id).filter((i) => i === 'skille' || ['Ny mappe', 'Last opp filer', 'Last opp mappe'].includes(i.label)) : []),
+          'skille',
+          ...entryMenu(folder, [folder]).filter((i) => i === 'skille' || !['Åpne', 'Detaljer'].includes(i.label)),
+        ];
+        showMenu(r.left, r.bottom + 6, items);
+      };
+      const title = (
+        <nav class="smuler" aria-label="Plassering">
+          {!root && (
+            <>
+              <a href={shared ? '/delt-med-meg' : '/min-drive'} onClick={go(shared ? '/delt-med-meg' : '/min-drive')}
+                onDragOver={(e) => !shared && e.preventDefault()} onDrop={(e) => !shared && drop(e, 'root')}>{shared ? 'Delt med meg' : 'Min Drive'}</a>
+              {folder?.ancestors.map((a) => (
+                <span key={a.id} class="smule">
+                  <Icon name="chevron" size={16} />
+                  <a href={folderUrl(a.id)} onClick={go(folderUrl(a.id))} onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, a.id)}>{a.name}</a>
+                </span>
+              ))}
+              <Icon name="chevron" size={16} />
+            </>
+          )}
+          <button class="smule-meny" onClick={titleMenu} aria-haspopup="menu">
+            <h1 class="sidetittel">{root ? 'Min Drive' : folder?.name ?? ''}</h1>
+            <Icon name="caret" size={20} />
+          </button>
+        </nav>
+      );
+      return (
+        <Browser
+          id={`mappe:${route.id}`}
+          title={title}
+          load={() => api.list(route.id).then((r) => r.entries)}
+          target={canWrite ? route.id : null}
+          folder={folder}
+          filters={['type', 'people', 'modified']}
+          empty={{
+            title: 'Mappa er tom',
+            text: canWrite ? 'Dra filer hit, eller last opp med «Ny».' : 'Det er ingenting her ennå.',
+            action: canWrite ? <button class="knapp hoved" onClick={() => pickFiles(route.id)}><Icon name="upload" size={18} /> Last opp</button> : undefined,
+          }}
+        />
+      );
+    }
+    case 'delt':
+      return (
+        <Browser id="delt" title={<h1 class="sidetittel">Delt med meg</h1>} load={() => api.get<{ entries: Entry[] }>('/api/shared-with-me').then((r) => r.entries)}
+          filters={['type', 'people', 'modified']} groupTime={(e) => e.shared_at ?? e.mtime} foldersFirst={false}
+          empty={{ title: 'Ingenting er delt med deg', text: 'Når noen deler en fil eller mappe med deg, kommer den her.' }} />
+      );
+    case 'delt-av-meg':
+      return (
+        <Browser id="delt-av-meg" title={<h1 class="sidetittel">Delte mapper</h1>}
+          load={async () => {
+            const r = await api.get<{ shares: { file_id: string }[] }>('/api/shares');
+            const ids = [...new Set(r.shares.map((s) => s.file_id))];
+            const infos = await Promise.all(ids.map((id) => api.fileInfo(id).catch(() => null)));
+            return infos.filter((x): x is Info => Boolean(x));
+          }}
+          filters={['type', 'modified']}
+          info={<p class="dempet info-linje">Alt du har delt med andre, med lenke eller med utvalgte personer.</p>}
+          empty={{ title: 'Du har ikke delt noe ennå', text: 'Del en mappe med familien, eller lag en lenke. Det du deler, samles her.' }} />
+      );
+    case 'nylige':
+      return (
+        <Browser id="nylige" title={<h1 class="sidetittel">Nylige</h1>} load={() => api.get<{ entries: Entry[] }>('/api/recent').then((r) => r.entries)}
+          filters={['type', 'modified']} groupTime={(e) => e.mtime} foldersFirst={false}
+          empty={{ title: 'Ingen nylige filer', text: 'Filer du laster opp eller endrer, kommer her.' }} />
+      );
+    case 'stjerne':
+      return (
+        <Browser id="stjerne" title={<h1 class="sidetittel">Stjernemerket</h1>} load={() => api.get<{ entries: Entry[] }>('/api/starred').then((r) => r.entries)}
+          filters={['type', 'modified']}
+          empty={{ title: 'Ingen stjernemerkede', text: 'Stjernemerk det du bruker ofte, så finner du det her.' }} />
+      );
+    case 'etikett': {
+      const l = LABEL_COLORS[route.key];
+      return (
+        <Browser id={`etikett:${route.key}`}
+          title={<h1 class="sidetittel med-prikk"><i class="etikett-prikk stor" style={{ background: l?.color }} /> {l?.name ?? route.key}</h1>}
+          load={() => api.search({ label: route.key, source: 'all' }).then((r) => r.entries)}
+          filters={['type', 'people', 'modified']}
+          empty={{ title: 'Ingenting har denne etiketten', text: 'Høyreklikk en fil eller mappe og velg «Etiketter».' }} />
+      );
+    }
+    case 'papirkurv':
+      return (
+        <Browser id="papirkurv" title={<h1 class="sidetittel">Papirkurv</h1>} load={() => api.get<{ entries: Entry[] }>('/api/trash').then((r) => r.entries)} trash
+          filters={['type']}
+          info={<p class="dempet info-linje">Det som ligger i papirkurven, slettes for godt etter 30 dager.</p>}
+          actions={<button class="knapp kontur liten" onClick={() => void ctx.purge()}><Icon name="trash" size={16} /> Tøm papirkurven</button>}
+          empty={{ title: 'Papirkurven er tom', text: 'Det du sletter, ligger her i 30 dager.', art: <EmptyArt icon="trash" /> }} />
+      );
+    case 'sok': {
+      const r = route;
+      const label = [r.q && `«${r.q}»`, r.type && KIND_NAME[r.type as keyof typeof KIND_NAME], r.label && LABEL_COLORS[r.label]?.name].filter(Boolean).join(' · ');
+      return (
+        <Browser id={`sok:${JSON.stringify(r)}`} title={<h1 class="sidetittel">Søk{label ? `: ${label}` : ''}</h1>}
+          load={() => api.search({ q: r.q, type: r.type, source: r.source || undefined, modified_after: r.after || undefined, label: r.label || undefined }).then((x) => x.entries)}
+          filters={['type', 'people', 'modified', 'source']}
+          source={{ value: r.source, onPick: (v) => navigate(searchUrl({ ...r, source: v })) }}
+          actions={<button class="knapp kontur liten" onClick={() => setDialog({ kind: 'filtre' })}><Icon name="filter" size={16} /> Flere filtre</button>}
+          empty={{ title: 'Ingen treff', text: 'Prøv et annet ord, en del av filnavnet, eller søk i Delt med meg med «Kilde».' }} />
+      );
+    }
+  }
 }
 
-function Crumbs({ route, folder, title, onDrop }: { route: Route; folder: Info | null; title: string; onDrop: (e: DragEvent, id: string) => void }) {
-  if (route.view !== 'mappe' || route.id === 'root' || !folder) return <h1 class="sidetittel">{title}</h1>;
-  const shared = Boolean(folder.owner);
-  const first = shared ? { label: 'Delt med meg', to: '/delt-med-meg', id: '' } : { label: 'Min Drive', to: '/', id: 'root' };
-  return (
-    <nav class="smuler" aria-label="Plassering">
-      <a href={first.to} onClick={(e) => { e.preventDefault(); navigate(first.to); }} onDragOver={(e) => first.id && e.preventDefault()} onDrop={(e) => first.id && onDrop(e, first.id)}>{first.label}</a>
-      {folder.ancestors.map((a) => (
-        <span key={a.id} class="smule">
-          <Icon name="chevron" size={14} />
-          <a href={folderUrl(a.id)} onClick={(e) => { e.preventDefault(); navigate(folderUrl(a.id)); }} onDragOver={(e) => e.preventDefault()} onDrop={(e) => onDrop(e, a.id)}>{a.name}</a>
-        </span>
-      ))}
-      <span class="smule"><Icon name="chevron" size={14} /><h1 class="sidetittel">{title}</h1></span>
-    </nav>
-  );
-}
-
-function Empty({ route, canWrite, onUpload }: { route: Route; canWrite: boolean; onUpload: () => void }) {
-  const text: Record<string, [string, string]> = {
-    mappe: ['Mappa er tom', canWrite ? 'Dra filer hit, eller last opp med «Ny».' : 'Det er ingenting her ennå.'],
-    delt: ['Ingenting er delt med deg', 'Når noen deler en fil eller mappe med deg, kommer den her.'],
-    nylige: ['Ingen nylige filer', 'Filer du laster opp eller endrer, kommer her.'],
-    stjerne: ['Ingen stjernemerkede', 'Stjernemerk det du bruker ofte, så finner du det her.'],
-    papirkurv: ['Papirkurven er tom', 'Det du sletter, ligger her i 30 dager.'],
-    sok: ['Ingen treff', 'Prøv et annet ord, eller en del av filnavnet.'],
-  };
-  const [h, p] = text[route.view] ?? text.mappe!;
-  return (
-    <div class="tomt">
-      <div class="tomt-ikon"><Icon name={route.view === 'papirkurv' ? 'trash' : route.view === 'sok' ? 'search' : 'drive'} size={36} /></div>
-      <h2>{h}</h2>
-      <p class="dempet">{p}</p>
-      {route.view === 'mappe' && canWrite && <button class="knapp hoved" onClick={onUpload}><Icon name="upload" size={18} /> Last opp</button>}
-    </div>
-  );
-}
-
-interface ViewProps {
-  entries: Entry[];
-  selected: Set<string>;
-  onSelect: (e: Entry, ev: MouseEvent) => void;
-  onOpen: (e: Entry) => void;
-  onContext: (e: Entry, ev: MouseEvent) => void;
-  onDropInto: (ev: DragEvent, id: string) => void;
-}
-
-/** Dra elementer (internt) for å flytte dem inn i en mappe. */
-function dragProps(e: Entry, p: ViewProps) {
-  return {
-    draggable: !e.trashed_at,
-    onDragStart: (ev: DragEvent) => {
-      const ids = p.selected.has(e.id) ? [...p.selected] : [e.id];
-      ev.dataTransfer?.setData('application/x-skjold-drive', ids.join(','));
-      if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
-    },
-    ...(e.type === 'folder'
-      ? {
-          onDragOver: (ev: DragEvent) => {
-            ev.preventDefault();
-            (ev.currentTarget as HTMLElement).classList.add('over');
-          },
-          onDragLeave: (ev: DragEvent) => (ev.currentTarget as HTMLElement).classList.remove('over'),
-          onDrop: (ev: DragEvent) => {
-            (ev.currentTarget as HTMLElement).classList.remove('over');
-            p.onDropInto(ev, e.id);
-          },
-        }
-      : {}),
-  };
-}
-
-function Thumb({ e, size = 256 }: { e: Entry; size?: number }) {
-  const [bad, setBad] = useState(false);
-  const k = kind(e);
-  if (e.has_thumb && !bad) return <img class="miniatyr" src={api.thumb(e, size)} alt="" loading="lazy" onError={() => setBad(true)} />;
-  return (
-    <span class="fil-ikon" style={{ color: KIND_COLOR[k] }}>
-      <Icon name={kindIcon(k)} size={size > 100 ? 44 : 22} fill={k === 'folder'} color={k === 'folder' ? KIND_COLOR.folder : undefined} />
-    </span>
-  );
-}
-
-function Grid(p: ViewProps) {
-  const folders = p.entries.filter((e) => e.type === 'folder');
-  const files = p.entries.filter((e) => e.type === 'file');
-  const cell = (e: Entry) => (
-    <div key={e.id} class={`celle ${e.type}${p.selected.has(e.id) ? ' valgt' : ''}`} tabIndex={0}
-      onClick={(ev) => p.onSelect(e, ev)} onDblClick={() => p.onOpen(e)} onContextMenu={(ev) => p.onContext(e, ev)}
-      onKeyDown={(ev) => ev.key === 'Enter' && p.onOpen(e)} {...dragProps(e, p)}>
-      {e.type === 'folder' ? (
-        <div class="mappe-rad">
-          <Icon name="drive" fill color={KIND_COLOR.folder} />
-          <span class="navn" title={e.name}>{e.name}</span>
-          {e.shared && <Icon name="shared" size={16} />}
-          {e.starred && <Icon name="star" size={16} fill color="#f0c46a" />}
-        </div>
-      ) : (
-        <>
-          <div class="forhand"><Thumb e={e} /></div>
-          <div class="fil-rad">
-            <span class="navn" title={e.name}>{e.name}</span>
-            {e.shared && <Icon name="shared" size={15} />}
-            {e.starred && <Icon name="star" size={15} fill color="#f0c46a" />}
-          </div>
-          <div class="meta mono">{e.owner ? e.owner.name : when(e.mtime)} · {bytes(e.size)}</div>
-        </>
-      )}
-      <button class="ikonknapp mer" aria-label="Mer" onClick={(ev) => { ev.stopPropagation(); p.onContext(e, ev); }}><Icon name="more" size={18} /></button>
-    </div>
-  );
-  return (
-    <div class="rutenett-vis">
-      {folders.length > 0 && <><h3 class="gruppe mono">MAPPER</h3><div class="mapper">{folders.map(cell)}</div></>}
-      {files.length > 0 && <><h3 class="gruppe mono">FILER</h3><div class="filer">{files.map(cell)}</div></>}
-    </div>
-  );
-}
-
-function List(p: ViewProps & { sort: { by: string; order: string }; sortBy: (b: 'name' | 'mtime' | 'size') => void; trash: boolean }) {
-  const arrow = (b: string) => (p.sort.by === b ? (p.sort.order === 'asc' ? ' ↑' : ' ↓') : '');
-  return (
-    <div class="liste-vis" role="table">
-      <div class="liste-rad hode" role="row">
-        <button onClick={() => p.sortBy('name')}>Navn{arrow('name')}</button>
-        <span class="skjul-smal">Eier</span>
-        <button class="skjul-smal" onClick={() => p.sortBy('mtime')}>{p.trash ? 'Slettet' : 'Endret'}{arrow('mtime')}</button>
-        <button onClick={() => p.sortBy('size')}>Størrelse{arrow('size')}</button>
-        <span />
-      </div>
-      {p.entries.map((e) => (
-        <div key={e.id} role="row" class={`liste-rad${p.selected.has(e.id) ? ' valgt' : ''}`} tabIndex={0}
-          onClick={(ev) => p.onSelect(e, ev)} onDblClick={() => p.onOpen(e)} onContextMenu={(ev) => p.onContext(e, ev)}
-          onKeyDown={(ev) => ev.key === 'Enter' && p.onOpen(e)} {...dragProps(e, p)}>
-          <span class="navn-celle">
-            <Thumb e={e} size={64} />
-            <span class="navn" title={e.path}>{e.name}</span>
-            {e.shared && <Icon name="shared" size={15} />}
-            {e.starred && <Icon name="star" size={15} fill color="#f0c46a" />}
-          </span>
-          <span class="dempet skjul-smal">{e.owner ? e.owner.name : 'meg'}</span>
-          <span class="dempet skjul-smal">{when(p.trash ? e.trashed_at : e.mtime)}</span>
-          <span class="dempet mono">{e.type === 'folder' ? '–' : bytes(e.size)}</span>
-          <button class="ikonknapp" aria-label="Mer" onClick={(ev) => { ev.stopPropagation(); p.onContext(e, ev); }}><Icon name="more" size={18} /></button>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function UploadPanel({ jobs, onClose }: { jobs: UploadJob[]; onClose: () => void }) {
   const [small, setSmall] = useState(false);
@@ -626,10 +513,10 @@ function UploadPanel({ jobs, onClose }: { jobs: UploadJob[]; onClose: () => void
   const done = jobs.reduce((n, j) => n + Math.min(j.done, j.size), 0);
   const head = active.length ? `Laster opp ${active.length} ${active.length === 1 ? 'fil' : 'filer'} · ${Math.round((done / total) * 100)} %` : failed.length ? `${failed.length} feilet` : 'Opplastingen er ferdig';
   return (
-    <div class="opplasting">
+    <div class="opplasting" role="status">
       <header>
         <strong>{head}</strong>
-        <button class="ikonknapp" onClick={() => setSmall(!small)} aria-label="Vis/skjul"><Icon name="chevron" size={18} /></button>
+        <button class="ikonknapp" onClick={() => setSmall(!small)} aria-label="Vis/skjul"><Icon name="caret" size={18} /></button>
         {!active.length && <button class="ikonknapp" onClick={onClose} aria-label="Lukk"><Icon name="close" size={18} /></button>}
       </header>
       <div class="maaler"><i style={{ width: `${(done / total) * 100}%` }} /></div>
@@ -647,33 +534,6 @@ function UploadPanel({ jobs, onClose }: { jobs: UploadJob[]; onClose: () => void
         </ul>
       )}
     </div>
-  );
-}
-
-function ProfileButton({ me, onChange }: { me: Me; onChange: () => void }) {
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  const theme = () => {
-    const next = dark ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    store.set('drive-tema', next === 'light' ? 'lys' : 'mork');
-    onChange();
-  };
-  return (
-    <>
-      <button class="profil" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.right - 220, y: r.bottom + 8 }); }} aria-label="Konto">
-        <Avatar name={me.name} url={me.avatar_url} ring={me.ring} px={36} />
-      </button>
-      {menu && (
-        <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
-          { label: `${me.name} (${me.username})`, icon: 'users', onClick: () => navigate('/innstillinger') },
-          { label: 'Innstillinger', icon: 'settings', onClick: () => navigate('/innstillinger') },
-          { label: dark ? 'Lyst tema' : 'Mørkt tema', icon: dark ? 'sun' : 'moon', onClick: theme },
-          'skille',
-          { label: 'Logg ut', icon: 'logout', onClick: () => void api.post('/api/auth/logout').then(() => location.assign('/')) },
-        ]} />
-      )}
-    </>
   );
 }
 

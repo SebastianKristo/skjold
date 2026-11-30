@@ -119,7 +119,8 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const q = req.query as Q;
     const row = resolveRow(store, u, q);
     if (row.type === 'folder') return sendZip(store, reply, row);
-    markOpened(app, u.id, row.id);
+    // «Kikk» (miniatyrtekst i kortene) teller ikke som at filen er åpnet.
+    if (q.peek !== '1') markOpened(app, u.id, row.id);
     return sendFile(req, reply, store.abs(row.owner_id, row.path), row.mime ?? 'application/octet-stream', {
       name: row.name, inline: q.inline === '1' || q.inline === 'true', etag: row.etag, mtime: row.mtime,
     });
@@ -237,7 +238,7 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const rows: FileRow[] = [];
     if (source !== 'shared') {
       rows.push(...db.all<FileRow>(
-        `${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL AND f.name LIKE ? ESCAPE '\\' AND f.mtime >= ? ORDER BY f.updated_at DESC LIMIT 1000`, u.id, like, after,
+        `${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL AND f.name LIKE ? ESCAPE '\\' AND f.mtime >= ? ORDER BY ${q.sort === 'size' ? 'f.size' : 'f.updated_at'} DESC LIMIT 1000`, u.id, like, after,
       ));
     }
     if (source !== 'mine') {
@@ -250,6 +251,7 @@ export function fileRoutes(f: FastifyInstance, app: App) {
         u.id, Date.now(), like, after,
       ));
     }
+    if (q.sort === 'size') rows.sort((a, b) => b.size - a.size);
     const out = rows
       .filter((r) => !isHidden(r.name) && (!type || kindOf(r.mime, r.type) === type || (type === 'file' && r.type === 'file')))
       .filter((r) => !label || (r.labels ?? '').split(',').includes(label))

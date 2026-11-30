@@ -1,9 +1,11 @@
 import '@fontsource/sora/400.css';
+import '@fontsource/sora/500.css';
 import '@fontsource/sora/600.css';
 import '@fontsource/sora/700.css';
 import '@fontsource/sora/800.css';
 import '@fontsource/ibm-plex-mono/500.css';
 import './styles.css';
+import './drive.css';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError, type Me } from './api';
