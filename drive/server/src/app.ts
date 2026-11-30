@@ -25,6 +25,9 @@ import { discover, oidcConfig } from './oidc.js';
 import { webdav } from './webdav.js';
 import { DiskHub, diskRoutes } from './disker.js';
 import { registerWeb } from './web.js';
+import { smbRoutes } from './routes/smb.js';
+import { SmbJobber } from './smb/import.js';
+import { Smbclient, type SmbKlient } from './smb/klient.js';
 
 export const VERSION = '0.1.0';
 
@@ -38,6 +41,8 @@ export interface App {
   scanner: Scanner;
   /** «Godkjenn innlogging» fra appen (Skjold Cloud). */
   godkjenn: SkjoldGodkjenn;
+  /** Import fra nettverksdeling (SMB). */
+  smb: SmbJobber;
   version: string;
   /** Ferdig når Skjold Cloud er sjekket ved oppstart. Testene venter på den. */
   cloudReady: Promise<void>;
@@ -50,6 +55,8 @@ export interface AppDeps {
   logger?: boolean;
   /** Bytt ut cloudflared og tidtakere (tester). */
   cloud?: CloudOptions;
+  /** Bytt ut SMB-klienten (tester). */
+  smbKlient?: SmbKlient;
 }
 
 export async function buildApp(deps: AppDeps): Promise<App> {
@@ -98,10 +105,14 @@ export async function buildApp(deps: AppDeps): Promise<App> {
         },
       },
     }),
+    smb: new SmbJobber(ctx, deps.smbKlient ?? new Smbclient({ program: config.smb.program, tidsavbrudd: config.smb.tidsavbrudd }), {
+      maksFiler: config.smb.maksFiler, maksByte: config.smb.maksByte,
+    }),
     version: VERSION,
     cloudReady: Promise.resolve(),
     async close() {
       for (const t of timers) clearInterval(t);
+      app.smb.stopp();
       scanner.stop();
       cloud.stop();
       await app.cloudReady;
@@ -161,6 +172,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   skjoldRoutes(f, app);
   kontorRoutes(f, app);
   diskRoutes(f, app);
+  smbRoutes(f, app);
   webdav(f, app);
   await registerWeb(f, config.webDir, VERSION);
   await f.ready();

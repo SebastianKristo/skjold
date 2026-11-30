@@ -21,6 +21,7 @@ import { Storage } from './Storage';
 import { Details } from './Details';
 import { DiskView } from './Disk';
 import { kanÅpnes, kontorUrl, SLAG, useKontor } from '../kontor';
+import { SmbImportDialog, SmbJobbPanel, aktiv, useSmb, type SmbDeling, type SmbJobb } from './SmbImport';
 import { ColorDialog, HelpDialog, LabelsDialog, ProjectForm, ProjectPicker, SearchFilters } from './dialogs';
 
 type Dialog =
@@ -32,7 +33,8 @@ type Dialog =
   | { kind: 'prosjekt'; items: Entry[] }
   | { kind: 'nytt-prosjekt'; ids?: string[] }
   | { kind: 'hjelp' }
-  | { kind: 'filtre' };
+  | { kind: 'filtre' }
+  | { kind: 'smb'; deling?: SmbDeling; mappe: { id: string; name: string } | null };
 
 export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   const [godkjenn, oppdaterGodkjenn] = useGodkjenn();
@@ -47,6 +49,16 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   const [moving, setMoving] = useState<{ items: Entry[]; copy: boolean } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [uploads, setUploads] = useState<UploadJob[]>([]);
+  const smb = useSmb();
+  const [smbJobb, setSmbJobb] = useState<SmbJobb | null>(null);
+  // En import som allerede går (f.eks. etter at siden ble lastet på nytt), vises med en gang.
+  useEffect(() => {
+    if (!smb?.tillatt) return;
+    void api.get<{ jobber: SmbJobb[] }>('/api/smb/jobber').then((r) => {
+      const a = r.jobber.find(aktiv);
+      if (a) setSmbJobb(a);
+    }).catch(() => undefined);
+  }, [smb?.tillatt]);
   const [sideOpen, setSideOpen] = useState(false);
   const [details, setDetails] = useState(() => {
     try {
@@ -326,6 +338,12 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   };
 
   const currentTarget = route.view === 'mappe' && (route.id === 'root' || (folder && folder.role !== 'viewer')) ? route.id : 'root';
+  /** Mappa brukeren står i (forslag til mål for importen). */
+  const importerSmb = (deling?: SmbDeling, mål?: string) => {
+    const id = mål ?? currentTarget;
+    const mappe = id === 'root' ? { id: 'root', name: 'Min Drive' } : folder && folder.id === id ? { id, name: folder.name } : null;
+    setDialog({ kind: 'smb', deling, mappe });
+  };
   const newMenu = (target: string | null): Menu => {
     const t = target ?? currentTarget;
     // Snarveien legges i mappa du står i. Fra Hjem og andre sider: i «Skjold Skriv»/«Skjold Notat».
@@ -346,6 +364,7 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
       })),
       ...(kontor.ny.length ? ['skille' as const] : []),
       { label: 'Nytt prosjekt', icon: 'project', onClick: () => setDialog({ kind: 'nytt-prosjekt' }) },
+      { label: 'Importer fra nettverksdeling (SMB)', icon: 'nettverk', hidden: !smb?.tilgjengelig || !smb.tillatt, onClick: () => importerSmb(undefined, t) },
       ...(skriv || notat ? ['skille' as const] : []),
       { label: 'Skriv-dokument', icon: 'text', hidden: !skriv, onClick: () => setDialog({ kind: 'nytt-dokument', app: 'skriv', url: skriv!.url!, target: mappe }) },
       { label: 'Notat-side', icon: 'edit', hidden: !notat, onClick: () => setDialog({ kind: 'nytt-dokument', app: 'notat', url: notat!.url!, target: mappe }) },
@@ -366,7 +385,7 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
       }
       return v;
     }),
-    focus, setFocus, godkjenn, oppdaterGodkjenn,
+    focus, setFocus, godkjenn, oppdaterGodkjenn, importerSmb: (d) => importerSmb(d),
   };
 
   return (
@@ -392,6 +411,8 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
         <input ref={fileInput} type="file" multiple hidden onChange={onPick} />
         <input ref={dirInput} type="file" hidden onChange={onPick} {...{ webkitdirectory: '' }} />
 
+        {smbJobb && <SmbJobbPanel jobb={smbJobb} onClose={() => setSmbJobb(null)} onFerdig={refresh} />}
+        {dialog?.kind === 'smb' && <SmbImportDialog deling={dialog.deling} mappe={dialog.mappe} onClose={() => setDialog(null)} onStartet={setSmbJobb} />}
         {uploads.length > 0 && <UploadPanel jobs={uploads} onClose={() => setUploads([])} />}
         {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
         {preview && <Preview entry={preview.e} list={preview.list} onClose={() => { setPreview(null); refresh(); }} onShare={(e) => { setPreview(null); setSharing(e); }} />}

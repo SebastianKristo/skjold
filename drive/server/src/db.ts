@@ -249,6 +249,26 @@ const MIGRATIONS: string[] = [
      created_at INTEGER NOT NULL
    );
    CREATE INDEX password_resets_user ON password_resets (user_id);`,
+  // Import fra nettverksdeling (SMB): lagrede delinger. Passordet er kryptert (AES-256-GCM, se smb/krypt.ts) og
+  // sendes aldri tilbake til nettleseren. utvalg: JSON-liste med stier i delingen. mal_id: mappa i Drive.
+  `CREATE TABLE smb_delinger (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     navn TEXT NOT NULL,
+     adresse TEXT NOT NULL,
+     brukernavn TEXT NOT NULL DEFAULT '',
+     domene TEXT NOT NULL DEFAULT '',
+     passord TEXT,
+     mal_id TEXT,
+     utvalg TEXT NOT NULL DEFAULT '["/"]',
+     erstatt INTEGER NOT NULL DEFAULT 0,
+     sist_importert INTEGER,
+     sist_status TEXT,
+     sist_melding TEXT,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE INDEX smb_delinger_user ON smb_delinger (user_id);`,
 ];
 
 function migrate(db: Db) {

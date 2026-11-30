@@ -56,3 +56,8 @@ falsk Skjold Cloud). Bygg web: `cd drive/web && npm run build`.
 | `EKSTERNE_DISKER` | `true` | Eksterne disker med Skjold Drive Lager. `false` slår dem av |
 | `LAGER_POLL_MS` | `25000` | Hvor lenge Lager venter på oppgaver i én spørring (under 100 s for Cloudflare) |
 | `LAGER_BIT` | 16 MB | Største bit Drive leser fra Lager om gangen |
+| `SMB_IMPORT` | `alle` | Hvem kan importere fra nettverksdeling (SMB): `alle`, `admin` eller `av`. Administrasjon går foran |
+| `SMB_NOKKEL` | serverens hemmelighet | Egen nøkkel for passordene til lagrede delinger. Sett den hvis du vil at en kopi av `drive.db` alene ikke skal kunne gi passordene |
+| `SMB_MAKS_FILER`, `SMB_MAKS_GB` | `100000`, `1000` | Grenser per import |
+| `SMB_TIDSAVBRUDD` | `60` | Sekunder før et oppslag (eller en nedlasting som står stille) gir opp |
+| `SMBCLIENT` | `smbclient` | Programmet for SMB (pakken `samba-client` i bildet) |

@@ -1,4 +1,4 @@
-# Skjold Drive – arkitektur og API-kontrakt (v1, v1.1, v1.2, v1.3 og ekstern disk)
+# Skjold Drive – arkitektur og API-kontrakt (v1, v1.1, v1.2, v1.3, ekstern disk og SMB-import)
 
 Skjold Drive er filtjenesten i Skjold-familien, et selvhostet alternativ til Google Drive: mapper og filer, opplasting,
 forhåndsvisning, deling med lenke og med andre Skjold-brukere, versjoner, papirkurv, søk, nylige og stjernemerkede,
@@ -722,3 +722,85 @@ Backup (hytta) ──Tailscale/hjemmenett/Skjold-adressen──► Drive (hjemme
 - **Appen:** diskene øverst i Min Drive (med statusprikk), og hver disk som en rotmappe (`/disk?id=&name=&path=`).
   Forhåndsvisning via `/fil?id=disk:…`.
 
+## Import fra nettverksdeling (SMB)
+
+Brukeren henter mapper og filer fra en Windows-deling, Unraid, TrueNAS eller en annen NAS rett inn i sin Drive. Filene
+**kopieres** (de teller i kvoten), i motsetning til eksterne disker, der filene blir der de er.
+
+### Slik virker det
+
+- **SMB-klienten er `smbclient`** fra Samba (`samba-client` i Docker-bildet). Den kan SMB2 og SMB3, NTLMv2, signering og
+  kryptering, og krever ikke `mount` eller en privilegert container. De rene Node-pakkene for SMB er lite vedlikeholdt og
+  kan bare SMB 2.0.2. SMB1 er slått av (`client min protocol = SMB2_02`).
+- Programmet startes uten shell, med en fast argumentliste og et rent miljø. Passordet skrives til en midlertidig
+  authfil (`-A`, 0600, i en egen mappe med 0700) som slettes etterpå. Det står aldri på kommandolinjen og logges aldri.
+- **Adressen:** `//192.168.1.20/deling`, `\\nas\deling`, `smb://nas.eksempel.no/deling` eller
+  `smb://nas.eksempel.no:445/deling/undermappe`. Vert = vertsnavn eller IPv4. Andre protokoller (`http:`, `file:` …) og
+  brukernavn i adressen gir 400. Private adresser er lov; dette er et verktøy for hjemmet.
+- **Stier** fra nettleseren renses: `/` og `\` er skille, `..`, `C:`, jokertegn (`* ?`), `"` og kontrolltegn gir 400.
+  Navn fra delingen sjekkes på samme måte (og som alle andre filnavn i Drive); ugyldige hoppes over og står i feillista.
+  Filer operativsystemene lager selv (`Thumbs.db`, `desktop.ini`, `.DS_Store`, `._*`) tas ikke med.
+- **Importen** er en bakgrunnsjobb i serveren (i minnet; jobben er borte etter en omstart, filene som er kopiert blir
+  liggende). Først skannes utvalget (grensene sjekkes før noe kopieres), så kopieres én fil om gangen. Mappestrukturen
+  beholdes, og endringstiden (mtime, sekunder) settes fra delingen. Tomme mapper lages også.
+  - Finnes en fil med samme størrelse og endringstid (± 2 s) under samme navn eller som «navn (2)», «navn (3)» …,
+    hoppes den over. Ellers lagres den som «navn (2)», eller som en ny versjon av «navn» med `erstatt: true`.
+  - Én fil som feiler stopper ikke jobben. Feilene listes (høyst 200, resten telles i `feil_flere`). Fem
+    tilkoblingsfeil på rad stopper jobben («Mistet forbindelsen til delingen»).
+  - **Kvoten** til eieren av målmappa sjekkes før hver fil. Når den er nådd, stopper jobben med status `kvote` og en
+    melding om hvor mange filer som kom med.
+  - Én import om gangen per bruker (409), og høyst tre på serveren (429). Ferdige jobber vises i 24 timer.
+- **Tilgang:** bare innloggede brukere. Administrasjon bestemmer hvem: alle (standard), bare administratorer, eller
+  ingen (`GET/PUT /api/admin/smb {tilgang: 'alle'|'admin'|'av'|null}`; `null` = bruk `SMB_IMPORT`).
+- Miljø: `SMB_IMPORT`, `SMB_NOKKEL`, `SMB_MAKS_FILER` (100 000), `SMB_MAKS_GB` (1000), `SMB_TIDSAVBRUDD` (60 s),
+  `SMBCLIENT`. Se `drive/README.md`.
+
+### API
+
+Tilkoblingen sendes i body som `{adresse, brukernavn?, passord?, domene?}` (tomt brukernavn = gjest), eller som
+`{deling_id}` for en lagret deling. Feil fra delingen gir 502 `{error, kode}` med norsk melding (f.eks.
+«Feil brukernavn eller passord», `kode: "NT_STATUS_LOGON_FAILURE"`). 501 når `smbclient` mangler. 403 når brukeren ikke
+har lov.
+
+- `GET /api/smb` → `{tilgjengelig, tillatt, tilgang, grenser: {maks_filer, maks_byte}}`. Klientene viser
+  «Importer fra nettverksdeling» bare når `tilgjengelig && tillatt`.
+- `POST /api/smb/test {…tilkobling}` → `{ok: true, adresse, deling, antall}` (antall elementer øverst).
+- `POST /api/smb/bla {…tilkobling, sti?}` → `{adresse, deling, sti, oppføringer: [{navn, sti, type: 'file'|'folder', size, mtime}], avkortet}`.
+  Mapper først, naturlig sortering, høyst 5000. `sti` er relativ til mappa i adressen.
+- `POST /api/smb/import {…tilkobling, utvalg?: string[], mal_id?, mappe_navn?, erstatt?, lagre?: {navn?}}` → 202
+  `{jobb: Jobb, deling: Deling|null}`.
+  - `utvalg`: stier i delingen (filer og mapper). Utelatt eller `[]` = alt (`["/"]`).
+  - `mal_id`: en mappe jeg eier eller kan redigere (`root` = Min Drive). Uten den: en mappe i Min Drive med navnet
+    `mappe_navn` eller delingens navn (finnes den, brukes den).
+  - `lagre`: lagre delingen (med utvalget, målmappa og `erstatt`) for senere import.
+- `GET /api/smb/jobber` → `{jobber: Jobb[]}` (mine, nyeste først). `GET /api/smb/jobber/:id` → `Jobb`.
+- `DELETE /api/smb/jobber/:id` → `Jobb`: avbryter en jobb som går (status blir `avbrutt`), eller glemmer en ferdig.
+- `Jobb = {id, status: 'skanner'|'kopierer'|'ferdig'|'avbrutt'|'feilet'|'kvote', adresse, deling_id, mål: {id, path},
+  filer_totalt, filer_ferdig, filer_hoppet, filer_feilet, byte_totalt, byte_ferdig, gjeldende, feil: [{sti, melding}],
+  feil_flere, melding, startet, ferdig_at}`. Andre brukeres jobber gir 404.
+
+Lagrede delinger (bare mine; andre får 404)
+- `Deling = {id, navn, adresse, brukernavn, domene, har_passord, mål: {id, path}|null, utvalg, erstatt, sist_importert,
+  sist_status, sist_melding, created_at, updated_at}`. **Passordet sendes aldri tilbake.**
+- `GET /api/smb/delinger` → `{delinger}`. `POST /api/smb/delinger {navn?, adresse, brukernavn?, passord?, domene?, mal_id?,
+  utvalg?, erstatt?}` → `Deling` (høyst 50). `PATCH /api/smb/delinger/:id` med de samme feltene: `passord` utelatt =
+  behold, `''`/`null` = fjern. `DELETE /api/smb/delinger/:id` (filene som er importert blir liggende).
+- `POST /api/smb/delinger/:id/import {utvalg?, erstatt?}` → 202 `{jobb, deling}`: samme utvalg og mål som sist, så bare nye
+  og endrede filer hentes. Er målmappa borte, lages en ny, og delingen peker dit.
+- Passordet lagres kryptert (AES-256-GCM, `v1.<iv>.<tag>.<data>`) med en nøkkel laget av `SMB_NOKKEL`, ellers av
+  serverens hemmelighet i `drive.db`. Med `SMB_NOKKEL` gir ikke en kopi av databasen alene passordene. Endres nøkkelen,
+  gir import 409 («skriv passordet inn på nytt»).
+
+Datamodell (migrering 6): `smb_delinger (id, user_id, navn, adresse, brukernavn, domene, passord (kryptert), mal_id,
+utvalg (JSON), erstatt, sist_importert, sist_status, sist_melding, created_at, updated_at)`.
+
+### Klientene
+
+- **Web:** «Importer fra nettverksdeling (SMB)» i «Ny»-menyen, og kortet **Nettverksdelinger (SMB)** i Innstillinger
+  (lagrede delinger med «Importer» og «Glem»). Dialogen har tre steg: *Koble til* (adresse, brukernavn, passord,
+  valgfritt domene, «Test tilkobling», lagrede delinger med «Importer på nytt»), *Velg* (bla i mappene, avkrysning for
+  mapper og filer, størrelse og dato; ingenting valgt = hele delingen) og *Mål* (ny mappe med delingens navn eller
+  mappa du står i, «Erstatt endrede filer», «Lagre delingen»). Fremdriften vises nederst til høyre (filer, byte,
+  nåværende fil, Avbryt, feillista og «Åpne mappa»), også etter at siden er lastet på nytt. Administrasjon har
+  **Import fra nettverksdeling (SMB)** med hvem som får bruke den.
+- **Appen:** ikke ennå.

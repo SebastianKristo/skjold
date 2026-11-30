@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildApp, type App } from '../src/app.js';
 import type { CloudOptions } from '../src/cloud.js';
+import type { SmbKlient } from '../src/smb/klient.js';
 import { loadConfig } from '../src/config.js';
 
 export interface TestApp {
@@ -17,7 +18,7 @@ export interface TestApp {
 }
 
 /** En server med egne, tomme mapper for data og filer. Samme `dir` igjen gir «samme server etter omstart». */
-export async function makeApp(opts: { env?: Record<string, string>; dir?: string; cloud?: CloudOptions; keep?: boolean } = {}): Promise<TestApp> {
+export async function makeApp(opts: { env?: Record<string, string>; dir?: string; cloud?: CloudOptions; keep?: boolean; smbKlient?: SmbKlient } = {}): Promise<TestApp> {
   const dir = opts.dir ?? mkdtempSync(join(tmpdir(), 'skjold-drive-'));
   const config = loadConfig({
     DATA_DIR: join(dir, 'data'),
@@ -30,7 +31,7 @@ export async function makeApp(opts: { env?: Record<string, string>; dir?: string
     CHUNK_SIZE: '4096',
     ...opts.env,
   });
-  const app = await buildApp({ config, cloud: opts.cloud ?? { schedule: () => () => undefined, spawn: () => ({ on: () => undefined, kill: () => undefined }) } });
+  const app = await buildApp({ config, smbKlient: opts.smbKlient, cloud: opts.cloud ?? { schedule: () => () => undefined, spawn: () => ({ on: () => undefined, kill: () => undefined }) } });
   await app.cloudReady;
   const t: TestApp = {
     app,

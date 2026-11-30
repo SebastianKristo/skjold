@@ -2,6 +2,7 @@ import { createContext } from 'preact';
 import { useContext, useMemo, useState } from 'preact/hooks';
 import type { AppTile, Entry, Label, Me, Project } from './api';
 import type { GodkjennData } from './views/Godkjenn';
+import type { SmbDeling } from './views/SmbImport';
 import type { MenuItem } from './components/ui';
 
 export type Menu = (MenuItem | 'skille')[];
@@ -39,6 +40,8 @@ export interface DriveCtx {
   /** «Godkjenn innlogging»: det som venter hos Skjold Cloud (null før første svar). */
   godkjenn: GodkjennData | null;
   oppdaterGodkjenn: () => void;
+  /** «Importer fra nettverksdeling (SMB)». Med en lagret deling åpnes den. */
+  importerSmb: (deling?: SmbDeling) => void;
 }
 
 export const Ctx = createContext<DriveCtx>(null as unknown as DriveCtx);
