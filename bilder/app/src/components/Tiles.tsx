@@ -3,6 +3,7 @@ import { count } from '../format';
 import { colors } from '../theme';
 import type { Person } from '../types';
 import { LinearGradientFallback } from './Gradient';
+import { SkjoldMark } from './Brand';
 import { Icon } from './Icon';
 import { FaceAvatar } from './SkjoldRing';
 import { AssetImage } from './Thumb';
@@ -13,11 +14,17 @@ export function PersonCircle({ person, size = 76, onPress, selected }: { person:
   return (
     <Pressable onPress={onPress} style={(st) => [{ width: size + 8, alignItems: 'center', gap: 6 }, st.pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={person.name || 'Person uten navn'}>
       <View style={{ width: size, height: size }}>
-        <FaceAvatar personId={person.id} size={size} />
+        <FaceAvatar personId={person.id} size={size} skjoldCover={person.useAvatar} />
+        {/* Koblet til en Skjold-konto: et lite Skjold-merke nederst til venstre. */}
+        {person.skjold ? (
+          <View style={[s.skjoldBadge, { height: Math.max(18, Math.round(size / 4.6)), paddingHorizontal: Math.max(4, Math.round(size / 18)) }]} accessibilityLabel={person.isMe ? 'Deg' : 'Koblet til Skjold-bruker'}>
+            <SkjoldMark size={Math.max(8, Math.round(size / 10))} />
+          </View>
+        ) : null}
         {selected ? <View style={[StyleSheet.absoluteFill, s.faceSel, { borderRadius: size / 2 }]} pointerEvents="none" /> : null}
         {selected ? <View style={s.selBadge}><Icon name="check" size={14} color={colors.bgDeep} strokeWidth={2.6} /></View> : null}
       </View>
-      <T size={12.5} weight="medium" numberOfLines={1} color={person.name ? colors.text : colors.dim} style={{ textAlign: 'center' }}>{person.name || 'Gi navn'}</T>
+      <T size={12.5} weight="medium" numberOfLines={1} color={person.name ? colors.text : colors.dim} style={{ textAlign: 'center' }}>{person.isMe ? `${person.name || 'Deg'} (deg)` : person.name || 'Gi navn'}</T>
       <T size={10.5} mono color={colors.faint} style={{ marginTop: -4 }}>{count(person.count)}</T>
     </Pressable>
   );
@@ -41,6 +48,7 @@ export function CoverTile({ cover, title, subtitle, onPress, width, height, icon
 
 const s = StyleSheet.create({
   faceSel: { backgroundColor: 'rgba(224,112,90,0.28)' },
+  skjoldBadge: { position: 'absolute', left: 2, bottom: 2, borderRadius: 999, backgroundColor: colors.bgDeep, borderWidth: 1.5, borderColor: colors.card3, alignItems: 'center', justifyContent: 'center' },
   selBadge: { position: 'absolute', right: 4, bottom: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   tile: { borderRadius: 14, overflow: 'hidden', backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.line },
   noCover: { flex: 1, alignItems: 'center', justifyContent: 'center' },

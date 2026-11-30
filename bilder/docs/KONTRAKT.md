@@ -80,6 +80,7 @@ Personer og ansikter
 - `GET /api/people` (med antall og omslag), `GET /api/people/:id`, `PATCH /api/people/:id {name, birth_date, is_hidden}`,
   `POST /api/people/:id/merge {ids}`, `GET /api/people/:id/assets`, `GET /api/people/:id/thumb`
 - `PATCH /api/faces/:id {person_id}` (flytt et ansikt)
+- Skjold-kontoer (migrering 7): en person kan kobles til en Skjold-konto, se «Personer og Skjold-kontoer» under.
 
 Ting, steder og søk
 - `GET /api/explore` → `{people:[…], places:[{city, count, cover}], things:[{label, count, cover}], tags:[…]}`
@@ -202,6 +203,24 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
 - `assets.viewed_at` og `assets.edited_at` (migrering 3).
 - `GET /api/people?with_hidden=true`; hver person har `face_count`, `asset_count`, `cover_face_id`, `cover_asset_id`.
   `PATCH /api/faces/:id {person_id}` godtar også `null` (fjern) og `"new"` (ny person, med `name`).
+- **Personer og Skjold-kontoer** (migrering 7). En person kan kobles til en Skjold-konto: et medlem av serveren i Skjold
+  Cloud (`sub`) eller en bruker her. Kontoen hører til høyst én person per bibliotek (unik per eier). Bare eieren av
+  biblioteket kobler, og e-posten vises bare for eieren.
+  - `GET /api/people/:id/kandidater?q=` → `{cloud, cloud_error, candidates: [{sub, user_id, name, email, picture,
+    has_user, source 'cloud'|'server', is_me, person: {id, name} | null}]}`. Medlemmene hentes fra
+    `/api/cloud/servers/<id>/members` når serveren er koblet; ellers bare brukerne her. Deg først.
+  - `PUT /api/people/:id/skjold {sub | user_id, share_photos?, use_avatar?}` → personen. Kobler (409 hvis kontoen er
+    koblet til en annen person), gir personen kontoens navn hvis den ikke har et, og endrer valgene. Bytter personen
+    konto, slås delingen av. `DELETE /api/people/:id/skjold` fjerner koblingen og delingen.
+  - Personen har `skjold_linked`, `skjold_sub`, `skjold_name`, `skjold_email`, `skjold_picture`, `linked_user_id`,
+    `is_me` (kontoen er eieren selv: «Deg», først i lista), `share_photos` og `use_avatar` (thumb sender da 302 til
+    Skjold-profilbildet).
+  - «Del bildene av <navn> med <navn>» (`share_photos`, av som standard): et automatisk album (`albums.person_id`)
+    «Bilder av <navn>» delt med den koblede brukeren som `viewer`. Det har alltid personens bilder (ikke papirkurv eller
+    arkiv): det synkes når ansikter flyttes, personer slås sammen eller får nytt navn, og når albumlista eller albumet
+    hentes. Mottakeren ser det som «Bilder av deg» (`person_share: true`). Bilder og medlemmer kan ikke endres for hånd
+    (400). Sletter eieren albumet, slås delingen av. Krever at kontoen har en bruker her, og ikke er eieren selv.
+  - Søk: `GET /api/people?q=` og `GET /api/search?q=` finner personen på navnet og på Skjold-navnet og -e-posten.
 - Deling: `POST /api/shared-links {album_id | asset_ids, description, password?, expires_at?, allow_download}` → med `url`
   og `has_password`. `GET /api/shared/:key` (passord som `?password=` eller header `x-share-password`) → `{key,
   description, allow_download, expires_at, owner_name, album, access, assets}`, eller 401 `{password_required: true}`.
