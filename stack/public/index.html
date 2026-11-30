@@ -11,6 +11,11 @@
 <link rel="preload" href="/vendor/react-dom.production.min.js" as="script">
 <script src="./shim.js"></script>
 <script src="./support.js"></script>
+<!-- Appvelgeren («Skjold-tjenestene»): <skjold-appvelger> i toppfeltet lager rutenettknappen (skjold-appvelger.js, GET /api/apps). -->
+<style>skjold-appvelger{display:contents}.sav-knapp.stack-appvelger{width:28px;height:24px;border:1px solid var(--line2);border-radius:3px;color:var(--text2);background:none}.sav-knapp.stack-appvelger svg{width:16px;height:16px}</style>
+<script type="module">import{lagAppvelgerKnapp}from'./skjold-appvelger.js';
+// Toppfeltet tegnes av rammeverket og kan tømme elementet; knappen settes da inn igjen.
+customElements.define('skjold-appvelger',class extends HTMLElement{connectedCallback(){this.k=this.k||lagAppvelgerKnapp({klasse:'stack-appvelger',tema:'mork'});const inn=()=>{if(this.isConnected&&!this.contains(this.k))this.append(this.k)};inn();setTimeout(inn,0);this.o=this.o||new MutationObserver(inn);this.o.observe(this,{childList:true})}disconnectedCallback(){this.k&&this.k.lukk();this.o&&this.o.disconnect()}})</script>
 </head>
 <body>
 <x-dc>
@@ -47,6 +52,7 @@
       </div>
     </sc-if>
   </div>
+  <skjold-appvelger></skjold-appvelger>
   <div style="position:relative">
     <button onClick="{{toggleMenu}}" title="Meny" style="background:{{menuBg}};border:1px solid var(--line2);color:var(--text2);border-radius:3px;width:28px;height:24px;cursor:pointer;font-size:13px;padding:0;line-height:1">☰</button>
     <sc-if value="{{menuOpen}}" hint-placeholder-val="{{false}}">

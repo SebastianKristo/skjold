@@ -302,6 +302,8 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
       log('Koblet fra Skjold Cloud.');
       return { ok: true, cloudError, status: status() };
     },
+    // Koblingen for appvelgeren (naboene på samme konto). Brukes bare på serveren; sendes aldri til nettleseren.
+    kobling() { return connected() ? { url: st.pairing.cloud_url || cloudUrl(), server_id: st.pairing.server_id, server_secret: st.pairing.server_secret } : null },
     stop() { stopRetry(); tunnel && tunnel.stop() }
   };
 }

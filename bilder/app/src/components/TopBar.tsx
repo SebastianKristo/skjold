@@ -4,7 +4,8 @@ import { router } from 'expo-router';
 import { api } from '../api';
 import { useQuery } from '../hooks';
 import { openSearch } from '../search';
-import { colors } from '../theme';
+import { colors, fonts } from '../theme';
+import { AppvelgerKnapp, type AppvelgerSvar } from './Appvelger';
 import { Glass } from './Glass';
 import { Icon } from './Icon';
 import { MeAvatar } from './SkjoldRing';
@@ -13,6 +14,10 @@ import { T } from './ui';
 // Linja øverst på web og nettbrett: et bredt søkefelt som åpner søkepanelet, «Last opp», varsler og avataren.
 
 export const TOPBAR_H = 60;
+
+/** Appvelgeren («Skjold-tjenestene»): listen fra serveren (GET /api/apps). */
+export const hentApper = () => api.req<AppvelgerSvar>('/api/apps');
+export const SKRIFT = { regular: fonts.regular, medium: fonts.medium, semibold: fonts.semibold };
 
 export function TopBar() {
   const [bell, setBell] = useState(false);
@@ -34,6 +39,7 @@ export function TopBar() {
         <T size={13.5} weight="medium">{Platform.OS === 'web' ? 'Last opp' : 'Backup'}</T>
       </Pressable>
       <Notifications open={bell} setOpen={setBell} />
+      <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} />
       <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Innstillinger og konto" style={{ marginLeft: 4 }}>
         <MeAvatar size={38} background={colors.bgDeep} />
       </Pressable>

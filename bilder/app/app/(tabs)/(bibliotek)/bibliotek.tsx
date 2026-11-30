@@ -3,7 +3,9 @@ import { Image, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDime
 import { router } from 'expo-router';
 import { api } from '../../../src/api';
 import { useBackupStatus } from '../../../src/backup/engine';
+import { AppvelgerKnapp } from '../../../src/components/Appvelger';
 import { Icon, type IconName } from '../../../src/components/Icon';
+import { SKRIFT, hentApper } from '../../../src/components/TopBar';
 import { useBottomInset, useSidebarLayout } from '../../../src/components/layout';
 import { memoryTitle, useMemories } from '../../../src/components/Memories';
 import { MiniMap } from '../../../src/components/MiniMap';
@@ -53,7 +55,11 @@ export default function Library() {
       <Header
         title="Bibliotek"
         right={sidebar ? undefined : (
-          <Pressable onPress={go('/innstillinger')} accessibilityRole="button" accessibilityLabel="Konto og innstillinger"><MeAvatar size={38} /></Pressable>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {/* Telefon: appvelgeren («Skjold-tjenestene») ved siden av profilbildet. */}
+            <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} />
+            <Pressable onPress={go('/innstillinger')} accessibilityRole="button" accessibilityLabel="Konto og innstillinger"><MeAvatar size={38} /></Pressable>
+          </View>
         )}
       />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }}>

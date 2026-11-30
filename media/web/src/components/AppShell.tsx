@@ -21,6 +21,7 @@ import { PlayProvider } from './PlayContext';
 import { SelectionProvider } from './Selection';
 import { libraryHref, ShellDataProvider, useShellData } from './ShellData';
 import { UserAvatar } from './UserAvatar';
+import { Appvelger } from './Appvelger';
 import { useProfiles } from './ProfilePicker';
 import { freeFilmsVisible } from '../api/free';
 
@@ -204,6 +205,7 @@ function TopBar({
             </Link>
           )}
           <CastButton />
+          <Appvelger />
           <Menu
             label={`Konto: ${user?.displayName || user?.username || ''}`}
             heading={newCount > 0 ? `${user?.displayName || user?.username} · ${newCount} nye titler` : user?.displayName || user?.username}

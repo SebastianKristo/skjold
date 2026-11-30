@@ -8,6 +8,7 @@ import { Storage } from './storage.js';
 import { MlClient } from './ml.js';
 import { Geocoder } from './geocode.js';
 import { JobQueue } from './jobs.js';
+import { lagAppvelger } from './appvelger.js';
 import { Cloud, type CloudOptions } from './cloud.js';
 import { ImmichImporter } from './immich.js';
 import { hashPassword, userForToken } from './auth.js';
@@ -174,6 +175,13 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     requireUser(req);
     await cloud.lokale.last();
     return { server_id: await hentServerId(), version: VERSION, local_urls: cloud.localUrls(), public_url: cloud.publicUrl() ?? null };
+  });
+
+  // Appvelgeren («Skjold-tjenestene»): lenker rett til de andre tjenestene på kontoen. Se appvelger.ts.
+  const appvelger = lagAppvelger({ her: 'bilder', kobling: () => cloud.kobling(), fetch: (...a) => ctx.fetch(...a) });
+  f.get('/api/apps', async (req) => {
+    requireUser(req);
+    return appvelger.liste();
   });
 
   authRoutes(f, app);

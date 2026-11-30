@@ -63,7 +63,11 @@ export interface HomeData {
 }
 
 export interface AppTile {
-  id: string; name: string; description: string; color: string; url: string | null;
+  id: string; name: string; description: string; color: string;
+  /** Adressen til tjenesten (naboen i Skjold Cloud), «/» for Drive selv, eller null (nedtonet). */
+  url: string | null;
+  /** Tjenesten man står i (Drive). */
+  her?: boolean;
   /** Skriv og Notat: snarveiene i Drive, og om «Ny» virker (adressen er kjent). */
   snarvei?: { ext: string; mime: string; ny: boolean };
 }

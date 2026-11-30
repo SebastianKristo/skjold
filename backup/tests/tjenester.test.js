@@ -133,3 +133,33 @@ test('modul: ukjent maskin hoppes over, og en maskin lagt til for hånd eller re
   m = modul({ reserve: { hjemNode: 'hjem', tjenester: {} }, naboer: [nabo('skjold-bilder', { remote: 'https://bilder.eksempel.no' })] });
   await m.t.oppdater(); assert.strictEqual(m.t.forslag()[0].node, 'hjem');
 });
+
+test('appvelgeren: lenker rett til naboene, «her» er Backup, og uten Skjold Cloud er lenkene tomme', async () => {
+  const l = await ventPå(async () => { const r = (await s.api('/api/apps')).body; return r.cloud_url && r }, 20000, 'fikk ikke appvelgeren');
+  const a = id => l.apps.find(x => x.id === id);
+  assert.strictEqual(l.cloud_url, C.base);
+  assert.strictEqual(a('musikk').url, musikkBase);
+  assert.strictEqual(a('kontor').url, 'http://127.0.0.1:1/kontor/ny');
+  assert.strictEqual(a('notat').url, null); // bare Tailscale-adresse
+  assert.strictEqual(a('cloud').url, C.base + '/konto/?side=cloud');
+  assert.deepStrictEqual(l.apps.filter(x => x.her).map(x => x.id), ['backup']);
+  const u = (await uten.api('/api/apps')).body;
+  assert.strictEqual(u.cloud_url, null);
+  assert.strictEqual(u.apps.find(x => x.id === 'musikk').url, null);
+  assert.strictEqual(u.apps.find(x => x.id === 'backup').her, true);
+  // Krever innlogging
+  const { lagKlient } = require('./hjelp');
+  assert.strictEqual((await lagKlient(s.base).api('/api/apps')).status, 401);
+});
+
+test('appvelgeren: remote går foran lokal, og naboene huskes', async () => {
+  const { lagAppvelger } = require('../appvelger');
+  let kall = 0;
+  const v = lagAppvelger({ her: 'stack', cloudUrl: () => 'https://hjem.eksempel.no', naboer: async () => { kall++; return [
+    { kind: 'skjold-bilder', urls: { remote: '', local: ['http://192.168.1.20:2283'] } },
+    { kind: 'skjold-bilder', urls: { remote: 'https://bilder.eksempel.no', local: [] } }] } });
+  const l = await v.liste(); await v.liste();
+  assert.strictEqual(kall, 1);
+  assert.strictEqual(l.apps.find(x => x.id === 'bilder').url, 'https://bilder.eksempel.no');
+  assert.strictEqual(l.apps.find(x => x.id === 'konto').url, 'https://hjem.eksempel.no/konto/');
+});

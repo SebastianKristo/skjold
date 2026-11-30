@@ -8,6 +8,8 @@ import { NOT_LINKED_MESSAGE, skjoldIdEnabled, uniqueUsername } from '../password
 import { cancelPairing, cloudPaired, cloudStatus, heartbeat, pairingStatus, setRemote, startPairing, unpair } from '../cloud/pairing.js';
 import { userForClaims, verifyIdToken } from '../cloud/tokenExchange.js';
 import { membersView, syncMembers } from '../cloud/members.js';
+import { lagAppvelger } from '../cloud/appvelger.js';
+import { getSettings } from '../settings.js';
 import { setupRequired } from './auth.js';
 import { authResponse } from './passwordless.js';
 
@@ -16,7 +18,20 @@ export const CLOUD_PUBLIC = /^\/api\/(setup\/cloud\/(start|[A-Za-z0-9_-]{32,})|a
 
 const noStore = (reply: FastifyReply) => reply.header('Cache-Control', 'no-store');
 
+// Appvelgeren («Skjold-tjenestene»): lenker rett til de andre tjenestene på kontoen (naboene i Skjold Cloud).
+const appvelger = lagAppvelger({
+  her: 'media',
+  kobling: () => {
+    const s = getSettings();
+    if (!s.cloudServerId || !s.cloudServerSecret) return null;
+    return { url: s.cloudUrl?.trim() || 'https://hjem.skjold-lab.com', server_id: s.cloudServerId, server_secret: s.cloudServerSecret };
+  },
+});
+
 export default async function cloudRoutes(app: FastifyInstance) {
+  // Alle innloggede brukere (ruten er ikke offentlig).
+  app.get('/api/apps', async () => appvelger.liste());
+
   // ───────────── Admin: pair / status / sync / unpair / remote access
   app.post('/api/cloud/pair/start', async (req) => {
     requireAdmin(req);
