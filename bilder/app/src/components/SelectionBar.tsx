@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as A from '../actions';
 import { moveToFolderAction } from '../avlukket';
@@ -9,6 +9,7 @@ import type { Asset } from '../types';
 import type { IconName } from './Icon';
 import { useSidebarLayout } from './layout';
 import { IconButton, T } from './ui';
+import { ValgtArk } from './ValgtArk';
 
 export type SelAction = { icon: IconName; label: string; run: (ids: string[]) => Promise<unknown> | void; danger?: boolean; fill?: string };
 
@@ -20,6 +21,7 @@ export function defaultActions(lookup: (id: string) => Asset | undefined, opts: 
       run: (ids) => A.toggleFavorite(ids, ids.every((i) => lookup(i)?.isFavorite)),
     },
     { icon: 'share', label: 'Del', run: (ids) => A.shareAssets(ids) },
+    { icon: 'download', label: 'Last ned', run: (ids) => A.downloadMany(ids) },
     { icon: 'album', label: 'Legg i album', run: async (ids) => { if (await A.addToAlbum(ids)) select.clear(); } },
     // Avlukket mappe: bildene vises da bare inne i mappa (Bibliotek → Mapper).
     { icon: 'vault', label: 'Flytt til mappe', run: async (ids) => { if (await moveToFolderAction(ids)) select.clear(); } },
@@ -35,14 +37,19 @@ export function SelectionBar({ actions }: { actions: SelAction[] }) {
   const sidebar = useSidebarLayout();
   if (!sel.active) return null;
   const ids = [...sel.ids];
+  // Telefon: antall og ✕ øverst, handlingene i et ark nederst (ValgtArk). Nettbrett og web: alt i linjen øverst.
+  const ark = !sidebar && Platform.OS !== 'web';
   return (
-    <View style={[s.bar, { paddingTop: (sidebar ? 0 : insets.top) + 8 }]}>
-      <IconButton icon="close" label="Avbryt valg" onPress={() => select.clear()} />
-      <T weight="semibold" size={16} style={{ flex: 1 }}>{ids.length ? `${count(ids.length)} valgt` : 'Velg bilder'}</T>
-      {actions.map((a) => (
-        <IconButton key={a.label} icon={a.icon} label={a.label} disabled={!ids.length} color={a.danger ? colors.danger : colors.text} onPress={() => void a.run(ids)} />
-      ))}
-    </View>
+    <>
+      <View style={[s.bar, { paddingTop: (sidebar ? 0 : insets.top) + 8 }]}>
+        <IconButton icon="close" label="Avbryt valg" onPress={() => select.clear()} />
+        <T weight="semibold" size={16} style={{ flex: 1 }}>{ids.length ? `${count(ids.length)} valgt` : 'Velg bilder'}</T>
+        {ark ? null : actions.map((a) => (
+          <IconButton key={a.label} icon={a.icon} label={a.label} disabled={!ids.length} color={a.danger ? colors.danger : colors.text} onPress={() => void a.run(ids)} />
+        ))}
+      </View>
+      {ark ? <ValgtArk ids={ids} actions={actions} /> : null}
+    </>
   );
 }
 
