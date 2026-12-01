@@ -137,21 +137,71 @@ input:focus, select:focus, textarea:focus { border-color: var(--aksent); }
 .opplasting li.feil { color: var(--rod); }
 
 /* ---------- forhåndsvisning ---------- */
-.forhandsvisning { position: fixed; inset: 0; z-index: 45; background: rgba(8, 8, 9, 0.96); color: #f2f2ee; display: flex; flex-direction: column; }
-.forhandsvisning header { display: flex; align-items: center; gap: 12px; padding: 12px 18px; }
-.forhandsvisning header .ikonknapp { color: #f2f2ee; }
-.forhandsvisning .tittel { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.forhandsvisning .tittel strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.forhandsvisning .tittel small { color: #8b8b86; font-size: 11px; }
-.forhandsvisning .knapp { background: #1b1b1d; border-color: #2a2a2d; color: #f2f2ee; }
-.scene { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px 64px 32px; position: relative; }
-.scene img, .scene video { max-width: 100%; max-height: 100%; border-radius: 8px; object-fit: contain; }
-.scene iframe { width: min(1000px, 100%); height: 100%; border: 0; border-radius: 8px; background: #fff; }
-.scene .tekst { width: min(900px, 100%); max-height: 100%; overflow: auto; margin: 0; padding: 22px; background: #141415; border: 1px solid #242426; border-radius: 12px; font: 13px/1.6 'IBM Plex Mono', monospace; white-space: pre-wrap; word-break: break-word; }
-.scene .lyd { display: flex; flex-direction: column; align-items: center; gap: 24px; }
-.bla { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border-radius: 50%; border: 0; background: #1b1b1d; color: #f2f2ee; cursor: pointer; display: grid; place-items: center; }
-.bla.venstre { left: 12px; }
-.bla.hoyre { right: 12px; }
+/* ---------- visningen (som i Skjold Bilder) ---------- */
+.visning { position: fixed; inset: 0; z-index: 45; background: #000; color: #f2f2ee; display: flex; }
+.visning-scene { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; justify-content: center; padding: 76px 76px 28px; overflow: hidden; }
+.visning-bilde { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; cursor: zoom-in; transition: transform .22s cubic-bezier(.2, .8, .2, 1); touch-action: none; }
+.visning-bilde.zoomet { cursor: grab; transition: none; }
+.visning-bilde.zoomet:active { cursor: grabbing; }
+.visning-scene video { max-width: 100%; max-height: 100%; border-radius: 8px; }
+.visning-scene iframe { width: min(1000px, 100%); height: 100%; border: 0; border-radius: 10px; background: #fff; }
+.visning-scene .tekst { width: min(900px, 100%); max-height: 100%; overflow: auto; margin: 0; padding: 22px; background: #141415; border: 1px solid #242426; border-radius: 14px; font: 13px/1.6 'IBM Plex Mono', monospace; white-space: pre-wrap; word-break: break-word; color: #e6e6e1; }
+.visning-scene .lyd { display: flex; flex-direction: column; align-items: center; gap: 24px; }
+.glass { background: rgba(30, 30, 32, 0.58); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08); color: #fff; }
+.glass.rund { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; padding: 0; transition: transform .12s, background .12s; }
+.glass.rund:hover { background: rgba(48, 48, 52, 0.7); }
+.glass.rund:active { transform: scale(0.94); }
+.visning-topp { position: absolute; top: 16px; left: 16px; right: 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; pointer-events: none; z-index: 2; }
+.visning-topp > * { pointer-events: auto; }
+.visning-venstre { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.visning-tittel { display: flex; flex-direction: column; min-width: 0; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); }
+.visning-tittel strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
+.visning-tittel small { color: rgba(242, 242, 238, 0.7); font: 11.5px 'IBM Plex Mono', monospace; }
+.verktoyrad { position: relative; flex: none; }
+.verktoyrad .kapsel { display: flex; align-items: center; gap: 2px; height: 52px; padding: 0 5px; border-radius: 26px; }
+.vkn { width: 42px; height: 42px; border-radius: 50%; border: 0; background: transparent; color: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; transition: background .12s, transform .12s; }
+.vkn:hover { background: rgba(255, 255, 255, 0.12); }
+.vkn:active { transform: scale(0.92); }
+.vkn.aktiv { background: rgba(224, 112, 90, 0.18); color: #e0705a; }
+.vkn.dempet { color: rgba(242, 242, 238, 0.4); }
+.vkn-hjelp { position: absolute; top: 60px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 8px; background: rgba(20, 20, 21, 0.94); border: 1px solid rgba(255, 255, 255, 0.1); font-size: 12px; font-weight: 500; white-space: nowrap; pointer-events: none; }
+.vkn-hjelp kbd { font: 11px 'IBM Plex Mono', monospace; padding: 0 5px; min-width: 18px; height: 18px; line-height: 16px; text-align: center; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.22); color: rgba(242, 242, 238, 0.8); }
+.visning-pil { position: absolute; top: 50%; margin-top: -23px; z-index: 2; }
+.visning-pil.venstre { left: 16px; }
+.visning-pil.hoyre { right: 16px; }
+.filmstripe { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; justify-content: safe center; overflow-x: auto; padding: 14px 16px 16px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.6) 30%); z-index: 2; scrollbar-width: none; animation: stripe-inn .16s ease-out; }
+@keyframes stripe-inn { from { opacity: 0; transform: translateY(8px); } }
+.filmstripe button { flex: none; width: 58px; height: 58px; border-radius: 10px; border: 2px solid transparent; padding: 0; overflow: hidden; background: #1b1b1d; color: #8b8b86; display: grid; place-items: center; cursor: pointer; opacity: .7; transition: opacity .12s, transform .12s; }
+.filmstripe button:hover { opacity: 1; transform: translateY(-2px); }
+.filmstripe button.valgt { border-color: #f0c46a; opacity: 1; }
+.filmstripe img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.visning-info { width: 380px; flex: none; background: #121213; border-left: 1px solid #232325; overflow-y: auto; padding: 18px 22px 28px; display: flex; flex-direction: column; gap: 14px; }
+.visning-info > * { flex-shrink: 0; }
+.visning-info header { display: flex; align-items: center; justify-content: space-between; height: 46px; }
+.visning-info header strong { font-size: 18px; font-weight: 600; }
+.visning-info header .ikonknapp { color: #f2f2ee; }
+.visning-navn { display: flex; flex-direction: column; gap: 8px; }
+.visning-navn strong { font-size: 15px; word-break: break-word; }
+.visning-navn .pille { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(240, 196, 106, 0.12); color: #f0c46a; font-size: 12px; font-weight: 600; }
+.visning-info h4 { margin: 8px 0 0; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8b8b86; font-weight: 600; }
+.vis-detaljer { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
+.vis-detaljer li { display: flex; gap: 16px; align-items: flex-start; }
+.vis-detaljer li > .ikon { flex: none; color: #b5b5af; margin-top: 2px; }
+.vis-detaljer li div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.vis-detaljer span { font-size: 14px; }
+.vis-detaljer .bryt { word-break: break-word; }
+.vis-detaljer small { color: #8b8b86; font: 11.5px/1.5 'IBM Plex Mono', monospace; white-space: pre-wrap; }
+.vis-detaljer a { color: #f0c46a; }
+.visning-info .knapp { align-self: flex-start; background: #1b1b1d; border-color: #2a2a2d; color: #f2f2ee; margin-top: 6px; }
+@media (max-width: 900px) {
+  .visning { flex-direction: column; }
+  .visning-scene { padding: 72px 8px 16px; }
+  .visning .visning-pil { display: none; }
+  .visning-tittel { display: none; }
+  .visning-info { width: auto; flex: none; max-height: 48vh; border-left: 0; border-top: 1px solid #232325; border-radius: 18px 18px 0 0; }
+  .verktoyrad .kapsel { height: 48px; }
+  .vkn { width: 38px; height: 38px; }
+}
 
 /* ---------- del, versjoner, flytt ---------- */
 .del-seksjon { margin-bottom: 22px; }
@@ -227,7 +277,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--aksent); }
   .liste-rad { grid-template-columns: minmax(0, 1fr) 80px 36px; }
   .skjul-smal { display: none !important; }
   .offentlig .liste-rad { grid-template-columns: minmax(0, 1fr) 80px 36px; }
-  .scene { padding: 8px 8px 24px; }
   .toaster { left: 16px; right: 16px; bottom: 16px; }
 }
 
