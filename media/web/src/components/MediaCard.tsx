@@ -79,14 +79,17 @@ function caption(item: ItemSummary, variant: Variant, inSeason?: boolean): { tit
   return { title: item.title, lines: line ? [line] : [] };
 }
 
+const EMPTY_UD: UserData = { played: false, position: 0, progress: 0, lastPlayedAt: null, favorite: false, playCount: 0 };
+
 export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to, subtitle, note, showProgress = true, inSeason }: Props) {
   const { user } = useAuth();
   const notify = useToast();
   const navigate = useNavigate();
   const { play } = usePlay();
   const sel = useSelection();
-  const [ud, setUd] = useState<UserData>(item.userData);
-  useEffect(() => setUd(item.userData), [item.userData]);
+  // Reserve hvis serveren sender et element uten brukerdata, så kortet aldri krasjer siden.
+  const [ud, setUd] = useState<UserData>(item.userData ?? EMPTY_UD);
+  useEffect(() => setUd(item.userData ?? EMPTY_UD), [item.userData]);
 
   const text = caption(item, variant, inSeason);
   const lines = subtitle !== undefined ? ([subtitle].filter(Boolean) as string[]) : text.lines;

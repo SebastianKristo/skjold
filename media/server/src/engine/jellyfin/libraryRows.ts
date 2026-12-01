@@ -84,7 +84,7 @@ export async function jellyfinRows(userId: string, type: RecType, libraryId: str
 
   const themed = theme ? all.Items.filter((d) => matchesTheme(theme, { title: d.Name, overview: d.Overview, genres: d.Genres, tags: d.Tags })) : [];
   const contItems =
-    type === 'movie' ? cont.Items.map(summary) : uniqueBy([...cont.Items, ...nextUp.Items], (e) => e.SeriesId) // Resume/NextUp får parentId.map(summary);
+    type === 'movie' ? cont.Items.map(summary) : uniqueBy([...cont.Items, ...nextUp.Items], (e) => e.SeriesId).map(summary); // Resume/NextUp får parentId.
 
   const rows: (RecRow | null)[] = [
     { key: 'continue', title: 'Fortsett å se', items: contItems },
