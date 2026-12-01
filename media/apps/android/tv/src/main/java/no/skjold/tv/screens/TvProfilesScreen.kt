@@ -128,11 +128,11 @@ fun TvProfilesScreen(atStart: Boolean, navigator: TvNavigator) {
     ) {
         Text(
             stringResource(R.string.who_is_watching),
-            style = MaterialTheme.typography.displaySmall,
+            style = no.skjold.tv.ui.tvSora(33.sp),
             color = TvColors.label,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(24.dp))
         when {
             state.loading -> CenterText(stringResource(R.string.loading))
             state.error != null && state.profiles.isEmpty() -> {
@@ -144,7 +144,7 @@ fun TvProfilesScreen(atStart: Boolean, navigator: TvNavigator) {
                 val activeIndex = state.profiles.indexOfFirst { it.active }.coerceAtLeast(0)
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = TvGutter, vertical = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(40.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     items(state.profiles.size) { index ->
@@ -174,22 +174,22 @@ fun TvProfilesScreen(atStart: Boolean, navigator: TvNavigator) {
         // «Administrer»: edit profiles (admins), switch server, log out. Hidden behind one pill to keep the picker calm.
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!managing) {
-                TvChip(stringResource(R.string.manage), onClick = { managing = true }, icon = Icons.Rounded.Edit, containerColor = Color.White.copy(alpha = 0.14f))
+                no.skjold.tv.ui.TvGlassChip(stringResource(R.string.manage), onClick = { managing = true }, icon = Icons.Rounded.Edit)
             } else {
-                TvChip(stringResource(R.string.done), onClick = { managing = false }, icon = Icons.Rounded.Check, containerColor = Color.White.copy(alpha = 0.14f))
-                if (!atStart) TvChip(stringResource(R.string.back_label), onClick = { navigator.back() }, containerColor = Color.White.copy(alpha = 0.08f))
-                TvChip(stringResource(R.string.change_server), onClick = {
+                no.skjold.tv.ui.TvGlassChip(stringResource(R.string.done), onClick = { managing = false }, icon = Icons.Rounded.Check)
+                if (!atStart) no.skjold.tv.ui.TvGlassChip(stringResource(R.string.back_label), onClick = { navigator.back() }, subtle = true)
+                no.skjold.tv.ui.TvGlassChip(stringResource(R.string.change_server), onClick = {
                     scope.launch {
                         graph.session.forgetServer()
                         navigator.toConnect()
                     }
-                }, containerColor = Color.White.copy(alpha = 0.08f))
-                TvChip(stringResource(R.string.log_out), onClick = {
+                }, subtle = true)
+                no.skjold.tv.ui.TvGlassChip(stringResource(R.string.log_out), onClick = {
                     scope.launch {
                         graph.repo.logout()
                         navigator.toLogin()
                     }
-                }, containerColor = Color.White.copy(alpha = 0.08f))
+                }, subtle = true)
             }
         }
         if (managing && session.isAdmin) {
@@ -311,39 +311,39 @@ private fun TvKidBadge(modifier: Modifier = Modifier) {
 @Composable
 private fun TvProfileTile(profile: Profile, busy: Boolean, editing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(180.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(126.dp)) {
         Box(contentAlignment = Alignment.Center) {
             Surface(
                 onClick = onClick,
                 modifier = modifier
-                    .size(160.dp)
+                    .size(105.dp)
                     .onFocusChanged { focused = it.isFocused },
                 shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f),
                 border = ClickableSurfaceDefaults.border(
                     border = Border(BorderStroke(3.dp, if (profile.active) Color.White.copy(alpha = 0.55f) else Color.Transparent), shape = CircleShape),
-                    focusedBorder = Border(BorderStroke(4.dp, Color.White), inset = 4.dp, shape = CircleShape),
+                    focusedBorder = Border(BorderStroke(2.dp, Color.White), inset = 3.dp, shape = CircleShape),
                 ),
                 colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
             ) {
-                TvAvatar(profile.name, profile.avatarUrl, profile.avatar, 160.dp)
+                TvAvatar(profile.name, profile.avatarUrl, profile.avatar, 105.dp)
                 if (busy) {
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                         Text("…", color = Color.White, fontSize = 32.sp)
                     }
                 } else if (editing) {
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
-                        TvIcon(Icons.Rounded.Edit, Color.White, Modifier.size(44.dp))
+                        TvIcon(Icons.Rounded.Edit, Color.White, Modifier.size(28.dp))
                     }
                 }
             }
             if (profile.isKid) TvKidBadge(Modifier.align(Alignment.BottomCenter).offset(y = 8.dp))
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 profile.name,
-                style = MaterialTheme.typography.titleMedium,
+                style = no.skjold.tv.ui.tvSora(15.sp),
                 color = if (focused) TvColors.label else TvColors.label.copy(alpha = 0.7f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -359,10 +359,10 @@ private fun TvProfileTile(profile: Profile, busy: Boolean, editing: Boolean, onC
 @Composable
 private fun TvAddProfileTile(onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(180.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(126.dp)) {
         Surface(
             onClick = onClick,
-            modifier = Modifier.size(160.dp).onFocusChanged { focused = it.isFocused },
+            modifier = Modifier.size(105.dp).onFocusChanged { focused = it.isFocused },
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f),
             border = ClickableSurfaceDefaults.border(
@@ -376,7 +376,7 @@ private fun TvAddProfileTile(onClick: () -> Unit) {
                 focusedContentColor = Color.White,
             ),
         ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { TvIcon(Icons.Rounded.Add, Color.White, Modifier.size(56.dp)) }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { TvIcon(Icons.Rounded.Add, Color.White, Modifier.size(34.dp)) }
         }
         Spacer(Modifier.height(18.dp))
         Text(

@@ -495,7 +495,13 @@ fun BoxScope.TvMenuOverlay(
         modifier = Modifier.align(alignment).padding(padding),
     ) {
         val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        LaunchedEffect(Unit) {
+            // Lista må ha tegnet raden først.
+            repeat(5) {
+                kotlinx.coroutines.delay(40)
+                if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect
+            }
+        }
         val shape = RoundedCornerShape(19.dp)
         Column(
             Modifier

@@ -35,6 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -128,14 +131,33 @@ private val modeTitles = listOf("Anbefalt", "Bla gjennom", "Kategorier")
 @Composable
 fun TvBrowse(kind: TvLibraryKind?, navigator: TvNavigator) {
     var mode by rememberSaveable(kind) { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxSize().background(TvColors.background)) {
-        when (mode) {
-            0 -> TvRecommended(kind, mode, { mode = it }, navigator)
-            1 -> TvBrowseGrid(kind, mode, { mode = it }, navigator)
-            else -> TvCategories(kind, mode, { mode = it }, navigator)
+    // Valget i kapselen bygger siden på nytt; fokus blir stående på brikken som ble valgt.
+    var fromBar by remember { mutableStateOf(false) }
+    val barFocus = remember { FocusRequester() }
+    val onMode: (Int) -> Unit = {
+        fromBar = true
+        mode = it
+    }
+    LaunchedEffect(mode) {
+        if (!fromBar) return@LaunchedEffect
+        repeat(6) {
+            delay(50)
+            if (runCatching { barFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+        }
+    }
+    CompositionLocalProvider(LocalModeBarFocus provides barFocus) {
+        Box(Modifier.fillMaxSize().background(TvColors.background)) {
+            when (mode) {
+                0 -> TvRecommended(kind, mode, onMode, navigator, autoFocus = !fromBar)
+                1 -> TvBrowseGrid(kind, mode, onMode, navigator)
+                else -> TvCategories(kind, mode, onMode, navigator)
+            }
         }
     }
 }
+
+/** Brikken som er valgt i «Anbefalt / Bla gjennom / Kategorier» (fokus etter et bytte). */
+private val LocalModeBarFocus = staticCompositionLocalOf<FocusRequester?> { null }
 
 /** «Anbefalt / Bla gjennom / Kategorier» i en glasskapsel; bibliotekets navn foran den på Filmer / Serier. */
 @Composable
@@ -148,9 +170,15 @@ private fun TvModeBar(kind: TvLibraryKind?, mode: Int, onMode: (Int) -> Unit, mo
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (kind != null) Text(kind.title, style = tvSora(20.sp), color = Color.White)
+        val barFocus = LocalModeBarFocus.current
         TvPillGroup {
             modeTitles.forEachIndexed { i, title ->
-                TvPillButton(title, selected = i == mode, onClick = { onMode(i) })
+                TvPillButton(
+                    title,
+                    selected = i == mode,
+                    onClick = { onMode(i) },
+                    modifier = if (i == mode && barFocus != null) Modifier.focusRequester(barFocus) else Modifier,
+                )
             }
         }
     }
@@ -230,7 +258,7 @@ private fun detailKey(item: BaseItem): String =
     if (item.type == ItemType.EPISODE) item.showId ?: item.id else item.id
 
 @Composable
-private fun TvRecommended(kind: TvLibraryKind?, mode: Int, onMode: (Int) -> Unit, navigator: TvNavigator) {
+private fun TvRecommended(kind: TvLibraryKind?, mode: Int, onMode: (Int) -> Unit, navigator: TvNavigator, autoFocus: Boolean = true) {
     val vm: AsyncViewModel<TvRecommendedData> = viewModel(key = "tv-recommended-${kind?.name ?: "home"}") { AsyncViewModel { loadRecommended(kind) } }
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refreshIfOlderThan(5_000) }
@@ -276,6 +304,7 @@ private fun TvRecommended(kind: TvLibraryKind?, mode: Int, onMode: (Int) -> Unit
                         s.value.rows,
                         navigator,
                         Modifier.fillMaxWidth().weight(1f),
+                        autoFocus = autoFocus,
                         onFocusItem = { rowIndex, item ->
                             if (rowIndex != focusedRow) focusedRow = rowIndex
                             hero = item
@@ -298,6 +327,7 @@ fun TvShelfColumn(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(top = 7.dp, bottom = 45.dp),
     header: (@Composable () -> Unit)? = null,
+    autoFocus: Boolean = true,
     onFocusItem: (Int, BaseItem) -> Unit = { _, _ -> },
 ) {
     var savedRow by rememberSaveable { mutableStateOf<String?>(null) }
@@ -305,6 +335,7 @@ fun TvShelfColumn(
     val restoreFocus = remember { FocusRequester() }
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
+        if (!autoFocus) return@LaunchedEffect
         delay(80)
         val restored = savedRow != null && runCatching { restoreFocus.requestFocus() }.isSuccess
         if (!restored) runCatching { firstFocus.requestFocus() }

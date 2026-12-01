@@ -46,7 +46,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -560,7 +560,7 @@ private fun TvItemPage(d: ItemDetail, state: TvDetailViewModel.State, vm: TvDeta
                                 onFocus = { if (it) actionKey = "played" },
                             )
                             if (playable && (source?.audioTracks?.size ?: 0) > 1) {
-                                TvCircleButton(Icons.Rounded.VolumeUp, "Lyd", { menu = audioOptions() }, onFocus = { if (it) actionKey = "audio" })
+                                TvCircleButton(Icons.AutoMirrored.Rounded.VolumeUp, "Lyd", { menu = audioOptions() }, onFocus = { if (it) actionKey = "audio" })
                             }
                             if (playable && !source?.subtitleTracks.isNullOrEmpty()) {
                                 TvCircleButton(Icons.Rounded.ClosedCaption, "Undertekster", { menu = subtitleOptions() }, onFocus = { if (it) actionKey = "subtitles" })
@@ -628,9 +628,12 @@ private fun TvShowPage(d: ItemDetail, state: TvDetailViewModel.State, vm: TvDeta
     val isPlayed = current?.userData?.played ?: (episodes.isNotEmpty() && episodes.all { it.userData.played })
     val backdrop = selectedSeason?.backdropUrl?.let { Skjold.graph.urls.image(it, 1920) } ?: heroBackdrop(d)
 
-    // Fokus: neste episode når sesongen er påbegynt, ellers sesongkortet.
+    // Fokus: neste episode når sesongen er påbegynt, ellers sesongkortet (bare første gang; et sesongbytte lar fokus
+    // bli stående på sesongbrikken).
+    var autoFocused by remember(d.id) { mutableStateOf(false) }
     LaunchedEffect(state.episodesLoaded, state.seasonId) {
-        if (!state.episodesLoaded) return@LaunchedEffect
+        if (!state.episodesLoaded || autoFocused) return@LaunchedEffect
+        autoFocused = true
         val index = episodes.indexOfFirst { it.id == defaultEpisodeId }
         if (index >= 0) episodeRow.scrollToItem(index + 1)
         delay(80)
