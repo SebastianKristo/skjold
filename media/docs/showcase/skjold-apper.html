@@ -264,6 +264,17 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .lg .menu, .lg .sheet .panel, .lg .trackpanel, .lg .nextcard { background: linear-gradient(135deg, rgba(60,60,70,.55), rgba(30,30,36,.45)); }
 .lg .group { background: linear-gradient(135deg, rgba(255,255,255,.10), rgba(255,255,255,.04)); box-shadow: inset 0 1px .5px rgba(255,255,255,.3), inset 0 0 0 .5px rgba(255,255,255,.14); }
 .lg .played { color: var(--a-ok); }
+/* Android TV: samme glass som Apple TV, men uten uskarphet (TV-boksene tåler ikke RenderEffect overalt): litt tettere,
+   mørke flater med tynn lys kant og myk skygge (TvGlass.kt). */
+.lg.lg-flat .glass, .lg.lg-flat .btn, .lg.lg-flat .pill, .lg.lg-flat .seasons button, .lg.lg-flat .searchbox, .lg.lg-flat .dots, .lg.lg-flat .menu,
+.lg.lg-flat .trackpanel, .lg.lg-flat .nextcard, .lg.lg-flat .skip, .lg.lg-flat .group, .lg.lg-flat .pgroup, .lg.lg-flat .played, .lg.lg-flat .chip,
+.lg.lg-flat .tvnext, .lg.lg-flat .tvnextbtn, .lg.lg-flat .tvseg, .lg.lg-flat .tvpills, .lg.lg-flat .tvsfield {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.lg.lg-flat .glass, .lg.lg-flat .btn:not(.primary), .lg.lg-flat .skip, .lg.lg-flat .pgroup, .lg.lg-flat .chip:not(.on) {
+  background: linear-gradient(135deg, rgba(60,60,70,.62), rgba(30,30,36,.55)); }
+.lg.lg-flat .menu, .lg.lg-flat .trackpanel, .lg.lg-flat .nextcard, .lg.lg-flat .tvnext { background: linear-gradient(135deg, rgba(48,48,56,.88), rgba(24,24,28,.84)); }
+.app.android.tv-focus, .app.android.tv-focus .ob-title { font-family: var(--body); }
+.app.android.tv-focus .ob-title { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", var(--body); }
 /* iPhone: floating glass tab bar + separate search button; shrinks while scrolling */
 .lg .tabbar { left: 16px; right: 90px; bottom: 24px; height: 64px; border-radius: 32px; padding: 0 6px !important; border-top: 0;
   align-items: center; justify-content: space-between; transition: right .45s cubic-bezier(.2,.9,.25,1); overflow: hidden; }
@@ -981,7 +992,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .tvmenu { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); z-index: 30; width: 92px; padding: 14px; border-radius: 46px; display: grid; gap: 4px; transition: width .25s ease, border-radius .25s ease, background .25s;
   background: rgba(36,36,40,.5); -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6); box-shadow: inset 0 1px .5px rgba(255,255,255,.35), inset 0 0 0 .5px rgba(255,255,255,.14), 0 20px 50px rgba(0,0,0,.4); }
 .tvmenu.open { width: 440px; border-radius: 38px; background: rgba(36,36,40,.72); }
-.os-android .tvmenu { background: rgba(26,26,30,.92); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 20px 50px rgba(0,0,0,.5); }
+.os-android .tvmenu { background: linear-gradient(135deg, rgba(52,52,60,.86), rgba(24,24,28,.82)); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 1px .5px rgba(255,255,255,.3), inset 0 0 0 .5px rgba(255,255,255,.12), 0 20px 50px rgba(0,0,0,.5); }
 .tvmenu > button { display: flex; align-items: center; gap: 22px; height: 64px; padding: 0 14px; border-radius: 32px; color: rgba(255,255,255,.85); font-size: 29px; font-weight: 600; white-space: nowrap; overflow: hidden; position: relative; text-align: left; }
 .tvmenu > button svg.i { width: 36px; height: 36px; flex: none; }
 .tvmenu .l { opacity: 0; transition: opacity .2s; }
@@ -1297,10 +1308,10 @@ const DEVICES = {
     tech: ['Kotlin', 'Jetpack Compose', 'Media3 / ExoPlayer'], path: 'apps/android/app', title: 'Android mobil og nettbrett',
     status: 'Bygges i GitHub Actions. APK-en ligger på utgivelsen media-android-latest.',
     points: ['«Logg inn med passkey» i Custom Tabs med den universelle Skjold-passkeyen når serveren er koblet til Skjold Cloud, og Innstillinger viser den under Passkeys', 'Oppstartsanimasjon med Vifte-logoen', 'Innstillinger → Appikon: tre ikoner (activity-alias), startskjermen oppdateres etter noen sekunder', 'Bunnmeny på mobil, navigasjonsskinne på nettbrett', 'ExoPlayer spiller MKV direkte, færre transkodinger', 'Rask start og spoling: starter når ett sekund er lastet, spoler til nærmeste nøkkelbilde, og trickplay-miniatyren vises over tidslinjen mens du drar (spoler når du slipper)', 'Nedlasting med WorkManager og varsel', 'Søk etter undertekster på nett fra spilleren'] },
-  androidtv: { label: 'Android TV', icon: 'tv', frame: 'tv', w: 1920, h: 1080, nav: 'top', fs: 26, gut: 72, os: 'android', tv: true,
+  androidtv: { label: 'Android TV', icon: 'tv', frame: 'tv', w: 1920, h: 1080, nav: 'top', fs: 26, gut: 80, os: 'android', tv: true,
     tech: ['Compose for TV', 'tv-material', 'Media3', 'Sideloading (ADB)'], path: 'apps/android/tv', title: 'Android TV / Google TV',
-    status: 'Bygges i GitHub Actions (SkjoldMediaTV.apk på media-android-latest). Piltastene flytter fokus her.',
-    points: ['Samme TV-design som Apple TV: sammenleggbar sidemeny, bakgrunn som følger fokus, serieside med episoderad', 'Installeres uten Play-butikken og uten Google-konto: tools/tv.sh koble og installer (se docs/ANDROID-TV.md)', 'tools/tv.sh rydd slår av reklame, anbefalinger og sporing – alt kan angres', '«Hopp over intro» tar fokus automatisk', 'Avspilling med D-pad og medietaster: ◀ / ▶ flytter et mål på tidslinjen med trickplay-miniatyr (raskere når du holder inne) og spoler når du slipper', 'Dolby og DTS sendes rett ut over HDMI når TV-en eller forsterkeren tar det, så filen spilles direkte i stedet for å omkodes', 'Oppstartsanimasjon med Vifte-logoen'] },
+    status: 'Bygges i GitHub Actions (SkjoldMediaTV.apk på media-android-latest). Ser ut som Apple TV-appen; piltastene flytter fokus her.',
+    points: ['Lik Apple TV-appen på alle skjermer: samme sidemeny (profil, Søk, Hjem, Bibliotek, Mer, Innstillinger), samme rader, kort, detaljsider, søk, spiller og innstillinger, med målene fra tvOS (pt / 2 = dp)', 'Liquid Glass etterlignet: halvgjennomsiktige mørke flater med tynn lys kant og myk skygge (uten uskarphet, som TV-boksene ikke tåler)', 'Kortene som på Apple TV: tittel og linje under, grønn hake for sett, gull antall usette, gull fremdriftslinje, og løft, skygge og glans i fokus', 'Detaljside med sporlinje (VERSJON / LYD / UNDERTEKSTER), hvit «Spill av»-kapsel og runde glassknapper med navnet under; serieside med sesongpiller, sesongkort, episoderad og «Aktivitet fra deg»', 'Søk med talesøk: mikrofonen i tastaturet bruker Androids talegjenkjenning', 'Spiller som Apple TV: tittel nede til venstre, «Undertekster» og «Innstillinger» som runde glassknapper, tidslinje med trickplay og fargede soner, «Hopp over intro» som kontekstknapp, og «Neste episode»-kort øverst til høyre med nedtelling (stopper etter tre på rad)', 'Oppsett og innlogging i to kolonner som på Apple TV: QR-kort, tre steg, passord som egen skjerm, «Avanserte valg» med protokoll og port', 'Installeres uten Play-butikken og uten Google-konto: tools/tv.sh koble og installer (se docs/ANDROID-TV.md)', 'Dolby og DTS sendes rett ut over HDMI når TV-en eller forsterkeren tar det', 'Oppstartsanimasjon med Vifte-logoen'] },
 };
 const SCREENS = [['connect', 'Oppsett'], ['login', 'Logg inn'], ['home', 'Hjem'], ['detail', 'Serie'], ['identify', 'Fiks treff'], ['player', 'Spiller'], ['downloads', 'Nedlastinger'], ['search', 'Søk'], ['settings', 'Innstillinger']];
 
@@ -1722,8 +1733,8 @@ function player(d) {
   const skipBtn = inIntro && !st.panel ? `<button class="skip" data-f data-act="skipIntro" style="right:${pad}px;bottom:${pad + (d.tv ? 170 : 110)}px">${ic('skip')} Hopp over intro</button>` : '';
   const next = nextShown() ? nextCard(d, `right:${pad}px;bottom:${pad + (d.tv ? 170 : 110)}px`) : '';
   const subLang = st.sub === 'eng' ? 'eng' : 'nor';
-  // Apple TV: infokort + systemknapper. Android TV: kortet med knapper (TvNextCard), knappen får fokus.
-  const nextTv = d.tv && nextShown() ? (d.os === 'tvos' ? nextTvApple() : next) : '';
+  // TV (Apple TV og Android TV): infokort øverst til høyre + knappene nederst til høyre; den første får fokus.
+  const nextTv = d.tv && nextShown() ? nextTvApple() : '';
   const subs = showSub ? `<div class="subline" style="bottom:${pad + (d.tv ? 190 : 120)}px;font-size:${d.tv ? 40 : d.w < 500 ? 17 : 24}px">${SUBS[subLang][lineI]}</div>` : '';
   const qualities = ['Auto', 'Original (4K HDR)', '1080p (8 Mbps)', '720p (3 Mbps)', '480p (1 Mbps)', '360p (0,5 Mbps)'];
   const panel = st.panel ? `<div class="trackpanel" style="right:${pad}px;bottom:${pad + (d.tv ? 140 : 90)}px;width:${d.w < 500 ? d.w - pad * 2 : Math.min(760, d.w - pad * 2)}px;${d.w < 500 ? 'grid-template-columns:1fr 1fr' : ''}">
@@ -2178,7 +2189,7 @@ function tvMenu(d) {
     <button class="prof" data-f data-go="profiles"><span class="ring"><span>S</span></span><span class="l">Sebastian<small>Bytt profil</small></span></button>
     ${b('search', 'Søk', 'search')}${b('home', 'Hjem', 'home')}
     ${sec('BIBLIOTEK')}${b('movies', 'Filmer', 'film')}${b('shows', 'Serier', 'tv')}${b('favorites', 'Favoritter', 'heart', 'movies')}
-    ${sec('MER')}${b('foryou', 'For deg', 'sparkle', 'home')}${b('calendar', 'Kalender', 'cal', 'home')}
+    ${sec('MER')}${b('foryou', 'For deg', 'sparkle', 'home')}${b('calendar', 'Kalender', 'cal', 'home')}${b('party', 'Se sammen', 'users', 'home')}
     ${b('settings', 'Innstillinger', 'gear')}
   </nav>`;
 }
@@ -2332,7 +2343,7 @@ function frame(d) {
   const sb = d.frame.startsWith('phone') && st.screen !== 'player'
     ? `<div class="statusbar ${d.os === 'android' ? 'android' : ''}"><span>19:41</span><span class="icons"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="14" width="4" height="6" rx="1"/><rect x="8" y="10" width="4" height="10" rx="1"/><rect x="14" y="6" width="4" height="14" rx="1"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/></svg><svg viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="6" width="22" height="12" rx="3.5"/><rect x="3.5" y="8" width="16" height="8" rx="2" fill="currentColor" stroke="none"/><path d="M25.5 10v4"/></svg></span></div>` : '';
   const fade = d.frame.startsWith('phone') && !['player', 'connect', 'login'].includes(st.screen) ? '<div class="edgefade"></div>' : '';
-  const app = `<div class="app os-${d.os} ${isPh(d) ? 'iph' : ''} ${isPad(d) ? 'ipad' : ''} ${d.os === 'android' ? 'android' : ''} ${isLG(d) ? 'lg ' + d.os : ''} ${d.tv ? 'tv-focus' : ''}" style="font-size:${d.fs}px">${screenView(d)}${['player', 'connect', 'login', 'admin', 'cloud', 'profiles', 'launch'].includes(st.screen) ? '' : navFor(d)}${fade}${st.demo && isLG(d) && !['player', 'connect', 'login', 'launch'].includes(st.screen) ? '<span class="demo-pill" aria-label="Demomodus">DEMO</span>' : ''}${sb}${d.os === 'web' && st.mini && !['player', 'connect', 'login', 'launch'].includes(st.screen) ? miniBar() : ''}</div>`;
+  const app = `<div class="app os-${d.os} ${isPh(d) ? 'iph' : ''} ${isPad(d) ? 'ipad' : ''} ${d.os === 'android' ? 'android' : ''} ${isLG(d) ? 'lg ' + d.os : ''} ${d.tv && d.os === 'android' ? 'lg lg-flat' : ''} ${d.tv ? 'tv-focus' : ''}" style="font-size:${d.fs}px">${screenView(d)}${['player', 'connect', 'login', 'admin', 'cloud', 'profiles', 'launch'].includes(st.screen) ? '' : navFor(d)}${fade}${st.demo && isLG(d) && !['player', 'connect', 'login', 'launch'].includes(st.screen) ? '<span class="demo-pill" aria-label="Demomodus">DEMO</span>' : ''}${sb}${d.os === 'web' && st.mini && !['player', 'connect', 'login', 'launch'].includes(st.screen) ? miniBar() : ''}</div>`;
   if (d.frame.startsWith('window')) {
     const bar = d.frame.includes('web')
       ? `<div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="url">skjold.local:7979</span></div>`

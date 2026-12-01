@@ -109,8 +109,8 @@ fun TvImage(model: Any?, contentDescription: String?, modifier: Modifier = Modif
 
 @Composable
 fun TvProgress(progress: Float, modifier: Modifier = Modifier, height: Dp = 4.dp) {
-    Box(modifier.height(height).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
-        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(height).clip(CircleShape).background(TvColors.accent))
+    Box(modifier.height(height).clip(CircleShape).background(Color.White.copy(alpha = 0.3f))) {
+        Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).height(height).clip(CircleShape).background(TvColors.accentLight))
     }
 }
 
@@ -121,7 +121,7 @@ internal fun cardBorder() = ClickableSurfaceDefaults.border(
 )
 
 @Composable
-internal fun cardGlow() = ClickableSurfaceDefaults.glow(focusedGlow = Glow(elevationColor = Color.Black.copy(alpha = 0.7f), elevation = 18.dp))
+internal fun cardGlow() = ClickableSurfaceDefaults.glow(focusedGlow = Glow(elevationColor = Color.Black.copy(alpha = 0.6f), elevation = 16.dp))
 
 enum class TvCardStyle { Poster, Thumb }
 

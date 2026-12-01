@@ -1,6 +1,9 @@
 package no.skjold.tv.screens
 
+import android.content.Context
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,16 +12,26 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
@@ -29,6 +42,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,44 +55,51 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import no.skjold.core.Skjold
 import no.skjold.core.api.userMessage
-import no.skjold.core.model.ItemType
 import no.skjold.core.model.Qualities
+import no.skjold.core.model.Quality
+import no.skjold.core.util.formatBytes
 import no.skjold.core.util.languageName
-import no.skjold.tv.R
 import no.skjold.tv.TvNavigator
 import no.skjold.tv.screens.party.TvPartyStart
 import no.skjold.tv.ui.LocalTvFocusMemory
 import no.skjold.tv.ui.TvButton
-import no.skjold.tv.ui.TvClock
+import no.skjold.tv.ui.TvChrome
 import no.skjold.tv.ui.TvColors
 import no.skjold.tv.ui.TvFocusMemory
-import no.skjold.tv.ui.TvGutter
-import no.skjold.tv.ui.TvListRow
+import no.skjold.tv.ui.TvFocusSurface
 import no.skjold.tv.ui.TvMenuEntry
+import no.skjold.tv.ui.TvMenuOption
+import no.skjold.tv.ui.TvMenuOverlay
 import no.skjold.tv.ui.TvSideMenuScaffold
+import no.skjold.tv.ui.TvSora
 import no.skjold.tv.ui.entranceOnce
 import no.skjold.tv.ui.rememberedFocus
+import no.skjold.tv.ui.tvSora
 
 private enum class TvTab(val key: String) {
-    Search("search"), Home("home"), Movies("movies"), Shows("shows"), Favorites("favorites"), Party("party"), Calendar("calendar"), Settings("settings"),
+    Search("search"), Home("home"), Movies("movies"), Shows("shows"), Favorites("favorites"),
+    Discover("discover"), Calendar("calendar"), Party("party"), Settings("settings"),
 }
 
 /**
- * The signed-in shell: Skjold's side menu on the left (profile, Søk, Hjem, Bibliotek › Filmer / Serier, Favoritter,
- * Se sammen, Kalender, Innstillinger) over full-screen content. Back from the content opens the menu; Back in the menu goes to
- * Hjem, and from Hjem leaves the app.
+ * Den innloggede appen, som på Apple TV (TVNavigation.swift): sidemenyen til venstre (profil, Søk, Hjem, «BIBLIOTEK» ›
+ * Filmer / Serier / Favoritter, «MER» › For deg / Kalender / Se sammen, Innstillinger) over innhold i full skjerm.
+ * Tilbake fra innholdet åpner menyen; Tilbake i menyen går til Hjem, og fra Hjem ut av appen.
  */
 @Composable
 fun TvMainScreen(navigator: TvNavigator) {
@@ -106,20 +127,22 @@ fun TvMainScreen(navigator: TvNavigator) {
     val entries = listOf(
         TvMenuEntry(
             key = "profile",
-            label = user?.displayName ?: stringResource(R.string.settings_account),
+            label = user?.displayName ?: "Profil",
+            subtitle = "Bytt profil",
             leading = { _ ->
-                if (user != null) TvAvatar(user.displayName, user.avatarUrl, user.avatar, 44.dp)
+                if (user != null) TvAvatar(user.displayName, user.avatarUrl, user.avatar, 25.dp)
             },
             onClick = { if (profilesOn) navigator.switchProfile() else select(TvTab.Settings) },
         ),
-        TvMenuEntry(TvTab.Search.key, stringResource(R.string.tab_search), Icons.Rounded.Search, onClick = { select(TvTab.Search) }),
-        TvMenuEntry(TvTab.Home.key, stringResource(R.string.tab_home), Icons.Rounded.Home, onClick = { select(TvTab.Home) }),
-        TvMenuEntry(TvTab.Movies.key, stringResource(R.string.tab_movies), Icons.Rounded.Movie, section = stringResource(R.string.library), onClick = { select(TvTab.Movies) }),
-        TvMenuEntry(TvTab.Shows.key, stringResource(R.string.tab_shows), Icons.Rounded.Tv, onClick = { select(TvTab.Shows) }),
-        TvMenuEntry(TvTab.Favorites.key, stringResource(R.string.favorites), Icons.Rounded.FavoriteBorder, section = "", onClick = { select(TvTab.Favorites) }),
-        TvMenuEntry(TvTab.Party.key, stringResource(R.string.party_title), Icons.Rounded.Groups, onClick = { select(TvTab.Party) }),
-        TvMenuEntry(TvTab.Calendar.key, stringResource(R.string.calendar), Icons.Rounded.CalendarMonth, onClick = { select(TvTab.Calendar) }),
-        TvMenuEntry(TvTab.Settings.key, stringResource(R.string.settings), Icons.Rounded.Settings, onClick = { select(TvTab.Settings) }),
+        TvMenuEntry(TvTab.Search.key, "Søk", Icons.Rounded.Search, onClick = { select(TvTab.Search) }),
+        TvMenuEntry(TvTab.Home.key, "Hjem", Icons.Outlined.Home, selectedIcon = Icons.Rounded.Home, onClick = { select(TvTab.Home) }),
+        TvMenuEntry(TvTab.Movies.key, "Filmer", Icons.Outlined.Movie, section = "Bibliotek", selectedIcon = Icons.Rounded.Movie, onClick = { select(TvTab.Movies) }),
+        TvMenuEntry(TvTab.Shows.key, "Serier", Icons.Outlined.Tv, selectedIcon = Icons.Rounded.Tv, onClick = { select(TvTab.Shows) }),
+        TvMenuEntry(TvTab.Favorites.key, "Favoritter", Icons.Rounded.FavoriteBorder, selectedIcon = Icons.Rounded.Favorite, onClick = { select(TvTab.Favorites) }),
+        TvMenuEntry(TvTab.Discover.key, "For deg", Icons.Rounded.AutoAwesome, section = "Mer", onClick = { select(TvTab.Discover) }),
+        TvMenuEntry(TvTab.Calendar.key, "Kalender", Icons.Outlined.CalendarMonth, selectedIcon = Icons.Rounded.CalendarMonth, onClick = { select(TvTab.Calendar) }),
+        TvMenuEntry(TvTab.Party.key, "Se sammen", Icons.Outlined.Group, selectedIcon = Icons.Rounded.Group, onClick = { select(TvTab.Party) }),
+        TvMenuEntry(TvTab.Settings.key, "Innstillinger", Icons.Outlined.Settings, section = "", selectedIcon = Icons.Rounded.Settings, onClick = { select(TvTab.Settings) }),
     )
 
     CompositionLocalProvider(LocalTvFocusMemory provides memory) {
@@ -134,13 +157,14 @@ fun TvMainScreen(navigator: TvNavigator) {
             key(tab) {
                 Box(Modifier.fillMaxSize().entranceOnce()) {
                     when (tab) {
-                        TvTab.Home -> TvHome(navigator)
+                        TvTab.Home -> TvBrowse(null, navigator)
                         TvTab.Search -> TvSearch(navigator)
-                        TvTab.Movies -> TvLibraryPage(stringResource(R.string.tab_movies), listOf(ItemType.MOVIE), navigator)
-                        TvTab.Shows -> TvLibraryPage(stringResource(R.string.tab_shows), listOf(ItemType.SHOW), navigator)
-                        TvTab.Favorites -> TvLibraryPage(stringResource(R.string.favorites), listOf(ItemType.MOVIE, ItemType.SHOW), navigator, favorite = true)
+                        TvTab.Movies -> TvBrowse(TvLibraryKind.Movies, navigator)
+                        TvTab.Shows -> TvBrowse(TvLibraryKind.Shows, navigator)
+                        TvTab.Favorites -> TvFavorites(navigator)
+                        TvTab.Discover -> TvDiscover(navigator)
                         TvTab.Calendar -> Column(Modifier.fillMaxSize()) {
-                            TvPageHeader(stringResource(R.string.calendar))
+                            TvPageHeader("Kalender")
                             TvCalendar(navigator)
                         }
                         TvTab.Party -> TvPartyStart(navigator)
@@ -152,19 +176,42 @@ fun TvMainScreen(navigator: TvNavigator) {
     }
 }
 
-// ------------------------------------------------------------------ settings
+// ------------------------------------------------------------------ innstillinger
 
+private val languages = listOf(
+    "nor" to "Norsk", "eng" to "Engelsk", "swe" to "Svensk", "dan" to "Dansk", "fin" to "Finsk", "ice" to "Islandsk",
+    "ger" to "Tysk", "fre" to "Fransk", "spa" to "Spansk", "ita" to "Italiensk", "dut" to "Nederlandsk", "por" to "Portugisisk",
+    "pol" to "Polsk", "rus" to "Russisk", "jpn" to "Japansk", "kor" to "Koreansk", "chi" to "Kinesisk", "ara" to "Arabisk", "tur" to "Tyrkisk",
+)
+
+private val subtitleModes = listOf("off" to "Av", "auto" to "Automatisk", "always" to "Alltid", "forcedOnly" to "Kun tvungne")
+
+private fun appVersion(context: Context): String = runCatching {
+    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+    val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+    "${info.versionName} ($code)"
+}.getOrDefault("–")
+
+/**
+ * Innstillinger som på Apple TV (SettingsView i Form): Avspilling, Undertekster, Konto, Server og Appen. Valg åpner
+ * en liste (som tvOS sin Picker), av/på skifter med et trykk.
+ */
 @Composable
 private fun TvSettings(navigator: TvNavigator) {
     val graph = Skjold.graph
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val session by graph.session.state.collectAsStateWithLifecycle()
     val prefs = session.user?.preferences ?: no.skjold.core.model.UserPreferences()
     var error by remember { mutableStateOf<String?>(null) }
     var qualities by remember { mutableStateOf(Qualities.defaults) }
+    var menu by remember { mutableStateOf<Pair<String?, List<TvMenuOption>>?>(null) }
+    var cacheBytes by remember { mutableLongStateOf(0L) }
+    val loader = remember(context) { SingletonImageLoader.get(context) }
     LaunchedEffect(Unit) {
         qualities = graph.repo.qualities()
         graph.repo.refreshUser()
+        cacheBytes = loader.diskCache?.size ?: 0L
     }
 
     fun update(key: String, value: Any?) {
@@ -173,174 +220,247 @@ private fun TvSettings(navigator: TvNavigator) {
                 graph.repo.updatePreferences(mapOf(key to value))
                 error = null
             } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 error = e.userMessage()
             }
         }
     }
-    fun <T> next(list: List<T>, current: T): T = list[(list.indexOf(current) + 1).mod(list.size)]
-
-    val langs = listOf(null, "nor", "eng", "swe", "dan", "fin", "ger", "fre", "spa")
-    val modes = listOf("off", "auto", "always", "forcedOnly")
-    val modeLabels = mapOf(
-        "off" to stringResource(R.string.sub_mode_off), "auto" to stringResource(R.string.sub_mode_auto),
-        "always" to stringResource(R.string.sub_mode_always), "forcedOnly" to stringResource(R.string.sub_mode_forced),
-    )
-    val none = stringResource(R.string.none)
-    val on = stringResource(R.string.on)
-    val off = stringResource(R.string.off)
+    fun qualityLabel(id: String): String = qualities.firstOrNull { it.id == id }?.label ?: Qualities.label(id)
+    fun qualityMenu(key: String, current: String) {
+        menu = null to qualities.map { q: Quality -> TvMenuOption(q.label, { update(key, q.id) }, checked = q.id == current) }
+    }
+    fun languageMenu(key: String, current: String?, noneLabel: String) {
+        menu = null to (listOf(TvMenuOption(noneLabel, { update(key, null) }, checked = current == null)) +
+            languages.map { (code, name) -> TvMenuOption(name, { update(key, code) }, checked = code == current) })
+    }
+    val on = "På"
+    val off = "Av"
 
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = TvGutter, end = TvGutter, bottom = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        item { TvPageHeader(stringResource(R.string.settings), gutter = false) }
-        item { SettingsHeader(stringResource(R.string.settings_playback)) }
-        item {
-            TvListRow(stringResource(R.string.quality), Qualities.label(prefs.qualityWifi), modifier = Modifier.focusRequester(firstFocus), onClick = {
-                val ids = qualities.map { it.id }
-                update("qualityWifi", next(ids, prefs.qualityWifi))
-            })
-        }
-        item {
-            TvListRow(stringResource(R.string.quality_remote), Qualities.label(prefs.qualityCellular), onClick = {
-                val ids = qualities.map { it.id }
-                update("qualityCellular", next(ids, prefs.qualityCellular))
-            })
-        }
-        item {
-            TvListRow(stringResource(R.string.subtitle_language), prefs.subtitleLanguage?.let { languageName(it) } ?: none, onClick = {
-                update("subtitleLanguage", next(langs, prefs.subtitleLanguage))
-            })
-        }
-        item {
-            TvListRow(stringResource(R.string.subtitle_mode), modeLabels[prefs.subtitleMode] ?: prefs.subtitleMode, onClick = {
-                update("subtitleMode", next(modes, prefs.subtitleMode))
-            })
-        }
-        item {
-            TvListRow(stringResource(R.string.audio_language), prefs.audioLanguage?.let { languageName(it) } ?: stringResource(R.string.original_language), onClick = {
-                update("audioLanguage", next(langs, prefs.audioLanguage))
-            })
-        }
-        item { TvListRow(stringResource(R.string.auto_skip_intro), if (prefs.autoSkipIntro) on else off, onClick = { update("autoSkipIntro", !prefs.autoSkipIntro) }) }
-        item { TvListRow(stringResource(R.string.autoplay_next), if (prefs.autoPlayNext) on else off, onClick = { update("autoPlayNext", !prefs.autoPlayNext) }) }
-        error?.let { e -> item { Text(e, color = Color(0xFFFF6961), modifier = Modifier.padding(8.dp)) } }
+    Box(Modifier.fillMaxSize().background(TvColors.background)) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = TvChrome.rail, end = TvChrome.trailing, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            item { TvPageHeader("Innstillinger", gutter = false) }
 
-        item { SettingsHeader(stringResource(R.string.settings_account)) }
-        item { TvListRow(stringResource(R.string.username), session.user?.displayName ?: "–", onClick = {}) }
-        if (session.profilesEnabled && session.householdDevice != false) {
-            item { TvListRow(stringResource(R.string.switch_profile), onClick = { navigator.switchProfile() }) }
-        }
-        if (session.profilesEnabled && session.isAdmin) {
+            item { SettingsHeader("Avspilling") }
+            item { SettingsRow("Kvalitet hjemme", qualityLabel(prefs.qualityWifi), Modifier.focusRequester(firstFocus)) { qualityMenu("qualityWifi", prefs.qualityWifi) } }
+            item { SettingsRow("Kvalitet via internett", qualityLabel(prefs.qualityCellular)) { qualityMenu("qualityCellular", prefs.qualityCellular) } }
             item {
-                TvListRow(
-                    stringResource(R.string.household_device),
-                    if (session.householdDevice != false) on else off,
-                    onClick = {
+                SettingsRow("Lydspråk", prefs.audioLanguage?.let { languageName(it) } ?: "Standard for filen") {
+                    languageMenu("audioLanguage", prefs.audioLanguage, "Standard for filen")
+                }
+            }
+            item { SettingsRow("Hopp over intro automatisk", if (prefs.autoSkipIntro) on else off) { update("autoSkipIntro", !prefs.autoSkipIntro) } }
+            item { SettingsRow("Spill av neste episode automatisk", if (prefs.autoPlayNext) on else off) { update("autoPlayNext", !prefs.autoPlayNext) } }
+            item { SettingsFooter("Kvaliteten for mobildata brukes også når du er koblet til serveren via internett.") }
+            error?.let { e -> item { Text(e, style = TextStyle(fontFamily = TvSora, fontSize = 12.sp), color = TvColors.errorRed, modifier = Modifier.padding(8.dp)) } }
+
+            item { SettingsHeader("Undertekster") }
+            item {
+                SettingsRow("Vis undertekster", subtitleModes.firstOrNull { it.first == prefs.subtitleMode }?.second ?: prefs.subtitleMode) {
+                    menu = null to subtitleModes.map { (id, label) -> TvMenuOption(label, { update("subtitleMode", id) }, checked = id == prefs.subtitleMode) }
+                }
+            }
+            item {
+                SettingsRow("Foretrukket språk", prefs.subtitleLanguage?.let { languageName(it) } ?: "Ingen") {
+                    languageMenu("subtitleLanguage", prefs.subtitleLanguage, "Ingen")
+                }
+            }
+
+            item { SettingsHeader("Konto") }
+            item { SettingsRow("Bruker", session.user?.displayName ?: "–", enabled = false) {} }
+            if (session.isAdmin) {
+                item { SettingsRow("Rolle", "Administrator", enabled = false) {} }
+            } else if (session.user?.isKid == true) {
+                item { SettingsRow("Rolle", "Barneprofil", enabled = false) {} }
+            }
+            if (session.profilesEnabled && session.householdDevice != false) {
+                item { SettingsRow("Bytt profil …") { navigator.switchProfile() } }
+            }
+            if (session.profilesEnabled && session.isAdmin) {
+                item {
+                    SettingsRow("Del enheten med husstanden", if (session.householdDevice != false) on else off) {
                         scope.launch {
                             try {
                                 graph.repo.setHouseholdDevice(session.householdDevice == false)
                                 error = null
                             } catch (e: Throwable) {
+                                if (e is kotlinx.coroutines.CancellationException) throw e
                                 error = e.userMessage()
                             }
                         }
-                    },
+                    }
+                }
+            }
+            item {
+                SettingsRow("Logg ut", destructive = true) {
+                    menu = "Logge ut av ${session.serverName ?: "serveren"}?" to listOf(
+                        TvMenuOption("Logg ut", {
+                            scope.launch {
+                                graph.repo.logout()
+                                navigator.toLogin()
+                            }
+                        }),
+                        TvMenuOption("Avbryt", {}),
+                    )
+                }
+            }
+
+            item { SettingsHeader("Server") }
+            item { SettingsRow("Navn", session.serverName ?: session.info?.name ?: "–", enabled = false) {} }
+            item { SettingsRow("Adresse", session.serverUrl ?: "–", enabled = false) {} }
+            session.info?.version?.takeIf { it.isNotBlank() }?.let { v -> item { SettingsRow("Versjon", v, enabled = false) {} } }
+            item { SettingsRow("Tilkobling", if (session.isRemote) "Via internett" else "Lokalt nettverk", enabled = false) {} }
+            item {
+                SettingsRow("Bytt server") {
+                    scope.launch {
+                        graph.session.forgetServer()
+                        navigator.toConnect()
+                    }
+                }
+            }
+            if (session.isAdmin) item { SettingsFooter("Biblioteker, brukere, metadata-nøkler og fjerntilgang administreres i nettleseren.") }
+
+            item { SettingsHeader("Appen") }
+            item { SettingsRow("Bildebuffer", formatBytes(cacheBytes), enabled = false) {} }
+            item {
+                SettingsRow("Tøm bildebuffer") {
+                    loader.diskCache?.clear()
+                    loader.memoryCache?.clear()
+                    cacheBytes = 0L
+                }
+            }
+            item { SettingsRow("Versjon", appVersion(context), enabled = false) {} }
+        }
+        TvMenuOverlay(menu?.second, onDismiss = { menu = null }, title = menu?.first)
+    }
+}
+
+/** Overskrift over en gruppe (Section header i et tvOS-skjema). */
+@Composable
+private fun SettingsHeader(text: String) {
+    Text(
+        text,
+        style = TextStyle(fontFamily = TvSora, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+        color = Color.White.copy(alpha = 0.55f),
+        modifier = Modifier.padding(top = 18.dp, bottom = 4.dp, start = 12.dp),
+    )
+}
+
+@Composable
+private fun SettingsFooter(text: String) {
+    Text(
+        text,
+        style = TextStyle(fontFamily = TvSora, fontSize = 11.sp),
+        color = Color.White.copy(alpha = 0.5f),
+        modifier = Modifier.padding(top = 2.dp, start = 12.dp, end = 12.dp).widthIn(max = 640.dp),
+    )
+}
+
+/**
+ * Rad i skjemaet: glassflate med tittel til venstre og verdien til høyre; hvit med svart tekst i fokus.
+ * Rader uten handling ([enabled] = false) kan fortsatt få fokus, så lista kan leses med fjernkontrollen.
+ */
+@Composable
+private fun SettingsRow(
+    title: String,
+    value: String? = null,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    TvFocusSurface(
+        onClick = { if (enabled) onClick() },
+        modifier = modifier.fillMaxWidth().heightIn(min = 34.dp),
+        shape = RoundedCornerShape(12.dp),
+        focusedScale = 1.02f,
+        glass = true,
+        glassTint = Color.White.copy(alpha = 0.03f),
+        contentColor = if (destructive) TvColors.errorRed else Color.White,
+        focusedContentColor = if (destructive) Color(0xFFC62828) else Color.Black,
+    ) { focused ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = TextStyle(fontFamily = TvSora, fontSize = 14.sp, fontWeight = FontWeight.Medium), color = LocalContentColor.current, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (value != null) {
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    value,
+                    style = TextStyle(fontFamily = TvSora, fontSize = 13.sp),
+                    color = if (focused) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.55f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.widthIn(max = 360.dp),
                 )
             }
-        }
-        item {
-            TvListRow(stringResource(R.string.log_out), onClick = {
-                scope.launch {
-                    graph.repo.logout()
-                    navigator.toLogin()
-                }
-            })
-        }
-        item { SettingsHeader(stringResource(R.string.settings_server)) }
-        item { TvListRow(stringResource(R.string.server_name), session.serverName ?: "–", onClick = {}) }
-        item { TvListRow(stringResource(R.string.server_address), session.serverUrl ?: "–", onClick = {}) }
-        item {
-            TvListRow(stringResource(R.string.change_server), onClick = {
-                scope.launch {
-                    graph.session.forgetServer()
-                    navigator.toConnect()
-                }
-            })
-        }
-        item {
-            Text(
-                stringResource(R.string.admin_web_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = TvColors.secondaryLabel,
-                modifier = Modifier.padding(top = 24.dp),
-            )
         }
     }
 }
 
-@Composable
-private fun SettingsHeader(text: String) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = TvColors.secondaryLabel, modifier = Modifier.padding(top = 20.dp, bottom = 6.dp, start = 18.dp))
-}
+// ------------------------------------------------------------------ felles
 
-// ------------------------------------------------------------------ shared bits
-
-/** Page title on the left, clock on the right. */
+/** Sidetittel i Sora (52 pt), som «Favoritter» og «Innstillinger» på Apple TV. */
 @Composable
 fun TvPageHeader(title: String, modifier: Modifier = Modifier, gutter: Boolean = true, trailing: @Composable () -> Unit = {}) {
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = if (gutter) TvGutter else 0.dp, end = if (gutter) 48.dp else 0.dp, top = 28.dp, bottom = 12.dp),
+            .padding(start = if (gutter) TvChrome.rail else 0.dp, end = if (gutter) TvChrome.trailing else 0.dp, top = 30.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.headlineLarge, color = TvColors.label, maxLines = 1)
-        Spacer(Modifier.width(24.dp))
+        Text(title, style = tvSora(26.sp), color = Color.White, maxLines = 1)
+        Spacer(Modifier.width(18.dp))
         trailing()
-        Spacer(Modifier.weight(1f))
-        TvClock()
     }
 }
 
 @Composable
 fun CenterText(text: String) {
     Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = MaterialTheme.typography.titleMedium, color = TvColors.secondaryLabel)
+        Text(text, style = TextStyle(fontFamily = TvSora, fontSize = 14.sp, fontWeight = FontWeight.Medium), color = TvColors.secondaryLabel)
     }
 }
 
 @Composable
 fun TvError(message: String, onRetry: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(message, style = MaterialTheme.typography.titleMedium, color = TvColors.label)
-        TvButton(stringResource(R.string.retry), onClick = onRetry, accent = true)
+        Text(message, style = TextStyle(fontFamily = TvSora, fontSize = 14.sp, fontWeight = FontWeight.Medium), color = TvColors.label)
+        TvButton("Prøv igjen", onClick = onRetry, accent = true)
     }
 }
 
+/**
+ * Rundt portrett som åpner personsiden (PersonCircle, 160 pt): løftes og får skygge i fokus, navnet og rollen under.
+ */
 @Composable
-fun TvPersonCard(name: String, role: String?, imageUrl: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(Modifier.width(130.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(
+fun TvPersonCard(name: String, role: String?, imageUrl: String?, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 80.dp, onClick: () -> Unit) {
+    Column(Modifier.width(size + 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        TvFocusSurface(
             onClick = onClick,
-            modifier = modifier.size(120.dp).rememberedFocus(),
-            shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
-            border = ClickableSurfaceDefaults.border(
-                focusedBorder = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(3.dp, TvColors.accent), shape = CircleShape),
-            ),
-            colors = ClickableSurfaceDefaults.colors(containerColor = TvColors.placeholder, focusedContainerColor = TvColors.placeholder),
+            modifier = modifier.size(size).rememberedFocus(),
+            shape = CircleShape,
+            focusedScale = 1.1f,
+            fill = TvColors.placeholder,
+            focusedFill = TvColors.placeholder,
         ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), color = TvColors.secondaryLabel)
+            Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""),
+                    style = tvSora((size.value * 0.28f).sp),
+                    color = Color.White.copy(alpha = 0.6f),
+                )
                 if (imageUrl != null) AsyncImage(model = imageUrl, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(name, style = MaterialTheme.typography.titleSmall, color = TvColors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (!role.isNullOrBlank()) Text(role, style = MaterialTheme.typography.bodySmall, color = TvColors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.size(6.dp))
+        Text(name, style = TextStyle(fontFamily = TvSora, fontSize = 11.5.sp, fontWeight = FontWeight.Medium), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        if (!role.isNullOrBlank()) {
+            Text(role, style = TextStyle(fontFamily = TvSora, fontSize = 11.sp), color = Color.White.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
     }
 }
