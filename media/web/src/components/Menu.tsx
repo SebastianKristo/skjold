@@ -22,7 +22,9 @@ interface Props {
   buttonClassName?: string;
   /**
    * Render the popover in a fixed-position portal (for triggers inside scrolling / clipped containers
-   * such as shelves and cards). Closes on scroll and resize.
+   * such as shelves and cards). Closes on scroll and resize. Standard på (1.12.2026): sidene har inngangsanimasjoner
+   * med transform, som lager egne lag – en meny inni en seksjon havnet da bak teksten i seksjonene under.
+   * `portal={false}` for en meny som skal følge med når siden rulles.
    */
   portal?: boolean;
   /** Optional heading shown at the top of the popover. */
@@ -40,7 +42,7 @@ export function Menu({
   items,
   align = 'right',
   buttonClassName = 'icon-btn icon-btn--glass',
-  portal,
+  portal = true,
   heading,
   tooltip = true,
   dataNav = true,
