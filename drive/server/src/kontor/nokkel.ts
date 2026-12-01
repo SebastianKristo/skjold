@@ -17,6 +17,11 @@ export interface Nøkkel {
   w: 0 | 1;
   /** Nettleserens opprinnelse (PostMessageOrigin), f.eks. https://drive.eksempel.no. */
   o: string;
+  /**
+   * Den offentlige id-en til Drive-økten nøkkelen ble laget fra. Logges økten ut (også med «Logg ut alle andre»),
+   * slutter nøkkelen å virke ved neste kall. Mangler for gjester.
+   */
+  k?: string;
   /** Navnet gjesten oppga (bare for delelenker). */
   g?: string;
   /** Utløper (ms siden 1970). */

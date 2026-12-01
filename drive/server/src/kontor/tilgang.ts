@@ -69,6 +69,8 @@ export function sjekkTilgang(store: Store, n: Nøkkel | null, id: string): Tilga
   if (n.u) {
     const user = store.db.get<UserRow>('SELECT * FROM users WHERE id = ? AND disabled = 0', n.u);
     if (!user) throw new HttpError(401, 'Brukeren finnes ikke lenger');
+    // Bundet til en økt: er den logget ut, er nøkkelen død.
+    if (n.k && !store.db.get('SELECT 1 AS x FROM sessions WHERE pub_id = ? AND user_id = ?', n.k, n.u)) throw new HttpError(401, 'Økten er logget ut');
     const m = brukerModus(store, user, row);
     if (!m) throw new HttpError(401, 'Du har ikke tilgang til filen lenger');
     return { row, modus: minst(m, ønsket), brukerId: user.id, navn: user.name || user.username, user, eier: row.owner_id === user.id };

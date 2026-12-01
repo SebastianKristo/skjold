@@ -1,11 +1,16 @@
 import { useState } from 'preact/hooks';
 import { api, ApiError } from '../api';
 import { Wordmark } from '../components/ui';
+import { Icon } from '../components/icons';
+import { avbrutt, kanPasskey, loggInnMedPasskey, passkeyFeil } from '../passkey';
 
 /** Førstegangsoppsett (første konto blir admin) eller innlogging. */
 /** `passkey`: serveren er koblet til Skjold Cloud, så den universelle Skjold-passkeyen kan brukes (ett trykk). */
+/** `lokalPasskey`: serveren har egne passkeyer for Drive (lokale brukere, uten Skjold). */
 /** `glemt`: serveren kan sende e-post (koblet til Skjold Cloud), så «Glemt passordet?» sender en lenke. Ellers vises den gamle teksten. */
-export function Login({ needsAdmin, skjold, passkey, glemt, onDone }: { needsAdmin: boolean; skjold: boolean; passkey?: boolean; glemt?: boolean; onDone: () => void }) {
+export function Login({ needsAdmin, skjold, passkey, lokalPasskey, glemt, onDone }: {
+  needsAdmin: boolean; skjold: boolean; passkey?: boolean; lokalPasskey?: boolean; glemt?: boolean; onDone: () => void;
+}) {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,6 +33,20 @@ export function Login({ needsAdmin, skjold, passkey, glemt, onDone }: { needsAdm
     }
   };
 
+  const lokal = Boolean(lokalPasskey && !needsAdmin && kanPasskey());
+  const medPasskey = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await loggInnMedPasskey();
+      onDone();
+    } catch (err) {
+      if (!avbrutt(err)) setError(passkeyFeil(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const returnTo = encodeURIComponent(location.pathname + location.search);
   return (
     <main class="innlogging">
@@ -37,16 +56,23 @@ export function Login({ needsAdmin, skjold, passkey, glemt, onDone }: { needsAdm
         <p class="dempet">
           {needsAdmin ? 'Den første kontoen blir administrator. Filene dine lagres som vanlige filer på serveren.' : 'Filene dine, på din egen server.'}
         </p>
-        {skjold && !needsAdmin && (
+        {(skjold || lokal) && !needsAdmin && (
           <>
-            {passkey && (
+            {skjold && passkey && (
               <a class="knapp hoved bred" href={`/api/auth/skjold/login?passkey=1&return_to=${returnTo}`}>
-                Logg inn med passkey
+                Logg inn med {lokal ? 'Skjold-passkey' : 'passkey'}
               </a>
             )}
-            <a class="knapp skjold" href={`/api/auth/skjold/login?return_to=${returnTo}`}>
-              <span class="skjold-prikk" /> Logg inn med Skjold
-            </a>
+            {skjold && (
+              <a class="knapp skjold" href={`/api/auth/skjold/login?return_to=${returnTo}`}>
+                <span class="skjold-prikk" /> Logg inn med Skjold
+              </a>
+            )}
+            {lokal && (
+              <button type="button" class="knapp bred" disabled={busy} onClick={() => void medPasskey()}>
+                <Icon name="lock" size={18} /> Logg inn med passkey{skjold ? ' for Drive' : ''}
+              </button>
+            )}
             <div class="eller"><span>eller</span></div>
           </>
         )}

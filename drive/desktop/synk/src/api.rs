@@ -89,7 +89,8 @@ impl Api {
                 .timeout_connect(Duration::from_secs(15))
                 .timeout_read(Duration::from_secs(les))
                 .timeout_write(Duration::from_secs(120))
-                .user_agent(concat!("SkjoldDrive-desktop/", env!("CARGO_PKG_VERSION")))
+                // Systemet står med, så «Påloggede enheter» i Drive kan vise «Skjold Drive for Mac».
+                .user_agent(&format!("SkjoldDrive-desktop/{} ({})", env!("CARGO_PKG_VERSION"), std::env::consts::OS))
                 .build()
         };
         Self {

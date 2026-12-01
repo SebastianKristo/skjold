@@ -269,6 +269,42 @@ const MIGRATIONS: string[] = [
      updated_at INTEGER NOT NULL
    );
    CREATE INDEX smb_delinger_user ON smb_delinger (user_id);`,
+  // Påloggede enheter: en kort offentlig id (pub_id) som vises i stedet for tokenet, nettleseren (user_agent),
+  // en maskert IP (192.168.1.x) og hvordan brukeren logget inn (passord, passkey, skjold, kode, oppsett).
+  // Egne passkeyer for Drive (WebAuthn, discoverable). Utfordringene er engangs og bundet til økten eller nettleseren.
+  `ALTER TABLE sessions ADD COLUMN pub_id TEXT;
+   ALTER TABLE sessions ADD COLUMN user_agent TEXT;
+   ALTER TABLE sessions ADD COLUMN ip TEXT;
+   ALTER TABLE sessions ADD COLUMN method TEXT;
+   UPDATE sessions SET pub_id = lower(hex(randomblob(8))),
+     method = CASE WHEN skjold = 1 THEN 'skjold' WHEN device_name = 'oppsett' THEN 'oppsett' ELSE 'passord' END;
+   CREATE UNIQUE INDEX sessions_pub ON sessions (pub_id);
+   CREATE INDEX sessions_user ON sessions (user_id);
+   CREATE TABLE passkeys (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     public_key BLOB NOT NULL,
+     counter INTEGER NOT NULL DEFAULT 0,
+     transports TEXT NOT NULL DEFAULT '[]',
+     device_type TEXT,
+     backed_up INTEGER NOT NULL DEFAULT 0,
+     aaguid TEXT,
+     rp_id TEXT NOT NULL,
+     name TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     last_used_at INTEGER
+   );
+   CREATE INDEX passkeys_user ON passkeys (user_id);
+   CREATE TABLE webauthn_challenges (
+     id TEXT PRIMARY KEY,
+     kind TEXT NOT NULL,
+     user_id TEXT,
+     binding TEXT NOT NULL,
+     challenge TEXT NOT NULL,
+     rp_id TEXT NOT NULL,
+     origin TEXT NOT NULL,
+     expires_at INTEGER NOT NULL
+   );`,
 ];
 
 function migrate(db: Db) {

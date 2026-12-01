@@ -106,7 +106,7 @@ export class Kontor {
   }
 
   /** Det iframen trenger: adressen den poster til, og feltene (tilgangsnøkkel, utseende). */
-  async åpne(req: FastifyRequest, row: FileRow, maks: Modus, hvem: { u: string | null; s: string | null; g?: string }, tema: unknown) {
+  async åpne(req: FastifyRequest, row: FileRow, maks: Modus, hvem: { u: string | null; s: string | null; g?: string; k?: string | null }, tema: unknown) {
     const o = await kontorOppsett(this.app.ctx);
     if (!o) throw new HttpError(404, 'Skjold Kontor er ikke satt opp på denne serveren');
     const ext = filtype(row.name);
@@ -117,7 +117,7 @@ export class Kontor {
     let modus = maks;
     if (!h.edit) modus = 'se';
     const src = modus === 'se' ? h.view ?? h.edit! : h.edit!;
-    const tok = this.nøkler.lag({ f: row.id, u: hvem.u, s: hvem.s, ...(hvem.g ? { g: hvem.g } : {}), w: modus === 'se' ? 0 : 1, o: this.opprinnelse(req) }, this.levetid());
+    const tok = this.nøkler.lag({ f: row.id, u: hvem.u, s: hvem.s, ...(hvem.g ? { g: hvem.g } : {}), ...(hvem.k ? { k: hvem.k } : {}), w: modus === 'se' ? 0 : 1, o: this.opprinnelse(req) }, this.levetid());
     const wopiSrc = `${await this.wopiBase(req)}/wopi/files/${encodeURIComponent(row.id)}`;
     const lys = tema === 'lys' || tema === 'light';
     return {
@@ -169,9 +169,13 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     const id = str(b.id);
     if (!id) throw new HttpError(400, 'id mangler');
     let user = req.user;
+    // Nøkkelen bindes til økten, så «Logg ut» og «Logg ut alle andre» også stopper redigeringen.
+    let økt = req.user?.session_pub ?? null;
     if (!user && typeof b.start === 'string') {
       const n = kontor.brukStart(b.start, id);
       user = db.get('SELECT * FROM users WHERE id = ? AND disabled = 0', n.u) ?? undefined;
+      økt = n.k ?? null;
+      if (økt && !db.get('SELECT 1 AS x FROM sessions WHERE pub_id = ?', økt)) throw new HttpError(401, 'Økten er logget ut. Logg inn i appen igjen.');
     }
     if (!user) throw new HttpError(401, 'Du må logge inn');
     const row = id === ROOT_ID ? undefined : store.byId(id);
@@ -179,7 +183,7 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     const m = brukerModus(store, user, row);
     if (!m) throw new HttpError(404, 'Finnes ikke');
     const ønsket: Modus = b.modus === 'se' ? 'se' : 'rediger';
-    const svar = { ...(await kontor.åpne(req, row, minst(m, ønsket), { u: user.id, s: null }, b.tema)), rolle: m };
+    const svar = { ...(await kontor.åpne(req, row, minst(m, ønsket), { u: user.id, s: null, k: økt }, b.tema)), rolle: m };
     markOpened(app, user.id, row.id); // «Sist åpnet av deg» i startvinduet
     return svar;
   });
@@ -190,7 +194,7 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     const row = id ? store.byId(id) : undefined;
     if (!row || row.trashed_at || row.type !== 'file' || !brukerModus(store, u, row)) throw new HttpError(404, 'Filen finnes ikke');
     if (!(await kontorOppsett(app.ctx))) throw new HttpError(404, 'Skjold Kontor er ikke satt opp på denne serveren');
-    const t = kontor.start.lag({ f: row.id, u: u.id, s: null, w: 1, o: '' }, START_MS);
+    const t = kontor.start.lag({ f: row.id, u: u.id, s: null, w: 1, o: '', ...(u.session_pub ? { k: u.session_pub } : {}) }, START_MS);
     return { url: `${kontor.driveBase(req)}/kontor/${encodeURIComponent(row.id)}?start=${encodeURIComponent(t.token)}`, utloper: t.ttl };
   });
 

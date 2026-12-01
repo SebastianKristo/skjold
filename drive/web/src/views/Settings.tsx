@@ -11,6 +11,7 @@ import { ConnectDiskDialog, useDisks } from './Disk';
 import { navigate } from '../router';
 import { SmbSeksjon } from './SmbImport';
 import { QrKode } from './Home';
+import { METODE, avbrutt, kanPasskey, passkeyFeil, registrerPasskey, type Okt, type Passkey } from '../passkey';
 
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : 'Noe gikk galt', { error: true });
 const kopier = (tekst: string, melding = 'Kopiert') => void navigator.clipboard.writeText(tekst).then(() => toast(melding));
@@ -18,6 +19,7 @@ const kopier = (tekst: string, melding = 'Kopiert') => void navigator.clipboard.
 type Info = Awaited<ReturnType<typeof api.info>>;
 interface Bruk { used_bytes: number; quota_bytes: number | null; by_type: Record<string, number>; trash_bytes: number; versions_bytes: number }
 interface AppPw { id: string; name: string; created_at: number; last_used_at: number | null }
+interface PasskeyListe { passkeys: Passkey[]; can_register: boolean }
 
 const TYPE_NAVN: Record<string, string> = { image: 'Bilder', video: 'Video', audio: 'Lyd', pdf: 'PDF', document: 'Dokumenter', archive: 'Arkiver', other: 'Annet' };
 const TYPE_FARGE: Record<string, string> = { image: '#e0705a', video: '#b04a9a', audio: '#5fb3a1', pdf: '#f0c46a', document: '#7a8cff', archive: '#8b8b86', other: '#5a5a56' };
@@ -39,20 +41,23 @@ export function Settings({ me, onChange }: { me: Me; onChange: () => void }) {
   const [bruk, lastBruk] = useBruk();
   const [appPw, setAppPw] = useState<AppPw[] | null>(null);
   const disker = useDisks();
+  const [pk, setPk] = useState<PasskeyListe | null>(null);
   const lastAppPw = () => void api.get<{ app_passwords: AppPw[] }>('/api/me/app-passwords').then((r) => setAppPw(r.app_passwords)).catch(() => undefined);
+  const lastPk = () => void api.get<PasskeyListe>('/api/me/passkeys').then(setPk).catch(() => undefined);
   useEffect(() => {
     void api.info().then(setInfo).catch(() => undefined);
     lastAppPw();
+    lastPk();
   }, []);
 
   return (
     <main class="innhold innstillinger admin">
       <h1 class="sidetittel">Innstillinger</h1>
-      <Oversikt me={me} info={info} bruk={bruk} appPw={appPw} disker={disker.enabled ? disker.disks.length : null} godkjenn={godkjenn} />
+      <Oversikt me={me} info={info} pk={pk} bruk={bruk} appPw={appPw} disker={disker.enabled ? disker.disks.length : null} godkjenn={godkjenn} />
       <div class="admin-kolonner like">
         <div class="admin-side">
           <Profil me={me} onChange={onChange} />
-          <Sikkerhet me={me} info={info} godkjenn={godkjenn} oppdaterGodkjenn={oppdaterGodkjenn} onChange={onChange} />
+          <Sikkerhet me={me} info={info} pk={pk} lastPk={lastPk} godkjenn={godkjenn} oppdaterGodkjenn={oppdaterGodkjenn} onChange={onChange} />
           <AppsSynk me={me} list={appPw} reload={lastAppPw} />
         </div>
         <div class="admin-side">
@@ -68,20 +73,25 @@ export function Settings({ me, onChange }: { me: Me; onChange: () => void }) {
 
 /* ---------- statuskort ---------- */
 
-/** Hvordan brukeren kan logge inn: passord, passkey (via Skjold-kontoen) og Skjold. */
-function innlogging(me: Me, info: Info | null) {
-  const passkey = Boolean(me.skjold && info?.skjold.passkey);
-  const metoder = [passkey && 'Passkey', me.has_password && 'Passord', me.skjold && !passkey && 'Skjold'].filter(Boolean) as string[];
-  return { passkey, metoder };
+/**
+ * Hvordan brukeren kan logge inn: passord, passkey og Skjold.
+ * `skjoldPasskey`: den universelle Skjold-passkeyen virker (Skjold-konto og Skjold Cloud). `drivePasskeyer`: egne for Drive.
+ */
+function innlogging(me: Me, info: Info | null, pk: PasskeyListe | null) {
+  const skjoldPasskey = Boolean(me.skjold && info?.skjold.passkey);
+  const drivePasskeyer = pk?.passkeys.length ?? 0;
+  const passkey = skjoldPasskey || drivePasskeyer > 0;
+  const metoder = [passkey && 'Passkey', me.has_password && 'Passord', me.skjold && !skjoldPasskey && 'Skjold'].filter(Boolean) as string[];
+  return { passkey, skjoldPasskey, drivePasskeyer, metoder };
 }
 
-function Oversikt({ me, info, bruk, appPw, disker, godkjenn }: {
-  me: Me; info: Info | null; bruk: Bruk | null; appPw: AppPw[] | null; disker: number | null; godkjenn: GodkjennData | null;
+function Oversikt({ me, info, pk, bruk, appPw, disker, godkjenn }: {
+  me: Me; info: Info | null; pk: PasskeyListe | null; bruk: Bruk | null; appPw: AppPw[] | null; disker: number | null; godkjenn: GodkjennData | null;
 }) {
   const kvote = bruk?.quota_bytes ?? me.quota_bytes;
   const brukt = bruk?.used_bytes ?? me.used_bytes;
   const andel = kvote ? brukt / kvote : 0;
-  const { metoder } = innlogging(me, info);
+  const { metoder } = innlogging(me, info, pk);
   const venter = godkjenn?.ventende.length ?? 0;
   const sist = appPw?.reduce((m, a) => Math.max(m, a.last_used_at ?? 0), 0) ?? 0;
   const typer = bruk ? Object.entries(bruk.by_type).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]) : [];
@@ -153,14 +163,14 @@ function Profil({ me, onChange }: { me: Me; onChange: () => void }) {
 
 /* ---------- innlogging og sikkerhet ---------- */
 
-function Sikkerhet({ me, info, godkjenn, oppdaterGodkjenn, onChange }: {
-  me: Me; info: Info | null; godkjenn: GodkjennData | null; oppdaterGodkjenn: () => void; onChange: () => void;
+function Sikkerhet({ me, info, pk, lastPk, godkjenn, oppdaterGodkjenn, onChange }: {
+  me: Me; info: Info | null; pk: PasskeyListe | null; lastPk: () => void; godkjenn: GodkjennData | null; oppdaterGodkjenn: () => void; onChange: () => void;
 }) {
-  const [apen, setApen] = useState<'' | 'passord' | 'godkjenn' | 'kode'>('');
+  const [apen, setApen] = useState<'' | 'passord' | 'godkjenn' | 'kode' | 'passkey' | 'okter'>('');
   const [pw, setPw] = useState('');
   const [cur, setCur] = useState('');
   const veksle = (k: typeof apen) => (a: boolean) => setApen(a ? k : '');
-  const { passkey } = innlogging(me, info);
+  const { skjoldPasskey, drivePasskeyer } = innlogging(me, info, pk);
   const skjoldPa = Boolean(info?.skjold.login);
   const lagrePassord = () =>
     void api.patchUrl('/api/me', { password: pw, ...(me.has_password ? { current_password: cur } : {}) })
@@ -175,7 +185,6 @@ function Sikkerhet({ me, info, godkjenn, oppdaterGodkjenn, onChange }: {
     }
   };
   const loggInnSkjold = () => { location.href = `/api/auth/skjold/login?return_to=${encodeURIComponent('/innstillinger')}`; };
-  const loggUt = () => void api.post('/api/auth/logout').then(() => location.assign('/')).catch(fail);
   const venter = godkjenn?.ventende ?? [];
   const nyInnlogging = godkjenn?.trengerNyInnlogging;
 
@@ -190,9 +199,16 @@ function Sikkerhet({ me, info, godkjenn, oppdaterGodkjenn, onChange }: {
           <div class="knapperad"><button class="knapp hoved liten" disabled={!pw} onClick={lagrePassord}>Lagre</button></div>
         </TilkoblingRad>
 
-        <TilkoblingRad ikon="lock" farge="#5fb3a1" tittel="Passkey" prikk={passkey ? 'gronn' : 'gra'} status={passkey ? 'Klar' : 'Av'}
-          linje={passkey ? 'Skjold-passkeyen din virker her' : info?.skjold.passkey ? 'Koble til Skjold-kontoen først' : 'Krever Skjold Cloud på serveren'}
-          hjelp="Passkeyen hører til Skjold-kontoen. Velg «Logg inn med passkey» på innloggingssiden, så bruker Drive den samme passkeyen som resten av Skjold." />
+        <TilkoblingRad ikon="lock" farge="#5fb3a1" tittel="Passkey" prikk={skjoldPasskey || drivePasskeyer ? 'gronn' : 'gra'}
+          status={skjoldPasskey ? 'Skjold' : drivePasskeyer ? `${drivePasskeyer} for Drive` : 'Ingen'}
+          linje={<>
+            <span class={`pille${skjoldPasskey ? ' pa' : ''}`}><span class="skjold-prikk" /> Skjold-passkey {skjoldPasskey ? 'virker her' : !skjoldPa ? 'ikke satt opp' : me.skjold ? 'krever Skjold Cloud' : 'ikke koblet'}</span>
+            <span class={`pille${drivePasskeyer ? ' pa' : ''}`}><Icon name="lock" size={12} /> Drive {drivePasskeyer ? `${drivePasskeyer} ${drivePasskeyer === 1 ? 'passkey' : 'passkeyer'}` : me.skjold ? 'bruker Skjold' : 'ingen ennå'}</span>
+          </>}
+          hjelp="To slags passkey. Skjold-passkeyen hører til Skjold-kontoen og virker i alle Skjold-tjenestene (via «Logg inn med Skjold»). En passkey for Drive er for brukere uten Skjold-konto: den virker bare på denne serveren, og du logger inn uten brukernavn og passord."
+          handling={pk?.can_register && !drivePasskeyer ? 'Legg til' : 'Vis'} apen={apen === 'passkey'} settApen={veksle('passkey')}>
+          <Passkeyer me={me} skjoldPasskey={skjoldPasskey} skjoldPa={skjoldPa} pk={pk} reload={lastPk} />
+        </TilkoblingRad>
 
         <TilkoblingRad ikon="cloud" farge="#d9a441" tittel="Skjold-konto" prikk={me.skjold ? 'gronn' : 'gra'} status={me.skjold ? 'Koblet' : 'Ikke koblet'}
           linje={me.skjold ? (me.skjold_session ? 'Du er logget inn med Skjold' : 'Koblet til denne brukeren') : skjoldPa ? 'Logg inn med Skjold-kontoen i stedet for passord' : 'Logg inn med Skjold er ikke satt opp'}
@@ -221,11 +237,139 @@ function Sikkerhet({ me, info, godkjenn, oppdaterGodkjenn, onChange }: {
           </TilkoblingRad>
         )}
 
-        <TilkoblingRad ikon="laptop" farge="#8b8b86" tittel="Denne økten" prikk="gronn" status="Pålogget"
-          linje={me.skjold_session ? 'Logget inn med Skjold i denne nettleseren' : 'Logget inn med passord i denne nettleseren'}
-          knapp={<button class="knapp liten" onClick={loggUt}><Icon name="logout" size={16} /> Logg ut</button>} />
+        <Okter apen={apen === 'okter'} settApen={veksle('okter')} />
       </div>
     </Seksjon>
+  );
+}
+
+/* ---------- passkeyer ---------- */
+
+/** Skjold-passkeyen og passkeyene for Drive, med registrering, nytt navn og sletting. */
+function Passkeyer({ me, skjoldPasskey, skjoldPa, pk, reload }: { me: Me; skjoldPasskey: boolean; skjoldPa: boolean; pk: PasskeyListe | null; reload: () => void }) {
+  const [navn, setNavn] = useState('');
+  const [endrer, setEndrer] = useState<{ id: string; navn: string } | null>(null);
+  const [opptatt, setOpptatt] = useState(false);
+  const stotte = kanPasskey();
+  const lag = async () => {
+    setOpptatt(true);
+    try {
+      const p = await registrerPasskey(navn);
+      setNavn('');
+      toast(`«${p.name}» er lagt til`);
+      reload();
+    } catch (e) {
+      if (!avbrutt(e)) toast(passkeyFeil(e), { error: true });
+    } finally {
+      setOpptatt(false);
+    }
+  };
+  const giNavn = () => endrer && void api.patchUrl(`/api/me/passkeys/${encodeURIComponent(endrer.id)}`, { name: endrer.navn })
+    .then(() => { setEndrer(null); reload(); }).catch(fail);
+  const slett = (p: Passkey) => {
+    if (!confirm(`Slette «${p.name}»? Du kan ikke logge inn med den på denne serveren etterpå.`)) return;
+    void api.del(`/api/me/passkeys/${encodeURIComponent(p.id)}`).then(() => { toast('Passkeyen er slettet'); reload(); }).catch(fail);
+  };
+  const liste = pk?.passkeys ?? [];
+  return (
+    <div class="passkey-deler">
+      <div class="passkey-del">
+        <div class="passkey-del-hode"><span class="skjold-prikk" /><b>Skjold-passkey</b><span class={`status-prikk ${skjoldPasskey ? 'gronn' : 'gra'}`}>{skjoldPasskey ? 'Virker her' : 'Av'}</span></div>
+        <p class="dempet liten">
+          {skjoldPasskey
+            ? 'Velg «Logg inn med Skjold-passkey» på innloggingssiden. Den samme passkeyen virker i alle Skjold-tjenestene.'
+            : !skjoldPa ? 'Logg inn med Skjold er ikke satt opp på denne serveren. Bruk en passkey for Drive i stedet.'
+            : me.skjold ? 'Serveren må være koblet til Skjold Cloud for at Skjold-passkeyen skal virke her.' : 'Hører til Skjold-kontoen. Koble til Skjold-kontoen under for å bruke den.'}
+        </p>
+      </div>
+      <div class="passkey-del">
+        <div class="passkey-del-hode"><Icon name="lock" size={16} /><b>Passkeyer for Drive</b><span class="antall mono">{liste.length}</span></div>
+        {liste.length > 0 && (
+          <ul class="innst-liste">
+            {liste.map((p) => (
+              <li key={p.id}>
+                <span class="tilkobling-logo liten" style={{ '--farge': '#5fb3a1' }}><Icon name="key" size={16} /></span>
+                {endrer?.id === p.id ? (
+                  <form class="ny-lenke" onSubmit={(e) => { e.preventDefault(); giNavn(); }}>
+                    <input autoFocus maxLength={60} value={endrer.navn} aria-label="Nytt navn" onInput={(e) => setEndrer({ id: p.id, navn: (e.target as HTMLInputElement).value })} />
+                    <button class="knapp hoved liten" disabled={!endrer.navn.trim()}>Lagre</button>
+                    <button type="button" class="knapp liten" onClick={() => setEndrer(null)}>Avbryt</button>
+                  </form>
+                ) : (
+                  <>
+                    <span class="hvem">
+                      <b>{p.name}{p.provider && p.provider !== p.name && <span class="dempet"> · {p.provider}</span>}</b>
+                      <small class="dempet">laget {when(p.created_at)} · {p.last_used_at ? `sist brukt ${when(p.last_used_at)}` : 'ikke brukt ennå'}</small>
+                    </span>
+                    <button class="ikonknapp" title="Gi nytt navn" aria-label={`Gi ${p.name} nytt navn`} onClick={() => setEndrer({ id: p.id, navn: p.name })}><Icon name="edit" size={18} /></button>
+                    <button class="ikonknapp" title="Slett" aria-label={`Slett ${p.name}`} onClick={() => slett(p)}><Icon name="trash" size={18} /></button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {pk?.can_register ? (
+          stotte ? (
+            <div class="ny-lenke">
+              <input placeholder="Navn, f.eks. «iPhone»" maxLength={60} value={navn} onInput={(e) => setNavn((e.target as HTMLInputElement).value)} />
+              <button class="knapp hoved liten" disabled={opptatt} onClick={() => void lag()}><Icon name="plus" size={16} /> Legg til passkey</button>
+            </div>
+          ) : <p class="dempet liten">Denne nettleseren støtter ikke passkey.</p>
+        ) : (
+          <p class="dempet liten">Du er koblet til Skjold og bruker Skjold-passkeyen. Egne passkeyer for Drive er for brukere uten Skjold-konto.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- påloggede enheter ---------- */
+
+const enhetIkon = (d: string) => (/iPhone|Android|mobil/i.test(d) ? 'phone' : d === 'WebDAV' ? 'dav' : 'laptop');
+
+/** Alle øktene til brukeren: enhet, omtrentlig IP, når den ble laget og sist brukt, og hvordan brukeren logget inn. */
+function Okter({ apen, settApen }: { apen: boolean; settApen: (a: boolean) => void }) {
+  const [okter, setOkter] = useState<Okt[] | null>(null);
+  const last = () => void api.get<{ sessions: Okt[] }>('/api/me/sessions').then((r) => setOkter(r.sessions)).catch(() => undefined);
+  useEffect(last, []);
+  const denne = okter?.find((o) => o.current);
+  const andre = okter?.filter((o) => !o.current).length ?? 0;
+  const loggUt = (o: Okt) => {
+    if (o.current) return void api.post('/api/auth/logout').then(() => location.assign('/')).catch(fail);
+    void api.del(`/api/me/sessions/${encodeURIComponent(o.id)}`).then(() => { toast(`${o.device} er logget ut`); last(); }).catch(fail);
+  };
+  const loggUtAndre = () => {
+    if (!confirm(`Logge ut ${andre} ${andre === 1 ? 'annen enhet' : 'andre enheter'}? Åpne dokumenter i Skjold Kontor der lukkes også.`)) return;
+    void api.post<{ removed: number }>('/api/me/sessions/logout-others').then((r) => { toast(`${r.removed} ${r.removed === 1 ? 'enhet' : 'enheter'} er logget ut`); last(); }).catch(fail);
+  };
+  return (
+    <TilkoblingRad ikon="laptop" farge="#8b8b86" tittel="Påloggede enheter" prikk="gronn"
+      status={okter ? `${okter.length} ${okter.length === 1 ? 'enhet' : 'enheter'}` : 'Henter'}
+      linje={denne ? <><span>Denne enheten: {denne.device}</span><span class="skille">·</span><span>{METODE[denne.method]}</span></> : 'Nettlesere og apper som er logget inn'}
+      hjelp="Hver nettleser og app som er logget inn på kontoen din. Kjenner du ikke igjen en enhet, logg den ut og bytt passord. App-passordene for WebDAV og synk står for seg under «Apper og synk»."
+      handling="Vis" apen={apen} settApen={settApen}>
+      {okter && (
+        <ul class="innst-liste okter">
+          {okter.map((o) => (
+            <li key={o.id}>
+              <span class="tilkobling-logo liten" style={{ '--farge': o.current ? '#5fb3a1' : '#8b8b86' }}><Icon name={enhetIkon(o.device)} size={16} /></span>
+              <span class="hvem">
+                <b>{o.device}{o.current && <span class="pille pa">Denne enheten</span>}</b>
+                <small class="dempet">
+                  {[METODE[o.method], o.ip, `logget inn ${when(o.created_at)}`, o.current ? 'i bruk nå' : `sist brukt ${when(o.last_seen_at)}`].filter(Boolean).join(' · ')}
+                </small>
+              </span>
+              <button class="knapp liten" onClick={() => loggUt(o)}><Icon name="logout" size={16} /> Logg ut</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div class="knapperad">
+        <button class="knapp liten" disabled={!andre} onClick={loggUtAndre}>Logg ut alle andre</button>
+        <span class="dempet liten">App-passordene står under «Apper og synk».</span>
+      </div>
+    </TilkoblingRad>
   );
 }
 
