@@ -475,6 +475,11 @@ export interface PlaybackRequest {
   noDirectPlay?: boolean;
   /** The browser could not play the HLS stream either – full transcode to H.264 / AAC. */
   forceTranscode?: boolean;
+  /**
+   * Serveren finner startposisjonen fra den lagrede posisjonen (`startPosition` er da `?t=` eller utelatt), så
+   * spilleren slipper å vente på elementet først. `rewind` = «Spol tilbake når du fortsetter», `party` = «Se sammen».
+   */
+  resume?: { rewind: number; party?: boolean };
 }
 
 export interface PlaybackInfo {

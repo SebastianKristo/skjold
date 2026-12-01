@@ -40,6 +40,10 @@ module.exports = function mirror(ctx) {
   }
   const stat = (out, label) => { const m = new RegExp(label + ':\\s*([\\d,.]+)').exec(out); return m ? Number(m[1].replace(/[,.](?=\d{3})/g, '').replace(',', '.')) : null };
 
+  // Speilet er vanlige filkopier: eier og gruppe settes ikke. På en nettverksdisk (SMB/NFS) eller i en container uten
+  // fulle rettigheter (LXC) feiler chown, og rsync avsluttet da med kode 23 hver gang selv om alle filene kom over.
+  const EIER = ['--no-owner', '--no-group'];
+
   // dir: 'pull' (node → her) eller 'push' (her → node, aldri sletting, overskriver ikke nyere filer der)
   async function run(m, dir) {
     const lokal = isLocal(m.node), local = destOf(m).replace(/\/+$/, '') + '/';
@@ -47,10 +51,10 @@ module.exports = function mirror(ctx) {
     if (lokal) {
       // Lokal kilde: vanlig rsync mellom to mapper i containeren, uten SSH.
       if (!ctx.under(m.path, ctx.SOURCE_ROOT)) throw new Error(`Mappa må ligge under ${ctx.SOURCE_ROOT}`);
-      remote = m.path.replace(/\/+$/, '') + '/'; base = ['-a', '--partial', '--stats', '-W'];
+      remote = m.path.replace(/\/+$/, '') + '/'; base = ['-a', ...EIER, '--partial', '--stats', '-W'];
     } else {
       const t = sshTarget(m.node), e = 'ssh ' + sshArgs(t).slice(0, -1).map(a => /[\s'"]/.test(a) ? `'${a}'` : a).join(' ');
-      remote = `${t.addr}:${m.path.replace(/\/+$/, '')}/`; base = ['-a', '--partial', '--stats', ...(ctx.rsyncValg ? ctx.rsyncValg(m.node) : []), '-e', e];
+      remote = `${t.addr}:${m.path.replace(/\/+$/, '')}/`; base = ['-a', ...EIER, '--partial', '--stats', ...(ctx.rsyncValg ? ctx.rsyncValg(m.node) : []), '-e', e];
     }
     fs.mkdirSync(local, { recursive: true });
     const args = dir === 'pull'

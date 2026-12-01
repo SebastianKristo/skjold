@@ -332,7 +332,8 @@ The builtin engine edits the same fields except `tags`, has no `lockAll` and ans
   audioIndex?: number, subtitleId?: string | null, burnSubtitles?: boolean,
   device: DeviceProfile,
   noDirectPlay?: boolean,   // the client could not play the direct file → HLS (remux / transcode)
-  forceTranscode?: boolean } // the client could not play the HLS stream either → full transcode, H.264 + AAC in MPEG-TS
+  forceTranscode?: boolean,  // the client could not play the HLS stream either → full transcode, H.264 + AAC in MPEG-TS
+  resume?: { rewind?: number /* s, 0–60 */, party?: boolean } | true } // valgfritt, se «Startposisjon på serveren» under
 DeviceProfile = { name: string, /* "web" | "ios" | "tvos" | "macos" | "android" | "androidtv" */
   containers: string[],   // direct-play containers e.g. ["mp4","mov","m4v"] (+"mkv","webm" on android)
   videoCodecs: string[],  // "h264","hevc","av1","vp9"
@@ -353,6 +354,22 @@ DeviceProfile = { name: string, /* "web" | "ios" | "tvos" | "macos" | "android" 
 * A client that asks for the same file again and again without ever reporting `start` (`/api/playback/progress`) gets
   HLS from the third attempt within 30 s. The web client falls back by itself: direct fails → `noDirectPlay`, the HLS
   stream fails (or shows no picture / plays no sound) → `forceTranscode`; then the error is shown.
+* **Startposisjon på serveren (`resume`, valgfritt):** med `resume` finner serveren startposisjonen selv fra den lagrede
+  posisjonen, så klienten kan be om avspilling med en gang i stedet for å hente elementet (`GET /api/items/:id`) først.
+  Reglene er de samme som «Spol tilbake når du fortsetter» i web-spilleren (`resumeStart` i `web/src/player/comfort.ts`):
+  en lagret posisjon teller når tittelen ikke er sett ferdig og posisjonen er over 30 s; uten `startPosition` startes det
+  `rewind` sekunder før den; en `startPosition` innen 2 s fra den lagrede («Fortsett fra …») får også `rewind`; en annen
+  `startPosition` (og alltid med `party: true`, «Se sammen») brukes som den er. `resume: true` = `{ rewind: 0 }`. Svaret
+  har startposisjonen i `startPosition` som før – klienten starter der. Uten `resume` er alt som før (`startPosition`
+  eller 0). En eldre server overser feltet og starter ved `startPosition` (eller 0).
+* `mediaSourceId` som ikke finnes (lenger) gir den første kilden – en klient kan sende den huskede «Versjon» uten å slå
+  den opp først.
+* Jellyfin mode, raskere start: PlaybackInfo, mediesegmentene og neste episode hentes samtidig. Kan klienten ikke åpne
+  filen direkte (container + kodeker, samme sjekk som under), spørres Jellyfin uten direkteavspilling med en gang i
+  stedet for to ganger. Loggen («playback (jellyfin)») har `ms` (hele forespørselen) og `playbackInfoMs`.
+* Jellyfin mode, spoling i HLS: segmentforespørslene til en økt går til Jellyfin én om gangen. Avbryter spilleren
+  forespørselen etter det sist leverte segmentet (vanlig når den spoler mens neste segment lastes), slippes neste
+  forespørsel til med en gang; et avbrutt hopp får inntil 2 s til å fullføre en ffmpeg-omstart i Jellyfin.
 * Jellyfin mode: when ffmpeg fails in Jellyfin (HLS request answered 5xx), Skjold writes ffmpeg's error from Jellyfin's
   transcode log to its own log, and with hardware coding on it switches Jellyfin to software coding (warning + alert,
   `GET /api/engine/status` → `hwFallback`) and retries. VAAPI/QSV without `/dev/dri` falls back at start. The fallback

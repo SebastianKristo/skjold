@@ -17,7 +17,7 @@ const MP4 = id(2); // Alien: MP4, H.264 + AAC
 const BROKEN = id(3); // Jellyfin gives neither direct play nor a stream URL
 
 const movie = (Id: string, Name: string, Container: string, audio: string) => ({
-  Id, Type: 'Movie', Name, RunTimeTicks: 600_000_000,
+  Id, Type: 'Movie', Name, RunTimeTicks: 600_000_000, UserData: { PlaybackPositionTicks: 0, Played: false } as Record<string, unknown>,
   MediaSources: [{
     Id, Container, Path: `/finnes/ikke/${Name}.${Container}`, RunTimeTicks: 600_000_000,
     MediaStreams: [
@@ -36,6 +36,9 @@ const playbackBodies: any[] = [];
 let alwaysDirect = false;
 let hwOff = false;
 let segmentCalls = 0;
+let mediaSegmentCalls = 0;
+/** Kunstig treghet i PlaybackInfo og MediaSegments (ms) – for å se at de går samtidig. */
+let slowMs = 0;
 const encoding: Record<string, any> = { HardwareAccelerationType: 'vaapi', EnableHardwareEncoding: true };
 const FFMPEG_LOG = `/usr/lib/jellyfin-ffmpeg/ffmpeg -f matroska -i file:"/media/Gran Torino.mkv" -codec:v:0 h264_vaapi -vf "scale=1280:720,format=nv12,hwupload_vaapi" -f hls x.m3u8
 
@@ -69,7 +72,10 @@ const jellyfin = http.createServer((rq, rs) => {
     if (p === '/Users/AuthenticateByName') return send({ AccessToken: 'user-token' });
     if (/^\/Users\/[^/]+\/Policy$/.test(p)) return send(undefined, 204);
     if (/^\/Users\/[^/]+$/.test(p)) return send({ Id: 'jfuser1', Policy: {} });
-    if (p.startsWith('/MediaSegments/')) return send({ Items: [] });
+    if (p.startsWith('/MediaSegments/')) {
+      mediaSegmentCalls++;
+      return void setTimeout(() => send({ Items: [{ Type: 'Outro', StartTicks: 500_000_000, EndTicks: 600_000_000 }] }), slowMs);
+    }
     if (p === '/Sessions/Playing' || p === '/Sessions/Playing/Progress' || p === '/Sessions/Playing/Stopped') return send(undefined, 204);
     if (p === '/Videos/ActiveEncodings') return send(undefined, 204);
     if (p === '/System/Configuration/encoding') {
@@ -98,7 +104,8 @@ const jellyfin = http.createServer((rq, rs) => {
         containerOk(d.Container, ms.Container) && listOk(d.VideoCodec, 'h264') && listOk(d.AudioCodec, audio)));
       const tu = pi[1] === BROKEN ? undefined
         : `/videos/${pi[1]}/master.m3u8?MediaSourceId=${pi[1]}&api_key=hemmelig&TranscodeReasons=${!b.AllowVideoStreamCopy ? 'VideoCodecNotSupported' : ms.Container === 'mkv' ? 'ContainerNotSupported' : 'DirectPlayError'}`;
-      return send({ PlaySessionId: 'ps1', MediaSources: [{ ...ms, SupportsDirectPlay: direct, SupportsDirectStream: true, TranscodingUrl: direct ? undefined : tu, TranscodingContainer: 'ts' }] });
+      const answer = { PlaySessionId: 'ps1', MediaSources: [{ ...ms, SupportsDirectPlay: direct, SupportsDirectStream: true, TranscodingUrl: direct ? undefined : tu, TranscodingContainer: 'ts' }] };
+      return void setTimeout(() => send(answer), slowMs);
     }
     const item = p.match(/^\/Items\/([0-9a-f]{32})$/);
     if (item && items.has(item[1]!)) return send(items.get(item[1]!));
@@ -230,17 +237,81 @@ test('loop guard: the third direct request in a row that never started gets HLS;
   assert.equal((await play(MP4)).body.method, 'direct');
 });
 
-test('Jellyfin says direct for a combination the client did not list → asked again without direct play', async () => {
+test('a combination the client did not list: Jellyfin is asked once, without direct play (no second PlaybackInfo)', async () => {
   alwaysDirect = true;
   try {
     const n = playbackBodies.length;
     const r = await play(MKV);
     assert.equal(r.status, 200, r.raw);
-    assert.equal(playbackBodies.length, n + 2);
+    assert.equal(r.body.method, 'remux');
+    assert.equal(playbackBodies.length, n + 1, 'the file\'s container + codecs are checked before PlaybackInfo');
     assert.equal(playbackBodies.at(-1).EnableDirectPlay, false);
   } finally {
     alwaysDirect = false;
   }
+});
+
+test('PlaybackInfo, media segments and the next episode are fetched at the same time, not one after the other', async () => {
+  slowMs = 400;
+  try {
+    const t = Date.now();
+    const r = await play(MP4);
+    const ms = Date.now() - t;
+    assert.equal(r.status, 200, r.raw);
+    assert.deepEqual(r.body.segments.map((x: any) => x.type), ['credits']);
+    assert.ok(ms < 750, `PlaybackInfo (400 ms) and MediaSegments (400 ms) in parallel, took ${ms} ms`);
+  } finally {
+    slowMs = 0;
+  }
+});
+
+test('progress reuses the segments from the playback answer (no MediaSegments call every 10 s)', async () => {
+  const r = await play(MP4);
+  const n = mediaSegmentCalls;
+  for (let i = 0; i < 3; i++) await req('POST', '/api/playback/progress', { itemId: MP4, sessionId: r.body.sessionId, position: 10 + i, paused: false });
+  assert.equal(mediaSegmentCalls, n);
+});
+
+test('resume: the server picks the start from the saved position (rewind, played, ?t=, «Se sammen»)', async () => {
+  const ud = items.get(MP4).UserData;
+  // getDto caches an item for 3 s (progress reports clear it, like here)
+  const { forgetItem } = await import('../src/engine/jellyfin/items.js');
+  const play = (itemId: string, extra: Record<string, unknown> = {}) => (forgetItem(itemId), req('POST', `/api/items/${itemId}/playback`, { device: CHROME, quality: 'original', ...extra }));
+  try {
+    ud.PlaybackPositionTicks = 1_200_000_000; // 120 s in a 60 s file: runtime − 5
+    assert.equal((await play(MP4, { resume: { rewind: 5 } })).body.startPosition, 55);
+    ud.PlaybackPositionTicks = 400_000_000; // 40 s
+    assert.equal((await play(MP4, { resume: { rewind: 5 } })).body.startPosition, 35);
+    assert.equal((await play(MP4, { resume: true })).body.startPosition, 40);
+    assert.equal((await play(MP4, { resume: { rewind: 5 }, startPosition: 41 })).body.startPosition, 36, '«Fortsett fra …» = the saved position');
+    assert.equal((await play(MP4, { resume: { rewind: 5 }, startPosition: 12 })).body.startPosition, 12, 'its own ?t= is used as it is');
+    assert.equal((await play(MP4, { resume: { rewind: 5, party: true }, startPosition: 41 })).body.startPosition, 41);
+    assert.equal((await play(MP4, { startPosition: 20 })).body.startPosition, 20, 'without resume: startPosition as before');
+    assert.equal((await play(MP4)).body.startPosition, 0);
+    ud.Played = true;
+    assert.equal((await play(MP4, { resume: { rewind: 5 } })).body.startPosition, 0, 'watched → from the start');
+  } finally {
+    ud.PlaybackPositionTicks = 0;
+    ud.Played = false;
+  }
+});
+
+test('resumeStart / parseResume / abortGraceMs', async () => {
+  const { resumeStart, parseResume } = await import('../src/playback/resume.js');
+  assert.equal(resumeStart({ t: null, saved: 20, played: false, rewind: 5, party: false }), 0, 'under 30 s is not a saved position');
+  assert.equal(resumeStart({ t: null, saved: 3, played: false, rewind: 5, party: false }), 0);
+  assert.equal(resumeStart({ t: null, saved: 33, played: false, rewind: 60, party: false }), 0, 'never before 0');
+  assert.deepEqual(parseResume(undefined), null);
+  assert.deepEqual(parseResume(false), null);
+  assert.deepEqual(parseResume({ rewind: 500 }), { rewind: 60, party: false });
+  assert.deepEqual(parseResume({ rewind: 'x', party: true }), { rewind: 0, party: true });
+  const { abortGraceMs } = await import('../src/engine/jellyfin/playback.js');
+  assert.equal(abortGraceMs(13, 12), 0, 'the next segment only waits for ffmpeg – let the seek through at once');
+  assert.equal(abortGraceMs(14, 12), 0);
+  assert.equal(abortGraceMs(40, 12), 2000, 'a jump may be in the middle of an ffmpeg restart');
+  assert.equal(abortGraceMs(5, 12), 2000);
+  assert.equal(abortGraceMs(0, undefined), 2000, 'first segment of the session');
+  assert.equal(abortGraceMs(null, 12), 0);
 });
 
 test('neither direct play nor a stream URL → 409 instead of handing out the raw file', async () => {

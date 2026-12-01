@@ -13,7 +13,8 @@ import { SubtitleSearchPanel, SubtitleUploadForm } from '../components/SubtitleT
 import { clamp, episodeCode, formatClock, subtitleLabel } from '../utils/format';
 import { errorMessage, useInterval } from '../utils/hooks';
 import { airplaySupported, castControls, castItem, castTime, chromecastSupported, endCastSession, isCasting, useCast } from './cast';
-import { versionFor } from '../utils/versions';
+import { rememberedVersion } from '../utils/versions';
+import { loadHls } from './hlsLoader';
 import { buildDeviceProfile, isCellular, preferNativeHls, preferredQuality } from './deviceProfile';
 import { NextEpisodeCard } from './NextEpisodeCard';
 import { clientLog, getWebPrefs, setWebPrefs, STEP_DOWN, useWebPrefs } from '../utils/webPrefs';
@@ -31,7 +32,6 @@ import {
   creditsSegment,
   noteAutoAdvance,
   noteUserInput,
-  resumeStart,
   rewindAfterPause,
   SKIP_WORD,
   skipModeFor,
@@ -56,13 +56,36 @@ export function HostedPlayer({ session }: { session: PlayerSession }) {
 }
 
 interface StreamOptions {
-  startPosition: number;
+  /** null: bare sammen med `resume` – serveren starter fra den lagrede posisjonen */
+  startPosition: number | null;
   quality: QualityId;
   audioIndex?: number;
   subtitleId?: string | null;
   burn?: boolean;
   mediaSourceId?: string;
+  /** Første start: serveren regner ut startposisjonen (docs/API.md «Playback»), så vi slipper å vente på elementet. */
+  resume?: { rewind: number; party?: boolean };
+  /** En feil vises først når dette er ferdig (elementet kan vise seg å være en serie som åpner neste episode). */
+  gate?: Promise<unknown>;
 }
+
+/** Ligger `t` i det som allerede er bufret (da er spolingen umiddelbar)? */
+function isBuffered(v: HTMLVideoElement, t: number): boolean {
+  const b = v.buffered;
+  for (let i = 0; i < b.length; i++) if (b.start(i) <= t && t < b.end(i) - 0.5) return true;
+  return false;
+}
+
+/** Måling til «Vis avspillingsstatistikk» og klientloggen (performance.now()). */
+interface Timing {
+  open: number;
+  answer?: number;
+  firstFrame?: number;
+  seekAt?: number;
+  lastSeekMs?: number;
+}
+
+const secs = (ms: number) => `${(ms / 1000).toFixed(2).replace('.', ',')} s`;
 
 function readVolume(): number {
   try {
@@ -159,6 +182,9 @@ function Player({ session }: { session: PlayerSession }) {
   const pausedAtRef = useRef<number | null>(null);
   const offsetTimer = useRef<number | undefined>(undefined);
   const lastSubRef = useRef<string | null>(null);
+  const timingRef = useRef<Timing>({ open: performance.now() });
+  /** Flere trykk på ±10 s rett etter hverandre i en HLS-strøm blir én spoling (se seekBy). */
+  const seekBurstRef = useRef<{ target: number; until: number; timer?: number } | null>(null);
 
   const duration = info?.duration || mediaDuration || 0;
   const segments: MediaSegment[] = info?.segments?.length ? info.segments : item?.segments ?? [];
@@ -197,7 +223,8 @@ function Player({ session }: { session: PlayerSession }) {
         const res = await api.playback(itemId, {
           mediaSourceId: o.mediaSourceId,
           quality: o.quality,
-          startPosition: o.startPosition,
+          startPosition: o.startPosition ?? undefined,
+          resume: o.resume,
           audioIndex: o.audioIndex,
           subtitleId: o.subtitleId,
           burnSubtitles: o.burn || undefined,
@@ -213,11 +240,14 @@ function Player({ session }: { session: PlayerSession }) {
         if (prev && prev.id !== res.sessionId && prev.isHls) api.stopHls(prev.id).catch(() => undefined);
         sessionRef.current = { id: res.sessionId, isHls: res.isHls };
         pendingStartRef.current = res.startPosition ?? o.startPosition;
+        if (o.resume) lastPosRef.current = res.startPosition ?? o.startPosition ?? 0;
+        timingRef.current.answer = performance.now();
         setSubTracks(res.subtitleTracks);
         setSubtitleId(res.selectedSubtitleId);
         setQuality(res.quality);
         setInfo(res);
       } catch (e) {
+        if (o.gate) await o.gate.catch(() => undefined);
         if (req !== requestRef.current) return;
         setError(errorMessage(e));
         setLoadingStream(false);
@@ -226,28 +256,39 @@ function Player({ session }: { session: PlayerSession }) {
     [itemId],
   );
 
-  // Load item, then request playback.
+  // Avspillingen og elementet hentes samtidig. Før ventet spilleren på elementet (for den lagrede posisjonen) og spurte
+  // først så om avspilling – nå regner serveren ut startposisjonen (`resume`), og elementet gir bare tittel og plakat.
   useEffect(() => {
     let cancelled = false;
-    api
+    timingRef.current = { open: performance.now() };
+    const v = videoRef.current;
+    if (!v || !preferNativeHls(v)) loadHls().catch(() => undefined);
+    const gate = api
       .item(itemId)
       .then((it) => {
         if (cancelled) return;
         if (it.type === 'show' || it.type === 'season') {
+          // Ikke en episode: glem avspillingssvaret (startStream stopper økten) og åpne neste episode
+          requestRef.current++;
           if (it.nextUp) openItem(it.nextUp.id);
-          else setError('Fant ingen episode å spille av');
+          else (setError('Fant ingen episode å spille av'), setLoadingStream(false));
           return;
         }
         setItem(it);
-        // «Spol tilbake når du fortsetter»: en lagret posisjon starter litt før (aldri før 0)
-        const start = resumeStart({ t: session.t, saved: it.userData.position, played: it.userData.played, rewind: comfort.resumeRewind, party: !!session.party });
-        lastPosRef.current = start;
-        const sub = session.sub;
-        // ?sub=off → explicitly no subtitles; ?sub=<id> → that track; absent → server picks from preferences.
-        // «Versjon» valgt på detaljsiden (utils/versions.ts) – bare når kilden finnes ennå
-        void startStream({ startPosition: start, quality, subtitleId: sub === 'off' ? null : sub ?? undefined, mediaSourceId: versionFor(it.id, it.mediaSources) });
       })
-      .catch((e) => !cancelled && (setError(errorMessage(e)), setLoadingStream(false)));
+      .catch((e) => clientLog.warn('kunne ikke hente elementet', errorMessage(e)));
+    const sub = session.sub;
+    // ?sub=off → explicitly no subtitles; ?sub=<id> → that track; absent → server picks from preferences.
+    // «Versjon» valgt på detaljsiden (utils/versions.ts); finnes ikke kilden lenger, spiller serveren den første.
+    // «Spol tilbake når du fortsetter» og ?t= regnes ut på serveren med samme regler som resumeStart (comfort.ts).
+    void startStream({
+      startPosition: session.t,
+      resume: { rewind: comfort.resumeRewind, party: !!session.party },
+      quality,
+      subtitleId: sub === 'off' ? null : sub ?? undefined,
+      mediaSourceId: rememberedVersion(itemId),
+      gate,
+    });
     return () => {
       cancelled = true;
     };
@@ -288,7 +329,7 @@ function Player({ session }: { session: PlayerSession }) {
 
     (async () => {
       if (info.isHls && !preferNativeHls(video)) {
-        const Hls = (await import('hls.js/light')).default;
+        const Hls = await loadHls();
         if (disposed) return;
         if (Hls.isSupported()) {
           let mediaRecovered = false;
@@ -343,7 +384,9 @@ function Player({ session }: { session: PlayerSession }) {
         tryPlay();
       };
       video.addEventListener('loadedmetadata', onMeta, { once: true });
-      video.src = url;
+      // #t=: nettleseren (også Safaris innebygde HLS) begynner å hente ved startposisjonen i stedet for ved 0 og så
+      // spole – en omkoding startes da én gang, ikke to. onMeta spoler fortsatt hvis nettleseren ikke støtter det.
+      video.src = start > 0 ? `${url}#t=${start.toFixed(1)}` : url;
       video.load();
     })();
 
@@ -530,6 +573,11 @@ function Player({ session }: { session: PlayerSession }) {
       Båndbredde: bw ? `${(bw / 1e6).toFixed(1)} Mbps` : '–',
       'Tapte bilder': q ? `${q.droppedVideoFrames} / ${q.totalVideoFrames}` : '–',
       Spiller: hlsRef.current ? 'hls.js' : info.isHls ? 'Innebygd HLS' : 'Direkte fil',
+      // Fra spilleren åpnet til første bilde (i parentes: da serveren svarte), og siste spoling til bildet var tilbake
+      Oppstart: timingRef.current.firstFrame
+        ? `${secs(timingRef.current.firstFrame - timingRef.current.open)}${timingRef.current.answer ? ` (server ${secs(timingRef.current.answer - timingRef.current.open)})` : ''}`
+        : '–',
+      Spoling: timingRef.current.lastSeekMs !== undefined ? secs(timingRef.current.lastSeekMs) : '–',
       Økt: info.sessionId.slice(0, 8),
       ...(info.transcodeReasons?.length ? { Årsak: info.transcodeReasons.join(', ') } : {}),
     });
@@ -567,6 +615,7 @@ function Player({ session }: { session: PlayerSession }) {
     clearTimeout(noticeTimer.current);
     clearTimeout(undoTimer.current);
     clearTimeout(offsetTimer.current);
+    clearTimeout(seekBurstRef.current?.timer);
   }, []);
 
   const togglePlay = useCallback(() => {
@@ -579,10 +628,14 @@ function Player({ session }: { session: PlayerSession }) {
   }, []);
 
   const seek = useCallback(
-    (t: number) => {
+    (t: number, fromBurst = false) => {
       if (isCasting()) return castControls.seek(Math.max(0, t));
       const v = videoRef.current;
       if (!v) return;
+      if (!fromBurst && seekBurstRef.current) {
+        clearTimeout(seekBurstRef.current.timer);
+        seekBurstRef.current = null;
+      }
       const target = clamp(t, 0, Math.max(0, duration - 0.5));
       if (partyRef.current?.beforeSeek(target)) return;
       v.currentTime = target;
@@ -591,7 +644,34 @@ function Player({ session }: { session: PlayerSession }) {
     },
     [duration],
   );
-  const seekBy = (d: number) => seek((isCasting() ? castTime() : videoRef.current?.currentTime ?? 0) + d);
+  /**
+   * ±10 / +30 s. Første trykk spoler med en gang. Flere trykk rett etter hverandre til et sted som ikke er bufret i en
+   * HLS-strøm samles: tidslinjen flytter seg for hvert trykk, men spilleren spoler først når trykkene stopper (300 ms).
+   * Ellers ba hvert trykk serveren om et nytt segment – og en omkoding startet på nytt for hvert av dem.
+   */
+  const seekBy = (d: number) => {
+    if (isCasting()) return seek(castTime() + d);
+    const v = videoRef.current;
+    if (!v) return;
+    const now = performance.now();
+    const burst = seekBurstRef.current && seekBurstRef.current.until > now ? seekBurstRef.current : null;
+    const target = clamp((burst ? burst.target : v.currentTime) + d, 0, Math.max(0, duration - 0.5));
+    if (!burst || !sessionRef.current?.isHls || isBuffered(v, target)) {
+      if (burst) clearTimeout(burst.timer);
+      seek(target, true);
+      seekBurstRef.current = { target, until: now + 600 };
+      return;
+    }
+    clearTimeout(burst.timer);
+    burst.target = target;
+    burst.until = now + 600;
+    lastPosRef.current = target;
+    setTime(target);
+    burst.timer = window.setTimeout(() => {
+      burst.timer = undefined;
+      seek(target, true);
+    }, 300);
+  };
 
   const setVol = (v: number) => {
     const video = videoRef.current;
@@ -1018,9 +1098,18 @@ function Player({ session }: { session: PlayerSession }) {
       if (Math.abs(v.currentTime - pending) > 5) return;
       pendingStartRef.current = null;
     }
+    // Spoling som venter på flere trykk (seekBy): tidslinjen viser målet
+    if (seekBurstRef.current?.timer !== undefined) return;
     lastPosRef.current = v.currentTime;
     setTime(v.currentTime);
     updateBuffered();
+  };
+  /** Tid fra spolingen startet til bildet er der igjen (statistikken «Spoling»). */
+  const noteSeekDone = () => {
+    const tm = timingRef.current;
+    if (tm.seekAt === undefined) return;
+    tm.lastSeekMs = performance.now() - tm.seekAt;
+    tm.seekAt = undefined;
   };
   const updateBuffered = () => {
     const v = videoRef.current;
@@ -1033,6 +1122,12 @@ function Player({ session }: { session: PlayerSession }) {
   const onPlaying = () => {
     const v = videoRef.current;
     if (v && v.playbackRate !== rate) v.playbackRate = rate;
+    const tm = timingRef.current;
+    if (tm.firstFrame === undefined) {
+      tm.firstFrame = performance.now();
+      clientLog.info('første bilde etter', Math.round(tm.firstFrame - tm.open), 'ms', '(serveren svarte etter', tm.answer ? Math.round(tm.answer - tm.open) : '?', 'ms)', info?.method ?? '');
+    }
+    noteSeekDone();
     setPlaying(true);
     setWaiting(false);
     setLoadingStream(false);
@@ -1228,8 +1323,14 @@ function Player({ session }: { session: PlayerSession }) {
         onPause={onPause}
         onWaiting={onStall}
         onCanPlay={() => setWaiting(false)}
-        onSeeking={() => setWaiting(true)}
-        onSeeked={() => setWaiting(false)}
+        onSeeking={() => {
+          setWaiting(true);
+          if (startedRef.current) timingRef.current.seekAt ??= performance.now();
+        }}
+        onSeeked={() => {
+          setWaiting(false);
+          noteSeekDone();
+        }}
         onTimeUpdate={onTimeUpdate}
         onProgress={updateBuffered}
         onDurationChange={(e) => {
