@@ -36,6 +36,18 @@ export const select = {
       return { active: true, ids: next };
     });
   },
+  /** Slå noen på og andre av i én oppdatering (dra for å velge). */
+  endre(paa: string[], av: string[]) {
+    if (!paa.length && !av.length) return;
+    selection.set((s) => {
+      const next = new Set(s.ids);
+      paa.forEach((i) => next.add(i));
+      av.forEach((i) => next.delete(i));
+      return { active: true, ids: next };
+    });
+  },
+  /** Det som er valgt nå (uten å abonnere). */
+  state: () => selection.get(),
   clear() { selection.set({ active: false, ids: new Set() }); },
   ids: () => [...selection.get().ids],
 };
