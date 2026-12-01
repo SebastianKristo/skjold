@@ -43,6 +43,8 @@ async function uploadRecording(uri: string): Promise<Found | null> {
     httpMethod: 'POST',
     uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
     headers: { 'content-type': 'audio/mp4' },
+    // FOREGROUND: bakgrunnsøkten i expo-file-system lages på feil tråd og krasjer appen på iOS 27.
+    sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
   });
   const j = JSON.parse(r.body || '{}') as { match?: Found | null; error?: string; message?: string };
   if (r.status >= 400) throw new Error(j.message ?? j.error ?? `Serveren svarte ${r.status}`);

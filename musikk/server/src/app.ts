@@ -20,7 +20,7 @@ import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import { Readable } from 'node:stream';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, createReadStream, statSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { AppConfig } from './config.js';
 import { initAliases } from './aliases.js';
@@ -2484,6 +2484,17 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const imageDir = join(config.dataDir, 'images');
   mkdirSync(imageDir, { recursive: true });
   const imageFile = (key: string) => join(imageDir, `${createHash('sha1').update(key).digest('hex')}.img`);
+  /**
+   * Er dette et bilde? Kildene kan svare 200 med en feilmelding (Navidrome gir JSON «data not found» når en sang
+   * ikke finnes). Slike svar skal aldri lagres som omslag, ellers vises tomme ruter til cachen slettes.
+   */
+  const isImage = (b: Buffer) => b.length > 8 && (
+    (b[0] === 0xff && b[1] === 0xd8) ||                                              // JPEG
+    (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) ||            // PNG
+    b.subarray(0, 3).toString('latin1') === 'GIF' ||
+    (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') ||
+    b.subarray(4, 8).toString('latin1') === 'ftyp' ||                                 // AVIF/HEIC
+    /^\s*(<\?xml|<svg)/i.test(b.subarray(0, 100).toString('utf8')));
   const sniffImage = (b: Buffer) => (b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b.subarray(0, 4).toString() === 'RIFF' ? 'image/webp' : b[0] === 0x3c ? 'image/svg+xml' : 'image/jpeg');
   const remember = (key: string, v: Img) => {
     if (v.body.length >= 4 * 1024 * 1024) return;
@@ -2508,7 +2519,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       p = (async () => {
         const file = imageFile(key);
         const saved = await readFile(file).catch(() => null);
-        if (saved?.length) {
+        // Et lagret svar som ikke er et bilde (fra før denne sjekken fantes): slett det og hent på nytt.
+        if (saved?.length && !isImage(saved)) await unlink(file).catch(() => undefined);
+        else if (saved?.length) {
           const v = { type: sniffImage(saved), body: saved };
           remember(key, v);
           return v;
@@ -2518,7 +2531,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
         const res = await fetch(up.url, { headers: up.headers, signal: AbortSignal.timeout(60_000) }).catch(() => null);
         if (!res?.ok) return null;
         const body = Buffer.from(await res.arrayBuffer());
-        if (!body.length) return null;
+        if (!body.length || !isImage(body)) return null;
         const v = { type: res.headers.get('content-type') ?? sniffImage(body), body };
         await writeFile(file, body).catch(() => undefined);
         remember(key, v);

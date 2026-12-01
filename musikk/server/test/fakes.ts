@@ -83,7 +83,9 @@ export async function fakeNavidrome(user = 'seb', pass = 'hemmelig'): Promise<Fa
       case 'stream':
         return sendRange(req.headers.range, reply);
       case 'getCoverArt':
-        return reply.header('content-type', 'image/jpeg').send(Buffer.from('JPEGDATA'));
+        // Som Navidrome: et ukjent omslag gir 200 med en JSON-feil, ikke 404.
+        if (String(q.id ?? '').startsWith('mangler')) return { 'subsonic-response': { status: 'failed', error: { code: 70, message: 'data not found' } } };
+        return reply.header('content-type', 'image/jpeg').send(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('JPEGDATA')]));
       default:
         return { 'subsonic-response': { status: 'failed', error: { code: 0, message: `ukjent metode ${method}` } } };
     }
