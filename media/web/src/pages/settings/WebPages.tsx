@@ -1,4 +1,4 @@
-// «Skjold Web» – this browser: Generelt, Avspilling, Undertekster. Most choices are stored in the browser; languages,
+// «Denne nettleseren» (Skjold Web): Utseende, Avspilling, Undertekster. Most choices are stored in the browser; languages,
 // autoplay, «Hopp over» and «Fortsett» are account preferences (they follow you to the apps), and a fixed quality is saved on
 // the account too.
 import { useEffect, useMemo, useState } from 'react';
@@ -82,7 +82,7 @@ export function WebGeneralPage() {
   const { system } = useAuth();
   const f = useWebForm();
   return (
-    <Page title="Generelt" description="Gjelder bare denne nettleseren." advanced>
+    <Page title="Utseende" description="Farger og visning i denne nettleseren, og versjonen du bruker. Fargetemaet følger kontoen din." advanced>
       <Section title="Fargetema" description={<>Aksentfargen på knapper, markeringer og fremdrift. Lagres på {ACCOUNT}, så appene kan følge etter.</>} plain>
         <AccentPicker />
       </Section>
@@ -94,7 +94,7 @@ export function WebGeneralPage() {
           <Toggle checked={f.web.rememberTab} onChange={(v) => f.w('rememberTab', v)} label="Husk valgt fane" />
         </Row>
       </Section>
-      <Section title="Om">
+      <Section title="Om denne nettleseren">
         <Row label="Skjold Web" help={navigator.userAgent}>
           <span className="num a-muted">{import.meta.env.MODE === 'production' ? 'produksjon' : import.meta.env.MODE}</span>
         </Row>

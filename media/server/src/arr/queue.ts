@@ -8,6 +8,7 @@ import { engineActive } from '../engine/state.js';
 import { arr, arrConfigured, arrImageUrl, cached, parseTimeLeft, type ArrKind } from './client.js';
 import { forgetLibraryIndex } from './library.js';
 import type { PathChange } from '../engine/jellyfin/partialScan.js';
+import type { Task } from '../tasks.js';
 
 export interface QueueEntry {
   id: number;
@@ -233,3 +234,28 @@ export const watcher = {
     this.start();
   },
 };
+
+/**
+ * Sonarr/Radarr-nedlastinger som oppgaver for aktivitetsknappen (GET /api/tasks). Leser bare det watcheren sist så –
+ * ingen ekstra kall mot Sonarr/Radarr (watcheren spør hvert minutt så lenge køen ikke er tom).
+ */
+export function arrTasks(): Task[] {
+  const out: Task[] = [];
+  for (const [key, q] of watcher.known) {
+    if (q.status !== 'downloading' && q.status !== 'queued' && q.status !== 'importing' && q.status !== 'paused') continue;
+    out.push({
+      id: `arr:${key}`,
+      type: 'arr',
+      kind: 'arr-download',
+      label: q.status === 'importing' ? `Importerer (${q.kind === 'sonarr' ? 'Sonarr' : 'Radarr'})` : `Laster ned (${q.kind === 'sonarr' ? 'Sonarr' : 'Radarr'})`,
+      item: q.subtitle && q.kind === 'sonarr' ? `${q.title} – ${q.subtitle}` : q.subtitle ? `${q.title} (${q.subtitle})` : q.title,
+      title: q.title,
+      progress: q.progress,
+      status: q.status === 'downloading' || q.status === 'importing' ? 'running' : 'queued',
+      startedAt: null,
+      finishedAt: null,
+      error: null,
+    });
+  }
+  return out.sort((a, b) => b.progress - a.progress);
+}

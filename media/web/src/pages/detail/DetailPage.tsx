@@ -11,7 +11,7 @@ import { Icon, type IconName } from '../../components/Icon';
 import { Img } from '../../components/Img';
 import { LibraryMenu } from '../../components/LibraryMenu';
 import { MediaCard, PersonCard } from '../../components/MediaCard';
-import { Menu, type MenuItem } from '../../components/Menu';
+import { Menu, type MenuEntry } from '../../components/Menu';
 import { PageHeader, posterVars, usePosterSize } from '../../components/PageHeader';
 import { playHref, resumePosition } from '../../components/PlayContext';
 import { libraryHref, useShellData } from '../../components/ShellData';
@@ -153,7 +153,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
     setVersionId(first ? undefined : id);
     setSubChoice('auto'); // sporene hører til kilden
   };
-  // Temamusikk: serien/filmen sin temasang lavt i bakgrunnen (Innstillinger › Skjold Web › Avspilling)
+  // Temamusikk: serien/filmen sin temasang lavt i bakgrunnen (Innstillinger › Denne nettleseren › Avspilling)
   const theme = useThemeMusic(item);
 
   useEffect(() => {
@@ -241,6 +241,15 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
     }
   };
 
+  const analyzeSegments = async () => {
+    try {
+      await api.detectSegments(item.id);
+      notify('Analyserer intro og rulletekst – det kan ta noen minutter', 'success');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    }
+  };
+
   const share = async () => {
     const url = window.location.origin + `/item/${encodeURIComponent(item.id)}`;
     try {
@@ -261,8 +270,8 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   const showId = isShow ? item.id : item.showId;
   const seasonId = isSeason ? item.id : item.seasonId;
 
-  const menuItems: (MenuItem | 'separator')[] = [
-    { label: 'Start «Se sammen» med denne', icon: 'users', onSelect: () => playTarget && void startParty({ item: playTarget }), hidden: !playTarget },
+  // Samme rekkefølge som på kortene (docs/DESIGN.md «Menyer»): avspilling, biblioteket, så «Administrer».
+  const menuItems: MenuEntry[] = [
     { label: 'Spill av fra start', icon: 'replay10', onSelect: () => playTarget && navigate(playHref(playTarget.id, { t: 0, sub })), hidden: !resumeAt || !playTarget },
     {
       label: cast.state === 'connected' ? `Spill av på ${cast.device ?? 'TV'}` : 'Spill av på TV',
@@ -270,18 +279,27 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
       onSelect: () => playTarget && void castItem(playTarget, resumeAt, sub === 'off' ? null : sub),
       hidden: !playTarget || !chromecastSupported(),
     },
+    { label: 'Se sammen …', icon: 'users', onSelect: () => playTarget && void startParty({ item: playTarget }), hidden: !playTarget },
+    'separator',
+    { label: 'Undertekster …', icon: 'subtitles', onSelect: () => setDialog('subtitles'), hidden: !(isMovie || isEpisode) },
     { label: 'Gå til serie', icon: 'tv', onSelect: () => showId && navigate(`/item/${encodeURIComponent(showId)}`), hidden: !showId || isShow },
     { label: 'Gå til sesong', icon: 'list', onSelect: () => seasonId && navigate(`/item/${encodeURIComponent(seasonId)}`), hidden: !isEpisode || !seasonId },
-    { label: 'Undertekster', icon: 'subtitles', onSelect: () => setDialog('subtitles'), hidden: !(isMovie || isEpisode) },
     ...(isAdmin
       ? ([
-          'separator',
-          { label: 'Fiks treff', icon: 'link', onSelect: () => setDialog('identify'), hidden: !(isMovie || isShow) },
-          { label: 'Rediger metadata', icon: 'edit', onSelect: () => setDialog('edit') },
+          { section: 'Administrer' },
           { label: 'Oppdater metadata', icon: 'refresh', onSelect: refresh },
-          { label: 'Rediger intro/rulletekst', icon: 'scissors', onSelect: () => setDialog('segments'), hidden: !(isMovie || isEpisode) },
-          { label: 'Slett fra disk', icon: 'trash', danger: true, onSelect: () => void deleteMedia(), hidden: !canDelete },
-        ] as (MenuItem | 'separator')[])
+          { label: 'Analyser intro og rulletekst', icon: 'waveform', onSelect: () => void analyzeSegments(), hidden: !(isMovie || isShow || isSeason || isEpisode) },
+          { label: 'Fiks treff …', icon: 'link', onSelect: () => setDialog('identify'), hidden: !(isMovie || isShow) },
+          { label: 'Rediger metadata …', icon: 'pencil', onSelect: () => setDialog('edit') },
+          { label: 'Rediger intro og rulletekst …', icon: 'scissors', onSelect: () => setDialog('segments'), hidden: !(isMovie || isEpisode) },
+          {
+            label: 'Vis avspillingshistorikk',
+            icon: 'clock',
+            onSelect: () => navigate(`/settings/status/historikk?item=${encodeURIComponent(item.id)}&title=${encodeURIComponent(isEpisode && item.showTitle ? `${item.showTitle} ${episodeCode(item) ?? ''}`.trim() : item.title)}`),
+            hidden: !(isMovie || isEpisode),
+          },
+          { label: 'Slett fra disk …', icon: 'trash', danger: true, onSelect: () => void deleteMedia(), hidden: !canDelete },
+        ] as MenuEntry[])
       : []),
   ];
 

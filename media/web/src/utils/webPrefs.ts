@@ -1,4 +1,4 @@
-// «Skjold Web» preferences (Innstillinger › Skjold Web): per browser, in localStorage. Settings that also exist as
+// «Skjold Web» preferences (Innstillinger › Denne nettleseren): per browser, in localStorage. Settings that also exist as
 // user preferences on the server (quality, autoplay, intro skip, languages) are written there too.
 import { useSyncExternalStore } from 'react';
 import type { QualityId } from '../api/types';

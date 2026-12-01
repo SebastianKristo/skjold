@@ -43,7 +43,7 @@ function applyDownloadsDir(move: boolean) {
       }
       progress((i + 1) / files.length);
     }
-  });
+  }, undefined, { label: 'Flytter nedlastingsfiler' });
 }
 
 let started = false;

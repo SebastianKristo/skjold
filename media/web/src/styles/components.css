@@ -1171,6 +1171,34 @@ select.input option {
   background: var(--line);
   margin: 6px 8px;
 }
+/* Gruppeoverskrift i en meny («Administrer»): skillelinje over, liten mono-etikett (samme som .menu__heading) */
+.menu__section {
+  margin: 6px 8px 0;
+  padding: 10px 4px 4px;
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.menu__section.is-first {
+  margin-top: 0;
+  padding-top: 6px;
+  border-top: 0;
+}
+.menu__chev {
+  margin-left: auto;
+  color: var(--text-3);
+}
+.menu__item.is-open {
+  background: var(--fill-hover);
+}
+.menu__popover--sub {
+  min-width: 220px;
+  transform-origin: top left;
+}
 
 /* ───────────────────────────── Toast */
 .toasts {

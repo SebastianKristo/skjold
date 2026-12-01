@@ -44,6 +44,10 @@ export interface Preferences {
   resumeRewind: number;
   /** Aksentfargen i klientene (docs/API.md «Fargetema»). */
   accentTheme: AccentTheme;
+  /** Bibliotek-id-er som er tatt ut av sidepanelet (vises under «Mer»). */
+  sidebarHidden: string[];
+  /** Rekkefølgen på bibliotekene i sidepanelet (id-er; bibliotek som mangler kommer sist i serverens rekkefølge). */
+  sidebarOrder: string[];
 }
 
 export const defaultPreferences: Preferences = {
@@ -62,7 +66,13 @@ export const defaultPreferences: Preferences = {
   stillWatchingAfter: 3,
   resumeRewind: 5,
   accentTheme: 'gull',
+  sidebarHidden: [],
+  sidebarOrder: [],
 };
+
+/** Liste med bibliotek-id-er: strenger på 1–200 tegn, høyst 200, uten duplikater. */
+const isIdList = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.length <= 200 && v.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 200) && new Set(v).size === v.length;
 
 const SKIP_KEYS = ['skipIntro', 'skipRecap', 'skipCredits', 'skipCommercials'] as const;
 const isSkipMode = (v: unknown): v is SkipMode => typeof v === 'string' && (SKIP_MODES as readonly string[]).includes(v);
@@ -83,6 +93,8 @@ export function readPreferences(stored: Record<string, unknown> | null | undefin
   p.stillWatchingAfter = isChoice(raw.stillWatchingAfter, STILL_WATCHING_CHOICES) ? raw.stillWatchingAfter : defaultPreferences.stillWatchingAfter;
   p.resumeRewind = isChoice(raw.resumeRewind, RESUME_REWIND_CHOICES) ? raw.resumeRewind : defaultPreferences.resumeRewind;
   p.accentTheme = isAccent(raw.accentTheme) ? raw.accentTheme : defaultPreferences.accentTheme;
+  p.sidebarHidden = isIdList(raw.sidebarHidden) ? raw.sidebarHidden : [];
+  p.sidebarOrder = isIdList(raw.sidebarOrder) ? raw.sidebarOrder : [];
   p.autoSkipIntro = p.skipIntro === 'auto';
   return p;
 }
@@ -104,6 +116,9 @@ export function patchPreferences(stored: Record<string, unknown> | null | undefi
     throw badRequest(`Ugyldig verdi for stillWatchingAfter – bruk ${STILL_WATCHING_CHOICES.join(', ')}`);
   if ('resumeRewind' in b && !isChoice(b.resumeRewind, RESUME_REWIND_CHOICES))
     throw badRequest(`Ugyldig verdi for resumeRewind – bruk ${RESUME_REWIND_CHOICES.join(', ')}`);
+  for (const k of ['sidebarHidden', 'sidebarOrder'] as const) {
+    if (k in b && !isIdList(b[k])) throw badRequest(`Ugyldig verdi for ${k} – bruk en liste med bibliotek-id-er`);
+  }
   if ('autoSkipIntro' in b) {
     if (typeof b.autoSkipIntro !== 'boolean') throw badRequest('autoSkipIntro må være true eller false');
     for (const k of ['skipIntro', 'skipRecap'] as const) {

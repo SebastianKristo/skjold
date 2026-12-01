@@ -100,7 +100,7 @@ export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'm
   const [shuffling, setShuffling] = useState(false);
 
   const explicitTab = params.get('tab') as Tab | null;
-  // Skjold Web › Generelt «Husk valgt fane»: reopen the tab last used for this library
+  // Denne nettleseren › Utseende «Husk valgt fane»: reopen the tab last used for this library
   const tabKey = `skjold.libTab.${libraryId ?? kind ?? 'movie'}`;
   const remembered = getWebPrefs().rememberTab ? readLocal<Tab | null>(tabKey, null) : null;
   const tab: Tab =

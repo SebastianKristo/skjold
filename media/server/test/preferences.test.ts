@@ -155,3 +155,23 @@ test('reklamepauser kan lagres som segmenter (flere per tittel)', async () => {
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.map((s: any) => s.type), ['intro', 'commercial', 'commercial']);
 });
+
+test('sidepanelet: bibliotek som er tatt ut og rekkefølgen lagres per bruker', async () => {
+  const before = await req('GET', '/api/me');
+  assert.deepEqual(before.body.preferences.sidebarHidden, []);
+  assert.deepEqual(before.body.preferences.sidebarOrder, []);
+  const ok = await req('PATCH', '/api/me/preferences', { sidebarHidden: ['lt'], sidebarOrder: ['ls', 'lm'] });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.body.preferences.sidebarHidden, ['lt']);
+  assert.deepEqual(ok.body.preferences.sidebarOrder, ['ls', 'lm']);
+  for (const bad of [{ sidebarHidden: 'lt' }, { sidebarOrder: ['a', 'a'] }, { sidebarHidden: [1] }]) {
+    const r = await req('PATCH', '/api/me/preferences', bad);
+    assert.equal(r.status, 400);
+    assert.match(r.body.error, /Ugyldig verdi for sidebar/);
+  }
+  // en annen bruker påvirkes ikke
+  const other = await req('GET', '/api/me', undefined, adminToken);
+  assert.deepEqual(other.body.preferences.sidebarHidden, []);
+  // ugyldige lagrede verdier leses som tomme lister
+  assert.deepEqual(prefs.readPreferences({ sidebarHidden: 'x', sidebarOrder: null }).sidebarHidden, []);
+});

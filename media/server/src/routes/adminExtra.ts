@@ -458,7 +458,7 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
     const lib = get<{ id: string; name: string }>('SELECT id, name FROM libraries WHERE id = ?', req.params.id);
     if (!lib) throw notFound();
     const { refreshLibraryMetadata } = await import('../metadata/matcher.js');
-    const t = enqueue('scan', 'metadata', `Oppdaterer metadata: ${lib.name}`, (p) => refreshLibraryMetadata(lib.id, true, p), `meta:${lib.id}`);
+    const t = enqueue('scan', 'metadata', `Oppdaterer metadata: ${lib.name}`, (p) => refreshLibraryMetadata(lib.id, true, p), `meta:${lib.id}`, { label: `Oppdaterer metadata for ${lib.name}` });
     return { taskId: t.id };
   });
 
@@ -476,7 +476,7 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
         queueSeasonDetection(se.id, kinds);
         seasons++;
       }
-      for (const m of all<{ id: string }>("SELECT id FROM items WHERE library_id = ? AND type = 'movie'", lib.id)) enqueue('segments', 'segments', 'Leser kapitler', () => detectMovieChapters(m.id), `seg:${m.id}`);
+      for (const m of all<{ id: string }>("SELECT id FROM items WHERE library_id = ? AND type = 'movie'", lib.id)) enqueue('segments', 'segments', 'Leser kapitler', () => detectMovieChapters(m.id), `seg:${m.id}`, { label: 'Leser kapitler' });
     }
     const playable = s.trickplayMode === 'never' ? [] : all<{ id: string }>("SELECT id FROM items WHERE library_id = ? AND type IN ('movie','episode')", lib.id).map((r) => r.id);
     queueTrickplay(playable);

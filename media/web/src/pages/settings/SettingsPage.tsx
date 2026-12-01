@@ -1,5 +1,5 @@
 // /settings – one settings area laid out like Plex Web: a narrow sidebar with plain text groups
-// («<brukernavn>», «Skjold Web», «<servernavn> ▾», «Status») and one page at a time on the right.
+// («<brukernavn>», «Denne nettleseren», «<servernavn> ▾» med underoverskrifter, «Status») and one page at a time on the right.
 // On phones the sidebar is a list that pushes into the pages.
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -7,13 +7,14 @@ import { useAuth } from '../../auth/AuthContext';
 import { UserAvatar } from '../../components/UserAvatar';
 import { useMediaQuery } from '../../utils/hooks';
 import { readLocal, writeLocal } from '../../utils/storage';
-import { joinTarget, LEGACY_SETTINGS, LEGACY_TABS, PAGES, pageFor, searchPages, type GroupId, type SettingsPageDef } from './nav';
+import { GROUP_LABEL, joinTarget, LEGACY_SETTINGS, LEGACY_TABS, movedTarget, PAGES, pageFor, searchPages, SERVER_SECTIONS, type GroupId, type SettingsPageDef } from './nav';
 import { AdvancedProvider, AIcon, Dot, PageTile, useAdminSystem } from './ui';
 import { AccountPage, DevicesPage, LoginSecurityPage, ProfilesPage } from './AccountPages';
 import { WebGeneralPage, WebPlaybackPage, WebSubtitlesPage } from './WebPages';
 import { AnalysisPage } from './AnalysisPage';
 import { AdvancedPage, RemoteAccessPage, ScheduledTasksPage, ServerGeneralPage, TranscodingPage } from './ServerPages';
 import { LibrariesPage } from './LibrariesPage';
+import { DisplayPage } from './DisplayPage';
 import { UsersPage } from './UsersPage';
 import { MetadataPage } from './MetadataPage';
 import { DownloadersPage } from './DownloadersPage';
@@ -33,6 +34,7 @@ const COMPONENTS: Record<string, ComponentType> = {
   'web/undertekster': WebSubtitlesPage,
   'server/generelt': ServerGeneralPage,
   'server/biblioteker': LibrariesPage,
+  'server/visning': DisplayPage,
   'server/intro': AnalysisPage,
   'server/fjerntilgang': RemoteAccessPage,
   'server/brukere': UsersPage,
@@ -65,6 +67,9 @@ export function SettingsPage() {
   if (tab) return <Navigate to={joinTarget(LEGACY_TABS[tab] ?? 'konto', loc.search, loc.hash)} replace />;
   if (path && !page) return <Navigate to={LEGACY_SETTINGS[path] ? joinTarget(LEGACY_SETTINGS[path]!, loc.search, loc.hash) : '/settings'} replace />;
   if (page?.admin && !user.isAdmin) return <Navigate to="/settings/konto" replace />;
+  // Innstillinger som er flyttet til en annen side (gamle bokmerker med #anker eller ?vis=)
+  const moved = page ? movedTarget(page.path, loc.search, loc.hash) : null;
+  if (moved) return <Navigate to={moved} replace />;
   if (!page && !mobile) return <Navigate to="/settings/konto" replace />;
 
   const Body = page ? COMPONENTS[page.path] : undefined;
@@ -164,7 +169,15 @@ function Sidebar({ current }: { current: SettingsPageDef | undefined }) {
     setQ('');
     navigate(`/settings/${p.path}${find ? `?finn=${encodeURIComponent(find)}` : ''}`);
   };
-  const items = (g: GroupId) => PAGES.filter((p) => p.group === g).map((p) => <SideLink key={p.path} p={p} active={current?.path === p.path} />);
+  const items = (g: GroupId) => PAGES.filter((p) => p.group === g && !p.section).map((p) => <SideLink key={p.path} p={p} active={current?.path === p.path} />);
+  const serverSections = SERVER_SECTIONS.map((sec) => (
+    <div key={sec} className="set-sub" role="group" aria-label={sec}>
+      <div className="set-sub__head">{sec}</div>
+      {PAGES.filter((p) => p.group === 'server' && p.section === sec).map((p) => (
+        <SideLink key={p.path} p={p} active={current?.path === p.path} />
+      ))}
+    </div>
+  ));
 
   return (
     <nav className="set-side" aria-label="Innstillinger" ref={nav}>
@@ -191,7 +204,7 @@ function Sidebar({ current }: { current: SettingsPageDef | undefined }) {
               <PageTile page={h.page} />
               <span>
                 {h.page.label}
-                <small>{h.match ?? GROUP_LABEL[h.page.group]}</small>
+                <small>{h.match ?? [GROUP_LABEL[h.page.group], h.page.section].filter(Boolean).join(' › ')}</small>
               </span>
             </button>
           ))}
@@ -206,7 +219,7 @@ function Sidebar({ current }: { current: SettingsPageDef | undefined }) {
             {items('user')}
           </div>
           <div className="set-group">
-            <div className="set-group__head">Skjold Web</div>
+            <div className="set-group__head">Denne nettleseren</div>
             {items('web')}
           </div>
           {user?.isAdmin && (
@@ -227,7 +240,12 @@ function Sidebar({ current }: { current: SettingsPageDef | undefined }) {
                   <span>{system?.name ?? 'Server'}</span>
                   <AIcon name="chevronDown" size={14} className="set-group__chev" />
                 </button>
-                {serverOpen && items('server')}
+                {serverOpen && (
+                  <>
+                    {items('server')}
+                    {serverSections}
+                  </>
+                )}
               </div>
               <div className="set-group">
                 <div className="set-group__head">Status</div>
@@ -241,7 +259,6 @@ function Sidebar({ current }: { current: SettingsPageDef | undefined }) {
   );
 }
 
-const GROUP_LABEL: Record<GroupId, string> = { user: 'Konto', web: 'Skjold Web', server: 'Server', status: 'Status' };
 
 function SideLink({ p, active }: { p: SettingsPageDef; active: boolean }) {
   return (

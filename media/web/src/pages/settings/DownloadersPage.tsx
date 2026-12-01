@@ -22,7 +22,7 @@ export function DownloadersPage() {
     if (await f.save()) window.dispatchEvent(new Event('skjold:system-refresh'));
   };
   return (
-    <Page title="Nedlastere" description="Koble til Sonarr og Radarr for kalenderen og for å søke etter og laste ned filmer og serier.">
+    <Page title="Sonarr og Radarr" description="Koble til Sonarr og Radarr for kalenderen og for å søke etter og laste ned filmer og serier.">
       <FormBody f={{ ...f, save }}>
         {form && (
           <>

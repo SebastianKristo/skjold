@@ -34,6 +34,10 @@ import './store.js';
 
 type Kinds = { intro: boolean; credits: boolean };
 
+/** «Suits – Sesong 6» for aktivitetsknappen. */
+export const seasonItem = (r: { seriesName: string; label: string }) =>
+  r.seriesName && r.label.startsWith(r.seriesName) && r.label.length > r.seriesName.length ? `${r.seriesName} – ${r.label.slice(r.seriesName.length).trim()}` : r.label;
+
 interface EpisodeRef {
   id: string;
   seasonId: string;
@@ -231,7 +235,7 @@ export function queueSeasonScan(trigger: 'added' | 'scheduled' = 'added'): Promi
     enqueue('segments', 'segments', `Finner intro/rulletekst (${todo.length} ${todo.length === 1 ? 'sesong' : 'sesonger'})`, async (progress) => {
       try {
         for (const [i, t] of todo.entries()) {
-          progress(i / todo.length, `Finner intro/rulletekst: ${t.refs[0]!.label} (${i + 1}/${todo.length})`);
+          progress(i / todo.length, `Finner intro/rulletekst: ${t.refs[0]!.label} (${i + 1}/${todo.length})`, seasonItem(t.refs[0]!));
           try {
             await detectJellyfinSeason(t.refs, kinds, (p) => progress((i + p) / todo.length));
             run(
@@ -248,7 +252,7 @@ export function queueSeasonScan(trigger: 'added' | 'scheduled' = 'added'): Promi
       } finally {
         lastProbe = ''; // seasons added while this ran are picked up by the next probe
       }
-    }, 'jfseg-scan');
+    }, 'jfseg-scan', { item: seasonItem(todo[0]!.refs[0]!) });
     return todo.length;
   })().finally(() => (scanning = null));
   return scanning;
@@ -277,7 +281,7 @@ export async function queueSeasonsOf(itemIds: string[]) {
       failReasons.delete(seasonId);
       const sig = seasonSignature(refs.map((e) => ({ id: e.id, size: fileSize(e.path) })), markerKinds(getSettings(), 'added'));
       run('INSERT INTO jf_segment_scans (season_id, signature, scanned_at) VALUES (?, ?, ?) ON CONFLICT(season_id) DO UPDATE SET signature = excluded.signature, scanned_at = excluded.scanned_at', seasonId, sig, now());
-    }, `jfseg:${seasonId}`);
+    }, `jfseg:${seasonId}`, { item: seasonItem(refs[0]!) });
   }
   return n;
 }

@@ -124,7 +124,7 @@ function schedule(d: Row, ms: Dto) {
     });
     fs.renameSync(tmp, target);
     run("UPDATE jf_downloads SET status = 'ready', progress = 1, size = ? WHERE file_key = ?", fs.statSync(target).size, key);
-  });
+  }, undefined, { item: ms.Name ?? null });
 }
 
 async function view(d: Row, userId: string) {

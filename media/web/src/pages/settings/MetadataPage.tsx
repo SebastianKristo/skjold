@@ -292,7 +292,7 @@ function ProvidersSection({ onSubtitleFiles }: { onSubtitleFiles: () => void }) 
                   </>
                 }
               >
-                <ButtonLink size="sm" to="/settings/server/biblioteker?vis=markorer">
+                <ButtonLink size="sm" to="/settings/server/intro?vis=markorer">
                   Vis dekning
                 </ButtonLink>
               </Row>
@@ -398,7 +398,7 @@ function PluginsSection({ status, onChanged, openRepos }: { status: EngineStatus
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<PFilter>('all');
   const [cfg, setCfg] = useState<InstalledPlugin | null>(null);
-  // ?vis=kilder (fra Biblioteker › Temamusikk) åpner Plugin-kilder
+  // ?vis=kilder (fra Forside og visning › Temamusikk) åpner Plugin-kilder
   const [drawer, setDrawer] = useState<'catalog' | 'repos' | null>(openRepos ? 'repos' : null);
   const notify = useToast();
 
