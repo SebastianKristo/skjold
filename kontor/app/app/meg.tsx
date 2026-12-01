@@ -1,12 +1,12 @@
 import { Linking, View } from 'react-native';
-import { api } from '../../src/api';
-import { FilRad, Kort, Seksjon, Side } from '../../src/komponenter';
-import { velgFraTelefonen } from '../../src/velg';
-import { Initialer, Knapp, Ikon, T } from '../../src/ui';
-import { colors } from '../../src/theme';
-import { VARIANT } from '../../src/variant';
+import { api } from '../src/api';
+import { FilRad, Kort, Seksjon, Side } from '../src/komponenter';
+import { velgFraTelefonen } from '../src/velg';
+import { Initialer, Knapp, Ikon, T } from '../src/ui';
+import { colors } from '../src/theme';
+import { VARIANT } from '../src/variant';
 
-/** Meg: kontoen, serveren, «Åpne fil fra telefonen» og logg ut. */
+/** Kontoen (bak profilbildet på Nylige): serveren, «Åpne fil fra telefonen» og logg ut. */
 export default function Meg() {
   const u = api.user;
   return (
