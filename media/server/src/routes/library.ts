@@ -12,7 +12,7 @@ import { fetchRemoteImage, verifyRemoteThumb, REMOTE_IMAGE_MAX_BYTES } from '../
 import { tmdbEnabled } from '../metadata/tmdb.js';
 import { getRating, setRating } from '../ratings.js';
 import { letterIndex } from '../util/letters.js';
-import { builtinRows, cached } from '../libraryRows.js';
+import { builtinRows, cached, genreColor, rowLayout } from '../libraryRows.js';
 import { builtinExtraDetail } from '../extras.js';
 import { getSettings } from '../settings.js';
 import { tmdbPerson } from '../engine/jellyfin/personInfo.js';
@@ -120,10 +120,11 @@ export default async function libraryRoutes(app: FastifyInstance) {
   });
 
   // «Anbefalt»-fanen på biblioteksidene (libraryRows.ts)
-  app.get<{ Querystring: { type?: string; libraryId?: string } }>('/api/recommended', async (req) => {
+  app.get<{ Querystring: { type?: string; libraryId?: string; layout?: string } }>('/api/recommended', async (req) => {
     const type = req.query.type === 'show' ? 'show' : 'movie';
     const libraryId = req.query.libraryId || undefined;
-    return cached(`b:${req.user.id}:${type}:${libraryId ?? ''}`, async () => builtinRows(req.user.id, type, libraryId));
+    const layout = rowLayout(req.query.layout);
+    return cached(`b:${req.user.id}:${type}:${libraryId ?? ''}${layout === 'standard' ? '' : `:${layout}`}`, async () => builtinRows(req.user.id, type, libraryId, new Date(), layout));
   });
 
   app.get<{ Params: { id: string } }>('/api/items/:id', async (req) => {
@@ -164,7 +165,7 @@ export default async function libraryRoutes(app: FastifyInstance) {
         `SELECT i.id FROM items i, json_each(i.genres) g WHERE g.value = ? AND i.backdrop IS NOT NULL ${type ? 'AND i.type = ?' : ''} ORDER BY COALESCE(i.rating,0) DESC LIMIT 1`,
         ...([r.name, type].filter(Boolean) as string[]),
       );
-      return { name: r.name, count: r.count, backdropUrl: sample ? `/api/images/items/${sample.id}/backdrop` : null };
+      return { name: r.name, count: r.count, backdropUrl: sample ? `/api/images/items/${sample.id}/backdrop` : null, color: genreColor(r.name) };
     });
   });
 

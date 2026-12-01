@@ -22,7 +22,7 @@ import { personJobs, personLinks, refreshPersonLater, tmdbPerson, tmdbSeasonCoun
 import { extrasForItems } from './extras.js';
 import { buildFilmography, localFilmography, localKey, pickKnownFor, libraryOf, type LocalIndex } from '../../personPage.js';
 import { getSettings } from '../../settings.js';
-import { cached, refreshRowsFor } from '../../libraryRows.js';
+import { cached, genreColor, refreshRowsFor, rowLayout, type RowLayout } from '../../libraryRows.js';
 import { jellyfinRows } from './libraryRows.js';
 
 const uid = (req: FastifyRequest) => req.user.id;
@@ -50,15 +50,17 @@ const watched = (d: Dto) => !!d.UserData?.Played;
 // ---------- Home ----------
 
 /** «Anbefalt» for en bruker (bufret, se libraryRows.ts `cached`). */
-function recommendedRows(userId: string, type: 'movie' | 'show', libraryId: string | undefined, log?: FastifyBaseLogger) {
-  return cached(`j:${userId}:${type}:${libraryId ?? ''}`, (fast) =>
+function recommendedRows(userId: string, type: 'movie' | 'show', libraryId: string | undefined, log?: FastifyBaseLogger, layout: RowLayout = 'standard') {
+  // Standardoppsettet beholder den gamle nøkkelen; det utvidede (Apple-appene) har sin egen
+  return cached(`j:${userId}:${type}:${libraryId ?? ''}${layout === 'standard' ? '' : `:${layout}`}`, (fast) =>
     jellyfinRows(userId, type, libraryId, new Date(), {
       fast,
+      layout,
       // Trege Jellyfin-spørringer logges, så det er lett å se hva som sinker på en stor server
       onTimings: (t, ms) => {
         if (!log || (ms < 1500 && !t.some((x) => x.dropped))) return;
         const slow = t.filter((x) => x.ms >= 500 || x.dropped).sort((a, b) => b.ms - a.ms).slice(0, 6);
-        log.info({ type, libraryId, fast, ms, slow }, 'recommended rows');
+        log.info({ type, libraryId, layout, fast, ms, slow }, 'recommended rows');
       },
     }));
 }
@@ -179,7 +181,7 @@ function genreTable(userId: string, type: string | null, libraryId: string | nul
     }
     return [...map.entries()]
       .sort((a, b) => b[1].count - a[1].count)
-      .map(([name, e]) => ({ name, count: e.count, backdropUrl: e.sample ? `/api/images/items/${e.sample}/backdrop` : null }));
+      .map(([name, e]) => ({ name, count: e.count, backdropUrl: e.sample ? `/api/images/items/${e.sample}/backdrop` : null, color: genreColor(name) }));
   })();
   genreCache.set(key, { at: Date.now(), p });
   p.catch(() => genreCache.delete(key));
@@ -364,7 +366,12 @@ export function registerBrowse() {
     const r = await home(u);
     // Varm opp «Anbefalt» for Filmer og Serier mens brukeren ser på Hjem, så fanen vises med en gang
     setTimeout(() => {
-      for (const type of ['movie', 'show'] as const) void recommendedRows(u, type, undefined).catch(() => undefined);
+      // Etter hverandre, så Jellyfin ikke får alt på en gang: standard (web, Mac) og utvidet (iPad, iPhone)
+      void (async () => {
+        for (const layout of ['standard', 'extended'] as const) {
+          for (const type of ['movie', 'show'] as const) await recommendedRows(u, type, undefined, undefined, layout).catch(() => undefined);
+        }
+      })();
     }, 1500).unref();
     return r;
   });
@@ -431,7 +438,7 @@ export function registerBrowse() {
     const q = req.query as Record<string, string>;
     const type = q.type === 'show' ? 'show' : 'movie';
     const libraryId = q.libraryId || undefined;
-    return recommendedRows(uid(req), type, libraryId, req.log);
+    return recommendedRows(uid(req), type, libraryId, req.log, rowLayout(q.layout));
   });
 
   on('GET', '/api/items/:id', async (req, _r, p) => detailById(uid(req), p.id!));
