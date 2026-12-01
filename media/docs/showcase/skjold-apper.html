@@ -182,6 +182,14 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .timeline .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #fff; border-radius: 3px; }
 .timeline .seg { position: absolute; top: -3px; bottom: -3px; border-radius: 2px; background: rgba(255,179,64,.55); }
 .timeline .knob { position: absolute; top: 50%; width: 13px; height: 13px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); }
+/* Android: trickplay-miniatyr over tidslinjen mens man drar (mobil) eller trykker ◀ / ▶ (TV) */
+.timeline .tip { position: absolute; bottom: 16px; transform: translateX(-50%); display: grid; justify-items: center; gap: 5px; padding: 5px; border-radius: 12px; background: rgba(0,0,0,.78); opacity: 0; pointer-events: none; transition: opacity .12s; z-index: 3; }
+.timeline .tip .pv { width: 176px; aspect-ratio: 16/9; border-radius: 8px; overflow: hidden; position: relative; }
+.timeline .tip b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.timeline.drag:hover .tip, .timeline .tip.on { opacity: 1; }
+.tv-focus .timeline .tip { bottom: 22px; border-radius: 14px; padding: 6px; }
+.tv-focus .timeline .tip .pv { width: 280px; }
+.tv-focus .timeline .tip b { font-size: 20px; }
 .pctl { display: flex; align-items: center; gap: 1.1em; }
 .pctl .time { font-variant-numeric: tabular-nums; font-size: .85em; color: rgba(255,255,255,.85); }
 .pctl .grow { flex: 1; }
@@ -1226,11 +1234,11 @@ const DEVICES = {
   android: { label: 'Android', icon: 'phone', frame: 'phone android', w: 412, h: 892, nav: 'bottom', fs: 14, gut: 16, os: 'android',
     tech: ['Kotlin', 'Jetpack Compose', 'Media3 / ExoPlayer'], path: 'apps/android/app', title: 'Android mobil og nettbrett',
     status: 'Bygges i GitHub Actions. APK-en ligger på utgivelsen media-android-latest.',
-    points: ['«Logg inn med passkey» i Custom Tabs med den universelle Skjold-passkeyen når serveren er koblet til Skjold Cloud, og Innstillinger viser den under Passkeys', 'Oppstartsanimasjon med Vifte-logoen', 'Innstillinger → Appikon: tre ikoner (activity-alias), startskjermen oppdateres etter noen sekunder', 'Bunnmeny på mobil, navigasjonsskinne på nettbrett', 'ExoPlayer spiller MKV direkte, færre transkodinger', 'Nedlasting med WorkManager og varsel', 'Søk etter undertekster på nett fra spilleren'] },
+    points: ['«Logg inn med passkey» i Custom Tabs med den universelle Skjold-passkeyen når serveren er koblet til Skjold Cloud, og Innstillinger viser den under Passkeys', 'Oppstartsanimasjon med Vifte-logoen', 'Innstillinger → Appikon: tre ikoner (activity-alias), startskjermen oppdateres etter noen sekunder', 'Bunnmeny på mobil, navigasjonsskinne på nettbrett', 'ExoPlayer spiller MKV direkte, færre transkodinger', 'Rask start og spoling: starter når ett sekund er lastet, spoler til nærmeste nøkkelbilde, og trickplay-miniatyren vises over tidslinjen mens du drar (spoler når du slipper)', 'Nedlasting med WorkManager og varsel', 'Søk etter undertekster på nett fra spilleren'] },
   androidtv: { label: 'Android TV', icon: 'tv', frame: 'tv', w: 1920, h: 1080, nav: 'top', fs: 26, gut: 72, os: 'android', tv: true,
     tech: ['Compose for TV', 'tv-material', 'Media3', 'Sideloading (ADB)'], path: 'apps/android/tv', title: 'Android TV / Google TV',
     status: 'Bygges i GitHub Actions (SkjoldMediaTV.apk på media-android-latest). Piltastene flytter fokus her.',
-    points: ['Samme TV-design som Apple TV: sammenleggbar sidemeny, bakgrunn som følger fokus, serieside med episoderad', 'Installeres uten Play-butikken og uten Google-konto: tools/tv.sh koble og installer (se docs/ANDROID-TV.md)', 'tools/tv.sh rydd slår av reklame, anbefalinger og sporing – alt kan angres', '«Hopp over intro» tar fokus automatisk', 'Avspilling med D-pad og medietaster', 'Oppstartsanimasjon med Vifte-logoen'] },
+    points: ['Samme TV-design som Apple TV: sammenleggbar sidemeny, bakgrunn som følger fokus, serieside med episoderad', 'Installeres uten Play-butikken og uten Google-konto: tools/tv.sh koble og installer (se docs/ANDROID-TV.md)', 'tools/tv.sh rydd slår av reklame, anbefalinger og sporing – alt kan angres', '«Hopp over intro» tar fokus automatisk', 'Avspilling med D-pad og medietaster: ◀ / ▶ flytter et mål på tidslinjen med trickplay-miniatyr (raskere når du holder inne) og spoler når du slipper', 'Dolby og DTS sendes rett ut over HDMI når TV-en eller forsterkeren tar det, så filen spilles direkte i stedet for å omkodes', 'Oppstartsanimasjon med Vifte-logoen'] },
 };
 const SCREENS = [['connect', 'Oppsett'], ['login', 'Logg inn'], ['home', 'Hjem'], ['detail', 'Serie'], ['identify', 'Fiks treff'], ['player', 'Spiller'], ['downloads', 'Nedlastinger'], ['search', 'Søk'], ['settings', 'Innstillinger']];
 
@@ -1625,6 +1633,9 @@ function player(d) {
   const fs = d.tv ? 1 : d.w < 500 ? .92 : 1;
   const seg = (a, b, c = '') => `<div class="seg ${c}" style="left:${a / st.dur * 100}%;width:${(b - a) / st.dur * 100}%"></div>`;
   const ep3 = S.eps[2], ep4 = S.eps[3];
+  // Android: miniatyren over tidslinjen. TV: ◀ / ▶ flytter målet (st.scrubT) og spoler når trykkene stopper.
+  const droid = d.os === 'android', shownT = droid && st.scrubT != null ? st.scrubT : t, half = d.tv ? 146 : 93;
+  const tip = droid ? `<div class="tip ${st.scrubT != null ? 'on' : ''}" style="left:clamp(${half}px, ${shownT / st.dur * 100}%, calc(100% - ${half}px))"><div class="pv">${art({ ...S, h: S.h + Math.round(shownT / st.dur * 140) }, 'thumb')}</div><b>${fmt(shownT)}</b></div>` : '';
   const skipBtn = inIntro && !st.panel ? `<button class="skip" data-f data-act="skipIntro" style="right:${pad}px;bottom:${pad + (d.tv ? 170 : 110)}px">${ic('skip')} Hopp over intro</button>` : '';
   const left = Math.max(0, st.countdown);
   const circ = 2 * Math.PI * 16;
@@ -1645,10 +1656,10 @@ function player(d) {
     <div class="shade"></div>${subs}${skipBtn}${d.tv ? nextTv : next}${panel}
     <div class="ptop" style="padding:${pad}px ${pad}px 0"><button class="btn round" data-f data-act="closePlayer" aria-label="Lukk">${ic(d.os === 'android' || d.tv ? 'back' : 'x')}</button><div class="ptitle"><b>Vinterhavn</b><small>S1 · E3 · ${ep3.t}</small></div><span style="margin-left:auto" class="pill">${st.quality === 'Auto' ? 'Original · 4K HDR' : st.quality}</span></div>
     <div class="pbottom" style="padding:0 ${pad}px ${pad + (d.nav === 'bottom' ? 14 : 0)}px">
-      <div class="timeline" data-seek>${seg(...INTRO)}${seg(CREDITS[0], CREDITS[1], 'cr')}<div class="fill" style="width:${t / st.dur * 100}%"></div><div class="knob" style="left:${t / st.dur * 100}%"></div></div>
-      <div class="pctl"><span class="time">${fmt(t)}</span><span class="grow"></span>
+      <div class="timeline ${droid && !d.tv ? 'drag' : ''}" data-seek>${seg(...INTRO)}${seg(CREDITS[0], CREDITS[1], 'cr')}<div class="fill" style="width:${shownT / st.dur * 100}%"></div><div class="knob" style="left:${shownT / st.dur * 100}%"></div>${tip}</div>
+      <div class="pctl"><span class="time">${fmt(shownT)}</span><span class="grow"></span>
         <span class="pgroup"><button data-f data-act="r10" aria-label="Tilbake 10 s">${ic('r10')}</button><button data-f data-act="toggle" aria-label="Spill/pause" style="font-size:1.5em">${ic(st.playing ? 'pause' : 'play')}</button><button data-f data-act="f10" aria-label="Frem 10 s">${ic('f10')}</button></span>
-        <span class="grow"></span><button data-f data-act="panel" aria-label="Lyd og undertekster" style="${st.panel ? 'color:var(--a-accent)' : ''}">${ic('cc')}</button>${d.tv ? '' : `<button aria-label="Bilde-i-bilde">${ic('pip')}</button>`}<span class="time">−${fmt(st.dur - t)}</span></div>
+        <span class="grow"></span><button data-f data-act="panel" aria-label="Lyd og undertekster" style="${st.panel ? 'color:var(--a-accent)' : ''}">${ic('cc')}</button>${d.tv ? '' : `<button aria-label="Bilde-i-bilde">${ic('pip')}</button>`}<span class="time">−${fmt(st.dur - shownT)}</span></div>
     </div></div>`;
 }
 
@@ -2331,6 +2342,17 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------- Actions ---------- */
+// Android TV: hvert trykk flytter målet på tidslinjen (med miniatyr); spolingen skjer når trykkene stopper.
+let scrubTimer;
+function nudgeAndroidTv(delta) {
+  const d = DEVICES[st.dev];
+  if (!(d.tv && d.os === 'android')) return false;
+  st.scrubT = Math.max(0, Math.min(st.dur - 1, (st.scrubT ?? st.t) + delta));
+  render();
+  clearTimeout(scrubTimer);
+  scrubTimer = setTimeout(() => { if (st.scrubT != null) { st.t = st.scrubT; st.countdown = 10; } st.scrubT = null; render(); }, 450);
+  return true;
+}
 function go(screen) {
   st.screen = screen; st.menu = false; st.panel = false; st.err = null; st.sheet = null; focusIdx = 0;
   if (screen !== 'login') st.tvPw = false;
@@ -2417,8 +2439,8 @@ scaler.addEventListener('click', (e) => {
     case 'queue': st.queue = !st.queue; st.panel = false; return render();
     case 'qclose': st.queue = false; return render();
     case 'toggle': st.playing = !st.playing; return render();
-    case 'r10': st.t = Math.max(0, st.t - 10); return render();
-    case 'f10': st.t = Math.min(st.dur - 1, st.t + 10); return render();
+    case 'r10': if (nudgeAndroidTv(-10)) return; st.t = Math.max(0, st.t - 10); return render();
+    case 'f10': if (nudgeAndroidTv(10)) return; st.t = Math.min(st.dur - 1, st.t + 10); return render();
     case 'f30': st.t = Math.min(st.dur - 1, st.t + 30); return render();
     case 'tvPw': st.tvPw = true; return render();
     case 'panel': st.panel = !st.panel; return render();
@@ -2491,6 +2513,12 @@ scaler.addEventListener('scroll', (e) => {
   lastY = y;
 }, true);
 scaler.addEventListener('pointermove', (e) => {
+  const tl = e.target.closest && e.target.closest('.timeline.drag');
+  if (tl) {
+    const r = tl.getBoundingClientRect(), x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), tip = tl.querySelector('.tip');
+    if (tip) { tip.style.left = `clamp(93px, ${x * 100}%, calc(100% - 93px))`; tip.querySelector('b').textContent = fmt(x * st.dur); }
+    return;
+  }
   const sc = e.target.closest && e.target.closest('.wscrub'); if (!sc) return;
   const r = sc.getBoundingClientRect(), x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), t = x * st.dur;
   const tip = sc.querySelector('.tip'); if (!tip) return;
