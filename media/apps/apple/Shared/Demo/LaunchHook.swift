@@ -7,7 +7,8 @@ import UIKit
 //
 //   -SkjoldDemo YES          starter demoen med en gang (AppModel.bootstrap)
 //   -SkjoldOpen <rute>       åpner en side etter oppstart: item:<demo-id>, seeAll:shows, seeAll:movies, search, home
-//   -SkjoldLandscape YES     dreier iPad-en til liggende format
+//   -SkjoldLandscape YES     ber om liggende format (iPadOS med vinduer lar ikke appen bestemme; arbeidsflyten
+//                            dreier derfor simulatoren selv med ⌘←)
 //
 // Uten startargumentene gjør kroken ingenting, så den kan stå i utgivelsesbygg.
 
@@ -30,7 +31,7 @@ enum LaunchHook {
         }
     }
 
-    /// `-SkjoldLandscape YES`: liggende format (simctl kan ikke dreie simulatoren selv).
+    /// `-SkjoldLandscape YES`: ber om liggende format. Virker bare der systemet lar appen bestemme retningen.
     @MainActor
     static func applyOrientation() {
         #if os(iOS)

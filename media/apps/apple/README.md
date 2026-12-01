@@ -96,7 +96,7 @@ Appen åpnes med en testkrok (`Shared/Demo/LaunchHook.swift`) som ikke gjør noe
 |---|---|
 | `-SkjoldDemo YES` | Starter demomodus med en gang (eksempelinnholdet i `Shared/Demo/`) |
 | `-SkjoldOpen <rute>` | Åpner en side etter oppstart: `home`, `search`, `seeAll:shows`, `seeAll:movies` eller `item:<id>` (id-ene i `DemoServer.swift`, f.eks. `demo-open-movies`, `demo-open-movies-s1`, `demo-sintel`, `demo-open-movies-s1e1`) |
-| `-SkjoldLandscape YES` | Dreier iPad-en til liggende format |
+| `-SkjoldLandscape YES` | Ber om liggende format (iPadOS med vinduer lar ikke appen bestemme, så arbeidsflyten dreier simulatoren med ⌘← i Simulator-appen) |
 
 Lokalt: `xcrun simctl launch <udid> no.kristo.skjold.media.app -SkjoldDemo YES -SkjoldOpen item:demo-sintel`.
 
