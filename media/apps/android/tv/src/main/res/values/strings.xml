@@ -95,9 +95,10 @@
     <string name="skip_intro">Hopp over intro</string>
     <string name="skip_recap">Hopp over sammendrag</string>
     <string name="next_episode">Neste episode</string>
-    <string name="starts_in">Starter om %1$d s</string>
-    <string name="play_now">Spill nå</string>
-    <string name="watch_credits">Se rulletekst</string>
+    <string name="play_now">Spill av nå</string>
+    <string name="play_in">Spill av om %1$d</string>
+    <string name="play_next">Spill av neste</string>
+    <string name="play_next_when_ready">Spill av neste når du er klar</string>
 
     <string name="login_with_code">Logg inn med kode</string>
     <string name="login_with_password">Logg inn med passord</string>

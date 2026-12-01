@@ -43,7 +43,7 @@ Preferences = {
   skipCredits: SkipMode             // default "ask"
   skipCommercials: SkipMode         // default "ask" (segments of type "commercial")
   // «Fortsett»
-  stillWatchingAfter: 0 | 2 | 3 | 4 | 5   // episodes in a row without input before «Ser du fortsatt på?»; 0 = off; default 3
+  stillWatchingAfter: 0 | 2 | 3 | 4 | 5   // no longer read by the clients (see «Neste episode» below); kept for older clients; default 3
   resumeRewind: 0 | 5 | 10 | 15 | 30      // seconds; 0 = off; default 5
   accentTheme: AccentTheme          // default "gull" – see «Fargetema» below
   sidebarHidden: string[]           // library ids taken out of the web sidebar (shown under «Mer»); default []
@@ -64,8 +64,20 @@ other value; unknown keys are ignored as before). Server side: `server/src/prefe
 | `skipCredits` | `ask` | Episodes: the next-episode card appears when the credits start (countdown if `autoPlayNext`). Films / last episode: «Hopp over rulletekst» – jumps to the end and shows «Ferdig» («Se igjen», «Lukk», «Mer som dette»); the same card shows when a film ends by itself |
 | | `auto` | Episodes: straight to the next episode (or, with `autoPlayNext` off, to the end with the card, no countdown). Films / last episode: playback ends and the player closes. A scene after the credits (credits end > 2 s before the file ends) is never skipped – only the credits, with «Angre» |
 | | `off` | Credits play; the next-episode card only shows in the last 30 s; the player closes at the end |
-| `stillWatchingAfter` | N > 0 | After N episodes in a row started automatically with no key, click, touch or scroll, pause before the next one and ask «Ser du fortsatt på?» («Fortsett å se» / «Stopp»). Any input resets the count |
+| `stillWatchingAfter` | – | Not used any more. The clients stop after three episodes in a row on their own instead (see «Neste episode» below). Kept so older clients and stored values still validate |
 | `resumeRewind` | S > 0 | Resuming from a saved position starts S s earlier (never before 0); after a pause longer than 10 min, playing again rewinds S s |
+
+#### «Neste episode» (same in every client)
+
+When the credits start (or the episode ends when there is no credits segment; web: the last 30 s) the card «Neste
+episode» shows the image, «S1 · E4 · Tittel», «Spill av om 10» with a fill that runs (pressing it plays now) and «Lukk»
+(stops the countdown). At 0 the next episode starts by itself. After **3** episodes in a row started this way
+(`AUTO_NEXT_LIMIT` in web `player/autoNext.ts`, `AutoNextChain.limit` in Apple, `AutoNextChain.LIMIT` in Android) the card shows only «Spill av
+neste» and «Spill av neste når du er klar», and the video stops at the end. Any key, click, touch, remote button, pause,
+seek, «Spill av nå» / «Spill av neste» or starting something from the app resets the count. The count lives for the
+session (not stored between app starts). With `autoPlayNext` off there is never a countdown. «Se sammen»: members who
+follow the host never start the next episode; the host follows these rules. On TV the button gets focus, but a press in
+the first second does nothing, so a press meant for the player does not start the next episode by accident.
 
 Migration: a stored `autoSkipIntro: true` without the new keys reads as `skipIntro = skipRecap = "auto"`. Older clients
 that `PATCH { autoSkipIntro }` set both: `true` → `auto`, `false` → `ask` (an `off` stays `off`); the new key wins when

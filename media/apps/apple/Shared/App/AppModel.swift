@@ -76,6 +76,8 @@ final class AppModel {
 
     let network = NetworkMonitor()
     let progressQueue = ProgressQueue()
+    /// «Neste episode»: episoder på rad som har startet av seg selv (lever mellom spillerne, lagres ikke).
+    let autoNext = AutoNextChain()
     #if !os(tvOS)
     let downloads = DownloadManager()
     #endif

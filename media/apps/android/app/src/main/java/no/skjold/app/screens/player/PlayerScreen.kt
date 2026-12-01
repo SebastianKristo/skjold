@@ -68,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -199,7 +200,12 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
     var controlsVisible by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf(Panel.None) }
     var interaction by remember { mutableIntStateOf(0) }
-    fun poke() { interaction++; controlsVisible = true }
+    fun poke() {
+        interaction++
+        controlsVisible = true
+        // Noe brukeren gjorde: «Neste episode»-telleren starter på null.
+        controller.noteUserActivity()
+    }
 
     // Auto-hide controls while playing.
     LaunchedEffect(controlsVisible, state.isPlaying, interaction, panel) {
@@ -230,6 +236,8 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
                             if (panel != Panel.None) panel = Panel.None
                             else controlsVisible = !controlsVisible
                             interaction++
+                            // Et trykk i spilleren betyr at noen ser på: «Neste episode»-telleren starter på null.
+                            controller.noteUserActivity()
                         },
                         onDoubleTap = { offset ->
                             controller.seekBy(if (offset.x < size.width / 2) -10.0 else 10.0)
@@ -538,23 +546,54 @@ private fun NextEpisodeCard(state: PlayerUiState, onPlay: () -> Unit, onDismiss:
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            state.nextCountdown?.let {
-                Text(stringResource(R.string.starts_in, it), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
+            if (state.nextWaitsForUser) {
+                Text(stringResource(R.string.play_next_when_ready), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
             }
+            val countdown = state.nextCountdown
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallButton(stringResource(R.string.play_now), accent = true, onClick = onPlay)
-                if (!state.ended) SmallButton(stringResource(R.string.watch_credits), accent = false, onClick = onDismiss)
+                SmallButton(
+                    when {
+                        countdown != null -> stringResource(R.string.play_in, countdown)
+                        state.nextWaitsForUser -> stringResource(R.string.play_next)
+                        else -> stringResource(R.string.play_now)
+                    },
+                    accent = true,
+                    progress = countdown?.let { nextProgress(it) },
+                    onClick = onPlay,
+                )
+                if (!state.ended) SmallButton(stringResource(R.string.close), accent = false, onClick = onDismiss)
             }
         }
     }
 }
 
+/** Hvor langt nedtellingen har kommet (0…1) – fyllet i «Spill av om 10». */
+private fun nextProgress(secondsLeft: Int): Float {
+    val total = no.skjold.player.AutoNextChain.COUNTDOWN_SECONDS.toFloat()
+    return ((total - secondsLeft) / total).coerceIn(0f, 1f)
+}
+
+/** Liten kapsel. [progress] (0…1): et lyst fyll som går fra venstre («Spill av om 10»). */
 @Composable
-private fun SmallButton(text: String, accent: Boolean, onClick: () -> Unit) {
+private fun SmallButton(text: String, accent: Boolean, progress: Float? = null, onClick: () -> Unit) {
+    val fill by androidx.compose.animation.core.animateFloatAsState(
+        progress ?: 0f,
+        tween(1_000, easing = androidx.compose.animation.core.LinearEasing),
+        label = "button-fill",
+    )
     Box(
         Modifier
             .clip(CircleShape)
             .background(if (accent) Skj.colors.accent else Color.White.copy(alpha = 0.16f))
+            .then(
+                if (progress != null) {
+                    Modifier.drawBehind {
+                        drawRect(Color.White.copy(alpha = 0.35f), size = androidx.compose.ui.geometry.Size(size.width * fill, size.height))
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
