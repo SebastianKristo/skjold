@@ -76,6 +76,16 @@ export interface AssetDetail extends Asset {
   albums: { id: string; name: string }[];
   /** Videodelen av et levende bilde: om den er klar til å spilles, og hvor lang den er. */
   liveVideo?: { id: string; durationMs: number | null; ready: boolean } | null;
+  /** Hvor bildet kom fra: «upload», «library» (mappe på serveren) eller «immich». */
+  source?: string | null;
+  /** Enheten som lastet opp (det appen sendte som device_id). */
+  deviceId?: string | null;
+  /** Når bildet kom til serveren. */
+  uploadedAt?: string | null;
+  /** HDR, når serveren vet det. */
+  hdr?: boolean;
+  /** Du eier bildet (og kan endre beskrivelse, dato og sted). Eldre servere sender det ikke: da antar vi ja. */
+  isOwner?: boolean;
 }
 
 export interface Bucket {

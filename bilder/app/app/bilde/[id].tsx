@@ -23,7 +23,10 @@ import { EksportVert, lagreRedigert } from '../../src/components/redigering/lagr
 import { NY_REDIGERING } from '../../src/redigering/justering';
 import { toast } from '../../src/store';
 import { VideoPage } from '../../src/components/VideoPage';
-import { fitSize, ZoomImage } from '../../src/components/ZoomImage';
+import { fitSize, ZoomImage, type ZoomKommando } from '../../src/components/ZoomImage';
+import { BRED_VISNING, INFO_BREDDE, INFO_NOKKEL, infoValgNa, Verktoyrad, type Verktoy } from '../../src/components/visning/Verktoyrad';
+import { dialogApen } from '../../src/components/Dialog';
+import { getJson, setJson } from '../../src/storage';
 import { getViewerList } from '../../src/store';
 import { skalApneInfo, skalLukke, type SveipHandlere } from '../../src/sveip';
 import { colors } from '../../src/theme';
@@ -36,6 +39,9 @@ import type { Asset, AssetDetail } from '../../src/types';
  * filmstripen og del / favoritt, info, rediger / slett nederst. Trykk på bildet skjuler og viser dem.
  * Levende bilder: hold LIVE-pillen under datokapselen (eller bildet) for å spille bevegelsen; et kort trykk på pillen
  * slår automatisk avspilling av og på (huskes på enheten).
+ * Brede skjermer (fra 900 punkter: web på PC og Mac, iPad liggende) får et eget oppsett: tilbake øverst til venstre,
+ * én verktøyrad øverst til høyre (Del, Rediger, Zoom, Info, Favoritt, Slett, «⋯»), piler på kantene og infopanelet
+ * fast til høyre (valget huskes). Filmstripen kommer fram nederst når musa er der. Tastene står i verktøyraden.
  * Dra bildet (eller videoen) ned for å lukke: det følger fingeren og krymper litt, og bakgrunnen tones ut. Slipper du
  * langt nok ned eller med fart, lukkes visningen; ellers spretter bildet tilbake. Dra opp åpner infopanelet.
  */
@@ -44,12 +50,16 @@ export default function Viewer() {
   const win = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
+  const bred = win.width >= BRED_VISNING;
   const [list, setList] = useState<Asset[]>(() => getViewerList());
   const [index, setIndex] = useState(() => Math.max(0, getViewerList().findIndex((a) => a.id === id)));
-  const [size, setSize] = useState({ w: win.width, h: win.height });
   const [zoomed, setZoomed] = useState(false);
   const [chrome, setChrome] = useState(true);
-  const [info, setInfo] = useState(wide && Platform.OS === 'web');
+  const [info, setInfo] = useState(() => (bred ? infoValgNa() : wide && Platform.OS === 'web'));
+  // Start med riktig bredde når infopanelet står ved siden av bildet, så bladingen ikke viser nabobildet før onLayout.
+  const [size, setSize] = useState(() => ({ w: win.width - (wide && info ? (bred ? INFO_BREDDE : 360) : 0), h: win.height }));
+  const [zoomK, setZoomK] = useState<ZoomKommando>({ n: 0, steg: 'veksle' });
+  const [stripe, setStripe] = useState(false);
   const [showFaces, setShowFaces] = useState(true);
   const [detail, setDetail] = useState<AssetDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -99,6 +109,22 @@ export default function Viewer() {
   }, [current?.id, api.version]);
 
   const close = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/')), []);
+
+  // Brede skjermer: husk om infopanelet var åpent (på iPad leses valget etter oppstart).
+  const bredRef = useRef(bred);
+  bredRef.current = bred;
+  useEffect(() => {
+    if (!bred || Platform.OS === 'web') return;
+    void getJson<boolean>(INFO_NOKKEL, true).then((v) => setInfo(Boolean(v)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const veksleInfo = useCallback(() => {
+    setInfo((v) => {
+      if (bredRef.current) void setJson(INFO_NOKKEL, !v);
+      return !v;
+    });
+  }, []);
+  const zoom = useCallback((steg: ZoomKommando['steg']) => setZoomK((k) => ({ n: k.n + 1, steg })), []);
 
   // Sveip opp/ned fra bildet eller videoen. Handlerne er stabile (refs), så sidene ikke tegnes på nytt for hvert sveip.
   const sveipState = useRef({ mode: null as 'ned' | 'opp' | null, closing: false });
@@ -181,22 +207,55 @@ export default function Viewer() {
     return () => clearTimeout(t);
   }, [lysbilder, index, list.length, go]);
 
-  // Tastatur på web og iPad: piltaster, Esc, i, f.
+  const isFav = Boolean(detail?.id === current?.id ? detail?.isFavorite : current?.isFavorite);
+
+  // Tastatur på web og iPad: ← → blar, Esc lukker, i info, e rediger, f favoritt, Delete sletter (spør først),
+  // + og − zoomer. Ikke mens du skriver, i redigeringen eller med en dialog åpen.
+  const tast = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  tast.current = (e: KeyboardEvent) => {
+    const mal = e.target as HTMLElement | null;
+    if (mal && (mal.tagName === 'INPUT' || mal.tagName === 'TEXTAREA' || mal.isContentEditable)) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || rediger || dialogApen()) return;
+    if (meny) { if (e.key === 'Escape') setMeny(false); return; }
+    const k = e.key;
+    if (k === 'ArrowRight') go(1);
+    else if (k === 'ArrowLeft') go(-1);
+    else if (k === 'Escape') close();
+    else if (k === 'i' || k === 'I') veksleInfo();
+    else if (k === 'f' || k === 'F') void toggleFav();
+    else if (k === 'e' || k === 'E') apneRedigering();
+    else if (k === 'Delete' || k === 'Backspace') void remove();
+    else if (k === '+' || k === '=') zoom('inn');
+    else if (k === '-' || k === '−') zoom('ut');
+    else return;
+    e.preventDefault();
+  };
   useEffect(() => {
     if (Platform.OS !== 'web') return;
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
-      if (e.key === 'ArrowRight') go(1);
-      else if (e.key === 'ArrowLeft') go(-1);
-      else if (e.key === 'Escape') { if (!rediger) close(); }
-      else if (e.key === 'i') setInfo((v) => !v);
-      else if (e.key === 'f' && current) void A.toggleFavorite([current.id], Boolean(detail?.isFavorite ?? current.isFavorite));
-    };
+    const onKey = (e: KeyboardEvent) => tast.current(e);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, close, current, detail, rediger]);
+  }, []);
 
-  const isFav = Boolean(detail?.id === current?.id ? detail?.isFavorite : current?.isFavorite);
+  // Brede skjermer på web: filmstripen kommer fram når musa er nederst over bildet.
+  const infoBredde = bred && info ? INFO_BREDDE : 0;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !bred) { setStripe(false); return; }
+    const onMove = (e: MouseEvent) => {
+      const vis = e.clientY > window.innerHeight - 120 && e.clientX < window.innerWidth - infoBredde;
+      setStripe((v) => (v === vis ? v : vis));
+    };
+    const ut = () => setStripe(false);
+    window.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseleave', ut);
+    return () => { window.removeEventListener('mousemove', onMove); document.removeEventListener('mouseleave', ut); };
+  }, [bred, infoBredde]);
+
+  const apneRedigering = () => {
+    if (!current) return;
+    if (current.type === 'image') setRediger(true);
+    else toast('Videoer kan ikke redigeres ennå.');
+  };
 
   const toggleFav = async () => {
     if (!current) return;
@@ -271,6 +330,19 @@ export default function Viewer() {
     }
   };
 
+  /** Beskrivelsen fra infopanelet (PATCH /api/assets/:id med description). */
+  const lagreBeskrivelse = async (tekst: string | null) => {
+    if (!current) return;
+    try {
+      await api.updateAsset(current.id, { description: tekst });
+      toast(tekst ? 'Beskrivelsen er lagret' : 'Beskrivelsen er fjernet');
+      refreshDetail();
+    } catch (e) {
+      toast((e as Error).message || 'Kunne ikke lagre beskrivelsen.');
+      throw e;
+    }
+  };
+
   const refreshDetail = () => {
     if (!current) return;
     api.asset(current.id).then((d) => {
@@ -284,10 +356,13 @@ export default function Viewer() {
     setSize({ w: width, h: height });
   };
 
-  // Hold riktig side når bredden endres (infopanelet åpnes, skjermen snus).
+  // Hold riktig side når bredden endres (infopanelet åpnes, skjermen snus). På web kan nettleseren flytte rullingen
+  // etter at sidene har fått ny bredde, så vi legger den på plass en gang til litt etterpå.
   useEffect(() => {
-    const t = setTimeout(() => pager.current?.scrollToIndex({ index, animated: false }), 0);
-    return () => clearTimeout(t);
+    const plass = () => pager.current?.scrollToOffset({ offset: index * size.w, animated: false });
+    const t = setTimeout(plass, 0);
+    const t2 = Platform.OS === 'web' ? setTimeout(plass, 120) : undefined;
+    return () => { clearTimeout(t); if (t2) clearTimeout(t2); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size.w]);
 
@@ -317,6 +392,8 @@ export default function Viewer() {
         height={size.h}
         onZoom={setZoomed}
         onTap={onTap}
+        zoom={zoomK}
+        aktiv={active}
         onHoldStart={liveHere ? holdStart : undefined}
         onHoldEnd={liveHere ? holdEnd : undefined}
         sveip={active ? sveip : undefined}
@@ -336,7 +413,7 @@ export default function Viewer() {
         ) : null}
       />
     );
-  }, [size.w, size.h, index, faces, live, liveReady, holdStart, holdEnd, liveEnded, sveip, onTap]);
+  }, [size.w, size.h, index, faces, live, liveReady, holdStart, holdEnd, liveEnded, sveip, onTap, zoomK]);
 
   const phoneInfo = info && !wide;
   sveipCtx.current = { phoneInfo, info, height: size.h, index };
@@ -373,6 +450,17 @@ export default function Viewer() {
 
   const data = useMemo(() => list, [list]);
 
+  // Verktøyraden på brede skjermer.
+  const verktoy: Verktoy[] = [
+    { id: 'del', icon: 'share', label: 'Del', onPress: () => { if (current) void A.shareAssets([current.id]); } },
+    { id: 'rediger', icon: 'sliders', label: erBilde ? 'Rediger' : 'Videoer kan ikke redigeres ennå', tast: 'E', onPress: apneRedigering, dempet: !erBilde },
+    { id: 'zoom', icon: zoomed ? 'zoomOut' : 'zoomIn', label: zoomed ? 'Zoom ut' : 'Zoom inn', tast: '+ −', onPress: () => zoom('veksle'), dempet: !erBilde },
+    { id: 'info', icon: 'info', label: info ? 'Skjul info' : 'Vis info', tast: 'I', onPress: veksleInfo, aktiv: info },
+    { id: 'favoritt', icon: 'heart', label: isFav ? 'Fjern fra favoritter' : 'Favoritt', tast: 'F', onPress: () => void toggleFav(), color: isFav ? colors.accent : undefined, fill: isFav ? colors.accent : undefined },
+    { id: 'slett', icon: 'trash', label: 'Slett', tast: 'Del', onPress: () => void remove() },
+    { id: 'mer', icon: 'more', label: 'Mer', onPress: () => setMeny(true) },
+  ];
+
   return (
     <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
       {/* Bakgrunnen er egen, så den kan tones ut og vise rutenettet under når du drar bildet ned. */}
@@ -391,7 +479,7 @@ export default function Viewer() {
               showsHorizontalScrollIndicator={false}
               keyExtractor={(a) => a.id}
               renderItem={renderPage}
-              extraData={[size.w, size.h, index, faces, live, liveReady]}
+              extraData={[size.w, size.h, index, faces, live, liveReady, zoomK]}
               initialScrollIndex={index}
               getItemLayout={(_, i) => ({ length: size.w, offset: size.w * i, index: i })}
               onMomentumScrollEnd={onScrollEnd}
@@ -403,7 +491,15 @@ export default function Viewer() {
           ) : null}
         </Animated.View>
 
-        {chrome ? (
+        {chrome && bred ? (
+          <Animated.View style={[st.top, st.toppBred, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
+            <View style={st.toppVenstre} pointerEvents="box-none">
+              <GlassKnapp icon="back" label="Lukk (Esc)" onPress={close} />
+              {isLive ? <LivePille auto={auto} spiller={live.playing !== null} onAuto={toggleLive} onHoldStart={holdStart} onHoldSlutt={holdEnd} /> : null}
+            </View>
+            <Verktoyrad verktoy={verktoy} />
+          </Animated.View>
+        ) : chrome ? (
           <Animated.View style={[st.top, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
             <GlassKnapp icon="back" label="Lukk" onPress={close} />
             <View style={st.toppMidt} pointerEvents="box-none">
@@ -426,7 +522,13 @@ export default function Viewer() {
           </Animated.View>
         ) : null}
 
-        {chrome && !phoneInfo ? (
+        {bred && stripe && list.length > 1 ? (
+          <View style={st.stripeBred} pointerEvents="box-none">
+            <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} />
+          </View>
+        ) : null}
+
+        {chrome && !phoneInfo && !bred ? (
           <Animated.View style={[st.bunn, { opacity: chromeOpacity, paddingBottom: (wide ? 12 : insets.bottom) + 8 }]} pointerEvents="box-none">
             <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} />
             <View style={st.bunnRad} pointerEvents="box-none">
@@ -441,7 +543,12 @@ export default function Viewer() {
           </Animated.View>
         ) : null}
 
-        {Platform.OS === 'web' && wide && chrome && list.length > 1 ? (
+        {bred && chrome && list.length > 1 ? (
+          <>
+            {index > 0 ? <GlassKnapp icon="chevronLeft" label="Forrige (←)" size={24} onPress={() => go(-1)} style={[st.navBred, { left: 16 }]} /> : null}
+            {index < list.length - 1 ? <GlassKnapp icon="chevronRight" label="Neste (→)" size={24} onPress={() => go(1)} style={[st.navBred, { right: 16 }]} /> : null}
+          </>
+        ) : Platform.OS === 'web' && wide && chrome && list.length > 1 ? (
           <>
             {index > 0 ? <IconButton icon="back" label="Forrige" onPress={() => go(-1)} color="#fff" style={[st.nav, { left: 12 }]} /> : null}
             {index < list.length - 1 ? <IconButton icon="forward" label="Neste" onPress={() => go(1)} color="#fff" style={[st.nav, { right: 12 }]} /> : null}
@@ -450,12 +557,22 @@ export default function Viewer() {
       </View>
 
       {info ? (
-        <Animated.View style={wide ? [st.side, { opacity: bgOpacity }] : [st.sheet, { paddingBottom: insets.bottom }]}>
-          <InfoPanel detail={detail && detail.id === current?.id ? detail : null} loading={loading} onClose={() => setInfo(false)} showFaces={showFaces} onToggleFaces={() => setShowFaces((v) => !v)} />
+        <Animated.View style={bred ? [st.side, st.sideBred, { opacity: bgOpacity }] : wide ? [st.side, { opacity: bgOpacity }] : [st.sheet, { paddingBottom: insets.bottom }]}>
+          <InfoPanel
+            detail={detail && detail.id === current?.id ? detail : null}
+            loading={loading}
+            onClose={bred ? veksleInfo : () => setInfo(false)}
+            showFaces={showFaces}
+            onToggleFaces={() => setShowFaces((v) => !v)}
+            bred={bred}
+            onEndreDato={() => void merValg('dato')}
+            onEndreSted={() => void merValg('sted')}
+            onBeskrivelse={lagreBeskrivelse}
+          />
         </Animated.View>
       ) : null}
 
-      {meny ? <MerMeny topp={toppY + KNAPP + 8} rad={radValg} valg={menyValg} onVelg={(v) => void merValg(v)} onLukk={() => setMeny(false)} /> : null}
+      {meny ? <MerMeny topp={toppY + (bred ? 52 : KNAPP) + 8} hoyre={12 + infoBredde} rad={radValg} valg={menyValg} onVelg={(v) => void merValg(v)} onLukk={() => setMeny(false)} /> : null}
       {rediger && current ? (
         <Redigering
           asset={current}
@@ -475,6 +592,11 @@ const st = StyleSheet.create({
   kapsel: { height: KNAPP, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center', minWidth: 120 },
   bunn: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: 12 },
   bunnRad: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },
+  toppBred: { justifyContent: 'space-between', paddingHorizontal: 16 },
+  toppVenstre: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  navBred: { position: 'absolute', top: '50%', marginTop: -23 },
+  stripeBred: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 14, paddingBottom: 16, backgroundColor: 'rgba(0,0,0,0.45)' },
+  sideBred: { width: INFO_BREDDE },
   nav: { position: 'absolute', top: '50%', marginTop: -21, backgroundColor: 'rgba(20,20,21,0.7)' },
   side: { width: 360, borderLeftWidth: 1, borderLeftColor: colors.line },
   sheet: { flex: 1, borderTopLeftRadius: 18, borderTopRightRadius: 18, overflow: 'hidden', borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.card },

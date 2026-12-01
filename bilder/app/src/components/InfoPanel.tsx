@@ -1,16 +1,20 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { api } from '../api';
-import { bytes, longDate, time } from '../format';
+import { bytes, duration, longDate, shortDate, time } from '../format';
 import { kartTilgjengelig } from '../kart';
-import { colors } from '../theme';
+import { colors, fonts } from '../theme';
 import type { AssetDetail } from '../types';
 import { FaceAvatar } from './SkjoldRing';
 import { Icon, type IconName } from './Icon';
 import { MiniMap } from './MiniMap';
 import { IconButton, Kicker, Loading, T } from './ui';
+import { eksponering, filLinje, opplastetFra, tidssone } from './visning/infoTekst';
 
 // Infopanelet i visningen: dato, sted på et lite kart, kamera og objektiv, personer, ting, album og stikkord.
+// På brede skjermer (web på PC og Mac, iPad liggende) står det fast til høyre med et eget oppsett (InfoBred):
+// beskrivelse du kan skrive rett inn, «Detaljer» som rader med ikon og blyant, personer og album, og kartet nederst.
 
 function Line({ icon, title, sub, mono }: { icon: IconName; title: string; sub?: string | null; mono?: boolean }) {
   return (
@@ -24,27 +28,24 @@ function Line({ icon, title, sub, mono }: { icon: IconName; title: string; sub?:
   );
 }
 
-function shutterText(v?: string | null) {
-  if (!v) return null;
-  const n = Number(v);
-  if (Number.isFinite(n) && n > 0 && n < 1) return `1/${Math.round(1 / n)} s`;
-  return /s$/.test(v) ? v : `${v} s`;
-}
+type InfoProps = {
+  detail: AssetDetail | null; loading: boolean; onClose: () => void; showFaces: boolean; onToggleFaces: () => void;
+  /** Oppsettet for brede skjermer: beskrivelse øverst, «Detaljer» med blyanter, kartet nederst. */
+  bred?: boolean;
+  onEndreDato?: () => void;
+  onEndreSted?: () => void;
+  onBeskrivelse?: (tekst: string | null) => Promise<void>;
+};
 
-export function InfoPanel({ detail, loading, onClose, showFaces, onToggleFaces }: { detail: AssetDetail | null; loading: boolean; onClose: () => void; showFaces: boolean; onToggleFaces: () => void }) {
+export function InfoPanel(props: InfoProps) {
+  const { detail, loading, onClose, showFaces, onToggleFaces } = props;
   if (!detail) {
     return <View style={s.panel}>{loading ? <Loading /> : <T color={colors.dim} style={{ padding: 20 }}>Fant ikke informasjon om bildet.</T>}</View>;
   }
+  if (props.bred) return <InfoBred {...props} detail={detail} />;
   const e = detail.exif;
   const camera = [e.make, e.model].filter(Boolean).join(' ');
-  const settings = [
-    e.aperture ? `ƒ/${String(e.aperture).replace('.', ',')}` : null,
-    shutterText(e.shutter),
-    e.focalLength ? `${Math.round(e.focalLength)} mm` : null,
-    e.iso ? `ISO ${e.iso}` : null,
-  ].filter(Boolean).join('  ·  ');
-  const people = detail.faces.filter((f) => f.personId);
-  const uniquePeople = [...new Map(people.map((f) => [f.personId, f])).values()];
+  const settings = eksponering(e);
   const place = [detail.city, detail.country].filter(Boolean).join(', ');
 
   return (
@@ -72,75 +73,196 @@ export function InfoPanel({ detail, loading, onClose, showFaces, onToggleFaces }
           mono
         />
 
-        {uniquePeople.length || detail.faces.length ? (
-          <View style={s.block}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Kicker style={{ flex: 1 }}>Personer</Kicker>
-              <Pressable onPress={onToggleFaces} hitSlop={8} accessibilityRole="switch" accessibilityState={{ checked: showFaces }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Icon name={showFaces ? 'eye' : 'eyeOff'} size={16} color={colors.dim} />
-                <T size={12} color={colors.dim}>{showFaces ? 'Skjul ansikter' : 'Vis ansikter'}</T>
-              </Pressable>
-            </View>
-            <View style={s.people}>
-              {uniquePeople.map((f) => (
-                <Pressable key={f.personId!} onPress={() => router.navigate(`/personer/${encodeURIComponent(f.personId!)}` as never)} style={s.person} accessibilityRole="link">
-                  <FaceAvatar personId={f.personId!} size={64} background={colors.card} />
-                  <T size={12} numberOfLines={1} style={{ textAlign: 'center' }} color={f.personName ? colors.text : colors.dim}>{f.personName || 'Uten navn'}</T>
-                </Pressable>
-              ))}
-              {detail.faces.length > uniquePeople.length ? (
-                <T size={12} color={colors.dim} style={{ alignSelf: 'center' }}>+{detail.faces.length - uniquePeople.length} ukjent</T>
-              ) : null}
-            </View>
-          </View>
+        <Grupper detail={detail} showFaces={showFaces} onToggleFaces={onToggleFaces} />
+      </ScrollView>
+    </View>
+  );
+}
+
+/** Rad i «Detaljer»: ikon, tittel, inntil to linjer under, og en blyant når den kan endres. */
+function Rad({ icon, title, sub, sub2, onEndre, endreLabel }: { icon: IconName; title: string; sub?: string | null; sub2?: string | null; onEndre?: () => void; endreLabel?: string }) {
+  return (
+    <View style={s.rad}>
+      <View style={s.radIkon}><Icon name={icon} size={20} color={colors.dim} /></View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T size={14.5} weight="medium" numberOfLines={2}>{title}</T>
+        {sub ? <T size={12.5} color={colors.dim} mono numberOfLines={2} style={{ marginTop: 3 }}>{sub}</T> : null}
+        {sub2 ? <T size={12.5} color={colors.dim} mono numberOfLines={2} style={{ marginTop: 2 }}>{sub2}</T> : null}
+      </View>
+      {onEndre ? <IconButton icon="edit" label={endreLabel ?? 'Endre'} size={17} color={colors.dim} onPress={onEndre} style={s.blyant} /> : null}
+    </View>
+  );
+}
+
+/** Beskrivelsen, rett i panelet. Lagres når feltet mister fokus (eller med Enter); Esc angrer. */
+function Beskrivelse({ detail, onLagre }: { detail: AssetDetail; onLagre?: (tekst: string | null) => Promise<void> }) {
+  const lagret = detail.description ?? '';
+  const [tekst, setTekst] = useState(lagret);
+  const [fokus, setFokus] = useState(false);
+  const ref = useRef<ComponentRef<typeof TextInput>>(null);
+  const angret = useRef(false);
+  useEffect(() => { setTekst(detail.description ?? ''); }, [detail.id, detail.description]);
+  const kanEndre = Boolean(onLagre) && detail.isOwner !== false;
+  if (!kanEndre) return lagret ? <T size={15} style={{ lineHeight: 21, marginBottom: 6 }}>{lagret}</T> : null;
+  const lagre = async () => {
+    setFokus(false);
+    if (angret.current) { angret.current = false; setTekst(lagret); return; }
+    const ny = tekst.trim();
+    if (ny === lagret.trim()) return;
+    try { await onLagre!(ny || null); } catch { setTekst(lagret); }
+  };
+  return (
+    <TextInput
+      ref={ref}
+      value={tekst}
+      onChangeText={setTekst}
+      onFocus={() => setFokus(true)}
+      onBlur={() => void lagre()}
+      onKeyPress={(e) => {
+        // Web: Enter lagrer (Shift+Enter gir ny linje), Esc angrer.
+        if (Platform.OS !== 'web') return;
+        const ne = e.nativeEvent as unknown as { key: string; shiftKey?: boolean };
+        if (ne.key === 'Enter' && !ne.shiftKey) { e.preventDefault(); ref.current?.blur(); }
+        if (ne.key === 'Escape') { angret.current = true; ref.current?.blur(); }
+      }}
+      multiline
+      maxLength={5000}
+      placeholder="Legg til en beskrivelse"
+      placeholderTextColor={colors.faint}
+      keyboardAppearance="dark"
+      accessibilityLabel="Beskrivelse"
+      style={[s.beskrivelse, fokus && s.beskrivelseFokus]}
+    />
+  );
+}
+
+function InfoBred({ detail, onClose, showFaces, onToggleFaces, onEndreDato, onEndreSted, onBeskrivelse }: InfoProps & { detail: AssetDetail }) {
+  const e = detail.exif;
+  const eier = detail.isOwner !== false;
+  const kamera = [e.make, e.model].filter(Boolean).join(' ');
+  const sted = [detail.city, detail.country].filter(Boolean).join(', ');
+  const harPos = detail.lat != null && detail.lon != null;
+  const sone = tidssone(detail.takenAt, e.timezone);
+  const video = detail.type === 'video';
+  const lastetOpp = detail.uploadedAt ? `${shortDate(detail.uploadedAt)} kl. ${time(detail.uploadedAt)}` : null;
+  return (
+    <View style={s.panel}>
+      <View style={s.headBred}>
+        <IconButton icon="close" label="Lukk info (i)" onPress={onClose} />
+        <T weight="semibold" size={18} style={{ flex: 1 }}>Info</T>
+      </View>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}>
+        <Beskrivelse detail={detail} onLagre={onBeskrivelse} />
+
+        <Kicker style={{ marginTop: 22, marginBottom: 4 }}>Detaljer</Kicker>
+        <Rad icon="calendar" title={longDate(detail.takenAt)} sub={`kl. ${time(detail.takenAt)}`} sub2={sone}
+          onEndre={eier ? onEndreDato : undefined} endreLabel="Endre dato og klokkeslett" />
+        {kamera || e.lens ? (
+          <Rad icon="camera" title={kamera || e.lens!} sub={kamera && e.lens ? e.lens : null} sub2={eksponering(e, ' · ') || null} />
+        ) : null}
+        <Rad icon={video ? 'video' : 'image'} title={detail.fileName ?? (video ? 'Video' : 'Bilde')}
+          sub={[filLinje(detail.width, detail.height, detail.hdr), video && detail.durationMs ? duration(detail.durationMs) : null].filter(Boolean).join('  ·  ') || null} />
+        <Rad icon="upload" title={opplastetFra(detail.source, detail.deviceId)} sub={lastetOpp} />
+        {e.fileSize ? <Rad icon="cloud" title={bytes(e.fileSize)} sub="Original kvalitet" /> : null}
+        {harPos || sted ? (
+          <Rad icon="pin" title={sted || 'Ukjent sted'} sub={harPos ? `${detail.lat!.toFixed(4)}, ${detail.lon!.toFixed(4)}` : null}
+            onEndre={eier ? onEndreSted : undefined} endreLabel="Endre sted" />
+        ) : eier && onEndreSted ? (
+          <Rad icon="pin" title="Uten sted" sub="Legg til hvor bildet er tatt" onEndre={onEndreSted} endreLabel="Legg til sted" />
         ) : null}
 
-        {detail.objects.length ? (
-          <View style={s.block}>
-            <Kicker>Ting</Kicker>
-            <View style={s.chips}>
-              {[...new Set(detail.objects.map((o) => o.label))].map((l) => (
-                <Pressable key={l} onPress={() => router.navigate(`/ting/${encodeURIComponent(l)}` as never)} style={s.chip} accessibilityRole="link">
-                  <T size={13}>{l}</T>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        ) : null}
+        <Grupper detail={detail} showFaces={showFaces} onToggleFaces={onToggleFaces} />
 
-        {detail.tags.length ? (
-          <View style={s.block}>
-            <Kicker>Stikkord</Kicker>
-            <View style={s.chips}>
-              {detail.tags.map((t) => (
-                <Pressable key={t.name} onPress={() => router.navigate(`/ting/${encodeURIComponent(t.name)}` as never)} style={[s.chip, { borderColor: 'rgba(224,112,90,0.45)' }]} accessibilityRole="link">
-                  <T size={13} color={colors.accent}>#{t.name}</T>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        ) : null}
-
-        {detail.albums.length ? (
-          <View style={s.block}>
-            <Kicker>Album</Kicker>
-            {detail.albums.map((a) => (
-              <Pressable key={a.id} onPress={() => router.navigate(`/album/${encodeURIComponent(a.id)}` as never)} style={s.albumRow} accessibilityRole="link">
-                <Icon name="album" size={18} color={colors.accent} />
-                <T size={14} style={{ flex: 1 }}>{a.name}</T>
-                <Icon name="chevronRight" size={16} color={colors.faint} />
-              </Pressable>
-            ))}
-          </View>
+        {kartTilgjengelig && harPos ? (
+          <Pressable onPress={() => router.navigate('/kart' as never)} accessibilityRole="button" accessibilityLabel="Åpne kartet" style={{ marginTop: 22 }}>
+            <MiniMap lat={detail.lat!} lon={detail.lon!} height={220} zoom={12} />
+          </Pressable>
         ) : null}
       </ScrollView>
     </View>
   );
 }
 
+/** Personer, ting, stikkord og album: likt på telefon og brede skjermer. */
+function Grupper({ detail, showFaces, onToggleFaces }: { detail: AssetDetail; showFaces: boolean; onToggleFaces: () => void }) {
+  const people = detail.faces.filter((f) => f.personId);
+  const uniquePeople = [...new Map(people.map((f) => [f.personId, f])).values()];
+  return (
+    <>
+      {uniquePeople.length || detail.faces.length ? (
+        <View style={s.block}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Kicker style={{ flex: 1 }}>Personer</Kicker>
+            <Pressable onPress={onToggleFaces} hitSlop={8} accessibilityRole="switch" accessibilityState={{ checked: showFaces }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Icon name={showFaces ? 'eye' : 'eyeOff'} size={16} color={colors.dim} />
+              <T size={12} color={colors.dim}>{showFaces ? 'Skjul ansikter' : 'Vis ansikter'}</T>
+            </Pressable>
+          </View>
+          <View style={s.people}>
+            {uniquePeople.map((f) => (
+              <Pressable key={f.personId!} onPress={() => router.navigate(`/personer/${encodeURIComponent(f.personId!)}` as never)} style={s.person} accessibilityRole="link">
+                <FaceAvatar personId={f.personId!} size={64} background={colors.card} />
+                <T size={12} numberOfLines={1} style={{ textAlign: 'center' }} color={f.personName ? colors.text : colors.dim}>{f.personName || 'Uten navn'}</T>
+              </Pressable>
+            ))}
+            {detail.faces.length > uniquePeople.length ? (
+              <T size={12} color={colors.dim} style={{ alignSelf: 'center' }}>+{detail.faces.length - uniquePeople.length} ukjent</T>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+
+      {detail.objects.length ? (
+        <View style={s.block}>
+          <Kicker>Ting</Kicker>
+          <View style={s.chips}>
+            {[...new Set(detail.objects.map((o) => o.label))].map((l) => (
+              <Pressable key={l} onPress={() => router.navigate(`/ting/${encodeURIComponent(l)}` as never)} style={s.chip} accessibilityRole="link">
+                <T size={13}>{l}</T>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {detail.tags.length ? (
+        <View style={s.block}>
+          <Kicker>Stikkord</Kicker>
+          <View style={s.chips}>
+            {detail.tags.map((t) => (
+              <Pressable key={t.name} onPress={() => router.navigate(`/ting/${encodeURIComponent(t.name)}` as never)} style={[s.chip, { borderColor: 'rgba(224,112,90,0.45)' }]} accessibilityRole="link">
+                <T size={13} color={colors.accent}>#{t.name}</T>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {detail.albums.length ? (
+        <View style={s.block}>
+          <Kicker>Album</Kicker>
+          {detail.albums.map((a) => (
+            <Pressable key={a.id} onPress={() => router.navigate(`/album/${encodeURIComponent(a.id)}` as never)} style={s.albumRow} accessibilityRole="link">
+              <Icon name="album" size={18} color={colors.accent} />
+              <T size={14} style={{ flex: 1 }}>{a.name}</T>
+              <Icon name="chevronRight" size={16} color={colors.faint} />
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </>
+  );
+}
+
 const s = StyleSheet.create({
   panel: { flex: 1, backgroundColor: colors.card },
   head: { flexDirection: 'row', alignItems: 'center', paddingLeft: 18, paddingRight: 8, height: 56 },
+  headBred: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 8, paddingRight: 18, height: 64 },
+  rad: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingVertical: 11 },
+  radIkon: { width: 22, paddingTop: 1, alignItems: 'center' },
+  blyant: { width: 34, height: 34, marginTop: -6, marginRight: -8 },
+  beskrivelse: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: colors.text, minHeight: 44, paddingHorizontal: 0, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line, outlineStyle: 'none' } as never,
+  beskrivelseFokus: { borderBottomColor: colors.accent },
   line: { flexDirection: 'row', gap: 14, paddingVertical: 10 },
   block: { marginTop: 14, gap: 10 },
   people: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
