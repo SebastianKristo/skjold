@@ -1,0 +1,108 @@
+# Krasjtest for Android-appene: bygger appen for en emulator (x86_64), installerer den, starter den og henter
+# krasjloggen (logcat). Brukes når en app krasjer på Android og det ikke finnes noen logg fra telefonen.
+# Kjøres for hånd: Actions → «Android – krasjtest» → Run workflow, og velg appen.
+# Resultatet ligger som artefakt (logcat.txt, krasj.txt, skjerm.png) og i sammendraget for kjøringen.
+name: Android – krasjtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Mappa til appen
+        type: choice
+        default: bilder/app
+        options: [bilder/app, drive/app, kontor/app, musikk/app]
+      pakke:
+        description: Android-pakken (applicationId)
+        default: no.kristo.skjold.bilder
+
+permissions:
+  contents: read
+
+jobs:
+  krasjtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: ${{ inputs.app }}
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ inputs.app }}/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Installer avhengigheter
+        run: npm ci
+
+      - name: Lag Android-prosjektet (expo prebuild)
+        run: npx expo prebuild --platform android --no-install --clean
+
+      # Release-bygg (JavaScript er med i APK-en) signert med feilsøkingsnøkkelen, bare for emulatoren (x86_64).
+      - name: Bygg APK for emulatoren
+        working-directory: ${{ inputs.app }}/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+
+      - name: Slå på KVM
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start appen i emulatoren og hent loggen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          working-directory: ${{ inputs.app }}
+          script: |
+            adb install -r android/app/build/outputs/apk/release/app-release.apk
+            adb logcat -c
+            adb shell monkey -p ${{ inputs.pakke }} -c android.intent.category.LAUNCHER 1
+            sleep 30
+            adb shell pidof ${{ inputs.pakke }} > "$RUNNER_TEMP/kjorer.txt" || echo "kjører ikke" > "$RUNNER_TEMP/kjorer.txt"
+            adb exec-out screencap -p > "$RUNNER_TEMP/skjerm.png" || true
+            adb logcat -d -v time > "$RUNNER_TEMP/logcat.txt"
+            adb logcat -b crash -d -v time > "$RUNNER_TEMP/krasj.txt" || true
+
+      - name: Sammendrag
+        if: always()
+        working-directory: .
+        run: |
+          {
+            echo "## ${{ inputs.app }} på Android 14 (emulator)"
+            echo "Prosess etter 30 sekunder: \`$(cat "$RUNNER_TEMP/kjorer.txt" 2>/dev/null)\`"
+            echo '### Krasj (logcat -b crash)'
+            echo '```'
+            head -c 20000 "$RUNNER_TEMP/krasj.txt" 2>/dev/null
+            echo '```'
+            echo '### Feil fra appen (FATAL, ReactNative, AndroidRuntime)'
+            echo '```'
+            grep -E "FATAL|AndroidRuntime|ReactNativeJS|ReactNative|SoLoader|UnsatisfiedLink|Exception" "$RUNNER_TEMP/logcat.txt" 2>/dev/null | head -150
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -E "FATAL|AndroidRuntime" -A40 "$RUNNER_TEMP/logcat.txt" 2>/dev/null | head -200 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-krasjtest
+          path: |
+            ${{ runner.temp }}/logcat.txt
+            ${{ runner.temp }}/krasj.txt
+            ${{ runner.temp }}/skjerm.png
+            ${{ runner.temp }}/kjorer.txt
+          if-no-files-found: ignore
