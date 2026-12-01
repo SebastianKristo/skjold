@@ -39,6 +39,9 @@ final class PlayerController {
     private(set) var nextEpisode: ItemSummary?
     /// Seconds until autoplay of `nextEpisode` (nil = no autoplay).
     private(set) var nextCountdown: Int?
+    /// Tre episoder har startet av seg selv på rad: kortet viser bare «Spill av neste», og videoen stopper på slutten
+    /// (se AutoNextChain).
+    private(set) var nextWaitsForUser = false
     /// Big title in the custom player (episode title / movie title) and the line under it
     /// ("S3 • E1 • Serie • 39 minutter").
     private(set) var headline = ""
@@ -136,6 +139,10 @@ final class PlayerController {
     @ObservationIgnored private var autoSkipped: Set<String> = []
     @ObservationIgnored private var countdownRemaining: Double?
     @ObservationIgnored private var autoplayCancelled = false
+    /// «Lukk» på kortet: skjult til rulleteksten er forbi (eller episoden er ferdig).
+    @ObservationIgnored private var nextDismissed = false
+    /// Når kortet «Neste episode» kom (Apple TV ignorerer «Spill av» det første sekundet).
+    @ObservationIgnored private var nextOfferedAt: Date?
     @ObservationIgnored private var nextCandidate: ItemSummary?
     @ObservationIgnored private var stopped = false
     @ObservationIgnored private var lastSignature = ""
@@ -185,6 +192,8 @@ final class PlayerController {
     func start() {
         guard !started else { return }
         started = true
+        // Brukeren startet noe selv fra appen: telleren for «Neste episode» begynner på null.
+        model.autoNext.userActed()
         Self.active = self
         configureExternalPlayback()
         #if os(iOS)
@@ -243,6 +252,9 @@ final class PlayerController {
         nextCountdown = nil
         countdownRemaining = nil
         autoplayCancelled = false
+        nextDismissed = false
+        nextWaitsForUser = false
+        nextOfferedAt = nil
         autoSkipped = []
         hasReportedStart = false
         nextCandidate = nil
@@ -623,9 +635,15 @@ final class PlayerController {
             flash("Venter på at verten går videre …")
             return
         }
-        if nextCandidate != nil, model.preferences.autoPlayNext, !autoplayCancelled {
-            playNextEpisode()
-        } else if nextCandidate == nil {
+        // Etter tre episoder på rad av seg selv (AutoNextChain.limit) stopper vi her og venter på «Spill av neste».
+        if nextCandidate != nil, model.preferences.autoPlayNext, !autoplayCancelled, !nextWaitsForUser, !model.autoNext.reachedLimit {
+            autoAdvance()
+        } else if nextCandidate != nil {
+            // Kortet blir stående på slutten (også etter «Lukk»), så neste episode er ett trykk unna.
+            nextDismissed = false
+            updateNextEpisode(max(currentTime, duration), elapsed: 0)
+            notifyIfChanged()
+        } else {
             onRequestDismiss?()
         }
     }
@@ -692,25 +710,36 @@ final class PlayerController {
         guard time >= creditsStart else {
             clearNextOffer()
             autoplayCancelled = false
+            nextDismissed = false
+            return
+        }
+        guard !nextDismissed else {
+            clearNextOffer()
             return
         }
         if nextEpisode == nil {
             nextEpisode = next
-            if model.preferences.autoPlayNext, !autoplayCancelled { countdownRemaining = 10 }
+            nextOfferedAt = Date()
+            // Kortet bestemmer seg når det kommer: nedtelling, eller bare «Spill av neste» etter tre på rad.
+            let auto = model.preferences.autoPlayNext && !autoplayCancelled
+            nextWaitsForUser = auto && model.autoNext.reachedLimit
+            if auto, !nextWaitsForUser { countdownRemaining = Double(AutoNextChain.countdown) }
         }
         if var remaining = countdownRemaining {
             remaining -= elapsed
             countdownRemaining = remaining
             let shown = max(0, Int(remaining.rounded(.up)))
             if nextCountdown != shown { nextCountdown = shown }
-            if remaining <= 0 { playNextEpisode() }
+            if remaining <= 0 { autoAdvance() }
         }
     }
 
     private func clearNextOffer() {
         if nextEpisode != nil { nextEpisode = nil }
         if nextCountdown != nil { nextCountdown = nil }
+        if nextWaitsForUser { nextWaitsForUser = false }
         countdownRemaining = nil
+        nextOfferedAt = nil
     }
 
     // MARK: User actions
@@ -719,13 +748,28 @@ final class PlayerController {
         activeSkipSegment?.type == .recap ? "Hopp over sammendrag" : "Hopp over intro"
     }
 
+    /// Knappen på kortet: «Spill av om 10», «Spill av neste» (etter tre på rad) eller «Spill av nå».
     var nextEpisodeTitle: String {
-        if let nextCountdown { return "Neste episode (\(nextCountdown))" }
-        return "Neste episode"
+        if let nextCountdown { return "Spill av om \(nextCountdown)" }
+        return nextWaitsForUser ? "Spill av neste" : "Spill av nå"
+    }
+
+    /// Hvor langt nedtellingen har kommet (0…1) – fyllet i knappen. nil uten nedtelling.
+    var nextCountdownProgress: Double? {
+        guard let nextCountdown else { return nil }
+        let total = Double(AutoNextChain.countdown)
+        return min(1, max(0, (total - Double(nextCountdown)) / total))
+    }
+
+    /// Brukeren gjorde noe i spilleren (trykk, tast, knapp på fjernkontrollen): telleren for «Neste episode» nullstilles.
+    /// Å bare bevege musen teller ikke.
+    func noteUserActivity() {
+        model.autoNext.userActed()
     }
 
     func skipActiveSegment() {
         guard let segment = activeSkipSegment else { return }
+        noteUserActivity()
         autoSkipped.insert(segment.id)
         skipSegment(to: segment.end)
         activeSkipSegment = nil
@@ -735,6 +779,7 @@ final class PlayerController {
     /// The user's (or the host's) seek – in «Se sammen» it goes to the room, or is refused in a «Verten velger» room.
     func seek(to seconds: Double) {
         guard seconds.isFinite else { return }
+        noteUserActivity()
         if let partySync, !partySync.allowsSeek(to: seconds) { return }
         performSeek(to: seconds, precision: .fast)
     }
@@ -872,29 +917,60 @@ final class PlayerController {
     }
 
     func play() {
+        noteUserActivity()
         if let partySync, !partySync.allowsToggle(wantsPlay: true) { return }
         player.play()
     }
 
     func pause() {
+        noteUserActivity()
         if let partySync, !partySync.allowsToggle(wantsPlay: false) { return }
         player.pause()
     }
 
     func cancelAutoplay() {
+        noteUserActivity()
         autoplayCancelled = true
         countdownRemaining = nil
         nextCountdown = nil
         notifyIfChanged()
     }
 
+    /// «Lukk» på kortet: stopper nedtellingen og skjuler kortet til episoden er ferdig.
+    func dismissNextOffer() {
+        noteUserActivity()
+        autoplayCancelled = true
+        nextDismissed = true
+        clearNextOffer()
+        notifyIfChanged()
+    }
+
+    /// «Spill av nå» / «Spill av neste» (knapper, tastatur, fjernkontroll, låseskjerm): brukeren valgte selv.
     func playNextEpisode() {
         guard let next = nextCandidate else { return }
+        noteUserActivity()
+        moveToEpisode(next.id)
+    }
+
+    /// Knappen på kortet. Apple TV: kortet tar fokus når det kommer, så et trykk det første sekundet (ment for
+    /// spilleren) gjør ingenting – neste episode starter ikke ved et uhell.
+    func playNextFromCard() {
+        #if os(tvOS)
+        if let offered = nextOfferedAt, Date().timeIntervalSince(offered) < AutoNextChain.tvPressGuard { return }
+        #endif
+        playNextEpisode()
+    }
+
+    /// Nedtellingen nådde 0: neste episode starter av seg selv (teller med i AutoNextChain).
+    private func autoAdvance() {
+        guard let next = nextCandidate, partySync?.follower != true else { return }
+        model.autoNext.autoAdvanced()
         moveToEpisode(next.id)
     }
 
     func playPreviousEpisode() {
         guard let previous = previousEpisode else { return }
+        noteUserActivity()
         moveToEpisode(previous.id)
     }
 
@@ -976,6 +1052,7 @@ final class PlayerController {
     /// «Spillekø»: start another episode from the queue – the same way as «Neste episode» (also in «Se sammen»).
     func playFromQueue(_ item: ItemSummary) {
         guard item.id != itemId else { return }
+        noteUserActivity()
         moveToEpisode(item.id)
     }
 
@@ -991,6 +1068,7 @@ final class PlayerController {
     }
 
     func togglePlayPause() {
+        noteUserActivity()
         let wantsPlay = player.timeControlStatus == .paused
         if let partySync, !partySync.allowsToggle(wantsPlay: wantsPlay) { return }
         if wantsPlay { player.play() } else { player.pause() }
@@ -1305,6 +1383,7 @@ final class PlayerController {
             activeSkipSegment?.id ?? "-",
             nextEpisode?.id ?? "-",
             nextCountdown.map(String.init) ?? "-",
+            nextWaitsForUser ? "w" : "-",
             isPaused ? "p" : "r",
             isLoading ? "l" : "-",
             selectedSubtitle?.id ?? "-",

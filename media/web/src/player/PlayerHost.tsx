@@ -8,6 +8,7 @@ import { PartyPresence } from '../party/store';
 import { stopTheme } from './themeMusic';
 import { loadHls } from './hlsLoader';
 import { preferNativeHls } from './deviceProfile';
+import { noteItemStarted, noteUserInput } from './autoNext';
 
 export type PlayerMode = 'full' | 'mini';
 
@@ -47,6 +48,8 @@ export function PlayerHostProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<PlayerSession | null>(null);
 
   const open = useCallback((itemId: string, o: OpenOptions = {}) => {
+    // «Neste episode»: noe brukeren starter selv nullstiller telleren for episoder som har startet av seg selv.
+    noteItemStarted(itemId);
     setSession((s) => {
       const party = o.party === undefined ? (s && s.itemId === itemId ? s.party : null) : o.party;
       const mode = o.mode ?? s?.mode ?? 'full';
@@ -60,6 +63,21 @@ export function PlayerHostProvider({ children }: { children: ReactNode }) {
   const minimize = useCallback(() => setSession((s) => (s && s.mode !== 'mini' ? { ...s, mode: 'mini' } : s)), []);
   const close = useCallback(() => setSession(null), []);
   const setParty = useCallback((code: string | null) => setSession((s) => (s && s.party !== code ? { ...s, party: code } : s)), []);
+
+  // Et tastetrykk, klikk eller berøring hvor som helst i appen betyr at noen ser på: telleren for «Neste episode»
+  // starter på null igjen. Å bare bevege musen teller ikke.
+  useEffect(() => {
+    const on = () => noteUserInput();
+    const o = { capture: true, passive: true } as const;
+    window.addEventListener('keydown', on, o);
+    window.addEventListener('pointerdown', on, o);
+    window.addEventListener('wheel', on, o);
+    return () => {
+      window.removeEventListener('keydown', on, o);
+      window.removeEventListener('pointerdown', on, o);
+      window.removeEventListener('wheel', on, o);
+    };
+  }, []);
 
   const value = useMemo(() => ({ session, open, minimize, close, setParty }), [session, open, minimize, close, setParty]);
   // En video starter: temamusikken på detaljsiden tones ut med en gang (player/themeMusic.ts)

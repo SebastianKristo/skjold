@@ -84,6 +84,8 @@ data class PlayerUiState(
     val showNextCard: Boolean = false,
     /** Seconds until the next episode starts, null when not counting down. */
     val nextCountdown: Int? = null,
+    /** Tre episoder har startet av seg selv på rad: bare «Spill av neste», videoen stopper på slutten ([AutoNextChain]). */
+    val nextWaitsForUser: Boolean = false,
     val ended: Boolean = false,
     val offline: Boolean = false,
     /** Intro/recap/credits zones (seconds) – coloured on the TV scrubber. */
@@ -139,6 +141,10 @@ class PlayerController(private val context: Context, private val scope: Coroutin
     private val skippedSegments = mutableSetOf<String>()
     private var creditsDismissed = false
     private var countdownDeadline: Long? = null
+    /** Hva kortet «Neste episode» gjør, bestemt når det kommer (null = kortet vises ikke). */
+    private var nextMode: AutoNextMode? = null
+    /** Når kortet kom (TV ignorerer «Spill av» det første sekundet). */
+    private var nextShownAt = 0L
     private var pendingAudio = false
     private var pendingSubtitle = false
     private var burnedSubtitleId: String? = null
@@ -204,6 +210,8 @@ class PlayerController(private val context: Context, private val scope: Coroutin
      * @param preferOffline play the downloaded copy when one exists (always used when offline).
      */
     fun load(itemId: String, startPosition: Double? = null, preferOffline: Boolean = false) {
+        // Noe brukeren startet selv (ikke neste episode av seg selv): telleren for «Neste episode» begynner på null.
+        AutoNextChain.itemStarted(itemId)
         loadJob?.cancel()
         stopCurrent()
         resetItemState()
@@ -431,6 +439,8 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         skippedSegments.clear()
         creditsDismissed = false
         countdownDeadline = null
+        nextMode = null
+        nextShownAt = 0L
         burnedSubtitleId = null
         scrubJob?.cancel()
         scrubJob = null
@@ -605,7 +615,11 @@ class PlayerController(private val context: Context, private val scope: Coroutin
 
     // ------------------------------------------------------------------ transport
 
+    /** Brukeren gjorde noe i spilleren (trykk, tast, knapp på fjernkontrollen): «Neste episode»-telleren nullstilles. */
+    fun noteUserActivity() = AutoNextChain.userActed()
+
     fun togglePlayPause() {
+        noteUserActivity()
         val ended = player.playbackState == Player.STATE_ENDED
         val wantsPlay = ended || !player.playWhenReady
         if (gate?.beforeToggle(wantsPlay, player.currentPosition / 1000.0) == true) return
@@ -630,6 +644,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
 
     /** Brukerens spoling: følger rommets regler. */
     fun seekTo(seconds: Double) {
+        noteUserActivity()
         val target = seconds.coerceAtLeast(0.0)
         if (gate?.beforeSeek(target) == true) return
         seekWith(SEEK_FAST, target)
@@ -656,6 +671,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
      * trykk), og holder man knappen inne går det fortere jo lenger man holder.
      */
     fun nudgeSeek(deltaSec: Double) {
+        noteUserActivity()
         val duration = _state.value.durationSec
         val base = scrubTarget ?: (player.currentPosition / 1000.0)
         scrubPresses++
@@ -693,23 +709,49 @@ class PlayerController(private val context: Context, private val scope: Coroutin
 
     fun skipSegment() {
         val seg = _state.value.skipSegment ?: return
+        noteUserActivity()
         skippedSegments += segmentKey(seg)
         if (gate?.beforeSeek(seg.end) == true) return
         seekWith(SEEK_FORWARD, seg.end)
     }
 
+    /** «Spill av nå» / «Spill av neste» (knapp, medietast): brukeren valgte selv. */
     fun playNext() {
+        noteUserActivity()
+        startNext()
+    }
+
+    /**
+     * Knappen på kortet. På TV får den fokus når kortet kommer, så et trykk det første sekundet (ment for spilleren)
+     * gjør ingenting – neste episode starter ikke ved et uhell.
+     */
+    fun playNextFromCard(tv: Boolean) {
+        if (tv && System.currentTimeMillis() - nextShownAt < AutoNextChain.TV_PRESS_GUARD_MS) return
+        playNext()
+    }
+
+    /** Nedtellingen nådde 0: neste episode starter av seg selv (teller med i [AutoNextChain]). */
+    private fun autoAdvance() {
+        val next = info?.nextEpisode ?: return
+        if (followsHost) return
+        AutoNextChain.autoAdvanced(next.id)
+        startNext()
+    }
+
+    private fun startNext() {
         val next = info?.nextEpisode ?: return
         if (gate?.beforeNext(next.id) == true) return
         val start = next.userData.position.takeIf { !next.userData.played && it > 0 } ?: 0.0
         load(next.id, start)
     }
 
-    /** "Se rulletekst" – hide the next-episode card for this item. */
+    /** «Lukk» – stopper nedtellingen og skjuler kortet (det kommer tilbake uten nedtelling når episoden er ferdig). */
     fun dismissNext() {
+        noteUserActivity()
         creditsDismissed = true
         countdownDeadline = null
-        _state.update { it.copy(showNextCard = false, nextCountdown = null) }
+        nextMode = null
+        _state.update { it.copy(showNextCard = false, nextCountdown = null, nextWaitsForUser = false) }
     }
 
     fun retry() {
@@ -764,20 +806,26 @@ class PlayerController(private val context: Context, private val scope: Coroutin
             }
         }
 
-        // Credits → next episode card with countdown.
+        // Rulletekst (eller slutten av episoden uten rulletekst-segment) → kortet «Neste episode». Kortet bestemmer seg
+        // når det kommer: nedtelling, eller bare «Spill av neste» etter tre på rad av seg selv (AutoNextChain).
         val next = info?.nextEpisode
+        val ended = _state.value.ended
         val credits = segments.firstOrNull { it.type == SegmentType.CREDITS && pos >= it.start && pos < it.end }
         var showNext = false
         var countdown: Int? = null
-        if (next != null && credits != null && !creditsDismissed && !followsHost) {
+        if (next != null && (credits != null || ended) && !creditsDismissed && !followsHost) {
             showNext = true
-            if (p.autoPlayNext && player.isPlaying) {
+            val mode = nextMode ?: AutoNextChain.mode(p.autoPlayNext, followsHost).also {
+                nextMode = it
+                nextShownAt = System.currentTimeMillis()
+            }
+            if (mode == AutoNextMode.COUNTDOWN && (player.isPlaying || ended)) {
                 val now = System.currentTimeMillis()
                 val deadline = countdownDeadline ?: (now + COUNTDOWN_MS).also { countdownDeadline = it }
                 val remaining = ceil((deadline - now) / 1000.0).toInt()
                 if (remaining <= 0) {
                     countdownDeadline = null
-                    playNext()
+                    autoAdvance()
                     return
                 }
                 countdown = remaining
@@ -785,8 +833,9 @@ class PlayerController(private val context: Context, private val scope: Coroutin
                 countdown = _state.value.nextCountdown // paused: freeze
                 countdownDeadline = countdownDeadline?.plus(500)
             }
-        } else if (credits == null) {
+        } else if (credits == null && !ended) {
             countdownDeadline = null
+            nextMode = null
         }
 
         _state.update {
@@ -798,6 +847,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
                 skipSegment = skip,
                 showNextCard = showNext || (it.ended && next != null && !followsHost),
                 nextCountdown = countdown,
+                nextWaitsForUser = showNext && nextMode == AutoNextMode.MANUAL,
             )
         }
 
@@ -807,11 +857,15 @@ class PlayerController(private val context: Context, private val scope: Coroutin
 
     private fun handleEnded() {
         val next = info?.nextEpisode
-        if (next != null && prefs.autoPlayNext && !creditsDismissed && !followsHost) {
-            playNext()
+        if (next != null && nextMode == AutoNextMode.COUNTDOWN && countdownDeadline != null && !creditsDismissed && !followsHost) {
+            // Rulleteksten gikk helt til slutten mens vi talte ned: neste nå.
+            autoAdvance()
         } else {
+            // Uten rulletekst-segment teller kortet ned herfra (tick); etter tre på rad, med valget av eller etter «Lukk»
+            // venter det på «Spill av neste».
             report("stop", paused = true)
             _state.update { it.copy(ended = true, showNextCard = next != null && !followsHost, nextCountdown = null) }
+            tick()
         }
     }
 
@@ -893,7 +947,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
 
     companion object {
         private const val PROGRESS_INTERVAL_MS = 10_000L
-        private const val COUNTDOWN_MS = 10_000L
+        private const val COUNTDOWN_MS = AutoNextChain.COUNTDOWN_SECONDS * 1_000L
         private const val FALLBACK_QUALITY = "1080p-8"
 
         private const val MIN_BUFFER_MS = 30_000

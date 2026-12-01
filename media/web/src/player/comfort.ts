@@ -1,4 +1,4 @@
-// Avspillingsvalg i spilleren: «Hopp over» (intro, sammendrag, rulletekst, reklame), «Er du fortsatt der?» og «Spol
+// Avspillingsvalg i spilleren: «Hopp over» (intro, sammendrag, rulletekst, reklame) og «Spol
 // tilbake når du fortsetter». Små rene funksjoner, så logikken er lett å lese og lett å gjøre likt i appene.
 // Nøklene og verdiene står i docs/API.md («Preferences»); serveren sjekker dem i server/src/preferences.ts.
 import type { MediaSegment, Preferences, SkipMode } from '../api/types';
@@ -91,20 +91,4 @@ export const LONG_PAUSE_MS = 10 * 60 * 1000;
 export function rewindAfterPause(current: number, pausedMs: number, rewind: number): number | null {
   if (rewind <= 0 || pausedMs < LONG_PAUSE_MS) return null;
   return Math.max(0, current - rewind);
-}
-
-// «Er du fortsatt der?»: antall episoder som har startet av seg selv på rad, uten tastetrykk, klikk eller berøring.
-// Lever utenfor spilleren, fordi spilleren lages på nytt for hver episode.
-let autoChain = 0;
-/** Brukeren gjorde noe (tast, klikk, berøring): telleren starter på nytt. */
-export function noteUserInput() {
-  autoChain = 0;
-}
-/** En episode startet av seg selv. */
-export function noteAutoAdvance() {
-  autoChain++;
-}
-/** Skal vi spørre før neste episode? `after` = stillWatchingAfter (0 = av). */
-export function stillWatchingDue(after: number, chain = autoChain): boolean {
-  return after > 0 && chain >= after;
 }

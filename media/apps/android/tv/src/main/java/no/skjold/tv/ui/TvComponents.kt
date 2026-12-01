@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -235,7 +236,7 @@ fun <T : BaseItem> TvShelf(
     }
 }
 
-/** Focusable capsule button. Accent = primary action. */
+/** Focusable capsule button. Accent = primary action. [progress] (0…1): a fill that runs from the left («Spill av om 10»). */
 @Composable
 fun TvButton(
     text: String,
@@ -244,7 +245,13 @@ fun TvButton(
     icon: ImageVector? = null,
     accent: Boolean = false,
     selected: Boolean = false,
+    progress: Float? = null,
 ) {
+    val fill by androidx.compose.animation.core.animateFloatAsState(
+        progress ?: 0f,
+        androidx.compose.animation.core.tween(1_000, easing = androidx.compose.animation.core.LinearEasing),
+        label = "button-fill",
+    )
     Surface(
         onClick = onClick,
         modifier = modifier.height(48.dp),
@@ -267,6 +274,15 @@ fun TvButton(
         Row(
             Modifier
                 .fillMaxHeight()
+                .then(
+                    if (progress != null) {
+                        Modifier.drawBehind {
+                            drawRect(Color.White.copy(alpha = 0.35f), size = androidx.compose.ui.geometry.Size(size.width * fill, size.height))
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = 22.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,

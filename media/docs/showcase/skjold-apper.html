@@ -197,6 +197,22 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .nextcard { position: absolute; z-index: 5; display: grid; grid-template-columns: 9em 1fr; gap: .9em; padding: .7em; border-radius: 16px; align-items: center; width: 25em; max-width: 80%; animation: pop .25s ease; }
 .nextcard .art { position: relative; aspect-ratio: 16/9; border-radius: 9px; overflow: hidden; }
 .ring { width: 2.6em; height: 2.6em; }
+/* «Neste episode»: «Spill av om 10» med fyll som går, «Lukk»; etter tre på rad bare «Spill av neste» */
+.nextcard .nlabel { font: 500 .72em "IBM Plex Mono", monospace; letter-spacing: .14em; text-transform: uppercase; color: #F0C46A; }
+.nextcard .nwait { font-size: .8em; color: rgba(255,255,255,.7); }
+.nextcard .actions { display: flex; gap: .5em; align-items: center; }
+.nextcard:has(.nplay) { width: 28em; grid-template-columns: 8.5em 1fr; }
+.nextcard .nplay, .nextcard .nclose { white-space: nowrap; font-size: .92em; }
+.nextcard .nplay { position: relative; overflow: hidden; padding: .5em 1em; border-radius: 999px; background: #fff; color: #111 !important; font-variant-numeric: tabular-nums; }
+.nextcard .nplay > span:last-child { position: relative; display: inline-flex; align-items: center; gap: .4em; }
+.nfill { position: absolute; inset: 0 auto 0 0; background: rgba(217,164,65,.55); transition: width 1s linear; }
+.nextcard .nclose { padding: .5em 1em; border-radius: 999px; background: rgba(255,255,255,.14); }
+.tvnext .bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.2); margin-top: 10px; overflow: hidden; }
+.tvnext .bar i { display: block; height: 100%; background: #D9A441; transition: width 1s linear; }
+.tvnextbtns { position: absolute; right: 80px; bottom: 250px; z-index: 4; display: flex; gap: 18px; }
+.tvnextbtns .tvnextbtn { position: relative; right: auto; bottom: auto; overflow: hidden; display: flex; align-items: center; height: 70px; padding: 0 34px; border-radius: 35px; background: #fff; color: #111; font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tvnextbtns .tvnextbtn > span:last-child { position: relative; display: flex; gap: 12px; align-items: center; }
+.tvnextbtns .tvnextbtn.ghost { background: rgba(255,255,255,.16); color: #fff; }
 /* Skjold-ringen rundt profilbildet (bare når økten er fra «Logg inn med Skjold») */
 .sring { display: inline-grid; border-radius: 50%; padding: 3.5px; background: conic-gradient(from -36deg, transparent 0deg 3.5deg, #f0c46a 3.5deg 68.5deg, transparent 68.5deg 72deg, transparent 72deg 75.5deg, #e0705a 75.5deg 140.5deg, transparent 140.5deg 144deg, transparent 144deg 147.5deg, #b04a9a 147.5deg 212.5deg, transparent 212.5deg 216deg, transparent 216deg 219.5deg, #7a8cff 219.5deg 284.5deg, transparent 284.5deg 288deg, transparent 288deg 291.5deg, #5fb3a1 291.5deg 356.5deg, transparent 356.5deg 360deg); }
 .sring > .avatar { width: calc(2em - 7px); height: calc(2em - 7px); box-shadow: 0 0 0 1.5px var(--a-bg, #0b0b0c); }
@@ -208,7 +224,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .trackpanel .offset { display: flex; align-items: center; gap: .3em; margin-top: .4em; font-size: .8em; }
 .trackpanel .offset button { width: auto; background: rgba(255,255,255,.1); padding: .25em .5em; justify-content: center; }
 @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
-@media (prefers-reduced-motion: reduce) { .skip, .nextcard { animation: none; } .card, .tv-focus [data-f] { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .nfill, .tvnext .bar i { transition: none; } .skip, .nextcard { animation: none; } .card, .tv-focus [data-f] { transition: none; } }
 .dl { display: grid; grid-template-columns: 6.4em 1fr auto; gap: .9em; align-items: center; padding: .6em 0; border-bottom: .5px solid var(--a-line); }
 .dl .art { position: relative; aspect-ratio: 16/9; border-radius: 8px; overflow: hidden; }
 .bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.15); margin-top: .45em; }
@@ -1290,7 +1306,7 @@ const SCREENS = [['connect', 'Oppsett'], ['login', 'Logg inn'], ['home', 'Hjem']
 
 /* ---------- State ---------- */
 const st = { dev: 'web', screen: 'home', item: 's1', menu: false, sheet: null, pick: 1,
-  t: 4, playing: true, dur: 52 * 60, panel: false, sub: 'nor', quality: 'Auto', offset: 0, countdown: 10, heroI: 0, tab: 'home',
+  t: 4, playing: true, dur: 52 * 60, panel: false, sub: 'nor', quality: 'Auto', offset: 0, countdown: 10, heroI: 0, tab: 'home', autoChain: 0, nextMode: null, nextClosed: false,
   addr: '', port: '', proto: 'auto', adv: false, err: null, user: 'sebastian', pw: '', showPw: false, appIcon: 1 };
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 try { const saved = localStorage.getItem('skjold-dev'); if (saved && DEVICES[saved]) st.dev = saved; } catch {}
@@ -1669,6 +1685,27 @@ function identify(d) {
   return detail(d) + panel;
 }
 
+/* «Neste episode» – samme regler i alle klientene (web/src/player/autoNext.ts, AutoNextChain.swift / .kt):
+   nedtelling fra 10, men etter tre episoder på rad som startet av seg selv bare «Spill av neste». */
+const AUTO_NEXT_LIMIT = 3;
+/** Kortet bestemmer seg når det kommer (et klikk mens «Spill av neste» står fremme starter ingen nedtelling). */
+function nextMode() {
+  if (st.nextMode == null) st.nextMode = st.autoChain >= AUTO_NEXT_LIMIT ? 'manual' : 'countdown';
+  return st.nextMode;
+}
+const nextShown = () => st.t >= CREDITS[0] && !st.panel && !st.nextClosed;
+function nextCard(d, style = '') {
+  const ep4 = S.eps[3], left = Math.max(0, st.countdown), manual = nextMode() === 'manual';
+  const fill = manual ? '' : `<span class="nfill" style="width:${(10 - left) * 10}%"></span>`;
+  return `<div class="nextcard glass" role="dialog" aria-label="Neste episode" style="${style}"><div class="art">${art({ ...S, h: S.h + 56 }, 'thumb')}</div><div style="display:grid;gap:.35em"><span class="nlabel">Neste episode</span><b>S1 · E4 · ${ep4.t}</b>${manual ? '<span class="nwait">Spill av neste når du er klar</span>' : ''}<div class="actions"><button class="nplay" data-f data-act="nextEp">${fill}<span>${ic('play')} ${manual ? 'Spill av neste' : 'Spill av om ' + left}</span></button><button class="nclose" data-f data-act="nextClose">Lukk</button></div></div></div>`;
+}
+/** Apple TV: infokort øverst til høyre, knappene er systemknappene nederst til høyre (den første får fokus). */
+function nextTvApple() {
+  const ep4 = S.eps[3], left = Math.max(0, st.countdown), manual = nextMode() === 'manual';
+  return `<div class="tvnext glass"><div class="art">${art({ ...S, h: S.h + 56 }, 'thumb')}</div><div><span class="mono">NESTE EPISODE</span><b>S1 · E4 · ${ep4.t}</b><small>Vinterhavn · ${ep4.min} min</small><div class="cd">${manual ? 'Spill av neste når du er klar' : 'Spill av om ' + left}</div>${manual ? '' : `<div class="bar"><i style="width:${(10 - left) * 10}%"></i></div>`}</div></div>
+    <div class="tvnextbtns"><button class="tvnextbtn" data-f data-act="nextEp">${manual ? '' : `<span class="nfill" style="width:${(10 - left) * 10}%"></span>`}<span>${ic('play')} ${manual ? 'Spill av neste' : 'Spill av om ' + left}</span></button><button class="tvnextbtn ghost" data-f data-act="nextClose"><span>Lukk</span></button></div>`;
+}
+
 function player(d) {
   if (d.os === 'ios') return iosPlayer(d);
   if (d.os === 'web' || d.os === 'mac') return wmPlayer(d);
@@ -1683,11 +1720,10 @@ function player(d) {
   const droid = d.os === 'android', shownT = droid && st.scrubT != null ? st.scrubT : t, half = d.tv ? 146 : 93;
   const tip = droid ? `<div class="tip ${st.scrubT != null ? 'on' : ''}" style="left:clamp(${half}px, ${shownT / st.dur * 100}%, calc(100% - ${half}px))"><div class="pv">${art({ ...S, h: S.h + Math.round(shownT / st.dur * 140) }, 'thumb')}</div><b>${fmt(shownT)}</b></div>` : '';
   const skipBtn = inIntro && !st.panel ? `<button class="skip" data-f data-act="skipIntro" style="right:${pad}px;bottom:${pad + (d.tv ? 170 : 110)}px">${ic('skip')} Hopp over intro</button>` : '';
-  const left = Math.max(0, st.countdown);
-  const circ = 2 * Math.PI * 16;
-  const next = inCredits && !st.panel ? `<div class="nextcard glass" style="right:${pad}px;bottom:${pad + (d.tv ? 170 : 110)}px"><div class="art">${art({ ...S, h: S.h + 56 }, 'thumb')}</div><div style="display:grid;gap:.35em"><span class="muted" style="font-size:.78em;text-transform:uppercase;letter-spacing:.06em;font-weight:600">Neste episode om ${left}</span><b>4. ${ep4.t}</b><div class="actions"><button class="btn primary" data-f data-act="nextEp" style="padding:.5em .9em">${ic('play')} Spill nå</button><svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" stroke="rgba(255,255,255,.25)" stroke-width="3" fill="none"/><circle cx="20" cy="20" r="16" stroke="#FFB340" stroke-width="3" fill="none" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - left / 10)}" transform="rotate(-90 20 20)"/></svg></div></div></div>` : '';
+  const next = nextShown() ? nextCard(d, `right:${pad}px;bottom:${pad + (d.tv ? 170 : 110)}px`) : '';
   const subLang = st.sub === 'eng' ? 'eng' : 'nor';
-  const nextTv = d.tv && inCredits && !st.panel ? `<div class="tvnext glass"><div class="art">${art({ ...S, h: S.h + 56 }, 'thumb')}</div><div><span class="mono">NESTE EPISODE</span><b>${ep4.t}</b><small>S1 · E4 · ${ep4.min} min</small><div class="cd">Starter om ${left} s</div></div></div><button class="tvnextbtn" data-f data-act="nextEp">${ic('next')} Neste episode</button>` : '';
+  // Apple TV: infokort + systemknapper. Android TV: kortet med knapper (TvNextCard), knappen får fokus.
+  const nextTv = d.tv && nextShown() ? (d.os === 'tvos' ? nextTvApple() : next) : '';
   const subs = showSub ? `<div class="subline" style="bottom:${pad + (d.tv ? 190 : 120)}px;font-size:${d.tv ? 40 : d.w < 500 ? 17 : 24}px">${SUBS[subLang][lineI]}</div>` : '';
   const qualities = ['Auto', 'Original (4K HDR)', '1080p (8 Mbps)', '720p (3 Mbps)', '480p (1 Mbps)', '360p (0,5 Mbps)'];
   const panel = st.panel ? `<div class="trackpanel" style="right:${pad}px;bottom:${pad + (d.tv ? 140 : 90)}px;width:${d.w < 500 ? d.w - pad * 2 : Math.min(760, d.w - pad * 2)}px;${d.w < 500 ? 'grid-template-columns:1fr 1fr' : ''}">
@@ -1919,7 +1955,7 @@ function iosPlayer(d) {
   const showSub = st.sub !== 'off' && !inIntro && !inCredits && t > 2;
   const subLang = st.sub === 'eng' ? 'eng' : 'nor';
   const pill = inIntro ? `<button class="ipill" data-act="skipIntro" style="right:${pad}px;bottom:${compact ? 170 : 200}px">Hopp over intro</button>`
-    : inCredits ? `<button class="ipill" data-act="nextEp" style="right:${pad}px;bottom:${compact ? 170 : 200}px">Neste episode om ${Math.max(0, st.countdown)}</button>` : '';
+    : nextShown() ? nextCard(d, `right:${pad}px;bottom:${compact ? 170 : 200}px;${compact ? 'width:calc(100% - 40px);max-width:none;grid-template-columns:7em 1fr' : ''}`) : '';
   const frac = t / st.dur;
   // «Undertekster» (captions button) / «Innstillinger» (gear): black card at the bottom centre with radio buttons
   const radio = (on) => `<span class="rd ${on ? 'on' : ''}"></span>`;
@@ -2096,10 +2132,10 @@ function wmPlayer(d) {
   const zone = (a, b, k) => `<div class="zn ${k} ${t >= b ? 'done' : ''}" style="left:${pct(a)}%;width:${pct(b - a)}%"></div>`;
   const lineI = Math.floor(t / 4) % 4;
   const showSub = st.sub !== 'off' && !inIntro && !inCredits && t > 2;
-  const ep3 = S.eps[2], ep4 = S.eps[3], left = Math.max(0, st.countdown), circ = 2 * Math.PI * 16;
+  const ep3 = S.eps[2];
   const subs = showSub ? `<div class="subline" style="bottom:130px;font-size:26px">${SUBS[st.sub === 'eng' ? 'eng' : 'nor'][lineI]}</div>` : '';
   const skip = inIntro && !st.panel ? `<button class="wskip" data-act="skipIntro">${ic('skip')} Hopp over intro</button>` : '';
-  const next = inCredits && !st.panel ? `<div class="nextcard glass"><div class="art">${art({ ...S, h: S.h + 56 }, 'thumb')}</div><div style="display:grid;gap:.35em"><span class="muted" style="font-size:.78em;text-transform:uppercase;letter-spacing:.06em;font-weight:600">Neste episode om ${left}</span><b>4. ${ep4.t}</b><div class="actions"><button class="btn primary" data-act="nextEp" style="padding:.5em .9em">${ic('play')} Spill nå</button><svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" stroke="rgba(255,255,255,.25)" stroke-width="3" fill="none"/><circle cx="20" cy="20" r="16" stroke="#FFB340" stroke-width="3" fill="none" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - left / 10)}" transform="rotate(-90 20 20)"/></svg></div></div></div>` : '';
+  const next = nextShown() ? nextCard(d) : '';
   const qualities = ['Auto', 'Original (4K HDR)', '1080p (8 Mbps)', '720p (3 Mbps)', '480p (1 Mbps)'];
   const panel = st.panel ? `<div class="trackpanel" style="right:22px;bottom:96px;width:720px">
       <div><h5>Undertekster</h5>${[['off', 'Av'], ['nor', 'Norsk'], ['eng', 'Engelsk (SDH)']].map(([k, l]) => `<button class="${st.sub === k ? 'on' : ''}" data-sub="${k}">${st.sub === k ? ic('check') : '<span style="width:1.15em"></span>'}${l}</button>`).join('')}<div class="offset"><span class="muted">Forsinkelse</span><button data-off="-0.1">−0,1</button><b style="min-width:3.2em;text-align:center;font-variant-numeric:tabular-nums">${st.offset >= 0 ? '+' : ''}${st.offset.toFixed(1).replace('.', ',')} s</b><button data-off="0.1">+0,1</button></div></div>
@@ -2347,7 +2383,7 @@ function renderChrome() {
     <div class="status">${d.status}</div>
     <div class="path">${d.path}</div>
     ${st.screen === 'launch' ? `<button data-go="launch" style="font:600 13px var(--body);padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer">Spill av igjen</button>` : ''}
-    ${st.screen === 'player' ? `<div style="display:grid;gap:6px"><button class="jump" data-jump="intro" style="font:600 13px var(--body);padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer">Hopp til introen (0:09)</button><button class="jump" data-jump="credits" style="font:600 13px var(--body);padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer">Hopp til rulleteksten (49:40)</button></div>` : ''}`;
+    ${st.screen === 'player' ? `<div style="display:grid;gap:6px"><button class="jump" data-jump="intro" style="font:600 13px var(--body);padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer">Hopp til introen (0:09)</button><button class="jump" data-jump="credits" style="font:600 13px var(--body);padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer">Hopp til rulleteksten (49:40)</button><button class="jump" data-jump="third" style="font:600 13px var(--body);padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer">Rulletekst etter tre på rad</button><small style="color:var(--muted);font-size:12px;line-height:1.4">Startet av seg selv på rad: ${Math.min(st.autoChain || 0, AUTO_NEXT_LIMIT)} av ${AUTO_NEXT_LIMIT}. Etter tre viser kortet bare «Spill av neste». Et klikk i spilleren nullstiller.</small></div>` : ''}`;
 }
 
 /* ---------- TV focus ---------- */
@@ -2429,6 +2465,8 @@ function nudgeAndroidTv(delta) {
 }
 function go(screen) {
   if (screen === 'connect') st.demo = false;
+  // Noe brukeren starter selv fra appen: «Neste episode»-telleren begynner på null.
+  if (screen === 'player') { st.autoChain = 0; st.nextMode = null; st.nextClosed = false; }
   st.screen = screen; st.menu = false; st.panel = false; st.err = null; st.sheet = null; focusIdx = 0;
   if (screen !== 'login') st.tvPw = false;
   clearTimeout(launchTimer);
@@ -2468,6 +2506,8 @@ scaler.addEventListener('pointerdown', (e) => {
   clearTimeout(dtTimer); dtTimer = setTimeout(() => { st.dtFb = null; render(); }, 800);
 });
 scaler.addEventListener('click', (e) => {
+  // Et trykk eller klikk i spilleren betyr at noen ser på: «Neste episode»-telleren starter på null.
+  if (st.screen === 'player' || st.mini) st.autoChain = 0;
   const el = e.target.closest('button,[data-seek],[data-f]');
   if (!el) { if (st.menu) { st.menu = false; render(); } return; }
   const ds = el.dataset;
@@ -2510,7 +2550,8 @@ scaler.addEventListener('click', (e) => {
     case 'miniStop': st.mini = false; return render();
     case 'edClose': return go('detail');
     case 'skipIntro': st.t = INTRO[1]; return render();
-    case 'nextEp': st.t = 2; st.countdown = 10; st.qCur = Math.min((st.qCur ?? 2) + 1, QUEUE_EPS.length - 1); return render();
+    case 'nextEp': st.t = 2; st.countdown = 10; st.nextMode = null; st.nextClosed = false; st.playing = true; st.qCur = Math.min((st.qCur ?? 2) + 1, QUEUE_EPS.length - 1); return render();
+    case 'nextClose': st.nextClosed = true; return render();
     case 'queue': st.queue = !st.queue; st.panel = false; return render();
     case 'qclose': st.queue = false; return render();
     case 'toggle': st.playing = !st.playing; return render();
@@ -2552,13 +2593,23 @@ document.addEventListener('click', (e) => {
   const g = e.target.closest('[data-go]');
   if (g) { if (g.dataset.go === 'detail') st.item = 's1'; return go(g.dataset.go); }
   const j = e.target.closest('[data-jump]');
-  if (j) { st.t = j.dataset.jump === 'intro' ? INTRO[0] : CREDITS[0] + 1; st.countdown = 10; st.playing = true; st.panel = false; render(); }
+  if (j) {
+    if (j.dataset.jump === 'third') st.autoChain = AUTO_NEXT_LIMIT;
+    st.t = j.dataset.jump === 'intro' ? INTRO[0] : CREDITS[0] + 1; st.countdown = 10; st.nextMode = null; st.nextClosed = false; st.playing = true; st.panel = false; render();
+  }
 });
 
 setInterval(() => {
   if ((st.screen === 'player' || st.mini) && st.playing && !st.panel) {
     st.t = Math.min(st.dur - 1, st.t + 1);
-    if (st.t >= CREDITS[0]) { st.countdown -= 1; if (st.countdown < 0) { st.t = 2; st.countdown = 10; } }
+    if (st.t < CREDITS[0]) { st.nextMode = null; st.nextClosed = false; }
+    else if (!st.nextClosed && nextMode() === 'countdown') {
+      st.countdown -= 1;
+      // Nedtellingen nådde 0 uten at noen gjorde noe: neste episode starter av seg selv og teller med.
+      if (st.countdown < 0) { st.autoChain = (st.autoChain || 0) + 1; st.t = 2; st.countdown = 10; st.nextMode = null; st.qCur = Math.min((st.qCur ?? 2) + 1, QUEUE_EPS.length - 1); }
+    }
+    // Etter tre på rad (eller etter «Lukk») stopper videoen på slutten og spiller ikke videre av seg selv.
+    if (st.t >= st.dur - 1) st.playing = false;
     render();
   } else if (st.screen === 'home' && !DEVICES[st.dev].tv) {
     st._tick = (st._tick || 0) + 1;

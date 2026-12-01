@@ -195,7 +195,6 @@ const SKIP_HELP: Record<'skipIntro' | 'skipRecap' | 'skipCredits' | 'skipCommerc
   },
 };
 const REWIND_OPTIONS = [0, 5, 10, 15, 30].map((n) => ({ value: n, label: n ? `${n} sekunder` : 'Av' }));
-const STILL_OPTIONS = [0, 2, 3, 4, 5].map((n) => ({ value: n, label: n ? `Etter ${n} episoder` : 'Av' }));
 
 const QUALITY_OPTIONS: { value: WebQuality; label: string }[] = [
   { value: 'auto', label: 'Auto' },
@@ -226,7 +225,7 @@ export function WebPlaybackPage() {
         </Row>
       </Section>
       <Section title="Serier">
-        <Row label={<>Spill av neste episode automatisk {ACCOUNT}</>} help="Starter neste episode etter en nedtelling.">
+        <Row label={<>Spill av neste episode automatisk {ACCOUNT}</>} help="Starter neste episode etter en nedtelling. Etter tre episoder på rad uten at du har trykket på noe, venter spilleren på «Spill av neste».">
           <Toggle checked={f.acc.autoPlayNext} onChange={(v) => f.a('autoPlayNext', v)} label="Spill av neste episode automatisk" />
         </Row>
         {f.acc.autoPlayNext && (
@@ -259,18 +258,6 @@ export function WebPlaybackPage() {
           }
         >
           <Select label="Spol tilbake når du fortsetter" value={f.acc.resumeRewind} onChange={(v) => f.a('resumeRewind', v)} options={REWIND_OPTIONS} />
-        </Row>
-        <Row
-          label={<>Er du fortsatt der? {ACCOUNT}</>}
-          help={
-            f.acc.autoPlayNext === false
-              ? 'Gjelder bare når neste episode starter automatisk.'
-              : f.acc.stillWatchingAfter
-                ? `Setter på pause og spør etter ${f.acc.stillWatchingAfter} episoder på rad uten at du har trykket på noe.`
-                : 'Spør aldri – episodene fortsetter til serien er slutt.'
-          }
-        >
-          <Select label="Er du fortsatt der?" value={f.acc.stillWatchingAfter} onChange={(v) => f.a('stillWatchingAfter', v)} options={STILL_OPTIONS} />
         </Row>
       </Section>
       <Section title="Lyd">

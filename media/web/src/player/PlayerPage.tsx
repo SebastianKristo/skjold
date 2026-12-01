@@ -30,13 +30,11 @@ import {
   comfortPrefs,
   creditsRunToEnd,
   creditsSegment,
-  noteAutoAdvance,
-  noteUserInput,
   rewindAfterPause,
   SKIP_WORD,
   skipModeFor,
-  stillWatchingDue,
 } from './comfort';
+import { autoNextMode, noteAutoAdvance, noteUserInput, type AutoNextMode } from './autoNext';
 import '../styles/miniplayer.css';
 
 /** «settings» = Avspillingsinnstillinger (sliders), «more» = the ⋮ menu. */
@@ -152,14 +150,14 @@ function Player({ session }: { session: PlayerSession }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [nextDismissed, setNextDismissed] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
+  /** Hva kortet «Neste episode» gjør, bestemt når det vises (null = kortet vises ikke). */
+  const [nextMode, setNextMode] = useState<AutoNextMode | null>(null);
   const [scrubbing, setScrubbing] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [rate, setRate] = useState(1);
   const [prevEpisode, setPrevEpisode] = useState<ItemSummary | null>(null);
   /** «Hoppet over intro · Angre» (automatisk hopp, ~5 s) */
   const [undo, setUndo] = useState<{ text: string; run: () => void } | null>(null);
-  /** «Ser du fortsatt på?» før neste episode */
-  const [stillAsk, setStillAsk] = useState(false);
   /** Filmen (eller siste episode) er ferdig: «Hva nå?» */
   const [finished, setFinished] = useState(false);
   const [moreLikeThis, setMoreLikeThis] = useState<ItemSummary[]>([]);
@@ -863,8 +861,10 @@ function Player({ session }: { session: PlayerSession }) {
   const creditsPlaying = !!credits && time > 0 && time >= credits.start && time < credits.end - 0.5;
   const nearEnd = duration > 60 && duration - time <= 30;
   // Rulletekst «Av»: neste-episode-kortet kommer først de siste 30 sekundene.
-  const showNext = !!next && !nextDismissed && !error && !stillAsk && !finished && time > 0 && ((inCredits && creditsMode !== 'off') || nearEnd);
+  const showNext = !!next && !nextDismissed && !error && !finished && time > 0 && ((inCredits && creditsMode !== 'off') || nearEnd);
   const autoNext = prefs?.autoPlayNext !== false && !follower;
+  /** Nedtelling, bare «Spill av neste» (etter AUTO_NEXT_LIMIT episoder på rad av seg selv) eller av – se autoNext.ts. */
+  const liveNextMode = () => autoNextMode({ autoPlayNext: prefs?.autoPlayNext !== false, follower });
   // «Hopp over rulletekst» for filmer og siste episode (ellers er neste-episode-kortet knappen).
   const creditsPill = !!credits && !next && creditsPlaying && canSkip && !finished && (creditsMode === 'ask' || skippedRef.current.has(credits.id) || follower);
 
@@ -880,18 +880,18 @@ function Player({ session }: { session: PlayerSession }) {
     [duration, report, mini, stopPlayback],
   );
 
-  /** Neste episode av seg selv – men spør «Ser du fortsatt på?» etter N episoder på rad uten at noen har rørt noe. */
+  /** Neste episode av seg selv (nedtellingen nådde 0, eller rulletekst «Automatisk»): teller med i autoNext.ts. */
   const autoAdvance = useCallback(() => {
     if (!next || follower) return;
-    if (stillWatchingDue(comfort.stillWatchingAfter)) {
-      videoRef.current?.pause();
-      setCountdown(null);
-      setStillAsk(true);
-      return;
-    }
-    noteAutoAdvance();
+    noteAutoAdvance(next.id);
     goNext();
-  }, [next, follower, comfort.stillWatchingAfter, goNext]);
+  }, [next, follower, goNext]);
+
+  /** «Spill av nå» / «Spill av neste»: brukeren valgte selv. */
+  const playNextNow = () => {
+    noteUserInput();
+    goNext();
+  };
 
   const skipCredits = () => {
     if (!credits) return;
@@ -903,7 +903,7 @@ function Player({ session }: { session: PlayerSession }) {
   // Rulletekst «Automatisk»: episoder går rett til neste (eller til kortet når neste ikke starter av seg selv); filmer
   // og siste episode slutter. Kommer det en scene etter rulleteksten, hopper vi bare til den.
   useEffect(() => {
-    if (!creditsPlaying || !credits || creditsMode !== 'auto' || follower || scrubbing || stillAsk || skippedRef.current.has(credits.id)) return;
+    if (!creditsPlaying || !credits || creditsMode !== 'auto' || follower || scrubbing || skippedRef.current.has(credits.id)) return;
     skippedRef.current.add(credits.id);
     if (!creditsRunToEnd(credits, duration)) {
       const from = Math.max(credits.start, lastPosRef.current);
@@ -912,14 +912,19 @@ function Player({ session }: { session: PlayerSession }) {
         setUndo(null);
         seek(from);
       });
-    } else if (next && autoNext) autoAdvance();
+    } else if (next && liveNextMode() === 'countdown') autoAdvance();
+    // Etter tre på rad (eller valget er av): til slutten, der kortet venter på «Spill av neste».
     else if (next) seek(duration);
     else finish(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [creditsPlaying, credits?.id, creditsMode]);
 
+  // Kortet bestemmer seg når det kommer: et klikk mens «Spill av neste» står fremme starter ikke en nedtelling.
   useEffect(() => {
-    setCountdown(showNext && autoNext ? NEXT_COUNTDOWN : null);
+    const m = showNext ? liveNextMode() : null;
+    setNextMode(m);
+    setCountdown(m === 'countdown' ? NEXT_COUNTDOWN : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showNext, autoNext]);
 
   useInterval(() => setCountdown((c) => (c == null ? c : c - 1)), countdown != null && countdown > 0 && playing ? 1000 : null);
@@ -927,26 +932,6 @@ function Player({ session }: { session: PlayerSession }) {
   useEffect(() => {
     if (countdown != null && countdown <= 0) autoAdvance();
   }, [countdown, autoAdvance]);
-
-  // Et tastetrykk, klikk eller berøring betyr at noen ser på: «Er du fortsatt der?» teller fra null igjen.
-  useEffect(() => {
-    const on = () => noteUserInput();
-    const o = { capture: true, passive: true } as const;
-    window.addEventListener('keydown', on, o);
-    window.addEventListener('pointerdown', on, o);
-    window.addEventListener('wheel', on, o);
-    return () => {
-      window.removeEventListener('keydown', on, o);
-      window.removeEventListener('pointerdown', on, o);
-      window.removeEventListener('wheel', on, o);
-    };
-  }, []);
-
-  const continueWatching = () => {
-    noteUserInput();
-    setStillAsk(false);
-    goNext();
-  };
 
   // «Hva nå?»: noen titler som ligner (for en episode: serien).
   useEffect(() => {
@@ -980,10 +965,15 @@ function Player({ session }: { session: PlayerSession }) {
         artist: item.type === 'episode' ? [item.showTitle, episodeCode(item)].filter(Boolean).join(' · ') : item.year ? String(item.year) : '',
         artwork: art ? [{ src: art, sizes: '512x288' }] : [],
       });
-      navigator.mediaSession.setActionHandler('seekbackward', () => seekBy(-10));
-      navigator.mediaSession.setActionHandler('seekforward', () => seekBy(10));
-      navigator.mediaSession.setActionHandler('nexttrack', next ? goNext : null);
-      navigator.mediaSession.setActionHandler('previoustrack', prevEpisode ? goPrev : null);
+      // Medietaster og hodetelefoner er også noe brukeren gjør («Neste episode»-telleren nullstilles).
+      const user = (fn: () => void) => () => {
+        noteUserInput();
+        fn();
+      };
+      navigator.mediaSession.setActionHandler('seekbackward', user(() => seekBy(-10)));
+      navigator.mediaSession.setActionHandler('seekforward', user(() => seekBy(10)));
+      navigator.mediaSession.setActionHandler('nexttrack', next ? user(goNext) : null);
+      navigator.mediaSession.setActionHandler('previoustrack', prevEpisode ? user(goPrev) : null);
     } catch {
       /* unsupported action */
     }
@@ -1007,7 +997,7 @@ function Player({ session }: { session: PlayerSession }) {
     // The mini player leaves the keyboard to the page (its buttons work with Tab / Enter as usual).
     if (mini) return;
     if (document.body.classList.contains('has-modal')) return;
-    if (stillAsk || finished) return; // kortene har egne knapper (Tab / Enter / mellomrom)
+    if (finished) return; // kortet har egne knapper (Tab / Enter / mellomrom)
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement | null;
     const inField = !!t && ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
@@ -1159,7 +1149,8 @@ function Player({ session }: { session: PlayerSession }) {
   const onEnded = () => {
     setPlaying(false);
     report('stop');
-    if (next && autoNext) autoAdvance();
+    // Etter tre episoder på rad av seg selv (eller med valget av) stopper vi her, og kortet venter på «Spill av neste».
+    if (next && (nextMode ?? liveNextMode()) === 'countdown') autoAdvance();
     // Rulletekst «Spør»: «Hva nå?» når filmen er ferdig; ellers lukkes spilleren som før.
     else if (!next && !follower) {
       if (creditsMode === 'ask' && !mini) setFinished(true);
@@ -1536,7 +1527,14 @@ function Player({ session }: { session: PlayerSession }) {
       )}
 
       {!mini && showNext && next && (
-        <NextEpisodeCard episode={next} countdown={countdown} total={NEXT_COUNTDOWN} onPlay={goNext} onDismiss={() => setNextDismissed(true)} />
+        <NextEpisodeCard
+          episode={next}
+          mode={nextMode ?? 'off'}
+          countdown={countdown}
+          total={NEXT_COUNTDOWN}
+          onPlay={playNextNow}
+          onDismiss={() => setNextDismissed(true)}
+        />
       )}
 
       {undo ? (
@@ -1555,34 +1553,6 @@ function Player({ session }: { session: PlayerSession }) {
             {notice}
           </div>
         )
-      )}
-
-      {stillAsk && (
-        <div className="still" role="dialog" aria-modal={!mini} aria-labelledby="still-title">
-          <div className="still__card">
-            <h2 id="still-title" className="still__title">
-              Ser du fortsatt på?
-            </h2>
-            <p className="still__text">
-              {next ? (
-                <>
-                  Neste: {[episodeCode(next), next.title].filter(Boolean).join(' — ')}
-                </>
-              ) : (
-                'Avspillingen er satt på pause.'
-              )}
-            </p>
-            <div className="still__actions">
-              <button className="btn btn--play" onClick={continueWatching} autoFocus>
-                <Icon name="play" size={16} />
-                <span>Fortsett å se</span>
-              </button>
-              <button className="btn btn--glass" onClick={stopPlayback}>
-                Stopp
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {finished && !mini && (

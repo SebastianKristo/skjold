@@ -214,6 +214,8 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 interaction++
+                // Alle knapper på fjernkontrollen betyr at noen ser på: «Neste episode»-telleren starter på null.
+                controller.noteUserActivity()
                 when (event.key) {
                     Key.MediaPlayPause -> { controller.togglePlayPause(); controlsVisible = true; true }
                     Key.MediaPlay -> { controller.requestPlay(); true }
@@ -304,7 +306,8 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
         ) {
             TvNextCard(
                 nextState, nextFocus,
-                onPlay = { controller.playNext() },
+                // Knappen får fokus når kortet kommer; det første sekundet gjør et trykk ingenting (ikke neste ved et uhell).
+                onPlay = { controller.playNextFromCard(tv = true) },
                 onDismiss = { controller.dismissNext() },
                 modifier = Modifier,
             )
@@ -570,10 +573,24 @@ private fun TvNextCard(state: PlayerUiState, focus: FocusRequester, onPlay: () -
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.next_episode).uppercase(), style = MaterialTheme.typography.labelSmall, color = TvColors.accentLight)
             Text(listOfNotNull(next.episodeCode(), next.title).joinToString(" · "), style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            state.nextCountdown?.let { Text(stringResource(R.string.starts_in, it), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f)) }
+            if (state.nextWaitsForUser) {
+                Text(stringResource(R.string.play_next_when_ready), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f))
+            }
+            val countdown = state.nextCountdown
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TvButton(stringResource(R.string.play_now), onClick = onPlay, accent = true, modifier = Modifier.focusRequester(focus))
-                if (!state.ended) TvButton(stringResource(R.string.watch_credits), onClick = onDismiss)
+                TvButton(
+                    when {
+                        countdown != null -> stringResource(R.string.play_in, countdown)
+                        state.nextWaitsForUser -> stringResource(R.string.play_next)
+                        else -> stringResource(R.string.play_now)
+                    },
+                    onClick = onPlay,
+                    accent = true,
+                    icon = Icons.Rounded.PlayArrow,
+                    progress = countdown?.let { nextProgress(it) },
+                    modifier = Modifier.focusRequester(focus),
+                )
+                if (!state.ended) TvButton(stringResource(R.string.close), onClick = onDismiss)
             }
         }
     }
@@ -777,4 +794,10 @@ private fun Context.findActivity(): Activity? {
         c = c.baseContext
     }
     return null
+}
+
+/** Hvor langt nedtellingen har kommet (0…1) – fyllet i «Spill av om 10». */
+private fun nextProgress(secondsLeft: Int): Float {
+    val total = no.skjold.player.AutoNextChain.COUNTDOWN_SECONDS.toFloat()
+    return ((total - secondsLeft) / total).coerceIn(0f, 1f)
 }

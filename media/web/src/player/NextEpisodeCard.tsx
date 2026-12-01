@@ -1,22 +1,31 @@
 import type { ItemSummary } from '../api/types';
+import type { AutoNextMode } from './autoNext';
 import { Icon } from '../components/Icon';
 import { Img } from '../components/Img';
 import { episodeCode, formatRuntime, starRating } from '../utils/format';
 
+/**
+ * «Neste episode». `countdown`: «Spill av om 10» med fyll som går (et klikk spiller av nå). `manual`: tre episoder har
+ * startet av seg selv på rad – bare «Spill av neste», videoen stopper på slutten. `off`: «Spill av nå» uten nedtelling.
+ */
 export function NextEpisodeCard({
   episode,
+  mode,
   countdown,
   total,
   onPlay,
   onDismiss,
 }: {
   episode: ItemSummary;
+  mode: AutoNextMode;
   countdown: number | null;
   total: number;
   onPlay: () => void;
   onDismiss: () => void;
 }) {
-  const pct = countdown != null && total > 0 ? (countdown / total) * 100 : 0;
+  const counting = mode === 'countdown' && countdown != null;
+  const pct = counting && total > 0 ? (countdown / total) * 100 : 0;
+  const label = counting ? `Spill av om ${countdown}` : mode === 'manual' ? 'Spill av neste' : 'Spill av nå';
   return (
     <div className="next-card glass" role="dialog" aria-label="Neste episode">
       <div className="next-card__thumb">
@@ -28,17 +37,19 @@ export function NextEpisodeCard({
           {episodeCode(episode) && <span className="muted">{episodeCode(episode)} · </span>}
           {episode.title}
         </div>
-        {(formatRuntime(episode.runtime) || starRating(episode.rating)) && (
+        {mode === 'manual' ? (
+          <div className="next-card__meta">Spill av neste når du er klar</div>
+        ) : (formatRuntime(episode.runtime) || starRating(episode.rating)) && (
           <div className="next-card__meta">{[formatRuntime(episode.runtime), starRating(episode.rating)].filter(Boolean).join(' · ')}</div>
         )}
         <div className="next-card__actions">
           <button className="btn btn--play btn--sm next-card__play" onClick={onPlay} autoFocus>
-            {countdown != null && <span className="next-card__fill" style={{ width: `${100 - pct}%` }} aria-hidden />}
+            {counting && <span className="next-card__fill" style={{ width: `${100 - pct}%` }} aria-hidden />}
             <Icon name="play" size={14} />
-            <span>{countdown != null ? `Spill av om ${countdown}` : 'Spill av nå'}</span>
+            <span>{label}</span>
           </button>
           <button className="btn btn--glass btn--sm" onClick={onDismiss}>
-            Se rulletekst
+            Lukk
           </button>
         </div>
       </div>
