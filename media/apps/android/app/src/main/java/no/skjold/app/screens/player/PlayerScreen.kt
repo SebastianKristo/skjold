@@ -110,6 +110,8 @@ import no.skjold.core.util.episodeCode
 import no.skjold.core.util.formatClock
 import no.skjold.core.util.languageName
 import no.skjold.player.PlayerController
+import no.skjold.player.TrickplayPreview
+import no.skjold.player.floatAbove
 import no.skjold.player.PlayerSurface
 import no.skjold.player.PlayerUiState
 import no.skjold.player.PlayerViewModel
@@ -438,6 +440,21 @@ private fun AnimatedVisibilityScope.Controls(
         ) {
             val duration = state.durationSec.coerceAtLeast(1.0)
             val position = scrubbing?.toDouble() ?: state.positionSec
+            // Mens man drar: trickplay-miniatyren over tommelen; spolingen skjer først når man slipper.
+            val dragged = scrubbing
+            val trickplay = state.trickplay
+            if (dragged != null && trickplay != null) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .floatAbove((dragged / duration).toFloat(), 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black.copy(alpha = 0.75f))
+                        .padding(4.dp),
+                ) {
+                    TrickplayPreview(trickplay, dragged.toDouble(), 176.dp)
+                }
+            }
             Slider(
                 value = position.coerceIn(0.0, duration).toFloat(),
                 onValueChange = { scrubbing = it; onInteract() },

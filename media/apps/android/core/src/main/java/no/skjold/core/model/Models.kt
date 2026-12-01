@@ -447,6 +447,8 @@ data class DeviceProfile(
     val audioCodecs: List<String>,
     val maxHeight: Int? = null,
     val supportsHdr: Boolean? = null,
+    /** Lyd ExoPlayer tar i HLS fra serveren (null = som [audioCodecs]). */
+    val hlsAudioCodecs: List<String>? = null,
 )
 
 @Serializable
@@ -470,6 +472,8 @@ data class PlaybackInfo(
     /** Human readable (Norwegian), e.g. "lydkodek dts støttes ikke". */
     val transcodeReasons: List<String> = emptyList(),
     val trickplayUrl: String? = null,
+    /** Miniatyrark for tidslinjen (null til serveren har laget dem). */
+    val trickplay: Trickplay? = null,
     // Casting (docs/API.md «Casting») – absolute URLs, the receiver fetches them itself.
     val castTarget: String? = null,
     /** "hls" = text subtitles inside the HLS stream, otherwise "sidecar". */
@@ -480,6 +484,31 @@ data class PlaybackInfo(
     val hlsSegmentFormat: String? = null,
     val castSubtitles: List<CastSubtitle> = emptyList(),
 )
+
+/**
+ * Trickplay-ark (docs/API.md «Trickplay»): `columns × rows` miniatyrer per ark, én per `interval` sekund.
+ * `sheetUrl` har `{index}` for arknummeret.
+ */
+@Serializable
+data class Trickplay(
+    val interval: Double = 10.0,
+    val width: Double = 320.0,
+    val height: Double = 180.0,
+    val columns: Int = 10,
+    val rows: Int = 10,
+    val count: Int = 0,
+    val sheetUrl: String = "",
+) {
+    /** Ark, kolonne og rad for miniatyren ved [seconds]. */
+    fun position(seconds: Double): Triple<Int, Int, Int> {
+        val index = (seconds / interval.coerceAtLeast(1.0)).toInt().coerceIn(0, (count - 1).coerceAtLeast(0))
+        val perSheet = (columns * rows).coerceAtLeast(1)
+        val inSheet = index % perSheet
+        return Triple(index / perSheet, inSheet % columns.coerceAtLeast(1), inSheet / columns.coerceAtLeast(1))
+    }
+
+    fun sheetPath(sheet: Int): String = sheetUrl.replace("{index}", sheet.toString())
+}
 
 /** Sidecar WebVTT for a cast receiver (absolute URL, no auth, CORS). */
 @Serializable

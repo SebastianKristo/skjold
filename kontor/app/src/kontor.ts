@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import * as WebBrowser from 'expo-web-browser';
+import { router } from 'expo-router';
 import { File, Paths } from 'expo-file-system';
 import { api, ApiError } from './api';
 import type { Entry } from './drive';
@@ -10,9 +10,9 @@ import { erMinFil } from './variant';
 
 // Det appen gjør mot Skjold Drive. Alt går gjennom Drive: filene, malene og engangslenkene til redigeringen.
 //
-// Redigeringen: appen ber Drive om en engangslenke (POST /api/kontor/lenke, 2 minutter, bare én gang) og åpner den i
-// nettleseren inne i appen (SFSafariViewController på iPhone/iPad, Custom Tabs på Android). Drive viser da sin egen
-// Kontor-side med motoren, som har egne visninger for telefon og nettbrett. Appens token sendes aldri i adressen.
+// Redigeringen: appen ber Drive om en engangslenke (POST /api/kontor/lenke, 2 minutter, bare én gang) og åpner den
+// inne i appen (skjermen «rediger», en WebView). Drive viser da sin egen Kontor-side med motoren, som har egne
+// visninger for telefon og nettbrett. Appens token sendes aldri i adressen.
 
 export interface KontorStatus { aktiv: boolean; typer: string[]; ny: Slag[]; feil?: string | null }
 
@@ -59,23 +59,17 @@ export async function mappe(sti: string): Promise<Entry[]> {
   return r.entries.filter((e) => e.type === 'folder' || erMinFil(e.name));
 }
 
-/** Åpne filen i redigeringen (engangslenke i nettleseren i appen). */
-export async function åpne(e: Pick<Entry, 'id'>) {
+/**
+ * Åpne filen i redigeringen. På telefon og nettbrett i appen selv (skjermen «rediger», en WebView med Drive sin
+ * Kontor-side), på web i en ny fane. Engangslenken varer i to minutter og kan brukes én gang.
+ */
+export async function åpne(e: Pick<Entry, 'id'> & { name?: string }) {
   const { url } = await api.client.req<{ url: string }>('/api/kontor/lenke', { method: 'POST', body: { id: e.id } });
   if (Platform.OS === 'web') {
     window.open(url, '_blank', 'noopener');
     return;
   }
-  await WebBrowser.openBrowserAsync(url, {
-    presentationStyle: WebBrowser.WebBrowserPresentationStyle.FULL_SCREEN,
-    controlsColor: '#f0c46a',
-    toolbarColor: '#1b1b1e',
-    dismissButtonStyle: 'done',
-    enableBarCollapsing: true,
-    readerMode: false,
-    createTask: false,
-  });
-  api.changed(); // filen er kanskje endret
+  router.push({ pathname: '/rediger', params: { url, navn: e.name ?? '' } });
 }
 
 /** «Ny»: lag en fil fra malen i mappa og åpne den. */

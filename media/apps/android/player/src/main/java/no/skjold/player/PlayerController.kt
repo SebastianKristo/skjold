@@ -13,8 +13,13 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import coil3.SingletonImageLoader
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -44,6 +49,7 @@ import no.skjold.core.model.PlaybackInfo
 import no.skjold.core.model.ProgressReport
 import no.skjold.core.model.SegmentType
 import no.skjold.core.model.SubtitleTrack
+import no.skjold.core.model.Trickplay
 import no.skjold.core.model.UserPreferences
 import no.skjold.core.util.languageName
 import kotlin.math.ceil
@@ -88,6 +94,10 @@ data class PlayerUiState(
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
     val year: Int? = null,
+    /** Miniatyrark for tidslinjen (null = ingen ennå). */
+    val trickplay: Trickplay? = null,
+    /** TV: målet for ◀ / ▶-trykk som ikke er sendt ennå (vises på tidslinjen med miniatyr). */
+    val scrubTargetSec: Double? = null,
 )
 
 /**
@@ -100,7 +110,15 @@ class PlayerController(private val context: Context, private val scope: Coroutin
 
     val player: ExoPlayer = ExoPlayer.Builder(context)
         .setMediaSourceFactory(
-            DefaultMediaSourceFactory(DefaultDataSource.Factory(context, OkHttpDataSource.Factory(graph.apiClient.okHttp))),
+            // Egen OkHttp-kø for video, så bilder og API-kall aldri holder igjen segmentene.
+            DefaultMediaSourceFactory(DefaultDataSource.Factory(context, OkHttpDataSource.Factory(graph.apiClient.mediaHttp))),
+        )
+        // Start når ett sekund ligger klart (i stedet for 2,5), og kom raskere i gang igjen etter en spoling eller et
+        // avbrudd. Bufferen fylles videre opp mot ett minutt mens filmen går.
+        .setLoadControl(
+            DefaultLoadControl.Builder()
+                .setBufferDurationsMs(MIN_BUFFER_MS, MAX_BUFFER_MS, START_BUFFER_MS, REBUFFER_MS)
+                .build(),
         )
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -129,6 +147,9 @@ class PlayerController(private val context: Context, private val scope: Coroutin
     private var released = false
     private var loadJob: Job? = null
     private var offsetJob: Job? = null
+    private var scrubJob: Job? = null
+    private var scrubTarget: Double? = null
+    private var scrubPresses = 0
     private var lastProgressReport = 0L
 
     private val prefs: UserPreferences get() = graph.session.current.user?.preferences ?: UserPreferences()
@@ -150,6 +171,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
                 Player.STATE_READY -> if (!reportedStart) {
                     reportedStart = true
                     report("start")
+                    prefetchTrickplay()
                 }
                 Player.STATE_ENDED -> handleEnded()
                 else -> Unit
@@ -198,14 +220,36 @@ class PlayerController(private val context: Context, private val scope: Coroutin
                 val detailAsync = async { runCatching { graph.api.item(itemId) }.getOrNull() }
                 val start = startPosition ?: 0.0
                 val pb = requestPlayback(itemId, currentQuality(), start, audioIndex = null, subtitleSpecified = false, subtitleId = null, burn = false)
-                detail = detailAsync.await()
+                // Start strømmen med en gang; titler og markører fra detaljen fylles inn når den kommer.
+                if (detailAsync.isCompleted) detail = detailAsync.await()
                 applyPlayback(pb, start)
+                if (detail == null) detailAsync.await()?.let(::applyDetail)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 if (offline != null) playOffline(offline, startPosition)
                 else _state.update { it.copy(loading = false, error = e.userMessage()) }
             }
+        }
+    }
+
+    /** Detaljen kom etter at avspillingen startet: titler, og markører hvis serveren ikke sendte noen. */
+    private fun applyDetail(d: ItemDetail) {
+        if (_state.value.itemId != d.id) return
+        detail = d
+        if (segments.isEmpty()) segments = d.segments
+        _state.update {
+            it.copy(
+                itemType = d.type,
+                title = titleFor(d),
+                subtitle = subtitleFor(d),
+                segments = segments,
+                itemTitle = d.title,
+                showTitle = d.showTitle,
+                seasonNumber = d.seasonNumber,
+                episodeNumber = d.episodeNumber,
+                year = d.year,
+            )
         }
     }
 
@@ -285,6 +329,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
                 seasonNumber = d?.seasonNumber,
                 episodeNumber = d?.episodeNumber,
                 year = d?.year,
+                trickplay = pb.trickplay,
             )
         }
     }
@@ -334,6 +379,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
                 seasonNumber = d?.seasonNumber ?: item.item.seasonNumber,
                 episodeNumber = d?.episodeNumber ?: item.item.episodeNumber,
                 year = d?.year ?: item.item.year,
+                trickplay = null,
             )
         }
     }
@@ -386,6 +432,10 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         creditsDismissed = false
         countdownDeadline = null
         burnedSubtitleId = null
+        scrubJob?.cancel()
+        scrubJob = null
+        scrubTarget = null
+        scrubPresses = 0
         reportedStart = false
         fallbackTried = false
         pendingAudio = false
@@ -582,13 +632,56 @@ class PlayerController(private val context: Context, private val scope: Coroutin
     fun seekTo(seconds: Double) {
         val target = seconds.coerceAtLeast(0.0)
         if (gate?.beforeSeek(target) == true) return
-        syncSeekTo(target)
+        seekWith(SEEK_FAST, target)
     }
 
-    /** Spoling uten regler (synkroniseringen bruker denne). */
+    /** Spoling uten regler (synkroniseringen bruker denne) – eksakt, rommet sammenligner posisjoner. */
     fun syncSeekTo(seconds: Double) {
+        seekWith(SeekParameters.EXACT, seconds)
+    }
+
+    /**
+     * Litt slingringsmonn lar ExoPlayer lande på et nøkkelbilde i nærheten i stedet for å dekode seg frem til eksakt
+     * tid (over HLS: fra starten av segmentet). Merkbart raskere, særlig for 4K.
+     */
+    private fun seekWith(parameters: SeekParameters, seconds: Double) {
+        if (player.seekParameters != parameters) player.setSeekParameters(parameters)
         player.seekTo((seconds.coerceAtLeast(0.0) * 1000).toLong())
         tick()
+    }
+
+    /**
+     * Fjernkontrollen (◀ / ▶, spol frem/tilbake): hvert trykk flytter et mål på tidslinjen, og spolingen sendes først
+     * når trykkene stopper. Mange raske trykk blir én spoling (én ny forespørsel til serveren i stedet for én per
+     * trykk), og holder man knappen inne går det fortere jo lenger man holder.
+     */
+    fun nudgeSeek(deltaSec: Double) {
+        val duration = _state.value.durationSec
+        val base = scrubTarget ?: (player.currentPosition / 1000.0)
+        scrubPresses++
+        val step = when {
+            scrubPresses > 16 -> deltaSec * 6
+            scrubPresses > 6 -> deltaSec * 3
+            else -> deltaSec
+        }
+        val upper = if (duration > 1) duration - 1 else Double.MAX_VALUE
+        val target = (base + step).coerceIn(0.0, upper)
+        scrubTarget = target
+        _state.update { it.copy(scrubTargetSec = target) }
+        scrubJob?.cancel()
+        scrubJob = scope.launch {
+            delay(SCRUB_COMMIT_MS)
+            commitScrub()
+        }
+    }
+
+    private fun commitScrub() {
+        val target = scrubTarget ?: return
+        scrubTarget = null
+        scrubPresses = 0
+        scrubJob = null
+        seekTo(target)
+        _state.update { it.copy(scrubTargetSec = null) }
     }
 
     /** Fart for å ta igjen / vente på rommet (0,95 / 1 / 1,05). */
@@ -601,7 +694,8 @@ class PlayerController(private val context: Context, private val scope: Coroutin
     fun skipSegment() {
         val seg = _state.value.skipSegment ?: return
         skippedSegments += segmentKey(seg)
-        seekTo(seg.end)
+        if (gate?.beforeSeek(seg.end) == true) return
+        seekWith(SEEK_FORWARD, seg.end)
     }
 
     fun playNext() {
@@ -623,6 +717,29 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         load(id, player.currentPosition / 1000.0)
     }
 
+    /**
+     * Legger trickplay-arkene i bildebufferen på disk når filmen har startet (ikke før – de skal ikke konkurrere med de
+     * første segmentene), så miniatyrene kommer med en gang man spoler. Ikke i minnet: et ark er flere MB dekodet.
+     */
+    private fun prefetchTrickplay() {
+        val trickplay = info?.trickplay ?: return
+        if (trickplay.count <= 0) return
+        val itemId = _state.value.itemId
+        val perSheet = (trickplay.columns * trickplay.rows).coerceAtLeast(1)
+        val sheets = ((trickplay.count + perSheet - 1) / perSheet).coerceAtMost(40)
+        scope.launch {
+            delay(3_000)
+            if (released || _state.value.itemId != itemId) return@launch
+            val loader = SingletonImageLoader.get(context)
+            for (sheet in 0 until sheets) {
+                val url = graph.urls.resolve(trickplay.sheetPath(sheet)) ?: continue
+                loader.enqueue(
+                    ImageRequest.Builder(context).data(url).memoryCachePolicy(CachePolicy.DISABLED).build(),
+                )
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ periodic work
 
     private fun tick() {
@@ -641,6 +758,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
             val key = segmentKey(introLike)
             if (p.autoSkipIntro && key !in skippedSegments && player.isPlaying && !followsHost) {
                 skippedSegments += key
+                if (player.seekParameters != SEEK_FORWARD) player.setSeekParameters(SEEK_FORWARD)
                 player.seekTo((introLike.end * 1000).toLong())
                 skip = null
             }
@@ -752,6 +870,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         released = true
         loadJob?.cancel()
         offsetJob?.cancel()
+        scrubJob?.cancel()
         player.removeListener(listener)
         player.release()
     }
@@ -776,6 +895,20 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         private const val PROGRESS_INTERVAL_MS = 10_000L
         private const val COUNTDOWN_MS = 10_000L
         private const val FALLBACK_QUALITY = "1080p-8"
+
+        private const val MIN_BUFFER_MS = 30_000
+        private const val MAX_BUFFER_MS = 60_000
+        private const val START_BUFFER_MS = 1_000
+        private const val REBUFFER_MS = 2_000
+
+        /** Pause i fjernkontrolltrykkene før målet sendes som spoling. */
+        private const val SCRUB_COMMIT_MS = 450L
+
+        /** Brukerens spoling: et nøkkelbilde inntil 1,5 s unna er godt nok. */
+        private val SEEK_FAST = SeekParameters(1_500_000, 1_500_000)
+
+        /** «Hopp over intro»: aldri før slutten, gjerne litt etter. */
+        private val SEEK_FORWARD = SeekParameters(0, 2_000_000)
 
         fun subtitleLabel(track: SubtitleTrack): String {
             val base = track.title?.takeIf { it.isNotBlank() } ?: languageName(track.language)
