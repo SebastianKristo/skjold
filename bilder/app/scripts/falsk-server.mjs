@@ -327,6 +327,9 @@ function detail(a) {
   return {
     ...summary(a),
     description: a.description, file_size: a.file_size, timezone: a.timezone,
+    // Bildene fra iPhone er lastet opp fra telefonen, resten ligger i en mappe på serveren.
+    ...(a.camera_make === 'Apple' ? { source: 'upload', device_id: 'ios-eksempel' } : {}),
+    created_at: a.created_at ?? a.taken_at, is_owner: true,
     exif: { camera_make: a.camera_make, camera_model: a.camera_model, lens: a.lens, iso: a.iso, aperture: a.aperture, shutter: a.shutter, focal_length: a.focal_length, file_size: a.file_size, timezone: a.timezone },
     faces: faces.filter((f) => f.asset_id === a.id).map((f) => {
       const p = people.find((q) => q.id === f.person_id);

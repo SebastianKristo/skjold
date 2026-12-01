@@ -17,6 +17,9 @@ let current: Req | null = null;
 const ls = new Set<() => void>();
 const set = (r: Req | null) => { current = r; ls.forEach((l) => l()); };
 
+/** Er en dialog åpen? (Tastene i visningen skal ikke gjøre noe bak den.) */
+export function dialogApen() { return current !== null; }
+
 export function confirm(title: string, text?: string, opts: { ok?: string; cancel?: string; danger?: boolean } = {}): Promise<boolean> {
   return new Promise((resolve) => set({ kind: 'confirm', title, text, ok: opts.ok ?? 'OK', cancel: opts.cancel, danger: opts.danger, resolve }));
 }

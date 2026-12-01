@@ -10,8 +10,9 @@ import { T } from '../ui';
 
 export type MenyValg = { id: string; tittel: string; icon: IconName; under?: MenyValg[]; fare?: boolean; undertekst?: string };
 
-export function MerMeny({ topp, rad, valg, onVelg, onLukk }: {
-  topp: number; rad: MenyValg[]; valg: MenyValg[]; onVelg: (id: string) => void; onLukk: () => void;
+export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
+  /** `hoyre`: avstand fra høyre kant (på brede skjermer står menyen til venstre for infopanelet). */
+  topp: number; hoyre?: number; rad: MenyValg[]; valg: MenyValg[]; onVelg: (id: string) => void; onLukk: () => void;
 }) {
   const [under, setUnder] = useState<MenyValg | null>(null);
   const inn = useRef(new Animated.Value(0)).current;
@@ -28,7 +29,7 @@ export function MerMeny({ topp, rad, valg, onVelg, onLukk }: {
   return (
     <View style={StyleSheet.absoluteFill}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onLukk} accessibilityLabel="Lukk menyen" />
-      <Animated.View style={[s.plass, { top: topp, opacity: inn, transform: [{ scale: skala }] }]}>
+      <Animated.View style={[s.plass, { top: topp, right: hoyre, opacity: inn, transform: [{ scale: skala }] }]}>
         <Glass radius={26} strong style={s.flate}>
           {under ? (
             <Pressable onPress={() => setUnder(null)} accessibilityRole="button" accessibilityLabel="Tilbake" style={(st) => [s.linje, s.tilbake, st.pressed && s.trykket]}>
@@ -63,7 +64,7 @@ export function MerMeny({ topp, rad, valg, onVelg, onLukk }: {
 }
 
 const s = StyleSheet.create({
-  plass: { position: 'absolute', right: 12, width: 286, transformOrigin: 'top right' } as never,
+  plass: { position: 'absolute', width: 286, transformOrigin: 'top right' } as never,
   flate: { paddingVertical: 6 },
   rad: { flexDirection: 'row', gap: 6, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 6 },
   flis: { flex: 1, height: 66, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center', gap: 6 },

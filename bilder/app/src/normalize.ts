@@ -118,6 +118,11 @@ export function assetDetail(r: Raw): AssetDetail {
     tags: list(pick(r, 'tags')).map((t: Raw) => (typeof t === 'string' ? { name: t } : { id: str(pick(t, 'id')) ?? undefined, name: String(pick(t, 'name') ?? '') })),
     albums: list(pick(r, 'albums')).map((a: Raw) => ({ id: String(pick(a, 'id')), name: String(pick(a, 'name') ?? '') })),
     liveVideo: liveVideo(pick(r, 'live_video'), base.live ? str(pick(r, 'live_photo_video_id')) : null),
+    source: str(pick(r, 'source')),
+    deviceId: str(pick(r, 'device_id')),
+    uploadedAt: str(pick(r, 'created_at', 'uploaded_at')),
+    hdr: pick(r, 'hdr') === true,
+    isOwner: pick(r, 'is_owner') !== false,
   };
 }
 

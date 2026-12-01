@@ -1,0 +1,81 @@
+import { useState } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { colors } from '../../theme';
+import { Glass } from '../Glass';
+import { Icon, type IconName } from '../Icon';
+import { T } from '../ui';
+
+// Verktøyraden øverst til høyre i visningen på brede skjermer (web på PC og Mac, iPad liggende):
+// runde ikonknapper i én glasskapsel. Hold musa over en knapp for å se hva den gjør og hvilken tast som gjør det samme.
+// Hjelpeteksten ligger utenfor glasset, så den ikke klippes bort.
+
+export type Verktoy = {
+  id: string; icon: IconName; label: string; tast?: string; onPress: () => void;
+  aktiv?: boolean; color?: string; fill?: string; dempet?: boolean;
+};
+
+const W = 42;
+const GAP = 2;
+const PAD = 5;
+
+export function Verktoyrad({ verktoy }: { verktoy: Verktoy[] }) {
+  const [over, setOver] = useState<number | null>(null);
+  const vist = over !== null ? verktoy[over] : null;
+  return (
+    <View>
+      <Glass interactive style={s.kapsel}>
+        <View style={s.rad}>
+          {verktoy.map((v, i) => (
+            <Pressable
+              key={v.id}
+              onPress={v.onPress}
+              onHoverIn={() => setOver(i)}
+              onHoverOut={() => setOver((o) => (o === i ? null : o))}
+              accessibilityRole="button"
+              accessibilityLabel={v.tast ? `${v.label} (${v.tast})` : v.label}
+              accessibilityState={{ selected: v.aktiv }}
+              style={(p) => [s.knapp, ((p as { hovered?: boolean }).hovered || p.pressed) && s.over, v.aktiv && s.aktiv]}
+            >
+              <Icon name={v.icon} size={20} color={v.aktiv ? colors.accent : v.color ?? (v.dempet ? 'rgba(242,242,238,0.4)' : '#fff')} fill={v.fill} />
+            </Pressable>
+          ))}
+        </View>
+      </Glass>
+      {vist && Platform.OS === 'web' ? (
+        <View pointerEvents="none" style={[s.hjelpPlass, { left: PAD + over! * (W + GAP) + W / 2 - 80 }]}>
+          <View style={s.hjelp}>
+            <T size={12} weight="medium" color="#fff" numberOfLines={1}>{vist.label}</T>
+            {vist.tast ? <View style={s.tast}><T size={11} mono color="rgba(242,242,238,0.8)">{vist.tast}</T></View> : null}
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  kapsel: { height: W + PAD * 2 },
+  rad: { flexDirection: 'row', alignItems: 'center', gap: GAP, height: W + PAD * 2, paddingHorizontal: PAD },
+  knapp: { width: W, height: W, borderRadius: W / 2, alignItems: 'center', justifyContent: 'center' },
+  over: { backgroundColor: 'rgba(255,255,255,0.12)' },
+  aktiv: { backgroundColor: 'rgba(224,112,90,0.16)' },
+  hjelpPlass: { position: 'absolute', top: W + PAD * 2 + 8, width: 160, alignItems: 'center' },
+  hjelp: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, height: 28, borderRadius: 8, backgroundColor: 'rgba(20,20,21,0.94)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
+  tast: { paddingHorizontal: 5, height: 18, minWidth: 18, borderRadius: 4, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
+});
+
+/** Fra denne bredden får visningen verktøyrad øverst og fast infopanel (web på PC og Mac, iPad liggende). */
+export const BRED_VISNING = 900;
+/** Bredden på infopanelet på brede skjermer. */
+export const INFO_BREDDE = 380;
+const INFO_NOKKEL = 'bilder.visning.info';
+
+/** Om infopanelet skal være åpent (huskes). Synkront på web, ellers ja til appen har lest valget. */
+export function infoValgNa(): boolean {
+  if (Platform.OS !== 'web') return true;
+  try {
+    const v = globalThis.localStorage?.getItem(INFO_NOKKEL);
+    return v === null || v === undefined ? true : v === 'true';
+  } catch { return true; }
+}
+export { INFO_NOKKEL };

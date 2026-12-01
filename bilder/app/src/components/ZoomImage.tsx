@@ -6,6 +6,7 @@ import { AssetImage } from './Thumb';
 
 // Ett bilde i visningen: knipe for å zoome (1–5×), dra når det er zoomet, dobbelttrykk for å zoome
 // inn og ut. Uten zoom slipper den sveipet videre til bladingen. På web: rullehjul og dobbeltklikk.
+// Knapper og taster kan også zoome (`zoom`): veksle mellom 1× og 2×, eller ett steg inn eller ut.
 // Trykk og hold (med én finger, eller musa på web) gir onHoldStart/onHoldEnd: levende bilder spiller da bevegelsen.
 // Dra opp eller ned med én finger (ikke zoomet, ikke under et hold) går til `sveip`: visningen lukkes eller
 // infopanelet åpnes. Retningen bestemmes først når fingeren har flyttet seg tydelig mer loddrett enn til siden.
@@ -29,9 +30,12 @@ export function fitSize(a: Asset, w: number, h: number) {
   return { w: aw * r, h: ah * r };
 }
 
-export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom, onTap, overlay, onHoldStart, onHoldEnd, sveip }: {
+/** En zoom fra en knapp eller en tast. `n` øker for hver ny kommando; bare bildet som vises (`aktiv`), lytter. */
+export type ZoomKommando = { n: number; steg: 'veksle' | 'inn' | 'ut' };
+
+export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom, onTap, overlay, onHoldStart, onHoldEnd, sveip, zoom, aktiv }: {
   asset: Asset; width: number; height: number; onZoom?: (zoomed: boolean) => void; onTap?: () => void; overlay?: ReactNode;
-  onHoldStart?: () => void; onHoldEnd?: () => void; sveip?: SveipHandlere;
+  onHoldStart?: () => void; onHoldEnd?: () => void; sveip?: SveipHandlere; zoom?: ZoomKommando; aktiv?: boolean;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
   const tx = useRef(new Animated.Value(0)).current;
@@ -90,6 +94,21 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
   // Tilbake til 1× når bildet byttes eller flaten endrer størrelse.
   useEffect(() => { apply(1, 0, 0); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [asset.id, width, height]);
   useEffect(() => () => { if (holdTimer.current) clearTimeout(holdTimer.current); }, []);
+
+  // Zoom fra verktøyraden eller tastene + og −. Midtpunktet blir stående der det er.
+  const sistZoom = useRef(zoom?.n ?? 0);
+  useEffect(() => {
+    if (!zoom || zoom.n === sistZoom.current) return;
+    sistZoom.current = zoom.n;
+    if (!aktiv) return;
+    const c = st.current;
+    const s = zoom.steg === 'veksle' ? (c.scale > 1.01 ? 1 : 2)
+      : zoom.steg === 'inn' ? Math.min(MAX, c.scale * 1.5)
+      : Math.max(1, c.scale / 1.5);
+    const k = s / c.scale;
+    apply(s, s <= 1.01 ? 0 : c.tx * k, s <= 1.01 ? 0 : c.ty * k, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoom?.n]);
 
   const pan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
