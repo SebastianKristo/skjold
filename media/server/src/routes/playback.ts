@@ -5,8 +5,9 @@ import { all, get, run, json, tx } from '../db.js';
 import { requireAdmin } from '../auth.js';
 import {
   getItem, sources, summary, subtitlesFor, audioTracks, segmentsFor, nextEpisode, savePosition, type MediaSourceRow, type SubtitleRow,
-  isTextSub,
+  isTextSub, userDataFor,
 } from '../items.js';
+import { parseResume, requestedStart, resumeStart } from '../playback/resume.js';
 import { plan, qualityById, QUALITIES, DEFAULT_PROFILE, type DeviceProfile } from '../playback/profiles.js';
 import { createSession, getSession, destroySession, masterPlaylist, mediaPlaylist, ensureSegment, ensureInit, listSessions } from '../playback/hls.js';
 import type { AudioInfo, VideoInfo } from '../library/probe.js';
@@ -121,7 +122,9 @@ export default async function playbackRoutes(app: FastifyInstance) {
       // Casting (docs/API.md «Casting»): receiver hint, subtitles inside HLS, phone on the server's LAN, queued cast item
       castTarget?: 'chromecast' | 'airplay'; subtitleDelivery?: 'sidecar' | 'hls'; sameNetwork?: boolean; castQueued?: boolean;
       // The client could not play the previous answer (direct file / HLS stream) – see docs/API.md «Playback»
-      noDirectPlay?: boolean; forceTranscode?: boolean };
+      noDirectPlay?: boolean; forceTranscode?: boolean;
+      // Startposisjon fra den lagrede posisjonen (docs/API.md «Playback»)
+      resume?: boolean | { rewind?: number; party?: boolean } };
   }>('/api/items/:id/playback', async (req) => {
     // Trailer / ekstramateriale (extras.ts): ingen rad i items – fila spilles som en film uten undertekster og neste episode
     const extra = builtinExtraSource(req.params.id);
@@ -159,7 +162,12 @@ export default async function playbackRoutes(app: FastifyInstance) {
     if (p.method === 'transcode' && !b.castQueued && st.maxTranscodes > 0 && activeTranscodes() >= st.maxTranscodes) {
       throw new HttpError(503, `Serveren transkoder allerede ${st.maxTranscodes} ${st.maxTranscodes === 1 ? 'strøm' : 'strømmer'} – prøv igjen senere eller velg Original kvalitet`);
     }
-    const startPosition = Math.max(0, Math.min(Number(b.startPosition) || 0, Math.max(0, src.duration - 5)));
+    const resume = parseResume(b.resume);
+    const saved = resume && !extra ? userDataFor(req.user.id, item).userData : null;
+    const wantedStart = resume
+      ? resumeStart({ t: requestedStart(b.startPosition), saved: saved?.position ?? 0, played: !!saved?.played, ...resume })
+      : Number(b.startPosition) || 0;
+    const startPosition = Math.max(0, Math.min(wantedStart, Math.max(0, src.duration - 5)));
     let sessionId: string;
     let url: string;
     if (p.method === 'direct') {
@@ -237,7 +245,8 @@ export default async function playbackRoutes(app: FastifyInstance) {
     noteCastSegment(s, n);
     const file = await ensureSegment(s, n);
     if (!file) throw notFound('Segment ikke tilgjengelig');
-    return reply.type(m[2] === 'ts' ? 'video/mp2t' : 'video/iso.segment').send(fs.readFileSync(file));
+    // Strømmes fra disk i stedet for å leses helt inn i minnet først
+    return reply.type(m[2] === 'ts' ? 'video/mp2t' : 'video/iso.segment').send(fs.createReadStream(file));
   });
 
   app.delete<{ Params: { sid: string } }>('/api/hls/:sid', async (req) => {
