@@ -1,64 +1,134 @@
-/* Top bar, sidebar and tab bar live in layout.css */
+/* Felles komponenter for hele web (designsystemet i docs/DESIGN.md «Designsystemet på web»).
+   Knapper, merker, filtre, segmenter, felt, brytere, kort, tomme tilstander, dialoger, menyer og varsler.
+   Sidene bruker disse klassene (eller React-komponentene i components/Feedback.tsx, PageHeader.tsx, Modal.tsx og
+   Menu.tsx, og pages/settings/ui.tsx i administrasjonen) i stedet for egne varianter.
+   Toppfeltet, sidepanelet og fanelinjen ligger i layout.css. */
 
-/* ───────────────────────────── Buttons */
+/* ───────────────────────────── Knapper
+   Én form: avrundet rektangel (--r-md). Tre høyder: --btn--sm 32, standard 38, --btn--lg 46.
+   Varianter (eierens valg 30.11.2026):
+   - play: aksent (gull) – bare avspilling: «Spill av», «Fortsett», «Spill alle», «Bland», «Se nå»
+   - primary: hvit med svart tekst – alle andre hovedhandlinger: «Lagre», «Lag rom», «Opprett», «Be om», «Legg til»
+     (samme som den hvite kapselen på innlogging og oppsett)
+   - secondary (standard, grå flate), ghost (bare tekst), danger (rød), glass (over bilder).
+   Ikonknapper er runde (.icon-btn). Lenker i tekst: .link-btn. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 44px;
-  padding: 0 20px;
-  border-radius: var(--radius-btn);
-  font-size: 16px;
+  height: var(--ctl-md);
+  padding: 0 16px;
+  border-radius: var(--r-md);
+  border: 1px solid transparent;
+  font-size: var(--fs-control);
   font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
-  transition: transform 0.15s var(--ease), background 0.15s, opacity 0.15s, box-shadow 0.15s;
+  text-decoration: none;
+  color: var(--text);
+  background: var(--fill);
+  border-color: var(--line);
+  transition:
+    transform var(--dur-1) var(--ease-standard),
+    background var(--dur-1),
+    border-color var(--dur-1),
+    color var(--dur-1),
+    opacity var(--dur-1),
+    box-shadow var(--dur-1);
   user-select: none;
+  flex: none;
+}
+.btn:hover:not(:disabled) {
+  background: var(--fill-hover);
+  border-color: var(--line-strong);
 }
 .btn:active:not(:disabled) {
   transform: scale(0.97);
 }
 .btn:disabled {
   opacity: 0.45;
+  cursor: default;
+}
+.btn:focus-visible {
+  border-radius: var(--r-md);
+}
+/* .btn--secondary er standardutseendet (grå flate med tynn ramme). Av/på-knapper får .is-on. */
+.btn.is-on {
+  color: var(--accent);
+  border-color: rgba(var(--accent-rgb), 0.4);
 }
 .btn--primary {
-  background: var(--accent);
-  color: var(--accent-contrast);
+  background: var(--brand-light);
+  border-color: transparent;
+  color: #0b0b0c;
 }
 .btn--primary:hover:not(:disabled) {
-  filter: brightness(1.06);
-  box-shadow: 0 6px 22px var(--accent-soft);
+  background: #ffffff;
+  border-color: transparent;
 }
-.btn--secondary {
-  background: var(--fill-hover);
+.btn--play {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-contrast);
 }
-.btn--secondary:hover:not(:disabled) {
-  background: var(--fill-active);
+.btn--play:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: transparent;
 }
+.btn--primary .spinner,
+.btn--play .spinner {
+  border-color: rgba(0, 0, 0, 0.2);
+  border-top-color: currentColor;
+}
+.btn--ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-2);
+}
+.btn--ghost:hover:not(:disabled) {
+  background: var(--fill);
+  border-color: transparent;
+  color: var(--text);
+}
+.btn--danger {
+  background: rgba(var(--danger-rgb), 0.12);
+  border-color: rgba(var(--danger-rgb), 0.3);
+  color: var(--danger);
+}
+.btn--danger:hover:not(:disabled) {
+  background: rgba(var(--danger-rgb), 0.2);
+  border-color: rgba(var(--danger-rgb), 0.45);
+}
+/* Over bilder (hero, spilleren): mørkt glass */
 .btn--glass {
-  background: rgba(120, 120, 128, 0.32);
+  background: rgba(20, 20, 22, 0.45);
+  border-color: rgba(255, 255, 255, 0.22);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
   color: #fff;
 }
 .btn--glass:hover:not(:disabled) {
-  background: rgba(120, 120, 128, 0.46);
-}
-.btn--danger {
-  background: rgba(255, 69, 58, 0.14);
-  color: var(--danger);
+  background: rgba(20, 20, 22, 0.62);
+  border-color: rgba(255, 255, 255, 0.34);
 }
 .btn--sm {
-  height: 34px;
-  padding: 0 14px;
-  font-size: 14px;
-  border-radius: 10px;
+  height: var(--ctl-sm);
+  padding: 0 12px;
+  font-size: var(--fs-small);
   gap: 6px;
 }
 .btn--lg {
-  height: 52px;
-  padding: 0 28px;
-  font-size: 17px;
+  height: var(--ctl-lg);
+  padding: 0 22px;
+  font-size: var(--fs-body);
+}
+.btn--icon {
+  width: var(--ctl-md);
+  padding: 0;
+}
+.btn--sm.btn--icon {
+  width: var(--ctl-sm);
 }
 .btn--block {
   width: 100%;
@@ -69,26 +139,47 @@
   gap: var(--s2);
   margin-top: var(--s3);
 }
-.link-btn {
+.link-btn,
+.a-link {
   color: var(--accent);
   font-weight: 600;
-  font-size: 15px;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.link-btn {
+  font-size: var(--fs-body);
   margin-top: var(--s2);
 }
+.a-link {
+  font: inherit;
+  color: var(--accent-light);
+}
+.link-btn:hover,
+.a-link:hover {
+  text-decoration: underline;
+}
 
+/* Runde ikonknapper: 40 (standard), 32 (--sm), 52 (--lg). Samme utseende som verktøyene i sidehodet og på detaljsiden. */
 .icon-btn {
   display: inline-grid;
   place-items: center;
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  color: var(--label-2);
-  transition: background 0.15s, color 0.15s, transform 0.15s var(--ease);
+  color: var(--text-2);
+  transition:
+    background var(--dur-1),
+    color var(--dur-1),
+    transform var(--dur-1) var(--ease-standard);
   flex: none;
 }
-.icon-btn:hover:not(:disabled) {
+.icon-btn:hover:not(:disabled),
+.icon-btn[aria-expanded='true'] {
   background: var(--fill-hover);
-  color: var(--label);
+  color: var(--text);
 }
 .icon-btn:active:not(:disabled) {
   transform: scale(0.92);
@@ -97,21 +188,21 @@
   opacity: 0.4;
 }
 .icon-btn--glass {
-  background: rgba(120, 120, 128, 0.3);
+  background: rgba(20, 20, 22, 0.45);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
-  color: var(--label);
+  color: #fff;
 }
 .icon-btn--lg {
   width: 52px;
   height: 52px;
 }
 .icon-btn--sm {
-  width: 30px;
-  height: 30px;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
 }
 .icon-btn.is-on {
-  color: var(--success);
+  color: var(--accent);
 }
 .icon-btn.is-fav {
   color: #ff375f;
@@ -123,32 +214,128 @@
   border-radius: 50%;
 }
 
-/* ───────────────────────────── Pills / chips / segmented */
+/* ───────────────────────────── Seksjonshode
+   Overskrift (--fs-heading) med valgfri undertekst til venstre og handlinger til høyre. Hyllene (.shelf__title),
+   søkeresultatene og seksjonene i «Søk og last ned» bruker samme størrelse. */
+.sect-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 8px 0 var(--s4);
+}
+.sect-head > div:first-child {
+  min-width: 0;
+}
+.sect-head__title {
+  font-size: var(--fs-heading);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+.sect-head__sub {
+  margin-top: 4px;
+  font-size: var(--fs-small);
+  color: var(--text-2);
+}
+
+/* ───────────────────────────── Merker (badges)
+   Kapsler (regel 6: kvalitetsmerker som piller). .pill er standard, .pill--accent/--success/--danger/--warning/--info
+   for status. Kvalitetsmerkene (4K, HDR) bruker .qbadge (browse.css) med samme form i mono. */
 .pills {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
-.pill {
+.pill,
+.lock-badge {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   height: 22px;
-  padding: 0 8px;
-  border-radius: 6px;
-  font-size: 12px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
   font-weight: 500;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   background: var(--fill-hover);
-  color: var(--label);
+  color: var(--text);
   white-space: nowrap;
 }
-.pill--accent {
+.pill--accent,
+.lock-badge {
   background: var(--accent-soft);
   color: var(--accent);
 }
+.pill--success {
+  background: rgba(var(--success-rgb), 0.14);
+  color: var(--success);
+}
+.pill--danger {
+  background: rgba(var(--danger-rgb), 0.14);
+  color: var(--danger);
+}
+.pill--warning {
+  background: rgba(var(--warning-rgb), 0.14);
+  color: var(--warning);
+}
+.pill--info {
+  background: rgba(var(--info-rgb), 0.14);
+  color: var(--info);
+}
 
+/* Statusmerke (.tag, i administrasjonen .apill): vanlig tekst i en kapsel, med tone (gold/green/amber/red/blue) */
+.tag,
+.apill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  background: var(--fill);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.tag--gold,
+.apill--gold {
+  background: rgba(var(--accent-base-rgb), 0.14);
+  color: var(--accent-light);
+}
+.tag--green,
+.apill--green {
+  background: rgba(var(--success-rgb), 0.12);
+  color: var(--success);
+}
+.tag--amber,
+.apill--amber {
+  background: rgba(var(--warning-rgb), 0.14);
+  color: var(--warning);
+}
+.tag--red,
+.apill--red {
+  background: rgba(var(--danger-rgb), 0.13);
+  color: var(--danger);
+}
+.tag--blue,
+.apill--blue {
+  background: rgba(var(--info-rgb), 0.13);
+  color: var(--info);
+}
+.tag--mono,
+.apill--mono {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+/* ───────────────────────────── Filtre (chips)
+   Kapsler som kan velges. Valgt = lys flate med mørk tekst (samme som valgt segment). */
 .chips {
   display: flex;
   gap: 8px;
@@ -166,76 +353,107 @@
 }
 .chips__sep {
   width: 1px;
-  background: var(--separator);
+  background: var(--line);
   margin: 4px 4px;
   flex: none;
 }
-.chip {
+.chip,
+.a-fpill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: var(--ctl-sm);
   padding: 0 14px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--fill);
-  border: 0.5px solid var(--separator);
-  font-size: 14px;
+  border: 1px solid var(--line);
+  font-size: var(--fs-small);
   font-weight: 500;
   white-space: nowrap;
-  color: var(--label);
-  transition: background 0.15s, color 0.15s;
+  color: var(--text);
+  transition:
+    background var(--dur-1),
+    color var(--dur-1),
+    border-color var(--dur-1);
   flex: none;
+  cursor: pointer;
 }
-.chip:hover {
+.chip:hover,
+.a-fpill:hover {
   background: var(--fill-hover);
 }
-.chip.is-active {
-  background: var(--label);
+.chip.is-active,
+.a-fpill.is-on {
+  background: var(--text);
   color: var(--bg);
   border-color: transparent;
+  font-weight: 600;
 }
 .chip--sm {
   height: 28px;
   padding: 0 11px;
-  font-size: 13px;
+  font-size: var(--fs-small);
 }
 .chip__count {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   opacity: 0.55;
 }
-.chip:focus-visible {
-  border-radius: 999px;
+.chip:focus-visible,
+.a-fpill:focus-visible {
+  border-radius: var(--r-pill);
 }
 
-.segmented {
+/* ───────────────────────────── Segmentert kontroll
+   .segmented (browse) og .a-seg (administrasjonen) ser like ut: grå skinne, valgt segment er lyst. */
+.segmented,
+.a-seg {
   display: inline-flex;
   padding: 3px;
-  border-radius: 11px;
+  border-radius: var(--r-md);
   background: var(--fill);
+  border: 1px solid var(--line);
   gap: 2px;
-  margin-bottom: var(--s4);
   max-width: 100%;
   overflow-x: auto;
+  scrollbar-width: none;
 }
-.segmented > button {
+.segmented {
+  margin-bottom: var(--s4);
+}
+.segmented > button,
+.a-seg button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 14px;
-  border-radius: 8px;
-  font-size: 14px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  font: inherit;
+  font-size: var(--fs-small);
   font-weight: 500;
-  color: var(--label-2);
+  color: var(--text-2);
   white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-1),
+    color var(--dur-1);
 }
-.segmented > button.is-active {
-  background: var(--surface-strong);
-  color: var(--label);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+.segmented > button:hover,
+.a-seg button:hover {
+  color: var(--text);
+}
+.segmented > button.is-active,
+.a-seg button.is-on {
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 600;
+  box-shadow: var(--shadow-1);
 }
 
-/* ───────────────────────────── Forms */
+/* ───────────────────────────── Skjema
+   Felt (.input, og .afield i administrasjonen) er 38 høye med grå flate, tynn ramme og aksentring ved fokus. */
 .form {
   display: flex;
   flex-direction: column;
@@ -258,7 +476,7 @@
 }
 .form__error {
   color: var(--danger);
-  font-size: 14px;
+  font-size: var(--fs-control);
 }
 .field {
   display: flex;
@@ -277,36 +495,43 @@
   flex: none;
 }
 .field__label {
-  font-size: 13px;
+  font-size: var(--fs-small);
   font-weight: 500;
-  color: var(--label-2);
+  color: var(--text-2);
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 0;
 }
 .field__hint {
-  font-size: 13px;
-  color: var(--label-3);
+  font-size: var(--fs-small);
+  color: var(--text-3);
 }
 .input {
-  height: 44px;
-  padding: 0 14px;
-  border-radius: 10px;
-  background: var(--fill);
-  border: 0.5px solid var(--separator);
+  height: var(--ctl-md);
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-3);
+  border: 1px solid var(--line-strong);
   outline: none;
   width: 100%;
   min-width: 0;
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  font-size: var(--fs-control);
+  transition:
+    border-color var(--dur-1),
+    background var(--dur-1),
+    box-shadow var(--dur-1);
+}
+.input::placeholder {
+  color: var(--text-3);
 }
 .input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .input--sm {
-  height: 34px;
-  font-size: 14px;
+  height: var(--ctl-sm);
+  font-size: var(--fs-control);
   padding: 0 10px;
   width: auto;
 }
@@ -327,12 +552,12 @@ select.input {
   background-repeat: no-repeat;
 }
 select.input option {
-  background: var(--bg-elevated);
-  color: var(--label);
+  background: var(--surface-pop);
+  color: var(--text);
 }
 .textarea {
   height: auto;
-  padding: 10px 14px;
+  padding: 10px 12px;
   resize: vertical;
   line-height: 1.45;
 }
@@ -340,7 +565,7 @@ select.input option {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 15px;
+  font-size: var(--fs-body);
 }
 .check input {
   width: 18px;
@@ -357,13 +582,15 @@ select.input option {
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-md);
   cursor: pointer;
   background: var(--fill);
-  font-size: 15px;
+  border: 1px solid var(--line);
+  font-size: var(--fs-body);
 }
 .radio-row.is-active {
   background: var(--accent-soft);
+  border-color: rgba(var(--accent-rgb), 0.4);
 }
 .radio-row input {
   accent-color: var(--accent);
@@ -373,17 +600,18 @@ select.input option {
 }
 .radio-row .muted {
   margin-left: auto;
-  font-size: 13px;
+  font-size: var(--fs-small);
 }
 .file-input {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 10px;
-  background: var(--fill-hover);
-  font-size: 14px;
+  height: var(--ctl-sm);
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  background: var(--fill);
+  border: 1px solid var(--line);
+  font-size: var(--fs-control);
   cursor: pointer;
   max-width: 100%;
   overflow: hidden;
@@ -391,48 +619,99 @@ select.input option {
   text-overflow: ellipsis;
 }
 
-.switch {
-  width: 51px;
-  height: 31px;
-  border-radius: 999px;
-  background: var(--fill-active);
-  position: relative;
-  transition: background 0.2s;
+/* Søkefelt på sider (Søk, «Søk og last ned»): kapsel som søket i toppfeltet, bare større */
+.searchfield {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 8px 0 18px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  color: var(--text-2);
+  max-width: 720px;
+  margin-bottom: var(--s4);
+  transition:
+    border-color var(--dur-1),
+    box-shadow var(--dur-1);
+}
+.searchfield:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.searchfield input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: none;
+  border: 0;
+  outline: none;
+  color: var(--text);
+  font-size: var(--fs-headline);
+}
+.searchfield input::placeholder {
+  color: var(--text-3);
+}
+.searchfield input::-webkit-search-cancel-button {
+  display: none;
+}
+.searchfield > svg {
   flex: none;
 }
-.switch.is-on {
-  background: var(--success);
-}
-.switch__knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 27px;
-  height: 27px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
-  transition: transform 0.2s var(--ease);
-}
-.switch.is-on .switch__knob {
-  transform: translateX(20px);
-}
-.switch:focus-visible {
-  border-radius: 999px;
-}
 
-.lock-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--accent-soft);
-  color: var(--accent);
+/* Bryter: .switch (browse) og .aswitch (administrasjonen) er like – 44 × 26, aksent når den er på */
+.switch,
+.aswitch {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: var(--r-pill);
+  border: 0;
+  padding: 0;
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  cursor: pointer;
+  transition:
+    background var(--dur-2),
+    box-shadow var(--dur-2);
+  flex: none;
+}
+.switch.is-on,
+.aswitch.is-on {
+  background: var(--accent-base);
+  box-shadow: none;
+}
+.switch__knob,
+.aswitch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #cfccc5;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition:
+    transform var(--dur-2) var(--ease),
+    background var(--dur-2);
+}
+.aswitch::after {
+  content: '';
+}
+.switch.is-on .switch__knob,
+.aswitch.is-on::after {
+  transform: translateX(18px);
+  background: #fff;
+}
+.switch:disabled,
+.aswitch:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.switch:focus-visible,
+.aswitch:focus-visible {
+  border-radius: var(--r-pill);
 }
 
 /* ───────────────────────────── Images */
@@ -476,7 +755,7 @@ select.input option {
 .img__title {
   color: rgba(255, 255, 255, 0.86);
   font-weight: 700;
-  font-size: 15px;
+  font-size: var(--fs-body);
   line-height: 1.2;
   letter-spacing: -0.01em;
   display: -webkit-box;
@@ -494,7 +773,7 @@ select.input option {
   padding: 0;
 }
 .img--round .img__title {
-  font-size: 26px;
+  font-size: var(--fs-heading);
 }
 
 /* Cards, shelves, person cards: see browse.css */
@@ -503,7 +782,7 @@ select.input option {
 .hero {
   position: relative;
   height: clamp(320px, 45vh, 520px);
-  border-radius: 14px;
+  border-radius: var(--r-lg);
   overflow: hidden;
   color: #fff;
   isolation: isolate;
@@ -554,9 +833,10 @@ select.input option {
   gap: 14px;
 }
 .hero__eyebrow {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--accent);
 }
@@ -570,7 +850,7 @@ select.input option {
   object-position: left bottom;
 }
 .hero__title {
-  font-size: clamp(30px, 3.6vw, 48px);
+  font-size: var(--fs-display);
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.04;
@@ -581,11 +861,11 @@ select.input option {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 14px;
-  font-size: 15px;
+  font-size: var(--fs-body);
   color: rgba(255, 255, 255, 0.86);
 }
 .hero__overview {
-  font-size: 15.5px;
+  font-size: var(--fs-body);
   color: rgba(255, 255, 255, 0.8);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -603,7 +883,7 @@ select.input option {
   background: rgba(20, 20, 22, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: #fff;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
 }
 .hero .btn--glass:hover {
   background: rgba(20, 20, 22, 0.62);
@@ -631,7 +911,7 @@ select.input option {
   .hero {
     height: 54vh;
     min-height: 360px;
-    border-radius: 12px;
+    border-radius: var(--r-md);
   }
   .hero__content {
     left: 20px;
@@ -688,12 +968,12 @@ select.input option {
   color: var(--label-2);
 }
 .empty-state__title {
-  font-size: 20px;
+  font-size: var(--fs-subtitle);
   font-weight: 700;
 }
 .empty-state__text {
   color: var(--label-2);
-  font-size: 15px;
+  font-size: var(--fs-body);
 }
 .empty-state .btn {
   margin-top: var(--s2);
@@ -716,7 +996,7 @@ select.input option {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--scrim);
   display: grid;
   place-items: center;
   padding: var(--s4);
@@ -727,8 +1007,9 @@ select.input option {
   max-height: min(86vh, 860px);
   display: flex;
   flex-direction: column;
-  border-radius: var(--radius-sheet);
-  background: var(--surface-strong);
+  border-radius: var(--r-xl);
+  background: var(--surface-pop);
+  border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-pop);
   animation: m-dialog-in var(--dur-3) var(--ease-out);
   color: var(--label);
@@ -752,7 +1033,8 @@ select.input option {
   padding: var(--s4) var(--s4) var(--s2) var(--s6);
 }
 .modal__title {
-  font-size: 20px;
+  font-size: var(--fs-subtitle);
+  letter-spacing: -0.01em;
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -775,7 +1057,7 @@ select.input option {
   justify-content: flex-end;
   gap: var(--s2);
   padding: var(--s4) var(--s6);
-  border-top: 0.5px solid var(--separator);
+  border-top: 1px solid var(--line);
 }
 @media (max-width: 640px) {
   .modal-backdrop {
@@ -819,8 +1101,9 @@ select.input option {
   z-index: 100;
   min-width: 240px;
   padding: 6px;
-  border-radius: 14px;
-  background: var(--surface-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface-pop);
+  border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-pop);
   /* grows out of the button it belongs to */
   animation: m-pop-in var(--dur-2) var(--ease-out);
@@ -836,11 +1119,12 @@ select.input option {
 }
 .menu__heading {
   padding: 8px 12px 6px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--label-3);
+  color: var(--text-3);
 }
 .menu__popover--left {
   left: 0;
@@ -852,11 +1136,12 @@ select.input option {
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 10px 12px;
-  border-radius: 9px;
-  font-size: 15px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-control);
   text-align: left;
-  color: var(--label);
+  color: var(--text);
 }
 .menu__item:hover,
 .menu__item:focus-visible {
@@ -873,7 +1158,7 @@ select.input option {
   min-width: 0;
 }
 .menu__hint {
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   color: var(--label-2);
   white-space: nowrap;
 }
@@ -882,8 +1167,8 @@ select.input option {
   color: var(--accent);
 }
 .menu__sep {
-  height: 0.5px;
-  background: var(--separator);
+  height: 1px;
+  background: var(--line);
   margin: 6px 8px;
 }
 
@@ -904,18 +1189,20 @@ select.input option {
 }
 .toast {
   padding: 12px 18px;
-  border-radius: 14px;
-  font-size: 15px;
+  border-radius: var(--r-lg);
+  font-size: var(--fs-body);
   font-weight: 500;
   box-shadow: var(--shadow-pop);
-  background: var(--surface-strong);
+  background: var(--surface-pop);
+  border: 1px solid var(--line-strong);
   animation: m-toast-in var(--dur-3) var(--ease-out);
 }
 .toast.is-leaving {
   animation: m-toast-out var(--dur-2) var(--ease-in) forwards;
 }
 .toast--error {
-  border-color: rgba(255, 69, 58, 0.5);
+  border-color: rgba(var(--danger-rgb), 0.5);
+  color: var(--text);
 }
 .toast--success::before {
   content: '✓ ';
@@ -939,12 +1226,12 @@ select.input option {
   padding: 12px var(--s4);
 }
 .list__row + .list__row {
-  border-top: 0.5px solid var(--separator);
+  border-top: 1px solid var(--line);
 }
 .list__icon {
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: var(--r-md);
   display: grid;
   place-items: center;
   background: var(--accent-soft);
@@ -957,13 +1244,13 @@ select.input option {
 }
 .list__title {
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--fs-body);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .list__sub {
-  font-size: 13px;
+  font-size: var(--fs-small);
   color: var(--label-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1003,9 +1290,9 @@ select.input option {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   padding: 3px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--fill-hover);
 }
 
@@ -1023,13 +1310,14 @@ select.input option {
   align-items: center;
   gap: var(--s4);
   padding: var(--s3);
-  border-radius: var(--radius-card);
-  background: var(--fill);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
 }
 .download-row__thumb {
   width: 128px;
   height: 72px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   flex: none;
 }
 .download-row__main {
@@ -1041,7 +1329,7 @@ select.input option {
 }
 .download-row__title {
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--fs-body);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1049,7 +1337,7 @@ select.input option {
 .download-row__meta {
   display: flex;
   gap: 10px;
-  font-size: 13px;
+  font-size: var(--fs-small);
   color: var(--label-2);
   flex-wrap: wrap;
 }
@@ -1107,13 +1395,13 @@ select.input option {
   justify-items: center;
 }
 .crash__eyebrow {
-  font: 500 12px 'IBM Plex Mono', ui-monospace, monospace;
+  font: 500 12px var(--font-mono);
   letter-spacing: 0.2em;
   color: var(--accent);
 }
 .crash__title {
   margin: 0;
-  font-size: 28px;
+  font-size: var(--fs-title);
   font-weight: 700;
 }
 .crash__text {
@@ -1125,10 +1413,10 @@ select.input option {
   max-width: 100%;
   margin: 6px 0 0;
   padding: 10px 14px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--label-2);
-  font: 12.5px/1.4 'IBM Plex Mono', ui-monospace, monospace;
+  border-radius: var(--r-md);
+  background: var(--fill);
+  color: var(--text-2);
+  font: 13px/1.4 var(--font-mono);
   white-space: pre-wrap;
   word-break: break-word;
   text-align: left;
@@ -1138,15 +1426,6 @@ select.input option {
   gap: 16px;
   align-items: center;
   margin-top: 14px;
-}
-.crash__btn {
-  border: 0;
-  border-radius: 999px;
-  padding: 11px 22px;
-  background: #f2f2ee;
-  color: #000;
-  font-weight: 700;
-  cursor: pointer;
 }
 .crash__link {
   color: var(--label-2);

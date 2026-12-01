@@ -69,7 +69,7 @@ export class CrashBoundary extends Component<{ children: ReactNode; resetKey?: s
           </p>
           {!stale && <pre className="crash__detail">{error.message || String(error)}</pre>}
           <div className="crash__actions">
-            <button type="button" className="crash__btn" onClick={() => window.location.reload()}>
+            <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>
               Last inn på nytt
             </button>
             <a className="crash__link" href="/">

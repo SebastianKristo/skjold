@@ -4,6 +4,7 @@ import { api } from '../api/endpoints';
 import type { ItemSummary } from '../api/types';
 import { EmptyState, ErrorState, PageLoader, Spinner } from '../components/Feedback';
 import { MediaCard } from '../components/MediaCard';
+import { PageHeader } from '../components/PageHeader';
 import { Shelf } from '../components/Shelf';
 import { errorMessage, useAsync, useDocumentTitle, useIntersection } from '../utils/hooks';
 
@@ -14,11 +15,8 @@ export function ForYouPage() {
   const rows = data?.rows.filter((r) => r.items.length) ?? [];
 
   return (
-    <div className="page--padded-top discover">
-      <header className="page page-intro">
-        <h1 className="large-title">For deg</h1>
-        <p className="muted">Forslag basert på det du har sett, favorittene dine og sjangrene du liker.</p>
-      </header>
+    <div className="discover">
+      <PageHeader className="page" title="For deg" subtitle="Forslag basert på det du har sett, favorittene dine og sjangrene du liker." />
       {loading && !data && <PageLoader />}
       {error && (
         <div className="page">
@@ -82,11 +80,8 @@ export function FavoritesPage() {
   }, hasMore && !loading);
 
   return (
-    <div className="page page--padded-top favorites">
-      <header className="page-header">
-        <h1 className="large-title">Favoritter</h1>
-        {total != null && total > 0 && <span className="page-header__count">{total.toLocaleString('nb-NO')} titler</span>}
-      </header>
+    <div className="page favorites">
+      <PageHeader title="Favoritter" subtitle={total != null && total > 0 ? `${total.toLocaleString('nb-NO')} titler` : undefined} />
       {items.length === 0 && loading && <PageLoader />}
       {items.length === 0 && error && <ErrorState error={error} onRetry={() => load(0)} />}
       {items.length === 0 && !loading && !error && total === 0 && (

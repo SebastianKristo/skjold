@@ -30,7 +30,7 @@ export function MissingEpisodes({ item }: { item: ItemDetail }) {
         </span>
         {arr.requestsEnabled && wanted.length > 1 && (
           <button
-            className="btn btn--secondary btn--sm btn--pill"
+            className="btn btn--secondary btn--sm"
             disabled={all}
             onClick={async () => {
               setAll(true);

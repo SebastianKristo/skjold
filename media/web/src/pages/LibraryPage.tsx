@@ -16,7 +16,7 @@ import { useToast } from '../components/Toast';
 import { errorMessage, useDocumentTitle, useIntersection } from '../utils/hooks';
 import { readLocal, writeLocal } from '../utils/storage';
 import { getWebPrefs } from '../utils/webPrefs';
-import { Breadcrumb, CollectionsView } from './CollectionsPages';
+import { CollectionsView } from './CollectionsPages';
 import '../styles/library.css';
 
 const PAGE = 60;
@@ -65,6 +65,24 @@ function useLibraryFilters() {
     unplayed: params.get('unplayed') === '1',
     favorite: params.get('favorite') === '1',
   };
+}
+
+/** Stien øverst på biblioteksidene: «BIBLIOTEK / FILMER» i IBM Plex Mono. */
+function LibraryCrumb({ parts }: { parts: string[] }) {
+  return (
+    <nav className="lib-crumb" aria-label="Plassering">
+      {parts.map((p, i) => (
+        <span key={i} className="lib-crumb__part" aria-current={i === parts.length - 1 ? 'page' : undefined}>
+          {i > 0 && (
+            <span className="lib-crumb__sep" aria-hidden>
+              /
+            </span>
+          )}
+          {p}
+        </span>
+      ))}
+    </nav>
+  );
 }
 
 /** Et bibliotek (`libraryId`) eller alle av en type (`/movies`, `/shows`). Silo-oppsett: sti, «Bland» og faner øverst. */
@@ -128,13 +146,15 @@ export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'm
 
   return (
     <div className="library" style={posterVars(size)}>
+      {/* Bibliotekene beholder Silo-hodet (eierens valg 30.11.2026): stien i mono til venstre, «Bland» og fanene i en
+          kapsel til høyre. Alle andre sider bruker PageHeader. */}
       <header className="lib-head page">
         <div className="lib-head__id">
-          <Breadcrumb parts={['Bibliotek', title]} />
+          <LibraryCrumb parts={['Bibliotek', title]} />
           <LibraryMenu library={lib} />
         </div>
         <div className="lib-head__tools">
-          <button className="lib-shuffle" onClick={() => void shuffle()} disabled={shuffling} data-nav>
+          <button className="btn lib-shuffle" onClick={() => void shuffle()} disabled={shuffling} data-nav>
             {shuffling ? <Spinner size={16} /> : <Icon name="shuffle" size={17} strokeWidth={2} />}
             Bland
           </button>

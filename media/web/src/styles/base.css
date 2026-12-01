@@ -14,7 +14,7 @@ body {
   background: var(--bg);
   color: var(--label);
   font-family: var(--font);
-  font-size: 17px;
+  font-size: var(--fs-headline);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -66,8 +66,8 @@ p {
   outline: none;
 }
 :focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 3px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
   border-radius: var(--radius-btn);
 }
 
@@ -99,33 +99,53 @@ p {
   background: var(--accent);
   color: var(--accent-contrast);
   padding: 8px 14px;
-  border-radius: 10px;
+  border-radius: var(--r-md);
   font-weight: 600;
 }
 .skip-link:focus {
   top: 12px;
 }
 
-/* Typography */
-.large-title {
-  font-size: 34px;
+/* Typografi – skalaen i tokens.css. Bruk disse klassene (eller samme tokens) i stedet for egne størrelser. */
+.t-display {
+  font-size: var(--fs-display);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+}
+.large-title,
+.t-title {
+  font-size: var(--fs-title);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.15;
 }
-.title {
-  font-size: 22px;
+.title,
+.section-title,
+.t-heading {
+  font-size: var(--fs-heading);
   font-weight: 700;
   letter-spacing: -0.01em;
+  line-height: 1.2;
 }
 .section-title {
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
   margin-bottom: var(--s3);
 }
+.t-headline {
+  font-size: var(--fs-headline);
+  font-weight: 600;
+}
+/* Små etiketter i versaler (seksjonsnavn i menyer, «øyenbryn» over titler): IBM Plex Mono */
+.t-label {
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
 .muted {
-  color: var(--label-2);
+  color: var(--text-2);
 }
 .mono {
   font-family: var(--font-mono);
@@ -145,8 +165,9 @@ p {
 }
 
 @media (max-width: 640px) {
-  .large-title {
-    font-size: 28px;
+  .large-title,
+  .t-title {
+    font-size: 24px;
   }
 }
 
@@ -155,12 +176,14 @@ p {
   background: var(--surface);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
-  border: 0.5px solid var(--separator);
+  border: 1px solid var(--line);
 }
-.glass-card {
-  background: var(--fill);
-  border: 0.5px solid var(--separator);
-  border-radius: var(--radius-card);
+/* Kort / flate: samme som gruppene i innstillingene (.agroup) og radene i Nedlastinger */
+.glass-card,
+.surface {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
 }
 
 /* Page layout */

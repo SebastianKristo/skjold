@@ -1,5 +1,6 @@
-/* Skjold design tokens – see docs/DESIGN.md and brand/ (Skjold gold, Sora + IBM Plex Mono, background #0B0B0C).
-   The browse UI follows Plex Web's layout and is always dark. */
+/* Skjold Media web – designsystemets grunnverdier (tokens). Se docs/DESIGN.md «Designsystemet på web».
+   Alle stilfiler bruker disse rollene i stedet for egne fargekoder, hjørner og skriftstørrelser.
+   Oppsettet følger Plex Web, uttrykket Silo, i Skjold-merkevaren (brand/). Alltid mørkt. */
 @font-face {
   font-family: 'Sora';
   src: url('/fonts/sora-latin-300-normal.woff2') format('woff2');
@@ -33,31 +34,36 @@
 
 :root {
   color-scheme: dark;
-  /* brand */
+  /* ── Merkevaren (brand/): logoen, Skjold Cloud-ringen og innloggingen er alltid gull */
   --gold: #d9a441;
   --gold-light: #f0c46a;
   --brand-light: #f2f2ee;
   --brand-muted: #8b8b86;
 
-  /* Owner's choice (30.11.2026): lighter charcoal canvas like the Plex reference, panels a step lighter, top bar darker */
-  --bg: #1f1f1f;
-  --bg-elevated: #2a2a2a;
-  --sidebar-bg: #252525;
+  /* ── Fargeroller. Hele web bruker disse (se docs/DESIGN.md «Designsystemet på web»).
+     Eierens valg (30.11.2026): lys koksgrå flate som Plex-forbildet, paneler ett hakk lysere, toppfeltet mørkere. */
+  --bg: #1f1f1f; /* lerretet */
+  --surface-1: #252525; /* paneler: sidepanelet, store flater */
+  --surface-2: #2a2a2a; /* kort, grupper, felt */
+  --surface-3: #333333; /* hevet: hover på kort, aktivt segment */
+  --surface-pop: #2c2c2c; /* menyer, lister, dialoger (alltid med --line-strong og --shadow-pop) */
   --topbar-bg: #181818;
-  --panel: #252525;
-  --surface: rgba(28, 28, 32, 0.72);
-  --surface-strong: rgba(36, 36, 42, 0.9);
-  --fill: rgba(255, 255, 255, 0.08);
-  --fill-hover: rgba(255, 255, 255, 0.14);
-  --fill-active: rgba(255, 255, 255, 0.2);
-  --separator: rgba(255, 255, 255, 0.1);
-  --label: #ffffff;
-  --label-2: rgba(235, 235, 245, 0.62);
-  --label-3: rgba(235, 235, 245, 0.38);
+  --line: rgba(255, 255, 255, 0.08); /* skillelinjer og rammer */
+  --line-strong: rgba(255, 255, 255, 0.14); /* rammer på kontroller og flytende flater */
+  --text: #f2f2ee; /* merkevarens lyse tekst */
+  --text-2: rgba(242, 242, 238, 0.64); /* sekundær tekst */
+  --text-3: rgba(242, 242, 238, 0.4); /* hint, plassholdere */
+  /* Gjennomsiktige fyll for kontroller (fungerer både på flatene og over bilder) */
+  --fill: rgba(255, 255, 255, 0.07);
+  --fill-hover: rgba(255, 255, 255, 0.12);
+  --fill-active: rgba(255, 255, 255, 0.18);
+  --placeholder: #262626;
+  --scrim: rgba(0, 0, 0, 0.6);
+
   /* Aksentfargen – brukerens fargetema (Innstillinger › Skjold Web › Generelt, utils/accent.ts). Standard er
      Skjold-gull. Alt i grensesnittet som skal følge temaet bruker disse; merkevaren (logoen, Skjold Cloud-ringen,
      innlogging) bruker --gold / --gold-light og er alltid gull.
-     --accent-base: mørk-trygg grunnfarge (≥ 4,5:1 mot --bg-elevated), --accent: litt lysere for liten tekst,
+     --accent-base: mørk-trygg grunnfarge (≥ 4,5:1 mot --surface-2), --accent: litt lysere for liten tekst,
      --accent-light: lys variant (spilleren, hover), --accent-contrast: tekst oppå aksenten. */
   --accent-base-rgb: 217, 164, 65;
   --accent-rgb: 224, 169, 62;
@@ -68,19 +74,57 @@
   --accent-light: rgb(var(--accent-light-rgb));
   --accent-hover: var(--accent-light);
   --accent-soft: rgba(var(--accent-rgb), 0.16);
-  --success: #32d74b;
-  --danger: #ff453a;
-  --placeholder: #202022;
+
+  /* Statusfarger: én verdi hver i hele web (også administrasjonen) */
+  --success-rgb: 91, 211, 138;
+  --danger-rgb: 242, 104, 94;
+  --warning-rgb: 232, 163, 58;
+  --info-rgb: 122, 167, 255;
+  --success: rgb(var(--success-rgb));
+  --danger: rgb(var(--danger-rgb));
+  --warning: rgb(var(--warning-rgb));
+  --info: rgb(var(--info-rgb));
+
+  /* ── Eldre navn (brukes fortsatt i mange filer) – peker på rollene over */
+  --bg-elevated: var(--surface-2);
+  --sidebar-bg: var(--surface-1);
+  --panel: var(--surface-1);
+  --surface: rgba(28, 28, 30, 0.72); /* glass over bilder (spilleren, hero) */
+  --surface-strong: var(--surface-pop);
+  --separator: var(--line);
+  --label: var(--text);
+  --label-2: var(--text-2);
+  --label-3: var(--text-3);
 
   --blur: saturate(180%) blur(30px);
-  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.45);
-  --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.5);
 
-  --radius-card: 12px;
-  --radius-btn: 12px;
-  --radius-sheet: 20px;
-  --radius-poster: 4px;
+  /* ── Skygger */
+  --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.25); /* små hevinger: aktivt segment, knotter */
+  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.45); /* kort som løftes på hover, plakater */
+  --shadow-pop: 0 18px 48px rgba(0, 0, 0, 0.55); /* menyer, dialoger, varsler */
 
+  /* ── Hjørner: fem trinn. Kontroller --r-md, kort og grupper --r-lg, dialoger --r-xl, valg og merker --r-pill */
+  --r-xs: 4px; /* små merker inne i bilder, tidslinjer */
+  --r-sm: 8px; /* plakater, miniatyrer, menyvalg */
+  --r-md: 12px; /* knapper, felt, segmenter */
+  --r-lg: 16px; /* kort, grupper, menyer */
+  --r-xl: 24px; /* dialoger og ark */
+  --r-pill: 999px; /* filtre, merker (4K, HDR), kapsler */
+  --radius-card: var(--r-lg);
+  --radius-btn: var(--r-md);
+  --radius-sheet: var(--r-xl);
+  --radius-poster: var(--r-sm);
+
+  /* ── Kontrollhøyder: små 32, vanlige 38, store 46 */
+  --ctl-sm: 32px;
+  --ctl-md: 38px;
+  --ctl-lg: 46px;
+
+  /* ── Fokusring: samme overalt (tastatur og fjernkontroll) */
+  --focus-ring: 2px solid var(--accent);
+  --focus-offset: 2px;
+
+  /* ── Avstand (8 px-rutenett med 4 px for finjustering) */
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
@@ -96,11 +140,25 @@
   --sidebar-w: 260px;
   --sidebar-w-compact: 76px;
 
-  /* Owner's choice (30.11.2026): the system UI font (SF Pro on Apple, Segoe UI / Roboto elsewhere) like the reference.
-     Sora stays for the logo/wordmark only (--font-brand). */
+  /* ── Skrift. Eierens valg (30.11.2026): systemets skrift (SF Pro på Apple, Segoe UI / Roboto ellers) som forbildet.
+     Sora bare i logoen/ordmerket (--font-brand). IBM Plex Mono for tall, koder og små etiketter (--font-mono). */
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-brand: 'Sora', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* ── Skriftskala (px). Vekter: 400 brødtekst, 500 kontroller, 600 titler på kort, 700 overskrifter, 800 bare display */
+  --fs-micro: 10px; /* små merker på plakater */
+  --fs-label: 11px; /* mono-etiketter i versaler */
+  --fs-caption: 12px;
+  --fs-small: 13px; /* hjelpetekst, metadata */
+  --fs-control: 14px; /* knapper, felt, menyer */
+  --fs-body: 15px; /* brødtekst */
+  --fs-headline: 17px; /* titler på kort og rader */
+  --fs-subtitle: 20px; /* dialogtitler, tomme tilstander */
+  --fs-heading: 22px; /* seksjoner og hyller */
+  --fs-title: 28px; /* sidetitler */
+  --fs-hero: clamp(26px, 2.4vw, 36px); /* titler på detaljsider: film, serie, person, samling */
+  --fs-display: clamp(32px, 3.6vw, 48px); /* hero på forsiden og landingssider («Se sammen») */
 
   --poster-w: 182px;
   --thumb-w: clamp(250px, 22vw, 380px);

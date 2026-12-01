@@ -82,7 +82,7 @@ export function ArrSetupHint({ what = 'kommende utgivelser, søk og nedlasting' 
         <b>Sett opp Sonarr/Radarr</b>
         <p>Koble til Sonarr og Radarr for {what}.</p>
       </div>
-      <Link className="btn btn--secondary btn--sm btn--pill" to={ARR_ADMIN_HREF} data-nav>
+      <Link className="btn btn--secondary btn--sm" to={ARR_ADMIN_HREF} data-nav>
         Sett opp
       </Link>
     </div>
@@ -159,13 +159,13 @@ export function MovieSheet({ movie, onClose, onChanged }: { movie: ArrMovieHit; 
           {movie.overview && <p className="arr-sheet__overview">{movie.overview}</p>}
           <div className="arr-sheet__actions">
             {movie.libraryItemId && (
-              <button className="btn btn--white btn--pill" onClick={() => navigate(`/item/${encodeURIComponent(movie.libraryItemId!)}`)} data-nav>
+              <button className="btn btn--primary" onClick={() => navigate(`/item/${encodeURIComponent(movie.libraryItemId!)}`)} data-nav>
                 <Icon name="play" size={16} /> Åpne i biblioteket
               </button>
             )}
             {can && arr.requestsEnabled && (
               <button
-                className="btn btn--primary btn--pill"
+                className="btn btn--primary"
                 disabled={!!busy}
                 onClick={async () => {
                   const r = await send('movie', { kind: 'movie', tmdbId: movie.tmdbId });
@@ -204,7 +204,7 @@ export function EpisodeRow({ ep, busy, onDownload }: { ep: ArrEpisode; busy: boo
       <div className="ep-row__right">
         <EpisodeState status={ep.status} progress={ep.progress} />
         {onDownload && canDownload(ep) && (
-          <button className="btn btn--secondary btn--sm btn--pill" disabled={busy} onClick={onDownload} data-nav aria-label={`Last ned ${epCode(ep)}`}>
+          <button className="btn btn--secondary btn--sm" disabled={busy} onClick={onDownload} data-nav aria-label={`Last ned ${epCode(ep)}`}>
             {busy ? <Spinner size={14} /> : <Icon name="download" size={14} />} Last ned
           </button>
         )}
@@ -278,7 +278,7 @@ function ShowSheetBody({ show, reload, onChanged }: { show: ArrShowDetail; reloa
             {show.missingCount > 0 && <span className="st-pill st-pill--missing"><span className="st-dot st-dot--missing" />{show.missingCount} mangler</span>}
           </div>
           {show.libraryItemId && (
-            <button className="btn btn--white btn--sm btn--pill" onClick={() => navigate(`/item/${encodeURIComponent(show.libraryItemId!)}`)} data-nav>
+            <button className="btn btn--primary btn--sm" onClick={() => navigate(`/item/${encodeURIComponent(show.libraryItemId!)}`)} data-nav>
               <Icon name="play" size={14} /> Åpne i biblioteket
             </button>
           )}
@@ -295,7 +295,7 @@ function ShowSheetBody({ show, reload, onChanged }: { show: ArrShowDetail; reloa
               Kun nye
             </button>
             <span className="spacer" />
-            <button className="btn btn--primary btn--sm btn--pill" disabled={!!busy || (mode === 'seasons' && count === 0)} onClick={() => void submit()} data-nav>
+            <button className="btn btn--primary btn--sm" disabled={!!busy || (mode === 'seasons' && count === 0)} onClick={() => void submit()} data-nav>
               {busy === 'show' ? <Spinner size={14} /> : <Icon name="download" size={14} />} {mainLabel}
             </button>
           </div>

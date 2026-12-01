@@ -9,6 +9,7 @@ import { useAuth } from '../auth/AuthContext';
 import { Spinner } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { Img } from '../components/Img';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toast';
 import { PartyAvatar } from '../party/PartyAvatar';
 import { enterRoom, playableFor, useStartParty } from '../party/start';
@@ -43,6 +44,7 @@ export function PartyPage() {
 // ---------------------------------------------------------------- start page
 
 function PartyStart() {
+  const { system } = useAuth();
   const navigate = useNavigate();
   const notify = useToast();
   const startParty = useStartParty();
@@ -80,9 +82,9 @@ function PartyStart() {
   };
 
   return (
-    <div className="page page--padded-top party">
+    <div className="page party">
+      <PageHeader title="Se sammen" subtitle={system?.name} />
       <header className="party__hero">
-        <div className="party__eyebrow">SE SAMMEN</div>
         <h1 className="party__title">Se sammen, uansett hvor dere er.</h1>
         <p className="party__lead">Åpne et rom, del koden, og alle spiller av samtidig. Verten velger hva som vises, eller hele rommet stemmer.</p>
       </header>
@@ -117,7 +119,7 @@ function PartyStart() {
             <ModeTile mode="host" current={mode} onPick={setMode} icon={<Glyph name="crown" size={20} />} title="Verten velger" text="Du velger, alle ser." />
             <ModeTile mode="vote" current={mode} onPick={setMode} icon={<Glyph name="ballot" size={20} />} title="Alle stemmer" text="Alle foreslår, rommet stemmer." />
           </div>
-          <button className="party-btn party-btn--white" onClick={() => void create()} disabled={busy} data-nav>
+          <button className="btn btn--primary btn--lg" onClick={() => void create()} disabled={busy} data-nav>
             {busy ? <Spinner size={18} /> : null}
             Lag rom
           </button>
@@ -162,7 +164,7 @@ function PartyStart() {
             <span id="party-code-hint" className="sr-only">
               Åtte tegn, bokstaver og tall
             </span>
-            <button type="submit" className="party-btn party-btn--block" disabled={code.length !== 8} data-nav>
+            <button type="submit" className="btn btn--primary btn--lg btn--block" disabled={code.length !== 8} data-nav>
               Bli med
             </button>
           </form>
@@ -245,7 +247,7 @@ function RoomGone({ title, text }: { title: string; text: string }) {
         </div>
         <h1 className="party-card__title">{title}</h1>
         <p className="party-card__text">{text}</p>
-        <Link to="/se-sammen" className="party-btn party-btn--white" data-nav>
+        <Link to="/se-sammen" className="btn btn--primary btn--lg" data-nav>
           Til «Se sammen»
         </Link>
       </div>
@@ -349,7 +351,7 @@ function Room({ code }: { code: string }) {
     <div className="page page--padded-top party party--room">
       <header className="party-room__head">
         <div>
-          <div className="party__eyebrow">SE SAMMEN · {vote ? 'ALLE STEMMER' : 'VERTEN VELGER'}</div>
+          <div className="t-label party__eyebrow">SE SAMMEN · {vote ? 'ALLE STEMMER' : 'VERTEN VELGER'}</div>
           <h1 className="party-room__title">{item ? item.showTitle ?? item.title : 'Velg hva dere skal se'}</h1>
           <p className="party__lead party__lead--sm">
             {room.isHost
@@ -398,7 +400,7 @@ function Room({ code }: { code: string }) {
                   Én stemme hver. {room.majority} av {room.members.length} stemmer starter forslaget.
                 </span>
                 {room.isHost && room.suggestions.length > 0 && (
-                  <button className="party-btn party-btn--sm" onClick={() => void act('winner', () => party.winner(code))} disabled={busy === 'winner'}>
+                  <button className="btn btn--sm" onClick={() => void act('winner', () => party.winner(code))} disabled={busy === 'winner'}>
                     Start lederen
                   </button>
                 )}
@@ -425,7 +427,7 @@ function Room({ code }: { code: string }) {
                         </div>
                       </div>
                       <button
-                        className={`party-btn party-btn--sm ${s.mine ? 'party-btn--on' : ''}`}
+                        className={`btn btn--sm ${s.mine ? 'btn--primary' : ''}`}
                         aria-pressed={s.mine}
                         onClick={() => void act(`vote:${s.item.id}`, () => party.vote(code, s.mine ? null : s.item.id))}
                         disabled={busy === `vote:${s.item.id}`}
@@ -469,11 +471,11 @@ function Room({ code }: { code: string }) {
               <span>{room.code.slice(4)}</span>
             </div>
             <div className="party-invite__actions">
-              <button className="party-btn party-btn--white party-btn--sm" onClick={() => void copy(partyInviteUrl(room.code), 'Lenken')} data-nav>
+              <button className="btn btn--primary btn--sm" onClick={() => void copy(partyInviteUrl(room.code), 'Lenken')} data-nav>
                 <Icon name="link" size={15} />
                 Kopier lenke
               </button>
-              <button className="party-btn party-btn--sm" onClick={() => void copy(room.code, 'Koden')} data-nav>
+              <button className="btn btn--sm" onClick={() => void copy(room.code, 'Koden')} data-nav>
                 <Icon name="copy" size={15} />
                 Kopier kode
               </button>
@@ -509,11 +511,11 @@ function Room({ code }: { code: string }) {
           </section>
 
           <div className="party-room__foot">
-            <button className="party-btn party-btn--sm party-btn--ghost" onClick={() => void leave()} data-nav>
+            <button className="btn btn--sm btn--ghost" onClick={() => void leave()} data-nav>
               Forlat rommet
             </button>
             {room.isHost && (
-              <button className="party-btn party-btn--sm party-btn--danger" onClick={() => void end()} data-nav>
+              <button className="btn btn--sm btn--danger" onClick={() => void end()} data-nav>
                 Avslutt for alle
               </button>
             )}
@@ -551,12 +553,12 @@ function NowShowing({
         <div className="party-now__line">{itemLine(item)}</div>
         <div className="party-now__actions">
           {room.started ? (
-            <button className="party-btn party-btn--white" onClick={onWatch} data-nav>
+            <button className="btn btn--play btn--lg" onClick={onWatch} data-nav>
               <Icon name="play" size={16} />
               {following ? 'Åpne spilleren' : 'Se med'}
             </button>
           ) : room.isHost ? (
-            <button className="party-btn party-btn--white" onClick={onStart} disabled={busy === 'start'} data-nav>
+            <button className="btn btn--play btn--lg" onClick={onStart} disabled={busy === 'start'} data-nav>
               <Icon name="play" size={16} />
               Start
             </button>
@@ -637,7 +639,7 @@ function Picker({ label, onPick }: { label: string; onPick: (itemId: string) => 
                       : [it.year, formatRuntime(it.runtime)].filter(Boolean).join(' · ')}
                 </div>
               </div>
-              <button className="party-btn party-btn--sm" onClick={() => void pick(it)} disabled={busy === it.id} data-nav>
+              <button className="btn btn--sm" onClick={() => void pick(it)} disabled={busy === it.id} data-nav>
                 {busy === it.id ? <Spinner size={14} /> : label}
               </button>
             </li>

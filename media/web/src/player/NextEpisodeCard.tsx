@@ -32,7 +32,7 @@ export function NextEpisodeCard({
           <div className="next-card__meta">{[formatRuntime(episode.runtime), starRating(episode.rating)].filter(Boolean).join(' · ')}</div>
         )}
         <div className="next-card__actions">
-          <button className="btn btn--primary btn--sm next-card__play" onClick={onPlay} autoFocus>
+          <button className="btn btn--play btn--sm next-card__play" onClick={onPlay} autoFocus>
             {countdown != null && <span className="next-card__fill" style={{ width: `${100 - pct}%` }} aria-hidden />}
             <Icon name="play" size={14} />
             <span>{countdown != null ? `Spill av om ${countdown}` : 'Spill av nå'}</span>

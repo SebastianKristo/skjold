@@ -5,6 +5,7 @@ import type { DownloadJob } from '../api/types';
 import { useArr } from '../components/arr/ArrBits';
 import { DownloadJobRow } from '../components/DownloadJobRow';
 import { EmptyState, ErrorState, PageLoader } from '../components/Feedback';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toast';
 import { formatBytes } from '../utils/format';
 import { errorMessage, useAsync, useDocumentTitle, useInterval } from '../utils/hooks';
@@ -16,6 +17,11 @@ interface Group {
   jobs: DownloadJob[];
 }
 
+const DL_TABS: { id: 'device' | 'server'; label: string }[] = [
+  { id: 'device', label: 'På denne enheten' },
+  { id: 'server', label: 'På serveren' },
+];
+
 /** Nedlastinger: «På denne enheten» (offline files) / «På serveren» (Sonarr/Radarr queue, docs/ARR.md §5). */
 export function DownloadsPage() {
   const arr = useArr();
@@ -23,19 +29,13 @@ export function DownloadsPage() {
   const tab = arr.any && params.get('tab') === 'server' ? 'server' : 'device';
   useDocumentTitle('Nedlastinger');
   return (
-    <div className="page page--padded-top downloads">
-      <header className="page-header">
-        <h1 className="large-title">Nedlastinger</h1>
-      </header>
-      {arr.any && (
-        <div className="segmented dl-tabs" role="tablist" aria-label="Nedlastinger">
-          {(['device', 'server'] as const).map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'is-active' : ''} onClick={() => setParams(t === 'server' ? { tab: 'server' } : {}, { replace: true })} data-nav>
-              {t === 'device' ? 'På denne enheten' : 'På serveren'}
-            </button>
-          ))}
-        </div>
-      )}
+    <div className="page downloads">
+      <PageHeader
+        title="Nedlastinger"
+        tabs={arr.any ? DL_TABS : undefined}
+        tab={tab}
+        onTab={(t) => setParams(t === 'server' ? { tab: 'server' } : {}, { replace: true })}
+      />
       {tab === 'server' ? <ServerQueue /> : <DeviceDownloads />}
     </div>
   );

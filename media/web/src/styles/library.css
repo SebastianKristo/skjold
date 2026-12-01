@@ -1,7 +1,8 @@
 /* ───────────────────────────── Biblioteksidene (Silo-stil i Skjold-merkevaren) og samlinger
    Sti «BIBLIOTEK / FILMER», «Bland» + glasskapsel med fanene, kontrollrad, A–Å-skinne, «UTEN TREFF», samlingsfliser. */
 
-/* ── Toppen av siden */
+/* ── Toppen av biblioteksidene (Silo-hodet, eierens valg 30.11.2026): stien i mono til venstre, «Bland» og fanene
+   i en kapsel til høyre. Bygger på de felles verdiene (tokens.css) og knappen (.btn). Andre sider bruker PageHeader. */
 .lib-head {
   display: flex;
   align-items: center;
@@ -11,11 +12,6 @@
   min-height: 72px;
   padding-top: 8px;
   padding-bottom: 8px;
-}
-.library.page > .lib-head,
-.coll-page > .lib-head {
-  padding-left: 0;
-  padding-right: 0;
 }
 .lib-head__id {
   display: flex;
@@ -34,11 +30,11 @@
   align-items: center;
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--label-3);
+  color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -47,36 +43,19 @@
   text-overflow: ellipsis;
 }
 .lib-crumb__part[aria-current='page'] {
-  color: var(--label);
+  color: var(--text);
 }
 .lib-crumb__sep {
   margin: 0 0.7em;
-  color: var(--label-3);
+  color: var(--text-3);
 }
-
-.lib-shuffle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 38px;
+/* «Bland»: den felles knappen som kapsel, så den passer med fanene ved siden av */
+.lib-head .lib-shuffle {
+  border-radius: var(--r-pill);
   padding: 0 18px 0 14px;
-  border-radius: 999px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--label);
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  transition: background 0.15s, border-color 0.15s, transform 0.15s var(--ease);
 }
-.lib-shuffle:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.13);
-  border-color: rgba(255, 255, 255, 0.2);
-}
-.lib-shuffle:active:not(:disabled) {
-  transform: scale(0.97);
-}
-.lib-shuffle:focus-visible {
-  border-radius: 999px;
+.lib-head .lib-shuffle:focus-visible {
+  border-radius: var(--r-pill);
 }
 
 /* Glasskapsel med fanene */
@@ -84,9 +63,9 @@
   display: inline-flex;
   padding: 4px;
   gap: 2px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--r-pill);
+  background: var(--fill);
+  border: 1px solid var(--line-strong);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -100,23 +79,25 @@
 .lib-tabs__tab {
   height: 30px;
   padding: 0 16px;
-  border-radius: 999px;
-  font-size: 14px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-control);
   font-weight: 500;
-  color: var(--label-2);
+  color: var(--text-2);
   white-space: nowrap;
-  transition: background 0.18s var(--ease), color 0.15s;
+  transition:
+    background var(--dur-2) var(--ease),
+    color var(--dur-1);
 }
 .lib-tabs__tab:hover {
-  color: var(--label);
+  color: var(--text);
 }
 .lib-tabs__tab.is-active {
   color: #fff;
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--fill-active);
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 .lib-tabs__tab:focus-visible {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 
 /* ── Anbefalt: store plakater, «UTFORSK ALLE» ved radtittelen */
@@ -126,7 +107,7 @@
 .lib-explore {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -138,7 +119,7 @@
   color: var(--accent);
 }
 .lib-explore:focus-visible {
-  border-radius: 6px;
+  border-radius: var(--r-sm);
 }
 
 /* ── Bibliotek: kontrollrad, filtre, rutenett og A–Å-skinne */
@@ -158,12 +139,12 @@
   gap: 6px;
   height: 36px;
   padding: 0 12px 0 14px;
-  border-radius: 999px;
-  font-size: 14px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-control);
   font-weight: 500;
   color: var(--label);
   background: var(--fill);
-  border: 1px solid var(--separator);
+  border: 1px solid var(--line);
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 .lib-select:hover,
@@ -175,7 +156,7 @@
   border-color: rgba(var(--accent-rgb), 0.45);
 }
 .lib-select:focus-visible {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 .lib-select__label {
   color: var(--label-3);
@@ -185,11 +166,11 @@
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   display: inline-grid;
   place-items: center;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-label);
   color: var(--accent-contrast);
   background: var(--accent);
 }
@@ -199,9 +180,9 @@
   gap: 10px;
   padding: 14px 16px 6px;
   margin: -4px 0 18px;
-  border-radius: 14px;
+  border-radius: var(--r-lg);
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--separator);
+  border: 1px solid var(--line);
 }
 .lib-filters__group {
   display: flex;
@@ -213,7 +194,7 @@
   width: 72px;
   padding-top: 6px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-label);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--label-3);
@@ -241,7 +222,7 @@
   flex-direction: column;
   align-items: center;
   padding: 6px 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.04);
 }
 .az-rail__letter {
@@ -250,10 +231,10 @@
   display: grid;
   place-items: center;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-label);
   font-weight: 500;
   color: var(--label-2);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   transition: color 0.12s, background 0.12s;
 }
 .az-rail__letter:hover:not(:disabled) {
@@ -272,57 +253,15 @@
 .qbadge.qbadge--unmatched {
   color: #ff7a70;
   background: rgba(30, 8, 8, 0.78);
-  border-color: rgba(255, 69, 58, 0.85);
-}
-
-/* ── Knapper til samlinger */
-.btn--white {
-  background: #fff;
-  color: #0b0b0c;
-}
-.btn--white:hover:not(:disabled) {
-  background: #ececec;
-}
-.btn--pill {
-  border-radius: 999px;
-  height: 40px;
-  padding: 0 18px;
-  font-size: 15px;
-}
-.btn--pill.is-on {
-  color: var(--accent);
+  border-color: rgba(var(--danger-rgb), 0.85);
 }
 
 /* ── Samlinger: flisene */
 .coll-view {
   padding-bottom: 32px;
 }
-.coll-view__head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 8px 0 22px;
-}
-.coll-view__title {
-  font-size: 30px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-}
-.coll-view__sub {
-  margin-top: 4px;
-  font-size: 15px;
-  color: var(--label-2);
-}
-.coll-view__new {
-  flex: none;
-}
-.coll-view__empty {
-  padding: 56px 0;
-  text-align: center;
-  color: var(--label-2);
-  font-size: 15px;
+.coll-view > .phead {
+  margin-bottom: var(--s4);
 }
 .coll-grid {
   display: grid;
@@ -339,7 +278,7 @@
 .coll-hero__art {
   position: relative;
   aspect-ratio: 2 / 3;
-  border-radius: 10px;
+  border-radius: var(--r-md);
   overflow: hidden;
   background: var(--placeholder);
   margin-bottom: 6px;
@@ -382,14 +321,14 @@
   align-items: center;
   height: 20px;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-micro);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #fff;
   background: rgba(10, 10, 12, 0.74);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--line-strong);
 }
 .coll-tile__kind.is-server {
   color: var(--accent-light);
@@ -400,7 +339,7 @@
   align-self: flex-start;
 }
 .coll-tile__name {
-  font-size: 15px;
+  font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.3;
   white-space: nowrap;
@@ -408,7 +347,7 @@
   text-overflow: ellipsis;
 }
 .coll-tile__sub {
-  font-size: 13px;
+  font-size: var(--fs-small);
   color: var(--label-2);
 }
 
@@ -432,14 +371,14 @@
   min-width: 0;
 }
 .coll-hero__title {
-  font-size: 38px;
+  font-size: var(--fs-hero);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.1;
 }
 .coll-hero__count {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--fs-small);
   color: var(--label-2);
 }
 .coll-hero__desc {
@@ -500,14 +439,14 @@
 }
 .coll-form__kind {
   margin: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 .coll-form__kind > button {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 .coll-pick__for {
   margin: -4px 0 12px;
-  font-size: 14px;
+  font-size: var(--fs-control);
   color: var(--label-2);
 }
 .coll-pick__loading {
@@ -531,7 +470,7 @@
   align-items: center;
   gap: 12px;
   padding: 8px;
-  border-radius: 10px;
+  border-radius: var(--r-md);
   text-align: left;
   transition: background 0.12s;
 }
@@ -539,13 +478,13 @@
   background: var(--fill);
 }
 .coll-pick__row:focus-visible {
-  border-radius: 10px;
+  border-radius: var(--r-md);
 }
 .coll-pick__art {
   width: 40px;
   height: 60px;
   flex: none;
-  border-radius: 5px;
+  border-radius: var(--r-sm);
   overflow: hidden;
   background: var(--placeholder);
 }
@@ -561,11 +500,11 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 15px;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 .coll-pick__meta {
-  font-size: 12.5px;
+  font-size: var(--fs-small);
   font-weight: 400;
   color: var(--label-2);
 }
@@ -578,7 +517,7 @@
 .coll-pick__empty,
 .coll-pick__hint {
   padding: 10px 8px;
-  font-size: 14px;
+  font-size: var(--fs-control);
   color: var(--label-2);
 }
 
@@ -593,7 +532,7 @@
     width: 140px;
   }
   .coll-hero__title {
-    font-size: 28px;
+    font-size: var(--fs-title);
   }
 }
 @media (max-width: 640px) {
@@ -611,14 +550,7 @@
   }
   .az-rail__letter {
     width: 20px;
-    font-size: 10px;
-  }
-  .coll-view__head {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  .coll-view__title {
-    font-size: 24px;
+    font-size: var(--fs-micro);
   }
   .lib-filters__group {
     flex-direction: column;

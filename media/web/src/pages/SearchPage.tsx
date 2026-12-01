@@ -6,7 +6,7 @@ import { EmptyState, ErrorState, Spinner } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { MediaCard, PersonCard } from '../components/MediaCard';
 import { Shelf } from '../components/Shelf';
-import { posterVars, usePosterSize } from '../components/PageHeader';
+import { PageHeader, posterVars, usePosterSize } from '../components/PageHeader';
 import { errorMessage, useDebounced, useDocumentTitle } from '../utils/hooks';
 
 export function SearchPage() {
@@ -65,9 +65,9 @@ export function SearchPage() {
   const total = res ? res.movies.length + res.shows.length + res.episodes.length + res.people.length : 0;
 
   return (
-    <div className="page page--padded-top search" style={posterVars(size)}>
-      <h1 className="large-title">{debounced ? `Resultater for «${debounced}»` : 'Søk'}</h1>
-      <div className="search__field glass">
+    <div className="page search" style={posterVars(size)}>
+      <PageHeader title={debounced ? `Resultater for «${debounced}»` : 'Søk'} />
+      <div className="searchfield search__field">
         <Icon name="search" size={20} />
         <input
           ref={input}

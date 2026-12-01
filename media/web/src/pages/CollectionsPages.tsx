@@ -3,13 +3,14 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { collections } from '../api/collections';
 import type { CollectionDetail, CollectionSummary, CollectionsResponse, ItemSummary } from '../api/types';
+import { useAuth } from '../auth/AuthContext';
 import { NewCollectionDialog } from '../components/CollectionPicker';
 import { EmptyState, ErrorState, PageLoader, Spinner } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { Img } from '../components/Img';
 import { MediaCard } from '../components/MediaCard';
 import { Modal } from '../components/Modal';
-import { posterVars, usePosterSize } from '../components/PageHeader';
+import { PageHeader, posterVars, usePosterSize } from '../components/PageHeader';
 import { playHref } from '../components/PlayContext';
 import { useToast } from '../components/Toast';
 import { playableItems, setQueue, shuffled } from '../player/queue';
@@ -17,23 +18,6 @@ import { errorMessage, useDocumentTitle } from '../utils/hooks';
 import '../styles/library.css';
 
 /** «BIBLIOTEK / FILMER» øverst til venstre på biblioteksidene. */
-export function Breadcrumb({ parts }: { parts: string[] }) {
-  return (
-    <nav className="lib-crumb" aria-label="Plassering">
-      {parts.map((p, i) => (
-        <span key={i} className="lib-crumb__part" aria-current={i === parts.length - 1 ? 'page' : undefined}>
-          {i > 0 && (
-            <span className="lib-crumb__sep" aria-hidden>
-              /
-            </span>
-          )}
-          {p}
-        </span>
-      ))}
-    </nav>
-  );
-}
-
 const countText = (n: number) => `${n.toLocaleString('nb-NO')} ${n === 1 ? 'tittel' : 'titler'}`;
 
 function CollectionTile({ c }: { c: CollectionSummary }) {
@@ -54,8 +38,10 @@ function CollectionTile({ c }: { c: CollectionSummary }) {
   );
 }
 
-/** «Samlinger»: tittel, «Dine og serverens.», «+ Ny samling» og flisene. */
-export function CollectionsView() {
+/** «Samlinger»: tittel, «Dine og serverens.», «+ Ny samling» og flisene. Alene på /collections får den sidehodet,
+ *  inne i et bibliotek (fanen «Samlinger») et seksjonshode. */
+export function CollectionsView({ standalone = false }: { standalone?: boolean }) {
+  const { system } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState<CollectionsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,23 +56,35 @@ export function CollectionsView() {
   }, []);
   useEffect(load, [load]);
 
+  const newButton = (
+    <button className="btn btn--primary btn--sm" onClick={() => setCreating(true)} data-nav>
+      <Icon name="plus" size={16} strokeWidth={2.4} />
+      Ny samling
+    </button>
+  );
+
   return (
     <section className="coll-view" aria-labelledby="coll-title">
-      <header className="coll-view__head">
-        <div>
-          <h2 id="coll-title" className="coll-view__title">
-            Samlinger
-          </h2>
-          <p className="coll-view__sub">Dine og serverens.</p>
-        </div>
-        <button className="btn btn--white btn--pill coll-view__new" onClick={() => setCreating(true)} data-nav>
-          <Icon name="plus" size={18} strokeWidth={2.4} />
-          Ny samling
-        </button>
-      </header>
+      {standalone ? (
+        <PageHeader title={<span id="coll-title">Samlinger</span>} subtitle={system?.name} extra={newButton} />
+      ) : (
+        <header className="sect-head">
+          <div>
+            <h2 id="coll-title" className="sect-head__title">
+              Samlinger
+            </h2>
+            <p className="sect-head__sub">Dine og serverens.</p>
+          </div>
+          {newButton}
+        </header>
+      )}
       {error && <ErrorState error={error} onRetry={load} />}
       {!data && !error && <PageLoader />}
-      {data && data.collections.length === 0 && <p className="coll-view__empty">Det finnes ingen samlinger ennå.</p>}
+      {data && data.collections.length === 0 && (
+        <EmptyState icon="stack" title="Ingen samlinger ennå">
+          Samle filmer og serier du vil se sammen med «Ny samling».
+        </EmptyState>
+      )}
       {data && data.collections.length > 0 && (
         <div className="coll-grid">
           {data.collections.map((c) => (
@@ -107,10 +105,7 @@ export function CollectionsPage() {
   const [size] = usePosterSize();
   return (
     <div className="library page" style={posterVars(size)}>
-      <div className="lib-head">
-        <Breadcrumb parts={['Bibliotek', 'Samlinger']} />
-      </div>
-      <CollectionsView />
+      <CollectionsView standalone />
     </div>
   );
 }
@@ -126,6 +121,7 @@ async function playAll(items: ItemSummary[], shuffle: boolean): Promise<ItemSumm
 /** `/collections/:id` */
 export function CollectionPage() {
   const { id = '' } = useParams();
+  const { system } = useAuth();
   const navigate = useNavigate();
   const notify = useToast();
   const [size] = usePosterSize();
@@ -180,9 +176,7 @@ export function CollectionPage() {
 
   return (
     <div className="library page coll-page" style={posterVars(size)}>
-      <div className="lib-head">
-        <Breadcrumb parts={['Bibliotek', 'Samlinger', data.name]} />
-      </div>
+      <PageHeader title={<Link to="/collections">Samlinger</Link>} subtitle={system?.name} />
       <header className="coll-hero">
         <div className={`coll-hero__art ${data.posters.length >= 4 ? 'is-mosaic' : ''}`} aria-hidden>
           {data.posters.length >= 4 ? (
@@ -197,17 +191,17 @@ export function CollectionPage() {
           <p className="coll-hero__count">{countText(data.count)}</p>
           {data.description && <p className="coll-hero__desc">{data.description}</p>}
           <div className="coll-hero__actions">
-            <button className="btn btn--white btn--pill" onClick={() => void start(false)} disabled={!data.items.length || starting} data-nav>
+            <button className="btn btn--play" onClick={() => void start(false)} disabled={!data.items.length || starting} data-nav>
               {starting ? <Spinner size={18} /> : <Icon name="play" size={18} />}
               Spill alle
             </button>
-            <button className="btn btn--secondary btn--pill" onClick={() => void start(true)} disabled={!data.items.length || starting} data-nav>
+            <button className="btn btn--secondary" onClick={() => void start(true)} disabled={!data.items.length || starting} data-nav>
               <Icon name="shuffle" size={18} />
               Bland
             </button>
             {data.canEdit && (
               <>
-                <button className={`btn btn--secondary btn--pill ${editing ? 'is-on' : ''}`} onClick={() => setEditing((e) => !e)} aria-pressed={editing} disabled={!data.items.length} data-nav>
+                <button className={`btn btn--secondary ${editing ? 'is-on' : ''}`} onClick={() => setEditing((e) => !e)} aria-pressed={editing} disabled={!data.items.length} data-nav>
                   <Icon name={editing ? 'check' : 'pencil'} size={18} />
                   {editing ? 'Ferdig' : 'Fjern titler'}
                 </button>
@@ -272,7 +266,7 @@ function RenameDialog({ c, onClose, onSaved }: { c: CollectionDetail; onClose: (
           <button type="button" className="btn btn--secondary" onClick={onClose} data-nav>
             Avbryt
           </button>
-          <button type="submit" form="rename-collection" className="btn btn--white btn--pill" disabled={busy || !name.trim()} data-nav>
+          <button type="submit" form="rename-collection" className="btn btn--primary" disabled={busy || !name.trim()} data-nav>
             Lagre
           </button>
         </>

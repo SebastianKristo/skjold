@@ -213,9 +213,6 @@
 .set-main > :not(.set-back) {
   animation: m-rise-in var(--dur-3) var(--ease-out) both;
 }
-.abtn:active:not(:disabled) {
-  transform: scale(0.97);
-}
 
 /* ───────────────────────────── Reduser bevegelse
    base.css korter ned alle tider til nesten null; her fjerner vi i tillegg forsinkelser og bevegelse,

@@ -53,7 +53,7 @@ export function NewCollectionDialog({ onClose, onCreated, itemIds, serverAllowed
           <button type="button" className="btn btn--secondary" onClick={onClose} data-nav>
             Avbryt
           </button>
-          <button type="submit" form="new-collection" className="btn btn--white btn--pill" disabled={busy} data-nav>
+          <button type="submit" form="new-collection" className="btn btn--primary" disabled={busy} data-nav>
             {busy ? <Spinner size={18} /> : 'Lag samling'}
           </button>
         </>

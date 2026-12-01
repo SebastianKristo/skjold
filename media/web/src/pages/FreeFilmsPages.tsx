@@ -376,7 +376,7 @@ function DownloadButton({ data }: { data: FreeDetail }) {
   return (
     <>
       <button
-        className="btn btn--secondary btn--pill"
+        className="btn btn--secondary"
         disabled={busy}
         onClick={async () => {
           setBusy(true);
@@ -512,7 +512,7 @@ function FreeDetailPageInner() {
                 </span>
               )}
               <DownloadButton data={data} />
-              <a className="btn btn--secondary btn--pill free-source-btn" href={data.sourceUrl} target="_blank" rel="noopener noreferrer" data-nav>
+              <a className="btn btn--secondary free-source-btn" href={data.sourceUrl} target="_blank" rel="noopener noreferrer" data-nav>
                 <Icon name="link" size={16} />
                 Åpne hos {SOURCE_NAME[data.source]}
               </a>
@@ -636,7 +636,7 @@ export function FreePlayerPage() {
         {data && failed && (
           <div className="free-player__error">
             <p>{failed}</p>
-            <a className="btn btn--secondary btn--pill" href={data.sourceUrl} target="_blank" rel="noopener noreferrer">
+            <a className="btn btn--secondary" href={data.sourceUrl} target="_blank" rel="noopener noreferrer">
               Åpne hos {SOURCE_NAME[data.source]}
             </a>
           </div>
