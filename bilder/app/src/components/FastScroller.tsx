@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Animated, PanResponder, Platform, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { aarsEtiketter, lagTikker } from '../aarsfelt';
+import { lagFrameKo } from '../rulling';
 import { colors, fonts } from '../theme';
 import { T } from './ui';
 
@@ -38,22 +39,31 @@ function useAarsTikk(year: string | undefined, dragging: boolean) {
  * Dra-håndtering som tåler at komponenten tegnes på nytt midt i et drag. PanResponder lages én gang (ellers byttes
  * håndtererne ut mens fingeren er nede, og på iPad stoppet dra-bevegelsen etter første hopp). Håndtererne leser
  * alltid de siste verdiene via en ref, og posisjonen tas fra berøringen (pageY), ikke fra gestureState.
+ * Bevegelsene slås sammen til én per bildeframe: telefonen sender flere berøringer per frame (120 Hz på iPhone),
+ * og hver av dem flyttet rutenettet og tegnet feltet på nytt. Det ga hakk.
  */
 function useDra(h: { start: (pageY: number) => void; flytt: (pageY: number) => void; slutt: () => void }) {
   const siste = useRef(h);
   siste.current = h;
-  return useRef(PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onStartShouldSetPanResponderCapture: () => true,
-    onMoveShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponderCapture: () => true,
-    onPanResponderTerminationRequest: () => false,
-    onShouldBlockNativeResponder: () => true,
-    onPanResponderGrant: (e) => siste.current.start(e.nativeEvent.pageY),
-    onPanResponderMove: (e) => siste.current.flytt(e.nativeEvent.pageY),
-    onPanResponderRelease: () => siste.current.slutt(),
-    onPanResponderTerminate: () => siste.current.slutt(),
-  })).current;
+  const ko = useRef<ReturnType<typeof lagFrameKo<number>> | null>(null);
+  if (!ko.current) ko.current = lagFrameKo<number>((pageY) => siste.current.flytt(pageY));
+  const pan = useRef<ReturnType<typeof PanResponder.create> | null>(null);
+  if (!pan.current) {
+    const k = ko.current;
+    pan.current = PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onStartShouldSetPanResponderCapture: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponderCapture: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderGrant: (e) => { k.avbryt(); siste.current.start(e.nativeEvent.pageY); },
+      onPanResponderMove: (e) => k.legg(e.nativeEvent.pageY),
+      onPanResponderRelease: () => { k.kjor(); siste.current.slutt(); },
+      onPanResponderTerminate: () => { k.kjor(); siste.current.slutt(); },
+    });
+  }
+  return pan.current;
 }
 
 const THUMB = 44;
@@ -203,8 +213,11 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
   const bubbleMid = thumbY + THUMB / 2;
   const years = drag !== null ? allYears.filter((yr) => Math.abs(yr.pos - bubbleMid) > 28) : allYears;
 
+  // Hvor på håndtaket du tok tak. Håndtaket følger fingeren derfra, i stedet for at midten hopper til fingeren.
+  // Før hoppet rutenettet med en gang du rørte håndtaket (opptil en halv håndtakshøyde, som kan være flere måneder).
+  const grep = useRef(0);
   const seekTo = (pageY: number) => {
-    const frac = Math.min(1, Math.max(0, (pageY - stripTop.current - THUMB / 2) / (trackH - THUMB)));
+    const frac = Math.min(1, Math.max(0, (pageY - grep.current - stripTop.current - THUMB / 2) / (trackH - THUMB)));
     const target = frac * maxScroll;
     setDrag(target);
     onSeek(target);
@@ -215,7 +228,16 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
     start: (pageY) => {
       // Tikk når du griper håndtaket.
       if (tikker.tikk(Date.now())) tikk();
-      seekTo(pageY);
+      const fraMidten = pageY - stripTop.current - (thumbY + THUMB / 2);
+      if (Math.abs(fraMidten) <= THUMB / 2 + 10) {
+        // På håndtaket: ingen hopp.
+        grep.current = fraMidten;
+        setDrag(Math.min(maxScroll, Math.max(0, y)));
+      } else {
+        // Et annet sted i feltet: hopp dit.
+        grep.current = 0;
+        seekTo(pageY);
+      }
       mal();
     },
     flytt: (pageY) => seekTo(pageY),
