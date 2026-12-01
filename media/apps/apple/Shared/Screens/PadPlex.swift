@@ -146,8 +146,25 @@ struct PadCloseButton: View {
         Button(action: action) {
             Image(systemName: "xmark")
                 .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(.white)
         }
+        .tint(.white)
         .accessibilityLabel("Lukk")
+    }
+}
+
+/// Tilbake på iPad-detaljsiden (Plex): hvit ‹ i den runde glassknappen i verktøylinjen (44 pt), ikke appens gullfarge.
+struct PadBackButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+        }
+        .tint(.white)
+        .accessibilityLabel("Tilbake")
     }
 }
 
@@ -156,8 +173,9 @@ struct PadCloseButton: View {
 enum PadGrid {
     static let columns = [GridItem(.adaptive(minimum: 157, maximum: 157), spacing: 28, alignment: .top)]
     static let rowSpacing: CGFloat = 17
-    /// Plakatene starter 102 fra toppen av skjermen: 28 under navigasjonslinjen.
-    static let top: CGFloat = 28
+    /// Plakatene starter 102 fra toppen av skjermen: 16 under navigasjonslinjen (målt i simulatoren: arket har en
+    /// høyere navigasjonslinje enn 74).
+    static let top: CGFloat = 16
 }
 
 /// «Nylig lagt til i Serier/Filmer» som fullskjermsark: rund ✕, tittelen midtstilt og plakatene i et rutenett.
@@ -172,6 +190,8 @@ struct PadSeeAllSheet: View {
             PadSeeAllGrid(kind: kind)
                 .navigationTitle(kind.title)
                 .navigationBarTitleDisplayMode(.inline)
+                // Plex: tittelen 16 pt halvfet midt i toppen (systemets er 17)
+                .padScrolledTitle(kind.title, visible: true)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { PadCloseButton { dismiss() } }
                 }
@@ -281,6 +301,7 @@ struct PadSearchSheet: View {
             PadSearchContent()
                 .navigationTitle("Søk")
                 .navigationBarTitleDisplayMode(.inline)
+                .padScrolledTitle("Søk", visible: true)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { PadCloseButton { dismiss() } }
                 }
@@ -351,12 +372,12 @@ private struct PadSearchContent: View {
             if !history.isEmpty {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Nylige søk")
-                        .font(.sora(20, .semibold, relativeTo: .title2))
+                        .font(.padHeading)
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 12)
                     Button("Slett historikk") { recentRaw = "" }
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(PadPlexColor.yellow)
                         .buttonStyle(.plain)
                 }
                 .padding(.leading, 40)
@@ -387,7 +408,7 @@ private struct PadSearchContent: View {
             }
             if !popular.isEmpty {
                 Text("Populære søk")
-                    .font(.sora(20, .semibold, relativeTo: .title2))
+                    .font(.padHeading)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.leading, 40)
                     .padding(.top, history.isEmpty ? 36 : 28)
@@ -476,7 +497,7 @@ private struct PadSearchContent: View {
     private func gridSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 15) {
             Text(title)
-                .font(.sora(20, .semibold, relativeTo: .title2))
+                .font(.padHeading)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, PhoneMetrics.gutter)
             LazyVGrid(columns: PadGrid.columns, alignment: .leading, spacing: PadGrid.rowSpacing) {

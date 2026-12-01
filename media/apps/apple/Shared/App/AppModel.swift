@@ -58,6 +58,8 @@ final class AppModel {
     private(set) var qualities: [QualityProfile] = QualityProfile.defaults
 
     var selectedTab: AppTab = .home
+    /// iPad: fanene der en side er lagt på stakken (da er fanekapselen nederst skjult, som hos Plex).
+    private(set) var padPushedTabs: Set<AppTab> = []
     /// Bumped whenever watched state / metadata changes so screens reload.
     var libraryVersion = 0
     /// macOS: a play request the root view turns into a player window.
@@ -73,6 +75,11 @@ final class AppModel {
     /// «Prøv uten server»: eksempelinnhold fra demo-serveren i appen (Shared/Demo). Adresse, token og bruker lagres
     /// aldri, så neste oppstart begynner på oppsettet igjen.
     private(set) var isDemo = false
+
+    /// Testkrok for skjermbilder fra simulatoren (.github/workflows/apple-skjermbilder.yml i skjold-media-server):
+    /// `-SkjoldOpen item:<id> | seeAll:shows | seeAll:movies | search | home`. Hentes én gang av Hjem
+    /// (`takeLaunchRoute()`). Uten startargumentet er den tom og gjør ingenting – også i utgivelsesbygg.
+    @ObservationIgnored private var launchRoute = UserDefaults.standard.string(forKey: "SkjoldOpen")
 
     let network = NetworkMonitor()
     let progressQueue = ProgressQueue()
@@ -160,6 +167,12 @@ final class AppModel {
 
     func bootstrap() async {
         guard phase == .launching else { return }
+        // Testkrok: `-SkjoldDemo YES` starter demoen med en gang (skjermbilder fra simulatoren i CI).
+        if UserDefaults.standard.bool(forKey: "SkjoldDemo") {
+            LaunchHook.applyOrientation()
+            startDemo()
+            return
+        }
         guard let serverURL else {
             phase = .needsServer
             return
@@ -465,6 +478,16 @@ final class AppModel {
     func createProfile(_ body: NewProfileBody) async throws {
         try await api.createProfile(body)
         await loadProfiles()
+    }
+
+    func setPadPushed(_ tab: AppTab, _ pushed: Bool) {
+        if pushed { padPushedTabs.insert(tab) } else { padPushedTabs.remove(tab) }
+    }
+
+    /// Ruten fra `-SkjoldOpen` (bare første gang); nil uten startargumentet.
+    func takeLaunchRoute() -> LaunchHook.Route? {
+        defer { launchRoute = nil }
+        return launchRoute.flatMap(LaunchHook.Route.init)
     }
 
     // MARK: Demo («Prøv uten server»)
