@@ -568,6 +568,9 @@ struct PhoneHeaderActions: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
+            if model.isDemo {
+                DemoPill()
+            }
             Button { sheet = .search } label: {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: PhoneMetrics.regular ? 21 : 21, weight: .semibold))
@@ -656,7 +659,7 @@ private struct PhoneSheetHost: ViewModifier {
                 Group {
                     switch which {
                     case .search: SearchView()
-                    case .downloads: DownloadsView()
+                    case .downloads: DemoGate(title: "Nedlastinger", systemImage: "arrow.down.circle") { DownloadsView() }
                     case .settings: SettingsView()
                     }
                 }
