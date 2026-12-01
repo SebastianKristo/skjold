@@ -157,6 +157,14 @@ som nå lager de samme klassene).
 - **Dialog / ark / meny / varsel** `Modal`, `Menu`, `.popover`, `.sdrop`, `.alist`, `.a-sheet`, `.a-drawer`, `.toast`:
   alle på `--surface-pop` med `--line-strong` og `--shadow-pop`.
 
+### Mac-appen
+
+Mac-appen er en kopi av webklienten i SwiftUI (eierens ønske 01.12.2026), ikke en nettvisning. Tokens, knapper,
+merker, kort, hyller, sidehodet og bibliotekhodet har samme verdier i `apps/apple/Shared/Mac/MacTheme.swift` og
+`MacCards.swift`. Endrer du en verdi i `tokens.css` eller en komponent i `components.css`, gjør det samme der.
+Flytende kontroller (fanekapselen, «Bland», sorteringsvalgene, knappene på detaljsiden, søkelisten) er Liquid Glass
+på macOS 26 (regel 2), med webens flater som reserve.
+
 ### Regler for nye sider
 
 1. Start med `PageHeader` (biblioteksidene: `.lib-head`, administrasjonen: `Page`). Ingen egne store titler.

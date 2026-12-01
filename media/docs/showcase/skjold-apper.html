@@ -259,6 +259,10 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .dev.window.lgwin .screen { inset: 0; border-radius: 12px; }
 .dev.window.lgwin .bar { z-index: 80; background: transparent; height: 46px; padding-left: 28px; pointer-events: none; }
 .dev.window.lgwin .bar .wtitle { display: none; }
+/* Mac som web: trafikklysene sitter inne i toppfeltet (MacShell.swift flytter dem ned midt i feltet) */
+.dev.window.macweb .bar { height: 60px; padding-left: 22px; }
+.app.os-mac .wtop { padding-left: 92px; }
+.app.os-mac .adm .as { padding-top: 62px; }
 /* Apple TV: glass tab capsule */
 .lg .topnav nav { padding: 6px; border-radius: 999px; }
 .lg .topnav nav button { color: rgba(255,255,255,.85); }
@@ -1211,10 +1215,10 @@ const DEVICES = {
     tech: ['SwiftUI', 'AVKit', 'Liquid Glass (iPadOS 26)'], path: 'apps/apple/', title: 'iPad',
     status: 'Kompilert i GitHub Actions (iOS, tvOS, macOS). Plex-oppsett med Skjold-merkevare: glass-fanelinje øverst, plakat-hjem og store detaljsider.',
     points: ['Egen feilside i Skjold-stil (merket i en glød, tittel, hvit «Prøv igjen»); når medie-motoren starter, prøver den igjen av seg selv. Sidepanelet har SKJOLD-merket på linje med panelknappen', '«Logg inn med passkey» bruker den universelle Skjold-passkeyen når serveren er koblet til Skjold Cloud', '«Se sammen» med romkode, QR, forslag og vert; avspilling i takt med de andre', 'Skrevet logo (Vifte + SKJOLD) uten glassboble, og samme toppfelt på alle faner: logo til venstre, søk, AirPlay, Cast, Favoritter og profil til høyre', 'Skann QR-koden på TV-en med kameraet: nettsiden sender koden til appen, og du godkjenner med ett trykk', 'Koksgrå bakgrunn som Plex på iPad, også i Filmer, Serier, Nedlastinger og Innstillinger', 'Strammere detaljside: mindre logo, knapper og tekst, og fanelinjen skjules', 'Logo, fanelinje og ikoner på samme linje, Skjold-ringen rundt profilbildet', 'Oppstartsanimasjon med Vifte-logoen', 'Innstillinger → Appikon: «Vifte», «Stor og liten» eller «Skjermstabel»', 'Flytende Liquid Glass-fanelinje øverst (iPadOS 26): sidepanel, Hjem / Bibliotek / Oppdag / Nedlastinger, søk', 'Hjem i Plex-oppsett: rene plakater med fremdrift inni, «S1 • E3», «Nylig lagt til i Serier ›» med nyeste tittel under', 'Spiller: «Undertekster» og «Innstillinger» som svarte kort nederst med radioknapper (Kvalitet / Undertekster / Lyd / Avspillingsalternativer)', 'Detaljside: stor logo, vurderinger som glassbrikker (TMDB, kritikere), hvit kapsel med fremdriftsring, «Start på nytt», sesonger som plakatrad og cast-knapp øverst til høyre', 'Ny spiller og nye serie-/filmsider (samme design som iPhone, større)', 'Sesongvelger som ark med plakater og antall episoder', 'Liquid Glass: flytende glass-sidepanel med seksjonen «Bibliotek»', 'Plakatbildet fortsetter uskarpt under sidepanelet', 'Sidepanel som kan skjules (iPadOS 18)', 'Bredere rutenett og to kolonner på detaljsider', 'Bilde-i-bilde og nedlastinger'] },
-  mac: { label: 'Mac', icon: 'laptop', frame: 'window mac', w: 1280, h: 800, nav: 'sidebar', fs: 14, gut: 32, os: 'mac',
-    tech: ['SwiftUI', 'macOS 14+', 'AVPlayerView', 'Liquid Glass (macOS 26)'], path: 'apps/apple/', title: 'Mac',
-    status: 'Native macOS-app (ikke Catalyst). Kompilert i GitHub Actions med Xcode 26.',
-    points: ['«Logg inn med passkey» bruker den universelle Skjold-passkeyen når serveren er koblet til Skjold Cloud, og Innstillinger viser den under Passkeys', '«Se sammen» i sidepanelet og på detaljsiden: romkode, forslag, vert og avspilling i takt', 'Ny spiller som på web: fargede soner for intro (lilla) og rulletekst (rosa), forhåndsbilder fra trickplay', 'Koksgrå bakgrunn og systemskrift', 'Oppstartsanimasjon med Vifte-logoen', 'Innstillinger → Appikon bytter ikonet i Dock', 'Liquid Glass: flytende sidepanel med vinduknappene inni', 'Gjennomsiktig verktøylinje over plakatbildene', '«Hopp over intro» glir over i «Neste episode»-kortet', 'Spilleren åpner i eget vindu', 'Innstillinger som eget vindu (⌘,)', 'Nedlastinger til offline bruk'] },
+  mac: { label: 'Mac', icon: 'laptop', frame: 'window mac', w: 1280, h: 800, nav: 'webshell', fs: 15, gut: 40, os: 'mac',
+    tech: ['SwiftUI', 'macOS 14+', 'AVPlayerView', 'Liquid Glass (macOS 26)'], path: 'apps/apple/Shared/Mac/', title: 'Mac',
+    status: 'Native macOS-app (SwiftUI, ikke nettvisning) som er en kopi av webklienten. Kompilert i GitHub Actions med Xcode 26.',
+    points: ['Kopi av web i appform: samme toppfelt (meny, SKJOLD, tilbake, bred søkekapsel med ⌘K, kompakt visning, aktivitet, administrer, Spill av på, Skjold-tjenestene og konto) med trafikklysene inne i feltet', 'Samme sidepanel som web: Hjem, bibliotekene, Nedlastinger, Direkte-TV, Kalender, Søk og last ned og «Mer ›» med Søk, Sjangre, Favoritter, Samlinger, For deg, Se sammen og Innstillinger; hamburgeren gjør det til en ikonskinne', '«Topp treff» under søkefeltet mens du skriver, med piltaster, Enter og spill av direkte', 'Hjem med «Fortsett å se», «Nylig lagt til i …», «Nylig sendte episoder» og anbefalingsradene i serverens rekkefølge; hyllene blar med ‹ ›, plakatstørrelse og rutenett', 'Biblioteksidene med Silo-hodet «BIBLIOTEK / FILMER», «Bland» og glasskapselen Anbefalt / Bibliotek / Samlinger; rutenett i full bredde med sortering, Filtre og A–Å-skinne', 'Detaljsiden som på web: fargetone fra plakaten, gull «Spill av», runde glassknapper, «Flere valg», trailer, temamusikk som tones inn, «Aktivitet fra deg», teknisk tabell, «Skuespillere og team» med skillelinjen SKUESPILLERE, Ekstra og Lignende', 'Personside, søk, samlinger, For deg, Favoritter, Nedlastinger, Kalender, Søk og last ned, Se sammen og Direkte-TV (eget avspillervindu)', 'Kortene som på web: kvalitetsmerker, «UTEN TREFF», ✓ / antall usette, fremdrift, gull ring og spill-knapp ved hover, ⋮-meny og høyreklikk med samme valg', 'Innstillinger i hovedvinduet med eget sidepanel som på web: kontoen, «Skjold for Mac» (Generelt, Avspilling, Undertekster, Nedlastinger) og serveradministrasjonen', 'Liquid Glass på flytende kontroller (fanekapsel, Bland, sorteringsvalg, knappene på detaljsiden, menyer og søkelisten) på macOS 26, materialer som reserve', 'Egen spiller i eget vindu som på web: fargede soner for intro (lilla) og rulletekst (rosa), forhåndsbilder og Spillekø', '⌘[ og ⌘] går tilbake og frem som i nettleseren, ⌘K søker', 'Oppstartsanimasjon med Vifte-logoen, og Appikon bytter ikonet i Dock'] },
   appletv: { label: 'Apple TV', icon: 'tv', frame: 'tv', w: 1920, h: 1080, nav: 'top', fs: 26, gut: 80, os: 'tvos', tv: true,
     tech: ['SwiftUI', 'tvOS 17+', 'Fokusmotor', 'Liquid Glass (tvOS 26)'], path: 'apps/apple/', title: 'Apple TV',
     status: 'Kompilert i GitHub Actions med Xcode 26. Piltastene flytter fokus som med Siri Remote; gå helt til venstre for å åpne menyen.',
@@ -1249,7 +1253,7 @@ function card(it, d, kind = 'poster', w, opts = {}) {
   const played = opts.played ? `<span class="played">${ic('check')}</span>` : '';
   let cap = opts.cap ? `<div class="cap">${opts.cap}</div>` : '';
   let extra = '';
-  if (d.os === 'web') {
+  if (isWebUI(d)) {
     const qb = (it.badges || []).slice(0, 2).map((b) => `<span class="qb">${b.toUpperCase()}</span>`).join('');
     extra = `<div class="qbs">${qb}</div>${it.eps ? `<span class="cnt">${it.id === 's1' ? 3 : it.seasons * 4}</span>` : opts.played ? `<span class="cnt">${ic('check')}</span>` : ''}<div class="hov"><span>${ic('play')}</span></div>`;
     if (!opts.cap && kind === 'poster') cap = `<div class="cap">${it.t}<small>${it.eps ? it.seasons + ' sesonger' : it.y}</small></div>`;
@@ -1258,7 +1262,7 @@ function card(it, d, kind = 'poster', w, opts = {}) {
   return `<button class="card" data-f data-open="${it.id}" style="width:${w}px"><div class="art" style="aspect-ratio:${ratio}">${art(it, kind === 'poster' ? 'poster' : 'thumb', d.tv ? 1.1 : .95)}${prog}${played}</div>${cap}</button>`;
 }
 function shelf(title, items, d) {
-  if (d && d.os === 'web') return `<section class="shelf"><h3 class="wh">${title}<span class="wall">VIS ALLE</span><span class="warr">${ic('back')}${ic('back', 'style="transform:scaleX(-1)"')}</span></h3><div class="row">${items}</div></section>`;
+  if (d && isWebUI(d)) return `<section class="shelf"><h3 class="wh">${title}<span class="wall">VIS ALLE</span><span class="warr">${ic('back')}${ic('back', 'style="transform:scaleX(-1)"')}</span></h3><div class="row">${items}</div></section>`;
   return `<section class="shelf"><h3>${title}</h3><div class="row">${items}</div></section>`;
 }
 function sizes(d) {
@@ -1269,7 +1273,9 @@ function sizes(d) {
   return { pw, tw };
 }
 function contentWidth(d) { return d.w - (d.nav === 'sidebar' || d.nav === 'webshell' ? sidebarW(d) : 0) - d.gut * 2; }
-const sidebarW = (d) => d.os === 'mac' ? 220 : d.os === 'web' ? 236 : 260;
+/* Mac-appen er en kopi av webklienten i appform (eierens ønske 01.12.2026): samme toppfelt, sidepanel og sider. */
+const isWebUI = (d) => d.os === 'web' || d.os === 'mac';
+const sidebarW = (d) => isWebUI(d) ? 236 : 260;
 const isLG = (d) => d.os === 'ios' || d.os === 'mac' || d.os === 'tvos';
 /* Left padding for content: with Liquid Glass the sidebar floats over full-width content. */
 const padL = (d) => d.tv ? 172 : d.gut + (d.nav === 'sidebar' && isLG(d) ? sidebarW(d) + 10 : 0);
@@ -1287,7 +1293,7 @@ function navFor(d) {
     const wlib = (k, l, i, menu) => `<div class="wlib">${wb(k, l, i)}<button class="lmb" aria-label="Valg for ${l}" onclick="event.stopPropagation();this.parentElement.classList.toggle('lm-open')">${ic('more', 'style="transform:rotate(90deg)"')}</button>${menu || `<div class="lmenu" role="menu" aria-label="Valg for ${l}"><div class="mi">${ic('eyeoff')}Fjern fra sidepanelet</div><div class="mi">${ic('sort')}Endre rekkefølge</div></div>`}</div>`;
     return `<div class="wtop"><span style="color:rgba(255,255,255,.85)">${ic('more', 'style="transform:rotate(90deg)"')}</span><div class="wm2">${mediaIcon(22)}<b>SKJOLD</b></div>
       <span class="arrows">${ic('back')}</span>
-      <button class="wsearch" data-nav="search">${ic('search')}<span>Søk</span><kbd>Ctrl K</kbd></button>
+      <button class="wsearch" data-nav="search">${ic('search')}<span>Søk</span><kbd>${d.os === 'mac' ? '⌘K' : 'Ctrl K'}</kbd></button>
       <div class="right">${ic('minimize')}<span class="dv"></span><button class="wact" aria-label="Aktivitet – 3 oppgaver kjører" title="Aktivitet – 3 oppgaver kjører" onclick="this.closest('.wtop').classList.toggle('act-open')"><svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="tr" cx="18" cy="18" r="16.5" stroke-width="2.5" fill="none"/><circle class="br" cx="18" cy="18" r="16.5" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-dasharray="103.7 103.7" stroke-dashoffset="57" transform="rotate(-90 18 18)"/></svg>${ic('activity')}</button><button data-go="admin" aria-label="Administrer server" style="color:inherit">${ic('wrench')}</button>${ic('cast')}<button class="avk" aria-label="Skjold-tjenestene" title="Skjold-tjenestene" style="color:inherit" onclick="this.closest('.wtop').classList.toggle('av-open')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M6 18h.01M12 18h.01M18 18h.01" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg></button><span class="avw"><span class="sring" title="Logget inn med Skjold"><span class="avatar">S</span></span><span class="badge">3</span>${ic('chev')}</span></div><div class="avp" role="dialog" aria-label="Skjold-tjenestene"><div class="avt"><span class="avd"></span><div><b>Skjold-tjenestene</b><small>Åpnes gjennom Skjold Cloud</small></div></div><div class="avg"><a class="avf" href="#" onclick="return false"><i style="--c:#d9a441">M</i><span>Musikk</span></a><a class="avf her" href="#" onclick="return false"><i style="--c:#b04a9a">M</i><span>Media</span></a><a class="avf" href="#" onclick="return false"><i style="--c:#e0705a">B</i><span>Bilder</span></a><a class="avf" href="#" onclick="return false"><i style="--c:#e0705a">D</i><span>Drive</span></a><a class="avf" href="#" onclick="return false"><i style="--c:#5b8cff">K</i><span>Kontor</span></a><a class="avf" href="#" onclick="return false"><i style="--c:#7a8cff">S</i><span>Skriv</span></a><a class="avf" href="#" onclick="return false"><i style="--c:#5fb3a1">N</i><span>Notat</span></a><a class="avf" href="#" onclick="return false"><i style="--c:#e8c46a">S</i><span>Stack</span></a><a class="avf" href="#" onclick="return false"><i style="--c:#2f9e6e">B</i><span>Backup</span></a><a class="avf" href="#" onclick="return false"><i style="--c:#f0c46a">C</i><span>Cloud</span></a><a class="avf" href="#" onclick="return false"><i style="--c:#8b8b86">K</i><span>Konto</span></a></div></div><div class="actp" role="dialog" aria-label="Aktivitet"><div class="ah2"><b>Hjemme</b><a href="#" data-go="admin" onclick="return false">Dashbord</a></div><div class="tk"><span><small>Skanner Serier:</small>Suits – Sesong 6</span><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.75" stroke="rgba(255,255,255,.14)" stroke-width="2.5" fill="none"/><circle cx="10" cy="10" r="8.75" stroke="#D9A441" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-dasharray="55 55" stroke-dashoffset="31.9" transform="rotate(-90 10 10)"/></svg></div><div class="tk"><span><small>Finner intro og rulletekst:</small>Vinterhavn – Sesong 2</span><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.75" stroke="rgba(255,255,255,.14)" stroke-width="2.5" fill="none"/><circle cx="10" cy="10" r="8.75" stroke="#D9A441" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-dasharray="55 55" stroke-dashoffset="41.2" transform="rotate(-90 10 10)"/></svg></div><div class="tk"><span>Lager forhåndsbilder</span><svg class="sp" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.75" stroke="rgba(255,255,255,.14)" stroke-width="2.5" fill="none"/><circle cx="10" cy="10" r="8.75" stroke="#D9A441" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-dasharray="55 55" stroke-dashoffset="40" transform="rotate(-90 10 10)"/></svg></div><div class="tk"><span><small>Laster ned (Radarr):</small>Dune: Part Two (2024)</span><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.75" stroke="rgba(255,255,255,.14)" stroke-width="2.5" fill="none"/><circle cx="10" cy="10" r="8.75" stroke="#D9A441" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-dasharray="55 55" stroke-dashoffset="18.1" transform="rotate(-90 10 10)"/></svg></div><div class="lab2">Spilles nå</div><div class="tk"><span><small>kari · Apple TV · Direkte</small>Vinterhavn – S1 · E3</span></div><a class="more2" href="#" onclick="return false">Vis all aktivitet</a></div></div>
       <div class="wside">${wb('home', 'Hjem', 'home')}${wlib('movies', 'Filmer', 'film', '')}${wlib('shows', 'Serier', 'tv', `<div class="lmenu" role="menu" aria-label="Valg for Serier"><div class="mi">${ic('eyeoff')}Fjern fra sidepanelet</div><div class="mi">${ic('sort')}Endre rekkefølge</div><div class="sh">Administrer</div><div class="mi">${ic('refresh')}Skann bibliotekfiler</div><div class="mi">${ic('users')}Gi tilgang …</div><div class="mi hassub" onclick="this.parentElement.classList.toggle('sub-open')">${ic('books')}Administrer bibliotek<span style="margin-left:auto;display:grid">${ic('back', 'style="transform:scaleX(-1)"')}</span></div><div class="subm" role="menu" aria-label="Administrer bibliotek"><div class="mi">${ic('edit')}Rediger …</div><div class="mi">${ic('refresh')}Oppdater all metadata</div><div class="mi">${ic('wand')}Analyser</div><div class="mi danger">${ic('x')}Slett bibliotek …</div></div></div>`)}${wb('downloads', 'Nedlastinger', 'down')}${wb('webcal', 'Kalender', 'cal')}${wb('request', 'Søk og last ned', 'down')}
         <button data-act="noop" style="margin-top:10px">${ic('more')}<span>Mer</span><span style="margin-left:auto">${ic('back', 'style="transform:scaleX(-1)"')}</span></button></div>`;
@@ -1530,7 +1536,7 @@ function phNav(d) {
 
 /* ---------- Screens ---------- */
 function home(d) {
-  if (d.os === 'web') return webHome(d);
+  if (isWebUI(d)) return webHome(d);
   if (d.tv) return tvHome(d);
   const { pw, tw } = sizes(d);
   const f = [M[0], S, M[4]][st.heroI % 3];
@@ -1557,7 +1563,7 @@ function home(d) {
 }
 
 function library(d, type) {
-  if (d.os === 'web') return webLibrary(d, type);
+  if (isWebUI(d)) return webLibrary(d, type);
   const { pw } = sizes(d);
   const items = type === 'shows' ? [S, S2, S3, S, S2, S3, S, S2] : [...M, ...M.slice(0, 5)];
   const chips = ['Alle', ...(type === 'shows' ? ['Krim', 'Drama', 'Mysterie'] : ['Drama', 'Thriller', 'Komedie', 'Dokumentar'])].map((c, i) => `<span class="pill chip ${i === 0 ? 'on' : ''}" style="${i === 0 && !isLG(d) ? 'background:var(--a-fg);color:#111;' : ''}font-size:.8em;padding:.5em .9em;border-radius:999px;text-transform:none;letter-spacing:0">${c}</span>`).join('');
@@ -1566,7 +1572,7 @@ function library(d, type) {
 }
 
 function detail(d) {
-  if (d.os === 'web') return webDetail(d);
+  if (isWebUI(d)) return webDetail(d);
   if (d.tv) return tvDetail(d);
   if (d.os === 'ios') return iosDetail(d);
   const it = S;
@@ -1918,14 +1924,14 @@ function adminScreen(d) {
     'Fjerntilgang': ['wifi', '#38BDF8'], 'Brukere og deling': ['users', '#A78BFA'], 'Transkoding': ['activity', '#EF4444'], 'Sonarr og Radarr': ['down', '#14B8A6'],
     'Metadata og plugins': ['wand', '#EC4899'], 'Planlagte oppgaver': ['clock', '#F97316'], 'Avansert': ['wrench', '#94A3B8'], 'Dashbord': ['grid', '#22C55E'],
     'Aktivitet': ['activity', '#0EA5E9'], 'Historikk': ['cal', '#6366F1'], 'Forespørsler': ['bookmark', '#FB923C'], 'Logger og varsler': ['alert', '#F43F5E'] };
-  const page = st.admPage || 'Dashbord';
+  const page = st.admPage || (d.os === 'mac' ? 'Innlogging og sikkerhet' : 'Dashbord');
   const grp = (title, items) => `<div class="lab">${title}</div>${items.map((l) => `<button data-act="admPage" data-page="${l}" class="${l === page ? 'on' : ''}" style="display:flex;align-items:center;gap:10px;${l === page ? 'color:var(--a-accent);background:rgba(217,164,65,.12);box-shadow:inset 0 0 0 1px rgba(217,164,65,.22)' : 'color:var(--a-text)'}"><span style="color:${(IC_SET[l] || ['gear', '#94A3B8'])[1]};display:grid">${ic((IC_SET[l] || ['gear'])[0])}</span>${l}</button>`).join('')}`;
   // Underoverskriftene i servergruppen (web: Innstillinger ryddet 1.12.2026)
   const sub2 = (title, items) => `<div style="padding:8px 12px 2px;font-size:12px;font-weight:600;color:rgba(255,255,255,.4)">${title}</div>${grp('', items).replace('<div class="lab"></div>', '')}`;
   const side = `<div class="as"><div class="srch">${ic('search')} Søk i innstillinger</div>
     <div style="display:flex;align-items:center;gap:8px;padding:6px 10px 2px"><span class="avatar" style="width:26px;height:26px;font-size:12px">S</span><b>sebastian</b></div>
     ${grp('', ['Konto', 'Innlogging og sikkerhet', 'Enheter', 'Profiler'])}
-    ${grp('DENNE NETTLESEREN', ['Utseende', 'Avspilling', 'Undertekster'])}
+    ${grp(d.os === 'mac' ? 'SKJOLD FOR MAC' : 'DENNE NETTLESEREN', ['Utseende', 'Avspilling', 'Undertekster'])}
     ${grp('● HJEMME ▾', ['Generelt'])}
     ${sub2('Bibliotek og innhold', ['Biblioteker', 'Forside og visning', 'Metadata og plugins'])}
     ${sub2('Avspilling og omkoding', ['Transkoding', 'Intro og forhåndsbilder'])}
@@ -2167,9 +2173,9 @@ function screenView(d) {
   }
   if (st.screen === 'admin') return adminScreen(d);
   if (st.screen === 'profiles') return profilesScreen(d);
-  if (st.screen === 'webcal' && d.os === 'web') return webCalendar(d);
-  if (st.screen === 'request' && d.os === 'web') return webRequest(d);
-  if (st.screen === 'party' && d.os === 'web') return partyScreen(d);
+  if (st.screen === 'webcal' && isWebUI(d)) return webCalendar(d);
+  if (st.screen === 'request' && isWebUI(d)) return webRequest(d);
+  if (st.screen === 'party' && isWebUI(d)) return partyScreen(d);
   if (st.screen === 'editor' && d.os === 'web') return editorScreen(d);
   if (st.screen === 'cloud') return cloudScreen(d);
   switch (st.screen) {
@@ -2199,7 +2205,7 @@ function frame(d) {
     const bar = d.frame.includes('web')
       ? `<div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="url">skjold.local:7979</span></div>`
       : `<div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="wtitle">Skjold</span></div>`;
-    return { html: `<div class="dev window ${isLG(d) ? 'lgwin' : ''}" style="width:${d.w}px;height:${d.h + 38}px">${bar}<div class="screen">${app}</div></div>`, w: d.w, h: d.h + 38 };
+    return { html: `<div class="dev window ${isLG(d) ? 'lgwin' : ''} ${d.os === 'mac' ? 'macweb' : ''}" style="width:${d.w}px;height:${d.h + 38}px">${bar}<div class="screen">${app}</div></div>`, w: d.w, h: d.h + 38 };
   }
   if (d.frame.startsWith('phone')) {
     const p = d.os === 'android' ? 12 : 14;
@@ -2237,6 +2243,7 @@ function renderChrome() {
   document.getElementById('devices').innerHTML = Object.entries(DEVICES).map(([k, v]) => `<button aria-pressed="${k === st.dev}" data-dev="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[v.icon]}</svg>${v.label}</button>`).join('');
   const L = ['launch', 'Oppstart'];
   const list = d.tv ? TV_SCREENS : isPh(d) ? [L, ...PH_SCREENS.slice(0, 6), ['profiles', 'Profiler'], ...PH_SCREENS.slice(6)]
+    : d.os === 'mac' ? [L, ...SCREENS.slice(0, 3), ['webcal', 'Kalender'], ['request', 'Søk og last ned'], ['party', 'Se sammen'], ['profiles', 'Profiler'], ...SCREENS.slice(3, 8), ['admin', 'Innstillinger']]
     : d.os === 'web' ? [L, ...SCREENS.slice(0, 3), ['webcal', 'Kalender'], ['request', 'Søk og last ned'], ['party', 'Se sammen'], ['profiles', 'Profiler'], ['cloud', 'Skjold Cloud'], ['admin', 'Innstillinger'], ...SCREENS.slice(3, 4), ['editor', 'Rediger'], ...SCREENS.slice(4)]
     : [L, ...SCREENS];
   const cur = isPh(d) ? (st.screen === 'movies' || st.screen === 'shows' ? 'libraries' : st.screen) : st.screen === 'movies' || st.screen === 'shows' ? 'home' : st.screen;
