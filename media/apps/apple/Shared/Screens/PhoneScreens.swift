@@ -223,7 +223,7 @@ struct PadPosterCard: View {
     }
 }
 
-/// iPad: fremdriften inne i plakaten – én 6 pt høy kapsel, mørkt spor og Skjold-gull.
+/// iPad: fremdriften inne i plakaten – én 6 pt høy kapsel, mørkt spor og Plex-gult (229, 160, 13).
 struct PadProgress: View {
     let value: Double
 
@@ -232,7 +232,7 @@ struct PadProgress: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.black.opacity(0.75))
                 Capsule()
-                    .fill(Theme.accent)
+                    .fill(PadPlexColor.yellow)
                     .frame(width: max(6, geo.size.width * min(max(value, 0), 1)))
             }
         }
@@ -265,13 +265,13 @@ struct PadSectionHeader: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    /// Plex-målene: tittelen har versalhøyde 14,5–15 pt (Sora 20 halvfet), › 15 til høyre (11,5 pt høy), og
+    /// Plex-målene: tittelen har versalhøyde 14,5–15 pt (systemskriften, `Font.padHeading`), › 15 til høyre (11,5 pt høy), og
     /// undertekstlinjen (11,5 pt halvfet, grå) 4,5 under.
     private var label: some View {
         VStack(alignment: .leading, spacing: 4.5) {
             HStack(spacing: 15) {
                 Text(title)
-                    .font(.sora(20, .semibold, relativeTo: .title2))
+                    .font(.padHeading)
                     .lineLimit(1)
                 if route != nil || action != nil {
                     Image(systemName: "chevron.right")
@@ -592,14 +592,22 @@ struct PhoneHeaderActions: View {
     @Binding var sheet: PhoneSheet?
 
     var body: some View {
+        if PhoneMetrics.regular {
+            padBody
+        } else {
+            phoneBody
+        }
+    }
+
+    private var phoneBody: some View {
         HStack(alignment: .center, spacing: 10) {
             if model.isDemo {
                 DemoPill()
             }
             Button { sheet = .search } label: {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: PhoneMetrics.regular ? 21 : 21, weight: .semibold))
-                    .frame(width: PhoneMetrics.regular ? 40 : 36, height: 36)
+                    .font(.system(size: 21, weight: .semibold))
+                    .frame(width: 36, height: 36)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -615,22 +623,53 @@ struct PhoneHeaderActions: View {
                     .frame(width: 30, height: 30)
             }
             #endif
-            if PhoneMetrics.regular {
-                Button {
-                    UserDefaults.standard.set(DiscoverView.Mode.favorites.rawValue, forKey: "discover.mode")
-                    model.selectedTab = .discover
-                } label: {
-                    Image(systemName: "bookmark.fill")
-                        .font(.system(size: 20, weight: .semibold))
-                        .frame(width: 40, height: 36)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Favoritter")
-            }
             avatar
         }
         .foregroundStyle(.primary)
+    }
+
+    /// iPad (Plex, 85.webp): søk, Cast og favoritter som tynne ikoner på 20 pt med 44 mellom sentrene, og profilbildet
+    /// (40 pt) 52 til høyre for favorittene. Uten Chromecast står AirPlay der Cast står.
+    private var padBody: some View {
+        HStack(alignment: .center, spacing: 0) {
+            if model.isDemo {
+                DemoPill().padding(.trailing, 12)
+            }
+            Button { sheet = .search } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 19, weight: .regular))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Søk")
+            #if os(iOS)
+            Group {
+                if CastManager.shared.isSupported {
+                    CastButton(tint: .white)
+                } else {
+                    AirPlayButton().accessibilityLabel("AirPlay")
+                }
+            }
+            .frame(width: 44, height: 44)
+            #endif
+            Button {
+                UserDefaults.standard.set(DiscoverView.Mode.favorites.rawValue, forKey: "discover.mode")
+                model.selectedTab = .discover
+            } label: {
+                Image(systemName: "bookmark.fill")
+                    .font(.system(size: 19, weight: .regular))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Favoritter")
+            avatar
+        }
+        .foregroundStyle(.white)
+        // Simulatorbildene mot Plex (1.12.2026): profilbildet slutter 53 fra høyre kant og raden står 57 ned (midten)
+        .padding(.trailing, 29)
+        .offset(y: 3)
     }
 
     private var avatar: some View {
@@ -645,7 +684,7 @@ struct PhoneHeaderActions: View {
             Button { sheet = .downloads } label: { Label("Nedlastinger", systemImage: "arrow.down.circle") }
             Button { sheet = .settings } label: { Label("Innstillinger", systemImage: "gearshape") }
         } label: {
-            CurrentProfileAvatar(size: PhoneMetrics.regular ? 34 : 40)
+            CurrentProfileAvatar(size: 40)
                 .overlay(alignment: .topTrailing) {
                     if !model.network.isConnected {
                         Circle().fill(Theme.accent).frame(width: 9, height: 9)
@@ -746,10 +785,19 @@ extension View {
     @ViewBuilder
     fileprivate func padTopRow(_ show: Bool, sheet: Binding<PhoneSheet?>) -> some View {
         if show {
-            padLogoToolbar(true)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) { PhoneHeaderActions(sheet: sheet) }
-                }
+            // Plex: ikonene står fritt, uten glassboblen systemet ellers legger rundt verktøylinjeelementer
+            if #available(iOS 26, *) {
+                padLogoToolbar(true)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) { PhoneHeaderActions(sheet: sheet) }
+                            .sharedBackgroundVisibility(.hidden)
+                    }
+            } else {
+                padLogoToolbar(true)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) { PhoneHeaderActions(sheet: sheet) }
+                    }
+            }
         } else {
             self
         }
@@ -776,8 +824,10 @@ extension View {
     /// Logoen står på linje med overskriftene («Fortsett å se»): systemet setter elementet ~12 pt fra kanten,
     /// sidene bruker PhoneMetrics.gutter (44 pt på iPad) – resten tas med innrykk (eierens ønske 30.11.2026).
     private var padWordmark: some View {
-        BrandWordmark(height: 19)
+        // Plex-logoen er 65 × 30 pt med venstrekant 53 og midten 57 ned: merket 22 høyt (ikonet 26)
+        BrandWordmark(height: 22)
             .padding(.leading, max(0, PhoneMetrics.gutter - 12))
+            .offset(y: 3)
     }
 }
 
@@ -800,6 +850,7 @@ struct PadTabChrome: ViewModifier {
 
 struct PhoneHomeView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.navigate) private var navigate
     @State private var home: HomeResponse?
     @State private var errorMessage: String?
     @State private var sheet: PhoneSheet?
@@ -827,7 +878,8 @@ struct PhoneHomeView: View {
                     LoadingView().frame(height: 320)
                 }
             }
-            .padding(.top, PhoneMetrics.regular ? 12 : 0)
+            // iPad: 17 under navigasjonslinjen, så «Fortsett å se» står 105 ned og plakatene 143 ned (Plex, målt i simulatoren)
+            .padding(.top, PhoneMetrics.regular ? 17 : 0)
             .padding(.bottom, 24)
         }
         .phoneRoot(sheet: $sheet, showsNavigationBar: PhoneMetrics.regular)
@@ -837,7 +889,25 @@ struct PhoneHomeView: View {
         }
         #endif
         .task(id: model.libraryVersion) { await load() }
+        .task { await openLaunchRoute() }
         .skjoldRefreshable { await load() }
+    }
+
+    /// Testkrok (`-SkjoldOpen`, LaunchHook.swift): åpner siden skjermbildet i CI skal vise.
+    private func openLaunchRoute() async {
+        guard let route = model.takeLaunchRoute() else { return }
+        try? await Task.sleep(for: .milliseconds(800))
+        switch route {
+        case .home: break
+        case .item(let id): navigate(.item(id))
+        case .search: sheet = .search
+        case .seeAll(let shows):
+            #if os(iOS)
+            seeAll = shows ? .shows : .movies
+            #else
+            navigate(.library(shows ? .shows : .movies, genre: nil))
+            #endif
+        }
     }
 
     @ViewBuilder

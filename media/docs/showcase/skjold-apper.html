@@ -494,16 +494,19 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .pc .a { border-radius: 16px; }
 .ipad .pgrid { grid-template-columns: repeat(6, 1fr); gap: 26px 20px; }
 .ipad .wm svg { height: 28px; } .ipad .wm b, .ipad .wm span { font-size: 21px; }
-.ipad .segbar { left: 50%; right: auto; transform: translateX(-50%); width: 520px; bottom: 24px; }
-.ipad .castmini { left: auto; right: 44px; width: 420px; bottom: 24px; }
+.ipad .segbar { left: 50%; right: auto; transform: translateX(-50%); width: 520px; bottom: 80px; }
+.ipad .castmini { left: auto; right: 44px; width: 420px; bottom: 80px; }
 .ipad .ratechips { display: flex; gap: 10px; }
 .ipad .ph-head { padding-top: 6px; }
 .ipad .ph { padding-top: 92px !important; }
 .ipad .ph-head.padhead { position: absolute; top: 18px; left: 0; right: 0; height: 58px; z-index: 31; padding-top: 0; }
-.ipad .padtop { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); z-index: 30; height: 58px; border-radius: 29px; display: flex; align-items: center; gap: 2px; padding: 0 8px; }
-.ipad .padtop button { height: 46px; padding: 0 18px; border-radius: 23px; font-weight: 700; font-size: 17px; color: #fff; white-space: nowrap; }
-.ipad .padtop button.on { color: #F0C46A; background: rgba(0,0,0,.28); }
-.ipad .padtop .pt-ic { padding: 0 12px; } .ipad .padtop svg.i { width: 21px; height: 21px; stroke-width: 2.4; } .ipad .ph-head .ico { width: 44px; } .ipad .ph-head .ico svg.i { width: 25px; height: 25px; }
+/* iPad som Plex: fanene i en flytende mørk kapsel nederst (46 høy, 20 over bunnen, midtstilt); valgt fane i en mørk
+   pille med ikon og tekst i (229,160,13), målt i Plex-skjermbildet */
+.ipad .padbar { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 30; height: 46px; border-radius: 23px; display: flex; align-items: center; padding: 0 5px; background: rgba(43,43,43,.94); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), inset 0 -1px 0 rgba(255,255,255,.22), 0 4px 14px rgba(0,0,0,.35); }
+.ipad .padbar button { height: 36px; padding: 0 22px 0 18px; border-radius: 18px; display: inline-flex; align-items: center; gap: 11px; font-weight: 700; font-size: 15px; color: #fff; white-space: nowrap; }
+.ipad .padbar button.on { color: rgb(229,160,13); background: #111; }
+.ipad .padbar svg.i { width: 24px; height: 24px; stroke-width: 1.6; }
+.ipad .ph-head .ico { width: 44px; } .ipad .ph-head .ico svg.i { width: 25px; height: 25px; }
 .ipad .ph-av { width: 50px; height: 50px; }
 /* iPad-kortet med målene fra Plex på samme iPad (PIL, 1210 pt bred skjerm, 1.12.2026): 157 × 236, 16 mellom på Hjem,
    8,5 ned til tittelen (13,5), undertekstene 12 medium grå med 1,5 mellom */
@@ -516,7 +519,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .pdbar { position: absolute; left: 5px; right: 5px; bottom: 5px; height: 6px; border-radius: 3px; background: rgba(0,0,0,.75); z-index: 2; }
 .ipad .pdbar i { display: block; height: 100%; border-radius: 3px; background: var(--a-accent); }
 .ipad .pdh { display: grid; gap: 4.5px; padding: 0 48px; text-align: left; justify-self: start; }
-.ipad .pdh-t { display: flex; align-items: center; gap: 15px; font: 600 20px "Sora", sans-serif; }
+.ipad .pdh-t { display: flex; align-items: center; gap: 15px; font: 700 20.5px -apple-system, "SF Pro Display", system-ui, sans-serif; }
 .ipad .pdh-t svg.i { width: 13px; height: 13px; stroke-width: 2.6; }
 .ipad .pdh small { color: rgba(255,255,255,.62); font-size: 11.5px; font-weight: 600; }
 .ipad .ph-sec:has(.pdh) { gap: 15px; }
@@ -582,7 +585,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .pdblock { height: 308px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 12.5px; }
 .ipad .pdblock .pdlogo { width: 294px; height: 127px; }
 .ipad .pdblock .ilogo { font-size: 46px; max-width: 294px; }
-.ipad .pdsw { font: 600 20.5px "Sora", sans-serif; color: #fff; display: inline-flex; align-items: center; gap: 5.5px; }
+.ipad .pdsw { font: 700 20.5px -apple-system, "SF Pro Display", system-ui, sans-serif; color: #fff; display: inline-flex; align-items: center; gap: 5.5px; }
 .ipad .pdsw svg.i { width: 13px; height: 13px; stroke-width: 2.6; transform: rotate(-90deg); }
 .ipad .pdmeta2 { margin-top: 9.5px; height: 22px; display: flex; align-items: center; gap: 10px; font-size: 12px; color: #fff; }
 .ipad .pdage2 { height: 22px; padding: 0 9px; display: inline-grid; place-items: center; border-radius: 5px; background: rgba(0,0,0,.3); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.28); font-weight: 600; }
@@ -594,7 +597,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .pdact2 .pdplay span.tx { overflow: hidden; text-overflow: ellipsis; }
 .ipad .pdact2 .pdplay .rring { width: 14px; height: 14px; -webkit-mask: radial-gradient(circle, transparent 4.5px, #000 5px); mask: radial-gradient(circle, transparent 4.5px, #000 5px); }
 .ipad .pdl2 { width: 72px; display: grid; justify-items: center; gap: 6px; color: rgba(255,255,255,.6); font-size: 10px; line-height: 14px; text-align: center; }
-.ipad .pdl2 .c { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(255,255,255,.1); box-shadow: inset 0 1px .5px rgba(255,255,255,.3), inset 0 0 0 .5px rgba(255,255,255,.14); backdrop-filter: blur(10px); }
+.ipad .pdl2 .c { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(255,255,255,.1); } /* flat og matt som hos Plex (ikke glass) */
 .ipad .pdl2 .c svg.i { width: 19px; height: 19px; stroke-width: 1.8; }
 .ipad .pdl2 > span:last-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ipad .pdov2 { margin: 30px 0 0; max-width: 680px; font-size: 14px; line-height: 18px; color: rgba(255,255,255,.85); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -605,7 +608,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .pdp { gap: 9.5px !important; width: 135px !important; }
 .ipad .pdp small { margin-top: -8px !important; }
 .ipad .pdeps { padding: 0 48px; display: grid; gap: 8px; }
-.ipad .pdeps h3 { margin: 0; font: 600 20px "Sora", sans-serif; }
+.ipad .pdeps h3 { margin: 0; font: 700 20.5px -apple-system, "SF Pro Display", system-ui, sans-serif; }
 .ipad .pdep { display: flex; align-items: center; gap: 12.5px; padding: 8.5px 0 8.5px 6px; border-bottom: .5px solid rgba(255,255,255,.1); text-align: left; }
 .ipad .pdep:last-child { border-bottom: 0; }
 .ipad .pdep .th { position: relative; width: 125px; height: 70px; border-radius: 5px; overflow: hidden; flex: none; }
@@ -637,13 +640,13 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .psfield .flt { margin-left: auto; color: rgba(0,0,0,.8); }
 .ipad .psfield .typed { color: #000; }
 .ipad .psh { display: flex; align-items: baseline; justify-content: space-between; padding: 36px 42px 0 40px; }
-.ipad .psh h3 { margin: 0; font: 600 20px "Sora", sans-serif; }
+.ipad .psh h3 { margin: 0; font: 700 20.5px -apple-system, "SF Pro Display", system-ui, sans-serif; }
 .ipad .psh button { color: var(--a-accent); font-size: 13px; font-weight: 600; }
 .ipad .pschips { display: flex; gap: 8.5px; padding: 15px 40px 0; }
 .ipad .pschips button { height: 25.5px; padding: 0 12px; border-radius: 13px; font-size: 13.5px; font-weight: 600; background: rgba(255,255,255,.1); box-shadow: inset 0 1px .5px rgba(255,255,255,.25); }
 .ipad .psrow { display: flex; gap: 31px; padding: 7px 48px 40px; overflow: hidden; }
 .ipad .psres { display: grid; gap: 15px; padding-top: 36px; }
-.ipad .psres h3 { margin: 0; padding: 0 48px; font: 600 20px "Sora", sans-serif; }
+.ipad .psres h3 { margin: 0; padding: 0 48px; font: 700 20.5px -apple-system, "SF Pro Display", system-ui, sans-serif; }
 .ipad .psres .padgrid { padding-top: 0; padding-bottom: 20px; }
 .ipad .dcast { background: rgba(20,20,24,.55) !important; color: #fff; position: absolute; top: 24px; right: 28px; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; z-index: 5; }
 .iph .pgrid .pc b { font-size: 14px; }
@@ -1810,10 +1813,13 @@ function phCal(d) {
 
 function phNav(d) {
   if (isPad(d)) {
-    // iPadOS 26: floating Liquid Glass tab bar at the top (sidebar button, tabs, search, more)
+    // iPad som Plex (eierens ønske 1.12.2026): ingen sidepanel og ingen fanelinje øverst – en flytende kapsel nederst
+    // (Hjem, Filmer, Serier, For deg, Kalender). Borte på detaljsiden, som hos Plex.
     if (['identify', 'player', 'detail'].includes(st.screen)) return '';
-    const cur = ['libraries', 'movies', 'shows'].includes(st.screen) ? 'libraries' : ['foryou', 'calendar'].includes(st.screen) ? 'foryou' : st.screen === 'downloads' ? 'downloads' : st.screen === 'detail' ? (st.phTab || 'home') : 'home';
-    return `<div class="padtop glass"><button class="pt-ic" data-act="noop" aria-label="Sidepanel">${ic('sidebar')}</button>${[['home', 'Hjem'], ['libraries', 'Bibliotek'], ['foryou', 'Oppdag'], ['downloads', 'Nedlastinger']].map(([k, l]) => `<button data-nav="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}<button class="pt-ic" data-nav="search" aria-label="Søk">${ic('search')}</button><button class="pt-ic" data-act="noop" aria-label="Flere">${ic('back', 'style="transform:scaleX(-1)"')}</button></div>`;
+    const kind = st.pkind || 'shows';
+    const cur = st.screen === 'libraries' ? kind : ['foryou', 'calendar'].includes(st.screen) ? st.screen : 'home';
+    const tabs = [['home', 'Hjem', 'home'], ['movies', 'Filmer', 'film'], ['shows', 'Serier', 'tv'], ['foryou', 'For deg', 'sparkle'], ['calendar', 'Kalender', 'cal']];
+    return `<div class="padbar">${tabs.map(([k, l, i]) => `<button ${k === 'movies' || k === 'shows' ? `data-nav="libraries" data-pkind="${k}"` : `data-nav="${k}"`} class="${cur === k ? 'on' : ''}">${ic(i)}<span>${l}</span></button>`).join('')}</div>`;
   }
   const active = ['detail', 'identify'].includes(st.screen) ? (st.phTab || 'home') : st.screen;
   return `<div class="tabbar glass">${PH_NAV.map(([k, l, i]) => `<button data-nav="${k}" class="${active === k ? 'on' : ''}">${ic(i)}<span>${l}</span></button>`).join('')}</div>`;
@@ -2765,7 +2771,7 @@ scaler.addEventListener('click', (e) => {
   const ds = el.dataset;
   if (DEVICES[st.dev].tv) { const i = focusables().indexOf(el); if (i >= 0) focusIdx = i; }
   if (ds.pmode) { st.pmode = ds.pmode; st.pmenu = false; return render(); }
-  if (ds.pkind) { st.pkind = ds.pkind; st.pmenu = false; return render(); }
+  if (ds.pkind) { st.pkind = ds.pkind; st.pmenu = false; if (ds.nav) { st.phTab = 'libraries'; return go(ds.nav); } return render(); }
   if (ds.fmode) { st.fmode = ds.fmode; return render(); }
   if (ds.cscope) { st.cscope = ds.cscope; st._keepScroll = true; return render(); }
   if (ds.cwk) { st.cweek = (st.cweek || 0) + +ds.cwk; st.cday = 0; return render(); }

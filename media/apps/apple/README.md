@@ -18,8 +18,8 @@ Bygg med **Xcode 26** for å få Liquid Glass på iOS/iPadOS/macOS/tvOS 26 (eldr
 
 | Område | Hva som skjer |
 |---|---|
-| **Tab bar (iPhone)** | Flytende glass-tabbar med egen glass-søkeknapp (`role: .search`), krymper når du scroller (`tabBarMinimizeBehavior`) |
-| **Sidepanel (iPad)** | `sidebarAdaptable` med seksjonen «Bibliotek», Innstillinger kun i sidepanelet, logo og servernavn i toppen |
+| **Tab bar (iPhone)** | Flytende glass-tabbar med egen glass-søkeknapp (`role: .search`) |
+| **Fanekapsel (iPad)** | Som Plex på iPad: ingen sidepanel og ingen fanelinje øverst. Hjem, Filmer, Serier, For deg og Kalender i en flytende kapsel nederst (`Shared/App/PadTabs.swift`); Se sammen, Nedlastinger og Innstillinger under profilbildet. Kapselen er borte på detaljsidene |
 | **Mac (kopi av web)** | Fanekapselen og «Bland» på biblioteksidene, sorteringsvalgene, de runde knappene på detaljsiden, verktøyene på kortene, søkelisten og menyene er glass |
 | **Plakatbilder** | Hero og bakgrunnsbilder fortsetter speilet og uskarpt under sidepanel og verktøylinjer (`backgroundExtensionEffect`) |
 | **Scrolling** | Mykt glass-fall under navigasjonslinjen (`scrollEdgeEffectStyle(.soft)`) |
@@ -80,6 +80,26 @@ open Skjold.xcodeproj
   Bonjour-søk etter `_skjold._tcp` er valgfritt – adressen kan alltid skrives inn manuelt
   (`192.168.1.10` → `http://192.168.1.10:7979`; et vertsnavn uten skjema → `https://`).
 
+### Skjermbilder fra iPad-simulatoren (CI)
+
+Arbeidsflyten `.github/workflows/apple-skjermbilder.yml` ligger i repoet `skjold-media-server` (der Apple-byggene kjører på
+`macos-26`). Den bygger `SkjoldiOS` for simulatoren, starter en iPad Pro/Air i liggende format og tar skjermbilder av
+Hjem, en serie, en sesong, en film, en episode, «Se alle» og søk. Bildene lastes opp som artifact `ipad-skjermbilder`,
+og skrives også i jobbloggen som JPEG i base64 (linjer `BILDE:<navn>:<data>`) for den som ikke når artifact-lagringen
+(for eksempel en sky-økt bak en proxy). Pakk dem ut med `gh api repos/<eier>/skjold-media-server/actions/jobs/<jobb>/logs`
+og en liten base64-dekoder.
+Kjør den med «Run workflow» (valgfritt: navnet på en simulator), eller push til grenen `claude/ipad-skjermbilder`.
+
+Appen åpnes med en testkrok (`Shared/Demo/LaunchHook.swift`) som ikke gjør noe uten startargumentene:
+
+| Argument | Hva |
+|---|---|
+| `-SkjoldDemo YES` | Starter demomodus med en gang (eksempelinnholdet i `Shared/Demo/`) |
+| `-SkjoldOpen <rute>` | Åpner en side etter oppstart: `home`, `search`, `seeAll:shows`, `seeAll:movies` eller `item:<id>` (id-ene i `DemoServer.swift`, f.eks. `demo-open-movies`, `demo-open-movies-s1`, `demo-sintel`, `demo-open-movies-s1e1`) |
+| `-SkjoldLandscape YES` | Ber om liggende format (iPadOS med vinduer lar ikke appen bestemme, så arbeidsflyten dreier simulatoren med ⌘← i Simulator-appen) |
+
+Lokalt: `xcrun simctl launch <udid> no.kristo.skjold.media.app -SkjoldDemo YES -SkjoldOpen item:demo-sintel`.
+
 ## Struktur
 
 ```
@@ -104,8 +124,8 @@ Shared/
 * **Tilkobling:** serveradresse (normalisering, standardport 7979), Bonjour-funn, `GET /api/system/info`,
   innlogging og førstegangsoppsett (`/api/setup`), token i Keychain per server, bufret bruker for
   offline-oppstart, automatisk utlogging ved 401.
-* **Navigasjon:** iOS 18+ `TabView` med `Tab`-API og `.sidebarAdaptable` (sidepanel på iPad), fallback til
-  `tabItem` på iOS 17; tvOS 18+ systemets sidemeny (`.sidebarAdaptable`), egen glassmeny på tvOS 17; macOS en kopi av webklienten (`Shared/Mac/`, se under) + egen
+* **Navigasjon:** iPhone: iOS 18+ `TabView` med `Tab`-API, fallback til `tabItem` på iOS 17; iPad: ingen sidepanel, egne
+  faner med fanekapselen nederst som Plex (`Shared/App/PadTabs.swift`); tvOS 18+ systemets sidemeny (`.sidebarAdaptable`), egen glassmeny på tvOS 17; macOS en kopi av webklienten (`Shared/Mac/`, se under) + egen
   Innstillinger-scene (⌘,). Én `NavigationStack` per fane med typede ruter.
 * **Hjem:** hero-karusell (bakgrunn, logo, vurdering/år/sjanger-piller, «Spill av»/«Mer info», paging,
   auto-bytte på iOS/macOS), hyller: Fortsett å se (16:9 + fremdrift), Neste episode, Nylig lagt til –
