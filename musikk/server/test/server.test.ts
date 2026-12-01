@@ -395,8 +395,15 @@ describe('strømming og bilder', () => {
   it('henter omslag via proxy', async () => {
     const r = await app.inject({ url: `/api/cover/navidrome:al-1?size=300&t=${token}` });
     expect(r.statusCode).toBe(200);
-    expect(r.body).toBe('JPEGDATA');
+    expect(r.rawPayload.subarray(4).toString()).toBe('JPEGDATA');
     expect(r.headers['cache-control']).toContain('max-age');
+  });
+
+  it('lagrer ikke en feilmelding som omslag (Navidrome svarer 200 med JSON)', async () => {
+    for (let i = 0; i < 2; i++) {
+      const r = await app.inject({ url: `/api/cover/navidrome:mangler-1?size=300&t=${token}` });
+      expect(r.statusCode).toBe(404);
+    }
   });
 });
 
