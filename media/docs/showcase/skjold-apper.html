@@ -502,10 +502,10 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .ph-head.padhead { position: absolute; top: 18px; left: 0; right: 0; height: 58px; z-index: 31; padding-top: 0; }
 /* iPad som Plex: fanene i en flytende mørk kapsel nederst (46 høy, 20 over bunnen, midtstilt); valgt fane i en mørk
    pille med ikon og tekst i (229,160,13), målt i Plex-skjermbildet */
-.ipad .padbar { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 30; height: 46px; border-radius: 23px; display: flex; align-items: center; padding: 0 5px; background: rgba(43,43,43,.94); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), inset 0 -1px 0 rgba(255,255,255,.22), 0 4px 14px rgba(0,0,0,.35); }
-.ipad .padbar button { height: 36px; padding: 0 22px 0 18px; border-radius: 18px; display: inline-flex; align-items: center; gap: 11px; font-weight: 700; font-size: 15px; color: #fff; white-space: nowrap; }
-.ipad .padbar button.on { color: rgb(229,160,13); background: #111; }
-.ipad .padbar svg.i { width: 24px; height: 24px; stroke-width: 1.6; }
+.ipad .padbar { position: absolute; top: 27px; left: 50%; transform: translateX(-50%); z-index: 30; height: 44px; border-radius: 22px; display: flex; gap: 2px; align-items: center; padding: 0 4px; background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.06) 55%, rgba(255,255,255,.10)); backdrop-filter: blur(18px) saturate(1.8) brightness(1.08); -webkit-backdrop-filter: blur(18px) saturate(1.8) brightness(1.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(255,255,255,.12), inset 1px 0 0 rgba(255,255,255,.14), inset -1px 0 0 rgba(255,255,255,.14), 0 8px 24px rgba(0,0,0,.35); }
+.ipad .padbar button { height: 36px; padding: 0 15px; border-radius: 18px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; color: #fff; white-space: nowrap; }
+.ipad .padbar button.on { color: #F0C46A; background: linear-gradient(180deg, rgba(255,255,255,.20), rgba(255,255,255,.09)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(255,255,255,.08), 0 1px 3px rgba(0,0,0,.25); }
+.ipad .padbar svg.i { width: 20px; height: 20px; stroke-width: 1.6; }
 .ipad .ph-head .ico { width: 44px; } .ipad .ph-head .ico svg.i { width: 25px; height: 25px; }
 .ipad .ph-av { width: 50px; height: 50px; }
 /* iPad-kortet med målene fra Plex på samme iPad (PIL, 1210 pt bred skjerm, 1.12.2026): 157 × 236, 16 mellom på Hjem,
@@ -1878,8 +1878,8 @@ function phCal(d) {
 
 function phNav(d) {
   if (isPad(d)) {
-    // iPad som Plex (eierens ønske 1.12.2026): ingen sidepanel og ingen fanelinje øverst – en flytende kapsel nederst
-    // (Hjem, Filmer, Serier, For deg, Kalender). Borte på detaljsiden, som hos Plex.
+    // iPad (eierens valg 1.12.2026): ingen sidepanel – en flytende kapsel i Liquid Glass øverst, midt mellom logoen og
+    // ikonene (Hjem, Filmer, Serier, For deg, Kalender). Borte på detaljsiden.
     if (['identify', 'player', 'detail'].includes(st.screen)) return '';
     const kind = st.pkind || 'shows';
     const cur = st.screen === 'libraries' ? kind : ['foryou', 'calendar'].includes(st.screen) ? st.screen : 'home';

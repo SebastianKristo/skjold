@@ -72,6 +72,23 @@ export async function shareUrl(url: string, title = 'Skjold Bilder') {
 }
 
 export async function shareAssets(ids: string[]) {
+  // Ett bilde på telefon: del selve bildet (AirDrop, Meldinger, «Lagre bilde» i delingsarket).
+  // Flere: en delt lenke, fordi delingsarket her bare tar én fil om gangen.
+  if (ids.length === 1 && Platform.OS !== 'web') {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const FS = require('expo-file-system/legacy') as typeof import('expo-file-system/legacy');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const Sharing = require('expo-sharing') as typeof import('expo-sharing');
+      const a = await api.asset(ids[0]!).catch(() => null);
+      const navn = (a as { originalFileName?: string | null } | null)?.originalFileName || `${ids[0]}.jpg`;
+      const mål = `${FS.cacheDirectory}${navn.replace(/[^\w.\-]+/g, '_')}`;
+      toast('Gjør klar …');
+      const res = await FS.downloadAsync(api.fileUrl(ids[0]!, 'original'), mål, { headers: api.authHeaders, sessionType: FS.FileSystemSessionType.FOREGROUND });
+      if (res.status >= 400) throw new Error(`Serveren svarte ${res.status}.`);
+      if (await Sharing.isAvailableAsync()) { await Sharing.shareAsync(res.uri, { dialogTitle: 'Del bildet' }); return; }
+    } catch { /* faller tilbake til lenke */ }
+  }
   try {
     const link = await api.createSharedLink({ asset_ids: ids });
     await shareUrl(api.shareUrl(link), ids.length > 1 ? `${ids.length} bilder` : 'Bilde');
@@ -112,6 +129,14 @@ export async function download(id: string, fileName?: string | null) {
     await ML.saveToLibraryAsync(res.uri);
     toast('Lagret i bildebiblioteket');
   } catch (e) { toast((e as Error).message); }
+}
+
+/** Last ned flere originaler til bildebiblioteket (én om gangen). */
+export async function downloadMany(ids: string[]) {
+  if (ids.length === 1) return download(ids[0]!);
+  if (Platform.OS === 'web') { for (const id of ids) await download(id); return; }
+  if (!(await confirm(`Lagre ${plural(ids.length, 'bilde', 'bilder')} i bildebiblioteket?`, undefined, { ok: 'Last ned' }))) return;
+  for (const id of ids) await download(id);
 }
 
 /** Spør om et navn, lag albumet og åpne det. */
