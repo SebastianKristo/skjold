@@ -6,7 +6,8 @@ import UIKit
 // Testkrok for skjermbilder fra simulatoren (CI: .github/workflows/apple-skjermbilder.yml i skjold-media-server).
 //
 //   -SkjoldDemo YES          starter demoen med en gang (AppModel.bootstrap)
-//   -SkjoldOpen <rute>       åpner en side etter oppstart: item:<demo-id>, seeAll:shows, seeAll:movies, search, home
+//   -SkjoldOpen <rute>       åpner en side etter oppstart: item:<demo-id>, seeAll:shows, seeAll:movies, search, home,
+//                            postplay:<episode-id> (helsiden etter avspilling på iPhone/iPad, PostPlayView.swift)
 //   -SkjoldLandscape YES     ber om liggende format (iPadOS med vinduer lar ikke appen bestemme; arbeidsflyten
 //                            dreier derfor simulatoren selv med ⌘←)
 //
@@ -29,6 +30,26 @@ enum LaunchHook {
             default: return nil
             }
         }
+    }
+
+    /// `-SkjoldOpen postplay:<episode-id>`: episoden helsiden etter avspilling skal vise (nil ellers). Ruten står
+    /// utenfor `Route`, så Hjem lar den være; AppModel åpner siden selv når demoen har startet.
+    static var postPlayItemId: String? {
+        guard let raw = UserDefaults.standard.string(forKey: "SkjoldOpen"), raw.hasPrefix("postplay:") else { return nil }
+        let id = String(raw.dropFirst("postplay:".count))
+        return id.isEmpty ? nil : id
+    }
+
+    /// Viser helsiden etter avspilling med demodata litt etter oppstart (bare iPhone/iPad).
+    @MainActor
+    static func openPostPlayIfAsked(model: AppModel) {
+        #if os(iOS)
+        guard let id = postPlayItemId else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(1500))
+            await PostPlayPreviewController.present(itemId: id, model: model)
+        }
+        #endif
     }
 
     /// `-SkjoldLandscape YES`: ber om liggende format. Virker bare der systemet lar appen bestemme retningen.
