@@ -74,6 +74,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FastForward
+import no.skjold.tv.ui.TvCircleButton
+import no.skjold.tv.ui.TvFocusSurface
+import no.skjold.tv.ui.TvSora
+import no.skjold.tv.ui.tvGlassPanel
+import no.skjold.tv.ui.tvMono
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -130,6 +143,15 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
     val controller = vm.controller
     LaunchedEffect(itemId) { vm.loadOnce(itemId, startPosition, false) }
     val state by controller.state.collectAsStateWithLifecycle()
+    // Lyd og undertekster valgt på detaljsiden brukes når tittelen er lastet.
+    LaunchedEffect(state.loading, state.itemId) {
+        val id = state.itemId ?: return@LaunchedEffect
+        if (state.loading) return@LaunchedEffect
+        TvPlaybackChoice.take(id)?.let { c ->
+            c.audioIndex?.let { controller.selectAudio(it) }
+            c.subtitleId?.let { controller.selectSubtitle(it.ifEmpty { null }) }
+        }
+    }
 
     // «Se sammen»: følg rommet (åpnet fra rommet). Stenges rommet, slutter spilleren å følge og sier fra.
     var followParty by remember(partyCode) { mutableStateOf(partyCode != null) }
@@ -283,11 +305,10 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
                 .align(Alignment.BottomEnd)
                 .padding(end = 64.dp, bottom = skipBottom),
         ) {
-            TvButton(
+            TvContextButton(
                 stringResource(if (lastSkipType == SegmentType.RECAP) R.string.skip_recap else R.string.skip_intro),
                 onClick = { controller.skipSegment() },
-                icon = Icons.Rounded.SkipNext,
-                accent = true,
+                icon = Icons.Rounded.FastForward,
                 modifier = Modifier.focusRequester(skipFocus),
             )
         }
@@ -296,20 +317,30 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
         val nextShown = state.showNextCard && state.nextEpisode != null
         var nextState by remember { mutableStateOf(state) }
         if (nextShown) nextState = state
+        // Infokortet øverst til høyre (som Apple TV), knappene nederst til høyre der «Hopp over intro» står.
+        AnimatedVisibility(
+            nextShown,
+            enter = overlayEnter,
+            exit = overlayExit,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 35.dp, end = 45.dp),
+        ) {
+            TvNextInfoCard(nextState)
+        }
         AnimatedVisibility(
             nextShown,
             enter = overlayEnter,
             exit = overlayExit,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 64.dp, bottom = 64.dp),
+                .padding(end = 64.dp, bottom = skipBottom),
         ) {
-            TvNextCard(
+            // Knappen får fokus når kortet kommer; det første sekundet gjør et trykk ingenting (ikke neste ved et uhell).
+            TvNextButtons(
                 nextState, nextFocus,
-                // Knappen får fokus når kortet kommer; det første sekundet gjør et trykk ingenting (ikke neste ved et uhell).
                 onPlay = { controller.playNextFromCard(tv = true) },
                 onDismiss = { controller.dismissNext() },
-                modifier = Modifier,
             )
         }
 
@@ -385,6 +416,11 @@ private fun PlayerUiState.metaLine(): String {
     }.joinToString(" · ")
 }
 
+/**
+ * Kontrollene som Apple TV-spilleren: tittel og metalinje nederst til venstre, de runde glassknappene «Undertekster» og
+ * «Innstillinger» til høyre på samme linje, tidslinjen i hele bredden under, med tid brukt under spillehodet og tid
+ * igjen til høyre.
+ */
 @Composable
 private fun AnimatedVisibilityScope.TvControls(
     reduced: Boolean,
@@ -393,80 +429,83 @@ private fun AnimatedVisibilityScope.TvControls(
     scrubFocus: FocusRequester,
     onSubtitles: () -> Unit,
     onSettings: () -> Unit,
-    follower: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") follower: Boolean = false,
 ) {
     Box(
         Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.65f),
-                    0.22f to Color.Transparent,
-                    0.62f to Color.Transparent,
+                    0f to Color.Black.copy(alpha = 0.35f),
+                    0.18f to Color.Transparent,
+                    0.55f to Color.Transparent,
                     1f to Color.Black.copy(alpha = 0.85f),
                 ),
             ),
     ) {
-        // Tittelen glir litt ned og knappene/tidslinjen litt opp når kontrollene kommer fram.
-        val slide = !reduced
-        Column(
-            Modifier
-                .align(Alignment.TopStart)
-                .then(
-                    if (slide) Modifier.animateEnterExit(
-                        enter = slideInVertically(Motion.enter()) { -it / 3 },
-                        exit = slideOutVertically(Motion.exit()) { -it / 3 },
-                    ) else Modifier,
-                )
-                .padding(start = 64.dp, end = 64.dp, top = 36.dp)
-                .widthIn(max = 720.dp),
-        ) {
-            Text(
-                state.itemTitle.ifBlank { state.title },
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val meta = state.metaLine()
-            if (meta.isNotBlank()) {
-                Text(meta, style = MaterialTheme.typography.titleSmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
-            }
-        }
+        // Linjen glir litt opp når kontrollene kommer fram.
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .then(
-                    if (slide) Modifier.animateEnterExit(
+                    if (!reduced) Modifier.animateEnterExit(
                         enter = slideInVertically(Motion.enter()) { it / 3 },
                         exit = slideOutVertically(Motion.exit()) { it / 3 },
                     ) else Modifier,
                 )
                 .fillMaxWidth()
-                .padding(start = 64.dp, end = 64.dp, bottom = 34.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(start = 45.dp, end = 45.dp, bottom = 30.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                TvIconButton(Icons.Rounded.SkipPrevious, stringResource(R.string.restart), onClick = { controller.seekTo(0.0) }, size = 46.dp)
-                if (state.nextEpisode != null && !follower) {
-                    TvIconButton(Icons.Rounded.SkipNext, stringResource(R.string.next_episode), onClick = { controller.playNext() }, size = 46.dp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f).padding(end = 24.dp)) {
+                    Text(
+                        state.itemTitle.ifBlank { state.title },
+                        style = TextStyle(fontFamily = TvSora, fontSize = 19.sp, fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val meta = state.metaLine()
+                    if (meta.isNotBlank()) {
+                        Text(meta, style = TextStyle(fontFamily = TvSora, fontSize = 12.sp, fontWeight = FontWeight.Medium), color = Color.White.copy(alpha = 0.7f), maxLines = 1)
+                    }
                 }
-                TvIconButton(Icons.Rounded.Subtitles, stringResource(R.string.subtitles), onClick = onSubtitles, size = 46.dp)
-                TvIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onClick = onSettings, size = 46.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TvCircleButton(Icons.Rounded.ClosedCaption, stringResource(R.string.subtitles), onSubtitles, size = 34.dp)
+                    TvCircleButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettings, size = 34.dp)
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TvIcon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, Color.White, Modifier.size(26.dp))
-                Spacer(Modifier.width(14.dp))
-                // Mens ◀ / ▶ trykkes viser tidslinjen målet (spolingen sendes når trykkene stopper).
-                val shown = state.scrubTargetSec ?: state.positionSec
-                Text(formatClock(shown), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.width(14.dp))
-                Scrubber(state, controller, scrubFocus, Modifier.weight(1f))
-                Spacer(Modifier.width(14.dp))
-                val remaining = (state.durationSec - shown).coerceAtLeast(0.0)
-                Text("-" + formatClock(remaining), color = Color.White, style = MaterialTheme.typography.labelLarge)
-            }
+            // Mens ◀ / ▶ trykkes viser tidslinjen målet (spolingen sendes når trykkene stopper).
+            val shown = state.scrubTargetSec ?: state.positionSec
+            Scrubber(state, controller, scrubFocus, Modifier.fillMaxWidth())
+            val duration = state.durationSec.coerceAtLeast(1.0)
+            TimeRow(
+                progress = (shown / duration).toFloat().coerceIn(0f, 1f),
+                elapsed = formatClock(shown),
+                remaining = "−" + formatClock((state.durationSec - shown).coerceAtLeast(0.0)),
+            )
         }
+    }
+}
+
+/** Tid brukt under spillehodet (følger det) og tid igjen helt til høyre, som tvOS. */
+@Composable
+private fun TimeRow(progress: Float, elapsed: String, remaining: String) {
+    val style = TextStyle(fontFamily = TvSora, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    Box(Modifier.fillMaxWidth().height(16.dp)) {
+        Text(
+            elapsed,
+            style = style,
+            color = Color.White,
+            maxLines = 1,
+            modifier = Modifier.layout { measurable, constraints ->
+                val p = measurable.measure(constraints.copy(minWidth = 0))
+                val x = (constraints.maxWidth * progress - p.width / 2f).toInt().coerceIn(0, (constraints.maxWidth - p.width).coerceAtLeast(0))
+                layout(constraints.maxWidth, p.height) { p.place(x, 0) }
+            },
+        )
+        Text(remaining, style = style, color = Color.White.copy(alpha = 0.75f), maxLines = 1, modifier = Modifier.align(Alignment.CenterEnd))
     }
 }
 
@@ -557,51 +596,127 @@ private fun ScrubTrack(
     )
 }
 
+/** «S1 · E2 · Tittel» (NextEpisodeText.line). */
+private fun nextLine(next: no.skjold.core.model.ItemSummary): String {
+    val title = next.title.ifBlank { next.showTitle.orEmpty() }
+    return (listOfNotNull(next.seasonNumber?.let { "S$it" }, next.episodeNumber?.let { "E$it" }) + listOfNotNull(title.ifBlank { null })).joinToString(" · ")
+}
+
+/**
+ * Infokortet øverst til høyre mens rulleteksten går (TVPlayerInfoCard): stillbilde, «NESTE EPISODE», tittel,
+ * «Serie · 41 min» og nedtellingen med en gull linje som fylles.
+ */
 @Composable
-private fun TvNextCard(state: PlayerUiState, focus: FocusRequester, onPlay: () -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
+private fun TvNextInfoCard(state: PlayerUiState) {
     val next = state.nextEpisode ?: return
+    val shape = RoundedCornerShape(13.dp)
     Row(
-        modifier
-            .width(620.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(TvColors.panel)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier
+            .tvGlassPanel(shape, elevation = 15.dp)
+            .padding(10.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        TvImage(TvImg.thumb(next, 480), next.title, Modifier.width(220.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)))
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.next_episode).uppercase(), style = MaterialTheme.typography.labelSmall, color = TvColors.accentLight)
-            Text(listOfNotNull(next.episodeCode(), next.title).joinToString(" · "), style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (state.nextWaitsForUser) {
-                Text(stringResource(R.string.play_next_when_ready), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f))
-            }
+        TvImage(TvImg.thumb(next, 480), next.title, Modifier.width(120.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(7.dp)))
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.width(200.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("NESTE EPISODE", style = tvMono(8.5.sp, tracking = 0.08.em), color = TvColors.accentLight)
+            Text(nextLine(next), style = TextStyle(fontFamily = TvSora, fontSize = 14.sp, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(next.showTitle, no.skjold.core.util.formatRuntime(next.runtime)).joinToString(" · "),
+                style = TextStyle(fontFamily = TvSora, fontSize = 10.5.sp, fontWeight = FontWeight.Medium),
+                color = Color.White.copy(alpha = 0.7f),
+                maxLines = 1,
+            )
             val countdown = state.nextCountdown
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TvButton(
-                    when {
-                        countdown != null -> stringResource(R.string.play_in, countdown)
-                        state.nextWaitsForUser -> stringResource(R.string.play_next)
-                        else -> stringResource(R.string.play_now)
-                    },
-                    onClick = onPlay,
-                    accent = true,
-                    icon = Icons.Rounded.PlayArrow,
-                    progress = countdown?.let { nextProgress(it) },
-                    modifier = Modifier.focusRequester(focus),
-                )
-                if (!state.ended) TvButton(stringResource(R.string.close), onClick = onDismiss)
+            val text = when {
+                countdown != null -> if (countdown <= 0) "Starter nå …" else stringResource(R.string.play_in, countdown)
+                state.nextWaitsForUser -> stringResource(R.string.play_next_when_ready)
+                else -> "Velg «Spill av nå» for å fortsette"
             }
+            Text(text, style = TextStyle(fontFamily = TvSora, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold), color = Color.White.copy(alpha = 0.9f), modifier = Modifier.padding(top = 2.dp))
+            if (countdown != null) {
+                val fill by animateFloatAsState(nextProgress(countdown), tween(1_000, easing = androidx.compose.animation.core.LinearEasing), label = "next-bar")
+                Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.2f))) {
+                    Box(Modifier.fillMaxWidth(fill).height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(TvColors.accent))
+                }
+            }
+        }
+    }
+}
+
+/** Knappene for neste episode nederst til høyre (systemets kontekstknapper på tvOS): «▶ Spill av om 10» og «Lukk». */
+@Composable
+private fun TvNextButtons(state: PlayerUiState, focus: FocusRequester, onPlay: () -> Unit, onDismiss: () -> Unit) {
+    val countdown = state.nextCountdown
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        TvContextButton(
+            when {
+                countdown != null -> stringResource(R.string.play_in, countdown)
+                state.nextWaitsForUser -> stringResource(R.string.play_next)
+                else -> stringResource(R.string.play_now)
+            },
+            onClick = onPlay,
+            icon = Icons.Rounded.PlayArrow,
+            progress = countdown?.let { nextProgress(it) },
+            modifier = Modifier.focusRequester(focus),
+        )
+        if (!state.ended) TvContextButton(stringResource(R.string.close), onClick = onDismiss, icon = Icons.Rounded.Close)
+    }
+}
+
+/**
+ * Kontekstknapp i spilleren (tvOS sine «contextual actions»): glasskapsel med hvit tekst, hvit med svart tekst i fokus.
+ * [progress] (0…1) fyller knappen fra venstre («Spill av om 10»).
+ */
+@Composable
+private fun TvContextButton(text: String, onClick: () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, progress: Float? = null) {
+    val fill by animateFloatAsState(progress ?: 0f, tween(1_000, easing = androidx.compose.animation.core.LinearEasing), label = "context-fill")
+    TvFocusSurface(onClick = onClick, modifier = modifier.height(32.dp), glass = true, glassTint = Color.Black.copy(alpha = 0.25f)) { focused ->
+        if (progress != null) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        drawRect(
+                            if (focused) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.22f),
+                            size = Size(size.width * fill, size.height),
+                        )
+                    },
+            )
+        }
+        Row(Modifier.align(Alignment.Center).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            TvIcon(icon, androidx.tv.material3.LocalContentColor.current, Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(text, style = TextStyle(fontFamily = TvSora, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = androidx.tv.material3.LocalContentColor.current, maxLines = 1)
         }
     }
 }
 
 // ------------------------------------------------------------------ panels
 
+/** «Engelsk (E-AC-3 5.1)» (TVPlayerMenuBuilder.audioTitle). */
+private fun audioTitle(t: no.skjold.core.model.AudioTrack): String =
+    "${languageName(t.language)} (${codecName(t.codec)} ${channelText(t.channels)})"
+
 private fun audioLabel(state: PlayerUiState): String? {
     val t = state.audioTracks.firstOrNull { it.index == state.selectedAudioIndex } ?: state.audioTracks.firstOrNull() ?: return null
-    val name = t.title?.takeIf { it.isNotBlank() } ?: languageName(t.language)
-    return "$name (${listOf(t.codec.uppercase(), channelLabel(t.channels)).filter { it.isNotBlank() }.joinToString(" ")})"
+    return audioTitle(t)
+}
+
+/** Andre linje under et undertekstspor: «SDH · Tvungen · Standard · Lastet ned» (TVPlayerMenuBuilder.subtitleDetail). */
+private fun subtitleDetail(t: no.skjold.core.model.SubtitleTrack, forcedLabel: String): String? {
+    val parts = mutableListOf<String>()
+    val name = languageName(t.language)
+    t.title?.takeIf { it.isNotBlank() && !it.equals(name, ignoreCase = true) }?.let { parts += it }
+    if (t.forced) parts += forcedLabel
+    if (t.default) parts += "Standard"
+    when (t.source) {
+        "downloaded" -> parts += "Lastet ned"
+        "uploaded" -> parts += "Lastet opp"
+        "external" -> parts += "Egen fil"
+    }
+    if (!t.textBased) parts += "Bilde, brennes inn"
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
 
 @Composable
@@ -624,7 +739,7 @@ private fun SubtitlesPanel(state: PlayerUiState, controller: PlayerController, f
             TvPanelRow(
                 "${languageName(t.language)} (${t.format.uppercase()})",
                 onClick = { controller.selectSubtitle(t.id) },
-                supporting = listOfNotNull(t.title?.takeIf { it.isNotBlank() }, forcedLabel.takeIf { t.forced }).joinToString(" | ").ifBlank { null },
+                supporting = subtitleDetail(t, forcedLabel),
                 radio = t.id == state.selectedSubtitleId,
             )
         }
@@ -633,11 +748,12 @@ private fun SubtitlesPanel(state: PlayerUiState, controller: PlayerController, f
             item("offset") {
                 Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
                     Text(offsetText, color = TvColors.label, style = MaterialTheme.typography.titleSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                        TvChip("−0,5", onClick = { controller.adjustSubtitleOffset(-500) }, containerColor = Color.White.copy(alpha = 0.1f))
-                        TvChip("−0,1", onClick = { controller.adjustSubtitleOffset(-100) }, containerColor = Color.White.copy(alpha = 0.1f))
-                        TvChip("+0,1", onClick = { controller.adjustSubtitleOffset(100) }, containerColor = Color.White.copy(alpha = 0.1f))
-                        TvChip("+0,5", onClick = { controller.adjustSubtitleOffset(500) }, containerColor = Color.White.copy(alpha = 0.1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        TvChip("−1 s", onClick = { controller.adjustSubtitleOffset(-1000) }, containerColor = Color.White.copy(alpha = 0.1f))
+                        TvChip("−0,1 s", onClick = { controller.adjustSubtitleOffset(-100) }, containerColor = Color.White.copy(alpha = 0.1f))
+                        TvChip("+0,1 s", onClick = { controller.adjustSubtitleOffset(100) }, containerColor = Color.White.copy(alpha = 0.1f))
+                        TvChip("+1 s", onClick = { controller.adjustSubtitleOffset(1000) }, containerColor = Color.White.copy(alpha = 0.1f))
+                        TvChip("Nullstill", onClick = { controller.resetSubtitleOffset() }, containerColor = Color.White.copy(alpha = 0.1f))
                     }
                 }
             }
@@ -660,11 +776,16 @@ private fun SettingsPanel(
         ?.let { "${languageName(it.language)} (${it.format.uppercase()})" }
         ?: stringResource(R.string.off)
     val audio = audioLabel(state)
+    val prefs = Skjold.graph.session.state.collectAsStateWithLifecycle().value.user?.preferences
+    val optionsValue = listOfNotNull(
+        "Hopper over intro".takeIf { prefs?.autoSkipIntro == true },
+        "Neste episode automatisk".takeIf { prefs?.autoPlayNext == true },
+    ).joinToString(" · ").ifBlank { "Manuelt" }
     TvSidePanel(stringResource(R.string.settings)) {
-        item("quality") { TvPanelRow(stringResource(R.string.quality), onClick = onQuality, value = quality, modifier = Modifier.focusRequester(focus)) }
-        item("subtitles") { TvPanelRow(stringResource(R.string.subtitles), onClick = onSubtitles, value = subtitle) }
-        if (audio != null) item("audio") { TvPanelRow(stringResource(R.string.audio), onClick = onAudio, value = audio) }
-        item("options") { TvPanelRow(stringResource(R.string.playback_options), onClick = onOptions, chevron = true) }
+        item("quality") { TvPanelRow(stringResource(R.string.quality), onClick = onQuality, supporting = quality, chevron = true, modifier = Modifier.focusRequester(focus)) }
+        item("subtitles") { TvPanelRow(stringResource(R.string.subtitles), onClick = onSubtitles, supporting = subtitle, chevron = true) }
+        if (audio != null) item("audio") { TvPanelRow(stringResource(R.string.audio), onClick = onAudio, supporting = audio, chevron = true) }
+        item("options") { TvPanelRow(stringResource(R.string.playback_options), onClick = onOptions, supporting = optionsValue, chevron = true) }
     }
 }
 
@@ -710,8 +831,8 @@ private fun AudioPanel(state: PlayerUiState, controller: PlayerController, focus
         }
         items(state.audioTracks, key = { it.index }) { t ->
             TvPanelRow(
-                t.title?.takeIf { it.isNotBlank() } ?: languageName(t.language),
-                supporting = listOf(languageName(t.language), "${t.codec.uppercase()} ${channelLabel(t.channels)}").joinToString(" | "),
+                audioTitle(t),
+                supporting = listOfNotNull(t.title?.takeIf { it.isNotBlank() }, "Standard".takeIf { t.default }).joinToString(" · ").ifBlank { null },
                 radio = t.index == state.selectedAudioIndex,
                 onClick = { controller.selectAudio(t.index); onDone() },
                 modifier = if (t == state.audioTracks.first()) Modifier.focusRequester(focus) else Modifier,
@@ -745,15 +866,17 @@ private fun OptionsPanel(controller: PlayerController, focus: FocusRequester) {
         item("skip") {
             TvPanelRow(
                 stringResource(R.string.auto_skip_intro),
-                value = if (prefs.autoSkipIntro) on else off,
+                supporting = "Også sammendrag",
+                radio = prefs.autoSkipIntro,
                 onClick = { update("autoSkipIntro", !prefs.autoSkipIntro) },
                 modifier = Modifier.focusRequester(focus),
             )
         }
         item("next") {
             TvPanelRow(
-                stringResource(R.string.autoplay_next),
-                value = if (prefs.autoPlayNext) on else off,
+                "Spill neste episode automatisk",
+                supporting = "Nedtelling når rulleteksten begynner",
+                radio = prefs.autoPlayNext,
                 onClick = { update("autoPlayNext", !prefs.autoPlayNext) },
             )
         }

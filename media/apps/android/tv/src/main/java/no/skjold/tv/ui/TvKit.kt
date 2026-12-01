@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,11 +41,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
@@ -164,11 +171,15 @@ fun heroTitle(item: BaseItem): String =
 
 // ------------------------------------------------------------------ backdrop + logo
 
-/** Full-bleed artwork that crossfades when [url] changes, darkened towards the left and the bottom. */
+/**
+ * Helskjerms bilde som toner over når [url] endres (TVBackdrop): mørkt fra venstre og nederst, en svak gull glød nede
+ * til venstre, og [dim] (0…1) demper hele bildet (når radene har glidd opp over omtalen). [strongLeft] = detaljsider.
+ */
 @Composable
-fun TvBackdrop(url: String?, modifier: Modifier = Modifier, leftShade: Float = 0.55f) {
+fun TvBackdrop(url: String?, modifier: Modifier = Modifier, strongLeft: Boolean = false, dim: Float = 0f) {
+    val dimmed by animateFloatAsState(dim, tween(400, easing = Motion.EaseOut), label = "backdrop-dim")
     Box(modifier.fillMaxSize().background(TvColors.background)) {
-        Crossfade(targetState = url, animationSpec = tween(Motion.ENTER + 80, easing = Motion.EaseOut), label = "backdrop") { u ->
+        Crossfade(targetState = url, animationSpec = tween(600, easing = Motion.EaseOut), label = "backdrop") { u ->
             if (u != null) AsyncImage(model = u, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
         Box(
@@ -176,17 +187,38 @@ fun TvBackdrop(url: String?, modifier: Modifier = Modifier, leftShade: Float = 0
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        0f to TvColors.background.copy(alpha = 0.92f),
-                        leftShade to TvColors.background.copy(alpha = 0.35f),
-                        1f to Color.Transparent,
+                        0f to Color.Black.copy(alpha = if (strongLeft) 0.95f else 0.9f),
+                        0.42f to Color.Black.copy(alpha = if (strongLeft) 0.7f else 0.5f),
+                        0.82f to Color.Transparent,
                     ),
                 ),
         )
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.3f to Color.Transparent, 0.62f to Color.Transparent, 1f to TvColors.background)),
+                .background(
+                    Brush.verticalGradient(
+                        0.3f to Color.Transparent,
+                        0.78f to TvColors.background.copy(alpha = 0.82f),
+                        1f to TvColors.background,
+                    ),
+                ),
         )
+        // Svak, varm Skjold-glød nede til venstre.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawRect(
+                        Brush.radialGradient(
+                            listOf(TvColors.accent.copy(alpha = 0.16f), TvColors.accent.copy(alpha = 0f)),
+                            center = androidx.compose.ui.geometry.Offset(0f, size.height),
+                            radius = 450.dp.toPx(),
+                        ),
+                    )
+                },
+        )
+        if (dimmed > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dimmed)))
     }
 }
 
@@ -305,8 +337,12 @@ fun TvChipBar(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
 // ------------------------------------------------------------------ cards
 
 /**
- * Image-only card for TV rows (the hero above shows the focused item's details). Posters 2:3, stills 16:9,
- * progress line, «✓ E1» / «E3» badge, unwatched count for shows.
+ * Kort som på Apple TV (TVPosterCard / TVThumbCard / TVEpisodeCard): plakat 2:3 (110 dp) eller 16:9 (200 dp) med
+ * avrundede hjørner, hake for sett eller antall usette øverst til høyre, gull fremdriftslinje nederst og tittel og
+ * én eller to linjer under. Fokus som tvOS-kortene: kortet løftes (1,1×), får skygge og en lys glans over bildet.
+ *
+ * [badge] gir et merke som «E3» / «✓ E3» (TVCardTag) i stedet for haken. [title] / [caption] / [extra] er linjene under;
+ * standard er tvOS-appens tekster ([tvPosterCaption], [tvThumbSubtitle]).
  */
 @Composable
 fun TvArtCard(
@@ -315,23 +351,29 @@ fun TvArtCard(
     modifier: Modifier = Modifier,
     style: TvCardStyle = TvCardStyle.Poster,
     /** null = fill the cell (grids). */
-    width: Dp? = if (style == TvCardStyle.Poster) 118.dp else 236.dp,
+    width: Dp? = if (style == TvCardStyle.Poster) TvChrome.posterWidth else TvChrome.thumbWidth,
     badge: String? = null,
-    showTitle: Boolean = false,
-    caption: String? = null,
+    showTitle: Boolean = true,
+    title: String? = null,
+    caption: String? = if (style == TvCardStyle.Poster) item.tvPosterCaption() else item.tvThumbSubtitle(),
+    extra: String? = if (style == TvCardStyle.Thumb && item.type == ItemType.EPISODE && caption == item.tvThumbSubtitle()) item.tvEpisodeFacts() else null,
     imageUrl: String? = if (style == TvCardStyle.Poster) TvImg.poster(item) else TvImg.thumb(item),
     focusRequester: FocusRequester? = null,
     onFocus: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val corner = if (style == TvCardStyle.Poster) 8.dp else 7.dp
+    val shape = RoundedCornerShape(corner)
+    val gloss by animateFloatAsState(if (focused) 1f else 0f, Motion.micro(), label = "card-gloss")
     // Fokus: kortet løftes med en myk fjær og tegnes over naboene.
     Column(modifier.zIndex(if (focused) 1f else 0f).then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())) {
         Surface(
             onClick = onClick,
             onLongClick = onLongClick,
             modifier = Modifier
-                .focusLift(focused)
+                .focusLift(focused, focusedScale = 1.1f)
                 .fillMaxWidth()
                 .aspectRatio(if (style == TvCardStyle.Poster) 2f / 3f else 16f / 9f)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
@@ -340,60 +382,99 @@ fun TvArtCard(
                     focused = it.isFocused || it.hasFocus
                     if (it.isFocused) onFocus?.invoke()
                 },
-            shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
+            shape = ClickableSurfaceDefaults.shape(shape = shape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-            border = cardBorder(),
             glow = cardGlow(),
             colors = ClickableSurfaceDefaults.colors(containerColor = TvColors.placeholder, focusedContainerColor = TvColors.placeholder),
         ) {
             Box(Modifier.fillMaxSize()) {
                 TvImage(imageUrl, item.title, Modifier.fillMaxSize(), placeholder = heroTitle(item))
                 val ud = item.userData
-                val played = ud.played
-                if (played || badge != null) {
-                    Row(
+                if (badge != null) {
+                    TvCardTag(badge, Modifier.align(Alignment.TopEnd).padding(6.dp), checked = ud.played)
+                } else {
+                    TvPlayedBadge(item, Modifier.align(Alignment.TopEnd).padding(if (style == TvCardStyle.Poster) 4.dp else 5.dp))
+                }
+                if (ud.isResumable) {
+                    TvProgress(
+                        ud.progress.toFloat(),
                         Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(7.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.Black.copy(alpha = 0.66f))
-                            .padding(horizontal = 7.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (played) TvIcon(Icons.Rounded.Check, Color.White, Modifier.size(14.dp))
-                        if (played && badge != null) Spacer(Modifier.width(4.dp))
-                        if (badge != null) Text(badge, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1)
-                    }
-                } else if ((item.unplayedCount ?: 0) > 0 && item.type != ItemType.MOVIE && item.type != ItemType.EPISODE) {
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = if (style == TvCardStyle.Poster) 6.dp else 8.dp, vertical = if (style == TvCardStyle.Poster) 6.dp else 7.dp),
+                        height = 3.dp,
+                    )
+                }
+                overlay?.invoke(this)
+                // Glansen tvOS legger over kortet i fokus.
+                if (gloss > 0f) {
                     Box(
                         Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(7.dp)
-                            .clip(CircleShape)
-                            .background(TvColors.accent)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    ) { Text("${item.unplayedCount}", color = TvColors.onAccent, style = MaterialTheme.typography.labelMedium) }
-                }
-                if (!played && ud.progress > 0.01) {
-                    TvProgress(ud.progress.toFloat(), Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp), height = 4.dp)
+                            .matchParentSize()
+                            .graphicsLayer { alpha = gloss }
+                            .background(
+                                Brush.linearGradient(
+                                    0f to Color.White.copy(alpha = 0.22f),
+                                    0.45f to Color.White.copy(alpha = 0.04f),
+                                    1f to Color.Transparent,
+                                ),
+                            ),
+                    )
                 }
             }
         }
         if (showTitle) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(9.dp))
             Text(
-                item.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (focused) TvColors.label else TvColors.label.copy(alpha = 0.82f),
+                title ?: item.cardTitle,
+                style = TextStyle(fontFamily = TvSora, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!caption.isNullOrBlank()) {
-                Text(caption, style = MaterialTheme.typography.bodySmall, color = TvColors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    caption,
+                    style = TextStyle(fontFamily = TvSora, fontSize = 10.5.sp, fontWeight = FontWeight.Medium),
+                    color = Color.White.copy(alpha = 0.6f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 1.dp),
+                )
+            }
+            if (!extra.isNullOrBlank()) {
+                Text(
+                    extra,
+                    style = TextStyle(fontFamily = TvSora, fontSize = 9.5.sp, fontWeight = FontWeight.Medium),
+                    color = Color.White.copy(alpha = 0.45f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
 }
+
+/** Linjen under en plakat (TVPosterCard.caption): «S1:E3 · 20 min igjen», «31 min igjen» eller «2024 · ★ 7,3». */
+fun BaseItem.tvPosterCaption(): String? {
+    val ud = userData
+    if (type == ItemType.EPISODE) {
+        return listOfNotNull(colonCode(), if (ud.isResumable) formatRemaining(ud.position, runtime) else null).joinToString(" · ").ifBlank { null }
+    }
+    if (ud.isResumable) return formatRemaining(ud.position, runtime)
+    return listOfNotNull(year?.toString(), formatStars(rating)).joinToString(" · ").ifBlank { null }
+}
+
+/** Linjen under et 16:9-kort (TVThumbCard): «S02E03 · Tittel», «31 min igjen» eller året. */
+fun BaseItem.tvThumbSubtitle(): String? {
+    if (type == ItemType.EPISODE) return listOfNotNull(paddedCode(), title.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { null }
+    if (userData.isResumable) return formatRemaining(userData.position, runtime)
+    return year?.toString()
+}
+
+/** Tredje linje under episoder: «48 min · ★ 7,3». */
+fun BaseItem.tvEpisodeFacts(): String? =
+    listOfNotNull(formatRuntime(runtime), formatStars(rating)).joinToString(" · ").ifBlank { null }
 
 /** Row heading with the gutter. */
 @Composable
@@ -459,30 +540,28 @@ fun TvActionRow(actions: List<TvAction>, modifier: Modifier = Modifier, firstFoc
 // ------------------------------------------------------------------ side panels
 
 /**
- * Glass panel sliding in from the right (player «Undertekster» / «Innstillinger»). Place it with
- * `Modifier.align(Alignment.CenterEnd)` in a Box.
+ * Glasspanel som glir inn fra høyre (spillerens «Undertekster» / «Innstillinger», som menyene på tvOS 26).
+ * Plasser det med `Modifier.align(Alignment.CenterEnd)` i en Box.
  */
 @Composable
 fun TvSidePanel(
     title: String,
     modifier: Modifier = Modifier,
-    width: Dp = 440.dp,
+    width: Dp = 330.dp,
     state: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(19.dp)
     Box(
         modifier
             .fillMaxHeight()
-            .padding(top = 24.dp, bottom = 24.dp, end = 24.dp)
+            .padding(top = 30.dp, bottom = 30.dp, end = 30.dp)
             .width(width)
-            .clip(shape)
-            .background(TvColors.panel)
-            .border(1.dp, TvColors.panelBorder, shape),
+            .tvGlassPanel(shape),
     ) {
-        LazyColumn(state = state, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(state = state, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item("panel-title") {
-                Text(title, style = MaterialTheme.typography.headlineMedium, color = TvColors.label, modifier = Modifier.padding(start = 14.dp, bottom = 14.dp))
+                Text(title, style = tvSora(17.sp), color = TvColors.label, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
             }
             content()
         }
@@ -490,8 +569,8 @@ fun TvSidePanel(
 }
 
 /**
- * Row in a side panel: title + optional second line, a value on the right («Opprinnelig»), a radio dot
- * ([radio] = selected or not) or a chevron for sub-pages.
+ * Rad i et sidepanel: tittel og eventuelt en linje under, en verdi til høyre, en hake foran for valgt spor
+ * ([radio] = valgt eller ikke, som tvOS-menyene) eller en pil for undersider. Hvit med svart tekst i fokus.
  */
 @Composable
 fun TvPanelRow(
@@ -503,44 +582,39 @@ fun TvPanelRow(
     radio: Boolean? = null,
     chevron: Boolean = false,
 ) {
-    Surface(
+    TvFocusSurface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(26.dp)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.Transparent,
-            contentColor = TvColors.label,
-            focusedContainerColor = TvColors.focusFill,
-            focusedContentColor = TvColors.onFocusFill,
-        ),
-    ) {
+        shape = RoundedCornerShape(12.dp),
+        focusedScale = 1.02f,
+        shadow = false,
+    ) { _ ->
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = if (supporting != null) 9.dp else 13.dp),
+                .padding(horizontal = 10.dp, vertical = if (supporting != null) 6.dp else 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val color = LocalContentColor.current
+            if (radio != null) {
+                Box(Modifier.width(16.dp)) {
+                    if (radio) TvIcon(Icons.Rounded.Check, color, Modifier.size(13.dp))
+                }
+                Spacer(Modifier.width(6.dp))
+            }
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = TextStyle(fontFamily = TvSora, fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (supporting != null) {
-                    Text(supporting, style = MaterialTheme.typography.bodySmall, color = color.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(supporting, style = TextStyle(fontFamily = TvSora, fontSize = 10.5.sp), color = color.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (value != null) {
-                Spacer(Modifier.width(12.dp))
-                Text(value, style = MaterialTheme.typography.bodyMedium, color = color.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
-            }
-            if (radio != null) {
-                Spacer(Modifier.width(14.dp))
-                Box(Modifier.size(20.dp).border(2.dp, color.copy(alpha = if (radio) 1f else 0.5f), CircleShape), contentAlignment = Alignment.Center) {
-                    if (radio) Box(Modifier.size(10.dp).clip(CircleShape).background(if (color == TvColors.label) TvColors.accentLight else color))
-                }
+                Spacer(Modifier.width(10.dp))
+                Text(value, style = TextStyle(fontFamily = TvSora, fontSize = 11.5.sp), color = color.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
             }
             if (chevron) {
-                Spacer(Modifier.width(8.dp))
-                TvIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, color.copy(alpha = 0.7f), Modifier.size(22.dp))
+                Spacer(Modifier.width(6.dp))
+                TvIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, color.copy(alpha = 0.6f), Modifier.size(16.dp))
             }
         }
     }
@@ -549,7 +623,7 @@ fun TvPanelRow(
 /** Small uppercase heading inside a panel. */
 @Composable
 fun TvPanelHeader(text: String) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = TvColors.secondaryLabel, modifier = Modifier.padding(start = 18.dp, top = 14.dp, bottom = 4.dp))
+    Text(text.uppercase(), style = tvMono(9.sp, tracking = 0.08.em), color = TvColors.secondaryLabel, modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp))
 }
 
 /** Outlined age-rating tag («12», «TV-MA»). */

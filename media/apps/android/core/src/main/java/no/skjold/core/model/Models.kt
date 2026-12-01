@@ -370,6 +370,8 @@ data class HomeResponse(
     val recentShows: List<ItemSummary> = emptyList(),
     val featured: List<ItemDetail> = emptyList(),
     val rows: List<HomeRow> = emptyList(),
+    /** «Populært på serveren» (valgfritt; nyere servere). */
+    val popular: List<ItemSummary> = emptyList(),
 )
 
 @Serializable

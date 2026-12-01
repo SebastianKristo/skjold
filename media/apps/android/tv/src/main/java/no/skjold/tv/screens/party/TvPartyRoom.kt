@@ -189,7 +189,7 @@ private fun TvRoom(session: PartySession, navigator: TvNavigator) {
 
     Box(Modifier.fillMaxSize()) {
         // Bakgrunnen: det som vises, dempet.
-        if (item != null) TvBackdrop(TvImg.backdrop(item.toSummary()), Modifier.fillMaxSize(), leftShade = 0.8f)
+        if (item != null) TvBackdrop(TvImg.backdrop(item.toSummary()), Modifier.fillMaxSize(), strongLeft = true)
         Row(Modifier.fillMaxSize().entranceOnce()) {
             LazyColumn(
                 Modifier.weight(1f).fillMaxHeight(),

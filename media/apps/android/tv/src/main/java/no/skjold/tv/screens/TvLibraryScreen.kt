@@ -1,28 +1,26 @@
 package no.skjold.tv.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,16 +30,14 @@ import no.skjold.core.Skjold
 import no.skjold.core.api.userMessage
 import no.skjold.core.model.ItemSummary
 import no.skjold.core.repo.ItemsQuery
-import no.skjold.core.util.subtitleLine
-import no.skjold.tv.R
 import no.skjold.tv.TvNavigator
 import no.skjold.tv.ui.TvArtCard
-import no.skjold.tv.ui.TvChip
-import no.skjold.tv.ui.TvGutter
+import no.skjold.tv.ui.TvChrome
 import no.skjold.tv.ui.rememberFirstAppearance
 import no.skjold.tv.ui.staggeredEntrance
+import no.skjold.tv.ui.tvMono
 
-/** Paged items for a library page: types + optional genre / favourites, sort cycling, «Bare usette». */
+/** Sider med alle titlene i et bibliotek: typer + valgfri sjanger / favoritter, sortering og «Usett». */
 internal class TvLibraryViewModel(
     private val types: List<String>,
     private val genre: String? = null,
@@ -56,14 +52,20 @@ internal class TvLibraryViewModel(
         val unplayed: Boolean = false,
     )
 
-    val sorts = listOf("title" to "asc", "added" to "desc", "year" to "desc", "rating" to "desc")
+    /** Samme rekkefølge som Apple TV: Tittel, Nylig lagt til, Vurdering, Utgivelsesår. */
+    val sorts = listOf("title" to "asc", "added" to "desc", "rating" to "desc", "year" to "desc")
     private val _state = MutableStateFlow(State(sort = if (favorite) 1 else 0))
     val state = _state.asStateFlow()
     private var loadingMore = false
 
     init { reload() }
 
-    fun cycleSort() { _state.update { it.copy(sort = (it.sort + 1) % sorts.size) }; reload() }
+    fun setSort(index: Int) {
+        if (index == _state.value.sort) return
+        _state.update { it.copy(sort = index) }
+        reload()
+    }
+
     fun toggleUnplayed() { _state.update { it.copy(unplayed = !it.unplayed) }; reload() }
 
     fun reload() = load(reset = true)
@@ -83,10 +85,13 @@ internal class TvLibraryViewModel(
                 val page = Skjold.graph.repo.items(
                     ItemsQuery(
                         types = types, genre = genre, favorite = favorite, sort = sort, order = order,
-                        unplayed = s.unplayed, offset = if (reset) 0 else s.items.size,
+                        unplayed = s.unplayed, limit = 70, offset = if (reset) 0 else s.items.size,
                     ),
                 )
-                _state.update { it.copy(items = if (reset) page.items else it.items + page.items, total = page.total, loading = false) }
+                _state.update { st ->
+                    val merged = if (reset) page.items else st.items + page.items.filter { n -> st.items.none { it.id == n.id } }
+                    st.copy(items = merged, total = page.total, loading = false)
+                }
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 _state.update { it.copy(loading = false, error = e.userMessage()) }
@@ -97,67 +102,62 @@ internal class TvLibraryViewModel(
     }
 }
 
-/** Filmer / Serier / Favoritter: page title + sort / filter chips + poster grid. */
-@Composable
-fun TvLibraryPage(title: String, types: List<String>, navigator: TvNavigator, favorite: Boolean = false, genre: String? = null) {
-    val key = "tv-library-${types.joinToString(",")}-${genre ?: ""}-$favorite"
-    val vm: TvLibraryViewModel = viewModel(key = key) { TvLibraryViewModel(types, genre, favorite) }
-    val state by vm.state.collectAsStateWithLifecycle()
-    val sortLabels = listOf(
-        stringResource(R.string.sort_title), stringResource(R.string.sort_added),
-        stringResource(R.string.sort_year), stringResource(R.string.sort_rating),
-    )
-    Column(Modifier.fillMaxSize()) {
-        TvPageHeader(title, trailing = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TvChip(sortLabels[state.sort], onClick = { vm.cycleSort() }, icon = Icons.Rounded.SwapVert)
-                TvChip(stringResource(R.string.filter_unwatched), onClick = { vm.toggleUnplayed() }, selected = state.unplayed, icon = Icons.Rounded.FilterList)
-            }
-        })
-        TvItemGrid(state, onLoadMore = { vm.loadMore() }, onRetry = { vm.reload() }, navigator = navigator, emptyText = stringResource(if (favorite) R.string.favorites_empty else R.string.nothing_here))
-    }
-}
-
+/**
+ * Plakatrutenett som på Apple TV (TVBrowseGrid): faste kolonner på 110 dp (220 pt) med 22 dp mellom, tittel og år
+ * under hver plakat, og «N titler» nederst. [header] ligger øverst og ruller med.
+ */
 @Composable
 internal fun TvItemGrid(
     state: TvLibraryViewModel.State,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     navigator: TvNavigator,
+    emptyTitle: String,
     emptyText: String,
     requestInitialFocus: Boolean = true,
+    header: (@Composable () -> Unit)? = null,
 ) {
     val first = remember { FocusRequester() }
-    when {
-        state.loading && state.items.isEmpty() -> CenterText(stringResource(R.string.loading))
-        state.error != null && state.items.isEmpty() -> TvError(state.error) { onRetry() }
-        state.items.isEmpty() -> CenterText(emptyText)
-        else -> {
-            val firstAppearance = rememberFirstAppearance()
-            if (requestInitialFocus) {
-                LaunchedEffect(Unit) {
-                    delay(60)
-                    runCatching { first.requestFocus() }
-                }
-            }
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(140.dp),
-                contentPadding = PaddingValues(start = TvGutter, end = 48.dp, top = 12.dp, bottom = 48.dp),
-                horizontalArrangement = Arrangement.spacedBy(22.dp),
-                verticalArrangement = Arrangement.spacedBy(26.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                itemsIndexed(state.items) { index, item ->
+    val firstAppearance = rememberFirstAppearance()
+    if (requestInitialFocus && state.items.isNotEmpty()) {
+        LaunchedEffect(Unit) {
+            delay(60)
+            runCatching { first.requestFocus() }
+        }
+    }
+    LazyVerticalGrid(
+        columns = GridCells.FixedSize(TvChrome.posterWidth),
+        contentPadding = PaddingValues(start = TvChrome.rail, end = TvChrome.trailing, bottom = 40.dp),
+        horizontalArrangement = Arrangement.spacedBy(22.dp),
+        verticalArrangement = Arrangement.spacedBy(25.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        if (header != null) item(span = { GridItemSpan(maxLineSpan) }, key = "header") { header() }
+        when {
+            state.loading && state.items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { CenterText("Laster …") }
+            state.error != null && state.items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { TvError(state.error) { onRetry() } }
+            state.items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { TvEmptyState(emptyTitle, emptyText) }
+            else -> {
+                itemsIndexed(state.items, key = { _, it -> it.id }) { index, item ->
                     if (index >= state.items.size - 18) LaunchedEffect(state.items.size) { onLoadMore() }
                     TvArtCard(
                         item,
                         onClick = { navigator.detail(item.id) },
                         modifier = Modifier.staggeredEntrance(index, firstAppearance),
                         width = null,
-                        showTitle = true,
-                        caption = item.subtitleLine(),
                         focusRequester = if (index == 0) first else null,
                     )
+                }
+                if (state.total > 0) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "count") {
+                        Text(
+                            if (state.total == 1) "1 tittel" else "${state.total} titler",
+                            style = tvMono(10.sp, medium = false),
+                            color = Color.White.copy(alpha = 0.5f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        )
+                    }
                 }
             }
         }

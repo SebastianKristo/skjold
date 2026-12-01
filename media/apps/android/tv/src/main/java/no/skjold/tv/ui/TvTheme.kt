@@ -42,6 +42,34 @@ object TvColors {
     /** Scrubber zones: intro/recap (blue-violet) and credits (rose). */
     val introZone = Color(0xFF8C7CF0)
     val creditsZone = Color(0xFFE77A9C)
+
+    /** «Sett»-haken på kortene (samme grønne som Apple TV, Theme.played). */
+    val played = Color(0xFF32D74B)
+    /** Feil i oppsett og innlogging (OnboardingPalette.errorRed). */
+    val errorRed = Color(0xFFFF665C)
+    val fieldFill = Color(0x0FFFFFFF)
+    val fieldStroke = Color(0x21FFFFFF)
+    val onboardingSecondary = Color(0x9EFFFFFF)
+    val onboardingTertiary = Color(0x73FFFFFF)
+}
+
+/**
+ * Målene fra Apple TV-appen (TVChrome i TVScreens.swift). tvOS tegner 1920 × 1080 punkt, Android TV 960 × 540 dp,
+ * så hvert mål er halvparten: samme andel av skjermen på begge.
+ */
+object TvChrome {
+    /** Plass til venstre for innholdet, til høyre for den sammenlagte menyen (156 pt). */
+    val rail = 78.dp
+    /** Marg til høyre (80 pt). */
+    val trailing = 40.dp
+    /** Plakatbredde (220 pt) og bredde på 16:9-kort (400 pt). */
+    val posterWidth = 110.dp
+    val thumbWidth = 200.dp
+    /** Avstand mellom kortene i en rad (36 pt) og mellom radene (30 pt). */
+    val cardSpacing = 18.dp
+    val rowSpacing = 15.dp
+    /** Brødtekst på TV (29 pt). */
+    val body = 14.5.sp
 }
 
 /** Skjold brand typefaces (brand/fonts). */
@@ -57,8 +85,8 @@ val TvPlexMono = FontFamily(
     Font(no.skjold.tv.R.font.plexmono_medium, FontWeight.Medium),
 )
 
-/** Screen side gutter on TV. */
-val TvGutter = 80.dp
+/** Venstremarg på TV (samme som [TvChrome.rail]). */
+val TvGutter = TvChrome.rail
 
 private fun TextStyle.sora() = copy(fontFamily = TvSora)
 
