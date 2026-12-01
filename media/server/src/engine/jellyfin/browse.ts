@@ -18,8 +18,11 @@ import {
 } from './items.js';
 import './store.js';
 import { letterIndex } from '../../util/letters.js';
-import { personJobs, personLinks, refreshPersonLater, tmdbPerson } from './personInfo.js';
-import { cached, refreshRowsFor } from '../../libraryRows.js';
+import { personJobs, personLinks, refreshPersonLater, tmdbPerson, tmdbSeasonCount } from './personInfo.js';
+import { extrasForItems } from './extras.js';
+import { buildFilmography, localFilmography, localKey, pickKnownFor, libraryOf, type LocalIndex } from '../../personPage.js';
+import { getSettings } from '../../settings.js';
+import { cached, genreColor, refreshRowsFor, rowLayout, type RowLayout } from '../../libraryRows.js';
 import { jellyfinRows } from './libraryRows.js';
 
 const uid = (req: FastifyRequest) => req.user.id;
@@ -47,15 +50,17 @@ const watched = (d: Dto) => !!d.UserData?.Played;
 // ---------- Home ----------
 
 /** «Anbefalt» for en bruker (bufret, se libraryRows.ts `cached`). */
-function recommendedRows(userId: string, type: 'movie' | 'show', libraryId: string | undefined, log?: FastifyBaseLogger) {
-  return cached(`j:${userId}:${type}:${libraryId ?? ''}`, (fast) =>
+function recommendedRows(userId: string, type: 'movie' | 'show', libraryId: string | undefined, log?: FastifyBaseLogger, layout: RowLayout = 'standard') {
+  // Standardoppsettet beholder den gamle nøkkelen; det utvidede (Apple-appene) har sin egen
+  return cached(`j:${userId}:${type}:${libraryId ?? ''}${layout === 'standard' ? '' : `:${layout}`}`, (fast) =>
     jellyfinRows(userId, type, libraryId, new Date(), {
       fast,
+      layout,
       // Trege Jellyfin-spørringer logges, så det er lett å se hva som sinker på en stor server
       onTimings: (t, ms) => {
         if (!log || (ms < 1500 && !t.some((x) => x.dropped))) return;
         const slow = t.filter((x) => x.ms >= 500 || x.dropped).sort((a, b) => b.ms - a.ms).slice(0, 6);
-        log.info({ type, libraryId, fast, ms, slow }, 'recommended rows');
+        log.info({ type, libraryId, layout, fast, ms, slow }, 'recommended rows');
       },
     }));
 }
@@ -176,7 +181,7 @@ function genreTable(userId: string, type: string | null, libraryId: string | nul
     }
     return [...map.entries()]
       .sort((a, b) => b[1].count - a[1].count)
-      .map(([name, e]) => ({ name, count: e.count, backdropUrl: e.sample ? `/api/images/items/${e.sample}/backdrop` : null }));
+      .map(([name, e]) => ({ name, count: e.count, backdropUrl: e.sample ? `/api/images/items/${e.sample}/backdrop` : null, color: genreColor(name) }));
   })();
   genreCache.set(key, { at: Date.now(), p });
   p.catch(() => genreCache.delete(key));
@@ -363,7 +368,12 @@ export function registerBrowse() {
     const r = await home(u);
     // Varm opp «Anbefalt» for Filmer og Serier mens brukeren ser på Hjem, så fanen vises med en gang
     setTimeout(() => {
-      for (const type of ['movie', 'show'] as const) void recommendedRows(u, type, undefined).catch(() => undefined);
+      // Etter hverandre, så Jellyfin ikke får alt på en gang: standard (web, Mac) og utvidet (iPad, iPhone)
+      void (async () => {
+        for (const layout of ['standard', 'extended'] as const) {
+          for (const type of ['movie', 'show'] as const) await recommendedRows(u, type, undefined, undefined, layout).catch(() => undefined);
+        }
+      })();
     }, 1500).unref();
     return r;
   });
@@ -430,7 +440,7 @@ export function registerBrowse() {
     const q = req.query as Record<string, string>;
     const type = q.type === 'show' ? 'show' : 'movie';
     const libraryId = q.libraryId || undefined;
-    return recommendedRows(uid(req), type, libraryId, req.log);
+    return recommendedRows(uid(req), type, libraryId, req.log, rowLayout(q.layout));
   });
 
   on('GET', '/api/items/:id', async (req, _r, p) => detailById(uid(req), p.id!));
@@ -526,6 +536,53 @@ export function registerBrowse() {
     if (!t && !person.Overview && !person.PremiereDate) refreshPersonLater(person.Id);
     const types = r.Items.flatMap((d) => (d.People ?? []).filter((x: Dto) => x.Id === person.Id).map((x: Dto) => String(x.Type ?? '')));
     const jobs = personJobs(types, t?.knownForDepartment);
+    const mediaOf = (d: Dto) => (d.Type === 'Series' ? 'show' : 'movie') as 'movie' | 'show';
+
+    // Personsiden (som Plex): filmografi og «Kjent for» fra TMDB, med lenke til titlene som finnes her
+    const local: LocalIndex = new Map();
+    for (const d of r.Items) if (d.ProviderIds?.Tmdb) local.set(localKey(mediaOf(d), d.ProviderIds.Tmdb), d.Id);
+    const byId = new Map(r.Items.map((d) => [d.Id as string, d]));
+    const filmography = t?.credits
+      ? buildFilmography(t.credits, local)
+      : localFilmography(r.Items.flatMap((d) => (d.People ?? []).filter((x: Dto) => x.Id === person.Id).map((x: Dto) => ({
+        itemId: d.Id, mediaType: mediaOf(d), title: d.Name ?? '', year: d.ProductionYear ?? null,
+        date: d.PremiereDate ? String(d.PremiereDate).slice(0, 10) : null, tmdbId: d.ProviderIds?.Tmdb ? Number(d.ProviderIds.Tmdb) : null,
+        type: String(x.Type ?? ''), role: x.Role || null,
+      }))));
+    const picked = t?.credits ? pickKnownFor(t.credits, t.knownForDepartment, local) : [];
+    const knownForTitles = await Promise.all(picked.map(async (k) => {
+      const d = k.itemId ? byId.get(k.itemId) : undefined;
+      const seasonCount = k.mediaType === 'show' ? (d?.ChildCount ?? (await tmdbSeasonCount(k.tmdbId))) : null;
+      return { ...k, seasonCount, item: d ? summary(d) : null };
+    }));
+
+    // Bibliotekene personen finnes i, og hvilket bibliotek hver tittel ligger i
+    const vfs = await virtualFolders().catch(() => []);
+    const libraries = new Map<string, { id: string; name: string; type: 'movies' | 'shows'; count: number }>();
+    const libraryIds = new Map<string, string | null>();
+    for (const d of r.Items) {
+      const v = libraryOf(vfs, d.Path);
+      libraryIds.set(d.Id, v?.ItemId ?? null);
+      if (!v) continue;
+      const hit = libraries.get(v.ItemId) ?? { id: v.ItemId, name: v.Name, type: v.CollectionType === 'tvshows' ? 'shows' as const : 'movies' as const, count: 0 };
+      hit.count++;
+      libraries.set(v.ItemId, hit);
+    }
+
+    // «Du har sett dem i»: sett eller påbegynt, sist sett først
+    const started = (d: Dto) => {
+      const u = d.UserData ?? {};
+      if (u.Played || (u.PlaybackPositionTicks ?? 0) > 0 || (u.PlayedPercentage ?? 0) > 0) return true;
+      return d.Type === 'Series' && typeof u.UnplayedItemCount === 'number' && typeof d.RecursiveItemCount === 'number' && u.UnplayedItemCount < d.RecursiveItemCount;
+    };
+    const watched = r.Items.filter(started)
+      .sort((a, b) => String(b.UserData?.LastPlayedDate ?? '').localeCompare(String(a.UserData?.LastPlayedDate ?? '')))
+      .slice(0, 30)
+      .map(summary);
+
+    // «Utvalgte videoer»: trailere og ekstramateriale fra de nyeste titlene personen er med i
+    const extras = r.Items.length ? await extrasForItems(await jfUser(uid(req)), r.Items).catch(() => []) : [];
+
     return {
       id: person.Id,
       name: person.Name,
@@ -539,12 +596,18 @@ export function registerBrowse() {
       alsoKnownAs: t?.alsoKnownAs ?? [],
       links: personLinks(person.ProviderIds, t?.external, t?.homepage),
       tmdbId,
+      serverName: getSettings().serverName || 'Skjold',
       items: r.Items.map((d) => {
         const roles = (d.People ?? []).filter((x: Dto) => x.Id === person.Id);
         const acting = roles.find((x: Dto) => /actor|gueststar/i.test(String(x.Type ?? '')));
         const crew = roles.map((x: Dto) => personJobs([String(x.Type ?? '')])[0]).filter(Boolean);
-        return { ...summary(d), role: acting?.Role || crew[0] || '' };
+        return { ...summary(d), role: acting?.Role || crew[0] || '', libraryId: libraryIds.get(d.Id) ?? null };
       }),
+      libraries: [...libraries.values()],
+      knownForTitles,
+      watched,
+      extras,
+      filmography,
     };
   });
 

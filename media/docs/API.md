@@ -193,15 +193,15 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview" | "
 | GET | `/api/libraries` | `Library[]` – `{ id, name, type: "movies"\|"shows", paths: string[], itemCount, lastScanAt }` |
 | GET | `/api/items` | query: `libraryId, type (comma list), genre, studio (exact studio name, «Mer fra <studio>»), search, letter (# or A–Z), sort (title\|year\|added\|rating\|played\|random\|premiere\|runtime), order (asc\|desc), unplayed=1, favorite=1, limit (default 100), offset` → `{ items: ItemSummary[], total: number }` |
 | GET | `/api/items/letters` | A–Å jump rail. Same filters as `/api/items` (`libraryId, type, genre, unplayed, favorite, order`), always sorted by title → `{ total, letters: { letter: "#"\|"A"…"Z"\|"Æ"\|"Ø"\|"Å", offset: number /* index of the first title in the list sorted by title */, count: number }[] }` (only letters that have titles, in list order) |
-| GET | `/api/recommended?type=movie\|show&libraryId=` | «Anbefalt» tab of a library page (`libraryId` left out = all libraries of the type) → `{ rows: { key, title, seeAll?: string /* query for the Bibliotek tab, e.g. "?tab=library&sort=added&order=desc" */, items: ItemSummary[] /* max 20 */ }[] }`. Rows in order, empty rows left out: `continue` «Fortsett å se», `episodes` «Nye episoder» (shows), `released` «Nylig utgitte filmer/serier», `added` «Nylig lagt til i <bibliotek>», `genre-<navn>` «Topp filmer i <sjanger>» (the two genres the user watches most, else the largest), `director-<id>` «Topp filmer av <regissør>» (movies, ≥ 3 titles), `unwatched` «Topp usette filmer/serier», a seasonal row (`juletid` 20.11–6.1, `halloween` 15.10–1.11; ≥ 4 hits) and `watched` «Nylig sett». Cached per user: fresh for 90 s, after that the cached rows are returned at once and rebuilt in the background (kept up to 30 min). The first build waits at most ~2.5 s per Jellyfin query; slower rows are left out of that answer and filled in by a background build for the next visit. Watching, «sett»/«usett» and «Fjern fra Fortsett å se» rebuild the user's rows in the background. `GET /api/home` warms the rows for Filmer and Serier. |
+| GET | `/api/recommended?type=movie\|show&libraryId=&layout=standard\|extended` | «Anbefalt» tab of a library page (`libraryId` left out = all libraries of the type) → `{ rows: { key, title, seeAll?: string /* query for the Bibliotek tab, e.g. "?tab=library&sort=added&order=desc" */, items: ItemSummary[] /* max 20 */ }[] }`. Rows in order, empty rows left out: `continue` «Fortsett å se», `episodes` «Nye episoder» (shows), `released` «Nylig utgitte filmer/serier», `added` «Nylig lagt til i <bibliotek>», `genre-<navn>` «Topp filmer i <sjanger>» (the two genres the user watches most, else the largest), `director-<id>` «Topp filmer av <regissør>» (movies, ≥ 3 titles), `unwatched` «Topp usette filmer/serier», a seasonal row (`juletid` 20.11–6.1, `halloween` 15.10–1.11; ≥ 4 hits) and `watched` «Nylig sett». Cached per user: fresh for 90 s, after that the cached rows are returned at once and rebuilt in the background (kept up to 30 min). The first build waits at most ~2.5 s per Jellyfin query; slower rows are left out of that answer and filled in by a background build for the next visit. Watching, «sett»/«usett» and «Fjern fra Fortsett å se» rebuild the user's rows in the background. `GET /api/home` warms the rows for Filmer and Serier (both layouts). **`layout=extended`** (iPad and iPhone; additive – leaving it out gives the rows above unchanged): `continue` «Fortsett å se», `episodes` «Nylig utgitte episoder» (shows) or `released` «Nylig utgitte filmer» (movies), `added` «Nylig lagt til i <bibliotek>», `start` «Begynn å se» (shows with nothing watched or started, newest first), `rediscover` «Gjenoppdag» (titles last watched more than 30 days ago; started-and-forgotten first, then by rating), `genre-<navn>` «Mer i <sjanger>» (three genres), `director-<id>` (movies), the seasonal row, `top-rated` «Topprangerte filmer/serier» (community rating) and last `watched-episodes` «Nylig sette episoder» (shows: the latest watched episode per show, with its own `S1 • E9`) or `watched` «Nylig sett» (movies). `unwatched` is not part of the extended layout. Cached separately from the standard layout. |
 | GET | `/api/items/:id` | `ItemDetail` |
 | GET | `/api/items/:id/children` | show → seasons, season → episodes: `ItemSummary[]` |
 | GET | `/api/items/:id/similar` | `ItemSummary[]` (in library) |
 | GET | `/api/items/:id/theme` | Temamusikk → `{ available: boolean, url?: string, title?: string, ownerId?: string }` – see «Temamusikk» below |
 | GET | `/api/items/:id/theme/audio` | the theme song itself (Range, `?token=` works like `/api/stream`) |
-| GET | `/api/genres?type=movie` | `{ name: string, count: number, backdropUrl: string\|null }[]` |
+| GET | `/api/genres?type=movie` | `{ name: string, count: number, backdropUrl: string\|null, color: string /* "#386270": a muted colour for the «Kategorier» tile, fixed for known genres (English and Norwegian names), else picked from the same palette by name */ }[]` (largest first) |
 | GET | `/api/search?q=` | `{ movies: ItemSummary[], shows: ItemSummary[], episodes: ItemSummary[], people: Person[] }` |
-| GET | `/api/people/:id` | `Person & { biography, birthday, deathday, placeOfBirth, items: (ItemSummary & { role: string })[] }` |
+| GET | `/api/people/:id` | `PersonDetail` – see «Personsiden» below |
 | POST | `/api/items/:id/played` | mark played (show/season → all episodes) → `UserData` |
 | DELETE | `/api/items/:id/played` | mark unplayed → `UserData` |
 | POST | `/api/items/:id/favorite` / DELETE | → `UserData` |
@@ -210,6 +210,43 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview" | "
 | GET | `/api/calendar?from=ÅÅÅÅ-MM-DD&to=ÅÅÅÅ-MM-DD&scope=mine` | episodes by air date → `{ days: { date, items: (ItemSummary & { premiere: boolean })[] }[] }`. With Sonarr/Radarr set up the days also hold their episodes / releases (`source: "sonarr"\|"radarr"`) – see «Sonarr / Radarr» below. Library items get `source: "library"` |
 
 `Person = { id: string, name: string, profileUrl: string | null, knownFor: string | null }`
+
+### Personsiden
+
+`GET /api/people/:id` (both engines; new fields are additive, older clients ignore them):
+
+```ts
+PersonDetail = Person & {
+  biography, birthday, deathday, placeOfBirth: string | null,   // ÅÅÅÅ-MM-DD for the dates
+  jobs?: string[],                 // «Skuespiller», «Regissør» … (Jellyfin engine)
+  alsoKnownAs?: string[], links?: { kind: "imdb"|"tmdb"|"instagram"|"x"|"facebook"|"tiktok"|"youtube"|"web", url }[],
+  tmdbId: number | null,
+  serverName: string,              // «På <serverName>» in the filmography, the library cards
+  items: (ItemSummary & { role: string, libraryId: string | null })[],   // titles on this server, newest first
+  libraries: { id, name, type: "movies" | "shows", count: number }[],    // libraries the person is in
+  knownForTitles: {                // «Kjent for»: best known titles from TMDB (also titles not on the server), max 10
+    tmdbId, mediaType: "movie" | "show", title, year: number | null,
+    posterUrl: string | null,      // TMDB poster through /api/images/remote/<sig>?u= (no key reaches the client)
+    episodeCount: number | null, seasonCount: number | null,   // seasonCount for shows («3 sesonger»)
+    itemId: string | null, item: ItemSummary | null            // set when the title is on this server
+  }[],
+  watched: ItemSummary[],          // «Du har sett dem i»: played or started, last played first (max 30)
+  extras: (Extra & { premiereDate: string | null, parentId, parentTitle })[],   // «Utvalgte videoer» (max 12)
+  filmography: {
+    tmdbId: number | null, mediaType: "movie" | "show", title, year: number | null, date: string | null,
+    kind: "acting" | "self" | "crew",   // self = appearances as themselves (character «Self»/«Himself», talk shows, news)
+    role: string | null,           // character (acting/self) or job in Norwegian (crew); several joined with « / »
+    department: string | null,     // crew only: «Regi», «Manus», «Produksjon», «Musikk» … (one tab per department)
+    episodeCount: number | null,
+    itemId: string | null          // the title on this server (matched on the TMDB id)
+  }[]                              // newest first, titles without a date last
+}
+```
+
+The filmography and «Kjent for» come from TMDB `combined_credits`, fetched together with the person (cached a week; season
+counts from `/tv/:id`, cached a week). Without a TMDB key the filmography is built from the titles on the server and
+`knownForTitles` is empty. Extras come from the 8 newest titles' `LocalTrailers`/`SpecialFeatures` (cached 10 minutes per
+user and title; the builtin engine returns `[]`). Pure helpers and tests: `server/src/personPage.ts`, `test/person-page.test.ts`.
 
 ### Flere utgaver (versions / editions)
 

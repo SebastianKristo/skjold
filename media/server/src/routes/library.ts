@@ -12,8 +12,11 @@ import { fetchRemoteImage, verifyRemoteThumb, REMOTE_IMAGE_MAX_BYTES } from '../
 import { tmdbEnabled } from '../metadata/tmdb.js';
 import { getRating, setRating } from '../ratings.js';
 import { letterIndex } from '../util/letters.js';
-import { builtinRows, cached } from '../libraryRows.js';
+import { builtinRows, cached, genreColor, rowLayout } from '../libraryRows.js';
 import { builtinExtraDetail } from '../extras.js';
+import { getSettings } from '../settings.js';
+import { tmdbPerson } from '../engine/jellyfin/personInfo.js';
+import { buildFilmography, localFilmography, localKey, pickKnownFor, type LocalIndex } from '../personPage.js';
 
 const SORTS: Record<string, string> = {
   title: 'i.sort_title COLLATE NOCASE',
@@ -122,10 +125,11 @@ export default async function libraryRoutes(app: FastifyInstance) {
   });
 
   // «Anbefalt»-fanen på biblioteksidene (libraryRows.ts)
-  app.get<{ Querystring: { type?: string; libraryId?: string } }>('/api/recommended', async (req) => {
+  app.get<{ Querystring: { type?: string; libraryId?: string; layout?: string } }>('/api/recommended', async (req) => {
     const type = req.query.type === 'show' ? 'show' : 'movie';
     const libraryId = req.query.libraryId || undefined;
-    return cached(`b:${req.user.id}:${type}:${libraryId ?? ''}`, async () => builtinRows(req.user.id, type, libraryId));
+    const layout = rowLayout(req.query.layout);
+    return cached(`b:${req.user.id}:${type}:${libraryId ?? ''}${layout === 'standard' ? '' : `:${layout}`}`, async () => builtinRows(req.user.id, type, libraryId, new Date(), layout));
   });
 
   app.get<{ Params: { id: string } }>('/api/items/:id', async (req) => {
@@ -166,7 +170,7 @@ export default async function libraryRoutes(app: FastifyInstance) {
         `SELECT i.id FROM items i, json_each(i.genres) g WHERE g.value = ? AND i.backdrop IS NOT NULL ${type ? 'AND i.type = ?' : ''} ORDER BY COALESCE(i.rating,0) DESC LIMIT 1`,
         ...([r.name, type].filter(Boolean) as string[]),
       );
-      return { name: r.name, count: r.count, backdropUrl: sample ? `/api/images/items/${sample.id}/backdrop` : null };
+      return { name: r.name, count: r.count, backdropUrl: sample ? `/api/images/items/${sample.id}/backdrop` : null, color: genreColor(r.name) };
     });
   });
 
@@ -201,6 +205,38 @@ export default async function libraryRoutes(app: FastifyInstance) {
        WHERE c.person_id = ? GROUP BY i.id ORDER BY COALESCE(i.year, 0) DESC`,
       p.id,
     );
+    const items = credits.map((c) => ({ ...summary(c, req.user.id), role: c.role, libraryId: c.library_id }));
+    // Personsiden (som Plex): filmografi og «Kjent for» fra TMDB når nøkkelen finnes, ellers titlene her
+    const t = await tmdbPerson(p.tmdb_id ? Number(p.tmdb_id) : null);
+    const local: LocalIndex = new Map();
+    const tmdbIds = t?.credits ? [...new Set([...t.credits.cast, ...t.credits.crew].map((c) => c.id))].slice(0, 900) : [];
+    if (tmdbIds.length) {
+      for (const row of all<{ id: string; type: string; tmdb_id: number }>(
+        `SELECT id, type, tmdb_id FROM items WHERE type IN ('movie', 'show') AND tmdb_id IN (${tmdbIds.map(() => '?').join(',')})`,
+        ...tmdbIds,
+      )) local.set(localKey(row.type === 'show' ? 'show' : 'movie', row.tmdb_id), row.id);
+    }
+    for (const c of credits) if (c.tmdb_id) local.set(localKey(c.type === 'show' ? 'show' : 'movie', c.tmdb_id), c.id);
+    const filmography = t?.credits
+      ? buildFilmography(t.credits, local)
+      : localFilmography(credits.map((c) => ({
+        itemId: c.id, mediaType: c.type === 'show' ? 'show' as const : 'movie' as const, title: c.title, year: c.year ?? null,
+        date: c.premiere_date ? String(c.premiere_date).slice(0, 10) : null, tmdbId: c.tmdb_id ?? null,
+        type: /^(Regi|Manus|Produsent|Skaper|Roman|Historie)$/.test(c.role ?? '') ? ({ Regi: 'Director', Produsent: 'Producer' } as Record<string, string>)[c.role] ?? 'Writer' : 'Actor',
+        role: c.role || null,
+      })));
+    const knownForTitles = (t?.credits ? pickKnownFor(t.credits, t.knownForDepartment, local) : []).map((k) => {
+      const hit = k.itemId ? items.find((i) => i.id === k.itemId) : undefined;
+      return { ...k, seasonCount: hit?.type === 'show' ? hit.childCount ?? null : null, item: hit ?? null };
+    });
+    const libs = new Map<string, { id: string; name: string; type: string; count: number }>();
+    for (const c of credits) {
+      const lib = get<{ id: string; name: string; type: string }>('SELECT id, name, type FROM libraries WHERE id = ?', c.library_id);
+      if (!lib) continue;
+      const hit = libs.get(lib.id) ?? { id: lib.id, name: lib.name, type: lib.type, count: 0 };
+      hit.count++;
+      libs.set(lib.id, hit);
+    }
     return {
       id: p.id,
       name: p.name,
@@ -211,7 +247,13 @@ export default async function libraryRoutes(app: FastifyInstance) {
       deathday: p.deathday,
       placeOfBirth: p.place_of_birth,
       tmdbId: p.tmdb_id,
-      items: credits.map((c) => ({ ...summary(c, req.user.id), role: c.role })),
+      serverName: getSettings().serverName || 'Skjold',
+      items,
+      libraries: [...libs.values()],
+      knownForTitles,
+      watched: items.filter((i) => i.userData.played || i.userData.position > 0).slice(0, 30),
+      extras: [],
+      filmography,
     };
   });
 
