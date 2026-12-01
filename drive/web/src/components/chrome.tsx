@@ -109,17 +109,27 @@ export function Sidebar({ route, folderOwner, currentFolder, onNew }: { route: R
         <NavLink to="/papirkurv" icon="trash" label="Papirkurv" active={v === 'papirkurv'} />
         <NavLink to="/lagring" icon="cloud" label="Lagring" active={v === 'lagring'} />
       </nav>
-      <div class="lagring">
+      <a class="lagring" href="/lagring" onClick={go('/lagring')} title="Se hva som tar plass">
         {me.quota_bytes ? (
           <>
             <div class="maaler"><i style={{ width: `${Math.min(100, (usage / me.quota_bytes) * 100)}%` }} /></div>
             <small>{bytes(usage)} av {bytes(me.quota_bytes)} brukt</small>
           </>
-        ) : (
+        ) : me.disk_total_bytes ? (() => {
+          // Uten grense: hele disken, med din del i aksentfarge og resten av det som er brukt (andre, andre tjenester) dempet.
+          const total = me.disk_total_bytes, brukt = Math.max(0, total - (me.disk_free_bytes ?? 0));
+          const din = Math.min(100, (usage / total) * 100), andre = Math.max(0, Math.min(100, (brukt / total) * 100) - din);
+          return (
+            <>
+              <div class="maaler delt"><i style={{ width: `${Math.max(din, usage ? 1 : 0)}%` }} /><i class="andre" style={{ width: `${andre}%` }} /></div>
+              <small>{bytes(brukt)} av {bytes(total)} brukt på disken</small>
+              <small class="din">Du bruker {bytes(usage)}</small>
+            </>
+          );
+        })() : (
           <small>{bytes(usage)} brukt</small>
         )}
-      </div>
-      {me.role === 'admin' && <NavLink to="/admin" icon="admin" label="Administrasjon" active={v === 'admin'} />}
+      </a>
     </aside>
   );
 }
@@ -137,12 +147,28 @@ export function Topbar({ q, setQ, onMenu, onFilters, onHelp }: { q: string; setQ
       </form>
       <div class="topp-ikoner">
         <button class="ikonknapp skjul-smal" onClick={onHelp} title="Hjelp" aria-label="Hjelp"><Icon name="help" /></button>
-        <button class="ikonknapp skjul-smal" onClick={() => navigate('/innstillinger')} title="Innstillinger" aria-label="Innstillinger"><Icon name="settings" /></button>
+        <InnstillingerKnapp />
         <button class={`ikonknapp${apps ? ' pa' : ''}`} onClick={() => setApps(!apps)} title="Skjold-tjenestene" aria-label="Skjold-tjenestene" aria-expanded={apps}><Icon name="apps" size={22} /></button>
         <ProfileButton me={me} onChange={reloadMe} />
       </div>
       {apps && <AppPicker onClose={() => setApps(false)} />}
     </header>
+  );
+}
+
+/** Tannhjulet: rett til Innstillinger, eller (for admin) en liten meny med Innstillinger og Administrasjon. */
+function InnstillingerKnapp() {
+  const { me, showMenu } = useDrive();
+  return (
+    <button class="ikonknapp skjul-smal" title="Innstillinger" aria-label="Innstillinger" aria-haspopup={me.role === 'admin' ? 'menu' : undefined}
+      onClick={(e) => {
+        if (me.role !== 'admin') return navigate('/innstillinger');
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        showMenu(r.right - 220, r.bottom + 8, [
+          { label: 'Innstillinger', icon: 'settings', onClick: () => navigate('/innstillinger') },
+          { label: 'Administrasjon', icon: 'admin', onClick: () => navigate('/admin') },
+        ]);
+      }}><Icon name="settings" /></button>
   );
 }
 
@@ -205,6 +231,7 @@ function ProfileButton({ me, onChange }: { me: import('../api').Me; onChange: ()
       showMenu(r.right - 240, r.bottom + 8, [
         { label: `${me.name} (${me.username})`, icon: 'users', onClick: () => navigate('/innstillinger') },
         { label: 'Innstillinger', icon: 'settings', onClick: () => navigate('/innstillinger') },
+        ...(me.role === 'admin' ? [{ label: 'Administrasjon', icon: 'admin', onClick: () => navigate('/admin') }] : []),
         { label: dark ? 'Lyst tema' : 'Mørkt tema', icon: dark ? 'sun' : 'moon', onClick: theme },
         'skille',
         { label: 'Logg ut', icon: 'logout', onClick: () => void api.post('/api/auth/logout').then(() => location.assign('/')) },

@@ -4,7 +4,7 @@ import { api, ApiError, type Me, type User } from '../api';
 import { bytes, full } from '../format';
 import { Icon } from '../components/icons';
 import { Avatar, ContextMenu, Modal, toast, type MenuItem } from '../components/ui';
-import { Flis, Merknad, Overstyr, Seksjon, TilkoblingRad, kortAdresse, type Prikk } from '../components/admin';
+import { Flis, InnstillingerFaner, Merknad, Overstyr, Seksjon, TilkoblingRad, kortAdresse, type Prikk } from '../components/admin';
 import { KontorRad, kontorStatus, type KontorAdmin } from './KontorInnstillinger';
 import { SmbAdminRad } from './SmbImport';
 
@@ -71,7 +71,7 @@ export function Admin({ me }: { me: Me }) {
 
   return (
     <main class="innhold innstillinger admin">
-      <h1 class="sidetittel">Administrasjon</h1>
+      <InnstillingerFaner aktiv="admin" admin />
       <Oversikt cloud={cloud} kontor={kontor} users={users} stats={stats} />
       <div class="admin-kolonner">
         <Users me={me} list={users} reload={() => { void loadUsers(); void loadStats(); }} />
