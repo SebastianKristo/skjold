@@ -1572,3 +1572,32 @@
     border-radius: 10px 10px 0 0;
   }
 }
+
+/* Plassholdere mens rader lastes («Anbefalt» på biblioteksidene) */
+.skel {
+  display: block;
+  border-radius: var(--r-sm);
+  background: var(--placeholder);
+  position: relative;
+  overflow: hidden;
+}
+.skel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.06) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: m-shimmer 1.4s var(--ease-standard) 300ms infinite;
+}
+.skel--title {
+  height: 20px;
+}
+.skel--line {
+  height: 12px;
+  width: 70%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel::after {
+    animation: none;
+  }
+}
