@@ -45,6 +45,11 @@ function itemsFilter(q: Record<string, string | undefined>, userId: string) {
     where.push('EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?)');
     params.push(q.genre);
   }
+  // «Mer fra <studio>» (Apple-detaljsiden): studioet står i items.studios (JSON-liste); serier og filmer
+  if (q.studio) {
+    where.push('EXISTS (SELECT 1 FROM json_each(i.studios) s WHERE s.value = ?)');
+    params.push(q.studio);
+  }
   if (q.year) {
     where.push('i.year = ?');
     params.push(Number(q.year));

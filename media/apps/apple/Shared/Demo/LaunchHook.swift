@@ -9,6 +9,8 @@ import UIKit
 //   -SkjoldOpen <rute>       åpner en side etter oppstart: item:<demo-id>, seeAll:shows, seeAll:movies, search, home
 //   -SkjoldLandscape YES     ber om liggende format (iPadOS med vinduer lar ikke appen bestemme; arbeidsflyten
 //                            dreier derfor simulatoren selv med ⌘←)
+//   -SkjoldScroll <merke>    iPhone-detaljsiden ruller til et merke etter oppstart: play (avspillingsknappen festet
+//                            øverst), seasons (sesongraden), cast (rollelisten) eller related (lignende titler)
 //
 // Uten startargumentene gjør kroken ingenting, så den kan stå i utgivelsesbygg.
 
@@ -29,6 +31,15 @@ enum LaunchHook {
             default: return nil
             }
         }
+    }
+
+    /// `-SkjoldScroll <merke>`: brukes én gang, av den første detaljsiden som vises.
+    @MainActor private static var scrollTarget = UserDefaults.standard.string(forKey: "SkjoldScroll")
+
+    @MainActor
+    static func takeScrollTarget() -> String? {
+        defer { scrollTarget = nil }
+        return scrollTarget
     }
 
     /// `-SkjoldLandscape YES`: ber om liggende format. Virker bare der systemet lar appen bestemme retningen.

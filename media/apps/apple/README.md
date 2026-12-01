@@ -18,7 +18,7 @@ Bygg med **Xcode 26** for å få Liquid Glass på iOS/iPadOS/macOS/tvOS 26 (eldr
 
 | Område | Hva som skjer |
 |---|---|
-| **Tab bar (iPhone)** | Flytende glass-tabbar med egen glass-søkeknapp (`role: .search`) |
+| **Fanelinje (iPhone)** | Som Plex på iPhone: systemets flytende Liquid Glass-fanelinje nederst med Hjem, Filmer, Serier, For deg og Kalender, valgt fane gul (`CompactTabs` i `MainView.swift`). Søk, Cast, favoritter og profilen står oppe til høyre (`Shared/Screens/PhonePlex.swift`) |
 | **Fanekapsel (iPad)** | Som Plex på iPad: ingen sidepanel og ingen fanelinje øverst. Hjem, Filmer, Serier, For deg og Kalender i en flytende kapsel nederst (`Shared/App/PadTabs.swift`); Se sammen, Nedlastinger og Innstillinger under profilbildet. Kapselen er borte på detaljsidene |
 | **Mac (kopi av web)** | Fanekapselen og «Bland» på biblioteksidene, sorteringsvalgene, de runde knappene på detaljsiden, verktøyene på kortene, søkelisten og menyene er glass |
 | **Plakatbilder** | Hero og bakgrunnsbilder fortsetter speilet og uskarpt under sidepanel og verktøylinjer (`backgroundExtensionEffect`) |
@@ -88,7 +88,9 @@ Hjem, en serie, en sesong, en film, en episode, «Se alle» og søk. Bildene las
 og skrives også i jobbloggen som JPEG i base64 (linjer `BILDE:<navn>:<data>`) for den som ikke når artifact-lagringen
 (for eksempel en sky-økt bak en proxy). Pakk dem ut med `gh api repos/<eier>/skjold-media-server/actions/jobs/<jobb>/logs`
 og en liten base64-dekoder.
-Kjør den med «Run workflow» (valgfritt: navnet på en simulator), eller push til grenen `claude/ipad-skjermbilder`.
+Kjør den med «Run workflow» (valgfritt: familien `ipad` / `iphone` og navnet på en simulator), eller push til grenen
+`claude/ipad-skjermbilder` (iPad) eller `claude/iphone-skjermbilder` (iPhone 17 Pro i stående format: Hjem, en episode og en
+serie – også rullet –, en film og en sesong).
 
 Appen åpnes med en testkrok (`Shared/Demo/LaunchHook.swift`) som ikke gjør noe uten startargumentene:
 
@@ -96,6 +98,7 @@ Appen åpnes med en testkrok (`Shared/Demo/LaunchHook.swift`) som ikke gjør noe
 |---|---|
 | `-SkjoldDemo YES` | Starter demomodus med en gang (eksempelinnholdet i `Shared/Demo/`) |
 | `-SkjoldOpen <rute>` | Åpner en side etter oppstart: `home`, `search`, `seeAll:shows`, `seeAll:movies` eller `item:<id>` (id-ene i `DemoServer.swift`, f.eks. `demo-open-movies`, `demo-open-movies-s1`, `demo-sintel`, `demo-open-movies-s1e1`) |
+| `-SkjoldScroll <merke>` | iPhone-detaljsiden ruller etter oppstart: `play` (avspillingsknappen festet øverst), `seasons`, `cast` eller `related` |
 | `-SkjoldLandscape YES` | Ber om liggende format (iPadOS med vinduer lar ikke appen bestemme, så arbeidsflyten dreier simulatoren med ⌘← i Simulator-appen) |
 
 Lokalt: `xcrun simctl launch <udid> no.kristo.skjold.media.app -SkjoldDemo YES -SkjoldOpen item:demo-sintel`.
