@@ -293,3 +293,6 @@ bash <(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/
 ```
 
 Skriptet skriver riktig ikonadresse i malene under `/boot/config/plugins/dockerMan/templates-user/` (med en kopi av den gamle malen) og tømmer ikonmellomlageret for Skjold-containerne.
+
+**Om malene:** Unraid gjør `Default="a|b|c"` om til en nedtrekksliste og velger første bit. Regler med `|` (f.eks.
+`SP_ALLOW_GET` i `skjold-docker-les` og `skjold-docker-proxy`) skal derfor ha `Default=""` og stå bare som verdi.
