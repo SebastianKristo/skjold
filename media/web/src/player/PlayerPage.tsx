@@ -927,7 +927,7 @@ function Player({ session }: { session: PlayerSession }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showNext, autoNext]);
 
-  useInterval(() => setCountdown((c) => (c == null ? c : c - 1)), countdown != null && countdown > 0 && playing ? 1000 : null);
+  useInterval(() => setCountdown((c) => (c == null ? c : c - 1)), countdown != null && countdown > 0 && playing && !panel ? 1000 : null);
 
   useEffect(() => {
     if (countdown != null && countdown <= 0) autoAdvance();
@@ -1512,21 +1512,22 @@ function Player({ session }: { session: PlayerSession }) {
         />
       )}
 
-      {!mini && skipSeg && canSkip && !scrubbing && !finished && (skipMode === 'ask' || follower || skippedRef.current.has(skipSeg.id)) && (
+      {/* Skjules mens en meny eller et panel er åpent – ellers la knappen seg over menyen (1.12.2026) */}
+      {!mini && !panel && skipSeg && canSkip && !scrubbing && !finished && (skipMode === 'ask' || follower || skippedRef.current.has(skipSeg.id)) && (
         <button className={`skip-pill glass ${skipSeg.type === 'commercial' ? 'skip-pill--ad' : ''}`} onClick={skipSegment} autoFocus>
           Hopp over {SKIP_WORD[skipSeg.type]}
           <Icon name="skip" size={16} />
         </button>
       )}
 
-      {!mini && creditsPill && !scrubbing && (
+      {!mini && !panel && creditsPill && !scrubbing && (
         <button className="skip-pill glass" onClick={skipCredits} autoFocus>
           Hopp over rulletekst
           <Icon name="skip" size={16} />
         </button>
       )}
 
-      {!mini && showNext && next && (
+      {!mini && !panel && showNext && next && (
         <NextEpisodeCard
           episode={next}
           mode={nextMode ?? 'off'}
