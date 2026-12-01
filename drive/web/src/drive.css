@@ -594,6 +594,30 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .sidestolpe::-webkit-scrollbar
 .lagring-skann > span { flex: 1; line-height: 1.45; }
 .admin-seksjon .versjon { margin: 10px 0 0; font-size: 11.5px; }
 
+/* innstillinger (samme oppsett som Administrasjon) */
+.tilkobling-knapper { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.tilkobling-knapper .ikonknapp { width: 32px; height: 32px; }
+.tilkobling-linje .pille { flex-shrink: 0; padding: 0 7px; font-size: 10.5px; }
+.tilkobling-innhold .godkjenn-kort { padding: 6px 0 12px; }
+.tilkobling-innhold .godkjenn-kode { margin: 0; padding: 0; border: 0; }
+.segment.liten button { padding: 4px 12px; min-height: 30px; font-size: 13px; }
+.stablet.tynn { display: flex; height: 4px; margin: 0; border-radius: 2px; gap: 1px; }
+.innst-lagring { margin: 0 0 12px; }
+.innst-tall { margin: 0 0 10px; font-size: 14px; }
+.innst-tall b { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.innst-lagring .stablet { margin-bottom: 10px; }
+.innst-liste { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; }
+.innst-liste li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--linje); }
+.innst-liste li:first-child { border-top: 0; padding-top: 0; }
+.innst-liste .hvem { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.innst-liste .hvem b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.innst-liste .hvem small { font-size: 12.5px; }
+.innst-qr { display: flex; align-items: center; gap: 16px; }
+.innst-qr .qr { width: 128px; height: 128px; flex-shrink: 0; }
+@media (min-width: 1200px) {
+  .admin-kolonner.like { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
 @media (max-width: 1100px) {
   .oversikt { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -618,5 +642,10 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .sidestolpe::-webkit-scrollbar
   .tilkobling-hjelp, .tilkobling-innhold { margin-left: 0; }
   .tilkobling-hode { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; }
   .tilkobling-logo { width: 34px; height: 34px; border-radius: 10px; }
+  .innst-qr { flex-direction: column; align-items: flex-start; }
+  .innstillinger .tilkobling-linje { flex-wrap: wrap; white-space: normal; row-gap: 0; }
+  .tilkobling-knapper:has(.segment) { grid-column: 2 / -1; }
+  .oversikt-flis > b .dempet { font-size: 13px; }
+  .skjul-mobil { display: none; }
   .lagring-skann { flex-direction: column; align-items: flex-start; }
 }

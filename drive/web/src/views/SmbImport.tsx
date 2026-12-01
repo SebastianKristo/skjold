@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, ApiError } from '../api';
 import { bytes, when } from '../format';
 import { Icon } from '../components/icons';
-import { Modal, toast } from '../components/ui';
-import { Merknad, TilkoblingRad } from '../components/admin';
+import { ContextMenu, Modal, toast, type MenuItem } from '../components/ui';
+import { Merknad, Seksjon, TilkoblingRad } from '../components/admin';
 import { folderUrl, navigate } from '../router';
 
 /*
@@ -449,10 +449,11 @@ export function SmbJobbPanel({ jobb: start, onClose, onFerdig }: { jobb: SmbJobb
   );
 }
 
-/** Lagrede delinger i Innstillinger. */
-export function SmbKort({ onImport }: { onImport: (d?: SmbDeling) => void }) {
+/** Innstillinger → Nettverksdelinger (SMB): de lagrede delingene, én rad hver, og «Ny import». */
+export function SmbSeksjon({ onImport }: { onImport: (d?: SmbDeling) => void }) {
   const smb = useSmb();
   const [lagrede, setLagrede] = useState<SmbDeling[]>([]);
+  const [meny, setMeny] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const last = () => void api.get<{ delinger: SmbDeling[] }>('/api/smb/delinger').then((r) => setLagrede(r.delinger)).catch(() => undefined);
   useEffect(last, []);
   if (!smb || !smb.tilgjengelig || !smb.tillatt) return null;
@@ -465,25 +466,32 @@ export function SmbKort({ onImport }: { onImport: (d?: SmbDeling) => void }) {
       fail(e);
     }
   };
+  const apneMeny = (ev: MouseEvent, d: SmbDeling) => {
+    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    setMeny({ x: r.right - 220, y: r.bottom + 4, items: [{ label: 'Glem delingen', icon: 'trash', danger: true, onClick: () => void slett(d) }] });
+  };
+  const status = (d: SmbDeling) => (d.sist_status === 'feilet' || d.sist_status === 'kvote' ? 'rod' : d.sist_importert ? 'gronn' : 'gra');
   return (
-    <section class="kort">
-      <header><Icon name="nettverk" /><h2>Nettverksdelinger (SMB)</h2></header>
-      <p class="dempet">Importer mapper og filer fra en Windows-deling, Unraid, TrueNAS eller en annen NAS. Lagrede delinger kan importeres på nytt; da hentes bare nye og endrede filer.</p>
-      {lagrede.length > 0 && (
-        <ul class="brukere smb-lagrede">
-          {lagrede.map((d) => (
-            <li key={d.id}>
-              <Icon name="nettverk" size={18} />
-              <span class="hvem"><b>{d.navn}</b><code class="dempet">{d.adresse}{d.mål ? ` → ${d.mål.path}` : ''}</code>
-                <small class="dempet">{d.sist_importert ? `Sist importert ${when(d.sist_importert)}${d.sist_melding ? `: ${d.sist_melding}` : ''}` : 'Ikke importert ennå'}</small></span>
-              <button class="knapp liten kontur" onClick={() => onImport(d)}>Importer</button>
-              <button class="ikonknapp" onClick={() => void slett(d)} aria-label={`Glem ${d.navn}`}><Icon name="trash" size={18} /></button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div class="knapperad"><button class="knapp" onClick={() => onImport()}><Icon name="plus" size={16} /> Importer fra nettverksdeling</button></div>
-    </section>
+    <Seksjon tittel="Nettverksdelinger (SMB)" antall={lagrede.length || undefined}
+      right={<button class="knapp liten" onClick={() => onImport()}><Icon name="plus" size={16} /> Ny import</button>}>
+      <div class="tilkoblinger">
+        {lagrede.map((d) => (
+          <TilkoblingRad key={d.id} ikon="nettverk" farge="#5fb3a1" tittel={d.navn} prikk={status(d)}
+            status={d.sist_importert ? `Importert ${when(d.sist_importert)}` : 'Ikke importert'}
+            linje={<><span class="mono">{d.adresse}</span>{d.mål && <><span class="skille">→</span><span>{d.mål.path}</span></>}</>}
+            hjelp={d.sist_melding ?? undefined}
+            knapp={<>
+              <button class="knapp liten" onClick={() => onImport(d)}>Importer</button>
+              <button class="ikonknapp" title="Flere valg" aria-label={`Flere valg for ${d.navn}`} onClick={(e) => apneMeny(e, d)}><Icon name="more" size={18} /></button>
+            </>} />
+        ))}
+        {!lagrede.length && (
+          <TilkoblingRad ikon="nettverk" farge="#5fb3a1" tittel="Ingen lagrede delinger" linje="Windows, Unraid, TrueNAS eller en annen NAS"
+            hjelp="Importer mapper og filer fra en deling på nettet hjemme. Lagrede delinger kan importeres på nytt; da hentes bare nye og endrede filer." />
+        )}
+      </div>
+      {meny && <ContextMenu x={meny.x} y={meny.y} items={meny.items} onClose={() => setMeny(null)} />}
+    </Seksjon>
   );
 }
 

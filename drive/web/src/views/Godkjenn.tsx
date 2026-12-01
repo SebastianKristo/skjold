@@ -59,7 +59,7 @@ async function svar(f: Ventende, s: number | 'avvis') {
   }
 }
 
-function Foresporsel({ f, onSvar }: { f: Ventende; onSvar: () => void }) {
+export function Foresporsel({ f, onSvar }: { f: Ventende; onSvar: () => void }) {
   const [opptatt, setOpptatt] = useState(false);
   const trykk = async (s: number | 'avvis') => {
     setOpptatt(true);
@@ -95,35 +95,8 @@ export function GodkjennVarsel({ data, oppdater }: { data: GodkjennData | null; 
   );
 }
 
-/** Kortet i Innstillinger: «Godkjenn innlogging» med det som venter, og «Skriv inn kode». */
-export function GodkjennKort({ data, oppdater, skjold }: { data: GodkjennData | null; oppdater: () => void; skjold: boolean }) {
-  const ny = data?.trengerNyInnlogging;
-  const logg = () => { location.href = `/api/auth/skjold/login?return_to=${encodeURIComponent('/innstillinger')}`; };
-  return (
-    <section class="kort">
-      <header><Icon name="lock" /><h2>Godkjenn innlogging</h2></header>
-      {data === null ? <p class="dempet">Henter …</p>
-        : ny ? (
-          <>
-            <p class="dempet">{data.tilgjengelig === false
-              ? 'Logg inn med Skjold er ikke satt opp på denne serveren.'
-              : 'Logg inn med Skjold på nytt for å godkjenne fra denne enheten.'}</p>
-            {data.tilgjengelig !== false && (skjold
-              ? <button class="knapp skjold" onClick={logg}><span class="skjold-prikk" /> Logg inn med Skjold på nytt</button>
-              : <p class="dempet">Koble brukeren til Skjold-kontoen først (under Profil).</p>)}
-          </>
-        ) : data.ventende.length ? (
-          data.ventende.map((f) => <Foresporsel key={f.rid} f={f} onSvar={oppdater} />)
-        ) : (
-          <p class="dempet">Ingen venter nå. Når du logger inn på Skjold-kontoen på en ny enhet, kan du godkjenne det her.</p>
-        )}
-      {!ny && data !== null && <SkrivKode />}
-    </section>
-  );
-}
-
 /** «Skriv inn kode»: koden en server viser (f.eks. Skjold Media under Innstillinger), som /koble i Skjold Cloud. */
-function SkrivKode() {
+export function SkrivKode({ tittel = true }: { tittel?: boolean }) {
   const [kode, setKode] = useState('');
   const [info, setInfo] = useState<KobleInfo | null>(null);
   const [fjern, setFjern] = useState(true);
@@ -152,7 +125,7 @@ function SkrivKode() {
   };
   return (
     <div class="godkjenn-kode">
-      <h3>Skriv inn kode</h3>
+      {tittel && <h3>Skriv inn kode</h3>}
       {!info ? (
         <>
           <p class="dempet">Koble en server til Skjold-kontoen med koden den viser.</p>
