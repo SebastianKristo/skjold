@@ -1001,6 +1001,10 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .launch .ls-name { position: absolute; left: 0; right: 0; text-align: center; font: 600 1em "Sora", sans-serif; letter-spacing: .22em; text-indent: .22em; color: #f2f2ee; opacity: 0; animation: ls-name .52s cubic-bezier(.2,.7,.2,1) .56s both; pointer-events: none; }
 @keyframes ls-name { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .launch .ls-name { animation: none; opacity: 1; } }
+
+/* iPhone/iPad-spilleren: intro (lilla) og rulletekst (rosa) som soner på tidslinjen, som på web og Mac */
+.track .zn { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: rgba(139,128,245,.9); pointer-events: none; }
+.track .zn.cr { background: rgba(240,110,136,.9); }
 </style>
 
 <div class="page">
@@ -1788,7 +1792,7 @@ function iosPlayer(d) {
     ${pill}${panel}
     <div class="bot" style="padding:0 ${pad}px ${compact ? 36 : 22}px">
       <div class="tools"><button data-act="psubs" aria-label="Undertekster">${ic('cc')}</button><button data-act="pset" aria-label="Innstillinger">${ic('gear')}</button></div>
-      <div class="scrub"><span>${fmt(t)}</span><div class="track" data-seek><i style="width:${frac * 100}%"></i><b style="left:${frac * 100}%"></b></div><span>-${fmt(st.dur - t)}</span></div>
+      <div class="scrub"><span>${fmt(t)}</span><div class="track" data-seek><i style="width:${frac * 100}%"></i><em class="zn" style="left:${INTRO[0] / st.dur * 100}%;width:${(INTRO[1] - INTRO[0]) / st.dur * 100}%"></em><em class="zn cr" style="left:${CREDITS[0] / st.dur * 100}%;width:${(CREDITS[1] - CREDITS[0]) / st.dur * 100}%"></em><b style="left:${frac * 100}%"></b></div><span>-${fmt(st.dur - t)}</span></div>
       <div class="chev"><button data-act="closePlayer" aria-label="Lukk spilleren">${ic('chev')}</button></div>
     </div></div>`;
 }
