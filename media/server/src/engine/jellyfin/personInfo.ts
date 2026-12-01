@@ -1,12 +1,13 @@
 /**
  * Mer om en person (Innhold › person): yrker, lenker (IMDb, TMDB, Instagram, X, Facebook, TikTok, YouTube, nettside)
  * og biografi. Jellyfin henter ikke personinfo før noen ber om det, så vi spør TMDB direkte når nøkkelen finnes
- * (bufret i en uke), og ber ellers Jellyfin hente den (én gang per døgn per person).
+ * (bufret i en uke, sammen med filmografien fra combined_credits), og ber ellers Jellyfin hente den (én gang per døgn per person).
  */
 import { getSettings } from '../../settings.js';
 import { tmdbEnabled, tmdbGet } from '../../metadata/tmdb.js';
 import { jf } from './client.js';
 import type { Dto } from './map.js';
+import { slimCredits, type PersonCredits } from '../../personPage.js';
 
 export type PersonLinkKind = 'imdb' | 'tmdb' | 'instagram' | 'x' | 'facebook' | 'tiktok' | 'youtube' | 'web';
 export interface PersonLink {
@@ -67,6 +68,8 @@ interface TmdbPerson {
   alsoKnownAs: string[];
   homepage: string | null;
   external: Dto | null;
+  /** Filmografien (combined_credits, utdrag) – personsiden (personPage.ts). */
+  credits: PersonCredits | null;
 }
 
 const cache = new Map<number, { at: number; p: Promise<TmdbPerson | null> }>();
@@ -79,7 +82,7 @@ export function tmdbPerson(tmdbId: number | null): Promise<TmdbPerson | null> {
   if (hit && Date.now() - hit.at < WEEK) return hit.p;
   const p = (async () => {
     const lang = getSettings().metadataLanguage || 'nb-NO';
-    const d = await tmdbGet<Dto>(`/person/${tmdbId}`, { language: lang, append_to_response: 'external_ids' });
+    const d = await tmdbGet<Dto>(`/person/${tmdbId}`, { language: lang, append_to_response: 'external_ids,combined_credits' });
     let bio: string | null = typeof d.biography === 'string' && d.biography.trim() ? d.biography.trim() : null;
     if (!bio && !/^en/i.test(lang)) {
       const en = await tmdbGet<Dto>(`/person/${tmdbId}`, { language: 'en-US' }).catch(() => null);
@@ -94,12 +97,30 @@ export function tmdbPerson(tmdbId: number | null): Promise<TmdbPerson | null> {
       alsoKnownAs: Array.isArray(d.also_known_as) ? d.also_known_as.filter((x: unknown) => typeof x === 'string').slice(0, 6) : [],
       homepage: d.homepage || null,
       external: d.external_ids ? { ...d.external_ids, id: String(tmdbId) } : { id: String(tmdbId) },
+      credits: slimCredits(d.combined_credits),
     };
   })().catch(() => {
     cache.delete(tmdbId);
     return null;
   });
   cache.set(tmdbId, { at: Date.now(), p });
+  return p;
+}
+
+const seasons = new Map<number, { at: number; p: Promise<number | null> }>();
+
+/** Antall sesonger i en TMDB-serie («3 sesonger» under «Kjent for»), bufret i en uke. null uten nøkkel eller ved feil. */
+export function tmdbSeasonCount(tvId: number): Promise<number | null> {
+  if (!tvId || !tmdbEnabled()) return Promise.resolve(null);
+  const hit = seasons.get(tvId);
+  if (hit && Date.now() - hit.at < WEEK) return hit.p;
+  const p = tmdbGet<Dto>(`/tv/${tvId}`, {})
+    .then((d) => (typeof d.number_of_seasons === 'number' ? d.number_of_seasons : null))
+    .catch(() => {
+      seasons.delete(tvId);
+      return null;
+    });
+  seasons.set(tvId, { at: Date.now(), p });
   return p;
 }
 
