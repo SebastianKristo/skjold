@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { Icon } from './icons';
+import { navigate } from '../router';
 
 export type Prikk = 'gronn' | 'gul' | 'rod' | 'gra';
 
@@ -95,3 +96,22 @@ export function Overstyr({ open, children }: { open?: boolean; children: Compone
 
 /** Adressen uten https:// og skråstrek på slutten, til korte linjer. */
 export const kortAdresse = (u: string) => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+/**
+ * Innstillinger og Administrasjon er én side med to faner (Administrasjon bare for admin). Fanene er lenker, så
+ * /innstillinger og /admin virker som før.
+ */
+export function InnstillingerFaner({ aktiv, admin }: { aktiv: 'meg' | 'admin'; admin: boolean }) {
+  const lenke = (til: string) => (e: Event) => { e.preventDefault(); navigate(til); };
+  return (
+    <header class="innst-hode">
+      <h1 class="sidetittel">Innstillinger</h1>
+      {admin && (
+        <nav class="innst-faner" role="tablist" aria-label="Innstillinger">
+          <a href="/innstillinger" role="tab" aria-selected={aktiv === 'meg'} class={aktiv === 'meg' ? 'pa' : ''} onClick={lenke('/innstillinger')}><Icon name="users" size={16} />Min konto</a>
+          <a href="/admin" role="tab" aria-selected={aktiv === 'admin'} class={aktiv === 'admin' ? 'pa' : ''} onClick={lenke('/admin')}><Icon name="admin" size={16} />Administrasjon</a>
+        </nav>
+      )}
+    </header>
+  );
+}

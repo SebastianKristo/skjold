@@ -4,7 +4,7 @@ import { api, ApiError, type Me } from '../api';
 import { bytes, when } from '../format';
 import { Icon } from '../components/icons';
 import { Avatar, Modal, toast } from '../components/ui';
-import { Flis, Seksjon, TilkoblingRad, kortAdresse } from '../components/admin';
+import { Flis, InnstillingerFaner, Seksjon, TilkoblingRad, kortAdresse } from '../components/admin';
 import { useDrive } from '../ctx';
 import { Foresporsel, SkrivKode, type GodkjennData } from './Godkjenn';
 import { ConnectDiskDialog, useDisks } from './Disk';
@@ -52,7 +52,7 @@ export function Settings({ me, onChange }: { me: Me; onChange: () => void }) {
 
   return (
     <main class="innhold innstillinger admin">
-      <h1 class="sidetittel">Innstillinger</h1>
+      <InnstillingerFaner aktiv="meg" admin={me.role === 'admin'} />
       <Oversikt me={me} info={info} pk={pk} bruk={bruk} appPw={appPw} disker={disker.enabled ? disker.disks.length : null} godkjenn={godkjenn} />
       <div class="admin-kolonner like">
         <div class="admin-side">
@@ -551,16 +551,24 @@ function Card({ icon, title, children }: { icon: string; title: string; children
 
 export function Usage() {
   const [u] = useBruk();
+  const { me } = useDrive();
   if (!u) return null;
-  const total = u.quota_bytes ?? Math.max(u.used_bytes, 1);
+  // Uten lagringsgrense måles alt mot hele disken: dine filer per type, det andre på disken (andre brukere og tjenester)
+  // og det som er ledig. Med grense måles det mot grensen.
+  const disk = !u.quota_bytes && me.disk_total_bytes ? { total: me.disk_total_bytes, ledig: me.disk_free_bytes ?? 0 } : null;
+  const total = u.quota_bytes ?? disk?.total ?? Math.max(u.used_bytes, 1);
+  const andre = disk ? Math.max(0, disk.total - disk.ledig - u.used_bytes) : 0;
   return (
     <Card icon="storage" title="Lagring">
-      <p class="stor-tall">{bytes(u.used_bytes)}<small class="dempet"> {u.quota_bytes ? `av ${bytes(u.quota_bytes)}` : 'brukt'}</small></p>
+      <p class="stor-tall">{bytes(u.used_bytes)}<small class="dempet"> {u.quota_bytes ? `av ${bytes(u.quota_bytes)}` : disk ? `brukt av deg · ${bytes(disk.ledig)} ledig av ${bytes(disk.total)}` : 'brukt'}</small></p>
       <div class="stablet">
-        {Object.entries(u.by_type).map(([k, v]) => <i key={k} title={`${TYPE_NAVN[k] ?? k}: ${bytes(v)}`} style={{ width: `${(v / total) * 100}%`, background: TYPE_FARGE[k] ?? '#8b8b86' }} />)}
+        {Object.entries(u.by_type).map(([k, v]) => <i key={k} title={`${TYPE_NAVN[k] ?? k}: ${bytes(v)}`} style={{ width: `${Math.max((v / total) * 100, v ? 0.4 : 0)}%`, background: TYPE_FARGE[k] ?? '#8b8b86' }} />)}
+        {disk && andre > 0 && <i title={`Annet på disken: ${bytes(andre)}`} style={{ width: `${(andre / total) * 100}%`, background: 'var(--dempet)', opacity: 0.35 }} />}
       </div>
       <ul class="forklaring">
         {Object.entries(u.by_type).map(([k, v]) => <li key={k}><i style={{ background: TYPE_FARGE[k] ?? '#8b8b86' }} />{TYPE_NAVN[k] ?? k} <span class="mono dempet">{bytes(v)}</span></li>)}
+        {disk && <li><i style={{ background: 'var(--dempet)', opacity: 0.35 }} />Annet på disken <span class="mono dempet">{bytes(andre)}</span></li>}
+        {disk && <li><i style={{ background: 'var(--linje)' }} />Ledig <span class="mono dempet">{bytes(disk.ledig)}</span></li>}
         <li><i style={{ background: 'var(--linje)' }} />Papirkurv <span class="mono dempet">{bytes(u.trash_bytes)}</span></li>
         <li><i style={{ background: 'var(--linje)' }} />Eldre versjoner <span class="mono dempet">{bytes(u.versions_bytes)}</span></li>
       </ul>

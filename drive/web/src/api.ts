@@ -114,6 +114,9 @@ export interface Me extends User {
   quota_bytes: number | null;
   used_bytes: number;
   has_password: boolean;
+  /** Disken filene ligger på (null hvis serveren ikke kunne lese den). */
+  disk_total_bytes?: number | null;
+  disk_free_bytes?: number | null;
 }
 
 export interface Share {

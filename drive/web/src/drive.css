@@ -60,6 +60,13 @@ textarea { font: inherit; color: inherit; resize: vertical; }
 .tre-tom { padding: 4px 0 6px 48px; font-size: 13px; }
 .lagring { padding: 2px 14px 10px 52px; display: flex; flex-direction: column; gap: 7px; margin-top: -4px; }
 .lagring small { color: var(--dempet); font-size: 12px; }
+a.lagring { text-decoration: none; color: inherit; border-radius: 10px; }
+a.lagring:hover small { color: var(--tekst); }
+.lagring small.din { margin-top: -4px; font-size: 11.5px; opacity: 0.85; }
+.maaler.delt { display: flex; gap: 0; }
+.maaler.delt i { border-radius: 0; }
+.maaler.delt i:first-child { border-radius: 3px 0 0 3px; }
+.maaler.delt i.andre { background: var(--dempet); opacity: 0.45; }
 .maaler { height: 4px; border-radius: 3px; background: var(--linje); overflow: hidden; }
 .maaler i { display: block; height: 100%; background: var(--aksent); border-radius: 3px; transition: width 0.2s; }
 .sidestolpe > .nav:last-child { margin-top: auto; }
@@ -665,3 +672,10 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .sidestolpe::-webkit-scrollbar
   .skjul-mobil { display: none; }
   .lagring-skann { flex-direction: column; align-items: flex-start; }
 }
+
+/* Innstillinger og Administrasjon: én side med to faner */
+.innst-hode { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.innst-faner { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--flate2, rgba(255,255,255,.05)); border: 1px solid var(--linje); }
+.innst-faner a { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 999px; color: var(--dempet); text-decoration: none; font-size: 13.5px; font-weight: 500; }
+.innst-faner a:hover { color: var(--tekst); }
+.innst-faner a.pa { background: var(--aksent); color: #fff; }

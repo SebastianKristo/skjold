@@ -97,7 +97,12 @@ export function authRoutes(f: FastifyInstance, app: App) {
     return { ok: true };
   });
 
-  f.get('/api/me', async (req) => meUser(db, requireUser(req)));
+  // Med disken filene ligger på, så sidemenyen kan vise «X av Y» også uten lagringsgrense.
+  f.get('/api/me', async (req) => {
+    const me = meUser(db, requireUser(req));
+    const disk = await statfs(ctx.config.filesDir).catch(() => null);
+    return { ...me, disk_total_bytes: disk ? disk.blocks * disk.bsize : null, disk_free_bytes: disk ? disk.bavail * disk.bsize : null };
+  });
 
   f.patch('/api/me', async (req) => {
     const u = requireUser(req);
