@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Animated, FlatList, Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as A from '../../src/actions';
@@ -25,7 +25,7 @@ import { toast } from '../../src/store';
 import { VideoPage } from '../../src/components/VideoPage';
 import { fitSize, ZoomImage, type ZoomKommando } from '../../src/components/ZoomImage';
 import { BRED_VISNING, INFO_BREDDE, INFO_NOKKEL, infoValgNa, Verktoyrad, type Verktoy } from '../../src/components/visning/Verktoyrad';
-import { dialogApen } from '../../src/components/Dialog';
+import { dialogApen, DialogHost, ToastHost } from '../../src/components/Dialog';
 import { getJson, setJson } from '../../src/storage';
 import { getViewerList } from '../../src/store';
 import { skalApneInfo, skalLukke, type SveipHandlere } from '../../src/sveip';
@@ -49,6 +49,7 @@ export default function Viewer() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const win = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const fokus = useIsFocused();
   const wide = useIsWide();
   const bred = win.width >= BRED_VISNING;
   const [list, setList] = useState<Asset[]>(() => getViewerList());
@@ -582,6 +583,10 @@ export default function Viewer() {
         />
       ) : null}
       <EksportVert />
+      {/* Dialoger og meldinger i denne skjermen. Den er modal på iOS, så rotens vinduer synes ikke over den.
+          Bare mens skjermen er øverst: ligger en annen skjerm over, viser roten dem. */}
+      {fokus ? <DialogHost lokal /> : null}
+      {fokus ? <ToastHost lokal /> : null}
     </View>
   );
 }

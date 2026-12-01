@@ -43,17 +43,20 @@ export function KapselKnapp({ icon, label, onPress, color = '#fff', fill, aktiv 
   );
 }
 
-/** Tekst i en glasskapsel (Avbryt, Ferdig). `fremhevet`: fylt med aksentfargen. */
+/**
+ * Tekst i en glasskapsel (Avbryt, Ferdig). `fremhevet`: fylt med aksentfargen.
+ * Glasset er bare pynt her (ikke «interactive»): da tar Pressable alltid trykket selv, og knappen svarer med en gang.
+ */
 export function TekstKapsel({ tekst, onPress, fremhevet, disabled, style }: { tekst: string; onPress?: () => void; fremhevet?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle> }) {
   const fg = disabled ? 'rgba(242,242,238,0.4)' : fremhevet ? colors.bgDeep : '#fff';
   return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={tekst} accessibilityState={{ disabled }} hitSlop={6}
-      style={(st) => [st.pressed && { transform: [{ scale: 0.96 }] }, style]}>
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={tekst} accessibilityState={{ disabled }} hitSlop={10}
+      style={(st) => [st.pressed && { transform: [{ scale: 0.95 }], opacity: 0.85 }, style]}>
       {fremhevet && !disabled ? (
         <View style={[s.tekst, { backgroundColor: colors.accent }]}><T weight="semibold" size={15} color={fg}>{tekst}</T></View>
       ) : (
-        <Glass interactive style={{ height: KNAPP }}>
-          <View style={s.tekst}><T weight="semibold" size={15} color={fg}>{tekst}</T></View>
+        <Glass style={{ height: KNAPP }}>
+          <View style={s.tekst} pointerEvents="none"><T weight="semibold" size={15} color={fg}>{tekst}</T></View>
         </Glass>
       )}
     </Pressable>

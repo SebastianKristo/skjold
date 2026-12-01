@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { PixelRatio, Platform, View } from 'react-native';
 import type Svg from 'react-native-svg';
 import { api } from '../../api';
-import { svgTekst, utdata, type Redigering } from '../../redigering/justering';
+import { INGEN_RETTING, exifRetting, rettStorrelse, svgTekst, utdata, type Redigering, type Retting } from '../../redigering/justering';
 import { bildeStorrelse, lokalKilde, somDataUrl } from '../../redigering/kilde';
 import type { Asset, AssetDetail } from '../../types';
 import { Forhandsvisning } from './Forhandsvisning';
@@ -14,7 +14,7 @@ import { Forhandsvisning } from './Forhandsvisning';
 // Tegningen: på web tegner nettleseren SVG-en fra svgTekst() til en canvas (JPEG). På telefon tegnes den samme
 // SVG-en med react-native-svg i en usynlig flate (EksportVert), og toDataURL gir en PNG.
 
-type Jobb = { href: string; w: number; h: number; redigering: Redigering; ut: { w: number; h: number }; ok: (b64: string) => void; feil: (e: Error) => void };
+type Jobb = { href: string; w: number; h: number; retting: Retting; redigering: Redigering; ut: { w: number; h: number }; ok: (b64: string) => void; feil: (e: Error) => void };
 
 let leggTil: ((j: Jobb) => void) | null = null;
 
@@ -56,7 +56,7 @@ export function EksportVert() {
   if (!jobb || Platform.OS === 'web') return null;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: 4, height: 4, opacity: 0, overflow: 'hidden' }}>
-      <Forhandsvisning ref={ref} href={jobb.href} w={jobb.w} h={jobb.h} redigering={jobb.redigering} bredde={4} hoyde={4} onLoad={ta} />
+      <Forhandsvisning ref={ref} href={jobb.href} w={jobb.w} h={jobb.h} retting={jobb.retting} redigering={jobb.redigering} bredde={4} hoyde={4} onLoad={ta} />
     </View>
   );
 }
@@ -73,7 +73,7 @@ function lastBildeWeb(src: string): Promise<HTMLImageElement> {
 type Fil = Blob | { uri: string; name: string; type: string };
 
 /** Tegn det redigerte bildet til en fil. */
-export async function gjengi(id: string, r: Redigering, navn: string): Promise<{ fil: Fil; navn: string }> {
+export async function gjengi(id: string, r: Redigering, navn: string, orientering?: number | null): Promise<{ fil: Fil; navn: string }> {
   if (Platform.OS === 'web') {
     // Originalen hvis nettleseren kan lese den (HEIC kan den ofte ikke), ellers forhåndsvisningen.
     let href: string;
@@ -104,19 +104,24 @@ export async function gjengi(id: string, r: Redigering, navn: string): Promise<{
       URL.revokeObjectURL(url);
     }
   }
-  let href: string;
-  let dim: { w: number; h: number };
+  // Forhåndsvisningen står alltid rett. Den brukes til å se hvilken vei originalen skal stå.
+  const fvHref = await lokalKilde(id, 'preview');
+  const fv = await bildeStorrelse(fvHref);
+  let href = fvHref;
+  let dim = fv;
+  let retting: Retting = INGEN_RETTING;
   try {
     href = await lokalKilde(id, 'original');
-    dim = await bildeStorrelse(href);
+    dim = rettStorrelse(await bildeStorrelse(href), fv);
+    retting = exifRetting(orientering);
   } catch {
-    href = await lokalKilde(id, 'preview');
-    dim = await bildeStorrelse(href);
+    href = fvHref;
+    dim = fv;
   }
   const ut = utdata(dim.w, dim.h, r.geometri);
   if (!leggTil) throw new Error('Kan ikke lagre her.');
   const add = leggTil;
-  const b64 = await new Promise<string>((ok, feil) => add({ href, w: dim.w, h: dim.h, redigering: r, ut, ok, feil }));
+  const b64 = await new Promise<string>((ok, feil) => add({ href, w: dim.w, h: dim.h, retting, redigering: r, ut, ok, feil }));
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const FS = require('expo-file-system/legacy') as typeof import('expo-file-system/legacy');
   const sti = `${FS.cacheDirectory}${navn}-${Date.now()}.png`;
@@ -133,7 +138,9 @@ export function nyttNavn(asset: Asset, tillegg: string) {
 
 /** Lagre det redigerte (eller en kopi). Gir id-en til det nye bildet. */
 export async function lagreRedigert(asset: Asset, detail: AssetDetail | null, r: Redigering, modus: 'kopi' | 'erstatt' | 'duplikat'): Promise<string> {
-  const { fil, navn } = await gjengi(asset.id, r, nyttNavn(asset, modus === 'duplikat' ? 'kopi' : 'redigert'));
+  // Orienteringen til originalen står i detaljene. Hent dem hvis visningen ikke har dem ennå.
+  const d = detail ?? (Platform.OS === 'web' ? null : await api.asset(asset.id).catch(() => null));
+  const { fil, navn } = await gjengi(asset.id, r, nyttNavn(asset, modus === 'duplikat' ? 'kopi' : 'redigert'), d?.exif?.orientation);
   const { id } = await api.lastOpp(fil, navn, asset.takenAt);
   const patch: Parameters<typeof api.updateAsset>[1] = {};
   if (asset.lat != null && asset.lon != null) { patch.lat = asset.lat; patch.lon = asset.lon; }

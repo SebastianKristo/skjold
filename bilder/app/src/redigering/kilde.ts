@@ -6,7 +6,7 @@ import { api } from '../api';
 
 const lastet = new Map<string, Promise<string>>();
 
-export function lokalKilde(id: string, kind: 'preview' | 'original'): Promise<string> {
+export function lokalKilde(id: string, kind: 'thumb' | 'preview' | 'original'): Promise<string> {
   const url = api.fileUrl(id, kind);
   if (Platform.OS === 'web') return Promise.resolve(url);
   const key = `${id}:${kind}`;
