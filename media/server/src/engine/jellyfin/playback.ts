@@ -24,6 +24,7 @@ import { audioStreams, audioTrack, subtitleTracks, summary, containerOf, type Dt
 import { getDto, playableDto, nextEpisodeOf, segmentsFor, forgetItem, itemById } from './items.js';
 import { engineVtt } from './subtitles.js';
 import { castRequest, castDevice, castResponse, CAST_KEEPALIVE_MS } from '../../playback/cast.js';
+import { parseResume, requestedStart, resumeStart } from '../../playback/resume.js';
 
 interface PlaySession {
   key: string;
@@ -56,11 +57,27 @@ interface PlaySession {
   lastFailureLogAt?: number;
   /** Direkte-TV (livetv/jellyfin.ts): the live stream Jellyfin opened – closed when the session ends. */
   liveStreamId?: string;
+  /** Segmentene (intro, rulletekst …) fra avspillingssvaret – progress trenger rulleteksten uten et nytt Jellyfin-kall. */
+  segments?: Promise<{ type: string; start: number; end: number }[]>;
+  /** Siste HLS-segment Jellyfin leverte (nummeret i …/hls1/main/<n>.ts) – se spolingen i HLS-proxyen. */
+  lastSegment?: number;
 }
 
 /** Media segment of a Jellyfin HLS stream (hls1/main/12.mp4, …/-1.mp4 is the fMP4 init segment). */
-const SEGMENT_RE = /\/hls1\/[^/]+\/-?\d+\.(?:ts|mp4|m4s|aac)$/i;
+const SEGMENT_RE = /\/hls1\/[^/]+\/(-?\d+)\.(?:ts|mp4|m4s|aac)$/i;
 const SEGMENT_ABORT_GRACE_MS = 2000;
+
+/**
+ * Hvor lenge en avbrutt segmentforespørsel som allerede er hos Jellyfin får fullføre før neste slipper til (ren – testet).
+ * Det neste segmentet etter det siste som ble levert (vanlig avspilling) venter bare på at ffmpeg skriver det – Jellyfin
+ * starter ikke ffmpeg på nytt for det, så spolingen skal ikke vente på det: 0 ms. Et hopp (spoling, ny start) kan være
+ * midt i en omstart av ffmpeg og får fortsatt en kort frist (se HLS-proxyen).
+ */
+export function abortGraceMs(segment: number | null, lastSegment: number | undefined): number {
+  if (segment === null) return 0;
+  if (lastSegment !== undefined && segment > lastSegment && segment - lastSegment <= 2) return 0;
+  return SEGMENT_ABORT_GRACE_MS;
+}
 const PAUSED_KEEPALIVE_MS = 4 * 3600_000;
 
 const sessions = new Map<string, PlaySession>();
@@ -327,10 +344,14 @@ async function playback(req: FastifyRequest, itemId: string) {
   const b = (req.body ?? {}) as {
     mediaSourceId?: string; quality?: string; startPosition?: number; audioIndex?: number; subtitleId?: string | null; burnSubtitles?: boolean; device?: DeviceProfile;
     castTarget?: 'chromecast' | 'airplay'; subtitleDelivery?: 'sidecar' | 'hls'; sameNetwork?: boolean; castQueued?: boolean;
-    noDirectPlay?: boolean; forceTranscode?: boolean;
+    noDirectPlay?: boolean; forceTranscode?: boolean; resume?: unknown;
   };
+  const t0 = Date.now();
   const userId = req.user.id;
   const d = await playableDto(userId, itemId);
+  // Segmenter og neste episode trengs bare i svaret: hentes mens Jellyfin svarer på PlaybackInfo, ikke etterpå
+  const segmentsP = segmentsFor(d.Id).catch(() => [] as Awaited<ReturnType<typeof segmentsFor>>);
+  const nextP = nextEpisodeOf(userId, d).catch(() => null);
   // Valgt utgave (docs/API.md «Flere utgaver»); en id som ikke finnes lenger (fjernet fil) gir den første
   const wanted = b.mediaSourceId ? String(b.mediaSourceId).replace(/-/g, '').toLowerCase() : null;
   const ms0: Dto | undefined = (wanted && d.MediaSources?.find((m: Dto) => String(m.Id).replace(/-/g, '').toLowerCase() === wanted)) || d.MediaSources?.[0];
@@ -366,6 +387,10 @@ async function playback(req: FastifyRequest, itemId: string) {
   // Image subtitles stay SubtitleMethod=Encode (burned in), which also forces a transcode.
   const hlsSubs = cast.hlsSubtitles && !!selected && selected.textBased;
   const otherAudio = audio.length > 1 && audioRel !== defaultAudio;
+  // Klienten kan ikke åpne filen slik den er (container + kodeker, samme sjekk som etter PlaybackInfo under): spør
+  // Jellyfin uten direkteavspilling med en gang, i stedet for å spørre to ganger (MKV med AC-3 i Chrome o.l.).
+  const vCodec0 = (ms0.MediaStreams?.find((x: Dto) => x.Type === 'Video')?.Codec as string | undefined) ?? null;
+  const directFits = deviceCanDirectPlay(device, String(ms0.Container ?? ''), vCodec0, audioRel !== null ? audio[audioRel]?.codec ?? null : null);
 
   const userToken = await jfUserToken(userId);
   const deviceId = deviceIdFor(userId);
@@ -378,7 +403,7 @@ async function playback(req: FastifyRequest, itemId: string) {
     SubtitleStreamIndex: burn || hlsSubs ? selected!.streamIndex : -1,
     MediaSourceId: ms0.Id,
     // A TV receiver gets HLS (capability URL, no auth headers) – never the raw file
-    EnableDirectPlay: !burn && !otherAudio && !cast.target && !hlsSubs && !noDirect,
+    EnableDirectPlay: !burn && !otherAudio && !cast.target && !hlsSubs && !noDirect && directFits,
     EnableDirectStream: !forceTranscode,
     EnableTranscoding: true,
     AllowVideoStreamCopy: !forceTranscode,
@@ -398,6 +423,7 @@ async function playback(req: FastifyRequest, itemId: string) {
       return call(token);
     }
   };
+  const tInfo = Date.now();
   let info: Dto = await ask();
   if (info.ErrorCode) throw new HttpError(409, `Jellyfin kan ikke spille av: ${info.ErrorCode}`);
   let ms: Dto = info.MediaSources?.find((m: Dto) => m.Id === ms0.Id) ?? info.MediaSources?.[0];
@@ -462,8 +488,14 @@ async function playback(req: FastifyRequest, itemId: string) {
       : 'Jellyfin fant ingen måte å spille av filen på for denne enheten');
   }
   if (method === 'direct') noteDirectTry(userId, ms.Id);
+  const infoMs = Date.now() - tInfo;
   const runtime = seconds(ms.RunTimeTicks ?? d.RunTimeTicks);
-  const startPosition = Math.max(0, Math.min(Number(b.startPosition) || 0, Math.max(0, runtime - 5)));
+  // `resume`: serveren finner startposisjonen fra den lagrede posisjonen (docs/API.md «Playback»)
+  const resume = parseResume(b.resume);
+  const wantedStart = resume
+    ? resumeStart({ t: requestedStart(b.startPosition), saved: seconds(d.UserData?.PlaybackPositionTicks), played: !!d.UserData?.Played, ...resume })
+    : Number(b.startPosition) || 0;
+  const startPosition = Math.max(0, Math.min(wantedStart, Math.max(0, runtime - 5)));
   sessions.set(key, {
     key, userId, itemId: d.Id, mediaSourceId: ms.Id, playSessionId: info.PlaySessionId, deviceId, deviceName: device.name, method, reasons,
     audioJf: body.AudioStreamIndex ?? null, subJf: burn || hlsSubs ? selected!.streamIndex : null, runtime, position: startPosition, lastAccess: Date.now(),
@@ -473,9 +505,11 @@ async function playback(req: FastifyRequest, itemId: string) {
     keepAliveMs: cast.target ? CAST_KEEPALIVE_MS : undefined,
     segmentChain: Promise.resolve(),
     createdAt: Date.now(),
+    segments: segmentsP,
   });
-  const [segments, next] = await Promise.all([segmentsFor(d.Id), nextEpisodeOf(userId, d).catch(() => null)]);
-  req.log.info({ item: d.Name, method, reasons, ...(noDirect ? { noDirect } : {}), ...(forceTranscode ? { forceTranscode } : {}) }, 'playback (jellyfin)');
+  const [segments, next] = await Promise.all([segmentsP, nextP]);
+  // ms: hele forespørselen, playbackInfoMs: Jellyfins PlaybackInfo (begge kall når direkteavspilling ble avvist etterpå)
+  req.log.info({ item: d.Name, method, reasons, ms: Date.now() - t0, playbackInfoMs: infoMs, ...(noDirect ? { noDirect } : {}), ...(forceTranscode ? { forceTranscode } : {}) }, 'playback (jellyfin)');
   return {
     sessionId: key,
     method,
@@ -619,13 +653,18 @@ export function registerPlayback(app: FastifyInstance) {
     // Segment requests of a session therefore go to Jellyfin one at a time, and a request whose player has already
     // hung up while it waited here is dropped without reaching Jellyfin. An abandoned request that is already in
     // Jellyfin gets a short grace period (it usually finishes the restart the next request needs anyway).
-    const isSegment = SEGMENT_RE.test(rest);
+    // The next segment after the one last delivered (normal playback, hls.js loading ahead) only waits for ffmpeg's
+    // output inside Jellyfin – no restart – so a seek that abandons it is let through at once (abortGraceMs).
+    const segMatch = SEGMENT_RE.exec(rest);
+    const isSegment = !!segMatch;
+    const segNo = segMatch ? Number(segMatch[1]) : null;
     const hangup = new AbortController();
     let gone = false;
     reply.raw.once('close', () => {
       if (reply.raw.writableFinished) return;
       gone = true;
-      if (isSegment) setTimeout(() => hangup.abort(), SEGMENT_ABORT_GRACE_MS).unref();
+      const grace = isSegment ? abortGraceMs(segNo, s.lastSegment) : 0;
+      if (grace > 0) setTimeout(() => hangup.abort(), grace).unref();
       else hangup.abort();
     });
     let release = () => {};
@@ -669,6 +708,7 @@ export function registerPlayback(app: FastifyInstance) {
     }
     release();
     s.lastAccess = Date.now();
+    if (segNo !== null && segNo >= 0 && (res.ok || res.status === 206)) s.lastSegment = segNo;
     if (gone) {
       await res.body?.cancel().catch(() => undefined);
       return reply.code(499).send();
@@ -700,7 +740,8 @@ export function registerPlayback(app: FastifyInstance) {
     const uid = await jfUser(userId);
     let runtime = s?.runtime ?? 0;
     if (!runtime) runtime = seconds((await getDto(userId, b.itemId).catch(() => ({}) as Dto)).RunTimeTicks);
-    const segs = await segmentsFor(b.itemId);
+    // Segmentene fra avspillingssvaret (ett Jellyfin-kall mindre hvert tiende sekund)
+    const segs = s && s.itemId === b.itemId && s.segments ? await s.segments : await segmentsFor(b.itemId);
     const credits = segs.filter((x) => x.type === 'credits').sort((a, b2) => b2.start - a.start)[0];
     const finished = runtime > 0 && (position / runtime >= 0.9 || (!!credits && position >= credits.start && credits.start > runtime * 0.5));
     if (s && s.itemId === b.itemId && s.userId === userId) {

@@ -2,6 +2,7 @@
 // tidslinje å spole i, «DIREKTE»-merke, kanal opp/ned, «Til direkte» når man har pauset, og en TV-guide-rute med
 // det som går nå på de andre kanalene. Jellyfin åpner strømmen og leverer HLS gjennom Skjold (docs/DIREKTE-TV.md).
 import type HlsType from 'hls.js';
+import { loadHls } from './hlsLoader';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { mediaUrl, imageUrl } from '../api/client';
@@ -112,7 +113,7 @@ export function LivePlayerPage() {
       );
     (async () => {
       if (!preferNativeHls(video)) {
-        const Hls = (await import('hls.js/light')).default;
+        const Hls = await loadHls();
         if (disposed) return;
         if (Hls.isSupported()) {
           let retries = 0;

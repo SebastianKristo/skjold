@@ -71,6 +71,8 @@ export const creditsRunToEnd = (credits: MediaSegment, duration: number) => dura
 /**
  * Startposisjon. Fortsetter vi fra en lagret posisjon (ingen `?t=`, eller `?t=` lik den lagrede – «Fortsett fra …» i
  * dialogen), starter vi `rewind` sekunder før. En egen `?t=` (undertekstredigering, «Se sammen») brukes som den er.
+ * Spilleren lar serveren regne dette ut (`resume`, server/src/playback/resume.ts – samme regler), så den kan be om
+ * avspilling uten å vente på elementet. Funksjonen står her som fasit for appene.
  */
 export function resumeStart(o: { t: number | null; saved: number; played: boolean; rewind: number; party: boolean }): number {
   const saved = !o.played && o.saved > 30 ? o.saved : 0;
