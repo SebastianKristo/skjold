@@ -329,7 +329,10 @@ async function doRun({ deadline, background, manual }: { deadline?: number; back
           fieldName: 'file',
           parameters: { device_asset_id: deviceAssetId, device_id: dev, taken_at: new Date(takenAt(deviceAssetId)).toISOString(), checksum: sum },
           headers: api.authHeaders,
-          sessionType: FS.FileSystemSessionType.BACKGROUND,
+          // FOREGROUND: bakgrunnsøkten i expo-file-system lages på feil tråd og krasjer appen på iOS 27
+          // (ExpoAppDelegateSubscriberRepository krever hovedtråden, se TestFlight-krasj 30.11.2026). Backup i
+          // bakgrunnen går via expo-background-task, som laster opp i korte økter uansett.
+          sessionType: FS.FileSystemSessionType.FOREGROUND,
         }, (p) => update({ current: { name, progress: p.totalBytesExpectedToSend ? p.totalBytesSent / p.totalBytesExpectedToSend : 0 } }));
         const res = await task.uploadAsync();
         if (res?.status === 507) throw new FullError(fullMelding(res.body));

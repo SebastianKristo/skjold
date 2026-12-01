@@ -106,7 +106,8 @@ export async function download(id: string, fileName?: string | null) {
     if (!perm.granted) { toast('Gi Skjold Bilder lov til å lagre i Bilder (Innstillinger).'); return; }
     toast('Laster ned …');
     const target = `${FS.cacheDirectory}${fileName ?? `${id}.jpg`}`;
-    const res = await FS.downloadAsync(url, target, { headers: api.authHeaders });
+    // FOREGROUND: bakgrunnsøkten i expo-file-system krasjer på iOS 27 (se backup/engine.ts).
+    const res = await FS.downloadAsync(url, target, { headers: api.authHeaders, sessionType: FS.FileSystemSessionType.FOREGROUND });
     if (res.status >= 400) throw new Error(`Serveren svarte ${res.status}.`);
     await ML.saveToLibraryAsync(res.uri);
     toast('Lagret i bildebiblioteket');

@@ -205,8 +205,8 @@ function StorageCard({ s }: { s: HomeData['storage'] }) {
   );
 }
 
-/** QR-kode med adressen til serveren, så telefonen finner den (appen eller nettleseren). */
-function MobileCard() {
+/** QR-kode med adressen til serveren, så telefonen finner den (appen eller nettleseren). Også i Innstillinger. */
+export function QrKode() {
   const svg = useMemo(() => {
     const qr = qrcode(0, 'M');
     qr.addData(location.origin);
@@ -217,16 +217,22 @@ function MobileCard() {
     return { n, path };
   }, []);
   return (
+    <svg class="qr" viewBox={`-2 -2 ${svg.n + 4} ${svg.n + 4}`} role="img" aria-label={`QR-kode til ${location.origin}`}>
+      <rect x="-2" y="-2" width={svg.n + 4} height={svg.n + 4} rx="2" fill="#f2f2ee" />
+      <path d={svg.path} fill="#0b0b0c" />
+    </svg>
+  );
+}
+
+function MobileCard() {
+  return (
     <div class="kort-flis mobil">
       <div>
         <span class="flis-ikon"><Icon name="phone" size={22} /></span>
         <b>På mobilen</b>
         <p class="dempet">Skjold Drive for iPhone, iPad og Android. Skann koden, eller skriv inn adressen i appen.</p>
       </div>
-      <svg class="qr" viewBox={`-2 -2 ${svg.n + 4} ${svg.n + 4}`} role="img" aria-label={`QR-kode til ${location.origin}`}>
-        <rect x="-2" y="-2" width={svg.n + 4} height={svg.n + 4} rx="2" fill="#f2f2ee" />
-        <path d={svg.path} fill="#0b0b0c" />
-      </svg>
+      <QrKode />
     </div>
   );
 }

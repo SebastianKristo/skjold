@@ -15,7 +15,7 @@ export function lokalKilde(id: string, kind: 'preview' | 'original'): Promise<st
     p = (async () => {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const FS = require('expo-file-system/legacy') as typeof import('expo-file-system/legacy');
-      const res = await FS.downloadAsync(url, `${FS.cacheDirectory}skjold-rediger-${id}-${kind}`, { headers: api.authHeaders });
+      const res = await FS.downloadAsync(url, `${FS.cacheDirectory}skjold-rediger-${id}-${kind}`, { headers: api.authHeaders, sessionType: FS.FileSystemSessionType.FOREGROUND });
       if (res.status >= 400) throw new Error(`Serveren svarte ${res.status}.`);
       return res.uri;
     })();

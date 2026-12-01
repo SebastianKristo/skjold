@@ -216,6 +216,14 @@ export class JobQueue {
     );
     const out: Record<string, { done: number; total: number }> = {};
     types.forEach((t, i) => { out[t] = { done: Number(r?.[`d${i}`] ?? 0), total: Number(r?.[`t${i}`] ?? 0) }; });
+    // Omkoding og videobilder deler video_at. Omkodingen er ferdig når videoen har en nettversjon (asset_files 'video_web').
+    if (out.transcode) {
+      const [v] = await this.ctx.sql.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM assets a WHERE NOT a.is_trashed AND a.type = 'video'
+           AND EXISTS (SELECT 1 FROM asset_files f WHERE f.asset_id = a.id AND f.kind = 'video_web')`,
+      );
+      out.transcode.done = Number(v?.n ?? 0);
+    }
     return out;
   }
 
