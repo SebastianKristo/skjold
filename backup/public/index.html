@@ -190,7 +190,7 @@ let S=null,view='overview',selNode=null,selDay=null,poll=null,X={job:null,snaps:
 function route(){const p=location.pathname.replace(/\/$/,'')||'/';view=Object.keys(VIEWS).find(k=>VIEWS[k][2]===p)||'overview'}
 function go(v){view=v;history.pushState({},'',VIEWS[v][2]);render();if(v==='files')initFiles();if(v==='logs')loadLogs();if(v==='settings')loadUpd();window.scrollTo(0,0)}
 window.onpopstate=()=>{route();render();if(view==='files')initFiles();if(view==='logs')loadLogs();if(view==='settings')loadUpd()};
-async function boot(){route();const w=await fetch('/api/whoami').then(r=>r.json());if(!w.authed)return showLogin(w.setup,w);await refresh();loadSteder();if(S&&!(S.oppsett&&S.oppsett.done)&&!W)openWizard();if(view==='files')initFiles();if(view==='logs')loadLogs();loadUpd();sse()}
+async function boot(){route();const w=await fetch('/api/whoami').then(r=>r.json());ME=w.me||null;if(!w.authed)return showLogin(w.setup,w);await refresh();loadSteder();if(S&&!(S.oppsett&&S.oppsett.done)&&!W)openWizard();if(view==='files')initFiles();if(view==='logs')loadLogs();loadUpd();sse()}
 function showLogin(setup,w){if(!w||w.authed===undefined){return fetch('/api/whoami').then(r=>r.json()).then(x=>showLogin(x.setup,x)).catch(()=>showLogin(setup,{authed:false}))}clearTimeout(poll);if($('#lf'))return;LW=w;
  // Med Skjold Cloud: «Logg inn med Skjold» først. Ved oppsett er passordet valgfritt («Bruk passord i stedet»).
  const sk=!!w.skjold,pwHidden=sk&&(setup||!w.password),til=encodeURIComponent(location.pathname+location.search);
@@ -288,11 +288,18 @@ function render(){if(!S)return;const d=new Date(),tn=S.tailnet;
     <label style="display:flex;align-items:center;gap:10px;height:48px;padding:0 18px 0 16px;border-radius:999px;background:var(--sf);color:var(--mu);font-size:13.5px">${I('search',17)}<input id="q" value="${esc(search)}" placeholder="Søk i noder og filer" onkeydown="if(event.key==='Enter')doSearch(this.value)" style="border:0;outline:0;background:transparent;width:170px;color:var(--ink)"></label>
     <button class="cb" title="${isDark()?'Lyst tema':'Mørkt tema'}" onclick="setTheme(isDark()?'light':'dark')" style="width:48px;height:48px;background:var(--sf);color:var(--ink)">${I(isDark()?'sun':'moon',18)}</button>
     <span id="appvelger-plass" style="display:contents"></span>
-    ${stedKapsel()}
+    ${stedKapsel()}${profilKnapp()}
    </div></header>
   ${vaktBanner()}${view==='overview'?overview():view==='sync'?syncView():view==='reserve'?reserveView():view==='files'?filesView():view==='logs'?logsView():settingsView()}
  </main></div>`;
  if(view==='sync')drawLog();if(view==='logs')drawLogs();plasserAppvelger()}
+// Profilbildet øverst til høyre, som i resten av Skjold: bildet fra Skjold-kontoen, ellers forbokstaven.
+let ME=null;
+function profilKnapp(){const m=ME||{};const navn=m.name||m.email||'Admin';const bokstav=esc((navn.trim()[0]||'S').toUpperCase());
+ const ring='padding:2px;background:conic-gradient(#7a8cff,#5fb3a1,#f0c46a,#e0705a,#b04a9a,#7a8cff)';
+ const indre=m.picture?`<img src="${esc(m.picture)}" alt="" referrerpolicy="no-referrer" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block">`:`<span style="width:100%;height:100%;border-radius:50%;display:grid;place-items:center;background:var(--or);color:var(--onor);font-weight:700;font-size:17px">${bokstav}</span>`;
+ return`<button class="cb" title="${esc(navn)}${m.email&&m.name?' · '+esc(m.email):''}" aria-label="Konto og innstillinger" onclick="go('settings')" style="width:48px;height:48px;${ring};flex:0 0 48px"><span style="width:100%;height:100%;border-radius:50%;border:2px solid var(--page);overflow:hidden;display:block">${indre}</span></button>`}
+
 // Appvelgeren («Skjold-tjenestene»): samme knapp hver gang siden tegnes på nytt (skjold-appvelger.js, GET /api/apps).
 let appvelgerKnapp=null;
 function plasserAppvelger(){const p=document.getElementById('appvelger-plass');if(!p||!window.lagAppvelgerKnapp)return;
