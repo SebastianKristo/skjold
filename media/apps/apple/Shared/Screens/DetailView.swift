@@ -255,12 +255,12 @@ struct DetailView: View {
 
     // MARK: Header
 
-    @ViewBuilder
-    private func header(_ d: ItemDetail) -> some View {
+    /// AnyView: holder typen til detaljsiden grunn (se `actions`).
+    private func header(_ d: ItemDetail) -> AnyView {
         if pad {
-            padHeader(d)
+            AnyView(padHeader(d))
         } else {
-            standardHeader(d)
+            AnyView(standardHeader(d))
         }
     }
 
@@ -286,7 +286,7 @@ struct DetailView: View {
         .frame(maxWidth: compact ? .infinity : 900, alignment: .leading)
         .frame(maxWidth: .infinity, minHeight: compact ? artHeight : 0, alignment: .topLeading)
         .background(alignment: .top) {
-            artwork(d)
+            AnyView(artwork(d))
                 .allowsHitTesting(false)
         }
     }
@@ -311,26 +311,27 @@ struct DetailView: View {
     }
 
     private func padHeader(_ d: ItemDetail) -> some View {
+        // Hver del er AnyView, så typen til hele toppen holdes grunn (se `actions`)
         VStack(alignment: .leading, spacing: 0) {
-            padTitle(d)
+            AnyView(padTitle(d))
                 .skjoldAppear()
             // Sesong- og episodesider beholder velgeren («Sesong 2 ⌄»); seriesiden viser sesongene som en rad
             if d.type == .season || d.type == .episode {
-                switcher(d)
+                AnyView(switcher(d))
                     .padding(.top, 12)
                     .skjoldAppear(delay: 0.04)
             }
-            metaLine(d)
+            AnyView(metaLine(d))
                 .padding(.top, 12)
                 .skjoldAppear(delay: 0.07)
-            padRatings(d)
+            AnyView(padRatings(d))
                 .padding(.top, 10)
                 .skjoldAppear(delay: 0.1)
             actions(d)
                 .padding(.top, 28)
                 .skjoldAppear(delay: 0.13)
             if !(d.overview ?? "").isEmpty || !d.crewLines.isEmpty {
-                overviewBlock(d)
+                AnyView(overviewBlock(d))
                     .padding(.top, 28)
                     .skjoldAppear(delay: 0.16)
             }
@@ -581,57 +582,63 @@ struct DetailView: View {
 
     // MARK: Actions row
 
+    /// Typen slettes (AnyView): med tre oppsett i ViewThatFits, der hvert har alle knappene, ble den generiske typen så dyp
+    /// at iPad-en gikk tom for stakk da den skulle bygges (TestFlight-krasj 1.12.2026, EXC_BAD_ACCESS i Swift-demangleren).
+    private func actions(_ d: ItemDetail) -> AnyView {
+        AnyView(actionsContent(d))
+    }
+
     @ViewBuilder
-    private func actions(_ d: ItemDetail) -> some View {
+    private func actionsContent(_ d: ItemDetail) -> some View {
         if compact {
-            VStack(alignment: .leading, spacing: 18) {
+            AnyView(VStack(alignment: .leading, spacing: 18) {
                 playColumn(d)
                 HStack(alignment: .top, spacing: 0) { actionIcons(d) }
                     .frame(maxWidth: .infinity)
-            }
+            })
         } else if pad {
             // iPad (Plex): avspillingsknappen og de runde knappene på samme rad, 32 fra knappen til første sirkel.
             // Er det ikke plass (portrett, sidepanelet åpent), står knappen over de runde knappene.
             let firstCircleInset = (PadMetrics.slot - PadMetrics.circle) / 2
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: PadMetrics.playToCircle - firstCircleInset) {
+                AnyView(HStack(alignment: .top, spacing: PadMetrics.playToCircle - firstCircleInset) {
                     playButton(d)
                         .frame(height: PadMetrics.circle)
                     HStack(alignment: .top, spacing: 0) { actionIcons(d) }
-                }
-                VStack(alignment: .leading, spacing: 20) {
+                })
+                AnyView(VStack(alignment: .leading, spacing: 20) {
                     playButton(d)
                     HStack(alignment: .top, spacing: 0) { actionIcons(d) }
                         .padding(.leading, -firstCircleInset)
-                }
-                VStack(alignment: .leading, spacing: 20) {
+                })
+                AnyView(VStack(alignment: .leading, spacing: 20) {
                     playButton(d)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .top, spacing: 0) { actionIcons(d) }
                     }
                     .scrollClipDisabled()
                     .padding(.leading, -firstCircleInset)
-                }
+                })
             }
         } else {
             // Med sidepanelet åpent på iPad (eller et smalt vindu) er det ikke plass til alt på én linje: da står
             // knappen alene over de runde knappene, og blir det fortsatt for trangt, kan de rulles sidelengs.
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: pad ? 18 : 26) {
+                AnyView(HStack(alignment: .top, spacing: pad ? 18 : 26) {
                     playColumn(d).frame(width: pad ? 340 : 300)
                     actionIcons(d)
-                }
-                VStack(alignment: .leading, spacing: 18) {
+                })
+                AnyView(VStack(alignment: .leading, spacing: 18) {
                     playColumn(d).frame(width: pad ? 340 : 300)
                     HStack(alignment: .top, spacing: pad ? 14 : 22) { actionIcons(d) }
-                }
-                VStack(alignment: .leading, spacing: 18) {
+                })
+                AnyView(VStack(alignment: .leading, spacing: 18) {
                     playColumn(d).frame(maxWidth: pad ? 340 : 300)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .top, spacing: pad ? 14 : 22) { actionIcons(d) }
                     }
                     .scrollClipDisabled()
-                }
+                })
             }
         }
     }
