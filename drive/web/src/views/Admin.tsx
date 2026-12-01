@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Fragment, type ComponentChildren } from 'preact';
+import { Fragment } from 'preact';
 import { api, ApiError, type Me, type User } from '../api';
 import { bytes, full } from '../format';
 import { Icon } from '../components/icons';
 import { Avatar, ContextMenu, Modal, toast, type MenuItem } from '../components/ui';
-import { Merknad, Overstyr, TilkoblingRad, kortAdresse, type Prikk } from '../components/admin';
+import { Flis, Merknad, Overstyr, Seksjon, TilkoblingRad, kortAdresse, type Prikk } from '../components/admin';
 import { KontorRad, kontorStatus, type KontorAdmin } from './KontorInnstillinger';
 import { SmbAdminRad } from './SmbImport';
 
@@ -91,29 +91,7 @@ export function Admin({ me }: { me: Me }) {
   );
 }
 
-function Seksjon({ tittel, antall, right, children }: { tittel: string; antall?: number; right?: ComponentChildren; children: ComponentChildren }) {
-  return (
-    <section class="admin-seksjon">
-      <header>
-        <h2>{tittel}{antall != null && <span class="antall mono">{antall}</span>}</h2>
-        {right}
-      </header>
-      {children}
-    </section>
-  );
-}
-
 /* ---------- oversikt ---------- */
-
-function Flis({ etikett, prikk, verdi, children }: { etikett: string; prikk?: Prikk; verdi: ComponentChildren; children?: ComponentChildren }) {
-  return (
-    <div class="oversikt-flis">
-      <span class="oversikt-etikett">{prikk && <i class={`prikk-liten ${prikk}`} />}{etikett}</span>
-      <b>{verdi}</b>
-      <small>{children}</small>
-    </div>
-  );
-}
 
 function Oversikt({ cloud, kontor, users, stats }: { cloud: CloudStatus | null; kontor: KontorAdmin | null; users: AdminUser[] | null; stats: Stats | null }) {
   const cs = cloud && cloudStatus(cloud);
