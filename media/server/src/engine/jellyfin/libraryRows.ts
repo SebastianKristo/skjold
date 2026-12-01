@@ -1,5 +1,8 @@
 // «Anbefalt»-radene (GET /api/recommended) fra Jellyfin. Valgene (sjangre, regissør, årstid) står i ../../libraryRows.ts.
-import { finishRows, matchesTheme, pickGenres, pickPerson, seasonalTheme, typeWord, uniqueBy, ROW_LIMIT, type PersonCount, type RecRow, type RecType } from '../../libraryRows.js';
+import {
+  assembleRows, genreRowCount, matchesTheme, pickGenres, pickPerson, pickRediscover, seasonalTheme, uniqueBy, ROW_LIMIT,
+  type PersonCount, type RecType, type RowLayout, type RowParts,
+} from '../../libraryRows.js';
 import { jf, type Query } from './client.js';
 import { jfUser } from './users.js';
 import { IMAGE_TYPES, queryItems, virtualFolders, type ItemsResult } from './items.js';
@@ -14,8 +17,10 @@ export interface RowsTiming { name: string; ms: number; dropped?: boolean }
 
 export async function jellyfinRows(
   userId: string, type: RecType, libraryId: string | undefined, now = new Date(),
-  opts: { fast?: boolean; deadlineMs?: number; onTimings?: (t: RowsTiming[], totalMs: number) => void } = {},
+  opts: { fast?: boolean; deadlineMs?: number; layout?: RowLayout; onTimings?: (t: RowsTiming[], totalMs: number) => void } = {},
 ) {
+  const layout = opts.layout ?? 'standard';
+  const extended = layout === 'extended';
   const t0 = Date.now();
   const timings: RowsTiming[] = [];
   let partial = false;
@@ -40,7 +45,6 @@ export async function jellyfinRows(
     return Promise.race([done.finally(() => clearTimeout(timer)), late]);
   };
   const kind = type === 'movie' ? 'Movie' : 'Series';
-  const word = typeWord(type);
   const u = await jfUser(userId);
   // enableTotalRecordCount=false: Jellyfin slipper en ekstra telling av hele biblioteket for hver rad
   const items = (q: Query) => queryItems(userId, { includeItemTypes: kind, parentId: libraryId, limit: ROW_LIMIT, enableTotalRecordCount: false, ...q }).catch(() => EMPTY);
@@ -50,24 +54,42 @@ export async function jellyfinRows(
     (libraryId ? (await virtualFolders().catch(() => [] as Dto[])).find((v: Dto) => v.ItemId === libraryId)?.Name : null) ?? (type === 'movie' ? 'Filmer' : 'Serier');
   const today = now.toISOString();
 
-  // Sett nylig: filmer direkte, serier via episodene
-  const watchedP: Promise<Dto[]> =
+  // Sett nylig: filmer direkte, serier via episodene. Utvidet: også når hver serie sist ble sett (Gjenoppdag) og de
+  // sist sette episodene med alle feltene (Nylig sette episoder).
+  interface Watched { titles: Dto[]; lastPlayed: Map<string, string>; episodes: Dto[] }
+  const NO_WATCHED: Watched = { titles: [], lastPlayed: new Map(), episodes: [] };
+  const watchedP: Promise<Watched> =
     type === 'movie'
-      ? items({ isPlayed: true, sortBy: 'DatePlayed', sortOrder: 'Descending', limit: 60 }).then((r) => r.Items)
-      : queryItems(userId, { includeItemTypes: 'Episode', parentId: libraryId, isPlayed: true, sortBy: 'DatePlayed', sortOrder: 'Descending', limit: 200, fields: 'SeriesId', enableImageTypes: '', enableTotalRecordCount: false })
+      ? items({ isPlayed: true, sortBy: 'DatePlayed', sortOrder: 'Descending', limit: 60 }).then((r) => ({ ...NO_WATCHED, titles: r.Items }))
+      : queryItems(userId, { includeItemTypes: 'Episode', parentId: libraryId, isPlayed: true, sortBy: 'DatePlayed', sortOrder: 'Descending', limit: extended ? 400 : 200, fields: 'SeriesId', enableImageTypes: '', enableTotalRecordCount: false })
           .then(async (r) => {
-            const ids = uniqueBy(r.Items, (e) => e.SeriesId).map((e) => e.SeriesId as string).slice(0, 60);
-            if (!ids.length) return [];
-            const s = await queryItems(userId, { ids, fields: [...LIST_FIELDS], enableTotalRecordCount: false });
+            const lastPlayed = new Map<string, string>();
+            for (const e of r.Items) {
+              const at = e.UserData?.LastPlayedDate as string | undefined;
+              if (e.SeriesId && at && !lastPlayed.has(e.SeriesId)) lastPlayed.set(e.SeriesId, at);
+            }
+            const firstPerSeries = uniqueBy(r.Items, (e) => e.SeriesId);
+            const ids = firstPerSeries.map((e) => e.SeriesId as string).slice(0, extended ? 120 : 60);
+            if (!ids.length) return NO_WATCHED;
+            const epIds = extended ? firstPerSeries.slice(0, ROW_LIMIT).map((e) => e.Id as string) : [];
+            const [s, eps] = await Promise.all([
+              queryItems(userId, { ids, fields: [...LIST_FIELDS], enableTotalRecordCount: false }),
+              epIds.length ? queryItems(userId, { ids: epIds, fields: [...LIST_FIELDS], enableTotalRecordCount: false }) : Promise.resolve(EMPTY),
+            ]);
             const by = new Map(s.Items.map((d) => [d.Id, d]));
-            return ids.map((id) => by.get(id)).filter(Boolean) as Dto[];
+            const epBy = new Map(eps.Items.map((d) => [d.Id, d]));
+            return {
+              titles: ids.map((id) => by.get(id)).filter(Boolean) as Dto[],
+              lastPlayed,
+              episodes: epIds.map((id) => epBy.get(id)).filter(Boolean) as Dto[],
+            };
           })
-          .catch(() => []);
+          .catch(() => NO_WATCHED);
 
   const theme = seasonalTheme(now);
   // «Neste» bare for serier sett det siste året (som Jellyfin Web) – uten grense går Jellyfin gjennom alle serier brukeren har startet
   const nextUpCutoff = new Date(now.getTime() - 365 * 86_400_000).toISOString();
-  const [cont, nextUp, episodes, released, added, unwatched, watched, all] = await Promise.all([
+  const [cont, nextUp, episodes, released, added, unwatched, watchedAll, all, topRated, start, oldMovies] = await Promise.all([
     timed('fortsett', type === 'movie'
       ? items({ filters: 'IsResumable', sortBy: 'DatePlayed', sortOrder: 'Descending' })
       : raw('/UserItems/Resume', { mediaTypes: 'Video', includeItemTypes: 'Episode', limit: 40 }), EMPTY),
@@ -79,20 +101,33 @@ export async function jellyfinRows(
       : Promise.resolve(EMPTY),
     timed('utgitt', items({ maxPremiereDate: today, sortBy: 'PremiereDate,SortName', sortOrder: 'Descending' }), EMPTY),
     timed('lagt-til', items({ sortBy: type === 'movie' ? 'DateCreated,SortName' : 'DateLastContentAdded,SortName', sortOrder: 'Descending' }), EMPTY),
-    timed('usette', items({ isPlayed: false, minCommunityRating: 0.1, sortBy: 'CommunityRating,SortName', sortOrder: 'Descending', ...(type === 'movie' ? { filters: 'IsUnplayed' } : {}) }), EMPTY),
-    timed('sett', watchedP, [] as Dto[]),
+    extended
+      ? Promise.resolve(EMPTY)
+      : timed('usette', items({ isPlayed: false, minCommunityRating: 0.1, sortBy: 'CommunityRating,SortName', sortOrder: 'Descending', ...(type === 'movie' ? { filters: 'IsUnplayed' } : {}) }), EMPTY),
+    timed('sett', watchedP, NO_WATCHED),
     // hele biblioteket (lette felter) for sjangertellingen og årstidsraden
     timed('bibliotek', queryItems(userId, {
       includeItemTypes: kind, parentId: libraryId, fields: theme ? 'Genres,Tags,Overview' : 'Genres', enableImageTypes: theme ? 'Primary' : '', sortBy: 'CommunityRating', sortOrder: 'Descending', limit: 5000,
       // bare sjangertelling uten årstidsrad: ingen bilder eller brukerdata for 5000 titler
       enableTotalRecordCount: false, ...(theme ? {} : { enableUserData: false }),
     }).catch(() => EMPTY), EMPTY),
+    // Utvidet: Topprangerte, Begynn å se (serier) og filmene som er sett for lengst siden (Gjenoppdag)
+    extended
+      ? timed('topprangerte', items({ minCommunityRating: 0.1, sortBy: 'CommunityRating,SortName', sortOrder: 'Descending' }), EMPTY)
+      : Promise.resolve(EMPTY),
+    extended && type === 'show'
+      ? timed('begynn', items({ isPlayed: false, sortBy: 'DateLastContentAdded,SortName', sortOrder: 'Descending', limit: 80 }), EMPTY)
+      : Promise.resolve(EMPTY),
+    extended && type === 'movie'
+      ? timed('gjenoppdag', items({ isPlayed: true, sortBy: 'DatePlayed', sortOrder: 'Ascending', limit: 80 }), EMPTY)
+      : Promise.resolve(EMPTY),
   ]);
+  const watched = watchedAll.titles;
 
   // sjangre
   const counts = new Map<string, number>();
   for (const d of all.Items) for (const g of d.Genres ?? []) counts.set(g, (counts.get(g) ?? 0) + 1);
-  const genres = pickGenres(watched.map((d) => ({ genres: d.Genres ?? [] })), [...counts].map(([name, count]) => ({ name, count })));
+  const genres = pickGenres(watched.map((d) => ({ genres: d.Genres ?? [] })), [...counts].map(([name, count]) => ({ name, count })), genreRowCount(layout));
 
   // regissør (bare filmer): sette filmer + de best vurderte 150 i biblioteket, med People
   let director: { id: string; name: string } | null = null;
@@ -124,22 +159,40 @@ export async function jellyfinRows(
   const contItems =
     type === 'movie' ? cont.Items.map(summary) : uniqueBy([...cont.Items, ...nextUp.Items], (e) => e.SeriesId).map(summary); // Resume/NextUp får parentId.
 
-  const rows: (RecRow | null)[] = [
-    { key: 'continue', title: 'Fortsett å se', items: contItems },
-    type === 'show' ? { key: 'episodes', title: 'Nye episoder', items: uniqueBy(episodes.Items, (e) => e.SeriesId).map(summary) } : null,
-    { key: 'released', title: `Nylig utgitte ${word}`, seeAll: '?tab=library&sort=premiere&order=desc', items: released.Items.map(summary) },
-    { key: 'added', title: `Nylig lagt til i ${libName}`, seeAll: '?tab=library&sort=added&order=desc', items: added.Items.map(summary) },
-    ...genres.map((g, i) => ({
-      key: `genre-${g}`,
-      title: `Topp ${word} i ${g.toLowerCase()}`,
-      seeAll: `?tab=library&sort=rating&order=desc&genre=${encodeURIComponent(g)}`,
-      items: genreRows[i]!.Items.map(summary),
-    })),
-    director && directorRow.Items.length >= 3 ? { key: `director-${director.id}`, title: `Topp ${word} av ${director.name}`, items: directorRow.Items.map(summary) } : null,
-    { key: 'unwatched', title: `Topp usette ${word}`, seeAll: '?tab=library&sort=rating&order=desc&unplayed=1', items: unwatched.Items.map(summary) },
-    theme && themed.length >= theme.min ? { key: theme.key, title: theme.title, items: themed.slice(0, ROW_LIMIT).map(summary) } : null,
-    { key: 'watched', title: 'Nylig sett', seeAll: '?tab=library&sort=played&order=desc', items: watched.slice(0, ROW_LIMIT).map(summary) },
-  ];
+  const parts: RowParts = {
+    libName,
+    continue: contItems,
+    episodes: uniqueBy(episodes.Items, (e) => e.SeriesId).map(summary),
+    released: released.Items.map(summary),
+    added: added.Items.map(summary),
+    genres: genres.map((g, i) => ({ name: g, items: genreRows[i]!.Items.map(summary) })),
+    director: director && directorRow.Items.length >= 3 ? { ...director, items: directorRow.Items.map(summary) } : null,
+    unwatched: unwatched.Items.map(summary),
+    theme: theme && themed.length >= theme.min ? { key: theme.key, title: theme.title, items: themed.slice(0, ROW_LIMIT).map(summary) } : null,
+    watched: watched.slice(0, ROW_LIMIT).map(summary),
+  };
+  if (extended) {
+    parts.topRated = topRated.Items.map(summary);
+    const busy = new Set([...watched.map((d) => d.Id), ...contItems.map((s) => s.showId ?? s.id)]);
+    if (type === 'show') {
+      // Begynn å se: ingen episoder sett eller påbegynt
+      parts.start = start.Items.filter((d) => !busy.has(d.Id) && !((d.UserData?.PlayedPercentage ?? 0) > 0)).map(summary);
+      parts.watchedEpisodes = watchedAll.episodes.map(summary);
+    }
+    const pool: Dto[] = type === 'show' ? watched : uniqueBy([...oldMovies.Items, ...cont.Items], (d) => d.Id);
+    const byId = new Map(pool.map((d) => [d.Id as string, d]));
+    const ids = pickRediscover(
+      pool.map((d) => ({
+        id: d.Id as string,
+        lastPlayed: (type === 'show' ? watchedAll.lastPlayed.get(d.Id) : d.UserData?.LastPlayedDate) ?? null,
+        partial: type === 'show' ? (d.UserData?.UnplayedItemCount ?? 0) > 0 : (d.UserData?.PlaybackPositionTicks ?? 0) > 0 && !d.UserData?.Played,
+        rating: d.CommunityRating ?? null,
+      })),
+      now,
+    );
+    parts.rediscover = ids.slice(0, ROW_LIMIT).map((id) => summary(byId.get(id)!));
+  }
+
   opts.onTimings?.(timings, Date.now() - t0);
-  return { rows: finishRows(rows), partial };
+  return { rows: assembleRows(type, layout, parts), partial };
 }

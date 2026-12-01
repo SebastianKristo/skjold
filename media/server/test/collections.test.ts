@@ -175,3 +175,24 @@ test('recommended rows (builtin): rows with titles, empty rows dropped', async (
   assert.equal(added.seeAll, '?tab=library&sort=added&order=desc');
   assert.ok(r.body.rows.find((x: any) => x.key === 'genre-Drama')?.title.startsWith('Topp filmer i drama'));
 });
+
+test('recommended rows (builtin), layout=extended: Topprangerte and Mer i <sjanger>; standard rows unchanged', async () => {
+  const r = await req('GET', '/api/recommended?type=movie&libraryId=lm&layout=extended', undefined, kariToken);
+  assert.equal(r.status, 200);
+  const keys = r.body.rows.map((x: any) => x.key);
+  assert.ok(keys.includes('top-rated'));
+  assert.ok(!keys.includes('unwatched'), 'Topp usette is a standard row');
+  assert.equal(r.body.rows.find((x: any) => x.key === 'genre-Drama')?.title, 'Mer i Drama');
+  assert.equal(r.body.rows.find((x: any) => x.key === 'top-rated')?.title, 'Topprangerte filmer');
+  const std = await req('GET', '/api/recommended?type=movie&libraryId=lm', undefined, kariToken);
+  assert.ok(std.body.rows.some((x: any) => x.key === 'unwatched'));
+  assert.ok(!std.body.rows.some((x: any) => x.key === 'top-rated'));
+});
+
+test('genres: count, backdrop and a muted colour per genre', async () => {
+  const r = await req('GET', '/api/genres?type=movie');
+  assert.equal(r.status, 200);
+  const drama = r.body.find((g: any) => g.name === 'Drama');
+  assert.equal(drama.count, 5);
+  assert.match(drama.color, /^#[0-9A-F]{6}$/);
+});
