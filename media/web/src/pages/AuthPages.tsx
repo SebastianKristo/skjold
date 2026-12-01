@@ -485,7 +485,9 @@ export function AuthCallbackPage() {
 // ───────────────────────────── First-run setup
 
 export function SetupPage() {
-  const { completeAuth } = useAuth();
+  const { completeAuth, system } = useAuth();
+  // Den lokale adressen serveren har funnet (casting og Skjold Cloud) – bare med under førstegangsoppsettet
+  const localUrl = system?.localUrl ?? null;
   const [mode, setMode] = useState<'choose' | 'cloud' | 'manual'>('choose');
   const [form, setForm] = useState({ serverName: '', username: '', password: '', confirm: '', tmdbApiKey: '' });
   const [advanced, setAdvanced] = useState(false);
@@ -536,6 +538,11 @@ export function SetupPage() {
           </SecondaryButton>
         </div>
         <p className="onb__hint">Med Skjold blir du administrator med Skjold-kontoen din, og «Logg inn med Skjold» settes opp av seg selv.</p>
+        {localUrl && (
+          <p className="onb__hint onb__hint--local">
+            Lokal adresse: <span>{localUrl}</span>. Brukes til casting og Skjold Cloud, funnet automatisk.
+          </p>
+        )}
       </OnboardingScaffold>
     );
   }

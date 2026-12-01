@@ -11,6 +11,11 @@ export interface Settings extends MediaSettings {
   openSubtitlesPassword: string;
   metadataLanguage: string;
   remoteUrl: string;
+  // Lokal adresse (casting og Skjold Cloud, localAddress.ts): satt manuelt (kommaliste) – går foran den lærte
+  localUrlManual: string;
+  // Lært fra Host-headeren når noen åpner Skjold på LAN-adressen (best først: IP, så .local-navn) – bare serveren skriver
+  localUrlLearned: string[];
+  localUrlLearnedAt: string;
   hwAccel: 'none' | 'vaapi' | 'qsv' | 'nvenc' | 'videotoolbox';
   vaapiDevice: string;
   transcodeThreads: number;
@@ -107,6 +112,9 @@ const defaults: Settings = {
   openSubtitlesPassword: process.env.OPENSUBTITLES_PASSWORD ?? '',
   metadataLanguage: 'nb-NO',
   remoteUrl: process.env.SKJOLD_REMOTE_URL ?? '',
+  localUrlManual: '',
+  localUrlLearned: [],
+  localUrlLearnedAt: '',
   hwAccel: (process.env.SKJOLD_HWACCEL as Settings['hwAccel']) || 'none',
   vaapiDevice: '/dev/dri/renderD128',
   transcodeThreads: 0,
@@ -164,7 +172,8 @@ const defaults: Settings = {
 
 /** Written only by the server itself (Skjold Cloud pairing) – ignored in PATCH /api/settings. */
 export const INTERNAL_KEYS: (keyof Settings)[] = ['cloudServerId', 'cloudServerSecret', 'cloudAccount', 'cloudPairedAt', 'cloudLastSyncAt', 'cloudLastError', 'cloudOidcClientId', 'cloudOrigins',
-  'cloudRemote', 'cloudTunnelToken', 'remoteUrlManual', 'cloudMembers', 'cloudMembersSyncAt', 'cloudMembersError'];
+  'cloudRemote', 'cloudTunnelToken', 'remoteUrlManual', 'cloudMembers', 'cloudMembersSyncAt', 'cloudMembersError',
+  'localUrlLearned', 'localUrlLearnedAt'];
 
 const SECRET_KEYS: (keyof Settings)[] = ['tmdbApiKey', 'openSubtitlesApiKey', 'openSubtitlesPassword', 'skjoldIdClientSecret',
   'jellyfinApiKey', 'jellyfinManagedApiKey', 'jellyfinAdminPassword', 'cloudServerSecret', 'cloudTunnelToken',

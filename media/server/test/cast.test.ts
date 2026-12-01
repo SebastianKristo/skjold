@@ -139,6 +139,27 @@ test('cast base URL: LAN when the phone is home, never localhost', () => {
   assert.equal(cast.absoluteUrl('http://h:1', 'https://cdn/x'), 'https://cdn/x');
 });
 
+test('cast base URL: Tailscale/VPN-opprinnelse gir LAN-adressen – TV-en står på det lokale nettet', () => {
+  const lan = ['http://192.168.1.20:7979'];
+  const remote = 'https://media.example.com';
+  // Telefonen er koblet til via Tailscale (100.x eller MagicDNS-navn) – også uten sameNetwork
+  for (const origin of ['http://100.101.102.103:7979', 'http://tower.tail1234.ts.net:7979', 'https://tower.tail1234.ts.net', 'http://[fd7a:115c:a1e0::1]:7979']) {
+    assert.equal(cast.chooseCastBase(origin, { sameNetwork: false, lan, remote }), 'http://192.168.1.20:7979', origin);
+    assert.equal(cast.chooseCastBase(origin, { sameNetwork: true, lan, remote }), 'http://192.168.1.20:7979', origin);
+  }
+  // Ingen LAN-adresse kjent: den offentlige adressen (TV-en når aldri Tailscale-IP-en), ellers opprinnelsen
+  assert.equal(cast.chooseCastBase('http://100.101.102.103:7979', { sameNetwork: false, lan: [], remote }), remote);
+  assert.equal(cast.chooseCastBase('http://100.101.102.103:7979', { sameNetwork: false, lan: [], remote: null }), 'http://100.101.102.103:7979');
+  // Offentlig domene borte (sameNetwork usann): behold opprinnelsen – casting borte med fjernadressen
+  assert.equal(cast.chooseCastBase(remote, { sameNetwork: false, lan, remote }), remote);
+  // Offentlig domene hjemme: LAN-adressen
+  assert.equal(cast.chooseCastBase(remote, { sameNetwork: true, lan, remote }), 'http://192.168.1.20:7979');
+  // 100.63.x er ikke CGNAT
+  assert.equal(cast.isVpnHost('100.63.1.1:7979'), false);
+  assert.equal(cast.isVpnHost('100.64.0.1'), true);
+  assert.equal(cast.isVpnHost('media.example.com'), false);
+});
+
 test('Jellyfin engine: SubtitleMethod Hls for text, Encode for image subtitles', () => {
   const q = qualityById('original');
   const plain = jellyfinProfile(cast.CAST_PROFILE, q);

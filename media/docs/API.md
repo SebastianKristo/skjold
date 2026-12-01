@@ -16,7 +16,7 @@ sign-in endpoints listed under «Innlogging uten passord (v2)»
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/api/system/info` (no auth) | – | `{ name, version, setupRequired: bool, remoteUrl: string\|null, isRemote: bool /* request came via Cloudflare/internet */ }` |
+| GET | `/api/system/info` (no auth) | – | `{ name, version, setupRequired: bool, remoteUrl: string\|null, isRemote: bool /* request came via Cloudflare/internet */, localUrl?: string\|null /* bare under førstegangsoppsettet, se «Lokal adresse» */ }` |
 | POST | `/api/setup` (no auth, only when `setupRequired`) | `{ username, password, serverName?, tmdbApiKey? }` | `AuthResponse` |
 | POST | `/api/auth/login` (no auth) | `{ username, password, deviceName?, deviceType? }` | `AuthResponse` |
 | POST | `/api/auth/logout` | – | `{ ok: true }` |
@@ -440,8 +440,10 @@ Extra response fields (absolute URLs – the receiver fetches them itself):
   hlsSegmentFormat: "ts" | "fmp4" | null, // Cast: hlsSegmentFormat / hlsVideoSegmentFormat
   castSubtitles: { id, language, title, forced, url /* absolute sidecar WebVTT, no auth, CORS */ }[] }
 ```
-Base URL: the request's origin; the LAN address (`SKJOLD_LOCAL_URLS` or detected) when the phone uses the public address
-but says `sameNetwork`, or when the origin is localhost. Capability files: `/api/hls/:sid/sub-<id>.m3u8 | .hls.vtt | .vtt`
+Base URL (`chooseCastBase`): the request's origin, except – the TV is always on the local network –
+the LAN address (see «Lokal adresse» below) when the phone says `sameNetwork` and uses a non-LAN address, or when the
+origin is a VPN/CGNAT address (100.64.0.0/10, Tailscale `fd7a:115c:a1e0::/48`, `*.ts.net`; no LAN address known → the
+remote address, else the origin), or localhost. A public origin without `sameNetwork` is kept (casting away from home). Capability files: `/api/hls/:sid/sub-<id>.m3u8 | .hls.vtt | .vtt`
 (engine mode: `/api/engine/s/:key/skjold-subs/<id>.vtt`). `/api/hls/*`, `/api/engine/s/*`, `/api/images/*`, `/api/trickplay/*`
 answer CORS preflights (`OPTIONS` 204, `Access-Control-Allow-Origin: *`, `Range` allowed) for the Default Media Receiver.
 Progress: the phone reports `/api/playback/progress` with the receiver's position and the cast session id (segments come
@@ -648,7 +650,7 @@ Pairs the server with Skjold-hjem (`https://hjem.skjold-lab.com`) without copyin
 with hjem in `docs/SKJOLD-CLOUD.md` (A, B3, D, F). Code: `server/src/cloud/` (`pairing.ts`, `tunnel.ts`, `members.ts`,
 `tokenExchange.ts`), routes in `server/src/routes/cloud.ts` and `server/src/routes/avatars.ts`.
 Env: `SKJOLD_CLOUD_URL` (default `https://hjem.skjold-lab.com`), `SKJOLD_LOCAL_URLS` (comma list of LAN addresses sent to hjem,
-overrides interface detection – useful in Docker), `CLOUDFLARED_PATH`.
+overrides everything – see «Lokal adresse» under Administrasjon; optional, Skjold learns the address itself), `CLOUDFLARED_PATH`.
 `GET /api/system/info` → `auth.skjoldId.appClientId: "skjold-media-app"` and `auth.cloud: { paired: boolean }`.
 
 ### Pairing (QR + code)
@@ -874,6 +876,7 @@ Unknown keys are ignored. In Jellyfin mode the marked (J) settings are also writ
 | `maxBackgroundTranscodes` | 1–8 (1) | concurrent download conversions (task queue `downloads`, both engines) |
 | `localNetworks` | CIDR list | addresses always treated as home (`isRemote=false`), also for `CF-Connecting-IP` |
 | `remoteStreamLimitMbps` | 0–200 (0) | remote playback requests get the best quality under the limit (both engines) |
+| `localUrlManual` | string (`''`) | «Lokal adresse» satt manuelt: kommaliste med `http(s)://vert[:port]` (normalisert, ugyldig → 400). Tom = automatisk. Se «Lokal adresse» |
 
 `segmentDetection` is kept in sync (true when intro or credits markers are not `never`).
 Quality ids `1080p-20`, `1080p-2` and `720p-2` were added.
@@ -897,6 +900,8 @@ Quality ids `1080p-20`, `1080p-2` and `720p-2` were added.
 | GET | `/api/admin/system` | admin | version, git sha, node, ffmpeg capabilities (`toneMap.bt2390`, encoders, render devices), engine, `jellyfinSync: { at, ok, error, applied }`, db size |
 | POST | `/api/admin/system/check-update` | admin | GitHub releases check (only when the admin presses the button) |
 | POST | `/api/admin/jellyfin/sync` | admin | write the settings to Jellyfin now |
+| GET | `/api/admin/local-address` | admin | «Lokal adresse (casting og Skjold Cloud)» → `LocalAddressInfo` (se under) |
+| PUT | `/api/admin/local-address` | admin | `{ url: string \| null }` – overstyr (lagres i `localUrlManual`); `null` / `""` = «Bruk automatisk» → `LocalAddressInfo` |
 | GET | `/api/admin/libraries` | admin | libraries + `monitors: { path, status: active\|unsupported\|error\|off, fsType, message, mode: events\|poll, pollSec? }[]` (`poll` = nettverksdisk som Skjold sjekker selv, se `partialScan`; web: «Overvåkes (nettverksdisk – sjekkes hvert minutt)»), `files`, `sizeBytes`, `trash` |
 | GET | `/api/admin/library-health` | admin | `{ unmatched: { count, items }, pending: { count, tmdb }, troubleshooting: { count, items } }` |
 | POST | `/api/admin/libraries/:id/refresh-metadata` · `/analyze` | admin | full metadata refresh / markers + trickplay for one library |
@@ -909,6 +914,42 @@ Quality ids `1080p-20`, `1080p-2` and `720p-2` were added.
 | GET | `/api/admin/providers` | admin | subtitle / marker / metadata providers with `status: connected\|needsSetup\|disconnected` |
 | POST | `/api/admin/providers/opensubtitles/test` | admin | `{ ok, detail?, error? }` |
 | DELETE | `/api/admin/items/:id/media` | admin | deletes the files from disk (requires `allowMediaDeletion`) → `{ ok, deleted }` |
+
+### Lokal adresse (casting og Skjold Cloud)
+
+Adressen TV-er og andre maskiner på hjemmenettet når serveren på (f.eks. `http://192.168.1.20:7979`). Brukes som base
+for casting (`castBaseUrl`), i `urls.local` / `redirect_uris` til Skjold-hjem og for Sonarr/Radarr-webhooken. Kode:
+`server/src/localAddress.ts` (`localUrls()`, `localAddressInfo()`).
+
+Prioritet:
+1. `SKJOLD_LOCAL_URLS` (miljøvariabel, kommaliste) – «Fra miljøvariabel»
+2. `localUrlManual` (innstilling) – «Satt manuelt»
+3. lært adresse (`localUrlLearned`, bare serveren skriver den) – «Funnet automatisk»
+4. nettverkskortenes private IPv4-er (i en container uten Docker-broene 172.16/12) – «Funnet automatisk»
+
+**Læring:** en `onRequest`-krok ser på Host-headeren (`X-Forwarded-Host` bak en proxy). En privat LAN-IPv4 (10/8,
+172.16/12, 192.168/16) **med port**, som ikke er loopback, 100.64/10 (Tailscale), en av serverens egne IP-er eller i et
+Docker-nett containeren står i, er adressen klientene bruker hjemme – i bridge-modus Unraid-IP-en med porten. Vertsnavn
+på `.local`/`.lan`/`.home.arpa` (med port) læres som reserve; IP-en går foran (Chromecast slår ofte ikke opp mDNS-navn).
+Bare forespørsler fra private klientadresser teller. Den mest brukte (tellerne halveres hver time, likt antall beholder
+den lagrede) lagres i innstillingene når den endres (høyst hvert minutt) eller én gang i timen – ingen skriving per
+forespørsel – og overlever en omstart. Ny lært adresse eller endret `localUrlManual` sender en heartbeat til Skjold-hjem.
+
+```ts
+LocalAddressInfo = {
+  url: string | null,            // den beste (urls[0])
+  urls: string[],
+  source: "env" | "manual" | "learned" | "interfaces" | null,
+  learned: { urls: string[], at: string | null },   // lært: IP først, så .local-navn; at = sist lagret
+  manual: string,                // localUrlManual
+  env: boolean,                  // SKJOLD_LOCAL_URLS er satt (går foran)
+  interfaces: string[]
+}
+```
+`GET /api/system/info` har `localUrl: string | null` bare mens `setupRequired` er sann (førstegangsoppsettet viser den).
+Web: Innstillinger › Server › Fjerntilgang › «Lokal adresse (casting og Skjold Cloud)» med kilden, et felt for å
+overstyre og «Bruk automatisk». Uten adresse: «Åpne Skjold én gang på den lokale adressen (for eksempel
+http://192.168.1.20:7979), så finner serveren den selv.»
 
 ### Statistikk – `GET /api/admin/stats` (admin)
 

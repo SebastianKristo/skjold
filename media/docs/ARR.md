@@ -93,7 +93,7 @@ ingen treff, skannes hele biblioteket som før.
 
 * `POST /api/arr/webhook/:kind/:secret` – offentlig; `secret` er et tilfeldig token som lagres på serveren. Feil token → 404.
 * Registrering skjer 20 s etter start, når adresse/nøkkel endres og hver 6. time. Sonarr/Radarr sender en «Test» før de lagrer,
-  så Skjold prøver adressene i rekkefølge og bruker den første de når: `SKJOLD_LOCAL_URLS` («Lokal adresse»), Sonarr/Radarr-
-  vertens IP med Skjolds port, oppdagede LAN-adresser, fjernadressen (Skjold Cloud).
+  så Skjold prøver adressene i rekkefølge og bruker den første de når: den lokale adressen (`SKJOLD_LOCAL_URLS`, satt manuelt eller funnet automatisk –
+  se «Lokal adresse» i API.md), Sonarr/Radarr-vertens IP med Skjolds port, nettverkskortenes LAN-adresser, fjernadressen (Skjold Cloud).
 * `GET /api/admin/arr/webhooks` (admin) → `{ sonarr, radarr }` med `{ ok, url (uten token), error, checkedAt, lastEvent }`.
   `POST /api/admin/arr/webhooks { kind }` kobler til på nytt. Vises som «Varsle Skjold» under Innstillinger › Server › Sonarr og Radarr.

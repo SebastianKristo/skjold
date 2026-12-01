@@ -4,6 +4,7 @@ import path from 'node:path';
 import { badRequest } from '../util/misc.js';
 import { HOME_SECTIONS, X264_PRESETS, type MediaSettings } from './mediaSettings.js';
 import { parseCidrs } from './network.js';
+import { parseUrlList } from '../localAddress.js';
 
 type Patch = Record<string, unknown>;
 
@@ -119,6 +120,12 @@ const EXTRA: Record<string, (v: unknown) => unknown> = {
     const u = v.trim().replace(/\/+$/, '');
     if (u && !/^https?:\/\/[^\s/]+(\/[^\s]*)?$/i.test(u)) throw badRequest('Ekstern adresse må starte med https:// eller http://');
     return u;
+  },
+  localUrlManual: (v) => {
+    if (typeof v !== 'string') throw badRequest('Lokal adresse må være tekst');
+    const { urls, invalid } = parseUrlList(v);
+    if (invalid.length) throw badRequest(`Ugyldig lokal adresse: ${invalid.join(', ')} (bruk f.eks. http://192.168.1.20:7979)`);
+    return urls.join(', ');
   },
   hwAccel: (v) => oneOf('hwAccel', v, ['none', 'vaapi', 'qsv', 'nvenc', 'videotoolbox'] as const, 'maskinvareakselerasjon'),
   vaapiDevice: (v) => {

@@ -11,11 +11,10 @@
  *
  * Pure helpers only (no database) – the builtin engine glue is in castHls.ts, Jellyfin's in engine/jellyfin/playback.ts.
  */
-import fs from 'node:fs';
 import type { FastifyRequest } from 'fastify';
 import { getSettings } from '../settings.js';
 import { langName, langTo2 } from '../util/lang.js';
-import { localUrls } from '../cloud/pairing.js';
+import { isCgnatV4, localUrls } from '../localAddress.js';
 import type { DeviceProfile, EncodePlan } from './profiles.js';
 
 export type CastTarget = 'chromecast' | 'airplay';
@@ -121,18 +120,23 @@ export function isLanHost(host: string) {
   return /\.(local|lan|home|home\.arpa|internal)$/.test(h) || (!h.includes('.') && !h.includes(':'));
 }
 
-/** Rank detected LAN addresses: 192.168 › 10 › 172.16/12 (often Docker bridges – skipped inside a container). */
-export function rankLanUrls(urls: string[], inContainer: boolean): string[] {
-  const score = (u: string) => {
-    const h = hostOnly(new URL(u).host);
-    if (h.startsWith('192.168.')) return 3;
-    if (h.startsWith('10.')) return 2;
-    if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return inContainer ? -1 : 1;
-    return 0;
-  };
-  return urls.filter((u) => /^https?:\/\//i.test(u) && score(u) >= 0).sort((a, b) => score(b) - score(a));
+/** Rangering av nettverkskortenes adresser – flyttet til localAddress.ts. */
+export { rankLanUrls } from '../localAddress.js';
+
+/**
+ * VPN- eller CGNAT-adresser (100.64.0.0/10, Tailscale sitt IPv6-nett fd7a:115c:a1e0::/48, `*.ts.net`). En Chromecast eller
+ * Apple TV kan ikke nå dem – de står på det lokale nettet.
+ */
+export function isVpnHost(host: string) {
+  const h = hostOnly(host);
+  return isCgnatV4(h) || h.endsWith('.ts.net') || h.startsWith('fd7a:115c:a1e0:');
 }
 
+/**
+ * Adressen TV-en skal hente strømmen fra. Chromecast og AirPlay står alltid på det lokale nettet, så LAN-adressen
+ * brukes når telefonen sier den er hjemme (`sameNetwork`), eller når den er koblet til via VPN (Tailscale). Et offentlig
+ * domene uten `sameNetwork` beholdes (casting borte, med fjernadressen).
+ */
 export function chooseCastBase(origin: string, opts: { sameNetwork: boolean; lan: string[]; remote: string | null }): string {
   let host = '';
   try {
@@ -142,6 +146,8 @@ export function chooseCastBase(origin: string, opts: { sameNetwork: boolean; lan
   }
   // The phone talks to localhost (simulator / dev) – the TV can't; use a LAN or the public address.
   if (isLoopbackHost(host)) return opts.lan[0] ?? opts.remote ?? origin;
+  // Telefonen bruker VPN (Tailscale): TV-en når ikke den adressen – LAN-adressen, ellers den offentlige.
+  if (isVpnHost(host)) return opts.lan[0] ?? opts.remote ?? origin;
   // Phone at home but connected through the public address: the TV is on the LAN too (Cast/AirPlay discovery needs it).
   if (opts.sameNetwork && !isLanHost(host) && opts.lan[0]) return opts.lan[0];
   return origin;
@@ -152,13 +158,10 @@ export function requestOrigin(req: FastifyRequest) {
   return `${req.protocol}://${host}`.replace(/\/+$/, '');
 }
 
-let inContainer: boolean | null = null;
-const containerized = () => (inContainer ??= fs.existsSync('/.dockerenv') || fs.existsSync('/run/.containerenv'));
-
-/** Base URL (`http(s)://host[:port]`, no slash) the receiver should use. `SKJOLD_LOCAL_URLS` overrides LAN detection. */
+/** Base URL (`http(s)://host[:port]`, no slash) the receiver should use. LAN-adressen kommer fra localUrls() (localAddress.ts). */
 export function castBaseFor(req: FastifyRequest, sameNetwork: boolean): string {
   const remote = getSettings().remoteUrl?.trim().replace(/\/+$/, '') || null;
-  const lan = rankLanUrls(localUrls(), !process.env.SKJOLD_LOCAL_URLS && containerized());
+  const lan = localUrls();
   return chooseCastBase(requestOrigin(req), { sameNetwork, lan, remote: remote && /^https?:\/\//i.test(remote) ? remote : null });
 }
 

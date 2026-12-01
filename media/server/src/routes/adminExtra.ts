@@ -10,7 +10,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { all, get, run, json } from '../db.js';
 import { config, paths } from '../config.js';
 import { requireAdmin } from '../auth.js';
-import { getSettings } from '../settings.js';
+import { getSettings, updateSettings } from '../settings.js';
+import { validateSettingsPatch } from '../admin/validate.js';
+import { localAddressInfo } from '../localAddress.js';
 import { HttpError, badRequest, notFound } from '../util/misc.js';
 import { engineActive, engineState } from '../engine/state.js';
 import { listSessions, destroySession } from '../playback/hls.js';
@@ -396,6 +398,17 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
     load: systemLoad(),
     db: { ...dbPing(), sizeBytes: fs.existsSync(paths.db) ? fs.statSync(paths.db).size : 0 },
   }));
+
+  // ───────────── Lokal adresse (casting og Skjold Cloud) – localAddress.ts
+  app.get('/api/admin/local-address', adminOnly, async () => localAddressInfo());
+  app.put<{ Body: { url?: string | null } }>('/api/admin/local-address', adminOnly, async (req) => {
+    const raw = req.body?.url;
+    if (raw !== null && raw !== undefined && typeof raw !== 'string') throw badRequest('Lokal adresse må være tekst');
+    // Tom eller null = «Bruk automatisk»
+    const { localUrlManual } = validateSettingsPatch({ localUrlManual: raw ?? '' });
+    updateSettings({ localUrlManual: localUrlManual as string });
+    return localAddressInfo();
+  });
 
   let updateCache: { at: number; data: unknown } | null = null;
   app.post('/api/admin/system/check-update', adminOnly, async () => {

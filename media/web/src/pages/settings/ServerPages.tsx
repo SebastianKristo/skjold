@@ -2,7 +2,7 @@
 // Planlagte oppgaver og Avansert. Server settings share one cached form (/api/settings) and the save bar.
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { admin, type AdminSettings } from '../../api/admin';
+import { admin, type AdminSettings, type LocalAddressInfo } from '../../api/admin';
 import { cloud, type CloudStatus } from '../../api/cloud';
 import { pwless } from '../../api/passwordless';
 import { CloudPairPanel } from '../../components/CloudPairPanel';
@@ -119,6 +119,7 @@ export function RemoteAccessPage() {
   return (
     <Page title="Fjerntilgang" description="Nå serveren utenfor hjemmenettet – med Skjold Cloud eller din egen adresse.">
       <CloudSection onChanged={() => void loadSettings(true)} />
+      <LocalAddressSection />
       <FormBody f={f}>
         {s && (
           <>
@@ -144,6 +145,79 @@ export function RemoteAccessPage() {
         )}
       </FormBody>
     </Page>
+  );
+}
+
+/* Lokal adresse (casting og Skjold Cloud): funnet automatisk fra forespørslene, fra SKJOLD_LOCAL_URLS eller satt manuelt */
+const LOCAL_SOURCE: Record<NonNullable<LocalAddressInfo['source']>, [string, 'green' | 'gold' | 'blue']> = {
+  learned: ['Funnet automatisk', 'green'],
+  interfaces: ['Funnet automatisk', 'green'],
+  env: ['Fra miljøvariabel', 'blue'],
+  manual: ['Satt manuelt', 'gold'],
+};
+
+function LocalAddressSection() {
+  const notify = useToast();
+  const st = usePoll(() => admin.localAddress(), 0);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const d = st.data;
+  const value = draft ?? d?.manual ?? '';
+  const save = async (url: string | null) => {
+    setBusy(true);
+    try {
+      const next = await admin.setLocalAddress(url);
+      st.setData(next);
+      setDraft(null);
+      notify(url ? 'Den lokale adressen er lagret' : 'Skjold finner den lokale adressen selv', 'success');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const source = d?.source ? LOCAL_SOURCE[d.source] : null;
+  const help = !d
+    ? undefined
+    : d.source === 'env'
+      ? 'Satt med SKJOLD_LOCAL_URLS i Docker-malen. Den går foran alt annet.'
+      : d.source === 'learned' && d.learned.at
+        ? `Sist sett ${fmtAgo(d.learned.at)}. Chromecast og AirPlay henter strømmen herfra.`
+        : d.source === 'interfaces'
+          ? 'Fra serverens nettverkskort. Chromecast og AirPlay henter strømmen herfra.'
+          : 'Chromecast og AirPlay henter strømmen herfra.';
+  return (
+    <Section title="Lokal adresse (casting og Skjold Cloud)" id="lokal-adresse" description="Adressen TV-er og andre enheter på hjemmenettet bruker for å nå serveren.">
+      {st.error ? <ErrorBox error={st.error} /> : null}
+      {d && (
+        <>
+          <Row label="Lokal adresse" help={d.url ? help : undefined} stack={!d.url}>
+            {d.url ? (
+              <>
+                <span className="mono">{d.url}</span>
+                {source && <APill tone={source[1]}>{source[0]}</APill>}
+              </>
+            ) : (
+              <Note tone="amber">Åpne Skjold én gang på den lokale adressen (for eksempel http://192.168.1.20:7979), så finner serveren den selv.</Note>
+            )}
+          </Row>
+          <Row
+            label="Overstyr"
+            help="La stå tom for å la Skjold finne adressen selv. Flere adresser skilles med komma."
+            disabledReason={d.env ? 'SKJOLD_LOCAL_URLS er satt og går foran. Fjern den i Docker-malen for å endre adressen her.' : null}
+            stack
+          >
+            <TextField wide mono label="Overstyr lokal adresse" value={value} onChange={setDraft} placeholder="http://192.168.1.20:7979" disabled={busy || d.env} onEnter={() => void save(value.trim() || null)} />
+            <Button variant="primary" size="sm" disabled={busy || d.env || value.trim() === d.manual} onClick={() => void save(value.trim() || null)}>
+              Lagre
+            </Button>
+            <Button size="sm" disabled={busy || d.env || (!d.manual && !draft)} onClick={() => void save(null)}>
+              Bruk automatisk
+            </Button>
+          </Row>
+        </>
+      )}
+    </Section>
   );
 }
 
