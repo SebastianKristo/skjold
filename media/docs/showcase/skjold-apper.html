@@ -262,6 +262,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 /* Mac som web: trafikklysene sitter inne i toppfeltet (MacShell.swift flytter dem ned midt i feltet) */
 .dev.window.macweb .bar { height: 60px; padding-left: 22px; }
 .app.os-mac .wtop { padding-left: 92px; }
+.app.os-mac .adm .as { padding-top: 62px; }
 /* Apple TV: glass tab capsule */
 .lg .topnav nav { padding: 6px; border-radius: 999px; }
 .lg .topnav nav button { color: rgba(255,255,255,.85); }
@@ -1886,12 +1887,12 @@ function adminScreen(d) {
     'Fjerntilgang': ['wifi', '#38BDF8'], 'Brukere og deling': ['users', '#A78BFA'], 'Transkoding': ['activity', '#EF4444'], 'Nedlastere': ['down', '#14B8A6'],
     'Metadata og plugins': ['wand', '#EC4899'], 'Planlagte oppgaver': ['clock', '#F97316'], 'Avansert': ['wrench', '#94A3B8'], 'Dashbord': ['grid', '#22C55E'],
     'Aktivitet': ['activity', '#0EA5E9'], 'Historikk': ['cal', '#6366F1'], 'Forespørsler': ['bookmark', '#FB923C'], 'Logger og varsler': ['alert', '#F43F5E'] };
-  const page = st.admPage || 'Dashbord';
+  const page = st.admPage || (d.os === 'mac' ? 'Innlogging og sikkerhet' : 'Dashbord');
   const grp = (title, items) => `<div class="lab">${title}</div>${items.map((l) => `<button data-act="admPage" data-page="${l}" class="${l === page ? 'on' : ''}" style="display:flex;align-items:center;gap:10px;${l === page ? 'color:var(--a-accent);background:rgba(217,164,65,.12);box-shadow:inset 0 0 0 1px rgba(217,164,65,.22)' : 'color:var(--a-text)'}"><span style="color:${(IC_SET[l] || ['gear', '#94A3B8'])[1]};display:grid">${ic((IC_SET[l] || ['gear'])[0])}</span>${l}</button>`).join('')}`;
   const side = `<div class="as"><div class="srch">${ic('search')} Søk i innstillinger</div>
     <div style="display:flex;align-items:center;gap:8px;padding:6px 10px 2px"><span class="avatar" style="width:26px;height:26px;font-size:12px">S</span><b>sebastian</b></div>
     ${grp('', ['Konto', 'Innlogging og sikkerhet', 'Enheter', 'Profiler'])}
-    ${grp('SKJOLD WEB', ['Generelt', 'Avspilling', 'Undertekster'])}
+    ${grp(d.os === 'mac' ? 'SKJOLD FOR MAC' : 'SKJOLD WEB', ['Generelt', 'Avspilling', 'Undertekster'])}
     ${grp('● HJEMME ▾', ['Generelt ', 'Biblioteker', 'Fjerntilgang', 'Brukere og deling', 'Transkoding', 'Nedlastere', 'Metadata og plugins', 'Planlagte oppgaver', 'Avansert'])}
     ${grp('STATUS', ['Dashbord', 'Aktivitet', 'Historikk', 'Forespørsler', 'Logger og varsler'])}
     <button data-go="home" style="margin-top:auto">${ic('back')} Tilbake</button></div>`;
@@ -2198,7 +2199,7 @@ function renderChrome() {
   document.getElementById('devices').innerHTML = Object.entries(DEVICES).map(([k, v]) => `<button aria-pressed="${k === st.dev}" data-dev="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[v.icon]}</svg>${v.label}</button>`).join('');
   const L = ['launch', 'Oppstart'];
   const list = d.tv ? TV_SCREENS : isPh(d) ? [L, ...PH_SCREENS.slice(0, 6), ['profiles', 'Profiler'], ...PH_SCREENS.slice(6)]
-    : d.os === 'mac' ? [L, ...SCREENS.slice(0, 3), ['webcal', 'Kalender'], ['request', 'Søk og last ned'], ['party', 'Se sammen'], ['profiles', 'Profiler'], ...SCREENS.slice(3)]
+    : d.os === 'mac' ? [L, ...SCREENS.slice(0, 3), ['webcal', 'Kalender'], ['request', 'Søk og last ned'], ['party', 'Se sammen'], ['profiles', 'Profiler'], ...SCREENS.slice(3, 8), ['admin', 'Innstillinger']]
     : d.os === 'web' ? [L, ...SCREENS.slice(0, 3), ['webcal', 'Kalender'], ['request', 'Søk og last ned'], ['party', 'Se sammen'], ['profiles', 'Profiler'], ['cloud', 'Skjold Cloud'], ['admin', 'Innstillinger'], ...SCREENS.slice(3, 4), ['editor', 'Rediger'], ...SCREENS.slice(4)]
     : [L, ...SCREENS];
   const cur = isPh(d) ? (st.screen === 'movies' || st.screen === 'shows' ? 'libraries' : st.screen) : st.screen === 'movies' || st.screen === 'shows' ? 'home' : st.screen;

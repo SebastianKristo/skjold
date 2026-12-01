@@ -20,13 +20,33 @@ Bygg med **Xcode 26** for å få Liquid Glass på iOS/iPadOS/macOS/tvOS 26 (eldr
 |---|---|
 | **Tab bar (iPhone)** | Flytende glass-tabbar med egen glass-søkeknapp (`role: .search`), krymper når du scroller (`tabBarMinimizeBehavior`) |
 | **Sidepanel (iPad)** | `sidebarAdaptable` med seksjonen «Bibliotek», Innstillinger kun i sidepanelet, logo og servernavn i toppen |
-| **Sidepanel (Mac)** | Flytende glass-sidepanel med samme topptekst; verktøylinjen er gjennomsiktig over plakatbildene |
+| **Mac (kopi av web)** | Fanekapselen og «Bland» på biblioteksidene, sorteringsvalgene, de runde knappene på detaljsiden, verktøyene på kortene, søkelisten og menyene er glass |
 | **Plakatbilder** | Hero og bakgrunnsbilder fortsetter speilet og uskarpt under sidepanel og verktøylinjer (`backgroundExtensionEffect`) |
 | **Scrolling** | Mykt glass-fall under navigasjonslinjen (`scrollEdgeEffectStyle(.soft)`) |
 | **Knapper** | Spill av = `glassProminent` i gult; sett/favoritt/last ned/mer = runde glassknapper som smelter sammen (`GlassEffectContainer`) |
 | **Filtre** | Sjangerbrikker er interaktivt glass, valgt brikke er gul-tonet glass |
 | **Merker** | Alder/4K/HDR-merker og «usett»-tall er glasskapsler |
 | **Spiller** | Systemkontroller er glass; alternativ-arket er et glass-ark; på Mac morfer «Hopp over intro» til «Neste episode»-kortet |
+
+### Mac = webklienten i appform
+
+Mac-appen er bygget som en kopi av webklienten (`web/`) i SwiftUI, ikke som en nettvisning (eierens ønske 01.12.2026:
+«Mac-appen skal være en kopi av web siden, bare laget i app format og kode»). Alt ligger i `Shared/Mac/`:
+
+| Fil | Hva | På web |
+|---|---|---|
+| `MacTheme.swift` | Tokens (koksgrå `#1f1f1f`, flatene, tekst, aksent, hjørner, skriftskala), `.btn`-stilene, merker, filtre | `styles/tokens.css`, `components.css` |
+| `MacShell.swift` | Skallet: toppfeltet med trafikklysene inne i feltet, sidepanelet (fullt / ikonskinne / skjult), sidene, varsler | `AppShell.tsx`, `layout.css` |
+| `MacTopBarItems.swift` | Søkekapselen med ⌘K og «Topp treff», aktivitet, «Spill av på», Skjold-tjenestene, kontomenyen | `AppShell.tsx`, `SearchDropdown.tsx` |
+| `MacRouter.swift` | Adressene (sidene) med tilbake og frem (⌘[ / ⌘]) | `App.tsx` |
+| `MacCards.swift` | Kortene, hyllene med ‹ ›, rutenettet, sidehodet, kortmenyen | `MediaCard.tsx`, `Shelf.tsx`, `PageHeader.tsx` |
+| `MacHomePage.swift`, `MacLibraryPage.swift` | Hjem og biblioteksidene (Silo-hodet, Anbefalt / Bibliotek / Samlinger, A–Å) | `HomePage.tsx`, `LibraryPage.tsx` |
+| `MacDetailPage.swift`, `MacDetailExtras.swift` | Detaljsiden, temamusikk, vurdering, undertekster, «Legg til i samling» | `pages/detail/*` |
+| `MacBrowsePages.swift`, `MacOtherPages.swift` | Person, søk, samlinger, For deg, Favoritter, Nedlastinger, Kalender, Søk og last ned, Se sammen, Direkte-TV | `pages/*` |
+| `MacSettings.swift` | Innstillingene i hovedvinduet med eget sidepanel; serveradministrasjonen åpnes på web | `pages/settings/*` |
+| `MacAPI.swift` | Endepunktene bare Mac og web bruker (anbefalt, bokstaver, ekstra, tema, samlinger, oppgaver …) | `api/*.ts` |
+
+Spilleren er fortsatt den native `MacPlayerView.swift` (eget vindu), med samme oppsett som spilleren på web.
 
 ## Kom i gang
 
@@ -72,6 +92,8 @@ Shared/
                 forhåndslasting), kort, hyller
   Screens/      Koble til, logg inn/oppsett, Hjem, Bibliotek, Detalj (+ admin-ark), Person, Søk,
                 Nedlastinger, Innstillinger
+  Mac/          Mac-appen som en kopi av webklienten (eierens ønske 01.12.2026): skallet (MacShell), toppfeltet,
+                webens tokens (MacTheme), kortene og hyllene, og alle sidene. Bare macOS (`#if os(macOS)`).
   Player/       PlayerController (felles logikk), AVPlayerViewController (iOS/tvOS), AVPlayerView (macOS),
                 WebVTT-parser, undertekst-overlay, lyd/undertekst/kvalitet-valg, undertekstsøk
   Downloads/    DownloadManager (bakgrunns-URLSession), offline-modeller
@@ -83,7 +105,7 @@ Shared/
   innlogging og førstegangsoppsett (`/api/setup`), token i Keychain per server, bufret bruker for
   offline-oppstart, automatisk utlogging ved 401.
 * **Navigasjon:** iOS 18+ `TabView` med `Tab`-API og `.sidebarAdaptable` (sidepanel på iPad), fallback til
-  `tabItem` på iOS 17; tvOS 18+ systemets sidemeny (`.sidebarAdaptable`), egen glassmeny på tvOS 17; macOS `NavigationSplitView` med sidepanel + egen
+  `tabItem` på iOS 17; tvOS 18+ systemets sidemeny (`.sidebarAdaptable`), egen glassmeny på tvOS 17; macOS en kopi av webklienten (`Shared/Mac/`, se under) + egen
   Innstillinger-scene (⌘,). Én `NavigationStack` per fane med typede ruter.
 * **Hjem:** hero-karusell (bakgrunn, logo, vurdering/år/sjanger-piller, «Spill av»/«Mer info», paging,
   auto-bytte på iOS/macOS), hyller: Fortsett å se (16:9 + fremdrift), Neste episode, Nylig lagt til –
