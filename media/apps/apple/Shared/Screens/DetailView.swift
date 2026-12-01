@@ -834,7 +834,10 @@ struct DetailView: View {
             .lineLimit(2)
             // Two lines when needed («Merk som sett» was cut to «Merk so…» on iPhone)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(width: captionWidth)
+            // Mobil: høyst 70 bred, men kan krympe – med seks knapper (også «Trailer») ble raden bredere enn
+            // skjermen, og hele detaljsiden ble skjøvet ut på begge sider (TestFlight 1.12.2026)
+            .frame(maxWidth: compact ? captionWidth : nil)
+            .frame(width: compact ? nil : captionWidth)
     }
 
     #if !os(tvOS)
