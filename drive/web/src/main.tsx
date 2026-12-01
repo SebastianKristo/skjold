@@ -32,6 +32,7 @@ function App() {
   const [needsAdmin, setNeedsAdmin] = useState(false);
   const [skjold, setSkjold] = useState(false);
   const [passkey, setPasskey] = useState(false);
+  const [lokalPasskey, setLokalPasskey] = useState(false);
   const [glemt, setGlemt] = useState(false);
   // Lenken fra «Tilbakestill passordet» (leses én gang; siden fjerner nøkkelen fra adressen).
   const [nøkkel] = useState(() => (location.pathname === '/tilbakestill' ? new URLSearchParams(location.search).get('t') : null));
@@ -53,6 +54,7 @@ function App() {
         setNeedsAdmin(s.needsAdmin);
         setSkjold(Boolean(info?.skjold.login));
         setPasskey(Boolean(info?.skjold.passkey));
+        setLokalPasskey(Boolean(info?.passkey));
         setMe(null);
       }
     }
@@ -75,7 +77,7 @@ function App() {
   if (nøkkel && path.startsWith('/tilbakestill')) return (<><Tilbakestill token={nøkkel} /><Toasts /></>);
   if (path.startsWith('/s/')) return (<><PublicShare token={path.slice(3).split('/')[0] ?? ''} /><Toasts /></>);
   if (me === undefined) return <div class="laster-side"><span class="spinner" /></div>;
-  if (me === null) return (<><Login needsAdmin={needsAdmin} skjold={skjold} passkey={passkey} glemt={glemt} onDone={load} /><Toasts /></>);
+  if (me === null) return (<><Login needsAdmin={needsAdmin} skjold={skjold} passkey={passkey} lokalPasskey={lokalPasskey} glemt={glemt} onDone={load} /><Toasts /></>);
   if (kontor?.[1] === 'ny') {
     const q = new URLSearchParams(path.split('?')[1] ?? '');
     const slag = (['dokument', 'regneark', 'presentasjon'] as const).find((s) => s === q.get('slag')) ?? 'dokument';

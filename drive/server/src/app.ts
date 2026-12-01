@@ -11,6 +11,7 @@ import { Store } from './store.js';
 import { Thumbs } from './thumbs.js';
 import { Scanner } from './scanner.js';
 import { authRoutes } from './routes/auth.js';
+import { oktRoutes } from './routes/okter.js';
 import { fileRoutes } from './routes/files.js';
 import { uploadRoutes, cleanUploads } from './routes/uploads.js';
 import { syncRoutes } from './routes/sync.js';
@@ -158,10 +159,11 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     const token = tokenFrom(req);
     if (!token) return;
     req.token = token;
-    req.user = userForToken(db, token);
+    req.user = userForToken(db, token, { ip: req.ip });
   });
 
   authRoutes(f, app);
+  oktRoutes(f, app);
   fileRoutes(f, app);
   uploadRoutes(f, app);
   syncRoutes(f, app);

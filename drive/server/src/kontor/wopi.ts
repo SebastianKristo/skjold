@@ -299,7 +299,7 @@ export function wopiRoutes(f: FastifyInstance, app: App, kontor: Kontor) {
     const ny = await lagre(req, der ?? null, joinPath(mappe, navn), der?.etag, r.owner_id);
     if (!ny) return reply.code(409).header('x-wopi-validrelativetarget', tilWopiNavn(freeName(navn, finnes))).send();
     const n = kontor.nøkler.les((req.query as Record<string, unknown>).access_token)!;
-    const tok = kontor.nøkler.lag({ f: ny.id, u: n.u, s: null, w: 1, o: n.o }, kontor.levetid());
+    const tok = kontor.nøkler.lag({ f: ny.id, u: n.u, s: null, w: 1, o: n.o, ...(n.k ? { k: n.k } : {}) }, kontor.levetid());
     const src = `${await kontor.wopiBase(req)}/wopi/files/${encodeURIComponent(ny.id)}`;
     return {
       Name: ny.name,

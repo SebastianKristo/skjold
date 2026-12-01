@@ -23,6 +23,8 @@ export function authRoutes(f: FastifyInstance, app: App) {
     (ctx.config.publicUrl ?? '').startsWith('https:') || String(req.headers['x-forwarded-proto'] ?? req.protocol) === 'https';
   const userById = (id: string) => db.get<UserRow>('SELECT * FROM users WHERE id = ?', id)!;
   const count = () => db.get<{ n: number }>('SELECT count(*) AS n FROM users')!.n;
+  /** Det «Påloggede enheter» viser om en ny økt: nettleseren og IP-en (maskeres i createSession). */
+  const klient = (req: FastifyRequest) => ({ userAgent: str(req.headers['user-agent']) ?? null, ip: req.ip });
   // «Glemt passordet?» (Skjold Post): nytt passord via e-post fra Skjold Cloud. Nullstiller sperren under.
   glemtRoutes(f, app, sperre);
 
@@ -35,6 +37,8 @@ export function authRoutes(f: FastifyInstance, app: App) {
     setup: count() > 0,
     // passkey: serveren er koblet til Skjold Cloud, så «Logg inn med passkey» bruker den universelle Skjold-passkeyen
     skjold: await oidcConfig(ctx).then((c) => ({ login: Boolean(c), passkey: Boolean(c?.cloud) })),
+    // Egne passkeyer for Drive (lokale brukere): «Logg inn med passkey» uten Skjold, se routes/okter.ts
+    passkey: true,
     webdav: '/dav',
     chunk_size: ctx.config.chunkSize,
   }));
@@ -59,7 +63,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     );
     if (!r.changes) throw new HttpError(409, 'Serveren er allerede satt opp');
     await ctx.store.ensureRoot(id);
-    const token = createSession(db, id, 'oppsett');
+    const token = createSession(db, id, { device: 'oppsett', method: 'oppsett', ...klient(req) });
     reply.header('set-cookie', sessionCookie(token, secure(req)));
     return { token, user: meUser(db, userById(id)) };
   });
@@ -79,7 +83,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     }
     if (u.disabled) throw new HttpError(403, 'Brukeren er sperret');
     sperre.lyktes(req.ip, login);
-    const token = createSession(db, u.id, str(b.device_name) ?? 'web');
+    const token = createSession(db, u.id, { device: str(b.device_name) ?? 'web', method: 'passord', ...klient(req) });
     reply.header('set-cookie', sessionCookie(token, secure(req)));
     return { token, user: meUser(db, u) };
   });
@@ -249,7 +253,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     try {
       const id = await exchangeCode(ctx, q.code, st.code_verifier, st.redirect_uri, st.nonce);
       const u = st.link_user_id ? linkUser(st.link_user_id, id) : await userFor(id);
-      const token = createSession(db, u.id, 'web (Skjold)', true);
+      const token = createSession(db, u.id, { device: 'web (Skjold)', skjold: true, method: 'skjold', ...klient(req) });
       await app.godkjenn.husk(sha256(token), id.tokens);
       reply.header('set-cookie', sessionCookie(token, secure(req)));
       return reply.redirect(st.return_to ?? '/', 302);
@@ -267,7 +271,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     try {
       const id = await exchangeCode(ctx, b.code, b.code_verifier, b.redirect_uri, null);
       const u = await userFor(id);
-      const token = createSession(db, u.id, str(b.device_name) ?? 'app (Skjold)', true);
+      const token = createSession(db, u.id, { device: str(b.device_name) ?? 'app (Skjold)', skjold: true, method: 'skjold', ...klient(req) });
       await app.godkjenn.husk(sha256(token), id.tokens);
       return { token, user: meUser(db, { ...u, session_skjold: 1 }) };
     } catch (e) {
@@ -283,7 +287,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     try {
       const id = await exchangeCode(ctx, b.code, b.code_verifier, b.redirect_uri, null);
       const u = linkUser(me.id, id);
-      const token = createSession(db, u.id, str(b.device_name) ?? 'app (Skjold)', true);
+      const token = createSession(db, u.id, { device: str(b.device_name) ?? 'app (Skjold)', skjold: true, method: 'skjold', ...klient(req) });
       await app.godkjenn.husk(sha256(token), id.tokens);
       return { token, user: meUser(db, { ...u, session_skjold: 1 }) };
     } catch (e) {
