@@ -54,8 +54,12 @@ export interface Preferences {
   stillWatchingAfter: number;
   /** «Spol tilbake når du fortsetter»: sekunder (0 = av) */
   resumeRewind: number;
-  /** Aksentfargen (Innstillinger › Skjold Web › Generelt), se utils/accent.ts. Mangler på eldre servere. */
+  /** Aksentfargen (Innstillinger › Denne nettleseren › Utseende), se utils/accent.ts. Mangler på eldre servere. */
   accentTheme?: string;
+  /** Bibliotek tatt ut av sidepanelet (vises under «Mer»). Mangler på eldre servere – da lagres valget i nettleseren. */
+  sidebarHidden?: string[];
+  /** Rekkefølgen på bibliotekene i sidepanelet. */
+  sidebarOrder?: string[];
 }
 
 export type SkipMode = 'ask' | 'auto' | 'off';
@@ -266,7 +270,7 @@ export interface HomeResponse {
   recentShows: ItemSummary[];
   featured: ItemDetail[];
   rows: HomeRow[];
-  /** Enabled home sections in display order (Administrer › Biblioteker › Hjem-seksjoner). */
+  /** Enabled home sections in display order (Innstillinger › Server › Forside og visning › Forsiden). */
   sectionOrder?: string[];
 }
 
@@ -582,6 +586,12 @@ export interface Task {
   progress: number;
   status: string;
   startedAt: string | null;
+  /** Stabil type (scan, segments, trickplay, arr-download …) – docs/API.md «Aktivitet». */
+  kind?: string;
+  /** Norsk etikett: «Skanner Serier», «Lager forhåndsbilder». */
+  label?: string;
+  /** Det som behandles nå: «Suits – Sesong 6». */
+  item?: string | null;
 }
 
 export interface Device {

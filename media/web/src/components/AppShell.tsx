@@ -13,7 +13,7 @@ import { readLocal, writeLocal } from '../utils/storage';
 import { ADMIN_HREF } from './adminLink';
 import { SETTINGS_HREF } from '../pages/settings/nav';
 import { CollectionPickerHost } from './CollectionPicker';
-import { ProgressBar, Spinner } from './Feedback';
+import { Spinner } from './Feedback';
 import { Icon, Wordmark, type IconName } from './Icon';
 import { SearchDropdown } from './SearchDropdown';
 import { Menu } from './Menu';
@@ -22,6 +22,8 @@ import { SelectionProvider } from './Selection';
 import { libraryHref, ShellDataProvider, useShellData } from './ShellData';
 import { UserAvatar } from './UserAvatar';
 import { Appvelger } from './Appvelger';
+import { useLibraryMenuEntries } from './LibraryMenu';
+import { useSidebarLibraries } from './sidebarPrefs';
 import { useProfiles } from './ProfilePicker';
 import { freeFilmsVisible } from '../api/free';
 
@@ -225,11 +227,14 @@ function TopBar({
                 <Icon name="chevronDown" size={14} className="topbar__avatar-chev" />
               </>
             }
+            // Kontoen først, så «Server» med overskrift for administratorer (samme mål som skiftenøkkelen), så Logg ut
             items={[
-              ...(device?.householdDevice ? [{ label: 'Bytt profil', icon: 'users' as const, onSelect: () => openPicker() }] : []),
-              { label: 'Innstillinger', icon: 'settings', onSelect: () => navigate(SETTINGS_HREF.account) },
-              ...(user?.isAdmin ? [{ label: 'Administrer server', icon: 'shield' as const, onSelect: () => navigate(SETTINGS_HREF.dashboard) }] : []),
+              { label: 'Bytt profil', icon: 'users', onSelect: () => openPicker(), hidden: !device?.householdDevice },
+              { label: 'Konto og innstillinger', icon: 'settings', onSelect: () => navigate(SETTINGS_HREF.account) },
               { label: 'Koble til en enhet', icon: 'link', onSelect: () => navigate('/link') },
+              { section: 'Server', hidden: !user?.isAdmin },
+              { label: 'Administrer server', icon: 'wrench', onSelect: () => navigate(ADMIN_HREF), hidden: !user?.isAdmin },
+              { label: 'Dashbord', icon: 'activity', onSelect: () => navigate(SETTINGS_HREF.dashboard), hidden: !user?.isAdmin },
               'separator',
               { label: 'Logg ut', icon: 'logout', danger: true, onSelect: () => void logout() },
             ]}
@@ -427,17 +432,46 @@ function usePopover() {
   return { open, setOpen, wrap };
 }
 
-const TASK_STATUS: Record<string, string> = {
-  queued: 'I kø',
-  pending: 'Venter',
-  running: 'Kjører',
-  completed: 'Fullført',
-  done: 'Fullført',
-  failed: 'Feilet',
-  cancelled: 'Avbrutt',
-};
+/** Oppgaver som har en etikett fra serveren (GET /api/tasks: label/item); eldre servere gir bare tittelen. */
+const taskLabel = (t: Task) => t.label ?? t.title;
+const isRunning = (t: Task) => t.status === 'running';
+const isWaiting = (t: Task) => t.status === 'queued' || t.status === 'pending';
 
+/**
+ * Fremdriftsring (SVG). Med `value` (0–1): en bue som fyller seg; uten: en bue som går rundt. `size` er hele ringen.
+ * Brukes rundt aktivitetsikonet i toppfeltet og som liten indikator per oppgave i lista.
+ */
+export function ProgressRing({ value, size = 18, stroke = 2.5, className = '' }: { value?: number | null; size?: number; stroke?: number; className?: string }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const known = typeof value === 'number' && value > 0;
+  const v = known ? Math.min(1, Math.max(0.02, value!)) : 0.28;
+  return (
+    <svg className={`pring ${known ? '' : 'pring--spin'} ${className}`} width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+      <circle className="pring__track" cx={size / 2} cy={size / 2} r={r} strokeWidth={stroke} fill="none" />
+      <circle
+        className="pring__bar"
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        strokeWidth={stroke}
+        fill="none"
+        strokeLinecap="round"
+        strokeDasharray={`${c} ${c}`}
+        strokeDashoffset={c * (1 - v)}
+        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+      />
+    </svg>
+  );
+}
+
+/**
+ * Aktivitet i toppfeltet (administratorer): en ring rundt ikonet mens serveren jobber (fylles etter fremdriften, går
+ * rundt når den ikke er kjent), en prikk når noe spilles. Lista viser hver oppgave som «Skanner Serier:» med det som
+ * behandles under («Suits – Sesong 6») og en liten ring til høyre. Spør hvert 20. sekund, hvert 3. når lista er åpen.
+ */
 function ActivityButton() {
+  const { system } = useAuth();
   const { open, setOpen, wrap } = usePopover();
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [sessions, setSessions] = useState<PlaybackSession[] | null>(null);
@@ -449,57 +483,73 @@ function ActivityButton() {
   useEffect(load, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   useInterval(load, open ? 3000 : 20000);
 
-  const running = tasks?.filter((t) => t.status === 'running' || t.status === 'queued' || t.status === 'pending') ?? [];
+  const running = tasks?.filter(isRunning) ?? [];
+  const waiting = tasks?.filter(isWaiting) ?? [];
   const playing = sessions?.filter((s) => s.active !== false) ?? [];
-  const busy = running.length + playing.length;
+  // Ringen: snittet av oppgavene som har en kjent fremdrift; går rundt når ingen har det ennå
+  const known = running.filter((t) => t.progress > 0 && t.progress < 1);
+  const ring = running.length ? (known.length ? known.reduce((a, t) => a + t.progress, 0) / known.length : null) : undefined;
+  const busyText = running.length ? `${running.length} ${running.length === 1 ? 'oppgave kjører' : 'oppgaver kjører'}` : '';
+  const list = [...running, ...waiting].slice(0, 8);
 
   return (
-    <div className="popover-wrap" ref={wrap}>
+    <div className={`popover-wrap popover-wrap--activity ${running.length ? 'is-busy' : ''}`} ref={wrap}>
       <button
-        className={`topbar__icon ${open ? 'is-open' : ''}`}
+        className={`topbar__icon topbar__activity ${open ? 'is-open' : ''} ${running.length ? 'is-busy' : ''}`}
         onClick={() => setOpen((o) => !o)}
-        aria-label="Aktivitet"
-        title="Aktivitet"
+        aria-label={busyText ? `Aktivitet – ${busyText}` : 'Aktivitet'}
+        title={busyText ? `Aktivitet – ${busyText}` : 'Aktivitet'}
         aria-expanded={open}
         aria-haspopup="dialog"
       >
-        <Icon name="activity" size={22} />
-        {busy > 0 && <span className="topbar__dot" aria-label={`${busy} aktive`} />}
+        {ring !== undefined && <ProgressRing value={ring} size={34} stroke={2.5} className="topbar__ring" />}
+        <Icon name="activity" size={ring !== undefined ? 18 : 22} />
+        {playing.length > 0 && <span className="topbar__dot" aria-label={`${playing.length} spilles nå`} />}
       </button>
       {open && (
         <div className="popover activity" role="dialog" aria-label="Aktivitet">
-          <div className="popover__head">Spilles nå</div>
-          {!sessions && <div className="popover__empty"><Spinner size={18} /></div>}
-          {sessions && playing.length === 0 && <div className="popover__empty">Ingen avspillinger akkurat nå.</div>}
+          <div className="activity__head">
+            <span className="activity__server">{system?.name ?? 'Server'}</span>
+            <Link to={SETTINGS_HREF.dashboard} className="activity__link" onClick={() => setOpen(false)}>
+              Dashbord
+            </Link>
+          </div>
+          {!tasks && <div className="popover__empty"><Spinner size={18} /></div>}
+          {tasks && list.length === 0 && <div className="popover__empty">Ingenting kjører akkurat nå.</div>}
+          {list.map((t) => (
+            <div key={t.id} className="popover__row activity__task">
+              <div className="popover__main">
+                {t.item ? (
+                  <>
+                    <div className="activity__label">{taskLabel(t)}:</div>
+                    <div className="popover__title">{t.item}</div>
+                  </>
+                ) : (
+                  <div className="popover__title">{taskLabel(t)}</div>
+                )}
+                {isWaiting(t) && <div className="popover__sub">I kø</div>}
+              </div>
+              {isRunning(t) && (
+                <span className="activity__ring" title={t.progress > 0 ? `${Math.round(t.progress * 100)} %` : 'Kjører'}>
+                  <ProgressRing value={t.progress} size={20} stroke={2.5} />
+                </span>
+              )}
+            </div>
+          ))}
+          {playing.length > 0 && <div className="popover__head">Spilles nå</div>}
           {playing.map((s) => (
             <Link key={s.id} to={`/item/${encodeURIComponent(s.itemId)}`} className="popover__row" onClick={() => setOpen(false)}>
               <Icon name="play" size={14} />
               <div className="popover__main">
                 <div className="popover__title">{s.title ?? 'Ukjent'}</div>
                 <div className="popover__sub">
-                  {[s.user, s.device, s.method === 'direct' ? 'Direkte' : s.method === 'remux' ? 'Remux' : 'Omkoding'].filter(Boolean).join(' · ')}
+                  {[s.user, s.device, s.method === 'direct' ? 'Direkte' : s.method === 'remux' ? 'Remuks' : 'Transkoding'].filter(Boolean).join(' · ')}
                 </div>
               </div>
             </Link>
           ))}
-          <div className="popover__head">Oppgaver</div>
-          {!tasks && <div className="popover__empty"><Spinner size={18} /></div>}
-          {tasks && tasks.length === 0 && <div className="popover__empty">Ingen oppgaver.</div>}
-          {tasks?.slice(0, 6).map((t) => (
-            <div key={t.id} className="popover__row">
-              <Icon name={t.status === 'running' ? 'refresh' : t.status === 'failed' ? 'info' : 'check'} size={14} />
-              <div className="popover__main">
-                <div className="popover__title">{t.title}</div>
-                <div className="popover__sub">
-                  {TASK_STATUS[t.status] ?? t.status}
-                  {t.status === 'running' ? ` · ${Math.round(t.progress * 100)} %` : ''}
-                </div>
-                {t.status === 'running' && <ProgressBar value={t.progress} className="popover__progress" />}
-              </div>
-            </div>
-          ))}
           <Link to={SETTINGS_HREF.tasks} className="popover__more" onClick={() => setOpen(false)}>
-            Vis alle oppgaver
+            Vis all aktivitet
           </Link>
         </div>
       )}
@@ -599,13 +649,17 @@ function Sidebar() {
   const showArrSearch = !user?.isKid && (arrOn || !!user?.isAdmin);
   const tab = new URLSearchParams(loc.search).get('tab');
   const moreRoutes = ['/search', '/favorites', '/discover', '/se-sammen'];
+  const side = useSidebarLibraries(libraries);
   // Gratis filmer (docs/GRATIS-FILMER.md): bare når modulen er på og brukeren har tilgang
   const showFree = freeFilmsVisible(system, user);
-  const onMore = moreRoutes.includes(loc.pathname) || loc.pathname.startsWith('/se-sammen') || (showFree && loc.pathname.startsWith('/gratis')) || loc.pathname.startsWith('/collections') || loc.pathname.startsWith('/settings') || tab === 'categories';
+  const onMore = side.unpinned.some((l) => loc.pathname === `/library/${encodeURIComponent(l.id)}`) || moreRoutes.includes(loc.pathname) || loc.pathname.startsWith('/se-sammen') || (showFree && loc.pathname.startsWith('/gratis')) || loc.pathname.startsWith('/collections') || loc.pathname.startsWith('/settings') || tab === 'categories';
   const [moreOpen, setMoreOpen] = useState(() => readLocal('skjold.sidebarMore', false) || onMore);
   useEffect(() => {
     if (onMore) setMoreOpen(true);
   }, [onMore]);
+
+  const [reorder, setReorder] = useState(false);
+  const libActive = (lib: Library) => loc.pathname === `/library/${encodeURIComponent(lib.id)}` || loc.pathname === `/library/${lib.id}`;
 
   const genreTarget = useMemo(() => {
     const first = libraries?.find((l) => l.type === 'movies') ?? libraries?.[0];
@@ -616,15 +670,11 @@ function Sidebar() {
     <aside className="sidebar" aria-label="Sidemeny">
       <nav className="sidebar__nav" aria-label="Hovedmeny">
         <SideLink to="/" icon="home" label="Hjem" active={loc.pathname === '/'} />
-        {(libraries ?? []).map((lib: Library) => (
-          <SideLink
-            key={lib.id}
-            to={libraryHref(lib)}
-            icon={LIB_ICON[lib.type] ?? 'library'}
-            label={lib.name}
-            active={loc.pathname === `/library/${encodeURIComponent(lib.id)}` || loc.pathname === `/library/${lib.id}`}
-          />
-        ))}
+        {reorder ? (
+          <ReorderLibraries libraries={side.pinned} onDone={(ids) => (side.setOrder(ids), setReorder(false))} onCancel={() => setReorder(false)} />
+        ) : (
+          side.pinned.map((lib: Library) => <LibraryLink key={lib.id} lib={lib} active={libActive(lib)} onReorder={() => setReorder(true)} />)
+        )}
         {libraries && libraries.length === 0 && (
           <>
             <SideLink to="/movies" icon="film" label="Filmer" active={loc.pathname === '/movies'} />
@@ -653,6 +703,9 @@ function Sidebar() {
         </button>
         {moreOpen && (
           <div className="sidebar__sub">
+            {side.unpinned.map((lib) => (
+              <LibraryLink key={lib.id} lib={lib} active={libActive(lib)} />
+            ))}
             <SideLink to="/search" icon="search" label="Søk" active={loc.pathname === '/search'} />
             <SideLink to={genreTarget} icon="tag" label="Sjangre" active={false} />
             <SideLink to="/favorites" icon="bookmark" label="Favoritter" active={loc.pathname === '/favorites'} />
@@ -679,5 +732,98 @@ function SideLink({ to, icon, label, active, badge, leading }: { to: string; ico
         </span>
       )}
     </Link>
+  );
+}
+
+/** Et bibliotek i sidepanelet med «⋮» til høyre (vises når pekeren eller fokus er på raden). */
+function LibraryLink({ lib, active, onReorder }: { lib: Library; active: boolean; onReorder?: () => void }) {
+  const items = useLibraryMenuEntries(lib, { onReorder });
+  return (
+    <div className={`sidebar__row ${active ? 'is-active' : ''}`}>
+      <SideLink to={libraryHref(lib)} icon={LIB_ICON[lib.type] ?? 'library'} label={lib.name} active={active} />
+      <div className="sidebar__row-menu">
+        <Menu label={`Valg for ${lib.name}`} tooltip={false} dataNav={false} align="left" buttonClassName="sidebar__row-btn" trigger={<Icon name="moreVertical" size={18} />} items={items} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * «Endre rekkefølge»: håndtak til å dra, pil opp/ned (også med tastaturet: Alt + pil), «Ferdig» lagrer og «Avbryt»
+ * forkaster. Lagres per bruker (sidebarPrefs.ts).
+ */
+function ReorderLibraries({ libraries, onDone, onCancel }: { libraries: Library[]; onDone: (ids: string[]) => void; onCancel: () => void }) {
+  const [ids, setIds] = useState(() => libraries.map((l) => l.id));
+  const [drag, setDrag] = useState<string | null>(null);
+  const byId = new Map(libraries.map((l) => [l.id, l]));
+  const box = useRef<HTMLDivElement>(null);
+  // tastaturet: fokus på første flytteknapp når redigeringen starter
+  useEffect(() => box.current?.querySelector<HTMLElement>('.sidebar__reorder-btn:not(:disabled)')?.focus(), []);
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= ids.length || from === to) return;
+    const next = [...ids];
+    const [x] = next.splice(from, 1);
+    next.splice(to, 0, x!);
+    setIds(next);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCancel();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
+  return (
+    <div className="sidebar__reorder" role="group" aria-label="Endre rekkefølge på bibliotekene" ref={box}>
+      <ul className="sidebar__reorder-list">
+        {ids.map((id, i) => {
+          const lib = byId.get(id);
+          if (!lib) return null;
+          return (
+            <li
+              key={id}
+              className={`sidebar__reorder-row ${drag === id ? 'is-dragging' : ''}`}
+              draggable
+              onDragStart={() => setDrag(id)}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (drag && drag !== id) move(ids.indexOf(drag), i);
+              }}
+              onDragEnd={() => setDrag(null)}
+            >
+              <Icon name="grip" size={18} className="sidebar__grip" />
+              <Icon name={LIB_ICON[lib.type] ?? 'library'} size={20} className="sidebar__icon" />
+              <span className="sidebar__text">{lib.name}</span>
+              <button
+                type="button"
+                className="sidebar__reorder-btn"
+                aria-label={`Flytt ${lib.name} opp`}
+                disabled={i === 0}
+                onClick={() => move(i, i - 1)}
+                onKeyDown={(e) => e.altKey && e.key === 'ArrowUp' && (e.preventDefault(), move(i, i - 1))}
+              >
+                <Icon name="chevronUp" size={16} />
+              </button>
+              <button
+                type="button"
+                className="sidebar__reorder-btn"
+                aria-label={`Flytt ${lib.name} ned`}
+                disabled={i === ids.length - 1}
+                onClick={() => move(i, i + 1)}
+                onKeyDown={(e) => e.altKey && e.key === 'ArrowDown' && (e.preventDefault(), move(i, i + 1))}
+              >
+                <Icon name="chevronDown" size={16} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="sidebar__reorder-actions">
+        <button type="button" className="btn btn--sm btn--ghost" onClick={onCancel}>
+          Avbryt
+        </button>
+        <button type="button" className="btn btn--sm btn--primary" onClick={() => onDone(ids)}>
+          Ferdig
+        </button>
+      </div>
+    </div>
   );
 }
