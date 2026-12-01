@@ -95,7 +95,9 @@ Appen åpnes med en testkrok (`Shared/Demo/LaunchHook.swift`) som ikke gjør noe
 | Argument | Hva |
 |---|---|
 | `-SkjoldDemo YES` | Starter demomodus med en gang (eksempelinnholdet i `Shared/Demo/`) |
-| `-SkjoldOpen <rute>` | Åpner en side etter oppstart: `home`, `search`, `seeAll:shows`, `seeAll:movies`, `library:shows` / `library:movies` med fanen `:anbefalt`, `:bla` eller `:kategorier` og eventuelt en rad å rulle til (`library:shows:anbefalt:start`, nøklene fra `GET /api/recommended?layout=extended`), eller `item:<id>` (id-ene i `DemoServer.swift`, f.eks. `demo-open-movies`, `demo-open-movies-s1`, `demo-sintel`, `demo-open-movies-s1e1`) |
+| `-SkjoldOpen <rute>` | Åpner en side etter oppstart: `home`, `search`, `seeAll:shows`, `seeAll:movies`, `library:shows` / `library:movies` med fanen `:anbefalt`, `:bla` eller `:kategorier` og eventuelt en rad å rulle til (`library:shows:anbefalt:start`, nøklene fra `GET /api/recommended?layout=extended`), `item:<id>` (id-ene i `DemoServer.swift`, f.eks. `demo-open-movies`, `demo-open-movies-s1`, `demo-sintel`, `demo-open-movies-s1e1`) eller `person:<id>` (`demo-p1` har en hel personside) |
+| `-SkjoldScrollY <pt>` | Personsiden: ruller så langt ned når den åpnes (for å sammenligne med Plex-skjermbilder) |
+| `-SkjoldPersonTab <navn>` | Personsiden: velger en fane i «Filmografi», f.eks. `Opptredener` |
 | `-SkjoldLandscape YES` | Ber om liggende format (iPadOS med vinduer lar ikke appen bestemme, så arbeidsflyten dreier simulatoren med ⌘← i Simulator-appen) |
 
 Lokalt: `xcrun simctl launch <udid> no.kristo.skjold.media.app -SkjoldDemo YES -SkjoldOpen item:demo-sintel`.

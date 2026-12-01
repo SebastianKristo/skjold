@@ -201,7 +201,7 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview" | "
 | GET | `/api/items/:id/theme/audio` | the theme song itself (Range, `?token=` works like `/api/stream`) |
 | GET | `/api/genres?type=movie` | `{ name: string, count: number, backdropUrl: string\|null, color: string /* "#386270": a muted colour for the «Kategorier» tile, fixed for known genres (English and Norwegian names), else picked from the same palette by name */ }[]` (largest first) |
 | GET | `/api/search?q=` | `{ movies: ItemSummary[], shows: ItemSummary[], episodes: ItemSummary[], people: Person[] }` |
-| GET | `/api/people/:id` | `Person & { biography, birthday, deathday, placeOfBirth, items: (ItemSummary & { role: string })[] }` |
+| GET | `/api/people/:id` | `PersonDetail` – see «Personsiden» below |
 | POST | `/api/items/:id/played` | mark played (show/season → all episodes) → `UserData` |
 | DELETE | `/api/items/:id/played` | mark unplayed → `UserData` |
 | POST | `/api/items/:id/favorite` / DELETE | → `UserData` |
@@ -210,6 +210,43 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview" | "
 | GET | `/api/calendar?from=ÅÅÅÅ-MM-DD&to=ÅÅÅÅ-MM-DD&scope=mine` | episodes by air date → `{ days: { date, items: (ItemSummary & { premiere: boolean })[] }[] }`. With Sonarr/Radarr set up the days also hold their episodes / releases (`source: "sonarr"\|"radarr"`) – see «Sonarr / Radarr» below. Library items get `source: "library"` |
 
 `Person = { id: string, name: string, profileUrl: string | null, knownFor: string | null }`
+
+### Personsiden
+
+`GET /api/people/:id` (both engines; new fields are additive, older clients ignore them):
+
+```ts
+PersonDetail = Person & {
+  biography, birthday, deathday, placeOfBirth: string | null,   // ÅÅÅÅ-MM-DD for the dates
+  jobs?: string[],                 // «Skuespiller», «Regissør» … (Jellyfin engine)
+  alsoKnownAs?: string[], links?: { kind: "imdb"|"tmdb"|"instagram"|"x"|"facebook"|"tiktok"|"youtube"|"web", url }[],
+  tmdbId: number | null,
+  serverName: string,              // «På <serverName>» in the filmography, the library cards
+  items: (ItemSummary & { role: string, libraryId: string | null })[],   // titles on this server, newest first
+  libraries: { id, name, type: "movies" | "shows", count: number }[],    // libraries the person is in
+  knownForTitles: {                // «Kjent for»: best known titles from TMDB (also titles not on the server), max 10
+    tmdbId, mediaType: "movie" | "show", title, year: number | null,
+    posterUrl: string | null,      // TMDB poster through /api/images/remote/<sig>?u= (no key reaches the client)
+    episodeCount: number | null, seasonCount: number | null,   // seasonCount for shows («3 sesonger»)
+    itemId: string | null, item: ItemSummary | null            // set when the title is on this server
+  }[],
+  watched: ItemSummary[],          // «Du har sett dem i»: played or started, last played first (max 30)
+  extras: (Extra & { premiereDate: string | null, parentId, parentTitle })[],   // «Utvalgte videoer» (max 12)
+  filmography: {
+    tmdbId: number | null, mediaType: "movie" | "show", title, year: number | null, date: string | null,
+    kind: "acting" | "self" | "crew",   // self = appearances as themselves (character «Self»/«Himself», talk shows, news)
+    role: string | null,           // character (acting/self) or job in Norwegian (crew); several joined with « / »
+    department: string | null,     // crew only: «Regi», «Manus», «Produksjon», «Musikk» … (one tab per department)
+    episodeCount: number | null,
+    itemId: string | null          // the title on this server (matched on the TMDB id)
+  }[]                              // newest first, titles without a date last
+}
+```
+
+The filmography and «Kjent for» come from TMDB `combined_credits`, fetched together with the person (cached a week; season
+counts from `/tv/:id`, cached a week). Without a TMDB key the filmography is built from the titles on the server and
+`knownForTitles` is empty. Extras come from the 8 newest titles' `LocalTrailers`/`SpecialFeatures` (cached 10 minutes per
+user and title; the builtin engine returns `[]`). Pure helpers and tests: `server/src/personPage.ts`, `test/person-page.test.ts`.
 
 ### Flere utgaver (versions / editions)
 

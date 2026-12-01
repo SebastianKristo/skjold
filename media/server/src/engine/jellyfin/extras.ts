@@ -26,6 +26,42 @@ export function extrasFrom(trailers: Dto[], features: Dto[]): Extra[] {
   return sortExtras(out);
 }
 
+/** Ekstramateriale på personsiden: hvilken tittel det hører til og når det hadde premiere. */
+export type PersonExtra = Extra & { premiereDate: string | null; parentId: string; parentTitle: string };
+
+const extrasCache = new Map<string, { at: number; p: Promise<PersonExtra[]> }>();
+
+/**
+ * «Utvalgte videoer» på personsiden: trailere og ekstramateriale fra titlene personen er med i (de første `probe`
+ * titlene, nyeste først). Svarene huskes i ti minutter per bruker og tittel, så siden er rask å åpne igjen.
+ */
+export async function extrasForItems(jfUserId: string, items: Dto[], probe = 8, limit = 12): Promise<PersonExtra[]> {
+  const lists = await Promise.all(
+    items.slice(0, probe).map((d) => {
+      const key = `${jfUserId}:${d.Id}`;
+      const hit = extrasCache.get(key);
+      if (hit && Date.now() - hit.at < 600_000) return hit.p;
+      const query = { userId: jfUserId, fields: 'PremiereDate,DateCreated' };
+      const p = Promise.all([
+        jf<unknown>('GET', `/Items/${d.Id}/LocalTrailers`, { query }).then(asList, () => [] as Dto[]),
+        jf<unknown>('GET', `/Items/${d.Id}/SpecialFeatures`, { query }).then(asList, () => [] as Dto[]),
+      ]).then(([trailers, features]) => {
+        const raw = new Map<string, Dto>([...trailers, ...features].map((x) => [x.Id, x]));
+        return extrasFrom(trailers, features).map((e) => {
+          const x = raw.get(e.id);
+          const date = x?.PremiereDate ?? d.PremiereDate ?? x?.DateCreated ?? null;
+          return { ...e, premiereDate: date ? String(date).slice(0, 10) : null, parentId: d.Id as string, parentTitle: (d.Name as string) ?? '' };
+        });
+      });
+      extrasCache.set(key, { at: Date.now(), p });
+      if (extrasCache.size > 2000) extrasCache.clear();
+      p.catch(() => extrasCache.delete(key));
+      return p.catch(() => [] as PersonExtra[]);
+    }),
+  );
+  return lists.flat().slice(0, limit);
+}
+
 export function registerExtras() {
   on('GET', '/api/items/:id/extras', async (req, _r, p) => {
     const id = p.id!;

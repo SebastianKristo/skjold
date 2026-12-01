@@ -18,6 +18,8 @@ const TRAILER = id(3);
 const BTS = id(4);
 const THEME = id(5);
 const HIDDEN = id(6); // not visible for the user
+const PERSON = id(8);
+const SHOW = id(9);
 
 const stream = (w: number, h: number) => [
   { Type: 'Video', Index: 0, Codec: 'h264', Width: w, Height: h },
@@ -39,6 +41,19 @@ const items = new Map<string, any>([
   [BTS, { Id: BTS, Type: 'Video', ExtraType: 'BehindTheScenes', Name: 'Slik ble romskipet laget', RunTimeTicks: 3_000_000_000, ImageTags: {},
     MediaSources: [source(BTS, '/media/Alien (1979)/behind the scenes/Romskipet.mp4', 'Romskipet', 1280, 720)] }],
 ]);
+
+// Personsiden: filmen (Alien, sett) og en serie (påbegynt) med Ola i rollelisten
+const people = (role: string, type = 'Actor') => [{ Id: PERSON, Name: 'Ola Nordmann', Type: type, Role: role }];
+items.get(FILM).People = people('Ripley');
+items.get(FILM).Path = '/media/filmer/Alien (1979)/Alien (1979).mp4';
+items.get(FILM).ProductionYear = 1979;
+items.get(FILM).PremiereDate = '1979-05-25T00:00:00Z';
+items.get(FILM).ProviderIds = { Tmdb: '348' };
+items.get(FILM).UserData = { Played: true, LastPlayedDate: '2026-11-01T20:00:00Z' };
+items.set(SHOW, { Id: SHOW, Type: 'Series', Name: 'Romstasjonen', ProductionYear: 2024, PremiereDate: '2024-01-15T00:00:00Z',
+  Path: '/media/serier/Romstasjonen', ChildCount: 2, RecursiveItemCount: 10, ProviderIds: {},
+  UserData: { Played: false, UnplayedItemCount: 7, LastPlayedDate: '2026-11-20T20:00:00Z' }, People: people('Seg selv') });
+items.set(PERSON, { Id: PERSON, Type: 'Person', Name: 'Ola Nordmann', Overview: 'Norsk skuespiller.', PremiereDate: '1980-02-03T00:00:00Z', ProviderIds: {}, ImageTags: { Primary: 'x' } });
 
 const playbackBodies: { id: string; body: any }[] = [];
 const calls: string[] = [];
@@ -66,6 +81,15 @@ const jellyfin = http.createServer((rq, rs) => {
       return send([items.get(BTS), { Id: THEME, Type: 'Audio', ExtraType: 'ThemeSong', Name: 'Tema' }, items.get(TRAILER)]);
     }
     if (/\/(LocalTrailers|SpecialFeatures)$/.test(p)) return send([]);
+    if (p === '/Library/VirtualFolders') {
+      return send([
+        { Name: 'Filmer', ItemId: id(20), CollectionType: 'movies', Locations: ['/media/filmer'] },
+        { Name: 'Serier', ItemId: id(21), CollectionType: 'tvshows', Locations: ['/media/serier'] },
+      ]);
+    }
+    if (p === '/Items' && url.searchParams.get('personIds') === PERSON) {
+      return send({ Items: [items.get(SHOW), items.get(FILM)], TotalRecordCount: 2 });
+    }
     const pi = p.match(/^\/Items\/([0-9a-f]{32})\/PlaybackInfo$/);
     if (pi) {
       const b = JSON.parse(body);
@@ -185,4 +209,32 @@ test('et ekstramateriale spilles av gjennom den vanlige avspillingen (/play/:id)
   assert.equal(playbackBodies.at(-1)!.id, TRAILER);
   const bts = await req('POST', `/api/items/${BTS}/playback`, { device: DEVICE });
   assert.equal(bts.status, 200, bts.raw);
+});
+
+test('GET /api/people/:id: biblioteker, sett, utvalgte videoer og filmografi (uten TMDB: titlene her)', async () => {
+  const r = await req('GET', `/api/people/${PERSON}`);
+  assert.equal(r.status, 200, r.raw);
+  const b = r.body;
+  // De gamle feltene er der fortsatt
+  assert.equal(b.name, 'Ola Nordmann');
+  assert.equal(b.birthday, '1980-02-03');
+  assert.deepEqual(b.items.map((i: any) => [i.id, i.role, i.libraryId]), [[SHOW, 'Seg selv', id(21)], [FILM, 'Ripley', id(20)]]);
+  assert.equal(b.serverName, 'Skjold');
+  assert.deepEqual(b.libraries, [
+    { id: id(21), name: 'Serier', type: 'shows', count: 1 },
+    { id: id(20), name: 'Filmer', type: 'movies', count: 1 },
+  ]);
+  // Sett eller påbegynt, sist sett først
+  assert.deepEqual(b.watched.map((i: any) => i.id), [SHOW, FILM]);
+  // Filmens trailer og ekstramateriale, med tittelen de hører til og premieredatoen
+  assert.deepEqual(b.extras.map((e: any) => [e.id, e.parentId, e.parentTitle, e.premiereDate]), [
+    [TRAILER, FILM, 'Alien', '1979-05-25'],
+    [BTS, FILM, 'Alien', '1979-05-25'],
+  ]);
+  // Uten TMDB-nøkkel: filmografien er titlene her (opptreden som seg selv for seg), «Kjent for» er tom
+  assert.deepEqual(b.filmography.map((f: any) => [f.kind, f.title, f.year, f.role, f.itemId]), [
+    ['self', 'Romstasjonen', 2024, 'Seg selv', SHOW],
+    ['acting', 'Alien', 1979, 'Ripley', FILM],
+  ]);
+  assert.deepEqual(b.knownForTitles, []);
 });
