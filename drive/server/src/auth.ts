@@ -74,33 +74,102 @@ export interface UserRow {
   /** Bare satt for brukeren i forespørselen: om økten er startet med «Logg inn med Skjold». */
   session_skjold?: number;
   session_device?: string | null;
+  /** Den offentlige id-en til økten (aldri tokenet). */
+  session_pub?: string | null;
+  session_method?: string | null;
 }
 
-/** `skjold` er true når økten er startet med «Logg inn med Skjold». Bare da vises ringen for brukeren selv. */
-export function createSession(db: Db, userId: string, device?: string | null, skjold = false): string {
+/** Hvordan økten ble startet. Vises under «Påloggede enheter». */
+export type Innloggingsmetode = 'passord' | 'passkey' | 'skjold' | 'kode' | 'oppsett';
+
+export interface NyOkt {
+  device?: string | null;
+  /** Startet med «Logg inn med Skjold». Bare da vises ringen for brukeren selv. */
+  skjold?: boolean;
+  method?: Innloggingsmetode;
+  userAgent?: string | null;
+  ip?: string | null;
+}
+
+/** Lag en økt. Gir tokenet (vises bare her). Bare sha256 av det lagres, og listene viser en kort offentlig id. */
+export function createSession(db: Db, userId: string, o: NyOkt = {}): string {
   const token = randomKey(32);
   const now = Date.now();
+  const skjold = Boolean(o.skjold);
   db.run(
-    'INSERT INTO sessions (token_hash, user_id, device_name, skjold, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)',
-    sha256(token), userId, device ? String(device).slice(0, 100) : null, skjold, now, now,
+    `INSERT INTO sessions (token_hash, user_id, device_name, skjold, created_at, last_seen_at, pub_id, user_agent, ip, method)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    sha256(token), userId, o.device ? String(o.device).slice(0, 100) : null, skjold, now, now,
+    randomBytes(8).toString('hex'), o.userAgent ? String(o.userAgent).slice(0, 400) : null, maskIp(o.ip),
+    o.method ?? (skjold ? 'skjold' : 'passord'),
   );
   return token;
 }
 
-export function userForToken(db: Db, token: string | undefined): UserRow | undefined {
+/**
+ * Brukeren for et økt-token. `ip` (maskert) og «sist brukt» oppdateres. «Sist brukt» skrives høyst hvert 30. sekund,
+ * så hver forespørsel ikke blir en skriving.
+ */
+export function userForToken(db: Db, token: string | undefined, meta: { ip?: string | null } = {}): UserRow | undefined {
   if (!token) return undefined;
   const h = sha256(token);
-  const u = db.get<UserRow>(
-    `SELECT u.*, s.skjold AS session_skjold, s.device_name AS session_device FROM sessions s JOIN users u ON u.id = s.user_id
+  const now = Date.now();
+  const u = db.get<UserRow & { s_last: number; s_ip: string | null }>(
+    `SELECT u.*, s.skjold AS session_skjold, s.device_name AS session_device, s.pub_id AS session_pub, s.method AS session_method,
+            s.last_seen_at AS s_last, s.ip AS s_ip
+       FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ? AND s.last_seen_at > ? AND u.disabled = 0`,
-    h, Date.now() - SESSION_DAYS * 86400_000,
+    h, now - SESSION_DAYS * 86400_000,
   );
-  if (u) db.run('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?', Date.now(), h);
-  return u;
+  if (!u) return undefined;
+  const ip = maskIp(meta.ip);
+  if (now - u.s_last > 30_000 || (ip && ip !== u.s_ip)) db.run('UPDATE sessions SET last_seen_at = ?, ip = COALESCE(?, ip) WHERE token_hash = ?', now, ip, h);
+  const { s_last: _l, s_ip: _i, ...user } = u;
+  return user;
 }
 
 export function deleteSession(db: Db, token: string) {
   db.run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
+}
+
+/**
+ * IP-en uten siste del, så listen viser omtrent hvor uten å lagre hele adressen: 192.168.1.x og 2001:db8:1::x.
+ * Lokale adresser (127.0.0.1, ::1) blir «denne maskinen».
+ */
+export function maskIp(ip: string | null | undefined): string | null {
+  if (!ip) return null;
+  let a = String(ip).trim();
+  if (a.startsWith('::ffff:')) a = a.slice(7);
+  if (a === '127.0.0.1' || a === '::1') return 'denne maskinen';
+  const v4 = a.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/);
+  if (v4) return `${v4[1]}.${v4[2]}.${v4[3]}.x`;
+  if (a.includes(':')) {
+    const deler = a.split('%')[0].split(':').filter(Boolean).slice(0, 3);
+    return deler.length ? `${deler.join(':')}::x` : null;
+  }
+  return null;
+}
+
+/** Enheten og nettleseren, lest av user-agent og navnet appen sendte. F.eks. «Safari på iPhone» og «Skjold Drive for Mac». */
+export function enhetNavn(ua: string | null | undefined, device?: string | null): string {
+  const u = String(ua ?? '');
+  const d = String(device ?? '').trim();
+  const system = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android'
+    : /CrOS/.test(u) ? 'Chromebook' : /Mac OS X|Macintosh|Darwin|\(macos\)/.test(u) ? 'Mac' : /Windows|\(windows\)/.test(u) ? 'Windows'
+    : /Linux|\(linux\)/.test(u) ? 'Linux' : '';
+  // Skjold-appene og andre klienter (synk, WebDAV, kommandolinje).
+  if (/Skjold ?Drive|SkjoldDrive|tauri/i.test(u)) {
+    if (/Expo|okhttp|CFNetwork|ReactNative/i.test(u) || ['iPhone', 'iPad', 'Android'].includes(system)) return `Skjold Drive for ${system || 'mobil'}`;
+    return `Skjold Drive for ${system || 'skrivebordet'}`;
+  }
+  if (/WebDAV|davfs|DAVx|Microsoft-WebDAV|WebDAVFS|gvfs|rclone|Cyberduck/i.test(u)) return 'WebDAV';
+  if (/okhttp|CFNetwork|Expo|ReactNative/i.test(u)) return d && !/^app/.test(d) ? `Skjold Drive (${d})` : `Skjold Drive for ${system || 'mobil'}`;
+  const nettleser = /Edg(A|iOS)?\//.test(u) ? 'Edge' : /OPR\/|Opera/.test(u) ? 'Opera' : /Firefox|FxiOS/.test(u) ? 'Firefox'
+    : /Chrome|CriOS|Chromium/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : '';
+  if (nettleser) return system ? `${nettleser} på ${system}` : nettleser;
+  if (/^curl|^Wget|^node|undici/i.test(u)) return 'Kommandolinje';
+  if (d && d !== 'web' && d !== 'oppsett' && !d.startsWith('web (')) return d;
+  return system || 'Ukjent enhet';
 }
 
 export function usedBytes(db: Db, userId: string): number {

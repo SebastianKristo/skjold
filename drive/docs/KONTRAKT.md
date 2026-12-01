@@ -38,7 +38,8 @@ fil-mappa. Lokal kopi: fil-mappa monteres som `/bibliotek/drive` i `skjold-nattk
 ## Datamodell (SQLite)
 
 - `users` (id, username, email, name, avatar_url, role 'admin'|'user', password_hash null, skjold_sub null, quota_bytes null, created_at)
-- `sessions` (token_hash, user_id, device_name, skjold 0|1, created_at, last_seen_at)
+- `sessions` (token_hash, user_id, device_name, skjold 0|1, created_at, last_seen_at, pub_id, user_agent, ip (maskert), method)
+- `passkeys` (id = credential-id, user_id, public_key, counter, transports, device_type, backed_up, aaguid, rp_id, name, created_at, last_used_at)
 - `app_passwords` (id, user_id, name, hash, created_at, last_used_at) – for WebDAV
 - `files` (id, owner_id, parent_id null, name, path (relativ til brukerens rot), type 'file'|'folder', size, mime, mtime,
   etag (sha256 av innhold, eller av mtime+størrelse for mapper), starred 0|1, trashed_at null, created_at, updated_at)
@@ -69,7 +70,7 @@ Innlogging og konto (samme mønster som Skjold Bilder)
   Kontor-adressene (eller Dokument, Regneark og Presentasjon) kom med, sender dem neste gang den oppdaterer seg hos Skjold Cloud.
 - `GET /api/me` → `{id, username, email, name, avatar_url, role, skjold, skjold_session, ring, quota_bytes, used_bytes}`.
   `ring` = vis Skjold-ringen (for brukeren selv bare i en Skjold-økt; i lister når brukeren har Skjold-konto).
-- `GET /api/system/info` (åpen) → `{name: "Skjold Drive", version, setup: bool, skjold: {login: bool}, webdav: "/dav"}`
+- `GET /api/system/info` (åpen) → `{name: "Skjold Drive", version, setup: bool, skjold: {login: bool, passkey: bool}, passkey: bool, webdav: "/dav"}`
 - App-passord for WebDAV: `GET/POST/DELETE /api/me/app-passwords`
 - Admin: `GET/PATCH /api/admin/users`, `GET /api/admin/stats`
 - Universal bruker: når serveren er koblet til Skjold Cloud, synkes brukere fra `/api/cloud/servers/<id>/members`
@@ -542,6 +543,60 @@ Hele spesifikasjonen, også for de andre tjenestene, står i `docs/SKJOLD_POST.m
 - `POST /api/admin/users/:id/tilbakestill` (admin) → `{email: {sent, reason?}}`: «Send lenke for nytt passord».
 - Brukere fra «Logg inn med Skjold» uten passord kan lage et passord med den samme lenken.
 - Web: «Glemt passordet?» under innloggingsskjemaet og siden `/tilbakestill?t=…` (nytt passord to ganger).
+
+## Påloggede enheter og egne passkeyer
+
+Koden ligger i `server/src/routes/okter.ts` og `server/src/passkey.ts` (migrering 7). Vises i Innstillinger →
+«Innlogging og sikkerhet» (`web/src/views/Settings.tsx`).
+
+### Påloggede enheter (økter)
+
+Hver økt har en kort offentlig id (`pub_id`, 16 hex-tegn, tilfeldig). Tokenet og hashen av det vises aldri.
+Øktene lagrer nettleseren (user-agent), en maskert IP (`192.168.1.x`, `2001:db8:1::x`, «denne maskinen» for
+127.0.0.1) og hvordan brukeren logget inn: `passord`, `passkey`, `skjold`, `kode` (kode/QR) eller `oppsett`.
+IP-en og «sist brukt» oppdateres når økten brukes (sist brukt høyst hvert 30. sekund).
+
+- `GET /api/me/sessions` → `{sessions:[{id, device, device_name, ip, method, created_at, last_seen_at, current}]}`.
+  `device` er lest av user-agent og navnet appen sendte: «Safari på iPhone», «Chrome på Windows», «Skjold Drive for
+  Mac» (synk-appen sender `SkjoldDrive-desktop/<versjon> (<os>)`), «WebDAV». `current`: «Denne enheten».
+- `DELETE /api/me/sessions/:id` → `{ok, current}`. Bare egne økter (andres gir `404`). Er det denne økten, tømmes cookien.
+- `POST /api/me/sessions/logout-others` → `{ok, removed}`: logger ut alle andre økter.
+- Godkjenn-nøklene (Skjold) til øktene glemmes. Kontor-nøklene (WOPI `access_token` og engangslenken `start=`)
+  bærer økt-id-en (`k`), så de slutter å virke ved neste kall når økten er logget ut. Gjestenøkler (delelenker) har
+  ingen økt.
+- Krever en ekte økt (ikke app-passord). App-passordene (WebDAV, synk) står for seg i `/api/me/app-passwords` med
+  `last_used_at`, og røres ikke av «Logg ut alle andre».
+
+### Egne passkeyer for Drive (WebAuthn)
+
+For lokale brukere, altså de som ikke er koblet til Skjold. Skjold-brukere bruker den universelle Skjold-passkeyen via
+«Logg inn med Skjold» (`/api/auth/skjold/login?passkey=1`). Biblioteket er `@simplewebauthn/server` (samme som
+Skjold Media) og `@simplewebauthn/browser` på web.
+
+- rpId er vertsnavnet Drive brukes på (fra `Host`/`X-Forwarded-Host`), og origin må være den samme adressen
+  (`https://<vert>`; på `localhost` også andre porter). Discoverable credentials (`residentKey: required`), så
+  brukernavn ikke trengs. `attestation: none`, ES256/RS256/EdDSA.
+- Utfordringene ligger i `webauthn_challenges`, er engangs (slettes når de brukes, også ved feil) og varer i 5 minutter.
+  Registreringen er bundet til økten (sha256 av tokenet), innloggingen til cookien `skjold_drive_pk`
+  (HttpOnly, SameSite=Strict, `Path=/api/auth/passkey`), som nettleseren får med utfordringen.
+- Telleren (signCount) lagres; går den bakover, avvises innloggingen.
+- Sperre: `Innloggingssperre` per IP + passkey, og høyst 30 utfordringer i minuttet per IP → `429`.
+
+Innlogget:
+
+- `GET /api/me/passkeys` → `{passkeys:[{id, name, created_at, last_used_at, backed_up, provider}], can_register}`.
+  `can_register` er `false` for Skjold-brukere.
+- `POST /api/me/passkeys/register/options` → `PublicKeyCredentialCreationOptionsJSON` (`403` for Skjold-brukere).
+- `POST /api/me/passkeys/register/verify {response, name?}` → passkeyen. Navnet foreslås fra leverandøren (AAGUID)
+  hvis det mangler.
+- `PATCH /api/me/passkeys/:id {name}` → passkeyen. `DELETE /api/me/passkeys/:id` → `{ok}`. Bare egne (ellers `404`).
+
+Åpent («Logg inn med passkey» på innloggingssiden):
+
+- `POST /api/auth/passkey/options` → `{challengeId, options}` (ingen `allowCredentials`) og cookien `skjold_drive_pk`.
+- `POST /api/auth/passkey/verify {challengeId, response, device_name?}` → `{token, user}` og cookien `skjold_drive`.
+  Økten får `method: "passkey"`. Feil passkey eller signatur → `401`, utløpt eller feil cookie → `400`, sperret bruker → `403`, for mange forsøk → `429`.
+- `GET /api/system/info` har `passkey: true` når serveren har egne passkeyer.
 
 ## Skjold Kontor (v1.3)
 

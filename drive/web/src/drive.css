@@ -613,6 +613,22 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .sidestolpe::-webkit-scrollbar
 .innst-liste .hvem b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .innst-liste .hvem small { font-size: 12.5px; }
 .innst-qr { display: flex; align-items: center; gap: 16px; }
+/* Påloggede enheter og passkeyer (Innlogging og sikkerhet) */
+.tilkobling-logo.liten { width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0; }
+.pille.pa { color: var(--gronn); border-color: color-mix(in srgb, var(--gronn) 40%, transparent); }
+.innst-liste.okter .hvem b { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; white-space: normal; }
+.innst-liste .hvem b .pille { padding: 0 7px; font-size: 10.5px; }
+.innst-liste.okter li .knapp { flex-shrink: 0; }
+.innst-liste form.ny-lenke { flex: 1; min-width: 0; }
+.passkey-deler { display: flex; flex-direction: column; gap: 14px; }
+.passkey-del { display: flex; flex-direction: column; gap: 8px; }
+.passkey-del + .passkey-del { padding-top: 14px; border-top: 1px solid var(--linje); }
+.passkey-del-hode { display: flex; align-items: center; gap: 8px; color: var(--tekst); }
+.passkey-del-hode b { font-size: 14px; font-weight: 600; }
+.passkey-del-hode .status-prikk, .passkey-del-hode .antall { margin-left: auto; }
+.passkey-del-hode .antall { font-size: 12px; color: var(--dempet); }
+.passkey-del p { margin: 0; }
+.tilkobling-innhold .knapperad { align-items: center; }
 .innst-qr .qr { width: 128px; height: 128px; flex-shrink: 0; }
 @media (min-width: 1200px) {
   .admin-kolonner.like { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
