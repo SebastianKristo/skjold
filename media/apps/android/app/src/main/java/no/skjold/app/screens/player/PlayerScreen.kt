@@ -575,7 +575,7 @@ private fun nextProgress(secondsLeft: Int): Float {
 
 /** Liten kapsel. [progress] (0…1): et lyst fyll som går fra venstre («Spill av om 10»). */
 @Composable
-private fun SmallButton(text: String, accent: Boolean, onClick: () -> Unit, progress: Float? = null) {
+private fun SmallButton(text: String, accent: Boolean, progress: Float? = null, onClick: () -> Unit) {
     val fill by androidx.compose.animation.core.animateFloatAsState(
         progress ?: 0f,
         tween(1_000, easing = androidx.compose.animation.core.LinearEasing),
