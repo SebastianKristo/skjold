@@ -445,7 +445,9 @@ struct CastActionButton: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(width: compact ? 70 : labelWidth)
+                // Mobil: kan krympe, så raden får plass på skjermen (se DetailView.actionCaption)
+                .frame(maxWidth: compact ? 70 : nil)
+                .frame(width: compact ? nil : labelWidth)
         }
         .frame(maxWidth: compact ? .infinity : nil)
         .accessibilityElement(children: .contain)
