@@ -7,6 +7,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import no.skjold.core.model.SystemInfo
 import no.skjold.core.session.SessionStore
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
@@ -37,6 +38,20 @@ class ApiClient(private val session: SessionStore, userAgent: String) {
         .writeTimeout(60, TimeUnit.SECONDS)
         .addInterceptor(ServerInterceptor(session, userAgent))
         .build()
+
+    /**
+     * For avspillingen (Media3 sin OkHttpDataSource). Samme tilkoblinger og innlogging som [okHttp], men egen kø:
+     * OkHttp slipper bare 5 samtidige forespørsler per server gjennom én kø, og bilder (Coil) og API-kall skal
+     * ikke kunne la videosegmentene vente.
+     */
+    val mediaHttp: OkHttpClient by lazy {
+        okHttp.newBuilder()
+            .dispatcher(Dispatcher().apply {
+                maxRequests = 64
+                maxRequestsPerHost = 16
+            })
+            .build()
+    }
 
     val api: SkjoldApi = Retrofit.Builder()
         .baseUrl("http://$PLACEHOLDER_HOST/")

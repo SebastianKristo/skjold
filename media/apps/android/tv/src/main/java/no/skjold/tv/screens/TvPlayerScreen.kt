@@ -92,6 +92,8 @@ import no.skjold.core.util.episodeCode
 import no.skjold.core.util.formatClock
 import no.skjold.core.util.languageName
 import no.skjold.player.PlayerController
+import no.skjold.player.TrickplayPreview
+import no.skjold.player.floatAbove
 import no.skjold.player.PlayerSurface
 import no.skjold.player.PlayerUiState
 import no.skjold.player.PlayerViewModel
@@ -216,8 +218,8 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
                     Key.MediaPlayPause -> { controller.togglePlayPause(); controlsVisible = true; true }
                     Key.MediaPlay -> { controller.requestPlay(); true }
                     Key.MediaPause -> { controller.requestPause(); controlsVisible = true; true }
-                    Key.MediaFastForward -> { controller.seekBy(30.0); controlsVisible = true; true }
-                    Key.MediaRewind -> { controller.seekBy(-30.0); controlsVisible = true; true }
+                    Key.MediaFastForward -> { controller.nudgeSeek(30.0); controlsVisible = true; true }
+                    Key.MediaRewind -> { controller.nudgeSeek(-30.0); controlsVisible = true; true }
                     Key.MediaNext -> { controller.playNext(); true }
                     else -> false
                 }
@@ -233,8 +235,8 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
                 .onKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                     when (event.key) {
-                        Key.DirectionLeft -> { controller.seekBy(-10.0); controlsVisible = true; true }
-                        Key.DirectionRight -> { controller.seekBy(10.0); controlsVisible = true; true }
+                        Key.DirectionLeft -> { controller.nudgeSeek(-10.0); controlsVisible = true; true }
+                        Key.DirectionRight -> { controller.nudgeSeek(10.0); controlsVisible = true; true }
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.DirectionUp, Key.DirectionDown -> {
                             controlsVisible = true
                             true
@@ -452,11 +454,13 @@ private fun AnimatedVisibilityScope.TvControls(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TvIcon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, Color.White, Modifier.size(26.dp))
                 Spacer(Modifier.width(14.dp))
-                Text(formatClock(state.positionSec), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                // Mens ◀ / ▶ trykkes viser tidslinjen målet (spolingen sendes når trykkene stopper).
+                val shown = state.scrubTargetSec ?: state.positionSec
+                Text(formatClock(shown), color = Color.White, style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.width(14.dp))
                 Scrubber(state, controller, scrubFocus, Modifier.weight(1f))
                 Spacer(Modifier.width(14.dp))
-                val remaining = (state.durationSec - state.positionSec).coerceAtLeast(0.0)
+                val remaining = (state.durationSec - shown).coerceAtLeast(0.0)
                 Text("-" + formatClock(remaining), color = Color.White, style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -464,7 +468,8 @@ private fun AnimatedVisibilityScope.TvControls(
 }
 
 /**
- * Focusable scrubber: ◀ / ▶ seek 10 s, OK = play/pause. Intro/recap zones in blue-violet, credits in rose,
+ * Focusable scrubber: ◀ / ▶ flytter målet 10 s (raskere når knappen holdes inne) og spoler når trykkene stopper,
+ * med trickplay-miniatyren over målet. OK = play/pause. Intro/recap zones in blue-violet, credits in rose,
  * playhead in Skjold gold.
  */
 @Composable
@@ -473,22 +478,53 @@ private fun Scrubber(state: PlayerUiState, controller: PlayerController, focus: 
     // Tidslinjen blir mykt tykkere når den får fokus.
     val grow by animateFloatAsState(if (focused) 1f else 0f, Motion.micro(), label = "scrub-focus")
     val duration = state.durationSec.coerceAtLeast(1.0)
-    val progress = (state.positionSec / duration).toFloat().coerceIn(0f, 1f)
+    val target = state.scrubTargetSec
+    val progress = ((target ?: state.positionSec) / duration).toFloat().coerceIn(0f, 1f)
+    val trickplay = state.trickplay
+    Box(modifier.height(24.dp)) {
+        if (target != null) {
+            Column(
+                Modifier
+                    .floatAbove(progress, 18.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.Black.copy(alpha = 0.78f))
+                    .padding(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (trickplay != null) TrickplayPreview(trickplay, target, 280.dp)
+                Text(formatClock(target), color = Color.White, style = MaterialTheme.typography.titleSmall)
+            }
+        }
+        ScrubTrack(state, controller, focus, progress, grow, onFocus = { focused = it })
+    }
+}
+
+@Composable
+private fun ScrubTrack(
+    state: PlayerUiState,
+    controller: PlayerController,
+    focus: FocusRequester,
+    progress: Float,
+    grow: Float,
+    onFocus: (Boolean) -> Unit,
+) {
+    val duration = state.durationSec.coerceAtLeast(1.0)
     val buffered = (state.bufferedSec / duration).toFloat().coerceIn(0f, 1f)
     val segments = state.segments
     val introColor = TvColors.introZone
     val creditsColor = TvColors.creditsZone
     val playColor = TvColors.accentLight
     Box(
-        modifier
-            .height(24.dp)
+        Modifier
+            .fillMaxSize()
             .focusRequester(focus)
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged { onFocus(it.isFocused) }
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (event.key) {
-                    Key.DirectionLeft -> { controller.seekBy(-10.0); true }
-                    Key.DirectionRight -> { controller.seekBy(10.0); true }
+                    Key.DirectionLeft -> { controller.nudgeSeek(-10.0); true }
+                    Key.DirectionRight -> { controller.nudgeSeek(10.0); true }
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { controller.togglePlayPause(); true }
                     else -> false
                 }
