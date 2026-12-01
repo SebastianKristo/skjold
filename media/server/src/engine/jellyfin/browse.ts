@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyBaseLogger, FastifyReply, FastifyRequest } from 'fastify';
 import { run, tx, all } from '../../db.js';
 import { HttpError, badRequest, newId, now, notFound, sleep } from '../../util/misc.js';
 import { cleanPatch, fieldList } from '../../util/metadataPatch.js';
@@ -19,7 +19,7 @@ import {
 import './store.js';
 import { letterIndex } from '../../util/letters.js';
 import { personJobs, personLinks, refreshPersonLater, tmdbPerson } from './personInfo.js';
-import { cached } from '../../libraryRows.js';
+import { cached, refreshRowsFor } from '../../libraryRows.js';
 import { jellyfinRows } from './libraryRows.js';
 
 const uid = (req: FastifyRequest) => req.user.id;
@@ -46,15 +46,30 @@ const watched = (d: Dto) => !!d.UserData?.Played;
 
 // ---------- Home ----------
 
+/** «Anbefalt» for en bruker (bufret, se libraryRows.ts `cached`). */
+function recommendedRows(userId: string, type: 'movie' | 'show', libraryId: string | undefined, log?: FastifyBaseLogger) {
+  return cached(`j:${userId}:${type}:${libraryId ?? ''}`, (fast) =>
+    jellyfinRows(userId, type, libraryId, new Date(), {
+      fast,
+      // Trege Jellyfin-spørringer logges, så det er lett å se hva som sinker på en stor server
+      onTimings: (t, ms) => {
+        if (!log || (ms < 1500 && !t.some((x) => x.dropped))) return;
+        const slow = t.filter((x) => x.ms >= 500 || x.dropped).sort((a, b) => b.ms - a.ms).slice(0, 6);
+        log.info({ type, libraryId, fast, ms, slow }, 'recommended rows');
+      },
+    }));
+}
+
 async function home(userId: string) {
   const u = await jfUser(userId);
-  const base = { userId: u, fields: LIST_FIELDS, enableImageTypes: IMAGE_TYPES, imageTypeLimit: 1 };
+  // enableTotalRecordCount=false: Hjem bruker aldri totalen, og Jellyfin slipper en telling per rad
+  const base = { userId: u, fields: LIST_FIELDS, enableImageTypes: IMAGE_TYPES, imageTypeLimit: 1, enableTotalRecordCount: false };
   const get = (path: string, q: Query) => jf<ItemsResult>('GET', path, { query: { ...base, ...q } }).catch(() => ({ Items: [] as Dto[], TotalRecordCount: 0 }));
   const items = (q: Query) => get('/Items', { recursive: true, ...q });
 
   const [resume, nextUpR, recentMovies, recentShows, pool0, played, favorites, unwatched, topRated, genreStats] = await Promise.all([
     get('/UserItems/Resume', { limit: 20, mediaTypes: 'Video' }),
-    get('/Shows/NextUp', { limit: 24, enableResumable: false, enableRewatching: false, disableFirstEpisode: true }),
+    get('/Shows/NextUp', { limit: 24, enableResumable: false, enableRewatching: false, disableFirstEpisode: true, nextUpDateCutoff: new Date(Date.now() - 365 * 86_400_000).toISOString() }),
     items({ includeItemTypes: 'Movie', sortBy: 'DateCreated,SortName', sortOrder: 'Descending', limit: 24 }),
     items({ includeItemTypes: 'Series', sortBy: 'DateLastContentAdded,SortName', sortOrder: 'Descending', limit: 24 }),
     items({ includeItemTypes: 'Movie,Series', imageTypes: 'Backdrop', isPlayed: false, sortBy: 'CommunityRating,DateCreated', sortOrder: 'Descending', limit: 60 }),
@@ -339,7 +354,15 @@ function itemsFilter(q: Record<string, string>): Query {
 // ---------- Routes ----------
 
 export function registerBrowse() {
-  on('GET', '/api/home', async (req) => home(uid(req)));
+  on('GET', '/api/home', async (req) => {
+    const u = uid(req);
+    const r = await home(u);
+    // Varm opp «Anbefalt» for Filmer og Serier mens brukeren ser på Hjem, så fanen vises med en gang
+    setTimeout(() => {
+      for (const type of ['movie', 'show'] as const) void recommendedRows(u, type, undefined).catch(() => undefined);
+    }, 1500).unref();
+    return r;
+  });
 
   on('GET', '/api/libraries', async (req) => {
     const vfs = (await virtualFolders(true)).filter((v) => v.CollectionType === 'movies' || v.CollectionType === 'tvshows');
@@ -403,7 +426,7 @@ export function registerBrowse() {
     const q = req.query as Record<string, string>;
     const type = q.type === 'show' ? 'show' : 'movie';
     const libraryId = q.libraryId || undefined;
-    return cached(`j:${uid(req)}:${type}:${libraryId ?? ''}`, () => jellyfinRows(uid(req), type, libraryId));
+    return recommendedRows(uid(req), type, libraryId, req.log);
   });
 
   on('GET', '/api/items/:id', async (req, _r, p) => detailById(uid(req), p.id!));
@@ -526,6 +549,7 @@ export function registerBrowse() {
     const u = await jfUser(uid(req));
     await jf('POST', `/UserItems/${p.id}/UserData`, { query: { userId: u }, body: { PlaybackPositionTicks: 0 } });
     forgetItem(p.id!);
+    refreshRowsFor(`j:${uid(req)}:`);
     return userData(await getDto(uid(req), p.id!, { fresh: true }));
   });
 
@@ -555,6 +579,7 @@ export function registerBrowse() {
     on(method, '/api/items/:id/played', async (req, _r, p) => {
       const u = await jfUser(uid(req));
       await jf(played ? 'POST' : 'DELETE', `/UserPlayedItems/${p.id}`, { query: { userId: u } });
+      refreshRowsFor(`j:${uid(req)}:`);
       forgetItem(p.id!);
       return userData(await getDto(uid(req), p.id!, { fresh: true }));
     });

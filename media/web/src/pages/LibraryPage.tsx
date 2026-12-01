@@ -182,6 +182,31 @@ export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'm
 
 /* ───────────────────────────── Anbefalt (rader fra GET /api/recommended) */
 
+/** Plassholderrader mens «Anbefalt» lastes – siden får form med en gang i stedet for en snurrende ring. */
+function RowsSkeleton() {
+  return (
+    <div className="shelves lib-rec" aria-busy="true" aria-label="Laster anbefalinger">
+      {[0, 1, 2].map((i) => (
+        <section className="shelf" key={i} aria-hidden="true">
+          <header className="shelf__header">
+            <span className="skel skel--title" style={{ width: [180, 240, 150][i] }} />
+          </header>
+          <div className="shelf__row">
+            {Array.from({ length: 10 }, (_, j) => (
+              <div className="card card--poster" key={j}>
+                <div className="card__art">
+                  <div className="img is-loading" style={{ height: '100%', borderRadius: 'inherit' }} />
+                </div>
+                <span className="skel skel--line" />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 function Recommended({ type, libraryId }: { type: 'movie' | 'show'; libraryId?: string }) {
   const { pathname } = useLocation();
   const [rows, setRows] = useState<RecommendedRow[] | null>(null);
@@ -200,7 +225,7 @@ function Recommended({ type, libraryId }: { type: 'movie' | 'show'; libraryId?: 
   }, [type, libraryId, tick]);
 
   if (error) return <div className="page"><ErrorState error={error} onRetry={() => setTick((t) => t + 1)} /></div>;
-  if (!rows) return <PageLoader />;
+  if (!rows) return <RowsSkeleton />;
   if (!rows.length)
     return (
       <div className="page">

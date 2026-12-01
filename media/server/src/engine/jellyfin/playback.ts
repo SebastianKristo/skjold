@@ -24,6 +24,7 @@ import { audioStreams, audioTrack, subtitleTracks, summary, containerOf, type Dt
 import { getDto, playableDto, nextEpisodeOf, segmentsFor, forgetItem, itemById } from './items.js';
 import { engineVtt } from './subtitles.js';
 import { castRequest, castDevice, castResponse, CAST_KEEPALIVE_MS } from '../../playback/cast.js';
+import { refreshRowsFor } from '../../libraryRows.js';
 import { parseResume, requestedStart, resumeStart } from '../../playback/resume.js';
 
 interface PlaySession {
@@ -766,6 +767,8 @@ export function registerPlayback(app: FastifyInstance) {
       }
       if (b.event === 'stop') {
         s.stopped = true;
+        // «Fortsett å se» og «Nylig sett» på biblioteksidene lages på nytt i bakgrunnen
+        setTimeout(() => refreshRowsFor(`j:${s.userId}:`), 1000).unref();
         await jf('POST', '/Sessions/Playing/Stopped', {
           ...o, body: { ItemId: s.itemId, MediaSourceId: s.mediaSourceId, PlaySessionId: s.playSessionId, PositionTicks: ticks(s.markedPlayed ? runtime : position) },
         }).catch(() => undefined);

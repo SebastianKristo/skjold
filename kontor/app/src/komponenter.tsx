@@ -100,11 +100,11 @@ export function MalSide({ mal, valgt, bredde = 112, onPress }: { mal: Mal; valgt
 }
 
 // ---------- skallet på Android og web ----------
-type Fane = { href: '/' | '/drive' | '/meg'; navn: string; ikon: Ikonnavn };
+type Fane = { href: '/' | '/delt' | '/drive'; navn: string; ikon: Ikonnavn };
 export const FANER: Fane[] = [
-  { href: '/', navn: 'Hjem', ikon: 'hjem' },
-  { href: '/drive', navn: 'Drive', ikon: 'mappe' },
-  { href: '/meg', navn: 'Meg', ikon: 'person' },
+  { href: '/', navn: 'Nylige', ikon: 'klokke' },
+  { href: '/delt', navn: 'Delt', ikon: 'delt' },
+  { href: '/drive', navn: 'Bla gjennom', ikon: 'mappe' },
 ];
 
 /** Android og web: bunnmeny på telefon, skinne til venstre på brede skjermer (som startvinduet på Mac og Windows). */
@@ -118,7 +118,7 @@ export function Skall({ children }: { children: ReactNode }) {
     return (
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }}>
         <View style={[s.skinne, { paddingTop: inn.top + 16 }]}>
-          <Initialer navn={api.user?.name || api.user?.username || '?'} size={40} />
+          <Pressable onPress={() => router.push('/meg')} accessibilityRole="button" accessibilityLabel="Konto"><Initialer navn={api.user?.name || api.user?.username || '?'} size={40} /></Pressable>
           <T size={11.5} weight="semibold" numberOfLines={1} style={{ marginBottom: 12 }}>{(api.user?.name || api.user?.username || '').split(' ')[0]}</T>
           {FANER.map((f) => (
             <Pressable key={f.href} onPress={() => router.navigate(f.href)} accessibilityRole="tab" accessibilityState={{ selected: aktiv(f) }}

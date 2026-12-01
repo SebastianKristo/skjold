@@ -119,17 +119,78 @@ export function finishRows(rows: (RecRow | null)[]): RecRow[] {
 
 export const typeWord = (type: RecType) => (type === 'movie' ? 'filmer' : 'serier');
 
-// ───────────── Hurtigbuffer (per bruker, 90 s)
+// ───────────── Hurtigbuffer (per bruker): fersk i 90 s, deretter vist med en gang mens den lages på nytt i bakgrunnen
 
-const cache = new Map<string, { at: number; p: Promise<{ rows: RecRow[] }> }>();
-export function cached(key: string, make: () => Promise<{ rows: RecRow[] }>) {
-  const c = cache.get(key);
-  if (c && Date.now() - c.at < 90_000) return c.p;
-  const p = make();
-  cache.set(key, { at: Date.now(), p });
-  p.catch(() => cache.delete(key));
-  if (cache.size > 500) cache.clear();
+export interface RowsResult { rows: RecRow[]; partial?: boolean }
+/** `fast`: forgrunnen – trege spørringer kan droppes (partial) så siden vises raskt; bakgrunnen venter på alt. */
+type MakeRows = (fast: boolean) => Promise<RowsResult> | RowsResult;
+
+const FRESH_MS = 90_000;
+const KEEP_MS = 30 * 60_000;
+const cache = new Map<string, { at: number; value?: RowsResult; running?: Promise<RowsResult>; make: MakeRows }>();
+
+function refresh(key: string, fast: boolean): Promise<RowsResult> {
+  const e = cache.get(key)!;
+  if (e.running) return e.running;
+  const p = Promise.resolve()
+    .then(() => e.make(fast))
+    .then((v) => {
+      const cur = cache.get(key);
+      if (cur === e) {
+        // Et delvis svar (fast) vises, men regnes som gammelt – neste visning lager hele på nytt
+        e.value = v;
+        e.at = v.partial ? 0 : Date.now();
+      }
+      return v;
+    })
+    .finally(() => {
+      if (e.running === p) e.running = undefined;
+    });
+  e.running = p;
   return p;
+}
+
+/**
+ * Radene for en bruker/type/bibliotek. Første gang ventes det (raske spørringer, trege droppes etter en frist og
+ * lages ferdig i bakgrunnen). Etterpå svarer serveren straks fra bufferen og oppdaterer den i bakgrunnen når den
+ * er eldre enn 90 s – som Plex: siden vises med en gang, nye ting kommer ved neste visning.
+ */
+export async function cached(key: string, make: MakeRows): Promise<{ rows: RecRow[] }> {
+  let e = cache.get(key);
+  if (e && e.value && Date.now() - e.at > KEEP_MS && e.at !== 0) e = undefined;
+  if (!e) {
+    if (cache.size > 500) cache.clear();
+    e = { at: 0, make };
+    cache.set(key, e);
+  }
+  e.make = make;
+  if (e.value) {
+    if (Date.now() - e.at > FRESH_MS && !e.running) void refresh(key, false).catch(() => undefined);
+    return { rows: e.value.rows };
+  }
+  try {
+    const v = await (e.running ?? refresh(key, true));
+    // Delvis: lag hele i bakgrunnen så neste visning har alle radene
+    if (v.partial) void Promise.resolve().then(() => refresh(key, false)).catch(() => undefined);
+    return { rows: v.rows };
+  } catch (err) {
+    if (!cache.get(key)?.value) cache.delete(key);
+    throw err;
+  }
+}
+
+/** Noe er sett/spilt/endret for brukeren: radene lages på nytt i bakgrunnen nå, så «Fortsett å se» er riktig ved neste visning. */
+export function refreshRowsFor(prefix: string) {
+  for (const [key, e] of cache) {
+    if (!key.startsWith(prefix) || !e.value) continue;
+    e.at = 0;
+    if (!e.running) void refresh(key, false).catch(() => undefined);
+  }
+}
+
+/** Bare for testene. */
+export function clearRowsCache() {
+  cache.clear();
 }
 
 // ───────────── Builtin-motoren (SQL)

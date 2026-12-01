@@ -7,6 +7,7 @@ import type { UserRow } from '../auth.js';
 import { HttpError, contentDisposition, idList, requireUser, sendFile, str } from '../http.js';
 import { kindOf } from '../mime.js';
 import { diskDelegat } from '../disker.js';
+import { bildeinfo } from '../bildeinfo.js';
 import { ROOT_ID, SEL, baseName, checkColor, checkLabels, isHidden, receive, type FileRow, type Store } from '../store.js';
 
 type Q = Record<string, unknown>;
@@ -221,6 +222,16 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     if (row.owner_id !== u.id) throw new HttpError(403, 'Bare eieren kan stjernemerke');
     db.run('UPDATE files SET starred = ? WHERE id = ?', b.starred !== false, row.id);
     return entry(store.byId(row.id)!, u);
+  });
+
+  // Størrelse, kamera, eksponering og sted for infopanelet i bildevisningen. Filer på eksterne disker gir tomme felt.
+  f.get('/api/files/bildeinfo', async (req) => {
+    const u = requireUser(req);
+    const q = req.query as Q;
+    if (String(q.id ?? '').startsWith('disk:')) return bildeinfo('', null);
+    const row = resolveRow(store, u, q);
+    if (row.type !== 'file') throw new HttpError(400, 'Ikke en fil');
+    return bildeinfo(store.abs(row.owner_id, row.path), row.mime);
   });
 
   f.get('/api/thumb', async (req, reply) => {

@@ -139,7 +139,7 @@ export function Browser(props: BrowserProps) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || document.querySelector('.slor, .forhandsvisning, .meny')) return;
+      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || document.querySelector('.slor, .visning, .meny')) return;
       if ((e.key === 'Delete' || (e.key === 'Backspace' && (e.metaKey || e.ctrlKey))) && sel.items.length && !props.trash) {
         e.preventDefault();
         void d.trash(sel.items).then(sel.clear);
