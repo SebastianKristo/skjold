@@ -6,7 +6,8 @@ import UIKit
 // Testkrok for skjermbilder fra simulatoren (CI: .github/workflows/apple-skjermbilder.yml i skjold-media-server).
 //
 //   -SkjoldDemo YES          starter demoen med en gang (AppModel.bootstrap)
-//   -SkjoldOpen <rute>       åpner en side etter oppstart: item:<demo-id>, seeAll:shows, seeAll:movies, search, home
+//   -SkjoldOpen <rute>       åpner en side etter oppstart: item:<demo-id>, seeAll:shows, seeAll:movies, search, home,
+//                            library:shows|movies[:anbefalt|bla|kategorier[:<radnøkkel>]] (biblioteksiden, rullet til raden)
 //   -SkjoldLandscape YES     ber om liggende format (iPadOS med vinduer lar ikke appen bestemme; arbeidsflyten
 //                            dreier derfor simulatoren selv med ⌘←)
 //
@@ -18,6 +19,8 @@ enum LaunchHook {
         case item(String)
         case seeAll(shows: Bool)
         case search
+        /// Biblioteksiden: fanen («anbefalt», «bla», «kategorier») og eventuelt raden den skal rulles til.
+        case library(shows: Bool, tab: String, row: String?)
 
         init?(_ raw: String) {
             let parts = raw.split(separator: ":", maxSplits: 1).map(String.init)
@@ -26,6 +29,10 @@ enum LaunchHook {
             case ("search", _): self = .search
             case ("item", let id) where !id.isEmpty: self = .item(id)
             case ("seeAll", let kind): self = .seeAll(shows: kind != "movies")
+            case ("library", let rest):
+                let bits = rest.split(separator: ":", maxSplits: 2).map(String.init)
+                self = .library(shows: bits.first != "movies", tab: bits.count > 1 ? bits[1] : "anbefalt",
+                                row: bits.count > 2 ? bits[2] : nil)
             default: return nil
             }
         }
