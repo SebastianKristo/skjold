@@ -505,20 +505,23 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .padtop button.on { color: #F0C46A; background: rgba(0,0,0,.28); }
 .ipad .padtop .pt-ic { padding: 0 12px; } .ipad .padtop svg.i { width: 21px; height: 21px; stroke-width: 2.4; } .ipad .ph-head .ico { width: 44px; } .ipad .ph-head .ico svg.i { width: 25px; height: 25px; }
 .ipad .ph-av { width: 50px; height: 50px; }
-/* iPad-kortet med målene fra Plex på samme iPad (1.12.2026): 156 × 234, 17 mellom, tittel 14, undertekst 11,5 */
-.ipad .pdc { flex: none; width: 156px; text-align: left; display: grid; gap: 10px; align-content: start; }
-.ipad .pdc .a { position: relative; aspect-ratio: 2/3; border-radius: 7px; overflow: hidden; }
-.ipad .pdc b { font-weight: 400; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ipad .pdc small { color: var(--a-muted); font-size: 11.5px; font-weight: 500; margin-top: -9px; }
-.ipad .pdk { position: absolute; top: 0; right: 0; z-index: 2; min-width: 30px; height: 30px; padding: 0 7px; display: grid; place-items: center; background: rgba(0,0,0,.72); border-bottom-left-radius: 7px; font-weight: 600; font-size: 14px; }
+/* iPad-kortet med målene fra Plex på samme iPad (PIL, 1210 pt bred skjerm, 1.12.2026): 157 × 236, 16 mellom på Hjem,
+   8,5 ned til tittelen (13,5), undertekstene 12 medium grå med 1,5 mellom */
+.ipad .pdc { flex: none; width: 157px; text-align: left; display: grid; gap: 0; align-content: start; }
+.ipad .pdc .a { position: relative; aspect-ratio: 2/3; border-radius: 7px; overflow: hidden; margin-bottom: 8.5px; }
+.ipad .pdc b { font-weight: 400; font-size: 13.5px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ipad .pdc small { color: rgba(255,255,255,.62); font-size: 12px; line-height: 14.3px; font-weight: 500; margin-top: 1.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ipad .pdk { position: absolute; top: 0; right: 0; z-index: 2; min-width: 31px; height: 31px; padding: 0 7px; display: grid; place-items: center; background: rgba(0,0,0,.72); border-bottom-left-radius: 7px; font-weight: 600; font-size: 14px; }
 .ipad .pdk svg.i { width: 16px; height: 16px; stroke-width: 3; }
 .ipad .pdbar { position: absolute; left: 5px; right: 5px; bottom: 5px; height: 6px; border-radius: 3px; background: rgba(0,0,0,.75); z-index: 2; }
 .ipad .pdbar i { display: block; height: 100%; border-radius: 3px; background: var(--a-accent); }
-.ipad .pdh { display: grid; gap: 4px; padding: 0 48px; text-align: left; }
-.ipad .pdh-t { display: flex; align-items: center; gap: 10px; font: 600 19px "Sora", sans-serif; }
-.ipad .pdh-t svg.i { width: 14px; height: 14px; stroke-width: 2.6; }
-.ipad .pdh small { color: var(--a-muted); font-size: 13px; font-weight: 500; }
-.ipad .ph-row:has(.pdc) { gap: 17px; }
+.ipad .pdh { display: grid; gap: 4.5px; padding: 0 48px; text-align: left; justify-self: start; }
+.ipad .pdh-t { display: flex; align-items: center; gap: 15px; font: 600 20px "Sora", sans-serif; }
+.ipad .pdh-t svg.i { width: 13px; height: 13px; stroke-width: 2.6; }
+.ipad .pdh small { color: rgba(255,255,255,.62); font-size: 11.5px; font-weight: 600; }
+.ipad .ph-sec:has(.pdh) { gap: 15px; }
+.ipad .ph-sec:has(.pdh small) { gap: 13px; }
+.ipad .ph-row:has(.pdc) { gap: 16px; }
 .ipad .ph:has(.pdc) { gap: 37px; }
 .ipad .ph-row:has(.pdc), .ipad .ph-head.padhead { padding-left: 48px; padding-right: 48px; }
 .ipad .ratechip { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border-radius: 17px; background: rgba(255,255,255,.1); box-shadow: inset 0 1px .5px rgba(255,255,255,.3); font-weight: 600; }
@@ -565,6 +568,83 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .pdp b { font-weight: 400; font-size: 14px; color: #fff; max-width: 135px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ipad .pdp small { font-size: 12px; color: rgba(255,255,255,.6); margin-top: -8px; }
 .ipad .pdcast .cdiv { margin-bottom: 40px; height: 135px; align-self: flex-start; }
+/* iPad-detaljsiden som Plex (PIL-målene, 1.12.2026): fast fargefelt av fire hjørnefarger bak, bakgrunnsbildet oppe
+   til høyre ruller bort med innholdet; logo + tittel bunnstilt 308 fra toppen */
+.ipad .pdwrap { position: absolute; inset: 0; overflow: hidden; background: #111; }
+.ipad .pdfield { position: absolute; inset: 0; }
+.ipad .pdfield.in { animation: pdfade .7s ease both; }
+@keyframes pdfade { from { opacity: 0; } to { opacity: 1; } }
+.ipad .pdwrap .pdd { background: transparent; }
+.ipad .pdart { position: absolute; top: 0; right: 0; width: 72%; aspect-ratio: 16/9; -webkit-mask-image: linear-gradient(#000 58%, rgba(0,0,0,.4) 69%, transparent 80%); mask-image: linear-gradient(#000 58%, rgba(0,0,0,.4) 69%, transparent 80%); }
+.ipad .pdart > div { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(to right, transparent, rgba(0,0,0,.55) 22%, #000 42%); mask-image: linear-gradient(to right, transparent, rgba(0,0,0,.55) 22%, #000 42%); }
+.ipad .pdart > div > * { width: 100%; height: 100%; }
+.ipad .pdhead2 { position: relative; padding: 0 48px; display: grid; justify-items: start; }
+.ipad .pdblock { height: 308px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 12.5px; }
+.ipad .pdblock .pdlogo { width: 294px; height: 127px; }
+.ipad .pdblock .ilogo { font-size: 46px; max-width: 294px; }
+.ipad .pdsw { font: 600 20.5px "Sora", sans-serif; color: #fff; display: inline-flex; align-items: center; gap: 5.5px; }
+.ipad .pdsw svg.i { width: 13px; height: 13px; stroke-width: 2.6; transform: rotate(-90deg); }
+.ipad .pdmeta2 { margin-top: 9.5px; height: 22px; display: flex; align-items: center; gap: 10px; font-size: 12px; color: #fff; }
+.ipad .pdage2 { height: 22px; padding: 0 9px; display: inline-grid; place-items: center; border-radius: 5px; background: rgba(0,0,0,.3); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.28); font-weight: 600; }
+.ipad .pdrate2 { margin-top: 8px; display: flex; gap: 19.5px; font-size: 12px; }
+.ipad .pdrate2 span { display: inline-flex; align-items: center; gap: 7px; }
+.ipad .pdrate2 svg.i { width: 12px; height: 12px; color: var(--a-accent); }
+.ipad .pdact2 { margin-top: 24px; display: flex; align-items: flex-start; gap: 16px; }
+.ipad .pdact2 .pdplay { margin-top: 1px; min-width: 0; gap: 10px; padding: 0 16px; overflow: hidden; }
+.ipad .pdact2 .pdplay span.tx { overflow: hidden; text-overflow: ellipsis; }
+.ipad .pdact2 .pdplay .rring { width: 14px; height: 14px; -webkit-mask: radial-gradient(circle, transparent 4.5px, #000 5px); mask: radial-gradient(circle, transparent 4.5px, #000 5px); }
+.ipad .pdl2 { width: 72px; display: grid; justify-items: center; gap: 6px; color: rgba(255,255,255,.6); font-size: 10px; line-height: 14px; text-align: center; }
+.ipad .pdl2 .c { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(255,255,255,.1); box-shadow: inset 0 1px .5px rgba(255,255,255,.3), inset 0 0 0 .5px rgba(255,255,255,.14); backdrop-filter: blur(10px); }
+.ipad .pdl2 .c svg.i { width: 19px; height: 19px; stroke-width: 1.8; }
+.ipad .pdl2 > span:last-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ipad .pdov2 { margin: 30px 0 0; max-width: 680px; font-size: 14px; line-height: 18px; color: rgba(255,255,255,.85); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ipad .pdcrew2 { margin-top: 10px; font-size: 12px; font-weight: 600; color: rgba(255,255,255,.6); }
+.ipad .pdsecs2 { position: relative; display: grid; gap: 36.5px; margin-top: 36.5px; padding-bottom: 60px; }
+.ipad .pdsecs2 .ph-row { padding-left: 48px; padding-right: 48px; }
+.ipad .pdsecs2 .pdcastsec { gap: 15px; }
+.ipad .pdp { gap: 9.5px !important; width: 135px !important; }
+.ipad .pdp small { margin-top: -8px !important; }
+.ipad .pdeps { padding: 0 48px; display: grid; gap: 8px; }
+.ipad .pdeps h3 { margin: 0; font: 600 20px "Sora", sans-serif; }
+.ipad .pdep { display: flex; align-items: center; gap: 12.5px; padding: 8.5px 0 8.5px 6px; border-bottom: .5px solid rgba(255,255,255,.1); text-align: left; }
+.ipad .pdep:last-child { border-bottom: 0; }
+.ipad .pdep .th { position: relative; width: 125px; height: 70px; border-radius: 5px; overflow: hidden; flex: none; }
+.ipad .pdep .th > div:first-child { width: 100%; height: 100%; }
+.ipad .pdep .code { position: absolute; top: 0; right: 0; height: 24px; padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; background: rgba(0,0,0,.72); border-bottom-left-radius: 5px; font-size: 12px; font-weight: 600; }
+.ipad .pdep .code svg.i { width: 11px; height: 11px; stroke-width: 3; }
+.ipad .pdep b { display: block; font-weight: 400; font-size: 13.5px; }
+.ipad .pdep small { display: block; font-size: 11.5px; color: rgba(255,255,255,.65); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ipad .pdep small.d { font-weight: 600; }
+.ipad .pdtitle { position: absolute; top: 22px; left: 0; right: 0; height: 43px; display: grid; place-items: center; z-index: 4; font-size: 16px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.ipad .pdwrap.scrolled .pdtitle { opacity: 1; }
+.ipad .pdwrap .pdedge { position: absolute; top: 0; left: 0; right: 0; height: 90px; z-index: 3; pointer-events: none; backdrop-filter: blur(10px); -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent); opacity: 0; transition: opacity .2s; }
+.ipad .pdwrap.scrolled .pdedge { opacity: 1; }
+/* iPad: «Se alle»- og søkearket (fullskjerm): rund ✕, tittelen midtstilt, rutenett 157 + 28, 17 mellom radene */
+.ipad .padsheet { position: absolute; inset: 0; z-index: 40; background: radial-gradient(1100px circle at 0 0, #2e2e2e, #1a1a1a 45%, #0a0a0a); overflow-y: auto; scrollbar-width: none; animation: padsheetin .3s ease both; }
+.ipad .padsheet::-webkit-scrollbar { display: none; }
+@keyframes padsheetin { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.ipad .padsheet .pstop { position: sticky; top: 0; z-index: 3; height: 76px; display: grid; place-items: center; font-size: 16px; font-weight: 600; }
+.ipad .padsheet .psx { position: absolute; left: 10px; top: 32px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(255,255,255,.13); box-shadow: inset 0 1px .5px rgba(255,255,255,.3); backdrop-filter: blur(12px); }
+.ipad .padsheet .psx svg.i { width: 17px; height: 17px; }
+.ipad .padsheet .pstop b { position: absolute; top: 32px; height: 44px; display: grid; place-items: center; font-weight: 600; }
+.ipad .padgrid { display: grid; grid-template-columns: repeat(auto-fill, 157px); gap: 17px 28px; padding: 26px 48px 40px; }
+.ipad .padgrid .pdc { width: 157px; }
+.ipad .pstabs { display: flex; padding: 26px 48px 0; }
+.ipad .pstabs button { height: 37.5px; padding: 0 22px; border-radius: 19px; font-size: 15px; font-weight: 500; color: rgba(255,255,255,.85); }
+.ipad .pstabs button.on { color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
+.ipad .psfield { margin: 16px 48px 0; height: 39.5px; border-radius: 20px; background: #fff; display: flex; align-items: center; padding: 0 13px; gap: 10px; color: #515357; font-size: 15px; }
+.ipad .psfield svg.i { width: 14px; height: 14px; flex: none; }
+.ipad .psfield .flt { margin-left: auto; color: rgba(0,0,0,.8); }
+.ipad .psfield .typed { color: #000; }
+.ipad .psh { display: flex; align-items: baseline; justify-content: space-between; padding: 36px 42px 0 40px; }
+.ipad .psh h3 { margin: 0; font: 600 20px "Sora", sans-serif; }
+.ipad .psh button { color: var(--a-accent); font-size: 13px; font-weight: 600; }
+.ipad .pschips { display: flex; gap: 8.5px; padding: 15px 40px 0; }
+.ipad .pschips button { height: 25.5px; padding: 0 12px; border-radius: 13px; font-size: 13.5px; font-weight: 600; background: rgba(255,255,255,.1); box-shadow: inset 0 1px .5px rgba(255,255,255,.25); }
+.ipad .psrow { display: flex; gap: 31px; padding: 7px 48px 40px; overflow: hidden; }
+.ipad .psres { display: grid; gap: 15px; padding-top: 36px; }
+.ipad .psres h3 { margin: 0; padding: 0 48px; font: 600 20px "Sora", sans-serif; }
+.ipad .psres .padgrid { padding-top: 0; padding-bottom: 20px; }
 .ipad .dcast { background: rgba(20,20,24,.55) !important; color: #fff; position: absolute; top: 24px; right: 28px; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; z-index: 5; }
 .iph .pgrid .pc b { font-size: 14px; }
 .iph .pgrid .pc small { font-size: 13px; }
@@ -1295,7 +1375,7 @@ const DEVICES = {
   ipad: { label: 'iPad', icon: 'tablet', frame: 'tablet', w: 1180, h: 820, nav: 'bottom', fs: 14.5, gut: 28, os: 'ios',
     tech: ['SwiftUI', 'AVKit', 'Liquid Glass (iPadOS 26)'], path: 'apps/apple/', title: 'iPad',
     status: 'Kompilert i GitHub Actions (iOS, tvOS, macOS). Plex-oppsett med Skjold-merkevare: glass-fanelinje øverst, plakat-hjem og store detaljsider.',
-    points: ['«Prøv uten server» på første oppsettskjerm (for App Review): hele appen med Blender Foundations åpne filmer (CC BY), plakater tegnet i appen, fremdrift og favoritter i minnet, en liten «DEMO»-pille og «Avslutt demo» i Innstillinger. Nedlasting, «Se sammen», Chromecast, Direkte-TV og administrasjon sier «Ikke tilgjengelig i demoen – koble til din egen Skjold-server.» Ingenting lagres', 'Plakatkortene har samme mål som Plex på samme iPad: 156 × 234 pt, 17 mellom, marg 48, tittel 14 og «S1 • E3» 11,5, fremdriften inne i plakaten og usette som mørk firkant i hjørnet. Sveip fra venstre kant går tilbake, ikke til sidepanelet. Biblioteket: tittelen på linje med filtrene, sorteringen som første brikke i filterraden', 'Egen feilside i Skjold-stil (merket i en glød, tittel, hvit «Prøv igjen»); når medie-motoren starter, prøver den igjen av seg selv. Sidepanelet har SKJOLD-merket på linje med panelknappen', '«Logg inn med passkey» bruker den universelle Skjold-passkeyen når serveren er koblet til Skjold Cloud', '«Se sammen» med romkode, QR, forslag og vert; avspilling i takt med de andre', 'Skrevet logo (Vifte + SKJOLD) uten glassboble, og samme toppfelt på alle faner: logo til venstre, søk, AirPlay, Cast, Favoritter og profil til høyre', 'Skann QR-koden på TV-en med kameraet: nettsiden sender koden til appen, og du godkjenner med ett trykk', 'Koksgrå bakgrunn som Plex på iPad, også i Filmer, Serier, Nedlastinger og Innstillinger', 'Strammere detaljside: mindre logo, knapper og tekst, og fanelinjen skjules', 'Logo, fanelinje og ikoner på samme linje, Skjold-ringen rundt profilbildet', 'Oppstartsanimasjon med Vifte-logoen', 'Innstillinger → Appikon: «Vifte», «Stor og liten» eller «Skjermstabel»', 'Flytende Liquid Glass-fanelinje øverst (iPadOS 26): sidepanel, Hjem / Bibliotek / Oppdag / Nedlastinger, søk', 'Hjem i Plex-oppsett: rene plakater med fremdrift inni, «S1 • E3», «Nylig lagt til i Serier ›» med nyeste tittel under', 'Spiller: «Undertekster» og «Innstillinger» som svarte kort nederst med radioknapper (Kvalitet / Undertekster / Lyd / Avspillingsalternativer)', 'Detaljside: stor logo, vurderinger som glassbrikker (TMDB, kritikere), hvit kapsel med fremdriftsring, «Start på nytt», sesonger som plakatrad og cast-knapp øverst til høyre', 'Ny spiller og nye serie-/filmsider (samme design som iPhone, større)', 'Sesongvelger som ark med plakater og antall episoder', 'Liquid Glass: flytende glass-sidepanel med seksjonen «Bibliotek»', 'Plakatbildet fortsetter uskarpt under sidepanelet', 'Sidepanel som kan skjules (iPadOS 18)', 'Bredere rutenett og to kolonner på detaljsider', 'Bilde-i-bilde og nedlastinger'] },
+    points: ['«Prøv uten server» på første oppsettskjerm (for App Review): hele appen med Blender Foundations åpne filmer (CC BY), plakater tegnet i appen, fremdrift og favoritter i minnet, en liten «DEMO»-pille og «Avslutt demo» i Innstillinger. Nedlasting, «Se sammen», Chromecast, Direkte-TV og administrasjon sier «Ikke tilgjengelig i demoen – koble til din egen Skjold-server.» Ingenting lagres', 'Detaljsiden som Plex, målt med PIL på skjermbilder fra samme iPad: hele siden tones i fire hjørnefarger fra bildet (sesongsiden fra sesongplakaten), fargen tones inn når siden åpnes og når du bytter sesong, bakgrunnsbildet oppe til høyre ruller bort mens fargen ligger fast, og seriens navn dukker opp midt i toppen. Logo og «Sesong 1 ⌄» bunnstilt 308 pt fra toppen, metalinje 12 pt med aldersboks, vurderinger med egne ikoner, hvit kapsel (230 pt med seks knapper) og runde knapper med etikett, omtale 14/18, «Regissert av …», tabellen Video/Lyd/Undertekster og 36,5 pt mellom seksjonene', '«Se alle»: trykk på «Nylig lagt til i Serier ›» eller «… Filmer ›» på Hjem for et fullskjermsark med ✕, tittelen midtstilt og 6 kolonner (157 pt + 28 pt); seriene samles som hos Plex («S2 • E8» + episodetittel, eller «Sesong 3» med antallet usette), filmene viser datoen de ble lagt til', 'Søk som fullskjermsark: Media / Personer, hvitt søkefelt med filterknapp, «Nylige søk» som brikker med «Slett historikk» i gull, «Populære søk» som plakatrad og treffene i samme rutenett', 'Plakatkortene har samme mål som Plex på samme iPad: 157 × 236 pt, 16 mellom, marg 48, tittel 13,5 og «S1 • E3» 12, fremdriften inne i plakaten, usette og sett som mørk firkant i hjørnet, og servernavnet under «Nylig lagt til»-overskriftene. Sveip fra venstre kant går tilbake, ikke til sidepanelet. Biblioteket: tittelen på linje med filtrene, sorteringen som første brikke i filterraden', 'Egen feilside i Skjold-stil (merket i en glød, tittel, hvit «Prøv igjen»); når medie-motoren starter, prøver den igjen av seg selv. Sidepanelet har SKJOLD-merket på linje med panelknappen', '«Logg inn med passkey» bruker den universelle Skjold-passkeyen når serveren er koblet til Skjold Cloud', '«Se sammen» med romkode, QR, forslag og vert; avspilling i takt med de andre', 'Skrevet logo (Vifte + SKJOLD) uten glassboble, og samme toppfelt på alle faner: logo til venstre, søk, AirPlay, Cast, Favoritter og profil til høyre', 'Skann QR-koden på TV-en med kameraet: nettsiden sender koden til appen, og du godkjenner med ett trykk', 'Koksgrå bakgrunn som Plex på iPad, også i Filmer, Serier, Nedlastinger og Innstillinger', 'Strammere detaljside: mindre logo, knapper og tekst, og fanelinjen skjules', 'Logo, fanelinje og ikoner på samme linje, Skjold-ringen rundt profilbildet', 'Oppstartsanimasjon med Vifte-logoen', 'Innstillinger → Appikon: «Vifte», «Stor og liten» eller «Skjermstabel»', 'Flytende Liquid Glass-fanelinje øverst (iPadOS 26): sidepanel, Hjem / Bibliotek / Oppdag / Nedlastinger, søk', 'Hjem i Plex-oppsett: rene plakater med fremdrift inni, «S1 • E3», «Nylig lagt til i Serier ›» med nyeste tittel under', 'Spiller: «Undertekster» og «Innstillinger» som svarte kort nederst med radioknapper (Kvalitet / Undertekster / Lyd / Avspillingsalternativer)', 'Detaljside: stor logo, vurderinger som glassbrikker (TMDB, kritikere), hvit kapsel med fremdriftsring, «Start på nytt», sesonger som plakatrad og cast-knapp øverst til høyre', 'Ny spiller og nye serie-/filmsider (samme design som iPhone, større)', 'Sesongvelger som ark med plakater og antall episoder', 'Liquid Glass: flytende glass-sidepanel med seksjonen «Bibliotek»', 'Plakatbildet fortsetter uskarpt under sidepanelet', 'Sidepanel som kan skjules (iPadOS 18)', 'Bredere rutenett og to kolonner på detaljsider', 'Bilde-i-bilde og nedlastinger'] },
   mac: { label: 'Mac', icon: 'laptop', frame: 'window mac', w: 1280, h: 800, nav: 'webshell', fs: 15, gut: 40, os: 'mac',
     tech: ['SwiftUI', 'macOS 14+', 'AVPlayerView', 'Liquid Glass (macOS 26)'], path: 'apps/apple/Shared/Mac/', title: 'Mac',
     status: 'Native macOS-app (SwiftUI, ikke nettvisning) som er en kopi av webklienten. Kompilert i GitHub Actions med Xcode 26.',
@@ -1495,21 +1575,53 @@ const RESUME = () => [[S, .42, 'S1 · E3 · Under overflaten'], [M[1], .7, '31 m
 /* iPad home (Plex-like layout): plain posters, progress inside, «S1 • E3», newest title under the section title */
 function padCard(it, o = {}) {
   const corner = o.played ? `<span class="pdk">${ic('check')}</span>` : it.eps && !o.ep ? `<span class="pdk">${it.id === 's1' ? 3 : it.seasons * 4}</span>` : '';
-  return `<button class="pdc" data-open="${it.id}"><div class="a">${art(it, 'poster', 1)}${corner}${o.p ? `<div class="pdbar"><i style="width:${o.p * 100}%"></i></div>` : ''}</div><b>${o.title || it.t}</b><small>${o.sub || it.y}</small></button>`;
+  return `<button class="pdc" ${o.attr || `data-open="${it.id}"`}><div class="a">${art(it, 'poster', 1)}${corner}${o.p ? `<div class="pdbar"><i style="width:${o.p * 100}%"></i></div>` : ''}</div><b>${o.title || it.t}</b><small>${o.sub || it.y}</small>${o.sub2 ? `<small>${o.sub2}</small>` : ''}</button>`;
 }
 function padRow(title, cards, o = {}) {
-  const head = `<span class="pdh-t">${title}${o.more ? ic('back', 'class="i cv" style="transform:scaleX(-1)"') : ''}</span>${o.sub ? `<small>${o.sub}</small>` : ''}`;
-  return `<section class="ph-sec">${o.more ? `<button class="pdh" data-nav="${o.more}">${head}</button>` : `<div class="pdh">${head}</div>`}<div class="ph-row">${cards}</div></section>`;
+  const more = o.more || o.act;
+  const head = `<span class="pdh-t">${title}${more ? ic('back', 'class="i cv" style="transform:scaleX(-1)"') : ''}</span>${o.sub ? `<small>${o.sub}</small>` : ''}`;
+  const btn = o.act ? `<button class="pdh" data-act="${o.act}">${head}</button>` : o.more ? `<button class="pdh" data-nav="${o.more}">${head}</button>` : `<div class="pdh">${head}</div>`;
+  return `<section class="ph-sec">${btn}<div class="ph-row">${cards}</div></section>`;
+}
+/* «Nylig lagt til» som hos Plex: de nyeste episodene samlet per sesong («S2 • E8» + episodetittel, eller «Sesong 3»),
+   filmene med datoen de ble lagt til */
+const PAD_RECENT_SHOWS = () => [[S3, 'S1 • E6', 'Grensevakten'], [S2, 'Sesong 3', ''], [S, 'S2 • E1', 'Tøvær'], [{ ...S2, h: 120, t: 'Kystvakt' }, 'S4 • E2', 'Storm i Vestfjorden'],
+  [{ ...S3, h: 300, t: 'Fjelltoppen' }, 'Sesong 1', ''], [{ ...S, h: 260, t: 'Nattevakt' }, 'S2 • E8', 'Siste skift'], [{ ...S2, h: 20, t: 'Havørn' }, 'S1 • E4', 'Reiret'],
+  [{ ...S3, h: 90, t: 'Polarlys' }, 'S3 • E5', 'Midtvinter'], [{ ...S, h: 330, t: 'Bryggen' }, 'Sesong 2', ''], [{ ...S2, h: 60, t: 'Tindeklatrerne' }, 'S1 • E9', 'Toppen'],
+  [{ ...S3, h: 150, t: 'Lysthuset' }, 'S5 • E1', 'Sommerfest'], [{ ...S, h: 200, t: 'Svalbard' }, 'S1 • E2', 'Longyearbyen']];
+const PAD_DATES = ['21. november 2026', '21. november 2026', '24. oktober 2026', '12. oktober 2026', '11. oktober 2026', '10. oktober 2026', '10. oktober 2026', '10. oktober 2026', '7. oktober 2026', '3. oktober 2026', '6. september 2026', '2. september 2026'];
+function padSeeAll(d) {
+  const shows = st.padall === 'shows';
+  const cards = shows
+    ? PAD_RECENT_SHOWS().map(([it, a, b], i) => padCard(it, { sub: a, sub2: b, played: i === 6, ep: !a.startsWith('Sesong')})).join('')
+    : [...M, ...M.slice(0, 5).map((x) => ({ ...x, h: x.h + 90, t: x.t + ' II' }))].map((it, i) => padCard(it, { sub: PAD_DATES[i], played: i === 0 || i === 4, p: i === 1 ? .4 : i === 8 ? .25 : 0 })).join('');
+  return `<div class="padsheet" role="dialog" aria-label="${shows ? 'Nylig lagt til i Serier' : 'Nylig lagt til i Filmer'}"><div class="pstop"><button class="psx" data-act="padallClose" aria-label="Lukk">${ic('x')}</button><b>${shows ? 'Nylig lagt til i Serier' : 'Nylig lagt til i Filmer'}</b></div>
+    <div class="padgrid">${cards}</div></div>`;
+}
+/* Søk som fullskjermsark på iPad (Plex): Media/Personer, hvitt søkefelt med filter, «Nylige søk» og «Populære søk» */
+function padSearch(d) {
+  const people = st.pstab === 'people', q = st.psq || '';
+  const tabs = `<div class="pstabs"><button class="${people ? '' : 'on'}" data-act="pstab-media">Media</button><button class="${people ? 'on' : ''}" data-act="pstab-people">Personer</button></div>`;
+  const field = `<div class="psfield">${ic('search')}${q ? `<span class="typed">${q}</span>` : '<span>Søk etter titler, personer og mer</span>'}<span class="flt" aria-label="Filter">${ic('sliders')}</span></div>`;
+  const recent = ['vinterhavn', 'nord', 'fjord', 'kyst', 'grense'];
+  const body = q
+    ? (people
+      ? `<div class="psres"><div class="padgrid" style="grid-template-columns:repeat(auto-fill,135px);gap:24px 16px">${CAST.slice(0, 4).map(([role, name], i) => `<button class="pdp"><div class="a" style="background:hsl(${30 + i * 50},35%,30%)">${name.split(' ').map((x) => x[0]).join('')}</div><b>${name}</b><small>${role}</small></button>`).join('')}</div></div>`
+      : `<div class="psres"><h3>Serier</h3><div class="padgrid">${[S, { ...S, h: 260, t: 'Vinterhavn – Polarnatt' }].map((it) => padCard(it, { sub: String(it.y) })).join('')}</div><h3>Episoder</h3><div class="padgrid">${S.eps.slice(0, 3).map((e) => padCard(S, { title: S.t, sub: 'S1 • E' + e.n, played: e.p === 1, ep: true })).join('')}</div></div>`)
+    : `<div class="psh"><h3>Nylige søk</h3><button data-act="psClear">Slett historikk</button></div>
+      ${st.psCleared ? '' : `<div class="pschips">${recent.map((r) => `<button data-act="psq-${r}">${r}</button>`).join('')}</div>`}
+      <div class="psh" style="padding-top:28px"><h3>Populære søk</h3></div><div class="psrow">${[M[4], S, M[0], S3, M[6], M[2]].map((it) => padCard(it)).join('')}</div>`;
+  return `<div class="padsheet" role="dialog" aria-label="Søk"><div class="pstop"><button class="psx" data-act="padSearchClose" aria-label="Lukk">${ic('x')}</button><b>Søk</b></div>${tabs}${field}${body}</div>`;
 }
 function padHome(d) {
   const head = `<div class="ph-head padhead"><div class="lead"><div class="wm" aria-label="Skjold Media">${vifte(34)}<b>SKJOLD</b></div></div><button class="ico" data-nav="search" aria-label="Søk">${ic('search')}</button><button class="ico" data-act="noop" aria-label="Cast">${ic('cast')}</button><button class="ico" data-nav="foryou" aria-label="Favoritter">${ic('bookmark')}</button><button class="ph-av" data-nav="settings" aria-label="Profil"><span>S</span></button></div>`;
   const rows = [
     padRow('Fortsett å se', [[S, .42, 'S1 • E3'], [M[1], .7, '2023'], [M[6], .15, '2021'], [S2, .3, 'S2 • E4'], [S3, .8, 'S1 • E2']].map(([it, p, sub]) => padCard(it, { p, sub, ep: true })).join('')),
-    padRow('Nylig lagt til i Serier', [S3, S2, S, S3, S2].map((it) => padCard(it, { sub: 'S1 • E' + ((it.h % 6) + 1), played: false })).join(''), { more: 'libraries', sub: S3.t }),
-    padRow('Nylig lagt til i Filmer', M.map((it) => padCard(it, { played: it.id === 'm4' })).join(''), { more: 'libraries', sub: M[0].t }),
+    padRow('Nylig lagt til i Serier', PAD_RECENT_SHOWS().slice(0, 7).map(([it, a], i) => padCard(it, { sub: a, played: i === 6, ep: !a.startsWith('Sesong') })).join(''), { act: 'padall-shows', sub: 'Skjold-hjem' }),
+    padRow('Nylig lagt til i Filmer', M.map((it) => padCard(it, { played: it.id === 'm4' })).join(''), { act: 'padall-movies', sub: 'Skjold-hjem' }),
     padRow('Høyest vurdert', [S, M[3], M[0], S2, M[6]].map((it) => padCard(it)).join('')),
   ];
-  return phWrap(d, head + rows.join(''), 120);
+  return phWrap(d, head + rows.join(''), 120) + (st.padall ? padSeeAll(d) : '');
 }
 
 function phHome(d) {
@@ -1901,29 +2013,52 @@ function webDetail(d) {
 }
 
 /* ---------- iPhone / iPad (Plex-inspired detail + player) ---------- */
-/* iPad-detaljsiden (Plex-oppsett og -mål på samme iPad, Skjold-farger og Sora): rund tilbakeknapp og Cast øverst,
-   logo, metalinje, vurderinger, avspilling + runde knapper på én rad, omtale, sesongrad, rolleliste og «Mer som dette» */
+/* iPad-detaljsiden som Plex (PIL-målene på eierens skjermbilder, 1.12.2026): fast fargefelt av fire hjørnefarger fra
+   bildet bak hele siden (hvert hjørne lyser inn mot midten: (1 − d/1,05)^1,5), bakgrunnsbildet oppe til høyre ruller
+   bort, logo + tittel bunnstilt 308 fra toppen, metalinje, vurderinger, hvit kapsel + runde knapper med etikett,
+   omtale, «Skapt av …», sesongene som plakatrad, rolleliste og «Mer som dette». Sesongsiden: «Sesong 1 ⌄», episodelisten
+   og fargene fra sesongplakaten (tones inn). Tittelen dukker opp midt i toppen når logoen er rullet bort. */
+function padPalette(h) {
+  const rgb = (hh, sat, l) => { const a = sat * Math.min(l, 1 - l), f = (n) => { const k = (n + hh / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }; return [f(0), f(8), f(4)]; };
+  return [rgb((h + 360) % 360, .55, .19), rgb((h + 30) % 360, .5, .27), rgb((h + 345) % 360, .6, .12), rgb((h + 40) % 360, .55, .22)];
+}
+function fieldCSS(c) {
+  const g = (pos, [r, gg, b]) => `radial-gradient(105% 105% at ${pos}, rgba(${r},${gg},${b},1) 0%, rgba(${r},${gg},${b},.65) 25%, rgba(${r},${gg},${b},.35) 50%, rgba(${r},${gg},${b},.125) 75%, rgba(${r},${gg},${b},0) 100%)`;
+  return `background:${g('0 0', c[0])},${g('100% 0', c[1])},${g('0 100%', c[2])},${g('100% 100%', c[3])},#000;background-blend-mode:screen`;
+}
 function padDetail(d) {
-  const it = S;
+  const it = S, season = st.pdSeason || 0;
   const menu = st.menu ? `<div class="menu glass" style="left:640px;top:440px">
       <button data-act="identify">${ic('wand')} Fiks treff</button><button data-act="noop">${ic('edit')} Rediger metadata</button><button data-act="noop">${ic('refresh')} Oppdater metadata</button><hr><button data-act="noop">${ic('clock')} Rediger intro og rulletekst</button></div>` : '';
-  const lab = (icon, text, act = '') => `<button class="pdl" ${act}><span class="c">${ic(icon)}</span><span>${text}</span></button>`;
-  const head = `<div class="pdhead">
-      <div class="pdlogo"><span class="ilogo">${it.t}</span></div>
-      <div class="pdmeta"><span>${it.y}</span><span>52m</span><span>${it.g.join(', ')}</span><span class="pdage">${it.age}</span></div>
-      <div class="pdrate"><span>${ic('star')}<small>TMDB</small>8,4</span><span>${ic('users')}<small>Kritikere</small>91 %</span></div>
-      <div class="pdact"><button class="pdplay" data-play="s1"><span class="rring" style="--p:42%"></span>Gjenoppta S1 E3 • 30 min igjen</button>
-        <div class="pdlabs">${lab('refresh', 'Start på nytt')}${lab('heart', 'Favoritt')}${lab('check', 'Merk som sett')}${lab('film', 'Trailer')}${lab('cast', 'Cast')}${lab('down', 'Last ned serien', 'data-nav="downloads"')}${lab('more', 'Mer', 'data-act="menu"')}</div></div>
-      <p class="pdov">${it.ov}</p>
-      <div class="pdcrew"><em>Skapt av:</em> Kari Strand</div>
-    </div>`;
-  const seasons = padRow('2 sesonger', [1, 2].map((n) => padCard({ ...it, h: it.h + n * 40 }, { title: 'Sesong ' + n, sub: n === 1 ? '5 episoder' : '6 episoder', played: n === 1, ep: true })).join(''));
+  const lab = (icon, text, act = '', rot = '') => `<button class="pdl2" ${act}><span class="c">${ic(icon, rot)}</span><span>${text}</span></button>`;
+  const more = lab('more', 'Mer', 'data-act="menu"', 'style="transform:rotate(90deg)"');
+  const hue = season ? it.h + season * 40 : it.h, prevHue = st.pdPrevHue ?? null;
+  const changed = prevHue !== hue;
+  const fields = `${changed && prevHue !== null && prevHue !== hue ? `<div class="pdfield" style="${fieldCSS(padPalette(prevHue))}"></div>` : ''}<div class="pdfield ${changed ? 'in' : ''}" style="${fieldCSS(padPalette(hue))}"></div>`;
+  st.pdPrevHue = hue;
+  const n = season ? 5 : 6, playW = 662 - 72 * n;
+  const head = season
+    ? `<div class="pdhead2"><div class="pdblock"><div class="pdlogo"><span class="ilogo">${it.t}</span></div><button class="pdsw" data-act="pdSeasonNext">Sesong ${season}${ic('back')}</button></div>
+      <div class="pdact2"><button class="pdplay" data-play="s1" style="width:${playW}px">${ic('play')}<span class="tx">Spill av</span></button>
+        <div style="display:flex">${lab('bookmark', 'Legg til i favoritter')}${lab('check', season === 1 ? 'Merk som usett' : 'Merk som sett')}${lab('down', 'Last ned sesongen', 'data-nav="downloads"')}${lab('film', 'Se trailer')}${more}</div></div></div>`
+    : `<div class="pdhead2"><div class="pdblock"><div class="pdlogo"><span class="ilogo">${it.t}</span></div></div>
+      <div class="pdmeta2"><span>${it.y}</span><span>52m</span><span>${it.g.join(', ')}</span><span class="pdage2">${it.age}</span></div>
+      <div class="pdrate2"><span>${ic('star')}8,4</span><span>${ic('sparkle')}91 %</span></div>
+      <div class="pdact2"><button class="pdplay" data-play="s1" style="width:${playW}px"><span class="rring" style="--p:42%"></span><span class="tx">Gjenoppta S1 E3 • 30m igjen</span></button>
+        <div style="display:flex">${lab('refresh', 'Start på nytt')}${lab('bookmark', 'Legg til i favoritter')}${lab('film', 'Se trailer')}${lab('check', 'Merk som sett')}${lab('down', 'Last ned serien', 'data-nav="downloads"')}${more}</div></div>
+      <p class="pdov2">${it.ov}</p>
+      <div class="pdcrew2">Skapt av Kari Strand</div></div>`;
+  const seasons = padRow('2 sesonger', [1, 2].map((k) => padCard({ ...it, h: it.h + k * 40 }, { title: 'Sesong ' + k, sub: k === 1 ? '5 episoder' : '6 episoder', played: k === 1, ep: true, attr: `data-act="pdSeason-${k}"` })).join(''));
+  const eps = `<section class="pdeps"><h3>5 episoder</h3><div>${it.eps.map((e) => `<button class="pdep" data-play="s1"><div class="th"><div>${art({ ...it, h: it.h + e.n * 23 }, 'thumb', .6)}</div><span class="code">${e.p === 1 ? ic('check') : ''}E${e.n}</span>${e.p > 0 && e.p < 1 ? `<div class="pdbar"><i style="width:${e.p * 100}%"></i></div>` : ''}</div><div style="min-width:0"><b>${e.t}</b><small class="d">${12 + e.n}. jan. 2022</small><small>${e.ov}</small></div></button>`).join('')}</div></section>`;
   const cast = `<section class="ph-sec pdcastsec"><button class="pdh" data-act="noop"><span class="pdh-t">Rolleliste og stab${ic('back', 'class="i cv" style="transform:scaleX(-1)"')}</span></button><div class="ph-row pdcast">${creditsMap(([role, name], i) => `<button class="pdp"><div class="a" style="background:hsl(${30 + i * 50},35%,30%)">${name.split(' ').map((x) => x[0]).join('')}</div><b>${name}</b><small>${role}</small></button>`).join('')}</div></section>`;
-  const more = padRow('Mer som dette', [S2, M[1], S3, M[6], M[4], M[0]].map((x) => padCard(x)).join(''));
-  return `<div class="pdd idp" style="background:linear-gradient(135deg, hsl(${it.h},50%,20%), hsl(${it.h},45%,12%) 55%, #0b0b0f)">
-    <button class="pdtop" data-nav="home" style="left:20px" aria-label="Tilbake">${ic('back')}</button><button class="pdtop" data-act="noop" style="right:20px" aria-label="Cast">${ic('cast')}</button>
-    <div class="idart" style="width:100%;height:560px"><div>${art(it, 'thumb')}</div></div>
-    ${head}<div class="pdsecs">${seasons}${cast}${more}</div>${menu}</div>`;
+  const similar = padRow('Mer som dette', [S2, M[1], S3, M[6], M[4], M[0]].map((x) => padCard(x)).join(''));
+  const title = `${it.t}`;
+  return `<div class="pdwrap">${fields}
+    <div class="pdd idp" onscroll="this.parentNode.classList.toggle('scrolled', this.scrollTop > 268)">
+      <div class="pdart"><div>${art({ ...it, h: hue }, 'thumb')}</div></div>
+      ${head}<div class="pdsecs2">${season ? eps : seasons}${cast}${season ? '' : similar}</div></div>
+    <div class="pdedge"></div><div class="pdtitle">${title}</div>
+    <button class="pdtop" data-act="${season ? 'pdSeason-0' : 'pdBack'}" style="left:10px;top:32px;width:44px;height:44px" aria-label="Tilbake">${ic('back')}</button><button class="pdtop" data-act="noop" style="right:10px;top:32px;width:44px;height:44px" aria-label="Cast">${ic('cast')}</button>${menu}</div>`;
 }
 function iosDetail(d) {
   const it = S, compact = d.w < 500;
@@ -2312,6 +2447,7 @@ function screenView(d) {
       case 'foryou': return phForYou(d);
       case 'calendar': return phCal(d);
       case 'player': return phHome(d) + player(d);
+      case 'search': if (isPad(d)) return padHome(d) + padSearch(d); break;
     }
   }
   if (st.screen === 'admin') return adminScreen(d);
@@ -2491,6 +2627,7 @@ function go(screen) {
   // Noe brukeren starter selv fra appen: «Neste episode»-telleren begynner på null.
   if (screen === 'player') { st.autoChain = 0; st.nextMode = null; st.nextClosed = false; }
   st.screen = screen; st.menu = false; st.panel = false; st.err = null; st.sheet = null; focusIdx = 0;
+  st.pdPrevHue = null; // iPad-detaljsiden: fargefeltet tones inn på nytt når siden åpnes
   if (screen !== 'login') st.tvPw = false;
   clearTimeout(launchTimer);
   if (screen === 'launch') launchTimer = setTimeout(() => { if (st.screen === 'launch') go('home'); }, 2000);
@@ -2562,7 +2699,17 @@ scaler.addEventListener('click', (e) => {
   if (ds.seek !== undefined) { const r = el.getBoundingClientRect(); st.t = Math.max(0, Math.min(st.dur - 1, (e.clientX - r.left) / r.width * st.dur)); st.countdown = 10; return render(); }
   if (ds.act && ds.act.startsWith('pm-')) { st.pmode2 = ds.act.slice(3); return render(); }
   if (ds.act && ds.act.startsWith('ed-')) { st.edSec = ds.act.slice(3); return render(); }
+  // iPad (Plex): «Se alle»-arket, søkearket og sesongsiden med fargefeltet som tones inn
+  if (ds.act && ds.act.startsWith('padall-')) { st.padall = ds.act.slice(7); return render(); }
+  if (ds.act && ds.act.startsWith('pstab-')) { st.pstab = ds.act.slice(6); return render(); }
+  if (ds.act && ds.act.startsWith('psq-')) { st.psq = ds.act.slice(4); return render(); }
+  if (ds.act && ds.act.startsWith('pdSeason-')) { st.pdSeason = +ds.act.slice(9); return render(); }
   switch (ds.act) {
+    case 'padallClose': st.padall = null; return render();
+    case 'padSearchClose': st.psq = ''; return go('home');
+    case 'psClear': st.psCleared = true; return render();
+    case 'pdSeasonNext': st.pdSeason = st.pdSeason === 1 ? 2 : 1; return render();
+    case 'pdBack': st.pdSeason = 0; return go('home');
     case 'menu': st.menu = !st.menu; st._keepScroll = true; return render();
     case 'pmenu': st.pmenu = !st.pmenu; st._keepScroll = true; return render();
     case 'reqOpen': st.reqSheet = true; st._keepScroll = true; return render();

@@ -38,9 +38,9 @@ struct LibraryView: View {
 
     private var columns: [GridItem] {
         #if os(iOS)
-        // iPad: samme kort og mål som radene på Hjem (PadPosterCard, 156 pt med 17 mellom)
+        // iPad: samme rutenett som «Se alle»-arket (Plex: 157 pt brede plakater, 28 mellom kolonnene, 17 mellom radene)
         if PhoneMetrics.regular {
-            return [GridItem(.adaptive(minimum: PhoneMetrics.posterWidth, maximum: PhoneMetrics.posterWidth), spacing: 17, alignment: .top)]
+            return PadGrid.columns
         }
         #endif
         return [GridItem(.adaptive(minimum: layout.posterWidth, maximum: layout.posterWidth * 1.35), spacing: layout.cardSpacing, alignment: .top)]
@@ -142,7 +142,7 @@ struct LibraryView: View {
 
     private var gridRowSpacing: CGFloat {
         #if os(iOS)
-        if PhoneMetrics.regular { return 28 }
+        if PhoneMetrics.regular { return PadGrid.rowSpacing }
         #endif
         return layout.cardSpacing * 1.6
     }
