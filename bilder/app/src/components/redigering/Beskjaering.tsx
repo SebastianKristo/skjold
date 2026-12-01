@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
 import { dragHjorne, flyttUtsnitt, type Hjorne, type Utsnitt } from '../../redigering/justering';
 import { dunk } from './Hjul';
@@ -38,15 +38,16 @@ function Hjornet({ hj, x, y, start, flytt, slutt }: { hj: Hjorne; x: number; y: 
   );
 }
 
-export function Beskjaering({ utsnitt, bredde, hoyde, ratio, bildeW, bildeH, onChange }: {
+export const Beskjaering = memo(function Beskjaering({ utsnitt, bredde, hoyde, ratio, bildeW, bildeH, onChange, onStart, onSlutt }: {
   utsnitt: Utsnitt; bredde: number; hoyde: number; ratio: number | null; bildeW: number; bildeH: number; onChange: (u: Utsnitt) => void;
+  /** Fingeren kom og gikk: bildet kan tegnes enklere mens du drar. */
+  onStart?: () => void; onSlutt?: () => void;
 }) {
   const fra = useRef(utsnitt);
-  const aktiv = useRef(false);
   const naa = useRef(utsnitt);
   naa.current = utsnitt;
-  const start = () => { fra.current = naa.current; aktiv.current = true; };
-  const slutt = () => { aktiv.current = false; dunk(); };
+  const start = () => { fra.current = naa.current; onStart?.(); };
+  const slutt = () => { onSlutt?.(); dunk(); };
   const flytt = (hj: Hjorne, dx: number, dy: number) => onChange(dragHjorne(fra.current, hj, dx / bredde, dy / hoyde, ratio, bildeW, bildeH));
   const kropp = useDrag((dx, dy) => onChange(flyttUtsnitt(fra.current, dx / bredde, dy / hoyde)), start, slutt);
 
@@ -73,7 +74,7 @@ export function Beskjaering({ utsnitt, bredde, hoyde, ratio, bildeW, bildeH, onC
       <Hjornet hj="nh" x={x + w} y={y + h} start={start} flytt={flytt} slutt={slutt} />
     </View>
   );
-}
+});
 
 const s = StyleSheet.create({
   utenfor: { position: 'absolute', backgroundColor: 'rgba(0,0,0,0.62)' },

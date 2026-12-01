@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   IDENTITET, NULL_JUSTERING, NULL_GEOMETRI, NY_REDIGERING, brukMatrise, dekkSkala, dragHjorne, erEndret, erIdentitet, etter,
   fargeMatrise, flyttUtsnitt, forholdTall, hjulVerdi, medStil, metningMatrise, orientert, roterVenstre, speilvend, svgTekst,
-  transform, utdata, utsnittForForhold,
+  transform, utdata, utsnittForForhold, exifRetting, raStorrelse, rettStorrelse,
 } from '../src/redigering/justering.ts';
 import { datoKapsel } from '../src/components/visning/datoKapsel.ts';
 
@@ -111,4 +111,51 @@ test('visning: datokapselen', () => {
   assert.equal(datoKapsel(new Date(2026, 10, 29, 9, 5).toISOString(), na).dag, 'I går');
   assert.deepEqual(datoKapsel(new Date(2026, 10, 19, 12, 1).toISOString(), na), { dag: '19. nov. 2026', tid: '12:01' });
   assert.deepEqual(datoKapsel('tull', na), { dag: '', tid: '' });
+});
+
+// Bruk en SVG-transform (translate, rotate, scale) på et punkt.
+function bruk(t: string, [x, y]: [number, number]): [number, number] {
+  const deler = [...t.matchAll(/(\w+)\(([^)]*)\)/g)].map((m) => ({ f: m[1], a: m[2].trim().split(/[\s,]+/).map(Number) }));
+  let p: [number, number] = [x, y];
+  for (const d of deler.reverse()) {
+    if (d.f === 'translate') p = [p[0] + d.a[0], p[1] + (d.a[1] ?? 0)];
+    else if (d.f === 'scale') p = [p[0] * d.a[0], p[1] * (d.a[1] ?? d.a[0])];
+    else if (d.f === 'rotate') {
+      const r = (d.a[0] * Math.PI) / 180;
+      p = [p[0] * Math.cos(r) - p[1] * Math.sin(r), p[0] * Math.sin(r) + p[1] * Math.cos(r)];
+    }
+  }
+  return [Math.round(p[0] * 1000) / 1000 + 0, Math.round(p[1] * 1000) / 1000 + 0];
+}
+
+test('exif: rå piksler rettes opp', () => {
+  // Orientering 6: rå 4 × 3 (liggende), står rett som 3 × 4. Rått øverst til venstre havner øverst til høyre.
+  const t6 = transform(3, 4, NULL_GEOMETRI, exifRetting(6));
+  assert.deepEqual(bruk(t6, [0, 0]), [3, 0]);
+  assert.deepEqual(bruk(t6, [4, 3]), [0, 4]);
+  assert.deepEqual(raStorrelse(3, 4, exifRetting(6)), { w: 4, h: 3 });
+  // Orientering 8: rått øverst til venstre havner nederst til venstre.
+  assert.deepEqual(bruk(transform(3, 4, NULL_GEOMETRI, exifRetting(8)), [0, 0]), [0, 4]);
+  // Orientering 3: snudd.
+  assert.deepEqual(bruk(transform(4, 3, NULL_GEOMETRI, exifRetting(3)), [0, 0]), [4, 3]);
+  // Orientering 5 (transponert): x og y bytter plass.
+  assert.deepEqual(bruk(transform(3, 4, NULL_GEOMETRI, exifRetting(5)), [4, 1]), [1, 4]);
+  // Uten orientering er det det samme som før.
+  assert.equal(transform(4, 3, NULL_GEOMETRI, exifRetting(1)), transform(4, 3, NULL_GEOMETRI));
+});
+
+test('exif: brukerens rotasjon og speiling kommer etter rettingen', () => {
+  // Samme punkt i det rette bildet skal havne samme sted, enten bildet var rått eller rett fra før.
+  // Rått (0,0) er rett (3,0) for orientering 6, og rått (4,3) er rett (0,4).
+  const geos = [NULL_GEOMETRI, speilvend(NULL_GEOMETRI), roterVenstre(NULL_GEOMETRI), roterVenstre(speilvend(NULL_GEOMETRI)), { ...NULL_GEOMETRI, kvart: 2 as const, speil: true }];
+  for (const g of geos) {
+    assert.deepEqual(bruk(transform(3, 4, g, exifRetting(6)), [0, 0]), bruk(transform(3, 4, g), [3, 0]), JSON.stringify(g));
+    assert.deepEqual(bruk(transform(3, 4, g, exifRetting(6)), [4, 3]), bruk(transform(3, 4, g), [0, 4]), JSON.stringify(g));
+  }
+});
+
+test('exif: målt størrelse snus til samme form som forhåndsvisningen', () => {
+  assert.deepEqual(rettStorrelse({ w: 4032, h: 3024 }, { w: 1080, h: 1440 }), { w: 3024, h: 4032 });
+  assert.deepEqual(rettStorrelse({ w: 3024, h: 4032 }, { w: 1080, h: 1440 }), { w: 3024, h: 4032 });
+  assert.deepEqual(rettStorrelse({ w: 1000, h: 1000 }, { w: 1080, h: 1440 }), { w: 1000, h: 1000 });
 });

@@ -112,6 +112,7 @@ export function assetDetail(r: Raw): AssetDetail {
       focalLength: num(pick(ex, 'focal_length')),
       fileSize: num(pick(ex, 'file_size') ?? pick(r, 'file_size')),
       timezone: str(pick(ex, 'timezone') ?? pick(r, 'timezone')),
+      orientation: num(pick(ex, 'orientation') ?? pick(r, 'orientation')),
     },
     faces: list(pick(r, 'faces')).map(face).filter((f): f is Face => Boolean(f)),
     objects: list(pick(r, 'objects')).map((o: Raw) => ({ label: String(pick(o, 'label', 'label_en') ?? ''), score: num(pick(o, 'score')) ?? undefined, box: box(pick(o, 'box')) })),

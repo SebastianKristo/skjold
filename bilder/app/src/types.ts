@@ -65,6 +65,8 @@ export interface Exif {
   focalLength?: number | null;
   fileSize?: number | null;
   timezone?: string | null;
+  /** EXIF-orienteringen til originalen (1–8). */
+  orientation?: number | null;
 }
 
 export interface AssetDetail extends Asset {

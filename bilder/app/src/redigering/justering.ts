@@ -274,18 +274,61 @@ export function speilvend(g: Geometri): Geometri {
 }
 
 /**
- * SVG-transformen som legger originalbildet (w × h, i 0,0) inn i rammen for det orienterte bildet.
- * Rekkefølgen (lest fra høyre): flytt midten til 0,0 → speil → kvarte omdreininger → rett opp (med dekkskala)
- * → flytt til midten av rammen.
+ * Målt størrelse på originalen kan være rå (noen plattformer) eller rettet (iOS). Forhåndsvisningen står alltid rett,
+ * så snu målingen hvis formen (stående/liggende) ikke stemmer med den.
  */
-export function transform(w: number, h: number, g: Geometri): string {
+export function rettStorrelse(malt: { w: number; h: number }, forhandsvisning: { w: number; h: number }): { w: number; h: number } {
+  const a = malt.w / malt.h;
+  const b = forhandsvisning.w / forhandsvisning.h;
+  if (Math.abs(a - 1) < 0.02 || Math.abs(b - 1) < 0.02) return malt;
+  return (a > 1) === (b > 1) ? malt : { w: malt.h, h: malt.w };
+}
+
+/** Kvarte omdreininger og speiling som gjør rå piksler rette. */
+export interface Retting { kvart: Kvart; speil: boolean }
+
+export const INGEN_RETTING: Retting = { kvart: 0, speil: false };
+
+/**
+ * EXIF-orienteringen (1–8) som en retting: først speil vannrett, så kvarte omdreininger med klokka.
+ * Telefonene tegner rå piksler i SVG-bildet (react-native-svg ser bort fra orienteringen), så originalen
+ * må rettes opp her. Forhåndsvisningen fra serveren er alltid rett fra før.
+ */
+export function exifRetting(o: number | null | undefined): Retting {
+  switch (o) {
+    case 2: return { kvart: 0, speil: true };
+    case 3: return { kvart: 2, speil: false };
+    case 4: return { kvart: 2, speil: true };
+    case 5: return { kvart: 3, speil: true };
+    case 6: return { kvart: 1, speil: false };
+    case 7: return { kvart: 1, speil: true };
+    case 8: return { kvart: 3, speil: false };
+    default: return INGEN_RETTING;
+  }
+}
+
+/** Størrelsen på de rå pikslene, når `w` × `h` er bildet som står rett. */
+export function raStorrelse(w: number, h: number, retting: Retting = INGEN_RETTING): { w: number; h: number } {
+  return orientert(w, h, retting.kvart);
+}
+
+/**
+ * SVG-transformen som legger bildet (rå piksler i 0,0) inn i rammen for det orienterte bildet.
+ * `w` × `h` er bildet når det står rett. Rekkefølgen (lest fra høyre): flytt midten til 0,0 → speil → kvarte
+ * omdreininger → rett opp (med dekkskala) → flytt til midten av rammen. Rettingen fra EXIF slås sammen med
+ * brukerens rotasjon og speiling: speiling foran en rotasjon snur rotasjonen.
+ */
+export function transform(w: number, h: number, g: Geometri, retting: Retting = INGEN_RETTING): string {
   const o = orientert(w, h, g.kvart);
+  const ra = raStorrelse(w, h, retting);
   const s = g.vinkel ? dekkSkala(o.w, o.h, g.vinkel) : 1;
+  const kvart = ((((g.speil ? g.kvart - retting.kvart : g.kvart + retting.kvart) % 4) + 4) % 4) as Kvart;
+  const speil = g.speil !== retting.speil;
   const deler = [`translate(${r3(o.w / 2)} ${r3(o.h / 2)})`];
   if (g.vinkel) deler.push(`rotate(${r3(g.vinkel)})`, `scale(${r3(s)})`);
-  if (g.kvart) deler.push(`rotate(${g.kvart * 90})`);
-  if (g.speil) deler.push('scale(-1 1)');
-  deler.push(`translate(${r3(-w / 2)} ${r3(-h / 2)})`);
+  if (kvart) deler.push(`rotate(${kvart * 90})`);
+  if (speil) deler.push('scale(-1 1)');
+  deler.push(`translate(${r3(-ra.w / 2)} ${r3(-ra.h / 2)})`);
   return deler.join(' ');
 }
 

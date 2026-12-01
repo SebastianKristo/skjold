@@ -1,11 +1,17 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Animated, BackHandler, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { colors, fonts, radius } from '../theme';
 import { useToast } from '../store';
 import { Icon, type IconName } from './Icon';
 import { Button, T } from './ui';
 
 // Egne dialoger (bekreft, skriv inn, velg) som ser like ut på iPhone, Android og web.
+//
+// Vertene (DialogHost, ToastHost) ligger i rotoppsettet. Bildevisningen er en egen modal skjerm på iOS
+// (transparentModal i react-native-screens). Da kan ikke rotens <Modal> vises: iOS nekter å legge en ny
+// visning over en som alt viser en modal, og løftet venter for alltid (Avbryt og Ferdig i redigeringen
+// gjorde ingenting). En skjerm som er modal, legger derfor inn sine egne `lokal`-verter. Mens en lokal vert
+// finnes, viser roten ingenting, og dialogen tegnes som et lag i skjermen, uten <Modal>.
 
 type Choice = { value: string; label: string; icon?: IconName; subtitle?: string };
 type Req =
@@ -16,6 +22,43 @@ type Req =
 let current: Req | null = null;
 const ls = new Set<() => void>();
 const set = (r: Req | null) => { current = r; ls.forEach((l) => l()); };
+
+// De lokale vertene som er montert, per slag. Den siste som er montert, viser innholdet.
+type Slag = 'dialog' | 'toast';
+let lokale: Record<Slag, number[]> = { dialog: [], toast: [] };
+let nesteLokal = 1;
+const lokalLs = new Set<() => void>();
+const lokalAbonner = (l: () => void) => { lokalLs.add(l); return () => { lokalLs.delete(l); }; };
+const lokalNa = () => lokale;
+const lokalVarsle = () => lokalLs.forEach((l) => l());
+
+/** Registrer en lokal vert. Gir sann når denne verten (og ikke roten eller en annen) skal vise innholdet. */
+function useVert(slag: Slag, lokal: boolean): boolean {
+  const id = useRef(0);
+  if (lokal && !id.current) id.current = nesteLokal++;
+  useEffect(() => {
+    if (!lokal) return;
+    const min = id.current;
+    lokale = { ...lokale, [slag]: [...lokale[slag], min] };
+    lokalVarsle();
+    return () => { lokale = { ...lokale, [slag]: lokale[slag].filter((x) => x !== min) }; lokalVarsle(); };
+  }, [slag, lokal]);
+  const liste = useSyncExternalStore(lokalAbonner, lokalNa, lokalNa)[slag];
+  return lokal ? liste[liste.length - 1] === id.current : liste.length === 0;
+}
+
+/** Lag i skjermen (i stedet for <Modal>): tones inn, og tilbakeknappen på Android lukker. */
+function Lag({ children, onLukk }: { children: ReactNode; onLukk: () => void }) {
+  const inn = useRef(new Animated.Value(0)).current;
+  const lukk = useRef(onLukk);
+  lukk.current = onLukk;
+  useEffect(() => {
+    Animated.timing(inn, { toValue: 1, duration: 160, useNativeDriver: Platform.OS !== 'web' }).start();
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { lukk.current(); return true; });
+    return () => sub.remove();
+  }, [inn]);
+  return <Animated.View style={[StyleSheet.absoluteFill, st.lag, { opacity: inn }]}>{children}</Animated.View>;
+}
 
 /** Er en dialog åpen? (Tastene i visningen skal ikke gjøre noe bak den.) */
 export function dialogApen() { return current !== null; }
@@ -33,75 +76,87 @@ export function choose(title: string, choices: Choice[], text?: string): Promise
   return new Promise((resolve) => set({ kind: 'choose', title, text, choices, resolve }));
 }
 
-export function DialogHost() {
-  const req = useSyncExternalStore((l) => { ls.add(l); return () => { ls.delete(l); }; }, () => current);
+const abonner = (l: () => void) => { ls.add(l); return () => { ls.delete(l); }; };
+const naa = () => current;
+
+/** `lokal`: vert inne i en modal skjerm (se øverst). Tegnes som et lag over skjermen, ikke som <Modal>. */
+export function DialogHost({ lokal = false }: { lokal?: boolean } = {}) {
+  const req = useSyncExternalStore(abonner, naa, naa);
+  const min = useVert('dialog', lokal);
   const [value, setValue] = useState('');
   useEffect(() => { if (req?.kind === 'prompt') setValue(req.initial ?? ''); }, [req]);
-  if (!req) return null;
+  if (!req || !min) return null;
   const close = (v: unknown) => {
     set(null);
     (req.resolve as (x: unknown) => void)(v);
   };
   const cancelValue = req.kind === 'confirm' ? false : null;
+  const innhold = (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.backdrop}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => close(cancelValue)} accessibilityLabel="Lukk" />
+      <View style={st.box} accessibilityViewIsModal>
+        <T weight="semibold" size={18}>{req.title}</T>
+        {req.text ? <T size={14} color={colors.dim} style={{ marginTop: 6, lineHeight: 20 }}>{req.text}</T> : null}
+        {req.kind === 'prompt' ? (
+          <TextInput
+            value={value}
+            onChangeText={setValue}
+            autoFocus
+            placeholder={req.placeholder}
+            placeholderTextColor={colors.faint}
+            keyboardAppearance="dark"
+            secureTextEntry={req.secure}
+            keyboardType={req.numeric ? 'number-pad' : 'default'}
+            autoCapitalize={req.secure ? 'none' : undefined}
+            autoCorrect={req.secure ? false : undefined}
+            onSubmitEditing={() => value.trim() && close(value.trim())}
+            style={st.input}
+            accessibilityLabel={req.title}
+          />
+        ) : null}
+        {req.kind === 'choose' ? (
+          <ScrollView style={{ maxHeight: 380, marginTop: 12 }}>
+            {req.choices.map((c) => (
+              <Pressable key={c.value} onPress={() => close(c.value)} style={(p) => [st.choice, ((p as { hovered?: boolean }).hovered || p.pressed) && { backgroundColor: colors.card3 }]} accessibilityRole="button">
+                {c.icon ? <Icon name={c.icon} size={18} color={colors.accent} /> : null}
+                <View style={{ flex: 1 }}>
+                  <T size={15}>{c.label}</T>
+                  {c.subtitle ? <T size={12} color={colors.dim}>{c.subtitle}</T> : null}
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
+        <View style={st.buttons}>
+          <Button title={req.kind === 'confirm' && req.cancel ? req.cancel : 'Avbryt'} variant="ghost" small onPress={() => close(cancelValue)} />
+          {req.kind === 'confirm' ? <Button title={req.ok} variant={req.danger ? 'danger' : 'primary'} small onPress={() => close(true)} /> : null}
+          {req.kind === 'prompt' ? <Button title={req.ok} small disabled={!value.trim()} onPress={() => close(value.trim())} /> : null}
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  );
+  if (lokal) return <Lag onLukk={() => close(cancelValue)}>{innhold}</Lag>;
   return (
     <Modal transparent visible animationType="fade" onRequestClose={() => close(cancelValue)} supportedOrientations={['portrait', 'landscape']}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => close(cancelValue)} accessibilityLabel="Lukk" />
-        <View style={st.box} accessibilityViewIsModal>
-          <T weight="semibold" size={18}>{req.title}</T>
-          {req.text ? <T size={14} color={colors.dim} style={{ marginTop: 6, lineHeight: 20 }}>{req.text}</T> : null}
-          {req.kind === 'prompt' ? (
-            <TextInput
-              value={value}
-              onChangeText={setValue}
-              autoFocus
-              placeholder={req.placeholder}
-              placeholderTextColor={colors.faint}
-              keyboardAppearance="dark"
-              secureTextEntry={req.secure}
-              keyboardType={req.numeric ? 'number-pad' : 'default'}
-              autoCapitalize={req.secure ? 'none' : undefined}
-              autoCorrect={req.secure ? false : undefined}
-              onSubmitEditing={() => value.trim() && close(value.trim())}
-              style={st.input}
-              accessibilityLabel={req.title}
-            />
-          ) : null}
-          {req.kind === 'choose' ? (
-            <ScrollView style={{ maxHeight: 380, marginTop: 12 }}>
-              {req.choices.map((c) => (
-                <Pressable key={c.value} onPress={() => close(c.value)} style={(p) => [st.choice, ((p as { hovered?: boolean }).hovered || p.pressed) && { backgroundColor: colors.card3 }]} accessibilityRole="button">
-                  {c.icon ? <Icon name={c.icon} size={18} color={colors.accent} /> : null}
-                  <View style={{ flex: 1 }}>
-                    <T size={15}>{c.label}</T>
-                    {c.subtitle ? <T size={12} color={colors.dim}>{c.subtitle}</T> : null}
-                  </View>
-                </Pressable>
-              ))}
-            </ScrollView>
-          ) : null}
-          <View style={st.buttons}>
-            <Button title={req.kind === 'confirm' && req.cancel ? req.cancel : 'Avbryt'} variant="ghost" small onPress={() => close(cancelValue)} />
-            {req.kind === 'confirm' ? <Button title={req.ok} variant={req.danger ? 'danger' : 'primary'} small onPress={() => close(true)} /> : null}
-            {req.kind === 'prompt' ? <Button title={req.ok} small disabled={!value.trim()} onPress={() => close(value.trim())} /> : null}
-          </View>
-        </View>
-      </KeyboardAvoidingView>
+      {innhold}
     </Modal>
   );
 }
 
-export function ToastHost() {
+/** `lokal`: vert inne i en modal skjerm, så meldingen synes over den (se øverst). */
+export function ToastHost({ lokal = false }: { lokal?: boolean } = {}) {
   const t = useToast();
-  if (!t) return null;
+  const min = useVert('toast', lokal);
+  if (!t || !min) return null;
   return (
-    <View pointerEvents="none" style={st.toastWrap}>
+    <View pointerEvents="none" style={[st.toastWrap, lokal && st.lag]}>
       <View style={st.toast}><T size={14} weight="medium">{t.text}</T></View>
     </View>
   );
 }
 
 const st = StyleSheet.create({
+  lag: { zIndex: 1000, elevation: 1000 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 20 },
   box: { width: '100%', maxWidth: 420, backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 20 },
   input: { marginTop: 14, height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.accentDeep, backgroundColor: colors.bg, color: colors.text, paddingHorizontal: 14, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as never,
