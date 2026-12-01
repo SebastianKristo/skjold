@@ -315,6 +315,23 @@ export interface FolderMonitor {
   /** events = filsystemet varsler (fs.watch / Jellyfin); poll = nettverksdisk som Skjold sjekker jevnlig */
   mode?: 'events' | 'poll';
   pollSec?: number;
+  /** Hvorfor Skjold sjekker mappen selv: «Unraid-share (FUSE)», «Montert inn i containeren» … */
+  reason?: string;
+}
+
+/** Automatisk skanning med Jellyfin (Admin › Biblioteker). */
+export interface AutoScanStatus {
+  enabled: boolean;
+  partial: boolean;
+  /** Mapper Skjold sjekker selv. */
+  watching: number;
+  pollSec: number;
+  lastFound: { name: string; library: string; at: string } | null;
+  lastCheckAt: string | null;
+  fullScanHours: number;
+  lastFullScanAt: string | null;
+  nextFullScanAt: string | null;
+  lastScan: { summary: string; at: string; added: number } | null;
 }
 
 export interface AdminLibrary {
@@ -390,7 +407,7 @@ export const admin = {
   checkUpdate: () => request<{ checked: boolean; latest?: string | null; current?: string; updateAvailable?: boolean; url?: string; message?: string }>('/api/admin/system/check-update', { method: 'POST' }),
   jellyfinSync: () => request<SystemInfoAdmin['jellyfinSync']>('/api/admin/jellyfin/sync', { method: 'POST' }),
   scanAll: () => request<{ taskIds: string[] }>('/api/libraries/scan', { method: 'POST' }),
-  libraries: () => request<{ engine: string; autoScan: boolean; trash: number; libraries: AdminLibrary[] }>('/api/admin/libraries'),
+  libraries: () => request<{ engine: string; autoScan: boolean; autoScanStatus?: AutoScanStatus | null; trash: number; libraries: AdminLibrary[] }>('/api/admin/libraries'),
   libraryHealth: () => request<LibraryHealth>('/api/admin/library-health'),
   refreshLibraryMetadata: (lid: string) => request<unknown>(`/api/admin/libraries/${id(lid)}/refresh-metadata`, { method: 'POST' }),
   analyzeLibrary: (lid: string) => request<unknown>(`/api/admin/libraries/${id(lid)}/analyze`, { method: 'POST' }),

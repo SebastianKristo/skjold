@@ -212,6 +212,7 @@ function Recommended({ type, libraryId }: { type: 'movie' | 'show'; libraryId?: 
   const [rows, setRows] = useState<RecommendedRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const { libraryVersion } = useShellData();
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -223,6 +224,20 @@ function Recommended({ type, libraryId }: { type: 'movie' | 'show'; libraryId?: 
       .catch((e) => !ctrl.signal.aborted && setError(errorMessage(e)));
     return () => ctrl.abort();
   }, [type, libraryId, tick]);
+
+  // En skanning fant noe nytt: hent «Anbefalt» på nytt i stillhet (radene står til de nye er hentet)
+  const firstVersion = useRef(libraryVersion);
+  useEffect(() => {
+    if (libraryVersion === firstVersion.current) return;
+    firstVersion.current = libraryVersion;
+    const ctrl = new AbortController();
+    api
+      .recommended(type, libraryId, ctrl.signal)
+      .then((r) => !ctrl.signal.aborted && setRows(r.rows))
+      .catch(() => undefined);
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [libraryVersion]);
 
   if (error) return <div className="page"><ErrorState error={error} onRetry={() => setTick((t) => t + 1)} /></div>;
   if (!rows) return <RowsSkeleton />;
@@ -311,6 +326,16 @@ function LibraryGrid({ type, libraryId, title, size, onSize }: { type: 'movie' |
     setActiveLetter(null);
     void load(0);
   }, [load]);
+
+  // En skanning fant noe nytt: last det som allerede vises på nytt uten å tømme rutenettet (posisjonen beholdes)
+  const { libraryVersion } = useShellData();
+  const firstVersion = useRef(libraryVersion);
+  useEffect(() => {
+    if (libraryVersion === firstVersion.current) return;
+    firstVersion.current = libraryVersion;
+    void load(0, Math.min(500, Math.max(PAGE, itemsRef.current.length)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [libraryVersion]);
 
   // A–Å-skinnen gjelder bare når listen er sortert på tittel
   useEffect(() => {

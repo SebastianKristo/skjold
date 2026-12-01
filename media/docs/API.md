@@ -510,11 +510,12 @@ with `/api/playback/progress` when back online (queue offline progress events).
 |---|---|---|
 | POST | `/api/libraries` | `{ name, type, paths }` |
 | PATCH/DELETE | `/api/libraries/:id` | |
-| POST | `/api/libraries/:id/scan` | `?full=1` re-probes everything |
+| POST | `/api/libraries/:id/scan` | `?full=1` re-probes everything → `{ taskId, label? }`. Jellyfin: the scan row («Skanner Serier») is in `/api/tasks` before the response is sent |
+| GET | `/api/libraries/changes` | all users → `{ version, changedAt, summary }`. `version` changes when a scan added something new (compare for equality only; it never goes backwards after a restart). Web polls every 30 s and reloads Hjem, «Anbefalt» and the library grid when it changes (`server/src/libraryChanges.ts`) |
 | GET | `/api/fs?path=` | browse server folders `{ path, parent, dirs: string[] }` |
 | GET/PATCH | `/api/settings` | `{ serverName, tmdbApiKey, openSubtitlesApiKey, openSubtitlesUsername, openSubtitlesPassword, metadataLanguage, remoteUrl, hwAccel: "none"\|"vaapi"\|"qsv"\|"nvenc"\|"videotoolbox", transcodeThreads, segmentDetection: bool }` (secrets returned masked). Admin options: see «Administrasjon» below – PATCH is validated (400 with a Norwegian message) |
 | GET/POST/DELETE | `/api/users`, `/api/users/:id` | `{ username, password, isAdmin }` |
-| GET | `/api/tasks` | `{ id, type, kind, label, item, title, progress, status, startedAt, finishedAt, error }[]` running/recent background tasks – see «Aktivitet» below |
+| GET | `/api/tasks` | `{ id, type, kind, label, item, title, progress, status, startedAt, finishedAt, error, result?, newItems?, source? }[]` running/recent background tasks – see «Aktivitet» below |
 | GET | `/api/sessions` | active playback sessions |
 
 #### Aktivitet (`GET /api/tasks`)
@@ -527,7 +528,23 @@ finished (last 50 of Skjold's own, Jellyfin's from the last 24 h).
 | `kind` | stable type: `scan`, `metadata`, `segments`, `trickplay`, `chapters`, `keyframes`, `subtitles`, `theme`, `livetv`, `download`, `free-download`, `arr-download`, `maintenance`, `cleanup`, `plugins`, `jellyfin` (unknown Jellyfin task) … |
 | `label` | Norwegian text: «Skanner Serier», «Finner intro og rulletekst», «Lager forhåndsbilder», «Laster ned (Radarr)» … Unknown Jellyfin tasks keep Jellyfin's name |
 | `item` | what is being processed now, e.g. «Suits – Sesong 6», «Dune (2024)»; `null` when not known (Jellyfin's scheduled tasks don't say) |
-| `progress` | 0–1. Jellyfin: `CurrentProgressPercentage`; a library scan becomes one row per library that is refreshing (`RefreshProgress`) |
+| `progress` | 0–1 (0 = unknown, show a spinner). Jellyfin: `CurrentProgressPercentage`; scans: see below |
+| `result` | finished scans only: «Serier: 3 nye (The Blacklist S11 E3 …)», «Filmer: 1 ny (Dune (2021))» or «Ingen nye filer» |
+| `newItems` | scans: new movies + episodes so far (running) / in total (finished) |
+| `source` | scans: who started it – `manual` (button), `auto` (Skjold's folder check), `periodic` (safety full scan), `arr` (Sonarr/Radarr/Gratis filmer), `jellyfin` (Jellyfin's own schedule) |
+
+**Skanninger (Jellyfin, `server/src/engine/jellyfin/scanTracker.ts`).** Jellyfin only reports a full scan as a scheduled
+task; a single-library scan (`/Items/{id}/Refresh`) and a partial scan (`/Library/Media/Updated`) are invisible, and
+nothing says which folder is being scanned. Skjold therefore tracks every scan it starts (and adopts Jellyfin's own
+«Scan Media Library»): every 3 s it reads `VirtualFolders.RefreshStatus/RefreshProgress`, the task's progress and
+recently added items (`/Items?ParentId=<lib>&SortBy=DateCreated&SortOrder=Descending&MinDateCreated=<start>`).
+Running: one row per library, `id: "jf:scan:<n>:<libraryId>"`, `kind: "scan"`, `label: "Skanner Serier"`, `item`:
+the latest find («Fant: The Blacklist · S11 E3»), else the folder name when only one folder changed («The Blacklist»).
+Done when Jellyfin has been idle for two rounds and nothing new arrived for a while; then one row `id: "jf:scan:<n>"`,
+`status: "done"`, `label: "Skanning ferdig"`, `item` = `title` = `result`, kept for 15 min. New items are counted from
+the finds and from the number of movies + episodes before/after (in case «date added» is older than the scan). When
+something new was added, «Anbefalt» is rebuilt and `/api/libraries/changes` bumps. The Mac app reads `title`,
+`progress`, `status` only – those stay meaningful.
 
 Sonarr/Radarr downloads (`id: "arr:<kind>:<id>"`) come from the last poll of the queue watcher (every 60 s while the
 queue is not empty) – the endpoint never calls Sonarr/Radarr itself.
@@ -845,7 +862,7 @@ Unknown keys are ignored. In Jellyfin mode the marked (J) settings are also writ
 |---|---|---|
 | `libraryAutoScan` | bool (`SKJOLD_WATCH_FS`, true) | builtin: fs.watch per library folder (network file systems are reported as unsupported); J: `EnableRealtimeMonitor` per library |
 | `libraryMonitorDelaySec` | 5–3600 (30) | delay after the last change before scanning; J: `LibraryMonitorDelay` |
-| `partialScan` | bool (true) | «Skann bare mappen som endret seg» (vises når `libraryAutoScan` er på). Bare Jellyfin: når Skjold vet hvilke stier som endret seg, sendes `POST /Library/Media/Updated { Updates: [{ Path, UpdateType: Created\|Modified\|Deleted }] }` i stedet for `POST /Library/Refresh` – fra Sonarr/Radarr-webhooken (filene i hendelsen), nedlastingskøen (serie-/filmmappen) og pollingen av nettverksdisker. Bibliotekmapper på NFS/SMB/FUSE (Unraid-shares) sjekkes hvert minutt (`SKJOLD_PARTIAL_POLL_MS`, 60000): øverste nivå + sesongmappene, nye/endrede/borte mapper meldes etter `libraryMonitorDelaySec`. Lokale disker polles ikke (Jellyfins sanntidsovervåking ser dem). Sonarr/Radarr-stier oversettes til Jellyfins mapper med `SKJOLD_PATH_MAP` (`/tv=/media/tv;/movies=/media/movies`) eller en mappe med samme navn; ukjent sti, mer enn 500 endringer eller av = full skanning som før (`server/src/engine/jellyfin/partialScan.ts`) |
+| `partialScan` | bool (true) | «Skann bare mappen som endret seg» (vises når `libraryAutoScan` er på). Bare Jellyfin: når Skjold vet hvilke stier som endret seg, sendes `POST /Library/Media/Updated { Updates: [{ Path, UpdateType: Created\|Modified\|Deleted }] }` i stedet for `POST /Library/Refresh` – fra Sonarr/Radarr-webhooken (filene i hendelsen), nedlastingskøen (serie-/filmmappen) og Skjolds egen mappesjekk. Av: en endring gir full skanning. **Mappesjekken** (Jellyfin, når `libraryAutoScan` er på – standard): bibliotekmapper der inotify ikke kan stoles på – FUSE (Unraid `fuse.shfs`, mergerfs, rclone), overlay, nettverk (NFS/SMB …), ukjent filsystem, og alltid en egen montering (bind-mount) når Skjold kjører i en container (`/.dockerenv`) – sjekkes hvert minutt (`SKJOLD_PARTIAL_POLL_MS`, 60000): øverste nivå + sesongmappene med endringstid, og antall filer i hver sesong- og filmmappe (på shfs endres ikke alltid mappens endringstid). Nye/endrede/borte mapper meldes etter `libraryMonitorDelaySec`, og én logglinje skrives («[automatisk skanning] Nytt i Serier: The Blacklist – skanner mappen nå»). Filsystemet leses fra `/proc/self/mountinfo`. I tillegg skannes alt som sikring når forrige fulle skanning (også Jellyfins egen) er eldre enn `SKJOLD_FULL_SCAN_HOURS` timer (0 = av; standard = `libraryScanIntervalHours`, 6). Sonarr/Radarr-stier oversettes til Jellyfins mapper med `SKJOLD_PATH_MAP` (`/tv=/media/tv;/movies=/media/movies`) eller en mappe med samme navn; ukjent sti, mer enn 500 endringer eller av = full skanning som før (`server/src/engine/jellyfin/partialScan.ts`). Jellyfins «dato lagt til» settes til når filen ble skannet (`UseFileCreationTimeForDateAdded = false`), som i Plex |
 | `libraryScanIntervalHours` | 0–168 (`SKJOLD_SCAN_INTERVAL_HOURS`, 6) | periodic scan, 0 = off; J: `RefreshLibrary` IntervalTrigger |
 | `libraryEmptyTrash` | bool (true) | builtin: missing files are deleted after a scan; off = kept in the trash. Files under an offline/empty library folder are never deleted. Not available in Jellyfin mode |
 | `allowMediaDeletion` | bool (false) | enables `DELETE /api/admin/items/:id/media` |
@@ -902,7 +919,7 @@ Quality ids `1080p-20`, `1080p-2` and `720p-2` were added.
 | POST | `/api/admin/jellyfin/sync` | admin | write the settings to Jellyfin now |
 | GET | `/api/admin/local-address` | admin | «Lokal adresse (casting og Skjold Cloud)» → `LocalAddressInfo` (se under) |
 | PUT | `/api/admin/local-address` | admin | `{ url: string \| null }` – overstyr (lagres i `localUrlManual`); `null` / `""` = «Bruk automatisk» → `LocalAddressInfo` |
-| GET | `/api/admin/libraries` | admin | libraries + `monitors: { path, status: active\|unsupported\|error\|off, fsType, message, mode: events\|poll, pollSec? }[]` (`poll` = nettverksdisk som Skjold sjekker selv, se `partialScan`; web: «Overvåkes (nettverksdisk – sjekkes hvert minutt)»), `files`, `sizeBytes`, `trash` |
+| GET | `/api/admin/libraries` | admin | libraries + `monitors: { path, status: active\|unsupported\|error\|off, fsType, message, mode: events\|poll, pollSec?, reason? }[]` (`poll` = mappe Skjold sjekker selv, se `partialScan`; `reason`: «Unraid-share (FUSE)», «Nettverksdisk», «Montert inn i containeren» …; web: «Overvåkes (sjekkes hvert minutt)»), `files`, `sizeBytes`, `trash`. Jellyfin: `autoScanStatus: { enabled, partial, watching, pollSec, lastFound: { name, library, at } \| null, lastCheckAt, fullScanHours, lastFullScanAt, nextFullScanAt, lastScan: { summary, at, added } \| null }` (web: «Overvåker 2 mapper – sjekker hvert minutt», «Sist funnet: The Blacklist (for 3 min siden)», «Neste fulle skanning») |
 | GET | `/api/admin/library-health` | admin | `{ unmatched: { count, items }, pending: { count, tmdb }, troubleshooting: { count, items } }` |
 | POST | `/api/admin/libraries/:id/refresh-metadata` · `/analyze` | admin | full metadata refresh / markers + trickplay for one library |
 | POST | `/api/admin/libraries/maintenance` | admin | «Katalogvedlikehold»: empty trash, clean cache, optimise database → `{ taskId }` |

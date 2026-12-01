@@ -122,8 +122,9 @@ function orderBlocks(order: string[] | undefined, blocks: { continueWatching: Re
 
 function HomeHubs({ wrap }: { wrap: boolean }) {
   const { user, system } = useAuth();
-  const { libraries } = useShellData();
-  const { data, error, loading, reload } = useAsync(() => api.home(), []);
+  const { libraries, libraryVersion } = useShellData();
+  // libraryVersion: en skanning fant noe nytt – Hjem lastes på nytt uten å tømme siden
+  const { data, error, loading, reload } = useAsync(() => api.home(), [libraryVersion]);
   const [libRows, setLibRows] = useState<Hub[] | null>(null);
   const [aired, setAired] = useState<ItemSummary[]>([]);
   const [tmdbMissing, setTmdbMissing] = useState(false);

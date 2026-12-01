@@ -597,8 +597,22 @@ export interface Task {
   kind?: string;
   /** Norsk etikett: «Skanner Serier», «Lager forhåndsbilder». */
   label?: string;
-  /** Det som behandles nå: «Suits – Sesong 6». */
+  /** Det som behandles nå: «Suits – Sesong 6», «Fant: The Blacklist · S11 E3». */
   item?: string | null;
+  finishedAt?: string | null;
+  /** Ferdig skanning: «Serier: 3 nye (The Blacklist S11 E3 …)» eller «Ingen nye filer». */
+  result?: string | null;
+  /** Skanning: nye filmer og episoder så langt / til sammen. */
+  newItems?: number;
+  /** Hvem som startet skanningen: manual, auto, periodic, arr, jellyfin. */
+  source?: string;
+}
+
+/** GET /api/libraries/changes – endres når noe nytt er lagt til i biblioteket. */
+export interface LibraryChanges {
+  version: number;
+  changedAt: string | null;
+  summary: string | null;
 }
 
 export interface Device {

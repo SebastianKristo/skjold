@@ -76,6 +76,12 @@ function itemsFilter(q: Record<string, string | undefined>, userId: string) {
 export default async function libraryRoutes(app: FastifyInstance) {
   app.get('/api/home', async (req) => home(req.user.id));
 
+  // Teller for «noe nytt er lagt til» (libraryChanges.ts) – klientene laster Hjem og biblioteket på nytt når den endres
+  app.get('/api/libraries/changes', async () => {
+    const { libraryChanges } = await import('../libraryChanges.js');
+    return { ...libraryChanges };
+  });
+
   app.get('/api/libraries', async () =>
     all<any>('SELECT * FROM libraries ORDER BY name').map((l) => ({
       id: l.id,

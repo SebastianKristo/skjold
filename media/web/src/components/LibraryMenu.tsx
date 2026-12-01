@@ -6,6 +6,7 @@ import { admin } from '../api/admin';
 import { api } from '../api/endpoints';
 import type { Library } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
+import { pokeActivity } from '../utils/activity';
 import { errorMessage } from '../utils/hooks';
 import { SETTINGS_HREF } from '../pages/settings/nav';
 import { Icon } from './Icon';
@@ -32,7 +33,16 @@ export function useLibraryMenuEntries(library: Library | null | undefined, opts:
     ...(user.isAdmin
       ? ([
           { section: 'Administrer' },
-          { label: 'Skann bibliotekfiler', icon: 'scan', onSelect: () => void run(api.scanLibrary(library.id), `Skanner ${library.name} …`) },
+          {
+            label: 'Skann bibliotekfiler',
+            icon: 'scan',
+            // Svar med en gang: melding nå, og ringen oppe til høyre begynner å gå (resultatet kommer når den er ferdig)
+            onSelect: () =>
+              void api.scanLibrary(library.id).then(
+                (r) => (notify(`${r?.label ?? `Skanner ${library.name}`} …`, 'info'), pokeActivity()),
+                (e) => notify(errorMessage(e), 'error'),
+              ),
+          },
           { label: 'Gi tilgang …', icon: 'users', onSelect: () => navigate(`${SETTINGS_HREF.users}?bibliotek=${encodeURIComponent(library.id)}`) },
           {
             label: 'Administrer bibliotek',

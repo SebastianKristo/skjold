@@ -8,6 +8,7 @@ import { api } from '../api/endpoints';
 import type { Library, PlaybackSession, Task } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { airplaySupported, chromecastSupported, endCastSession, loadCast, requestCastSession, useCast } from '../player/cast';
+import { announceLibraryChanged, onActivityPoke } from '../utils/activity';
 import { useInterval, useMediaQuery } from '../utils/hooks';
 import { readLocal, writeLocal } from '../utils/storage';
 import { ADMIN_HREF } from './adminLink';
@@ -21,6 +22,7 @@ import { PlayProvider } from './PlayContext';
 import { SelectionProvider } from './Selection';
 import { libraryHref, ShellDataProvider, useShellData } from './ShellData';
 import { UserAvatar } from './UserAvatar';
+import { useToast } from './Toast';
 import { Appvelger } from './Appvelger';
 import { useLibraryMenuEntries } from './LibraryMenu';
 import { useSidebarLibraries } from './sidebarPrefs';
@@ -465,31 +467,61 @@ export function ProgressRing({ value, size = 18, stroke = 2.5, className = '' }:
   );
 }
 
+/** Ferdige skanninger vises så lenge i lista («Serier: 3 nye (…)»). */
+const RECENT_SCAN_MS = 10 * 60_000;
+const isScan = (t: Task) => t.kind === 'scan';
+const isFinishedScan = (t: Task) => isScan(t) && (t.status === 'done' || t.status === 'failed') && !!t.result;
+
 /**
  * Aktivitet i toppfeltet (administratorer): en ring rundt ikonet mens serveren jobber (fylles etter fremdriften, går
  * rundt når den ikke er kjent), en prikk når noe spilles. Lista viser hver oppgave som «Skanner Serier:» med det som
- * behandles under («Suits – Sesong 6») og en liten ring til høyre. Spør hvert 20. sekund, hvert 3. når lista er åpen.
+ * behandles under («Fant: The Blacklist · S11 E3») og en liten ring til høyre, og ferdige skanninger med resultatet
+ * («Serier: 3 nye (…)»). Når en skanning blir ferdig, kommer resultatet også som melding, og fant den noe, lastes Hjem
+ * og biblioteket på nytt. Spør hvert 20. sekund, hvert 4. mens noe skannes og hvert 3. når lista er åpen; «Skann» i
+ * menyene ber den spørre med en gang (pokeActivity).
  */
 function ActivityButton() {
   const { system } = useAuth();
+  const notify = useToast();
   const { open, setOpen, wrap } = usePopover();
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [sessions, setSessions] = useState<PlaybackSession[] | null>(null);
+  /** Ferdige skanninger vi allerede har vist (null = første svar, da vises ikke gamle resultater). */
+  const seen = useRef<Set<string> | null>(null);
 
+  const onTasks = (list: Task[]) => {
+    setTasks(list);
+    const finished = list.filter(isFinishedScan);
+    if (!seen.current) {
+      seen.current = new Set(finished.map((t) => t.id));
+      return;
+    }
+    for (const t of finished) {
+      if (seen.current.has(t.id)) continue;
+      seen.current.add(t.id);
+      notify(t.result!, t.status === 'failed' ? 'error' : (t.newItems ?? 0) > 0 ? 'success' : 'info');
+      if ((t.newItems ?? 0) > 0) announceLibraryChanged();
+    }
+  };
+  const loadTasks = () => api.tasks().then(onTasks).catch(() => setTasks((t) => t ?? []));
   const load = () => {
-    api.tasks().then(setTasks).catch(() => setTasks((t) => t ?? []));
+    void loadTasks();
     api.sessions().then(setSessions).catch(() => setSessions((s) => s ?? []));
   };
   useEffect(load, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  useInterval(load, open ? 3000 : 20000);
+  // «Skann» trykket: hent med en gang (raden finnes allerede på serveren)
+  useEffect(() => onActivityPoke(() => void loadTasks()), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const running = tasks?.filter(isRunning) ?? [];
   const waiting = tasks?.filter(isWaiting) ?? [];
+  const scanning = running.some(isScan);
+  useInterval(load, open ? 3000 : scanning ? 4000 : 20000);
   const playing = sessions?.filter((s) => s.active !== false) ?? [];
   // Ringen: snittet av oppgavene som har en kjent fremdrift; går rundt når ingen har det ennå
   const known = running.filter((t) => t.progress > 0 && t.progress < 1);
   const ring = running.length ? (known.length ? known.reduce((a, t) => a + t.progress, 0) / known.length : null) : undefined;
   const busyText = running.length ? `${running.length} ${running.length === 1 ? 'oppgave kjører' : 'oppgaver kjører'}` : '';
+  const recent = (tasks ?? []).filter((t) => isFinishedScan(t) && t.finishedAt && Date.now() - Date.parse(t.finishedAt) < RECENT_SCAN_MS).slice(0, 2);
   const list = [...running, ...waiting].slice(0, 8);
 
   return (
@@ -515,7 +547,7 @@ function ActivityButton() {
             </Link>
           </div>
           {!tasks && <div className="popover__empty"><Spinner size={18} /></div>}
-          {tasks && list.length === 0 && <div className="popover__empty">Ingenting kjører akkurat nå.</div>}
+          {tasks && list.length === 0 && recent.length === 0 && <div className="popover__empty">Ingenting kjører akkurat nå.</div>}
           {list.map((t) => (
             <div key={t.id} className="popover__row activity__task">
               <div className="popover__main">
@@ -531,9 +563,19 @@ function ActivityButton() {
               </div>
               {isRunning(t) && (
                 <span className="activity__ring" title={t.progress > 0 ? `${Math.round(t.progress * 100)} %` : 'Kjører'}>
+                  {t.progress > 0 && <span className="activity__pct num">{Math.round(t.progress * 100)} %</span>}
                   <ProgressRing value={t.progress} size={20} stroke={2.5} />
                 </span>
               )}
+            </div>
+          ))}
+          {recent.map((t) => (
+            <div key={t.id} className={`popover__row activity__task activity__task--done ${t.status === 'failed' ? 'is-failed' : ''}`}>
+              <div className="popover__main">
+                <div className="activity__label">{taskLabel(t)}:</div>
+                <div className="popover__title">{t.result}</div>
+              </div>
+              <Icon name={t.status === 'failed' ? 'close' : 'check'} size={16} className="activity__done" />
             </div>
           ))}
           {playing.length > 0 && <div className="popover__head">Spilles nå</div>}

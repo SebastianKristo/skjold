@@ -6,13 +6,18 @@
  * Stiene kommer fra:
  *  - webhooken fra Sonarr/Radarr (arr/webhook.ts): filen eller mappen i hendelsen,
  *  - nedlastingskøen (arr/queue.ts): serie- eller filmmappen til nedlastingen som ble ferdig,
- *  - pollingen under: bibliotekmapper på nettverksdisker (NFS, SMB, FUSE/Unraid-shares). Der ser ikke Jellyfins
- *    sanntidsovervåking (inotify) endringer som gjøres fra andre maskiner eller containere.
+ *  - pollingen under: bibliotekmapper der Jellyfins sanntidsovervåking (inotify) ikke kan stoles på – FUSE (Unraid shfs),
+ *    overlay, nettverksdisker, ukjent filsystem, og alltid bind-mounts i en container (Docker på Unraid). Der ser ikke
+ *    inotify endringer som gjøres fra andre containere, over SMB eller av Unraids mover.
  *
- * Pollingen er billig: hvert minutt (SKJOLD_PARTIAL_POLL_MS) leses bare øverste nivå av hver bibliotekmappe med
- * endringstid, og for seriebiblioteker ett nivå til (sesongmappene). Den kjører bare når «Skann biblioteker automatisk»
- * og «Skann bare mappen som endret seg» er på. Lokale disker polles ikke: der er Jellyfins sanntidsovervåking på
- * (EnableRealtimeMonitor følger libraryAutoScan) og skanner allerede bare mappen som endret seg.
+ * Pollingen er billig: hvert minutt (SKJOLD_PARTIAL_POLL_MS) leses øverste nivå av hver bibliotekmappe med endringstid,
+ * for seriebiblioteker ett nivå til (sesongmappene), og antall filer i hver sesong- og filmmappe (bare readdir) – på shfs
+ * endres ikke alltid mappens endringstid når en fil legges til. I tillegg skannes alt som sikring hver 6. time
+ * (SKJOLD_FULL_SCAN_HOURS, ellers «Skann jevnlig»). Pollingen kjører når «Skann biblioteker automatisk» er på (standard);
+ * med «Skann bare mappen som endret seg» av gir en endring full skanning. Lokale disker utenfor container polles ikke:
+ * der er Jellyfins sanntidsovervåking på (EnableRealtimeMonitor følger libraryAutoScan).
+ *
+ * Hver skanning følges av scanTracker.ts (aktivitetsringen og resultatet «Serier: 3 nye …»).
  *
  * Stiene i Sonarr/Radarr (f.eks. /tv) er ofte andre enn Jellyfins (/media/tv). De oversettes slik (toJellyfinPath):
  * SKJOLD_PATH_MAP («/tv=/media/tv;/movies=/media/movies») først, så stier som allerede ligger under en bibliotekmappe,
@@ -26,6 +31,8 @@ import { engineActive, engineState } from '../state.js';
 import { fsTypeOf } from '../../admin/libraryAuto.js';
 import { isSubtitleFile, isVideoFile } from '../../library/parser.js';
 import { jf } from './client.js';
+import { adoptJellyfinScan, beginScan, failScan, type ScanSource } from './scanTracker.js';
+import type { Dto } from './map.js';
 
 export type UpdateType = 'Created' | 'Modified' | 'Deleted';
 export interface PathChange {
@@ -151,12 +158,16 @@ export function dedupe(changes: PathChange[]): PathChange[] {
   return [...m].map(([p, type]) => ({ path: p, type }));
 }
 
-/** sti → endringstid (ms) for øverste nivå og (serier) nivået under. */
-export type Snapshot = Map<string, number>;
+/**
+ * sti → signatur for øverste nivå og (serier) nivået under. Filer: endringstiden. Mapper der vi også teller filene
+ * (sesongmapper i seriebiblioteker, filmmapper): «endringstid/antall», fordi endringstiden på Unraid-shares (shfs) ikke
+ * alltid endrer seg når en fil legges i mappen (filen havner på en annen disk enn mappen ble lest fra).
+ */
+export type Snapshot = Map<string, number | string>;
 
 /**
  * Hva som endret seg mellom to øyeblikksbilder av en bibliotekmappe (`root`). Nye oppføringer → Created, borte →
- * Deleted, ny endringstid → Modified. Er en hel mappe ny eller borte, tas ikke innholdet med; er noe under en mappe
+ * Deleted, ny signatur → Modified. Er en hel mappe ny eller borte, tas ikke innholdet med; er noe under en mappe
  * endret, rapporteres bare det (en ny episode skanner sesongmappen, ikke hele serien).
  */
 export function diffSnapshot(prev: Snapshot, next: Snapshot): PathChange[] {
@@ -182,9 +193,29 @@ export function diffSnapshot(prev: Snapshot, next: Snapshot): PathChange[] {
 const SKIP = /^(\.|@eaDir|#recycle|\$RECYCLE\.BIN|System Volume Information|lost\+found)/i;
 const relevant = (e: fs.Dirent, full: string) => !SKIP.test(e.name) && (e.isDirectory() || isVideoFile(full) || isSubtitleFile(full));
 
-/** Øverste nivå av `root` (og for serier nivået under) med endringstid. Kaster når roten ikke kan leses. */
+/** Antall video- og undertekstfiler rett i en mappe (bare readdir, ingen stat per fil). null = kan ikke leses. */
+async function countFiles(dir: string): Promise<number | null> {
+  try {
+    const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    let n = 0;
+    for (const e of entries) if (!SKIP.test(e.name) && !e.isDirectory() && (isVideoFile(e.name) || isSubtitleFile(e.name))) n++;
+    return n;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Øverste nivå av `root` med endringstid. Serier (`deep`): også nivået under, og antall filer i hver sesongmappe.
+ * Filmer: antall filer i hver filmmappe. Kaster når roten ikke kan leses.
+ */
 export async function readSnapshot(root: string, deep: boolean): Promise<Snapshot> {
   const snap: Snapshot = new Map();
+  const sig = async (full: string, mtime: number, count: boolean) => {
+    if (!count) return mtime;
+    const n = await countFiles(full);
+    return n == null ? mtime : `${mtime}/${n}`;
+  };
   const list = async (dir: string, level: number) => {
     const entries = await fs.promises.readdir(dir, { withFileTypes: true });
     for (const e of entries) {
@@ -192,48 +223,142 @@ export async function readSnapshot(root: string, deep: boolean): Promise<Snapsho
       if (!relevant(e, full)) continue;
       const st = await fs.promises.stat(full).catch(() => null);
       if (!st) continue;
-      snap.set(full, st.mtimeMs);
-      if (level === 1 && deep && st.isDirectory()) await list(full, 2).catch(() => undefined);
+      const isDir = st.isDirectory();
+      // Filmmapper (nivå 1 uten deep) og sesongmapper (nivå 2) telles
+      snap.set(full, await sig(full, st.mtimeMs, isDir && ((level === 1 && !deep) || level === 2)));
+      if (level === 1 && deep && isDir) await list(full, 2).catch(() => undefined);
     }
   };
   await list(root, 1);
   return snap;
 }
 
+// ───────────── Når må Skjold polle? (inotify virker ikke over FUSE/nettverk, og sjelden gjennom bind-mounts i Docker)
+
+export interface MountInfo {
+  mountPoint: string;
+  root: string;
+  fsType: string;
+  source: string;
+}
+
+const unescapeMount = (s: string) => s.replace(/\\([0-7]{3})/g, (_m, o) => String.fromCharCode(parseInt(o, 8)));
+
+/** /proc/self/mountinfo → monteringene. */
+export function parseMountInfo(text: string): MountInfo[] {
+  const out: MountInfo[] = [];
+  for (const line of String(text ?? '').split('\n')) {
+    const parts = line.trim().split(' ');
+    const dash = parts.indexOf('-');
+    if (parts.length < 7 || dash < 6) continue;
+    out.push({ root: unescapeMount(parts[3]!), mountPoint: unescapeMount(parts[4]!), fsType: parts[dash + 1] ?? '', source: unescapeMount(parts[dash + 2] ?? '') });
+  }
+  return out;
+}
+
+/** Monteringen en sti ligger på (lengste monteringspunkt som er en forelder). */
+export function mountFor(p: string, mounts: MountInfo[]): MountInfo | null {
+  const s = normPath(p);
+  let best: MountInfo | null = null;
+  for (const m of mounts) {
+    const mp = normPath(m.mountPoint);
+    if (!isUnder(s, mp)) continue;
+    if (!best || mp.length >= normPath(best.mountPoint).length) best = m;
+  }
+  return best;
+}
+
+const NETWORK_TYPES = /^(nfs4?|cifs|smb3?|smbfs|9p|ceph|glusterfs|afs|gpfs|davfs|lustre|beegfs|virtiofs)$/i;
+
+export interface PollDecision {
+  poll: boolean;
+  /** Filsystemet slik Skjold ser det («fuse.shfs», «nfs4», «xfs» …), null = ukjent. */
+  fsType: string | null;
+  /** Norsk forklaring til Admin › Biblioteker. */
+  reason: string;
+}
+
+/**
+ * Skal Skjold polle mappen? Ja for FUSE (Unraid shfs, mergerfs, rclone), overlay, nettverk og ukjent filsystem, og alltid
+ * i en container når mappen er en egen montering (bind-mount). Nei bare for lokale disker utenfor container – der ser
+ * Jellyfins sanntidsovervåking (inotify) endringene selv. Ren funksjon (testet).
+ */
+export function pollDecision(mount: MountInfo | null, inContainer: boolean, statfsName: string | null = null): PollDecision {
+  const fsType = mount?.fsType || statfsName || null;
+  if (!fsType) return { poll: true, fsType: null, reason: 'Ukjent filsystem' };
+  const t = fsType.toLowerCase();
+  if (t.startsWith('fuse') || t === 'shfs') return { poll: true, fsType, reason: t.includes('shfs') ? 'Unraid-share (FUSE)' : 'FUSE-filsystem' };
+  if (t === 'overlay' || t === 'aufs') return { poll: true, fsType, reason: 'Overlay-filsystem' };
+  if (NETWORK_TYPES.test(t) || /^(nfs|smb|cifs|afs|gpfs)$/i.test(t)) return { poll: true, fsType, reason: 'Nettverksdisk' };
+  if (inContainer && mount && normPath(mount.mountPoint) !== '/') return { poll: true, fsType, reason: 'Montert inn i containeren' };
+  return { poll: false, fsType, reason: 'Lokal disk – Jellyfin ser endringene selv' };
+}
+
+let mountCache: { at: number; mounts: MountInfo[] } | null = null;
+function readMounts(): MountInfo[] {
+  if (mountCache && Date.now() - mountCache.at < 60_000) return mountCache.mounts;
+  let mounts: MountInfo[] = [];
+  try {
+    mounts = parseMountInfo(fs.readFileSync('/proc/self/mountinfo', 'utf8'));
+  } catch {
+    /* ikke Linux */
+  }
+  mountCache = { at: Date.now(), mounts };
+  return mounts;
+}
+
+export const inContainer = () => fs.existsSync('/.dockerenv') || fs.existsSync('/run/.containerenv') || process.env.SKJOLD_IN_CONTAINER === '1';
+
+/** Standard: mountinfo + statfs. */
+export function watchModeOf(p: string): PollDecision {
+  const t = fsTypeOf(p);
+  return pollDecision(mountFor(p, readMounts()), inContainer(), t.name);
+}
+
 // ───────────── Skann i Jellyfin
 
 export const partialStats = { partial: 0, full: 0, lastAt: null as string | null, lastPaths: [] as string[] };
 
-async function fullRefresh() {
+async function fullRefresh(source: ScanSource) {
   partialStats.full++;
   partialStats.lastAt = new Date().toISOString();
   partialStats.lastPaths = [];
-  await jf('POST', '/Library/Refresh');
+  const tracked = await beginScan({ scope: 'all', source }).catch(() => null);
+  try {
+    await jf('POST', '/Library/Refresh');
+  } catch (e) {
+    failScan(tracked, e);
+    throw e;
+  }
 }
 
 /**
  * Skann det som endret seg. Uten stier, med «Skann bare mappen som endret seg» av, eller når en sti ikke kan plasseres
- * i et bibliotek: full skanning som før.
+ * i et bibliotek: full skanning som før. `source` sier hvem som startet den (vises i aktivitetslisten og loggen).
  */
-export async function jellyfinScanChanges(changes?: PathChange[] | null): Promise<'partial' | 'full'> {
+export async function jellyfinScanChanges(changes?: PathChange[] | null, opts: { source?: ScanSource } = {}): Promise<'partial' | 'full'> {
+  const source = opts.source ?? 'arr';
   if (!getSettings().partialScan || !changes?.length || changes.length > MAX_PARTIAL_UPDATES) {
-    await fullRefresh();
+    await fullRefresh(source);
     return 'full';
   }
   const { virtualFolders } = await import('./items.js');
-  const roots = (await virtualFolders().catch(() => [])).flatMap((v) => v.Locations ?? []);
+  const vfs = await virtualFolders().catch(() => []);
+  const roots = vfs.flatMap((v) => v.Locations ?? []);
   const map = parsePathMap(process.env.SKJOLD_PATH_MAP);
   const mapped = changes.map((c) => ({ ...c, path: toJellyfinPath(c.path, roots, map) }));
   if (!roots.length || mapped.some((c) => !c.path)) {
-    await fullRefresh();
+    await fullRefresh(source);
     return 'full';
   }
   const updates = dedupe(mapped as PathChange[]);
+  const tracked = await beginScan({ scope: 'paths', source, paths: updates.map((u) => u.path), vfs }).catch(() => null);
   try {
     await jf('POST', '/Library/Media/Updated', { body: { Updates: updates.map((u) => ({ Path: u.path, UpdateType: u.type })) } });
   } catch (e) {
     console.warn(`[delvis skanning] Jellyfin avviste ${updates.length} stier – skanner alt: ${String((e as Error)?.message ?? e)}`);
-    await fullRefresh();
+    failScan(tracked, e);
+    await fullRefresh(source);
     return 'full';
   }
   partialStats.partial++;
@@ -242,10 +367,10 @@ export async function jellyfinScanChanges(changes?: PathChange[] | null): Promis
   return 'partial';
 }
 
-// ───────────── Polling av nettverksdisker
+// ───────────── Polling av bibliotekmappene
 
-/** Kan byttes ut i testene (en tmp-mappe er aldri en nettverksdisk). */
-export const partialDeps = { fsType: fsTypeOf };
+/** Kan byttes ut i testene (en tmp-mappe på en lokal disk polles ellers ikke utenfor container). */
+export const partialDeps = { watchMode: watchModeOf, now: () => Date.now() };
 
 export const partialTiming = {
   pollMs: Math.max(5_000, Number(process.env.SKJOLD_PARTIAL_POLL_MS) || 60_000),
@@ -253,18 +378,39 @@ export const partialTiming = {
   delayMs: null as number | null,
 };
 
+/**
+ * Hvor ofte alt skannes som sikring (timer), som «Skann periodisk» i Plex: SKJOLD_FULL_SCAN_HOURS når den er satt
+ * (0 = aldri), ellers «Skann jevnlig» (libraryScanIntervalHours, standard 6). Telles fra forrige fulle skanning,
+ * også de Jellyfin starter selv, så det blir aldri to rett etter hverandre.
+ */
+export function fullScanHours(env: string | undefined = process.env.SKJOLD_FULL_SCAN_HOURS, setting = getSettings().libraryScanIntervalHours): number {
+  if (env !== undefined && env.trim() !== '' && Number.isFinite(Number(env))) return Math.max(0, Number(env));
+  return Math.max(0, Number(setting) || 0);
+}
+
+/** Når neste fulle skanning skal gå (ms), eller null når den er av. Ren funksjon (testet). */
+export function nextFullScanAt(lastFullAt: number | null, startedAt: number, hours: number): number | null {
+  if (!(hours > 0)) return null;
+  // Aldri skannet: regnes fra oppstart. Ellers fra forrige fulle skanning – var den for lenge siden, skannes alt med en
+  // gang (da kommer også det som ble lagt til mens serveren var nede).
+  return (lastFullAt ?? startedAt) + hours * 3600_000;
+}
+
 export interface PollStatus {
   status: 'active' | 'error';
   fsType: string | null;
   message: string | null;
   pollSec: number;
+  reason: string;
 }
 
 interface Watched {
   jfRoot: string;
   localRoot: string;
+  library: string;
   deep: boolean;
   fsType: string | null;
+  reason: string;
   snapshot: Snapshot | null;
   status: PollStatus['status'];
   message: string | null;
@@ -275,17 +421,41 @@ let pending = new Map<string, UpdateType>();
 let flushTimer: NodeJS.Timeout | null = null;
 let pollTimer: NodeJS.Timeout | null = null;
 let polling = false;
+const startedAt = Date.now();
 
-export const pollerEnabled = () => {
-  const s = getSettings();
-  return engineActive() && s.libraryAutoScan && s.partialScan;
+/** Status for Admin › Biblioteker («Sist funnet», «Neste fulle skanning»). */
+export const autoScanInfo = {
+  lastFound: null as { name: string; library: string; at: string } | null,
+  lastFullAt: null as number | null,
+  nextFullAt: null as number | null,
+  lastCheckAt: null as string | null,
 };
 
-/** Status for en bibliotekmappe (Jellyfins sti) i Biblioteker-tabellen; null = ikke en nettverksdisk Skjold poller. */
+/** Polling kjører når «Skann biblioteker automatisk» er på (standard). «Skann bare mappen som endret seg» av gir full skanning. */
+export const pollerEnabled = () => engineActive() && getSettings().libraryAutoScan;
+
+/** Status for en bibliotekmappe (Jellyfins sti) i Biblioteker-tabellen; null = Skjold poller ikke mappen. */
 export function pollStatus(jfPath: string): PollStatus | null {
   const w = watched.get(normPath(jfPath));
   if (!w || !pollerEnabled()) return null;
-  return { status: w.status, fsType: w.fsType, message: w.message, pollSec: Math.round(partialTiming.pollMs / 1000) };
+  return { status: w.status, fsType: w.fsType, message: w.message, pollSec: Math.round(partialTiming.pollMs / 1000), reason: w.reason };
+}
+
+/** Sammendrag for Admin › Biblioteker. */
+export function autoScanStatus() {
+  const on = pollerEnabled();
+  const hours = fullScanHours();
+  return {
+    enabled: on,
+    partial: getSettings().partialScan,
+    watching: on ? watched.size : 0,
+    pollSec: Math.round(partialTiming.pollMs / 1000),
+    lastFound: autoScanInfo.lastFound,
+    lastCheckAt: autoScanInfo.lastCheckAt,
+    fullScanHours: hours,
+    lastFullScanAt: autoScanInfo.lastFullAt ? new Date(autoScanInfo.lastFullAt).toISOString() : null,
+    nextFullScanAt: on && autoScanInfo.nextFullAt ? new Date(autoScanInfo.nextFullAt).toISOString() : null,
+  };
 }
 
 /** Skjolds egne bibliotekmapper (SKJOLD_LIBRARIES / innebygd motor) – brukes når Jellyfin ser mappene under et annet navn. */
@@ -314,22 +484,40 @@ async function syncWatched() {
       const jfRoot = normPath(loc);
       seen.add(jfRoot);
       const local = localRootFor(jfRoot);
-      const t = local ? partialDeps.fsType(local) : { name: null, network: false };
+      const mode = local ? partialDeps.watchMode(local) : null;
       const prev = watched.get(jfRoot);
-      if (!local || !t.network) {
-        // Lokal disk: Jellyfins sanntidsovervåking ser endringene selv. Mapper Skjold ikke ser (Jellyfin i en annen
-        // container/maskin) hoppes over – der vet vi ikke hva slags disk det er, og Jellyfin kan se dem selv.
+      if (!local || !mode?.poll) {
+        // Lokal disk utenfor container: Jellyfins sanntidsovervåking ser endringene selv. Mapper Skjold ikke ser
+        // (Jellyfin i en annen container/maskin) hoppes over – der kan Jellyfin se dem selv.
         watched.delete(jfRoot);
         continue;
       }
       if (prev && prev.localRoot === local) {
         prev.deep = v.CollectionType === 'tvshows';
+        prev.library = v.Name;
         continue;
       }
-      watched.set(jfRoot, { jfRoot, localRoot: local, deep: v.CollectionType === 'tvshows', fsType: t.name, snapshot: null, status: 'active', message: null });
+      watched.set(jfRoot, {
+        jfRoot, localRoot: local, library: v.Name, deep: v.CollectionType === 'tvshows', fsType: mode.fsType, reason: mode.reason, snapshot: null, status: 'active', message: null,
+      });
     }
   }
   for (const k of [...watched.keys()]) if (!seen.has(k)) watched.delete(k);
+}
+
+/** «The Blacklist», «The Blacklist og 2 til» – til loggen og «Sist funnet». */
+export function describeChanges(changes: PathChange[], roots: { root: string; library: string }[]): { name: string; library: string } | null {
+  const names: string[] = [];
+  const libs = new Set<string>();
+  for (const c of changes) {
+    const r = roots.find((x) => isUnder(c.path, x.root));
+    if (!r) continue;
+    libs.add(r.library);
+    const top = c.path === r.root ? r.library : c.path.slice(r.root.length + 1).split('/')[0]!;
+    if (!names.includes(top)) names.push(top);
+  }
+  if (!names.length) return null;
+  return { name: names.length > 1 ? `${names[0]} og ${names.length - 1} til` : names[0]!, library: [...libs].join(', ') };
 }
 
 function queueChanges(changes: PathChange[]) {
@@ -343,9 +531,34 @@ function queueChanges(changes: PathChange[]) {
     flushTimer = null;
     const list = [...pending].map(([p, type]) => ({ path: p, type }));
     pending = new Map();
-    if (list.length) void jellyfinScanChanges(list).catch((e) => console.warn(`[delvis skanning] ${String(e?.message ?? e)}`));
+    if (!list.length) return;
+    const d = describeChanges(list, [...watched.values()].map((w) => ({ root: w.jfRoot, library: w.library })));
+    console.log(`[automatisk skanning] Nytt i ${d?.library ?? 'biblioteket'}: ${d?.name ?? `${list.length} endringer`} – skanner ${getSettings().partialScan ? 'mappen' : 'alt'} nå`);
+    void jellyfinScanChanges(list, { source: 'auto' }).catch((e) => console.warn(`[delvis skanning] ${String(e?.message ?? e)}`));
   }, delay);
   flushTimer.unref();
+}
+
+/** Følg med på Jellyfins fulle skanning: start den som sikring når det er lenge siden, og vis den når Jellyfin starter den selv. */
+export async function checkFullScan(): Promise<'started' | 'running' | 'idle' | 'off'> {
+  const tasks = await jf<Dto[]>('GET', '/ScheduledTasks', { query: { isHidden: false } }).catch(() => null);
+  if (!tasks) return 'idle';
+  const t = tasks.find((x) => x.Key === 'RefreshLibrary') ?? tasks.find((x) => /scan media library/i.test(x.Name ?? ''));
+  const end = t?.LastExecutionResult?.EndTimeUtc ? Date.parse(t.LastExecutionResult.EndTimeUtc) : NaN;
+  if (Number.isFinite(end)) autoScanInfo.lastFullAt = Math.max(autoScanInfo.lastFullAt ?? 0, end);
+  const hours = fullScanHours();
+  autoScanInfo.nextFullAt = nextFullScanAt(autoScanInfo.lastFullAt, startedAt, hours);
+  if (t?.State === 'Running' || t?.State === 'Cancelling') {
+    await adoptJellyfinScan().catch(() => undefined);
+    return 'running';
+  }
+  if (autoScanInfo.nextFullAt === null) return 'off';
+  if (partialDeps.now() < autoScanInfo.nextFullAt) return 'idle';
+  console.log(`[automatisk skanning] Full skanning som sikring (hver ${hours}. time) – finner det mappesjekken kan ha gått glipp av`);
+  autoScanInfo.lastFullAt = partialDeps.now();
+  autoScanInfo.nextFullAt = nextFullScanAt(autoScanInfo.lastFullAt, startedAt, hours);
+  await fullRefresh('periodic').catch((e) => console.warn(`[automatisk skanning] ${String(e?.message ?? e)}`));
+  return 'started';
 }
 
 /** Én runde: les øyeblikksbildene og meld fra om det som endret seg. Eksportert for testene. */
@@ -379,7 +592,13 @@ export async function pollOnce(): Promise<PathChange[]> {
       }
       w.snapshot = snap;
     }
-    if (found.length) queueChanges(found);
+    autoScanInfo.lastCheckAt = new Date().toISOString();
+    if (found.length) {
+      const d = describeChanges(found, [...watched.values()].map((w) => ({ root: w.jfRoot, library: w.library })));
+      if (d) autoScanInfo.lastFound = { ...d, at: new Date().toISOString() };
+      queueChanges(found);
+    }
+    await checkFullScan().catch(() => undefined);
   } catch (e: any) {
     console.warn(`[delvis skanning] ${String(e?.message ?? e)}`);
   } finally {
@@ -418,4 +637,7 @@ export function resetPartialScan() {
   pending = new Map();
   if (flushTimer) clearTimeout(flushTimer);
   flushTimer = null;
+  autoScanInfo.lastFound = null;
+  autoScanInfo.lastFullAt = null;
+  autoScanInfo.nextFullAt = null;
 }

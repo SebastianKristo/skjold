@@ -171,7 +171,7 @@ export const arrHooks = {
       const { getSettings } = await import('../settings.js');
       // Stiene fra webhooken, ellers mappene til nedlastingene som ble ferdige (null = ukjent → full skanning)
       const changes = opts.changes ?? (opts.finished?.length && getSettings().partialScan ? await finishedChanges(opts.finished) : null);
-      await jellyfinScanChanges(changes).catch(() => undefined);
+      await jellyfinScanChanges(changes, { source: 'arr' }).catch(() => undefined);
       return;
     }
     const { scanLibraryTask } = await import('../library/scanner.js');

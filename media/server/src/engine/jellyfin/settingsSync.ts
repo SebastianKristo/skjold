@@ -5,6 +5,7 @@
  *
  *  /System/Configuration           MaxResumePct ← playedThresholdPct, LibraryMonitorDelay ← libraryMonitorDelaySec,
  *                                  PreferredMetadataLanguage / MetadataCountryCode ← metadataLanguage
+ *  /System/Configuration/metadata  UseFileCreationTimeForDateAdded = false («dato lagt til» = når filen ble skannet)
  *  /System/Configuration/encoding  HardwareAccelerationType, VaapiDevice, QsvDevice, EnableHardwareEncoding, EnableTonemapping,
  *                                  TonemappingAlgorithm, EncodingThreadCount, EncoderPreset, H264Crf/H265Crf, TranscodingTempPath
  *                                  (bundled Jellyfin only – same file system), EnableThrottling = false (seeking)
@@ -164,6 +165,16 @@ async function syncNow(): Promise<SyncResult> {
         await jf('POST', `/ScheduledTasks/Running/${t.Id}`).catch(() => undefined);
       }
     }
+  });
+
+  // «Dato lagt til» = når filen ble skannet inn, som i Plex. Jellyfins standard er filens opprettelsestid, som på
+  // Unraid-shares ofte er endringstiden fra nedlastingen – da havner nye filer langt nede i «Nylig lagt til», og
+  // skanningen (scanTracker.ts) finner dem ikke etter dato. Gjelder bare nye filer; gamle beholder datoen sin.
+  await step('System/Configuration/metadata', async () => {
+    const meta = await jf<Dto>('GET', '/System/Configuration/metadata').catch(() => null);
+    if (!meta || typeof meta !== 'object' || !('UseFileCreationTimeForDateAdded' in meta)) return 'dato lagt til (ikke støttet)';
+    if (meta.UseFileCreationTimeForDateAdded !== false) await jf('POST', '/System/Configuration/metadata', { body: { ...meta, UseFileCreationTimeForDateAdded: false } });
+    return 'dato lagt til = skannet';
   });
 
   await step('System/Configuration/encoding', async () => {

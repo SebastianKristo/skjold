@@ -12,6 +12,7 @@ import { jf, ticks } from './client.js';
 import { jfUser } from './users.js';
 import { virtualFolders, forgetLibraries, type VirtualFolder } from './items.js';
 import type { Dto } from './map.js';
+import { adoptJellyfinScan, beginScan, failScan, runningScans, scanTasks } from './scanTracker.js';
 
 /** LibraryOptions for a Skjold library: Norwegian metadata, TMDb + OMDb, trickplay on, nothing written to media folders. */
 export function libraryOptions(type: 'movies' | 'shows', paths: string[]) {
@@ -89,13 +90,25 @@ async function findLibrary(id: string) {
   return v;
 }
 
-async function scan(id: string | null, full: boolean) {
-  if (!id) await jf('POST', '/Library/Refresh');
-  else
-    await jf('POST', `/Items/${id}/Refresh`, {
-      query: { recursive: true, metadataRefreshMode: full ? 'FullRefresh' : 'Default', imageRefreshMode: full ? 'FullRefresh' : 'Default', replaceAllMetadata: false, replaceAllImages: false },
-    });
-  return `jf:scan:${id ?? 'all'}`;
+/**
+ * Skann ett bibliotek (`/Items/{id}/Refresh`, som «Skann bibliotekfiler» i Jellyfin) eller alle (`/Library/Refresh`).
+ * Skanningen spores fra før forespørselen sendes (scanTracker.ts), så aktivitetsringen viser «Skanner Serier» med en gang.
+ */
+async function scan(v: VirtualFolder | null, full: boolean) {
+  const tracked = await beginScan(v ? { scope: 'library', source: 'manual', libraryIds: [v.ItemId] } : { scope: 'all', source: 'manual' }).catch(() => null);
+  try {
+    if (!v) await jf('POST', '/Library/Refresh');
+    else
+      await jf('POST', `/Items/${v.ItemId}/Refresh`, {
+        query: { recursive: true, metadataRefreshMode: full ? 'FullRefresh' : 'Default', imageRefreshMode: full ? 'FullRefresh' : 'Default', replaceAllMetadata: false, replaceAllImages: false },
+      });
+  } catch (e) {
+    failScan(tracked, e);
+    throw e;
+  }
+  const rows = scanTasks().filter((t) => tracked && t.id.startsWith(`${tracked.id}:`));
+  const own = v ? rows.find((t) => t.id.endsWith(`:${v.ItemId}`)) : rows[0];
+  return { taskId: own?.id ?? `jf:scan:${v?.ItemId ?? 'all'}`, taskIds: rows.map((t) => t.id), label: own?.label ?? (v ? `Skanner ${v.Name}` : 'Skanner bibliotekene') };
 }
 
 /** Jellyfin scheduled tasks as Skjold tasks (running + finished within the last day). */
@@ -120,15 +133,11 @@ async function jellyfinTasks(): Promise<Task[]> {
       finishedAt: running ? null : t.LastExecutionResult?.EndTimeUtc ?? null,
       error: t.LastExecutionResult?.ErrorMessage ?? null,
     };
-    // Skanningen: én rad per bibliotek som skannes («Skanner Serier»), fra bibliotekenes egen fremdrift (bufret 30 s,
-    // ingen ekstra kall mot Jellyfin utover det sidepanelet allerede gjør).
+    // Skanningen vises av scanTracker.ts (én rad per bibliotek, «Fant: …» og resultatet). Starter Jellyfin den selv,
+    // begynner Skjold å følge med på den nå.
     if (running && info.kind === 'scan') {
-      const busy = (await virtualFolders().catch(() => [] as VirtualFolder[])).filter((v) => v.RefreshStatus && v.RefreshStatus !== 'Idle');
-      if (busy.length) {
-        for (const v of busy)
-          out.push({ ...base, id: `jf:${t.Id}:${v.ItemId}`, label: `Skanner ${v.Name}`, progress: typeof v.RefreshProgress === 'number' ? v.RefreshProgress / 100 : base.progress });
-        continue;
-      }
+      if (!runningScans().some((s) => s.scope === 'all')) await adoptJellyfinScan().catch(() => undefined);
+      if (runningScans().some((s) => s.scope === 'all')) continue;
     }
     out.push(base);
   }
@@ -172,14 +181,19 @@ export function registerAdmin() {
   }, { admin: true });
 
   on('POST', '/api/libraries/:id/scan', async (req, _r, p) => {
-    await findLibrary(p.id!);
-    return { taskId: await scan(p.id!, (req.query as any).full === '1') };
+    const v = await findLibrary(p.id!);
+    const r = await scan(v, (req.query as any).full === '1');
+    return { taskId: r.taskId, label: r.label };
   }, { admin: true });
 
-  on('POST', '/api/libraries/scan', async () => ({ taskIds: [await scan(null, false)] }), { admin: true });
+  on('POST', '/api/libraries/scan', async () => {
+    const r = await scan(null, false);
+    return { taskIds: r.taskIds.length ? r.taskIds : [r.taskId], label: r.label };
+  }, { admin: true });
 
   on('GET', '/api/tasks', async () => {
-    return mergeTasks(listTasks(), arrTasks(), await jellyfinTasks());
+    const jfTasks = await jellyfinTasks();
+    return mergeTasks(scanTasks(), listTasks(), arrTasks(), jfTasks);
   }, { admin: true });
 }
 

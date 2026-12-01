@@ -215,4 +215,7 @@ server, Dashbord), Logg ut. Bibliotekene i sidepanelet har «⋮» (Fjern fra / 
 **Aktivitet** i toppfeltet: en ring i aksentfargen rundt ikonet mens serveren jobber (fylles etter snittet av kjent
 fremdrift, går rundt når den ikke er kjent, ingen ring når ingenting kjører; med redusert bevegelse puster den i stedet for
 å snurre). Lista: servernavnet og «Dashbord», så én rad per oppgave – «Skanner Serier:» dempet, det som behandles under
-(«Suits – Sesong 6») og en liten ring til høyre – og «Spilles nå». Tekstene kommer fra serveren (`GET /api/tasks`).
+(«Suits – Sesong 6», «Fant: The Blacklist · S11 E3») og prosent + en liten ring til høyre – så ferdige skanninger de
+siste ti minuttene («Skanning ferdig:» / «Serier: 3 nye (…)» med en hake) og «Spilles nå». Tekstene kommer fra serveren
+(`GET /api/tasks`). «Skann bibliotekfiler» gir en melding med en gang («Skanner Serier …»), og ringen begynner å gå;
+resultatet kommer som egen melding når skanningen er ferdig, også når den startet av seg selv.

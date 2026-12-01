@@ -68,6 +68,8 @@ before(async () => {
   const { setTarget } = await import('../src/engine/jellyfin/client.js');
   setTarget({ url: `http://127.0.0.1:${(jellyfin.address() as AddressInfo).port}`, apiKey: 'jf-key' });
   ps = await import('../src/engine/jellyfin/partialScan.js');
+  // Skanningene spores (scanTracker.ts), men rundene kjøres ikke her
+  (await import('../src/engine/jellyfin/scanTracker.js')).scanTiming.tickMs = 1e9;
   queue = await import('../src/arr/queue.js');
 });
 
@@ -231,13 +233,13 @@ test('Jellyfin: webhook-ruten samler hendelsene og sender stiene videre', async 
 });
 
 test('Jellyfin: nettverksdisker polles – nye mapper gir Media/Updated, status vises', async () => {
-  ps.partialDeps.fsType = () => ({ name: 'NFS', network: true });
+  ps.partialDeps.watchMode = () => ({ poll: true, fsType: 'nfs4', reason: 'Nettverksdisk' });
   ps.partialTiming.delayMs = 10;
   ps.resetPartialScan();
   fs.mkdirSync(path.join(SHOWS, 'Vinterhavn', 'Season 01'), { recursive: true });
   fs.mkdirSync(path.join(MOVIES, 'Fjordlys (2024)'), { recursive: true });
   assert.deepEqual(await ps.pollOnce(), [], 'første runde lager bare øyeblikksbildet');
-  assert.deepEqual(ps.pollStatus(SHOWS), { status: 'active', fsType: 'NFS', message: null, pollSec: Math.round(ps.partialTiming.pollMs / 1000) });
+  assert.deepEqual(ps.pollStatus(SHOWS), { status: 'active', fsType: 'nfs4', message: null, pollSec: Math.round(ps.partialTiming.pollMs / 1000), reason: 'Nettverksdisk' });
   // Ny sesong og ny film; mtime settes fram så endringen ses også på filsystemer med grov tidsoppløsning
   fs.mkdirSync(path.join(SHOWS, 'Vinterhavn', 'Season 02'));
   fs.utimesSync(path.join(SHOWS, 'Vinterhavn'), new Date(), new Date(Date.now() + 5000));
@@ -250,8 +252,8 @@ test('Jellyfin: nettverksdisker polles – nye mapper gir Media/Updated, status 
   await wait(() => scans().length > 0);
   assert.deepEqual(scans().map((c) => c.path), ['/Library/Media/Updated']);
   assert.equal(scans()[0]!.body.Updates.length, 2);
-  // Av: ingen polling og ingen status
-  updateSettings({ partialScan: false } as any, { internal: true });
+  // «Skann biblioteker automatisk» av: ingen polling og ingen status
+  updateSettings({ libraryAutoScan: false } as any, { internal: true });
   assert.equal(ps.pollStatus(SHOWS), null);
   assert.deepEqual(await ps.pollOnce(), []);
 });

@@ -424,7 +424,25 @@ a.popover__row:hover,
 .activity__ring {
   flex: none;
   display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-left: 8px;
+}
+.activity__pct {
+  font-size: var(--fs-small);
+  color: var(--text-2);
+}
+/* Ferdig skanning: «Skanning ferdig: Serier: 3 nye (…)» med hake */
+.activity__task--done .popover__title {
+  white-space: normal;
+}
+.activity__done {
+  flex: none;
+  margin-left: 8px;
+  color: var(--accent);
+}
+.activity__task--done.is-failed .activity__done {
+  color: rgb(var(--danger-rgb));
 }
 .cast-pop {
   width: 300px;
