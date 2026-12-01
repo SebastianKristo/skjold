@@ -572,7 +572,8 @@ struct PhoneHeader<Leading: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
+        // iPhone: ingen ekstra mellomrom rundt Spacer – med DEMO-pillen ble raden ellers 9 pt for bred (profilbildet utenfor)
+        HStack(alignment: .center, spacing: PhoneMetrics.regular ? 10 : 0) {
             leading
             Spacer(minLength: 8)
             // iPad: the actions sit in the top row next to the floating tab bar (padTopRow)

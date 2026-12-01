@@ -568,7 +568,7 @@ struct DetailView: View {
         return ZStack(alignment: .top) {
             if phoneScrolled {
                 PhoneScrolledBand(color: tintField?.palette.topColor ?? .black,
-                                  height: pinsPlay && phonePinPlay ? 124 : 96)
+                                  height: pinsPlay && phonePinPlay ? 124 : 120)
                     .transition(.opacity)
             }
             HStack(spacing: 0) {
