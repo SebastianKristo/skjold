@@ -57,7 +57,8 @@ export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onP
     <Pressable
       onPress={() => onPress?.(asset)}
       onLongPress={() => onLongPress?.(asset)}
-      delayLongPress={320}
+      // I velg-modus holder et kort hold før du drar for å velge flere (vanlig rulling virker fortsatt).
+      delayLongPress={selecting ? 200 : 320}
       accessibilityRole="imagebutton"
       accessibilityLabel={`${asset.type === 'video' ? 'Video' : asset.live ? 'Levende bilde' : 'Bilde'} ${asset.fileName ?? ''}`}
       accessibilityState={{ selected }}
