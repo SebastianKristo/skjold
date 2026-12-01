@@ -24,7 +24,8 @@ import { readLogs } from '../admin/logbuf.js';
 import { currentMbps, series, RANGES, type RangeId } from '../admin/metrics.js';
 import { taskRuns, runTask, listBackups, TASKS, type MaintenanceTask, cleanCache, optimizeDatabase } from '../admin/maintenance.js';
 import { folderMonitors, fsTypeOf, trashCount, trashList, emptyTrash } from '../admin/libraryAuto.js';
-import { pollStatus } from '../engine/jellyfin/partialScan.js';
+import { autoScanStatus, pollStatus } from '../engine/jellyfin/partialScan.js';
+import { lastScanResult } from '../engine/jellyfin/scanTracker.js';
 import { capabilities } from '../admin/capabilities.js';
 import { enqueue } from '../tasks.js';
 import { lastSync, syncJellyfinSettingsNow, jellyfinLibraryStatus, jellyfinAnalyze } from '../engine/jellyfin/settingsSync.js';
@@ -440,14 +441,16 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
     return {
       engine: engineActive() ? 'jellyfin' : 'builtin',
       autoScan: getSettings().libraryAutoScan,
+      // Jellyfin: hvor mange mapper Skjold sjekker, sist funnet, neste fulle skanning og siste resultat (partialScan.ts)
+      autoScanStatus: engineActive() ? { ...autoScanStatus(), lastScan: lastScanResult() } : null,
       trash: engineActive() ? 0 : trashCount(),
       libraries: libs.map((l) => {
         const j = jfStatus.find((x) => x.id === l.id);
         const monitors = engineActive()
           ? (l.paths ?? []).map((p: string) => {
-              // Nettverksdisk: Jellyfin ser ikke endringene selv, Skjold sjekker mappen jevnlig (delvis skanning)
-              const poll = j?.monitor ? pollStatus(p) : null;
-              if (poll) return { path: p, status: poll.status, fsType: poll.fsType, message: poll.message, mode: 'poll', pollSec: poll.pollSec };
+              // FUSE/nettverk/bind-mount i container: inotify kan ikke stoles på, Skjold sjekker mappen jevnlig (partialScan.ts)
+              const poll = pollStatus(p);
+              if (poll) return { path: p, status: poll.status, fsType: poll.fsType, message: poll.message, mode: 'poll', pollSec: poll.pollSec, reason: poll.reason };
               return { path: p, status: j?.monitor ? 'active' : 'off', fsType: null, message: j?.monitor ? null : 'Overvåking er slått av', mode: 'events' };
             })
           : folderMonitors(l.id).map((m) => ({ ...m, mode: 'events' }));

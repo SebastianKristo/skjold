@@ -2,14 +2,15 @@
 // sett, samlinger og temamusikk ligger under Forside og visning (DisplayPage), markørene under Intro og forhåndsbilder.
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { admin, type AdminLibrary, type HealthItem } from '../../api/admin';
+import { admin, type AdminLibrary, type AutoScanStatus, type HealthItem } from '../../api/admin';
 import { api } from '../../api/endpoints';
 import { useToast } from '../../components/Toast';
+import { pokeActivity } from '../../utils/activity';
 import { errorMessage } from '../../utils/hooks';
 import { formatDateTime } from '../../utils/webPrefs';
 import { FolderBrowser } from './FolderBrowser';
 import {
-  AIcon, APill, Button, Drawer, Empty, Field, fmtBytes, FormBody, Loading, Note, NumberField, Page, Row, Section, Select, Sheet, TextField, Toggle,
+  AIcon, APill, Button, Drawer, Empty, Field, fmtAgo, fmtBytes, FormBody, Loading, Note, NumberField, Page, Row, Section, Select, Sheet, TextField, Toggle,
   patchSettingsNow, useAdminSystem, usePoll, useSettingsForm, Seg,
 } from './ui';
 
@@ -17,6 +18,50 @@ const JF = 'Med Jellyfin som motor';
 /** «hvert minutt», «hvert 2. minutt», «hvert 30. sekund» */
 const every = (sec: number) => (sec % 60 === 0 ? (sec === 60 ? 'hvert minutt' : `hvert ${sec / 60}. minutt`) : `hvert ${sec}. sekund`);
 type DrawerId = 'umatchede' | 'matcher' | 'feilsoking';
+
+/** «i dag kl. 18:40», «i morgen kl. 00:40», ellers dato og tid. */
+function whenText(iso: string): string {
+  const d = new Date(iso);
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(d) - day(new Date())) / 86_400_000);
+  const time = d.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
+  return diff === 0 ? `i dag kl. ${time}` : diff === 1 ? `i morgen kl. ${time}` : formatDateTime(d);
+}
+
+/** Admin › Biblioteker: hva den automatiske skanningen gjør (Jellyfin-motoren, server/src/engine/jellyfin/partialScan.ts). */
+function AutoScanSection({ st }: { st: AutoScanStatus }) {
+  const watching = !st.enabled
+    ? 'Automatisk skanning er av – nye filer kommer bare inn når du skanner selv.'
+    : st.watching > 0
+      ? `Overvåker ${st.watching} ${st.watching === 1 ? 'mappe' : 'mapper'} – sjekker ${every(st.pollSec)}`
+      : 'Jellyfin følger med på mappene selv (lokale disker).';
+  return (
+    <Section title="Automatisk skanning" description="Nye filmer og episoder kommer inn av seg selv, vanligvis innen et par minutter.">
+      <Row label="Overvåking" help="Mapper på Unraid-shares, nettverksdisker og mapper montert inn i en container sjekkes av Skjold, fordi Jellyfin ikke får beskjed om endringer der.">
+        <span className="num">{watching}</span>
+      </Row>
+      {st.enabled && (
+        <Row label="Sist funnet">
+          <span className="num">{st.lastFound ? `${st.lastFound.name} (${fmtAgo(st.lastFound.at)})` : 'Ingenting nytt siden serveren startet'}</span>
+        </Row>
+      )}
+      {st.enabled && (
+        <Row label="Neste fulle skanning" help="Alt skannes som sikring med jevne mellomrom, i tilfelle noe ble oversett.">
+          <span className="num">
+            {st.nextFullScanAt ? `${whenText(st.nextFullScanAt)} (hver ${st.fullScanHours}. time)` : 'Av – slå på «Skann jevnlig» under'}
+          </span>
+        </Row>
+      )}
+      {st.lastScan && (
+        <Row label="Siste skanning">
+          <span className="num">
+            {st.lastScan.summary} ({fmtAgo(st.lastScan.at)})
+          </span>
+        </Row>
+      )}
+    </Section>
+  );
+}
 
 export function LibrariesPage() {
   const l = usePoll(() => admin.libraries(), 15_000);
@@ -42,6 +87,9 @@ export function LibrariesPage() {
   }, [editId, l.data, setParams]);
 
   const act = (p: Promise<unknown>, ok: string) => p.then(() => (notify(ok, 'success'), void l.reload()), (e) => notify(errorMessage(e), 'error'));
+  // Skanning: melding med en gang, aktivitetsringen henter oppgavene nå, resultatet kommer som egen melding når den er ferdig
+  const scan = (p: Promise<unknown>, text: string) =>
+    p.then(() => (notify(`${text} …`, 'info'), pokeActivity(), void l.reload()), (e) => notify(errorMessage(e), 'error'));
   const reorder = (from: string, to: string) => {
     if (from === to) return;
     const ids = libs.map((x) => x.id);
@@ -61,8 +109,8 @@ export function LibrariesPage() {
       const poll = ms.find((m) => m.mode === 'poll');
       if (!poll) return <APill tone="green">Overvåkes</APill>;
       return (
-        <span title="Nettverksdisker varsler ikke om endringer. Skjold sjekker mappene og skanner bare det som er nytt.">
-          <APill tone="green">Overvåkes (nettverksdisk – sjekkes {every(poll.pollSec ?? 60)})</APill>
+        <span title={`${poll.reason ?? 'Nettverksdisk'}: Jellyfin får ikke beskjed om endringer her. Skjold sjekker mappene og skanner bare det som er nytt.`}>
+          <APill tone="green">Overvåkes (sjekkes {every(poll.pollSec ?? 60)})</APill>
         </span>
       );
     }
@@ -79,7 +127,7 @@ export function LibrariesPage() {
       advanced
       actions={
         <>
-          <Button icon="scan" onClick={() => act(admin.scanAll(), 'Skanner alle biblioteker')}>
+          <Button icon="scan" onClick={() => scan(admin.scanAll(), 'Skanner alle biblioteker')}>
             Skann alle
           </Button>
           <Button variant="primary" icon="plus" onClick={() => setEdit('new')}>
@@ -131,7 +179,7 @@ export function LibrariesPage() {
                 <div className="slib__paths mono">{x.paths.join('  ·  ')}</div>
               </div>
               <div className="slib__actions">
-                <Button size="sm" variant="ghost" iconOnly icon="scan" title="Skann" aria-label={`Skann ${x.name}`} onClick={() => act(api.scanLibrary(x.id), `Skanner ${x.name}`)} />
+                <Button size="sm" variant="ghost" iconOnly icon="scan" title="Skann" aria-label={`Skann ${x.name}`} onClick={() => scan(api.scanLibrary(x.id), `Skanner ${x.name}`)} />
                 <Button size="sm" variant="ghost" iconOnly icon="refresh" title="Oppdater metadata" aria-label={`Oppdater metadata for ${x.name}`} onClick={() => act(admin.refreshLibraryMetadata(x.id), `Oppdaterer metadata for ${x.name}`)} />
                 <Button size="sm" variant="ghost" iconOnly icon="wand" title="Analyser (markører og forhåndsvisninger)" aria-label={`Analyser ${x.name}`} onClick={() => act(admin.analyzeLibrary(x.id), `Analyserer ${x.name}`)} />
                 <Button size="sm" variant="ghost" iconOnly icon="edit" title="Rediger" aria-label={`Rediger ${x.name}`} onClick={() => setEdit(x)} />
@@ -157,6 +205,8 @@ export function LibrariesPage() {
         )}
       </Section>
 
+      {jf && l.data?.autoScanStatus && <AutoScanSection st={l.data.autoScanStatus} />}
+
       <Section title="Helse">
         <HealthRow n={h.data?.unmatched.count} label="Uten treff" help="Elementer som mangler metadata – velg riktig tittel." onOpen={() => setDrawer('umatchede')} />
         <HealthRow n={h.data?.pending.count} label="Venter på metadata" help={h.data?.pending.tmdb === false ? 'TMDB-nøkkelen mangler.' : 'Hentes ved neste skanning.'} onOpen={() => setDrawer('matcher')} />
@@ -167,7 +217,7 @@ export function LibrariesPage() {
         {s && (
           <>
             <Section title="Skanning" id="skanning">
-              <Row label="Skann biblioteker automatisk" help={jf ? 'Jellyfin følger med på mappene og skanner når filer endres.' : 'Skanner når filer legges til, flyttes eller slettes. Nettverksdisker varsler ikke – bruk jevnlig skanning for dem.'}>
+              <Row label="Skann biblioteker automatisk" help={jf ? 'Nye filer kommer inn av seg selv, som i Plex. Unraid-shares, nettverksdisker og mapper i Docker sjekker Skjold hvert minutt.' : 'Skanner når filer legges til, flyttes eller slettes. Nettverksdisker varsler ikke – bruk jevnlig skanning for dem.'}>
                 <Toggle checked={s.libraryAutoScan} onChange={(v) => f.set('libraryAutoScan', v)} label="Skann biblioteker automatisk" />
               </Row>
               {s.libraryAutoScan && (

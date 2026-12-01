@@ -42,6 +42,7 @@ import type {
   User,
   UserData,
   UserRating,
+  LibraryChanges,
 } from './types';
 
 const id = encodeURIComponent;
@@ -181,7 +182,8 @@ export const api = {
     request<Library>(`/api/libraries/${id(libId)}`, { method: 'PATCH', body }),
   deleteLibrary: (libId: string) => request<unknown>(`/api/libraries/${id(libId)}`, { method: 'DELETE' }),
   scanLibrary: (libId: string, full = false) =>
-    request<unknown>(`/api/libraries/${id(libId)}/scan`, { method: 'POST', query: { full } }),
+    request<{ taskId: string; label?: string }>(`/api/libraries/${id(libId)}/scan`, { method: 'POST', query: { full } }),
+  libraryChanges: () => request<LibraryChanges>('/api/libraries/changes'),
   fs: (path?: string) => request<FsListing>('/api/fs', { query: { path } }),
   settings: () => request<ServerSettings>('/api/settings'),
   patchSettings: (body: Partial<ServerSettings>) =>

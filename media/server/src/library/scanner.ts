@@ -11,6 +11,7 @@ import { normalizeLang } from '../util/lang.js';
 import { paths } from '../config.js';
 import { getSettings } from '../settings.js';
 import { decideMissing, markTrashed, removeEmptyItems, rootReadable, unTrash } from '../admin/libraryAuto.js';
+import { markLibraryChanged } from '../libraryChanges.js';
 
 export interface LibraryRow {
   id: string;
@@ -46,7 +47,14 @@ async function walk(root: string, out: string[], subs: string[], images: string[
 export function scanLibraryTask(libraryId: string, full = false) {
   const lib = get<LibraryRow>('SELECT * FROM libraries WHERE id = ?', libraryId);
   if (!lib) throw new Error('Bibliotek finnes ikke');
-  return enqueue('scan', 'scan', `Skanner ${lib.name}`, (p) => scanLibrary(lib, full, p), `scan:${libraryId}`, { label: `Skanner ${lib.name}` });
+  const count = () => get<{ c: number }>('SELECT COUNT(*) AS c FROM media_sources ms JOIN items i ON i.id = ms.item_id WHERE i.library_id = ?', libraryId)?.c ?? 0;
+  return enqueue('scan', 'scan', `Skanner ${lib.name}`, async (p) => {
+    const before = count();
+    await scanLibrary(lib, full, p);
+    const added = count() - before;
+    // Nye filer: klientene laster Hjem og biblioteket på nytt (GET /api/libraries/changes)
+    if (added > 0) markLibraryChanged(`${lib.name}: ${added} ${added === 1 ? 'ny' : 'nye'}`);
+  }, `scan:${libraryId}`, { label: `Skanner ${lib.name}` });
 }
 
 interface ExistingSource {

@@ -148,6 +148,8 @@ async function home(userId: string) {
 // ---------- Genres ----------
 
 const genreCache = new Map<string, { at: number; p: Promise<{ name: string; count: number; backdropUrl: string | null }[]> }>();
+/** Nye titler i biblioteket (scanTracker.ts): sjangertabellen lages på nytt ved neste visning. */
+export const forgetGenres = () => genreCache.clear();
 function genreTable(userId: string, type: string | null, libraryId: string | null) {
   const key = `${type}:${libraryId}`;
   const c = genreCache.get(key);

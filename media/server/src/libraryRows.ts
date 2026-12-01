@@ -180,12 +180,17 @@ export async function cached(key: string, make: MakeRows): Promise<{ rows: RecRo
 }
 
 /** Noe er sett/spilt/endret for brukeren: radene lages på nytt i bakgrunnen nå, så «Fortsett å se» er riktig ved neste visning. */
-export function refreshRowsFor(prefix: string) {
+export function refreshRowsFor(prefix: string): Promise<void> {
+  const running: Promise<unknown>[] = [];
   for (const [key, e] of cache) {
     if (!key.startsWith(prefix) || !e.value) continue;
     e.at = 0;
-    if (!e.running) void refresh(key, false).catch(() => undefined);
+    // Går en allerede (med gamle data), lages en ny etter den
+    const p = (e.running ?? Promise.resolve()).catch(() => undefined).then(() => refresh(key, false));
+    running.push(p.catch(() => undefined));
   }
+  // Ferdig når alle radene er laget på nytt (brukes av skanningen før klientene får beskjed)
+  return Promise.all(running).then(() => undefined);
 }
 
 /** Bare for testene. */
