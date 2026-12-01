@@ -5,6 +5,8 @@ import { bucketLabel, dayKey, dayLabel, monthHeading } from '../format';
 import { useColumns } from '../grid';
 import { select, setViewerList, useSelection } from '../store';
 import { ankerFor, anslattHoyde, posisjonFor, type Anker } from '../rulling';
+import type { TreffRad } from '../draVelg';
+import { useDraVelg } from './DraVelg';
 import { colors, WIDE } from '../theme';
 import type { Asset } from '../types';
 import { FastScroller, RAIL_W, type ScrollMark } from './FastScroller';
@@ -26,6 +28,7 @@ import { T } from './ui';
 // - Det du ser, står fast når en måned over deg lastes og får en annen høyde enn anslaget (anker).
 // - Radene er ugjennomsiktige, og bak listen ligger et rutenett av grå ruter mens du hopper. Rader som ikke er
 //   tegnet ennå, ser da ut som ruter som lastes, ikke som en svart skjerm.
+// Dra for å velge (DraVelg.tsx): hold inne et bilde og dra over flere. Treffet regnes ut fra radene her.
 
 export interface GridBucket {
   key: string; // «2026-11»
@@ -212,9 +215,41 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     else router.push(`/bilde/${encodeURIComponent(a.id)}` as never);
   }, []);
 
-  const longPress = useCallback((a: Asset) => {
-    if (fersk.current.sel.active) select.toggle(a.id); else select.start(a.id);
+  // Radene med bilder og rekkefølgen, for treffene når du drar for å velge. Lages først når et drag trenger dem.
+  const draLayout = useRef<{ rows: Row[]; data: { rader: TreffRad[]; rekkefolge: string[]; indeks: Map<string, number> } } | null>(null);
+  const fraLayout = useRef({ rows, offsets, cell, allLoaded });
+  fraLayout.current = { rows, offsets, cell, allLoaded };
+  const layout = useCallback(() => {
+    const f = fraLayout.current;
+    if (draLayout.current?.rows !== f.rows) {
+      const rader: TreffRad[] = [];
+      f.rows.forEach((r, i) => {
+        if (r.kind === 'line') {
+          let x = 0;
+          const deler = r.segments.map((g) => { const d = { x, ids: g.ids }; x += g.assets.length * f.cell + SEG_GAP; return d; });
+          rader.push({ y: f.offsets[i], h: r.h, topp: r.header ? DAY_H : 0, deler });
+        } else if (r.kind === 'assets') {
+          rader.push({ y: f.offsets[i], h: r.h, topp: 0, deler: [{ x: 0, ids: r.assets.map((a) => a.id) }] });
+        }
+      });
+      const rekkefolge = f.allLoaded.map((a) => a.id);
+      draLayout.current = { rows: f.rows, data: { rader, rekkefolge, indeks: new Map(rekkefolge.map((id, i) => [id, i])) } };
+    }
+    return draLayout.current.data;
   }, []);
+  const dra = useDraVelg({
+    layout,
+    rute: cell,
+    hoyde: height,
+    bunn: bottom,
+    total,
+    rulleY: () => pos.current!.get(),
+    rull: (y) => list.current?.scrollToOffset({ offset: y, animated: false }),
+  });
+  const draStart = dra.start;
+
+  // Langt trykk: velg bildet (eller avvelg det i velg-modus) og gjør klar til å dra over flere.
+  const longPress = useCallback((a: Asset) => draStart(a.id), [draStart]);
 
   const renderItem = useCallback(({ item }: { item: Row }) => {
     switch (item.kind) {
@@ -315,7 +350,8 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     if (y === null || Math.abs(y - pos.current!.get()) <= 1) return;
     laas.current = { y, til: Date.now() + 250 };
     list.current?.scrollToOffset({ offset: y, animated: false });
-  }, [marks, total, height]);
+    dra.synk(y);
+  }, [marks, total, height]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Mens du hopper med årsfeltet (og litt etter) ligger grå ruter bak listen.
   const [hopper, setHopper] = useState(false);
@@ -344,24 +380,28 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     <View style={{ flex: 1 }} onLayout={onLayout}>
       {hopper ? <Ruter cols={cols} cell={cell} height={height} right={rail ? RAIL_W : 0} /> : null}
       <PinchGrid>
-        <FlatList
-          style={rail ? { marginRight: RAIL_W } : undefined}
-          ref={list}
-          data={rows}
-          keyExtractor={(r) => r.key}
-          renderItem={renderItem}
-          getItemLayout={getItemLayout}
-          extraData={sel}
-          onScroll={onScroll}
-          scrollEventThrottle={16}
-          showsVerticalScrollIndicator={!scroller}
-          initialNumToRender={Math.ceil(height / Math.max(cell, 40)) + 4}
-          // Etter et hopp tegnes først det som synes, så resten i små porsjoner (raskere første bilde).
-          windowSize={11}
-          maxToRenderPerBatch={6}
-          updateCellsBatchingPeriod={30}
-          removeClippedSubviews={Platform.OS === 'android'}
-        />
+        <View ref={dra.ref} style={{ flex: 1 }} {...dra.handlers}>
+          <FlatList
+            style={rail ? { marginRight: RAIL_W } : undefined}
+            ref={list}
+            data={rows}
+            keyExtractor={(r) => r.key}
+            renderItem={renderItem}
+            getItemLayout={getItemLayout}
+            extraData={sel}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            showsVerticalScrollIndicator={!scroller}
+            initialNumToRender={Math.ceil(height / Math.max(cell, 40)) + 4}
+            // Etter et hopp tegnes først det som synes, så resten i små porsjoner (raskere første bilde).
+            windowSize={11}
+            maxToRenderPerBatch={6}
+            updateCellsBatchingPeriod={30}
+            removeClippedSubviews={Platform.OS === 'android'}
+            // Mens du drar for å velge, ruller listen bare av seg selv (nær kanten).
+            scrollEnabled={!dra.laast}
+          />
+        </View>
       </PinchGrid>
       {scroller && buckets.length > 1 && (rail || total > height * 1.5) ? (
         <Rullefelt

@@ -502,10 +502,10 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .ph-head.padhead { position: absolute; top: 18px; left: 0; right: 0; height: 58px; z-index: 31; padding-top: 0; }
 /* iPad som Plex: fanene i en flytende mørk kapsel nederst (46 høy, 20 over bunnen, midtstilt); valgt fane i en mørk
    pille med ikon og tekst i (229,160,13), målt i Plex-skjermbildet */
-.ipad .padbar { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 30; height: 46px; border-radius: 23px; display: flex; align-items: center; padding: 0 5px; background: rgba(43,43,43,.94); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), inset 0 -1px 0 rgba(255,255,255,.22), 0 4px 14px rgba(0,0,0,.35); }
-.ipad .padbar button { height: 36px; padding: 0 22px 0 18px; border-radius: 18px; display: inline-flex; align-items: center; gap: 11px; font-weight: 700; font-size: 15px; color: #fff; white-space: nowrap; }
-.ipad .padbar button.on { color: rgb(229,160,13); background: #111; }
-.ipad .padbar svg.i { width: 24px; height: 24px; stroke-width: 1.6; }
+.ipad .padbar { position: absolute; top: 27px; left: 50%; transform: translateX(-50%); z-index: 30; height: 44px; border-radius: 22px; display: flex; gap: 2px; align-items: center; padding: 0 4px; background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.06) 55%, rgba(255,255,255,.10)); backdrop-filter: blur(18px) saturate(1.8) brightness(1.08); -webkit-backdrop-filter: blur(18px) saturate(1.8) brightness(1.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(255,255,255,.12), inset 1px 0 0 rgba(255,255,255,.14), inset -1px 0 0 rgba(255,255,255,.14), 0 8px 24px rgba(0,0,0,.35); }
+.ipad .padbar button { height: 36px; padding: 0 15px; border-radius: 18px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; color: #fff; white-space: nowrap; }
+.ipad .padbar button.on { color: #F0C46A; background: linear-gradient(180deg, rgba(255,255,255,.20), rgba(255,255,255,.09)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(255,255,255,.08), 0 1px 3px rgba(0,0,0,.25); }
+.ipad .padbar svg.i { width: 20px; height: 20px; stroke-width: 1.6; }
 .ipad .ph-head .ico { width: 44px; } .ipad .ph-head .ico svg.i { width: 25px; height: 25px; }
 .ipad .ph-av { width: 50px; height: 50px; }
 /* iPad-kortet med målene fra Plex på samme iPad (PIL, 1210 pt bred skjerm, 1.12.2026): 157 × 236, 16 mellom på Hjem,
@@ -1050,28 +1050,28 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipl .qchip { margin-right: auto; display: inline-flex; align-items: center; gap: .45em; padding: .5em 1em; border-radius: 999px; background: rgba(0,0,0,.4); color: #fff; font-family: Sora, sans-serif; font-weight: 600; font-size: .95em; }
 .ipl .qchip svg.i { width: 1em; height: 1em; transform: rotate(180deg); stroke-width: 2.4; }
 .app.lg .ipl .qchip, .app.lg .ipl .qx { background: linear-gradient(135deg, rgba(40,40,46,.55), rgba(0,0,0,.4)); backdrop-filter: blur(10px); box-shadow: inset 0 1px .5px rgba(255,255,255,.35), inset 0 0 0 .5px rgba(255,255,255,.18); }
-.ipl .qscrim { position: absolute; inset: 0; z-index: 6; }
-.ipl .queue { position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; padding-top: 70px; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.72) 32%, rgba(11,11,12,.96)); animation: qup .3s cubic-bezier(.2,.9,.3,1); }
+.ipl .qscrim { position: absolute; inset: 0; z-index: 6; background: rgba(0,0,0,.96); animation: qfade .25s ease both; }
+@keyframes qfade { from { opacity: 0; } }
+.ipl .queue { position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; animation: qup .3s cubic-bezier(.2,.9,.3,1); }
 @keyframes qup { from { transform: translateY(60px); opacity: 0; } }
 .ipl .queue .qh { display: flex; align-items: center; gap: .7em; }
-.ipl .queue h4 { margin: 0; font-family: Sora, sans-serif; font-size: 1.35em; font-weight: 600; }
+.ipl .queue h4 { margin: 0; font-family: -apple-system, 'SF Pro Text', Inter, sans-serif; font-size: 20px; font-weight: 700; }
 .ipl .queue .qh small { font-family: 'IBM Plex Mono', monospace; color: rgba(255,255,255,.55); }
 .ipl .queue .qx { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.12); color: #fff; }
-.ipl .queue .qrow { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-top: 12px; }
+.ipl .queue .qrow { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-top: 12px; }
 .ipl .queue .qrow::-webkit-scrollbar { display: none; }
-.ipl .qc { flex: none; display: grid; gap: 6px; text-align: left; color: #fff; scroll-snap-align: start; min-width: 0; }
-.ipl .qc .a { position: relative; aspect-ratio: 16/9; border-radius: 11px; overflow: hidden; }
+.ipl .qc { flex: none; display: grid; gap: 4px; text-align: left; color: #fff; scroll-snap-align: start; min-width: 0; }
+.ipl .qc .a { position: relative; aspect-ratio: 16/9; border-radius: 5px; overflow: hidden; margin-bottom: 6px; }
 .ipl .qc .a .posterart { position: absolute; inset: 0; }
-.ipl .qc.cur .a::after { content: ''; position: absolute; inset: 0; border-radius: 11px; box-shadow: inset 0 0 0 2px rgba(240,196,106,.85); }
-.ipl .qc .pg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(0,0,0,.4); backdrop-filter: blur(8px); box-shadow: inset 0 1px .5px rgba(255,255,255,.35), 0 4px 14px rgba(0,0,0,.35); }
+.ipl .qc .pg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(0,0,0,.4); backdrop-filter: blur(8px); box-shadow: inset 0 1px .5px rgba(255,255,255,.35), 0 4px 14px rgba(0,0,0,.35); }
 .ipl .qc.cur .pg { color: #F0C46A; }
 .ipl .qc .now { position: absolute; left: 8px; top: 8px; font: 500 10px 'IBM Plex Mono', monospace; background: #F0C46A; color: #000; padding: 3px 7px; border-radius: 999px; }
 .ipl .qc .seen { position: absolute; right: 8px; top: 8px; width: 22px; height: 22px; border-radius: 50%; background: #32D74B; color: #fff; display: grid; place-items: center; }
 .ipl .qc .seen svg.i { width: 13px; height: 13px; stroke-width: 3; }
 .ipl .qc .qpb { position: absolute; left: 9px; right: 9px; bottom: 8px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.28); }
 .ipl .qc .qpb i { display: block; height: 100%; border-radius: 2px; background: #F0C46A; }
-.ipl .qc b { font-family: Sora, sans-serif; font-size: .95em; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ipl .qc small { color: rgba(255,255,255,.6); font-size: .82em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ipl .qc b { font-family: -apple-system, 'SF Pro Text', Inter, sans-serif; font-size: 15px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ipl .qc small { color: rgba(255,255,255,.6); font-family: -apple-system, 'SF Pro Text', Inter, sans-serif; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ipl .dtz { position: absolute; top: 18%; bottom: 26%; width: 35%; z-index: 1; cursor: pointer; }
 .ipl .dtz.l { left: 0; } .ipl .dtz.r { right: 0; }
 .ipl .dtfb { position: absolute; top: 0; bottom: 0; width: 38%; z-index: 2; pointer-events: none; display: grid; place-items: center; background: rgba(255,255,255,.12); animation: dtfb .7s ease-out forwards; }
@@ -1847,8 +1847,8 @@ function phCal(d) {
 
 function phNav(d) {
   if (isPad(d)) {
-    // iPad som Plex (eierens ønske 1.12.2026): ingen sidepanel og ingen fanelinje øverst – en flytende kapsel nederst
-    // (Hjem, Filmer, Serier, For deg, Kalender). Borte på detaljsiden og personsiden, som hos Plex.
+    // iPad (eierens valg 1.12.2026): ingen sidepanel – en flytende kapsel i Liquid Glass øverst, midt mellom logoen og
+    // ikonene (Hjem, Filmer, Serier, For deg, Kalender). Borte på detaljsiden og personsiden.
     if (['identify', 'player', 'detail', 'person'].includes(st.screen)) return '';
     const kind = st.pkind || 'shows';
     const cur = st.screen === 'libraries' ? kind : ['foryou', 'calendar'].includes(st.screen) ? st.screen : 'home';
@@ -2273,20 +2273,21 @@ function iosPlayer(d) {
     : st.panel === 'quality'
       ? ['Auto', 'Original (4K HDR)', '1080p (8 Mbps)', '720p (3 Mbps)'].map((q) => `<button class="pr" data-q="${q}"><span>${q}</span>${radio(st.quality === q)}</button>`).join('')
       : `<button class="pr" data-act="pquality"><span>Kvalitet</span><em>${st.quality === 'Auto' ? 'Opprinnelig' : st.quality}</em></button><button class="pr" data-act="psubs"><span>Undertekster</span><em>${subName}</em></button><button class="pr" data-act="noop"><span>Lyd</span><em>Norsk (E-AC3 5.1)</em></button><button class="pr" data-act="noop"><span>Avspillingsalternativer</span></button>`;
-  // «Spillekø» (bare episoder): sveip opp, «⌃ Spillekø» eller Q → rad med 16:9-kort fra episoden som spilles og inn i neste sesong
+  // «Spillekø» (bare episoder): sveip opp, «⌃ Spillekø» eller Q → som Plex: svart bak, kontrollene skjult og en rad med
+  // 16:9-kort nederst (157 brede, spill-symbol på den neste), fra episoden som spilles og inn i neste sesong
   const cur = st.qCur ?? 2, ep = QUEUE_EPS[cur] || S.eps[2];
   const qOpen = !!st.queue && !st.panel;
-  const qW = compact ? 200 : 280;
+  const qW = compact ? 150 : 157;
   const qCards = QUEUE_EPS.slice(cur).map((e, k) => {
     const i = cur + k, isCur = k === 0, isNext = k === 1;
     const prog = isCur ? frac : (e.p > 0 && e.p < 1 ? e.p : 0);
     return `<button class="qc ${isCur ? 'cur' : ''}" data-qep="${i}" style="width:${qW}px" aria-label="${esc(e.t)}, S${e.s} • E${e.n} • ${S.t}${isCur ? ', spilles nå' : ''}">
-      <div class="a">${art({ ...S, h: S.h + i * 19 }, 'thumb')}${isCur ? '<span class="now">SPILLES NÅ</span>' : ''}${e.p >= 1 && !isCur ? `<span class="seen">${ic('check')}</span>` : ''}${isCur || isNext ? `<span class="pg">${ic('play')}</span>` : ''}${prog > 0 ? `<span class="qpb"><i style="width:${prog * 100}%"></i></span>` : ''}</div>
+      <div class="a">${art({ ...S, h: S.h + i * 19 }, 'thumb')}${e.p >= 1 && !isCur ? `<span class="seen">${ic('check')}</span>` : ''}${isNext ? `<span class="pg">${ic('play')}</span>` : ''}${prog > 0 ? `<span class="qpb"><i style="width:${prog * 100}%"></i></span>` : ''}</div>
       <b>${e.t}</b><small>S${e.s} • E${e.n} • ${S.t}</small></button>`;
   }).join('');
-  const queue = qOpen ? `<div class="qscrim" data-act="qclose"></div><div class="queue" style="padding-bottom:${compact ? 30 : 18}px">
-      <div class="qh" style="padding:0 ${pad}px"><h4>Spillekø</h4><small>${QUEUE_EPS.length - cur} episoder</small><button class="qx" data-act="qclose" aria-label="Skjul spillekø">${ic('chev')}</button></div>
-      <div class="qrow" style="padding-left:${pad}px;padding-right:${pad}px;scroll-padding-left:${pad}px">${qCards}</div></div>` : '';
+  const queue = qOpen ? `<div class="qscrim" data-act="qclose"></div><div class="queue" style="padding-bottom:${compact ? 30 : 34}px">
+      <div class="qh" style="padding:0 ${compact ? pad : 24}px"><h4>Spillekø</h4></div>
+      <div class="qrow" style="padding-left:${compact ? pad : 24}px;padding-right:${compact ? pad : 24}px;scroll-padding-left:${compact ? pad : 24}px">${qCards}</div></div>` : '';
   const cardTitle = st.panel === 'subs' ? 'Undertekster' : st.panel === 'quality' ? 'Kvalitet' : 'Innstillinger';
   const panel = st.panel ? `<div class="pscrim" data-act="pclose"></div><div class="pcard" style="width:${compact ? d.w - 24 : 560}px"><span class="grab"></span>${st.panel === 'quality' ? `<button class="pback" data-act="pset" aria-label="Tilbake">${ic('back')}</button>` : ''}<h4>${cardTitle}</h4>${cardRows}</div>` : '';
   return `<div class="ipl">
@@ -2294,7 +2295,7 @@ function iosPlayer(d) {
       ${inIntro ? `<div style="position:absolute;inset:0;display:grid;place-items:center;font-family:Georgia,serif;font-weight:700;letter-spacing:.06em;font-size:${compact ? 30 : 64}px">VINTERHAVN</div>` : ''}
       ${inCredits ? `<div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:rgba(255,255,255,.75);letter-spacing:.12em;font-size:${compact ? 12 : 18}px">CO-EXECUTIVE PRODUCER<br><b style="color:#fff;font-size:1.4em">KARI STRAND</b></div>` : ''}
       ${showSub ? `<div class="subline" style="bottom:8%;font-size:${compact ? 15 : 24}px">${SUBS[subLang][lineI]}</div>` : ''}</div>
-    <div class="top" style="padding:${compact ? 60 : 30}px ${pad}px 0${qOpen ? ';z-index:8' : ''}"><div><b>${ep.t}</b><small>S${ep.s} • E${ep.n} • Vinterhavn • ${ep.min} minutter</small></div>
+    <div class="top" style="padding:${compact ? 60 : 30}px ${pad}px 0${qOpen ? ';visibility:hidden' : ''}"><div><b>${ep.t}</b><small>S${ep.s} • E${ep.n} • Vinterhavn • ${ep.min} minutter</small></div>
       <div class="icons">${ic('airplay')}${ic('pip')}<button data-act="closePlayer" aria-label="Lukk">${ic('x')}</button></div></div>
     <div class="mid" style="${st.dtFb || qOpen ? 'opacity:0;pointer-events:none' : ''}"><button class="rb" data-act="r10" style="width:${compact ? 50 : 62}px;height:${compact ? 50 : 62}px" aria-label="Til start">${ic('prev')}</button>
       <button class="rb" data-act="toggle" style="width:${compact ? 66 : 80}px;height:${compact ? 66 : 80}px;font-size:1.5em" aria-label="Spill/pause">${ic(st.playing ? 'pause' : 'play')}</button>
