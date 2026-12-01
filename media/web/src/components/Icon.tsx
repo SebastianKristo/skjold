@@ -64,6 +64,14 @@ const PATHS = {
   tag: 'M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 7.5h.01',
   shield: 'M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6z',
   moreVertical: 'M12 5h.01M12 12h.01M12 19h.01',
+  /** Nål: fest til sidepanelet */
+  pin: 'M9 3.5h6l-1 6.5 3.5 3.5h-11L10 10zM12 13.5V21',
+  /** Nål med strek: fjern fra sidepanelet */
+  pinOff: 'M9 3.5h6l-1 6.5 3.5 3.5h-11L10 10zM12 13.5V21M3.5 3.5l17 17',
+  /** Håndtak for å dra (endre rekkefølge) */
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  /** Skann: hjørner rundt en linje */
+  scan: 'M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M4 12h16',
   caretDown: 'M7 10l5 5 5-5z',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   minimize: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
@@ -103,7 +111,7 @@ export type IconName = keyof typeof PATHS;
 const FILLED: Partial<Record<IconName, true>> = { play: true, pause: true, skip: true, next: true, previous: true, stop: true, caretDown: true };
 
 /** Icons drawn with dots that need a heavier stroke. */
-const HEAVY: Partial<Record<IconName, number>> = { more: 3, dots: 3, moreVertical: 3.2 };
+const HEAVY: Partial<Record<IconName, number>> = { more: 3, dots: 3, moreVertical: 3.2, grip: 3 };
 
 export function Icon({
   name,
