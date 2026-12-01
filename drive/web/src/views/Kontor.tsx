@@ -125,6 +125,9 @@ export function KontorView(props: { kilde: Kilde }) {
   const lastNed = () => location.assign(api.download((kilde as { id: string }).id));
 
   const tilbake = () => {
+    // Inne i Kontor-appene (WebView, kontor/app/app/rediger.tsx): appen lukker skjermen selv.
+    const app = (window as { ReactNativeWebView?: { postMessage: (m: string) => void } }).ReactNativeWebView;
+    if (app) { app.postMessage(JSON.stringify({ skjold: 'lukk' })); return; }
     if (kilde.slag === 'bruker') {
       const mappe = info?.owner ? '/delt-med-meg' : folderUrl(info?.parent_id ?? 'root');
       navigate(mappe);
@@ -154,6 +157,13 @@ export function KontorView(props: { kilde: Kilde }) {
     lukker.current = false;
     tilbake();
   };
+
+  // Appene (tilbakeknappen på Android) ber om å lagre og lukke via window.skjoldLukk.
+  useEffect(() => {
+    const w = window as { skjoldLukk?: () => void };
+    w.skjoldLukk = () => void lukk();
+    return () => { delete w.skjoldLukk; };
+  });
 
   // ⋯ (og Del for dem som ikke eier filen): det som før lå i Drive sin linje.
   const merMeny = (): (MenuItem | 'skille')[] => [

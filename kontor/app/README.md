@@ -101,8 +101,9 @@ filer i Nylig, Delt med meg og Drive. Skjold Kontor viser alle tre.
 - **Drive:** mappene og bare Kontor-filene i dem. **+** lager nytt i mappa du står i.
 - **Meg:** kontoen, «Åpne en fil fra telefonen» (filvelgeren, også iCloud og Google Disk) og logg ut.
 - **Redigering:** appen ber Drive om en engangslenke (`POST /api/kontor/lenke`, 2 minutter, bare én gang) og åpner
-  Drive sin Kontor-side i nettleseren inne i appen (SFSafariViewController på iPhone/iPad, Custom Tabs på Android).
-  Motoren har egne visninger for telefon og nettbrett. Appens token sendes aldri i adressen.
+  Drive sin Kontor-side i appen selv (`app/rediger.tsx`, react-native-webview), ikke i nettleseren. Motoren har egne
+  visninger for telefon og nettbrett. ‹ i Kontor lagrer og lukker skjermen; på Android gjør tilbakeknappen det samme.
+  Appens token sendes aldri i adressen. Nytt innebygd modul: appen må bygges på nytt (Xcode / ny APK).
 - **«Åpne i Skjold Dokument» (osv.) fra andre apper**, bare for appens egne filtyper:
   - iOS: `CFBundleDocumentTypes` med systemets typer (Word, Excel, PowerPoint, OpenDocument, RTF, CSV, ren tekst), rolle
     *Editor*, rang *Alternate*. Appen står i «Åpne i …» og i delingsarket i Filer og Mail.

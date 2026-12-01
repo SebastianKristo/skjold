@@ -51,6 +51,7 @@ export default function Rot() {
           <Stack.Screen name="velkommen" />
           <Stack.Screen name="login" />
           <Stack.Screen name="ny" options={{ presentation: Platform.OS === 'ios' ? 'formSheet' : 'modal', animation: Platform.OS === 'ios' ? 'default' : 'slide_from_bottom', sheetAllowedDetents: [0.92], sheetGrabberVisible: true, sheetCornerRadius: 28 }} />
+          <Stack.Screen name="rediger" options={{ presentation: 'fullScreenModal', animation: Platform.OS === 'ios' ? 'slide_from_bottom' : 'fade_from_bottom', gestureEnabled: false }} />
           <Stack.Screen name="meg" options={{ presentation: Platform.OS === 'ios' ? 'formSheet' : 'modal', animation: Platform.OS === 'ios' ? 'default' : 'slide_from_bottom', sheetAllowedDetents: [0.75, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28 }} />
           <Stack.Screen name="mottatt" options={{ presentation: Platform.OS === 'ios' ? 'formSheet' : 'modal', sheetAllowedDetents: [0.75, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28 }} />
         </Stack>
