@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { api } from '../api';
@@ -23,7 +23,11 @@ export function useServerImage(uri: string) {
     setFeilet(uri);
     lokalFeilet();
   };
-  return { source: api.source(reserve ?? uri), onError };
+  // Samme kildeobjekt så lenge adressen er den samme, så bildet ikke settes på nytt når ruten tegnes igjen.
+  const src = reserve ?? uri;
+  const token = api.token;
+  const source = useMemo(() => api.source(src), [src, token]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { source, onError };
 }
 
 /** Bilde fra serveren med thumbhash som plassholder mens det lastes. */

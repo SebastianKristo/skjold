@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router } from 'expo-router';
 import { bucketLabel, dayKey, dayLabel, monthHeading } from '../format';
 import { useColumns } from '../grid';
 import { select, setViewerList, useSelection } from '../store';
+import { ankerFor, anslattHoyde, posisjonFor, type Anker } from '../rulling';
 import { colors, WIDE } from '../theme';
 import type { Asset } from '../types';
 import { FastScroller, RAIL_W, type ScrollMark } from './FastScroller';
@@ -19,6 +20,12 @@ import { T } from './ui';
 // Månedene kan komme uten bilder (bare antall) og lastes når du ruller dit (tidslinje-«buckets»,
 // som i Immich). Høyden på en måned som ikke er lastet, anslås ut fra antallet, så rullefeltet
 // kan hoppe rett til et år eller en måned.
+// Jevn rulling via årsfeltet (som i Apple Bilder):
+// - Rulleposisjonen ligger utenfor React-tilstanden til rutenettet. Før tegnet hele rutenettet seg på nytt for
+//   hver rullehendelse, også mens du dro i årsfeltet. Nå er det bare årsfeltet som tegnes på nytt.
+// - Det du ser, står fast når en måned over deg lastes og får en annen høyde enn anslaget (anker).
+// - Radene er ugjennomsiktige, og bak listen ligger et rutenett av grå ruter mens du hopper. Rader som ikke er
+//   tegnet ennå, ser da ut som ruter som lastes, ikke som en svart skjerm.
 
 export interface GridBucket {
   key: string; // «2026-11»
@@ -36,6 +43,18 @@ type Row =
 
 /** En dag (eller en del av en dag) på en linje. `label` er tom når dagen fortsetter fra linja over. */
 type Segment = { key: string; label: string; ids: string[]; assets: Asset[] };
+
+/** Rulleposisjonen, med lyttere (årsfeltet abonnerer, rutenettet gjør det ikke). */
+function lagPosisjon() {
+  let y = 0;
+  const ls = new Set<() => void>();
+  return {
+    get: () => y,
+    set(v: number) { if (v === y) return; y = v; ls.forEach((l) => l()); },
+    sub(l: () => void) { ls.add(l); return () => { ls.delete(l); }; },
+  };
+}
+type Posisjon = ReturnType<typeof lagPosisjon>;
 
 const MONTH_H = 62;
 const DAY_H = 40;
@@ -105,7 +124,8 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
   const bottom = useBottomInset();
   const sel = useSelection();
   const list = useRef<FlatList<Row>>(null);
-  const [scrollY, setScrollY] = useState(0);
+  const pos = useRef<Posisjon | null>(null);
+  if (!pos.current) pos.current = lagPosisjon();
   const requested = useRef(new Set<string>());
 
   const { rows, offsets, total, marks } = useMemo(() => {
@@ -118,8 +138,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
       if (showMonths) { rows.push({ kind: 'month', key: `m${b.key}`, bucket: b.key, h: MONTH_H }); y += MONTH_H; }
       if (!b.assets) {
         // Anslag: rader med bilder pluss noen dagsoverskrifter.
-        const days = groupByDay ? Math.max(1, Math.min(b.count, Math.round(2 + b.count / 10))) : 0;
-        const h = Math.ceil(b.count / cols) * cell + days * DAY_H;
+        const h = anslattHoyde(b.count, cols, cell, DAY_H, groupByDay, width < WIDE);
         rows.push({ kind: 'placeholder', key: `p${b.key}`, bucket: b.key, h });
         y += h;
         continue;
@@ -173,36 +192,43 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     }
   }, [rows, offsets, height, loadBucket]);
 
-  useEffect(() => { loadVisible(scrollY); }, [loadVisible, scrollY]);
+  // Når radene endres: last det som synes der du står nå. Mens du ruller: se onScroll.
+  const sistLastet = useRef(0);
+  useEffect(() => { sistLastet.current = pos.current!.get(); loadVisible(sistLastet.current); }, [loadVisible]);
   // Når en måned ble hentet på nytt (f.eks. etter sletting), kan den be om å lastes igjen.
   useEffect(() => {
     for (const b of buckets) if (b.assets) requested.current.delete(b.key);
   }, [buckets]);
 
+  // Faste håndterere (de leser de siste verdiene fra en ref). Ellers fikk alle rutene nye props, og ble tegnet
+  // på nytt, hver gang en måned ble lastet.
+  const fersk = useRef({ sel, allLoaded, onOpen });
+  fersk.current = { sel, allLoaded, onOpen };
   const open = useCallback((a: Asset) => {
+    const { sel, allLoaded, onOpen } = fersk.current;
     if (sel.active) { select.toggle(a.id); return; }
     setViewerList(allLoaded);
     if (onOpen) onOpen(a, allLoaded);
     else router.push(`/bilde/${encodeURIComponent(a.id)}` as never);
-  }, [sel.active, allLoaded, onOpen]);
+  }, []);
 
   const longPress = useCallback((a: Asset) => {
-    if (sel.active) select.toggle(a.id); else select.start(a.id);
-  }, [sel.active]);
+    if (fersk.current.sel.active) select.toggle(a.id); else select.start(a.id);
+  }, []);
 
   const renderItem = useCallback(({ item }: { item: Row }) => {
     switch (item.kind) {
       case 'top':
-        return <View style={{ height: item.h }}>{top}</View>;
+        return <View style={{ height: item.h, backgroundColor: colors.bg }}>{top}</View>;
       case 'month':
         return (
-          <View style={[s.month, { height: item.h }]}>
+          <View style={[s.month, s.row, { height: item.h }]}>
             <T weight="bold" size={26} style={{ letterSpacing: -0.6 }} accessibilityRole="header">{monthHeading(item.bucket)}</T>
           </View>
         );
       case 'line':
         return (
-          <View style={{ flexDirection: 'row', height: item.h, gap: SEG_GAP }}>
+          <View style={[s.row, { flexDirection: 'row', height: item.h, gap: SEG_GAP }]}>
             {item.segments.map((g) => {
               const all = g.ids.every((id) => sel.ids.has(id));
               return (
@@ -233,7 +259,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
         );
       case 'assets':
         return (
-          <View style={{ flexDirection: 'row', height: item.h }}>
+          <View style={[s.row, { flexDirection: 'row', height: item.h }]}>
             {item.assets.map((a) => (
               <Thumb key={a.id} asset={a} size={cell} selecting={sel.active} selected={sel.ids.has(a.id)} onPress={open} onLongPress={longPress} />
             ))}
@@ -241,38 +267,74 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
         );
       case 'placeholder':
         return (
-          <View style={{ height: item.h, paddingTop: DAY_H, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' }}>
-            {Array.from({ length: Math.min(cols * 3, 24) }).map((_, i) => (
+          <View style={[s.row, { height: item.h, paddingTop: groupByDay ? DAY_H : 0, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' }]}>
+            {Array.from({ length: Math.min(cols * Math.ceil(Math.min(item.h, height) / cell), 80) }).map((_, i) => (
               <View key={i} style={{ width: cell, height: cell, padding: 1 }}><View style={{ flex: 1, backgroundColor: colors.card }} /></View>
             ))}
           </View>
         );
       default:
-        return <View style={{ height: item.h }} />;
+        return <View style={[s.row, { height: item.h }]} />;
     }
-  }, [top, sel, cell, cols, open, longPress, width]);
+  }, [top, sel, cell, cols, open, longPress, width, height, groupByDay]);
+
+  const getItemLayout = useCallback(
+    (_: unknown, i: number) => ({ length: rows[i]?.h ?? 0, offset: offsets[i] ?? 0, index: i }),
+    [rows, offsets],
+  );
 
   const onLayout = (e: LayoutChangeEvent) => {
     setWidth(e.nativeEvent.layout.width);
     setHeight(e.nativeEvent.layout.height);
   };
 
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => setScrollY(e.nativeEvent.contentOffset.y);
+  // Anker: hvilken måned du står i, og hvor langt ned. Når høydene endres (en måned lastes, eller kolonnene
+  // endres), flyttes listen så det du ser, blir stående. Før hoppet bildene når måneder over deg ble lastet.
+  const anker = useRef<Anker | null>(null);
+  const laas = useRef<{ y: number; til: number } | null>(null);
+  const forrige = useRef({ marks, total });
 
-  // Hopp til en måned (fra årsfeltet). Høyden på måneder som ikke er lastet, er bare anslått. Når de lastes,
-  // flytter måneden seg, så vi følger etter en liten stund.
-  const pending = useRef<{ key: string; until: number } | null>(null);
-  const seek = useCallback((y: number, key?: string) => {
-    pending.current = key ? { key, until: Date.now() + 3000 } : null;
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    pos.current!.set(y);
+    // En gammel hendelse fra før vi flyttet listen, skal ikke flytte ankeret.
+    const l = laas.current;
+    if (l && Date.now() < l.til && Math.abs(y - l.y) > 1) return;
+    laas.current = null;
+    anker.current = ankerFor(marks, total, y);
+    if (Math.abs(y - sistLastet.current) > height / 4) { sistLastet.current = y; loadVisible(y); }
+  };
+
+  useLayoutEffect(() => {
+    const f = forrige.current;
+    forrige.current = { marks, total };
+    if (f.marks === marks && f.total === total) return;
+    const a = anker.current;
+    if (!a) return;
+    const y = posisjonFor(marks, total, height, a);
+    if (y === null || Math.abs(y - pos.current!.get()) <= 1) return;
+    laas.current = { y, til: Date.now() + 250 };
     list.current?.scrollToOffset({ offset: y, animated: false });
-  }, []);
-  useEffect(() => {
-    const p = pending.current;
-    if (!p) return;
-    if (Date.now() > p.until) { pending.current = null; return; }
-    const m = marks.find((x) => x.key === p.key);
-    if (m) list.current?.scrollToOffset({ offset: m.y, animated: false });
-  }, [marks]);
+  }, [marks, total, height]);
+
+  // Mens du hopper med årsfeltet (og litt etter) ligger grå ruter bak listen.
+  const [hopper, setHopper] = useState(false);
+  const hoppSlutt = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(hoppSlutt.current), []);
+
+  // Hopp fra årsfeltet. Uten animasjon, og høyst én gang per bildeframe (årsfeltet slår sammen bevegelsene).
+  const seek = useCallback((y: number, key?: string) => {
+    const m = key ? marks.find((x) => x.key === key) : undefined;
+    anker.current = m ? { key: m.key, andel: 0 } : ankerFor(marks, total, y);
+    laas.current = { y, til: Date.now() + 250 };
+    setHopper(true);
+    clearTimeout(hoppSlutt.current);
+    hoppSlutt.current = setTimeout(() => setHopper(false), 900);
+    list.current?.scrollToOffset({ offset: y, animated: false });
+    // Last månedene der du havner med en gang, ikke først når rullehendelsen kommer.
+    sistLastet.current = y;
+    loadVisible(y);
+  }, [marks, total, loadVisible]);
 
   if (!buckets.length && emptyView) {
     return <View style={{ flex: 1 }}>{top ? <View style={{ height: topHeight }}>{top}</View> : null}{emptyView}</View>;
@@ -280,6 +342,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
 
   return (
     <View style={{ flex: 1 }} onLayout={onLayout}>
+      {hopper ? <Ruter cols={cols} cell={cell} height={height} right={rail ? RAIL_W : 0} /> : null}
       <PinchGrid>
         <FlatList
           style={rail ? { marginRight: RAIL_W } : undefined}
@@ -287,22 +350,24 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
           data={rows}
           keyExtractor={(r) => r.key}
           renderItem={renderItem}
-          getItemLayout={(_, i) => ({ length: rows[i]?.h ?? 0, offset: offsets[i] ?? 0, index: i })}
+          getItemLayout={getItemLayout}
           extraData={sel}
           onScroll={onScroll}
-          scrollEventThrottle={32}
+          scrollEventThrottle={16}
           showsVerticalScrollIndicator={!scroller}
           initialNumToRender={Math.ceil(height / Math.max(cell, 40)) + 4}
-          windowSize={7}
-          maxToRenderPerBatch={12}
+          // Etter et hopp tegnes først det som synes, så resten i små porsjoner (raskere første bilde).
+          windowSize={11}
+          maxToRenderPerBatch={6}
+          updateCellsBatchingPeriod={30}
           removeClippedSubviews={Platform.OS === 'android'}
         />
       </PinchGrid>
       {scroller && buckets.length > 1 && (rail || total > height * 1.5) ? (
-        <FastScroller
+        <Rullefelt
+          pos={pos.current}
           rail={rail}
           marks={marks}
-          scrollY={scrollY}
           contentHeight={total}
           viewportHeight={height}
           topInset={topHeight}
@@ -314,7 +379,26 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
   );
 }
 
+/** Årsfeltet, som er det eneste som tegnes på nytt når du ruller. */
+function Rullefelt({ pos, ...p }: Omit<Parameters<typeof FastScroller>[0], 'scrollY'> & { pos: Posisjon }) {
+  const scrollY = useSyncExternalStore(pos.sub, pos.get, pos.get);
+  return <FastScroller {...p} scrollY={scrollY} />;
+}
+
+/** Grå ruter som ligger fast bak listen mens du hopper: det som ikke er tegnet ennå, ser ut som bilder som lastes. */
+function Ruter({ cols, cell, height, right }: { cols: number; cell: number; height: number; right: number }) {
+  const n = cols * (Math.ceil(height / Math.max(cell, 1)) + 1);
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { right, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden', backgroundColor: colors.bg }]}>
+      {Array.from({ length: Math.min(n, 400) }).map((_, i) => (
+        <View key={i} style={{ width: cell, height: cell, padding: 1 }}><View style={{ flex: 1, backgroundColor: colors.card }} /></View>
+      ))}
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  row: { backgroundColor: colors.bg },
   month: { justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 4 },
   day: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingLeft: 16, paddingRight: 10 },
   dayCheck: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
