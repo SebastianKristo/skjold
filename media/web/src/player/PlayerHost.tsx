@@ -6,6 +6,8 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { PageLoader } from '../components/Feedback';
 import { PartyPresence } from '../party/store';
 import { stopTheme } from './themeMusic';
+import { loadHls } from './hlsLoader';
+import { preferNativeHls } from './deviceProfile';
 
 export type PlayerMode = 'full' | 'mini';
 
@@ -74,12 +76,38 @@ export function PlayerHostProvider({ children }: { children: ReactNode }) {
   );
 }
 
-const HostedPlayer = lazy(() => import('./PlayerPage').then((m) => ({ default: m.HostedPlayer })));
+const loadPlayer = () => import('./PlayerPage');
+const HostedPlayer = lazy(() => loadPlayer().then((m) => ({ default: m.HostedPlayer })));
+
+/**
+ * Spilleren og hls.js er egne biter av appen. De hentes når nettleseren er ledig, så «Spill av» ikke må vente på
+ * nedlastingen før serveren i det hele tatt blir spurt.
+ */
+function usePrefetchPlayer() {
+  useEffect(() => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    const go = () => {
+      loadPlayer().catch(() => undefined);
+      try {
+        if (!preferNativeHls(document.createElement('video'))) loadHls().catch(() => undefined);
+      } catch {
+        /* ingen <video> (test/forhåndsvisning) */
+      }
+    };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(go, { timeout: 4000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const t = window.setTimeout(go, 2500);
+    return () => window.clearTimeout(t);
+  }, []);
+}
 
 /** Rendered once, outside <Routes>. */
 export function PlayerHostView() {
   const { session } = usePlayerHost();
   const mini = session?.mode === 'mini';
+  usePrefetchPlayer();
   useEffect(() => {
     if (!mini) return;
     document.body.classList.add('has-miniplayer');
