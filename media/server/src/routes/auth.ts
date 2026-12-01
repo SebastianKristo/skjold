@@ -12,6 +12,7 @@ import { ipInNetworks } from '../admin/network.js';
 import { arrInfo } from '../arr/index.js';
 import { activeCount as liveTvChannelCount } from '../livetv/store.js';
 import { freeFilmsInfo } from '../free/index.js';
+import { localAddressInfo } from '../localAddress.js';
 
 export function isRemoteRequest(cfIp: string | undefined, ip: string) {
   // «Lokale nettverk» (Nettverk page): addresses the admin listed always count as home
@@ -50,6 +51,8 @@ export default async function authRoutes(app: FastifyInstance) {
       // Gratis filmer (docs/GRATIS-FILMER.md): klientene viser menypunktet bare når enabled er true og brukeren har
       // tilgang (visibility 'all', eller administrator). Barneprofiler ser det aldri.
       freeFilms: freeFilmsInfo(),
+      // Bare under førstegangsoppsettet: den lokale adressen serveren har funnet (casting og Skjold Cloud)
+      ...(setupRequired() ? { localUrl: localAddressInfo().url } : {}),
     };
   });
 

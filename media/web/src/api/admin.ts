@@ -275,6 +275,18 @@ export interface MaintenanceTaskInfo {
   nextWindow: string;
 }
 
+/** Lokal adresse (casting og Skjold Cloud) – GET/PUT /api/admin/local-address. */
+export interface LocalAddressInfo {
+  url: string | null;
+  urls: string[];
+  /** env = SKJOLD_LOCAL_URLS, manual = satt manuelt, learned = funnet fra forespørslene, interfaces = nettverkskortene */
+  source: 'env' | 'manual' | 'learned' | 'interfaces' | null;
+  learned: { urls: string[]; at: string | null };
+  manual: string;
+  env: boolean;
+  interfaces: string[];
+}
+
 export interface SystemInfoAdmin {
   version: string;
   sha: string | null;
@@ -373,6 +385,8 @@ export const admin = {
   maintenance: () => request<{ tasks: MaintenanceTaskInfo[]; backups: { name: string; size: number; createdAt: string }[]; windowOpen: boolean }>('/api/admin/maintenance'),
   runMaintenance: (task: string) => request<{ taskId: string }>(`/api/admin/maintenance/${id(task)}/run`, { method: 'POST' }),
   system: () => request<SystemInfoAdmin>('/api/admin/system'),
+  localAddress: () => request<LocalAddressInfo>('/api/admin/local-address'),
+  setLocalAddress: (url: string | null) => request<LocalAddressInfo>('/api/admin/local-address', { method: 'PUT', body: { url } }),
   checkUpdate: () => request<{ checked: boolean; latest?: string | null; current?: string; updateAvailable?: boolean; url?: string; message?: string }>('/api/admin/system/check-update', { method: 'POST' }),
   jellyfinSync: () => request<SystemInfoAdmin['jellyfinSync']>('/api/admin/jellyfin/sync', { method: 'POST' }),
   scanAll: () => request<{ taskIds: string[] }>('/api/libraries/scan', { method: 'POST' }),

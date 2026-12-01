@@ -23,6 +23,7 @@ import { resumeDownloads } from './downloads.js';
 import { scanLibraryTask } from './library/scanner.js';
 import { installEngine, engineActive } from './engine/index.js';
 import { getSettings, onSettingsChange, updateSettings } from './settings.js';
+import { observeRequest } from './localAddress.js';
 import adminHooks from './admin/hooks.js';
 import adminExtraRoutes from './routes/adminExtra.js';
 import { logStream } from './admin/logbuf.js';
@@ -57,6 +58,12 @@ app.addHook('onRequest', async (req, reply) => {
   reply.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   reply.header('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges');
   if (req.method === 'OPTIONS') return reply.code(204).send();
+});
+
+// Lokal adresse (casting og Skjold Cloud): lær Unraid-IP-en med port fra Host-headeren (localAddress.ts). Billig –
+// lagres bare når adressen endres eller én gang i timen.
+app.addHook('onRequest', async (req) => {
+  observeRequest((req as unknown as { host?: string }).host ?? req.hostname, req.protocol, req.ip);
 });
 
 // API responses are per-user: never let Cloudflare or other proxies cache them unless a route says otherwise.

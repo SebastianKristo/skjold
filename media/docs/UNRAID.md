@@ -26,6 +26,14 @@ wget -O /boot/config/plugins/dockerMan/templates-user/my-Skjold.xml https://raw.
 Åpne `http://<unraid-ip>:7979` (eller klikk Skjold-ikonet → **WebUI**), opprett administratorkonto, og
 bibliotekene Filmer og Serier skannes automatisk. Følg fremdriften under **Innstillinger → Oppgaver**.
 
+**Lokal adresse (casting og Skjold Cloud) finnes automatisk.** I bridge-modus ser Skjold bare containerens egen IP
+(172.17.x). Når du åpner Skjold på `http://<unraid-ip>:7979`, lærer serveren adressen fra forespørselen og husker den
+(også etter en omstart). Chromecast og AirPlay får da Unraid-adressen, også når telefonen er koblet til via Tailscale.
+Du ser adressen under **Innstillinger › Server › Fjerntilgang › Lokal adresse**, med kilden («Funnet automatisk»,
+«Fra miljøvariabel» eller «Satt manuelt»). Der kan du også overstyre den, og gå tilbake med **Bruk automatisk**.
+Feltet **Lokal adresse** (`SKJOLD_LOCAL_URLS`) i malen er valgfritt: la det stå tomt. Fyll det inn bare for å overstyre;
+da går det foran alt annet.
+
 **Nye filer med en gang:** Unraid-shares (`/mnt/user/...`) er et FUSE-filsystem, og en NAS-mappe er NFS/SMB. Der varsler
 ikke filsystemet om endringer inne i en container. Med Jellyfin som motor og «Skann bare mappen som endret seg» på
 (Innstillinger › Server › Biblioteker › Skanning, standard) sjekker Skjold disse mappene hvert minutt og ber Jellyfin skanne bare
@@ -61,9 +69,8 @@ Cloudflare peker du public hostname til `http://<unraid-ip>:7979`. Sett *Ekstern
 5. Tilbake: repository `ghcr.io/sebastiankristo/skjold-media-server:sha-5472057` (0.4.0).
 
 ### Oppdatering til 0.4 (ny web, admin, Skjold Cloud, casting)
-1. **Rediger containeren** og legg inn **Lokal adresse** (`SKJOLD_LOCAL_URLS`) = `http://<unraid-ip>:7979`
-   (mangler feltet: «Add another Path, Port, Variable…» → Variable, key `SKJOLD_LOCAL_URLS`). Brukes av casting
-   (Chromecast/AirPlay) og Skjold Cloud – i Docker ser Skjold ellers bare containerens egen IP.
+1. *Valgfritt:* **Lokal adresse** (`SKJOLD_LOCAL_URLS`) trengs ikke lenger. Skjold finner Unraid-adressen selv når du
+   åpner Skjold på `http://<unraid-ip>:7979` (se «Første oppstart»). Fyll den inn bare for å overstyre.
 2. Lag gjerne en kopi av appdata-mappa til Skjold først, og trykk så **Apply / Force update**.
 3. Åpne Skjold → avatar → **Administrer server**: Dashbordet viser «Trenger oppmerksomhet» hvis noe mangler.
    Under **Konfigurer › Server › Skjold Cloud** kan du koble til med kode (fjerntilgang, «Logg inn med Skjold»,

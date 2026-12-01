@@ -31,6 +31,8 @@ export interface SystemInfo {
   liveTv?: { channels: number };
   /** Gratis filmer (docs/GRATIS-FILMER.md): bare med når modulen er på; `visibility` sier hvem som ser den */
   freeFilms?: { enabled: boolean; visibility?: 'admins' | 'all' };
+  /** Bare under førstegangsoppsettet: den lokale adressen serveren har funnet (casting og Skjold Cloud) */
+  localUrl?: string | null;
 }
 
 export type SubtitleMode = 'off' | 'auto' | 'always' | 'forcedOnly';

@@ -172,6 +172,14 @@
   color: var(--onb-3);
   margin: 6px 0 0;
 }
+.onb__hint--local {
+  font-size: 13px;
+}
+.onb__hint--local span {
+  font-family: var(--onb-mono);
+  color: var(--onb-2);
+  overflow-wrap: anywhere;
+}
 .onb__version {
   text-align: center;
   font: 400 12px/1 var(--onb-mono);

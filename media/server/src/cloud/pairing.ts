@@ -3,7 +3,6 @@
 // receives its server credentials and an OIDC client («Logg inn med Skjold») automatically. Heartbeat (A4) keeps hjem's
 // copy of name, version, addresses and redirect URIs up to date.
 import crypto from 'node:crypto';
-import os from 'node:os';
 import QRCode from 'qrcode';
 import { get, run } from '../db.js';
 import { NO_PASSWORD, VIA_SKJOLD, createUser, issueToken, selfUser, type UserRow } from '../auth.js';
@@ -12,6 +11,7 @@ import { getSettings, onSettingsChange, resetSettings, updateSettings, type Clou
 import { HttpError, now } from '../util/misc.js';
 import { CALLBACK_PATH, assertJson, redirectUriAllowed, uniqueUsername } from '../passwordless/skjoldId.js';
 import { startTunnel, stopTunnel, tunnelStatus } from './tunnel.js';
+import { localUrls } from '../localAddress.js';
 
 export const INVALID_LINK_MESSAGE = 'Koblingen er ugyldig – koble til på nytt';
 const HEARTBEAT_EVERY_MS = 6 * 3600_000;
@@ -70,21 +70,8 @@ function hjemError(r: HjemResponse, what: string) {
 
 // ───────────────────────────── What we tell hjem about ourselves (A1 / A4 body)
 
-const PRIVATE_V4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/;
-
-/** LAN addresses `http://<ip>:<port>`. `SKJOLD_LOCAL_URLS` (comma list) overrides detection (e.g. inside Docker). */
-export function localUrls(): string[] {
-  const env = process.env.SKJOLD_LOCAL_URLS?.trim();
-  if (env) return env.split(',').map((u) => u.trim().replace(/\/+$/, '')).filter((u) => /^https?:\/\/[^/]+$/i.test(u));
-  const out: string[] = [];
-  for (const list of Object.values(os.networkInterfaces())) {
-    for (const a of list ?? []) {
-      if (a.internal || a.family !== 'IPv4' || !PRIVATE_V4.test(a.address)) continue;
-      out.push(`http://${a.address}:${config.port}`);
-    }
-  }
-  return out;
-}
+/** LAN-adressene – prioriteten (SKJOLD_LOCAL_URLS › satt manuelt › lært › nettverkskort) står i localAddress.ts. */
+export { localUrls };
 
 function remoteBase(): string | null {
   const r = getSettings().remoteUrl?.trim().replace(/\/+$/, '');
@@ -450,7 +437,8 @@ export function startCloudSync(log: { warn: (o: unknown, msg?: string) => void }
   setInterval(beat, HEARTBEAT_EVERY_MS).unref();
   let debounce: ReturnType<typeof setTimeout> | undefined;
   onSettingsChange((changed) => {
-    if (!changed.includes('remoteUrl') && !changed.includes('serverName')) return;
+    // localUrlLearnedAt alene (timesoppdateringen) gir ingen heartbeat – bare en ny adresse gjør det
+    if (!(['remoteUrl', 'serverName', 'localUrlManual', 'localUrlLearned'] as const).some((k) => changed.includes(k))) return;
     if (debounce) clearTimeout(debounce);
     debounce = setTimeout(beat, cloudTiming.changeDebounceMs);
     debounce.unref();

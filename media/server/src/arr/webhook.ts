@@ -8,14 +8,14 @@
  *
  * Registration: GET /api/v3/notification → «Skjold Media» with the right URL? done. Otherwise create/update it. Sonarr and
  * Radarr test a new connection by sending a «Test» event, so the first candidate address they can reach wins:
- * SKJOLD_LOCAL_URLS, the Sonarr/Radarr host with Skjold's port, the detected LAN addresses, the remote (cloud) address.
+ * the local address (SKJOLD_LOCAL_URLS, set manually or learned – localAddress.ts), the Sonarr/Radarr host with Skjold's port, the detected LAN addresses, the remote (cloud) address.
  */
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.js';
 import { get, run } from '../db.js';
 import { getSettings, onSettingsChange } from '../settings.js';
-import { localUrls } from '../cloud/pairing.js';
+import { localAddressInfo } from '../localAddress.js';
 import { notFound } from '../util/misc.js';
 import { arr, arrConfigured, arrTarget, ARR_KINDS, ARR_NAME, isArrKind, type ArrKind } from './client.js';
 import { arrHooks } from './queue.js';
@@ -52,8 +52,11 @@ function secret(): string {
 /** Base addresses Sonarr/Radarr might reach Skjold on, best first (pure apart from the env/settings it reads). */
 export function candidateBases(kind: ArrKind): string[] {
   const out: string[] = [];
-  const env = process.env.SKJOLD_LOCAL_URLS?.trim();
-  if (env) out.push(...localUrls());
+  // Miljøvariabel, manuell eller lært adresse er det som faktisk virker utenfra (Unraid-IP + port) – først.
+  // Nettverkskortene (kanskje bare containerens 172.17.x) kommer etter gjetningen fra Sonarr/Radarr-adressen.
+  const local = localAddressInfo();
+  const known = local.source !== null && local.source !== 'interfaces';
+  if (known) out.push(...local.urls);
   const t = arrTarget(kind);
   if (t) {
     try {
@@ -63,7 +66,7 @@ export function candidateBases(kind: ArrKind): string[] {
       /* ignore */
     }
   }
-  if (!env) out.push(...localUrls());
+  if (!known) out.push(...local.urls);
   const remote = getSettings().remoteUrl?.trim().replace(/\/+$/, '');
   if (remote && /^https?:\/\/[^\s/]+$/i.test(remote)) out.push(remote);
   return [...new Set(out.map((b) => b.replace(/\/+$/, '')))];
@@ -131,7 +134,7 @@ export async function ensureWebhook(kind: ArrKind): Promise<WebhookStatus> {
         lastError = String(e?.message ?? e);
       }
     }
-    Object.assign(st, { ok: false, url: null, error: `${ARR_NAME[kind]} når ikke Skjold på noen av adressene (${candidateBases(kind).join(', ') || 'ingen'}). Sett «Lokal adresse» (SKJOLD_LOCAL_URLS) til adressen ${ARR_NAME[kind]} kan bruke. ${lastError}`.trim() });
+    Object.assign(st, { ok: false, url: null, error: `${ARR_NAME[kind]} når ikke Skjold på noen av adressene (${candidateBases(kind).join(', ') || 'ingen'}). Sett «Lokal adresse» under Innstillinger › Server › Fjerntilgang til adressen ${ARR_NAME[kind]} kan bruke. ${lastError}`.trim() });
   } catch (e: any) {
     Object.assign(st, { ok: false, error: String(e?.message ?? e) });
   }
