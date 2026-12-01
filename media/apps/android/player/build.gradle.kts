@@ -34,6 +34,7 @@ dependencies {
     api(libs.media3.exoplayer.hls)
     api(libs.media3.ui)
     implementation(libs.media3.datasource.okhttp)
+    implementation(libs.coil.compose)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
