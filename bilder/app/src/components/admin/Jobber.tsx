@@ -70,7 +70,10 @@ export function Jobber({ bred, style }: { bred: boolean; style?: StyleProp<ViewS
               <IconButton icon="more" label={`Mer for ${info.navn}`} size={19} color={colors.dim} onPress={() => void mer(j.type, info.navn)} style={{ width: 34, height: 34 }} />
             </View>
           );
-          const pille = <Pille tekst={TILSTAND[st].tekst} tone={TILSTAND[st].tone} prikk />;
+          // «Ferdig» bare når alt er gjort. Står ingenting i kø, men noe mangler (eldre bilder som aldri ble lagt i kø),
+          // vises «Mangler N», og «Kjør» tar dem.
+          const mangler = st === 'ferdig' && p ? Math.max(0, p.total - p.done) : 0;
+          const pille = mangler ? <Pille tekst={`Mangler ${tall(mangler)}`} tone="gull" prikk /> : <Pille tekst={TILSTAND[st].tekst} tone={TILSTAND[st].tone} prikk />;
           const tall2 = (
             <View style={{ flexDirection: 'row', gap: 10, flexShrink: 1 }}>
               <T size={11.5} mono color={colors.dim} numberOfLines={1}>{ko}</T>
