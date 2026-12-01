@@ -19,7 +19,7 @@ export const THEME_FADE_OUT_MS = 1000;
 const RELEASE_GRACE_MS = 300;
 const MAX_PLAYS = 2;
 const MUTE_KEY = 'skjold.themeMuted';
-/** Andel av spillerens volum (Innstillinger › Skjold Web › Avspilling › Temamusikk) */
+/** Andel av spillerens volum (Innstillinger › Denne nettleseren › Avspilling › Temamusikk) */
 export const THEME_LEVELS = { low: 0.15, medium: 0.3, high: 0.5 } as const;
 
 export type ThemeStatus = 'idle' | 'waiting' | 'playing' | 'blocked' | 'done';

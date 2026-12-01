@@ -18,7 +18,7 @@ API-et står i [API.md § Direkte-TV](API.md#direkte-tv-docsdirekte-tvmd).
     Kanaler uten offentlig tablå får plassholdere («DW English – direkte») så rutenettet ikke er tomt.
   Adressene har en hemmelig nøkkel og er bare ment for Jellyfin. Den innebygde Jellyfin når dem på
   `http://127.0.0.1:7979`. Bruker du en ekstern Jellyfin, setter du Skjold-adressen under
-  *Innstillinger › Direkte-TV › Avansert*.
+  *Innstillinger › Server › Direkte-TV › Avansert*.
 - **Skjold eier API-et og visningen.** Webklienten har «Direkte-TV» i sidemenyen (bare når det finnes kanaler):
   *Nå* (kanalbrikker med det som går, fremdrift og neste) og *TV-guide* (kanaler som rader, tid bortover i halvtimer,
   «nå»-linje, i dag + 6 dager). Spilleren går i direktemodus: «DIREKTE»-merke, ingen tidslinje å spole i, kanal opp/ned
@@ -57,13 +57,13 @@ over hele verden på egne nettsider. Bruk det privat, og ikke del Skjold-servere
 omgå geosperrer.
 
 **Viktig:** Adressene er ikke prøvd fra et norsk nett før utgivelse (utviklingsmiljøet hadde ikke tilgang til
-kringkasternes servere). Bruk **Test** ved hver kanal i *Innstillinger › Direkte-TV*. Kringkasterne kan endre adressene;
+kringkasternes servere). Bruk **Test** ved hver kanal i *Innstillinger › Server › Direkte-TV*. Kringkasterne kan endre adressene;
 da må `presets.ts` oppdateres.
 
 ### SVT-tablå
 
 SVTs tablå-API (Tablåtjänsten, [api.svt.se/tablatjansten/docs](https://api.svt.se/tablatjansten/docs)) krever en gratis
-nøkkel fra SVT Kommunikation. Legg den inn under *Innstillinger › Direkte-TV › Avansert › SVT-nøkkel*. Uten nøkkel spilles
+nøkkel fra SVT Kommunikation. Legg den inn under *Innstillinger › Server › Direkte-TV › Avansert › SVT-nøkkel*. Uten nøkkel spilles
 SVT-kanalene som vanlig, men med plassholdere i TV-guiden. Kanalkodene Skjold bruker (`SVT1`, `SVT2`, `SVTB`,
 `KUNSKAPSKANALEN`, `SVT24`) må sjekkes mot SVTs dokumentasjon når du har nøkkel.
 

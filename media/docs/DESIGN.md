@@ -172,3 +172,39 @@ som nå lager de samme klassene).
 - «Gratis filmer» (`free.css`) er ikke gått gjennom ennå; den får de nye verdiene gjennom tokens.
 - Spill av/pause-knappen i spilleren (`.pbtn--play`) er fortsatt mørkt glass, ikke gull.
 - Profilvelgeren, metadata-redigeringen og administrasjonens grafer har fortsatt noen egne farger.
+
+### Innstillinger og menyer (ryddet 1.12.2026)
+
+**Sidepanelet i Innstillinger** (`web/src/pages/settings/nav.ts` – ny side legges inn der, med nøkkelord for søket):
+
+| Gruppe | Sider |
+|---|---|
+| «‹brukernavn›» (kontoen) | Konto · Innlogging og sikkerhet · Enheter · Profiler |
+| Denne nettleseren | Utseende · Avspilling · Undertekster |
+| «● ‹servernavn› ▾» | Generelt (med systeminformasjon) |
+| – Bibliotek og innhold | Biblioteker (mapper, helse, skanning) · Forside og visning (forsiden, «Fortsett å se», sett, samlinger, temamusikk) · Metadata og plugins |
+| – Avspilling og omkoding | Transkoding · Intro og forhåndsbilder (når markørene lages + oversikten) |
+| – Tilgang og deling | Fjerntilgang · Brukere og deling |
+| – Tillegg | Direkte-TV · Gratis filmer · Sonarr og Radarr |
+| – Vedlikehold | Planlagte oppgaver · Avansert (databasebuffer, OIDC manuelt) |
+| Status | Dashbord · Aktivitet · Forespørsler · Historikk · Statistikk · Logger og varsler |
+
+Hver side: `Page` (tittel = navnet i menyen + én setning), `Section` med overskrift, `Row` (etikett, hjelpetekst,
+kontroll), én `SaveBar` for skjemaet, `Empty`/`Loading`/`ErrorBox` for tomt, lasting og feil. Flyttede innstillinger
+sendes videre fra gamle adresser (`MOVED_ANCHORS`, `LEGACY_*` i `nav.ts`).
+
+**Menyer** (`components/Menu.tsx`, alltid `.menu__popover` i en portal): samme rekkefølge overalt –
+1. avspilling (Spill av, Spill av fra start, Spill av på TV, kø, Se sammen …),
+2. biblioteket (sett/usett, favoritter, samling, last ned, del, gå til serie/sesong, undertekster),
+3. «Administrer» med overskrift (`{ section: 'Administrer' }`) for administratorer: Oppdater metadata, Analyser intro og
+   rulletekst, Fiks treff …, Rediger metadata …, Rediger intro og rulletekst …, Vis avspillingshistorikk, Slett fra disk … (rød, sist).
+
+«…» betyr at valget åpner en dialog eller spør først. Undermenyer (`submenu`) åpnes med pekeren, klikk eller pil høyre
+og lukkes med pil venstre. Kontomenyen: Bytt profil, Konto og innstillinger, Koble til en enhet, «Server» (Administrer
+server, Dashbord), Logg ut. Bibliotekene i sidepanelet har «⋮» (Fjern fra / Fest til sidepanelet, Endre rekkefølge,
+«Administrer»: Skann bibliotekfiler, Gi tilgang …, Administrer bibliotek ▸) – festing og rekkefølge lagres per bruker.
+
+**Aktivitet** i toppfeltet: en ring i aksentfargen rundt ikonet mens serveren jobber (fylles etter snittet av kjent
+fremdrift, går rundt når den ikke er kjent, ingen ring når ingenting kjører; med redusert bevegelse puster den i stedet for
+å snurre). Lista: servernavnet og «Dashbord», så én rad per oppgave – «Skanner Serier:» dempet, det som behandles under
+(«Suits – Sesong 6») og en liten ring til høyre – og «Spilles nå». Tekstene kommer fra serveren (`GET /api/tasks`).

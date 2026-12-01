@@ -1,6 +1,8 @@
 // Server › Brukere og deling: accounts on the server (role, password, delete), and the people the server is shared
 // with in Skjold Cloud. Household profile details (avatar, kids, PIN) live under Profiler.
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useShellData } from '../../components/ShellData';
 import { mediaUrl, request } from '../../api/client';
 import { cloud, type CloudMember } from '../../api/cloud';
 import { api } from '../../api/endpoints';
@@ -11,7 +13,7 @@ import { formatRelative } from '../../utils/format';
 import { errorMessage } from '../../utils/hooks';
 import { formatDateTime } from '../../utils/webPrefs';
 import { Face } from './AccountPages';
-import { AIcon, APill, Button, ButtonLink, Empty, ErrorBox, Field, fmtAgo, Loading, Page, Row, Section, Select, Sheet, TextField, Toggle, usePoll } from './ui';
+import { AIcon, APill, Button, ButtonLink, Empty, ErrorBox, Field, fmtAgo, Loading, Note, Page, Row, Section, Select, Sheet, TextField, Toggle, usePoll } from './ui';
 
 interface AdminUserRow {
   id: string;
@@ -35,6 +37,10 @@ export function UsersPage() {
   const [adding, setAdding] = useState(false);
   const [pw, setPw] = useState<AdminUserRow | null>(null);
   const act = (p: Promise<unknown>, ok: string) => p.then(() => (notify(ok, 'success'), void u.reload()), (e) => notify(errorMessage(e), 'error'));
+  // «Gi tilgang …» fra «⋮» på et bibliotek i sidepanelet
+  const [params, setParams] = useSearchParams();
+  const { libraries } = useShellData();
+  const forLib = params.get('bibliotek') ? libraries?.find((l) => l.id === params.get('bibliotek')) : null;
   return (
     <Page
       title="Brukere og deling"
@@ -45,6 +51,20 @@ export function UsersPage() {
         </Button>
       }
     >
+      {forLib && (
+        <div className="agroup" style={{ marginBottom: 'var(--s5)' }}>
+          <Note
+            action={
+              <Button size="sm" variant="ghost" onClick={() => setParams({}, { replace: true })}>
+                Lukk
+              </Button>
+            }
+          >
+            Alle brukerne på serveren har tilgang til «{forLib.name}». Tilgang per bibliotek finnes ikke ennå – barn og andre i husstanden
+            begrenses med aldersgrense under Profiler. Legg til en bruker for å gi noen tilgang.
+          </Note>
+        </div>
+      )}
       {u.error && !u.data ? (
         <ErrorBox error={u.error} onRetry={u.reload} />
       ) : !u.data ? (

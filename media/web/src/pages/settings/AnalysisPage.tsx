@@ -1,12 +1,21 @@
-// Innstillinger › Server › «Intro og forhåndsbilder»: hvilke serier og filmer som har intro, rulletekst og
-// forhåndsbilder i tidslinjen (trickplay), hva som står i kø, siste feil – og knapper for å starte jobbene selv.
+// Innstillinger › Server › «Intro og forhåndsbilder»: når intro, rulletekst og forhåndsbilder i tidslinjen (trickplay)
+// lages (flyttet hit fra Biblioteker 1.12.2026), hvilke serier og filmer som har dem, hva som står i kø, siste feil – og
+// knapper for å starte jobbene selv.
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
-import { admin, type AnalysisOverview } from '../../api/admin';
+import { admin, type AnalysisOverview, type MarkerMode } from '../../api/admin';
+import { api } from '../../api/endpoints';
 import { useToast } from '../../components/Toast';
 import { errorMessage } from '../../utils/hooks';
 import { formatDateTime } from '../../utils/webPrefs';
-import { APill, Button, Empty, ErrorBox, Loading, Page, Row, Section, Seg, usePoll } from './ui';
+import { APill, Button, Drawer, Empty, ErrorBox, FormBody, Loading, Page, Row, Section, Seg, Select, useAdminSystem, usePoll, useSettingsForm } from './ui';
+
+const MARKER_OPTIONS: { value: MarkerMode; label: string }[] = [
+  { value: 'never', label: 'Aldri' },
+  { value: 'scheduled', label: 'I vedlikeholdsvinduet' },
+  { value: 'scheduledAndAdded', label: 'I vinduet og når noe legges til' },
+];
 
 type Filter = 'alle' | 'intro' | 'trickplay' | 'feil';
 
@@ -43,6 +52,16 @@ export function AnalysisPage() {
   const a = usePoll(() => admin.analysis(), 5000);
   const [filter, setFilter] = useState<Filter>('alle');
   const [busy, setBusy] = useState<string | null>(null);
+  const f = useSettingsForm();
+  const s = f.form;
+  const sys = useAdminSystem();
+  const jf = (s?.engineMode ?? sys?.engine.mode) === 'jellyfin';
+  const [params, setParams] = useSearchParams();
+  const [coverageOpen, setCoverageOpen] = useState(() => params.get('vis') === 'markorer');
+  const closeCoverage = () => {
+    setCoverageOpen(false);
+    if (params.get('vis')) setParams({}, { replace: true });
+  };
 
   const start = async (what: 'markers' | 'trickplay', itemId?: string, title?: string) => {
     const key = `${what}:${itemId ?? ''}`;
@@ -97,21 +116,41 @@ export function AnalysisPage() {
   return (
     <Page
       title="Intro og forhåndsbilder"
-      description="Se hvilke serier og filmer som har intro, rulletekst og forhåndsbilder i tidslinjen, og start jobbene selv."
+      description="Når intro, rulletekst og forhåndsbilder i tidslinjen lages, hvilke serier og filmer som har dem – og start jobbene selv."
       actions={
         <Button icon="refresh" onClick={() => void a.reload()}>
           Oppdater
         </Button>
       }
     >
+      <FormBody f={f} note={jf ? 'Lagres i Skjold og overføres til Jellyfin.' : undefined}>
+        {s && (
+          <Section title="Når de lages" id="markorer" description="Gjelder alle bibliotekene. «I vedlikeholdsvinduet» følger tidene under Planlagte oppgaver.">
+            <Row label="Forhåndsvisninger i tidslinjen" help="Små bilder når du drar i tidslinjen.">
+              <Select label="Forhåndsvisninger i tidslinjen" value={s.trickplayMode} onChange={(v) => f.set('trickplayMode', v)} options={MARKER_OPTIONS} />
+            </Row>
+            <Row label="Intromarkører" help="Finner introen så «Hopp over intro» kan vises.">
+              <Select label="Intromarkører" value={s.introMarkersMode} onChange={(v) => f.set('introMarkersMode', v)} options={MARKER_OPTIONS} />
+            </Row>
+            <Row label="Rulletekstmarkører" help="Finner rulleteksten for «Neste episode».">
+              <Select label="Rulletekstmarkører" value={s.creditsMarkersMode} onChange={(v) => f.set('creditsMarkersMode', v)} options={MARKER_OPTIONS} />
+            </Row>
+            {!jf && (
+              <Row label="Hopp-over-markører" help="Lydavtrykk sammenlignet mellom episoder, pluss kapittelnavn.">
+                <Button onClick={() => setCoverageOpen(true)}>Vis dekning</Button>
+              </Row>
+            )}
+          </Section>
+        )}
+      </FormBody>
       {a.error && !a.data ? (
         <ErrorBox error={a.error} onRetry={a.reload} />
       ) : !a.data ? (
         <Loading />
       ) : !a.data.supported ? (
-        <div className="agroup">
-          <Empty title="Ikke tilgjengelig">{a.data.reason}</Empty>
-        </div>
+        <Section title="Oversikt">
+          <Empty title="Oversikten krever Jellyfin som motor">{a.data.reason}</Empty>
+        </Section>
       ) : data ? (
         <>
           <Section title="Start nå">
@@ -166,11 +205,7 @@ export function AnalysisPage() {
                 label="Slått av"
                 help={
                   <>
-                    {[data.modes.intro === 'never' && 'intromarkører', data.modes.credits === 'never' && 'rulletekstmarkører', data.modes.trickplay === 'never' && 'forhåndsbilder'].filter(Boolean).join(', ')} er satt til «Aldri» under{' '}
-                    <Link to="/settings/server/biblioteker" className="a-link">
-                      Biblioteker
-                    </Link>
-                    .
+                    {[data.modes.intro === 'never' && 'intromarkører', data.modes.credits === 'never' && 'rulletekstmarkører', data.modes.trickplay === 'never' && 'forhåndsbilder'].filter(Boolean).join(', ')} er satt til «Aldri» under «Når de lages» øverst.
                   </>
                 }
               />
@@ -269,6 +304,82 @@ export function AnalysisPage() {
           </Section>
         </>
       ) : null}
+      {coverageOpen && <MarkersDrawer onClose={closeCoverage} />}
     </Page>
+  );
+}
+
+function MarkersDrawer({ onClose }: { onClose: () => void }) {
+  const m = usePoll(() => admin.markers(), 0);
+  const notify = useToast();
+  const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+  return (
+    <Drawer title="Hopp-over-markører" onClose={onClose} wide>
+      {m.error && !m.data ? (
+        <ErrorBox error={m.error} onRetry={m.reload} />
+      ) : !m.data ? (
+        <Loading />
+      ) : !m.data.supported ? (
+        <div className="agroup">
+          <Empty title="Markørene kommer fra Jellyfin">
+            <div className="a-muted">{m.data.reason}</div>
+            <div className="a-muted" style={{ marginTop: 6 }}>
+              Manuelle markører i Skjold: <span className="num">{m.data.overrides ?? 0}</span>
+            </div>
+          </Empty>
+        </div>
+      ) : (
+        <>
+          {m.data.movies && (
+            <div className="a-filters">
+              <APill>
+                Filmer med rulletekst: <span className="num">{m.data.movies.credits}/{m.data.movies.total}</span>
+              </APill>
+            </div>
+          )}
+          <div className="agroup">
+            {m.data.shows.length === 0 ? (
+              <Empty title="Ingen serier ennå" />
+            ) : (
+              m.data.shows.map((s) => (
+                <Row
+                  key={s.id}
+                  label={
+                    <Link to={`/item/${s.id}`} className="a-link" style={{ color: 'var(--a-text)' }}>
+                      {s.title}
+                    </Link>
+                  }
+                  help={
+                    <span className="scover">
+                      <MarkerCoverage label="Intro" n={s.intro} total={s.episodes} pct={pct(s.intro, s.episodes)} />
+                      <MarkerCoverage label="Rulletekst" n={s.credits} total={s.episodes} pct={pct(s.credits, s.episodes)} />
+                      {s.manual > 0 && <span className="num">{s.manual} manuelle</span>}
+                    </span>
+                  }
+                >
+                  <Button size="sm" onClick={() => api.detectSegments(s.id).then(() => notify(`Analyserer ${s.title}`, 'success'), (e) => notify(errorMessage(e), 'error'))}>
+                    Analyser
+                  </Button>
+                </Row>
+              ))
+            )}
+          </div>
+        </>
+      )}
+    </Drawer>
+  );
+}
+
+function MarkerCoverage({ label, n, total, pct }: { label: string; n: number; total: number; pct: number }) {
+  return (
+    <span className="scover__item">
+      {label}
+      <span className="a-progress">
+        <span style={{ width: `${pct}%`, background: pct >= 80 ? 'var(--a-green)' : pct >= 30 ? 'var(--a-gold)' : 'var(--a-amber)' }} />
+      </span>
+      <span className="num">
+        {n}/{total}
+      </span>
+    </span>
   );
 }

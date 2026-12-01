@@ -51,7 +51,7 @@ export function ServerGeneralPage() {
     }
   };
   return (
-    <Page title="Generelt" description="Navnet på serveren, språket for metadata og versjonen du kjører.">
+    <Page title="Generelt" description="Navnet på serveren, språket for metadata, versjonen og systeminformasjon.">
       <FormBody f={f} note={jfNote(f.jf)}>
         {s && (
           <>
@@ -87,6 +87,23 @@ export function ServerGeneralPage() {
                   Endre
                 </ButtonLink>
               </Row>
+            </Section>
+            <Section title="Systeminformasjon" id="system" description="Versjoner, maskinvare og lagring – nyttig ved feilsøking.">
+            <Row label="Plattform">
+              <span className="num a-muted">{sys ? `Node ${sys.node} · ${sys.platform}` : '–'}</span>
+            </Row>
+            <Row label="ffmpeg" help={sys?.capabilities.hwaccels.length ? `Maskinvare: ${sys.capabilities.hwaccels.join(', ')}` : undefined}>
+              <span className="num a-muted">{sys?.capabilities.ffmpegVersion ?? '–'}</span>
+            </Row>
+            <Row label="Grafikkenheter">
+              <span className="num a-muted">{sys?.capabilities.renderDevices.join(', ') || 'Ingen funnet'}</span>
+            </Row>
+            <Row label="Database" help={sys ? `${sys.db.ok ? 'OK' : 'Feil'}${sys.db.pingMs != null ? ` · ${sys.db.pingMs.toFixed(2)} ms` : ''}` : undefined}>
+              <span className="num a-muted">{sys ? fmtBytes(sys.db.sizeBytes) : '–'}</span>
+            </Row>
+            <Row label="Datamappe" stack>
+              <span className="mono a-muted">{sys?.dataDir ?? '–'}</span>
+            </Row>
             </Section>
           </>
         )}
@@ -648,7 +665,6 @@ export function ScheduledTasksPage() {
 export function AdvancedPage() {
   const f = useForm();
   const s = f.form;
-  const sys = f.sys;
   const notify = useToast();
   const config = usePoll(() => pwless.skjoldConfig(), 0);
   const [testing, setTesting] = useState(false);
@@ -681,20 +697,18 @@ export function AdvancedPage() {
     }
   };
   return (
-    <Page title="Avansert" description="Valg du sjelden trenger. Endre dem bare hvis du vet hva de gjør.">
+    <Page title="Avansert" description="Valg du sjelden trenger: databasebufferen og «Logg inn med Skjold» med en egen OIDC-klient.">
       {f.error && !s ? (
         <ErrorBox error={f.error} onRetry={f.reload} />
       ) : !s ? (
         <Loading />
       ) : (
         <>
-          <Disclosure title="Database" description="Hurtigbuffer for Skjold-databasen.">
-            <div className="agroup">
+          <Section title="Database" description="Hurtigbuffer for Skjold-databasen.">
               <Row label="Databasebuffer" help="Minne databasen kan bruke som hurtigbuffer. Mer hjelper på store biblioteker.">
                 <Select label="Databasebuffer" value={s.dbCacheSizeMB} onChange={(v) => f.set('dbCacheSizeMB', v)} options={[8, 16, 32, 64, 128, 256, 512].map((n) => ({ value: n, label: `${n} MB` }))} />
               </Row>
-            </div>
-          </Disclosure>
+          </Section>
 
           <Disclosure id="skjold-id" title="Logg inn med Skjold – manuelt oppsett" description="Fylles ut automatisk av Skjold Cloud. Bruk dette bare med en egen OIDC-klient.">
             <div className="agroup">
@@ -735,25 +749,6 @@ export function AdvancedPage() {
             </div>
           </Disclosure>
 
-          <Disclosure title="Systeminformasjon" description="Versjoner, maskinvare og lagring – nyttig ved feilsøking.">
-            <div className="agroup">
-              <Row label="Plattform">
-                <span className="num a-muted">{sys ? `Node ${sys.node} · ${sys.platform}` : '–'}</span>
-              </Row>
-              <Row label="ffmpeg" help={sys?.capabilities.hwaccels.length ? `Maskinvare: ${sys.capabilities.hwaccels.join(', ')}` : undefined}>
-                <span className="num a-muted">{sys?.capabilities.ffmpegVersion ?? '–'}</span>
-              </Row>
-              <Row label="Grafikkenheter">
-                <span className="num a-muted">{sys?.capabilities.renderDevices.join(', ') || 'Ingen funnet'}</span>
-              </Row>
-              <Row label="Database" help={sys ? `${sys.db.ok ? 'OK' : 'Feil'}${sys.db.pingMs != null ? ` · ${sys.db.pingMs.toFixed(2)} ms` : ''}` : undefined}>
-                <span className="num a-muted">{sys ? fmtBytes(sys.db.sizeBytes) : '–'}</span>
-              </Row>
-              <Row label="Datamappe" stack>
-                <span className="mono a-muted">{sys?.dataDir ?? '–'}</span>
-              </Row>
-            </div>
-          </Disclosure>
           <SaveBar dirty={f.dirty} saving={f.saving} onSave={() => void save()} onDiscard={f.discard} />
         </>
       )}
