@@ -228,11 +228,15 @@ struct PadSectionHeader: View {
     let title: String
     var subtitle: String?
     var route: Route?
+    /// Trykk på overskriften gjør noe annet enn å åpne en side (for eksempel hele rollelisten i et ark).
+    var action: (() -> Void)?
 
     var body: some View {
         Group {
             if let route {
                 NavigationLink(value: route) { label }.buttonStyle(.plain)
+            } else if let action {
+                Button(action: action) { label }.buttonStyle(.plain)
             } else {
                 label
             }
@@ -247,7 +251,7 @@ struct PadSectionHeader: View {
                 Text(title)
                     .font(.sora(19, .semibold, relativeTo: .title2))
                     .lineLimit(1)
-                if route != nil {
+                if route != nil || action != nil {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 14, weight: .semibold))
                 }
@@ -270,18 +274,59 @@ struct PadRow: View {
     var subtitle: String?
     var route: Route?
     let items: [ItemSummary]
+    /// Egen undertekst per kort (sesongene: «22 episoder»). nil bruker kortets egen.
+    var cardSubtitle: ((ItemSummary) -> String?)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             PadSectionHeader(title: title, subtitle: subtitle, route: route)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 17) {
-                    StaggeredForEach(items) { PadPosterCard(item: $0) }
+                    StaggeredForEach(items) { PadPosterCard(item: $0, subtitle: cardSubtitle?($0)) }
                 }
                 .padding(.horizontal, PhoneMetrics.gutter)
             }
             .scrollClipDisabled()
         }
+    }
+}
+
+/// iPad: rundt portrett i «Rolleliste og stab» (mål fra eierens skjermbilder av Plex på samme iPad): 135 pt i
+/// diameter, navnet 14 pt hvitt og rollen 12 pt grått, begge sentrert under.
+struct PadPersonCircle: View {
+    @Environment(AppModel.self) private var model
+    let personId: String
+    let name: String
+    let role: String?
+    let profileUrl: String?
+    var size: CGFloat = 135
+
+    var body: some View {
+        NavigationLink(value: Route.person(personId)) {
+            VStack(spacing: 10) {
+                RemoteImage(url: model.api.imageURL(profileUrl, width: ImageWidth.profile), placeholderSymbol: "person.fill")
+                    .frame(width: size, height: size)
+                    .background(Color.white.opacity(0.06))
+                    .clipShape(Circle())
+                VStack(spacing: 2) {
+                    Text(name)
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    if let role, !role.isEmpty {
+                        Text(role)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(.white.opacity(0.6))
+                            .lineLimit(1)
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .frame(width: size)
+            }
+            .contentShape(Rectangle())
+        }
+        .skjoldCardPress()
+        .accessibilityElement(children: .combine)
     }
 }
 
