@@ -4,7 +4,8 @@ import path from 'node:path';
 import { all, json } from '../../db.js';
 import { config } from '../../config.js';
 import { getSettings, updateSettings } from '../../settings.js';
-import { enqueue, listTasks, type Progress } from '../../tasks.js';
+import { enqueue, jellyfinTaskInfo, listTasks, mergeTasks, type Progress, type Task } from '../../tasks.js';
+import { arrTasks } from '../../arr/queue.js';
 import { badRequest, notFound, sleep } from '../../util/misc.js';
 import { on } from '../router.js';
 import { jf, ticks } from './client.js';
@@ -98,21 +99,40 @@ async function scan(id: string | null, full: boolean) {
 }
 
 /** Jellyfin scheduled tasks as Skjold tasks (running + finished within the last day). */
-async function jellyfinTasks() {
+async function jellyfinTasks(): Promise<Task[]> {
   const tasks = await jf<Dto[]>('GET', '/ScheduledTasks', { query: { isHidden: false } }).catch(() => [] as Dto[]);
   const day = Date.now() - 86_400_000;
-  return tasks
-    .filter((t) => t.State === 'Running' || t.State === 'Cancelling' || (t.LastExecutionResult?.EndTimeUtc && Date.parse(t.LastExecutionResult.EndTimeUtc) > day))
-    .map((t) => ({
+  const out: Task[] = [];
+  for (const t of tasks) {
+    const running = t.State === 'Running' || t.State === 'Cancelling';
+    if (!running && !(t.LastExecutionResult?.EndTimeUtc && Date.parse(t.LastExecutionResult.EndTimeUtc) > day)) continue;
+    const info = jellyfinTaskInfo(t.Key, t.Name);
+    const base: Task = {
       id: `jf:${t.Id}`,
       type: `jellyfin:${t.Key ?? t.Category ?? 'task'}`,
       title: t.Name,
-      progress: t.State === 'Running' ? (t.CurrentProgressPercentage ?? 0) / 100 : 1,
-      status: t.State === 'Running' || t.State === 'Cancelling' ? 'running' : t.LastExecutionResult?.Status === 'Completed' ? 'done' : 'failed',
+      kind: info.kind,
+      label: info.label,
+      item: null,
+      progress: running ? (t.CurrentProgressPercentage ?? 0) / 100 : 1,
+      status: running ? 'running' : t.LastExecutionResult?.Status === 'Completed' ? 'done' : 'failed',
       startedAt: t.LastExecutionResult?.StartTimeUtc ?? null,
-      finishedAt: t.State === 'Running' ? null : t.LastExecutionResult?.EndTimeUtc ?? null,
+      finishedAt: running ? null : t.LastExecutionResult?.EndTimeUtc ?? null,
       error: t.LastExecutionResult?.ErrorMessage ?? null,
-    }));
+    };
+    // Skanningen: én rad per bibliotek som skannes («Skanner Serier»), fra bibliotekenes egen fremdrift (bufret 30 s,
+    // ingen ekstra kall mot Jellyfin utover det sidepanelet allerede gjør).
+    if (running && info.kind === 'scan') {
+      const busy = (await virtualFolders().catch(() => [] as VirtualFolder[])).filter((v) => v.RefreshStatus && v.RefreshStatus !== 'Idle');
+      if (busy.length) {
+        for (const v of busy)
+          out.push({ ...base, id: `jf:${t.Id}:${v.ItemId}`, label: `Skanner ${v.Name}`, progress: typeof v.RefreshProgress === 'number' ? v.RefreshProgress / 100 : base.progress });
+        continue;
+      }
+    }
+    out.push(base);
+  }
+  return out;
 }
 
 export function registerAdmin() {
@@ -159,8 +179,7 @@ export function registerAdmin() {
   on('POST', '/api/libraries/scan', async () => ({ taskIds: [await scan(null, false)] }), { admin: true });
 
   on('GET', '/api/tasks', async () => {
-    const own = listTasks();
-    return [...own.filter((t) => t.status === 'running' || t.status === 'queued'), ...(await jellyfinTasks()), ...own.filter((t) => t.status === 'done' || t.status === 'failed')];
+    return mergeTasks(listTasks(), arrTasks(), await jellyfinTasks());
   }, { admin: true });
 }
 

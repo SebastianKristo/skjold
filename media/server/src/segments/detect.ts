@@ -186,13 +186,13 @@ export function queueSeasonDetection(seasonId: string, kinds: { intro: boolean; 
     'SELECT se.title, sh.title AS show FROM items se JOIN items sh ON sh.id = se.show_id WHERE se.id = ?',
     seasonId,
   );
-  return enqueue('segments', 'segments', `Finner intro/rulletekst: ${s?.show ?? ''} ${s?.title ?? ''}`, (p) => detectSeason(seasonId, p, kinds), `seg:${seasonId}`);
+  return enqueue('segments', 'segments', `Finner intro/rulletekst: ${s?.show ?? ''} ${s?.title ?? ''}`, (p) => detectSeason(seasonId, p, kinds), `seg:${seasonId}`, { item: [s?.show, s?.title].filter(Boolean).join(' – ') || null });
 }
 
 export function queueDetectionForItem(itemId: string) {
   const item = get<{ id: string; type: string; season_id: string | null }>('SELECT id, type, season_id FROM items WHERE id = ?', itemId);
   if (!item) return null;
-  if (item.type === 'movie') return enqueue('segments', 'segments', 'Leser kapitler', () => detectMovieChapters(item.id), `seg:${item.id}`);
+  if (item.type === 'movie') return enqueue('segments', 'segments', 'Leser kapitler', () => detectMovieChapters(item.id), `seg:${item.id}`, { label: 'Leser kapitler' });
   if (item.type === 'episode') {
     run('DELETE FROM fingerprints WHERE media_source_id IN (SELECT id FROM media_sources WHERE item_id = ?)', item.id);
     return queueSeasonDetection(item.season_id!);
@@ -216,7 +216,7 @@ export function queueSegmentDetectionForLibrary(libraryId: string, changedItemId
     const it = get<{ type: string; season_id: string | null }>('SELECT type, season_id FROM items WHERE id = ? AND library_id = ?', id, libraryId);
     if (!it) continue;
     if (it.type === 'episode' && it.season_id) seasons.add(it.season_id);
-    else if (it.type === 'movie') enqueue('segments', 'segments', 'Leser kapitler', () => detectMovieChapters(id), `seg:${id}`);
+    else if (it.type === 'movie') enqueue('segments', 'segments', 'Leser kapitler', () => detectMovieChapters(id), `seg:${id}`, { label: 'Leser kapitler' });
   }
   for (const s of seasons) queueSeasonDetection(s, kinds);
 }

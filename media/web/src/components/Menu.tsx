@@ -11,13 +11,42 @@ export interface MenuItem {
   hidden?: boolean;
   /** Liten andre linje under teksten (f.eks. «1080p · HDR · 12,4 GB» for en utgave). */
   hint?: string;
+  /** Undermeny («Administrer bibliotek ▸»): åpnes med klikk, pekeren eller pil høyre; pil venstre lukker den. */
+  submenu?: MenuEntry[];
+}
+
+/** Overskrift for en gruppe i menyen (med skillelinje over når den ikke står først), f.eks. «Administrer». */
+export interface MenuSection {
+  section: string;
+  hidden?: boolean;
+}
+
+export type MenuEntry = MenuItem | MenuSection | 'separator';
+
+const isSection = (e: MenuEntry): e is MenuSection => typeof e === 'object' && 'section' in e;
+
+/** Skjuler skjulte valg, overskrifter uten valg under seg og doble eller hengende skillelinjer. */
+function visibleEntries(items: MenuEntry[]): MenuEntry[] {
+  const raw = items.filter((i) => i === 'separator' || !i.hidden);
+  const out: MenuEntry[] = [];
+  raw.forEach((e, i) => {
+    if (e === 'separator' || isSection(e)) {
+      const next = raw.slice(i + 1).find((x) => x !== 'separator' && !isSection(x));
+      const nextBreak = raw.slice(i + 1).findIndex((x) => x === 'separator' || isSection(x));
+      const nextItem = raw.slice(i + 1).findIndex((x) => x !== 'separator' && !isSection(x));
+      if (!next || (nextBreak !== -1 && nextBreak < nextItem)) return; // ingenting under denne
+      if (e === 'separator' && (out.length === 0 || out[out.length - 1] === 'separator')) return;
+    }
+    out.push(e);
+  });
+  return out;
 }
 
 interface Props {
   label: string;
   /** Button content; defaults to "…" icon. */
   trigger?: ReactNode;
-  items: (MenuItem | 'separator')[];
+  items: MenuEntry[];
   align?: 'left' | 'right';
   buttonClassName?: string;
   /**
@@ -53,6 +82,8 @@ export function Menu({
   const wrap = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
+  const subPop = useRef<HTMLDivElement>(null);
+  const [sub, setSub] = useState<{ label: string; style: CSSProperties; focus: boolean } | null>(null);
 
   useLayoutEffect(() => {
     if (!open || !portal || !btn.current) return;
@@ -72,7 +103,7 @@ export function Menu({
 
   useEffect(() => {
     if (!open) return;
-    const inside = (n: Node) => !!(wrap.current?.contains(n) || pop.current?.contains(n));
+    const inside = (n: Node) => !!(wrap.current?.contains(n) || pop.current?.contains(n) || subPop.current?.contains(n));
     const onDown = (e: MouseEvent) => {
       if (!inside(e.target as Node)) setOpen(false);
     };
@@ -84,7 +115,7 @@ export function Menu({
       }
     };
     const onScroll = (e: Event) => {
-      if (pop.current && e.target instanceof Node && pop.current.contains(e.target)) return;
+      if (e.target instanceof Node && (pop.current?.contains(e.target) || subPop.current?.contains(e.target))) return;
       setOpen(false);
     };
     document.addEventListener('mousedown', onDown);
@@ -94,6 +125,7 @@ export function Menu({
       window.addEventListener('resize', onScroll);
     }
     requestAnimationFrame(() => pop.current?.querySelector<HTMLElement>('.menu__item')?.focus());
+    setSub(null);
     return () => {
       document.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey, true);
@@ -102,7 +134,90 @@ export function Menu({
     };
   }, [open, portal]);
 
-  const visible = items.filter((i) => i === 'separator' || !i.hidden);
+  const visible = visibleEntries(items);
+
+  const openSub = (label: string, el: HTMLElement, focus: boolean) => {
+    const r = el.getBoundingClientRect();
+    const style: CSSProperties = { position: 'fixed', top: Math.max(8, Math.min(r.top - 7, window.innerHeight - 280)) };
+    // til høyre for menyen, eller til venstre når det ikke er plass
+    if (window.innerWidth - r.right > 250) style.left = r.right + 4;
+    else style.right = Math.max(8, window.innerWidth - r.left + 4);
+    setSub({ label, style, focus });
+  };
+  useEffect(() => {
+    if (sub?.focus) requestAnimationFrame(() => subPop.current?.querySelector<HTMLElement>('.menu__item')?.focus());
+  }, [sub]);
+
+  const renderItems = (list: MenuEntry[], nested: boolean) =>
+    list.map((item, i) => {
+      if (item === 'separator') return <div key={`sep-${i}`} className="menu__sep" role="separator" />;
+      if (isSection(item))
+        return (
+          <div key={`sec-${item.section}`} className={`menu__section ${i === 0 ? 'is-first' : ''}`} role="presentation">
+            {item.section}
+          </div>
+        );
+      const hasSub = !!item.submenu?.length;
+      return (
+        <button
+          key={item.label}
+          role="menuitem"
+          aria-haspopup={hasSub ? 'menu' : undefined}
+          aria-expanded={hasSub ? sub?.label === item.label : undefined}
+          className={`menu__item ${item.danger ? 'menu__item--danger' : ''} ${item.checked ? 'is-checked' : ''} ${hasSub && sub?.label === item.label ? 'is-open' : ''}`}
+          onMouseEnter={(e) => {
+            if (nested) return;
+            if (hasSub) openSub(item.label, e.currentTarget, false);
+            else if (sub) setSub(null);
+          }}
+          onKeyDown={(e) => {
+            if (hasSub && (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              e.stopPropagation();
+              openSub(item.label, e.currentTarget, true);
+            } else if (nested && e.key === 'ArrowLeft') {
+              e.preventDefault();
+              e.stopPropagation();
+              const label = sub?.label;
+              setSub(null);
+              pop.current?.querySelector<HTMLElement>(`[aria-haspopup="menu"][data-label="${CSS.escape(label ?? '')}"]`)?.focus();
+            }
+          }}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (hasSub) {
+              if (sub?.label === item.label) setSub(null);
+              else openSub(item.label, e.currentTarget, true);
+              return;
+            }
+            setOpen(false);
+            item.onSelect();
+          }}
+          data-label={item.label}
+          data-nav
+        >
+          {item.icon && <Icon name={item.icon} size={18} />}
+          {item.hint ? (
+            <span className="menu__text">
+              <span>{item.label}</span>
+              <span className="menu__hint">{item.hint}</span>
+            </span>
+          ) : (
+            <span>{item.label}</span>
+          )}
+          {item.checked && <Icon name="check" size={16} className="menu__check" />}
+          {hasSub && <Icon name="chevronRight" size={16} className="menu__chev" />}
+        </button>
+      );
+    });
+
+  const subItem = sub ? visible.find((x): x is MenuItem => x !== 'separator' && !isSection(x) && x.label === sub.label) : undefined;
+  const subPopover = open && sub && subItem?.submenu && (
+    <div ref={subPop} className="menu__popover glass menu__popover--portal menu__popover--sub" style={sub.style} role="menu" aria-label={sub.label} data-nav-scope>
+      {renderItems(visibleEntries(subItem.submenu), true)}
+    </div>
+  );
 
   const popover = open && (!portal || pos) && (
     <div
@@ -114,35 +229,7 @@ export function Menu({
       data-nav-scope
     >
       {heading && <div className="menu__heading">{heading}</div>}
-      {visible.map((item, i) =>
-        item === 'separator' ? (
-          <div key={`sep-${i}`} className="menu__sep" role="separator" />
-        ) : (
-          <button
-            key={item.label}
-            role="menuitem"
-            className={`menu__item ${item.danger ? 'menu__item--danger' : ''} ${item.checked ? 'is-checked' : ''}`}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setOpen(false);
-              item.onSelect();
-            }}
-            data-nav
-          >
-            {item.icon && <Icon name={item.icon} size={18} />}
-            {item.hint ? (
-              <span className="menu__text">
-                <span>{item.label}</span>
-                <span className="menu__hint">{item.hint}</span>
-              </span>
-            ) : (
-              <span>{item.label}</span>
-            )}
-            {item.checked && <Icon name="check" size={16} className="menu__check" />}
-          </button>
-        ),
-      )}
+      {renderItems(visible, false)}
     </div>
   );
 
@@ -167,6 +254,7 @@ export function Menu({
         {trigger ?? <Icon name="more" size={22} strokeWidth={3} />}
       </button>
       {portal ? popover && createPortal(popover, document.body) : popover}
+      {subPopover && createPortal(subPopover, document.body)}
     </div>
   );
 }

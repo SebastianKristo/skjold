@@ -3,7 +3,7 @@
 Gratis filmer viser filmer og serier som er lovlige å se gratis. Skjold strømmer dem rett fra kilden. Administratorer kan
 også laste dem ned til biblioteket (se «Last ned til biblioteket») – men aldri fra YouTube.
 Modulen er **av som standard**. Når en administrator slår den på, ser bare administratorer den, til «Alle brukere» velges
-(Innstillinger › Gratis filmer). Barneprofiler ser den aldri – kildene har ingen aldersgrenser.
+(Innstillinger › Server › Gratis filmer). Barneprofiler ser den aldri – kildene har ingen aldersgrenser.
 
 API-et står i [API.md](API.md#gratis-filmer-docsgratis-filmermd). Koden ligger i `server/src/free/`.
 
@@ -80,7 +80,7 @@ Bare administratorer. «Last ned til biblioteket» finnes på detaljsiden og i m
 - **Hvor:** filmer til en bibliotekmappe for filmer, serier til en for serier. Med Jellyfin-motoren er det Jellyfins biblioteker
   (`/Library/VirtualFolders`, `Locations` med `CollectionType` `movies`/`tvshows`); stien Skjold ser finnes som i den delvise
   skanningen (samme sti, `SKJOLD_PATH_MAP` eller Skjolds egne mapper). Med den innebygde motoren er det tabellen `libraries`.
-  Velg mappe under Innstillinger › Gratis filmer («Mappe for filmer», «Mappe for serier»); standard er den første Skjold kan
+  Velg mappe under Innstillinger › Server › Gratis filmer («Mappe for filmer», «Mappe for serier»); standard er den første Skjold kan
   skrive til.
 - **Skrivetilgang:** Skjold sjekker at mappen kan skrives til (`fs.access` W_OK). Er mappen montert `:ro` i docker-compose, eller
   mangler brukeren (PUID/PGID) tilgang, står det en norsk forklaring i innstillingene og i feilmeldingen.
@@ -98,7 +98,7 @@ Bare administratorer. «Last ned til biblioteket» finnes på detaljsiden og i m
   Kilden må sende data minst hvert 60. sekund.
 - **Skanning:** når filen er på plass, skannes bare den nye mappen: Jellyfin med `jellyfinScanChanges` (delvis skanning), den
   innebygde motoren med skanneren for biblioteket. En hel serie gir én skanning.
-- **Nedlastinger** under Innstillinger › Gratis filmer viser køen med fremdrift og fart, og har Avbryt, Prøv igjen og Fjern
+- **Nedlastinger** under Innstillinger › Server › Gratis filmer viser køen med fremdrift og fart, og har Avbryt, Prøv igjen og Fjern
   (fjerner fra listen, ikke filen).
 
 ### YouTube-kanalene
@@ -127,5 +127,5 @@ klipp etter lengde, og søker i kanalene.
 
 Kildene spørres med 12 sekunders tidsavbrudd. Svarene bufres i minnet og i SQLite (`free_cache`): rader 6 timer, detaljer
 24 timer, søk og RSS 1 time. Feiler en kilde, brukes et eldre svar hvis det finnes, og siden viser hvilke kilder som ikke
-svarer. «Test kildene» under Innstillinger › Gratis filmer sjekker alle kildene og tømmer bufferen. Seriene (episodelisten) og
+svarer. «Test kildene» under Innstillinger › Server › Gratis filmer sjekker alle kildene og tømmer bufferen. Seriene (episodelisten) og
 forslagene bufres som rader og detaljer.

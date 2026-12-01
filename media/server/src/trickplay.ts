@@ -117,6 +117,6 @@ export function queueTrickplay(itemIds: string[]) {
   for (const id of itemIds) {
     const item = get<{ title: string; type: string }>('SELECT title, type FROM items WHERE id = ?', id);
     if (!item || (item.type !== 'movie' && item.type !== 'episode')) continue;
-    enqueue('trickplay', 'trickplay', `Lager forhåndsvisninger: ${item.title}`, (p) => generateTrickplay(id, p), `trick:${id}`);
+    enqueue('trickplay', 'trickplay', `Lager forhåndsvisninger: ${item.title}`, (p) => generateTrickplay(id, p), `trick:${id}`, { item: item.title });
   }
 }

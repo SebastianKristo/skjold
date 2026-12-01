@@ -8,7 +8,7 @@ import { episodeCode, formatRemaining, formatRuntime, itemHref, starRating } fro
 import { errorMessage } from '../utils/hooks';
 import { Icon } from './Icon';
 import { Img } from './Img';
-import { Menu, type MenuItem } from './Menu';
+import { Menu, type MenuEntry } from './Menu';
 import { mediaUrl } from '../api/client';
 import { playableItems, queueAdd, queueNext, setQueue, shuffled, clearQueue, useQueue } from '../player/queue';
 import { playHref, usePlay } from './PlayContext';
@@ -127,7 +127,6 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
   const canDelete = useDeleteAllowed(isAdmin);
   const queue = useQueue();
   const startParty = useStartParty();
-  const what = item.type === 'show' ? 'Serien' : item.type === 'season' ? 'Sesongen' : item.type === 'episode' ? 'Episoden' : 'Filmen';
 
   /** «Spill alle» / «Bland»: spill den første, resten blir køen. */
   const playList = async (shuffle: boolean) => {
@@ -220,8 +219,9 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
     }
   };
 
-  // Som Plex: avspilling og kø først, så navigasjon, så administrasjon (bare for administratorer).
-  const menu: (MenuItem | 'separator')[] = [
+  // Samme rekkefølge i alle menyene (kort, detaljside, spiller – docs/DESIGN.md «Menyer»): avspilling først, så
+  // biblioteket (sett, favoritter, samlinger, nedlasting, gå til), så «Administrer» med overskrift (bare administratorer).
+  const menu: MenuEntry[] = [
     { label: 'Spill av', icon: 'play', onSelect: () => play(playable) },
     { label: 'Spill av fra start', icon: 'replay10', onSelect: () => navigate(playHref(item.id, { t: 0 })), hidden: !isMedia || ud.played || (ud.position ?? 0) < 30 },
     { label: 'Spill alle', icon: 'list', onSelect: () => void playList(false), hidden: !isGroup },
@@ -245,19 +245,19 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
     { label: 'Gå til sesong', icon: 'list', onSelect: () => item.seasonId && navigate(`/item/${encodeURIComponent(item.seasonId)}`), hidden: !item.seasonId || item.type !== 'episode' },
     ...(isAdmin
       ? ([
-          'separator',
+          { section: 'Administrer' },
           { label: 'Oppdater metadata', icon: 'refresh', onSelect: () => void refresh() },
-          { label: 'Analyser', icon: 'waveform', onSelect: () => void analyze() },
+          { label: 'Analyser intro og rulletekst', icon: 'waveform', onSelect: () => void analyze() },
           { label: 'Fiks treff …', icon: 'link', onSelect: () => navigate(withAction('identify')), hidden: item.type === 'episode' || item.type === 'season' },
-          { label: 'Rediger …', icon: 'pencil', onSelect: () => navigate(withAction('edit')) },
+          { label: 'Rediger metadata …', icon: 'pencil', onSelect: () => navigate(withAction('edit')) },
           {
             label: 'Vis avspillingshistorikk',
             icon: 'clock',
             onSelect: () => navigate(`/settings/status/historikk?item=${encodeURIComponent(item.id)}&title=${encodeURIComponent(item.type === 'episode' && item.showTitle ? `${item.showTitle} ${episodeCode(item) ?? ''}`.trim() : item.title)}`),
             hidden: !isMedia,
           },
-          { label: `Slett ${what.toLowerCase()} …`, icon: 'trash', danger: true, onSelect: () => void remove(), hidden: !canDelete },
-        ] as (MenuItem | 'separator')[])
+          { label: 'Slett fra disk …', icon: 'trash', danger: true, onSelect: () => void remove(), hidden: !canDelete },
+        ] as MenuEntry[])
       : []),
   ];
 

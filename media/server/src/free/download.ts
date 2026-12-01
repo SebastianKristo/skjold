@@ -335,7 +335,7 @@ export function listFreeDownloads(): FreeDownloadView[] {
 }
 
 function schedule(id: string) {
-  enqueue(QUEUE, 'free-download', `Laster ned ${rowById(id)?.title ?? ''}`.trim(), (p) => runDownload(id, p), `free-download:${id}`);
+  enqueue(QUEUE, 'free-download', `Laster ned ${rowById(id)?.title ?? ''}`.trim(), (p) => runDownload(id, p), `free-download:${id}`, { item: rowById(id)?.title ?? null });
 }
 
 /** Legg nedlastinger i køen. Det som allerede ligger i køen eller er ferdig (og finnes), legges ikke inn på nytt. */

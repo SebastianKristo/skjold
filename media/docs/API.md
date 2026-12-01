@@ -46,6 +46,8 @@ Preferences = {
   stillWatchingAfter: 0 | 2 | 3 | 4 | 5   // episodes in a row without input before «Ser du fortsatt på?»; 0 = off; default 3
   resumeRewind: 0 | 5 | 10 | 15 | 30      // seconds; 0 = off; default 5
   accentTheme: AccentTheme          // default "gull" – see «Fargetema» below
+  sidebarHidden: string[]           // library ids taken out of the web sidebar (shown under «Mer»); default []
+  sidebarOrder: string[]            // order of the libraries in the web sidebar; missing ids follow in server order; default []
 }
 ```
 
@@ -70,9 +72,15 @@ that `PATCH { autoSkipIntro }` set both: `true` → `auto`, `false` → `ask` (a
 both are sent. «Se sammen»: members who follow the host never skip on their own and get no buttons (in a room where
 everyone can control, they get the buttons); the host's skip moves the room. Rewind after a long pause is off in a room.
 
+### Sidepanelet (`sidebarHidden`, `sidebarOrder`)
+
+Per user, so the web sidebar looks the same in every browser («⋮» on a library: «Fjern fra sidepanelet» /
+«Fest til sidepanelet», «Endre rekkefølge»). Lists of library ids (1–200 characters, at most 200, no duplicates);
+anything else answers `400 { error: "Ugyldig verdi for sidebarHidden – …" }`. Ids of deleted libraries are ignored.
+
 ### Fargetema (`accentTheme`)
 
-Each user picks the accent colour of the clients (web: Innstillinger › Skjold Web › Generelt). Stored on the account so
+Each user picks the accent colour of the clients (web: Innstillinger › Denne nettleseren › Utseende). Stored on the account so
 the apps can follow later. `PATCH /api/me/preferences` with any other value answers `400 { error: "Ukjent fargetema – …" }`
 and saves nothing from that request.
 
@@ -475,8 +483,23 @@ with `/api/playback/progress` when back online (queue offline progress events).
 | GET | `/api/fs?path=` | browse server folders `{ path, parent, dirs: string[] }` |
 | GET/PATCH | `/api/settings` | `{ serverName, tmdbApiKey, openSubtitlesApiKey, openSubtitlesUsername, openSubtitlesPassword, metadataLanguage, remoteUrl, hwAccel: "none"\|"vaapi"\|"qsv"\|"nvenc"\|"videotoolbox", transcodeThreads, segmentDetection: bool }` (secrets returned masked). Admin options: see «Administrasjon» below – PATCH is validated (400 with a Norwegian message) |
 | GET/POST/DELETE | `/api/users`, `/api/users/:id` | `{ username, password, isAdmin }` |
-| GET | `/api/tasks` | `{ id, type, title, progress, status, startedAt }[]` running/recent background tasks |
+| GET | `/api/tasks` | `{ id, type, kind, label, item, title, progress, status, startedAt, finishedAt, error }[]` running/recent background tasks – see «Aktivitet» below |
 | GET | `/api/sessions` | active playback sessions |
+
+#### Aktivitet (`GET /api/tasks`)
+
+The activity button in the web top bar (ring around the icon while something runs). Running first, then queued, then
+finished (last 50 of Skjold's own, Jellyfin's from the last 24 h).
+
+| Field | |
+|---|---|
+| `kind` | stable type: `scan`, `metadata`, `segments`, `trickplay`, `chapters`, `keyframes`, `subtitles`, `theme`, `livetv`, `download`, `free-download`, `arr-download`, `maintenance`, `cleanup`, `plugins`, `jellyfin` (unknown Jellyfin task) … |
+| `label` | Norwegian text: «Skanner Serier», «Finner intro og rulletekst», «Lager forhåndsbilder», «Laster ned (Radarr)» … Unknown Jellyfin tasks keep Jellyfin's name |
+| `item` | what is being processed now, e.g. «Suits – Sesong 6», «Dune (2024)»; `null` when not known (Jellyfin's scheduled tasks don't say) |
+| `progress` | 0–1. Jellyfin: `CurrentProgressPercentage`; a library scan becomes one row per library that is refreshing (`RefreshProgress`) |
+
+Sonarr/Radarr downloads (`id: "arr:<kind>:<id>"`) come from the last poll of the queue watcher (every 60 s while the
+queue is not empty) – the endpoint never calls Sonarr/Radarr itself.
 
 ---
 
@@ -773,7 +796,7 @@ Theme Songs plugin (Jellyfin engine, admin, same `409`/`503` rules as the other 
 | GET | `/api/plugins/theme-songs` | `{ installed, installedVersion, status /* as /api/plugins */, inCatalog /* in one of the configured repositories */, version, repositoryName, repository: { name, url } /* where the plugin comes from */ }` |
 | POST | `/api/plugins/theme-songs/install` | installs the newest version from the catalogue → `{ ok, restartRequired: true }`; `409` when no configured repository has it. Skjold never adds the plugin's repository by itself – it is listed in `/api/plugins/repositories/suggested` for the admin to add |
 
-Web: `Innstillinger › Skjold Web › Avspilling` has «Spill av temamusikk på detaljsider» (on) and «Volum» (Lav / Middels / Høy,
+Web: `Innstillinger › Denne nettleseren › Avspilling` has «Spill av temamusikk på detaljsider» (on) and «Volum» (Lav / Middels / Høy,
 share of the player volume) per browser; a speaker button on the detail page mutes it for the session.
 
 ## Administrasjon (web `/admin`, innstillinger `/settings`)

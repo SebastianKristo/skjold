@@ -4,7 +4,7 @@ Mål (eieren, 29.11.2026): kalenderen viser kommende utgivelser fra Sonarr og Ra
 filmer/serier, laste ned hele serier, sesonger eller enkeltepisoder, og se nedlastingskøen – som nedlastingsmenyen
 i Homelab OS. Skjold snakker med Sonarr/Radarr på serversiden; klientene ser bare Skjolds API.
 
-## 1. Oppsett (admin → Integrasjoner › Nedlastere)
+## 1. Oppsett (Innstillinger › Server › Tillegg › Sonarr og Radarr)
 `settings`: `sonarrUrl`, `sonarrApiKey` (aldri returnert, bare `sonarrHasKey`), `sonarrQualityProfileId`,
 `sonarrRootFolder`, `sonarrLanguageProfileId?`, tilsvarende `radarr*` (+ `radarrMinimumAvailability`
 `announced|inCinemas|released`, standard `released`), `requestsEnabled` (brukere kan be om innhold),
@@ -74,7 +74,7 @@ Når en nedlasting er ferdig, ber Skjold om ny skanning av biblioteket (innebygd
 ## 6. Klienter
 * **Web:** sidepanel «Kalender» og «Søk og last ned» (under hovedpunktene); Nedlastinger får fanene «På denne
   enheten» / «På serveren»; detaljsider for serier viser manglende episoder med «Last ned»; søk viser «Ikke i
-  biblioteket – Last ned»-treff. Admin: «Forespørsler» under Administrer, og «Nedlastere» under Integrasjoner.
+  biblioteket – Last ned»-treff. Admin: «Forespørsler» under Innstillinger › Status, og «Sonarr og Radarr» under Innstillinger › Server › Tillegg.
 * **iPhone/iPad:** Kalender-fanen bruker de nye feltene (klokkeslett-pille, PREMIERE, status-prikk); søkearket får
   «Last ned»-treff; serie-detalj viser manglende episoder; Nedlastinger-arket får «På serveren».
 * **Android:** samme.
@@ -96,4 +96,4 @@ ingen treff, skannes hele biblioteket som før.
   så Skjold prøver adressene i rekkefølge og bruker den første de når: `SKJOLD_LOCAL_URLS` («Lokal adresse»), Sonarr/Radarr-
   vertens IP med Skjolds port, oppdagede LAN-adresser, fjernadressen (Skjold Cloud).
 * `GET /api/admin/arr/webhooks` (admin) → `{ sonarr, radarr }` med `{ ok, url (uten token), error, checkedAt, lastEvent }`.
-  `POST /api/admin/arr/webhooks { kind }` kobler til på nytt. Vises som «Varsle Skjold» under Innstillinger › Server › Nedlastere.
+  `POST /api/admin/arr/webhooks { kind }` kobler til på nytt. Vises som «Varsle Skjold» under Innstillinger › Server › Sonarr og Radarr.

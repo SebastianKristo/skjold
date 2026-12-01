@@ -79,7 +79,7 @@ function Player({ session }: { session: PlayerSession }) {
   const host = usePlayerHost();
   const { user, qualities, system, updatePreferences } = useAuth();
   const prefs = user?.preferences;
-  // «Hopp over» og «Fortsett» (Innstillinger › Skjold Web › Avspilling) – med standardverdier mot en eldre server
+  // «Hopp over» og «Fortsett» (Innstillinger › Denne nettleseren › Avspilling) – med standardverdier mot en eldre server
   const comfort = useMemo(() => comfortPrefs(prefs), [prefs]);
   const navigate = useNavigate();
   /** Another item in this player (next episode, the room moved on) – stays full screen or mini. */
@@ -1122,7 +1122,10 @@ function Player({ session }: { session: PlayerSession }) {
               <span>{casting ? `Slutt å spille av på ${cast.device ?? 'TV'}` : 'Spill av på TV'}</span>
             </button>
           )}
-          {(pipSupported || canAirplay || canChromecast) && <div className="menu__sep" role="separator" />}
+          {/* Samme gruppering som de andre menyene (docs/DESIGN.md «Menyer»): avspilling, så undertekster med overskrift */}
+          <div className={`menu__section ${pipSupported || canAirplay || canChromecast ? '' : 'is-first'}`} role="presentation">
+            Undertekster
+          </div>
           <button
             className="menu__item"
             role="menuitem"
@@ -1135,19 +1138,20 @@ function Player({ session }: { session: PlayerSession }) {
             data-nav
           >
             <Icon name="search" size={18} />
-            <span>Søk etter undertekster…</span>
+            <span>Søk etter undertekster …</span>
           </button>
           {activeSub && (
             <button className="menu__item" role="menuitem" onClick={() => navigate(`/subtitles/${encodeURIComponent(activeSub.id)}/edit?item=${encodeURIComponent(itemId)}`)} data-nav>
               <Icon name="edit" size={18} />
-              <span>Rediger undertekst…</span>
+              <span>Rediger undertekst …</span>
             </button>
           )}
           {info && (
             <>
-              <div className="menu__sep" role="separator" />
+              <div className="menu__section" role="presentation">
+                Avspillingsinfo
+              </div>
               <div className="pmore__info">
-                <div className="pmore__info-title">Avspillingsinfo</div>
                 <div>
                   {METHOD_LABEL[info.method]}
                   {cellular ? ' · mobildata' : remote ? ' · ekstern tilkobling' : ''}

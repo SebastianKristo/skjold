@@ -316,7 +316,7 @@ export function runTask(id: MaintenanceTask, manual = false): Task {
       recordAlert('error', 'maintenance', `${def.title} feilet: ${msg}`);
       throw e;
     }
-  }, `maint:${id}`);
+  }, `maint:${id}`, { label: def.title });
   running.set(id, task);
   return task;
 }

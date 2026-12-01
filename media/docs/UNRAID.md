@@ -28,7 +28,7 @@ bibliotekene Filmer og Serier skannes automatisk. Følg fremdriften under **Inns
 
 **Nye filer med en gang:** Unraid-shares (`/mnt/user/...`) er et FUSE-filsystem, og en NAS-mappe er NFS/SMB. Der varsler
 ikke filsystemet om endringer inne i en container. Med Jellyfin som motor og «Skann bare mappen som endret seg» på
-(Biblioteker › Innstillinger › Skanning, standard) sjekker Skjold disse mappene hvert minutt og ber Jellyfin skanne bare
+(Innstillinger › Server › Biblioteker › Skanning, standard) sjekker Skjold disse mappene hvert minutt og ber Jellyfin skanne bare
 den nye eller endrede mappen. Biblioteker-tabellen viser «Overvåkes (nettverksdisk – sjekkes hvert minutt)».
 
 ## Maskinvaretranskoding
@@ -55,9 +55,9 @@ Cloudflare peker du public hostname til `http://<unraid-ip>:7979`. Sett *Ekstern
 2. **Første oppstart tar noen minutter ekstra:** Skjold starter den innebygde Jellyfin-motoren, setter den opp, flytter
    bibliotekene og hva du har sett, og Jellyfin matcher filmer og serier og henter omslag/metadata – **uten nøkler**.
    Følg med i **Logs** («Medie-motor: Jellyfin … klar»). Store bibliotek fyller seg inn de neste minuttene.
-   (Servere med TMDB-nøkkel beholder Skjolds egen motor – bytt under **Admin › Integrasjoner › Motor**.)
-3. Sonarr/Radarr: **Admin › Integrasjoner › Nedlastere** – adresse + API-nøkkel, «Test tilkobling».
-4. Profiler: **Admin › Brukere** (barneprofil, aldersgrense, PIN) og **Konto › Enheter** («Del enheten med husstanden»).
+   (Servere med TMDB-nøkkel beholder Skjolds egen motor – bytt under **Innstillinger › Server › Metadata og plugins › Motor**.)
+3. Sonarr/Radarr: **Innstillinger › Server › Sonarr og Radarr** – adresse + API-nøkkel, «Test tilkobling».
+4. Profiler: **Innstillinger › Profiler** (barneprofil, aldersgrense, PIN) og **Konto › Enheter** («Del enheten med husstanden»).
 5. Tilbake: repository `ghcr.io/sebastiankristo/skjold-media-server:sha-5472057` (0.4.0).
 
 ### Oppdatering til 0.4 (ny web, admin, Skjold Cloud, casting)
@@ -69,7 +69,7 @@ Cloudflare peker du public hostname til `http://<unraid-ip>:7979`. Sett *Ekstern
    Under **Konfigurer › Server › Skjold Cloud** kan du koble til med kode (fjerntilgang, «Logg inn med Skjold»,
    brukere med profilbilder).
 4. Skjold bruker fortsatt sin egen motor. **Jellyfin-motoren er beta** og slås på under
-   **Admin › Integrasjoner › Motor** (eller `SKJOLD_ENGINE=jellyfin`) – ikke anbefalt ennå: serier vises foreløpig
+   **Innstillinger › Server › Metadata og plugins › Motor** (eller `SKJOLD_ENGINE=jellyfin`) – ikke anbefalt ennå: serier vises foreløpig
    uten sesonger i Jellyfin-modus.
 5. Noe galt? Sett repository til `ghcr.io/sebastiankristo/skjold-media-server:sha-c5a6977` for å gå tilbake.
 

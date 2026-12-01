@@ -117,7 +117,7 @@ function schedule(d: DownloadRow, src: MediaSourceRow) {
     });
     fs.renameSync(tmp, target);
     markReady(key, target);
-  });
+  }, undefined, { item: item?.title ?? null });
 }
 
 function markReady(key: string, file: string) {

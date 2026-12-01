@@ -379,6 +379,6 @@ export async function queueMetadataRetry(reason = 'TMDB-nøkkel lagt inn') {
   const { enqueue } = await import('../tasks.js');
   for (const lib of all<{ id: string; name: string }>('SELECT id, name FROM libraries')) {
     enqueue('scan', 'metadata', `Henter metadata for ${lib.name} (${reason})`,
-      (p) => refreshLibraryMetadata(lib.id, false, p, { retryUnmatched: true }), `metadata-retry:${lib.id}`);
+      (p) => refreshLibraryMetadata(lib.id, false, p, { retryUnmatched: true }), `metadata-retry:${lib.id}`, { label: `Henter metadata for ${lib.name}` });
   }
 }
