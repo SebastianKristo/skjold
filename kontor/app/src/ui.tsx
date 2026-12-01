@@ -32,6 +32,11 @@ const STI: Record<string, string> = {
   ut: 'M15 4h3.5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H15M10 8l-4 4 4 4M6 12h10',
   sjekk: 'm5 12.5 4.5 4.5L19 7.5',
   lukk: 'M6 6l12 12M18 6 6 18',
+  rutenett: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z',
+  liste: 'M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01',
+  søk: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.3 15.3 20 20',
+  mal: 'M5 4.5h6v6H5zM13 4.5h6v6h-6zM5 13.5h6v6H5zM13 13.5h6v6h-6z',
+  blyant: 'M4.5 19.5l1-4L15.8 5.2a2 2 0 0 1 2.9 0l.1.1a2 2 0 0 1 0 2.9L8.5 18.5zM13.5 7.5l3 3',
 };
 export type Ikonnavn = keyof typeof STI;
 export function Ikon({ navn, size = 20, color = colors.text, strek = 1.7 }: { navn: Ikonnavn; size?: number; color?: string; strek?: number }) {
