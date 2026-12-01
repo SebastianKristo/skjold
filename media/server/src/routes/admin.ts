@@ -6,7 +6,8 @@ import { all, get, run, json } from '../db.js';
 import { requireAdmin, createUser, hashPassword, publicUser, type UserRow } from '../auth.js';
 import { maskedSettings, updateSettings, type Settings } from '../settings.js';
 import { scanLibraryTask } from '../library/scanner.js';
-import { listTasks } from '../tasks.js';
+import { listTasks, mergeTasks } from '../tasks.js';
+import { arrTasks } from '../arr/queue.js';
 import { newId, now, notFound, badRequest, HttpError } from '../util/misc.js';
 
 function libraryView(l: any) {
@@ -129,7 +130,7 @@ export default async function adminRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.get('/api/tasks', admin, async () => listTasks());
+  app.get('/api/tasks', admin, async () => mergeTasks(listTasks(), arrTasks()));
 
   app.get('/api/devices', async (req) =>
     all<any>('SELECT token, device_name, device_type, created_at, last_seen_at FROM tokens WHERE user_id = ? ORDER BY last_seen_at DESC', req.user.id).map((t) => ({

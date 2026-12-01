@@ -46,7 +46,7 @@ async function walk(root: string, out: string[], subs: string[], images: string[
 export function scanLibraryTask(libraryId: string, full = false) {
   const lib = get<LibraryRow>('SELECT * FROM libraries WHERE id = ?', libraryId);
   if (!lib) throw new Error('Bibliotek finnes ikke');
-  return enqueue('scan', 'scan', `Skanner ${lib.name}`, (p) => scanLibrary(lib, full, p), `scan:${libraryId}`);
+  return enqueue('scan', 'scan', `Skanner ${lib.name}`, (p) => scanLibrary(lib, full, p), `scan:${libraryId}`, { label: `Skanner ${lib.name}` });
 }
 
 interface ExistingSource {

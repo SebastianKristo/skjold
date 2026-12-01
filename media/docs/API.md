@@ -46,6 +46,8 @@ Preferences = {
   stillWatchingAfter: 0 | 2 | 3 | 4 | 5   // episodes in a row without input before «Ser du fortsatt på?»; 0 = off; default 3
   resumeRewind: 0 | 5 | 10 | 15 | 30      // seconds; 0 = off; default 5
   accentTheme: AccentTheme          // default "gull" – see «Fargetema» below
+  sidebarHidden: string[]           // library ids taken out of the web sidebar (shown under «Mer»); default []
+  sidebarOrder: string[]            // order of the libraries in the web sidebar; missing ids follow in server order; default []
 }
 ```
 
@@ -69,6 +71,12 @@ Migration: a stored `autoSkipIntro: true` without the new keys reads as `skipInt
 that `PATCH { autoSkipIntro }` set both: `true` → `auto`, `false` → `ask` (an `off` stays `off`); the new key wins when
 both are sent. «Se sammen»: members who follow the host never skip on their own and get no buttons (in a room where
 everyone can control, they get the buttons); the host's skip moves the room. Rewind after a long pause is off in a room.
+
+### Sidepanelet (`sidebarHidden`, `sidebarOrder`)
+
+Per user, so the web sidebar looks the same in every browser («⋮» on a library: «Fjern fra sidepanelet» /
+«Fest til sidepanelet», «Endre rekkefølge»). Lists of library ids (1–200 characters, at most 200, no duplicates);
+anything else answers `400 { error: "Ugyldig verdi for sidebarHidden – …" }`. Ids of deleted libraries are ignored.
 
 ### Fargetema (`accentTheme`)
 
@@ -475,8 +483,23 @@ with `/api/playback/progress` when back online (queue offline progress events).
 | GET | `/api/fs?path=` | browse server folders `{ path, parent, dirs: string[] }` |
 | GET/PATCH | `/api/settings` | `{ serverName, tmdbApiKey, openSubtitlesApiKey, openSubtitlesUsername, openSubtitlesPassword, metadataLanguage, remoteUrl, hwAccel: "none"\|"vaapi"\|"qsv"\|"nvenc"\|"videotoolbox", transcodeThreads, segmentDetection: bool }` (secrets returned masked). Admin options: see «Administrasjon» below – PATCH is validated (400 with a Norwegian message) |
 | GET/POST/DELETE | `/api/users`, `/api/users/:id` | `{ username, password, isAdmin }` |
-| GET | `/api/tasks` | `{ id, type, title, progress, status, startedAt }[]` running/recent background tasks |
+| GET | `/api/tasks` | `{ id, type, kind, label, item, title, progress, status, startedAt, finishedAt, error }[]` running/recent background tasks – see «Aktivitet» below |
 | GET | `/api/sessions` | active playback sessions |
+
+#### Aktivitet (`GET /api/tasks`)
+
+The activity button in the web top bar (ring around the icon while something runs). Running first, then queued, then
+finished (last 50 of Skjold's own, Jellyfin's from the last 24 h).
+
+| Field | |
+|---|---|
+| `kind` | stable type: `scan`, `metadata`, `segments`, `trickplay`, `chapters`, `keyframes`, `subtitles`, `theme`, `livetv`, `download`, `free-download`, `arr-download`, `maintenance`, `cleanup`, `plugins`, `jellyfin` (unknown Jellyfin task) … |
+| `label` | Norwegian text: «Skanner Serier», «Finner intro og rulletekst», «Lager forhåndsbilder», «Laster ned (Radarr)» … Unknown Jellyfin tasks keep Jellyfin's name |
+| `item` | what is being processed now, e.g. «Suits – Sesong 6», «Dune (2024)»; `null` when not known (Jellyfin's scheduled tasks don't say) |
+| `progress` | 0–1. Jellyfin: `CurrentProgressPercentage`; a library scan becomes one row per library that is refreshing (`RefreshProgress`) |
+
+Sonarr/Radarr downloads (`id: "arr:<kind>:<id>"`) come from the last poll of the queue watcher (every 60 s while the
+queue is not empty) – the endpoint never calls Sonarr/Radarr itself.
 
 ---
 
