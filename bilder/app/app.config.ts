@@ -86,7 +86,20 @@ const config: ExpoConfig = {
     ['react-native-maps', MAPS_ANDROID ? { androidGoogleMapsApiKey: MAPS_ANDROID } : {}],
     ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 180, backgroundColor: BG, resizeMode: 'contain' }],
     // Tillat http til serveren på hjemmenettet også på Android.
-    ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
+    // R8 (krymping i release) fjernet konstruktøren WorkManager henter med refleksjon (Room: WorkDatabase_Impl), og
+    // appen krasjet ved oppstart på Android (bakgrunnsbackupen bruker expo-background-task → WorkManager).
+    ['expo-build-properties', {
+      android: {
+        usesCleartextTraffic: true,
+        extraProguardRules: [
+          '-keep class androidx.work.impl.WorkDatabase_Impl { <init>(...); }',
+          '-keep class * extends androidx.room.RoomDatabase { <init>(...); }',
+          '-keep class androidx.work.** { *; }',
+          '-keep class expo.modules.backgroundtask.** { *; }',
+          '-keep class expo.modules.taskManager.** { *; }',
+        ].join('\n'),
+      },
+    }],
   ],
   experiments: { typedRoutes: false },
   // Leses av src/kart.ts: uten nøkkelen tegnes ingen Google-kart på Android (det ville krasjet appen).
