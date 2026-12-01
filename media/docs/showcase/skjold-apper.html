@@ -502,10 +502,10 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .ph-head.padhead { position: absolute; top: 18px; left: 0; right: 0; height: 58px; z-index: 31; padding-top: 0; }
 /* iPad som Plex: fanene i en flytende mørk kapsel nederst (46 høy, 20 over bunnen, midtstilt); valgt fane i en mørk
    pille med ikon og tekst i (229,160,13), målt i Plex-skjermbildet */
-.ipad .padbar { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 30; height: 46px; border-radius: 23px; display: flex; align-items: center; padding: 0 5px; background: rgba(43,43,43,.94); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), inset 0 -1px 0 rgba(255,255,255,.22), 0 4px 14px rgba(0,0,0,.35); }
-.ipad .padbar button { height: 36px; padding: 0 22px 0 18px; border-radius: 18px; display: inline-flex; align-items: center; gap: 11px; font-weight: 700; font-size: 15px; color: #fff; white-space: nowrap; }
-.ipad .padbar button.on { color: rgb(229,160,13); background: #111; }
-.ipad .padbar svg.i { width: 24px; height: 24px; stroke-width: 1.6; }
+.ipad .padbar { position: absolute; top: 27px; left: 50%; transform: translateX(-50%); z-index: 30; height: 44px; border-radius: 22px; display: flex; gap: 2px; align-items: center; padding: 0 4px; background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.06) 55%, rgba(255,255,255,.10)); backdrop-filter: blur(18px) saturate(1.8) brightness(1.08); -webkit-backdrop-filter: blur(18px) saturate(1.8) brightness(1.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(255,255,255,.12), inset 1px 0 0 rgba(255,255,255,.14), inset -1px 0 0 rgba(255,255,255,.14), 0 8px 24px rgba(0,0,0,.35); }
+.ipad .padbar button { height: 36px; padding: 0 15px; border-radius: 18px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; color: #fff; white-space: nowrap; }
+.ipad .padbar button.on { color: #F0C46A; background: linear-gradient(180deg, rgba(255,255,255,.20), rgba(255,255,255,.09)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(255,255,255,.08), 0 1px 3px rgba(0,0,0,.25); }
+.ipad .padbar svg.i { width: 20px; height: 20px; stroke-width: 1.6; }
 .ipad .ph-head .ico { width: 44px; } .ipad .ph-head .ico svg.i { width: 25px; height: 25px; }
 .ipad .ph-av { width: 50px; height: 50px; }
 /* iPad-kortet med målene fra Plex på samme iPad (PIL, 1210 pt bred skjerm, 1.12.2026): 157 × 236, 16 mellom på Hjem,
@@ -620,6 +620,40 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .pdep small.d { font-weight: 600; }
 .ipad .pdtitle { position: absolute; top: 22px; left: 0; right: 0; height: 43px; display: grid; place-items: center; z-index: 4; font-size: 16px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .ipad .pdwrap.scrolled .pdtitle { opacity: 1; }
+/* Personsiden på iPad (Plex, målt på eierens skjermbilder 1.12.2026): marg 48, portrett 240 × 360 101,6 fra toppen */
+.ipad .ppwrap { background: radial-gradient(70% 60% at 0 0, #323232, transparent 70%), radial-gradient(60% 55% at 100% 100%, #252525, transparent 70%), #080808; }
+.ipad .pph { display: flex; gap: 32.6px; padding: 101.6px 48px 0; }
+.ipad .pph .por { flex: none; width: 240px; height: 360px; border-radius: 3px; display: grid; place-items: center; font-size: 70px; font-weight: 700; color: rgba(255,255,255,.85); }
+.ipad .pph .col { min-width: 0; flex: 1; padding-right: 48px; }
+.ipad .pph h1 { margin: 2px 0 0; font: 700 32px/38px -apple-system, "SF Pro Display", system-ui, sans-serif; color: rgb(218,218,218); }
+.ipad .pph .job { margin-top: 4px; font: 600 20px/24px -apple-system, system-ui, sans-serif; color: rgb(218,218,218); }
+.ipad .pplinks { display: flex; gap: 12px; margin-top: 28px; }
+.ipad .pplinks button { width: 31.5px; height: 31.5px; border-radius: 50%; display: grid; place-items: center; background: rgb(54,54,54); box-shadow: inset 0 1px .5px rgba(255,255,255,.25); color: #fff; }
+.ipad .pplinks button svg.i { width: 15px; height: 15px; }
+.ipad .pplinks .del { width: 79px; border-radius: 16px; font: 600 15.5px -apple-system, system-ui, sans-serif; }
+.ipad .ppbio { margin: 24.5px 0 0; font-size: 15px; line-height: 18px; color: rgb(215,215,215); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-align: left; }
+.ipad .ppborn { margin-top: 24px; font-size: 15px; display: flex; }
+.ipad .ppborn span { width: 52px; color: rgb(167,167,167); }
+.ipad .ppsec { display: grid; gap: 15.5px; }
+.ipad .ppsec > h3 { margin: 0; padding: 0 48px; font: 700 20.5px -apple-system, "SF Pro Display", system-ui, sans-serif; }
+.ipad .pplib { flex: none; width: 270px; height: 83.5px; border-radius: 8px; background: rgba(0,0,0,.34); display: flex; align-items: center; gap: 16px; padding: 0 16px; text-align: left; }
+.ipad .pplib .av { width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,.1); display: grid; place-items: center; }
+.ipad .pplib .av svg.i { width: 21px; height: 21px; }
+.ipad .pplib b { display: block; font-weight: 400; font-size: 16px; }
+.ipad .pplib small { display: block; font-size: 14px; font-weight: 500; color: rgb(169,169,169); margin-top: 2px; }
+.ipad .ph-row:has(.pplib) { gap: 17px; }
+.ipad .ppv { flex: none; width: 287px; text-align: left; }
+.ipad .ppv .a { position: relative; width: 287px; height: 161px; border-radius: 7px; overflow: hidden; margin-bottom: 8.5px; }
+.ipad .ppv b { display: block; font-weight: 400; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ipad .ppv small { display: block; font-size: 12px; font-weight: 500; color: rgba(255,255,255,.62); margin-top: 1.5px; }
+.ipad .pptabs { display: flex; gap: 17px; padding: 0 48px; }
+.ipad .pptabs button { height: 24.8px; padding: 0 12px; border-radius: 13px; font: 600 15px -apple-system, system-ui, sans-serif; color: rgb(214,214,214); }
+.ipad .pptabs button.on { color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.42); }
+.ipad .ppfilm { padding: 5px 48px 0; display: grid; }
+.ipad .ppfilm > * { display: flex; gap: 17px; align-items: baseline; padding: 9px 0; font-size: 16.5px; text-align: left; }
+.ipad .ppfilm .y { color: rgb(165,165,165); font-variant-numeric: tabular-nums; }
+.ipad .ppfilm .r { color: rgb(165,165,165); }
+.ipad .ppfilm em { display: block; font-style: normal; font-size: 13px; color: rgb(236,170,32); margin-top: 1px; }
 .ipad .pdwrap .pdedge { position: absolute; top: 0; left: 0; right: 0; height: 90px; z-index: 3; pointer-events: none; backdrop-filter: blur(10px); -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent); opacity: 0; transition: opacity .2s; }
 .ipad .pdwrap.scrolled .pdedge { opacity: 1; }
 /* iPad: «Se alle»- og søkearket (fullskjerm): rund ✕, tittelen midtstilt, rutenett 157 + 28, 17 mellom radene */
@@ -1460,7 +1494,7 @@ const DEVICES = {
   ipad: { label: 'iPad', icon: 'tablet', frame: 'tablet', w: 1180, h: 820, nav: 'bottom', fs: 14.5, gut: 28, os: 'ios',
     tech: ['SwiftUI', 'AVKit', 'Liquid Glass (iPadOS 26)'], path: 'apps/apple/', title: 'iPad',
     status: 'Kompilert i GitHub Actions (iOS, tvOS, macOS). Plex-oppsett med Skjold-merkevare: glass-fanelinje øverst, plakat-hjem og store detaljsider.',
-    points: ['«Neste episode» som i Plex: et lite kort med «Spill av» og «Lukk» med en gang rulleteksten starter, og de siste 10 sekundene en helside «Etter avspilling» med «Nettopp avspilt» (spill av på nytt), «Neste • 10» som teller ned og spiller neste, neste episodes tittel og omtale, og «På dekk» fra Fortsett å se; etter tre på rad står det bare «Neste». Dra ned lukker siden, ✕ lukker spilleren', 'Aktivitetsringen i toppfeltet (administratorer): ring med fremdrift mens noe kjører, popover med «Skanner Serier:», prosent, «Fant: The Blacklist · S11 E3», resultatet («Serier: 3 nye (…)» / «Ingen nye filer») og «Skann alle biblioteker»; «⋯» i filterraden på Filmer og Serier har «Skann bibliotekfiler». Hjem og biblioteket lastes på nytt når serveren har fått nye titler', '«Prøv uten server» på første oppsettskjerm (for App Review): hele appen med Blender Foundations åpne filmer (CC BY), plakater tegnet i appen, fremdrift og favoritter i minnet, en liten «DEMO»-pille og «Avslutt demo» i Innstillinger. Nedlasting, «Se sammen», Chromecast, Direkte-TV og administrasjon sier «Ikke tilgjengelig i demoen – koble til din egen Skjold-server.» Ingenting lagres', 'Detaljsiden som Plex, målt med PIL på skjermbilder fra samme iPad: hele siden tones i fire hjørnefarger fra bildet (sesongsiden fra sesongplakaten), fargen tones inn når siden åpnes og når du bytter sesong, bakgrunnsbildet oppe til høyre ruller bort mens fargen ligger fast, og seriens navn dukker opp midt i toppen. Logo og «Sesong 1 ⌄» bunnstilt 308 pt fra toppen, metalinje 12 pt med aldersboks, vurderinger med egne ikoner, hvit kapsel (230 pt med seks knapper) og runde knapper med etikett, omtale 14/18, «Regissert av …», tabellen Video/Lyd/Undertekster og 36,5 pt mellom seksjonene', '«Se alle»: trykk på «Nylig lagt til i Serier ›» eller «… Filmer ›» på Hjem for et fullskjermsark med ✕, tittelen midtstilt og 6 kolonner (157 pt + 28 pt); seriene samles som hos Plex («S2 • E8» + episodetittel, eller «Sesong 3» med antallet usette), filmene viser datoen de ble lagt til', 'Søk som fullskjermsark: Media / Personer, hvitt søkefelt med filterknapp, «Nylige søk» som brikker med «Slett historikk» i gull, «Populære søk» som plakatrad og treffene i samme rutenett', 'Plakatkortene har samme mål som Plex på samme iPad: 157 × 236 pt, 16 mellom, marg 48, tittel 13,5 og «S1 • E3» 12, fremdriften inne i plakaten, usette og sett som mørk firkant i hjørnet, og servernavnet under «Nylig lagt til»-overskriftene. Sveip fra venstre kant går tilbake, ikke til sidepanelet. Biblioteket: tittelen på linje med filtrene, sorteringen som første brikke i filterraden', 'Egen feilside i Skjold-stil (merket i en glød, tittel, hvit «Prøv igjen»); når medie-motoren starter, prøver den igjen av seg selv. Sidepanelet har SKJOLD-merket på linje med panelknappen', '«Logg inn med passkey» bruker den universelle Skjold-passkeyen når serveren er koblet til Skjold Cloud', '«Se sammen» med romkode, QR, forslag og vert; avspilling i takt med de andre', 'Skrevet logo (Vifte + SKJOLD) uten glassboble, og samme toppfelt på alle faner: logo til venstre, søk, AirPlay, Cast, Favoritter og profil til høyre', 'Skann QR-koden på TV-en med kameraet: nettsiden sender koden til appen, og du godkjenner med ett trykk', 'Koksgrå bakgrunn som Plex på iPad, også i Filmer, Serier, Nedlastinger og Innstillinger', 'Strammere detaljside: mindre logo, knapper og tekst, og fanelinjen skjules', 'Logo, fanelinje og ikoner på samme linje, Skjold-ringen rundt profilbildet', 'Oppstartsanimasjon med Vifte-logoen', 'Innstillinger → Appikon: «Vifte», «Stor og liten» eller «Skjermstabel»', 'Flytende Liquid Glass-fanelinje øverst (iPadOS 26): sidepanel, Hjem / Bibliotek / Oppdag / Nedlastinger, søk', 'Hjem i Plex-oppsett: rene plakater med fremdrift inni, «S1 • E3», «Nylig lagt til i Serier ›» med nyeste tittel under', 'Spiller: «Undertekster» og «Innstillinger» som svarte kort nederst med radioknapper (Kvalitet / Undertekster / Lyd / Avspillingsalternativer)', 'Detaljside: stor logo, vurderinger som glassbrikker (TMDB, kritikere), hvit kapsel med fremdriftsring, «Start på nytt», sesonger som plakatrad og cast-knapp øverst til høyre', 'Ny spiller og nye serie-/filmsider (samme design som iPhone, større)', 'Sesongvelger som ark med plakater og antall episoder', 'Liquid Glass: flytende glass-sidepanel med seksjonen «Bibliotek»', 'Plakatbildet fortsetter uskarpt under sidepanelet', 'Sidepanel som kan skjules (iPadOS 18)', 'Bredere rutenett og to kolonner på detaljsider', 'Bilde-i-bilde og nedlastinger'] },
+    points: ['«Neste episode» som i Plex: et lite kort med «Spill av» og «Lukk» med en gang rulleteksten starter, og de siste 10 sekundene en helside «Etter avspilling» med «Nettopp avspilt» (spill av på nytt), «Neste • 10» som teller ned og spiller neste, neste episodes tittel og omtale, og «På dekk» fra Fortsett å se; etter tre på rad står det bare «Neste». Dra ned lukker siden, ✕ lukker spilleren', 'Personsiden som Plex på iPad (målt på eierens skjermbilder): portrett 240 × 360 med navn 32 pt, yrke, runde lenkeknapper og «Del», biografi på tre linjer (trykk for alt) og «Født 5. januar 1990 (36 år)»; så «Filmer og serier i mediebiblioteker» med servernavnet under, «Mediebiblioteker»-kort som åpner titlene i biblioteket, «Kjent for» fra TMDB (også titler som ikke finnes på serveren, uten strømmelogoer), «Utvalgte videoer» (trailere og ekstramateriale), «Du har sett dem i» og «Filmografi» med fanene Skuespiller, Opptredener, Regi og Manus – titler på serveren får «På Skjold» i gult og åpner detaljsiden. Navnet dukker opp midt i toppen når du ruller', 'Aktivitetsringen i toppfeltet (administratorer): ring med fremdrift mens noe kjører, popover med «Skanner Serier:», prosent, «Fant: The Blacklist · S11 E3», resultatet («Serier: 3 nye (…)» / «Ingen nye filer») og «Skann alle biblioteker»; «⋯» i filterraden på Filmer og Serier har «Skann bibliotekfiler». Hjem og biblioteket lastes på nytt når serveren har fått nye titler', '«Prøv uten server» på første oppsettskjerm (for App Review): hele appen med Blender Foundations åpne filmer (CC BY), plakater tegnet i appen, fremdrift og favoritter i minnet, en liten «DEMO»-pille og «Avslutt demo» i Innstillinger. Nedlasting, «Se sammen», Chromecast, Direkte-TV og administrasjon sier «Ikke tilgjengelig i demoen – koble til din egen Skjold-server.» Ingenting lagres', 'Detaljsiden som Plex, målt med PIL på skjermbilder fra samme iPad: hele siden tones i fire hjørnefarger fra bildet (sesongsiden fra sesongplakaten), fargen tones inn når siden åpnes og når du bytter sesong, bakgrunnsbildet oppe til høyre ruller bort mens fargen ligger fast, og seriens navn dukker opp midt i toppen. Logo og «Sesong 1 ⌄» bunnstilt 308 pt fra toppen, metalinje 12 pt med aldersboks, vurderinger med egne ikoner, hvit kapsel (230 pt med seks knapper) og runde knapper med etikett, omtale 14/18, «Regissert av …», tabellen Video/Lyd/Undertekster og 36,5 pt mellom seksjonene', '«Se alle»: trykk på «Nylig lagt til i Serier ›» eller «… Filmer ›» på Hjem for et fullskjermsark med ✕, tittelen midtstilt og 6 kolonner (157 pt + 28 pt); seriene samles som hos Plex («S2 • E8» + episodetittel, eller «Sesong 3» med antallet usette), filmene viser datoen de ble lagt til', 'Søk som fullskjermsark: Media / Personer, hvitt søkefelt med filterknapp, «Nylige søk» som brikker med «Slett historikk» i gull, «Populære søk» som plakatrad og treffene i samme rutenett', 'Plakatkortene har samme mål som Plex på samme iPad: 157 × 236 pt, 16 mellom, marg 48, tittel 13,5 og «S1 • E3» 12, fremdriften inne i plakaten, usette og sett som mørk firkant i hjørnet, og servernavnet under «Nylig lagt til»-overskriftene. Sveip fra venstre kant går tilbake, ikke til sidepanelet. Biblioteket: tittelen på linje med filtrene, sorteringen som første brikke i filterraden', 'Egen feilside i Skjold-stil (merket i en glød, tittel, hvit «Prøv igjen»); når medie-motoren starter, prøver den igjen av seg selv. Sidepanelet har SKJOLD-merket på linje med panelknappen', '«Logg inn med passkey» bruker den universelle Skjold-passkeyen når serveren er koblet til Skjold Cloud', '«Se sammen» med romkode, QR, forslag og vert; avspilling i takt med de andre', 'Skrevet logo (Vifte + SKJOLD) uten glassboble, og samme toppfelt på alle faner: logo til venstre, søk, AirPlay, Cast, Favoritter og profil til høyre', 'Skann QR-koden på TV-en med kameraet: nettsiden sender koden til appen, og du godkjenner med ett trykk', 'Koksgrå bakgrunn som Plex på iPad, også i Filmer, Serier, Nedlastinger og Innstillinger', 'Strammere detaljside: mindre logo, knapper og tekst, og fanelinjen skjules', 'Logo, fanelinje og ikoner på samme linje, Skjold-ringen rundt profilbildet', 'Oppstartsanimasjon med Vifte-logoen', 'Innstillinger → Appikon: «Vifte», «Stor og liten» eller «Skjermstabel»', 'Flytende Liquid Glass-fanelinje øverst (iPadOS 26): sidepanel, Hjem / Bibliotek / Oppdag / Nedlastinger, søk', 'Hjem i Plex-oppsett: rene plakater med fremdrift inni, «S1 • E3», «Nylig lagt til i Serier ›» med nyeste tittel under', 'Spiller: «Undertekster» og «Innstillinger» som svarte kort nederst med radioknapper (Kvalitet / Undertekster / Lyd / Avspillingsalternativer)', 'Detaljside: stor logo, vurderinger som glassbrikker (TMDB, kritikere), hvit kapsel med fremdriftsring, «Start på nytt», sesonger som plakatrad og cast-knapp øverst til høyre', 'Ny spiller og nye serie-/filmsider (samme design som iPhone, større)', 'Sesongvelger som ark med plakater og antall episoder', 'Liquid Glass: flytende glass-sidepanel med seksjonen «Bibliotek»', 'Plakatbildet fortsetter uskarpt under sidepanelet', 'Sidepanel som kan skjules (iPadOS 18)', 'Bredere rutenett og to kolonner på detaljsider', 'Bilde-i-bilde og nedlastinger'] },
   mac: { label: 'Mac', icon: 'laptop', frame: 'window mac', w: 1280, h: 800, nav: 'webshell', fs: 15, gut: 40, os: 'mac',
     tech: ['SwiftUI', 'macOS 14+', 'AVPlayerView', 'Liquid Glass (macOS 26)'], path: 'apps/apple/Shared/Mac/', title: 'Mac',
     status: 'Native macOS-app (SwiftUI, ikke nettvisning) som er en kopi av webklienten. Kompilert i GitHub Actions med Xcode 26.',
@@ -1842,9 +1876,9 @@ function phCal(d) {
 
 function phNav(d) {
   if (isPad(d)) {
-    // iPad som Plex (eierens ønske 1.12.2026): ingen sidepanel og ingen fanelinje øverst – en flytende kapsel nederst
-    // (Hjem, Filmer, Serier, For deg, Kalender). Borte på detaljsiden, som hos Plex.
-    if (['identify', 'player', 'detail'].includes(st.screen)) return '';
+    // iPad (eierens valg 1.12.2026): ingen sidepanel – en flytende kapsel i Liquid Glass øverst, midt mellom logoen og
+    // ikonene (Hjem, Filmer, Serier, For deg, Kalender). Borte på detaljsiden og personsiden.
+    if (['identify', 'player', 'detail', 'person'].includes(st.screen)) return '';
     const kind = st.pkind || 'shows';
     const cur = st.screen === 'libraries' ? kind : ['foryou', 'calendar'].includes(st.screen) ? st.screen : 'home';
     const tabs = [['home', 'Hjem', 'home'], ['movies', 'Filmer', 'film'], ['shows', 'Serier', 'tv'], ['foryou', 'For deg', 'sparkle'], ['calendar', 'Kalender', 'cal']];
@@ -2240,7 +2274,7 @@ function padDetail(d) {
       <div class="pdcrew2">Skapt av Kari Strand</div></div>`;
   const seasons = padRow('2 sesonger', [1, 2].map((k) => padCard({ ...it, h: it.h + k * 40 }, { title: 'Sesong ' + k, sub: k === 1 ? '5 episoder' : '6 episoder', played: k === 1, ep: true, attr: `data-act="pdSeason-${k}"` })).join(''));
   const eps = `<section class="pdeps"><h3>5 episoder</h3><div>${it.eps.map((e) => `<button class="pdep" data-play="s1"><div class="th"><div>${art({ ...it, h: it.h + e.n * 23 }, 'thumb', .6)}</div><span class="code">${e.p === 1 ? ic('check') : ''}E${e.n}</span>${e.p > 0 && e.p < 1 ? `<div class="pdbar"><i style="width:${e.p * 100}%"></i></div>` : ''}</div><div style="min-width:0"><b>${e.t}</b><small class="d">${12 + e.n}. jan. 2022</small><small>${e.ov}</small></div></button>`).join('')}</div></section>`;
-  const cast = `<section class="ph-sec pdcastsec"><button class="pdh" data-act="noop"><span class="pdh-t">Rolleliste og stab${ic('back', 'class="i cv" style="transform:scaleX(-1)"')}</span></button><div class="ph-row pdcast">${creditsMap(([role, name], i) => `<button class="pdp"><div class="a" style="background:hsl(${30 + i * 50},35%,30%)">${name.split(' ').map((x) => x[0]).join('')}</div><b>${name}</b><small>${role}</small></button>`).join('')}</div></section>`;
+  const cast = `<section class="ph-sec pdcastsec"><button class="pdh" data-act="noop"><span class="pdh-t">Rolleliste og stab${ic('back', 'class="i cv" style="transform:scaleX(-1)"')}</span></button><div class="ph-row pdcast">${creditsMap(([role, name], i) => `<button class="pdp" data-act="pdPerson"><div class="a" style="background:hsl(${30 + i * 50},35%,30%)">${name.split(' ').map((x) => x[0]).join('')}</div><b>${name}</b><small>${role}</small></button>`).join('')}</div></section>`;
   const similar = padRow('Mer som dette', [S2, M[1], S3, M[6], M[4], M[0]].map((x) => padCard(x)).join(''));
   const title = `${it.t}`;
   return `<div class="pdwrap">${fields}
@@ -2249,6 +2283,35 @@ function padDetail(d) {
       ${head}<div class="pdsecs2">${season ? eps : seasons}${cast}${season ? '' : similar}</div></div>
     <div class="pdedge"></div><div class="pdtitle">${title}</div>
     <button class="pdtop" data-act="${season ? 'pdSeason-0' : 'pdBack'}" style="left:10px;top:32px;width:44px;height:44px" aria-label="Tilbake">${ic('back')}</button><button class="pdtop" data-act="noop" style="right:10px;top:32px;width:44px;height:44px" aria-label="Cast">${ic('cast')}</button>${menu}</div>`;
+}
+/* Personsiden på iPad som Plex (målt på eierens skjermbilder 1.12.2026): portrett, navn, yrke, lenker og «Del», biografi
+   og «Født»; så «Filmer og serier i mediebiblioteker», «Mediebiblioteker», «Kjent for» (også titler som ikke finnes på
+   serveren – uten strømmelogoer), «Utvalgte videoer», «Du har sett dem i» og «Filmografi» med faner og «På Skjold» i gult */
+function padPerson(d) {
+  const name = 'Maren Lie', server = 'Skjold', tab = st.ppTab || 'acting';
+  const here = [[S, '2 sesonger'], [M[1], '2023'], [M[6], '2022']];
+  const lib = (icon, l) => `<button class="pplib" data-nav="${icon === 'tv' ? 'shows' : 'movies'}"><span class="av">${ic(icon)}</span><span><b>${server}</b><small>${l}</small></span></button>`;
+  const known = [[M[1], '2023'], [S, '2 sesonger'], [{ ...M[2], id: 'x1', t: 'Kaldt vann', y: 2025, h: 120 }, '2025'], [{ ...S2, id: 'x2', t: 'Havgapet', h: 330 }, '3 sesonger'], [M[6], '2022']];
+  const vids = [[S, 'Vinterhavn • Trailer', 'Hadde premiere 14. januar 2022'], [M[1], 'Den siste fergen • Bak kamera', 'Hadde premiere 3. mars 2023']];
+  const acting = [[2026, 'Havgapet', 'Sigrid', 0], [2025, 'Kaldt vann', 'Hanne', 0], [2023, 'Den siste fergen', 'Kaptein Moe', 1], [2022, 'Vinterhavn', 'Ingrid Hætta', 1], [2022, 'Vardø 1621', 'Maren', 1], [2017, 'Nordavind', 'Lise', 0]];
+  const self = [[2025, 'Filmfestivalen 2025', 'Self'], [2025, 'Kveldsshowet', 'Self - Guest'], [2024, 'Bak kamera: Vinterhavn', 'Self'], [2023, 'Morgensofaen', 'Self - Guest'], [2022, 'Kulturnytt', 'Self']];
+  const rows = (tab === 'self' ? self.map(([y, t, r]) => [y, t, r, 0]) : acting).map(([y, t, r, loc]) => `<${loc ? 'button data-open="s1"' : 'div'}><span class="y">${y}</span><span>${t} <span class="r">som ${r}</span>${loc ? `<em>På ${server}</em>` : ''}</span></${loc ? 'button' : 'div'}>`).join('');
+  const sec = (title, top, body) => `<section class="ppsec" style="margin-top:${top}px"><h3>${title}</h3>${body}</section>`;
+  const head = `<div class="pph"><div class="por" style="background:linear-gradient(160deg,hsl(30,35%,38%),hsl(20,30%,16%))">ML</div><div class="col">
+      <h1>${name}</h1><div class="job">Skuespiller</div>
+      <div class="pplinks"><button aria-label="Instagram">${ic('eye')}</button><button aria-label="Nettside">${ic('globe')}</button><button class="del" data-act="noop">Del</button></div>
+      <p class="ppbio">${name} er en norsk skuespiller fra Tromsø. Hun ble kjent som Ingrid Hætta i krimserien Vinterhavn, og har siden spilt i Den siste fergen og Vardø 1621. Hun har gitt stemme til flere animasjonsfilmer, er en fast gjest i talkshow og leder i dag et lite teater i Nord-Norge der hun også skriver og regisserer egne stykker for barn og unge.</p>
+      <div class="ppborn"><span>Født</span>5. januar 1990 (36 år)</div></div></div>`;
+  const body = sec('Filmer og serier i mediebiblioteker', 28.4, `<div class="ph-row">${here.map(([it, sub]) => padCard(it, { sub, sub2: server, played: it.id === 'm2' })).join('')}</div>`)
+    + sec('Mediebiblioteker', 75.5, `<div class="ph-row">${lib('tv', 'Serier')}${lib('film', 'Filmer')}</div>`)
+    + sec('Kjent for', 68.5, `<div class="ph-row">${known.map(([it, sub]) => padCard(it, { sub, attr: it.id.startsWith('x') ? 'data-act="noop"' : `data-open="${it.id}"` })).join('')}</div>`)
+    + sec('Utvalgte videoer', 37, `<div class="ph-row">${vids.map(([it, t, sub]) => `<button class="ppv" data-play="${it.id}"><div class="a">${art(it, 'thumb')}</div><b>${t}</b><small>${sub}</small></button>`).join('')}</div>`)
+    + sec('Du har sett dem i', 37, `<div class="ph-row">${[[S, ''], [M[1], '2023']].map(([it, sub]) => padCard(it, { sub: sub || '2022' })).join('')}</div>`)
+    + sec('Filmografi', 37, `<div class="pptabs"><button class="${tab === 'acting' ? 'on' : ''}" data-act="ppTab-acting">Skuespiller (6)</button><button class="${tab === 'self' ? 'on' : ''}" data-act="ppTab-self">Opptredener (5)</button></div><div class="ppfilm">${rows}</div>`);
+  return `<div class="pdwrap ppwrap">
+    <div class="pdd" onscroll="this.parentNode.classList.toggle('scrolled', this.scrollTop > 110)">${head}${body}<div style="height:60px"></div></div>
+    <div class="pdedge"></div><div class="pdtitle">${name}</div>
+    <button class="pdtop" data-act="ppBack" style="left:10px;top:32px;width:44px;height:44px" aria-label="Tilbake">${ic('back')}</button></div>`;
 }
 function iosDetail(d) {
   const it = S, compact = d.w < 500;
@@ -2639,6 +2702,7 @@ function screenView(d) {
       case 'calendar': return phCal(d);
       case 'player': return phHome(d) + player(d);
       case 'search': if (isPad(d)) return padHome(d) + padSearch(d); break;
+      case 'person': if (isPad(d)) return padPerson(d); break;
     }
   }
   if (st.screen === 'admin') return adminScreen(d);
@@ -2712,7 +2776,7 @@ function renderChrome() {
   const d = DEVICES[st.dev];
   document.getElementById('devices').innerHTML = Object.entries(DEVICES).map(([k, v]) => `<button aria-pressed="${k === st.dev}" data-dev="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[v.icon]}</svg>${v.label}</button>`).join('');
   const L = ['launch', 'Oppstart'];
-  const list = d.tv ? TV_SCREENS : isPh(d) ? [L, ...PH_SCREENS.slice(0, 6), ['profiles', 'Profiler'], ...PH_SCREENS.slice(6)]
+  const list = d.tv ? TV_SCREENS : isPh(d) ? [L, ...PH_SCREENS.slice(0, 6), ['profiles', 'Profiler'], ...PH_SCREENS.slice(6, 7), ...(isPad(d) ? [['person', 'Person']] : []), ...PH_SCREENS.slice(7)]
     : d.os === 'mac' ? [L, ...SCREENS.slice(0, 3), ['webcal', 'Kalender'], ['request', 'Søk og last ned'], ['party', 'Se sammen'], ['profiles', 'Profiler'], ...SCREENS.slice(3, 8), ['admin', 'Innstillinger']]
     : d.os === 'web' ? [L, ...SCREENS.slice(0, 3), ['webcal', 'Kalender'], ['request', 'Søk og last ned'], ['party', 'Se sammen'], ['profiles', 'Profiler'], ['cloud', 'Skjold Cloud'], ['admin', 'Innstillinger'], ...SCREENS.slice(3, 4), ['editor', 'Rediger'], ...SCREENS.slice(4)]
     : [L, ...SCREENS];
@@ -2916,12 +2980,15 @@ scaler.addEventListener('click', (e) => {
   if (ds.act && ds.act.startsWith('pstab-')) { st.pstab = ds.act.slice(6); return render(); }
   if (ds.act && ds.act.startsWith('psq-')) { st.psq = ds.act.slice(4); return render(); }
   if (ds.act && ds.act.startsWith('pdSeason-')) { st.pdSeason = +ds.act.slice(9); return render(); }
+  if (ds.act && ds.act.startsWith('ppTab-')) { st.ppTab = ds.act.slice(6); return render(); }
   switch (ds.act) {
     case 'padallClose': st.padall = null; return render();
     case 'padSearchClose': st.psq = ''; return go('home');
     case 'psClear': st.psCleared = true; return render();
     case 'pdSeasonNext': st.pdSeason = st.pdSeason === 1 ? 2 : 1; return render();
     case 'pdBack': st.pdSeason = 0; return go('home');
+    case 'ppBack': st.ppTab = null; return go('detail');
+    case 'pdPerson': return go('person');
     case 'menu': st.menu = !st.menu; st._keepScroll = true; return render();
     case 'pmenu': st.pmenu = !st.pmenu; st._keepScroll = true; return render();
     // Aktivitet (iPhone/iPad): panelet, «Skann alle biblioteker» og «Skann bibliotekfiler» i bibliotekmenyen
