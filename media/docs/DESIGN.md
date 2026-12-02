@@ -154,6 +154,9 @@ som nå lager de samme klassene).
 - **Seksjonshode** `.sect-head` og hyllene `.shelf__title` (`--fs-heading`).
 - **Tom tilstand / feil / lasting** `EmptyState`, `ErrorState`, `PageLoader`, `Spinner` (`components/Feedback.tsx`);
   i grupper i administrasjonen `.a-empty` med samme tekststil.
+- **Plugin-ikoner** `PluginIcon` (`components/pluginIcons.tsx`, data i `pluginCatalog.ts`): Skjolds egne glyfer for vanlige
+  Jellyfin-plugins (TMDb, OMDb, TVDB, AniDB, MusicBrainz …) og én per kategori, på dempede flater i merkevarens toner.
+  Aldri tredjepartslogoer. Innstillingene til pluginene vises i Skjolds eget ark (`pages/settings/PluginSettings.tsx`).
 - **Dialog / ark / meny / varsel** `Modal`, `Menu`, `.popover`, `.sdrop`, `.alist`, `.a-sheet`, `.a-drawer`, `.toast`:
   alle på `--surface-pop` med `--line-strong` og `--shadow-pop`.
 

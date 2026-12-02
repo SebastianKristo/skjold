@@ -834,7 +834,7 @@ Item ids are Jellyfin ids in engine mode. Clients don't change.
 | POST | `/api/plugins/install` | `{ guid, name, version?, repositoryUrl? }` |
 | POST | `/api/plugins/:id/:version/enable` · `/disable` | |
 | DELETE | `/api/plugins/:id/:version` | uninstall |
-| GET / PUT | `/api/plugins/:id/configuration` | plugin configuration JSON |
+| GET / PUT | `/api/plugins/:id/configuration` | the plugin's configuration as JSON (Jellyfin `GET/POST /Plugins/{id}/Configuration`). `:id` must be a GUID (else `400`). Secret fields (names ending in `Password`, `ApiKey`, `Token`, `Secret`, `Pin`) come back as `••••••••`. PUT takes an object and merges it onto the stored configuration (fields not sent are kept); a masked secret means «unchanged», `""` clears it. Returns the saved configuration (masked). Used by the Skjold sheets in Metadata og plugins (web `pages/settings/PluginSettings.tsx`) |
 | GET / PUT | `/api/plugins/repositories` | `{ name, url, enabled }[]` |
 
 Settings (`/api/settings`): `engineMode: "builtin"|"jellyfin"`, `jellyfinManaged: bool`, `jellyfinUrl`, `jellyfinApiKey` (secret, masked).
