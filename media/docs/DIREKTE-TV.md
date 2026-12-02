@@ -28,6 +28,35 @@ API-et står i [API.md § Direkte-TV](API.md#direkte-tv-docsdirekte-tvmd).
   (↑/↓), TV-guide-rute (g) og «Til direkte» etter pause.
 - **Barneprofiler** ser bare barnekanalene (NRK Super, SVT Barn, DR Ramasjang).
 
+## Direkte avspilling via Skjold (uten Jellyfin-omkoding)
+
+Kanaler med H.264 og AAC spilles direkte: klienten spiller kringkasterens egen HLS-strøm, men alt går gjennom
+Skjold-serveren. Jellyfin og ffmpeg er ikke med, så omkoding (vaapi) og tuner-adresser i Jellyfin kan ikke gi svart bilde.
+
+- **Når:** hovedlisten sier H.264 (`avc1`/`avc3`) og AAC (`mp4a.40.x`) i `CODECS`, lyden ligger i samme spor som bildet,
+  og medielisten svarer uten DRM. NRK1/NRK2/NRK3 (muxed-strømmen) er slik. Mangler `CODECS`, eller er det HEVC, AC-3 eller
+  egne lydspor, brukes Jellyfin som før.
+- **Hovedlisten** (`/api/livetv/play/<kanal>/master.m3u8`) har variantene opp til kvaliteten brukeren har valgt
+  (Skjolds valg først). Medielistene peker til Skjold.
+- **Medielisten** hentes fersk fra kringkasteren og kortes ned til de siste 15 segmentene, med live-kanten som start
+  (`#EXT-X-START`). Nøkkelen (AES-128) og segmentene skrives om til Skjold.
+- **Segmentene** strømmes rett gjennom (ingen bufring), med `Content-Type` (`video/mp2t`), `Cache-Control` og CORS.
+  Klienten slipper CORS mot CDN-et, og geosperren gjelder serverens IP.
+- **Sikkerhet:** adressene er signert per bruker og kanal (hovedlisten og medielisten i 8 timer, nøkkelen og segmentene
+  i 10–20 minutter). Proxyen henter bare adresser Skjold selv har skrevet inn, og bare fra vertene i den valgte strømmen.
+  Den er ingen åpen proxy. Deaktiveres brukeren eller slås kanalen av, slutter adressene å virke.
+- **Reserve:** feiler spilleren (fatal feil), eller kommer det ikke bilde innen 8 sekunder, ber klienten om Jellyfin-
+  strømmen. Grunnen står i serverloggen.
+- **Klientene:** web (hls.js; Safari bruker innebygd HLS) og Mac-appen (AVPlayer). iPhone, iPad, Apple TV og Android
+  har ikke Direkte-TV ennå.
+
+Serverloggen sier hvilken vei hver avspilling bruker:
+
+- `direkte-TV: NRK2 spilles direkte via Skjold (avc1.64001f, mp4a.40.2)`
+- `direkte-TV: NRK2 kan ikke spilles direkte (…) – bruker Jellyfin`
+- `direkte-TV: direkte avspilling feilet i klienten (ingen bilde etter 8 s) – faller tilbake til Jellyfin`
+- `direkte-TV: NRK2 spilles via Jellyfin (omkoding)` eller `(remux)`
+
 ## Ferdige kanaler
 
 | Nr. | Kanal | Hvor | Strøm (offisiell kilde) | Programoversikt |
@@ -130,7 +159,8 @@ Derfor går medielisten gjennom Skjold-serveren for alle de ferdige kanalene (NR
   spiller gjør: først uten overskrifter, så med `Origin`/`Referer` fra kanalens egen side (NRK: `https://tv.nrk.no`,
   SVT: `https://www.svtplay.se`, DR: `https://www.dr.dk`). Svaret må være 16 byte. Nøkkelen bufres i 2 minutter, og
   serveren husker hvilke overskrifter som virket.
-- **Segmentene** går rett til kringkasterens CDN. De virker uten overskrifter.
+- **Segmentene** går rett til kringkasterens CDN. De virker uten overskrifter. (Ved direkte avspilling går de gjennom
+  Skjold, se over.)
 - **Bare Jellyfin:** adressene under `/stream/` er signert med den hemmelige feed-nøkkelen (HMAC) og har utløpstid.
   Signaturen gjelder én kanal og én adresse hos kringkasteren, så de kan ikke brukes til å hente noe annet.
 - SAMPLE-AES, FairPlay og Widevine røres ikke (det er DRM), og geosperrer omgås ikke: nøkkelen hentes fra
@@ -160,6 +190,18 @@ For krypterte strømmer viser «Test» også:
 
 Konklusjonen sier hva som var galt (f.eks. at nøkkelen bare virker med overskrifter, eller at NRK ga 403) og hva Skjold
 gjør med det.
+
+«Test» sier også om kanalen kan **spilles direkte via Skjold** (og hvorfor ikke), og viser **Jellyfin-veien**:
+
+- **Tuneren:** om tuneren i Jellyfin peker til Skjolds spilleliste med dagens adresse og nøkkel.
+- **Hentet fra Skjold:** når Jellyfin sist hentet hovedlisten, medielisten og nøkkelen fra Skjold (siden serveren
+  startet). «aldri» betyr at Jellyfin ikke når Skjold på adressen under *Avansert*.
+- **ffmpeg:** den siste ffmpeg-loggen Jellyfin skrev for kanalen (fra `/System/Logs`): når, hvor ffmpeg leser kanalen
+  fra (Skjold-adressen, en gammel Skjold-adresse eller rett fra kringkasteren), feillinjene og kommandoen. Adressene i
+  kommandoen er maskert.
+- Leser Jellyfin kanalen fra en gammel adresse, står det «Trykk «Oppdater kanaler i Jellyfin»», med knappen. Den synker
+  tunerne og starter «Refresh Guide», så Jellyfin leser spillelisten på nytt. Det skjer også av seg selv et par sekunder
+  etter at kanalene er lagret.
 
 ## Legge til en egen lovlig kilde
 
@@ -196,4 +238,5 @@ og på/av. Bruk bare kilder du har lov til å bruke.
 - Ingen opptak (DVR) og ingen tidsforskyvning utover det HLS-vinduet strømmen selv har.
 - Spilleren for direkte-TV er en egen skjerm (`/tv/play/:kanal`) med filmspillerens utseende – den har ikke miniavspiller
   eller casting ennå.
+- Direkte avspilling via Skjold tar ikke med undertekster fra kringkasteren (egne undertekstlister) eller egne lydspor.
 - Appene (Apple/Android) kommer senere; API-et er laget for dem.

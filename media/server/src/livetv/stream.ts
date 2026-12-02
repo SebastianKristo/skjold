@@ -11,7 +11,7 @@
  */
 import crypto from 'node:crypto';
 import { HttpError } from '../util/misc.js';
-import { absolutizePlaylist, parseMasterPlaylist, pickVariant, singleVariantPlaylist } from './m3u.js';
+import { absolutizePlaylist, parseMasterPlaylist, pickVariant, singleVariantPlaylist, type HlsMaster } from './m3u.js';
 import { LIVE_EDGE_SEGMENTS, defaultFetcher, fetchKey, maskUrl, rewriteMediaPlaylist, setStreamProblem, broadcaster, type Fetcher } from './hls.js';
 import { feedKey, internalBase } from './store.js';
 import type { PresetChannel } from './presets.js';
@@ -25,12 +25,17 @@ const KEY_WINDOW_S = 600;
 
 export type StreamKind = 'v' | 'a' | 'key';
 
-let derived: { from: string; key: Buffer } | null = null;
-function secret(): Buffer {
+const derived = new Map<string, { from: string; key: Buffer }>();
+/** Egen nøkkel per bruk (`label`), avledet av den hemmelige feed-nøkkelen. Byttes feed-nøkkelen, slutter alle adressene å virke. */
+export function derivedSecret(label: string): Buffer {
   const k = feedKey();
-  if (derived?.from !== k) derived = { from: k, key: crypto.createHmac('sha256', k).update('skjold-livetv-stream').digest() };
-  return derived.key;
+  const d = derived.get(label);
+  if (d?.from === k) return d.key;
+  const key = crypto.createHmac('sha256', k).update(label).digest();
+  derived.set(label, { from: k, key });
+  return key;
 }
+const secret = () => derivedSecret('skjold-livetv-stream');
 const sig = (channelId: string, kind: StreamKind, u: string, exp: number) =>
   crypto.createHmac('sha256', secret()).update(`${channelId}\n${kind}\n${exp}\n${u}`).digest('base64url').slice(0, 32);
 
@@ -86,16 +91,17 @@ async function getText(fetcher: Fetcher, url: string) {
 }
 
 /**
- * Henter en medieliste for Jellyfin. Svarer kringkasteren 401/403/404/410 (tokenet i adressen har gått ut), slås
- * kanalen opp på nytt (ferskt token) og samme valg av variant/lydspor gjøres i den nye hovedlisten.
+ * Henter en medieliste fra kringkasteren. Svarer kringkasteren 401/403/404/410 (tokenet i adressen har gått ut), slås
+ * kanalen opp på nytt (ferskt token) og `choose` velger samme variant/lydspor i den nye hovedlisten. Den nye adressen
+ * huskes i 6 timer. Gir teksten og adressen den kom fra (relative adresser i listen gjelder den).
  */
-export async function mediaPlaylistFor(
+export async function fetchMediaPlaylist(
   channelId: string,
   preset: PresetChannel | null,
-  kind: 'v' | 'a',
   upstream: string,
+  choose: (master: HlsMaster) => string | null | undefined,
   fetcher: Fetcher = defaultFetcher,
-): Promise<string> {
+): Promise<{ text: string; url: string }> {
   const m = moved.get(upstream);
   let url = m && Date.now() - m.at < MOVED_TTL_MS ? m.url : upstream;
   let r = await getText(fetcher, url).catch((e: any) => {
@@ -106,8 +112,7 @@ export async function mediaPlaylistFor(
     const master = await resolveStream(preset)
       .then((u) => getText(fetcher, u))
       .catch(() => null);
-    const pick = master && master.status < 400 && isMaster(master.text) ? pickVariant(parseMasterPlaylist(master.text)) : null;
-    const next = pick ? (kind === 'a' ? pick.audio?.uri : pick.variant.uri) : null;
+    const next = master && master.status < 400 && isMaster(master.text) ? choose(parseMasterPlaylist(master.text)) : null;
     if (master && next) {
       url = new URL(next, master.url).toString();
       moved.set(upstream, { url, at: Date.now() });
@@ -120,6 +125,22 @@ export async function mediaPlaylistFor(
     throw new HttpError(502, msg);
   }
   if (!r.text.trimStart().startsWith('#EXTM3U')) throw new HttpError(502, 'Kilden ga ikke en HLS-liste');
+  return { text: r.text, url: r.url };
+}
+
+/** Henter en medieliste for Jellyfin (samme valg av variant/lydspor som hovedlisten Jellyfin fikk). */
+export async function mediaPlaylistFor(
+  channelId: string,
+  preset: PresetChannel | null,
+  kind: 'v' | 'a',
+  upstream: string,
+  fetcher: Fetcher = defaultFetcher,
+): Promise<string> {
+  const choose = (master: HlsMaster) => {
+    const pick = pickVariant(master);
+    return pick ? (kind === 'a' ? pick.audio?.uri : pick.variant.uri) : null;
+  };
+  const r = await fetchMediaPlaylist(channelId, preset, upstream, choose, fetcher);
   return isMaster(r.text) ? proxiedMaster(channelId, r.text, r.url) : proxiedMedia(channelId, r.text, r.url);
 }
 

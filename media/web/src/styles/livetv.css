@@ -698,6 +698,20 @@
   color: var(--label-3);
   overflow-wrap: anywhere;
 }
+.ltv-diag__log {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: var(--r-sm, 8px);
+  background: var(--fill, rgba(255, 255, 255, 0.05));
+  font-size: var(--fs-caption);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ltv-diag__meta summary {
+  cursor: pointer;
+}
 .ltv-diag__steps {
   list-style: none;
   margin: 0;

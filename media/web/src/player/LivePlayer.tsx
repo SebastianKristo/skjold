@@ -1,6 +1,8 @@
 // Direkte-TV-spilleren: samme utseende og kontroller som filmspilleren (player.css), men i direktemodus – ingen
 // tidslinje å spole i, «DIREKTE»-merke, kanal opp/ned, «Til direkte» når man har pauset, og en TV-guide-rute med
-// det som går nå på de andre kanalene. Jellyfin åpner strømmen og leverer HLS gjennom Skjold (docs/DIREKTE-TV.md).
+// det som går nå på de andre kanalene. Kanaler med H.264 + AAC spilles direkte via Skjold (kringkasterens HLS gjennom
+// Skjold-serveren, uten omkoding); feiler det, eller kommer det ikke bilde innen 8 s, åpner Jellyfin strømmen og leverer
+// HLS gjennom Skjold som før (docs/DIREKTE-TV.md).
 import type HlsType from 'hls.js';
 import { loadHls } from './hlsLoader';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -11,11 +13,14 @@ import { useAuth } from '../auth/AuthContext';
 import { Spinner } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { errorMessage, useDocumentTitle, useInterval } from '../utils/hooks';
+import { clientLog } from '../utils/webPrefs';
 import { buildDeviceProfile, preferNativeHls, preferredQuality } from './deviceProfile';
 import { usePlayerHost } from './PlayerHost';
 import '../styles/livetv.css';
 
 const HIDE_AFTER_MS = 3000;
+/** Direkte via Skjold: kommer det ikke bilde innen så lenge, faller spilleren tilbake til Jellyfin */
+const DIRECT_PICTURE_MS = 8000;
 const VOLUME_KEY = 'skjold.volume';
 
 function readVolume(): number {
@@ -37,7 +42,10 @@ export function LivePlayerPage() {
   const sessionRef = useRef<string | null>(null);
 
   const [channels, setChannels] = useState<LiveChannel[] | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
+  /** Strømmen som spilles: direkte via Skjold eller Jellyfins HLS */
+  const [stream, setStream] = useState<{ url: string; direct: boolean } | null>(null);
+  /** Direkte avspilling feilet: hent Jellyfin-strømmen (satt av effekten som starter kanalen) */
+  const fallbackRef = useRef<((why: string) => void) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [playing, setPlaying] = useState(false);
@@ -73,27 +81,41 @@ export function LivePlayerPage() {
   useEffect(() => {
     if (!channelId) return;
     let cancelled = false;
+    let fellBack = false;
     setError(null);
     setLoading(true);
-    setUrl(null);
+    setStream(null);
     setBehind(false);
-    livetvApi
-      .play(channelId, { quality: preferredQuality(user?.preferences, !!system?.isRemote), device: buildDeviceProfile() })
-      .then((r) => {
-        if (cancelled) {
-          void livetvApi.stop(r.sessionId).catch(() => undefined);
-          return;
-        }
-        sessionRef.current = r.sessionId;
-        setUrl(r.url);
-      })
-      .catch((e) => {
-        if (cancelled) return;
-        setError(errorMessage(e));
-        setLoading(false);
-      });
+    const open = (direct: boolean, fallbackReason?: string) =>
+      livetvApi
+        .play(channelId, { quality: preferredQuality(user?.preferences, !!system?.isRemote), device: buildDeviceProfile(), direct, fallbackReason })
+        .then((r) => {
+          if (cancelled) {
+            if (r.sessionId) void livetvApi.stop(r.sessionId).catch(() => undefined);
+            return;
+          }
+          sessionRef.current = r.sessionId;
+          if (r.method === 'direct') clientLog.info('direkte-TV: spilles direkte via Skjold', r.directPlay?.codecs.join(', ') ?? '');
+          else clientLog.info('direkte-TV: spilles via Jellyfin', r.method);
+          setStream({ url: r.url, direct: r.method === 'direct' });
+        })
+        .catch((e) => {
+          if (cancelled) return;
+          setError(errorMessage(e));
+          setLoading(false);
+        });
+    fallbackRef.current = (why) => {
+      if (cancelled || fellBack) return;
+      fellBack = true;
+      clientLog.warn('direkte-TV: direkte avspilling feilet – bytter til Jellyfin', why);
+      setStream(null);
+      setLoading(true);
+      void open(false, why);
+    };
+    void open(true);
     return () => {
       cancelled = true;
+      fallbackRef.current = null;
       const sid = sessionRef.current;
       sessionRef.current = null;
       if (sid) void livetvApi.stop(sid).catch(() => undefined);
@@ -103,32 +125,55 @@ export function LivePlayerPage() {
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!url || !video) return;
+    if (!stream || !video) return;
     let disposed = false;
-    const src = mediaUrl(url)!;
+    const src = mediaUrl(stream.url)!;
+    const fallBack = (why: string) => {
+      if (disposed || !stream.direct) return false;
+      fallbackRef.current?.(why);
+      return true;
+    };
+    // Direkte via Skjold: bilde innen 8 s, ellers Jellyfin (autoplay-sperre teller ikke – da er bildet lastet likevel)
+    const watchdog = stream.direct
+      ? window.setTimeout(() => {
+          if (disposed) return;
+          if (video.videoWidth === 0 || video.readyState < 2) fallBack('ingen bilde etter 8 s');
+        }, DIRECT_PICTURE_MS)
+      : undefined;
     const tryPlay = () =>
       video.play().then(
         () => setAutoplayBlocked(false),
         (err: DOMException) => !disposed && err.name === 'NotAllowedError' && setAutoplayBlocked(true),
       );
+    const onNativeError = () => {
+      if (!fallBack(`innebygd HLS: ${video.error?.message || `feil ${video.error?.code ?? ''}`}`)) {
+        if (!disposed) setError('Sendingen stoppet. Kanalen kan være sperret utenfor sitt land, eller ikke sende akkurat nå.');
+      }
+    };
     (async () => {
       if (!preferNativeHls(video)) {
         const Hls = await loadHls();
         if (disposed) return;
         if (Hls.isSupported()) {
           let retries = 0;
+          // Jellyfin starter ffmpeg for direktestrømmen – første segment kan ta noen sekunder. Direkte via Skjold er raskt.
+          const wait = stream.direct ? { ttfb: 10_000, load: 20_000 } : { ttfb: 60_000, load: 90_000 };
           const hls = new Hls({
             enableWebVTT: false,
             liveSyncDurationCount: 3,
             liveMaxLatencyDurationCount: 10,
             backBufferLength: 120,
-            // Jellyfin starter ffmpeg for direktestrømmen – første segment kan ta noen sekunder
-            manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 60_000, maxLoadTimeMs: 90_000, timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: 4, retryDelayMs: 1500, maxRetryDelayMs: 6000 } } },
-            fragLoadPolicy: { default: { maxTimeToFirstByteMs: 60_000, maxLoadTimeMs: 120_000, timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: 4, retryDelayMs: 1000, maxRetryDelayMs: 4000 } } },
+            manifestLoadPolicy: { default: { maxTimeToFirstByteMs: wait.ttfb, maxLoadTimeMs: wait.load, timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: stream.direct ? 1 : 4, retryDelayMs: 1500, maxRetryDelayMs: 6000 } } },
+            fragLoadPolicy: { default: { maxTimeToFirstByteMs: wait.ttfb, maxLoadTimeMs: stream.direct ? 30_000 : 120_000, timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: 4, retryDelayMs: 1000, maxRetryDelayMs: 4000 } } },
           });
           hlsRef.current = hls;
           hls.on(Hls.Events.ERROR, (_e, data) => {
             if (!data.fatal || disposed) return;
+            // Direkte via Skjold: en fatal feil før bildet kom betyr Jellyfin med en gang
+            if (stream.direct && (video.videoWidth === 0 || data.type !== Hls.ErrorTypes.NETWORK_ERROR || retries >= 3)) {
+              fallBack(`hls.js: ${data.type} ${data.details}`);
+              return;
+            }
             if (data.type === Hls.ErrorTypes.NETWORK_ERROR && retries < 3) {
               retries++;
               window.setTimeout(() => !disposed && hls.startLoad(-1), 1500 * retries);
@@ -147,7 +192,10 @@ export function LivePlayerPage() {
           hls.loadSource(src);
           return;
         }
+        // Verken hls.js (MSE) eller innebygd HLS: prøv Jellyfin
+        if (fallBack('nettleseren har ikke HLS')) return;
       }
+      video.addEventListener('error', onNativeError);
       video.addEventListener(
         'loadedmetadata',
         () => {
@@ -161,12 +209,14 @@ export function LivePlayerPage() {
     })();
     return () => {
       disposed = true;
+      window.clearTimeout(watchdog);
+      video.removeEventListener('error', onNativeError);
       hlsRef.current?.destroy();
       hlsRef.current = null;
       video.removeAttribute('src');
       video.load();
     };
-  }, [url]);
+  }, [stream]);
 
   // ---- kontroller
   const poke = useCallback(() => {
