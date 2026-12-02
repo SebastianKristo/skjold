@@ -17,7 +17,7 @@ import {
   queueCommercials, recWindow, recordingById, recordings, resolutionLabel, ruleById, rules, scheduleRepeats, scheduleSeries, setDvrSettings, tick,
   type Conflict, type GuideProgram, type RecRow, type RuleRow,
 } from '../livetv/dvr.js';
-import { ensureRecordingsLibrary, guideFor, installDvrHooks } from '../livetv/dvrJellyfin.js';
+import { ensureRecordingsLibrary, guideFor, installDvrHooks, seriesLibraryFolders } from '../livetv/dvrJellyfin.js';
 import { REC_QUALITIES, bytesPerHourOf, isRecQuality, type RecQuality } from '../livetv/m3u.js';
 import { channelById } from '../livetv/store.js';
 import { channelsFor, liveReady, programById } from '../livetv/jellyfin.js';
@@ -485,7 +485,7 @@ export default async function recordingRoutes(app: FastifyInstance) {
   // ---- Admin: opptaksmappe, buffer, standardkvalitet, grense og reklamedeteksjon ----
   app.get('/api/admin/livetv/dvr', async (req) => {
     requireAdmin(req);
-    return { ...dvrSettings(), status: await dvrStatus() };
+    return { ...dvrSettings(), status: await dvrStatus(), seriesFolders: await seriesLibraryFolders().catch(() => []) };
   });
 
   app.patch<{ Body: { folder?: string; prePad?: number; postPad?: number; commercials?: string; quality?: string; maxConcurrent?: number } }>('/api/admin/livetv/dvr', async (req) => {
@@ -520,6 +520,6 @@ export default async function recordingRoutes(app: FastifyInstance) {
     forgetRecordingsFolder();
     forgetComskip();
     if (patch.folder && liveReady()) await ensureRecordingsLibrary(String(patch.folder)).catch(() => null);
-    return { ...dvrSettings(), status: await dvrStatus() };
+    return { ...dvrSettings(), status: await dvrStatus(), seriesFolders: await seriesLibraryFolders().catch(() => []) };
   });
 }

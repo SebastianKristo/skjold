@@ -227,6 +227,8 @@ export interface DvrSettings {
   quality: RecQuality;
   maxConcurrent: number;
   status: DvrStatus;
+  /** Mappene til seriebibliotekene (opptakene kan legges rett i Serier) */
+  seriesFolders?: { library: string; folder: string }[];
 }
 export interface RecQualityOption {
   id: RecQuality;

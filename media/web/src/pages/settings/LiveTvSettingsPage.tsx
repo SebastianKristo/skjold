@@ -852,6 +852,24 @@ function Recordings() {
           Lagre
         </Button>
       </Row>
+      {(data.seriesFolders?.length ?? 0) > 0 && (
+        <Row
+          label="Rett i Serier"
+          help="Opptakene legges i seriemappen (én mappe per program) og dukker opp i Serier-biblioteket sammen med resten. Mappen må være skrivbar i containeren (Unraid: «Access Mode: Read/Write» på stien)."
+        >
+          {data.seriesFolders!.map((f) => (
+            <Button
+              key={f.folder}
+              size="sm"
+              variant={data.folder === f.folder ? 'gold' : undefined}
+              disabled={busy || data.folder === f.folder}
+              onClick={() => void save({ folder: f.folder }, `Opptakene lagres nå i ${f.folder}`)}
+            >
+              {data.folder === f.folder ? `✓ ${f.library} · ${f.folder}` : `Bruk ${f.library} · ${f.folder}`}
+            </Button>
+          ))}
+        </Row>
+      )}
       <Row
         label="Standardkvalitet"
         help={`Varianten i kanalens strøm med høyest oppløsning som ikke overstiger valget, kopiert uten omkoding. Kan overstyres per opptak og per serie.${st.estimate?.hours != null ? ` Med dette valget er det plass til ca. ${Math.floor(st.estimate.hours)} timer.` : ''}`}

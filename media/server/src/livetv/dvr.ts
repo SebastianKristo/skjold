@@ -193,7 +193,7 @@ export function explainFolderError(abs: string, e: unknown, mounts = readMounts(
   const readOnly = code === 'EROFS' || mountedReadOnly(missing ? parent : abs, mounts);
   const fix = 'Legg til opptaksmappen som egen skrivbar sti i containeren (Unraid: «Opptak (Direkte-TV)» → /media/opptak; Docker Compose: MEDIA_OPPTAK_DIR), eller velg en annen mappe under Innstillinger › Direkte-TV › Opptak.';
   if (missing && readOnly) return `${abs} finnes ikke, og Skjold kan ikke lage den fordi ${parent} er skrivebeskyttet. ${fix}`;
-  if (readOnly) return `${abs} er skrivebeskyttet (montert som «ro»). ${fix}`;
+  if (readOnly) return `${abs} er skrivebeskyttet (montert som «ro»). Gjør stien skrivbar i containeren (Unraid: Edit › stien › «Access Mode: Read/Write»; Docker Compose: fjern «:ro»), eller velg en annen mappe under Innstillinger › Direkte-TV › Opptak.`;
   if (code === 'ENOSPC') return `Det er ikke mer plass der opptakene lagres (${abs}).`;
   if (code === 'EACCES' || code === 'EPERM') return `Skjold har ikke skrivetilgang til ${missing ? parent : abs}. Sjekk eier og rettigheter på mappen på verten (Unraid: nobody:users).`;
   if (missing) return `${abs} finnes ikke, og Skjold får ikke lage den (${code || (e as Error)?.message || 'ukjent feil'}). ${fix}`;

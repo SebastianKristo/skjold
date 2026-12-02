@@ -18,6 +18,15 @@ type Dto = Record<string, any>;
 
 const norm = (p: string) => p.replace(/\/+$/, '');
 
+/** Mappene til seriebibliotekene i Jellyfin (f.eks. /media/tv), så opptakene kan legges rett i Serier. */
+export async function seriesLibraryFolders(): Promise<{ library: string; folder: string }[]> {
+  if (!liveReady()) return [];
+  const vfs = await virtualFolders().catch(() => []);
+  return vfs
+    .filter((v) => v.CollectionType === 'tvshows' && v.Name !== 'Opptak')
+    .flatMap((v) => (v.Locations ?? []).map((folder) => ({ library: v.Name, folder: norm(folder) })));
+}
+
 /** Biblioteket som har opptaksmappen; lages («Opptak», serier) hvis det mangler. */
 export async function ensureRecordingsLibrary(folder = recordingsFolder().folder): Promise<{ id: string; name: string } | null> {
   if (!liveReady()) return null;
