@@ -120,7 +120,7 @@ function NowView({ onPlay, onProgram }: { onPlay: (c: LiveChannel) => void; onPr
                 <span className="tvnow__num tabular">{c.number ?? ''}</span>
                 <span className="tvnow__name">{c.name}</span>
                 {c.geoLabel && <span className="live-pill">{c.geoLabel}</span>}
-                {c.now?.recording && <span className="rec-dot" title="Tas opp" aria-label="Tas opp" />}
+                {c.now?.recording && <span className={`rec-dot ${c.now.recordingNow ? 'is-live' : ''}`} title={c.now.recordingNow ? 'Tas opp nå' : 'Tas opp'} aria-label={c.now.recordingNow ? 'Tas opp nå' : 'Tas opp'} />}
                 <span className="tvnow__play" aria-hidden>
                   <Icon name="play" size={16} />
                 </span>
@@ -249,7 +249,7 @@ function GuideView({ onProgram }: { onProgram: (p: LiveProgram, c: LiveChannel) 
                     return (
                       <button
                         key={p.id}
-                        className={`tvg__prog ${airing ? 'is-live' : ''} ${past ? 'is-past' : ''} ${p.placeholder ? 'is-placeholder' : ''} ${p.recording ? 'is-rec' : ''}`}
+                        className={`tvg__prog ${airing ? 'is-live' : ''} ${past ? 'is-past' : ''} ${p.placeholder ? 'is-placeholder' : ''} ${p.recording ? 'is-rec' : ''} ${p.recordingNow ? 'is-recnow' : ''}`}
                         style={{ left: x(s), width: Math.max(4, x(e) - x(s) - 2) }}
                         onClick={() => onProgram(p, c)}
                         title={`${p.title} · ${span(p)}`}
@@ -258,7 +258,7 @@ function GuideView({ onProgram }: { onProgram: (p: LiveProgram, c: LiveChannel) 
                         {/* Tittelen blir stående synlig når programmet startet før det synlige utsnittet */}
                         <span className="tvg__pin">
                           <span className="tvg__ptitle">
-                            {p.recording && <span className="rec-dot" title={p.recording === 'series' ? 'Serien tas opp' : 'Tas opp'} />}
+                            {p.recording && <span className={`rec-dot ${p.recordingNow ? 'is-live' : ''}`} title={p.recordingNow ? 'Tas opp nå' : p.recording === 'series' ? 'Serien tas opp' : 'Planlagt opptak'} />}
                             {p.title}
                           </span>
                           <span className="tvg__ptime tabular">{span(p)}</span>

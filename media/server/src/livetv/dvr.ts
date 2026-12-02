@@ -10,8 +10,15 @@
  *  2. reklamedeteksjon (commercials.ts) → segmenter av typen «commercial»
  *  3. «behold de siste N / slett etter X dager» for serien
  *
- * Regler: «program» (én sending), «series» (alle sendinger med samme tittel på kanalen, eventuelt bare nye) og
- * «manual» (kanal, start og slutt). Buffer før og etter (standard 1 og 5 minutter).
+ * Regler: «program» (én sending), «series» (alle sendinger med samme tittel på kanalen – eller alle kanaler –,
+ * eventuelt bare nye og bare i et tidsrom) og «manual» (kanal, start og slutt, én gang eller gjentatt: daglig, ukedager,
+ * ukentlig). Buffer før og etter (standard 1 og 5 minutter).
+ *
+ * Opptaksmaskinen (docs/DIREKTE-TV.md § Opptak): hvert opptak har en kvalitet («Beste», 1080p, 720p, 540p, «Spar
+ * plass»). Skjold velger varianten i kringkasterens hovedliste med høyest oppløsning som ikke overstiger valget
+ * (`pickVariant` i m3u.ts) og kopierer den uten omkoding. ffmpeg skriver delene som HLS (segmenter + `index.m3u8`), så et
+ * opptak som pågår kan ses fra start; når det er ferdig, skjøtes segmentene til én `.ts`-fil. En grense for hvor mange
+ * opptak som kan gå samtidig gir konfliktvarsler, og diskplassen regnes om til timer i standardkvaliteten.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
@@ -24,6 +31,7 @@ import { channelById, feedUrl, meta, setMeta, sourceById, type ChannelRow } from
 import { relayFor } from './net.js';
 import { viaSkjold } from './resolve.js';
 import { detectCommercials, hasComskip, type Break } from './commercials.js';
+import { bytesPerHourOf, isRecQuality, variantHeight, type RecQuality } from './m3u.js';
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS dvr_rules (
@@ -75,6 +83,28 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS dvr_recordings_status ON dvr_recordings(status, start);
 `);
 
+/** Nye kolonner (additivt: eldre databaser får dem ved oppstart). */
+function addColumns(table: string, cols: Record<string, string>) {
+  const have = new Set(all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name));
+  for (const [name, def] of Object.entries(cols)) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${def}`);
+}
+addColumns('dvr_rules', {
+  quality: 'TEXT', // null = standardkvaliteten
+  time_from: 'TEXT', // serie: bare sendinger som starter i tidsrommet («18:00»–«23:59», lokal tid)
+  time_to: 'TEXT',
+  repeat: 'TEXT', // manuell: 'daily' | 'weekdays' | 'weekly'
+  start_time: 'TEXT', // manuell: «19:00» (lokal tid)
+  duration_min: 'INTEGER',
+  weekday: 'INTEGER', // manuell ukentlig: 0 = søndag … 6 = lørdag
+  first_date: 'TEXT', // manuell: første dag («2026-12-02»)
+});
+addColumns('dvr_recordings', {
+  quality: 'TEXT', // ønsket kvalitet (null = standardkvaliteten)
+  resolution: 'TEXT', // varianten som ble tatt opp («1280x720»)
+  bandwidth: 'INTEGER', // variantens BANDWIDTH (bit/s)
+  keep_forever: 'INTEGER NOT NULL DEFAULT 0', // «Behold for alltid»: sletteregelen hopper over den
+});
+
 const MIN = 60_000;
 
 // ---------------------------------------------------------------- innstillinger
@@ -86,10 +116,15 @@ export interface DvrSettings {
   postPad: number;
   /** Reklamedeteksjon etter opptaket: comskip (med ffmpeg som reserve), bare ffmpeg, eller av */
   commercials: 'auto' | 'ffmpeg' | 'off';
+  /** Standardkvaliteten (kan overstyres per opptak og per regel) */
+  quality: RecQuality;
+  /** Høyst så mange opptak samtidig (0 = ingen grense) */
+  maxConcurrent: number;
 }
 export const DEFAULT_FOLDER = () => process.env.SKJOLD_RECORDINGS_DIR || '/media/opptak';
+export const DEFAULT_MAX_CONCURRENT = 2;
 export function dvrSettings(): DvrSettings {
-  return { folder: DEFAULT_FOLDER(), prePad: 1, postPad: 5, commercials: 'auto', ...meta<Partial<DvrSettings>>('dvr', {}) };
+  return { folder: DEFAULT_FOLDER(), prePad: 1, postPad: 5, commercials: 'auto', quality: 'best', maxConcurrent: DEFAULT_MAX_CONCURRENT, ...meta<Partial<DvrSettings>>('dvr', {}) };
 }
 export function setDvrSettings(patch: Partial<DvrSettings>) {
   setMeta('dvr', { ...dvrSettings(), ...patch });
@@ -125,7 +160,9 @@ export function diskSpace(folder = dvrSettings().folder): { free: number; total:
 
 export interface RuleRow {
   id: string;
-  kind: 'series';
+  /** 'series' = fra programoversikten, 'manual' = gjentatt manuelt opptak */
+  kind: 'series' | 'manual';
+  /** Skjold-kanalen, eller «*» (serie på alle kanaler) */
   channel_id: string;
   title: string;
   new_only: number;
@@ -136,7 +173,18 @@ export interface RuleRow {
   enabled: number;
   created_by: string | null;
   created_at: string;
+  quality: string | null;
+  time_from: string | null;
+  time_to: string | null;
+  repeat: string | null;
+  start_time: string | null;
+  duration_min: number | null;
+  weekday: number | null;
+  first_date: string | null;
 }
+
+/** Serieregel på alle kanaler */
+export const ALL_CHANNELS = '*';
 
 export type RecStatus = 'scheduled' | 'recording' | 'done' | 'failed' | 'cancelled';
 
@@ -172,6 +220,10 @@ export interface RecRow {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+  quality: string | null;
+  resolution: string | null;
+  bandwidth: number | null;
+  keep_forever: number;
 }
 
 export const recordingById = (id: string) => get<RecRow>('SELECT * FROM dvr_recordings WHERE id = ?', id);
@@ -199,6 +251,8 @@ export interface GuideProgram {
   end: string;
   isRepeat: boolean;
   imageUrl: string | null;
+  /** Skjold-kanalen (trengs bare for serieregler på alle kanaler) */
+  channelId?: string | null;
 }
 
 export const normTitle = (s: string) =>
@@ -216,7 +270,7 @@ export const normTitle = (s: string) =>
  * som allerede er tatt opp eller planlagt.
  */
 export function planSeries(
-  rule: Pick<RuleRow, 'title' | 'new_only'>,
+  rule: Pick<RuleRow, 'title' | 'new_only'> & Partial<Pick<RuleRow, 'time_from' | 'time_to'>>,
   programs: GuideProgram[],
   existing: Pick<RecRow, 'program_id' | 'start' | 'title' | 'episode_title' | 'status'>[],
   nowMs = Date.now(),
@@ -232,6 +286,7 @@ export function planSeries(
   for (const p of [...programs].sort((a, b) => Date.parse(a.start) - Date.parse(b.start))) {
     if (normTitle(p.title) !== want) continue;
     if (Date.parse(p.end) <= nowMs) continue;
+    if (!inTimeWindow(p.start, rule.time_from ?? null, rule.time_to ?? null)) continue;
     if (have.has(p.id) || haveStart.has(`${want}|${p.start}`)) continue;
     if (rule.new_only) {
       if (p.isRepeat) continue;
@@ -246,13 +301,199 @@ export function planSeries(
   return out;
 }
 
-/** Ren: ferdige opptak som skal slettes etter seriens regel (behold de siste N / slett etter X dager). */
-export function retentionVictims(rule: Pick<RuleRow, 'keep_count' | 'keep_days'>, done: Pick<RecRow, 'id' | 'start'>[], nowMs = Date.now()): string[] {
-  const sorted = [...done].sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+/** Ren: ferdige opptak som skal slettes etter seriens regel (behold de siste N / slett etter X dager). «Behold for
+ *  alltid» (`keep_forever`) teller ikke med og slettes aldri. */
+export function retentionVictims(
+  rule: Pick<RuleRow, 'keep_count' | 'keep_days'>,
+  done: (Pick<RecRow, 'id' | 'start'> & Partial<Pick<RecRow, 'keep_forever'>>)[],
+  nowMs = Date.now(),
+): string[] {
+  const sorted = done.filter((r) => !r.keep_forever).sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
   const out = new Set<string>();
   if (rule.keep_count != null && rule.keep_count >= 0) for (const r of sorted.slice(rule.keep_count)) out.add(r.id);
   if (rule.keep_days != null && rule.keep_days > 0) for (const r of sorted) if (nowMs - Date.parse(r.start) > rule.keep_days * 86400_000) out.add(r.id);
   return [...out];
+}
+
+// ---------------------------------------------------------------- lokal tid, tidsrom og gjentakelse (rene – testet)
+
+const HM = /^([01]\d|2[0-3]):([0-5]\d)$/;
+/** «19:05» → 1145 minutter (null når ugyldig) */
+export const hmMinutes = (hm: string | null | undefined): number | null => {
+  const m = HM.exec(hm ?? '');
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+export const isHm = (v: unknown): v is string => typeof v === 'string' && HM.test(v);
+
+/** Lokal dato, ukedag (0 = søndag) og minutter siden midnatt i serverens tidssone (TZ, ellers Oslo). */
+export function localParts(ms: number): { date: string; weekday: number; minutes: number } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: zone(), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23' })
+      .formatToParts(new Date(ms))
+      .map((p) => [p.type, p.value]),
+  );
+  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts.weekday ?? '');
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, weekday, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+
+/** Lokal dato + klokkeslett («2026-12-02», «19:00») → tidspunkt (ms), også over sommertid/vintertid. */
+export function zonedTime(date: string, hm: string): number {
+  const [y, mo, d] = date.split('-').map(Number) as [number, number, number];
+  const min = hmMinutes(hm) ?? 0;
+  const wall = Date.UTC(y, mo - 1, d, Math.floor(min / 60), min % 60);
+  const offset = (t: number) => {
+    const p = localParts(t);
+    const [py, pm, pd] = p.date.split('-').map(Number) as [number, number, number];
+    return Date.UTC(py, pm - 1, pd, Math.floor(p.minutes / 60), p.minutes % 60) - Math.floor(t / 60_000) * 60_000;
+  };
+  let t = wall - offset(wall);
+  t = wall - offset(t);
+  return t;
+}
+
+const addDays = (date: string, n: number) => {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+};
+
+/** Starter sendingen i tidsrommet (lokal tid)? Tidsrom over midnatt («22:00»–«02:00») går også. Uten tidsrom: ja. */
+export function inTimeWindow(startIso: string, from: string | null, to: string | null): boolean {
+  const f = hmMinutes(from);
+  const t = hmMinutes(to);
+  if (f == null || t == null) return true;
+  const m = localParts(Date.parse(startIso)).minutes;
+  return f <= t ? m >= f && m <= t : m >= f || m <= t;
+}
+
+export type Repeat = 'once' | 'daily' | 'weekdays' | 'weekly';
+export const REPEATS: readonly Repeat[] = ['once', 'daily', 'weekdays', 'weekly'];
+export const isRepeat = (v: unknown): v is Repeat => typeof v === 'string' && (REPEATS as readonly string[]).includes(v);
+
+/**
+ * Ren: når et gjentatt manuelt opptak går mellom `fromMs` og `toMs` – daglig, ukedager (mandag–fredag) eller ukentlig
+ * (samme ukedag som første gang), fra og med første dag, på samme lokale klokkeslett også over sommertid.
+ */
+export function repeatOccurrences(
+  rule: Pick<RuleRow, 'repeat' | 'start_time' | 'duration_min' | 'weekday' | 'first_date'>,
+  fromMs: number,
+  toMs: number,
+): { start: string; end: string }[] {
+  if (!rule.start_time || !rule.duration_min || !rule.first_date || !isRepeat(rule.repeat) || rule.repeat === 'once') return [];
+  const out: { start: string; end: string }[] = [];
+  const first = rule.first_date;
+  let day = localParts(fromMs - 86400_000).date;
+  if (day < first) day = first;
+  const last = localParts(toMs).date;
+  for (let i = 0; day <= last && i < 400; i++, day = addDays(day, 1)) {
+    const start = zonedTime(day, rule.start_time);
+    const wd = localParts(start).weekday;
+    if (rule.repeat === 'weekdays' && (wd === 0 || wd === 6)) continue;
+    if (rule.repeat === 'weekly' && wd !== (rule.weekday ?? localParts(zonedTime(first, rule.start_time)).weekday)) continue;
+    const end = start + rule.duration_min * MIN;
+    if (end <= fromMs || start >= toMs) continue;
+    out.push({ start: new Date(start).toISOString(), end: new Date(end).toISOString() });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- konflikter (ren – testet)
+
+export interface Conflict {
+  /** Opptaket som ikke får plass (det kommer ikke med fra start) */
+  recordingId: string;
+  /** Opptakene det kolliderer med */
+  withIds: string[];
+  from: string;
+  to: string;
+  limit: number;
+}
+
+/**
+ * Ren: opptak som ikke får plass når serveren har en grense for samtidige opptak. Det som allerede tar opp, går først,
+ * så i rekkefølge etter når opptaket (med buffer) starter. Et opptak er i konflikt når det et sted i vinduet allerede går
+ * `limit` andre. `limit` 0 = ingen grense.
+ */
+export function findConflicts(
+  recs: Pick<RecRow, 'id' | 'start' | 'end' | 'pre_pad' | 'post_pad' | 'status' | 'created_at'>[],
+  limit: number,
+): Conflict[] {
+  if (!limit || limit < 1) return [];
+  const list = recs
+    .filter((r) => r.status === 'scheduled' || r.status === 'recording')
+    .map((r) => ({ r, ...recWindow(r) }))
+    .sort((a, b) => (a.r.status === 'recording' ? 0 : 1) - (b.r.status === 'recording' ? 0 : 1) || a.from - b.from || a.r.created_at.localeCompare(b.r.created_at));
+  const winners: typeof list = [];
+  const out: Conflict[] = [];
+  for (const x of list) {
+    const overlap = winners.filter((w) => w.from < x.to && x.from < w.to);
+    // Flest samtidige i vinduet: tell ved hver start (og ved opptakets egen start)
+    const points = [x.from, ...overlap.map((w) => w.from).filter((t) => t > x.from && t < x.to)];
+    const peak = Math.max(0, ...points.map((t) => overlap.filter((w) => w.from <= t && t < w.to).length));
+    if (peak >= limit) {
+      out.push({
+        recordingId: x.r.id,
+        withIds: overlap.map((w) => w.r.id),
+        from: new Date(Math.max(x.from, Math.min(...overlap.map((w) => w.from)))).toISOString(),
+        to: new Date(Math.min(x.to, Math.max(...overlap.map((w) => w.to)))).toISOString(),
+        limit,
+      });
+    } else winners.push(x);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- størrelse og diskplass (rene – testet)
+
+/** Typisk bitrate per kvalitet når kanalens hovedliste ikke er lest ennå (bit/s) */
+export const TYPICAL_BPS: Record<RecQuality, number> = { best: 6_000_000, '1080p': 5_000_000, '720p': 3_200_000, '540p': 1_800_000, low: 800_000 };
+export const QUALITY_LABEL: Record<RecQuality, string> = { best: 'Beste tilgjengelige', '1080p': '1080p', '720p': '720p', '540p': '540p', low: 'Spar plass' };
+
+/** «1280x720» → «720p» (null når oppløsningen ikke er kjent) */
+export const resolutionLabel = (res: string | null | undefined) => {
+  const h = variantHeight({ resolution: res ?? null });
+  return h ? `${h}p` : null;
+};
+
+/** Ren: hvor mange timer det er plass til (rundet ned til hel time under 10, ellers til nærmeste 5). */
+export function hoursLeft(freeBytes: number, bytesPerHour: number): number {
+  if (!(bytesPerHour > 0) || !(freeBytes > 0)) return 0;
+  const h = freeBytes / bytesPerHour;
+  return h < 10 ? Math.floor(h * 10) / 10 : h < 100 ? Math.floor(h) : Math.floor(h / 5) * 5;
+}
+
+/** Ren: anslått størrelse på et opptak (vinduet med buffer × bytes per time). */
+export const estimatedBytes = (r: Pick<RecRow, 'start' | 'end' | 'pre_pad' | 'post_pad'>, bytesPerHour: number) => {
+  const { from, to } = recWindow(r);
+  return Math.round(((to - from) / 3600_000) * bytesPerHour);
+};
+
+/** Varianten som sist ble valgt for kanal + kvalitet (fra hovedlisten). Fylles når kvalitetene vises og ved opptak. */
+const measured = new Map<string, { bandwidth: number; resolution: string | null; at: number }>();
+export function noteVariant(channelId: string, quality: RecQuality, v: { bandwidth: number; resolution: string | null }) {
+  if (v.bandwidth > 0) measured.set(`${channelId}|${quality}`, { bandwidth: v.bandwidth, resolution: v.resolution, at: Date.now() });
+}
+
+export const effectiveQuality = (q: string | null | undefined): RecQuality => (isRecQuality(q) ? q : dvrSettings().quality);
+
+/** Anslag for kanal + kvalitet: målt variant (minne, ellers forrige opptak), ellers typisk bitrate. */
+export function estimateFor(channelId: string | null, quality: RecQuality): { bytesPerHour: number; bandwidth: number; resolution: string | null; measured: boolean } {
+  const m = channelId ? measured.get(`${channelId}|${quality}`) : undefined;
+  const prev = !m && channelId
+    ? get<{ bandwidth: number; resolution: string | null }>(
+        `SELECT bandwidth, resolution FROM dvr_recordings WHERE channel_id = ? AND COALESCE(quality, ?) = ? AND bandwidth IS NOT NULL ORDER BY start DESC LIMIT 1`,
+        channelId, dvrSettings().quality, quality,
+      )
+    : undefined;
+  const hit = m ?? prev;
+  const bandwidth = hit?.bandwidth || TYPICAL_BPS[quality];
+  return { bytesPerHour: bytesPerHourOf(bandwidth), bandwidth, resolution: hit?.resolution ?? null, measured: !!hit };
+}
+
+/** Anslaget for diskplassen: snittet av det som er målt for kvaliteten, ellers typisk bitrate. */
+export function qualityBytesPerHour(quality: RecQuality): number {
+  const seen = [...measured.entries()].filter(([k]) => k.endsWith(`|${quality}`)).map(([, v]) => v.bandwidth);
+  const bw = seen.length ? seen.reduce((a, b) => a + b, 0) / seen.length : TYPICAL_BPS[quality];
+  return bytesPerHourOf(bw);
 }
 
 /** Ren: et trygt fil-/mappenavn (ingen skråstreker, kontrolltegn eller «..»). */
@@ -347,6 +588,8 @@ export interface NewRecording {
   end: string;
   prePad: number;
   postPad: number;
+  /** null = standardkvaliteten */
+  quality?: RecQuality | null;
   createdBy?: string | null;
 }
 
@@ -354,31 +597,84 @@ export function insertRecording(n: NewRecording): RecRow {
   const id = newId();
   run(
     `INSERT INTO dvr_recordings (id, rule_id, kind, channel_id, channel_name, program_id, title, episode_title, overview, image_url, is_repeat,
-      start, "end", pre_pad, post_pad, status, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?)`,
+      start, "end", pre_pad, post_pad, status, created_by, created_at, quality) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)`,
     id, n.ruleId ?? null, n.kind, n.channel.id, n.channel.name, n.program?.id ?? null, n.title.slice(0, 200), n.program?.episodeTitle ?? null,
     n.program?.overview ?? null, n.program?.imageUrl ?? null, n.program?.isRepeat ? 1 : 0, n.start, n.end, n.prePad, n.postPad, n.createdBy ?? null, nowIso(),
+    n.quality ?? null,
   );
   return recordingById(id)!;
 }
 
-export function insertRule(r: { channelId: string; title: string; newOnly: boolean; prePad: number; postPad: number; keepCount: number | null; keepDays: number | null; createdBy?: string | null }): RuleRow {
+export interface NewRule {
+  kind?: 'series' | 'manual';
+  channelId: string;
+  title: string;
+  newOnly?: boolean;
+  prePad: number;
+  postPad: number;
+  keepCount?: number | null;
+  keepDays?: number | null;
+  quality?: RecQuality | null;
+  timeFrom?: string | null;
+  timeTo?: string | null;
+  repeat?: Repeat | null;
+  startTime?: string | null;
+  durationMin?: number | null;
+  weekday?: number | null;
+  firstDate?: string | null;
+  createdBy?: string | null;
+}
+
+export function insertRule(r: NewRule): RuleRow {
   const id = newId();
   run(
-    `INSERT INTO dvr_rules (id, kind, channel_id, title, new_only, pre_pad, post_pad, keep_count, keep_days, enabled, created_by, created_at)
-     VALUES (?, 'series', ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-    id, r.channelId, r.title.slice(0, 200), r.newOnly ? 1 : 0, r.prePad, r.postPad, r.keepCount, r.keepDays, r.createdBy ?? null, nowIso(),
+    `INSERT INTO dvr_rules (id, kind, channel_id, title, new_only, pre_pad, post_pad, keep_count, keep_days, enabled, created_by, created_at,
+       quality, time_from, time_to, repeat, start_time, duration_min, weekday, first_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id, r.kind ?? 'series', r.channelId, r.title.slice(0, 200), r.newOnly ? 1 : 0, r.prePad, r.postPad, r.keepCount ?? null, r.keepDays ?? null,
+    r.createdBy ?? null, nowIso(), r.quality ?? null, r.timeFrom ?? null, r.timeTo ?? null, r.repeat ?? null, r.startTime ?? null,
+    r.durationMin ?? null, r.weekday ?? null, r.firstDate ?? null,
   );
   return ruleById(id)!;
 }
 
-/** Legger inn sendingene serieregelen skal ta opp (fra programoversikten). */
+/** Hvor langt frem regler planlegges */
+export const PLAN_DAYS = 8;
+
+/** Legger inn sendingene serieregelen skal ta opp (fra programoversikten), eller gangene et gjentatt opptak går. */
 export function scheduleSeries(rule: RuleRow, programs: GuideProgram[], nowMs = Date.now()): RecRow[] {
+  if (!rule.enabled) return [];
+  if (rule.kind === 'manual') return scheduleRepeats(rule, nowMs);
+  const anyChannel = rule.channel_id === ALL_CHANNELS;
+  if (!anyChannel && !channelById(rule.channel_id)) return [];
+  const existing = anyChannel ? all<RecRow>('SELECT * FROM dvr_recordings') : all<RecRow>('SELECT * FROM dvr_recordings WHERE channel_id = ?', rule.channel_id);
+  const out: RecRow[] = [];
+  for (const p of planSeries(rule, programs, existing, nowMs)) {
+    const channel = channelById(anyChannel ? (p.channelId ?? '') : rule.channel_id);
+    if (!channel) continue;
+    out.push(
+      insertRecording({
+        kind: 'series', ruleId: rule.id, channel, program: p, title: p.title, start: p.start, end: p.end, prePad: rule.pre_pad, postPad: rule.post_pad,
+        quality: isRecQuality(rule.quality) ? rule.quality : null, createdBy: rule.created_by,
+      }),
+    );
+  }
+  return out;
+}
+
+/** Gjentatte manuelle opptak: legger inn gangene de neste dagene (en gang som er avbrutt, kommer ikke tilbake). */
+export function scheduleRepeats(rule: RuleRow, nowMs = Date.now()): RecRow[] {
   const channel = channelById(rule.channel_id);
   if (!channel || !rule.enabled) return [];
-  const existing = all<RecRow>('SELECT * FROM dvr_recordings WHERE channel_id = ?', rule.channel_id);
-  return planSeries(rule, programs, existing, nowMs).map((p) =>
-    insertRecording({ kind: 'series', ruleId: rule.id, channel, program: p, title: p.title, start: p.start, end: p.end, prePad: rule.pre_pad, postPad: rule.post_pad, createdBy: rule.created_by }),
-  );
+  const have = new Set(all<{ start: string }>('SELECT start FROM dvr_recordings WHERE rule_id = ?', rule.id).map((r) => r.start));
+  return repeatOccurrences(rule, nowMs, nowMs + PLAN_DAYS * 86400_000)
+    .filter((o) => !have.has(o.start))
+    .map((o) =>
+      insertRecording({
+        kind: 'manual', ruleId: rule.id, channel, title: rule.title, start: o.start, end: o.end, prePad: rule.pre_pad, postPad: rule.post_pad,
+        quality: isRecQuality(rule.quality) ? rule.quality : null, createdBy: rule.created_by,
+      }),
+    );
 }
 
 // ---------------------------------------------------------------- opptakeren
@@ -401,6 +697,15 @@ export interface DvrHooks {
   image: (r: RecRow) => Promise<Buffer | null>;
   /** Reklamedeteksjonen (byttes ut i testene) */
   detect: typeof detectCommercials;
+  /** Varianten kvaliteten gir i kanalens hovedliste (null = ukjent; da tar opptakeren det Skjold-adressen gir) */
+  probe: (row: ChannelRow, quality: RecQuality) => Promise<ProbedVariant | null>;
+}
+export interface ProbedVariant {
+  resolution: string | null;
+  bandwidth: number;
+  /** Egne kilder (ikke via Skjold): medielisten for varianten og et eget lydspor */
+  videoUrl?: string | null;
+  audioUrl?: string | null;
 }
 const noHooks: DvrHooks = {
   scanned: async () => undefined,
@@ -408,6 +713,7 @@ const noHooks: DvrHooks = {
   saveSegments: () => undefined,
   image: async () => null,
   detect: detectCommercials,
+  probe: async () => null,
 };
 let hooks: DvrHooks = noHooks;
 export function setDvrHooks(h: Partial<DvrHooks>) {
@@ -422,31 +728,124 @@ interface Active {
 }
 const active = new Map<string, Active>();
 export const isActive = (id: string) => active.has(id);
+/** Varianten en kvalitet gir for kanalen (kroken – hovedlisten hos kringkasteren, falsk i testene). */
+export const probeQuality = (row: ChannelRow, quality: RecQuality) => hooks.probe(row, quality).catch(() => null);
 
-/** Adressen ffmpeg tar opp fra: Skjolds egen kanaladresse (AES-nøkkelen og medielisten går via Skjold), ellers kildens. */
-export function inputFor(row: ChannelRow): { url: string; userAgent: string | null } {
+export interface RecInput {
+  url: string;
+  userAgent: string | null;
+  /** Eget lydspor (egne kilder der lyden ligger for seg) */
+  audioUrl?: string | null;
+}
+
+/**
+ * Adressen ffmpeg tar opp fra: Skjolds egen kanaladresse med kvaliteten (`q`; AES-nøkkelen og medielisten går via
+ * Skjold, og Skjold velger varianten), ellers varianten fra kildens hovedliste (når den er lest), ellers kildens adresse.
+ */
+export function inputFor(row: ChannelRow, quality: RecQuality | null = null, probe: ProbedVariant | null = null): RecInput {
   const ua = row.preset_id ? null : sourceById(row.source_id)?.user_agent ?? null;
-  if (viaSkjold(row, !!relayFor(row))) return { url: feedUrl(`ch/${encodeURIComponent(row.id)}.m3u8`), userAgent: null };
+  if (viaSkjold(row, !!relayFor(row))) return { url: feedUrl(`ch/${encodeURIComponent(row.id)}.m3u8`) + (quality ? `&q=${quality}` : ''), userAgent: null };
+  if (probe?.videoUrl) return { url: probe.videoUrl, audioUrl: probe.audioUrl ?? null, userAgent: ua };
   return { url: row.stream_url ?? '', userAgent: ua };
 }
 
-/** ffmpeg-argumentene for én del av opptaket (ren – testet). */
-export function ffmpegArgs(input: { url: string; userAgent: string | null }, out: string, seconds: number): string[] {
+/** Segmentlengden i HLS-delene (sekunder) */
+export const SEGMENT_SECONDS = 6;
+
+/**
+ * ffmpeg-argumentene for én del av opptaket (ren – testet). Strømmen kopieres (`-c copy`, ingen omkoding) til HLS i
+ * delens mappe (`index.m3u8` + `s00000.ts` …), så opptaket kan ses fra start mens det pågår. Segmentene er MPEG-TS og
+ * skjøtes til én fil når opptaket er ferdig.
+ */
+export function ffmpegArgs(input: RecInput, outDir: string, seconds: number): string[] {
+  const ua = input.userAgent ? ['-user_agent', input.userAgent] : [];
   return [
     '-nostdin', '-hide_banner', '-loglevel', 'warning', '-y',
-    ...(input.userAgent ? ['-user_agent', input.userAgent] : []),
-    '-rw_timeout', '30000000',
-    '-i', input.url,
+    ...ua, '-rw_timeout', '30000000', '-i', input.url,
+    ...(input.audioUrl ? [...ua, '-rw_timeout', '30000000', '-i', input.audioUrl] : []),
     // Bilde og alle lydspor. Undertekster tas ikke med: WebVTT fra HLS kan ikke ligge i MPEG-TS, og ffmpeg ville stoppe.
-    '-map', '0:v:0?', '-map', '0:a?',
+    '-map', '0:v:0?', '-map', input.audioUrl ? '1:a:0?' : '0:a?',
     '-c', 'copy',
     '-t', String(Math.max(1, Math.round(seconds))),
-    '-f', 'mpegts', out,
+    '-f', 'hls', '-hls_time', String(SEGMENT_SECONDS), '-hls_list_size', '0', '-hls_playlist_type', 'event',
+    '-hls_flags', 'temp_file', '-hls_segment_type', 'mpegts',
+    '-hls_segment_filename', path.join(outDir, 's%05d.ts'),
+    path.join(outDir, 'index.m3u8'),
   ];
 }
 
 const parts = (r: RecRow) => JSON.parse(r.parts ?? '[]') as string[];
 const tmpDir = (folder: string) => path.join(folder, '.skjold-opptak');
+const isSegment = (f: string) => /^s\d{5,}\.ts$/.test(f);
+
+/** Filene i en del i rekkefølge: segmentene i mappen (HLS), eller selve filen (eldre opptak). */
+export function partFiles(part: string): string[] {
+  try {
+    const st = fs.statSync(part);
+    if (st.isFile()) return st.size > 0 ? [part] : [];
+    return fs
+      .readdirSync(part)
+      .filter(isSegment)
+      .sort()
+      .map((f) => path.join(part, f))
+      .filter((f) => fs.statSync(f).size > 0);
+  } catch {
+    return [];
+  }
+}
+
+const removePart = (part: string) => fs.rmSync(part, { recursive: true, force: true });
+
+/**
+ * Ren: spillelisten for et opptak som pågår (eller nettopp er stoppet): alle delene etter hverandre, med
+ * #EXT-X-DISCONTINUITY mellom delene. `seg(del, navn)` gir adressen til et segment. Uten #EXT-X-ENDLIST mens det pågår.
+ */
+export function livePlaylist(partLists: (string | null)[], seg: (part: number, name: string) => string, ended: boolean): string {
+  const lines: string[] = [];
+  let target = SEGMENT_SECONDS;
+  let first = true;
+  partLists.forEach((text, i) => {
+    if (!text) return;
+    const body: string[] = [];
+    let dur: number | null = null;
+    for (const raw of text.split(/\r?\n/)) {
+      const l = raw.trim();
+      if (l.startsWith('#EXTINF:')) dur = Number.parseFloat(l.slice(8)) || SEGMENT_SECONDS;
+      else if (l && !l.startsWith('#') && dur != null && isSegment(path.basename(l))) {
+        body.push(`#EXTINF:${dur.toFixed(3)},`, seg(i, path.basename(l)));
+        target = Math.max(target, Math.ceil(dur));
+        dur = null;
+      }
+    }
+    if (!body.length) return;
+    if (!first) lines.push('#EXT-X-DISCONTINUITY');
+    first = false;
+    lines.push(...body);
+  });
+  return [
+    '#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-PLAYLIST-TYPE:EVENT', `#EXT-X-TARGETDURATION:${target}`, '#EXT-X-MEDIA-SEQUENCE:0',
+    ...lines, ...(ended ? ['#EXT-X-ENDLIST'] : []), '',
+  ].join('\n');
+}
+
+/** Spillelistene for delene i et opptak som pågår (null for en del uten liste, f.eks. eldre `.ts`-deler). */
+export function partPlaylists(r: RecRow): (string | null)[] {
+  return parts(r).map((p) => {
+    try {
+      return fs.readFileSync(path.join(p, 'index.m3u8'), 'utf8');
+    } catch {
+      return null;
+    }
+  });
+}
+
+/** Stien til et segment i en del (null når delen eller navnet ikke finnes). */
+export function partSegment(r: RecRow, part: number, name: string): string | null {
+  const dir = parts(r)[part];
+  if (!dir || !isSegment(name)) return null;
+  const f = path.join(dir, name);
+  return fs.existsSync(f) ? f : null;
+}
 
 /** Neste episodenummer i året for tittelen (S<år>E<nr>). */
 function nextEpisode(r: RecRow): { season: number; episode: number } {
@@ -458,22 +857,24 @@ function nextEpisode(r: RecRow): { season: number; episode: number } {
   return { season: year, episode: n + 1 };
 }
 
+const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | null> =>
+  Promise.race([p, new Promise<null>((res) => setTimeout(() => res(null), ms).unref?.())]);
+
 /** Starter (eller fortsetter etter en omstart) et opptak. */
 export function startRecording(r: RecRow, nowMs = Date.now()): void {
   if (active.has(r.id)) return;
   const row = channelById(r.channel_id);
   const { to } = recWindow(r);
   if (!row) return failRecording(r, 'Kanalen finnes ikke lenger');
-  const input = inputFor(row);
-  if (!input.url) return failRecording(r, 'Kanalen har ingen strømadresse');
+  if (!inputFor(row).url) return failRecording(r, 'Kanalen har ingen strømadresse');
   const folder = dvrSettings().folder;
+  const list = parts(r);
+  const part = path.join(tmpDir(folder), `${r.id}.${list.length + 1}`);
   try {
-    fs.mkdirSync(tmpDir(folder), { recursive: true });
+    fs.mkdirSync(part, { recursive: true });
   } catch (e: any) {
     return failRecording(r, `Får ikke skrive i opptaksmappen ${folder}: ${e?.message ?? e}`);
   }
-  const list = parts(r);
-  const part = path.join(tmpDir(folder), `${r.id}.${list.length + 1}.ts`);
   list.push(part);
   run(
     `UPDATE dvr_recordings SET status = 'recording', parts = ?, started_at = COALESCE(started_at, ?), error = NULL WHERE id = ?`,
@@ -481,7 +882,27 @@ export function startRecording(r: RecRow, nowMs = Date.now()): void {
   );
   const a: Active = { child: null, stopping: false, stderr: '', timer: null };
   active.set(r.id, a);
-  const child = spawner(config.ffmpeg, ffmpegArgs(input, part, (to - nowMs) / 1000));
+  const t0 = Date.now();
+  void (async () => {
+    // Varianten for kvaliteten (oppløsning og bitrate vises på opptaket; egne kilder tas opp fra varianten)
+    const quality = effectiveQuality(r.quality);
+    const probe = await withTimeout(hooks.probe(row, quality).catch(() => null), 8000);
+    if (probe) {
+      noteVariant(row.id, quality, probe);
+      run('UPDATE dvr_recordings SET resolution = ?, bandwidth = ? WHERE id = ?', probe.resolution, Math.round(probe.bandwidth) || null, r.id);
+    }
+    // Avbrutt mens varianten ble lest?
+    if (recordingById(r.id)?.status !== 'recording') {
+      active.delete(r.id);
+      return finishParts(recordingById(r.id)!, true);
+    }
+    spawnPart(r.id, a, ffmpegArgs(inputFor(row, quality, probe), part, (to - (nowMs + Date.now() - t0)) / 1000), Math.max(1000, to - (nowMs + Date.now() - t0) + 30_000));
+  })();
+}
+
+function spawnPart(id: string, a: Active, args: string[], safetyMs: number) {
+  const child = spawner(config.ffmpeg, args);
+  const r = { id };
   a.child = child;
   child.stderr?.on('data', (d: Buffer) => {
     a.stderr = (a.stderr + d.toString()).slice(-4000);
@@ -495,7 +916,7 @@ export function startRecording(r: RecRow, nowMs = Date.now()): void {
     void afterPart(r.id, code, a.stopping, a.stderr);
   });
   // Sikkerhet: stopp ffmpeg litt etter slutten selv om -t ikke slo til
-  a.timer = setTimeout(() => stopProcess(r.id), Math.max(1000, to - nowMs + 30_000));
+  a.timer = setTimeout(() => stopProcess(r.id), safetyMs);
   a.timer.unref?.();
 }
 
@@ -534,15 +955,15 @@ const lastLine = (s: string) => s.split(/\r?\n/).map((l) => l.trim()).filter(Boo
 
 /** Skjøter delene til én fil, skriver NFO og bilde, ber Jellyfin skanne og starter reklamedeteksjonen. */
 async function finishParts(r: RecRow, cancelled: boolean, stderr = '') {
-  const list = parts(r).filter((p) => fs.existsSync(p) && fs.statSync(p).size > 0);
+  const list = parts(r).flatMap(partFiles);
   const total = list.reduce((a, p) => a + fs.statSync(p).size, 0);
   if (cancelled && total < 1024 * 1024) {
-    for (const p of parts(r)) fs.rmSync(p, { force: true });
+    for (const p of parts(r)) removePart(p);
     run(`UPDATE dvr_recordings SET parts = NULL, finished_at = ? WHERE id = ?`, nowIso(), r.id);
     return;
   }
   if (total < 256 * 1024) {
-    for (const p of parts(r)) fs.rmSync(p, { force: true });
+    for (const p of parts(r)) removePart(p);
     return failRecording(r, `Fikk ingen bilder fra kanalen${lastLine(stderr) ? `: ${lastLine(stderr)}` : ''}`);
   }
   const folder = dvrSettings().folder;
@@ -550,7 +971,7 @@ async function finishParts(r: RecRow, cancelled: boolean, stderr = '') {
   const file = recordingPath(folder, r, season, episode);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    // MPEG-TS kan skjøtes byte for byte
+    // MPEG-TS kan skjøtes byte for byte (segmentene i hver del, så delene etter hverandre)
     if (list.length === 1) fs.renameSync(list[0]!, file);
     else {
       const fd = fs.openSync(file, 'w');
@@ -559,8 +980,8 @@ async function finishParts(r: RecRow, cancelled: boolean, stderr = '') {
       } finally {
         fs.closeSync(fd);
       }
-      for (const p of list) fs.rmSync(p, { force: true });
     }
+    for (const p of parts(r)) removePart(p);
     const base = file.replace(/\.ts$/, '');
     fs.writeFileSync(`${base}.nfo`, episodeNfo(r, season, episode));
     const showNfoPath = path.join(path.dirname(file), 'tvshow.nfo');
@@ -624,14 +1045,14 @@ export function deleteRecording(id: string) {
     }
     void hooks.scanned(r.file, r).catch(() => undefined);
   }
-  for (const p of parts(r)) fs.rmSync(p, { force: true });
+  for (const p of parts(r)) removePart(p);
   run('DELETE FROM dvr_recordings WHERE id = ?', id);
 }
 
 export function applyRetention(ruleId: string, nowMs = Date.now()) {
   const rule = ruleById(ruleId);
   if (!rule) return;
-  const done = all<RecRow>(`SELECT * FROM dvr_recordings WHERE rule_id = ? AND status = 'done'`, ruleId);
+  const done = all<RecRow>(`SELECT * FROM dvr_recordings WHERE rule_id = ? AND status = 'done' AND keep_forever = 0`, ruleId);
   for (const id of retentionVictims(rule, done, nowMs)) deleteRecording(id);
 }
 
@@ -686,9 +1107,13 @@ export async function attachSegments(id: string): Promise<boolean> {
 // ---------------------------------------------------------------- takten
 
 export interface TickDeps {
-  /** Programoversikten for en kanal (Skjold-id) – null når Jellyfin ikke er klar */
+  /** Programoversikten for en kanal (Skjold-id; «*» = alle kanaler, med `channelId` på hvert program) – null når
+   *  Jellyfin ikke er klar */
   guide: (channelId: string, from: Date, to: Date) => Promise<GuideProgram[] | null>;
 }
+
+/** Feilmeldingen et opptak får mens det venter på ledig plass (grensen for samtidige opptak) */
+const WAITING = 'Venter på ledig plass';
 
 let lastExpand = 0;
 let ticking = false;
@@ -704,15 +1129,32 @@ export async function tick(deps: TickDeps, nowMs = Date.now(), force = false) {
     if (force || nowMs - lastExpand > 10 * MIN) {
       lastExpand = nowMs;
       for (const rule of rules().filter((x) => x.enabled)) {
-        const progs = await deps.guide(rule.channel_id, new Date(nowMs), new Date(nowMs + 8 * 86400_000)).catch(() => null);
-        if (progs) scheduleSeries(rule, progs, nowMs);
+        if (rule.kind === 'manual') {
+          scheduleRepeats(rule, nowMs);
+          continue;
+        }
+        const progs = await deps.guide(rule.channel_id, new Date(nowMs), new Date(nowMs + PLAN_DAYS * 86400_000)).catch(() => null);
+        // Regelen kan være endret, satt på pause eller slettet mens programoversikten ble hentet
+        const fresh = ruleById(rule.id);
+        if (progs && fresh?.enabled) scheduleSeries(fresh, progs, nowMs);
       }
     }
+    // Grensen for samtidige opptak: det som ikke får plass, venter (og starter når et annet er ferdig)
+    const limit = dvrSettings().maxConcurrent;
+    let running = recordings(['recording']).length;
     for (const r of recordings(['scheduled', 'recording'])) {
       const { from, to } = recWindow(r);
       if (r.status === 'scheduled') {
-        if (to <= nowMs) failRecording(r, 'Serveren var ikke i gang da opptaket skulle gå');
-        else if (from <= nowMs + 5000) startRecording(r, nowMs);
+        const waited = r.error?.startsWith(WAITING);
+        if (to <= nowMs) failRecording(r, waited ? `Ikke tatt opp: grensen er ${limit} opptak samtidig` : 'Serveren var ikke i gang da opptaket skulle gå');
+        else if (from <= nowMs + 5000) {
+          if (limit > 0 && running >= limit) {
+            if (!waited) run('UPDATE dvr_recordings SET error = ? WHERE id = ?', `${WAITING} (grensen er ${limit} opptak samtidig)`, r.id);
+            continue;
+          }
+          running++;
+          startRecording(r, nowMs);
+        }
       } else if (!active.has(r.id)) {
         // Pågående etter en omstart av serveren: fortsett, eller avslutt med det som ble tatt opp
         if (to - nowMs > 15_000) startRecording(r, nowMs);
@@ -741,13 +1183,31 @@ export function resetDvrForTests() {
 /** Status for opptakssiden og innstillingene. */
 export async function dvrStatus() {
   const s = dvrSettings();
+  const disk = diskSpace(s.folder);
+  const pending = recordings(['scheduled', 'recording']);
+  const bph = qualityBytesPerHour(s.quality);
+  // Plass det planlagte trenger (anslag for hver kanal og kvalitet; det som tar opp nå: resten av vinduet)
+  const now = Date.now();
+  const scheduledBytes = pending.reduce((sum, r) => {
+    const e = estimateFor(r.channel_id, effectiveQuality(r.quality)).bytesPerHour;
+    const { from, to } = recWindow(r);
+    return sum + Math.round((Math.max(0, to - Math.max(from, now)) / 3600_000) * e);
+  }, 0);
   return {
     folder: s.folder,
-    disk: diskSpace(s.folder),
+    disk,
     comskip: await hasComskip(),
     commercials: s.commercials,
     prePad: s.prePad,
     postPad: s.postPad,
+    quality: s.quality,
+    maxConcurrent: s.maxConcurrent,
+    /** «Plass til ca. 42 timer i 720p» */
+    estimate: { quality: s.quality, bytesPerHour: bph, hours: disk ? hoursLeft(disk.free, bph) : null },
+    /** Anslått plass de planlagte opptakene trenger, og om det er nok */
+    scheduledBytes,
+    enoughSpace: disk ? disk.free > scheduledBytes : null,
+    conflicts: findConflicts(pending, s.maxConcurrent).length,
     recordingNow: recordings(['recording']).length,
     scheduled: recordings(['scheduled']).length,
     failedRecently: all<{ n: number }>(`SELECT COUNT(*) AS n FROM dvr_recordings WHERE status = 'failed' AND finished_at > ?`, new Date(Date.now() - 7 * 86400_000).toISOString())[0]?.n ?? 0,
@@ -765,10 +1225,28 @@ export function deleteRule(id: string) {
 
 /** Opptaksmerket på et program: «program» (denne sendingen) eller «series» (en serieregel gjelder tittelen på kanalen). */
 export function recordingMarker(): (p: { id: string; title: string }, skjoldChannelId: string | null) => 'program' | 'series' | null {
+  const marks = recordingMarks();
+  return (p, ch) => marks(p, ch).recording;
+}
+
+/**
+ * Merkene i guiden: `recording` («program» / «series» – rød prikk) og `recordingNow` (sendingen tas opp akkurat nå –
+ * pulserende prikk). Serieregler på alle kanaler («*») gjelder tittelen på hver kanal.
+ */
+export function recordingMarks(): (p: { id: string; title: string }, skjoldChannelId: string | null) => { recording: 'program' | 'series' | null; recordingNow: boolean } {
   const byProgram = new Map<string, 'program' | 'series'>();
-  for (const r of recordings(['scheduled', 'recording'])) if (r.program_id) byProgram.set(r.program_id, r.kind === 'series' ? 'series' : 'program');
-  const series = new Set(rules().filter((r) => r.enabled).map((r) => `${r.channel_id}|${normTitle(r.title)}`));
-  return (p, ch) => byProgram.get(p.id) ?? (ch && series.has(`${ch}|${normTitle(p.title)}`) ? 'series' : null);
+  const live = new Set<string>();
+  for (const r of recordings(['scheduled', 'recording'])) {
+    if (!r.program_id) continue;
+    byProgram.set(r.program_id, r.kind === 'series' ? 'series' : 'program');
+    if (r.status === 'recording') live.add(r.program_id);
+  }
+  const series = new Set(rules().filter((r) => r.enabled && r.kind !== 'manual').map((r) => `${r.channel_id}|${normTitle(r.title)}`));
+  return (p, ch) => {
+    const t = normTitle(p.title);
+    const recording = byProgram.get(p.id) ?? ((ch && series.has(`${ch}|${t}`)) || series.has(`${ALL_CHANNELS}|${t}`) ? 'series' : null);
+    return { recording, recordingNow: live.has(p.id) };
+  };
 }
 
 /** Opptak som feilet siste døgn (rødt merke i sidepanelet). */

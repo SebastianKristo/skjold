@@ -739,8 +739,10 @@ private struct MacChannelCard: View {
                     HStack(spacing: 6) {
                         if let number = channel.number { Text("\(number)").font(.webMono(WebUI.fsSmall)).foregroundStyle(WebUI.text3) }
                         Text(channel.name).font(.web(WebUI.fsBody, .semibold))
-                        if channel.now?.recording != nil {
-                            Circle().fill(Color.red).frame(width: 8, height: 8).help("Tas opp")
+                        if channel.now?.recordingNow == true {
+                            MacRecPulse().help("Tas opp nå")
+                        } else if channel.now?.recording != nil {
+                            Circle().fill(MacRecordingFormat.red).frame(width: 8, height: 8).help("Planlagt opptak")
                         }
                     }
                     Text(channel.now?.title ?? "Ingen programinformasjon")

@@ -140,6 +140,94 @@ describe('planning', () => {
     assert.deepEqual(D.retentionVictims({ keep_count: 2, keep_days: null }, done, now).sort(), ['r3', 'r4', 'r5']);
     assert.deepEqual(D.retentionVictims({ keep_count: null, keep_days: 3 }, done, now).sort(), ['r4', 'r5']);
     assert.deepEqual(D.retentionVictims({ keep_count: null, keep_days: null }, done, now), []);
+    // «Behold for alltid» teller ikke med og slettes aldri
+    const kept = done.map((r) => ({ ...r, keep_forever: r.id === 'r4' ? 1 : 0 }));
+    assert.deepEqual(D.retentionVictims({ keep_count: 2, keep_days: null }, kept, now).sort(), ['r3', 'r5']);
+    assert.deepEqual(D.retentionVictims({ keep_count: null, keep_days: 3 }, kept, now), ['r5']);
+  });
+
+  test('series: a time window («bare kvelder», also across midnight) in local time', () => {
+    const at = (h: number, m = 0) => Date.UTC(2026, 11, 2, h - 1, m); // Oslo = UTC+1 i desember
+    const progs = [prog('m', 'Nyheter', at(7)), prog('d', 'Nyheter', at(13)), prog('k', 'Nyheter', at(19)), prog('n', 'Nyheter', at(23, 30)), prog('t', 'Nyheter', at(24, 30))];
+    const pick = (from: string | null, to: string | null) => D.planSeries({ title: 'Nyheter', new_only: 0, time_from: from, time_to: to }, progs, [], at(6)).map((p) => p.id);
+    assert.deepEqual(pick('18:00', '23:59'), ['k', 'n']);
+    assert.deepEqual(pick('22:00', '02:00'), ['n', 't'], 'over midnatt');
+    assert.deepEqual(pick(null, null), ['m', 'd', 'k', 'n', 't']);
+  });
+
+  test('repeat: daily, weekdays (Mon–Fri) and weekly at the same local time, also across the DST change', () => {
+    const base = { start_time: '19:00', duration_min: 30, first_date: '2026-12-02', weekday: 3 } as const; // onsdag
+    const from = Date.UTC(2026, 11, 2, 12);
+    const to = from + 7 * 86400_000;
+    const daily = D.repeatOccurrences({ ...base, repeat: 'daily' }, from, to);
+    assert.equal(daily.length, 7);
+    assert.equal(daily[0]!.start, '2026-12-02T18:00:00.000Z');
+    assert.equal(daily[0]!.end, '2026-12-02T18:30:00.000Z');
+    const wd = D.repeatOccurrences({ ...base, repeat: 'weekdays' }, from, to).map((o) => new Date(o.start).getUTCDay());
+    assert.deepEqual(wd, [3, 4, 5, 1, 2], 'onsdag–fredag, så mandag og tirsdag');
+    const weekly = D.repeatOccurrences({ ...base, repeat: 'weekly' }, from, from + 15 * 86400_000);
+    assert.deepEqual(weekly.map((o) => o.start), ['2026-12-02T18:00:00.000Z', '2026-12-09T18:00:00.000Z', '2026-12-16T18:00:00.000Z']);
+    assert.deepEqual(D.repeatOccurrences({ ...base, repeat: 'once' }, from, to), []);
+    // Ikke før første dag, og en gang som allerede er over, tas ikke med
+    assert.equal(D.repeatOccurrences({ ...base, repeat: 'daily' }, Date.UTC(2026, 11, 2, 19), to)[0]!.start, '2026-12-03T18:00:00.000Z');
+    // Sommertid 29. mars 2027: 19.00 er 18.00 UTC før og 17.00 UTC etter
+    const dst = D.repeatOccurrences({ ...base, first_date: '2027-03-27', repeat: 'daily' }, Date.UTC(2027, 2, 27), Date.UTC(2027, 2, 30));
+    assert.deepEqual(dst.map((o) => o.start), ['2027-03-27T18:00:00.000Z', '2027-03-28T17:00:00.000Z', '2027-03-29T17:00:00.000Z']);
+  });
+
+  test('conflicts: with a limit of 2, the third overlapping recording is flagged; padding counts; 0 = no limit', () => {
+    const rec = (id: string, startMin: number, lenMin: number, status: 'scheduled' | 'recording' = 'scheduled', created = '2026-12-01T00:00:00Z') => ({
+      id, start: iso(T + startMin * MIN), end: iso(T + (startMin + lenMin) * MIN), pre_pad: 1, post_pad: 5, status, created_at: created,
+    });
+    const list = [rec('a', 0, 60), rec('b', 30, 60), rec('c', 45, 30), rec('d', 120, 30), rec('e', 60, 20)];
+    const c = D.findConflicts(list, 2);
+    assert.deepEqual(c.map((x) => x.recordingId), ['c', 'e'], 'c og e kolliderer med a og b (bufferen teller med)');
+    assert.deepEqual(c[0]!.withIds.sort(), ['a', 'b']);
+    // d (120–150) starter etter at e (60–80 + 5 min) er ferdig: ingen konflikt
+    assert.ok(!c.some((x) => x.recordingId === 'd'));
+    assert.equal(c[0]!.limit, 2);
+    assert.deepEqual(D.findConflicts(list, 0), []);
+    assert.deepEqual(D.findConflicts(list, 3).map((x) => x.recordingId), ['e'], 'a, b, c og e går samtidig rundt kl. 20.00');
+    // Det som allerede tar opp, går foran det som starter tidligere men ennå ikke er i gang
+    const now = [rec('x', 0, 60), rec('y', 10, 60, 'recording')];
+    assert.deepEqual(D.findConflicts(now, 1).map((x) => x.recordingId), ['x']);
+  });
+
+  test('quality: the highest resolution not above the choice, «Spar plass» = lowest; size per hour from BANDWIDTH; hours of disk left', async () => {
+    const M = await import('../src/livetv/m3u.js');
+    const master = M.parseMasterPlaylist([
+      '#EXTM3U',
+      '#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"', 'v360.m3u8',
+      '#EXT-X-STREAM-INF:BANDWIDTH=1800000,RESOLUTION=960x540,CODECS="avc1.4d401f,mp4a.40.2"', 'v540.m3u8',
+      '#EXT-X-STREAM-INF:BANDWIDTH=3500000,RESOLUTION=1280x720,CODECS="avc1.4d401f,mp4a.40.2"', 'v720.m3u8',
+      '#EXT-X-STREAM-INF:BANDWIDTH=2900000,RESOLUTION=1280x720,CODECS="avc1.4d401f,mp4a.40.2"', 'v720lo.m3u8',
+      '#EXT-X-STREAM-INF:BANDWIDTH=7800000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2"', 'v1080.m3u8',
+      '#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS="mp4a.40.2"', 'audio.m3u8',
+    ].join('\n'));
+    const pick = (q: any) => M.pickVariant(master, 6_000_000, q)!.variant.uri;
+    assert.equal(pick('best'), 'v1080.m3u8', 'beste: høyest oppløsning, også over 6 Mbit/s');
+    assert.equal(pick('1080p'), 'v1080.m3u8');
+    assert.equal(pick('720p'), 'v720.m3u8', 'høyest bitrate i 720p');
+    assert.equal(pick('540p'), 'v540.m3u8');
+    assert.equal(pick('low'), 'v360.m3u8', 'aldri en ren lydvariant');
+    assert.equal(M.pickVariant(master)!.variant.uri, 'v720.m3u8', 'uten kvalitet: som før (best opp til 6 Mbit/s)');
+    // Bare 1080p i listen: 720p gir den minste som finnes
+    const only = M.parseMasterPlaylist('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=7000000,RESOLUTION=1920x1080\nhd.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=9000000,RESOLUTION=3840x2160\nuhd.m3u8\n');
+    assert.equal(M.pickVariant(only, 6_000_000, '720p')!.variant.uri, 'hd.m3u8');
+    // Uten RESOLUTION: bitraten avgjør
+    const noRes = M.parseMasterPlaylist('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000\na.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=4500000\nb.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=8000000\nc.m3u8\n');
+    assert.equal(M.pickVariant(noRes, 6_000_000, '720p')!.variant.uri, 'b.m3u8');
+    assert.equal(M.pickVariant(noRes, 6_000_000, '540p')!.variant.uri, 'a.m3u8');
+    // Hovedlisten Jellyfin/opptakeren får: én variant
+    assert.match(M.singleVariantPlaylist(['#EXTM3U', '#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360', 'lo.m3u8', '#EXT-X-STREAM-INF:BANDWIDTH=3500000,RESOLUTION=1280x720', 'hi.m3u8'].join('\n'), 6_000_000, 'low'), /lo\.m3u8\n$/);
+    // 3,5 Mbit/s = 1,575 GB per time
+    assert.equal(M.bytesPerHourOf(3_500_000), 1_575_000_000);
+    assert.equal(D.hoursLeft(66e9, 1_575_000_000), 41);
+    assert.equal(D.hoursLeft(5e9, 1e9), 5);
+    assert.equal(D.hoursLeft(500e9, 1e9), 500);
+    assert.equal(D.hoursLeft(0, 1e9), 0);
+    assert.equal(D.resolutionLabel('1280x720'), '720p');
+    assert.equal(D.estimatedBytes({ start: iso(T), end: iso(T + 60 * MIN), pre_pad: 0, post_pad: 0 }, 1e9), 1e9);
   });
 
   test('file name: one folder per title, «S<year>E<nr>», Oslo time, safe characters; NFO is escaped and locked', () => {
@@ -154,13 +242,34 @@ describe('planning', () => {
     assert.match(nfo, /<lockdata>true<\/lockdata>/);
   });
 
-  test('ffmpeg copies the stream (no re-encoding) for the whole window', () => {
-    const a = D.ffmpegArgs({ url: 'http://127.0.0.1:7979/api/livetv/feed/ch/nrk1.m3u8?k=x', userAgent: null }, '/tmp/x.ts', 3000.4);
+  test('ffmpeg copies the stream (no re-encoding) for the whole window, as HLS (watch from start)', () => {
+    const a = D.ffmpegArgs({ url: 'http://127.0.0.1:7979/api/livetv/feed/ch/nrk1.m3u8?k=x', userAgent: null }, '/tmp/x', 3000.4);
     assert.deepEqual(a.slice(a.indexOf('-c'), a.indexOf('-c') + 2), ['-c', 'copy']);
+    assert.ok(!a.includes('-vcodec') && !a.includes('-c:v'), 'ingen omkoding');
     assert.equal(a[a.indexOf('-t') + 1], '3000');
-    assert.equal(a[a.length - 1], '/tmp/x.ts');
+    assert.equal(a[a.indexOf('-f') + 1], 'hls');
+    assert.equal(a[a.indexOf('-hls_playlist_type') + 1], 'event');
+    assert.equal(a[a.indexOf('-hls_segment_filename') + 1], '/tmp/x/s%05d.ts');
+    assert.equal(a[a.length - 1], '/tmp/x/index.m3u8');
     assert.ok(!a.includes('-user_agent'));
     assert.deepEqual(D.ffmpegArgs({ url: 'u', userAgent: 'Boks/1' }, 'o', 5).slice(5, 7), ['-user_agent', 'Boks/1']);
+    // Eget lydspor (egne kilder): to innganger, bilde fra den første og lyd fra den andre
+    const two = D.ffmpegArgs({ url: 'v.m3u8', audioUrl: 'a.m3u8', userAgent: null }, 'o', 5);
+    assert.deepEqual(two.filter((x, i) => two[i - 1] === '-i'), ['v.m3u8', 'a.m3u8']);
+    assert.deepEqual(two.filter((x, i) => two[i - 1] === '-map'), ['0:v:0?', '1:a:0?']);
+  });
+
+  test('watch from start: the parts as one EVENT playlist with a discontinuity between them; ENDLIST when stopped', () => {
+    const p1 = '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.000000,\ns00000.ts\n#EXTINF:5.960000,\ns00001.ts\n';
+    const p2 = '#EXTM3U\n#EXTINF:7.2,\ns00000.ts\n#EXTINF:6,\n../../etc/passwd\n';
+    const text = D.livePlaylist([p1, null, p2], (part, name) => `seg/${part}/${name}?s=1`, false);
+    const lines = text.trim().split('\n');
+    assert.equal(lines[2], '#EXT-X-PLAYLIST-TYPE:EVENT');
+    assert.equal(lines[3], '#EXT-X-TARGETDURATION:8');
+    assert.deepEqual(lines.filter((l) => !l.startsWith('#')), ['seg/0/s00000.ts?s=1', 'seg/0/s00001.ts?s=1', 'seg/2/s00000.ts?s=1']);
+    assert.equal(lines.filter((l) => l === '#EXT-X-DISCONTINUITY').length, 1);
+    assert.ok(!text.includes('ENDLIST'));
+    assert.ok(D.livePlaylist([p1], () => 'x', true).trim().endsWith('#EXT-X-ENDLIST'));
   });
 });
 
@@ -229,12 +338,18 @@ function fakeSpawn(_cmd: string, args: string[]) {
   const step = plan.shift() ?? { bytes: 400_000, code: 0, ms: 20 };
   const child: any = new EventEmitter();
   child.stderr = new EventEmitter();
+  let timer: NodeJS.Timeout | null = null;
   child.kill = () => {
+    if (timer) clearTimeout(timer);
     setImmediate(() => child.emit('close', 255));
     return true;
   };
-  setTimeout(() => {
-    fs.writeFileSync(args[args.length - 1]!, Buffer.alloc(step.bytes, step.code ? 1 : 2));
+  timer = setTimeout(() => {
+    // HLS: ett segment og spillelisten i delens mappe
+    const dir = path.dirname(args[args.length - 1]!);
+    if (!fs.existsSync(dir)) return;
+    fs.writeFileSync(path.join(dir, 's00000.ts'), Buffer.alloc(step.bytes, step.code ? 1 : 2));
+    fs.writeFileSync(args[args.length - 1]!, '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\ns00000.ts\n');
     if (step.code) child.stderr.emit('data', Buffer.from('[hls] HTTP error 403 Forbidden\n'));
     child.emit('close', step.code);
   }, step.ms);
@@ -300,7 +415,11 @@ describe('recorder and API', () => {
     await app.register(recordingRoutes);
     await app.ready();
     // Detekteringen er falsk her (comskip/ffmpeg er testet over)
-    D.setDvrHooks({ detect: async () => ({ tool: 'comskip', breaks: [{ start: 60, end: 180 }] }) });
+    D.setDvrHooks({
+      detect: async () => ({ tool: 'comskip', breaks: [{ start: 60, end: 180 }] }),
+      // Varianten kvaliteten gir (hovedlisten hos kringkasteren nås ikke herfra)
+      probe: async (_row, q) => (q === 'low' ? { resolution: '640x360', bandwidth: 800_000 } : { resolution: '1280x720', bandwidth: 3_500_000 }),
+    });
   });
 
   after(async () => {
@@ -364,19 +483,147 @@ describe('recorder and API', () => {
     assert.ok(!c.body.recordings.some((x: any) => x.id === r.body.recording.id), 'avbrutte planlagte vises ikke');
   });
 
+  test('opptaksmaskinen: quality per recording, EPG search, series by title on all channels with a time window, repeats, keep forever, disk estimate', async () => {
+    // Standardkvalitet og grense i innstillingene
+    assert.equal((await req('PATCH', '/api/admin/livetv/dvr', { quality: '4k' })).status, 400);
+    assert.equal((await req('PATCH', '/api/admin/livetv/dvr', { maxConcurrent: 99 })).status, 400);
+    const st = await req('PATCH', '/api/admin/livetv/dvr', { quality: '720p', maxConcurrent: 2 });
+    assert.equal(st.status, 200, st.raw);
+    assert.equal(st.body.quality, '720p');
+    assert.equal(st.body.status.estimate.quality, '720p');
+    assert.ok(st.body.status.estimate.hours > 0, 'plass til ca. N timer');
+
+    // Kvalitetene for en kanal: variant og anslått størrelse per time
+    const q = await req('GET', `/api/livetv/recordings/qualities?channelId=${CH1}`, undefined, viewer);
+    assert.equal(q.status, 200, q.raw);
+    assert.equal(q.body.channelId, 'nrk1');
+    assert.equal(q.body.default, '720p');
+    const low = q.body.qualities.find((x: any) => x.id === 'low');
+    assert.deepEqual([low.resolutionLabel, low.estimatedBytesPerHour, low.measured], ['360p', 360_000_000, true]);
+    assert.equal(q.body.qualities.find((x: any) => x.id === '720p').estimatedBytesPerHour, 1_575_000_000);
+
+    // Søk i programoversikten
+    assert.equal((await req('GET', '/api/livetv/guide/search?q=d', undefined, viewer)).status, 400);
+    const sr = await req('GET', '/api/livetv/guide/search?q=debat', undefined, viewer);
+    assert.equal(sr.status, 200, sr.raw);
+    assert.deepEqual(sr.body.titles.map((t: any) => [t.title, t.count]), [['Debatten', 3]]);
+    assert.ok(sr.body.programs.every((p: any) => p.title === 'Debatten'));
+
+    // Ett program i «Spar plass»
+    const one = await req('POST', '/api/livetv/recordings', { programId: id(202), quality: 'low' }, viewer);
+    assert.equal(one.status, 200, one.raw);
+    assert.equal(one.body.recording.quality, 'low');
+    assert.equal(one.body.recording.qualityOverride, 'low');
+    assert.equal(one.body.recording.estimatedBytesPerHour, 360_000_000);
+    assert.equal((await req('POST', '/api/livetv/recordings', { programId: id(203), quality: '8k' }, viewer)).status, 400);
+    // Endre kvalitet før start: tilbake til standard
+    const ch = await req('PATCH', `/api/livetv/recordings/${one.body.recording.id}`, { quality: null }, viewer);
+    assert.equal(ch.status, 200, ch.raw);
+    assert.equal(ch.body.recordings.find((x: any) => x.id === one.body.recording.id).quality, '720p');
+    await req('POST', `/api/livetv/recordings/${one.body.recording.id}/cancel`, undefined, viewer);
+
+    // Serie fra søket: tittel, alle kanaler, bare kvelder (Debatten går kl. T0+30 min, T0+26 t og T0+50 t)
+    assert.equal((await req('POST', '/api/livetv/recordings', { series: true, channelId: '*', title: 'Debatten', timeFrom: '25:00', timeTo: '23:00' }, viewer)).status, 400);
+    const sx = await req('POST', '/api/livetv/recordings', { series: true, channelId: '*', title: 'debatten', quality: '1080p', keepCount: 3 }, viewer);
+    assert.equal(sx.status, 200, sx.raw);
+    assert.equal(sx.body.rule.allChannels, true);
+    assert.equal(sx.body.rule.channelName, 'Alle kanaler');
+    assert.equal(sx.body.rule.quality, '1080p');
+    assert.equal(sx.body.rule.upcoming, 2, 'de to andre sendingene (også reprisen uten «bare nye»); den avbrutte kommer ikke tilbake');
+    const ruleRecs = sx.body.overview.recordings.filter((x: any) => x.ruleId === sx.body.rule.id);
+    assert.ok(ruleRecs.every((x: any) => x.channelId === 'nrk1' && x.quality === '1080p'));
+    assert.equal((await req('POST', '/api/livetv/recordings', { series: true, channelId: '*', title: 'Debatten' }, viewer)).status, 409);
+    const g = await req('GET', `/api/livetv/guide?from=${iso(T0)}&to=${iso(T0 + 3 * 3600_000)}`, undefined, viewer);
+    assert.equal(g.body.programs.find((p: any) => p.title === 'Debatten').recording, 'series');
+    // Tidsrom på regelen: bare sendingen som starter i tidsrommet blir igjen
+    const local = (ms: number) => new Intl.DateTimeFormat('nb-NO', { timeZone: 'Europe/Oslo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms)).replace('.', ':');
+    const first = local(T0 + 26 * 60 * MIN);
+    const pw = await req('PATCH', `/api/livetv/recordings/rules/${sx.body.rule.id}`, { timeFrom: first, timeTo: first }, viewer);
+    assert.equal(pw.status, 200, pw.raw);
+    await until(() => D.recordings(['scheduled']).filter((x) => x.rule_id === sx.body.rule.id).length > 0);
+    const left = D.recordings(['scheduled']).filter((x) => x.rule_id === sx.body.rule.id);
+    assert.ok(left.length >= 1 && left.every((x) => local(Date.parse(x.start)) === first), 'bare sendinger i tidsrommet');
+    // Pause: planlagte fjernes, regelen står
+    const pz = await req('PATCH', `/api/livetv/recordings/rules/${sx.body.rule.id}`, { enabled: false }, viewer);
+    assert.equal(pz.body.rules.find((r: any) => r.id === sx.body.rule.id).paused, true);
+    assert.equal(pz.body.recordings.filter((x: any) => x.ruleId === sx.body.rule.id && x.status === 'scheduled').length, 0);
+    await req('DELETE', `/api/livetv/recordings/rules/${sx.body.rule.id}`, undefined, viewer);
+
+    // Manuelt, gjentatt: ukedager kl. 06.00–06.30, 8 dager frem
+    const start = Date.parse(`${new Date(T0 + 86400_000).toISOString().slice(0, 10)}T05:00:00Z`);
+    assert.equal((await req('POST', '/api/livetv/recordings', { channelId: 'nrk1', start: iso(start), end: iso(start + 30 * MIN), repeat: 'hver-dag' }, viewer)).status, 400);
+    const rp = await req('POST', '/api/livetv/recordings', { channelId: 'nrk1', start: iso(start), end: iso(start + 30 * MIN), title: 'Morgen', repeat: 'weekdays', quality: '540p' }, viewer);
+    assert.equal(rp.status, 200, rp.raw);
+    assert.equal(rp.body.rule.kind, 'manual');
+    assert.equal(rp.body.rule.repeat, 'weekdays');
+    assert.equal(rp.body.rule.durationMinutes, 30);
+    const occ = rp.body.overview.recordings.filter((x: any) => x.ruleId === rp.body.rule.id);
+    assert.ok(occ.length >= 5 && occ.length <= 7, `${occ.length} ganger`);
+    assert.ok(occ.every((x: any) => ![0, 6].includes(new Date(x.start).getUTCDay()) && x.repeat === 'weekdays' && x.quality === '540p'));
+    await req('DELETE', `/api/livetv/recordings/rules/${rp.body.rule.id}`, undefined, viewer);
+    assert.equal((await req('GET', '/api/livetv/recordings', undefined, viewer)).body.recordings.filter((x: any) => x.ruleId === rp.body.rule.id && x.status === 'scheduled').length, 0);
+  });
+
+  test('conflicts: the overview warns; above the limit a recording waits for a free slot; watch from start while recording', async () => {
+    await req('PATCH', '/api/admin/livetv/dvr', { maxConcurrent: 1 });
+    const row = (await import('../src/livetv/store.js')).channelById('nrk1')!;
+    const a = D.insertRecording({ kind: 'manual', channel: row, title: 'Først', start: iso(Date.now() + 2000), end: iso(Date.now() + 10 * MIN), prePad: 0, postPad: 0 });
+    const b = D.insertRecording({ kind: 'manual', channel: row, title: 'Andre', start: iso(Date.now() + 3000), end: iso(Date.now() + 10 * MIN), prePad: 0, postPad: 0 });
+    const o = await req('GET', '/api/livetv/recordings', undefined, viewer);
+    assert.deepEqual(o.body.conflicts.map((c: any) => [c.title, c.withTitles]), [['Andre', ['Først']]]);
+    assert.equal(o.body.recordings.find((x: any) => x.id === b.id).conflict.limit, 1);
+    assert.equal(o.body.status.conflicts, 1);
+    // ffmpeg går lenge (stoppes under)
+    plan = [{ bytes: 400_000, code: 0, ms: 60_000 }];
+    const before = spawns.length;
+    await D.tick({ guide: async () => null }, Date.now() + 4000);
+    assert.equal(D.recordingById(a.id)!.status, 'recording');
+    assert.equal(D.recordingById(b.id)!.status, 'scheduled');
+    assert.match(D.recordingById(b.id)!.error ?? '', /^Venter på ledig plass/);
+    await until(() => spawns.length === before + 1);
+    assert.ok(spawns[spawns.length - 1]!.join(' ').includes('&q=720p'), 'standardkvaliteten går til Skjolds kanaladresse');
+    assert.equal(D.recordingById(a.id)!.resolution, '1280x720', 'varianten lagres på opptaket');
+    // «Se fra start»: delen som HLS
+    const dir = JSON.parse(D.recordingById(a.id)!.parts!)[0];
+    fs.writeFileSync(path.join(dir, 's00000.ts'), Buffer.alloc(1880, 7));
+    fs.writeFileSync(path.join(dir, 'index.m3u8'), '#EXTM3U\n#EXTINF:6.0,\ns00000.ts\n');
+    const w = await req('GET', `/api/livetv/recordings/${a.id}/watch`, undefined, viewer);
+    assert.equal(w.status, 200, w.raw);
+    assert.equal(w.body.live, true);
+    const pl = await req('GET', w.body.url, undefined, viewer);
+    assert.equal(pl.status, 200, pl.raw);
+    assert.match(pl.raw, /#EXT-X-PLAYLIST-TYPE:EVENT/);
+    assert.ok(!pl.raw.includes('ENDLIST'));
+    const segUrl = pl.raw.split('\n').find((l) => l.startsWith('seg/'))!;
+    const seg = await app.inject({ method: 'GET', url: w.body.url.replace(/index\.m3u8\?.*$/, segUrl), headers: { authorization: `Bearer ${viewer}` } });
+    assert.equal(seg.statusCode, 200);
+    assert.equal(seg.rawPayload.length, 1880);
+    assert.equal((await req('GET', w.body.url.replace(/s=[^&]+/, 's=feil'), undefined, viewer)).status, 404);
+    assert.equal((await app.inject({ method: 'GET', url: w.body.url.replace(/index\.m3u8\?(.*)$/, 'seg/0/..%2F..%2Fx.ts?$1'), headers: { authorization: `Bearer ${viewer}` } })).statusCode, 404);
+    // Stopp: det andre får plass
+    await req('POST', `/api/livetv/recordings/${a.id}/cancel`, undefined, admin);
+    await until(() => !D.isActive(a.id));
+    await D.tick({ guide: async () => null }, Date.now() + 4000);
+    assert.equal(D.recordingById(b.id)!.status, 'recording');
+    await req('POST', `/api/livetv/recordings/${b.id}/cancel`, undefined, admin);
+    await until(() => !D.isActive(b.id));
+    await req('PATCH', '/api/admin/livetv/dvr', { maxConcurrent: 2, quality: 'best' });
+  });
+
   test('record this programme: ffmpeg stops early (403) → restarted, parts joined, NFO + image, Jellyfin scans, commercials become segments', async () => {
     // Del 1 stopper med en feil, del 2 går til slutten
     plan = [{ bytes: 300_000, code: 1, ms: 10 }, { bytes: 500_000, code: 0, ms: 10 }];
     // Kort vindu: programmet slutter om 20 s (buffer 0), så omstarten skjer og del 2 avslutter opptaket
     programmesJf.push({ Id: id(205), ChannelId: CH1, Name: 'Nyhetsmorgen', StartDate: iso(Date.now() - MIN), EndDate: iso(Date.now() + 17_000), Overview: 'Morgen', ImageTags: { Primary: 'p5' } } as any);
+    const before = spawns.length;
     const r = await req('POST', '/api/livetv/recordings', { programId: id(205), prePad: 0, postPad: 0 }, viewer);
     assert.equal(r.status, 200, r.raw);
     const rid = r.body.recording.id;
     assert.equal((await req('POST', '/api/livetv/recordings', { programId: id(205) }, viewer)).status, 409);
     await until(() => D.recordingById(rid)?.status === 'done', 30_000);
     const rec = D.recordingById(rid)!;
-    assert.equal(spawns.length, 2, 'startet på nytt etter feilen');
-    assert.match(spawns[0]!.join(' '), /-i http:\/\/127\.0\.0\.1:\d+\/api\/livetv\/feed\/ch\/nrk1\.m3u8\?k=/);
+    assert.equal(spawns.length - before, 2, 'startet på nytt etter feilen');
+    assert.match(spawns[before]!.join(' '), /-i http:\/\/127\.0\.0\.1:\d+\/api\/livetv\/feed\/ch\/nrk1\.m3u8\?k=/);
     assert.equal(rec.restarts, 1);
     assert.equal(rec.size, 800_000, 'delene er skjøtt');
     assert.ok(rec.file!.startsWith(path.join(FOLDER, 'Nyhetsmorgen') + path.sep));
@@ -411,6 +658,10 @@ describe('recorder and API', () => {
     assert.ok(listAlerts({ source: 'dvr' }).some((a) => a.message.includes('Glemt')));
     const done = (await req('GET', '/api/livetv/recordings', undefined, viewer)).body.recordings.find((x: any) => x.status === 'done');
     const file = D.recordingById(done.id)!.file!;
+    // «Behold for alltid»
+    const kf = await req('PATCH', `/api/livetv/recordings/${done.id}`, { keepForever: true }, viewer);
+    assert.equal(kf.body.recordings.find((x: any) => x.id === done.id).keepForever, true);
+    assert.equal((await req('PATCH', `/api/livetv/recordings/${done.id}`, { quality: 'low' }, viewer)).status, 400, 'kvaliteten kan ikke endres etterpå');
     assert.equal((await req('DELETE', `/api/livetv/recordings/${done.id}`, undefined, kid)).status, 403);
     assert.equal((await req('DELETE', `/api/livetv/recordings/${done.id}`, undefined, viewer)).status, 200);
     assert.ok(!fs.existsSync(file));

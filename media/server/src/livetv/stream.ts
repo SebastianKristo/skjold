@@ -13,7 +13,7 @@
  */
 import crypto from 'node:crypto';
 import { HttpError } from '../util/misc.js';
-import { absolutizePlaylist, parseMasterPlaylist, pickVariant, singleVariantPlaylist, type HlsMaster } from './m3u.js';
+import { absolutizePlaylist, parseMasterPlaylist, pickVariant, singleVariantPlaylist, type HlsMaster, type RecQuality } from './m3u.js';
 import { LIVE_EDGE_SEGMENTS, defaultFetcher, fetchKey, maskUrl, rewriteMediaPlaylist, setStreamProblem, broadcaster, type Fetcher } from './hls.js';
 import { feedKey, internalBase } from './store.js';
 import type { PresetChannel } from './presets.js';
@@ -62,9 +62,9 @@ export function verifyStream(channelId: string, kind: StreamKind, upstream: unkn
   return got.length === want.length && crypto.timingSafeEqual(got, want);
 }
 
-/** Ren-ish: hovedlisten Jellyfin får – én variant, og medielisten(e) via Skjold. */
-export function proxiedMaster(channelId: string, text: string, finalUrl: string): string {
-  const one = absolutizePlaylist(singleVariantPlaylist(text), finalUrl);
+/** Ren-ish: hovedlisten Jellyfin (eller opptakeren, med `quality`) får – én variant, og medielisten(e) via Skjold. */
+export function proxiedMaster(channelId: string, text: string, finalUrl: string, quality: RecQuality | null = null): string {
+  const one = absolutizePlaylist(singleVariantPlaylist(text, 6_000_000, quality), finalUrl);
   return one
     .split('\n')
     .map((line) => {

@@ -230,11 +230,37 @@ export function parseMasterPlaylist(text: string): HlsMaster {
 
 const NORDIC = /^(no|nb|nn|nor|nob|nno|sv|swe|da|dan)\b/i;
 
+/** Kvaliteten et opptak tas opp i (docs/DIREKTE-TV.md § Opptak › Kvalitet). */
+export type RecQuality = 'best' | '1080p' | '720p' | '540p' | 'low';
+export const REC_QUALITIES: readonly RecQuality[] = ['best', '1080p', '720p', '540p', 'low'];
+export const isRecQuality = (v: unknown): v is RecQuality => typeof v === 'string' && (REC_QUALITIES as readonly string[]).includes(v);
+/** Høyeste bildehøyde for kvaliteten (null = ingen grense eller laveste) */
+export const qualityMaxHeight = (q: RecQuality): number | null => (q === '1080p' ? 1080 : q === '720p' ? 720 : q === '540p' ? 540 : null);
+/** Når hovedlisten ikke sier noe om oppløsningen: typisk høyeste bitrate for kvaliteten */
+const QUALITY_MAX_BPS: Partial<Record<RecQuality, number>> = { '1080p': 9_000_000, '720p': 5_000_000, '540p': 2_600_000 };
+/** Bildehøyden i RESOLUTION («1280x720» → 720; 0 når den mangler) */
+export const variantHeight = (v: Pick<HlsVariant, 'resolution'>) => Number(/x(\d+)/.exec(v.resolution ?? '')?.[1] ?? 0);
+
 /**
- * Velger varianten Jellyfin skal få: med bilde (aldri en ren lydvariant), helst H.264, helst med lyden i samme spor
- * (da leser ffmpeg én spilleliste, ikke to som kan gli fra hverandre), den beste opp til `maxBandwidth`.
+ * Ren: varianten for en opptakskvalitet. «Beste» = høyest oppløsning (så høyest bitrate), «Spar plass» = laveste
+ * bitrate, ellers den med høyest oppløsning som ikke er høyere enn valget (uten RESOLUTION: bitraten som mål). Passer
+ * ingen, tas den minste.
  */
-export function pickVariant(master: HlsMaster, maxBandwidth = 6_000_000): { variant: HlsVariant; audio: HlsRendition | null } | null {
+function variantForQuality(pool: HlsVariant[], quality: RecQuality): HlsVariant {
+  const byLow = [...pool].sort((x, y) => variantHeight(x) - variantHeight(y) || x.bandwidth - y.bandwidth);
+  if (quality === 'low') return [...pool].sort((x, y) => x.bandwidth - y.bandwidth || variantHeight(x) - variantHeight(y))[0]!;
+  const max = qualityMaxHeight(quality);
+  const fits = max == null ? pool : pool.filter((v) => (variantHeight(v) ? variantHeight(v) <= max : v.bandwidth <= (QUALITY_MAX_BPS[quality] ?? Infinity)));
+  if (!fits.length) return byLow[0]!;
+  return [...fits].sort((x, y) => variantHeight(y) - variantHeight(x) || y.bandwidth - x.bandwidth)[0]!;
+}
+
+/**
+ * Velger varianten Jellyfin (eller opptakeren) skal få: med bilde (aldri en ren lydvariant), helst H.264, helst med
+ * lyden i samme spor (da leser ffmpeg én spilleliste, ikke to som kan gli fra hverandre). Uten `quality`: den beste opp
+ * til `maxBandwidth`. Med `quality` (opptak): se variantForQuality.
+ */
+export function pickVariant(master: HlsMaster, maxBandwidth = 6_000_000, quality: RecQuality | null = null): { variant: HlsVariant; audio: HlsRendition | null } | null {
   const video = master.variants.filter((v) => v.hasVideo && !v.audioOnly);
   // Ingen variant sier noe om bilde (verken RESOLUTION eller CODECS): ta alle som ikke er rene lydvarianter
   const withVideo = video.length ? video : master.variants.filter((v) => !v.audioOnly);
@@ -243,8 +269,12 @@ export function pickVariant(master: HlsMaster, maxBandwidth = 6_000_000): { vari
   let pool = h264.length ? h264 : withVideo;
   const muxed = pool.filter((v) => !v.separateAudio);
   if (muxed.length) pool = muxed;
-  const under = pool.filter((v) => v.bandwidth <= maxBandwidth).sort((x, y) => y.bandwidth - x.bandwidth);
-  const variant = under[0] ?? [...pool].sort((x, y) => x.bandwidth - y.bandwidth)[0]!;
+  let variant: HlsVariant;
+  if (quality) variant = variantForQuality(pool, quality);
+  else {
+    const under = pool.filter((v) => v.bandwidth <= maxBandwidth).sort((x, y) => y.bandwidth - x.bandwidth);
+    variant = under[0] ?? [...pool].sort((x, y) => x.bandwidth - y.bandwidth)[0]!;
+  }
   let audio: HlsRendition | null = null;
   if (variant.separateAudio) {
     const group = master.renditions.filter((r) => r.type === 'AUDIO' && r.group === variant.audioGroup && r.uri);
@@ -254,16 +284,19 @@ export function pickVariant(master: HlsMaster, maxBandwidth = 6_000_000): { vari
   return { variant, audio };
 }
 
+/** Ren: anslått størrelse per time for en variant (BANDWIDTH, eller AVERAGE-BANDWIDTH når den finnes). */
+export const bytesPerHourOf = (bandwidth: number) => Math.round((bandwidth / 8) * 3600);
+
 /**
  * En hovedspilleliste (master) med mange kvaliteter og lydspor gjøres om til én: den beste H.264-varianten opp til
  * ~6 Mbit/s med bilde (aldri en ren lydvariant), helst med lyden i samme spor, og ett lydspor (norsk/svensk/dansk
  * først) når lyden ligger for seg. ffmpeg i Jellyfin ser da nøyaktig ett bilde- og ett lydspor. Med hele listen kunne
  * Jellyfin koble feil spor og gi svart bilde (NRK). Er det ingen varianter, returneres teksten urørt (ren – testet).
  */
-export function singleVariantPlaylist(text: string, maxBandwidth = 6_000_000): string {
+export function singleVariantPlaylist(text: string, maxBandwidth = 6_000_000, quality: RecQuality | null = null): string {
   const master = parseMasterPlaylist(text);
   if (!master.variants.length) return text;
-  const pick = pickVariant(master, maxBandwidth);
+  const pick = pickVariant(master, maxBandwidth, quality);
   if (!pick) return text;
   const media: string[] = [];
   if (pick.audio) media.push(pick.audio.line.replace(/DEFAULT=NO/, 'DEFAULT=YES').replace(/AUTOSELECT=NO/, 'AUTOSELECT=YES'));

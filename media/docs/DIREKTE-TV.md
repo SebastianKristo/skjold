@@ -94,20 +94,68 @@ Jellyfin gjør. Logoene ligger **ikke** i Skjold: serveren henter dem når den k
 Skjold kan ta opp kanalene og lagre opptakene lokalt, slik en PVR gjør. Det er **privat opptak av gratis-TV til eget
 bruk**: ingen DRM-omgåelse (Skjold tar bare opp strømmer det også kan spille), og opptakene deles ikke.
 
-**Ta opp**
+**Opptaksmaskinen** (`/tv/opptak`, fanen «Opptak» i Direkte-TV og i Mac-appen) er stedet der du planlegger og ser
+opptakene. Den har tre faner:
 
-- *TV-guiden › et program:* **Ta opp dette programmet** eller **Ta opp serien** (alle sendinger med samme tittel på kanalen).
-  For serier kan du velge **Bare nye episoder** (ikke reprise, og ikke en episodetittel som allerede er tatt opp),
-  **Behold de siste N** og **Slett etter X dager**.
-- *Spilleren:* opptaksknappen (●) tar opp programmet som går nå, eller serien.
-- *Opptak › Manuelt opptak:* kanal, start og slutt (høyst 12 timer).
+- **Oversikt:** det som **tar opp nå** (kanal-logo, tittel, fremdrift, **Se fra start** og **Stopp**), **lagring**
+  («Plass til ca. 42 timer i 720p», hva opptakene og det planlagte bruker, grensen for samtidige opptak), varsler om
+  **konflikter**, for lite plass og feilede opptak, og **de neste opptakene** som en tidslinje per dag («I dag»,
+  «I morgen», «Fredag 5. des.») med klokkeslett, kanal-logo, tittel, episode, kvalitet, varighet, anslått størrelse og
+  om det er en serie eller en gjentakelse. Menyen på hvert opptak endrer kvaliteten eller avbryter.
+- **Serier og gjentakelser:** ett kort per regel – tittel, kanal (eller «Alle kanaler»), kvalitet, valgene (bare nye,
+  tidsrom, behold / slett), hvor mange som **ligger** og hvor mange som **kommer**, og neste gang. **Rediger**, **Pause**
+  (planlagte opptak fjernes til regelen settes i gang igjen) og **Slett** (ferdige opptak beholdes).
+- **Ferdige:** rutenett med bilde, varighet, kvalitet, størrelse og reklame («Reklame merket: 4 pauser»), og
+  **Spill av**, **Behold for alltid** (sletteregelen for serien hopper over opptaket) og **Slett**. Feilede står under.
+
+**Nytt opptak** åpner en veiviser med tre valg:
+
+1. **Fra programoversikten:** søk etter en tittel i programoversikten på tvers av kanalene (8 dager frem) og velg sendingen.
+2. **Serie:** søk etter tittelen og velg kanal eller **Alle kanaler**. Valg: **Bare nye episoder** (ikke reprise, og
+   ikke en episodetittel som allerede er tatt opp), **Behold de siste N**, **Slett etter X dager** og **tidsrom**
+   (hele døgnet, kvelder, dagtid, natt eller egendefinert – bare sendinger som starter i tidsrommet, også over midnatt).
+3. **Manuelt:** kanal, dato, start og slutt (høyst 12 timer) og **gjentakelse**: én gang, daglig, ukedager (mandag–fredag)
+   eller ukentlig. Gjentatte opptak blir en regel; gangene legges inn 8 dager frem, på samme lokale klokkeslett også
+   når sommertiden skifter.
+
+Alle valgene har **kvalitet** (se under) og **buffer** før og etter.
+
+- *TV-guiden › et program:* **Ta opp** (rød prikk) eller **Ta opp serien**, med kvalitet. *Spilleren:* opptaksknappen (●).
 - **Buffer:** opptaket starter 1 minutt før og slutter 5 minutter etter programmet. Standarden endres under
-  *Innstillinger › Server › Direkte-TV › Opptak*; hver serie har sin egen buffer.
-- Programmer som tas opp, har en rød prikk i TV-guiden og «Nå».
+  *Innstillinger › Server › Direkte-TV › Opptak*; hver regel og hvert opptak kan ha sin egen.
+- **Guiden:** rød prikk på programmer som er planlagt, pulserende prikk og rød ramme på det som tas opp akkurat nå.
+- Feiler et opptak, står det rødt på siden og i sidepanelet, og under *Logger › Varsler* (kilde «Opptak»). Barneprofiler
+  kan ikke ta opp.
 
-**Siden «Opptak»** (`/tv/opptak`, også i sidepanelet) har fanene **Planlagt**, **Tar opp nå** og **Ferdige**, seriene som
-tas opp, ledig plass og hvor mye opptakene bruker. Du kan avbryte, stoppe og slette. Feiler et opptak, står det rødt på
-siden og i sidepanelet, og under *Logger › Varsler* (kilde «Opptak»). Barneprofiler kan ikke ta opp.
+**Kvalitet**
+
+- **Beste tilgjengelige**, **1080p**, **720p**, **540p** og **Spar plass** (laveste). Skjold leser kanalens hovedliste og
+  velger varianten med høyest oppløsning som ikke er høyere enn valget (`pickVariant` i `server/src/livetv/m3u.ts`;
+  mangler `RESOLUTION`, brukes bitraten). «Beste» tar den høyeste, også over 6 Mbit/s; «Spar plass» den med lavest
+  bitrate. Passer ingen, tas den minste. Varianten kopieres med `-c copy` – **ingen omkoding**.
+- For kanaler via Skjold ber opptakeren om `feed/ch/<kanal>.m3u8?…&q=<kvalitet>`; egne kilder tas opp rett fra varianten
+  (og et eget lydspor når lyden ligger for seg).
+- **Anslått størrelse per time** kommer fra variantens `BANDWIDTH` (eller `AVERAGE-BANDWIDTH`): 3,5 Mbit/s ≈ 1,6 GB per
+  time. Veiviseren viser den for kanalen; før kanalen er lest, brukes typiske verdier (Beste 6, 1080p 5, 720p 3,2,
+  540p 1,8 og Spar plass 0,8 Mbit/s). Oppløsningen som faktisk ble tatt opp, står på opptaket («720p»).
+- **Standardkvaliteten** velges under *Innstillinger › Server › Direkte-TV › Opptak* (standard: Beste) og kan overstyres
+  per opptak og per regel.
+
+**Konflikter og grensen for samtidige opptak**
+
+- *Innstillinger › Opptak › Opptak samtidig:* inntil 1–8, eller ingen grense (standard 2).
+- Opptaksmaskinen varsler når et planlagt opptak (med buffer) ikke får plass: «Mästarnas mästare kolliderer med
+  Dagsrevyen 21 og Urix». Det som allerede tar opp, går først, deretter det som starter tidligst.
+- Et opptak som ikke får plass, **venter** og starter når et annet er ferdig. Blir det aldri plass, feiler det med
+  «Ikke tatt opp: grensen er N opptak samtidig».
+
+**Diskplass:** ledig plass regnes om til timer i standardkvaliteten («Plass til ca. 42 timer i 720p», ut fra variantene
+som er lest, ellers typisk bitrate). Planlagte opptak summeres; er det ikke nok plass, varsler siden.
+
+**Se fra start:** ffmpeg skriver hver del som HLS (6 sekunders MPEG-TS-segmenter og `index.m3u8`), så et opptak som
+pågår, kan spilles fra begynnelsen mens det fortsatt tas opp. Skjold setter delene sammen til én spilleliste
+(`/api/livetv/rec/<id>/index.m3u8`, signert og tidsbegrenset). Når opptaket er ferdig, skjøtes segmentene til én `.ts`-fil
+som før, og opptaket spilles fra biblioteket.
 
 **Hvordan det virker** (`server/src/livetv/dvr.ts`)
 
@@ -116,13 +164,14 @@ siden og i sidepanelet, og under *Logger › Varsler* (kilde «Opptak»). Barnep
   ferdig, så reklamedeteksjonen og segmentene måtte gjettes. Den starter heller ikke opptaket igjen når strømmen
   stopper: NRKs nøkler går ut, og Pluto skjøter inn reklame med `#EXT-X-DISCONTINUITY`, der ffmpeg kan stoppe.
 - **ffmpeg kopierer strømmen** (`-c copy`, ingen omkoding) fra Skjolds egen kanaladresse – den samme
-  `feed/ch/<kanal>.m3u8` Jellyfin bruker, med medielisten og AES-128-nøkkelen hentet av Skjold (se «Krypterte
-  strømmer»). Egne kilder tas opp fra adressen i lista (med kildens brukeragent).
+  `feed/ch/<kanal>.m3u8` Jellyfin bruker, med kvaliteten (`q`), og med medielisten og AES-128-nøkkelen hentet av Skjold
+  (se «Krypterte strømmer»). Egne kilder tas opp fra varianten i kildens hovedliste (med kildens brukeragent).
 - **Stopper ffmpeg før tiden**, startes den igjen (opptil 30 ganger), og delene skjøtes til én `.ts`-fil (MPEG-TS kan
-  skjøtes byte for byte). Mens opptaket går, ligger delene i `<opptaksmappe>/.skjold-opptak/`.
+  skjøtes byte for byte). Mens opptaket går, ligger delene i `<opptaksmappe>/.skjold-opptak/<id>.<n>/` som HLS.
 - **Starter serveren på nytt** midt i et opptak, fortsetter det. Var serveren nede hele tiden, feiler opptaket med
   «Serveren var ikke i gang da opptaket skulle gå».
-- **Serier** planlegges fra programoversikten hvert 10. minutt, 8 dager frem.
+- **Serier** planlegges fra programoversikten hvert 10. minutt, 8 dager frem (på alle kanaler når regelen gjelder
+  alle). Gjentatte manuelle opptak planlegges på samme måte, uten programoversikten.
 
 **Lagring og biblioteket «Opptak»**
 
@@ -155,9 +204,11 @@ siden og i sidepanelet, og under *Logger › Varsler* (kilde «Opptak»). Barnep
 - NRK har ikke reklame, så der finner Comskip normalt ingenting. Pluto-kanalene har reklame.
 - *Innstillinger › Opptak › Reklamehopp:* Comskip (ffmpeg som reserve), bare ffmpeg, eller av.
 
-**Klientene:** alle har opptaksknappene og opptakslisten (Planlagt / Tar opp nå / Ferdige og seriene). Web, iPhone,
-iPad, Apple TV, Android og Android TV har «Ta opp» i programdetaljene og spilleren; Mac har høyreklikk på en kanal ›
-«Ta opp dette programmet» / «Ta opp serien». Opptakene spilles fra biblioteket «Opptak» med «Hopp over reklame».
+**Klientene:** web og Mac har opptaksmaskinen (Mac: høyreklikk på en kanal › «Ta opp dette programmet» / «Ta opp
+serien», og fanen «Opptak» med samme oversikt; veiviseren er et ark). iPhone, iPad, Apple TV, Android og Android TV har
+«Ta opp» i programdetaljene og spilleren, og opptakslisten (Planlagt / Tar opp nå / Ferdige og seriene). Opptakene
+spilles fra biblioteket «Opptak» med «Hopp over reklame». API-et er generelt nok for appene (kvalitet, gjentakelse,
+konflikter og anslag er felt i svarene), men appene velger ikke kvalitet ennå.
 
 **Appene (2.12.2026):** Direkte-TV er en kopi av nettversjonen – «Nå», «TV-guide», programdetaljer, spilleren med
 kanalbytte og opptakene. iPad: egen fane i kapselen øverst. iPhone og Android: «Direkte-TV» i profilmenyen (fanelinjen har
