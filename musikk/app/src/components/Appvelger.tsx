@@ -62,14 +62,22 @@ export function åpneApp(a: AppvelgerApp) {
   else void Linking.openURL(a.url).catch(() => undefined);
 }
 
-/** Henter listen én gang per visning (og på nytt når `hent` endres). */
+/**
+ * Henter listen når komponenten vises (i forkant, så den er klar før panelet åpnes) og på nytt hver gang `aktiv`
+ * blir sann. Svaret byttes bare når listen faktisk er endret, så panelet ikke tegnes om (det ga et lite hakk).
+ */
 export function useApper(hent: () => Promise<AppvelgerSvar>, aktiv = true) {
   const [svar, setSvar] = useState<AppvelgerSvar | null>(null);
   const [feil, setFeil] = useState(false);
+  const sist = useRef('');
   const last = useCallback(() => {
-    setFeil(false);
-    hent().then(setSvar, () => setFeil(true));
+    hent().then((s) => {
+      const n = JSON.stringify(s);
+      if (n !== sist.current) { sist.current = n; setSvar(s); }
+      setFeil(false);
+    }, () => { if (!sist.current) setFeil(true); });
   }, [hent]);
+  useEffect(() => { last(); }, [last]);
   useEffect(() => {
     if (aktiv) last();
   }, [aktiv, last]);
