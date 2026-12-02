@@ -119,6 +119,9 @@ module.exports = function lagVideresending({ cfg, saveCfg, log = () => {}, navn 
     if (samtidig >= MAKS_SAMTIDIG) return feil(res, 429, 'For mange samtidige forespørsler');
     const h = {};
     for (const k of VIDERE) if (req.headers[k]) h[k] = String(req.headers[k]);
+    // Ukomprimert fra kilden: fetch pakker ut gzip/br selv, men content-length gjelder den komprimerte kroppen, så
+    // svaret ble avkortet hos Skjold Media (SVTs JSON kunne ikke leses: «fant ingen HLS-strøm»).
+    h['accept-encoding'] = 'identity';
     if (req.headers['x-skjold-authorization']) h.authorization = String(req.headers['x-skjold-authorization']);
     if (!h['user-agent']) h['user-agent'] = 'SkjoldBackup/' + versjon;
     const ac = new AbortController(), tid = setTimeout(() => ac.abort(new Error('svarte ikke i tide')), 15000);
@@ -143,6 +146,8 @@ module.exports = function lagVideresending({ cfg, saveCfg, log = () => {}, navn 
       clearTimeout(tid);
       const ut = { 'x-skjold-videresend': 'ok', 'x-skjold-url': mål.toString(), 'cache-control': svar.headers.get('cache-control') || 'no-store' };
       for (const k of TILBAKE) { const x = svar.headers.get(k); if (x) ut[k] = x }
+      // Pakket fetch ut kroppen likevel, stemmer ikke lengden lenger
+      if (svar.headers.get('content-encoding')) delete ut['content-length'];
       res.writeHead(svar.status, ut);
       if (!svar.body) { res.end(); noter({ vert: mål.hostname, sti: mål.pathname.slice(-80), status: svar.status, ms: Date.now() - start, bytes: 0 }); return true }
       const strøm = Readable.fromWeb(svar.body);

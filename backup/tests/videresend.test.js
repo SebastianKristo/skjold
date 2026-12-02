@@ -58,6 +58,8 @@ describe('videresendingen (falsk kilde)', () => {
     if (url.pathname === '/flytt') return new Response(null, { status: 302, headers: { location: 'https://cdn.svt.se/ny/master.m3u8' } });
     if (url.pathname === '/ut') return new Response(null, { status: 302, headers: { location: 'https://evil.example.org/x' } });
     if (url.pathname === '/ny/master.m3u8') return new Response('#EXTM3U\n');
+    // Som fetch etter utpakking: kroppen er ukomprimert, men content-length er fra den komprimerte (gzip) kroppen
+    if (url.pathname === '/video/ch-svt1') return new Response(JSON.stringify({ videoReferences: [{ format: 'hls', url: 'https://svt.se/l.m3u8' }], fyll: 'x'.repeat(400) }), { headers: { 'content-type': 'application/json', 'content-encoding': 'gzip', 'content-length': '120' } });
     if (url.pathname === '/seg.ts') {
       let del = 0;
       const body = new ReadableStream({ async pull(c) {
@@ -96,6 +98,17 @@ describe('videresendingen (falsk kilde)', () => {
     assert.strictEqual(r.status, 503); assert.match((await r.json()).error, /slått av/);
     cfg.videresend.på = true;
     assert.strictEqual(hentet.length, 0);
+  });
+
+  test('komprimert svar fra kilden: ukomprimert fra kilden, hele JSON-en kommer fram (ikke avkortet)', async () => {
+    hentet.length = 0;
+    const r = await hent('https://api.svt.se/video/ch-svt1');
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.headers.get('content-length'), null, 'lengden fra den komprimerte kroppen sendes ikke videre');
+    const j = await r.json();
+    assert.strictEqual(j.videoReferences[0].format, 'hls');
+    assert.strictEqual(hentet[0].headers['accept-encoding'], 'identity');
+    hentet.length = 0;
   });
 
   test('token: mangler eller feil gir 401', async () => {
