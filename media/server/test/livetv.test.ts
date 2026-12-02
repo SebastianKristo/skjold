@@ -183,16 +183,25 @@ describe('presets', () => {
 
   test('public broadcasters are marked with their country; international news channels are not', () => {
     for (const p of PRESETS) {
-      const expected = { no: 'NO', se: 'SE', dk: 'DK', int: null }[p.group];
+      const expected = { no: 'NO', se: 'SE', dk: 'DK', int: null, pluto: null }[p.group];
       assert.equal(p.geo, expected, p.id);
     }
     assert.ok(PRESETS.some((p) => p.kids));
   });
 
-  test('requested pay / FAST-only channels are listed as not available, never as presets', () => {
+  test('pay channels are listed as not available, never as presets; Pluto TV is its own group', () => {
     const names = NOT_AVAILABLE.map((n) => n.name);
-    for (const n of ['CNN', 'ABC', 'Fox', 'BBC One', 'BBC Food', 'Top Gear', 'Star Trek', 'TV 2 (Danmark)']) assert.ok(names.includes(n), n);
-    for (const p of PRESETS) assert.ok(!/cnn|fox|abc|bbc|pluto|samsung|roku|plex/i.test(`${p.name} ${JSON.stringify(p.stream)}`), p.id);
+    for (const n of ['CNN', 'ABC', 'Fox', 'BBC One', 'BBC Food / BBC Home & Garden', 'TV 2 (Danmark)']) assert.ok(names.includes(n), n);
+    // Top Gear og Star Trek er Pluto-kanaler nå (2.12.2026), ikke «ikke tilgjengelig»
+    for (const n of ['Top Gear', 'Star Trek']) assert.ok(!names.includes(n), n);
+    for (const p of PRESETS.filter((x) => x.group !== 'pluto')) assert.ok(!/cnn|fox|abc|bbc|pluto|samsung|roku|plex/i.test(`${p.name} ${JSON.stringify(p.stream)}`), p.id);
+    const pluto = PRESETS.filter((x) => x.group === 'pluto');
+    assert.ok(pluto.some((p) => p.name === 'Top Gear') && pluto.some((p) => /Star Trek/.test(p.name)));
+    for (const p of pluto) {
+      assert.equal(p.stream.kind, 'pluto', p.id);
+      assert.deepEqual(p.epg, { kind: 'pluto' });
+      assert.match(p.termsNote, /reklame/);
+    }
     assert.ok(NOT_AVAILABLE.every((n) => n.reason && n.alternative));
   });
 
@@ -400,7 +409,7 @@ describe('API and Jellyfin', () => {
   test('preset picker lists groups with legal notes; unknown presets are refused', async () => {
     const r = await req('GET', '/api/admin/livetv/presets');
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body.groups.map((g: any) => g.id), ['no', 'se', 'dk', 'int']);
+    assert.deepEqual(r.body.groups.map((g: any) => g.id), ['no', 'se', 'dk', 'int', 'pluto']);
     const nrk1 = r.body.groups[0].channels.find((c: any) => c.id === 'nrk1');
     assert.equal(nrk1.geoLabel, 'bare i Norge');
     assert.ok(nrk1.termsNote && nrk1.sourceUrl.startsWith('https://tv.nrk.no/'));

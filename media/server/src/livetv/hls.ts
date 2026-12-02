@@ -28,14 +28,19 @@ export type Fetcher = (
   opts?: { maxBytes?: number; userAgent?: string | null; headers?: Record<string, string>; range?: boolean },
 ) => Promise<Fetched>;
 
-export const defaultFetcher: Fetcher = async (url, opts = {}) => {
+/** Overskriftene en henting sender (samme for direkte og via en annen Skjold-node). */
+export function fetchHeaders(opts: Parameters<Fetcher>[1] = {}): Record<string, string> {
   const max = opts.maxBytes ?? 2 * 1024 * 1024;
-  const res = await fetch(url, {
-    headers: { 'User-Agent': opts.userAgent || UA, Accept: '*/*', ...(opts.maxBytes && opts.range !== false ? { Range: `bytes=0-${max - 1}` } : {}), ...opts.headers },
-    signal: AbortSignal.timeout(10_000),
-    redirect: 'follow',
-  });
-  // Les bare starten (segmenter kan være store)
+  return { 'User-Agent': opts.userAgent || UA, Accept: '*/*', ...(opts.maxBytes && opts.range !== false ? { Range: `bytes=0-${max - 1}` } : {}), ...opts.headers };
+}
+
+export const defaultFetcher: Fetcher = async (url, opts = {}) => {
+  const res = await fetch(url, { headers: fetchHeaders(opts), signal: AbortSignal.timeout(10_000), redirect: 'follow' });
+  return readFetched(res, res.url || url, opts.maxBytes ?? 2 * 1024 * 1024);
+};
+
+/** Leser bare starten av svaret (segmenter kan være store). */
+export async function readFetched(res: Response, url: string, max: number): Promise<Fetched> {
   const chunks: Buffer[] = [];
   let n = 0;
   if (res.body) {
@@ -48,8 +53,8 @@ export const defaultFetcher: Fetcher = async (url, opts = {}) => {
     }
     await reader.cancel().catch(() => undefined);
   }
-  return { status: res.status, url: res.url || url, type: res.headers.get('content-type') ?? '', body: Buffer.concat(chunks).subarray(0, max) };
-};
+  return { status: res.status, url, type: res.headers.get('content-type') ?? '', body: Buffer.concat(chunks).subarray(0, max) };
+}
 
 // ---------------------------------------------------------------- adresser
 
@@ -104,6 +109,8 @@ export interface HlsSegment {
   seq: number;
   duration: number;
   key: HlsKey | null;
+  /** Hvilken del av listen segmentet hører til: øker med 1 for hver #EXT-X-DISCONTINUITY (reklameavbrudd hos Pluto) */
+  part: number;
 }
 
 const attrsOf = (line: string): Record<string, string> => {
@@ -134,15 +141,20 @@ export function parseMediaPlaylist(text: string, base: string) {
   let key: HlsKey | null = null;
   let duration = 0;
   let mapUri: string | null = null;
+  let part = 0;
+  let discontinuities = 0;
   for (const l of lines) {
     if (!l) continue;
-    if (l.startsWith('#EXT-X-KEY:')) {
+    if (l === '#EXT-X-DISCONTINUITY') {
+      discontinuities++;
+      if (segments.length) part++;
+    } else if (l.startsWith('#EXT-X-KEY:')) {
       const k = parseKey(l, base);
       key = k.method === 'NONE' ? null : k;
     } else if (l.startsWith('#EXTINF:')) duration = Number.parseFloat(l.slice(8)) || 0;
     else if (l.startsWith('#EXT-X-MAP:') && !mapUri) mapUri = /URI="([^"]+)"/.exec(l)?.[1] ?? null;
     else if (!l.startsWith('#')) {
-      segments.push({ uri: abs(l, base), seq: mediaSequence + segments.length, duration, key });
+      segments.push({ uri: abs(l, base), seq: mediaSequence + segments.length, duration, key, part });
       duration = 0;
     }
   }
@@ -157,6 +169,8 @@ export function parseMediaPlaylist(text: string, base: string) {
     mediaSequence,
     playlistType,
     live: !/#EXT-X-ENDLIST/.test(text),
+    /** Antall #EXT-X-DISCONTINUITY (skjøter: reklameavbrudd der kodek, oppløsning og tidsstempler kan endre seg) */
+    discontinuities,
     /** Selve nøkkelen (den første i listen) */
     key: firstKey,
     /** AES-128 klarer ffmpeg selv; SAMPLE-AES og nøkkelformater (FairPlay/Widevine) er DRM */
@@ -335,6 +349,7 @@ const COUNTRY: Record<string, string> = { NO: 'Norge', SE: 'Sverige', DK: 'Danma
 export function broadcaster(p: Pick<PresetChannel, 'stream' | 'group'> | null | undefined, url?: string): string {
   if (p?.stream.kind === 'nrk') return 'NRK';
   if (p?.stream.kind === 'svt') return 'SVT';
+  if (p?.stream.kind === 'pluto' || (url && /(^|\.)pluto(tv)?\.(tv|net)$/i.test(hostOf(url).replace(/:\d+$/, '')))) return 'Pluto TV';
   if (p?.group === 'dk') return 'DR';
   return url ? hostOf(url) || 'Kilden' : 'Kilden';
 }

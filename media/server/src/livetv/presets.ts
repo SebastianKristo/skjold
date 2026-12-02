@@ -1,14 +1,16 @@
 /**
  * Ferdige kanaler for Direkte-TV (docs/DIREKTE-TV.md). Bare strømmer som rettighetshaveren SELV tilbyr gratis og åpent:
- * de offentlige kringkasternes egne direktestrømmer (NRK, SVT, DR – sperret til hjemlandet) og internasjonale
- * nyhetskanaler som sender gratis på egen nettside. Ingen innsamlede spillelister, ingen betal-/kabelkanaler og ingen
- * adresser hentet ut av FAST-apper (Pluto TV, Samsung TV Plus, Plex, Roku).
+ * de offentlige kringkasternes egne direktestrømmer (NRK, SVT, DR – sperret til hjemlandet), internasjonale
+ * nyhetskanaler som sender gratis på egen nettside, og Pluto TV (gratis, reklamefinansiert FAST-tjeneste fra Paramount).
+ * Ingen innsamlede spillelister og ingen betal-/kabelkanaler.
  *
- * NRK og SVT slås opp gjennom kringkasterens eget API når Jellyfin åpner kanalen (adressene inneholder tidsbegrensede
- * nøkler). De andre er kanalens egen, faste HLS-adresse.
+ * NRK og SVT slås opp gjennom kringkasterens eget API når kanalen åpnes (adressene inneholder tidsbegrensede nøkler).
+ * Pluto-kanalene slås opp i Plutos egen kanalliste (på navn – id-ene er ulike fra land til land) og spilles med en
+ * Pluto-økt slik Plutos nettspiller gjør det. Reklamen ligger i strømmen og spilles som hos Pluto; Skjold fjerner den
+ * ikke. De andre er kanalens egen, faste HLS-adresse.
  */
 
-export type PresetGroupId = 'no' | 'se' | 'dk' | 'int';
+export type PresetGroupId = 'no' | 'se' | 'dk' | 'int' | 'pluto';
 export type Geo = 'NO' | 'SE' | 'DK';
 
 export type StreamSpec =
@@ -17,13 +19,17 @@ export type StreamSpec =
   /** api.svt.se/video/ch-<id> */
   | { kind: 'svt'; id: string }
   /** Kanalens egen, faste HLS-adresse */
-  | { kind: 'hls'; url: string };
+  | { kind: 'hls'; url: string }
+  /** Pluto TV: første kanal i Plutos kanalliste (landet serveren eller noden står i) med et av navnene */
+  | { kind: 'pluto'; names: string[] };
 
 export type EpgSpec =
   /** psapi.nrk.no/epg/<id>?date=ÅÅÅÅ-MM-DD */
   | { kind: 'nrk'; id: string }
   /** SVTs Tablåtjänsten (api.svt.se/tablatjansten) – krever en gratis nøkkel fra SVT */
-  | { kind: 'svt'; id: string };
+  | { kind: 'svt'; id: string }
+  /** Plutos egen programoversikt for kanalen (samme oppslag som strømmen) */
+  | { kind: 'pluto' };
 
 export interface PresetChannel {
   id: string;
@@ -82,6 +88,13 @@ export const PRESET_GROUPS: PresetGroup[] = [
     note: 'Kanalenes egne, gratis nettstrømmer – den samme strømmen som kanalen viser på sin egen nettside.',
     domains: ['dw.com', 'france24.com', 'aljazeera.com', 'nhk.or.jp'],
   },
+  {
+    id: 'pluto',
+    label: 'Pluto TV – gratis med reklame',
+    note:
+      'Plutos egne, gratis kanaler (reklamefinansiert – reklamen ligger i strømmen og vises som i Pluto-appen). Hvilke kanaler som finnes, avhenger av landet serveren står i; med «Utgang via en annen Skjold-node» kan du hente Plutos utvalg fra et annet land du har en node i. Programoversikt fra Pluto.',
+    domains: ['pluto.tv'],
+  },
 ];
 
 const NRK_NOTE = 'NRK tilbyr kanalen gratis på tv.nrk.no. Strømmen hentes fra NRKs offentlige API ved avspilling. Bare til privat bruk; NRK sperrer mange sendinger utenfor Norge.';
@@ -136,6 +149,25 @@ const dr = (id: string, name: string, number: number, color: string, n: string, 
   sourceUrl: 'https://www.dr.dk/drtv/',
   termsUrl: 'https://www.dr.dk/',
   termsNote: DR_NOTE,
+  ...extra,
+});
+
+const PLUTO_NOTE =
+  'Pluto TV (Paramount) sender kanalen gratis med reklame på pluto.tv og i Pluto-appene. Skjold spiller den slik Plutos nettspiller gjør, med reklamen. Hvilke kanaler som finnes, avhenger av landet. Bare til privat bruk; Plutos vilkår gjelder.';
+
+const pluto = (id: string, name: string, number: number, color: string, names: string[], extra: Partial<PresetChannel> = {}): PresetChannel => ({
+  id: `pluto-${id}`,
+  name,
+  group: 'pluto',
+  number,
+  geo: null,
+  language: 'eng',
+  color,
+  stream: { kind: 'pluto', names },
+  epg: { kind: 'pluto' },
+  sourceUrl: 'https://pluto.tv/',
+  termsUrl: 'https://pluto.tv/',
+  termsNote: PLUTO_NOTE,
   ...extra,
 });
 
@@ -232,6 +264,16 @@ export const PRESETS: PresetChannel[] = [
     termsUrl: 'https://www3.nhk.or.jp/nhkworld/',
     termsNote: 'NHK (Japans offentlige kringkaster) sender NHK WORLD-JAPAN gratis på nhk.or.jp over hele verden.',
   },
+
+  // Pluto TV. Navnene er slik de står i Plutos kanalliste i Norge og Sverige (iptv-org/streams/no_pluto.m3u, 2.12.2026);
+  // de andre navnene er det samme programmet i andre land. Finnes ikke kanalen i landet, sier «Test» fra.
+  pluto('topgear', 'Top Gear', 41, '#3D6B35', ['Top Gear']),
+  pluto('startrek', 'Star Trek', 42, '#1F4E8C', ['Star Trek: The Original Series', 'Star Trek', 'Pluto TV Star Trek']),
+  pluto('startrek-film', 'Star Trek Movies', 43, '#16365F', ['Star Trek Movies']),
+  pluto('comedine', 'Come Dine with Me', 44, '#B5552B', ['Come Dine with Me']),
+  pluto('escape', 'Escape to the Country', 45, '#5E7F3A', ['Escape to the Country']),
+  pluto('grahamnorton', 'The Graham Norton Show', 46, '#7A2E6E', ['The Graham Norton Show']),
+  pluto('scifi', 'Pluto TV Sci-Fi', 47, '#2C2C6E', ['Pluto TV Sci-Fi']),
 ];
 
 export const presetById = (id: string | null | undefined) => (id ? PRESETS.find((p) => p.id === id) ?? null : null);
@@ -245,8 +287,11 @@ export const NOT_AVAILABLE: { name: string; reason: string; alternative: string 
   { name: 'ABC', reason: 'Amerikansk nettverkskanal, bare via amerikanske TV-leverandører og sperret utenfor USA.', alternative: 'ABC News Live er gratis i ABC News-appen og på abcnews.go.com (i USA).' },
   { name: 'Fox', reason: 'Amerikansk betal-/nettverkskanal, sperret utenfor USA.', alternative: 'FOX Weather og LiveNOW from FOX i sine egne apper (gratis, med reklame, der de er tilgjengelige).' },
   { name: 'BBC One', reason: 'Bare i Storbritannia med TV-lisens (BBC iPlayer).', alternative: 'BBC iPlayer i Storbritannia; BBC-programmer i Norge via NRK eller strømmetjenester.' },
-  { name: 'BBC Food', reason: 'Kanalen ble lagt ned i 2008 (etterfølgeren BBC Lifestyle forsvant fra Norden i 2016). BBC Nordic er betal-TV.', alternative: 'BBC Nordic i TV-pakken, eller matprogrammer i NRK TV.' },
-  { name: 'Top Gear', reason: 'Et program, ikke en åpen kanal. Top Gear-kanalen finnes bare inne i FAST-tjenester (f.eks. Pluto TV), som ikke publiserer strømadresser.', alternative: 'Top Gear-kanalen i Pluto TV-appen (gratis med reklame) eller strømmetjenestene som har serien.' },
-  { name: 'Star Trek', reason: 'Star Trek-kanalen finnes bare inne i Pluto TV-appen (Paramount), som ikke publiserer strømadresser.', alternative: 'Star Trek-kanalen i Pluto TV-appen (gratis med reklame) eller Paramount+.' },
+  {
+    name: 'BBC Food / BBC Home & Garden',
+    reason:
+      'BBC Food ble lagt ned i 2008, og BBC-kanalene i Norden er betal-TV. Pluto TV har ingen BBC Food- eller Home & Garden-kanal i Norge eller Sverige (2.12.2026), men har BBC-programmer som egne kanaler.',
+    alternative: 'Pluto TV-kanalene Top Gear, Come Dine with Me, Escape to the Country og The Graham Norton Show (Legg til kanaler › Pluto TV), eller matprogrammer i NRK TV.',
+  },
   { name: 'NASA TV', reason: 'NASA la ned NASA TV-kanalen; NASA+ har ingen offentlig HLS-adresse.', alternative: 'NASA+ på plus.nasa.gov eller i NASA-appen (gratis).' },
 ];

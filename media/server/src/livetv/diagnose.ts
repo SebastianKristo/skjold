@@ -4,7 +4,8 @@
  * eget spor, om segmentene er MPEG-TS eller fMP4, om de er kryptert (DRM), og om det faktisk finnes et bildespor.
  * AES-128 (vanlig HLS-kryptering, ikke DRM): nøkkelen hentes som en spiller gjør (uten og med Origin/Referer), og
  * segmentet fra live-kanten dekrypteres før sporene leses. Selve nøkkelen og tokens i adressene vises aldri.
- * Laget for svart bilde på NRK: neste forsøk hos eieren viser årsaken. Henter bare det kringkasteren selv tilbyr –
+ * Laget for svart bilde på NRK: neste forsøk hos eieren viser årsaken. For Pluto TV viser den reklameavbruddene:
+ * hvor mange skjøter (#EXT-X-DISCONTINUITY) medielisten har, og om delene mellom dem har ulike kodeker. Henter bare det kringkasteren selv tilbyr –
  * ingen omgåelse av geosperre eller DRM.
  */
 import { parseMasterPlaylist, pickVariant } from './m3u.js';
@@ -49,7 +50,23 @@ export interface StreamDiagnosis {
   /** true/false når et segment ble lest, null når det ikke kom så langt */
   hasVideo: boolean | null;
   /** Medielisten: type (EVENT/VOD/null = vanlig direkte), første sekvensnummer, antall segmenter */
-  playlist: { type: 'EVENT' | 'VOD' | null; mediaSequence: number; segments: number; targetDuration: number | null; live: boolean; event: boolean } | null;
+  playlist: {
+    type: 'EVENT' | 'VOD' | null;
+    mediaSequence: number;
+    segments: number;
+    targetDuration: number | null;
+    live: boolean;
+    event: boolean;
+    /** Antall #EXT-X-DISCONTINUITY i listen (reklameavbrudd hos Pluto) */
+    discontinuities: number;
+  } | null;
+  /** Skjøtene: de siste delene av listen (mellom #EXT-X-DISCONTINUITY) og kodekene i dem */
+  discontinuity: {
+    count: number;
+    parts: { index: number; segments: number; seconds: number; format: string; video: string | null; audio: string[] }[];
+    /** Delene har ulike kodeker (bilde eller lyd) – det som kan stoppe ffmpeg i Jellyfin */
+    differentCodecs: boolean;
+  } | null;
   /** AES-128-nøkkelen (aldri selve nøkkelen; adressen er maskert) */
   key: {
     method: string;
@@ -197,7 +214,7 @@ export async function diagnoseStream(
 ): Promise<StreamDiagnosis> {
   const get = opts.fetcher ?? defaultFetcher;
   const d: StreamDiagnosis = {
-    ok: false, source: opts.source, address: strip(url), steps: [], variants: [], audioTracks: [], segment: null, hasVideo: null, playlist: null, key: null, verdict: '',
+    ok: false, source: opts.source, address: strip(url), steps: [], variants: [], audioTracks: [], segment: null, hasVideo: null, playlist: null, discontinuity: null, key: null, verdict: '',
   };
   const step = (label: string, ok: boolean, detail: string) => d.steps.push({ label, ok, detail });
   const fail = (verdict: string) => ((d.verdict = verdict), d);
@@ -272,6 +289,7 @@ export async function diagnoseStream(
     targetDuration: media.targetDuration,
     live: media.live,
     event: media.playlistType === 'EVENT',
+    discontinuities: media.discontinuities,
   };
   step(
     'Medielisten',
@@ -351,6 +369,22 @@ export async function diagnoseStream(
     );
   }
   if (longList) fixes.push(`Jellyfin får bare de siste ${LIVE_EDGE_SEGMENTS} segmentene`);
+  if (media.discontinuities) {
+    d.discontinuity = await inspectParts(media, key, (u) => get(u, { maxBytes: 256 * 1024, userAgent: opts.userAgent }).then((r) => (r.status < 400 ? r : null), () => null));
+    const dc = d.discontinuity;
+    step(
+      'Reklameavbrudd',
+      !dc.differentCodecs,
+      `${dc.count} ${dc.count === 1 ? 'skjøt' : 'skjøter'} (#EXT-X-DISCONTINUITY) i listen · ` +
+        dc.parts.map((p) => `del ${p.index + 1}: ${p.segments} segm. ≈ ${Math.round(p.seconds)} s, ${p.video ?? 'uten bilde'}/${p.audio.join('+') || 'uten lyd'}`).join(' · ') +
+        (dc.differentCodecs ? ' · ULIKE kodeker mellom delene' : ' · samme kodeker i delene'),
+    );
+    fixes.push(
+      dc.differentCodecs
+        ? 'skjøtene (reklamen) har ulike kodeker – direkte avspilling (hls.js) tåler det; i Jellyfin-veien kan ffmpeg stoppe ved en skjøt'
+        : `skjøtene (${dc.count}) står urørt i listene, og Jellyfin-tuneren har «Ignore DTS» på`,
+    );
+  }
   return fail(
     `Strømmen har bilde (${info.video}) og lyd${decrypted ? ' etter dekryptering' : ''}.` +
       (fixes.length ? ` Skjold retter det som kan gi svart bilde: ${fixes.join(', og ')}.` : '') +
@@ -364,4 +398,37 @@ const hours = (secs: number) => (secs >= 3600 ? `${(secs / 3600).toFixed(1).repl
 function describeMissing(s: SegmentInfo): string {
   if (s.encrypted) return 'Segmentene er kryptert (DRM). De kan ikke spilles i Jellyfin.';
   return `Segmentene har ikke noe bildespor (bare ${s.audio.join(', ') || 'ukjent innhold'}). Det gir svart bilde med lyd.`;
+}
+
+type Media = ReturnType<typeof parseMediaPlaylist>;
+
+/** De siste (opptil tre) delene mellom skjøtene: første segment i hver leses, så kodekene kan sammenlignes. */
+export async function inspectParts(
+  media: Media,
+  key: Buffer | null,
+  load: (url: string) => Promise<{ body: Buffer } | null>,
+): Promise<NonNullable<StreamDiagnosis['discontinuity']>> {
+  const byPart = new Map<number, Media['entries']>();
+  for (const e of media.entries) byPart.set(e.part, [...(byPart.get(e.part) ?? []), e]);
+  const parts: NonNullable<StreamDiagnosis['discontinuity']>['parts'] = [];
+  for (const [index, entries] of [...byPart].slice(-3)) {
+    const first = entries[0]!;
+    const r = media.init ? null : await load(first.uri);
+    let info: SegmentInfo = { format: 'ukjent', video: null, audio: [], encrypted: false };
+    if (r) {
+      info = inspectSegment(r.body);
+      if (info.format === 'ukjent' && key && isPlainAes(first.key)) info = inspectSegment(decryptAes128(r.body, key, ivFor(first.key!, first.seq)));
+    }
+    parts.push({
+      index,
+      segments: entries.length,
+      seconds: entries.reduce((n, e) => n + (e.duration || media.targetDuration || 0), 0),
+      format: info.format,
+      video: info.video,
+      audio: info.audio,
+    });
+  }
+  const read = parts.filter((p) => p.format !== 'ukjent');
+  const sig = new Set(read.map((p) => `${p.video}|${[...p.audio].sort().join(',')}`));
+  return { count: media.discontinuities, parts, differentCodecs: sig.size > 1 };
 }

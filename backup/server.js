@@ -198,6 +198,14 @@ let login = null;   // «Logg inn med Skjold» (skjold-login.js), når Skjold Cl
 const auth = require('./auth')({ cfg, saveCfg, sessions, sessionInfo, hash, log, selfName: () => selfName, skjoldReady: () => !!(login && login.ready()), qrBase: () => login ? login.qrBase() : '',
   musikkUrl: () => { const sk = mirrors.state().skjold; return sk.auto && !sk.error ? sk.autoUrl : '' } });
 
+// ── Videresending for Skjold Media (videresend.js): TV-kanaler hentet gjennom denne noden, med token og tillatte verter ──
+// Mangler fila (en LXC som har oppdatert seg fra en eldre fil-liste), finnes ikke videresendingen.
+let videresend = { publicRoute: async () => false, route: async () => false };
+try {
+  videresend = require('./videresend')({ cfg, saveCfg, log: (m, k) => log(selfName, m, k), navn: () => siteName() || selfName, versjon: VERSION,
+    adresse: () => (tailnet.self ? `http://${tailnet.self.dns || tailnet.self.ip}:${VAKT_PORT || PORT}` : '') });
+} catch (e) { console.error('Videresendingen er ikke tilgjengelig: ' + e.message) }
+
 // Ekstra bekreftelse (slette-PIN, passkey eller passord) før noe kan slette eller svekke versjonene (bekreft.js)
 const bekreft = require('./bekreft')({ cfg, saveCfg, auth, log: (m, k) => log(selfName, m, k) });
 
@@ -593,6 +601,7 @@ http.createServer(async (req, res) => {
     }
     if (await mirrors.publicRoute(p, req, res, json)) return;
     if (await reserve.publicRoute(p, req, res, json, url)) return;
+    if (await videresend.publicRoute(p, req, res, json, url)) return;
     if (!authed(req)) return json(res, 401, { error: 'Ikke logget inn' });
     // Endringer bare fra Skjold Backup selv: en annen side (også på samme maskin, annen port) skal ikke kunne sende dem.
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin) {
@@ -602,6 +611,7 @@ http.createServer(async (req, res) => {
     if (await bekreft.route(p, req, res, json, body)) return;
     if (await mirrors.route(p, req, res, json, body)) return;
     if (await reserve.route(p, req, res, json, body)) return;
+    if (await videresend.route(p, req, res, json, body)) return;
     if (await auth.route(p, req, res, json, body)) return;
     if (p === '/api/logout') { const t = sessTok(req); sessions.delete(t); sessionInfo.delete(t); return json(res, 200, { ok: true }) }
     // Appvelgeren («Skjold-tjenestene»): lenker rett til de andre tjenestene på kontoen (appvelger.js).
@@ -807,7 +817,7 @@ http.createServer(async (req, res) => {
   } catch (e) { if (!res.headersSent) json(res, 500, { error: e.message }); else res.end() }
 }).listen(PORT, () => { console.log('Skjold Backup ' + VERSION + ' på port ' + PORT + ', arkiv i ' + store.root + (LOCAL ? ', lokal kilde ' + SOURCE_ROOT : '') + (IN_DOCKER ? ' (Docker)' : '')); log(selfName, `Skjold Backup ${VERSION} startet · ${store.have.size} blokker i arkivet`, 'ok'); if (cloud) cloud.start().catch(e => log(selfName, 'Skjold Cloud: ' + e.message, 'warn')) });
 
-// ── Egen port for maskin-til-maskin (vakten, «Gi tilbake» og Skjold Musikk) ──
+// ── Egen port for maskin-til-maskin (vakten, «Gi tilbake», Skjold Musikk og videresendingen for Skjold Media) ──
 // Hjemme (Unraid) trenger bare disse. På en egen port (standard 8091) kan Tailscale-ACL-en og brannmuren slippe
 // hjem inn hit, uten at hjem når innloggingssiden og resten av Skjold Backup på 8090. VAKT_PORT=0 slår den av.
 // Rutene finnes også på hovedporten, så eldre oppsett (vakt på :8090) virker til de er flyttet.
@@ -819,7 +829,8 @@ if (VAKT_PORT && VAKT_PORT !== PORT) {
       if (p === '/api/health') return json(res, 200, { ok: true, app: 'hytte', vakt: true });
       if (await mirrors.publicRoute(p, req, res, json)) return;
       if (await reserve.publicRoute(p, req, res, json, url)) return;
-      json(res, 404, { error: 'Bare vakten, «Gi tilbake» og Skjold Musikk er her. Skjold Backup er på port ' + PORT + '.' });
+      if (await videresend.publicRoute(p, req, res, json, url)) return;
+      json(res, 404, { error: 'Bare vakten, «Gi tilbake», Skjold Musikk og videresendingen er her. Skjold Backup er på port ' + PORT + '.' });
     } catch (e) { if (!res.headersSent) json(res, 500, { error: e.message }); else res.end() }
   });
   vs.on('error', e => log(selfName, `Fikk ikke åpnet vakt-porten ${VAKT_PORT}: ${e.message}`, 'warn'));

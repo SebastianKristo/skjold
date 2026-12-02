@@ -165,7 +165,7 @@ describe('«Test» med AES-128', () => {
     const d = await diagnoseStream('https://nrk.eksempel.no/nrk1/muxed.m3u8', { source: 'NRK muxed', fetcher, preset: nrk1 });
     assert.equal(d.ok, true, d.verdict);
     assert.equal(d.hasVideo, true);
-    assert.deepEqual(d.playlist, { type: 'EVENT', mediaSequence: 1000, segments: 3394, targetDuration: 4, live: true, event: true });
+    assert.deepEqual(d.playlist, { type: 'EVENT', mediaSequence: 1000, segments: 3394, targetDuration: 4, live: true, event: true, discontinuities: 0 });
     assert.equal(d.key!.host, 'nrk.eksempel.no');
     assert.equal(d.key!.address, 'https://nrk.eksempel.no/nrk1/keys/k1.key?…', 'tokenet vises ikke');
     assert.deepEqual(d.key!.attempts.map((a) => [a.status, a.ok]), [[403, false], [200, true]]);

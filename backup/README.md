@@ -173,7 +173,8 @@ Valgfritt: `CTID=103` (bruk denne LXC-en), `TS_AUTHKEY=tskey-auth-…` (Tailscal
 siste commit (GitHub-API, commit-feed eller git når API-et er sperret), henter fra den, starter på nytt og sjekker at
 den nye versjonen svarer. Ellers rulles den tilbake (`update-backup-gui --tilbake` gjør det for hånd).
 
-**Porter:** 8090 er nettsiden. 8091 er bare vakten, «Gi tilbake» og Skjold Musikk, for maskinene hjemme (`VAKT_PORT`).
+**Porter:** 8090 er nettsiden. 8091 er bare vakten, «Gi tilbake», Skjold Musikk og videresendingen for Skjold Media, for
+maskinene hjemme (`VAKT_PORT`).
 
 ## Lagring
 
@@ -193,7 +194,8 @@ regnes én gang. ssh bruker `aes128-gcm`/`chacha20`, komprimering bare over inte
 ```bash
 node --test tests/*.test.js   # lokal kilde (backup, gjenoppretting, speil), Skjold Cloud (falsk Cloud: 200/401/503, kode,
                               # «Logg inn med Skjold», QR med Skjold-kontoen, passord), oppsettsveiviseren, lesetilgangen
-                              # (falsk ssh som kjører command= slik sshd gjør), vakten, låsen, bekreftelsen og oppdateringen
+                              # (falsk ssh som kjører command= slik sshd gjør), vakten, låsen, bekreftelsen, oppdateringen
+                              # og videresendingen (token, tillatte og avviste verter, omdirigeringer, strømming)
 node tests/ytelse.js           # måling av jobbmotoren (20 000 små filer, store filer, endringer)
 python3 tests/layout.py        # skjermbilder på flere bredder (krever Playwright og en kjørende Skjold Backup)
 ```
@@ -203,6 +205,27 @@ python3 tests/layout.py        # skjermbilder på flere bredder (krever Playwrig
 Siden **Reserve** (`reserve.js`, valget av leder i `reserve-leder.js`): kopi av Skjold-tjenestene hjemme, «Ta over nå»,
 «Gi tilbake», «Test overtakelse» og vakten `/api/reserve/vakt` som tjenestene spør ved oppstart. Se
 [docs/reserve.md](../docs/reserve.md).
+
+## Videresending for Skjold Media
+
+`videresend.js`: Skjold Media hjemme kan hente TV-kanaler gjennom denne noden – f.eks. SVT når Skjold Backup står på hytta
+i Sverige («Utgang via en annen Skjold-node», se [media/docs/DIREKTE-TV.md](../media/docs/DIREKTE-TV.md)).
+
+- **Innstillinger › Videresending for Skjold Media**: på/av, adressen og tokenet å kopiere til Skjold Media, «Nytt token»,
+  tillatte verter (med forslag for SVT, DR og Pluto TV), «Bare over Tailscale», vertene som ble avvist nylig (trykk for å
+  tillate) og de siste forespørslene (vert, sti, status, størrelse, tid).
+- `GET /api/videresend?u=<https-adresse>` med `Authorization: Bearer <token>` (port 8091 og 8090): svaret strømmes rett
+  videre (`Range`/206 med), med `x-skjold-videresend: ok` og `x-skjold-url` (adressen etter omdirigeringer). Nodens egne
+  feil har `x-skjold-videresend: feil` og `{ error }`: 401 feil token, 403 vert ikke tillatt / ikke Tailscale, 503 av.
+- `GET /api/videresend/status` (samme token): `{ ok, navn, versjon, land, landNavn, på, verter }`. Landet kommer fra
+  Cloudflares `cdn-cgi/trace` (reserve: `api.country.is`), bufret 10 min.
+- **Ingen åpen proxy:** av som standard; delt token (sammenlignet i konstant tid); bare fra Tailscale (100.64.0.0/10,
+  fd7a:115c:a1e0::/48) og maskinen selv, aldri gjennom Skjold-adressen (tunnelen), med mindre det slås av; bare HTTPS GET på port 443; bare tillatte vertsnavn
+  (`svt.se` gir også `api.svt.se`), aldri IP-adresser og aldri vertsnavn som peker til private adresser; omdirigeringer
+  sjekkes på hvert steg; bare `Range`, `Origin`, `Referer`, `User-Agent` og `Accept` sendes videre (og kildens egen
+  `Authorization` fra `X-Skjold-Authorization`, for Plutos API). Høyst 64 samtidige forespørsler.
+- **Ingen DRM-omgåelse:** noden henter bare bytes. Skjold Media spiller ikke Widevine/FairPlay/SAMPLE-AES.
+- Innstillingene ligger i `config.json` (`videresend: { på, token, verter, bareTailscale }`).
 
 ## Neste versjon
 
