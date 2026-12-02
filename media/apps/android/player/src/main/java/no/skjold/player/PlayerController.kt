@@ -801,14 +801,17 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         val dur = if (playerDur != C.TIME_UNSET && playerDur > 0) playerDur / 1000.0 else _state.value.durationSec
         val p = prefs
 
-        // Intro / recap.
+        // Intro / recap, og reklamepauser i opptak («Hopp over reklame»).
+        val ads = p.skipCommercials
         val introLike = segments.firstOrNull {
-            (it.type == SegmentType.INTRO || it.type == SegmentType.RECAP) && pos >= it.start && pos < it.end - 0.5
+            (it.type == SegmentType.INTRO || it.type == SegmentType.RECAP || (it.type == SegmentType.COMMERCIAL && ads != "off")) &&
+                pos >= it.start && pos < it.end - 0.5
         }
         var skip: MediaSegment? = introLike
         if (introLike != null) {
             val key = segmentKey(introLike)
-            if (p.autoSkipIntro && key !in skippedSegments && player.isPlaying && !followsHost) {
+            val auto = if (introLike.type == SegmentType.COMMERCIAL) ads == "auto" else p.autoSkipIntro
+            if (auto && key !in skippedSegments && player.isPlaying && !followsHost) {
                 skippedSegments += key
                 if (player.seekParameters != SEEK_FORWARD) player.setSeekParameters(SEEK_FORWARD)
                 player.seekTo((introLike.end * 1000).toLong())

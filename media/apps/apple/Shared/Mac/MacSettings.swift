@@ -445,6 +445,7 @@ private struct MacPlaybackSettings: View {
                     .macMenuPicker()
                 }
                 MacSettingsRow(title: "Hopp over intro automatisk") { MacSwitch(isOn: macPreference(model, \.autoSkipIntro)) }
+                MacSettingsRow(title: "Hopp automatisk over reklame") { MacSwitch(isOn: macPreference(model, \.autoSkipCommercials)) }
                 MacSettingsRow(title: "Spill av neste episode automatisk") { MacSwitch(isOn: macPreference(model, \.autoPlayNext)) }
             }
             MacSettingsGroup(title: "Temamusikk", footer: "Seriens eller filmens temasang lavt i bakgrunnen på detaljsiden.") {

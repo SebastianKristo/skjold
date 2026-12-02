@@ -25,6 +25,8 @@ export interface LiveProgram {
   episodeNumber: number | null;
   officialRating: string | null;
   imageUrl: string | null;
+  /** Opptak: «program» (denne sendingen tas opp) eller «series» (serien tas opp) */
+  recording?: 'program' | 'series' | null;
 }
 
 export interface LiveChannel {
@@ -73,6 +75,98 @@ export interface LivePlayback {
   quality: QualityId;
   transcodeReasons: string[];
   directPlay?: LiveDirectPlay | null;
+}
+
+// ---- opptak (DVR, docs/DIREKTE-TV.md § Opptak)
+export type RecordingStatus = 'scheduled' | 'recording' | 'done' | 'failed' | 'cancelled';
+export interface Recording {
+  id: string;
+  ruleId: string | null;
+  kind: 'program' | 'series' | 'manual';
+  /** Skjold-kanalen */
+  channelId: string;
+  channelName: string;
+  logoUrl: string | null;
+  logoBackground: string | null;
+  color: string | null;
+  programId: string | null;
+  title: string;
+  episodeTitle: string | null;
+  overview: string | null;
+  imageUrl: string | null;
+  isRepeat: boolean;
+  start: string;
+  end: string;
+  prePad: number;
+  postPad: number;
+  /** Med buffer */
+  recordFrom: string;
+  recordTo: string;
+  status: RecordingStatus;
+  error: string | null;
+  fileName: string | null;
+  size: number | null;
+  restarts: number;
+  commercials: { status: 'pending' | 'running' | 'done' | 'failed' | 'off' | null; tool: 'comskip' | 'ffmpeg' | null; count: number; breaks: { start: number; end: number }[] };
+  /** Elementet i biblioteket «Opptak» (spilles som en vanlig tittel) */
+  itemId: string | null;
+  createdBy: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+export interface RecordingRule {
+  id: string;
+  kind: 'series';
+  channelId: string;
+  channelName: string | null;
+  logoUrl: string | null;
+  logoBackground: string | null;
+  title: string;
+  newOnly: boolean;
+  prePad: number;
+  postPad: number;
+  keepCount: number | null;
+  keepDays: number | null;
+  enabled: boolean;
+  upcoming: number;
+  recorded: number;
+  createdBy: string | null;
+}
+export interface DvrStatus {
+  folder: string;
+  disk: { free: number; total: number; used: number } | null;
+  comskip: boolean;
+  commercials: 'auto' | 'ffmpeg' | 'off';
+  prePad: number;
+  postPad: number;
+  recordingNow: number;
+  scheduled: number;
+  failedRecently: number;
+}
+export interface RecordingsOverview {
+  status: DvrStatus;
+  recordings: Recording[];
+  rules: RecordingRule[];
+}
+export interface DvrSettings {
+  folder: string;
+  prePad: number;
+  postPad: number;
+  commercials: 'auto' | 'ffmpeg' | 'off';
+  status: DvrStatus;
+}
+export interface NewRecordingBody {
+  programId?: string;
+  series?: boolean;
+  newOnly?: boolean;
+  keepCount?: number | null;
+  keepDays?: number | null;
+  prePad?: number;
+  postPad?: number;
+  channelId?: string;
+  start?: string;
+  end?: string;
+  title?: string;
 }
 
 // ---- admin
@@ -191,6 +285,21 @@ export const livetvApi = {
     request<LivePlayback>(`/api/livetv/channels/${encodeURIComponent(channelId)}/playback`, { method: 'POST', body }),
   stop: (sessionId: string) => request<{ ok: true }>(`/api/hls/${encodeURIComponent(sessionId)}`, { method: 'DELETE', keepalive: true }),
 
+  recordings: {
+    list: (signal?: AbortSignal) => request<RecordingsOverview>('/api/livetv/recordings', { signal }),
+    create: (body: NewRecordingBody) =>
+      request<{ recording?: Recording; rule?: RecordingRule; overview: RecordingsOverview }>('/api/livetv/recordings', { method: 'POST', body }),
+    cancel: (id: string) => request<RecordingsOverview>(`/api/livetv/recordings/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+    remove: (id: string) => request<RecordingsOverview>(`/api/livetv/recordings/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    detect: (id: string) => request<RecordingsOverview>(`/api/livetv/recordings/${encodeURIComponent(id)}/commercials`, { method: 'POST' }),
+    patchRule: (id: string, b: Partial<Pick<RecordingRule, 'newOnly' | 'prePad' | 'postPad' | 'keepCount' | 'keepDays' | 'enabled'>>) =>
+      request<RecordingsOverview>(`/api/livetv/recordings/rules/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
+    removeRule: (id: string) => request<RecordingsOverview>(`/api/livetv/recordings/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    settings: () => request<DvrSettings>('/api/admin/livetv/dvr'),
+    saveSettings: (patch: Partial<Pick<DvrSettings, 'folder' | 'prePad' | 'postPad' | 'commercials'>>) =>
+      request<DvrSettings>('/api/admin/livetv/dvr', { method: 'PATCH', body: patch }),
+  },
+
   admin: {
     overview: () => request<LiveAdminOverview>('/api/admin/livetv'),
     presets: () => request<LivePresetList>('/api/admin/livetv/presets'),
@@ -303,4 +412,17 @@ export interface LiveChannelTest {
   jellyfin?: LiveJellyfinCheck | { error: string } | null;
   /** Noden kanalen ble hentet gjennom (null = rett fra serveren) */
   relay?: { id: string; name: string; country: string | null; countryName: string | null } | null;
+}
+
+/** «12,4 GB» */
+export function bytesText(n: number | null | undefined): string {
+  if (n == null) return '–';
+  const units = ['B', 'kB', 'MB', 'GB', 'TB'];
+  let v = n;
+  let i = 0;
+  while (v >= 1000 && i < units.length - 1) {
+    v /= 1000;
+    i++;
+  }
+  return `${v.toLocaleString('nb-NO', { maximumFractionDigits: v < 10 && i > 1 ? 1 : 0 })} ${units[i]}`;
 }

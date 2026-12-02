@@ -27,6 +27,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && curl -fsSL -o /cloudflared "$base/cloudflared-linux-${TARGETARCH:-amd64}" \
  && chmod +x /cloudflared && /cloudflared --version
 
+# Comskip for reklamehopp i opptak av Direkte-TV (GPL-2.0, github.com/erikkaashoek/Comskip). Bygget fra kilden mot
+# Debians FFmpeg-biblioteker (Debian 13 «trixie», samme som Jellyfin 10.11-bildet); kjøretidsbibliotekene legges inn under.
+# Skjold kjører comskip som et eget program og leser .edl-filen (docs/DIREKTE-TV.md § Opptak).
+FROM debian:trixie-slim AS comskip
+ARG COMSKIP_REF=0b0785b320dc15a3cf497a7ed6731a930debee94
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git build-essential autoconf automake libtool \
+      pkg-config libargtable2-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev \
+ && git clone https://github.com/erikkaashoek/Comskip /src/comskip \
+ && cd /src/comskip && git checkout "$COMSKIP_REF" \
+ && ./autogen.sh && ./configure && make -j"$(nproc)" \
+ && install -m 0755 comskip /usr/local/bin/comskip && strip /usr/local/bin/comskip \
+ && (/usr/local/bin/comskip --help 2>&1 || true) | head -3
+
 # ---- Runtime: official Jellyfin image + Node 22 ----
 # One container runs Skjold (port 7979) and the bundled Jellyfin engine, which Skjold starts as a child process
 # bound to 127.0.0.1:8096 only (no extra public port – the base image's EXPOSE 8096 is only metadata, nothing listens publicly).
@@ -34,14 +47,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 FROM jellyfin/jellyfin:10.11.11@sha256:aefb67e6a7ff1debdd154a78a7bbb780fd0c873d8639210a7f6a2016ad2b35db
 COPY --from=noderuntime /usr/local/bin/node /usr/local/bin/node
 COPY --from=cloudflared /cloudflared /usr/local/bin/cloudflared
+COPY --from=comskip /usr/local/bin/comskip /usr/local/bin/comskip
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tini ca-certificates \
+      libargtable2-0 libavformat61 libavcodec61 libavutil59 libswscale8 \
  && rm -rf /var/lib/apt/lists/* \
- && node --version
+ && node --version \
+ && (comskip --help 2>&1 || true) | grep -qi comskip
 WORKDIR /app
 COPY --from=server /src/server/node_modules ./server/node_modules
 COPY --from=server /src/server/dist ./server/dist
 COPY --from=server /src/server/package.json ./server/package.json
+COPY --from=server /src/server/comskip.ini ./server/comskip.ini
 COPY --from=web /src/web/dist ./web/dist
 # The base image preloads jemalloc for every process – Skjold re-adds it only for the Jellyfin child (see engine/jellyfin/managed.ts).
 ENV NODE_ENV=production \
@@ -54,6 +71,8 @@ ENV NODE_ENV=production \
     SKJOLD_JELLYFIN_FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg \
     SKJOLD_FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg \
     SKJOLD_FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \
+    SKJOLD_COMSKIP=/usr/local/bin/comskip \
+    SKJOLD_RECORDINGS_DIR=/media/opptak \
     XDG_CACHE_HOME=/config/cache
 VOLUME ["/config"]
 EXPOSE 7979

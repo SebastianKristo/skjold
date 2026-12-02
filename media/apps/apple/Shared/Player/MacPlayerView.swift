@@ -503,6 +503,15 @@ struct MacTimeline: View {
 
     static let introColor = Color(red: 139 / 255, green: 128 / 255, blue: 245 / 255)
     static let creditsColor = Color(red: 240 / 255, green: 110 / 255, blue: 136 / 255)
+    /// Reklamepauser i opptak (samme blågrønne som web)
+    static let commercialColor = Color(red: 38 / 255, green: 186 / 255, blue: 170 / 255)
+    static func zoneColor(_ type: SegmentType) -> Color {
+        switch type {
+        case .credits: creditsColor
+        case .commercial: commercialColor
+        default: introColor
+        }
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -574,11 +583,11 @@ struct MacTimeline: View {
     }
 
     private var zones: [MediaSegment] {
-        segments.filter { $0.end > $0.start && ($0.type == .intro || $0.type == .recap || $0.type == .credits) }
+        segments.filter { $0.end > $0.start && ($0.type == .intro || $0.type == .recap || $0.type == .credits || $0.type == .commercial) }
     }
 
     private func zone(_ segment: MediaSegment, x: (Double) -> CGFloat, shown: Double) -> some View {
-        let color = segment.type == .credits ? Self.creditsColor : Self.introColor
+        let color = Self.zoneColor(segment.type)
         let left = x(segment.start)
         let span = max(1, x(segment.end) - left)
         let played = CGFloat(min(max((shown - segment.start) / max(segment.end - segment.start, 0.001), 0), 1))
@@ -611,7 +620,7 @@ struct MacTimeline: View {
                         Text(Self.zoneName(segment.type))
                     }
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(segment.type == .credits ? Self.creditsColor : Self.introColor)
+                    .foregroundStyle(Self.zoneColor(segment.type))
                 }
                 Text(Format.clock(t))
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())
@@ -630,6 +639,7 @@ struct MacTimeline: View {
         case .recap: "Sammendrag"
         case .credits: "Rulletekst"
         case .preview: "Forhåndsvisning"
+        case .commercial: "Reklame"
         }
     }
 }
@@ -706,6 +716,16 @@ struct MacPlaybackSettingsPanel: View {
                     }
                     .disabled(!textSubtitle)
                 }
+                if controller.timelineSegments.contains(where: { $0.type == .commercial }) {
+                    row("Reklame") {
+                        Toggle(isOn: autoSkipCommercials) {
+                            Text("Hopp automatisk over reklame")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(Theme.accent)
+                        }
+                        .toggleStyle(.checkbox)
+                    }
+                }
                 if controller.currentItemSummary?.type == .episode {
                     row("Automatisk avspilling") {
                         Toggle(isOn: autoPlayNext) {
@@ -732,6 +752,13 @@ struct MacPlaybackSettingsPanel: View {
     }
 
     private var textSubtitle: Bool { controller.selectedSubtitle?.textBased == true }
+
+    private var autoSkipCommercials: Binding<Bool> {
+        Binding(
+            get: { model.preferences.autoSkipCommercials },
+            set: { on in model.updatePreferences { $0.autoSkipCommercials = on } }
+        )
+    }
 
     private var autoPlayNext: Binding<Bool> {
         Binding(

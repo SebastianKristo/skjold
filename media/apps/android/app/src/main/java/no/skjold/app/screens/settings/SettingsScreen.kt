@@ -174,6 +174,8 @@ fun SettingsScreen(navigator: Navigator) {
                     Divider()
                     SwitchRow(stringResource(R.string.auto_skip_intro), prefs.autoSkipIntro) { update("autoSkipIntro", it) }
                     Divider()
+                    SwitchRow(stringResource(R.string.auto_skip_commercials), prefs.skipCommercials == "auto") { update("skipCommercials", if (it) "auto" else "ask") }
+                    Divider()
                     SwitchRow(stringResource(R.string.autoplay_next), prefs.autoPlayNext) { update("autoPlayNext", it) }
                 }
 

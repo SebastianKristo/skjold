@@ -2,7 +2,7 @@
 // nyhetskanaler, Pluto TV med reklame), egne M3U/XMLTV-kilder, kanalnummer og rekkefølge, på/av, status,
 // «Oppdater tablå nå» og «Utgang via en annen Skjold-node» (f.eks. SVT hentet via hytta i Sverige).
 import { useEffect, useMemo, useState } from 'react';
-import { livetvApi, type LiveAdminChannel, type LiveAdminOverview, type LiveChannelTest, type LivePresetList, type LiveRelay, type LiveRelayTest } from '../../api/livetv';
+import { bytesText, livetvApi, type DvrSettings, type LiveAdminChannel, type LiveAdminOverview, type LiveChannelTest, type LivePresetList, type LiveRelay, type LiveRelayTest } from '../../api/livetv';
 import { useToast } from '../../components/Toast';
 import { ChannelChip } from '../../player/LivePlayer';
 import { errorMessage } from '../../utils/hooks';
@@ -122,6 +122,8 @@ export function LiveTvSettingsPage() {
       <FreeTv disabled={!jellyfin} sourcesKey={custom.map((c) => c.id).join(',')} apply={apply} />
 
       <NotAvailable />
+
+      <Recordings />
 
       <Advanced data={data} apply={apply} />
 
@@ -804,6 +806,86 @@ function NotAvailable() {
           </li>
         ))}
       </ul>
+    </Section>
+  );
+}
+
+/**
+ * Opptak (DVR): opptaksmappen (Jellyfin skanner den som biblioteket «Opptak»), diskplass, buffer før/etter og
+ * reklamedeteksjon (Comskip, ffmpeg-reserven eller av).
+ */
+function Recordings() {
+  const notify = useToast();
+  const { data, error, reload, setData } = usePoll(() => livetvApi.recordings.settings(), 30_000);
+  const [folder, setFolder] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (error && !data) return <Section title="Opptak"><ErrorBox error={error} onRetry={reload} /></Section>;
+  if (!data) return null;
+  const save = async (patch: Partial<Pick<DvrSettings, 'folder' | 'prePad' | 'postPad' | 'commercials'>>, ok = 'Lagret') => {
+    setBusy(true);
+    try {
+      setData(await livetvApi.recordings.saveSettings(patch));
+      notify(ok, 'success');
+      if (patch.folder) setFolder(null);
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const st = data.status;
+  const pads = [0, 1, 2, 3, 5, 10, 15, 30];
+  return (
+    <Section title="Opptak" description="Planlagte opptak av kanalene til en mappe på serveren. Privat opptak av gratis-TV til eget bruk – ingen DRM-omgåelse og ingen deling.">
+      <Row
+        label="Opptaksmappe"
+        help={
+          st.disk
+            ? `${bytesText(st.disk.free)} ledig av ${bytesText(st.disk.total)} · opptakene bruker ${bytesText(st.disk.used)}. Jellyfin skanner mappen som biblioteket «Opptak». I Docker/Unraid må mappen være koblet til containeren.`
+            : 'Mappen finnes ikke ennå. Skjold lager den når du lagrer. I Docker/Unraid må mappen være koblet til containeren (f.eks. /mnt/user/opptak → /media/opptak).'
+        }
+      >
+        <TextField mono label="Opptaksmappe" placeholder="/media/opptak" value={folder ?? data.folder} onChange={setFolder} />
+        <Button size="sm" disabled={busy || folder == null || folder.trim() === data.folder} onClick={() => void save({ folder: (folder ?? '').trim() }, 'Opptaksmappen er lagret')}>
+          Lagre
+        </Button>
+      </Row>
+      <Row label="Buffer før" help="Opptaket starter så mange minutter før programmet (sendinger starter ofte litt tidlig). Gjelder nye opptak; serier kan ha egen buffer.">
+        <Select<number> label="Buffer før" value={data.prePad} onChange={(v) => void save({ prePad: v })} options={pads.map((n) => ({ value: n, label: `${n} min` }))} />
+      </Row>
+      <Row label="Buffer etter" help="Opptaket fortsetter så mange minutter etter programmet (sendinger blir ofte forsinket).">
+        <Select<number> label="Buffer etter" value={data.postPad} onChange={(v) => void save({ postPad: v })} options={pads.map((n) => ({ value: n, label: `${n} min` }))} />
+      </Row>
+      <Row
+        label="Reklamehopp"
+        help={
+          st.comskip
+            ? 'Etter opptaket finner serveren reklamepausene med Comskip (åpen kildekode). Spillerne viser «Hopp over reklame», og pausene kan rettes i segmentredigereren.'
+            : 'Comskip finnes ikke på serveren – reklamepausene finnes med svart bilde og stillhet (ffmpeg). Docker-bildet har Comskip.'
+        }
+      >
+        <span className="sstate">
+          <Dot tone={st.comskip ? 'green' : 'amber'} /> {st.comskip ? 'Comskip' : 'ffmpeg'}
+        </span>
+        <Select<string>
+          label="Reklamehopp"
+          value={data.commercials}
+          onChange={(v) => void save({ commercials: v as DvrSettings['commercials'] })}
+          options={[
+            { value: 'auto', label: 'Comskip (ffmpeg som reserve)' },
+            { value: 'ffmpeg', label: 'Bare ffmpeg (svart bilde + stillhet)' },
+            { value: 'off', label: 'Av' },
+          ]}
+        />
+      </Row>
+      <Row label="Status" help={st.failedRecently ? `${st.failedRecently} opptak feilet siste uke – se Opptak og Logger › Varsler.` : 'Opptakene planlegges og tas opp av serveren, også når ingen ser på.'}>
+        <span className="sstate">
+          <Dot tone={st.recordingNow ? 'red' : st.failedRecently ? 'amber' : 'green'} /> {st.recordingNow ? `Tar opp ${st.recordingNow}` : 'Klar'} · {st.scheduled} planlagt
+        </span>
+        <ButtonLink to="/tv/opptak" size="sm">
+          Opptak
+        </ButtonLink>
+      </Row>
     </Section>
   );
 }

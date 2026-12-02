@@ -187,6 +187,8 @@ export interface LiveProgram {
   episodeNumber: number | null;
   officialRating: string | null;
   imageUrl: string | null;
+  /** Opptak: «program» (denne sendingen tas opp) eller «series» (serien tas opp) – bare i API-svarene */
+  recording?: 'program' | 'series' | null;
 }
 
 export interface LiveChannel {

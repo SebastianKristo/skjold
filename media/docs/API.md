@@ -1302,6 +1302,55 @@ Admin (all `isAdmin`; every write returns the new `LiveAdminOverview` and syncs 
 | POST | `/api/admin/livetv/logos/refresh` | – | fetches every channel logo again (otherwise: missing logos on start and after changes, all of them every 7 days, misses retried after 12 h); when a logo changed Jellyfin re-reads the playlist → overview |
 | POST | `/api/admin/livetv/refresh` | – | builds the guide, syncs Jellyfin and starts «Refresh Guide» → `{ ok, tuners, listings, errors, guideRefreshStarted, overview }` |
 
+### Opptak (DVR, docs/DIREKTE-TV.md § Opptak)
+
+Scheduled recordings of live TV, done by Skjold itself (ffmpeg `-c copy` from `feed/ch/<channel>.m3u8`, restarted and
+joined when the stream stops early) into the recordings folder, which Jellyfin scans as the library «Opptak» (tvshows:
+`<Title>/<Title> S<year>E<nr> - <date time> - <episode>.ts` + locked `.nfo` + `-thumb.jpg`). After each recording the
+server finds the commercial breaks (Comskip with `server/comskip.ini`, else ffmpeg `blackdetect` + `silencedetect`) and
+stores them as segments of type `commercial` (`jf_segments`, source `comskip`; a manual override in the segment editor
+wins). Players show «Hopp over reklame» (`skipCommercials` in `Preferences`: `ask` | `auto` | `off`).
+`LiveProgram.recording` (`/api/livetv/channels`, `/guide`, `/programs/:id`): `"program"` | `"series"` | `null`.
+`GET /api/system/info` → `liveTv.failedRecordings` (failed in the last 24 h). Kids profiles get 403.
+
+```ts
+Recording = {
+  id, ruleId: string | null, kind: "program" | "series" | "manual",
+  channelId /* Skjold channel */, channelName, logoUrl, logoBackground, color: null,
+  programId: string | null, title, episodeTitle, overview, imageUrl, isRepeat: boolean,
+  start, end,                               // the broadcast (ISO)
+  prePad, postPad,                          // minutes
+  recordFrom, recordTo,                     // with padding
+  status: "scheduled" | "recording" | "done" | "failed" | "cancelled", error: string | null,
+  fileName: string | null, size: number | null, restarts: number,
+  commercials: { status: "pending" | "running" | "done" | "failed" | "off" | null, tool: "comskip" | "ffmpeg" | null, count, breaks: [{ start, end }] },
+  itemId: string | null,                    // the episode in the library «Opptak» (play it like any title)
+  createdBy, startedAt, finishedAt
+}
+RecordingRule = { id, kind: "series", channelId, channelName, logoUrl, logoBackground, title, newOnly, prePad, postPad,
+  keepCount: number | null, keepDays: number | null, enabled, upcoming, recorded, createdBy }
+RecordingsOverview = { status: { folder, disk: { free, total, used } | null, comskip: boolean, commercials: "auto" | "ffmpeg" | "off",
+  prePad, postPad, recordingNow, scheduled, failedRecently }, recordings: Recording[], rules: RecordingRule[] }
+```
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/api/livetv/recordings` | – | `RecordingsOverview` (cancelled recordings without a file are left out) |
+| POST | `/api/livetv/recordings` | `{ programId, prePad?, postPad? }` | records the programme → `{ recording, overview }`; 409 if it is already recorded, 400 for a placeholder or a finished programme |
+| POST | `/api/livetv/recordings` | `{ programId, series: true, newOnly?, keepCount? (1–999), keepDays? (1–3650), prePad?, postPad? }` | a series rule: every broadcast with the same title on the channel (8 days ahead, re-planned every 10 min); `newOnly` skips repeats and episode titles already recorded → `{ rule, overview }`; 409 if the title is already a rule on the channel |
+| POST | `/api/livetv/recordings` | `{ channelId (Jellyfin or Skjold id), start, end, title?, prePad? (0), postPad? (0) }` | manual recording (≤ 12 h, end in the future) → `{ recording, overview }` |
+| PATCH | `/api/livetv/recordings/rules/:id` | `{ newOnly?, prePad?, postPad?, keepCount?, keepDays?, enabled? }` | creator or admin; new padding also applies to scheduled ones → overview |
+| DELETE | `/api/livetv/recordings/rules/:id` | – | stops the series (scheduled ones removed, finished ones kept) → overview |
+| POST | `/api/livetv/recordings/:id/cancel` | – | cancels a scheduled one, or stops a running one (what was recorded is kept as `cancelled`) → overview |
+| DELETE | `/api/livetv/recordings/:id` | – | creator or admin; deletes the file, `.nfo` and image (and the empty show folder) → overview |
+| POST | `/api/livetv/recordings/:id/commercials` | – | admin: find the commercials again → overview |
+| GET | `/api/admin/livetv/dvr` | – | `{ folder, prePad, postPad, commercials, status }` |
+| PATCH | `/api/admin/livetv/dvr` | `{ folder?, prePad? (0–120), postPad? (0–120), commercials?: "auto" \| "ffmpeg" \| "off" }` | `folder` must be absolute and writable (created if missing; the library «Opptak» is created for it) → 400 with a Norwegian message otherwise |
+
+Padding defaults: 1 min before, 5 min after (`SKJOLD_RECORDINGS_DIR` sets the default folder, `/media/opptak` in Docker).
+A recording the server was down for fails («Serveren var ikke i gang da opptaket skulle gå»); every failure is also an
+alert (`Logger › Varsler`, source `dvr`).
+
 For Jellyfin (public, `?k=<secret>`; the secret lives in `livetv_meta`): `GET /api/livetv/feed/<sourceId>.m3u` (enabled
 channels, `tvg-id` + `tvg-chno`), `GET /api/livetv/feed/presets.xml` (XMLTV from the official schedule APIs, cached 30 min,
 −1 … +7 days) and `GET /api/livetv/feed/ch/<channelId>.m3u8` (looks up the NRK/SVT/Pluto stream at play time and returns

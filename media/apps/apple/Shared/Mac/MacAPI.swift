@@ -244,7 +244,15 @@ struct MacPersonExtras: Decodable, Sendable {
 
 /// Direkte-TV (docs/DIREKTE-TV.md): kanalene med programmet som går nå.
 struct MacLiveChannel: Decodable, Identifiable, Sendable {
-    struct Program: Decodable, Sendable { var title: String?; var start: String?; var end: String? }
+    struct Program: Decodable, Sendable {
+        var id: String?
+        var title: String?
+        var start: String?
+        var end: String?
+        var placeholder: Bool?
+        /// Opptak: "program" (sendingen tas opp) eller "series" (serien tas opp)
+        var recording: String?
+    }
     var id: String
     var number: Int?
     var name: String

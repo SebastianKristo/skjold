@@ -78,6 +78,7 @@
     <string name="audio_language">Lydspråk</string>
     <string name="original_language">Originalspråk</string>
     <string name="auto_skip_intro">Hopp over intro automatisk</string>
+    <string name="auto_skip_commercials">Hopp automatisk over reklame</string>
     <string name="autoplay_next">Spill neste episode automatisk</string>
     <string name="log_out">Logg ut</string>
     <string name="admin_web_hint">Biblioteker, brukere og metadata administreres i webgrensesnittet.</string>
@@ -94,6 +95,7 @@
     <string name="method_transcode">Omkoding</string>
     <string name="skip_intro">Hopp over intro</string>
     <string name="skip_recap">Hopp over sammendrag</string>
+    <string name="skip_commercial">Hopp over reklame</string>
     <string name="next_episode">Neste episode</string>
     <string name="play_now">Spill av nå</string>
     <string name="play_in">Spill av om %1$d</string>

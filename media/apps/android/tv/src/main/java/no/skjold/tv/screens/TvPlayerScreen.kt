@@ -310,7 +310,13 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
                 .padding(end = 64.dp, bottom = skipBottom),
         ) {
             TvContextButton(
-                stringResource(if (lastSkipType == SegmentType.RECAP) R.string.skip_recap else R.string.skip_intro),
+                stringResource(
+                    when (lastSkipType) {
+                        SegmentType.RECAP -> R.string.skip_recap
+                        SegmentType.COMMERCIAL -> R.string.skip_commercial
+                        else -> R.string.skip_intro
+                    },
+                ),
                 onClick = { controller.skipSegment() },
                 icon = Icons.Rounded.FastForward,
                 modifier = Modifier.focusRequester(skipFocus),
@@ -594,6 +600,7 @@ private fun ScrubTrack(
                     val color = when (seg.type) {
                         SegmentType.INTRO, SegmentType.RECAP -> introColor
                         SegmentType.CREDITS -> creditsColor
+                        SegmentType.COMMERCIAL -> TvColors.commercialZone
                         else -> null
                     } ?: return@forEach
                     val x0 = (seg.start / duration).toFloat().coerceIn(0f, 1f) * w
@@ -789,6 +796,7 @@ private fun SettingsPanel(
     val prefs = Skjold.graph.session.state.collectAsStateWithLifecycle().value.user?.preferences
     val optionsValue = listOfNotNull(
         "Hopper over intro".takeIf { prefs?.autoSkipIntro == true },
+        "Hopper over reklame".takeIf { prefs?.skipCommercials == "auto" },
         "Neste episode automatisk".takeIf { prefs?.autoPlayNext == true },
     ).joinToString(" · ").ifBlank { "Manuelt" }
     TvSidePanel(stringResource(R.string.settings)) {
@@ -903,6 +911,14 @@ private fun OptionsPanel(controller: PlayerController, focus: FocusRequester) {
                 modifier = Modifier.focusRequester(focus),
             )
         }
+        item("ads") {
+            TvPanelRow(
+                stringResource(R.string.auto_skip_commercials),
+                supporting = "I opptak fra Direkte-TV",
+                radio = prefs.skipCommercials == "auto",
+                onClick = { update("skipCommercials", if (prefs.skipCommercials == "auto") "ask" else "auto") },
+            )
+        }
         item("next") {
             TvPanelRow(
                 "Spill neste episode automatisk",
@@ -917,6 +933,7 @@ private fun OptionsPanel(controller: PlayerController, focus: FocusRequester) {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ZoneLegend(TvColors.introZone, stringResource(R.string.zone_intro))
                 ZoneLegend(TvColors.creditsZone, stringResource(R.string.zone_credits))
+                ZoneLegend(TvColors.commercialZone, "Reklame")
             }
         }
     }

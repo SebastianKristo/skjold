@@ -42,6 +42,8 @@ object TvColors {
     /** Scrubber zones: intro/recap (blue-violet) and credits (rose). */
     val introZone = Color(0xFF8C7CF0)
     val creditsZone = Color(0xFFE77A9C)
+    /** Reklamepauser i opptak */
+    val commercialZone = Color(0xFF26BAAA)
 
     /** «Sett»-haken på kortene (samme grønne som Apple TV, Theme.played). */
     val played = Color(0xFF32D74B)

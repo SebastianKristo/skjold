@@ -119,10 +119,18 @@ struct Preferences: Codable, Hashable, Sendable {
     var autoSkipIntro: Bool = false
     var autoPlayNext: Bool = true
     var metadataLanguage: String = "nb-NO"
+    /// Reklamepauser i opptak: "ask" = knappen «Hopp over reklame», "auto" = hopper over selv, "off" = ingen knapp
+    var skipCommercials: String = "ask"
+
+    /// «Hopp automatisk over reklame» i avspillingsinnstillingene
+    var autoSkipCommercials: Bool {
+        get { skipCommercials == "auto" }
+        set { skipCommercials = newValue ? "auto" : "ask" }
+    }
 
     enum CodingKeys: String, CodingKey {
         case subtitleLanguage, subtitleMode, audioLanguage, qualityWifi, qualityCellular,
-             autoSkipIntro, autoPlayNext, metadataLanguage
+             autoSkipIntro, autoPlayNext, metadataLanguage, skipCommercials
     }
 
     init() {}
@@ -137,6 +145,7 @@ struct Preferences: Codable, Hashable, Sendable {
         autoSkipIntro = c.value(.autoSkipIntro, false)
         autoPlayNext = c.value(.autoPlayNext, true)
         metadataLanguage = c.value(.metadataLanguage, "nb-NO")
+        skipCommercials = c.value(.skipCommercials, "ask")
     }
 
     /// Encodes `nil` languages as explicit JSON `null` so PATCH can clear them.
@@ -150,6 +159,7 @@ struct Preferences: Codable, Hashable, Sendable {
         try c.encode(autoSkipIntro, forKey: .autoSkipIntro)
         try c.encode(autoPlayNext, forKey: .autoPlayNext)
         try c.encode(metadataLanguage, forKey: .metadataLanguage)
+        try c.encode(skipCommercials, forKey: .skipCommercials)
     }
 }
 
@@ -485,6 +495,8 @@ struct MediaSource: Codable, Hashable, Sendable, Identifiable {
 
 enum SegmentType: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
     case intro, recap, credits, preview
+    /// Reklamepause (opptak fra Direkte-TV, funnet med Comskip eller svart bilde + stillhet)
+    case commercial
 
     var id: String { rawValue }
 
@@ -499,6 +511,7 @@ enum SegmentType: String, Codable, Hashable, Sendable, CaseIterable, Identifiabl
         case .recap: "Sammendrag"
         case .credits: "Rulletekst"
         case .preview: "Forhåndsvisning"
+        case .commercial: "Reklame"
         }
     }
 }

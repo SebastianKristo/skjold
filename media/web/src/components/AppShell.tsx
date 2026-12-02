@@ -724,7 +724,10 @@ function Sidebar() {
           </>
         )}
         <SideLink to="/downloads" icon="download" label="Nedlastinger" active={loc.pathname === '/downloads'} badge={activeDownloads > 0 ? activeDownloads : undefined} />
-        {(system?.liveTv?.channels ?? 0) > 0 && <SideLink to="/tv" icon="tv" label="Direkte-TV" active={loc.pathname === '/tv' || loc.pathname.startsWith('/tv/')} />}
+        {(system?.liveTv?.channels ?? 0) > 0 && <SideLink to="/tv" icon="tv" label="Direkte-TV" active={loc.pathname === '/tv' || (loc.pathname.startsWith('/tv/') && !loc.pathname.startsWith('/tv/opptak'))} />}
+        {(system?.liveTv?.channels ?? 0) > 0 && !user?.isKid && (
+          <SideLink to="/tv/opptak" icon="record" label="Opptak" active={loc.pathname.startsWith('/tv/opptak')} badge={system?.liveTv?.failedRecordings || undefined} />
+        )}
         <SideLink to="/calendar" icon="calendar" label="Kalender" active={loc.pathname === '/calendar'} />
         {showArrSearch && <SideLink to="/request" icon="downloadCloud" label="Søk og last ned" active={loc.pathname === '/request'} />}
         <button
