@@ -643,3 +643,94 @@ test('NRK: the muxed stream is used first, the API only when it does not answer'
   assert.equal(url2, 'https://nrk.eksempel.no/nrk1.m3u8');
   forgetResolved();
 });
+
+test('singleVariantPlaylist (NRK): aldri en ren lydvariant, helst lyd i samme spor, avc3 er H.264', () => {
+  // Uten RESOLUTION og med avc3: den gamle utvelgelsen kunne ende på lydvarianten (den eneste under 6 Mbit/s)
+  const noRes = [
+    '#EXTM3U',
+    '#EXT-X-STREAM-INF:BANDWIDTH=96000,CODECS="mp4a.40.2"',
+    'audio.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=7000000,CODECS="avc3.640028,mp4a.40.2"',
+    'v1080.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=6500000,CODECS="avc3.64001f,mp4a.40.2"',
+    'v720.m3u8',
+  ].join('\n');
+  assert.deepEqual(singleVariantPlaylist(noRes).split('\n').filter((l) => l && !l.startsWith('#')), ['v720.m3u8']);
+  // Lyd i eget spor (to spillelister for ffmpeg) vs. lyd i varianten: varianten med lyden i seg velges
+  const mixed = [
+    '#EXTM3U',
+    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="Norsk",LANGUAGE="nor",DEFAULT=YES,URI="a.m3u8"',
+    '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="sub",NAME="Norsk",LANGUAGE="nor",URI="s.m3u8"',
+    '#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2",AUDIO="aac",SUBTITLES="sub"',
+    'split.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2",SUBTITLES="sub"',
+    'muxed.m3u8',
+  ].join('\n');
+  const out = singleVariantPlaylist(mixed);
+  assert.deepEqual(out.split('\n').filter((l) => l && !l.startsWith('#')), ['muxed.m3u8']);
+  assert.ok(!out.includes('#EXT-X-MEDIA'));
+  assert.ok(!out.includes('SUBTITLES='), 'undertekstgruppen er fjernet, så varianten viser ikke til den');
+  // Bare lydvarianter: ingenting å velge – listen gis videre urørt
+  const audioOnly = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=96000,CODECS="mp4a.40.2"\na.m3u8\n';
+  assert.equal(singleVariantPlaylist(audioOnly), audioOnly);
+});
+
+/** Minste MPEG-TS med PAT og PMT (strømtypene i PMT). */
+function tsWith(streamTypes: number[]): Buffer {
+  const pkt = (pid: number, payload: number[]) => {
+    const b = Buffer.alloc(188, 0xff);
+    b[0] = 0x47;
+    b[1] = 0x40 | (pid >> 8);
+    b[2] = pid & 0xff;
+    b[3] = 0x10;
+    Buffer.from([0, ...payload]).copy(b, 4);
+    return b;
+  };
+  const pat = [0x00, 0xb0, 13, 0, 1, 0xc1, 0, 0, 0, 1, 0xe1, 0x00, 0, 0, 0, 0];
+  const es = streamTypes.flatMap((t, i) => [t, 0xe1, 0x01 + i, 0xf0, 0]);
+  const pmt = [0x02, 0xb0, 13 + es.length, 0, 1, 0xc1, 0, 0, 0xe1, 0x01, 0xf0, 0, ...es, 0, 0, 0, 0];
+  return Buffer.concat([pkt(0, pat), pkt(0x100, pmt), pkt(0x101, [])]);
+}
+
+test('Test kanalen: segmentene leses (MPEG-TS PAT/PMT, fMP4 init) og bildespor oppdages', async () => {
+  const { inspectSegment, parseMediaPlaylist } = await import('../src/livetv/diagnose.js');
+  assert.deepEqual(inspectSegment(tsWith([0x1b, 0x0f])), { format: 'ts', video: 'h264', audio: ['aac'], encrypted: false });
+  assert.deepEqual(inspectSegment(tsWith([0x0f])), { format: 'ts', video: null, audio: ['aac'], encrypted: false });
+  assert.equal(inspectSegment(tsWith([0xdb, 0xcf])).encrypted, true);
+  const init = Buffer.concat([Buffer.from('\0\0\0\x18ftypiso6'), Buffer.alloc(8), Buffer.from('\0\0\0\x21hdlr\0\0\0\0\0\0\0\0vide'), Buffer.from('avc1....mp4a', 'latin1')]);
+  const i = inspectSegment(init);
+  assert.equal(i.format, 'fmp4');
+  assert.equal(i.video, 'h264');
+  assert.deepEqual(i.audio, ['aac']);
+  const m = parseMediaPlaylist('#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://x",KEYFORMAT="com.apple.streamingkeydelivery"\n#EXTINF:6,\ns1.ts\n', 'https://cdn.eksempel.no/a/v.m3u8');
+  assert.equal(m.drm, true);
+  assert.deepEqual(m.segments, ['https://cdn.eksempel.no/a/s1.ts']);
+  assert.equal(parseMediaPlaylist('#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="k"\n#EXTINF:6,\ns.ts\n', 'https://x.no/v.m3u8').drm, false);
+});
+
+test('Test kanalen: hele veien fra hovedlisten til segmentet, med konklusjon', async () => {
+  const { diagnoseStream } = await import('../src/livetv/diagnose.js');
+  const master = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=96000,CODECS="mp4a.40.2"\naudio/a.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=3500000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2"\nv720/v.m3u8\n';
+  const media = '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nseg1.ts\n#EXTINF:6,\nseg2.ts\n';
+  const site = (segment: Buffer, variantStatus = 200) => async (url: string) => {
+    const p = new URL(url).pathname;
+    const body = p.endsWith('master.m3u8') ? Buffer.from(master) : p.endsWith('/v.m3u8') ? Buffer.from(media) : segment;
+    return { status: p.endsWith('/v.m3u8') ? variantStatus : 200, url, type: '', body };
+  };
+  const good = await diagnoseStream('https://nrk.eksempel.no/nrk1/master.m3u8?token=hemmelig', { source: 'NRK muxed', fetcher: site(tsWith([0x1b, 0x0f])) });
+  assert.equal(good.ok, true);
+  assert.equal(good.hasVideo, true);
+  assert.equal(good.address, 'https://nrk.eksempel.no/nrk1/master.m3u8', 'nøkkelen vises ikke');
+  assert.deepEqual(good.variants.map((v) => v.chosen), [false, true]);
+  assert.match(good.steps.find((s) => s.label === 'Valgt variant')!.detail, /1280x720, 3,5 Mbit\/s, avc1\.64001f, mp4a\.40\.2, lyd i samme spor/);
+  assert.match(good.verdict, /bilde \(h264\) og lyd/);
+
+  const noVideo = await diagnoseStream('https://nrk.eksempel.no/nrk1/master.m3u8', { source: 'NRK psapi', fetcher: site(tsWith([0x0f])) });
+  assert.equal(noVideo.ok, false);
+  assert.equal(noVideo.hasVideo, false);
+  assert.match(noVideo.verdict, /ikke noe bildespor/);
+
+  const blocked = await diagnoseStream('https://nrk.eksempel.no/nrk1/master.m3u8', { source: 'NRK psapi', fetcher: site(tsWith([0x1b]), 403) });
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.steps.at(-1)!.detail, /svarte 403/);
+});

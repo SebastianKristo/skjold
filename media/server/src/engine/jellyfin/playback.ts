@@ -13,7 +13,7 @@ import { requireAdmin } from '../../auth.js';
 import { HttpError, notFound } from '../../util/misc.js';
 import { qualityById, DEFAULT_PROFILE, deviceCanDirectPlay, type DeviceProfile, type Quality } from '../../playback/profiles.js';
 import { getSettings } from '../../settings.js';
-import { activateHwFallback, effectiveHwAccel, ffmpegFailureFor, setTranscodeLogger, type FfmpegFailure } from './transcode.js';
+import { activateHwFallback, effectiveHwAccel, ffmpegFailureFor, noteHardwareFailure, setTranscodeLogger, type FfmpegFailure } from './transcode.js';
 import { sendFileRange } from '../../routes/playback.js';
 import { on } from '../router.js';
 import { engineActive, engineState } from '../state.js';
@@ -569,16 +569,18 @@ async function pipe(reply: FastifyReply, res: Response, extra: Record<string, st
 }
 
 interface TranscodeFailure {
-  /** Hardware coding was just turned off – ask Jellyfin again (it starts ffmpeg anew, in software). */
+  /** Ask Jellyfin again (it starts ffmpeg anew): after a first hardware error, or once software coding is on. */
   retry: boolean;
   message: string;
 }
 
 /**
  * Jellyfin answered 5xx on an HLS request: find ffmpeg's error in Jellyfin's transcode log, write it to the Skjold
- * log (docker logs / Unraid) and fall back to software coding when hardware coding was on.
+ * log (docker logs / Unraid) and – only when the error lines point at the hardware, twice within a short time – fall
+ * back to software coding. A source that failed (HTTP 403 from an IPTV source), an ffmpeg that was stopped (the
+ * player left) or a log without error lines never turns hardware coding off.
  */
-async function transcodeFailed(req: FastifyRequest, s: PlaySession, rest: string, res: Response): Promise<TranscodeFailure> {
+async function transcodeFailed(req: FastifyRequest, s: PlaySession, rest: string, res: Response, clientGone = false): Promise<TranscodeFailure> {
   const body = (await res.text().catch(() => '')).slice(0, 500);
   let ff: FfmpegFailure | null = null;
   try {
@@ -587,22 +589,29 @@ async function transcodeFailed(req: FastifyRequest, s: PlaySession, rest: string
     req.log.warn({ err: String(e?.message ?? e) }, 'kunne ikke lese ffmpeg-loggen fra Jellyfin');
   }
   const hw = effectiveHwAccel();
-  const last = ff?.errorLines.at(-1) ?? null;
+  const reason = ff?.reason ?? null;
   const t = Date.now();
   // One error line per session and minute – hls.js retries a failing segment several times
   if (!s.lastFailureLogAt || t - s.lastFailureLogAt > 60_000) {
     s.lastFailureLogAt = t;
     req.log.error(
-      { item: s.title, method: s.method, request: rest.replace(/\?.*$/, ''), status: res.status, jellyfin: body || undefined, hwAccel: hw, ffmpegLog: ff?.name, ffmpeg: ff?.errorLines, command: ff?.command },
-      `omkoding feilet i Jellyfin (ffmpeg)${last ? `: ${last}` : ''}`,
+      { item: s.title, method: s.method, request: rest.replace(/\?.*$/, ''), status: res.status, jellyfin: body || undefined, hwAccel: hw, ffmpegLog: ff?.name, ffmpegKind: ff?.kind, ffmpeg: ff?.errorLines, command: ff?.command },
+      `omkoding feilet i Jellyfin (ffmpeg${ff ? `, ${KIND_LABEL[ff.kind]}` : ''})${reason ? `: ${reason}` : ''}`,
     );
   }
-  if (hw !== 'none' && (!ff || ff.hardware)) {
-    const ok = await activateHwFallback(last ? `ffmpeg: ${last}` : `Jellyfin svarte ${res.status} på omkodingen`);
+  if (hw !== 'none' && ff?.kind === 'hardware' && !clientGone) {
+    if (noteHardwareFailure(t) === 'retry') {
+      req.log.warn({ item: s.title, hwAccel: hw, reason }, 'maskinvarekoding feilet – prøver én gang til før programvarekoding');
+      return { retry: true, message: 'Maskinvarekoding feilet – prøver igjen' };
+    }
+    const ok = await activateHwFallback(`ffmpeg: ${reason}`);
     if (ok) return { retry: true, message: 'Maskinvarekoding feilet – prøver programvarekoding' };
   }
-  return { retry: false, message: `Omkodingen feilet på serveren${last ? ` (ffmpeg: ${last.slice(0, 200)})` : ''} – se serverloggen` };
+  const what = ff?.kind === 'source' ? 'Kilden svarte ikke' : 'Omkodingen feilet på serveren';
+  return { retry: false, message: `${what}${reason ? ` (ffmpeg: ${reason.slice(0, 200)})` : ''} – se serverloggen` };
 }
+
+const KIND_LABEL: Record<FfmpegFailure['kind'], string> = { hardware: 'maskinvare', source: 'kilden', stopped: 'stoppet', other: 'annen feil' };
 
 export function registerPlayback(app: FastifyInstance) {
   setTranscodeLogger(app.log);
@@ -695,11 +704,15 @@ export function registerPlayback(app: FastifyInstance) {
       res = await fetchJf();
       // ffmpeg failed inside Jellyfin (Jellyfin answers 500 on the segment / playlist that started it)
       if (res.status >= 500 && s.method !== 'direct' && !gone) {
-        failure = await transcodeFailed(req, s, rest, res);
-        if (failure.retry && !gone) {
+        failure = await transcodeFailed(req, s, rest, res, gone);
+        // At most two new attempts: hardware once more, then software (see noteHardwareFailure)
+        for (let attempt = 0; attempt < 2 && failure.retry && !gone; attempt++) {
           res = await fetchJf();
-          if (res.ok) req.log.info({ item: s.title }, 'omkoding virker med programvarekoding');
-          else failure = await transcodeFailed(req, s, rest, res);
+          if (res.ok || res.status < 500) {
+            req.log.info({ item: s.title, hwAccel: effectiveHwAccel() }, 'omkodingen virker ved nytt forsøk');
+            break;
+          }
+          failure = await transcodeFailed(req, s, rest, res, gone);
         }
       }
     } catch (e) {

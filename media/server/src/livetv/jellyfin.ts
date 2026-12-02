@@ -371,7 +371,18 @@ export async function playChannel(req: FastifyRequest, channelId: string) {
     deviceName: device.name ?? 'web', method, reasons, liveStreamId: ms.LiveStreamId ?? null, title: `Direkte: ${ch.name}`,
   });
   const path = ms.TranscodingUrl.startsWith('/') ? ms.TranscodingUrl : `/${ms.TranscodingUrl}`;
-  req.log.info({ channel: ch.name, method, reasons }, 'direkte-TV (jellyfin)');
+  // Hva Jellyfin fant i strømmen (ffprobe). Uten bildespor blir bildet svart – si det tydelig i loggen.
+  const streams: Dto[] = Array.isArray(ms.MediaStreams) ? ms.MediaStreams : [];
+  const video = streams.filter((x) => x.Type === 'Video');
+  const audio = streams.filter((x) => x.Type === 'Audio');
+  const probed = {
+    video: video.map((x) => [x.Codec, x.Profile, x.Width && x.Height ? `${x.Width}x${x.Height}` : null, x.IsInterlaced ? 'interlaced' : null, x.Index != null ? `#${x.Index}` : null].filter(Boolean).join(' ')),
+    audio: audio.map((x) => [x.Codec, x.Language, x.Index != null ? `#${x.Index}` : null].filter(Boolean).join(' ')),
+  };
+  req.log.info({ channel: ch.name, method, reasons, streams: probed, container: ms.Container ?? null }, 'direkte-TV (jellyfin)');
+  if (!video.length || video.every((x) => !x.Codec || x.Index === -1)) {
+    req.log.warn({ channel: ch.name, streams: probed }, 'direkte-TV: Jellyfin fant ikke noe bildespor i kanalen – bildet blir svart (bruk «Test» i Direkte-TV-innstillingene)');
+  }
   return {
     sessionId: key,
     channelId,

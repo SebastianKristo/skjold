@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { pageFor, type SettingsPageDef } from './nav';
 import { admin, type AdminSettings, type SystemInfoAdmin } from '../../api/admin';
+import { engineApi } from '../../api/engine';
 import { useToast } from '../../components/Toast';
 import { errorMessage } from '../../utils/hooks';
 
@@ -625,6 +626,45 @@ export function Note({ tone, children, action }: { tone?: 'amber' | 'red' | 'gre
       <div className="anote__text">{children}</div>
       {action}
     </div>
+  );
+}
+
+/**
+ * Maskinvarekoding feilet (to ganger på kort tid) og Jellyfin koder i programvare. Vises under Transkoding og ved
+ * varselet i Logger › Varsler, med knappen som slår maskinvarekoding på igjen.
+ */
+export function HwFallbackNote({ reason, since, onDone }: { reason?: string | null; since?: string | null; onDone?: () => void }) {
+  const notify = useToast();
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  if (done) return null;
+  const reset = async () => {
+    setBusy(true);
+    try {
+      const r = await engineApi.resetHwFallback();
+      refreshAdminSystem();
+      if (r.jellyfinSync && !r.jellyfinSync.ok) notify(`Slått på, men overføringen til Jellyfin feilet: ${r.jellyfinSync.error ?? 'ukjent feil'}`, 'error');
+      else notify('Maskinvarekoding er slått på igjen', 'success');
+      setDone(true);
+      onDone?.();
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Note
+      tone="amber"
+      action={
+        <Button size="sm" variant="primary" onClick={() => void reset()} disabled={busy}>
+          {busy ? 'Slår på …' : 'Slå på maskinvarekoding igjen'}
+        </Button>
+      }
+    >
+      Maskinvarekoding feilet, så serveren koder nå med prosessoren{since ? ` (siden ${fmtAgo(since)})` : ''}.
+      {reason ? <> Årsak: <code className="mono" style={{ wordBreak: 'break-word' }}>{reason}</code></> : null}
+    </Note>
   );
 }
 

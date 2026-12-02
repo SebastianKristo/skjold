@@ -180,6 +180,8 @@ export interface Alert {
   level: 'warning' | 'error';
   source: string;
   message: string;
+  /** Tillegg fra serveren, f.eks. { action: 'hw-fallback' } når maskinvarekoding ble slått av */
+  data?: Record<string, unknown> | null;
   count: number;
 }
 
@@ -304,6 +306,8 @@ export interface SystemInfoAdmin {
   };
   engine: { mode: 'builtin' | 'jellyfin'; ready: boolean; version: string | null; managed: boolean; error: string | null };
   jellyfinSync: { at: string | null; ok: boolean; error: string | null; applied: string[] };
+  /** Maskinvarekoding feilet – Jellyfin koder i programvare til administratoren slår den på igjen */
+  hwFallback?: { reason: string | null; since: string | null } | null;
   db: { ok: boolean; pingMs: number | null; sizeBytes: number };
 }
 

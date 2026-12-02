@@ -150,7 +150,7 @@ export const livetvApi = {
       request<LiveAdminOverview>(`/api/admin/livetv/channels/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
     deleteChannel: (id: string) => request<LiveAdminOverview>(`/api/admin/livetv/channels/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     order: (ids: string[]) => request<LiveAdminOverview>('/api/admin/livetv/channels/order', { method: 'PUT', body: { ids } }),
-    test: (id: string) => request<{ ok: boolean; ms: number; error: string | null }>(`/api/admin/livetv/channels/${encodeURIComponent(id)}/test`, { method: 'POST' }),
+    test: (id: string) => request<LiveChannelTest>(`/api/admin/livetv/channels/${encodeURIComponent(id)}/test`, { method: 'POST' }),
     refresh: () => request<{ ok: boolean; errors: string[]; guideRefreshStarted: boolean; overview: LiveAdminOverview }>('/api/admin/livetv/refresh', { method: 'POST' }),
   },
 };
@@ -172,4 +172,25 @@ export function channelMark(name: string): string {
   if (compact.length <= 6) return compact;
   const words = compact.split(' ');
   return words.length > 1 ? words.map((w) => w[0]).join('').slice(0, 4).toUpperCase() : compact.slice(0, 5);
+}
+
+/** «Test kanalen»: hva serveren fant i strømmen (varianter, kodeker, om det finnes bilde). */
+export interface LiveStreamDiagnosis {
+  ok: boolean;
+  source: string;
+  address: string;
+  steps: { label: string; ok: boolean; detail: string }[];
+  variants: { bandwidth: number; resolution: string | null; codecs: string; audioOnly: boolean; separateAudio: boolean; chosen: boolean }[];
+  audioTracks: { name: string; language: string | null; chosen: boolean }[];
+  segment: { format: string; video: string | null; audio: string[]; encrypted: boolean } | null;
+  hasVideo: boolean | null;
+  verdict: string;
+}
+
+export interface LiveChannelTest {
+  ok: boolean;
+  ms: number;
+  error: string | null;
+  diagnosis?: LiveStreamDiagnosis | null;
+  transcoding?: { hwAccel: string; hwFallback: boolean };
 }

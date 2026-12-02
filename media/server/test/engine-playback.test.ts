@@ -35,6 +35,8 @@ const items = new Map<string, any>([
 const playbackBodies: any[] = [];
 let alwaysDirect = false;
 let hwOff = false;
+/** Overstyrer ffmpeg-loggen Jellyfin gir ut (null = FFMPEG_LOG for Gran Torino). */
+let ffmpegLogText: string | null = null;
 let segmentCalls = 0;
 let mediaSegmentCalls = 0;
 /** Kunstig treghet i PlaybackInfo og MediaSegments (ms) – for å se at de går samtidig. */
@@ -92,7 +94,7 @@ const jellyfin = http.createServer((rq, rs) => {
         { Name: `FFmpeg.Transcode-2026-11-30_01-16-23_${MKV}_ff5f9cd4.log`, DateModified: new Date().toISOString() },
       ]);
     }
-    if (p === '/System/Logs/Log') return send(url.searchParams.get('name')?.includes(MKV) ? FFMPEG_LOG : 'nei', 200, 'text/plain');
+    if (p === '/System/Logs/Log') return send(url.searchParams.get('name')?.includes(MKV) ? ffmpegLogText ?? FFMPEG_LOG : 'nei', 200, 'text/plain');
     const pi = p.match(/^\/Items\/([0-9a-f]{32})\/PlaybackInfo$/);
     if (pi) {
       const b = JSON.parse(body);
@@ -320,8 +322,30 @@ test('neither direct play nor a stream URL → 409 instead of handing out the ra
   assert.match(r.body.error, /Jellyfin fant ingen måte/);
 });
 
+test('ffmpeg stopped normally or the source failed: hardware coding stays on', async () => {
+  const { hwFallback } = await import('../src/engine/jellyfin/transcode.js');
+  const { LOG_NORMAL_END, LOG_SOURCE_403 } = await import('./helpers/ffmpeg-logs.js');
+  try {
+    for (const [log, msg] of [[LOG_NORMAL_END, /Omkodingen feilet på serveren/], [LOG_SOURCE_403, /Kilden svarte ikke \(ffmpeg: \[https\] HTTP error 403 Forbidden/]] as const) {
+      ffmpegLogText = log;
+      segmentCalls = 0;
+      const r = await play(MKV, { quality: '720p-3' });
+      const dir = r.body.url.split('?')[0].replace(/\/[^/]*$/, '');
+      const seg = await req('GET', `${dir}/hls1/main/0.ts?x=1`, undefined, false);
+      assert.equal(seg.status, 502);
+      assert.match(seg.body.error, msg);
+      assert.equal(segmentCalls, 1, 'no retry – nothing points at the hardware');
+      assert.equal(hwFallback.active, false);
+      assert.equal(encoding.HardwareAccelerationType, 'vaapi');
+    }
+  } finally {
+    ffmpegLogText = null;
+  }
+});
+
 test('ffmpeg fails with vaapi: error logged from Jellyfin\'s transcode log, software fallback, segment retried', async () => {
   const { hwFallback } = await import('../src/engine/jellyfin/transcode.js');
+  segmentCalls = 0;
   const r = await play(MKV, { quality: '720p-3' });
   assert.equal(r.status, 200, r.raw);
   const dir = r.body.url.split('?')[0].replace(/\/[^/]*$/, '');
@@ -331,10 +355,10 @@ test('ffmpeg fails with vaapi: error logged from Jellyfin\'s transcode log, soft
   const seg = await req('GET', `${dir}/hls1/main/0.ts?x=1`, undefined, false);
   assert.equal(seg.status, 200, seg.raw);
   assert.equal(seg.raw, 'segmentdata');
-  assert.equal(segmentCalls, 2, 'first attempt (vaapi) failed, the retry (software) worked');
+  assert.equal(segmentCalls, 3, 'vaapi failed twice (one retry with hardware first), then software worked');
   assert.equal(encoding.HardwareAccelerationType, 'none');
   assert.equal(hwFallback.active, true);
-  assert.match(hwFallback.reason ?? '', /Generic error in an external library/);
+  assert.match(hwFallback.reason ?? '', /Error initializing filters/);
   const { all } = await import('../src/db.js');
   const alerts = all<{ message: string }>("SELECT message FROM admin_alerts WHERE source = 'ffmpeg'");
   assert.ok(alerts.some((a) => /Maskinvarekoding \(vaapi\) feilet/.test(a.message)));
@@ -357,7 +381,7 @@ test('ffmpeg fails in software too: 502 with ffmpeg\'s error instead of a silent
   const dir = r.body.url.split('?')[0].replace(/\/[^/]*$/, '');
   const seg = await req('GET', `${dir}/hls1/main/0.ts?x=1`, undefined, false);
   assert.equal(seg.status, 502);
-  assert.match(seg.body.error, /Omkodingen feilet på serveren \(ffmpeg: Error opening output files/);
+  assert.match(seg.body.error, /Omkodingen feilet på serveren \(ffmpeg: \[AVFilterGraph\] Error initializing filters/);
 });
 
 test('parseFfmpegLog / missingRenderDevice / deviceCanDirectPlay', async () => {
