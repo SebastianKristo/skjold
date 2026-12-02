@@ -1310,7 +1310,11 @@ joined when the stream stops early) into the recordings folder, which Jellyfin s
 server finds the commercial breaks (Comskip with `server/comskip.ini`, else ffmpeg `blackdetect` + `silencedetect`) and
 stores them as segments of type `commercial` (`jf_segments`, source `comskip`; a manual override in the segment editor
 wins). Players show «Hopp over reklame» (`skipCommercials` in `Preferences`: `ask` | `auto` | `off`).
-`LiveProgram.recording` (`/api/livetv/channels`, `/guide`, `/programs/:id`): `"program"` | `"series"` | `null`.
+`LiveProgram.recording` (`/api/livetv/channels`, `/guide`, `/guide/search`, `/programs/:id`): `"program"` | `"series"` | `null`,
+and `LiveProgram.recordingNow: boolean` (that broadcast is being recorded right now – the pulsing dot).
+`RecQuality` = `"best"` | `"1080p"` | `"720p"` | `"540p"` | `"low"`: the variant in the channel's master playlist with the
+highest resolution not above the choice (`best` = highest, `low` = lowest bitrate; without `RESOLUTION` the bitrate decides),
+copied with `-c copy`. `null` / omitted = the default quality from the settings.
 `GET /api/system/info` → `liveTv.failedRecordings` (failed in the last 24 h). Kids profiles get 403.
 
 ```ts
@@ -1325,12 +1329,29 @@ Recording = {
   fileName: string | null, size: number | null, restarts: number,
   commercials: { status: "pending" | "running" | "done" | "failed" | "off" | null, tool: "comskip" | "ffmpeg" | null, count, breaks: [{ start, end }] },
   itemId: string | null,                    // the episode in the library «Opptak» (play it like any title)
-  createdBy, startedAt, finishedAt
+  createdBy, startedAt, finishedAt,
+  // additive (opptaksmaskinen):
+  durationSeconds,                          // the window with padding
+  quality: RecQuality, qualityLabel, qualityOverride: RecQuality | null,   // null = the default quality
+  resolution: string | null, resolutionLabel: string | null, bandwidth: number | null,   // the variant recorded ("1280x720", "720p")
+  estimatedBytesPerHour, estimatedBytes,    // done: measured; otherwise from the variant's BANDWIDTH (or typical values)
+  keepForever: boolean,                     // retention never deletes it
+  repeat: "once" | "daily" | "weekdays" | "weekly",   // from its manual rule
+  waiting: boolean,                         // waiting for a free slot (the concurrency limit)
+  conflict: { withIds, withTitles, from, to, limit } | null
 }
-RecordingRule = { id, kind: "series", channelId, channelName, logoUrl, logoBackground, title, newOnly, prePad, postPad,
-  keepCount: number | null, keepDays: number | null, enabled, upcoming, recorded, createdBy }
+RecordingRule = { id, kind: "series" | "manual", channelId /* or "*" = all channels */, allChannels, channelName, logoUrl,
+  logoBackground, title, newOnly, prePad, postPad, keepCount: number | null, keepDays: number | null, enabled, paused,
+  quality, qualityLabel, qualityOverride, timeFrom: "HH:MM" | null, timeTo: "HH:MM" | null,      // series: time window (local time)
+  repeat: "daily" | "weekdays" | "weekly" | null, startTime: "HH:MM" | null, durationMinutes, weekday (0 = Sunday), firstDate,  // manual
+  estimatedBytesPerHour, upcoming, recorded, nextStart: string | null, createdBy }
 RecordingsOverview = { status: { folder, disk: { free, total, used } | null, comskip: boolean, commercials: "auto" | "ffmpeg" | "off",
-  prePad, postPad, recordingNow, scheduled, failedRecently }, recordings: Recording[], rules: RecordingRule[] }
+  prePad, postPad, recordingNow, scheduled, failedRecently,
+  quality: RecQuality, maxConcurrent,      // 0 = no limit
+  estimate: { quality, bytesPerHour, hours: number | null },   // «Plass til ca. 42 timer i 720p»
+  scheduledBytes, enoughSpace: boolean | null, conflicts: number },
+  recordings: Recording[], rules: RecordingRule[],
+  conflicts: [{ recordingId, title, withIds, withTitles, from, to, limit }] }
 ```
 
 | Method | Path | Body | Response |
@@ -1338,16 +1359,25 @@ RecordingsOverview = { status: { folder, disk: { free, total, used } | null, com
 | GET | `/api/livetv/recordings` | – | `RecordingsOverview` (cancelled recordings without a file are left out) |
 | POST | `/api/livetv/recordings` | `{ programId, prePad?, postPad? }` | records the programme → `{ recording, overview }`; 409 if it is already recorded, 400 for a placeholder or a finished programme |
 | POST | `/api/livetv/recordings` | `{ programId, series: true, newOnly?, keepCount? (1–999), keepDays? (1–3650), prePad?, postPad? }` | a series rule: every broadcast with the same title on the channel (8 days ahead, re-planned every 10 min); `newOnly` skips repeats and episode titles already recorded → `{ rule, overview }`; 409 if the title is already a rule on the channel |
-| POST | `/api/livetv/recordings` | `{ channelId (Jellyfin or Skjold id), start, end, title?, prePad? (0), postPad? (0) }` | manual recording (≤ 12 h, end in the future) → `{ recording, overview }` |
-| PATCH | `/api/livetv/recordings/rules/:id` | `{ newOnly?, prePad?, postPad?, keepCount?, keepDays?, enabled? }` | creator or admin; new padding also applies to scheduled ones → overview |
+| POST | `/api/livetv/recordings` | `{ series: true, title, channelId?: id \| "*", newOnly?, keepCount?, keepDays?, timeFrom?, timeTo?, quality?, prePad?, postPad? }` | a series rule from the guide search (no programme needed); `"*"` or no channel = all channels; `timeFrom`/`timeTo` (`"18:00"`–`"23:59"`, both or neither, may wrap midnight) = only broadcasts starting in the window → `{ rule, overview }`; 409 if the title is already a rule on that channel |
+| POST | `/api/livetv/recordings` | `{ channelId (Jellyfin or Skjold id), start, end, title?, repeat?: "once" \| "daily" \| "weekdays" \| "weekly", quality?, prePad? (0), postPad? (0) }` | manual recording (≤ 12 h) → `{ recording, overview }`; with `repeat` ≠ `once` a rule (`kind: "manual"`, local start time and duration) → `{ rule, overview }`, scheduled 8 days ahead at the same local time |
+| All POST forms | | `quality?: RecQuality \| null` | 400 for an unknown quality |
+| GET | `/api/livetv/recordings/qualities?channelId=` | – | `{ channelId, default, qualities: [{ id, label, resolution, resolutionLabel, bandwidth, estimatedBytesPerHour, measured }] }` – the variant each quality gives for the channel (typical values without a channel, `measured: false`) |
+| GET | `/api/livetv/guide/search?q=&days=` | – | search the guide across channels (≥ 2 characters, 1–8 days, default 8) → `{ query, programs: LiveProgram[] (≤ 80, not finished, by start), titles: [{ title, count, channelIds, nextStart, imageUrl, isSeries, exact }] }` |
+| PATCH | `/api/livetv/recordings/:id` | `{ quality?, prePad?, postPad?, keepForever? }` | creator or admin; quality and padding only before it starts (400 otherwise) → overview |
+| GET | `/api/livetv/recordings/:id/watch` | – | «Se fra start»: `{ url, live: true }` for a running recording (a signed EVENT playlist `/api/livetv/rec/<id>/index.m3u8?x=&s=`, valid 12 h; public like `feed/`), `{ itemId, live: false }` when it is done and in the library; 409 otherwise |
+| PATCH | `/api/livetv/recordings/rules/:id` | `{ newOnly?, prePad?, postPad?, keepCount?, keepDays?, enabled?, quality?, timeFrom?, timeTo? }` | creator or admin; new padding and quality also apply to scheduled ones; pausing (`enabled: false`) or a new time window removes the scheduled ones (re-planned from the rule) → overview |
 | DELETE | `/api/livetv/recordings/rules/:id` | – | stops the series (scheduled ones removed, finished ones kept) → overview |
 | POST | `/api/livetv/recordings/:id/cancel` | – | cancels a scheduled one, or stops a running one (what was recorded is kept as `cancelled`) → overview |
 | DELETE | `/api/livetv/recordings/:id` | – | creator or admin; deletes the file, `.nfo` and image (and the empty show folder) → overview |
 | POST | `/api/livetv/recordings/:id/commercials` | – | admin: find the commercials again → overview |
-| GET | `/api/admin/livetv/dvr` | – | `{ folder, prePad, postPad, commercials, status }` |
-| PATCH | `/api/admin/livetv/dvr` | `{ folder?, prePad? (0–120), postPad? (0–120), commercials?: "auto" \| "ffmpeg" \| "off" }` | `folder` must be absolute and writable (created if missing; the library «Opptak» is created for it) → 400 with a Norwegian message otherwise |
+| GET | `/api/admin/livetv/dvr` | – | `{ folder, prePad, postPad, commercials, quality, maxConcurrent, status }` |
+| PATCH | `/api/admin/livetv/dvr` | `{ folder?, prePad? (0–120), postPad? (0–120), commercials?: "auto" \| "ffmpeg" \| "off", quality?: RecQuality, maxConcurrent? (0–8, 0 = no limit) }` | `folder` must be absolute and writable (created if missing; the library «Opptak» is created for it) → 400 with a Norwegian message otherwise |
 
 Padding defaults: 1 min before, 5 min after (`SKJOLD_RECORDINGS_DIR` sets the default folder, `/media/opptak` in Docker).
+Default quality `best`, at most 2 recordings at once: one that does not fit waits (`waiting`) and starts when a slot is
+free, or fails with «Ikke tatt opp: grensen er N opptak samtidig». While recording, each part is HLS in
+`<folder>/.skjold-opptak/<id>.<n>/` (`index.m3u8` + `s00000.ts` …); the finished file is the segments joined.
 A recording the server was down for fails («Serveren var ikke i gang da opptaket skulle gå»); every failure is also an
 alert (`Logger › Varsler`, source `dvr`).
 

@@ -16,7 +16,7 @@ import { HttpError, badRequest, notFound, now } from '../util/misc.js';
 import { engineMode, engineState } from '../engine/state.js';
 import { jfFetch } from '../engine/jellyfin/client.js';
 import { FREE_TV_COUNTRIES, PLUTO_COUNTRIES, cleanChannel, freeTvCountry, freeTvSource } from '../livetv/freetv.js';
-import { parseM3u, parseMasterPlaylist, pickVariant, type M3uChannel } from '../livetv/m3u.js';
+import { isRecQuality, parseM3u, parseMasterPlaylist, pickVariant, type M3uChannel } from '../livetv/m3u.js';
 import { diagnoseStream } from '../livetv/diagnose.js';
 import { effectiveHwAccel, hwFallback } from '../engine/jellyfin/transcode.js';
 import type { PresetChannel } from '../livetv/presets.js';
@@ -31,7 +31,7 @@ import {
 import { forgetPluto, isPlutoUrl } from '../livetv/pluto.js';
 import { setMeta } from '../livetv/store.js';
 import fs from 'node:fs';
-import { recordingMarker } from '../livetv/dvr.js';
+import { normTitle, recordingMarks } from '../livetv/dvr.js';
 import type { LiveChannel, LiveProgram } from '../livetv/jellyfin.js';
 import { logoBackgroundOf, logoFile, logoStatus, logoUrlOf, logosDisabled, logosDue, refreshLogos } from '../livetv/logos.js';
 import { maskUrl, streamProblem, setStreamProblem, hostOf } from '../livetv/hls.js';
@@ -49,7 +49,7 @@ import {
 } from '../livetv/jellyfin.js';
 
 /** Offentlige stier (nøkkel / uforutsigbare id-er) – brukes i index.ts. */
-export const LIVETV_PUBLIC = /^\/api\/livetv\/(feed|images|stream|play)\//;
+export const LIVETV_PUBLIC = /^\/api\/livetv\/(feed|images|stream|play|rec)\//;
 
 const UA = 'SkjoldMedia/1 (+https://github.com/SebastianKristo/skjold)';
 const MAX_LIST_BYTES = 30 * 1024 * 1024;
@@ -382,11 +382,29 @@ async function sendImage(req: FastifyRequest, reply: FastifyReply, id: string) {
   return reply.send(Readable.fromWeb(res.body as any));
 }
 
-/** Merker programmene som tas opp (rød prikk i guiden, «Tar opp» i programdetaljene). */
+/** Merker programmene som tas opp (rød prikk i guiden, pulserende når det tas opp nå, «Tar opp» i programdetaljene). */
 function markRecordings<T extends LiveProgram>(list: T[], chans: Pick<LiveChannel, 'id' | 'skjoldId'>[]): T[] {
-  const mark = recordingMarker();
+  const mark = recordingMarks();
   const sk = new Map(chans.map((c) => [c.id, c.skjoldId]));
-  return list.map((p) => ({ ...p, recording: mark(p, sk.get(p.channelId) ?? null) }));
+  return list.map((p) => ({ ...p, ...mark(p, sk.get(p.channelId) ?? null) }));
+}
+
+/** Programoversikten 8 dager frem for søket (bufret 5 min, så søket kan gå mens brukeren skriver). */
+let searchCache: { key: string; at: number; list: LiveProgram[] } | null = null;
+async function guideWindow(chans: LiveChannel[], days: number): Promise<LiveProgram[]> {
+  const key = `${days}|${chans.map((c) => c.id).join(',')}`;
+  if (searchCache?.key === key && Date.now() - searchCache.at < 5 * 60_000) return searchCache.list;
+  const t = Date.now();
+  // Ett døgn om gangen (Jellyfin gir høyst 5000 per svar)
+  const parts = await Promise.all(
+    Array.from({ length: days }, (_v, i) =>
+      programs({ from: new Date(t + i * 86400_000), to: new Date(t + (i + 1) * 86400_000), channelIds: chans.map((c) => c.id) }).catch(() => [] as LiveProgram[]),
+    ),
+  );
+  const seen = new Set<string>();
+  const list = parts.flat().filter((p) => !p.placeholder && !seen.has(p.id) && (seen.add(p.id), true));
+  searchCache = { key, at: Date.now(), list };
+  return list;
 }
 
 // ---------------------------------------------------------------- ruter
@@ -421,14 +439,16 @@ export default async function livetvRoutes(app: FastifyInstance) {
     return reply.type('application/xml; charset=utf-8').send(await presetXmltv());
   });
 
-  app.get<{ Params: { file: string }; Querystring: { k?: string } }>('/api/livetv/feed/ch/:file', async (req, reply) => {
+  app.get<{ Params: { file: string }; Querystring: { k?: string; q?: string } }>('/api/livetv/feed/ch/:file', async (req, reply) => {
     if (!feedKeyOk(req.query.k)) throw notFound();
+    // Opptakeren ber om en kvalitet (`q`, docs/DIREKTE-TV.md § Opptak › Kvalitet); Jellyfin sender ingen
+    const quality = isRecQuality(req.query.q) ? req.query.q : null;
     const m = /^([\w-]+)\.m3u8$/.exec(req.params.file);
     const row = m ? channelById(m[1]!) : undefined;
     const relay = row ? relayFor(row) : null;
     if (!row || !viaSkjold(row, !!relay)) throw notFound();
     const preset = presetById(row.preset_id);
-    noteJellyfinHit(row.id, 'feed');
+    if (!quality) noteJellyfinHit(row.id, 'feed');
     const net = netFor(row);
     // Pluto: ny økt-id (sid) hver gang Jellyfin åpner kanalen
     if (isPlutoRow(row)) forgetResolved(row.id);
@@ -452,7 +472,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
       const isMaster = parseMasterPlaylist(r.text).variants.length > 0;
       return reply
         .type('application/vnd.apple.mpegurl')
-        .send(isMaster ? proxiedMaster(row.id, r.text, r.finalUrl) : proxiedMedia(row.id, r.text, r.finalUrl, { segments: !!relay }));
+        .send(isMaster ? proxiedMaster(row.id, r.text, r.finalUrl, quality) : proxiedMedia(row.id, r.text, r.finalUrl, { segments: !!relay }));
     } catch {
       forgetResolved(row.id);
       // Via en node kan ikke Jellyfin hente kilden selv (feil land) – da er det en feil, ikke en omdirigering
@@ -613,11 +633,11 @@ export default async function livetvRoutes(app: FastifyInstance) {
   app.get('/api/livetv/channels', async (req) => {
     if (!liveReady()) return [];
     const list = await withNowNext(await channelsFor(req));
-    const mark = recordingMarker();
+    const mark = recordingMarks();
     return list.map((c) => ({
       ...c,
-      now: c.now ? { ...c.now, recording: mark(c.now, c.skjoldId) } : c.now,
-      next: c.next ? { ...c.next, recording: mark(c.next, c.skjoldId) } : c.next,
+      now: c.now ? { ...c.now, ...mark(c.now, c.skjoldId) } : c.now,
+      next: c.next ? { ...c.next, ...mark(c.next, c.skjoldId) } : c.next,
     }));
   });
 
@@ -633,6 +653,34 @@ export default async function livetvRoutes(app: FastifyInstance) {
     const chans = want ? visible.filter((c) => want.has(c.id)) : visible;
     const progs = markRecordings(await programs({ from, to, channelIds: chans.map((c) => c.id) }), chans);
     return { from: from.toISOString(), to: to.toISOString(), channels: chans, programs: progs };
+  });
+
+  /**
+   * Søk i programoversikten på tvers av kanalene (opptaksmaskinen: «Fra programoversikten» og «Serie»). Gir sendingene
+   * som ikke er ferdige (høyst 80, etter starttid) og titlene med antall sendinger og kanaler.
+   */
+  app.get<{ Querystring: { q?: string; days?: string } }>('/api/livetv/guide/search', async (req) => {
+    const q = normTitle(String(req.query.q ?? ''));
+    if (q.length < 2) throw badRequest('Skriv minst to tegn');
+    const days = Math.min(8, Math.max(1, Number(req.query.days) || 8));
+    if (!liveReady()) return { query: q, programs: [], titles: [] };
+    const chans = await channelsFor(req);
+    const now = Date.now();
+    const hits = (await guideWindow(chans, days))
+      .filter((p) => Date.parse(p.end) > now && (normTitle(p.title).includes(q) || (p.episodeTitle ? normTitle(p.episodeTitle).includes(q) : false)))
+      .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    const byTitle = new Map<string, { title: string; count: number; channelIds: string[]; nextStart: string; imageUrl: string | null; isSeries: boolean; exact: boolean }>();
+    for (const p of hits) {
+      const k = normTitle(p.title);
+      const t = byTitle.get(k) ?? { title: p.title, count: 0, channelIds: [], nextStart: p.start, imageUrl: p.imageUrl, isSeries: false, exact: k === q };
+      t.count++;
+      if (!t.channelIds.includes(p.channelId)) t.channelIds.push(p.channelId);
+      t.imageUrl ??= p.imageUrl;
+      t.isSeries ||= p.isSeries || !!p.episodeTitle;
+      byTitle.set(k, t);
+    }
+    const titles = [...byTitle.values()].sort((a, b) => Number(b.exact) - Number(a.exact) || b.count - a.count || a.title.localeCompare(b.title, 'nb')).slice(0, 20);
+    return { query: q, programs: markRecordings(hits.slice(0, 80), chans), titles };
   });
 
   app.get<{ Params: { id: string } }>('/api/livetv/programs/:id', async (req) => {

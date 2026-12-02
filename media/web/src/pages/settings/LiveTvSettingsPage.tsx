@@ -2,7 +2,7 @@
 // nyhetskanaler, Pluto TV med reklame), egne M3U/XMLTV-kilder, kanalnummer og rekkefølge, på/av, status,
 // «Oppdater tablå nå» og «Utgang via en annen Skjold-node» (f.eks. SVT hentet via hytta i Sverige).
 import { useEffect, useMemo, useState } from 'react';
-import { bytesText, livetvApi, type DvrSettings, type LiveAdminChannel, type LiveAdminOverview, type LiveChannelTest, type LivePresetList, type LiveRelay, type LiveRelayTest } from '../../api/livetv';
+import { REC_QUALITIES, bytesText, livetvApi, type DvrSettings, type RecQuality, type LiveAdminChannel, type LiveAdminOverview, type LiveChannelTest, type LivePresetList, type LiveRelay, type LiveRelayTest } from '../../api/livetv';
 import { useToast } from '../../components/Toast';
 import { ChannelChip } from '../../player/LivePlayer';
 import { errorMessage } from '../../utils/hooks';
@@ -821,7 +821,7 @@ function Recordings() {
   const [busy, setBusy] = useState(false);
   if (error && !data) return <Section title="Opptak"><ErrorBox error={error} onRetry={reload} /></Section>;
   if (!data) return null;
-  const save = async (patch: Partial<Pick<DvrSettings, 'folder' | 'prePad' | 'postPad' | 'commercials'>>, ok = 'Lagret') => {
+  const save = async (patch: Partial<Pick<DvrSettings, 'folder' | 'prePad' | 'postPad' | 'commercials' | 'quality' | 'maxConcurrent'>>, ok = 'Lagret') => {
     setBusy(true);
     try {
       setData(await livetvApi.recordings.saveSettings(patch));
@@ -849,6 +849,25 @@ function Recordings() {
         <Button size="sm" disabled={busy || folder == null || folder.trim() === data.folder} onClick={() => void save({ folder: (folder ?? '').trim() }, 'Opptaksmappen er lagret')}>
           Lagre
         </Button>
+      </Row>
+      <Row
+        label="Standardkvalitet"
+        help={`Varianten i kanalens strøm med høyest oppløsning som ikke overstiger valget, kopiert uten omkoding. Kan overstyres per opptak og per serie.${st.estimate?.hours != null ? ` Med dette valget er det plass til ca. ${Math.floor(st.estimate.hours)} timer.` : ''}`}
+      >
+        <Select<string>
+          label="Standardkvalitet"
+          value={data.quality ?? 'best'}
+          onChange={(v) => void save({ quality: v as RecQuality })}
+          options={REC_QUALITIES.map((q) => ({ value: q.id, label: q.label }))}
+        />
+      </Row>
+      <Row label="Opptak samtidig" help="Høyst så mange opptak om gangen (nettlinjen og disken). Opptaksmaskinen varsler om konflikter, og et opptak som ikke får plass, starter når et annet er ferdig.">
+        <Select<number>
+          label="Opptak samtidig"
+          value={data.maxConcurrent ?? 2}
+          onChange={(v) => void save({ maxConcurrent: v })}
+          options={[0, 1, 2, 3, 4, 6, 8].map((n) => ({ value: n, label: n ? `Inntil ${n}` : 'Ingen grense' }))}
+        />
       </Row>
       <Row label="Buffer før" help="Opptaket starter så mange minutter før programmet (sendinger starter ofte litt tidlig). Gjelder nye opptak; serier kan ha egen buffer.">
         <Select<number> label="Buffer før" value={data.prePad} onChange={(v) => void save({ prePad: v })} options={pads.map((n) => ({ value: n, label: `${n} min` }))} />

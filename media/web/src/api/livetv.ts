@@ -27,6 +27,8 @@ export interface LiveProgram {
   imageUrl: string | null;
   /** Opptak: «program» (denne sendingen tas opp) eller «series» (serien tas opp) */
   recording?: 'program' | 'series' | null;
+  /** Sendingen tas opp akkurat nå (pulserende prikk) */
+  recordingNow?: boolean;
 }
 
 export interface LiveChannel {
@@ -78,6 +80,25 @@ export interface LivePlayback {
 }
 
 // ---- opptak (DVR, docs/DIREKTE-TV.md § Opptak)
+/** Opptakskvalitet: «Beste tilgjengelige», 1080p, 720p, 540p, «Spar plass» (laveste) */
+export type RecQuality = 'best' | '1080p' | '720p' | '540p' | 'low';
+export const REC_QUALITIES: { id: RecQuality; label: string; short: string }[] = [
+  { id: 'best', label: 'Beste tilgjengelige', short: 'Beste' },
+  { id: '1080p', label: '1080p', short: '1080p' },
+  { id: '720p', label: '720p', short: '720p' },
+  { id: '540p', label: '540p', short: '540p' },
+  { id: 'low', label: 'Spar plass', short: 'Spar plass' },
+];
+export const qualityShort = (q: RecQuality) => REC_QUALITIES.find((x) => x.id === q)?.short ?? q;
+export type RecRepeat = 'once' | 'daily' | 'weekdays' | 'weekly';
+export const REPEAT_LABEL: Record<RecRepeat, string> = { once: 'Én gang', daily: 'Daglig', weekdays: 'Ukedager', weekly: 'Ukentlig' };
+export interface RecConflictInfo {
+  withIds: string[];
+  withTitles: string[];
+  from: string;
+  to: string;
+  limit: number;
+}
 export type RecordingStatus = 'scheduled' | 'recording' | 'done' | 'failed' | 'cancelled';
 export interface Recording {
   id: string;
@@ -113,11 +134,29 @@ export interface Recording {
   createdBy: string | null;
   startedAt: string | null;
   finishedAt: string | null;
+  durationSeconds?: number;
+  /** Venter på ledig plass (grensen for samtidige opptak) */
+  waiting?: boolean;
+  quality?: RecQuality;
+  qualityLabel?: string;
+  /** null = standardkvaliteten */
+  qualityOverride?: RecQuality | null;
+  resolution?: string | null;
+  resolutionLabel?: string | null;
+  bandwidth?: number | null;
+  estimatedBytesPerHour?: number;
+  estimatedBytes?: number;
+  keepForever?: boolean;
+  repeat?: RecRepeat;
+  conflict?: RecConflictInfo | null;
 }
 export interface RecordingRule {
   id: string;
-  kind: 'series';
+  /** «series» = fra programoversikten, «manual» = gjentatt manuelt opptak */
+  kind: 'series' | 'manual';
+  /** Skjold-kanalen, eller «*» (alle kanaler) */
   channelId: string;
+  allChannels?: boolean;
   channelName: string | null;
   logoUrl: string | null;
   logoBackground: string | null;
@@ -131,6 +170,19 @@ export interface RecordingRule {
   upcoming: number;
   recorded: number;
   createdBy: string | null;
+  paused?: boolean;
+  quality?: RecQuality;
+  qualityLabel?: string;
+  qualityOverride?: RecQuality | null;
+  timeFrom?: string | null;
+  timeTo?: string | null;
+  repeat?: RecRepeat | null;
+  startTime?: string | null;
+  durationMinutes?: number | null;
+  weekday?: number | null;
+  firstDate?: string | null;
+  estimatedBytesPerHour?: number;
+  nextStart?: string | null;
 }
 export interface DvrStatus {
   folder: string;
@@ -142,18 +194,47 @@ export interface DvrStatus {
   recordingNow: number;
   scheduled: number;
   failedRecently: number;
+  quality?: RecQuality;
+  maxConcurrent?: number;
+  /** «Plass til ca. 42 timer i 720p» */
+  estimate?: { quality: RecQuality; bytesPerHour: number; hours: number | null };
+  scheduledBytes?: number;
+  enoughSpace?: boolean | null;
+  conflicts?: number;
+}
+export interface RecConflict extends RecConflictInfo {
+  recordingId: string;
+  title: string;
 }
 export interface RecordingsOverview {
   status: DvrStatus;
   recordings: Recording[];
   rules: RecordingRule[];
+  conflicts?: RecConflict[];
 }
 export interface DvrSettings {
   folder: string;
   prePad: number;
   postPad: number;
   commercials: 'auto' | 'ffmpeg' | 'off';
+  quality: RecQuality;
+  maxConcurrent: number;
   status: DvrStatus;
+}
+export interface RecQualityOption {
+  id: RecQuality;
+  label: string;
+  resolution: string | null;
+  resolutionLabel: string | null;
+  bandwidth: number;
+  estimatedBytesPerHour: number;
+  /** Lest fra kanalens hovedliste (ellers typisk verdi) */
+  measured: boolean;
+}
+export interface GuideSearch {
+  query: string;
+  programs: LiveProgram[];
+  titles: { title: string; count: number; channelIds: string[]; nextStart: string; imageUrl: string | null; isSeries: boolean; exact: boolean }[];
 }
 export interface NewRecordingBody {
   programId?: string;
@@ -167,6 +248,11 @@ export interface NewRecordingBody {
   start?: string;
   end?: string;
   title?: string;
+  quality?: RecQuality | null;
+  repeat?: RecRepeat;
+  timeFrom?: string | null;
+  timeTo?: string | null;
+  allChannels?: boolean;
 }
 
 // ---- admin
@@ -279,6 +365,8 @@ export const livetvApi = {
   channels: (signal?: AbortSignal) => request<LiveChannel[]>('/api/livetv/channels', { signal }),
   guide: (q: { from: string; to: string; channelIds?: string[] }, signal?: AbortSignal) =>
     request<LiveGuide>('/api/livetv/guide', { query: { from: q.from, to: q.to, channelIds: q.channelIds }, signal }),
+  /** Søk i programoversikten på tvers av kanalene (8 dager frem) */
+  searchGuide: (q: string, signal?: AbortSignal) => request<GuideSearch>('/api/livetv/guide/search', { query: { q }, signal }),
   program: (id: string) => request<LiveProgram & { channel: LiveChannel }>(`/api/livetv/programs/${encodeURIComponent(id)}`),
   /** `direct: true`: direkte via Skjold når kanalen kan det; `direct: false` + `fallbackReason`: tilbake til Jellyfin */
   play: (channelId: string, body: { quality?: QualityId; device?: DeviceProfile; direct?: boolean; fallbackReason?: string }) =>
@@ -292,11 +380,19 @@ export const livetvApi = {
     cancel: (id: string) => request<RecordingsOverview>(`/api/livetv/recordings/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
     remove: (id: string) => request<RecordingsOverview>(`/api/livetv/recordings/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     detect: (id: string) => request<RecordingsOverview>(`/api/livetv/recordings/${encodeURIComponent(id)}/commercials`, { method: 'POST' }),
-    patchRule: (id: string, b: Partial<Pick<RecordingRule, 'newOnly' | 'prePad' | 'postPad' | 'keepCount' | 'keepDays' | 'enabled'>>) =>
-      request<RecordingsOverview>(`/api/livetv/recordings/rules/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
+    patchRule: (
+      id: string,
+      b: Partial<Pick<RecordingRule, 'newOnly' | 'prePad' | 'postPad' | 'keepCount' | 'keepDays' | 'enabled' | 'timeFrom' | 'timeTo'>> & { quality?: RecQuality | null },
+    ) => request<RecordingsOverview>(`/api/livetv/recordings/rules/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
+    patch: (id: string, b: { quality?: RecQuality | null; prePad?: number; postPad?: number; keepForever?: boolean }) =>
+      request<RecordingsOverview>(`/api/livetv/recordings/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
+    qualities: (channelId?: string | null, signal?: AbortSignal) =>
+      request<{ channelId: string | null; default: RecQuality; qualities: RecQualityOption[] }>('/api/livetv/recordings/qualities', { query: { channelId: channelId ?? undefined }, signal }),
+    /** «Se fra start»: HLS for et opptak som pågår (eller elementet i biblioteket når det er ferdig) */
+    watch: (id: string) => request<{ itemId: string | null; url: string | null; live: boolean }>(`/api/livetv/recordings/${encodeURIComponent(id)}/watch`),
     removeRule: (id: string) => request<RecordingsOverview>(`/api/livetv/recordings/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     settings: () => request<DvrSettings>('/api/admin/livetv/dvr'),
-    saveSettings: (patch: Partial<Pick<DvrSettings, 'folder' | 'prePad' | 'postPad' | 'commercials'>>) =>
+    saveSettings: (patch: Partial<Pick<DvrSettings, 'folder' | 'prePad' | 'postPad' | 'commercials' | 'quality' | 'maxConcurrent'>>) =>
       request<DvrSettings>('/api/admin/livetv/dvr', { method: 'PATCH', body: patch }),
   },
 
