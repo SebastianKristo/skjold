@@ -659,7 +659,12 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
       metadata: [{
         id: 'tmdb', name: 'TMDB (The Movie Database)',
         status: engineActive() ? 'connected' : s.tmdbApiKey ? 'connected' : 'disconnected',
-        detail: engineActive() ? 'Hentes av Jellyfin (TMDb-pluginen). Flere kilder under Plugins.' : s.tmdbApiKey ? null : 'API-nøkkel trengs for omslag og beskrivelser',
+        detail: engineActive()
+          ? s.tmdbApiKey
+            ? 'Hentes av Jellyfin (TMDb-pluginen). Skjolds nøkkel brukes til episodenavn, personsider og trailere.'
+            : 'Hentes av Jellyfin (TMDb-pluginen). Legg inn en nøkkel for episodenavn, personsider og trailere.'
+          : s.tmdbApiKey ? null : 'API-nøkkel trengs for omslag og beskrivelser',
+        keySet: !!s.tmdbApiKey,
       }],
     };
   });
