@@ -29,7 +29,7 @@ API-et står i [API.md § Direkte-TV](API.md#direkte-tv-docsdirekte-tvmd).
 - **Skjold eier API-et og visningen.** Webklienten har «Direkte-TV» i sidemenyen (bare når det finnes kanaler):
   *Nå* (kanalbrikker med det som går, fremdrift og neste) og *TV-guide* (kanaler som rader, tid bortover i halvtimer,
   «nå»-linje, i dag + 6 dager). Spilleren går i direktemodus: «DIREKTE»-merke, ingen tidslinje å spole i, kanal opp/ned
-  (↑/↓), TV-guide-rute (g) og «Til direkte» etter pause.
+  (↑/↓), TV-guide-rute (g) og «Til direkte» etter pause. Kanalene vises med egen logo (se [Kanallogoer](#kanallogoer)).
 - **Barneprofiler** ser bare barnekanalene (NRK Super, SVT Barn, DR Ramasjang).
 
 ## Direkte avspilling via Skjold (uten Jellyfin-omkoding)
@@ -60,6 +60,34 @@ Serverloggen sier hvilken vei hver avspilling bruker:
 - `direkte-TV: NRK2 kan ikke spilles direkte (…) – bruker Jellyfin`
 - `direkte-TV: direkte avspilling feilet i klienten (ingen bilde etter 8 s) – faller tilbake til Jellyfin`
 - `direkte-TV: NRK2 spilles via Jellyfin (omkoding)` eller `(remux)`
+
+## Kanallogoer
+
+Kanalene vises med sin egen logo i «Nå», TV-guiden, spilleren, kanallista og innstillingene – slik TV-guider, Plex og
+Jellyfin gjør. Logoene ligger **ikke** i Skjold: serveren henter dem når den kjører og bufrer dem
+(`server/src/livetv/logos.ts`).
+
+- **Kildene, i rekkefølge:** `tvg-logo` fra kildens egen spilleliste (egne kilder, Free-TV, iptv-org-lister), Plutos
+  kanalliste (`colorLogoPNG`) for Pluto-kanalene, og iptv-orgs åpne database
+  ([iptv-org.github.io/api/logos.json](https://iptv-org.github.io/api/logos.json)). I iptv-org slås kanalen opp på `tvg-id`
+  (f.eks. `NRK1.no`), de ferdige kanalene på kjente id-er, og ellers på navnet i landet kanalen sendes fra. Bare
+  punktgrafikk (PNG, JPEG, WebP) brukes, og hovedkanalen foran regionale varianter. NRKs og SVTs API-er har ingen
+  dokumentert kanallogo, så de ferdige kanalene får logoen fra iptv-org.
+- **Bufferen:** logoene lagres i bildebufferen (`<data>/cache/images/livetv/`), og iptv-org-databasen i
+  `<data>/cache/livetv-iptv-org-logos.json` (hentes på nytt hver 7. dag). Manglende logoer hentes ved oppstart og etter
+  endringer i kanalene, alle på nytt hver 7. dag. Uten treff prøves det igjen etter 12 timer. Feiler en ny henting,
+  beholdes den gamle logoen. Hentingen bruker samme vern som andre eksterne bilder (bare offentlige adresser, maks 2 MB).
+- **Levering:** klientene får `logoUrl` = `/api/images/livetv/<kanal>?v=…` (Skjolds bildeproxy). **Jellyfin får samme bilde:**
+  `tvg-logo` i spillelisten og `<icon>` i XMLTV peker til samme adresse på den interne Skjold-adressen, og Jellyfin leser
+  spillelisten på nytt når en logo er ny.
+- **Lesbarhet:** serveren leser logoen med ffmpeg (32×32 punkter) og gir `logoBackground`: logoer med egen bakgrunn
+  vises på kantfargen sin, lyse logoer på gjennomsiktig bakgrunn på kanalens farge (eller mørk grå), og mørke og fargede
+  logoer på en lys brikke.
+- **Uten logo** vises tekstmerket som før (kanalnavnet på kanalens farge). Det gjelder også når bildet ikke lastes.
+- **Admin:** *Status › Kanallogoer* viser hvor mange kanaler som har logo, hvilke som mangler, og **Hent på nytt**.
+- Logoene tilhører kanalene. De vises bare for å kjenne igjen kanalen, slik en TV-guide gjør, og deles ikke videre.
+- Testene og utviklingsmiljøet henter ingenting: `SKJOLD_LIVETV_LOGOS=off` slår av den automatiske hentingen,
+  og `SKJOLD_IPTV_ORG_LOGOS=` (tom) slår av iptv-org.
 
 ## Ferdige kanaler
 

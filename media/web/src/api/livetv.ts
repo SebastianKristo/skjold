@@ -31,7 +31,10 @@ export interface LiveChannel {
   id: string;
   number: number | null;
   name: string;
+  /** Kanalens egen logo (Skjolds bildeproxy) – null: vis tekstmerket på kanalfargen */
   logoUrl: string | null;
+  /** Bakgrunnen logoen vises på (lys brikke, kanalfargen eller logoens egen bakgrunn) */
+  logoBackground?: string | null;
   color: string | null;
   skjoldId: string | null;
   presetId: string | null;
@@ -100,6 +103,8 @@ export interface LiveAdminChannel {
   geoLabel: string | null;
   kids: boolean;
   color: string | null;
+  logoUrl?: string | null;
+  logoBackground?: string | null;
   hasGuide: boolean;
   streamUrl: string | null;
   /** Siste feil på strømmen fra serveren (f.eks. «NRK ga 403 på nøkkelen – …»), null når den virker */
@@ -150,6 +155,7 @@ export interface LiveAdminOverview {
   status: {
     channels: number;
     jellyfinChannels: number | null;
+    logos?: { withLogo: number; channels: number; missing: { id: string; name: string; error: string | null }[] };
     guide: { updatedAt: string | null; programmes: number; withGuide: number; errors: string[] };
     guideTask: { state: 'running' | 'idle'; progress: number | null; lastRunAt: string | null; lastStatus: string | null; lastError: string | null } | null;
   };
@@ -203,6 +209,7 @@ export const livetvApi = {
     deleteChannel: (id: string) => request<LiveAdminOverview>(`/api/admin/livetv/channels/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     order: (ids: string[]) => request<LiveAdminOverview>('/api/admin/livetv/channels/order', { method: 'PUT', body: { ids } }),
     test: (id: string) => request<LiveChannelTest>(`/api/admin/livetv/channels/${encodeURIComponent(id)}/test`, { method: 'POST' }),
+    refreshLogos: () => request<LiveAdminOverview>('/api/admin/livetv/logos/refresh', { method: 'POST' }),
     refresh: () => request<{ ok: boolean; errors: string[]; guideRefreshStarted: boolean; overview: LiveAdminOverview }>('/api/admin/livetv/refresh', { method: 'POST' }),
     /** «Utgang via en annen Skjold-node» */
     addRelay: (b: { name: string; url: string; token: string }) => request<LiveAdminOverview>('/api/admin/livetv/relays', { method: 'POST', body: b }),

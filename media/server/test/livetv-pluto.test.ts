@@ -13,6 +13,8 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 
+// Ingen henting av kanallogoer fra nettet i testene
+process.env.SKJOLD_LIVETV_LOGOS = 'off';
 process.env.SKJOLD_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'skjold-livetv-pluto-'));
 
 const pluto = await import('../src/livetv/pluto.js');

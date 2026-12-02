@@ -30,6 +30,8 @@ import {
 } from '../livetv/net.js';
 import { forgetPluto, isPlutoUrl } from '../livetv/pluto.js';
 import { setMeta } from '../livetv/store.js';
+import fs from 'node:fs';
+import { logoBackgroundOf, logoFile, logoStatus, logoUrlOf, logosDisabled, logosDue, refreshLogos } from '../livetv/logos.js';
 import { maskUrl, streamProblem, setStreamProblem, hostOf } from '../livetv/hls.js';
 import { directMaster, directMedia, directPlayFor, directVerdict, forgetHosts, hostAllowed, openSegment, segmentType, upstreamMaster, verifyPlay } from '../livetv/direct.js';
 import { jellyfinCheck, noteJellyfinHit } from '../livetv/jfdiag.js';
@@ -214,6 +216,17 @@ async function importM3u(src: SourceRow): Promise<number> {
   return list.length;
 }
 
+/** Henter logoer som mangler; er noe nytt, leser Jellyfin spillelisten på nytt (kanalbildene følger med). */
+async function updateLogos(force = false) {
+  if (!force && (logosDisabled() || (!logosDue() && !channels().some((c) => c.enabled && !logoUrlOf(c.id))))) return;
+  const changed = await refreshLogos({ force }).catch(() => false);
+  if (changed) {
+    forgetChannels();
+    forgetGuide();
+    if (liveReady()) await syncJellyfin({ refreshGuide: true }).catch(() => undefined);
+  }
+}
+
 let syncTimer: NodeJS.Timeout | null = null;
 /** Etter endringer i admin: synk mot Jellyfin litt senere (flere endringer på rad samles). */
 function scheduleSync() {
@@ -223,7 +236,8 @@ function scheduleSync() {
   syncTimer = setTimeout(() => {
     syncTimer = null;
     // Med «Refresh Guide»: Jellyfin leser spillelisten på nytt, så kanalene får Skjold-adressene (= «Oppdater kanaler i Jellyfin»)
-    if (liveReady()) void syncJellyfin({ refreshGuide: true }).catch(() => undefined);
+    if (liveReady()) void syncJellyfin({ refreshGuide: true }).then(() => updateLogos(), () => undefined);
+    else void updateLogos();
   }, 2000);
   syncTimer.unref?.();
 }
@@ -243,6 +257,8 @@ function adminChannel(c: ChannelRow, src: SourceRow | undefined) {
     geoLabel: p?.geo ? GEO_LABEL[p.geo] : null,
     kids: !!p?.kids,
     color: p?.color ?? null,
+    logoUrl: logoUrlOf(c.id),
+    logoBackground: logoBackgroundOf(c.id),
     hasGuide: p ? !!p.epg && (p.epg.kind !== 'svt' || !!liveSettings().svtApiKey) : !!src?.xmltv_url,
     streamUrl: p ? null : c.stream_url,
     /** Siste feil på strømmen (f.eks. «NRK ga 403 på nøkkelen – …»), null når den virker */
@@ -305,6 +321,7 @@ async function overview() {
     channels: all.map((c) => adminChannel(c, byId.get(c.source_id))),
     status: {
       channels: activeCount(),
+      logos: logoStatus(),
       jellyfinChannels,
       guide: guideStatus(),
       guideTask: ready ? await guideTaskStatus() : null,
@@ -369,6 +386,8 @@ export default async function livetvRoutes(app: FastifyInstance) {
   // Synk mot Jellyfin når motoren er (re)startet – adressen til Skjold eller kildene kan ha endret seg.
   let syncedFor: string | null = null;
   const tick = setInterval(() => {
+    // Logoene: etter oppstart og én gang i døgnet (av i testene: SKJOLD_LIVETV_LOGOS=off)
+    if (logosDue() && channels().length) void updateLogos();
     if (!liveReady() || !engineState.startedAt || syncedFor === engineState.startedAt) return;
     syncedFor = engineState.startedAt;
     if (sources().length) void syncJellyfin().catch(() => undefined);
@@ -563,6 +582,18 @@ export default async function livetvRoutes(app: FastifyInstance) {
     reply.code(res.status === 206 ? 206 : 200);
     return reply.send(Readable.fromWeb(res.body as any));
   }
+
+  // Kanallogoene (offentlig som resten av /api/images; logoene er ingen hemmelighet)
+  app.get<{ Params: { id: string } }>('/api/images/livetv/:id', async (req, reply) => {
+    const f = logoFile(req.params.id);
+    if (!f) throw notFound('Kanalen har ingen logo');
+    const etag = `"logo-${f.v}"`;
+    if (req.headers['if-none-match'] === etag) return reply.code(304).send();
+    reply.header('Content-Type', f.type);
+    reply.header('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+    reply.header('ETag', etag);
+    return reply.send(fs.createReadStream(f.file));
+  });
 
   app.get<{ Params: { id: string } }>('/api/livetv/images/:id', async (req, reply) => {
     if (!liveReady()) throw notFound();
@@ -969,6 +1000,13 @@ export default async function livetvRoutes(app: FastifyInstance) {
     setRelayRoutes(routes);
     forgetNet();
     scheduleSync();
+    return overview();
+  });
+
+  // Hent kanallogoene på nytt (alle kanalene, også de som har logo)
+  app.post('/api/admin/livetv/logos/refresh', async (req) => {
+    requireAdmin(req);
+    await updateLogos(true);
     return overview();
   });
 

@@ -10,6 +10,7 @@ import { channelsOf, feedUrl, liveSettings, setMeta, meta, sourceById, PRESET_SO
 import { netOf, relayFor, relayForGroup } from './net.js';
 import { fetchPlutoEpg, findPlutoChannel, isPlutoUrl, plutoChannelId } from './pluto.js';
 import { viaSkjold } from './resolve.js';
+import { jellyfinLogoUrl } from './logos.js';
 
 const DAY = 86400_000;
 
@@ -31,7 +32,8 @@ export function sourceM3u(sourceId: string): string | null {
       name: c.name,
       number: c.number,
       url,
-      logo: preset ? null : c.logo,
+      // Samme logo som Skjold viser (via Skjolds bildeproxy); ellers kildens egen tvg-logo
+      logo: jellyfinLogoUrl(c.id) ?? (preset ? null : c.logo),
       group: preset ? PRESET_GROUPS.find((g) => g.id === preset.group)?.label ?? null : c.group_title,
     });
   }
@@ -113,7 +115,7 @@ export async function presetXmltv(): Promise<string> {
     const rows = channelsOf(PRESET_SOURCE).filter((c) => c.enabled);
     const { programmes, errors, withGuide } = await presetProgrammes(rows);
     const xml = buildXmltv(
-      rows.map((c) => ({ id: c.tvg_id, names: [c.name, ...(c.number != null ? [String(c.number)] : [])] })),
+      rows.map((c) => ({ id: c.tvg_id, names: [c.name, ...(c.number != null ? [String(c.number)] : [])], icon: jellyfinLogoUrl(c.id) })),
       programmes,
     );
     setMeta('guide', { updatedAt: new Date().toISOString(), programmes: programmes.length, withGuide, errors } satisfies GuideStatus);
@@ -149,7 +151,7 @@ export async function plutoSourceXmltv(sourceId: string, nowMs = Date.now()): Pr
   for (const { net, ids } of byNet.values()) programmes.push(...(await fetchPlutoEpg(ids, net, nowMs, 24).catch(() => [])));
   const covered = new Set(programmes.map((p) => p.channel));
   for (const r of rows) if (!covered.has(r.tvg_id)) programmes.push(...placeholders(r.tvg_id, r.name, nowMs - DAY, nowMs + 2 * DAY));
-  const xml = buildXmltv(rows.map((r) => ({ id: r.tvg_id, names: [r.name, ...(r.number != null ? [String(r.number)] : [])], icon: r.logo })), programmes);
+  const xml = buildXmltv(rows.map((r) => ({ id: r.tvg_id, names: [r.name, ...(r.number != null ? [String(r.number)] : [])], icon: jellyfinLogoUrl(r.id) ?? r.logo })), programmes);
   sourceCache.set(sourceId, { at: nowMs, xml });
   return xml;
 }
