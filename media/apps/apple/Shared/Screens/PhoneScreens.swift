@@ -898,6 +898,8 @@ struct PhoneHomeView: View {
     @State private var recentShowEntries: [RecentEntry] = []
     /// iPad: «Se alle»-arket som åpnes fra radoverskriftene «Nylig lagt til i … ›».
     @State private var seeAll: PadSeeAllKind?
+    /// iPad: «Se alle»-arket for «Nylig utgitte episoder ›» og «Nylig utgitte filmer ›».
+    @State private var seeAllRow: PadRowSheetContent?
     #endif
 
     var body: some View {
@@ -931,6 +933,9 @@ struct PhoneHomeView: View {
         #if os(iOS)
         .fullScreenCover(item: $seeAll) { kind in
             PadSeeAllSheet(kind: kind).environment(model)
+        }
+        .fullScreenCover(item: $seeAllRow) { content in
+            PadRowSheet(content: content).environment(model)
         }
         #endif
         .task(id: model.libraryVersion) { await load() }
@@ -984,6 +989,7 @@ struct PhoneHomeView: View {
         if !resume.isEmpty {
             PadRow(title: "Fortsett å se", items: resume)
         }
+        AnyView(padReleased(home))
         #if os(iOS)
         if !recentShowEntries.isEmpty {
             let lines = Dictionary(recentShowEntries.map { ($0.item.id, $0.line1) }, uniquingKeysWith: { first, _ in first })
@@ -1006,11 +1012,39 @@ struct PhoneHomeView: View {
         ForEach(home.rows, id: \.title) { row in
             if !row.items.isEmpty { PadRow(title: row.title, items: row.items) }
         }
-        if resume.isEmpty && home.recentShows.isEmpty && home.recentMovies.isEmpty && home.rows.isEmpty {
+        if resume.isEmpty && home.recentShows.isEmpty && home.recentMovies.isEmpty && home.rows.isEmpty && !Self.hasReleased(home) {
             ContentUnavailableView("Ingenting her ennå", systemImage: "film.stack",
                                    description: Text("Legg til et bibliotek på serveren, så dukker filmer og serier opp her."))
                 .padding(.top, 60)
         }
+    }
+
+    private static func hasReleased(_ home: HomeResponse) -> Bool {
+        !home.recentlyReleasedEpisodes.isEmpty || !home.recentlyReleasedMovies.isEmpty
+    }
+
+    /// iPad: «Nylig utgitte episoder ›» og «Nylig utgitte filmer ›» rett etter «Fortsett å se» (Plex). Episodene har
+    /// serieplakaten, serienavnet og «S1 • E3», og haken når de er sett. Overskriften åpner «Se alle»-arket.
+    @ViewBuilder
+    private func padReleased(_ home: HomeResponse) -> some View {
+        let episodes = home.recentlyReleasedEpisodes
+        let movies = home.recentlyReleasedMovies
+        #if os(iOS)
+        if !episodes.isEmpty {
+            PadRow(title: "Nylig utgitte episoder", action: {
+                seeAllRow = PadRowSheetContent(title: "Nylig utgitte episoder", kind: .shows, query: nil, items: episodes)
+            }, items: episodes)
+        }
+        if !movies.isEmpty {
+            PadRow(title: "Nylig utgitte filmer", action: {
+                seeAllRow = PadRowSheetContent(title: "Nylig utgitte filmer", kind: .movies,
+                                               query: LibrarySeeAll.query("?tab=library&sort=premiere&order=desc", kind: .movies), items: movies)
+            }, items: movies)
+        }
+        #else
+        if !episodes.isEmpty { PadRow(title: "Nylig utgitte episoder", items: episodes) }
+        if !movies.isEmpty { PadRow(title: "Nylig utgitte filmer", items: movies) }
+        #endif
     }
 
     /// iPhone (Plex): «Fortsett å se», «Nylig lagt til i Serier ›» og «Nylig lagt til i Filmer ›» med servernavnet under,
@@ -1022,6 +1056,13 @@ struct PhoneHomeView: View {
         let server = model.serverInfo?.name
         if !resume.isEmpty {
             PhonePlexRow(title: "Fortsett å se", items: resume)
+        }
+        // «Nylig utgitte episoder» og «… filmer» rett etter «Fortsett å se» (Plex), med de samme plakatkortene
+        if !home.recentlyReleasedEpisodes.isEmpty {
+            PhonePlexRow(title: "Nylig utgitte episoder", items: home.recentlyReleasedEpisodes)
+        }
+        if !home.recentlyReleasedMovies.isEmpty {
+            PhonePlexRow(title: "Nylig utgitte filmer", items: home.recentlyReleasedMovies)
         }
         if !recentShowEntries.isEmpty {
             let lines = Dictionary(recentShowEntries.map { ($0.item.id, $0.line1) }, uniquingKeysWith: { first, _ in first })
@@ -1037,7 +1078,7 @@ struct PhoneHomeView: View {
             if !row.items.isEmpty { PhonePlexRow(title: row.title, items: row.items) }
         }
         #endif
-        if resume.isEmpty && home.recentShows.isEmpty && home.recentMovies.isEmpty && home.rows.isEmpty {
+        if resume.isEmpty && home.recentShows.isEmpty && home.recentMovies.isEmpty && home.rows.isEmpty && !Self.hasReleased(home) {
             ContentUnavailableView("Ingenting her ennå", systemImage: "film.stack",
                                    description: Text("Legg til et bibliotek på serveren, så dukker filmer og serier opp her."))
                 .padding(.top, 60)

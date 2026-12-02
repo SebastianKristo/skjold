@@ -22,7 +22,7 @@ import { personJobs, personLinks, refreshPersonLater, tmdbPerson, tmdbSeasonCoun
 import { extrasForItems } from './extras.js';
 import { buildFilmography, localFilmography, localKey, pickKnownFor, libraryOf, type LocalIndex } from '../../personPage.js';
 import { getSettings } from '../../settings.js';
-import { cached, genreColor, refreshRowsFor, rowLayout, type RowLayout } from '../../libraryRows.js';
+import { cached, genreColor, pickReleased, refreshRowsFor, releasedWindow, rowLayout, ROW_LIMIT, type RowLayout } from '../../libraryRows.js';
 import { jellyfinRows } from './libraryRows.js';
 
 const uid = (req: FastifyRequest) => req.user.id;
@@ -72,7 +72,12 @@ async function home(userId: string) {
   const get = (path: string, q: Query) => jf<ItemsResult>('GET', path, { query: { ...base, ...q } }).catch(() => ({ Items: [] as Dto[], TotalRecordCount: 0 }));
   const items = (q: Query) => get('/Items', { recursive: true, ...q });
 
-  const [resume, nextUpR, recentMovies, recentShows, pool0, played, favorites, unwatched, topRated, genreStats] = await Promise.all([
+  // «Nylig utgitte episoder/filmer»: utgitt de siste 60 dagene (ikke kommende), nyeste først, sette og usette
+  const win = releasedWindow(new Date());
+  const released = (kind: string, q: Query = {}) =>
+    items({ includeItemTypes: kind, minPremiereDate: win.min, maxPremiereDate: win.max, sortBy: 'PremiereDate,SortName', sortOrder: 'Descending', limit: ROW_LIMIT + 10, ...q });
+
+  const [resume, nextUpR, recentMovies, recentShows, pool0, played, favorites, unwatched, topRated, genreStats, releasedEps, releasedMovies] = await Promise.all([
     get('/UserItems/Resume', { limit: 20, mediaTypes: 'Video' }),
     get('/Shows/NextUp', { limit: 24, enableResumable: false, enableRewatching: false, disableFirstEpisode: true, nextUpDateCutoff: new Date(Date.now() - 365 * 86_400_000).toISOString() }),
     items({ includeItemTypes: 'Movie', sortBy: 'DateCreated,SortName', sortOrder: 'Descending', limit: 24 }),
@@ -83,6 +88,9 @@ async function home(userId: string) {
     items({ includeItemTypes: 'Movie', isPlayed: false, sortBy: 'Random', limit: 20 }),
     items({ includeItemTypes: 'Movie,Series', isPlayed: false, sortBy: 'CommunityRating', sortOrder: 'Descending', minCommunityRating: 0.1, limit: 20 }),
     genreTable(userId, null, null),
+    // isMissing=false: episoder Jellyfin bare kjenner fra metadata (uten fil) kan ikke spilles
+    released('Episode', { isMissing: false }),
+    released('Movie'),
   ]);
 
   const continueWatching = resume.Items.map(summary);
@@ -145,6 +153,8 @@ async function home(userId: string) {
     nextUp,
     recentMovies: recentMovies.Items.map(summary),
     recentShows: recentShows.Items.map(summary),
+    recentlyReleasedEpisodes: pickReleased(releasedEps.Items.map(summary), new Date()),
+    recentlyReleasedMovies: pickReleased(releasedMovies.Items.map(summary), new Date()),
     featured,
     rows,
   };

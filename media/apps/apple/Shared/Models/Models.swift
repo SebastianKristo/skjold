@@ -613,6 +613,10 @@ struct HomeResponse: Codable, Hashable, Sendable {
     var nextUp: [ItemSummary]
     var recentMovies: [ItemSummary]
     var recentShows: [ItemSummary]
+    /// «Nylig utgitte episoder»: utgitt de siste 60 dagene, nyeste først, sette og usette (nyere servere).
+    var recentlyReleasedEpisodes: [ItemSummary]
+    /// «Nylig utgitte filmer»: samme utvalg for filmer (nyere servere).
+    var recentlyReleasedMovies: [ItemSummary]
     var featured: [ItemDetail]
     var rows: [HomeRow]
     /// «Populært på serveren» (optional; newer servers).
@@ -625,6 +629,8 @@ struct HomeResponse: Codable, Hashable, Sendable {
         nextUp = c.value(.nextUp, [])
         recentMovies = c.value(.recentMovies, [])
         recentShows = c.value(.recentShows, [])
+        recentlyReleasedEpisodes = c.value(.recentlyReleasedEpisodes, [])
+        recentlyReleasedMovies = c.value(.recentlyReleasedMovies, [])
         featured = c.value(.featured, [])
         rows = c.value(.rows, [])
     }

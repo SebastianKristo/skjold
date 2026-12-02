@@ -3,6 +3,7 @@ import type { ItemRow } from './metadata/matcher.js';
 import { summary, detail, nextUpFor } from './items.js';
 import { getSettings } from './settings.js';
 import { cwCutoff, filterNextUp } from './admin/playRules.js';
+import { pickReleased, releasedWindow, ROW_LIMIT } from './libraryRows.js';
 
 type Summary = ReturnType<typeof summary>;
 
@@ -105,6 +106,21 @@ export function home(userId: string) {
     ),
   );
 
+  // «Nylig utgitte episoder/filmer»: utgitt de siste 60 dagene (ikke kommende), nyeste først, sette og usette
+  const now = new Date();
+  const win = releasedWindow(now);
+  const released = (type: 'episode' | 'movie') =>
+    pickReleased(
+      sum(all<ItemRow>(
+        `SELECT * FROM items WHERE type = ? AND premiere_date IS NOT NULL AND substr(premiere_date, 1, 10) BETWEEN ? AND ?
+         ORDER BY substr(premiere_date, 1, 10) DESC, added_at DESC LIMIT ${ROW_LIMIT}`,
+        type, win.minDay, win.maxDay,
+      )),
+      now,
+    );
+  const recentlyReleasedEpisodes = released('episode');
+  const recentlyReleasedMovies = released('movie');
+
   // Featured hero: well-rated items with backdrops, prefer unwatched, rotate daily
   const day = Math.floor(Date.now() / 86_400_000);
   // Items without artwork are only used when the library has no metadata yet (backdrop falls back to a video frame)
@@ -159,5 +175,5 @@ export function home(userId: string) {
     .slice(0, 20);
   if (unwatched.length >= 3) rows.push({ title: 'Noe du ikke har sett', reason: 'unwatched', items: sum(unwatched) });
 
-  return { continueWatching, nextUp, recentMovies, recentShows, featured, rows };
+  return { continueWatching, nextUp, recentMovies, recentShows, recentlyReleasedEpisodes, recentlyReleasedMovies, featured, rows };
 }
