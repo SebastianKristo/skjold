@@ -147,6 +147,14 @@ struct TVSidebarRootView: View {
         .background(Brand.background.ignoresSafeArea())
         // «Se sammen» fra en detaljside eller en kortmeny: gå til rommet.
         .onChange(of: PartySession.shared.showRequest) { _, _ in selection = .page(.party) }
+        // «Gå til» i spilleren (serie, sesong, episode eller film): åpnes på siden som vises bak spilleren.
+        .onChange(of: model.openItemRequest) { _, request in
+            guard let request, model.openItemRequest == request else { return }
+            model.openItemRequest = nil
+            let destination: TVDestination
+            if case .page(let current) = selection { destination = current } else { destination = .home; selection = .page(.home) }
+            paths[destination, default: NavigationPath()].append(Route.item(request.itemId))
+        }
     }
 
     private var profileName: String {
@@ -259,6 +267,12 @@ struct TVCustomMenuRootView: View {
         .onExitCommand(perform: exitAction)
         // «Se sammen» from a detail page or a card menu: go to the room.
         .onChange(of: PartySession.shared.showRequest) { _, _ in select(.party) }
+        // «Gå til» i spilleren (serie, sesong, episode eller film): åpnes på siden som vises bak spilleren.
+        .onChange(of: model.openItemRequest) { _, request in
+            guard let request, model.openItemRequest == request else { return }
+            model.openItemRequest = nil
+            paths[destination, default: NavigationPath()].append(Route.item(request.itemId))
+        }
         .onChange(of: menuFocus) { old, new in
             guard new == .exit else { return }
             // Høyre fra en rad: vis den raden (om den ikke alt vises) og gå inn på siden.

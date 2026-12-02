@@ -174,7 +174,16 @@ final class SkjoldPlayerViewController: AVPlayerViewController, AVPlayerViewCont
 
         #if os(tvOS)
         // «Undertekster» and «Innstillinger» (Kvalitet / Undertekster / Lyd / Avspillingsalternativer).
-        transportBarCustomMenuItems = TVPlayerMenuBuilder.menus(for: controller) { [weak self] in self?.refreshControls() }
+        transportBarCustomMenuItems = TVPlayerMenuBuilder.menus(
+            for: controller,
+            refresh: { [weak self] in self?.refreshControls() },
+            // «Gå til»: ingen minispiller på TV-en – spilleren lukkes (posisjonen lagres) og siden åpnes bak den.
+            open: { [weak self] id in
+                guard let self else { return }
+                self.controller.model.openItem(id)
+                self.dismiss(animated: true)
+            }
+        )
         #else
         let menus = PlayerMenuBuilder.menus(for: controller)
         if supportsTransportBarMenus {

@@ -37,12 +37,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import no.skjold.player.titleLinks
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -130,7 +132,7 @@ import no.skjold.tv.ui.TvSidePanel
 import kotlin.math.roundToInt
 
 /** Side panels from the right. Quality / Audio / Options are sub-pages of Settings (Back returns there). */
-private enum class TvPanel { None, Subtitles, Settings, Quality, Audio, Options }
+private enum class TvPanel { None, Subtitles, Settings, Quality, Audio, Options, GoTo }
 
 /**
  * Player: title + «S1 · E1 · Serie · 41 minutter» top left; at the bottom round buttons (start på nytt, neste episode,
@@ -289,6 +291,7 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
                 follower = follower,
                 onSubtitles = { panel = TvPanel.Subtitles },
                 onSettings = { panel = TvPanel.Settings },
+                onGoTo = { panel = TvPanel.GoTo },
             )
         }
 
@@ -372,6 +375,7 @@ fun TvPlayerScreen(itemId: String, startPosition: Double?, navigator: TvNavigato
                 TvPanel.Quality -> QualityPanel(state, controller, panelFocus.getValue(p)) { panel = TvPanel.Settings }
                 TvPanel.Audio -> AudioPanel(state, controller, panelFocus.getValue(p)) { panel = TvPanel.Settings }
                 TvPanel.Options -> OptionsPanel(controller, panelFocus.getValue(p))
+                TvPanel.GoTo -> GoToPanel(state, panelFocus.getValue(p)) { id -> navigator.openFromPlayer(id) }
             }
         }
 
@@ -430,6 +434,7 @@ private fun AnimatedVisibilityScope.TvControls(
     scrubFocus: FocusRequester,
     onSubtitles: () -> Unit,
     onSettings: () -> Unit,
+    onGoTo: () -> Unit,
     @Suppress("UNUSED_PARAMETER") follower: Boolean = false,
 ) {
     Box(
@@ -473,6 +478,10 @@ private fun AnimatedVisibilityScope.TvControls(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // «Gå til»: serien, sesongen og episoden (eller filmen) – tittelen er lenker i de andre spillerne.
+                    if (!state.offline && state.titleLinks()?.all?.isNotEmpty() == true) {
+                        TvCircleButton(Icons.Rounded.VideoLibrary, GO_TO_TITLE, onGoTo, size = 34.dp)
+                    }
                     TvCircleButton(Icons.Rounded.ClosedCaption, stringResource(R.string.subtitles), onSubtitles, size = 34.dp)
                     TvCircleButton(Icons.Rounded.Settings, stringResource(R.string.settings), onSettings, size = 34.dp)
                 }
@@ -787,6 +796,27 @@ private fun SettingsPanel(
         item("subtitles") { TvPanelRow(stringResource(R.string.subtitles), onClick = onSubtitles, supporting = subtitle, chevron = true) }
         if (audio != null) item("audio") { TvPanelRow(stringResource(R.string.audio), onClick = onAudio, supporting = audio, chevron = true) }
         item("options") { TvPanelRow(stringResource(R.string.playback_options), onClick = onOptions, supporting = optionsValue, chevron = true) }
+    }
+}
+
+private const val GO_TO_TITLE = "Gå til"
+
+/** «Gå til»: «Serien Doc», «Sesong 3», «Episode 9» – eller «Filmen …». Valget lukker spilleren og åpner siden. */
+@Composable
+private fun GoToPanel(state: PlayerUiState, focus: FocusRequester, onOpen: (String) -> Unit) {
+    val links = state.titleLinks()?.all.orEmpty()
+    TvSidePanel(GO_TO_TITLE) {
+        links.forEachIndexed { index, link ->
+            val id = link.itemId ?: return@forEachIndexed
+            item(id + index) {
+                TvPanelRow(
+                    link.menuTitle,
+                    onClick = { onOpen(id) },
+                    chevron = true,
+                    modifier = if (index == 0) Modifier.focusRequester(focus) else Modifier,
+                )
+            }
+        }
     }
 }
 

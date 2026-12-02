@@ -64,6 +64,9 @@ final class AppModel {
     var libraryVersion = 0
     /// macOS: a play request the root view turns into a player window.
     var pendingPlayRequest: PlayRequest?
+    /// Tittelen i spilleren (PlayerTitleLinks.swift): en side appen bak spilleren skal åpne. Navigasjonen som viser
+    /// siden (TabRoot, TV-stakkene, Mac-ruteren) tar den og setter den tilbake til nil.
+    var openItemRequest: OpenItemRequest?
     /// «Koble til en enhet» opened from a `skjold://link?code=…` link; shown once signed in.
     var linkRequest: LinkRequest?
 
@@ -481,6 +484,11 @@ final class AppModel {
         await loadProfiles()
     }
 
+    /// Ber appen bak spilleren åpne en side (serie, sesong, episode eller film).
+    func openItem(_ id: String) {
+        openItemRequest = OpenItemRequest(itemId: id)
+    }
+
     func setPadPushed(_ tab: AppTab, _ pushed: Bool) {
         if pushed { padPushedTabs.insert(tab) } else { padPushedTabs.remove(tab) }
     }
@@ -692,3 +700,9 @@ final class BackgroundAssertion {
     }
 }
 #endif
+
+/// En side spilleren ber appen åpne. `nonce` gjør at samme side kan bes om to ganger på rad.
+struct OpenItemRequest: Equatable, Sendable {
+    let itemId: String
+    let nonce = UUID()
+}

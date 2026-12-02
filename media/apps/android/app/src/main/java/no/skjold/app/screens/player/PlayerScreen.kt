@@ -18,6 +18,18 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDecoration
+import no.skjold.player.TitleLink
+import no.skjold.player.titleLinks
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -263,6 +275,7 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
                 state,
                 controller,
                 onBack = { navigator.back() },
+                onOpen = { id -> navigator.openFromPlayer(id) },
                 onTracks = { panel = Panel.Tracks; poke() },
                 onQuality = { panel = Panel.Quality; poke() },
                 onInteract = { poke() },
@@ -365,6 +378,7 @@ private fun AnimatedVisibilityScope.Controls(
     state: PlayerUiState,
     controller: PlayerController,
     onBack: () -> Unit,
+    onOpen: (String) -> Unit,
     onTracks: () -> Unit,
     onQuality: () -> Unit,
     onInteract: () -> Unit,
@@ -401,8 +415,28 @@ private fun AnimatedVisibilityScope.Controls(
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = Color.White) }
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Text(state.title, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                state.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f), maxLines = 1) }
+                // Serie/film, «S3» og «E9» er lenker (PlayerTitleLinks.kt). Ikke offline: sidene ligger på serveren.
+                val links = if (state.offline) null else state.titleLinks()
+                val titleStyle = MaterialTheme.typography.titleMedium
+                if (links != null) {
+                    TitleLinkText(links.title, titleStyle, Color.White, onOpen)
+                } else {
+                    Text(state.title, style = titleStyle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                val lineStyle = MaterialTheme.typography.bodySmall
+                val lineColor = Color.White.copy(alpha = 0.7f)
+                if (links != null && (links.season != null || links.episode != null)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        links.season?.let { TitleLinkText(it, lineStyle, lineColor, onOpen) }
+                        if (links.season != null && links.episode != null) Text(" ", style = lineStyle)
+                        links.episode?.let { TitleLinkText(it, lineStyle, lineColor, onOpen) }
+                        state.episodeNameOrNull()?.let {
+                            Text(" · $it", style = lineStyle, color = lineColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                } else {
+                    state.subtitle?.let { Text(it, style = lineStyle, color = lineColor, maxLines = 1) }
+                }
             }
             if (partyChip != null) {
                 partyChip()
@@ -819,4 +853,39 @@ private fun Context.findActivity(): Activity? {
         c = c.baseContext
     }
     return null
+}
+
+/** Episodenavnet etter «S3 E9» – ikke når det bare er «Episode 9» (samme regel som [PlayerController]). */
+private fun PlayerUiState.episodeNameOrNull(): String? {
+    val code = if (seasonNumber != null && episodeNumber != null) "S$seasonNumber E$episodeNumber" else null
+    val rest = subtitle ?: return null
+    return if (code != null && rest.startsWith(code)) rest.removePrefix(code).removePrefix(" · ").ifBlank { null } else null
+}
+
+/**
+ * En del av tittelen som lenke: TalkBack leser «Åpne serien Doc» som en knapp, og med mus eller styreflate får den
+ * pekerhånd og understrek når pekeren er over.
+ */
+@Composable
+private fun TitleLinkText(link: TitleLink, style: TextStyle, color: Color, onOpen: (String) -> Unit) {
+    val id = link.itemId
+    if (id == null) {
+        Text(link.label, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Text(
+        link.label,
+        style = style,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        textDecoration = if (hovered) TextDecoration.Underline else null,
+        modifier = Modifier
+            .pointerHoverIcon(PointerIcon.Hand)
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = link.accessibilityLabel) { onOpen(id) }
+            .semantics { contentDescription = link.accessibilityLabel },
+    )
 }
