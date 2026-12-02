@@ -102,8 +102,28 @@ Appen åpnes med en testkrok (`Shared/Demo/LaunchHook.swift`) som ikke gjør noe
 | `-SkjoldPersonTab <navn>` | Personsiden: velger en fane i «Filmografi», f.eks. `Opptredener` |
 | `-SkjoldScroll <merke>` | iPhone-detaljsiden ruller etter oppstart: `play` (avspillingsknappen festet øverst), `seasons`, `cast` eller `related`; `episodes` åpner episodelisten |
 | `-SkjoldLandscape YES` | Ber om liggende format (iPadOS med vinduer lar ikke appen bestemme, så arbeidsflyten dreier simulatoren med ⌘← i Simulator-appen) |
+| `-SkjoldPlay <id>` | Spiller av en tittel 2 sekunder etter at demoen har startet (Mac: åpner spillervinduet) |
+| `-SkjoldTestToken <token>` | Bare Debug: logger inn uten nøkkelringen (oppstartstesten av Mac-appen) |
 
 Lokalt: `xcrun simctl launch <udid> no.kristo.skjold.media.app -SkjoldDemo YES -SkjoldOpen item:demo-sintel`.
+
+### Oppstartstest av Mac-appen (CI) og oppstartsloggen
+
+Arbeidsflyten `.github/workflows/mac-oppstart.yml` (grenen `claude/mac-oppstart` i `skjold-media-server`, skriptene i
+`.github/mac-oppstart/`) bygger `SkjoldMac` (Debug, ad hoc-signert med sandkassen) og starter appen på en `macos-26`-runner:
+helt fersk, i demo, innlogget mot en falsk server, med gjenoppretting av vinduer etter `kill -9`, med spillervinduet åpent,
+med `open`, etter et simulert krasj og med ugyldige lagrede verdier. Krasjrapportene (`.ips`, med tråd, funksjon og linje),
+stdout/stderr, systemloggen, oppstartsloggen og skjermbilder skrives til jobbloggen (`BILDE:`/`FIL:`-linjer i base64).
+
+Appen logger hvert trinn i oppstarten (`Shared/App/StartupLog.swift`):
+
+* **Fil på Mac:** `~/Library/Containers/no.kristo.skjold.media.mac/Data/Library/Application Support/Skjold/oppstart.log`
+  (Finder: Gå → Gå til mappe …). Siste linje før et krasj viser hvor det stoppet. Ufangede unntak skrives også dit.
+* **Systemloggen:** `log show --last 10m --info --predicate 'subsystem == "no.kristo.skjold.media"'` i Terminal, eller
+  Konsoll-appen med filteret `subsystem:no.kristo.skjold.media`.
+* **Vakt mot krasjløkker:** krasjet forrige oppstart før første skjerm hadde stått i 5 sekunder, nullstilles lagret
+  vindustilstand og visningsvalg ved neste start (andre gang også bufret bruker). Serveradressen og innloggingen beholdes.
+* **Spillervinduer** som macOS prøver å gjenopprette fra forrige gang, lukkes i stedet for å starte avspilling.
 
 ## Struktur
 
