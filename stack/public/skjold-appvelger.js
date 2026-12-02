@@ -155,13 +155,27 @@ export function lagAppvelgerKnapp(valg = {}) {
     åpen.style.top = `${Math.round(r.bottom + 8)}px`;
     åpen.style.left = `${Math.round(Math.max(12, Math.min(r.right - bredde, window.innerWidth - bredde - 12)))}px`;
   };
+  // Det som står i panelet nå (JSON), så vi bare tegner på nytt når lista faktisk er endret.
+  let vist = '';
   const vis = () => {
+    const nøkkel = JSON.stringify(svar);
+    if (åpen && nøkkel === vist) return;
     const ny = panel(svar, valg, lukk);
-    if (åpen) åpen.replaceWith(ny);
+    // Et panel som byttes ut mens det er åpent, skal ikke spille av åpne-animasjonen igjen (ga et lite hakk).
+    if (åpen) { ny.style.animation = 'none'; åpen.replaceWith(ny); }
     else document.body.append(ny);
     åpen = ny;
+    vist = nøkkel;
     plasser();
   };
+  // Hent lista i forkant (når nettleseren er ledig), så den er klar første gang knappen trykkes.
+  let forhånd = null;
+  const hentForhånd = () => {
+    if (forhånd) return forhånd;
+    forhånd = hentListe(endepunkt, valg.hent).then((s) => { svar = s; return s; }).catch(() => null);
+    return forhånd;
+  };
+  if (typeof window !== 'undefined') (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => void hentForhånd());
   const tast = (e) => {
     if (e.key === 'Escape') {
       lukk();
@@ -175,6 +189,7 @@ export function lagAppvelgerKnapp(valg = {}) {
     if (!åpen) return;
     åpen.remove();
     åpen = null;
+    vist = '';
     knapp.setAttribute('aria-expanded', 'false');
     window.removeEventListener('keydown', tast);
     window.removeEventListener('mousedown', klikk, true);
@@ -188,9 +203,10 @@ export function lagAppvelgerKnapp(valg = {}) {
     window.addEventListener('mousedown', klikk, true);
     window.addEventListener('touchstart', klikk, true);
     window.addEventListener('resize', plasser);
+    // Henter alltid på nytt (adressene kan ha endret seg), men tegner bare om svaret er annerledes.
     hentListe(endepunkt, valg.hent)
       .then((s) => (svar = s))
-      .catch(() => (svar = { cloud_url: null, apps: STANDARD }))
+      .catch(() => { if (!svar) svar = { cloud_url: null, apps: STANDARD }; })
       .then(() => åpen && vis());
   }
   knapp.addEventListener('click', () => (åpen ? lukk() : åpne()));
