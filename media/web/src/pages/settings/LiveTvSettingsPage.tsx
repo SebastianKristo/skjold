@@ -235,6 +235,11 @@ function Channels({
                     {c.geoLabel && <APill tone="amber">{c.geoLabel}</APill>}
                     {c.kids && <APill tone="blue">barn</APill>}
                     <APill tone={c.hasGuide ? 'green' : undefined}>{c.hasGuide ? 'tablå' : 'uten tablå'}</APill>
+                    {c.streamError && (!t || t === 'running') && (
+                      <APill tone="red">
+                        {c.streamError}
+                      </APill>
+                    )}
                     {t && t !== 'running' && (
                       <APill tone={t.ok ? 'green' : 'red'}>{t.ok ? (t.diagnosis?.hasVideo ? 'bilde og lyd' : 'strømmen svarer') : t.diagnosis?.hasVideo === false ? 'mangler bilde' : t.error ?? 'feil'}</APill>
                     )}
@@ -315,6 +320,39 @@ function TestDetails({ name, test, onClose }: { name: string; test: LiveChannelT
                   ))}
                 </tbody>
               </table>
+            )}
+            {d.key && (
+              <table className="ltv-diag__table">
+                <thead>
+                  <tr>
+                    <th>Nøkkel ({d.key.method})</th>
+                    <th>Svar</th>
+                    <th>Byte</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.key.attempts.map((a, i) => (
+                    <tr key={i} className={a.ok ? 'is-chosen' : undefined}>
+                      <td>
+                        {a.label}
+                        {a.ok && d.key!.works === a.label && <APill tone="green">virker</APill>}
+                      </td>
+                      <td className="num">{a.status ?? a.error ?? 'feil'}</td>
+                      <td className="num">{a.status != null && a.status < 400 ? a.bytes : '–'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {d.key && (
+              <div className="ltv-diag__meta">
+                Nøkkelen: <span className="mono">{d.key.address}</span> · IV fra {d.key.iv}
+              </div>
+            )}
+            {d.playlist && (
+              <div className="ltv-diag__meta">
+                Medielisten: {d.playlist.segments} segmenter · {d.playlist.type ? `type ${d.playlist.type}` : 'vanlig direkte-liste'} · sekvens fra {d.playlist.mediaSequence}
+              </div>
             )}
             {d.audioTracks.length > 0 && (
               <div className="ltv-diag__meta">

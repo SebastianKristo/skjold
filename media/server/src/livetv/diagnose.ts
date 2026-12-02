@@ -2,43 +2,20 @@
  * «Test kanalen» (Innstillinger › Direkte-TV): henter strømmen fra Skjold-serveren slik Jellyfin/ffmpeg gjør det, og
  * forteller hva som finnes i den – variantene og kodekene, hvilken variant Skjold gir Jellyfin, om lyden ligger i et
  * eget spor, om segmentene er MPEG-TS eller fMP4, om de er kryptert (DRM), og om det faktisk finnes et bildespor.
+ * AES-128 (vanlig HLS-kryptering, ikke DRM): nøkkelen hentes som en spiller gjør (uten og med Origin/Referer), og
+ * segmentet fra live-kanten dekrypteres før sporene leses. Selve nøkkelen og tokens i adressene vises aldri.
  * Laget for svart bilde på NRK: neste forsøk hos eieren viser årsaken. Henter bare det kringkasteren selv tilbyr –
  * ingen omgåelse av geosperre eller DRM.
  */
 import { parseMasterPlaylist, pickVariant } from './m3u.js';
+import {
+  LIVE_EDGE_SEGMENTS, decryptAes128, defaultFetcher, fetchKey, hostOf, isPlainAes, ivFor, maskUrl, parseMediaPlaylist,
+  type Fetcher, type KeyAttempt,
+} from './hls.js';
+import type { PresetChannel } from './presets.js';
 
-const UA = 'SkjoldMedia/1 (+https://github.com/SebastianKristo/skjold)';
-
-export interface Fetched {
-  status: number;
-  url: string;
-  type: string;
-  body: Buffer;
-}
-export type Fetcher = (url: string, opts?: { maxBytes?: number; userAgent?: string | null }) => Promise<Fetched>;
-
-const defaultFetcher: Fetcher = async (url, opts = {}) => {
-  const max = opts.maxBytes ?? 2 * 1024 * 1024;
-  const res = await fetch(url, {
-    headers: { 'User-Agent': opts.userAgent || UA, Accept: '*/*', ...(opts.maxBytes ? { Range: `bytes=0-${max - 1}` } : {}) },
-    signal: AbortSignal.timeout(10_000),
-    redirect: 'follow',
-  });
-  // Les bare starten (segmenter kan være store)
-  const chunks: Buffer[] = [];
-  let n = 0;
-  if (res.body) {
-    const reader = res.body.getReader();
-    while (n < max) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(Buffer.from(value));
-      n += value.length;
-    }
-    await reader.cancel().catch(() => undefined);
-  }
-  return { status: res.status, url: res.url || url, type: res.headers.get('content-type') ?? '', body: Buffer.concat(chunks).subarray(0, max) };
-};
+export { parseMediaPlaylist };
+export type { Fetched, Fetcher } from './hls.js';
 
 export interface SegmentInfo {
   format: 'ts' | 'fmp4' | 'aac' | 'ukjent';
@@ -71,6 +48,20 @@ export interface StreamDiagnosis {
   segment: SegmentInfo | null;
   /** true/false når et segment ble lest, null når det ikke kom så langt */
   hasVideo: boolean | null;
+  /** Medielisten: type (EVENT/VOD/null = vanlig direkte), første sekvensnummer, antall segmenter */
+  playlist: { type: 'EVENT' | 'VOD' | null; mediaSequence: number; segments: number; targetDuration: number | null; live: boolean; event: boolean } | null;
+  /** AES-128-nøkkelen (aldri selve nøkkelen; adressen er maskert) */
+  key: {
+    method: string;
+    host: string;
+    address: string;
+    /** «fra taggen» eller «sekvensnummeret» */
+    iv: string;
+    attempts: KeyAttempt[];
+    /** Overskriftsettet som virket, null når ingen virket */
+    works: string | null;
+    error: string | null;
+  } | null;
   /** Kort konklusjon på norsk */
   verdict: string;
 }
@@ -194,36 +185,20 @@ export function inspectSegment(b: Buffer): SegmentInfo {
   return { format: 'ukjent', video: null, audio: [], encrypted: false };
 }
 
-/** Ren: leser en medieliste (segmentene). */
-export function parseMediaPlaylist(text: string, base: string) {
-  const lines = text.split(/\r?\n/).map((l) => l.trim());
-  const key = lines.find((l) => l.startsWith('#EXT-X-KEY:') && !/METHOD=NONE/.test(l)) ?? null;
-  const map = lines.find((l) => l.startsWith('#EXT-X-MAP:'));
-  const mapUri = map ? /URI="([^"]+)"/.exec(map)?.[1] ?? null : null;
-  const segments = lines.filter((l) => l && !l.startsWith('#')).map((u) => abs(u, base));
-  const target = Number(/^#EXT-X-TARGETDURATION:(\d+)/m.exec(text)?.[1] ?? 0) || null;
-  const method = key ? /METHOD=([A-Z0-9-]+)/.exec(key)?.[1] ?? 'ukjent' : null;
-  const keyformat = key ? /KEYFORMAT="([^"]+)"/.exec(key)?.[1] ?? null : null;
-  return {
-    segments,
-    init: mapUri ? abs(mapUri, base) : null,
-    targetDuration: target,
-    live: !/#EXT-X-ENDLIST/.test(text),
-    /** AES-128 klarer ffmpeg selv; SAMPLE-AES og nøkkelformater (FairPlay/Widevine) er DRM */
-    encryption: method,
-    drm: !!method && (method !== 'AES-128' || (!!keyformat && keyformat !== 'identity')),
-  };
-}
-
 // ---------------------------------------------------------------- selve testen
 
 /**
  * Går gjennom strømmen: hovedlisten → varianten Skjold velger (samme valg som feeden til Jellyfin) → medielisten →
  * første segment (eller init-segmentet for fMP4). Kaster aldri; alt havner i `steps` og `verdict`.
  */
-export async function diagnoseStream(url: string, opts: { source: string; userAgent?: string | null; fetcher?: Fetcher } = { source: 'egen adresse' }): Promise<StreamDiagnosis> {
+export async function diagnoseStream(
+  url: string,
+  opts: { source: string; userAgent?: string | null; fetcher?: Fetcher; preset?: PresetChannel | null } = { source: 'egen adresse' },
+): Promise<StreamDiagnosis> {
   const get = opts.fetcher ?? defaultFetcher;
-  const d: StreamDiagnosis = { ok: false, source: opts.source, address: strip(url), steps: [], variants: [], audioTracks: [], segment: null, hasVideo: null, verdict: '' };
+  const d: StreamDiagnosis = {
+    ok: false, source: opts.source, address: strip(url), steps: [], variants: [], audioTracks: [], segment: null, hasVideo: null, playlist: null, key: null, verdict: '',
+  };
   const step = (label: string, ok: boolean, detail: string) => d.steps.push({ label, ok, detail });
   const fail = (verdict: string) => ((d.verdict = verdict), d);
   const load = async (label: string, u: string, maxBytes?: number) => {
@@ -290,36 +265,101 @@ export async function diagnoseStream(url: string, opts: { source: string; userAg
   }
 
   const media = parseMediaPlaylist(mediaText, mediaUrl);
+  d.playlist = {
+    type: media.playlistType,
+    mediaSequence: media.mediaSequence,
+    segments: media.segments.length,
+    targetDuration: media.targetDuration,
+    live: media.live,
+    event: media.playlistType === 'EVENT',
+  };
   step(
     'Medielisten',
     media.segments.length > 0,
-    `${media.segments.length} segmenter${media.targetDuration ? ` à ${media.targetDuration} s` : ''}${media.init ? ', fMP4 (CMAF)' : ''}${media.live ? ', direkte' : ', ikke direkte (ENDLIST)'}${media.encryption ? `, kryptert (${media.encryption})` : ''}`,
+    `${media.segments.length} segmenter${media.targetDuration ? ` à ${media.targetDuration} s` : ''}${media.init ? ', fMP4 (CMAF)' : ''}${media.live ? ', direkte' : ', ikke direkte (ENDLIST)'}${media.encryption ? `, kryptert (${media.encryption})` : ''}` +
+      ` · type ${media.playlistType ?? 'vanlig direkte-liste'}${media.playlistType === 'EVENT' ? ' (EVENT-liste: vokser fra start)' : ''} · sekvens fra ${media.mediaSequence}`,
   );
   if (media.drm) return fail('Strømmen er DRM-beskyttet. Den kan ikke spilles i Jellyfin, og Skjold omgår ikke DRM.');
   if (!media.segments.length) return fail('Medielisten har ingen segmenter.');
+  const longList = media.live && media.segments.length > LIVE_EDGE_SEGMENTS;
+  if (longList) {
+    const secs = media.entries.reduce((n, e) => n + (e.duration || media.targetDuration || 0), 0);
+    step(
+      'Lang liste',
+      true,
+      `${media.segments.length} segmenter${secs ? ` ≈ ${hours(secs)} tidsforskyvning` : ''} – Skjold gir Jellyfin bare de siste ${LIVE_EDGE_SEGMENTS} (live-kanten)`,
+    );
+  }
 
-  // fMP4: sporene står i init-segmentet; MPEG-TS: i hvert segment (PAT/PMT først)
-  const segUrl = media.init ?? media.segments.at(-1)!;
+  // Live-kanten: det siste segmentet (der ffmpeg starter). fMP4: sporene står i init-segmentet.
+  const entry = media.entries.at(-1)!;
+  const aes = isPlainAes(entry.key) ? entry.key! : null;
+  let key: Buffer | null = null;
+  if (aes) {
+    const kr = await fetchKey(aes.uri!, { preset: opts.preset, fetcher: get, userAgent: opts.userAgent, all: true });
+    key = kr.key;
+    d.key = {
+      method: aes.method,
+      host: hostOf(aes.uri!),
+      address: maskUrl(aes.uri!),
+      iv: aes.iv ? 'fra taggen' : 'sekvensnummeret',
+      attempts: kr.attempts,
+      works: kr.via,
+      error: kr.error,
+    };
+    step(
+      'Nøkkelen',
+      !!key,
+      `${d.key.address} · ${kr.attempts
+        .map((a) => `${a.label}: ${a.status ?? a.error ?? 'feil'}${a.status != null && a.status < 400 ? `, ${a.bytes} byte` : ''}${a.ok ? ' ✓' : ''}`)
+        .join(' · ')} · IV ${aes.iv ? 'fra taggen' : `fra sekvensnummeret (${entry.seq})`}`,
+    );
+    if (!key) return fail(`${kr.error}. Uten nøkkelen blir segmentene uleselige for ffmpeg i Jellyfin, og bildet blir svart.`);
+  }
+
+  const segUrl = media.init ?? entry.uri;
   const seg = await load(media.init ? 'Init-segmentet' : 'Segment', segUrl, media.init ? 256 * 1024 : 512 * 1024);
   if (!seg) return fail('Listene svarer, men segmentene gjør det ikke (sperret eller utløpt nøkkel).');
-  const info = inspectSegment(seg.body);
+  let info = inspectSegment(seg.body);
+  let decrypted = false;
+  // Hele segmentet er kryptert med AES-128 (init-segmentet bare når det ikke kan leses som det er)
+  if (key && aes && (!media.init || info.format === 'ukjent')) {
+    info = inspectSegment(decryptAes128(seg.body, key, ivFor(aes, media.init ? media.mediaSequence : entry.seq)));
+    decrypted = true;
+  }
   d.segment = info;
   d.hasVideo = !!info.video;
   step(
-    media.init ? 'Init-segmentet' : 'Segment',
+    `${media.init ? 'Init-segmentet' : 'Segment'}${decrypted ? ' (dekryptert)' : ''}`,
     !!info.video && !info.encrypted,
     `${info.format === 'fmp4' ? 'fMP4' : info.format === 'ts' ? 'MPEG-TS' : info.format}: bilde ${info.video ?? 'MANGLER'}, lyd ${info.audio.join(', ') || (d.audioTracks.some((a) => a.chosen) ? 'i eget spor' : 'mangler')}${info.encrypted ? ', kryptert' : ''}`,
   );
   if (info.encrypted) return fail('Segmentene er kryptert (DRM). De kan ikke spilles i Jellyfin.');
+  if (decrypted && info.format === 'ukjent') {
+    return fail('Nøkkelen ble hentet, men segmentet ble ikke lesbart etter dekryptering (feil nøkkel eller IV). Da blir bildet svart.');
+  }
   const hasAudio = info.audio.length > 0 || d.audioTracks.some((a) => a.chosen);
   d.ok = !!info.video && hasAudio;
   if (!info.video) return fail(describeMissing(info));
   if (!hasAudio) return fail('Strømmen har bilde, men ingen lyd.');
+  const fixes: string[] = [];
+  if (d.key) {
+    fixes.push(
+      d.key.works === d.key.attempts[0]?.label
+        ? 'nøkkelen hentes av Skjold-serveren (den virker uten overskrifter)'
+        : `nøkkelen virker bare ${d.key.works} – de sender ikke ffmpeg i Jellyfin, så Skjold-serveren henter den nå`,
+    );
+  }
+  if (longList) fixes.push(`Jellyfin får bare de siste ${LIVE_EDGE_SEGMENTS} segmentene`);
   return fail(
-    `Strømmen har bilde (${info.video}) og lyd. Er bildet likevel svart, ligger feilen i omkodingen: se Logger › Varsler, ` +
+    `Strømmen har bilde (${info.video}) og lyd${decrypted ? ' etter dekryptering' : ''}.` +
+      (fixes.length ? ` Skjold retter det som kan gi svart bilde: ${fixes.join(', og ')}.` : '') +
+      ' Er bildet likevel svart, ligger feilen i omkodingen: se Logger › Varsler, ' +
       'og prøv Transkoding › Maskinvareakselerasjon = Av for å se om maskinvarekodingen er årsaken.',
   );
 }
+
+const hours = (secs: number) => (secs >= 3600 ? `${(secs / 3600).toFixed(1).replace('.', ',')} t` : `${Math.round(secs / 60)} min`);
 
 function describeMissing(s: SegmentInfo): string {
   if (s.encrypted) return 'Segmentene er kryptert (DRM). De kan ikke spilles i Jellyfin.';

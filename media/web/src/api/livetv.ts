@@ -90,6 +90,8 @@ export interface LiveAdminChannel {
   color: string | null;
   hasGuide: boolean;
   streamUrl: string | null;
+  /** Siste feil på strømmen fra serveren (f.eks. «NRK ga 403 på nøkkelen – …»), null når den virker */
+  streamError?: string | null;
 }
 export interface LiveAdminOverview {
   engine: { mode: string; ready: boolean };
@@ -184,6 +186,18 @@ export interface LiveStreamDiagnosis {
   audioTracks: { name: string; language: string | null; chosen: boolean }[];
   segment: { format: string; video: string | null; audio: string[]; encrypted: boolean } | null;
   hasVideo: boolean | null;
+  /** Medielisten: listetype (EVENT/VOD/null), første sekvensnummer, antall segmenter */
+  playlist?: { type: 'EVENT' | 'VOD' | null; mediaSequence: number; segments: number; targetDuration: number | null; live: boolean; event: boolean } | null;
+  /** AES-128: vertsnavn, maskert adresse, IV og svaret med og uten overskrifter (aldri selve nøkkelen) */
+  key?: {
+    method: string;
+    host: string;
+    address: string;
+    iv: string;
+    attempts: { label: string; status: number | null; bytes: number; ok: boolean; error?: string }[];
+    works: string | null;
+    error: string | null;
+  } | null;
   verdict: string;
 }
 
