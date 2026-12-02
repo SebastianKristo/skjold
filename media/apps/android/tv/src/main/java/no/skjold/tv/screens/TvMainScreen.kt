@@ -23,7 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.FiberManualRecord
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tv
@@ -32,7 +34,9 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -75,6 +79,8 @@ import no.skjold.core.model.Quality
 import no.skjold.core.util.formatBytes
 import no.skjold.core.util.languageName
 import no.skjold.tv.TvNavigator
+import no.skjold.tv.screens.livetv.TvLiveTv
+import no.skjold.tv.screens.livetv.TvRecordings
 import no.skjold.tv.screens.party.TvPartyStart
 import no.skjold.tv.ui.LocalTvFocusMemory
 import no.skjold.tv.ui.TvButton
@@ -92,7 +98,7 @@ import no.skjold.tv.ui.rememberedFocus
 import no.skjold.tv.ui.tvSora
 
 private enum class TvTab(val key: String) {
-    Search("search"), Home("home"), Movies("movies"), Shows("shows"), Favorites("favorites"),
+    Search("search"), Home("home"), LiveTv("livetv"), Recordings("recordings"), Movies("movies"), Shows("shows"), Favorites("favorites"),
     Discover("discover"), Calendar("calendar"), Party("party"), Settings("settings"),
 }
 
@@ -124,7 +130,7 @@ fun TvMainScreen(navigator: TvNavigator) {
 
     val user = session.user
     val profilesOn = session.profilesEnabled && session.householdDevice != false
-    val entries = listOf(
+    val entries = listOfNotNull(
         TvMenuEntry(
             key = "profile",
             label = user?.displayName ?: "Profil",
@@ -136,6 +142,17 @@ fun TvMainScreen(navigator: TvNavigator) {
         ),
         TvMenuEntry(TvTab.Search.key, "Søk", Icons.Rounded.Search, onClick = { select(TvTab.Search) }),
         TvMenuEntry(TvTab.Home.key, "Hjem", Icons.Outlined.Home, selectedIcon = Icons.Rounded.Home, onClick = { select(TvTab.Home) }),
+        // Direkte-TV og Opptak som på web og Apple TV: bare når serveren har kanaler (Opptak ikke for barneprofiler)
+        if (session.liveTvEnabled) {
+            TvMenuEntry(TvTab.LiveTv.key, "Direkte-TV", Icons.Outlined.LiveTv, selectedIcon = Icons.Rounded.LiveTv, onClick = { select(TvTab.LiveTv) })
+        } else {
+            null
+        },
+        if (session.canRecordLiveTv) {
+            TvMenuEntry(TvTab.Recordings.key, "Opptak", Icons.Outlined.FiberManualRecord, selectedIcon = Icons.Rounded.FiberManualRecord, onClick = { select(TvTab.Recordings) })
+        } else {
+            null
+        },
         TvMenuEntry(TvTab.Movies.key, "Filmer", Icons.Outlined.Movie, section = "Bibliotek", selectedIcon = Icons.Rounded.Movie, onClick = { select(TvTab.Movies) }),
         TvMenuEntry(TvTab.Shows.key, "Serier", Icons.Outlined.Tv, selectedIcon = Icons.Rounded.Tv, onClick = { select(TvTab.Shows) }),
         TvMenuEntry(TvTab.Favorites.key, "Favoritter", Icons.Rounded.FavoriteBorder, selectedIcon = Icons.Rounded.Favorite, onClick = { select(TvTab.Favorites) }),
@@ -158,6 +175,8 @@ fun TvMainScreen(navigator: TvNavigator) {
                 Box(Modifier.fillMaxSize().entranceOnce()) {
                     when (tab) {
                         TvTab.Home -> TvBrowse(null, navigator)
+                        TvTab.LiveTv -> TvLiveTv(navigator)
+                        TvTab.Recordings -> TvRecordings(navigator)
                         TvTab.Search -> TvSearch(navigator)
                         TvTab.Movies -> TvBrowse(TvLibraryKind.Movies, navigator)
                         TvTab.Shows -> TvBrowse(TvLibraryKind.Shows, navigator)

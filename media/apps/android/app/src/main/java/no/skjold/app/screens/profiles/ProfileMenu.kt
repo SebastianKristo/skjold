@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DropdownMenu
@@ -36,7 +37,7 @@ import no.skjold.app.ui.components.ProfileAvatarView
 import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
 
-/** Avatar button with the profile menu: «Bytt profil» (household devices), Se sammen, Kalender, Søk og last ned, Innstillinger. */
+/** Avatar button with the profile menu: «Bytt profil» (household devices), Direkte-TV, Se sammen, Kalender, Søk og last ned, Innstillinger. */
 @Composable
 fun ProfileMenuButton(navigator: Navigator, modifier: Modifier = Modifier) {
     val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
@@ -66,6 +67,14 @@ fun ProfileMenuButton(navigator: Navigator, modifier: Modifier = Modifier) {
                     text = { Text(stringResource(R.string.switch_profile)) },
                     leadingIcon = { Icon(Icons.Rounded.Group, null) },
                     onClick = { open = false; navigator.switchProfile() },
+                )
+            }
+            // Direkte-TV (bunnlinjen har allerede fem faner): bare når serveren har kanaler, som på web
+            if (session.liveTvEnabled) {
+                DropdownMenuItem(
+                    text = { Text("Direkte-TV") },
+                    leadingIcon = { Icon(Icons.Rounded.LiveTv, null) },
+                    onClick = { open = false; navigator.liveTv() },
                 )
             }
             DropdownMenuItem(

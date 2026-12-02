@@ -9,8 +9,14 @@ import SwiftUI
 // Målene er tatt med PIL fra eierens skjermbilde av Plex på samme iPad (85.webp, 1,653 px per pt).
 
 /// Fanene i kapselen. Se sammen, Nedlastinger og Innstillinger ligger under profilbildet oppe til høyre.
+/// «Direkte-TV» står mellom Serier og For deg når serveren har kanaler (som på web, eierens ønske 2.12.2026).
 enum PadTabItems {
     static let bar: [AppTab] = [.home, .movies, .shows, .discover, .calendar]
+
+    @MainActor
+    static func bar(_ model: AppModel) -> [AppTab] {
+        model.liveTVEnabled ? [.home, .movies, .shows, .livetv, .discover, .calendar] : bar
+    }
 }
 
 /// Alle fanene på iPad. En fane bygges først når den velges, og beholder stakken sin når man bytter.
@@ -33,7 +39,7 @@ struct PadTabsView: View {
             // Midt i navigasjonsraden (logoen til venstre, ikonene til høyre). Smal skjerm (iPad på høykant): bare ikoner
             // på fanene som ikke er valgt, så kapselen får plass mellom logoen og ikonene.
             GeometryReader { geo in
-                PadTabBar(compact: geo.size.width < PadTabBar.fullWidth)
+                PadTabBar(compact: geo.size.width < PadTabBar.fullWidth + (model.liveTVEnabled ? 120 : 0))
                     .frame(maxWidth: .infinity)
                     .padding(.top, PadTabBar.top)
             }
@@ -82,6 +88,7 @@ private struct PadTabContent: View {
         case .shows: LibraryView(kind: .shows).modifier(PadTabChrome())
         case .discover: DiscoverView()
         case .calendar: CalendarView()
+        case .livetv: LiveTVScreen().modifier(PadTabChrome())
         case .party: DemoGate(title: "Se sammen", systemImage: "person.2") { PartyScreen() }
         case .downloads:
             DemoGate(title: "Nedlastinger", systemImage: "arrow.down.circle") { DownloadsView() }
@@ -102,12 +109,13 @@ struct PadTabBar: View {
     static let height: CGFloat = 44
     /// Fra toppen av den sikre sonen (under statuslinjen) til kapselen, så den står midt i navigasjonsraden.
     static let top: CGFloat = 3
-    /// Bredden der alle fanene får tekst (under: bare ikoner på fanene som ikke er valgt).
+    /// Bredden der alle fanene får tekst (under: bare ikoner på fanene som ikke er valgt). Med Direkte-TV (seks faner)
+    /// trengs 120 til.
     static let fullWidth: CGFloat = 1000
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(PadTabItems.bar) { tab in
+            ForEach(PadTabItems.bar(model)) { tab in
                 let selected = PadTabsView.resolve(model.selectedTab) == tab
                 PadTabButton(tab: tab, selected: selected, showsTitle: selected || !compact) {
                     model.selectedTab = tab

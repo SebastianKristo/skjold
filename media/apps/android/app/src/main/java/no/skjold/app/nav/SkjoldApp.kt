@@ -63,6 +63,8 @@ import no.skjold.app.screens.detail.DetailScreen
 import no.skjold.app.screens.downloads.DownloadsScreen
 import no.skjold.app.screens.home.HomeScreen
 import no.skjold.app.screens.library.LibraryScreen
+import no.skjold.app.screens.livetv.LivePlayerScreen
+import no.skjold.app.screens.livetv.LiveTvScreen
 import no.skjold.app.screens.link.LinkDeviceScreen
 import no.skjold.app.screens.party.PartyRoomScreen
 import no.skjold.app.screens.party.PartyStartScreen
@@ -107,6 +109,10 @@ object Routes {
     const val PARTY = "party"
     /** «Se sammen»-rommet (blir med når siden åpnes). */
     const val PARTY_ROOM = "party/{code}"
+    /** Direkte-TV: «Nå», «TV-guide» og «Opptak» (tab 0, 1, 2). */
+    const val LIVETV = "livetv?tab={tab}"
+    /** Direkte-TV-spilleren for en kanal. */
+    const val LIVE_PLAYER = "live/{id}"
 
     fun detail(id: String) = "detail/${Uri.encode(id)}"
     fun person(id: String) = "person/${Uri.encode(id)}"
@@ -116,8 +122,10 @@ object Routes {
         "player/${Uri.encode(id)}?start=${start ?: ""}&offline=$offline&party=${party.orEmpty()}"
     fun partyRoom(code: String) = "party/${Uri.encode(code)}"
     fun arrSearch(query: String?) = "arr-search?q=${Uri.encode(query.orEmpty())}"
+    fun liveTv(tab: Int = 0) = "livetv?tab=$tab"
+    fun livePlayer(channelId: String) = "live/${Uri.encode(channelId)}"
 
-    val fullscreen = setOf(CONNECT, LOGIN, SETUP, PLAYER, PROFILES, PROFILES_START)
+    val fullscreen = setOf(CONNECT, LOGIN, SETUP, PLAYER, PROFILES, PROFILES_START, LIVE_PLAYER)
 }
 
 /** Navigation actions passed to screens. */
@@ -154,6 +162,10 @@ class Navigator(private val nav: NavHostController) {
     fun linkDevice(code: String? = null) = nav.navigate(Routes.link(code)) { launchSingleTop = true }
     fun downloads() = tab(Routes.DOWNLOADS)
     fun calendar() = nav.navigate(Routes.CALENDAR) { launchSingleTop = true }
+    /** Direkte-TV ([tab]: 0 = Nå, 1 = TV-guide, 2 = Opptak). */
+    fun liveTv(tab: Int = 0) = nav.navigate(Routes.liveTv(tab)) { launchSingleTop = true }
+    /** Direkte-TV-spilleren (alltid på denne enheten). */
+    fun liveTvPlay(channelId: String) = nav.navigate(Routes.livePlayer(channelId))
     /** «Søk og last ned» (Sonarr/Radarr through Skjold). */
     fun arrSearch(query: String? = null) = nav.navigate(Routes.arrSearch(query)) { launchSingleTop = true }
     /** Admin «Forespørsler». */
@@ -338,6 +350,12 @@ fun SkjoldApp() {
                 composable(Routes.SEARCH) { SearchScreen(navigator) }
                 composable(Routes.DOWNLOADS) { DownloadsScreen(navigator) }
                 composable(Routes.CALENDAR) { CalendarScreen(navigator) }
+                composable(Routes.LIVETV, arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })) { entry ->
+                    LiveTvScreen(navigator, initialTab = entry.arguments?.getInt("tab") ?: 0)
+                }
+                composable(Routes.LIVE_PLAYER, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                    LivePlayerScreen(entry.arguments?.getString("id").orEmpty(), navigator)
+                }
                 composable(Routes.REQUESTS) { RequestsScreen(navigator) }
                 composable(
                     Routes.ARR_SEARCH,
