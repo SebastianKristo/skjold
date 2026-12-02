@@ -3,7 +3,7 @@
 // kort = "devkitc" gir målene for et ESP32-S3-DevKitC-1-klonekort (WROOM-1, N16R8, YD-ESP32-S3 o.l.).
 // Bare den innebygde USB-C-en («USB») er tilgjengelig; UART/COM-porten er dekket.
 // Brukerbekreftelse med en fjærtunge i toppen over BOOT, lysvindu over RGB-LED-en, RST bak et lite hull (binders).
-// Ingen skruer: kortet legges i kassa, og bunnplata skyves inn i svalehalespor fra antenneenden til sperra klikker.
+// Ingen skruer: kortet legges i kassa, og bunnplata skyves inn i svalehalespor fra antenneenden til låsekroken klikker.
 // Lisens: CC BY-NC-SA 4.0 (se LISENS-MASKINVARE.md).
 //
 // Koordinater (montert): legg kortet med komponentene opp og USB-enden mot deg. x går fra kortkanten ved
@@ -14,13 +14,17 @@
 //   kasse – topp, sider og USB-enden i ett, med et smalt bånd over åpningen i antenneenden og øyet for nøkkelring.
 //           Fjærtunga med stempelet over BOOT, lysvinduet, RST-hullet, putene og kanten som holder kortet ned,
 //           stopperne for kortenden og sporene for bunnplata. Printes med toppen ned (glatt topp med innfelt gull).
-//   bunn  – bunnplata med endeveggen i antenneenden, skinnene under kortkantene, støtter under BOOT og RST, sperra
-//           (en fjærende tunge med en knast på hver side) og grepet. Skyves inn fra antenneenden. Printes flat.
+//   bunn  – bunnplata med endeveggen i antenneenden, skinnene under kortkantene, støtter under BOOT og RST og
+//           låsekroken: en fjærarm midt i plata med en krok som griper bak båndet i kassa, og en flik under øyet som
+//           trykkes ned for å åpne. Skyves inn fra antenneenden. Printes flat.
+//   test  – en 30 mm lang bit av kassa og bunnplata med samme spor og lås, for å prøve passformen (part="test_kasse"
+//           og part="test_bunn" i utskriftsstilling, part="test" montert).
 //   gull  – gullisten, Skjold-merket, SKJOLD og ringen rundt trykkpunktet (filament 2, samme utskrift som kassa).
 //   vindu – lysvinduet/lyslederen over RGB-LED-en (hvit eller klar filament 3, samme utskrift som kassa).
 //
 // Bruk: openscad -D 'part="kasse"' -o kasse.stl skjold_nokkel.scad
-// part: kasse | bunn | gull | vindu | samlet | eksplodert | skyv | inni | snitt | a_<del> (montert stilling, for sjekken)
+// part: kasse | bunn | gull | vindu | test_kasse | test_bunn | samlet | eksplodert | skyv | inni | snitt | test |
+//       a_<del> (montert stilling, for sjekken)
 use <../fonter/Inter-Bold.otf>
 
 part = "samlet";
@@ -55,6 +59,7 @@ kontUt = M ? 1.0 : 0.8;     // så langt kontaktene stikker ut over kortkanten
 bootX = M ? 15.2 : 31.0;  bootY = M ? 5.2 : -7.5;    // BOOT (GPIO0) – trykkes av fjærtunga
 rstX = M ? 15.2 : 37.0;   rstY = M ? -5.2 : -7.5;    // RESET/RST – nås med en binders gjennom et hull
 knappH = 2.5;               // knappenes topp over kortet (med stempelet sitt). MÅL DETTE
+knappSlakk = 1.0;           // stempelet og RST-hullet treffer selv om knappen står så mye feil (mm, i x og y)
 knappB = 3.4;               // knappehusets side
 rgbX = M ? 33.4 : 24.0;   rgbY = M ? 5.3 : -6.5;     // RGB-LED-en (WS2812, GPIO48, merket «RGB»/«RGB@IO48»)
 rgbH = M ? 1.6 : 1.0;       // LED-ens høyde over kortet
@@ -76,17 +81,26 @@ pluggKlar = 0.3;
 // ---------- kabinettet ----------
 klarK = 0.4;          // klaring kort ↔ sidevegger og kort ↔ stopperne i antenneenden
 klarU = 0.2;          // klaring USB-kontaktene ↔ USB-enden
-t = 1.6;              // sidevegger
 tEnde = 1.6;          // endeveggene
-tb = 1.6;             // bunnplata
+tb = 2.4;             // bunnplata
 lokkT = 1.6;          // toppen
 R = 1.5;              // fas på de stående hjørnene (fas, ikke runding: toppen ligger på plata)
 fas = 0.8;            // fas på ytterkantene oppe og nede
-klarS = 0.2;          // skyveklaring bunnplate ↔ kasse (PETG/PLA på FDM: 0,15–0,25)
-svD = 0.8;            // svalehalen: hvor langt sporet går inn i veggen (45°)
-svZ = 0.4;            // svalehalen: rett del nederst
+klarS = 0.35;         // skyveklaring bunnplate ↔ kasse, vinkelrett på hver flate (også i høyden)
+svD = 1.6;            // svalehalen: hvor langt sporet går ut i veggen (45°); overlappen er svD − klarS
+svZ = 0.5;            // svalehalen: rett del nederst (kanten under sporet)
+svVegg = 1.2;         // veggen utenfor sporet
+elefant = 0.4;        // fas på underkantene av bunnplata (elefantfot på førstelaget)
+innlop = 0.8;         // sporene vider seg ut så mye i åpningen i antenneenden, så plata finner dem
 kantT = 0.7;          // kanten over kortet langs langsidene (holder kortet nede)
 modulLuft = 1.0;      // ekstra plass foran modulen: modulUt kan være opptil 1 mm mer enn satt uten at noe kolliderer
+// låsekroken: en fjærarm midt i bunnplata, med endeveggens midtdel og kroken ytterst
+krokL = 2.4;          // plassen innenfor båndet der kroken står (x)
+krokH = 1.1;          // så høyt kroken griper bak båndet (≥ 0,8 mm)
+krokB = 10.0;         // armens, krokens og flikens bredde
+armL = 20;            // fjærarmens lengde (fra roten til endeveggen)
+armS = 0.8;           // spalten rundt armen
+flikL = 1.8;          // fliken som trykkes ned, så langt ut forbi endeveggen (ikke under hullet i øyet)
 
 ug = stift ? stiftUnder + 0.4 : underKomp + 0.4;   // rommet under kortet
 kz0 = tb + ug; kz1 = kz0 + kortT;                   // kortets under- og overside
@@ -97,23 +111,27 @@ H = max(kz1 + toppKomp + 0.5 + lokkT, usbZ + hullH/2 + 1.2);   // høyden
 zL = H - lokkT;                                     // undersiden av toppen
 modX1 = kortL + modulUt; modX0 = modX1 - modulL;    // modulen (x)
 kanX0 = modX0 + 0.5; kanX1 = modX1 - antL;          // blikklokket (resten er antennen)
-xi0 = -kontUt - klarU; xi1 = modX1 + modulLuft;     // innsiden av USB-enden og av endeveggen på bunnplata
+xi0 = -kontUt - klarU; xi1 = modX1 + modulLuft + krokL;   // innsiden av USB-enden og av båndet over endeveggen
 xo0 = xi0 - tEnde; xo1 = xi1 + tEnde;
-yi = kortB/2 + klarK; yo = yi + t; yA = yi - svD;   // innsiden av veggene; yA: kanten av sporet nederst
+yi = kortB/2 + klarK; yo = yi + svD + svVegg;       // innsiden av veggene (og av kanten under sporet), utsiden
+t = yo - yi;                                        // sideveggene ved kortet
 yiT = kortB/2 - kantT;                              // kanten over kortet
 Lx = xo1 - xo0; W = 2*yo; cx = (xo0 + xo1)/2;
 stoppX0 = kortL + klarK; stoppY = modulB/2 + 0.6;   // stopperne for kortenden (på hver side av modulen)
 // øyet for nøkkelring (på kassa, over åpningen for bunnplata)
-oyeL = 8; oyeB = 10; oyeT = 2.6; oyeHull = 4.2;
-zE = min(H - oyeT, zL - 0.8);                       // toppen av åpningen i antenneenden
+oyeL = 9; oyeB = 10; oyeT = 2.6; oyeHull = 4.2;
+oyeHullX = xo1 + oyeL - oyeB/2 + 0.6;               // midten av hullet i øyet
+zE = zL - 1.6;                                      // toppen av åpningen i antenneenden (båndet er 1,6 mm under toppen)
+armX0 = xi1 - krokL - armL;                         // roten av fjærarmen
+krokToyning = 3 * krokH * tb / (2 * armL * armL) * 100;   // største tøyning i armen når kroken trykkes ned, %
 
 // fjærtunga over BOOT: roten i retning tungeRetning, trykkpunktet (og stempelet) over BOOT
-tB = 5.6;             // tungas bredde
+tB = 7.0;             // tungas bredde (bred, så stempelet treffer selv om BOOT står litt feil)
 tS = 0.6;             // spalten rundt tunga
 tT = 1.0;             // tungas tykkelse (tynnere enn toppen, så den bøyer seg i roten)
 tL = 11.0;            // fra roten til trykkpunktet
 tSpiss = 2.4;         // tunga fortsetter så langt forbi trykkpunktet
-stempelD = 2.4;
+stempelD = 4.0;       // stempelet (knappens stempel er ca. 1,6 mm: treffer innenfor ±knappSlakk)
 luft = 0.2;           // luft mellom stempelet og BOOT-knappen (0,1–0,3 mm: ikke forspent)
 knappVandring = 0.25; // knappens vandring til klikket
 overTrykk = 0.3;      // tunga trykker knappen så langt forbi klikket
@@ -124,23 +142,11 @@ trykkVinkel = asin(trykk / (tL - hengsel));
 // lysvinduet og RST
 vinduD = 3.4;         // lysvinduet/lyslederen (Ø)
 kragT = 1.0;          // kragen rundt lyslederen (skjermer lyset)
-rstHull = 1.4;        // RST-hullet (en binders er ca. 0,9–1,0 mm)
-
-// sperra: en fjærende tunge langs hver langside av bunnplata, med en knast som klikker i et hakk i sporet
-sperreL = 12;         // tungas lengde
-sperreS = 0.8;        // spalten innenfor tunga
-sperreB = 1.2;        // tungas bredde nederst (1,2 + svalehalen = 2,0 mm øverst)
-kn = 0.5;             // knasten stikker så langt ut (= så langt tunga bøyes når bunnplata skyves)
-knInn = 1.6; knFlat = 1.4; knUt = 0.6;   // knasten: rampe inn (slak), flat, rampe ut (brattere: må skyves med vilje)
-sxb1 = xi1 + klarS - 0.8;                // tuppen av sperretunga (tverrspalten 0,8 mm før endeveggen)
-sxb0 = sxb1 - sperreL;                   // roten
-sxd = sxb1 - 0.3; sxa = sxd - knUt - knFlat - knInn;   // knasten (x)
-syS = yA - klarS - sperreB;              // innerkanten av tunga
-sperreToyning = 3 * kn * (yi - klarS - syS) / (2 * sperreL * sperreL) * 100;   // største tøyning i tunga, %
+rstHull = 1.4;        // RST-hullet (en binders er ca. 0,9–1,0 mm); det blir avlangt ±knappSlakk i x og y
 
 // gull
 gullT = 0.6; gullB = 1.0;
-ringD = 4.6;
+ringD = 5.6;
 merkeH = 4.4; tekstS = 2.8;
 blokkL = 22.4;                       // merke + SKJOLD (og gullisten under) er så lange
 blokkX0 = (modX0 + xo1 - fas)/2 - blokkL/2 - 0.3;   // midt over modulen
@@ -180,24 +186,19 @@ module oye2d(o) {
 }
 
 // ---------- tverrsnittene (y, z) ----------
-// hulrommet i kassa: svalehalesporet nederst, full bredde opp til kanten over kortet (trinn = true), så smalere
-function hul_pkt(ztop, trinn) = concat([[yA, -1], [yA, svZ], [yi, svZ + svD]],
+// hulrommet i kassa: kanten under sporet (yi), svalehalesporet ut i veggen, så full bredde opp til kanten over
+// kortet (trinn = true) og smalere over den. Åpningen nederst er like bred som kortrommet, så kortet går inn nedenfra.
+function hul_pkt(ztop, trinn) = concat([[yi, -1], [yi, svZ], [yi + svD, svZ + svD], [yi + svD, tb + klarS], [yi, tb + klarS]],
   trinn ? [[yi, kz1 + 0.1], [yiT, kz1 + 0.1], [yiT, ztop]] : [[yi, ztop]]);
 module speil2d(p) { polygon(concat(p, [for (i = [len(p) - 1 : -1 : 0]) [-p[i][0], p[i][1]]])); }
 module hul2d(ztop, trinn) { speil2d(hul_pkt(ztop, trinn)); }
-// bunnplata: svalehalen med klaring klarS (vannrett) mot sporet
-module plate2d() { speil2d([[yA - klarS, 0], [yA - klarS, svZ], [yi - klarS, svZ + svD], [yi - klarS, tb]]); }
-// kanten av bunnplata (høyre side, +y), forskjøvet ut: sperretunga med knasten
-module kant2d(ut) { polygon([[syS, 0], [yA - klarS + ut, 0], [yA - klarS + ut, svZ], [yi - klarS + ut, svZ + svD], [yi - klarS + ut, tb], [syS, tb]]); }
-// hakket i sporet (høyre side): sporet forskjøvet ut
-module hakk2d(ut) { polygon([[yA - 2, -1], [yA + ut, -1], [yA + ut, svZ], [yi + ut, svZ + svD], [yi + ut, tb + klarS], [yA - 2, tb + klarS]]); }
-module knast_form(x0, x1) {   // rampe inn (−x), flat, rampe ut (+x)
-  hull() {
-    langs_x(x0, x1) children(0);
-    langs_x(x0 + knInn, x1 - knUt) children(1);
+// bunnplata: sporet krympet klarS vinkelrett på hver flate, med fas mot elefantfot nederst
+module plate2d() {
+  difference() {
+    intersection() { offset(delta = -klarS) hul2d(tb + 1, false); translate([-50, 0]) square([100, tb]); }
+    for (m = [0, 1]) mirror([m, 0]) polygon([[yi - klarS - elefant, -0.01], [yi, -0.01], [yi, 0.01], [yi - klarS + 0.01, elefant + 0.01]]);
   }
 }
-
 // tunga (2D-fotavtrykk og boksen som skilles ut for sjekken). Lokalt: u fra BOOT mot roten, v på tvers.
 module lok() { translate([bootX, bootY, 0]) rotate([0, 0, tungeRetning]) children(); }
 module tunge_fot(o = 0) { lok() translate([-tSpiss - o, -tB/2 - o]) square([tSpiss + o + tL, tB + 2*o]); }
@@ -225,6 +226,8 @@ module kasse_skall() {
         union() { ytre(); if (oye) oye_form(); }
         langs_x(xi0, xi1) hul2d(zL, true);                    // hulrommet over kortet
         langs_x(xi1 - 0.01, xo1 + 0.01) hul2d(zE, false);     // åpningen i antenneenden (bunnplata med endeveggen)
+        // innløpet: sporene og åpningen vider seg ut de siste 1,6 mm, så plata finner sporet
+        for (i = [0 : 7]) langs_x(xo1 - 1.6 + i*0.2, xo1 + 0.01) offset(delta = innlop*(i + 1)/8) hul2d(zE, false);
       }
       // puter som klemmer kortet ned: på USB-kontaktene og på blikklokket på modulen (0,1 mm luft)
       for (y = [usbY, comY]) translate([0.6, y - 2.5, kz1 + usbKH + 0.1]) cube([usbKL - 1.4, 5, zL - kz1 - usbKH - 0.1 + 0.01]);
@@ -233,10 +236,8 @@ module kasse_skall() {
       begge_sider() translate([stoppX0, stoppY, kz0 + 0.3]) cube([1.2, yi - stoppY + 0.01, zL - kz0 - 0.3 + 0.01]);
       // kragen rundt lyslederen og rundt RST-hullet
       translate([rgbX, rgbY, kz1 + rgbH + 0.6]) cylinder(d = vinduD + 2*kragT, h = zL - (kz1 + rgbH + 0.6) + 0.01, $fn = 32);
-      translate([rstX, rstY, kz1 + knappH + 0.6]) cylinder(d = rstHull + 2, h = zL - (kz1 + knappH + 0.6) + 0.01, $fn = 32);
+      translate([0, 0, kz1 + knappH + 0.6]) linear_extrude(zL - (kz1 + knappH + 0.6) + 0.01) offset(delta = 1) rst2d();
     }
-    // hakkene for sperra (knasten på bunnplata klikker i her)
-    begge_sider() knast_form(sxa - klarS, sxd + klarS) { hakk2d(0); hakk2d(kn); }
     // USB-hullet: tilpasset pluggen, gjennom endeveggen og 0,3 mm inn forbi kontakten; 0,3 mm fas utover
     translate([xo0 - 1, usbY, usbZ]) rotate([0, 90, 0]) linear_extrude(-kontUt + 0.3 - xo0 + 1) rrect(hullH, hullB, 1.5);
     translate([xo0 - 0.01, usbY, usbZ]) rotate([0, 90, 0]) linear_extrude(0.31, scale = [hullH/(hullH + 0.6), hullB/(hullB + 0.6)]) rrect(hullH + 0.6, hullB + 0.6, 1.8);
@@ -248,10 +249,10 @@ module kasse_skall() {
     translate([0, 0, zL - 1]) linear_extrude(1 + lokkT - tT) tunge_fot(0);
     // lysvinduet (lyslederen fyller det) og RST-hullet med liten fas oppe
     translate([rgbX, rgbY, kz1]) cylinder(d = vinduD, h = H, $fn = 32);
-    translate([rstX, rstY, kz1]) cylinder(d = rstHull, h = H, $fn = 24);
-    translate([rstX, rstY, H - 0.4]) cylinder(d1 = rstHull, d2 = rstHull + 0.8, h = 0.41, $fn = 24);
+    translate([0, 0, kz1]) linear_extrude(H) rst2d();
+    hull() { translate([0, 0, H - 0.4]) linear_extrude(0.01) rst2d(); translate([0, 0, H]) linear_extrude(0.01) offset(delta = 0.4) rst2d(); }
     // øyet
-    if (oye) translate([xo1 + oyeL - oyeB/2 + 0.6, 0, H - oyeT - 1]) {
+    if (oye) translate([oyeHullX, 0, H - oyeT - 1]) {
       cylinder(d = oyeHull, h = oyeT + 2);
       translate([0, 0, oyeT + 1 - 0.4]) cylinder(d1 = oyeHull, d2 = oyeHull + 0.8, h = 0.41);
     }
@@ -259,6 +260,7 @@ module kasse_skall() {
     gull(0.01);
   }
 }
+module rst2d() { hull() for (dx = [-knappSlakk, knappSlakk], dy = [-knappSlakk, knappSlakk]) translate([rstX + dx, rstY + dy]) circle(d = rstHull, $fn = 24); }
 module stempel() { translate([bootX, bootY, kz1 + knappH + luft]) cylinder(d = stempelD, h = H - tT - (kz1 + knappH + luft) + 0.01, $fn = 32); }
 module kasse() { kasse_skall(); stempel(); }
 module kasse_fast() { difference() { kasse_skall(); tunge_boks(); } }
@@ -271,39 +273,61 @@ module tunge_trykt() {   // tunga trykket ned så stempelet går «trykk» mm un
 
 // ---------- bunn ----------
 skinneTopp = stift ? kz0 - 2.5 : kz0;   // skinnene under kortkantene (med stiftlister: under plasten på listene)
-skX0 = xi0 + klarS + 0.5; skX1 = sxb0 - 1;
-module bunn(knast = true) {
-  intersection() {
-    ytre();
+module krok() {   // kroken på toppen av endeveggens midtdel: skrå forkant (inn), 90° låseflate (ut) mot båndet
+  hull() {
+    translate([xi1 - krokL, -krokB/2, zE - klarS - 0.01]) cube([krokL - 0.2, krokB, 0.01]);
+    translate([xi1 - krokL + krokH + klarS, -krokB/2, zE - klarS - 0.01]) cube([krokL - 0.2 - krokH - klarS, krokB, krokH + klarS + 0.01]);
+  }
+}
+module bunn(krokMed = true, fx = xi0 + klarS) {
+  skX0 = fx + 0.5; skX1 = armX0 - 1.5;
+  union() {
+    intersection() {
+      ytre();
+      difference() {
+        union() {
+          // plata, smalere i forkant (innløp) de første 2,5 mm
+          hull() {
+            langs_x(fx, fx + 0.01) scale([0.93, 1]) plate2d();
+            langs_x(fx + 2.5, fx + 2.51) plate2d();
+          }
+          langs_x(fx + 2.5, xo1 + 1) plate2d();
+          // endeveggen i antenneenden: under båndet på kassa; midtdelen (ytterst på fjærarmen) går inn til kroken
+          translate([xi1 + klarS, -(yi - klarS), tb - 0.01]) cube([xo1 - xi1, 2*(yi - klarS), zE - klarS - tb + 0.01]);
+          translate([xi1 - krokL, -krokB/2, tb - 0.01]) cube([xo1 - xi1 + krokL, krokB, zE - klarS - tb + 0.01]);
+          // skinnene under kortkantene, med skrå forkant
+          begge_sider() hull() {
+            translate([skX0, yiT, tb - 0.01]) cube([skX1 - skX0, yi - klarS - yiT, 0.3]);
+            translate([skX0 + skinneTopp - tb, yiT, tb - 0.01]) cube([skX1 - skX0 - (skinneTopp - tb), yi - klarS - yiT, skinneTopp - tb + 0.01]);
+          }
+          // støtter under BOOT og RST (0,1 mm luft, så de ikke skraper under kortet når bunnplata skyves inn)
+          for (p = [[bootX, bootY], [rstX, rstY]]) translate([p[0], p[1], tb - 0.01]) {
+            cylinder(d = 3.6, h = kz0 - 0.1 - tb - 0.4 + 0.01, $fn = 32);
+            translate([0, 0, kz0 - 0.1 - tb - 0.4]) cylinder(d1 = 3.6, d2 = 2.8, h = 0.41, $fn = 32);
+          }
+        }
+        // spaltene rundt fjærarmen og endeveggens midtdel
+        begge_sider() translate([armX0, krokB/2, -1]) cube([xo1 + 1 - armX0, armS, H]);
+      }
+    }
+    if (krokMed) krok();
+    // fliken under øyet: trykk den ned og dra (merket med to riller)
     difference() {
-      union() {
-        langs_x(xi0 + klarS, xo1 + 1) plate2d();
-        // endeveggen i antenneenden: under båndet på kassa, fyller åpningen
-        translate([xi1 + klarS, -(yi - klarS), tb - 0.01]) cube([xo1 - xi1, 2*(yi - klarS), zE - klarS - tb + 0.01]);
-        // skinnene under kortkantene (fra USB-enden til sperra), med skrå forkant
-        begge_sider() hull() {
-          translate([skX0, yiT, tb - 0.01]) cube([skX1 - skX0, yi - klarS - yiT, 0.3]);
-          translate([skX0 + skinneTopp - tb, yiT, tb - 0.01]) cube([skX1 - skX0 - (skinneTopp - tb), yi - klarS - yiT, skinneTopp - tb + 0.01]);
-        }
-        // støtter under BOOT og RST (0,1 mm luft, så de ikke skraper under kortet når bunnplata skyves inn)
-        for (p = [[bootX, bootY], [rstX, rstY]]) translate([p[0], p[1], tb - 0.01]) {
-          cylinder(d = 3.6, h = kz0 - 0.1 - tb - 0.4 + 0.01, $fn = 32);
-          translate([0, 0, kz0 - 0.1 - tb - 0.4]) cylinder(d1 = 3.6, d2 = 2.8, h = 0.41, $fn = 32);
-        }
-        // knastene på sperretungene
-        if (knast) begge_sider() knast_form(sxa, sxd) { kant2d(0); kant2d(kn); }
+      hull() {
+        translate([xo1 - 0.5, -krokB/2, elefant]) cube([flikL + 0.5, krokB, 2.0 - elefant]);
+        translate([xo1 - 0.5, -krokB/2 + elefant, 0]) cube([flikL + 0.5 - elefant, krokB - 2*elefant, 2.0]);
       }
-      // spaltene rundt sperretungene (langs innsiden og på tvers ved tuppen)
-      begge_sider() {
-        translate([sxb0, syS - sperreS, -1]) cube([sxb1 + 0.8 - sxb0, sperreS, tb + 2]);
-        translate([sxb1, syS - sperreS, -1]) cube([0.8, yi + 1 - (syS - sperreS), tb + 2]);
-      }
-      // grepet: V-spor under bunnplata ved endeveggen (skyv med tommelen mot antenneenden for å åpne)
-      for (i = [0 : 3]) translate([xi1 - 3 - i*2.2, 0, 0]) rotate([90, 0, 0]) linear_extrude(14, center = true)
-        polygon([[-0.6, -0.1], [0.6, -0.1], [0, 0.6]]);
+      for (x = [xo1 + 0.9, xo1 + 2.1]) translate([x, 0, 2.0]) rotate([90, 0, 0]) linear_extrude(krokB - 2, center = true) polygon([[-0.4, 0.01], [0.4, 0.01], [0, -0.4]]);
     }
   }
 }
+// testbiten: de siste 30 mm av kassa med en tett ende, og bunnplata like lang
+testX = xo1 - 30;
+module test_kasse() {
+  intersection() { kasse_skall(); translate([testX - tEnde, -50, -1]) cube([100, 100, H + 2]); }
+  intersection() { ytre(); translate([testX - tEnde, -50, -1]) cube([tEnde + 0.01, 100, H + 2]); }
+}
+module test_bunn() { intersection() { bunn(true, testX + klarS); translate([testX, -50, -1]) cube([100, 100, H + 2]); } }
 
 // ---------- kjøpte deler (bildene og sjekken) ----------
 module knapp(x, y, stiften = true) {
@@ -346,6 +370,12 @@ if (part == "kasse") snu() kasse();
 else if (part == "gull") snu() gull();
 else if (part == "vindu") snu() vindu();
 else if (part == "bunn") bunn();
+else if (part == "test_kasse") snu() test_kasse();
+else if (part == "test_bunn") test_bunn();
+else if (part == "test") { color(kfarge) test_kasse(); color(bfarge) test_bunn(); }
+else if (part == "a_test_kasse") test_kasse();
+else if (part == "a_test_bunn") test_bunn();
+else if (part == "a_krok") krok();
 else if (part == "a_kasse") kasse();
 else if (part == "a_kasse_fast") kasse_fast();
 else if (part == "a_tunge") tunge();
@@ -361,6 +391,7 @@ else if (part == "a_plugg") plugg(usbY);
 else if (part == "a_plugg_com") plugg(comY);
 else if (part == "a_lys") translate([rgbX, rgbY, kz1 + rgbH]) cylinder(d = 2.0, h = zL - kz1 - rgbH, $fn = 24);   // lyset opp til toppen
 else if (part == "a_binders") translate([rstX, rstY, kz1 + knappH]) cylinder(d = 1.0, h = 20, $fn = 16);
+else if (part == "a_binders_slakk") for (dx = [-1, 1], dy = [-1, 1]) translate([rstX + dx*knappSlakk, rstY + dy*knappSlakk, kz1 + knappH]) cylinder(d = 1.0, h = 20, $fn = 16);
 else if (part == "samlet" || part == "eksplodert" || part == "skyv") {
   e = part == "eksplodert" ? 14 : 0;
   s = part == "skyv" ? 40 : part == "eksplodert" ? 30 : 0;
@@ -372,6 +403,12 @@ else if (part == "samlet" || part == "eksplodert" || part == "skyv") {
 else if (part == "inni") {   // toppen fjernet: kortet på skinnene, veggene rundt
   color(kfarge) intersection() { kasse(); translate([xo0 - 1, -W, -1]) cube([Lx + 20, 2*W, kz1 + 1.6]); }
   color(bfarge) bunn(); kortet();
+}
+else if (part == "snitt_las") {   // snitt på langs gjennom midten av antenneenden: låsekroken bak båndet, fliken under øyet
+  intersection() {
+    union() { color(kfarge) kasse(); color(gfarge) gull(); color(bfarge) bunn(); kortet(); }
+    translate([xo1 - 28, -W, -3]) cube([45, W, H + 6]);
+  }
 }
 else if (part == "snitt") {   // snitt gjennom BOOT og RST (stempelet, knappene, kanten over kortet og svalehalen)
   intersection() {

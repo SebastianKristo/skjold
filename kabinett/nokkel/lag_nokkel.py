@@ -5,13 +5,16 @@
     python3 lag_nokkel.py bilder     også bildene i render/ (uten skjerm: starter en egen Xvfb :97 om DISPLAY mangler)
 
   stl/kasse.stl   topp, sider og ender med fjærtunga over BOOT (toppen ned)
-  stl/bunn.stl    bunnplata med endeveggen, skinnene under kortet og sperra; skyves inn i svalehalesporene
+  stl/bunn.stl    bunnplata med endeveggen, skinnene under kortet og låsekroken; skyves inn i svalehalesporene
+  stl/test_kasse.stl, stl/test_bunn.stl   testbiten: 30 mm av kassa og bunnplata med samme spor og lås
   stl/gull.stl    gullisten, Skjold-merket, SKJOLD og ringen rundt trykkpunktet (felt inn i toppen, filament 2)
   stl/vindu.stl   lyslederen over RGB-LED-en (hvit eller klar, filament 3)
 Kontroll: tette deler, ingen overlapp i montert stilling (kort, knapper og USB-plugg med), kortet ligger fast,
-skyveveien for bunnplata er fri, sperra griper og bunnplata sitter i sporene, BOOT kan trykkes (luft og vandring),
+skyveveien for bunnplata er fri, låsekroken griper ≥ 0,8 mm og slipper når fliken trykkes, klaringen i sporene,
+BOOT kan trykkes (luft og vandring, også med knappen 1 mm feil), binders når RST (også 1 mm feil),
 USB-pluggen går inn, UART er dekket, lyset når vinduet, binders når RST, overheng i utskriftsretning, plass på platene.
-3MF: skjold-nokkel-k2.3mf (Creality K2, 250 mm) og skjold-nokkel-bambu.3mf (Bambu Lab, 256 mm), delene midt på."""
+3MF: skjold-nokkel-k2.3mf (Creality K2, 250 mm), skjold-nokkel-bambu.3mf (Bambu Lab, 256 mm) og
+skjold-nokkel-test.3mf (testbiten, passer på begge), delene midt på."""
 import os
 import shutil
 import subprocess
@@ -25,9 +28,9 @@ warnings.filterwarnings("ignore")
 HER = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HER)
 SC = "skjold_nokkel.scad"
-DELER = ["kasse", "bunn", "gull", "vindu"]
+DELER = ["kasse", "bunn", "gull", "vindu", "test_kasse", "test_bunn"]
 MONTERT = ["kasse", "bunn", "gull", "vindu", "kort", "plugg"]
-EKSTRA = ["bunn_glatt", "kasse_fast", "tunge", "tunge_trykt", "kort_u", "stift", "plugg_com", "lys", "binders"]
+EKSTRA = ["bunn_glatt", "kasse_fast", "tunge", "tunge_trykt", "kort_u", "stift", "plugg_com", "lys", "binders", "binders_slakk", "krok", "test_kasse", "test_bunn"]
 
 
 def scad(out, part):
@@ -36,7 +39,7 @@ def scad(out, part):
 
 def verdier():
     """Les mål fra .scad-fila via echo (så rapporten viser det som faktisk er brukt)."""
-    navn = ["Lx", "W", "H", "xo0", "xo1", "klarK", "klarS", "kn", "sperreToyning", "luft", "knappVandring", "overTrykk", "trykk", "trykkVinkel", "rstHull", "hullB", "hullH", "vinduD"]
+    navn = ["Lx", "W", "H", "xo0", "xo1", "klarK", "klarS", "svD", "krokH", "krokToyning", "oyeHullX", "oyeHull", "knappSlakk", "stempelD", "luft", "knappVandring", "overTrykk", "trykk", "trykkVinkel", "rstHull", "hullB", "hullH", "vinduD"]
     fil, scf = os.path.join("stl_asm", "verdier.echo"), os.path.join("stl_asm", "verdier.scad")
     with open(scf, "w") as f:
         f.write(f'include <../{SC}>\npart = "ingen";\necho(' + ",".join(f'"{n}",{n}' for n in navn) + ");\n")
@@ -107,29 +110,51 @@ for akse in range(3):
             fri.append("−+"[fortegn > 0] + "xyz"[akse])
 meld(not fri, f"kortet ligger fast (flyttet {FLYTT:.1f} mm i alle seks retninger treffer det kabinettet)" + ("" if not fri else " – FRITT mot " + ", ".join(fri)))
 
-# 4. bunnplata: sitter i svalehalesporene, stopper mot USB-enden, og sperra holder den inne
+# 4. bunnplata: sitter i svalehalesporene, stopper mot USB-enden, og låsekroken holder den inne
 kasse_kort = A["kasse"].union(A["kort"], engine="manifold")
-for d, tekst in (([0, 0, -0.4], "faller ikke ut nedover (svalehalen)"), ([0, 0.4, 0], "sitter fast sideveis (mot venstre)"),
-                 ([0, -0.4, 0], "sitter fast sideveis (mot høyre)"), ([-0.4, 0, 0], "stopper mot USB-enden")):
+kS = V.get("klarS", 0.35)
+FL = round(kS * 1.42 + 0.2, 2)   # mer enn klaringen (på skråflaten er den 1,41 × klarS i høyden)
+for d, tekst in (([0, 0, -FL], "faller ikke ut nedover (svalehalen)"), ([0, FL, 0], "sitter fast sideveis (mot venstre)"),
+                 ([0, -FL, 0], "sitter fast sideveis (mot høyre)"), ([-FL, 0, 0], "stopper mot USB-enden")):
     v = snitt(A["bunn"].copy().apply_translation(d), A["kasse"])
-    meld(v > 0.05, f"bunnplata {tekst} ({v:.2f} mm³ når den flyttes 0,4 mm)")
-vg = snitt(A["bunn_glatt"].copy().apply_translation([0.5, 0, 0]), kasse_kort)
-vk = snitt(A["bunn"].copy().apply_translation([0.5, 0, 0]), A["kasse"])
-meld(vg < 0.02 and vk > 0.05, f"sperra griper: 0,5 mm ut treffer knastene hakkene ({vk:.2f} mm³), og ingenting annet holder igjen ({vg:.3f} mm³)")
-meld(V.get("sperreToyning", 9) < 2.0, f"sperretunga bøyes {V.get('kn', 0):.1f} mm når bunnplata skyves (tøyning {V.get('sperreToyning', 0):.1f} %, "
-     "PETG og PLA tåler 2–4 %)")
-# skyveveien: bunnplata uten knastene (de fjærer inn) trukket ut steg for steg treffer verken kassa eller kortet
+    meld(v > 0.05, f"bunnplata {tekst} ({v:.2f} mm³ når den flyttes {FL:.2f} mm)")
+# klaringen: flyttet litt mindre enn klaringen i hver retning skal bunnplata ikke røre kassa
+for d, tekst in (([0, 0, -(kS - 0.05)], "nedover"), ([0, kS - 0.05, 0], "sideveis"), ([0, 0, kS - 0.05], "oppover (mot båndet)")):
+    v = snitt(A["bunn_glatt"].copy().apply_translation(d), A["kasse"])
+    meld(v < 0.02, f"klaring i sporene: bunnplata flyttet {kS - 0.05:.2f} mm {tekst} rører ikke kassa ({v:.3f} mm³)")
+meld(V.get("svD", 0) - kS >= 1.2, f"svalehalen overlapper {V.get('svD', 0) - kS:.2f} mm (sporet {V.get('svD', 0):.1f} mm, klaring {kS:.2f} mm per flate)")
+# låsekroken: griper bak båndet minst 0,8 mm, slipper når den trykkes ned, og ingenting annet holder igjen
+kh = V.get("krokH", 0)
+vg = snitt(A["bunn_glatt"].copy().apply_translation([0.6, 0, 0]), kasse_kort)
+vk = snitt(A["krok"].copy().apply_translation([0.6, 0, 0]), A["kasse"])
+v8 = snitt(A["krok"].copy().apply_translation([0.6, 0, -0.8]), A["kasse"])
+vf = snitt(A["krok"].copy().apply_translation([0.6, 0, -kh - 0.02]), A["kasse"])
+meld(vk > 0.5 and v8 > 0.05 and vf < 0.01 and vg < 0.02,
+     f"låsekroken griper: dratt 0,6 mm ut treffer kroken båndet ({vk:.2f} mm³), også trykket 0,8 mm ned ({v8:.2f} mm³); "
+     f"trykket {kh:.1f} mm ned slipper den ({vf:.3f} mm³), og ingenting annet holder igjen ({vg:.3f} mm³)")
+meld(V.get("krokToyning", 9) < 3.0, f"fjærarmen bøyes {kh:.1f} mm når kroken går inn og ut (tøyning {V.get('krokToyning', 0):.1f} %, under 3 % for PETG)")
+# skyveveien: bunnplata uten kroken trukket ut steg for steg treffer verken kassa eller kortet,
+# og kroken (trykket ned av båndet) kommer forbi båndet og øyet
 lengde = V.get("xo1", 70) - V.get("xo0", -3) + 2
 borti = []
 for dx in np.arange(0.5, lengde + 0.01, 0.5):
     v = snitt(A["bunn_glatt"].copy().apply_translation([dx, 0, 0]), kasse_kort)
-    if v > 0.02:
-        borti.append(f"{dx:.1f} mm: {v:.2f} mm³")
+    vk = snitt(A["krok"].copy().apply_translation([dx, 0, -kh - 0.02]), kasse_kort)
+    if v > 0.02 or vk > 0.02:
+        borti.append(f"{dx:.1f} mm: {v:.2f}/{vk:.2f} mm³")
 meld(not borti, f"skyveveien er fri: bunnplata kan skyves {lengde:.0f} mm ut og inn uten å treffe kassa eller kortet"
      + ("" if not borti else " – TREFFER ved " + "; ".join(borti[:5])))
+# testbiten: samme spor og lås
+tk, tb_ = A["test_kasse"], A["test_bunn"]
+vt = snitt(tb_, tk)
+vtl = snitt(tb_.copy().apply_translation([0.6, 0, 0]), tk)
+vtn = snitt(tb_.copy().apply_translation([0, 0, -FL]), tk)
+meld(vt < 0.02 and vtl > 0.5 and vtn > 0.05, f"testbiten: passer uten overlapp ({vt:.3f} mm³), låsen griper ({vtl:.2f} mm³) og svalehalen holder ({vtn:.2f} mm³)")
 # øyet sitter på kassa: et drag i ringen drar ikke i bunnplata
 bk, bb = A["kasse"].bounds, A["bunn"].bounds
-meld(bk[1][0] > V.get("xo1", 0) + 4 and bb[1][0] <= V.get("xo1", 0) + 0.01, "øyet for nøkkelringen sitter på kassa, ikke på bunnplata")
+hk = V.get("oyeHullX", 0) - V.get("oyeHull", 0) / 2
+meld(bk[1][0] > V.get("xo1", 0) + 4 and bb[1][0] < hk, f"øyet for nøkkelringen sitter på kassa, ikke på bunnplata, og fliken stikker ikke ut under hullet "
+     f"(fliken slutter {hk - bb[1][0]:.1f} mm før)")
 
 # 5. BOOT: luft 0,1–0,3 mm mellom stempelet og knappen, og tunga kan trykkes forbi klikket uten å treffe noe annet
 t0 = snitt(A["tunge"], A["stift"])
@@ -141,6 +166,11 @@ vr = snitt(A["tunge_trykt"], rest)
 vs = snitt(A["tunge_trykt"], A["stift"])
 meld(vr < 0.02 and vs > 0.05, f"BOOT: tunga trykket {V.get('trykk', 0):.2f} mm ({V.get('trykkVinkel', 0):.1f}°) treffer bare knappen "
      f"({vs:.2f} mm³ i knappens stempel, {vr:.3f} mm³ i alt annet); knappen går {V.get('overTrykk', 0):.1f} mm forbi klikket")
+# toleranse: knappen kan stå knappSlakk feil i x og y (og på skrå) og blir likevel trykket
+sl = V.get("knappSlakk", 1.0)
+bom = [f"({dx:+.1f}, {dy:+.1f})" for dx in (-sl, 0, sl) for dy in (-sl, 0, sl)
+       if snitt(A["tunge_trykt"], A["stift"].copy().apply_translation([dx, dy, 0])) < 0.05]
+meld(not bom, f"BOOT: stempelet (Ø{V.get('stempelD', 0):.1f}) treffer knappen også om den står {sl:.1f} mm feil i x og y" + ("" if not bom else " – BOM ved " + ", ".join(bom)))
 # tunga er fri (spalten rundt): uten roten henger den ikke sammen med resten av kassa
 meld(snitt(A["tunge"].copy().apply_translation([0, 0, -0.05]), A["kasse_fast"]) < 0.02, "fjærtunga er fri rundt (spalten går hele veien)")
 
@@ -153,15 +183,18 @@ meld(vc > 5, f"UART-porten er dekket (en plugg der treffer veggen: {vc:.0f} mm³
 # 7. lyset fra RGB-LED-en når lysvinduet, og en binders når RST
 vl = snitt(A["lys"], A["kasse"])
 meld(vl < 0.01, f"fri vei fra RGB-LED-en til lysvinduet ({vl:.3f} mm³)")
-vb = snitt(A["binders"], A["kasse"])
-meld(vb < 0.01 and V.get("rstHull", 9) < 2, f"en binders (Ø1,0) når RST gjennom hullet (Ø{V.get('rstHull', 0):.1f}, for lite for en finger)")
+vb = snitt(A["binders"], A["kasse"]) + snitt(A["binders_slakk"], A["kasse"])
+vbb = snitt(A["binders_slakk"], A["stift"])
+hull_b = V.get("rstHull", 9) + 2 * V.get("knappSlakk", 0)
+meld(vb < 0.01 and vbb < 1e-3 and hull_b < 4, f"en binders (Ø1,0) når RST gjennom hullet også om knappen står {V.get('knappSlakk', 0):.1f} mm feil "
+     f"(hullet er {hull_b:.1f} × {hull_b:.1f} mm, for lite for en finger), og den når ikke BOOT")
 
 # 8. overheng i utskriftsretning
-for p in ("kasse", "bunn"):
+for p in ("kasse", "bunn", "test_kasse", "test_bunn"):
     m = trimesh.load(f"stl/{p}.stl")
     nz, z = m.face_normals[:, 2], m.triangles_center[:, 2]
     ned = (nz < -np.sin(np.radians(50))) & (z > 0.05)
-    if p == "kasse":   # taket i gullsporet (toppen ligger på plata) fylles av gullet i samme utskrift
+    if p in ("kasse", "test_kasse"):   # taket i gullsporet (toppen ligger på plata) fylles av gullet i samme utskrift
         ned &= ~((z < 0.7) & (nz < -0.99))
     stor = 0.0
     if ned.any():
@@ -177,7 +210,7 @@ sys.path.insert(0, os.path.join(HER, "..", "fjernkontroll"))
 import lag_3mf as L   # noqa: E402
 L.STL = "stl"
 BRIM = {"enable_support": "0", "initial_layer_speed": "20", "initial_layer_infill_speed": "30", "elefant_foot_compensation": "0.15"}
-L.OBJ_INNST = {"kasse": BRIM, "bunn": BRIM}
+L.OBJ_INNST = {"kasse": BRIM, "bunn": BRIM, "test_kasse": BRIM, "test_bunn": BRIM}
 mk, mb = trimesh.load("stl/kasse.stl").extents, trimesh.load("stl/bunn.stl").extents
 MELLOM = 12   # mm mellom kassa og bunnplata
 for fil, seng, tittel in (("skjold-nokkel-k2.3mf", 250, "Creality K2"), ("skjold-nokkel-bambu.3mf", 256, "Bambu Lab")):
@@ -188,6 +221,13 @@ for fil, seng, tittel in (("skjold-nokkel-k2.3mf", 250, "Creality K2"), ("skjold
         ("gull", "Gullist, merke, SKJOLD og ring (felt inn i toppen)", 2, None, "kasse"),
         ("vindu", "Lysvindu (hvit eller klar, felt inn i toppen)", 3, None, "kasse"),
         ("bunn", "Bunnplate med endevegg (flat)", 1, ((seng - mb[0]) / 2, y0), None)], {1: "#ECE9E3", 2: "#D99E40", 3: "#F4F6F7"})
+# testbiten: en kort bit av kassa og bunnplata, for å prøve sporene og låsen før hele nøkkelen printes
+L.BED = 250
+tk_, tb2 = trimesh.load("stl/test_kasse.stl").extents, trimesh.load("stl/test_bunn.stl").extents
+y0 = (250 - (tk_[1] + MELLOM + tb2[1])) / 2
+L.write("skjold-nokkel-test.3mf", "Skjold Nøkkel – testbit for sporene og låsen (PETG/PLA, K2 og Bambu)", [
+    ("test_kasse", "Testbit av kassa (toppen ned)", 1, ((250 - tk_[0]) / 2, y0 + tb2[1] + MELLOM), None),
+    ("test_bunn", "Testbit av bunnplata (flat)", 1, ((250 - tb2[0]) / 2, y0), None)], {1: "#ECE9E3"})
 
 # 10. bilder
 if "bilder" in sys.argv:
@@ -207,7 +247,9 @@ if "bilder" in sys.argv:
               ("05_inni", "inni", "20,-70,110,32,0,3", "lys"),
               ("06_undersiden", "samlet", "95,-70,-75,35,0,4", "lys"),
               ("07_snitt_boot", "snitt", "57,-31,24,15,0,5", "lys"),
-              ("08_skyv", "skyv", "-30,-150,-150,50,0,3", "lys")]
+              ("08_skyv", "skyv", "-30,-150,-150,50,0,3", "lys"),
+              ("09_las", "snitt_las", "72,75,22,64,0,5", "lys"),
+              ("10_testbit", "test", "125,-55,35,58,0,5", "lys")]
     ps = [subprocess.Popen(["openscad", "-q", "--colorscheme=Tomorrow", "--imgsize=1600,1000", "--projection=p", f"--camera={cam}",
                             "-D", f'part="{part}"', "-D", f'farge="{farge}"', "-o", f"render/{fil}.png", SC], env=env)
           for fil, part, cam, farge in BILDER]
