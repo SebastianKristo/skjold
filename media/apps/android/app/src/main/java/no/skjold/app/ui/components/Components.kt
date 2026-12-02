@@ -82,6 +82,7 @@ import no.skjold.core.model.BaseItem
 import no.skjold.core.model.ItemType
 import no.skjold.core.util.episodeCode
 import no.skjold.core.util.episodeFacts
+import no.skjold.core.util.episodeName
 import no.skjold.core.util.subtitleLine
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.wrapContentSize
@@ -285,7 +286,7 @@ fun ThumbCard(
     modifier: Modifier = Modifier,
     title: String = if (item.type == ItemType.EPISODE) (item.showTitle ?: item.title) else item.title,
     caption: String? = if (item.type == ItemType.EPISODE) {
-        listOfNotNull(item.episodeCode(), item.title.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { null }
+        listOfNotNull(item.episodeCode(), item.episodeName()).joinToString(" · ").ifBlank { null }
     } else item.subtitleLine(),
     /** Episodes («Neste episode», «Fortsett»): "52 min · ★ 7,3" under the caption. */
     facts: String? = if (item.type == ItemType.EPISODE) item.episodeFacts() else null,

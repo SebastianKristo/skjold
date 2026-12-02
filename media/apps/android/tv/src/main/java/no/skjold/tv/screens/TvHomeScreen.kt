@@ -103,6 +103,7 @@ import no.skjold.tv.ui.rememberedFocus
 import no.skjold.tv.ui.staggeredEntrance
 import no.skjold.tv.ui.tvMono
 import no.skjold.tv.ui.tvSora
+import no.skjold.core.util.episodeName
 
 // Hjem og bibliotekene (Filmer / Serier) som på Apple TV (TVHome.swift): «Anbefalt / Bla gjennom / Kategorier» i en
 // glasskapsel øverst (bibliotekets navn foran på Filmer / Serier). «Anbefalt» har helskjerms bakgrunn av kortet i fokus
@@ -439,8 +440,9 @@ private fun TvHeroInfo(item: BaseItem?, detail: ItemDetail?, modifier: Modifier 
                         maxWidth = 310.dp,
                         style = tvSora(34.sp),
                     )
-                    if (current.type == ItemType.EPISODE && current.title.isNotBlank()) {
-                        Text(current.title, style = TextStyle(fontFamily = TvSora, fontSize = 16.5.sp, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val epName = if (current.type == ItemType.EPISODE) current.episodeName() else null
+                    if (epName != null) {
+                        Text(epName, style = TextStyle(fontFamily = TvSora, fontSize = 16.5.sp, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (current.type == ItemType.EPISODE) {
                         TvEpisodeMetaLine(current, current.premiereText())

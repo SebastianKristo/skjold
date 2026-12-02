@@ -412,7 +412,7 @@ struct MacPlayerScreen: View {
     private func episodeLine(_ controller: PlayerController) -> String? {
         guard let item = controller.currentItemSummary, item.type == .episode else { return nil }
         let code = [item.seasonNumber.map { "S\($0)" }, item.episodeNumber.map { "E\($0)" }].compactMap { $0 }.joined(separator: " · ")
-        return [code.isEmpty ? nil : code, item.title].compactMap { $0 }.joined(separator: " — ")
+        return [code.isEmpty ? nil : code, item.episodeName].compactMap { $0 }.joined(separator: " — ")
     }
 
     private func bufferedEnd(_ controller: PlayerController) -> Double {

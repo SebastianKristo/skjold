@@ -322,7 +322,7 @@ struct PhoneEpisodeRow: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: PhonePlex.posterRadius, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title)
+                    Text(Format.episodeTitle(item))
                         .font(.system(size: 15, weight: .regular))
                         .foregroundStyle(.white)
                         .lineLimit(1)
@@ -350,7 +350,7 @@ struct PhoneEpisodeRow: View {
         }
         .skjoldCardPress()
         .itemContextMenu(item)
-        .accessibilityLabel([episodeCode, item.title].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([episodeCode, item.episodeName].compactMap { $0 }.joined(separator: ", "))
     }
 
     private var episodeCode: String? { item.episodeNumber.map { "E\($0)" } }

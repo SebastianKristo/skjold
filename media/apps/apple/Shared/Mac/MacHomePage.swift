@@ -308,7 +308,7 @@ private struct MacHomeActivity: View {
     private func row(_ item: ItemSummary, verb: String, when: String?) -> some View {
         let title = item.type == .episode ? (item.showTitle ?? item.title) : item.title
         let sub = item.type == .episode
-            ? [item.title, Format.episodeCode(season: item.seasonNumber, episode: item.episodeNumber)].compactMap { $0 }.joined(separator: " · ")
+            ? [item.episodeName, Format.episodeCode(season: item.seasonNumber, episode: item.episodeNumber)].compactMap { $0 }.joined(separator: " · ")
             : (item.year.map(String.init) ?? "")
         return MacActivityRow(icon: false, url: model.api.imageURL(item.posterUrl ?? item.thumbUrl, width: 92), title: title, sub: sub,
                               time: [verb, MacRelative.text(when)].compactMap { $0 }.joined(separator: " ")) {

@@ -5,6 +5,7 @@ import { getSettings } from './settings.js';
 import { isFinished } from './admin/playRules.js';
 import type { ItemRow } from './metadata/matcher.js';
 import type { AudioInfo, VideoInfo, EmbeddedSub } from './library/probe.js';
+import { isGenericEpisodeTitle } from './metadata/tmdbEpisodeNames.js';
 
 export interface UserDataRow {
   played: number;
@@ -153,6 +154,8 @@ export function summary(item: ItemRow, userId: string) {
     id: item.id,
     type: item.type,
     title: item.title,
+    /** Episoder: tittelen er bare «Episode N» (ingen ekte navn funnet). */
+    titleIsGeneric: item.type === 'episode' ? isGenericEpisodeTitle(item.title) : undefined,
     year: item.year ?? show?.year ?? null,
     posterUrl: hasPoster ? img(item, 'poster') : null,
     backdropUrl: hasBackdrop || item.type !== 'season' ? img(item, 'backdrop') : null,

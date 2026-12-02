@@ -2141,7 +2141,7 @@ struct DetailView: View {
                                 .overlay(alignment: .topTrailing) { PlayedBadge(item: episode).padding(8) }
                         } caption: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("\(episode.episodeNumber.map { "\($0). " } ?? "")\(episode.title)")
+                                Text(Format.episodeTitle(episode))
                                     .font(.headline)
                                     .lineLimit(1)
                                 if let facts = episode.episodeFacts {

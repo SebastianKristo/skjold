@@ -3,6 +3,7 @@ package no.skjold.core.util
 import no.skjold.core.model.BaseItem
 import no.skjold.core.model.Credit
 import no.skjold.core.model.ItemDetail
+import no.skjold.core.model.ItemSummary
 import no.skjold.core.model.ItemType
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -112,6 +113,34 @@ fun ItemDetail.creditGroups(): Pair<List<Credit>, List<Credit>> {
     val behind = crew.mapNotNull { c -> rank(c.role)?.let { c to it } }.sortedBy { it.second }.map { it.first }.distinctBy { it.personId }
     return behind to cast.take(40)
 }
+
+private val GENERIC_EPISODE = Regex("^(episode|episod|ep\\.?|del|part)\\s*\\d+$", RegexOption.IGNORE_CASE)
+
+/** Tittelen er bare «Episode 3», «Ep. 3», «Del 3», «Part 3» eller tom (samme regel som serveren, web og Apple). */
+fun isGenericEpisodeTitle(title: String?): Boolean {
+    val t = title?.trim().orEmpty()
+    return t.isEmpty() || GENERIC_EPISODE.matches(t)
+}
+
+/**
+ * Episodelister og episodekort: nummer først, så navnet – «3. Brevet». Er navnet generisk, bare «Episode 3»
+ * (aldri «3. Episode 3»). Dobbeltepisoder: «3–4. Navn». Uten nummer: bare tittelen.
+ */
+fun episodeTitle(title: String, number: Int?, end: Int? = null, isGeneric: Boolean? = null): String {
+    val name = title.trim()
+    if (number == null) return name.ifEmpty { "Episode" }
+    val n = if (end != null && end > number) "$number–$end" else "$number"
+    return if (isGeneric == true || isGenericEpisodeTitle(name)) "Episode $n" else "$n. $name"
+}
+
+/** Samme som over, for en episode fra API-et (filmer og serier: bare tittelen). */
+fun BaseItem.episodeTitle(): String =
+    if (type != ItemType.EPISODE) title
+    else episodeTitle(title, episodeNumber, (this as? ItemSummary)?.episodeEnd, titleIsGeneric)
+
+/** Episodens ekte navn, eller null når tittelen bare er «Episode 3» (kort med «S1 E3» viser da ikke tittelen). */
+fun BaseItem.episodeName(): String? =
+    title.trim().takeUnless { titleIsGeneric == true || isGenericEpisodeTitle(it) }
 
 /** "S1 E3" */
 fun BaseItem.episodeCode(): String? {

@@ -184,6 +184,8 @@ interface BaseItem {
     val seasonId: String?
     val seasonNumber: Int?
     val episodeNumber: Int?
+    /** Episoder: tittelen er bare «Episode 3» (serveren fant ikke noe ekte navn). null fra eldre servere – se episodeTitle(). */
+    val titleIsGeneric: Boolean?
     val childCount: Int?
     val unplayedCount: Int?
     val userData: UserData
@@ -208,6 +210,7 @@ data class ItemSummary(
     override val seasonId: String? = null,
     override val seasonNumber: Int? = null,
     override val episodeNumber: Int? = null,
+    override val titleIsGeneric: Boolean? = null,
     override val childCount: Int? = null,
     override val unplayedCount: Int? = null,
     override val userData: UserData = UserData(),
@@ -321,6 +324,7 @@ data class ItemDetail(
     override val seasonId: String? = null,
     override val seasonNumber: Int? = null,
     override val episodeNumber: Int? = null,
+    override val titleIsGeneric: Boolean? = null,
     override val childCount: Int? = null,
     override val unplayedCount: Int? = null,
     override val userData: UserData = UserData(),
@@ -345,7 +349,7 @@ fun BaseItem.toSummary(): ItemSummary = this as? ItemSummary ?: ItemSummary(
     id = id, type = type, title = title, year = year, posterUrl = posterUrl, backdropUrl = backdropUrl,
     thumbUrl = thumbUrl, logoUrl = logoUrl, rating = rating, officialRating = officialRating, runtime = runtime,
     genres = genres, showId = showId, showTitle = showTitle, seasonId = seasonId, seasonNumber = seasonNumber,
-    episodeNumber = episodeNumber, childCount = childCount, unplayedCount = unplayedCount, userData = userData,
+    episodeNumber = episodeNumber, titleIsGeneric = titleIsGeneric, childCount = childCount, unplayedCount = unplayedCount, userData = userData,
     overview = (this as? ItemDetail)?.overview,
 )
 

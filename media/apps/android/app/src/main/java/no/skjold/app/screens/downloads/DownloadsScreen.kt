@@ -57,6 +57,7 @@ import no.skjold.core.download.OfflineStatus
 import no.skjold.core.model.ItemType
 import no.skjold.core.model.Qualities
 import no.skjold.core.util.episodeCode
+import no.skjold.core.util.episodeName
 import no.skjold.core.util.formatBytes
 import java.io.File
 
@@ -178,7 +179,7 @@ private fun DownloadRow(d: OfflineItem, onPlay: () -> Unit, onDelete: () -> Unit
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                val title = if (d.item.type == ItemType.EPISODE) listOfNotNull(d.item.episodeCode(), d.item.title).joinToString(" · ") else d.item.title
+                val title = if (d.item.type == ItemType.EPISODE) listOfNotNull(d.item.episodeCode(), d.item.episodeName()).joinToString(" · ") else d.item.title
                 Text(title, style = MaterialTheme.typography.titleSmall, color = c.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val status = when (d.status) {
                     OfflineStatus.QUEUED -> stringResource(R.string.dl_queued)

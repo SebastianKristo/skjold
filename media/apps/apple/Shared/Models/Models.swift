@@ -250,6 +250,8 @@ struct ItemSummary: Codable, Hashable, Sendable, Identifiable {
     var seasonNumber: Int?
     var episodeNumber: Int?
     var episodeEnd: Int?
+    /// Episoder: tittelen er bare «Episode 3» (serveren fant ikke noe ekte navn). nil fra eldre servere – se Format.episodeTitle.
+    var titleIsGeneric: Bool?
     var childCount: Int?
     var unplayedCount: Int?
     var premiereDate: String?
@@ -285,6 +287,7 @@ struct ItemSummary: Codable, Hashable, Sendable, Identifiable {
         seasonNumber = c.optional(.seasonNumber)
         episodeNumber = c.optional(.episodeNumber)
         episodeEnd = c.optional(.episodeEnd)
+        titleIsGeneric = c.optional(.titleIsGeneric)
         childCount = c.optional(.childCount)
         unplayedCount = c.optional(.unplayedCount)
         premiereDate = c.optional(.premiereDate)

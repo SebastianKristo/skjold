@@ -4,6 +4,7 @@ import { api } from '../../api/endpoints';
 import type { ItemDetail, ItemSummary } from '../../api/types';
 import { Icon } from '../../components/Icon';
 import { Menu } from '../../components/Menu';
+import { episodeTitle } from '../../utils/episodeTitle';
 
 /** «‹ ☰ ▾ ›» on episode and season pages: previous / next sibling and a dropdown with all of them. */
 export function SiblingStepper({ item }: { item: ItemDetail }) {
@@ -27,7 +28,7 @@ export function SiblingStepper({ item }: { item: ItemDetail }) {
   const next = idx >= 0 && idx < siblings.length - 1 ? siblings[idx + 1] : null;
   const go = (s: ItemSummary) => navigate(`/item/${encodeURIComponent(s.id)}`, { replace: true });
   const label = (s: ItemSummary) =>
-    s.type === 'episode' ? `${s.episodeNumber != null ? `${s.episodeNumber}. ` : ''}${s.title}` : s.title || `Sesong ${s.seasonNumber}`;
+    s.type === 'episode' ? episodeTitle(s) : s.title || `Sesong ${s.seasonNumber}`;
   const what = item.type === 'episode' ? 'episode' : 'sesong';
 
   return (

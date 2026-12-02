@@ -4,6 +4,7 @@ import { all } from '../../db.js';
 import { normalizeLang } from '../../util/lang.js';
 import { labelSources } from '../../util/edition.js';
 import { seconds } from './client.js';
+import { isGenericEpisodeTitle } from '../../metadata/tmdbEpisodeNames.js';
 import './store.js';
 
 export type Dto = Record<string, any>;
@@ -277,10 +278,15 @@ export function summary(d: Dto) {
   const isEp = type === 'episode';
   const isSeason = type === 'season';
   const primary = d.MediaSources?.[0];
+  const name = String(d.Name ?? '');
+  // Episoder uten navn får «Episode N»; generiske titler byttes med ekte navn fra TMDB i episodeNames.ts
+  const title = isEp && !name.trim() && d.IndexNumber != null ? `Episode ${d.IndexNumber}` : name;
   return {
     id: d.Id as string,
     type,
-    title: (d.Name as string) ?? '',
+    title,
+    /** Episoder: tittelen er bare «Episode N» (ingen ekte navn funnet). Klientene viser da bare nummeret. */
+    titleIsGeneric: isEp ? isGenericEpisodeTitle(title) : undefined,
     year: d.ProductionYear ?? null,
     posterUrl: refs.poster ? img(d.Id, 'poster') : null,
     backdropUrl: refs.backdrop ? img(d.Id, 'backdrop') : null,

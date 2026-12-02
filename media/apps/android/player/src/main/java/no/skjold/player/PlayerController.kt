@@ -52,6 +52,7 @@ import no.skjold.core.model.SubtitleTrack
 import no.skjold.core.model.Trickplay
 import no.skjold.core.model.UserPreferences
 import no.skjold.core.util.languageName
+import no.skjold.core.util.episodeName
 import kotlin.math.ceil
 
 data class PlayerUiState(
@@ -940,7 +941,8 @@ class PlayerController(private val context: Context, private val scope: Coroutin
     private fun subtitleFor(d: ItemDetail?): String? {
         if (d == null || d.type != ItemType.EPISODE) return d?.year?.toString()
         val code = if (d.seasonNumber != null && d.episodeNumber != null) "S${d.seasonNumber} E${d.episodeNumber}" else null
-        return listOfNotNull(code, d.title).joinToString(" · ")
+        // Generisk navn («Episode 3») gjentas ikke etter koden
+        return listOfNotNull(code, d.episodeName()).joinToString(" · ")
     }
 
     private fun segmentKey(s: MediaSegment) = "${s.type}-${s.start}"

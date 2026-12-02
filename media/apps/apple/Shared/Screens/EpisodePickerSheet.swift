@@ -229,7 +229,7 @@ private struct EpisodePickerRow: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(episode.title)
+                    Text(Format.episodeTitle(episode))
                         .font(.system(size: 15, weight: .regular))
                         .lineLimit(1)
                     if let date = Format.shortDate(episode.premiereDate) {
@@ -253,7 +253,7 @@ private struct EpisodePickerRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel([episode.episodeNumber.map { "Episode \($0)" }, episode.title].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([episode.episodeNumber.map { "Episode \($0)" }, episode.episodeName].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(current ? .isSelected : [])
     }
 
@@ -279,7 +279,7 @@ private struct EpisodePickerRow: View {
                         .padding(5)
                     }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(episode.title)
+                    Text(Format.episodeTitle(episode))
                         .font(.system(size: 15, weight: .semibold))
                         .lineLimit(1)
                     if let date = Format.date(episode.premiereDate) {
@@ -302,7 +302,7 @@ private struct EpisodePickerRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel([episode.episodeNumber.map { "Episode \($0)" }, episode.title].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([episode.episodeNumber.map { "Episode \($0)" }, episode.episodeName].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(current ? .isSelected : [])
     }
 }

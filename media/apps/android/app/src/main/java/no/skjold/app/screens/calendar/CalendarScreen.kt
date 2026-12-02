@@ -74,6 +74,7 @@ import no.skjold.core.model.ItemType
 import no.skjold.core.ui.CalendarViewModel
 import no.skjold.core.util.ArrLabels
 import no.skjold.core.util.CalendarDates
+import no.skjold.core.util.isGenericEpisodeTitle
 import java.time.LocalDate
 
 /** «Kalender»: week strip, Følger/Alle, one section per day with time pill, PREMIERE and download status. */
@@ -261,7 +262,7 @@ private fun CalendarRow(item: CalendarItem, onOpen: (() -> Unit)?) {
                     listOfNotNull(item.year?.toString(), ArrLabels.releaseKind(item.releaseKind)?.let { stringResource(R.string.calendar_release, it) })
                         .joinToString(" · ")
                 } else {
-                    listOfNotNull(item.episodeLabel, item.title.takeIf { it.isNotBlank() && it != item.showTitle }).joinToString(" · ")
+                    listOfNotNull(item.episodeLabel, item.title.takeIf { it != item.showTitle && !isGenericEpisodeTitle(it) }).joinToString(" · ")
                 }
                 if (subtitle.isNotBlank()) {
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)

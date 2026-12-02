@@ -7,6 +7,7 @@ import {
   personDetails, tmdbRating,
 } from './tmdb.js';
 import type { Progress } from '../tasks.js';
+import { episodeNameFrom, isGenericEpisodeTitle, seasonEpisodeNames } from './tmdbEpisodeNames.js';
 
 export interface ItemRow {
   id: string;
@@ -221,6 +222,11 @@ export async function refreshShow(show: ItemRow, tmdbOverride?: number) {
       throw e;
     }
     const episodes = all<ItemRow>("SELECT * FROM items WHERE parent_id = ? AND type = 'episode'", season.id);
+    // TMDB gir «Episode 3» når navnet mangler på språket vårt: prøv norsk og engelsk (bufret per sesong)
+    const better = (sd.episodes ?? []).some((x: any) => isGenericEpisodeTitle(x.name))
+      ? await seasonEpisodeNames(id, season.season_number ?? 0).catch(() => null)
+      : null;
+    const nameOf = (x: any): string => (isGenericEpisodeTitle(x?.name) ? episodeNameFrom(better, x?.episode_number) ?? x?.name : x?.name) ?? '';
     tx(() => {
       applyFields(season, {
         title: sd.name || season.title,
@@ -238,12 +244,11 @@ export async function refreshShow(show: ItemRow, tmdbOverride?: number) {
           run('UPDATE items SET metadata_at = ? WHERE id = ?', now(), ep.id);
           continue;
         }
-        let epTitle: string = e.name;
+        let epTitle: string = nameOf(e);
         if (ep.episode_end) {
           const e2 = (sd.episodes ?? []).find((x: any) => x.episode_number === ep.episode_end);
-          if (e2?.name) epTitle = `${e.name} / ${e2.name}`;
+          if (e2?.name) epTitle = `${epTitle} / ${nameOf(e2)}`;
         }
-        // TMDB returns "Episode 3" / "Episode 3" untranslated names in some languages – keep parsed if generic
         applyFields(ep, {
           title: epTitle || ep.title,
           overview: e.overview?.trim() || null,

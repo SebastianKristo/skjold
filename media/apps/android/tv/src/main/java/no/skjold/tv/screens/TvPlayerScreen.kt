@@ -102,6 +102,7 @@ import no.skjold.core.model.Qualities
 import no.skjold.core.model.SegmentType
 import no.skjold.core.util.channelLabel
 import no.skjold.core.util.episodeCode
+import no.skjold.core.util.episodeTitle
 import no.skjold.core.util.formatClock
 import no.skjold.core.util.languageName
 import no.skjold.player.PlayerController
@@ -596,10 +597,10 @@ private fun ScrubTrack(
     )
 }
 
-/** «S1 · E2 · Tittel» (NextEpisodeText.line). */
+/** «S1 · 2. Tittel», bare «S1 · Episode 2» når navnet er generisk (NextEpisodeText.line). */
 private fun nextLine(next: no.skjold.core.model.ItemSummary): String {
-    val title = next.title.ifBlank { next.showTitle.orEmpty() }
-    return (listOfNotNull(next.seasonNumber?.let { "S$it" }, next.episodeNumber?.let { "E$it" }) + listOfNotNull(title.ifBlank { null })).joinToString(" · ")
+    val title = if (next.episodeNumber == null && next.title.isBlank()) next.showTitle.orEmpty() else next.episodeTitle()
+    return listOfNotNull(next.seasonNumber?.let { "S$it" }, title.ifBlank { null }).joinToString(" · ")
 }
 
 /**

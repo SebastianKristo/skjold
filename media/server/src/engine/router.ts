@@ -24,6 +24,13 @@ interface Route {
 
 const routes: Route[] = [];
 
+/** Etterbehandling av alle svar fra motoren (f.eks. ekte episodenavn, episodeNames.ts). Feil her stopper aldri svaret. */
+type ResultFilter = (out: unknown) => Promise<void>;
+const filters: ResultFilter[] = [];
+export function onResult(fn: ResultFilter) {
+  filters.push(fn);
+}
+
 function compile(pattern: string) {
   const keys: string[] = [];
   const src = pattern
@@ -77,6 +84,7 @@ export function installInterceptor(app: FastifyInstance) {
     const out = await m.route.handler(req, reply, m.params);
     if (out === PASS) return;
     if (out === reply || reply.sent) return reply;
+    for (const f of filters) await f(out).catch(() => undefined);
     reply.send(out);
     return reply;
   });
