@@ -83,6 +83,15 @@ export function Scrubber({ current, duration, buffered, segments, onSeek, onScru
   const tip = drag ?? hover;
   const zones = segments.filter((s) => s.end > s.start && (s.type === 'intro' || s.type === 'credits' || s.type === 'recap' || s.type === 'commercial'));
   const tipZone = tip != null ? zones.find((s) => tip >= s.start && tip < s.end) : undefined;
+  // Forhåndsbildet holdes inne i tidslinjen: midten følger pekeren, men aldri så langt at bildet går ut av
+  // skjermen i starten eller slutten (eierens skjermbilde 2.12.2026).
+  const tipLeft = (v: number) => {
+    const width = ref.current?.clientWidth ?? 0;
+    const half = trickplay ? (trickplay.width * 0.75 + 8) / 2 : 34;
+    if (!width || width < half * 2) return pct(v);
+    const x = Math.min(1, Math.max(0, v / d)) * width;
+    return `${Math.min(width - half, Math.max(half, x))}px`;
+  };
 
   return (
     <div
@@ -123,7 +132,7 @@ export function Scrubber({ current, duration, buffered, segments, onSeek, onScru
       </div>
       <div className="scrub__thumb" style={{ left: pct(shown) }} />
       {tip != null && (
-        <div className={`scrub__tip ${trickplay ? 'scrub__tip--preview' : ''}`} style={{ left: pct(tip) }}>
+        <div className={`scrub__tip ${trickplay ? 'scrub__tip--preview' : ''}`} style={{ left: tipLeft(tip) }}>
           {trickplay && <div className="scrub__preview" style={trickplayStyle(trickplay, tip, 0.75)} aria-hidden="true" />}
           <span className="scrub__tip-row">
             {tipZone && (
