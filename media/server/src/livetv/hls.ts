@@ -181,6 +181,10 @@ export interface RewriteOptions {
   keyUrl?: (uri: string) => string;
   /** Ny adresse for et segment (standard: rett til kilden, absolutt) */
   segmentUrl?: (uri: string) => string;
+  /** Ny adresse for init-segmentet i EXT-X-MAP (fMP4; standard: rett til kilden, absolutt) */
+  mapUrl?: (uri: string) => string;
+  /** Start ved live-kanten: EXT-X-START med TIME-OFFSET = −3 × målvarigheten (bare direkte-lister) */
+  startAtEdge?: boolean;
 }
 
 /**
@@ -235,10 +239,21 @@ export function rewriteMediaPlaylist(text: string, base: string, opts: RewriteOp
   }
   const mediaSeq = Number(/^#EXT-X-MEDIA-SEQUENCE:(\d+)/m.exec(text)?.[1] ?? 0);
   const discSeq = Number(/^#EXT-X-DISCONTINUITY-SEQUENCE:(\d+)/m.exec(text)?.[1] ?? 0);
+  const edge = !!opts.startAtEdge && live;
   const outHead = [
     '#EXTM3U',
-    ...head.filter((l) => l !== '#EXTM3U' && !/^#EXT-X-(MEDIA-SEQUENCE|DISCONTINUITY-SEQUENCE|ENDLIST)\b/.test(l) && !(dropped && /^#EXT-X-PLAYLIST-TYPE:\s*EVENT/.test(l))),
+    ...head.filter(
+      (l) =>
+        l !== '#EXTM3U' &&
+        !/^#EXT-X-(MEDIA-SEQUENCE|DISCONTINUITY-SEQUENCE|ENDLIST)\b/.test(l) &&
+        !(dropped && /^#EXT-X-PLAYLIST-TYPE:\s*EVENT/.test(l)) &&
+        !(edge && /^#EXT-X-START:/.test(l)),
+    ),
   ];
+  if (edge) {
+    const target = Number(/^#EXT-X-TARGETDURATION:(\d+)/m.exec(text)?.[1] ?? 0) || 6;
+    outHead.push(`#EXT-X-START:TIME-OFFSET=-${3 * target},PRECISE=NO`);
+  }
   outHead.push(`#EXT-X-MEDIA-SEQUENCE:${mediaSeq + dropped}`);
   if (discSeq + droppedDisc > 0) outHead.push(`#EXT-X-DISCONTINUITY-SEQUENCE:${discSeq + droppedDisc}`);
   const seg = opts.segmentUrl ?? ((u: string) => u);
@@ -250,7 +265,8 @@ export function rewriteMediaPlaylist(text: string, base: string, opts: RewriteOp
         out.push(
           t.replace(/URI="([^"]+)"/, () => `URI="${k.uri && isPlainAes(k) && opts.keyUrl ? opts.keyUrl(k.uri) : (k.uri ?? '')}"`),
         );
-      } else if (/URI="/.test(t)) out.push(t.replace(/URI="([^"]+)"/g, (_m, u: string) => `URI="${abs(u, base)}"`));
+      } else if (t.startsWith('#EXT-X-MAP:') && opts.mapUrl) out.push(t.replace(/URI="([^"]+)"/, (_m, u: string) => `URI="${opts.mapUrl!(abs(u, base))}"`));
+      else if (/URI="/.test(t)) out.push(t.replace(/URI="([^"]+)"/g, (_m, u: string) => `URI="${abs(u, base)}"`));
       else out.push(t);
     }
     out.push(seg(abs(e.uri, base)));

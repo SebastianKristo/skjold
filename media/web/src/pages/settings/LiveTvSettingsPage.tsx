@@ -264,7 +264,15 @@ function Channels({
           })
         )}
       </div>
-      {details && <TestDetails name={details.name} test={details.test} onClose={() => setDetails(null)} />}
+      {details && (
+        <TestDetails
+          name={details.name}
+          test={details.test}
+          onClose={() => setDetails(null)}
+          refreshing={busy === 'refresh'}
+          onRefresh={() => void apply('refresh', async () => (await livetvApi.admin.refresh()).overview, 'Jellyfin leser kanalene på nytt – test igjen om et minutt')}
+        />
+      )}
     </Section>
   );
 }
@@ -272,8 +280,31 @@ function Channels({
 const mbit = (bw: number) => (bw ? `${(bw / 1_000_000).toFixed(1).replace('.', ',')} Mbit/s` : '–');
 
 /** «Test kanalen»: variantene, kodekene, sporene og konklusjonen (svart bilde: finnes det et bildespor?). */
-function TestDetails({ name, test, onClose }: { name: string; test: LiveChannelTest; onClose: () => void }) {
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'aldri');
+const INPUT_KIND: Record<string, string> = {
+  skjold: 'Skjold-adressen (riktig)',
+  'annen-skjold': 'en gammel Skjold-adresse',
+  kilden: 'rett fra kringkasteren (gammel adresse)',
+  ukjent: 'ukjent',
+};
+const FFMPEG_KIND: Record<string, string> = { hardware: 'maskinvarekodingen', source: 'kilden', stopped: 'stoppet uten feil', other: 'annen feil' };
+
+function TestDetails({
+  name,
+  test,
+  onClose,
+  onRefresh,
+  refreshing,
+}: {
+  name: string;
+  test: LiveChannelTest;
+  onClose: () => void;
+  onRefresh: () => void;
+  refreshing: boolean;
+}) {
   const d = test.diagnosis;
+  const jf = test.jellyfin && 'verdict' in test.jellyfin ? test.jellyfin : null;
+  const jfError = test.jellyfin ? test.jellyfin.error : null;
   return (
     <Drawer title={`Test av ${name}`} onClose={onClose} wide>
       {d ? (
@@ -360,6 +391,84 @@ function TestDetails({ name, test, onClose }: { name: string; test: LiveChannelT
               </div>
             )}
           </div>
+          {test.direct && (
+            <Note tone={test.direct.ok ? 'green' : undefined}>
+              {test.direct.ok
+                ? `Direkte avspilling via Skjold: ja (${test.direct.codecs.join(', ')}). Spillerne bruker den først og faller tilbake til Jellyfin hvis den feiler.`
+                : `Direkte avspilling via Skjold: nei – ${test.direct.reason}. Kanalen spilles gjennom Jellyfin.`}
+            </Note>
+          )}
+          {(jf || jfError) && (
+            <div className="ltv-diag">
+              <div className="ltv-diag__meta">
+                <b>Jellyfin-veien</b>
+              </div>
+              {jf && (
+                <Note
+                  tone={jf.needsRefresh || (jf.ffmpeg && jf.ffmpeg.kind !== 'stopped') ? 'red' : 'green'}
+                  action={
+                    jf.needsRefresh ? (
+                      <Button size="sm" onClick={onRefresh} disabled={refreshing}>
+                        {refreshing ? 'Oppdaterer …' : 'Oppdater kanaler i Jellyfin'}
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  {jf.verdict}
+                </Note>
+              )}
+              {jfError && <Note tone="red">{jfError}</Note>}
+              {jf && (
+                <ol className="ltv-diag__steps">
+                  {jf.tuner && (
+                    <li className={jf.tuner.ok ? 'is-ok' : 'is-bad'}>
+                      <Dot tone={jf.tuner.ok ? 'green' : 'red'} />
+                      <b>Tuneren</b> <span>{jf.tuner.detail}</span>
+                    </li>
+                  )}
+                  <li className={jf.hits.feed ? 'is-ok' : 'is-bad'}>
+                    <Dot tone={jf.hits.feed ? 'green' : 'red'} />
+                    <b>Hentet fra Skjold</b>{' '}
+                    <span>
+                      hovedlisten {when(jf.hits.feed)} · medielisten {when(jf.hits.media)} · nøkkelen {when(jf.hits.key)}
+                    </span>
+                  </li>
+                  {jf.ffmpeg ? (
+                    <li className={jf.ffmpeg.inputKind === 'skjold' && jf.ffmpeg.kind === 'stopped' ? 'is-ok' : 'is-bad'}>
+                      <Dot tone={jf.ffmpeg.inputKind === 'skjold' && jf.ffmpeg.kind === 'stopped' ? 'green' : 'red'} />
+                      <b>ffmpeg</b>{' '}
+                      <span>
+                        {when(jf.ffmpeg.at)} · leser fra {INPUT_KIND[jf.ffmpeg.inputKind] ?? jf.ffmpeg.inputKind} · {FFMPEG_KIND[jf.ffmpeg.kind] ?? jf.ffmpeg.kind}
+                      </span>
+                    </li>
+                  ) : (
+                    <li className="is-bad">
+                      <Dot tone="red" />
+                      <b>ffmpeg</b> <span>ingen logg for kanalen i Jellyfin</span>
+                    </li>
+                  )}
+                </ol>
+              )}
+              {jf?.ffmpeg && (
+                <>
+                  {jf.ffmpeg.input && (
+                    <div className="ltv-diag__meta">
+                      Inndata: <span className="mono">{jf.ffmpeg.input}</span>
+                    </div>
+                  )}
+                  {jf.ffmpeg.errorLines.length > 0 && (
+                    <pre className="ltv-diag__log mono">{jf.ffmpeg.errorLines.join('\n')}</pre>
+                  )}
+                  {jf.ffmpeg.command && (
+                    <details className="ltv-diag__meta">
+                      <summary>Kommandoen ({jf.ffmpeg.name})</summary>
+                      <pre className="ltv-diag__log mono">{jf.ffmpeg.command}</pre>
+                    </details>
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </>
       ) : (
         <Note tone="red">{test.error ?? 'Ingen detaljer'}</Note>

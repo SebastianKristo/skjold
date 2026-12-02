@@ -1,0 +1,405 @@
+/**
+ * Direkte avspilling av direkte-TV gjennom Skjold – uten Jellyfin-omkoding (docs/DIREKTE-TV.md § Direkte avspilling).
+ *
+ * For kanaler der hovedlisten sier H.264 (avc1/avc3) og AAC (mp4a.40.x) spiller klienten kringkasterens HLS selv,
+ * men alt går gjennom Skjold-serveren:
+ *
+ *   /api/livetv/play/<kanal>/master.m3u8?a=&q=&x=&s=   hovedlisten: variantene med H.264 + AAC (opp til brukerens kvalitet)
+ *   /api/livetv/play/<kanal>/media.m3u8?a=&x=&u=&s=    medielisten: fersk fra kringkasteren, de siste 15 segmentene,
+ *                                                     start ved live-kanten, nøkkelen og segmentene via Skjold
+ *   /api/livetv/play/<kanal>/key?a=&x=&u=&s=           AES-128-nøkkelen (hentet slik en nettleserspiller gjør det)
+ *   /api/livetv/play/<kanal>/seg/<navn>?a=&x=&u=&s=    segmentene, strømmet rett gjennom (ingen bufring)
+ *
+ * Da slipper klienten CORS mot kringkasterens CDN, og geosperren gjelder serverens IP (som står i hjemlandet).
+ * Adressene er signert per bruker og kanal (HMAC med en nøkkel avledet av den hemmelige feed-nøkkelen): hovedlisten og
+ * medielisten i 8 timer, nøkkelen og segmentene i 10–20 minutter (de signeres på nytt i hver ny medieliste). Proxyen
+ * henter bare adresser Skjold selv har skrevet inn i listene, og bare fra vertene i den valgte strømmen – den er ingen
+ * åpen proxy. Vanlig HLS-kryptering (AES-128 med åpen nøkkel) er ikke DRM; SAMPLE-AES, FairPlay og Widevine røres ikke.
+ */
+import crypto from 'node:crypto';
+import { get } from '../db.js';
+import { HttpError } from '../util/misc.js';
+import { qualityById } from '../playback/profiles.js';
+import { parseMasterPlaylist, pickVariant, type HlsMaster, type HlsVariant } from './m3u.js';
+import { defaultFetcher, hostOf, maskUrl, parseMediaPlaylist, rewriteMediaPlaylist, type Fetcher } from './hls.js';
+import { derivedSecret, fetchMediaPlaylist } from './stream.js';
+import { presetById, type PresetChannel } from './presets.js';
+import { forgetResolved, resolveStream } from './resolve.js';
+import { sourceById, type ChannelRow } from './store.js';
+
+/** Segmenter fra live-kanten i medielisten klienten får (ca. 60 s hos NRK) */
+export const DIRECT_EDGE_SEGMENTS = 15;
+/** Hovedlisten og medielisten (klienten bruker samme adresse så lenge kanalen står på) */
+export const PLAY_TTL_S = 8 * 3600;
+/** Nøkkelen og segmentene: står i hver ny medieliste, så de kan være korte (rundes av til 10 min) */
+const SHORT_WINDOW_S = 600;
+
+export type PlayKind = 'm' | 'v' | 'k' | 's';
+
+const secret = () => derivedSecret('skjold-livetv-play');
+const sig = (kind: PlayKind, channelId: string, userId: string, exp: number, data: string) =>
+  crypto.createHmac('sha256', secret()).update(`${kind}\n${channelId}\n${userId}\n${exp}\n${data}`).digest('base64url').slice(0, 32);
+
+const qs = (p: Record<string, string | number>) => new URLSearchParams(Object.entries(p).map(([k, v]) => [k, String(v)])).toString();
+const base = (channelId: string) => `/api/livetv/play/${encodeURIComponent(channelId)}`;
+
+/** Signert adresse til hovedlisten (relativ til serveren – klienten legger på sin egen adresse). */
+export function playMasterUrl(channelId: string, userId: string, quality: string, nowMs = Date.now()): string {
+  const exp = Math.floor(nowMs / 1000) + PLAY_TTL_S;
+  return `${base(channelId)}/master.m3u8?${qs({ a: userId, q: quality, x: exp, s: sig('m', channelId, userId, exp, quality) })}`;
+}
+
+export interface PlayAuth {
+  userId: string;
+  /** Utløpet for hovedlisten/medielisten (sekunder) */
+  exp: number;
+}
+
+/** Adressen til en medieliste: lever like lenge som hovedlisten den står i. */
+export function playMediaUrl(channelId: string, auth: PlayAuth, upstream: string): string {
+  return `${base(channelId)}/media.m3u8?${qs({ a: auth.userId, x: auth.exp, u: upstream, s: sig('v', channelId, auth.userId, auth.exp, upstream) })}`;
+}
+
+const shortExp = (auth: PlayAuth, nowMs: number) => Math.min(auth.exp, (Math.floor(nowMs / 1000 / SHORT_WINDOW_S) + 2) * SHORT_WINDOW_S);
+
+/** Nøkkeladressen: lik i 10 min (spilleren henter nøkkelen på nytt bare når adressen endrer seg). */
+export function playKeyUrl(channelId: string, auth: PlayAuth, upstream: string, nowMs = Date.now()): string {
+  const exp = shortExp(auth, nowMs);
+  return `${base(channelId)}/key?${qs({ a: auth.userId, x: exp, u: upstream, s: sig('k', channelId, auth.userId, exp, upstream) })}`;
+}
+
+/** Filnavnet i segmentadressen (spillere som ExoPlayer ser på endelsen): bare trygge tegn. */
+export function segmentName(upstream: string): string {
+  let name = '';
+  try {
+    name = new URL(upstream).pathname.split('/').pop() ?? '';
+  } catch {
+    /* ugyldig */
+  }
+  name = name.replace(/[^\w.-]/g, '').slice(-60);
+  return name && /\.\w{1,5}$/.test(name) ? name : 'seg.ts';
+}
+
+export function playSegmentUrl(channelId: string, auth: PlayAuth, upstream: string, nowMs = Date.now()): string {
+  const exp = shortExp(auth, nowMs);
+  return `${base(channelId)}/seg/${segmentName(upstream)}?${qs({ a: auth.userId, x: exp, u: upstream, s: sig('s', channelId, auth.userId, exp, upstream) })}`;
+}
+
+const userActive = (userId: string) => {
+  try {
+    // `active` kommer fra avatars.ts (0 = deaktivert, f.eks. fjernet i Skjold Cloud)
+    const u = get<{ active?: number }>('SELECT * FROM users WHERE id = ?', userId);
+    return !!u && u.active !== 0;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Sjekker signaturen, utløpet og at brukeren fortsatt finnes. `data` er kvaliteten (hovedlisten) eller adressen hos
+ * kringkasteren (resten). Gir brukeren og utløpet, eller null.
+ */
+export function verifyPlay(
+  kind: PlayKind,
+  channelId: string,
+  q: { a?: unknown; x?: unknown; s?: unknown; u?: unknown; q?: unknown },
+  nowMs = Date.now(),
+  isActive: (userId: string) => boolean = userActive,
+): (PlayAuth & { data: string }) | null {
+  const userId = q.a;
+  const data = kind === 'm' ? q.q : q.u;
+  if (typeof userId !== 'string' || !userId || typeof q.s !== 'string' || typeof data !== 'string' || !/^\d+$/.test(String(q.x ?? ''))) return null;
+  const exp = Number(q.x);
+  if (exp * 1000 < nowMs) return null;
+  if (kind !== 'm' && !/^https?:\/\//i.test(data)) return null;
+  const want = Buffer.from(sig(kind, channelId, userId, exp, data));
+  const got = Buffer.from(q.s);
+  if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return null;
+  if (!isActive(userId)) return null;
+  return { userId, exp, data };
+}
+
+// ---------------------------------------------------------------- vertene i strømmen
+
+/** Vertene i strømmen per kanal (hovedliste, medielister, nøkkel, segmenter) – bare disse kan proxyen hente fra. */
+const hosts = new Map<string, Map<string, number>>();
+const HOST_TTL_MS = 12 * 3600_000;
+
+export function allowHosts(channelId: string, urls: (string | null | undefined)[]) {
+  let m = hosts.get(channelId);
+  if (!m) hosts.set(channelId, (m = new Map()));
+  const t = Date.now();
+  for (const u of urls) {
+    const h = u ? hostOf(u) : '';
+    if (h) m.set(h.toLowerCase(), t);
+  }
+}
+
+export function hostAllowed(channelId: string, url: string): boolean {
+  const seen = hosts.get(channelId)?.get(hostOf(url).toLowerCase());
+  return seen != null && Date.now() - seen < HOST_TTL_MS;
+}
+
+export function forgetHosts() {
+  hosts.clear();
+  masters.clear();
+}
+
+// ---------------------------------------------------------------- hvilke varianter som kan spilles direkte (rent – testet)
+
+const H264 = /^avc[13]\./i;
+const AAC = /^mp4a\.40\.\d+$/i;
+
+const heightOf = (v: HlsVariant) => Number(/x(\d+)/.exec(v.resolution ?? '')?.[1] ?? 0);
+
+export type DirectPick = { variants: HlsVariant[]; codecs: string[] } | { variants: null; reason: string };
+
+/**
+ * Variantene klienten kan spille selv: med bilde, H.264 og AAC (står i CODECS) og lyden i samme spor, opp til kvaliteten brukeren har valgt
+ * (bitrate og høyde). Den Skjold ville valgt for Jellyfin står først (spillerne starter med den første), så resten
+ * fra lav til høy. Mangler CODECS, spilles kanalen gjennom Jellyfin som før.
+ */
+export function directVariants(master: HlsMaster, limit: { maxBandwidth?: number | null; maxHeight?: number | null } = {}): DirectPick {
+  if (!master.variants.length) return { variants: null, reason: 'kilden er en medieliste uten kodekinformasjon' };
+  const video = master.variants.filter((v) => v.hasVideo && !v.audioOnly);
+  if (!video.length) return { variants: null, reason: 'ingen variant med bilde' };
+  const ok = video.filter(
+    (v) => v.videoCodecs.length > 0 && v.videoCodecs.every((c) => H264.test(c)) && v.audioCodecs.length > 0 && v.audioCodecs.every((c) => AAC.test(c)),
+  );
+  if (!ok.length) {
+    if (video.every((v) => !v.codecs.length)) return { variants: null, reason: 'hovedlisten sier ikke hvilke kodeker strømmen har' };
+    const codecs = [...new Set(video.flatMap((v) => v.codecs))].join(', ');
+    return { variants: null, reason: `kodekene er ${codecs} – direkte avspilling krever H.264 og AAC` };
+  }
+  // Lyden i samme spor som bildet: hls.js-utgaven i nettleseren spiller ikke egne lydspor (og det er færre lister å hente)
+  const muxed = ok.filter((v) => !v.separateAudio);
+  if (!muxed.length) return { variants: null, reason: 'lyden ligger i et eget spor' };
+  const fits = muxed.filter((v) => (!limit.maxBandwidth || v.bandwidth <= limit.maxBandwidth) && (!limit.maxHeight || !heightOf(v) || heightOf(v) <= limit.maxHeight));
+  const pool = fits.length ? fits : [[...muxed].sort((a, b) => a.bandwidth - b.bandwidth)[0]!];
+  const first = pickVariant({ ...master, variants: pool })?.variant ?? pool[0]!;
+  const variants = [first, ...pool.filter((v) => v !== first).sort((a, b) => a.bandwidth - b.bandwidth)];
+  return { variants, codecs: [...new Set(variants.flatMap((v) => [...v.videoCodecs, ...v.audioCodecs]))] };
+}
+
+const absUrl = (u: string, b: string) => {
+  try {
+    return new URL(u, b).toString();
+  } catch {
+    return u;
+  }
+};
+
+/**
+ * Ren: hovedlisten klienten får – de valgte variantene og lydsporene deres, med medielistene via Skjold (`media`).
+ * Undertekster (egne lister) og I-frame-lister tas ikke med.
+ */
+export function directMasterPlaylist(master: HlsMaster, masterUrl: string, variants: HlsVariant[], media: (upstream: string) => string): string {
+  const groups = new Set(variants.map((v) => v.audioGroup).filter(Boolean) as string[]);
+  const version = master.head.find((l) => l.startsWith('#EXT-X-VERSION'));
+  const out = ['#EXTM3U'];
+  if (version) out.push(version.trim());
+  if (master.head.some((l) => l.trim() === '#EXT-X-INDEPENDENT-SEGMENTS')) out.push('#EXT-X-INDEPENDENT-SEGMENTS');
+  for (const r of master.renditions) {
+    if (r.type !== 'AUDIO' || !groups.has(r.group)) continue;
+    out.push(r.uri ? r.line.replace(/URI="([^"]+)"/, () => `URI="${media(absUrl(r.uri!, masterUrl))}"`) : r.line);
+  }
+  for (const v of variants) {
+    out.push(v.inf.replace(/,SUBTITLES="[^"]*"/, '').replace(/,CLOSED-CAPTIONS=("[^"]*"|NONE)/, ''));
+    out.push(media(absUrl(v.uri, masterUrl)));
+  }
+  return `${out.join('\n')}\n`;
+}
+
+// ---------------------------------------------------------------- henting
+
+const masters = new Map<string, { text: string; url: string; at: number }>();
+const MASTER_TTL_MS = 20_000;
+
+const userAgentOf = (row: ChannelRow) => (row.preset_id ? null : sourceById(row.source_id)?.user_agent ?? null);
+const withUa = (fetcher: Fetcher, ua: string | null): Fetcher => (u, o) => fetcher(u, { ...o, userAgent: o?.userAgent ?? ua });
+
+/** Hovedlisten fra kringkasteren (bufret 20 s, så oppstarten ikke henter den to ganger). */
+export async function upstreamMaster(row: ChannelRow, fetcher: Fetcher = defaultFetcher): Promise<{ text: string; url: string }> {
+  const c = masters.get(row.id);
+  if (c && Date.now() - c.at < MASTER_TTL_MS) return c;
+  const preset = presetById(row.preset_id) ?? null;
+  const get = withUa(fetcher, userAgentOf(row));
+  const once = async (): Promise<{ status: number; text: string; url: string }> => {
+    const url = preset ? await resolveStream(preset) : row.stream_url;
+    if (!url) throw new HttpError(404, 'Kanalen har ingen adresse');
+    const r = await get(url, { maxBytes: 2 * 1024 * 1024, range: false });
+    return { status: r.status, text: r.body.toString('utf8'), url: r.url || url };
+  };
+  let r = await once();
+  if (r.status >= 400 && preset) {
+    // Utløpt token: slå opp på nytt
+    forgetResolved(preset.id);
+    r = await once();
+  }
+  if (r.status >= 400) throw new HttpError(502, `Kilden ga ${r.status} på hovedlisten`);
+  if (!r.text.trimStart().startsWith('#EXTM3U')) throw new HttpError(502, 'Kilden ga ikke en HLS-liste');
+  const out = { text: r.text, url: r.url, at: Date.now() };
+  masters.set(row.id, out);
+  return out;
+}
+
+const limitsOf = (qualityId: string) => {
+  const q = qualityById(qualityId);
+  return { maxBandwidth: q.videoBitrate ? (q.videoBitrate + (q.audioBitrate ?? 192)) * 1000 : null, maxHeight: q.maxHeight };
+};
+
+/** Hovedlisten klienten får (route: master.m3u8). */
+export async function directMaster(row: ChannelRow, auth: PlayAuth, qualityId: string, fetcher?: Fetcher): Promise<string> {
+  const m = await upstreamMaster(row, fetcher);
+  const master = parseMasterPlaylist(m.text);
+  const pick = directVariants(master, limitsOf(qualityId));
+  if (!pick.variants) throw new HttpError(502, `Kanalen kan ikke spilles direkte: ${pick.reason}`);
+  allowHosts(row.id, [m.url, ...pick.variants.map((v) => absUrl(v.uri, m.url)), ...master.renditions.map((r) => (r.uri ? absUrl(r.uri, m.url) : null))]);
+  return directMasterPlaylist(master, m.url, pick.variants, (u) => playMediaUrl(row.id, auth, u));
+}
+
+/** De siste `n` delene av stien (uten spørrestreng), f.eks. «720p/index.m3u8». */
+const tailOf = (u: string, n: number) => {
+  const path = u.replace(/[?#].*$/, '').replace(/^[a-z]+:\/\/[^/]+/i, '');
+  return path.split('/').filter(Boolean).slice(-n).join('/');
+};
+
+/**
+ * Ny hovedliste etter utløpt token: samme variant som før (samme to siste stideler, ellers samme filnavn når bare én
+ * har det), ellers den Skjold ville valgt.
+ */
+export const sameVariant = (old: string) => (master: HlsMaster): string | null => {
+  const all = [...master.variants.map((v) => v.uri), ...(master.renditions.map((r) => r.uri).filter(Boolean) as string[])];
+  const two = all.filter((u) => tailOf(u, 2) && tailOf(u, 2) === tailOf(old, 2));
+  if (two.length === 1) return two[0]!;
+  const one = all.filter((u) => tailOf(u, 1) === tailOf(old, 1));
+  if (one.length === 1) return one[0]!;
+  return pickVariant(master)?.variant.uri ?? null;
+};
+
+/** Medielisten klienten får (route: media.m3u8): live-kanten, nøkkelen og segmentene via Skjold. */
+export async function directMedia(row: ChannelRow, auth: PlayAuth, upstream: string, fetcher: Fetcher = defaultFetcher, nowMs = Date.now()): Promise<string> {
+  const preset: PresetChannel | null = presetById(row.preset_id) ?? null;
+  const r = await fetchMediaPlaylist(row.id, preset, upstream, sameVariant(upstream), withUa(fetcher, userAgentOf(row)));
+  if (/#EXT-X-STREAM-INF:/.test(r.text)) throw new HttpError(502, 'Kilden ga en hovedliste der det skulle vært en medieliste');
+  const parsed = parseMediaPlaylist(r.text, r.url);
+  if (parsed.drm) throw new HttpError(502, `Strømmen er DRM-beskyttet (${parsed.encryption}) – den spilles ikke av Skjold`);
+  const tail = parsed.entries.slice(-DIRECT_EDGE_SEGMENTS - 1);
+  allowHosts(row.id, [r.url, parsed.init, ...tail.map((e) => e.uri), ...tail.map((e) => e.key?.uri)]);
+  const seg = (u: string) => playSegmentUrl(row.id, auth, u, nowMs);
+  return rewriteMediaPlaylist(r.text, r.url, {
+    keep: DIRECT_EDGE_SEGMENTS,
+    startAtEdge: true,
+    keyUrl: (k) => playKeyUrl(row.id, auth, k, nowMs),
+    segmentUrl: seg,
+    mapUrl: seg,
+  });
+}
+
+const SEGMENT_TYPES: Record<string, string> = {
+  ts: 'video/mp2t',
+  m4s: 'video/iso.segment',
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  vtt: 'text/vtt',
+};
+
+/** Content-Type for et segment: kildens, ellers fra endelsen (MPEG-TS når den er ukjent). */
+export function segmentType(upstreamType: string | null, upstream: string): string {
+  const t = (upstreamType ?? '').split(';')[0]!.trim().toLowerCase();
+  if (t && t !== 'application/octet-stream' && t !== 'binary/octet-stream') return t;
+  const ext = /\.(\w+)$/.exec(segmentName(upstream))?.[1]?.toLowerCase() ?? '';
+  return SEGMENT_TYPES[ext] ?? 'video/mp2t';
+}
+
+/**
+ * Åpner et segment hos kringkasteren for strømming (pipe) til klienten. `Range` sendes videre (EXT-X-BYTERANGE).
+ * Tidsavbrudd bare til svaret begynner; avbryter klienten, avbrytes hentingen (`signal`).
+ */
+export async function openSegment(
+  row: ChannelRow,
+  upstream: string,
+  opts: { range?: string; signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
+): Promise<Response> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(new Error('svarte ikke i tide')), 15_000);
+  opts.signal?.addEventListener('abort', () => ac.abort(opts.signal!.reason), { once: true });
+  try {
+    return await (opts.fetchImpl ?? fetch)(upstream, {
+      headers: {
+        'User-Agent': userAgentOf(row) || 'SkjoldMedia/1 (+https://github.com/SebastianKristo/skjold)',
+        Accept: '*/*',
+        ...(opts.range ? { Range: opts.range } : {}),
+      },
+      redirect: 'follow',
+      signal: ac.signal,
+    });
+  } catch (e: any) {
+    throw new HttpError(502, `Får ikke hentet segmentet fra ${maskUrl(upstream)} (${e?.message ?? e})`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------------------------------------------------------------- kan kanalen spilles direkte?
+
+export interface DirectPlay {
+  /** Hovedlisten via Skjold (relativ adresse, signert for brukeren og kanalen) */
+  url: string;
+  /** Kodekene i variantene, f.eks. ["avc1.64001f", "mp4a.40.2"] */
+  codecs: string[];
+  /** Antall varianter klienten får */
+  variants: number;
+  /** Den første (startvarianten), f.eks. «1280x720» */
+  resolution: string | null;
+  /** «AES-128» når segmentene er kryptert med vanlig HLS-kryptering */
+  encryption: string | null;
+}
+
+/**
+ * Sjekker om kanalen kan spilles direkte via Skjold: hovedlisten (H.264 + AAC) og startvariantens medieliste (svarer,
+ * ingen DRM). Gir adressen klienten skal bruke, eller grunnen til at Jellyfin må omkode.
+ */
+export async function directPlayFor(
+  row: ChannelRow,
+  userId: string,
+  qualityId: string,
+  fetcher: Fetcher = defaultFetcher,
+): Promise<{ ok: true; play: DirectPlay } | { ok: false; reason: string }> {
+  try {
+    const m = await upstreamMaster(row, fetcher);
+    const master = parseMasterPlaylist(m.text);
+    const pick = directVariants(master, limitsOf(qualityId));
+    if (!pick.variants) return { ok: false, reason: pick.reason };
+    const first = pick.variants[0]!;
+    const mediaUrl = absUrl(first.uri, m.url);
+    const r = await withUa(fetcher, userAgentOf(row))(mediaUrl, { maxBytes: 8 * 1024 * 1024, range: false });
+    if (r.status >= 400) return { ok: false, reason: `kilden ga ${r.status} på medielisten` };
+    const parsed = parseMediaPlaylist(r.body.toString('utf8'), r.url || mediaUrl);
+    if (parsed.drm) return { ok: false, reason: `strømmen er DRM-beskyttet (${parsed.encryption})` };
+    allowHosts(row.id, [m.url, mediaUrl, r.url, ...pick.variants.map((v) => absUrl(v.uri, m.url))]);
+    return {
+      ok: true,
+      play: {
+        url: playMasterUrl(row.id, userId, qualityId),
+        codecs: pick.codecs,
+        variants: pick.variants.length,
+        resolution: first.resolution,
+        encryption: parsed.encryption,
+      },
+    };
+  } catch (e: any) {
+    return { ok: false, reason: String(e?.message ?? e) };
+  }
+}
+
+/** For «Test»: kan kanalen spilles direkte (ut fra variantene i hovedlisten og krypteringen)? */
+export function directVerdict(masterText: string | null, drm: boolean): { ok: boolean; codecs: string[]; reason: string | null } {
+  if (!masterText) return { ok: false, codecs: [], reason: 'fikk ikke hovedlisten' };
+  const pick = directVariants(parseMasterPlaylist(masterText));
+  if (!pick.variants) return { ok: false, codecs: [], reason: pick.reason };
+  if (drm) return { ok: false, codecs: pick.codecs, reason: 'strømmen er DRM-beskyttet' };
+  return { ok: true, codecs: pick.codecs, reason: null };
+}

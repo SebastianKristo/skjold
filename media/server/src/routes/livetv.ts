@@ -25,6 +25,9 @@ import { GEO_LABEL, NOT_AVAILABLE, PRESET_GROUPS, PRESETS, presetById } from '..
 import { resolveStream, forgetResolved } from '../livetv/resolve.js';
 import { proxiedMaster, proxiedMedia, mediaPlaylistFor, keyFor, verifyStream } from '../livetv/stream.js';
 import { maskUrl, streamProblem, setStreamProblem, hostOf } from '../livetv/hls.js';
+import { directMaster, directMedia, directPlayFor, directVerdict, hostAllowed, openSegment, segmentType, upstreamMaster, verifyPlay } from '../livetv/direct.js';
+import { jellyfinCheck, noteJellyfinHit } from '../livetv/jfdiag.js';
+import { qualityById } from '../playback/profiles.js';
 import { presetXmltv, sourceM3u, guideStatus, forgetGuide } from '../livetv/feeds.js';
 import {
   PRESET_SOURCE, activeCount, channelById, channels, channelsOf, defaultInternalUrl, ensurePresetSource, feedKeyOk, freeNumber,
@@ -36,7 +39,7 @@ import {
 } from '../livetv/jellyfin.js';
 
 /** Offentlige stier (nøkkel / uforutsigbare id-er) – brukes i index.ts. */
-export const LIVETV_PUBLIC = /^\/api\/livetv\/(feed|images|stream)\//;
+export const LIVETV_PUBLIC = /^\/api\/livetv\/(feed|images|stream|play)\//;
 
 const UA = 'SkjoldMedia/1 (+https://github.com/SebastianKristo/skjold)';
 const MAX_LIST_BYTES = 30 * 1024 * 1024;
@@ -204,7 +207,8 @@ function scheduleSync() {
   if (syncTimer) clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
     syncTimer = null;
-    if (liveReady()) void syncJellyfin().catch(() => undefined);
+    // Med «Refresh Guide»: Jellyfin leser spillelisten på nytt, så kanalene får Skjold-adressene (= «Oppdater kanaler i Jellyfin»)
+    if (liveReady()) void syncJellyfin({ refreshGuide: true }).catch(() => undefined);
   }, 2000);
   syncTimer.unref?.();
 }
@@ -354,6 +358,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
     const row = m ? channelById(m[1]!) : undefined;
     const preset = presetById(row?.preset_id);
     if (!row || !preset) throw notFound();
+    noteJellyfinHit(row.id, 'feed');
     let url: string;
     try {
       url = await resolveStream(preset);
@@ -383,6 +388,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
     if (!verifyStream(req.params.id, kind, req.query.u, req.query.x, req.query.s)) throw notFound();
     const row = channelById(req.params.id);
     if (!row) throw notFound();
+    noteJellyfinHit(row.id, 'media');
     try {
       const text = await mediaPlaylistFor(row.id, presetById(row.preset_id) ?? null, kind, req.query.u!);
       reply.header('Cache-Control', 'no-store');
@@ -397,6 +403,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
     if (!verifyStream(req.params.id, 'key', req.query.u, req.query.x, req.query.s)) throw notFound();
     const row = channelById(req.params.id);
     if (!row) throw notFound();
+    noteJellyfinHit(row.id, 'key');
     try {
       const { key, via } = await keyFor(row.id, presetById(row.preset_id) ?? null, req.query.u!);
       logKeyOk(req, row.name, req.query.u!, via);
@@ -406,6 +413,88 @@ export default async function livetvRoutes(app: FastifyInstance) {
       logStreamProblem(req, row.name, 'nøkkelen', String(e?.message ?? e), req.query.u!);
       throw e;
     }
+  });
+
+  // ---- Direkte avspilling via Skjold (signerte adresser per bruker og kanal – livetv/direct.ts) ----
+  type PlayQuery = { a?: string; q?: string; x?: string; u?: string; s?: string };
+  const playRow = (id: string) => {
+    const row = channelById(id);
+    if (!row || !row.enabled) throw notFound();
+    return row;
+  };
+  const cors = (reply: FastifyReply) => reply.header('Access-Control-Allow-Origin', '*').header('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges');
+
+  app.get<{ Params: { id: string }; Querystring: PlayQuery }>('/api/livetv/play/:id/master.m3u8', async (req, reply) => {
+    const auth = verifyPlay('m', req.params.id, req.query);
+    if (!auth) throw notFound();
+    const row = playRow(req.params.id);
+    try {
+      const text = await directMaster(row, auth, auth.data);
+      cors(reply).header('Cache-Control', 'no-store');
+      return reply.type('application/vnd.apple.mpegurl').send(text);
+    } catch (e: any) {
+      logStreamProblem(req, row.name, 'hovedlisten (direkte)', String(e?.message ?? e), row.stream_url ?? '');
+      throw e;
+    }
+  });
+
+  app.get<{ Params: { id: string }; Querystring: PlayQuery }>('/api/livetv/play/:id/media.m3u8', async (req, reply) => {
+    const auth = verifyPlay('v', req.params.id, req.query);
+    if (!auth) throw notFound();
+    const row = playRow(req.params.id);
+    // Bare vertene i den valgte strømmen (etter en omstart: hovedlisten hentes på nytt og vertene læres igjen)
+    if (!hostAllowed(row.id, auth.data)) {
+      await directMaster(row, auth, 'original').catch(() => undefined);
+      if (!hostAllowed(row.id, auth.data)) throw notFound();
+    }
+    try {
+      const text = await directMedia(row, auth, auth.data);
+      cors(reply).header('Cache-Control', 'no-store');
+      return reply.type('application/vnd.apple.mpegurl').send(text);
+    } catch (e: any) {
+      logStreamProblem(req, row.name, 'medielisten (direkte)', String(e?.message ?? e), auth.data);
+      throw e;
+    }
+  });
+
+  app.get<{ Params: { id: string }; Querystring: PlayQuery }>('/api/livetv/play/:id/key', async (req, reply) => {
+    const auth = verifyPlay('k', req.params.id, req.query);
+    if (!auth || !hostAllowed(req.params.id, auth.data)) throw notFound();
+    const row = playRow(req.params.id);
+    try {
+      const { key } = await keyFor(row.id, presetById(row.preset_id) ?? null, auth.data);
+      cors(reply).header('Cache-Control', 'private, max-age=120');
+      return reply.type('application/octet-stream').send(key);
+    } catch (e: any) {
+      logStreamProblem(req, row.name, 'nøkkelen (direkte)', String(e?.message ?? e), auth.data);
+      throw e;
+    }
+  });
+
+  app.get<{ Params: { id: string; name: string }; Querystring: PlayQuery }>('/api/livetv/play/:id/seg/:name', async (req, reply) => {
+    const auth = verifyPlay('s', req.params.id, req.query);
+    if (!auth || !hostAllowed(req.params.id, auth.data)) throw notFound();
+    const row = playRow(req.params.id);
+    // Hentingen avbrytes når klienten kobler fra (kanalbytte, lukket spiller)
+    const ac = new AbortController();
+    reply.raw.on('close', () => {
+      if (!reply.raw.writableFinished) ac.abort();
+    });
+    const range = typeof req.headers.range === 'string' ? req.headers.range : undefined;
+    const res = await openSegment(row, auth.data, { range, signal: ac.signal });
+    if (!res.ok || !res.body) {
+      void res.body?.cancel().catch(() => undefined);
+      logStreamProblem(req, row.name, 'segmentet (direkte)', `kilden ga ${res.status} på segmentet`, auth.data);
+      throw new HttpError(res.status === 404 || res.status === 410 ? 404 : 502, `Kilden ga ${res.status} på segmentet`);
+    }
+    cors(reply).header('Cache-Control', 'private, max-age=300');
+    reply.header('Content-Type', segmentType(res.headers.get('content-type'), auth.data));
+    for (const h of ['content-length', 'content-range', 'accept-ranges']) {
+      const v = res.headers.get(h);
+      if (v) reply.header(h, v);
+    }
+    reply.code(res.status === 206 ? 206 : 200);
+    return reply.send(Readable.fromWeb(res.body as any));
   });
 
   app.get<{ Params: { id: string } }>('/api/livetv/images/:id', async (req, reply) => {
@@ -448,7 +537,45 @@ export default async function livetvRoutes(app: FastifyInstance) {
     return (await recommended(req.user.id, limit)).filter((p) => visible.has(p.channelId));
   });
 
-  app.post<{ Params: { id: string } }>('/api/livetv/channels/:id/playback', async (req) => playChannel(req, req.params.id));
+  /**
+   * Start en kanal. `direct: true` (nye klienter): spilles kanalen direkte via Skjold (H.264 + AAC), får klienten
+   * `method: "direct"` og `directPlay` uten at Jellyfin åpner strømmen. Ellers – og når klienten faller tilbake
+   * (`direct: false`, `fallbackReason`) – åpner Jellyfin strømmen og omkoder/remuxer den som før.
+   */
+  app.post<{ Params: { id: string }; Body: { quality?: string; direct?: boolean; fallbackReason?: string } }>('/api/livetv/channels/:id/playback', async (req) => {
+    const b = req.body ?? {};
+    const quality = qualityById(b.quality);
+    if (b.direct === true && liveReady()) {
+      const ch = (await channelsFor(req)).find((c) => c.id === req.params.id);
+      if (!ch) throw notFound('Kanalen finnes ikke');
+      const row = ch.skjoldId ? channelById(ch.skjoldId) : undefined;
+      const r = row ? await directPlayFor(row, req.user.id, quality.id) : ({ ok: false, reason: 'kanalen er ikke fra Skjold' } as const);
+      if (r.ok) {
+        req.log.info(
+          { channel: ch.name, vei: 'direkte', codecs: r.play.codecs.join(','), variants: r.play.variants, start: r.play.resolution, encryption: r.play.encryption },
+          `direkte-TV: ${ch.name} spilles direkte via Skjold (${r.play.codecs.join(', ')})`,
+        );
+        return {
+          sessionId: null,
+          channelId: req.params.id,
+          live: true,
+          method: 'direct',
+          url: r.play.url,
+          isHls: true,
+          quality: quality.id,
+          transcodeReasons: [],
+          directPlay: r.play,
+        };
+      }
+      req.log.info({ channel: ch.name, vei: 'jellyfin', reason: r.reason }, `direkte-TV: ${ch.name} kan ikke spilles direkte (${r.reason}) – bruker Jellyfin`);
+    } else if (b.direct === false && b.fallbackReason) {
+      req.log.warn(
+        { channelId: req.params.id, vei: 'jellyfin', reason: String(b.fallbackReason).slice(0, 300) },
+        `direkte-TV: direkte avspilling feilet i klienten (${String(b.fallbackReason).slice(0, 120)}) – faller tilbake til Jellyfin`,
+      );
+    }
+    return { ...(await playChannel(req, req.params.id)), directPlay: null };
+  });
 
   // ---- Admin ----
   app.get('/api/admin/livetv', async (req) => {
@@ -669,8 +796,28 @@ export default async function livetvRoutes(app: FastifyInstance) {
       if (diagnosis.key.error) req.log.warn({ channel: c.name, host: diagnosis.key.host, attempts: diagnosis.key.attempts }, `direkte-TV: ${c.name}: ${diagnosis.key.error}`);
     }
     req.log.info({ channel: c.name, ok: diagnosis.ok, source: diagnosis.source, address: diagnosis.address, hasVideo: diagnosis.hasVideo, steps: diagnosis.steps, verdict: diagnosis.verdict }, 'direkte-TV: test av kanalen');
+    // Kan kanalen spilles direkte via Skjold (H.264 + AAC, ingen DRM)?
+    const masterText = await upstreamMaster(c).then((m) => m.text, () => null);
+    const drm = (!!diagnosis.key && diagnosis.key.method !== 'AES-128') || !!diagnosis.segment?.encrypted;
+    const direct = directVerdict(masterText, drm);
+    // Jellyfin-veien: tuner-adressen, hva Jellyfin har hentet fra Skjold og den siste ffmpeg-loggen
+    const jellyfin = liveReady() ? await jellyfinCheck(c, url).catch((e: any) => ({ error: String(e?.message ?? e) })) : null;
+    if (jellyfin && 'verdict' in jellyfin) {
+      req.log.info(
+        { channel: c.name, needsRefresh: jellyfin.needsRefresh, tuner: jellyfin.tuner?.detail, ffmpeg: jellyfin.ffmpeg && { name: jellyfin.ffmpeg.name, kind: jellyfin.ffmpeg.kind, input: jellyfin.ffmpeg.input, reason: jellyfin.ffmpeg.reason }, hits: jellyfin.hits },
+        `direkte-TV: Jellyfin-veien for ${c.name}: ${jellyfin.verdict}`,
+      );
+    }
     const reachable = diagnosis.steps[0]?.ok ?? false;
-    return { ok: diagnosis.ok, ms: Date.now() - started, error: diagnosis.ok ? null : reachable ? diagnosis.verdict : diagnosis.steps[0]?.detail ?? diagnosis.verdict, diagnosis, transcoding };
+    return {
+      ok: diagnosis.ok,
+      ms: Date.now() - started,
+      error: diagnosis.ok ? null : reachable ? diagnosis.verdict : diagnosis.steps[0]?.detail ?? diagnosis.verdict,
+      diagnosis,
+      transcoding,
+      direct,
+      jellyfin,
+    };
   });
 
   app.post('/api/admin/livetv/refresh', async (req) => {

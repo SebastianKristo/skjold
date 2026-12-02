@@ -7,6 +7,7 @@ import type { FastifyRequest } from 'fastify';
 import { jf, type Query } from '../engine/jellyfin/client.js';
 import { jfUser, jfUserToken, deviceIdFor } from '../engine/jellyfin/users.js';
 import { jellyfinProfile, addLiveSession, stripKeys } from '../engine/jellyfin/playback.js';
+import { effectiveHwAccel } from '../engine/jellyfin/transcode.js';
 import { engineActive, engineState } from '../engine/state.js';
 import { qualityById, DEFAULT_PROFILE, type DeviceProfile } from '../playback/profiles.js';
 import { HttpError, notFound } from '../util/misc.js';
@@ -15,6 +16,7 @@ import { PLACEHOLDER_DESC } from './epg.js';
 import { forgetGuide } from './feeds.js';
 import { activeChannels, channelsOf, feedUrl, meta, setMeta, sources, type ChannelRow } from './store.js';
 import { run } from '../db.js';
+import { noteJellyfinPlay } from './jfdiag.js';
 
 type Dto = Record<string, any>;
 
@@ -379,7 +381,12 @@ export async function playChannel(req: FastifyRequest, channelId: string) {
     video: video.map((x) => [x.Codec, x.Profile, x.Width && x.Height ? `${x.Width}x${x.Height}` : null, x.IsInterlaced ? 'interlaced' : null, x.Index != null ? `#${x.Index}` : null].filter(Boolean).join(' ')),
     audio: audio.map((x) => [x.Codec, x.Language, x.Index != null ? `#${x.Index}` : null].filter(Boolean).join(' ')),
   };
+  if (ch.skjoldId && ms.Id) noteJellyfinPlay(ch.skjoldId, String(ms.Id));
   req.log.info({ channel: ch.name, method, reasons, streams: probed, container: ms.Container ?? null }, 'direkte-TV (jellyfin)');
+  req.log.info(
+    { channel: ch.name, vei: 'jellyfin', method, hwAccel: effectiveHwAccel() },
+    `direkte-TV: ${ch.name} spilles via Jellyfin (${method === 'transcode' ? 'omkoding' : 'remux'})`,
+  );
   if (!video.length || video.every((x) => !x.Codec || x.Index === -1)) {
     req.log.warn({ channel: ch.name, streams: probed }, 'direkte-TV: Jellyfin fant ikke noe bildespor i kanalen – bildet blir svart (bruk «Test» i Direkte-TV-innstillingene)');
   }

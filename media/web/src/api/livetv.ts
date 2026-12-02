@@ -49,15 +49,27 @@ export interface LiveGuide {
   programs: LiveProgram[];
 }
 
+/** Direkte avspilling via Skjold: kringkasterens HLS gjennom Skjold-serveren, uten Jellyfin-omkoding (H.264 + AAC). */
+export interface LiveDirectPlay {
+  url: string;
+  codecs: string[];
+  variants: number;
+  resolution: string | null;
+  encryption: string | null;
+}
+
 export interface LivePlayback {
-  sessionId: string;
+  /** null ved direkte avspilling (ingen Jellyfin-økt å stoppe) */
+  sessionId: string | null;
   channelId: string;
   live: true;
-  method: 'remux' | 'transcode';
+  /** direct = via Skjold uten omkoding; remux/transcode = Jellyfin */
+  method: 'direct' | 'remux' | 'transcode';
   url: string;
   isHls: true;
   quality: QualityId;
   transcodeReasons: string[];
+  directPlay?: LiveDirectPlay | null;
 }
 
 // ---- admin
@@ -131,7 +143,8 @@ export const livetvApi = {
   guide: (q: { from: string; to: string; channelIds?: string[] }, signal?: AbortSignal) =>
     request<LiveGuide>('/api/livetv/guide', { query: { from: q.from, to: q.to, channelIds: q.channelIds }, signal }),
   program: (id: string) => request<LiveProgram & { channel: LiveChannel }>(`/api/livetv/programs/${encodeURIComponent(id)}`),
-  play: (channelId: string, body: { quality?: QualityId; device?: DeviceProfile }) =>
+  /** `direct: true`: direkte via Skjold når kanalen kan det; `direct: false` + `fallbackReason`: tilbake til Jellyfin */
+  play: (channelId: string, body: { quality?: QualityId; device?: DeviceProfile; direct?: boolean; fallbackReason?: string }) =>
     request<LivePlayback>(`/api/livetv/channels/${encodeURIComponent(channelId)}/playback`, { method: 'POST', body }),
   stop: (sessionId: string) => request<{ ok: true }>(`/api/hls/${encodeURIComponent(sessionId)}`, { method: 'DELETE', keepalive: true }),
 
@@ -201,10 +214,33 @@ export interface LiveStreamDiagnosis {
   verdict: string;
 }
 
+/** «Test»: Jellyfin-veien – tuneren, hva Jellyfin har hentet fra Skjold og den siste ffmpeg-loggen (maskert). */
+export interface LiveJellyfinCheck {
+  tuner: { ok: boolean; expected: string; actual: string | null; detail: string } | null;
+  ffmpeg: {
+    name: string;
+    at: string | null;
+    command: string | null;
+    input: string | null;
+    inputKind: 'skjold' | 'annen-skjold' | 'kilden' | 'ukjent';
+    kind: 'hardware' | 'source' | 'stopped' | 'other';
+    reason: string | null;
+    errorLines: string[];
+  } | null;
+  hits: { feed: string | null; media: string | null; key: string | null };
+  needsRefresh: boolean;
+  verdict: string;
+  error: string | null;
+}
+
 export interface LiveChannelTest {
   ok: boolean;
   ms: number;
   error: string | null;
   diagnosis?: LiveStreamDiagnosis | null;
   transcoding?: { hwAccel: string; hwFallback: boolean };
+  /** Kan kanalen spilles direkte via Skjold (H.264 + AAC, ingen DRM)? */
+  direct?: { ok: boolean; codecs: string[]; reason: string | null };
+  /** null når Jellyfin ikke er motoren; { error } når Jellyfin ikke svarte */
+  jellyfin?: LiveJellyfinCheck | { error: string } | null;
 }
