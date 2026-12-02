@@ -270,6 +270,10 @@ export interface HomeResponse {
   nextUp: ItemSummary[];
   recentMovies: ItemSummary[];
   recentShows: ItemSummary[];
+  /** «Nylig utgitte episoder»: utgitt de siste 60 dagene, nyeste først, sette og usette (eldre servere sender ikke feltet). */
+  recentlyReleasedEpisodes?: ItemSummary[];
+  /** «Nylig utgitte filmer»: samme utvalg for filmer. */
+  recentlyReleasedMovies?: ItemSummary[];
   featured: ItemDetail[];
   rows: HomeRow[];
   /** Enabled home sections in display order (Innstillinger › Server › Forside og visning › Forsiden). */

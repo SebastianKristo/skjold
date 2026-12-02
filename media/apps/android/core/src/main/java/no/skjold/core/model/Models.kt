@@ -368,6 +368,10 @@ data class HomeResponse(
     val nextUp: List<ItemSummary> = emptyList(),
     val recentMovies: List<ItemSummary> = emptyList(),
     val recentShows: List<ItemSummary> = emptyList(),
+    /** «Nylig utgitte episoder»: utgitt de siste 60 dagene, nyeste først, sette og usette (nyere servere). */
+    val recentlyReleasedEpisodes: List<ItemSummary> = emptyList(),
+    /** «Nylig utgitte filmer»: samme utvalg for filmer (nyere servere). */
+    val recentlyReleasedMovies: List<ItemSummary> = emptyList(),
     val featured: List<ItemDetail> = emptyList(),
     val rows: List<HomeRow> = emptyList(),
     /** «Populært på serveren» (valgfritt; nyere servere). */

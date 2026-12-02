@@ -161,6 +161,36 @@ export function pickRediscover(list: RediscoverCandidate[], now: Date, days = RE
     .map((c) => c.id);
 }
 
+// ───────────── «Nylig utgitte episoder» og «Nylig utgitte filmer» på Hjem (GET /api/home)
+
+/** Så mange dager tilbake Hjem-radene «Nylig utgitte …» ser. */
+export const RELEASED_DAYS = 60;
+
+/**
+ * Tidsvinduet for «Nylig utgitte …»: fra `days` dager tilbake til slutten av i dag (UTC). `minDay`/`maxDay` er
+ * ÅÅÅÅ-MM-DD for SQL, `min`/`max` er ISO-tider for Jellyfin (`minPremiereDate`/`maxPremiereDate`).
+ */
+export function releasedWindow(now: Date, days = RELEASED_DAYS) {
+  const maxDay = now.toISOString().slice(0, 10);
+  const minDay = new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
+  return { minDay, maxDay, min: `${minDay}T00:00:00.000Z`, max: `${maxDay}T23:59:59.999Z` };
+}
+
+/**
+ * Det som er utgitt i vinduet, nyeste først: bare titler med dato, ingen kommende (dato etter i dag), kappet til
+ * `limit`. Sette og usette tas med (klientene viser ✓ for sett). Episoder fra samme serie vises hver for seg.
+ * Lik dato beholder rekkefølgen motoren ga.
+ */
+export function pickReleased<T extends { id: string; premiereDate?: string | null }>(list: T[], now: Date, days = RELEASED_DAYS, limit = ROW_LIMIT): T[] {
+  const { minDay, maxDay } = releasedWindow(now, days);
+  return uniqueBy(list, (x) => x.id)
+    .map((x, i) => ({ x, i, day: (x.premiereDate ?? '').slice(0, 10) }))
+    .filter((v) => v.day.length === 10 && v.day >= minDay && v.day <= maxDay)
+    .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : a.i - b.i))
+    .slice(0, limit)
+    .map((v) => v.x);
+}
+
 /** Det som trengs for å sette sammen radene. Motorene fyller inn listene (allerede gjort om til ItemSummary). */
 export interface RowParts {
   libName: string;

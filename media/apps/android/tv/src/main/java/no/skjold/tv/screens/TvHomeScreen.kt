@@ -103,7 +103,6 @@ import no.skjold.tv.ui.rememberedFocus
 import no.skjold.tv.ui.staggeredEntrance
 import no.skjold.tv.ui.tvMono
 import no.skjold.tv.ui.tvSora
-import java.time.LocalDate
 
 // Hjem og bibliotekene (Filmer / Serier) som på Apple TV (TVHome.swift): «Anbefalt / Bla gjennom / Kategorier» i en
 // glasskapsel øverst (bibliotekets navn foran på Filmer / Serier). «Anbefalt» har helskjerms bakgrunn av kortet i fokus
@@ -193,14 +192,17 @@ private fun dedupe(items: List<ItemSummary>): List<ItemSummary> {
     return items.filter { seen.add(it.id) }
 }
 
-/** Episoder som kom ut de siste to ukene og ligger i biblioteket (nyeste først). */
-private suspend fun recentlyReleased(): List<ItemSummary> {
-    val from = LocalDate.now().minusDays(14).toString()
-    val today = LocalDate.now().toString()
-    val episodes = runCatching {
-        Skjold.graph.repo.items(ItemsQuery(types = listOf(ItemType.EPISODE), sort = "added", order = "desc", limit = 60)).items
-    }.getOrDefault(emptyList())
-    return dedupe(episodes.filter { e -> e.premiereDate?.take(10)?.let { it in from..today } == true }.sortedByDescending { it.premiereDate })
+/**
+ * «Nylig utgitte episoder» og «Nylig utgitte filmer» fra `/api/home` (utgitt de siste 60 dagene, nyeste først, sette
+ * med ✓). Som Plex og Apple TV: serieplakaten med serienavnet og «S1:E3» under; trykk åpner episoden.
+ */
+private fun releasedRows(home: HomeResponse, kind: TvLibraryKind? = null): List<TvRowModel> = buildList {
+    if (kind != TvLibraryKind.Movies && home.recentlyReleasedEpisodes.isNotEmpty()) {
+        add(TvRowModel("released", "Nylig utgitte episoder", home.recentlyReleasedEpisodes))
+    }
+    if (kind != TvLibraryKind.Shows && home.recentlyReleasedMovies.isNotEmpty()) {
+        add(TvRowModel("releasedMovies", "Nylig utgitte filmer", home.recentlyReleasedMovies))
+    }
 }
 
 private suspend fun popular(home: HomeResponse, limit: Int = 20): List<ItemSummary> {
@@ -217,11 +219,10 @@ private suspend fun loadRecommended(kind: TvLibraryKind?): TvRecommendedData = c
     val featured = home.featured.associateBy { it.id }
     val rows = mutableListOf<TvRowModel>()
     if (kind == null) {
-        val released = async { recentlyReleased() }
         val popularItems = async { popular(home) }
         val resume = dedupe(home.continueWatching + home.nextUp)
         if (resume.isNotEmpty()) rows += TvRowModel("resume", "Fortsett å se", resume, play = true)
-        released.await().takeIf { it.isNotEmpty() }?.let { rows += TvRowModel("released", "Nylig utgitte episoder", it, TvCardStyle.Thumb) }
+        rows += releasedRows(home)
         popularItems.await().takeIf { it.isNotEmpty() }?.let { rows += TvRowModel("popular", "Populært på serveren", it) }
         if (home.recentMovies.isNotEmpty()) rows += TvRowModel("recentMovies", "Nylig lagt til i Filmer", home.recentMovies)
         if (home.recentShows.isNotEmpty()) rows += TvRowModel("recentShows", "Nylig lagt til i Serier", home.recentShows)
@@ -235,11 +236,10 @@ private suspend fun loadRecommended(kind: TvLibraryKind?): TvRecommendedData = c
         val rated = async { runCatching { repo.items(base.copy(sort = "rating", order = "desc")).items }.getOrDefault(emptyList()) }
         val unwatched = async { runCatching { repo.items(base.copy(sort = "random", unplayed = true)).items }.getOrDefault(emptyList()) }
         val favorites = async { runCatching { repo.items(base.copy(favorite = true, sort = "added", order = "desc")).items }.getOrDefault(emptyList()) }
-        val released = if (kind == TvLibraryKind.Shows) recentlyReleased() else emptyList()
         val resumeType = if (kind == TvLibraryKind.Movies) ItemType.MOVIE else ItemType.EPISODE
         val resume = dedupe(home.continueWatching + home.nextUp).filter { it.type == resumeType }
         if (resume.isNotEmpty()) rows += TvRowModel("resume", "Fortsett å se", resume, play = true)
-        if (released.isNotEmpty()) rows += TvRowModel("released", "Nylig utgitte episoder", released, TvCardStyle.Thumb)
+        rows += releasedRows(home, kind)
         val recent = if (kind == TvLibraryKind.Movies) home.recentMovies else home.recentShows
         if (recent.isNotEmpty()) rows += TvRowModel("recent", "Nylig lagt til", recent)
         rated.await().takeIf { it.isNotEmpty() }?.let { rows += TvRowModel("rated", "Høyest vurdert", it) }

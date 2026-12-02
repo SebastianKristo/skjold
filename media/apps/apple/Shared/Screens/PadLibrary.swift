@@ -467,7 +467,7 @@ struct PadRowSheetContent: Identifiable {
 }
 
 /// «Se alle» som fullskjermsark: ✕, tittelen midtstilt og plakatene i rutenettet (samme som «Nylig lagt til»-arket).
-private struct PadRowSheet: View {
+struct PadRowSheet: View {
     @Environment(\.dismiss) private var dismiss
     let content: PadRowSheetContent
 

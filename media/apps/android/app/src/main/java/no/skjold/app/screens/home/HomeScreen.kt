@@ -67,6 +67,7 @@ import no.skjold.core.model.HomeResponse
 import no.skjold.core.model.ItemDetail
 import no.skjold.core.model.ItemType
 import no.skjold.core.ui.Async
+import no.skjold.core.util.episodeCode
 import no.skjold.core.util.formatRating
 import no.skjold.core.util.formatRuntime
 
@@ -92,7 +93,8 @@ fun HomeScreen(navigator: Navigator) {
 @Composable
 private fun HomeContent(home: HomeResponse, navigator: Navigator) {
     val empty = home.featured.isEmpty() && home.continueWatching.isEmpty() && home.recentMovies.isEmpty() &&
-        home.recentShows.isEmpty() && home.rows.all { it.items.isEmpty() }
+        home.recentShows.isEmpty() && home.rows.all { it.items.isEmpty() } &&
+        home.recentlyReleasedEpisodes.isEmpty() && home.recentlyReleasedMovies.isEmpty()
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             if (home.featured.isNotEmpty()) {
@@ -124,6 +126,20 @@ private fun HomeContent(home: HomeResponse, navigator: Navigator) {
                     style = ShelfStyle.Thumb,
                     onLongClick = { navigator.detail(it.id) },
                 )
+            }
+            // «Nylig utgitte episoder ›» (til Kalender) og «Nylig utgitte filmer» rett etter «Fortsett å se», som Plex:
+            // serieplakaten, serienavnet og «S1 E3», haken når den er sett. Trykk åpner episoden. Tomme rader vises ikke.
+            item("releasedEpisodes") {
+                Shelf(
+                    stringResource(R.string.recently_released_episodes), home.recentlyReleasedEpisodes,
+                    onClick = { navigator.detail(it.id) },
+                    cardTitle = { it.showTitle ?: it.title },
+                    cardCaption = { it.episodeCode() },
+                    onSeeAll = { navigator.calendar() },
+                )
+            }
+            item("releasedMovies") {
+                Shelf(stringResource(R.string.recently_released_movies), home.recentlyReleasedMovies, onClick = { navigator.detail(it.id) })
             }
             item("recentMovies") {
                 Shelf(stringResource(R.string.recent_movies), home.recentMovies, onClick = { navigator.detail(it.id) })

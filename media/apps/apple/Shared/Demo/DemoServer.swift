@@ -825,11 +825,26 @@ final class DemoServer: @unchecked Sendable {
         }
         let featured = ["demo-spring", "demo-sintel", "demo-cosmos-laundromat", "demo-tears-of-steel", "demo-open-movies"]
             .compactMap { items[$0] }.map(detail)
+        // «Nylig utgitte episoder/filmer» som på serveren: utgitt de siste 60 dagene (ikke kommende), nyeste først,
+        // sette og usette. Smakebiter har episodene rundt dagens dato. Demofilmene er alle eldre, så filmraden viser de
+        // nyeste av dem i stedet for å forsvinne.
+        let today = Self.day(offset: 0)
+        let oldest = Self.day(offset: -60)
+        let byPremiere: ([Item]) -> [Item] = { list in
+            list.sorted { $0.premiereDate == $1.premiereDate ? $0.id > $1.id : $0.premiereDate > $1.premiereDate }
+        }
+        let inWindow: ([Item]) -> [Item] = { list in
+            byPremiere(list.filter { String($0.premiereDate.prefix(10)) <= today && String($0.premiereDate.prefix(10)) >= oldest })
+        }
+        let releasedEpisodes = inWindow(allOf("episode")).prefix(20)
+        let releasedMovies = inWindow(movies).isEmpty ? byPremiere(movies) : inWindow(movies)
         return [
             "continueWatching": continueWatching().map(summary),
             "nextUp": nextUpList().map(summary),
             "recentMovies": movies.sorted { $0.addedAt > $1.addedAt }.map(summary),
             "recentShows": shows.sorted { $0.addedAt > $1.addedAt }.map(summary),
+            "recentlyReleasedEpisodes": releasedEpisodes.map(summary),
+            "recentlyReleasedMovies": releasedMovies.prefix(20).map(summary),
             "featured": featured,
             "rows": rows,
             "popular": everything.sorted { ($0.rating ?? 0) > ($1.rating ?? 0) }.prefix(6).map(summary),

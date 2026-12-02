@@ -57,6 +57,8 @@
     <!-- Home -->
     <string name="continue_watching">Fortsett å se</string>
     <string name="next_up">Neste episode</string>
+    <string name="recently_released_episodes">Nylig utgitte episoder</string>
+    <string name="recently_released_movies">Nylig utgitte filmer</string>
     <string name="recent_movies">Nylig lagt til – Filmer</string>
     <string name="recent_shows">Nylig lagt til – Serier</string>
     <string name="play">Spill av</string>

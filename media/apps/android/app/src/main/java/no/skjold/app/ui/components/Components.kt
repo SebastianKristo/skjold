@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -216,6 +217,7 @@ fun PosterCard(
     item: BaseItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    title: String = item.title,
     caption: String? = item.subtitleLine(),
     imageModel: Any? = Img.poster(item),
     onLongClick: (() -> Unit)? = null,
@@ -256,7 +258,7 @@ fun PosterCard(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            item.title,
+            title,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
             color = Skj.colors.label,
@@ -391,13 +393,24 @@ fun <T : BaseItem> Shelf(
     onClick: (T) -> Unit,
     style: ShelfStyle = ShelfStyle.Poster,
     onLongClick: ((T) -> Unit)? = null,
+    /** Egen tittel og linje under plakatkortene («Nylig utgitte episoder»: serienavnet og «S1 E3»). */
+    cardTitle: ((T) -> String)? = null,
+    cardCaption: ((T) -> String?)? = null,
+    /** «Se alle»: › ved overskriften, og trykk på overskriften åpner listen. */
+    onSeeAll: (() -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
     // Stabile nøkler: kort som flyttes eller forsvinner («Fortsett å se» etter avspilling) glir på plass.
     val keys = remember(items) { uniqueKeys(items) }
     val firstAppearance = rememberFirstAppearance()
     Column {
-        SectionHeader(title)
+        if (onSeeAll != null) {
+            SectionHeader(title, Modifier.clickable(onClickLabel = "Se alle", onClick = onSeeAll)) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Se alle", tint = Skj.colors.secondaryLabel)
+            }
+        } else {
+            SectionHeader(title)
+        }
         LazyRow(
             contentPadding = PaddingValues(horizontal = Skj.gutter),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -407,6 +420,8 @@ fun <T : BaseItem> Shelf(
                 when (style) {
                     ShelfStyle.Poster -> PosterCard(
                         item, onClick = { onClick(item) }, modifier = motion.width(118.dp),
+                        title = cardTitle?.invoke(item) ?: item.title,
+                        caption = if (cardCaption != null) cardCaption(item) else item.subtitleLine(),
                         onLongClick = onLongClick?.let { { it(item) } },
                     )
                     ShelfStyle.Thumb -> ThumbCard(

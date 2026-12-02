@@ -22,8 +22,6 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 const WRAP_KEY = 'skjold.homeGrid';
 
-const isoDay = (d: Date) => d.toISOString().slice(0, 10);
-
 /** «Fortsett å se» = in-progress items + next episodes (one per show), newest first – like Plex' On Deck. */
 function continueItems(cw: ItemSummary[], next: ItemSummary[]): ItemSummary[] {
   const seen = new Set<string>();
@@ -35,23 +33,6 @@ function continueItems(cw: ItemSummary[], next: ItemSummary[]): ItemSummary[] {
     out.push(it);
   }
   return out;
-}
-
-/** Episodes aired in the last 30 days (GET /api/calendar), newest first; falls back to recently added episodes. */
-export async function recentlyAired(signal?: AbortSignal, showIds?: Set<string>): Promise<ItemSummary[]> {
-  const to = new Date();
-  const from = new Date(Date.now() - 30 * 86400_000);
-  let eps: ItemSummary[];
-  try {
-    const cal = await api.calendar(isoDay(from), isoDay(to), undefined, signal);
-    // library episodes only – Sonarr/Radarr entries (docs/ARR.md) are upcoming releases, not playable items
-    eps = cal.days.flatMap((d) => d.items).filter((i) => !(i as { source?: string }).source || (i as { source?: string }).source === 'library').reverse();
-  } catch (e) {
-    if ((e as Error).name === 'AbortError') throw e;
-    eps = (await api.items({ type: 'episode', sort: 'added', order: 'desc', limit: 30 }, signal)).items;
-  }
-  if (showIds) eps = eps.filter((e) => e.showId && showIds.has(e.showId));
-  return eps.slice(0, 40);
 }
 
 export function HomePage() {
@@ -97,14 +78,19 @@ interface Hub {
  * Hjem-seksjoner (Administrer › Biblioteker): the server sends the enabled sections in order (`sectionOrder`) and has
  * already removed disabled rows. «Neste episode» is merged into «Fortsett å se» here.
  */
-function orderBlocks(order: string[] | undefined, blocks: { continueWatching: ReactNode; recentMovies: ReactNode[]; recentShows: ReactNode[]; rows: ReactNode[] }, rows: HomeRow[]): ReactNode[] {
+function orderBlocks(
+  order: string[] | undefined,
+  blocks: { continueWatching: ReactNode; released: ReactNode[]; recentMovies: ReactNode[]; recentShows: ReactNode[]; rows: ReactNode[] },
+  rows: HomeRow[],
+): ReactNode[] {
   const ord = order ?? ['continueWatching', 'recentMovies', 'recentShows', ...rows.map((r) => r.reason)];
   const out: ReactNode[] = [];
   let cw = false;
   const used = new Set<number>();
   for (const id of ord) {
     if (id === 'continueWatching' || id === 'nextUp') {
-      if (!cw) out.push(blocks.continueWatching);
+      // «Nylig utgitte episoder/filmer» kommer rett etter «Fortsett å se»
+      if (!cw) out.push(blocks.continueWatching, ...blocks.released);
       cw = true;
     } else if (id === 'recentMovies') out.push(...blocks.recentMovies);
     else if (id === 'recentShows') out.push(...blocks.recentShows);
@@ -117,6 +103,8 @@ function orderBlocks(order: string[] | undefined, blocks: { continueWatching: Re
       });
   }
   rows.forEach((r, i) => !used.has(i) && !ord.includes(r.reason) && out.push(blocks.rows[i]));
+  // «Fortsett å se» slått av: radene står likevel først
+  if (!cw) out.unshift(...blocks.released);
   return out;
 }
 
@@ -126,7 +114,6 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
   // libraryVersion: en skanning fant noe nytt – Hjem lastes på nytt uten å tømme siden
   const { data, error, loading, reload } = useAsync(() => api.home(), [libraryVersion]);
   const [libRows, setLibRows] = useState<Hub[] | null>(null);
-  const [aired, setAired] = useState<ItemSummary[]>([]);
   const [tmdbMissing, setTmdbMissing] = useState(false);
   const jellyfin = system?.engine?.mode === 'jellyfin';
 
@@ -148,7 +135,6 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
         return { key: `lib-${lib.id}`, kind: lib.type, title: `Nylig lagt til i ${lib.name}`, items: res.items, seeAll: `${libraryHref(lib, 'library')}&sort=added` };
       }),
     ).then((rows) => !ctrl.signal.aborted && setLibRows(rows));
-    if (libraries.some((l) => l.type === 'shows')) recentlyAired(ctrl.signal).then(setAired, () => setAired([]));
     return () => ctrl.abort();
   }, [libraries]);
 
@@ -158,7 +144,9 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
 
   const cont = continueItems(data.continueWatching, data.nextUp);
   const rows: HomeRow[] = data.rows.filter((r) => r.items.length);
-  const empty = !cont.length && !rows.length && !(libRows ?? []).some((r) => r.items.length) && !data.recentMovies.length && !data.recentShows.length;
+  const releasedEps = data.recentlyReleasedEpisodes ?? [];
+  const releasedMovies = data.recentlyReleasedMovies ?? [];
+  const empty = !cont.length && !releasedEps.length && !releasedMovies.length && !rows.length && !(libRows ?? []).some((r) => r.items.length) && !data.recentMovies.length && !data.recentShows.length;
 
   if (empty && libRows) {
     return (
@@ -202,6 +190,23 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
             ))}
           </Shelf>
         ),
+        // Plex: serieplakaten, serienavnet og «S1 · E3» under; ✓ for sett. Trykk åpner episoden.
+        released: [
+          releasedEps.length > 0 && (
+            <Shelf key="released-eps" title="Nylig utgitte episoder" seeAll="/calendar" wrap={wrap}>
+              {releasedEps.map((it) => (
+                <MediaCard key={it.id} item={it} subtitle={episodeCode(it)} />
+              ))}
+            </Shelf>
+          ),
+          releasedMovies.length > 0 && (
+            <Shelf key="released-movies" title="Nylig utgitte filmer" seeAll="/movies?tab=library&sort=premiere&order=desc" wrap={wrap}>
+              {releasedMovies.map((it) => (
+                <MediaCard key={it.id} item={it} />
+              ))}
+            </Shelf>
+          ),
+        ],
         // Hjem-seksjoner (admin): «Nylig lagt til – filmer / serier» switch the per-library rows of that type
         recentMovies: (libRows ?? []).filter((r) => r.items.length && r.kind === 'movies').map((r) => (
           <Shelf key={r.key} title={r.title} seeAll={r.seeAll} wrap={wrap}>
@@ -218,13 +223,6 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
               ))}
             </Shelf>
           )),
-          aired.length > 0 && (
-            <Shelf key="aired" title="Nylig sendte episoder" wrap={wrap}>
-              {aired.map((it) => (
-                <MediaCard key={it.id} item={it} />
-              ))}
-            </Shelf>
-          ),
         ],
         rows: rows.map((row) => (
           <Shelf key={`${row.reason}-${row.title}`} title={row.title} seeAll={row.reason === 'favorites' ? '/favorites' : undefined} wrap={wrap}>
