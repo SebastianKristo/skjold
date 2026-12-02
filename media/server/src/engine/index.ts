@@ -13,7 +13,8 @@ import { all, get } from '../db.js';
 import { getSettings, updateSettings, type Settings } from '../settings.js';
 import { HttpError, badRequest } from '../util/misc.js';
 import { engineState, engineActive, engineMode } from './state.js';
-import { installInterceptor } from './router.js';
+import { installInterceptor, onResult } from './router.js';
+import { fillEpisodeNames } from './jellyfin/episodeNames.js';
 import { setTarget, jf, getTarget } from './jellyfin/client.js';
 import { managed, bootstrapManaged, waitForJellyfin, MANAGED_URL, MANAGED_BIN } from './jellyfin/managed.js';
 import { pruneUsers } from './jellyfin/users.js';
@@ -200,6 +201,7 @@ const ENGINE_KEYS: (keyof Settings)[] = ['engineMode', 'jellyfinManaged', 'jelly
 export async function installEngine(app: FastifyInstance) {
   log = app.log;
   installInterceptor(app);
+  onResult((out) => fillEpisodeNames(out));
   registerBrowse();
   registerEditor();
   registerExtras();

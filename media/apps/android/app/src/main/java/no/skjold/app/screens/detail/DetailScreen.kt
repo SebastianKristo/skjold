@@ -108,6 +108,7 @@ import no.skjold.core.model.ItemType
 import no.skjold.core.util.creditGroups
 import no.skjold.core.util.crewLines
 import no.skjold.core.util.displayRole
+import no.skjold.core.util.episodeTitle
 import no.skjold.core.util.formatDate
 import no.skjold.core.util.formatRuntime
 import no.skjold.core.util.formatStars
@@ -626,7 +627,8 @@ private fun EpisodeRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                listOfNotNull(ep.episodeNumber?.let { "$it." }, ep.title).joinToString(" "),
+                // «3. Brevet» (bare «Episode 3» når navnet er generisk)
+                ep.episodeTitle(),
                 style = MaterialTheme.typography.titleSmall,
                 color = c.label,
                 maxLines = 2,

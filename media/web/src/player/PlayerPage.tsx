@@ -11,6 +11,7 @@ import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
 import { SubtitleSearchPanel, SubtitleUploadForm } from '../components/SubtitleTools';
 import { clamp, episodeCode, formatClock, subtitleLabel } from '../utils/format';
+import { episodeName } from '../utils/episodeTitle';
 import { errorMessage, useInterval } from '../utils/hooks';
 import { airplaySupported, castControls, castItem, castTime, chromecastSupported, endCastSession, isCasting, useCast } from './cast';
 import { rememberedVersion } from '../utils/versions';
@@ -1168,7 +1169,8 @@ function Player({ session }: { session: PlayerSession }) {
   // ---------------------------------------------------------------- render
   const title = item?.type === 'episode' ? item.showTitle ?? item.title : item?.title ?? '';
   // «S1 · E5 — Episodetittel» (episodes only)
-  const episodeLine = item?.type === 'episode' ? [episodeCode(item), item.title].filter(Boolean).join(' — ') : '';
+  // Generisk navn («Episode 5») vises ikke: koden har allerede nummeret
+  const episodeLine = item?.type === 'episode' ? [episodeCode(item), episodeName(item)].filter(Boolean).join(' — ') : '';
   const volIcon = muted || volume === 0 ? 'mute' : volume < 0.5 ? 'volumeLow' : 'volume';
   const shownTime = casting ? cast.time : time;
   const shownDuration = casting ? cast.duration || duration : duration;

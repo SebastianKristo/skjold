@@ -135,6 +135,8 @@ export interface ItemSummary {
   seasonId: string | null;
   seasonNumber: number | null;
   episodeNumber: number | null;
+  /** Episoder: tittelen er bare «Episode N» (serveren fant ikke noe ekte navn). Se utils/episodeTitle.ts. */
+  titleIsGeneric?: boolean;
   /** Multi-episode files (S01E01E02). */
   episodeEnd?: number | null;
   childCount: number | null;

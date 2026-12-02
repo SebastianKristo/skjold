@@ -286,7 +286,7 @@ private struct PostPlayColumn: View {
                                 aspectRatio: 16 / 9, cornerRadius: 5, placeholderSymbol: "tv")
                         .frame(width: width)
                         .overlay { PostPlayGlyph(replay: replay) }
-                    Text(item.title)
+                    Text(item.type == .episode ? Format.episodeTitle(item) : item.title)
                         .font(.system(size: 14, weight: .semibold))
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -344,7 +344,8 @@ private struct PostPlayNextDetails: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(next.title.isEmpty ? (next.showTitle ?? "") : next.title)
+            // «3. Brevet» (bare «Episode 3» når navnet er generisk)
+            Text(next.type == .episode ? Format.episodeTitle(next) : next.title)
                 .font(.system(size: compact ? 20 : 22, weight: .bold))
                 .lineLimit(2)
             Text(PostPlayText.code(next))
@@ -410,7 +411,7 @@ private struct PostPlayOnDeckCard: View {
                             aspectRatio: 16 / 9, cornerRadius: 5, placeholderSymbol: item.type == .movie ? "film" : "tv")
                     .frame(width: width)
                     .overlay(alignment: .bottom) { progress }
-                Text(item.type == .episode && item.title.isEmpty ? (item.showTitle ?? "") : item.title)
+                Text(item.type == .episode ? (item.episodeName ?? item.showTitle ?? item.title) : item.title)
                     .font(.system(size: 15))
                     .lineLimit(1)
                     .padding(.top, 6)

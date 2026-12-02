@@ -11,6 +11,7 @@ import { PageHeader } from '../components/PageHeader';
 import { useAsync, useDocumentTitle } from '../utils/hooks';
 import { readLocal, writeLocal } from '../utils/storage';
 import '../styles/arr.css';
+import { episodeName } from '../utils/episodeTitle';
 
 const DAY_MS = 86_400_000;
 const WD = ['Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn'];
@@ -195,7 +196,7 @@ function CalRow({ it, onOpen }: { it: CalendarEntry; onOpen: () => void }) {
   const isMovie = it.type === 'movie';
   const title = isMovie ? it.title : it.showTitle ?? it.title;
   const code = it.seasonNumber != null && it.episodeNumber != null ? `S${it.seasonNumber} · E${it.episodeNumber}` : null;
-  const sub = isMovie ? [RELEASE[it.releaseKind ?? ''] ?? 'Film', it.year].filter(Boolean).join(' · ') : [code, it.title].filter(Boolean).join(' · ');
+  const sub = isMovie ? [RELEASE[it.releaseKind ?? ''] ?? 'Film', it.year].filter(Boolean).join(' · ') : [code, episodeName(it)].filter(Boolean).join(' · ');
   const state = it.downloadState ?? (it.source === 'library' || !it.source ? 'available' : undefined);
   return (
     <button className="cal-row" onClick={onOpen} data-nav>

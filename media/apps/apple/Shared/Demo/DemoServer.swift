@@ -257,7 +257,8 @@ final class DemoServer: @unchecked Sendable {
              ["https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4",
               "https://archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4", reserve],
              [r("demo-p10", "Kaninen")], -2),
-            ("Elephants Dream i 480p", "Elephants Dream i mindre format, med Proog og Emo på vei gjennom maskinen.", 654,
+            // Generisk tittel med vilje: viser at episodelistene da skriver bare «Episode 3» (ikke «3. Episode 3»)
+            ("Episode 3", "Elephants Dream i mindre format, med Proog og Emo på vei gjennom maskinen.", 654,
              "demo-elephants-dream",
              ["https://download.blender.org/ED/elephantsdream-480-h264-st-aac.mov",
               "https://archive.org/download/ElephantsDream/ed_hd_512kb.mp4", reserve],
@@ -649,6 +650,7 @@ final class DemoServer: @unchecked Sendable {
         if let seasonId = item.seasonId { json["seasonId"] = seasonId }
         if let seasonNumber = item.seasonNumber { json["seasonNumber"] = seasonNumber }
         if let episodeNumber = item.episodeNumber { json["episodeNumber"] = episodeNumber }
+        if item.type == "episode" { json["titleIsGeneric"] = Format.isGenericEpisodeTitle(item.title) }
         if item.type == "show" || item.type == "season" {
             let list = episodes(under: item.id)
             json["childCount"] = item.type == "show" ? (children[item.id] ?? []).count : list.count

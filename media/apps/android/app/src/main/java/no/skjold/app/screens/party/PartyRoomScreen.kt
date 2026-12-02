@@ -88,6 +88,7 @@ import no.skjold.core.party.PartyItem
 import no.skjold.core.party.PartyRoom
 import no.skjold.core.party.PartySession
 import no.skjold.core.util.episodeCode
+import no.skjold.core.util.episodeName
 import no.skjold.core.util.formatRuntime
 import androidx.compose.animation.core.animateFloatAsState
 
@@ -593,7 +594,7 @@ private fun Picker(label: String, title: String, onPick: suspend (String) -> Uni
                         overflow = TextOverflow.Ellipsis,
                     )
                     val line = when (hit.type) {
-                        ItemType.EPISODE -> listOfNotNull(hit.episodeCode(), hit.title).joinToString(" · ")
+                        ItemType.EPISODE -> listOfNotNull(hit.episodeCode(), hit.episodeName()).joinToString(" · ")
                         ItemType.SHOW -> stringResource(R.string.party_next_episode)
                         else -> listOfNotNull(hit.year?.toString(), formatRuntime(hit.runtime)).joinToString(" · ")
                     }

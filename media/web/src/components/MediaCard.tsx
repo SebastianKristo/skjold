@@ -5,6 +5,7 @@ import { api } from '../api/endpoints';
 import type { ItemSummary, UserData } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { episodeCode, formatRemaining, formatRuntime, itemHref, starRating } from '../utils/format';
+import { episodeName, episodeTitle } from '../utils/episodeTitle';
 import { errorMessage } from '../utils/hooks';
 import { Icon } from './Icon';
 import { Img } from './Img';
@@ -45,7 +46,7 @@ interface Props {
   /** Extra muted line under the caption. */
   note?: string | null;
   showProgress?: boolean;
-  /** Thumb cards inside a season: title = episode title, «Episode 3 · 39 min». */
+  /** Thumb cards inside a season: «3. Episodenavn», «39 min · ★ 7,3». */
   inSeason?: boolean;
 }
 
@@ -56,14 +57,16 @@ function caption(item: ItemSummary, variant: Variant, inSeason?: boolean): { tit
   const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ');
   if (item.type === 'episode') {
     if (variant === 'thumb') {
-      if (inSeason) {
-        const n = item.episodeNumber != null ? `Episode ${item.episodeNumber}${item.episodeEnd && item.episodeEnd !== item.episodeNumber ? `–${item.episodeEnd}` : ''}` : null;
-        return { title: item.title, lines: [join(n, formatRuntime(item.runtime), star)] };
-      }
-      // «Neste episode» / «Fortsett»: show + code, then runtime and rating
-      return { title: item.title, lines: [join(item.showTitle, code), join(formatRuntime(item.runtime), star)].filter(Boolean) };
+      // Sesongsiden: nummer først, så navnet («3. Brevet»; bare «Episode 3» når navnet er generisk)
+      if (inSeason) return { title: episodeTitle(item), lines: [join(formatRuntime(item.runtime), star)].filter(Boolean) };
+      // «Neste episode» / «Fortsett»: episodens navn + serie og kode. Generisk navn: serien som tittel, så nummeret står én gang.
+      const name = episodeName(item);
+      return {
+        title: name ?? item.showTitle ?? item.title,
+        lines: [join(name ? item.showTitle : null, code), join(formatRuntime(item.runtime), star)].filter(Boolean),
+      };
     }
-    return { title: item.showTitle || item.title, lines: [item.showTitle ? item.title : null, join(code, star)].filter(Boolean) as string[] };
+    return { title: item.showTitle || item.title, lines: [item.showTitle ? episodeName(item) : null, join(code, star)].filter(Boolean) as string[] };
   }
   if (item.type === 'season') {
     const name = item.title || (item.seasonNumber != null ? `Sesong ${item.seasonNumber}` : 'Sesong');

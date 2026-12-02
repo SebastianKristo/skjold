@@ -309,8 +309,8 @@ struct TVHeroInfo: View {
         if let item {
             VStack(alignment: .leading, spacing: 16) {
                 TVTitleArt(logo: detail?.logoUrl ?? item.logoUrl, title: item.cardTitle, maxWidth: 620, maxHeight: 150)
-                if item.type == .episode, !item.title.isEmpty {
-                    Text(item.title)
+                if item.type == .episode, let name = item.episodeName {
+                    Text(name)
                         .font(.system(size: 33, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)

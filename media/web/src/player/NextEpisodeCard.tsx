@@ -2,7 +2,8 @@ import type { ItemSummary } from '../api/types';
 import type { AutoNextMode } from './autoNext';
 import { Icon } from '../components/Icon';
 import { Img } from '../components/Img';
-import { episodeCode, formatRuntime, starRating } from '../utils/format';
+import { formatRuntime, starRating } from '../utils/format';
+import { episodeTitle } from '../utils/episodeTitle';
 
 /**
  * «Neste episode». `countdown`: «Spill av om 10» med fyll som går (et klikk spiller av nå). `manual`: tre episoder har
@@ -34,8 +35,8 @@ export function NextEpisodeCard({
       <div className="next-card__body">
         <div className="next-card__label">Neste episode</div>
         <div className="next-card__title">
-          {episodeCode(episode) && <span className="muted">{episodeCode(episode)} · </span>}
-          {episode.title}
+          {episode.seasonNumber != null && <span className="muted">Sesong {episode.seasonNumber} · </span>}
+          {episodeTitle(episode)}
         </div>
         {mode === 'manual' ? (
           <div className="next-card__meta">Spill av neste når du er klar</div>

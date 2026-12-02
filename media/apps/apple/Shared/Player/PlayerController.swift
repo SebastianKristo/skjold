@@ -500,7 +500,8 @@ final class PlayerController {
         if item.type == .episode {
             title = item.showTitle ?? item.title
             let code = Format.episodeCode(season: item.seasonNumber, episode: item.episodeNumber)
-            subtitleLine = [code, item.title].compactMap { $0 }.joined(separator: " · ")
+            // Generisk navn («Episode 3») gjentas ikke etter koden
+            subtitleLine = [code, item.episodeName].compactMap { $0 }.joined(separator: " · ")
             headline = item.title
             let parts: [String?] = [item.seasonNumber.map { "S\($0)" }, item.episodeNumber.map { "E\($0)" }, item.showTitle, minutes]
             detailLine = parts.compactMap { $0 }.joined(separator: " • ")

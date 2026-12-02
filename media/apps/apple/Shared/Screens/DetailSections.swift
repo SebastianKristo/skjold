@@ -62,7 +62,7 @@ struct EpisodeRow: View {
                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                     .padding(.leading, 6)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title)
+                    Text(Format.episodeTitle(item))
                         .font(.system(size: 13.5, weight: .regular))
                         .foregroundStyle(.white)
                         .lineLimit(1)
@@ -118,7 +118,7 @@ struct EpisodeRow: View {
                 HStack(alignment: .center, spacing: 18) {
                     thumbnail
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title)
+                        Text(Format.episodeTitle(item))
                             .font(layout.gutter <= 16 ? .headline : .title3)
                             .foregroundStyle(.white)
                             .lineLimit(2)

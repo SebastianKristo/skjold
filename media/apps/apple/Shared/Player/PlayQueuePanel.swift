@@ -139,7 +139,7 @@ private struct PlayQueueCard: View {
                                 .strokeBorder(Brand.goldLight.opacity(0.85), lineWidth: 2)
                         }
                     }
-                Text(item.title)
+                Text(item.episodeListTitle)
                     .font(plex ? .system(size: 15) : .sora(15, .semibold, relativeTo: .subheadline))
                     .lineLimit(1)
                     .padding(.top, plex ? 6 : 0)
@@ -153,7 +153,7 @@ private struct PlayQueueCard: View {
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([item.title, subtitle].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel([item.episodeListTitle, subtitle].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityValue(isCurrent ? "Spilles nå" : (item.userData.played ? "Sett" : ""))
         .accessibilityHint(isCurrent ? "Lukker spillekøen" : "Spiller av episoden")
     }

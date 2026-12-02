@@ -112,7 +112,7 @@ noe som spilles.
 | Spring | archive.org/download/springopenmovie/springopenmovie.mp4 | download.blender.org/demo/movies/SP/spring_hd.mp4 |
 | Sintel – trailer | download.blender.org/durian/trailer/sintel_trailer-720p.mp4 | …/sintel_trailer-480p.mp4 |
 | Big Buck Bunny i lommeformat | download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4 | archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4 |
-| Elephants Dream i 480p | download.blender.org/ED/elephantsdream-480-h264-st-aac.mov | archive.org/download/ElephantsDream/ed_hd_512kb.mp4 |
+| Smakebiter, episode 3 (Elephants Dream i 480p; tittelen er generisk med vilje) | download.blender.org/ED/elephantsdream-480-h264-st-aac.mov | archive.org/download/ElephantsDream/ed_hd_512kb.mp4 |
 
 Adressene kunne ikke sjekkes fra byggmiljøet (nettverket stopper vertene). Test avspillingen på en enhet før bygget
 sendes til Apple.

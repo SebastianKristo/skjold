@@ -107,7 +107,7 @@ import no.skjold.core.model.Qualities
 import no.skjold.core.model.SegmentType
 import no.skjold.core.model.SubtitleSearchResult
 import no.skjold.core.util.channelLabel
-import no.skjold.core.util.episodeCode
+import no.skjold.core.util.episodeTitle
 import no.skjold.core.util.formatClock
 import no.skjold.core.util.languageName
 import no.skjold.player.PlayerController
@@ -540,7 +540,8 @@ private fun NextEpisodeCard(state: PlayerUiState, onPlay: () -> Unit, onDismiss:
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.next_episode).uppercase(), style = MaterialTheme.typography.labelSmall, color = Skj.colors.accent)
             Text(
-                listOfNotNull(next.episodeCode(), next.title).joinToString(" · "),
+                // «S1 · 3. Brevet» (bare «S1 · Episode 3» når navnet er generisk)
+                listOfNotNull(next.seasonNumber?.let { "S$it" }, next.episodeTitle()).joinToString(" · "),
                 style = MaterialTheme.typography.titleSmall,
                 color = Color.White,
                 maxLines = 2,

@@ -93,6 +93,7 @@ import no.skjold.core.ui.AsyncViewModel
 import no.skjold.core.util.creditGroups
 import no.skjold.core.util.crewLines
 import no.skjold.core.util.displayRole
+import no.skjold.core.util.episodeTitle
 import no.skjold.core.util.formatClock
 import no.skjold.core.util.formatDate
 import no.skjold.core.util.formatRuntime
@@ -725,7 +726,7 @@ private fun TvShowPage(d: ItemDetail, state: TvDetailViewModel.State, vm: TvDeta
                                     style = tvSora(34.sp),
                                 )
                                 if (ep != null) {
-                                    Text(ep.title.ifBlank { "Episode ${ep.episodeNumber ?: 0}" }, style = TextStyle(fontFamily = TvSora, fontSize = 17.sp, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(ep.episodeTitle(), style = TextStyle(fontFamily = TvSora, fontSize = 17.sp, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     TvEpisodeMetaLine(ep, ep.premiereDate)
                                     OverviewText(ep.overview)
                                 } else {
@@ -778,7 +779,7 @@ private fun TvShowPage(d: ItemDetail, state: TvDetailViewModel.State, vm: TvDeta
                                     onClick = { play(ep, false) },
                                     style = TvCardStyle.Thumb,
                                     badge = ep.episodeNumber?.let { "E$it" } ?: "Ekstra",
-                                    title = ep.title.ifBlank { "Episode ${ep.episodeNumber ?: 0}" },
+                                    title = ep.episodeTitle(),
                                     caption = if (ep.userData.isResumable) formatRemaining(ep.userData.position, ep.runtime)
                                     else listOfNotNull(formatRuntime(ep.runtime), formatShortDate(ep.premiereDate)).joinToString(" · ").ifBlank { null },
                                     extra = null,

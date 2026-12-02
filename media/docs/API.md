@@ -143,6 +143,7 @@ ItemSummary = {
   // episodes / seasons:
   showId: string | null, showTitle: string | null, seasonId: string | null,
   seasonNumber: number | null, episodeNumber: number | null,
+  titleIsGeneric?: boolean,           // episodes only: true when `title` is just «Episode 3» (no real name found) – see below
   // shows / seasons:
   episodeEnd: number | null,          // multi-episode files (S01E01E02)
   childCount: number | null, unplayedCount: number | null, // show: seasons / unplayed episodes; season: episodes / unplayed
@@ -152,6 +153,13 @@ ItemSummary = {
   unmatched?: true,                   // movies/shows without TMDB/IMDb/TVDB ids (no match) – the web shows «UTEN TREFF». Left out when matched
   userData: UserData
 }
+// Episodenavn: er tittelen generisk («Episode 3», «Ep. 3», «Del 3», «Part 3» eller tom), henter serveren det ekte navnet
+// fra TMDB-sesongen (`/tv/{id}/season/{n}`) på serverens språk, så norsk (no-NO) for nb/nn, så en-US – én henting per
+// sesong, bufret i en uke (server/src/metadata/tmdbEpisodeNames.ts). Jellyfin-motoren gjør det i alle svar med episoder
+// (sesongens episoder, episodedetaljen, Hjem-radene, «Neste episode», spillekøen, kalenderen; engine/jellyfin/episodeNames.ts)
+// og venter høyst 0,8 s – det som ikke rakk fram, hentes i bakgrunnen og kommer neste gang. Den innebygde motoren gjør
+// det når metadata hentes. Uten TMDB-nøkkel er alt som før. Finnes ingen navn, står «Episode N» igjen og `titleIsGeneric`
+// er true. Klientene viser episodelister som «3. Ekte navn», og bare «Episode 3» når tittelen er generisk.
 UserData = { played: boolean, position: number, /* seconds */ progress: number /* 0..1 */,
              lastPlayedAt: string | null, favorite: boolean, playCount: number }
 

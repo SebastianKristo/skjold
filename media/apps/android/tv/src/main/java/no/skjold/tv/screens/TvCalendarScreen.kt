@@ -51,6 +51,7 @@ import no.skjold.core.ui.CalendarViewModel
 import no.skjold.core.util.ArrLabels
 import no.skjold.core.util.CalendarDates
 import no.skjold.core.util.StatusTone
+import no.skjold.core.util.isGenericEpisodeTitle
 import no.skjold.tv.R
 import no.skjold.tv.TvNavigator
 import no.skjold.tv.ui.TvButton
@@ -155,7 +156,7 @@ private fun TvCalendarCard(item: CalendarItem, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         Text(title, style = MaterialTheme.typography.titleSmall, color = if (focused) TvColors.label else TvColors.label.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val sub = if (isMovie) ArrLabels.releaseKind(item.releaseKind) else listOfNotNull(item.episodeLabel, item.title.takeIf { it != title }).joinToString(" · ")
+        val sub = if (isMovie) ArrLabels.releaseKind(item.releaseKind) else listOfNotNull(item.episodeLabel, item.title.takeIf { it != title && !isGenericEpisodeTitle(it) }).joinToString(" · ")
         if (!sub.isNullOrBlank()) {
             Text(sub, style = MaterialTheme.typography.bodySmall, color = TvColors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

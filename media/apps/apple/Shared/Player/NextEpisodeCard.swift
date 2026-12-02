@@ -7,12 +7,12 @@ import SwiftUI
 // Apple TV har sitt eget kort (TVPlayerInfoCard) og systemknappene nederst til høyre.
 // Små, egne View-typer: hold de generiske typene grunne (se CLAUDE.md om demangleren).
 
-/// «S1 · E4 · Tittel»
+/// «S1 · 4. Tittel» (bare «S1 · Episode 4» når navnet er generisk)
 enum NextEpisodeText {
     static func line(_ item: ItemSummary) -> String {
-        let code = [item.seasonNumber.map { "S\($0)" }, item.episodeNumber.map { "E\($0)" }].compactMap { $0 }
-        let title = item.title.isEmpty ? (item.showTitle ?? "") : item.title
-        return (code + (title.isEmpty ? [] : [title])).joined(separator: " · ")
+        let season = item.seasonNumber.map { ["S\($0)"] } ?? []
+        let title = item.episodeNumber == nil && item.title.isEmpty ? (item.showTitle ?? "") : Format.episodeTitle(item)
+        return (season + (title.isEmpty ? [] : [title])).joined(separator: " · ")
     }
 }
 
