@@ -13,6 +13,8 @@ import type { AddressInfo } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 
 process.env.SKJOLD_LIVETV_LOGOS = 'off';
+// Filnavnene bruker lokal tid (TZ): testene forventer norsk tid
+process.env.TZ = 'Europe/Oslo';
 process.env.SKJOLD_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'skjold-dvr-'));
 const FOLDER = fs.mkdtempSync(path.join(os.tmpdir(), 'skjold-opptak-'));
 process.env.SKJOLD_RECORDINGS_DIR = FOLDER;

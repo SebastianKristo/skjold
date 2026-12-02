@@ -268,10 +268,22 @@ export function safeName(s: string, max = 80): string {
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
-/** Ren: lokal tid i Oslo for filnavnet («2026-12-02 19.00»). */
+/** Ren: lokal tid (TZ, ellers Oslo) for filnavnet («2026-12-02 19.00»). */
+function zone(): string {
+  const tz = process.env.TZ;
+  if (tz) {
+    try {
+      new Intl.DateTimeFormat('nb-NO', { timeZone: tz });
+      return tz;
+    } catch {
+      /* ugyldig TZ (f.eks. «:/etc/localtime») */
+    }
+  }
+  return 'Europe/Oslo';
+}
 export function osloStamp(iso: string): { date: string; stamp: string; year: number } {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('nb-NO', { timeZone: 'Europe/Oslo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    new Intl.DateTimeFormat('nb-NO', { timeZone: zone(), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       .formatToParts(new Date(iso))
       .map((p) => [p.type, p.value]),
   );
@@ -425,7 +437,8 @@ export function ffmpegArgs(input: { url: string; userAgent: string | null }, out
     ...(input.userAgent ? ['-user_agent', input.userAgent] : []),
     '-rw_timeout', '30000000',
     '-i', input.url,
-    '-map', '0:v:0?', '-map', '0:a?', '-map', '0:s?',
+    // Bilde og alle lydspor. Undertekster tas ikke med: WebVTT fra HLS kan ikke ligge i MPEG-TS, og ffmpeg ville stoppe.
+    '-map', '0:v:0?', '-map', '0:a?',
     '-c', 'copy',
     '-t', String(Math.max(1, Math.round(seconds))),
     '-f', 'mpegts', out,
