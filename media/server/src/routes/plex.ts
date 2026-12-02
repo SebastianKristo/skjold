@@ -13,7 +13,7 @@ import { getSettings, updateSettings, type Settings } from '../settings.js';
 import { localAddressInfo } from '../localAddress.js';
 import { badRequest, HttpError, notFound } from '../util/misc.js';
 import {
-  checkPin, createPin, homeUsers, normalizePlexUrl, PlexError, plexUser, resources, serverInfo, switchHomeUser,
+  checkPin, createPin, homeClientId, homeUsers, normalizePlexUrl, PlexError, plexUser, resources, serverInfo, switchHomeUser,
 } from '../plex/client.js';
 import { clearAll, linkCount, linkedUsers, linkUser, recentLog, unlinkUser, type PlexUserRow } from '../plex/store.js';
 import { friendly, plexConfigured, startPlexSync, syncNow, syncPlexItem, syncStatus } from '../plex/sync.js';
@@ -258,12 +258,12 @@ export default async function plexRoutes(app: FastifyInstance) {
       // Tokenet til serveren for denne brukeren (står i ressurslisten hans); ellers brukes plex.tv-tokenet
       let serverToken = userToken;
       try {
-        const own = (await resources(userToken)).find((r) => r.clientIdentifier === s.plexServer?.machineId);
+        const own = (await resources(userToken, homeClientId(h.uuid))).find((r) => r.clientIdentifier === s.plexServer?.machineId);
         if (own?.accessToken) serverToken = own.accessToken;
       } catch {
         /* reserve: plex.tv-tokenet */
       }
-      linkUser(userId, { plexId: h.id, uuid: h.uuid, title: h.title, isMain: false, serverToken });
+      linkUser(userId, { plexId: h.id, uuid: h.uuid, title: h.title, isMain: false, serverToken, userToken });
     }
     kick();
     return overview();

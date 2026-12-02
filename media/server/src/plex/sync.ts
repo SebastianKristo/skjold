@@ -17,11 +17,11 @@ import { jfUser } from '../engine/jellyfin/users.js';
 import { forgetItem } from '../engine/jellyfin/items.js';
 import { refreshRowsFor } from '../libraryRows.js';
 import { onWatchChange } from '../watchEvents.js';
-import { pms, PlexError } from './client.js';
+import { homeClientId, pms, PlexError, resources, switchHomeUser } from './client.js';
 import { buildJfIndex, jfItem, jfState, matchItem, plexItem, plexState, type JfItem, type PlexItem, type ProviderIds } from './match.js';
 import { decide, describe, type Direction } from './decide.js';
 import {
-  addLog, linkByKey, linkedUser, linkedUsers, linksByJf, saveLink, saveSnapshot, snapshot, type LinkRow, type PlexUserRow, type WatchState,
+  addLog, linkByKey, linkedUser, linkedUsers, linksByJf, saveLink, saveSnapshot, setUserTokens, snapshot, type LinkRow, type PlexUserRow, type WatchState,
 } from './store.js';
 
 export const INTERVAL_MS = 10 * 60_000;
@@ -413,6 +413,37 @@ async function incrementalUser(user: PlexUserRow, stats: RunStats) {
   });
 }
 
+/**
+ * Nytt server-token for en Plex Home-bruker: fra ressurslisten med brukerens eget plex.tv-token, eller ved å bytte til
+ * brukeren på nytt med hovedkontoen (går bare uten PIN). Kaster en norsk feil som sier hva brukeren må gjøre.
+ */
+async function renewHomeToken(u: PlexUserRow): Promise<PlexUserRow> {
+  const s = getSettings();
+  const machine = s.plexServer?.machineId;
+  const client = u.plex_uuid ? homeClientId(u.plex_uuid) : undefined;
+  const fromResources = async (userToken: string) => {
+    const own = (await resources(userToken, client)).find((r) => r.clientIdentifier === machine);
+    return own?.accessToken ?? null;
+  };
+  let serverToken: string | null = null;
+  let userToken: string | null = null;
+  if (u.user_token) serverToken = await fromResources(u.user_token).catch(() => null);
+  if (!serverToken && u.plex_uuid && s.plexToken) {
+    userToken = await switchHomeUser(s.plexToken, u.plex_uuid).catch(() => null);
+    if (userToken) serverToken = (await fromResources(userToken).catch(() => null)) ?? userToken;
+  }
+  if (!serverToken) {
+    throw new PlexError(
+      `Plex avviste tokenet til «${u.plex_title}». Velg Plex-brukeren på nytt under Brukere (med PIN-koden hvis brukeren har det)`,
+      401,
+      401,
+    );
+  }
+  setUserTokens(u.user_id, serverToken, userToken);
+  addLog({ userId: u.user_id, title: u.plex_title, change: 'nytt token fra Plex', direction: 'from-plex' });
+  return { ...u, server_token: serverToken, user_token: userToken ?? u.user_token };
+}
+
 // ---------- hele kjøringer ----------
 
 let current: Promise<RunStats> | null = null;
@@ -435,16 +466,20 @@ export function syncNow(opts: { full?: boolean } = {}): Promise<RunStats> {
       let rematched = false;
       for (const u of users) {
         const full = opts.full || !u.last_full_at || Date.now() - Date.parse(u.last_full_at) > FULL_EVERY_MS;
+        const once = (row: PlexUserRow) => (full ? fullUser(row, stats, { rematch: !rematched }).then(() => (rematched = true)) : incrementalUser(row, stats));
         try {
-          if (full) {
-            // Matchingen gjøres én gang per kjøring (alle brukerne ser de samme bibliotekene)
-            await fullUser(u, stats, { rematch: !rematched });
-            rematched = true;
-          } else await incrementalUser(u, stats);
+          try {
+            await once(u);
+          } catch (e) {
+            // Plex avviste tokenet til en Plex Home-bruker: forny det og prøv én gang til
+            if (!(e instanceof PlexError && e.plexStatus === 401) || u.is_main) throw e;
+            await once(await renewHomeToken(u));
+          }
         } catch (e: any) {
           error = friendly(e);
           addLog({ userId: u.user_id, title: u.plex_title, change: error, direction: 'error' });
-          if (e instanceof PlexError && (e.plexStatus === 401 || e.status === 502)) break; // feil token / nede: ikke prøv resten
+          // Hovedkontoen avvist eller serveren nede: de andre brukerne får samme feil. En Home-bruker stopper ikke resten.
+          if (e instanceof PlexError && ((e.plexStatus === 401 && u.is_main) || e.status === 502)) break;
         }
       }
     } catch (e: any) {

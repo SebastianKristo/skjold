@@ -26,6 +26,10 @@ Første synk starter av seg selv og matcher hele biblioteket. Fremdriften står 
 
 Hver Skjold-bruker eller profil kan kobles til én Plex-bruker. Standard er den første administratoren ↔ Plex-hovedkontoen.
 Plex Home-brukere kan også velges; har de PIN-kode, spør Skjold om den én gang for å hente brukerens token (PIN-en lagres ikke).
+Hver Plex Home-bruker får sin egen klient-ID mot plex.tv (Plex har én aktiv bruker per enhet, så et felles ID ville gjort
+at bare den sist koblede brukeren virket). Avviser Plex-serveren tokenet til en Home-bruker, henter Skjold et nytt fra
+ressurslisten (eller bytter til brukeren på nytt når den ikke har PIN) og prøver igjen. Går ikke det, står det i loggen
+hvilken bruker som må velges på nytt, og de andre brukerne synkes som vanlig.
 Profiler som ikke er koblet, synkes ikke.
 
 ## Når synkes det?

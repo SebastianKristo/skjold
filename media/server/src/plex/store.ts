@@ -49,6 +49,12 @@ db.exec(`
     direction TEXT NOT NULL             -- from-plex / to-plex / error
   );
 `);
+// Plex Home-brukerens eget plex.tv-token (til å fornye server-tokenet når Plex avviser det)
+try {
+  db.exec('ALTER TABLE plex_users ADD COLUMN user_token TEXT');
+} catch {
+  /* finnes fra før */
+}
 
 export interface PlexUserRow {
   user_id: string;
@@ -57,6 +63,7 @@ export interface PlexUserRow {
   plex_title: string;
   is_main: number;
   server_token: string | null;
+  user_token: string | null;
   last_sync_at: string | null;
   last_full_at: string | null;
 }
@@ -83,12 +90,12 @@ export type Side = 'plex' | 'skjold';
 export const linkedUsers = () => all<PlexUserRow>('SELECT * FROM plex_users ORDER BY is_main DESC, created_at');
 export const linkedUser = (userId: string) => get<PlexUserRow>('SELECT * FROM plex_users WHERE user_id = ?', userId);
 
-export function linkUser(userId: string, u: { plexId: number; uuid: string | null; title: string; isMain: boolean; serverToken: string | null }) {
+export function linkUser(userId: string, u: { plexId: number; uuid: string | null; title: string; isMain: boolean; serverToken: string | null; userToken?: string | null }) {
   run(
-    `INSERT INTO plex_users (user_id, plex_id, plex_uuid, plex_title, is_main, server_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO plex_users (user_id, plex_id, plex_uuid, plex_title, is_main, server_token, user_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET plex_id = excluded.plex_id, plex_uuid = excluded.plex_uuid, plex_title = excluded.plex_title,
-       is_main = excluded.is_main, server_token = excluded.server_token, last_sync_at = NULL, last_full_at = NULL`,
-    userId, u.plexId, u.uuid, u.title, u.isMain ? 1 : 0, u.serverToken, new Date().toISOString(),
+       is_main = excluded.is_main, server_token = excluded.server_token, user_token = excluded.user_token, last_sync_at = NULL, last_full_at = NULL`,
+    userId, u.plexId, u.uuid, u.title, u.isMain ? 1 : 0, u.serverToken, u.userToken ?? null, new Date().toISOString(),
   );
   // Ny Plex-bruker → det som var synket for den gamle gjelder ikke lenger
   run('DELETE FROM plex_state WHERE user_id = ?', userId);
@@ -143,4 +150,9 @@ export function clearAll() {
   run('DELETE FROM plex_links');
   run('DELETE FROM plex_state');
   run('DELETE FROM plex_log');
+}
+
+/** Nye tokens for en Plex Home-bruker (fornyet etter at Plex avviste det gamle). Tilstanden beholdes. */
+export function setUserTokens(userId: string, serverToken: string, userToken: string | null) {
+  run('UPDATE plex_users SET server_token = ?, user_token = COALESCE(?, user_token) WHERE user_id = ?', serverToken, userToken, userId);
 }

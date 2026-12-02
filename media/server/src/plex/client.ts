@@ -28,12 +28,18 @@ export function clientId(): string {
   return id;
 }
 
-export function plexHeaders(token?: string | null): Record<string, string> {
+/**
+ * Klient-ID-en en Plex Home-bruker bruker. Plex har én aktiv bruker per enhet: bytter Skjold til en annen Home-bruker
+ * med samme klient-ID, slutter tokenet til den forrige å virke. Derfor får hver Home-bruker sin egen «enhet».
+ */
+export const homeClientId = (uuid: string) => `${clientId()}-${uuid}`.slice(0, 120);
+
+export function plexHeaders(token?: string | null, client?: string): Record<string, string> {
   const h: Record<string, string> = {
     Accept: 'application/json',
     'X-Plex-Product': PRODUCT,
     'X-Plex-Version': config.version,
-    'X-Plex-Client-Identifier': clientId(),
+    'X-Plex-Client-Identifier': client || clientId(),
     'X-Plex-Device': 'Skjold',
     'X-Plex-Device-Name': getSettings().serverName || 'Skjold Media',
     'X-Plex-Platform': 'Skjold',
@@ -65,6 +71,8 @@ export interface PlexRequest {
   timeoutMs?: number;
   /** Navn på det vi snakker med, til feilmeldingene («Plex-serveren» / «plex.tv»). */
   what?: string;
+  /** Egen klient-ID (Plex Home-brukere, se homeClientId) */
+  client?: string;
 }
 
 function buildUrl(base: string, path: string, opts: PlexRequest) {
@@ -88,7 +96,7 @@ export function networkMessage(e: any, base: string, what: string): string {
 
 export async function plexFetch(base: string, method: string, path: string, opts: PlexRequest = {}): Promise<Response> {
   const what = opts.what ?? 'Plex-serveren';
-  const headers = plexHeaders(opts.token);
+  const headers = plexHeaders(opts.token, opts.client);
   let body: string | undefined;
   if (opts.body !== undefined) {
     body = JSON.stringify(opts.body);
@@ -159,8 +167,8 @@ export interface PlexResourceServer {
 }
 
 /** Serverne kontoen har tilgang til (https-adresser først for lokale). */
-export async function resources(token: string): Promise<PlexResourceServer[]> {
-  const list = await tv<any[]>('GET', '/api/v2/resources', { token, query: { includeHttps: 1, includeRelay: 0 } });
+export async function resources(token: string, client?: string): Promise<PlexResourceServer[]> {
+  const list = await tv<any[]>('GET', '/api/v2/resources', { token, client, query: { includeHttps: 1, includeRelay: 0 } });
   return (Array.isArray(list) ? list : [])
     .filter((r) => String(r.provides ?? '').split(',').includes('server'))
     .map((r) => ({
@@ -195,7 +203,7 @@ export async function homeUsers(token: string): Promise<PlexHomeUser[]> {
 
 /** Bytt til en Plex Home-bruker: gir brukerens eget plex.tv-token. */
 export async function switchHomeUser(token: string, uuid: string, pin?: string): Promise<string> {
-  const r = await tv<any>('POST', `/api/v2/home/users/${encodeURIComponent(uuid)}/switch`, { token, query: { pin: pin || undefined } }).catch((e) => {
+  const r = await tv<any>('POST', `/api/v2/home/users/${encodeURIComponent(uuid)}/switch`, { token, client: homeClientId(uuid), query: { pin: pin || undefined } }).catch((e) => {
     if (e instanceof PlexError && (e.plexStatus === 401 || e.plexStatus === 403)) throw new PlexError('Plex godtok ikke PIN-koden til denne brukeren', 400, e.plexStatus);
     throw e;
   });

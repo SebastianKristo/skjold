@@ -16,6 +16,9 @@ process.env.SKJOLD_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'skjold-plex
 const MAIN_TOKEN = 'falskt-hovedtoken';
 const KID_TV_TOKEN = 'falskt-barnetoken';
 const KID_SERVER_TOKEN = 'falskt-barn-servertoken';
+const KID_SERVER_TOKEN_2 = 'falskt-barn-servertoken-nytt';
+/** Server-tokenet ressurslisten gir barnet nå (Plex kan bytte det) */
+let kidServerToken = KID_SERVER_TOKEN;
 const MACHINE = 'falsk-maskin-1';
 const sec = (ms: number) => Math.floor(ms / 1000);
 
@@ -76,7 +79,8 @@ const plex = http.createServer((rq, rs) => {
     if (p === '/api/v2/home/users') return send({ users: [{ id: 1111, uuid: 'uuid-hoved', title: 'Filmfan', admin: true }, { id: 2222, uuid: 'uuid-barn', title: 'Barn', protected: true }] });
     if (p === '/api/v2/home/users/uuid-barn/switch' && rq.method === 'POST') return query.pin === '1234' ? send({ authToken: KID_TV_TOKEN }) : send({}, 403);
     if (p === '/api/v2/resources') {
-      const access = token === KID_TV_TOKEN ? KID_SERVER_TOKEN : MAIN_TOKEN;
+      if (token !== KID_TV_TOKEN && token !== MAIN_TOKEN) return send({}, 401);
+      const access = token === KID_TV_TOKEN ? kidServerToken : MAIN_TOKEN;
       return send([{ name: 'Falsk Plex', provides: 'server', clientIdentifier: MACHINE, owned: token === MAIN_TOKEN, accessToken: access, connections: [{ uri: 'https://192-168-1-20.falsk.plex.direct:32400', local: true }] }]);
     }
     // Plex-serveren
@@ -489,6 +493,30 @@ test('Plex Home: profilen «barn» kobles til en Plex Home-bruker med PIN og syn
   assert.equal(ud(kidJf, 'jheat').Played, true);
   assert.equal(ud(mainJf, 'jheat').Played, false); // administratorens Heat er urørt
   assert.ok(plexCalls.some((c) => c.token === KID_SERVER_TOKEN));
+});
+
+test('Plex Home: avvist token fornyes, og hovedkontoen synkes uansett', async () => {
+  // Plex bytter server-tokenet til barnet: det gamle avvises
+  plexState.set(KID_SERVER_TOKEN_2, plexState.get(KID_SERVER_TOKEN)!);
+  plexState.delete(KID_SERVER_TOKEN);
+  kidServerToken = KID_SERVER_TOKEN_2;
+  setPlex(KID_SERVER_TOKEN_2, '101', { viewCount: 1, lastViewedAt: sec(Date.now()) });
+  const r = await sync.syncNow();
+  assert.equal(r.errors, 0);
+  assert.ok(plexCalls.some((c) => c.token === KID_SERVER_TOKEN_2));
+  const ov = await req('GET', '/api/admin/plex');
+  assert.equal(ov.body.status.lastRun.error, null);
+  // Fornyes det ikke (barnet er beskyttet med PIN og plex.tv-tokenet er ugyldig): tydelig feil med navnet
+  plexState.delete(KID_SERVER_TOKEN_2);
+  kidServerToken = 'ukjent';
+  const { run } = await import('../src/db.js');
+  run("UPDATE plex_users SET user_token = 'ugyldig' WHERE plex_title = 'Barn'");
+  await sync.syncNow({ full: true });
+  const ov2 = await req('GET', '/api/admin/plex');
+  assert.match(ov2.body.status.lastRun.error, /avviste tokenet til «Barn»/);
+  // Hovedkontoen ble synket før barnet og stoppes ikke av det
+  assert.ok(ov2.body.users.some((u: any) => u.plex?.title === 'Filmfan' && u.plex.lastSyncAt));
+  plexState.set(KID_SERVER_TOKEN, new Map());
 });
 
 test('feil token gir norsk feil i loggen', async () => {
