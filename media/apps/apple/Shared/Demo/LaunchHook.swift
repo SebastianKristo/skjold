@@ -14,6 +14,9 @@ import UIKit
 //   -SkjoldPersonTab <navn>  personsiden: velger en fane i «Filmografi» (f.eks. «Opptredener»)
 //   -SkjoldLandscape YES     ber om liggende format (iPadOS med vinduer lar ikke appen bestemme; arbeidsflyten
 //                            dreier derfor simulatoren selv med ⌘←)
+//   -SkjoldScroll <merke>    iPhone-detaljsiden ruller til et merke etter oppstart: play (avspillingsknappen festet
+//                            øverst), seasons (sesongraden), cast (rollelisten), related (lignende titler) eller
+//                            episodes (episodelisten åpnes)
 //
 // Uten startargumentene gjør kroken ingenting, så den kan stå i utgivelsesbygg.
 
@@ -42,6 +45,15 @@ enum LaunchHook {
             default: return nil
             }
         }
+    }
+
+    /// `-SkjoldScroll <merke>`: brukes én gang, av den første detaljsiden som vises.
+    @MainActor private static var scrollTarget = UserDefaults.standard.string(forKey: "SkjoldScroll")
+
+    @MainActor
+    static func takeScrollTarget() -> String? {
+        defer { scrollTarget = nil }
+        return scrollTarget
     }
 
     /// `-SkjoldOpen postplay:<episode-id>`: episoden helsiden etter avspilling skal vise (nil ellers). Ruten står

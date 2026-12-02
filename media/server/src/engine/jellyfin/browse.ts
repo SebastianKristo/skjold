@@ -343,12 +343,14 @@ async function sendJfImage(req: FastifyRequest, reply: FastifyReply, path: strin
 
 const width = (w: string | undefined) => (w ? Math.min(3840, Math.max(32, Number(w) || 0)) || undefined : undefined);
 
-/** Filtrene som GET /api/items og /api/items/letters deler. */
-function itemsFilter(q: Record<string, string>): Query {
+/** Filtrene som GET /api/items og /api/items/letters deler. Eksportert for testene. */
+export function itemsFilter(q: Record<string, string>): Query {
   const query: Query = {
     includeItemTypes: typesParam(q.type),
     parentId: q.parentId || q.libraryId || undefined,
     genres: q.genre || undefined,
+    // «Mer fra <studio>»: Jellyfin filtrerer på studionavnet (flere skilles med |)
+    studios: q.studio || undefined,
     years: q.year ? Number(q.year) : undefined,
     searchTerm: q.search || undefined,
     isFavorite: q.favorite === '1' ? true : undefined,
