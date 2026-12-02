@@ -124,6 +124,17 @@ object Routes {
 class Navigator(private val nav: NavHostController) {
     fun back() { nav.popBackStack() }
     fun detail(id: String) = nav.navigate(Routes.detail(id))
+
+    /**
+     * Tittelen i spilleren (serie, sesong, episode eller film): telefonen har ingen minispiller, så spilleren lukkes
+     * (posisjonen lagres som vanlig) og siden åpnes. Lå siden rett under spilleren, går vi bare tilbake til den.
+     */
+    fun openFromPlayer(id: String) {
+        nav.popBackStack()
+        val below = nav.currentBackStackEntry
+        if (below?.destination?.route == Routes.DETAIL && below.arguments?.getString("id") == id) return
+        nav.navigate(Routes.detail(id))
+    }
     fun person(id: String) = nav.navigate(Routes.person(id))
     fun genre(type: String, name: String) = nav.navigate(Routes.genre(type, name))
     fun play(id: String, start: Double? = null, offline: Boolean = false) {

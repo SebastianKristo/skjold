@@ -71,6 +71,8 @@ final class PictureInPictureHolder: NSObject, AVPictureInPictureControllerDelega
     }
 
     var isAvailable: Bool { controller != nil }
+    /// Bilde-i-bilde kan starte nå (ikke under AirPlay, før videoen er klar osv.).
+    var isPossible: Bool { controller?.isPictureInPicturePossible == true }
 
     func start() { controller?.startPictureInPicture() }
 
@@ -363,10 +365,16 @@ struct CustomPlayerView: View {
     private var topBar: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(controller.headline.isEmpty ? controller.title : controller.headline)
+                headlineView
                     .font(.system(size: sizeClass == .regular ? 26 : 20, weight: .bold))
                     .lineLimit(2)
-                if let line = controller.detailLine, !line.isEmpty {
+                if let item = controller.currentItemSummary, item.type == .episode {
+                    // «S3 • E9 • Doc • 43 minutter»: sesong, episode og serie er lenker (PlayerTitleLinks.swift).
+                    linkedDetailLine(item)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .lineLimit(1)
+                } else if let line = controller.detailLine, !line.isEmpty {
                     Text(line)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.6))
@@ -398,6 +406,44 @@ struct CustomPlayerView: View {
                 iconButton("xmark", label: "Lukk", action: onClose)
             }
         }
+    }
+
+    /// Filmnavnet er en lenke til filmen; episodenavnet er bare tekst (lenkene står i linja under).
+    @ViewBuilder
+    private var headlineView: some View {
+        if let item = controller.currentItemSummary, item.type != .episode {
+            PlayerTitleLinkButton(link: PlayerTitleLinks(item: item).title, action: openFromTitle)
+        } else {
+            Text(controller.headline.isEmpty ? controller.title : controller.headline)
+        }
+    }
+
+    private func linkedDetailLine(_ item: ItemSummary) -> some View {
+        let links = PlayerTitleLinks(item: item)
+        let minutes = item.runtime.map { "\(Int(($0 / 60).rounded())) minutter" }
+        let parts: [AnyView] = [
+            links.season.map { AnyView(PlayerTitleLinkButton(link: $0, action: openFromTitle)) },
+            links.episode.map { AnyView(PlayerTitleLinkButton(link: $0, action: openFromTitle)) },
+            item.showTitle == nil ? nil : AnyView(PlayerTitleLinkButton(link: links.title, action: openFromTitle)),
+            minutes.map { AnyView(Text($0)) },
+        ].compactMap { $0 }
+        return HStack(spacing: 6) {
+            ForEach(parts.indices, id: \.self) { index in
+                if index > 0 { Text("•").accessibilityHidden(true) }
+                parts[index]
+            }
+        }
+    }
+
+    /// Trykk på serie, sesong, episode eller film i tittelen: spilleren krymper til bilde-i-bilde og fortsetter når
+    /// det går; ellers lukkes den (posisjonen lagres som vanlig). Siden åpnes i fanen bak spilleren.
+    private func openFromTitle(_ id: String) {
+        if pip.isPossible {
+            pip.start()
+        } else {
+            onClose()
+        }
+        controller.model.openItem(id)
     }
 
     private var transport: some View {

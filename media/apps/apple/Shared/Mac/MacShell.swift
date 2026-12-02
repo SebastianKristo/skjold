@@ -16,6 +16,8 @@ struct MacWebShell: View {
     /// «Kompakt visning»: sidepanelet skjules helt (`skjold.compactLayout`).
     @AppStorage("skjold.compactLayout") private var minimized = false
     @State private var isFullScreen = false
+    /// Hovedvinduet, så tittelen i spilleren (et eget vindu) kan ta det fram.
+    @State private var shellWindow: NSWindow?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,6 +39,7 @@ struct MacWebShell: View {
         }
         .background(WebUI.bg)
         .background(MacWindowChrome(isFullScreen: $isFullScreen))
+        .background(MacWindowReader { shellWindow = $0 })
         .ignoresSafeArea()
         .animation(.easeOut(duration: 0.2), value: collapsed)
         .animation(.easeOut(duration: 0.22), value: showsSidebar)
@@ -59,6 +62,16 @@ struct MacWebShell: View {
         .task { await data.load(model) }
         .onChange(of: model.libraryVersion) { _, _ in Task { await data.load(model) } }
         .onChange(of: model.user?.id) { _, _ in router.reset() }
+        // Serie, sesong, episode eller film fra tittelen i spillervinduet: åpne siden her og ta vinduet fram.
+        .onChange(of: model.openItemRequest) { _, request in
+            guard let request, model.openItemRequest == request else { return }
+            model.openItemRequest = nil
+            router.go(.item(request.itemId))
+            if let shellWindow {
+                if shellWindow.isMiniaturized { shellWindow.deminiaturize(nil) }
+                shellWindow.makeKeyAndOrderFront(nil)
+            }
+        }
         // Felles kode som ber om en fane (PartySession.show(), «Nedlastinger»-knappen) åpner tilsvarende side.
         .onChange(of: model.selectedTab) { _, tab in
             guard tab != .home else { return }

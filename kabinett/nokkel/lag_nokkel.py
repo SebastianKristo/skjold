@@ -5,12 +5,13 @@
     python3 lag_nokkel.py bilder     også bildene i render/ (uten skjerm: starter en egen Xvfb :97 om DISPLAY mangler)
 
   stl/kasse.stl   topp, sider og ender med fjærtunga over BOOT (toppen ned)
-  stl/bunn.stl    bunnplata med støttene under kortet og vulstene som klikker i
+  stl/bunn.stl    bunnplata med endeveggen, skinnene under kortet og sperra; skyves inn i svalehalesporene
   stl/gull.stl    gullisten, Skjold-merket, SKJOLD og ringen rundt trykkpunktet (felt inn i toppen, filament 2)
   stl/vindu.stl   lyslederen over RGB-LED-en (hvit eller klar, filament 3)
 Kontroll: tette deler, ingen overlapp i montert stilling (kort, knapper og USB-plugg med), kortet ligger fast,
-BOOT kan trykkes (luft og vandring), USB-pluggen går inn, COM er dekket, lyset når vinduet, binders når RST,
-overheng i utskriftsretning, plass på K2 (250 × 250 mm)."""
+skyveveien for bunnplata er fri, sperra griper og bunnplata sitter i sporene, BOOT kan trykkes (luft og vandring),
+USB-pluggen går inn, UART er dekket, lyset når vinduet, binders når RST, overheng i utskriftsretning, plass på platene.
+3MF: skjold-nokkel-k2.3mf (Creality K2, 250 mm) og skjold-nokkel-bambu.3mf (Bambu Lab, 256 mm), delene midt på."""
 import os
 import shutil
 import subprocess
@@ -26,7 +27,7 @@ os.chdir(HER)
 SC = "skjold_nokkel.scad"
 DELER = ["kasse", "bunn", "gull", "vindu"]
 MONTERT = ["kasse", "bunn", "gull", "vindu", "kort", "plugg"]
-EKSTRA = ["kasse_fast", "tunge", "tunge_trykt", "kort_u", "stift", "plugg_com", "lys", "binders"]
+EKSTRA = ["bunn_glatt", "kasse_fast", "tunge", "tunge_trykt", "kort_u", "stift", "plugg_com", "lys", "binders"]
 
 
 def scad(out, part):
@@ -35,7 +36,7 @@ def scad(out, part):
 
 def verdier():
     """Les mål fra .scad-fila via echo (så rapporten viser det som faktisk er brukt)."""
-    navn = ["Lx", "W", "H", "luft", "knappVandring", "overTrykk", "trykk", "trykkVinkel", "rstHull", "hullB", "hullH", "vinduD"]
+    navn = ["Lx", "W", "H", "xo0", "xo1", "klarK", "klarS", "kn", "sperreToyning", "luft", "knappVandring", "overTrykk", "trykk", "trykkVinkel", "rstHull", "hullB", "hullH", "vinduD"]
     fil, scf = os.path.join("stl_asm", "verdier.echo"), os.path.join("stl_asm", "verdier.scad")
     with open(scf, "w") as f:
         f.write(f'include <../{SC}>\npart = "ingen";\necho(' + ",".join(f'"{n}",{n}' for n in navn) + ");\n")
@@ -94,19 +95,41 @@ for i, x in enumerate(MONTERT):
             feil.append(f"{x}×{y} {v:.2f} mm³")
 meld(not feil, "ingen overlapp i montert stilling (kort, knapper og USB-plugg med)" + ("" if not feil else ": " + "; ".join(feil)))
 
-# 3. kortet ligger fast: flyttet 0,4 mm i hver retning treffer det kassa eller bunnplata
+# 3. kortet ligger fast: klaringen er klarK (0,4 mm) på sidene og i antenneenden og 0,1 mm i høyden. Flyttet
+#    klarK + 0,3 mm i hver retning skal det treffe kassa eller bunnplata (det kan ikke flytte seg mer enn klaringen).
 holder = A["bunn"].union(A["kasse"], engine="manifold")
+FLYTT = V.get("klarK", 0.4) + 0.3
 fri = []
 for akse in range(3):
     for fortegn in (-1, 1):
-        d = np.zeros(3); d[akse] = 0.4 * fortegn
+        d = np.zeros(3); d[akse] = FLYTT * fortegn
         if snitt(A["kort"].copy().apply_translation(d), holder) < 1e-3:
             fri.append("−+"[fortegn > 0] + "xyz"[akse])
-meld(not fri, "kortet ligger fast (flyttet 0,4 mm i alle seks retninger treffer det kabinettet)" + ("" if not fri else " – FRITT mot " + ", ".join(fri)))
+meld(not fri, f"kortet ligger fast (flyttet {FLYTT:.1f} mm i alle seks retninger treffer det kabinettet)" + ("" if not fri else " – FRITT mot " + ", ".join(fri)))
 
-# 4. bunnplata henger i klipsene (0,4 mm ned treffer den sporene i kassa)
-v = snitt(A["bunn"].copy().apply_translation([0, 0, -0.4]), A["kasse"])
-meld(v > 0.05, f"bunnplata henger i klipsene ({v:.2f} mm³ når den flyttes 0,4 mm ned)")
+# 4. bunnplata: sitter i svalehalesporene, stopper mot USB-enden, og sperra holder den inne
+kasse_kort = A["kasse"].union(A["kort"], engine="manifold")
+for d, tekst in (([0, 0, -0.4], "faller ikke ut nedover (svalehalen)"), ([0, 0.4, 0], "sitter fast sideveis (mot venstre)"),
+                 ([0, -0.4, 0], "sitter fast sideveis (mot høyre)"), ([-0.4, 0, 0], "stopper mot USB-enden")):
+    v = snitt(A["bunn"].copy().apply_translation(d), A["kasse"])
+    meld(v > 0.05, f"bunnplata {tekst} ({v:.2f} mm³ når den flyttes 0,4 mm)")
+vg = snitt(A["bunn_glatt"].copy().apply_translation([0.5, 0, 0]), kasse_kort)
+vk = snitt(A["bunn"].copy().apply_translation([0.5, 0, 0]), A["kasse"])
+meld(vg < 0.02 and vk > 0.05, f"sperra griper: 0,5 mm ut treffer knastene hakkene ({vk:.2f} mm³), og ingenting annet holder igjen ({vg:.3f} mm³)")
+meld(V.get("sperreToyning", 9) < 2.0, f"sperretunga bøyes {V.get('kn', 0):.1f} mm når bunnplata skyves (tøyning {V.get('sperreToyning', 0):.1f} %, "
+     "PETG og PLA tåler 2–4 %)")
+# skyveveien: bunnplata uten knastene (de fjærer inn) trukket ut steg for steg treffer verken kassa eller kortet
+lengde = V.get("xo1", 70) - V.get("xo0", -3) + 2
+borti = []
+for dx in np.arange(0.5, lengde + 0.01, 0.5):
+    v = snitt(A["bunn_glatt"].copy().apply_translation([dx, 0, 0]), kasse_kort)
+    if v > 0.02:
+        borti.append(f"{dx:.1f} mm: {v:.2f} mm³")
+meld(not borti, f"skyveveien er fri: bunnplata kan skyves {lengde:.0f} mm ut og inn uten å treffe kassa eller kortet"
+     + ("" if not borti else " – TREFFER ved " + "; ".join(borti[:5])))
+# øyet sitter på kassa: et drag i ringen drar ikke i bunnplata
+bk, bb = A["kasse"].bounds, A["bunn"].bounds
+meld(bk[1][0] > V.get("xo1", 0) + 4 and bb[1][0] <= V.get("xo1", 0) + 0.01, "øyet for nøkkelringen sitter på kassa, ikke på bunnplata")
 
 # 5. BOOT: luft 0,1–0,3 mm mellom stempelet og knappen, og tunga kan trykkes forbi klikket uten å treffe noe annet
 t0 = snitt(A["tunge"], A["stift"])
@@ -125,7 +148,7 @@ meld(snitt(A["tunge"].copy().apply_translation([0, 0, -0.05]), A["kasse_fast"]) 
 vp = snitt(A["plugg"], A["kasse"].union(A["bunn"], engine="manifold"))
 meld(vp < 0.01, f"USB-pluggen går helt inn uten å treffe kabinettet ({vp:.3f} mm³)")
 vc = snitt(A["plugg_com"], A["kasse"])
-meld(vc > 5, f"COM-porten er dekket (en plugg der treffer veggen: {vc:.0f} mm³)")
+meld(vc > 5, f"UART-porten er dekket (en plugg der treffer veggen: {vc:.0f} mm³)")
 
 # 7. lyset fra RGB-LED-en når lysvinduet, og en binders når RST
 vl = snitt(A["lys"], A["kasse"])
@@ -149,17 +172,22 @@ for p in ("kasse", "bunn"):
                 stor += f.area
     meld(stor < 1.0, f"{p}: {m.area_faces[ned].sum():.1f} mm² nedovervendt, {stor:.1f} mm² som trenger støtte")
 
-# 9. K2-plate
+# 9. platene: Creality K2 (250 mm) og Bambu Lab (256 mm), delene midt på
 sys.path.insert(0, os.path.join(HER, "..", "fjernkontroll"))
 import lag_3mf as L   # noqa: E402
 L.STL = "stl"
 BRIM = {"enable_support": "0", "initial_layer_speed": "20", "initial_layer_infill_speed": "30", "elefant_foot_compensation": "0.15"}
 L.OBJ_INNST = {"kasse": BRIM, "bunn": BRIM}
-L.write("skjold-nokkel-k2.3mf", "Skjold Nøkkel (ESP32-S3-DevKitC-1) – kasse med gull og lysvindu, og bunnplate (PETG/PLA)", [
-    ("kasse", "Kasse (toppen ned)", 1, (90, 110), None),
-    ("gull", "Gullist, merke, SKJOLD og ring (felt inn i toppen)", 2, None, "kasse"),
-    ("vindu", "Lysvindu (hvit eller klar, felt inn i toppen)", 3, None, "kasse"),
-    ("bunn", "Bunnplate", 1, (90, 70), None)], {1: "#ECE9E3", 2: "#D99E40", 3: "#F4F6F7"})
+mk, mb = trimesh.load("stl/kasse.stl").extents, trimesh.load("stl/bunn.stl").extents
+MELLOM = 12   # mm mellom kassa og bunnplata
+for fil, seng, tittel in (("skjold-nokkel-k2.3mf", 250, "Creality K2"), ("skjold-nokkel-bambu.3mf", 256, "Bambu Lab")):
+    L.BED = seng
+    y0 = (seng - (mk[1] + MELLOM + mb[1])) / 2
+    L.write(fil, f"Skjold Nøkkel (ESP32-S3) – kasse med gull og lysvindu, og bunnplate som skyves inn (PETG/PLA, {tittel})", [
+        ("kasse", "Kasse (toppen ned)", 1, ((seng - mk[0]) / 2, y0 + mb[1] + MELLOM), None),
+        ("gull", "Gullist, merke, SKJOLD og ring (felt inn i toppen)", 2, None, "kasse"),
+        ("vindu", "Lysvindu (hvit eller klar, felt inn i toppen)", 3, None, "kasse"),
+        ("bunn", "Bunnplate med endevegg (flat)", 1, ((seng - mb[0]) / 2, y0), None)], {1: "#ECE9E3", 2: "#D99E40", 3: "#F4F6F7"})
 
 # 10. bilder
 if "bilder" in sys.argv:
@@ -178,7 +206,8 @@ if "bilder" in sys.argv:
               ("04_eksplodert", "eksplodert", "-55,-120,95,30,0,4", "lys"),
               ("05_inni", "inni", "20,-70,110,32,0,3", "lys"),
               ("06_undersiden", "samlet", "95,-70,-75,35,0,4", "lys"),
-              ("07_snitt_boot", "snitt", "75,-35,22,31,-4,5", "lys")]
+              ("07_snitt_boot", "snitt", "57,-31,24,15,0,5", "lys"),
+              ("08_skyv", "skyv", "-30,-150,-150,50,0,3", "lys")]
     ps = [subprocess.Popen(["openscad", "-q", "--colorscheme=Tomorrow", "--imgsize=1600,1000", "--projection=p", f"--camera={cam}",
                             "-D", f'part="{part}"', "-D", f'farge="{farge}"', "-o", f"render/{fil}.png", SC], env=env)
           for fil, part, cam, farge in BILDER]
