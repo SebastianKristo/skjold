@@ -428,10 +428,15 @@ DeviceProfile = { name: string, /* "web" | "ios" | "tvos" | "macos" | "android" 
   forespørselen etter det sist leverte segmentet (vanlig når den spoler mens neste segment lastes), slippes neste
   forespørsel til med en gang; et avbrutt hopp får inntil 2 s til å fullføre en ffmpeg-omstart i Jellyfin.
 * Jellyfin mode: when ffmpeg fails in Jellyfin (HLS request answered 5xx), Skjold writes ffmpeg's error from Jellyfin's
-  transcode log to its own log, and with hardware coding on it switches Jellyfin to software coding (warning + alert,
-  `GET /api/engine/status` → `hwFallback`) and retries. VAAPI/QSV without `/dev/dri` falls back at start. The fallback
-  ends when `hwAccel` / `vaapiDevice` / `hwEncoding` are changed. If software fails too, the segment gets
-  `502 { error: "Omkodingen feilet på serveren (ffmpeg: …)" }`.
+  transcode log to its own log and classifies it: `hardware` (the error lines name VAAPI/QSV/NVENC, `hwupload`/`hwmap`,
+  `Device creation failed`, `No VA display` …), `source` (HTTP 403/404, network – e.g. an IPTV source), `stopped`
+  (only the statistics line / «Exiting normally» / signal 15) or `other`. Only `hardware` counts: the first one retries
+  with hardware coding, a second within 10 minutes switches Jellyfin to software coding (warning + alert with
+  `data.action = "hw-fallback"`, `GET /api/engine/status` and `GET /api/admin/system` → `hwFallback`) and retries.
+  The alert's «Årsak» is the first relevant error line, never the statistics line. VAAPI/QSV without `/dev/dri` falls
+  back at start. The fallback ends with `POST /api/engine/hw-fallback/reset` («Slå på maskinvarekoding igjen»), when
+  `hwAccel` / `vaapiDevice` / `hwEncoding` are changed, or when the server restarts. Otherwise the segment gets
+  `502 { error: "Omkodingen feilet på serveren (ffmpeg: …)" }` (`"Kilden svarte ikke (ffmpeg: …)"` for a source error).
 Response:
 ```ts
 PlaybackInfo = { sessionId: string, method: "direct" | "remux" | "transcode",
@@ -822,6 +827,7 @@ Item ids are Jellyfin ids in engine mode. Clients don't change.
 | Method | Path | |
 |---|---|---|
 | GET | `/api/engine/status` | `{ mode, running, version, url, managed: boolean }` + `ready, starting, error, restartRequired, managedAvailable, externalUrl, hasExternalApiKey, serverName, startedAt, migratedAt` |
+| POST | `/api/engine/hw-fallback/reset` | admin: «Slå på maskinvarekoding igjen» – forgets the software fallback and pushes the settings to Jellyfin → status + `{ reset, jellyfinSync }` |
 | POST | `/api/engine/restart` | managed: restarts the child process; external: `/System/Restart` → status |
 | POST | `/api/engine/configure` | `{ mode?: "builtin"\|"jellyfin", managed?: boolean, url?, apiKey? }` – saves the engine settings and applies them → status |
 | POST | `/api/engine/test` | `{ url, apiKey? }` → `{ ok, version?, serverName?, error? }` (external Jellyfin) |
@@ -1256,7 +1262,7 @@ Admin (all `isAdmin`; every write returns the new `LiveAdminOverview` and syncs 
 | PATCH | `/api/admin/livetv/channels/:id` | `{ enabled?, number? (1–9999, unique → 409), name? }` | |
 | DELETE | `/api/admin/livetv/channels/:id` | – | built-in channels only (own sources: turn off) |
 | PUT | `/api/admin/livetv/channels/order` | `{ ids: string[] }` | numbers 1, 2, 3 … in that order, the rest follow |
-| POST | `/api/admin/livetv/channels/:id/test` | – | `{ ok, ms, error }` – fetches the stream from the server (geo blocks, dead URLs) |
+| POST | `/api/admin/livetv/channels/:id/test` | – | `{ ok, ms, error, diagnosis, transcoding }` – fetches the stream from the server the way ffmpeg in Jellyfin does: master → the variant Skjold picks → media playlist → first segment / fMP4 init. `diagnosis = { ok, source, address (no query), steps[{label, ok, detail}], variants[{bandwidth, resolution, codecs, audioOnly, separateAudio, chosen}], audioTracks[], segment{format, video, audio[], encrypted}, hasVideo, verdict }`; `transcoding = { hwAccel, hwFallback }` |
 | PATCH | `/api/admin/livetv/settings` | `{ internalUrl?, svtApiKey? }` | `internalUrl`: the Skjold address Jellyfin uses (empty = `http://127.0.0.1:<port>`, right for the bundled Jellyfin); `svtApiKey`: SVT Tablåtjänsten key |
 | POST | `/api/admin/livetv/refresh` | – | builds the guide, syncs Jellyfin and starts «Refresh Guide» → `{ ok, tuners, listings, errors, guideRefreshStarted, overview }` |
 

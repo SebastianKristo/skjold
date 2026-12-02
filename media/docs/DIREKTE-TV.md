@@ -106,6 +106,19 @@ Finland, Island, Storbritannia, Irland, USA, Canada, Australia, Tyskland, Nederl
 NRK1, NRK2, NRK3 og NRK Super spilles fra NRKs egen «muxed»-strøm (bilde og lyd i samme spor) og faller tilbake til
 NRKs API hvis den ikke svarer.
 
+Jellyfin får én variant av strømmen: aldri en ren lydvariant, helst H.264, helst med lyden i samme spor (da leser ffmpeg
+én spilleliste), den beste opp til 6 Mbit/s. Serverloggen sier hvilken variant som ble valgt («variant valgt for
+Jellyfin») og hvilke spor Jellyfin fant («direkte-TV (jellyfin)», med en advarsel når det ikke finnes noe bildespor).
+
+### Svart bilde? Bruk «Test»
+
+*Innstillinger › Server › Direkte-TV › Kanaler › Test* henter kanalen fra serveren slik Jellyfin gjør det og viser
+under «Detaljer»: hvor strømmen kom fra, alle variantene med bitrate og kodeker, hvilken som er valgt, om lyden ligger i
+eget spor, om segmentene er MPEG-TS eller fMP4, om de er kryptert, og om det faktisk finnes et bildespor. Konklusjonen
+sier hva som er galt: ingen variant med bilde, segmenter uten bildespor, 403 fra kilden (geosperre/utløpt nøkkel), DRM –
+eller at strømmen har bilde og lyd, og at feilen da ligger i omkodingen (se Logger › Varsler, og prøv
+Transkoding › Maskinvareakselerasjon = Av).
+
 ## Legge til en egen lovlig kilde
 
 *Innstillinger › Server › Direkte-TV › Egne kilder › Egen kilde*:

@@ -13,7 +13,7 @@ import { formatDateTime, useWebPrefs } from '../../utils/webPrefs';
 import { Face } from './AccountPages';
 import {
   APill, Button, ButtonLink, Disclosure, Dot, Drawer, Empty, ErrorBox, fmtAgo, fmtBytes, fmtDuration, FormBody, Loading, Note, NumberField, Page, Row, SaveBar, Section, Select,
-  TextField, Toggle, loadSettings, refreshAdminSystem, useAdminSystem, usePoll, useSettingsForm,
+  TextField, Toggle, HwFallbackNote, loadSettings, refreshAdminSystem, useAdminSystem, usePoll, useSettingsForm,
 } from './ui';
 
 const JF = 'Med Jellyfin som motor';
@@ -507,6 +507,7 @@ export function TranscodingPage() {
             </Section>
 
             <Section title="Maskinvare">
+              {f.sys?.hwFallback && <HwFallbackNote reason={f.sys.hwFallback.reason} since={f.sys.hwFallback.since} />}
               <Row label="Maskinvareakselerasjon" help="Bruk grafikkbrikken til å dekode og kode video." disabledReason={hwMissing(s.hwAccel) ? `ffmpeg på serveren har ikke h264_${s.hwAccel} – transkoding vil feile.` : null}>
                 <Select
                   label="Maskinvareakselerasjon"

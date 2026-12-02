@@ -1,7 +1,7 @@
 // Server › Direkte-TV (docs/DIREKTE-TV.md): ferdige, lovlige gratiskanaler (NRK, SVT, DR, internasjonale
 // nyhetskanaler), egne M3U/XMLTV-kilder, kanalnummer og rekkefølge, på/av, status og «Oppdater tablå nå».
 import { useEffect, useMemo, useState } from 'react';
-import { livetvApi, type LiveAdminChannel, type LiveAdminOverview, type LivePresetList } from '../../api/livetv';
+import { livetvApi, type LiveAdminChannel, type LiveAdminOverview, type LiveChannelTest, type LivePresetList } from '../../api/livetv';
 import { useToast } from '../../components/Toast';
 import { ChannelChip } from '../../player/LivePlayer';
 import { errorMessage } from '../../utils/hooks';
@@ -184,7 +184,8 @@ function Channels({
   onAdd: () => void;
 }) {
   const notify = useToast();
-  const [tests, setTests] = useState<Record<string, { ok: boolean; error: string | null } | 'running'>>({});
+  const [tests, setTests] = useState<Record<string, LiveChannelTest | 'running'>>({});
+  const [details, setDetails] = useState<{ name: string; test: LiveChannelTest } | null>(null);
   const list = data.channels;
   const renumber = () => {
     const ids = [...list].sort((a, b) => (a.number ?? 1e9) - (b.number ?? 1e9)).map((c) => c.id);
@@ -197,7 +198,7 @@ function Channels({
       setTests((t) => ({ ...t, [c.id]: r }));
     } catch (e) {
       notify(errorMessage(e), 'error');
-      setTests((t) => ({ ...t, [c.id]: { ok: false, error: errorMessage(e) } }));
+      setTests((t) => ({ ...t, [c.id]: { ok: false, ms: 0, error: errorMessage(e) } }));
     }
   };
   return (
@@ -234,11 +235,18 @@ function Channels({
                     {c.geoLabel && <APill tone="amber">{c.geoLabel}</APill>}
                     {c.kids && <APill tone="blue">barn</APill>}
                     <APill tone={c.hasGuide ? 'green' : undefined}>{c.hasGuide ? 'tablå' : 'uten tablå'}</APill>
-                    {t && t !== 'running' && <APill tone={t.ok ? 'green' : 'red'}>{t.ok ? 'strømmen svarer' : t.error ?? 'feil'}</APill>}
+                    {t && t !== 'running' && (
+                      <APill tone={t.ok ? 'green' : 'red'}>{t.ok ? (t.diagnosis?.hasVideo ? 'bilde og lyd' : 'strømmen svarer') : t.diagnosis?.hasVideo === false ? 'mangler bilde' : t.error ?? 'feil'}</APill>
+                    )}
+                    {t && t !== 'running' && t.diagnosis && (
+                      <button type="button" className="ltv-link" onClick={() => setDetails({ name: c.name, test: t })}>
+                        Detaljer
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="ltv-chrow__actions">
-                  <Button size="sm" onClick={() => void test(c)} disabled={t === 'running'} title="Prøv strømmen fra serveren (geosperre, døde adresser)">
+                  <Button size="sm" onClick={() => void test(c)} disabled={t === 'running'} title="Hent strømmen fra serveren og vis variantene, kodekene og om den har bilde">
                     {t === 'running' ? 'Tester …' : 'Test'}
                   </Button>
                   {c.presetId && (
@@ -251,7 +259,74 @@ function Channels({
           })
         )}
       </div>
+      {details && <TestDetails name={details.name} test={details.test} onClose={() => setDetails(null)} />}
     </Section>
+  );
+}
+
+const mbit = (bw: number) => (bw ? `${(bw / 1_000_000).toFixed(1).replace('.', ',')} Mbit/s` : '–');
+
+/** «Test kanalen»: variantene, kodekene, sporene og konklusjonen (svart bilde: finnes det et bildespor?). */
+function TestDetails({ name, test, onClose }: { name: string; test: LiveChannelTest; onClose: () => void }) {
+  const d = test.diagnosis;
+  return (
+    <Drawer title={`Test av ${name}`} onClose={onClose} wide>
+      {d ? (
+        <>
+          <Note tone={d.ok ? 'green' : 'red'}>{d.verdict}</Note>
+          {test.transcoding && (test.transcoding.hwFallback || test.transcoding.hwAccel !== 'none') && (
+            <Note>
+              Omkoding: {test.transcoding.hwFallback ? 'programvare (maskinvarekoding feilet – se Transkoding)' : `maskinvare (${test.transcoding.hwAccel})`}
+            </Note>
+          )}
+          <div className="ltv-diag">
+            <div className="ltv-diag__meta">
+              {d.source} · <span className="mono">{d.address}</span> · {test.ms} ms
+            </div>
+            <ol className="ltv-diag__steps">
+              {d.steps.map((s, i) => (
+                <li key={i} className={s.ok ? 'is-ok' : 'is-bad'}>
+                  <Dot tone={s.ok ? 'green' : 'red'} />
+                  <b>{s.label}</b> <span>{s.detail}</span>
+                </li>
+              ))}
+            </ol>
+            {d.variants.length > 0 && (
+              <table className="ltv-diag__table">
+                <thead>
+                  <tr>
+                    <th>Variant</th>
+                    <th>Bitrate</th>
+                    <th>Kodeker</th>
+                    <th>Lyd</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.variants.map((v, i) => (
+                    <tr key={i} className={v.chosen ? 'is-chosen' : undefined}>
+                      <td>
+                        {v.audioOnly ? 'bare lyd' : v.resolution ?? 'ukjent'}
+                        {v.chosen && <APill tone="green">valgt</APill>}
+                      </td>
+                      <td className="num">{mbit(v.bandwidth)}</td>
+                      <td className="mono">{v.codecs}</td>
+                      <td>{v.separateAudio ? 'eget spor' : 'i varianten'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {d.audioTracks.length > 0 && (
+              <div className="ltv-diag__meta">
+                Lydspor: {d.audioTracks.map((a) => `${a.name}${a.language ? ` (${a.language})` : ''}${a.chosen ? ' – valgt' : ''}`).join(', ')}
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        <Note tone="red">{test.error ?? 'Ingen detaljer'}</Note>
+      )}
+    </Drawer>
   );
 }
 

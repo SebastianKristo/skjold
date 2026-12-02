@@ -13,7 +13,7 @@ import { readLocal, writeLocal } from '../../utils/storage';
 import { formatDateTime, formatTimeOfDay, useWebPrefs } from '../../utils/webPrefs';
 import {
   AIcon, APill, Button, ButtonLink, Dot, Drawer, Empty, ErrorBox, fmtAgo, fmtBytes, fmtClock, fmtDuration, LineChart, Loading, METHOD_LABEL, METHOD_TONE, Page, Section, Seg, Select,
-  TextField, Toggle, usePoll,
+  TextField, Toggle, HwFallbackNote, useAdminSystem, usePoll,
 } from './ui';
 
 /* ───────────────────────────── Dashbord */
@@ -685,6 +685,10 @@ function Alerts() {
   const a = usePoll(() => admin.alerts(level || undefined), 15_000, [level]);
   const notify = useToast();
   const items = useMemo(() => a.data?.alerts ?? [], [a.data]);
+  // Knappen «Slå på maskinvarekoding igjen» vises ved det nyeste varselet om reserven, så lenge reserven gjelder
+  const sys = useAdminSystem();
+  const isHwAlert = (x: (typeof items)[number]) => x.data?.action === 'hw-fallback' || /^Maskinvarekoding \(\w+\) feilet/.test(x.message);
+  const hwAlertId = items.find(isHwAlert)?.id;
   return (
     <>
       <div className="a-filters">
@@ -728,6 +732,11 @@ function Alerts() {
                 <div className="arow__help">
                   {x.level === 'error' ? 'Feil' : 'Advarsel'} · {SOURCE[x.source] ?? x.source} · {formatDateTime(x.lastAt)}
                 </div>
+                {x.id === hwAlertId && sys?.hwFallback && (
+                  <div style={{ marginTop: 8 }}>
+                    <HwFallbackNote reason={sys.hwFallback.reason} since={sys.hwFallback.since} />
+                  </div>
+                )}
               </div>
             </div>
           ))}

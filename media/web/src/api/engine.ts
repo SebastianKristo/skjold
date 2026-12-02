@@ -86,6 +86,9 @@ export const engineApi = {
   test: (url: string, apiKey?: string) =>
     request<{ ok: boolean; version?: string; serverName?: string; error?: string }>('/api/engine/test', { method: 'POST', body: { url, apiKey } }),
   restart: () => request<EngineStatus>('/api/engine/restart', { method: 'POST' }),
+  /** «Slå på maskinvarekoding igjen»: glemmer reserven til programvarekoding og overfører innstillingene til Jellyfin. */
+  resetHwFallback: () =>
+    request<EngineStatus & { reset: boolean; jellyfinSync: { ok: boolean; error: string | null } | null }>('/api/engine/hw-fallback/reset', { method: 'POST' }),
   migrate: (body: { libraries?: boolean; watchState?: boolean } = {}) =>
     request<{ taskId: string }>('/api/engine/migrate', { method: 'POST', body }),
   log: () => request<{ lines: string[]; ffmpeg: { file: string; modified: string; lines: string[]; errors: string[] } | null }>('/api/engine/log'),

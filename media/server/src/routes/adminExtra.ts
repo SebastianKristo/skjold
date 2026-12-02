@@ -29,6 +29,7 @@ import { lastScanResult } from '../engine/jellyfin/scanTracker.js';
 import { capabilities } from '../admin/capabilities.js';
 import { enqueue } from '../tasks.js';
 import { lastSync, syncJellyfinSettingsNow, jellyfinLibraryStatus, jellyfinAnalyze } from '../engine/jellyfin/settingsSync.js';
+import { hwFallback } from '../engine/jellyfin/transcode.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(here, '..', '..', '..');
@@ -396,6 +397,8 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
     capabilities: capabilities(),
     engine: { mode: engineActive() ? 'jellyfin' : 'builtin', ready: engineState.ready, version: engineState.version, managed: engineState.managed, error: engineState.error },
     jellyfinSync: lastSync,
+    // Maskinvarekoding feilet – Jellyfin koder i programvare til administratoren slår den på igjen
+    hwFallback: hwFallback.active ? { reason: hwFallback.reason, since: hwFallback.since } : null,
     load: systemLoad(),
     db: { ...dbPing(), sizeBytes: fs.existsSync(paths.db) ? fs.statSync(paths.db).size : 0 },
   }));

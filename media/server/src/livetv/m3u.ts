@@ -141,41 +141,135 @@ const attrsOf = (line: string): Record<string, string> => {
   return out;
 };
 
-/**
- * En hovedspilleliste (master) med mange kvaliteter og lydspor gjøres om til én: den beste H.264-varianten opp til
- * ~6 Mbit/s og ett lydspor (norsk/svensk/dansk først). ffmpeg i Jellyfin ser da nøyaktig ett bilde- og ett lydspor.
- * Med hele listen kunne Jellyfin koble feil spor og gi svart bilde (NRK). Er det ingen varianter, returneres teksten urørt (ren – testet).
- */
-export function singleVariantPlaylist(text: string, maxBandwidth = 6_000_000): string {
+/** Kodek-id-er i HLS (RFC 6381): bilde og lyd. */
+const VIDEO_CODEC = /^(avc[13]|hvc1|hev1|dvh1|dvhe|av01|vp0?9|vp08|mp4v)\b/i;
+const AUDIO_CODEC = /^(mp4a|ac-3|ec-3|ac-4|opus|mp3|flac|alac|dtsc)\b/i;
+const H264 = /^avc[13]\b/i;
+
+export interface HlsVariant {
+  /** Hele #EXT-X-STREAM-INF-linjen */
+  inf: string;
+  uri: string;
+  bandwidth: number;
+  resolution: string | null;
+  codecs: string[];
+  /** Kodekene for bildet (tom når CODECS mangler) */
+  videoCodecs: string[];
+  audioCodecs: string[];
+  /** Har bilde: RESOLUTION eller en bildekodek i CODECS */
+  hasVideo: boolean;
+  /** Bare lyd: CODECS uten bildekodek og ingen RESOLUTION */
+  audioOnly: boolean;
+  /** Bildet er H.264 (eller kodek ukjent) */
+  h264: boolean;
+  /** AUDIO-gruppen (lyden ligger da ofte i et eget spor) */
+  audioGroup: string | null;
+  /** Lyden ligger i et eget spor (en #EXT-X-MEDIA:TYPE=AUDIO i gruppen har egen URI) */
+  separateAudio: boolean;
+}
+
+export interface HlsRendition {
+  line: string;
+  type: string;
+  group: string;
+  name: string | null;
+  language: string | null;
+  isDefault: boolean;
+  uri: string | null;
+}
+
+export interface HlsMaster {
+  variants: HlsVariant[];
+  renditions: HlsRendition[];
+  head: string[];
+}
+
+/** Leser en HLS-hovedspilleliste (master). Er det en medieliste (ingen varianter), er `variants` tom (ren – testet). */
+export function parseMasterPlaylist(text: string): HlsMaster {
   const lines = text.split(/\r?\n/);
-  type Variant = { inf: string; uri: string; a: Record<string, string> };
-  const variants: Variant[] = [];
+  const renditions: HlsRendition[] = lines
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith('#EXT-X-MEDIA:'))
+    .map((l) => {
+      const a = attrsOf(l.slice('#EXT-X-MEDIA:'.length));
+      return { line: l, type: a.TYPE ?? '', group: a['GROUP-ID'] ?? '', name: a.NAME ?? null, language: a.LANGUAGE ?? null, isDefault: a.DEFAULT === 'YES', uri: a.URI || null };
+    });
+  const variants: HlsVariant[] = [];
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]!.trim();
     if (!l.startsWith('#EXT-X-STREAM-INF:')) continue;
     let j = i + 1;
     while (j < lines.length && (!lines[j]!.trim() || lines[j]!.trim().startsWith('#'))) j++;
-    if (j < lines.length) variants.push({ inf: l, uri: lines[j]!.trim(), a: attrsOf(l.slice('#EXT-X-STREAM-INF:'.length)) });
+    if (j >= lines.length) continue;
+    const a = attrsOf(l.slice('#EXT-X-STREAM-INF:'.length));
+    const codecs = (a.CODECS ?? '').split(',').map((c) => c.trim()).filter(Boolean);
+    const videoCodecs = codecs.filter((c) => VIDEO_CODEC.test(c));
+    const audioCodecs = codecs.filter((c) => AUDIO_CODEC.test(c));
+    const resolution = a.RESOLUTION || null;
+    const hasVideo = !!resolution || videoCodecs.length > 0;
+    const audioOnly = !hasVideo && codecs.length > 0;
+    const audioGroup = a.AUDIO || null;
+    variants.push({
+      inf: l,
+      uri: lines[j]!.trim(),
+      bandwidth: Number(a['AVERAGE-BANDWIDTH'] || a.BANDWIDTH) || 0,
+      resolution,
+      codecs,
+      videoCodecs,
+      audioCodecs,
+      hasVideo,
+      audioOnly,
+      h264: hasVideo && (videoCodecs.length === 0 || videoCodecs.some((c) => H264.test(c))),
+      audioGroup,
+      separateAudio: !!audioGroup && renditions.some((r) => r.type === 'AUDIO' && r.group === audioGroup && !!r.uri),
+    });
   }
-  if (!variants.length) return text;
-  const video = variants.filter((v) => v.a.RESOLUTION && (!v.a.CODECS || /avc1/i.test(v.a.CODECS)));
-  const pool = video.length ? video : variants;
-  const bw = (v: Variant) => Number(v.a['AVERAGE-BANDWIDTH'] || v.a.BANDWIDTH) || 0;
-  const under = pool.filter((v) => bw(v) <= maxBandwidth).sort((x, y) => bw(y) - bw(x));
-  const pick = under[0] ?? [...pool].sort((x, y) => bw(x) - bw(y))[0]!;
-
   const head = lines.filter((l) => /^#EXTM3U|^#EXT-X-VERSION|^#EXT-X-INDEPENDENT-SEGMENTS/.test(l.trim()));
-  const media: string[] = [];
-  const group = pick.a.AUDIO;
-  if (group) {
-    const audio = lines
-      .map((l) => l.trim())
-      .filter((l) => l.startsWith('#EXT-X-MEDIA:'))
-      .map((l) => ({ l, a: attrsOf(l.slice('#EXT-X-MEDIA:'.length)) }))
-      .filter((m) => m.a.TYPE === 'AUDIO' && m.a['GROUP-ID'] === group);
-    const lang = (m: { a: Record<string, string> }) => /^(no|nb|nn|nor|sv|swe|da|dan)/i.test(m.a.LANGUAGE ?? '');
-    const best = audio.find((m) => lang(m) && m.a.DEFAULT === 'YES') ?? audio.find(lang) ?? audio.find((m) => m.a.DEFAULT === 'YES') ?? audio[0];
-    if (best) media.push(best.l.replace(/DEFAULT=NO/, 'DEFAULT=YES').replace(/AUTOSELECT=NO/, 'AUTOSELECT=YES'));
+  return { variants, renditions, head };
+}
+
+const NORDIC = /^(no|nb|nn|nor|nob|nno|sv|swe|da|dan)\b/i;
+
+/**
+ * Velger varianten Jellyfin skal få: med bilde (aldri en ren lydvariant), helst H.264, helst med lyden i samme spor
+ * (da leser ffmpeg én spilleliste, ikke to som kan gli fra hverandre), den beste opp til `maxBandwidth`.
+ */
+export function pickVariant(master: HlsMaster, maxBandwidth = 6_000_000): { variant: HlsVariant; audio: HlsRendition | null } | null {
+  const video = master.variants.filter((v) => v.hasVideo && !v.audioOnly);
+  // Ingen variant sier noe om bilde (verken RESOLUTION eller CODECS): ta alle som ikke er rene lydvarianter
+  const withVideo = video.length ? video : master.variants.filter((v) => !v.audioOnly);
+  if (!withVideo.length) return null;
+  const h264 = withVideo.filter((v) => v.h264);
+  let pool = h264.length ? h264 : withVideo;
+  const muxed = pool.filter((v) => !v.separateAudio);
+  if (muxed.length) pool = muxed;
+  const under = pool.filter((v) => v.bandwidth <= maxBandwidth).sort((x, y) => y.bandwidth - x.bandwidth);
+  const variant = under[0] ?? [...pool].sort((x, y) => x.bandwidth - y.bandwidth)[0]!;
+  let audio: HlsRendition | null = null;
+  if (variant.separateAudio) {
+    const group = master.renditions.filter((r) => r.type === 'AUDIO' && r.group === variant.audioGroup && r.uri);
+    const lang = (r: HlsRendition) => NORDIC.test(r.language ?? '');
+    audio = group.find((r) => lang(r) && r.isDefault) ?? group.find(lang) ?? group.find((r) => r.isDefault) ?? group[0] ?? null;
   }
-  return [...(head.length ? head : ['#EXTM3U']), ...media, pick.inf, pick.uri, ''].join('\n');
+  return { variant, audio };
+}
+
+/**
+ * En hovedspilleliste (master) med mange kvaliteter og lydspor gjøres om til én: den beste H.264-varianten opp til
+ * ~6 Mbit/s med bilde (aldri en ren lydvariant), helst med lyden i samme spor, og ett lydspor (norsk/svensk/dansk
+ * først) når lyden ligger for seg. ffmpeg i Jellyfin ser da nøyaktig ett bilde- og ett lydspor. Med hele listen kunne
+ * Jellyfin koble feil spor og gi svart bilde (NRK). Er det ingen varianter, returneres teksten urørt (ren – testet).
+ */
+export function singleVariantPlaylist(text: string, maxBandwidth = 6_000_000): string {
+  const master = parseMasterPlaylist(text);
+  if (!master.variants.length) return text;
+  const pick = pickVariant(master, maxBandwidth);
+  if (!pick) return text;
+  const media: string[] = [];
+  if (pick.audio) media.push(pick.audio.line.replace(/DEFAULT=NO/, 'DEFAULT=YES').replace(/AUTOSELECT=NO/, 'AUTOSELECT=YES'));
+  // Undertekst-/CC-grupper tas ikke med – da skal ikke varianten vise til dem heller
+  let inf = pick.variant.inf.replace(/,SUBTITLES="[^"]*"/, '').replace(/,CLOSED-CAPTIONS="[^"]*"/, '');
+  // Lyden ligger i varianten (eller gruppen har ingen egen URI): ingen AUDIO-gruppe å vise til
+  if (!pick.audio) inf = inf.replace(/,AUDIO="[^"]*"/, '');
+  return [...(master.head.length ? master.head : ['#EXTM3U']), ...media, inf, pick.variant.uri, ''].join('\n');
 }

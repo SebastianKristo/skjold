@@ -16,7 +16,10 @@ import { HttpError, badRequest, notFound, now } from '../util/misc.js';
 import { engineMode, engineState } from '../engine/state.js';
 import { jfFetch } from '../engine/jellyfin/client.js';
 import { FREE_TV_COUNTRIES, cleanChannel, freeTvCountry, freeTvSource } from '../livetv/freetv.js';
-import { parseM3u, absolutizePlaylist, singleVariantPlaylist, type M3uChannel } from '../livetv/m3u.js';
+import { parseM3u, absolutizePlaylist, singleVariantPlaylist, parseMasterPlaylist, pickVariant, type M3uChannel } from '../livetv/m3u.js';
+import { diagnoseStream } from '../livetv/diagnose.js';
+import { effectiveHwAccel, hwFallback } from '../engine/jellyfin/transcode.js';
+import type { PresetChannel } from '../livetv/presets.js';
 import { parseXmltv } from '../livetv/xmltv.js';
 import { GEO_LABEL, NOT_AVAILABLE, PRESET_GROUPS, PRESETS, presetById } from '../livetv/presets.js';
 import { resolveStream, forgetResolved } from '../livetv/resolve.js';
@@ -99,6 +102,38 @@ async function fetchText(url: string, userAgent: string | null, timeoutMs = 20_0
     text = gunzipSync(buf).toString('utf8');
   } else text = buf.toString('utf8');
   return { text, finalUrl: res.url || url, type: res.headers.get('content-type') ?? '' };
+}
+
+/** Hvor strømmen til en ferdig kanal kom fra (for loggen og «Test kanalen»). */
+function sourceLabel(p: PresetChannel, url: string): string {
+  const st = p.stream;
+  if (st.kind === 'nrk') return st.muxed && url === st.muxed ? 'NRK muxed' : 'NRK psapi';
+  if (st.kind === 'svt') return 'SVT';
+  return 'kanalens egen adresse';
+}
+
+/** Én linje i serverloggen per oppslag: hvilken variant Jellyfin får (svart bilde: se om den har bilde). */
+const lastPickLog = new Map<string, number>();
+function logPick(req: FastifyRequest, channel: string, source: string, text: string) {
+  const t = Date.now();
+  if (t - (lastPickLog.get(channel) ?? 0) < 60_000) return; // Jellyfin henter listen flere ganger ved oppstart
+  lastPickLog.set(channel, t);
+  const master = parseMasterPlaylist(text);
+  if (!master.variants.length) {
+    req.log.info({ channel, source }, 'direkte-TV: kilden er en medieliste (én variant)');
+    return;
+  }
+  const pick = pickVariant(master);
+  const v = pick?.variant;
+  const info = {
+    channel,
+    source,
+    variants: master.variants.length,
+    withVideo: master.variants.filter((x) => x.hasVideo).length,
+    chosen: v ? { resolution: v.resolution, bandwidth: v.bandwidth, codecs: v.codecs.join(','), separateAudio: v.separateAudio, audio: pick?.audio?.language ?? null } : null,
+  };
+  if (!v) req.log.warn(info, 'direkte-TV: kilden har ingen variant med bilde – gir svart bilde');
+  else req.log.info(info, 'direkte-TV: variant valgt for Jellyfin');
 }
 
 const customId = (sourceId: string, key: string) => `c_${crypto.createHash('sha1').update(`${sourceId}\n${key}`).digest('hex').slice(0, 16)}`;
@@ -311,6 +346,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
     try {
       const r = await fetchText(url, null, 10_000);
       if (!r.text.trimStart().startsWith('#EXTM3U')) throw new Error('ikke HLS');
+      logPick(req, row.name, sourceLabel(preset, url), r.text);
       reply.header('Cache-Control', 'no-store');
       return reply.type('application/vnd.apple.mpegurl').send(absolutizePlaylist(singleVariantPlaylist(r.text), r.finalUrl));
     } catch {
@@ -566,14 +602,18 @@ export default async function livetvRoutes(app: FastifyInstance) {
     const p = presetById(c.preset_id);
     const src = sourceById(c.source_id);
     const started = Date.now();
+    const transcoding = { hwAccel: effectiveHwAccel(), hwFallback: hwFallback.active };
+    let url: string;
     try {
-      const url = p ? (forgetResolved(p.id), await resolveStream(p)) : c.stream_url!;
-      const r = await fetchText(url, p ? null : src?.user_agent ?? null, 10_000);
-      const ok = r.text.trimStart().startsWith('#EXTM3U') || /mpegurl|mp2t|video/i.test(r.type);
-      return { ok, ms: Date.now() - started, error: ok ? null : 'Svaret var ikke en videostrøm' };
+      url = p ? (forgetResolved(p.id), await resolveStream(p)) : c.stream_url!;
     } catch (e: any) {
-      return { ok: false, ms: Date.now() - started, error: String(e?.message ?? e) };
+      return { ok: false, ms: Date.now() - started, error: String(e?.message ?? e), diagnosis: null, transcoding };
     }
+    // Henter strømmen slik ffmpeg i Jellyfin gjør, og sier hva som finnes i den (varianter, kodeker, bilde/lyd)
+    const diagnosis = await diagnoseStream(url, { source: p ? sourceLabel(p, url) : 'egen adresse', userAgent: p ? null : src?.user_agent ?? null });
+    req.log.info({ channel: c.name, ok: diagnosis.ok, source: diagnosis.source, address: diagnosis.address, hasVideo: diagnosis.hasVideo, steps: diagnosis.steps, verdict: diagnosis.verdict }, 'direkte-TV: test av kanalen');
+    const reachable = diagnosis.steps[0]?.ok ?? false;
+    return { ok: diagnosis.ok, ms: Date.now() - started, error: diagnosis.ok ? null : reachable ? diagnosis.verdict : diagnosis.steps[0]?.detail ?? diagnosis.verdict, diagnosis, transcoding };
   });
 
   app.post('/api/admin/livetv/refresh', async (req) => {

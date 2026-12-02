@@ -29,7 +29,8 @@ import { registerAdmin, queueMigration } from './jellyfin/admin.js';
 import { registerPluginRoutes, OFFICIAL_REPOSITORY } from './jellyfin/plugins.js';
 import { debugItem } from './jellyfin/debug.js';
 import { registerTheme, registerThemeSongsRoutes } from './jellyfin/theme.js';
-import { hwFallback } from './jellyfin/transcode.js';
+import { clearHwFallback, hwFallback } from './jellyfin/transcode.js';
+import { syncJellyfinSettingsNow } from './jellyfin/settingsSync.js';
 import { startJellyfinAnalysis } from './jellyfin/analysis.js';
 import type { Dto } from './jellyfin/map.js';
 import fs from 'node:fs';
@@ -224,6 +225,14 @@ export async function installEngine(app: FastifyInstance) {
     r.get('/api/engine/status', async (req) => {
       requireAdmin(req);
       return status();
+    });
+
+    // «Slå på maskinvarekoding igjen» (Varsler og Transkoding): glem reserven og overfør innstillingene til Jellyfin
+    r.post('/api/engine/hw-fallback/reset', async (req) => {
+      requireAdmin(req);
+      const was = clearHwFallback();
+      const sync = engineActive() && engineState.ready ? await syncJellyfinSettingsNow() : null;
+      return { ...status(), reset: was, jellyfinSync: sync };
     });
 
     r.post('/api/engine/restart', async (req) => {
