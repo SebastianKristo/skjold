@@ -51,8 +51,8 @@ Skjold-serveren. Jellyfin og ffmpeg er ikke med, så omkoding (vaapi) og tuner-a
   Den er ingen åpen proxy. Deaktiveres brukeren eller slås kanalen av, slutter adressene å virke.
 - **Reserve:** feiler spilleren (fatal feil), eller kommer det ikke bilde innen 8 sekunder, ber klienten om Jellyfin-
   strømmen. Grunnen står i serverloggen.
-- **Klientene:** web (hls.js; Safari bruker innebygd HLS) og Mac-appen (AVPlayer). iPhone, iPad, Apple TV og Android
-  har ikke Direkte-TV ennå.
+- **Klientene:** web (hls.js; Safari bruker innebygd HLS), Mac, iPhone, iPad og Apple TV (AVPlayer), Android og
+  Android TV (Media3 HLS). Alle prøver direkte først og faller tilbake på samme måte.
 
 Serverloggen sier hvilken vei hver avspilling bruker:
 
@@ -155,9 +155,15 @@ siden og i sidepanelet, og under *Logger › Varsler* (kilde «Opptak»). Barnep
 - NRK har ikke reklame, så der finner Comskip normalt ingenting. Pluto-kanalene har reklame.
 - *Innstillinger › Opptak › Reklamehopp:* Comskip (ffmpeg som reserve), bare ffmpeg, eller av.
 
-**Klientene:** web og Mac har opptaksknappene og opptakssiden (Mac: høyreklikk på en kanal › «Ta opp dette programmet» /
-«Ta opp serien», og fanen «Opptak»). iPhone, iPad, Apple TV og Android har ikke Direkte-TV ennå, men spiller opptakene
-fra biblioteket «Opptak» med «Hopp over reklame».
+**Klientene:** alle har opptaksknappene og opptakslisten (Planlagt / Tar opp nå / Ferdige og seriene). Web, iPhone,
+iPad, Apple TV, Android og Android TV har «Ta opp» i programdetaljene og spilleren; Mac har høyreklikk på en kanal ›
+«Ta opp dette programmet» / «Ta opp serien». Opptakene spilles fra biblioteket «Opptak» med «Hopp over reklame».
+
+**Appene (2.12.2026):** Direkte-TV er en kopi av nettversjonen – «Nå», «TV-guide», programdetaljer, spilleren med
+kanalbytte og opptakene. iPad: egen fane i kapselen øverst. iPhone og Android: «Direkte-TV» i profilmenyen (fanelinjen har
+fem faner). Apple TV og Android TV: «Direkte-TV» og «Opptak» i sidemenyen; TV-guiden styres med retningstastene, og opp/ned
+bytter kanal i spilleren. Koden: `apps/apple/Shared/LiveTV/` og `apps/android/{app,tv}/…/livetv/`
+(`player/LivePlayerController.kt`).
 
 **Ikke prøvd herfra:** utviklingsmiljøet nådde ikke kringkasterne, Debian-speilene eller en ekte Jellyfin. Opptakeren er
 testet med en falsk ffmpeg og falsk Jellyfin, ffmpeg-argumentene mot en lokal HLS-strøm, reserve-deteksjonen med ekte
@@ -454,5 +460,4 @@ og på/av. Bruk bare kilder du har lov til å bruke.
 - Spilleren for direkte-TV er en egen skjerm (`/tv/play/:kanal`) med filmspillerens utseende – den har ikke miniavspiller
   eller casting ennå.
 - Direkte avspilling via Skjold tar ikke med undertekster fra kringkasteren (egne undertekstlister) eller egne lydspor.
-- Direkte-TV i iPhone-, iPad-, Apple TV- og Android-appene kommer senere; API-et er laget for dem. Opptakene spilles
-  allerede der, fra biblioteket «Opptak».
+- Appene har ikke «Manuelt opptak» (kanal, start og slutt) ennå; det finnes på web.
