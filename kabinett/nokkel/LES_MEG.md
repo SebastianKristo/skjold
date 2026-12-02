@@ -7,45 +7,57 @@ et ESP32-S3-DevKitC-1-klonekort (WROOM-1, N16R8, YD-ESP32-S3).
 
 Bare den innebygde USB-C-en («USB») er tilgjengelig i enden; UART-porten er dekket. Over BOOT-knappen er det en
 **fjærtunge** i toppen med en gullring: trykk der for å bekrefte. Et **lysvindu** over RGB-LED-en viser når nøkkelen
-ber om trykk, og RESET nås bare med en **binders** gjennom et lite hull. Kortet legges i kassa, og **bunnplata skyves
-inn** i svalehalespor fra antenneenden til **låsekroken** klikker. Ingen skruer. Øyet for nøkkelring sitter på kassa.
+ber om trykk, og RESET nås bare med en **binders** gjennom et lite hull. Kortet legges i kassa med 0,5 mm luft rundt
+seg, og **bunnplata skyves inn** i svalehalespor under kortet fra antenneenden til **sidelåsene** klikker. Ingen
+skruer. Øyet for nøkkelring sitter på kassa.
 
 ![Skjold Nøkkel, lys](render/01_skra_lys.png)
 
 Bilder: [lys](render/01_skra_lys.png) · [mørk](render/02_skra_mork.png) · [USB-enden](render/03_usb_ende.png) ·
 [eksplodert](render/04_eksplodert.png) · [inni](render/05_inni.png) · [undersiden](render/06_undersiden.png) ·
 [snitt gjennom BOOT og RESET](render/07_snitt_boot.png) · [bunnplata halvveis ute](render/08_skyv.png) ·
-[snitt gjennom låsen](render/09_las.png) · [testbiten](render/10_testbit.png)
+[snitt gjennom sidelåsene](render/09_las.png) · [testrammen med kortet](render/10_testbit.png)
 
-Status: **utgave 3, ikke printet ennå.** Utgave 2 ble printet: knappene traff ikke helt, bunnplata gikk ikke inn
-(sporene var for trange), og sperra var for svak. Utgave 3 har et bredere stempel og et avlangt RST-hull, grovere spor
-med 0,35 mm klaring per flate og en kraftig låsekrok. **Print testbiten først** (se under).
+Status: **utgave 4, ikke printet ennå.** Utgave 3 ble printet: kortet traff delene som gikk ned langs sidene
+(trolig: skinnene på bunnplata gikk rett under loddene på pinnehullene, og stopperne i antenneenden ga kortet bare 0,4 mm å gå
+på), og bunnplata satt løst og låste ikke. I utgave 4:
+
+- **Kortet har 0,5 mm luft på alle sider** langs hele høyden. Veggene ved kortet er glatte; svalehalesporene ligger
+  under kortet. Det er ingen skinner eller stoppere langs kortkantene lenger. Kortet ligger på en **hylle i
+  USB-enden** (på kassa) og på en **støtte under modulen** i antenneenden (på bunnplata), og putene i toppen holder
+  det ned. Modellen har med **lodd under pinnehullene** (1 mm), og ingenting går nærmere dem enn 0,5 mm.
+- **Bunnplata sitter stramt:** 0,2 mm klaring i sporene, **klemmer** som presser plata ned i sporet de siste 5 mm, og
+  **to sidelåser** med rett låseflate. Knasten er forspent mot en rampe i vinduet, så plata trekkes mot låseflaten
+  og ikke slarker i lengderetningen.
 
 Modellen er sjekket med `lag_nokkel.py`: alle delene er tette, ingenting overlapper i montert stilling (kort, knapper
-og USB-plugg er med), kortet ligger fast, bunnplata kan skyves hele veien inn og ut uten å treffe kassa eller kortet,
-klaringen i sporene er minst 0,3 mm i alle retninger, svalehalen overlapper 1,25 mm, låsekroken griper 1,1 mm bak
-båndet (også om den er trykket 0,8 mm ned) og slipper når fliken trykkes, BOOT har 0,2 mm luft til stempelet og tunga
-treffer knappen selv om den står 1 mm feil, en binders når RESET også om den står 1 mm feil, USB-pluggen går helt inn,
-UART er dekket, det er fri vei fra LED-en til vinduet, ingen overheng trenger støtte, og alt får plass på platene.
+og USB-plugg er med), kortet ligger fast, **kortet kan senkes rett inn og skyves inn over hylla med 0,5 mm luft rundt
+seg** (også i testrammen), **plata kan skyves hele veien med kortet på plass** uten å komme nærmere kortet enn 0,5 mm,
+svalehalen overlapper 1,4 mm, klemmene tar de siste 5 mm, sidelåsene griper (også om knasten er trykket 0,8 mm inn)
+og slipper når knastene trykkes 1,4 mm inn, armene har 2,1 % tøyning, BOOT har 0,2 mm luft til stempelet og tunga
+treffer knappen selv om den står 1 mm feil, en binders når RESET også om den står 1 mm feil, USB-pluggen går helt
+inn, UART er dekket, det er fri vei fra LED-en til vinduet, ingen overheng trenger støtte, og alt får plass på platene.
 **Kortmålene er lest av en skisse, ikke målt på ditt kort.** Mål kortet før du printer (se under).
 
 ## Mål
 
 | | |
 |---|---|
-| Kabinettet | 74,5 × 31,8 × 12,1 mm (l × b × h), 83,5 mm med øyet |
-| Med stiftlister loddet på | 74,5 × 31,8 × 19,1 mm (`stift = true`) |
-| Vekt | ca. 19 g PETG (kasse 11,8 g, bunnplate 6,7 g) |
-| Klaring rundt kortet | 0,4 mm til sideveggene og stopperne i antenneenden, 0,2 mm til USB-enden, 0,1 mm over |
-| Plass foran modulen | modulen kan stikke opptil 5 mm ut over kortet (`modulUt` + `modulLuft`) |
+| Kabinettet | 73,1 × 32,0 × 12,3 mm (l × b × h), 82,1 mm med øyet |
+| Med stiftlister loddet på | 73,1 × 32,0 × 19,3 mm (`stift = true`) |
+| Vekt | ca. 18 g PETG (kasse 11,6 g, bunnplate 6,4 g) |
+| Luft rundt kortet | 0,5 mm til sideveggene og til støtta i antenneenden, 0,2 mm til USB-enden, 0,1 mm over |
+| Under kortet | 2,2 mm (lodd under pinnene på 1 mm + 0,5 mm luft, og komponenter inntil 1,6 mm) |
+| Plass foran modulen | modulen kan stikke opptil 6 mm ut over kortet (`modulUt` + `modulLuft`) |
 | USB-hullet | 11,6 × 6,6 mm (plugg inntil 11 × 6 mm) |
 | Trykkpunktet | fjærtunge 7 mm bred, stempel Ø4 mm, 11 mm fra roten, 0,2 mm luft til BOOT (knappehøyde 2,5 mm); treffer om BOOT står ±1 mm feil |
 | RST-hullet | 3,4 × 3,4 mm (Ø1,4 mm ± 1 mm i x og y): en binders når RESET om den står ±1 mm feil, en finger kommer ikke inn |
-| Sporene | svalehale 1,6 mm ut i veggen (45°), 0,35 mm klaring på hver flate, 1,25 mm overlapp, innløp i antenneenden |
-| Låsen | krok 10 mm bred som griper 1,1 mm bak båndet med rett låseflate; fjærarm 20 mm (1,0 % tøyning) |
+| Sporene | svalehale 1,6 mm ut i veggen (45°) under kortet, 0,2 mm klaring på hver flate, 1,4 mm overlapp, innløp i antenneenden |
+| Klemmene | en pute på plata og en kul i sporet på hver side, 0,1 mm overlapp, de siste 5 mm |
+| Sidelåsene | knast 1,4 mm (flukt med veggen) på en 18 mm fjærarm på hver side (2,1 % tøyning), rett låseflate, 0,2 mm forspent |
 
-Utgave 2 var 72,1 × 29,4 × 11,3 mm. Utgave 3 er bredere (dypere spor), høyere (tykkere bunnplate) og litt lengre
-(plass til låsekroken).
+Utgave 3 var 74,5 × 31,8 × 12,1 mm. Utgave 4 er litt bredere (mer luft rundt kortet) og høyere (mer plass under
+kortet), og litt kortere (ingen krok).
 
 ## Deler
 
@@ -77,11 +89,18 @@ avstanden fra kortkanten ved USB-kontaktene innover mot antennen, og **y** avsta
 | `tungeRetning` | 0 | 90 | Retningen fjærtunga går fra BOOT (0 = innover mot antennen) |
 | `pinneX0` | 8,0 | 3,8 | Midten av pinnehullet nærmest USB-enden |
 | `stift` | `false` | `false` | `true` hvis kortet har stiftlister loddet på |
-| `underKomp` | 1,6 | 1,6 | Det høyeste som stikker ut under kortet (lodding), uten stiftlister |
+| `underKomp` | 1,6 | 1,6 | Det høyeste som stikker ut under kortet (komponenter), uten stiftlister |
+| `loddUnder` | 1,0 | 1,0 | Hvor langt loddet (eller avklipte pinner) stikker ut under pinnehullene. 0 hvis hullene er helt flate |
 | `pluggB`, `pluggH` | 11,0 / 6,0 | 11,0 / 6,0 | Plastkappa på USB-C-pluggen din |
 
-Sjekk også at det ikke står høye komponenter der fjærtunga går (fra BOOT 11 mm innover mot antennen), og at
-undersiden av kortet er flat der skinnene går (langs langkantene) og under BOOT og RESET (to små støtter). Kjør så
+**Stiftlister?** Kortet på skissa har ingen stiftlister, og modellen regner med at du **ikke** har loddet dem på
+(`stift = false`). Har du stiftlister på kortet, sett `stift = true`: da blir kabinettet 7 mm høyere og plassen under
+kortet stor nok til pinnene. Har du loddet dem på og klippet dem av, mål hvor langt restene stikker ut og sett
+`loddUnder` til det (pluss litt).
+
+Sjekk også at det ikke står høye komponenter der fjærtunga går (fra BOOT 11 mm innover mot antennen), at undersiden av
+kortet er flat helt ytterst i USB-enden (der kortet ligger på hylla: midt mellom kontaktene og ved langkantene), og at
+modulen stikker minst 3 mm ut (støtta under modulen er 2,5 mm lang og starter 0,5 mm fra kortenden). Kjør så
 `python3 lag_nokkel.py`: den lager STL-ene på nytt og sier fra om noe kolliderer.
 
 ## Print
@@ -91,30 +110,32 @@ undersiden av kortet er flat der skinnene går (langs langkantene) og under BOOT
 | `kasse.stl` | **toppen ned** | Ingen støtte. Gullet og lysvinduet er egne deler i de første lagene. Sporene har 45° skrå kanter |
 | `gull.stl` | sammen med kassa | Filament 2 (gull). Ligger allerede riktig i 3MF-filene |
 | `vindu.stl` | sammen med kassa | Filament 3 (hvit eller klar PETG). Lyslederen går gjennom toppen og ned mot LED-en |
-| `bunn.stl` | flat | Endeveggen, skinnene og støttene opp. 0,4 mm fas på underkantene (mot elefantfot) |
-| `test_kasse.stl`, `test_bunn.stl` | toppen ned / flat | Testbiten: de siste 30 mm av kassa (med en tett ende) og en like lang bunnplate med samme spor og lås |
+| `bunn.stl` | flat | Endeveggen og støttene opp. 0,4 mm fas på underkantene (mot elefantfot) |
+| `test_kasse.stl` | bøylene ned | Testrammen: den nederste delen av kassa (vegger, spor, klemmer, låsevinduer og hylla) med to tverrbøyler |
 
 Ferdige plater, med delene midt på: `skjold-nokkel-k2.3mf` (Creality K2, 250 mm), `skjold-nokkel-bambu.3mf`
-(Bambu Lab, 256 mm) og `skjold-nokkel-test.3mf` (testbiten, passer på begge). **PETG** anbefales: fjærtunga og
+(Bambu Lab, 256 mm) og `skjold-nokkel-test.3mf` (testrammen og bunnplata, passer på begge). **PETG** anbefales: fjærtunga og
 låsearmen skal bøye seg mange ganger, og PLA blir sprøtt. 0,2 mm lag (gjerne 0,12 mm for de første lagene, så blir
 merket skarpere), 3 vegger, 20 % fyll. Mørk utgave: bytt filament 1 til mørk i sliceren. Uten flerfarge: print kassa
 alene. Da blir lysvinduet et åpent hull (Ø3,4 mm), og merket blir bare et innfelt spor.
 
-**Testbiten først** (ca. 9 g, en halvtime): skyv bunnplata inn til kroken klikker, dra i den (den skal sitte), trykk
-fliken ned og dra den ut. Går den tregt, øk `klarS` (0,35 → 0,45). Slarker den, sett den ned (0,25). Griper kroken
-for hardt eller for lett, endre `krokH` (0,8–1,3 mm).
+**Testrammen først** (ca. 12 g, under en time): legg kortet i rammen (se montering under) og sjekk at det går rett
+inn uten å ta borti noe. Skyv bunnplata inn: den skal gå lett til de siste 5 mm, så stramme seg, og til slutt skal
+sidelåsene klikke. Dra i plata (den skal sitte uten slark), trykk knastene inn og dra den ut. Bunnplata er den samme
+som til hele nøkkelen. Går plata for tregt, øk `klarS` (0,2 → 0,25). Er klemmene for stramme, sett `klemH` ned (0,15 →
+0,1). Klikker låsene for hardt, sett `lasPre` ned (0,2 → 0,1).
 
 ## Montering
 
 1. **Flash fastvaren først** (se under), og sjekk at nøkkelen virker før du lukker kabinettet.
-2. Legg kassa med toppen ned. Legg kortet oppi med komponentene ned og USB-enden mot enden med hullet: kontakten
-   merket **USB** skal stå i hullet, **UART** bak den tette veggen. Modulen (antennen) peker mot den åpne enden.
-3. **Skyv bunnplata inn** fra den åpne enden, med endeveggen sist og skinnene opp mot kortet. Sporene vider seg ut i
-   åpningen, så plata finner dem selv. Den glir under øyet og båndet, og helt til slutt klikker låsekroken bak båndet
-   i kassa. Skinnene holder kortet opp mot kanten i kassa, og stopperne og endeveggen holder det på plass i lengderetningen.
-4. **Åpne:** trykk fliken under øyet (merket med to riller) ned, ca. 1 mm, og dra den samtidig ut mot øyet. Da glir
-   bunnplata ut. Uten å trykke fliken går den ikke opp: låseflaten er rett. Øyet sitter på kassa, så et drag i
-   nøkkelringen trekker ikke ut bunnen, og fliken stikker ikke ut under hullet i øyet.
+2. Legg kassa med toppen ned. Hold kortet med komponentene ned og USB-enden mot enden med hullet, ca. 2 mm fra
+   USB-enden, og senk det rett ned i kassa. Skyv det så mot USB-enden, så kortkanten går inn over hylla og kontakten
+   merket **USB** står i hullet (**UART** bak den tette veggen). Modulen (antennen) peker mot den åpne enden.
+3. **Skyv bunnplata inn** fra den åpne enden, med endeveggen sist og støttene opp. Sporene vider seg ut i åpningen, så
+   plata finner dem selv. De siste 5 mm tar klemmene, og plata går tyngre. Helt til slutt klikker knastene ut i
+   vinduene på begge sider. Støtta under modulen holder kortet på plass i lengderetningen.
+4. **Åpne:** trykk knastene på begge sider inn (med tommel og pekefinger, eller neglene), og dra plata ut mot
+   antenneenden mens du holder dem inne. Øyet sitter på kassa, så et drag i nøkkelringen trekker ikke ut bunnen.
 5. Trykk på gullringen: du skal kjenne klikket fra BOOT-knappen. Gjør du ikke det, er `knappH` for lav eller tunga
    står ikke over knappen; mål på nytt.
 
@@ -152,7 +173,7 @@ USB-kabel. Derfor:
     python3 lag_nokkel.py bilder     også bildene i render/
 
 Andre mål øverst i `skjold_nokkel.scad`: `klarK` (klaring rundt kortet), `klarS` (skyveklaring per flate), `svD`
-(hvor dypt sporet er), `krokH`/`armL` (hvor høyt låsekroken griper og hvor lang fjærarmen er), `luft` (luft mellom stempelet og BOOT, 0,1–0,3 mm),
+(hvor dypt sporet er), `klemH` (klemmene), `lasPre`/`lasL` (sidelåsene: forspenning og armlengde), `luft` (luft mellom stempelet og BOOT, 0,1–0,3 mm),
 `overTrykk` (hvor langt forbi klikket tunga trykker), `tL`/`tT` (tungas lengde og tykkelse: lengre eller tynnere gir
 lettere trykk), `vinduD` (lysvinduet), `rstHull`, `oye` og `pluggKlar`. Merket ved siden av SKJOLD er Skjold-merket fra
 `branding/skjold/skjold_merke.svg`.
