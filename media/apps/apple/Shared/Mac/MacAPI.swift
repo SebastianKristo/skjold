@@ -248,7 +248,10 @@ struct MacLiveChannel: Decodable, Identifiable, Sendable {
     var id: String
     var number: Int?
     var name: String
+    /// Kanalens egen logo (Skjolds bildeproxy); nil = vis navnet på kanalfargen
     var logoUrl: String?
+    /// Bakgrunnen logoen vises på (#RRGGBB): lys brikke, kanalfargen eller logoens egen bakgrunn
+    var logoBackground: String?
     var color: String?
     var now: Program?
     var next: Program?

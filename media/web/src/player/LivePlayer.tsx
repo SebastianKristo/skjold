@@ -496,12 +496,22 @@ export function LivePlayerPage() {
   );
 }
 
-/** Kanalbrikke: Jellyfins logo (egne kilder) eller kanalnavnet på kanalens farge – vi bruker ikke kringkasternes logoer. */
-export function ChannelChip({ channel, size = 40 }: { channel: Pick<LiveChannel, 'name' | 'color' | 'logoUrl'>; size?: number }) {
-  if (channel.logoUrl) {
+/**
+ * Kanalbrikke: kanalens egen logo (hentet av serveren og levert gjennom bildeproxyen) på bakgrunnen serveren har
+ * valgt – lys brikke, kanalfargen eller logoens egen bakgrunn – så lyse logoer er lesbare. Uten logo (eller hvis den
+ * ikke lastes) vises kanalnavnet på kanalens farge.
+ */
+export function ChannelChip({ channel, size = 40 }: { channel: Pick<LiveChannel, 'name' | 'color' | 'logoUrl'> & { logoBackground?: string | null }; size?: number }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  if (channel.logoUrl && broken !== channel.logoUrl) {
+    const url = channel.logoUrl;
     return (
-      <span className="live-chip live-chip--logo" style={{ height: size, width: Math.round(size * 1.6) }}>
-        <img src={imageUrl(channel.logoUrl, 160) ?? undefined} alt="" loading="lazy" />
+      <span
+        className="live-chip live-chip--logo"
+        style={{ height: size, width: Math.round(size * 1.6), background: channel.logoBackground ?? undefined, padding: Math.max(3, Math.round(size * 0.12)) }}
+        title={channel.name}
+      >
+        <img src={imageUrl(url, 160) ?? undefined} alt={channel.name} loading="lazy" onError={() => setBroken(url)} />
       </span>
     );
   }

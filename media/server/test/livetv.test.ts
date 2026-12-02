@@ -9,6 +9,8 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 
+// Ingen henting av kanallogoer fra nettet i testene
+process.env.SKJOLD_LIVETV_LOGOS = 'off';
 process.env.SKJOLD_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'skjold-livetv-'));
 
 const { parseM3u, buildM3u, parseExtinf, absolutizePlaylist, singleVariantPlaylist } = await import('../src/livetv/m3u.js');

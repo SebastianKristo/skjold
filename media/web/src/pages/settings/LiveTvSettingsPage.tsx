@@ -66,7 +66,7 @@ export function LiveTvSettingsPage() {
         </Note>
       )}
 
-      <Status data={data} busy={busy === 'refresh'} onRefresh={() => void refreshGuide()} />
+      <Status data={data} busy={busy === 'refresh'} onRefresh={() => void refreshGuide()} logosBusy={busy === 'logos'} onLogos={() => void apply('logos', () => livetvApi.admin.refreshLogos(), 'Kanallogoene er hentet på nytt')} />
 
       <Channels data={data} busy={busy} apply={apply} onAdd={() => setPicker(true)} />
 
@@ -131,7 +131,8 @@ export function LiveTvSettingsPage() {
   );
 }
 
-function Status({ data, busy, onRefresh }: { data: LiveAdminOverview; busy: boolean; onRefresh: () => void }) {
+function Status({ data, busy, onRefresh, logosBusy, onLogos }: { data: LiveAdminOverview; busy: boolean; onRefresh: () => void; logosBusy: boolean; onLogos: () => void }) {
+  const logos = data.status.logos;
   const g = data.status.guide;
   const task = data.status.guideTask;
   return (
@@ -166,6 +167,23 @@ function Status({ data, busy, onRefresh }: { data: LiveAdminOverview; busy: bool
           {busy ? 'Oppdaterer …' : 'Oppdater tablå nå'}
         </Button>
       </Row>
+      {logos && logos.channels > 0 && (
+        <Row
+          label="Kanallogoer"
+          help={
+            logos.missing.length
+              ? `Uten logo (vises med navn): ${logos.missing.map((m) => m.name).slice(0, 6).join(', ')}${logos.missing.length > 6 ? ' …' : ''}. Logoene hentes fra kildens spilleliste, Pluto TV og iptv-orgs åpne database.`
+              : 'Alle kanalene har logo. Logoene hentes fra kildens spilleliste, Pluto TV og iptv-orgs åpne database, og Jellyfin får de samme.'
+          }
+        >
+          <span className="sstate">
+            <Dot tone={logos.withLogo === logos.channels ? 'green' : 'amber'} /> {logos.withLogo} av {logos.channels}
+          </span>
+          <Button size="sm" icon="refresh" onClick={onLogos} disabled={logosBusy}>
+            {logosBusy ? 'Henter …' : 'Hent på nytt'}
+          </Button>
+        </Row>
+      )}
       {task && (
         <Row label="Jellyfin: «Refresh Guide»" help={task.lastError ? <span className="a-error">{task.lastError}</span> : task.lastRunAt ? `Sist kjørt ${fmtAgo(task.lastRunAt)} (${task.lastStatus ?? '–'})` : 'Ikke kjørt ennå'}>
           <span className="sstate">{task.state === 'running' ? <><Dot tone="amber" /> Kjører {task.progress != null ? `${Math.round(task.progress)} %` : ''}</> : <><Dot tone="green" /> Klar</>}</span>
@@ -230,7 +248,7 @@ function Channels({
             return (
               <div className="ltv-chrow" key={c.id}>
                 <NumberBox channel={c} onSave={(n) => apply(`num-${c.id}`, () => livetvApi.admin.patchChannel(c.id, { number: n }))} />
-                <ChannelChip channel={{ name: c.name, color: c.color, logoUrl: null }} size={30} />
+                <ChannelChip channel={{ name: c.name, color: c.color, logoUrl: c.logoUrl ?? null, logoBackground: c.logoBackground }} size={30} />
                 <div className="ltv-chrow__text">
                   <div className="ltv-chrow__name">{c.name}</div>
                   <div className="ltv-chrow__meta">

@@ -17,6 +17,7 @@ import { forgetGuide, sourceHasPluto } from './feeds.js';
 import { activeChannels, channelsOf, feedUrl, meta, setMeta, sources, type ChannelRow } from './store.js';
 import { run } from '../db.js';
 import { noteJellyfinPlay } from './jfdiag.js';
+import { logoBackgroundOf, logoUrlOf } from './logos.js';
 
 type Dto = Record<string, any>;
 
@@ -192,7 +193,10 @@ export interface LiveChannel {
   id: string;
   number: number | null;
   name: string;
+  /** Kanalens egen logo (Skjolds bildeproxy), ellers Jellyfins kanalbilde, ellers null (klientene viser tekstmerket) */
   logoUrl: string | null;
+  /** Bakgrunnen logoen skal vises på (#RRGGBB): lys brikke, kanalens farge eller logoens egen bakgrunn */
+  logoBackground: string | null;
   color: string | null;
   /** Skjold-kanalen (forhåndsvalg-id eller c_…) */
   skjoldId: string | null;
@@ -235,11 +239,13 @@ export function mapChannel(c: Dto, rows: ChannelRow[]): LiveChannel {
   const num = Number.parseInt(String(c.ChannelNumber ?? c.Number ?? ''), 10);
   const row = rows.find((r) => r.number != null && r.number === num) ?? rows.find((r) => r.name.toLowerCase() === String(c.Name ?? '').toLowerCase()) ?? null;
   const preset = presetById(row?.preset_id);
+  const own = row ? logoUrlOf(row.id) : null;
   return {
     id: String(c.Id),
     number: Number.isFinite(num) ? num : row?.number ?? null,
     name: row?.name ?? String(c.Name ?? ''),
-    logoUrl: c.ImageTags?.Primary ? `/api/livetv/images/${c.Id}?tag=${encodeURIComponent(c.ImageTags.Primary)}` : null,
+    logoUrl: own ?? (c.ImageTags?.Primary ? `/api/livetv/images/${c.Id}?tag=${encodeURIComponent(c.ImageTags.Primary)}` : null),
+    logoBackground: own && row ? logoBackgroundOf(row.id) : null,
     color: preset?.color ?? null,
     skjoldId: row?.id ?? null,
     presetId: preset?.id ?? null,

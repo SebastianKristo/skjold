@@ -710,16 +710,7 @@ private struct MacChannelCard: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: WebUI.rMD, style: .continuous)
-                        .fill(color)
-                    if let logo = channel.logoUrl, let url = model.api.imageURL(logo, width: 160) {
-                        RemoteImage(url: url, contentMode: .fit, placeholderSymbol: nil).padding(10)
-                    } else {
-                        Text(channel.name).font(.web(WebUI.fsBody, .bold)).foregroundStyle(.white).minimumScaleFactor(0.6).padding(6)
-                    }
-                }
-                .frame(width: 84, height: 60)
+                MacChannelLogo(channel: channel, width: 84, height: 60)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         if let number = channel.number { Text("\(number)").font(.webMono(WebUI.fsSmall)).foregroundStyle(WebUI.text3) }
@@ -747,15 +738,43 @@ private struct MacChannelCard: View {
         .onHover { hovering = $0 }
     }
 
-    private var color: Color {
-        guard let hex = channel.color, let value = UInt32(hex.replacingOccurrences(of: "#", with: ""), radix: 16) else { return WebUI.surface3 }
-        return Color(macHex: value)
-    }
-
     private var nowProgress: Double? {
         guard let start = channel.now?.start.flatMap(MacRelative.parse), let end = channel.now?.end.flatMap(MacRelative.parse),
               end > start else { return nil }
         return min(1, max(0, Date().timeIntervalSince(start) / end.timeIntervalSince(start)))
+    }
+}
+
+/// Kanalbrikken: kanalens egen logo på bakgrunnen serveren har valgt (lys brikke, kanalfargen eller logoens egen
+/// bakgrunn, så lyse logoer er lesbare), ellers kanalnavnet på kanalfargen – samme regel som web.
+struct MacChannelLogo: View {
+    @Environment(AppModel.self) private var model
+    let channel: MacLiveChannel
+    var width: CGFloat = 84
+    var height: CGFloat = 60
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: WebUI.rMD, style: .continuous)
+                .fill(logoURL != nil ? Self.color(channel.logoBackground) ?? WebUI.surface3 : Self.color(channel.color) ?? WebUI.surface3)
+            if let url = logoURL {
+                RemoteImage(url: url, contentMode: .fit, placeholderSymbol: nil).padding(height * 0.14)
+            } else {
+                Text(channel.name).font(.web(WebUI.fsBody, .bold)).foregroundStyle(.white).minimumScaleFactor(0.6).padding(6)
+            }
+        }
+        .frame(width: width, height: height)
+        .accessibilityLabel(channel.name)
+    }
+
+    private var logoURL: URL? {
+        guard let logo = channel.logoUrl else { return nil }
+        return model.api.imageURL(logo, width: 160)
+    }
+
+    static func color(_ hex: String?) -> Color? {
+        guard let hex, let value = UInt32(hex.replacingOccurrences(of: "#", with: ""), radix: 16) else { return nil }
+        return Color(macHex: value)
     }
 }
 

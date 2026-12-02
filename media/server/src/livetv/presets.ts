@@ -42,7 +42,7 @@ export interface PresetChannel {
   language: string;
   /** Vises også for barneprofiler */
   kids?: boolean;
-  /** Fargen på kanalbrikken (vi bruker ikke kanalenes logoer) */
+  /** Fargen på kanalbrikken uten logo, og bak lyse logoer (logoene hentes når serveren kjører – livetv/logos.ts) */
   color: string;
   stream: StreamSpec;
   /** null = kanalen har ingen offentlig programoversikt vi kan hente */

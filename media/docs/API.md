@@ -1228,8 +1228,12 @@ LiveProgram = {
 }
 LiveChannel = {
   id,                                      // Jellyfin channel id (32 hex) – used for playback and the guide
-  number: number | null, name, logoUrl: string | null,   // logo only for own sources (Skjold never ships broadcaster logos)
-  color: string | null,                    // tile colour for built-in channels (draw the name on it)
+  number: number | null, name,
+  logoUrl: string | null,                  // the channel's own logo: /api/images/livetv/<skjoldId>?v=… (fetched and cached by the
+                                           // server – M3U tvg-logo, Pluto, iptv-org), else Jellyfin's channel image, else null
+  logoBackground: string | null,           // #RRGGBB to draw behind the logo (light chip, the channel colour for light logos,
+                                           // or the logo's own background); null for Jellyfin's image
+  color: string | null,                    // tile colour for built-in channels (no logo: draw the name on it)
   skjoldId, presetId: string | null, geo: "NO" | "SE" | "DK" | null, geoLabel: string | null /* "bare i Norge" */, kids: boolean,
   now?: LiveProgram | null, next?: LiveProgram | null    // GET /api/livetv/channels only
 }
@@ -1240,6 +1244,7 @@ LiveChannel = {
 | GET | `/api/livetv/channels` | – | `LiveChannel[]` with `now` / `next`, sorted by number |
 | GET | `/api/livetv/guide` | `?from=&to=` (ISO or ms, default −1 h … +6 h, max 50 h) `&channelIds=a,b` | `{ from, to, channels: LiveChannel[], programs: LiveProgram[] }` |
 | GET | `/api/livetv/programs/:id` | – | `LiveProgram & { channel: LiveChannel }` |
+| GET | `/api/images/livetv/:skjoldId` | `?v=` (cache buster) | the cached channel logo (PNG/JPEG/WebP, public like `/api/images`, `Cache-Control: public, max-age=86400`, ETag); 404 when Skjold has none |
 | GET | `/api/livetv/recommended` | `?limit=` (1–50) | `LiveProgram[]` airing now (Jellyfin's recommendations) |
 | POST | `/api/livetv/channels/:id/playback` | `{ quality?: QualityId, device?: DeviceProfile, direct?: boolean, fallbackReason?: string }` | `{ sessionId: string \| null, channelId, live: true, method: "direct" \| "remux" \| "transcode", url, isHls: true, quality, transcodeReasons, directPlay: { url, codecs: string[], variants, resolution, encryption: "AES-128" \| null } \| null }` |
 | DELETE | `/api/hls/:sessionId` | – | stops the session and closes the live stream in Jellyfin |
@@ -1277,7 +1282,7 @@ Admin (all `isAdmin`; every write returns the new `LiveAdminOverview` and syncs 
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| GET | `/api/admin/livetv` | – | `LiveAdminOverview = { engine: { mode, ready }, settings: { internalUrl, internalUrlDefault, svtApiKeySet }, relays: Relay[], routes: { groups: {groupId: relayId}, sources: {sourceId: relayId}, channels: {channelId: relayId \| "direkte"} }, groups: [{ id, label }], sources: Source[], channels: AdminChannel[], status: { channels, jellyfinChannels, guide: { updatedAt, programmes, withGuide, errors[] }, guideTask: { state, progress, lastRunAt, lastStatus, lastError } \| null } }` – `Relay = { id, name, url, tokenSet, country, countryName, checkedAt }` (the token is never returned); `AdminChannel` also has `pluto: boolean` and `via: { relayId, name, own }` (the node the channel is fetched through, `own` = set on the channel itself) |
+| GET | `/api/admin/livetv` | – | `LiveAdminOverview = { engine: { mode, ready }, settings: { internalUrl, internalUrlDefault, svtApiKeySet }, relays: Relay[], routes: { groups: {groupId: relayId}, sources: {sourceId: relayId}, channels: {channelId: relayId \| "direkte"} }, groups: [{ id, label }], sources: Source[], channels: AdminChannel[], status: { channels, jellyfinChannels, logos: { withLogo, channels, missing: [{ id, name, error }] }, guide: { updatedAt, programmes, withGuide, errors[] }, guideTask: { state, progress, lastRunAt, lastStatus, lastError } \| null } }` – `Relay = { id, name, url, tokenSet, country, countryName, checkedAt }` (the token is never returned); `AdminChannel` also has `logoUrl`, `logoBackground` (as `LiveChannel`), `pluto: boolean` and `via: { relayId, name, own }` (the node the channel is fetched through, `own` = set on the channel itself) |
 | GET | `/api/admin/livetv/presets` | – | `{ groups: [{ id: "no"\|"se"\|"dk"\|"int"\|"pluto", label, note, channels: [{ id, name, number, geo, geoLabel, language, kids, color, hasGuide, guideNote, sourceUrl, termsUrl, termsNote, added }] }], notAvailable: [{ name, reason, alternative }] }` – `pluto`: Pluto TV channels (ids `pluto-*`), looked up by name in Pluto's channel list for the server's (or node's) country |
 | POST | `/api/admin/livetv/presets` | `{ presetIds: string[] }` | adds built-in channels (suggested number or the next free one); unknown ids → 400 |
 | POST | `/api/admin/livetv/sources` | `{ name, m3uUrl, xmltvUrl?, userAgent? }` | own source: http(s) only, user agent ≤ 300 chars without control characters, the M3U is fetched and parsed (≤ 3000 channels; all on when ≤ 100), the XMLTV is checked → 400 / 502 with a Norwegian message |
@@ -1294,6 +1299,7 @@ Admin (all `isAdmin`; every write returns the new `LiveAdminOverview` and syncs 
 | POST | `/api/admin/livetv/relays/:id/test` | – | «Test forbindelse» → `{ ok, node, version, country, countryName, home, homeName, hosts[], svt: "ok"\|"sperret"\|"ikke tillatt"\|"svarte <n>"\|null, error, ms }` (`GET <node>/api/videresend/status` with the token; `home` = this server's country from Cloudflare's trace; `svt` = `api.svt.se/video/ch-svt1` fetched through the node) |
 | PUT | `/api/admin/livetv/routes` | `{ kind: "group"\|"source"\|"channel", key, relayId: string \| "direkte" \| null }` | where a group / own source / channel is fetched from; `null` = inherit (group/source: directly), `"direkte"` (channels only) = directly even if the group goes via a node → overview |
 | PATCH | `/api/admin/livetv/settings` | `{ internalUrl?, svtApiKey? }` | `internalUrl`: the Skjold address Jellyfin uses (empty = `http://127.0.0.1:<port>`, right for the bundled Jellyfin); `svtApiKey`: SVT Tablåtjänsten key |
+| POST | `/api/admin/livetv/logos/refresh` | – | fetches every channel logo again (otherwise: missing logos on start and after changes, all of them every 7 days, misses retried after 12 h); when a logo changed Jellyfin re-reads the playlist → overview |
 | POST | `/api/admin/livetv/refresh` | – | builds the guide, syncs Jellyfin and starts «Refresh Guide» → `{ ok, tuners, listings, errors, guideRefreshStarted, overview }` |
 
 For Jellyfin (public, `?k=<secret>`; the secret lives in `livetv_meta`): `GET /api/livetv/feed/<sourceId>.m3u` (enabled
