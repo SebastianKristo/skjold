@@ -28,6 +28,7 @@ export function nrkManifestUrl(json: unknown): string {
 
 /** SVT video-API → HLS-adresse (format «hls» foretrekkes, ellers en annen HLS-variant). */
 export function svtManifestUrl(json: unknown): { url: string | null; resolve: string | null } {
+  if (json == null || typeof json !== 'object') throw new StreamUnavailable('SVT: svaret fra SVT kunne ikke leses (avkortet eller ikke JSON) – er Skjold Backup på noden oppdatert?');
   const refs: J[] = ((json ?? {}) as J).videoReferences ?? [];
   const pick = refs.find((r) => r.format === 'hls') ?? refs.find((r) => /^hls/i.test(String(r.format ?? '')));
   if (!pick) throw new StreamUnavailable('SVT: fant ingen HLS-strøm (kanalen kan være sperret utenfor Sverige)');
