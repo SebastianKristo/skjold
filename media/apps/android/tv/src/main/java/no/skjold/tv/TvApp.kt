@@ -51,6 +51,8 @@ object TvRoutes {
     const val PROFILES = "profiles"
     /** «Hvem ser på?» after sign-in / at start of a household device (continues on when there is nothing to pick). */
     const val PROFILES_START = "profiles-start"
+    /** Direkte-TV-spilleren for en kanal. */
+    const val LIVE_PLAYER = "live/{id}"
 }
 
 class TvNavigator(private val nav: NavHostController) {
@@ -68,6 +70,8 @@ class TvNavigator(private val nav: NavHostController) {
         detail(id)
     }
     fun person(id: String) = nav.navigate("person/${Uri.encode(id)}")
+    /** Direkte-TV-spilleren. */
+    fun liveTvPlay(channelId: String) = nav.navigate("live/${Uri.encode(channelId)}")
     fun play(id: String, start: Double? = null) = nav.navigate("player/${Uri.encode(id)}?start=${start ?: ""}&party=")
     /** Avspilleren som følger «Se sammen»-rommet [code]. */
     fun playParty(id: String, start: Double?, code: String) = nav.navigate("player/${Uri.encode(id)}?start=${start ?: ""}&party=${Uri.encode(code)}")
@@ -173,6 +177,9 @@ fun TvApp() {
                     navigator,
                     partyCode = it.arguments?.getString("party")?.takeIf { code -> code.isNotBlank() },
                 )
+            }
+            composable(TvRoutes.LIVE_PLAYER, arguments = listOf(navArgument("id") { type = NavType.StringType })) {
+                no.skjold.tv.screens.livetv.TvLivePlayerScreen(it.arguments?.getString("id").orEmpty(), navigator)
             }
             composable(TvRoutes.PARTY_ROOM, arguments = listOf(navArgument("code") { type = NavType.StringType })) {
                 TvPartyRoomScreen(PartyCode.clean(it.arguments?.getString("code").orEmpty()), navigator)

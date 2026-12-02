@@ -16,6 +16,9 @@ import UIKit
 //                            dreier derfor simulatoren selv med ⌘←)
 //   -SkjoldPlay <demo-id>    starter avspilling av en tittel litt etter oppstart (Mac: spillervinduet; brukes av
 //                            .github/workflows/mac-oppstart.yml for å teste gjenoppretting av spillervinduet)
+//   -SkjoldOpen livetv[:guide|:opptak|:spill|:program]
+//                            Direkte-TV (iPad: fanen, iPhone: arket, Apple TV: sidemenyen) med «Nå», TV-guiden,
+//                            opptakene, spilleren på første kanal eller programdetaljene for det som går nå
 //   -SkjoldScroll <merke>    iPhone-detaljsiden ruller til et merke etter oppstart: play (avspillingsknappen festet
 //                            øverst), seasons (sesongraden), cast (rollelisten), related (lignende titler) eller
 //                            episodes (episodelisten åpnes)
@@ -74,6 +77,38 @@ enum LaunchHook {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(1500))
             await PostPlayPreviewController.present(itemId: id, model: model)
+        }
+        #endif
+    }
+
+    /// `-SkjoldOpen livetv[:…]`: visningen i Direkte-TV («now», «guide», «opptak», «spill», «program»); nil uten.
+    static var liveTVRequest: String? {
+        guard let raw = UserDefaults.standard.string(forKey: "SkjoldOpen"), raw.hasPrefix("livetv") else { return nil }
+        let rest = raw.dropFirst("livetv".count)
+        return rest.hasPrefix(":") ? String(rest.dropFirst()) : "now"
+    }
+
+    @MainActor private static var liveTVTarget = liveTVRequest
+
+    /// Brukes én gang, av den første Direkte-TV-siden som vises.
+    @MainActor
+    static func takeLiveTVTarget() -> String? {
+        defer { liveTVTarget = nil }
+        return liveTVTarget
+    }
+
+    /// Åpner Direkte-TV litt etter at demoen har startet (iPad: fanen, iPhone: arket). Apple TV velger selv i sidemenyen.
+    @MainActor
+    static func openLiveTVIfAsked(model: AppModel) {
+        #if os(iOS)
+        guard liveTVRequest != nil else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(1200))
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                model.selectedTab = .livetv
+            } else {
+                model.showLiveTV = true
+            }
         }
         #endif
     }

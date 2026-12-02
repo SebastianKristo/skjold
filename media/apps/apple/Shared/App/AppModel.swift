@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 enum AppTab: String, Hashable, CaseIterable, Identifiable {
-    case home, movies, shows, search, downloads, settings, libraries, discover, calendar, party
+    case home, movies, shows, search, downloads, settings, libraries, discover, calendar, party, livetv
 
     var id: String { rawValue }
 
@@ -23,6 +23,7 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
         case .discover: "For deg"
         case .calendar: "Kalender"
         case .party: "Se sammen"
+        case .livetv: "Direkte-TV"
         }
     }
 
@@ -38,6 +39,7 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
         case .discover: "sparkles"
         case .calendar: "calendar"
         case .party: "person.2"
+        case .livetv: "dot.radiowaves.left.and.right"
         }
     }
 }
@@ -58,6 +60,8 @@ final class AppModel {
     private(set) var qualities: [QualityProfile] = QualityProfile.defaults
 
     var selectedTab: AppTab = .home
+    /// iPhone: Direkte-TV som ark (åpnes fra profilmenyen; fanelinjen har ikke plass til en sjette fane).
+    var showLiveTV = false
     /// iPad: fanene der en side er lagt på stakken (da er fanekapselen nederst skjult, som hos Plex).
     private(set) var padPushedTabs: Set<AppTab> = []
     /// Bumped whenever watched state / metadata changes so screens reload.
@@ -187,6 +191,7 @@ final class AppModel {
             startDemo()
             LaunchHook.openPostPlayIfAsked(model: self)
             LaunchHook.playIfAsked(model: self)
+            LaunchHook.openLiveTVIfAsked(model: self)
             return
         }
         guard let serverURL else {

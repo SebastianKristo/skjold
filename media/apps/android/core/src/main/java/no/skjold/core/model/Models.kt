@@ -19,6 +19,8 @@ data class SystemInfo(
     val arr: ArrInfo? = null,
     /** Household profiles (docs/PROFILES.md). Missing → «Hvem ser på?» stays hidden. */
     val profiles: ProfilesInfo? = null,
+    /** Direkte-TV (docs/DIREKTE-TV.md). Missing or 0 channels → «Direkte-TV» stays hidden. */
+    val liveTv: LiveTvInfo? = null,
 )
 
 @Serializable

@@ -28,6 +28,14 @@ import no.skjold.core.model.ItemDetail
 import no.skjold.core.model.ItemSummary
 import no.skjold.core.model.ItemsPage
 import no.skjold.core.model.Library
+import no.skjold.core.model.LiveChannel
+import no.skjold.core.model.LiveGuide
+import no.skjold.core.model.LivePlayRequest
+import no.skjold.core.model.LivePlayback
+import no.skjold.core.model.LiveProgram
+import no.skjold.core.model.LiveRecordRequest
+import no.skjold.core.model.LiveRecordingCreated
+import no.skjold.core.model.LiveRecordingsOverview
 import no.skjold.core.model.LoginRequest
 import no.skjold.core.model.MediaSegment
 import no.skjold.core.model.PersonDetail
@@ -184,6 +192,34 @@ interface SkjoldApi {
 
     @DELETE("api/hls/{sessionId}")
     suspend fun stopHls(@Path("sessionId") sessionId: String)
+
+    // --- Direkte-TV (docs/API.md § Direkte-TV og § Opptak)
+    @GET("api/livetv/channels")
+    suspend fun liveChannels(): List<LiveChannel>
+
+    @GET("api/livetv/guide")
+    suspend fun liveGuide(@Query("from") from: String, @Query("to") to: String): LiveGuide
+
+    @GET("api/livetv/programs/{id}")
+    suspend fun liveProgram(@Path("id") id: String): LiveProgram
+
+    @POST("api/livetv/channels/{id}/playback")
+    suspend fun livePlayback(@Path("id") channelId: String, @Body body: LivePlayRequest): LivePlayback
+
+    @GET("api/livetv/recordings")
+    suspend fun liveRecordings(): LiveRecordingsOverview
+
+    @POST("api/livetv/recordings")
+    suspend fun liveRecord(@Body body: LiveRecordRequest): LiveRecordingCreated
+
+    @POST("api/livetv/recordings/{id}/cancel")
+    suspend fun liveCancelRecording(@Path("id") id: String): LiveRecordingsOverview
+
+    @DELETE("api/livetv/recordings/{id}")
+    suspend fun liveDeleteRecording(@Path("id") id: String): LiveRecordingsOverview
+
+    @DELETE("api/livetv/recordings/rules/{id}")
+    suspend fun liveDeleteRule(@Path("id") id: String): LiveRecordingsOverview
 
     // --- segments
     @GET("api/items/{id}/segments")

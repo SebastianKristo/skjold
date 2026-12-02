@@ -97,6 +97,8 @@ final class DemoServer: @unchecked Sendable {
     private var state: [String: UserState] = [:]
     private var preferences: [String: Any] = [:]
     private var ratings: [String: Int] = [:]
+    /// Direkte-TV: kanaler, tablå og opptak (DemoLiveTV.swift).
+    private let liveTV = DemoLiveTV()
 
     private init() {
         buildCatalog()
@@ -105,7 +107,10 @@ final class DemoServer: @unchecked Sendable {
 
     /// Ny demo: fremdrift, favoritter og innstillinger tilbake til start.
     func reset() {
-        lock.withLock { resetState() }
+        lock.withLock {
+            resetState()
+            liveTV.reset()
+        }
     }
 
     // MARK: Datoer
@@ -357,7 +362,13 @@ final class DemoServer: @unchecked Sendable {
         let route = Array(parts.dropFirst())
         let bodyObject = body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
 
-        if route.first == "images" { return image(Array(route.dropFirst())) }
+        if route.first == "images" {
+            // Kanallogoene i Direkte-TV (tegnet i koden)
+            if route.count >= 3, route[1] == "livetv" {
+                return DemoLiveTV.logo(route[2]).map { DemoResponse(status: 200, data: $0, contentType: "image/png") } ?? .notFound
+            }
+            return image(Array(route.dropFirst()))
+        }
         return lock.withLock { api(method: method.uppercased(), route: route, query: query, body: bodyObject) }
     }
 
@@ -408,6 +419,8 @@ final class DemoServer: @unchecked Sendable {
             return .ok
         case ("DELETE", _, "hls"):
             return .ok
+        case (_, _, "livetv"):
+            return liveTV.respond(method: method, route: Array(route.dropFirst()), query: query, body: body)
         case (_, _, "items") where route.count >= 2:
             return itemRoute(method: method, id: route[1], rest: Array(route.dropFirst(2)), body: body)
         default:
@@ -475,7 +488,7 @@ final class DemoServer: @unchecked Sendable {
             "isRemote": false,
             "profiles": ["enabled": false],
             "engine": ["mode": "jellyfin"],
-            "liveTv": ["channels": 0],
+            "liveTv": ["channels": DemoLiveTV.channels.count, "failedRecordings": 0],
             "freeFilms": ["enabled": false],
         ]
     }

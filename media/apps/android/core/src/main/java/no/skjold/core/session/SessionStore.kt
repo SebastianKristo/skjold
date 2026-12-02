@@ -47,6 +47,12 @@ data class Session(
     /** Sonarr/Radarr features – hidden when the server doesn't announce `arr`. */
     val arr: ArrInfo? get() = info?.arr?.takeIf { it.any }
     val profilesEnabled: Boolean get() = info?.profiles?.enabled == true
+
+    /** Direkte-TV: bare når serveren har kanaler (som web). */
+    val liveTvEnabled: Boolean get() = (info?.liveTv?.channels ?: 0) > 0
+
+    /** Opptak: ikke for barneprofiler (serveren svarer 403). */
+    val canRecordLiveTv: Boolean get() = liveTvEnabled && user?.isKid != true
 }
 
 /**

@@ -29,6 +29,8 @@ struct SystemInfo: Codable, Hashable, Sendable {
     var arr: ArrCapabilities?
     /// Household profiles (docs/PROFILES.md). nil on older servers.
     var profiles: ProfilesCapabilities?
+    /// Direkte-TV (docs/DIREKTE-TV.md): antall kanaler og opptak som feilet. nil på eldre servere.
+    var liveTv: LiveTVInfo?
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -40,6 +42,7 @@ struct SystemInfo: Codable, Hashable, Sendable {
         auth = c.optional(.auth)
         arr = c.optional(.arr)
         profiles = c.optional(.profiles)
+        liveTv = c.optional(.liveTv)
     }
 }
 

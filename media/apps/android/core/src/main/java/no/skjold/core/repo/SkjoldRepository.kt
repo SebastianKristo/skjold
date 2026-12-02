@@ -365,6 +365,35 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     suspend fun downloadSubtitle(id: String, result: SubtitleSearchResult): SubtitleTrack =
         api.downloadSubtitle(id, SubtitleDownloadRequest(result.provider, result.id))
 
+    // ---- Direkte-TV (docs/DIREKTE-TV.md)
+
+    suspend fun liveChannels(): List<no.skjold.core.model.LiveChannel> = api.liveChannels()
+
+    suspend fun liveGuide(fromMillis: Long, toMillis: Long): no.skjold.core.model.LiveGuide =
+        api.liveGuide(no.skjold.core.model.LiveTime.iso(fromMillis), no.skjold.core.model.LiveTime.iso(toMillis))
+
+    suspend fun liveProgram(id: String): no.skjold.core.model.LiveProgram = api.liveProgram(id)
+
+    /** Direkte via Skjold først ([direct]); `direct = false` + [fallbackReason] = Jellyfin (grunnen logges på serveren). */
+    suspend fun livePlayback(channelId: String, direct: Boolean, fallbackReason: String? = null): no.skjold.core.model.LivePlayback =
+        api.livePlayback(channelId, no.skjold.core.model.LivePlayRequest(preferredQuality(), direct, fallbackReason))
+
+    suspend fun liveRecordings(): no.skjold.core.model.LiveRecordingsOverview = api.liveRecordings()
+
+    /** «Ta opp dette programmet» eller «Ta opp serien» (alle sendinger med samme tittel på kanalen). */
+    suspend fun liveRecord(programId: String, series: Boolean, newOnly: Boolean = true, keepCount: Int? = null, keepDays: Int? = null) =
+        api.liveRecord(
+            if (series) {
+                no.skjold.core.model.LiveRecordRequest(programId, series = true, newOnly = newOnly, keepCount = keepCount, keepDays = keepDays)
+            } else {
+                no.skjold.core.model.LiveRecordRequest(programId)
+            },
+        ).overview
+
+    suspend fun liveCancelRecording(id: String) = api.liveCancelRecording(id)
+    suspend fun liveDeleteRecording(id: String) = api.liveDeleteRecording(id)
+    suspend fun liveDeleteRule(id: String) = api.liveDeleteRule(id)
+
     // ---- calendar (docs/ARR.md §2)
 
     /** @param from/to `YYYY-MM-DD`, @param scope [no.skjold.core.model.CalendarScope]. */

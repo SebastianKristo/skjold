@@ -702,6 +702,12 @@ struct PhoneHeaderActions: View {
             if model.profilesEnabled {
                 Button { model.showProfilePicker = true } label: { Label("Bytt profil", systemImage: "person.2.circle") }
             }
+            // iPhone: fanelinjen er full (fem faner), så Direkte-TV ligger her og åpnes som et ark. iPad har egen fane.
+            if model.liveTVEnabled, !PhoneMetrics.regular {
+                Button { model.showLiveTV = true } label: {
+                    Label("Direkte-TV", systemImage: AppTab.livetv.symbol)
+                }
+            }
             Button { PartySession.shared.show() } label: { Label("Se sammen", systemImage: "person.2") }
             Button { sheet = .downloads } label: { Label("Nedlastinger", systemImage: "arrow.down.circle") }
             Button { sheet = .settings } label: { Label("Innstillinger", systemImage: "gearshape") }

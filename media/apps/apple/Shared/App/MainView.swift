@@ -205,6 +205,19 @@ private struct CompactTabs: View {
             }
         }
         .tint(PadPlexColor.highlight)
+        // Direkte-TV fra profilmenyen (fanelinjen har ikke plass til en sjette fane)
+        .sheet(isPresented: $model.showLiveTV) {
+            TabRoot {
+                LiveTVScreen()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Ferdig") { model.showLiveTV = false }
+                        }
+                    }
+                    .inlineNavigationTitle()
+            }
+            .environment(model)
+        }
         .onAppear { model.selectedTab = Self.resolve(model.selectedTab) }
         .onChange(of: model.selectedTab) { _, tab in
             let resolved = Self.resolve(tab)
