@@ -840,9 +840,11 @@ function Recordings() {
       <Row
         label="Opptaksmappe"
         help={
-          st.disk
-            ? `${bytesText(st.disk.free)} ledig av ${bytesText(st.disk.total)} · opptakene bruker ${bytesText(st.disk.used)}. Jellyfin skanner mappen som biblioteket «Opptak». I Docker/Unraid må mappen være koblet til containeren.`
-            : 'Mappen finnes ikke ennå. Skjold lager den når du lagrer. I Docker/Unraid må mappen være koblet til containeren (f.eks. /mnt/user/opptak → /media/opptak).'
+          st.folderProblem
+            ? `${st.folderProblem}${st.folderFallback ? ` Til det er rettet, lagres opptakene i ${st.folder}.` : ''}`
+            : st.disk
+              ? `${bytesText(st.disk.free)} ledig av ${bytesText(st.disk.total)} · opptakene bruker ${bytesText(st.disk.used)}. Jellyfin skanner mappen som biblioteket «Opptak». I Docker/Unraid må mappen være koblet til containeren.`
+              : 'Mappen finnes ikke ennå. Skjold lager den når du lagrer. I Docker/Unraid må mappen være koblet til containeren (f.eks. /mnt/user/opptak → /media/opptak).'
         }
       >
         <TextField mono label="Opptaksmappe" placeholder="/media/opptak" value={folder ?? data.folder} onChange={setFolder} />

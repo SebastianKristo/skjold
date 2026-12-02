@@ -12,7 +12,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { requireAdmin } from '../auth.js';
 import { HttpError, badRequest, forbidden, notFound } from '../util/misc.js';
 import {
-  ALL_CHANNELS, PLAN_DAYS, QUALITY_LABEL, cancelRecording, checkFolder, deleteRecording, deleteRule, dvrSettings, dvrStatus, effectiveQuality, estimateFor,
+  ALL_CHANNELS, PLAN_DAYS, QUALITY_LABEL, cancelRecording, checkFolder, deleteRecording, forgetRecordingsFolder, deleteRule, dvrSettings, dvrStatus, effectiveQuality, estimateFor,
   estimatedBytes, findConflicts, probeQuality, insertRecording, insertRule, isHm, isRepeat, livePlaylist, localParts, noteVariant, normTitle, partPlaylists, partSegment,
   queueCommercials, recWindow, recordingById, recordings, resolutionLabel, ruleById, rules, scheduleRepeats, scheduleSeries, setDvrSettings, tick,
   type Conflict, type GuideProgram, type RecRow, type RuleRow,
@@ -517,6 +517,7 @@ export default async function recordingRoutes(app: FastifyInstance) {
       patch.maxConcurrent = n;
     }
     setDvrSettings(patch);
+    forgetRecordingsFolder();
     forgetComskip();
     if (patch.folder && liveReady()) await ensureRecordingsLibrary(String(patch.folder)).catch(() => null);
     return { ...dvrSettings(), status: await dvrStatus() };
