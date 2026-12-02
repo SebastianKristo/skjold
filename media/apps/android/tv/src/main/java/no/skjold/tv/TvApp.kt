@@ -56,6 +56,17 @@ object TvRoutes {
 class TvNavigator(private val nav: NavHostController) {
     fun back() { nav.popBackStack() }
     fun detail(id: String) = nav.navigate("detail/${Uri.encode(id)}")
+
+    /**
+     * «Gå til» i spilleren (serie, sesong, episode eller film): TV-en har ingen minispiller, så spilleren lukkes
+     * (posisjonen lagres som vanlig) og siden åpnes. Lå siden rett under spilleren, går vi bare tilbake til den.
+     */
+    fun openFromPlayer(id: String) {
+        nav.popBackStack()
+        val below = nav.currentBackStackEntry
+        if (below?.destination?.route == TvRoutes.DETAIL && below.arguments?.getString("id") == id) return
+        detail(id)
+    }
     fun person(id: String) = nav.navigate("person/${Uri.encode(id)}")
     fun play(id: String, start: Double? = null) = nav.navigate("player/${Uri.encode(id)}?start=${start ?: ""}&party=")
     /** Avspilleren som følger «Se sammen»-rommet [code]. */

@@ -77,12 +77,16 @@ struct TabRoot<Content: View>: View {
     private let content: Content
     /// iPad: fanen stakken hører til, så kapselen nederst kan skjules når en side er lagt på (PadTabs.swift).
     private let tab: AppTab?
+    /// Fanen stakken hører til når spilleren ber om en side (`AppModel.openItemRequest`). Bare fanenes egne stakker
+    /// har den; stakker i ark og lignende lar forespørselen være.
+    private let routeTab: AppTab?
     @State private var path = NavigationPath()
     /// Poster → detail zoom transition (iOS 18+) within this stack.
     @Namespace private var zoomNamespace
 
-    init(tab: AppTab? = nil, @ViewBuilder content: () -> Content) {
+    init(tab: AppTab? = nil, routeTab: AppTab? = nil, @ViewBuilder content: () -> Content) {
         self.tab = tab
+        self.routeTab = routeTab ?? tab
         self.content = content()
     }
 
@@ -102,6 +106,13 @@ struct TabRoot<Content: View>: View {
             if let tab { model.setPadPushed(tab, depth > 0) }
         }
         #if os(iOS)
+        // Serie, sesong, episode eller film fra tittelen i spilleren: åpnes i fanen som vises bak spilleren.
+        .onChange(of: model.openItemRequest) { _, request in
+            guard let request, model.openItemRequest == request, let routeTab,
+                  routeTab == model.selectedTab || (routeTab == .home && model.selectedTab == .search) else { return }
+            model.openItemRequest = nil
+            path.append(Route.item(request.itemId))
+        }
         // Chromecast mini-controller / «Fortsett på telefonen» above the tab bar. A safe-area inset (rather than
         // .tabViewBottomAccessory) so it can come and go without rebuilding the TabView and its navigation stacks.
         .safeAreaInset(edge: .bottom, spacing: 0) { CastMiniPlayerSlot() }
@@ -172,7 +183,7 @@ private struct CompactTabs: View {
                 TabView(selection: $model.selectedTab) {
                     ForEach(Self.tabs) { tab in
                         Tab(value: tab) {
-                            TabRoot { page(tab) }
+                            TabRoot(routeTab: tab) { page(tab) }
                         } label: {
                             // Tynne ikoner som Plex, ikke de fylte systemet ellers bruker i fanelinjen
                             Label {
@@ -186,7 +197,7 @@ private struct CompactTabs: View {
             } else {
                 TabView(selection: $model.selectedTab) {
                     ForEach(Self.tabs) { tab in
-                        TabRoot { page(tab) }
+                        TabRoot(routeTab: tab) { page(tab) }
                             .tabItem { Label(tab.title, systemImage: tab.padSymbol) }
                             .tag(tab)
                     }

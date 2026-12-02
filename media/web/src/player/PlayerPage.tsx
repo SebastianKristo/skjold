@@ -1,7 +1,7 @@
 import type HlsType from 'hls.js';
 import { consumeQueue, useQueue } from './queue';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { imageUrl, mediaUrl } from '../api/client';
 import { api } from '../api/endpoints';
 import type { ItemDetail, ItemSummary, MediaSegment, PlaybackInfo, QualityId, SubtitleTrack } from '../api/types';
@@ -35,6 +35,7 @@ import {
   SKIP_WORD,
   skipModeFor,
 } from './comfort';
+import { playerTitleLinks, type TitleLink } from './titleLinks';
 import { autoNextMode, noteAutoAdvance, noteUserInput, type AutoNextMode } from './autoNext';
 import '../styles/miniplayer.css';
 
@@ -1171,6 +1172,21 @@ function Player({ session }: { session: PlayerSession }) {
   // «S1 · E5 — Episodetittel» (episodes only)
   // Generisk navn («Episode 5») vises ikke: koden har allerede nummeret
   const episodeLine = item?.type === 'episode' ? [episodeCode(item), episodeName(item)].filter(Boolean).join(' — ') : '';
+  // Tittelfeltet er lenker: serie/film, «S3» og «E9» åpner hver sin side. Å forlate /play krymper spilleren til
+  // minispilleren nederst, så avspillingen fortsetter (se PlayerHost).
+  const links = item ? playerTitleLinks(item) : null;
+  const leaveFullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+  };
+  const titlePart = (l: TitleLink | null) =>
+    !l ? null : l.to ? (
+      <Link className="pbar__link" to={l.to} onClick={leaveFullscreen} aria-label={l.aria} title={l.aria}>
+        {l.label}
+      </Link>
+    ) : (
+      <span>{l.label}</span>
+    );
+  const episodeRest = item?.type === 'episode' ? episodeName(item) : null;
   const volIcon = muted || volume === 0 ? 'mute' : volume < 0.5 ? 'volumeLow' : 'volume';
   const shownTime = casting ? cast.time : time;
   const shownDuration = casting ? cast.duration || duration : duration;
@@ -1400,8 +1416,21 @@ function Player({ session }: { session: PlayerSession }) {
         />
         <div className="pbar">
           <div className="pbar__info">
-            <div className="pbar__title">{title}</div>
-            {episodeLine && <div className="pbar__line">{episodeLine}</div>}
+            <div className="pbar__title">{links ? titlePart(links.title) : title}</div>
+            {episodeLine && (
+              <div className="pbar__line">
+                {links && (links.season || links.episode) ? (
+                  <>
+                    {titlePart(links.season)}
+                    {links.season && links.episode && ' · '}
+                    {titlePart(links.episode)}
+                    {episodeRest && ` — ${episodeRest}`}
+                  </>
+                ) : (
+                  episodeLine
+                )}
+              </div>
+            )}
             <div className="pbar__line tabular">
               {formatClock(shownTime)} / {formatClock(shownDuration)}
             </div>
