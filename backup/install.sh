@@ -157,6 +157,9 @@ if [ -n "$TS_AUTHKEY" ] && ! tailscale status >/dev/null 2>&1; then tailscale up
 # Koblingsnøkkelen leses av tjenesten fra en egen fil (bare root kan lese den)
 if [ -n "$CLOUD_KEY" ]; then umask 077; printf 'SKJOLD_CLOUD_KEY=%s\n' "$CLOUD_KEY" > /opt/backup-gui/data/cloud.env; umask 022; fi
 trinn tjeneste
+# Minnegrensen til Node: tre firedeler av minnet i containeren (fra cgroup), minst 512 MB.
+MEM_MB=$(( $(cat /sys/fs/cgroup/memory.max 2>/dev/null | grep -E '^[0-9]+$' || awk '/MemTotal/{print $2*1024}' /proc/meminfo) / 1048576 ))
+NODE_MINNE=$(( MEM_MB * 3 / 4 )); [ "$NODE_MINNE" -lt 512 ] && NODE_MINNE=512
 cat >/etc/systemd/system/backup-gui.service <<UNIT
 [Unit]
 Description=Skjold Backup
@@ -169,6 +172,9 @@ Environment=PORT=$PORT
 Environment=DATA_DIR=/opt/backup-gui/data
 Environment=DEST_ROOT=$DEST_ROOT
 Environment=HYTTE_BRANCH=$BRANCH
+# Store mapper med mange små filer (f.eks. appdata) trengte mer enn Node gir seg selv i en liten container.
+# Tre firedeler av minnet i containeren, minst 512 MB.
+Environment=NODE_OPTIONS=--max-old-space-size=$NODE_MINNE
 EnvironmentFile=-/opt/backup-gui/data/cloud.env
 ExecStart=/usr/bin/node /opt/backup-gui/server.js
 Restart=always
