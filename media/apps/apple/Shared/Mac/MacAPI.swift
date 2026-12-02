@@ -252,6 +252,8 @@ struct MacLiveChannel: Decodable, Identifiable, Sendable {
         var placeholder: Bool?
         /// Opptak: "program" (sendingen tas opp) eller "series" (serien tas opp)
         var recording: String?
+        /// Sendingen tas opp akkurat nå (pulserende prikk)
+        var recordingNow: Bool?
     }
     var id: String
     var number: Int?

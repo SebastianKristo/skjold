@@ -8,7 +8,10 @@ import { createLibrary } from '../engine/jellyfin/admin.js';
 import { virtualFolders } from '../engine/jellyfin/items.js';
 import { newId, now } from '../util/misc.js';
 import type { Break } from './commercials.js';
-import { dvrSettings, setDvrHooks, type GuideProgram, type RecRow } from './dvr.js';
+import { ALL_CHANNELS, dvrSettings, setDvrHooks, type GuideProgram, type ProbedVariant, type RecRow } from './dvr.js';
+import { upstreamMaster } from './direct.js';
+import { parseMasterPlaylist, pickVariant, type RecQuality } from './m3u.js';
+import type { ChannelRow } from './store.js';
 import { liveChannels, liveReady, programs } from './jellyfin.js';
 
 type Dto = Record<string, any>;
@@ -62,17 +65,32 @@ async function image(r: RecRow): Promise<Buffer | null> {
   return Buffer.from(await res.arrayBuffer());
 }
 
-/** Programoversikten for en Skjold-kanal (Jellyfin-kanalen med samme nummer/navn). */
+/** Programoversikten for en Skjold-kanal (Jellyfin-kanalen med samme nummer/navn), eller alle kanaler («*»). */
 export async function guideFor(channelId: string, from: Date, to: Date): Promise<GuideProgram[] | null> {
   if (!liveReady()) return null;
-  const ch = (await liveChannels()).find((c) => c.skjoldId === channelId);
-  if (!ch) return null;
-  const list = await programs({ from, to, channelIds: [ch.id] });
+  const chans = (await liveChannels()).filter((c) => c.skjoldId && (channelId === ALL_CHANNELS || c.skjoldId === channelId));
+  if (!chans.length) return null;
+  const skjold = new Map(chans.map((c) => [c.id, c.skjoldId]));
+  const list = await programs({ from, to, channelIds: chans.map((c) => c.id) });
   return list
     .filter((p) => !p.placeholder)
-    .map((p) => ({ id: p.id, title: p.title, episodeTitle: p.episodeTitle, overview: p.overview, start: p.start, end: p.end, isRepeat: p.isRepeat, imageUrl: p.imageUrl }));
+    .map((p) => ({
+      id: p.id, title: p.title, episodeTitle: p.episodeTitle, overview: p.overview, start: p.start, end: p.end, isRepeat: p.isRepeat, imageUrl: p.imageUrl,
+      channelId: skjold.get(p.channelId) ?? null,
+    }));
+}
+
+/** Varianten en opptakskvalitet gir i kanalens hovedliste (docs/DIREKTE-TV.md § Opptak › Kvalitet). */
+export async function probeVariant(row: ChannelRow, quality: RecQuality): Promise<ProbedVariant | null> {
+  const m = await upstreamMaster(row);
+  const master = parseMasterPlaylist(m.text);
+  if (!master.variants.length) return null;
+  const pick = pickVariant(master, 6_000_000, quality);
+  if (!pick) return null;
+  const abs = (u: string) => new URL(u, m.url).toString();
+  return { resolution: pick.variant.resolution, bandwidth: pick.variant.bandwidth, videoUrl: abs(pick.variant.uri), audioUrl: pick.audio?.uri ? abs(pick.audio.uri) : null };
 }
 
 export function installDvrHooks() {
-  setDvrHooks({ scanned, findItem, saveSegments: saveCommercialSegments, image });
+  setDvrHooks({ scanned, findItem, saveSegments: saveCommercialSegments, image, probe: probeVariant });
 }

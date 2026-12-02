@@ -139,7 +139,7 @@ export function mediaUrl(path: string | null | undefined, params?: Record<string
   }
   // Images and HLS playlists/segments are public (see API.md) – keep those URLs token-free and cacheable.
   // Direkte-TV via Skjold (/api/livetv/play/) er signert per bruker og kanal – heller ikke der trengs nøkkelen.
-  if (token && !/^\/api\/(images|hls|livetv\/play)\//.test(base) && !/^\/api\/users\/[^/]+\/avatar$/.test(base)) sp.set('token', token);
+  if (token && !/^\/api\/(images|hls|livetv\/play|livetv\/rec)\//.test(base) && !/^\/api\/users\/[^/]+\/avatar$/.test(base)) sp.set('token', token);
   const qs = sp.toString();
   return `${API_BASE}${base}${qs ? `?${qs}` : ''}`;
 }

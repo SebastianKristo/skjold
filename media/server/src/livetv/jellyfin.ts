@@ -189,6 +189,8 @@ export interface LiveProgram {
   imageUrl: string | null;
   /** Opptak: «program» (denne sendingen tas opp) eller «series» (serien tas opp) – bare i API-svarene */
   recording?: 'program' | 'series' | null;
+  /** Sendingen tas opp akkurat nå (pulserende prikk i guiden) */
+  recordingNow?: boolean;
 }
 
 export interface LiveChannel {
