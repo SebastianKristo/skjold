@@ -21,6 +21,32 @@ import { meta, setMeta, type ChannelRow } from './store.js';
 
 const UA = 'SkjoldMedia/1 (+https://github.com/SebastianKristo/skjold)';
 
+
+/** Forklarer hvorfor fetch mot noden feilet: «fetch failed» alene sier ingenting, årsaken ligger i e.cause. */
+export function nodeNetError(e: any): string {
+  if (e?.name === 'TimeoutError') return 'svarte ikke i tide – brannmur eller feil port?';
+  const c = e?.cause ?? {};
+  const code = String(c.code ?? c.errno ?? '');
+  const host = c.hostname ? ` ${c.hostname}` : '';
+  switch (code) {
+    case 'ENOTFOUND':
+    case 'EAI_AGAIN':
+      return `fant ikke navnet${host} – Docker-containeren bruker ikke Tailscales DNS; bruk 100.x.y.z-adressen i stedet for navnet`;
+    case 'ECONNREFUSED':
+      return 'noden nektet tilkoblingen – riktig port? (8091 i LXC, 8090 hvis Backup kjører i Docker), og er Skjold Backup oppdatert?';
+    case 'EHOSTUNREACH':
+    case 'ENETUNREACH':
+      return 'ingen vei til noden – containeren når ikke Tailscale-nettet (prøv nettverksmodus «host», eller la Tailscale kjøre i containeren)';
+    case 'ETIMEDOUT':
+    case 'UND_ERR_CONNECT_TIMEOUT':
+      return 'tidsavbrudd ved tilkobling – containeren når trolig ikke Tailscale-nettet, eller ACL-en stenger porten';
+    case 'ECONNRESET':
+      return 'tilkoblingen ble brutt';
+    default:
+      return code ? `${code}${c.message ? `: ${c.message}` : ''}` : String(e?.message ?? e);
+  }
+}
+
 export const RELAY_PATH = '/api/videresend';
 /** Overskriftene noden sender videre til kilden (resten slipper den ikke gjennom). */
 export const RELAY_HEADERS = ['range', 'origin', 'referer', 'user-agent', 'accept', 'authorization'];
@@ -135,7 +161,7 @@ export async function relayFetch(
     res = await fetchImpl(`${relay.url}${RELAY_PATH}?u=${encodeURIComponent(url)}`, { headers: relayHeaders(relay, init.headers ?? {}), signal: init.signal, redirect: 'manual' });
   } catch (e: any) {
     if (e?.name === 'AbortError' && init.signal?.aborted) throw e;
-    throw new RelayError(`Får ikke kontakt med noden «${relay.name}» (${e?.name === 'TimeoutError' ? 'svarte ikke i tide' : String(e?.message ?? e)}) – er Tailscale oppe?`);
+    throw new RelayError(`Får ikke kontakt med noden «${relay.name}» (${nodeNetError(e)})`);
   }
   if (res.headers.get('x-skjold-videresend') !== 'ok') {
     let msg = `svarte ${res.status}`;
@@ -268,7 +294,7 @@ export async function testRelay(relay: Relay, fetchImpl: typeof fetch = fetch): 
     if (j.paa === false || j['på'] === false) throw new RelayError('videresendingen er slått av i Skjold Backup på noden');
     out.ok = true;
   } catch (e: any) {
-    out.error = e instanceof RelayError ? e.message : `Får ikke kontakt med noden (${e?.name === 'TimeoutError' ? 'svarte ikke i tide' : String(e?.message ?? e)}) – er Tailscale oppe og adressen riktig?`;
+    out.error = e instanceof RelayError ? e.message : `Får ikke kontakt med noden (${nodeNetError(e)})`;
   }
   if (out.ok) {
     try {
