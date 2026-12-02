@@ -181,6 +181,10 @@ som før, og opptaket spilles fra biblioteket.
   omtale, dato, kanal, låst så Jellyfin ikke bytter metadata) og programbildet som `-thumb.jpg`.
 - Skjold lager **biblioteket «Opptak»** (serier) i Jellyfin for mappen og ber Jellyfin skanne hvert nytt opptak. Opptakene
   spilles derfor som vanlige titler på **alle klientene** (web, Mac, iPhone, iPad, Apple TV, Android og Android TV).
+- **Rett i Serier:** innstillingene har knapper for mappene til seriebibliotekene (f.eks. «Bruk Serier · /media/tv»).
+  Da legges opptakene i seriemappen (én mappe per program) og vises i Serier-biblioteket; Skjold lager ikke noe eget
+  «Opptak»-bibliotek. Stien må være skrivbar (Unraid: «Access Mode: Read/Write»; Compose: uten `:ro`). Skjold lager bare
+  `tvshow.nfo`/`poster.jpg` når de mangler, og sletter bare filene til egne opptak.
 - **Docker/Unraid:** mappen må være koblet til containeren og være skrivbar. Unraid-malen har «Opptak (Direkte-TV)» →
   `/media/opptak`; i `install/compose` er det `MEDIA_OPPTAK_DIR`. Bruker du en ekstern Jellyfin, må den se mappen på
   samme sti. En container som ble laget før opptak fantes, mangler ofte stien; da er `/media` skrivebeskyttet og
