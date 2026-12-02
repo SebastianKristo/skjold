@@ -172,6 +172,7 @@ export async function relayFetch(
       /* ikke JSON – ikke Skjold Backup? */
     }
     if (!res.headers.get('x-skjold-videresend')) msg = `${msg} – er adressen til videresendingen i Skjold Backup riktig?`;
+    else if (res.status === 403 && /ikke tillatt på noden/.test(msg)) msg = `${msg}. Trykk på verten under «Avvist nylig» i Skjold Backup på noden (Videresending for Skjold Media) for å tillate den`;
     throw new RelayError(`Noden «${relay.name}»: ${msg}`);
   }
   return { res, finalUrl: res.headers.get('x-skjold-url') || url };

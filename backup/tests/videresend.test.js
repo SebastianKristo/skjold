@@ -22,6 +22,19 @@ describe('rene hjelpere', () => {
     assert.ok(!V.vertOk('127.0.0.1', ['127.0.0.1']));
     assert.ok(!V.vertOk('', l));
   });
+  test('SVTs CDN er tillatt som standard, og legges til i eldre oppsett som har svt.se', async () => {
+    assert.ok(V.vertOk('svt-live-channel.akamaized.net', V.STANDARD_VERTER));
+    assert.ok(!V.vertOk('annen.akamaized.net', V.STANDARD_VERTER), 'ikke hele Akamai');
+    const cfg = { videresend: { på: true, token: TOKEN, verter: ['svt.se', 'svtplay.se', 'svtstatic.se'] } };
+    const v = V({ cfg, saveCfg: () => {}, fetchImpl: async () => { throw new Error('ingen nett i testen') } });
+    const res = { writeHead() {}, end(b) { this.body = JSON.parse(b) } };
+    await v.publicRoute('/api/videresend/status', { method: 'GET', headers: { authorization: 'Bearer ' + TOKEN }, socket: { remoteAddress: '127.0.0.1' } }, res, null, new URL('http://x/api/videresend/status'));
+    assert.ok(cfg.videresend.verter.includes('svt-live-channel.akamaized.net'));
+    // Fjerner eieren den senere, kommer den ikke tilbake
+    cfg.videresend.verter = ['svt.se'];
+    await v.publicRoute('/api/videresend/status', { method: 'GET', headers: { authorization: 'Bearer ' + TOKEN }, socket: { remoteAddress: '127.0.0.1' } }, res, null, new URL('http://x/api/videresend/status'));
+    assert.deepStrictEqual(cfg.videresend.verter, ['svt.se']);
+  });
   test('målet: bare https, port 443, ingen passord, ingen IP', () => {
     const l = ['svt.se'];
     assert.ok(V.sjekkMål('https://api.svt.se/video/ch-svt1', l).url);
