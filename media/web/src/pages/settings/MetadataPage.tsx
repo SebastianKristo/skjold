@@ -3,14 +3,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { admin, type ProviderInfo } from '../../api/admin';
-import { imageUrl } from '../../api/client';
 import { api } from '../../api/endpoints';
 import { engineApi, type CatalogPlugin, type EngineStatus, type InstalledPlugin, type PluginRepository } from '../../api/engine';
+import { normGuid, pluginDescription } from '../../components/pluginCatalog';
+import { PluginIcon } from '../../components/pluginIcons';
 import { useToast } from '../../components/Toast';
 import { languageName, formatRelative } from '../../utils/format';
 import { errorMessage } from '../../utils/hooks';
+import { PluginSettingsDrawer } from './PluginSettings';
 import {
-  AIcon, APill, Button, ButtonLink, Choice, Dot, Drawer, Empty, ErrorBox, Field, fmtBytes, Initials, Loading, Note, Page, Row, SaveBar, Section, Seg, Sheet, TextField, Toggle,
+  AIcon, APill, Button, ButtonLink, Choice, Dot, Drawer, Empty, ErrorBox, Field, fmtBytes, Loading, Note, Page, Row, SaveBar, Section, Seg, Sheet, TextField, Toggle,
   refreshAdminSystem, usePoll, useSettingsForm, useShowAdvanced,
 } from './ui';
 
@@ -410,9 +412,11 @@ function PluginsSection({ status, onChanged, openRepos }: { status: EngineStatus
     for (const c of cat.data ?? []) if (c.installed && c.installedVersion && c.versions[0] && c.versions[0].version !== c.installedVersion) m.set(c.name.toLowerCase(), c);
     return m;
   }, [cat.data]);
+  // Katalogens kategori gir ukjente plugins riktig ikon
+  const categories = useMemo(() => new Map((cat.data ?? []).map((c) => [normGuid(c.guid), c.category])), [cat.data]);
   const n = q.trim().toLowerCase();
   const installed = (inst.data ?? [])
-    .filter((p) => !n || p.name.toLowerCase().includes(n) || p.description.toLowerCase().includes(n))
+    .filter((p) => !n || `${p.name} ${p.description} ${pluginDescription(p)}`.toLowerCase().includes(n))
     .filter((p) => filter === 'all' || (filter === 'attention' ? ATTN.has(p.status) : filter === 'update' ? updates.has(p.name.toLowerCase()) : p.status === 'disabled'));
   const act = (p: Promise<unknown>, ok: string) =>
     p.then(
@@ -477,7 +481,7 @@ function PluginsSection({ status, onChanged, openRepos }: { status: EngineStatus
             return (
               <article key={`${p.id}-${p.version}`} className="a-plugin">
                 <div className="a-plugin__top">
-                  <Initials name={p.name} src={p.imageUrl ? imageUrl(p.imageUrl) : null} />
+                  <PluginIcon name={p.name} id={p.id} description={p.description} category={categories.get(normGuid(p.id))} />
                   <div style={{ minWidth: 0 }}>
                     <div className="a-plugin__name">{p.name}</div>
                     <div className="num a-faint" style={{ fontSize: 12 }}>
@@ -491,7 +495,7 @@ function PluginsSection({ status, onChanged, openRepos }: { status: EngineStatus
                     </div>
                   </div>
                 </div>
-                <div className="a-plugin__desc">{p.description || 'Ingen beskrivelse.'}</div>
+                <div className="a-plugin__desc">{pluginDescription(p) || 'Ingen beskrivelse.'}</div>
                 <div className="a-plugin__foot">
                   <span className="a-muted" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
                     <Dot tone={tone} /> {PSTATUS[p.status] ?? p.status}
@@ -520,7 +524,18 @@ function PluginsSection({ status, onChanged, openRepos }: { status: EngineStatus
           })}
         </div>
       )}
-      {cfg && <PluginConfigDrawer p={cfg} onClose={() => setCfg(null)} />}
+      {cfg && (
+        <PluginSettingsDrawer
+          p={cfg}
+          category={categories.get(normGuid(cfg.id))}
+          onClose={() => setCfg(null)}
+          onOpenSources={() => {
+            setCfg(null);
+            window.history.replaceState(null, '', '#kilder');
+            document.getElementById('kilder')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+        />
+      )}
       {drawer === 'catalog' && <CatalogDrawer cat={cat} onInstall={(p, label) => act(p, label)} onClose={() => setDrawer(null)} />}
       {drawer === 'repos' && <ReposDrawer onClose={() => (setDrawer(null), void cat.reload())} />}
     </Section>
@@ -558,12 +573,12 @@ function CatalogDrawer({ cat, onInstall, onClose }: { cat: ReturnType<typeof use
         <div className="agroup">
           {list.map((p) => (
             <div key={p.guid} className="arow arow--media">
-              <Initials name={p.name} src={p.imageUrl ? imageUrl(p.imageUrl) : null} size={36} />
+              <PluginIcon name={p.name} id={p.guid} description={p.description} category={p.category} size={36} />
               <div className="arow__text">
                 <div className="arow__label">{p.name}</div>
                 <div className="arow__help">
                   {[p.category, p.versions[0] ? `v${p.versions[0].version}` : null, p.versions[0]?.repositoryName ?? p.owner].filter(Boolean).join(' · ')}
-                  {p.description && <div>{p.description}</div>}
+                  {pluginDescription({ name: p.name, id: p.guid, description: p.description }) && <div>{pluginDescription({ name: p.name, id: p.guid, description: p.description })}</div>}
                 </div>
               </div>
               <div className="arow__control">
@@ -662,46 +677,6 @@ function ReposDrawer({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       )}
-    </Drawer>
-  );
-}
-
-function PluginConfigDrawer({ p, onClose }: { p: InstalledPlugin; onClose: () => void }) {
-  const c = usePoll(() => engineApi.configuration(p.id), 0);
-  const [text, setText] = useState<string | null>(null);
-  const notify = useToast();
-  const value = text ?? (c.data ? JSON.stringify(c.data, null, 2) : '');
-  let parseError: string | null = null;
-  try {
-    if (value) JSON.parse(value);
-  } catch (e) {
-    parseError = (e as Error).message;
-  }
-  const save = () => {
-    engineApi.saveConfiguration(p.id, JSON.parse(value)).then(
-      () => (notify('Innstillingene er lagret', 'success'), onClose()),
-      (e) => notify(errorMessage(e), 'error'),
-    );
-  };
-  return (
-    <Drawer
-      title={`${p.name} – innstillinger`}
-      onClose={onClose}
-      wide
-      footer={
-        <>
-          <Button onClick={onClose}>Avbryt</Button>
-          <Button variant="primary" disabled={text === null || !!parseError} onClick={save}>
-            Lagre endringer
-          </Button>
-        </>
-      }
-    >
-      <p className="a-muted" style={{ margin: 0, fontSize: 13 }}>
-        Pluginens innstillinger som JSON. Noen endringer krever omstart av Jellyfin.
-      </p>
-      {c.error ? <ErrorBox error={c.error} /> : !c.data ? <Loading /> : <textarea className="a-pre a-code" spellCheck={false} value={value} onChange={(e) => setText(e.target.value)} aria-label="Plugin-innstillinger (JSON)" />}
-      {parseError && <div className="a-error">Ugyldig JSON: {parseError}</div>}
     </Drawer>
   );
 }

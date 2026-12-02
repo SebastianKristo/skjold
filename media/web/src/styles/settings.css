@@ -1570,6 +1570,57 @@
 .a-avatar--round {
   border-radius: 50%;
 }
+/* Skjolds egne plugin-ikoner (components/pluginIcons.tsx): dempet flate, lys glyf i samme tone */
+.a-plugicon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent);
+}
+.a-plugicon svg {
+  display: block;
+}
+/* Innstillingsarket for en plugin (pages/settings/PluginSettings.tsx) */
+.a-plugsheet__head {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.a-plugsheet__name {
+  font-size: var(--fs-headline);
+  font-weight: 600;
+}
+.a-plugsheet__desc {
+  margin: 6px 0 0;
+  color: var(--a-muted);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+}
+.a-plugsheet__sec h3 {
+  margin: 4px 0 8px;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.a-plist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.a-plist__row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.a-plist__row .afield {
+  flex: 1;
+  min-width: 0;
+}
+.a-code--small {
+  min-height: 120px;
+  width: 100%;
+}
 .a-plugin__name {
   font-weight: 600;
   display: flex;

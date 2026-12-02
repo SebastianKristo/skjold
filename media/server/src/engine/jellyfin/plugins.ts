@@ -21,6 +21,39 @@ export const STATUS: Record<string, string> = {
 
 export const pluginStatus = (s: unknown) => STATUS[String(s)] ?? String(s ?? '').toLowerCase();
 
+/** Plugin-ID-er er GUID-er (med eller uten bindestreker). Alt annet avvises før det havner i en Jellyfin-sti. */
+const GUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+export function pluginId(id: string): string {
+  if (!GUID.test(String(id ?? ''))) throw badRequest('Ugyldig plugin-ID');
+  return id;
+}
+
+/** Hemmelige felt i plugin-innstillingene (passord, API-nøkler, PIN) sendes aldri ut i klartekst. */
+export const SECRET_MASK = '••••••••';
+const SECRET_KEY = /(password|apikey|api_key|token|secret|pin)$/i;
+export const isSecretKey = (key: string) => SECRET_KEY.test(key);
+
+export function maskSecrets(cfg: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...cfg };
+  for (const [k, v] of Object.entries(out)) if (isSecretKey(k) && typeof v === 'string' && v) out[k] = SECRET_MASK;
+  return out;
+}
+
+/**
+ * Nye verdier legges oppå de lagrede, så felt klienten ikke kjenner (nyere plugin-versjoner) beholdes.
+ * Et maskert hemmelig felt betyr «uendret».
+ */
+export function mergeConfiguration(current: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...current };
+  for (const [k, v] of Object.entries(patch)) {
+    if (isSecretKey(k) && v === SECRET_MASK) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
 export function registerPluginRoutes(app: FastifyInstance, guard: (req: any) => void) {
   const opts = { preHandler: async (req: any) => guard(req) };
 
@@ -39,7 +72,7 @@ export function registerPluginRoutes(app: FastifyInstance, guard: (req: any) => 
   });
 
   app.get<{ Params: { id: string; version: string } }>('/api/plugins/:id/:version/image', opts, async (req, reply) => {
-    const res = await jfFetch('GET', `/Plugins/${req.params.id}/${encodeURIComponent(req.params.version)}/Image`);
+    const res = await jfFetch('GET', `/Plugins/${pluginId(req.params.id)}/${encodeURIComponent(req.params.version)}/Image`);
     if (!res.ok || !res.body) throw notFound();
     reply.header('Content-Type', res.headers.get('content-type') ?? 'image/png');
     reply.header('Cache-Control', 'private, max-age=3600');
@@ -82,21 +115,30 @@ export function registerPluginRoutes(app: FastifyInstance, guard: (req: any) => 
 
   for (const action of ['enable', 'disable'] as const) {
     app.post<{ Params: { id: string; version: string } }>(`/api/plugins/:id/:version/${action}`, opts, async (req) => {
-      await jf('POST', `/Plugins/${req.params.id}/${encodeURIComponent(req.params.version)}/${action === 'enable' ? 'Enable' : 'Disable'}`);
+      await jf('POST', `/Plugins/${pluginId(req.params.id)}/${encodeURIComponent(req.params.version)}/${action === 'enable' ? 'Enable' : 'Disable'}`);
       return { ok: true, restartRequired: true };
     });
   }
 
   app.delete<{ Params: { id: string; version: string } }>('/api/plugins/:id/:version', opts, async (req) => {
-    await jf('DELETE', `/Plugins/${req.params.id}/${encodeURIComponent(req.params.version)}`);
+    await jf('DELETE', `/Plugins/${pluginId(req.params.id)}/${encodeURIComponent(req.params.version)}`);
     return { ok: true, restartRequired: true };
   });
 
-  app.get<{ Params: { id: string } }>('/api/plugins/:id/configuration', opts, async (req) => jf('GET', `/Plugins/${req.params.id}/Configuration`));
+  // Innstillingene til én plugin (Skjold-arkene i Metadata og plugins). Hemmelige felt maskeres; PUT legger
+  // endringene oppå det som er lagret, så felt som mangler i forespørselen ikke nullstilles av Jellyfin.
+  const readConfiguration = async (id: string) => {
+    const cfg = await jf<unknown>('GET', `/Plugins/${id}/Configuration`);
+    if (!isObject(cfg)) throw new HttpError(502, 'Jellyfin svarte ikke med innstillinger for pluginen');
+    return cfg;
+  };
+  app.get<{ Params: { id: string } }>('/api/plugins/:id/configuration', opts, async (req) => maskSecrets(await readConfiguration(pluginId(req.params.id))));
   app.put<{ Params: { id: string }; Body: unknown }>('/api/plugins/:id/configuration', opts, async (req) => {
-    if (!req.body || typeof req.body !== 'object') throw badRequest('Konfigurasjonen må være et JSON-objekt');
-    await jf('POST', `/Plugins/${req.params.id}/Configuration`, { body: req.body });
-    return jf('GET', `/Plugins/${req.params.id}/Configuration`);
+    const id = pluginId(req.params.id);
+    if (!isObject(req.body)) throw badRequest('Konfigurasjonen må være et JSON-objekt');
+    const merged = mergeConfiguration(await readConfiguration(id), req.body);
+    await jf('POST', `/Plugins/${id}/Configuration`, { body: merged });
+    return maskSecrets(await readConfiguration(id));
   });
 
   app.get('/api/plugins/repositories', opts, async () =>
