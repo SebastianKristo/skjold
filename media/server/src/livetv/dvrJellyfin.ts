@@ -8,7 +8,7 @@ import { createLibrary } from '../engine/jellyfin/admin.js';
 import { virtualFolders } from '../engine/jellyfin/items.js';
 import { newId, now } from '../util/misc.js';
 import type { Break } from './commercials.js';
-import { ALL_CHANNELS, dvrSettings, setDvrHooks, type GuideProgram, type ProbedVariant, type RecRow } from './dvr.js';
+import { ALL_CHANNELS, recordingsFolder, setDvrHooks, type GuideProgram, type ProbedVariant, type RecRow } from './dvr.js';
 import { upstreamMaster } from './direct.js';
 import { parseMasterPlaylist, pickVariant, type RecQuality } from './m3u.js';
 import type { ChannelRow } from './store.js';
@@ -19,11 +19,19 @@ type Dto = Record<string, any>;
 const norm = (p: string) => p.replace(/\/+$/, '');
 
 /** Biblioteket som har opptaksmappen; lages («Opptak», serier) hvis det mangler. */
-export async function ensureRecordingsLibrary(folder = dvrSettings().folder): Promise<{ id: string; name: string } | null> {
+export async function ensureRecordingsLibrary(folder = recordingsFolder().folder): Promise<{ id: string; name: string } | null> {
   if (!liveReady()) return null;
   const vfs = await virtualFolders(true);
   const hit = vfs.find((v) => (v.Locations ?? []).some((l) => norm(l) === norm(folder)));
   if (hit) return { id: hit.ItemId, name: hit.Name };
+  // «Opptak» finnes, men peker på en annen mappe (f.eks. reservemappen): legg til mappen der
+  const named = vfs.find((v) => v.Name === 'Opptak');
+  if (named) {
+    const ok = await jf('POST', '/Library/VirtualFolders/Paths', { query: { refreshLibrary: false }, body: { Name: named.Name, PathInfo: { Path: folder } } })
+      .then(() => true)
+      .catch(() => false);
+    if (ok) return { id: named.ItemId, name: named.Name };
+  }
   const v = await createLibrary('Opptak', 'shows', [folder]);
   return v ? { id: v.ItemId, name: v.Name } : null;
 }

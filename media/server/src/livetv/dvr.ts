@@ -130,23 +130,123 @@ export function setDvrSettings(patch: Partial<DvrSettings>) {
   setMeta('dvr', { ...dvrSettings(), ...patch });
 }
 
-/** Sjekker at mappen kan brukes (lages om den mangler, og må være skrivbar). Kaster en norsk feil. */
+/** Sjekker at mappen kan brukes (lages om den mangler, og må være skrivbar). Kaster en norsk feil som sier hva som er galt. */
 export function checkFolder(folder: string): string {
-  const abs = path.resolve(folder);
   if (!path.isAbsolute(folder)) throw new Error('Opptaksmappen må være en full sti (f.eks. /media/opptak)');
-  fs.mkdirSync(abs, { recursive: true });
-  const probe = path.join(abs, `.skjold-skrivetest-${process.pid}`);
+  const abs = path.resolve(folder);
   try {
+    fs.mkdirSync(abs, { recursive: true });
+    const probe = path.join(abs, `.skjold-skrivetest-${process.pid}`);
     fs.writeFileSync(probe, 'ok');
     fs.rmSync(probe);
-  } catch {
-    throw new Error(`Skjold får ikke skrive i ${abs}`);
+  } catch (e) {
+    throw new Error(explainFolderError(abs, e));
   }
   return abs;
 }
 
+const exists = (p: string) => {
+  try {
+    fs.statSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Er stien på et filsystem som er montert skrivebeskyttet (Docker-stier med «:ro»)? */
+export function mountedReadOnly(p: string, mounts = readMounts()): boolean {
+  let best: { at: string; ro: boolean } | null = null;
+  for (const m of mounts) {
+    const inside = p === m.at || p.startsWith(m.at === '/' ? '/' : m.at + '/');
+    if (inside && (!best || m.at.length > best.at.length)) best = m;
+  }
+  return !!best?.ro;
+}
+
+function readMounts(): { at: string; ro: boolean }[] {
+  try {
+    return fs
+      .readFileSync('/proc/mounts', 'utf8')
+      .split('\n')
+      .map((l) => l.split(' '))
+      .filter((f) => f.length >= 4)
+      .map((f) => ({ at: f[1]!.replace(/\\040/g, ' '), ro: f[3]!.split(',').includes('ro') }));
+  } catch {
+    return [];
+  }
+}
+
+/** Forklarer på norsk hvorfor Skjold ikke får lage eller skrive i opptaksmappen. */
+export function explainFolderError(abs: string, e: unknown, mounts = readMounts()): string {
+  const code = (e as NodeJS.ErrnoException)?.code ?? '';
+  // En lenke som peker til noe som ikke finnes
+  try {
+    if (fs.lstatSync(abs).isSymbolicLink() && !exists(abs)) return `${abs} er en lenke til ${fs.readlinkSync(abs)}, som ikke finnes. Velg en annen opptaksmappe, eller lag mappen den peker til.`;
+  } catch {
+    /* finnes ikke */
+  }
+  // Nærmeste mappe over som finnes
+  let parent = abs;
+  while (!exists(parent) && path.dirname(parent) !== parent) parent = path.dirname(parent);
+  const missing = !exists(abs);
+  const readOnly = code === 'EROFS' || mountedReadOnly(missing ? parent : abs, mounts);
+  const fix = 'Legg til opptaksmappen som egen skrivbar sti i containeren (Unraid: «Opptak (Direkte-TV)» → /media/opptak; Docker Compose: MEDIA_OPPTAK_DIR), eller velg en annen mappe under Innstillinger › Direkte-TV › Opptak.';
+  if (missing && readOnly) return `${abs} finnes ikke, og Skjold kan ikke lage den fordi ${parent} er skrivebeskyttet. ${fix}`;
+  if (readOnly) return `${abs} er skrivebeskyttet (montert som «ro»). ${fix}`;
+  if (code === 'ENOSPC') return `Det er ikke mer plass der opptakene lagres (${abs}).`;
+  if (code === 'EACCES' || code === 'EPERM') return `Skjold har ikke skrivetilgang til ${missing ? parent : abs}. Sjekk eier og rettigheter på mappen på verten (Unraid: nobody:users).`;
+  if (missing) return `${abs} finnes ikke, og Skjold får ikke lage den (${code || (e as Error)?.message || 'ukjent feil'}). ${fix}`;
+  return `Skjold får ikke skrive i ${abs}: ${(e as Error)?.message ?? e}`;
+}
+
+/** Reservemappen når den valgte ikke kan brukes: i datamappen (/config i Docker), som Jellyfin i samme container også ser. */
+export const FALLBACK_FOLDER = () => path.join(config.dataDir, 'opptak');
+/** Reservemappen brukes bare når det er minst så mye ledig plass der */
+const FALLBACK_MIN_FREE = 5 * 1024 ** 3;
+
+export interface RecFolder {
+  /** Mappen opptakene faktisk lagres i nå */
+  folder: string;
+  /** Mappen som er valgt i innstillingene */
+  configured: string;
+  /** true = den valgte kunne ikke brukes, så opptakene går til reservemappen */
+  fallback: boolean;
+  /** Hvorfor den valgte mappen ikke kan brukes (null = alt i orden) */
+  problem: string | null;
+}
+let folderCache: { at: number; value: RecFolder } | null = null;
+
+/** Mappen opptakene skal i: den valgte, eller reservemappen i datamappen hvis den valgte ikke kan brukes. */
+export function recordingsFolder(force = false): RecFolder {
+  const configured = dvrSettings().folder;
+  if (!force && folderCache && folderCache.value.configured === configured && Date.now() - folderCache.at < 60_000) return folderCache.value;
+  let value: RecFolder;
+  try {
+    value = { folder: checkFolder(configured), configured, fallback: false, problem: null };
+  } catch (e) {
+    const problem = (e as Error).message;
+    value = { folder: path.resolve(configured), configured, fallback: false, problem };
+    const fb = FALLBACK_FOLDER();
+    if (path.resolve(fb) !== path.resolve(configured)) {
+      try {
+        const abs = checkFolder(fb);
+        const s = fs.statfsSync(abs);
+        if (s.bavail * s.bsize >= FALLBACK_MIN_FREE) value = { folder: abs, configured, fallback: true, problem };
+      } catch {
+        /* reservemappen kan heller ikke brukes */
+      }
+    }
+  }
+  folderCache = { at: Date.now(), value };
+  return value;
+}
+export function forgetRecordingsFolder() {
+  folderCache = null;
+}
+
 /** Ledig og total plass der opptakene ligger (null når mappen ikke finnes). */
-export function diskSpace(folder = dvrSettings().folder): { free: number; total: number; used: number } | null {
+export function diskSpace(folder = recordingsFolder().folder): { free: number; total: number; used: number } | null {
   try {
     const s = fs.statfsSync(folder);
     const used = all<{ size: number | null }>(`SELECT size FROM dvr_recordings WHERE status = 'done'`).reduce((a, r) => a + (r.size ?? 0), 0);
@@ -867,13 +967,14 @@ export function startRecording(r: RecRow, nowMs = Date.now()): void {
   const { to } = recWindow(r);
   if (!row) return failRecording(r, 'Kanalen finnes ikke lenger');
   if (!inputFor(row).url) return failRecording(r, 'Kanalen har ingen strømadresse');
-  const folder = dvrSettings().folder;
+  const where = recordingsFolder(true);
+  const folder = where.folder;
   const list = parts(r);
   const part = path.join(tmpDir(folder), `${r.id}.${list.length + 1}`);
   try {
     fs.mkdirSync(part, { recursive: true });
   } catch (e: any) {
-    return failRecording(r, `Får ikke skrive i opptaksmappen ${folder}: ${e?.message ?? e}`);
+    return failRecording(r, where.problem ?? explainFolderError(folder, e));
   }
   list.push(part);
   run(
@@ -966,7 +1067,7 @@ async function finishParts(r: RecRow, cancelled: boolean, stderr = '') {
     for (const p of parts(r)) removePart(p);
     return failRecording(r, `Fikk ingen bilder fra kanalen${lastLine(stderr) ? `: ${lastLine(stderr)}` : ''}`);
   }
-  const folder = dvrSettings().folder;
+  const folder = recordingsFolder().folder;
   const { season, episode } = nextEpisode(r);
   const file = recordingPath(folder, r, season, episode);
   try {
@@ -1183,7 +1284,8 @@ export function resetDvrForTests() {
 /** Status for opptakssiden og innstillingene. */
 export async function dvrStatus() {
   const s = dvrSettings();
-  const disk = diskSpace(s.folder);
+  const where = recordingsFolder(true);
+  const disk = diskSpace(where.folder);
   const pending = recordings(['scheduled', 'recording']);
   const bph = qualityBytesPerHour(s.quality);
   // Plass det planlagte trenger (anslag for hver kanal og kvalitet; det som tar opp nå: resten av vinduet)
@@ -1194,7 +1296,12 @@ export async function dvrStatus() {
     return sum + Math.round((Math.max(0, to - Math.max(from, now)) / 3600_000) * e);
   }, 0);
   return {
-    folder: s.folder,
+    /** Mappen opptakene lagres i nå (reservemappen hvis den valgte ikke kan brukes) */
+    folder: where.folder,
+    configuredFolder: where.configured,
+    folderFallback: where.fallback,
+    /** Hvorfor den valgte mappen ikke kan brukes, på norsk (null = i orden) */
+    folderProblem: where.problem,
     disk,
     comskip: await hasComskip(),
     commercials: s.commercials,

@@ -183,7 +183,11 @@ som før, og opptaket spilles fra biblioteket.
   spilles derfor som vanlige titler på **alle klientene** (web, Mac, iPhone, iPad, Apple TV, Android og Android TV).
 - **Docker/Unraid:** mappen må være koblet til containeren og være skrivbar. Unraid-malen har «Opptak (Direkte-TV)» →
   `/media/opptak`; i `install/compose` er det `MEDIA_OPPTAK_DIR`. Bruker du en ekstern Jellyfin, må den se mappen på
-  samme sti.
+  samme sti. En container som ble laget før opptak fantes, mangler ofte stien; da er `/media` skrivebeskyttet og
+  `/media/opptak` kan ikke lages. Skjold sier da nøyaktig hva som er galt (skrivebeskyttet, mangler, ingen tilgang, lenke
+  til ingenting) og lagrer opptakene i **reservemappen** `<data>/opptak` (`/config/opptak` i Docker) så lenge det er minst
+  5 GB ledig der. Opptakssiden og innstillingene viser det, og biblioteket «Opptak» får reservemappen som ekstra mappe.
+  Når den valgte mappen virker igjen, brukes den automatisk.
 - **Behold de siste N / slett etter X dager** gjelder per serie. Eldre opptak slettes (filen, `.nfo` og bildet).
 
 **Reklamehopp** (`server/src/livetv/commercials.ts`)

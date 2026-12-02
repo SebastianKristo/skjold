@@ -185,7 +185,14 @@ export interface RecordingRule {
   nextStart?: string | null;
 }
 export interface DvrStatus {
+  /** Mappen opptakene lagres i nå (reservemappen hvis den valgte ikke kan brukes) */
   folder: string;
+  /** Mappen som er valgt i innstillingene */
+  configuredFolder?: string;
+  /** true = den valgte mappen kunne ikke brukes, så opptakene går til reservemappen */
+  folderFallback?: boolean;
+  /** Hvorfor den valgte mappen ikke kan brukes (null = i orden) */
+  folderProblem?: string | null;
   disk: { free: number; total: number; used: number } | null;
   comskip: boolean;
   commercials: 'auto' | 'ffmpeg' | 'off';

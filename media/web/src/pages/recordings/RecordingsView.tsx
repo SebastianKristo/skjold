@@ -258,6 +258,17 @@ function Overview(p: {
         <DiskCard data={p.data} />
       </div>
 
+      {st.folderProblem && (
+        <div className={`rm-alert ${st.folderFallback ? 'rm-alert--warn' : 'rm-alert--danger'}`} role={st.folderFallback ? 'status' : 'alert'}>
+          <Icon name="info" size={18} />
+          <div>
+            <b>{st.folderFallback ? `Opptakene lagres midlertidig i ${st.folder}` : `Opptaksmappen ${st.configuredFolder ?? st.folder} kan ikke brukes`}</b>
+            <span>{st.folderProblem}</span>
+            {st.folderFallback && <span>Når mappen virker igjen, lagres nye opptak der automatisk. Opptakene i reservemappen ligger i biblioteket «Opptak».</span>}
+          </div>
+        </div>
+      )}
+
       {conflicts.length > 0 && (
         <div className="rm-alert rm-alert--warn" role="status">
           <Icon name="info" size={18} />
@@ -418,7 +429,7 @@ function DiskCard({ data }: { data: RecordingsOverview }) {
           </div>
         </>
       ) : (
-        <div className="rm-disk__line">Opptaksmappen finnes ikke. Velg den under Innstillinger › Direkte-TV › Opptak.</div>
+        <div className="rm-disk__line">{st.folderProblem ?? 'Opptaksmappen finnes ikke. Velg den under Innstillinger › Direkte-TV › Opptak.'}</div>
       )}
     </article>
   );
