@@ -2664,3 +2664,126 @@ a.st-rank__row:focus-visible {
     justify-self: start;
   }
 }
+
+/* ───────────── Server › Plex-synk (PlexSyncPage.tsx): nøytrale synk-piler, ingen Plex-grafikk */
+.plexsync__icon {
+  background: rgba(34, 184, 207, 0.14);
+  color: #5fd4e6;
+}
+.plexsync__summary {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--a-mono);
+  font-size: var(--fs-caption);
+  color: var(--a-text);
+}
+.arow__help .a-error {
+  display: block;
+  margin-top: 4px;
+}
+.plexsync__bar {
+  display: block;
+  max-width: 420px;
+}
+.plexsync__bar--busy {
+  animation: plexsync-busy 1.2s ease-in-out infinite alternate;
+}
+@keyframes plexsync-busy {
+  from { transform: translateX(-60%); }
+  to { transform: translateX(1150%); }
+}
+.plexsync__servers {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+.plexsync__server {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--a-surface-2);
+  border: 1px solid var(--a-line);
+  color: var(--a-text);
+  font: inherit;
+  cursor: pointer;
+}
+.plexsync__server:hover {
+  border-color: var(--a-line-2);
+}
+.plexsync__server .mono {
+  font-size: var(--fs-caption);
+  color: var(--a-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plexsync__user {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.plexsync__log {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+.plexsync__log li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--a-line);
+  font-size: var(--fs-control);
+}
+.plexsync__log li:first-child {
+  border-top: 0;
+}
+.plexsync__dir {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.plexsync__dir--from-plex {
+  background: rgba(34, 184, 207, 0.14);
+  color: #5fd4e6;
+}
+.plexsync__dir--to-plex {
+  background: var(--a-gold-soft);
+  color: var(--a-gold-2);
+}
+.plexsync__dir--error {
+  background: rgba(239, 68, 68, 0.14);
+  color: var(--a-red);
+}
+.plexsync__line {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plexsync__meta {
+  color: var(--a-faint);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .plexsync__log li {
+    grid-template-columns: 26px minmax(0, 1fr);
+  }
+  .plexsync__meta {
+    grid-column: 2;
+    white-space: normal;
+  }
+  .plexsync__server {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .plexsync__server .mono {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

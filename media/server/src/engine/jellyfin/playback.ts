@@ -26,6 +26,7 @@ import { engineVtt } from './subtitles.js';
 import { castRequest, castDevice, castResponse, CAST_KEEPALIVE_MS } from '../../playback/cast.js';
 import { refreshRowsFor } from '../../libraryRows.js';
 import { parseResume, requestedStart, resumeStart } from '../../playback/resume.js';
+import { emitWatchChange } from '../../watchEvents.js';
 
 interface PlaySession {
   key: string;
@@ -296,6 +297,7 @@ async function stopJellyfin(s: PlaySession) {
           PositionTicks: ticks(s.markedPlayed ? s.runtime : s.position),
         },
       });
+      if (!s.liveStreamId) emitWatchChange(s.userId, s.itemId, 'stop');
     }
     if (s.method !== 'direct') {
       await jf('DELETE', '/Videos/ActiveEncodings', { token, deviceId: s.deviceId, query: { deviceId: s.deviceId, playSessionId: s.playSessionId } });
@@ -785,6 +787,8 @@ export function registerPlayback(app: FastifyInstance) {
         await jf('POST', '/Sessions/Playing/Stopped', {
           ...o, body: { ItemId: s.itemId, MediaSourceId: s.mediaSourceId, PlaySessionId: s.playSessionId, PositionTicks: ticks(s.markedPlayed ? runtime : position) },
         }).catch(() => undefined);
+        // Plex-synk (plex/sync.ts): sett / hvor langt du kom sendes videre med en gang
+        emitWatchChange(userId, s.itemId, 'stop');
       } else if (!s.stopped) {
         await jf('POST', '/Sessions/Playing/Progress', { ...o, body: info }).catch(() => undefined);
       }
@@ -794,6 +798,7 @@ export function registerPlayback(app: FastifyInstance) {
       else if (position >= 15) {
         await jf('POST', `/UserItems/${b.itemId}/UserData`, { query: { userId: uid }, body: { PlaybackPositionTicks: ticks(position), LastPlayedDate: new Date().toISOString(), Played: false } });
       }
+      if (finished || position >= 15) emitWatchChange(userId, b.itemId, finished ? 'played' : 'progress');
     }
     forgetItem(b.itemId);
     return { ok: true, played: finished };

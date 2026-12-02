@@ -49,6 +49,7 @@ export const PAGES: SettingsPageDef[] = [
 
   { path: 'server/direkte-tv', icon: 'tv', tint: '#E53935', label: 'Direkte-TV', group: 'server', section: 'Tillegg', admin: true, keywords: ['TV-kanaler', 'TV-guide', 'NRK', 'SVT', 'DR', 'M3U', 'XMLTV', 'Programoversikt', 'Oppdater tablå nå', 'Egen kilde', 'Kanalnummer'] },
   { path: 'server/gratis-filmer', icon: 'film', tint: '#10B981', label: 'Gratis filmer', group: 'server', section: 'Tillegg', admin: true, keywords: ['Internet Archive', 'YouTube', 'Blender', 'Wikimedia Commons', 'Offentlig eiendom', 'Creative Commons', 'Hvem ser Gratis filmer', 'YouTube Data API-nøkkel', 'Test kildene'] },
+  { path: 'server/plex-synk', icon: 'sync', tint: '#22B8CF', label: 'Plex-synk', group: 'server', section: 'Tillegg', admin: true, keywords: ['Plex', 'Logg inn med Plex', 'Plex-adresse', 'Plex-token', 'Synk nå', 'Retning', 'Begge veier', 'Webhook', 'Plex Home', 'Sett og fremdrift'] },
   { path: 'server/nedlastere', icon: 'downloadCloud', tint: '#14B8A6', label: 'Sonarr og Radarr', group: 'server', section: 'Tillegg', admin: true, keywords: ['Nedlastere', 'Sonarr', 'Radarr', 'Test tilkobling', 'Kvalitetsprofil', 'Rotmappe', 'Brukere kan be om innhold', 'Godkjenn automatisk'] },
 
   { path: 'server/oppgaver', icon: 'clock', tint: '#F97316', label: 'Planlagte oppgaver', group: 'server', section: 'Vedlikehold', admin: true, keywords: ['Vedlikeholdsvindu', 'Sikkerhetskopier databasen', 'Optimaliser databasen', 'Fjern gammel buffer', 'Oppdater metadata', 'Analyser media'] },

@@ -42,8 +42,9 @@ import extrasRoutes from './routes/extras.js';
 import themeRoutes from './routes/theme.js';
 import freeRoutes from './routes/free.js';
 import freeHooks from './free/index.js';
+import plexRoutes, { PLEX_PUBLIC } from './routes/plex.js';
 
-const PUBLIC = [/^\/api\/health$/, /^\/api\/system\/info$/, /^\/api\/setup$/, /^\/api\/auth\/login$/, /^\/api\/hls\//, /^\/api\/images\//, /^\/api\/trickplay\//, /^\/api\/engine\/s\//, PASSWORDLESS_PUBLIC, CLOUD_PUBLIC, AVATARS_PUBLIC, ARR_PUBLIC, ARR_WEBHOOK_PUBLIC, LIVETV_PUBLIC];
+const PUBLIC = [/^\/api\/health$/, /^\/api\/system\/info$/, /^\/api\/setup$/, /^\/api\/auth\/login$/, /^\/api\/hls\//, /^\/api\/images\//, /^\/api\/trickplay\//, /^\/api\/engine\/s\//, PASSWORDLESS_PUBLIC, CLOUD_PUBLIC, AVATARS_PUBLIC, ARR_PUBLIC, ARR_WEBHOOK_PUBLIC, LIVETV_PUBLIC, PLEX_PUBLIC];
 
 const app = Fastify({
   logger: { level: process.env.LOG_LEVEL ?? 'info', transport: undefined, stream: logStream }, // logStream: tee into Logger › Serverlogg
@@ -138,6 +139,7 @@ await app.register(recordingRoutes);
 await app.register(extrasRoutes);
 await app.register(themeRoutes);
 await app.register(freeRoutes);
+await app.register(plexRoutes);
 
 app.get('/api/health', async () => ({ ok: true }));
 

@@ -76,6 +76,28 @@ export interface Settings extends MediaSettings {
   freeShowsFolder: string; // … og for serier
   freeDownloadConcurrency: number; // 1 eller 2 samtidige nedlastinger
   freeDownloadMaxGb: number; // største fil som lastes ned (GB)
+  // Plex-synk (docs/PLEX-SYNK.md, plex/) – skrives bare av /api/admin/plex. Tokenet sendes aldri ut (GET gir plexHasToken).
+  plexUrl: string; // f.eks. http://192.168.1.20:32400
+  plexToken: string; // hovedkontoens token (Logg inn med Plex eller limt inn)
+  plexClientId: string; // stabil X-Plex-Client-Identifier for denne Skjold-serveren
+  plexAccount: PlexAccount | null; // kontoen tokenet hører til
+  plexServer: PlexServerInfo | null; // serveren på plexUrl (sist sett)
+  plexDirection: 'both' | 'from-plex' | 'to-plex';
+  plexSyncEnabled: boolean;
+  plexWebhookSecret: string; // nøkkelen i webhook-adressen (POST /api/plex/webhook?key=…)
+}
+
+export interface PlexAccount {
+  id: number;
+  uuid: string;
+  username: string;
+  title: string;
+}
+
+export interface PlexServerInfo {
+  name: string;
+  machineId: string;
+  version: string;
 }
 
 export interface CloudMember {
@@ -168,16 +190,25 @@ const defaults: Settings = {
   freeShowsFolder: '',
   freeDownloadConcurrency: 1,
   freeDownloadMaxGb: 20,
+  plexUrl: '',
+  plexToken: '',
+  plexClientId: '',
+  plexAccount: null,
+  plexServer: null,
+  plexDirection: 'both',
+  plexSyncEnabled: true,
+  plexWebhookSecret: '',
 };
 
 /** Written only by the server itself (Skjold Cloud pairing) – ignored in PATCH /api/settings. */
 export const INTERNAL_KEYS: (keyof Settings)[] = ['cloudServerId', 'cloudServerSecret', 'cloudAccount', 'cloudPairedAt', 'cloudLastSyncAt', 'cloudLastError', 'cloudOidcClientId', 'cloudOrigins',
   'cloudRemote', 'cloudTunnelToken', 'remoteUrlManual', 'cloudMembers', 'cloudMembersSyncAt', 'cloudMembersError',
-  'localUrlLearned', 'localUrlLearnedAt'];
+  'localUrlLearned', 'localUrlLearnedAt',
+  'plexUrl', 'plexToken', 'plexClientId', 'plexAccount', 'plexServer', 'plexDirection', 'plexSyncEnabled', 'plexWebhookSecret'];
 
 const SECRET_KEYS: (keyof Settings)[] = ['tmdbApiKey', 'openSubtitlesApiKey', 'openSubtitlesPassword', 'skjoldIdClientSecret',
   'jellyfinApiKey', 'jellyfinManagedApiKey', 'jellyfinAdminPassword', 'cloudServerSecret', 'cloudTunnelToken',
-  'sonarrApiKey', 'radarrApiKey', 'youtubeApiKey'];
+  'sonarrApiKey', 'radarrApiKey', 'youtubeApiKey', 'plexToken', 'plexWebhookSecret'];
 type Listener = (changed: (keyof Settings)[]) => void;
 const listeners = new Set<Listener>();
 
@@ -261,5 +292,9 @@ export function maskedSettings() {
   // YouTube Data API-nøkkel (Gratis filmer): også bare skrives
   s.youtubeHasKey = !!getSettings().youtubeApiKey;
   delete s.youtubeApiKey;
+  // Plex-synk: tokenet og webhook-nøkkelen sendes aldri ut her (Plex-synk-siden henter webhook-adressen selv)
+  s.plexHasToken = !!getSettings().plexToken;
+  delete s.plexToken;
+  delete s.plexWebhookSecret;
   return s;
 }

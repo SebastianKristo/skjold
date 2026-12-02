@@ -22,6 +22,7 @@ import { ActivityPage, DashboardPage, HistoryPage, LogsPage, RequestsPage } from
 import { StatsPage } from './StatsPage';
 import { LiveTvSettingsPage } from './LiveTvSettingsPage';
 import { FreeFilmsSettingsPage } from './FreeFilmsSettingsPage';
+import { PlexSyncPage } from './PlexSyncPage';
 import '../../styles/settings.css';
 
 const COMPONENTS: Record<string, ComponentType> = {
@@ -42,6 +43,7 @@ const COMPONENTS: Record<string, ComponentType> = {
   'server/nedlastere': DownloadersPage,
   'server/direkte-tv': LiveTvSettingsPage,
   'server/gratis-filmer': FreeFilmsSettingsPage,
+  'server/plex-synk': PlexSyncPage,
   'server/metadata': MetadataPage,
   'server/oppgaver': ScheduledTasksPage,
   'server/avansert': AdvancedPage,

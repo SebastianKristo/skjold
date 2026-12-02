@@ -1498,3 +1498,53 @@ det som var i kø eller i gang, startes igjen ved oppstart. Ferdig → delvis sk
 
 Buffer: svarene fra kildene ligger i minnet og i tabellen `free_cache` (rader 6 t, detaljer 24 t, søk og RSS 1 t, kanal-id-er 7 døgn).
 Feiler en kilde, brukes et utløpt svar hvis det finnes. Tidsavbrudd 12 s per kall.
+
+## Plex-synk (docs/PLEX-SYNK.md)
+
+Toveis synk av visningsstatus (sett / ikke sett, fremdrift, sist sett, antall visninger) mellom Plex og Skjold. Krever
+Jellyfin-motoren (den eier visningsstatusen). Kode: `server/src/plex/`, ruter `server/src/routes/plex.ts`, web
+`web/src/pages/settings/PlexSyncPage.tsx` (Innstillinger › Server › Tillegg › Plex-synk). Alt under `/api/admin/plex` krever administrator.
+
+Innstillingene (`plexUrl`, `plexToken`, `plexDirection`, `plexSyncEnabled`, `plexAccount`, `plexServer`, `plexClientId`,
+`plexWebhookSecret`) skrives bare av endepunktene under – `PATCH /api/settings` ignorerer dem. `GET /api/settings` gir
+`plexHasToken`, aldri tokenet eller webhook-nøkkelen.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/admin/plex` | `PlexOverview` (under) |
+| PUT | `/api/admin/plex` | `{ url?, token?, direction?: "both"\|"from-plex"\|"to-plex", enabled?: bool }` → `PlexOverview & { serverError }`. `url` uten `http://` får det (og port 32400). Nytt `token` henter kontoen, leser serveren og kobler den første administratoren til hovedkontoen hvis ingen er koblet; maskert verdi (`••••`) = uendret |
+| POST | `/api/admin/plex/test` | `{ url?, token? }` (tomt = det lagrede) → `{ ok, url, name, version, machineId }` eller `{ ok: false, error }` med norsk forklaring (feil token, ingen svarer på porten, fant ikke adressen, sertifikat) |
+| POST | `/api/admin/plex/pin` | «Logg inn med Plex»: `POST https://plex.tv/api/v2/pins?strong=true` → `{ id, code, authUrl, expiresAt }`. `authUrl` = `https://app.plex.tv/auth#?clientID=…&code=…&context[device][product]=Skjold Media` |
+| GET | `/api/admin/plex/pin/:id` | `{ done: false }` til brukeren har godkjent; så `{ done: true, account, serverError, overview }` (tokenet lagres på serveren) |
+| GET | `/api/admin/plex/servers` | serverne på kontoen (`/api/v2/resources?includeHttps=1`): `{ name, owned, machineId, connections: { uri, local }[] }[]`, lokale først |
+| GET | `/api/admin/plex/accounts` | Plex-brukerne som kan kobles: `{ id, title, isMain, protected }[]` (hovedkontoen + Plex Home) |
+| PUT | `/api/admin/plex/users/:userId` | `{ plexUserId: number \| null, pin? }` → `PlexOverview`. `null` kobler fra. Plex Home-bruker: `POST /api/v2/home/users/{uuid}/switch` (med `pin` når brukeren er beskyttet; feil PIN → `400`), og serverens token for brukeren fra ressurslisten hans |
+| POST | `/api/admin/plex/sync` | `{ full?: bool }` → starter en synk i bakgrunnen («Synk nå»), gir `PlexOverview` |
+| DELETE | `/api/admin/plex` | kobler fra: glemmer token, konto, brukerkoblinger, matching og synket tilstand. Ingenting endres i Plex eller Skjold |
+| POST | `/api/plex/webhook?key=<hemmelig>` | offentlig. Plex' webhook (Plex Pass): multipart med feltet `payload` (JSON). `media.scrobble`, `media.stop` og `media.pause` for filmer og episoder synker elementet med en gang fra Plex. Feil nøkkel → `404`. Andre hendelser, en annen server (`Server.uuid`) eller en Plex-bruker som ikke er koblet → `{ ok: true, ignored: true }`. Eieren av serveren kommer som `Account.id: 1` og regnes som hovedkontoen |
+
+```ts
+PlexRunStats = { kind: "full" | "incremental" | "item", matched: number, total: number, toPlex: number, toSkjold: number, errors: number, done: number }
+PlexOverview = {
+  engineReady: boolean,                  // Jellyfin-motoren kjører
+  url: string, hasToken: boolean,
+  account: { id, uuid, username, title } | null,
+  server: { name, machineId, version } | null,
+  direction: "both" | "from-plex" | "to-plex", enabled: boolean,
+  webhookUrl: string | null,             // med nøkkelen – bare for administratorer
+  linkedItems: number,                   // matchede filmer og episoder
+  users: { id, username, isAdmin, isKid, plex: { id, title, isMain, lastSyncAt } | null }[],
+  status: { running, kind, phase, progress: PlexRunStats | null, startedAt, nextRunAt,
+            lastRun: (PlexRunStats & { at, finishedAt, error: string | null }) | null },
+  log: { at, user, title, change, direction: "from-plex" | "to-plex" }[],   // de siste 20: «Breaking Bad S01E03 – sett (fra Plex)»
+  errors: { at, user, title, change, direction: "error" }[],                // de siste 5
+}
+```
+
+Plex-kallene Skjold gjør (tokenet alltid i `X-Plex-Token`-overskriften, `X-Plex-Product: Skjold Media` og en fast
+`X-Plex-Client-Identifier`): `GET /library/sections`, `GET /library/sections/{id}/all?type=1|2|4&includeGuids=1` (sider på 1000,
+inkrementelt med `lastViewedAt>>=<sekunder>`), `GET /library/metadata/{id,id,…}`, `GET /:/scrobble`, `/:/unscrobble` og
+`/:/progress?key=…&time=<ms>&state=stopped` (alle med `identifier=com.plexapp.plugins.library`). Mot Jellyfin:
+`GET /Items?userId=…&minDateLastSavedForUser=…` og `POST /UserItems/{id}/UserData?userId=…`.
+
+Tabeller (`server/src/plex/store.ts`): `plex_users`, `plex_links`, `plex_state`, `plex_log`.
