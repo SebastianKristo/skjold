@@ -19,10 +19,12 @@
 const crypto = require('crypto'), net = require('net'), dns = require('dns');
 const { Readable } = require('stream');
 
-const STANDARD_VERTER = ['svt.se', 'svtplay.se', 'svtstatic.se'];
+// SVTs direktesendinger ligger på Akamai (svt-live-channel.akamaized.net), ikke under svt.se
+const SVT_CDN = ['svt-live-channel.akamaized.net'];
+const STANDARD_VERTER = ['svt.se', 'svtplay.se', 'svtstatic.se', ...SVT_CDN];
 // Forslagene i UI-et (eieren velger selv)
 const FORSLAG = {
-  SVT: ['svt.se', 'svtplay.se', 'svtstatic.se'],
+  SVT: ['svt.se', 'svtplay.se', 'svtstatic.se', ...SVT_CDN],
   DR: ['dr.dk', 'drlive01hls.akamaized.net', 'drlive02hls.akamaized.net', 'drlive03hls.akamaized.net'],
   'Pluto TV': ['pluto.tv', 'plutotv.net'],
 };
@@ -78,6 +80,11 @@ module.exports = function lagVideresending({ cfg, saveCfg, log = () => {}, navn 
   const inn = () => {
     const v = cfg.videresend = { på: false, token: '', verter: STANDARD_VERTER.slice(), bareTailscale: true, ...(cfg.videresend || {}) };
     if (!Array.isArray(v.verter)) v.verter = STANDARD_VERTER.slice();
+    // Eldre oppsett med SVT tillatt mangler SVTs CDN – legg den til én gang
+    if (v.verter.some(h => vaskVert(h) === 'svt.se') && !v.svtCdn) {
+      for (const h of SVT_CDN) if (!vertOk(h, v.verter)) v.verter.push(h);
+      v.svtCdn = true;
+    }
     return v;
   };
   const siste = [];
