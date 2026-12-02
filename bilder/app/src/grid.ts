@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { getJson, setJson } from './storage';
 import { WIDE } from './theme';
+import type { Utforming } from './utforming';
 
 // Hvor tett rutenettet er. Nivå 0 = størst bilder. På telefon er det 2–7 kolonner; på iPad og web
 // regnes kolonnene ut fra bredden, så rutenettet blir bredere (flere kolonner) på store skjermer.
@@ -37,4 +38,38 @@ export function columnsFor(width: number, lvl: number): number {
 export function useColumns(width: number) {
   const lvl = useGridLevel();
   return columnsFor(width, lvl);
+}
+
+// ---------- Rutenettet på nettbrett: utforming og valgene i «⋯»-menyen ----------
+
+export interface Rutenettvalg {
+  /** Grupper på dag, uke eller måned. */
+  utforming: Utforming;
+  /** Månedsoverskrifter og datoene for hver gruppe. Uten dem blir rutenettet tett fra kant til kant. */
+  visDatoer: boolean;
+  /** Store ruter (2 × 2) for favoritter og et utvalg av bildene. */
+  utvalgte: boolean;
+}
+
+const VALG_KEY = 'bilder.rutenett';
+let valg: Rutenettvalg = { utforming: 'uke', visDatoer: true, utvalgte: true };
+const vl = new Set<() => void>();
+getJson<Partial<Rutenettvalg>>(VALG_KEY, {}).then((v) => {
+  if (!v || typeof v !== 'object') return;
+  valg = {
+    utforming: v.utforming === 'dag' || v.utforming === 'maned' ? v.utforming : 'uke',
+    visDatoer: v.visDatoer !== false,
+    utvalgte: v.utvalgte !== false,
+  };
+  vl.forEach((l) => l());
+}).catch(() => undefined);
+
+export function settRutenettvalg(patch: Partial<Rutenettvalg>) {
+  valg = { ...valg, ...patch };
+  vl.forEach((l) => l());
+  void setJson(VALG_KEY, valg as never);
+}
+
+export function useRutenettvalg() {
+  return useSyncExternalStore((l) => { vl.add(l); return () => { vl.delete(l); }; }, () => valg);
 }

@@ -5,7 +5,7 @@ import { api } from '../../../../src/api';
 import { createAlbum } from '../../../../src/actions';
 import { ALBUM_FILTERS, ALBUM_SORTS, albumSubtitle, filterAlbums, type AlbumFilter, type AlbumSort } from '../../../../src/albumList';
 import { Icon } from '../../../../src/components/Icon';
-import { useBottomInset, useSidebarLayout } from '../../../../src/components/layout';
+import { useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../../src/components/layout';
 import { CoverTile } from '../../../../src/components/Tiles';
 import { AssetImage } from '../../../../src/components/Thumb';
 import { Button, Empty, ErrorView, Header, IconButton, Loading, T } from '../../../../src/components/ui';
@@ -24,6 +24,7 @@ export default function Albums() {
   const q = useQuery(() => api.albums(), []);
   const { width } = useWindowDimensions();
   const sidebar = useSidebarLayout();
+  const plass = useSidepanelPlass();
   const bottom = useBottomInset();
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<AlbumFilter>('all');
@@ -37,7 +38,7 @@ export default function Albums() {
   }, []);
   const save = (patch: { grid?: boolean; sort?: AlbumSort }) => void setJson(KEY, { grid, sort, ...patch } as never);
 
-  const avail = Math.min((sidebar ? width - 318 : width) - 32, 1100);
+  const avail = Math.min((width - plass) - 32, 1100);
   const cols = grid ? Math.max(2, Math.floor(avail / 180)) : Math.max(1, Math.floor(avail / 440));
   const tileW = (avail - (cols - 1) * 14) / cols;
   const list = filterAlbums(q.data ?? [], { q: text, filter, sort });

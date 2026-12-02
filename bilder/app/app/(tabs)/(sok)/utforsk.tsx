@@ -4,13 +4,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../src/api';
 import { Icon, type IconName } from '../../../src/components/Icon';
 import { SearchIllustration } from '../../../src/components/Illustration';
-import { useBottomInset, useSidebarLayout } from '../../../src/components/layout';
+import { useBottomInset } from '../../../src/components/layout';
 import { bucketsFrom, PhotoGrid } from '../../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar } from '../../../src/components/SelectionBar';
 import { FaceAvatar } from '../../../src/components/SkjoldRing';
 import { CoverTile } from '../../../src/components/Tiles';
 import { AssetImage } from '../../../src/components/Thumb';
 import { Chip, Empty, ErrorView, Header, Loading, Section, T } from '../../../src/components/ui';
+import { GlassKnapp } from '../../../src/components/visning/Kontroller';
 import { count } from '../../../src/format';
 import { useDebounced, useQuery } from '../../../src/hooks';
 import { describeSearch, dateRangeLabel, type RecentSearch, type RecentSearchKind } from '../../../src/recentList';
@@ -40,10 +41,11 @@ export default function Search() {
   const recent = useQuery(() => api.recentSummary(), []);
   const searches = useRecentSearches();
   const { width } = useWindowDimensions();
-  const sidebar = useSidebarLayout();
   const bottom = useBottomInset();
   const wide = width >= WIDE;
-  const contentW = Math.min(sidebar ? width - 318 : width, 1100) - 32;
+  // Nettbrett og web: søket er i fullskjerm (skallet skjuler sidepanelet), med lukk-knapp ved feltet.
+  const contentW = Math.min(width, 1100) - 32;
+  const lukk = () => (router.canGoBack() ? router.back() : router.navigate('/' as never));
 
   const dq = useDebounced(q.trim(), 350);
   const filters: SearchFilters = { ...fromUrl, q: dq || undefined };
@@ -88,6 +90,7 @@ export default function Search() {
             keyboardAppearance="dark"
             returnKeyType="search"
             onSubmitEditing={() => set({ q: q.trim() || undefined })}
+            autoFocus={wide && !searching}
             style={s.input}
             accessibilityLabel="Søk i bildene dine"
           />
@@ -96,7 +99,9 @@ export default function Search() {
             <Icon name="sliders" size={17} color={colors.text} />
           </Pressable>
         </View>
-        {focused || searching ? (
+        {wide ? (
+          <GlassKnapp icon="close" label="Lukk søket" onPress={lukk} />
+        ) : focused || searching ? (
           <Pressable onPress={() => { input.current?.blur(); setQ(''); router.setParams(clearAll as never); }} hitSlop={6} accessibilityRole="button">
             <T size={14.5} weight="medium" color={colors.accent}>Avbryt</T>
           </Pressable>
@@ -114,7 +119,7 @@ export default function Search() {
 
   const faces = ex.data?.people.slice(0, wide ? 12 : 6) ?? [];
   const facesRow = faces.length ? (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, alignItems: 'center' }} keyboardShouldPersistTaps="handled">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[{ gap: 12, alignItems: 'center' }, wide && { flexGrow: 1, justifyContent: 'center' }]} keyboardShouldPersistTaps="handled">
       {faces.map((p) => (
         <Pressable key={p.id} onPress={() => { input.current?.blur(); router.setParams({ ...clearAll, person: p.id } as never); }} style={s.face} accessibilityRole="button" accessibilityLabel={`Søk etter ${p.name || 'person uten navn'}`}>
           <FaceAvatar personId={p.id} size={52} />
@@ -135,10 +140,10 @@ export default function Search() {
           {r.kind === 'person' && r.params.person && !r.params.person.includes(',') ? (
             <FaceAvatar personId={r.params.person} size={26} />
           ) : (
-            <View style={s.recentIcon}><Icon name={RECENT_ICON[r.kind]} size={17} color={colors.dim} /></View>
+            <View style={s.recentIcon}><Icon name={wide ? 'clock' : RECENT_ICON[r.kind]} size={17} color={colors.dim} /></View>
           )}
-          <T size={15} numberOfLines={1} style={{ flex: 1 }}>{r.label}</T>
-          <Icon name="chevronRight" size={16} color={colors.faint} />
+          <T size={15} numberOfLines={1} style={{ flex: 1 }} weight={wide ? 'medium' : 'regular'}>{r.label}</T>
+          {wide ? null : <Icon name="chevronRight" size={16} color={colors.faint} />}
         </Pressable>
       ))}
     </View>
@@ -189,9 +194,33 @@ export default function Search() {
   ];
   const nothing = ex.data && !ex.data.people.length && !ex.data.places.length && !ex.data.things.length && !searches.length;
 
+  // Nettbrett: tipset, ansiktene og de nylige søkene øverst (som når feltet er i fokus), så resten under.
+  const tipsOgNylige = (
+    <View style={{ paddingHorizontal: 16, gap: 18 }}>
+      <View style={s.tip}>
+        <Icon name="sparkle" size={20} color={colors.gold} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <T size={14} weight="semibold">Beskriv det du leter etter</T>
+          <T size={13} color={colors.dim}>Skriv det som en setning, som «fargerike solnedganger» eller «Nora som ler». Smart søk finner det i bildene.</T>
+        </View>
+      </View>
+      {facesRow}
+      {recentList ? (
+        <View>
+          <View style={s.sectionHead}>
+            <T weight="semibold" size={17} style={{ flex: 1 }}>Nylige søk</T>
+            <Pressable onPress={forgetSearches} hitSlop={8} accessibilityRole="button"><T size={13} weight="medium" color={colors.accent}>Tøm</T></Pressable>
+          </View>
+          {recentList}
+        </View>
+      ) : null}
+    </View>
+  );
+
   const browse = (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled">
       <View style={{ maxWidth: 1100, width: '100%', alignSelf: 'center' }}>
+        {wide ? tipsOgNylige : null}
         {ex.loading && !ex.data ? <Loading /> : ex.error ? <ErrorView message={ex.error} onRetry={ex.reload} /> : nothing ? (
           <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 24 }}>
             <SearchIllustration size={200} />
@@ -200,8 +229,8 @@ export default function Search() {
           </View>
         ) : (
           <View style={{ paddingHorizontal: 16 }}>
-            {facesRow ? <View style={{ marginTop: 10 }}>{facesRow}</View> : null}
-            {recentList ? (
+            {facesRow && !wide ? <View style={{ marginTop: 10 }}>{facesRow}</View> : null}
+            {recentList && !wide ? (
               <Section title="Nylige søk" action="Tøm" onAction={forgetSearches}>{recentList}</Section>
             ) : null}
             <View style={[s.card, { marginTop: 22 }]}>
@@ -257,8 +286,8 @@ export default function Search() {
   // Søkefeltet står fast øverst i alle visningene, så det ikke mister fokus når du begynner å skrive.
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ maxWidth: 1100, width: '100%', alignSelf: 'center' }}>
-        <Header title="Søk" />
+      <View style={{ maxWidth: 1100, width: '100%', alignSelf: 'center', paddingTop: wide ? 14 : 0 }}>
+        {wide ? null : <Header title="Søk" />}
         {searchBar}
       </View>
       {searching ? (
@@ -273,7 +302,7 @@ export default function Search() {
           />
           <SelectionBar actions={defaultActions(lookup)} />
         </View>
-      ) : focused ? focusView : browse}
+      ) : focused && !wide ? focusView : browse}
     </View>
   );
 }

@@ -2,14 +2,16 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { FlatList, Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router } from 'expo-router';
 import { bucketLabel, dayKey, dayLabel, monthHeading } from '../format';
-import { useColumns } from '../grid';
+import { useColumns, type Rutenettvalg } from '../grid';
+import { grupperBilder, gruppeNokkel, periodeEtikett, radplan, velgUtvalgte, type Utforming } from '../utforming';
+import { Glass } from './Glass';
 import { select, setViewerList, useSelection } from '../store';
 import { ankerFor, anslattHoyde, posisjonFor, type Anker } from '../rulling';
 import type { TreffRad } from '../draVelg';
 import { useDraVelg } from './DraVelg';
 import { colors, WIDE } from '../theme';
 import type { Asset } from '../types';
-import { FastScroller, RAIL_W, type ScrollMark } from './FastScroller';
+import { FastScroller, type ScrollMark } from './FastScroller';
 import { Icon } from './Icon';
 import { useBottomInset } from './layout';
 import { PinchGrid } from './PinchGrid';
@@ -36,16 +38,19 @@ export interface GridBucket {
   assets?: Asset[];
 }
 
+// `periode` er teksten i datopillen øverst på nettbrett («1.–7. des. 2025») når raden står øverst.
 type Row =
-  | { kind: 'top'; key: string; h: number }
-  | { kind: 'month'; key: string; bucket: string; h: number }
-  | { kind: 'line'; key: string; segments: Segment[]; header: boolean; h: number }
-  | { kind: 'assets'; key: string; assets: Asset[]; h: number }
-  | { kind: 'placeholder'; key: string; bucket: string; h: number }
-  | { kind: 'bottom'; key: string; h: number };
+  | { kind: 'top'; key: string; h: number; periode?: string }
+  | { kind: 'month'; key: string; bucket: string; h: number; periode?: string }
+  | { kind: 'line'; key: string; segments: Segment[]; header: boolean; h: number; periode?: string }
+  | { kind: 'assets'; key: string; assets: Asset[]; h: number; periode?: string }
+  /** Nettbrett med «Utvalgte bilder»: en stor rute (2 × 2) og to rader med små ved siden av. */
+  | { kind: 'blokk'; key: string; label: string; ids: string[]; stor: Asset; side: 'v' | 'h'; sma: Asset[]; h: number; periode?: string }
+  | { kind: 'placeholder'; key: string; bucket: string; h: number; periode?: string }
+  | { kind: 'bottom'; key: string; h: number; periode?: string };
 
 /** En dag (eller en del av en dag) på en linje. `label` er tom når dagen fortsetter fra linja over. */
-type Segment = { key: string; label: string; ids: string[]; assets: Asset[] };
+type Segment = { key: string; label: string; ids: string[]; assets: Asset[]; /** Hele dagen (haken ved datoen), når dagen går over flere linjer. */ alle?: string[] };
 
 /** Rulleposisjonen, med lyttere (årsfeltet abonnerer, rutenettet gjør det ikke). */
 function lagPosisjon() {
@@ -87,7 +92,9 @@ export function packDays(groups: { key: string; label: string; items: Asset[] }[
     }
     for (let i = 0; i < n; i += cols) {
       const part = g.items.slice(i, i + cols);
-      cur = { segments: [seg(`${g.key}-${i}`, i === 0 ? g.label : '', part)], header: i === 0, used: part.length * cell, open: false };
+      const sg = seg(`${g.key}-${i}`, i === 0 ? g.label : '', part);
+      if (i === 0) sg.alle = g.items.map((a) => a.id);
+      cur = { segments: [sg], header: i === 0, used: part.length * cell, open: false };
       lines.push(cur);
     }
   }
@@ -105,7 +112,7 @@ export function bucketsFrom(assets: Asset[]): GridBucket[] {
   return [...map.entries()].map(([key, list]) => ({ key, count: list.length, assets: list }));
 }
 
-export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay = true, showMonths = true, scroller = true, emptyView, onOpen }: {
+export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay = true, showMonths = true, scroller = true, emptyView, onOpen, valg }: {
   buckets: GridBucket[];
   loadBucket?: (key: string) => void;
   top?: ReactNode;
@@ -115,13 +122,16 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
   scroller?: boolean;
   emptyView?: ReactNode;
   onOpen?: (a: Asset, list: Asset[]) => void;
+  /** Tidslinjen på nettbrett: utformingen (dag/uke/måned), datoer og utvalgte bilder fra «⋯»-menyen. */
+  valg?: Rutenettvalg;
 }) {
   const win = useWindowDimensions();
   const [outerWidth, setWidth] = useState(win.width);
   const [height, setHeight] = useState(win.height);
-  // På web og nettbrett står årsfeltet fast til høyre, og rutenettet får resten av bredden.
+  // Nettbrett og web: tett rutenett fra kant til kant, med årsskrubberen og datopillen over bildene.
   const rail = scroller && buckets.length > 1 && outerWidth >= WIDE;
-  const width = rail ? outerWidth - RAIL_W : outerWidth;
+  const nettbrett = outerWidth >= WIDE;
+  const width = outerWidth;
   const cols = useColumns(width);
   const cell = width / cols;
   const bottom = useBottomInset();
@@ -131,42 +141,74 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
   if (!pos.current) pos.current = lagPosisjon();
   const requested = useRef(new Set<string>());
 
+  // Valgene fra menyen gjelder bare på nettbrett. Uten datoer: én gruppe per måned og ingen overskrifter.
+  const nv = nettbrett && valg ? valg : null;
+  const utforming: Utforming = nv?.utforming ?? 'dag';
+  const visDatoer = nv ? nv.visDatoer : true;
+  const utvalgte = Boolean(nv?.utvalgte);
+
   const { rows, offsets, total, marks } = useMemo(() => {
     const rows: Row[] = [];
     if (top) rows.push({ kind: 'top', key: 'top', h: topHeight });
     const marks: ScrollMark[] = [];
+    const periode = (a: Asset | undefined, b: string) => (a ? periodeEtikett(gruppeNokkel(a.takenAt, utforming), utforming) : periodeEtikett(b, 'maned'));
     let y = topHeight;
     for (const b of buckets) {
       marks.push({ key: b.key, y, label: bucketLabel(b.key), year: b.key.slice(0, 4) });
-      if (showMonths) { rows.push({ kind: 'month', key: `m${b.key}`, bucket: b.key, h: MONTH_H }); y += MONTH_H; }
+      const mndPeriode = periodeEtikett(b.key, 'maned');
+      if (showMonths && visDatoer) { rows.push({ kind: 'month', key: `m${b.key}`, bucket: b.key, h: MONTH_H, periode: mndPeriode }); y += MONTH_H; }
+      const perDag = groupByDay && visDatoer && utforming !== 'maned';
       if (!b.assets) {
         // Anslag: rader med bilder pluss noen dagsoverskrifter.
-        const h = anslattHoyde(b.count, cols, cell, DAY_H, groupByDay, width < WIDE);
-        rows.push({ kind: 'placeholder', key: `p${b.key}`, bucket: b.key, h });
+        const h = anslattHoyde(b.count, cols, cell, DAY_H, perDag, width < WIDE);
+        rows.push({ kind: 'placeholder', key: `p${b.key}`, bucket: b.key, h, periode: mndPeriode });
         y += h;
         continue;
       }
-      const groups: { label: string; key: string; items: Asset[] }[] = [];
       if (groupByDay) {
-        for (const a of b.assets) {
-          const k = dayKey(a.takenAt);
-          const g = groups[groups.length - 1];
-          if (g && g.key === k) g.items.push(a); else groups.push({ key: k, label: dayLabel(k), items: [a] });
-        }
-      } else groups.push({ key: b.key, label: '', items: b.assets });
-      if (groupByDay) {
+        // Gruppene: dag (som før), uke eller måned på nettbrett. Uten datoer er hele måneden én gruppe.
+        const groups = perDag
+          ? grupperBilder(b.assets, utforming, (k) => (utforming === 'dag' ? dayLabel(k) : periodeEtikett(k, utforming)))
+          : [{ key: b.key, label: '', items: b.assets }];
         // På telefon får hver dag sin egen rad (som i Bilder-appen); på brede skjermer deler små dager rad.
-        for (const line of packDays(groups, cols, cell, width, width >= WIDE)) {
-          const h = (line.header ? DAY_H : 0) + cell;
-          rows.push({ kind: 'line', key: `l${line.segments[0].key}`, segments: line.segments, header: line.header, h });
-          y += h;
-        }
-      } else {
-        for (const g of groups) {
-          for (let i = 0; i < g.items.length; i += cols) {
-            rows.push({ kind: 'assets', key: `a${g.key}-${i}`, assets: g.items.slice(i, i + cols), h: cell });
-            y += cell;
+        // Grupper med utvalgte bilder (store ruter) legges for seg med radplan; resten pakkes som før.
+        let ventende: typeof groups = [];
+        const tom = () => {
+          if (!ventende.length) return;
+          for (const line of packDays(ventende, cols, cell, width, width >= WIDE && perDag)) {
+            const header = line.header && perDag;
+            const h = (header ? DAY_H : 0) + cell;
+            const segments = header ? line.segments : line.segments.map((g) => ({ ...g, label: '' }));
+            rows.push({ kind: 'line', key: `l${line.segments[0].key}`, segments, header, h, periode: periode(line.segments[0].assets[0], b.key) });
+            y += h;
           }
+          ventende = [];
+        };
+        for (const g of groups) {
+          const valgt = utvalgte ? velgUtvalgte(g.items, cols) : null;
+          const plan = valgt?.size ? radplan(g.items, cols, valgt) : null;
+          if (!plan || !plan.some((p) => p.type === 'blokk')) { ventende.push(g); continue; }
+          tom();
+          plan.forEach((p, i) => {
+            const header = i === 0 && perDag;
+            const label = header ? g.label : '';
+            if (p.type === 'rad') {
+              const h = (header ? DAY_H : 0) + cell;
+              rows.push({ kind: 'line', key: `l${g.key}-${i}`, segments: [{ key: `${g.key}-${i}`, label, ids: p.items.map((a) => a.id), assets: p.items, alle: header ? g.items.map((a) => a.id) : undefined }], header, h, periode: periode(p.items[0], b.key) });
+              y += h;
+            } else {
+              const h = (header ? DAY_H : 0) + cell * 2;
+              rows.push({ kind: 'blokk', key: `b${g.key}-${i}`, label, ids: g.items.map((a) => a.id), stor: p.stor, side: p.side, sma: p.sma, h, periode: periode(p.stor, b.key) });
+              y += h;
+            }
+          });
+        }
+        tom();
+      } else {
+        for (let i = 0; i < b.assets.length; i += cols) {
+          const part = b.assets.slice(i, i + cols);
+          rows.push({ kind: 'assets', key: `a${b.key}-${i}`, assets: part, h: cell, periode: periode(part[0], b.key) });
+          y += cell;
         }
       }
     }
@@ -176,7 +218,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     let acc = 0;
     for (const r of rows) { offsets.push(acc); acc += r.h; }
     return { rows, offsets, total: y, marks };
-  }, [buckets, cols, cell, width, top, topHeight, groupByDay, showMonths, bottom]);
+  }, [buckets, cols, cell, width, top, topHeight, groupByDay, showMonths, bottom, utforming, visDatoer, utvalgte]);
 
   const allLoaded = useMemo(() => buckets.flatMap((b) => b.assets ?? []), [buckets]);
 
@@ -217,8 +259,8 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
 
   // Radene med bilder og rekkefølgen, for treffene når du drar for å velge. Lages først når et drag trenger dem.
   const draLayout = useRef<{ rows: Row[]; data: { rader: TreffRad[]; rekkefolge: string[]; indeks: Map<string, number> } } | null>(null);
-  const fraLayout = useRef({ rows, offsets, cell, allLoaded });
-  fraLayout.current = { rows, offsets, cell, allLoaded };
+  const fraLayout = useRef({ rows, offsets, cell, allLoaded, width });
+  fraLayout.current = { rows, offsets, cell, allLoaded, width };
   const layout = useCallback(() => {
     const f = fraLayout.current;
     if (draLayout.current?.rows !== f.rows) {
@@ -230,6 +272,16 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
           rader.push({ y: f.offsets[i], h: r.h, topp: r.header ? DAY_H : 0, deler });
         } else if (r.kind === 'assets') {
           rader.push({ y: f.offsets[i], h: r.h, topp: 0, deler: [{ x: 0, ids: r.assets.map((a) => a.id) }] });
+        } else if (r.kind === 'blokk') {
+          // Den store ruta er to ruter bred: id-en står to ganger, så treffet regnes riktig. To rader (øvre og nedre).
+          const topp = r.label ? DAY_H : 0;
+          const smal = Math.max(1, Math.round(f.width / f.cell) - 2);
+          const stor = [r.stor.id, r.stor.id];
+          const halv = (sma: Asset[]) => (r.side === 'v'
+            ? [{ x: 0, ids: stor }, ...(sma.length ? [{ x: 2 * f.cell, ids: sma.map((a) => a.id) }] : [])]
+            : [...(sma.length ? [{ x: 0, ids: sma.map((a) => a.id) }] : []), { x: smal * f.cell, ids: stor }]);
+          rader.push({ y: f.offsets[i], h: topp + f.cell, topp, deler: halv(r.sma.slice(0, smal)) });
+          rader.push({ y: f.offsets[i] + topp + f.cell, h: f.cell, topp: 0, deler: halv(r.sma.slice(smal)) });
         }
       });
       const rekkefolge = f.allLoaded.map((a) => a.id);
@@ -265,14 +317,15 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
         return (
           <View style={[s.row, { flexDirection: 'row', height: item.h, gap: SEG_GAP }]}>
             {item.segments.map((g) => {
-              const all = g.ids.every((id) => sel.ids.has(id));
+              const dagIds = g.alle ?? g.ids;
+              const all = dagIds.every((id) => sel.ids.has(id));
               return (
                 <View key={g.key}>
                   {item.header ? (
                     <View style={[s.day, { height: DAY_H, width: item.segments.length === 1 ? width : Math.max(g.assets.length * cell, cell) }]}>
                       <T size={13} weight="semibold" color={colors.text} numberOfLines={1} style={{ flexShrink: 1 }}>{g.label}</T>
                       {g.label ? (
-                        <Pressable onPress={() => select.setMany(g.ids, !all)} hitSlop={10} style={s.dayCheck} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Velg hele dagen: ${g.label}`}>
+                        <Pressable onPress={() => select.setMany(dagIds, !all)} hitSlop={10} style={s.dayCheck} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Velg hele dagen: ${g.label}`}>
                           {all ? (
                             <View style={s.dayCheckOn}><Icon name="check" size={12} color={colors.bgDeep} strokeWidth={2.8} /></View>
                           ) : (
@@ -292,6 +345,34 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
             })}
           </View>
         );
+      case 'blokk': {
+        const all = item.ids.every((id) => sel.ids.has(id));
+        const smal = cols - 2;
+        return (
+          <View style={[s.row, { height: item.h }]}>
+            {item.label ? (
+              <View style={[s.day, { height: DAY_H, width }]}>
+                <T size={13} weight="semibold" color={colors.text} numberOfLines={1} style={{ flexShrink: 1 }}>{item.label}</T>
+                <Pressable onPress={() => select.setMany(item.ids, !all)} hitSlop={10} style={s.dayCheck} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Velg hele dagen: ${item.label}`}>
+                  {all ? (
+                    <View style={s.dayCheckOn}><Icon name="check" size={12} color={colors.bgDeep} strokeWidth={2.8} /></View>
+                  ) : (
+                    <Icon name="select" size={19} color={sel.active ? colors.text : colors.dim} strokeWidth={1.6} />
+                  )}
+                </Pressable>
+              </View>
+            ) : null}
+            <View style={{ flexDirection: item.side === 'v' ? 'row' : 'row-reverse', height: cell * 2 }}>
+              <Thumb asset={item.stor} size={cell * 2} stor selecting={sel.active} selected={sel.ids.has(item.stor.id)} onPress={open} onLongPress={longPress} />
+              <View style={{ width: smal * cell, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' }}>
+                {item.sma.map((a) => (
+                  <Thumb key={a.id} asset={a} size={cell} selecting={sel.active} selected={sel.ids.has(a.id)} onPress={open} onLongPress={longPress} />
+                ))}
+              </View>
+            </View>
+          </View>
+        );
+      }
       case 'assets':
         return (
           <View style={[s.row, { flexDirection: 'row', height: item.h }]}>
@@ -378,11 +459,10 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
 
   return (
     <View style={{ flex: 1 }} onLayout={onLayout}>
-      {hopper ? <Ruter cols={cols} cell={cell} height={height} right={rail ? RAIL_W : 0} /> : null}
+      {hopper ? <Ruter cols={cols} cell={cell} height={height} right={0} /> : null}
       <PinchGrid>
         <View ref={dra.ref} style={{ flex: 1 }} {...dra.handlers}>
           <FlatList
-            style={rail ? { marginRight: RAIL_W } : undefined}
             ref={list}
             data={rows}
             keyExtractor={(r) => r.key}
@@ -415,6 +495,30 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
           onSeek={seek}
         />
       ) : null}
+      {nettbrett && scroller && rows.length > 2 ? <DatoPille pos={pos.current} rows={rows} offsets={offsets} fra={topHeight} /> : null}
+    </View>
+  );
+}
+
+/**
+ * Datopillen øverst på nettbrett: perioden for raden som står øverst («1.–7. des. 2025»). Den abonnerer på
+ * rulleposisjonen selv, så rutenettet ikke tegnes på nytt når du ruller. Skjult mens toppen (tittel, minner) synes.
+ */
+function DatoPille({ pos, rows, offsets, fra }: { pos: Posisjon; rows: Row[]; offsets: number[]; fra: number }) {
+  const y = useSyncExternalStore(pos.sub, pos.get, pos.get);
+  if (y < fra - 8) return null;
+  // Raden litt under toppen (pillen dekker den øverste kanten).
+  const at = y + 48;
+  let lo = 0, hi = offsets.length - 1, i = 0;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (offsets[mid] <= at) { i = mid; lo = mid + 1; } else hi = mid - 1; }
+  let tekst = rows[i]?.periode;
+  for (let k = i; !tekst && k < rows.length; k++) tekst = rows[k].periode;
+  if (!tekst) return null;
+  return (
+    <View pointerEvents="none" style={s.pilleRad}>
+      <Glass style={s.pille}>
+        <T size={13.5} weight="semibold" color={colors.text} numberOfLines={1} accessibilityLiveRegion="polite">{tekst}</T>
+      </Glass>
     </View>
   );
 }
@@ -442,5 +546,7 @@ const s = StyleSheet.create({
   month: { justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 4 },
   day: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingLeft: 16, paddingRight: 10 },
   dayCheck: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
+  pilleRad: { position: 'absolute', top: 12, left: 0, right: 0, alignItems: 'center' },
+  pille: { height: 34, paddingHorizontal: 16, justifyContent: 'center' },
   dayCheckOn: { width: 19, height: 19, borderRadius: 10, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
 });

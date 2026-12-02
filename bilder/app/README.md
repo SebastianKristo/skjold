@@ -54,16 +54,21 @@ trykk ▶. En gratis Apple-konto holder for din egen telefon (appen må da insta
   under: favoritter, personer, kart, minner, mapper, backup, innstillinger, admin) og `(sok)/` (`utforsk.tsx`, `sted/`,
   `ting/`, `nylig/`). Mappenavnene i parentes er ikke med i adressen, så `/favoritter` og `/utforsk` er som før.
 - `src/components/Shell.tsx` – skallet:
-  - **iPhone og iPad:** systemets egen fanelinje (`NativeTabs` fra `expo-router/native-tabs`, altså UITabBarController).
+  - **iPhone:** systemets egen fanelinje (`NativeTabs` fra `expo-router/native-tabs`, altså UITabBarController).
     iOS 26 tegner den i Liquid Glass, krymper den når du ruller ned (`minimizeBehavior="onScrollDown"`) og viser Søk
-    (`role="search"`) som en egen rund knapp på iPhone. Ikonene er SF Symbols. På iPad står fanelinja øverst. Vi bruker
-    ikke `sidebarAdaptable`, fordi sidene regner bredden ut fra vinduet; Bibliotek-fanen har resten av sidene.
-    Fanelinja skjules mens du velger bilder. Eldre iOS får den vanlige fanelinja.
+    (`role="search"`) som en egen rund knapp. Ikonene er SF Symbols. Fanelinja skjules mens du velger bilder.
+    Eldre iOS får den vanlige fanelinja. `useNativeTabs()` er sann bare her.
+  - **iPad, nettbrett og web (fra 700 punkter):** vårt eget oppsett, bygd etter bildeappene på iPadOS og nettbrett,
+    men i Skjolds utseende. Sidepanelet (`Sidepanel`) har «Rediger» (velg snarveiene under Festede) og knappen som skjuler
+    panelet, søk, Bibliotek og Samlinger, og seksjonene Festede, Albumer, Delte albumer, Medietyper og Mer, som kan legges
+    sammen (`src/sidepanel.ts`, ren logikk i `src/sidepanelLogikk.ts`). Fra 1024 punkter står panelet fast; smalere
+    (iPad stående) legges det over innholdet. Er panelet skjult, står en flytende kapsel nederst (vis panelet, Bilder,
+    Samlinger, Lag) med en rund søkeknapp. Søk (`/utforsk`) er i fullskjerm. Blir iPad-vinduet smalere enn 700 punkter
+    (Split View), byttes det til fanelinja.
   - **Innhold under fanelinja:** `TabStack` legger en egen `SafeAreaProvider` inne i hver fane, så `useSafeAreaInsets()`
     gir fanens trygge område (med fanelinja). `BottomInset` blir det, og sidene legger like mye luft nederst. Systemet
     tegner selv kanteffekten (scroll edge) og krympingen. Derfor står `disableAutomaticContentInsets` på fanene.
-  - **Android og web:** vår egen glasskapsel (Bilder, Album, Bibliotek) med en rund søkeknapp på telefon, og sidemeny
-    på brede skjermer. Der finnes ikke Liquid Glass.
+  - **Android og web på telefon:** vår egen glasskapsel (Bilder, Album, Bibliotek) med en rund søkeknapp.
 - `src/components/Glass.tsx` – glasset for de få egne knappene øverst (+, varsler) og backup-pillen: interaktivt
   Liquid Glass (`GlassView` med `isInteractive`) når `isLiquidGlassAvailable()`, `expo-blur` ellers, og
   `backdrop-filter` på web. Apple ber oss bruke glass sparsomt og bare i navigasjonslaget, aldri på innholdet.
@@ -74,10 +79,19 @@ trykk ▶. En gratis Apple-konto holder for din egen telefon (appen må da insta
 - `src/api.ts`, `src/normalize.ts` – klienten mot serveren. Tåler både `taken_at` og `takenAt`.
 - `src/components/PhotoGrid.tsx` – tidslinjen: måneder som lastes når de synes, dager side om side på samme linje,
   kolonner etter bredden med knipe-zoom (Ctrl + hjul på web), flervalg og årsfelt/rask rullefelt (`FastScroller.tsx`: årene spres uten å kollidere, og et lett tikk når året endres).
+  På nettbrett går rutenettet kant til kant, med datopillen øverst («1.–7. des. 2025») og årsskrubberen på høyre kant
+  (årspiller, pille for måneden og et håndtak). Begge abonnerer på rulleposisjonen selv, så rutenettet tegnes ikke på nytt
+  når du ruller eller drar. «⋯»-menyen (`RutenettMeny.tsx`, valgene i `src/grid.ts`) har Vis datoer i rutenettet, Utvalgte
+  bilder (store ruter 2 × 2 for favoritter og et utvalg) og utformingen Dag / Uke / Måned. Ren logikk i `src/utforming.ts`
+  (gruppering, etiketter, utvalgte, radplan) og `src/aarsfelt.ts` (skrubberen), testet i `test/utforming.test.ts`.
+- `app/(tabs)/(album)/samlinger.tsx` – Samlinger: rader med Festet, Album (høye kort og «+»), Delte album, Personer og Steder.
 - `src/components/SkjoldRing.tsx` – Skjold-ringen rundt alle profilbilder (react-native-svg).
 - `src/components/SearchPanel.tsx`, `src/search.ts` – søkepanelet (søketype, personer, dato, steder, medier) og søket i adressen.
-- `src/components/TopBar.tsx` – linja øverst på web og nettbrett: søk, «Last opp», varsler og avataren.
+- `src/components/TopBar.tsx` – varslene (`Notifications`) og appvelgeren. Linja øverst brukes ikke lenger på brede skjermer.
 - `app/bilde/[id].tsx` – visningen: sveip, zoom, video og infopanelet med ansiktsbokser. Dra ned for å lukke, dra opp for info (`src/sveip.ts`).
+  På iPad (fra 900 punkter): tilbake og en kapsel med del og favoritt til venstre, datokapselen i midten, rediger, info,
+  slett og «⋯» til høyre, filmstripen nederst og infopanelet fast til høyre.
+- Skjermbilder av iPad-oppsettet ligger i `skjermbilder/ipad/` (liggende 1180 × 820 og stående 820 × 1180).
 - `src/livePlayback.ts`, `src/live.ts`, `src/components/LiveVideo.tsx`, `src/components/LiveIcon.tsx` – levende bilder: når
   bevegelsen spilles, valget «Spill av levende bilder automatisk», videoen over stillbildet og LIVE-merket.
 - `src/backup/` – backup fra telefonen (expo-media-library, SHA-1, `/api/assets/check`, expo-background-task).

@@ -171,12 +171,20 @@ function InfoBred({ detail, onClose, showFaces, onToggleFaces, onEndreDato, onEn
           <Rad icon="pin" title="Uten sted" sub="Legg til hvor bildet er tatt" onEndre={onEndreSted} endreLabel="Legg til sted" />
         ) : null}
 
-        <Grupper detail={detail} showFaces={showFaces} onToggleFaces={onToggleFaces} />
+        <Grupper detail={detail} showFaces={showFaces} onToggleFaces={onToggleFaces} stor />
 
         {kartTilgjengelig && harPos ? (
-          <Pressable onPress={() => router.navigate('/kart' as never)} accessibilityRole="button" accessibilityLabel="Åpne kartet" style={{ marginTop: 22 }}>
-            <MiniMap lat={detail.lat!} lon={detail.lon!} height={220} zoom={12} />
-          </Pressable>
+          <View style={{ marginTop: 22, gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <T size={15} weight="semibold" numberOfLines={1} style={{ flex: 1 }}>{sted || 'Sted'}</T>
+              <Pressable onPress={() => router.navigate('/kart' as never)} hitSlop={8} accessibilityRole="link">
+                <T size={13.5} weight="semibold" color={colors.gold}>Åpne i kartet</T>
+              </Pressable>
+            </View>
+            <Pressable onPress={() => router.navigate('/kart' as never)} accessibilityRole="button" accessibilityLabel="Åpne kartet">
+              <MiniMap lat={detail.lat!} lon={detail.lon!} height={220} zoom={12} />
+            </Pressable>
+          </View>
         ) : null}
       </ScrollView>
     </View>
@@ -184,7 +192,9 @@ function InfoBred({ detail, onClose, showFaces, onToggleFaces, onEndreDato, onEn
 }
 
 /** Personer, ting, stikkord og album: likt på telefon og brede skjermer. */
-function Grupper({ detail, showFaces, onToggleFaces }: { detail: AssetDetail; showFaces: boolean; onToggleFaces: () => void }) {
+function Grupper({ detail, showFaces, onToggleFaces, stor }: { detail: AssetDetail; showFaces: boolean; onToggleFaces: () => void; stor?: boolean }) {
+  // På nettbrett: større ansikter, og «Legg til et navn» under dem som ikke har navn (åpner personen).
+  const r = stor ? 84 : 64;
   const people = detail.faces.filter((f) => f.personId);
   const uniquePeople = [...new Map(people.map((f) => [f.personId, f])).values()];
   return (
@@ -200,9 +210,9 @@ function Grupper({ detail, showFaces, onToggleFaces }: { detail: AssetDetail; sh
           </View>
           <View style={s.people}>
             {uniquePeople.map((f) => (
-              <Pressable key={f.personId!} onPress={() => router.navigate(`/personer/${encodeURIComponent(f.personId!)}` as never)} style={s.person} accessibilityRole="link">
-                <FaceAvatar personId={f.personId!} size={64} background={colors.card} />
-                <T size={12} numberOfLines={1} style={{ textAlign: 'center' }} color={f.personName ? colors.text : colors.dim}>{f.personName || 'Uten navn'}</T>
+              <Pressable key={f.personId!} onPress={() => router.navigate(`/personer/${encodeURIComponent(f.personId!)}` as never)} style={[s.person, { width: r + 6 }]} accessibilityRole="link">
+                <FaceAvatar personId={f.personId!} size={r} background={colors.card} />
+                <T size={12} numberOfLines={1} weight={stor && !f.personName ? 'semibold' : 'regular'} style={{ textAlign: 'center' }} color={f.personName ? colors.text : stor ? colors.gold : colors.dim}>{f.personName || (stor ? 'Legg til et navn' : 'Uten navn')}</T>
               </Pressable>
             ))}
             {detail.faces.length > uniquePeople.length ? (

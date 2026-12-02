@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Animated, PanResponder, Platform, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { aarsEtiketter, lagTikker } from '../aarsfelt';
+import { aarsEtiketter, lagTikker, merkeVedRull, rullFraSpor, skrubberPiller, sporFraRull } from '../aarsfelt';
+import { bucketShort } from '../format';
 import { lagFrameKo } from '../rulling';
 import { colors, fonts } from '../theme';
+import { Icon } from './Icon';
 import { T } from './ui';
 
 // Rask rullefelt til høyre i tidslinjen: dra i håndtaket for å hoppe gjennom årene.
@@ -70,8 +72,10 @@ const THUMB = 44;
 /** Minste avstand mellom årene langs feltet på telefon (etiketten er 18 høy). */
 const YEAR_GAP = 30;
 const STRIP = 46;
-/** Bredden på årsfeltet på web og nettbrett. Rutenettet holder av plass til det. */
-export const RAIL_W = 56;
+/** Årsskrubberen på nettbrett: bredden den tar imot berøring på (i ro og mens pillene synes), og luft mellom årene. */
+const SKRUBBER_SMAL = 30;
+const SKRUBBER_BRED = 150;
+const YEAR_PILL_GAP = 32;
 
 export function FastScroller({ marks, scrollY, contentHeight, viewportHeight, topInset, bottomInset, onSeek, rail = false }: {
   marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; topInset: number; bottomInset: number; onSeek: (y: number, key?: string) => void; rail?: boolean;
@@ -80,44 +84,61 @@ export function FastScroller({ marks, scrollY, contentHeight, viewportHeight, to
   return <TouchScroller marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} topInset={topInset} bottomInset={bottomInset} onSeek={onSeek} />;
 }
 
-/** Årsfeltet på web og nettbrett: årene langs høyre kant, en strek der du er, og måneden mens du drar. */
+/**
+ * Årsskrubberen på nettbrett og web: et lite håndtak på høyre kant der du er, og (mens du ruller, drar eller holder
+ * musa der) årstallene som piller langs kanten og en pille med måneden du er i. Trykk på et år hopper dit; dra i
+ * kanten for å bla. Den ligger over rutenettet (som går kant til kant), og tar bare imot berøring helt ytterst når
+ * den er i ro, så du fortsatt kan trykke på bildene under.
+ */
 function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, onSeek }: {
   marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; bottomInset: number; onSeek: (y: number, key?: string) => void;
 }) {
-  const top = 10;
-  const trackH = Math.max(60, viewportHeight - top - bottomInset - 10);
+  const top = 80; // under datopillen og glasskapselen øverst til høyre
+  const trackH = Math.max(80, viewportHeight - top - bottomInset - 28);
   const maxScroll = Math.max(1, contentHeight - viewportHeight);
   const [drag, setDrag] = useState<number | null>(null);
-  const [hover, setHover] = useState<number | null>(null);
+  const [hover, setHover] = useState(false);
+  const [aktiv, setAktiv] = useState(false);
+  const fade = useRef(new Animated.Value(0)).current;
   const strip = useRef<ComponentRef<typeof View>>(null);
   const stripTop = useRef(0);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const y = drag ?? scrollY;
-  const posOf = (cy: number) => (Math.min(maxScroll, Math.max(0, cy)) / maxScroll) * trackH;
-  const markAt = (cy: number) => {
-    let m = marks[0];
-    for (const x of marks) { if (x.y <= cy + 1) m = x; else break; }
-    return m;
-  };
-  const current = useMemo(() => markAt(y), [marks, y]); // eslint-disable-line react-hooks/exhaustive-deps
+  const at = sporFraRull(y, trackH, maxScroll);
+  const current = useMemo(() => merkeVedRull(marks, y), [marks, y]);
 
-  const years = useMemo(
-    () => aarsEtiketter(marks.map((m) => ({ year: m.year, pos: posOf(m.y), y: m.y, key: m.key })), 18),
-    [marks, maxScroll, trackH], // eslint-disable-line react-hooks/exhaustive-deps
+  // Synlig mens du ruller (og litt etter), mens du drar og når musa er over kanten.
+  const forste = useRef(true);
+  useEffect(() => {
+    if (forste.current) { forste.current = false; return; }
+    setAktiv(true);
+    clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setAktiv(false), 1500);
+  }, [scrollY]);
+  useEffect(() => () => clearTimeout(hideTimer.current), []);
+  const synlig = aktiv || drag !== null || hover;
+  useEffect(() => {
+    Animated.timing(fade, { toValue: synlig ? 1 : 0, duration: synlig ? 120 : 260, useNativeDriver: Platform.OS !== 'web' }).start();
+  }, [synlig, fade]);
+
+  // Årene langs kanten regnes ut én gang per liste; bare de under månedspillen tas bort mens du ruller.
+  const alle = useMemo(
+    () => skrubberPiller(marks.map((m) => ({ ...m, label: bucketShort(m.key) })), trackH, maxScroll, YEAR_PILL_GAP),
+    [marks, trackH, maxScroll],
   );
+  const piller = alle.filter((p) => Math.abs(p.pos - at) > 26);
   const tikker = useAarsTikk(current?.year, drag !== null);
 
-  const yFor = (pageY: number) => (Math.min(1, Math.max(0, (pageY - stripTop.current) / trackH))) * maxScroll;
-  const seekTo = (pageY: number) => { const t = yFor(pageY); setDrag(t); onSeek(t); };
-  /** Et klikk nær et år hopper til starten av året. */
+  const seekTo = (pageY: number) => { const t = rullFraSpor(pageY - stripTop.current, trackH, maxScroll); setDrag(t); onSeek(t); };
+  /** Et trykk på et år hopper til starten av året. */
   const tapAt = (pageY: number) => {
     const local = pageY - stripTop.current;
-    const near = years.find((yr) => Math.abs(yr.pos - local) <= 9);
+    const near = alle.find((p) => Math.abs(p.pos - local) <= 13);
     if (!near) return seekTo(pageY);
     setDrag(near.y);
     onSeek(near.y, near.key);
   };
 
-  // Toppen av feltet i vinduet: måles når feltet legges ut, og på nytt når du tar i det.
   const mal = () => strip.current?.measureInWindow((_x: number, wy: number) => { stripTop.current = wy; });
   const startY = useRef(0);
   const flyttet = useRef(false);
@@ -125,8 +146,9 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
     start: (pageY) => {
       startY.current = pageY; flyttet.current = false;
       if (tikker.tikk(Date.now())) tikk();
-      tapAt(pageY);
       mal();
+      // Ytterst på kanten (håndtaket) uten pillene synlige: bare grip, ikke hopp.
+      if (synlig) tapAt(pageY); else setDrag(Math.min(maxScroll, Math.max(0, scrollY)));
     },
     flytt: (pageY) => {
       if (!flyttet.current && Math.abs(pageY - startY.current) < 3) return;
@@ -136,36 +158,37 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
     slutt: () => setDrag(null),
   });
 
-  const at = posOf(y);
-  const hoverMark = hover !== null ? markAt(hover) : null;
   const webHover = Platform.OS === 'web'
-    ? ({
-      onMouseMove: (e: { nativeEvent: { clientY: number } }) => {
-        const el = strip.current as unknown as HTMLElement | null;
-        const r = el?.getBoundingClientRect?.();
-        if (r) setHover(Math.min(1, Math.max(0, (e.nativeEvent.clientY - r.top) / trackH)) * maxScroll);
-      },
-      onMouseLeave: () => setHover(null),
-    } as object)
+    ? ({ onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false) } as object)
     : {};
+  const label = current ? bucketShort(current.key) : '';
 
   return (
-    <View pointerEvents="box-none" style={[s.rail, { top, height: trackH }]}>
-      <View ref={strip} onLayout={mal} style={StyleSheet.absoluteFill} {...pan.panHandlers} {...webHover} accessibilityRole="adjustable" accessibilityLabel={`Årsfelt, ${current?.label ?? ''}`}>
-        {years.map((yr) => (
-          <View key={yr.year} pointerEvents="none" style={[s.railYear, { top: Math.min(trackH - 14, Math.max(0, yr.pos - 7)) }]}>
-            <View style={s.railTick} />
-            <T size={10.5} mono color={current?.year === yr.year ? colors.text : colors.dim}>{yr.year}</T>
+    <View pointerEvents="box-none" style={[s.skrubber, { top, height: trackH }]}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: fade }]}>
+        {piller.map((p) => (
+          <View key={p.year} style={[s.aarPille, { top: Math.min(trackH - 26, Math.max(0, p.pos - 13)) }]}>
+            <T size={12.5} weight="semibold" color={colors.text}>{p.year}</T>
           </View>
         ))}
-        <View pointerEvents="none" style={[s.railNow, { top: Math.min(trackH - 2, at) }]} />
-        {hover !== null && drag === null ? <View pointerEvents="none" style={[s.railHover, { top: Math.min(trackH - 1, posOf(hover)) }]} /> : null}
+        {label ? (
+          <View style={[s.naaPille, { top: Math.min(trackH - 34, Math.max(0, at - 17)) }]}>
+            <T size={14} weight="semibold" color={colors.text}>{label}</T>
+          </View>
+        ) : null}
+      </Animated.View>
+      <View pointerEvents="none" style={[s.handtak, drag !== null && s.handtakPaa, { top: Math.min(trackH - 30, Math.max(0, at - 15)) }]}>
+        <Icon name="chevronDown" size={12} color={colors.text} strokeWidth={2.4} />
       </View>
-      {(drag !== null ? current : hoverMark) ? (
-        <View pointerEvents="none" style={[s.bubble, { right: RAIL_W + 6, top: Math.max(0, Math.min(trackH - 34, (drag !== null ? at : posOf(hover!)) - 17)) }]}>
-          <T size={13} weight="semibold">{(drag !== null ? current : hoverMark)!.label}</T>
-        </View>
-      ) : null}
+      <View
+        ref={strip}
+        onLayout={mal}
+        style={[s.skrubberSpor, { width: synlig ? SKRUBBER_BRED : SKRUBBER_SMAL }]}
+        {...pan.panHandlers}
+        {...webHover}
+        accessibilityRole="adjustable"
+        accessibilityLabel={`Årsskrubber, ${label}`}
+      />
     </View>
   );
 }
@@ -270,11 +293,22 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
 }
 
 const s = StyleSheet.create({
-  rail: { position: 'absolute', right: 0, width: RAIL_W },
-  railYear: { position: 'absolute', right: 6, height: 14, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  railTick: { width: 4, height: 1, backgroundColor: colors.lineStrong },
-  railNow: { position: 'absolute', left: 6, right: 4, height: 2, borderRadius: 1, backgroundColor: colors.accent },
-  railHover: { position: 'absolute', left: 6, right: 4, height: 1, backgroundColor: colors.dim },
+  skrubber: { position: 'absolute', right: 0, width: SKRUBBER_BRED },
+  skrubberSpor: { position: 'absolute', right: 0, top: -14, bottom: -14 },
+  aarPille: {
+    position: 'absolute', right: 40, height: 26, paddingHorizontal: 11, borderRadius: 13, justifyContent: 'center',
+    backgroundColor: 'rgba(20,20,22,0.78)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.16)',
+  },
+  naaPille: {
+    position: 'absolute', right: 40, height: 34, paddingHorizontal: 15, borderRadius: 17, justifyContent: 'center',
+    backgroundColor: 'rgba(28,28,30,0.94)', borderWidth: 1, borderColor: 'rgba(240,196,106,0.55)',
+    shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 5,
+  },
+  handtak: {
+    position: 'absolute', right: 5, width: 22, height: 30, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(28,28,30,0.86)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)',
+  },
+  handtakPaa: { backgroundColor: colors.goldDeep, borderColor: colors.gold },
   wrap: { position: 'absolute', right: 0, width: 150 },
   strip: { position: 'absolute', right: 0, top: 0, bottom: 0, width: STRIP },
   thumb: {

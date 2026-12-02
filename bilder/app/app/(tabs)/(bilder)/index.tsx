@@ -9,22 +9,30 @@ import { Glass } from '../../../src/components/Glass';
 import { Icon, type IconName } from '../../../src/components/Icon';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { Notifications } from '../../../src/components/TopBar';
-import { nativeTabs, useSidebarLayout } from '../../../src/components/layout';
+import { useSidebarLayout } from '../../../src/components/layout';
+import { RutenettMeny } from '../../../src/components/RutenettMeny';
+import { GlassKapsel, KapselKnapp, KNAPP } from '../../../src/components/visning/Kontroller';
 import { Memories, memoriesHeight } from '../../../src/components/Memories';
 import { PhotoGrid } from '../../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar } from '../../../src/components/SelectionBar';
-import { Empty, ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
-import { zoomGrid } from '../../../src/grid';
+import { Empty, ErrorView, Loading, T } from '../../../src/components/ui';
+import { useRutenettvalg } from '../../../src/grid';
+import { count } from '../../../src/format';
 import { useApiVersion, useIsWide } from '../../../src/hooks';
-import { select } from '../../../src/store';
+import { select, useSelection } from '../../../src/store';
 import { colors } from '../../../src/theme';
 import { useTimeline } from '../../../src/timeline';
 
 const HEAD_H = 60;
+/** Nettbrett: stor tittel («Bibliotek») og antallet under. */
+const HEAD_BRED = 92;
 
 /**
  * Bilder-fanen: pillen med backup-status, +, varsler og profilbildet øverst, så minnekortene, og tidslinjen
  * med måned og dag som overskrifter (avkrysning per dag) i et tett rutenett med knipe-zoom.
+ * Nettbrett: stor tittel «Bibliotek» med antallet, og en glasskapsel som ligger fast øverst til høyre med «Velg»
+ * og «⋯» (menyen for rutenettet: datoer, utvalgte bilder, dag/uke/måned og størrelse). Rutenettet går kant til kant,
+ * med datopillen og årsskrubberen over bildene (PhotoGrid).
  */
 export default function Photos() {
   const t = useTimeline();
@@ -33,27 +41,30 @@ export default function Photos() {
   const wide = useIsWide();
   const [bell, setBell] = useState(false);
   const [plus, setPlus] = useState(false);
+  const [meny, setMeny] = useState(false);
+  const valg = useRutenettvalg();
+  const sel = useSelection();
   useApiVersion();
   const topPad = sidebar ? 6 : insets.top;
-  const topH = topPad + HEAD_H + memoriesHeight(wide);
+  const headH = wide ? HEAD_BRED : HEAD_H;
+  const topH = topPad + headH + memoriesHeight(wide);
+  const antall = t.buckets.reduce((n, b) => n + b.count, 0);
 
   const top = (
     <View style={{ zIndex: 5 }}>
-      <View style={[s.head, { paddingTop: topPad, height: topPad + HEAD_H }]}>
-        {wide ? <T weight="bold" size={26} style={{ letterSpacing: -0.5, marginRight: 12 }}>Bilder</T> : null}
+      <View style={[s.head, { paddingTop: topPad, height: topPad + headH }, wide && s.headBred]}>
+        {wide ? (
+          <View style={{ flexShrink: 1, marginRight: 12 }}>
+            <T weight="extrabold" size={34} style={{ letterSpacing: -0.8 }} accessibilityRole="header" numberOfLines={1}>Bibliotek</T>
+            <T size={14} weight="semibold" color={colors.dim}>{t.buckets.length ? `${count(antall)} ${antall === 1 ? 'objekt' : 'objekter'}` : ' '}</T>
+          </View>
+        ) : null}
         {Platform.OS === 'web' && wide ? null : <BackupPill />}
         <View style={{ flex: 1 }} />
-        {wide ? (
-          <>
-            <IconButton icon="zoomOut" label="Mindre bilder" onPress={() => zoomGrid('out')} />
-            <IconButton icon="zoomIn" label="Større bilder" onPress={() => zoomGrid('in')} />
-            <IconButton icon="select" label="Velg bilder" onPress={() => select.start()} />
-          </>
-        ) : null}
-        {/* På telefon, og på iPad med systemets fanelinje (der finnes ingen toppstripe), står +, varsler og profil her. */}
-        {!wide || nativeTabs ? (
+        {/* +, varsler og profil. På nettbrett står Velg og «⋯» i glasskapselen til høyre (fast over rutenettet). */}
+        {(
           // Vanlig rad (ikke GlassContainer): menyene under knappene skal ikke klippes av glasset.
-          <View style={s.buttons}>
+          <View style={[s.buttons, wide && { marginRight: 116 }]}>
             <View>
               <RoundButton icon="plus" label="Legg til" onPress={() => { setPlus(!plus); setBell(false); }} />
               {plus ? <PlusMenu close={() => setPlus(false)} /> : null}
@@ -63,7 +74,7 @@ export default function Photos() {
               <MeAvatar size={42} />
             </Pressable>
           </View>
-        ) : null}
+        )}
       </View>
       <Memories />
     </View>
@@ -79,10 +90,20 @@ export default function Photos() {
         loadBucket={t.loadBucket}
         top={top}
         topHeight={topH}
+        valg={wide ? valg : undefined}
         emptyView={
           <Empty icon="photos" title="Ingen bilder ennå" text="Slå på backup fra telefonen, legg til et bibliotek på serveren, eller hent bildene fra Immich under Administrasjon." />
         }
       />
+      {wide && !sel.active ? (
+        <View style={[s.flyt, { top: topPad + (headH - KNAPP) / 2 - 8 }]} pointerEvents="box-none">
+          <GlassKapsel>
+            <KapselKnapp icon="select" label="Velg bilder" onPress={() => select.start()} />
+            <KapselKnapp icon="more" label="Valg for rutenettet" onPress={() => setMeny(true)} aktiv={meny} />
+          </GlassKapsel>
+        </View>
+      ) : null}
+      {meny ? <RutenettMeny topp={topPad + headH - 8} hoyre={12} onLukk={() => setMeny(false)} /> : null}
       <SelectionBar actions={defaultActions(t.lookup)} />
     </View>
   );
@@ -142,6 +163,8 @@ export function BackupPill() {
 
 const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 8, zIndex: 10 },
+  headBred: { paddingHorizontal: 24 },
+  flyt: { position: 'absolute', right: 12, zIndex: 20 },
   buttons: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   avatar: { marginLeft: 2 },
   round: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
