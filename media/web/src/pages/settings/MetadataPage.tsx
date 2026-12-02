@@ -254,8 +254,8 @@ function ProvidersSection({ onSubtitleFiles }: { onSubtitleFiles: () => void }) 
       }
     >
       {setup && (
-        <Button size="sm" variant={x.status === 'connected' ? 'secondary' : 'primary'} onClick={setup}>
-          {x.status === 'connected' ? 'Endre' : 'Sett opp'}
+        <Button size="sm" variant={x.status === 'connected' && x.keySet !== false ? 'secondary' : 'primary'} onClick={setup}>
+          {x.keySet === false ? 'Legg inn nøkkel' : x.status === 'connected' ? 'Endre' : 'Sett opp'}
         </Button>
       )}
     </Row>
@@ -269,7 +269,8 @@ function ProvidersSection({ onSubtitleFiles }: { onSubtitleFiles: () => void }) 
           <Loading />
         ) : (
           <>
-            {p.data.metadata.map((x) => prov(x, 'film', jf ? undefined : () => setSheet('tmdb')))}
+            {/* Også med Jellyfin som motor: Skjold bruker sin egen TMDB-nøkkel til episodenavn, personsider og trailere */}
+            {p.data.metadata.map((x) => prov(x, 'film', x.id === 'tmdb' || !jf ? () => setSheet('tmdb') : undefined))}
             {jf && (
               <Row label="Flere metadatakilder" help="TVDB, OMDb, AniDB og andre installeres som plugins.">
                 <ButtonLink size="sm" to="/settings/server/metadata#plugins">
@@ -375,7 +376,9 @@ function TmdbSheet({ onClose }: { onClose: () => void }) {
       ) : (
         <>
           <p className="a-muted" style={{ margin: 0, fontSize: 13 }}>
-            Gratis nøkkel på themoviedb.org under Innstillinger › API. Brukes for omslag, beskrivelser og rollelister.
+            Gratis nøkkel på themoviedb.org under Innstillinger › API. Skjold bruker den til ekte episodenavn (i stedet for
+            «Episode 3»), biografier, filmografi og «Kjent for» på personsidene, og trailere. Med den innebygde motoren også
+            omslag, beskrivelser og rollelister. Både den korte API-nøkkelen og den lange lesetokenen virker.
           </p>
           <Field label="API-nøkkel eller lesetoken">
             <TextField wide secret label="TMDB API-nøkkel" value={s.tmdbApiKey} onChange={(v) => f.set('tmdbApiKey', v)} />

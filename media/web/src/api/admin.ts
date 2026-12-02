@@ -381,6 +381,8 @@ export interface ProviderInfo {
   name: string;
   status: 'connected' | 'disconnected' | 'needsSetup';
   detail: string | null;
+  /** Bare TMDB: om Skjold selv har en nøkkel (med Jellyfin som motor henter Jellyfin metadata uansett). */
+  keySet?: boolean;
 }
 
 export const admin = {
