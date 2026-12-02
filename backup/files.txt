@@ -13,6 +13,7 @@ drive-disker.js
 lesetilgang.js
 jobb.js
 utpressing.js
+videresend.js
 bekreft.js
 trygg-url.js
 oppdater.js

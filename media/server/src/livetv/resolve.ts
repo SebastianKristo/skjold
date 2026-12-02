@@ -1,25 +1,18 @@
 /**
  * Slår opp direktestrømmen til en ferdig kanal når Jellyfin åpner den. NRK og SVT gir adresser med tidsbegrensede
  * nøkler, så de hentes fra kringkasterens API ved avspilling (bufret i noen minutter), ikke lagret i spillelisten.
+ * Pluto TV slås opp i Plutos kanalliste og spilles med en Pluto-økt (pluto.ts). Går kanalen via en annen Skjold-node
+ * (net.ts), gjøres oppslaget også gjennom noden.
  */
-import type { PresetChannel } from './presets.js';
+import { presetById, type PresetChannel } from './presets.js';
 import { NRK_PSAPI } from './epg.js';
+import { directFetchJson, netFor, type FetchJson, type Net } from './net.js';
+import { findPlutoChannel, isPlutoUrl, plutoStreamFor, plutoStreamUrl } from './pluto.js';
+import type { ChannelRow } from './store.js';
 
 type J = Record<string, any>;
-type FetchJson = (url: string) => Promise<{ status: number; json: unknown }>;
 
-const UA = 'SkjoldMedia/1 (+https://github.com/SebastianKristo/skjold)';
-
-const defaultFetchJson: FetchJson = async (url) => {
-  const res = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': UA }, signal: AbortSignal.timeout(10_000) });
-  let json: unknown = null;
-  try {
-    json = await res.json();
-  } catch {
-    /* ikke JSON */
-  }
-  return { status: res.status, json };
-};
+const defaultFetchJson: FetchJson = directFetchJson;
 
 export class StreamUnavailable extends Error {}
 
@@ -49,12 +42,16 @@ export function forgetResolved(id?: string) {
   else cache.clear();
 }
 
-export async function resolveStream(p: PresetChannel, fetchJson: FetchJson = defaultFetchJson): Promise<string> {
+export async function resolveStream(p: PresetChannel, fetchJson: FetchJson = defaultFetchJson, netKey = ''): Promise<string> {
   const c = cache.get(p.id);
   if (c && Date.now() - c.at < TTL_MS) return c.url;
   let url: string;
   const s = p.stream;
   if (s.kind === 'hls') url = s.url;
+  else if (s.kind === 'pluto') {
+    const net = { fetchJson, key: netKey };
+    url = await plutoStreamUrl((await findPlutoChannel(s.names, net)).id, net);
+  }
   else if (s.kind === 'nrk') {
     let lastErr: Error | null = null;
     url = '';
@@ -92,3 +89,25 @@ export async function resolveStream(p: PresetChannel, fetchJson: FetchJson = def
   cache.set(p.id, { url, at: Date.now() });
   return url;
 }
+
+/** Ren: må kanalen gå gjennom Skjold (oppslag, Pluto-økt eller en annen node), eller kan Jellyfin hente adressen selv? */
+export const viaSkjold = (row: Pick<ChannelRow, 'preset_id' | 'stream_url'>, relayed: boolean) => !!presetById(row.preset_id) || isPlutoUrl(row.stream_url) || relayed;
+
+/**
+ * Strømadressen til en kanal akkurat nå: ferdige kanaler slås opp hos kringkasteren, Pluto-adresser fra egne kilder
+ * får Skjolds Pluto-økt (bufret 5 min; glem den med forgetResolved(kanal) for en ny økt-id), resten er adressen i listen.
+ */
+export async function resolveRow(row: ChannelRow, net: Net = netFor(row)): Promise<string> {
+  const p = presetById(row.preset_id);
+  if (p) return resolveStream(p, net.fetchJson, net.key);
+  if (!row.stream_url) throw new StreamUnavailable('Kanalen har ingen adresse');
+  if (!isPlutoUrl(row.stream_url)) return row.stream_url;
+  const c = cache.get(row.id);
+  if (c && Date.now() - c.at < TTL_MS) return c.url;
+  const url = await plutoStreamFor(row.stream_url, net);
+  cache.set(row.id, { url, at: Date.now() });
+  return url;
+}
+
+/** Pluto-kanal (ferdig eller fra en egen kilde)? Da skal hver avspilling få en ny økt-id. */
+export const isPlutoRow = (row: Pick<ChannelRow, 'preset_id' | 'stream_url'>) => presetById(row.preset_id)?.stream.kind === 'pluto' || isPlutoUrl(row.stream_url);

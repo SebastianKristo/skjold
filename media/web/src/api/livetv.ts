@@ -104,10 +104,47 @@ export interface LiveAdminChannel {
   streamUrl: string | null;
   /** Siste feil på strømmen fra serveren (f.eks. «NRK ga 403 på nøkkelen – …»), null når den virker */
   streamError?: string | null;
+  /** Pluto TV (reklamen ligger i strømmen) */
+  pluto?: boolean;
+  /** Noden kanalen hentes gjennom (null = rett fra serveren); `own` = satt for kanalen selv */
+  via?: { relayId: string | null; name: string | null; own: boolean };
+}
+
+/** En annen Skjold-node kanaler kan hentes gjennom (videresendingen i Skjold Backup, f.eks. på hytta) */
+export interface LiveRelay {
+  id: string;
+  name: string;
+  url: string;
+  tokenSet: boolean;
+  country: string | null;
+  countryName: string | null;
+  checkedAt: string | null;
+}
+export interface LiveRelayRoutes {
+  groups: Record<string, string>;
+  sources: Record<string, string>;
+  /** Kanal → node-id eller «direkte» */
+  channels: Record<string, string>;
+}
+export interface LiveRelayTest {
+  ok: boolean;
+  node: string | null;
+  version: string | null;
+  country: string | null;
+  countryName: string | null;
+  home: string | null;
+  homeName: string | null;
+  hosts: string[];
+  svt: string | null;
+  error: string | null;
+  ms: number;
 }
 export interface LiveAdminOverview {
   engine: { mode: string; ready: boolean };
   settings: { internalUrl: string; internalUrlDefault: string; svtApiKeySet: boolean };
+  relays?: LiveRelay[];
+  routes?: LiveRelayRoutes;
+  groups?: { id: string; label: string }[];
   sources: LiveAdminSource[];
   channels: LiveAdminChannel[];
   status: {
@@ -155,7 +192,7 @@ export const livetvApi = {
     settings: (patch: { internalUrl?: string; svtApiKey?: string }) => request<LiveAdminOverview>('/api/admin/livetv/settings', { method: 'PATCH', body: patch }),
     addSource: (b: { name: string; m3uUrl: string; xmltvUrl?: string; userAgent?: string }) => request<LiveAdminOverview>('/api/admin/livetv/sources', { method: 'POST', body: b }),
     /** Gratis kanaler fra Free-TV-listen, ett land om gangen */
-    freeTv: () => request<{ id: string; name: string; guide: boolean; added: boolean }[]>('/api/admin/livetv/freetv'),
+    freeTv: () => request<{ id: string; name: string; guide: boolean; added: boolean; pluto?: boolean }[]>('/api/admin/livetv/freetv'),
     addFreeTv: (country: string) => request<LiveAdminOverview>('/api/admin/livetv/freetv', { method: 'POST', body: { country } }),
     patchSource: (id: string, b: { name?: string; xmltvUrl?: string | null; userAgent?: string | null; enabled?: boolean }) =>
       request<LiveAdminOverview>(`/api/admin/livetv/sources/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
@@ -167,6 +204,14 @@ export const livetvApi = {
     order: (ids: string[]) => request<LiveAdminOverview>('/api/admin/livetv/channels/order', { method: 'PUT', body: { ids } }),
     test: (id: string) => request<LiveChannelTest>(`/api/admin/livetv/channels/${encodeURIComponent(id)}/test`, { method: 'POST' }),
     refresh: () => request<{ ok: boolean; errors: string[]; guideRefreshStarted: boolean; overview: LiveAdminOverview }>('/api/admin/livetv/refresh', { method: 'POST' }),
+    /** «Utgang via en annen Skjold-node» */
+    addRelay: (b: { name: string; url: string; token: string }) => request<LiveAdminOverview>('/api/admin/livetv/relays', { method: 'POST', body: b }),
+    patchRelay: (id: string, b: { name?: string; url?: string; token?: string }) => request<LiveAdminOverview>(`/api/admin/livetv/relays/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
+    deleteRelay: (id: string) => request<LiveAdminOverview>(`/api/admin/livetv/relays/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    testRelay: (id: string) => request<LiveRelayTest>(`/api/admin/livetv/relays/${encodeURIComponent(id)}/test`, { method: 'POST' }),
+    /** relayId: node-id, «direkte» (bare kanal) eller null (arv fra gruppen/kilden) */
+    route: (kind: 'group' | 'source' | 'channel', key: string, relayId: string | null) =>
+      request<LiveAdminOverview>('/api/admin/livetv/routes', { method: 'PUT', body: { kind, key, relayId } }),
   },
 };
 
@@ -200,7 +245,13 @@ export interface LiveStreamDiagnosis {
   segment: { format: string; video: string | null; audio: string[]; encrypted: boolean } | null;
   hasVideo: boolean | null;
   /** Medielisten: listetype (EVENT/VOD/null), første sekvensnummer, antall segmenter */
-  playlist?: { type: 'EVENT' | 'VOD' | null; mediaSequence: number; segments: number; targetDuration: number | null; live: boolean; event: boolean } | null;
+  playlist?: { type: 'EVENT' | 'VOD' | null; mediaSequence: number; segments: number; targetDuration: number | null; live: boolean; event: boolean; discontinuities?: number } | null;
+  /** Skjøtene (#EXT-X-DISCONTINUITY, reklameavbrudd hos Pluto): de siste delene og kodekene i dem */
+  discontinuity?: {
+    count: number;
+    parts: { index: number; segments: number; seconds: number; format: string; video: string | null; audio: string[] }[];
+    differentCodecs: boolean;
+  } | null;
   /** AES-128: vertsnavn, maskert adresse, IV og svaret med og uten overskrifter (aldri selve nøkkelen) */
   key?: {
     method: string;
@@ -243,4 +294,6 @@ export interface LiveChannelTest {
   direct?: { ok: boolean; codecs: string[]; reason: string | null };
   /** null når Jellyfin ikke er motoren; { error } når Jellyfin ikke svarte */
   jellyfin?: LiveJellyfinCheck | { error: string } | null;
+  /** Noden kanalen ble hentet gjennom (null = rett fra serveren) */
+  relay?: { id: string; name: string; country: string | null; countryName: string | null } | null;
 }

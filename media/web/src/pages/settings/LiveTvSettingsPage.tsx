@@ -1,11 +1,12 @@
 // Server › Direkte-TV (docs/DIREKTE-TV.md): ferdige, lovlige gratiskanaler (NRK, SVT, DR, internasjonale
-// nyhetskanaler), egne M3U/XMLTV-kilder, kanalnummer og rekkefølge, på/av, status og «Oppdater tablå nå».
+// nyhetskanaler, Pluto TV med reklame), egne M3U/XMLTV-kilder, kanalnummer og rekkefølge, på/av, status,
+// «Oppdater tablå nå» og «Utgang via en annen Skjold-node» (f.eks. SVT hentet via hytta i Sverige).
 import { useEffect, useMemo, useState } from 'react';
-import { livetvApi, type LiveAdminChannel, type LiveAdminOverview, type LiveChannelTest, type LivePresetList } from '../../api/livetv';
+import { livetvApi, type LiveAdminChannel, type LiveAdminOverview, type LiveChannelTest, type LivePresetList, type LiveRelay, type LiveRelayTest } from '../../api/livetv';
 import { useToast } from '../../components/Toast';
 import { ChannelChip } from '../../player/LivePlayer';
 import { errorMessage } from '../../utils/hooks';
-import { APill, Button, ButtonLink, Dot, Drawer, Empty, ErrorBox, Loading, Note, Page, Row, Section, Sheet, TextField, Toggle, fmtAgo, usePoll } from './ui';
+import { APill, Button, ButtonLink, Dot, Drawer, Empty, ErrorBox, Loading, Note, Page, Row, Section, Select, Sheet, TextField, Toggle, fmtAgo, usePoll } from './ui';
 import '../../styles/livetv.css';
 
 const refreshShell = () => window.dispatchEvent(new Event('skjold:system-refresh'));
@@ -68,6 +69,8 @@ export function LiveTvSettingsPage() {
       <Status data={data} busy={busy === 'refresh'} onRefresh={() => void refreshGuide()} />
 
       <Channels data={data} busy={busy} apply={apply} onAdd={() => setPicker(true)} />
+
+      <Relays data={data} apply={apply} />
 
       <Section
         title="Egne kilder"
@@ -234,6 +237,8 @@ function Channels({
                     {c.group && <span>{c.group}</span>}
                     {c.geoLabel && <APill tone="amber">{c.geoLabel}</APill>}
                     {c.kids && <APill tone="blue">barn</APill>}
+                    {c.pluto && <APill tone="gold">Pluto · med reklame</APill>}
+                    {c.via?.name && <APill tone="blue">via {c.via.name}</APill>}
                     <APill tone={c.hasGuide ? 'green' : undefined}>{c.hasGuide ? 'tablå' : 'uten tablå'}</APill>
                     {c.streamError && (!t || t === 'running') && (
                       <APill tone="red">
@@ -254,6 +259,7 @@ function Channels({
                   <Button size="sm" onClick={() => void test(c)} disabled={t === 'running'} title="Hent strømmen fra serveren og vis variantene, kodekene og om den har bilde">
                     {t === 'running' ? 'Tester …' : 'Test'}
                   </Button>
+                  {(data.relays?.length ?? 0) > 0 && <ChannelRoute channel={c} relays={data.relays!} apply={apply} />}
                   {c.presetId && (
                     <Button size="sm" variant="ghost" iconOnly icon="trash" aria-label={`Fjern ${c.name}`} title="Fjern" onClick={() => void apply(`del-${c.id}`, () => livetvApi.admin.deleteChannel(c.id))} />
                   )}
@@ -313,6 +319,11 @@ function TestDetails({
           {test.transcoding && (test.transcoding.hwFallback || test.transcoding.hwAccel !== 'none') && (
             <Note>
               Omkoding: {test.transcoding.hwFallback ? 'programvare (maskinvarekoding feilet – se Transkoding)' : `maskinvare (${test.transcoding.hwAccel})`}
+            </Note>
+          )}
+          {test.relay && (
+            <Note>
+              Hentet via noden «{test.relay.name}»{test.relay.countryName ? ` (${test.relay.countryName})` : ''} – kringkasteren ser nodens IP-adresse.
             </Note>
           )}
           <div className="ltv-diag">
@@ -383,6 +394,41 @@ function TestDetails({
             {d.playlist && (
               <div className="ltv-diag__meta">
                 Medielisten: {d.playlist.segments} segmenter · {d.playlist.type ? `type ${d.playlist.type}` : 'vanlig direkte-liste'} · sekvens fra {d.playlist.mediaSequence}
+                {d.playlist.discontinuities ? ` · ${d.playlist.discontinuities} ${d.playlist.discontinuities === 1 ? 'skjøt' : 'skjøter'}` : ''}
+              </div>
+            )}
+            {d.discontinuity && (
+              <table className="ltv-diag__table">
+                <thead>
+                  <tr>
+                    <th>Reklameavbrudd ({d.discontinuity.count} {d.discontinuity.count === 1 ? 'skjøt' : 'skjøter'})</th>
+                    <th>Lengde</th>
+                    <th>Bilde</th>
+                    <th>Lyd</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.discontinuity.parts.map((p) => (
+                    <tr key={p.index}>
+                      <td>
+                        Del {p.index + 1} · {p.segments} segm.
+                      </td>
+                      <td className="num">{Math.round(p.seconds)} s</td>
+                      <td className="mono">{p.format === 'ukjent' ? '–' : p.video ?? 'mangler'}</td>
+                      <td className="mono">{p.format === 'ukjent' ? '–' : p.audio.join(', ') || 'mangler'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {d.discontinuity && (
+              <div className="ltv-diag__meta">
+                {d.discontinuity.differentCodecs ? (
+                  <APill tone="amber">ulike kodeker i delene</APill>
+                ) : (
+                  <APill tone="green">samme kodeker i delene</APill>
+                )}{' '}
+                Reklamen ligger i strømmen og spilles som hos kanalen. Direkte avspilling tåler skjøtene; Jellyfin-tuneren har «Ignore DTS» på.
               </div>
             )}
             {d.audioTracks.length > 0 && (
@@ -537,7 +583,8 @@ function PresetPicker({ onClose, onAdded }: { onClose: () => void; onAdded: (o: 
     >
       <Note>
         Bare strømmer som kanalene selv tilbyr gratis. Offentlige kringkastere er sperret til sitt eget land – NRK virker i Norge, SVT i Sverige og DR i
-        Danmark. Til privat bruk.
+        Danmark (eller via en Skjold-node i landet, se «Utgang via en annen Skjold-node»). Pluto TV er gratis med reklame, og utvalget følger landet. Til
+        privat bruk.
       </Note>
       {error ? <ErrorBox error={error} /> : !list ? <Loading /> : null}
       {list?.groups.map((g) => (
@@ -661,13 +708,41 @@ function FreeTv({
   sourcesKey: string;
   apply: (what: string, fn: () => Promise<LiveAdminOverview>, ok?: string) => Promise<void>;
 }) {
-  const [list, setList] = useState<{ id: string; name: string; guide: boolean; added: boolean }[] | null>(null);
+  const [all, setList] = useState<{ id: string; name: string; guide: boolean; added: boolean; pluto?: boolean }[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   useEffect(() => {
     livetvApi.admin.freeTv().then(setList, () => setList([]));
   }, [sourcesKey]);
-  if (!list?.length) return null;
+  if (!all?.length) return null;
+  const list = all.filter((c) => !c.pluto);
+  const pluto = all.filter((c) => c.pluto);
+  const button = (c: (typeof all)[number], label: string) => (
+    <Button
+      key={c.id}
+      size="sm"
+      icon={c.added ? 'check' : 'plus'}
+      variant={c.added ? undefined : 'gold'}
+      disabled={disabled || c.added || busy !== null}
+      onClick={async () => {
+        setBusy(c.id);
+        await apply(`freetv-${c.id}`, () => livetvApi.admin.addFreeTv(c.id), `${label}: kanalene er lagt til under «Egne kilder» (slå på dem du vil ha)`);
+        setBusy(null);
+      }}
+    >
+      {busy === c.id ? 'Legger til …' : c.name}
+      {c.guide ? '' : ' (uten guide)'}
+    </Button>
+  );
   return (
+    <>
+    {pluto.length > 0 && (
+      <Section
+        title="Alle Pluto TV-kanalene i et land"
+        description="Plutos egne kanaler fra iptv-org-listen, gratis med reklame. Skjold spiller dem med sin egen Pluto-økt og henter programoversikten fra Pluto. Kanal-id-ene er ulike fra land til land: velg landet serveren står i, eller landet til noden kilden går via."
+      >
+        <div className="a-filters">{pluto.map((c) => button(c, `Pluto TV – ${c.name}`))}</div>
+      </Section>
+    )}
     <Section
       title="Gratis kanaler fra hele verden"
       description="Ferdige lister fra Free-TV-prosjektet på GitHub. Listene har bare kanaler som sendes gratis i hjemlandet – ingen betalingskanaler. Mange er sperret utenfor landet sitt, og noen kan slutte å virke uten varsel."
@@ -692,6 +767,7 @@ function FreeTv({
         ))}
       </div>
     </Section>
+    </>
   );
 }
 
@@ -750,5 +826,201 @@ function Advanced({ data, apply }: { data: LiveAdminOverview; apply: (what: stri
       </Row>
       <Row label="Lovlige kilder" help="Skjold leverer bare kanaler som rettighetshaverne selv tilbyr gratis. Se docs/DIREKTE-TV.md for kilder og vilkår." />
     </Section>
+  );
+}
+
+// ---------------------------------------------------------------- utgang via en annen Skjold-node
+
+const relayLabel = (r: LiveRelay) => `${r.name}${r.countryName ? ` (${r.countryName})` : ''}`;
+
+/** Hvor én kanal hentes fra: som gruppen/kilden, rett fra serveren, eller via en bestemt node. */
+function ChannelRoute({
+  channel,
+  relays,
+  apply,
+}: {
+  channel: LiveAdminChannel;
+  relays: LiveRelay[];
+  apply: (what: string, fn: () => Promise<LiveAdminOverview>, ok?: string) => Promise<void>;
+}) {
+  const own = channel.via?.own ? (channel.via.relayId ?? 'direkte') : '';
+  return (
+    <Select<string>
+      label={`Hvor ${channel.name} hentes fra`}
+      value={own}
+      onChange={(v) => void apply(`route-${channel.id}`, () => livetvApi.admin.route('channel', channel.id, v || null))}
+      options={[
+        { value: '', label: 'Som gruppen' },
+        { value: 'direkte', label: 'Rett fra serveren' },
+        ...relays.map((r) => ({ value: r.id, label: `Via ${relayLabel(r)}` })),
+      ]}
+    />
+  );
+}
+
+/**
+ * «Utgang via en annen Skjold-node»: noder (videresendingen i Skjold Backup, f.eks. på hytta i Sverige), «Test
+ * forbindelse» med landet noden står i, og hvilke kanalgrupper og egne kilder som hentes gjennom hvilken node.
+ */
+function Relays({ data, apply }: { data: LiveAdminOverview; apply: (what: string, fn: () => Promise<LiveAdminOverview>, ok?: string) => Promise<void> }) {
+  const notify = useToast();
+  const relays = data.relays ?? [];
+  const routes = data.routes ?? { groups: {}, sources: {}, channels: {} };
+  const [adding, setAdding] = useState(false);
+  const [tests, setTests] = useState<Record<string, LiveRelayTest | 'running'>>({});
+  const test = async (r: LiveRelay) => {
+    setTests((t) => ({ ...t, [r.id]: 'running' }));
+    try {
+      const res = await livetvApi.admin.testRelay(r.id);
+      setTests((t) => ({ ...t, [r.id]: res }));
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+      setTests((t) => {
+        const n = { ...t };
+        delete n[r.id];
+        return n;
+      });
+    }
+  };
+  const options = [{ value: '', label: 'Rett fra serveren' }, ...relays.map((r) => ({ value: r.id, label: `Via ${relayLabel(r)}` }))];
+  const custom = data.sources.filter((s) => s.kind === 'm3u');
+  return (
+    <Section
+      title="Utgang via en annen Skjold-node"
+      description="Hent kanaler gjennom Skjold Backup på et annet sted over Tailscale – f.eks. SVT via hytta i Sverige. Da går oppslaget, listene, nøkkelen og segmentene gjennom noden, og kringkasteren ser nodens adresse. Noden krever et token og godtar bare vertene du har tillatt der. DRM-beskyttede strømmer spilles ikke."
+      aside={
+        <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
+          Legg til node
+        </Button>
+      }
+    >
+      {relays.length === 0 ? (
+        <Empty title="Ingen noder">
+          <p className="a-faint" style={{ marginTop: 6 }}>
+            Slå på «Videresending for Skjold Media» i Skjold Backup på noden (Innstillinger), og lim inn adressen og tokenet her.
+          </p>
+        </Empty>
+      ) : (
+        relays.map((r) => {
+          const t = tests[r.id];
+          return (
+            <Row
+              key={r.id}
+              label={
+                <>
+                  {r.name} {r.countryName ? <APill tone="green">{r.countryName}</APill> : <APill>land ikke sjekket</APill>}
+                </>
+              }
+              help={
+                t === 'running' ? (
+                  'Tester forbindelsen …'
+                ) : t ? (
+                  t.ok ? (
+                    <span>
+                      <Dot tone="green" /> {t.node ?? r.name} svarer ({t.ms} ms) · står i <b>{t.countryName ?? 'ukjent land'}</b>
+                      {t.homeName ? ` · denne serveren står i ${t.homeName}` : ''}
+                      {t.svt ? ` · SVT gjennom noden: ${t.svt === 'ok' ? 'svarer' : t.svt}` : ''}
+                      {t.hosts.length ? ` · tillatte verter: ${t.hosts.join(', ')}` : ''}
+                    </span>
+                  ) : (
+                    <span className="a-error">{t.error}</span>
+                  )
+                ) : (
+                  <span className="mono">{r.url}</span>
+                )
+              }
+            >
+              <Button size="sm" icon="globe" disabled={t === 'running'} onClick={() => void test(r)}>
+                Test forbindelse
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                icon="trash"
+                onClick={() => {
+                  if (window.confirm(`Fjerne noden «${r.name}»? Kanalene som går via den, hentes rett fra serveren igjen.`)) void apply(`relay-del-${r.id}`, () => livetvApi.admin.deleteRelay(r.id), 'Noden er fjernet');
+                }}
+              >
+                Fjern
+              </Button>
+            </Row>
+          );
+        })
+      )}
+      {relays.length > 0 && (
+        <>
+          {(data.groups ?? []).map((g) => (
+            <Row key={g.id} label={g.label} help={g.id === 'se' ? 'SVT er sperret utenfor Sverige.' : g.id === 'dk' ? 'DR er sperret utenfor Danmark (noe er åpent i EU/EØS).' : g.id === 'pluto' ? 'Plutos utvalg følger landet kanalen hentes fra.' : undefined}>
+              <Select<string>
+                label={`Hvor ${g.label} hentes fra`}
+                value={routes.groups[g.id] ?? ''}
+                onChange={(v) => void apply(`route-g-${g.id}`, () => livetvApi.admin.route('group', g.id, v || null), 'Lagret')}
+                options={options}
+              />
+            </Row>
+          ))}
+          {custom.map((s) => (
+            <Row key={s.id} label={s.name} help="Egen kilde">
+              <Select<string>
+                label={`Hvor ${s.name} hentes fra`}
+                value={routes.sources[s.id] ?? ''}
+                onChange={(v) => void apply(`route-s-${s.id}`, () => livetvApi.admin.route('source', s.id, v || null), 'Lagret')}
+                options={options}
+              />
+            </Row>
+          ))}
+        </>
+      )}
+      {adding && <RelaySheet onClose={() => setAdding(false)} onAdded={(o) => (void apply('relay-add', async () => o, 'Noden er lagt til – trykk «Test forbindelse»'), setAdding(false))} />}
+    </Section>
+  );
+}
+
+function RelaySheet({ onClose, onAdded }: { onClose: () => void; onAdded: (o: LiveAdminOverview) => void }) {
+  const [name, setName] = useState('Hytta');
+  const [url, setUrl] = useState('');
+  const [token, setToken] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    setErr(null);
+    try {
+      onAdded(await livetvApi.admin.addRelay({ name: name.trim(), url: url.trim(), token: token.trim() }));
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Sheet
+      title="Legg til node"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Avbryt
+          </Button>
+          <Button variant="gold" disabled={!name.trim() || !url.trim() || !token.trim() || saving} onClick={() => void save()}>
+            {saving ? 'Lagrer …' : 'Legg til'}
+          </Button>
+        </>
+      }
+    >
+      <Note>
+        På noden: Skjold Backup › Innstillinger › «Videresending for Skjold Media» › slå på, og kopier adressen og tokenet. Den første noden brukes for SVT-kanalene.
+      </Note>
+      <Row label="Navn" stack>
+        <TextField wide label="Navn" placeholder="Hytta" value={name} onChange={setName} autoFocus />
+      </Row>
+      <Row label="Adresse over Tailscale" help="Skjold Backup på noden, port 8091 (maskin-til-maskin-porten)." stack>
+        <TextField wide mono label="Adresse" inputMode="url" placeholder="http://hytta.tailnet-navn.ts.net:8091" value={url} onChange={setUrl} invalid={!!err && /dresse/.test(err)} />
+      </Row>
+      <Row label="Token" help="Det delte tokenet fra Skjold Backup på noden." stack>
+        <TextField wide mono secret label="Token" value={token} onChange={setToken} invalid={!!err && /oken/.test(err)} />
+      </Row>
+      {err && <Note tone="red">{err}</Note>}
+    </Sheet>
   );
 }

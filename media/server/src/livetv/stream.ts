@@ -5,6 +5,8 @@
  *   /api/livetv/stream/<kanal>/media.m3u8?…     medielisten: hentet fersk fra kringkasteren, kortet ned til live-kanten,
  *                                               nøkkeladressen (AES-128) skrevet om; segmentene går rett til CDN-et
  *   /api/livetv/stream/<kanal>/key?…            nøkkelen: hentet slik en nettleserspiller gjør det, bufret kort
+ *   /api/livetv/stream/<kanal>/seg/<navn>?…     segmentene, bare når kanalen går via en annen Skjold-node (net.ts):
+ *                                               da må også segmentene hentes fra nodens land
  *
  * Adressene under /stream/ er signert (HMAC med den hemmelige feed-nøkkelen) og tidsbegrenset, så bare Jellyfin på
  * denne serveren (som har fått dem fra feed-adressen) kan bruke dem, og bare mot adresser kringkasteren selv har gitt.
@@ -23,7 +25,7 @@ const MEDIA_TTL_S = 24 * 3600;
  *  nøkkelen på nytt bare når adressen endrer seg). */
 const KEY_WINDOW_S = 600;
 
-export type StreamKind = 'v' | 'a' | 'key';
+export type StreamKind = 'v' | 'a' | 'key' | 'seg';
 
 const derived = new Map<string, { from: string; key: Buffer }>();
 /** Egen nøkkel per bruk (`label`), avledet av den hemmelige feed-nøkkelen. Byttes feed-nøkkelen, slutter alle adressene å virke. */
@@ -42,9 +44,10 @@ const sig = (channelId: string, kind: StreamKind, u: string, exp: number) =>
 /** Signert, tidsbegrenset adresse til medielisten (`v` = varianten, `a` = eget lydspor) eller nøkkelen. */
 export function streamUrl(channelId: string, kind: StreamKind, upstream: string, nowMs = Date.now()): string {
   const t = Math.floor(nowMs / 1000);
-  const exp = kind === 'key' ? (Math.floor(t / KEY_WINDOW_S) + 2) * KEY_WINDOW_S : t + MEDIA_TTL_S;
-  const file = kind === 'key' ? 'key' : 'media.m3u8';
-  const q = `${kind === 'key' ? '' : `r=${kind}&`}u=${encodeURIComponent(upstream)}&x=${exp}&s=${sig(channelId, kind, upstream, exp)}`;
+  const short = kind === 'key' || kind === 'seg';
+  const exp = short ? (Math.floor(t / KEY_WINDOW_S) + 2) * KEY_WINDOW_S : t + MEDIA_TTL_S;
+  const file = kind === 'key' ? 'key' : kind === 'seg' ? `seg/${segmentName(upstream)}` : 'media.m3u8';
+  const q = `${short ? '' : `r=${kind}&`}u=${encodeURIComponent(upstream)}&x=${exp}&s=${sig(channelId, kind, upstream, exp)}`;
   return `${internalBase()}/api/livetv/stream/${encodeURIComponent(channelId)}/${file}?${q}`;
 }
 
@@ -74,9 +77,26 @@ export function proxiedMaster(channelId: string, text: string, finalUrl: string)
     .join('\n');
 }
 
-/** Medielisten Jellyfin får: kortet ned til live-kanten, nøkkelen via Skjold, segmentene rett til kilden. */
-export function proxiedMedia(channelId: string, text: string, finalUrl: string): string {
-  return rewriteMediaPlaylist(text, finalUrl, { keep: LIVE_EDGE_SEGMENTS, keyUrl: (k) => streamUrl(channelId, 'key', k) });
+/**
+ * Medielisten Jellyfin får: kortet ned til live-kanten, nøkkelen via Skjold, segmentene rett til kilden – eller via
+ * Skjold når kanalen går gjennom en annen node (`segments: true`). Skjøtene (#EXT-X-DISCONTINUITY, reklameavbrudd)
+ * står urørt, og DISCONTINUITY-SEQUENCE justeres når listen kortes ned.
+ */
+export function proxiedMedia(channelId: string, text: string, finalUrl: string, opts: { segments?: boolean } = {}): string {
+  const seg = opts.segments ? (u: string) => streamUrl(channelId, 'seg', u) : undefined;
+  return rewriteMediaPlaylist(text, finalUrl, { keep: LIVE_EDGE_SEGMENTS, keyUrl: (k) => streamUrl(channelId, 'key', k), segmentUrl: seg, mapUrl: seg });
+}
+
+/** Ren: filnavnet i en segmentadresse (ffmpeg og ExoPlayer ser på endelsen): bare trygge tegn. */
+export function segmentName(upstream: string): string {
+  let name = '';
+  try {
+    name = new URL(upstream).pathname.split('/').pop() ?? '';
+  } catch {
+    /* ugyldig */
+  }
+  name = name.replace(/[^\w.-]/g, '').slice(-60);
+  return name && /\.\w{1,5}$/.test(name) ? name : 'seg.ts';
 }
 
 /** Lister som ble flyttet (nytt token hos kringkasteren): gammel adresse → ny. */
@@ -101,15 +121,17 @@ export async function fetchMediaPlaylist(
   upstream: string,
   choose: (master: HlsMaster) => string | null | undefined,
   fetcher: Fetcher = defaultFetcher,
+  /** Nytt oppslag av hovedlisten (utløpt token). Standard: kringkasterens API for ferdige kanaler */
+  reresolve: (() => Promise<string>) | null = preset ? () => resolveStream(preset) : null,
 ): Promise<{ text: string; url: string }> {
   const m = moved.get(upstream);
   let url = m && Date.now() - m.at < MOVED_TTL_MS ? m.url : upstream;
   let r = await getText(fetcher, url).catch((e: any) => {
     throw new HttpError(502, `Får ikke kontakt med ${maskUrl(url)} (${e?.message ?? e})`);
   });
-  if ([401, 403, 404, 410].includes(r.status) && preset) {
-    forgetResolved(preset.id);
-    const master = await resolveStream(preset)
+  if ([401, 403, 404, 410].includes(r.status) && reresolve) {
+    forgetResolved(channelId);
+    const master = await reresolve()
       .then((u) => getText(fetcher, u))
       .catch(() => null);
     const next = master && master.status < 400 && isMaster(master.text) ? choose(parseMasterPlaylist(master.text)) : null;
@@ -135,13 +157,14 @@ export async function mediaPlaylistFor(
   kind: 'v' | 'a',
   upstream: string,
   fetcher: Fetcher = defaultFetcher,
+  opts: { reresolve?: (() => Promise<string>) | null; segments?: boolean } = {},
 ): Promise<string> {
   const choose = (master: HlsMaster) => {
     const pick = pickVariant(master);
     return pick ? (kind === 'a' ? pick.audio?.uri : pick.variant.uri) : null;
   };
-  const r = await fetchMediaPlaylist(channelId, preset, upstream, choose, fetcher);
-  return isMaster(r.text) ? proxiedMaster(channelId, r.text, r.url) : proxiedMedia(channelId, r.text, r.url);
+  const r = await fetchMediaPlaylist(channelId, preset, upstream, choose, fetcher, opts.reresolve !== undefined ? opts.reresolve : preset ? () => resolveStream(preset) : null);
+  return isMaster(r.text) ? proxiedMaster(channelId, r.text, r.url) : proxiedMedia(channelId, r.text, r.url, { segments: opts.segments });
 }
 
 /** Nøkkelen for Jellyfin. Kaster med en tydelig norsk feil (og merker kanalen) når den ikke kan hentes. */

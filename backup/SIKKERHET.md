@@ -14,6 +14,7 @@ Kort fortalt:
 | Vakten | En jobb som ser ut som løsepengevirus, lagres ikke som versjon. Den venter på deg | `utpressing.js`, `jobb.js` |
 | Ekstra bekreftelse | Slette eller svekke versjonene krever slette-PIN, passkey eller passord | `bekreft.js` |
 | Kald kopi | Ukentlig kopi til en USB-disk som bare er tilkoblet mens den kopieres | `install.sh` (verten) |
+| Videresending | Av som standard. Med token, bare over Tailscale, bare HTTPS GET mot vertene eieren har tillatt; ingen private adresser (README § Videresending) | `videresend.js` |
 
 ## 1. Bare henting, og bare lesing hjemme
 

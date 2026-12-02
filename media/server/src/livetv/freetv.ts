@@ -14,6 +14,8 @@ export interface FreeTvCountry {
   file: string;
   /** Landkoden hos epgshare01 (programoversikt), null = ingen */
   epg: string | null;
+  /** Pluto TV-listen hos iptv-org (streams/<kode>_pluto.m3u) i stedet for Free-TV; Skjold lager programoversikten */
+  pluto?: string;
 }
 
 export const FREE_TV_COUNTRIES: FreeTvCountry[] = [
@@ -34,9 +36,24 @@ export const FREE_TV_COUNTRIES: FreeTvCountry[] = [
   { id: 'it', name: 'Italia', file: 'italy', epg: 'IT1' },
 ];
 
-export const freeTvCountry = (id: unknown) => FREE_TV_COUNTRIES.find((c) => c.id === id);
+/**
+ * Alle Pluto TV-kanalene i et land, fra iptv-org (github.com/iptv-org/iptv, streams/<land>_pluto.m3u). Kanal-id-ene er
+ * ulike fra land til land, og Pluto gir bare strømmen til landet serveren (eller noden) står i. Skjold spiller dem med
+ * sin egen Pluto-økt (pluto.ts) og lager programoversikten fra Plutos guide.
+ */
+export const PLUTO_COUNTRIES: FreeTvCountry[] = [
+  { id: 'pluto-no', name: 'Norge', file: '', epg: null, pluto: 'no' },
+  { id: 'pluto-se', name: 'Sverige', file: '', epg: null, pluto: 'se' },
+  { id: 'pluto-dk', name: 'Danmark', file: '', epg: null, pluto: 'dk' },
+  { id: 'pluto-uk', name: 'Storbritannia', file: '', epg: null, pluto: 'uk' },
+  { id: 'pluto-us', name: 'USA', file: '', epg: null, pluto: 'us' },
+  { id: 'pluto-de', name: 'Tyskland', file: '', epg: null, pluto: 'de' },
+];
+
+export const freeTvCountry = (id: unknown) => FREE_TV_COUNTRIES.find((c) => c.id === id) ?? PLUTO_COUNTRIES.find((c) => c.id === id);
 
 export function freeTvSource(c: FreeTvCountry) {
+  if (c.pluto) return { name: `Pluto TV – ${c.name}`, m3uUrl: `https://raw.githubusercontent.com/iptv-org/iptv/master/streams/${c.pluto}_pluto.m3u`, xmltvUrl: null };
   return { name: `Free-TV – ${c.name}`, m3uUrl: `${BASE}/playlist_${c.file}.m3u8`, xmltvUrl: c.epg ? EPG(c.epg) : null };
 }
 

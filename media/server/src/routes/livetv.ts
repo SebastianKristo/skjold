@@ -15,20 +15,26 @@ import { all, get, run, tx } from '../db.js';
 import { HttpError, badRequest, notFound, now } from '../util/misc.js';
 import { engineMode, engineState } from '../engine/state.js';
 import { jfFetch } from '../engine/jellyfin/client.js';
-import { FREE_TV_COUNTRIES, cleanChannel, freeTvCountry, freeTvSource } from '../livetv/freetv.js';
+import { FREE_TV_COUNTRIES, PLUTO_COUNTRIES, cleanChannel, freeTvCountry, freeTvSource } from '../livetv/freetv.js';
 import { parseM3u, parseMasterPlaylist, pickVariant, type M3uChannel } from '../livetv/m3u.js';
 import { diagnoseStream } from '../livetv/diagnose.js';
 import { effectiveHwAccel, hwFallback } from '../engine/jellyfin/transcode.js';
 import type { PresetChannel } from '../livetv/presets.js';
 import { parseXmltv } from '../livetv/xmltv.js';
 import { GEO_LABEL, NOT_AVAILABLE, PRESET_GROUPS, PRESETS, presetById } from '../livetv/presets.js';
-import { resolveStream, forgetResolved } from '../livetv/resolve.js';
+import { forgetResolved, isPlutoRow, resolveRow, viaSkjold } from '../livetv/resolve.js';
 import { proxiedMaster, proxiedMedia, mediaPlaylistFor, keyFor, verifyStream } from '../livetv/stream.js';
+import {
+  DEFAULT_RELAY_GROUPS, DIRECT, countryName, netFor, newRelayId, relayById, relayFor, relayRoutes, relays, requireRelay, setRelayRoutes, testRelay,
+  validRelayToken, validRelayUrl, validRouteKey, type Relay,
+} from '../livetv/net.js';
+import { forgetPluto, isPlutoUrl } from '../livetv/pluto.js';
+import { setMeta } from '../livetv/store.js';
 import { maskUrl, streamProblem, setStreamProblem, hostOf } from '../livetv/hls.js';
-import { directMaster, directMedia, directPlayFor, directVerdict, hostAllowed, openSegment, segmentType, upstreamMaster, verifyPlay } from '../livetv/direct.js';
+import { directMaster, directMedia, directPlayFor, directVerdict, forgetHosts, hostAllowed, openSegment, segmentType, upstreamMaster, verifyPlay } from '../livetv/direct.js';
 import { jellyfinCheck, noteJellyfinHit } from '../livetv/jfdiag.js';
 import { qualityById } from '../playback/profiles.js';
-import { presetXmltv, sourceM3u, guideStatus, forgetGuide } from '../livetv/feeds.js';
+import { presetXmltv, sourceM3u, guideStatus, forgetGuide, plutoSourceXmltv, sourceHasPluto } from '../livetv/feeds.js';
 import {
   PRESET_SOURCE, activeCount, channelById, channels, channelsOf, defaultInternalUrl, ensurePresetSource, feedKeyOk, freeNumber,
   liveSettings, setLiveSettings, sourceById, sources, takenNumbers, type ChannelRow, type SourceRow,
@@ -109,12 +115,21 @@ async function fetchText(url: string, userAgent: string | null, timeoutMs = 20_0
   return { text, finalUrl: res.url || url, type: res.headers.get('content-type') ?? '' };
 }
 
-/** Hvor strømmen til en ferdig kanal kom fra (for loggen og «Test kanalen»). */
-function sourceLabel(p: PresetChannel, url: string): string {
-  const st = p.stream;
-  if (st.kind === 'nrk') return st.muxed && url === st.muxed ? 'NRK muxed' : 'NRK psapi';
-  if (st.kind === 'svt') return 'SVT';
-  return 'kanalens egen adresse';
+/** Hvor strømmen til en kanal kom fra (for loggen og «Test kanalen»), og eventuelt noden den går gjennom. */
+function sourceLabel(p: PresetChannel | null, url: string, relay: Relay | null = null): string {
+  const st = p?.stream;
+  const base = !st
+    ? isPlutoUrl(url)
+      ? `Pluto TV (${/\/v2\/stitch\//.test(url) ? 'med Pluto-økt' : 'utfylte parametere'})`
+      : 'egen adresse'
+    : st.kind === 'nrk'
+      ? st.muxed && url === st.muxed ? 'NRK muxed' : 'NRK psapi'
+      : st.kind === 'svt'
+        ? 'SVT'
+        : st.kind === 'pluto'
+          ? `Pluto TV (${/\/v2\/stitch\//.test(url) ? 'med Pluto-økt' : 'utfylte parametere'})`
+          : 'kanalens egen adresse';
+  return relay ? `${base} · via ${relay.name}` : base;
 }
 
 /** Én linje i serverloggen per oppslag: hvilken variant Jellyfin får (svart bilde: se om den har bilde). */
@@ -232,7 +247,26 @@ function adminChannel(c: ChannelRow, src: SourceRow | undefined) {
     streamUrl: p ? null : c.stream_url,
     /** Siste feil på strømmen (f.eks. «NRK ga 403 på nøkkelen – …»), null når den virker */
     streamError: streamProblem(c.id)?.message ?? null,
+    /** Pluto TV (reklamen ligger i strømmen) */
+    pluto: isPlutoRow(c),
+    /** Noden kanalen hentes gjennom (null = rett fra serveren) og om det er satt for kanalen selv */
+    via: viaOf(c),
   };
+}
+
+function viaOf(c: ChannelRow) {
+  const r = relayFor(c);
+  const own = Object.prototype.hasOwnProperty.call(relayRoutes().channels, c.id);
+  return { relayId: r?.id ?? null, name: r?.name ?? null, own };
+}
+
+const relayView = (r: Relay) => ({ id: r.id, name: r.name, url: r.url, tokenSet: !!r.token, country: r.country, countryName: countryName(r.country), checkedAt: r.checkedAt });
+
+/** Etter endringer i nodene eller rutene: alt som er slått opp eller bufret for et annet nett, glemmes. */
+function forgetNet() {
+  forgetResolved();
+  forgetHosts();
+  forgetPluto();
 }
 
 function adminSource(s: SourceRow) {
@@ -264,6 +298,9 @@ async function overview() {
   return {
     engine: { mode: engineMode(), ready: engineState.ready },
     settings: { internalUrl: s.internalUrl, internalUrlDefault: defaultInternalUrl(), svtApiKeySet: !!s.svtApiKey },
+    relays: relays().map(relayView),
+    routes: relayRoutes(),
+    groups: PRESET_GROUPS.map((g) => ({ id: g.id, label: g.label })),
     sources: srcs.map(adminSource),
     channels: all.map((c) => adminChannel(c, byId.get(c.source_id))),
     status: {
@@ -348,7 +385,11 @@ export default async function livetvRoutes(app: FastifyInstance) {
     if (!src) throw notFound();
     reply.header('Cache-Control', 'no-store');
     if (m[2] === 'm3u') return reply.type('audio/x-mpegurl; charset=utf-8').send(sourceM3u(src.id));
-    if (src.kind !== 'presets') throw notFound();
+    if (src.kind !== 'presets') {
+      // Egen kilde med Pluto-kanaler: programoversikten fra Plutos guide
+      if (src.xmltv_url || !sourceHasPluto(src.id)) throw notFound();
+      return reply.type('application/xml; charset=utf-8').send(await plutoSourceXmltv(src.id));
+    }
     return reply.type('application/xml; charset=utf-8').send(await presetXmltv());
   });
 
@@ -356,12 +397,16 @@ export default async function livetvRoutes(app: FastifyInstance) {
     if (!feedKeyOk(req.query.k)) throw notFound();
     const m = /^([\w-]+)\.m3u8$/.exec(req.params.file);
     const row = m ? channelById(m[1]!) : undefined;
-    const preset = presetById(row?.preset_id);
-    if (!row || !preset) throw notFound();
+    const relay = row ? relayFor(row) : null;
+    if (!row || !viaSkjold(row, !!relay)) throw notFound();
+    const preset = presetById(row.preset_id);
     noteJellyfinHit(row.id, 'feed');
+    const net = netFor(row);
+    // Pluto: ny økt-id (sid) hver gang Jellyfin åpner kanalen
+    if (isPlutoRow(row)) forgetResolved(row.id);
     let url: string;
     try {
-      url = await resolveStream(preset);
+      url = await resolveRow(row, net);
     } catch (e: any) {
       req.log.warn({ channel: row.name, err: String(e?.message ?? e) }, 'direkte-TV: fant ikke strømmen');
       return reply.code(502).type('text/plain; charset=utf-8').send(String(e?.message ?? 'Strømmen er ikke tilgjengelig'));
@@ -369,15 +414,21 @@ export default async function livetvRoutes(app: FastifyInstance) {
     // Spillelisten hentes, kortes ned til én kvalitet og ett lydspor (svart bilde på NRK med hele listen) og gjøres
     // absolutt (ffmpeg i Jellyfin leser den herfra); ellers videresending.
     try {
-      const r = await fetchText(url, null, 10_000);
-      if (!r.text.trimStart().startsWith('#EXTM3U')) throw new Error('ikke HLS');
-      logPick(req, row.name, sourceLabel(preset, url), r.text);
+      const ua = preset ? null : sourceById(row.source_id)?.user_agent ?? null;
+      const f = await net.fetcher(url, { maxBytes: 8 * 1024 * 1024, range: false, userAgent: ua });
+      const r = { text: f.body.toString('utf8'), finalUrl: f.url || url };
+      if (f.status >= 400 || !r.text.trimStart().startsWith('#EXTM3U')) throw new Error('ikke HLS');
+      logPick(req, row.name, sourceLabel(preset, url, relay), r.text);
       reply.header('Cache-Control', 'no-store');
       // Medielisten (og nøkkelen) går via Skjold: kortet ned til live-kanten og med nøkkelen hentet slik en spiller gjør
       const isMaster = parseMasterPlaylist(r.text).variants.length > 0;
-      return reply.type('application/vnd.apple.mpegurl').send(isMaster ? proxiedMaster(row.id, r.text, r.finalUrl) : proxiedMedia(row.id, r.text, r.finalUrl));
+      return reply
+        .type('application/vnd.apple.mpegurl')
+        .send(isMaster ? proxiedMaster(row.id, r.text, r.finalUrl) : proxiedMedia(row.id, r.text, r.finalUrl, { segments: !!relay }));
     } catch {
-      forgetResolved(preset.id);
+      forgetResolved(row.id);
+      // Via en node kan ikke Jellyfin hente kilden selv (feil land) – da er det en feil, ikke en omdirigering
+      if (relay) return reply.code(502).type('text/plain; charset=utf-8').send(`Fikk ikke hovedlisten gjennom noden «${relay.name}»`);
       return reply.redirect(url, 302);
     }
   });
@@ -390,7 +441,9 @@ export default async function livetvRoutes(app: FastifyInstance) {
     if (!row) throw notFound();
     noteJellyfinHit(row.id, 'media');
     try {
-      const text = await mediaPlaylistFor(row.id, presetById(row.preset_id) ?? null, kind, req.query.u!);
+      const net = netFor(row);
+      const reresolve = presetById(row.preset_id) || isPlutoRow(row) ? () => resolveRow(row, net) : null;
+      const text = await mediaPlaylistFor(row.id, presetById(row.preset_id) ?? null, kind, req.query.u!, net.fetcher, { reresolve, segments: !!net.relay });
       reply.header('Cache-Control', 'no-store');
       return reply.type('application/vnd.apple.mpegurl').send(text);
     } catch (e: any) {
@@ -405,7 +458,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
     if (!row) throw notFound();
     noteJellyfinHit(row.id, 'key');
     try {
-      const { key, via } = await keyFor(row.id, presetById(row.preset_id) ?? null, req.query.u!);
+      const { key, via } = await keyFor(row.id, presetById(row.preset_id) ?? null, req.query.u!, netFor(row).fetcher);
       logKeyOk(req, row.name, req.query.u!, via);
       reply.header('Cache-Control', 'no-store');
       return reply.type('application/octet-stream').send(key);
@@ -413,6 +466,14 @@ export default async function livetvRoutes(app: FastifyInstance) {
       logStreamProblem(req, row.name, 'nøkkelen', String(e?.message ?? e), req.query.u!);
       throw e;
     }
+  });
+
+  // Segmentene for Jellyfin når kanalen går via en annen Skjold-node (ellers henter ffmpeg dem rett fra kilden)
+  app.get<{ Params: { id: string; name: string }; Querystring: { u?: string; x?: string; s?: string } }>('/api/livetv/stream/:id/seg/:name', async (req, reply) => {
+    if (!verifyStream(req.params.id, 'seg', req.query.u, req.query.x, req.query.s)) throw notFound();
+    const row = channelById(req.params.id);
+    if (!row) throw notFound();
+    return pipeSegment(req, reply, row, req.query.u!, false);
   });
 
   // ---- Direkte avspilling via Skjold (signerte adresser per bruker og kanal – livetv/direct.ts) ----
@@ -462,7 +523,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
     if (!auth || !hostAllowed(req.params.id, auth.data)) throw notFound();
     const row = playRow(req.params.id);
     try {
-      const { key } = await keyFor(row.id, presetById(row.preset_id) ?? null, auth.data);
+      const { key } = await keyFor(row.id, presetById(row.preset_id) ?? null, auth.data, netFor(row).fetcher);
       cors(reply).header('Cache-Control', 'private, max-age=120');
       return reply.type('application/octet-stream').send(key);
     } catch (e: any) {
@@ -475,27 +536,33 @@ export default async function livetvRoutes(app: FastifyInstance) {
     const auth = verifyPlay('s', req.params.id, req.query);
     if (!auth || !hostAllowed(req.params.id, auth.data)) throw notFound();
     const row = playRow(req.params.id);
+    return pipeSegment(req, reply, row, auth.data, true);
+  });
+
+  /** Strømmer et segment fra kilden (eller gjennom noden) rett til klienten. */
+  async function pipeSegment(req: FastifyRequest, reply: FastifyReply, row: ChannelRow, upstream: string, withCors: boolean) {
     // Hentingen avbrytes når klienten kobler fra (kanalbytte, lukket spiller)
     const ac = new AbortController();
     reply.raw.on('close', () => {
       if (!reply.raw.writableFinished) ac.abort();
     });
     const range = typeof req.headers.range === 'string' ? req.headers.range : undefined;
-    const res = await openSegment(row, auth.data, { range, signal: ac.signal });
+    const res = await openSegment(row, upstream, { range, signal: ac.signal });
     if (!res.ok || !res.body) {
       void res.body?.cancel().catch(() => undefined);
-      logStreamProblem(req, row.name, 'segmentet (direkte)', `kilden ga ${res.status} på segmentet`, auth.data);
+      logStreamProblem(req, row.name, withCors ? 'segmentet (direkte)' : 'segmentet (via node)', `kilden ga ${res.status} på segmentet`, upstream);
       throw new HttpError(res.status === 404 || res.status === 410 ? 404 : 502, `Kilden ga ${res.status} på segmentet`);
     }
-    cors(reply).header('Cache-Control', 'private, max-age=300');
-    reply.header('Content-Type', segmentType(res.headers.get('content-type'), auth.data));
+    if (withCors) cors(reply);
+    reply.header('Cache-Control', 'private, max-age=300');
+    reply.header('Content-Type', segmentType(res.headers.get('content-type'), upstream));
     for (const h of ['content-length', 'content-range', 'accept-ranges']) {
       const v = res.headers.get(h);
       if (v) reply.header(h, v);
     }
     reply.code(res.status === 206 ? 206 : 200);
     return reply.send(Readable.fromWeb(res.body as any));
-  });
+  }
 
   app.get<{ Params: { id: string } }>('/api/livetv/images/:id', async (req, reply) => {
     if (!liveReady()) throw notFound();
@@ -549,6 +616,8 @@ export default async function livetvRoutes(app: FastifyInstance) {
       const ch = (await channelsFor(req)).find((c) => c.id === req.params.id);
       if (!ch) throw notFound('Kanalen finnes ikke');
       const row = ch.skjoldId ? channelById(ch.skjoldId) : undefined;
+      // Pluto: ny økt-id (sid) per avspilling
+      if (row && isPlutoRow(row)) forgetResolved(row.id);
       const r = row ? await directPlayFor(row, req.user.id, quality.id) : ({ ok: false, reason: 'kanalen er ikke fra Skjold' } as const);
       if (r.ok) {
         req.log.info(
@@ -662,7 +731,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
   app.get('/api/admin/livetv/freetv', async (req) => {
     requireAdmin(req);
     const have = new Set(all<{ m3u_url: string }>("SELECT m3u_url FROM livetv_sources WHERE kind = 'm3u'").map((r) => r.m3u_url));
-    return FREE_TV_COUNTRIES.map((c) => ({ id: c.id, name: c.name, guide: !!c.epg, added: have.has(freeTvSource(c).m3uUrl) }));
+    return [...FREE_TV_COUNTRIES, ...PLUTO_COUNTRIES].map((c) => ({ id: c.id, name: c.name, guide: !!c.epg || !!c.pluto, added: have.has(freeTvSource(c).m3uUrl), pluto: !!c.pluto }));
   });
   app.post<{ Body: { country?: string } }>('/api/admin/livetv/freetv', async (req) => {
     requireAdmin(req);
@@ -783,14 +852,17 @@ export default async function livetvRoutes(app: FastifyInstance) {
     const src = sourceById(c.source_id);
     const started = Date.now();
     const transcoding = { hwAccel: effectiveHwAccel(), hwFallback: hwFallback.active };
+    const net = netFor(c);
+    const relay = net.relay ? { id: net.relay.id, name: net.relay.name, country: net.relay.country, countryName: countryName(net.relay.country) } : null;
     let url: string;
     try {
-      url = p ? (forgetResolved(p.id), await resolveStream(p)) : c.stream_url!;
+      forgetResolved(c.id);
+      url = await resolveRow(c, net);
     } catch (e: any) {
-      return { ok: false, ms: Date.now() - started, error: String(e?.message ?? e), diagnosis: null, transcoding };
+      return { ok: false, ms: Date.now() - started, error: String(e?.message ?? e), diagnosis: null, transcoding, relay };
     }
     // Henter strømmen slik ffmpeg i Jellyfin gjør, og sier hva som finnes i den (varianter, kodeker, bilde/lyd)
-    const diagnosis = await diagnoseStream(url, { source: p ? sourceLabel(p, url) : 'egen adresse', userAgent: p ? null : src?.user_agent ?? null, preset: p ?? null });
+    const diagnosis = await diagnoseStream(url, { source: sourceLabel(p ?? null, url, net.relay), userAgent: p ? null : src?.user_agent ?? null, preset: p ?? null, fetcher: net.fetcher });
     if (diagnosis.key) {
       setStreamProblem(c.id, diagnosis.key.error);
       if (diagnosis.key.error) req.log.warn({ channel: c.name, host: diagnosis.key.host, attempts: diagnosis.key.attempts }, `direkte-TV: ${c.name}: ${diagnosis.key.error}`);
@@ -799,7 +871,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
     // Kan kanalen spilles direkte via Skjold (H.264 + AAC, ingen DRM)?
     const masterText = await upstreamMaster(c).then((m) => m.text, () => null);
     const drm = (!!diagnosis.key && diagnosis.key.method !== 'AES-128') || !!diagnosis.segment?.encrypted;
-    const direct = directVerdict(masterText, drm);
+    const direct = directVerdict(masterText, drm, isPlutoRow(c));
     // Jellyfin-veien: tuner-adressen, hva Jellyfin har hentet fra Skjold og den siste ffmpeg-loggen
     const jellyfin = liveReady() ? await jellyfinCheck(c, url).catch((e: any) => ({ error: String(e?.message ?? e) })) : null;
     if (jellyfin && 'verdict' in jellyfin) {
@@ -817,7 +889,87 @@ export default async function livetvRoutes(app: FastifyInstance) {
       transcoding,
       direct,
       jellyfin,
+      relay,
     };
+  });
+
+  // ---- Utgang via en annen Skjold-node (livetv/net.ts, docs/DIREKTE-TV.md) ----
+  app.post<{ Body: { name?: string; url?: string; token?: string } }>('/api/admin/livetv/relays', async (req) => {
+    requireAdmin(req);
+    const b = req.body ?? {};
+    const list = relays();
+    if (list.length >= 10) throw badRequest('Maks 10 noder');
+    const relay: Relay = { id: newRelayId(), name: validName(b.name, 'Navnet på noden'), url: validRelayUrl(b.url), token: validRelayToken(b.token), country: null, checkedAt: null };
+    setMeta('relays', [...list, relay]);
+    // Den første noden: SVT-kanalene går gjennom den (de er sperret utenfor Sverige)
+    if (!list.length) {
+      const routes = relayRoutes();
+      for (const g of DEFAULT_RELAY_GROUPS) if (!routes.groups[g]) routes.groups[g] = relay.id;
+      setRelayRoutes(routes);
+    }
+    forgetNet();
+    scheduleSync();
+    return overview();
+  });
+
+  app.patch<{ Params: { id: string }; Body: { name?: string; url?: string; token?: string } }>('/api/admin/livetv/relays/:id', async (req) => {
+    requireAdmin(req);
+    const old = requireRelay(req.params.id);
+    const b = req.body ?? {};
+    const next: Relay = {
+      ...old,
+      ...(b.name !== undefined ? { name: validName(b.name, 'Navnet på noden') } : {}),
+      ...(b.url !== undefined ? { url: validRelayUrl(b.url), country: null, checkedAt: null } : {}),
+      ...(b.token !== undefined && !/^•+$/.test(String(b.token)) ? { token: validRelayToken(b.token) } : {}),
+    };
+    setMeta('relays', relays().map((r) => (r.id === old.id ? next : r)));
+    forgetNet();
+    return overview();
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/livetv/relays/:id', async (req) => {
+    requireAdmin(req);
+    const old = requireRelay(req.params.id);
+    setMeta('relays', relays().filter((r) => r.id !== old.id));
+    const routes = relayRoutes();
+    for (const k of ['groups', 'sources', 'channels'] as const) for (const [key, v] of Object.entries(routes[k])) if (v === old.id) delete routes[k][key];
+    setRelayRoutes(routes);
+    forgetNet();
+    scheduleSync();
+    return overview();
+  });
+
+  /** «Test forbindelse»: token, landet noden står i (og denne serveren), og om SVT svarer gjennom den. */
+  app.post<{ Params: { id: string } }>('/api/admin/livetv/relays/:id/test', async (req) => {
+    requireAdmin(req);
+    const relay = requireRelay(req.params.id);
+    const r = await testRelay(relay);
+    if (r.ok) setMeta('relays', relays().map((x) => (x.id === relay.id ? { ...x, country: r.country, checkedAt: new Date().toISOString() } : x)));
+    req.log.info({ node: relay.name, ok: r.ok, land: r.country, hjemme: r.home, svt: r.svt, ms: r.ms }, `direkte-TV: test av noden ${relay.name}: ${r.ok ? `står i ${r.countryName ?? 'ukjent land'}` : r.error}`);
+    return r;
+  });
+
+  /** Hvor en kanalgruppe, en egen kilde eller én kanal hentes fra: en node, «direkte» (bare kanal) eller null (arv). */
+  app.put<{ Body: { kind?: string; key?: string; relayId?: string | null } }>('/api/admin/livetv/routes', async (req) => {
+    requireAdmin(req);
+    const b = req.body ?? {};
+    const { kind, key } = validRouteKey(b.kind, b.key);
+    if (kind === 'sources' && !sourceById(key)) throw badRequest('Ukjent kilde');
+    if (kind === 'channels' && !channelById(key)) throw badRequest('Ukjent kanal');
+    const routes = relayRoutes();
+    const v = b.relayId == null || b.relayId === '' ? null : String(b.relayId);
+    if (v === null) delete routes[kind][key];
+    else if (v === DIRECT) {
+      if (kind !== 'channels') throw badRequest('«direkte» gjelder bare én kanal (la gruppen stå tom for direkte)');
+      routes[kind][key] = DIRECT;
+    } else {
+      if (!relayById(v)) throw badRequest('Ukjent node');
+      routes[kind][key] = v;
+    }
+    setRelayRoutes(routes);
+    forgetNet();
+    scheduleSync();
+    return overview();
   });
 
   app.post('/api/admin/livetv/refresh', async (req) => {

@@ -1,7 +1,11 @@
 # Direkte-TV
 
 Skjold Media kan vise TV-kanaler med programoversikt (TV-guide). Vi bruker bare strømmer som **rettighetshaveren selv
-tilbyr gratis og åpent**. Innsamlede IPTV-lister med betal- og kabelkanaler er ikke lovlige, og Skjold leverer dem ikke.
+tilbyr gratis og åpent**: de offentlige kringkasterne, gratis nyhetskanaler og Pluto TV (gratis med reklame, se
+[Pluto TV](#pluto-tv)). Innsamlede IPTV-lister med betal- og kabelkanaler er ikke lovlige, og Skjold leverer dem ikke.
+
+Kanaler som er sperret utenfor et land, kan hentes gjennom en Skjold-node du selv har i landet – f.eks. SVT via hytta i
+Sverige (se [Utgang via en annen Skjold-node](#utgang-via-en-annen-skjold-node)).
 
 API-et står i [API.md § Direkte-TV](API.md#direkte-tv-docsdirekte-tvmd).
 
@@ -79,6 +83,13 @@ Serverloggen sier hvilken vei hver avspilling bruker:
 | 33 | France 24 Français | hele verden | `static.france24.com/live/F24_FR_HI_HLS`, [france24.com/fr/direct](https://www.france24.com/fr/direct) | – |
 | 34 | Al Jazeera English | hele verden | Al Jazeeras egen strøm (`live-hls-web-aje.getaj.net`), [aljazeera.com/live](https://www.aljazeera.com/live) | – |
 | 35 | NHK WORLD-JAPAN | hele verden | NHKs egen strøm (`nhkwlive-ojp.akamaized.net`), [nhk.or.jp/nhkworld/en/live](https://www3.nhk.or.jp/nhkworld/en/live/) | – |
+| 41 | Top Gear | Pluto TV, landet serveren står i | Plutos kanalliste (navnet «Top Gear»), spilt med en Pluto-økt | Plutos guide |
+| 42 | Star Trek | Pluto TV | «Star Trek: The Original Series» (Norge/Sverige), «Star Trek» (USA) | Plutos guide |
+| 43 | Star Trek Movies | Pluto TV | «Star Trek Movies» | Plutos guide |
+| 44 | Come Dine with Me | Pluto TV | «Come Dine with Me» (BBC-format) | Plutos guide |
+| 45 | Escape to the Country | Pluto TV | «Escape to the Country» (BBC) | Plutos guide |
+| 46 | The Graham Norton Show | Pluto TV | «The Graham Norton Show» (BBC) | Plutos guide |
+| 47 | Pluto TV Sci-Fi | Pluto TV | «Pluto TV Sci-Fi» | Plutos guide |
 
 Alle kildene står i `server/src/livetv/presets.ts` med kilde-side, vilkår/dokumentasjon og en kort merknad. Testene sjekker
 at hver kanal har en offisiell kilde på kringkasterens eget domene.
@@ -109,15 +120,112 @@ Eieren ba om disse. De kan ikke tilbys lovlig gratis her:
 | ABC | Amerikansk nettverkskanal, bare via amerikanske TV-leverandører og sperret utenfor USA. | ABC News Live er gratis i ABC News-appen og på abcnews.go.com (i USA). |
 | Fox | Amerikansk nettverks-/betalkanal, sperret utenfor USA. | FOX Weather og LiveNOW from FOX i egne apper (gratis med reklame der de er tilgjengelige). |
 | BBC One | Bare i Storbritannia med TV-lisens (BBC iPlayer). | BBC iPlayer i Storbritannia; BBC-programmer i Norge via NRK eller strømmetjenester. |
-| BBC Food | Kanalen ble lagt ned i 2008 (etterfølgeren BBC Lifestyle forsvant fra Norden i 2016). BBC Nordic er betal-TV. | BBC Nordic i TV-pakken, eller matprogrammer i NRK TV. |
-| Top Gear | Et program, ikke en åpen kanal. Top Gear-kanalen finnes bare i FAST-tjenester som Pluto TV, som ikke publiserer strømadresser. | Top Gear-kanalen i **Pluto TV-appen** (gratis med reklame) eller strømmetjenestene som har serien. |
-| Star Trek | Star Trek-kanalen finnes bare i Pluto TV-appen (Paramount), som ikke publiserer strømadresser. | Star Trek-kanalen i **Pluto TV-appen** eller Paramount+. |
+| BBC Food / BBC Home & Garden | BBC Food ble lagt ned i 2008, og BBC-kanalene i Norden er betal-TV. Pluto TV har ingen BBC Food- eller Home & Garden-kanal i Norge eller Sverige (iptv-org-listene 2.12.2026). | Pluto-kanalene med BBC-programmer: Top Gear, Come Dine with Me, Escape to the Country og The Graham Norton Show (over), eller matprogrammer i NRK TV. |
 | TV 2 (Danmark) | Kommersiell kanal; direktestrømmen krever TV 2 Play-abonnement. | TV 2 Play eller antenne-TV i Danmark. |
 | NASA TV | NASA la ned NASA TV-kanalen; NASA+ har ingen offentlig HLS-adresse. | NASA+ på plus.nasa.gov eller i NASA-appen (gratis). |
 | Euronews | Strømmen på euronews.com har tidsbegrensede nøkler uten offentlig API. | euronews.com/live eller Euronews' YouTube-kanal. |
 
-FAST-tjenester (Pluto TV, Samsung TV Plus, Plex, Roku) er lovlige i sine egne apper, men adressene inne i appene er ikke
-publisert for andre. Skjold henter dem ikke ut.
+Top Gear og Star Trek står ikke lenger her: de er Pluto TV-kanaler (se under). Andre FAST-tjenester (Samsung TV Plus,
+Plex, Roku) er lovlige i sine egne apper; Skjold henter ikke ut adresser fra dem.
+
+## Pluto TV
+
+Pluto TV (Paramount) er en gratis, reklamefinansiert TV-tjeneste (FAST). Kanalene er åpne på pluto.tv og i Pluto-appene,
+og Plex tilbyr de samme kanalene. **Reklamen ligger i strømmen og spilles slik Pluto sender den.** Skjold fjerner den ikke
+og hopper ikke over den. Plutos vilkår gjelder; bruk det privat.
+
+**Hvorfor Pluto-adressene fra iptv-org ikke virket:**
+
+- iptv-org-listene peker nå til `jmp2.uk/plu-<id>.m3u8`, en omdirigering hos en tredjepart som lager en Pluto-økt fra
+  sitt eget land. Eldre lister har Plutos gamle «stitcher»-adresse (`service-stitcher.clusters.pluto.tv/v1/stitch/…`) med
+  `deviceId=`, `sid=` tomme eller som plassholdere (`{{deviceId}}`). Plutos stitcher vil ha en gyldig økt: en enhets-id, en
+  økt-id per avspilling og (nå) et token fra Plutos oppstarts-API (`boot.pluto.tv`), slik Plutos egen nettspiller gjør.
+- Kanal-id-ene er ulike fra land til land (Top Gear har én id i Norge, en annen i Sverige), og Pluto gir strømmen til
+  landet økten er laget i.
+- Stitcheren skjøter inn reklamen med `#EXT-X-DISCONTINUITY`. I skjøtene kan kodek, oppløsning og tidsstempler endre seg.
+  Jellyfin fikk adressen rett, og ffmpeg kan stoppe ved en slik skjøt.
+- Plutos hovedliste sier ofte ikke hvilke kodeker strømmen har (`CODECS` mangler). Da valgte Skjold Jellyfin-veien.
+
+**Hva Skjold gjør nå** (`server/src/livetv/pluto.ts`):
+
+- Én fast enhets-id per server (`plutoDeviceId` i `livetv_meta`), en Pluto-økt fra `boot.pluto.tv/v4/start` (fornyes når
+  Pluto sier det, høyst hver 8. time) og en **ny `sid` per avspilling**, `deviceType=web`. Strømmen hentes med Plutos v2-
+  adresse (`…/v2/stitch/hls/channel/<id>/master.m3u8?…&jwt=…`). Svarer ikke oppstarts-API-et, brukes den gamle v1-adressen
+  med alle parameterne fylt inn.
+- Pluto-adresser i egne kilder (iptv-org, både `jmp2.uk/plu-<id>` og stitcher-adresser) gjenkjennes. Skjold tar kanal-id-en
+  og spiller den med sin egen økt; Jellyfin får `feed/ch/<kanal>.m3u8` i stedet for adressen i lista.
+- Pluto spilles **direkte via Skjold** (hls.js i nettleseren og spillerne i appene tåler skjøtene). Pluto sender alltid
+  H.264 + AAC, så manglende `CODECS` stopper ikke direkte avspilling for Pluto. Faller klienten tilbake til Jellyfin,
+  får ffmpeg listene gjennom Skjold med skjøtene urørt (`DISCONTINUITY-SEQUENCE` justeres når listen kortes ned), og
+  tuneren har «Ignore DTS» på.
+- Programoversikten kommer fra Plutos egen guide (`service-channels.clusters.pluto.tv/v2/guide/timelines`, ellers
+  `api.pluto.tv/v2/channels`), 24 timer frem. Det gjelder både de ferdige Pluto-kanalene og egne kilder med Pluto-kanaler
+  uten egen XMLTV-adresse (Skjold lager `feed/<kilde>.xml`).
+
+**Kanalene.** De ferdige Pluto-kanalene (nr. 41–47) slås opp på **navn** i Plutos kanalliste for landet. Navnene er hentet
+fra iptv-orgs `no_pluto.m3u` og `se_pluto.m3u` (2.12.2026). Finnes ikke kanalen i landet, sier **Test** det
+(«Pluto TV har ikke «…» i landet serveren står i»). Vil du ha alle Pluto-kanalene i et land, bruk *Alle Pluto TV-kanalene i
+et land* (Norge, Sverige, Danmark, Storbritannia, USA, Tyskland – listene fra iptv-org). Kanalene legges inn avslått; slå på
+dem du vil ha.
+
+**Region.** Pluto bestemmer landet ut fra IP-adressen. Skjold later ikke som det er et annet sted. Vil du ha Plutos svenske
+utvalg, sett «Pluto TV – gratis med reklame» (eller kilden) til å gå via en node i Sverige (under). Noden må da tillate
+`pluto.tv` og `plutotv.net`, og reklamen kan komme fra andre verter – se «Avvist nylig» på noden.
+
+**Test** viser reklameavbruddene: antall skjøter (`#EXT-X-DISCONTINUITY`) i medielisten, og de siste delene mellom dem med
+lengde og kodeker (første segment i hver del leses). «Ulike kodeker i delene» betyr at reklamen er kodet annerledes enn
+programmet – direkte avspilling tåler det, Jellyfin-veien kan stoppe.
+
+**Ikke prøvd mot Pluto:** utviklingsmiljøet nådde ikke pluto.tv. Oppstarts-API-et, guiden og stitcheren er laget etter
+hvordan Plutos nettspiller og åpne prosjekter bruker dem, og testet mot falske servere. Bruk **Test** på en Pluto-kanal.
+
+## Utgang via en annen Skjold-node
+
+NRK, SVT og DR sperrer direktestrømmene til hjemlandet. Har du en Skjold-node i et annet land – f.eks. Skjold Backup på
+hytta i Strømstad – kan Skjold Media hjemme hente kanalene gjennom den. Kringkasteren ser da nodens adresse. Bruk det
+privat, til kanaler du kunne sett der noden står.
+
+**Slik virker det** (`server/src/livetv/net.ts`, noden i `backup/videresend.js`):
+
+- Du velger node per kanalgruppe (f.eks. «Sverige – SVT»), per egen kilde eller per kanal. Kanal går foran gruppe/kilde,
+  og en kanal kan settes til «rett fra serveren» selv om gruppen går via noden.
+- For en kanal via noden går **alt** gjennom noden: oppslaget hos kringkasteren (f.eks. `api.svt.se`), hovedlisten,
+  medielistene, nøkkelen og segmentene – både ved direkte avspilling og i Jellyfin-veien (der går også segmentene via
+  Skjold, `/api/livetv/stream/<kanal>/seg/…`).
+- Skjold Media kaller `GET <node>/api/videresend?u=<https-adresse>` med `Authorization: Bearer <token>`. Noden strømmer
+  svaret rett videre og sier hvor det kom fra (`x-skjold-url`) etter omdirigeringer.
+- **Noden er ingen åpen proxy:** av som standard, delt token, bare fra Tailscale-adresser (kan slås av), bare HTTPS GET på
+  port 443, bare vertsnavnene du har tillatt (`svt.se` gir også `api.svt.se`), ingen IP-adresser, ingen vertsnavn som peker
+  til private adresser, omdirigeringer bare til tillatte verter, og bare `Range`, `Origin`, `Referer`, `User-Agent` og
+  `Accept` sendes videre (ingen informasjonskapsler).
+- **Ingen DRM-omgåelse.** Noden henter bare bytes. Skjold spiller ikke strømmer med SAMPLE-AES, FairPlay eller Widevine,
+  uansett hvor de hentes fra («Strømmen er DRM-beskyttet»). SVTs og DRs direktekanaler bruker vanlig HLS uten DRM i dag;
+  endrer det seg, sier «Test» fra.
+
+**Oppsett, steg for steg**
+
+På hytta (Skjold Backup, `http://hytta.<tailnet>.ts.net:8090`):
+
+1. Oppdater Skjold Backup (Innstillinger › Oppdatering) til en versjon med «Videresending for Skjold Media».
+2. Innstillinger › **Videresending for Skjold Media** › slå på. Et token lages.
+3. Sjekk **Tillatte verter**. Standard er `svt.se`, `svtplay.se` og `svtstatic.se`. Knappene «SVT», «DR» og «Pluto TV»
+   legger til forslag. La **Bare over Tailscale** stå på.
+4. Kopier **adressen** (maskin-til-maskin-porten, f.eks. `http://hytta.tailnet-navn.ts.net:8091`) og **tokenet**.
+5. Tailscale-ACL: hjemmeserveren (Skjold Media) må nå hytta på port 8091 (samme port som vakten bruker).
+
+I Skjold Media (Innstillinger › Server › Direkte-TV):
+
+1. **Utgang via en annen Skjold-node** › **Legg til node**: navn «Hytta», adressen og tokenet fra hytta.
+2. Trykk **Test forbindelse**. Den viser om noden svarer og godtar tokenet, hvilket land noden står i (og hvilket land
+   serveren står i), og om SVT svarer gjennom noden.
+3. Den første noden settes automatisk på «Sverige – SVT» (SVT1, SVT2, SVT Barn, Kunskapskanalen, SVT24). Legg til SVT-
+   kanalene under *Legg til kanaler* hvis de ikke er lagt til.
+4. Trykk **Test** på SVT1. Første steg viser «· via Hytta». Avviser noden en vert (SVTs CDN kan ha et annet vertsnavn enn
+   `svt.se`), står den under **Avvist nylig** på hytta – trykk på den for å tillate den, og test igjen.
+5. **DR (Danmark)** er bare et valg: sett «Danmark – DR» til en node i Danmark når du har en. På noden: knappen «DR».
+
+**Ikke prøvd herfra:** utviklingsmiljøet nådde ikke SVT, Cloudflare eller hytta. Videresendingen og Skjold Media er
+testet mot hverandre med falske kilder (samme protokoll).
 
 ## Gratis kanaler fra hele verden (Free-TV)
 
@@ -228,6 +336,9 @@ og på/av. Bruk bare kilder du har lov til å bruke.
 - **Kanaler** – nummer (bestemmer rekkefølgen), på/av, **Test** (prøver strømmen fra serveren) og fjern.
   **Nummerer på nytt** gir 1, 2, 3 … i dagens rekkefølge.
 - **Legg til kanaler** – de ferdige kanalene gruppert på land/språk med juridisk merknad og «bare i Norge»-merker.
+- **Utgang via en annen Skjold-node** – nodene (Test forbindelse, land), og hvor hver kanalgruppe og egen kilde hentes fra.
+  Per kanal velges det i kanallista («Som gruppen», «Rett fra serveren», «Via Hytta»).
+- **Alle Pluto TV-kanalene i et land** – iptv-orgs Pluto-lister per land.
 - **Ikke tilgjengelig gratis** – lista over.
 - **Avansert** – adressen Jellyfin bruker for å nå Skjold, SVT-nøkkelen.
 

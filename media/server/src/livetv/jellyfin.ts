@@ -13,7 +13,7 @@ import { qualityById, DEFAULT_PROFILE, type DeviceProfile } from '../playback/pr
 import { HttpError, notFound } from '../util/misc.js';
 import { GEO_LABEL, presetById } from './presets.js';
 import { PLACEHOLDER_DESC } from './epg.js';
-import { forgetGuide } from './feeds.js';
+import { forgetGuide, sourceHasPluto } from './feeds.js';
 import { activeChannels, channelsOf, feedUrl, meta, setMeta, sources, type ChannelRow } from './store.js';
 import { run } from '../db.js';
 import { noteJellyfinPlay } from './jfdiag.js';
@@ -75,7 +75,8 @@ async function doSync(opts: { refreshGuide?: boolean }): Promise<SyncResult> {
       }
       keepHosts.add(host!.Id);
       result.tuners++;
-      const path = src.kind === 'presets' ? feedUrl(`${src.id}.xml`) : src.xmltv_url;
+      // Egne kilder med Pluto-kanaler og uten egen XMLTV: Skjold lager oversikten fra Plutos guide
+      const path = src.kind === 'presets' || (!src.xmltv_url && sourceHasPluto(src.id)) ? feedUrl(`${src.id}.xml`) : src.xmltv_url;
       let providerId: string | null = null;
       if (path) {
         let prov = providers.find((p) => p.Id && p.Id === src.jf_listing_id) ?? providers.find((p) => p.Path === path);
