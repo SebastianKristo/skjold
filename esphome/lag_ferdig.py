@@ -33,6 +33,10 @@ PRODUKT = {
     # oppvåkning og brukt batteri). Oppdater med OTA fra ESPHome eller kommandolinjen (kabinett/jord/LES_MEG.md).
     "jord": {"filer": ["skjold-jord.yaml"], "kopier": [], "uten_oppdatering": True,
              "manifest": {"skjold-jord-manifest.json": ("Skjold Jord", [("ESP32-C3", "skjold-jord-firmware.bin")])}},
+    # Skjold Jord for LOLIN32 (LOLIN32 Lite-klone, ESP32): samme som jord, eget manifest (kabinett/jord-lolin32/LES_MEG.md).
+    # Ikke med i utgivelsen ennå: skjold-release.yml må kompilere skjold-jord-lolin32.yaml først.
+    "jord-lolin32": {"filer": ["skjold-jord-lolin32.yaml"], "kopier": [], "uten_oppdatering": True,
+                     "manifest": {"skjold-jord-lolin32-manifest.json": ("Skjold Jord for LOLIN32", [("ESP32", "skjold-jord-lolin32-firmware.bin")])}},
     "ir": {"filer": ["skjold-ir.yaml"], "kopier": ["skjold-ir-d1mini.yaml", "skjold-dokk.yaml"],
            "manifest": {"skjold-ir-manifest.json": ("Skjold IR", [("ESP32-C3", "skjold-ir-c3-firmware.bin"),
                                                                  ("ESP8266", "skjold-ir-d1mini-firmware.bin")]),
@@ -117,7 +121,7 @@ if __name__ == "__main__":
         ota(sys.argv[2] if len(sys.argv) > 2 else "ut")
         raise SystemExit(0)
     if len(sys.argv) < 2 or sys.argv[1] not in PRODUKT:
-        raise SystemExit("bruk: lag_ferdig.py sensor|bryter|ir|jord [ut]")
+        raise SystemExit("bruk: lag_ferdig.py sensor|bryter|ir|jord|jord-lolin32 [ut]")
     p, ut = PRODUKT[sys.argv[1]], sys.argv[2] if len(sys.argv) > 2 else "ut"
     os.makedirs(ut, exist_ok=True)
     for f in p["filer"]:

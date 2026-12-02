@@ -4,6 +4,8 @@ Trådløs jordfuktsensor på batteri. Den står i blomsterbedet eller i potta, m
 
 ![Skjold Jord](render/samlet.png) ![Delene](render/eksplodert.png) ![Bakfra](render/bak.png)
 
+**Har du et LOLIN32 Lite-kort (ESP32) i stedet for XIAO?** Se [Skjold Jord for LOLIN32](../jord-lolin32/LES_MEG.md): eget hus, samme fastvarefunksjoner og samme navn i Home Assistant.
+
 **Mål:** 61 × 64 × 19 mm (huset), pluss sensoren og spydet under. Huset står over bakken. Sensoren går ca. 68 mm ned i jorda, og et spyd ved siden av holder huset stødig.
 
 ## Deler
