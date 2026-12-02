@@ -9,6 +9,8 @@ import type { Asset } from '../types';
 import type { IconName } from './Icon';
 import { useSidebarLayout } from './layout';
 import { IconButton, T } from './ui';
+import { choose } from './Dialog';
+import { GlassKapsel, GlassKnapp, KapselKnapp } from './visning/Kontroller';
 import { ValgtArk } from './ValgtArk';
 
 export type SelAction = { icon: IconName; label: string; run: (ids: string[]) => Promise<unknown> | void; danger?: boolean; fill?: string };
@@ -37,8 +39,10 @@ export function SelectionBar({ actions }: { actions: SelAction[] }) {
   const sidebar = useSidebarLayout();
   if (!sel.active) return null;
   const ids = [...sel.ids];
-  // Telefon: antall og ✕ øverst, handlingene i et ark nederst (ValgtArk). Nettbrett og web: alt i linjen øverst.
-  const ark = !sidebar && Platform.OS !== 'web';
+  // Nettbrett og web: en flytende rad i glass nederst (lukk, del, antall og handlingene, slett).
+  if (sidebar) return <ValgtFlyt ids={ids} actions={actions} bunn={insets.bottom} />;
+  // Telefon: antall og ✕ øverst, handlingene i et ark nederst (ValgtArk). Web på telefon: alt i linjen øverst.
+  const ark = Platform.OS !== 'web';
   return (
     <>
       <View style={[s.bar, { paddingTop: (sidebar ? 0 : insets.top) + 8 }]}>
@@ -53,7 +57,35 @@ export function SelectionBar({ actions }: { actions: SelAction[] }) {
   );
 }
 
+/** Raden nederst på nettbrett mens du velger: ✕, del, «3 valgt» med favoritt, album og mer, og slett for seg. */
+function ValgtFlyt({ ids, actions, bunn }: { ids: string[]; actions: SelAction[]; bunn: number }) {
+  const tom = !ids.length;
+  const finn = (icon: IconName) => actions.find((a) => a.icon === icon);
+  const del = finn('share');
+  const slett = finn('trash');
+  const midt = (['heart', 'album', 'download'] as IconName[]).map(finn).filter(Boolean) as SelAction[];
+  const resten = actions.filter((a) => a !== del && a !== slett && !midt.includes(a));
+  const mer = async () => {
+    const v = await choose('Flere valg', resten.map((a) => ({ value: a.label, label: a.label, icon: a.icon })));
+    const a = resten.find((r) => r.label === v);
+    if (a) await a.run(ids);
+  };
+  return (
+    <View style={[s.flyt, { bottom: Math.max(bunn, 8) + 14 }]} pointerEvents="box-none">
+      <GlassKnapp icon="close" label="Avbryt valg" onPress={() => select.clear()} />
+      {del ? <GlassKnapp icon="share" label={del.label} disabled={tom} onPress={() => void del.run(ids)} /> : null}
+      <GlassKapsel>
+        <T weight="semibold" size={16} color="#fff" style={{ paddingHorizontal: 14 }} accessibilityLiveRegion="polite">{tom ? 'Velg bilder' : `${count(ids.length)} valgt`}</T>
+        {tom ? null : midt.map((a) => <KapselKnapp key={a.label} icon={a.icon} label={a.label} onPress={() => void a.run(ids)} />)}
+        {!tom && resten.length ? <KapselKnapp icon="more" label="Flere valg" onPress={() => void mer()} /> : null}
+      </GlassKapsel>
+      {slett ? <GlassKnapp icon="trash" label={slett.label} color={colors.danger} disabled={tom} onPress={() => void slett.run(ids)} /> : null}
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  flyt: { position: 'absolute', left: 0, right: 0, zIndex: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   bar: {
     position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20, flexDirection: 'row', alignItems: 'center', gap: 2,
     paddingHorizontal: 8, paddingBottom: 8, backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.line,

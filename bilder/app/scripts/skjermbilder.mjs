@@ -110,10 +110,10 @@ for (const [view, opts] of Object.entries(VIEWS)) {
   await shot(page, `${view}-kart-klynge`);
 
   await page.goto(`${BASE}/album`);
-  await page.getByText('Sommer i Lofoten').waitFor();
+  await page.getByText('Sommer i Lofoten').last().waitFor();
   await page.waitForTimeout(1000);
   await shot(page, `${view}-album`);
-  await page.getByText('Sommer i Lofoten').click();
+  await page.getByText('Sommer i Lofoten').last().click();
   await page.waitForTimeout(1500);
   await shot(page, `${view}-album-lofoten`);
 

@@ -50,8 +50,10 @@ export function AssetImage({ id, kind = 'thumb', thumbhash, style, fit = 'cover'
 }
 
 /** En rute i rutenettet: bildet, videotid, LIVE-merke, favoritt og avkrysning når du velger flere. */
-export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onPress, onLongPress, gap = 2 }: {
+export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onPress, onLongPress, gap = 2, stor }: {
   asset: Asset; size: number; selecting?: boolean; selected?: boolean; onPress?: (a: Asset) => void; onLongPress?: (a: Asset) => void; gap?: number;
+  /** Stor rute (utvalgt bilde på nettbrett): hent forhåndsvisningen, så bildet blir skarpt. */
+  stor?: boolean;
 }) {
   return (
     <Pressable
@@ -65,7 +67,7 @@ export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onP
       style={(st) => [{ width: size, height: size, padding: gap / 2 }, (st as { hovered?: boolean }).hovered && !selecting && { opacity: 0.88 }]}
     >
       <View style={[s.inner, selected && s.innerSel]}>
-        <AssetImage id={asset.id} thumbhash={asset.thumbhash} />
+        <AssetImage id={asset.id} thumbhash={asset.thumbhash} kind={stor ? 'preview' : 'thumb'} />
         {asset.type === 'video' ? (
           <View style={s.video}>
             <T size={11} weight="semibold" mono style={s.shadow}>{duration(asset.durationMs) || 'Video'}</T>

@@ -56,3 +56,36 @@ export function lagTikker(minMs = 40) {
     nullstill(nokkel: string | null = null) { forrige = nokkel; },
   };
 }
+
+// ---------- Årsskrubberen på nettbrett (pillene langs høyre kant) ----------
+
+/** Plassen langs sporet (0 – sporH) for en rulleposisjon. */
+export function sporFraRull(y: number, sporH: number, maxRull: number): number {
+  if (maxRull <= 0 || sporH <= 0) return 0;
+  return (Math.min(maxRull, Math.max(0, y)) / maxRull) * sporH;
+}
+
+/** Rulleposisjonen for en plass langs sporet (det motsatte av sporFraRull). */
+export function rullFraSpor(pos: number, sporH: number, maxRull: number): number {
+  if (sporH <= 0) return 0;
+  return Math.min(1, Math.max(0, pos / sporH)) * Math.max(0, maxRull);
+}
+
+export interface Skrubbermerke { key: string; y: number; year: string; label: string }
+
+/**
+ * Årspillene langs skrubberen: ett per år der året starter, uten å kollidere (minst `minAvstand` mellom), og uten
+ * de som ville ligget under pillen for måneden du er i (`naa` ± halve `skjulRundt`).
+ */
+export function skrubberPiller<M extends Skrubbermerke>(merker: readonly M[], sporH: number, maxRull: number, minAvstand: number, naa?: number | null, skjulRundt = 0): (M & { pos: number })[] {
+  const alle = merker.map((m) => ({ ...m, pos: sporFraRull(m.y, sporH, maxRull) }));
+  const skjul = naa != null && skjulRundt > 0 ? { fra: naa - skjulRundt / 2, til: naa + skjulRundt / 2 } : null;
+  return aarsEtiketter(alle, minAvstand, skjul);
+}
+
+/** Måneden du er i: det siste merket som starter over (eller på) y. */
+export function merkeVedRull<M extends { y: number }>(merker: readonly M[], y: number): M | undefined {
+  let m: M | undefined = merker[0];
+  for (const x of merker) { if (x.y <= y + 1) m = x; else break; }
+  return m;
+}

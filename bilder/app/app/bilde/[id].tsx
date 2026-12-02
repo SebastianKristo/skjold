@@ -24,7 +24,7 @@ import { NY_REDIGERING } from '../../src/redigering/justering';
 import { toast } from '../../src/store';
 import { VideoPage } from '../../src/components/VideoPage';
 import { fitSize, ZoomImage, type ZoomKommando } from '../../src/components/ZoomImage';
-import { BRED_VISNING, INFO_BREDDE, INFO_NOKKEL, infoValgNa, Verktoyrad, type Verktoy } from '../../src/components/visning/Verktoyrad';
+import { BRED_VISNING, INFO_BREDDE, INFO_NOKKEL, infoValgNa } from '../../src/components/visning/Verktoyrad';
 import { dialogApen, DialogHost, ToastHost } from '../../src/components/Dialog';
 import { getJson, setJson } from '../../src/storage';
 import { getViewerList } from '../../src/store';
@@ -39,9 +39,10 @@ import type { Asset, AssetDetail } from '../../src/types';
  * filmstripen og del / favoritt, info, rediger / slett nederst. Trykk på bildet skjuler og viser dem.
  * Levende bilder: hold LIVE-pillen under datokapselen (eller bildet) for å spille bevegelsen; et kort trykk på pillen
  * slår automatisk avspilling av og på (huskes på enheten).
- * Brede skjermer (fra 900 punkter: web på PC og Mac, iPad liggende) får et eget oppsett: tilbake øverst til venstre,
- * én verktøyrad øverst til høyre (Del, Rediger, Zoom, Info, Favoritt, Slett, «⋯»), piler på kantene og infopanelet
- * fast til høyre (valget huskes). Filmstripen kommer fram nederst når musa er der. Tastene står i verktøyraden.
+ * Brede skjermer (fra 900 punkter: iPad, web på PC og Mac) får et eget oppsett i glass: tilbake og en kapsel med
+ * del og favoritt øverst til venstre, datokapselen i midten, og en kapsel med rediger, info, slett og «⋯» til høyre
+ * (zoom også på web). Filmstripen står nederst så lenge kontrollene vises, pilene står på kantene, og infopanelet
+ * står fast til høyre (valget huskes). Tastene: ← → Esc i e f Delete + −.
  * Dra bildet (eller videoen) ned for å lukke: det følger fingeren og krymper litt, og bakgrunnen tones ut. Slipper du
  * langt nok ned eller med fart, lukkes visningen; ellers spretter bildet tilbake. Dra opp åpner infopanelet.
  */
@@ -451,16 +452,17 @@ export default function Viewer() {
 
   const data = useMemo(() => list, [list]);
 
-  // Verktøyraden på brede skjermer.
-  const verktoy: Verktoy[] = [
-    { id: 'del', icon: 'share', label: 'Del', onPress: () => { if (current) void A.shareAssets([current.id]); } },
-    { id: 'rediger', icon: 'sliders', label: erBilde ? 'Rediger' : 'Videoer kan ikke redigeres ennå', tast: 'E', onPress: apneRedigering, dempet: !erBilde },
-    { id: 'zoom', icon: zoomed ? 'zoomOut' : 'zoomIn', label: zoomed ? 'Zoom ut' : 'Zoom inn', tast: '+ −', onPress: () => zoom('veksle'), dempet: !erBilde },
-    { id: 'info', icon: 'info', label: info ? 'Skjul info' : 'Vis info', tast: 'I', onPress: veksleInfo, aktiv: info },
-    { id: 'favoritt', icon: 'heart', label: isFav ? 'Fjern fra favoritter' : 'Favoritt', tast: 'F', onPress: () => void toggleFav(), color: isFav ? colors.accent : undefined, fill: isFav ? colors.accent : undefined },
-    { id: 'slett', icon: 'trash', label: 'Slett', tast: 'Del', onPress: () => void remove() },
-    { id: 'mer', icon: 'more', label: 'Mer', onPress: () => setMeny(true) },
-  ];
+  const datoKnapp = (
+    <Pressable onPress={bred ? veksleInfo : () => setInfo((v) => !v)} accessibilityRole="button" accessibilityLabel={`${kapsel.dag} ${kapsel.tid}. ${info ? 'Skjul' : 'Vis'} info`}
+      style={(p) => [p.pressed && { transform: [{ scale: 0.97 }] }]}>
+      <Glass interactive style={{ height: KNAPP }}>
+        <View style={st.kapsel}>
+          <T weight="semibold" size={14} color="#fff" numberOfLines={1}>{kapsel.dag}</T>
+          <T size={11.5} mono color="rgba(242,242,238,0.72)" numberOfLines={1}>{kapsel.tid}</T>
+        </View>
+      </Glass>
+    </Pressable>
+  );
 
   return (
     <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
@@ -494,25 +496,30 @@ export default function Viewer() {
 
         {chrome && bred ? (
           <Animated.View style={[st.top, st.toppBred, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
+            <View style={[StyleSheet.absoluteFill, st.toppMidtBred, { paddingTop: toppY }]} pointerEvents="box-none">
+              {datoKnapp}
+              {isLive ? <View style={{ marginTop: 8 }}><LivePille auto={auto} spiller={live.playing !== null} onAuto={toggleLive} onHoldStart={holdStart} onHoldSlutt={holdEnd} /></View> : null}
+            </View>
             <View style={st.toppVenstre} pointerEvents="box-none">
               <GlassKnapp icon="back" label="Lukk (Esc)" onPress={close} />
-              {isLive ? <LivePille auto={auto} spiller={live.playing !== null} onAuto={toggleLive} onHoldStart={holdStart} onHoldSlutt={holdEnd} /> : null}
+              <GlassKapsel>
+                <KapselKnapp icon="share" label="Del" onPress={() => { if (current) void A.shareAssets([current.id]); }} />
+                <KapselKnapp icon="heart" label={isFav ? 'Fjern fra favoritter (F)' : 'Favoritt (F)'} onPress={() => void toggleFav()} color={isFav ? colors.accent : '#fff'} fill={isFav ? colors.accent : undefined} />
+              </GlassKapsel>
             </View>
-            <Verktoyrad verktoy={verktoy} />
+            <GlassKapsel>
+              <KapselKnapp icon="sliders" label={erBilde ? 'Rediger (E)' : 'Videoer kan ikke redigeres ennå'} onPress={apneRedigering} color={erBilde ? '#fff' : 'rgba(242,242,238,0.4)'} />
+              {Platform.OS === 'web' && erBilde ? <KapselKnapp icon={zoomed ? 'zoomOut' : 'zoomIn'} label={zoomed ? 'Zoom ut (−)' : 'Zoom inn (+)'} onPress={() => zoom('veksle')} /> : null}
+              <KapselKnapp icon="info" label={info ? 'Skjul info (I)' : 'Vis info (I)'} onPress={veksleInfo} aktiv={info} />
+              <KapselKnapp icon="trash" label="Slett (Delete)" onPress={() => void remove()} />
+              <KapselKnapp icon="more" label="Mer" onPress={() => setMeny(true)} />
+            </GlassKapsel>
           </Animated.View>
         ) : chrome ? (
           <Animated.View style={[st.top, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
             <GlassKnapp icon="back" label="Lukk" onPress={close} />
             <View style={st.toppMidt} pointerEvents="box-none">
-              <Pressable onPress={() => setInfo((v) => !v)} accessibilityRole="button" accessibilityLabel={`${kapsel.dag} ${kapsel.tid}. Vis info`}
-                style={(p) => [p.pressed && { transform: [{ scale: 0.97 }] }]}>
-                <Glass interactive style={{ height: KNAPP }}>
-                  <View style={st.kapsel}>
-                    <T weight="semibold" size={14} color="#fff" numberOfLines={1}>{kapsel.dag}</T>
-                    <T size={11.5} mono color="rgba(242,242,238,0.72)" numberOfLines={1}>{kapsel.tid}</T>
-                  </View>
-                </Glass>
-              </Pressable>
+              {datoKnapp}
               {isLive ? (
                 <View style={{ marginTop: 8 }}>
                   <LivePille auto={auto} spiller={live.playing !== null} onAuto={toggleLive} onHoldStart={holdStart} onHoldSlutt={holdEnd} />
@@ -523,7 +530,8 @@ export default function Viewer() {
           </Animated.View>
         ) : null}
 
-        {bred && stripe && list.length > 1 ? (
+        {/* Filmstripen: alltid med kontrollene på nettbrett; på web også når musa er nederst. */}
+        {bred && (stripe || chrome) && !lysbilder && list.length > 1 ? (
           <View style={st.stripeBred} pointerEvents="box-none">
             <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} />
           </View>
@@ -599,6 +607,7 @@ const st = StyleSheet.create({
   bunnRad: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },
   toppBred: { justifyContent: 'space-between', paddingHorizontal: 16 },
   toppVenstre: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  toppMidtBred: { alignItems: 'center' },
   navBred: { position: 'absolute', top: '50%', marginTop: -23 },
   stripeBred: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 14, paddingBottom: 16, backgroundColor: 'rgba(0,0,0,0.45)' },
   sideBred: { width: INFO_BREDDE },

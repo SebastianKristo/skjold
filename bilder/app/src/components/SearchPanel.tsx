@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { useIsWide, useQuery } from '../hooks';
 import { closeSearch, hasSearch, runSearch, SEARCH_TYPES, useSearchPanel } from '../search';
-import { nativeTabs } from './layout';
 import { colors, fonts } from '../theme';
 import type { SearchFilters } from '../types';
 import { Icon } from './Icon';
@@ -54,7 +53,7 @@ function SearchPanel({ initial }: { initial: SearchFilters }) {
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Pressable style={[StyleSheet.absoluteFill, s.dim]} onPress={closeSearch} accessibilityLabel="Lukk søket" />
-      <View style={[s.panel, wide ? [s.panelWide, nativeTabs && { top: insets.top + 12 }] : [s.panelPhone, { paddingTop: insets.top + 10 }]]} accessibilityViewIsModal>
+      <View style={[s.panel, wide ? [s.panelWide, { top: insets.top + 12 }] : [s.panelPhone, { paddingTop: insets.top + 10 }]]} accessibilityViewIsModal>
         <View style={s.field}>
           <Icon name="search" size={19} color={colors.accent} />
           <TextInput
