@@ -13,7 +13,10 @@ API-et står i [API.md § Direkte-TV](API.md#direkte-tv-docsdirekte-tvmd).
 - **Skjold lager kildene.** For de ferdige kanalene lager Skjold sin egen spilleliste og sin egen XMLTV:
   - `/api/livetv/feed/presets.m3u` – kanalene med nummer (`tvg-chno`). Adressen til hver kanal peker tilbake til Skjold.
   - `/api/livetv/feed/ch/<kanal>.m3u8` – slår opp strømmen hos kringkasteren **når Jellyfin åpner kanalen** (NRK og SVT
-    gir adresser med tidsbegrensede nøkler) og gir spillelisten videre med absolutte adresser.
+    gir adresser med tidsbegrensede nøkler) og gir hovedlisten videre med én variant. Adressen til medielisten peker
+    tilbake til Skjold (se «Krypterte strømmer» under).
+  - `/api/livetv/stream/<kanal>/media.m3u8` og `/api/livetv/stream/<kanal>/key` – medielisten og AES-128-nøkkelen for
+    Jellyfin. Adressene er signert og tidsbegrenset (medielisten 24 timer, nøkkelen 10–20 min).
   - `/api/livetv/feed/presets.xml` – programoversikten fra kringkasternes egne tablå-API-er (fra i går til 7 dager frem).
     Kanaler uten offentlig tablå får plassholdere («DW English – direkte») så rutenettet ikke er tomt.
   Adressene har en hemmelig nøkkel og er bare ment for Jellyfin. Den innebygde Jellyfin når dem på
@@ -110,6 +113,33 @@ Jellyfin får én variant av strømmen: aldri en ren lydvariant, helst H.264, he
 én spilleliste), den beste opp til 6 Mbit/s. Serverloggen sier hvilken variant som ble valgt («variant valgt for
 Jellyfin») og hvilke spor Jellyfin fant («direkte-TV (jellyfin)», med en advarsel når det ikke finnes noe bildespor).
 
+### Krypterte strømmer (AES-128) og lange lister
+
+NRK sender direktestrømmene med vanlig HLS-kryptering: `#EXT-X-KEY:METHOD=AES-128,URI=…`. Det er ikke DRM. Nøkkelen
+ligger på en åpen adresse, og hls.js og alle nettlesere spiller strømmen direkte. Men ffmpeg i Jellyfin henter nøkkelen
+uten overskriftene nettleseren sender, og NRK-listen har over 3000 segmenter (ca. 3,8 timer tidsforskyvning). Får ikke
+ffmpeg nøkkelen, blir segmentene uleselige: svart bilde og en lastesirkel.
+
+Derfor går medielisten gjennom Skjold-serveren for alle de ferdige kanalene (NRK, SVT, DR og de andre):
+
+- **Fersk liste:** Skjold henter hovedlisten og medielisten fra kringkasteren hver gang Jellyfin ber om dem. Svarer
+  kringkasteren 401/403/404/410 på medielisten (utløpt token), slås kanalen opp på nytt, og samme variant brukes.
+- **Live-kanten:** listen kortes ned til de siste 10 segmentene. `EXT-X-MEDIA-SEQUENCE` og
+  `EXT-X-DISCONTINUITY-SEQUENCE` justeres, så IV-en og tidslinjen stemmer. En EVENT-liste blir en vanlig direkte-liste.
+- **Nøkkelen:** `URI` i `#EXT-X-KEY` skrives om til `/api/livetv/stream/<kanal>/key`. Serveren henter nøkkelen slik en
+  spiller gjør: først uten overskrifter, så med `Origin`/`Referer` fra kanalens egen side (NRK: `https://tv.nrk.no`,
+  SVT: `https://www.svtplay.se`, DR: `https://www.dr.dk`). Svaret må være 16 byte. Nøkkelen bufres i 2 minutter, og
+  serveren husker hvilke overskrifter som virket.
+- **Segmentene** går rett til kringkasterens CDN. De virker uten overskrifter.
+- **Bare Jellyfin:** adressene under `/stream/` er signert med den hemmelige feed-nøkkelen (HMAC) og har utløpstid.
+  Signaturen gjelder én kanal og én adresse hos kringkasteren, så de kan ikke brukes til å hente noe annet.
+- SAMPLE-AES, FairPlay og Widevine røres ikke (det er DRM), og geosperrer omgås ikke: nøkkelen hentes fra
+  Skjold-serveren, som står i hjemlandet.
+
+Kan ikke nøkkelen hentes, står feilen rødt ved kanalen i *Innstillinger › Server › Direkte-TV › Kanaler*, for eksempel
+«NRK ga 403 på nøkkelen – strømmen kan bare ses fra Norge (eller adressen er utløpt)». Serverloggen har samme linje
+(`direkte-TV: NRK1: …`), og `direkte-TV: nøkkelen hentet for Jellyfin` (med hvilke overskrifter) når den virker.
+
 ### Svart bilde? Bruk «Test»
 
 *Innstillinger › Server › Direkte-TV › Kanaler › Test* henter kanalen fra serveren slik Jellyfin gjør det og viser
@@ -118,6 +148,18 @@ eget spor, om segmentene er MPEG-TS eller fMP4, om de er kryptert, og om det fak
 sier hva som er galt: ingen variant med bilde, segmenter uten bildespor, 403 fra kilden (geosperre/utløpt nøkkel), DRM –
 eller at strømmen har bilde og lyd, og at feilen da ligger i omkodingen (se Logger › Varsler, og prøv
 Transkoding › Maskinvareakselerasjon = Av).
+
+For krypterte strømmer viser «Test» også:
+
+- **Medielisten:** antall segmenter, listetypen (`EXT-X-PLAYLIST-TYPE`, f.eks. EVENT) og første sekvensnummer
+  (`EXT-X-MEDIA-SEQUENCE`). **Lang liste** sier hvor mye tidsforskyvning listen har, og at Jellyfin bare får de siste 10.
+- **Nøkkelen:** vertsnavnet og den maskerte adressen (tokens vises aldri, og heller ikke selve nøkkelen), svaret
+  uten overskrifter og med Origin/Referer (HTTP-status og antall byte, ✓ på det som virker), og om IV-en kommer fra
+  taggen eller fra sekvensnummeret.
+- **Segment (dekryptert):** segmentet fra live-kanten dekryptert med AES-128-CBC, og bilde- og lydsporene i det.
+
+Konklusjonen sier hva som var galt (f.eks. at nøkkelen bare virker med overskrifter, eller at NRK ga 403) og hva Skjold
+gjør med det.
 
 ## Legge til en egen lovlig kilde
 

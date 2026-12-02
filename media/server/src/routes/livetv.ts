@@ -16,13 +16,15 @@ import { HttpError, badRequest, notFound, now } from '../util/misc.js';
 import { engineMode, engineState } from '../engine/state.js';
 import { jfFetch } from '../engine/jellyfin/client.js';
 import { FREE_TV_COUNTRIES, cleanChannel, freeTvCountry, freeTvSource } from '../livetv/freetv.js';
-import { parseM3u, absolutizePlaylist, singleVariantPlaylist, parseMasterPlaylist, pickVariant, type M3uChannel } from '../livetv/m3u.js';
+import { parseM3u, parseMasterPlaylist, pickVariant, type M3uChannel } from '../livetv/m3u.js';
 import { diagnoseStream } from '../livetv/diagnose.js';
 import { effectiveHwAccel, hwFallback } from '../engine/jellyfin/transcode.js';
 import type { PresetChannel } from '../livetv/presets.js';
 import { parseXmltv } from '../livetv/xmltv.js';
 import { GEO_LABEL, NOT_AVAILABLE, PRESET_GROUPS, PRESETS, presetById } from '../livetv/presets.js';
 import { resolveStream, forgetResolved } from '../livetv/resolve.js';
+import { proxiedMaster, proxiedMedia, mediaPlaylistFor, keyFor, verifyStream } from '../livetv/stream.js';
+import { maskUrl, streamProblem, setStreamProblem, hostOf } from '../livetv/hls.js';
 import { presetXmltv, sourceM3u, guideStatus, forgetGuide } from '../livetv/feeds.js';
 import {
   PRESET_SOURCE, activeCount, channelById, channels, channelsOf, defaultInternalUrl, ensurePresetSource, feedKeyOk, freeNumber,
@@ -34,7 +36,7 @@ import {
 } from '../livetv/jellyfin.js';
 
 /** Offentlige stier (nøkkel / uforutsigbare id-er) – brukes i index.ts. */
-export const LIVETV_PUBLIC = /^\/api\/livetv\/(feed|images)\//;
+export const LIVETV_PUBLIC = /^\/api\/livetv\/(feed|images|stream)\//;
 
 const UA = 'SkjoldMedia/1 (+https://github.com/SebastianKristo/skjold)';
 const MAX_LIST_BYTES = 30 * 1024 * 1024;
@@ -136,6 +138,22 @@ function logPick(req: FastifyRequest, channel: string, source: string, text: str
   else req.log.info(info, 'direkte-TV: variant valgt for Jellyfin');
 }
 
+/** Feil på medielisten eller nøkkelen: én advarsel per kanal i minuttet (ffmpeg prøver igjen hvert par sekunder). */
+const lastProblemLog = new Map<string, number>();
+function logStreamProblem(req: FastifyRequest, channel: string, what: string, message: string, url: string) {
+  const t = Date.now();
+  if (t - (lastProblemLog.get(channel) ?? 0) < 60_000) return;
+  lastProblemLog.set(channel, t);
+  req.log.warn({ channel, what, host: hostOf(url), address: maskUrl(url) }, `direkte-TV: ${channel}: ${message}`);
+}
+const lastKeyLog = new Map<string, number>();
+function logKeyOk(req: FastifyRequest, channel: string, url: string, via: string | null) {
+  const t = Date.now();
+  if (t - (lastKeyLog.get(channel) ?? 0) < 10 * 60_000) return;
+  lastKeyLog.set(channel, t);
+  req.log.info({ channel, host: hostOf(url), via }, 'direkte-TV: nøkkelen hentet for Jellyfin');
+}
+
 const customId = (sourceId: string, key: string) => `c_${crypto.createHash('sha1').update(`${sourceId}\n${key}`).digest('hex').slice(0, 16)}`;
 
 /** Leser en egen M3U-liste og legger kanalene inn (eksisterende kanaler beholder nummer og på/av). */
@@ -208,6 +226,8 @@ function adminChannel(c: ChannelRow, src: SourceRow | undefined) {
     color: p?.color ?? null,
     hasGuide: p ? !!p.epg && (p.epg.kind !== 'svt' || !!liveSettings().svtApiKey) : !!src?.xmltv_url,
     streamUrl: p ? null : c.stream_url,
+    /** Siste feil på strømmen (f.eks. «NRK ga 403 på nøkkelen – …»), null når den virker */
+    streamError: streamProblem(c.id)?.message ?? null,
   };
 }
 
@@ -348,10 +368,43 @@ export default async function livetvRoutes(app: FastifyInstance) {
       if (!r.text.trimStart().startsWith('#EXTM3U')) throw new Error('ikke HLS');
       logPick(req, row.name, sourceLabel(preset, url), r.text);
       reply.header('Cache-Control', 'no-store');
-      return reply.type('application/vnd.apple.mpegurl').send(absolutizePlaylist(singleVariantPlaylist(r.text), r.finalUrl));
+      // Medielisten (og nøkkelen) går via Skjold: kortet ned til live-kanten og med nøkkelen hentet slik en spiller gjør
+      const isMaster = parseMasterPlaylist(r.text).variants.length > 0;
+      return reply.type('application/vnd.apple.mpegurl').send(isMaster ? proxiedMaster(row.id, r.text, r.finalUrl) : proxiedMedia(row.id, r.text, r.finalUrl));
     } catch {
       forgetResolved(preset.id);
       return reply.redirect(url, 302);
+    }
+  });
+
+  // Medielisten og nøkkelen for Jellyfin (signerte, tidsbegrensede adresser fra hovedlisten over – livetv/stream.ts)
+  app.get<{ Params: { id: string }; Querystring: { r?: string; u?: string; x?: string; s?: string } }>('/api/livetv/stream/:id/media.m3u8', async (req, reply) => {
+    const kind = req.query.r === 'a' ? 'a' : 'v';
+    if (!verifyStream(req.params.id, kind, req.query.u, req.query.x, req.query.s)) throw notFound();
+    const row = channelById(req.params.id);
+    if (!row) throw notFound();
+    try {
+      const text = await mediaPlaylistFor(row.id, presetById(row.preset_id) ?? null, kind, req.query.u!);
+      reply.header('Cache-Control', 'no-store');
+      return reply.type('application/vnd.apple.mpegurl').send(text);
+    } catch (e: any) {
+      logStreamProblem(req, row.name, 'medielisten', String(e?.message ?? e), req.query.u!);
+      throw e;
+    }
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { u?: string; x?: string; s?: string } }>('/api/livetv/stream/:id/key', async (req, reply) => {
+    if (!verifyStream(req.params.id, 'key', req.query.u, req.query.x, req.query.s)) throw notFound();
+    const row = channelById(req.params.id);
+    if (!row) throw notFound();
+    try {
+      const { key, via } = await keyFor(row.id, presetById(row.preset_id) ?? null, req.query.u!);
+      logKeyOk(req, row.name, req.query.u!, via);
+      reply.header('Cache-Control', 'no-store');
+      return reply.type('application/octet-stream').send(key);
+    } catch (e: any) {
+      logStreamProblem(req, row.name, 'nøkkelen', String(e?.message ?? e), req.query.u!);
+      throw e;
     }
   });
 
@@ -610,7 +663,11 @@ export default async function livetvRoutes(app: FastifyInstance) {
       return { ok: false, ms: Date.now() - started, error: String(e?.message ?? e), diagnosis: null, transcoding };
     }
     // Henter strømmen slik ffmpeg i Jellyfin gjør, og sier hva som finnes i den (varianter, kodeker, bilde/lyd)
-    const diagnosis = await diagnoseStream(url, { source: p ? sourceLabel(p, url) : 'egen adresse', userAgent: p ? null : src?.user_agent ?? null });
+    const diagnosis = await diagnoseStream(url, { source: p ? sourceLabel(p, url) : 'egen adresse', userAgent: p ? null : src?.user_agent ?? null, preset: p ?? null });
+    if (diagnosis.key) {
+      setStreamProblem(c.id, diagnosis.key.error);
+      if (diagnosis.key.error) req.log.warn({ channel: c.name, host: diagnosis.key.host, attempts: diagnosis.key.attempts }, `direkte-TV: ${c.name}: ${diagnosis.key.error}`);
+    }
     req.log.info({ channel: c.name, ok: diagnosis.ok, source: diagnosis.source, address: diagnosis.address, hasVideo: diagnosis.hasVideo, steps: diagnosis.steps, verdict: diagnosis.verdict }, 'direkte-TV: test av kanalen');
     const reachable = diagnosis.steps[0]?.ok ?? false;
     return { ok: diagnosis.ok, ms: Date.now() - started, error: diagnosis.ok ? null : reachable ? diagnosis.verdict : diagnosis.steps[0]?.detail ?? diagnosis.verdict, diagnosis, transcoding };

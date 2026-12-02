@@ -10,7 +10,7 @@ Send `Authorization: Bearer <token>` on every request. For URLs consumed by play
 `<video>` / AVPlayer / ExoPlayer, append `?token=<token>` (or `&token=`) instead – the server accepts both.
 All URLs returned by the server (`posterUrl`, `url`, ...) are **relative** paths (`/api/...`) that do
 NOT contain the token – the client prefixes the base URL and appends `token` (with `&` if the URL already has a `?`).
-Public (no token needed): `/api/system/info`, `/api/setup`, `/api/auth/login`, `/api/images/*`, `/api/hls/*`, `/api/livetv/images/*`, `/api/livetv/feed/*` (secret key, for Jellyfin), plus the passwordless
+Public (no token needed): `/api/system/info`, `/api/setup`, `/api/auth/login`, `/api/images/*`, `/api/hls/*`, `/api/livetv/images/*`, `/api/livetv/feed/*` (secret key, for Jellyfin), `/api/livetv/stream/*` (signed, expiring URLs, for Jellyfin), plus the passwordless
 sign-in endpoints listed under «Innlogging uten passord (v2)»
 (the HLS session id is an unguessable capability, so AVPlayer/ExoPlayer need no headers).
 
@@ -1262,14 +1262,22 @@ Admin (all `isAdmin`; every write returns the new `LiveAdminOverview` and syncs 
 | PATCH | `/api/admin/livetv/channels/:id` | `{ enabled?, number? (1–9999, unique → 409), name? }` | |
 | DELETE | `/api/admin/livetv/channels/:id` | – | built-in channels only (own sources: turn off) |
 | PUT | `/api/admin/livetv/channels/order` | `{ ids: string[] }` | numbers 1, 2, 3 … in that order, the rest follow |
-| POST | `/api/admin/livetv/channels/:id/test` | – | `{ ok, ms, error, diagnosis, transcoding }` – fetches the stream from the server the way ffmpeg in Jellyfin does: master → the variant Skjold picks → media playlist → first segment / fMP4 init. `diagnosis = { ok, source, address (no query), steps[{label, ok, detail}], variants[{bandwidth, resolution, codecs, audioOnly, separateAudio, chosen}], audioTracks[], segment{format, video, audio[], encrypted}, hasVideo, verdict }`; `transcoding = { hwAccel, hwFallback }` |
+| POST | `/api/admin/livetv/channels/:id/test` | – | `{ ok, ms, error, diagnosis, transcoding }` – fetches the stream from the server the way ffmpeg in Jellyfin does: master → the variant Skjold picks → media playlist → first segment / fMP4 init. `diagnosis = { ok, source, address (no query), steps[{label, ok, detail}], variants[{bandwidth, resolution, codecs, audioOnly, separateAudio, chosen}], audioTracks[], segment{format, video, audio[], encrypted}, hasVideo, playlist{type: "EVENT"\|"VOD"\|null, mediaSequence, segments, targetDuration, live, event} \| null, key{method, host, address (masked), iv: "fra taggen"\|"sekvensnummeret", attempts[{label, status, bytes, ok, error?}], works, error} \| null, verdict }` – AES-128: the key is fetched without headers and with Origin/Referer from the channel's own site, and the live-edge segment is decrypted (AES-128-CBC) before its tracks are read. The key itself and tokens are never returned; `transcoding = { hwAccel, hwFallback }` |
 | PATCH | `/api/admin/livetv/settings` | `{ internalUrl?, svtApiKey? }` | `internalUrl`: the Skjold address Jellyfin uses (empty = `http://127.0.0.1:<port>`, right for the bundled Jellyfin); `svtApiKey`: SVT Tablåtjänsten key |
 | POST | `/api/admin/livetv/refresh` | – | builds the guide, syncs Jellyfin and starts «Refresh Guide» → `{ ok, tuners, listings, errors, guideRefreshStarted, overview }` |
 
 For Jellyfin (public, `?k=<secret>`; the secret lives in `livetv_meta`): `GET /api/livetv/feed/<sourceId>.m3u` (enabled
 channels, `tvg-id` + `tvg-chno`), `GET /api/livetv/feed/presets.xml` (XMLTV from the official schedule APIs, cached 30 min,
-−1 … +7 days) and `GET /api/livetv/feed/ch/<channelId>.m3u8` (looks up the NRK/SVT stream at play time and returns its
-playlist with absolute URLs, or redirects). Each enabled source is one Jellyfin M3U tuner (`FriendlyName` «Skjold: …»)
+−1 … +7 days) and `GET /api/livetv/feed/ch/<channelId>.m3u8` (looks up the NRK/SVT stream at play time and returns
+a one-variant master whose media playlist URL points back to Skjold, or redirects). The media playlist and the AES-128 key go
+through signed URLs (HMAC from the feed secret, bound to the channel and the upstream URL, expiring; any other value → 404):
+`GET /api/livetv/stream/<channelId>/media.m3u8?r=v|a&u=&x=&s=` fetches the broadcaster's media playlist fresh (re-resolves the
+channel on 401/403/404/410), trims a live list to the last 10 segments (MEDIA-SEQUENCE / DISCONTINUITY-SEQUENCE adjusted,
+EVENT dropped), rewrites `#EXT-X-KEY` AES-128 URIs to `GET /api/livetv/stream/<channelId>/key?u=&x=&s=` and leaves segments
+pointing at the CDN. The key route fetches the key like a browser player (no headers, then Origin/Referer from the channel's
+own site), requires 16 bytes, caches it for 2 min and returns `application/octet-stream`; on failure 502 with a Norwegian
+message («NRK ga 403 på nøkkelen – strømmen kan bare ses fra Norge …»), which also shows as `streamError` on the channel in
+`GET /api/admin/livetv` (`AdminChannel.streamError: string | null`). Each enabled source is one Jellyfin M3U tuner (`FriendlyName` «Skjold: …»)
 with one XMLTV listing provider bound to it. Tables: `livetv_sources`, `livetv_channels`, `livetv_meta` (`server/src/livetv/store.ts`).
 
 
