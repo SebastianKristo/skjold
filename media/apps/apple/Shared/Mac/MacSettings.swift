@@ -530,6 +530,7 @@ private struct MacServerAdminLinks: View {
         ("server/nedlastere", "Nedlastere", "icloud.and.arrow.down", 0x14B8A6),
         ("server/direkte-tv", "Direkte-TV", "tv", 0xE53935),
         ("server/gratis-filmer", "Gratis filmer", "film.stack", 0x10B981),
+        ("server/plex-synk", "Plex-synk", "arrow.left.arrow.right", 0x22B8CF),
         ("server/metadata", "Metadata og plugins", "puzzlepiece", 0xEC4899),
         ("server/oppgaver", "Planlagte oppgaver", "clock", 0xF97316),
         ("server/avansert", "Avansert", "slider.horizontal.3", 0x94A3B8),

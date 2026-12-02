@@ -66,6 +66,10 @@ const P = {
   camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
   logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11',
   chevronDown: 'M6 9l6 6 6-6',
+  // Plex-synk: to piler som går hver sin vei (toveis synk), nøytralt – ikke Plex' grafikk
+  sync: 'M4 8h14l-4-4M20 16H6l4 4',
+  arrowUpRight: 'M7 17 17 7M9 7h8v8',
+  arrowDownLeft: 'M17 7 7 17M15 17H7V9',
 } as const;
 export type AIconName = keyof typeof P;
 

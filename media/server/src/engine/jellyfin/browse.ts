@@ -23,6 +23,7 @@ import { extrasForItems } from './extras.js';
 import { buildFilmography, localFilmography, localKey, pickKnownFor, libraryOf, type LocalIndex } from '../../personPage.js';
 import { getSettings } from '../../settings.js';
 import { cached, genreColor, pickReleased, refreshRowsFor, releasedWindow, rowLayout, ROW_LIMIT, type RowLayout } from '../../libraryRows.js';
+import { emitWatchChange } from '../../watchEvents.js';
 import { jellyfinRows } from './libraryRows.js';
 
 const uid = (req: FastifyRequest) => req.user.id;
@@ -656,6 +657,7 @@ export function registerBrowse() {
     on(method, '/api/items/:id/played', async (req, _r, p) => {
       const u = await jfUser(uid(req));
       await jf(played ? 'POST' : 'DELETE', `/UserPlayedItems/${p.id}`, { query: { userId: u } });
+      emitWatchChange(uid(req), p.id!, played ? 'played' : 'unplayed');
       refreshRowsFor(`j:${uid(req)}:`);
       forgetItem(p.id!);
       return userData(await getDto(uid(req), p.id!, { fresh: true }));
