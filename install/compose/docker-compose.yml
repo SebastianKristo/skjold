@@ -119,6 +119,8 @@ services:
     volumes:
       - ${SKJOLD_DATA:-./data}/media:/config
       - ${MEDIA_DIR:-./media}:/media:ro
+      # Opptak fra Direkte-TV (skrivbar; Jellyfin skanner den som biblioteket «Opptak»)
+      - ${MEDIA_OPPTAK_DIR:-./opptak}:/media/opptak
     security_opt: ["no-new-privileges:true"]
     cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT, SETFCAP]
     # Jellyfin og ffmpeg bruker mange tråder (de teller som prosesser).

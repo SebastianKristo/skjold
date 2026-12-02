@@ -120,6 +120,8 @@ data class UserPreferences(
     val autoSkipIntro: Boolean = false,
     val autoPlayNext: Boolean = true,
     val metadataLanguage: String = "nb-NO",
+    /** Reklame i opptak: "ask" (knappen «Hopp over reklame»), "auto" (hopper over selv) eller "off" */
+    val skipCommercials: String = "ask",
 )
 
 @Serializable
@@ -294,6 +296,8 @@ object SegmentType {
     const val RECAP = "recap"
     const val CREDITS = "credits"
     const val PREVIEW = "preview"
+    /** Reklamepause i opptak fra Direkte-TV (Comskip eller svart bilde + stillhet) */
+    const val COMMERCIAL = "commercial"
 }
 
 @Serializable

@@ -89,6 +89,82 @@ Jellyfin gjør. Logoene ligger **ikke** i Skjold: serveren henter dem når den k
 - Testene og utviklingsmiljøet henter ingenting: `SKJOLD_LIVETV_LOGOS=off` slår av den automatiske hentingen,
   og `SKJOLD_IPTV_ORG_LOGOS=` (tom) slår av iptv-org.
 
+## Opptak (DVR) og reklamehopp
+
+Skjold kan ta opp kanalene og lagre opptakene lokalt, slik en PVR gjør. Det er **privat opptak av gratis-TV til eget
+bruk**: ingen DRM-omgåelse (Skjold tar bare opp strømmer det også kan spille), og opptakene deles ikke.
+
+**Ta opp**
+
+- *TV-guiden › et program:* **Ta opp dette programmet** eller **Ta opp serien** (alle sendinger med samme tittel på kanalen).
+  For serier kan du velge **Bare nye episoder** (ikke reprise, og ikke en episodetittel som allerede er tatt opp),
+  **Behold de siste N** og **Slett etter X dager**.
+- *Spilleren:* opptaksknappen (●) tar opp programmet som går nå, eller serien.
+- *Opptak › Manuelt opptak:* kanal, start og slutt (høyst 12 timer).
+- **Buffer:** opptaket starter 1 minutt før og slutter 5 minutter etter programmet. Standarden endres under
+  *Innstillinger › Server › Direkte-TV › Opptak*; hver serie har sin egen buffer.
+- Programmer som tas opp, har en rød prikk i TV-guiden og «Nå».
+
+**Siden «Opptak»** (`/tv/opptak`, også i sidepanelet) har fanene **Planlagt**, **Tar opp nå** og **Ferdige**, seriene som
+tas opp, ledig plass og hvor mye opptakene bruker. Du kan avbryte, stoppe og slette. Feiler et opptak, står det rødt på
+siden og i sidepanelet, og under *Logger › Varsler* (kilde «Opptak»). Barneprofiler kan ikke ta opp.
+
+**Hvordan det virker** (`server/src/livetv/dvr.ts`)
+
+- **Skjold tar opp selv, ikke Jellyfins DVR.** Jellyfin har DVR (`LiveTv/Timers`, `LiveTv/SeriesTimers`), men den
+  åpner kanalen som en vanlig direktestrøm og tar opp med sin egen ffmpeg. Den gir ikke Skjold beskjed når et opptak er
+  ferdig, så reklamedeteksjonen og segmentene måtte gjettes. Den starter heller ikke opptaket igjen når strømmen
+  stopper: NRKs nøkler går ut, og Pluto skjøter inn reklame med `#EXT-X-DISCONTINUITY`, der ffmpeg kan stoppe.
+- **ffmpeg kopierer strømmen** (`-c copy`, ingen omkoding) fra Skjolds egen kanaladresse – den samme
+  `feed/ch/<kanal>.m3u8` Jellyfin bruker, med medielisten og AES-128-nøkkelen hentet av Skjold (se «Krypterte
+  strømmer»). Egne kilder tas opp fra adressen i lista (med kildens brukeragent).
+- **Stopper ffmpeg før tiden**, startes den igjen (opptil 30 ganger), og delene skjøtes til én `.ts`-fil (MPEG-TS kan
+  skjøtes byte for byte). Mens opptaket går, ligger delene i `<opptaksmappe>/.skjold-opptak/`.
+- **Starter serveren på nytt** midt i et opptak, fortsetter det. Var serveren nede hele tiden, feiler opptaket med
+  «Serveren var ikke i gang da opptaket skulle gå».
+- **Serier** planlegges fra programoversikten hvert 10. minutt, 8 dager frem.
+
+**Lagring og biblioteket «Opptak»**
+
+- Opptaksmappen velges under *Innstillinger › Server › Direkte-TV › Opptak* (standard `/media/opptak`, eller
+  `SKJOLD_RECORDINGS_DIR`). Skjold sjekker at den kan skrive der, og viser ledig plass.
+- Hvert opptak blir `<Tittel>/<Tittel> S<år>E<nr> - 2026-12-02 19.00 - <Episodetittel>.ts`, med en `.nfo` (tittel,
+  omtale, dato, kanal, låst så Jellyfin ikke bytter metadata) og programbildet som `-thumb.jpg`.
+- Skjold lager **biblioteket «Opptak»** (serier) i Jellyfin for mappen og ber Jellyfin skanne hvert nytt opptak. Opptakene
+  spilles derfor som vanlige titler på **alle klientene** (web, Mac, iPhone, iPad, Apple TV, Android og Android TV).
+- **Docker/Unraid:** mappen må være koblet til containeren og være skrivbar. Unraid-malen har «Opptak (Direkte-TV)» →
+  `/media/opptak`; i `install/compose` er det `MEDIA_OPPTAK_DIR`. Bruker du en ekstern Jellyfin, må den se mappen på
+  samme sti.
+- **Behold de siste N / slett etter X dager** gjelder per serie. Eldre opptak slettes (filen, `.nfo` og bildet).
+
+**Reklamehopp** (`server/src/livetv/commercials.ts`)
+
+- Etter hvert opptak leter serveren etter reklamepauser, ett opptak om gangen.
+- **Comskip** (åpen kildekode, GPL-2.0, [github.com/erikkaashoek/Comskip](https://github.com/erikkaashoek/Comskip)) er
+  standard. Docker-bildet bygger det fra kilden i et eget byggetrinn. Oppsettet for norsk/europeisk TV ligger i
+  `server/comskip.ini` (svarte bilder, logo, sideforhold og stillhet; pauser på 20 s–10 min). Skjold leser `.edl`-filen
+  (eller `.txt`).
+- **Uten Comskip** brukes ffmpeg: `blackdetect` + `silencedetect`. Der svart bilde og stillhet faller sammen, er det et
+  skifte. Minst tre skifter med 5–90 sekunder mellom (reklameinnslag) blir en pause.
+- Pausene lagres som **segmenter av typen «reklame»** i Skjolds segmentsystem – samme sted som intro og rulletekst
+  (`jf_segments`, kilde «comskip»). Spillerne viser **Hopp over reklame**, og **Hopp automatisk over reklame** står i
+  avspillingsinnstillingene (web: *Hopp over › Reklamepauser*; Apple og Android: bryteren i innstillingene og i
+  spillerens avspillingsvalg). Tidslinjen viser reklamen i blågrønt.
+- Feil? Rett pausene i **segmentredigereren** (detaljsiden › Rediger segmenter). Da beholdes dine segmenter, og
+  deteksjonen overskriver dem ikke. Administratorer kan be om ny deteksjon på opptakssiden.
+- NRK har ikke reklame, så der finner Comskip normalt ingenting. Pluto-kanalene har reklame.
+- *Innstillinger › Opptak › Reklamehopp:* Comskip (ffmpeg som reserve), bare ffmpeg, eller av.
+
+**Klientene:** web og Mac har opptaksknappene og opptakssiden (Mac: høyreklikk på en kanal › «Ta opp dette programmet» /
+«Ta opp serien», og fanen «Opptak»). iPhone, iPad, Apple TV og Android har ikke Direkte-TV ennå, men spiller opptakene
+fra biblioteket «Opptak» med «Hopp over reklame».
+
+**Ikke prøvd herfra:** utviklingsmiljøet nådde ikke kringkasterne, Debian-speilene eller en ekte Jellyfin. Opptakeren er
+testet med en falsk ffmpeg og falsk Jellyfin, ffmpeg-argumentene mot en lokal HLS-strøm, reserve-deteksjonen med ekte
+ffmpeg, og Comskip ble bygget fra kilden lokalt (mot FFmpeg 6.1) og fant reklamepausen i et prøveklipp med `comskip.ini`
+(240,2–299,7 s, der reklamen lå på 240–300 s). Debian-pakkene i byggetrinnet kunne ikke hentes herfra; Docker-bildet
+bygges av «Docker-images» når endringen er på `main`.
+
 ## Ferdige kanaler
 
 | Nr. | Kanal | Hvor | Strøm (offisiell kilde) | Programoversikt |
@@ -374,8 +450,9 @@ og på/av. Bruk bare kilder du har lov til å bruke.
 
 - Krever Jellyfin som medie-motor.
 - Live-økter vises ikke under *Status › Aktivitet* og lagres ikke i historikken.
-- Ingen opptak (DVR) og ingen tidsforskyvning utover det HLS-vinduet strømmen selv har.
+- Ingen tidsforskyvning utover det HLS-vinduet strømmen selv har (men planlagte opptak, se [Opptak](#opptak-dvr-og-reklamehopp)).
 - Spilleren for direkte-TV er en egen skjerm (`/tv/play/:kanal`) med filmspillerens utseende – den har ikke miniavspiller
   eller casting ennå.
 - Direkte avspilling via Skjold tar ikke med undertekster fra kringkasteren (egne undertekstlister) eller egne lydspor.
-- Appene (Apple/Android) kommer senere; API-et er laget for dem.
+- Direkte-TV i iPhone-, iPad-, Apple TV- og Android-appene kommer senere; API-et er laget for dem. Opptakene spilles
+  allerede der, fra biblioteket «Opptak».

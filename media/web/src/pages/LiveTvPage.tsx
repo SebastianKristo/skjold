@@ -10,14 +10,17 @@ import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
 import { PageHeader } from '../components/PageHeader';
 import { ChannelChip } from '../player/LivePlayer';
+import { RecordActions, RecordingsView } from './Recordings';
 import { useAsync, useDocumentTitle, useInterval } from '../utils/hooks';
 import '../styles/livetv.css';
 
-type View = 'now' | 'guide';
+type View = 'now' | 'guide' | 'rec';
 const TABS: { id: View; label: string }[] = [
   { id: 'now', label: 'Nå' },
   { id: 'guide', label: 'TV-guide' },
+  { id: 'rec', label: 'Opptak' },
 ];
+const PATH: Record<View, string> = { now: '/tv', guide: '/tv/guide', rec: '/tv/opptak' };
 
 const DAY = 86_400_000;
 const PX_PER_MIN = 4; // en halvtime = 120 px
@@ -34,8 +37,9 @@ const longFmt = new Intl.DateTimeFormat('nb-NO', { weekday: 'long', day: 'numeri
 export function LiveTvPage() {
   const loc = useLocation();
   const navigate = useNavigate();
-  const view: View = loc.pathname.startsWith('/tv/guide') ? 'guide' : 'now';
-  useDocumentTitle(view === 'guide' ? 'TV-guide' : 'Direkte-TV');
+  const view: View = loc.pathname.startsWith('/tv/guide') ? 'guide' : loc.pathname.startsWith('/tv/opptak') ? 'rec' : 'now';
+  useDocumentTitle(view === 'guide' ? 'TV-guide' : view === 'rec' ? 'Opptak' : 'Direkte-TV');
+  const { user } = useAuth();
   const { system } = useAuth();
   const [selected, setSelected] = useState<LiveProgram | null>(null);
   const [selectedChannel, setSelectedChannel] = useState<LiveChannel | null>(null);
@@ -46,12 +50,14 @@ export function LiveTvPage() {
       <PageHeader
         title="Direkte-TV"
         subtitle={system?.name}
-        tabs={TABS}
+        tabs={user?.isKid ? TABS.filter((t) => t.id !== 'rec') : TABS}
         tab={view}
-        onTab={(t) => navigate(t === 'guide' ? '/tv/guide' : '/tv')}
+        onTab={(t) => navigate(PATH[t])}
       />
       {view === 'now' ? (
         <NowView onPlay={play} onProgram={(p, c) => (setSelected(p), setSelectedChannel(c))} />
+      ) : view === 'rec' ? (
+        <RecordingsView />
       ) : (
         <GuideView onProgram={(p, c) => (setSelected(p), setSelectedChannel(c))} />
       )}
@@ -114,6 +120,7 @@ function NowView({ onPlay, onProgram }: { onPlay: (c: LiveChannel) => void; onPr
                 <span className="tvnow__num tabular">{c.number ?? ''}</span>
                 <span className="tvnow__name">{c.name}</span>
                 {c.geoLabel && <span className="live-pill">{c.geoLabel}</span>}
+                {c.now?.recording && <span className="rec-dot" title="Tas opp" aria-label="Tas opp" />}
                 <span className="tvnow__play" aria-hidden>
                   <Icon name="play" size={16} />
                 </span>
@@ -242,7 +249,7 @@ function GuideView({ onProgram }: { onProgram: (p: LiveProgram, c: LiveChannel) 
                     return (
                       <button
                         key={p.id}
-                        className={`tvg__prog ${airing ? 'is-live' : ''} ${past ? 'is-past' : ''} ${p.placeholder ? 'is-placeholder' : ''}`}
+                        className={`tvg__prog ${airing ? 'is-live' : ''} ${past ? 'is-past' : ''} ${p.placeholder ? 'is-placeholder' : ''} ${p.recording ? 'is-rec' : ''}`}
                         style={{ left: x(s), width: Math.max(4, x(e) - x(s) - 2) }}
                         onClick={() => onProgram(p, c)}
                         title={`${p.title} · ${span(p)}`}
@@ -250,7 +257,10 @@ function GuideView({ onProgram }: { onProgram: (p: LiveProgram, c: LiveChannel) 
                       >
                         {/* Tittelen blir stående synlig når programmet startet før det synlige utsnittet */}
                         <span className="tvg__pin">
-                          <span className="tvg__ptitle">{p.title}</span>
+                          <span className="tvg__ptitle">
+                            {p.recording && <span className="rec-dot" title={p.recording === 'series' ? 'Serien tas opp' : 'Tas opp'} />}
+                            {p.title}
+                          </span>
                           <span className="tvg__ptime tabular">{span(p)}</span>
                         </span>
                         {airing && (
@@ -320,6 +330,7 @@ function ProgramSheet({ program, channel, onClose, onPlay }: { program: LiveProg
             ))}
           </div>
         )}
+        <RecordActions program={p} onChanged={setP} />
         <div className="btn-row">
           {airing && (
             <button className="btn btn--play" onClick={onPlay} autoFocus>

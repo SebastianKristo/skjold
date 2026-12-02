@@ -31,6 +31,8 @@ import {
 import { forgetPluto, isPlutoUrl } from '../livetv/pluto.js';
 import { setMeta } from '../livetv/store.js';
 import fs from 'node:fs';
+import { recordingMarker } from '../livetv/dvr.js';
+import type { LiveChannel, LiveProgram } from '../livetv/jellyfin.js';
 import { logoBackgroundOf, logoFile, logoStatus, logoUrlOf, logosDisabled, logosDue, refreshLogos } from '../livetv/logos.js';
 import { maskUrl, streamProblem, setStreamProblem, hostOf } from '../livetv/hls.js';
 import { directMaster, directMedia, directPlayFor, directVerdict, forgetHosts, hostAllowed, openSegment, segmentType, upstreamMaster, verifyPlay } from '../livetv/direct.js';
@@ -380,6 +382,13 @@ async function sendImage(req: FastifyRequest, reply: FastifyReply, id: string) {
   return reply.send(Readable.fromWeb(res.body as any));
 }
 
+/** Merker programmene som tas opp (rød prikk i guiden, «Tar opp» i programdetaljene). */
+function markRecordings<T extends LiveProgram>(list: T[], chans: Pick<LiveChannel, 'id' | 'skjoldId'>[]): T[] {
+  const mark = recordingMarker();
+  const sk = new Map(chans.map((c) => [c.id, c.skjoldId]));
+  return list.map((p) => ({ ...p, recording: mark(p, sk.get(p.channelId) ?? null) }));
+}
+
 // ---------------------------------------------------------------- ruter
 
 export default async function livetvRoutes(app: FastifyInstance) {
@@ -603,7 +612,13 @@ export default async function livetvRoutes(app: FastifyInstance) {
   // ---- For brukerne ----
   app.get('/api/livetv/channels', async (req) => {
     if (!liveReady()) return [];
-    return withNowNext(await channelsFor(req));
+    const list = await withNowNext(await channelsFor(req));
+    const mark = recordingMarker();
+    return list.map((c) => ({
+      ...c,
+      now: c.now ? { ...c.now, recording: mark(c.now, c.skjoldId) } : c.now,
+      next: c.next ? { ...c.next, recording: mark(c.next, c.skjoldId) } : c.next,
+    }));
   });
 
   app.get<{ Querystring: { from?: string; to?: string; channelIds?: string } }>('/api/livetv/guide', async (req) => {
@@ -616,7 +631,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
     const visible = await channelsFor(req);
     const want = req.query.channelIds ? new Set(req.query.channelIds.split(',').filter(Boolean)) : null;
     const chans = want ? visible.filter((c) => want.has(c.id)) : visible;
-    const progs = await programs({ from, to, channelIds: chans.map((c) => c.id) });
+    const progs = markRecordings(await programs({ from, to, channelIds: chans.map((c) => c.id) }), chans);
     return { from: from.toISOString(), to: to.toISOString(), channels: chans, programs: progs };
   });
 
@@ -625,7 +640,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
     const p = await programById(req.user.id, req.params.id);
     const ch = (await channelsFor(req)).find((c) => c.id === p.channelId);
     if (!ch) throw notFound();
-    return { ...p, channel: ch };
+    return { ...markRecordings([p], [ch])[0]!, channel: ch };
   });
 
   app.get<{ Querystring: { limit?: string } }>('/api/livetv/recommended', async (req) => {

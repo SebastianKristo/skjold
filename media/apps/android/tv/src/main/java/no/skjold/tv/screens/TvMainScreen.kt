@@ -255,6 +255,7 @@ private fun TvSettings(navigator: TvNavigator) {
                 }
             }
             item { SettingsRow("Hopp over intro automatisk", if (prefs.autoSkipIntro) on else off) { update("autoSkipIntro", !prefs.autoSkipIntro) } }
+            item { SettingsRow("Hopp automatisk over reklame", if (prefs.skipCommercials == "auto") on else off) { update("skipCommercials", if (prefs.skipCommercials == "auto") "ask" else "auto") } }
             item { SettingsRow("Spill av neste episode automatisk", if (prefs.autoPlayNext) on else off) { update("autoPlayNext", !prefs.autoPlayNext) } }
             item { SettingsFooter("Kvaliteten for mobildata brukes også når du er koblet til serveren via internett.") }
             error?.let { e -> item { Text(e, style = TextStyle(fontFamily = TvSora, fontSize = 12.sp), color = TvColors.errorRed, modifier = Modifier.padding(8.dp)) } }

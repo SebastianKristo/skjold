@@ -28,7 +28,7 @@ export interface SystemInfo {
   /** Household profiles (docs/PROFILES.md) */
   profiles?: { enabled: boolean };
   /** Direkte-TV (docs/DIREKTE-TV.md): «Direkte-TV» vises bare når det finnes kanaler */
-  liveTv?: { channels: number };
+  liveTv?: { channels: number; failedRecordings?: number };
   /** Gratis filmer (docs/GRATIS-FILMER.md): bare med når modulen er på; `visibility` sier hvem som ser den */
   freeFilms?: { enabled: boolean; visibility?: 'admins' | 'all' };
   /** Bare under førstegangsoppsettet: den lokale adressen serveren har funnet (casting og Skjold Cloud) */

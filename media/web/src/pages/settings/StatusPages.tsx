@@ -654,7 +654,7 @@ export function RequestsPage() {
 }
 
 /* ───────────────────────────── Logger og varsler */
-const SOURCE: Record<string, string> = { scan: 'Skanning', task: 'Oppgave', ffmpeg: 'ffmpeg', cloud: 'Skjold Cloud', jellyfin: 'Jellyfin', maintenance: 'Vedlikehold', metadata: 'Metadata', server: 'Server' };
+const SOURCE: Record<string, string> = { scan: 'Skanning', task: 'Oppgave', ffmpeg: 'ffmpeg', cloud: 'Skjold Cloud', jellyfin: 'Jellyfin', maintenance: 'Vedlikehold', metadata: 'Metadata', server: 'Server', dvr: 'Opptak' };
 
 export function LogsPage() {
   const [params, setParams] = useSearchParams();

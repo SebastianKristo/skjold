@@ -721,11 +721,15 @@ final class PlayerController {
     }
 
     private func updateSkipSegment(_ time: Double) {
-        let segment = segments.first { ($0.type == .intro || $0.type == .recap) && time >= $0.start && time < $0.end - 0.5 }
-        if let segment, model.preferences.autoSkipIntro, !autoSkipped.contains(segment.id), partySync?.follower != true {
+        let ads = model.preferences.skipCommercials
+        let segment = segments.first {
+            ($0.type == .intro || $0.type == .recap || ($0.type == .commercial && ads != "off")) && time >= $0.start && time < $0.end - 0.5
+        }
+        let auto = segment?.type == .commercial ? ads == "auto" : model.preferences.autoSkipIntro
+        if let segment, auto, !autoSkipped.contains(segment.id), partySync?.follower != true {
             autoSkipped.insert(segment.id)
             skipSegment(to: segment.end)
-            flash(segment.type == .intro ? "Intro hoppet over" : "Sammendrag hoppet over")
+            flash(segment.type == .intro ? "Intro hoppet over" : segment.type == .commercial ? "Reklame hoppet over" : "Sammendrag hoppet over")
             if activeSkipSegment != nil { activeSkipSegment = nil }
             return
         }
@@ -800,7 +804,11 @@ final class PlayerController {
     // MARK: User actions
 
     var skipTitle: String {
-        activeSkipSegment?.type == .recap ? "Hopp over sammendrag" : "Hopp over intro"
+        switch activeSkipSegment?.type {
+        case .recap: "Hopp over sammendrag"
+        case .commercial: "Hopp over reklame"
+        default: "Hopp over intro"
+        }
     }
 
     /// Knappen på kortet: «Spill av om 10», «Spill av neste» (etter tre på rad) eller «Spill av nå».

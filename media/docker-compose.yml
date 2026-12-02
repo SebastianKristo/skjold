@@ -31,6 +31,8 @@ services:
       - ./config:/config
       - ${MOVIES_DIR:-./media/movies}:/media/movies:ro
       - ${TV_DIR:-./media/tv}:/media/tv:ro
+      # Opptak fra Direkte-TV (skrivbar; biblioteket «Opptak»)
+      - ${OPPTAK_DIR:-./media/opptak}:/media/opptak
     # Hardware transcoding (Intel/AMD VAAPI or QSV): uncomment and set SKJOLD_HWACCEL=vaapi
     # devices:
     #   - /dev/dri:/dev/dri

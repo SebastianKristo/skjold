@@ -93,6 +93,7 @@ struct SettingsView: View {
                 }
             }
             Toggle("Hopp over intro automatisk", isOn: preference(\.autoSkipIntro))
+            Toggle("Hopp automatisk over reklame", isOn: preference(\.autoSkipCommercials))
             Toggle("Spill av neste episode automatisk", isOn: preference(\.autoPlayNext))
         } header: {
             Text("Avspilling")

@@ -10,7 +10,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS admin_alerts (
 )`);
 
 export type AlertLevel = 'warning' | 'error';
-export type AlertSource = 'scan' | 'task' | 'ffmpeg' | 'cloud' | 'jellyfin' | 'maintenance' | 'metadata' | 'server';
+export type AlertSource = 'scan' | 'task' | 'ffmpeg' | 'cloud' | 'jellyfin' | 'maintenance' | 'metadata' | 'server' | 'dvr';
 
 export interface Alert {
   id: number;

@@ -10,6 +10,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { mediaUrl, imageUrl } from '../api/client';
 import { channelMark, clock, livetvApi, progressOf, span, type LiveChannel } from '../api/livetv';
 import { useAuth } from '../auth/AuthContext';
+import { RecordActions } from '../pages/Recordings';
 import { Spinner } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { errorMessage, useDocumentTitle, useInterval } from '../utils/hooks';
@@ -52,6 +53,9 @@ export function LivePlayerPage() {
   const [behind, setBehind] = useState(false);
   const [controls, setControls] = useState(true);
   const [guide, setGuide] = useState(false);
+  // «Ta opp» i spilleren: programmet som går nå (eller serien)
+  const [recOpen, setRecOpen] = useState(false);
+  const [recMark, setRecMark] = useState<Record<string, 'program' | 'series'>>({});
   const [volume, setVolume] = useState(readVolume);
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -328,7 +332,8 @@ export function LivePlayerPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [poke, togglePlay, zap, toggleFullscreen, exit, guide]);
 
-  const current = channel?.now ?? null;
+  const current0 = channel?.now ?? null;
+  const current = current0 && recMark[current0.id] ? { ...current0, recording: recMark[current0.id] } : current0;
   const next = channel?.next ?? null;
   const pct = progressOf(current, now) * 100;
   const volIcon = muted || volume === 0 ? 'mute' : volume < 0.5 ? 'volumeLow' : 'volume';
@@ -423,6 +428,26 @@ export function LivePlayerPage() {
             )}
           </div>
           <div className="pbar__extra">
+            {current && !current.placeholder && !user?.isKid && (
+              <div className="live-rec">
+                <button
+                  className={`pbtn ${recOpen ? 'is-on' : ''} ${current.recording ? 'is-rec' : ''}`}
+                  onClick={() => setRecOpen((o) => !o)}
+                  aria-label={current.recording ? 'Tas opp' : 'Ta opp'}
+                  title={current.recording ? 'Tas opp' : 'Ta opp (r)'}
+                  aria-expanded={recOpen}
+                >
+                  <Icon name="record" size={20} />
+                </button>
+                {recOpen && (
+                  <div className="live-rec__pop glass" role="dialog" aria-label="Ta opp">
+                    <div className="live-rec__title">{current.title}</div>
+                    <div className="live-rec__time tabular">{span(current)}</div>
+                    <RecordActions program={current} compact onChanged={(p) => setRecMark((m) => ({ ...m, [p.id]: p.recording! }))} />
+                  </div>
+                )}
+              </div>
+            )}
             <button className={`pbtn ${guide ? 'is-on' : ''}`} onClick={() => setGuide((g) => !g)} aria-label="TV-guide" title="TV-guide (g)" aria-expanded={guide}>
               <Icon name="list" size={20} />
             </button>

@@ -303,7 +303,13 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
                 .padding(end = 24.dp, bottom = overlayBottom),
         ) {
             SkipPill(
-                text = stringResource(if (lastSkipType == SegmentType.RECAP) R.string.skip_recap else R.string.skip_intro),
+                text = stringResource(
+                    when (lastSkipType) {
+                        SegmentType.RECAP -> R.string.skip_recap
+                        SegmentType.COMMERCIAL -> R.string.skip_commercial
+                        else -> R.string.skip_intro
+                    },
+                ),
                 onClick = { controller.skipSegment() },
             )
         }
@@ -496,6 +502,23 @@ private fun AnimatedVisibilityScope.Controls(
                 ) {
                     TrickplayPreview(trickplay, dragged.toDouble(), 176.dp)
                 }
+            }
+            // Reklamepausene (opptak) som blågrønne biter over tidslinjen
+            val ads = state.segments.filter { it.type == SegmentType.COMMERCIAL && it.end > it.start }
+            if (ads.isNotEmpty()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp)
+                        .height(3.dp)
+                        .drawBehind {
+                            ads.forEach { seg ->
+                                val x0 = (seg.start / duration).toFloat().coerceIn(0f, 1f) * size.width
+                                val x1 = (seg.end / duration).toFloat().coerceIn(0f, 1f) * size.width
+                                drawRect(CommercialZone, topLeft = androidx.compose.ui.geometry.Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(x1 - x0, size.height))
+                            }
+                        },
+                )
             }
             Slider(
                 value = position.coerceIn(0.0, duration).toFloat(),
@@ -889,3 +912,6 @@ private fun TitleLinkText(link: TitleLink, style: TextStyle, color: Color, onOpe
             .semantics { contentDescription = link.accessibilityLabel },
     )
 }
+
+/** Reklamepauser på tidslinjen (samme blågrønne som web og Apple). */
+private val CommercialZone = Color(0xFF26BAAA)

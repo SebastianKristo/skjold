@@ -666,18 +666,27 @@ struct MacLiveTVPage: View {
     @Environment(AppModel.self) private var model
     @State private var channels: [MacLiveChannel]?
     @State private var playing: MacLiveChannel?
+    /// «Kanaler» eller «Opptak»
+    @State private var view = "now"
+    @State private var notice: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                MacPageHeader(title: "Direkte-TV", subtitle: model.serverInfo?.name ?? "Skjold")
-                if let channels {
+                MacPageHeader(title: "Direkte-TV", subtitle: model.serverInfo?.name ?? "Skjold",
+                              tabs: [("now", "Kanaler"), ("rec", "Opptak")], selected: view, onTab: { view = $0 })
+                if let notice {
+                    Text(notice).font(.web(WebUI.fsControl)).foregroundStyle(WebUI.text2).padding(.horizontal, WebUI.gutter)
+                }
+                if view == "rec" {
+                    AnyView(MacRecordingsView())
+                } else if let channels {
                     if channels.isEmpty {
                         WebEmptyState(systemImage: "tv", title: "Ingen kanaler", message: "Legg til kanaler under Administrer server › Direkte-TV.")
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)], spacing: 16) {
                             ForEach(channels) { channel in
-                                MacChannelCard(channel: channel) { playing = channel }
+                                MacChannelCard(channel: channel, onRecord: { series in record(channel, series: series) }) { playing = channel }
                             }
                         }
                         .padding(.horizontal, WebUI.gutter)
@@ -699,11 +708,26 @@ struct MacLiveTVPage: View {
             MacLivePlayerSheet(channel: channel).environment(model)
         }
     }
+
+    /// «Ta opp dette programmet» / «Ta opp serien» for programmet som går nå på kanalen.
+    private func record(_ channel: MacLiveChannel, series: Bool) {
+        guard let id = channel.now?.id, let title = channel.now?.title else { return }
+        Task {
+            do {
+                _ = try await model.api.macRecord(programId: id, series: series)
+                notice = series ? "«\(title)» tas opp som serie (bare nye episoder)." : "«\(title)» tas opp."
+                channels = (try? await model.api.macLiveChannels()) ?? channels
+            } catch {
+                notice = error.localizedDescription
+            }
+        }
+    }
 }
 
 private struct MacChannelCard: View {
     @Environment(AppModel.self) private var model
     let channel: MacLiveChannel
+    var onRecord: ((Bool) -> Void)? = nil
     let action: () -> Void
     @State private var hovering = false
 
@@ -715,6 +739,9 @@ private struct MacChannelCard: View {
                     HStack(spacing: 6) {
                         if let number = channel.number { Text("\(number)").font(.webMono(WebUI.fsSmall)).foregroundStyle(WebUI.text3) }
                         Text(channel.name).font(.web(WebUI.fsBody, .semibold))
+                        if channel.now?.recording != nil {
+                            Circle().fill(Color.red).frame(width: 8, height: 8).help("Tas opp")
+                        }
                     }
                     Text(channel.now?.title ?? "Ingen programinformasjon")
                         .font(.web(WebUI.fsControl))
@@ -736,6 +763,17 @@ private struct MacChannelCard: View {
         }
         .buttonStyle(PressScaleStyle())
         .onHover { hovering = $0 }
+        .contextMenu {
+            if let onRecord, canRecord {
+                Button { onRecord(false) } label: { Label("Ta opp dette programmet", systemImage: "record.circle") }
+                Button { onRecord(true) } label: { Label("Ta opp serien", systemImage: "square.stack") }
+            }
+        }
+    }
+
+    private var canRecord: Bool {
+        guard let now = channel.now, now.id != nil, now.placeholder != true, now.recording == nil, model.user?.isKid != true else { return false }
+        return true
     }
 
     private var nowProgress: Double? {

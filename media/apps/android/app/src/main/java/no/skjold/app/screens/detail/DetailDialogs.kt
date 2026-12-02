@@ -316,6 +316,7 @@ fun SegmentsDialog(item: ItemDetail, onDismiss: () -> Unit, onSaved: (String) ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChoiceChip("+ " + stringResource(R.string.segment_recap), false, { rows += EditableSegment(SegmentType.RECAP, "", "") })
                     ChoiceChip("+ " + stringResource(R.string.segment_preview), false, { rows += EditableSegment(SegmentType.PREVIEW, "", "") })
+                    ChoiceChip("+ " + stringResource(R.string.segment_commercial), false, { rows += EditableSegment(SegmentType.COMMERCIAL, "", "") })
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
@@ -329,5 +330,6 @@ fun segmentLabel(type: String): String = when (type) {
     SegmentType.CREDITS -> stringResource(R.string.segment_credits)
     SegmentType.RECAP -> stringResource(R.string.segment_recap)
     SegmentType.PREVIEW -> stringResource(R.string.segment_preview)
+    SegmentType.COMMERCIAL -> stringResource(R.string.segment_commercial)
     else -> type
 }

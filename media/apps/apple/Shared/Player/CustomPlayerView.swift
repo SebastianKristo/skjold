@@ -858,10 +858,19 @@ struct PlayerScrubber: View {
 
     static let introColor = Color(red: 139 / 255, green: 128 / 255, blue: 245 / 255)
     static let creditsColor = Color(red: 240 / 255, green: 110 / 255, blue: 136 / 255)
+    /// Reklamepauser i opptak (samme blågrønne som web)
+    static let commercialColor = Color(red: 38 / 255, green: 186 / 255, blue: 170 / 255)
+    static func zoneColor(_ type: SegmentType) -> Color {
+        switch type {
+        case .credits: creditsColor
+        case .commercial: commercialColor
+        default: introColor
+        }
+    }
 
     private var zones: [MediaSegment] {
         guard duration > 0 else { return [] }
-        return segments.filter { $0.end > $0.start && ($0.type == .intro || $0.type == .recap || $0.type == .credits) }
+        return segments.filter { $0.end > $0.start && ($0.type == .intro || $0.type == .recap || $0.type == .credits || $0.type == .commercial) }
     }
 
     var body: some View {
@@ -876,7 +885,7 @@ struct PlayerScrubber: View {
                     let a = width * CGFloat(min(max(segment.start / duration, 0), 1))
                     let b = width * CGFloat(min(max(segment.end / duration, 0), 1))
                     Capsule()
-                        .fill(segment.type == .credits ? Self.creditsColor : Self.introColor)
+                        .fill(Self.zoneColor(segment.type))
                         .frame(width: max(3, b - a), height: h)
                         .offset(x: a)
                         .allowsHitTesting(false)

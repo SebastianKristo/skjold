@@ -164,7 +164,7 @@ enum TVPlayerMenuBuilder {
 
     private static func optionsValue(_ controller: PlayerController) -> String {
         let prefs = controller.model.preferences
-        return [prefs.autoSkipIntro ? "Hopper over intro" : nil, prefs.autoPlayNext ? "Neste episode automatisk" : nil]
+        return [prefs.autoSkipIntro ? "Hopper over intro" : nil, prefs.autoSkipCommercials ? "Hopper over reklame" : nil, prefs.autoPlayNext ? "Neste episode automatisk" : nil]
             .compactMap { $0 }.joined(separator: " · ").ifEmpty("Manuelt")
     }
 
@@ -174,6 +174,10 @@ enum TVPlayerMenuBuilder {
         return [
             action("Hopp over intro automatisk", subtitle: "Også sammendrag", on: prefs.autoSkipIntro) {
                 model.updatePreferences { $0.autoSkipIntro.toggle() }
+                refresh()
+            },
+            action("Hopp automatisk over reklame", subtitle: "I opptak fra Direkte-TV", on: prefs.autoSkipCommercials) {
+                model.updatePreferences { $0.autoSkipCommercials.toggle() }
                 refresh()
             },
             action("Spill neste episode automatisk", subtitle: "Nedtelling når rulleteksten begynner", on: prefs.autoPlayNext) {

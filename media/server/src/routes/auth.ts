@@ -11,6 +11,7 @@ import { engineInfo } from '../engine/state.js';
 import { ipInNetworks } from '../admin/network.js';
 import { arrInfo } from '../arr/index.js';
 import { activeCount as liveTvChannelCount } from '../livetv/store.js';
+import { failedRecordingCount } from '../livetv/dvr.js';
 import { freeFilmsInfo } from '../free/index.js';
 import { localAddressInfo } from '../localAddress.js';
 
@@ -47,7 +48,8 @@ export default async function authRoutes(app: FastifyInstance) {
       arr: arrInfo(),
       profiles: { enabled: true },
       // Direkte-TV (docs/DIREKTE-TV.md): klientene viser «Direkte-TV» bare når det finnes kanaler
-      liveTv: { channels: engineInfo().mode === 'jellyfin' ? liveTvChannelCount() : 0 },
+      // failedRecordings: opptak som feilet siste døgn (rødt merke på «Opptak»)
+      liveTv: { channels: engineInfo().mode === 'jellyfin' ? liveTvChannelCount() : 0, failedRecordings: failedRecordingCount() },
       // Gratis filmer (docs/GRATIS-FILMER.md): klientene viser menypunktet bare når enabled er true og brukeren har
       // tilgang (visibility 'all', eller administrator). Barneprofiler ser det aldri.
       freeFilms: freeFilmsInfo(),
