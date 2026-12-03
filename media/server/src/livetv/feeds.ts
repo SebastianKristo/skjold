@@ -119,7 +119,7 @@ export async function presetProgrammes(rows: ChannelRow[], nowMs = Date.now(), f
       const file = await loadOpenGuide(code, fetchOpen, nowMs);
       const r = openGuideProgrammes(file, wanted, from, to);
       programmes.push(...r.programmes);
-      if (r.missing.length) errors.push(`Åpen tablå (${code}): fant ikke ${r.missing.join(', ')}`);
+      if (r.problems.length) errors.push(`Åpen tablå (${code}, ${file.channels.length} kanaler i filen): ${r.problems.join('; ')}`);
     } catch (e: any) {
       errors.push(`Åpen tablå (${code}): ${e?.message ?? e}`);
     }

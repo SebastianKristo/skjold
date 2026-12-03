@@ -22,18 +22,20 @@ const CACHE_MS = 6 * 3600_000;
 const MAX_BYTES = 60 * 1024 * 1024;
 const MAX_TEXT = 400 * 1024 * 1024;
 
-/** «SVT 1 HD», «SVT1.se» og «svt1» blir alle «svt1». */
+/** «SVT 1 HD», «SVT1 Sverige», «SVT1.se» og «svt1» blir alle «svt1». */
 export function normChannelName(s: string): string {
   return s
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/\.(se|dk|no|fi)$/, '')
-    .replace(/\b(hd|fhd|uhd|4k)\b/g, '')
+    .replace(/\b(hd|fhd|uhd|4k|sverige|sweden|danmark|denmark|norge|norway)\b/g, '')
     .replace(/[^a-z0-9æøå]/g, '');
 }
 
 export interface OpenGuideFile {
+  /** Kanalene i filen (id og visningsnavn) – til feilmeldingene */
+  channels: { id: string; names: string[] }[];
   /** Normalisert navn/id → kanal-id i filen */
   byName: Map<string, string>;
   /** Kanal-id i filen → programmer */
@@ -56,7 +58,40 @@ export function indexOpenGuide(text: string): OpenGuideFile {
     list.push(p);
     byChannel.set(p.channel, list);
   }
-  return { byName, byChannel };
+  return { channels: channels.map((c) => ({ id: c.id, names: c.names })), byName, byChannel };
+}
+
+// Tolket og synstolket utgave av samme kanal skal ikke tas for den vanlige
+const SIGN_OR_AUDIO = /tolk|teck|tegn|syn/;
+
+/**
+ * Kanal-id-en i filen for et av navnene: først likt navn, så et navn som begynner likt og ikke fortsetter med et
+ * siffer («svt1» finner «svt1sverige», men «svt2» finner ikke «svt24»). Det korteste treffet vinner. Ren – testet.
+ */
+export function findOpenGuideChannel(file: OpenGuideFile, names: string[]): string | null {
+  const keys = names.map(normChannelName).filter(Boolean);
+  for (const k of keys) {
+    const id = file.byName.get(k);
+    if (id) return id;
+  }
+  let best: { key: string; id: string } | null = null;
+  for (const k of keys) {
+    for (const [key, id] of file.byName) {
+      if (key.length <= k.length || !key.startsWith(k) || /[0-9]/.test(key[k.length]!) || SIGN_OR_AUDIO.test(key)) continue;
+      if (!best || key.length < best.key.length) best = { key, id };
+    }
+  }
+  return best?.id ?? null;
+}
+
+/** Kanaler i filen som ligner (samme forbokstaver) – vises når en kanal ikke finnes, så navnet kan rettes. */
+export function similarChannels(file: OpenGuideFile, name: string, max = 6): string[] {
+  const k = normChannelName(name).replace(/[0-9]+$/, '').slice(0, 3);
+  if (!k) return [];
+  return file.channels
+    .filter((c) => [c.id, ...c.names].some((n) => normChannelName(n).includes(k)))
+    .slice(0, max)
+    .map((c) => (c.names[0] && c.names[0] !== c.id ? `${c.id} («${c.names[0]}»)` : c.id));
 }
 
 /** Programmene for kanalene vi har, flyttet til Skjolds tvg-id og begrenset til vinduet. Ren – testet. */
@@ -65,22 +100,28 @@ export function openGuideProgrammes(
   wanted: { names: string[]; tvgId: string; kids: boolean }[],
   from: number,
   to: number,
-): { programmes: Programme[]; missing: string[] } {
+): { programmes: Programme[]; missing: string[]; problems: string[] } {
   const programmes: Programme[] = [];
   const missing: string[] = [];
+  const problems: string[] = [];
   for (const w of wanted) {
-    const id = w.names.map((n) => file.byName.get(normChannelName(n))).find(Boolean);
-    const list = id ? file.byChannel.get(id) ?? [] : [];
-    if (!list.length) {
-      missing.push(w.names[0] ?? w.tvgId);
+    const label = w.names[0] ?? w.tvgId;
+    const id = findOpenGuideChannel(file, w.names);
+    if (!id) {
+      missing.push(label);
+      const like = similarChannels(file, w.names[w.names.length - 1] ?? label);
+      problems.push(`fant ikke ${label}${like.length ? ` (lignende i filen: ${like.join(', ')})` : ''}`);
       continue;
     }
-    for (const p of list) {
-      if (p.stop <= from || p.start >= to) continue;
-      programmes.push({ ...p, channel: w.tvgId, kinds: kindsFor(p.categories ?? [], w.kids) });
+    const list = (file.byChannel.get(id) ?? []).filter((p) => p.stop > from && p.start < to);
+    if (!list.length) {
+      missing.push(label);
+      problems.push(`${label} finnes som ${id}, men uten programmer nå`);
+      continue;
     }
+    for (const p of list) programmes.push({ ...p, channel: w.tvgId, kinds: kindsFor(p.categories ?? [], w.kids) });
   }
-  return { programmes, missing };
+  return { programmes, missing, problems };
 }
 
 export type FetchBuffer = (url: string) => Promise<Buffer>;
