@@ -81,12 +81,43 @@ describe('hvilke kanaler som kan spilles direkte (rene funksjoner)', () => {
         '#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2",AUDIO="aud",SUBTITLES="s"\nv/720.m3u8\n' +
         '#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=100000,URI="iframe.m3u8"\n',
     );
-    assert.match((directVariants(master) as { reason: string }).reason, /eget spor/, 'egne lydspor spilles gjennom Jellyfin');
+    // Ingen variant med lyden i seg: egne lydspor spilles direkte (SVT), ikke gjennom Jellyfin
+    assert.equal((directVariants(master) as { variants: unknown[] }).variants.length, 1);
     const out = directMasterPlaylist(master, 'https://cdn.eksempel.no/k/master.m3u8?token=abc', master.variants, (u) => `/skjold?u=${encodeURIComponent(u)}`);
     assert.match(out, /^#EXTM3U\n#EXT-X-VERSION:6\n/);
     assert.match(out, /URI="\/skjold\?u=https%3A%2F%2Fcdn\.eksempel\.no%2Fk%2Fa%2Fno\.m3u8"/);
     assert.doesNotMatch(out, /x\.m3u8|SUBTITLES|I-FRAME/, 'lydspor i andre grupper, undertekster og I-frames tas ikke med');
     assert.match(out, /\n\/skjold\?u=https%3A%2F%2Fcdn\.eksempel\.no%2Fk%2Fv%2F720\.m3u8\n$/);
+  });
+
+  test('SVT: fMP4 med lyden i eget spor spilles direkte, med originallyden som standard (ikke synstolking)', () => {
+    const master = parseMasterPlaylist(
+      '#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n' +
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="Uppläst undertext",LANGUAGE="sv-x-tal",DEFAULT=YES,AUTOSELECT=YES,URI="tal/index.m3u8"\n' +
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="Original",LANGUAGE="sv",DEFAULT=NO,AUTOSELECT=YES,URI="sv/index.m3u8"\n' +
+        '#EXT-X-STREAM-INF:BANDWIDTH=4100000,RESOLUTION=1280x720,CODECS="avc1.640020,mp4a.40.2",AUDIO="aac"\nv720/index.m3u8\n' +
+        '#EXT-X-STREAM-INF:BANDWIDTH=6100000,RESOLUTION=1920x1080,CODECS="avc1.64002A,mp4a.40.2",AUDIO="aac"\nv1080/index.m3u8\n',
+    );
+    const pick = directVariants(master);
+    assert.ok(pick.variants, 'spilles direkte');
+    const out = directMasterPlaylist(master, 'https://svt.eksempel.se/l3/svt1/master.m3u8', pick.variants!, (u) => `/s?u=${encodeURIComponent(u)}`);
+    const lines = out.split('\n');
+    const sv = lines.find((l) => l.includes('NAME="Original"'))!;
+    const tal = lines.find((l) => l.includes('NAME="Uppläst undertext"'))!;
+    assert.match(sv, /DEFAULT=YES/);
+    assert.match(tal, /DEFAULT=NO/);
+    assert.match(tal, /AUTOSELECT=NO/);
+    assert.match(sv, /URI="\/s\?u=https%3A%2F%2Fsvt\.eksempel\.se%2Fl3%2Fsvt1%2Fsv%2Findex\.m3u8"/);
+    assert.equal(directVerdict(out.replace(/\/s\?u=[^"\n]+/g, 'x.m3u8'), false).ok, true);
+  });
+
+  test('lyden i varianten foretrekkes fortsatt når den finnes', () => {
+    const master = parseMasterPlaylist(
+      '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Norsk",LANGUAGE="no",URI="no.m3u8"\n' +
+        '#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2",AUDIO="a"\nsep.m3u8\n' +
+        '#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2"\nmux.m3u8\n',
+    );
+    assert.deepEqual(directVariants(master).variants!.map((v) => v.uri), ['mux.m3u8']);
   });
 
   test('medielisten: live-kanten som start, init-segmentet via Skjold', () => {

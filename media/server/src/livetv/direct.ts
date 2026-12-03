@@ -21,7 +21,7 @@ import crypto from 'node:crypto';
 import { get } from '../db.js';
 import { HttpError } from '../util/misc.js';
 import { qualityById } from '../playback/profiles.js';
-import { parseMasterPlaylist, pickVariant, type HlsMaster, type HlsVariant } from './m3u.js';
+import { parseMasterPlaylist, pickVariant, type HlsMaster, type HlsRendition, type HlsVariant } from './m3u.js';
 import { hostOf, maskUrl, parseMediaPlaylist, rewriteMediaPlaylist, type Fetcher } from './hls.js';
 import { derivedSecret, fetchMediaPlaylist, packUpstream, segmentName, unpackUpstream } from './stream.js';
 import { presetById, type PresetChannel } from './presets.js';
@@ -155,7 +155,8 @@ const heightOf = (v: HlsVariant) => Number(/x(\d+)/.exec(v.resolution ?? '')?.[1
 export type DirectPick = { variants: HlsVariant[]; codecs: string[] } | { variants: null; reason: string };
 
 /**
- * Variantene klienten kan spille selv: med bilde, H.264 og AAC (står i CODECS) og lyden i samme spor, opp til kvaliteten brukeren har valgt
+ * Variantene klienten kan spille selv: med bilde, H.264 og AAC (står i CODECS), helst med lyden i samme spor (ellers
+ * med lyden i et eget spor, som SVT – spillerne henter da to lister), opp til kvaliteten brukeren har valgt
  * (bitrate og høyde). Den Skjold ville valgt for Jellyfin står først (spillerne starter med den første), så resten
  * fra lav til høy. Mangler CODECS, spilles kanalen gjennom Jellyfin som før.
  */
@@ -178,9 +179,10 @@ export function directVariants(
     const codecs = [...new Set(video.flatMap((v) => v.codecs))].join(', ');
     return { variants: null, reason: `kodekene er ${codecs} – direkte avspilling krever H.264 og AAC` };
   }
-  // Lyden i samme spor som bildet: hls.js-utgaven i nettleseren spiller ikke egne lydspor (og det er færre lister å hente)
-  const muxed = ok.filter((v) => !v.separateAudio);
-  if (!muxed.length) return { variants: null, reason: 'lyden ligger i et eget spor' };
+  // Helst lyden i samme spor som bildet (færre lister å hente). Har ingen variant det, brukes egne lydspor: alle spillerne
+  // (hls.js i nettleseren, AVPlayer og ExoPlayer) spiller dem, og ffmpeg i Jellyfin får det ikke alltid til (SVT, fMP4).
+  const inOne = ok.filter((v) => !v.separateAudio);
+  const muxed = inOne.length ? inOne : ok;
   const fits = muxed.filter((v) => (!limit.maxBandwidth || v.bandwidth <= limit.maxBandwidth) && (!limit.maxHeight || !heightOf(v) || heightOf(v) <= limit.maxHeight));
   const pool = fits.length ? fits : [[...muxed].sort((a, b) => a.bandwidth - b.bandwidth)[0]!];
   const first = pickVariant({ ...master, variants: pool })?.variant ?? pool[0]!;
@@ -207,9 +209,24 @@ export function directMasterPlaylist(master: HlsMaster, masterUrl: string, varia
   const out = ['#EXTM3U'];
   if (version) out.push(version.trim());
   if (master.head.some((l) => l.trim() === '#EXT-X-INDEPENDENT-SEGMENTS')) out.push('#EXT-X-INDEPENDENT-SEGMENTS');
+  // Ett lydspor er standard i hver gruppe: norsk/svensk/dansk først (som for Jellyfin), aldri synstolking når det finnes
+  // andre – ellers kunne spilleren starte med «Uppläst undertext» (SVT).
+  const chosen = new Set<HlsRendition>();
+  for (const g of groups) {
+    const list = master.renditions.filter((r) => r.type === 'AUDIO' && r.group === g);
+    const plain = list.filter((r) => !describesVideo(r));
+    const pool = plain.length ? plain : list;
+    const nordic = (r: HlsRendition) => NORDIC_LANG.test(r.language ?? '');
+    const pick = pool.find((r) => nordic(r) && r.isDefault) ?? pool.find(nordic) ?? pool.find((r) => r.isDefault) ?? pool[0];
+    if (pick) chosen.add(pick);
+  }
   for (const r of master.renditions) {
     if (r.type !== 'AUDIO' || !groups.has(r.group)) continue;
-    out.push(r.uri ? r.line.replace(/URI="([^"]+)"/, () => `URI="${media(absUrl(r.uri!, masterUrl))}"`) : r.line);
+    let line = r.uri ? r.line.replace(/URI="([^"]+)"/, () => `URI="${media(absUrl(r.uri!, masterUrl))}"`) : r.line;
+    const def = chosen.has(r) ? 'YES' : 'NO';
+    line = /DEFAULT=(YES|NO)/.test(line) ? line.replace(/DEFAULT=(YES|NO)/, `DEFAULT=${def}`) : `${line},DEFAULT=${def}`;
+    if (!chosen.has(r)) line = /AUTOSELECT=(YES|NO)/.test(line) ? line.replace(/AUTOSELECT=(YES|NO)/, 'AUTOSELECT=NO') : line;
+    out.push(line);
   }
   for (const v of variants) {
     out.push(v.inf.replace(/,SUBTITLES="[^"]*"/, '').replace(/,CLOSED-CAPTIONS=("[^"]*"|NONE)/, ''));
@@ -217,6 +234,10 @@ export function directMasterPlaylist(master: HlsMaster, masterUrl: string, varia
   }
   return `${out.join('\n')}\n`;
 }
+
+const NORDIC_LANG = /^(no|nb|nn|nor|nob|nno|sv|swe|da|dan)(?![a-z])(?!-x-tal)/i;
+/** Synstolking / opplest tekst (SVT: språkkoden sv-x-tal), ikke vanlig lyd */
+const describesVideo = (r: HlsRendition) => /describes-video/i.test(r.line) || /-x-tal\b/i.test(r.language ?? '') || /uppläst|synstolk|syntolk/i.test(r.name ?? '');
 
 // ---------------------------------------------------------------- henting
 
@@ -405,7 +426,7 @@ export async function directPlayFor(
     if (r.status >= 400) return { ok: false, reason: `${isPlutoRow(row) ? 'Pluto TV' : 'kilden'} ga ${r.status} på medielisten`, fetchFailed: true };
     const parsed = parseMediaPlaylist(r.body.toString('utf8'), r.url || mediaUrl);
     if (parsed.drm) return { ok: false, reason: `strømmen er DRM-beskyttet (${parsed.encryption})` };
-    allowHosts(row.id, [m.url, mediaUrl, r.url, ...pick.variants.map((v) => absUrl(v.uri, m.url))]);
+    allowHosts(row.id, [m.url, mediaUrl, r.url, ...pick.variants.map((v) => absUrl(v.uri, m.url)), ...master.renditions.map((x) => (x.uri ? absUrl(x.uri, m.url) : null))]);
     return {
       ok: true,
       play: {
