@@ -397,7 +397,9 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     // ---- calendar (docs/ARR.md §2)
 
     /** @param from/to `YYYY-MM-DD`, @param scope [no.skjold.core.model.CalendarScope]. */
-    suspend fun calendar(from: String, to: String, scope: String): CalendarResponse = api.calendar(from, to, scope)
+    // Dagene i brukerens tidssone, ikke datoen hos TV-kanalen
+    suspend fun calendar(from: String, to: String, scope: String): CalendarResponse =
+        api.calendar(from, to, scope, java.util.TimeZone.getDefault().id)
 
     // ---- Sonarr / Radarr (docs/ARR.md)
 

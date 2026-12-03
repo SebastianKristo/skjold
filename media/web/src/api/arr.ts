@@ -182,7 +182,7 @@ export interface CalendarEntry extends ArrCalendarFields {
 
 export const arrApi = {
   calendar: (from: string, to: string, scope: 'mine' | 'all', signal?: AbortSignal) =>
-    request<{ days: { date: string; items: CalendarEntry[] }[] }>('/api/calendar', { query: { from, to, scope: scope === 'mine' ? 'mine' : undefined }, signal }),
+    request<{ days: { date: string; items: CalendarEntry[] }[] }>('/api/calendar', { query: { from, to, scope: scope === 'mine' ? 'mine' : undefined, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, signal }),
   search: (q: string, type: 'movie' | 'show' | 'all', signal?: AbortSignal) =>
     request<{ movies: ArrMovieHit[]; shows: ArrShowHit[]; errors?: { kind: ArrKind; error: string }[] }>('/api/arr/search', { query: { q, type }, signal }),
   show: (tvdbOrTmdb: string | number, signal?: AbortSignal) => request<ArrShowDetail>(`/api/arr/show/${id(String(tvdbOrTmdb))}`, { signal }),

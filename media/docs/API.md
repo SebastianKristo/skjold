@@ -215,7 +215,7 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview" | "
 | POST | `/api/items/:id/favorite` / DELETE | → `UserData` |
 | GET | `/api/items/:id/rating` | the signed-in user's own rating → `{ rating: number \| null }` (1–10; clients show 1–5 stars, 2 points per star) |
 | PUT | `/api/items/:id/rating` | `{ rating: 1–10 \| null }` (null/0 removes it) → `{ rating }` |
-| GET | `/api/calendar?from=ÅÅÅÅ-MM-DD&to=ÅÅÅÅ-MM-DD&scope=mine` | episodes by air date → `{ days: { date, items: (ItemSummary & { premiere: boolean })[] }[] }`. With Sonarr/Radarr set up the days also hold their episodes / releases (`source: "sonarr"\|"radarr"`) – see «Sonarr / Radarr» below. Library items get `source: "library"` |
+| GET | `/api/calendar?from=ÅÅÅÅ-MM-DD&to=ÅÅÅÅ-MM-DD&scope=mine&tz=Europe/Oslo` | episodes by air date. `tz` (IANA, default the server's `TZ`, else Europe/Oslo): items with a real air time (Sonarr `airDateUtc`, Jellyfin dates with a time) land on the day in that time zone, so a US Thursday-evening episode is on Friday in Norway; plain dates stay put → `{ days: { date, items: (ItemSummary & { premiere: boolean })[] }[] }`. With Sonarr/Radarr set up the days also hold their episodes / releases (`source: "sonarr"\|"radarr"`) – see «Sonarr / Radarr» below. Library items get `source: "library"` |
 
 `Person = { id: string, name: string, profileUrl: string | null, knownFor: string | null }`
 

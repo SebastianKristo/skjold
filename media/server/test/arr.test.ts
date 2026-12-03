@@ -187,6 +187,40 @@ test('calendar: Sonarr + Radarr merged, linked to library items and not duplicat
   assert.equal(mine.body.days.flatMap((d: any) => d.items).length, 0);
 });
 
+test('calendar: days follow the user\'s time zone, not the TV network date', async () => {
+  const dayOf = (body: any, id: string) => body.days.find((d: any) => d.items.some((i: any) => i.id === id))?.date;
+  // «Under isen» går i dag kl. 21:00 UTC: samme dag i Oslo, men neste dag på Kiritimati (UTC+14)
+  const oslo = await req('GET', `/api/calendar?from=${ymd(-7)}&to=${ymd(7)}&tz=Europe/Oslo`);
+  assert.equal(dayOf(oslo.body, 'sonarr:ep:1005'), ymd(0));
+  const kiri = await req('GET', `/api/calendar?from=${ymd(-7)}&to=${ymd(7)}&tz=Pacific/Kiritimati`);
+  assert.equal(dayOf(kiri.body, 'sonarr:ep:1005'), ymd(1));
+  // Ugyldig sone faller tilbake til serverens
+  const bad = await req('GET', `/api/calendar?from=${ymd(-7)}&to=${ymd(7)}&tz=Ikke/En_Sone`);
+  assert.equal(bad.status, 200, bad.raw);
+  // Vinduet: en episode som flyttes til dagen etter «to» tas bort, en som flyttes inn fra dagen før tas med
+  const edge = await req('GET', `/api/calendar?from=${ymd(1)}&to=${ymd(1)}&tz=Pacific/Kiritimati`);
+  assert.equal(dayOf(edge.body, 'sonarr:ep:1005'), ymd(1));
+  const cut = await req('GET', `/api/calendar?from=${ymd(0)}&to=${ymd(0)}&tz=Pacific/Kiritimati`);
+  assert.equal(dayOf(cut.body, 'sonarr:ep:1005'), undefined);
+});
+
+test('calendar helpers: localDay, date-only dates stay put', async () => {
+  const { localDay, placeDays, widenDays } = await import('../src/arr/calendar.js');
+  // torsdag 21:00 i New York = fredag 03:00 i Oslo
+  assert.equal(localDay('2026-12-04T02:00:00Z', 'Europe/Oslo'), '2026-12-04');
+  assert.equal(localDay('2026-12-04T02:00:00Z', 'America/New_York'), '2026-12-03');
+  assert.deepEqual(widenDays('2026-12-01', '2026-12-31'), { from: '2026-11-30', to: '2027-01-01' });
+  const days = placeDays(
+    [
+      { date: '2026-12-03', items: [{ id: 'a', source: 'sonarr', airDateUtc: '2026-12-04T02:00:00Z' }] },
+      { date: '2026-12-03', items: [{ id: 'b', source: 'library', premiereDate: '2026-12-03T00:00:00.0000000Z' }] },
+      { date: '2026-12-05', items: [{ id: 'c', source: 'library', premiereDate: '2026-12-05T00:00:00.0000000Z' }] },
+    ],
+    '2026-12-03', '2026-12-04', 'Europe/Oslo',
+  );
+  assert.deepEqual(days.map((d) => [d.date, d.items.map((i) => i.id)]), [['2026-12-03', ['b']], ['2026-12-04', ['a']]]);
+});
+
 test('search: movies and shows with status and library links', async () => {
   const shows = await req('GET', '/api/arr/search?q=vinter&type=show');
   assert.equal(shows.status, 200, shows.raw);
