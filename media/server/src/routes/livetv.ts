@@ -29,7 +29,7 @@ import {
   relayKind, relayRoutes, relays, requireRelay, safeUrl, setRelayRoutes, testRelay, validProxyCredential, validProxyUrl, validRelayToken, validRelayUrl,
   validRouteKey, type Relay,
 } from '../livetv/net.js';
-import { forgetPluto, isPlutoUrl } from '../livetv/pluto.js';
+import { PLUTO_PROFILES, PLUTO_PROFILE_LABEL, forgetPluto, forgetPlutoSession, isPlutoUrl, nextPlutoProfile, plutoProfile } from '../livetv/pluto.js';
 import { setMeta } from '../livetv/store.js';
 import fs from 'node:fs';
 import { normTitle, recordingMarks } from '../livetv/dvr.js';
@@ -985,7 +985,25 @@ export default async function livetvRoutes(app: FastifyInstance) {
       return { ok: false, ms: Date.now() - started, error: String(e?.message ?? e), diagnosis: null, transcoding, relay };
     }
     // Henter strømmen slik ffmpeg i Jellyfin gjør, og sier hva som finnes i den (varianter, kodeker, bilde/lyd)
-    const diagnosis = await diagnoseStream(url, { source: sourceLabel(p ?? null, url, net.relay), userAgent: p ? null : src?.user_agent ?? null, preset: p ?? null, fetcher: net.fetcher });
+    const label = () => {
+      const base = sourceLabel(p ?? null, url, net.relay);
+      return isPlutoRow(c) ? base.replace(/^Pluto TV \(([^)]*)\)/, (_m, x) => `Pluto TV (${x}, ${PLUTO_PROFILE_LABEL[plutoProfile(net.key)]})`) : base;
+    };
+    const run = () => diagnoseStream(url, { source: label(), userAgent: p ? null : src?.user_agent ?? null, preset: p ?? null, fetcher: net.fetcher });
+    let diagnosis = await run();
+    // Pluto-feilklippet: prøv de andre måtene å be om økten på (samme som ved avspilling), og husk den som virker
+    for (let i = 1; i < PLUTO_PROFILES.length && isPlutoRow(c) && diagnosis.steps.some((s) => s.label === 'Pluto' && !s.ok); i++) {
+      const tried = PLUTO_PROFILE_LABEL[plutoProfile(net.key)];
+      forgetPlutoSession(net.key, nextPlutoProfile(net.key) === PLUTO_PROFILES[0]);
+      forgetResolved(c.id);
+      try {
+        url = await resolveRow(c, net);
+      } catch {
+        break;
+      }
+      req.log.info({ channel: c.name, tried }, `direkte-TV: ${c.name}: Pluto ga feilklippet (${tried}) – prøver ${PLUTO_PROFILE_LABEL[plutoProfile(net.key)]}`);
+      diagnosis = await run();
+    }
     if (diagnosis.key) {
       setStreamProblem(c.id, diagnosis.key.error);
       if (diagnosis.key.error) req.log.warn({ channel: c.name, host: diagnosis.key.host, attempts: diagnosis.key.attempts }, `direkte-TV: ${c.name}: ${diagnosis.key.error}`);

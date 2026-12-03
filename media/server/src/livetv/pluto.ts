@@ -29,6 +29,8 @@ const TIMELINES_V2 = 'https://service-channels.clusters.pluto.tv/v2/guide/timeli
 const CHANNELS_OLD = 'https://api.pluto.tv/v2/channels';
 const STITCHER_V1 = 'https://service-stitcher.clusters.pluto.tv';
 const APP_VERSION = '9.0.0';
+/** Chrome-versjonen i BROWSER_UA (hls.ts) */
+const BROWSER_VERSION = '131.0.0';
 /** Pluto-API-et vil ha opphavet til nettspilleren (som fra pluto.tv) */
 const PLUTO_HEADERS = { Origin: 'https://pluto.tv', Referer: 'https://pluto.tv/', 'User-Agent': BROWSER_UA };
 
@@ -119,12 +121,12 @@ export function parseBoot(json: unknown, nowMs = Date.now()): PlutoSession {
 }
 
 /** Ren: strømadressen med en Pluto-økt (v2). Ny `sid` per avspilling når Pluto ikke har satt én selv. */
-export function plutoV2Url(s: PlutoSession, channelId: string, sid: string): string {
+export function plutoV2Url(s: PlutoSession, channelId: string, sid: string, profile: PlutoProfile = 'kort'): string {
   const p = new URLSearchParams(s.stitcherParams);
   if (!p.get('sid')) p.set('sid', sid);
   p.set('jwt', s.token);
   p.set('masterJWTPassthrough', 'true');
-  p.set('includeExtendedEvents', 'false');
+  p.set('includeExtendedEvents', profile === 'nettleser' ? 'true' : 'false');
   return `${s.stitcher}/v2/stitch/hls/channel/${channelId}/master.m3u8?${p.toString()}`;
 }
 
@@ -138,22 +140,64 @@ export function plutoDeviceId(): string {
   return id;
 }
 
-export const bootUrl = (deviceId: string, nowMs = Date.now()) =>
-  `${BOOT}?${new URLSearchParams({
-    appName: 'web',
-    appVersion: APP_VERSION,
-    deviceVersion: 'unknown',
-    deviceModel: 'web',
-    deviceMake: 'chrome',
-    deviceType: 'web',
-    clientID: deviceId,
-    clientModelNumber: '1.0.0',
-    serverSideAds: 'true',
-    // «Ikke spor meg»: Pluto legger da ikke reklame-id-ene (ca. 1,4 kB) inn i økt-tokenet. Tokenet står i alle
-    // adressene til strømmen, og kortere adresser er tryggere for ffmpeg og omvendte proxyer.
-    isClientDNT: 'true',
-    clientTime: new Date(nowMs).toISOString(),
-  }).toString()}`;
+/**
+ * Måtene Skjold ber Pluto om en økt på. Pluto sender bare feilklippet («plutotv_error») når den ikke liker økten, og
+ * hva den godtar, har endret seg over tid. Gir én måte feilklippet, prøves neste, og den som virker, huskes per nett.
+ * - `kort`: reklamen settes inn hos Pluto og «ikke spor meg» (korte adresser).
+ * - `nettleser`: slik Plutos nettspiller og de kjente åpne Pluto-verktøyene spør (reklamen i klienten, ingen DNT).
+ * - `gammel`: Plutos gamle stitcher uten økt (v1, utfylte parametere).
+ */
+export const PLUTO_PROFILES = ['kort', 'nettleser', 'gammel'] as const;
+export type PlutoProfile = (typeof PLUTO_PROFILES)[number];
+export const PLUTO_PROFILE_LABEL: Record<PlutoProfile, string> = { kort: 'korte adresser', nettleser: 'som nettleseren', gammel: 'gammel stitcher' };
+
+const profiles = new Map<string, number>();
+/** Måten som brukes nå for dette nettet. */
+export const plutoProfile = (netKey: string): PlutoProfile => PLUTO_PROFILES[profiles.get(netKey) ?? 0] ?? 'kort';
+/** Feilklippet: neste måte for dette nettet (etter den siste starter den på nytt). Gir den nye måten. */
+export function nextPlutoProfile(netKey: string): PlutoProfile {
+  profiles.set(netKey, ((profiles.get(netKey) ?? 0) + 1) % PLUTO_PROFILES.length);
+  sessions.delete(netKey);
+  failed.delete(netKey);
+  return plutoProfile(netKey);
+}
+
+export const bootUrl = (deviceId: string, nowMs = Date.now(), profile: PlutoProfile = 'kort') =>
+  `${BOOT}?${new URLSearchParams(
+    profile === 'nettleser'
+      ? {
+          appName: 'web',
+          appVersion: APP_VERSION,
+          deviceVersion: BROWSER_VERSION,
+          deviceModel: 'web',
+          deviceMake: 'chrome',
+          deviceType: 'web',
+          clientID: deviceId,
+          clientModelNumber: '1.0.0',
+          serverSideAds: 'false',
+          drmCapabilities: '',
+          blockingMode: '',
+          notificationVersion: '1',
+          appLaunchCount: '',
+          lastAppLaunchDate: '',
+          clientTime: new Date(nowMs).toISOString(),
+        }
+      : {
+          appName: 'web',
+          appVersion: APP_VERSION,
+          deviceVersion: 'unknown',
+          deviceModel: 'web',
+          deviceMake: 'chrome',
+          deviceType: 'web',
+          clientID: deviceId,
+          clientModelNumber: '1.0.0',
+          serverSideAds: 'true',
+          // «Ikke spor meg»: Pluto legger da ikke reklame-id-ene (ca. 1,4 kB) inn i økt-tokenet. Tokenet står i alle
+          // adressene til strømmen, og kortere adresser er tryggere for ffmpeg og omvendte proxyer.
+          isClientDNT: 'true',
+          clientTime: new Date(nowMs).toISOString(),
+        },
+  ).toString()}`;
 
 const sessions = new Map<string, PlutoSession>();
 const failed = new Map<string, { at: number; error: Error }>();
@@ -169,6 +213,7 @@ export function forgetPlutoSession(netKey: string, newDevice = false) {
 }
 
 export function forgetPluto() {
+  profiles.clear();
   sessions.clear();
   failed.clear();
   channelLists.clear();
@@ -198,7 +243,7 @@ export async function plutoSession(net: Pick<Net, 'fetchJson' | 'key'>, nowMs = 
     return null;
   }
   try {
-    const r = await net.fetchJson(bootUrl(plutoDeviceId(), nowMs), PLUTO_HEADERS);
+    const r = await net.fetchJson(bootUrl(plutoDeviceId(), nowMs, plutoProfile(net.key)), PLUTO_HEADERS);
     if (r.status >= 400) throw new Error(bootFailure(r.status));
     const s = parseBoot(r.json, nowMs);
     sessions.set(net.key, s);
@@ -216,8 +261,9 @@ export async function plutoSession(net: Pick<Net, 'fetchJson' | 'key'>, nowMs = 
 /** Strømadressen for en Pluto-kanal: med Pluto-økt (v2), ellers Plutos gamle stitcher med utfylte parametere (v1). */
 export async function plutoStreamUrl(channelId: string, net: Pick<Net, 'fetchJson' | 'key'>): Promise<string> {
   const sid = crypto.randomUUID();
-  const s = await plutoSession(net);
-  return s ? plutoV2Url(s, channelId, sid) : plutoV1Url(channelId, { deviceId: plutoDeviceId(), sid });
+  const profile = plutoProfile(net.key);
+  const s = profile === 'gammel' ? null : await plutoSession(net);
+  return s ? plutoV2Url(s, channelId, sid, profile) : plutoV1Url(channelId, { deviceId: plutoDeviceId(), sid });
 }
 
 /** En Pluto-adresse fra en M3U-liste: kanalen spilles med Skjolds egen Pluto-økt, ellers rettes parameterne. */
