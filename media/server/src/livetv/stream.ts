@@ -41,25 +41,66 @@ const secret = () => derivedSecret('skjold-livetv-stream');
 const sig = (channelId: string, kind: StreamKind, u: string, exp: number) =>
   crypto.createHmac('sha256', secret()).update(`${channelId}\n${kind}\n${exp}\n${u}`).digest('base64url').slice(0, 32);
 
+// ---------------------------------------------------------------- lange kildeadresser
+
+/**
+ * Kildeadresser lengre enn dette står ikke i Skjolds egne adresser, bare en kort referanse («ref:<id>»). Plutos
+ * adresser har økt-tokenet (jwt) i spørrestrengen – flere kB, og det står også i adressene til medielistene. Med hele
+ * adressen i `u=` ble Skjolds adresse over 4096 tegn: ffmpeg i Jellyfin kutter adresser i HLS-lister der (MAX_URL_SIZE),
+ * signaturen stemte ikke lenger, og kanalen viste ingenting. Mange omvendte proxyer avviser også så lange adresser.
+ */
+export const LONG_UPSTREAM = 1000;
+const refs = new Map<string, { url: string; at: number }>();
+/** Lenger enn medielisteadressene til Jellyfin lever (24 t); brukes de, fornyes de */
+const REF_TTL_MS = 26 * 3600_000;
+const REF_MAX = 5000;
+
+/** Adressen som skal stå (og signeres) i Skjolds adresse: kildeadressen selv, eller en referanse når den er lang. */
+export function packUpstream(upstream: string, nowMs = Date.now()): string {
+  if (upstream.length <= LONG_UPSTREAM) return upstream;
+  const id = crypto.createHash('sha256').update(upstream).digest('base64url').slice(0, 24);
+  refs.delete(id);
+  refs.set(id, { url: upstream, at: nowMs });
+  if (refs.size > REF_MAX) {
+    // Eldste først (Map husker rekkefølgen; brukte flyttes bakerst)
+    for (const [k, v] of refs) if (refs.size > REF_MAX || nowMs - v.at > REF_TTL_MS) refs.delete(k);
+  }
+  return `ref:${id}`;
+}
+
+/** Kildeadressen bak verdien i `u=`: adressen selv, eller den en referanse peker til (null = ukjent eller utløpt). */
+export function unpackUpstream(v: unknown, nowMs = Date.now()): string | null {
+  if (typeof v !== 'string') return null;
+  if (/^https?:\/\//i.test(v)) return v;
+  const id = /^ref:([\w-]{24})$/.exec(v)?.[1];
+  const r = id ? refs.get(id) : undefined;
+  if (!id || !r || nowMs - r.at > REF_TTL_MS) return null;
+  refs.delete(id);
+  refs.set(id, { url: r.url, at: nowMs });
+  return r.url;
+}
+
 /** Signert, tidsbegrenset adresse til medielisten (`v` = varianten, `a` = eget lydspor) eller nøkkelen. */
 export function streamUrl(channelId: string, kind: StreamKind, upstream: string, nowMs = Date.now()): string {
   const t = Math.floor(nowMs / 1000);
   const short = kind === 'key' || kind === 'seg';
   const exp = short ? (Math.floor(t / KEY_WINDOW_S) + 2) * KEY_WINDOW_S : t + MEDIA_TTL_S;
   const file = kind === 'key' ? 'key' : kind === 'seg' ? `seg/${segmentName(upstream)}` : 'media.m3u8';
-  const q = `${short ? '' : `r=${kind}&`}u=${encodeURIComponent(upstream)}&x=${exp}&s=${sig(channelId, kind, upstream, exp)}`;
+  const u = packUpstream(upstream, nowMs);
+  const q = `${short ? '' : `r=${kind}&`}u=${encodeURIComponent(u)}&x=${exp}&s=${sig(channelId, kind, u, exp)}`;
   return `${internalBase()}/api/livetv/stream/${encodeURIComponent(channelId)}/${file}?${q}`;
 }
 
-/** Sjekker signaturen og utløpet. */
-export function verifyStream(channelId: string, kind: StreamKind, upstream: unknown, exp: unknown, s: unknown, nowMs = Date.now()): boolean {
-  if (typeof upstream !== 'string' || typeof s !== 'string' || !/^\d+$/.test(String(exp ?? ''))) return false;
+/** Sjekker signaturen og utløpet. Gir kildeadressen (også bak en referanse), ellers null. */
+export function verifyStream(channelId: string, kind: StreamKind, upstream: unknown, exp: unknown, s: unknown, nowMs = Date.now()): string | null {
+  if (typeof upstream !== 'string' || typeof s !== 'string' || !/^\d+$/.test(String(exp ?? ''))) return null;
   const x = Number(exp);
-  if (x * 1000 < nowMs) return false;
-  if (!/^https?:\/\//i.test(upstream)) return false;
+  if (x * 1000 < nowMs) return null;
+  if (!/^(https?:\/\/|ref:)/i.test(upstream)) return null;
   const want = Buffer.from(sig(channelId, kind, upstream, x));
   const got = Buffer.from(s);
-  return got.length === want.length && crypto.timingSafeEqual(got, want);
+  if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return null;
+  return unpackUpstream(upstream, nowMs);
 }
 
 /** Ren-ish: hovedlisten Jellyfin (eller opptakeren, med `quality`) får – én variant, og medielisten(e) via Skjold. */

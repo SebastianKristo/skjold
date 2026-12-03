@@ -18,7 +18,7 @@
  */
 import crypto from 'node:crypto';
 import { kindsFor } from './epg.js';
-import type { FetchJson, Net } from './net.js';
+import { RelayError, type FetchJson, type Net } from './net.js';
 import { meta, setMeta } from './store.js';
 import type { Programme } from './xmltv.js';
 
@@ -148,31 +148,56 @@ export const bootUrl = (deviceId: string, nowMs = Date.now()) =>
     clientID: deviceId,
     clientModelNumber: '1.0.0',
     serverSideAds: 'true',
+    // «Ikke spor meg»: Pluto legger da ikke reklame-id-ene (ca. 1,4 kB) inn i økt-tokenet. Tokenet står i alle
+    // adressene til strømmen, og kortere adresser er tryggere for ffmpeg og omvendte proxyer.
+    isClientDNT: 'true',
     clientTime: new Date(nowMs).toISOString(),
   }).toString()}`;
 
 const sessions = new Map<string, PlutoSession>();
-const failedAt = new Map<string, number>();
+const failed = new Map<string, { at: number; error: Error }>();
 
 export function forgetPluto() {
   sessions.clear();
-  failedAt.clear();
+  failed.clear();
   channelLists.clear();
 }
 
-/** Pluto-økten for dette nettet (direkte eller via en node – landet følger IP-adressen). Null når Pluto ikke svarer. */
+/** Ren: norsk forklaring når oppstarts-API-et svarer med en feil. */
+export function bootFailure(status: number): string {
+  if (status === 403 || status === 451) return `boot.pluto.tv svarte ${status} – Pluto TV finnes trolig ikke i landet serveren (eller noden) står i`;
+  if (status === 429) return 'boot.pluto.tv svarte 429 – for mange forespørsler, prøv igjen om litt';
+  return `boot.pluto.tv svarte ${status}`;
+}
+
+/** Hvorfor det ikke ble en Pluto-økt sist (for feilmeldingene), null når økten virker. */
+export const plutoBootError = (netKey: string): string | null => (sessions.has(netKey) ? null : failed.get(netKey)?.error.message ?? null);
+
+/**
+ * Pluto-økten for dette nettet (direkte eller via en node – landet følger IP-adressen). Null når Pluto ikke svarer
+ * (da prøves den gamle stitcheren). Avviser noden Pluto-vertene, kastes nodens feil: den gamle stitcheren går gjennom
+ * samme node og ville bare gitt en uklar feil senere.
+ */
 export async function plutoSession(net: Pick<Net, 'fetchJson' | 'key'>, nowMs = Date.now()): Promise<PlutoSession | null> {
   const c = sessions.get(net.key);
   if (c && c.renewAt > nowMs) return c;
-  if (nowMs - (failedAt.get(net.key) ?? 0) < 60_000) return null;
+  const f = failed.get(net.key);
+  if (f && nowMs - f.at < 60_000) {
+    if (f.error instanceof RelayError) throw f.error;
+    return null;
+  }
   try {
     const r = await net.fetchJson(bootUrl(plutoDeviceId(), nowMs), PLUTO_HEADERS);
-    if (r.status >= 400) throw new Error(`Pluto svarte ${r.status}`);
+    if (r.status >= 400) throw new Error(bootFailure(r.status));
     const s = parseBoot(r.json, nowMs);
     sessions.set(net.key, s);
+    failed.delete(net.key);
     return s;
-  } catch {
-    failedAt.set(net.key, nowMs);
+  } catch (e: any) {
+    sessions.delete(net.key);
+    const error = e instanceof Error ? e : new Error(String(e));
+    failed.set(net.key, { at: nowMs, error: error instanceof RelayError ? error : new Error(`Pluto TV ga ingen økt (${error.name === 'TimeoutError' ? 'boot.pluto.tv svarte ikke i tide' : error.message === 'fetch failed' ? 'får ikke kontakt med boot.pluto.tv' : error.message})`) });
+    if (error instanceof RelayError) throw error;
     return null;
   }
 }

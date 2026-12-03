@@ -391,6 +391,22 @@ utvalg, sett «Pluto TV – gratis med reklame» (eller kilden) til å gå via e
 lengde og kodeker (første segment i hver del leses). «Ulike kodeker i delene» betyr at reklamen er kodet annerledes enn
 programmet – direkte avspilling tåler det, Jellyfin-veien kan stoppe.
 
+**Lange adresser (3.12.2026).** Plutos økt-token (jwt) står i adressen til hovedlisten og igjen i adressene til
+medielistene – flere kB. Skjold la hele kildeadressen inn i sine egne signerte adresser (`u=`), og adressen Jellyfin fikk
+til medielisten ble over 4096 tegn. ffmpeg kutter adresser i HLS-lister der, signaturen stemte ikke lenger, og kanalen
+viste ingenting. Nå står kildeadresser over 1000 tegn som en kort referanse (`u=ref:<id>`, `packUpstream` i
+`server/src/livetv/stream.ts`): Skjold husker adressen i minnet (opptil 26 timer, fornyes når den brukes). Etter en
+omstart av serveren må kanalen startes på nytt. Oppstarten ber også om «ikke spor meg» (`isClientDNT=true`), så Pluto
+ikke legger reklame-id-ene inn i tokenet.
+
+**Tydelige feil.** Får ikke Skjold Pluto-strømmen (ingen økt, noden avviser vertene, Pluto svarer med en feil), sier
+spilleren hvorfor i stedet for å prøve Jellyfin – Jellyfin henter samme strøm og ville bare vist et svart bilde. Eksempler:
+«Pluto TV ga 404 på hovedlisten – kanalen finnes ikke hos Pluto i dette landet», «Pluto TV ga ingen økt
+(boot.pluto.tv svarte 403 – Pluto TV finnes trolig ikke i landet serveren (eller noden) står i)», og fra noden:
+«Noden «Hytta»: Vertsnavnet boot.pluto.tv er ikke tillatt på noden. Trykk på verten under «Avvist nylig» …». Feilen står
+også rødt ved kanalen i innstillingene. Går Pluto via en node som ikke tillater Pluto-vertene, prøves ikke den gamle
+stitcheren gjennom samme node.
+
 **Ikke prøvd mot Pluto:** utviklingsmiljøet nådde ikke pluto.tv. Oppstarts-API-et, guiden og stitcheren er laget etter
 hvordan Plutos nettspiller og åpne prosjekter bruker dem, og testet mot falske servere. Bruk **Test** på en Pluto-kanal.
 
@@ -549,7 +565,11 @@ og på/av. Bruk bare kilder du har lov til å bruke.
   fra tablå-API-ene og Jellyfins «Refresh Guide»-oppgave. **Oppdater tablå nå** bygger oversikten på nytt, synker kildene
   til Jellyfin og starter «Refresh Guide».
 - **Kanaler** – nummer (bestemmer rekkefølgen), på/av, **Test** (prøver strømmen fra serveren) og fjern.
-  **Nummerer på nytt** gir 1, 2, 3 … i dagens rekkefølge.
+  **Nummerer på nytt** gir 1, 2, 3 … i dagens rekkefølge. Lista er kompakt (én linje per kanal, landet, barn, reklame,
+  node og feil som små piller) og gruppert per kilde. Kilder med mer enn 20 kanaler (som «Pluto TV – Norge» med 179) er
+  foldet sammen til du åpner dem; nettleseren husker valget. **Søkefeltet** øverst finner kanaler på navn, nummer, kilde,
+  land og node («pluto», «sverige», «star»), og **Alle / På / Av** viser bare påslåtte eller avslåtte. Telleren sier
+  «5 av 197 kanaler».
 - **Legg til kanaler** – de ferdige kanalene gruppert på land/språk med juridisk merknad og «bare i Norge»-merker.
 - **Utgang via en annen Skjold-node** – nodene (Test forbindelse, land), og hvor hver kanalgruppe og egen kilde hentes fra.
   Per kanal velges det i kanallista («Som gruppen», «Rett fra serveren», «Via Hytta»).
