@@ -18,6 +18,7 @@
  */
 import crypto from 'node:crypto';
 import { kindsFor } from './epg.js';
+import { BROWSER_UA } from './hls.js';
 import { RelayError, type FetchJson, type Net } from './net.js';
 import { meta, setMeta } from './store.js';
 import type { Programme } from './xmltv.js';
@@ -29,7 +30,7 @@ const CHANNELS_OLD = 'https://api.pluto.tv/v2/channels';
 const STITCHER_V1 = 'https://service-stitcher.clusters.pluto.tv';
 const APP_VERSION = '9.0.0';
 /** Pluto-API-et vil ha opphavet til nettspilleren (som fra pluto.tv) */
-const PLUTO_HEADERS = { Origin: 'https://pluto.tv', Referer: 'https://pluto.tv/' };
+const PLUTO_HEADERS = { Origin: 'https://pluto.tv', Referer: 'https://pluto.tv/', 'User-Agent': BROWSER_UA };
 
 // ---------------------------------------------------------------- adresser (rene – testet)
 
@@ -156,6 +157,16 @@ export const bootUrl = (deviceId: string, nowMs = Date.now()) =>
 
 const sessions = new Map<string, PlutoSession>();
 const failed = new Map<string, { at: number; error: Error }>();
+
+/**
+ * Pluto sendte feilklippet: glem økten for dette nettet (neste avspilling henter en ny fra boot.pluto.tv), og med
+ * `newDevice` også enhets-id-en – da ser serveren ut som en ny nettleser for Pluto.
+ */
+export function forgetPlutoSession(netKey: string, newDevice = false) {
+  sessions.delete(netKey);
+  failed.delete(netKey);
+  if (newDevice) setMeta('plutoDeviceId', '');
+}
 
 export function forgetPluto() {
   sessions.clear();
