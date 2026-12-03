@@ -172,7 +172,13 @@ export async function relayFetch(
       /* ikke JSON – ikke Skjold Backup? */
     }
     if (!res.headers.get('x-skjold-videresend')) msg = `${msg} – er adressen til videresendingen i Skjold Backup riktig?`;
-    else if (res.status === 403 && /ikke tillatt på noden/.test(msg)) msg = `${msg}. Trykk på verten under «Avvist nylig» i Skjold Backup på noden (Videresending for Skjold Media) for å tillate den`;
+    else if (res.status === 403 && /ikke tillatt på noden/.test(msg)) {
+      // SVTs strømmer ligger på en egen CDN-vert. Skjold Backup tillater den selv fra versjonen 2. desember 2026.
+      const svtCdn = /svt-live-channel\.akamaized\.net/i.test(msg) || /svt-live-channel\.akamaized\.net/i.test(url);
+      msg = svtCdn
+        ? `${msg}. Skjold Backup på noden er for gammel til å kjenne SVTs strømmeserver: oppdater den (Innstillinger › Oppdater i Skjold Backup, eller «update-backup-gui» i LXC-en), eller trykk på verten under «Avvist nylig» (Videresending for Skjold Media)`
+        : `${msg}. Trykk på verten under «Avvist nylig» i Skjold Backup på noden (Videresending for Skjold Media) for å tillate den`;
+    }
     throw new RelayError(`Noden «${relay.name}»: ${msg}`);
   }
   return { res, finalUrl: res.headers.get('x-skjold-url') || url };

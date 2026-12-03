@@ -23,10 +23,11 @@ import { HttpError } from '../util/misc.js';
 import { qualityById } from '../playback/profiles.js';
 import { parseMasterPlaylist, pickVariant, type HlsMaster, type HlsVariant } from './m3u.js';
 import { hostOf, maskUrl, parseMediaPlaylist, rewriteMediaPlaylist, type Fetcher } from './hls.js';
-import { derivedSecret, fetchMediaPlaylist, segmentName } from './stream.js';
+import { derivedSecret, fetchMediaPlaylist, packUpstream, segmentName, unpackUpstream } from './stream.js';
 import { presetById, type PresetChannel } from './presets.js';
 import { forgetResolved, isPlutoRow, resolveRow } from './resolve.js';
 import { netFor, type Net } from './net.js';
+import { plutoBootError } from './pluto.js';
 import { sourceById, type ChannelRow } from './store.js';
 
 /** Segmenter fra live-kanten i medielisten klienten får (ca. 60 s hos NRK) */
@@ -59,7 +60,9 @@ export interface PlayAuth {
 
 /** Adressen til en medieliste: lever like lenge som hovedlisten den står i. */
 export function playMediaUrl(channelId: string, auth: PlayAuth, upstream: string): string {
-  return `${base(channelId)}/media.m3u8?${qs({ a: auth.userId, x: auth.exp, u: upstream, s: sig('v', channelId, auth.userId, auth.exp, upstream) })}`;
+  // Lange kildeadresser (Plutos økt-token) står som en kort referanse (stream.ts › packUpstream)
+  const u = packUpstream(upstream);
+  return `${base(channelId)}/media.m3u8?${qs({ a: auth.userId, x: auth.exp, u, s: sig('v', channelId, auth.userId, auth.exp, u) })}`;
 }
 
 const shortExp = (auth: PlayAuth, nowMs: number) => Math.min(auth.exp, (Math.floor(nowMs / 1000 / SHORT_WINDOW_S) + 2) * SHORT_WINDOW_S);
@@ -67,7 +70,8 @@ const shortExp = (auth: PlayAuth, nowMs: number) => Math.min(auth.exp, (Math.flo
 /** Nøkkeladressen: lik i 10 min (spilleren henter nøkkelen på nytt bare når adressen endrer seg). */
 export function playKeyUrl(channelId: string, auth: PlayAuth, upstream: string, nowMs = Date.now()): string {
   const exp = shortExp(auth, nowMs);
-  return `${base(channelId)}/key?${qs({ a: auth.userId, x: exp, u: upstream, s: sig('k', channelId, auth.userId, exp, upstream) })}`;
+  const u = packUpstream(upstream, nowMs);
+  return `${base(channelId)}/key?${qs({ a: auth.userId, x: exp, u, s: sig('k', channelId, auth.userId, exp, u) })}`;
 }
 
 /** Filnavnet i segmentadressen (spillere som ExoPlayer ser på endelsen): bare trygge tegn. */
@@ -75,7 +79,8 @@ export { segmentName };
 
 export function playSegmentUrl(channelId: string, auth: PlayAuth, upstream: string, nowMs = Date.now()): string {
   const exp = shortExp(auth, nowMs);
-  return `${base(channelId)}/seg/${segmentName(upstream)}?${qs({ a: auth.userId, x: exp, u: upstream, s: sig('s', channelId, auth.userId, exp, upstream) })}`;
+  const u = packUpstream(upstream, nowMs);
+  return `${base(channelId)}/seg/${segmentName(upstream)}?${qs({ a: auth.userId, x: exp, u, s: sig('s', channelId, auth.userId, exp, u) })}`;
 }
 
 const userActive = (userId: string) => {
@@ -90,7 +95,7 @@ const userActive = (userId: string) => {
 
 /**
  * Sjekker signaturen, utløpet og at brukeren fortsatt finnes. `data` er kvaliteten (hovedlisten) eller adressen hos
- * kringkasteren (resten). Gir brukeren og utløpet, eller null.
+ * kringkasteren (resten; en referanse til en lang adresse slås opp). Gir brukeren og utløpet, eller null.
  */
 export function verifyPlay(
   kind: PlayKind,
@@ -104,12 +109,14 @@ export function verifyPlay(
   if (typeof userId !== 'string' || !userId || typeof q.s !== 'string' || typeof data !== 'string' || !/^\d+$/.test(String(q.x ?? ''))) return null;
   const exp = Number(q.x);
   if (exp * 1000 < nowMs) return null;
-  if (kind !== 'm' && !/^https?:\/\//i.test(data)) return null;
+  if (kind !== 'm' && !/^(https?:\/\/|ref:)/i.test(data)) return null;
   const want = Buffer.from(sig(kind, channelId, userId, exp, data));
   const got = Buffer.from(q.s);
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return null;
   if (!isActive(userId)) return null;
-  return { userId, exp, data };
+  const upstream = kind === 'm' ? data : unpackUpstream(data, nowMs);
+  if (!upstream) return null;
+  return { userId, exp, data: upstream };
 }
 
 // ---------------------------------------------------------------- vertene i strømmen
@@ -224,6 +231,17 @@ const getterFor = (row: ChannelRow, net: Net, fetcher?: Fetcher) => withUa(fetch
 /** Kanalen slås opp ved avspilling (ferdige kanaler og Pluto) – da kan et utløpt token rettes med et nytt oppslag */
 const resolvable = (row: ChannelRow) => !!presetById(row.preset_id) || isPlutoRow(row);
 
+/** Ren: norsk forklaring når Plutos stitcher ikke gir hovedlisten (med grunnen til at det ikke ble en Pluto-økt). */
+export function plutoMasterFailure(status: number, bootError: string | null): string {
+  const why =
+    status === 401 || status === 403
+      ? ' – Pluto godtok ikke økten, eller kanalen sendes ikke i landet serveren (eller noden) står i'
+      : status === 404 || status === 410
+        ? ' – kanalen finnes ikke hos Pluto i dette landet (kanal-id-ene er ulike fra land til land)'
+        : '';
+  return `Pluto TV ga ${status} på hovedlisten${why}${bootError ? `. ${bootError}` : ''}`;
+}
+
 /** Hovedlisten fra kringkasteren (bufret 20 s, så oppstarten ikke henter den to ganger). */
 export async function upstreamMaster(row: ChannelRow, fetcher?: Fetcher): Promise<{ text: string; url: string }> {
   const c = masters.get(row.id);
@@ -243,8 +261,8 @@ export async function upstreamMaster(row: ChannelRow, fetcher?: Fetcher): Promis
     forgetResolved(row.id);
     r = await once();
   }
-  if (r.status >= 400) throw new HttpError(502, `Kilden ga ${r.status} på hovedlisten`);
-  if (!r.text.trimStart().startsWith('#EXTM3U')) throw new HttpError(502, 'Kilden ga ikke en HLS-liste');
+  if (r.status >= 400) throw new HttpError(502, isPlutoRow(row) ? plutoMasterFailure(r.status, plutoBootError(net.key)) : `Kilden ga ${r.status} på hovedlisten`);
+  if (!r.text.trimStart().startsWith('#EXTM3U')) throw new HttpError(502, isPlutoRow(row) ? 'Pluto TV ga ikke en HLS-liste' : 'Kilden ga ikke en HLS-liste');
   const out = { text: r.text, url: r.url, at: Date.now() };
   masters.set(row.id, out);
   return out;
@@ -375,7 +393,7 @@ export async function directPlayFor(
   userId: string,
   qualityId: string,
   fetcher?: Fetcher,
-): Promise<{ ok: true; play: DirectPlay } | { ok: false; reason: string }> {
+): Promise<{ ok: true; play: DirectPlay } | { ok: false; reason: string; fetchFailed?: boolean }> {
   try {
     const m = await upstreamMaster(row, fetcher);
     const master = parseMasterPlaylist(m.text);
@@ -384,7 +402,7 @@ export async function directPlayFor(
     const first = pick.variants[0]!;
     const mediaUrl = absUrl(first.uri, m.url);
     const r = await getterFor(row, netFor(row), fetcher)(mediaUrl, { maxBytes: 8 * 1024 * 1024, range: false });
-    if (r.status >= 400) return { ok: false, reason: `kilden ga ${r.status} på medielisten` };
+    if (r.status >= 400) return { ok: false, reason: `${isPlutoRow(row) ? 'Pluto TV' : 'kilden'} ga ${r.status} på medielisten`, fetchFailed: true };
     const parsed = parseMediaPlaylist(r.body.toString('utf8'), r.url || mediaUrl);
     if (parsed.drm) return { ok: false, reason: `strømmen er DRM-beskyttet (${parsed.encryption})` };
     allowHosts(row.id, [m.url, mediaUrl, r.url, ...pick.variants.map((v) => absUrl(v.uri, m.url))]);
@@ -399,7 +417,8 @@ export async function directPlayFor(
       },
     };
   } catch (e: any) {
-    return { ok: false, reason: String(e?.message ?? e) };
+    // Fikk ikke strømmen i det hele tatt (oppslag, økt, node eller hovedliste) – ikke et spørsmål om format
+    return { ok: false, reason: String(e?.message ?? e), fetchFailed: true };
   }
 }
 

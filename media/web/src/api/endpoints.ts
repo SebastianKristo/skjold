@@ -112,7 +112,7 @@ export const api = {
   setFavorite: (itemId: string, favorite: boolean) =>
     request<UserData>(`/api/items/${id(itemId)}/favorite`, { method: favorite ? 'POST' : 'DELETE' }),
   calendar: (from: string, to: string, scope?: 'mine', signal?: AbortSignal) =>
-    request<{ days: CalendarDay[] }>('/api/calendar', { query: { from, to, scope }, signal }),
+    request<{ days: CalendarDay[] }>('/api/calendar', { query: { from, to, scope, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, signal }),
   rating: (itemId: string, signal?: AbortSignal) => request<UserRating>(`/api/items/${id(itemId)}/rating`, { signal }),
   setRating: (itemId: string, rating: number | null) =>
     request<UserRating>(`/api/items/${id(itemId)}/rating`, { method: 'PUT', body: { rating } }),

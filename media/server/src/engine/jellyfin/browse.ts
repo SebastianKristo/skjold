@@ -483,11 +483,14 @@ export function registerBrowse() {
 
   // Episode calendar (routes/calendar.ts): library episodes by air date
   on('GET', '/api/calendar', async (req) => {
-    const { from, to, scope } = req.query as Record<string, string>;
+    const { from, to, scope, tz } = req.query as Record<string, string>;
     const DAY = /^\d{4}-\d{2}-\d{2}$/;
     if (!from || !to || !DAY.test(from) || !DAY.test(to)) throw badRequest('from og to må være på formen ÅÅÅÅ-MM-DD');
+    // én dag ekstra i hver ende: episoder med klokkeslett kan havne på nabodagen i brukerens tidssone (arr/calendar.ts)
+    const { widenDays, mergeArrCalendar } = await import('../../arr/calendar.js');
+    const wide = widenDays(from, to);
     const r = await queryItems(uid(req), {
-      includeItemTypes: 'Episode', minPremiereDate: `${from}T00:00:00Z`, maxPremiereDate: `${to}T23:59:59Z`,
+      includeItemTypes: 'Episode', minPremiereDate: `${wide.from}T00:00:00Z`, maxPremiereDate: `${wide.to}T23:59:59Z`,
       sortBy: 'PremiereDate,SeriesSortName,ParentIndexNumber,IndexNumber', limit: 500,
     });
     let items = r.Items.filter((e) => e.PremiereDate);
@@ -507,8 +510,7 @@ export function registerBrowse() {
       days.get(day)!.push({ ...summary(e), premiere: e.IndexNumber === 1 });
     }
     // + Sonarr episodes / Radarr releases – the same merge as the builtin handler (arr/calendar.ts)
-    const { mergeArrCalendar } = await import('../../arr/calendar.js');
-    return mergeArrCalendar([...days].map(([date, list]) => ({ date, items: list as any[] })), { from, to, scope, userId: uid(req) });
+    return mergeArrCalendar([...days].map(([date, list]) => ({ date, items: list as any[] })), { from, to, scope, tz, userId: uid(req) });
   });
 
   on('GET', '/api/search', async (req) => {
