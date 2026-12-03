@@ -25,7 +25,10 @@ export function changed(now: WatchState, snap: WatchState | null) {
   return !sameState(now, snap) || now.count > snap.count;
 }
 
-const empty = (s: WatchState) => !s.played && s.posMs <= POS_TOLERANCE_MS && s.count === 0;
+/** «Sist sett» i Jellyfin regnes som lik Plex innenfor ett minutt. */
+export const DATE_TOLERANCE_MS = 60_000;
+
+export const empty = (s: WatchState) => !s.played && s.posMs <= POS_TOLERANCE_MS && s.count === 0;
 
 export type Decision =
   | { action: 'none' }
@@ -65,7 +68,10 @@ export function decide(o: {
   // Sett én gang til siden sist (begge var sett fra før): Plex får en ny avspilling, Jellyfin får antallet
   const rewatch = !first && w.played && l.played && !!wSnap && w.count > wSnap.count && w.count > l.count;
   const countBehind = winner === 'plex' && w.played && w.count > l.count; // Jellyfin kan få antallet direkte
-  if (sameState(w, l) && !rewatch && !countBehind) return { action: 'record' };
+  // Like (sett / fremdrift), men Jellyfin mangler «sist sett» eller har en eldre dato: Jellyfin kan få datoen direkte.
+  // Uten den kommer serien aldri i «Neste episode» (Jellyfin krever LastPlayedDate) og havner sist i «Fortsett å se».
+  const dateBehind = winner === 'plex' && !empty(w) && w.at > 0 && w.at - l.at > DATE_TOLERANCE_MS;
+  if (sameState(w, l) && !rewatch && !countBehind && !dateBehind) return { action: 'record' };
   if (winner === 'plex' && o.direction === 'to-plex') return { action: 'skip', winner };
   if (winner === 'skjold' && o.direction === 'from-plex') return { action: 'skip', winner };
   return { action: winner === 'plex' ? 'to-skjold' : 'to-plex', target: w, rewatch };
@@ -74,6 +80,7 @@ export function decide(o: {
 /** Kort norsk beskrivelse av endringen til loggen («sett», «ikke sett», «fremdrift 12:30»). */
 export function describe(target: WatchState, before: WatchState, rewatch: boolean): string {
   if (rewatch) return 'sett igjen';
+  if (sameState(target, before) && target.count === before.count && target.at !== before.at) return 'sist sett';
   if (target.played && !before.played) return 'sett';
   if (target.played) return 'sett';
   if (target.posMs > POS_TOLERANCE_MS) {

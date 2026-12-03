@@ -16,6 +16,7 @@ import {
   checkPin, createPin, homeClientId, homeUsers, normalizePlexUrl, PlexError, plexUser, resources, serverInfo, switchHomeUser,
 } from '../plex/client.js';
 import { clearAll, linkCount, linkedUsers, linkUser, recentLog, unlinkUser, type PlexUserRow } from '../plex/store.js';
+import { comparePlex } from '../plex/compare.js';
 import { friendly, plexConfigured, startPlexSync, syncNow, syncPlexItem, syncStatus } from '../plex/sync.js';
 
 export const PLEX_PUBLIC = /^\/api\/plex\/webhook$/;
@@ -64,8 +65,12 @@ async function refreshServer(): Promise<string | null> {
     if (s.plexServer && s.plexServer.machineId !== info.machineId) {
       const users = linkedUsers();
       clearAll();
-      // Brukerkoblingene beholdes (samme konto), men alt som var synket mot den gamle serveren glemmes
-      for (const u of users) linkUser(u.user_id, { plexId: u.plex_id, uuid: u.plex_uuid, title: u.plex_title, isMain: !!u.is_main, serverToken: null });
+      // Brukerkoblingene beholdes (samme konto), men alt som var synket mot den gamle serveren glemmes. Server-tokenet til
+      // en Plex Home-bruker gjelder bare den gamle serveren; brukerens eget plex.tv-token beholdes, så synken kan hente et
+      // nytt fra ressurslisten (før ble det glemt, og profilen ble stående uten token)
+      for (const u of users) {
+        linkUser(u.user_id, { plexId: u.plex_id, uuid: u.plex_uuid, title: u.plex_title, isMain: !!u.is_main, serverToken: null, userToken: u.user_token });
+      }
     }
     updateSettings({ plexServer: info }, { internal: true });
     return null;
@@ -82,11 +87,11 @@ function ensureDefaultLink() {
   if (admin) linkUser(admin.id, { plexId: acc.id, uuid: acc.uuid, title: acc.title || acc.username, isMain: true, serverToken: null });
 }
 
-/** Start en synk i bakgrunnen når alt er klart (full første gang). */
+/** Start en synk i bakgrunnen når alt er klart (full første gang). Pågår en synk, kjøres en ny etter den. */
 function kick() {
   const s = getSettings();
   if (!s.plexSyncEnabled || !plexConfigured() || !s.plexServer || !engineActive() || !getTarget() || !linkedUsers().length) return;
-  void syncNow().catch(() => undefined);
+  void syncNow({ again: true }).catch(() => undefined);
 }
 
 function overview() {
@@ -269,10 +274,43 @@ export default async function plexRoutes(app: FastifyInstance) {
     return overview();
   });
 
-  app.post<{ Body: { full?: boolean } }>('/api/admin/plex/sync', admin, async (req) => {
+  // «Synk nå»; med userId bare den profilen, med reset glemmes det som er husket for profilen først («Synk alt på nytt»)
+  app.post<{ Body: { full?: boolean; userId?: string; reset?: boolean } }>('/api/admin/plex/sync', admin, async (req) => {
     if (!plexConfigured()) throw new HttpError(409, 'Plex er ikke koblet til ennå');
-    void syncNow({ full: !!req.body?.full }).catch(() => undefined);
+    const b = req.body ?? {};
+    const userId = typeof b.userId === 'string' && b.userId ? b.userId : undefined;
+    if (userId && !linkedUsers().some((u) => u.user_id === userId)) throw notFound('Profilen er ikke koblet til en Plex-bruker');
+    if (b.reset && !userId) throw badRequest('Velg profilen som skal synkes på nytt');
+    void syncNow({ full: !!b.full || !!b.reset, onlyUser: userId, reset: !!b.reset }).catch(() => undefined);
     return overview();
+  });
+
+  // «Sammenlign med Plex»: Plex' egen «Fortsett å se» for profilen, element for element mot Skjold
+  app.get<{ Querystring: { userId?: string; limit?: string } }>('/api/admin/plex/compare', admin, async (req) => {
+    if (!plexConfigured()) throw new HttpError(409, 'Plex er ikke koblet til ennå');
+    if (!engineActive() || !getTarget()) throw new HttpError(409, 'Plex-synk krever Jellyfin-motoren');
+    const userId = String(req.query.userId ?? '');
+    if (!userId) throw badRequest('Velg en profil');
+    const limit = Math.min(60, Math.max(1, Number(req.query.limit) || 30));
+    return comparePlex(userId, limit).catch(asHttp);
+  });
+
+  // «Synk dette»: synk elementet nå (matcher det først hvis det mangler kobling). Sitter det fast (ulike sider, men ingen
+  // endret siden forrige synk), glemmes det som er husket, så det sammenlignes på nytt.
+  app.post<{ Body: { userId?: string; ratingKey?: string } }>('/api/admin/plex/compare/sync', admin, async (req) => {
+    if (!plexConfigured()) throw new HttpError(409, 'Plex er ikke koblet til ennå');
+    const userId = String(req.body?.userId ?? '');
+    const ratingKey = String(req.body?.ratingKey ?? '');
+    if (!/^\d+$/.test(ratingKey)) throw badRequest('Ugyldig Plex-element');
+    const user = linkedUsers().find((u) => u.user_id === userId);
+    if (!user) throw notFound('Profilen er ikke koblet til en Plex-bruker');
+    try {
+      const r = await syncPlexItem(user, ratingKey, { unstick: true });
+      const errors = r.errors ? recentLog(1, 'errors')[0]?.change ?? null : null;
+      return { ok: !r.errors, matched: r.matched > 0, toSkjold: r.toSkjold, toPlex: r.toPlex, error: errors };
+    } catch (e) {
+      return { ok: false, matched: false, toSkjold: 0, toPlex: 0, error: friendly(e) };
+    }
   });
 
   app.delete('/api/admin/plex', admin, async () => {
