@@ -258,6 +258,7 @@ interface SkjoldApi {
         @Query("from") from: String,
         @Query("to") to: String,
         @Query("scope") scope: String,
+        @Query("tz") tz: String,
     ): CalendarResponse
 
     // --- Sonarr / Radarr through Skjold (docs/ARR.md)

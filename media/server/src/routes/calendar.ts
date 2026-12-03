@@ -4,6 +4,7 @@ import { summary } from '../items.js';
 import type { ItemRow } from '../metadata/matcher.js';
 import { HttpError } from '../util/misc.js';
 import { mergeArrCalendar } from '../arr/index.js';
+import { widenDays } from '../arr/calendar.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -13,10 +14,12 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  * Sonarr/Radarr items are merged in by arr/calendar.ts (docs/ARR.md §2).
  */
 export default async function calendarRoutes(app: FastifyInstance) {
-  app.get<{ Querystring: { from?: string; to?: string; scope?: string } }>('/api/calendar', async (req) => {
-    const { from, to, scope } = req.query;
+  app.get<{ Querystring: { from?: string; to?: string; scope?: string; tz?: string } }>('/api/calendar', async (req) => {
+    const { from, to, scope, tz } = req.query;
     if (!from || !to || !DAY.test(from) || !DAY.test(to)) throw new HttpError(400, 'from og to må være på formen ÅÅÅÅ-MM-DD');
-    const params: any[] = [from, to];
+    // én dag ekstra i hver ende: episoder med klokkeslett kan havne på nabodagen i brukerens tidssone
+    const wide = widenDays(from, to);
+    const params: any[] = [wide.from, wide.to];
     let mine = '';
     if (scope === 'mine') {
       mine = `AND i.show_id IN (
@@ -39,6 +42,6 @@ export default async function calendarRoutes(app: FastifyInstance) {
       days.get(day)!.push({ ...summary(row, req.user.id), premiere: row.episode_number === 1 });
     }
     // + Sonarr episodes / Radarr releases (linked to library items, not duplicated) – shared with the Jellyfin engine
-    return mergeArrCalendar([...days].map(([date, items]) => ({ date, items })), { from, to, scope, userId: req.user.id });
+    return mergeArrCalendar([...days].map(([date, items]) => ({ date, items })), { from, to, scope, tz, userId: req.user.id });
   });
 }
