@@ -1109,3 +1109,37 @@
   display: grid;
   gap: 4px;
 }
+
+/* Utganger: WireGuard-filen fra Proton (innebygd VPN) */
+.ltv-wgconf {
+  min-height: 180px;
+  font-size: 12px;
+}
+.ltv-wgconf.is-invalid {
+  border-color: var(--a-red);
+}
+.ltv-wgconf__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-size: var(--fs-caption);
+}
+.ltv-wgconf__upload {
+  position: relative;
+  cursor: pointer;
+}
+.ltv-wgconf__upload input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+}
+.ltv-wglog {
+  margin: 8px 0 0;
+  max-height: 220px;
+  font-size: 11.5px;
+  color: var(--a-muted);
+}

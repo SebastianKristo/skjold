@@ -29,7 +29,8 @@
 #   MEDIA_HWACCEL       maskinvarekoding i Skjold Media: vaapi (Intel/AMD) eller qsv; se /dev/dri under
 #   COMPOSE_PROFILES    «yubal» (hent musikk fra YouTube Music), «cloudflare» (fjerntilgang), «oppdaterer»
 #                       («Oppdater nå» i appene, via en Docker-proxy med bare de kallene den trenger) og/eller «vpn»
-#                       (VPN-utgang med Proton VPN for utvalgte kanaler i Direkte-TV, f.eks. DR fra Danmark)
+#                       (alternativ VPN-utgang med Gluetun for Direkte-TV; anbefalt er å lime inn Proton-filen i
+#                       Skjold Media, som kjører WireGuard selv uten ekstra beholder og uten nøkkel her)
 #   PROTON_WIREGUARD_KEY  WireGuard-nøkkelen fra Proton VPN (bare med profilen «vpn»). Aldri i compose-fila eller i git
 #   VPN_LAND            landet VPN-en kobler til (standard Denmark)
 #   VPN_PROXY_USER, VPN_PROXY_PASSWORD  valgfritt brukernavn og passord for VPN-proxyen
@@ -131,9 +132,12 @@ services:
     pids_limit: 2048
     mem_limit: 6g
 
-  # Valgfritt (COMPOSE_PROFILES=vpn): VPN-utgang for Direkte-TV i Skjold Media, med Proton VPN (WireGuard) i Gluetun.
+  # Alternativ (COMPOSE_PROFILES=vpn): VPN-utgang for Direkte-TV i Skjold Media, med Proton VPN (WireGuard) i Gluetun.
+  # Anbefalt er i stedet å lime inn WireGuard-filen fra Proton i Skjold Media (Legg til utgang › Proton VPN / WireGuard
+  # (innebygd)): da kjører Skjold Media WireGuard selv, uten denne tjenesten og uten nøkkel i .env.
   # Bare kanalene du velger (f.eks. DR fra Danmark) går gjennom den. Resten av serveren, også NRK, går rett ut.
-  # I Skjold Media: Innstillinger › Direkte-TV › Utganger › Legg til utgang › VPN (proxy) › http://skjold-vpn:8888.
+  # I Skjold Media: Innstillinger › Direkte-TV › Utganger › Legg til utgang › VPN via egen proxy (Gluetun o.l.) ›
+  # http://skjold-vpn:8888.
   # Nøkkelen står i .env (PROTON_WIREGUARD_KEY), aldri i denne fila. Se media/docs/DIREKTE-TV.md.
   # Proxyen har ingen port ut mot hjemmenettet: bare containerne i stacken når den.
   skjold-vpn:

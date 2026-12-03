@@ -16,6 +16,9 @@
  * En utgang kan også være en VPN-proxy (kind «proxy», docs/DIREKTE-TV.md § VPN-utgang med Proton VPN): en HTTP-proxy,
  * f.eks. Gluetun med Proton VPN til Danmark (http://skjold-vpn:8888). Da går de samme forespørslene for kanalen
  * gjennom proxyen med HTTPS CONNECT. Resten av serveren (og NRK) går fortsatt rett ut.
+ *
+ * Den anbefalte VPN-utgangen er innebygd (kind «wireguard»): eieren limer inn WireGuard-filen fra Proton i web, og
+ * Skjold kjører wireproxy med en lokal HTTP-proxy for den (livetv/wgproc.ts). Derfra er alt som for «proxy».
  */
 import crypto from 'node:crypto';
 import { ProxyAgent, fetch as undiciFetch } from 'undici';
@@ -23,6 +26,8 @@ import { HttpError, badRequest } from '../util/misc.js';
 import { defaultFetcher, fetchHeaders, readFetched, userAgentFor, type Fetcher } from './hls.js';
 import { presetById, PRESET_GROUPS } from './presets.js';
 import { meta, setMeta, type ChannelRow } from './store.js';
+import { endpointText, type WgConf } from './wireguard.js';
+import { NO_WIREPROXY, TUNNEL_NOT_UP, waitForWgTunnel, wgHandshake, wgStatus, type WgTunnelStatus } from './wgproc.js';
 
 const UA = 'SkjoldMedia/1 (+https://github.com/SebastianKristo/skjold)';
 
@@ -58,8 +63,11 @@ export const RELAY_HEADERS = ['range', 'origin', 'referer', 'user-agent', 'accep
 /** Verdien i kanal-overstyringen som betyr «rett fra denne serveren», selv om gruppen går via en node */
 export const DIRECT = 'direkte';
 
-/** «node» = en annen Skjold-node (Skjold Backup), «proxy» = en VPN-proxy (f.eks. Gluetun med Proton VPN) */
-export type RelayKind = 'node' | 'proxy';
+/**
+ * «node» = en annen Skjold-node (Skjold Backup), «proxy» = en VPN-proxy med egen adresse (f.eks. Gluetun med Proton VPN),
+ * «wireguard» = innebygd VPN: WireGuard-filen fra Proton, kjørt av wireproxy i Skjold (anbefalt)
+ */
+export type RelayKind = 'node' | 'proxy' | 'wireguard';
 
 export interface Relay {
   id: string;
@@ -67,13 +75,15 @@ export interface Relay {
   kind?: RelayKind;
   /** Navnet eieren ser, f.eks. «Hytta» eller «Danmark (VPN)» */
   name: string;
-  /** Noden over Tailscale, f.eks. http://hytta.tailnet-navn.ts.net:8091, eller proxyen, f.eks. http://skjold-vpn:8888 */
+  /** Noden over Tailscale, f.eks. http://hytta.tailnet-navn.ts.net:8091, eller proxyen, f.eks. http://skjold-vpn:8888 (tom for wireguard) */
   url: string;
   /** Nodens token (tomt for en proxy) */
   token: string;
   /** Brukernavn og passord for proxyen (valgfritt; aldri i adressen) */
   username?: string | null;
   password?: string | null;
+  /** Bare wireguard: WireGuard-filen, lest og sjekket (PrivateKey og PresharedKey forlater aldri serveren) */
+  wg?: WgConf | null;
   /** Landet noden så ut til å stå i ved siste «Test forbindelse» (ISO 3166, f.eks. SE) */
   country: string | null;
   checkedAt: string | null;
@@ -88,10 +98,17 @@ export interface RelayRoutes {
   channels: Record<string, string>;
 }
 
-export const relayKind = (r: Pick<Relay, 'kind'>): RelayKind => (r.kind === 'proxy' ? 'proxy' : 'node');
+export const relayKind = (r: Pick<Relay, 'kind'>): RelayKind => (r.kind === 'proxy' ? 'proxy' : r.kind === 'wireguard' ? 'wireguard' : 'node');
+/** VPN-proxy med egen adresse (Gluetun o.l.) */
 export const isProxy = (r: Pick<Relay, 'kind'> | null | undefined) => !!r && relayKind(r) === 'proxy';
+/** Innebygd WireGuard (Proton-filen i web) */
+export const isWireGuard = (r: Pick<Relay, 'kind'> | null | undefined) => !!r && relayKind(r) === 'wireguard';
+/** En VPN-utgang av noe slag: hentes med HTTPS CONNECT gjennom en HTTP-proxy */
+export const isVpn = (r: Pick<Relay, 'kind'> | null | undefined) => isProxy(r) || isWireGuard(r);
 /** «noden «Hytta»» eller «VPN-utgangen «Danmark»» – til feilmeldinger */
-export const exitLabel = (r: Pick<Relay, 'kind' | 'name'>) => (isProxy(r) ? `VPN-utgangen «${r.name}»` : `noden «${r.name}»`);
+export const exitLabel = (r: Pick<Relay, 'kind' | 'name'>) => (isVpn(r) ? `VPN-utgangen «${r.name}»` : `noden «${r.name}»`);
+/** Adressen til logger: noden, proxyen, eller VPN-serveren for wireguard (aldri innloggingsdata eller nøkler) */
+export const relayAddress = (r: Pick<Relay, 'kind' | 'url' | 'wg'>) => (isWireGuard(r) ? (r.wg ? `wireguard ${endpointText(r.wg)}` : 'wireguard') : safeUrl(r.url));
 
 export const relays = (): Relay[] => meta<Relay[]>('relays', []).map((r) => ({ ...r, kind: relayKind(r) }));
 export const relayById = (id: string | null | undefined) => (id ? relays().find((r) => r.id === id) ?? null : null);
@@ -114,7 +131,7 @@ export const relayForGroup = (group: string) => relayById(relayRoutes().groups[g
 
 /** Når den første noden legges til: SVT-kanalene går gjennom den (SVT er sperret utenfor Sverige). */
 export const DEFAULT_RELAY_GROUPS = ['se'];
-/** Når den første VPN-utgangen legges til: DR og de regionale danske kanalene går gjennom den. NRK går aldri via VPN. */
+/** Når den første VPN-utgangen (proxy eller wireguard) legges til: DR og de regionale danske kanalene går gjennom den. NRK går aldri via VPN. */
 export const DEFAULT_PROXY_GROUPS = ['dk'];
 /** Landet trafikken skal ut i for en kanalgruppe (til «Test forbindelse») */
 export const GROUP_COUNTRY: Record<string, string> = { no: 'NO', se: 'SE', dk: 'DK' };
@@ -217,7 +234,7 @@ export async function relayFetch(
   init: { headers?: Record<string, string>; signal?: AbortSignal } = {},
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ res: Response; finalUrl: string }> {
-  if (isProxy(relay)) return proxyFetch(relay, url, init);
+  if (isVpn(relay)) return proxyFetch(relay, url, init);
   let res: Response;
   try {
     res = await fetchImpl(`${relay.url}${RELAY_PATH}?u=${encodeURIComponent(url)}`, { headers: relayHeaders(relay, init.headers ?? {}), signal: init.signal, redirect: 'manual' });
@@ -263,15 +280,52 @@ export function forgetProxyAgents() {
   agents.clear();
 }
 
-function proxyAgentFor(relay: Relay): ProxyAgent {
-  const key = `${relay.id}|${relay.url}|${relay.username ?? ''}|${relay.password ?? ''}`;
+type ProxyTarget = { url: string; username?: string | null; password?: string | null };
+
+function proxyAgentFor(relay: Pick<Relay, 'id'>, p: ProxyTarget): ProxyAgent {
+  const key = `${relay.id}|${p.url}|${p.username ?? ''}|${p.password ?? ''}`;
   let a = agents.get(key);
   if (!a) {
-    const token = relay.username || relay.password ? `Basic ${Buffer.from(`${relay.username ?? ''}:${relay.password ?? ''}`).toString('base64')}` : undefined;
-    a = new ProxyAgent({ uri: relay.url, token, ...(proxyCa ? { requestTls: { ca: proxyCa } } : {}) });
+    // Ny adresse for samme utgang (wireguard får en ny port ved hver start): den gamle lukkes
+    for (const [k, old] of agents) {
+      if (k.startsWith(`${relay.id}|`)) {
+        void old.close().catch(() => undefined);
+        agents.delete(k);
+      }
+    }
+    const token = p.username || p.password ? `Basic ${Buffer.from(`${p.username ?? ''}:${p.password ?? ''}`).toString('base64')}` : undefined;
+    a = new ProxyAgent({ uri: p.url, token, ...(proxyCa ? { requestTls: { ca: proxyCa } } : {}) });
     agents.set(key, a);
   }
   return a;
+}
+
+/** Proxyen for en VPN-utgang: adressen til Gluetun o.l., eller den lokale proxyen til wireproxy (venter litt på oppstart). */
+async function proxyTarget(relay: Relay): Promise<ProxyTarget> {
+  if (!isWireGuard(relay)) return { url: relay.url, username: relay.username, password: relay.password };
+  const ep = await waitForWgTunnel(relay);
+  if (ep) return ep;
+  const st = await wgStatus(relay.id);
+  throw new RelayError(`VPN-utgangen «${relay.name}»: ${st.state === 'mangler' ? NO_WIREPROXY : `tunnelen kjører ikke${st.message ? ` – ${st.message}` : ''}`}`);
+}
+
+/** Som proxyNetError, for den innebygde WireGuard-utgangen: kom tunnelen opp, og hva feilet gjennom den? */
+export function wgNetError(e: any, relay: Pick<Relay, 'name'>, handshake: boolean): string {
+  const label = `VPN-utgangen «${relay.name}»`;
+  if (!handshake) return `${label}: ${TUNNEL_NOT_UP}`;
+  const chain: any[] = [];
+  for (let x = e, i = 0; x && i < 6; x = x.cause, i++) chain.push(x);
+  const c = chain.find((x) => typeof x?.code === 'string' && x.code !== 'UND_ERR_ABORTED') ?? {};
+  if (e?.name === 'TimeoutError') return `${label}: svarte ikke i tide gjennom tunnelen`;
+  switch (c.code) {
+    case 'ECONNREFUSED':
+      return `${label}: wireproxy svarer ikke på den lokale porten – se loggen under utgangen`;
+    case 'ECONNRESET':
+    case 'UND_ERR_SOCKET':
+      return `${label}: tunnelen er oppe, men kilden svarte ikke gjennom den (DNS eller serveren hos kringkasteren)`;
+    default:
+      return `${label}: ${c.code ? `${c.code}${c.message ? `: ${c.message}` : ''}` : String(e?.message ?? e)}`;
+  }
 }
 
 /** Forklarer hvorfor hentingen gjennom proxyen feilet, på norsk. Inneholder aldri brukernavn eller passord. */
@@ -325,11 +379,13 @@ export async function proxyFetch(
   url: string,
   init: { headers?: Record<string, string>; signal?: AbortSignal } = {},
 ): Promise<{ res: Response; finalUrl: string }> {
+  const target = await proxyTarget(relay);
   try {
-    const res = (await undiciFetch(url, { headers: init.headers ?? {}, signal: init.signal, redirect: 'follow', dispatcher: proxyAgentFor(relay) })) as unknown as Response;
+    const res = (await undiciFetch(url, { headers: init.headers ?? {}, signal: init.signal, redirect: 'follow', dispatcher: proxyAgentFor(relay, target) })) as unknown as Response;
     return { res, finalUrl: res.url || url };
   } catch (e: any) {
     if (e?.name === 'AbortError' && init.signal?.aborted) throw e;
+    if (isWireGuard(relay)) throw new RelayError(wgNetError(e, relay, !!(await wgHandshake(relay.id))));
     throw new RelayError(proxyNetError(e, relay));
   }
 }
@@ -430,8 +486,10 @@ export interface RelayTest {
   hosts: string[];
   /** SVTs eget svar gjennom noden: «ok» (strømmen finnes), «sperret», «ikke tillatt» (svt.se er ikke på listen) eller null */
   svt: string | null;
-  /** «node» eller «proxy» (VPN) */
+  /** «node», «proxy» (VPN med egen proxy) eller «wireguard» (innebygd VPN) */
   kind: RelayKind;
+  /** Bare wireguard: tunnelens status (kjører/feil, siste kontakt med VPN-serveren, siste logglinjer) */
+  tunnel?: WgTunnelStatus | null;
   /** Bare VPN: DRs svar gjennom proxyen: «ok», «sperret» (403/451), «svarte …» eller null (ikke prøvd) */
   dr: string | null;
   /** Bare VPN: landet trafikken burde komme ut i (ut fra gruppene som går via utgangen, ellers Danmark) */
@@ -457,13 +515,14 @@ function drTestUrl(): string | null {
 
 /**
  * «Test forbindelse» for en VPN-utgang: svarer proxyen, hvilket land kommer trafikken ut i (Cloudflares «trace»
- * gjennom proxyen, som `homeCountry`), og svarer DR gjennom den?
+ * gjennom proxyen, som `homeCountry`), og svarer DR gjennom den? For wireguard også: kjører tunnelen?
  */
 async function testProxy(relay: Relay, fetchImpl: typeof fetch, expected: string): Promise<RelayTest> {
   const started = Date.now();
+  const wg = isWireGuard(relay);
   const out: RelayTest = {
     ok: false, node: null, version: null, country: null, countryName: null, home: null, homeName: null, hosts: [], svt: null,
-    kind: 'proxy', dr: null, expected, expectedName: countryName(expected), warning: null, error: null, ms: 0,
+    kind: relayKind(relay), dr: null, expected, expectedName: countryName(expected), warning: null, error: null, ms: 0,
   };
   const home = homeCountry(fetchImpl);
   try {
@@ -481,7 +540,9 @@ async function testProxy(relay: Relay, fetchImpl: typeof fetch, expected: string
     if (!out.country) warnings.push('Fant ikke landet trafikken kommer ut i.');
     else if (out.country !== expected) {
       warnings.push(
-        `Landet er ikke ${countryName(expected)}: trafikken kommer ut i ${out.countryName}. Sett SERVER_COUNTRIES=${expected === 'DK' ? 'Denmark' : countryName(expected)} i Gluetun og start beholderen på nytt.`,
+        wg
+          ? `Landet er ikke ${countryName(expected)}: trafikken kommer ut i ${out.countryName}. Last ned en ny WireGuard-fil hos Proton med en server i ${countryName(expected)}, og trykk «Bytt fil».`
+          : `Landet er ikke ${countryName(expected)}: trafikken kommer ut i ${out.countryName}. Sett SERVER_COUNTRIES=${expected === 'DK' ? 'Denmark' : countryName(expected)} i Gluetun og start beholderen på nytt.`,
       );
     }
     const dr = drTestUrl();
@@ -490,7 +551,13 @@ async function testProxy(relay: Relay, fetchImpl: typeof fetch, expected: string
         const { res } = await proxyFetch(relay, dr, { headers: { 'User-Agent': UA, Accept: '*/*' }, signal: AbortSignal.timeout(10_000) });
         void res.body?.cancel().catch(() => undefined);
         out.dr = res.ok ? 'ok' : res.status === 403 || res.status === 451 ? 'sperret' : `svarte ${res.status}`;
-        if (res.status === 403) warnings.push('DR svarer 403. Det kan bety at DR sperrer VPN-adressen. Prøv en annen dansk server i Gluetun (SERVER_CITIES eller SERVER_HOSTNAMES), eller bruk en Skjold-node på en vanlig dansk adresse.');
+        if (res.status === 403) {
+          warnings.push(
+            wg
+              ? 'DR svarer 403 – DR sperrer trolig Protons adresser. Prøv en annen dansk server hos Proton (last ned en ny fil og trykk «Bytt fil»), eller bruk en Skjold-node på en vanlig dansk adresse.'
+              : 'DR svarer 403. Det kan bety at DR sperrer VPN-adressen. Prøv en annen dansk server i Gluetun (SERVER_CITIES eller SERVER_HOSTNAMES), eller bruk en Skjold-node på en vanlig dansk adresse.',
+          );
+        }
         else if (!res.ok) warnings.push(`DR svarer ${res.status} gjennom VPN-en.`);
       } catch (e: any) {
         out.dr = null;
@@ -499,6 +566,7 @@ async function testProxy(relay: Relay, fetchImpl: typeof fetch, expected: string
     }
   }
   out.warning = warnings.length ? warnings.join(' ') : null;
+  if (wg) out.tunnel = await wgStatus(relay.id);
   out.home = await home;
   out.homeName = countryName(out.home);
   out.ms = Date.now() - started;
@@ -507,7 +575,7 @@ async function testProxy(relay: Relay, fetchImpl: typeof fetch, expected: string
 
 /** «Test forbindelse»: når vi noden, godtar den tokenet, hvilket land står den i, og svarer SVT gjennom den? */
 export async function testRelay(relay: Relay, fetchImpl: typeof fetch = fetch, routes: RelayRoutes = relayRoutes()): Promise<RelayTest> {
-  if (isProxy(relay)) return testProxy(relay, fetchImpl, expectedCountry(relay, routes));
+  if (isVpn(relay)) return testProxy(relay, fetchImpl, expectedCountry(relay, routes));
   const started = Date.now();
   const out: RelayTest = {
     ok: false, node: null, version: null, country: null, countryName: null, home: null, homeName: null, hosts: [], svt: null,

@@ -9,7 +9,7 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `lyrion` | Multirom for Skjold-enhetene og Squeezebox | 9000 (host) | `lyrion.xml` |
 | `skjold-musikk` | Skjold Musikk – musikk og podkaster i appene | 4747 | `skjold-musikk.xml` |
 | `skjold-media` | Skjold Media – filmer og serier | 7979 | `skjold-media.xml` |
-| `skjold-vpn` | VPN-utgang for Direkte-TV i Skjold Media: Proton VPN i Gluetun, f.eks. DR fra Danmark (valgfri) | – | `skjold-vpn.xml` |
+| `skjold-vpn` | Alternativ VPN-utgang for Direkte-TV i Skjold Media: Proton VPN i Gluetun. Trengs ikke: Proton-filen kan limes inn i Skjold Media (valgfri) | – | `skjold-vpn.xml` |
 | `skjold-skriv` | Skjold Skriv – LaTeX-rapporter | 8080 | `skjold-skriv.xml` |
 | `skjold-notat-db` | Databasen til Skjold Notat | – | `skjold-notat-db.xml` |
 | `skjold-notat-api` | Skjold Notat – API | – | `skjold-notat-api.xml` |
@@ -81,7 +81,7 @@ hånd: [Herde det du har](#herde-det-du-har-fra-før).
 | 2 | `lyrion` | **Musikk**-mappa. Nettverket er `host` – ikke endre |
 | 3 | `skjold-musikk` | **Admin-passord**. Under *Show more settings*: **Navidrome-passord** = passordet fra steg 1 |
 | 4 | `skjold-media` | **Filmer og serier**-mappa (med `movies/` og `tv/`) og **Unraid-adressen** (`http://<unraid-ip>:7979`). Intel/AMD-grafikk: sett *Maskinvarekoding* = `vaapi` og *GPU* = `/dev/dri` |
-| 4b | `skjold-vpn` | Valgfri. **WireGuard-nøkkel** fra Proton (maskert felt). Se [VPN-utgang for Direkte-TV](#vpn-utgang-for-direkte-tv-skjold-vpn) |
+| 4b | `skjold-vpn` | Valgfri, og bare som alternativ: Proton VPN legges helst inn i Skjold Media. **WireGuard-nøkkel** fra Proton (maskert felt). Se [VPN-utgang for Direkte-TV](#vpn-utgang-for-direkte-tv-skjold-vpn) |
 | 5 | `skjold-skriv` | Ingenting påkrevd. Administratoren lages første gang du åpner den |
 | 6 | `skjold-notat-db` | **Passord** (nytt, langt). Nettverket er `skjold-db` |
 | 7 | `skjold-notat-api` | **Database-adresse**: bytt `PASSORD` med passordet fra steg 6. **Hemmelig nøkkel**: ny, lang – ta vare på den |
@@ -210,9 +210,15 @@ Reserve → tjenesten → **Endre** på hytta. Mer: [Reserve på hytta](../../do
 
 ## VPN-utgang for Direkte-TV (skjold-vpn)
 
-Malen `skjold-vpn` gir Skjold Media en VPN-utgang med Proton VPN (Gluetun med WireGuard og en HTTP-proxy på port 8888).
-Bare kanalene du velger i Skjold Media, går gjennom den (f.eks. DR og de regionale danske kanalene). Resten av serveren,
-også NRK, går rett ut.
+**Anbefalt: ingen ekstra container.** Skjold Media kjører Proton VPN selv. Last ned WireGuard-filen hos Proton
+(account.proton.me › **Nedlastinger** › **WireGuard-konfigurasjon** › en server i **Danmark**), og lim den inn i
+Skjold Media: **Innstillinger › Server › Direkte-TV › Utganger: Skjold-noder og VPN › Legg til utgang › Proton VPN /
+WireGuard (innebygd)**. Trykk **Test forbindelse**. Nøkkelen lagres i Skjold Medias database (i appdata), aldri i malen
+eller i repoet, og `skjold-media` trenger ingen ekstra rettigheter.
+
+**Alternativ: malen `skjold-vpn`** gir Skjold Media en VPN-utgang med Proton VPN i en egen container (Gluetun med
+WireGuard og en HTTP-proxy på port 8888). Bare kanalene du velger i Skjold Media, går gjennom den (f.eks. DR og de
+regionale danske kanalene). Resten av serveren, også NRK, går rett ut.
 
 1. Hent nøkkelen hos Proton: account.proton.me › **Nedlastinger** › **WireGuard-konfigurasjon** › velg en server i
    **Danmark** › kopier `PrivateKey`. Danmark krever trolig et betalt Proton-abonnement.
@@ -220,10 +226,11 @@ også NRK, går rett ut.
    nøkkelen lagres bare i malen på flash-disken (aldri i repoet).
 3. **Network Type** er `skjold` (samme som `skjold-media`). Ikke legg til en port: bare containerne på `skjold` skal nå
    proxyen. **Apply**, og sjekk loggen.
-4. I Skjold Media: **Innstillinger › Server › Direkte-TV › Utganger: Skjold-noder og VPN › Legg til utgang › VPN (proxy)**
-   med adressen `http://skjold-vpn:8888`, og trykk **Test forbindelse**.
+4. I Skjold Media: **Innstillinger › Server › Direkte-TV › Utganger: Skjold-noder og VPN › Legg til utgang › VPN via egen
+   proxy (Gluetun o.l.)** med adressen `http://skjold-vpn:8888`, og trykk **Test forbindelse**.
 
-DR tilbyr kanalene til seere i Danmark, og bruk via VPN bryter DRs vilkår. DR kan sperre kjente VPN-adresser. Mer i
+Uansett vei: DR tilbyr kanalene til seere i Danmark, og bruk via VPN bryter DRs vilkår. DR kan sperre kjente
+VPN-adresser, også Protons. Danmark krever trolig et betalt Proton-abonnement. Mer i
 [Direkte-TV › VPN-utgang med Proton VPN](../../media/docs/DIREKTE-TV.md#vpn-utgang-med-proton-vpn).
 
 ## Oppdatere fra appen (Skjold Oppdaterer)
