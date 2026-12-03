@@ -149,8 +149,9 @@ Shared/
 * **Tilkobling:** serveradresse (normalisering, standardport 7979), Bonjour-funn, `GET /api/system/info`,
   innlogging og førstegangsoppsett (`/api/setup`), token i Keychain per server, bufret bruker for
   offline-oppstart, automatisk utlogging ved 401.
-* **Navigasjon:** iPhone: iOS 18+ `TabView` med `Tab`-API, fallback til `tabItem` på iOS 17; iPad: ingen sidepanel, egne
-  faner med fanekapselen nederst som Plex (`Shared/App/PadTabs.swift`); tvOS 18+ systemets sidemeny (`.sidebarAdaptable`), egen glassmeny på tvOS 17; macOS en kopi av webklienten (`Shared/Mac/`, se under) + egen
+* **Navigasjon:** iPhone: iOS 18+ `TabView` med `Tab`-API, fallback til `tabItem` på iOS 17; iPad: systemets flytende
+  fanelinje øverst (`TabView` med `.tabBarOnly`, ingen sidepanel) på samme rad som logoen og ikonene; Se sammen,
+  Nedlastinger og Innstillinger under profilbildet (`Shared/App/PadTabs.swift`); tvOS 18+ systemets sidemeny (`.sidebarAdaptable`), egen glassmeny på tvOS 17; macOS en kopi av webklienten (`Shared/Mac/`, se under) + egen
   Innstillinger-scene (⌘,). Én `NavigationStack` per fane med typede ruter.
 * **Hjem:** hero-karusell (bakgrunn, logo, vurdering/år/sjanger-piller, «Spill av»/«Mer info», paging,
   auto-bytte på iOS/macOS), hyller: Fortsett å se (16:9 + fremdrift), Neste episode, Nylig lagt til –
