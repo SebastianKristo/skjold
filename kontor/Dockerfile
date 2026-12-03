@@ -114,4 +114,8 @@ LABEL org.opencontainers.image.title="Skjold Kontor" \
       org.opencontainers.image.description="Dokument, Regneark og Presentasjon i Skjold Drive. Bygger på Collabora Online og LibreOffice (MPL-2.0)." \
       org.opencontainers.image.licenses="MPL-2.0"
 EXPOSE 9980
+# Helsesjekken fra motorens image kjører coolwsd som root (vi har USER root for start.sh), og den nekter: containeren
+# sto alltid som «unhealthy». Spør heller motoren selv om den svarer.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
+  CMD ["/skjold/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9980/hosting/discovery"]
 ENTRYPOINT ["/skjold/busybox", "sh", "/skjold/start.sh"]
