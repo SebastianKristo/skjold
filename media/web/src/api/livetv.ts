@@ -90,6 +90,50 @@ export const REC_QUALITIES: { id: RecQuality; label: string; short: string }[] =
   { id: 'low', label: 'Spar plass', short: 'Spar plass' },
 ];
 export const qualityShort = (q: RecQuality) => REC_QUALITIES.find((x) => x.id === q)?.short ?? q;
+/** Komprimering etter opptaket: Av (kopi), Liten (≈ 840 MB/t), Middels (≈ 1,5 GB/t), Egendefinert (MB per time) */
+export type RecCompress = 'off' | 'small' | 'medium' | 'custom';
+export const REC_COMPRESS: { id: RecCompress; label: string; hint: string }[] = [
+  { id: 'off', label: 'Av', hint: 'Som sendt' },
+  { id: 'small', label: 'Liten', hint: '≈ 840 MB/t' },
+  { id: 'medium', label: 'Middels', hint: '≈ 1,5 GB/t' },
+  { id: 'custom', label: 'Egendefinert', hint: 'MB per time' },
+];
+export const COMPRESS_MB: Record<'small' | 'medium', number> = { small: 840, medium: 1500 };
+export type RecCompressCodec = 'auto' | 'hevc' | 'h264';
+export const REC_CODECS: { id: RecCompressCodec; label: string }[] = [
+  { id: 'auto', label: 'Automatisk' },
+  { id: 'hevc', label: 'H.265' },
+  { id: 'h264', label: 'H.264' },
+];
+/** Bytes per time for et valg (null = av) */
+export const compressBytesPerHour = (mode: RecCompress, customMb: number | null | undefined): number | null =>
+  mode === 'small' ? COMPRESS_MB.small * 1e6 : mode === 'medium' ? COMPRESS_MB.medium * 1e6 : mode === 'custom' ? Math.min(6000, Math.max(200, customMb || 900)) * 1e6 : null;
+/** Komprimeringen på et opptak */
+export interface RecCompression {
+  status: 'pending' | 'running' | 'done' | 'failed' | 'skipped' | null;
+  /** 0–1 mens den går */
+  progress: number | null;
+  running?: boolean;
+  error: string | null;
+  originalSize: number | null;
+  size: number | null;
+  encoder: string | null;
+  codec: 'hevc' | 'h264' | null;
+  hardware: boolean;
+  height: number | null;
+  /** Ventet størrelse med valget */
+  targetBytes: number | null;
+  at: string | null;
+}
+/** Felt for komprimering på opptak og regler */
+export interface CompressFields {
+  compress?: RecCompress;
+  compressLabel?: string;
+  /** null = standarden fra innstillingene */
+  compressOverride?: RecCompress | null;
+  compressMbPerHour?: number | null;
+  compressBytesPerHour?: number | null;
+}
 export type RecRepeat = 'once' | 'daily' | 'weekdays' | 'weekly';
 export const REPEAT_LABEL: Record<RecRepeat, string> = { once: 'Én gang', daily: 'Daglig', weekdays: 'Ukedager', weekly: 'Ukentlig' };
 export interface RecConflictInfo {
@@ -100,7 +144,7 @@ export interface RecConflictInfo {
   limit: number;
 }
 export type RecordingStatus = 'scheduled' | 'recording' | 'done' | 'failed' | 'cancelled';
-export interface Recording {
+export interface Recording extends CompressFields {
   id: string;
   ruleId: string | null;
   kind: 'program' | 'series' | 'manual';
@@ -149,8 +193,9 @@ export interface Recording {
   keepForever?: boolean;
   repeat?: RecRepeat;
   conflict?: RecConflictInfo | null;
+  compression?: RecCompression;
 }
-export interface RecordingRule {
+export interface RecordingRule extends CompressFields {
   id: string;
   /** «series» = fra programoversikten, «manual» = gjentatt manuelt opptak */
   kind: 'series' | 'manual';
@@ -203,11 +248,32 @@ export interface DvrStatus {
   failedRecently: number;
   quality?: RecQuality;
   maxConcurrent?: number;
-  /** «Plass til ca. 42 timer i 720p» */
-  estimate?: { quality: RecQuality; bytesPerHour: number; hours: number | null };
+  /** «Plass til ca. 42 timer i 720p» (med komprimering: i den komprimerte størrelsen) */
+  estimate?: { quality: RecQuality; bytesPerHour: number; hours: number | null; compress?: RecCompress; uncompressedBytesPerHour?: number; uncompressedHours?: number | null };
+  /** Komprimeringen: standardvalget, koderen som brukes og køen */
+  compression?: DvrCompressionStatus;
   scheduledBytes?: number;
   enoughSpace?: boolean | null;
   conflicts?: number;
+}
+export interface DvrCompressionStatus {
+  mode: RecCompress;
+  label: string;
+  mbPerHour: number | null;
+  bytesPerHour: number | null;
+  customMbPerHour: number;
+  customMin: number;
+  customMax: number;
+  codec: RecCompressCodec;
+  /** Det som brukes nå */
+  codecUsed: 'hevc' | 'h264';
+  encoder: string;
+  /** Maskinvaren (null = programvare) */
+  hardware: string | null;
+  /** Maskinvaren feilet nylig (programvare brukes en stund) */
+  hardwareProblem: string | null;
+  queued: number;
+  running: { id: string; title: string; progress: number } | null;
 }
 export interface RecConflict extends RecConflictInfo {
   recordingId: string;
@@ -226,6 +292,9 @@ export interface DvrSettings {
   commercials: 'auto' | 'ffmpeg' | 'off';
   quality: RecQuality;
   maxConcurrent: number;
+  compress: RecCompress;
+  compressMbPerHour: number;
+  compressCodec: RecCompressCodec;
   status: DvrStatus;
   /** Mappene til seriebibliotekene (opptakene kan legges rett i Serier) */
   seriesFolders?: { library: string; folder: string }[];
@@ -239,6 +308,14 @@ export interface RecQualityOption {
   estimatedBytesPerHour: number;
   /** Lest fra kanalens hovedliste (ellers typisk verdi) */
   measured: boolean;
+}
+export interface RecCompressOptions {
+  default: RecCompress;
+  codec: RecCompressCodec;
+  codecLabel: string;
+  options: { id: RecCompress; label: string; bytesPerHour: number | null; mbPerHour: number | null }[];
+  customMin: number;
+  customMax: number;
 }
 export interface GuideSearch {
   query: string;
@@ -258,6 +335,9 @@ export interface NewRecordingBody {
   end?: string;
   title?: string;
   quality?: RecQuality | null;
+  /** null = standarden */
+  compress?: RecCompress | null;
+  compressMbPerHour?: number | null;
   repeat?: RecRepeat;
   timeFrom?: string | null;
   timeTo?: string | null;
@@ -391,17 +471,28 @@ export const livetvApi = {
     detect: (id: string) => request<RecordingsOverview>(`/api/livetv/recordings/${encodeURIComponent(id)}/commercials`, { method: 'POST' }),
     patchRule: (
       id: string,
-      b: Partial<Pick<RecordingRule, 'newOnly' | 'prePad' | 'postPad' | 'keepCount' | 'keepDays' | 'enabled' | 'timeFrom' | 'timeTo'>> & { quality?: RecQuality | null },
+      b: Partial<Pick<RecordingRule, 'newOnly' | 'prePad' | 'postPad' | 'keepCount' | 'keepDays' | 'enabled' | 'timeFrom' | 'timeTo'>> & {
+        quality?: RecQuality | null;
+        compress?: RecCompress | null;
+        compressMbPerHour?: number | null;
+      },
     ) => request<RecordingsOverview>(`/api/livetv/recordings/rules/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
-    patch: (id: string, b: { quality?: RecQuality | null; prePad?: number; postPad?: number; keepForever?: boolean }) =>
+    patch: (id: string, b: { quality?: RecQuality | null; prePad?: number; postPad?: number; keepForever?: boolean; compress?: RecCompress | null; compressMbPerHour?: number | null }) =>
       request<RecordingsOverview>(`/api/livetv/recordings/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
     qualities: (channelId?: string | null, signal?: AbortSignal) =>
-      request<{ channelId: string | null; default: RecQuality; qualities: RecQualityOption[] }>('/api/livetv/recordings/qualities', { query: { channelId: channelId ?? undefined }, signal }),
+      request<{ channelId: string | null; default: RecQuality; qualities: RecQualityOption[]; compress?: RecCompressOptions }>('/api/livetv/recordings/qualities', {
+        query: { channelId: channelId ?? undefined },
+        signal,
+      }),
+    /** «Komprimer nå» (ferdig opptak) og stopp */
+    compress: (id: string, b: { compress?: RecCompress; compressMbPerHour?: number } = {}) =>
+      request<RecordingsOverview>(`/api/livetv/recordings/${encodeURIComponent(id)}/compress`, { method: 'POST', body: b }),
+    stopCompress: (id: string) => request<RecordingsOverview>(`/api/livetv/recordings/${encodeURIComponent(id)}/compress`, { method: 'DELETE' }),
     /** «Se fra start»: HLS for et opptak som pågår (eller elementet i biblioteket når det er ferdig) */
     watch: (id: string) => request<{ itemId: string | null; url: string | null; live: boolean }>(`/api/livetv/recordings/${encodeURIComponent(id)}/watch`),
     removeRule: (id: string) => request<RecordingsOverview>(`/api/livetv/recordings/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     settings: () => request<DvrSettings>('/api/admin/livetv/dvr'),
-    saveSettings: (patch: Partial<Pick<DvrSettings, 'folder' | 'prePad' | 'postPad' | 'commercials' | 'quality' | 'maxConcurrent'>>) =>
+    saveSettings: (patch: Partial<Pick<DvrSettings, 'folder' | 'prePad' | 'postPad' | 'commercials' | 'quality' | 'maxConcurrent' | 'compress' | 'compressMbPerHour' | 'compressCodec'>>) =>
       request<DvrSettings>('/api/admin/livetv/dvr', { method: 'PATCH', body: patch }),
   },
 

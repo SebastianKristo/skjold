@@ -2,13 +2,27 @@
 //  - Oversikt: det som tar opp nå (fremdrift, «Se fra start», «Stopp»), diskplass med anslag («Plass til ca. 42 timer
 //    i 720p»), konfliktvarsler og de neste opptakene som en tidslinje per dag.
 //  - Serier og gjentakelser: regelkort (tittel, kanal, kvalitet, hvor mange som ligger og kommer) – rediger, pause, slett.
-//  - Ferdige: rutenett med bilde, varighet, kvalitet, størrelse og reklamemerker – spill, behold for alltid, slett.
+//  - Ferdige: rutenett med bilde, varighet, kvalitet, størrelse og reklamemerker – spill, behold for alltid, slett, og
+//    komprimeringen («Komprimerer … 42 %», «2,1 GB → 540 MB») med «Komprimer nå» i menyen.
 // «Nytt opptak» åpner veiviseren (NewRecording.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type HlsType from 'hls.js';
 import { imageUrl, mediaUrl } from '../../api/client';
-import { REC_QUALITIES, REPEAT_LABEL, clock, livetvApi, qualityShort, type RecQuality, type Recording, type RecordingRule, type RecordingsOverview } from '../../api/livetv';
+import {
+  REC_COMPRESS,
+  REC_QUALITIES,
+  REPEAT_LABEL,
+  clock,
+  compressBytesPerHour,
+  livetvApi,
+  qualityShort,
+  type RecCompress,
+  type RecQuality,
+  type Recording,
+  type RecordingRule,
+  type RecordingsOverview,
+} from '../../api/livetv';
 import { useAuth } from '../../auth/AuthContext';
 import { EmptyState, ErrorState, PageLoader, Spinner } from '../../components/Feedback';
 import { Icon } from '../../components/Icon';
@@ -19,7 +33,7 @@ import { ChannelChip } from '../../player/LivePlayer';
 import { loadHls } from '../../player/hlsLoader';
 import { preferNativeHls } from '../../player/deviceProfile';
 import { errorMessage, useAsync, useInterval } from '../../utils/hooks';
-import { commercialsText, dayLabel, durationText, groupByDay, leftText, perHourText, progress, sizeText, spaceText, untilText, windowText } from './model';
+import { commercialsText, compressText, dayLabel, durationText, expectText, groupByDay, leftText, perHourText, progress, sizeText, spaceText, untilText, windowText } from './model';
 import { NewRecordingModal, RuleEditModal } from './NewRecording';
 import '../../styles/recordings.css';
 
@@ -41,7 +55,9 @@ export function RecordingsView() {
   const [editRule, setEditRule] = useState<RecordingRule | null>(null);
   const [watch, setWatch] = useState<Recording | null>(null);
   const [now, setNow] = useState(Date.now());
-  useInterval(() => setTick((t) => t + 1), 15_000);
+  // Oftere mens noe komprimeres (fremdriften står på opptaket)
+  const compressing = !!data?.recordings.some((r) => r.compression?.status === 'running' || r.compression?.status === 'pending');
+  useInterval(() => setTick((t) => t + 1), compressing ? 3_000 : 15_000);
   useInterval(() => setNow(Date.now()), 5_000);
 
   const groups = useMemo(() => {
@@ -108,6 +124,9 @@ export function RecordingsView() {
           onStop={(r) => void act(() => livetvApi.recordings.cancel(r.id), 'Opptaket er stoppet')}
           onCancel={(r) => void act(() => livetvApi.recordings.cancel(r.id), `«${r.title}» tas ikke opp`)}
           onQuality={(r, q) => void act(() => livetvApi.recordings.patch(r.id, { quality: q }), `Kvalitet: ${q ? qualityShort(q) : 'standard'}`)}
+          onCompress={(r, c) =>
+            void act(() => livetvApi.recordings.patch(r.id, { compress: c }), `Komprimering: ${c ? (REC_COMPRESS.find((x) => x.id === c)?.label ?? c) : 'standard'}`)
+          }
           onNew={() => setWizard(true)}
         />
       )}
@@ -161,6 +180,8 @@ export function RecordingsView() {
                     if (window.confirm(`Slette opptaket «${r.title}» og filen?`)) void act(() => livetvApi.recordings.remove(r.id), 'Opptaket er slettet');
                   }}
                   onDetect={user?.isAdmin ? () => void act(() => livetvApi.recordings.detect(r.id), 'Leter etter reklame på nytt') : undefined}
+                  onCompress={(c) => void act(() => livetvApi.recordings.compress(r.id, { compress: c }), `«${r.title}» komprimeres`)}
+                  onStopCompress={() => void act(() => livetvApi.recordings.stopCompress(r.id), 'Komprimeringen er stoppet – originalen er beholdt')}
                 />
               ))}
             </ul>
@@ -194,7 +215,11 @@ export function RecordingsView() {
       )}
 
       <p className="rm-foot">
-        Opptakene lagres i <code>{data.status.folder}</code> og spilles fra biblioteket «Opptak». Strømmen kopieres uten omkoding. Buffer som standard: {data.status.prePad} min før og{' '}
+        Opptakene lagres i <code>{data.status.folder}</code> og spilles fra biblioteket «Opptak».{' '}
+        {data.status.compression && data.status.compression.mode !== 'off'
+          ? `Strømmen kopieres og komprimeres etterpå (${data.status.compression.label}, ${perHourText(data.status.compression.bytesPerHour).replace('≈ ', '≈ ')}, ${data.status.compression.codecUsed === 'hevc' ? 'H.265' : 'H.264'}${data.status.compression.hardware ? ` med ${data.status.compression.hardware.toUpperCase()}` : ''}).`
+          : 'Strømmen kopieres uten omkoding.'}{' '}
+        Buffer som standard: {data.status.prePad} min før og{' '}
         {data.status.postPad} min etter.{' '}
         {data.status.commercials === 'off' ? 'Reklamehopp er av.' : data.status.comskip && data.status.commercials === 'auto' ? 'Reklame finnes med Comskip.' : 'Reklame finnes med svart bilde og stillhet (ffmpeg).'}
       </p>
@@ -219,6 +244,7 @@ function Overview(p: {
   onStop: (r: Recording) => void;
   onCancel: (r: Recording) => void;
   onQuality: (r: Recording, q: RecQuality | null) => void;
+  onCompress: (r: Recording, c: RecCompress | null) => void;
   onNew: () => void;
 }) {
   const [all, setAll] = useState(false);
@@ -325,7 +351,7 @@ function Overview(p: {
                 </h3>
                 <ol className="rm-tl">
                   {d.items.map((r) => (
-                    <TimelineItem key={r.id} r={r} canChange={p.canChange(r.createdBy)} onCancel={() => p.onCancel(r)} onQuality={(q) => p.onQuality(r, q)} />
+                    <TimelineItem key={r.id} r={r} canChange={p.canChange(r.createdBy)} onCancel={() => p.onCancel(r)} onQuality={(q) => p.onQuality(r, q)} onCompress={(c) => p.onCompress(r, c)} />
                   ))}
                 </ol>
               </div>
@@ -400,6 +426,12 @@ function DiskCard({ data }: { data: RecordingsOverview }) {
       {d ? (
         <>
           <div className="rm-disk__big tabular">{spaceText(hours, label) ?? 'Ukjent plass'}</div>
+          {st.compression && st.compression.mode !== 'off' && (
+            <div className="rm-disk__line rm-disk__comp tabular">
+              Komprimert ({st.compression.label}, {perHourText(st.compression.bytesPerHour)})
+              {st.estimate?.uncompressedHours != null && ` · uten: ca. ${st.estimate.uncompressedHours.toLocaleString('nb-NO')} t`}
+            </div>
+          )}
           <div className="rm-disk__line tabular">
             {sizeText(d.free)} ledig av {sizeText(d.total)}
           </div>
@@ -425,7 +457,10 @@ function DiskCard({ data }: { data: RecordingsOverview }) {
           </ul>
           <div className="rm-disk__foot">
             <span>{st.maxConcurrent ? `Inntil ${st.maxConcurrent} opptak samtidig` : 'Ingen grense for samtidige opptak'}</span>
-            <span>Standard: {label}</span>
+            <span>
+              Standard: {label}
+              {st.compression && st.compression.mode !== 'off' ? ` · ${st.compression.label}` : ''}
+            </span>
           </div>
         </>
       ) : (
@@ -435,12 +470,32 @@ function DiskCard({ data }: { data: RecordingsOverview }) {
   );
 }
 
-function TimelineItem({ r, canChange, onCancel, onQuality }: { r: Recording; canChange: boolean; onCancel: () => void; onQuality: (q: RecQuality | null) => void }) {
+function TimelineItem({
+  r,
+  canChange,
+  onCancel,
+  onQuality,
+  onCompress,
+}: {
+  r: Recording;
+  canChange: boolean;
+  onCancel: () => void;
+  onQuality: (q: RecQuality | null) => void;
+  onCompress: (c: RecCompress | null) => void;
+}) {
   const dur = (Date.parse(r.end) - Date.parse(r.start)) / 1000;
   const items: MenuEntry[] = [
     { section: 'Kvalitet' },
     { label: 'Standard', checked: !r.qualityOverride, onSelect: () => onQuality(null) },
     ...REC_QUALITIES.map((q) => ({ label: q.label, checked: r.qualityOverride === q.id, onSelect: () => onQuality(q.id) })),
+    { section: 'Komprimering' },
+    { label: 'Standard', hint: r.compressOverride ? undefined : r.compressLabel, checked: !r.compressOverride, onSelect: () => onCompress(null) },
+    ...REC_COMPRESS.filter((c) => c.id !== 'custom' || r.compressOverride === 'custom').map((c) => ({
+      label: c.label,
+      hint: c.id === 'custom' ? `${r.compressMbPerHour ?? ''} MB/t` : c.hint,
+      checked: r.compressOverride === c.id,
+      onSelect: () => onCompress(c.id),
+    })),
     'separator',
     { label: r.kind === 'series' ? 'Ikke ta opp denne episoden' : 'Avbryt opptaket', icon: 'close', danger: true, onSelect: onCancel },
   ];
@@ -460,6 +515,11 @@ function TimelineItem({ r, canChange, onCancel, onQuality }: { r: Recording; can
           </div>
           <div className="rm-tl__meta">
             <span className="pill">{r.qualityOverride ? qualityShort(r.qualityOverride) : (r.quality ? qualityShort(r.quality) : 'Standard')}</span>
+            {r.compress && r.compress !== 'off' && (
+              <span className="pill pill--compress" title="Komprimeres etter opptaket">
+                <Icon name="minimize" size={11} /> {r.compressLabel}
+              </span>
+            )}
             <span className="tabular">{durationText(dur)}</span>
             {r.estimatedBytes ? <span className="tabular">≈ {sizeText(r.estimatedBytes)}</span> : null}
             {r.kind === 'series' && (
@@ -548,10 +608,52 @@ function RuleCard({ rule, canChange, onEdit, onPause, onDelete }: { rule: Record
 
 // ---------------------------------------------------------------- ferdige
 
-function DoneCard({ r, canChange, onPlay, onKeep, onDelete, onDetect }: { r: Recording; canChange: boolean; onPlay?: () => void; onKeep: () => void; onDelete: () => void; onDetect?: () => void }) {
+function DoneCard({
+  r,
+  canChange,
+  onPlay,
+  onKeep,
+  onDelete,
+  onDetect,
+  onCompress,
+  onStopCompress,
+}: {
+  r: Recording;
+  canChange: boolean;
+  onPlay?: () => void;
+  onKeep: () => void;
+  onDelete: () => void;
+  onDetect?: () => void;
+  onCompress: (c: RecCompress) => void;
+  onStopCompress: () => void;
+}) {
   const img = imageUrl(r.imageUrl, 480);
   const dur = r.durationSeconds ?? (Date.parse(r.recordTo) - Date.parse(r.recordFrom)) / 1000;
   const ads = commercialsText(r.commercials);
+  const c = r.compression;
+  const comp = compressText(c);
+  const busy = c?.status === 'running' || c?.status === 'pending';
+  // «Komprimer nå» i menyen: Liten og Middels med ventet størrelse (aldri mer enn opptaket er nå)
+  const after = (mode: RecCompress) => {
+    const bph = compressBytesPerHour(mode, r.compressMbPerHour);
+    return bph ? Math.min(r.size ?? Infinity, (bph * dur) / 3600) : null;
+  };
+  const menu: MenuEntry[] = [
+    { section: c?.status === 'done' ? 'Komprimer mer' : 'Komprimer nå', hidden: busy || !canChange },
+    ...(['small', 'medium'] as RecCompress[]).map((m) => ({
+      label: REC_COMPRESS.find((x) => x.id === m)!.label,
+      hint: `${expectText(compressBytesPerHour(m, null), dur)}${r.size ? ` (nå ${sizeText(r.size)})` : ''}`,
+      hidden: busy || !canChange || (after(m) ?? 0) >= (r.size ?? 0) * 0.95,
+      onSelect: () => onCompress(m),
+    })),
+    {
+      label: 'Egendefinert',
+      hint: r.compressOverride === 'custom' && r.compressMbPerHour ? `${r.compressMbPerHour} MB/t` : 'Størrelsen fra innstillingene',
+      hidden: busy || !canChange,
+      onSelect: () => onCompress('custom'),
+    },
+    { label: c?.status === 'running' ? 'Stopp komprimeringen' : 'Ta ut av komprimeringskøen', icon: 'close', hidden: !busy || !canChange, onSelect: onStopCompress },
+  ];
   return (
     <li className="rm-card rm-done">
       <button className="rm-done__thumb" onClick={onPlay} disabled={!onPlay} aria-label={onPlay ? `Spill av ${r.title}` : `${r.title} venter på biblioteket`} data-nav>
@@ -583,6 +685,19 @@ function DoneCard({ r, canChange, onPlay, onKeep, onDelete, onDetect }: { r: Rec
           {ads && <span className={`rm-ads ${r.commercials.status === 'done' && r.commercials.count ? 'is-found' : ''}`}>{ads}</span>}
           {!r.itemId && r.status === 'done' && <span className="rm-tag">Venter på biblioteket</span>}
         </div>
+        {comp && (
+          <div className={`rm-comp is-${c?.status}`} title={c?.error ?? (c?.encoder ? `${c.codec === 'hevc' ? 'H.265' : 'H.264'} · ${c.encoder}${c.height ? ` · ${c.height}p` : ''}` : undefined)}>
+            <Icon name={c?.status === 'failed' ? 'info' : 'minimize'} size={12} />
+            <span className="tabular">{comp}</span>
+            {c?.status === 'done' && c.codec && <span className="rm-comp__codec">{c.codec === 'hevc' ? 'H.265' : 'H.264'}</span>}
+            {c?.status === 'running' && (
+              <span className="rm-comp__bar" aria-hidden>
+                <span style={{ width: `${Math.round((c.progress ?? 0) * 100)}%` }} />
+              </span>
+            )}
+          </div>
+        )}
+        {c?.status === 'failed' && c.error && <div className="rm-comp__err">{c.error}</div>}
         <div className="rm-done__acts">
           {onPlay && (
             <button className="btn btn--play btn--sm" onClick={onPlay} data-nav>
@@ -604,6 +719,7 @@ function DoneCard({ r, canChange, onPlay, onKeep, onDelete, onDetect }: { r: Rec
               <Icon name="trash" size={14} />
             </button>
           )}
+          {canChange && <Menu label={`Valg for ${r.title}`} items={menu} buttonClassName="icon-btn icon-btn--sm" trigger={<Icon name="moreVertical" size={14} />} />}
         </div>
       </div>
     </li>

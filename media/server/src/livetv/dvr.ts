@@ -8,7 +8,9 @@
  * igjen, og delene skjøtes. Etterpå:
  *  1. `.nfo` (tittel, omtale, dato) og bilde ved siden av filen, og Jellyfin skanner mappen (biblioteket «Opptak»)
  *  2. reklamedeteksjon (commercials.ts) → segmenter av typen «commercial»
- *  3. «behold de siste N / slett etter X dager» for serien
+ *  3. komprimering når den er valgt (compress.ts): HEVC/H.264 til en målstørrelse per time, én om gangen, etter
+ *     reklamedeteksjonen (som får originalen); originalen byttes ut først når den nye filen er sjekket
+ *  4. «behold de siste N / slett etter X dager» for serien
  *
  * Regler: «program» (én sending), «series» (alle sendinger med samme tittel på kanalen – eller alle kanaler –,
  * eventuelt bare nye og bare i et tidsrom) og «manual» (kanal, start og slutt, én gang eller gjentatt: daglig, ukedager,
@@ -32,6 +34,13 @@ import { relayFor } from './net.js';
 import { viaSkjold } from './resolve.js';
 import { detectCommercials, hasComskip, type Break } from './commercials.js';
 import { bytesPerHourOf, isRecQuality, variantHeight, type RecQuality } from './m3u.js';
+import {
+  COMPRESS_LABEL, CUSTOM_MB_MAX, CUSTOM_MB_MIN, DEFAULT_CUSTOM_MB, compressFile, compressedBytesPerHour, encoderAttempts, isCompressMode, targetBytesPerHour, tempPathFor,
+  type CompressCodec, type CompressMode, type EncoderAttempt,
+} from './compress.js';
+import { getSettings } from '../settings.js';
+import { hwFallback, missingRenderDevice, parseFfmpegLog } from '../engine/jellyfin/transcode.js';
+import { encoderSet } from '../admin/capabilities.js';
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS dvr_rules (
@@ -97,12 +106,23 @@ addColumns('dvr_rules', {
   duration_min: 'INTEGER',
   weekday: 'INTEGER', // manuell ukentlig: 0 = søndag … 6 = lørdag
   first_date: 'TEXT', // manuell: første dag («2026-12-02»)
+  compress: 'TEXT', // komprimering: 'off' | 'small' | 'medium' | 'custom' (null = standarden)
+  compress_mb: 'INTEGER', // egendefinert: MB per time
 });
 addColumns('dvr_recordings', {
   quality: 'TEXT', // ønsket kvalitet (null = standardkvaliteten)
   resolution: 'TEXT', // varianten som ble tatt opp («1280x720»)
   bandwidth: 'INTEGER', // variantens BANDWIDTH (bit/s)
   keep_forever: 'INTEGER NOT NULL DEFAULT 0', // «Behold for alltid»: sletteregelen hopper over den
+  compress: 'TEXT', // komprimering: 'off' | 'small' | 'medium' | 'custom' (null = standarden)
+  compress_mb: 'INTEGER', // egendefinert: MB per time
+  compress_status: 'TEXT', // 'pending' | 'running' | 'done' | 'failed' | 'skipped' (null = ikke komprimert)
+  compress_progress: 'REAL', // 0–1 mens den går
+  compress_error: 'TEXT',
+  compress_encoder: 'TEXT', // koderen som ble brukt («hevc_vaapi», «libx264» …)
+  original_size: 'INTEGER', // størrelsen før komprimeringen
+  compressed_at: 'TEXT',
+  compress_height: 'INTEGER', // høyden etter komprimeringen (skalert ned når bitraten ble for lav)
 });
 
 const MIN = 60_000;
@@ -120,11 +140,21 @@ export interface DvrSettings {
   quality: RecQuality;
   /** Høyst så mange opptak samtidig (0 = ingen grense) */
   maxConcurrent: number;
+  /** Komprimering etter opptaket (standard for nye opptak; kan overstyres per opptak og per regel) */
+  compress: CompressMode;
+  /** «Egendefinert»: MB per time */
+  compressMbPerHour: number;
+  /** Kodek: Automatisk (HEVC når maskinvaren kan, ellers H.264), H.265 eller H.264 */
+  compressCodec: CompressCodec;
 }
 export const DEFAULT_FOLDER = () => process.env.SKJOLD_RECORDINGS_DIR || '/media/opptak';
 export const DEFAULT_MAX_CONCURRENT = 2;
 export function dvrSettings(): DvrSettings {
-  return { folder: DEFAULT_FOLDER(), prePad: 1, postPad: 5, commercials: 'auto', quality: 'best', maxConcurrent: DEFAULT_MAX_CONCURRENT, ...meta<Partial<DvrSettings>>('dvr', {}) };
+  return {
+    folder: DEFAULT_FOLDER(), prePad: 1, postPad: 5, commercials: 'auto', quality: 'best', maxConcurrent: DEFAULT_MAX_CONCURRENT,
+    compress: 'off', compressMbPerHour: DEFAULT_CUSTOM_MB, compressCodec: 'auto',
+    ...meta<Partial<DvrSettings>>('dvr', {}),
+  };
 }
 export function setDvrSettings(patch: Partial<DvrSettings>) {
   setMeta('dvr', { ...dvrSettings(), ...patch });
@@ -281,6 +311,8 @@ export interface RuleRow {
   duration_min: number | null;
   weekday: number | null;
   first_date: string | null;
+  compress: string | null;
+  compress_mb: number | null;
 }
 
 /** Serieregel på alle kanaler */
@@ -324,7 +356,18 @@ export interface RecRow {
   resolution: string | null;
   bandwidth: number | null;
   keep_forever: number;
+  compress: string | null;
+  compress_mb: number | null;
+  compress_status: CompressStatus | null;
+  compress_progress: number | null;
+  compress_error: string | null;
+  compress_encoder: string | null;
+  original_size: number | null;
+  compressed_at: string | null;
+  compress_height: number | null;
 }
+
+export type CompressStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped';
 
 export const recordingById = (id: string) => get<RecRow>('SELECT * FROM dvr_recordings WHERE id = ?', id);
 export const ruleById = (id: string) => get<RuleRow>('SELECT * FROM dvr_rules WHERE id = ?', id);
@@ -596,6 +639,25 @@ export function qualityBytesPerHour(quality: RecQuality): number {
   return bytesPerHourOf(bw);
 }
 
+/** Komprimeringen et opptak eller en regel får: overstyringen, ellers standarden i innstillingene. */
+export function effectiveCompress(r: { compress?: string | null; compress_mb?: number | null } | null | undefined): {
+  mode: CompressMode;
+  override: CompressMode | null;
+  mbPerHour: number | null;
+  bytesPerHour: number | null;
+} {
+  const s = dvrSettings();
+  const override = isCompressMode(r?.compress) ? r!.compress as CompressMode : null;
+  const mode = override ?? (isCompressMode(s.compress) ? s.compress : 'off');
+  const custom = override === 'custom' ? (r?.compress_mb ?? s.compressMbPerHour) : s.compressMbPerHour;
+  const bytesPerHour = targetBytesPerHour(mode, custom);
+  return { mode, override, mbPerHour: bytesPerHour ? Math.round(bytesPerHour / 1e6) : null, bytesPerHour };
+}
+
+/** Anslaget per time med komprimeringen (aldri mer enn varianten gir). */
+export const estimateWithCompress = (bytesPerHour: number, r: { compress?: string | null; compress_mb?: number | null } | null | undefined) =>
+  compressedBytesPerHour(bytesPerHour, effectiveCompress(r).bytesPerHour);
+
 /** Ren: et trygt fil-/mappenavn (ingen skråstreker, kontrolltegn eller «..»). */
 export function safeName(s: string, max = 80): string {
   const t = s
@@ -690,6 +752,9 @@ export interface NewRecording {
   postPad: number;
   /** null = standardkvaliteten */
   quality?: RecQuality | null;
+  /** null = standarden for komprimering */
+  compress?: CompressMode | null;
+  compressMb?: number | null;
   createdBy?: string | null;
 }
 
@@ -697,10 +762,10 @@ export function insertRecording(n: NewRecording): RecRow {
   const id = newId();
   run(
     `INSERT INTO dvr_recordings (id, rule_id, kind, channel_id, channel_name, program_id, title, episode_title, overview, image_url, is_repeat,
-      start, "end", pre_pad, post_pad, status, created_by, created_at, quality) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)`,
+      start, "end", pre_pad, post_pad, status, created_by, created_at, quality, compress, compress_mb) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?, ?)`,
     id, n.ruleId ?? null, n.kind, n.channel.id, n.channel.name, n.program?.id ?? null, n.title.slice(0, 200), n.program?.episodeTitle ?? null,
     n.program?.overview ?? null, n.program?.imageUrl ?? null, n.program?.isRepeat ? 1 : 0, n.start, n.end, n.prePad, n.postPad, n.createdBy ?? null, nowIso(),
-    n.quality ?? null,
+    n.quality ?? null, n.compress ?? null, n.compress === 'custom' ? (n.compressMb ?? null) : null,
   );
   return recordingById(id)!;
 }
@@ -722,6 +787,8 @@ export interface NewRule {
   durationMin?: number | null;
   weekday?: number | null;
   firstDate?: string | null;
+  compress?: CompressMode | null;
+  compressMb?: number | null;
   createdBy?: string | null;
 }
 
@@ -729,11 +796,11 @@ export function insertRule(r: NewRule): RuleRow {
   const id = newId();
   run(
     `INSERT INTO dvr_rules (id, kind, channel_id, title, new_only, pre_pad, post_pad, keep_count, keep_days, enabled, created_by, created_at,
-       quality, time_from, time_to, repeat, start_time, duration_min, weekday, first_date)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       quality, time_from, time_to, repeat, start_time, duration_min, weekday, first_date, compress, compress_mb)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id, r.kind ?? 'series', r.channelId, r.title.slice(0, 200), r.newOnly ? 1 : 0, r.prePad, r.postPad, r.keepCount ?? null, r.keepDays ?? null,
     r.createdBy ?? null, nowIso(), r.quality ?? null, r.timeFrom ?? null, r.timeTo ?? null, r.repeat ?? null, r.startTime ?? null,
-    r.durationMin ?? null, r.weekday ?? null, r.firstDate ?? null,
+    r.durationMin ?? null, r.weekday ?? null, r.firstDate ?? null, r.compress ?? null, r.compress === 'custom' ? (r.compressMb ?? null) : null,
   );
   return ruleById(id)!;
 }
@@ -755,7 +822,7 @@ export function scheduleSeries(rule: RuleRow, programs: GuideProgram[], nowMs = 
     out.push(
       insertRecording({
         kind: 'series', ruleId: rule.id, channel, program: p, title: p.title, start: p.start, end: p.end, prePad: rule.pre_pad, postPad: rule.post_pad,
-        quality: isRecQuality(rule.quality) ? rule.quality : null, createdBy: rule.created_by,
+        quality: isRecQuality(rule.quality) ? rule.quality : null, ...ruleCompress(rule), createdBy: rule.created_by,
       }),
     );
   }
@@ -772,10 +839,16 @@ export function scheduleRepeats(rule: RuleRow, nowMs = Date.now()): RecRow[] {
     .map((o) =>
       insertRecording({
         kind: 'manual', ruleId: rule.id, channel, title: rule.title, start: o.start, end: o.end, prePad: rule.pre_pad, postPad: rule.post_pad,
-        quality: isRecQuality(rule.quality) ? rule.quality : null, createdBy: rule.created_by,
+        quality: isRecQuality(rule.quality) ? rule.quality : null, ...ruleCompress(rule), createdBy: rule.created_by,
       }),
     );
 }
+
+/** Regelens komprimering videre til opptakene den legger inn */
+const ruleCompress = (rule: Pick<RuleRow, 'compress' | 'compress_mb'>) => ({
+  compress: isCompressMode(rule.compress) ? rule.compress : null,
+  compressMb: rule.compress_mb,
+});
 
 // ---------------------------------------------------------------- opptakeren
 
@@ -799,6 +872,8 @@ export interface DvrHooks {
   detect: typeof detectCommercials;
   /** Varianten kvaliteten gir i kanalens hovedliste (null = ukjent; da tar opptakeren det Skjold-adressen gir) */
   probe: (row: ChannelRow, quality: RecQuality) => Promise<ProbedVariant | null>;
+  /** Filen er byttet ut (komprimert) på samme sti: Jellyfin skal lese den på nytt */
+  replaced: (file: string, r: RecRow) => Promise<void>;
 }
 export interface ProbedVariant {
   resolution: string | null;
@@ -814,6 +889,7 @@ const noHooks: DvrHooks = {
   image: async () => null,
   detect: detectCommercials,
   probe: async () => null,
+  replaced: async () => undefined,
 };
 let hooks: DvrHooks = noHooks;
 export function setDvrHooks(h: Partial<DvrHooks>) {
@@ -1104,7 +1180,9 @@ async function finishParts(r: RecRow, cancelled: boolean, stderr = '') {
   );
   const done = recordingById(r.id)!;
   await hooks.scanned(file, done).catch(() => undefined);
+  // Reklamedeteksjonen først (på originalen), så komprimeringen
   if (mode !== 'off') queueCommercials(done.id);
+  else maybeCompress(done.id);
   if (done.rule_id) applyRetention(done.rule_id);
 }
 
@@ -1133,7 +1211,9 @@ export function deleteRecording(id: string) {
   const r = recordingById(id);
   if (!r) return;
   if (r.status === 'recording') cancelRecording(id);
+  stopCompress(id);
   if (r.file) {
+    fs.rmSync(tempPathFor(r.file), { force: true });
     const base = r.file.replace(/\.ts$/, '');
     for (const f of [r.file, `${base}.nfo`, `${base}-thumb.jpg`]) fs.rmSync(f, { force: true });
     // Tom seriemappe (bare NFO og plakat igjen): bort
@@ -1175,6 +1255,11 @@ async function drainCommercials() {
       const id = commercialQueue.shift()!;
       const r = recordingById(id);
       if (!r?.file || !fs.existsSync(r.file)) continue;
+      // Ikke mens filen komprimeres (ny deteksjon etterpå leser den komprimerte)
+      if (compressBusy === id) {
+        setTimeout(() => queueCommercials(id), 30_000).unref?.();
+        continue;
+      }
       run(`UPDATE dvr_recordings SET commercial_status = 'running' WHERE id = ?`, id);
       try {
         const mode = dvrSettings().commercials;
@@ -1188,6 +1273,8 @@ async function drainCommercials() {
       } catch (e: any) {
         run(`UPDATE dvr_recordings SET commercial_status = 'failed', error = ? WHERE id = ?`, `Reklamedeteksjonen feilet: ${String(e?.message ?? e)}`.slice(0, 500), id);
       }
+      // Komprimeringen venter på reklamedeteksjonen (den skal ha originalen)
+      maybeCompress(id);
     }
   } finally {
     commercialBusy = false;
@@ -1203,6 +1290,165 @@ export async function attachSegments(id: string): Promise<boolean> {
   if (itemId !== r.jf_item_id) run('UPDATE dvr_recordings SET jf_item_id = ? WHERE id = ?', itemId, id);
   if (r.commercial_status === 'done') hooks.saveSegments(itemId, JSON.parse(r.commercials ?? '[]') as Break[]);
   return true;
+}
+
+// ---------------------------------------------------------------- komprimering (én om gangen)
+
+const compressQueue: string[] = [];
+let compressBusy: string | null = null;
+let compressAbort: AbortController | null = null;
+/** Maskinvarekodingen feilet for komprimeringen: hoppes over (6 timer) til innstillingene for maskinvare endres */
+let compressHwBroken: { sig: string; until: number; reason: string } | null = null;
+const HW_BROKEN_MS = 6 * 3600_000;
+
+const hwSig = () => {
+  const s = getSettings();
+  return `${s.hwAccel}|${s.vaapiDevice}|${s.hwEncoding}`;
+};
+
+/** Koderne komprimeringen prøver nå (maskinvare fra Transkoding-innstillingene, så programvare som reserve). */
+export function compressAttempts(codec: CompressCodec = dvrSettings().compressCodec): EncoderAttempt[] {
+  const s = getSettings();
+  const broken = compressHwBroken && compressHwBroken.sig === hwSig() && compressHwBroken.until > Date.now();
+  const hwUsable = s.hwAccel !== 'none' && !hwFallback.active && !missingRenderDevice(s, true) && !broken;
+  return encoderAttempts({ codec, hwAccel: s.hwAccel, hwEncoding: s.hwEncoding !== false, hwUsable, encoders: encoderSet() });
+}
+
+/** Status for innstillingene og opptakssiden: standardvalget, koderen som brukes og køen. */
+export function compressionStatus() {
+  const s = dvrSettings();
+  const comp = effectiveCompress(null);
+  const first = compressAttempts()[0]!;
+  const running = compressBusy ? recordingById(compressBusy) : undefined;
+  return {
+    mode: comp.mode,
+    label: COMPRESS_LABEL[comp.mode],
+    mbPerHour: comp.mbPerHour,
+    bytesPerHour: comp.bytesPerHour,
+    customMbPerHour: s.compressMbPerHour,
+    customMin: CUSTOM_MB_MIN,
+    customMax: CUSTOM_MB_MAX,
+    codec: s.compressCodec,
+    /** Det som brukes nå: kodek (hevc/h264), koder og maskinvare (null = programvare) */
+    codecUsed: first.codec,
+    encoder: first.encoder,
+    hardware: first.hw,
+    /** Maskinvaren feilet nylig (programvare brukes en stund) */
+    hardwareProblem: compressHwBroken && compressHwBroken.sig === hwSig() && compressHwBroken.until > Date.now() ? compressHwBroken.reason : null,
+    queued: compressQueue.length,
+    running: running ? { id: running.id, title: running.title, progress: running.compress_progress ?? 0 } : null,
+  };
+}
+
+/** Skal opptaket komprimeres automatisk nå (ferdig, valgt, ikke gjort)? Da legges det i køen. */
+export function maybeCompress(id: string) {
+  const r = recordingById(id);
+  if (!r?.file || r.status !== 'done') return;
+  if (r.compress_status === 'pending') return queueCompress(id);
+  if (r.compress_status) return;
+  if (effectiveCompress(r).mode === 'off') return;
+  queueCompress(id);
+}
+
+/** Legger opptaket i komprimeringskøen (venter på reklamedeteksjonen hvis den ikke er ferdig). */
+export function queueCompress(id: string) {
+  run(`UPDATE dvr_recordings SET compress_status = 'pending', compress_progress = NULL, compress_error = NULL WHERE id = ? AND COALESCE(compress_status, '') <> 'running'`, id);
+  if (compressBusy !== id && !compressQueue.includes(id)) compressQueue.push(id);
+  void drainCompress();
+}
+
+/** Stopper (eller tar ut av køen) komprimeringen av et opptak. Originalen beholdes. */
+export function stopCompress(id: string): boolean {
+  const i = compressQueue.indexOf(id);
+  if (i >= 0) compressQueue.splice(i, 1);
+  const wasRunning = compressBusy === id;
+  if (wasRunning) compressAbort?.abort();
+  const r = recordingById(id);
+  if (r && (r.compress_status === 'pending' || r.compress_status === 'running')) {
+    run(`UPDATE dvr_recordings SET compress_status = NULL, compress_progress = NULL WHERE id = ?`, id);
+    return true;
+  }
+  return wasRunning || i >= 0;
+}
+
+export const isCompressing = (id: string) => compressBusy === id;
+
+async function drainCompress() {
+  if (compressBusy) return;
+  while (compressQueue.length) {
+    const id = compressQueue.shift()!;
+    const r = recordingById(id);
+    if (!r?.file || !fs.existsSync(r.file) || (r.compress_status !== 'pending' && r.compress_status !== 'running')) continue;
+    // Reklamedeteksjonen skal ha originalen: den legger opptaket i køen igjen når den er ferdig
+    if (r.commercial_status === 'pending' || r.commercial_status === 'running') continue;
+    compressBusy = id;
+    compressAbort = new AbortController();
+    try {
+      await compressOne(r, compressAbort.signal);
+    } catch (e: any) {
+      run(`UPDATE dvr_recordings SET compress_status = 'failed', compress_progress = NULL, compress_error = ? WHERE id = ?`, `Komprimeringen feilet: ${String(e?.message ?? e)}`.slice(0, 500), id);
+    } finally {
+      compressBusy = null;
+      compressAbort = null;
+    }
+  }
+}
+
+async function compressOne(r: RecRow, signal: AbortSignal) {
+  const target = effectiveCompress(r).bytesPerHour;
+  if (!target) {
+    run(`UPDATE dvr_recordings SET compress_status = NULL, compress_progress = NULL WHERE id = ?`, r.id);
+    return;
+  }
+  run(`UPDATE dvr_recordings SET compress_status = 'running', compress_progress = 0, compress_error = NULL WHERE id = ?`, r.id);
+  const { from, to } = recWindow(r);
+  const s = getSettings();
+  let lastWrite = 0;
+  let lastPct = -1;
+  const sig = hwSig();
+  const res = await compressFile({
+    file: r.file!,
+    bytesPerHour: target,
+    attempts: compressAttempts(),
+    windowSec: Math.max(0, (to - from) / 1000),
+    vaapiDevice: s.vaapiDevice,
+    threads: s.transcodeThreads,
+    signal,
+    onProgress: (f) => {
+      const pct = Math.floor(f * 100);
+      if (pct === lastPct || Date.now() - lastWrite < 1000) return;
+      lastPct = pct;
+      lastWrite = Date.now();
+      run(`UPDATE dvr_recordings SET compress_progress = ? WHERE id = ? AND compress_status = 'running'`, Math.round(f * 1000) / 1000, r.id);
+    },
+  });
+  // Maskinvaren feilet: programvare de neste timene (til maskinvareinnstillingene endres)
+  if (res.hwFailed) {
+    const kind = parseFfmpegLog('komprimering', res.hwFailed).kind;
+    if (kind !== 'source') compressHwBroken = { sig, until: Date.now() + HW_BROKEN_MS, reason: res.hwFailed.slice(0, 300) };
+  }
+  const now = recordingById(r.id);
+  if (!now) return; // slettet underveis
+  if (res.ok) {
+    run(
+      `UPDATE dvr_recordings SET compress_status = 'done', compress_progress = 1, compress_error = NULL, compress_encoder = ?, original_size = COALESCE(original_size, ?),
+         size = ?, compressed_at = ?, compress_height = ? WHERE id = ?`,
+      res.encoder, res.originalSize, res.size, nowIso(), res.height, r.id,
+    );
+    const done = recordingById(r.id)!;
+    await hooks.replaced(done.file!, done).catch(() => undefined);
+    return;
+  }
+  if (res.cancelled) {
+    run(`UPDATE dvr_recordings SET compress_status = NULL, compress_progress = NULL WHERE id = ?`, r.id);
+    return;
+  }
+  if (res.skipped) {
+    run(`UPDATE dvr_recordings SET compress_status = 'skipped', compress_progress = NULL, compress_error = ? WHERE id = ?`, res.error, r.id);
+    return;
+  }
+  run(`UPDATE dvr_recordings SET compress_status = 'failed', compress_progress = NULL, compress_error = ? WHERE id = ?`, `Komprimeringen feilet – originalen er beholdt. ${res.error}`.slice(0, 500), r.id);
+  recordAlert('warning', 'dvr', `Komprimeringen av «${r.title}» (${r.channel_name}) feilet – originalen er beholdt: ${res.error}`.slice(0, 900), { recordingId: r.id, action: 'compress' });
 }
 
 // ---------------------------------------------------------------- takten
@@ -1269,6 +1515,12 @@ export async function tick(deps: TickDeps, nowMs = Date.now(), force = false) {
     for (const r of all<RecRow>(`SELECT * FROM dvr_recordings WHERE status = 'done' AND commercial_status IN ('pending', 'running')`)) {
       if (!commercialBusy && !commercialQueue.includes(r.id)) queueCommercials(r.id);
     }
+    // Glemte komprimeringer (omstart midt i, eller reklamedeteksjonen var ikke ferdig): i køen igjen
+    for (const r of all<RecRow>(
+      `SELECT * FROM dvr_recordings WHERE compress_status IN ('pending', 'running') AND file IS NOT NULL AND COALESCE(commercial_status, '') NOT IN ('pending', 'running')`,
+    )) {
+      if (compressBusy !== r.id && !compressQueue.includes(r.id)) queueCompress(r.id);
+    }
     // Serieregler med «slett etter X dager»
     for (const rule of rules().filter((x) => x.keep_days)) applyRetention(rule.id, nowMs);
   } finally {
@@ -1279,6 +1531,8 @@ export async function tick(deps: TickDeps, nowMs = Date.now(), force = false) {
 export function resetDvrForTests() {
   lastExpand = 0;
   commercialQueue.length = 0;
+  compressQueue.length = 0;
+  compressHwBroken = null;
 }
 
 /** Status for opptakssiden og innstillingene. */
@@ -1287,11 +1541,14 @@ export async function dvrStatus() {
   const where = recordingsFolder(true);
   const disk = diskSpace(where.folder);
   const pending = recordings(['scheduled', 'recording']);
-  const bph = qualityBytesPerHour(s.quality);
+  const rawBph = qualityBytesPerHour(s.quality);
+  // Med komprimering: målet per time (aldri mer enn kvaliteten gir)
+  const comp = effectiveCompress(null);
+  const bph = compressedBytesPerHour(rawBph, comp.bytesPerHour);
   // Plass det planlagte trenger (anslag for hver kanal og kvalitet; det som tar opp nå: resten av vinduet)
   const now = Date.now();
   const scheduledBytes = pending.reduce((sum, r) => {
-    const e = estimateFor(r.channel_id, effectiveQuality(r.quality)).bytesPerHour;
+    const e = estimateWithCompress(estimateFor(r.channel_id, effectiveQuality(r.quality)).bytesPerHour, r);
     const { from, to } = recWindow(r);
     return sum + Math.round((Math.max(0, to - Math.max(from, now)) / 3600_000) * e);
   }, 0);
@@ -1309,8 +1566,13 @@ export async function dvrStatus() {
     postPad: s.postPad,
     quality: s.quality,
     maxConcurrent: s.maxConcurrent,
-    /** «Plass til ca. 42 timer i 720p» */
-    estimate: { quality: s.quality, bytesPerHour: bph, hours: disk ? hoursLeft(disk.free, bph) : null },
+    /** «Plass til ca. 42 timer i 720p» (med komprimering: i den komprimerte størrelsen) */
+    estimate: {
+      quality: s.quality, bytesPerHour: bph, hours: disk ? hoursLeft(disk.free, bph) : null,
+      compress: comp.mode, uncompressedBytesPerHour: rawBph, uncompressedHours: disk ? hoursLeft(disk.free, rawBph) : null,
+    },
+    /** Komprimeringen: standardvalget, kodeken og koderen som brukes, og køen */
+    compression: compressionStatus(),
     /** Anslått plass de planlagte opptakene trenger, og om det er nok */
     scheduledBytes,
     enoughSpace: disk ? disk.free > scheduledBytes : null,
