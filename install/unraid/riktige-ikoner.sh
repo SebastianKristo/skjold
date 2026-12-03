@@ -8,7 +8,7 @@ set -euo pipefail
 MALER=/boot/config/plugins/dockerMan/templates-user
 URL=https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid
 # Containere som bruker en annen tjenestes logo
-declare -A IKON=( [skjold-drive-lager]=skjold-drive [skjold-docker-les]=skjold-stack [skjold-docker-proxy]=skjold-oppdaterer )
+declare -A IKON=( [skjold-drive-lager]=skjold-drive [skjold-docker-les]=skjold-stack [skjold-docker-proxy]=skjold-oppdaterer [skjold-vpn]=skjold-media )
 [ -d "$MALER" ] || { echo "Fant ikke $MALER. Kjør skriptet på Unraid."; exit 1; }
 endret=0
 for mal in "$MALER"/my-skjold-*.xml "$MALER"/my-lyrion.xml; do

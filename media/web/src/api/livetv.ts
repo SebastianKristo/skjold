@@ -380,16 +380,24 @@ export interface LiveAdminChannel {
   streamError?: string | null;
   /** Pluto TV (reklamen ligger i strømmen) */
   pluto?: boolean;
-  /** Noden kanalen hentes gjennom (null = rett fra serveren); `own` = satt for kanalen selv */
-  via?: { relayId: string | null; name: string | null; own: boolean };
+  /** Utgangen (node eller VPN) kanalen hentes gjennom (null = rett fra serveren); `own` = satt for kanalen selv */
+  via?: { relayId: string | null; name: string | null; kind?: LiveRelayKind | null; own: boolean };
 }
 
-/** En annen Skjold-node kanaler kan hentes gjennom (videresendingen i Skjold Backup, f.eks. på hytta) */
+/** «node» = en annen Skjold-node (Skjold Backup), «proxy» = en VPN-proxy (f.eks. Gluetun med Proton VPN) */
+export type LiveRelayKind = 'node' | 'proxy';
+
+/** En utgang kanaler kan hentes gjennom: en annen Skjold-node (f.eks. på hytta) eller en VPN-proxy (f.eks. Danmark) */
 export interface LiveRelay {
   id: string;
+  /** Mangler hos eldre servere: da er det en node */
+  kind?: LiveRelayKind;
   name: string;
   url: string;
   tokenSet: boolean;
+  /** Bare VPN: brukernavnet for proxyen og om passordet er satt (passordet sendes aldri) */
+  username?: string | null;
+  passwordSet?: boolean;
   country: string | null;
   countryName: string | null;
   checkedAt: string | null;
@@ -410,6 +418,14 @@ export interface LiveRelayTest {
   homeName: string | null;
   hosts: string[];
   svt: string | null;
+  kind?: LiveRelayKind;
+  /** Bare VPN: DRs svar gjennom proxyen («ok», «sperret», «svarte …») */
+  dr?: string | null;
+  /** Bare VPN: landet trafikken burde komme ut i */
+  expected?: string | null;
+  expectedName?: string | null;
+  /** Forbindelsen virker, men noe er galt (feil land, DR sperrer) */
+  warning?: string | null;
   error: string | null;
   ms: number;
 }
@@ -516,9 +532,10 @@ export const livetvApi = {
     test: (id: string) => request<LiveChannelTest>(`/api/admin/livetv/channels/${encodeURIComponent(id)}/test`, { method: 'POST' }),
     refreshLogos: () => request<LiveAdminOverview>('/api/admin/livetv/logos/refresh', { method: 'POST' }),
     refresh: () => request<{ ok: boolean; errors: string[]; guideRefreshStarted: boolean; overview: LiveAdminOverview }>('/api/admin/livetv/refresh', { method: 'POST' }),
-    /** «Utgang via en annen Skjold-node» */
-    addRelay: (b: { name: string; url: string; token: string }) => request<LiveAdminOverview>('/api/admin/livetv/relays', { method: 'POST', body: b }),
-    patchRelay: (id: string, b: { name?: string; url?: string; token?: string }) => request<LiveAdminOverview>(`/api/admin/livetv/relays/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
+    /** «Utganger: Skjold-noder og VPN» */
+    addRelay: (b: { kind?: LiveRelayKind; name: string; url: string; token?: string; username?: string; password?: string }) =>
+      request<LiveAdminOverview>('/api/admin/livetv/relays', { method: 'POST', body: b }),
+    patchRelay: (id: string, b: { name?: string; url?: string; token?: string; username?: string; password?: string }) => request<LiveAdminOverview>(`/api/admin/livetv/relays/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
     deleteRelay: (id: string) => request<LiveAdminOverview>(`/api/admin/livetv/relays/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     testRelay: (id: string) => request<LiveRelayTest>(`/api/admin/livetv/relays/${encodeURIComponent(id)}/test`, { method: 'POST' }),
     /** relayId: node-id, «direkte» (bare kanal) eller null (arv fra gruppen/kilden) */
@@ -606,8 +623,8 @@ export interface LiveChannelTest {
   direct?: { ok: boolean; codecs: string[]; reason: string | null };
   /** null når Jellyfin ikke er motoren; { error } når Jellyfin ikke svarte */
   jellyfin?: LiveJellyfinCheck | { error: string } | null;
-  /** Noden kanalen ble hentet gjennom (null = rett fra serveren) */
-  relay?: { id: string; name: string; country: string | null; countryName: string | null } | null;
+  /** Utgangen (node eller VPN) kanalen ble hentet gjennom (null = rett fra serveren) */
+  relay?: { id: string; kind?: LiveRelayKind; name: string; country: string | null; countryName: string | null } | null;
 }
 
 /** «12,4 GB» */

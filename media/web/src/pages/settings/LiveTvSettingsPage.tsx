@@ -1,8 +1,8 @@
 // Server › Direkte-TV (docs/DIREKTE-TV.md): ferdige, lovlige gratiskanaler (NRK, SVT, DR, internasjonale
 // nyhetskanaler, Pluto TV med reklame), egne M3U/XMLTV-kilder, kanalnummer og rekkefølge, på/av, status,
-// «Oppdater tablå nå» og «Utgang via en annen Skjold-node» (f.eks. SVT hentet via hytta i Sverige).
+// «Oppdater tablå nå» og «Utganger: Skjold-noder og VPN» (f.eks. SVT via hytta i Sverige, DR via Proton VPN i Danmark).
 import { useEffect, useMemo, useState } from 'react';
-import { REC_CODECS, REC_COMPRESS, REC_QUALITIES, bytesText, compressBytesPerHour, livetvApi, type DvrSettings, type RecCompress, type RecCompressCodec, type RecQuality, type LiveAdminChannel, type LiveAdminOverview, type LiveChannelTest, type LivePresetList, type LiveRelay, type LiveRelayTest } from '../../api/livetv';
+import { REC_CODECS, REC_COMPRESS, REC_QUALITIES, bytesText, compressBytesPerHour, livetvApi, type DvrSettings, type RecCompress, type RecCompressCodec, type RecQuality, type LiveAdminChannel, type LiveAdminOverview, type LiveChannelTest, type LivePresetList, type LiveRelay, type LiveRelayKind, type LiveRelayTest } from '../../api/livetv';
 import { useToast } from '../../components/Toast';
 import { ChannelChip } from '../../player/LivePlayer';
 import { errorMessage } from '../../utils/hooks';
@@ -459,7 +459,7 @@ function TestDetails({
           )}
           {test.relay && (
             <Note>
-              Hentet via noden «{test.relay.name}»{test.relay.countryName ? ` (${test.relay.countryName})` : ''} – kringkasteren ser nodens IP-adresse.
+              Hentet via {test.relay.kind === 'proxy' ? 'VPN-utgangen' : 'noden'} «{test.relay.name}»{test.relay.countryName ? ` (${test.relay.countryName})` : ''} – kringkasteren ser {test.relay.kind === 'proxy' ? 'VPN-adressen' : 'nodens IP-adresse'}.
             </Note>
           )}
           <div className="ltv-diag">
@@ -719,7 +719,7 @@ function PresetPicker({ onClose, onAdded }: { onClose: () => void; onAdded: (o: 
     >
       <Note>
         Bare strømmer som kanalene selv tilbyr gratis. Offentlige kringkastere er sperret til sitt eget land – NRK virker i Norge, SVT i Sverige og DR i
-        Danmark (eller via en Skjold-node i landet, se «Utgang via en annen Skjold-node»). Pluto TV er gratis med reklame, og utvalget følger landet. Til
+        Danmark (eller via en Skjold-node i landet eller en VPN-utgang, se «Utganger: Skjold-noder og VPN»). Pluto TV er gratis med reklame, og utvalget følger landet. Til
         privat bruk.
       </Note>
       {error ? <ErrorBox error={error} /> : !list ? <Loading /> : null}
@@ -1142,11 +1142,14 @@ function Advanced({ data, apply }: { data: LiveAdminOverview; apply: (what: stri
   );
 }
 
-// ---------------------------------------------------------------- utgang via en annen Skjold-node
+// ---------------------------------------------------------------- utganger: Skjold-noder og VPN
 
-const relayLabel = (r: LiveRelay) => `${r.name}${r.countryName ? ` (${r.countryName})` : ''}`;
+const isVpn = (r: Pick<LiveRelay, 'kind'>) => r.kind === 'proxy';
+/** «Hytta (Sverige)», «Danmark (VPN)», «Proton · VPN (Danmark)»: typen og landet bare når navnet ikke sier det selv */
+const relayLabel = (r: LiveRelay) =>
+  `${r.name}${isVpn(r) && !/vpn/i.test(r.name) ? ' · VPN' : ''}${r.countryName && !r.name.includes(r.countryName) ? ` (${r.countryName})` : ''}`;
 
-/** Hvor én kanal hentes fra: som gruppen/kilden, rett fra serveren, eller via en bestemt node. */
+/** Hvor én kanal hentes fra: som gruppen/kilden, rett fra serveren, eller via en bestemt utgang (node eller VPN). */
 function ChannelRoute({
   channel,
   relays,
@@ -1171,9 +1174,39 @@ function ChannelRoute({
   );
 }
 
+/** Resultatet av «Test forbindelse» for en node */
+function NodeTestResult({ r, t }: { r: LiveRelay; t: LiveRelayTest }) {
+  return (
+    <span>
+      <Dot tone="green" /> {t.node ?? r.name} svarer ({t.ms} ms) · står i <b>{t.countryName ?? 'ukjent land'}</b>
+      {t.homeName ? ` · denne serveren står i ${t.homeName}` : ''}
+      {t.svt ? ` · SVT gjennom noden: ${t.svt === 'ok' ? 'svarer' : t.svt}` : ''}
+      {t.hosts.length ? ` · tillatte verter: ${t.hosts.join(', ')}` : ''}
+    </span>
+  );
+}
+
+/** Resultatet av «Test forbindelse» for en VPN-utgang: landet trafikken kommer ut i, og om DR svarer */
+function VpnTestResult({ t }: { t: LiveRelayTest }) {
+  return (
+    <span>
+      <Dot tone={t.warning ? 'amber' : 'green'} /> Proxyen svarer ({t.ms} ms) · trafikken kommer ut i <b>{t.countryName ?? 'ukjent land'}</b>
+      {t.homeName ? ` · denne serveren står i ${t.homeName}` : ''}
+      {t.dr ? ` · DR gjennom VPN-en: ${t.dr === 'ok' ? 'svarer' : t.dr}` : ''}
+      {t.warning && (
+        <>
+          <br />
+          <span className="a-error">{t.warning}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
 /**
- * «Utgang via en annen Skjold-node»: noder (videresendingen i Skjold Backup, f.eks. på hytta i Sverige), «Test
- * forbindelse» med landet noden står i, og hvilke kanalgrupper og egne kilder som hentes gjennom hvilken node.
+ * «Utganger: Skjold-noder og VPN»: noder (videresendingen i Skjold Backup, f.eks. på hytta i Sverige) og VPN-proxyer
+ * (Gluetun med Proton VPN, f.eks. til Danmark), «Test forbindelse» med landet, og hvilke kanalgrupper og egne kilder
+ * som hentes gjennom hvilken utgang. Resten (og NRK) går rett fra serveren.
  */
 function Relays({ data, apply }: { data: LiveAdminOverview; apply: (what: string, fn: () => Promise<LiveAdminOverview>, ok?: string) => Promise<void> }) {
   const notify = useToast();
@@ -1199,29 +1232,31 @@ function Relays({ data, apply }: { data: LiveAdminOverview; apply: (what: string
   const custom = data.sources.filter((s) => s.kind === 'm3u');
   return (
     <Section
-      title="Utgang via en annen Skjold-node"
-      description="Hent kanaler gjennom Skjold Backup på et annet sted over Tailscale – f.eks. SVT via hytta i Sverige. Da går oppslaget, listene, nøkkelen og segmentene gjennom noden, og kringkasteren ser nodens adresse. Noden krever et token og godtar bare vertene du har tillatt der. DRM-beskyttede strømmer spilles ikke."
+      title="Utganger: Skjold-noder og VPN"
+      description="Hent utvalgte kanaler fra et annet land: gjennom Skjold Backup på et annet sted over Tailscale (f.eks. SVT via hytta i Sverige), eller gjennom en VPN-utgang med Proton VPN (f.eks. DR fra Danmark). Da går oppslaget, listene, nøkkelen og segmentene gjennom utgangen. Alt annet, også NRK, går rett fra serveren. DRM-beskyttede strømmer spilles ikke."
       aside={
         <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
-          Legg til node
+          Legg til utgang
         </Button>
       }
     >
       {relays.length === 0 ? (
-        <Empty title="Ingen noder">
+        <Empty title="Ingen utganger">
           <p className="a-faint" style={{ marginTop: 6 }}>
-            Slå på «Videresending for Skjold Media» i Skjold Backup på noden (Innstillinger), og lim inn adressen og tokenet her.
+            Legg til en Skjold-node (slå på «Videresending for Skjold Media» i Skjold Backup på noden), eller en VPN-utgang (Gluetun med Proton VPN, profilen «vpn»).
           </p>
         </Empty>
       ) : (
         relays.map((r) => {
           const t = tests[r.id];
+          const vpn = isVpn(r);
           return (
             <Row
               key={r.id}
               label={
                 <>
-                  {r.name} {r.countryName ? <APill tone="green">{r.countryName}</APill> : <APill>land ikke sjekket</APill>}
+                  {r.name} <APill tone={vpn ? 'gold' : undefined}>{vpn ? 'VPN' : 'Skjold-node'}</APill>{' '}
+                  {r.countryName ? <APill tone="green">{r.countryName}</APill> : <APill>land ikke sjekket</APill>}
                 </>
               }
               help={
@@ -1229,17 +1264,15 @@ function Relays({ data, apply }: { data: LiveAdminOverview; apply: (what: string
                   'Tester forbindelsen …'
                 ) : t ? (
                   t.ok ? (
-                    <span>
-                      <Dot tone="green" /> {t.node ?? r.name} svarer ({t.ms} ms) · står i <b>{t.countryName ?? 'ukjent land'}</b>
-                      {t.homeName ? ` · denne serveren står i ${t.homeName}` : ''}
-                      {t.svt ? ` · SVT gjennom noden: ${t.svt === 'ok' ? 'svarer' : t.svt}` : ''}
-                      {t.hosts.length ? ` · tillatte verter: ${t.hosts.join(', ')}` : ''}
-                    </span>
+                    vpn ? <VpnTestResult t={t} /> : <NodeTestResult r={r} t={t} />
                   ) : (
                     <span className="a-error">{t.error}</span>
                   )
                 ) : (
-                  <span className="mono">{r.url}</span>
+                  <span className="mono">
+                    {r.url}
+                    {vpn && r.username ? ` · bruker ${r.username}` : ''}
+                  </span>
                 )
               }
             >
@@ -1251,7 +1284,9 @@ function Relays({ data, apply }: { data: LiveAdminOverview; apply: (what: string
                 variant="danger"
                 icon="trash"
                 onClick={() => {
-                  if (window.confirm(`Fjerne noden «${r.name}»? Kanalene som går via den, hentes rett fra serveren igjen.`)) void apply(`relay-del-${r.id}`, () => livetvApi.admin.deleteRelay(r.id), 'Noden er fjernet');
+                  const what = vpn ? `VPN-utgangen «${r.name}»` : `noden «${r.name}»`;
+                  if (window.confirm(`Fjerne ${what}? Kanalene som går via den, hentes rett fra serveren igjen.`))
+                    void apply(`relay-del-${r.id}`, () => livetvApi.admin.deleteRelay(r.id), vpn ? 'VPN-utgangen er fjernet' : 'Noden er fjernet');
                 }}
               >
                 Fjern
@@ -1263,7 +1298,21 @@ function Relays({ data, apply }: { data: LiveAdminOverview; apply: (what: string
       {relays.length > 0 && (
         <>
           {(data.groups ?? []).map((g) => (
-            <Row key={g.id} label={g.label} help={g.id === 'se' ? 'SVT er sperret utenfor Sverige.' : g.id === 'dk' ? 'DR er sperret utenfor Danmark (noe er åpent i EU/EØS).' : g.id === 'pluto' ? 'Plutos utvalg følger landet kanalen hentes fra.' : undefined}>
+            <Row
+              key={g.id}
+              label={g.label}
+              help={
+                g.id === 'no'
+                  ? 'NRK sperrer utenlandske adresser og VPN: la NRK gå rett fra serveren.'
+                  : g.id === 'se'
+                    ? 'SVT er sperret utenfor Sverige.'
+                    : g.id === 'dk'
+                      ? 'DR er sperret utenfor Danmark (noe er åpent i EU/EØS). Velg VPN-utgangen eller en node i Danmark.'
+                      : g.id === 'pluto'
+                        ? 'Plutos utvalg følger landet kanalen hentes fra.'
+                        : undefined
+              }
+            >
               <Select<string>
                 label={`Hvor ${g.label} hentes fra`}
                 value={routes.groups[g.id] ?? ''}
@@ -1284,55 +1333,126 @@ function Relays({ data, apply }: { data: LiveAdminOverview; apply: (what: string
           ))}
         </>
       )}
-      {adding && <RelaySheet onClose={() => setAdding(false)} onAdded={(o) => (void apply('relay-add', async () => o, 'Noden er lagt til – trykk «Test forbindelse»'), setAdding(false))} />}
+      {adding && (
+        <RelaySheet
+          onClose={() => setAdding(false)}
+          onAdded={(o, kind) => (
+            void apply('relay-add', async () => o, kind === 'proxy' ? 'VPN-utgangen er lagt til – trykk «Test forbindelse»' : 'Noden er lagt til – trykk «Test forbindelse»'), setAdding(false)
+          )}
+        />
+      )}
     </Section>
   );
 }
 
-function RelaySheet({ onClose, onAdded }: { onClose: () => void; onAdded: (o: LiveAdminOverview) => void }) {
+function RelaySheet({ onClose, onAdded }: { onClose: () => void; onAdded: (o: LiveAdminOverview, kind: LiveRelayKind) => void }) {
+  const [kind, setKind] = useState<LiveRelayKind>('node');
   const [name, setName] = useState('Hytta');
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const vpn = kind === 'proxy';
+  const pickKind = (k: LiveRelayKind) => {
+    setKind(k);
+    setErr(null);
+    // Forslag til navn og adresse som passer typen (eieren kan endre dem)
+    if (k === 'proxy') {
+      if (!name.trim() || name === 'Hytta') setName('Danmark (VPN)');
+      if (!url.trim()) setUrl('http://skjold-vpn:8888');
+    } else {
+      if (!name.trim() || name === 'Danmark (VPN)') setName('Hytta');
+      if (url === 'http://skjold-vpn:8888') setUrl('');
+    }
+  };
   const save = async () => {
     setSaving(true);
     setErr(null);
     try {
-      onAdded(await livetvApi.admin.addRelay({ name: name.trim(), url: url.trim(), token: token.trim() }));
+      const body = vpn
+        ? { kind, name: name.trim(), url: url.trim(), username: username.trim() || undefined, password: password || undefined }
+        : { kind, name: name.trim(), url: url.trim(), token: token.trim() };
+      onAdded(await livetvApi.admin.addRelay(body), kind);
     } catch (e) {
       setErr(errorMessage(e));
     } finally {
       setSaving(false);
     }
   };
+  const ready = !!name.trim() && !!url.trim() && (vpn || !!token.trim());
   return (
     <Sheet
-      title="Legg til node"
+      title={vpn ? 'Legg til VPN-utgang' : 'Legg til node'}
       onClose={onClose}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Avbryt
           </Button>
-          <Button variant="gold" disabled={!name.trim() || !url.trim() || !token.trim() || saving} onClick={() => void save()}>
+          <Button variant="gold" disabled={!ready || saving} onClick={() => void save()}>
             {saving ? 'Lagrer …' : 'Legg til'}
           </Button>
         </>
       }
     >
-      <Note>
-        På noden: Skjold Backup › Innstillinger › «Videresending for Skjold Media» › slå på, og kopier adressen og tokenet. Den første noden brukes for SVT-kanalene.
-      </Note>
+      <Row label="Type" stack>
+        <Seg<LiveRelayKind>
+          label="Type utgang"
+          value={kind}
+          onChange={pickKind}
+          options={[
+            { value: 'node', label: 'Skjold-node' },
+            { value: 'proxy', label: 'VPN (proxy)' },
+          ]}
+        />
+      </Row>
+      {vpn ? (
+        <Note>
+          <b>Proton VPN til Danmark med Gluetun:</b>
+          <ol className="ltv-steps">
+            <li>Hent en WireGuard-nøkkel hos Proton: account.proton.me › Nedlastinger › WireGuard. Velg en server i Danmark.</li>
+            <li>
+              Sett nøkkelen i Gluetun: <span className="mono">WIREGUARD_PRIVATE_KEY</span> i <span className="mono">.env</span> (Docker Compose) eller i Unraid-malen «Skjold VPN».
+            </li>
+            <li>
+              Start profilen <span className="mono">vpn</span>: <span className="mono">docker compose --profile vpn up -d</span>.
+            </li>
+            <li>Legg til utgangen her med adressen til proxyen, og trykk «Test forbindelse». Den første VPN-utgangen brukes for DR og de regionale danske kanalene.</li>
+          </ol>
+          DR tilbyr kanalene til seere i Danmark. Bruk via VPN bryter DRs vilkår, og DR kan sperre kjente VPN-adresser. Se docs/DIREKTE-TV.md.
+        </Note>
+      ) : (
+        <Note>
+          På noden: Skjold Backup › Innstillinger › «Videresending for Skjold Media» › slå på, og kopier adressen og tokenet. Den første noden brukes for SVT-kanalene.
+        </Note>
+      )}
       <Row label="Navn" stack>
-        <TextField wide label="Navn" placeholder="Hytta" value={name} onChange={setName} autoFocus />
+        <TextField wide label="Navn" placeholder={vpn ? 'Danmark (VPN)' : 'Hytta'} value={name} onChange={setName} autoFocus />
       </Row>
-      <Row label="Adresse over Tailscale" help="Skjold Backup på noden, port 8091 (maskin-til-maskin-porten)." stack>
-        <TextField wide mono label="Adresse" inputMode="url" placeholder="http://hytta.tailnet-navn.ts.net:8091" value={url} onChange={setUrl} invalid={!!err && /dresse/.test(err)} />
-      </Row>
-      <Row label="Token" help="Det delte tokenet fra Skjold Backup på noden." stack>
-        <TextField wide mono secret label="Token" value={token} onChange={setToken} invalid={!!err && /oken/.test(err)} />
-      </Row>
+      {vpn ? (
+        <>
+          <Row label="Adressen til proxyen" help="Gluetuns HTTP-proxy (HTTPPROXY=on), port 8888. Bare http:// eller https://, uten brukernavn og passord i adressen." stack>
+            <TextField wide mono label="Adresse" inputMode="url" placeholder="http://skjold-vpn:8888" value={url} onChange={setUrl} invalid={!!err && /dresse/.test(err)} />
+          </Row>
+          <Row label="Brukernavn (valgfritt)" help="Bare hvis du har satt HTTPPROXY_USER i Gluetun." stack>
+            <TextField wide mono label="Brukernavn" value={username} onChange={setUsername} invalid={!!err && /rukernavn/.test(err)} />
+          </Row>
+          <Row label="Passord (valgfritt)" help="HTTPPROXY_PASSWORD i Gluetun. Lagres på serveren og vises aldri igjen." stack>
+            <TextField wide mono secret label="Passord" value={password} onChange={setPassword} invalid={!!err && /assord/.test(err)} />
+          </Row>
+        </>
+      ) : (
+        <>
+          <Row label="Adresse over Tailscale" help="Skjold Backup på noden, port 8091 (maskin-til-maskin-porten)." stack>
+            <TextField wide mono label="Adresse" inputMode="url" placeholder="http://hytta.tailnet-navn.ts.net:8091" value={url} onChange={setUrl} invalid={!!err && /dresse/.test(err)} />
+          </Row>
+          <Row label="Token" help="Det delte tokenet fra Skjold Backup på noden." stack>
+            <TextField wide mono secret label="Token" value={token} onChange={setToken} invalid={!!err && /oken/.test(err)} />
+          </Row>
+        </>
+      )}
       {err && <Note tone="red">{err}</Note>}
     </Sheet>
   );

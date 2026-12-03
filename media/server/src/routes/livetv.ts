@@ -25,8 +25,9 @@ import { GEO_LABEL, NOT_AVAILABLE, PRESET_GROUPS, PRESETS, presetById } from '..
 import { forgetResolved, isPlutoRow, resolveRow, viaSkjold } from '../livetv/resolve.js';
 import { proxiedMaster, proxiedMedia, mediaPlaylistFor, keyFor, verifyStream } from '../livetv/stream.js';
 import {
-  DEFAULT_RELAY_GROUPS, DIRECT, countryName, netFor, newRelayId, relayById, relayFor, relayRoutes, relays, requireRelay, setRelayRoutes, testRelay,
-  validRelayToken, validRelayUrl, validRouteKey, type Relay,
+  DEFAULT_PROXY_GROUPS, DEFAULT_RELAY_GROUPS, DIRECT, countryName, exitLabel, forgetProxyAgents, isProxy, netFor, newRelayId, relayById, relayFor,
+  relayKind, relayRoutes, relays, requireRelay, safeUrl, setRelayRoutes, testRelay, validProxyCredential, validProxyUrl, validRelayToken, validRelayUrl,
+  validRouteKey, type Relay,
 } from '../livetv/net.js';
 import { forgetPluto, isPlutoUrl } from '../livetv/pluto.js';
 import { setMeta } from '../livetv/store.js';
@@ -275,13 +276,26 @@ function adminChannel(c: ChannelRow, src: SourceRow | undefined) {
 function viaOf(c: ChannelRow) {
   const r = relayFor(c);
   const own = Object.prototype.hasOwnProperty.call(relayRoutes().channels, c.id);
-  return { relayId: r?.id ?? null, name: r?.name ?? null, own };
+  return { relayId: r?.id ?? null, name: r?.name ?? null, kind: r ? relayKind(r) : null, own };
 }
 
-const relayView = (r: Relay) => ({ id: r.id, name: r.name, url: r.url, tokenSet: !!r.token, country: r.country, countryName: countryName(r.country), checkedAt: r.checkedAt });
+/** Utgangen slik admin ser den: aldri token eller passord, bare om de er satt. */
+const relayView = (r: Relay) => ({
+  id: r.id,
+  kind: relayKind(r),
+  name: r.name,
+  url: safeUrl(r.url),
+  tokenSet: !!r.token,
+  username: isProxy(r) ? r.username ?? null : null,
+  passwordSet: isProxy(r) && !!r.password,
+  country: r.country,
+  countryName: countryName(r.country),
+  checkedAt: r.checkedAt,
+});
 
 /** Etter endringer i nodene eller rutene: alt som er slått opp eller bufret for et annet nett, glemmes. */
 function forgetNet() {
+  forgetProxyAgents();
   forgetResolved();
   forgetHosts();
   forgetPluto();
@@ -480,7 +494,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
     } catch {
       forgetResolved(row.id);
       // Via en node kan ikke Jellyfin hente kilden selv (feil land) – da er det en feil, ikke en omdirigering
-      if (relay) return reply.code(502).type('text/plain; charset=utf-8').send(`Fikk ikke hovedlisten gjennom noden «${relay.name}»`);
+      if (relay) return reply.code(502).type('text/plain; charset=utf-8').send(`Fikk ikke hovedlisten gjennom ${exitLabel(relay)}`);
       return reply.redirect(url, 302);
     }
   });
@@ -962,7 +976,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
     const started = Date.now();
     const transcoding = { hwAccel: effectiveHwAccel(), hwFallback: hwFallback.active };
     const net = netFor(c);
-    const relay = net.relay ? { id: net.relay.id, name: net.relay.name, country: net.relay.country, countryName: countryName(net.relay.country) } : null;
+    const relay = net.relay ? { id: net.relay.id, kind: relayKind(net.relay), name: net.relay.name, country: net.relay.country, countryName: countryName(net.relay.country) } : null;
     let url: string;
     try {
       forgetResolved(c.id);
@@ -1002,34 +1016,57 @@ export default async function livetvRoutes(app: FastifyInstance) {
     };
   });
 
-  // ---- Utgang via en annen Skjold-node (livetv/net.ts, docs/DIREKTE-TV.md) ----
-  app.post<{ Body: { name?: string; url?: string; token?: string } }>('/api/admin/livetv/relays', async (req) => {
+  // ---- Utganger: andre Skjold-noder og VPN-proxyer (livetv/net.ts, docs/DIREKTE-TV.md) ----
+  type RelayBody = { kind?: string; name?: string; url?: string; token?: string; username?: string; password?: string };
+  const unchanged = (v: unknown) => /^•+$/.test(String(v));
+
+  app.post<{ Body: RelayBody }>('/api/admin/livetv/relays', async (req) => {
     requireAdmin(req);
     const b = req.body ?? {};
+    if (b.kind !== undefined && b.kind !== 'node' && b.kind !== 'proxy') throw badRequest('kind må være node eller proxy');
+    const proxy = b.kind === 'proxy';
     const list = relays();
-    if (list.length >= 10) throw badRequest('Maks 10 noder');
-    const relay: Relay = { id: newRelayId(), name: validName(b.name, 'Navnet på noden'), url: validRelayUrl(b.url), token: validRelayToken(b.token), country: null, checkedAt: null };
+    if (list.length >= 10) throw badRequest('Maks 10 utganger');
+    const relay: Relay = proxy
+      ? {
+          id: newRelayId(),
+          kind: 'proxy',
+          name: validName(b.name, 'Navnet på VPN-utgangen'),
+          url: validProxyUrl(b.url),
+          token: '',
+          username: validProxyCredential(b.username, 'brukernavn'),
+          password: validProxyCredential(b.password, 'passord'),
+          country: null,
+          checkedAt: null,
+        }
+      : { id: newRelayId(), kind: 'node', name: validName(b.name, 'Navnet på noden'), url: validRelayUrl(b.url), token: validRelayToken(b.token), country: null, checkedAt: null };
     setMeta('relays', [...list, relay]);
-    // Den første noden: SVT-kanalene går gjennom den (de er sperret utenfor Sverige)
-    if (!list.length) {
+    // Den første noden: SVT-kanalene går gjennom den (de er sperret utenfor Sverige).
+    // Den første VPN-utgangen: DR og de regionale danske kanalene. NRK går aldri via en utgang av seg selv.
+    if (!list.some((r) => relayKind(r) === relayKind(relay))) {
       const routes = relayRoutes();
-      for (const g of DEFAULT_RELAY_GROUPS) if (!routes.groups[g]) routes.groups[g] = relay.id;
+      for (const g of proxy ? DEFAULT_PROXY_GROUPS : DEFAULT_RELAY_GROUPS) if (!routes.groups[g]) routes.groups[g] = relay.id;
       setRelayRoutes(routes);
     }
+    req.log.info({ utgang: relay.name, type: relayKind(relay), adresse: safeUrl(relay.url) }, `direkte-TV: ny utgang ${relay.name}`);
     forgetNet();
     scheduleSync();
     return overview();
   });
 
-  app.patch<{ Params: { id: string }; Body: { name?: string; url?: string; token?: string } }>('/api/admin/livetv/relays/:id', async (req) => {
+  app.patch<{ Params: { id: string }; Body: RelayBody }>('/api/admin/livetv/relays/:id', async (req) => {
     requireAdmin(req);
     const old = requireRelay(req.params.id);
     const b = req.body ?? {};
+    const proxy = isProxy(old);
     const next: Relay = {
       ...old,
-      ...(b.name !== undefined ? { name: validName(b.name, 'Navnet på noden') } : {}),
-      ...(b.url !== undefined ? { url: validRelayUrl(b.url), country: null, checkedAt: null } : {}),
-      ...(b.token !== undefined && !/^•+$/.test(String(b.token)) ? { token: validRelayToken(b.token) } : {}),
+      ...(b.name !== undefined ? { name: validName(b.name, proxy ? 'Navnet på VPN-utgangen' : 'Navnet på noden') } : {}),
+      ...(b.url !== undefined ? { url: proxy ? validProxyUrl(b.url) : validRelayUrl(b.url), country: null, checkedAt: null } : {}),
+      ...(!proxy && b.token !== undefined && !unchanged(b.token) ? { token: validRelayToken(b.token) } : {}),
+      ...(proxy && b.username !== undefined ? { username: validProxyCredential(b.username, 'brukernavn') } : {}),
+      // Prikker = uendret, tomt = fjern passordet
+      ...(proxy && b.password !== undefined && !unchanged(b.password) ? { password: validProxyCredential(b.password, 'passord') } : {}),
     };
     setMeta('relays', relays().map((r) => (r.id === old.id ? next : r)));
     forgetNet();
@@ -1048,13 +1085,19 @@ export default async function livetvRoutes(app: FastifyInstance) {
     return overview();
   });
 
-  /** «Test forbindelse»: token, landet noden står i (og denne serveren), og om SVT svarer gjennom den. */
+  /**
+   * «Test forbindelse»: for en node token, landet den står i (og denne serveren), og om SVT svarer gjennom den.
+   * For en VPN-utgang: om proxyen svarer, landet trafikken kommer ut i, og om DR svarer gjennom den.
+   */
   app.post<{ Params: { id: string } }>('/api/admin/livetv/relays/:id/test', async (req) => {
     requireAdmin(req);
     const relay = requireRelay(req.params.id);
     const r = await testRelay(relay);
     if (r.ok) setMeta('relays', relays().map((x) => (x.id === relay.id ? { ...x, country: r.country, checkedAt: new Date().toISOString() } : x)));
-    req.log.info({ node: relay.name, ok: r.ok, land: r.country, hjemme: r.home, svt: r.svt, ms: r.ms }, `direkte-TV: test av noden ${relay.name}: ${r.ok ? `står i ${r.countryName ?? 'ukjent land'}` : r.error}`);
+    req.log.info(
+      { utgang: relay.name, type: relayKind(relay), adresse: safeUrl(relay.url), ok: r.ok, land: r.country, hjemme: r.home, svt: r.svt, dr: r.dr, ms: r.ms },
+      `direkte-TV: test av ${exitLabel(relay)}: ${r.ok ? `${isProxy(relay) ? 'kommer ut i' : 'står i'} ${r.countryName ?? 'ukjent land'}${r.warning ? ` (${r.warning})` : ''}` : r.error}`,
+    );
     return r;
   });
 
@@ -1072,7 +1115,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
       if (kind !== 'channels') throw badRequest('«direkte» gjelder bare én kanal (la gruppen stå tom for direkte)');
       routes[kind][key] = DIRECT;
     } else {
-      if (!relayById(v)) throw badRequest('Ukjent node');
+      if (!relayById(v)) throw badRequest('Ukjent utgang');
       routes[kind][key] = v;
     }
     setRelayRoutes(routes);

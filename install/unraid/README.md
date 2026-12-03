@@ -9,6 +9,7 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `lyrion` | Multirom for Skjold-enhetene og Squeezebox | 9000 (host) | `lyrion.xml` |
 | `skjold-musikk` | Skjold Musikk – musikk og podkaster i appene | 4747 | `skjold-musikk.xml` |
 | `skjold-media` | Skjold Media – filmer og serier | 7979 | `skjold-media.xml` |
+| `skjold-vpn` | VPN-utgang for Direkte-TV i Skjold Media: Proton VPN i Gluetun, f.eks. DR fra Danmark (valgfri) | – | `skjold-vpn.xml` |
 | `skjold-skriv` | Skjold Skriv – LaTeX-rapporter | 8080 | `skjold-skriv.xml` |
 | `skjold-notat-db` | Databasen til Skjold Notat | – | `skjold-notat-db.xml` |
 | `skjold-notat-api` | Skjold Notat – API | – | `skjold-notat-api.xml` |
@@ -54,7 +55,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in navidrome lyrion skjold-musikk skjold-media skjold-docker-les skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-kontor skjold-backup skjold-docker-proxy skjold-oppdaterer; do
+for m in navidrome lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-kontor skjold-backup skjold-docker-proxy skjold-oppdaterer; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
@@ -80,6 +81,7 @@ hånd: [Herde det du har](#herde-det-du-har-fra-før).
 | 2 | `lyrion` | **Musikk**-mappa. Nettverket er `host` – ikke endre |
 | 3 | `skjold-musikk` | **Admin-passord**. Under *Show more settings*: **Navidrome-passord** = passordet fra steg 1 |
 | 4 | `skjold-media` | **Filmer og serier**-mappa (med `movies/` og `tv/`) og **Unraid-adressen** (`http://<unraid-ip>:7979`). Intel/AMD-grafikk: sett *Maskinvarekoding* = `vaapi` og *GPU* = `/dev/dri` |
+| 4b | `skjold-vpn` | Valgfri. **WireGuard-nøkkel** fra Proton (maskert felt). Se [VPN-utgang for Direkte-TV](#vpn-utgang-for-direkte-tv-skjold-vpn) |
 | 5 | `skjold-skriv` | Ingenting påkrevd. Administratoren lages første gang du åpner den |
 | 6 | `skjold-notat-db` | **Passord** (nytt, langt). Nettverket er `skjold-db` |
 | 7 | `skjold-notat-api` | **Database-adresse**: bytt `PASSORD` med passordet fra steg 6. **Hemmelig nøkkel**: ny, lang – ta vare på den |
@@ -205,6 +207,24 @@ Proxmox-serveren på hytta kan ta over Drive, Skriv, Notat, Bilder, Stack og Skj
 
 Malene har standardmappene (`appdata/skjold-drive`, `drive`, `bilder/skjold` …). Har du andre mapper, endre dem under
 Reserve → tjenesten → **Endre** på hytta. Mer: [Reserve på hytta](../../docs/reserve.md).
+
+## VPN-utgang for Direkte-TV (skjold-vpn)
+
+Malen `skjold-vpn` gir Skjold Media en VPN-utgang med Proton VPN (Gluetun med WireGuard og en HTTP-proxy på port 8888).
+Bare kanalene du velger i Skjold Media, går gjennom den (f.eks. DR og de regionale danske kanalene). Resten av serveren,
+også NRK, går rett ut.
+
+1. Hent nøkkelen hos Proton: account.proton.me › **Nedlastinger** › **WireGuard-konfigurasjon** › velg en server i
+   **Danmark** › kopier `PrivateKey`. Danmark krever trolig et betalt Proton-abonnement.
+2. **Docker → Add Container → Template → `skjold-vpn`**. Lim nøkkelen inn i **WireGuard-nøkkel**. Feltet er maskert, og
+   nøkkelen lagres bare i malen på flash-disken (aldri i repoet).
+3. **Network Type** er `skjold` (samme som `skjold-media`). Ikke legg til en port: bare containerne på `skjold` skal nå
+   proxyen. **Apply**, og sjekk loggen.
+4. I Skjold Media: **Innstillinger › Server › Direkte-TV › Utganger: Skjold-noder og VPN › Legg til utgang › VPN (proxy)**
+   med adressen `http://skjold-vpn:8888`, og trykk **Test forbindelse**.
+
+DR tilbyr kanalene til seere i Danmark, og bruk via VPN bryter DRs vilkår. DR kan sperre kjente VPN-adresser. Mer i
+[Direkte-TV › VPN-utgang med Proton VPN](../../media/docs/DIREKTE-TV.md#vpn-utgang-med-proton-vpn).
 
 ## Oppdatere fra appen (Skjold Oppdaterer)
 
