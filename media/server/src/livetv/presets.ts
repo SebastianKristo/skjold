@@ -10,6 +10,8 @@
  * ikke. De andre er kanalens egen, faste HLS-adresse.
  */
 
+import type { OpenGuideSpec } from './openguide.js';
+
 export type PresetGroupId = 'no' | 'se' | 'dk' | 'int' | 'pluto';
 export type Geo = 'NO' | 'SE' | 'DK';
 
@@ -47,6 +49,8 @@ export interface PresetChannel {
   stream: StreamSpec;
   /** null = kanalen har ingen offentlig programoversikt vi kan hente */
   epg: EpgSpec | null;
+  /** Åpen XMLTV-reserve (openguide.ts): brukes når `epg` mangler eller ikke ga noe (f.eks. SVT uten nøkkel) */
+  openGuide?: OpenGuideSpec;
   /** Kringkasterens egen side der strømmen tilbys gratis */
   sourceUrl: string;
   /** Kringkasterens API-dokumentasjon, eller nettstedet der vilkårene står */
@@ -73,14 +77,14 @@ export const PRESET_GROUPS: PresetGroup[] = [
   {
     id: 'se',
     label: 'Sverige – SVT',
-    note: 'SVTs egne direktestrømmer (api.svt.se). Bare i Sverige. Programoversikten krever en gratis API-nøkkel fra SVT (Tablåtjänsten).',
+    note: 'SVTs egne direktestrømmer (api.svt.se). Bare i Sverige. Programoversikten kommer fra SVTs Tablåtjänsten når du har en gratis nøkkel fra SVT, ellers fra en åpen, felles XMLTV-kilde (epgshare01).',
     domains: ['svt.se', 'svtplay.se'],
   },
   {
     id: 'dk',
-    label: 'Danmark – DR',
-    note: 'DRs egne direktestrømmer fra DRTV. Bare i Danmark (DR åpner noe for EU/EØS). DR har ingen offentlig tablå-API, så kanalene vises uten programoversikt.',
-    domains: ['dr.dk'],
+    label: 'Danmark – DR og regionale',
+    note: 'DRs egne direktestrømmer fra DRTV, Folketinget og regionale TV 2-kanaler. DR er bare i Danmark (DR åpner noe for EU/EØS). Programoversikten kommer fra en åpen, felles XMLTV-kilde (epgshare01).',
+    domains: ['dr.dk', 'ft.dk', 'tvsyd.dk', 'tv2bornholm.dk'],
   },
   {
     id: 'int',
@@ -120,7 +124,7 @@ const nrk = (id: string, name: string, number: number, color: string, extra: Par
   ...extra,
 });
 
-const svt = (id: string, name: string, number: number, color: string, epgId: string, extra: Partial<PresetChannel> = {}): PresetChannel => ({
+const svt = (id: string, name: string, number: number, color: string, epgId: string, guideNames: string[], extra: Partial<PresetChannel> = {}): PresetChannel => ({
   id,
   name,
   group: 'se',
@@ -130,13 +134,14 @@ const svt = (id: string, name: string, number: number, color: string, epgId: str
   color,
   stream: { kind: 'svt', id },
   epg: { kind: 'svt', id: epgId },
+  openGuide: { code: 'SE1', names: guideNames },
   sourceUrl: `https://www.svtplay.se/kanaler/${id}`,
   termsUrl: 'https://api.svt.se/tablatjansten/docs',
   termsNote: SVT_NOTE,
   ...extra,
 });
 
-const dr = (id: string, name: string, number: number, color: string, n: string, path: string, extra: Partial<PresetChannel> = {}): PresetChannel => ({
+const dr = (id: string, name: string, number: number, color: string, n: string, path: string, guideNames: string[], extra: Partial<PresetChannel> = {}): PresetChannel => ({
   id,
   name,
   group: 'dk',
@@ -146,6 +151,7 @@ const dr = (id: string, name: string, number: number, color: string, n: string, 
   color,
   stream: { kind: 'hls', url: `https://drlive${n}hls.akamaized.net/hls/live/${path}/drlive${n}/master.m3u8` },
   epg: null,
+  openGuide: { code: 'DK1', names: guideNames },
   sourceUrl: 'https://www.dr.dk/drtv/',
   termsUrl: 'https://www.dr.dk/',
   termsNote: DR_NOTE,
@@ -184,15 +190,60 @@ export const PRESETS: PresetChannel[] = [
     sourceUrl: 'https://tv.nrk.no/direkte',
   }),
 
-  svt('svt1', 'SVT1', 11, '#0E7C3A', 'SVT1'),
-  svt('svt2', 'SVT2', 12, '#3A4BB8', 'SVT2'),
-  svt('svtbarn', 'SVT Barn', 13, '#E5007D', 'SVTB', { kids: true }),
-  svt('kunskapskanalen', 'Kunskapskanalen', 14, '#00848E', 'KUNSKAPSKANALEN'),
-  svt('svt24', 'SVT24', 15, '#5B5B66', 'SVT24'),
+  svt('svt1', 'SVT1', 11, '#0E7C3A', 'SVT1', ['SVT1.se', 'SVT1', 'SVT 1']),
+  svt('svt2', 'SVT2', 12, '#3A4BB8', 'SVT2', ['SVT2.se', 'SVT2', 'SVT 2']),
+  svt('svtbarn', 'SVT Barn', 13, '#E5007D', 'SVTB', ['SVTBarn.se', 'SVT Barn', 'SVTB', 'Barnkanalen'], { kids: true }),
+  svt('kunskapskanalen', 'Kunskapskanalen', 14, '#00848E', 'KUNSKAPSKANALEN', ['Kunskapskanalen.se', 'Kunskapskanalen', 'SVT Kunskapskanalen']),
+  svt('svt24', 'SVT24', 15, '#5B5B66', 'SVT24', ['SVT24.se', 'SVT24', 'SVT 24']),
 
-  dr('dr1', 'DR1', 21, '#B0002F', '01', '2014185'),
-  dr('dr2', 'DR2', 22, '#2F3D99', '02', '2014187'),
-  dr('drramasjang', 'DR Ramasjang', 23, '#F28C00', '03', '2014190', { kids: true }),
+  dr('dr1', 'DR1', 21, '#B0002F', '01', '2014185', ['DR1.dk', 'DR1', 'DR 1']),
+  dr('dr2', 'DR2', 22, '#2F3D99', '02', '2014187', ['DR2.dk', 'DR2', 'DR 2']),
+  dr('drramasjang', 'DR Ramasjang', 23, '#F28C00', '03', '2014190', ['DRRamasjang.dk', 'DR Ramasjang', 'Ramasjang'], { kids: true }),
+  {
+    id: 'folketinget',
+    name: 'Folketinget TV',
+    group: 'dk',
+    number: 24,
+    geo: 'DK',
+    language: 'dan',
+    color: '#7A1F2B',
+    stream: { kind: 'hls', url: 'https://cdnapi.kaltura.com/p/2158211/sp/327418300/playManifest/entryId/1_24gfa7qq/protocol/https/format/applehttp/a.m3u8' },
+    epg: null,
+    openGuide: { code: 'DK1', names: ['TVfromtheDanishParliament.dk', 'Folketinget', 'Folketinget TV'] },
+    sourceUrl: 'https://www.ft.dk/da/aktuelt/tv-fra-folketinget',
+    termsUrl: 'https://www.ft.dk/',
+    termsNote: 'Folketinget sender TV fra salen gratis på ft.dk. Strømmen er Folketingets egen (via deres videoleverandør). Kan være sperret utenfor Danmark.',
+  },
+  {
+    id: 'tvsyd',
+    name: 'TV Syd+',
+    group: 'dk',
+    number: 25,
+    geo: 'DK',
+    language: 'dan',
+    color: '#00A0DC',
+    stream: { kind: 'hls', url: 'https://cdn.jwplayer.com/live/broadcast/bcZFHqNK.m3u8' },
+    epg: null,
+    openGuide: { code: 'DK1', names: ['TVSYD.dk', 'TV Syd', 'TV SYD+', 'TV Syd Plus'] },
+    sourceUrl: 'https://www.tvsyd.dk/',
+    termsUrl: 'https://www.tvsyd.dk/',
+    termsNote: 'TV SYD (regional TV 2-kanal) sender TV Syd+ gratis på tvsyd.dk. Bare til privat bruk; kan være sperret utenfor Danmark.',
+  },
+  {
+    id: 'tv2bornholm',
+    name: 'TV 2 Bornholm',
+    group: 'dk',
+    number: 26,
+    geo: 'DK',
+    language: 'dan',
+    color: '#C8102E',
+    stream: { kind: 'hls', url: 'https://livecdn.euw1-0005.jwplive.com/live/sites/J42OBHtp/media/vvNWt4O9/live.isml/.m3u8' },
+    epg: null,
+    openGuide: { code: 'DK1', names: ['TV2Bornholm.dk', 'TV 2 Bornholm', 'TV2 Bornholm', 'TV 2/Bornholm'] },
+    sourceUrl: 'https://www.tv2bornholm.dk/',
+    termsUrl: 'https://www.tv2bornholm.dk/',
+    termsNote: 'TV 2 Bornholm (regional TV 2-kanal) sender kanalen gratis på tv2bornholm.dk. Bare til privat bruk; kan være sperret utenfor Danmark.',
+  },
 
   {
     id: 'dw-en',

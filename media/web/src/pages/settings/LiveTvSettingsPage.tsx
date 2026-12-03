@@ -1123,7 +1123,8 @@ function Advanced({ data, apply }: { data: LiveAdminOverview; apply: (what: stri
         label="SVT-nøkkel (Tablåtjänsten)"
         help={
           <>
-            Gir programoversikt for SVT-kanalene. Gratis nøkkel fra SVT – se{' '}
+            Valgfri. Uten nøkkel henter Skjold SVT-tablået fra en åpen XMLTV-kilde. Med SVTs egen tablå får du rikere
+            beskrivelser. Gratis nøkkel fra SVT – se{' '}
             <a href="https://api.svt.se/tablatjansten/docs" target="_blank" rel="noreferrer">
               api.svt.se/tablatjansten/docs
             </a>
