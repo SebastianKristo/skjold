@@ -6,6 +6,7 @@
 import { gunzipSync } from 'node:zlib';
 import { parseXmltv, type Programme } from './xmltv.js';
 import { kindsFor } from './epg.js';
+import { PRESETS } from './presets.js';
 
 export type OpenGuideCode = 'SE1' | 'DK1';
 
@@ -42,9 +43,7 @@ export interface OpenGuideFile {
   byChannel: Map<string, Programme[]>;
 }
 
-/** Leser en XMLTV-fil til oppslag på navn. Ren – testet. */
-export function indexOpenGuide(text: string): OpenGuideFile {
-  const { channels, programmes } = parseXmltv(text);
+function nameIndex(channels: { id: string; names: string[] }[]): Map<string, string> {
   const byName = new Map<string, string>();
   for (const c of channels) {
     for (const n of [c.id, ...c.names]) {
@@ -52,13 +51,45 @@ export function indexOpenGuide(text: string): OpenGuideFile {
       if (k && !byName.has(k)) byName.set(k, c.id);
     }
   }
-  const byChannel = new Map<string, Programme[]>();
-  for (const p of programmes) {
-    const list = byChannel.get(p.channel) ?? [];
-    list.push(p);
-    byChannel.set(p.channel, list);
+  return byName;
+}
+
+/** Leser en XMLTV-fil (tekst) til oppslag på navn, med alle kanalene. Ren – testet. */
+export function indexOpenGuide(text: string): OpenGuideFile {
+  return indexOpenGuideBuffer(Buffer.from(text, 'utf8'), null);
+}
+
+const PROG_START = Buffer.from('<programme');
+const PROG_END = Buffer.from('</programme>');
+
+/**
+ * Leser en XMLTV-fil uten å gjøre hele filen om til tekst: kanallisten (øverst i filen) leses, og bare programmene for
+ * kanalene vi trenger, pakkes ut. Landfilene kan være flere hundre MB; slik holder minnebruken seg nær filstørrelsen.
+ * `wanted` er navnelistene for kanalene vi har (null = alle kanalene). Ren – testet.
+ */
+export function indexOpenGuideBuffer(buf: Buffer, wanted: string[][] | null): OpenGuideFile {
+  const first = buf.indexOf(PROG_START);
+  const head = buf.subarray(0, first < 0 ? buf.length : first).toString('utf8');
+  const channels = parseXmltv(/<tv[\s>]/.test(head) ? head : `<tv>${head}`).channels.map((c) => ({ id: c.id, names: c.names }));
+  const byName = nameIndex(channels);
+  const file: OpenGuideFile = { channels, byName, byChannel: new Map() };
+  const keep = wanted ? new Set(wanted.map((names) => findOpenGuideChannel(file, names)).filter((x): x is string => !!x)) : null;
+  for (let pos = first; pos >= 0; ) {
+    const stop = buf.indexOf(PROG_END, pos);
+    if (stop < 0) break;
+    const end = stop + PROG_END.length;
+    const tag = buf.subarray(pos, Math.min(end, pos + 400)).toString('utf8');
+    const ch = /\bchannel=["']([^"']*)["']/.exec(tag)?.[1];
+    if (ch && (!keep || keep.has(ch))) {
+      for (const p of parseXmltv(`<tv>${buf.subarray(pos, end).toString('utf8')}</tv>`).programmes) {
+        const list = file.byChannel.get(p.channel) ?? [];
+        list.push(p);
+        file.byChannel.set(p.channel, list);
+      }
+    }
+    pos = buf.indexOf(PROG_START, end);
   }
-  return { channels: channels.map((c) => ({ id: c.id, names: c.names })), byName, byChannel };
+  return file;
 }
 
 // Tolket og synstolket utgave av samme kanal skal ikke tas for den vanlige
@@ -134,6 +165,9 @@ async function defaultFetch(url: string): Promise<Buffer> {
   return buf;
 }
 
+/** Navnelistene for de ferdige kanalene som bruker landfilen (bare de pakkes ut). */
+const wantedNames = (code: OpenGuideCode) => PRESETS.filter((p) => p.openGuide?.code === code).map((p) => p.openGuide!.names);
+
 const cache = new Map<OpenGuideCode, { at: number; file: OpenGuideFile }>();
 const pending = new Map<OpenGuideCode, Promise<OpenGuideFile>>();
 
@@ -146,8 +180,8 @@ export async function loadOpenGuide(code: OpenGuideCode, fetchBuf: FetchBuffer =
   const p = (async () => {
     try {
       const buf = await fetchBuf(openGuideUrl(code));
-      const text = buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf, { maxOutputLength: MAX_TEXT }).toString('utf8') : buf.toString('utf8');
-      const file = indexOpenGuide(text);
+      const raw = buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf, { maxOutputLength: MAX_TEXT }) : buf;
+      const file = indexOpenGuideBuffer(raw, wantedNames(code));
       cache.set(code, { at: nowMs, file });
       return file;
     } catch (e) {

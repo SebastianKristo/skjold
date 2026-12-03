@@ -407,6 +407,9 @@ export interface DirectPlay {
   encryption: string | null;
 }
 
+/** Nye Pluto-forsøk startes bare innenfor denne tiden (hvert forsøk kan ta opptil ~30 s via en node). */
+export const PLUTO_RETRY_BUDGET_MS = 25_000;
+
 /**
  * Sjekker om kanalen kan spilles direkte via Skjold: hovedlisten (H.264 + AAC) og startvariantens medieliste (svarer,
  * ingen DRM). Gir adressen klienten skal bruke, eller grunnen til at Jellyfin må omkode.
@@ -417,6 +420,8 @@ export async function directPlayFor(
   qualityId: string,
   fetcher?: Fetcher,
   attempt = 0,
+  /** Klokkeslett (ms) da nye forsøk ikke lenger startes – svaret må komme før en proxy foran Skjold gir opp */
+  deadline = Date.now() + PLUTO_RETRY_BUDGET_MS,
 ): Promise<{ ok: true; play: DirectPlay } | { ok: false; reason: string; fetchFailed?: boolean }> {
   try {
     const m = await upstreamMaster(row, fetcher);
@@ -433,7 +438,7 @@ export async function directPlayFor(
       forgetPlutoSession(netFor(row).key, attempt >= 1);
       masters.delete(row.id);
       forgetResolved(row.id);
-      if (attempt < 2) return directPlayFor(row, userId, qualityId, fetcher, attempt + 1);
+      if (attempt < 2 && Date.now() < deadline) return directPlayFor(row, userId, qualityId, fetcher, attempt + 1, deadline);
       return { ok: false, reason: PLUTO_ERROR_CLIP, fetchFailed: true };
     }
     const parsed = parseMediaPlaylist(mediaText, r.url || mediaUrl);

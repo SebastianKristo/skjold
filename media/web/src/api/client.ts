@@ -29,6 +29,15 @@ export function setToken(next: string | null): void {
   }
 }
 
+/**
+ * 502/503/504 uten forklaring fra Skjold kommer fra noe foran serveren (proxy, tunnel): Skjold svarer alltid med { error }.
+ */
+function gatewayMessage(status: number): string | null {
+  if (status === 502 || status === 503) return `Serveren svarte ikke (${status}). Den kan holde på å starte på nytt, eller proxyen foran Skjold fikk ikke kontakt. Prøv igjen om litt.`;
+  if (status === 504) return 'Serveren brukte for lang tid (504). Proxyen foran Skjold ga opp før svaret kom. Prøv igjen.';
+  return null;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -115,7 +124,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     const msg =
       (data && typeof data === 'object' && ('error' in data || 'message' in data)
         ? String((data as Record<string, unknown>).error ?? (data as Record<string, unknown>).message)
-        : null) ?? `${res.status} ${res.statusText}`;
+        : null) ?? gatewayMessage(res.status) ?? `${res.status} ${res.statusText}`.trim();
     throw new ApiError(res.status, msg, data);
   }
   return data as T;
