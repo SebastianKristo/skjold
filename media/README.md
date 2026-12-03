@@ -79,7 +79,8 @@ cd server && npm install && npm run build && npm start
 Miljøvariabler (valgfrie): `SKJOLD_PORT` (7979), `SKJOLD_DATA_DIR` (`./data`), `TMDB_API_KEY`,
 `OPENSUBTITLES_API_KEY`, `SKJOLD_LIBRARIES="movies:Filmer:/sti;shows:Serier:/sti"`, `SKJOLD_HWACCEL`,
 `SKJOLD_FFMPEG`, `SKJOLD_FFPROBE`, `SKJOLD_SCAN_INTERVAL_HOURS` (6), `SKJOLD_WATCH_FS` (1),
-`SKJOLD_PARTIAL_POLL_MS` (60000, hvor ofte Skjold sjekker bibliotekmappene), `SKJOLD_FULL_SCAN_HOURS` (full skanning som sikring; standard = «Skann jevnlig», 0 = av).
+`SKJOLD_PARTIAL_POLL_MS` (60000, hvor ofte Skjold sjekker bibliotekmappene), `SKJOLD_FULL_SCAN_HOURS` (full skanning som sikring; standard = «Skann jevnlig», 0 = av).,
+`SKJOLD_WIREPROXY` (wireproxy for Proton VPN / WireGuard i Direkte-TV; følger med Docker-imaget).
 
 ## Utvikling
 ```bash

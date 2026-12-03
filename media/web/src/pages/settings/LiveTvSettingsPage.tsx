@@ -1,12 +1,13 @@
 // Server › Direkte-TV (docs/DIREKTE-TV.md): ferdige, lovlige gratiskanaler (NRK, SVT, DR, internasjonale
 // nyhetskanaler, Pluto TV med reklame), egne M3U/XMLTV-kilder, kanalnummer og rekkefølge, på/av, status,
-// «Oppdater tablå nå» og «Utganger: Skjold-noder og VPN» (f.eks. SVT via hytta i Sverige, DR via Proton VPN i Danmark).
+// «Oppdater tablå nå» og «Utganger: Skjold-noder og VPN» (f.eks. SVT via hytta i Sverige, DR via Proton VPN i Danmark –
+// WireGuard-filen fra Proton limes inn her, og serveren kjører tunnelen selv).
 import { useEffect, useMemo, useState } from 'react';
-import { REC_CODECS, REC_COMPRESS, REC_QUALITIES, bytesText, compressBytesPerHour, livetvApi, type DvrSettings, type RecCompress, type RecCompressCodec, type RecQuality, type LiveAdminChannel, type LiveAdminOverview, type LiveChannelTest, type LivePresetList, type LiveRelay, type LiveRelayKind, type LiveRelayTest } from '../../api/livetv';
+import { REC_CODECS, REC_COMPRESS, REC_QUALITIES, bytesText, compressBytesPerHour, livetvApi, type DvrSettings, type RecCompress, type RecCompressCodec, type RecQuality, type LiveAdminChannel, type LiveAdminOverview, type LiveChannelTest, type LivePresetList, type LiveRelay, type LiveRelayKind, type LiveRelayTest, type LiveWgTunnel } from '../../api/livetv';
 import { useToast } from '../../components/Toast';
 import { ChannelChip } from '../../player/LivePlayer';
 import { errorMessage } from '../../utils/hooks';
-import { AIcon, APill, Button, ButtonLink, Dot, Drawer, Empty, ErrorBox, Loading, Note, Page, Row, Section, Seg, Select, Sheet, TextField, Toggle, fmtAgo, usePoll } from './ui';
+import { AIcon, APill, Button, ButtonLink, Choice, Dot, Drawer, Empty, ErrorBox, Loading, Note, Page, Row, Section, Seg, Select, Sheet, TextField, Toggle, fmtAgo, usePoll } from './ui';
 import '../../styles/livetv.css';
 
 const refreshShell = () => window.dispatchEvent(new Event('skjold:system-refresh'));
@@ -459,7 +460,8 @@ function TestDetails({
           )}
           {test.relay && (
             <Note>
-              Hentet via {test.relay.kind === 'proxy' ? 'VPN-utgangen' : 'noden'} «{test.relay.name}»{test.relay.countryName ? ` (${test.relay.countryName})` : ''} – kringkasteren ser {test.relay.kind === 'proxy' ? 'VPN-adressen' : 'nodens IP-adresse'}.
+              Hentet via {test.relay.kind === 'proxy' || test.relay.kind === 'wireguard' ? 'VPN-utgangen' : 'noden'} «{test.relay.name}»{test.relay.countryName ? ` (${test.relay.countryName})` : ''} – kringkasteren ser{' '}
+              {test.relay.kind === 'proxy' || test.relay.kind === 'wireguard' ? 'VPN-adressen' : 'nodens IP-adresse'}.
             </Note>
           )}
           <div className="ltv-diag">
@@ -1144,10 +1146,12 @@ function Advanced({ data, apply }: { data: LiveAdminOverview; apply: (what: stri
 
 // ---------------------------------------------------------------- utganger: Skjold-noder og VPN
 
-const isVpn = (r: Pick<LiveRelay, 'kind'>) => r.kind === 'proxy';
+/** En VPN-utgang av noe slag: innebygd WireGuard (Proton-filen) eller en VPN-proxy med egen adresse (Gluetun o.l.) */
+const isVpn = (r: Pick<LiveRelay, 'kind'>) => r.kind === 'proxy' || r.kind === 'wireguard';
 /** «Hytta (Sverige)», «Danmark (VPN)», «Proton · VPN (Danmark)»: typen og landet bare når navnet ikke sier det selv */
 const relayLabel = (r: LiveRelay) =>
-  `${r.name}${isVpn(r) && !/vpn/i.test(r.name) ? ' · VPN' : ''}${r.countryName && !r.name.includes(r.countryName) ? ` (${r.countryName})` : ''}`;
+  `${r.name}${isVpn(r) && !/vpn|proton/i.test(r.name) ? ' · VPN' : ''}${r.countryName && !r.name.includes(r.countryName) ? ` (${r.countryName})` : ''}`;
+const KIND_PILL: Record<LiveRelayKind, string> = { wireguard: 'Proton / WireGuard', proxy: 'VPN-proxy', node: 'Skjold-node' };
 
 /** Hvor én kanal hentes fra: som gruppen/kilden, rett fra serveren, eller via en bestemt utgang (node eller VPN). */
 function ChannelRoute({
@@ -1186,11 +1190,12 @@ function NodeTestResult({ r, t }: { r: LiveRelay; t: LiveRelayTest }) {
   );
 }
 
-/** Resultatet av «Test forbindelse» for en VPN-utgang: landet trafikken kommer ut i, og om DR svarer */
+/** Resultatet av «Test forbindelse» for en VPN-utgang: tunnelen (wireguard), landet trafikken kommer ut i, og om DR svarer */
 function VpnTestResult({ t }: { t: LiveRelayTest }) {
   return (
     <span>
-      <Dot tone={t.warning ? 'amber' : 'green'} /> Proxyen svarer ({t.ms} ms) · trafikken kommer ut i <b>{t.countryName ?? 'ukjent land'}</b>
+      <Dot tone={t.warning ? 'amber' : 'green'} /> {t.kind === 'wireguard' ? 'Tunnelen kjører' : 'Proxyen svarer'} ({t.ms} ms) · trafikken kommer ut i{' '}
+      <b>{t.countryName ?? 'ukjent land'}</b>
       {t.homeName ? ` · denne serveren står i ${t.homeName}` : ''}
       {t.dr ? ` · DR gjennom VPN-en: ${t.dr === 'ok' ? 'svarer' : t.dr}` : ''}
       {t.warning && (
@@ -1203,16 +1208,113 @@ function VpnTestResult({ t }: { t: LiveRelayTest }) {
   );
 }
 
+/** Tunnelens tilstand som en pille: oppe, venter, starter, feil eller programmet mangler */
+function TunnelPill({ t }: { t: LiveWgTunnel | null | undefined }) {
+  if (!t) return null;
+  if (t.state === 'kjører') return t.handshakeAt ? <APill tone="green">Tunnel oppe</APill> : <APill tone="amber">Venter på kontakt</APill>;
+  if (t.state === 'starter') return <APill tone="amber">Starter</APill>;
+  if (t.state === 'feil') return <APill tone="red">Feil</APill>;
+  if (t.state === 'mangler') return <APill tone="red">wireproxy mangler</APill>;
+  return <APill>Stoppet</APill>;
+}
+
+/** Serveren, adressen i tunnelen og at nøkkelen er satt (nøkkelen selv vises aldri) */
+function WgSummary({ r }: { r: LiveRelay }) {
+  const w = r.wireguard;
+  if (!w) return null;
+  const t = w.tunnel;
+  return (
+    <span>
+      <span className="mono">
+        {w.server ? `${w.server} · ` : ''}
+        {w.endpoint} · {w.addresses.join(', ')} · nøkkel satt{w.presharedKeySet ? ' · delt nøkkel satt' : ''}
+      </span>
+      {t?.message && (
+        <>
+          <br />
+          <span className={t.state === 'feil' || t.state === 'mangler' || /kom ikke opp/.test(t.message) ? 'a-error' : 'a-faint'}>
+            {t.message}
+          </span>
+        </>
+      )}
+      {t?.handshakeAt && (
+        <>
+          <br />
+          <span className="a-faint">Siste kontakt med VPN-serveren: {fmtAgo(t.handshakeAt)}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
 /**
- * «Utganger: Skjold-noder og VPN»: noder (videresendingen i Skjold Backup, f.eks. på hytta i Sverige) og VPN-proxyer
- * (Gluetun med Proton VPN, f.eks. til Danmark), «Test forbindelse» med landet, og hvilke kanalgrupper og egne kilder
- * som hentes gjennom hvilken utgang. Resten (og NRK) går rett fra serveren.
+ * Tekstfelt for WireGuard-filen fra Proton, med «Last opp fil». Teksten blir bare i nettleseren til den lagres; serveren
+ * sender aldri nøkkelen tilbake.
+ */
+function WgConfField({ value, onChange, invalid }: { value: string; onChange: (v: string) => void; invalid?: boolean }) {
+  const [readErr, setReadErr] = useState<string | null>(null);
+  const pick = async (f: File | undefined) => {
+    setReadErr(null);
+    if (!f) return;
+    if (f.size > 16 * 1024) return setReadErr('Filen er for stor til å være en WireGuard-fil (maks 16 kB)');
+    try {
+      onChange(await f.text());
+    } catch {
+      setReadErr('Fikk ikke lest filen');
+    }
+  };
+  return (
+    <>
+      <textarea
+        className={`a-pre a-code a-code--small ltv-wgconf${invalid ? ' is-invalid' : ''}`}
+        spellCheck={false}
+        autoComplete="off"
+        aria-label="WireGuard-filen fra Proton"
+        placeholder={'[Interface]\nPrivateKey = …\nAddress = 10.2.0.2/32\nDNS = 10.2.0.1\n\n[Peer]\nPublicKey = …\nAllowedIPs = 0.0.0.0/0\nEndpoint = 192.0.2.10:51820'}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <div className="ltv-wgconf__bar">
+        <label className="btn btn--sm ltv-wgconf__upload">
+          <AIcon name="upload" size={14} /> Last opp fil
+          <input type="file" accept=".conf,text/plain" onChange={(e) => void pick(e.target.files?.[0])} />
+        </label>
+        <span className="a-faint">.conf-filen fra Proton. Nøkkelen lagres bare på serveren og vises aldri igjen.</span>
+      </div>
+      {readErr && <div className="a-error">{readErr}</div>}
+    </>
+  );
+}
+
+/** Kort veiledning: hent WireGuard-filen hos Proton */
+function ProtonGuide() {
+  return (
+    <Note>
+      <b>Proton VPN til Danmark, rett i Skjold:</b>
+      <ol className="ltv-steps">
+        <li>Logg inn på account.proton.me › Nedlastinger › WireGuard-konfigurasjon.</li>
+        <li>Gi den et navn (f.eks. «skjold»), velg Router eller GNU/Linux, og velg en server i Danmark.</li>
+        <li>Last ned .conf-filen, og lim den inn her eller trykk «Last opp fil».</li>
+        <li>Trykk «Test forbindelse». Den første VPN-utgangen brukes for DR og de regionale danske kanalene.</li>
+      </ol>
+      Ingen .env-fil og ingen ekstra beholder: Skjold kjører WireGuard selv. Danmark krever trolig et betalt Proton-abonnement. DR tilbyr kanalene til seere i
+      Danmark: bruk via VPN bryter DRs vilkår, og DR kan sperre kjente VPN-adresser. Se docs/DIREKTE-TV.md.
+    </Note>
+  );
+}
+
+/**
+ * «Utganger: Skjold-noder og VPN»: innebygd Proton VPN / WireGuard (anbefalt), VPN-proxyer (Gluetun o.l.) og noder
+ * (videresendingen i Skjold Backup, f.eks. på hytta i Sverige), «Test forbindelse» med landet, og hvilke kanalgrupper og
+ * egne kilder som hentes gjennom hvilken utgang. Resten (og NRK) går rett fra serveren.
  */
 function Relays({ data, apply }: { data: LiveAdminOverview; apply: (what: string, fn: () => Promise<LiveAdminOverview>, ok?: string) => Promise<void> }) {
   const notify = useToast();
   const relays = data.relays ?? [];
   const routes = data.routes ?? { groups: {}, sources: {}, channels: {} };
   const [adding, setAdding] = useState(false);
+  const [replacing, setReplacing] = useState<LiveRelay | null>(null);
+  const [logOpen, setLogOpen] = useState<Record<string, boolean>>({});
   const [tests, setTests] = useState<Record<string, LiveRelayTest | 'running'>>({});
   const test = async (r: LiveRelay) => {
     setTests((t) => ({ ...t, [r.id]: 'running' }));
@@ -1233,7 +1335,7 @@ function Relays({ data, apply }: { data: LiveAdminOverview; apply: (what: string
   return (
     <Section
       title="Utganger: Skjold-noder og VPN"
-      description="Hent utvalgte kanaler fra et annet land: gjennom Skjold Backup på et annet sted over Tailscale (f.eks. SVT via hytta i Sverige), eller gjennom en VPN-utgang med Proton VPN (f.eks. DR fra Danmark). Da går oppslaget, listene, nøkkelen og segmentene gjennom utgangen. Alt annet, også NRK, går rett fra serveren. DRM-beskyttede strømmer spilles ikke."
+      description="Hent utvalgte kanaler fra et annet land: gjennom Proton VPN rett i Skjold (lim inn WireGuard-filen, f.eks. DR fra Danmark), en VPN-proxy du kjører selv (Gluetun o.l.), eller Skjold Backup på et annet sted over Tailscale (f.eks. SVT via hytta i Sverige). Da går oppslaget, listene, nøkkelen og segmentene gjennom utgangen. Alt annet, også NRK, går rett fra serveren. DRM-beskyttede strømmer spilles ikke."
       aside={
         <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
           Legg til utgang
@@ -1243,42 +1345,66 @@ function Relays({ data, apply }: { data: LiveAdminOverview; apply: (what: string
       {relays.length === 0 ? (
         <Empty title="Ingen utganger">
           <p className="a-faint" style={{ marginTop: 6 }}>
-            Legg til en Skjold-node (slå på «Videresending for Skjold Media» i Skjold Backup på noden), eller en VPN-utgang (Gluetun med Proton VPN, profilen «vpn»).
+            Legg til Proton VPN (lim inn WireGuard-filen fra Proton – anbefalt), en VPN-proxy (Gluetun o.l.), eller en Skjold-node (slå på «Videresending for Skjold
+            Media» i Skjold Backup på noden).
           </p>
         </Empty>
       ) : (
         relays.map((r) => {
           const t = tests[r.id];
           const vpn = isVpn(r);
+          const kind: LiveRelayKind = r.kind ?? 'node';
+          const wgT = r.wireguard?.tunnel;
+          // Testresultatet har ferskere tunnelstatus enn oversikten
+          const tunnel = t && t !== 'running' && t.tunnel ? t.tunnel : wgT;
           return (
             <Row
               key={r.id}
               label={
                 <>
-                  {r.name} <APill tone={vpn ? 'gold' : undefined}>{vpn ? 'VPN' : 'Skjold-node'}</APill>{' '}
+                  {r.name} <APill tone={vpn ? 'gold' : undefined}>{KIND_PILL[kind]}</APill> {kind === 'wireguard' && <TunnelPill t={tunnel} />}{' '}
                   {r.countryName ? <APill tone="green">{r.countryName}</APill> : <APill>land ikke sjekket</APill>}
                 </>
               }
               help={
-                t === 'running' ? (
-                  'Tester forbindelsen …'
-                ) : t ? (
-                  t.ok ? (
-                    vpn ? <VpnTestResult t={t} /> : <NodeTestResult r={r} t={t} />
+                <>
+                  {t === 'running' ? (
+                    'Tester forbindelsen …'
+                  ) : t ? (
+                    t.ok ? (
+                      vpn ? <VpnTestResult t={t} /> : <NodeTestResult r={r} t={t} />
+                    ) : (
+                      <span className="a-error">{t.error}</span>
+                    )
+                  ) : kind === 'wireguard' ? (
+                    <WgSummary r={r} />
                   ) : (
-                    <span className="a-error">{t.error}</span>
-                  )
-                ) : (
-                  <span className="mono">
-                    {r.url}
-                    {vpn && r.username ? ` · bruker ${r.username}` : ''}
-                  </span>
-                )
+                    <span className="mono">
+                      {r.url}
+                      {vpn && r.username ? ` · bruker ${r.username}` : ''}
+                    </span>
+                  )}
+                  {kind === 'wireguard' && logOpen[r.id] && (
+                    <pre className="a-pre ltv-wglog" aria-label={`Logg for ${r.name}`}>
+                      {tunnel?.log.length ? tunnel.log.join('\n') : 'Ingen logglinjer ennå.'}
+                    </pre>
+                  )}
+                </>
               }
             >
               <Button size="sm" icon="globe" disabled={t === 'running'} onClick={() => void test(r)}>
                 Test forbindelse
               </Button>
+              {kind === 'wireguard' && (
+                <>
+                  <Button size="sm" icon="refresh" onClick={() => setReplacing(r)}>
+                    Bytt fil
+                  </Button>
+                  <Button size="sm" variant="ghost" icon="log" onClick={() => setLogOpen((o) => ({ ...o, [r.id]: !o[r.id] }))}>
+                    {logOpen[r.id] ? 'Skjul logg' : 'Logg'}
+                  </Button>
+                </>
+              )}
               <Button
                 size="sm"
                 variant="danger"
@@ -1337,43 +1463,101 @@ function Relays({ data, apply }: { data: LiveAdminOverview; apply: (what: string
         <RelaySheet
           onClose={() => setAdding(false)}
           onAdded={(o, kind) => (
-            void apply('relay-add', async () => o, kind === 'proxy' ? 'VPN-utgangen er lagt til – trykk «Test forbindelse»' : 'Noden er lagt til – trykk «Test forbindelse»'), setAdding(false)
+            void apply('relay-add', async () => o, kind === 'node' ? 'Noden er lagt til – trykk «Test forbindelse»' : 'VPN-utgangen er lagt til – trykk «Test forbindelse»'), setAdding(false)
           )}
+        />
+      )}
+      {replacing && (
+        <WgReplaceSheet
+          relay={replacing}
+          onClose={() => setReplacing(null)}
+          onSaved={(o) => {
+            setTests((t) => {
+              const n = { ...t };
+              delete n[replacing.id];
+              return n;
+            });
+            void apply(`relay-wg-${replacing.id}`, async () => o, 'Filen er byttet – tunnelen starter på nytt. Trykk «Test forbindelse»');
+            setReplacing(null);
+          }}
         />
       )}
     </Section>
   );
 }
 
+/** «Bytt fil»: hele WireGuard-oppsettet erstattes (f.eks. en annen dansk server), og tunnelen startes på nytt. */
+function WgReplaceSheet({ relay, onClose, onSaved }: { relay: LiveRelay; onClose: () => void; onSaved: (o: LiveAdminOverview) => void }) {
+  const [conf, setConf] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    setErr(null);
+    try {
+      onSaved(await livetvApi.admin.patchRelay(relay.id, { conf }));
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Sheet
+      title={`Bytt WireGuard-fil for «${relay.name}»`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Avbryt
+          </Button>
+          <Button variant="gold" disabled={!conf.trim() || saving} onClick={() => void save()}>
+            {saving ? 'Lagrer …' : 'Bytt fil'}
+          </Button>
+        </>
+      }
+    >
+      <Note>
+        Den nye filen erstatter hele oppsettet: nøkkelen, adressen og serveren. Last ned en ny fil hos Proton (account.proton.me › Nedlastinger › WireGuard-konfigurasjon),
+        f.eks. med en annen server i Danmark hvis DR sperrer den du har.
+      </Note>
+      <Row label="WireGuard-filen" stack>
+        <WgConfField value={conf} onChange={setConf} invalid={!!err} />
+      </Row>
+      {err && <Note tone="red">{err}</Note>}
+    </Sheet>
+  );
+}
+
 function RelaySheet({ onClose, onAdded }: { onClose: () => void; onAdded: (o: LiveAdminOverview, kind: LiveRelayKind) => void }) {
-  const [kind, setKind] = useState<LiveRelayKind>('node');
-  const [name, setName] = useState('Hytta');
+  const [kind, setKind] = useState<LiveRelayKind>('wireguard');
+  const [name, setName] = useState('Danmark (Proton)');
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [conf, setConf] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const vpn = kind === 'proxy';
+  const SUGGESTED: Record<LiveRelayKind, string> = { wireguard: 'Danmark (Proton)', proxy: 'Danmark (VPN)', node: 'Hytta' };
   const pickKind = (k: LiveRelayKind) => {
     setKind(k);
     setErr(null);
     // Forslag til navn og adresse som passer typen (eieren kan endre dem)
-    if (k === 'proxy') {
-      if (!name.trim() || name === 'Hytta') setName('Danmark (VPN)');
-      if (!url.trim()) setUrl('http://skjold-vpn:8888');
-    } else {
-      if (!name.trim() || name === 'Danmark (VPN)') setName('Hytta');
-      if (url === 'http://skjold-vpn:8888') setUrl('');
-    }
+    if (!name.trim() || Object.values(SUGGESTED).includes(name)) setName(SUGGESTED[k]);
+    if (k === 'proxy' && !url.trim()) setUrl('http://skjold-vpn:8888');
+    if (k !== 'proxy' && url === 'http://skjold-vpn:8888') setUrl('');
   };
   const save = async () => {
     setSaving(true);
     setErr(null);
     try {
-      const body = vpn
-        ? { kind, name: name.trim(), url: url.trim(), username: username.trim() || undefined, password: password || undefined }
-        : { kind, name: name.trim(), url: url.trim(), token: token.trim() };
+      const body =
+        kind === 'wireguard'
+          ? { kind, name: name.trim(), conf }
+          : kind === 'proxy'
+            ? { kind, name: name.trim(), url: url.trim(), username: username.trim() || undefined, password: password || undefined }
+            : { kind, name: name.trim(), url: url.trim(), token: token.trim() };
       onAdded(await livetvApi.admin.addRelay(body), kind);
     } catch (e) {
       setErr(errorMessage(e));
@@ -1381,10 +1565,10 @@ function RelaySheet({ onClose, onAdded }: { onClose: () => void; onAdded: (o: Li
       setSaving(false);
     }
   };
-  const ready = !!name.trim() && !!url.trim() && (vpn || !!token.trim());
+  const ready = !!name.trim() && (kind === 'wireguard' ? !!conf.trim() : !!url.trim() && (kind === 'proxy' || !!token.trim()));
   return (
     <Sheet
-      title={vpn ? 'Legg til VPN-utgang' : 'Legg til node'}
+      title={kind === 'node' ? 'Legg til node' : 'Legg til VPN-utgang'}
       onClose={onClose}
       footer={
         <>
@@ -1398,19 +1582,30 @@ function RelaySheet({ onClose, onAdded }: { onClose: () => void; onAdded: (o: Li
       }
     >
       <Row label="Type" stack>
-        <Seg<LiveRelayKind>
+        <Choice<LiveRelayKind>
           label="Type utgang"
           value={kind}
           onChange={pickKind}
           options={[
-            { value: 'node', label: 'Skjold-node' },
-            { value: 'proxy', label: 'VPN (proxy)' },
+            {
+              value: 'wireguard',
+              label: (
+                <>
+                  Proton VPN / WireGuard (innebygd) <APill tone="gold">Anbefalt</APill>
+                </>
+              ),
+              hint: 'Lim inn WireGuard-filen fra Proton. Skjold kjører tunnelen selv: ingen .env-fil og ingen ekstra beholder.',
+            },
+            { value: 'proxy', label: 'VPN via egen proxy (Gluetun o.l.)', hint: 'En HTTP-proxy du kjører selv, f.eks. Gluetun med profilen «vpn».' },
+            { value: 'node', label: 'Skjold-node', hint: 'Skjold Backup på et annet sted over Tailscale, f.eks. hytta i Sverige.' },
           ]}
         />
       </Row>
-      {vpn ? (
+      {kind === 'wireguard' ? (
+        <ProtonGuide />
+      ) : kind === 'proxy' ? (
         <Note>
-          <b>Proton VPN til Danmark med Gluetun:</b>
+          <b>Proton VPN med Gluetun (alternativ):</b>
           <ol className="ltv-steps">
             <li>Hent en WireGuard-nøkkel hos Proton: account.proton.me › Nedlastinger › WireGuard. Velg en server i Danmark.</li>
             <li>
@@ -1421,7 +1616,8 @@ function RelaySheet({ onClose, onAdded }: { onClose: () => void; onAdded: (o: Li
             </li>
             <li>Legg til utgangen her med adressen til proxyen, og trykk «Test forbindelse». Den første VPN-utgangen brukes for DR og de regionale danske kanalene.</li>
           </ol>
-          DR tilbyr kanalene til seere i Danmark. Bruk via VPN bryter DRs vilkår, og DR kan sperre kjente VPN-adresser. Se docs/DIREKTE-TV.md.
+          Enklere: velg «Proton VPN / WireGuard (innebygd)» og lim inn filen. DR tilbyr kanalene til seere i Danmark. Bruk via VPN bryter DRs vilkår, og DR kan sperre kjente
+          VPN-adresser. Se docs/DIREKTE-TV.md.
         </Note>
       ) : (
         <Note>
@@ -1429,9 +1625,13 @@ function RelaySheet({ onClose, onAdded }: { onClose: () => void; onAdded: (o: Li
         </Note>
       )}
       <Row label="Navn" stack>
-        <TextField wide label="Navn" placeholder={vpn ? 'Danmark (VPN)' : 'Hytta'} value={name} onChange={setName} autoFocus />
+        <TextField wide label="Navn" placeholder={SUGGESTED[kind]} value={name} onChange={setName} autoFocus />
       </Row>
-      {vpn ? (
+      {kind === 'wireguard' ? (
+        <Row label="WireGuard-filen fra Proton" help="Hele .conf-filen: [Interface] med PrivateKey, Address og DNS, og [Peer] med PublicKey og Endpoint." stack>
+          <WgConfField value={conf} onChange={setConf} invalid={!!err} />
+        </Row>
+      ) : kind === 'proxy' ? (
         <>
           <Row label="Adressen til proxyen" help="Gluetuns HTTP-proxy (HTTPPROXY=on), port 8888. Bare http:// eller https://, uten brukernavn og passord i adressen." stack>
             <TextField wide mono label="Adresse" inputMode="url" placeholder="http://skjold-vpn:8888" value={url} onChange={setUrl} invalid={!!err && /dresse/.test(err)} />

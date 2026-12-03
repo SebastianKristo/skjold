@@ -37,6 +37,8 @@ import profileHooks from './profiles/hooks.js';
 import partyRoutes from './routes/party.js';
 import collectionRoutes from './routes/collections.js';
 import livetvRoutes, { LIVETV_PUBLIC } from './routes/livetv.js';
+import { relays as liveTvRelays } from './livetv/net.js';
+import { setWgLogger, stopAllWgTunnels, syncWgTunnels } from './livetv/wgproc.js';
 import recordingRoutes from './routes/recordings.js';
 import extrasRoutes from './routes/extras.js';
 import themeRoutes from './routes/theme.js';
@@ -210,12 +212,16 @@ await app.listen({ port: config.port, host: config.host });
 // Skjold Cloud: heartbeat (A4) and cloudflared for the Skjold domain
 startCloudSync(app.log);
 startAdmin();
+// Direkte-TV: innebygde VPN-utganger (WireGuard-filen fra Proton i web) kjører wireproxy
+setWgLogger(app.log);
+syncWgTunnels(liveTvRelays());
 app.log.info(`Skjold ${config.version} kjører på http://${config.host}:${config.port} (data: ${config.dataDir})`);
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, async () => {
     cancelAllPairings();
     stopTunnel();
+    stopAllWgTunnels();
     await app.close();
     process.exit(0);
   });

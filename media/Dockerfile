@@ -27,6 +27,24 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && curl -fsSL -o /cloudflared "$base/cloudflared-linux-${TARGETARCH:-amd64}" \
  && chmod +x /cloudflared && /cloudflared --version
 
+# wireproxy for den innebygde VPN-utgangen i Direkte-TV («Proton VPN / WireGuard (innebygd)», docs/DIREKTE-TV.md).
+# WireGuard helt i brukerrom (wireguard-go med netstack) med en lokal HTTP-proxy: trenger verken NET_ADMIN eller
+# /dev/net/tun. ISC-lisens, github.com/whyvl/wireproxy (tidligere octeep/wireproxy, Go-modulen heter nå windtf/wireproxy).
+# Bygget fra kilden på en fast commit (v1.1.3): ifølge release-arbeidsflyten deres havner de ferdige filene under en
+# rullerende tagg («wireproxy») uten sjekksumfil. git sjekker commiten, og go.sum sjekker alle avhengighetene (go mod
+# verify). Krysskompilert på byggemaskinen (CGO av), så arm64 bygges like raskt som amd64.
+FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS wireproxy
+ARG TARGETOS
+ARG TARGETARCH
+ARG WIREPROXY_VERSION=v1.1.3
+ARG WIREPROXY_COMMIT=31a9a34498267d7fb8aeff05aba79d929b15eb39
+RUN git clone --filter=blob:none https://github.com/whyvl/wireproxy /src/wireproxy \
+ && cd /src/wireproxy && git checkout --detach "$WIREPROXY_COMMIT" \
+ && test "$(git rev-parse HEAD)" = "$WIREPROXY_COMMIT" \
+ && go mod download && go mod verify \
+ && CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
+    go build -trimpath -ldflags "-s -w -X main.version=$WIREPROXY_VERSION" -o /wireproxy ./cmd/wireproxy
+
 # Comskip for reklamehopp i opptak av Direkte-TV (GPL-2.0, github.com/erikkaashoek/Comskip). Bygget fra kilden mot
 # Debians FFmpeg-biblioteker (Debian 13 «trixie», samme som Jellyfin 10.11-bildet); kjøretidsbibliotekene legges inn under.
 # Skjold kjører comskip som et eget program og leser .edl-filen (docs/DIREKTE-TV.md § Opptak).
@@ -48,12 +66,14 @@ FROM jellyfin/jellyfin:10.11.11@sha256:aefb67e6a7ff1debdd154a78a7bbb780fd0c873d8
 COPY --from=noderuntime /usr/local/bin/node /usr/local/bin/node
 COPY --from=cloudflared /cloudflared /usr/local/bin/cloudflared
 COPY --from=comskip /usr/local/bin/comskip /usr/local/bin/comskip
+COPY --from=wireproxy /wireproxy /usr/local/bin/wireproxy
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tini ca-certificates \
       libargtable2-0 libavformat61 libavcodec61 libavutil59 libswscale8 \
  && rm -rf /var/lib/apt/lists/* \
  && node --version \
- && (comskip --help 2>&1 || true) | grep -qi comskip
+ && (comskip --help 2>&1 || true) | grep -qi comskip \
+ && wireproxy --version
 WORKDIR /app
 COPY --from=server /src/server/node_modules ./server/node_modules
 COPY --from=server /src/server/dist ./server/dist
@@ -72,6 +92,7 @@ ENV NODE_ENV=production \
     SKJOLD_FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg \
     SKJOLD_FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \
     SKJOLD_COMSKIP=/usr/local/bin/comskip \
+    SKJOLD_WIREPROXY=/usr/local/bin/wireproxy \
     SKJOLD_RECORDINGS_DIR=/media/opptak \
     XDG_CACHE_HOME=/config/cache
 VOLUME ["/config"]

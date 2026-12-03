@@ -25,10 +25,12 @@ import { GEO_LABEL, NOT_AVAILABLE, PRESET_GROUPS, PRESETS, presetById } from '..
 import { forgetResolved, isPlutoRow, resolveRow, viaSkjold } from '../livetv/resolve.js';
 import { proxiedMaster, proxiedMedia, mediaPlaylistFor, keyFor, verifyStream } from '../livetv/stream.js';
 import {
-  DEFAULT_PROXY_GROUPS, DEFAULT_RELAY_GROUPS, DIRECT, countryName, exitLabel, forgetProxyAgents, isProxy, netFor, newRelayId, relayById, relayFor,
-  relayKind, relayRoutes, relays, requireRelay, safeUrl, setRelayRoutes, testRelay, validProxyCredential, validProxyUrl, validRelayToken, validRelayUrl,
-  validRouteKey, type Relay,
+  DEFAULT_PROXY_GROUPS, DEFAULT_RELAY_GROUPS, DIRECT, countryName, exitLabel, forgetProxyAgents, isProxy, isVpn, isWireGuard, netFor, newRelayId, relayAddress,
+  relayById, relayFor, relayKind, relayRoutes, relays, requireRelay, safeUrl, setRelayRoutes, testRelay, validProxyCredential, validProxyUrl, validRelayToken,
+  validRelayUrl, validRouteKey, type Relay,
 } from '../livetv/net.js';
+import { parseWgConf, wgView } from '../livetv/wireguard.js';
+import { stopAllWgTunnels, stopWgTunnel, syncWgTunnels, wgStatus, type WgTunnelStatus } from '../livetv/wgproc.js';
 import { PLUTO_PROFILES, PLUTO_PROFILE_LABEL, forgetPluto, forgetPlutoSession, isPlutoUrl, nextPlutoProfile, plutoProfile } from '../livetv/pluto.js';
 import { setMeta } from '../livetv/store.js';
 import fs from 'node:fs';
@@ -279,19 +281,30 @@ function viaOf(c: ChannelRow) {
   return { relayId: r?.id ?? null, name: r?.name ?? null, kind: r ? relayKind(r) : null, own };
 }
 
-/** Utgangen slik admin ser den: aldri token eller passord, bare om de er satt. */
-const relayView = (r: Relay) => ({
+/**
+ * Utgangen slik admin ser den: aldri token, passord eller WireGuard-nøkler, bare om de er satt. For wireguard også
+ * VPN-serveren, adressen i tunnelen og tunnelens status.
+ */
+const relayView = (r: Relay, tunnel: WgTunnelStatus | null = null) => ({
   id: r.id,
   kind: relayKind(r),
   name: r.name,
-  url: safeUrl(r.url),
+  url: isWireGuard(r) ? '' : safeUrl(r.url),
   tokenSet: !!r.token,
   username: isProxy(r) ? r.username ?? null : null,
   passwordSet: isProxy(r) && !!r.password,
+  wireguard: isWireGuard(r) && r.wg ? { ...wgView(r.wg), tunnel } : null,
   country: r.country,
   countryName: countryName(r.country),
   checkedAt: r.checkedAt,
 });
+
+async function relayViews() {
+  const list = relays();
+  const st = new Map<string, WgTunnelStatus>();
+  await Promise.all(list.filter(isWireGuard).map(async (r) => st.set(r.id, await wgStatus(r.id))));
+  return list.map((r) => relayView(r, st.get(r.id) ?? null));
+}
 
 /** Etter endringer i nodene eller rutene: alt som er slått opp eller bufret for et annet nett, glemmes. */
 function forgetNet() {
@@ -330,7 +343,7 @@ async function overview() {
   return {
     engine: { mode: engineMode(), ready: engineState.ready },
     settings: { internalUrl: s.internalUrl, internalUrlDefault: defaultInternalUrl(), svtApiKeySet: !!s.svtApiKey },
-    relays: relays().map(relayView),
+    relays: await relayViews(),
     routes: relayRoutes(),
     groups: PRESET_GROUPS.map((g) => ({ id: g.id, label: g.label })),
     sources: srcs.map(adminSource),
@@ -1034,18 +1047,32 @@ export default async function livetvRoutes(app: FastifyInstance) {
     };
   });
 
-  // ---- Utganger: andre Skjold-noder og VPN-proxyer (livetv/net.ts, docs/DIREKTE-TV.md) ----
-  type RelayBody = { kind?: string; name?: string; url?: string; token?: string; username?: string; password?: string };
+  // ---- Utganger: andre Skjold-noder, VPN-proxyer og innebygd WireGuard (livetv/net.ts, livetv/wgproc.ts, docs/DIREKTE-TV.md) ----
+  type RelayBody = { kind?: string; name?: string; url?: string; token?: string; username?: string; password?: string; conf?: string };
   const unchanged = (v: unknown) => /^•+$/.test(String(v));
+
+  // WireGuard-tunnelene (wireproxy) stoppes sammen med serveren; de startes i index.ts når serveren er oppe
+  app.addHook('onClose', async () => stopAllWgTunnels());
 
   app.post<{ Body: RelayBody }>('/api/admin/livetv/relays', async (req) => {
     requireAdmin(req);
     const b = req.body ?? {};
-    if (b.kind !== undefined && b.kind !== 'node' && b.kind !== 'proxy') throw badRequest('kind må være node eller proxy');
+    if (b.kind !== undefined && b.kind !== 'node' && b.kind !== 'proxy' && b.kind !== 'wireguard') throw badRequest('kind må være wireguard, proxy eller node');
     const proxy = b.kind === 'proxy';
     const list = relays();
     if (list.length >= 10) throw badRequest('Maks 10 utganger');
-    const relay: Relay = proxy
+    const relay: Relay = b.kind === 'wireguard'
+      ? {
+          id: newRelayId(),
+          kind: 'wireguard',
+          name: validName(b.name, 'Navnet på VPN-utgangen'),
+          url: '',
+          token: '',
+          wg: parseWgConf(b.conf),
+          country: null,
+          checkedAt: null,
+        }
+      : proxy
       ? {
           id: newRelayId(),
           kind: 'proxy',
@@ -1060,14 +1087,16 @@ export default async function livetvRoutes(app: FastifyInstance) {
       : { id: newRelayId(), kind: 'node', name: validName(b.name, 'Navnet på noden'), url: validRelayUrl(b.url), token: validRelayToken(b.token), country: null, checkedAt: null };
     setMeta('relays', [...list, relay]);
     // Den første noden: SVT-kanalene går gjennom den (de er sperret utenfor Sverige).
-    // Den første VPN-utgangen: DR og de regionale danske kanalene. NRK går aldri via en utgang av seg selv.
+    // Den første VPN-utgangen (wireguard eller proxy): DR og de regionale danske kanalene. Har en annen utgang
+    // allerede gruppen, får den beholde den. NRK går aldri via en utgang av seg selv.
     if (!list.some((r) => relayKind(r) === relayKind(relay))) {
       const routes = relayRoutes();
-      for (const g of proxy ? DEFAULT_PROXY_GROUPS : DEFAULT_RELAY_GROUPS) if (!routes.groups[g]) routes.groups[g] = relay.id;
+      for (const g of isVpn(relay) ? DEFAULT_PROXY_GROUPS : DEFAULT_RELAY_GROUPS) if (!routes.groups[g]) routes.groups[g] = relay.id;
       setRelayRoutes(routes);
     }
-    req.log.info({ utgang: relay.name, type: relayKind(relay), adresse: safeUrl(relay.url) }, `direkte-TV: ny utgang ${relay.name}`);
+    req.log.info({ utgang: relay.name, type: relayKind(relay), adresse: relayAddress(relay) }, `direkte-TV: ny utgang ${relay.name}`);
     forgetNet();
+    syncWgTunnels(relays());
     scheduleSync();
     return overview();
   });
@@ -1077,17 +1106,26 @@ export default async function livetvRoutes(app: FastifyInstance) {
     const old = requireRelay(req.params.id);
     const b = req.body ?? {};
     const proxy = isProxy(old);
+    const wg = isWireGuard(old);
+    if (wg && (b.url !== undefined || b.token !== undefined || b.username !== undefined || b.password !== undefined)) {
+      throw badRequest('En WireGuard-utgang har ingen adresse, token eller passord: bytt filen i stedet');
+    }
+    if (!wg && b.conf !== undefined) throw badRequest('Bare en WireGuard-utgang har en WireGuard-fil');
     const next: Relay = {
       ...old,
-      ...(b.name !== undefined ? { name: validName(b.name, proxy ? 'Navnet på VPN-utgangen' : 'Navnet på noden') } : {}),
-      ...(b.url !== undefined ? { url: proxy ? validProxyUrl(b.url) : validRelayUrl(b.url), country: null, checkedAt: null } : {}),
+      ...(b.name !== undefined ? { name: validName(b.name, isVpn(old) ? 'Navnet på VPN-utgangen' : 'Navnet på noden') } : {}),
+      // «Bytt fil»: hele oppsettet erstattes, og tunnelen startes på nytt
+      ...(wg && b.conf !== undefined ? { wg: parseWgConf(b.conf), country: null, checkedAt: null } : {}),
+      ...(!wg && b.url !== undefined ? { url: proxy ? validProxyUrl(b.url) : validRelayUrl(b.url), country: null, checkedAt: null } : {}),
       ...(!proxy && b.token !== undefined && !unchanged(b.token) ? { token: validRelayToken(b.token) } : {}),
       ...(proxy && b.username !== undefined ? { username: validProxyCredential(b.username, 'brukernavn') } : {}),
       // Prikker = uendret, tomt = fjern passordet
       ...(proxy && b.password !== undefined && !unchanged(b.password) ? { password: validProxyCredential(b.password, 'passord') } : {}),
     };
     setMeta('relays', relays().map((r) => (r.id === old.id ? next : r)));
+    if (wg && b.conf !== undefined) req.log.info({ utgang: next.name, type: 'wireguard', adresse: relayAddress(next) }, `direkte-TV: ny WireGuard-fil for ${next.name}`);
     forgetNet();
+    syncWgTunnels(relays());
     return overview();
   });
 
@@ -1098,6 +1136,8 @@ export default async function livetvRoutes(app: FastifyInstance) {
     const routes = relayRoutes();
     for (const k of ['groups', 'sources', 'channels'] as const) for (const [key, v] of Object.entries(routes[k])) if (v === old.id) delete routes[k][key];
     setRelayRoutes(routes);
+    // Stopper wireproxy og sletter konfigen (med nøkkelen) fra datamappen
+    stopWgTunnel(old.id);
     forgetNet();
     scheduleSync();
     return overview();
@@ -1106,6 +1146,7 @@ export default async function livetvRoutes(app: FastifyInstance) {
   /**
    * «Test forbindelse»: for en node token, landet den står i (og denne serveren), og om SVT svarer gjennom den.
    * For en VPN-utgang: om proxyen svarer, landet trafikken kommer ut i, og om DR svarer gjennom den.
+   * For wireguard også om tunnelen kjører (status og siste logglinjer).
    */
   app.post<{ Params: { id: string } }>('/api/admin/livetv/relays/:id/test', async (req) => {
     requireAdmin(req);
@@ -1113,8 +1154,8 @@ export default async function livetvRoutes(app: FastifyInstance) {
     const r = await testRelay(relay);
     if (r.ok) setMeta('relays', relays().map((x) => (x.id === relay.id ? { ...x, country: r.country, checkedAt: new Date().toISOString() } : x)));
     req.log.info(
-      { utgang: relay.name, type: relayKind(relay), adresse: safeUrl(relay.url), ok: r.ok, land: r.country, hjemme: r.home, svt: r.svt, dr: r.dr, ms: r.ms },
-      `direkte-TV: test av ${exitLabel(relay)}: ${r.ok ? `${isProxy(relay) ? 'kommer ut i' : 'står i'} ${r.countryName ?? 'ukjent land'}${r.warning ? ` (${r.warning})` : ''}` : r.error}`,
+      { utgang: relay.name, type: relayKind(relay), adresse: relayAddress(relay), ok: r.ok, land: r.country, hjemme: r.home, svt: r.svt, dr: r.dr, tunnel: r.tunnel?.state, ms: r.ms },
+      `direkte-TV: test av ${exitLabel(relay)}: ${r.ok ? `${isVpn(relay) ? 'kommer ut i' : 'står i'} ${r.countryName ?? 'ukjent land'}${r.warning ? ` (${r.warning})` : ''}` : r.error}`,
     );
     return r;
   });

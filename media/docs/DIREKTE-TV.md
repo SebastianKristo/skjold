@@ -5,7 +5,8 @@ tilbyr gratis og åpent**: de offentlige kringkasterne, gratis nyhetskanaler og 
 [Pluto TV](#pluto-tv)). Innsamlede IPTV-lister med betal- og kabelkanaler er ikke lovlige, og Skjold leverer dem ikke.
 
 Kanaler som er sperret utenfor et land, kan hentes gjennom en Skjold-node du selv har i landet – f.eks. SVT via hytta i
-Sverige (se [Utgang via en annen Skjold-node](#utgang-via-en-annen-skjold-node)).
+Sverige (se [Utgang via en annen Skjold-node](#utgang-via-en-annen-skjold-node)) – eller gjennom Proton VPN rett i
+Skjold, f.eks. DR fra Danmark (se [VPN-utgang med Proton VPN](#vpn-utgang-med-proton-vpn)).
 
 API-et står i [API.md § Direkte-TV](API.md#direkte-tv-docsdirekte-tvmd).
 
@@ -490,48 +491,98 @@ testet mot hverandre med falske kilder (samme protokoll).
 
 ## VPN-utgang med Proton VPN
 
-Har du ingen Skjold-node i Danmark, kan DR og de regionale danske kanalene hentes gjennom en VPN-utgang: Proton VPN i en
-egen container (Gluetun) ved siden av Skjold Media. Bare kanalene du velger, går gjennom VPN-en. Resten av serveren går
+Har du ingen Skjold-node i Danmark, kan DR og de regionale danske kanalene hentes gjennom en VPN-utgang med Proton VPN.
+Den anbefalte veien er rett i Skjold Media: du limer inn WireGuard-filen fra Proton i webinnstillingene. Ingen `.env`-fil,
+ingen ekstra beholder og ingen spesielle rettigheter. Bare kanalene du velger, går gjennom VPN-en. Resten av serveren går
 rett ut, også NRK. NRK sperrer utenlandske adresser og VPN, så la «Norge – NRK» stå på «Rett fra serveren».
 
 **Les dette først**
 
 - DR tilbyr kanalene til seere i Danmark. Å se dem via VPN fra et annet land bryter DRs vilkår. Det er ditt ansvar.
-- DR (og andre kringkastere) kan sperre kjente VPN-adresser. Da hjelper det å bytte dansk server i Proton, men ikke
-  alltid. Det som virker sikrest, er en Skjold-node på en vanlig dansk adresse (se avsnittet over).
+- DR (og andre kringkastere) kan sperre kjente VPN-adresser, også Protons. Da hjelper det å bytte dansk server i Proton,
+  men ikke alltid. Det som virker sikrest, er en Skjold-node på en vanlig dansk adresse (se avsnittet over).
 - Proton Free har trolig ikke servere i Danmark. Du trenger sannsynligvis et betalt Proton VPN-abonnement for å velge
   Danmark. Sjekk det hos Proton.
 - Ingen DRM-omgåelse: det samme gjelder som for nodene.
 
-**Slik virker det** (`server/src/livetv/net.ts`)
+### Anbefalt: Proton VPN / WireGuard rett i Skjold (innebygd)
 
-- En utgang er enten en **Skjold-node** (`kind: "node"`) eller en **VPN-proxy** (`kind: "proxy"`). Lagrede utganger fra
-  før VPN-utgangen fantes, er noder.
-- Gluetun kobler til Proton med WireGuard og har en HTTP-proxy på port 8888 (`HTTPPROXY=on`). Skjold Media bruker
-  proxyen med HTTPS CONNECT (undici `ProxyAgent`). Kringkasteren ser VPN-adressen.
-- Du velger utgang på samme sted som for nodene: per kanalgruppe, per egen kilde eller per kanal. For en kanal via VPN-en
-  går alt gjennom proxyen: oppslaget, hovedlisten, medielistene, nøkkelen og segmentene (med `Range`), både ved direkte
-  avspilling og i Jellyfin-veien.
-- Den første VPN-utgangen settes automatisk på «Danmark – DR og regionale». Den første noden settes som før på
-  «Sverige – SVT».
+**Hent filen hos Proton**
+
+1. Logg inn på account.proton.me › **Nedlastinger** › **WireGuard-konfigurasjon**.
+2. Gi den et navn (f.eks. «skjold»), velg **Router** eller **GNU/Linux**, og velg en server i **Danmark**.
+3. Last ned `.conf`-filen. Den har den private nøkkelen: del den ikke, og legg den aldri i git eller i en skjermdump.
+
+**Legg den inn i Skjold Media** (*Innstillinger › Server › Direkte-TV*)
+
+1. **Utganger: Skjold-noder og VPN** › **Legg til utgang** › **Proton VPN / WireGuard (innebygd)** (står øverst og er
+   anbefalt).
+2. Navn, f.eks. «Danmark (Proton)». Lim inn hele filen i tekstfeltet, eller trykk **Last opp fil**. **Legg til**.
+3. Utgangen får pillen **Tunnel oppe** når WireGuard har kontakt med Protons server. Under utgangen står serveren
+   (f.eks. `DK#145`), adressen til serveren og adressen i tunnelen, og «nøkkel satt». **Logg** viser de siste linjene fra
+   tunnelen.
+4. Trykk **Test forbindelse**. Den skal vise «Tunnelen kjører», «trafikken kommer ut i Danmark» og «DR gjennom VPN-en:
+   svarer».
+5. Den første VPN-utgangen settes automatisk på «Danmark – DR og regionale». Sjekk at «Norge – NRK» står på «Rett fra
+   serveren». Legg til DR-kanalene under *Legg til kanaler* hvis de mangler, og trykk **Test** på DR1.
+
+**Bytt fil** erstatter hele oppsettet (nøkkel, adresse og server) og starter tunnelen på nytt. Bruk det for å bytte til en
+annen dansk server, f.eks. hvis DR sperrer den du har.
+
+**Slik virker det** (`server/src/livetv/wireguard.ts`, `server/src/livetv/wgproc.ts`, `server/src/livetv/net.ts`)
+
+- En utgang er en **innebygd WireGuard-utgang** (`kind: "wireguard"`), en **VPN-proxy med egen adresse**
+  (`kind: "proxy"`, f.eks. Gluetun) eller en **Skjold-node** (`kind: "node"`). Lagrede utganger uten `kind` er noder.
+- Skjold leser filen: `[Interface]` (`PrivateKey`, `Address`, `DNS`, `MTU`) og `[Peer]` (`PublicKey`, `PresharedKey`,
+  `Endpoint`, `AllowedIPs`, `PersistentKeepalive`). Kommentarer er lov, og felt som `PostUp` og `Table` ignoreres. Feil gir
+  tydelige meldinger, f.eks. «[Interface] mangler PrivateKey», «Endpoint mangler port» eller «Dette ser ut som en
+  OpenVPN-fil». Én `[Peer]` per utgang.
+- Oppsettet lagres i serverens database. `PrivateKey` og `PresharedKey` sendes aldri tilbake til nettleseren og står
+  aldri i loggen. Nettleseren får bare vite at nøkkelen er satt, og ser serveren og adressen.
+- Docker-imaget har **wireproxy** (ISC-lisens, github.com/whyvl/wireproxy, v1.1.3, bygget fra kilden). Det kjører
+  WireGuard helt i brukerrom (wireguard-go med netstack) og trenger verken `NET_ADMIN` eller `/dev/net/tun`.
+- For hver WireGuard-utgang skriver Skjold en konfig for wireproxy til `<data>/livetv/wireguard/<id>.conf` (tilgang
+  `0600`, mappen `0700`), og starter wireproxy med en HTTP-proxy på `127.0.0.1:<ledig port>`. Proxyen har et brukernavn
+  og passord som lages ved hver oppstart, så bare Skjold bruker den. Ingen port åpnes ut av beholderen.
+- Tunnelen startes når serveren starter og når utgangen lagres. Den stoppes når utgangen slettes eller filen byttes, og
+  når serveren stopper (da slettes konfigen fra datamappen; den skrives på nytt ved neste start). Krasjer wireproxy,
+  startes det på nytt etter 2 s, 4 s, 8 s … (maks 5 minutter).
+- Om tunnelen er oppe, leser Skjold fra wireproxys helsesider (`-i 127.0.0.1:<port>`, `last_handshake_time_sec` i
+  `/metrics`). De siste logglinjene holdes i minnet til statusen. Alt som ligner en nøkkel, maskeres.
+- Resten er som for en VPN-proxy: Skjold Media bruker den lokale proxyen med HTTPS CONNECT (undici `ProxyAgent`).
+  Oppslaget, hovedlisten, medielistene, nøkkelen og segmentene (med `Range`) går gjennom tunnelen, både ved direkte
+  avspilling og i Jellyfin-veien. DNS-oppslagene går også gjennom tunnelen (til `DNS` fra filen).
+- Mangler wireproxy (f.eks. når serveren kjører utenfor Docker), lagres utgangen likevel. Statusen sier «wireproxy
+  mangler», og kanalene via den gir en tydelig feil. Sett `SKJOLD_WIREPROXY` til programmet, eller bruk en VPN-proxy.
+
+**Test forbindelse** for en WireGuard-utgang viser om tunnelen kjører, landet trafikken kommer ut i (Cloudflares «trace»
+gjennom tunnelen) og om DR svarer. Feilmeldingene sier hva som er galt:
+
+- «Tunnelen kom ikke opp – sjekk at filen er fra Proton og at abonnementet har Danmark»: WireGuard får ikke kontakt med
+  serveren. Filen kan være gammel (slettet hos Proton), feil, eller abonnementet har ikke den serveren.
+- «wireproxy finnes ikke på serveren»: serveren kjører ikke Docker-imaget til Skjold Media.
+- «Landet er ikke Danmark»: last ned en ny fil med en server i Danmark, og trykk **Bytt fil**.
+- «DR svarer 403 – DR sperrer trolig Protons adresser»: prøv en annen dansk server (ny fil), eller bruk en node.
+
+### Alternativ: Gluetun som egen beholder (VPN via egen proxy)
+
+Vil du heller kjøre VPN-en i en egen beholder, virker Gluetun fortsatt: Proton VPN med WireGuard og en HTTP-proxy på port
+8888 (`HTTPPROXY=on`). I Skjold Media er det typen **VPN via egen proxy (Gluetun o.l.)**. Gluetun trenger `NET_ADMIN` og
+`/dev/net/tun`, og nøkkelen står i `.env` eller i Unraid-malen.
+
 - Adressen til proxyen må begynne med `http://` eller `https://`, og har bare vert og port. Brukernavn og passord for
   proxyen står i egne felt, aldri i adressen. Passordet sendes aldri tilbake til nettleseren og står ikke i loggen.
 - **Test forbindelse** henter Cloudflares «trace» gjennom proxyen og viser landet trafikken kommer ut i (og landet
-  serveren står i). Så prøver den DR1 gjennom VPN-en. Feilmeldingene sier hva som er galt:
+  serveren står i). Så prøver den DR1 gjennom VPN-en. Feilmeldingene:
   - «VPN-beholderen svarer ikke»: Gluetun kjører ikke, feil navn eller port, eller ikke samme Docker-nett.
   - «Proxyen avviser forespørselen (407)»: feil brukernavn eller passord for proxyen. (502/503: VPN-tunnelen er trolig nede.)
   - «Landet er ikke Danmark»: sett `SERVER_COUNTRIES=Denmark` i Gluetun og start den på nytt.
   - «DR svarer 403»: DR sperrer trolig VPN-adressen. Prøv en annen dansk server, eller bruk en node.
 
-**Hent nøkkelen hos Proton**
-
-1. Logg inn på account.proton.me › **Nedlastinger** › **WireGuard-konfigurasjon**.
-2. Gi den et navn (f.eks. «skjold-vpn»), velg **Router** eller **GNU/Linux**, og velg en server i **Danmark**.
-3. Kopier `PrivateKey` fra filen. Det er nøkkelen. Den skal aldri inn i git, i compose-fila eller i en skjermdump.
-
 **Docker Compose** (`install/compose/docker-compose.yml`, tjenesten `skjold-vpn` med profilen `vpn`)
 
-1. Legg nøkkelen i `.env` ved siden av compose-fila (ikke i compose-fila):
+1. Hent `PrivateKey` fra WireGuard-filen hos Proton (se over), og legg den i `.env` ved siden av compose-fila (ikke i
+   compose-fila):
    ```
    COMPOSE_PROFILES=vpn
    PROTON_WIREGUARD_KEY=<PrivateKey fra Proton>
@@ -543,24 +594,25 @@ rett ut, også NRK. NRK sperrer utenlandske adresser og VPN, så la «Norge – 
    Har du andre profiler, list dem sammen: `COMPOSE_PROFILES=oppdaterer,vpn`.
 2. Start: `docker compose --profile vpn up -d skjold-vpn`. Loggen (`docker logs skjold-vpn`) skal vise at VPN-en er
    oppe og at HTTP-proxyen lytter på `:8888`.
-3. I Skjold Media: *Innstillinger › Server › Direkte-TV* › **Utganger: Skjold-noder og VPN** › **Legg til utgang** ›
-   **VPN (proxy)**. Navn «Danmark (VPN)», adresse `http://skjold-vpn:8888`, og brukernavn/passord hvis du satte dem.
-4. Trykk **Test forbindelse**. Den skal vise «trafikken kommer ut i Danmark» og «DR gjennom VPN-en: svarer».
-5. Sjekk at «Danmark – DR og regionale» står på «Via Danmark (VPN)», og at «Norge – NRK» står på «Rett fra serveren».
-   Legg til DR-kanalene under *Legg til kanaler* hvis de mangler, og trykk **Test** på DR1.
+3. I Skjold Media: **Legg til utgang** › **VPN via egen proxy (Gluetun o.l.)**. Navn «Danmark (VPN)», adresse
+   `http://skjold-vpn:8888`, og brukernavn/passord hvis du satte dem.
+4. Trykk **Test forbindelse**, og sjekk rutene som i steg 4–5 over.
 
-**Unraid** (malen `install/unraid/skjold-vpn.xml`)
+**Unraid** (malen `install/unraid/skjold-vpn.xml`, alternativ)
 
 1. Hent malen (se `install/unraid/README.md`, steg 2): `skjold-vpn`.
-2. **Docker › Add Container › Template › skjold-vpn**. Lim nøkkelen inn i **WireGuard-nøkkel** (feltet er maskert).
+2. **Docker › Add Container › Template › skjold-vpn**. Lim `PrivateKey` inn i **WireGuard-nøkkel** (feltet er maskert).
    La **Land** stå på `Denmark`. Brukernavn og passord for proxyen ligger under *Show more settings* (valgfritt).
 3. **Network Type** skal være `skjold`, samme nett som `skjold-media`. Ikke legg til en port: bare containerne på
    `skjold` skal nå proxyen.
 4. **Apply**, og sjekk loggen.
-5. I Skjold Media: som steg 3–5 for Docker Compose, med adressen `http://skjold-vpn:8888`.
+5. I Skjold Media: som steg 3–4 for Docker Compose, med adressen `http://skjold-vpn:8888`.
 
-**Ikke prøvd herfra:** utviklingsmiljøet nådde ikke Proton, Gluetun eller DR. Rutingen gjennom proxyen, «Test
-forbindelse» og feilmeldingene er testet med en falsk HTTP-proxy (CONNECT) og en falsk HTTPS-kilde
+**Ikke prøvd herfra:** utviklingsmiljøet nådde ikke Proton, Gluetun eller DR. Den innebygde utgangen er testet med et
+falskt wireproxy (en liten HTTP-proxy med CONNECT) og en falsk HTTPS-kilde (`server/test/livetv-wireguard.test.ts`):
+lesing av filen, konfigen, start, ruting med `Range`, krasj og omstart, bytte av fil, stopp, og at nøklene aldri kommer
+ut. Konfigen er sjekket med ekte wireproxy v1.1.3 (`wireproxy -n`), og ekte wireproxy er startet av Skjold uten en
+ekte VPN-server («Tunnelen kom ikke opp»). Gluetun-veien er testet med en falsk HTTP-proxy
 (`server/test/livetv-vpn.test.ts`).
 
 ## Gratis kanaler fra hele verden (Free-TV)
@@ -676,9 +728,11 @@ og på/av. Bruk bare kilder du har lov til å bruke.
   land og node («pluto», «sverige», «star»), og **Alle / På / Av** viser bare påslåtte eller avslåtte. Telleren sier
   «5 av 197 kanaler».
 - **Legg til kanaler** – de ferdige kanalene gruppert på land/språk med juridisk merknad og «bare i Norge»-merker.
-- **Utganger: Skjold-noder og VPN** – nodene og VPN-utgangene (Test forbindelse, land, DR for VPN), og hvor hver
-  kanalgruppe og egen kilde hentes fra. **Legg til utgang** spør om type: Skjold-node eller VPN (proxy). Per kanal velges
-  det i kanallista («Som gruppen», «Rett fra serveren», «Via Hytta», «Via Danmark (VPN)»).
+- **Utganger: Skjold-noder og VPN** – nodene og VPN-utgangene (Test forbindelse, land, DR for VPN, og for den innebygde
+  WireGuard-utgangen tunnelens status, «Bytt fil» og «Logg»), og hvor hver kanalgruppe og egen kilde hentes fra.
+  **Legg til utgang** spør om type: **Proton VPN / WireGuard (innebygd)** (anbefalt, lim inn filen fra Proton), **VPN via
+  egen proxy (Gluetun o.l.)** eller **Skjold-node**. Per kanal velges det i kanallista («Som gruppen», «Rett fra
+  serveren», «Via Hytta», «Via Danmark (Proton)»).
 - **Alle Pluto TV-kanalene i et land** – iptv-orgs Pluto-lister per land.
 - **Ikke tilgjengelig gratis** – lista over.
 - **Avansert** – adressen Jellyfin bruker for å nå Skjold, SVT-nøkkelen.

@@ -384,8 +384,36 @@ export interface LiveAdminChannel {
   via?: { relayId: string | null; name: string | null; kind?: LiveRelayKind | null; own: boolean };
 }
 
-/** «node» = en annen Skjold-node (Skjold Backup), «proxy» = en VPN-proxy (f.eks. Gluetun med Proton VPN) */
-export type LiveRelayKind = 'node' | 'proxy';
+/**
+ * «wireguard» = innebygd VPN (WireGuard-filen fra Proton limes inn i web; anbefalt), «proxy» = en VPN-proxy med egen
+ * adresse (f.eks. Gluetun), «node» = en annen Skjold-node (Skjold Backup)
+ */
+export type LiveRelayKind = 'node' | 'proxy' | 'wireguard';
+
+/** Tunnelen til en innebygd WireGuard-utgang (wireproxy på serveren) */
+export interface LiveWgTunnel {
+  state: 'stoppet' | 'starter' | 'kjører' | 'feil' | 'mangler';
+  message: string | null;
+  /** Siste kontakt med VPN-serveren (null = aldri) */
+  handshakeAt: string | null;
+  startedAt: string | null;
+  restarts: number;
+  /** De siste logglinjene (nøkler maskert) */
+  log: string[];
+}
+
+/** WireGuard-oppsettet slik serveren viser det: aldri PrivateKey eller PresharedKey, bare at de er satt */
+export interface LiveWgInfo {
+  server: string | null;
+  endpoint: string;
+  endpointHost: string;
+  addresses: string[];
+  dns: string[];
+  publicKey: string;
+  privateKeySet: boolean;
+  presharedKeySet: boolean;
+  tunnel: LiveWgTunnel | null;
+}
 
 /** En utgang kanaler kan hentes gjennom: en annen Skjold-node (f.eks. på hytta) eller en VPN-proxy (f.eks. Danmark) */
 export interface LiveRelay {
@@ -398,6 +426,8 @@ export interface LiveRelay {
   /** Bare VPN: brukernavnet for proxyen og om passordet er satt (passordet sendes aldri) */
   username?: string | null;
   passwordSet?: boolean;
+  /** Bare wireguard: VPN-serveren, adressen i tunnelen og tunnelens status */
+  wireguard?: LiveWgInfo | null;
   country: string | null;
   countryName: string | null;
   checkedAt: string | null;
@@ -426,6 +456,8 @@ export interface LiveRelayTest {
   expectedName?: string | null;
   /** Forbindelsen virker, men noe er galt (feil land, DR sperrer) */
   warning?: string | null;
+  /** Bare wireguard: tunnelens status */
+  tunnel?: LiveWgTunnel | null;
   error: string | null;
   ms: number;
 }
@@ -533,9 +565,9 @@ export const livetvApi = {
     refreshLogos: () => request<LiveAdminOverview>('/api/admin/livetv/logos/refresh', { method: 'POST' }),
     refresh: () => request<{ ok: boolean; errors: string[]; guideRefreshStarted: boolean; overview: LiveAdminOverview }>('/api/admin/livetv/refresh', { method: 'POST' }),
     /** «Utganger: Skjold-noder og VPN» */
-    addRelay: (b: { kind?: LiveRelayKind; name: string; url: string; token?: string; username?: string; password?: string }) =>
+    addRelay: (b: { kind?: LiveRelayKind; name: string; url?: string; token?: string; username?: string; password?: string; conf?: string }) =>
       request<LiveAdminOverview>('/api/admin/livetv/relays', { method: 'POST', body: b }),
-    patchRelay: (id: string, b: { name?: string; url?: string; token?: string; username?: string; password?: string }) => request<LiveAdminOverview>(`/api/admin/livetv/relays/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
+    patchRelay: (id: string, b: { name?: string; url?: string; token?: string; username?: string; password?: string; conf?: string }) => request<LiveAdminOverview>(`/api/admin/livetv/relays/${encodeURIComponent(id)}`, { method: 'PATCH', body: b }),
     deleteRelay: (id: string) => request<LiveAdminOverview>(`/api/admin/livetv/relays/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     testRelay: (id: string) => request<LiveRelayTest>(`/api/admin/livetv/relays/${encodeURIComponent(id)}/test`, { method: 'POST' }),
     /** relayId: node-id, «direkte» (bare kanal) eller null (arv fra gruppen/kilden) */
