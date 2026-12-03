@@ -10,7 +10,7 @@
  */
 import { parseMasterPlaylist, pickVariant } from './m3u.js';
 import {
-  LIVE_EDGE_SEGMENTS, decryptAes128, defaultFetcher, fetchKey, hostOf, isPlainAes, ivFor, maskUrl, parseMediaPlaylist,
+  LIVE_EDGE_SEGMENTS, decryptAes128, defaultFetcher, fetchKey, hostOf, isPlainAes, ivFor, maskUrl, parseMediaPlaylist, plutoErrorClip,
   type Fetcher, type KeyAttempt,
 } from './hls.js';
 import type { PresetChannel } from './presets.js';
@@ -270,7 +270,7 @@ export async function diagnoseStream(
       true,
       `${v.resolution ?? 'ukjent oppløsning'}, ${mbit(v.bandwidth)}, ${v.codecs.join(', ') || 'kodeker ikke oppgitt'}${v.separateAudio ? `, lyd i eget spor${pick.audio ? ` (${pick.audio.name ?? pick.audio.language ?? 'ukjent'})` : ''}` : ', lyd i samme spor'}`,
     );
-    if (!v.h264) step('Bildekodek', false, `${v.videoCodecs.join(', ')} – ikke H.264; Jellyfin må omkode bildet`);
+    if (!v.h264 && v.videoCodecs.length) step('Bildekodek', false, `${v.videoCodecs.join(', ')} – ikke H.264; Jellyfin må omkode bildet`);
     if (pick.audio?.uri) {
       const a = await load('Lydsporet', abs(pick.audio.uri, top.url));
       if (a) step('Lydsporet', true, `${strip(a.url)} svarer`);
@@ -281,6 +281,10 @@ export async function diagnoseStream(
     mediaText = m.body.toString('utf8');
   }
 
+  if (plutoErrorClip(mediaText)) {
+    step('Pluto', false, 'segmentene er Plutos feilklipp («plutotv_error»), ikke sendingen');
+    return fail('Pluto TV sender bare feilklippet sitt (ikke sendingen). Pluto godtar ikke økten fra serveren, eller kanalen sendes ikke i landet serveren (eller noden) står i. Prøv igjen om litt – Skjold henter da en ny Pluto-økt.');
+  }
   const media = parseMediaPlaylist(mediaText, mediaUrl);
   d.playlist = {
     type: media.playlistType,

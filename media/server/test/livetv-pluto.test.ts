@@ -561,6 +561,52 @@ describe('via en annen Skjold-node (falsk node, falske Pluto og SVT)', () => {
     assert.equal(jm.raw.split('\n').filter((l) => l === '#EXT-X-DISCONTINUITY').length, 2);
   });
 
+  test('Pluto sender feilklippet: ny økt og nytt forsøk; varianter uten oppløsning spilles direkte; nettleser-brukeragent', async () => {
+    const store = await import('../src/livetv/store.js');
+    const direct = await import('../src/livetv/direct.js');
+    const hls = await import('../src/livetv/hls.js');
+    assert.equal(hls.plutoErrorClip('#EXTINF:5,\nhttps://siloh-ns1.plutotv.net/x/clip/58e5_plutotv_error_30_batch_20170404/hls_2400-00002.ts'), true);
+    assert.equal(hls.plutoErrorClip(PLUTO_MEDIA), false);
+    assert.match(hls.userAgentFor('https://boot.pluto.tv/v4/start'), /Mozilla/);
+    assert.match(hls.userAgentFor('https://siloh-ns1.plutotv.net/a.ts'), /Mozilla/);
+    assert.match(hls.userAgentFor('https://svt.eksempel.no/a.m3u8'), /SkjoldMedia/);
+    assert.equal(hls.userAgentFor('https://boot.pluto.tv/', 'Egen/1'), 'Egen/1');
+    let boots = 0;
+    const ERR = '#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXTINF:5,\nhttps://siloh.pluto.tv/clip/58e5_plutotv_error_30_batch_20170404/hls_2400-00001.ts\n';
+    upstream = (u) => {
+      if (u.hostname === 'boot.pluto.tv') {
+        boots++;
+        return { type: 'application/json', body: JSON.stringify({ sessionToken: `jwt-${boots}`, servers: { stitcher: 'https://stitcher.pluto.tv' }, stitcherParams: 'deviceId=d1', refreshInSec: 3600 }) };
+      }
+      if (u.pathname === '/v2/guide/channels') return { type: 'application/json', body: JSON.stringify({ data: [{ id: TG, name: 'Top Gear' }] }) };
+      // Ingen RESOLUTION eller CODECS i hovedlisten (som Pluto ofte sender)
+      if (u.pathname === `/v2/stitch/hls/channel/${TG}/master.m3u8`) return { body: `#EXTM3U\n#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=3300000\n720/playlist.m3u8?jwt=${u.searchParams.get('jwt')}\n` };
+      if (u.pathname.endsWith('/720/playlist.m3u8')) return { body: u.searchParams.get('jwt') === 'jwt-1' ? ERR : PLUTO_MEDIA };
+      return null;
+    };
+    pluto.forgetPluto();
+    forgetResolved('pluto-topgear');
+    direct.forgetHosts();
+    seen.length = 0;
+    const row = store.channelById('pluto-topgear')!;
+    const r = await direct.directPlayFor(row, 'u1', 'original');
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.equal(boots, 2, 'ny Pluto-økt etter feilklippet');
+    const toPluto = seen.filter((x) => /pluto\.tv/.test(x.u));
+    assert.ok(toPluto.length > 0);
+    for (const x of toPluto) if (x.headers['user-agent']) assert.match(String(x.headers['user-agent']), /Mozilla/, x.u);
+
+    // Gir Pluto bare feilklippet, sier Skjold det tydelig (etter nye forsøk)
+    upstream = ((prev) => (u: URL) => (u.pathname.endsWith('/720/playlist.m3u8') ? { body: ERR } : prev(u)))(upstream);
+    pluto.forgetPluto();
+    forgetResolved('pluto-topgear');
+    const bad = await direct.directPlayFor(row, 'u1', 'original');
+    assert.equal(bad.ok, false);
+    assert.ok(!bad.ok && bad.fetchFailed && /feilklippet/.test(bad.reason), JSON.stringify(bad));
+    pluto.forgetPluto();
+    forgetResolved('pluto-topgear');
+  });
+
   test('noden avviser Pluto-vertene: nodens feil vises (ikke en uklar feil fra den gamle stitcheren)', async () => {
     const store = await import('../src/livetv/store.js');
     const direct = await import('../src/livetv/direct.js');

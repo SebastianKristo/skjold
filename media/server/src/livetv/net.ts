@@ -15,7 +15,7 @@
  */
 import crypto from 'node:crypto';
 import { HttpError, badRequest } from '../util/misc.js';
-import { defaultFetcher, fetchHeaders, readFetched, type Fetcher } from './hls.js';
+import { defaultFetcher, fetchHeaders, readFetched, userAgentFor, type Fetcher } from './hls.js';
 import { presetById, PRESET_GROUPS } from './presets.js';
 import { meta, setMeta, type ChannelRow } from './store.js';
 
@@ -186,7 +186,7 @@ export async function relayFetch(
 
 export function relayFetcher(relay: Relay, fetchImpl: typeof fetch = fetch): Fetcher {
   return async (url, opts = {}) => {
-    const { res, finalUrl } = await relayFetch(relay, url, { headers: fetchHeaders(opts), signal: AbortSignal.timeout(15_000) }, fetchImpl);
+    const { res, finalUrl } = await relayFetch(relay, url, { headers: fetchHeaders(opts, url), signal: AbortSignal.timeout(15_000) }, fetchImpl);
     return readFetched(res, finalUrl, opts.maxBytes ?? 2 * 1024 * 1024);
   };
 }
@@ -200,13 +200,13 @@ const jsonOf = async (res: Response) => {
 };
 
 export const directFetchJson: FetchJson = async (url, headers = {}) => {
-  const res = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': UA, ...headers }, signal: AbortSignal.timeout(10_000) });
+  const res = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': userAgentFor(url), ...headers }, signal: AbortSignal.timeout(10_000) });
   return { status: res.status, json: await jsonOf(res) };
 };
 
 export function relayFetchJson(relay: Relay, fetchImpl: typeof fetch = fetch): FetchJson {
   return async (url, headers = {}) => {
-    const { res } = await relayFetch(relay, url, { headers: { Accept: 'application/json', 'User-Agent': UA, ...headers }, signal: AbortSignal.timeout(15_000) }, fetchImpl);
+    const { res } = await relayFetch(relay, url, { headers: { Accept: 'application/json', 'User-Agent': userAgentFor(url), ...headers }, signal: AbortSignal.timeout(15_000) }, fetchImpl);
     return { status: res.status, json: await jsonOf(res) };
   };
 }

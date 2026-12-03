@@ -348,6 +348,13 @@ Plex, Roku) er lovlige i sine egne apper; Skjold henter ikke ut adresser fra dem
 
 ## Pluto TV
 
+
+**Feilklippet («plutotv_error»):** godtar ikke Pluto økten, sender stitcheren et kort feilklipp i stedet for sendingen
+(segmentadresser med `plutotv_error` – ofte uten oppløsning og kodeker i hovedlisten). Skjold kjenner det igjen: ny økt,
+så ny enhets-id, så en klar feilmelding («Pluto TV sender bare feilklippet sitt …»). «Test» viser det som et eget steg.
+Alt mot Pluto (boot, kanalliste, lister, nøkkel og segmenter) sendes med en vanlig nettleser-brukeragent og opphavet
+pluto.tv, slik Plutos nettspiller gjør. Pluto-varianter uten oppløsning og kodeker regnes som H.264 + AAC med bilde, så
+de spilles direkte via Skjold.
 Pluto TV (Paramount) er en gratis, reklamefinansiert TV-tjeneste (FAST). Kanalene er åpne på pluto.tv og i Pluto-appene,
 og Plex tilbyr de samme kanalene. **Reklamen ligger i strømmen og spilles slik Pluto sender den.** Skjold fjerner den ikke
 og hopper ikke over den. Plutos vilkår gjelder; bruk det privat.

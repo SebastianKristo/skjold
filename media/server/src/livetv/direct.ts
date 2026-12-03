@@ -22,12 +22,12 @@ import { get } from '../db.js';
 import { HttpError } from '../util/misc.js';
 import { qualityById } from '../playback/profiles.js';
 import { parseMasterPlaylist, pickVariant, type HlsMaster, type HlsRendition, type HlsVariant } from './m3u.js';
-import { hostOf, maskUrl, parseMediaPlaylist, rewriteMediaPlaylist, type Fetcher } from './hls.js';
+import { hostOf, maskUrl, parseMediaPlaylist, plutoErrorClip, plutoOrigin, rewriteMediaPlaylist, userAgentFor, type Fetcher } from './hls.js';
 import { derivedSecret, fetchMediaPlaylist, packUpstream, segmentName, unpackUpstream } from './stream.js';
 import { presetById, type PresetChannel } from './presets.js';
 import { forgetResolved, isPlutoRow, resolveRow } from './resolve.js';
 import { netFor, type Net } from './net.js';
-import { plutoBootError } from './pluto.js';
+import { forgetPlutoSession, plutoBootError } from './pluto.js';
 import { sourceById, type ChannelRow } from './store.js';
 
 /** Segmenter fra live-kanten i medielisten klienten får (ca. 60 s hos NRK) */
@@ -167,7 +167,8 @@ export function directVariants(
   assumeH264Aac = false,
 ): DirectPick {
   if (!master.variants.length) return { variants: null, reason: 'kilden er en medieliste uten kodekinformasjon' };
-  const video = master.variants.filter((v) => v.hasVideo && !v.audioOnly);
+  // Pluto oppgir ikke alltid oppløsning eller kodeker, men sender alltid bilde (H.264) og lyd (AAC) i varianten
+  const video = master.variants.filter((v) => (v.hasVideo || (assumeH264Aac && !v.codecs.length)) && !v.audioOnly);
   if (!video.length) return { variants: null, reason: 'ingen variant med bilde' };
   const ok = video.filter(
     (v) =>
@@ -375,8 +376,9 @@ export async function openSegment(
   const timer = setTimeout(() => ac.abort(new Error('svarte ikke i tide')), 15_000);
   opts.signal?.addEventListener('abort', () => ac.abort(opts.signal!.reason), { once: true });
   const headers = {
-    'User-Agent': userAgentOf(row) || 'SkjoldMedia/1 (+https://github.com/SebastianKristo/skjold)',
+    'User-Agent': userAgentFor(upstream, userAgentOf(row)),
     Accept: '*/*',
+    ...plutoOrigin(upstream),
     ...(opts.range ? { Range: opts.range } : {}),
   };
   try {
@@ -414,6 +416,7 @@ export async function directPlayFor(
   userId: string,
   qualityId: string,
   fetcher?: Fetcher,
+  attempt = 0,
 ): Promise<{ ok: true; play: DirectPlay } | { ok: false; reason: string; fetchFailed?: boolean }> {
   try {
     const m = await upstreamMaster(row, fetcher);
@@ -424,7 +427,16 @@ export async function directPlayFor(
     const mediaUrl = absUrl(first.uri, m.url);
     const r = await getterFor(row, netFor(row), fetcher)(mediaUrl, { maxBytes: 8 * 1024 * 1024, range: false });
     if (r.status >= 400) return { ok: false, reason: `${isPlutoRow(row) ? 'Pluto TV' : 'kilden'} ga ${r.status} på medielisten`, fetchFailed: true };
-    const parsed = parseMediaPlaylist(r.body.toString('utf8'), r.url || mediaUrl);
+    const mediaText = r.body.toString('utf8');
+    if (isPlutoRow(row) && plutoErrorClip(mediaText)) {
+      // Pluto sender feilklippet sitt: ny økt (og andre gang ny enhets-id), så prøv igjen
+      forgetPlutoSession(netFor(row).key, attempt >= 1);
+      masters.delete(row.id);
+      forgetResolved(row.id);
+      if (attempt < 2) return directPlayFor(row, userId, qualityId, fetcher, attempt + 1);
+      return { ok: false, reason: PLUTO_ERROR_CLIP, fetchFailed: true };
+    }
+    const parsed = parseMediaPlaylist(mediaText, r.url || mediaUrl);
     if (parsed.drm) return { ok: false, reason: `strømmen er DRM-beskyttet (${parsed.encryption})` };
     allowHosts(row.id, [m.url, mediaUrl, r.url, ...pick.variants.map((v) => absUrl(v.uri, m.url)), ...master.renditions.map((x) => (x.uri ? absUrl(x.uri, m.url) : null))]);
     return {
@@ -442,6 +454,10 @@ export async function directPlayFor(
     return { ok: false, reason: String(e?.message ?? e), fetchFailed: true };
   }
 }
+
+/** Norsk forklaring når Pluto bare sender feilklippet sitt */
+export const PLUTO_ERROR_CLIP =
+  'Pluto TV sender bare feilklippet sitt for denne kanalen (ikke sendingen). Pluto godtar ikke økten fra serveren, eller kanalen sendes ikke i landet serveren (eller noden) står i. Skjold har prøvd med ny økt og ny enhets-id';
 
 /** For «Test»: kan kanalen spilles direkte (ut fra variantene i hovedlisten og krypteringen)? */
 export function directVerdict(masterText: string | null, drm: boolean, assumeH264Aac = false): { ok: boolean; codecs: string[]; reason: string | null } {

@@ -28,14 +28,41 @@ export type Fetcher = (
   opts?: { maxBytes?: number; userAgent?: string | null; headers?: Record<string, string>; range?: boolean },
 ) => Promise<Fetched>;
 
+/**
+ * Pluto TV gir feilklippet sitt («plutotv_error») i stedet for sendingen når klienten ikke ser ut som Plutos
+ * nettspiller. Alt mot Pluto sendes derfor med en vanlig nettleser-brukeragent og opphavet pluto.tv.
+ */
+export const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+export function isPlutoHost(u: string | null | undefined): boolean {
+  if (!u) return false;
+  try {
+    return /(^|\.)(pluto\.tv|plutotv\.net)$/i.test(new URL(u).hostname);
+  } catch {
+    return false;
+  }
+}
+/** Brukeragenten for en adresse: kildens egen, nettleserens mot Pluto, ellers Skjolds. */
+export const userAgentFor = (url: string | null | undefined, ua?: string | null) => ua || (isPlutoHost(url) ? BROWSER_UA : UA);
+/** Ekstra overskrifter mot Pluto (som fra pluto.tv) */
+export const plutoOrigin = (url: string | null | undefined): Record<string, string> => (isPlutoHost(url) ? { Origin: 'https://pluto.tv', Referer: 'https://pluto.tv/' } : {});
+
+/** Feilklippet Pluto sender når den ikke godtar økten (eller kanalen ikke sendes i landet) */
+export const plutoErrorClip = (playlist: string) => /plutotv_error/i.test(playlist);
+
 /** Overskriftene en henting sender (samme for direkte og via en annen Skjold-node). */
-export function fetchHeaders(opts: Parameters<Fetcher>[1] = {}): Record<string, string> {
+export function fetchHeaders(opts: Parameters<Fetcher>[1] = {}, url?: string): Record<string, string> {
   const max = opts.maxBytes ?? 2 * 1024 * 1024;
-  return { 'User-Agent': opts.userAgent || UA, Accept: '*/*', ...(opts.maxBytes && opts.range !== false ? { Range: `bytes=0-${max - 1}` } : {}), ...opts.headers };
+  return {
+    'User-Agent': userAgentFor(url, opts.userAgent),
+    Accept: '*/*',
+    ...plutoOrigin(url),
+    ...(opts.maxBytes && opts.range !== false ? { Range: `bytes=0-${max - 1}` } : {}),
+    ...opts.headers,
+  };
 }
 
 export const defaultFetcher: Fetcher = async (url, opts = {}) => {
-  const res = await fetch(url, { headers: fetchHeaders(opts), signal: AbortSignal.timeout(10_000), redirect: 'follow' });
+  const res = await fetch(url, { headers: fetchHeaders(opts, url), signal: AbortSignal.timeout(10_000), redirect: 'follow' });
   return readFetched(res, res.url || url, opts.maxBytes ?? 2 * 1024 * 1024);
 };
 
