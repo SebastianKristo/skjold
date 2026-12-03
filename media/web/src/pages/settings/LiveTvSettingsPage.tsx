@@ -6,7 +6,7 @@ import { REC_QUALITIES, bytesText, livetvApi, type DvrSettings, type RecQuality,
 import { useToast } from '../../components/Toast';
 import { ChannelChip } from '../../player/LivePlayer';
 import { errorMessage } from '../../utils/hooks';
-import { APill, Button, ButtonLink, Dot, Drawer, Empty, ErrorBox, Loading, Note, Page, Row, Section, Select, Sheet, TextField, Toggle, fmtAgo, usePoll } from './ui';
+import { AIcon, APill, Button, ButtonLink, Dot, Drawer, Empty, ErrorBox, Loading, Note, Page, Row, Section, Seg, Select, Sheet, TextField, Toggle, fmtAgo, usePoll } from './ui';
 import '../../styles/livetv.css';
 
 const refreshShell = () => window.dispatchEvent(new Event('skjold:system-refresh'));
@@ -195,6 +195,28 @@ function Status({ data, busy, onRefresh, logosBusy, onLogos }: { data: LiveAdmin
   );
 }
 
+/** Kilden en kanal hører til i lista: kanalgruppen for de ferdige kanalene (f.eks. «Norge – NRK»), ellers kilden. */
+const sourceOf = (c: LiveAdminChannel) => (c.presetId ? c.group ?? 'Skjold-kanaler' : c.sourceName ?? 'Egen kilde');
+/** Små bokstaver uten aksenter, så «tv 2» finner «TV 2» og «sverige» finner «Sverige – SVT» */
+const fold = (s: string) => s.toLocaleLowerCase('nb-NO').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** Søket: alle ordene må finnes i navnet, nummeret, kilden, gruppen, landet, noden eller «pluto». */
+function channelMatches(c: LiveAdminChannel, words: string[]): boolean {
+  if (!words.length) return true;
+  const hay = fold([c.name, c.number ?? '', sourceOf(c), c.group ?? '', c.sourceName ?? '', c.geoLabel ?? '', c.pluto ? 'pluto' : '', c.via?.name ?? ''].join(' '));
+  return words.every((w) => hay.includes(w));
+}
+type ChannelFilter = 'all' | 'on' | 'off';
+/** Kilder med flere kanaler enn dette er sammenfoldet til du åpner dem (Pluto-listene har 150–200) */
+const FOLD_OVER = 20;
+const FOLD_KEY = 'skjold.livetv.folded';
+const readFolded = (): Record<string, boolean> => {
+  try {
+    return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '{}') as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+};
+
 function Channels({
   data,
   busy,
@@ -209,7 +231,37 @@ function Channels({
   const notify = useToast();
   const [tests, setTests] = useState<Record<string, LiveChannelTest | 'running'>>({});
   const [details, setDetails] = useState<{ name: string; test: LiveChannelTest } | null>(null);
+  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<ChannelFilter>('all');
+  // Sammenfoldet per kilde (husket i nettleseren); ukjent = standard (store kilder er sammenfoldet)
+  const [folded, setFolded] = useState<Record<string, boolean>>(readFolded);
   const list = data.channels;
+  const words = useMemo(() => fold(q).split(/\s+/).filter(Boolean), [q]);
+  const shown = useMemo(() => list.filter((c) => (filter === 'all' || c.enabled === (filter === 'on')) && channelMatches(c, words)), [list, filter, words]);
+  const groups = useMemo(() => {
+    const m = new Map<string, { all: number; on: number; rows: LiveAdminChannel[] }>();
+    for (const c of list) {
+      const k = sourceOf(c);
+      const g = m.get(k) ?? { all: 0, on: 0, rows: [] };
+      g.all++;
+      if (c.enabled) g.on++;
+      m.set(k, g);
+    }
+    for (const c of shown) m.get(sourceOf(c))!.rows.push(c);
+    return [...m.entries()].filter(([, g]) => g.rows.length);
+  }, [list, shown]);
+  const searching = words.length > 0 || filter !== 'all';
+  const isFolded = (k: string, all: number) => !searching && (folded[k] ?? (groups.length > 1 && all > FOLD_OVER));
+  const toggleFold = (k: string, all: number) =>
+    setFolded((f) => {
+      const next = { ...f, [k]: !isFolded(k, all) };
+      try {
+        localStorage.setItem(FOLD_KEY, JSON.stringify(next));
+      } catch {
+        /* privat vindu: bare for denne økten */
+      }
+      return next;
+    });
   const renumber = () => {
     const ids = [...list].sort((a, b) => (a.number ?? 1e9) - (b.number ?? 1e9)).map((c) => c.id);
     void apply('order', () => livetvApi.admin.order(ids), 'Kanalene er nummerert 1, 2, 3 …');
@@ -224,6 +276,57 @@ function Channels({
       setTests((t) => ({ ...t, [c.id]: { ok: false, ms: 0, error: errorMessage(e) } }));
     }
   };
+  const row = (c: LiveAdminChannel) => {
+    const t = tests[c.id];
+    return (
+      <div className={`ltv-crow ${c.enabled ? '' : 'is-off'}`} key={c.id}>
+        <NumberBox channel={c} onSave={(n) => apply(`num-${c.id}`, () => livetvApi.admin.patchChannel(c.id, { number: n }))} />
+        <ChannelChip channel={{ name: c.name, color: c.color, logoUrl: c.logoUrl ?? null, logoBackground: c.logoBackground }} size={20} />
+        <div className="ltv-crow__text">
+          <span className="ltv-crow__name" title={c.name}>
+            {c.name}
+          </span>
+          <span className="ltv-crow__pills">
+            {c.geoLabel && <APill tone="amber">{c.geoLabel}</APill>}
+            {c.kids && <APill tone="blue">barn</APill>}
+            {c.pluto && <APill tone="gold">reklame</APill>}
+            {c.via?.name && <APill tone="blue">via {c.via.name}</APill>}
+            {!c.hasGuide && <APill>uten tablå</APill>}
+            {c.streamError && (!t || t === 'running') && (
+              <span title={c.streamError}>
+                <APill tone="red">feil</APill>
+              </span>
+            )}
+            {t && t !== 'running' && (
+              <span title={t.ok ? undefined : t.error ?? undefined}>
+                <APill tone={t.ok ? 'green' : 'red'}>{t.ok ? (t.diagnosis?.hasVideo ? 'bilde og lyd' : 'svarer') : t.diagnosis?.hasVideo === false ? 'mangler bilde' : 'feil'}</APill>
+              </span>
+            )}
+            {t && t !== 'running' && t.diagnosis && (
+              <button type="button" className="ltv-link" onClick={() => setDetails({ name: c.name, test: t })}>
+                Detaljer
+              </button>
+            )}
+          </span>
+          {/* Feilen i klartekst under navnet (ellers bare i verktøytipset) */}
+          {(t && t !== 'running' && !t.ok && t.error) || (c.streamError && (!t || t === 'running')) ? (
+            <span className="ltv-crow__err">{t && t !== 'running' && !t.ok ? t.error : c.streamError}</span>
+          ) : null}
+        </div>
+        <div className="ltv-crow__actions">
+          <Button size="sm" variant="ghost" onClick={() => void test(c)} disabled={t === 'running'} title="Hent strømmen fra serveren og vis variantene, kodekene og om den har bilde">
+            {t === 'running' ? 'Tester …' : 'Test'}
+          </Button>
+          {(data.relays?.length ?? 0) > 0 && <ChannelRoute channel={c} relays={data.relays!} apply={apply} />}
+          {c.presetId && (
+            <Button size="sm" variant="ghost" iconOnly icon="trash" aria-label={`Fjern ${c.name}`} title="Fjern" onClick={() => void apply(`del-${c.id}`, () => livetvApi.admin.deleteChannel(c.id))} />
+          )}
+          <Toggle checked={c.enabled} onChange={(v) => void apply(`en-${c.id}`, () => livetvApi.admin.patchChannel(c.id, { enabled: v }))} label={`${c.name} på`} />
+        </div>
+      </div>
+    );
+  };
+  const on = list.filter((c) => c.enabled).length;
   return (
     <Section
       title="Kanaler"
@@ -245,49 +348,62 @@ function Channels({
             </Button>
           </Empty>
         ) : (
-          list.map((c) => {
-            const t = tests[c.id];
-            return (
-              <div className="ltv-chrow" key={c.id}>
-                <NumberBox channel={c} onSave={(n) => apply(`num-${c.id}`, () => livetvApi.admin.patchChannel(c.id, { number: n }))} />
-                <ChannelChip channel={{ name: c.name, color: c.color, logoUrl: c.logoUrl ?? null, logoBackground: c.logoBackground }} size={30} />
-                <div className="ltv-chrow__text">
-                  <div className="ltv-chrow__name">{c.name}</div>
-                  <div className="ltv-chrow__meta">
-                    {c.group && <span>{c.group}</span>}
-                    {c.geoLabel && <APill tone="amber">{c.geoLabel}</APill>}
-                    {c.kids && <APill tone="blue">barn</APill>}
-                    {c.pluto && <APill tone="gold">Pluto · med reklame</APill>}
-                    {c.via?.name && <APill tone="blue">via {c.via.name}</APill>}
-                    <APill tone={c.hasGuide ? 'green' : undefined}>{c.hasGuide ? 'tablå' : 'uten tablå'}</APill>
-                    {c.streamError && (!t || t === 'running') && (
-                      <APill tone="red">
-                        {c.streamError}
-                      </APill>
-                    )}
-                    {t && t !== 'running' && (
-                      <APill tone={t.ok ? 'green' : 'red'}>{t.ok ? (t.diagnosis?.hasVideo ? 'bilde og lyd' : 'strømmen svarer') : t.diagnosis?.hasVideo === false ? 'mangler bilde' : t.error ?? 'feil'}</APill>
-                    )}
-                    {t && t !== 'running' && t.diagnosis && (
-                      <button type="button" className="ltv-link" onClick={() => setDetails({ name: c.name, test: t })}>
-                        Detaljer
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div className="ltv-chrow__actions">
-                  <Button size="sm" onClick={() => void test(c)} disabled={t === 'running'} title="Hent strømmen fra serveren og vis variantene, kodekene og om den har bilde">
-                    {t === 'running' ? 'Tester …' : 'Test'}
-                  </Button>
-                  {(data.relays?.length ?? 0) > 0 && <ChannelRoute channel={c} relays={data.relays!} apply={apply} />}
-                  {c.presetId && (
-                    <Button size="sm" variant="ghost" iconOnly icon="trash" aria-label={`Fjern ${c.name}`} title="Fjern" onClick={() => void apply(`del-${c.id}`, () => livetvApi.admin.deleteChannel(c.id))} />
-                  )}
-                  <Toggle checked={c.enabled} onChange={(v) => void apply(`en-${c.id}`, () => livetvApi.admin.patchChannel(c.id, { enabled: v }))} label={`${c.name} på`} />
-                </div>
+          <>
+            <div className="ltv-ctools">
+              <div className="ltv-search" role="search">
+                <AIcon name="search" size={15} />
+                <input
+                  type="text"
+                  inputMode="search"
+                  enterKeyHint="search"
+                  placeholder="Søk etter kanal, kilde eller land"
+                  aria-label="Søk i kanalene"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Escape' && setQ('')}
+                />
+                {q && (
+                  <button type="button" className="ltv-search__clear" aria-label="Tøm søket" title="Tøm søket" onClick={() => setQ('')}>
+                    <AIcon name="close" size={14} />
+                  </button>
+                )}
               </div>
-            );
-          })
+              <Seg<ChannelFilter>
+                label="Vis kanaler"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { value: 'all', label: 'Alle' },
+                  { value: 'on', label: 'På' },
+                  { value: 'off', label: 'Av' },
+                ]}
+              />
+              <span className="ltv-count" aria-live="polite">
+                {shown.length === list.length ? `${list.length} kanaler · ${on} på` : `${shown.length} av ${list.length} kanaler`}
+              </span>
+            </div>
+            {groups.length === 0 && (
+              <div className="ltv-none">
+                Ingen kanaler passer til søket.{' '}
+                <button type="button" className="ltv-link" onClick={() => (setQ(''), setFilter('all'))}>
+                  Vis alle
+                </button>
+              </div>
+            )}
+            {groups.map(([k, g]) => {
+              const closed = isFolded(k, g.all);
+              return (
+                <div className="ltv-cgroup" key={k}>
+                  <button type="button" className={`ltv-cgroup__head ${closed ? '' : 'is-open'}`} aria-expanded={!closed} onClick={() => toggleFold(k, g.all)} disabled={searching}>
+                    <AIcon name="chevronDown" size={15} className="ltv-cgroup__chev" />
+                    <b>{k}</b>
+                    <span className="ltv-cgroup__count">{searching ? `${g.rows.length} treff` : `${g.on} av ${g.all} på`}</span>
+                  </button>
+                  {!closed && g.rows.map(row)}
+                </div>
+              );
+            })}
+          </>
         )}
       </div>
       {details && (

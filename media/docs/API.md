@@ -1278,6 +1278,15 @@ All direct routes send `Access-Control-Allow-Origin: *`. The proxy only fetches 
 (signed) and only from the hosts of the channel's stream (master, media playlists, key, segments) – it is not an open proxy.
 Segments, the key and the geo-block all go through the server's IP.
 
+`u` (here and in `/api/livetv/stream/…`) is the upstream URL, or `ref:<24 chars>` when the upstream URL is longer than 1000
+characters (Pluto TV puts its multi-kB session token in every playlist URL; ffmpeg cuts playlist lines at 4096). The server
+keeps the referenced URL in memory (up to 26 h, renewed on use); an unknown or expired reference → 404.
+
+Pluto TV: when `direct: true` fails because the stream could not be fetched (no Pluto session, the node rejects Pluto's
+hosts, the stitcher answers 4xx), `POST /api/livetv/channels/:id/playback` answers 502 with the reason in Norwegian
+(«Top Gear kan ikke spilles: Pluto TV ga 404 på hovedlisten – …») instead of falling back to Jellyfin, which would fetch
+the same stream. The reason also shows as `streamError` on the channel.
+
 Admin (all `isAdmin`; every write returns the new `LiveAdminOverview` and syncs Jellyfin a couple of seconds later):
 
 | Method | Path | Body | Notes |

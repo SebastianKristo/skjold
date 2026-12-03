@@ -155,6 +155,60 @@ describe('Pluto TV: adresser, økt, kanalliste og guide (rene)', () => {
   });
 });
 
+describe('Pluto TV: lange adresser og tydelige feil (rene)', () => {
+  test('oppstarten ber om «ikke spor meg» (kortere økt-token)', () => {
+    const u = new URL(pluto.bootUrl('enhet-1', Date.UTC(2026, 11, 3)));
+    assert.equal(u.searchParams.get('isClientDNT'), 'true');
+    assert.equal(u.searchParams.get('clientID'), 'enhet-1');
+  });
+
+  test('lange kildeadresser står som en kort referanse i Skjolds signerte adresser', async () => {
+    const { packUpstream, unpackUpstream, streamUrl, verifyStream, LONG_UPSTREAM } = await import('../src/livetv/stream.js');
+    const short = 'https://cdn.eksempel.no/v.m3u8';
+    assert.equal(packUpstream(short), short, 'korte adresser står som før');
+    const long = `https://stitcher.pluto.tv/v2/stitch/hls/channel/${TG}/720/playlist.m3u8?jwt=${'a'.repeat(3000)}`;
+    const ref = packUpstream(long);
+    assert.match(ref, /^ref:[\w-]{24}$/);
+    assert.equal(unpackUpstream(ref), long);
+    assert.equal(unpackUpstream('ref:finnes-ikke-finnes-ikke-x'), null);
+    assert.equal(unpackUpstream('ftp://x'), null);
+    // Jellyfin-veien: adressen er godt under 4096 tegn (grensen i ffmpeg), og signaturen gir den lange adressen tilbake
+    const url = streamUrl(TG, 'v', long);
+    assert.ok(url.length < LONG_UPSTREAM, `${url.length} tegn`);
+    const q = new URL(url).searchParams;
+    assert.equal(verifyStream(TG, 'v', q.get('u'), q.get('x'), q.get('s')), long);
+    assert.equal(verifyStream(TG, 'a', q.get('u'), q.get('x'), q.get('s')), null, 'annen type');
+    assert.equal(verifyStream('annen', 'v', q.get('u'), q.get('x'), q.get('s')), null, 'annen kanal');
+    // Direkte avspilling: samme for medielisten og segmentene
+    const { playMediaUrl, playSegmentUrl, verifyPlay } = await import('../src/livetv/direct.js');
+    const auth = { userId: 'u1', exp: Math.floor(Date.now() / 1000) + 600 };
+    const m = playMediaUrl(TG, auth, long);
+    assert.ok(m.length < LONG_UPSTREAM, `${m.length} tegn`);
+    const mq = Object.fromEntries(new URL(m, 'http://x').searchParams);
+    assert.equal(verifyPlay('v', TG, mq, Date.now(), () => true)?.data, long);
+    const sq = Object.fromEntries(new URL(playSegmentUrl(TG, auth, `${long}&seg=1.ts`), 'http://x').searchParams);
+    assert.equal(verifyPlay('s', TG, sq, Date.now(), () => true)?.data, `${long}&seg=1.ts`);
+    assert.equal(verifyPlay('v', TG, sq, Date.now(), () => true), null, 'en segmentsignatur er ingen mediesignatur');
+  });
+
+  test('uten Pluto-økt: tydelig norsk grunn, og den gamle stitcheren som reserve', async () => {
+    pluto.forgetPluto();
+    const fake = { key: 'test-403', fetchJson: async () => ({ status: 403, json: { message: 'Forbidden' } }) };
+    assert.equal(await pluto.plutoSession(fake), null);
+    assert.match(pluto.plutoBootError('test-403')!, /Pluto TV ga ingen økt \(boot\.pluto\.tv svarte 403 – Pluto TV finnes trolig ikke i landet/);
+    assert.match(await pluto.plutoStreamUrl(TG, fake), /\/v1\/stitch\/embed\/hls\/channel\//);
+    const { plutoMasterFailure } = await import('../src/livetv/direct.js');
+    assert.equal(
+      plutoMasterFailure(403, pluto.plutoBootError('test-403')),
+      'Pluto TV ga 403 på hovedlisten – Pluto godtok ikke økten, eller kanalen sendes ikke i landet serveren (eller noden) står i. Pluto TV ga ingen økt (boot.pluto.tv svarte 403 – Pluto TV finnes trolig ikke i landet serveren (eller noden) står i)',
+    );
+    const down = { key: 'test-nede', fetchJson: async () => Promise.reject(new TypeError('fetch failed')) };
+    assert.equal(await pluto.plutoSession(down), null);
+    assert.match(pluto.plutoBootError('test-nede')!, /får ikke kontakt med boot\.pluto\.tv/);
+    pluto.forgetPluto();
+  });
+});
+
 describe('skjøter (#EXT-X-DISCONTINUITY) – reklameavbrudd', () => {
   test('medielisten: antall skjøter og hvilken del hvert segment hører til', () => {
     const m = parseMediaPlaylist(PLUTO_MEDIA, 'https://stitcher.pluto.tv/v2/x/720/playlist.m3u8');
@@ -469,6 +523,64 @@ describe('via en annen Skjold-node (falsk node, falske Pluto og SVT)', () => {
     assert.match(xml, /<title[^>]*>Top Gear<\/title>/);
     const feed = await inject('GET', `/api/livetv/feed/plutono.xml?k=${store.feedKey()}`);
     assert.equal(feed.status, 200);
+  });
+
+  test('lange Pluto-adresser (økt-token på flere kB): korte adresser i listene, både direkte og for Jellyfin', async () => {
+    const store = await import('../src/livetv/store.js');
+    const direct = await import('../src/livetv/direct.js');
+    const jwt = `eyJ${'x'.repeat(3200)}`;
+    upstream = (u) => {
+      if (u.hostname === 'boot.pluto.tv') return { type: 'application/json', body: JSON.stringify({ sessionToken: jwt, servers: { stitcher: 'https://stitcher.pluto.tv' }, stitcherParams: 'deviceId=d1&serverSideAds=true', refreshInSec: 3600 }) };
+      if (u.pathname === '/v2/guide/channels') return { type: 'application/json', body: JSON.stringify({ data: [{ id: TG, name: 'Top Gear' }] }) };
+      // Pluto gjentar tokenet i adressene til medielistene (masterJWTPassthrough)
+      if (u.pathname === `/v2/stitch/hls/channel/${TG}/master.m3u8`) return { body: `#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720\n720/playlist.m3u8?jwt=${jwt}&masterJWTPassthrough=true\n` };
+      if (u.pathname.endsWith('/720/playlist.m3u8')) return u.searchParams.get('jwt') === jwt ? { body: PLUTO_MEDIA } : { status: 401, body: 'avkortet token' };
+      if (u.pathname.endsWith('.ts')) return { type: 'video/mp2t', body: tsWith([0x1b, 0x0f]) };
+      return null;
+    };
+    pluto.forgetPluto();
+    forgetResolved('pluto-topgear');
+    direct.forgetHosts();
+    const row = store.channelById('pluto-topgear')!;
+    const r = await direct.directPlayFor(row, 'u1', 'original');
+    assert.ok(r.ok, JSON.stringify(r));
+    const auth = { userId: 'u1', exp: Math.floor(Date.now() / 1000) + 600 };
+    const master = await direct.directMaster(row, auth, 'original');
+    for (const l of master.split('\n')) assert.ok(l.length < 1000, `for lang linje i hovedlisten (${l.length} tegn)`);
+    const mq = Object.fromEntries(new URL(master.split('\n').find((l) => l.includes('/media.m3u8?'))!, 'http://x').searchParams);
+    const media = await direct.directMedia(row, auth, direct.verifyPlay('v', row.id, mq, Date.now(), () => true)!.data);
+    assert.equal(media.split('\n').filter((l) => l === '#EXT-X-DISCONTINUITY').length, 2);
+
+    // Jellyfin-veien: ffmpeg kutter adresser over 4096 tegn – Skjolds adresse til medielisten er kort
+    const ch = await inject('GET', `/api/livetv/feed/ch/pluto-topgear.m3u8?k=${store.feedKey()}`);
+    assert.equal(ch.status, 200, ch.raw);
+    const mediaUrl = ch.raw.split('\n').find((l) => l.includes('/api/livetv/stream/pluto-topgear/media.m3u8'))!;
+    assert.ok(mediaUrl.length < 1000, `${mediaUrl.length} tegn`);
+    const jm = await inject('GET', mediaUrl.replace(/^https?:\/\/[^/]+/, ''));
+    assert.equal(jm.status, 200, jm.raw);
+    assert.equal(jm.raw.split('\n').filter((l) => l === '#EXT-X-DISCONTINUITY').length, 2);
+  });
+
+  test('noden avviser Pluto-vertene: nodens feil vises (ikke en uklar feil fra den gamle stitcheren)', async () => {
+    const store = await import('../src/livetv/store.js');
+    const direct = await import('../src/livetv/direct.js');
+    const before = allowed;
+    allowed = ['svt.eksempel.no', 'api.svt.se'];
+    try {
+      pluto.forgetPluto();
+      forgetResolved('pluto-topgear');
+      direct.forgetHosts();
+      const { fetchJson, key } = net.netOf(net.relays()[0]!);
+      await assert.rejects(resolveStream(presetById('pluto-topgear')!, fetchJson, key), /Hytta.*boot\.pluto\.tv er ikke tillatt på noden.*Avvist nylig/);
+      const r = await direct.directPlayFor(store.channelById('pluto-topgear')!, 'u1', 'original');
+      assert.equal(r.ok, false);
+      assert.ok(!r.ok && r.fetchFailed, 'avspillingen faller ikke stille tilbake til Jellyfin');
+      assert.ok(!r.ok && /boot\.pluto\.tv er ikke tillatt/.test(r.reason), JSON.stringify(r));
+    } finally {
+      allowed = before;
+      pluto.forgetPluto();
+      forgetResolved('pluto-topgear');
+    }
   });
 
   test('slette noden fjerner rutene', async () => {
