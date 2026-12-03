@@ -4,7 +4,7 @@
 // Skjold-serveren, uten omkoding); feiler det, eller kommer det ikke bilde innen 8 s, åpner Jellyfin strømmen og leverer
 // HLS gjennom Skjold som før (docs/DIREKTE-TV.md).
 import type HlsType from 'hls.js';
-import { loadHls } from './hlsLoader';
+import { loadHlsFull as loadHls } from './hlsLoader';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { mediaUrl, imageUrl } from '../api/client';

@@ -37,9 +37,12 @@ API-et står i [API.md § Direkte-TV](API.md#direkte-tv-docsdirekte-tvmd).
 Kanaler med H.264 og AAC spilles direkte: klienten spiller kringkasterens egen HLS-strøm, men alt går gjennom
 Skjold-serveren. Jellyfin og ffmpeg er ikke med, så omkoding (vaapi) og tuner-adresser i Jellyfin kan ikke gi svart bilde.
 
-- **Når:** hovedlisten sier H.264 (`avc1`/`avc3`) og AAC (`mp4a.40.x`) i `CODECS`, lyden ligger i samme spor som bildet,
-  og medielisten svarer uten DRM. NRK1/NRK2/NRK3 (muxed-strømmen) er slik. Mangler `CODECS`, eller er det HEVC, AC-3 eller
-  egne lydspor, brukes Jellyfin som før.
+- **Når:** hovedlisten sier H.264 (`avc1`/`avc3`) og AAC (`mp4a.40.x`) i `CODECS`, og medielisten svarer uten DRM.
+  Varianter med lyden i samme spor som bildet foretrekkes (NRK1/NRK2/NRK3). Har ingen variant det, spilles lyden fra et
+  eget spor (SVT, fMP4/CMAF): hovedlisten har da lydsporene med, og norsk/svensk/dansk originallyd er standard – aldri
+  synstolking («Uppläst undertext», `sv-x-tal`) når det finnes andre. Nettleseren bruker da hele hls.js (filmer og serier
+  bruker «light»-utgaven), Apple-appene AVPlayer og Android ExoPlayer. Mangler `CODECS`, eller er det HEVC eller AC-3,
+  brukes Jellyfin som før.
 - **Hovedlisten** (`/api/livetv/play/<kanal>/master.m3u8`) har variantene opp til kvaliteten brukeren har valgt
   (Skjolds valg først). Medielistene peker til Skjold.
 - **Medielisten** hentes fersk fra kringkasteren og kortes ned til de siste 15 segmentene, med live-kanten som start
@@ -584,5 +587,5 @@ og på/av. Bruk bare kilder du har lov til å bruke.
 - Ingen tidsforskyvning utover det HLS-vinduet strømmen selv har (men planlagte opptak, se [Opptak](#opptak-dvr-og-reklamehopp)).
 - Spilleren for direkte-TV er en egen skjerm (`/tv/play/:kanal`) med filmspillerens utseende – den har ikke miniavspiller
   eller casting ennå.
-- Direkte avspilling via Skjold tar ikke med undertekster fra kringkasteren (egne undertekstlister) eller egne lydspor.
+- Direkte avspilling via Skjold tar ikke med undertekster fra kringkasteren (egne undertekstlister).
 - Appene har ikke «Manuelt opptak» (kanal, start og slutt) ennå; det finnes på web.

@@ -5,7 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_API_BASE?: string;
 }
 
-// hls.js ships a "light" build (no EME / alt-audio / subtitle parsing – none of which we use)
+// hls.js ships a "light" build (no EME / alt-audio / subtitle parsing) – used for films and series; live TV loads the full build
 // without its own type declarations; it has the same API as the full build.
 declare module 'hls.js/light' {
   import Hls from 'hls.js';
