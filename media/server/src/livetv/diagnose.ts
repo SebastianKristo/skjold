@@ -283,7 +283,7 @@ export async function diagnoseStream(
 
   if (plutoErrorClip(mediaText)) {
     step('Pluto', false, 'segmentene er Plutos feilklipp («plutotv_error»), ikke sendingen');
-    return fail('Pluto TV sender bare feilklippet sitt (ikke sendingen). Pluto godtar ikke økten fra serveren, eller kanalen sendes ikke i landet serveren (eller noden) står i. Prøv igjen om litt – Skjold henter da en ny Pluto-økt.');
+    return fail('Pluto TV sender bare feilklippet sitt (ikke sendingen). Pluto godtar ikke økten fra serveren, eller kanalen sendes ikke i landet serveren (eller noden) står i. Skjold prøver tre måter å be om økten på (korte adresser, som nettleseren og den gamle stitcheren), og husker den som virker.');
   }
   const media = parseMediaPlaylist(mediaText, mediaUrl);
   d.playlist = {

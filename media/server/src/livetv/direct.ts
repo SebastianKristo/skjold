@@ -27,7 +27,7 @@ import { derivedSecret, fetchMediaPlaylist, packUpstream, segmentName, unpackUps
 import { presetById, type PresetChannel } from './presets.js';
 import { forgetResolved, isPlutoRow, resolveRow } from './resolve.js';
 import { netFor, type Net } from './net.js';
-import { forgetPlutoSession, plutoBootError } from './pluto.js';
+import { PLUTO_PROFILES, forgetPlutoSession, nextPlutoProfile, plutoBootError } from './pluto.js';
 import { sourceById, type ChannelRow } from './store.js';
 
 /** Segmenter fra live-kanten i medielisten klienten får (ca. 60 s hos NRK) */
@@ -434,8 +434,10 @@ export async function directPlayFor(
     if (r.status >= 400) return { ok: false, reason: `${isPlutoRow(row) ? 'Pluto TV' : 'kilden'} ga ${r.status} på medielisten`, fetchFailed: true };
     const mediaText = r.body.toString('utf8');
     if (isPlutoRow(row) && plutoErrorClip(mediaText)) {
-      // Pluto sender feilklippet sitt: ny økt (og andre gang ny enhets-id), så prøv igjen
-      forgetPlutoSession(netFor(row).key, attempt >= 1);
+      // Pluto sender feilklippet sitt: neste måte å be om økten på (pluto.ts, PLUTO_PROFILES), så prøv igjen. Etter en
+      // hel runde uten hell får serveren også ny enhets-id.
+      const key = netFor(row).key;
+      forgetPlutoSession(key, nextPlutoProfile(key) === PLUTO_PROFILES[0]);
       masters.delete(row.id);
       forgetResolved(row.id);
       if (attempt < 2 && Date.now() < deadline) return directPlayFor(row, userId, qualityId, fetcher, attempt + 1, deadline);
@@ -462,7 +464,7 @@ export async function directPlayFor(
 
 /** Norsk forklaring når Pluto bare sender feilklippet sitt */
 export const PLUTO_ERROR_CLIP =
-  'Pluto TV sender bare feilklippet sitt for denne kanalen (ikke sendingen). Pluto godtar ikke økten fra serveren, eller kanalen sendes ikke i landet serveren (eller noden) står i. Skjold har prøvd med ny økt og ny enhets-id';
+  'Pluto TV sender bare feilklippet sitt for denne kanalen (ikke sendingen). Pluto godtar ikke økten fra serveren, eller kanalen sendes ikke i landet serveren (eller noden) står i. Skjold har prøvd tre måter å be om økten på (korte adresser, som nettleseren og den gamle stitcheren)';
 
 /** For «Test»: kan kanalen spilles direkte (ut fra variantene i hovedlisten og krypteringen)? */
 export function directVerdict(masterText: string | null, drm: boolean, assumeH264Aac = false): { ok: boolean; codecs: string[]; reason: string | null } {

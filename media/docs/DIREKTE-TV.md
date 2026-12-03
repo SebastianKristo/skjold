@@ -362,8 +362,17 @@ Plex, Roku) er lovlige i sine egne apper; Skjold henter ikke ut adresser fra dem
 
 
 **Feilklippet («plutotv_error»):** godtar ikke Pluto økten, sender stitcheren et kort feilklipp i stedet for sendingen
-(segmentadresser med `plutotv_error` – ofte uten oppløsning og kodeker i hovedlisten). Skjold kjenner det igjen: ny økt,
-så ny enhets-id, så en klar feilmelding («Pluto TV sender bare feilklippet sitt …»). «Test» viser det som et eget steg.
+(segmentadresser med `plutotv_error` – ofte uten oppløsning og kodeker i hovedlisten). Skjold kjenner det igjen og
+prøver neste måte å be om økten på (`PLUTO_PROFILES` i `server/src/livetv/pluto.ts`):
+
+1. **Korte adresser:** reklamen settes inn hos Pluto (`serverSideAds=true`) og «ikke spor meg» (`isClientDNT`).
+2. **Som nettleseren:** slik Plutos nettspiller og de kjente åpne Pluto-verktøyene spør (`serverSideAds=false`, ingen DNT,
+   `includeExtendedEvents=true`).
+3. **Gammel stitcher:** Plutos v1-stitcher uten økt.
+
+Måten som virker, huskes per nett (direkte eller via en node). Etter en hel runde uten hell får serveren ny enhets-id, og
+spilleren får en klar feilmelding («Pluto TV sender bare feilklippet sitt …»). Nye forsøk startes bare innenfor 25 sekunder.
+«Test» prøver de samme måtene, viser feilklippet som et eget steg, og sier i kildelinjen hvilken måte som ble brukt.
 Alt mot Pluto (boot, kanalliste, lister, nøkkel og segmenter) sendes med en vanlig nettleser-brukeragent og opphavet
 pluto.tv, slik Plutos nettspiller gjør. Pluto-varianter uten oppløsning og kodeker regnes som H.264 + AAC med bilde, så
 de spilles direkte via Skjold.
