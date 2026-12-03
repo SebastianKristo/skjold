@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-vpn</Name>
+  <Repository>qmcgaw/gluetun:v3</Repository>
+  <Registry>https://hub.docker.com/r/qmcgaw/gluetun</Registry>
+  <Network>skjold</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold/blob/main/media/docs/DIREKTE-TV.md</Support>
+  <Project>https://github.com/qdm12/gluetun</Project>
+  <Overview>VPN-utgang for Direkte-TV i Skjold Media: Proton VPN (WireGuard) med en HTTP-proxy på port 8888. Bare kanalene du velger i Skjold Media (f.eks. DR fra Danmark) går gjennom den. Resten av serveren, også NRK, går rett ut. Legg den til i Skjold Media under Innstillinger › Direkte-TV › Utganger › VPN (proxy) med adressen http://skjold-vpn:8888. Danmark krever trolig et betalt Proton-abonnement. Ingen port ut mot hjemmenettet: bare containerne på nettverket skjold når proxyen. Bygger på Gluetun (MIT).</Overview>
+  <Category>Network:VPN</Category>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-media.png</Icon>
+  <ExtraParams>--restart unless-stopped --cap-add NET_ADMIN --cap-drop MKNOD --cap-drop AUDIT_WRITE --cap-drop SYS_CHROOT --cap-drop SETFCAP --device /dev/net/tun --security-opt no-new-privileges=true --pids-limit 256 --memory 256m</ExtraParams>
+  <Config Name="WireGuard-nøkkel" Target="WIREGUARD_PRIVATE_KEY" Default="" Mode="" Description="Den private WireGuard-nøkkelen fra Proton: account.proton.me › Nedlastinger › WireGuard › velg en server i Danmark › kopier PrivateKey. Del den aldri." Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="Land" Target="SERVER_COUNTRIES" Default="Denmark" Mode="" Description="Landet VPN-en kobler til. Denmark for DR og de regionale danske kanalene." Type="Variable" Display="always" Required="true" Mask="false">Denmark</Config>
+  <Config Name="Appdata" Target="/gluetun" Default="/mnt/user/appdata/skjold/vpn" Mode="rw" Description="Gluetuns serverliste og innstillinger." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold/vpn</Config>
+  <Config Name="Proxy-brukernavn" Target="HTTPPROXY_USER" Default="" Mode="" Description="Valgfritt. Fyll inn det samme i Skjold Media." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Proxy-passord" Target="HTTPPROXY_PASSWORD" Default="" Mode="" Description="Valgfritt. Fyll inn det samme i Skjold Media." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="VPN-leverandør" Target="VPN_SERVICE_PROVIDER" Default="protonvpn" Mode="" Description="Ikke endre." Type="Variable" Display="advanced" Required="true" Mask="false">protonvpn</Config>
+  <Config Name="VPN-type" Target="VPN_TYPE" Default="wireguard" Mode="" Description="Ikke endre." Type="Variable" Display="advanced" Required="true" Mask="false">wireguard</Config>
+  <Config Name="HTTP-proxy" Target="HTTPPROXY" Default="on" Mode="" Description="Proxyen Skjold Media bruker. Ikke endre." Type="Variable" Display="advanced" Required="true" Mask="false">on</Config>
+  <Config Name="Proxy-adresse" Target="HTTPPROXY_LISTENING_ADDRESS" Default=":8888" Mode="" Description="Port 8888 inne i nettverket skjold. Ikke endre." Type="Variable" Display="advanced" Required="true" Mask="false">:8888</Config>
+  <Config Name="Tidssone" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>

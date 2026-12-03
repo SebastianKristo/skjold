@@ -12,8 +12,13 @@
  *     → nodens egne feil: x-skjold-videresend: feil og { error } (401 token, 403 vert ikke tillatt, 503 slått av)
  *   GET <node>/api/videresend/status                 Authorization: Bearer <token>
  *     → { ok, navn, versjon, land, landNavn, verter }
+ *
+ * En utgang kan også være en VPN-proxy (kind «proxy», docs/DIREKTE-TV.md § VPN-utgang med Proton VPN): en HTTP-proxy,
+ * f.eks. Gluetun med Proton VPN til Danmark (http://skjold-vpn:8888). Da går de samme forespørslene for kanalen
+ * gjennom proxyen med HTTPS CONNECT. Resten av serveren (og NRK) går fortsatt rett ut.
  */
 import crypto from 'node:crypto';
+import { ProxyAgent, fetch as undiciFetch } from 'undici';
 import { HttpError, badRequest } from '../util/misc.js';
 import { defaultFetcher, fetchHeaders, readFetched, userAgentFor, type Fetcher } from './hls.js';
 import { presetById, PRESET_GROUPS } from './presets.js';
@@ -53,13 +58,22 @@ export const RELAY_HEADERS = ['range', 'origin', 'referer', 'user-agent', 'accep
 /** Verdien i kanal-overstyringen som betyr «rett fra denne serveren», selv om gruppen går via en node */
 export const DIRECT = 'direkte';
 
+/** «node» = en annen Skjold-node (Skjold Backup), «proxy» = en VPN-proxy (f.eks. Gluetun med Proton VPN) */
+export type RelayKind = 'node' | 'proxy';
+
 export interface Relay {
   id: string;
-  /** Navnet eieren ser, f.eks. «Hytta» */
+  /** Lagrede utganger fra før VPN-utgangen fantes, har ikke `kind`: de er noder. Les den med `relayKind`. */
+  kind?: RelayKind;
+  /** Navnet eieren ser, f.eks. «Hytta» eller «Danmark (VPN)» */
   name: string;
-  /** Adressen over Tailscale, f.eks. http://hytta.tailnet-navn.ts.net:8091 */
+  /** Noden over Tailscale, f.eks. http://hytta.tailnet-navn.ts.net:8091, eller proxyen, f.eks. http://skjold-vpn:8888 */
   url: string;
+  /** Nodens token (tomt for en proxy) */
   token: string;
+  /** Brukernavn og passord for proxyen (valgfritt; aldri i adressen) */
+  username?: string | null;
+  password?: string | null;
   /** Landet noden så ut til å stå i ved siste «Test forbindelse» (ISO 3166, f.eks. SE) */
   country: string | null;
   checkedAt: string | null;
@@ -74,7 +88,12 @@ export interface RelayRoutes {
   channels: Record<string, string>;
 }
 
-export const relays = (): Relay[] => meta<Relay[]>('relays', []);
+export const relayKind = (r: Pick<Relay, 'kind'>): RelayKind => (r.kind === 'proxy' ? 'proxy' : 'node');
+export const isProxy = (r: Pick<Relay, 'kind'> | null | undefined) => !!r && relayKind(r) === 'proxy';
+/** «noden «Hytta»» eller «VPN-utgangen «Danmark»» – til feilmeldinger */
+export const exitLabel = (r: Pick<Relay, 'kind' | 'name'>) => (isProxy(r) ? `VPN-utgangen «${r.name}»` : `noden «${r.name}»`);
+
+export const relays = (): Relay[] => meta<Relay[]>('relays', []).map((r) => ({ ...r, kind: relayKind(r) }));
 export const relayById = (id: string | null | undefined) => (id ? relays().find((r) => r.id === id) ?? null : null);
 export const relayRoutes = (): RelayRoutes => ({ groups: {}, sources: {}, channels: {}, ...meta<Partial<RelayRoutes>>('relayRoutes', {}) });
 export const setRelayRoutes = (r: RelayRoutes) => setMeta('relayRoutes', r);
@@ -95,6 +114,10 @@ export const relayForGroup = (group: string) => relayById(relayRoutes().groups[g
 
 /** Når den første noden legges til: SVT-kanalene går gjennom den (SVT er sperret utenfor Sverige). */
 export const DEFAULT_RELAY_GROUPS = ['se'];
+/** Når den første VPN-utgangen legges til: DR og de regionale danske kanalene går gjennom den. NRK går aldri via VPN. */
+export const DEFAULT_PROXY_GROUPS = ['dk'];
+/** Landet trafikken skal ut i for en kanalgruppe (til «Test forbindelse») */
+export const GROUP_COUNTRY: Record<string, string> = { no: 'NO', se: 'SE', dk: 'DK' };
 
 // ---------------------------------------------------------------- validering (eksportert for testene)
 
@@ -118,6 +141,44 @@ export function validRelayToken(v: unknown): string {
   if (s.length < 16) throw badRequest('Tokenet må ha minst 16 tegn (kopier det fra Skjold Backup på noden)');
   if (s.length > 200 || !/^[\x21-\x7e]+$/.test(s)) throw badRequest('Tokenet kan ikke ha mellomrom eller spesialtegn utenom vanlige ASCII-tegn');
   return s;
+}
+
+/** Adressen til VPN-proxyen: bare http:// eller https://, vert og port. Innloggingsdata hører hjemme i egne felt. */
+export function validProxyUrl(v: unknown): string {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s) throw badRequest('Adressen til proxyen mangler (f.eks. http://skjold-vpn:8888)');
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    throw badRequest('Adressen til proxyen er ikke gyldig (f.eks. http://skjold-vpn:8888)');
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw badRequest('Adressen til proxyen må begynne med http:// eller https://');
+  if (u.username || u.password) throw badRequest('Ikke legg brukernavn eller passord i adressen – bruk feltene for brukernavn og passord');
+  if (u.search || u.hash) throw badRequest('Adressen til proxyen skal ikke ha ? eller #');
+  if (u.pathname && u.pathname !== '/') throw badRequest('Adressen til proxyen skal bare ha vert og port, f.eks. http://skjold-vpn:8888');
+  return `${u.protocol}//${u.host}`;
+}
+
+/** Brukernavn eller passord for proxyen: valgfritt (tomt = ingen), vanlige tegn, ikke kolon i brukernavnet. */
+export function validProxyCredential(v: unknown, what: 'brukernavn' | 'passord'): string | null {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s) return null;
+  if (s.length > 200 || /[\x00-\x1f\x7f]/.test(s)) throw badRequest(`Ugyldig ${what} for proxyen`);
+  if (what === 'brukernavn' && s.includes(':')) throw badRequest('Brukernavnet for proxyen kan ikke ha kolon');
+  return s;
+}
+
+/** Adressen uten innloggingsdata (til logger og feilmeldinger), selv om noen skulle ha lagret den med. */
+export function safeUrl(v: string): string {
+  try {
+    const u = new URL(v);
+    u.username = '';
+    u.password = '';
+    return u.toString().replace(/\/$/, '');
+  } catch {
+    return v.replace(/\/\/[^/@]*@/, '//');
+  }
 }
 
 export function validRouteKey(kind: unknown, key: unknown): { kind: keyof RelayRoutes; key: string } {
@@ -156,6 +217,7 @@ export async function relayFetch(
   init: { headers?: Record<string, string>; signal?: AbortSignal } = {},
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ res: Response; finalUrl: string }> {
+  if (isProxy(relay)) return proxyFetch(relay, url, init);
   let res: Response;
   try {
     res = await fetchImpl(`${relay.url}${RELAY_PATH}?u=${encodeURIComponent(url)}`, { headers: relayHeaders(relay, init.headers ?? {}), signal: init.signal, redirect: 'manual' });
@@ -182,6 +244,94 @@ export async function relayFetch(
     throw new RelayError(`Noden «${relay.name}»: ${msg}`);
   }
   return { res, finalUrl: res.headers.get('x-skjold-url') || url };
+}
+
+// ---------------------------------------------------------------- henting gjennom VPN-proxyen
+
+const agents = new Map<string, ProxyAgent>();
+let proxyCa: string | null = null;
+
+/** Bare for testene: stol på et eget rotsertifikat for kildene bak proxyen (falske HTTPS-kilder). */
+export function setProxyCaForTests(ca: string | null) {
+  proxyCa = ca;
+  forgetProxyAgents();
+}
+
+/** Lukker tilkoblingene til proxyene (etter endringer i utgangene). */
+export function forgetProxyAgents() {
+  for (const a of agents.values()) void a.close().catch(() => undefined);
+  agents.clear();
+}
+
+function proxyAgentFor(relay: Relay): ProxyAgent {
+  const key = `${relay.id}|${relay.url}|${relay.username ?? ''}|${relay.password ?? ''}`;
+  let a = agents.get(key);
+  if (!a) {
+    const token = relay.username || relay.password ? `Basic ${Buffer.from(`${relay.username ?? ''}:${relay.password ?? ''}`).toString('base64')}` : undefined;
+    a = new ProxyAgent({ uri: relay.url, token, ...(proxyCa ? { requestTls: { ca: proxyCa } } : {}) });
+    agents.set(key, a);
+  }
+  return a;
+}
+
+/** Forklarer hvorfor hentingen gjennom proxyen feilet, på norsk. Inneholder aldri brukernavn eller passord. */
+export function proxyNetError(e: any, relay: Pick<Relay, 'name' | 'url'>): string {
+  const label = `VPN-utgangen «${relay.name}»`;
+  if (e?.name === 'TimeoutError') return `${label}: svarte ikke i tide – er VPN-tunnelen oppe? Se loggen til Gluetun`;
+  // undici pakker årsaken inn i flere lag (fetch failed › DOMException › RequestAbortedError / AggregateError)
+  const chain: any[] = [];
+  for (let x = e, i = 0; x && i < 6; x = x.cause, i++) {
+    chain.push(x);
+    if (Array.isArray(x.errors)) chain.push(...x.errors);
+  }
+  const status = chain.map((x) => /Proxy response \((\d{3})\)/.exec(String(x?.message ?? ''))?.[1]).find(Boolean);
+  const c = chain.find((x) => typeof x?.code === 'string' && x.code !== 'UND_ERR_ABORTED') ?? e?.cause ?? e ?? {};
+  if (status) {
+    const why =
+      status === '407'
+        ? 'feil eller manglende brukernavn og passord for proxyen (HTTPPROXY_USER og HTTPPROXY_PASSWORD i Gluetun)'
+        : /^50[234]$/.test(status)
+          ? 'VPN-tunnelen er trolig nede, eller kilden kan ikke nås fra VPN-landet. Se loggen til Gluetun'
+          : 'se loggen til Gluetun';
+    return `${label}: Proxyen avviser forespørselen (${status}) – ${why}`;
+  }
+  const code = typeof c.code === 'string' ? c.code : '';
+  const where = safeUrl(relay.url);
+  switch (code) {
+    case 'ENOTFOUND':
+    case 'EAI_AGAIN':
+      return `${label}: VPN-beholderen svarer ikke – fant ikke navnet i ${where}. Ligger Skjold Media og Gluetun i samme Docker-nett, og er profilen «vpn» startet?`;
+    case 'ECONNREFUSED':
+      return `${label}: VPN-beholderen svarer ikke – ${where} nektet tilkoblingen. Kjører Gluetun, med HTTPPROXY=on og porten 8888?`;
+    case 'EHOSTUNREACH':
+    case 'ENETUNREACH':
+    case 'ETIMEDOUT':
+    case 'UND_ERR_CONNECT_TIMEOUT':
+      return `${label}: VPN-beholderen svarer ikke – ingen vei til ${where}`;
+    case 'ECONNRESET':
+    case 'UND_ERR_SOCKET':
+      return `${label}: tilkoblingen ble brutt (VPN-tunnelen kan ha falt ut)`;
+    default:
+      return `${label}: ${code ? `${code}${c.message ? `: ${c.message}` : ''}` : String(e?.message ?? e)}`;
+  }
+}
+
+/**
+ * Én henting gjennom VPN-proxyen (HTTPS CONNECT; også http://-kilder går i en tunnel). Følger omdirigeringer, og
+ * `finalUrl` er adressen etter dem. Feil før svaret (proxyen svarer ikke eller avviser) kastes som RelayError.
+ */
+export async function proxyFetch(
+  relay: Relay,
+  url: string,
+  init: { headers?: Record<string, string>; signal?: AbortSignal } = {},
+): Promise<{ res: Response; finalUrl: string }> {
+  try {
+    const res = (await undiciFetch(url, { headers: init.headers ?? {}, signal: init.signal, redirect: 'follow', dispatcher: proxyAgentFor(relay) })) as unknown as Response;
+    return { res, finalUrl: res.url || url };
+  } catch (e: any) {
+    if (e?.name === 'AbortError' && init.signal?.aborted) throw e;
+    throw new RelayError(proxyNetError(e, relay));
+  }
 }
 
 export function relayFetcher(relay: Relay, fetchImpl: typeof fetch = fetch): Fetcher {
@@ -280,14 +430,89 @@ export interface RelayTest {
   hosts: string[];
   /** SVTs eget svar gjennom noden: «ok» (strømmen finnes), «sperret», «ikke tillatt» (svt.se er ikke på listen) eller null */
   svt: string | null;
+  /** «node» eller «proxy» (VPN) */
+  kind: RelayKind;
+  /** Bare VPN: DRs svar gjennom proxyen: «ok», «sperret» (403/451), «svarte …» eller null (ikke prøvd) */
+  dr: string | null;
+  /** Bare VPN: landet trafikken burde komme ut i (ut fra gruppene som går via utgangen, ellers Danmark) */
+  expected: string | null;
+  expectedName: string | null;
+  /** Forbindelsen virker, men noe er galt (feil land, DR sperrer) */
+  warning: string | null;
   error: string | null;
   ms: number;
 }
 
-/** «Test forbindelse»: når vi noden, godtar den tokenet, hvilket land står den i, og svarer SVT gjennom den? */
-export async function testRelay(relay: Relay, fetchImpl: typeof fetch = fetch): Promise<RelayTest> {
+/** Ren: landet en VPN-utgang skal ut i: landet til gruppene som går via den (no/se/dk), ellers Danmark. */
+export function expectedCountry(relay: Pick<Relay, 'id'>, routes: RelayRoutes): string {
+  const set = new Set(Object.entries(routes.groups).filter(([, v]) => v === relay.id).map(([g]) => GROUP_COUNTRY[g]).filter((c): c is string => !!c));
+  return set.size === 1 ? [...set][0]! : 'DK';
+}
+
+/** DR1s direktestrøm: svarer den gjennom VPN-en, slipper DR oss inn. */
+function drTestUrl(): string | null {
+  const s = presetById('dr1')?.stream as { kind: string; url?: string } | undefined;
+  return s?.kind === 'hls' && s.url ? s.url : null;
+}
+
+/**
+ * «Test forbindelse» for en VPN-utgang: svarer proxyen, hvilket land kommer trafikken ut i (Cloudflares «trace»
+ * gjennom proxyen, som `homeCountry`), og svarer DR gjennom den?
+ */
+async function testProxy(relay: Relay, fetchImpl: typeof fetch, expected: string): Promise<RelayTest> {
   const started = Date.now();
-  const out: RelayTest = { ok: false, node: null, version: null, country: null, countryName: null, home: null, homeName: null, hosts: [], svt: null, error: null, ms: 0 };
+  const out: RelayTest = {
+    ok: false, node: null, version: null, country: null, countryName: null, home: null, homeName: null, hosts: [], svt: null,
+    kind: 'proxy', dr: null, expected, expectedName: countryName(expected), warning: null, error: null, ms: 0,
+  };
+  const home = homeCountry(fetchImpl);
+  try {
+    const { res } = await proxyFetch(relay, 'https://www.cloudflare.com/cdn-cgi/trace', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(10_000) });
+    const body = await res.text().catch(() => '');
+    if (!res.ok) throw new RelayError(`${exitLabel(relay)}: landoppslaget svarte ${res.status} gjennom proxyen`);
+    out.country = parseCountry(body);
+    out.countryName = countryName(out.country);
+    out.ok = true;
+  } catch (e: any) {
+    out.error = e instanceof RelayError ? e.message : proxyNetError(e, relay);
+  }
+  const warnings: string[] = [];
+  if (out.ok) {
+    if (!out.country) warnings.push('Fant ikke landet trafikken kommer ut i.');
+    else if (out.country !== expected) {
+      warnings.push(
+        `Landet er ikke ${countryName(expected)}: trafikken kommer ut i ${out.countryName}. Sett SERVER_COUNTRIES=${expected === 'DK' ? 'Denmark' : countryName(expected)} i Gluetun og start beholderen på nytt.`,
+      );
+    }
+    const dr = drTestUrl();
+    if (dr) {
+      try {
+        const { res } = await proxyFetch(relay, dr, { headers: { 'User-Agent': UA, Accept: '*/*' }, signal: AbortSignal.timeout(10_000) });
+        void res.body?.cancel().catch(() => undefined);
+        out.dr = res.ok ? 'ok' : res.status === 403 || res.status === 451 ? 'sperret' : `svarte ${res.status}`;
+        if (res.status === 403) warnings.push('DR svarer 403. Det kan bety at DR sperrer VPN-adressen. Prøv en annen dansk server i Gluetun (SERVER_CITIES eller SERVER_HOSTNAMES), eller bruk en Skjold-node på en vanlig dansk adresse.');
+        else if (!res.ok) warnings.push(`DR svarer ${res.status} gjennom VPN-en.`);
+      } catch (e: any) {
+        out.dr = null;
+        warnings.push(`Fikk ikke svar fra DR gjennom VPN-en (${e instanceof RelayError ? e.message : String(e?.message ?? e)}).`);
+      }
+    }
+  }
+  out.warning = warnings.length ? warnings.join(' ') : null;
+  out.home = await home;
+  out.homeName = countryName(out.home);
+  out.ms = Date.now() - started;
+  return out;
+}
+
+/** «Test forbindelse»: når vi noden, godtar den tokenet, hvilket land står den i, og svarer SVT gjennom den? */
+export async function testRelay(relay: Relay, fetchImpl: typeof fetch = fetch, routes: RelayRoutes = relayRoutes()): Promise<RelayTest> {
+  if (isProxy(relay)) return testProxy(relay, fetchImpl, expectedCountry(relay, routes));
+  const started = Date.now();
+  const out: RelayTest = {
+    ok: false, node: null, version: null, country: null, countryName: null, home: null, homeName: null, hosts: [], svt: null,
+    kind: 'node', dr: null, expected: null, expectedName: null, warning: null, error: null, ms: 0,
+  };
   const home = homeCountry(fetchImpl);
   try {
     const res = await fetchImpl(`${relay.url}${RELAY_PATH}/status`, { headers: { Authorization: `Bearer ${relay.token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
@@ -321,6 +546,6 @@ export async function testRelay(relay: Relay, fetchImpl: typeof fetch = fetch): 
 /** Kaster en norsk feil når en kanal skal via en node som ikke finnes lenger. */
 export function requireRelay(id: string): Relay {
   const r = relayById(id);
-  if (!r) throw new HttpError(404, 'Noden finnes ikke');
+  if (!r) throw new HttpError(404, 'Utgangen finnes ikke');
   return r;
 }
