@@ -11,6 +11,7 @@ import { netOf, relayFor, relayForGroup } from './net.js';
 import { fetchPlutoEpg, findPlutoChannel, isPlutoUrl, plutoChannelId } from './pluto.js';
 import { viaSkjold } from './resolve.js';
 import { jellyfinLogoUrl } from './logos.js';
+import { loadOpenGuide, openGuideProgrammes, type FetchBuffer, type OpenGuideCode } from './openguide.js';
 
 const DAY = 86400_000;
 
@@ -59,7 +60,7 @@ export function forgetGuide() {
 }
 
 /** Programmer for de ferdige kanalene fra NRK/SVT, plassholdere for resten. Feil per kringkaster samles i status. */
-export async function presetProgrammes(rows: ChannelRow[], nowMs = Date.now()): Promise<{ programmes: Programme[]; errors: string[]; withGuide: number }> {
+export async function presetProgrammes(rows: ChannelRow[], nowMs = Date.now(), fetchOpen?: FetchBuffer): Promise<{ programmes: Programme[]; errors: string[]; withGuide: number }> {
   const from = nowMs - DAY;
   const to = nowMs + 7 * DAY;
   const days = Array.from({ length: 8 }, (_v, i) => osloDate(from + i * DAY));
@@ -101,6 +102,26 @@ export async function presetProgrammes(rows: ChannelRow[], nowMs = Date.now()): 
       programmes.push(...(await fetchSvtEpg(svt, days[0]!, days[days.length - 1]!, svtKey)));
     } catch (e: any) {
       errors.push(`SVT-tablå: ${e?.message ?? e}`);
+    }
+  }
+  // Åpen XMLTV-reserve for kanalene som ennå ikke har noe (DR, og SVT uten nøkkel)
+  const byCode = new Map<OpenGuideCode, { names: string[]; tvgId: string; kids: boolean }[]>();
+  const done = new Set(programmes.map((p) => p.channel));
+  for (const c of rows) {
+    const p = presetById(c.preset_id);
+    if (!p?.openGuide || done.has(c.tvg_id)) continue;
+    const list = byCode.get(p.openGuide.code) ?? [];
+    list.push({ names: p.openGuide.names, tvgId: c.tvg_id, kids: !!p.kids });
+    byCode.set(p.openGuide.code, list);
+  }
+  for (const [code, wanted] of byCode) {
+    try {
+      const file = await loadOpenGuide(code, fetchOpen, nowMs);
+      const r = openGuideProgrammes(file, wanted, from, to);
+      programmes.push(...r.programmes);
+      if (r.missing.length) errors.push(`Åpen tablå (${code}): fant ikke ${r.missing.join(', ')}`);
+    } catch (e: any) {
+      errors.push(`Åpen tablå (${code}): ${e?.message ?? e}`);
     }
   }
   const covered = new Set(programmes.map((p) => p.channel));

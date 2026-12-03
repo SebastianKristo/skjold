@@ -288,14 +288,17 @@ bygges av «Docker-images» når endringen er på `main`.
 | 3 | NRK3 | bare i Norge | psapi `…/channel/nrk3` | NRK psapi |
 | 4 | NRK Super | bare i Norge | psapi `…/channel/nrksuper` | NRK psapi |
 | 5 | NRK Tegnspråk | bare i Norge | psapi (id-en er ikke dokumentert – Skjold prøver `nrk1_tegnspraak`, `nrktegnspraak`, `tegnspraak`) | ingen egen tablå |
-| 11 | SVT1 | bare i Sverige | SVTs video-API: `api.svt.se/video/ch-svt1` ([svtplay.se/kanaler/svt1](https://www.svtplay.se/kanaler/svt1)) | SVT Tablåtjänsten (krever nøkkel) |
-| 12 | SVT2 | bare i Sverige | `api.svt.se/video/ch-svt2` | Tablåtjänsten |
-| 13 | SVT Barn | bare i Sverige | `api.svt.se/video/ch-svtbarn` | Tablåtjänsten |
-| 14 | Kunskapskanalen | bare i Sverige | `api.svt.se/video/ch-kunskapskanalen` | Tablåtjänsten |
-| 15 | SVT24 | bare i Sverige | `api.svt.se/video/ch-svt24` | Tablåtjänsten |
-| 21 | DR1 | bare i Danmark | DRs egen strøm i DRTV (`drlive01hls.akamaized.net`) ([dr.dk/drtv](https://www.dr.dk/drtv/)) | ingen offentlig tablå-API |
-| 22 | DR2 | bare i Danmark | DRTV (`drlive02hls.akamaized.net`) | – |
-| 23 | DR Ramasjang | bare i Danmark | DRTV (`drlive03hls.akamaized.net`) | – |
+| 11 | SVT1 | bare i Sverige | SVTs video-API: `api.svt.se/video/ch-svt1` ([svtplay.se/kanaler/svt1](https://www.svtplay.se/kanaler/svt1)) | SVT Tablåtjänsten (med nøkkel), ellers åpen XMLTV (epgshare01 `SE1`) |
+| 12 | SVT2 | bare i Sverige | `api.svt.se/video/ch-svt2` | Tablåtjänsten / `SE1` |
+| 13 | SVT Barn | bare i Sverige | `api.svt.se/video/ch-svtbarn` | Tablåtjänsten / `SE1` |
+| 14 | Kunskapskanalen | bare i Sverige | `api.svt.se/video/ch-kunskapskanalen` | Tablåtjänsten / `SE1` |
+| 15 | SVT24 | bare i Sverige | `api.svt.se/video/ch-svt24` | Tablåtjänsten / `SE1` |
+| 21 | DR1 | bare i Danmark | DRs egen strøm i DRTV (`drlive01hls.akamaized.net`) ([dr.dk/drtv](https://www.dr.dk/drtv/)) | åpen XMLTV (epgshare01 `DK1`) – DR har ingen offentlig tablå-API |
+| 22 | DR2 | bare i Danmark | DRTV (`drlive02hls.akamaized.net`) | `DK1` |
+| 23 | DR Ramasjang | bare i Danmark | DRTV (`drlive03hls.akamaized.net`) | `DK1` |
+| 24 | Folketinget TV | trolig bare i Danmark | Folketingets egen strøm (Kaltura, `cdnapi.kaltura.com`), [ft.dk](https://www.ft.dk/da/aktuelt/tv-fra-folketinget) | `DK1` |
+| 25 | TV Syd+ | trolig bare i Danmark | TV SYDs egen strøm (`cdn.jwplayer.com`), [tvsyd.dk](https://www.tvsyd.dk/) | `DK1` |
+| 26 | TV 2 Bornholm | trolig bare i Danmark | TV 2 Bornholms egen strøm (`jwplive.com`), [tv2bornholm.dk](https://www.tv2bornholm.dk/) | `DK1` |
 | 31 | DW English | hele verden | Deutsche Welles egen strøm (`dwamdstream102.akamaized.net`), [dw.com/en/live-tv](https://www.dw.com/en/live-tv/channel-english) | – |
 | 32 | France 24 English | hele verden | France 24s egen strøm (`static.france24.com/live/F24_EN_HI_HLS`), [france24.com/en/live](https://www.france24.com/en/live) | – |
 | 33 | France 24 Français | hele verden | `static.france24.com/live/F24_FR_HI_HLS`, [france24.com/fr/direct](https://www.france24.com/fr/direct) | – |
@@ -324,9 +327,17 @@ da må `presets.ts` oppdateres.
 ### SVT-tablå
 
 SVTs tablå-API (Tablåtjänsten, [api.svt.se/tablatjansten/docs](https://api.svt.se/tablatjansten/docs)) krever en gratis
-nøkkel fra SVT Kommunikation. Legg den inn under *Innstillinger › Server › Direkte-TV › Avansert › SVT-nøkkel*. Uten nøkkel spilles
-SVT-kanalene som vanlig, men med plassholdere i TV-guiden. Kanalkodene Skjold bruker (`SVT1`, `SVT2`, `SVTB`,
+nøkkel fra SVT Kommunikation. Legg den inn under *Innstillinger › Server › Direkte-TV › Avansert › SVT-nøkkel*. Uten nøkkel henter
+Skjold SVT-tablået fra den åpne XMLTV-kilden (se under). Kanalkodene Skjold bruker (`SVT1`, `SVT2`, `SVTB`,
 `KUNSKAPSKANALEN`, `SVT24`) må sjekkes mot SVTs dokumentasjon når du har nøkkel.
+
+### Åpen tablå (SVT uten nøkkel, DR og regionale danske kanaler)
+
+DR har ingen offentlig tablå-API. For DR, de danske regionkanalene og SVT uten nøkkel henter Skjold programoversikten fra
+epgshare01, en gratis og åpen XMLTV-kilde (samme kilde som Free-TV-listene peker på): `epg_ripper_SE1.xml.gz` for Sverige og
+`epg_ripper_DK1.xml.gz` for Danmark. Filen hentes rett fra serveren (ikke via noden), bufres i seks timer, og kanalene finnes
+på navn eller id (`SVT1.se`, `DR1.dk` …, se `openGuide` i `presets.ts` og `server/src/livetv/openguide.ts`). Finner Skjold
+ikke en kanal i filen, står det i tablåstatusen, og kanalen får plassholdere. Med SVT-nøkkel brukes SVTs egen tablå først.
 
 ## Kanaler som ikke er lovlig gratis
 
@@ -463,7 +474,7 @@ I Skjold Media (Innstillinger › Server › Direkte-TV):
    kanalene under *Legg til kanaler* hvis de ikke er lagt til.
 4. Trykk **Test** på SVT1. Første steg viser «· via Hytta». Avviser noden en vert (SVTs CDN kan ha et annet vertsnavn enn
    `svt.se`), står den under **Avvist nylig** på hytta – trykk på den for å tillate den, og test igjen.
-5. **DR (Danmark)** er bare et valg: sett «Danmark – DR» til en node i Danmark når du har en. På noden: knappen «DR».
+5. **DR (Danmark)** er bare et valg: sett «Danmark – DR og regionale» til en node i Danmark når du har en. På noden: knappen «DR». Folketinget, TV Syd+ og TV 2 Bornholm ligger på andre verter (Kaltura, JW Player); tillat dem under **Avvist nylig** på noden.
 
 **Ikke prøvd herfra:** utviklingsmiljøet nådde ikke SVT, Cloudflare eller hytta. Videresendingen og Skjold Media er
 testet mot hverandre med falske kilder (samme protokoll).

@@ -261,7 +261,7 @@ function adminChannel(c: ChannelRow, src: SourceRow | undefined) {
     color: p?.color ?? null,
     logoUrl: logoUrlOf(c.id),
     logoBackground: logoBackgroundOf(c.id),
-    hasGuide: p ? !!p.epg && (p.epg.kind !== 'svt' || !!liveSettings().svtApiKey) : !!src?.xmltv_url,
+    hasGuide: p ? !!p.openGuide || (!!p.epg && (p.epg.kind !== 'svt' || !!liveSettings().svtApiKey)) : !!src?.xmltv_url,
     streamUrl: p ? null : c.stream_url,
     /** Siste feil på strømmen (f.eks. «NRK ga 403 på nøkkelen – …»), null når den virker */
     streamError: streamProblem(c.id)?.message ?? null,
@@ -348,8 +348,12 @@ function presetList() {
         language: p.language,
         kids: !!p.kids,
         color: p.color,
-        hasGuide: !!p.epg && (p.epg.kind !== 'svt' || svtKey),
-        guideNote: !p.epg ? 'Ingen offentlig tablå' : p.epg.kind === 'svt' && !svtKey ? 'Tablå krever SVT-nøkkel' : null,
+        hasGuide: !!p.openGuide || (!!p.epg && (p.epg.kind !== 'svt' || svtKey)),
+        guideNote: p.openGuide && (!p.epg || (p.epg.kind === 'svt' && !svtKey))
+          ? 'Tablå fra åpen XMLTV-kilde'
+          : !p.epg
+            ? 'Ingen offentlig tablå'
+            : null,
         sourceUrl: p.sourceUrl,
         termsUrl: p.termsUrl,
         termsNote: p.termsNote,
