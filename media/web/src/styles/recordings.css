@@ -1139,3 +1139,70 @@ i.rm-disk__other {
     grid-column: 1 / -1;
   }
 }
+
+/* Komprimering i veiviseren (Av / Liten / Middels / Egendefinert) */
+.nr-quality--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.nr-custom {
+  max-width: 200px;
+}
+.nr-expect {
+  color: var(--text);
+}
+@media (max-width: 720px) {
+  .nr-quality--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Komprimering på ferdige opptak: «Komprimerer … 42 %» med stripe, «2,1 GB → 540 MB» */
+.rm-comp {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+.rm-comp.is-done {
+  color: var(--accent);
+}
+.rm-comp.is-failed {
+  color: var(--danger, #e5484d);
+}
+.rm-comp__codec {
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  letter-spacing: 0.06em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+}
+.rm-comp__bar {
+  flex: 1 1 100%;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.rm-comp__bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--dur-2, 0.3s) ease;
+}
+.rm-comp__err {
+  margin-top: 4px;
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+.pill--compress {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.rm-disk__comp {
+  color: var(--accent);
+}

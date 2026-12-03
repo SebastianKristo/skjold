@@ -133,3 +133,28 @@ export function inWindow(startIso: string, from: string | null, to: string | nul
   const t = mins(to);
   return f <= t ? m >= f && m <= t : m >= f || m <= t;
 }
+
+/** «≈ 560 MB for 40 min» (tom når størrelsen per time ikke er kjent). */
+export function expectText(bytesPerHour: number | null | undefined, seconds: number): string {
+  if (!bytesPerHour || !(seconds > 0)) return '';
+  return `≈ ${sizeText((bytesPerHour * seconds) / 3600)} for ${durationText(seconds)}`;
+}
+
+/** Komprimeringen på et opptak (bare feltene teksten trenger) */
+export interface CompressInfo {
+  status: 'pending' | 'running' | 'done' | 'failed' | 'skipped' | null;
+  progress: number | null;
+  originalSize: number | null;
+  size: number | null;
+  error?: string | null;
+}
+
+/** «Komprimerer … 42 %», «Venter på komprimering», «2,1 GB → 540 MB», «Komprimeringen feilet», «Ble ikke mindre» (null = ingenting å vise). */
+export function compressText(c: CompressInfo | null | undefined): string | null {
+  if (!c?.status) return null;
+  if (c.status === 'pending') return 'Venter på komprimering';
+  if (c.status === 'running') return `Komprimerer … ${Math.round((c.progress ?? 0) * 100)} %`;
+  if (c.status === 'failed') return 'Komprimeringen feilet – originalen er beholdt';
+  if (c.status === 'skipped') return 'Ble ikke mindre – originalen er beholdt';
+  return c.originalSize && c.size ? `${sizeText(c.originalSize)} → ${sizeText(c.size)}` : 'Komprimert';
+}

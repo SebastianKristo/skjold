@@ -2,7 +2,7 @@
 // nyhetskanaler, Pluto TV med reklame), egne M3U/XMLTV-kilder, kanalnummer og rekkefølge, på/av, status,
 // «Oppdater tablå nå» og «Utgang via en annen Skjold-node» (f.eks. SVT hentet via hytta i Sverige).
 import { useEffect, useMemo, useState } from 'react';
-import { REC_QUALITIES, bytesText, livetvApi, type DvrSettings, type RecQuality, type LiveAdminChannel, type LiveAdminOverview, type LiveChannelTest, type LivePresetList, type LiveRelay, type LiveRelayTest } from '../../api/livetv';
+import { REC_CODECS, REC_COMPRESS, REC_QUALITIES, bytesText, compressBytesPerHour, livetvApi, type DvrSettings, type RecCompress, type RecCompressCodec, type RecQuality, type LiveAdminChannel, type LiveAdminOverview, type LiveChannelTest, type LivePresetList, type LiveRelay, type LiveRelayTest } from '../../api/livetv';
 import { useToast } from '../../components/Toast';
 import { ChannelChip } from '../../player/LivePlayer';
 import { errorMessage } from '../../utils/hooks';
@@ -811,22 +811,24 @@ function NotAvailable() {
 }
 
 /**
- * Opptak (DVR): opptaksmappen (Jellyfin skanner den som biblioteket «Opptak»), diskplass, buffer før/etter og
- * reklamedeteksjon (Comskip, ffmpeg-reserven eller av).
+ * Opptak (DVR): opptaksmappen (Jellyfin skanner den som biblioteket «Opptak»), diskplass, buffer før/etter,
+ * reklamedeteksjon (Comskip, ffmpeg-reserven eller av) og komprimering (Av / Liten / Middels / Egendefinert, kodek).
  */
 function Recordings() {
   const notify = useToast();
   const { data, error, reload, setData } = usePoll(() => livetvApi.recordings.settings(), 30_000);
   const [folder, setFolder] = useState<string | null>(null);
+  const [customMb, setCustomMb] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (error && !data) return <Section title="Opptak"><ErrorBox error={error} onRetry={reload} /></Section>;
   if (!data) return null;
-  const save = async (patch: Partial<Pick<DvrSettings, 'folder' | 'prePad' | 'postPad' | 'commercials' | 'quality' | 'maxConcurrent'>>, ok = 'Lagret') => {
+  const save = async (patch: Partial<Pick<DvrSettings, 'folder' | 'prePad' | 'postPad' | 'commercials' | 'quality' | 'maxConcurrent' | 'compress' | 'compressMbPerHour' | 'compressCodec'>>, ok = 'Lagret') => {
     setBusy(true);
     try {
       setData(await livetvApi.recordings.saveSettings(patch));
       notify(ok, 'success');
       if (patch.folder) setFolder(null);
+      if (patch.compressMbPerHour) setCustomMb(null);
     } catch (e) {
       notify(errorMessage(e), 'error');
     } finally {
@@ -835,6 +837,10 @@ function Recordings() {
   };
   const st = data.status;
   const pads = [0, 1, 2, 3, 5, 10, 15, 30];
+  const comp = st.compression;
+  const compressMode = data.compress ?? 'off';
+  const per40 = (bph: number | null) => (bph ? bytesText((bph * 40) / 60) : '');
+  const hwName: Record<string, string> = { vaapi: 'VAAPI', qsv: 'Quick Sync', nvenc: 'NVENC', videotoolbox: 'VideoToolbox' };
   return (
     <Section title="Opptak" description="Planlagte opptak av kanalene til en mappe på serveren. Privat opptak av gratis-TV til eget bruk – ingen DRM-omgåelse og ingen deling.">
       <Row
@@ -872,7 +878,9 @@ function Recordings() {
       )}
       <Row
         label="Standardkvalitet"
-        help={`Varianten i kanalens strøm med høyest oppløsning som ikke overstiger valget, kopiert uten omkoding. Kan overstyres per opptak og per serie.${st.estimate?.hours != null ? ` Med dette valget er det plass til ca. ${Math.floor(st.estimate.hours)} timer.` : ''}`}
+        help={`Varianten i kanalens strøm med høyest oppløsning som ikke overstiger valget, kopiert uten omkoding. Kan overstyres per opptak og per serie.${
+          st.estimate?.hours != null ? ` Med dette valget er det plass til ca. ${Math.floor(st.estimate.uncompressedHours ?? st.estimate.hours)} timer${st.estimate.compress && st.estimate.compress !== 'off' ? ' uten komprimering' : ''}.` : ''
+        }`}
       >
         <Select<string>
           label="Standardkvalitet"
@@ -881,6 +889,55 @@ function Recordings() {
           options={REC_QUALITIES.map((q) => ({ value: q.id, label: q.label }))}
         />
       </Row>
+      <Row
+        label="Komprimer opptak"
+        help={`Etter opptaket (og reklamesøket) kodes filen om til en mindre fil, én om gangen og med lav prioritet. Originalen byttes ut først når den nye filen er sjekket. Liten ≈ 840 MB per time (≈ ${per40(840e6)} for 40 min), Middels ≈ 1,5 GB per time. Standard for nye opptak – kan overstyres per opptak og per serie.${
+          st.estimate?.hours != null && compressMode !== 'off' ? ` Med komprimering er det plass til ca. ${Math.floor(st.estimate.hours)} timer${st.estimate.uncompressedHours != null ? ` (uten: ${Math.floor(st.estimate.uncompressedHours)})` : ''}.` : ''
+        }`}
+      >
+        <Select<string>
+          label="Komprimer opptak"
+          value={compressMode}
+          onChange={(v) => void save({ compress: v as RecCompress }, v === 'off' ? 'Opptakene komprimeres ikke' : 'Nye opptak komprimeres')}
+          options={REC_COMPRESS.map((c) => {
+            const bph = compressBytesPerHour(c.id, data.compressMbPerHour);
+            return { value: c.id, label: c.id === 'off' ? 'Av (som sendt, ingen omkoding)' : `${c.label} – ${bytesText(bph ?? 0)} per time (≈ ${per40(bph)} for 40 min)` };
+          })}
+        />
+      </Row>
+      {compressMode === 'custom' && (
+        <Row label="Størrelse per time" help={`Egendefinert: ${comp?.customMin ?? 200}–${comp?.customMax ?? 6000} MB per time. Under ca. 1 000 MB per time skaleres 1080p ned til 720p med H.264 (H.265 klarer seg med mindre).`}>
+          <TextField label="MB per time" placeholder="900" value={customMb ?? String(data.compressMbPerHour ?? 900)} onChange={setCustomMb} />
+          <Button size="sm" disabled={busy || customMb == null || Number(customMb) === data.compressMbPerHour} onClick={() => void save({ compressMbPerHour: Math.round(Number(customMb)) }, 'Størrelsen er lagret')}>
+            Lagre
+          </Button>
+        </Row>
+      )}
+      {compressMode !== 'off' && (
+        <Row
+          label="Kodek"
+          help={
+            comp
+              ? `Bruker nå ${comp.codecUsed === 'hevc' ? 'H.265 (HEVC)' : 'H.264'} med ${comp.hardware ? `${hwName[comp.hardware] ?? comp.hardware} (maskinvare, fra Transkoding)` : `programvare (${comp.encoder})`}. Feiler maskinvaren, brukes programvare.${
+                  comp.running ? ` Komprimerer «${comp.running.title}» (${Math.round(comp.running.progress * 100)} %)${comp.queued ? `, ${comp.queued} i kø` : ''}.` : comp.queued ? ` ${comp.queued} i kø.` : ''
+                }${comp.hardwareProblem ? ` Maskinvaren feilet nylig: ${comp.hardwareProblem}` : ''}`
+              : 'Automatisk: H.265 når maskinvaren kan det, ellers H.264.'
+          }
+        >
+          {comp && (
+            <span className="sstate">
+              <Dot tone={comp.hardwareProblem ? 'amber' : 'green'} /> {comp.encoder}
+              {comp.running ? ` · ${Math.round(comp.running.progress * 100)} %` : ''}
+            </span>
+          )}
+          <Select<string>
+            label="Kodek"
+            value={data.compressCodec ?? 'auto'}
+            onChange={(v) => void save({ compressCodec: v as RecCompressCodec })}
+            options={REC_CODECS.map((c) => ({ value: c.id, label: c.id === 'auto' ? 'Automatisk (H.265 når maskinvaren kan, ellers H.264)' : c.label }))}
+          />
+        </Row>
+      )}
       <Row label="Opptak samtidig" help="Høyst så mange opptak om gangen (nettlinjen og disken). Opptaksmaskinen varsler om konflikter, og et opptak som ikke får plass, starter når et annet er ferdig.">
         <Select<number>
           label="Opptak samtidig"

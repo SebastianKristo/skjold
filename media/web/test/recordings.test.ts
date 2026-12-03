@@ -49,3 +49,15 @@ test('tidsrom, manuelle vinduer over midnatt, nedtelling og reklame', () => {
   assert.equal(commercialsText({ status: 'done', count: 0 }), 'Ingen reklame funnet');
   assert.equal(commercialsText({ status: 'off', count: 0 }), null);
 });
+
+test('komprimering: ventet størrelse og status på opptaket', async () => {
+  const { expectText, compressText } = await import('../src/pages/recordings/model.ts');
+  assert.equal(expectText(840e6, 40 * 60), '≈ 560 MB for 40 min');
+  assert.equal(expectText(1.5e9, 3600), '≈ 1,5 GB for 1 t');
+  assert.equal(expectText(null, 60), '');
+  assert.equal(compressText(null), null);
+  assert.equal(compressText({ status: 'pending', progress: null, originalSize: null, size: null }), 'Venter på komprimering');
+  assert.equal(compressText({ status: 'running', progress: 0.42, originalSize: null, size: null }), 'Komprimerer … 42 %');
+  assert.equal(compressText({ status: 'done', progress: 1, originalSize: 2.1e9, size: 540e6 }), '2,1 GB → 540 MB');
+  assert.equal(compressText({ status: 'failed', progress: null, originalSize: null, size: null }), 'Komprimeringen feilet – originalen er beholdt');
+});

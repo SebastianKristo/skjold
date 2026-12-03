@@ -4,7 +4,8 @@
  *  - /api/livetv/recordings…          opptaksmaskinen: planlagte, pågående og ferdige opptak, serieregler og gjentatte
  *                                     opptak, kvalitet, konflikter og diskanslag (alle unntatt barneprofiler)
  *  - /api/livetv/rec/<id>/…           et opptak som pågår, som HLS («Se fra start»; signerte, tidsbegrensede adresser)
- *  - /api/admin/livetv/dvr            opptaksmappe, buffer, standardkvalitet, grense og reklamedeteksjon (admin)
+ *  - /api/livetv/recordings/<id>/compress  «Komprimer nå» (POST) og stopp (DELETE)
+ *  - /api/admin/livetv/dvr            opptaksmappe, buffer, standardkvalitet, grense, reklamedeteksjon og komprimering (admin)
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -15,8 +16,13 @@ import {
   ALL_CHANNELS, PLAN_DAYS, QUALITY_LABEL, cancelRecording, checkFolder, deleteRecording, forgetRecordingsFolder, deleteRule, dvrSettings, dvrStatus, effectiveQuality, estimateFor,
   estimatedBytes, findConflicts, probeQuality, insertRecording, insertRule, isHm, isRepeat, livePlaylist, localParts, noteVariant, normTitle, partPlaylists, partSegment,
   queueCommercials, recWindow, recordingById, recordings, resolutionLabel, ruleById, rules, scheduleRepeats, scheduleSeries, setDvrSettings, tick,
+  effectiveCompress, estimateWithCompress, isCompressing, queueCompress, stopCompress,
   type Conflict, type GuideProgram, type RecRow, type RuleRow,
 } from '../livetv/dvr.js';
+import {
+  CODEC_LABEL, COMPRESS_CODECS, COMPRESS_LABEL, COMPRESS_MODES, COMPRESS_MB_PER_HOUR, CUSTOM_MB_MAX, CUSTOM_MB_MIN, isCompressCodec, isCompressMode, targetBytesPerHour,
+  type CompressMode,
+} from '../livetv/compress.js';
 import { ensureRecordingsLibrary, guideFor, installDvrHooks, seriesLibraryFolders } from '../livetv/dvrJellyfin.js';
 import { REC_QUALITIES, bytesPerHourOf, isRecQuality, type RecQuality } from '../livetv/m3u.js';
 import { channelById } from '../livetv/store.js';
@@ -57,6 +63,27 @@ export function validQuality(v: unknown, fallback: RecQuality | null = null): Re
   if (!isRecQuality(v)) throw badRequest(`Kvalitet må være en av ${REC_QUALITIES.join(', ')}`);
   return v;
 }
+/** Komprimering: utelatt = `fallback`, null/«default» = standarden, ellers off/small/medium/custom */
+export function validCompress(v: unknown, fallback: CompressMode | null = null): CompressMode | null {
+  if (v === undefined) return fallback;
+  if (v === null || v === '' || v === 'default') return null;
+  if (!isCompressMode(v)) throw badRequest(`Komprimering må være en av ${COMPRESS_MODES.join(', ')}`);
+  return v;
+}
+/** «Egendefinert»: MB per time (utelatt = `fallback`) */
+export function validCompressMb(v: unknown, fallback: number | null = null): number | null {
+  if (v === undefined || v === null || v === '') return fallback;
+  const n = typeof v === 'number' ? v : Number(v);
+  if (!Number.isInteger(n) || n < CUSTOM_MB_MIN || n > CUSTOM_MB_MAX) throw badRequest(`Størrelsen må være et helt antall MB per time fra ${CUSTOM_MB_MIN} til ${CUSTOM_MB_MAX}`);
+  return n;
+}
+
+/** Komprimeringen for svarene (opptak og regler) */
+function compressView(r: { compress?: string | null; compress_mb?: number | null }) {
+  const c = effectiveCompress(r);
+  return { compress: c.mode, compressLabel: COMPRESS_LABEL[c.mode], compressOverride: c.override, compressMbPerHour: c.mbPerHour, compressBytesPerHour: c.bytesPerHour };
+}
+
 /** Tidsrom for en serie («18:00»–«23:59»): begge eller ingen */
 function validWindow(from: unknown, to: unknown): { from: string | null; to: string | null } {
   const empty = (v: unknown) => v == null || v === '';
@@ -91,8 +118,9 @@ function recordingView(r: RecRow, ctx: ViewCtx = viewCtx()) {
   const hours = (to - from) / 3600_000;
   const est = estimateFor(r.channel_id, quality);
   const done = r.status === 'done' || r.status === 'cancelled';
-  // Ferdige: målt størrelse; ellers anslaget for kanalen og kvaliteten
-  const bph = done && r.size && hours > 0 ? Math.round(r.size / hours) : r.bandwidth ? bytesPerHourOf(r.bandwidth) : est.bytesPerHour;
+  // Ferdige: målt størrelse; ellers anslaget for kanalen og kvaliteten (med komprimering: målet, aldri mer enn varianten)
+  const bph = done && r.size && hours > 0 ? Math.round(r.size / hours) : estimateWithCompress(r.bandwidth ? bytesPerHourOf(r.bandwidth) : est.bytesPerHour, r);
+  const comp = compressView(r);
   const conflict = ctx.conflicts.get(r.id);
   const rule = r.rule_id ? ctx.rules.get(r.rule_id) : undefined;
   return {
@@ -135,6 +163,23 @@ function recordingView(r: RecRow, ctx: ViewCtx = viewCtx()) {
     estimatedBytesPerHour: bph,
     estimatedBytes: done && r.size != null ? r.size : estimatedBytes(r, bph),
     keepForever: !!r.keep_forever,
+    ...comp,
+    /** Komprimeringen: status («Komprimerer … 42 %»), størrelsen før og etter, og koderen som ble brukt */
+    compression: {
+      status: r.compress_status,
+      progress: r.compress_status === 'running' ? (r.compress_progress ?? 0) : null,
+      running: isCompressing(r.id),
+      error: r.compress_error,
+      originalSize: r.original_size,
+      size: r.compress_status === 'done' ? r.size : null,
+      encoder: r.compress_encoder,
+      codec: r.compress_encoder ? (/hevc|265/.test(r.compress_encoder) ? 'hevc' : 'h264') : null,
+      hardware: !!r.compress_encoder && !r.compress_encoder.startsWith('lib'),
+      height: r.compress_height,
+      /** Ventet størrelse med valget (vinduet × målet per time) */
+      targetBytes: comp.compressBytesPerHour ? Math.round(hours * comp.compressBytesPerHour) : null,
+      at: r.compressed_at,
+    },
     repeat: rule?.kind === 'manual' && isRepeat(rule.repeat) ? rule.repeat : 'once',
     conflict: conflict
       ? { withIds: conflict.withIds, withTitles: conflict.withIds.map((id) => ctx.titles.get(id) ?? ''), from: conflict.from, to: conflict.to, limit: conflict.limit }
@@ -185,7 +230,8 @@ function ruleView(r: RuleRow, all: RecRow[] = recordings()) {
     durationMinutes: r.duration_min,
     weekday: r.weekday,
     firstDate: r.first_date,
-    estimatedBytesPerHour: estimateFor(anyChannel ? null : r.channel_id, quality).bytesPerHour,
+    ...compressView(r),
+    estimatedBytesPerHour: estimateWithCompress(estimateFor(anyChannel ? null : r.channel_id, quality).bytesPerHour, r),
     upcoming: recs.filter((x) => x.status === 'scheduled').length,
     recorded: recs.filter((x) => x.status === 'done').length,
     nextStart: next?.start ?? null,
@@ -264,7 +310,27 @@ export default async function recordingRoutes(app: FastifyInstance) {
       const e = estimateFor(row?.id ?? null, q);
       qualities.push({ id: q, label: QUALITY_LABEL[q], resolution: e.resolution, resolutionLabel: resolutionLabel(e.resolution), bandwidth: e.bandwidth, estimatedBytesPerHour: e.bytesPerHour, measured: e.measured });
     }
-    return { channelId: row?.id ?? null, default: dvrSettings().quality, qualities };
+    const s = dvrSettings();
+    const def = effectiveCompress(null);
+    return {
+      channelId: row?.id ?? null,
+      default: s.quality,
+      qualities,
+      /** Komprimeringen: standardvalget og hva hvert valg gir per time (anslaget er det minste av varianten og målet) */
+      compress: {
+        default: def.mode,
+        codec: s.compressCodec,
+        codecLabel: CODEC_LABEL[s.compressCodec],
+        options: COMPRESS_MODES.map((m) => ({
+          id: m,
+          label: COMPRESS_LABEL[m],
+          bytesPerHour: targetBytesPerHour(m, s.compressMbPerHour),
+          mbPerHour: m === 'custom' ? s.compressMbPerHour : m === 'off' ? null : COMPRESS_MB_PER_HOUR[m],
+        })),
+        customMin: CUSTOM_MB_MIN,
+        customMax: CUSTOM_MB_MAX,
+      },
+    };
   });
 
   /**
@@ -282,6 +348,9 @@ export default async function recordingRoutes(app: FastifyInstance) {
     const prePad = validPad(b.prePad, s.prePad, 'Buffer før');
     const postPad = validPad(b.postPad, s.postPad, 'Buffer etter');
     const quality = validQuality(b.quality);
+    const compress = validCompress(b.compress);
+    // «Egendefinert» uten tall: størrelsen fra innstillingene
+    const compressMb = validCompressMb(b.compressMbPerHour);
 
     // Serieregel: fra et program, eller fra søket (tittel + kanal eller alle kanaler)
     if (b.series === true) {
@@ -313,7 +382,7 @@ export default async function recordingRoutes(app: FastifyInstance) {
       if (existing) throw new HttpError(409, `«${title}» tas allerede opp som serie på ${channelName}`);
       const win = validWindow(b.timeFrom, b.timeTo);
       const rule = insertRule({
-        channelId, title, newOnly: b.newOnly === true, prePad, postPad, quality,
+        channelId, title, newOnly: b.newOnly === true, prePad, postPad, quality, compress, compressMb,
         keepCount: validKeep(b.keepCount, 'Behold de siste', 999), keepDays: validKeep(b.keepDays, 'Slett etter', 3650),
         timeFrom: win.from, timeTo: win.to, createdBy: req.user.id,
       });
@@ -331,7 +400,7 @@ export default async function recordingRoutes(app: FastifyInstance) {
       const row = await skjoldChannel(req, p.channelId);
       const prog: GuideProgram = { id: p.id, title: p.title, episodeTitle: p.episodeTitle, overview: p.overview, start: p.start, end: p.end, isRepeat: p.isRepeat, imageUrl: p.imageUrl };
       if (recordings(['scheduled', 'recording']).some((r) => r.program_id === p.id)) throw new HttpError(409, 'Programmet tas allerede opp');
-      const rec = insertRecording({ kind: 'program', channel: row, program: prog, title: p.title, start: p.start, end: p.end, prePad, postPad, quality, createdBy: req.user.id });
+      const rec = insertRecording({ kind: 'program', channel: row, program: prog, title: p.title, start: p.start, end: p.end, prePad, postPad, quality, compress, compressMb, createdBy: req.user.id });
       void tick(deps).catch(() => undefined);
       return { recording: recordingView(rec), overview: await overview() };
     }
@@ -351,7 +420,7 @@ export default async function recordingRoutes(app: FastifyInstance) {
         // Gjentatt: en regel med lokal starttid og varighet; gangene legges inn 8 dager frem (også de som allerede er passert i dag hoppes over)
         const lp = localParts(Date.parse(start));
         const rule = insertRule({
-          kind: 'manual', channelId: row.id, title, prePad: manualPre, postPad: manualPost, quality, repeat,
+          kind: 'manual', channelId: row.id, title, prePad: manualPre, postPad: manualPost, quality, compress, compressMb, repeat,
           startTime: `${String(Math.floor(lp.minutes / 60)).padStart(2, '0')}:${String(lp.minutes % 60).padStart(2, '0')}`,
           durationMin: Math.round((Date.parse(end) - Date.parse(start)) / 60_000), weekday: lp.weekday, firstDate: lp.date, createdBy: req.user.id,
         });
@@ -360,14 +429,14 @@ export default async function recordingRoutes(app: FastifyInstance) {
         return { rule: ruleView(ruleById(rule.id)!), overview: await overview() };
       }
       if (Date.parse(end) <= Date.now()) throw badRequest('Slutt er allerede passert');
-      const rec = insertRecording({ kind: 'manual', channel: row, title, start, end, prePad: manualPre, postPad: manualPost, quality, createdBy: req.user.id });
+      const rec = insertRecording({ kind: 'manual', channel: row, title, start, end, prePad: manualPre, postPad: manualPost, quality, compress, compressMb, createdBy: req.user.id });
       void tick(deps).catch(() => undefined);
       return { recording: recordingView(rec), overview: await overview() };
     }
     throw badRequest('Velg et program (programId), en serie (series + title) eller kanal, start og slutt');
   });
 
-  /** Endre ett opptak: kvalitet og buffer (planlagt), «behold for alltid» (ferdig). */
+  /** Endre ett opptak: kvalitet og buffer (planlagt), komprimering (til det er ferdig), «behold for alltid» (ferdig). */
   app.patch<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/livetv/recordings/:id', async (req) => {
     canRecord(req);
     const r = recordingById(req.params.id);
@@ -381,6 +450,11 @@ export default async function recordingRoutes(app: FastifyInstance) {
         validQuality(b.quality, isRecQuality(r.quality) ? r.quality : null), validPad(b.prePad, r.pre_pad, 'Buffer før'), validPad(b.postPad, r.post_pad, 'Buffer etter'), r.id,
       );
     }
+    if (b.compress !== undefined || b.compressMbPerHour !== undefined) {
+      if (r.status !== 'scheduled' && r.status !== 'recording') throw badRequest('Komprimeringen kan bare endres før opptaket er ferdig – bruk «Komprimer nå»');
+      const mode = validCompress(b.compress, isCompressMode(r.compress) ? r.compress : null);
+      run('UPDATE dvr_recordings SET compress = ?, compress_mb = ? WHERE id = ?', mode, mode === 'custom' ? validCompressMb(b.compressMbPerHour, r.compress_mb) : null, r.id);
+    }
     if (b.keepForever !== undefined) run('UPDATE dvr_recordings SET keep_forever = ? WHERE id = ?', b.keepForever ? 1 : 0, r.id);
     return overview();
   });
@@ -392,8 +466,10 @@ export default async function recordingRoutes(app: FastifyInstance) {
     canChange(req, r.created_by);
     const b = req.body ?? {};
     const win = b.timeFrom === undefined && b.timeTo === undefined ? { from: r.time_from, to: r.time_to } : validWindow(b.timeFrom, b.timeTo);
+    const compress = validCompress(b.compress, isCompressMode(r.compress) ? r.compress : null);
+    const compressMb = compress === 'custom' ? validCompressMb(b.compressMbPerHour, r.compress_mb) : null;
     run(
-      `UPDATE dvr_rules SET new_only = ?, pre_pad = ?, post_pad = ?, keep_count = ?, keep_days = ?, enabled = ?, quality = ?, time_from = ?, time_to = ? WHERE id = ?`,
+      `UPDATE dvr_rules SET new_only = ?, pre_pad = ?, post_pad = ?, keep_count = ?, keep_days = ?, enabled = ?, quality = ?, time_from = ?, time_to = ?, compress = ?, compress_mb = ? WHERE id = ?`,
       b.newOnly === undefined ? r.new_only : b.newOnly ? 1 : 0,
       validPad(b.prePad, r.pre_pad, 'Buffer før'),
       validPad(b.postPad, r.post_pad, 'Buffer etter'),
@@ -403,11 +479,16 @@ export default async function recordingRoutes(app: FastifyInstance) {
       validQuality(b.quality, isRecQuality(r.quality) ? r.quality : null),
       win.from,
       win.to,
+      compress,
+      compressMb,
       r.id,
     );
-    // Nye buffere og ny kvalitet gjelder også det som er planlagt
+    // Nye buffere, ny kvalitet og ny komprimering gjelder også det som er planlagt
     const n = ruleById(r.id)!;
-    run(`UPDATE dvr_recordings SET pre_pad = ?, post_pad = ?, quality = ? WHERE rule_id = ? AND status = 'scheduled'`, n.pre_pad, n.post_pad, n.quality, r.id);
+    run(
+      `UPDATE dvr_recordings SET pre_pad = ?, post_pad = ?, quality = ?, compress = ?, compress_mb = ? WHERE rule_id = ? AND status = 'scheduled'`,
+      n.pre_pad, n.post_pad, n.quality, n.compress, n.compress_mb, r.id,
+    );
     // På pause, eller nytt tidsrom: planlagte opptak fra regelen fjernes (og legges inn på nytt etter regelen)
     if (!n.enabled || n.time_from !== r.time_from || n.time_to !== r.time_to) run(`DELETE FROM dvr_recordings WHERE rule_id = ? AND status = 'scheduled'`, r.id);
     void tick(deps, Date.now(), true).catch(() => undefined);
@@ -452,6 +533,37 @@ export default async function recordingRoutes(app: FastifyInstance) {
   });
 
   /**
+   * «Komprimer nå»: et ferdig opptak i komprimeringskøen. `{ compress?, compressMbPerHour? }` – utelatt: opptakets valg,
+   * eller «Liten» når det er av. Kjøres etter en reklamedeteksjon som pågår, én om gangen.
+   */
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/livetv/recordings/:id/compress', async (req) => {
+    canRecord(req);
+    const r = recordingById(req.params.id);
+    if (!r) throw notFound();
+    canChange(req, r.created_by);
+    if (!r.file || (r.status !== 'done' && r.status !== 'cancelled') || !fs.existsSync(r.file)) throw badRequest('Bare ferdige opptak kan komprimeres');
+    if (r.compress_status === 'pending' || r.compress_status === 'running') throw new HttpError(409, 'Opptaket står allerede i komprimeringskøen');
+    const b = req.body ?? {};
+    if (b.compress === 'off') throw badRequest('Velg Liten, Middels eller Egendefinert');
+    let mode = validCompress(b.compress, null) ?? effectiveCompress(r).mode;
+    if (mode === 'off') mode = 'small';
+    const mb = mode === 'custom' ? validCompressMb(b.compressMbPerHour, r.compress_mb ?? dvrSettings().compressMbPerHour) : null;
+    run('UPDATE dvr_recordings SET compress = ?, compress_mb = ? WHERE id = ?', mode, mb, r.id);
+    queueCompress(r.id);
+    return overview();
+  });
+
+  /** Stopper komprimeringen (eller tar opptaket ut av køen); originalen beholdes. */
+  app.delete<{ Params: { id: string } }>('/api/livetv/recordings/:id/compress', async (req) => {
+    canRecord(req);
+    const r = recordingById(req.params.id);
+    if (!r) throw notFound();
+    canChange(req, r.created_by);
+    stopCompress(r.id);
+    return overview();
+  });
+
+  /**
    * «Se fra start»: et opptak som pågår, som HLS (delene etter hverandre). Ferdige opptak spilles fra biblioteket
    * (`itemId`). Adressen er signert og gjelder i 12 timer.
    */
@@ -488,7 +600,9 @@ export default async function recordingRoutes(app: FastifyInstance) {
     return { ...dvrSettings(), status: await dvrStatus(), seriesFolders: await seriesLibraryFolders().catch(() => []) };
   });
 
-  app.patch<{ Body: { folder?: string; prePad?: number; postPad?: number; commercials?: string; quality?: string; maxConcurrent?: number } }>('/api/admin/livetv/dvr', async (req) => {
+  app.patch<{
+    Body: { folder?: string; prePad?: number; postPad?: number; commercials?: string; quality?: string; maxConcurrent?: number; compress?: string; compressMbPerHour?: number; compressCodec?: string };
+  }>('/api/admin/livetv/dvr', async (req) => {
     requireAdmin(req);
     const b = req.body ?? {};
     const patch: Record<string, unknown> = {};
@@ -515,6 +629,15 @@ export default async function recordingRoutes(app: FastifyInstance) {
       const n = Number(b.maxConcurrent);
       if (!Number.isInteger(n) || n < 0 || n > MAX_CONCURRENT) throw badRequest(`Grensen må være et heltall fra 0 (ingen grense) til ${MAX_CONCURRENT}`);
       patch.maxConcurrent = n;
+    }
+    if (b.compress !== undefined) {
+      if (!isCompressMode(b.compress)) throw badRequest(`Komprimering må være en av ${COMPRESS_MODES.join(', ')}`);
+      patch.compress = b.compress;
+    }
+    if (b.compressMbPerHour !== undefined) patch.compressMbPerHour = validCompressMb(b.compressMbPerHour);
+    if (b.compressCodec !== undefined) {
+      if (!isCompressCodec(b.compressCodec)) throw badRequest(`Kodek må være en av ${COMPRESS_CODECS.join(', ')}`);
+      patch.compressCodec = b.compressCodec;
     }
     setDvrSettings(patch);
     forgetRecordingsFolder();
