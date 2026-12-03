@@ -491,7 +491,7 @@ describe('via en annen Skjold-node (falsk node, falske Pluto og SVT)', () => {
     // «Test» viser Pluto og skjøtene
     const t = await inject('POST', '/api/admin/livetv/channels/pluto-topgear/test');
     assert.equal(t.status, 200, t.raw);
-    assert.match(t.body.diagnosis.source, /Pluto TV \(med Pluto-økt\) · via Hytta/);
+    assert.match(t.body.diagnosis.source, /Pluto TV \(med Pluto-økt, korte adresser\) · via Hytta/);
     assert.equal(t.body.diagnosis.discontinuity.count, 2);
     assert.equal(t.body.direct.ok, true);
     assert.equal(t.body.relay.name, 'Hytta');
@@ -581,6 +581,8 @@ describe('via en annen Skjold-node (falsk node, falske Pluto og SVT)', () => {
       if (u.pathname === '/v2/guide/channels') return { type: 'application/json', body: JSON.stringify({ data: [{ id: TG, name: 'Top Gear' }] }) };
       // Ingen RESOLUTION eller CODECS i hovedlisten (som Pluto ofte sender)
       if (u.pathname === `/v2/stitch/hls/channel/${TG}/master.m3u8`) return { body: `#EXTM3U\n#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=3300000\n720/playlist.m3u8?jwt=${u.searchParams.get('jwt')}\n` };
+      // Den gamle stitcheren (tredje måte) uten økt
+      if (u.pathname === `/v1/stitch/embed/hls/channel/${TG}/master.m3u8`) return { body: `#EXTM3U\n#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=3300000\n720/playlist.m3u8?jwt=v1\n` };
       if (u.pathname.endsWith('/720/playlist.m3u8')) return { body: u.searchParams.get('jwt') === 'jwt-1' ? ERR : PLUTO_MEDIA };
       return null;
     };
@@ -592,6 +594,20 @@ describe('via en annen Skjold-node (falsk node, falske Pluto og SVT)', () => {
     const r = await direct.directPlayFor(row, 'u1', 'original');
     assert.ok(r.ok, JSON.stringify(r));
     assert.equal(boots, 2, 'ny Pluto-økt etter feilklippet');
+    // Andre forsøk spør som nettleseren: reklamen i klienten, uten «ikke spor meg»
+    const secondBoot = seen.filter((x) => /boot\.pluto\.tv/.test(x.u)).at(-1)!.u;
+    assert.match(secondBoot, /serverSideAds=false/);
+    assert.doesNotMatch(secondBoot, /isClientDNT/);
+
+    // «Test» prøver også de andre måtene og sier hvilken som virket (første økt, jwt-1, gir feilklippet)
+    boots = 0;
+    pluto.forgetPluto();
+    forgetResolved('pluto-topgear');
+    const tested = await inject('POST', '/api/admin/livetv/channels/pluto-topgear/test');
+    assert.equal(tested.status, 200, tested.raw);
+    assert.ok(!tested.body.diagnosis.steps.some((x: any) => x.label === 'Pluto'), JSON.stringify(tested.body.diagnosis.steps));
+    assert.ok(tested.body.diagnosis.steps.some((x: any) => x.label === 'Medielisten' && x.ok));
+    assert.match(tested.body.diagnosis.source, /som nettleseren/);
     const toPluto = seen.filter((x) => /pluto\.tv/.test(x.u));
     assert.ok(toPluto.length > 0);
     for (const x of toPluto) if (x.headers['user-agent']) assert.match(String(x.headers['user-agent']), /Mozilla/, x.u);
