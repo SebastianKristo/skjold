@@ -63,6 +63,20 @@ describe('åpen tablå', () => {
     assert.deepEqual(kids.programmes[0]!.kinds, ['kids']);
   });
 
+  test('navn som begynner likt finnes, men SVT2 finner ikke SVT24', () => {
+    const file = og.indexOpenGuide(`<tv>
+<channel id="SVT1.Sverige.se"><display-name>SVT1 Sverige</display-name></channel>
+<channel id="SVT24.se"><display-name>SVT24 HD</display-name></channel>
+<channel id="SVT1Tolk.se"><display-name>SVT1 Teckentolkat</display-name></channel>
+</tv>`);
+    assert.equal(og.findOpenGuideChannel(file, ['SVT1.se', 'SVT1', 'SVT 1']), 'SVT1.Sverige.se');
+    assert.equal(og.findOpenGuideChannel(file, ['SVT2.se', 'SVT2', 'SVT 2']), null);
+    assert.equal(og.findOpenGuideChannel(file, ['SVT24']), 'SVT24.se');
+    assert.deepEqual(og.similarChannels(file, 'SVT 2'), ['SVT1.Sverige.se («SVT1 Sverige»)', 'SVT24.se («SVT24 HD»)', 'SVT1Tolk.se («SVT1 Teckentolkat»)']);
+    const r = og.openGuideProgrammes(file, [{ names: ['SVT1.se'], tvgId: 'x', kids: false }], 0, Infinity);
+    assert.deepEqual(r.problems, ['SVT1.se finnes som SVT1.Sverige.se, men uten programmer nå']);
+  });
+
   test('presetProgrammes bruker den åpne kilden for SVT uten nøkkel og for DR (gzip), plassholdere for resten', async () => {
     const asked: string[] = [];
     const fetchOpen = async (url: string) => {
@@ -83,7 +97,7 @@ describe('åpen tablå', () => {
     assert.ok(titles('svt2').length > 10, 'SVT2 finnes ikke i filen – plassholdere');
     assert.equal(g.withGuide, 4);
     assert.equal(g.errors.length, 1);
-    assert.match(g.errors[0]!, /SE1.*SVT2/);
+    assert.match(g.errors[0]!, /SE1, 3 kanaler i filen.*fant ikke SVT2\.se \(lignende i filen: SVT1\.se \(«SVT 1 HD»\), SVTB\.se \(«SVT Barn»\)\)/);
 
     // Bufret: ingen ny henting
     await presetProgrammes(rows, NOW + H, fetchOpen);
