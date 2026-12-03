@@ -25,6 +25,44 @@ export const forgetArrCalendar = () => {
 
 const ms = (s: string | null | undefined) => (s ? Date.parse(s) : NaN);
 
+// ---- Tidssone: dagene i kalenderen er dagene der brukeren bor, ikke datoen hos TV-kanalen
+// Sonarrs `airDate` er datoen hos kanalen (ofte USA). En serie som går torsdag kveld i New York går natt til fredag i
+// Norge, så den skal stå på fredag. Vi legger derfor alt som har et ekte klokkeslett på dagen i brukerens tidssone.
+
+/** Tidssonen fra klienten (`tz=Europe/Oslo`), ellers serverens (`TZ`), ellers Europe/Oslo. */
+export function calendarTz(asked?: string | null): string {
+  for (const z of [asked, process.env.TZ, 'Europe/Oslo']) {
+    if (!z) continue;
+    try {
+      new Intl.DateTimeFormat('en-CA', { timeZone: z });
+      return z;
+    } catch {
+      /* ukjent sone – prøv neste */
+    }
+  }
+  return 'UTC';
+}
+
+const dayFmts = new Map<string, Intl.DateTimeFormat>();
+/** ÅÅÅÅ-MM-DD for et tidspunkt i en tidssone. */
+export function localDay(iso: string, tz: string): string | null {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  let f = dayFmts.get(tz);
+  if (!f) dayFmts.set(tz, (f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })));
+  return f.format(t);
+}
+
+/** Bare en dato (midnatt UTC, slik Jellyfin og Radarr lagrer datoer uten klokkeslett)? Da flyttes den ikke. */
+const dateOnly = (iso: string) => /^\d{4}-\d{2}-\d{2}(T00:00:00(\.0+)?Z?)?$/.test(iso);
+
+const shiftDay = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** Spørrevinduet én dag større i hver ende, så det som flyttes inn fra nabodagen kommer med. */
+export const widenDays = (from: string, to: string) => ({ from: shiftDay(from, -1), to: shiftDay(to, 1) });
+
+/** Sonarr-tider er alltid ekte klokkeslett, også ved midnatt UTC. */
+const exactTime = new WeakSet<object>();
+
 /** ItemSummary-shaped defaults so clients that render calendar items as library items don't break on arr entries. */
 const SUMMARY_DEFAULTS = {
   year: null, backdropUrl: null, thumbUrl: null, logoUrl: null, rating: null, runtime: null, genres: [], showId: null, showTitle: null,
@@ -34,16 +72,18 @@ const SUMMARY_DEFAULTS = {
 
 export async function mergeArrCalendar(
   days: CalendarDay[],
-  opts: { from: string; to: string; scope?: string; userId: string },
+  opts: { from: string; to: string; scope?: string; userId: string; tz?: string | null },
 ): Promise<{ days: CalendarDay[] }> {
   for (const d of days) for (const it of d.items) if (!it.source) it.source = 'library';
+  const tz = calendarTz(opts.tz);
   const sonarr = arrConfigured('sonarr');
   const radarr = arrConfigured('radarr');
-  if (!sonarr && !radarr) return { days };
+  if (!sonarr && !radarr) return { days: placeDays(days, opts.from, opts.to, tz) };
 
-  const start = `${opts.from}T00:00:00Z`;
-  const end = `${opts.to}T23:59:59Z`;
-  const key = `${opts.from}:${opts.to}`;
+  const wide = widenDays(opts.from, opts.to);
+  const start = `${wide.from}T00:00:00Z`;
+  const end = `${wide.to}T23:59:59Z`;
+  const key = `${wide.from}:${wide.to}`;
   const [eps, movies, queue, index] = await Promise.all([
     sonarr
       ? sonarrCal(key, () => arr<any[]>('sonarr', 'GET', '/api/v3/calendar', { query: { start, end, unmonitored: true, includeSeries: true, includeEpisodeFile: true } })).catch(() => [] as any[])
@@ -64,7 +104,6 @@ export async function mergeArrCalendar(
   for (const d of days) for (const it of d.items) byId.set(it.id, it);
   const dayMap = new Map(days.map((d) => [d.date, d]));
   const add = (date: string, item: any) => {
-    if (date < opts.from || date > opts.to) return;
     let d = dayMap.get(date);
     if (!d) {
       d = { date, items: [] };
@@ -100,12 +139,14 @@ export async function mergeArrCalendar(
     };
     if (libId && byId.has(libId)) {
       // already in the library calendar – enrich, don't duplicate
-      Object.assign(byId.get(libId), arrFields, { libraryItemId: libId });
+      const lib = byId.get(libId);
+      Object.assign(lib, arrFields, { libraryItemId: libId });
+      if (e.airDateUtc) exactTime.add(lib);
       continue;
     }
-    const date = String(e.airDate ?? air ?? '').slice(0, 10);
+    const date = (e.airDateUtc && localDay(e.airDateUtc, tz)) || String(e.airDate ?? air ?? '').slice(0, 10);
     if (!date) continue;
-    add(date, {
+    const entry = {
       ...SUMMARY_DEFAULTS,
       addedAt: air,
       id: `sonarr:ep:${e.id}`,
@@ -124,7 +165,9 @@ export async function mergeArrCalendar(
       libraryItemId: libId,
       premiere: e.episodeNumber === 1,
       ...arrFields,
-    });
+    };
+    if (e.airDateUtc) exactTime.add(entry);
+    add(date, entry);
   }
 
   // ---- Radarr releases: one entry per relevant date (cinema / digital / physical)
@@ -134,8 +177,8 @@ export async function mergeArrCalendar(
     const q = queueByMovie.get(m.id);
     for (const [kind, when] of [['cinema', m.inCinemas], ['digital', m.digitalRelease], ['physical', m.physicalRelease]] as const) {
       if (!when) continue;
-      const date = String(when).slice(0, 10);
-      if (date < opts.from || date > opts.to) continue;
+      const date = dateOnly(String(when)) ? String(when).slice(0, 10) : localDay(String(when), tz);
+      if (!date) continue;
       let state: DownloadState;
       if (libId || m.hasFile) state = 'available';
       else if (q) state = q.status === 'downloading' || q.status === 'importing' ? 'downloading' : 'queued';
@@ -167,11 +210,30 @@ export async function mergeArrCalendar(
     }
   }
 
-  const out = [...dayMap.values()].filter((d) => d.items.length).sort((a, b) => a.date.localeCompare(b.date));
+  return { days: placeDays([...dayMap.values()], opts.from, opts.to, tz) };
+}
+
+/**
+ * Legger hvert element på dagen i brukerens tidssone (når det har et ekte klokkeslett), tar bort det som havner utenfor
+ * from–to, og sorterer dager og elementer.
+ */
+export function placeDays(days: CalendarDay[], from: string, to: string, tz: string): CalendarDay[] {
+  const map = new Map<string, any[]>();
+  for (const d of days) {
+    for (const it of d.items) {
+      const when = it.source === 'radarr' ? null : (it.airDateUtc ?? it.premiereDate ?? null);
+      let day = d.date;
+      if (when && (exactTime.has(it) || !dateOnly(String(when)))) day = localDay(String(when), tz) ?? d.date;
+      if (day < from || day > to) continue;
+      if (!map.has(day)) map.set(day, []);
+      map.get(day)!.push(it);
+    }
+  }
   const t = (x: any) => {
     const v = ms(x.airDateUtc ?? x.premiereDate);
     return Number.isFinite(v) ? v : 0;
   };
+  const out = [...map].map(([date, items]) => ({ date, items })).sort((a, b) => a.date.localeCompare(b.date));
   for (const d of out) d.items.sort((a, b) => t(a) - t(b) || String(a.showTitle ?? a.title).localeCompare(String(b.showTitle ?? b.title), 'nb') || (a.seasonNumber ?? 0) - (b.seasonNumber ?? 0) || (a.episodeNumber ?? 0) - (b.episodeNumber ?? 0));
-  return { days: out };
+  return out;
 }

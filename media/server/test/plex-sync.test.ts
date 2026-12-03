@@ -49,6 +49,21 @@ const ps = (token: string, rk: string): PState => {
 };
 const plexCalls: { path: string; token: string; query: Record<string, string> }[] = [];
 let pinApproved = false;
+/** Eldre Plex uten /hubs/continueWatching/items (bare /library/onDeck) */
+let noContinueHub = false;
+
+/** Plex' «Fortsett å se»: påbegynte (nyeste først) og neste episode i serier med sette episoder */
+const continueWatching = (token: string) => {
+  const inProgress = allPlex.filter((m) => ps(token, m.ratingKey).viewOffset > 0).sort((a, b) => ps(token, b.ratingKey).lastViewedAt - ps(token, a.ratingKey).lastViewedAt);
+  const watchedEps = episodes.filter((e) => ps(token, e.ratingKey).viewCount > 0);
+  const last = watchedEps.sort((a, b) => b.index - a.index)[0];
+  const next = last && episodes.find((e) => e.index === last.index + 1 && !ps(token, e.ratingKey).viewCount && !ps(token, e.ratingKey).viewOffset);
+  // Hubben har ikke Guid-er og filer (Skjold henter dem fra /library/metadata)
+  return [...inProgress, ...(next ? [next] : [])].map((m) => {
+    const { Guid: _g, Media: _m, ...rest } = withState(token, m);
+    return { ...rest, duration: 2_700_000 };
+  });
+};
 
 const withState = (token: string, m: any) => {
   const s = ps(token, m.ratingKey);
@@ -92,8 +107,24 @@ const plex = http.createServer((rq, rs) => {
       const type = query.type;
       let list: any[] = sect[1] === '1' && type === '1' ? movies : sect[1] === '2' && type === '4' ? episodes : sect[1] === '2' && type === '2' ? shows : [];
       list = list.map((m) => withState(token, m));
-      if (query['lastViewedAt>>'] !== undefined) list = list.filter((m) => (m.lastViewedAt ?? 0) >= Number(query['lastViewedAt>>']));
+      // Som ekte Plex: i et seriebibliotek gjelder et filter uten prefiks serien (hovedtypen), ikke episoden. Seriene
+      // her har ingen lastViewedAt, så `lastViewedAt>>=` med type=4 gir ingen episoder. `episode.lastViewedAt` gjelder
+      // episoden (Plex-filteret er «etter», dvs. strengt større).
+      if (query['lastViewedAt>>'] !== undefined) list = type === '4' ? [] : list.filter((m) => (m.lastViewedAt ?? 0) > Number(query['lastViewedAt>>']));
+      if (query['episode.lastViewedAt>>'] !== undefined) {
+        if (type !== '4') return send({}, 400);
+        list = list.filter((m) => (m.lastViewedAt ?? 0) > Number(query['episode.lastViewedAt>>']));
+      }
       return send({ MediaContainer: { size: list.length, totalSize: list.length, Metadata: list } });
+    }
+    if (p === '/hubs/continueWatching/items') {
+      if (noContinueHub) return send({}, 404);
+      const list = continueWatching(token);
+      return send({ MediaContainer: { size: list.length, Metadata: list } });
+    }
+    if (p === '/library/onDeck') {
+      const list = continueWatching(token);
+      return send({ MediaContainer: { size: list.length, Metadata: list } });
     }
     const meta = /^\/library\/metadata\/([\d,]+)$/.exec(p!);
     if (meta) {
@@ -136,6 +167,9 @@ const ud = (uid: string, id: string): UD => {
 };
 const jfCalls: { path: string; query: URLSearchParams; body: any }[] = [];
 let jfUserN = 0;
+/** Jellyfin svarer 200 på skrivingen, men lagrer ingenting (som om en annen bruker eller et annet element ble truffet) */
+let jfIgnoreWrites = false;
+const jfDate = (d?: string) => (d ? Date.parse(d) : 0);
 
 const jellyfin = http.createServer((rq, rs) => {
   const url = new URL(rq.url ?? '/', 'http://x');
@@ -157,19 +191,40 @@ const jellyfin = http.createServer((rq, rs) => {
       const ids = url.searchParams.get('ids')?.split(',');
       const uid = url.searchParams.get('userId');
       const since = url.searchParams.get('minDateLastSavedForUser');
-      let list = jfItems.filter((d) => types.includes(d.Type) && (!ids || ids.includes(d.Id)));
-      if (uid && since) list = list.filter((d) => ud(uid, d.Id).savedAt >= Date.parse(since));
-      const out = list.map((d) => {
+      let list = jfItems.filter((d) => (!url.searchParams.get('includeItemTypes') || types.includes(d.Type)) && (!ids || ids.includes(d.Id)));
+      // Som ekte Jellyfin (10.10 og 10.11): filteret gjelder elementets DateLastSaved (metadata), ikke brukerdataene.
+      // Metadataene her ble lagret for lenge siden, så ingenting kommer med.
+      if (since) list = list.filter(() => false);
+      if (uid && url.searchParams.get('sortBy') === 'DatePlayed') {
+        list = [...list].sort((a, b) => jfDate(ud(uid, b.Id).LastPlayedDate) - jfDate(ud(uid, a.Id).LastPlayedDate));
+      }
+      const start = Number(url.searchParams.get('startIndex') ?? 0);
+      const limit = Number(url.searchParams.get('limit') ?? 1e9);
+      const out = list.slice(start, start + limit).map((d) => {
         if (!uid) return d;
         const { savedAt: _s, ...u } = ud(uid, d.Id);
         return { ...d, UserData: u };
       });
-      return send({ Items: out, TotalRecordCount: out.length });
+      return send({ Items: out, TotalRecordCount: list.length });
+    }
+    if (p === '/UserItems/Resume') {
+      const uid = url.searchParams.get('userId')!;
+      const list = jfItems.filter((d) => d.Type !== 'Series' && ud(uid, d.Id).PlaybackPositionTicks > 0).sort((a, b) => jfDate(ud(uid, b.Id).LastPlayedDate) - jfDate(ud(uid, a.Id).LastPlayedDate));
+      return send({ Items: list.map((d) => ({ ...d, UserData: ud(uid, d.Id) })) });
+    }
+    if (p === '/Shows/NextUp') {
+      // Som Jellyfin: bare serier der en episode har LastPlayedDate; neste episode etter den siste sette
+      const uid = url.searchParams.get('userId')!;
+      const eps = jfItems.filter((d) => d.Type === 'Episode');
+      const dated = eps.some((d) => ud(uid, d.Id).LastPlayedDate);
+      const lastPlayed = eps.filter((d) => ud(uid, d.Id).Played).sort((a, b) => (b.IndexNumber ?? 0) - (a.IndexNumber ?? 0))[0];
+      const next = dated && lastPlayed ? eps.find((d) => d.IndexNumber === (lastPlayed.IndexNumber ?? 0) + 1 && !ud(uid, d.Id).PlaybackPositionTicks) : undefined;
+      return send({ Items: next ? [{ ...next, UserData: ud(uid, next.Id) }] : [] });
     }
     const w = /^\/UserItems\/([^/]+)\/UserData$/.exec(p);
     if (w && rq.method === 'POST') {
       const u = ud(url.searchParams.get('userId')!, w[1]!);
-      Object.assign(u, JSON.parse(body), { savedAt: Date.now() });
+      if (!jfIgnoreWrites) Object.assign(u, JSON.parse(body), { savedAt: Date.now() });
       return send({});
     }
     send({ message: 'nope' }, 404);
@@ -401,9 +456,11 @@ test('konflikt: nyeste tidsstempel vinner på begge sider', async () => {
   assert.deepEqual({ toPlex: r.toPlex, toSkjold: r.toSkjold }, { toPlex: 1, toSkjold: 1 });
   assert.equal(ps(MAIN_TOKEN, '301').viewOffset, 900_000);
   assert.equal(ud(mainJf, 'jukjent').PlaybackPositionTicks, 120_000 * 10_000);
-  // Inkrementell: Plex ble spurt med lastViewedAt-filter og Jellyfin med minDateLastSavedForUser
+  // Inkrementell: Plex ble spurt med lastViewedAt-filter (episode.-prefiks for episoder) og Jellyfin sortert på sist sett
   assert.ok(plexCalls.some((c) => c.path === '/library/sections/1/all' && c.query['lastViewedAt>>'] !== undefined));
-  assert.ok(jfCalls.some((c) => c.path === '/Items' && c.query.get('minDateLastSavedForUser')));
+  assert.ok(plexCalls.some((c) => c.path === '/library/sections/2/all' && c.query['episode.lastViewedAt>>'] !== undefined));
+  assert.ok(jfCalls.some((c) => c.path === '/Items' && c.query.get('sortBy') === 'DatePlayed'));
+  assert.ok(!jfCalls.some((c) => c.query.get('minDateLastSavedForUser')), 'minDateLastSavedForUser gjelder metadata, ikke brukerdata');
   const progress = plexWrites().find((c) => c.path === '/:/progress')!;
   assert.deepEqual({ key: progress.query.key, time: progress.query.time }, { key: '301', time: '900000' });
 });
@@ -477,6 +534,158 @@ test('webhook fra Plex: feil nøkkel avvises, media.scrobble synkes til Skjold',
   assert.equal(JSON.parse((await send(key, { ...payload, Server: { uuid: 'en-annen' } })).body).ignored, true);
 });
 
+test('decide: like, men Jellyfin mangler «sist sett» → datoen sendes (ellers ingen «Neste episode»)', async () => {
+  const { decide } = await import('../src/plex/decide.js');
+  const S = (played: boolean, posMs: number, count: number, at: number) => ({ played, posMs, count, at });
+  // Første gang: sett begge steder, men Jellyfin har ingen dato
+  assert.deepEqual(decide({ plex: S(true, 0, 1, 1_000_000), skjold: S(true, 0, 1, 0), plexSnap: null, skjoldSnap: null, direction: 'both' }), {
+    action: 'to-skjold', target: S(true, 0, 1, 1_000_000), rewatch: false,
+  });
+  // Samme dato (innenfor ett minutt): bare lagre
+  assert.equal(decide({ plex: S(true, 0, 1, 1_000_000), skjold: S(true, 0, 1, 1_030_000), plexSnap: null, skjoldSnap: null, direction: 'both' }).action, 'record');
+  // Skjold nyere: Plex kan ikke få datoen uten en ny avspilling – lagre
+  assert.equal(decide({ plex: S(true, 0, 1, 1_000_000), skjold: S(true, 0, 1, 9_000_000), plexSnap: null, skjoldSnap: null, direction: 'both' }).action, 'record');
+  // Begge tomme: ingenting å sende
+  assert.equal(decide({ plex: S(false, 0, 0, 5_000_000), skjold: S(false, 0, 0, 0), plexSnap: null, skjoldSnap: null, direction: 'both' }).action, 'record');
+});
+
+test('matching: episoder uten fil (manglende i Jellyfin) får ikke visningsstatusen', async () => {
+  const { buildJfIndex, jfItem, matchItem, plexItem } = await import('../src/plex/match.js');
+  const virtual = { Id: 'jvirt', Type: 'Episode', SeriesId: 'jbb', SeriesName: 'Breaking Bad', ParentIndexNumber: 1, IndexNumber: 1, ProviderIds: { Tvdb: '349232' } };
+  for (const order of [[virtual, ...jfItems], [...jfItems, virtual]]) {
+    const ix = buildJfIndex(order.map(jfItem).filter((x) => !!x) as any);
+    assert.deepEqual(matchItem(plexItem(episodes[0])!, ix, new Map([['201', { tvdb: '81189' }]])), { id: 'je1', by: 'tvdb' });
+  }
+  // Jellyfin-dato uten sone tolkes som UTC
+  const { jfDate } = await import('../src/plex/match.js');
+  assert.equal(jfDate('2026-11-30T12:00:00.0000000'), Date.UTC(2026, 10, 30, 12));
+  assert.equal(jfDate('2026-11-30T12:00:00.0000000Z'), Date.UTC(2026, 10, 30, 12));
+});
+
+test('inkrementell: episoder sett i Plex og påbegynte fra Plex\' «Fortsett å se» kommer med', async () => {
+  const t = Date.now();
+  // S01E03 sett én gang til i Plex nå: bare episode.lastViewedAt-filteret finner den (uten prefiks gjelder filteret serien)
+  setPlex(MAIN_TOKEN, '303', { viewCount: 4, lastViewedAt: sec(t) });
+  // Ukjent påbegynt i Plex, men uten ny lastViewedAt: kommer bare med via Plex' «Fortsett å se»
+  setPlex(MAIN_TOKEN, '103', { viewOffset: 1_500_000, lastViewedAt: sec(t - 2 * 86_400_000) });
+  plexCalls.length = 0;
+  let r = await sync.syncNow();
+  assert.equal(r.kind, 'incremental');
+  assert.equal(ud(mainJf, 'je3').PlayCount, 4);
+  assert.equal(ud(mainJf, 'jukjent').PlaybackPositionTicks, 1_500_000 * 10_000);
+  assert.ok(plexCalls.some((c) => c.path === '/hubs/continueWatching/items'));
+  // Eldre Plex uten hubben: /library/onDeck brukes
+  noContinueHub = true;
+  setPlex(MAIN_TOKEN, '103', { viewOffset: 1_800_000 });
+  plexCalls.length = 0;
+  r = await sync.syncNow();
+  assert.equal(ud(mainJf, 'jukjent').PlaybackPositionTicks, 1_800_000 * 10_000);
+  assert.ok(plexCalls.some((c) => c.path === '/library/onDeck'));
+  noContinueHub = false;
+});
+
+test('inkrementell: det som er sett i Skjold sendes selv om Jellyfin-metadataene ikke er endret', async () => {
+  // Jellyfins minDateLastSavedForUser gjelder metadata – den falske Jellyfin gir ingenting med det filteret, som den ekte
+  setJf(mainJf, 'jalien', { PlaybackPositionTicks: 1_800_000 * 10_000, LastPlayedDate: new Date().toISOString() });
+  const r = await sync.syncNow();
+  assert.equal(r.kind, 'incremental');
+  assert.equal(r.toPlex, 1);
+  assert.equal(ps(MAIN_TOKEN, '101').viewOffset, 1_800_000);
+});
+
+test('skriving Jellyfin ikke tar imot, huskes ikke og prøves igjen ved neste synk', async () => {
+  const { snapshot } = await import('../src/plex/store.js');
+  const before = snapshot(adminId, '102', 'skjold');
+  jfIgnoreWrites = true;
+  setPlex(MAIN_TOKEN, '102', { viewCount: 1, lastViewedAt: sec(Date.now()) }); // Heat sett i Plex
+  let r = await sync.syncNow();
+  assert.deepEqual({ toSkjold: r.toSkjold, errors: r.errors }, { toSkjold: 0, errors: 1 });
+  assert.deepEqual(snapshot(adminId, '102', 'skjold'), before, 'tilstanden skal ikke lagres før Jellyfin har tatt imot den');
+  const ov = await req('GET', '/api/admin/plex');
+  assert.match(ov.body.errors[0].change, /Jellyfin tok ikke imot endringen/);
+  jfIgnoreWrites = false;
+  r = await sync.syncNow();
+  assert.equal(r.toSkjold, 1);
+  assert.equal(ud(mainJf, 'jheat').Played, true);
+});
+
+test('sett begge steder, men Jellyfin uten «sist sett»: datoen kommer fra Plex («Synk alt på nytt»)', async () => {
+  const t = Date.now() - 3600_000;
+  setPlex(MAIN_TOKEN, '302', { viewCount: 1, viewOffset: 0, lastViewedAt: sec(t) });
+  Object.assign(ud(mainJf, 'je2'), { Played: true, PlayCount: 1, PlaybackPositionTicks: 0, LastPlayedDate: undefined });
+  const res = await req('POST', '/api/admin/plex/sync', { userId: adminId, reset: true });
+  assert.equal(res.status, 200, res.raw);
+  await sync.syncNow();
+  assert.equal(ud(mainJf, 'je2').LastPlayedDate, new Date(sec(t) * 1000).toISOString());
+  const ov = await req('GET', '/api/admin/plex');
+  assert.equal(ov.body.status.lastRun.kind, 'full');
+  assert.ok(ov.body.log.some((l: any) => l.title === 'Breaking Bad S01E02' && l.change === 'sist sett'), JSON.stringify(ov.body.log));
+  // Uten profil kan ikke alt nullstilles
+  assert.equal((await req('POST', '/api/admin/plex/sync', { reset: true })).status, 400);
+});
+
+test('Sammenlign med Plex: Plex\' «Fortsett å se» element for element, «Synk dette»', async () => {
+  const t = Date.now();
+  setPlex(MAIN_TOKEN, '104', { viewOffset: 600_000, lastViewedAt: sec(t) }); // Mystisk: finnes ikke i Skjold
+  setPlex(MAIN_TOKEN, '301', { viewCount: 1, viewOffset: 1_200_000, lastViewedAt: sec(t - 60_000) }); // S01E01 sett igjen, halvveis
+  const bad = await req('GET', '/api/admin/plex/compare?userId=finnes-ikke');
+  assert.equal(bad.status, 404);
+  const cmp = async () => {
+    const r = await req('GET', `/api/admin/plex/compare?userId=${adminId}`);
+    assert.equal(r.status, 200, r.raw);
+    assert.ok(!r.raw.includes(MAIN_TOKEN));
+    return r.body as { source: string; plexUser: string; items: any[] };
+  };
+  let c = await cmp();
+  assert.equal(c.source, 'continueWatching');
+  assert.equal(c.plexUser, 'Filmfan');
+  const by = (items: any[], rk: string) => items.find((i) => i.ratingKey === rk);
+  const mystisk = by(c.items, '104');
+  assert.equal(mystisk.status, 'unmatched');
+  assert.equal(mystisk.match, null);
+  assert.match(mystisk.reason, /Finnes ikke i Skjold-biblioteket/);
+  assert.match(mystisk.reason, /Mystisk\/Mystisk\.mkv/);
+  const ukjent = by(c.items, '103');
+  assert.deepEqual({ status: ukjent.status, by: ukjent.match.byLabel, inHome: ukjent.skjold.inHome }, { status: 'same', by: 'fil-sti', inHome: true });
+  let e1 = by(c.items, '301');
+  assert.deepEqual({ status: e1.status, text: e1.statusText, season: e1.season, episode: e1.episode, show: e1.showTitle }, {
+    status: 'pending', text: 'Venter på synk', season: 1, episode: 1, show: 'Breaking Bad',
+  });
+  assert.equal(e1.plex.posMs, 1_200_000);
+  assert.equal(e1.plex.durationMs, 2_700_000);
+  // Retningen stopper Plex
+  await req('PUT', '/api/admin/plex', { direction: 'to-plex' });
+  c = await cmp();
+  assert.match(by(c.items, '301').statusText, /Plex vinner ikke fordi retningen er «Bare til Plex»/);
+  await req('PUT', '/api/admin/plex', { direction: 'both' });
+
+  // «Synk dette»
+  const one = await req('POST', '/api/admin/plex/compare/sync', { userId: adminId, ratingKey: '301' });
+  assert.deepEqual({ ok: one.body.ok, toSkjold: one.body.toSkjold }, { ok: true, toSkjold: 1 }, one.raw);
+  c = await cmp();
+  e1 = by(c.items, '301');
+  assert.deepEqual({ status: e1.status, pos: e1.skjold.posMs, inHome: e1.skjold.inHome }, { status: 'same', pos: 1_200_000, inHome: true });
+
+  // Bare Skjold endret (posisjonen nullstilt i Skjold i går): Plex vinner ikke
+  Object.assign(ud(mainJf, 'je1'), { PlaybackPositionTicks: 0, LastPlayedDate: new Date(t - 86_400_000).toISOString() });
+  c = await cmp();
+  assert.equal(by(c.items, '301').status, 'blocked');
+  assert.match(by(c.items, '301').statusText, /bare Skjold er endret siden forrige synk/);
+  // Husket tilstand stemmer med Skjold, men sidene er ulike (f.eks. en gammel feil): fast til noen synker på nytt
+  const { saveSnapshot, snapshot } = await import('../src/plex/store.js');
+  saveSnapshot(adminId, '301', 'skjold', { ...snapshot(adminId, '301', 'skjold')!, posMs: 0 });
+  c = await cmp();
+  assert.match(by(c.items, '301').statusText, /ingen av sidene er endret siden forrige synk/);
+  assert.match(by(c.items, '301').note, /«Synk dette»/);
+  const again = await req('POST', '/api/admin/plex/compare/sync', { userId: adminId, ratingKey: '301' });
+  assert.equal(again.body.toSkjold, 1, again.raw);
+  assert.equal(ud(mainJf, 'je1').PlaybackPositionTicks, 1_200_000 * 10_000);
+  // Elementet som ikke finnes i Skjold: «Synk dette» sier fra
+  const none = await req('POST', '/api/admin/plex/compare/sync', { userId: adminId, ratingKey: '104' });
+  assert.deepEqual({ ok: none.body.ok, matched: none.body.matched }, { ok: true, matched: false });
+  setPlex(MAIN_TOKEN, '104', { viewOffset: 0 });
+});
+
 test('Plex Home: profilen «barn» kobles til en Plex Home-bruker med PIN og synkes med sitt eget token', async () => {
   const acc = await req('GET', '/api/admin/plex/accounts');
   assert.deepEqual(acc.body.map((a: any) => `${a.title}:${a.isMain}:${a.protected}`), ['Filmfan:true:false', 'Barn:false:true']);
@@ -487,12 +696,41 @@ test('Plex Home: profilen «barn» kobles til en Plex Home-bruker med PIN og syn
   assert.equal(ok.status, 200, ok.raw);
   assert.equal(ok.body.users.find((u: any) => u.id === kidId).plex.title, 'Barn');
   await sync.syncNow(); // kick() startet en synk; denne venter på den
+  const mainHeat = { ...ud(mainJf, 'jheat') };
   setPlex(KID_SERVER_TOKEN, '102', { viewCount: 1, lastViewedAt: sec(Date.now()) });
   const r = await sync.syncNow();
   assert.ok(r.toSkjold >= 1);
   assert.equal(ud(kidJf, 'jheat').Played, true);
-  assert.equal(ud(mainJf, 'jheat').Played, false); // administratorens Heat er urørt
+  assert.deepEqual(ud(mainJf, 'jheat'), mainHeat); // administratorens Heat er urørt
   assert.ok(plexCalls.some((c) => c.token === KID_SERVER_TOKEN));
+});
+
+test('Plex Home: en profil uten eget token bruker aldri hovedkontoens token', async () => {
+  // Som etter at Plex-serveren fikk ny maskin-ID: server-tokenet er borte, plex.tv-tokenet til brukeren finnes
+  const { run } = await import('../src/db.js');
+  run("UPDATE plex_users SET server_token = NULL WHERE plex_title = 'Barn'");
+  // Hovedkontoen har Ukjent påbegynt – det skal ikke havne hos barnet
+  setPlex(MAIN_TOKEN, '103', { viewOffset: 2_000_000, lastViewedAt: sec(Date.now()) });
+  plexCalls.length = 0;
+  await sync.syncNow({ full: true });
+  assert.equal(ud(kidJf, 'jukjent').PlaybackPositionTicks, 0);
+  assert.ok(plexCalls.some((c) => c.path === '/api/v2/resources' && c.token === KID_TV_TOKEN), 'tokenet hentes på nytt fra ressurslisten');
+  const { linkedUser } = await import('../src/plex/store.js');
+  assert.equal(linkedUser(kidId)!.server_token, KID_SERVER_TOKEN);
+});
+
+test('en profil som kobles mens en synk pågår, synkes rett etter (ikke først ved neste faste kjøring)', async () => {
+  const running = sync.syncNow({ full: true });
+  const { linkUser, linkedUser } = await import('../src/plex/store.js');
+  const kid = linkedUser(kidId)!;
+  // Koblingen endres mens kjøringen går (som PUT /api/admin/plex/users/:id gjør), og kick() ber om en ny kjøring
+  linkUser(kidId, { plexId: kid.plex_id, uuid: kid.plex_uuid, title: kid.plex_title, isMain: false, serverToken: kid.server_token, userToken: kid.user_token });
+  const queued = sync.syncNow({ again: true });
+  assert.notEqual(queued, running, 'en ny kjøring settes i kø i stedet for å slås sammen med den som går');
+  assert.equal(sync.syncNow(), queued, 'en vanlig forespørsel venter på kjøringen i kø');
+  await running;
+  await queued;
+  assert.ok(linkedUser(kidId)!.last_full_at, 'den nye koblingen skal ha fått full synk');
 });
 
 test('Plex Home: avvist token fornyes, og hovedkontoen synkes uansett', async () => {

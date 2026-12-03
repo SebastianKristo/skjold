@@ -120,8 +120,16 @@ export function jfItem(d: any): JfItem | null {
   };
 }
 
+/** Jellyfin-datoer er UTC; mangler sonen (noen databaser lagrer uten), tolkes de som UTC – ikke serverens lokaltid. */
+export function jfDate(v: unknown): number {
+  if (!v) return 0;
+  const s = String(v);
+  const t = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}Z`);
+  return Number.isFinite(t) ? t : 0;
+}
+
 export function jfState(u: any): WatchState {
-  const at = u?.LastPlayedDate ? Date.parse(u.LastPlayedDate) : 0;
+  const at = jfDate(u?.LastPlayedDate);
   return {
     played: !!u?.Played,
     posMs: Math.round((Number(u?.PlaybackPositionTicks ?? 0) || 0) / 10_000),
@@ -144,11 +152,19 @@ export interface JfIndex {
 
 export function buildJfIndex(items: JfItem[]): JfIndex {
   const ix: JfIndex = { movie: new Map(), episode: new Map(), series: new Map(), sxe: new Map(), path: new Map(), tail: new Map(), titles: new Map() };
+  // Filmer og episoder uten fil (Jellyfin viser «manglende episoder» fra metadata) kan ikke spilles og kommer aldri i
+  // «Fortsett å se». Har et element med fil samme ID eller SxE, er det det som skal få visningsstatusen.
+  const hasFile = new Set(items.filter((it) => it.kind !== 'series' && it.path).map((it) => it.id));
+  const put = (m: Map<string, string>, key: string, it: JfItem) => {
+    const prev = m.get(key);
+    if (prev && it.kind !== 'series' && hasFile.has(prev) && !hasFile.has(it.id)) return;
+    m.set(key, it.id);
+  };
   for (const it of items) {
     ix.titles.set(it.id, it.title);
     const target = it.kind === 'movie' ? ix.movie : it.kind === 'episode' ? ix.episode : ix.series;
-    for (const [k, v] of Object.entries(it.ids)) if (v) target.set(`${k}:${String(v).toLowerCase()}`, it.id);
-    if (it.kind === 'episode' && it.seriesId && it.season != null && it.episode != null) ix.sxe.set(`${it.seriesId}:${it.season}:${it.episode}`, it.id);
+    for (const [k, v] of Object.entries(it.ids)) if (v) put(target, `${k}:${String(v).toLowerCase()}`, it);
+    if (it.kind === 'episode' && it.seriesId && it.season != null && it.episode != null) put(ix.sxe, `${it.seriesId}:${it.season}:${it.episode}`, it);
     if (it.kind !== 'series' && it.path) {
       ix.path.set(it.path, it.id);
       const t = tail(it.path);

@@ -50,6 +50,8 @@ export function detectCapabilities(): Promise<void> {
 }
 
 export const hasFilter = (name: string) => caps.filters.has(name);
+/** Koderne ffmpeg har (null når de ikke er lest ennå) */
+export const encoderSet = (): Set<string> | null => (caps.ready && caps.encoders.size ? caps.encoders : null);
 
 export function capabilities() {
   const dri = (() => {

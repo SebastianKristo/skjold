@@ -1,15 +1,19 @@
 // «Nytt opptak» i opptaksmaskinen (docs/DIREKTE-TV.md § Opptak): en enkel veiviser med tre valg – fra
 // programoversikten (søk på tvers av kanalene og velg sending), serie (tittel, kanal eller alle kanaler, bare nye,
-// behold / slett, tidsrom) og manuelt (kanal, dato, start og slutt, gjentakelse). Alle har kvalitet og buffer.
+// behold / slett, tidsrom) og manuelt (kanal, dato, start og slutt, gjentakelse). Alle har kvalitet, komprimering og buffer.
 // Regelredigereren bruker de samme delene.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
+  REC_COMPRESS,
   REC_QUALITIES,
   REPEAT_LABEL,
+  compressBytesPerHour,
   clock,
   livetvApi,
   qualityShort,
   type GuideSearch,
+  type RecCompress,
+  type RecCompressOptions,
   type LiveChannel,
   type LiveProgram,
   type RecQuality,
@@ -24,7 +28,7 @@ import { Spinner } from '../../components/Feedback';
 import { useToast } from '../../components/Toast';
 import { ChannelChip } from '../../player/LivePlayer';
 import { errorMessage } from '../../utils/hooks';
-import { TIME_WINDOWS, dayLabel, inWindow, manualWindow, perHourText } from './model';
+import { TIME_WINDOWS, dayLabel, expectText, inWindow, manualWindow, perHourText } from './model';
 
 const KEEP_COUNTS = [0, 3, 5, 10, 20];
 const KEEP_DAYS = [0, 7, 14, 30, 90];
@@ -51,7 +55,7 @@ const localHm = (t: number) => {
 
 /** Kvalitetene med anslått størrelse per time for kanalen (typiske verdier uten kanal). */
 export function useQualities(channelId: string | null) {
-  const [q, setQ] = useState<{ default: RecQuality; qualities: RecQualityOption[] } | null>(null);
+  const [q, setQ] = useState<{ default: RecQuality; qualities: RecQualityOption[]; compress?: RecCompressOptions } | null>(null);
   useEffect(() => {
     const ac = new AbortController();
     livetvApi.recordings.qualities(channelId, ac.signal).then(setQ, () => undefined);
@@ -60,15 +64,44 @@ export function useQualities(channelId: string | null) {
   return q;
 }
 
-/** Kvalitet (null = standardkvaliteten) som kort med oppløsning og størrelse per time. */
-export function QualityPicker({ channelId, value, onChange }: { channelId: string | null; value: RecQuality | null; onChange: (q: RecQuality | null) => void }) {
+/** Komprimeringen i veiviseren og regelredigereren: valget (null = standarden) og MB per time for «Egendefinert» */
+export interface CompressChoice {
+  mode: RecCompress | null;
+  mb: number | null;
+}
+export const DEFAULT_COMPRESS: CompressChoice = { mode: null, mb: null };
+/** Feltene for API-et (null = standarden) */
+export const compressBody = (c: CompressChoice) => ({ compress: c.mode, compressMbPerHour: c.mode === 'custom' ? c.mb : null });
+
+/**
+ * Kvalitet (null = standardkvaliteten) som kort med oppløsning og størrelse per time, og under den komprimeringen
+ * (Av / Liten / Middels / Egendefinert) med størrelsen opptaket ventes å få («≈ 560 MB for 40 min»).
+ */
+export function QualityPicker({
+  channelId,
+  value,
+  onChange,
+  compress,
+  onCompress,
+  seconds,
+}: {
+  channelId: string | null;
+  value: RecQuality | null;
+  onChange: (q: RecQuality | null) => void;
+  compress?: CompressChoice;
+  onCompress?: (c: CompressChoice) => void;
+  /** Varigheten med buffer (for «≈ 560 MB for 40 min»); utelatt = per time */
+  seconds?: number | null;
+}) {
   const q = useQualities(channelId);
   const def = q?.default ?? 'best';
   const chosen = value ?? def;
+  const compressOn = compress && onCompress && q?.compress ? (compress.mode ?? q.compress.default) !== 'off' : false;
   return (
+    <>
     <div className="nr-field">
       <div className="nr-label">
-        Kvalitet <span className="nr-hint">Standard: {qualityShort(def)} · ingen omkoding, varianten kopieres</span>
+        Kvalitet <span className="nr-hint">Standard: {qualityShort(def)} · varianten kopieres{compressOn ? ', så komprimeres den' : ' uten omkoding'}</span>
       </div>
       <div className="nr-quality" role="radiogroup" aria-label="Kvalitet">
         {REC_QUALITIES.map((opt) => {
@@ -95,6 +128,79 @@ export function QualityPicker({ channelId, value, onChange }: { channelId: strin
         })}
       </div>
       {q && !q.qualities.some((x) => x.measured) && <p className="nr-note">Størrelsen er et typisk anslag. Den blir nøyaktig når kanalen er valgt og kan leses.</p>}
+    </div>
+    {compress && onCompress && q?.compress && (
+      <CompressPicker
+        opts={q.compress}
+        value={compress}
+        onChange={onCompress}
+        qualityBytesPerHour={q.qualities.find((x) => x.id === chosen)?.estimatedBytesPerHour ?? null}
+        seconds={seconds ?? null}
+      />
+    )}
+    </>
+  );
+}
+
+/** «Komprimer opptaket»: Av / Liten / Middels / Egendefinert, med ventet størrelse for opptaket. */
+function CompressPicker({
+  opts,
+  value,
+  onChange,
+  qualityBytesPerHour,
+  seconds,
+}: {
+  opts: RecCompressOptions;
+  value: CompressChoice;
+  onChange: (c: CompressChoice) => void;
+  qualityBytesPerHour: number | null;
+  seconds: number | null;
+}) {
+  const mode = value.mode ?? opts.default;
+  const customDefault = opts.options.find((o) => o.id === 'custom')?.mbPerHour ?? 900;
+  const mb = value.mb ?? customDefault;
+  const set = (m: RecCompress) => onChange({ mode: m === opts.default && m !== 'custom' ? null : m, mb: m === 'custom' ? mb : null });
+  const target = compressBytesPerHour(mode, mb);
+  const bph = target && qualityBytesPerHour ? Math.min(target, qualityBytesPerHour) : (target ?? qualityBytesPerHour);
+  const expect = seconds ? expectText(bph, seconds) : bph ? `${perHourText(bph)}` : '';
+  return (
+    <div className="nr-field">
+      <div className="nr-label">
+        Komprimer opptaket <span className="nr-hint">Standard: {REC_COMPRESS.find((c) => c.id === opts.default)?.label} · {opts.codecLabel === 'Automatisk' ? 'H.265 når maskinvaren kan, ellers H.264' : opts.codecLabel}</span>
+      </div>
+      <div className="nr-quality nr-quality--4" role="radiogroup" aria-label="Komprimer opptaket">
+        {REC_COMPRESS.map((c) => {
+          const on = mode === c.id;
+          const per = c.id === 'custom' ? null : opts.options.find((o) => o.id === c.id)?.bytesPerHour;
+          return (
+            <button key={c.id} type="button" role="radio" aria-checked={on} className={`nr-qcard ${on ? 'is-on' : ''}`} onClick={() => set(c.id)} data-nav>
+              <span className="nr-qcard__name">{c.label}</span>
+              <span className="nr-qcard__res">{c.id === 'off' ? 'kopi' : c.id === 'custom' ? 'MB per time' : opts.codecLabel === 'Automatisk' ? 'HEVC/H.264' : opts.codecLabel}</span>
+              <span className="nr-qcard__size tabular">{c.id === 'off' ? 'Som sendt' : per ? perHourText(per) : `≈ ${mb.toLocaleString('nb-NO')} MB/t`}</span>
+              {c.id === opts.default && <span className="nr-qcard__def">Standard</span>}
+            </button>
+          );
+        })}
+      </div>
+      {mode === 'custom' && (
+        <label className="nr-pad nr-custom">
+          <span>MB per time</span>
+          <input
+            className="input input--sm tabular"
+            type="number"
+            min={opts.customMin}
+            max={opts.customMax}
+            step={50}
+            value={mb}
+            onChange={(e) => onChange({ mode: 'custom', mb: Math.round(Number(e.target.value) || 0) || null })}
+          />
+        </label>
+      )}
+      {expect && (
+        <p className="nr-note nr-expect">
+          <Icon name="info" size={14} /> {mode === 'off' ? `Ventet størrelse: ${expect}.` : `Ventet størrelse etter komprimering: ${expect}. Komprimeres etter opptaket og reklamesøket, én om gangen.`}
+        </p>
+      )}
     </div>
   );
 }
@@ -263,6 +369,7 @@ export function NewRecordingModal({
   const notify = useToast();
   const [kind, setKind] = useState<Kind | null>(null);
   const [quality, setQuality] = useState<RecQuality | null>(null);
+  const [compress, setCompress] = useState<CompressChoice>(DEFAULT_COMPRESS);
   const [pre, setPre] = useState(defaults.prePad);
   const [post, setPost] = useState(defaults.postPad);
   const [error, setError] = useState<string | null>(null);
@@ -305,6 +412,17 @@ export function NewRecordingModal({
   const preview = titleHits.filter((p) => (seriesChannel === '*' || p.channelId === seriesChannel) && (!newOnly || !p.isRepeat) && inWindow(p.start, win.from, win.to));
 
   const qualityChannel = kind === 'program' ? (program?.channelId ?? null) : kind === 'manual' ? mChannel || null : seriesChannel !== '*' ? seriesChannel : null;
+  // Varigheten med buffer (for «≈ 560 MB for 40 min»): sendingen, første sending i serien eller det manuelle vinduet
+  const span = (a: string, b: string) => Math.max(0, (Date.parse(b) - Date.parse(a)) / 1000) + (pre + post) * 60;
+  const seconds = (() => {
+    if (kind === 'program' && program) return span(program.start, program.end);
+    if (kind === 'series' && preview[0]) return span(preview[0].start, preview[0].end);
+    if (kind === 'manual' && mDate && mFrom && mTo) {
+      const w = manualWindow(mDate, mFrom, mTo);
+      return span(w.start, w.end);
+    }
+    return null;
+  })();
   const ready = kind === 'program' ? !!program : kind === 'series' ? !!title : kind === 'manual' ? !!mChannel && !!mDate && !!mFrom && !!mTo : false;
 
   const save = async () => {
@@ -313,17 +431,17 @@ export function NewRecordingModal({
     try {
       let r: { overview: RecordingsOverview };
       if (kind === 'program' && program) {
-        r = await livetvApi.recordings.create({ programId: program.id, quality, prePad: pre, postPad: post });
+        r = await livetvApi.recordings.create({ programId: program.id, quality, ...compressBody(compress), prePad: pre, postPad: post });
         notify(`«${program.title}» tas opp`, 'success');
       } else if (kind === 'series' && title) {
         r = await livetvApi.recordings.create({
           series: true, title, channelId: seriesChannel, newOnly, keepCount: keepCount || null, keepDays: keepDays || null,
-          timeFrom: win.from, timeTo: win.to, quality, prePad: pre, postPad: post,
+          timeFrom: win.from, timeTo: win.to, quality, ...compressBody(compress), prePad: pre, postPad: post,
         });
         notify(`«${title}» tas opp som serie`, 'success');
       } else {
         const w = manualWindow(mDate, mFrom, mTo);
-        r = await livetvApi.recordings.create({ channelId: mChannel, start: w.start, end: w.end, title: mName.trim() || undefined, repeat, quality, prePad: pre, postPad: post });
+        r = await livetvApi.recordings.create({ channelId: mChannel, start: w.start, end: w.end, title: mName.trim() || undefined, repeat, quality, ...compressBody(compress), prePad: pre, postPad: post });
         notify(repeat === 'once' ? 'Opptaket er planlagt' : `Opptaket gjentas ${REPEAT_LABEL[repeat].toLowerCase()}`, 'success');
       }
       onSaved(r.overview);
@@ -389,7 +507,7 @@ export function NewRecordingModal({
           </Results>
           {program && (
             <>
-              <QualityPicker channelId={qualityChannel} value={quality} onChange={setQuality} />
+              <QualityPicker channelId={qualityChannel} value={quality} onChange={setQuality} compress={compress} onCompress={setCompress} seconds={seconds} />
               <PadPicker pre={pre} post={post} onChange={(a, b) => (setPre(a), setPost(b))} />
             </>
           )}
@@ -450,7 +568,7 @@ export function NewRecordingModal({
                 to={win.to}
                 setWindow={(from, to) => setWin({ from, to })}
               />
-              <QualityPicker channelId={qualityChannel} value={quality} onChange={setQuality} />
+              <QualityPicker channelId={qualityChannel} value={quality} onChange={setQuality} compress={compress} onCompress={setCompress} seconds={seconds} />
               <PadPicker pre={pre} post={post} onChange={(a, b) => (setPre(a), setPost(b))} />
               <p className="nr-note">
                 <Icon name="info" size={14} /> {preview.length ? `${preview.length} ${preview.length === 1 ? 'sending' : 'sendinger'} de neste 8 dagene.` : 'Ingen sendinger de neste 8 dagene ennå – regelen tar dem når de kommer.'} Nye sendinger planlegges av seg selv.
@@ -500,7 +618,7 @@ export function NewRecordingModal({
               ))}
             </div>
           </div>
-          <QualityPicker channelId={qualityChannel} value={quality} onChange={setQuality} />
+          <QualityPicker channelId={qualityChannel} value={quality} onChange={setQuality} compress={compress} onCompress={setCompress} seconds={seconds} />
           <PadPicker pre={pre} post={post} onChange={(a, b) => (setPre(a), setPost(b))} />
         </div>
       )}
@@ -524,6 +642,7 @@ function Results({ children, empty }: { children: ReactNode; empty: string | nul
 export function RuleEditModal({ rule, onClose, onSaved }: { rule: RecordingRule; onClose: () => void; onSaved: (o: RecordingsOverview) => void }) {
   const notify = useToast();
   const [quality, setQuality] = useState<RecQuality | null>(rule.qualityOverride ?? null);
+  const [compress, setCompress] = useState<CompressChoice>({ mode: rule.compressOverride ?? null, mb: rule.compressOverride === 'custom' ? (rule.compressMbPerHour ?? null) : null });
   const [pre, setPre] = useState(rule.prePad);
   const [post, setPost] = useState(rule.postPad);
   const [newOnly, setNewOnly] = useState(rule.newOnly);
@@ -538,7 +657,7 @@ export function RuleEditModal({ rule, onClose, onSaved }: { rule: RecordingRule;
     setError(null);
     try {
       const o = await livetvApi.recordings.patchRule(rule.id, {
-        quality, prePad: pre, postPad: post,
+        quality, ...compressBody(compress), prePad: pre, postPad: post,
         ...(series ? { newOnly, keepCount: keepCount || null, keepDays: keepDays || null, timeFrom: win.from, timeTo: win.to } : {}),
       });
       notify('Lagret', 'success');
@@ -585,7 +704,14 @@ export function RuleEditModal({ rule, onClose, onSaved }: { rule: RecordingRule;
             setWindow={(from, to) => setWin({ from, to })}
           />
         )}
-        <QualityPicker channelId={rule.allChannels ? null : rule.channelId} value={quality} onChange={setQuality} />
+        <QualityPicker
+          channelId={rule.allChannels ? null : rule.channelId}
+          value={quality}
+          onChange={setQuality}
+          compress={compress}
+          onCompress={setCompress}
+          seconds={rule.durationMinutes ? rule.durationMinutes * 60 + (pre + post) * 60 : null}
+        />
         <PadPicker pre={pre} post={post} onChange={(a, b) => (setPre(a), setPost(b))} />
         {error && (
           <p className="rec-error" role="alert">

@@ -215,7 +215,7 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview" | "
 | POST | `/api/items/:id/favorite` / DELETE | → `UserData` |
 | GET | `/api/items/:id/rating` | the signed-in user's own rating → `{ rating: number \| null }` (1–10; clients show 1–5 stars, 2 points per star) |
 | PUT | `/api/items/:id/rating` | `{ rating: 1–10 \| null }` (null/0 removes it) → `{ rating }` |
-| GET | `/api/calendar?from=ÅÅÅÅ-MM-DD&to=ÅÅÅÅ-MM-DD&scope=mine` | episodes by air date → `{ days: { date, items: (ItemSummary & { premiere: boolean })[] }[] }`. With Sonarr/Radarr set up the days also hold their episodes / releases (`source: "sonarr"\|"radarr"`) – see «Sonarr / Radarr» below. Library items get `source: "library"` |
+| GET | `/api/calendar?from=ÅÅÅÅ-MM-DD&to=ÅÅÅÅ-MM-DD&scope=mine&tz=Europe/Oslo` | episodes by air date. `tz` (IANA, default the server's `TZ`, else Europe/Oslo): items with a real air time (Sonarr `airDateUtc`, Jellyfin dates with a time) land on the day in that time zone, so a US Thursday-evening episode is on Friday in Norway; plain dates stay put → `{ days: { date, items: (ItemSummary & { premiere: boolean })[] }[] }`. With Sonarr/Radarr set up the days also hold their episodes / releases (`source: "sonarr"\|"radarr"`) – see «Sonarr / Radarr» below. Library items get `source: "library"` |
 
 `Person = { id: string, name: string, profileUrl: string | null, knownFor: string | null }`
 
@@ -1347,18 +1347,32 @@ Recording = {
   keepForever: boolean,                     // retention never deletes it
   repeat: "once" | "daily" | "weekdays" | "weekly",   // from its manual rule
   waiting: boolean,                         // waiting for a free slot (the concurrency limit)
-  conflict: { withIds, withTitles, from, to, limit } | null
+  conflict: { withIds, withTitles, from, to, limit } | null,
+  // additive (komprimering):
+  compress: CompressMode, compressLabel, compressOverride: CompressMode | null,   // null = the default
+  compressMbPerHour: number | null, compressBytesPerHour: number | null,         // the target (null for "off")
+  compression: { status: "pending" | "running" | "done" | "failed" | "skipped" | null,
+    progress: number | null /* 0–1 while running */, running: boolean, error: string | null,
+    originalSize: number | null, size: number | null /* done: before → after */, encoder: string | null /* "libx264", "hevc_vaapi" … */,
+    codec: "hevc" | "h264" | null, hardware: boolean | null, height: number | null, targetBytes: number | null, at: string | null }
 }
+CompressMode = "off" | "small" | "medium" | "custom"   // Av, Liten (840 MB/h), Middels (1500 MB/h), Egendefinert (200–6000 MB/h); MB = 10^6 bytes
 RecordingRule = { id, kind: "series" | "manual", channelId /* or "*" = all channels */, allChannels, channelName, logoUrl,
   logoBackground, title, newOnly, prePad, postPad, keepCount: number | null, keepDays: number | null, enabled, paused,
   quality, qualityLabel, qualityOverride, timeFrom: "HH:MM" | null, timeTo: "HH:MM" | null,      // series: time window (local time)
   repeat: "daily" | "weekdays" | "weekly" | null, startTime: "HH:MM" | null, durationMinutes, weekday (0 = Sunday), firstDate,  // manual
-  estimatedBytesPerHour, upcoming, recorded, nextStart: string | null, createdBy }
+  compress, compressLabel, compressOverride, compressMbPerHour, compressBytesPerHour,   // as on Recording
+  estimatedBytesPerHour /* after compression */, upcoming, recorded, nextStart: string | null, createdBy }
 RecordingsOverview = { status: { folder, disk: { free, total, used } | null, comskip: boolean, commercials: "auto" | "ffmpeg" | "off",
   prePad, postPad, recordingNow, scheduled, failedRecently,
   quality: RecQuality, maxConcurrent,      // 0 = no limit
-  estimate: { quality, bytesPerHour, hours: number | null },   // «Plass til ca. 42 timer i 720p»
-  scheduledBytes, enoughSpace: boolean | null, conflicts: number },
+  estimate: { quality, bytesPerHour, hours: number | null,     // «Plass til ca. 42 timer i 720p» (after compression)
+    compress: CompressMode, uncompressedBytesPerHour, uncompressedHours: number | null },
+  scheduledBytes /* after compression */, enoughSpace: boolean | null, conflicts: number,
+  compression: { mode: CompressMode, label, mbPerHour, bytesPerHour, customMbPerHour, customMin, customMax,
+    codec: "auto" | "hevc" | "h264", codecUsed: "hevc" | "h264", encoder /* first one tried */, hardware: boolean,
+    hardwareProblem: string | null /* the last hardware failure; skipped for 6 h */, queued: number,
+    running: { id, title, progress } | null } },
   recordings: Recording[], rules: RecordingRule[],
   conflicts: [{ recordingId, title, withIds, withTitles, from, to, limit }] }
 ```
@@ -1366,22 +1380,24 @@ RecordingsOverview = { status: { folder, disk: { free, total, used } | null, com
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/api/livetv/recordings` | – | `RecordingsOverview` (cancelled recordings without a file are left out) |
-| POST | `/api/livetv/recordings` | `{ programId, prePad?, postPad? }` | records the programme → `{ recording, overview }`; 409 if it is already recorded, 400 for a placeholder or a finished programme |
+| POST | `/api/livetv/recordings` | `{ programId, prePad?, postPad?, quality?, compress?: CompressMode \| null, compressMbPerHour? (200–6000, for "custom") }` | records the programme → `{ recording, overview }`; 409 if it is already recorded, 400 for a placeholder or a finished programme |
 | POST | `/api/livetv/recordings` | `{ programId, series: true, newOnly?, keepCount? (1–999), keepDays? (1–3650), prePad?, postPad? }` | a series rule: every broadcast with the same title on the channel (8 days ahead, re-planned every 10 min); `newOnly` skips repeats and episode titles already recorded → `{ rule, overview }`; 409 if the title is already a rule on the channel |
 | POST | `/api/livetv/recordings` | `{ series: true, title, channelId?: id \| "*", newOnly?, keepCount?, keepDays?, timeFrom?, timeTo?, quality?, prePad?, postPad? }` | a series rule from the guide search (no programme needed); `"*"` or no channel = all channels; `timeFrom`/`timeTo` (`"18:00"`–`"23:59"`, both or neither, may wrap midnight) = only broadcasts starting in the window → `{ rule, overview }`; 409 if the title is already a rule on that channel |
 | POST | `/api/livetv/recordings` | `{ channelId (Jellyfin or Skjold id), start, end, title?, repeat?: "once" \| "daily" \| "weekdays" \| "weekly", quality?, prePad? (0), postPad? (0) }` | manual recording (≤ 12 h) → `{ recording, overview }`; with `repeat` ≠ `once` a rule (`kind: "manual"`, local start time and duration) → `{ rule, overview }`, scheduled 8 days ahead at the same local time |
 | All POST forms | | `quality?: RecQuality \| null` | 400 for an unknown quality |
-| GET | `/api/livetv/recordings/qualities?channelId=` | – | `{ channelId, default, qualities: [{ id, label, resolution, resolutionLabel, bandwidth, estimatedBytesPerHour, measured }] }` – the variant each quality gives for the channel (typical values without a channel, `measured: false`) |
+| GET | `/api/livetv/recordings/qualities?channelId=` | – | `{ channelId, default, qualities: [{ id, label, resolution, resolutionLabel, bandwidth, estimatedBytesPerHour, measured }], compress: { default: CompressMode, codec, codecLabel, options: [{ id, label, bytesPerHour, mbPerHour }], customMin, customMax } }` – the variant each quality gives for the channel (typical values without a channel, `measured: false`) |
 | GET | `/api/livetv/guide/search?q=&days=` | – | search the guide across channels (≥ 2 characters, 1–8 days, default 8) → `{ query, programs: LiveProgram[] (≤ 80, not finished, by start), titles: [{ title, count, channelIds, nextStart, imageUrl, isSeries, exact }] }` |
-| PATCH | `/api/livetv/recordings/:id` | `{ quality?, prePad?, postPad?, keepForever? }` | creator or admin; quality and padding only before it starts (400 otherwise) → overview |
+| PATCH | `/api/livetv/recordings/:id` | `{ quality?, prePad?, postPad?, keepForever?, compress?: CompressMode \| null, compressMbPerHour? }` | creator or admin; quality and padding only before it starts, compression only while scheduled or recording (400 otherwise: use `…/compress`) → overview |
+| POST | `/api/livetv/recordings/:id/compress` | `{ compress?: "small" \| "medium" \| "custom", compressMbPerHour? }` | «Komprimer nå»: creator or admin, a done (or cancelled) recording with a file. No `compress` = the recording's own mode, or `small` when it is off; `"off"` → 400. Queued (one at a time, after commercial detection) → overview; 409 if already queued or running |
+| DELETE | `/api/livetv/recordings/:id/compress` | – | stops the compression or takes it out of the queue (the original is kept) → overview |
 | GET | `/api/livetv/recordings/:id/watch` | – | «Se fra start»: `{ url, live: true }` for a running recording (a signed EVENT playlist `/api/livetv/rec/<id>/index.m3u8?x=&s=`, valid 12 h; public like `feed/`), `{ itemId, live: false }` when it is done and in the library; 409 otherwise |
-| PATCH | `/api/livetv/recordings/rules/:id` | `{ newOnly?, prePad?, postPad?, keepCount?, keepDays?, enabled?, quality?, timeFrom?, timeTo? }` | creator or admin; new padding and quality also apply to scheduled ones; pausing (`enabled: false`) or a new time window removes the scheduled ones (re-planned from the rule) → overview |
+| PATCH | `/api/livetv/recordings/rules/:id` | `{ newOnly?, prePad?, postPad?, keepCount?, keepDays?, enabled?, quality?, timeFrom?, timeTo?, compress?: CompressMode \| null, compressMbPerHour? }` | creator or admin; new padding, quality and compression also apply to scheduled ones; pausing (`enabled: false`) or a new time window removes the scheduled ones (re-planned from the rule) → overview |
 | DELETE | `/api/livetv/recordings/rules/:id` | – | stops the series (scheduled ones removed, finished ones kept) → overview |
 | POST | `/api/livetv/recordings/:id/cancel` | – | cancels a scheduled one, or stops a running one (what was recorded is kept as `cancelled`) → overview |
 | DELETE | `/api/livetv/recordings/:id` | – | creator or admin; deletes the file, `.nfo` and image (and the empty show folder) → overview |
 | POST | `/api/livetv/recordings/:id/commercials` | – | admin: find the commercials again → overview |
-| GET | `/api/admin/livetv/dvr` | – | `{ folder, prePad, postPad, commercials, quality, maxConcurrent, status }` |
-| PATCH | `/api/admin/livetv/dvr` | `{ folder?, prePad? (0–120), postPad? (0–120), commercials?: "auto" \| "ffmpeg" \| "off", quality?: RecQuality, maxConcurrent? (0–8, 0 = no limit) }` | `folder` must be absolute and writable (created if missing; the library «Opptak» is created for it) → 400 with a Norwegian message otherwise |
+| GET | `/api/admin/livetv/dvr` | – | `{ folder, prePad, postPad, commercials, quality, maxConcurrent, compress, compressMbPerHour, compressCodec, status }` |
+| PATCH | `/api/admin/livetv/dvr` | `{ folder?, prePad? (0–120), postPad? (0–120), commercials?: "auto" \| "ffmpeg" \| "off", quality?: RecQuality, maxConcurrent? (0–8, 0 = no limit), compress?: CompressMode, compressMbPerHour? (200–6000), compressCodec?: "auto" \| "hevc" \| "h264" }` | `folder` must be absolute and writable (created if missing; the library «Opptak» is created for it) → 400 with a Norwegian message otherwise |
 
 Padding defaults: 1 min before, 5 min after (`SKJOLD_RECORDINGS_DIR` sets the default folder, `/media/opptak` in Docker).
 Default quality `best`, at most 2 recordings at once: one that does not fit waits (`waiting`) and starts when a slot is
@@ -1389,6 +1405,15 @@ free, or fails with «Ikke tatt opp: grensen er N opptak samtidig». While recor
 `<folder>/.skjold-opptak/<id>.<n>/` (`index.m3u8` + `s00000.ts` …); the finished file is the segments joined.
 A recording the server was down for fails («Serveren var ikke i gang da opptaket skulle gå»); every failure is also an
 alert (`Logger › Varsler`, source `dvr`).
+
+Compression (default `off`, codec `auto`) runs after the parts are joined and after commercial detection, one at a time
+with `nice` 19. Target bytes per hour → video bitrate = total × 0.95 − 128 kbit/s per audio track (`maxrate` 1.5×,
+`bufsize` 2×), AAC 128 kbit/s stereo, DVB subtitles/teletext copied, MPEG-TS out. Scaled down (1080p → 720p → 540p)
+below 2.0/0.9 Mbit/s (H.264) or 1.2/0.55 Mbit/s (HEVC). Encoders: HEVC then H.264 in hardware (`hwAccel` from the
+transcoding settings: VAAPI, QSV, NVENC), then libx264/libx265 (`-preset fast`). The output goes to
+`.<name>.komprimerer` in the same folder, is checked with ffprobe (video, duration within 2 % or 10 s, smaller) and is
+renamed over the original (same path; Jellyfin gets `/Library/Media/Updated` with `Modified`). On failure the original is
+kept, `compression.status` is `failed` with a Norwegian `error`, and an alert is raised; not smaller → `skipped`.
 
 For Jellyfin (public, `?k=<secret>`; the secret lives in `livetv_meta`): `GET /api/livetv/feed/<sourceId>.m3u` (enabled
 channels, `tvg-id` + `tvg-chno`), `GET /api/livetv/feed/presets.xml` (XMLTV from the official schedule APIs, cached 30 min,
@@ -1528,7 +1553,9 @@ Innstillingene (`plexUrl`, `plexToken`, `plexDirection`, `plexSyncEnabled`, `ple
 | GET | `/api/admin/plex/servers` | serverne på kontoen (`/api/v2/resources?includeHttps=1`): `{ name, owned, machineId, connections: { uri, local }[] }[]`, lokale først |
 | GET | `/api/admin/plex/accounts` | Plex-brukerne som kan kobles: `{ id, title, isMain, protected }[]` (hovedkontoen + Plex Home) |
 | PUT | `/api/admin/plex/users/:userId` | `{ plexUserId: number \| null, pin? }` → `PlexOverview`. `null` kobler fra. Plex Home-bruker: `POST /api/v2/home/users/{uuid}/switch` (med `pin` når brukeren er beskyttet; feil PIN → `400`), og serverens token for brukeren fra ressurslisten hans |
-| POST | `/api/admin/plex/sync` | `{ full?: bool }` → starter en synk i bakgrunnen («Synk nå»), gir `PlexOverview` |
+| POST | `/api/admin/plex/sync` | `{ full?: bool, userId?: string, reset?: bool }` → starter en synk i bakgrunnen («Synk nå»), gir `PlexOverview`. `userId` = bare den profilen (ukjent eller ikke koblet → `404`). `reset` (krever `userId`, ellers `400`) = «Synk alt på nytt (full)»: glemmer det som er husket for profilen (`plex_state`) og sammenligner hele biblioteket som første gang. Pågår en synk, kjøres den nye etterpå |
+| GET | `/api/admin/plex/compare?userId=…&limit=30` | «Sammenlign med Plex»: Plex' egen «Fortsett å se» for Plex-brukeren til profilen (`/hubs/continueWatching/items`, eldre Plex: `/library/onDeck`), de `limit` (≤ 60) nyeste, sammenlignet med Skjold → `PlexCompare` (under). Ikke koblet → `404`; Plex ikke koblet / uten Jellyfin-motoren → `409`. Bare lesing |
+| POST | `/api/admin/plex/compare/sync` | «Synk dette»: `{ userId, ratingKey }` → `{ ok, matched, toSkjold, toPlex, error }`. Synker elementet nå (matcher det først hvis det mangler kobling; `matched: false` = finnes ikke i Skjold). Sitter det fast – ulike sider uten at noen er endret siden forrige synk – glemmes det som er husket for elementet, så det sammenlignes som første gang |
 | DELETE | `/api/admin/plex` | kobler fra: glemmer token, konto, brukerkoblinger, matching og synket tilstand. Ingenting endres i Plex eller Skjold |
 | POST | `/api/plex/webhook?key=<hemmelig>` | offentlig. Plex' webhook (Plex Pass): multipart med feltet `payload` (JSON). `media.scrobble`, `media.stop` og `media.pause` for filmer og episoder synker elementet med en gang fra Plex. Feil nøkkel → `404`. Andre hendelser, en annen server (`Server.uuid`) eller en Plex-bruker som ikke er koblet → `{ ok: true, ignored: true }`. Eieren av serveren kommer som `Account.id: 1` og regnes som hovedkontoen |
 
@@ -1548,12 +1575,32 @@ PlexOverview = {
   log: { at, user, title, change, direction: "from-plex" | "to-plex" }[],   // de siste 20: «Breaking Bad S01E03 – sett (fra Plex)»
   errors: { at, user, title, change, direction: "error" }[],                // de siste 5
 }
+PlexCompare = {
+  userId, username, plexUser: string, isMain: boolean,
+  source: "continueWatching" | "onDeck", direction, cwWeeks: number, fetchedAt: string,
+  items: {
+    ratingKey, kind: "movie" | "episode", title,          // «Breaking Bad S01E02» / «Alien (1979)»
+    name: string | null, showTitle: string | null, season: number | null, episode: number | null,
+    posterUrl: string | null,                             // fra Skjold (bare matchet) – Plex' bilder krever tokenet
+    plex: { played, posMs, durationMs: number | null, count, lastViewedAt: string | null },
+    match: { jfId, by: "imdb" | "tmdb" | "tvdb" | "episode" | "path", byLabel, saved: boolean } | null,  // saved=false: funnet nå, ikke koblet ennå
+    reason: string | null,                                // hvorfor ikke matchet («Finnes ikke i Skjold-biblioteket: ingen film med IMDb tt…, fil-stien «…/mappe/fil.mkv» er ukjent.»)
+    skjold: { played, posMs, count, lastPlayedAt: string | null, inHome: boolean } | null,   // inHome: i «Fortsett å se» / «Neste episode» i Skjold
+    status: "same" | "pending" | "unmatched" | "blocked",
+    statusText: string,                                   // «Likt», «Venter på synk», «Ikke matchet», «Plex vinner ikke fordi …»
+    note: string | null,                                  // hva synken gjør, og hvorfor elementet ikke står i «Fortsett å se» i Skjold
+  }[],
+}
 ```
 
 Plex-kallene Skjold gjør (tokenet alltid i `X-Plex-Token`-overskriften, `X-Plex-Product: Skjold Media` og en fast
 `X-Plex-Client-Identifier`): `GET /library/sections`, `GET /library/sections/{id}/all?type=1|2|4&includeGuids=1` (sider på 1000,
-inkrementelt med `lastViewedAt>>=<sekunder>`), `GET /library/metadata/{id,id,…}`, `GET /:/scrobble`, `/:/unscrobble` og
+inkrementelt med `lastViewedAt>>=<sekunder>` for filmer og `episode.lastViewedAt>>=<sekunder>` for episoder – i et
+seriebibliotek gjelder et filter uten prefiks serien), `GET /hubs/continueWatching/items` (eldre Plex: `/library/onDeck`),
+`GET /library/metadata/{id,id,…}?includeGuids=1`, `GET /:/scrobble`, `/:/unscrobble` og
 `/:/progress?key=…&time=<ms>&state=stopped` (alle med `identifier=com.plexapp.plugins.library`). Mot Jellyfin:
-`GET /Items?userId=…&minDateLastSavedForUser=…` og `POST /UserItems/{id}/UserData?userId=…`.
+`GET /Items?userId=…&sortBy=DatePlayed&sortOrder=Descending` (inkrementelt; ikke `minDateLastSavedForUser`, som i
+Jellyfin 10.10 og 10.11 gjelder elementets metadata, ikke brukerdataene), `POST /UserItems/{id}/UserData?userId=…`
+(svaret lest tilbake før tilstanden lagres), og for «Sammenlign med Plex» `GET /UserItems/Resume` og `GET /Shows/NextUp`.
 
 Tabeller (`server/src/plex/store.ts`): `plex_users`, `plex_links`, `plex_state`, `plex_log`.

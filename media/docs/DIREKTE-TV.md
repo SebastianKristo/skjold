@@ -101,12 +101,13 @@ opptakene. Den har tre faner:
   («Plass til ca. 42 timer i 720p», hva opptakene og det planlagte bruker, grensen for samtidige opptak), varsler om
   **konflikter**, for lite plass og feilede opptak, og **de neste opptakene** som en tidslinje per dag («I dag»,
   «I morgen», «Fredag 5. des.») med klokkeslett, kanal-logo, tittel, episode, kvalitet, varighet, anslått størrelse og
-  om det er en serie eller en gjentakelse. Menyen på hvert opptak endrer kvaliteten eller avbryter.
+  om det er en serie eller en gjentakelse. Menyen på hvert opptak endrer kvaliteten og komprimeringen, eller avbryter.
 - **Serier og gjentakelser:** ett kort per regel – tittel, kanal (eller «Alle kanaler»), kvalitet, valgene (bare nye,
   tidsrom, behold / slett), hvor mange som **ligger** og hvor mange som **kommer**, og neste gang. **Rediger**, **Pause**
   (planlagte opptak fjernes til regelen settes i gang igjen) og **Slett** (ferdige opptak beholdes).
 - **Ferdige:** rutenett med bilde, varighet, kvalitet, størrelse og reklame («Reklame merket: 4 pauser»), og
   **Spill av**, **Behold for alltid** (sletteregelen for serien hopper over opptaket) og **Slett**. Feilede står under.
+  Komprimeringen står på kortet («Komprimerer … 42 %», «2,1 GB → 540 MB»), og ⋯-menyen har **Komprimer nå**.
 
 **Nytt opptak** åpner en veiviser med tre valg:
 
@@ -118,7 +119,8 @@ opptakene. Den har tre faner:
    eller ukentlig. Gjentatte opptak blir en regel; gangene legges inn 8 dager frem, på samme lokale klokkeslett også
    når sommertiden skifter.
 
-Alle valgene har **kvalitet** (se under) og **buffer** før og etter.
+Alle valgene har **kvalitet**, **komprimering** (se under) og **buffer** før og etter. Veiviseren viser ventet størrelse
+(«Ventet størrelse etter komprimering: ≈ 560 MB for 40 min»).
 
 - *TV-guiden › et program:* **Ta opp** (rød prikk) eller **Ta opp serien**, med kvalitet. *Spilleren:* opptaksknappen (●).
 - **Buffer:** opptaket starter 1 minutt før og slutter 5 minutter etter programmet. Standarden endres under
@@ -150,7 +152,9 @@ Alle valgene har **kvalitet** (se under) og **buffer** før og etter.
   «Ikke tatt opp: grensen er N opptak samtidig».
 
 **Diskplass:** ledig plass regnes om til timer i standardkvaliteten («Plass til ca. 42 timer i 720p», ut fra variantene
-som er lest, ellers typisk bitrate). Planlagte opptak summeres; er det ikke nok plass, varsler siden.
+som er lest, ellers typisk bitrate). Er komprimering på, regnes det med størrelsen etter komprimering, og siden viser
+begge («Komprimert (Liten, ≈ 840 MB/t) · uten: ca. 9 t»). Planlagte opptak summeres på samme måte; er det ikke nok
+plass, varsler siden.
 
 **Se fra start:** ffmpeg skriver hver del som HLS (6 sekunders MPEG-TS-segmenter og `index.m3u8`), så et opptak som
 pågår, kan spilles fra begynnelsen mens det fortsatt tas opp. Skjold setter delene sammen til én spilleliste
@@ -212,11 +216,53 @@ som før, og opptaket spilles fra biblioteket.
 - NRK har ikke reklame, så der finner Comskip normalt ingenting. Pluto-kanalene har reklame.
 - *Innstillinger › Opptak › Reklamehopp:* Comskip (ffmpeg som reserve), bare ffmpeg, eller av.
 
+**Komprimering** (`server/src/livetv/compress.ts`, køen i `dvr.ts`)
+
+Opptakene kopieres som de sendes, og en time i 1080p kan bli 2–3 GB. **Komprimer opptak** koder filen om til en
+fast størrelse etter opptaket.
+
+| Valg | Mål | 40 min |
+|---|---|---|
+| **Av** (standard) | som sendt | – |
+| **Liten** | 840 MB per time (≈ 1,87 Mbit/s) | ≈ 560 MB |
+| **Middels** | 1,5 GB per time (≈ 3,3 Mbit/s) | ≈ 1 GB |
+| **Egendefinert** | 200–6000 MB per time | – |
+
+MB er 1 000 000 byte. Blir målet større enn opptaket allerede er, brukes opptakets størrelse.
+
+- **Hvor:** *Innstillinger › Server › Direkte-TV › Opptak › Komprimer opptak* er standarden for nye opptak (med
+  «Størrelse per time» for Egendefinert og **Kodek**). Hvert opptak og hver serie/gjentakelse kan overstyre den i
+  veiviseren, i regelredigeringen og i menyen på planlagte opptak. Ferdige opptak har **Komprimer nå** (Liten, Middels,
+  Egendefinert, med ventet størrelse) og **Stopp komprimeringen**.
+- **Kodek:** *Automatisk* (standard) bruker H.265 (HEVC) når maskinvaren kan kode det, ellers H.264. Du kan også velge
+  H.265 eller H.264. Maskinvarekoding (VAAPI, Intel QSV eller NVENC fra *Innstillinger › Omkoding*) brukes når den er
+  satt opp. Feiler den, prøver Skjold neste koder og til slutt programvare (libx264 / libx265, `-preset fast`).
+  Maskinvaren hoppes da over i 6 timer, eller til innstillingene endres; innstillingene viser hvorfor.
+- **Bitrate:** målet per time gir totalen. Videoen får totalen × 0,95 (plass til MPEG-TS) minus 128 kbit/s per lydspor,
+  med `maxrate` 1,5 × og `bufsize` 2 ×. Lyden blir AAC 128 kbit/s stereo. Oppløsningen beholdes, men blir videoen for
+  tynn, skaleres den ned (1080p → 720p → 540p). Grensene er 2,0 / 0,9 Mbit/s for H.264 og 1,2 / 0,55 Mbit/s for H.265
+  (1080p / 720p). «Liten» gir derfor 720p med H.264 og 1080p med H.265. Undertekster og tekst-TV (DVB) kopieres med.
+- **Når:** etter at delene er skjøtt og etter reklamesøket (pausene er tider i filen, og de stemmer fortsatt). Ett
+  opptak om gangen, med lav prioritet (`nice` 19). Fremdriften står på opptaket: «Komprimerer … 42 %».
+- **Trygt bytte:** ffmpeg skriver til en skjult fil i samme mappe (`.<navn>.komprimerer`). Skjold sjekker den med
+  ffprobe (har video, varigheten stemmer innenfor 2 % eller 10 s, og filen er mindre). Først da byttes den inn med
+  samme navn, så Jellyfin beholder tittelen, og Skjold ber Jellyfin lese filen på nytt. Ble den ikke mindre, beholdes
+  originalen («Ble ikke mindre – originalen er beholdt»).
+- **Feil:** originalen beholdes alltid. Opptaket viser «Komprimeringen feilet – originalen er beholdt» med grunnen, og det
+  kommer et varsel under *Logger › Varsler* (kilde «Opptak»). Slettes opptaket mens det komprimeres, stoppes jobben.
+- **Resultatet** står på kortet: «2,1 GB → 540 MB» og kodeken (H.265 / H.264).
+
+Prøvd med ekte ffmpeg 6.1 (programvare, 4 kjerner) på et 2 minutters 1080p-klipp med mye støy (95 MB), regnet om til
+40 min med «Liten»: libx264 → 720p, 561 MB (≈ 2,8 × sanntid); libx265 → 1080p, 563 MB (≈ 1,1 × sanntid). VAAPI feilet
+(ingen `/dev/dri` i miljøet), og Skjold gikk over til libx264 med samme resultat. Med maskinvarekoding går det mye
+raskere; et ekte TV-opptak med reklame og mindre støy treffer målet like godt, siden bitraten er fast.
+
 **Klientene:** web og Mac har opptaksmaskinen (Mac: høyreklikk på en kanal › «Ta opp dette programmet» / «Ta opp
 serien», og fanen «Opptak» med samme oversikt; veiviseren er et ark). iPhone, iPad, Apple TV, Android og Android TV har
 «Ta opp» i programdetaljene og spilleren, og opptakslisten (Planlagt / Tar opp nå / Ferdige og seriene). Opptakene
 spilles fra biblioteket «Opptak» med «Hopp over reklame». API-et er generelt nok for appene (kvalitet, gjentakelse,
-konflikter og anslag er felt i svarene), men appene velger ikke kvalitet ennå.
+konflikter, komprimering og anslag er felt i svarene), men appene velger ikke kvalitet eller komprimering ennå. Web og Mac
+har komprimeringen i veiviseren, i regelredigeringen og «Komprimer nå» på ferdige opptak.
 
 **Appene (2.12.2026):** Direkte-TV er en kopi av nettversjonen – «Nå», «TV-guide», programdetaljer, spilleren med
 kanalbytte og opptakene. iPad: egen fane i kapselen øverst. iPhone og Android: «Direkte-TV» i profilmenyen (fanelinjen har

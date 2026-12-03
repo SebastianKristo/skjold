@@ -51,6 +51,12 @@ async function scanned(file: string) {
   await jf('POST', '/Library/Media/Updated', { body: { Updates: [{ Path: file, UpdateType: 'Created' }] } }).catch(() => undefined);
 }
 
+/** Opptaket er komprimert på samme sti: Jellyfin leser filen på nytt (samme element, så reklamesegmentene gjelder fortsatt). */
+async function replaced(file: string) {
+  if (!liveReady()) return;
+  await jf('POST', '/Library/Media/Updated', { body: { Updates: [{ Path: file, UpdateType: 'Modified' }] } }).catch(() => undefined);
+}
+
 async function findItem(file: string): Promise<string | null> {
   if (!liveReady()) return null;
   const lib = await ensureRecordingsLibrary().catch(() => null);
@@ -109,5 +115,5 @@ export async function probeVariant(row: ChannelRow, quality: RecQuality): Promis
 }
 
 export function installDvrHooks() {
-  setDvrHooks({ scanned, findItem, saveSegments: saveCommercialSegments, image, probe: probeVariant });
+  setDvrHooks({ scanned, replaced, findItem, saveSegments: saveCommercialSegments, image, probe: probeVariant });
 }
