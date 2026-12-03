@@ -204,6 +204,7 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview" | "
 | GET | `/api/recommended?type=movie\|show&libraryId=&layout=standard\|extended` | «Anbefalt» tab of a library page (`libraryId` left out = all libraries of the type) → `{ rows: { key, title, seeAll?: string /* query for the Bibliotek tab, e.g. "?tab=library&sort=added&order=desc" */, items: ItemSummary[] /* max 20 */ }[] }`. Rows in order, empty rows left out: `continue` «Fortsett å se», `episodes` «Nye episoder» (shows), `released` «Nylig utgitte filmer/serier», `added` «Nylig lagt til i <bibliotek>», `genre-<navn>` «Topp filmer i <sjanger>» (the two genres the user watches most, else the largest), `director-<id>` «Topp filmer av <regissør>» (movies, ≥ 3 titles), `unwatched` «Topp usette filmer/serier», a seasonal row (`juletid` 20.11–6.1, `halloween` 15.10–1.11; ≥ 4 hits) and `watched` «Nylig sett». Cached per user: fresh for 90 s, after that the cached rows are returned at once and rebuilt in the background (kept up to 30 min). The first build waits at most ~2.5 s per Jellyfin query; slower rows are left out of that answer and filled in by a background build for the next visit. Watching, «sett»/«usett» and «Fjern fra Fortsett å se» rebuild the user's rows in the background. `GET /api/home` warms the rows for Filmer and Serier (both layouts). **`layout=extended`** (iPad and iPhone; additive – leaving it out gives the rows above unchanged): `continue` «Fortsett å se», `episodes` «Nylig utgitte episoder» (shows) or `released` «Nylig utgitte filmer» (movies), `added` «Nylig lagt til i <bibliotek>», `start` «Begynn å se» (shows with nothing watched or started, newest first), `rediscover` «Gjenoppdag» (titles last watched more than 30 days ago; started-and-forgotten first, then by rating), `genre-<navn>` «Mer i <sjanger>» (three genres), `director-<id>` (movies), the seasonal row, `top-rated` «Topprangerte filmer/serier» (community rating) and last `watched-episodes` «Nylig sette episoder» (shows: the latest watched episode per show, with its own `S1 • E9`) or `watched` «Nylig sett» (movies). `unwatched` is not part of the extended layout. Cached separately from the standard layout. |
 | GET | `/api/items/:id` | `ItemDetail` |
 | GET | `/api/items/:id/children` | show → seasons, season → episodes: `ItemSummary[]` |
+| GET | `/api/items/:id/mediainfo` | «Medieinfo»: files, video/audio/subtitle tracks (movies, episodes, extras) or the episode list (shows, seasons) → `MediaInfo` – see «Medieinfo» below |
 | GET | `/api/items/:id/similar` | `ItemSummary[]` (in library) |
 | GET | `/api/items/:id/theme` | Temamusikk → `{ available: boolean, url?: string, title?: string, ownerId?: string }` – see «Temamusikk» below |
 | GET | `/api/items/:id/theme/audio` | the theme song itself (Range, `?token=` works like `/api/stream`) |
@@ -272,6 +273,59 @@ of them (Jellyfin groups versions in one item: each source id is the version's o
 Clients show a «Versjon» picker when there is more than one source and send the choice as `mediaSourceId` to
 `POST /api/items/:id/playback` (both engines). An id that no longer exists falls back to the first source. The web client
 remembers the choice per title in the browser (`localStorage['skjold.versions']`) and shows `edition` as a pill in the meta line.
+
+### Medieinfo
+
+`GET /api/items/:id/mediainfo` (both engines, all signed-in users) backs the «Medieinfo» page in the «…» menu of the detail
+pages. It is separate from `ItemDetail` so the detail page stays light. Every field the server does not know is `null`.
+Server code: `server/src/mediaInfo.ts` (types, helpers, builtin engine) and `server/src/engine/jellyfin/mediaInfo.ts`;
+tests in `server/test/mediainfo.test.ts`.
+
+```ts
+MediaInfo = {
+  id, type: "movie"|"show"|"season"|"episode"|"other", title, showTitle: string|null, seasonNumber, episodeNumber,
+  files: MediaInfoFile[],            // one per file / version (movies, episodes, extras); [] for shows and seasons
+  episodes: MediaInfoEpisode[]|null, // shows and seasons: the episodes (open each one's medieinfo); else null
+  canDelete: boolean,                // admin AND «Tillat sletting av media» (allowMediaDeletion) → «Slett filer»
+}
+MediaInfoEpisode = { id, title, seasonNumber, episodeNumber, fileCount, size /* bytes */, videoResolution /* "1080p" */ }
+MediaInfoFile = {
+  id /* = MediaSource.id */, name /* version name, as MediaSource.name */, edition, path, fileName, size /* bytes */,
+  container /* "mkv" */, duration /* s */, bitrate /* bit/s */,
+  // «Media» summary from the first video track and the default audio track:
+  width, height, aspectRatio /* 1.78 */, videoResolution /* "4K"|"1080p"… */, videoFrameRate /* "24p"|"50i" */,
+  videoCodec /* "h264" */, videoProfile /* "High" */, audioCodec /* "eac3" */, audioChannels /* "5.1"|"stereo" */, audioProfile /* "LC" */,
+  video: MediaInfoVideo[], audio: MediaInfoAudio[], subtitles: MediaInfoSubtitle[],
+}
+MediaInfoVideo = {
+  index /* stream index in the file */, displayTitle /* "1080p (H.264)" */, codec, title, bitrate, bitDepth,
+  chromaLocation /* "left" – builtin only */, chromaSubsampling /* "4:2:0", from the pixel format */,
+  codedWidth, codedHeight /* builtin only */, colorPrimaries, colorRange, colorSpace, colorTransfer /* "bt709", "tv", "smpte2084" */,
+  frameRate /* 23.976 */, width, height, level /* "4.1" (H.264 41, HEVC 153 → "5.1") */, profile, refFrames,
+  scanType: "progressive"|"interlaced"|null, hdr /* "SDR"|"HDR10"|"HDR10+"|"HLG"|"Dolby Vision"|"Dolby Vision / HDR10"… */,
+  pixelFormat, aspectRatio /* as the file says: "16:9" */, default,
+}
+MediaInfoAudio = {
+  index, displayTitle /* "Engelsk (EAC3 5.1)" */, codec, title, channels, channelLayout /* "5.1(side)" */, bitrate, bitDepth,
+  language /* Norwegian name: "Engelsk" */, languageCode /* "eng" */, profile, sampleRate /* 48000 */, default, forced,
+}
+MediaInfoSubtitle = {
+  index, displayTitle /* "Norsk (SRT · SDH)" */, codec /* as stored: "subrip", "PGSSUB" */, format /* "srt"|"ass"|"pgs"|"vobsub"… */,
+  title, language, languageCode, hearingImpaired /* SDH */, forced, default, external, textBased,
+  source: "embedded"|"external"|"downloaded"|"uploaded", provider /* "opensubtitles" – builtin only */, path /* external file */,
+}
+```
+
+* **Jellyfin:** `MediaSources[].MediaStreams[]` (10.10/10.11 names: `Codec`, `Profile`, `Level`, `BitDepth`, `BitRate`,
+  `PixelFormat`, `ColorPrimaries`, `ColorSpace`, `ColorTransfer`, `ColorRange`, `RefFrames`, `IsInterlaced`, `AspectRatio`,
+  `ReferenceFrameRate`/`RealFrameRate`/`AverageFrameRate`, `VideoRangeType`, `ChannelLayout`, `Channels`, `SampleRate`,
+  `Language`, `Title`, `IsDefault`, `IsForced`, `IsHearingImpaired`, `IsExternal`, `IsTextSubtitleStream`, `Path`, `Index`).
+  Jellyfin has no chroma location or coded size (`null`). Skjold's own subtitle state (downloaded/uploaded, corrected
+  language/title) is applied as in the player. Shows/seasons: `/Shows/{id}/Episodes` with `MediaSources`.
+* **Builtin:** `media_sources` + `subtitles`. Files scanned before the extra ffprobe fields (colour, chroma, coded size,
+  ref frames, scan type, aspect ratio, audio profile/layout/sample rate) existed give `null` until they are scanned again.
+* **«Slett filer»** uses the existing `DELETE /api/admin/items/:id/media` (admin, requires `allowMediaDeletion`; Jellyfin:
+  `DELETE /Items/{id}`, i.e. all files of the item). Clients show it only when `canDelete` is true and always ask first.
 
 ### Trailere og ekstramateriale
 

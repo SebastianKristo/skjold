@@ -355,4 +355,22 @@ med kode</string>
     <string name="profile_age_limit">Aldersgrense</string>
     <string name="profile_pin_optional">PIN-kode (4 siffer, valgfritt)</string>
     <string name="household_device">Del enheten med husstanden</string>
+    <!-- «Medieinfo» (prikkmenyen på detaljsiden) -->
+    <string name="media_info">Medieinfo</string>
+    <string name="media_info_no_files">Ingen filer for dette elementet.</string>
+    <string name="media_info_file">Fil</string>
+    <string name="media_info_file_n">Fil %1$d av %2$d · %3$s</string>
+    <string name="media_info_media">Media</string>
+    <string name="media_info_part">Del</string>
+    <string name="media_info_tracks">Spor</string>
+    <string name="media_info_copy_path">Kopier sti</string>
+    <string name="media_info_path_copied">Stien er kopiert</string>
+    <string name="media_info_delete">Slett filer …</string>
+    <string name="media_info_delete_help_one">Sletter filen fra disken. Du blir spurt før noe slettes.</string>
+    <string name="media_info_delete_help_many">Sletter alle filene fra disken. Du blir spurt før noe slettes.</string>
+    <string name="media_info_delete_off">«Slett filer» er slått av. Slå på «Tillat sletting av media» i Innstillinger › Biblioteker.</string>
+    <string name="media_info_delete_one">Slette filen for «%1$s»?</string>
+    <string name="media_info_delete_many">Slette alle %1$d filene for «%2$s»?</string>
+    <string name="media_info_delete_message">Filene slettes fra disken og kan ikke gjenopprettes.</string>
+    <string name="media_info_delete_confirm">Slett for godt</string>
 </resources>

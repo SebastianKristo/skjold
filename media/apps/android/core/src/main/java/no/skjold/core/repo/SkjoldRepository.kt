@@ -47,6 +47,7 @@ import no.skjold.core.model.ItemDetail
 import no.skjold.core.model.ItemSummary
 import no.skjold.core.model.ItemsPage
 import no.skjold.core.model.LoginRequest
+import no.skjold.core.model.MediaInfo
 import no.skjold.core.model.MediaSegment
 import no.skjold.core.model.PersonDetail
 import no.skjold.core.model.Qualities
@@ -334,6 +335,7 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     suspend fun items(query: ItemsQuery): ItemsPage = api.items(query.toMap())
     suspend fun item(id: String): ItemDetail = api.item(id)
     suspend fun children(id: String): List<ItemSummary> = api.children(id)
+    suspend fun mediaInfo(id: String): MediaInfo = api.mediaInfo(id)
     suspend fun similar(id: String): List<ItemSummary> = runCatching { api.similar(id) }.getOrDefault(emptyList())
     suspend fun genres(type: String): List<Genre> = runCatching { api.genres(type) }.getOrDefault(emptyList())
     suspend fun search(query: String): SearchResults = api.search(query)
@@ -352,6 +354,9 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
 
     suspend fun identify(id: String, tmdbId: Long): ItemDetail = api.identify(id, IdentifyRequest(tmdbId))
     suspend fun refreshMetadata(id: String): ItemDetail = api.refresh(id)
+
+    /** «Slett filer»: sletter filene til elementet fra disken (alle versjonene). */
+    suspend fun deleteItemMedia(id: String) = api.deleteItemMedia(id).ensureSuccess()
     suspend fun segments(id: String): List<MediaSegment> = api.segments(id)
 
     suspend fun saveSegments(id: String, segments: List<SegmentInput>) =

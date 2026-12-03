@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -169,7 +170,7 @@ fun DetailScreen(id: String, navigator: Navigator) {
     }
 }
 
-private enum class DetailDialog { None, Quality, QualitySeason, Identify, Segments, DeleteDownload }
+private enum class DetailDialog { None, Quality, QualitySeason, Identify, Segments, DeleteDownload, MediaInfo }
 
 @Composable
 private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailViewModel, navigator: Navigator) {
@@ -316,6 +317,11 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
                                         onClick = { menuOpen = false; dialog = DetailDialog.QualitySeason },
                                     )
                                 }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.media_info)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Info, null) },
+                                    onClick = { menuOpen = false; dialog = DetailDialog.MediaInfo },
+                                )
                                 if (session.isAdmin) {
                                     HorizontalDivider()
                                     DropdownMenuItem(
@@ -454,6 +460,13 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
             confirmText = stringResource(R.string.delete),
             onConfirm = { vm.deleteDownload(detail.id) },
             onDismiss = { dialog = DetailDialog.None },
+        )
+        // «Medieinfo»: arket henter selv; etter «Slett filer» finnes ikke elementet lenger → tilbake
+        DetailDialog.MediaInfo -> MediaInfoSheet(
+            itemId = detail.id,
+            isAdmin = session.isAdmin,
+            onDismiss = { dialog = DetailDialog.None },
+            onDeleted = { navigator.back() },
         )
         DetailDialog.None -> Unit
     }

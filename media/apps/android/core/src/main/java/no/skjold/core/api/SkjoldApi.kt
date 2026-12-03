@@ -37,6 +37,7 @@ import no.skjold.core.model.LiveRecordRequest
 import no.skjold.core.model.LiveRecordingCreated
 import no.skjold.core.model.LiveRecordingsOverview
 import no.skjold.core.model.LoginRequest
+import no.skjold.core.model.MediaInfo
 import no.skjold.core.model.MediaSegment
 import no.skjold.core.model.PersonDetail
 import no.skjold.core.model.PlaybackInfo
@@ -144,6 +145,14 @@ interface SkjoldApi {
 
     @GET("api/items/{id}/children")
     suspend fun children(@Path("id") id: String): List<ItemSummary>
+
+    /** «Medieinfo»: filer, spor og alle tekniske felt (docs/API.md › Medieinfo). */
+    @GET("api/items/{id}/mediainfo")
+    suspend fun mediaInfo(@Path("id") id: String): MediaInfo
+
+    /** «Slett filer» (admin, krever «Tillat sletting av media»). */
+    @DELETE("api/admin/items/{id}/media")
+    suspend fun deleteItemMedia(@Path("id") id: String): Response<Unit>
 
     @GET("api/items/{id}/similar")
     suspend fun similar(@Path("id") id: String): List<ItemSummary>
