@@ -28,6 +28,7 @@ import { ExtrasShelf, TrailerButton, useExtras } from './Extras';
 import { pickSource, rememberedVersion, rememberVersion, versionName, versionSummary } from '../../utils/versions';
 import { EditMetadataDialog } from './EditMetadataDialog';
 import { IdentifyDialog } from './IdentifyDialog';
+import { MediaInfoDialog } from './MediaInfoDialog';
 import { RatingDialog } from './RatingDialog';
 import { SegmentsDialog } from './SegmentsDialog';
 import { SiblingStepper } from './SiblingStepper';
@@ -37,7 +38,7 @@ import { admin } from '../../api/admin';
 import { MissingEpisodes } from '../../components/arr/MissingEpisodes';
 import { useStartParty } from '../../party/start';
 
-type Dialog = null | 'identify' | 'edit' | 'segments' | 'subtitles' | 'download' | 'rating';
+type Dialog = null | 'identify' | 'edit' | 'segments' | 'subtitles' | 'download' | 'rating' | 'mediainfo';
 const BACKDROP_KEY = 'skjold.detailBackdrop';
 
 export function DetailPage() {
@@ -166,7 +167,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   useEffect(() => {
     const action = params.get('action');
     if (!action) return;
-    const allowed: Record<string, boolean> = { edit: isAdmin, identify: isAdmin && (isMovie || isShow), download: true, subtitles: isMovie || isEpisode };
+    const allowed: Record<string, boolean> = { edit: isAdmin, identify: isAdmin && (isMovie || isShow), download: true, subtitles: isMovie || isEpisode, mediainfo: true };
     if (allowed[action]) setDialog(action as Dialog);
     const next = new URLSearchParams(params);
     next.delete('action');
@@ -282,6 +283,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
     { label: 'Se sammen …', icon: 'users', onSelect: () => playTarget && void startParty({ item: playTarget }), hidden: !playTarget },
     'separator',
     { label: 'Undertekster …', icon: 'subtitles', onSelect: () => setDialog('subtitles'), hidden: !(isMovie || isEpisode) },
+    { label: 'Medieinfo', icon: 'info', onSelect: () => setDialog('mediainfo') },
     { label: 'Gå til serie', icon: 'tv', onSelect: () => showId && navigate(`/item/${encodeURIComponent(showId)}`), hidden: !showId || isShow },
     { label: 'Gå til sesong', icon: 'list', onSelect: () => seasonId && navigate(`/item/${encodeURIComponent(seasonId)}`), hidden: !isEpisode || !seasonId },
     ...(isAdmin
@@ -659,6 +661,13 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
       {dialog === 'segments' && <SegmentsDialog item={item} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); reload(); }} />}
       {dialog === 'subtitles' && <SubtitlesDialog item={item} onClose={() => setDialog(null)} onChanged={reload} />}
       {dialog === 'download' && <DownloadDialog item={item} season={null} onClose={() => setDialog(null)} />}
+      {dialog === 'mediainfo' && (
+        <MediaInfoDialog
+          itemId={item.id}
+          onClose={() => setDialog(null)}
+          onDeleted={() => navigate(item.showId && !isShow ? `/item/${encodeURIComponent(item.seasonId ?? item.showId)}` : '/', { replace: true })}
+        />
+      )}
       {dialog === 'rating' && <RatingDialog itemId={item.id} title={isEpisode || isSeason ? `${mainTitle} – ${subtitle}` : mainTitle} rating={myRating} onClose={() => setDialog(null)} onSaved={setMyRating} />}
     </div>
   );

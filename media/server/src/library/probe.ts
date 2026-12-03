@@ -13,6 +13,18 @@ export interface VideoInfo {
   hdr: 'SDR' | 'HDR10' | 'HLG' | 'DV';
   fps: number | null;
   bitrate: number | null;
+  // Til «Medieinfo» (mediaInfo.ts). Valgfrie: filer skannet før de kom med har dem ikke.
+  index?: number;
+  colorPrimaries?: string | null;
+  colorRange?: string | null;
+  colorSpace?: string | null;
+  colorTransfer?: string | null;
+  chromaLocation?: string | null;
+  codedWidth?: number | null;
+  codedHeight?: number | null;
+  refFrames?: number | null;
+  interlaced?: boolean | null;
+  aspectRatio?: string | null;
 }
 export interface AudioInfo {
   index: number; // absolute stream index
@@ -23,6 +35,12 @@ export interface AudioInfo {
   title: string | null;
   default: boolean;
   bitrate: number | null;
+  // Til «Medieinfo» (mediaInfo.ts), valgfrie
+  profile?: string | null;
+  channelLayout?: string | null;
+  sampleRate?: number | null;
+  bitDepth?: number | null;
+  forced?: boolean;
 }
 export interface EmbeddedSub {
   index: number;
@@ -128,6 +146,17 @@ export async function probe(filePath: string): Promise<ProbeResult> {
       hdr,
       fps,
       bitrate: Number(v.bit_rate) || null,
+      index: v.index,
+      colorPrimaries: v.color_primaries ?? null,
+      colorRange: v.color_range ?? null,
+      colorSpace: v.color_space ?? null,
+      colorTransfer: v.color_transfer ?? null,
+      chromaLocation: v.chroma_location ?? null,
+      codedWidth: Number(v.coded_width) || null,
+      codedHeight: Number(v.coded_height) || null,
+      refFrames: Number(v.refs) || null,
+      interlaced: v.field_order ? !/^(progressive|unknown)$/.test(v.field_order) : null,
+      aspectRatio: v.display_aspect_ratio && v.display_aspect_ratio !== '0:1' ? v.display_aspect_ratio : null,
     };
   }
   const audio: AudioInfo[] = streams
@@ -141,6 +170,11 @@ export async function probe(filePath: string): Promise<ProbeResult> {
       title: s.tags?.title ?? null,
       default: !!s.disposition?.default,
       bitrate: Number(s.bit_rate) || null,
+      profile: s.profile ?? null,
+      channelLayout: s.channel_layout ?? null,
+      sampleRate: Number(s.sample_rate) || null,
+      bitDepth: Number(s.bits_per_raw_sample) || Number(s.bits_per_sample) || null,
+      forced: !!s.disposition?.forced,
     }));
   const subs: EmbeddedSub[] = streams
     .filter((s) => s.codec_type === 'subtitle')

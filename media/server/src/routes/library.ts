@@ -14,6 +14,7 @@ import { getRating, setRating } from '../ratings.js';
 import { letterIndex } from '../util/letters.js';
 import { builtinRows, cached, genreColor, rowLayout } from '../libraryRows.js';
 import { builtinExtraDetail } from '../extras.js';
+import { builtinMediaInfo } from '../mediaInfo.js';
 import { getSettings } from '../settings.js';
 import { tmdbPerson } from '../engine/jellyfin/personInfo.js';
 import { buildFilmography, localFilmography, localKey, pickKnownFor, type LocalIndex } from '../personPage.js';
@@ -141,6 +142,13 @@ export default async function libraryRoutes(app: FastifyInstance) {
       throw notFound();
     }
     return detail(item, req.user.id);
+  });
+
+  // «Medieinfo» (mediaInfo.ts): filene, sporene og undertekstene; serier og sesonger gir episodelisten
+  app.get<{ Params: { id: string } }>('/api/items/:id/mediainfo', async (req) => {
+    const item = getItem(req.params.id);
+    if (!item) throw notFound();
+    return builtinMediaInfo(item, req.user);
   });
 
   app.get<{ Params: { id: string } }>('/api/items/:id/children', async (req) => {

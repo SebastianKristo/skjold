@@ -10,6 +10,7 @@ import type {
   HomeResponse,
   IdentifyResult,
   ItemDetail,
+  MediaInfo,
   Extra,
   ThemeInfo,
   ItemSummary,
@@ -94,6 +95,8 @@ export const api = {
   item: (itemId: string, signal?: AbortSignal) => request<ItemDetail>(`/api/items/${id(itemId)}`, { signal }),
   children: (itemId: string, signal?: AbortSignal) =>
     request<ItemSummary[]>(`/api/items/${id(itemId)}/children`, { signal }),
+  /** «Medieinfo»: filer, spor og undertekster (filmer/episoder) eller episodelisten (serier/sesonger) */
+  mediaInfo: (itemId: string, signal?: AbortSignal) => request<MediaInfo>(`/api/items/${id(itemId)}/mediainfo`, { signal }),
   /** Trailere og ekstramateriale (docs/API.md «Trailere og ekstramateriale») */
   extras: (itemId: string, signal?: AbortSignal) => request<Extra[]>(`/api/items/${id(itemId)}/extras`, { signal }),
   similar: (itemId: string, signal?: AbortSignal) =>

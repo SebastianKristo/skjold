@@ -21,6 +21,7 @@ import { pruneUsers } from './jellyfin/users.js';
 import { itemById } from './jellyfin/items.js';
 import { registerBrowse } from './jellyfin/browse.js';
 import { registerEditor } from './jellyfin/editor.js';
+import { registerMediaInfo } from './jellyfin/mediaInfo.js';
 import { registerExtras } from './jellyfin/extras.js';
 import { registerPlayback } from './jellyfin/playback.js';
 import { registerSubtitles } from './jellyfin/subtitles.js';
@@ -205,6 +206,7 @@ export async function installEngine(app: FastifyInstance) {
   onResult((out) => fillEpisodeNames(out));
   registerBrowse();
   registerEditor();
+  registerMediaInfo();
   registerExtras();
   registerSubtitles();
   registerDownloads();

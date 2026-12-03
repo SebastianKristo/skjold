@@ -1,0 +1,299 @@
+/* «Medieinfo» (pages/detail/MediaInfoDialog.tsx): kompakte rader, etikett til venstre og verdi til høyre, tekniske verdier
+   i IBM Plex Mono, sammenfoldbare spor. Bare tokens fra tokens.css (docs/DESIGN.md). */
+.minfo {
+  min-width: 0; /* arket skal aldri bli bredere enn skjermen (lange stier og spornavn) */
+}
+.minfo .modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+.minfo__for {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-control);
+}
+.minfo__loading {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+}
+.minfo__empty,
+.minfo__hint {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-small);
+}
+
+/* Én seksjon per fil */
+.minfo__file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.minfo__file + .minfo__file {
+  border-top: 1px solid var(--line-strong);
+  padding-top: var(--s5);
+}
+.minfo__file-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+}
+.minfo__file-title {
+  margin: 0;
+  font-size: var(--fs-headline);
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.minfo__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.minfo__label {
+  margin: var(--s3) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+/* Stien med «Kopier sti» */
+.minfo__path {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.minfo__path code {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+.minfo__path .btn {
+  flex-shrink: 0;
+}
+
+/* Radene */
+.minfo__dl {
+  margin: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.minfo__row {
+  display: grid;
+  grid-template-columns: minmax(120px, 40%) 1fr;
+  gap: var(--s3);
+  padding: 7px 14px;
+  font-size: var(--fs-small);
+}
+.minfo__row {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: -1px; /* siste rad sin linje skjules av rammen rundt */
+}
+/* Bred skjerm: to kolonner, så alt får plass uten mye rulling */
+@media (min-width: 900px) {
+  .minfo__dl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .minfo__row {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+  .minfo__row:nth-child(odd) {
+    border-right: 1px solid var(--line);
+  }
+}
+.minfo__row dt {
+  color: var(--text-2);
+}
+.minfo__row dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.minfo__row dd.is-mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+}
+
+/* Sammenfoldbare spor */
+.minfo__tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.minfo__track {
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.minfo__track > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--ctl-md);
+  padding: 6px 12px 6px 14px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--fs-control);
+}
+.minfo__track > summary::-webkit-details-marker {
+  display: none;
+}
+.minfo__track > summary:hover {
+  background: var(--surface-3);
+}
+.minfo__track > summary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+.minfo__kind {
+  flex-shrink: 0;
+  width: 44px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.minfo__track-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.minfo__chev {
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: transform var(--dur-2) var(--ease-out, ease);
+}
+.minfo__track[open] > summary .minfo__chev {
+  transform: rotate(180deg);
+}
+.minfo__track > .minfo__dl {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Episodelisten (serier og sesonger) */
+.minfo__sum {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+.minfo__eps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.minfo__eplist {
+  list-style: none;
+  margin: var(--s2) 0 0;
+  padding: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.minfo__eplist li + li {
+  border-top: 1px solid var(--line);
+}
+.minfo__ep {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  padding: 10px 12px 10px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-control);
+  text-align: left;
+  cursor: pointer;
+}
+.minfo__ep:hover {
+  background: var(--surface-3);
+}
+.minfo__ep:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+.minfo__ep-code {
+  flex-shrink: 0;
+  width: 64px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+.minfo__ep-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.minfo__ep-meta {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+/* «Slett filer» med bekreftelse */
+.minfo .modal__footer {
+  justify-content: flex-start;
+}
+.minfo__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  width: 100%;
+}
+.minfo__confirm p {
+  margin: 0;
+  flex: 1 1 260px;
+  font-size: var(--fs-small);
+  color: var(--danger);
+}
+.minfo__confirm-actions {
+  display: flex;
+  gap: var(--s2);
+}
+
+@media (max-width: 560px) {
+  .minfo__row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: var(--s2);
+    padding: 7px 12px;
+  }
+  .minfo__path {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .minfo__ep-meta {
+    display: none;
+  }
+}

@@ -213,6 +213,113 @@ export interface MediaSource {
   edition?: string | null;
 }
 
+/** «Medieinfo» (GET /api/items/:id/mediainfo, docs/API.md «Medieinfo»). Ukjente felt er null. */
+export interface MediaInfoVideo {
+  index: number | null;
+  displayTitle: string;
+  codec: string | null;
+  title: string | null;
+  bitrate: number | null;
+  bitDepth: number | null;
+  chromaLocation: string | null;
+  chromaSubsampling: string | null;
+  codedWidth: number | null;
+  codedHeight: number | null;
+  colorPrimaries: string | null;
+  colorRange: string | null;
+  colorSpace: string | null;
+  colorTransfer: string | null;
+  frameRate: number | null;
+  width: number | null;
+  height: number | null;
+  level: string | null;
+  profile: string | null;
+  refFrames: number | null;
+  scanType: 'progressive' | 'interlaced' | null;
+  hdr: string | null;
+  pixelFormat: string | null;
+  aspectRatio: string | null;
+  default: boolean;
+}
+export interface MediaInfoAudio {
+  index: number | null;
+  displayTitle: string;
+  codec: string | null;
+  title: string | null;
+  channels: number | null;
+  channelLayout: string | null;
+  bitrate: number | null;
+  bitDepth: number | null;
+  language: string | null;
+  languageCode: string | null;
+  profile: string | null;
+  sampleRate: number | null;
+  default: boolean;
+  forced: boolean;
+}
+export interface MediaInfoSubtitle {
+  index: number | null;
+  displayTitle: string;
+  codec: string | null;
+  format: string | null;
+  title: string | null;
+  language: string | null;
+  languageCode: string | null;
+  hearingImpaired: boolean;
+  forced: boolean;
+  default: boolean;
+  external: boolean;
+  textBased: boolean;
+  source: string;
+  provider: string | null;
+  path: string | null;
+}
+export interface MediaInfoFile {
+  id: string;
+  name: string | null;
+  edition: string | null;
+  path: string;
+  fileName: string;
+  size: number | null;
+  container: string | null;
+  duration: number | null;
+  bitrate: number | null;
+  width: number | null;
+  height: number | null;
+  aspectRatio: number | null;
+  videoResolution: string | null;
+  videoFrameRate: string | null;
+  videoCodec: string | null;
+  videoProfile: string | null;
+  audioCodec: string | null;
+  audioChannels: string | null;
+  audioProfile: string | null;
+  video: MediaInfoVideo[];
+  audio: MediaInfoAudio[];
+  subtitles: MediaInfoSubtitle[];
+}
+export interface MediaInfoEpisode {
+  id: string;
+  title: string;
+  seasonNumber: number | null;
+  episodeNumber: number | null;
+  fileCount: number;
+  size: number | null;
+  videoResolution: string | null;
+}
+export interface MediaInfo {
+  id: string;
+  type: 'movie' | 'show' | 'season' | 'episode' | 'other';
+  title: string;
+  showTitle: string | null;
+  seasonNumber: number | null;
+  episodeNumber: number | null;
+  files: MediaInfoFile[];
+  episodes: MediaInfoEpisode[] | null;
+  /** Admin og «Tillat sletting av media» er på */
+  canDelete: boolean;
+}
+
 /** Trailer eller ekstramateriale (GET /api/items/:id/extras). Spilles som vanlig på /play/:id. */
 export type ExtraKind = 'trailer' | 'behindTheScenes' | 'deletedScene' | 'featurette' | 'interview' | 'short' | 'other';
 export interface Extra {

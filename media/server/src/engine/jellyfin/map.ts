@@ -170,7 +170,7 @@ export const audioTrack = (a: ReturnType<typeof audioStreams>[number]) => ({
 
 // ---------- Subtitles ----------
 
-const SUB_FORMAT: Record<string, string> = {
+export const SUB_FORMAT: Record<string, string> = {
   subrip: 'srt', srt: 'srt', webvtt: 'vtt', vtt: 'vtt', ass: 'ass', ssa: 'ssa', mov_text: 'mov_text', pgssub: 'pgs', pgs: 'pgs',
   dvd_subtitle: 'vobsub', dvdsub: 'vobsub', dvb_subtitle: 'dvb', dvbsub: 'dvb', ttml: 'ttml', smi: 'smi',
 };
