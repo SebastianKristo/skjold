@@ -77,6 +77,14 @@ describe('åpen tablå', () => {
     assert.deepEqual(r.problems, ['SVT1.se finnes som SVT1.Sverige.se, men uten programmer nå']);
   });
 
+  test('bare programmene for kanalene vi har pakkes ut (store landfiler)', () => {
+    const file = og.indexOpenGuideBuffer(Buffer.from(SE), [['SVT1.se'], ['SVT Barn']]);
+    assert.equal(file.channels.length, 3, 'hele kanallisten beholdes');
+    assert.deepEqual([...file.byChannel.keys()].sort(), ['SVT1.se', 'SVTB.se']);
+    assert.equal(file.byChannel.get('SVT1.se')!.length, 3);
+    assert.equal(file.byChannel.get('SVT1.se')![0]!.categories![0], 'Nyheter');
+  });
+
   test('presetProgrammes bruker den åpne kilden for SVT uten nøkkel og for DR (gzip), plassholdere for resten', async () => {
     const asked: string[] = [];
     const fetchOpen = async (url: string) => {

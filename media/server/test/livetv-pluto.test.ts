@@ -605,6 +605,14 @@ describe('via en annen Skjold-node (falsk node, falske Pluto og SVT)', () => {
     assert.ok(!bad.ok && bad.fetchFailed && /feilklippet/.test(bad.reason), JSON.stringify(bad));
     pluto.forgetPluto();
     forgetResolved('pluto-topgear');
+
+    // Etter fristen startes ingen nye forsøk (svaret må komme før proxyen foran Skjold gir opp)
+    const before = boots;
+    const quick = await direct.directPlayFor(row, 'u1', 'original', undefined, 0, Date.now() - 1);
+    assert.ok(!quick.ok && /feilklippet/.test(quick.reason), JSON.stringify(quick));
+    assert.equal(boots - before, 1, 'bare ett forsøk');
+    pluto.forgetPluto();
+    forgetResolved('pluto-topgear');
   });
 
   test('noden avviser Pluto-vertene: nodens feil vises (ikke en uklar feil fra den gamle stitcheren)', async () => {
