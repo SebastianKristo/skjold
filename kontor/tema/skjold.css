@@ -146,7 +146,11 @@ html:root::after {
   z-index: 100000;
   pointer-events: none;
   transition: opacity .32s var(--skjold-ease), visibility 0s linear .32s;
+  /* Reserve uten JavaScript: lasteskjermen forsvinner etter 30 s selv om branding.js ikke lastet, så motorens
+     feilmelding (eller dokumentet) alltid blir synlig. */
+  animation: skjold-skjul .32s ease 30s forwards;
 }
+@keyframes skjold-skjul { to { opacity: 0; visibility: hidden; } }
 html:root::before {
   content: '';
   inset: 0;
@@ -170,7 +174,7 @@ html:root::after {
   font: 500 13px var(--cool-font);
   letter-spacing: .01em;
   color: #8b8b86;
-  animation: skjold-puls 1.6s ease-in-out infinite;
+  animation: skjold-puls 1.6s ease-in-out infinite, skjold-skjul .32s ease 30s forwards;
 }
 @keyframes skjold-puls { 50% { opacity: .45; } }
 html.skjold-klar::before,
