@@ -30,12 +30,16 @@ Hver Plex Home-bruker får sin egen klient-ID mot plex.tv (Plex har én aktiv br
 at bare den sist koblede brukeren virket). Avviser Plex-serveren tokenet til en Home-bruker, henter Skjold et nytt fra
 ressurslisten (eller bytter til brukeren på nytt når den ikke har PIN) og prøver igjen. Går ikke det, står det i loggen
 hvilken bruker som må velges på nytt, og de andre brukerne synkes som vanlig.
-Profiler som ikke er koblet, synkes ikke.
+Profiler som ikke er koblet, synkes ikke. En Plex Home-bruker bruker aldri hovedkontoens token: mangler profilen sitt eget
+(f.eks. etter at Plex-serveren fikk ny maskin-ID), hentes et nytt, ellers står det i loggen at brukeren må velges på nytt.
 
 ## Når synkes det?
 
 - Full synk første gang en bruker kobles til, og hver 6. time (fanger «ikke sett» i Plex, som ikke gir nytt tidsstempel).
-- Ellers hvert 10. minutt, bare det som er endret siden sist (Plex `lastViewedAt>>=`, Jellyfin `minDateLastSavedForUser`).
+- Ellers hvert 10. minutt, bare det som er endret siden sist: i Plex det som er sett siden sist (`lastViewedAt>>=` for
+  filmer, `episode.lastViewedAt>>=` for episoder) pluss alt i Plex' egen «Fortsett å se» (påbegynte kommer da med selv
+  uten ny dato), og i Skjold det som er sett eller spilt siden sist (sortert på «sist sett»).
+- En profil som kobles mens en synk pågår, synkes rett etter (full synk), ikke først ved neste faste kjøring.
 - Med en gang når en avspilling stopper i Skjold, eller noen markerer noe som sett / ikke sett.
 - **Synk nå**-knappen.
 - Valgfritt med Plex Pass: legg **webhook-adressen** fra siden inn under Webhooks i Plex. Da kommer «sett», «stopp» og
@@ -47,12 +51,20 @@ Filmer: IMDb → TMDB → TVDB → fil-sti. Episoder: episodens egne ID-er → s
 Plex' `Guid`-liste (`includeGuids=1`) og gamle agenter (`com.plexapp.agents.thetvdb://<serie>/<s>/<e>`) leses begge.
 Fil-stien sammenlignes først helt, så på de to siste leddene (mappe/fil), fordi Plex og Jellyfin ofte ser filene under
 ulike mapper i hver sin container. Koblingene lagres i tabellen `plex_links`. Det som bare finnes i Plex, hoppes over.
+Har Jellyfin både en episode med fil og en «manglende» episode uten fil (fra metadata) med samme ID eller SxE, får
+episoden med fil visningsstatusen – den uten fil kan ikke spilles og står aldri i «Fortsett å se».
 
 ## Konflikter og retning
 
 Skjold husker siste synkede tilstand for hvert element, per bruker og side (`plex_state`). Bare det som faktisk har endret
 seg siden sist, sendes – så det Skjold selv skrev, sendes aldri tilbake (ingen ping-pong). Har noe endret seg begge steder,
 vinner det nyeste tidsstempelet. Fremdrift innenfor 10 sekunder regnes som lik.
+
+Er sidene like (sett / fremdrift), men Skjold mangler «sist sett» eller har en eldre dato enn Plex, får Skjold datoen fra
+Plex. Jellyfin tar bare med serier der en episode har «sist sett» i «Neste episode», og sorterer «Fortsett å se» etter den.
+
+Det som skrives til Skjold, leses tilbake før tilstanden huskes. Tok Jellyfin ikke imot endringen, står det som en feil i
+loggen, og elementet prøves igjen ved neste synk (før ble det husket som synket og aldri prøvd igjen).
 
 **Retning:** «Begge veier» (standard), «Bare fra Plex» eller «Bare til Plex». En endring som retningen stopper, blir liggende
 og sendes hvis retningen senere tillater det.
@@ -63,10 +75,26 @@ Siden viser siste kjøring, de siste 20 endringene («Breaking Bad S01E03 – se
 forklaring, f.eks. «Plex-serveren avviste tokenet – logg inn med Plex på nytt» eller «Fikk ikke kontakt med Plex-serveren
 på http://192.168.1.20:32400 – ingen svarer på den porten».
 
+## Feilsøking: «Sammenlign med Plex»
+
+Seksjonen **Sammenlign med Plex** på siden viser det Plex selv har i «Fortsett å se» for Plex-brukeren til en profil
+(velg profilen i listen): påbegynte filmer og episoder og neste episode, de 30 nyeste. For hvert element:
+
+- **Plex:** sett / fremdrift (mm:ss av lengden) / sist sett.
+- **Match:** hvordan det er koblet (IMDb, TMDB, TVDB, serie + SxE eller fil-sti), eller **hvorfor ikke**: hvilke ID-er og
+  hvilken fil-sti som ble prøvd uten treff i Skjold-biblioteket, eller at Plex mangler ID-er («Fiks match» i Plex).
+- **Skjold:** tilstanden for profilen, «sist sett», og om elementet står i «Fortsett å se» / «Neste episode» i Skjold.
+  Hvis ikke, står det hvorfor (f.eks. eldre enn ukene i «Fortsett å se»-regelen, eller at forrige episode mangler «sist sett»).
+- **Status:** «Likt», «Venter på synk» (Plex vinner ved neste synk), «Ikke matchet» eller «Plex vinner ikke fordi …»
+  (retningen, Skjold er nyere, bare Skjold er endret, eller ingen av sidene er endret siden forrige synk).
+
+**Synk dette** synker ett element med en gang (og glemmer det som er husket når det sitter fast). **Synk alt på nytt
+(full)** glemmer alt som er husket for profilen og sammenligner hele biblioteket som første gang: nyeste «sist sett» vinner.
+
 ## Personvern
 
 Tokenet og webhook-nøkkelen ligger i serverens database (som de andre hemmelighetene) og sendes aldri ut av `GET`-kall.
 Tokenet sendes til Plex som `X-Plex-Token`-overskrift, aldri i adressen. **Koble fra** glemmer alt dette.
 
-API: se «Plex-synk» i [API.md](API.md). Kode: `server/src/plex/`, `server/src/routes/plex.ts`,
+API: se «Plex-synk» i [API.md](API.md). Kode: `server/src/plex/` (diagnosen i `compare.ts`), `server/src/routes/plex.ts`,
 `web/src/pages/settings/PlexSyncPage.tsx`. Tester: `server/test/plex-sync.test.ts` (falsk Plex og falsk Jellyfin).

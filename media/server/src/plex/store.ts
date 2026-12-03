@@ -87,6 +87,15 @@ export interface WatchState {
 
 export type Side = 'plex' | 'skjold';
 
+/**
+ * Generasjon per bruker: øker når koblingen endres (ny Plex-bruker, koblet fra, alt glemt). En synk som startet før
+ * endringen, lagrer da verken tilstand eller «sist synket» – ellers ville den nye koblingen se ferdig synket ut
+ * med tilstanden til den gamle Plex-brukeren.
+ */
+const gens = new Map<string, number>();
+export const userGen = (userId: string) => gens.get(userId) ?? 0;
+const bump = (userId: string) => gens.set(userId, userGen(userId) + 1);
+
 export const linkedUsers = () => all<PlexUserRow>('SELECT * FROM plex_users ORDER BY is_main DESC, created_at');
 export const linkedUser = (userId: string) => get<PlexUserRow>('SELECT * FROM plex_users WHERE user_id = ?', userId);
 
@@ -99,11 +108,19 @@ export function linkUser(userId: string, u: { plexId: number; uuid: string | nul
   );
   // Ny Plex-bruker → det som var synket for den gamle gjelder ikke lenger
   run('DELETE FROM plex_state WHERE user_id = ?', userId);
+  bump(userId);
 }
 
 export function unlinkUser(userId: string) {
   run('DELETE FROM plex_users WHERE user_id = ?', userId);
   run('DELETE FROM plex_state WHERE user_id = ?', userId);
+  bump(userId);
+}
+
+/** Glem den synkede tilstanden for en bruker (ett element eller alt), så neste synk sammenligner på nytt. */
+export function forgetState(userId: string, ratingKey?: string) {
+  if (ratingKey) run('DELETE FROM plex_state WHERE user_id = ? AND rating_key = ?', userId, ratingKey);
+  else run('DELETE FROM plex_state WHERE user_id = ?', userId);
 }
 
 export const linkByKey = (ratingKey: string) => get<LinkRow>('SELECT * FROM plex_links WHERE rating_key = ?', ratingKey);
@@ -146,6 +163,7 @@ export function recentLog(limit = 20, kind: 'changes' | 'errors' = 'changes') {
 
 /** Koble fra Plex helt: brukere, koblinger, tilstand og logg. */
 export function clearAll() {
+  for (const u of linkedUsers()) bump(u.user_id);
   run('DELETE FROM plex_users');
   run('DELETE FROM plex_links');
   run('DELETE FROM plex_state');

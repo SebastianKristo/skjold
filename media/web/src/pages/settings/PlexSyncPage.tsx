@@ -2,7 +2,7 @@
 // synk sett / ikke sett, fremdrift, sist sett og antall visninger begge veier. Ingen Plex-logo eller -grafikk: nøytralt
 // synk-ikon i Skjold-stil. Tokenet kommer aldri til nettleseren (bare «lagret»).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { plexApi, type PlexAccountOption, type PlexDirection, type PlexLogEntry, type PlexOverview, type PlexServerOption } from '../../api/plex';
+import { plexApi, type PlexAccountOption, type PlexCompare, type PlexCompareItem, type PlexCompareStatus, type PlexDirection, type PlexLogEntry, type PlexOverview, type PlexServerOption } from '../../api/plex';
 import { useToast } from '../../components/Toast';
 import { errorMessage } from '../../utils/hooks';
 import { AIcon, APill, Button, Disclosure, Dot, Empty, ErrorBox, Field, Initials, Loading, Note, Page, Row, Section, Seg, Select, Sheet, TextField, Toggle, fmtAgo } from './ui';
@@ -70,6 +70,7 @@ export function PlexSyncPage() {
             <>
               <SyncSection data={data} act={act} />
               <UsersSection data={data} act={act} />
+              {data.users.some((u) => u.plex) && <CompareSection data={data} act={act} />}
               <LogSection data={data} />
             </>
           )}
@@ -485,6 +486,231 @@ function UsersSection({ data, act }: { data: PlexOverview; act: Act }) {
         </Sheet>
       )}
     </Section>
+  );
+}
+
+// ───────────── Sammenlign med Plex (feilsøking): Plex' egen «Fortsett å se» mot Skjold, element for element
+
+/** 1:05:09 / 12:30 */
+export function fmtPos(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
+}
+
+function stateText(s: { played: boolean; posMs: number; count: number }, durationMs?: number | null) {
+  const pos = s.posMs > 10_000 ? `${fmtPos(s.posMs)}${durationMs ? ` av ${fmtPos(durationMs)}` : ''}` : null;
+  if (s.played) return `Sett${s.count > 1 ? ` ${s.count} ganger` : ''}${pos ? ` · ser igjen, ${pos}` : ''}`;
+  return pos ? `Fremdrift ${pos}` : 'Ikke sett';
+}
+
+const STATUS_TONE: Record<PlexCompareStatus, 'green' | 'gold' | 'red' | 'amber'> = { same: 'green', pending: 'gold', unmatched: 'red', blocked: 'amber' };
+const STATUS_SHORT: Record<PlexCompareStatus, string> = { same: 'Likt', pending: 'Venter på synk', unmatched: 'Ikke matchet', blocked: 'Plex vinner ikke' };
+
+function CompareSection({ data, act }: { data: PlexOverview; act: Act }) {
+  const notify = useToast();
+  const linked = data.users.filter((u) => u.plex);
+  const [userId, setUserId] = useState(linked[0]?.id ?? '');
+  const [cmp, setCmp] = useState<PlexCompare | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => {
+    if (!linked.some((u) => u.id === userId)) setUserId(linked[0]?.id ?? '');
+  }, [linked, userId]);
+
+  const load = useCallback(async (id: string) => {
+    if (!id) return;
+    setLoading(true);
+    try {
+      setCmp(await plexApi.compare(id));
+      setError(null);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => void load(userId), [load, userId]);
+  // Laster på nytt når en synk er ferdig
+  const lastFinished = data.status.lastRun?.finishedAt;
+  useEffect(() => {
+    if (lastFinished && cmp) void load(userId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastFinished]);
+
+  const syncOne = async (it: PlexCompareItem) => {
+    setBusy(it.ratingKey);
+    try {
+      const r = await plexApi.syncItem(userId, it.ratingKey);
+      if (r.error) notify(r.error, 'error');
+      else if (!r.matched) notify(`${it.title} finnes ikke i Skjold-biblioteket`, 'error');
+      else notify(r.toSkjold ? `${it.title} er synket til Skjold` : r.toPlex ? `${it.title} er synket til Plex` : `${it.title} er likt begge steder`, 'success');
+      await load(userId);
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const counts = (cmp?.items ?? []).reduce<Record<PlexCompareStatus, number>>((a, i) => ({ ...a, [i.status]: a[i.status] + 1 }), { same: 0, pending: 0, unmatched: 0, blocked: 0 });
+  const who = linked.find((u) => u.id === userId);
+
+  return (
+    <Section
+      title="Sammenlign med Plex"
+      description="Det Plex viser i «Fortsett å se» for Plex-brukeren, element for element: er det matchet, hva står i Skjold, og hva gjør synken?"
+      aside={
+        <Button size="sm" icon="refresh" disabled={loading || !userId} onClick={() => void load(userId)}>
+          {loading ? 'Henter …' : 'Oppdater'}
+        </Button>
+      }
+    >
+      <Row label="Profil" help={who?.plex ? `Følger ${who.plex.title}${who.plex.isMain ? ' (hovedkontoen)' : ' (Plex Home)'} i Plex.` : undefined}>
+        <Select<string> label="Profil å sammenligne" value={userId} onChange={(v) => setUserId(v)} options={linked.map((u) => ({ value: u.id, label: u.username, hint: u.plex?.title }))} />
+      </Row>
+      <Row
+        label="Synk alt på nytt (full)"
+        help="Glemmer det synken husker for profilen og sammenligner hele biblioteket som første gang. Nyeste «sist sett» vinner."
+      >
+        <Button icon="sync" disabled={data.status.running || !userId} onClick={() => setConfirm(true)}>
+          Synk alt på nytt
+        </Button>
+      </Row>
+      {error && !cmp ? (
+        <div className="plexcmp__state">
+          <ErrorBox error={error} onRetry={() => void load(userId)} />
+        </div>
+      ) : !cmp ? (
+        <Loading />
+      ) : (
+        <>
+          <div className="plexcmp__summary">
+            <span>
+              {nb(cmp.items.length)} i Plex' {cmp.source === 'onDeck' ? '«On Deck»' : '«Fortsett å se»'}
+            </span>
+            {(['same', 'pending', 'unmatched', 'blocked'] as const)
+              .filter((k) => counts[k])
+              .map((k) => (
+                <APill key={k} tone={STATUS_TONE[k]}>
+                  {nb(counts[k])} {STATUS_SHORT[k].toLowerCase()}
+                </APill>
+              ))}
+            <span className="a-faint">hentet {fmtAgo(cmp.fetchedAt)}</span>
+          </div>
+          {cmp.items.length ? (
+            <ul className="plexcmp__list">
+              {cmp.items.map((it) => (
+                <CompareRow key={it.ratingKey} it={it} busy={busy === it.ratingKey} onSync={() => void syncOne(it)} />
+              ))}
+            </ul>
+          ) : (
+            <Empty title="Ingenting i «Fortsett å se» i Plex">
+              <span className="a-muted">Plex-brukeren har ikke noe påbegynt eller neste episode akkurat nå.</span>
+            </Empty>
+          )}
+        </>
+      )}
+      {confirm && (
+        <Sheet
+          title="Synk alt på nytt?"
+          onClose={() => setConfirm(false)}
+          footer={
+            <>
+              <Button onClick={() => setConfirm(false)}>Avbryt</Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setConfirm(false);
+                  void act(() => plexApi.resync(userId), `Synker ${who?.username ?? 'profilen'} på nytt …`);
+                }}
+              >
+                Synk alt på nytt
+              </Button>
+            </>
+          }
+        >
+          <p className="a-muted">
+            Skjold glemmer hva som er synket for {who?.username ?? 'profilen'} og går gjennom hele biblioteket. Der Plex og Skjold er ulike, vinner det som ble sett sist. Ingenting
+            slettes.
+          </p>
+        </Sheet>
+      )}
+    </Section>
+  );
+}
+
+function CompareRow({ it, busy, onSync }: { it: PlexCompareItem; busy: boolean; onSync: () => void }) {
+  const ep = it.kind === 'episode';
+  const head = ep ? it.showTitle ?? it.title : it.title;
+  const code = ep ? `S${String(it.season ?? 0).padStart(2, '0')}E${String(it.episode ?? 0).padStart(2, '0')}` : null;
+  const pct = (posMs: number, played: boolean) => (played && posMs <= 10_000 ? 100 : it.plex.durationMs ? Math.min(100, Math.round((posMs / it.plex.durationMs) * 100)) : 0);
+  return (
+    <li className={`plexcmp__item plexcmp__item--${it.status}`}>
+      <span className={`plexcmp__art ${ep ? 'plexcmp__art--wide' : ''}`}>
+        {it.posterUrl ? <img src={it.posterUrl} alt="" loading="lazy" /> : <Initials name={head} size={ep ? 44 : 40} />}
+      </span>
+      <div className="plexcmp__body">
+        <div className="plexcmp__title">
+          <b>{head}</b>
+          {code && <span className="mono">{code}</span>}
+          {it.name && <span className="a-muted">{it.name}</span>}
+        </div>
+        <dl className="plexcmp__facts">
+          <dt>Plex</dt>
+          <dd>
+            {stateText(it.plex, it.plex.durationMs)}
+            {it.plex.lastViewedAt && <span className="a-faint"> · sist sett {fmtAgo(it.plex.lastViewedAt)}</span>}
+            {(it.plex.posMs > 10_000 || it.plex.played) && (
+              <span className="a-progress plexcmp__bar">
+                <span style={{ width: `${pct(it.plex.posMs, it.plex.played)}%` }} />
+              </span>
+            )}
+          </dd>
+          <dt>Match</dt>
+          <dd>
+            {it.match ? (
+              <>
+                <AIcon name="check" size={12} /> {it.match.saved ? 'Matchet' : 'Funnet'} på {it.match.byLabel}
+                {!it.match.saved && <span className="a-faint"> · ikke koblet ennå</span>}
+              </>
+            ) : (
+              <span className="a-error">
+                <AIcon name="info" size={12} /> {it.reason ?? 'Ikke matchet'}
+              </span>
+            )}
+          </dd>
+          {it.match && (
+            <>
+              <dt>Skjold</dt>
+              <dd>
+                {it.skjold ? (
+                  <>
+                    {stateText(it.skjold, it.plex.durationMs)}
+                    {it.skjold.lastPlayedAt ? <span className="a-faint"> · sist sett {fmtAgo(it.skjold.lastPlayedAt)}</span> : <span className="a-faint"> · ingen «sist sett»</span>}
+                    {it.skjold.inHome ? <APill tone="green">I «Fortsett å se»</APill> : <APill>Ikke i «Fortsett å se»</APill>}
+                  </>
+                ) : (
+                  <span className="a-error">{it.reason}</span>
+                )}
+              </dd>
+            </>
+          )}
+        </dl>
+        {it.note && <p className="plexcmp__note">{it.note}</p>}
+      </div>
+      <div className="plexcmp__side">
+        <APill tone={STATUS_TONE[it.status]}>{it.status === 'blocked' ? STATUS_SHORT.blocked : it.statusText}</APill>
+        {it.status === 'blocked' && <span className="plexcmp__why">{it.statusText.replace(/^Plex vinner ikke /, '')}</span>}
+        <Button size="sm" icon="sync" disabled={busy || it.status === 'same'} onClick={onSync}>
+          {busy ? 'Synker …' : 'Synk dette'}
+        </Button>
+      </div>
+    </li>
   );
 }
 

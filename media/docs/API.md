@@ -1519,7 +1519,9 @@ Innstillingene (`plexUrl`, `plexToken`, `plexDirection`, `plexSyncEnabled`, `ple
 | GET | `/api/admin/plex/servers` | serverne på kontoen (`/api/v2/resources?includeHttps=1`): `{ name, owned, machineId, connections: { uri, local }[] }[]`, lokale først |
 | GET | `/api/admin/plex/accounts` | Plex-brukerne som kan kobles: `{ id, title, isMain, protected }[]` (hovedkontoen + Plex Home) |
 | PUT | `/api/admin/plex/users/:userId` | `{ plexUserId: number \| null, pin? }` → `PlexOverview`. `null` kobler fra. Plex Home-bruker: `POST /api/v2/home/users/{uuid}/switch` (med `pin` når brukeren er beskyttet; feil PIN → `400`), og serverens token for brukeren fra ressurslisten hans |
-| POST | `/api/admin/plex/sync` | `{ full?: bool }` → starter en synk i bakgrunnen («Synk nå»), gir `PlexOverview` |
+| POST | `/api/admin/plex/sync` | `{ full?: bool, userId?: string, reset?: bool }` → starter en synk i bakgrunnen («Synk nå»), gir `PlexOverview`. `userId` = bare den profilen (ukjent eller ikke koblet → `404`). `reset` (krever `userId`, ellers `400`) = «Synk alt på nytt (full)»: glemmer det som er husket for profilen (`plex_state`) og sammenligner hele biblioteket som første gang. Pågår en synk, kjøres den nye etterpå |
+| GET | `/api/admin/plex/compare?userId=…&limit=30` | «Sammenlign med Plex»: Plex' egen «Fortsett å se» for Plex-brukeren til profilen (`/hubs/continueWatching/items`, eldre Plex: `/library/onDeck`), de `limit` (≤ 60) nyeste, sammenlignet med Skjold → `PlexCompare` (under). Ikke koblet → `404`; Plex ikke koblet / uten Jellyfin-motoren → `409`. Bare lesing |
+| POST | `/api/admin/plex/compare/sync` | «Synk dette»: `{ userId, ratingKey }` → `{ ok, matched, toSkjold, toPlex, error }`. Synker elementet nå (matcher det først hvis det mangler kobling; `matched: false` = finnes ikke i Skjold). Sitter det fast – ulike sider uten at noen er endret siden forrige synk – glemmes det som er husket for elementet, så det sammenlignes som første gang |
 | DELETE | `/api/admin/plex` | kobler fra: glemmer token, konto, brukerkoblinger, matching og synket tilstand. Ingenting endres i Plex eller Skjold |
 | POST | `/api/plex/webhook?key=<hemmelig>` | offentlig. Plex' webhook (Plex Pass): multipart med feltet `payload` (JSON). `media.scrobble`, `media.stop` og `media.pause` for filmer og episoder synker elementet med en gang fra Plex. Feil nøkkel → `404`. Andre hendelser, en annen server (`Server.uuid`) eller en Plex-bruker som ikke er koblet → `{ ok: true, ignored: true }`. Eieren av serveren kommer som `Account.id: 1` og regnes som hovedkontoen |
 
@@ -1539,12 +1541,32 @@ PlexOverview = {
   log: { at, user, title, change, direction: "from-plex" | "to-plex" }[],   // de siste 20: «Breaking Bad S01E03 – sett (fra Plex)»
   errors: { at, user, title, change, direction: "error" }[],                // de siste 5
 }
+PlexCompare = {
+  userId, username, plexUser: string, isMain: boolean,
+  source: "continueWatching" | "onDeck", direction, cwWeeks: number, fetchedAt: string,
+  items: {
+    ratingKey, kind: "movie" | "episode", title,          // «Breaking Bad S01E02» / «Alien (1979)»
+    name: string | null, showTitle: string | null, season: number | null, episode: number | null,
+    posterUrl: string | null,                             // fra Skjold (bare matchet) – Plex' bilder krever tokenet
+    plex: { played, posMs, durationMs: number | null, count, lastViewedAt: string | null },
+    match: { jfId, by: "imdb" | "tmdb" | "tvdb" | "episode" | "path", byLabel, saved: boolean } | null,  // saved=false: funnet nå, ikke koblet ennå
+    reason: string | null,                                // hvorfor ikke matchet («Finnes ikke i Skjold-biblioteket: ingen film med IMDb tt…, fil-stien «…/mappe/fil.mkv» er ukjent.»)
+    skjold: { played, posMs, count, lastPlayedAt: string | null, inHome: boolean } | null,   // inHome: i «Fortsett å se» / «Neste episode» i Skjold
+    status: "same" | "pending" | "unmatched" | "blocked",
+    statusText: string,                                   // «Likt», «Venter på synk», «Ikke matchet», «Plex vinner ikke fordi …»
+    note: string | null,                                  // hva synken gjør, og hvorfor elementet ikke står i «Fortsett å se» i Skjold
+  }[],
+}
 ```
 
 Plex-kallene Skjold gjør (tokenet alltid i `X-Plex-Token`-overskriften, `X-Plex-Product: Skjold Media` og en fast
 `X-Plex-Client-Identifier`): `GET /library/sections`, `GET /library/sections/{id}/all?type=1|2|4&includeGuids=1` (sider på 1000,
-inkrementelt med `lastViewedAt>>=<sekunder>`), `GET /library/metadata/{id,id,…}`, `GET /:/scrobble`, `/:/unscrobble` og
+inkrementelt med `lastViewedAt>>=<sekunder>` for filmer og `episode.lastViewedAt>>=<sekunder>` for episoder – i et
+seriebibliotek gjelder et filter uten prefiks serien), `GET /hubs/continueWatching/items` (eldre Plex: `/library/onDeck`),
+`GET /library/metadata/{id,id,…}?includeGuids=1`, `GET /:/scrobble`, `/:/unscrobble` og
 `/:/progress?key=…&time=<ms>&state=stopped` (alle med `identifier=com.plexapp.plugins.library`). Mot Jellyfin:
-`GET /Items?userId=…&minDateLastSavedForUser=…` og `POST /UserItems/{id}/UserData?userId=…`.
+`GET /Items?userId=…&sortBy=DatePlayed&sortOrder=Descending` (inkrementelt; ikke `minDateLastSavedForUser`, som i
+Jellyfin 10.10 og 10.11 gjelder elementets metadata, ikke brukerdataene), `POST /UserItems/{id}/UserData?userId=…`
+(svaret lest tilbake før tilstanden lagres), og for «Sammenlign med Plex» `GET /UserItems/Resume` og `GET /Shows/NextUp`.
 
 Tabeller (`server/src/plex/store.ts`): `plex_users`, `plex_links`, `plex_state`, `plex_log`.
