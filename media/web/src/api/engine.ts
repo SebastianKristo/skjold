@@ -107,5 +107,6 @@ export const engineApi = {
   saveRepositories: (list: PluginRepository[]) => request<PluginRepository[]>('/api/plugins/repositories', { method: 'PUT', body: list }),
   themeSongs: () => request<ThemeSongsStatus>('/api/plugins/theme-songs'),
   installThemeSongs: () => request<{ ok: true; restartRequired: boolean }>('/api/plugins/theme-songs/install', { method: 'POST' }),
+  runThemeSongs: () => request<{ ok: true; task: string; alreadyRunning: boolean }>('/api/plugins/theme-songs/run', { method: 'POST' }),
   suggestedRepositories: () => request<{ name: string; url: string; description: string }[]>('/api/plugins/repositories/suggested'),
 };

@@ -164,6 +164,17 @@ function ThemeMusicRows({ jf }: { jf: boolean }) {
       setBusy(false);
     }
   };
+  const runNow = async () => {
+    setBusy(true);
+    try {
+      const r = await engineApi.runThemeSongs();
+      notify(r.alreadyRunning ? 'Jellyfin henter temasanger allerede' : 'Jellyfin henter temasanger nå – nye serier og filmer får sangen om noen minutter', 'success');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <>
       <Row label="Egne filer" help={<>{files} Jellyfin finner dem ved neste skanning.</>} />
@@ -171,14 +182,21 @@ function ThemeMusicRows({ jf }: { jf: boolean }) {
         label="Hent temasanger automatisk"
         help={
           t?.installed
-            ? 'Pluginen Theme Songs laster ned temasanger til seriene og filmene dine (oppgaven «Download Theme Songs» i Jellyfin).'
+            ? 'Pluginen Theme Songs laster ned temasanger til seriene og filmene dine (oppgaven «Download Theme Songs» i Jellyfin). Når en ny serie eller film kommer inn, starter Skjold oppgaven av seg selv etter et par minutter.'
             : 'Pluginen Theme Songs for Jellyfin laster ned temasanger til seriene og filmene dine.'
         }
       >
         {st.error && !t ? (
           <span className="a-muted">Får ikke kontakt med Jellyfin</span>
         ) : !t ? null : t.installed ? (
-          <APill tone={t.status === 'active' ? 'green' : 'amber'}>{t.status === 'active' ? `Installert${t.installedVersion ? ` · v${t.installedVersion}` : ''}` : t.status === 'restart' ? 'Omstart kreves' : 'Installert'}</APill>
+          <>
+            <APill tone={t.status === 'active' ? 'green' : 'amber'}>{t.status === 'active' ? `Installert${t.installedVersion ? ` · v${t.installedVersion}` : ''}` : t.status === 'restart' ? 'Omstart kreves' : 'Installert'}</APill>
+            {t.status === 'active' && (
+              <Button size="sm" icon="refresh" disabled={busy} onClick={() => void runNow()}>
+                Hent temasanger nå
+              </Button>
+            )}
+          </>
         ) : t.inCatalog ? (
           <Button size="sm" variant="primary" icon="plus" disabled={busy} onClick={() => void install()}>
             Installer Theme Songs-pluginen
