@@ -257,6 +257,21 @@ jobs:
       - name: PWA (manifest, service worker og ikoner)
         run: node ../scripts/sjekk-pwa.mjs public
 
+  glimt:
+    name: Skjold Glimt (glimt/)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: glimt } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --check server.js && for f in src/*.js; do node --check "$f"; done
+      - run: sh -n docker-entrypoint.sh
+      # Serveren mot en falsk Ollama (test/falsk-ollama.js): strømming, tenking, vedlegg, tjeneste-API-et og feilene.
+      - run: node --test test/*.test.js
+      - name: PWA (manifest, service worker og ikoner)
+        run: node ../scripts/sjekk-pwa.mjs public
+
   installer:
     name: Installasjonsskriptene (shellcheck)
     runs-on: ubuntu-latest
@@ -272,5 +287,6 @@ jobs:
         env: { BILDER_DB_PASSORD: test, BILDER_DIR: /tmp }
       - run: docker compose -f install/compose/docker-compose.drive.yml config -q
         env: { DRIVE_DIR: /tmp }
+      - run: docker compose -f install/compose/docker-compose.glimt.yml config -q
       - run: docker compose -f install/compose/docker-compose.reserve.yml config -q
         env: { NOTAT_DB_PASSORD: test, BILDER_DB_PASSORD: test, NOTAT_HEMMELIGHET: test }

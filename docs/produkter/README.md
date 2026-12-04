@@ -47,7 +47,11 @@
 <b><a href="skjold-kontor.md">Skjold Kontor</a></b> <sub><code>NY</code></sub><br>
 <sub>Dokument, Regneark og Presentasjon i Drive, med samredigering og deling. Bygger på Collabora Online og LibreOffice.</sub>
 </td>
-<td valign="top"></td>
+<td valign="top">
+<a href="glimt.md"><img src="img/glimt-ikon.png" width="56" align="left" alt=""></a>
+<b><a href="glimt.md">Skjold Glimt</a></b> <sub><code>NY</code></sub><br>
+<sub>KI-chat med dine egne modeller, på din egen Ollama. Kode, matte, bilder og PDF. Vår egen kode.</sub>
+</td>
 </tr>
 <tr>
 <td valign="top">
@@ -95,7 +99,7 @@ over Tailscale. Det settes opp av seg selv i stackene. Se **[Backup](backup.md)*
 
 ## Hvilken stack?
 
-Tjenestene er delt i to Docker-stacker, så du kan ta dem hver for seg:
+Tjenestene er delt i flere Docker-stacker, så du kan ta dem hver for seg:
 
 | Stack | Inneholder | Fil |
 |---|---|---|
@@ -103,6 +107,7 @@ Tjenestene er delt i to Docker-stacker, så du kan ta dem hver for seg:
 | **Dokumenter** | Skjold Skriv, Skjold Notat og backup | [`docker-compose.dokumenter.yml`](../../install/compose/docker-compose.dokumenter.yml) |
 | **Bilder** | Skjold Bilder med maskinlæring og backup | [`docker-compose.bilder.yml`](../../install/compose/docker-compose.bilder.yml) |
 | **Drive** | Skjold Drive og backup | [`docker-compose.drive.yml`](../../install/compose/docker-compose.drive.yml) |
+| **Glimt** | Skjold Glimt og backup (Ollama har du fra før) | [`docker-compose.glimt.yml`](../../install/compose/docker-compose.glimt.yml) |
 
 Slik installerer du: **[Proxmox](../../install/README.md#proxmox-anbefalt)** (én kommando med meny) ·
 **[Unraid](../../install/unraid/README.md)** (containere i Docker-fanen) ·
@@ -122,9 +127,11 @@ flowchart LR
     Skriv["Skjold Skriv"]
     Notat["Skjold Notat"]
     Stack["Skjold Stack"]
+    Glimt["Skjold Glimt"] --> Ollama
+    Notat -. tjeneste-API .-> Glimt
   end
   Lyrion --> Enheter["🔊 Skjold-enhetene<br/>i hvert rom"]
-  Cloud -. Logg inn med Skjold .-> Musikk & Media & Bilder & Drive
+  Cloud -. Logg inn med Skjold .-> Musikk & Media & Bilder & Drive & Glimt
   Hjemme -- hver natt --> Hytta["🏔️ Skjold Backup på hytta"]
   Hjemme -- hver natt --> Lokal["💽 Lokal backup"]
 ```

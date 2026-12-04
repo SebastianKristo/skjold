@@ -1,0 +1,6 @@
+Skriftene i denne mappa er lisensiert under SIL Open Font License 1.1 (https://openfontlicense.org):
+
+  Sora            Copyright 2019 The Sora Project Authors (https://github.com/sora-xor/sora-font)
+  IBM Plex Mono   Copyright © 2017 IBM Corp. (https://github.com/IBM/plex)
+
+Filene er hentet fra @fontsource (latin-delsettet), samme filer som i media/brand/fonts.

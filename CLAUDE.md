@@ -25,6 +25,7 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 | `bilder/` | Skjold Bilder (bygger på Immich, AGPL-3.0): `server`, `ml` (Python), `app` (Expo), `merke` (logoen). Kontrakt i `bilder/docs/KONTRAKT.md` | TypeScript/Python |
 | `docs/produkter/` | Produktsidene (én per tjeneste) og bannerne (`lag-bannere.mjs`) | Markdown |
 | `notat/` | Skjold Notat (notater og databaser, tidligere Marg): `src/` (React), `server/` (Node + Postgres), `electron/` | JavaScript |
+| `glimt/` | Skjold Glimt (KI-chat mot eierens Ollama; vår egen kode): `server.js` og `src/` (Node 22 uten avhengigheter, `node:sqlite`, port 8686), `public/` (web-app/PWA uten byggesteg), `merke/`. Tjeneste-API (`/api/v1/chat`, `/v1/chat/completions`) i `glimt/docs/KONTRAKT.md` | JavaScript |
 | `custom_components/`, `ha-kort/`, `homey/`, `esphome/` | Integrasjoner og ESP-enhetene | |
 | `pcb/`, `kabinett/`, `radio/`, `3d-visning/` | Maskinvare (CC BY-NC-SA) | |
 | `docs/` | Veiledninger og API | |
@@ -42,7 +43,8 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 - **Backup:** Skjold Nattkopi (`skjold-nattkopi`) i alle stackene (`install/backup/skjold-nattkopi.sh`) tar alt unntatt filmer og serier:
   databasekopier i `<data>/hytte/` (Skjold Backup henter over Tailscale) og en lokal kopi til `LOKAL_BACKUP_DIR`.
 - **Bygger på** (skal stå tydelig i dokumentasjonen): Musikk bruker Navidrome, Media er basert på Silo og Jellyfin,
-  Bilder på Immich, Stack på Glance, Kontor på Collabora Online og LibreOffice.
+  Bilder på Immich, Stack på Glance, Kontor på Collabora Online og LibreOffice. Glimt er vår egen kode, og bruker
+  eierens Ollama.
 - Internt heter Skjold Musikk-serveren fortsatt «Klang» mange steder (variabler `KLANG_*`, `KlangAPI`, repo
   `skjold-klang`). Navnet brukerne ser er **Skjold Musikk**.
 

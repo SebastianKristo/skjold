@@ -31,6 +31,7 @@ kan ta den inn senere.
    | `backup.les` | Skjold Backup | alle | lese status og databasekopier |
    | `musikk.klynge` | Skjold Musikk | Skjold Musikk | klyngen (kontrollporten 4748) |
    | `drive.snarvei` | Skjold Notat, Skjold Skriv | Skjold Drive | snarveier i Drive (fase 2, se under) |
+   | `glimt.chat` | Skjold Notat, Skjold Skriv, Skjold Drive | Skjold Glimt | KI-svar fra Ollama via Glimt (`/api/v1/chat`, `/v1/chat/completions`; se `glimt/docs/KONTRAKT.md`) |
 
    Høyst 240 tokens per server i timen. Kontoens aktivitetslogg får én linje per par og scope i timen.
 3. **Mottakeren sjekker tokenet** med modulen under, og godtar bare det scopet ruten trenger.
@@ -104,6 +105,7 @@ const { token } = await henter.hent('<server_id til mottakeren>', 'drive.snarvei
 | Skjold Backup | Finner tjenestene (Innstillinger → Skjold-tjenester og veiviseren), henter token til Musikk og Drive (disker) |
 | Skjold Musikk | `GET /api/skjold/klynge` og kontrollporten 4748 godtar tokenet |
 | Skjold Drive | Godtar `backup.les` fra Skjold Backup for eksterne disker med «Ta med i backup» (`GET /api/skjold/lager`, `/tre`, `/fil`; se «Ekstern disk» i `drive/docs/KONTRAKT.md`) |
+| Skjold Glimt | Godtar `glimt.chat` på tjeneste-API-et (`glimt/src/skjold-tjenestetoken.js`, samme modul som i Backup) |
 | Skjold Bilder, Notat, Skriv | Bør ta inn modulen (se under) |
 
 ### Drive, Bilder, Notat og Skriv: anbefalt

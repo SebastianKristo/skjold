@@ -1,0 +1,84 @@
+# Skjold Glimt – KI-chat med dine egne modeller, på din egen Ollama. Vår egen kode.
+# Egen stack: serveren med web-appen og backup. Ollama er ikke med; Glimt kobler seg til den du har.
+#
+#   Portainer:  Stacks → Add stack → lim inn denne fila, og sett OLLAMA_URL under «Environment variables».
+#   Docker:     legg fila og en .env i samme mappe og kjør  docker compose -f docker-compose.glimt.yml up -d
+#
+# Åpne http://<server>:8686 og lag den første kontoen (den blir administrator). Ollama-adressen og standardmodellen
+# kan også endres i appen etterpå: Innstillinger → Ollama.
+#
+# Variabler:
+#   OLLAMA_URL          Ollama-adressen, f.eks. http://192.168.1.20:11434. Flere skilles med komma (den neste prøves
+#                       når den første ikke svarer). Husk OLLAMA_HOST=0.0.0.0 på Ollama-serveren.
+#   OLLAMA_MODELL       standardmodellen, f.eks. llama3.2 (valgfritt; tom = den første Ollama har)
+#   GLIMT_TITTELMODELL  en liten, rask modell for titlene på samtalene (valgfritt)
+#   OLLAMA_KEEP_ALIVE   hvor lenge Ollama holder modellen i minnet, f.eks. 30m (valgfritt)
+#   GLIMT_DATA          databasen (glimt.db) og vedleggene (standard ./data)
+#   GLIMT_PORT          porten (standard 8686)
+#   PUID, PGID          eieren av data-mappa (standard 1000:1000; på Unraid 99:100)
+#   SKJOLD_CLOUD_KEY    koblingsnøkkel fra Skjold Cloud: «Logg inn med Skjold», appvelgeren og Skjold-adressen.
+#                       Samme nøkkel i alle stackene.
+#   SKJOLD_LOCAL_URL    adressen på hjemmenettet, f.eks. http://192.168.1.20:8686 (valgfritt)
+#   LOKAL_BACKUP_DIR    lokal backup (helst en annen disk, standard ./lokal-backup)
+#   TZ                  tidssone (standard Europe/Oslo)
+#
+# Ollama i samme maskin som Docker? Bruk http://host.docker.internal:11434 (extra_hosts under er satt for det).
+
+services:
+  glimt:
+    image: ghcr.io/sebastiankristo/skjold/glimt:latest
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-glimt.png"
+      net.unraid.docker.webui: "http://[IP]:[PORT:8686]/"
+    container_name: skjold-glimt
+    restart: unless-stopped
+    ports:
+      - "${GLIMT_PORT:-8686}:8686"
+    environment:
+      OLLAMA_URL: ${OLLAMA_URL:-http://192.168.1.20:11434}
+      OLLAMA_MODELL: ${OLLAMA_MODELL:-}
+      GLIMT_TITTELMODELL: ${GLIMT_TITTELMODELL:-}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-}
+      SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
+      SKJOLD_LOCAL_URL: ${SKJOLD_LOCAL_URL:-}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Oslo}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ${GLIMT_DATA:-./data}:/data
+    # Starter som root bare for å gi /data riktig eier, og bytter så til PUID:PGID (docker-entrypoint.sh).
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    pids_limit: 512
+    mem_limit: 1g
+
+  # Backup: kopi av glimt.db hver natt i data/hytte/ (Skjold Backup henter data-mappa over Tailscale), og en lokal
+  # kopi av data-mappa til LOKAL_BACKUP_DIR. Se docs/produkter/backup.md.
+  skjold-nattkopi:
+    image: alpine:3.20
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-nattkopi.png"
+    container_name: skjold-nattkopi-glimt
+    restart: unless-stopped
+    environment:
+      BACKUP_TID: ${BACKUP_TID:-03:40}
+      BACKUP_DAGER: ${BACKUP_DAGER:-14}
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${GLIMT_DATA:-./data}:/data
+      - ${LOKAL_BACKUP_DIR:-./lokal-backup}/glimt:/lokal
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT, SETFCAP]
+    pids_limit: 256
+    mem_limit: 512m
+    # Henter nattkopi-skriptet fra repoet (install/backup/skjold-nattkopi.sh). Uten nett brukes forrige kopi.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        S=/data/hytte/.skjold-nattkopi.sh; mkdir -p /data/hytte
+        wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-nattkopi.sh && mv "$$S.ny" "$$S"
+        exec sh "$$S"

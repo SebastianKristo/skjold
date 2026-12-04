@@ -14,7 +14,7 @@ const crypto = require('crypto');
 
 const TYP = 'skjold-tjeneste';
 const AUD = 'skjold-server:';
-const SCOPES = ['backup.les', 'musikk.klynge', 'drive.snarvei'];
+const SCOPES = ['backup.les', 'musikk.klynge', 'drive.snarvei', 'glimt.chat'];
 const SLINGRING_S = 60;        // klokkene kan gå litt ulikt
 const MAKS_LEVETID_S = 900;    // Skjold Cloud lager 5 min; mer enn 15 min godtas aldri
 const trim = u => String(u || '').replace(/\/+$/, '');

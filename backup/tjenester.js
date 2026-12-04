@@ -1,7 +1,7 @@
 // Skjold Backup · Skjold-tjenestene: finnes av seg selv, og backupen settes opp med ett trykk.
 //
 // Når Backup er koblet til Skjold Cloud, spør den Skjold Cloud om de andre serverne på samme konto
-// (GET /api/cloud/servers/<id>/naboer): Musikk, Drive, Bilder, Notat, Skriv, Media og Stack. Ingen adresser eller
+// (GET /api/cloud/servers/<id>/naboer): Musikk, Drive, Bilder, Notat, Skriv, Media, Stack og Glimt. Ingen adresser eller
 // nøkler å skrive inn. For hver tjeneste:
 //
 //   status     svarer den på /api/health (Tailscale-adressen først, så hjemmenettet, så Skjold-adressen)?
@@ -30,6 +30,7 @@ const KATALOG = {
   'skjold-skriv': { navn: 'Skjold Skriv', gruppe: 'dokumenter', nattkopi: '/mnt/user/appdata/skjold-dokumenter/hytte', reserve: 'skriv' },
   'skjold-notat': { navn: 'Skjold Notat', gruppe: 'dokumenter', nattkopi: '/mnt/user/appdata/skjold-dokumenter/hytte', reserve: 'notat' },
   'skjold-bilder': { navn: 'Skjold Bilder', gruppe: 'bilder', nattkopi: '/mnt/user/appdata/skjold-bilder/hytte', reserve: 'bilder' },
+  'skjold-glimt': { navn: 'Skjold Glimt', gruppe: 'glimt', nattkopi: '/mnt/user/appdata/skjold-glimt/hytte' },
 };
 const REKKEFØLGE = Object.keys(KATALOG);
 const trim = u => String(u || '').replace(/\/+$/, '');
