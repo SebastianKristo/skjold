@@ -1,7 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AppState, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Modal, Platform, StyleSheet, View } from 'react-native';
+import { Pressable } from './components/Trykk';
 import { GlassView } from 'expo-glass-effect';
-import * as Haptics from 'expo-haptics';
+import { Haptics } from './haptikk';
 import { api } from './api';
 import { hasLiquidGlass } from './components/Glass';
 import { Icon } from './components/Icon';

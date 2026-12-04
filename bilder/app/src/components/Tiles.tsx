@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { count } from '../format';
 import { colors } from '../theme';
 import type { Person } from '../types';

@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { colors } from '../theme';
 import { Glass } from './Glass';

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable } from '../Trykk';
 import { colors, fonts, radius } from '../../theme';
 import { Glass, hasLiquidGlass } from '../Glass';
 import { Icon, type IconName } from '../Icon';

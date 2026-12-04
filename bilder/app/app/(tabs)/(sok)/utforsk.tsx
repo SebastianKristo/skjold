@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../src/api';
 import { Icon, type IconName } from '../../../src/components/Icon';

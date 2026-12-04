@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { FlatList, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable } from '../../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { api } from '../../../../src/api';
 import { createAlbum } from '../../../../src/actions';

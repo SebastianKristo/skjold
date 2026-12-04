@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable } from '../Trykk';
 import { colors } from '../../theme';
 import { Glass } from '../Glass';
 import { Icon, type IconName } from '../Icon';

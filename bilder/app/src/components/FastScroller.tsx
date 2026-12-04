@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Animated, PanResponder, Platform, StyleSheet, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { Haptics } from '../haptikk';
 import { aarsEtiketter, lagTikker, merkeVedRull, rullFraSpor, skrubberPiller, sporFraRull } from '../aarsfelt';
 import { bucketShort } from '../format';
 import { lagFrameKo } from '../rulling';

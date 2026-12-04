@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Pressable } from './Trykk';
 import { sendGlemt } from '../glemt';
 import { colors } from '../theme';
 import { Button, Field, T } from './ui';

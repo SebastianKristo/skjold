@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable } from './Trykk';
 import { Image } from 'expo-image';
 import { api } from '../api';
 import { duration } from '../format';

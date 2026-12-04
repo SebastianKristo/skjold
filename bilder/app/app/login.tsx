@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable } from '../src/components/Trykk';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, normalizeUrl } from '../src/api';
 import { BilderMark, SkjoldMark, Wordmark } from '../src/components/Brand';

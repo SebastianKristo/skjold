@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { Haptics } from '../../haptikk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { hjulVerdi } from '../../redigering/justering';
 import { colors } from '../../theme';

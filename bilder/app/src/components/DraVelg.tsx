@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, View, type GestureResponderEvent } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { Haptics } from '../haptikk';
 import { lagTikker } from '../aarsfelt';
 import { draEndringer, kantFart, modusFor, omradeIds, treffVed, type Modus, type TreffRad } from '../draVelg';
 import { select } from '../store';

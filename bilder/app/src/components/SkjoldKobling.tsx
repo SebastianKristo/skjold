@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Modal, Platform, StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Haptics from 'expo-haptics';
+import { Haptics } from '../haptikk';
 import { api } from '../api';
 import { useQuery } from '../hooks';
 import { delForklaring, delTekst, filterKandidater, kandidatMerke, kanVelges, kontoNavn } from '../personKobling';

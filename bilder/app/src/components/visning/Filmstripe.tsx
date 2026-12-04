@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useRef } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { Pressable } from '../Trykk';
 import type { Asset } from '../../types';
 import { colors } from '../../theme';
 import { AssetImage } from '../Thumb';

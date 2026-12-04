@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
+import { Haptics } from '../haptikk';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as A from '../actions';
 import { api } from '../api';

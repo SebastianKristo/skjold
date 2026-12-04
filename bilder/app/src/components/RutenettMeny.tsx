@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { settRutenettvalg, useGridLevel, useRutenettvalg, zoomGrid, MAX_LEVEL } from '../grid';
 import { colors } from '../theme';
 import type { Utforming } from '../utforming';
