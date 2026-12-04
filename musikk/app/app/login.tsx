@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { QrLogin } from '../src/components/QrLogin';
-import {
-  ActivityIndicator,
-  Animated, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
-} from 'react-native';
+import { ActivityIndicator, Animated, Easing, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable } from '../src/components/Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DEFAULT_EXTERNAL, api } from '../src/api';

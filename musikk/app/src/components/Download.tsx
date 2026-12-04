@@ -1,4 +1,5 @@
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { useState } from 'react';
 import { api } from '../api';
 import { Dismissable } from './Dismissable';

@@ -1,6 +1,7 @@
 import { DEFAULT_LOGO } from '../../../src/logos';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { canChangeIcon, chooseIcon, currentIcon } from '../../../src/appIcon';
 import { LOGOS } from '../../../src/logos';

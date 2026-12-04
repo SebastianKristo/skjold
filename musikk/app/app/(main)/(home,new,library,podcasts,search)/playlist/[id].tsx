@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Pressable } from '../../../../src/components/Trykk';
 import { useLocalSearchParams } from 'expo-router';
 import { api } from '../../../../src/api';
 import { useQuery } from '../../../../src/hooks';

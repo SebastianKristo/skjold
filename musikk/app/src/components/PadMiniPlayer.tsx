@@ -1,6 +1,7 @@
 import { Marquee } from './Marquee';
 import { select, success, tap, thud } from '../haptics';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { player, usePlayer } from '../player';

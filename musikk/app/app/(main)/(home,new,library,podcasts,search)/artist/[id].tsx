@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useLibraryVersion } from '../../../../src/libraryVersion';
 import { shareItem } from '../../../../src/share';
-import { Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable } from '../../../../src/components/Trykk';
 import { useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { go } from '../../../../src/nav';

@@ -1,5 +1,6 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { api } from '../../../src/api';
 import { YUBAL_ENABLED } from '../../../src/features';

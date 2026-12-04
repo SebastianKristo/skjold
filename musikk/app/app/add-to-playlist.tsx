@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { success } from '../src/haptics';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable } from '../src/components/Trykk';
 import { Redirect, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../src/api';

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useLibraryVersion } from '../../../src/libraryVersion';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { api } from '../../../src/api';

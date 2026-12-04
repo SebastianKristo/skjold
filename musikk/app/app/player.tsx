@@ -4,11 +4,8 @@ import { select, success, tap, thud } from '../src/haptics';
 import { AppleBar } from '../src/components/AppleBar';
 import { shareItem } from '../src/share';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import {
-  Animated,
-  PanResponder, Platform, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions,
-  type GestureResponderEvent, type LayoutChangeEvent,
-} from 'react-native';
+import { Animated, PanResponder, Platform, ScrollView, Share, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { Pressable } from '../src/components/Trykk';
 import { useSystemVolume } from '../modules/klang-airplay';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';

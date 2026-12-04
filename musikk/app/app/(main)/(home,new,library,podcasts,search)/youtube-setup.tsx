@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { api } from '../../../src/api';
 import { Screen } from '../../../src/components/Screen';
