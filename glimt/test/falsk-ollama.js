@@ -56,6 +56,7 @@ function svarFor(kropp) {
 
 function start({ port = 0, delayMs = 4, logg = false, skjoldlab = false, nokkel = '', ko = 0 } = {}) {
   const forespørsler = [];
+  const lastet = new Set();   // modeller i minnet (/api/ps), som hos Ollama etter første kall
   const server = http.createServer((req, res) => {
     let b = '';
     req.on('data', d => { b += d });
@@ -73,6 +74,7 @@ function start({ port = 0, delayMs = 4, logg = false, skjoldlab = false, nokkel 
       }
       if (url === '/api/version') return ut(200, { version: '0.13.1', ...(skjoldlab ? { skjoldlab: { inngang: true, versjon: '5.3.0', ko: true } } : {}) });
       if (url === '/api/tags') return ut(200, { models: MODELLER.map(({ capabilities, ...m }) => ({ ...m, model: m.name, modified_at: '2026-11-20T10:00:00Z' })) });
+      if (url === '/api/ps' && !skjoldlab) return ut(200, { models: [...lastet].map(n => ({ name: n, model: n, size_vram: 1 })) });
       if (url === '/api/show') {
         const m = MODELLER.find(x => x.name === kropp.model);
         return m ? ut(200, { details: m.details, capabilities: m.capabilities }) : ut(404, { error: `model '${kropp.model}' not found` });
@@ -81,6 +83,7 @@ function start({ port = 0, delayMs = 4, logg = false, skjoldlab = false, nokkel 
         const m = MODELLER.find(x => x.name === kropp.model);
         if (!m) return ut(404, { error: `model '${kropp.model}' not found` });
         if (kropp.think && !m.capabilities.includes('thinking')) return ut(400, { error: `"${kropp.model}" does not support thinking` });
+        lastet.add(m.name);
         const s = svarFor(kropp);
         if (s.feil) return ut(500, { error: s.feil });
         let innhold = s.innhold, tenking = '';

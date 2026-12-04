@@ -174,6 +174,7 @@ span.avatar.ring { background: linear-gradient(135deg, #3a3326, #1c1a16) padding
 /* Køstatus når Glimt går via Skjoldlab og Skjoldlab bruker modellen */
 .ko-status { display: inline-flex; align-items: center; gap: 10px; color: var(--dempet); font-size: 14px; }
 .ko-status .venter { padding: 0; }
+.ko-status .ko-tid { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; opacity: .8; }
 .merke-satt { font-style: normal; font-size: 11px; letter-spacing: .06em; color: var(--dempet); margin-left: 6px; }
 @keyframes hopp { 40% { transform: translateY(-5px); opacity: .5; } }
 .markør { display: inline-block; width: 8px; height: 1.05em; margin-left: 2px; vertical-align: text-bottom; border-radius: 2px; background: var(--gull-lys); animation: markør 1s steps(2) infinite; }

@@ -83,6 +83,19 @@ test('strømming, lagring og tittel fra modellen', async t => {
   assert.deepEqual(chat.kropp.messages.map(m => m.role), ['user', 'assistant', 'user']);
 });
 
+test('modellen lastes inn: «ko» med kald første gang (fra /api/ps), ikke når den allerede er i minnet', async t => {
+  const o = await oppstart();
+  t.after(() => o.lukk());
+  const k = await medAdmin(o);
+  const s = (await k.post('/api/samtaler', { modell: 'llama3.2:3b' })).data.samtale;
+  const r = await k.strøm(`/api/samtaler/${s.id}/svar`, { innhold: 'Hei' });
+  const ko = r.hendelser.filter(h => h.t === 'ko');
+  assert.deepEqual(ko.map(h => [h.status, h.kald]), [['i_gang', true]]);
+  assert.ok(r.hendelser.indexOf(ko[0]) < r.hendelser.findIndex(h => h.t === 'tekst'), 'beskjeden kommer før teksten');
+  const r2 = await k.strøm(`/api/samtaler/${s.id}/svar`, { innhold: 'Igjen' });
+  assert.equal(r2.hendelser.some(h => h.t === 'ko'), false);
+});
+
 test('tenking: både «thinking»-feltet og <think> i teksten', async t => {
   const o = await oppstart();
   t.after(() => o.lukk());
