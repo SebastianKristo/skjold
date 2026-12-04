@@ -233,12 +233,12 @@ const routes = {
 
   'GET /api/models': async (req, res) => send(res, 200, await ai.models()),
 
-  // Strømmer ren tekst tilbake fra Ollama.
+  // Strømmer ren tekst tilbake fra KI-en. Arbeidsområdet trengs for å vise lenker som sidenavn.
   'POST /api/ai': async (req, res, uid) => {
     const body = await readJson(req);
     let started = false;
     const write = t => { if (!started) { started = true; res.writeHead(200, { ...cors, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' }); } res.write(t); };
-    try { const used = await ai.run(body, write); audit(uid, 'ai', `${used.provider}:${used.model}`); }
+    try { const used = await ai.run(body, write, { pages: (await features.workspace(uid).catch(() => ({}))).pages || {} }); audit(uid, 'ai', `${used.provider}:${used.model}`); }
     catch (e) { if (!started) return send(res, e.code || 502, { error: e.message }); res.write(`\n\n(${e.message})`); }
     res.end();
   }

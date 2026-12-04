@@ -1,4 +1,6 @@
 import { toTitles, linkText } from './links.js';
+import { parseMath, renderTex, loadKatex } from './math.js';
+import katexCss from 'katex/dist/katex.min.css?url';
 // Import og eksport: Markdown, Obsidian-hvelv, Notion-ZIP, JSON og PDF (utskrift).
 const rid = () => Math.random().toString(36).slice(2, 9);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -37,31 +39,82 @@ export function pageToMd(p, pages = {}) {
   }
   return lines.join('\n');
 }
+// Tekst med $…$ og $$…$$ som ferdig KaTeX (når KaTeX er lastet; ellers som skrevet). Lenker blir navnet.
+function richText(text, pages) {
+  return parseMath(linkText(text, pages)).map(x => {
+    if (x.t === 'text') return esc(x.v).replace(/\n/g, '<br>');
+    const r = renderTex(x.v, x.display), raw = esc((x.display ? '$$' : '$') + x.v + (x.display ? '$$' : '$'));
+    return r?.html ? (x.display ? `<span class="mdisp">${r.html}</span>` : r.html) : raw;
+  }).join('');
+}
+function mathBlock(tex) {
+  const r = String(tex || '').trim() ? renderTex(tex, true) : null;
+  return r?.html ? `<div class="math k">${r.html}</div>` : `<div class="math">${esc(tex)}</div>`;
+}
 export function blocksToHtml(p, fileUrl = u => u, pages = {}) {
+  let n = 0;
   return (p.blocks || []).map(b => {
-    const t = esc(linkText(b.text, pages));
+    const t = richText(b.text, pages);
+    n = b.type === 'ol' ? n + 1 : 0;
     switch (b.type) {
       case 'h': return `<h2>${t}</h2>`;
+      case 'h2': return `<h3>${t}</h3>`;
+      case 'h3': return `<h4>${t}</h4>`;
       case 'li': return `<ul><li>${t}</li></ul>`;
+      case 'ol': return `<ol start="${n}"><li>${t}</li></ol>`;
       case 'todo': return `<p>${b.done ? '☑' : '☐'} ${b.done ? `<s>${t}</s>` : t}</p>`;
       case 'quote': return `<blockquote>${t}</blockquote>`;
       case 'callout': return `<div class="callout">${esc(b.icon || '💡')} ${t}</div>`;
-      case 'math': return `<div class="math">${t}</div>`;
-      case 'toggle': return `<details open><summary>${t}</summary><p>${esc(b.body)}</p></details>`;
+      case 'math': return mathBlock(b.text);
+      case 'code': return `<pre><code>${esc(b.text)}</code></pre>`;
+      case 'toggle': return `<details open><summary>${t}</summary><p>${richText(b.body, pages)}</p></details>`;
       case 'divider': return '<hr>';
-      case 'image': return b.url ? `<img src="${esc(fileUrl(b.url))}" alt="${t}">` : '';
+      case 'image': return b.url ? `<img src="${esc(fileUrl(b.url))}" alt="${esc(linkText(b.text, pages))}">` : '';
+      case 'pagelink': case 'dbview': case 'synced': case 'button': return '';
       default: return t ? `<p>${t}</p>` : '';
     }
   }).join('\n');
 }
-const PRINT_CSS = `body{font:15px/1.6 -apple-system,'IBM Plex Sans',system-ui,sans-serif;color:#2b2a27;margin:0}main{max-width:720px;margin:0 auto;padding:40px 24px}
-h1{font-size:32px;margin:6px 0 18px}.callout{background:#f1f1ef;border-radius:8px;padding:12px 14px;margin:8px 0}.math{background:#f7f7f5;border-radius:8px;padding:14px;text-align:center;font:italic 19px Georgia,serif}
-blockquote{border-left:3px solid #2b2a27;margin:8px 0;padding-left:14px}img{max-width:100%}.icon{font-size:44px}section{break-after:page}`;
-export function printPages(pages, fileUrl) {
+// Utskrift/PDF. Ligninger skal ikke deles over to sider, og en overskrift skal ikke stå alene nederst.
+export const PRINT_CSS = `body{font:15px/1.6 -apple-system,'IBM Plex Sans',system-ui,sans-serif;color:#2b2a27;margin:0;background:#fff}main{max-width:720px;margin:0 auto;padding:40px 24px}
+h1{font-size:32px;margin:6px 0 18px}h2,h3,h4{break-after:avoid}.callout{background:#f1f1ef;border-radius:8px;padding:12px 14px;margin:8px 0}
+.math{background:#f7f7f5;border-radius:8px;padding:14px;text-align:center;font:italic 19px Georgia,serif}.math.k{background:none;font:inherit;padding:6px 0}
+.math,.mdisp,.katex-display,img,pre{break-inside:avoid;page-break-inside:avoid}.mdisp{display:block;text-align:center;margin:8px 0}.katex{font-size:1.08em}
+pre{background:#f7f7f5;border-radius:8px;padding:12px 14px;white-space:pre-wrap;font:13px 'IBM Plex Mono',ui-monospace,monospace}
+blockquote{border-left:3px solid #2b2a27;margin:8px 0;padding-left:14px}img{max-width:100%}.icon{font-size:44px}section{break-after:page}section:last-child{break-after:auto}
+@page{margin:16mm 14mm}@media print{main{padding:0;max-width:none}}`;
+// HTML-dokumentet for utskrift. katexHref er adressen til KaTeX-stilen (med skriftene ved siden av).
+export function printHtml(pages, { fileUrl = u => u, all = {}, katexHref = '' } = {}) {
+  const tex = pages.some(p => (p.blocks || []).some(b => b.type === 'math' || /\$/.test(b.text || '') || /\$/.test(b.body || '')));
+  return `<!doctype html><html lang="no"><head><meta charset="utf-8"><title>${esc(pages.length === 1 ? pages[0].title || 'Uten tittel' : 'Skjold Notat')}</title>${tex && katexHref ? `<link rel="stylesheet" href="${esc(katexHref)}">` : ''}<style>${PRINT_CSS}</style></head><body>${pages.map(p =>
+    `<section><main>${p.icon && !/^(doc|db|i:|u:|\{)/.test(p.icon) ? `<div class="icon">${esc(p.icon)}</div>` : ''}<h1>${esc(p.title || 'Uten tittel')}</h1>${blocksToHtml(p, fileUrl, all)}</main></section>`).join('')}</body></html>`;
+}
+// Venter til stilark og skrifter (KaTeX) er lastet, så matten er ferdig tegnet når utskriften starter
+export async function whenPrintReady(doc, timeout = 8000) {
+  const sheets = [...doc.querySelectorAll('link[rel="stylesheet"]')].map(l => l.sheet ? null : new Promise(ok => { l.onload = l.onerror = ok; }));
+  const ready = (async () => {
+    await Promise.all(sheets.filter(Boolean));
+    void doc.body?.offsetHeight; // tvinger oppsett, så skriftene som trengs begynner å lastes
+    await doc.fonts?.ready;
+    await new Promise(ok => (doc.defaultView || window).requestAnimationFrame(() => ok()));
+  })();
+  await Promise.race([ready, new Promise(ok => setTimeout(ok, timeout))]);
+}
+// Åpner et utskriftsvindu (nettleser og Mac-appen; der kan du lagre som PDF). Vinduet åpnes med en gang,
+// så popup-blokkering ikke slår til, og fylles når KaTeX er klart.
+export function printPages(pages, fileUrl, all = {}) {
   const w = window.open('', '_blank'); if (!w) return false;
-  w.document.write(`<!doctype html><html lang="no"><head><meta charset="utf-8"><title>${esc(pages.length === 1 ? pages[0].title : 'Skjold Notat')}</title><style>${PRINT_CSS}</style></head><body>${pages.map(p =>
-    `<section><main>${p.icon && !/^(doc|db|i:|u:)/.test(p.icon) ? `<div class="icon">${esc(p.icon)}</div>` : ''}<h1>${esc(p.title || 'Uten tittel')}</h1>${blocksToHtml(p, fileUrl)}</main></section>`).join('')}</body></html>`);
-  w.document.close(); setTimeout(() => w.print(), 300); return true;
+  w.document.write('<!doctype html><meta charset="utf-8"><title>Skjold Notat</title><p style="font:14px system-ui;color:#666;text-align:center;padding:40px">Gjør klar utskriften …</p>');
+  (async () => {
+    await loadKatex().catch(() => null);
+    const katexHref = new URL(katexCss, location.href).href;
+    w.document.open();
+    w.document.write(printHtml(pages, { fileUrl, all, katexHref }));
+    w.document.close();
+    await whenPrintReady(w.document);
+    w.focus(); w.print();
+  })();
+  return true;
 }
 
 // ---------- ZIP (lagring uten komprimering, lesing med deflate) ----------

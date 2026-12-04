@@ -55,3 +55,27 @@ test('linkIds løser både id og navn', () => {
   const p = pages();
   assert.deepEqual(linkIds('[[#d1]] [[Karnaugh]] [[Ukjent]]', titleIndex(p)), ['d1', 'a']);
 });
+
+test('KI ser titler i stedet for id-er', async () => {
+  const { forAi, pageForAi } = await import('../src/links.js');
+  const p = migrateLinks(pages());
+  p.s = { title: 'Gammel', trashed: 1, blocks: [] };
+  assert.equal(forAi(p.a.blocks[0].text, p), 'Se [[Minterm]] og [[Minterm|mintermene]]');
+  assert.equal(forAi('[[#s]] og [[#borte|notatet]] og [[#borte]]', p), 'Gammel (slettet side) og notatet (slettet side) og Lenke (slettet side)');
+  assert.equal(forAi('[[Dobbel]] står', p), '[[Dobbel]] står', 'navnelenker er allerede titler');
+  assert.equal(pageForAi(p.m, p), 'Minterm\nSe også [[Karnaugh]]\nog [[Finnes ikke]]');
+  assert.doesNotMatch(pageForAi(p.a, p), /\[\[#/);
+});
+
+test('KI-tekst tilbake i siden får id der tittelen er entydig', async () => {
+  const { forAi, fromAi } = await import('../src/links.js');
+  const p = migrateLinks(pages());
+  assert.equal(fromAi('Les [[Karnaugh]] og [[minterm|mintermene]]', p), 'Les [[#a]] og [[#m|mintermene]]');
+  assert.equal(fromAi('[[Dobbel]] og [[Ukjent]]', p), '[[Dobbel]] og [[Ukjent]]', 'tvetydige og ukjente blir stående');
+  // En tvetydig tittel som var en id-lenke i teksten KI-en fikk, beholder id-en
+  const sent = 'Se [[#d2]]';
+  assert.equal(fromAi(forAi(sent, p), p, sent), 'Se [[#d2]]');
+  // Tur-retur gir samme lagrede tekst
+  const stored = p.a.blocks[0].text;
+  assert.equal(fromAi(forAi(stored, p), p, stored), stored);
+});
