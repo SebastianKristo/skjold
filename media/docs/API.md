@@ -948,6 +948,7 @@ Theme Songs plugin (Jellyfin engine, admin, same `409`/`503` rules as the other 
 |---|---|---|
 | GET | `/api/plugins/theme-songs` | `{ installed, installedVersion, status /* as /api/plugins */, inCatalog /* in one of the configured repositories */, version, repositoryName, repository: { name, url } /* where the plugin comes from */ }` |
 | POST | `/api/plugins/theme-songs/install` | installs the newest version from the catalogue → `{ ok, restartRequired: true }`; `409` when no configured repository has it. Skjold never adds the plugin's repository by itself – it is listed in `/api/plugins/repositories/suggested` for the admin to add |
+| POST | `/api/plugins/theme-songs/run` | «Hent temasanger nå»: starts the plugin's scheduled task in Jellyfin («Download Theme Songs») → `{ ok, task, alreadyRunning }`; `409` when the task is not found. Skjold also starts it by itself ~2 min after something new is added (`/api/libraries/changes`), at most once per 30 min, so a new series gets its theme song the same day |
 
 Web: `Innstillinger › Denne nettleseren › Avspilling` has «Spill av temamusikk på detaljsider» (on) and «Volum» (Lav / Middels / Høy,
 share of the player volume) per browser; a speaker button on the detail page mutes it for the session.

@@ -16,6 +16,7 @@ import { DEFAULT_DOWNLOADS_DIR } from './mediaSettings.js';
 import { startJellyfinSettingsSync } from '../engine/jellyfin/settingsSync.js';
 import { startPartialScanPoller } from '../engine/jellyfin/partialScan.js';
 import { startNewItemsWatch } from '../engine/jellyfin/newItemsWatch.js';
+import { startThemeSongsAutoFetch } from '../engine/jellyfin/theme.js';
 
 export function applyDbCache() {
   const mb = getSettings().dbCacheSizeMB || 16;
@@ -99,4 +100,5 @@ export function startAdmin() {
   startPartialScanPoller();
   // Nytt i Jellyfin uansett hvem som la det til (sanntidsovervåking, Sonarr/Radarr, planlagte skanninger) → «Nylig lagt til»
   startNewItemsWatch();
+  startThemeSongsAutoFetch();
 }

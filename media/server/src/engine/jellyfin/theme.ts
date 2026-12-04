@@ -16,6 +16,7 @@ import { getDto } from './items.js';
 import { jfUser } from './users.js';
 import type { Dto } from './map.js';
 import { THEME_SONGS, THEME_SONGS_REPOSITORY, pluginStatus } from './plugins.js';
+import { onLibraryChanged } from '../../libraryChanges.js';
 
 interface JfTheme {
   ownerId: string;
@@ -54,6 +55,61 @@ export async function jellyfinTheme(userId: string, id: string): Promise<JfTheme
 
 export function forgetThemes() {
   cache.clear();
+}
+
+/* ───────────── Nye serier og filmer får temasangen med en gang
+ * Theme Songs laster bare ned når oppgaven «Download Theme Songs» kjører (én gang i døgnet). En ny serie var derfor
+ * stille i opptil et døgn (eieren 4.12.2026, «12 12 12»). Når biblioteket får noe nytt (libraryChanges.ts), starter
+ * Skjold oppgaven litt etterpå, så Jellyfin rekker å hente metadata først. Høyst én gang per halvtime. */
+export const themeFetchTiming = { delayMs: 2 * 60_000, minGapMs: 30 * 60_000 };
+let fetchTimer: NodeJS.Timeout | null = null;
+let lastFetchAt = 0;
+let unsubscribeThemeFetch: (() => void) | null = null;
+
+const isThemeSongsTask = (t: Dto) => /theme\s*songs?/i.test(`${t.Key ?? ''} ${t.Name ?? ''} ${t.Category ?? ''}`);
+
+/** Starter Theme Songs-oppgaven i Jellyfin. Gir navnet på oppgaven, eller null når pluginen ikke finnes. */
+export async function runThemeSongsTask(): Promise<{ name: string; alreadyRunning: boolean } | null> {
+  const tasks = await jf<Dto[]>('GET', '/ScheduledTasks', { query: { isHidden: false } });
+  const t = tasks.find(isThemeSongsTask);
+  if (!t?.Id) return null;
+  const alreadyRunning = t.State === 'Running';
+  if (!alreadyRunning) await jf('POST', `/ScheduledTasks/Running/${t.Id}`);
+  lastFetchAt = Date.now();
+  forgetThemes();
+  return { name: String(t.Name ?? 'Download Theme Songs'), alreadyRunning };
+}
+
+/** Noe nytt i biblioteket: hent temasanger om litt (samler flere endringer til én kjøring). */
+export function scheduleThemeSongsFetch() {
+  if (!themeMusicEnabled()) return;
+  if (fetchTimer) clearTimeout(fetchTimer);
+  const wait = Math.max(themeFetchTiming.delayMs, lastFetchAt + themeFetchTiming.minGapMs - Date.now());
+  fetchTimer = setTimeout(() => {
+    fetchTimer = null;
+    runThemeSongsTask()
+      .then((r) => r && !r.alreadyRunning && console.log(`[temamusikk] nytt i biblioteket – startet «${r.name}» i Jellyfin`))
+      .catch(() => undefined); // Jellyfin nede eller pluginen mangler: prøver igjen ved neste nye element
+  }, wait);
+  fetchTimer.unref?.();
+}
+
+/** Kalles én gang ved oppstart (admin/index.ts). */
+export function startThemeSongsAutoFetch() {
+  if (unsubscribeThemeFetch) return;
+  unsubscribeThemeFetch = onLibraryChanged((c) => {
+    // Bare når noe er lagt til («1 ny», «3 nye»), ikke når noe bare er fjernet
+    if (!c.summary || / nye?\b/.test(c.summary)) scheduleThemeSongsFetch();
+  });
+}
+
+/** For testene. */
+export function resetThemeSongsAutoFetch() {
+  unsubscribeThemeFetch?.();
+  unsubscribeThemeFetch = null;
+  if (fetchTimer) clearTimeout(fetchTimer);
+  fetchTimer = null;
+  lastFetchAt = 0;
 }
 
 async function sendTheme(req: FastifyRequest, reply: FastifyReply, t: JfTheme) {
@@ -149,5 +205,11 @@ export function registerThemeSongsRoutes(app: FastifyInstance, guard: (req: any)
     });
     forgetThemes();
     return { ok: true, restartRequired: true };
+  });
+  // «Hent temasanger nå» (Forside og visning › Temamusikk)
+  app.post('/api/plugins/theme-songs/run', opts, async () => {
+    const r = await runThemeSongsTask();
+    if (!r) throw new HttpError(409, 'Fant ikke oppgaven til Theme Songs i Jellyfin. Er pluginen installert, og er Jellyfin startet på nytt etterpå?');
+    return { ok: true, task: r.name, alreadyRunning: r.alreadyRunning };
   });
 }
