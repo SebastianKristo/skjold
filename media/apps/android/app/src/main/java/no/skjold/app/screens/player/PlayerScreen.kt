@@ -421,7 +421,7 @@ private fun AnimatedVisibilityScope.Controls(
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = Color.White) }
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                // Serie/film, «S3» og «E9» er lenker (PlayerTitleLinks.kt). Ikke offline: sidene ligger på serveren.
+                // Serie/film, «S3», «E9» og episodenavnet er lenker (PlayerTitleLinks.kt). Ikke offline: sidene ligger på serveren.
                 val links = if (state.offline) null else state.titleLinks()
                 val titleStyle = MaterialTheme.typography.titleMedium
                 if (links != null) {
@@ -436,8 +436,10 @@ private fun AnimatedVisibilityScope.Controls(
                         links.season?.let { TitleLinkText(it, lineStyle, lineColor, onOpen) }
                         if (links.season != null && links.episode != null) Text(" ", style = lineStyle)
                         links.episode?.let { TitleLinkText(it, lineStyle, lineColor, onOpen) }
+                        // Episodenavnet åpner også episoden
                         state.episodeNameOrNull()?.let {
-                            Text(" · $it", style = lineStyle, color = lineColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(" · ", style = lineStyle, color = lineColor)
+                            TitleLinkText(TitleLink(it, state.itemId, "episoden $it"), lineStyle, lineColor, onOpen)
                         }
                     }
                 } else {

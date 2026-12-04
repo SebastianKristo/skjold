@@ -117,6 +117,8 @@ private fun HomeContent(home: HomeResponse, navigator: Navigator) {
                     onClick = { navigator.open(it, playDirectly = true) },
                     style = ShelfStyle.Thumb,
                     onLongClick = { navigator.detail(it.id) },
+                    // Serienavnet åpner serien, episodelinjene episoden (bildet spiller av som før)
+                    onOpenItem = { navigator.detail(it) },
                 )
             }
             item("nextup") {
@@ -125,6 +127,7 @@ private fun HomeContent(home: HomeResponse, navigator: Navigator) {
                     onClick = { navigator.open(it, playDirectly = true) },
                     style = ShelfStyle.Thumb,
                     onLongClick = { navigator.detail(it.id) },
+                    onOpenItem = { navigator.detail(it) },
                 )
             }
             // «Nylig utgitte episoder ›» (til Kalender) og «Nylig utgitte filmer» rett etter «Fortsett å se», som Plex:
@@ -136,6 +139,7 @@ private fun HomeContent(home: HomeResponse, navigator: Navigator) {
                     cardTitle = { it.showTitle ?: it.title },
                     cardCaption = { it.episodeCode() },
                     onSeeAll = { navigator.calendar() },
+                    onOpenItem = { navigator.detail(it) },
                 )
             }
             item("releasedMovies") {
@@ -148,7 +152,7 @@ private fun HomeContent(home: HomeResponse, navigator: Navigator) {
                 Shelf(stringResource(R.string.recent_shows), home.recentShows, onClick = { navigator.detail(it.id) })
             }
             home.rows.forEachIndexed { index, row ->
-                item("row-$index") { Shelf(row.title, row.items, onClick = { navigator.detail(it.id) }) }
+                item("row-$index") { Shelf(row.title, row.items, onClick = { navigator.detail(it.id) }, onOpenItem = { navigator.detail(it) }) }
             }
         }
         // Floating buttons over the hero: «Koble til en enhet» (scan a TV's QR code) + settings.

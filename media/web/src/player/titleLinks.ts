@@ -1,5 +1,5 @@
 // Tittelfeltet i spilleren: hver del er en lenke. Serienavnet (eller filmnavnet) åpner serien (filmen), «S3» åpner
-// sesongen og «E9» åpner episoden. Samme regel i Mac-, iPhone/iPad-, Apple TV- og Android-spilleren.
+// sesongen, og «E9» og episodenavnet åpner episoden. Samme regel i Mac-, iPhone/iPad-, Apple TV- og Android-spilleren.
 
 export interface TitleLinkItem {
   id: string;
@@ -26,18 +26,22 @@ export interface PlayerTitleLinks {
   title: TitleLink;
   season: TitleLink | null;
   episode: TitleLink | null;
+  /** Episodenavnet («Fire Fight»), også en lenke til episoden. Null for filmer og generiske navn. */
+  name: TitleLink | null;
 }
 
 const itemPath = (id: string | null | undefined) => (id ? `/item/${encodeURIComponent(id)}` : null);
 
-/** Lenkene i tittelfeltet. Filmer (og alt som ikke er episoder) har bare navnet. */
-export function playerTitleLinks(item: TitleLinkItem): PlayerTitleLinks {
+/** Lenkene i tittelfeltet. Filmer (og alt som ikke er episoder) har bare navnet. `episodeName` er navnet som vises
+ *  etter koden (null når det er generisk, som «Episode 5»). */
+export function playerTitleLinks(item: TitleLinkItem, episodeName?: string | null): PlayerTitleLinks {
   if (item.type !== 'episode') {
     const kind = item.type === 'movie' ? 'filmen' : '';
     return {
       title: { label: item.title, to: itemPath(item.id), aria: `Åpne ${kind ? `${kind} ` : ''}${item.title}` },
       season: null,
       episode: null,
+      name: null,
     };
   }
   const show = item.showTitle ?? item.title;
@@ -54,5 +58,6 @@ export function playerTitleLinks(item: TitleLinkItem): PlayerTitleLinks {
         ? null
         : { label: `S${item.seasonNumber}`, to: itemPath(item.seasonId), aria: `Åpne sesong ${item.seasonNumber}` },
     episode: ep == null ? null : { label: `E${ep}`, to: itemPath(item.id), aria: `Åpne episode ${ep}` },
+    name: episodeName ? { label: episodeName, to: itemPath(item.id), aria: `Åpne episoden ${episodeName}` } : null,
   };
 }

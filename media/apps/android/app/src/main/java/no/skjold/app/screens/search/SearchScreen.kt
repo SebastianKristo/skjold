@@ -137,7 +137,7 @@ fun SearchScreen(navigator: Navigator) {
                             SectionHeader(stringResource(R.string.section_episodes))
                             LazyRow(contentPadding = PaddingValues(horizontal = Skj.gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(r.episodes) { ep ->
-                                    ThumbCard(ep, onClick = { navigator.detail(ep.id) }, modifier = Modifier.width(220.dp))
+                                    ThumbCard(ep, onClick = { navigator.detail(ep.id) }, modifier = Modifier.width(220.dp), onOpenItem = { navigator.detail(it) })
                                 }
                             }
                         }

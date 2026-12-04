@@ -88,6 +88,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDecoration
 
 // ---------------------------------------------------------------- surfaces
 
@@ -222,6 +232,8 @@ fun PosterCard(
     caption: String? = item.subtitleLine(),
     imageModel: Any? = Img.poster(item),
     onLongClick: (() -> Unit)? = null,
+    /** Episoder: serienavnet og linjen under blir egne lenker (se [CardLine]); tar id-en som skal åpnes. */
+    onOpenItem: ((String) -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(12.dp)
     val interaction = remember { MutableInteractionSource() }
@@ -258,22 +270,9 @@ fun PosterCard(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(
-            title,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = Skj.colors.label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        CardLine(title, item, onOpenItem, MaterialTheme.typography.bodySmall, Skj.colors.label, FontWeight.SemiBold, toShow = title == item.showTitle)
         if (caption != null) {
-            Text(
-                caption,
-                style = MaterialTheme.typography.bodySmall,
-                color = Skj.colors.secondaryLabel,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            CardLine(caption, item, onOpenItem, MaterialTheme.typography.bodySmall, Skj.colors.secondaryLabel)
         }
     }
 }
@@ -292,6 +291,8 @@ fun ThumbCard(
     facts: String? = if (item.type == ItemType.EPISODE) item.episodeFacts() else null,
     imageModel: Any? = Img.thumb(item),
     onLongClick: (() -> Unit)? = null,
+    /** Episoder: serienavnet og linjene under blir egne lenker (se [CardLine]); tar id-en som skal åpnes. */
+    onOpenItem: ((String) -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(12.dp)
     val interaction = remember { MutableInteractionSource() }
@@ -331,14 +332,66 @@ fun ThumbCard(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = Skj.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        CardLine(title, item, onOpenItem, MaterialTheme.typography.bodySmall, Skj.colors.label, FontWeight.SemiBold, toShow = title == item.showTitle)
         if (caption != null) {
-            Text(caption, style = MaterialTheme.typography.bodySmall, color = Skj.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CardLine(caption, item, onOpenItem, MaterialTheme.typography.bodySmall, Skj.colors.secondaryLabel)
         }
         if (facts != null) {
-            Text(facts, style = MaterialTheme.typography.labelSmall, color = Skj.colors.secondaryLabel.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CardLine(facts, item, onOpenItem, MaterialTheme.typography.labelSmall, Skj.colors.secondaryLabel.copy(alpha = 0.8f))
         }
     }
+}
+
+/**
+ * En tekstlinje under et kort. For episoder med [onOpenItem] er linjen en egen lenke (eierens ønske 3.12.2026, samme
+ * regel som web og Apple): serienavnet ([toShow]) åpner serien, episodenavnet og episodelinjen åpner episoden.
+ * Bildet over er kortets egen knapp som før, og teksten ligger utenfor det, så et trykk her åpner bare lenken.
+ */
+@Composable
+private fun CardLine(
+    text: String,
+    item: BaseItem,
+    onOpenItem: ((String) -> Unit)?,
+    style: TextStyle,
+    color: Color,
+    fontWeight: FontWeight? = null,
+    toShow: Boolean = false,
+) {
+    if (onOpenItem == null || item.type != ItemType.EPISODE) {
+        Text(text, style = style, fontWeight = fontWeight, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    val showId = item.showId
+    if (toShow && showId != null) {
+        CardTextLink(text, "Åpne serien $text", style, color, fontWeight) { onOpenItem(showId) }
+    } else {
+        CardTextLink(text, "Åpne episoden $text", style, color, fontWeight) { onOpenItem(item.id) }
+    }
+}
+
+/**
+ * Serien eller episoden i teksten under et kort: TalkBack leser [description] («Åpne serien Doc») som en knapp, og med
+ * mus, styreflate eller tastatur får teksten pekerhånd og understrek.
+ */
+@Composable
+fun CardTextLink(text: String, description: String, style: TextStyle, color: Color, fontWeight: FontWeight? = null, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    Text(
+        text,
+        style = style,
+        fontWeight = fontWeight,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        textDecoration = if (hovered || focused) TextDecoration.Underline else null,
+        modifier = Modifier
+            .pointerHoverIcon(PointerIcon.Hand)
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = description, onClick = onClick)
+            .semantics { contentDescription = description },
+    )
 }
 
 @Composable
@@ -399,6 +452,8 @@ fun <T : BaseItem> Shelf(
     cardCaption: ((T) -> String?)? = null,
     /** «Se alle»: › ved overskriften, og trykk på overskriften åpner listen. */
     onSeeAll: (() -> Unit)? = null,
+    /** Episodekort: serienavnet og episodelinjene er egne lenker som åpner serien / episoden (tar id-en). */
+    onOpenItem: ((String) -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
     // Stabile nøkler: kort som flyttes eller forsvinner («Fortsett å se» etter avspilling) glir på plass.
@@ -424,10 +479,12 @@ fun <T : BaseItem> Shelf(
                         title = cardTitle?.invoke(item) ?: item.title,
                         caption = if (cardCaption != null) cardCaption(item) else item.subtitleLine(),
                         onLongClick = onLongClick?.let { { it(item) } },
+                        onOpenItem = onOpenItem,
                     )
                     ShelfStyle.Thumb -> ThumbCard(
                         item, onClick = { onClick(item) }, modifier = motion.width(252.dp),
                         onLongClick = onLongClick?.let { { it(item) } },
+                        onOpenItem = onOpenItem,
                     )
                 }
             }

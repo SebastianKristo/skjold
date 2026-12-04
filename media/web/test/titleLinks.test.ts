@@ -38,3 +38,9 @@ test('film: bare navnet er lenke', () => {
   assert.equal(l.season, null);
   assert.equal(l.episode, null);
 });
+
+test('episodenavnet er også en lenke til episoden', () => {
+  const l = playerTitleLinks({ ...episode, title: 'Fire Fight' }, 'Fire Fight');
+  assert.deepEqual(l.name, { label: 'Fire Fight', to: '/item/ep9', aria: 'Åpne episoden Fire Fight' });
+  assert.equal(playerTitleLinks(episode, null).name, null);
+});

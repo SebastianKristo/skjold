@@ -1073,11 +1073,14 @@ function Player({ session }: { session: PlayerSession }) {
     document.body.classList.add('is-player');
     return () => document.body.classList.remove('is-player');
   }, [mini]);
-  // Shrinking to the mini player: close panels, leave full screen.
+  // Shrinking to the mini player: close panels, leave full screen, and save the position right away (also when a link
+  // in the title opens the series or the episode).
   useEffect(() => {
     if (!mini) return;
     setPanel(null);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+    if (startedRef.current && pendingStartRef.current == null && !videoRef.current?.ended) report('progress');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bare når spilleren krymper, ikke når `report` lages på nytt
   }, [mini]);
 
   // ---------------------------------------------------------------- video events
@@ -1174,7 +1177,7 @@ function Player({ session }: { session: PlayerSession }) {
   const episodeLine = item?.type === 'episode' ? [episodeCode(item), episodeName(item)].filter(Boolean).join(' — ') : '';
   // Tittelfeltet er lenker: serie/film, «S3» og «E9» åpner hver sin side. Å forlate /play krymper spilleren til
   // minispilleren nederst, så avspillingen fortsetter (se PlayerHost).
-  const links = item ? playerTitleLinks(item) : null;
+  const links = item ? playerTitleLinks(item, item.type === 'episode' ? episodeName(item) : null) : null;
   const leaveFullscreen = () => {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
   };
@@ -1186,7 +1189,6 @@ function Player({ session }: { session: PlayerSession }) {
     ) : (
       <span>{l.label}</span>
     );
-  const episodeRest = item?.type === 'episode' ? episodeName(item) : null;
   const volIcon = muted || volume === 0 ? 'mute' : volume < 0.5 ? 'volumeLow' : 'volume';
   const shownTime = casting ? cast.time : time;
   const shownDuration = casting ? cast.duration || duration : duration;
@@ -1424,7 +1426,12 @@ function Player({ session }: { session: PlayerSession }) {
                     {titlePart(links.season)}
                     {links.season && links.episode && ' · '}
                     {titlePart(links.episode)}
-                    {episodeRest && ` — ${episodeRest}`}
+                    {links.name && (
+                      <>
+                        {' — '}
+                        {titlePart(links.name)}
+                      </>
+                    )}
                   </>
                 ) : (
                   episodeLine
