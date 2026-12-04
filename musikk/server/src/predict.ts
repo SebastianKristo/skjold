@@ -1,12 +1,13 @@
 import type { Db } from './db.js';
 import { normalize, type Library } from './library.js';
+import { Anbefaler, mainArtist } from './anbefal/index.js';
 import type { ArtistRelated, RemoteItem } from './ytmusic.js';
 
 // «Smart nedlasting»: forutsier hva du vil høre på de neste dagene og ukene, og ber Yubal laste det
 // ned på forhånd, så det alltid ligger i Navidrome når du vil ha det.
 //
-// 1. Smaksprofil: hvem du har hørt på (nylig teller mest, halvert hver 14. dag), hvem som ligger i
-//    spillelistene dine, og favorittene dine.
+// 1. Smaksprofil: fra anbefalingsmotoren (nylig og hørt ferdig teller mest, tidlige hopp trekker
+//    ned), hvem som ligger i spillelistene dine, og favorittene dine.
 // 2. Dypere: de mest spilte sangene til artistene du hører mest på, som du ikke har ennå.
 // 3. Bredere: artister som fans av dine artister også liker («Fans liker også» på YouTube Music).
 //    En artist som dukker opp hos flere av dine artister (f.eks. både Linkin Park og Metallica)
@@ -50,6 +51,8 @@ export interface PredictDeps {
   requested: () => Set<string>;
   /** Pause mellom kall til YouTube Music (0 i tester). */
   delayMs?: number;
+  /** Felles anbefalingsmotor (samme smaksprofil som radio og forslag). */
+  anbefaler?: Anbefaler;
 }
 
 export interface PredictOptions {
@@ -59,13 +62,11 @@ export interface PredictOptions {
   albums: boolean;
 }
 
-const HALF_LIFE_DAYS = 14;
-
-/** «Linkin Park feat. Jay-Z» / «A & B» / «A, B» → «Linkin Park». */
-export const mainArtist = (a: string) => a.split(/\s+(?:feat\.?|ft\.?|featuring|with|x|&|og|and)\s+|\s*[,;/]\s*/i)[0].trim();
+export { mainArtist };
 
 export class Predictor {
   state: PredictState = { running: false, profile: [], picks: [] };
+  private egen?: Anbefaler;
 
   constructor(private db: Db, private library: Library, private deps: PredictDeps) {
     const saved = db.getSetting(this.key);
@@ -102,16 +103,10 @@ export class Predictor {
       e.weight += x;
       w.set(k, e);
     };
-    // Avspillinger de siste 120 dagene, minutter × halveringsfaktor.
-    const since = new Date(Date.now() - 120 * 86400_000).toISOString();
-    const rows = this.db.sql
-      .prepare("SELECT artist, played_ms, played_at FROM plays WHERE played_at >= ? AND user_id = ? AND source_id != 'podcast'")
-      .all(since, this.deps.userId ?? 1) as { artist: string; played_ms: number; played_at: string }[];
-    const now = Date.now();
-    for (const r of rows) {
-      const ageDays = (now - Date.parse(r.played_at)) / 86400_000;
-      add(r.artist, (r.played_ms / 60_000) * Math.pow(0.5, ageDays / HALF_LIFE_DAYS));
-    }
+    // Avspillinger: artistsmaken fra anbefalingsmotoren. Én hel avspilling i dag ≈ 4 poeng
+    // (omtrent som minuttene den gamle profilen talte), hopp trekkes fra.
+    const anbefaler = this.deps.anbefaler ?? (this.egen ??= new Anbefaler(this.db));
+    for (const a of anbefaler.toppArtister(this.deps.userId ?? 1, 200, true)) add(a.navn, a.vekt * 4);
     // Spillelister og favoritter: det du har valgt selv teller også.
     try {
       const playlists = this.deps.playlists ? await this.deps.playlists() : (await this.library.playlists()).playlists;

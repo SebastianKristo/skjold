@@ -24,6 +24,10 @@ export interface Track {
   durationMs?: number;
   coverId?: string;
   genre?: string;
+  /** Utgivelsesåret (albumets år når sangen ikke har eget). */
+  year?: number;
+  /** Tempo i slag per minutt, når kilden har det (OpenSubsonic). */
+  bpm?: number;
   starred?: boolean;
   quality?: Quality;
   /** Andre kilder som har samme sang (etter duplikatfjerning). */

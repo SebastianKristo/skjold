@@ -5,7 +5,8 @@ import { defaultRunner, YouTubeAudio, type Runner } from './youtube.js';
 import { PodcastVideo } from './podvideo.js';
 import { isNrk, nrkAudio, searchNrk } from './nrk.js';
 import { Shares, sharePage, type ShareItem } from './share.js';
-import { Predictor, mainArtist } from './predict.js';
+import { Predictor } from './predict.js';
+import { Anbefaler, mainArtist, sangNokkel, type Forslag, type Kandidat } from './anbefal/index.js';
 import { LyricsScanner, LyricsService, type LyricsQuery } from './lyrics.js';
 import type { Artist, Lyrics } from './types.js';
 import { getFeed, searchPodcasts, topPodcasts, type PodcastFeed } from './podcasts.js';
@@ -24,7 +25,7 @@ import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { AppConfig } from './config.js';
 import { initAliases } from './aliases.js';
-import { Db } from './db.js';
+import { Db, gyldigAar } from './db.js';
 import { Innloggingssperre, LoginLimiter, hashPassword, safeEqual, sperretMelding, utenTokens, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
 import QRCode from 'qrcode';
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse, type AuthenticationResponseJSON, type RegistrationResponseJSON } from '@simplewebauthn/server';
@@ -36,6 +37,7 @@ import { SkjoldCloud, type Schedule, type SpawnLike } from './skjoldCloud.js';
 import { fraHeader, lagSjekker } from './tjenestetoken.js';
 import { downloadAndroid, latestAndroid } from './androidApp.js';
 import { defaultRecognizer, type Recognizer } from './recognize.js';
+import { fyllInnAar } from './musikkalder.js';
 import { buildRecap, mostPlayedAlbums, mostPlayedTracks, recentlyPlayedAlbums, topArtists } from './recap.js';
 import { CHARTS, getChart, type Chart } from './charts.js';
 import { YubalClient, type YubalJob } from './yubal.js';
@@ -873,11 +875,15 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
     // Snarveiene øverst: sanger, ikke album. Det du spiller mest, så favorittene dine, så sanger
     // fra nylig lagt til, til det er 27 (3 sider à 3 × 3).
-    const played: Track[] = mostPlayedTracks(db, me(req).id, 27).map((r) => ({
+    const played: Track[] = mostPlayedTracks(db, me(req).id, 80).map((r) => ({
       id: r.track_id, sourceId: r.source_id, title: r.title, artist: r.artist, album: r.album ?? undefined,
       albumId: r.album_id ?? undefined, coverId: r.cover_id ?? undefined, durationMs: r.duration_ms ?? undefined,
     } as Track));
-    let quick: Track[] = [...played, ...(db.favorites(me(req).id) as Track[])];
+    // Rekkefølgen fra anbefalingsmotoren: det du liker nå (tid på døgnet, hopp trukket fra), med variasjon.
+    const kjenteNa = anbefaler.anbefal(me(req).id, [...played, ...(db.favorites(me(req).id) as Track[])], {
+      antall: 27, modus: 'til-deg', andelKjent: 1, ikkeIgjenTimer: 0, maksPerArtist: 4, utforsk: 0.03,
+    });
+    let quick: Track[] = kjenteNa.map((f) => f.sang);
     if (quick.length < 27) {
       const fill = await soft(
         Promise.all(recent.albums.slice(0, 9).map((al) => lib(req).source(splitId(al.id).sourceId).album(splitId(al.id).id).catch(() => null))),
@@ -917,10 +923,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       .slice(0, 12)
       .map((t) => ({ id: t.albumId!, sourceId: t.sourceId, title: t.album ?? t.title, artist: t.artist, coverId: t.coverId }));
 
-    // «Glemte favoritter»: favoritter du ikke har spilt de siste 60 dagene.
-    const since60 = new Date(Date.now() - 60 * 86400_000).toISOString();
-    const recentIds = new Set((db.sql.prepare('SELECT DISTINCT track_id FROM plays WHERE user_id = ? AND played_at >= ?').all(uid, since60) as { track_id: string }[]).map((r) => r.track_id));
-    const forgotten = (db.favorites(uid) as Track[]).filter((t) => !recentIds.has(t.id)).sort(() => Math.random() - 0.5).slice(0, 12);
+    // «Glemte favoritter»: favoritter du ikke har spilt de siste 60 dagene, de du likte best først.
+    const forgotten = somSanger(anbefaler.anbefal(uid, db.favorites(uid) as Track[], { antall: 12, modus: 'glemt', andelKjent: 1, maksPerArtist: 3 }));
 
     return {
       quickTracks: markStarred(req, quick),
@@ -1120,37 +1124,38 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return { artists: out.slice(0, 15) };
   });
 
-  // Start miks: sanger som ligner (fra kilden), ellers mer fra samme artist og sjanger.
+  // Radio / start miks / autospill: kandidater fra kilden («lignende sanger»), artisten, sjangeren
+  // og din egen historikk (det du hører sammen med sangen). Anbefalingsmotoren velger og ordner:
+  // samme stemning som frøet, din smak, ikke samme artist på rad og ingen sang du nettopp har hørt.
   app.get('/api/mix/:id', async (req) => {
     const full = (req.params as { id: string }).id;
     const { sourceId, id } = splitId(full);
-    const { artist = '', genre = '' } = req.query as Record<string, string>;
+    const q = req.query as Record<string, string>;
+    const uid = me(req).id;
     // Sanger fra YouTube Music (strømmet) har ingen kilde her: da blir miksen bygget fra artisten og sjangeren.
     let src: ReturnType<typeof library.source> | null = null;
     try { src = lib(req).source(sourceId); } catch { src = null; }
-    let tracks: Track[] = src?.similar ? await src.similar(id, 60).catch(() => []) : [];
-    if (tracks.length < 15) {
-      const [byArtist, byGenre] = await Promise.all([
-        artist ? lib(req).search(artist.split(/,|&| feat/i)[0].trim(), 40).then((r) => r.tracks).catch(() => []) : Promise.resolve([] as Track[]),
-        genre ? lib(req).search(genre, 40).then((r) => r.tracks).catch(() => []) : Promise.resolve([] as Track[]),
-      ]);
-      tracks = [...tracks, ...byArtist, ...byGenre];
-    }
-    // Fortsatt lite (f.eks. en ukjent artist fra YouTube): fyll på med det du selv spiller mest.
-    if (tracks.length < 10) {
-      tracks = [...tracks, ...mostPlayedTracks(db, me(req).id, 40).map((r) => ({
-        id: r.track_id, sourceId: r.source_id, title: r.title, artist: r.artist, album: r.album ?? undefined,
-        albumId: r.album_id ?? undefined, coverId: r.cover_id ?? undefined, durationMs: r.duration_ms ?? undefined,
-      } as Track))];
-    }
-    // Uten duplikater og uten sangen selv, i tilfeldig rekkefølge.
-    const seen = new Set([full]);
-    const unique = lib(req).dedupeTracks(tracks).filter((t) => !seen.has(t.id) && (seen.add(t.id), true));
-    for (let i = unique.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [unique[i], unique[j]] = [unique[j], unique[i]];
-    }
-    return { tracks: markStarred(req, unique.slice(0, 50)) };
+    const kjent = anbefaler.kjente(uid).find((t) => t.id === full);
+    const fro: Track = {
+      id: full, sourceId, title: q.title || kjent?.title || '', artist: q.artist || kjent?.artist || '',
+      genre: q.genre || kjent?.genre || undefined, year: Number(q.year) || kjent?.year || undefined,
+    };
+    const artistNavn = fro.artist ? mainArtist(fro.artist) : '';
+    const [lignende, fraArtist, fraSjanger] = await Promise.all([
+      src?.similar ? soft(src.similar(id, 80).catch(() => [] as Track[]), 6000, [] as Track[]) : Promise.resolve([] as Track[]),
+      artistNavn ? soft(lib(req).search(artistNavn, 40).then((r) => r.tracks).catch(() => [] as Track[]), 5000, [] as Track[]) : Promise.resolve([] as Track[]),
+      fro.genre ? soft(sangerISjanger(req, fro.genre, fro.year), 5000, [] as Track[]) : Promise.resolve([] as Track[]),
+    ]);
+    const kandidater: Kandidat<Track>[] = [
+      ...lignende.map((t, i) => ({ ...t, kilde: 'lignende' as const, likhet: 1 - (0.6 * i) / Math.max(1, lignende.length) })),
+      ...fraArtist.filter((t) => normalize(mainArtist(t.artist)) === normalize(artistNavn)).map((t) => ({ ...t, kilde: 'artist' as const, likhet: 0.5 })),
+      ...fraSjanger.map((t) => ({ ...t, kilde: 'sjanger' as const })),
+      ...anbefaler.hortSammen(uid, [fro], 40).map((t) => ({ ...t, kilde: 'historikk' as const })),
+      ...anbefaler.kjente(uid).filter((t) => t.sourceId !== 'podcast').map((t) => ({ ...t, kilde: 'historikk' as const })),
+    ];
+    const unike = lib(req).dedupeTracks(kandidater) as Kandidat<Track>[];
+    const valgt = anbefaler.anbefal(uid, unike, { antall: 50, modus: 'radio', fro: [fro], utelat: new Set([full]) });
+    return { tracks: markStarred(req, somSanger(valgt)) };
   });
 
   // Bla gjennom hele biblioteket (Artister / Album med A–Å). Store lister, så de huskes i 10 minutter
@@ -1200,6 +1205,38 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return { ...r, playlists: r.playlists.filter((p) => canSee(u, p.id, owners)) };
   };
   app.get('/api/playlists', async (req) => myPlaylists(me(req)));
+
+  // ---------- anbefalingsmotoren (server/src/anbefal) ----------
+  // Én felles motor, men hver bruker har sin egen smaksprofil (egne avspillinger, favoritter og
+  // spillelister). Spillelistene hentes i bakgrunnen og huskes en halvtime.
+  const anbefaler = new Anbefaler(db, {
+    spillelister: async (uid) => {
+      const user = db.getUser(uid);
+      const { playlists } = await myPlaylists({ id: uid, role: user?.role ?? (uid === 1 ? 'admin' : 'user') });
+      const ulib = library.forUser(uid);
+      return Promise.all(
+        playlists.filter((p) => !p.smart).slice(0, 30).map((p) =>
+          ulib.source(p.sourceId).playlist(p.id.slice(p.sourceId.length + 1)).then((x) => x.tracks).catch(() => [] as Track[]),
+        ),
+      );
+    },
+  });
+  /** Forslag som `Track` med grunnen i `reason` (appen viser den der den viser grunner). */
+  const somSanger = (f: Forslag<Track>[]): Track[] => f.map((x) => ({ ...x.sang, reason: x.grunn }) as Track);
+  /** Sanger fra en sjanger: noen tilfeldige album fra sjangeren (helst fra samme tiår som frøet). */
+  const sangerISjanger = async (req: FastifyRequest, genre: string, year?: number, maks = 6): Promise<Track[]> => {
+    const g = await genres.get(genre).catch(() => null);
+    if (!g) return [];
+    const mine = new Set(lib(req).enabled().map((x) => x.config.id));
+    const albums = g.albums
+      .filter((a) => mine.has(a.sourceId))
+      .map((a) => ({ a, r: Math.random() + (year && a.year ? Math.exp(-Math.abs(a.year - year) / 8) : 0.3) }))
+      .sort((x, y) => y.r - x.r)
+      .slice(0, maks)
+      .map((x) => x.a);
+    const full = await Promise.all(albums.map((a) => lib(req).source(a.sourceId).album(splitId(a.id).id).catch(() => null)));
+    return full.flatMap((al) => (al?.tracks ?? []).map((t) => ({ ...t, year: t.year ?? al?.year })));
+  };
 
   /** Samme sang kan ligge i flere kilder: finn id-en i kilden spillelisten ligger i. */
   const idIn = (sourceId: string, ids: string[]) => ids.find((x) => splitId(x).sourceId === sourceId);
@@ -1259,38 +1296,34 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return { ok: true };
   });
 
-  // Foreslåtte sanger til en spilleliste (som i Apple Music): lignende sanger fra kildene, basert på
-  // tilfeldige sanger i lista, og ellers mer fra artistene i den. Bare sanger du har, så de kan legges til.
+  // Foreslåtte sanger til en spilleliste (som i Apple Music): lignende sanger fra kilden og mer fra
+  // artistene i lista, pluss det du selv hører sammen med sangene i den. Motoren velger det som passer
+  // stemningen i lista. Bare sanger fra samme kilde, så de kan legges til.
   app.get('/api/playlists/:id/suggestions', async (req) => {
     const full = (req.params as { id: string }).id;
     const { sourceId, id } = splitId(full);
+    const uid = me(req).id;
     const src = lib(req).source(sourceId);
     const pl = await src.playlist(id);
-    const inList = new Set(pl.tracks.map((t) => `${normalize(t.artist)}|${normalize(t.title)}`));
-    const keyOf = (t: Track) => `${normalize(t.artist)}|${normalize(t.title)}`;
     const shuffle = <T,>(a: T[]) => a.map((x) => [Math.random(), x] as const).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
-    // Tom liste: ta utgangspunkt i det du spiller mest.
+    // Tom liste: ta utgangspunkt i det du hører mest på (fra samme kilde).
     const seeds: Track[] = pl.tracks.length
-      ? shuffle(pl.tracks).slice(0, 4)
-      : mostPlayedTracks(db, me(req).id, 4).filter((r) => r.source_id === sourceId).map((r) => ({ id: r.track_id, sourceId: r.source_id, title: r.title, artist: r.artist } as Track));
-    const found: Track[] = [];
+      ? shuffle(pl.tracks).slice(0, 25)
+      : mostPlayedTracks(db, uid, 8).filter((r) => r.source_id === sourceId).map((r) => ({ id: r.track_id, sourceId: r.source_id, title: r.title, artist: r.artist } as Track));
+    const found: Kandidat<Track>[] = [];
     if (src.similar) {
-      const lists = await soft(Promise.all(seeds.map((t) => src.similar!(splitId(t.id).id, 12).catch(() => [] as Track[]))), 6000, []);
-      for (const l of lists) found.push(...l);
+      const lists = await soft(Promise.all(seeds.slice(0, 4).map((t) => src.similar!(splitId(t.id).id, 15).catch(() => [] as Track[]))), 6000, []);
+      for (const l of lists) l.forEach((t, i) => found.push({ ...t, kilde: 'lignende', likhet: 1 - (0.6 * i) / Math.max(1, l.length) }));
     }
-    if (found.length < 10) {
-      const artists = [...new Set(shuffle(pl.tracks).map((t) => t.artist))].slice(0, 4);
-      const hits = await soft(Promise.all(artists.map((a) => lib(req).search(a, 12).catch(() => null))), 6000, []);
-      for (const h of hits) found.push(...(h?.tracks ?? []).filter((t) => t.sourceId === sourceId));
-    }
-    const seen = new Set<string>();
-    const out = shuffle(found).filter((t) => {
-      const k = keyOf(t);
-      if (inList.has(k) || seen.has(k) || t.sourceId !== sourceId) return false;
-      seen.add(k);
-      return true;
-    }).slice(0, 10);
-    return { tracks: markStarred(req, out) };
+    const artists = [...new Set(seeds.map((t) => mainArtist(t.artist)))].slice(0, 4);
+    const hits = await soft(Promise.all(artists.map((a) => lib(req).search(a, 15).catch(() => null))), 6000, []);
+    for (const h of hits) found.push(...(h?.tracks ?? []).map((t) => ({ ...t, kilde: 'artist' as const, likhet: 0.4 })));
+    found.push(...anbefaler.hortSammen(uid, seeds, 40).map((t) => ({ ...t, kilde: 'historikk' as const })));
+    found.push(...anbefaler.kjente(uid).map((t) => ({ ...t, kilde: 'historikk' as const })));
+    const utelat = new Set(pl.tracks.map((t) => sangNokkel(t.artist, t.title)));
+    const kandidater = found.filter((t) => t.sourceId === sourceId);
+    const valgt = anbefaler.anbefal(uid, kandidater, { antall: 10, modus: 'spilleliste', fro: seeds, utelat, andelKjent: 0.5, ikkeIgjenTimer: 0 });
+    return { tracks: markStarred(req, somSanger(valgt)) };
   });
 
   app.get('/api/playlists/:id', async (req) => {
@@ -1651,7 +1684,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     let fromArtists: (RemoteItem & { have: boolean; localId?: string })[] = [];
     if (ytEnabled()) {
       const year = new Date().getFullYear();
-      const artists = topArtists(db, uid, 8).map((a) => mainArtist(a.artist));
+      const artists = anbefaler.toppArtister(uid, 8).map((a) => mainArtist(a.navn));
       const discs = await soft(Promise.all([...new Set(artists)].map((n) => discOf(n))), 9000, []);
       for (const d of discs) {
         if (!d) continue;
@@ -1665,7 +1698,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       fromArtists = fromArtists.sort((a, b) => (b.year ?? 0) - (a.year ?? 0)).slice(0, 24);
     }
     const requested = db.requestedUrls();
-    const top = topArtists(db, uid, 6).map((a) => mainArtist(a.artist)).filter((a, i, arr) => arr.indexOf(a) === i);
+    // Artistene du liker best nå (fra motoren: hopp trekker ned, nylig teller mer).
+    const top = anbefaler.toppArtister(uid, 6).map((a) => mainArtist(a.navn)).filter((a, i, arr) => arr.indexOf(a) === i);
 
     // Topplister fra YouTube Music (det du ikke har, spilles derfra og hentes av Yubal).
     const chartItems = async (cid: string, n: number) => {
@@ -1678,7 +1712,12 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       const rel = await (deps.artistRelated ?? artistRelated)(name).catch(() => null);
       if (!rel) return null;
       const sims = await Promise.all(rel.similar.slice(0, 6).map((n) => (deps.artistRelated ?? artistRelated)(n).catch(() => null)));
-      const items = await matchSongs(sims.flatMap((x) => x?.songs.slice(0, 2) ?? []));
+      const songs = sims.flatMap((x, k) => (x?.songs.slice(0, 3) ?? []).map((s, j) => ({ s, likhet: 1 - k * 0.1 - j * 0.15 })));
+      // Motoren ordner dem: sanger du har hoppet over forsvinner, og samme artist kommer ikke på rad.
+      const ordnet = anbefaler.anbefal(uid, songs.map(({ s, likhet }) => ({ id: s.url, title: s.title, artist: s.artist, likhet })), {
+        antall: 12, modus: 'til-deg', andelKjent: 0.3, ikkeIgjenTimer: 0, maksPerArtist: 2,
+      });
+      const items = await matchSongs(ordnet.map((f) => songs.find((x) => x.s.url === f.sang.id)!.s));
       return items.length ? { title: `Fordi du hører på ${rel.name}`, items } : null;
     };
     // Mer fra artistene du hører mest på, fra ditt eget bibliotek.
@@ -1687,13 +1726,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       const albums = (r?.albums ?? []).filter((a) => normalize(mainArtist(a.artist)) === normalize(name));
       return albums.length >= 2 ? { title: `Mer fra ${name}`, albums } : null;
     };
-    // Glemte favoritter: spilt mye før, men ikke de siste to månedene.
-    const old = new Date(Date.now() - 60 * 86400_000).toISOString();
-    const forgotten = (db.sql
-      .prepare(`SELECT track_id, source_id, title, artist, album, album_id, cover_id, MAX(duration_ms) duration_ms, COUNT(*) n, MAX(played_at) last FROM plays
-                WHERE user_id = ? AND source_id NOT IN ('podcast', 'youtube') GROUP BY track_id HAVING n >= 3 AND last < ? ORDER BY n DESC LIMIT 24`)
-      .all(uid, old) as { track_id: string; source_id: string; title: string; artist: string; album: string | null; album_id: string | null; cover_id: string | null; duration_ms: number | null }[])
-      .map((r) => ({ id: r.track_id, sourceId: r.source_id, title: r.title, artist: r.artist, album: r.album ?? undefined, albumId: r.album_id ?? undefined, coverId: r.cover_id ?? undefined, durationMs: r.duration_ms ?? undefined } as Track));
+    // Glemte favoritter: likt før (hørt ferdig, ikke hoppet over), men ikke spilt de siste to månedene.
+    const forgotten = somSanger(anbefaler.anbefal(uid, anbefaler.kjente(uid).filter((t) => t.sourceId !== 'podcast' && t.sourceId !== 'youtube'), {
+      antall: 24, modus: 'glemt', andelKjent: 1, maksPerArtist: 3,
+    }));
 
     const [norway, trending, becauseList, moreList, random, genreList] = await Promise.all([
       chartItems('norge', 24).then(matchSongs),
@@ -2637,7 +2673,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.post('/api/plays', async (req) => {
     const b = (req.body ?? {}) as {
       trackId?: string; title?: string; artist?: string; album?: string; albumId?: string; coverId?: string;
-      genre?: string; durationMs?: number; playedMs?: number; playedAt?: string;
+      genre?: string; durationMs?: number; playedMs?: number; playedAt?: string; year?: number;
     };
     if (!b.trackId || !b.title || !b.artist) throw new HttpError(400, 'trackId, title og artist må være med');
     const { sourceId, id } = splitId(b.trackId);
@@ -2647,6 +2683,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       track_id: b.trackId, source_id: sourceId, title: b.title, artist: b.artist, album: b.album ?? null,
       album_id: b.albumId ?? null, cover_id: b.coverId ?? null, genre: b.genre ?? null,
       duration_ms: b.durationMs ?? null, played_ms: playedMs, played_at: b.playedAt ?? new Date().toISOString(),
+      year: gyldigAar(b.year),
     });
     // Samme regel som Last.fm: telles som spilt etter halve sangen eller 4 minutter.
     const counts = playedMs >= Math.min(240_000, (b.durationMs ?? 0) / 2);
@@ -2657,9 +2694,22 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return { ok: true, scrobbled: counts };
   });
 
+  // Utgivelsesår til musikkalderen: avspillinger logget før året ble lagret, får året fra albumet
+  // i kilden (Navidrome year, Jellyfin ProductionYear, Plex year). Litt før hver Recap, og i bakgrunnen.
+  const albumAar = async (albumId: string) => {
+    const { sourceId, id } = splitId(albumId);
+    return (await library.source(sourceId).album(id)).year ?? null;
+  };
+  const aarTilRecap = (userId: number) => fyllInnAar(db, albumAar, { userId, maks: 40, fristMs: 2500 }).catch(() => 0);
+  if (deps.lyricsSchedule) {
+    setTimeout(() => void fyllInnAar(db, albumAar, { maks: 400, fristMs: 120_000 }).catch(() => 0), 90_000).unref();
+    setInterval(() => void fyllInnAar(db, albumAar, { maks: 400, fristMs: 120_000 }).catch(() => 0), 24 * 3600_000).unref();
+  }
+
   app.get('/api/recap/:year', async (req) => {
     const year = Number((req.params as { year: string }).year);
     if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new HttpError(400, 'Ugyldig år');
+    await aarTilRecap(me(req).id);
     return buildRecap(db, year, me(req).id);
   });
 
@@ -2669,6 +2719,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const month = Number(p.month);
     if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new HttpError(400, 'Ugyldig år');
     if (!Number.isInteger(month) || month < 1 || month > 12) throw new HttpError(400, 'Ugyldig måned');
+    await aarTilRecap(me(req).id);
     return buildRecap(db, year, me(req).id, month);
   });
 

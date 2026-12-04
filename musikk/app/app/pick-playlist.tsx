@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../src/api';
 import { useQuery } from '../src/hooks';
@@ -24,10 +24,8 @@ function Picker({ dialog }: { dialog: boolean }) {
   const insets = useSafeAreaInsets();
   const lists = useQuery(() => api.playlists(), []);
   const [q, setQ] = useState('');
-  if (!p) {
-    router.back();
-    return null;
-  }
+  // Lasta på nytt eller åpnet fra en lenke: ingenting å legge til, så gå til forsiden i stedet for en svart side.
+  if (!p) return <Redirect href="/" />;
   const rows = (lists.data?.playlists ?? [])
     .filter((x) => !q.trim() || x.name.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => Number(b.id === p.current) - Number(a.id === p.current) || a.name.localeCompare(b.name, 'nb'));

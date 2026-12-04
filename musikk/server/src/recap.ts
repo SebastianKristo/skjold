@@ -1,4 +1,5 @@
 import type { Db } from './db.js';
+import { beregnMusikkalder, type MusikkalderSvar } from './musikkalder.js';
 
 export interface Recap {
   /** 1–12 for månedlig Recap, ellers null (hele året). */
@@ -19,6 +20,8 @@ export interface Recap {
   topPercent: number | null;
   /** Første og andre halvår: hvem som preget dem. */
   halves: { label: string; minutes: number; artist: string | null; track: { title: string; artist: string; coverId: string | null } | null; genre: string | null }[];
+  /** Musikkalder (som Spotify): null uten lytting, `forLiteData` når de fleste sangene mangler år. */
+  musicAge: MusikkalderSvar | null;
 }
 
 /** Klang Recap: et års lytting, regnet ut fra avspillingsloggen. */
@@ -70,6 +73,13 @@ export function buildRecap(db: Db, year: number, userId: number, month?: number)
     const ge = g<{ genre: string }>(`SELECT genre FROM plays WHERE ${range} AND genre IS NOT NULL GROUP BY lower(genre) ORDER BY SUM(played_ms) DESC LIMIT 1`);
     return { label, minutes: min(t?.ms), artist: ar?.artist ?? null, track: tr ? { title: tr.title, artist: tr.artist, coverId: tr.cover_id } : null, genre: ge?.genre ?? null };
   };
+  // Musikkalder: utgivelsesårene til det du hørte på, vektet etter lyttetid.
+  const aarRader = q<{ title: string; artist: string; year: number | null; ms: number; cover_id: string | null; track_id: string }>(
+    `SELECT title, artist, MAX(year) year, SUM(played_ms) ms, MAX(cover_id) cover_id, MAX(track_id) track_id FROM plays
+     WHERE ${range} AND source_id != 'podcast' GROUP BY lower(artist), lower(title)`,
+  );
+  const musicAge = beregnMusikkalder(aarRader.map((r) => ({ title: r.title, artist: r.artist, year: r.year, ms: r.ms, coverId: r.cover_id, trackId: r.track_id })), year);
+
   const mid = `${year}-07-01T00:00:00.000Z`;
   const halves = month ? [] : [half('Januar–juni', from, mid), half('Juli–desember', mid, to)].filter((h) => h.minutes > 0);
   return {
@@ -87,6 +97,7 @@ export function buildRecap(db: Db, year: number, userId: number, month?: number)
     biggestDay: day ? { date: day.d, minutes: min(day.ms) } : null,
     topPercent,
     halves,
+    musicAge,
   };
 }
 

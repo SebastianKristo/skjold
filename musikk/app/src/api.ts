@@ -506,7 +506,7 @@ class Api {
       method: 'POST',
       body: {
         trackId: t.id, title: t.title, artist: t.artist, album: t.album, albumId: t.albumId, coverId: t.coverId,
-        genre: t.genre, durationMs: t.durationMs, playedMs,
+        genre: t.genre, durationMs: t.durationMs, playedMs, year: t.year,
       },
     });
 
@@ -529,7 +529,7 @@ class Api {
     this.req(`/api/playlists/${encodeURIComponent(playlistId)}/tracks`, { method: 'POST', body: on ? { add: this.idsOf(t), artist: t.artist } : { remove: this.idsOf(t) } });
 
   mix = (t: Track) =>
-    this.req<{ tracks: Track[] }>(`/api/mix/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, genre: t.genre ?? '' })}`);
+    this.req<{ tracks: Track[] }>(`/api/mix/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, genre: t.genre ?? '', title: t.title, year: t.year ? String(t.year) : '' })}`);
   lyrics = (t: Track) =>
     this.req<{ lyrics: Lyrics | null }>(
       `/api/lyrics/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, title: t.title, album: t.album ?? '', durationMs: String(t.durationMs ?? '') })}`,

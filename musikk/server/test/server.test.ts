@@ -22,6 +22,7 @@ let app: FastifyInstance;
 let nd: Fake, jf: Fake, plex: Fake;
 let yubal: Fake & { jobs: Record<string, unknown>[] };
 let token = '';
+let db: Db;
 let ytCalls = 0;
 let cdn: FastifyInstance;
 let cdnUrl = '';
@@ -95,7 +96,7 @@ beforeAll(async () => {
   cdnUrl = await cdn.listen({ port: 0, host: '127.0.0.1' });
   const built = await buildApp({
     config: { port: 0, host: '127.0.0.1', dataDir: ':memory:', password: 'klang', ytmusicSearch: true, yubalUrl: yubal.url },
-    db: new Db(':memory:'),
+    db: (db = new Db(':memory:')),
     adDecode: async (url: string) => fakeEpisodeAudio(url),
     podmeFetch,
     outputsFetch,
@@ -430,7 +431,9 @@ describe('avspillinger og Recap', () => {
     expect(recap.halves.length).toBe(1);
     expect(recap.halves[0].artist).toBe('Åse Wentzel & Thor Raymond');
     expect(recap.bySource.map((s: { sourceId: string }) => s.sourceId)).toEqual(['navidrome', 'jellyfin']);
-
+    // Musikkalder: for lite lytting her, men året er fylt inn fra albumet i Navidrome (1979).
+    expect(recap.musicAge).toMatchObject({ forLiteData: true });
+    expect(db.albumYear('navidrome:al-1')).toBe(1979);
     const hist = (await app.inject({ url: '/api/history?limit=2', headers: auth() })).json().items;
     expect(hist.length).toBe(2);
     expect(hist[0].track.title).toBe('Romeo og Julie');
@@ -442,6 +445,12 @@ describe('avspillinger og Recap', () => {
     expect(month.topTracks[0].title).toBe('Min Hemmelighet');
     if (m > 1) expect((await app.inject({ url: `/api/recap/${year}/${m - 1}`, headers: auth() })).json().plays).toBe(0);
     expect((await app.inject({ url: `/api/recap/${year}/13`, headers: auth() })).statusCode).toBe(400);
+    // Året appen sender med, lagres.
+    await play({ ...base, trackId: 'navidrome:s-9', title: 'Med år', albumId: undefined, year: 1999, playedMs: 1000 });
+    expect((db.sql.prepare("SELECT year FROM plays WHERE title = 'Med år'").get() as { year: number }).year).toBe(1999);
+    await play({ ...base, trackId: 'navidrome:s-9', title: 'Rart år', albumId: undefined, year: 0, playedMs: 1000 });
+    expect((db.sql.prepare("SELECT year FROM plays WHERE title = 'Rart år'").get() as { year: number | null }).year).toBeNull();
+
   });
 });
 
@@ -728,6 +737,11 @@ describe('start miks', () => {
     const r = await app.inject({ url: '/api/mix/navidrome:s-1?artist=%C3%85se%20Wentzel&genre=Visesang', headers: auth() });
     expect(r.statusCode).toBe(200);
     expect(r.json().tracks.every((t: { id: string }) => t.id !== 'navidrome:s-1')).toBe(true);
+    // Hvert forslag har en kort norsk grunn, og samme artist kommer ikke to ganger på rad.
+    const tracks = r.json().tracks as { artist: string; reason?: string }[];
+    expect(tracks.every((t) => typeof t.reason === 'string' && t.reason.length > 0)).toBe(true);
+    const artister = new Set(tracks.map((t) => t.artist));
+    if (artister.size > 1) expect(tracks[1].artist).not.toBe(tracks[0].artist);
   });
 
   it('«Ikke interessert» fjerner sangen fra miksen', async () => {

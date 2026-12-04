@@ -21,6 +21,8 @@ export interface PlayRow {
   duration_ms: number | null;
   played_ms: number;
   played_at: string;
+  /** Utgivelsesåret (fra kilden), til musikkalderen i Recap. */
+  year?: number | null;
 }
 
 export interface YubalJobRow {
@@ -211,6 +213,11 @@ export class Db {
       if (!cols.some((c) => c.name === 'user_id')) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1`);
     }
     this.sql.exec('CREATE INDEX IF NOT EXISTS plays_user ON plays(user_id, played_at)');
+    // Utgivelsesår per avspilling (musikkalder i Recap, tiår i anbefalingene). Eldre rader fylles inn
+    // fra albumet i kilden; svarene huskes i album_years så samme album bare slås opp én gang.
+    const pcols = (this.sql.prepare('PRAGMA table_info(plays)').all() as { name: string }[]).map((c) => c.name);
+    if (!pcols.includes('year')) this.sql.exec('ALTER TABLE plays ADD COLUMN year INTEGER');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS album_years (album_id TEXT PRIMARY KEY, year INTEGER, checked_at TEXT NOT NULL)');
     // Tofaktor og profilbilde.
     const ucols = (this.sql.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
     for (const [col, def] of [['totp_secret', 'TEXT'], ['totp_pending', 'TEXT'], ['totp_last', 'INTEGER NOT NULL DEFAULT 0'], ['totp_recovery', 'TEXT'], ['avatar', 'TEXT'], ['skjold_sub', 'TEXT'], ['email', 'TEXT'], ['skjold_picture', 'TEXT'], ['skjold_picture_at', 'INTEGER NOT NULL DEFAULT 0']] as const) {
@@ -561,10 +568,37 @@ export class Db {
   addPlay(p: PlayRow): void {
     this.sql
       .prepare(
-        `INSERT INTO plays(user_id, track_id, source_id, title, artist, album, album_id, cover_id, genre, duration_ms, played_ms, played_at)
-         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO plays(user_id, track_id, source_id, title, artist, album, album_id, cover_id, genre, duration_ms, played_ms, played_at, year)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(p.user_id, p.track_id, p.source_id, p.title, p.artist, p.album, p.album_id, p.cover_id, p.genre, p.duration_ms, p.played_ms, p.played_at);
+      .run(p.user_id, p.track_id, p.source_id, p.title, p.artist, p.album, p.album_id, p.cover_id, p.genre, p.duration_ms, p.played_ms, p.played_at, gyldigAar(p.year) ?? this.albumYear(p.album_id));
+  }
+
+  /** Kjent utgivelsesår for et album (fra album_years), eller null. */
+  albumYear(albumId: string | null | undefined): number | null {
+    if (!albumId) return null;
+    const r = this.sql.prepare('SELECT year FROM album_years WHERE album_id = ?').get(albumId) as { year: number | null } | undefined;
+    return r?.year ?? null;
+  }
+
+  /** Husk året til et album, og fyll det inn i avspillingene som mangler år. */
+  setAlbumYear(albumId: string, year: number | null): void {
+    const y = gyldigAar(year);
+    this.sql.prepare('INSERT INTO album_years(album_id, year, checked_at) VALUES(?, ?, ?) ON CONFLICT(album_id) DO UPDATE SET year = excluded.year, checked_at = excluded.checked_at').run(albumId, y, new Date().toISOString());
+    if (y) this.sql.prepare('UPDATE plays SET year = ? WHERE album_id = ? AND year IS NULL').run(y, albumId);
+  }
+
+  /** Album i avspillingene som mangler år og ikke er slått opp ennå (mest spilte først). */
+  albumsWithoutYear(limit: number, userId?: number): string[] {
+    const rows = this.sql
+      .prepare(
+        `SELECT p.album_id FROM plays p LEFT JOIN album_years y ON y.album_id = p.album_id
+         WHERE p.year IS NULL AND p.album_id IS NOT NULL AND y.album_id IS NULL AND p.source_id NOT IN ('podcast', 'youtube')
+         ${userId === undefined ? '' : 'AND p.user_id = ?'}
+         GROUP BY p.album_id ORDER BY SUM(p.played_ms) DESC LIMIT ?`,
+      )
+      .all(...(userId === undefined ? [limit] : [userId, limit])) as { album_id: string }[];
+    return rows.map((r) => r.album_id);
   }
 
   // ---------- Yubal ----------
@@ -578,6 +612,12 @@ export class Db {
       .prepare('INSERT OR REPLACE INTO yubal_jobs(id, user_id, url, title, artist, kind, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)')
       .run(j.id, j.user_id, j.url, j.title, j.artist, j.kind, j.created_at);
   }
+}
+
+/** Et utgivelsesår som gir mening (ikke 0 eller 9999). */
+export function gyldigAar(y: unknown): number | null {
+  const n = Number(y);
+  return Number.isInteger(n) && n >= 1900 && n <= new Date().getFullYear() + 1 ? n : null;
 }
 
 function rowToSource(r: Record<string, unknown>): SourceConfig {

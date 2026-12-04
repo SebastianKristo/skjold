@@ -99,6 +99,7 @@ export class PlexSource implements MediaSource {
       durationMs: m.duration,
       coverId: m.parentThumb || m.thumb ? this.p(encodeThumb(m.parentThumb ?? m.thumb)) : undefined,
       genre: m.Genre?.[0]?.tag,
+      year: m.parentYear || m.year || undefined,
       starred: (m.userRating ?? 0) >= 10,
       quality: {
         codec: codec || undefined,
