@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../src/api';
 import { Icon, type IconName } from '../../../src/components/Icon';
 import { SearchIllustration } from '../../../src/components/Illustration';
-import { useBottomInset } from '../../../src/components/layout';
+import { ipadOppsettMulig, useBottomInset, useSidebarLayout } from '../../../src/components/layout';
 import { bucketsFrom, PhotoGrid } from '../../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar } from '../../../src/components/SelectionBar';
 import { FaceAvatar } from '../../../src/components/SkjoldRing';
@@ -41,10 +41,13 @@ export default function Search() {
   const recent = useQuery(() => api.recentSummary(), []);
   const searches = useRecentSearches();
   const { width } = useWindowDimensions();
+  const sidebar = useSidebarLayout();
   const bottom = useBottomInset();
   const wide = width >= WIDE;
-  // Nettbrett og web: søket er i fullskjerm (skallet skjuler sidepanelet), med lukk-knapp ved feltet.
-  const contentW = Math.min(width, 1100) - 32;
+  // iPad: søket er i fullskjerm (skallet skjuler sidepanelet), med lukk-knapp ved feltet.
+  // Web og Android: sidemenyen står ved siden av søket, som før.
+  const ipad = ipadOppsettMulig && wide;
+  const contentW = ipad ? Math.min(width, 1100) - 32 : Math.min(sidebar ? width - 318 : width, 1100) - 32;
   const lukk = () => (router.canGoBack() ? router.back() : router.navigate('/' as never));
 
   const dq = useDebounced(q.trim(), 350);
@@ -90,7 +93,7 @@ export default function Search() {
             keyboardAppearance="dark"
             returnKeyType="search"
             onSubmitEditing={() => set({ q: q.trim() || undefined })}
-            autoFocus={wide && !searching}
+            autoFocus={ipad && !searching}
             style={s.input}
             accessibilityLabel="Søk i bildene dine"
           />
@@ -99,7 +102,7 @@ export default function Search() {
             <Icon name="sliders" size={17} color={colors.text} />
           </Pressable>
         </View>
-        {wide ? (
+        {ipad ? (
           <GlassKnapp icon="close" label="Lukk søket" onPress={lukk} />
         ) : focused || searching ? (
           <Pressable onPress={() => { input.current?.blur(); setQ(''); router.setParams(clearAll as never); }} hitSlop={6} accessibilityRole="button">
@@ -119,7 +122,7 @@ export default function Search() {
 
   const faces = ex.data?.people.slice(0, wide ? 12 : 6) ?? [];
   const facesRow = faces.length ? (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[{ gap: 12, alignItems: 'center' }, wide && { flexGrow: 1, justifyContent: 'center' }]} keyboardShouldPersistTaps="handled">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[{ gap: 12, alignItems: 'center' }, ipad && { flexGrow: 1, justifyContent: 'center' }]} keyboardShouldPersistTaps="handled">
       {faces.map((p) => (
         <Pressable key={p.id} onPress={() => { input.current?.blur(); router.setParams({ ...clearAll, person: p.id } as never); }} style={s.face} accessibilityRole="button" accessibilityLabel={`Søk etter ${p.name || 'person uten navn'}`}>
           <FaceAvatar personId={p.id} size={52} />
@@ -140,10 +143,10 @@ export default function Search() {
           {r.kind === 'person' && r.params.person && !r.params.person.includes(',') ? (
             <FaceAvatar personId={r.params.person} size={26} />
           ) : (
-            <View style={s.recentIcon}><Icon name={wide ? 'clock' : RECENT_ICON[r.kind]} size={17} color={colors.dim} /></View>
+            <View style={s.recentIcon}><Icon name={ipad ? 'clock' : RECENT_ICON[r.kind]} size={17} color={colors.dim} /></View>
           )}
-          <T size={15} numberOfLines={1} style={{ flex: 1 }} weight={wide ? 'medium' : 'regular'}>{r.label}</T>
-          {wide ? null : <Icon name="chevronRight" size={16} color={colors.faint} />}
+          <T size={15} numberOfLines={1} style={{ flex: 1 }} weight={ipad ? 'medium' : 'regular'}>{r.label}</T>
+          {ipad ? null : <Icon name="chevronRight" size={16} color={colors.faint} />}
         </Pressable>
       ))}
     </View>
@@ -194,7 +197,7 @@ export default function Search() {
   ];
   const nothing = ex.data && !ex.data.people.length && !ex.data.places.length && !ex.data.things.length && !searches.length;
 
-  // Nettbrett: tipset, ansiktene og de nylige søkene øverst (som når feltet er i fokus), så resten under.
+  // iPad: tipset, ansiktene og de nylige søkene øverst (som når feltet er i fokus), så resten under.
   const tipsOgNylige = (
     <View style={{ paddingHorizontal: 16, gap: 18 }}>
       <View style={s.tip}>
@@ -220,7 +223,7 @@ export default function Search() {
   const browse = (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled">
       <View style={{ maxWidth: 1100, width: '100%', alignSelf: 'center' }}>
-        {wide ? tipsOgNylige : null}
+        {ipad ? tipsOgNylige : null}
         {ex.loading && !ex.data ? <Loading /> : ex.error ? <ErrorView message={ex.error} onRetry={ex.reload} /> : nothing ? (
           <View style={{ alignItems: 'center', gap: 10, paddingTop: 40, paddingHorizontal: 24 }}>
             <SearchIllustration size={200} />
@@ -229,8 +232,8 @@ export default function Search() {
           </View>
         ) : (
           <View style={{ paddingHorizontal: 16 }}>
-            {facesRow && !wide ? <View style={{ marginTop: 10 }}>{facesRow}</View> : null}
-            {recentList && !wide ? (
+            {facesRow && !ipad ? <View style={{ marginTop: 10 }}>{facesRow}</View> : null}
+            {recentList && !ipad ? (
               <Section title="Nylige søk" action="Tøm" onAction={forgetSearches}>{recentList}</Section>
             ) : null}
             <View style={[s.card, { marginTop: 22 }]}>
@@ -286,8 +289,8 @@ export default function Search() {
   // Søkefeltet står fast øverst i alle visningene, så det ikke mister fokus når du begynner å skrive.
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ maxWidth: 1100, width: '100%', alignSelf: 'center', paddingTop: wide ? 14 : 0 }}>
-        {wide ? null : <Header title="Søk" />}
+      <View style={{ maxWidth: 1100, width: '100%', alignSelf: 'center', paddingTop: ipad ? 14 : 0 }}>
+        {ipad ? null : <Header title="Søk" />}
         {searchBar}
       </View>
       {searching ? (
@@ -302,7 +305,7 @@ export default function Search() {
           />
           <SelectionBar actions={defaultActions(lookup)} />
         </View>
-      ) : focused && !wide ? focusView : browse}
+      ) : focused && !ipad ? focusView : browse}
     </View>
   );
 }

@@ -6,7 +6,7 @@ import { useBackupStatus } from '../../../src/backup/engine';
 import { AppvelgerKnapp } from '../../../src/components/Appvelger';
 import { Icon, type IconName } from '../../../src/components/Icon';
 import { SKRIFT, hentApper } from '../../../src/components/TopBar';
-import { useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
+import { ipadOppsettMulig, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
 import { memoryTitle, useMemories } from '../../../src/components/Memories';
 import { MiniMap } from '../../../src/components/MiniMap';
 import { FaceAvatar, MeAvatar } from '../../../src/components/SkjoldRing';
@@ -34,7 +34,8 @@ export default function Library() {
   const bottom = useBottomInset();
   const ex = useQuery(() => api.explore(), []);
   const mem = useMemories();
-  const avail = Math.min((width - plass) - 32, 1100);
+  // iPad: sidepanelet sier selv hvor mye plass det tar. Web og Android: den faste sidemenyen.
+  const avail = Math.min((ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 32, 1100);
   const bigCols = avail >= 700 ? 4 : 2;
   const smallCols = avail >= 700 ? 4 : 2;
   const big = (avail - (bigCols - 1) * 14) / bigCols;

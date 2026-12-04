@@ -5,7 +5,8 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { useApiVersion, useIsWide, useQuery } from '../hooks';
-import { colors } from '../theme';
+import { colors, fonts } from '../theme';
+import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
 import { select, useSelection } from '../store';
 import { createAlbum } from '../actions';
@@ -15,18 +16,19 @@ import { AssetImage } from './Thumb';
 import { focusSearchField } from '../search';
 import { Glass } from './Glass';
 import { SearchOverlay } from './SearchPanel';
-import { BottomInset, NativeTabsAktiv, nativeTabsMulig, SidebarLayout, SidepanelPlass, useNativeTabs } from './layout';
+import { TopBar } from './TopBar';
+import { BottomInset, ipadOppsettMulig, NativeTabsAktiv, nativeTabsMulig, SidebarLayout, SidepanelPlass, useNativeTabs } from './layout';
 
 export { NativeTabsAktiv, nativeTabsMulig };
 
-/** Bredden på sidepanelet på nettbrett. */
+/** Bredden på sidepanelet på iPad. */
 export const SIDEPANEL_BREDDE = 300;
 import { T } from './ui';
 
 // Skallet rundt hovedsidene.
-// - iPhone og iPad: systemets egen fanelinje (NativeTabs = UITabBarController). iOS 26 tegner den i Liquid Glass,
-//   krymper den når du ruller ned, og legger Søk (role="search") som egen rund knapp på iPhone. På iPad står
-//   fanelinja øverst, slik iPadOS gjør det.
+// - iPhone (og iPad i smalt vindu): systemets egen fanelinje (NativeTabs = UITabBarController). iOS 26 tegner den i
+//   Liquid Glass, krymper den når du ruller ned, og legger Søk (role="search") som egen rund knapp.
+// - iPad: sidepanel med Festede og Albumer, og en flytende kapsel når panelet er skjult (WideShell).
 // - Android og web: vår egen glasskapsel nederst på smale skjermer, og sidemeny på brede (der finnes ikke Liquid Glass).
 // Hver fane har sin egen Stack (mappene (bilder), (sok), (album) og (bibliotek)), så sidene du åpner blir i fanen.
 
@@ -41,6 +43,28 @@ export const TABS: Nav[] = [
   { href: '/bibliotek', label: 'Bibliotek', icon: 'library', match: (p) => LIB_PATHS.some((x) => p.startsWith(x)) },
 ];
 
+
+/**
+ * Sidemenyen på brede skjermer på web og Android: de fire mest brukte øverst (store rader), så «Bibliotek» og «Mer»,
+ * og lagring og serverstatus nederst. Rekkefølgen følger det folk kjenner fra bildetjenester; utseendet er Skjolds eget.
+ */
+const SIDE_TOP: Nav[] = [
+  TABS[0]!,
+  { ...TABS[1]!, label: 'Utforsk', icon: 'compass' },
+  { href: '/kart', label: 'Kart', icon: 'map', match: (p) => p.startsWith('/kart') },
+  { href: '/delt', label: 'Deling', icon: 'share', match: (p) => p.startsWith('/delt') },
+];
+const SIDE_LIB: Nav[] = [
+  { href: '/favoritter', label: 'Favoritter', icon: 'heart', match: (p) => p.startsWith('/favoritter') },
+  TABS[2]!,
+  { href: '/personer', label: 'Personer', icon: 'people', match: (p) => p.startsWith('/personer') },
+  { href: '/minner', label: 'Minner', icon: 'sparkle', match: (p) => p.startsWith('/minner') },
+  { href: '/videoer', label: 'Videoer', icon: 'video', match: (p) => p.startsWith('/videoer') },
+  { href: '/levende', label: 'Levende bilder', icon: 'live', match: (p) => p.startsWith('/levende') },
+  { href: '/mapper', label: 'Avlukkede mapper', icon: 'lock', match: (p) => p.startsWith('/mapper') || p.startsWith('/mappe/') },
+  { href: '/arkiv', label: 'Arkivert', icon: 'archive', match: (p) => p.startsWith('/arkiv') },
+  { href: '/papirkurv', label: 'Papirkurv', icon: 'trash', match: (p) => p.startsWith('/papirkurv') },
+];
 
 /** «1,5 TB» */
 function bytes(n: number): string {
@@ -151,10 +175,10 @@ function TabInsets({ children }: { children: ReactNode }) {
   return <BottomInset.Provider value={insets.bottom}>{children}</BottomInset.Provider>;
 }
 
-/** Android og web. */
+/** iPad, Android og web. Brede skjermer: sidepanelet på iPad, sidemenyen med toppstripe på web og Android. */
 export function Shell({ children }: { children: ReactNode }) {
   const wide = useIsWide();
-  if (wide) return <WideShell>{children}</WideShell>;
+  if (wide) return ipadOppsettMulig ? <WideShell>{children}</WideShell> : <SidemenyShell>{children}</SidemenyShell>;
   return <PhoneShell>{children}</PhoneShell>;
 }
 
@@ -212,6 +236,60 @@ function SideItem({ n, path, indent, venstre }: { n: Nav; path: string; indent?:
   );
 }
 
+/** En rad i sidemenyen på web og Android. */
+function SidemenyRad({ n, path, indent }: { n: Nav; path: string; indent?: boolean }) {
+  const on = n.match(path);
+  return (
+    <Pressable
+      onPress={() => router.navigate(n.href as never)}
+      accessibilityRole="link"
+      accessibilityState={{ selected: on }}
+      style={(st) => [g.side, indent ? g.sideLiten : g.sideStor, on && g.sideOn, !on && (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card2 }]}
+    >
+      <Icon name={n.icon} size={indent ? 19 : 22} color={on ? colors.accent : indent ? colors.dim : colors.text} strokeWidth={on ? 2.1 : 1.8} />
+      <T size={indent ? 14 : 15.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.accent : colors.text}>{n.label}</T>
+    </Pressable>
+  );
+}
+
+/** Brede skjermer på web og Android: sidemenyen til venstre, toppstripa og innholdet i et kort til høyre. */
+function SidemenyShell({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const path = usePathname();
+  useApiVersion();
+  const extra: Nav[] = [
+    { href: '/backup', label: Platform.OS === 'web' ? 'Last opp' : 'Backup', icon: 'backup', match: (p) => p.startsWith('/backup') },
+    ...(api.isAdmin ? [{ href: '/admin', label: 'Administrasjon', icon: 'server' as IconName, match: (p: string) => p.startsWith('/admin') }] : []),
+    { href: '/innstillinger', label: 'Innstillinger', icon: 'settings', match: (p) => p.startsWith('/innstillinger') },
+  ];
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bgDeep, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
+      <View style={g.sidebar}>
+        <Pressable onPress={() => router.navigate('/' as never)} style={g.brand} accessibilityRole="link" accessibilityLabel="Skjold Bilder, til tidslinjen">
+          <Wordmark size={21} markScale={1.9} />
+        </Pressable>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
+          {SIDE_TOP.map((t) => <SidemenyRad key={t.href} n={t} path={path} />)}
+          <T style={g.group}>BIBLIOTEK</T>
+          {SIDE_LIB.map((t) => <SidemenyRad key={t.href} n={t} path={path} indent />)}
+          <T style={g.group}>MER</T>
+          {extra.map((t) => <SidemenyRad key={t.href} n={t} path={path} indent />)}
+        </ScrollView>
+        {api.user ? <LagringKort /> : null}
+      </View>
+      <View style={{ flex: 1 }}>
+        <TopBar />
+        <View style={[g.main, { marginBottom: Math.max(insets.bottom, 8) }]}>
+          <SidebarLayout.Provider value>
+            <BottomInset.Provider value={0}>{children}</BottomInset.Provider>
+          </SidebarLayout.Provider>
+        </View>
+      </View>
+      <SearchOverlay />
+    </View>
+  );
+}
+
 /** Snarveiene som kan festes i sidepanelet (bare sider som finnes og har data). */
 const FESTBARE: (Nav & { id: string })[] = [
   { id: 'favoritter', href: '/favoritter', label: 'Favoritter', icon: 'heart', match: (p) => p.startsWith('/favoritter') },
@@ -255,7 +333,7 @@ function AlbumIkon({ a }: { a: Album }) {
 }
 
 /**
- * Sidepanelet på iPad, nettbrett og web (oppbygd som bildeappene på iPadOS, i Skjolds eget utseende): «Rediger» og
+ * Sidepanelet på iPad (oppbygd som bildeappene på iPadOS, i Skjolds eget utseende): «Rediger» og
  * knappen som skjuler panelet øverst, søk, Bibliotek og Samlinger, så seksjonene Festede, Albumer, Delte albumer,
  * Medietyper og Mer, som kan legges sammen. «Rediger» velger hvilke snarveier som står under Festede.
  */
@@ -339,7 +417,7 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
 }
 
 /**
- * Den flytende kapselen nederst på nettbrett når sidepanelet er skjult: knappen som viser panelet igjen,
+ * Den flytende kapselen nederst på iPad når sidepanelet er skjult: knappen som viser panelet igjen,
  * Bilder, Samlinger og Lag (nytt album, last opp), og en rund søkeknapp ved siden av.
  */
 function NettbrettKapsel({ path, bottom, onPanel }: { path: string; bottom: number; onPanel: () => void }) {
@@ -397,7 +475,7 @@ function NettbrettKapsel({ path, bottom, onPanel }: { path: string; bottom: numb
 const PANEL_FAST = 1024;
 
 /**
- * Brede skjermer (iPad, nettbrett, web): sidepanelet til venstre (kan skjules) og innholdet kant til kant.
+ * iPad: sidepanelet til venstre (kan skjules) og innholdet kant til kant.
  * Søk er i fullskjerm (uten panel og kapsel). Er panelet skjult, ligger kapselen nederst i midten.
  * På iPad stående (smalere enn PANEL_FAST) er panelet skjult; knappen i kapselen legger det over innholdet.
  */
@@ -475,4 +553,16 @@ const s = StyleSheet.create({
   bar: { height: 6, borderRadius: 3, backgroundColor: colors.card3, overflow: 'hidden', marginTop: 6 },
   barFyll: { height: 6, borderRadius: 3 },
   prikk: { width: 8, height: 8, borderRadius: 4 },
+});
+
+/** Sidemenyen på web og Android. */
+const g = StyleSheet.create({
+  sidebar: { width: 300, paddingHorizontal: 12, paddingBottom: 12 },
+  brand: { height: 88, justifyContent: 'center', paddingHorizontal: 12 },
+  side: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, marginBottom: 2 },
+  sideStor: { height: 48, borderRadius: 24 },
+  sideLiten: { height: 40, borderRadius: 20 },
+  sideOn: { backgroundColor: colors.accentSoft },
+  group: { fontFamily: fonts.monoMedium, fontSize: 10.5, letterSpacing: 1.5, color: colors.faint, marginTop: 20, marginBottom: 6, paddingHorizontal: 12 },
+  main: { flex: 1, backgroundColor: colors.bg, borderRadius: 14, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', marginRight: 8 },
 });
