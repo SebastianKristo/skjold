@@ -1,3 +1,4 @@
+import { linkText } from './links.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, Logo } from './icons.jsx';
 
@@ -22,9 +23,9 @@ export default function Palette({ pages, recent = [], crumb, PageIcon, onOpen, o
       const t = (p.title || '').toLowerCase();
       if (t.includes(ql)) { out.push({ id, score: t.startsWith(ql) ? 3 : 2, group: 'Beste treff' }); continue; }
       if (titles) continue;
-      const b = (p.blocks || []).find(b => (b.text || '').toLowerCase().includes(ql) || (b.body || '').toLowerCase().includes(ql));
+      const b = (p.blocks || []).find(b => linkText(b.text, pages).toLowerCase().includes(ql) || linkText(b.body, pages).toLowerCase().includes(ql));
       const v = !b && p.vals && Object.values(p.vals).find(v => String(v ?? '').toLowerCase().includes(ql));
-      if (b || v) out.push({ id, score: 1, group: 'I innholdet', hit: b ? (b.text || b.body) : String(v) });
+      if (b || v) out.push({ id, score: 1, group: 'I innholdet', hit: b ? linkText(b.text || b.body, pages) : String(v) });
     }
     return out.sort((a, b) => b.score - a.score || (pages[b.id].t || 0) - (pages[a.id].t || 0)).slice(0, 60);
   }, [ql, only, titles, where, pages]);
@@ -77,7 +78,7 @@ export default function Palette({ pages, recent = [], crumb, PageIcon, onOpen, o
             <div style={{ marginBottom: 10 }}><PageIcon icon={cur.icon} size={36} /></div>
             <div style={{ fontSize: 12.5, color: 'var(--faint)', marginBottom: 4 }}>{crumb(items[sel].id) || (cur.db ? 'Database' : 'Side')}</div>
             <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.25, marginBottom: 12 }}>{cur.title || 'Uten tittel'}</div>
-            {(cur.blocks || []).filter(b => b.text).slice(0, 9).map((b, i) => <div key={i} style={{ fontSize: b.type === 'h' ? 15 : 13.5, fontWeight: b.type === 'h' ? 600 : 400, color: b.type === 'h' ? 'var(--text2)' : 'var(--muted)', margin: '4px 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.type === 'todo' ? (b.done ? '☑ ' : '☐ ') : b.type === 'li' ? '• ' : ''}{b.text}</div>)}
+            {(cur.blocks || []).filter(b => b.text).slice(0, 9).map((b, i) => <div key={i} style={{ fontSize: b.type === 'h' ? 15 : 13.5, fontWeight: b.type === 'h' ? 600 : 400, color: b.type === 'h' ? 'var(--text2)' : 'var(--muted)', margin: '4px 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.type === 'todo' ? (b.done ? '☑ ' : '☐ ') : b.type === 'li' ? '• ' : ''}{linkText(b.text, pages)}</div>)}
             {cur.db && <div style={{ fontSize: 13.5, color: 'var(--muted)' }}>Database · {Object.values(pages).filter(p => p.rowOf === items[sel].id && !p.trashed).length} rader</div>}
             {!(cur.blocks || []).some(b => b.text) && !cur.db && [80, 64, 72, 40].map((w, i) => <div key={i} style={{ height: 9, width: w + '%', borderRadius: 5, background: 'var(--s3)', margin: '10px 0' }} />)}
             {cur.t && <div style={{ fontSize: 12, color: 'var(--faint)', marginTop: 16 }}>Redigert {new Date(cur.t).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>}

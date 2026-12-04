@@ -218,13 +218,13 @@ export function MeetingModal({ onClose, onDone, ask, toast }) {
 }
 
 // ---------- Sidekikk (skrivebeskyttet forhåndsvisning) ----------
-export function SidePeek({ page, onOpen, onClose }) {
+export function SidePeek({ page, pages, onOpen, onClose }) {
   return <div style={{ position: 'absolute', right: 0, top: 44, bottom: 0, width: 'min(520px, 50%)', zIndex: 9, background: 'var(--bg)', boxShadow: '-10px 0 30px rgba(0,0,0,.25), inset 1px 0 0 var(--line)', display: 'flex', flexDirection: 'column' }}>
     <div style={{ display: 'flex', gap: 10, padding: '10px 14px', alignItems: 'center', boxShadow: 'inset 0 -1px 0 var(--line)' }}>
       <span style={{ flex: 1, fontSize: 13.5, color: 'var(--muted)' }}>Sidekikk</span>
       <button style={btn()} onClick={onOpen}>Åpne som side</button><span onClick={onClose} style={{ cursor: 'pointer', color: 'var(--muted)', fontSize: 20 }}>×</span></div>
     <div style={{ overflow: 'auto', padding: '24px 28px' }}>
       <div style={{ fontSize: 28, fontWeight: 700, marginBottom: 12 }}>{page.title || 'Uten tittel'}</div>
-      <div className="peek" style={{ fontSize: 16, lineHeight: 1.6 }} dangerouslySetInnerHTML={{ __html: blocksToHtml(page, fileUrl) }} />
+      <div className="peek" style={{ fontSize: 16, lineHeight: 1.6 }} dangerouslySetInnerHTML={{ __html: blocksToHtml(page, fileUrl, pages) }} />
     </div></div>;
 }

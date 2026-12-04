@@ -22,11 +22,18 @@ GitHub Actions (`.github/workflows/release.yml`) bygger APK, IPA og DMG på hver
   Galleri, Tidslinje, Diagram og Skjema, med filter, sortering, gruppering og søk. En database kan ligge inne i en
   side, eller vises som en lenket visning (`/` → «Lenket visning av database»). Gamle databaser flyttes over automatisk.
 - **Lenker:** skriv `[[` og navnet på en side. Nederst på hver side står «Lenket fra» og «Nevnt uten lenke».
+  Lenkene lagres med side-id (`[[#id]]`), så de følger med når siden får nytt navn. Gamle `[[Navn]]`-lenker gjøres
+  om når navnet passer én side. Lenker til slettede sider vises gjennomstreket, med «Gjenopprett siden» og «Fjern lenken».
 - **Sidekart** (`src/Graph.jsx`): et kart over hvordan sidene lenker til hverandre.
 - **⌘K / Ctrl K** (`src/Palette.jsx`): søk med filtre, forhåndsvisning og «Spør KI».
 - **Blokker:** `/`-meny med søk og grupper, ⋮⋮-håndtak (Gjør om til, Farge, Kopier lenke, Dupliser, Flytt til, Slett,
   Kommentar) og dra for å flytte. Markdown-snarveier som `#`, `-`, `1.`, `[]` og `>`.
 - ⌘\ skjuler sidepanelet.
+- **Kolonner** (`src/columns.js`): dra en blokk til venstre eller høyre kant av en annen blokk, eller skriv `/kolonner`.
+  2–5 kolonner, bredden justeres ved å dra skillet. På mobil ligger kolonnene under hverandre.
+- **Matte** (`src/math.js`): `/ligning` eller `$$` for en ligningsblokk, `$…$` eller ⌘⇧E for matte i teksten.
+  KaTeX lastes bare når en side har matte. Publiserte sider gjengir matten på serveren (`server/publish.js`).
+- Tester: `npm test` (matte og kolonner) og `cd server && npm test`.
 
 Skjermbilder ligger i `docs/skjermbilder/`.
 

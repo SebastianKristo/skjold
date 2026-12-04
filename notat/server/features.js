@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pageHtml, katexAsset } from './publish.js';
 
 // Funksjoner utover synk og AI: filer, personer, sikkerhet, publisering, historikk,
 // webhooks, API-nøkler/MCP, transkribering og kalenderabonnement.
@@ -38,34 +39,7 @@ function parseIcs(text) {
   return events;
 }
 
-// ---------- Side → HTML for publiserte sider ----------
-function pageHtml(page, { title, indexable }) {
-  const blocks = (page.blocks || []).map(b => {
-    const t = esc(b.text);
-    switch (b.type) {
-      case 'h': return `<h2>${t}</h2>`;
-      case 'li': return `<ul><li>${t}</li></ul>`;
-      case 'todo': return `<p class="todo">${b.done ? '☑' : '☐'} ${b.done ? `<s>${t}</s>` : t}</p>`;
-      case 'quote': return `<blockquote>${t}</blockquote>`;
-      case 'callout': return `<div class="callout">${esc(b.icon || '💡')} ${t}</div>`;
-      case 'math': return `<div class="math">${t}</div>`;
-      case 'toggle': return `<details><summary>${t}</summary><p>${esc(b.body)}</p></details>`;
-      case 'divider': return '<hr>';
-      case 'image': return b.url ? `<img src="${esc(b.url)}" alt="${t}">` : '';
-      default: return t ? `<p>${t}</p>` : '';
-    }
-  }).join('\n');
-  const icon = page.icon && !['doc', 'db'].includes(page.icon) && !String(page.icon).startsWith('{') ? esc(page.icon) : '';
-  return `<!doctype html><html lang="no"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title>${indexable ? '' : '<meta name="robots" content="noindex">'}
-<style>:root{color-scheme:light dark}body{margin:0;font:17px/1.65 Sora,-apple-system,system-ui,sans-serif;background:#fff;color:#1c1c1d}a{color:#80590f}code{font-family:'IBM Plex Mono',ui-monospace,monospace}
-@media(prefers-color-scheme:dark){body{background:#0b0b0c;color:#f2f2ee}a{color:#f0c46a}.callout,.math{background:#141415!important}}
-main{max-width:720px;margin:0 auto;padding:56px 24px}.cover{height:200px;background-size:cover;background-position:center}.icon{font-size:56px}h1{font-size:36px;margin:8px 0 24px}
-.callout{background:#f1f1ef;border-radius:8px;padding:14px 16px;margin:10px 0}.math{background:#f7f7f5;border-radius:8px;padding:16px;text-align:center;font:italic 21px Georgia,serif}
-blockquote{border-left:3px solid currentColor;margin:10px 0;padding-left:14px}img{max-width:100%;border-radius:8px}footer{margin-top:48px;font-size:13px;opacity:.6}footer b{font-weight:600;letter-spacing:.2em}footer span{color:#d9a441}</style></head>
-<body>${page.cover ? `<div class="cover" style="background:${esc(page.cover)};background-size:cover;background-position:center"></div>` : ''}<main>${icon ? `<div class="icon">${icon}</div>` : ''}<h1>${esc(page.title || 'Uten tittel')}</h1>
-${blocks}<footer>Publisert med <b>SKJOLD</b> <span>Notat</span></footer></main></body></html>`;
-}
+// Side → HTML for publiserte sider ligger i publish.js (kolonner, matte og lenker)
 const pwForm = (slug, err) => `<!doctype html><html lang="no"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Passord</title>
 <style>body{font:16px Sora,system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#0b0b0c;color:#f2f2ee}form{display:flex;gap:8px;flex-direction:column;width:280px}input,button{height:40px;border-radius:8px;border:0;padding:0 12px;font:inherit}button{background:#f0c46a;color:#0b0b0c;font-weight:600}</style></head>
 <body><form method="post" action="/p/${esc(slug)}"><b>Siden er passordbeskyttet</b>${err ? '<span style="color:#ec8c8c">Feil passord</span>' : ''}<input type="password" name="pw" placeholder="Passord" autofocus><button>Åpne</button></form></body></html>`;
@@ -315,6 +289,11 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
       else await db.query('UPDATE users SET role=$1 WHERE id=$2', [['admin', 'guest'].includes(role) ? role : 'member', id]);
       audit(uid, remove ? 'user_removed' : 'user_role', id); send(res, 200, { ok: true });
     }],
+    ['GET', /^\/p\/_katex\/([\w./-]+)$/, true, async (req, res, uid, [name]) => {
+      const a = katexAsset(name);
+      if (!a) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': a.type, 'Cache-Control': 'public, max-age=31536000, immutable' }); res.end(a.body);
+    }],
     [/^(GET|POST)$/, /^\/p\/([\w%æøå-]+)$/, true, async (req, res, uid, [slug]) => {
       slug = decodeURIComponent(slug);
       const p = (await db.query('SELECT * FROM published WHERE slug=$1', [slug])).rows[0];
@@ -330,10 +309,10 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
           res.setHeader('Set-Cookie', `marg_p_${slug}=${sha(p.pw_hash + slug).slice(0, 32)}; Path=/p/${encodeURIComponent(slug)}; HttpOnly; SameSite=Lax; Max-Age=2592000`);
         }
       }
-      const page = (await workspace(p.user_id)).pages?.[p.page_id];
+      const ws = await workspace(p.user_id), page = ws.pages?.[p.page_id];
       if (!page) return html(404, '<!doctype html><meta charset="utf-8"><p style="font:16px system-ui;padding:40px">Siden er slettet.</p>');
       db.query('INSERT INTO page_views(slug, day, count) VALUES ($1, current_date, 1) ON CONFLICT (slug, day) DO UPDATE SET count=page_views.count+1', [slug]).catch(() => {});
-      html(200, pageHtml(page, { title: page.title || 'Skjold Notat', indexable: p.indexable }));
+      html(200, pageHtml(page, { title: page.title || 'Skjold Notat', indexable: p.indexable, pages: ws.pages }));
     }],
     ['GET', /^\/api\/publish\/([\w%æøå-]+)\/views$/, false, async (req, res, uid, [slug]) => {
       const r = await db.query(`SELECT d::date AS day, coalesce(v.count,0) AS count FROM generate_series(current_date-27, current_date, '1 day') d
