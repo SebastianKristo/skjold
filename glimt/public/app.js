@@ -60,7 +60,11 @@ const S = {
   modeller: [], servere: [], standard: '', konfigurert: true, evner: {}, personligheter: [],
   ny: { modell: '', personlighetId: null, system: '', valg: {} },   // valgene for en samtale som ikke er laget ennå
   vedlegg: [], strøm: null, panelÅpent: false,
+  skjoldlab: null,   // Glimt i Skjoldlab: {tilgjengelig, koblet, aktiv, navn, glimt, feil} (GET /api/skjoldlab)
 };
+// Svarer Glimt i Skjoldlab i denne samtalen (eller i en ny samtale)? Da styrer Skjoldlab modellen og personligheten.
+const iSkjoldlab = () => (S.samtale ? !!S.samtale.skjoldlab : !!(S.skjoldlab && S.skjoldlab.koblet && S.skjoldlab.aktiv));
+async function hentSkjoldlab() { try { S.skjoldlab = await api('GET', '/api/skjoldlab'); } catch { S.skjoldlab = null; } tegnModellvelger(); }
 const valgtModell = () => (S.samtale ? S.samtale.modell : S.ny.modell) || (S.bruker && S.bruker.valg.modell) || S.standard || (S.modeller.find((m) => !m.innbygging) || {}).navn || '';
 
 // ── oppstart, innlogging og oppsett ──────────────────────────────────────────
@@ -167,7 +171,7 @@ function byggApp() {
     if (e.key === 'Escape') lukkMenyer();
   });
   window.addEventListener('popstate', () => rute(false));
-  Promise.all([hentSamtaler(), hentModeller(), hentPersonligheter()]).then(() => rute(false));
+  Promise.all([hentSamtaler(), hentModeller(), hentPersonligheter(), hentSkjoldlab()]).then(() => rute(false));
   rute(false);
 }
 
@@ -222,7 +226,7 @@ function tegnListe() {
   }
   l.replaceChildren(...grupper(S.samtaler).map(([navn, liste]) => h('div', { class: 'gruppe' }, h('h3', {}, navn),
     ...liste.map((s) => h('div', { class: 'rad' + (s.id === S.aktiv ? ' aktiv' : ''), 'data-id': s.id },
-      h('a', { href: '/s/' + s.id, title: s.tittel, onclick: (e) => { e.preventDefault(); åpneSamtale(s.id); } }, s.festet ? ik('nål', 'ik liten') : null, h('span', {}, s.tittel || 'Ny samtale')),
+      h('a', { href: '/s/' + s.id, title: s.skjoldlab ? `${s.tittel || 'Ny samtale'} · i Skjoldlab` : s.tittel, onclick: (e) => { e.preventDefault(); åpneSamtale(s.id); } }, s.festet ? ik('nål', 'ik liten') : null, h('span', {}, s.tittel || 'Ny samtale'), s.skjoldlab ? h('small', { class: 'rad-kilde' }, 'Skjoldlab') : null),
       h('button', { class: 'rad-meny', 'aria-label': 'Valg for ' + (s.tittel || 'samtalen'), onclick: (e) => radMeny(e, s) }, ik('prikker')))))));
 }
 
@@ -330,6 +334,13 @@ async function evnerFor(navn) {
 function tegnModellvelger() {
   const k = $('#modellvelger');
   if (!k) return;
+  if (iSkjoldlab()) {
+    const g = S.skjoldlab && S.skjoldlab.glimt;
+    k.replaceChildren(h('span', { class: 'modellnavn' }, `${g ? g.navn : 'Glimt'} i Skjoldlab`), S.skjoldlab && S.skjoldlab.feil ? h('span', { class: 'prikk rød', title: S.skjoldlab.feil }) : '', ik('ned', 'ik liten'));
+    k.title = 'Svarene kommer fra Glimt i Skjoldlab, med minnet og personligheten derfra';
+    oppdaterSkrivefelt();
+    return;
+  }
   const m = valgtModell();
   const nede = S.servere.length && S.servere.every((s) => !s.ok);
   k.replaceChildren(h('span', { class: 'modellnavn' }, m ? m.replace(/:latest$/, '') : 'Velg modell'), nede ? h('span', { class: 'prikk rød', title: 'Ingen kontakt med Ollama' }) : '', ik('ned', 'ik liten'));
@@ -341,6 +352,7 @@ async function modellMeny(e) {
   e.stopPropagation();
   if ($('.nedtrekk.modeller')) return lukkMenyer();
   lukkMenyer();
+  if (iSkjoldlab()) return innstillinger('skjoldlab');
   const liste = h('div', { class: 'modell-liste', role: 'listbox' });
   const søkefelt = h('input', { type: 'search', placeholder: 'Finn en modell', 'aria-label': 'Finn en modell', autocomplete: 'off' });
   const m = h('div', { class: 'nedtrekk modeller' }, S.modeller.filter((x) => !x.innbygging).length > 6 ? h('label', { class: 'søk' }, ik('søk'), søkefelt) : null, liste,
@@ -540,7 +552,7 @@ async function oppdaterSkrivefelt() {
   const modell = valgtModell(), ev = await evnerFor(modell);
   const brikke = $('#tenk-brikke');
   if (modell !== valgtModell()) return;
-  brikke.hidden = !ev.includes('thinking');
+  brikke.hidden = !ev.includes('thinking') || iSkjoldlab();
   const valg = S.samtale ? S.samtale.valg : S.ny.valg;
   const på = (valg.tenk ?? S.bruker.valg.tenk) !== false;
   brikke.classList.toggle('på', på);
@@ -807,10 +819,10 @@ async function hentPersonligheter() { try { S.personligheter = (await api('GET',
 
 function innstillinger(side = 'generelt') {
   const admin = S.bruker.rolle === 'admin';
-  const sider = [['generelt', 'Generelt', 'innstillinger'], ['personligheter', 'Personligheter', 'maske'], ['konto', 'Konto', 'bruker'],
+  const sider = [['generelt', 'Generelt', 'innstillinger'], ['personligheter', 'Personligheter', 'maske'], ['skjoldlab', 'Glimt i Skjoldlab', 'stjerne'], ['minne', 'Minne', 'hjerne'], ['konto', 'Konto', 'bruker'],
     ...(admin ? [['ollama', 'Ollama', 'server'], ['brukere', 'Brukere', 'personer'], ['nokler', 'Tjenestenøkler', 'nøkkel'], ['cloud', 'Skjold Cloud', 'sky']] : [])];
   const innhold = h('div', { class: 'innst-innhold' });
-  const nav = h('nav', { class: 'innst-nav' }, ...sider.map(([id, navn, ikon], i) => [admin && i === 3 ? h('h4', {}, 'Administrasjon') : null,
+  const nav = h('nav', { class: 'innst-nav' }, ...sider.map(([id, navn, ikon], i) => [admin && i === 5 ? h('h4', {}, 'Administrasjon') : null,
     h('button', { 'data-side': id, onclick: () => vis(id) }, ik(ikon), h('span', {}, navn))]).flat());
   const d = dialog('Innstillinger', h('div', { class: 'innst' }, nav, innhold), { bred: true });
   const vis = async (id) => {
@@ -876,6 +888,72 @@ const SIDER = {
       boks.replaceChildren(h('h3', {}, 'Personligheter'), h('p', { class: 'dempet' }, 'Lagrede instruksjoner du kan velge for en samtale (knappen med glidebrytere øverst).'),
         ...S.personligheter.map((p) => h('details', { class: 'avansert' }, h('summary', {}, p.navn), skjema(p))),
         h('h4', {}, 'Ny personlighet'), skjema());
+    };
+    await tegn();
+    return boks;
+  },
+
+  async skjoldlab() {
+    const boks = h('div', { class: 'skjema' });
+    const tegn = async () => {
+      const st = S.skjoldlab = await api('GET', '/api/skjoldlab');
+      tegnModellvelger();
+      const tittel = h('h3', {}, 'Glimt i Skjoldlab');
+      const intro = h('p', { class: 'dempet' }, 'Samme Glimt her og i Skjoldlab: samme minne, samme samtaler og samme personlighet. Samtalene og minnet bor i Skjoldlab. Økonomi og helse forlater aldri Skjoldlab, og svarene lages uten verktøy.');
+      if (!st.tilgjengelig) return boks.replaceChildren(tittel, intro, h('div', { class: 'feilboks' }, ik('info'), h('div', {}, h('b', {}, 'Ikke satt opp'),
+        h('p', {}, 'Admin peker Ollama-adressen på Skjoldlab (…/api/ai/ollama) med en tjenestenøkkel, og gir nøkkelen rettigheten «Glimt for brukere» i Skjoldlab.'),
+        S.bruker.rolle === 'admin' ? h('button', { class: 'knapp liten', onclick: () => innstillinger('ollama') }, 'Åpne Ollama-innstillingene') : null)));
+      if (!st.koblet) {
+        const kode = h('input', { placeholder: 'ABCD-EFGH', autocapitalize: 'characters', autocomplete: 'one-time-code', maxlength: 9, 'aria-label': 'Kode fra Skjoldlab' });
+        return boks.replaceChildren(tittel, intro,
+          h('div', { class: 'status-rad' }, h('span', { class: 'prikk grå' }), h('div', {}, h('b', {}, 'Ikke koblet'), h('small', { class: 'dempet' }, 'Slå på «La Skjold Glimt bruke Glimt-minnet og samtalene mine» i Skjoldlab først: Innstillinger → Konto og sikkerhet → Skjold Glimt.'))),
+          st.skjoldKonto ? h('div', { class: 'knapper venstre' }, lagreKnapp('Koble til med Skjold-kontoen', async () => { await api('POST', '/api/skjoldlab/koble', {}); await tegn(); oppdaterAlt(); })) : null,
+          h('label', {}, h('span', {}, st.skjoldKonto ? 'Eller bruk en kode fra Skjoldlab' : 'Kode fra Skjoldlab (Konto og sikkerhet → Skjold Glimt → Lag kode)'), kode),
+          h('div', { class: 'knapper venstre' }, lagreKnapp('Koble til med kode', async () => { await api('POST', '/api/skjoldlab/koble', { kode: kode.value }); await tegn(); oppdaterAlt(); })));
+      }
+      const g = st.glimt || {};
+      const aktiv = h('input', { type: 'checkbox', checked: st.aktiv });
+      aktiv.addEventListener('change', async () => { try { await api('PATCH', '/api/skjoldlab', { aktiv: aktiv.checked }); await tegn(); oppdaterAlt(); } catch (x) { melding(x.message, 'feil'); } });
+      const figur = h('select', { 'aria-label': 'Figur' }, ...(st.figurer || []).map((f) => h('option', { value: f.id, selected: f.id === g.figur }, f.navn)));
+      const tone = h('select', { 'aria-label': 'Tone' }, ...(st.toner || []).map((t) => h('option', { value: t.id, selected: t.id === g.tone }, t.navn)));
+      boks.replaceChildren(tittel, intro,
+        h('div', { class: 'status-rad' }, h('span', { class: 'prikk ' + (st.feil ? 'rød' : st.aktiv ? 'grønn' : 'grå') }),
+          h('div', {}, h('b', {}, `Koblet til Glimt i Skjoldlab som ${st.navn || 'deg'}`), h('small', { class: 'dempet' }, st.feil || `${st.via === 'skjold' ? 'Med Skjold-kontoen' : 'Med kode'}${st.aktiv ? '' : ' · slått av her'}`))),
+        h('label', { class: 'bryter-tekst' }, aktiv, h('span', {}, 'Bruk Glimt i Skjoldlab. Av: nye samtaler er bare her i Skjold Glimt, som før.')),
+        ...(st.glimt ? [h('h4', {}, 'Personligheten'), h('div', { class: 'to-kol' }, h('label', {}, h('span', {}, 'Figur'), figur), h('label', {}, h('span', {}, 'Tone'), tone)),
+          h('small', { class: 'dempet' }, 'Lagres i Skjoldlab, så Glimt er lik begge steder.'),
+          h('div', { class: 'knapper venstre' }, lagreKnapp('Lagre', async () => { await api('PATCH', '/api/skjoldlab', { figur: figur.value, tone: tone.value }); await tegn(); }))] : []),
+        h('div', { class: 'knapper venstre' }, h('button', { class: 'knapp fare', onclick: async () => { if (await bekreft('Koble fra Glimt i Skjoldlab?', 'Samtalene og minnet blir i Skjoldlab. Her ser du bare de lokale samtalene igjen.', 'Koble fra')) { try { await api('DELETE', '/api/skjoldlab'); } catch (x) { melding(x.message, 'feil'); } await tegn(); oppdaterAlt(); } } }, 'Koble fra')));
+    };
+    const oppdaterAlt = () => { hentSamtaler(); if (S.aktiv && S.aktiv.startsWith('sl-') && !(S.skjoldlab && S.skjoldlab.aktiv)) nySamtale(); };
+    await tegn();
+    return boks;
+  },
+
+  async minne() {
+    const boks = h('div', { class: 'skjema' });
+    const tegn = async () => {
+      let m;
+      try { m = await api('GET', '/api/minne'); } catch (x) {
+        return boks.replaceChildren(h('h3', {}, 'Minne'), h('div', { class: 'feilboks' }, ik('info'), h('div', {}, h('b', {}, 'Minnet er i Skjoldlab'), h('p', {}, x.message),
+          h('button', { class: 'knapp liten', onclick: () => innstillinger('skjoldlab') }, 'Åpne Glimt i Skjoldlab'))));
+      }
+      const ny = h('input', { placeholder: 'F.eks. «Hunden heter Bamse»', maxlength: 1000, 'aria-label': 'Nytt minne' });
+      const rad = (p) => {
+        const felt = h('input', { value: p.tekst, maxlength: 1000, 'aria-label': 'Minne', disabled: p.bareLes });
+        return h('div', { class: 'bruker-rad' }, h('div', { class: 'fyll' }, felt, h('small', { class: 'dempet' }, p.kilde + (p.bareLes ? ' · endres i Skjoldlab' : ''))),
+          p.bareLes ? null : lagreKnapp('Lagre', async () => { await api('PATCH', '/api/minne/' + p.id, { tekst: felt.value }); }),
+          h('button', { class: 'ikonknapp', 'aria-label': 'Glem ' + p.tekst, title: 'Glem', onclick: async () => { if (await bekreft('Glemme dette?', p.tekst, 'Glem')) { try { await api('DELETE', '/api/minne/' + p.id); } catch (x) { melding(x.message, 'feil'); } tegn(); } } }, ik('søppel')));
+      };
+      boks.replaceChildren(h('h3', {}, 'Minne'),
+        h('p', { class: 'dempet' }, 'Det Glimt husker om deg. Det er det samme minnet som i Skjoldlab, og endringer her gjelder begge steder. Skriv «husk at …» i en samtale, så havner det her.'),
+        h('div', { class: 'tabell-liste' }, ...(m.punkter.length ? m.punkter.map(rad) : [h('p', { class: 'dempet' }, 'Glimt husker ingenting om deg ennå.')])),
+        m.holdtTilbake ? h('p', { class: 'liten dempet' }, `${m.holdtTilbake} ${m.holdtTilbake === 1 ? 'punkt' : 'punkter'} om økonomi, helse eller hemmeligheter vises bare i Skjoldlab.`) : null,
+        h('h4', {}, 'Husk noe nytt'), h('div', { class: 'to-kol' }, ny, lagreKnapp('Husk', async () => {
+          const r = await api('POST', '/api/minne', { tekst: ny.value });
+          if (r.holdtTilbake) melding('Lagret i Skjoldlab. Det vises ikke her, fordi det handler om økonomi, helse eller hemmeligheter.');
+          ny.value = ''; tegn();
+        })));
     };
     await tegn();
     return boks;

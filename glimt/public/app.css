@@ -95,6 +95,8 @@ kbd { font: 500 11px var(--mono); color: var(--svak); }
 .rad a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 8px 10px; color: var(--tekst); text-decoration: none; font-size: 14px; opacity: .88; }
 .rad a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rad a .ik { color: var(--gull); }
+/* Samtaler som bor i Skjoldlab (Glimt i Skjoldlab) */
+.rad a .rad-kilde { margin-left: auto; flex: none; font: 500 10px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--svak); }
 .rad:hover, .rad.aktiv { background: var(--kort2); }
 .rad.aktiv a { opacity: 1; }
 .rad.aktiv::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--gull-lys); }

@@ -20,6 +20,8 @@ Serveren er vår egen kode: Node 22 uten avhengigheter (`node:http`, `node:sqlit
 | `GLIMT_TJENESTENOKKEL` | | Fast tjenestenøkkel (minst 16 tegn), i tillegg til nøklene laget i appen |
 | `SKJOLD_CLOUD_KEY` | | Koblingsnøkkel fra Skjold Cloud: «Logg inn med Skjold», appvelgeren og Skjold-adressen |
 | `SKJOLD_LOCAL_URL` | | Adressen på hjemmenettet, f.eks. `http://192.168.1.20:8686` |
+| `SKJOLDLAB_URL` | samme Skjoldlab som `OLLAMA_URL` (…/api/ai/ollama) | Skjoldlab for «Glimt i Skjoldlab», f.eks. `http://192.168.1.20:3000` |
+| `SKJOLDLAB_NOKKEL` | `OLLAMA_NOKKEL` | Tjenestenøkkelen (`skl_…`) mot Glimt-tjenesten i Skjoldlab. Den må ha rettigheten «Glimt for brukere» |
 | `PORT`, `DATA_DIR` | `8686`, `./data` (`/data` i Docker) | |
 
 Admin kan overstyre Ollama-adressene, nøkkelen, standardmodellen, tittelmodellen og «hold i minnet» under
@@ -192,6 +194,48 @@ Med Skjold Cloud trengs ingen fast nøkkel: Notat henter et tjenestetoken med `s
 Glimt>` (se [docs/tjenestetoken.md](../../docs/tjenestetoken.md)), og bruker det som Bearer. Skjold Cloud må tillate
 `glimt.chat` fra Notat, Skriv og Drive til `skjold-glimt`.
 
+## Glimt i Skjoldlab (samme Glimt)
+
+For brukere som kobler seg, er Glimt her og Glimt i Skjoldlab **samme Glimt**. Skjoldlab er kilden: minnet, samtalene og
+personligheten bor der, og Skjold Glimt leser og skriver rett i Skjoldlab (én kopi). Skjold Glimt beholder sitt eget utseende.
+Kontrakten på Skjoldlab-siden er Skjoldlabs `docs/glimt-tjeneste.md` (`/api/ai/glimt-tjeneste`). Koden her: `src/skjoldlab.js`.
+
+**Tre ting må være på plass, og Skjoldlab sjekker alle tre på hvert kall:**
+
+1. Admin i Skjoldlab gir tjenestenøkkelen rettigheten **Glimt for brukere**.
+2. Brukeren slår på **La Skjold Glimt bruke Glimt-minnet og samtalene mine** i Skjoldlab (Konto og sikkerhet → Skjold Glimt).
+   Det er av som standard.
+3. Brukeren kobler seg i Skjold Glimt: Innstillinger → **Glimt i Skjoldlab**. Er brukeren logget inn med Skjold, og har koblet
+   den samme Skjold-kontoen i Skjoldlab, trengs ingen kode (`skjold_sub`). Ellers skriver brukeren inn koden fra Skjoldlab
+   (`ABCD-EFGH`, ti minutter, én gang).
+
+Skjoldlab gir da en lenke (`sgl_…`) til akkurat den brukeren. Lenken og nøkkelen blir på serveren (tabellen `skjoldlab`) og
+sendes aldri til nettleseren. En bruker kan aldri nå en annen bruker i Skjoldlab.
+
+**Når koblingen er på** (`aktiv`):
+
+- `GET /api/samtaler` viser Skjoldlabs samtaler (id `sl-<id>`, `skjoldlab: true`) sammen med de lokale. Svarer ikke Skjoldlab,
+  vises de lokale med `skjoldlab: {feil}`.
+- Nye samtaler lages i Skjoldlab (i mappen «Skjold Glimt» i Chat). Svaret lages i Skjoldlab, gjennom AI-gaten med lav prioritet,
+  og strømmer hit med de samme hendelsene som over, også `ko`. Tenking, bilder og «rediger» brukes ikke i disse samtalene;
+  tekstvedlegg sendes med som tekst.
+- Minnet (`/api/minne`) er Skjoldlabs Glimt-minne. Økonomi, helse og hemmeligheter holdes alltid tilbake i Skjoldlab og vises
+  aldri her (`holdtTilbake` er antallet). Det brukeren lagrer her, havner i Skjoldlab med kilden «Skjold Glimt».
+- Personligheten (figur og tone) leses og endres i Skjoldlab.
+
+Slår brukeren av koblingen i Skjold Glimt, er alt som før (de lokale samtalene). Sier Skjoldlab nei (samtykket er av, lenken
+er fjernet, nøkkelen mangler rettigheten), svarer Skjold Glimt **409** med `kode` `skjoldlab-samtykke`, `skjoldlab-kobling` eller
+`skjoldlab-rett` og en forklaring. Aldri 401, så appen logger ikke brukeren ut.
+
+| Rute | |
+|---|---|
+| `GET /api/skjoldlab` | `{tilgjengelig, koblet, aktiv, via, navn, glimt, figurer, toner, samtykke?, feil?}` |
+| `POST /api/skjoldlab/koble` | `{kode}`, eller tom når brukeren er logget inn med Skjold. 409 med forklaring når Skjoldlab sier nei |
+| `PATCH /api/skjoldlab` | `{aktiv?, figur?, tone?}` |
+| `DELETE /api/skjoldlab` | Kobler fra, og fjerner lenken i Skjoldlab |
+| `GET/POST /api/minne`, `PATCH/DELETE /api/minne/:id` | Minnet i Skjoldlab. 409 `skjoldlab-av` uten kobling |
+| `/api/samtaler/sl-*` | Samtalene i Skjoldlab (les, gi nytt navn, fest, slett, `svar`, `stopp`) |
+
 ## Web-appens API (internt)
 
 Strømmen fra `POST /api/samtaler/<id>/svar` har også `{t: 'ko', status: 'venter'|'i_gang', plass}` når Glimt går via
@@ -221,5 +265,5 @@ være JSON fra samme opprinnelse (vern mot CSRF). Ti feil passord på ti minutte
 ## Data
 
 Alt ligger i `DATA_DIR/glimt.db` (SQLite): brukere, økter (bare hash av tokenet), personligheter, samtaler, meldinger,
-vedlegg, tjenestenøkler (bare hash) og innstillinger. Skjold Cloud-koblingen ligger i `DATA_DIR/cloud.json`.
+vedlegg, tjenestenøkler (bare hash), innstillinger og koblingene til Glimt i Skjoldlab (`skjoldlab`). Skjold Cloud-koblingen ligger i `DATA_DIR/cloud.json`.
 Skjold Nattkopi tar en konsistent kopi av `glimt.db` hver natt.
