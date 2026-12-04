@@ -14,6 +14,7 @@ iOS (iPhone og iPad):
 - skjoldnotat:// som over.
 - iPad: alle retninger og delt skjerm (UIRequiresFullScreen = false).
 - http til egen server (NSAllowsArbitraryLoads), som før.
+- Laveste iOS-versjon 15.0 i appen og alle tilleggene (Xcode 26 støtter ikke 14).
 
 Bruk: python3 scripts/native-app.py android|ios
 """
@@ -84,6 +85,36 @@ def ios():
     d['UIViewControllerBasedStatusBarAppearance'] = True
     with open(pl, 'wb') as f:
         plistlib.dump(d, f)
+    ios_versjon()
+
+
+IOS_MIN = '15.0'
+
+
+def ios_versjon():
+    # Appen selv
+    pbx = os.path.join(root, 'ios/App/App.xcodeproj/project.pbxproj')
+    if os.path.exists(pbx):
+        t = open(pbx).read()
+        t = re.sub(r'IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;', f'IPHONEOS_DEPLOYMENT_TARGET = {IOS_MIN};', t)
+        open(pbx, 'w').write(t)
+    # Tilleggene (CocoaPods): plattformen og hvert mål etter pod install
+    pod = os.path.join(root, 'ios/App/Podfile')
+    if os.path.exists(pod):
+        t = open(pod).read()
+        t = re.sub(r"platform :ios, '[0-9.]+'", f"platform :ios, '{IOS_MIN}'", t)
+        if 'skjold-ios-min' not in t:
+            hook = ("  # skjold-ios-min\n"
+                    "  installer.pods_project.targets.each do |m|\n"
+                    "    m.build_configurations.each do |c|\n"
+                    f"      c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '{IOS_MIN}'\n"
+                    "    end\n"
+                    "  end\n")
+            if 'post_install do |installer|' in t:
+                t = t.replace('post_install do |installer|\n', 'post_install do |installer|\n' + hook, 1)
+            else:
+                t += '\npost_install do |installer|\n' + hook + 'end\n'
+        open(pod, 'w').write(t)
 
 
 if __name__ == '__main__':
