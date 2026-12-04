@@ -1,6 +1,11 @@
 // Skjold Glimt · Ollama-klienten. Én eller flere Ollama-servere (OLLAMA_URL, skilt med komma, eller satt av admin).
 // Modellene hentes fra alle serverne (/api/tags). En samtale går til den første serveren som har modellen og svarer;
 // svarer den ikke, prøves neste. Strømmingen leser NDJSON fra /api/chat.
+//
+// Nøkkel (OLLAMA_NOKKEL eller satt av admin): sendes som «Authorization: Bearer …» til alle adressene. Brukes når adressen er
+// Ollama-inngangen i Skjoldlab (http://<skjoldlab>:3000/api/ai/ollama), som svarer som Ollama, men legger kallene i Skjoldlabs
+// AI-kø (Skjoldlabs egne kall går foran). Mens et kall venter der, sender inngangen linjer med «skjoldlab: {ko: 'venter', plass}»;
+// chat() gir dem videre som { ko: { status, plass } }. Nøkkelen logges aldri og står aldri i feilmeldinger.
 'use strict';
 
 const trim = u => String(u || '').trim().replace(/\/+$/, '');
@@ -79,15 +84,18 @@ function gjettEvner(navn, detaljer = {}) {
   return evner;
 }
 
-function lagOllama({ urler, fetch: hent = fetch, cacheMs = 15000, tidsavbruddMs = 6000 } = {}) {
+function lagOllama({ urler, nokkel = '', fetch: hent = fetch, cacheMs = 15000, tidsavbruddMs = 6000 } = {}) {
   const adresser = () => tolkUrler(typeof urler === 'function' ? urler() : urler);
+  const lesNokkel = () => String((typeof nokkel === 'function' ? nokkel() : nokkel) || '').trim();
+  /** Headere til Ollama: JSON-type ved kropp, og nøkkelen når den er satt. */
+  const hoder = (kropp) => { const k = lesNokkel(); return { ...(kropp ? { 'content-type': 'application/json' } : {}), ...(k ? { authorization: `Bearer ${k}` } : {}) } };
   let tagsBuffer = { at: 0, nøkkel: '', svar: null };
   const evneBuffer = new Map();   // url|modell → { at, evner }
 
   async function hentJson(url, sti, { metode = 'GET', kropp, ms = tidsavbruddMs } = {}) {
     let r;
     try {
-      r = await hent(url + sti, { method: metode, headers: kropp ? { 'content-type': 'application/json' } : {}, body: kropp ? JSON.stringify(kropp) : undefined, signal: AbortSignal.timeout(ms) });
+      r = await hent(url + sti, { method: metode, headers: hoder(!!kropp), body: kropp ? JSON.stringify(kropp) : undefined, signal: AbortSignal.timeout(ms) });
     } catch (e) { throw nettFeil(url, e) }
     const tekst = await r.text();
     let j = {};
@@ -98,6 +106,10 @@ function lagOllama({ urler, fetch: hent = fetch, cacheMs = 15000, tidsavbruddMs 
 
   function svarFeil(url, status, tekst, modell = '') {
     const t = String(tekst || '').slice(0, 300);
+    if (status === 401) return new OllamaFeil(lesNokkel() ? `${url} avviste nøkkelen til Ollama. Lag en ny tjenestenøkkel i Skjoldlab (Innstillinger → Glimt og AI → AI → Tjenester) og lim den inn under Innstillinger → Ollama.`
+      : `${url} krever en nøkkel. Gjelder det Skjoldlab, lag en tjenestenøkkel der og lim den inn under Innstillinger → Ollama (eller OLLAMA_NOKKEL).`, { status: 502, kode: 'nokkel', url });
+    if (status === 403 && modell) return new OllamaFeil(`Skjoldlab gir ikke tilgang til modellen «${modell}»${t ? ': ' + t : ''}`, { status: 403, kode: 'ikke-tillatt', url });
+    if (status === 429) return new OllamaFeil(`Skjoldlab har for mange forespørsler fra Glimt akkurat nå. Prøv igjen om litt.`, { status: 429, kode: 'grense', url });
     if (status === 404 && modell) return new OllamaFeil(`Modellen «${modell}» finnes ikke på Ollama (${url}). Hent den med «ollama pull ${modell}».`, { status: 404, kode: 'ukjent-modell', url });
     if (/does not support thinking/i.test(t)) return new OllamaFeil(`Modellen «${modell}» kan ikke vise tenkingen. Slå av «Tenk» for denne samtalen.`, { status: 400, kode: 'tenking', url });
     if (/does not support (images|vision)|image input/i.test(t)) return new OllamaFeil(`Modellen «${modell}» kan ikke lese bilder. Velg en modell med syn (f.eks. llava eller gemma3).`, { status: 400, kode: 'syn', url });
@@ -140,10 +152,12 @@ function lagOllama({ urler, fetch: hent = fetch, cacheMs = 15000, tidsavbruddMs 
       try {
         const v = await hentJson(url, '/api/version', { ms: 4000 });
         const t = await hentJson(url, '/api/tags', { ms: 6000 });
-        return { url, ok: true, versjon: v.version || '', ms: Date.now() - t0, antall: (t.models || []).length };
-      } catch (e) { return { url, ok: false, ms: Date.now() - t0, feil: e.message } }
+        // Inngangen i Skjoldlab sier fra om seg selv (skjoldlab.inngang). Da går kallene i Skjoldlabs kø.
+        const via = v.skjoldlab && v.skjoldlab.inngang ? 'skjoldlab' : 'ollama';
+        return { url, ok: true, versjon: v.version || '', ms: Date.now() - t0, antall: (t.models || []).length, via, ...(via === 'skjoldlab' && v.skjoldlab.versjon ? { skjoldlabVersjon: v.skjoldlab.versjon } : {}) };
+      } catch (e) { return { url, ok: false, ms: Date.now() - t0, feil: e.message, via: /\/api\/ai\/ollama$/.test(url) ? 'skjoldlab' : 'ollama' } }
     }));
-    return { konfigurert: liste.length > 0, servere };
+    return { konfigurert: liste.length > 0, nokkel: !!lesNokkel(), servere };
   }
 
   /** Hva modellen kan: completion, vision, thinking, tools, embedding. */
@@ -173,6 +187,7 @@ function lagOllama({ urler, fetch: hent = fetch, cacheMs = 15000, tidsavbruddMs 
 
   /**
    * Strømmer et svar fra /api/chat. Gir { innhold, tenking } for hver bit og til slutt { ferdig: true, info }.
+   * Via Skjoldlab kommer også { ko: { status: 'venter'|'i_gang', plass } } mens kallet står i kø (innhold og tenking er tomme).
    * melding: [{ role, content, images? }]. tenk: true/false/undefined (undefined = la være). valg: Ollama-options.
    */
   async function* chat({ modell, meldinger, tenk, valg = {}, signal, keepAlive }) {
@@ -183,7 +198,7 @@ function lagOllama({ urler, fetch: hent = fetch, cacheMs = 15000, tidsavbruddMs 
       const kropp = { model: modell, messages: meldinger, stream: true, ...(tenk !== undefined ? { think: !!tenk } : {}),
         ...(Object.keys(valg).length ? { options: valg } : {}), ...(keepAlive ? { keep_alive: keepAlive } : {}) };
       try {
-        r = await hent(u + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(kropp), signal });
+        r = await hent(u + '/api/chat', { method: 'POST', headers: hoder(true), body: JSON.stringify(kropp), signal });
       } catch (e) {
         if (signal && signal.aborted) throw Object.assign(new Error('Stoppet'), { name: 'AbortError' });
         sisteFeil = nettFeil(u, e); r = null; continue;
@@ -204,6 +219,8 @@ function lagOllama({ urler, fetch: hent = fetch, cacheMs = 15000, tidsavbruddMs 
       if (!l.trim()) return null;
       let j; try { j = JSON.parse(l) } catch (e) { return null }
       if (j.error) throw svarFeil(url, 500, j.error, modell);
+      // Køstatus fra Skjoldlab-inngangen (tom bit med skjoldlab.ko).
+      if (j.skjoldlab && j.skjoldlab.ko) return { ko: { status: String(j.skjoldlab.ko), plass: Number(j.skjoldlab.plass) || 0 }, innhold: '', tenking: '' };
       const m = j.message || {};
       const d = del(m.content || '');
       const ut = { innhold: d.innhold, tenking: (m.thinking || '') + d.tenking };
@@ -222,11 +239,11 @@ function lagOllama({ urler, fetch: hent = fetch, cacheMs = 15000, tidsavbruddMs 
         while ((i = buf.indexOf('\n')) >= 0) {
           const l = buf.slice(0, i); buf = buf.slice(i + 1);
           const ut = linje(l);
-          if (ut && (ut.innhold || ut.tenking)) yield ut;
+          if (ut && (ut.innhold || ut.tenking || ut.ko)) yield ut;
         }
       }
       const ut = linje(buf);
-      if (ut && (ut.innhold || ut.tenking)) yield ut;
+      if (ut && (ut.innhold || ut.tenking || ut.ko)) yield ut;
     } catch (e) {
       if (signal && signal.aborted) throw Object.assign(new Error('Stoppet'), { name: 'AbortError' });
       if (e instanceof OllamaFeil) throw e;
@@ -244,7 +261,7 @@ function lagOllama({ urler, fetch: hent = fetch, cacheMs = 15000, tidsavbruddMs 
     return { innhold, tenking, info };
   }
 
-  return { adresser, modeller, status, evner, chat, fullfør, tøm: () => { tagsBuffer = { at: 0, nøkkel: '', svar: null }; evneBuffer.clear() } };
+  return { adresser, harNokkel: () => !!lesNokkel(), modeller, status, evner, chat, fullfør, tøm: () => { tagsBuffer = { at: 0, nøkkel: '', svar: null }; evneBuffer.clear() } };
 }
 
 module.exports = { lagOllama, tolkUrler, lagTenkeDeler, gjettEvner, OllamaFeil };

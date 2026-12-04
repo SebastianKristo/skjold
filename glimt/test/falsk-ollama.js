@@ -1,6 +1,8 @@
 // En falsk Ollama for testene og skjermbildene: /api/version, /api/tags, /api/show og /api/chat (strømming som NDJSON).
 //   node test/falsk-ollama.js [port]      (standard 11434)
 // Svarene er faste, så testene vet hva som kommer. Alle forespørsler huskes i «forespørsler».
+// Med skjoldlab: true oppfører den seg som Ollama-inngangen i Skjoldlab: alt under /api/ai/ollama, nøkkel påkrevd (nokkel),
+// skjoldlab-feltet i /api/version og ko køstatus-linjer («venter») før svaret i /api/chat.
 'use strict';
 const http = require('http');
 
@@ -52,7 +54,7 @@ function svarFor(kropp) {
   return { innhold: 'Du skrev: ' + t.slice(0, 200) + (system ? ' (med instruksjoner)' : '') };
 }
 
-function start({ port = 0, delayMs = 4, logg = false } = {}) {
+function start({ port = 0, delayMs = 4, logg = false, skjoldlab = false, nokkel = '', ko = 0 } = {}) {
   const forespørsler = [];
   const server = http.createServer((req, res) => {
     let b = '';
@@ -60,16 +62,22 @@ function start({ port = 0, delayMs = 4, logg = false } = {}) {
     req.on('end', async () => {
       let kropp = {};
       try { kropp = b ? JSON.parse(b) : {} } catch (e) { /* tomt */ }
-      forespørsler.push({ sti: req.url, metode: req.method, kropp });
+      forespørsler.push({ sti: req.url, metode: req.method, kropp, nokkel: req.headers.authorization || '' });
       if (logg) console.log(req.method, req.url);
       const ut = (s, o) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) };
-      if (req.url === '/api/version') return ut(200, { version: '0.13.1' });
-      if (req.url === '/api/tags') return ut(200, { models: MODELLER.map(({ capabilities, ...m }) => ({ ...m, model: m.name, modified_at: '2026-11-20T10:00:00Z' })) });
-      if (req.url === '/api/show') {
+      let url = req.url;
+      if (skjoldlab) {
+        if (!url.startsWith('/api/ai/ollama/')) return ut(404, { error: 'ukjent' });
+        url = url.slice('/api/ai/ollama'.length);
+        if (req.headers.authorization !== `Bearer ${nokkel}`) return ut(401, { error: 'Ugyldig tjenestenøkkel' });
+      }
+      if (url === '/api/version') return ut(200, { version: '0.13.1', ...(skjoldlab ? { skjoldlab: { inngang: true, versjon: '5.3.0', ko: true } } : {}) });
+      if (url === '/api/tags') return ut(200, { models: MODELLER.map(({ capabilities, ...m }) => ({ ...m, model: m.name, modified_at: '2026-11-20T10:00:00Z' })) });
+      if (url === '/api/show') {
         const m = MODELLER.find(x => x.name === kropp.model);
         return m ? ut(200, { details: m.details, capabilities: m.capabilities }) : ut(404, { error: `model '${kropp.model}' not found` });
       }
-      if (req.url === '/api/chat') {
+      if (url === '/api/chat') {
         const m = MODELLER.find(x => x.name === kropp.model);
         if (!m) return ut(404, { error: `model '${kropp.model}' not found` });
         if (kropp.think && !m.capabilities.includes('thinking')) return ut(400, { error: `"${kropp.model}" does not support thinking` });
@@ -85,6 +93,9 @@ function start({ port = 0, delayMs = 4, logg = false } = {}) {
         res.on('close', () => { lukket = true });
         const bit = o => res.write(JSON.stringify({ model: m.name, created_at: new Date().toISOString(), ...o }) + '\n');
         const vent = ms => new Promise(r => setTimeout(r, ms));
+        // Skjoldlab bruker modellen: kallet venter i køen der.
+        for (let i = 0; i < ko && !lukket; i++) { bit({ message: { role: 'assistant', content: '' }, done: false, skjoldlab: { ko: 'venter', plass: ko - i + 1 } }); await vent(delayMs) }
+        if (ko) bit({ message: { role: 'assistant', content: '' }, done: false, skjoldlab: { ko: 'i_gang', kald: false } });
         for (let i = 0; i < tenking.length && !lukket; i += 12) { bit({ message: { role: 'assistant', content: '', thinking: tenking.slice(i, i + 12) }, done: false }); await vent(delayMs) }
         // Del opp i små biter, også midt i <think>-merkene, så tolkingen blir testet.
         for (let i = 0; i < innhold.length && !lukket; i += 7) { bit({ message: { role: 'assistant', content: innhold.slice(i, i + 7) }, done: false }); await vent(s.sakte ? 30 : delayMs) }

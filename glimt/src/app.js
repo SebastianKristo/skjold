@@ -85,8 +85,10 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     standardModell: () => store.innstillinger.hent('standardModell', '') || String(env.OLLAMA_MODELL || env.OLLAMA_MODEL || '').trim(),
     tittelModell: () => store.innstillinger.hent('tittelModell', '') || String(env.GLIMT_TITTELMODELL || '').trim(),
     keepAlive: () => store.innstillinger.hent('keepAlive', '') || String(env.OLLAMA_KEEP_ALIVE || '').trim(),
+    // Nøkkelen til Ollama-adressen (Skjoldlab-inngangen). Blir på serveren: sendes aldri til nettleseren.
+    ollamaNokkel: () => store.innstillinger.hent('ollamaNokkel', '') || String(env.OLLAMA_NOKKEL || '').trim(),
   };
-  const ollama = lagOllama({ urler: innst.ollamaUrler, fetch: hent });
+  const ollama = lagOllama({ urler: innst.ollamaUrler, nokkel: innst.ollamaNokkel, fetch: hent });
   const aktive = new Map();          // samtale-id → { ac, bruker }
   const feilForsøk = new Map();      // ip → { n, at } (innlogging)
 
@@ -240,6 +242,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
         try {
           for await (const d of ollama.chat({ modell, meldinger, tenk, valg, signal: ac.signal, keepAlive: innst.keepAlive() || undefined })) {
             if (d.ferdig) { info = d.info; continue }
+            if (d.ko) { skriv({ t: 'ko', status: d.ko.status, plass: d.ko.plass }); continue }   // venter i Skjoldlabs kø
             if (d.tenking) { tenking += d.tenking; skriv({ t: 'tenk', d: d.tenking }) }
             if (d.innhold) { innhold += d.innhold; skriv({ t: 'tekst', d: d.innhold }) }
             if (Date.now() - sistLagret > 2000) { lagre(); sistLagret = Date.now() }
@@ -501,6 +504,12 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
         store.innstillinger.sett('ollamaUrler', l.length ? l : null);
       }
       for (const n of ['standardModell', 'tittelModell', 'keepAlive']) if (k[n] !== undefined) store.innstillinger.sett(n, String(k[n] || '').trim().slice(0, 200) || null);
+      // Nøkkelen: en ny verdi bytter den, '' eller null fjerner den. Den sendes aldri tilbake.
+      if (k.ollamaNokkel !== undefined) {
+        const nk = String(k.ollamaNokkel || '').trim();
+        if (nk && (nk.length < 8 || nk.length > 500 || /\s/.test(nk))) throw new HttpFeil(400, 'Ugyldig nøkkel. Lim inn hele tjenestenøkkelen fra Skjoldlab (skl_…).');
+        store.innstillinger.sett('ollamaNokkel', nk || null);
+      }
       ollama.tøm();
       return send(res, 200, innstillingerUt());
     }
@@ -572,6 +581,9 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
       ollamaUrler: store.innstillinger.hent('ollamaUrler', null) || [], ollamaUrlerMiljo: tolkUrler(env.OLLAMA_URL || ''), ollamaUrlerIBruk: ollama.adresser(),
       standardModell: store.innstillinger.hent('standardModell', '') || '', standardModellMiljo: String(env.OLLAMA_MODELL || env.OLLAMA_MODEL || ''),
       tittelModell: store.innstillinger.hent('tittelModell', '') || '', keepAlive: store.innstillinger.hent('keepAlive', '') || '',
+      // Bare om nøkkelen er satt, aldri selve nøkkelen.
+      ollamaNokkelSatt: !!store.innstillinger.hent('ollamaNokkel', ''), ollamaNokkelMiljo: !!String(env.OLLAMA_NOKKEL || '').trim(),
+      viaSkjoldlab: ollama.adresser().some(u => /\/api\/ai\/ollama$/.test(u)),
       cloud: !!cloud, versjon,
     };
   }
