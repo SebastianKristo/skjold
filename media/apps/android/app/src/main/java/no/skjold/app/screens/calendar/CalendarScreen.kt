@@ -76,6 +76,7 @@ import no.skjold.core.util.ArrLabels
 import no.skjold.core.util.CalendarDates
 import no.skjold.core.util.isGenericEpisodeTitle
 import java.time.LocalDate
+import no.skjold.app.ui.trykkbar
 
 /** «Kalender»: week strip, Følger/Alle, one section per day with time pill, PREMIERE and download status. */
 @Composable
@@ -234,7 +235,7 @@ private fun CalendarRow(item: CalendarItem, onOpen: (() -> Unit)?) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier)
+                .then(if (onOpen != null) Modifier.trykkbar(onClick = onOpen) else Modifier)
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

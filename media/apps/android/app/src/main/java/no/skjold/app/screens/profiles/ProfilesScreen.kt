@@ -71,6 +71,7 @@ import no.skjold.core.model.AvatarColors
 import no.skjold.core.model.Profile
 import no.skjold.core.model.ProfileAvatar
 import no.skjold.core.ui.ProfilesViewModel
+import no.skjold.app.ui.trykkbar
 
 /**
  * «Hvem ser på?» (docs/PROFILES.md): round avatars, «BARN» badge, «Legg til profil» for admins and a PIN pad.
@@ -184,7 +185,7 @@ private fun AddProfileTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .trykkbar(onClick = onClick)
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -266,7 +267,7 @@ private fun PinKey(key: String, onClick: () -> Unit) {
             .size(72.dp)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = if (key == "<") 0f else 0.1f))
-            .clickable(onClick = onClick),
+            .trykkbar(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         if (key == "<") {

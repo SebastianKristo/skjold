@@ -130,6 +130,7 @@ import no.skjold.player.PlayerUiState
 import no.skjold.player.PlayerViewModel
 import no.skjold.player.PartySyncState
 import java.util.Locale
+import no.skjold.app.ui.trykkbar
 
 private enum class Panel { None, Tracks, Quality, SubtitleSearch }
 
@@ -567,7 +568,7 @@ private fun SkipPill(text: String, onClick: () -> Unit, modifier: Modifier = Mod
         modifier
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.92f))
-            .clickable(onClick = onClick)
+            .trykkbar(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -654,7 +655,7 @@ private fun SmallButton(text: String, accent: Boolean, progress: Float? = null, 
                     Modifier
                 },
             )
-            .clickable(onClick = onClick)
+            .trykkbar(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Text(text, color = if (accent) Skj.colors.onAccent else Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
@@ -694,7 +695,7 @@ private fun OptionRow(label: String, detail: String?, selected: Boolean, onClick
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .trykkbar(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

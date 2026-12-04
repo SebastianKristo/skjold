@@ -320,7 +320,7 @@ struct SettingsView: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .skjoldPlainButton()
         .accessibilityLabel(choice.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

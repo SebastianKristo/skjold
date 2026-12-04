@@ -47,7 +47,7 @@ struct MacSettingsScreen: View {
                     .frame(height: 36)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .skjoldPlainButton()
                 .padding(.bottom, 6)
                 // Demoen («Prøv uten server») har bare kontosiden med «Avslutt demo».
                 group(model.user?.displayName ?? "Konto",
@@ -89,7 +89,7 @@ struct MacSettingsScreen: View {
                     .background(RoundedRectangle(cornerRadius: WebUI.rSM).fill(p == page ? WebUI.fill : .clear))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .skjoldPlainButton()
                 .padding(.horizontal, 8)
                 .overlay(alignment: .leading) {
                     if p == page { Rectangle().fill(WebUI.accent).frame(width: 3) }
@@ -387,7 +387,7 @@ private struct MacGeneralSettings: View {
                                 .padding(10)
                                 .skjoldGlass(.regular, cornerRadius: WebUI.rMD, tint: icon == choice ? WebUI.accent.opacity(0.2) : nil, interactive: true)
                             }
-                            .buttonStyle(.plain)
+                            .skjoldPlainButton()
                         }
                     }
                     .padding(16)
@@ -572,7 +572,7 @@ private struct MacServerAdminLinks: View {
                     .frame(height: 48)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .skjoldPlainButton()
             }
         }
     }

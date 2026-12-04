@@ -2,7 +2,6 @@ package no.skjold.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +40,7 @@ import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
 import no.skjold.core.model.ProfileAvatar
 import no.skjold.core.util.StatusTone
+import no.skjold.app.ui.trykkbar
 
 // Small building blocks for the calendar, «Søk og last ned», the server queue and «Hvem ser på?».
 
@@ -114,7 +114,7 @@ fun SmallActionButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
             .clip(CircleShape)
             .background(if (accent) c.accent.copy(alpha = if (enabled) 1f else 0.4f) else c.glass)
             .border(0.5.dp, if (accent) Color.Transparent else c.separator, CircleShape)
-            .clickable(enabled = enabled && !busy, onClick = onClick)
+            .trykkbar(enabled = enabled && !busy, onClick = onClick)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -206,7 +206,7 @@ fun ProfileTile(
     Column(
         modifier
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .trykkbar(onClick = onClick)
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),

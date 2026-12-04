@@ -75,6 +75,7 @@ import no.skjold.core.model.Device
 import no.skjold.core.model.SystemInfo
 import no.skjold.core.util.formatBytes
 import no.skjold.core.util.languageName
+import no.skjold.app.ui.trykkbar
 
 /** Languages offered for subtitles / audio (ISO 639-2/B as used by the server). */
 val preferenceLanguages = listOf("nor", "eng", "swe", "dan", "fin", "ger", "fre", "spa", "ita", "jpn", "kor")
@@ -462,7 +463,7 @@ private fun ValueRow(title: String, value: String, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .trykkbar(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -514,7 +515,7 @@ private fun ActionRow(title: String, destructive: Boolean = false, onClick: () -
         color = if (destructive) MaterialTheme.colorScheme.error else Skj.colors.accent,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .trykkbar(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     )
 }

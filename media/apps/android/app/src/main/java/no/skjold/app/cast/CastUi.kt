@@ -64,6 +64,7 @@ import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
 import no.skjold.core.util.formatClock
 import no.skjold.core.util.languageName
+import no.skjold.app.ui.trykkbar
 
 /**
  * Chromecast button (MediaRouteButton: device picker / connected state) – nothing when Cast isn't available.
@@ -333,7 +334,7 @@ private fun Picker(title: String, value: String, onClick: () -> Unit) {
             .clip(RoundedCornerShape(16.dp))
             .background(c.glass)
             .border(0.5.dp, c.separator, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .trykkbar(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Text(title, color = c.secondaryLabel, style = MaterialTheme.typography.labelSmall)
@@ -365,7 +366,7 @@ private fun Volume(state: CastUiState, cast: CastController) {
 @Composable
 private fun UpNextRow(entry: CastEntry, onClick: () -> Unit) {
     val c = Skj.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).trykkbar(onClick = onClick).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         SkjoldImage(
             Skjold.graph.urls.image(entry.imagePath, 320),
             contentDescription = null,

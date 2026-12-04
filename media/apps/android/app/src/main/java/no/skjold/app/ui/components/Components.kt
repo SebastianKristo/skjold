@@ -98,6 +98,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
+import no.skjold.app.ui.trykkbar
 
 // ---------------------------------------------------------------- surfaces
 
@@ -461,7 +462,7 @@ fun <T : BaseItem> Shelf(
     val firstAppearance = rememberFirstAppearance()
     Column {
         if (onSeeAll != null) {
-            SectionHeader(title, Modifier.clickable(onClickLabel = "Se alle", onClick = onSeeAll)) {
+            SectionHeader(title, Modifier.trykkbar(onClickLabel = "Se alle", onClick = onSeeAll)) {
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Se alle", tint = Skj.colors.secondaryLabel)
             }
         } else {

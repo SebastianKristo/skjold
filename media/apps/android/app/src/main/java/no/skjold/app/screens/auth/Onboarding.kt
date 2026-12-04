@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import no.skjold.app.R
+import no.skjold.app.ui.trykkbar
 
 // Shared setup / sign-in template (CLAUDE.md rule 3, same as the Apple OnboardingComponents):
 // black canvas with a breathing glow at the top (indigo left, Skjold amber right; warmer on sign-in),
@@ -291,7 +292,7 @@ fun OnboardingPrimaryButton(text: String, onClick: () -> Unit, loading: Boolean 
             .height(58.dp)
             .clip(CircleShape)
             .background(Color(0xFFF0F0F0).copy(alpha = if (enabled) 1f else 0.5f))
-            .clickable(enabled = enabled && !loading, onClick = onClick),
+            .trykkbar(enabled = enabled && !loading, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         if (loading) {
@@ -312,7 +313,7 @@ fun OnboardingSecondaryButton(text: String, icon: ImageVector?, onClick: () -> U
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.08f))
             .border(1.dp, OnboardingPalette.fieldStroke, CircleShape)
-            .clickable(enabled = !loading, onClick = onClick),
+            .trykkbar(enabled = !loading, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -346,7 +347,7 @@ fun OnboardingBackButton(contentDescription: String, onClick: () -> Unit) {
             .clip(CircleShape)
             .background(Color(0x594D4D8C))
             .border(0.5.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-            .clickable(onClick = onClick),
+            .trykkbar(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(30.dp))
