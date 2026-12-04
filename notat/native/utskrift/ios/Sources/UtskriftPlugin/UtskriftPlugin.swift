@@ -1,16 +1,68 @@
 import Foundation
 import UIKit
 import Capacitor
+import AuthenticationServices
 
 // Skriver ut det appvisningen viser. Siden som skal skrives ut legges inn i visningen av web-appen
 // (bare synlig i utskrift, med @media print), så skrifter og matte er de samme som i appen.
+// Har også innloggingsvinduet («Logg inn med Skjold»): Apples eget vindu for innlogging (ASWebAuthenticationSession),
+// som de andre Skjold-appene. Det lukker seg selv når siden går til skjoldnotat://.
 @objc(UtskriftPlugin)
-public class UtskriftPlugin: CAPPlugin, CAPBridgedPlugin {
+public class UtskriftPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentationContextProviding {
     public let identifier = "UtskriftPlugin"
     public let jsName = "Utskrift"
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "skrivUt", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "skrivUt", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "loggInn", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "lukkInnlogging", returnType: CAPPluginReturnPromise)
     ]
+
+    private var innlogging: ASWebAuthenticationSession?
+
+    /// Åpner url i innloggingsvinduet. Svarer {url} når siden går til skjoldnotat://…, eller {avbrutt: true}.
+    @objc func loggInn(_ call: CAPPluginCall) {
+        guard let tekst = call.getString("url"), let url = URL(string: tekst) else {
+            call.reject("Mangler adressen til innloggingen")
+            return
+        }
+        let skjema = call.getString("skjema") ?? "skjoldnotat"
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.innlogging?.cancel()
+            let okt = ASWebAuthenticationSession(url: url, callbackURLScheme: skjema) { [weak self] svar, feil in
+                self?.innlogging = nil
+                if let svar = svar {
+                    call.resolve(["url": svar.absoluteString])
+                } else if let feil = feil as? ASWebAuthenticationSessionError, feil.code == .canceledLogin {
+                    call.resolve(["avbrutt": true])
+                } else {
+                    call.reject(feil?.localizedDescription ?? "Innloggingen feilet")
+                }
+            }
+            okt.presentationContextProvider = self
+            okt.prefersEphemeralWebBrowserSession = false
+            self.innlogging = okt
+            if !okt.start() {
+                self.innlogging = nil
+                call.reject("Fikk ikke åpnet innloggingsvinduet")
+            }
+        }
+    }
+
+    /// Lukker innloggingsvinduet (appen har fått svaret fra serveren).
+    @objc func lukkInnlogging(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            self?.innlogging?.cancel()
+            self?.innlogging = nil
+            call.resolve()
+        }
+    }
+
+    public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        if let vindu = bridge?.viewController?.view.window { return vindu }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return scene?.windows.first(where: { $0.isKeyWindow }) ?? scene?.windows.first ?? ASPresentationAnchor()
+    }
 
     @objc func skrivUt(_ call: CAPPluginCall) {
         let navn = call.getString("navn") ?? "Skjold Notat"

@@ -1,57 +1,56 @@
 import React, { useEffect, useState } from 'react';
-import { Wordmark } from './icons.jsx';
-import { AppIcon } from './appicons.jsx';
 import { SKJOLD_RING } from './Avatar.jsx';
-import { openExternal } from './api.js';
-import { isCapacitor, closeBrowser } from './native.js';
+import { isCapacitor, openLoginWindow, waitForLogin } from './native.js';
 import { isNativeApp, chooseServer, shortServer, SERVER_EKSEMPEL } from './server.js';
+import {
+  OnboardingScaffold, OnboardingTitle, BrandWordmark, BrandMark, BackButton, ServerChip, FieldBox, FieldRow, PasswordRow,
+  ErrorRow, StatusRow, PrimaryButton, SecondaryButton, OrDivider, AdvancedToggle, OnbIcon,
+} from './Onboarding.jsx';
 
-// Velkomst, innlogging og (i Mac- og mobilappen) valg av server.
-// Vises i stedet for appen når ingen er logget inn.
+// Velkomst, innlogging og (i Mac- og mobilappen) valg av server. Vises i stedet for appen når ingen er logget inn.
+// Samme mal som de andre Skjold-appene (Onboarding.jsx): svart med glød øverst, merket øverst til venstre,
+// stor tittel og skjema nederst, felt med ikon foran, rød ramme og rød feillinje, hvit kapselknapp.
 
-const field = { width: '100%', boxSizing: 'border-box', height: 44, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--s2)', color: 'var(--text)', padding: '0 13px', font: 'inherit', fontSize: 15, outline: 'none' };
-const primary = { width: '100%', height: 44, borderRadius: 10, border: 0, background: 'var(--text)', color: 'var(--bg)', font: 'inherit', fontSize: 15, fontWeight: 600, cursor: 'pointer' };
-const secondary = { ...primary, background: 'var(--s3)', color: 'var(--text)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 };
-const link = { background: 'none', border: 0, padding: 0, font: 'inherit', fontSize: 13.5, color: 'var(--muted)', cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3 };
-const label = { fontSize: 12, fontFamily: 'var(--mono)', letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--faint)', margin: '0 0 6px' };
+const FORGOT = 'Glemt passordet? Spør administratoren av serveren.';
+const STANDARD_PORT = 8081;   // web-appen i docker-compose
 const nett = e => e?.message === 'Failed to fetch' || e?.name === 'TypeError' ? 'Fikk ikke kontakt med serveren' : e?.message || 'Noe gikk galt';
 
 export const SkjoldRing = ({ size = 18 }) => <span style={{ width: size, height: size, borderRadius: '50%', background: SKJOLD_RING, boxSizing: 'border-box', padding: 2, display: 'inline-block', flex: 'none' }}>
   <span style={{ display: 'block', width: '100%', height: '100%', borderRadius: '50%', background: 'var(--s3)' }} /></span>;
 
-// Innlogging i nettleseren (Skjold eller egen SSO). Appen venter på svaret fra serveren.
-// I mobilappene åpnes innloggingen i appens nettleservindu. app=1 gjør at serveren viser «Tilbake til Skjold Notat»
-// (skjoldnotat://) når den er ferdig, og vinduet lukkes så snart appen har fått svaret.
-export async function ssoLogin(base, start, sync, toast) {
+// Innlogging i et eget vindu (Skjold eller egen SSO). Appen venter på svaret fra serveren.
+// iPhone og iPad: Apples innloggingsvindu, som lukker seg selv. app=1 gjør at serveren sender appen tilbake (skjoldnotat://).
+export async function ssoLogin(base, start, sync) {
   const state = Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2, '0')).join('');
-  await openExternal(`${base}${start}?state=${state}${isCapacitor() ? '&app=1' : ''}`);
-  toast?.('Fullfør innloggingen i vinduet som åpnet seg');
-  for (let i = 0; i < 120; i++) {
-    await new Promise(r => setTimeout(r, 1500));
-    const r = await fetch(`${base}/api/sso/poll?state=${state}`).catch(() => null); if (!r) continue;
-    if (r.status === 200) { const j = await r.json(); closeBrowser(); sync.useToken(j.token, j.email); return; }
-    if (r.status !== 202) { const j = await r.json().catch(() => ({})); closeBrowser(); toast?.(j.error || 'Innloggingen feilet'); return; }
-  }
+  const vindu = await openLoginWindow(`${base}${start}?state=${state}${isCapacitor() ? '&app=1' : ''}`);
+  const j = await waitForLogin(base, state, vindu);
+  sync.useToken(j.token, j.email);
 }
 
-function Shell({ children, foot }) {
-  return <div style={{ position: 'fixed', inset: 0, overflow: 'auto', background: 'var(--bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 'calc(env(safe-area-inset-top) + 24px) 16px calc(env(safe-area-inset-bottom) + 24px)', boxSizing: 'border-box' }}>
-    <div className="drag" style={{ position: 'fixed', top: 0, left: 0, right: 0, height: 28 }} />
-    <div style={{ flex: 1, minHeight: 24 }} />
-    <div style={{ width: '100%', maxWidth: 400 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 36 }}><AppIcon size={36} /><Wordmark size={17} /></div>
-      {children}
-    </div>
-    <div style={{ flex: 1.4, minHeight: 24 }} />
-    {foot && <div style={{ fontSize: 12, color: 'var(--faint)', fontFamily: 'var(--mono)', textAlign: 'center' }}>{foot}</div>}
-  </div>;
+// Adressene som prøves for det brukeren skrev. Auto: HTTPS, så HTTP, så standardporten.
+function kandidater(tekst, protokoll, port) {
+  let t = tekst.trim().replace(/\/+$/, '');
+  if (!t) return [];
+  const harProtokoll = /^https?:\/\//i.test(t);
+  if (harProtokoll) { if (protokoll === 'auto') { const u = new URL(t); if (port) u.port = String(port); return [u.origin + u.pathname.replace(/\/$/, '')]; } t = t.replace(/^https?:\/\//i, ''); }
+  const [vert, ...sti] = t.split('/');
+  const harPort = /:\d+$/.test(vert);
+  const v = port ? vert.replace(/:\d+$/, '') + ':' + port : vert;
+  const rest = sti.length ? '/' + sti.join('/') : '';
+  if (protokoll === 'https') return [`https://${v}${rest}`];
+  if (protokoll === 'http') return [`http://${v}${rest}`];
+  const ut = [`https://${v}${rest}`, `http://${v}${rest}`];
+  if (!port && !harPort) ut.push(`http://${vert}:${STANDARD_PORT}${rest}`);
+  return ut;
 }
-const Title = ({ children, sub }) => <div style={{ marginBottom: 26 }}>
-  <h1 style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-.01em', margin: '0 0 8px' }}>{children}</h1>
-  {sub && <div style={{ fontSize: 14.5, color: 'var(--muted)', lineHeight: 1.5 }}>{sub}</div>}</div>;
-const Or = ({ children = 'eller' }) => <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '22px 0', color: 'var(--faint)', fontSize: 12.5 }}>
-  <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />{children}<span style={{ flex: 1, height: 1, background: 'var(--line)' }} /></div>;
-const Err = ({ children }) => children ? <div role="alert" style={{ color: 'var(--red-fg)', fontSize: 13.5, lineHeight: 1.4 }}>{children}</div> : null;
+
+async function finnServer(liste) {
+  for (const u of liste) {
+    const r = await fetch(u + '/api/health', { signal: AbortSignal.timeout?.(6000) }).catch(() => null);
+    if (r && r.ok) return u;
+  }
+  return null;
+}
 
 export default function AuthGate({ data, setData, sync, toast }) {
   const native = isNativeApp();
@@ -61,10 +60,13 @@ export default function AuthGate({ data, setData, sync, toast }) {
   const [mode, setMode] = useState('login');     // login | register
   const [f, setF] = useState({ name: '', email: '', password: '', code: '' });
   const [need, setNeed] = useState({ totp: false });
-  const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  const [server, setServer] = useState(native ? base : '');
+  const [err, setErr] = useState(''), [busy, setBusy] = useState('');
+  const [server, setServer] = useState(native ? shortServer(base) : '');
   const [askServer, setAskServer] = useState(native && !base);
-  const upd = k => e => setF(x => ({ ...x, [k]: e.target.value }));
+  const [avansert, setAvansert] = useState(false);
+  const [protokoll, setProtokoll] = useState('auto');
+  const [port, setPort] = useState('');
+  const upd = k => e => { setF(x => ({ ...x, [k]: e.target.value })); if (err) setErr(''); };
 
   const load = () => {
     if (!base) return;
@@ -76,84 +78,106 @@ export default function AuthGate({ data, setData, sync, toast }) {
   };
   useEffect(() => { if (!askServer) load(); }, [base, askServer]);
 
-  const run = async fn => { setBusy(true); setErr(''); try { await fn(); } catch (e) { setErr(nett(e)); } finally { setBusy(false); } };
+  const run = async (hva, fn) => { setBusy(hva); setErr(''); try { await fn(); } catch (e) { if (!e?.avbrutt) setErr(nett(e)); } finally { setBusy(''); } };
   const skjoldOn = !!(info?.skjold?.login || sso?.skjold);
-  const skjoldBtn = <button type="button" style={secondary} disabled={busy} onClick={() => ssoLogin(base, '/api/auth/skjold/start', sync, toast)}><SkjoldRing />Logg inn med Skjold</button>;
-  const changeServer = native && <button type="button" style={link} onClick={() => { setServer(base); setAskServer(true); }}>Bytt server</button>;
-  const foot = base ? shortServer(base) : '';
+  const tilServer = () => { setServer(shortServer(base)); setErr(''); setAskServer(true); };
+  const chip = base ? <ServerChip name={shortServer(base).replace(/:\d+$/, '')} address={base} /> : null;
 
   // Mac og mobil: første steg er å skrive inn serveradressen.
-  if (askServer) return <Shell>
-    <Title sub="Skriv inn adressen til Skjold Notat-serveren din. Du finner den der serveren kjører, for eksempel på Unraid eller i Skjold Cloud.">Koble til serveren</Title>
-    <form onSubmit={e => { e.preventDefault(); run(async () => {
-      let u = server.trim().replace(/\/+$/, ''); if (!u) throw new Error('Skriv inn en adresse');
-      if (!/^https?:\/\//i.test(u)) u = (/^(\d+\.){3}\d+(:\d+)?$|^[\w-]+(:\d+)?$|\.local(:\d+)?$/.test(u) ? 'http://' : 'https://') + u;
-      const r = await fetch(u + '/api/health').catch(() => null);
-      if (!r || !r.ok) throw new Error('Fant ingen Skjold Notat-server på ' + shortServer(u));
+  if (askServer) return <OnboardingScaffold top={<>{base ? <BackButton onClick={() => setAskServer(false)} label="Avbryt" /> : <BrandWordmark />}</>}>
+    <OnboardingTitle title={'Koble til\nserveren'} subtitle="Skriv inn adressen til Skjold Notat-serveren din." />
+    <form onSubmit={e => { e.preventDefault(); run('server', async () => {
+      if (!server.trim()) throw new Error('Skriv inn adressen til serveren.');
+      if (port && !/^\d{1,5}$/.test(port)) throw new Error('Porten må være et tall.');
+      let liste; try { liste = kandidater(server, protokoll, port); } catch { throw new Error('Adressen ser ikke riktig ut.'); }
+      const u = await finnServer(liste);
+      if (!u) throw new Error('Fant ingen Skjold Notat-server på ' + shortServer(liste[0]) + '.');
       chooseServer(); setData(d => ({ ...d, server: u })); setAskServer(false);
-    }); }} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div><div style={label}>Serveradresse</div>
-        <input value={server} onChange={e => setServer(e.target.value)} placeholder={SERVER_EKSEMPEL} autoFocus autoCapitalize="none" autoCorrect="off" inputMode="url" style={{ ...field, fontFamily: 'var(--mono)', fontSize: 14 }} /></div>
-      <div style={{ fontSize: 12.5, color: 'var(--faint)' }}>På hjemmenettet, for eksempel <span style={{ fontFamily: 'var(--mono)' }}>http://192.168.1.20:8081</span></div>
-      <Err>{err}</Err>
-      <button style={primary} disabled={busy}>{busy ? 'Kobler til …' : 'Fortsett'}</button>
+    }); }} className="onb-stack" style={{ gap: 18 }}>
+      <FieldBox error={!!err}>
+        <FieldRow icon="server" label="Serveradresse" placeholder={shortServer(SERVER_EKSEMPEL)} value={server} onChange={e => { setServer(e.target.value); setErr(''); }}
+          autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url" />
+      </FieldBox>
+      <ErrorRow message={err} />
+      <AdvancedToggle open={avansert} onToggle={() => setAvansert(a => !a)} />
+      {avansert && <div className="onb-advanced">
+        <div className="onb-label">Protokoll</div>
+        <div className="onb-seg" role="group" aria-label="Protokoll">
+          {[['auto', 'Auto'], ['https', 'HTTPS'], ['http', 'HTTP']].map(([k, n]) => <button key={k} type="button" aria-pressed={protokoll === k} onClick={() => setProtokoll(k)}>{n}</button>)}
+        </div>
+        <FieldBox><FieldRow icon="hash" label="Port" placeholder={`Port (valgfritt, f.eks. ${STANDARD_PORT})`} value={port} onChange={e => setPort(e.target.value.replace(/\D/g, ''))} inputMode="numeric" /></FieldBox>
+        <p className="onb__hint onb__hint--local" style={{ textAlign: 'left', margin: '0 6px' }}>Auto prøver HTTPS, så HTTP, så port {STANDARD_PORT}. På hjemmenettet, for eksempel <span>192.168.1.20:{STANDARD_PORT}</span></p>
+      </div>}
+      <PrimaryButton loading={busy === 'server'}>Fortsett</PrimaryButton>
     </form>
-  </Shell>;
+  </OnboardingScaffold>;
 
-  if (!info) return <Shell foot={foot}><div style={{ color: 'var(--muted)', fontSize: 14 }}>Kobler til …</div></Shell>;
+  if (!info) return <OnboardingScaffold top={<><BrandMark height={30} />{chip}</>}><StatusRow text="Kobler til …" /></OnboardingScaffold>;
 
-  if (info.error) return <Shell foot={foot}>
-    <Title sub={`${info.error}${base ? ' på ' + shortServer(base) : ''}. Sjekk at serveren kjører og at du er på riktig nett.`}>Ingen kontakt</Title>
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <button style={primary} onClick={load}>Prøv igjen</button>
-      {native && <button style={secondary} onClick={() => { setServer(base); setAskServer(true); }}>Bytt server</button>}
+  if (info.error) return <OnboardingScaffold top={<><BrandMark height={30} />{chip}</>}>
+    <OnboardingTitle title={'Ingen\nkontakt'} subtitle={`${info.error}${base ? ' på ' + shortServer(base) : ''}. Sjekk at serveren kjører og at du er på riktig nett.`} />
+    <div className="onb-stack">
+      <PrimaryButton onClick={load}>Prøv igjen</PrimaryButton>
+      {native && <SecondaryButton icon={<OnbIcon name="server" />} onClick={tilServer}>Bytt server</SecondaryButton>}
     </div>
-  </Shell>;
+  </OnboardingScaffold>;
+
+  const top = <>{native ? <BackButton onClick={tilServer} label="Bytt server" /> : <BrandMark height={30} />}{chip}</>;
+  const skjoldKnapp = <SecondaryButton icon={<BrandMark height={13} />} loading={busy === 'skjold'} onClick={() => run('skjold', () => ssoLogin(base, '/api/auth/skjold/start', sync))}>Logg inn med Skjold</SecondaryButton>;
 
   // Førstegangsoppsett: serveren har ingen administrator ennå.
-  if (info.needsAdmin) return <Shell foot={foot}>
-    <Title sub="Serveren er ny og har ingen brukere ennå. Den første kontoen blir administrator.">Velkommen til Skjold Notat</Title>
+  if (info.needsAdmin) return <OnboardingScaffold top={top}>
+    <OnboardingTitle title={'Velkommen til\nSkjold Notat'} subtitle="Serveren er ny. Den første kontoen blir administrator." />
     {skjoldOn && <>
-      {skjoldBtn}
-      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 10, lineHeight: 1.45 }}>Serveren er koblet til Skjold Cloud. {info.skjold?.kontoEpost ? <>Eieren av koblingen, <span style={{ color: 'var(--text3)' }}>{info.skjold.kontoEpost}</span>, blir administrator.</> : 'Eieren av koblingen blir administrator.'}</div>
-      <Or>eller lag en egen administrator</Or>
+      {skjoldKnapp}
+      <p className="onb__hint" style={{ textAlign: 'left', margin: '0 6px' }}>{info.skjold?.kontoEpost ? `Eieren av koblingen til Skjold Cloud, ${info.skjold.kontoEpost}, blir administrator.` : 'Eieren av koblingen til Skjold Cloud blir administrator.'}</p>
+      <OrDivider label="eller lag en egen administrator" />
     </>}
-    {!skjoldOn && info.skjold?.koblet && <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 18 }}>Serveren er koblet til Skjold Cloud, men «Logg inn med Skjold» er ikke slått på der.</div>}
-    <form onSubmit={e => { e.preventDefault(); run(async () => {
+    <form onSubmit={e => { e.preventDefault(); run('admin', async () => {
+      if (!f.email.trim() || !f.password) throw new Error('Skriv inn e-post og passord.');
       const r = await fetch(base + '/api/setup/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: f.name, email: f.email, password: f.password }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { if (r.status === 403) load(); throw new Error(j.error || 'Feil ' + r.status); }
       sync.useToken(j.token, j.email); toast?.('Du er administrator');
-    }); }} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div><div style={label}>Navn</div><input value={f.name} onChange={upd('name')} autoComplete="name" placeholder="Ola Nordmann" style={field} /></div>
-      <div><div style={label}>E-post</div><input type="email" value={f.email} onChange={upd('email')} autoComplete="email" autoCapitalize="none" placeholder="ola@eksempel.no" style={field} /></div>
-      <div><div style={label}>Passord</div><input type="password" value={f.password} onChange={upd('password')} autoComplete="new-password" placeholder="Minst 8 tegn" style={field} /></div>
-      <Err>{err}</Err>
-      <button style={primary} disabled={busy}>{busy ? 'Lager konto …' : 'Lag administrator'}</button>
+    }); }} className="onb-stack" style={{ gap: 18 }}>
+      <FieldBox error={!!err}>
+        <FieldRow icon="person" label="Navn" value={f.name} onChange={upd('name')} autoComplete="name" />
+        <FieldRow icon="mail" label="E-post" type="email" value={f.email} onChange={upd('email')} autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+        <PasswordRow label="Passord (minst 8 tegn)" value={f.password} onChange={upd('password')} autoComplete="new-password" />
+      </FieldBox>
+      <ErrorRow message={err} />
+      <PrimaryButton loading={busy === 'admin'}>Lag administrator</PrimaryButton>
     </form>
-    {changeServer && <div style={{ marginTop: 18 }}>{changeServer}</div>}
-  </Shell>;
+  </OnboardingScaffold>;
 
   // Innlogging
   const reg = mode === 'register';
-  return <Shell foot={foot}>
-    <Title sub={reg ? 'Lag en konto på denne serveren.' : 'Logg inn for å se notatene dine.'}>{reg ? 'Opprett konto' : 'Logg inn'}</Title>
-    {skjoldOn && !reg && <>{skjoldBtn}<Or>eller med e-post</Or></>}
-    <form onSubmit={e => { e.preventDefault(); run(async () => {
-      try { await sync.login(f.email, f.password, reg, f.code); }
+  return <OnboardingScaffold warm top={reg ? <><BackButton onClick={() => { setMode('login'); setErr(''); }} />{chip}</> : top}>
+    <OnboardingTitle title={reg ? 'Opprett\nkonto' : 'Logg inn'} subtitle={reg ? 'Lag en konto på denne serveren.' : 'Logg inn for å se notatene dine.'} />
+    <form onSubmit={e => { e.preventDefault(); run('passord', async () => {
+      if (!f.email.trim()) throw new Error('Skriv inn e-posten din.');
+      if (!f.password) throw new Error('Skriv inn passordet ditt.');
+      try { await sync.login(f.email.trim(), f.password, reg, f.code); }
       catch (x) { if (x.needTotp) setNeed({ totp: true }); throw x; }
-    }); }} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div><div style={label}>E-post</div><input type="email" value={f.email} onChange={upd('email')} autoComplete="email" autoCapitalize="none" autoFocus={!skjoldOn} style={field} /></div>
-      <div><div style={label}>Passord</div><input type="password" value={f.password} onChange={upd('password')} autoComplete={reg ? 'new-password' : 'current-password'} placeholder={reg ? 'Minst 8 tegn' : ''} style={field} /></div>
-      {need.totp && <div><div style={label}>Kode</div><input value={f.code} onChange={upd('code')} placeholder="Fra autentiseringsappen" inputMode="numeric" autoComplete="one-time-code" autoFocus style={{ ...field, fontFamily: 'var(--mono)' }} /></div>}
-      <Err>{err}</Err>
-      <button style={primary} disabled={busy}>{busy ? 'Vent …' : reg ? 'Opprett konto' : 'Logg inn'}</button>
+    }); }} className="onb-stack" style={{ gap: 18 }}>
+      <FieldBox error={!!err}>
+        <FieldRow icon="mail" label="E-post" type="email" value={f.email} onChange={upd('email')} autoComplete={reg ? 'email' : 'username'} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+        <PasswordRow label={reg ? 'Passord (minst 8 tegn)' : 'Passord'} value={f.password} onChange={upd('password')} autoComplete={reg ? 'new-password' : 'current-password'} />
+        {need.totp && <FieldRow icon="key" label="Kode fra autentiseringsappen" value={f.code} onChange={upd('code')} inputMode="numeric" autoComplete="one-time-code" autoFocus />}
+      </FieldBox>
+      <ErrorRow message={err} />
+      <PrimaryButton loading={busy === 'passord'}>{reg ? 'Opprett konto' : 'Logg inn'}</PrimaryButton>
     </form>
-    {sso?.enabled && !reg && <button type="button" style={{ ...secondary, marginTop: 12 }} onClick={() => ssoLogin(base, '/api/sso/start', sync, toast)}>Logg inn med {sso.name}</button>}
-    <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginTop: 22 }}>
-      {info.signup && <button type="button" style={link} onClick={() => { setMode(reg ? 'login' : 'register'); setErr(''); }}>{reg ? 'Har du konto? Logg inn' : 'Opprett konto'}</button>}
-      {changeServer}
+    {!reg && (skjoldOn || sso?.enabled) && <>
+      <OrDivider />
+      <div className="onb-stack">
+        {skjoldOn && skjoldKnapp}
+        {sso?.enabled && <SecondaryButton icon={<OnbIcon name="globe" />} loading={busy === 'sso'} onClick={() => run('sso', () => ssoLogin(base, '/api/sso/start', sync))}>Logg inn med {sso.name}</SecondaryButton>}
+      </div>
+    </>}
+    <div className="onb-links">
+      {info.signup && <button type="button" className="onb-link" onClick={() => { setMode(reg ? 'login' : 'register'); setErr(''); }}>{reg ? 'Har du konto? Logg inn' : 'Opprett konto'}</button>}
     </div>
-    {!info.signup && !reg && <div style={{ fontSize: 12.5, color: 'var(--faint)', marginTop: 14, lineHeight: 1.45 }}>Har du ikke konto? Be administratoren om å invitere deg{skjoldOn ? ', eller logg inn med Skjold hvis du er medlem i Skjold Cloud' : ''}.</div>}
-  </Shell>;
+    {!reg && <p className="onb__hint">{info.signup ? FORGOT : `Har du ikke konto? Be administratoren om å invitere deg${skjoldOn ? ', eller logg inn med Skjold' : ''}. ${FORGOT}`}</p>}
+  </OnboardingScaffold>;
 }

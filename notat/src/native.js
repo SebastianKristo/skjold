@@ -51,6 +51,56 @@ function externalLinks() {
     openExternal(href);
   });
 }
+// ---------- Innloggingsvinduet («Logg inn med Skjold», egen SSO, koble Skjold-konto) ----------
+// iPhone og iPad: Apples eget innloggingsvindu (ASWebAuthenticationSession, tillegget i native/utskrift), som i de andre
+// Skjold-appene. Det lukker seg selv når siden går til skjoldnotat://. Android og eldre apper: appens nettleservindu.
+// Nettleser og Mac: et nytt vindu. Gir { lukket } (løses når brukeren lukker vinduet) og lukk().
+// Kaster hvis vinduet ikke kunne åpnes, så skjemaet kan vise feilen i stedet for å vente.
+export async function openLoginWindow(url) {
+  if (isCapacitor() && platform() === 'ios') {
+    let lukket;
+    const ferdig = new Promise(r => { lukket = r; });
+    let feil = null;
+    const svar = Utskrift.loggInn({ url, skjema: APP_SCHEME }).then(r => lukket(r?.avbrutt ? 'avbrutt' : 'retur'), e => { feil = e; lukket('feil'); });
+    // Feiler det med en gang (eldre app uten innloggingsvinduet), brukes nettleservinduet.
+    const tidlig = await Promise.race([svar.then(() => feil), new Promise(r => setTimeout(() => r(null), 400))]);
+    if (!tidlig) return { lukket: ferdig, lukk: () => Utskrift.lukkInnlogging().catch(() => {}) };
+    console.warn('Innloggingsvinduet', tidlig);
+  }
+  if (isCapacitor()) {
+    const { Browser } = await import('@capacitor/browser');
+    let lukket;
+    const ferdig = new Promise(r => { lukket = r; });
+    const lytter = await Browser.addListener('browserFinished', () => lukket('avbrutt')).catch(() => null);
+    await Browser.open({ url });
+    return { lukket: ferdig, lukk: () => { lytter?.remove?.(); return closeBrowser(); } };
+  }
+  await openExternal(url);
+  return { lukket: new Promise(() => {}), lukk: () => {} };
+}
+
+// Venter på svaret fra serveren (/api/sso/poll) mens innloggingsvinduet er åpent.
+// Gir JSON-svaret (status 200), eller kaster med feilen. Lukker brukeren vinduet uten å logge inn, kastes «avbrutt».
+export async function waitForLogin(base, state, vindu) {
+  let avbrutt = false;
+  vindu.lukket.then(h => { if (h === 'avbrutt' || h === 'feil') avbrutt = true; });
+  try {
+    for (let i = 0; i < 200; i++) {
+      await new Promise(r => setTimeout(r, i < 3 ? 600 : 1500));
+      const r = await fetch(`${base}/api/sso/poll?state=${state}`).catch(() => null);
+      if (r && r.status === 200) return await r.json();
+      if (r && r.status !== 202) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Innloggingen feilet'); }
+      // Vinduet er lukket: spør én gang til (svaret kan ha kommet akkurat nå), så gi opp.
+      if (avbrutt) {
+        const s = await fetch(`${base}/api/sso/poll?state=${state}`).catch(() => null);
+        if (s && s.status === 200) return await s.json();
+        throw Object.assign(new Error('Innloggingen ble avbrutt'), { avbrutt: true });
+      }
+    }
+    throw new Error('Innloggingen tok for lang tid. Prøv igjen.');
+  } finally { vindu.lukk(); }
+}
+
 export async function closeBrowser() {
   if (!isCapacitor()) return;
   try { const { Browser } = await import('@capacitor/browser'); await Browser.close(); } catch { /* Android lukker selv når appen åpnes */ }
