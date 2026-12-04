@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { C, ST, ORDER, EVENTS, INBOX, BLOCK_TYPES, seedPages, seedRows, seedRecent, seedPrivate, seedAutomations, toIso } from './data.js';
+import { C, EVENTS, INBOX, BLOCK_TYPES, BLOCK_COLORS, seedPages, seedRows, seedRecent, seedPrivate, seedAutomations, seedSchool, toIso } from './data.js';
 import { Icon, Logo, LineIcon, Wordmark } from './icons.jsx';
 import { usePrefs } from './prefs.js';
 import { configureApi, api, fileUrl, uploadFile, pickFile } from './api.js';
-import { printPages } from './io.js';
+import { printPages, pageToMd } from './io.js';
 import { ShareModal, HistoryModal, AnalyticsModal, CoverPicker, coverCss, Comments, MeetingModal, SidePeek, Modal } from './PageExtras.jsx';
-import DbViews, { VIEWS, AutomationsModal } from './DbViews.jsx';
+import Database, { AutomationsModal, RowProps, PickDb, Pop, newSchema, newView, migrateDatabases, dbRows, schemaOf, statusProp, dateProp, OPT_COLORS } from './Database.jsx';
+import { titleIndex, linkHtml, backlinks } from './links.js';
+import Graph from './Graph.jsx';
+import Palette from './Palette.jsx';
+import { usePeople } from './Avatar.jsx';
 import { useSync } from './sync.js';
 import SettingsView from './SettingsView.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
@@ -23,14 +27,15 @@ const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null;
 const withIds = d => { Object.values(d.pages).forEach(p => (p.blocks || []).forEach(b => { if (!b.id) b.id = uid(); })); return d; };
 const seedInbox = () => INBOX.map((n, i) => ({ ...n, key: 'seed' + i, read: !n.unread }));
 // Fyller inn felt som er lagt til i nyere versjoner
-const migrate = d => ({
+const migrate = d => migrateDatabases({
   ...d,
   rows: (d.rows || []).map(r => r.d !== undefined ? r : { ...r, d: toIso(r.dato) }),
   automations: d.automations || seedAutomations(),
   inbox: d.inbox || seedInbox(),
   templates: d.templates || []
 });
-const initial = () => { const d = withIds(migrate(load() || { pages: seedPages(), rows: seedRows(), recent: seedRecent, priv: seedPrivate })); return { ...d, server: startServer(d.server) }; };
+const fresh = () => seedSchool(migrate({ pages: seedPages(), rows: seedRows(), recent: seedRecent, priv: seedPrivate }));
+const initial = () => { const saved = load(); const d = withIds(saved ? migrate(saved) : fresh()); return { ...d, server: startServer(d.server) }; };
 const uid = () => Math.random().toString(36).slice(2, 9);
 const glass = { background: 'var(--glass)', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.4)' };
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -54,18 +59,25 @@ function PageIcon({ icon, size = 23 }) {
   return <span style={{ fontSize: size, lineHeight: 1 }}>{icon}</span>;
 }
 
-function Editable({ text, onChange, style, placeholder, onKeyDown, autoFocus, readOnly }) {
-  const ref = useRef(null);
-  useEffect(() => { if (ref.current && ref.current.innerText !== text) ref.current.innerText = text || ''; }, [text]);
+const caretEnd = el => { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); };
+// Redigerbar tekst. Uten fokus vises [[lenker]] som klikkbare lenker (linkify); med fokus redigeres råteksten.
+function Editable({ text, onChange, style, placeholder, onKeyDown, autoFocus, readOnly, linkify, onLink, onTyped }) {
+  const ref = useRef(null), focused = useRef(false), [, repaint] = useState(0);
+  const raw = text || '';
   useEffect(() => {
-    if (!autoFocus || !ref.current) return;
-    const el = ref.current; el.focus();
-    const r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
-    const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
-  }, [autoFocus]);
+    const el = ref.current; if (!el) return;
+    if (linkify && !focused.current && raw.includes('[[')) { const h = linkify(raw); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } return; }
+    if (el.dataset.h) { delete el.dataset.h; el.innerText = raw; } else if (el.innerText !== raw) el.innerText = raw;
+  });
+  useEffect(() => { if (autoFocus && ref.current) { ref.current.focus(); caretEnd(ref.current); } }, [autoFocus]);
   return <div ref={ref} className="editable" contentEditable={!readOnly} suppressContentEditableWarning data-ph={placeholder}
     style={{ outline: 'none', minWidth: 0, flex: 1, ...style }}
-    onInput={e => onChange(e.currentTarget.innerText)} onKeyDown={onKeyDown} />;
+    onMouseDown={e => { const a = e.target.closest?.('a.wikilink'); if (a && (!focused.current || e.metaKey || e.ctrlKey)) { e.preventDefault(); onLink?.(a.dataset.link); } }}
+    onFocus={() => { focused.current = true; const el = ref.current; if (el?.dataset.h) { delete el.dataset.h; el.innerText = raw; caretEnd(el); } }}
+    onBlur={() => { focused.current = false; repaint(x => x + 1); }}
+    onInput={e => { const el = e.currentTarget; onChange(el.innerText);
+      if (onTyped) { const s = window.getSelection(); if (s.rangeCount) { const r = s.getRangeAt(0).cloneRange(); r.selectNodeContents(el); r.setEnd(s.focusNode, s.focusOffset); onTyped(r.toString(), el); } } }}
+    onKeyDown={onKeyDown} />;
 }
 
 export default function App() {
@@ -95,7 +107,7 @@ export default function App() {
   const [selDay, setSelDay] = useState(() => isoDay(new Date()));
   const [sharedMap, setSharedMap] = useState(null);
   const [syncedPick, setSyncedPick] = useState(null);
-  const [closed, setClosed] = useState({ Nylig: true });
+  const [closed, setClosed] = useState({});
   const [tog, setTog] = useState({});
   const [ai, setAi] = useState(false);
   const [msgs, setMsgs] = useState([]);
@@ -115,7 +127,7 @@ export default function App() {
   useEffect(() => { loadPeople(true); loadMe(true); }, [sync.auth.token, data.server]);   // navn og profilbilder for personene på serveren
   useEffect(() => {
     if (!sync.auth.token) { setSharedMap(null); return; }
-    const load = () => api('/api/shared').then(list => {
+    const load = () => api('/api/shared').then(list => { if (!Array.isArray(list)) return;
       setSharedMap(m => Object.fromEntries(list.map(x => { const id = `s:${x.ownerId}:${x.pageId}`, mine = m?.[id];
         // ikke overskriv en side du holder på å redigere
         return [id, mine && Date.now() - (mine.t || 0) < 5000 ? mine : { ...x.page, parent: undefined, fav: undefined, trashed: undefined, locked: x.role === 'read' || x.page.locked, shared: { ownerId: x.ownerId, pageId: x.pageId, owner: x.owner, ownerName: x.ownerName, ownerPicture: x.ownerPicture, role: x.role } }]; })));
@@ -140,6 +152,14 @@ export default function App() {
   const [picker, setPicker] = useState(null);   // { id, x, y } for ikonvelger
   const [drag, setDrag] = useState({ id: null, over: null });
   const [slashQ, setSlashQ] = useState('');
+  const [slashSel, setSlashSel] = useState(0);
+  const [linkQ, setLinkQ] = useState(null);       // { i, q, sel } mens du skriver [[
+  const [blockMenu, setBlockMenu] = useState(null); // { i, at }
+  const [bmSub, setBmSub] = useState(null), [bmQ, setBmQ] = useState('');
+  const [dragB, setDragB] = useState({});          // { from, over, after } når en blokk dras
+  const [commentQuote, setCommentQuote] = useState('');
+  const [palette, setPalette] = useState(false);
+  const [pmSub, setPmSub] = useState(null), [pmQ, setPmQ] = useState('');
   const appIcon = data.appIcon || 'b';
   const iconRef = useRef();
   useEffect(() => { // favicon følger valgt appikon
@@ -215,6 +235,7 @@ export default function App() {
   };
   // Lenker til en side (#page=<id>) som åpnes mens appen kjører
   const openRef = useRef(); openRef.current = id => { if (pages[id]) open(id); };
+  const openSoon = (id, title) => setTimeout(() => { openRef.current(id); if (title) setFocus('title'); }, 60);
   useEffect(() => { const f = () => { const id = sideFraHash(location.hash); if (id) openRef.current(id); }; window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   // «Ny → Notat-side» i Drive: lag siden, vent til den er lagret, og la Drive legge snarveien i mappa
   const nyRef = useRef(lesNy(location.search));
@@ -239,7 +260,7 @@ export default function App() {
     setTimeout(vent, 300);
   }, [sync.auth.token, sync.status]);
 
-  const children = id => sortIds(Object.keys(pages).filter(k => !pages[k].trashed && (pages[k].parent || null) === id));
+  const children = id => sortIds(Object.keys(pages).filter(k => !pages[k].trashed && !pages[k].rowOf && (pages[k].parent || null) === id));
   const isDescendant = (anc, id) => { for (let p = pages[id]?.parent; p; p = pages[p]?.parent) if (p === anc) return true; return false; };
   const setParent = (id, parent) => {
     if (id === parent || (parent && isDescendant(id, parent))) { showToast('Kan ikke flytte en side inn i seg selv'); return; }
@@ -270,20 +291,57 @@ export default function App() {
     showToast('Duplisert');
   };
 
-  // Databaserader og automatiseringer
-  const setRow = (id, patch) => {
-    const r = data.rows.find(x => x.id === id); if (!r) return;
-    let next = { ...r, ...patch }, moveTop = false;
-    if (patch.st && patch.st !== r.st) for (const a of (data.automations || []).filter(a => a.on && a.when === patch.st)) {
-      if (a.action === 'today') next.d = isoDay(new Date());
-      if (a.action === 'week') { const d = new Date((next.d || isoDay(new Date())) + 'T12:00'); d.setDate(d.getDate() + 7); next.d = isoDay(d); }
-      if (a.action === 'top') moveTop = true;
-      if (a.action === 'notify') addInbox({ who: 'Automatisering', t: `flyttet «${r.n}» til ${patch.st}`, page: pages[pageId]?.title || 'Database', id: pageId });
-      showToast('⚡ Automatisering: ' + a.label.split('→')[1].trim());
-    }
-    setData(d => { const rows = d.rows.map(x => x.id === id ? next : x); return { ...d, rows: moveTop ? [next, ...rows.filter(x => x.id !== id)] : rows }; });
+  // ---------- Databaser: rader er sider med rowOf, verdier i vals ----------
+  const setSchema = (dbId, f) => updPage(dbId, p => ({ ...p, schema: f(p.schema || { props: [], views: [] }) }));
+  const addRow = (dbId, vals = {}, title = '') => {
+    if (!pages[dbId] || dbId.startsWith('s:')) { showToast('Databasen kan ikke endres her'); return null; }
+    const id = 'r' + uid(), now = Date.now();
+    setData(d => { const pg = { ...d.pages, [id]: { icon: '', title, rowOf: dbId, vals: {}, blocks: [{ id: uid(), type: 'p', text: '' }], created: now, t: now } };
+      applyPatch(pg, id, vals); return { ...d, pages: pg }; });
+    return id;
   };
-  const cycle = r => setRow(r.id, { st: ORDER[(ORDER.indexOf(r.st) + 1) % 3] });
+  // Endrer verdier på en rad. Toveis relasjoner oppdateres på begge sider, og automatiseringer kjøres.
+  const setVals = (rowId, patch) => {
+    const row = pages[rowId]; if (!row?.rowOf) return;
+    const schema = schemaOf(pages, row.rowOf), sp = statusProp(schema);
+    let extra = {}, top = false;
+    if (sp && sp.id in patch && patch[sp.id] && patch[sp.id] !== row.vals?.[sp.id]) for (const a of (data.automations || []).filter(a => a.on && a.when === patch[sp.id] && (!a.db || a.db === row.rowOf))) {
+      const dp = dateProp(schema);
+      if (a.action === 'today' && dp) extra[dp.id] = isoDay(new Date());
+      if (a.action === 'week' && dp) { const d = new Date((row.vals?.[dp.id] || isoDay(new Date())) + 'T12:00'); d.setDate(d.getDate() + 7); extra[dp.id] = isoDay(d); }
+      if (a.action === 'top') top = true;
+      if (a.action === 'notify') addInbox({ who: 'Automatisering', t: `flyttet «${row.title || 'Uten tittel'}» til ${patch[sp.id]}`, page: pages[row.rowOf]?.title || 'Database', id: rowId });
+      showToast('⚡ ' + a.label.split('→')[1].trim());
+    }
+    setData(d => { const pg = { ...d.pages }; if (!pg[rowId]) return d; applyPatch(pg, rowId, patch, extra, top); return { ...d, pages: pg }; });
+  };
+  function applyPatch(pg, rowId, patch, extra = {}, top = false) {
+      const r = pg[rowId], sc = pg[r.rowOf]?.schema || { props: [] }, now = Date.now();
+      for (const [k, v] of Object.entries(patch)) { const pr = sc.props.find(p => p.id === k);
+        if (pr?.type !== 'relation' || !pr.pair) continue;
+        const old = r.vals?.[k] || [], nv = v || [];
+        for (const t of nv.filter(x => !old.includes(x))) if (pg[t]) pg[t] = { ...pg[t], vals: { ...pg[t].vals, [pr.pair]: [...new Set([...(pg[t].vals?.[pr.pair] || []), rowId])] }, t: now };
+        for (const t of old.filter(x => !nv.includes(x))) if (pg[t]) pg[t] = { ...pg[t], vals: { ...pg[t].vals, [pr.pair]: (pg[t].vals?.[pr.pair] || []).filter(x => x !== rowId) }, t: now };
+      }
+      const minOrder = top ? Math.min(0, ...Object.values(pg).filter(p => p.rowOf === r.rowOf).map(p => p.order ?? p.created ?? 0)) - 1 : undefined;
+      pg[rowId] = { ...r, vals: { ...r.vals, ...patch, ...extra }, ...(top ? { order: minOrder } : {}), t: now };
+  }
+  const newDatabase = (parent, type = 'table', convert) => {
+    const id = convert || 'd' + uid(), sc = newSchema(type);
+    if (convert) updPage(id, p => ({ ...p, db: true, schema: sc, icon: p.icon === 'doc' ? 'db' : p.icon, blocks: [] }));
+    else setData(d => ({ ...d, pages: { ...d.pages, [id]: { icon: 'db', title: '', db: true, schema: sc, parent, blocks: [], t: Date.now() } }, priv: parent ? d.priv : [id, ...d.priv] }));
+    if (parent) setExp(e => ({ ...e, [parent]: true }));
+    return id;
+  };
+  const people = usePeople();
+  const dbOps = {
+    setSchema, addRow, setVals, open: id => open(id), toast: showToast,
+    setTitle: (id, t) => updPage(id, p => ({ ...p, title: t })),
+    removeRow: id => { const now = Date.now(); setData(d => ({ ...d, pages: { ...d.pages, [id]: { ...d.pages[id], trashed: now, t: now } } })); showToast('Raden er flyttet til papirkurven'); },
+    automations: dbId => setModal({ type: 'automations', db: dbId }),
+    autofill: dbId => autofill(dbId),
+    lockDb: dbId => updPage(dbId, p => ({ ...p, locked: !p.locked }))
+  };
 
   const ctx = isPg ? (page.title || 'Uten tittel') : null;
   const pageText = p => (p.blocks || []).map(b => b.text + (b.body ? '\n' + b.body : '')).join('\n');
@@ -313,10 +371,15 @@ export default function App() {
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'AI svarte ikke');
     return (await res.text()).trim();
   };
-  const autofill = async () => {
-    if (!sync.auth.token) return showToast('Logg inn for å bruke AI');
-    setFilling(true);
-    try { for (const r of data.rows.filter(r => !r.sum)) { const t = await askText(`Skriv ett kort sammendrag (maks 12 ord, norsk, ingen innledning) av hva øvingsoppgaven «${r.n}» i emnet ${r.emne} handler om.`); setData(d => ({ ...d, rows: d.rows.map(x => x.id === r.id ? { ...x, sum: t.split('\n')[0].slice(0, 140) } : x) })); } showToast('AI-autofyll ferdig'); }
+  // KI-autofyll: fyller ut tekst-egenskaper merket «ai» for rader som mangler verdi
+  const autofill = async dbId => {
+    if (!sync.auth.token) return showToast('Logg inn for å bruke KI');
+    const sc = schemaOf(pages, dbId), prop = sc.props.find(p => p.ai); if (!prop) return;
+    setFilling(true); showToast('Fyller ut med KI …');
+    try { for (const [id, r] of dbRows(pages, dbId).filter(([, r]) => !r.vals?.[prop.id])) {
+      const ctxt = sc.props.filter(p => p.id !== prop.id && r.vals?.[p.id] != null).map(p => `${p.name}: ${Array.isArray(r.vals[p.id]) ? r.vals[p.id].map(x => pages[x]?.title || x).join(', ') : r.vals[p.id]}`).join('; ');
+      const t = await askText(`Skriv ett kort ${prop.name.toLowerCase()} (maks 12 ord, norsk, ingen innledning) av «${r.title}». ${ctxt}`);
+      setVals(id, { [prop.id]: t.split('\n')[0].slice(0, 140) }); } showToast('KI-autofyll ferdig'); }
     catch (e) { showToast(e.message); }
     setFilling(false);
   };
@@ -325,7 +388,8 @@ export default function App() {
   // ⌘K / Ctrl K åpner søk, ⌘[ / ⌘] blar i historikken
   useEffect(() => {
     const f = e => { if (!(e.metaKey || e.ctrlKey)) return;
-      if (e.key === 'k') { e.preventDefault(); setScreen('search'); }
+      if (e.key === 'k') { e.preventDefault(); if (wide) setPalette(p => !p); else setScreen('search'); }
+      if (e.key === '\\' && wide) { e.preventDefault(); setPref('sbHidden', !prefs.sbHidden); }
       if (e.key === '[') { e.preventDefault(); goBack(); } if (e.key === ']') { e.preventDefault(); goFwd(); }
       if (e.key === 't' && wide) { e.preventDefault(); newTab(); } };
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
@@ -373,23 +437,25 @@ export default function App() {
       <span onClick={() => setClosed(c => ({ ...c, [name]: op }))} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: wide ? 12.5 : 15, fontWeight: 600, color: 'var(--muted)', cursor: 'pointer' }}>{name} <span style={{ fontSize: 11, transform: op ? 'none' : 'rotate(-90deg)', display: 'inline-block' }}>⌄</span></span>
       {extra}
     </div>; };
-  const roots = sortIds(Object.keys(pages).filter(k => !pages[k].parent && !pages[k].trashed && !pages[k].shared));
+  const roots = sortIds(Object.keys(pages).filter(k => !pages[k].parent && !pages[k].rowOf && !pages[k].trashed && !pages[k].shared));
   const favs = Object.keys(pages).filter(k => pages[k].fav && !pages[k].trashed);
   const sharedIds = Object.keys(sharedMap || {});
   const trashCount = Object.values(pages).filter(p => p.trashed).length;
   const sidebarTree = <>
     {prefs.sbFav && favs.length > 0 && <div>{sectionHead('Favoritter')}{!closed.Favoritter && favs.map(id => treeRow(id))}</div>}
-    {prefs.sbRecent && <div>{sectionHead('Nylig')}{!closed.Nylig && data.recent.filter(alive).slice(0, 6).map(id => treeRow(id))}</div>}
-    <div>{sectionHead('Sider', <span onClick={() => newPage()} style={{ color: 'var(--muted)', fontSize: 18, cursor: 'pointer' }}>+</span>, dropZone('Sider', id => setParent(id, null)))}
-      {!closed.Sider && roots.map(id => treeRow(id))}</div>
-    {sharedIds.length > 0 && <div>{sectionHead('Delt med meg')}{!closed['Delt med meg'] && sharedIds.map(id => treeRow(id))}</div>}
+    {prefs.sbRecent && <div>{sectionHead('Nylige')}{!closed.Nylige && <>{data.recent.filter(alive).slice(0, 6).map(id => treeRow(id))}
+      {data.recent.filter(alive).length > 6 && <div className="press" onClick={() => setPalette(true)} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 30, padding: '0 10px', margin: '0 6px', borderRadius: 6, cursor: 'pointer', fontSize: 14, color: 'var(--muted)' }}><span style={{ width: 22, textAlign: 'center' }}>···</span>Se alle</div>}</>}</div>}
+    <div>{sectionHead('Private', <span className="press" title="Ny side" onClick={() => newPage()} style={{ color: 'var(--muted)', cursor: 'pointer', width: 22, height: 22, display: 'grid', placeItems: 'center', borderRadius: 5 }}><Icon.plus size={14} /></span>, dropZone('Private', id => setParent(id, null)))}
+      {!closed.Private && roots.map(id => treeRow(id))}</div>
+    <div>{sectionHead('Delt')}{!closed.Delt && (sharedIds.length ? sharedIds.map(id => treeRow(id))
+      : <div className="press" onClick={() => isPg ? setModal({ type: 'share' }) : (setSettingsTab('personer'), setSettings(true))} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 30, padding: '0 10px', margin: '0 6px', borderRadius: 6, cursor: 'pointer', fontSize: 14, color: 'var(--muted)' }}><span style={{ width: 22, display: 'grid', placeItems: 'center' }}><Icon.plus size={14} /></span>Begynn å samarbeide</div>)}</div>
   </>;
   const sections = [['Nylige', data.recent.filter(alive)], ['Privat', sortIds(data.priv.filter(id => alive(id) && !pages[id]?.parent))], ...(sharedIds.length ? [['Delt med meg', sharedIds]] : [])].map(([name, ids]) =>
     <div key={name}>{sectionHead(name, name === 'Privat' && <span onClick={() => newPage()} style={{ color: 'var(--muted)', fontSize: 18, cursor: 'pointer' }}>+</span>)}
       {!closed[name] && ids.filter(id => pages[id]).map(row)}</div>);
 
   const unread = (data.inbox || []).filter(n => !n.read).length;
-  const quick = [['cal', 'Kalender', Icon.cal], ['inbox', 'Innboks', Icon.inbox], ...(trashCount ? [['trash', 'Papirkurv', () => <span style={{ fontSize: 20 }}>🗑️</span>]] : [])];
+  const quick = [['cal', 'Kalender', Icon.cal], ['inbox', 'Innboks', Icon.inbox], ['graph', 'Sidekart', Icon.graph], ...(trashCount ? [['trash', 'Papirkurv', () => <span style={{ fontSize: 20 }}>🗑️</span>]] : [])];
   const Home = () => <div>
     <div style={{ paddingTop: 10 }}>{quick.map(([k, l, Ic]) => <div key={k} className="press" onClick={() => setScreen(k)} style={{ display: 'flex', alignItems: 'center', gap: 15, height: 50, padding: '0 22px', cursor: 'pointer' }}>
       <span style={{ width: 28, display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><Ic /></span><span style={{ fontSize: 17.5, fontWeight: 500 }}>{l}</span>
@@ -402,45 +468,100 @@ export default function App() {
   const runButton = (b, i) => {
     if (b.action === 'todo') { insertBlock(i + 1, { id: uid(), type: 'todo', text: '', done: false }); return; }
     if (b.action === 'ai') { setAi(true); return; }
+    if (b.action === 'row') { if (!b.db || !pages[b.db]) return showToast('Velg en database for knappen'); const id = addRow(b.db, {}, ''); openSoon(id, true); return; }
     if (b.action === 'template') { const t = (data.templates || []).find(x => x.id === b.tpl); t ? fromTemplate(t, pageId.startsWith('s:') ? null : pageId) : showToast('Velg en mal for knappen'); return; }
     if (b.action === 'day') { const id = 'p' + uid(), title = new Date().toLocaleDateString('nb-NO', { weekday: 'long', day: 'numeric', month: 'long' });
       setData(d => ({ ...d, pages: { ...d.pages, [id]: { icon: '📓', title: title[0].toUpperCase() + title.slice(1), props: [], blocks: [{ id: uid(), type: 'p', text: '' }], parent: pageId.startsWith('s:') ? null : pageId, t: Date.now() } } }));
       setExp(e => ({ ...e, [pageId]: true })); open(id); }
   };
+  // ---------- [[Lenker]] ----------
+  const idx = titleIndex(pages);
+  const linkify = t => linkHtml(t, idx);
+  const createPage = (title, parent = null) => { const id = 'p' + uid(); setData(d => ({ ...d, pages: { ...d.pages, [id]: { icon: 'doc', title, props: [], blocks: [{ id: uid(), type: 'p', text: '' }], parent, t: Date.now() } }, priv: parent ? d.priv : [id, ...d.priv] })); return id; };
+  const onLink = title => { const id = idx.get(String(title).trim().toLowerCase()); if (id) return open(id); const nid = createPage(title); openSoon(nid); showToast(`Ny side «${title}»`); };
+  const focusBlockEnd = bid => setTimeout(() => { const el = document.querySelector(`[data-bid="${bid}"] .editable`); if (el) { el.focus(); caretEnd(el); } }, 30);
+  const linkCands = q => { const ql = q.trim().toLowerCase(); return Object.entries(pages).filter(([id, p]) => id !== pageId && !p.trashed && p.title && (!ql || p.title.toLowerCase().includes(ql))).sort((a, b) => (b[1].t || 0) - (a[1].t || 0)).slice(0, 8); };
+  const pickLink = (i, title) => {
+    const b = page.blocks[i], q = linkQ?.q ?? '', t = b.text || '', k = t.lastIndexOf('[[' + q);
+    const nt = k < 0 ? t + `[[${title}]]` : t.slice(0, k) + `[[${title}]]` + t.slice(k + 2 + q.length);
+    updBlock(i, { text: nt }); setLinkQ(null); focusBlockEnd(b.id);
+  };
+  const MD = { '# ': 'h', '## ': 'h2', '### ': 'h3', '- ': 'li', '* ': 'li', '1. ': 'ol', '[] ': 'todo', '> ': 'quote', '```': 'code', '---': 'divider' };
+  const onTyped = i => (before, el) => {
+    const b = page.blocks[i]; if (!b) return;
+    const m = before.match(/\[\[([^\]\n]*)$/);
+    if (m) setLinkQ(l => ({ i, q: m[1], sel: l?.i === i ? Math.min(l.sel, 8) : 0 })); else if (linkQ?.i === i) setLinkQ(null);
+    if (b.type === 'p' && MD[before] && el.innerText === before) { updBlock(i, { type: MD[before], text: '' }); el.innerText = ''; if (MD[before] === 'divider') insertBlock(i + 1, { id: uid(), type: 'p', text: '' }); }
+  };
+  const LinkMenu = i => { const list = linkCands(linkQ.q);
+    return <div contentEditable={false} onMouseDown={e => e.preventDefault()} style={{ position: 'absolute', left: 0, top: '100%', zIndex: 16, width: 320, ...menuSt, padding: 6 }}>
+      <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, padding: '4px 8px' }}>Lenk til en side</div>
+      {list.map(([id, p], j) => <div key={id} onClick={() => pickLink(i, p.title)} style={{ display: 'flex', gap: 9, alignItems: 'center', padding: '6px 8px', borderRadius: 7, cursor: 'pointer', fontSize: 14, background: linkQ.sel === j ? 'var(--s4)' : 'transparent' }}>
+        <PageIcon icon={p.icon} size={15} /><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</span>{p.rowOf && <span style={{ fontSize: 12, color: 'var(--faint)' }}>{pages[p.rowOf]?.title}</span>}</div>)}
+      {linkQ.q.trim() && !idx.has(linkQ.q.trim().toLowerCase()) && <div onClick={() => { createPage(linkQ.q.trim()); pickLink(i, linkQ.q.trim()); }} style={{ padding: '6px 8px', borderRadius: 7, cursor: 'pointer', fontSize: 14, color: 'var(--accent-fg)', background: linkQ.sel === list.length ? 'var(--s4)' : 'transparent' }}>＋ Ny side «{linkQ.q.trim()}»</div>}
+      {!list.length && !linkQ.q.trim() && <div style={{ fontSize: 13, color: 'var(--muted)', padding: 8 }}>Skriv for å søke</div>}
+    </div>; };
+
   const onBlockKey = (i, b) => e => {
     if (locked) return;
-    if (e.key === 'Enter' && (prefs.enterNewBlock ? !e.shiftKey : e.shiftKey) && b.type !== 'math') {
+    if (linkQ?.i === i) {
+      const n = linkCands(linkQ.q).length + (linkQ.q.trim() && !idx.has(linkQ.q.trim().toLowerCase()) ? 1 : 0);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setLinkQ(l => ({ ...l, sel: (l.sel + (e.key === 'ArrowDown' ? 1 : n - 1)) % Math.max(1, n) })); return; }
+      if (e.key === 'Enter' && n) { e.preventDefault(); const list = linkCands(linkQ.q); if (linkQ.sel < list.length) pickLink(i, list[linkQ.sel][1].title); else { createPage(linkQ.q.trim()); pickLink(i, linkQ.q.trim()); } return; }
+      if (e.key === 'Escape') { setLinkQ(null); return; }
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === '/') { e.preventDefault(); const h = e.currentTarget.closest('.blk')?.querySelector('.blk-handle'); setBlockMenu({ i, at: (h || e.currentTarget).getBoundingClientRect() }); return; }
+    if (e.key === 'Enter' && (prefs.enterNewBlock ? !e.shiftKey : e.shiftKey) && !['math', 'code'].includes(b.type)) {
       e.preventDefault();
-      const cont = ['li', 'todo'].includes(b.type) && b.text ? b.type : 'p';
-      if (['li', 'todo'].includes(b.type) && !b.text) { updBlock(i, { type: 'p' }); return; }
+      const cont = ['li', 'todo', 'ol'].includes(b.type) && b.text ? b.type : 'p';
+      if (['li', 'todo', 'ol'].includes(b.type) && !b.text) { updBlock(i, { type: 'p' }); return; }
       insertBlock(i + 1, { id: uid(), type: cont, text: '', done: false });
     } else if (e.key === 'Backspace' && !e.currentTarget.innerText) {
       e.preventDefault();
       if (b.type !== 'p') updBlock(i, { type: 'p' });
       else if (page.blocks.length > 1) { removeBlock(i); const pb = page.blocks[i - 1]; if (pb) { if (!pb.id) updBlock(i - 1, { id: uid() }); setFocus(pb.id || null); } }
     } else if (e.key === '/' && !e.currentTarget.innerText) {
-      e.preventDefault(); setSlashQ(''); setSlash(i);
+      e.preventDefault(); setSlashQ(''); setSlashSel(0); setSlash(i);
     } else if (e.key === 'Escape') setSlash(null);
   };
+  const moveBlock = (from, to) => { if (from === to || from + 1 === to) return; updPage(pageId, p => { const bl = [...p.blocks], [x] = bl.splice(from, 1); bl.splice(to > from ? to - 1 : to, 0, x); return { ...p, blocks: bl }; }); };
+  const fgOf = c => c && !c.startsWith('bg-') ? C[c]?.fg : undefined;
 
   const Block = ({ b, i }) => {
-    const key = pageId + i, open_ = !!tog[key];
-    const ed = (style, ph) => <Editable readOnly={locked} text={b.text} placeholder={ph} autoFocus={focus && focus === b.id} style={style}
-      onChange={t => updBlock(i, { text: t })} onKeyDown={onBlockKey(i, b)} />;
-    const wrap = (c, st) => <div style={{ position: 'relative', ...st }}>{c}{slash === i && SlashMenu(i)}</div>;
+    const key = pageId + i, open_ = !!tog[key], fg = fgOf(b.color);
+    const ed = (style, ph) => <Editable readOnly={locked} text={b.text} placeholder={ph} autoFocus={focus && focus === b.id} style={{ ...style, ...(fg ? { color: fg } : {}) }}
+      onChange={t => updBlock(i, { text: t })} onKeyDown={onBlockKey(i, b)} linkify={linkify} onLink={onLink} onTyped={onTyped(i)} />;
+    const bg = b.color?.startsWith('bg-') ? { background: C[b.color.slice(3)]?.bg, borderRadius: 5, padding: '0 6px', margin: '1px -6px' } : {};
+    const dz = dragB.over === i ? (dragB.after ? 'inset 0 -2px 0 var(--accent)' : 'inset 0 2px 0 var(--accent)') : undefined;
+    const wrap = (c, st) => <div className="blk" data-bid={b.id} style={{ position: 'relative', ...st, ...bg, ...(dz ? { boxShadow: dz } : {}) }}
+      onDragOver={e => { if (dragB.from == null) return; e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2; if (dragB.over !== i || dragB.after !== after) setDragB(d => ({ ...d, over: i, after })); }}
+      onDrop={e => { if (dragB.from == null) return; e.preventDefault(); moveBlock(dragB.from, dragB.after ? i + 1 : i); setDragB({}); }}>
+      {wide && !locked && <div className="blk-gutter" contentEditable={false} style={{ top: { h: 25, h2: 18, h3: 14, callout: 22, math: 22, code: 14, quote: 9 }[b.type] ?? 5 }}>
+        <span className="blk-btn" title="Klikk for å legge til en blokk under" onClick={() => { const id = uid(); insertBlock(i + 1, { id, type: 'p', text: '' }); setSlashQ(''); setSlashSel(0); setSlash(i + 1); }}><Icon.plus size={16} /></span>
+        <span className="blk-btn blk-handle" draggable title="Dra for å flytte · klikk for å åpne menyen" onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/x-blokk', String(i)); setDragB({ from: i }); }} onDragEnd={() => setDragB({})}
+          onClick={e => setBlockMenu({ i, at: e.currentTarget.getBoundingClientRect() })}>⋮⋮</span>
+      </div>}
+      {c}{slash === i && SlashMenu(i)}{linkQ?.i === i && LinkMenu(i)}</div>;
     switch (b.type) {
-      case 'h': return wrap(ed({ fontSize: 22, fontWeight: 700, margin: '22px 0 6px' }, 'Overskrift'));
-      case 'li': return wrap(<div style={{ display: 'flex', gap: 10, fontSize: 17, lineHeight: 1.55, color: 'var(--text2)', padding: '2px 0' }}><span>•</span>{ed({}, 'Liste')}</div>);
+      case 'h': return wrap(ed({ fontSize: 30, fontWeight: 700, lineHeight: 1.25, margin: '24px 0 4px' }, 'Overskrift 1'));
+      case 'h2': return wrap(ed({ fontSize: 23, fontWeight: 650, lineHeight: 1.3, margin: '18px 0 2px' }, 'Overskrift 2'));
+      case 'h3': return wrap(ed({ fontSize: 19, fontWeight: 600, lineHeight: 1.3, margin: '14px 0 2px' }, 'Overskrift 3'));
+      case 'li': return wrap(<div style={{ display: 'flex', gap: 10, fontSize: 17, lineHeight: 1.55, color: fg || 'var(--text2)', padding: '2px 0' }}><span style={{ width: 14, textAlign: 'center' }}>•</span>{ed({}, 'Liste')}</div>);
+      case 'ol': { let n = 1; for (let j = i - 1; j >= 0 && page.blocks[j].type === 'ol'; j--) n++;
+        return wrap(<div style={{ display: 'flex', gap: 8, fontSize: 17, lineHeight: 1.55, color: fg || 'var(--text2)', padding: '2px 0' }}><span style={{ minWidth: 20, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{n}.</span>{ed({}, 'Liste')}</div>); }
       case 'todo': { const done = !!b.done;
         return wrap(<div style={{ display: 'flex', gap: 11, alignItems: 'flex-start', fontSize: 17, lineHeight: 1.55, padding: '3px 0' }}>
           <span onClick={() => locked ? showToast('Siden er låst') : updBlock(i, { done: !done })} style={{ width: 19, height: 19, flex: 'none', marginTop: 4, borderRadius: 4, border: `1.5px solid ${done ? 'var(--accent)' : 'var(--faint)'}`, background: done ? 'var(--accent)' : 'transparent', display: 'grid', placeItems: 'center', fontSize: 13, color: 'var(--on-accent)', cursor: 'pointer' }}>{done ? '✓' : ''}</span>
           {ed({ color: done ? 'var(--faint)' : 'var(--text2)', textDecoration: done ? 'line-through' : 'none' }, 'Gjøremål')}</div>); }
-      case 'callout': return wrap(<div style={{ display: 'flex', gap: 12, background: 'var(--s2)', borderRadius: 8, padding: '14px 16px', margin: '8px 0', fontSize: 16.5, lineHeight: 1.5 }}><span>{b.icon || '💡'}</span>{ed({}, 'Callout')}</div>);
+      case 'callout': return wrap(<div style={{ display: 'flex', gap: 12, background: 'var(--s2)', borderRadius: 8, padding: '14px 16px', margin: '8px 0', fontSize: 16.5, lineHeight: 1.5 }}><span>{b.icon || '💡'}</span>{ed({}, 'Utheving')}</div>);
       case 'math': return wrap(<div style={{ background: 'var(--s1)', boxShadow: 'inset 0 0 0 1px var(--line2)', borderRadius: 8, padding: '16px', margin: '10px 0', textAlign: 'center' }}>{ed({ fontFamily: 'Georgia,"Times New Roman",serif', fontStyle: 'italic', fontSize: 21 }, 'Formel')}</div>);
+      case 'code': return wrap(<div style={{ background: 'var(--s1)', boxShadow: 'inset 0 0 0 1px var(--line2)', borderRadius: 8, padding: '12px 16px', margin: '8px 0' }}>
+        <div contentEditable={false} style={{ fontSize: 11.5, color: 'var(--faint)', fontFamily: 'var(--mono)', marginBottom: 6 }}>kode</div>
+        <Editable readOnly={locked} text={b.text} placeholder="Skriv kode …" autoFocus={focus && focus === b.id} style={{ fontFamily: 'var(--mono)', fontSize: 14, lineHeight: 1.6, color: 'var(--text2)', tabSize: 2 }} onChange={t => updBlock(i, { text: t })} onKeyDown={onBlockKey(i, b)} /></div>);
       case 'toggle': return wrap(<div style={{ padding: '3px 0' }}>
         <div style={{ display: 'flex', gap: 10, fontSize: 17, lineHeight: 1.55 }}><span onClick={() => setTog(t => ({ ...t, [key]: !open_ }))} style={{ cursor: 'pointer', color: 'var(--muted2)', width: 14 }}>{open_ ? '▾' : '▸'}</span>{ed({ fontWeight: 500 }, 'Utvidbar liste')}</div>
         {open_ && <div style={{ padding: '4px 0 4px 24px', fontSize: 16.5, lineHeight: 1.55, color: 'var(--text3)', display: 'flex' }}>
-          <Editable text={b.body || ''} placeholder="Tomt innhold" onChange={t => updBlock(i, { body: t })} /></div>}</div>);
+          <Editable text={b.body || ''} placeholder="Tomt innhold" onChange={t => updBlock(i, { body: t })} linkify={linkify} onLink={onLink} /></div>}</div>);
       case 'synced': { const src = (data.synced || {})[b.ref] ?? '';
         return wrap(<div style={{ boxShadow: 'inset 0 0 0 2px #e3b66555', borderRadius: 6, padding: '4px 8px', margin: '4px -8px', position: 'relative' }}>
           <span style={{ position: 'absolute', top: -9, right: 8, fontSize: 11, background: 'var(--bg)', color: 'var(--yellow-fg)', padding: '0 4px' }}>⟳ Synkronisert{(() => { const n = Object.values(data.pages).reduce((a, p) => a + (p.blocks || []).filter(x => x.type === 'synced' && x.ref === b.ref).length, 0); return n > 1 ? ` · ${n} steder` : ''; })()}</span>
@@ -449,112 +570,186 @@ export default function App() {
         </div>); }
       case 'button': return wrap(<div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '6px 0', flexWrap: 'wrap' }}>
         <button onClick={() => runButton(b, i)} style={{ height: 32, padding: '0 14px', borderRadius: 8, border: 0, background: 'var(--s3)', color: 'var(--text)', font: 'inherit', fontSize: 14.5, fontWeight: 600, cursor: 'pointer', boxShadow: 'inset 0 0 0 1px var(--line2)' }}>{b.text || 'Knapp'}</button>
-        {!locked && <><select value={b.action || 'todo'} onChange={e => updBlock(i, { action: e.target.value })} style={{ height: 28, borderRadius: 6, border: 0, background: 'transparent', color: 'var(--muted)', font: 'inherit', fontSize: 13 }}>
-          <option value="todo">Legg til gjøremål</option><option value="day">Ny dagbokside (underside)</option><option value="template">Ny side fra mal</option><option value="ai">Spør AI om siden</option></select>
+        {!locked && <span className="blk-cfg" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><select value={b.action || 'todo'} onChange={e => updBlock(i, { action: e.target.value })} style={{ height: 28, borderRadius: 6, border: 0, background: 'transparent', color: 'var(--muted)', font: 'inherit', fontSize: 13 }}>
+          <option value="todo">Legg til gjøremål</option><option value="row">Ny rad i en database</option><option value="day">Ny dagbokside (underside)</option><option value="template">Ny side fra mal</option><option value="ai">Spør KI om siden</option></select>
           {b.action === 'template' && <select value={b.tpl || ''} onChange={e => updBlock(i, { tpl: e.target.value })} style={{ height: 28, borderRadius: 6, border: 0, background: 'transparent', color: 'var(--muted)', font: 'inherit', fontSize: 13 }}><option value="">Velg mal …</option>{(data.templates || []).map(t => <option key={t.id} value={t.id}>{t.title}</option>)}</select>}
-          <span onClick={() => { const l = prompt('Tekst på knappen', b.text || ''); if (l != null) updBlock(i, { text: l }); }} style={{ fontSize: 13, color: 'var(--faint)', cursor: 'pointer' }}>Endre tekst</span></>}
+          {b.action === 'row' && <select value={b.db || ''} onChange={e => updBlock(i, { db: e.target.value })} style={{ height: 28, borderRadius: 6, border: 0, background: 'transparent', color: 'var(--muted)', font: 'inherit', fontSize: 13 }}><option value="">Velg database …</option>{Object.entries(pages).filter(([, p]) => p.db && p.schema && !p.trashed).map(([id, p]) => <option key={id} value={id}>{p.title || 'Uten tittel'}</option>)}</select>}
+          <span onClick={() => { const l = prompt('Tekst på knappen', b.text || ''); if (l != null) updBlock(i, { text: l }); }} style={{ fontSize: 13, color: 'var(--faint)', cursor: 'pointer' }}>Endre tekst</span></span>}
       </div>);
-      case 'quote': return wrap(<div style={{ borderLeft: '3px solid var(--text)', padding: '2px 0 2px 14px', margin: '6px 0', fontSize: 17.5, lineHeight: 1.55 }}>{ed({}, 'Sitat')}</div>);
+      case 'quote': return wrap(<div style={{ borderLeft: '3px solid var(--accent)', padding: '2px 0 2px 14px', margin: '6px 0', fontSize: 17.5, lineHeight: 1.55 }}>{ed({}, 'Sitat')}</div>);
       case 'image': return wrap(<figure style={{ margin: '10px 0' }}>
         {b.url ? <img src={fileUrl(b.url)} alt={b.text || ''} style={{ maxWidth: '100%', borderRadius: 8, display: 'block' }} />
           : <div onClick={async () => { if (locked) return; const f = await pickFile('image/*'); if (!f) return; try { const r = await uploadFile(f); updBlock(i, { url: r.url }); } catch (err) { showToast(err.message); } }} style={{ padding: 18, borderRadius: 8, background: 'var(--s2)', color: 'var(--muted)', cursor: 'pointer', fontSize: 15 }}>🖼️ Klikk for å laste opp et bilde</div>}
         {b.url && <figcaption style={{ fontSize: 14, color: 'var(--muted)', marginTop: 6 }}>{ed({}, 'Bildetekst')}</figcaption>}</figure>);
       case 'divider': return wrap(<div tabIndex={0} onKeyDown={onBlockKey(i, { ...b, text: '' })} style={{ padding: '10px 0', outline: 'none' }}><div style={{ height: 1, background: 'var(--s6)' }} /></div>);
+      case 'pagelink': { const t = pages[b.ref];
+        return wrap(<div className="press" onClick={() => t && !t.trashed ? open(b.ref) : showToast('Siden finnes ikke lenger')} style={{ display: 'flex', gap: 9, alignItems: 'center', padding: '5px 4px', margin: '2px -4px', borderRadius: 6, cursor: 'pointer', fontSize: 17 }}>
+          <span style={{ width: 22, display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><PageIcon icon={t?.icon} size={18} /></span>
+          <span style={{ fontWeight: 500, textDecoration: 'underline', textDecorationColor: 'var(--s7)', textUnderlineOffset: 3, color: t?.trashed || !t ? 'var(--faint)' : 'var(--text)' }}>{t ? t.title || 'Uten tittel' : 'Slettet side'}</span></div>); }
+      case 'dbview': { const dbp = pages[b.db], sc = dbp?.schema || { views: [] };
+        return wrap(<div contentEditable={false} style={{ margin: '6px 0' }}>
+          <Database inline dbId={b.db} pages={pages} people={people} wide={wide} ops={dbOps}
+            views={b.views || sc.views} viewId={b.viewId} setViewId={v => updBlock(i, { viewId: v })}
+            setViews={f => b.views ? updPage(pageId, p => ({ ...p, blocks: p.blocks.map(x => x.id === b.id ? { ...x, views: f(x.views) } : x) })) : setSchema(b.db, s => ({ ...s, views: f(s.views) }))}
+            title={dbp && <span style={{ display: 'flex', gap: 8, alignItems: 'center' }} onClick={e => e.stopPropagation()}><span onClick={() => open(b.db)} style={{ cursor: 'pointer' }}><PageIcon icon={dbp.icon} size={19} /></span>
+              {b.views ? <span onClick={() => open(b.db)}>{dbp.title || 'Uten tittel'}</span> : <input value={dbp.title} readOnly={locked} onChange={e => updPage(b.db, p => ({ ...p, title: e.target.value }))} placeholder="Uten tittel" style={{ border: 0, background: 'transparent', color: 'var(--text)', font: 'inherit', fontSize: 19, fontWeight: 700, outline: 'none', width: Math.max(8, (dbp.title || 'Uten tittel').length + 1) + 'ch' }} />}</span>} />
+        </div>); }
       default: return wrap(ed({ fontSize: 17, lineHeight: 1.55, color: 'var(--text2)', padding: '3px 0' }, wide ? 'Skriv, eller trykk «/» for kommandoer' : 'Skriv noe …'));
     }
   };
 
   const applyType = (i, t) => {
     setSlash(null); setSlashQ('');
+    const blk = page.blocks[i], id = blk.id || uid();
     if (t === 'ai') { setAi(true); return; }
+    if (t === 'meeting') { setModal({ type: 'meeting' }); return; }
     if (t === 'synced') { setSyncedPick(i); return; }
-    if (t === 'button') { const id = page.blocks[i].id || uid(); updBlock(i, { type: 'button', id, text: '+ Nytt gjøremål', action: 'todo' }); return; }
-    if (t === 'image') { const id = page.blocks[i].id || uid(); updBlock(i, { type: 'image', id }); pickFile('image/*').then(f => f && uploadFile(f).then(r => updBlock(i, { url: r.url })).catch(e => showToast(e.message))); return; }
-    const id = page.blocks[i].id || uid(); updBlock(i, { type: t, id }); setFocus(id + '-' + t); setTimeout(() => setFocus(id), 0);
+    if (t === 'button') { updBlock(i, { type: 'button', id, text: '+ Nytt gjøremål', action: 'todo' }); return; }
+    if (t === 'image') { updBlock(i, { type: 'image', id }); pickFile('image/*').then(f => f && uploadFile(f).then(r => updBlock(i, { url: r.url })).catch(e => showToast(e.message))); return; }
+    if (t === 'page') { if (pageId.startsWith('s:')) return showToast('Ikke mulig på en delt side'); const nid = createPage('', pageId); updBlock(i, { type: 'pagelink', ref: nid, id, text: '' }); setExp(e => ({ ...e, [pageId]: true })); openSoon(nid, true); return; }
+    if (t === 'link') { updBlock(i, { type: 'p', id, text: (blk.text || '') + '[[' }); setLinkQ({ i, q: '', sel: 0 }); focusBlockEnd(id); return; }
+    if (t.startsWith('db-inline')) { if (pageId.startsWith('s:')) return showToast('Ikke mulig på en delt side'); const dbid = newDatabase(pageId, t.split(':')[1] || 'table'); updBlock(i, { type: 'dbview', db: dbid, id, text: '' }); return; }
+    if (t === 'db-page') { if (pageId.startsWith('s:')) return showToast('Ikke mulig på en delt side'); const dbid = newDatabase(pageId, 'table'); updBlock(i, { type: 'pagelink', ref: dbid, id, text: '' }); openSoon(dbid); return; }
+    if (t === 'db-linked') { setModal({ type: 'pickdb', i }); return; }
+    updBlock(i, { type: t, id }); setFocus(id + '-' + t); setTimeout(() => setFocus(id), 0);
   };
-  const SlashMenu = i => { const ql = slashQ.trim().toLowerCase();
-    const list = BLOCK_TYPES.filter(([t, l, , , w]) => !ql || (l + ' ' + w).toLowerCase().includes(ql));
-    const groups = ql ? [['Treff', list]] : [...new Set(list.map(x => x[3]))].map(g => [g, list.filter(x => x[3] === g && (g !== 'Standardblokker' || !['p', 'todo', 'h'].includes(x[0])))]);
-    return <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', left: 0, top: '100%', zIndex: 15, width: 280, maxHeight: 360, display: 'flex', flexDirection: 'column', background: 'var(--menu)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', borderRadius: 14, boxShadow: '0 12px 32px rgba(0,0,0,.5)', overflow: 'hidden' }}>
-      <input autoFocus value={slashQ} onChange={e => setSlashQ(e.target.value)} placeholder="Søk etter blokktype"
-        onKeyDown={e => { if (e.key === 'Escape') { setSlash(null); setSlashQ(''); } if (e.key === 'Enter' && list[0]) { e.preventDefault(); applyType(i, list[0][0]); } }}
-        style={{ margin: 8, height: 32, borderRadius: 8, border: 0, background: 'var(--s0)', color: 'var(--text)', padding: '0 10px', font: 'inherit', fontSize: 14 }} />
-      <div style={{ overflow: 'auto', padding: '0 6px 6px' }}>
-        {groups.filter(([, l]) => l.length).map(([g, l]) => <div key={g}>
-          <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, padding: '6px 8px 2px' }}>{g}</div>
-          {l.map(([t, label, ic]) => <div key={t} className="press" onMouseDown={e => e.preventDefault()} onClick={() => applyType(i, t)}
-            style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '7px 8px', borderRadius: 8, cursor: 'pointer', fontSize: 14.5 }}>
-            <span style={{ width: 26, height: 26, borderRadius: 5, background: 'var(--s5)', display: 'grid', placeItems: 'center', fontSize: 13 }}>{ic}</span>{label}
-            {(t === 'ai' || t === 'divider') && <span style={{ marginLeft: 'auto', fontSize: 11, padding: '1px 6px', borderRadius: 4, background: 'var(--blue-bg)', color: 'var(--blue-fg)' }}>Ny</span>}</div>)}
-        </div>)}
+  const slashList = () => { const ql = slashQ.trim().toLowerCase();
+    return ql ? BLOCK_TYPES.filter(([t, l, , , w]) => (l + ' ' + w).toLowerCase().includes(ql)).filter((x, j, a) => a.findIndex(y => y[0] === x[0]) === j) : BLOCK_TYPES; };
+  const SlashMenu = i => { const list = slashList(), ql = slashQ.trim();
+    let last = null;
+    return <div contentEditable={false} onClick={e => e.stopPropagation()} style={{ position: 'absolute', left: 0, top: '100%', zIndex: 15, width: 330, maxHeight: 400, display: 'flex', flexDirection: 'column', ...menuSt, overflow: 'hidden' }}>
+      <input autoFocus value={slashQ} onChange={e => { setSlashQ(e.target.value); setSlashSel(0); }} placeholder="Skriv for å søke …"
+        onKeyDown={e => { if (e.key === 'Escape') { setSlash(null); setSlashQ(''); focusBlockEnd(page.blocks[i]?.id); }
+          if (e.key === 'ArrowDown') { e.preventDefault(); setSlashSel(s => Math.min(list.length - 1, s + 1)); }
+          if (e.key === 'ArrowUp') { e.preventDefault(); setSlashSel(s => Math.max(0, s - 1)); }
+          if (e.key === 'Backspace' && !slashQ) { setSlash(null); focusBlockEnd(page.blocks[i]?.id); }
+          if (e.key === 'Enter' && list[slashSel]) { e.preventDefault(); applyType(i, list[slashSel][0]); } }}
+        style={{ margin: 8, height: 32, borderRadius: 8, border: 0, background: 'var(--s0)', color: 'var(--text)', padding: '0 10px', font: 'inherit', fontSize: 14, boxShadow: 'inset 0 0 0 1px var(--accent)' }} />
+      <div className="slash-list" style={{ overflow: 'auto', padding: '0 6px 6px' }}>
+        {list.map(([t, label, ic, g, , hint], j) => { const head = !ql && g !== last; last = g;
+          return <React.Fragment key={g + t}>
+            {head && <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, padding: j ? '12px 8px 4px' : '4px 8px', boxShadow: j ? 'inset 0 1px 0 var(--line2)' : 'none', marginTop: j ? 6 : 0 }}>{g}</div>}
+            <div data-sel={slashSel === j || undefined} onMouseMove={() => slashSel !== j && setSlashSel(j)} onMouseDown={e => e.preventDefault()} onClick={() => applyType(i, t)}
+              style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '5px 8px', borderRadius: 7, cursor: 'pointer', fontSize: 14.5, background: slashSel === j ? 'var(--s4)' : 'transparent' }}>
+              <span style={{ width: 24, height: 24, flex: 'none', borderRadius: 6, background: 'var(--s5)', display: 'grid', placeItems: 'center', fontSize: 12.5, color: 'var(--text2)' }}>{ic}</span>
+              <span style={{ whiteSpace: 'nowrap' }}>{label}</span>
+              {hint && <span style={{ marginLeft: 'auto', fontSize: 12.5, color: 'var(--faint)', fontFamily: /[#\-[>"$1`]/.test(hint) ? 'var(--mono)' : undefined, whiteSpace: 'nowrap' }}>{hint}</span>}</div></React.Fragment>; })}
         {!list.length && <div style={{ color: 'var(--muted)', fontSize: 13.5, padding: 10 }}>Ingen treff</div>}
       </div>
-      <div onClick={() => { setSlash(null); setSlashQ(''); }} style={{ fontSize: 12.5, color: 'var(--muted)', padding: '8px 14px', boxShadow: 'inset 0 1px 0 var(--s6)', cursor: 'pointer', display: 'flex', justifyContent: 'space-between' }}><span>Lukk menyen</span><span>esc</span></div>
+      <div onClick={() => { setSlash(null); setSlashQ(''); }} style={{ fontSize: 13, color: 'var(--muted)', padding: '8px 14px', boxShadow: 'inset 0 1px 0 var(--line2)', cursor: 'pointer', display: 'flex', justifyContent: 'space-between' }}><span>Lukk menyen</span><span style={{ fontFamily: 'var(--mono)', fontSize: 12 }}>esc</span></div>
     </div>; };
 
-  const crumbs = id => { const out = []; for (let p = pages[id]?.parent; p && pages[p]; p = pages[p].parent) out.unshift(p); return out; };
+  // Blokkmenyen (⋮⋮ eller ⌘/): gjør om til, farge, kopier lenke, dupliser, flytt, slett, kommentar
+  const BlockMenu = () => { if (!blockMenu) return null; const i = blockMenu.i, b = page.blocks[i]; if (!b) return null;
+    const close = () => { setBlockMenu(null); setBmSub(null); setBmQ(''); };
+    const name = BLOCK_TYPES.find(x => x[0] === b.type)?.[1] || { pagelink: 'Side', dbview: 'Database' }[b.type] || 'Blokk';
+    const textTypes = ['p', 'h', 'h2', 'h3', 'li', 'ol', 'todo', 'toggle', 'quote', 'callout', 'code'];
+    const acts = [
+      ['Gjør om til', '⇄', () => setBmSub('type'), '›'], ['Farge', '◐', () => setBmSub('color'), '›'], null,
+      ['Kopier lenke til blokken', '🔗', () => { navigator.clipboard?.writeText(location.href.split('#')[0] + `#page=${pageId}&block=${b.id}`); showToast('Lenke til blokken er kopiert'); close(); }],
+      ['Dupliser', '⧉', () => { insertBlock(i + 1, { ...b, id: uid() }); close(); }],
+      ['Flytt til', '↪', () => { setModal({ type: 'moveblock', i }); close(); }],
+      ['Slett', '🗑', () => { if (page.blocks.length > 1) removeBlock(i); else updBlock(i, { type: 'p', text: '' }); close(); }, 'Del'], null,
+      ['Kommentar', '💬', () => { setComments(true); setCommentQuote(b.text || ''); close(); }],
+      ['Spør KI', '✦', () => { setAi(true); setInput(`Om «${(b.text || '').slice(0, 80)}»: `); close(); }]
+    ];
+    const ql = bmQ.trim().toLowerCase();
+    const flat = ql ? [...acts.filter(Boolean).filter(a => a[0].toLowerCase().includes(ql) && a[3] !== '›'), ...textTypes.map(t => BLOCK_TYPES.find(x => x[0] === t)).filter(x => x[1].toLowerCase().includes(ql)).map(x => [`Gjør om til ${x[1].toLowerCase()}`, x[2], () => { applyType(i, x[0]); close(); }])] : null;
+    const row = (a, k) => a ? <div key={k} className="press" onMouseDown={e => e.preventDefault()} onClick={a[2]} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 8px', borderRadius: 7, cursor: 'pointer', fontSize: 14, color: a[0] === 'Slett' ? 'var(--red-fg)' : 'var(--text)' }}>
+      <span style={{ width: 18, textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>{a[1]}</span>{a[0]}{a[3] && <span style={{ marginLeft: 'auto', color: 'var(--faint)', fontSize: 12.5 }}>{a[3]}</span>}</div> : <div key={k} style={{ height: 1, background: 'var(--line2)', margin: '5px 2px' }} />;
+    return <Pop at={blockMenu.at} onClose={close} width={265}>
+      {bmSub ? <div className="press" onClick={() => setBmSub(null)} style={{ padding: '6px 8px', borderRadius: 7, cursor: 'pointer', fontSize: 13, color: 'var(--muted)' }}>‹ {bmSub === 'type' ? 'Gjør om til' : 'Farge'}</div>
+        : <input autoFocus value={bmQ} onChange={e => setBmQ(e.target.value)} placeholder="Søk etter handlinger …" style={{ width: '100%', boxSizing: 'border-box', height: 30, borderRadius: 7, border: 0, background: 'var(--s0)', color: 'var(--text)', padding: '0 9px', font: 'inherit', fontSize: 13.5, marginBottom: 4, boxShadow: 'inset 0 0 0 1px var(--accent)' }} />}
+      {bmSub === 'type' ? textTypes.map(t => { const x = BLOCK_TYPES.find(y => y[0] === t); return row([x[1], x[2], () => { applyType(i, t); close(); }, b.type === t ? '✓' : ''], t); })
+        : bmSub === 'color' ? <>
+          <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--muted)', padding: '6px 8px 2px' }}>Tekstfarge</div>
+          {BLOCK_COLORS.map(([c, l]) => row([l, <span style={{ display: 'inline-grid', placeItems: 'center', width: 18, height: 18, borderRadius: 4, boxShadow: 'inset 0 0 0 1px var(--s6)', color: c ? C[c].fg : 'var(--text)', fontWeight: 700 }}>A</span>, () => { updBlock(i, { color: c || undefined }); close(); }, (b.color || '') === c ? '✓' : ''], 'f' + c))}
+          <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--muted)', padding: '6px 8px 2px' }}>Bakgrunn</div>
+          {BLOCK_COLORS.filter(([c]) => c).map(([c, l]) => row([l + ' bakgrunn', <span style={{ display: 'inline-block', width: 18, height: 18, borderRadius: 4, background: C[c].bg }} />, () => { updBlock(i, { color: 'bg-' + c }); close(); }, b.color === 'bg-' + c ? '✓' : ''], 'b' + c))}
+        </>
+        : flat ? (flat.length ? flat.map(row) : <div style={{ fontSize: 13, color: 'var(--muted)', padding: 8 }}>Ingen treff</div>)
+        : <><div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--muted)', padding: '4px 8px 2px' }}>{name}</div>{acts.map(row)}
+          <div style={{ fontSize: 12, color: 'var(--faint)', padding: '8px 8px 2px', boxShadow: 'inset 0 1px 0 var(--line2)', marginTop: 6 }}>Siden ble sist redigert {page.t ? new Date(page.t).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</div></>}
+    </Pop>; };
+
+  const crumbs = id => { const out = []; for (let p = pages[id]?.parent || pages[id]?.rowOf, n = 0; p && pages[p] && n < 50; p = pages[p].parent || pages[p].rowOf, n++) out.unshift(p); return out; };
+  const crumbText = id => crumbs(id).map(x => pages[x].title || 'Uten tittel').join(' / ');
   const full = page.fullWidth ?? prefs.fullWidth;
-  const PageView = () => <div>
+  const pageFont = { serif: '"Iowan Old Style", "Palatino Linotype", Georgia, serif', mono: 'var(--mono)' }[page.font];
+  const isEmpty = !page.db && !page.rowOf && !locked && (page.blocks || []).every(b => b.type === 'p' && !b.text) && (page.blocks || []).length <= 1;
+  const toDb = type => { newDatabase(null, type, pageId); go({ screen: 'db', pageId }); };
+  const starters = [['Maler', <Icon.library size={15} />, () => setModal({ type: 'templates' })], ['Database', <Icon.db size={15} />, () => toDb('table')], ['Tavle', <span>▥</span>, () => toDb('board')],
+    ['Skjema', <span>✎</span>, () => toDb('form')], ['KI-møtenotater', <Icon.mic size={15} />, () => setModal({ type: 'meeting' })], ['Spør KI', <span>✦</span>, () => setAi(true)], ['Importer', <Icon.download size={15} />, () => { setSettingsTab('import'); setSettings(true); }]];
+  const PageView = () => { const bl = backlinks(pages, pageId);
+    return <div>
     {page.cover && <div style={{ position: 'relative', height: wide ? 220 : 160, background: coverCss(page.cover), backgroundSize: 'cover', backgroundPosition: 'center' }}>
       {!locked && <div className="cover-actions" style={{ position: 'absolute', right: 16, bottom: 12, display: 'flex', gap: 6 }}>
         <span onClick={() => setCover(true)} style={chip}>Endre forsidebilde</span><span onClick={() => updPage(pageId, p => ({ ...p, cover: undefined }))} style={chip}>Fjern</span></div>}
       {cover && <CoverPicker onClose={() => setCover(false)} onPick={c => { updPage(pageId, p => ({ ...p, cover: c })); setCover(false); }} onRemove={() => { updPage(pageId, p => ({ ...p, cover: undefined })); setCover(false); }} />}
     </div>}
-    <div style={{ padding: wide ? '0 0 30px' : '0 24px 30px', maxWidth: full ? 'none' : 760, margin: '0 auto', paddingLeft: wide ? 56 : 24, paddingRight: wide ? 56 : 24 }}>
-    <div className="page-head" style={{ position: 'relative', paddingTop: page.cover ? 0 : wide ? 40 : 30 }}>
-      {page.icon !== 'doc' || locked ? <div onClick={() => !locked && setPicker({ id: pageId, inline: true })} title="Endre ikon" style={{ marginTop: page.cover ? -36 : 0, marginBottom: 12, cursor: locked ? 'default' : 'pointer', display: 'inline-block', position: 'relative', zIndex: 2 }}><PageIcon icon={page.icon} size={58} /></div> : null}
-      {!locked && <div className="head-actions" style={{ display: 'flex', gap: 4, marginBottom: 6, minHeight: 26, flexWrap: 'wrap' }}>
-        {page.icon === 'doc' && <span onClick={() => setPicker({ id: pageId, inline: true })} style={ghost}>☺ Legg til ikon</span>}
-        {!page.cover && <span onClick={() => { updPage(pageId, p => ({ ...p, cover: 'linear-gradient(135deg,#f3cfa9,#c4703f)' })); }} style={ghost}>🖼 Legg til forsidebilde</span>}
-        <span onClick={() => setComments(true)} style={ghost}>💬 {(page.comments || []).filter(c => !c.resolved).length ? `${(page.comments || []).filter(c => !c.resolved).length} kommentarer` : 'Legg til en kommentar'}</span>
+    <div className="page-body" style={{ padding: wide ? '0 0 30px' : '0 24px 30px', maxWidth: full ? 'none' : 760, margin: '0 auto', paddingLeft: wide ? 96 : 24, paddingRight: wide ? 96 : 24, fontFamily: pageFont, zoom: page.small ? .9 : undefined }}>
+    <div className="page-head" style={{ position: 'relative', paddingTop: page.cover ? 0 : wide ? 72 : 30 }}>
+      {page.icon !== 'doc' || locked ? <div onClick={() => !locked && setPicker({ id: pageId, inline: true })} title="Endre ikon" style={{ marginTop: page.cover ? -40 : 0, marginBottom: 8, cursor: locked ? 'default' : 'pointer', display: 'inline-block', position: 'relative', zIndex: 2 }}><PageIcon icon={page.icon} size={72} /></div> : null}
+      {!locked && <div className="head-actions" style={{ display: 'flex', gap: 2, marginBottom: 4, minHeight: 28, flexWrap: 'wrap', fontFamily: 'var(--font)' }}>
+        {page.icon === 'doc' && <span className="press" onClick={() => setPicker({ id: pageId, inline: true })} style={ghost}>☺ Legg til ikon</span>}
+        {!page.cover && <span className="press" onClick={() => updPage(pageId, p => ({ ...p, cover: 'linear-gradient(135deg,#3a2a10,#d9a441)' }))} style={ghost}>🖼 Legg til forsidebilde</span>}
+        <span className="press" onClick={() => setComments(true)} style={ghost}>💬 {(page.comments || []).filter(c => !c.resolved).length ? `${(page.comments || []).filter(c => !c.resolved).length} kommentarer` : 'Legg til en kommentar'}</span>
       </div>}
-      {picker?.inline && picker.id === pageId && <EmojiPicker custom={data.customEmoji || []} style={{ left: 0, top: page.cover ? 40 : 100 }} onClose={() => setPicker(null)} onPick={e => { updPage(pageId, p => ({ ...p, icon: e })); setPicker(null); }} onRemove={() => { updPage(pageId, p => ({ ...p, icon: 'doc' })); setPicker(null); }} />}
+      {picker?.inline && picker.id === pageId && <EmojiPicker custom={data.customEmoji || []} style={{ left: 0, top: page.cover ? 40 : 130 }} onClose={() => setPicker(null)} onPick={e => { updPage(pageId, p => ({ ...p, icon: e })); setPicker(null); }} onRemove={() => { updPage(pageId, p => ({ ...p, icon: 'doc' })); setPicker(null); }} />}
     </div>
-    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
-      {page.private && <span style={{ ...badge, color: 'var(--yellow-fg)', background: 'var(--yellow-bg)' }}>🔒 Privat · bare lokal AI</span>}
-      {page.locked && <span style={{ ...badge, color: 'var(--muted)', background: 'var(--s3)' }}>🔐 Låst</span>}
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6, fontFamily: 'var(--font)' }}>
+      {page.private && <span style={{ ...badge, color: 'var(--yellow-fg)', background: 'var(--yellow-bg)' }}>🔒 Privat · bare lokal KI</span>}
+      {page.locked && <span style={{ ...badge, color: 'var(--muted)', background: 'var(--s3)', cursor: 'pointer' }} onClick={() => updPage(pageId, x => ({ ...x, locked: false }))}>🔐 Låst · klikk for å låse opp</span>}
       {page.wiki && <span style={{ ...badge, color: 'var(--green-fg)', background: 'var(--green-bg)' }}>✓ Verifisert wiki</span>}
-      {page.todosToTasks?.length > 0 && <span onClick={() => { setData(d => ({ ...d, rows: [...d.rows, ...page.todosToTasks.map((t, i) => ({ id: Date.now() + i, icon: '🎙️', n: t, emne: 'DATA1200', st: 'Ikke startet', d: isoDay(new Date()) }))] })); updPage(pageId, p => ({ ...p, todosToTasks: undefined })); showToast(`${page.todosToTasks.length} gjøremål lagt i ${pages.eksamen?.title || 'Oppgaver'}`); }} style={{ ...badge, cursor: 'pointer', color: 'var(--blue-fg)', background: 'var(--blue-bg)' }}>＋ Legg gjøremål i Oppgaver</span>}
+      {page.todosToTasks?.length > 0 && <span onClick={() => { const db = pages.eksamen?.schema ? 'eksamen' : Object.keys(pages).find(k => pages[k].db && pages[k].schema && !pages[k].trashed); if (!db) return showToast('Lag en database først'); const dp = dateProp(schemaOf(pages, db)); page.todosToTasks.forEach(t => addRow(db, dp ? { [dp.id]: isoDay(new Date()) } : {}, t)); updPage(pageId, p => ({ ...p, todosToTasks: undefined })); showToast(`${page.todosToTasks.length} gjøremål lagt i ${pages[db].title || 'databasen'}`); }} style={{ ...badge, cursor: 'pointer', color: 'var(--blue-fg)', background: 'var(--blue-bg)' }}>＋ Legg gjøremålene i en database</span>}
     </div>
-    <Editable readOnly={locked} text={page.title} placeholder="Uten tittel" autoFocus={focus === 'title'} style={{ fontSize: wide ? 'clamp(28px, 3.2vw, 40px)' : 30, fontWeight: 700, lineHeight: 1.2, marginBottom: 14 }}
-      onChange={t => updPage(pageId, p => ({ ...p, title: t }))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const b = page.blocks[0]; if (b) { const id = b.id || uid(); updBlock(0, { id }); setFocus(id); } } }} />
+    <Editable readOnly={locked} text={page.title} placeholder={page.rowOf ? 'Uten tittel' : 'Ny side'} autoFocus={focus === 'title'} style={{ fontSize: wide ? 'clamp(30px, 3.2vw, 40px)' : 30, fontWeight: 700, lineHeight: 1.2, marginBottom: 12 }}
+      onChange={t => updPage(pageId, p => ({ ...p, title: t }))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const b = page.blocks[0]; if (b) { const id = b.id || uid(); updBlock(0, { id }); setFocus(id); } else insertBlock(0, { id: uid(), type: 'p', text: '' }); } }} />
+    {page.rowOf && pages[page.rowOf] && <div style={{ fontFamily: 'var(--font)' }}><RowProps rowId={pageId} row={page} pages={pages} people={people} ops={dbOps} locked={locked} />
+      {page.comments?.length ? null : <div style={{ height: 1, background: 'var(--line2)', margin: '10px 0 14px' }} />}</div>}
     {(page.props || []).map((p, i) => <div key={i} style={{ display: 'flex', alignItems: 'center', height: 34 }}><span style={{ width: 110, color: 'var(--muted)', fontSize: 15 }}>{p.k}</span>{pill(p.v, p.c)}</div>)}
-    <div style={{ height: 1, background: 'var(--line2)', margin: '14px 0 10px' }} />
+    {(page.props || []).length > 0 && <div style={{ height: 1, background: 'var(--line2)', margin: '14px 0 10px' }} />}
     {(page.blocks || []).map((b, i) => <React.Fragment key={b.id || i}>{Block({ b, i })}</React.Fragment>)}
-    {!locked && <div onClick={() => insertBlock(page.blocks.length, { id: uid(), type: 'p', text: '' })} style={{ color: 'var(--faint)', fontSize: 15, padding: '14px 0', cursor: 'text' }}>+ Ny blokk</div>}
-    {(children(pageId).length > 0 || !wide) && <div style={{ marginTop: 18, borderTop: '1px solid var(--line2)', paddingTop: 12 }}>
-      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginBottom: 4 }}>Undersider</div>
-      {children(pageId).map(id => <div key={id} className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 4px', borderRadius: 6, cursor: 'pointer', fontSize: 16 }}>
-        <span style={{ width: 24, display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><PageIcon icon={pages[id].icon} size={18} /></span><span style={{ textDecoration: 'underline', textDecorationColor: 'var(--s7)', textUnderlineOffset: 3 }}>{pages[id].title || 'Uten tittel'}</span></div>)}
-      {!locked && <div onClick={() => newPage(pageId)} style={{ color: 'var(--faint)', fontSize: 15, padding: '8px 4px', cursor: 'pointer' }}>+ Ny underside</div>}
+    {!locked && <div onClick={() => { const last = page.blocks[page.blocks.length - 1]; if (last && last.type === 'p' && !last.text) setFocus(last.id + '-x') || setTimeout(() => setFocus(last.id), 0); else insertBlock(page.blocks.length, { id: uid(), type: 'p', text: '' }); }} style={{ minHeight: isEmpty ? 120 : 60, cursor: 'text' }} />}
+    {isEmpty && <div style={{ marginTop: 20, fontFamily: 'var(--font)' }}>
+      <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 8 }}>Kom i gang med</div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{starters.map(([l, ic, f]) => <span key={l} className="press" onClick={f} style={{ display: 'inline-flex', gap: 7, alignItems: 'center', height: 32, padding: '0 12px', borderRadius: 9, fontSize: 13.5, cursor: 'pointer', background: 'var(--s2)', boxShadow: 'inset 0 0 0 1px var(--line2)', color: 'var(--text3)' }}>{ic}{l}</span>)}</div>
     </div>}
-    {(() => { const links = Object.entries(pages).filter(([id, p]) => id !== pageId && !p.trashed && (p.blocks || []).some(b => (b.text || '').includes(`[[${page.title}]]`) || (b.text || '').includes(page.title) && page.title.length > 5)).slice(0, 8);
-      return links.length > 0 && <div style={{ marginTop: 22, borderTop: '1px solid var(--line2)', paddingTop: 12 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginBottom: 4 }}>{links.length} tilbakelenke{links.length > 1 ? 'r' : ''}</div>
-        {links.map(([id, p]) => <div key={id} className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '6px 4px', borderRadius: 6, cursor: 'pointer', fontSize: 15, color: 'var(--text3)' }}><PageIcon icon={p.icon} size={16} />{p.title || 'Uten tittel'}</div>)}
-      </div>; })()}
+    {children(pageId).length > 0 && <div style={{ marginTop: 18, borderTop: '1px solid var(--line2)', paddingTop: 12, fontFamily: 'var(--font)' }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginBottom: 4 }}>Undersider</div>
+      {children(pageId).map(id => <div key={id} className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '7px 4px', borderRadius: 6, cursor: 'pointer', fontSize: 15.5 }}>
+        <span style={{ width: 24, display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><PageIcon icon={pages[id].icon} size={18} /></span><span style={{ textDecoration: 'underline', textDecorationColor: 'var(--s7)', textUnderlineOffset: 3 }}>{pages[id].title || 'Uten tittel'}</span></div>)}
+    </div>}
+    {(bl.linked.length > 0 || bl.mentions.length > 0) && <div style={{ marginTop: 22, borderTop: '1px solid var(--line2)', paddingTop: 12, fontFamily: 'var(--font)' }}>
+      {bl.linked.length > 0 && <><div style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginBottom: 4 }}>Lenket fra · {bl.linked.length}</div>
+        {bl.linked.map(id => { const p = pages[id], line = (p.blocks || []).find(b => (b.text || '').toLowerCase().includes('[[' + (page.title || '').toLowerCase()));
+          return <div key={id} className="press" onClick={() => open(id)} style={{ padding: '6px 4px', borderRadius: 6, cursor: 'pointer' }}>
+            <div style={{ display: 'flex', gap: 9, alignItems: 'center', fontSize: 15, fontWeight: 500 }}><PageIcon icon={p.icon} size={16} />{p.title || 'Uten tittel'}</div>
+            {line && <div style={{ fontSize: 13, color: 'var(--muted)', marginLeft: 27, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{line.text.replace(/\[\[([^\]|]+)(\|[^\]]+)?\]\]/g, '$1')}</div>}</div>; })}</>}
+      {bl.mentions.length > 0 && <details style={{ marginTop: 8 }}><summary style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', cursor: 'pointer' }}>Nevnt uten lenke · {bl.mentions.length}</summary>
+        {bl.mentions.map(id => <div key={id} className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 9, alignItems: 'center', padding: '6px 4px', borderRadius: 6, cursor: 'pointer', fontSize: 14.5, color: 'var(--text3)' }}><PageIcon icon={pages[id].icon} size={15} />{pages[id].title || 'Uten tittel'}</div>)}</details>}
+    </div>}
     </div>
-  </div>;
+  </div>; };
 
-  const DbView = () => { const view = page.view || (wide ? 'table' : 'list');
-    return <div style={{ padding: wide ? '40px 56px' : '30px 24px' }}>
-      <div style={{ fontSize: 40, color: 'var(--muted2)' }}><PageIcon icon={page.icon} size={44} /></div>
-      <div style={{ fontSize: 30, fontWeight: 700, margin: '8px 0 16px' }}>{page.title}</div>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16, overflowX: 'auto', paddingBottom: 2 }}>
-        {VIEWS.map(([k, l]) => <span key={k} onClick={() => updPage(pageId, p => ({ ...p, view: k }))} style={{ padding: '7px 14px', borderRadius: 16, fontSize: 14.5, fontWeight: 500, cursor: 'pointer', whiteSpace: 'nowrap', background: view === k ? 'var(--text)' : 'var(--s3)', color: view === k ? 'var(--bg)' : 'var(--text)' }}>{l}</span>)}
-        <span onClick={() => setModal({ type: 'automations' })} style={{ padding: '7px 14px', borderRadius: 16, fontSize: 14.5, cursor: 'pointer', background: 'var(--s3)', whiteSpace: 'nowrap' }}>⚡ Automatiseringer</span>
-        <span onClick={() => { const n = prompt('Navn på ny rad'); if (n) setData(d => ({ ...d, rows: [...d.rows, { id: Date.now(), icon: '📝', n, emne: 'DATA1200', st: 'Ikke startet', d: isoDay(new Date()) }] })); }} style={{ padding: '7px 14px', borderRadius: 16, fontSize: 14.5, cursor: 'pointer', background: 'var(--s3)', whiteSpace: 'nowrap' }}>+ Ny</span>
+  const DbView = () => { const sc = page.schema || { views: [] };
+    return <div style={{ padding: wide ? '0 56px 40px' : '0 20px 30px' }}>
+      <div className="page-head" style={{ position: 'relative', paddingTop: wide ? 56 : 26 }}>
+        <div onClick={() => !locked && setPicker({ id: pageId, inline: true })} style={{ display: 'inline-block', cursor: 'pointer', color: 'var(--muted2)', marginBottom: 6 }}><PageIcon icon={page.icon} size={48} /></div>
+        {picker?.inline && picker.id === pageId && <EmojiPicker custom={data.customEmoji || []} style={{ left: 0, top: 110 }} onClose={() => setPicker(null)} onPick={e => { updPage(pageId, p => ({ ...p, icon: e })); setPicker(null); }} onRemove={() => { updPage(pageId, p => ({ ...p, icon: 'db' })); setPicker(null); }} />}
       </div>
-      <DbViews rows={data.rows} view={view} wide={wide} setRow={setRow} cycle={cycle} autofill={autofill} filling={filling}
-        addRow={r => { setData(d => ({ ...d, rows: [...d.rows, { id: Date.now(), ...r }] })); showToast('Ny rad lagt til'); }}
-        removeRow={id => setData(d => ({ ...d, rows: d.rows.filter(x => x.id !== id) }))} />
+      <Editable readOnly={locked} text={page.title} placeholder="Ny database" autoFocus={focus === 'title'} style={{ fontSize: wide ? 34 : 28, fontWeight: 700, lineHeight: 1.2, marginBottom: 14 }} onChange={t => updPage(pageId, p => ({ ...p, title: t }))} onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())} />
+      {page.schema ? <Database dbId={pageId} pages={pages} people={people} wide={wide} ops={dbOps} views={sc.views} viewId={page.activeView} setViewId={v => updPage(pageId, p => ({ ...p, activeView: v }))}
+        setViews={f => setSchema(pageId, s => ({ ...s, views: f(s.views) }))} />
+        : <div style={{ color: 'var(--muted)' }}>Denne databasen er delt med deg, men radene ligger hos eieren.</div>}
     </div>; };
 
   // Kalender: egne hendelser fra ICS-abonnement, datoer i databasen og demo-hendelser
   const eventsOn = ds => [
     ...DEMO_EVENTS.filter(e => e.date === ds),
     ...calEvents.filter(e => (e.allDay ? e.start.slice(0, 10) : isoDay(new Date(e.start))) === ds).map(e => ({ time: e.allDay ? 'Hele' : new Date(e.start).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' }), title: e.title, sub: e.location || 'Kalender', color: '#86b6ec' })),
-    ...data.rows.filter(r => r.d === ds).map(r => ({ time: '', title: r.n, sub: `${pages.eksamen?.title || 'Database'} · ${r.st}`, color: '#e3b665', pageId: 'eksamen' }))
+    ...Object.entries(pages).filter(([, r]) => r.rowOf && !r.trashed && pages[r.rowOf]?.schema).flatMap(([id, r]) => { const sc = pages[r.rowOf].schema, dp = dateProp(sc); if (!dp || r.vals?.[dp.id] !== ds) return [];
+      const sp = statusProp(sc); return [{ time: '', title: r.title || 'Uten tittel', sub: `${pages[r.rowOf].title || 'Database'}${sp && r.vals?.[sp.id] ? ' · ' + r.vals[sp.id] : ''}`, color: 'var(--accent)', pageId: id }]; })
   ].sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   const Cal = () => { const today = isoDay(new Date()), days = Array.from({ length: 7 }, (_, i) => { const d = new Date(weekStart + 'T12:00'); d.setDate(d.getDate() + i); return isoDay(d); });
     const shift = n => { const d = new Date(weekStart + 'T12:00'); d.setDate(d.getDate() + n * 7); setWeekStart(isoDay(d)); }, evs = eventsOn(selDay);
@@ -579,15 +774,22 @@ export default function App() {
     </div>; };
 
   const when = w => { if (!w || !/^\d{4}-/.test(w)) return w; const m = (Date.now() - new Date(w)) / 6e4; return m < 1 ? 'nå' : m < 60 ? Math.round(m) + ' min' : m < 1440 ? Math.round(m / 60) + ' t' : new Date(w).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' }); };
-  const Inbox = () => <div style={{ padding: '18px 0' }}>
-    <div style={{ display: 'flex', alignItems: 'center', padding: '0 22px 12px' }}><div style={{ fontSize: 28, fontWeight: 700, flex: 1 }}>Innboks</div>
-      {unread > 0 && <span onClick={() => setData(d => ({ ...d, inbox: d.inbox.map(n => ({ ...n, read: true })) }))} style={{ fontSize: 14, color: 'var(--muted)', cursor: 'pointer' }}>Merk alle som lest</span>}</div>
-    {!(data.inbox || []).length && <div style={{ color: 'var(--faint)', padding: '0 22px' }}>Ingenting her.</div>}
-    {(data.inbox || []).map(n => <div key={n.key} className="press" onClick={() => { setData(d => ({ ...d, inbox: d.inbox.map(x => x.key === n.key ? { ...x, read: true } : x) })); n.id && open(n.id); }} style={{ display: 'flex', gap: 12, padding: '12px 22px', cursor: 'pointer', alignItems: 'flex-start' }}>
+  const [inboxTab, setInboxTab] = useState('alle');
+  const Inbox = () => { const list = (data.inbox || []).filter(n => inboxTab === 'alle' || !n.read);
+    return <div style={{ padding: '18px 0', maxWidth: 760, margin: '0 auto' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 22px 12px' }}><div style={{ fontSize: 28, fontWeight: 700, flex: 1 }}>Innboks</div>
+      {[['alle', 'Alle'], ['uleste', 'Uleste']].map(([k, l]) => <span key={k} onClick={() => setInboxTab(k)} style={{ fontSize: 13.5, padding: '4px 10px', borderRadius: 14, cursor: 'pointer', background: inboxTab === k ? 'var(--s4)' : 'transparent', color: inboxTab === k ? 'var(--text)' : 'var(--muted)' }}>{l}</span>)}
+      {unread > 0 && <span onClick={() => setData(d => ({ ...d, inbox: d.inbox.map(n => ({ ...n, read: true })) }))} style={{ fontSize: 13.5, color: 'var(--muted)', cursor: 'pointer', marginLeft: 8 }}>Merk alle som lest</span>}</div>
+    {!list.length && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '90px 22px', color: 'var(--muted)', textAlign: 'center' }}>
+      <span style={{ width: 52, height: 52, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-bg)', color: 'var(--accent-fg)', fontSize: 24 }}>✓</span>
+      <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text2)' }}>Du er helt oppdatert</div>
+      <div style={{ fontSize: 13.5, maxWidth: 300 }}>Kommentarer, delinger, påminnelser og automatiseringer dukker opp her.</div></div>}
+    {list.map(n => <div key={n.key} className="press" onClick={() => { setData(d => ({ ...d, inbox: d.inbox.map(x => x.key === n.key ? { ...x, read: true } : x) })); n.id && open(n.id); }} style={{ display: 'flex', gap: 12, padding: '12px 22px', cursor: 'pointer', alignItems: 'flex-start' }}>
       <PersonAvatar email={String(n.who || '').includes('@') ? n.who : undefined} name={n.who || n.a} color={n.c} size={34} />
       <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15.5, lineHeight: 1.4 }}><b>{n.who}</b> {n.t}</div><div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 3 }}>{n.page} · {when(n.when)}</div></div>
-      {!n.read && <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)', marginTop: 8 }} />}</div>)}
-  </div>;
+      {!n.read && <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)', marginTop: 8 }} />}
+      <span className="row-open" title="Fjern" onClick={e => { e.stopPropagation(); setData(d => ({ ...d, inbox: d.inbox.filter(x => x.key !== n.key) })); }} style={{ color: 'var(--faint)', padding: '0 4px' }}>×</span></div>)}
+  </div>; };
   const Trash = () => { const list = Object.entries(pages).filter(([, p]) => p.trashed && !(p.parent && pages[p.parent]?.trashed));
     return <div style={{ padding: '18px 22px' }}>
       <div style={{ fontSize: 28, fontWeight: 700, marginBottom: 6 }}>Papirkurv</div>
@@ -649,7 +851,7 @@ export default function App() {
     onRestorePage={(id, pg) => setData(d => ({ ...d, pages: { ...d.pages, [id]: { ...pg, trashed: undefined, t: Date.now(), parent: pg.parent && d.pages[pg.parent] ? pg.parent : null } }, priv: d.priv.includes(id) || pg.parent ? d.priv : [id, ...d.priv] }))}
     setAppIcon={k => { setData(d => ({ ...d, appIcon: k })); setTimeout(() => applyNativeIcon(k, iconRef.current?.innerHTML, true).then(r => r === 'unsupported' && showToast('Enheten støtter ikke bytte av appikon')), 50); }} onClose={() => { setSettings(false); setSettingsTab(null); }}
     onModels={m => setModels(['', ...m])}
-    onReset={() => { if (confirm('Tilbakestille alle notater på denne enheten til eksempeldata?')) { setData(d => withIds({ ...d, pages: seedPages(), rows: seedRows(), recent: seedRecent, priv: seedPrivate })); setSettings(false); setScreen('home'); } }} />;
+    onReset={() => { if (confirm('Tilbakestille alle notater på denne enheten til eksempeldata?')) { setData(d => withIds({ ...d, ...fresh() })); setSettings(false); setScreen('home'); } }} />;
 
   // Kontekstmeny for en side (sidetre og ···-menyen)
   const pageActions = id => { const p = pages[id]; if (!p) return [];
@@ -682,8 +884,64 @@ export default function App() {
   const Picker = picker && !picker.inline && <EmojiPicker custom={data.customEmoji || []} style={{ position: 'fixed', left: Math.min(picker.x, window.innerWidth - 350), top: Math.min(picker.y, window.innerHeight - 360) }}
     onClose={() => setPicker(null)} onPick={e => { updPage(picker.id, p => ({ ...p, icon: e })); setPicker(null); }} onRemove={() => { updPage(picker.id, p => ({ ...p, icon: 'doc' })); setPicker(null); }} />;
 
-  const PageMenu = <><div onClick={() => setMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 11 }} />
-    <div style={{ ...menuBox, position: 'absolute', zIndex: 12, right: 16, top: wide ? 44 : 'calc(64px + env(safe-area-inset-top))', maxHeight: wide ? 'calc(100% - 60px)' : '70vh', overflow: 'auto' }}>{menuItems(pageId, () => setMenu(false))}</div></>;
+  // Side-menyen (⋯ øverst til høyre)
+  const copyLink = id => { navigator.clipboard?.writeText(sideUrl(appBase(), id)); showToast('Lenken er kopiert'); };
+  const download = (name, text, type = 'text/markdown') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  const words = p => (p.blocks || []).reduce((n, b) => n + ((b.text || '') + ' ' + (b.body || '')).split(/\s+/).filter(Boolean).length, 0);
+  const closeMenu = () => { setMenu(false); setPmSub(null); setPmQ(''); };
+  const PageMenu = () => { const p = page, id = pageId, shared = id.startsWith('s:');
+    const tog = on => <span style={{ marginLeft: 'auto', position: 'relative', width: 30, height: 18, borderRadius: 9, background: on ? 'var(--accent)' : 'var(--s7)', flex: 'none' }}><span style={{ position: 'absolute', top: 2, left: on ? 14 : 2, width: 14, height: 14, borderRadius: '50%', background: '#fff' }} /></span>;
+    const main = [
+      ['Kopier lenke', <Icon.link size={16} />, () => copyLink(id)],
+      ['Kopier sideinnhold', '⎘', () => { navigator.clipboard?.writeText((p.title || '') + '\n\n' + pageText(p)); showToast('Innholdet er kopiert'); }],
+      ...(shared ? [] : [['Dupliser', '⧉', () => duplicate(id)], ['Flytt til', '↪', () => setModal({ type: 'move', id })]]),
+      ['Versjonshistorikk', '🕘', () => setModal({ type: 'history' })],
+      ['Oppdateringer og analyser', '◔', () => setModal({ type: 'analytics' })], null,
+      ['Utseende og oppsett', 'Aa', () => setPmSub('look'), '›'],
+      ['Bruk med KI', '✦', () => setPmSub('ki'), '›'], null,
+      ['Lås side', <Icon.lock size={15} />, () => { updPage(id, x => ({ ...x, locked: !x.locked })); showToast(p.locked ? 'Siden er låst opp' : 'Siden er låst'); }, tog(!!p.locked), true],
+      ...(p.db || p.shared ? [] : [['Flytt til papirkurven', <Icon.trash size={16} />, () => deletePage(id)]]), null,
+      ['Mer', '⋯', () => setPmSub('more'), '›']
+    ];
+    const look = [
+      ['Liten tekst', 'a', () => updPage(id, x => ({ ...x, small: !x.small })), tog(!!p.small), true],
+      ['Full bredde', '↔', () => updPage(id, x => ({ ...x, fullWidth: !(x.fullWidth ?? prefs.fullWidth) })), tog(!!full), true],
+      [p.fav ? 'Fjern fra favoritter' : 'Legg til i favoritter', <Icon.star size={16} />, () => updPage(id, x => ({ ...x, fav: !x.fav }))]
+    ];
+    const ki = [['Spør KI om siden', '✦', () => setAi(true)], ['Oppsummer siden', '≡', () => ask('Oppsummer denne siden')],
+      [p.private ? 'Tillat skytjenester for siden' : 'Bare lokal KI for siden', '🔒', () => { updPage(id, x => ({ ...x, private: !x.private })); showToast(p.private ? 'Ikke lenger privat' : 'Privat · sendes aldri til Gemini eller Claude'); }]];
+    const more = [
+      ...(wide ? [['Åpne i ny fane', '⧉', () => open(id, 'tab')], ['Åpne i nytt vindu', '⬈', () => openWindow(id)]] : []),
+      [p.wiki ? 'Fjern wiki-merke' : 'Gjør om til wiki', '✓', () => updPage(id, x => ({ ...x, wiki: !x.wiki }))],
+      ['Lagre som mal', '▤', () => saveTemplate(id)],
+      ['Importer', <Icon.download size={16} />, () => { setSettingsTab('import'); setSettings(true); }],
+      ['Eksporter som Markdown', '⇩', () => download((p.title || 'side').replace(/[\\/:*?"<>|]+/g, '-') + '.md', pageToMd(p))],
+      ['Eksporter som PDF', '⇩', () => printPages([p], fileUrl) || showToast('Tillat popup-vinduer for å skrive ut')],
+      ['Send som e-post', '✉', () => { location.href = `mailto:?subject=${encodeURIComponent(p.title || 'Notat')}&body=${encodeURIComponent(pageText(p).slice(0, 1800))}`; }],
+      ...(shared ? [] : [['Legg i Skjold Drive', '⇪', () => leggIDrive(id)]]),
+      ...(!p.parent || shared ? [] : [['Flytt til toppnivå', '⤒', () => setParent(id, null)]])
+    ];
+    const all = [...main, ...look, ...ki, ...more].filter(a => a && a[3] !== '›');
+    const ql = pmQ.trim().toLowerCase();
+    const list = ql ? all.filter(a => a[0].toLowerCase().includes(ql)) : pmSub === 'look' ? look : pmSub === 'ki' ? ki : pmSub === 'more' ? more : main;
+    const row = (a, k) => a ? <div key={k} className="press" onClick={() => { a[2](); if (!a[4] && a[3] !== '›') closeMenu(); }} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: wide ? '6px 9px' : '11px 12px', borderRadius: 7, cursor: 'pointer', fontSize: wide ? 14 : 16, color: a[0] === 'Flytt til papirkurven' ? 'var(--red-fg)' : 'var(--text)' }}>
+      <span style={{ width: 18, display: 'grid', placeItems: 'center', color: 'var(--muted)', fontSize: 13.5, flex: 'none' }}>{a[1]}</span><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a[0]}</span>
+      {typeof a[3] === 'string' ? <span style={{ marginLeft: 'auto', color: 'var(--faint)' }}>{a[3]}</span> : a[3]}</div> : <div key={k} style={{ height: 1, background: 'var(--line2)', margin: '5px 4px' }} />;
+    return <><div onClick={closeMenu} style={{ position: 'fixed', inset: 0, zIndex: 11 }} />
+      <div style={{ ...menuBox, position: 'absolute', zIndex: 12, right: 12, top: wide ? 42 : 'calc(64px + env(safe-area-inset-top))', width: 290, padding: 6, maxHeight: wide ? 'calc(100% - 56px)' : '75vh', overflow: 'auto' }}>
+        {pmSub && !ql ? <div className="press" onClick={() => setPmSub(null)} style={{ padding: '6px 9px', borderRadius: 7, cursor: 'pointer', fontSize: 13, color: 'var(--muted)' }}>‹ {{ look: 'Utseende og oppsett', ki: 'Bruk med KI', more: 'Mer' }[pmSub]}</div>
+          : <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 32, borderRadius: 8, background: 'var(--s0)', boxShadow: 'inset 0 0 0 1px var(--accent)', padding: '0 9px', marginBottom: 4 }}><Icon.search size={15} />
+            <input autoFocus={wide} value={pmQ} onChange={e => setPmQ(e.target.value)} placeholder="Søk etter handlinger …" style={{ flex: 1, minWidth: 0, border: 0, outline: 'none', background: 'transparent', color: 'var(--text)', font: 'inherit', fontSize: 13.5 }} /></div>}
+        {pmSub === 'look' && !ql && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6, padding: '4px 4px 8px' }}>
+          {[['', 'Standard', 'var(--font)'], ['serif', 'Serif', '"Iowan Old Style", Georgia, serif'], ['mono', 'Mono', 'var(--mono)']].map(([k, l, f]) => <div key={k} onClick={() => updPage(pageId, x => ({ ...x, font: k || undefined }))} style={{ textAlign: 'center', padding: '8px 0 6px', borderRadius: 9, cursor: 'pointer', background: (p.font || '') === k ? 'var(--accent-bg)' : 'var(--s3)', boxShadow: (p.font || '') === k ? 'inset 0 0 0 1px var(--accent)' : 'none' }}>
+            <div style={{ fontFamily: f, fontSize: 22, lineHeight: 1.2, color: (p.font || '') === k ? 'var(--accent-fg)' : 'var(--text)' }}>Ag</div><div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{l}</div></div>)}</div>}
+        {list.map(row)}
+        {!list.length && <div style={{ fontSize: 13, color: 'var(--muted)', padding: 9 }}>Ingen treff</div>}
+        {!pmSub && !ql && <div style={{ fontSize: 12, color: 'var(--faint)', padding: '8px 9px 4px', boxShadow: 'inset 0 1px 0 var(--line2)', marginTop: 5, lineHeight: 1.6 }}>
+          <div>Sist redigert</div>
+          {p.t && <div style={{ color: 'var(--muted)' }}>{new Date(p.t).toLocaleString('nb-NO', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>}
+          <div>{words(p)} ord</div></div>}
+      </div></>; };
 
   const meetingDone = r => {
     const id = 'p' + uid(), date = new Date().toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' });
@@ -706,7 +964,11 @@ export default function App() {
     {modal?.type === 'history' && <HistoryModal pageId={pageId} current={page} onClose={() => setModal(null)} onRestore={old => { updPage(pageId, p => ({ ...p, ...old })); setModal(null); showToast('Versjonen er gjenopprettet'); }} />}
     {modal?.type === 'analytics' && <AnalyticsModal page={page} pageId={pageId} onClose={() => setModal(null)} />}
     {modal?.type === 'meeting' && <MeetingModal onClose={() => setModal(null)} toast={showToast} onDone={meetingDone} ask={p => askText(p)} />}
-    {modal?.type === 'automations' && <AutomationsModal list={data.automations || []} onChange={l => setData(d => ({ ...d, automations: l }))} onClose={() => setModal(null)} />}
+    {modal?.type === 'automations' && <AutomationsModal list={data.automations || []} dbId={modal.db} pages={pages} onChange={l => setData(d => ({ ...d, automations: l }))} onClose={() => setModal(null)} />}
+    {modal?.type === 'pickdb' && <PickDb pages={pages} onClose={() => setModal(null)} onPick={db => { const sc = schemaOf(pages, db), vs = (sc.views?.length ? sc.views : [newView()]).map(v => ({ ...v, id: 'v' + uid() })); updBlock(modal.i, { type: 'dbview', db, views: vs, viewId: vs[0].id, text: '', id: page.blocks[modal.i]?.id || uid() }); setModal(null); }} />}
+    {modal?.type === 'moveblock' && <Modal title="Flytt blokken til …" onClose={() => setModal(null)}>
+      {Object.entries(pages).filter(([k, p]) => !p.trashed && !p.db && k !== pageId && !k.startsWith('s:')).sort((a, b) => (b[1].t || 0) - (a[1].t || 0)).slice(0, 40).map(([k, p]) => <div key={k} className="press" onClick={() => { const b = page.blocks[modal.i]; if (b) { removeBlock(modal.i); updPage(k, x => ({ ...x, blocks: [...(x.blocks || []).filter(y => y.type !== 'p' || y.text), b] })); showToast(`Flyttet til «${p.title || 'Uten tittel'}»`); } setModal(null); }} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 6px', borderRadius: 6, cursor: 'pointer' }}><PageIcon icon={p.icon} size={16} />{p.title || 'Uten tittel'}{p.rowOf && <span style={{ color: 'var(--faint)', fontSize: 13 }}>· {pages[p.rowOf]?.title}</span>}</div>)}
+    </Modal>}
     {modal?.type === 'templates' && <Modal title="Ny side fra mal" onClose={() => setModal(null)}>
       {!(data.templates || []).length ? <div style={{ color: 'var(--muted)', fontSize: 14 }}>Ingen maler ennå. Åpne en side og velg ··· → Lagre som mal.</div>
         : data.templates.map(t => <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--line)' }}>
@@ -718,9 +980,10 @@ export default function App() {
       <div className="press" onClick={() => { setParent(modal.id, null); setModal(null); }} style={{ padding: '8px 6px', borderRadius: 6, cursor: 'pointer' }}>⤒ Toppnivå</div>
       {Object.entries(pages).filter(([k, p]) => !p.trashed && !p.db && k !== modal.id && !isDescendant(modal.id, k)).map(([k, p]) => <div key={k} className="press" onClick={() => { setParent(modal.id, k); setModal(null); }} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 6px', borderRadius: 6, cursor: 'pointer' }}><PageIcon icon={p.icon} size={16} />{p.title || 'Uten tittel'}</div>)}
     </Modal>}
-    {comments && isPg && <Comments wide={wide} comments={page.comments} me={sync.auth.email || 'Deg'} onClose={() => setComments(false)} onChange={c => updPage(pageId, p => ({ ...p, comments: c }))} />}
+    {comments && isPg && <Comments wide={wide} comments={page.comments} draft={commentQuote} me={sync.auth.email || 'Deg'} onClose={() => { setComments(false); setCommentQuote(''); }} onChange={c => updPage(pageId, p => ({ ...p, comments: c }))} />}
   </>;
-  const content = screen === 'page' ? PageView() : screen === 'db' ? DbView() : screen === 'cal' ? Cal() : screen === 'inbox' ? Inbox() : screen === 'trash' ? Trash() : screen === 'search' ? Search : Home();
+  const content = screen === 'page' ? PageView() : screen === 'db' ? DbView() : screen === 'cal' ? Cal() : screen === 'inbox' ? Inbox() : screen === 'trash' ? Trash() : screen === 'search' ? Search
+    : screen === 'graph' ? <div style={{ position: 'relative', height: '100%', minHeight: 420 }}><Graph pages={pages} current={data.recent[0]} onOpen={id => open(id)} /></div> : Home();
 
   // ---------- wide (iPad / Mac) ----------
   // Uten innlogging: velkomst eller innlogging i stedet for appen.
@@ -730,9 +993,12 @@ export default function App() {
   </>;
 
   if (wide) {
-    const nav = (k, label, ic, f, extra) => <div className="press" onClick={f || (() => { setScreen(k); setMenu(false); })} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 30, padding: '0 12px', margin: '0 6px', borderRadius: 6, cursor: 'pointer', fontSize: 14, color: screen === k ? 'var(--text)' : 'var(--text3)', background: screen === k ? 'var(--s3)' : 'transparent' }}><span style={{ width: 17, display: 'grid', placeItems: 'center' }}>{ic}</span>{label}{extra}</div>;
-    const tabLabel = t => t.screen === 'page' || t.screen === 'db' ? (pages[t.pageId]?.title || 'Uten tittel') : { home: 'Hjem', cal: 'Kalender', inbox: 'Innboks', search: 'Søk', trash: 'Papirkurv' }[t.screen];
+    const sbHidden = !!prefs.sbHidden;
+    const nav = (k, label, ic, f, extra) => <div className="press" onClick={f || (() => { setScreen(k); setMenu(false); })} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 30, padding: '0 10px', margin: '0 8px', borderRadius: 7, cursor: 'pointer', fontSize: 14, color: screen === k ? 'var(--text)' : 'var(--text3)', background: screen === k ? 'var(--s3)' : 'transparent' }}><span style={{ width: 18, display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}>{ic}</span>{label}{extra}</div>;
+    const tabLabel = t => t.screen === 'page' || t.screen === 'db' ? (pages[t.pageId]?.title || 'Uten tittel') : { home: 'Hjem', cal: 'Kalender', inbox: 'Innboks', search: 'Søk', trash: 'Papirkurv', graph: 'Sidekart' }[t.screen];
     const isMac = /Mac/.test(navigator.platform) && /Electron/.test(navigator.userAgent);
+    const iconBtn = (title, ic, f, extra) => <span title={title} onClick={f} className="press nodrag" style={{ position: 'relative', width: 30, height: 30, display: 'grid', placeItems: 'center', borderRadius: 7, cursor: 'pointer', color: 'var(--muted)' }}>{ic}{extra}</span>;
+    const isShared = isPg && (page.shared || (page.rowOf && pages[page.rowOf]?.shared));
     return <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}>
       {/* Fanelinje med tilbake/frem, lukk og + (trafikklysene sitter her på macOS) */}
       <div className="drag" style={{ height: 38, flex: 'none', display: 'flex', alignItems: 'flex-end', gap: 2, padding: `0 8px 0 ${isMac ? 78 : 8}px`, background: 'var(--s1)', boxShadow: 'inset 0 -1px 0 var(--line)', paddingTop: 'env(safe-area-inset-top)' }}>
@@ -745,48 +1011,70 @@ export default function App() {
         <span className="nodrag" onClick={() => newTab()} title="Ny fane (⌘T)" style={tabNav}>+</span>
       </div>
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-      <aside style={{ width: 250, flex: 'none', background: 'var(--s1)', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column' }}>
-        <div onClick={() => setSettings(true)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 18px 10px', cursor: 'pointer' }}><AppIcon variant={appIcon} size={28} /><div style={{ minWidth: 0 }}><div style={{ fontWeight: 600, fontSize: 15, marginBottom: 3 }}>{!data.workspaceName || data.workspaceName === 'Marg' ? <Wordmark size={14} /> : data.workspaceName}</div><div style={{ fontSize: 11.5, color: sync.status === 'synket' ? 'var(--green-fg)' : 'var(--muted)', fontFamily: 'var(--mono)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>● {shortServer(data.server) || 'ingen server'} · {sync.auth.token ? sync.status : 'lokal'}</div></div>{sync.auth.token && <MyAvatar email={sync.auth.email} size={28} bg="var(--s1)" style={{ marginLeft: 'auto' }} />}</div>
-        <div style={{ flex: 1, overflow: 'auto' }}>
-          {nav('search', 'Søk', <Icon.search size={16} />, null, <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--faint)' }}>{/Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</span>)}
-          {nav('ai', 'Assistent', <Icon.chat size={16} />, () => setAi(true))}
-          {nav('mote', 'Møtenotater', <LineIcon name="snakk" size={16} color="var(--text3)" />, () => setModal({ type: 'meeting' }))}
-          {nav('import', 'Importer', <span style={{ fontSize: 14 }}>⇣</span>, () => { setSettingsTab('import'); setSettings(true); })}
-          {prefs.sbHome && nav('home', 'Hjem', <Icon.home size={16} />)}
-          {prefs.sbCal && nav('cal', 'Kalender', <Icon.cal size={16} />)}
-          {prefs.sbInbox && nav('inbox', 'Innboks', <Icon.inbox size={16} />, null, unread > 0 && <span style={{ marginLeft: 'auto', fontSize: 11.5, background: '#eb5757', color: '#fff', borderRadius: 8, padding: '0 6px' }}>{unread}</span>)}
+      {!sbHidden && <aside className="sidebar" style={{ width: 256, flex: 'none', background: 'var(--s1)', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '8px 8px 4px 10px' }}>
+          {iconBtn('Skjul sidepanelet (⌘\\)', <Icon.panel size={18} />, () => setPref('sbHidden', true))}
+          <span style={{ flex: 1 }} />
+          {iconBtn('Innboks', <Icon.inbox size={18} />, () => setScreen('inbox'), unread > 0 && <span style={{ position: 'absolute', top: 4, right: 4, width: 7, height: 7, borderRadius: '50%', background: 'var(--accent)' }} />)}
+          {iconBtn('Ny side', <Icon.edit size={18} />, () => newPage())}
+        </div>
+        <div onClick={() => setPalette(true)} style={{ display: 'flex', alignItems: 'center', gap: 8, height: 34, margin: '4px 10px 8px', padding: '0 10px', borderRadius: 9, background: 'var(--s0)', boxShadow: 'inset 0 0 0 1px var(--line2)', color: 'var(--muted)', fontSize: 14, cursor: 'pointer' }}>
+          <Icon.search size={15} /><span style={{ flex: 1 }}>Søk eller spør</span><span style={{ fontSize: 11, fontFamily: 'var(--mono)', padding: '1px 5px', borderRadius: 4, background: 'var(--s4)', color: 'var(--faint)' }}>{/Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</span></div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 10px 6px' }}>
+          <span className="press" onClick={() => setScreen('home')} style={{ display: 'flex', alignItems: 'center', gap: 7, height: 32, padding: '0 11px', borderRadius: 8, cursor: 'pointer', fontSize: 14, fontWeight: 600, background: screen === 'home' ? 'var(--s4)' : 'transparent' }}><Icon.home size={16} />Hjem</span>
+          {iconBtn('Assistent', <Icon.chat size={17} />, () => setAi(true))}
+          {prefs.sbCal && iconBtn('Kalender', <Icon.cal size={17} />, () => setScreen('cal'))}
+          {iconBtn('Sidekart', <Icon.graph size={17} />, () => setScreen('graph'))}
+        </div>
+        <div style={{ flex: 1, overflow: 'auto', paddingBottom: 8 }}>
+          {nav('ny', 'Ny side', <Icon.edit size={16} />, () => newPage())}
+          {nav('ai', 'Ny chat', <Icon.chat size={16} />, () => { setMsgs([]); setAi(true); })}
+          {nav('tpl', 'Bibliotek', <Icon.library size={16} />, () => setModal({ type: 'templates' }))}
+          {nav('mote', 'KI-møtenotater', <Icon.mic size={16} />, () => setModal({ type: 'meeting' }))}
+          {prefs.sbInbox && nav('inbox', 'Innboks', <Icon.inbox size={16} />, null, unread > 0 && <span style={{ marginLeft: 'auto', fontSize: 11.5, background: 'var(--accent)', color: 'var(--on-accent)', borderRadius: 8, padding: '0 6px', fontWeight: 600 }}>{unread}</span>)}
           {sidebarTree}
           <div style={{ height: 10 }} />
-          {nav('tpl', 'Maler', <span style={{ fontSize: 13 }}>▤</span>, () => setModal({ type: 'templates' }))}
-          {nav('trash', 'Papirkurv', <span style={{ fontSize: 13 }}>🗑</span>, null, trashCount > 0 && <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--faint)' }}>{trashCount}</span>)}
+          {nav('import', 'Importer', <Icon.download size={16} />, () => { setSettingsTab('import'); setSettings(true); })}
+          {nav('trash', 'Papirkurv', <Icon.trash size={16} />, null, trashCount > 0 && <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--faint)' }}>{trashCount}</span>)}
+          {nav('set', 'Innstillinger', <Icon.gear size={16} />, () => setSettings(true))}
         </div>
-        <div className="press" onClick={() => setSettings(true)} style={{ padding: '10px 18px', color: 'var(--muted)', cursor: 'pointer', fontSize: 14, boxShadow: 'inset 0 1px 0 var(--line)', display: 'flex', gap: 10, alignItems: 'center' }}>⚙️ Innstillinger</div>
-        <div className="press" onClick={() => newPage()} style={{ padding: '12px 18px calc(12px + env(safe-area-inset-bottom))', color: 'var(--muted)', cursor: 'pointer', fontSize: 14, boxShadow: 'inset 0 1px 0 var(--line)' }}>+ Ny side</div>
-      </aside>
-      <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
-        <div style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 12, padding: '0 16px' }}>
-          <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 4, alignItems: 'center', fontSize: 14, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
-            {isPg && [...crumbs(pageId), pageId].map((id, i, a) => <React.Fragment key={id}>{i > 0 && <span style={{ color: 'var(--faint)' }}>/</span>}
-              <span className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 5, alignItems: 'center', padding: '2px 5px', borderRadius: 4, cursor: 'pointer', color: i === a.length - 1 ? 'var(--text)' : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis' }}><PageIcon icon={pages[id].icon} size={14} />{pages[id].title || 'Uten tittel'}</span></React.Fragment>)}
-            {isPg && page.t && <span style={{ fontSize: 12.5, color: 'var(--faint)', marginLeft: 8 }}>Redigert {when(new Date(page.t).toISOString())}</span>}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px calc(8px + env(safe-area-inset-bottom))', boxShadow: 'inset 0 1px 0 var(--line)' }}>
+          <div className="press" onClick={() => { setSettingsTab('konto'); setSettings(true); }} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 9, padding: '4px 6px', borderRadius: 8, cursor: 'pointer' }}>
+            <MyAvatar email={sync.auth.email} size={26} bg="var(--s1)" />
+            <div style={{ minWidth: 0 }}><div style={{ fontSize: 13.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{!data.workspaceName || data.workspaceName === 'Marg' ? <Wordmark size={10.5} /> : data.workspaceName}</div>
+              <div style={{ fontSize: 11, color: sync.status === 'synket' ? 'var(--green-fg)' : 'var(--muted)', fontFamily: 'var(--mono)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>● {sync.status}</div></div>
           </div>
-          {isPg && <div style={{ display: 'flex', gap: 14, fontSize: 14, color: 'var(--text3)', alignItems: 'center' }}>
-            <span style={{ cursor: 'pointer' }} onClick={() => setModal({ type: 'share' })}>Del</span>
-            <span style={{ cursor: 'pointer' }} onClick={() => setComments(!comments)} title="Kommentarer">💬{(page.comments || []).filter(c => !c.resolved).length || ''}</span>
-            <span style={{ cursor: 'pointer' }} onClick={() => setModal({ type: 'history' })} title="Sidehistorikk">🕘</span>
-            <span style={{ cursor: 'pointer' }} onClick={() => setAi(true)}>✦ AI</span>
-            <span style={{ cursor: 'pointer', letterSpacing: 2 }} onClick={() => setMenu(!menu)}>···</span></div>}
+          <span className="press" title="Inviter personer" onClick={() => { setSettingsTab('personer'); setSettings(true); }} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 8, cursor: 'pointer', fontSize: 13, color: 'var(--text3)', boxShadow: 'inset 0 0 0 1px var(--line2)' }}><Icon.users size={15} />Inviter</span>
+        </div>
+      </aside>}
+      <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
+        <div style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px 0 12px' }}>
+          {sbHidden && iconBtn('Vis sidepanelet (⌘\\)', <Icon.panel size={18} />, () => setPref('sbHidden', false))}
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 2, alignItems: 'center', fontSize: 14, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+            {isPg && [...crumbs(pageId), pageId].map((id, i, a) => <React.Fragment key={id}>{i > 0 && <span style={{ color: 'var(--faint)', padding: '0 1px' }}>/</span>}
+              <span className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '3px 6px', borderRadius: 6, cursor: 'pointer', color: i === a.length - 1 ? 'var(--text)' : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}><PageIcon icon={pages[id].icon} size={14} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{pages[id].title || 'Uten tittel'}</span></span></React.Fragment>)}
+            {isPg && <span className="press" onClick={() => setModal({ type: 'share' })} title="Hvem har tilgang" style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 13, color: 'var(--muted)', padding: '3px 6px', borderRadius: 6, cursor: 'pointer', marginLeft: 4 }}>{isShared ? <><Icon.users size={14} />Delt</> : <><Icon.lock size={13} />Privat</>}</span>}
+          </div>
+          {isPg && <div style={{ display: 'flex', gap: 2, fontSize: 14, color: 'var(--text3)', alignItems: 'center' }}>
+            {page.t && <span style={{ fontSize: 13, color: 'var(--faint)', marginRight: 8, whiteSpace: 'nowrap' }}>Redigert {when(new Date(page.t).toISOString())}</span>}
+            <span className="press" onClick={() => setModal({ type: 'share' })} style={{ display: 'flex', gap: 5, alignItems: 'center', height: 28, padding: '0 9px', borderRadius: 7, cursor: 'pointer', fontWeight: 500 }}><Icon.lock size={14} />Del</span>
+            {iconBtn('Kommentarer', <span style={{ fontSize: 15 }}>💬</span>, () => setComments(!comments), (page.comments || []).filter(c => !c.resolved).length > 0 && <span style={{ position: 'absolute', top: 3, right: 3, fontSize: 9.5, minWidth: 12, height: 12, lineHeight: '12px', textAlign: 'center', borderRadius: 6, background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 700 }}>{(page.comments || []).filter(c => !c.resolved).length}</span>)}
+            {iconBtn('Kopier lenke', <Icon.link size={17} />, () => copyLink(pageId))}
+            {iconBtn(page.fav ? 'Fjern fra favoritter' : 'Legg til i favoritter', <Icon.star size={17} on={page.fav} />, () => updPage(pageId, x => ({ ...x, fav: !x.fav })))}
+            {iconBtn('Flere valg', <span style={{ letterSpacing: 1.5, fontSize: 15 }}>···</span>, () => setMenu(!menu))}
+          </div>}
           <Appvelger />
         </div>
-        <div style={{ flex: '1 1 0', overflow: 'auto', paddingBottom: 60 }} onClick={() => slash !== null && setSlash(null)}>{content}</div>
-        {menu && PageMenu}
+        <div style={{ flex: '1 1 0', overflow: screen === 'graph' ? 'hidden' : 'auto', paddingBottom: screen === 'graph' ? 0 : 60, position: 'relative' }} onClick={() => slash !== null && setSlash(null)}>{content}</div>
+        {menu && PageMenu()}
         {peek && pages[peek] && <SidePeek page={pages[peek]} onOpen={() => open(peek)} onClose={() => setPeek(null)} />}
-        {!ai && <div onClick={() => setAi(true)} title="Spør AI" style={{ position: 'absolute', right: 22, bottom: 22, width: 48, height: 48, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 6 }}><Logo size={34} round /></div>}
+        {!ai && <div onClick={() => setAi(true)} title="Spør KI" style={{ position: 'absolute', right: 22, bottom: 22, width: 48, height: 48, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 6 }}><Logo size={34} round /></div>}
         {ai && AiSheet}
         {toast && <div style={toastSt(30)}>{toast}</div>}
       </main>
       </div>
-      {CtxMenu}{Picker}{Modals}
+      {CtxMenu}{Picker}{Modals}{BlockMenu()}
+      {palette && <Palette pages={pages} recent={data.recent} crumb={crumbText} PageIcon={PageIcon} onOpen={(id, tab) => open(id, tab ? 'tab' : undefined)} onAsk={ask} onNew={t => { const id = createPage(t); openSoon(id); }} onClose={() => setPalette(false)} />}
       {settings && Settings}
       <div ref={iconRef} style={{ display: 'none' }}><AppIcon variant={appIcon} size={64} /></div>
     </div>;
@@ -807,7 +1095,7 @@ export default function App() {
         <span onClick={() => setModal({ type: 'share' })} style={{ cursor: 'pointer', display: 'flex' }}><Icon.share /></span>
         <span onClick={() => setMenu(!menu)} style={{ cursor: 'pointer', letterSpacing: 2, fontSize: 18 }}>···</span></div>
     </>}
-    {menu && PageMenu}
+    {menu && PageMenu()}
     {screen !== 'search' && <>
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, background: 'linear-gradient(transparent,var(--bg))', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', left: 18, right: 18, bottom: 'calc(18px + env(safe-area-inset-bottom))', display: 'flex', gap: 10 }}>
@@ -826,8 +1114,9 @@ export default function App() {
 const btn = (bg, fg) => ({ height: 40, padding: '0 18px', borderRadius: 20, border: 0, background: bg, color: fg, font: 'inherit', fontSize: 15, fontWeight: 600, cursor: 'pointer' });
 const toastSt = b => ({ position: 'absolute', left: '50%', bottom: `calc(${b}px + env(safe-area-inset-bottom))`, transform: 'translateX(-50%)', zIndex: 30, background: 'var(--text)', color: 'var(--bg)', fontSize: 14.5, fontWeight: 500, padding: '10px 16px', borderRadius: 20, whiteSpace: 'nowrap', boxShadow: '0 8px 24px rgba(0,0,0,.4)' });
 const chip = { fontSize: 12.5, padding: '4px 9px', borderRadius: 6, background: 'rgba(0,0,0,.55)', color: '#fff', cursor: 'pointer' };
-const ghost = { fontSize: 13.5, padding: '3px 7px', borderRadius: 5, color: 'var(--muted)', cursor: 'pointer' };
+const ghost = { fontSize: 14, padding: '4px 8px', borderRadius: 6, color: 'var(--muted)', cursor: 'pointer' };
 const badge = { display: 'inline-flex', gap: 6, fontSize: 12.5, padding: '3px 8px', borderRadius: 5 };
 const navBtn = { width: 32, height: 32, borderRadius: 16, background: 'var(--s3)', display: 'grid', placeItems: 'center', cursor: 'pointer', fontSize: 18 };
 const smallBtn = { height: 32, padding: '0 12px', borderRadius: 8, border: 0, background: 'var(--s3)', color: 'var(--text)', font: 'inherit', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' };
+const menuSt = { background: 'var(--menu)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', borderRadius: 12, boxShadow: '0 12px 32px rgba(0,0,0,.5), 0 0 0 1px var(--line2)' };
 const tabNav = { width: 28, height: 32, display: 'grid', placeItems: 'center', cursor: 'pointer', color: 'var(--muted)', fontSize: 18 };

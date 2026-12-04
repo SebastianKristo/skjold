@@ -14,6 +14,22 @@ npm run dist:mac   # DMG (på macOS)
 
 GitHub Actions (`.github/workflows/release.yml`) bygger APK, IPA og DMG på hver push og publiserer dem som en GitHub-release.
 
+## Arbeidsflaten
+
+- **Databaser** (`src/Database.jsx`): en database er en side med `db: true` og et skjema. Radene er egne sider
+  (`rowOf`). Egenskaper: tekst, tall (også prosent og fremdriftslinje), valg, flervalg, dato, person, avkrysning,
+  lenke, relasjon (en- eller toveis), sammendrag (rollup) og opprettet. Visninger: Tabell, Tavle, Kalender, Liste,
+  Galleri, Tidslinje, Diagram og Skjema, med filter, sortering, gruppering og søk. En database kan ligge inne i en
+  side, eller vises som en lenket visning (`/` → «Lenket visning av database»). Gamle databaser flyttes over automatisk.
+- **Lenker:** skriv `[[` og navnet på en side. Nederst på hver side står «Lenket fra» og «Nevnt uten lenke».
+- **Sidekart** (`src/Graph.jsx`): et kart over hvordan sidene lenker til hverandre.
+- **⌘K / Ctrl K** (`src/Palette.jsx`): søk med filtre, forhåndsvisning og «Spør KI».
+- **Blokker:** `/`-meny med søk og grupper, ⋮⋮-håndtak (Gjør om til, Farge, Kopier lenke, Dupliser, Flytt til, Slett,
+  Kommentar) og dra for å flytte. Markdown-snarveier som `#`, `-`, `1.`, `[]` og `>`.
+- ⌘\ skjuler sidepanelet.
+
+Skjermbilder ligger i `docs/skjermbilder/`.
+
 ## Backend (Docker Compose)
 
 `server/` inneholder API (Node + Postgres/pgvector), Caddy, nattlig `pg_dump`-backup og en oppdateringstjeneste.
