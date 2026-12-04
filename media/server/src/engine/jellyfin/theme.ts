@@ -17,12 +17,17 @@ import { jfUser } from './users.js';
 import type { Dto } from './map.js';
 import { THEME_SONGS, THEME_SONGS_REPOSITORY, pluginStatus } from './plugins.js';
 import { onLibraryChanged } from '../../libraryChanges.js';
+import { wantsAdminInfo } from '../../routes/theme.js';
+import { jellyfinThemeInfo, localPathFor } from './themeEdit.js';
 
-interface JfTheme {
+export interface JfTheme {
   ownerId: string;
   title: string;
   themeId: string;
+  /** Stien slik Jellyfin ser den */
   path: string | null;
+  /** Samme fil sett fra Skjold (samme montering, eller oversatt fra bibliotekmappen), eller null */
+  localPath: string | null;
   tag: string;
 }
 
@@ -48,8 +53,20 @@ export async function jellyfinTheme(userId: string, id: string): Promise<JfTheme
     });
     const first = r?.Items?.[0];
     if (!first?.Id) return null;
-    const tag = [String(first.Id).slice(0, 12), first.Etag ?? first.DateModified ?? ''].filter(Boolean).join('-').replace(/[^\w-]/g, '');
-    return { ownerId, title, themeId: String(first.Id), path: first.Path ?? null, tag };
+    const jfPath: string | null = first.Path ?? null;
+    const localPath = jfPath ? await localPathFor(jfPath).catch(() => null) : null;
+    // Når Skjold ser filen, endres taggen med filen med en gang (en byttet theme.mp3 får ny adresse før Jellyfin har oppdatert)
+    let stamp = '';
+    if (localPath) {
+      try {
+        const st = fs.statSync(localPath);
+        stamp = `${Math.floor(st.mtimeMs).toString(36)}${st.size.toString(36)}`;
+      } catch {
+        /* borte: ingen stempel */
+      }
+    }
+    const tag = [String(first.Id).slice(0, 12), first.Etag ?? first.DateModified ?? '', stamp].filter(Boolean).join('-').replace(/[^\w-]/g, '');
+    return { ownerId, title, themeId: String(first.Id), path: jfPath, localPath, tag };
   });
 }
 
@@ -118,7 +135,7 @@ async function sendTheme(req: FastifyRequest, reply: FastifyReply, t: JfTheme) {
   reply.header('ETag', etag);
   if (req.headers['if-none-match'] === etag) return reply.code(304).send();
   // Samme mapper som Jellyfin (den medfølgende motoren, eller samme montering): send filen direkte
-  if (t.path && fs.existsSync(t.path)) return sendFileRange(req, reply, t.path, mimeForTheme(t.path));
+  if (t.localPath && fs.existsSync(t.localPath)) return sendFileRange(req, reply, t.localPath, mimeForTheme(t.localPath));
   const res = await jfFetch('GET', `/Audio/${t.themeId}/stream`, {
     query: { static: true },
     headers: req.headers.range ? { Range: String(req.headers.range) } : {},
@@ -137,6 +154,11 @@ async function sendTheme(req: FastifyRequest, reply: FastifyReply, t: JfTheme) {
 
 export function registerTheme() {
   on('GET', '/api/items/:id/theme', async (req, reply, p): Promise<ThemeInfo> => {
+    // ?admin=1 (administratorer): hvor sangen hører hjemme og om Skjold kan endre den (themeEdit.ts)
+    if (wantsAdminInfo(req)) {
+      reply.header('Cache-Control', 'private, no-cache');
+      return jellyfinThemeInfo(req.user.id, p.id!, true);
+    }
     reply.header('Cache-Control', 'private, max-age=60');
     if (!themeMusicEnabled()) return NO_THEME;
     const t = await jellyfinTheme(req.user.id, p.id!);

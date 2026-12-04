@@ -12,6 +12,7 @@ import type {
   ItemDetail,
   MediaInfo,
   Extra,
+  ThemeChange,
   ThemeInfo,
   ItemSummary,
   ItemsQuery,
@@ -102,7 +103,11 @@ export const api = {
   similar: (itemId: string, signal?: AbortSignal) =>
     request<ItemSummary[]>(`/api/items/${id(itemId)}/similar`, { signal }),
   /** Temamusikk: serien/filmen sin temasang (sesonger og episoder bruker serien sin). */
-  theme: (itemId: string, signal?: AbortSignal) => request<ThemeInfo>(`/api/items/${id(itemId)}/theme`, { signal }),
+  theme: (itemId: string, signal?: AbortSignal, admin = false) => request<ThemeInfo>(`/api/items/${id(itemId)}/theme`, { signal, query: { admin } }),
+  // «Legg til temasang …» (admin): fil, direkte lenke eller fjern
+  uploadTheme: (itemId: string, file: Blob) => request<ThemeChange>(`/api/items/${id(itemId)}/theme`, { method: 'PUT', body: file }),
+  themeFromUrl: (itemId: string, url: string) => request<ThemeChange>(`/api/items/${id(itemId)}/theme`, { method: 'POST', body: { url } }),
+  removeTheme: (itemId: string) => request<ThemeChange>(`/api/items/${id(itemId)}/theme`, { method: 'DELETE' }),
   genres: (type: 'movie' | 'show', libraryId?: string) => request<Genre[]>('/api/genres', { query: { type, libraryId } }),
   search: (q: string, signal?: AbortSignal) => request<SearchResponse>('/api/search', { query: { q }, signal }),
   person: (personId: string, signal?: AbortSignal) =>

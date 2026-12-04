@@ -33,12 +33,13 @@ import { RatingDialog } from './RatingDialog';
 import { SegmentsDialog } from './SegmentsDialog';
 import { SiblingStepper } from './SiblingStepper';
 import { SubtitlesDialog } from './SubtitlesDialog';
-import { ThemeMusicButton, useThemeMusic } from './ThemeMusic';
+import { ThemeDialog } from './ThemeDialog';
+import { ThemeMusicButton, themeEligible, useThemeMusic } from './ThemeMusic';
 import { admin } from '../../api/admin';
 import { MissingEpisodes } from '../../components/arr/MissingEpisodes';
 import { useStartParty } from '../../party/start';
 
-type Dialog = null | 'identify' | 'edit' | 'segments' | 'subtitles' | 'download' | 'rating' | 'mediainfo';
+type Dialog = null | 'identify' | 'edit' | 'segments' | 'subtitles' | 'download' | 'rating' | 'mediainfo' | 'theme';
 const BACKDROP_KEY = 'skjold.detailBackdrop';
 
 export function DetailPage() {
@@ -155,7 +156,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
     setSubChoice('auto'); // sporene hører til kilden
   };
   // Temamusikk: serien/filmen sin temasang lavt i bakgrunnen (Innstillinger › Denne nettleseren › Avspilling)
-  const theme = useThemeMusic(item);
+  const theme = useThemeMusic(item, isAdmin);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -167,7 +168,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   useEffect(() => {
     const action = params.get('action');
     if (!action) return;
-    const allowed: Record<string, boolean> = { edit: isAdmin, identify: isAdmin && (isMovie || isShow), download: true, subtitles: isMovie || isEpisode, mediainfo: true };
+    const allowed: Record<string, boolean> = { edit: isAdmin, identify: isAdmin && (isMovie || isShow), download: true, subtitles: isMovie || isEpisode, mediainfo: true, theme: isAdmin && themeEligible(item) };
     if (allowed[action]) setDialog(action as Dialog);
     const next = new URLSearchParams(params);
     next.delete('action');
@@ -294,6 +295,8 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
           { label: 'Fiks treff …', icon: 'link', onSelect: () => setDialog('identify'), hidden: !(isMovie || isShow) },
           { label: 'Rediger metadata …', icon: 'pencil', onSelect: () => setDialog('edit') },
           { label: 'Rediger intro og rulletekst …', icon: 'scissors', onSelect: () => setDialog('segments'), hidden: !(isMovie || isEpisode) },
+          // Sesonger og episoder: seriens sang
+          { label: theme?.available || theme?.admin?.file ? 'Bytt temasang …' : 'Legg til temasang …', icon: 'music', onSelect: () => setDialog('theme'), hidden: !themeEligible(item) },
           {
             label: 'Vis avspillingshistorikk',
             icon: 'clock',
@@ -522,7 +525,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
               {isAdmin && <ActionButton icon="pencil" label="Rediger" onClick={() => setDialog('edit')} />}
               <ActionButton icon="share" label="Del – kopier lenke" onClick={share} />
               <Menu label="Flere valg" items={menuItems} buttonClassName="dbtn" align="left" trigger={<Icon name="dots" size={26} />} />
-              <ThemeMusicButton info={theme} />
+              <ThemeMusicButton info={theme} onAdd={isAdmin ? () => setDialog('theme') : undefined} />
               {busy === 'refresh' && <Spinner size={20} />}
             </div>
 
@@ -658,6 +661,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
 
       {dialog === 'identify' && <IdentifyDialog item={item} onClose={() => setDialog(null)} onDone={(d) => { setItem(d); setDialog(null); }} />}
       {dialog === 'edit' && <EditMetadataDialog item={item} onClose={() => setDialog(null)} onDone={(d) => { setItem(d); setDialog(null); }} onIdentify={() => setDialog('identify')} />}
+      {dialog === 'theme' && <ThemeDialog item={item} info={theme} onClose={() => setDialog(null)} />}
       {dialog === 'segments' && <SegmentsDialog item={item} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); reload(); }} />}
       {dialog === 'subtitles' && <SubtitlesDialog item={item} onClose={() => setDialog(null)} onChanged={reload} />}
       {dialog === 'download' && <DownloadDialog item={item} season={null} onClose={() => setDialog(null)} />}

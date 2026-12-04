@@ -183,6 +183,7 @@ function start(ownerId: string, url: string, immediate: boolean) {
  * En annen: ton ut den gamle og start den nye.
  */
 export function wantTheme(ownerId: string, url: string) {
+  const prev = lastWanted;
   wanted = lastWanted = { ownerId, url };
   if (releaseTimer) {
     clearTimeout(releaseTimer);
@@ -192,15 +193,21 @@ export function wantTheme(ownerId: string, url: string) {
     emit({ ownerId, status: snapshot.ownerId === ownerId && snapshot.status === 'done' ? 'done' : 'idle' });
     return;
   }
-  // Allerede ferdig spilt for denne serien (begge rundene) – forblir stille til en annen side
-  if (snapshot.ownerId === ownerId && snapshot.status === 'done' && !current) return;
+  // Allerede ferdig spilt for denne serien (begge rundene) – forblir stille til en annen side (eller en ny sang)
+  if (snapshot.ownerId === ownerId && snapshot.status === 'done' && !current && prev?.url === url) return;
+  // Samme serie, men ny sang («Legg til temasang …» / «Bytt temasang …»): bytt med en gang
+  if (current && current.ownerId === ownerId && current.url !== url) {
+    fadeOutCurrent(300);
+    start(ownerId, url, true);
+    return;
+  }
   if (current && current.ownerId === ownerId) {
     if (current.fade && current.fade.to === 0) fadeTo(current, themeVolume(), THEME_FADE_IN_MS / 2);
     emit({ ownerId, status: 'playing' });
     return;
   }
   // Samme serie som er på vei ut (krysstoning avbrutt): hent den tilbake
-  const back = [...leaving].find((t) => t.ownerId === ownerId);
+  const back = [...leaving].find((t) => t.ownerId === ownerId && t.url === url);
   if (back) {
     fadeOutCurrent();
     leaving.delete(back);

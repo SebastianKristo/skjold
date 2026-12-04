@@ -206,7 +206,7 @@ MediaSegment = { id: string, type: "intro" | "recap" | "credits" | "preview" | "
 | GET | `/api/items/:id/children` | show → seasons, season → episodes: `ItemSummary[]` |
 | GET | `/api/items/:id/mediainfo` | «Medieinfo»: files, video/audio/subtitle tracks (movies, episodes, extras) or the episode list (shows, seasons) → `MediaInfo` – see «Medieinfo» below |
 | GET | `/api/items/:id/similar` | `ItemSummary[]` (in library) |
-| GET | `/api/items/:id/theme` | Temamusikk → `{ available: boolean, url?: string, title?: string, ownerId?: string }` – see «Temamusikk» below |
+| GET | `/api/items/:id/theme` | Temamusikk → `{ available: boolean, url?: string, title?: string, ownerId?: string }` – see «Temamusikk» below (admins: `?admin=1`, and PUT/POST/DELETE to add, replace or remove the song) |
 | GET | `/api/items/:id/theme/audio` | the theme song itself (Range, `?token=` works like `/api/stream`) |
 | GET | `/api/genres?type=movie` | `{ name: string, count: number, backdropUrl: string\|null, color: string /* "#386270": a muted colour for the «Kategorier» tile, fixed for known genres (English and Norwegian names), else picked from the same palette by name */ }[]` (largest first) |
 | GET | `/api/search?q=` | `{ movies: ItemSummary[], shows: ItemSummary[], episodes: ItemSummary[], people: Person[] }` |
@@ -928,7 +928,29 @@ profile's age limit, like `/api/items/:id`).
 | Method | Path | |
 |---|---|---|
 | GET | `/api/items/:id/theme` | `{ available: false }` or `{ available: true, url, title, ownerId }`. `url` = `/api/items/<ownerId>/theme/audio?v=<tag>` (the tag changes with the file), `title` = the show's / film's title, `ownerId` = the show or film the song belongs to – a client moving between pages with the same `ownerId` keeps the song playing. `Cache-Control: private, max-age=60`. Unknown item → 404 |
-| GET | `/api/items/:id/theme/audio` | the audio (`audio/mpeg`, `audio/mp4`, `audio/ogg` or `audio/flac` – use `Content-Type`, not the URL). Range → 206, `ETag` + `Cache-Control: private, max-age=86400`. Browsers use `?token=` (an `<audio>` element cannot send headers). No song → 404 |
+| GET | `/api/items/:id/theme/audio` | the audio (`audio/mpeg`, `audio/mp4`, `audio/ogg`, `audio/flac` or `audio/wav` – use `Content-Type`, not the URL). Range → 206, `ETag` + `Cache-Control: private, max-age=86400`. Browsers use `?token=` (an `<audio>` element cannot send headers). No song → 404 |
+| GET | `/api/items/:id/theme?admin=1` | **admin:** the same answer plus `admin: { ownerId, ownerType: 'show'\|'movie', ownerTitle, folder /* the show's/film's folder as the library (Jellyfin) sees it, or null */, file /* the theme.* lying directly in that folder, or null */, canEdit /* Skjold can write there */, problem /* why not (Norwegian), or null */, reason /* why there is no song (Norwegian), or null */, enabled /* themeMusicEnabled */ }`. `Cache-Control: private, no-cache`. Ignored (plain answer) for non-admins; clients that don't send `admin=1` see no change |
+| PUT | `/api/items/:id/theme` | **admin.** «Legg til temasang …» from a file: the raw audio as the body (`Content-Type: audio/*` or `application/octet-stream`), max 30 MB. The format is read from the first bytes (mp3, m4a, ogg, opus, flac, wav) → saved as `theme.<ext>` in the show's (seasons and episodes use the show) or film's folder. Answer below |
+| POST | `/api/items/:id/theme` | **admin.** `{ url }`: a direct link to an audio file that Skjold fetches itself – same guard as images in the metadata editor (http/https only, no private/local addresses, also after redirects, 20 s without data / 90 s in all, max 30 MB). `Content-Type` must be `audio/*` / `application/ogg`, or `application/octet-stream` (and the like) when the path ends in an audio extension; the bytes are checked as for PUT. A web page (e.g. a video site) → 400. Skjold never downloads from YouTube or other services – only files the admin uploads or links to directly |
+| DELETE | `/api/items/:id/theme` | **admin.** Deletes the `theme.*` lying directly in the folder → `{ …ThemeInfo with admin, removed: string[], pending }`. 404 when there is none; 409 when the song lives elsewhere (e.g. `theme-music/`) – Skjold only removes `theme.*` directly in the folder |
+
+Answer to PUT/POST: `{ …ThemeInfo with admin, saved: 'theme.mp3', backup: 'theme.mp3.bak' | null, pending: boolean }`. An existing
+`theme.*` in the folder is moved to `theme.<ext>.bak` first (the previous backup is replaced), so only the new song is found.
+The file gets the folder's owner (Unraid: nobody:users). Errors are Norwegian `{ error }`: 400 (not audio, bad link), 403 (not
+admin), 404, 413 (too big), 415 (wrong body type), **409** when the folder cannot be used:
+- read-only: «Skjold får ikke skrive i mappen til serien (/media/tv/12 12 12). Mediemappen er montert skrivebeskyttet – legg
+  theme.mp3 der selv, eller gi Skjold skrivetilgang.» (EROFS; EACCES/EPERM: «Skjold har ikke skrivetilgang til mappen»),
+- folder not visible to Skjold: «Skjold finner ikke mappen til serien (…). Mediemappen er ikke montert i Skjold – …»,
+- a film lying loose in the library folder (or, builtin, sharing a folder with other films): the song would belong to all of them.
+
+Finding the folder (Jellyfin engine): `Path` of the Series (a folder) or the Movie (the file's folder; a DVD/Blu-ray folder is
+itself the folder), asked with the admin's Jellyfin user. When Skjold does not see that path (Jellyfin in another container), it is
+translated from the library folder it lies under, like partial scanning does (`localRootFor`: `SKJOLD_PATH_MAP`, Skjold's own
+library folders, or a folder with the same name). After saving or removing: `POST /Items/{show or film}/Refresh?metadataRefreshMode=Default&imageRefreshMode=Default&replaceAllMetadata=false&replaceAllImages=false`
+(«Søk etter nye og oppdaterte filer»), the theme caches are cleared, and Skjold asks `ThemeSongs` again a few times (~7 s)
+until Jellyfin lists the new file / no longer lists the removed one; `pending: true` = not yet – ask `GET …/theme` again a bit
+later. When Skjold sees the theme file on disk, the `?v=` tag also follows the file (mtime + size), so a replaced `theme.mp3`
+gets a new URL at once and is sent from disk. Builtin engine: the same folder rules on `items.path`, cache cleared, never pending.
 
 Where the songs come from:
 - **Jellyfin engine:** `GET /Items/{show or film}/ThemeSongs?userId=<the user's Jellyfin user>&inheritFromParent=true`, first
@@ -936,7 +958,7 @@ Where the songs come from:
   whose Jellyfin user cannot see the library gets 404. The audio is sent from disk when Skjold sees the same path (bundled
   Jellyfin / same mounts), else proxied from `/Audio/{id}/stream?static=true` with the client's `Range` (the API key never
   leaves the server).
-- **Builtin engine:** `theme.mp3`, `theme.m4a`, `theme.ogg` or `theme.flac` in the show's or film's folder (any letter case),
+- **Builtin engine:** `theme.mp3`, `theme.m4a`, `theme.ogg`, `theme.flac`, `theme.opus` or `theme.wav` in the show's or film's folder (any letter case),
   else the first audio file (alphabetical) in a `theme-music/` folder there. Films lying loose in a shared folder get none.
 
 Lookups are cached for 1 min (builtin) / 2 min (Jellyfin, per user). The server setting `themeMusicEnabled` (false) turns it
@@ -951,7 +973,10 @@ Theme Songs plugin (Jellyfin engine, admin, same `409`/`503` rules as the other 
 | POST | `/api/plugins/theme-songs/run` | «Hent temasanger nå»: starts the plugin's scheduled task in Jellyfin («Download Theme Songs») → `{ ok, task, alreadyRunning }`; `409` when the task is not found. Skjold also starts it by itself ~2 min after something new is added (`/api/libraries/changes`), at most once per 30 min, so a new series gets its theme song the same day |
 
 Web: `Innstillinger › Denne nettleseren › Avspilling` has «Spill av temamusikk på detaljsider» (on) and «Volum» (Lav / Middels / Høy,
-share of the player volume) per browser; a speaker button on the detail page mutes it for the session.
+share of the player volume) per browser; a speaker button on the detail page mutes it for the session. Admins get «Legg til
+temasang …» / «Bytt temasang …» in the «…» menu on show, season, episode and film pages (and «Temasang …» in the card menu,
+`?action=theme`): upload (drag and drop) or paste a direct link, preview, save, «Fjern temasang». The new song plays on the page at
+once. Without a song, admins see a quiet pill «Ingen temasang · Legg til» where the speaker button would be; other users see nothing.
 
 ## Administrasjon (web `/admin`, innstillinger `/settings`)
 

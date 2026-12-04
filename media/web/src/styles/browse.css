@@ -1224,6 +1224,41 @@
     transform: scaleY(0.7);
   }
 }
+/* «Ingen temasang · Legg til»: diskret pille ved høyttalerplassen, bare for administratorer (ser ikke ut som en feil) */
+.theme-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px 0 10px;
+  margin-left: 4px;
+  border-radius: var(--r-pill);
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--text-3);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    border-color 0.15s,
+    background 0.15s;
+}
+.theme-add:hover,
+.theme-add:focus-visible {
+  color: var(--text-2);
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: var(--accent-soft);
+}
+.theme-add__cta {
+  color: var(--accent);
+  font-weight: 500;
+}
+@media (max-width: 640px) {
+  .theme-add > span:not(.theme-add__cta) {
+    display: none;
+  }
+}
 .detail__tagline {
   margin-top: 22px;
   font-style: italic;

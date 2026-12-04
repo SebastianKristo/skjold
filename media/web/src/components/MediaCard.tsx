@@ -282,6 +282,8 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
           { label: 'Analyser intro og rulletekst', icon: 'waveform', onSelect: () => void analyze() },
           { label: 'Fiks treff …', icon: 'link', onSelect: () => setEditing('identify'), hidden: item.type === 'episode' || item.type === 'season' },
           { label: 'Rediger metadata …', icon: 'pencil', onSelect: () => setEditing('edit') },
+          // Åpner dialogen på detaljsiden (der sangen spilles etter lagring); sesonger og episoder bruker serien
+          { label: 'Temasang …', icon: 'music', onSelect: () => navigate(withAction('theme')), hidden: !['show', 'season', 'episode', 'movie'].includes(item.type) },
           {
             label: 'Vis avspillingshistorikk',
             icon: 'clock',
