@@ -44,6 +44,25 @@ function same(a: unknown, b: unknown) {
 
 export function EditMetadataDialog({
   item,
+  info,
+  onClose,
+  onDone,
+  onIdentify,
+}: {
+  item: ItemDetail;
+  /** Ferdig hentet (blyanten på kortene): dialogen åpnes rett i skjemaet, uten «Henter metadata» først. */
+  info?: MetadataEditorInfo;
+  onClose: () => void;
+  onDone: (d: ItemDetail) => void;
+  /** «Fiks treff …» (bare filmer og serier). */
+  onIdentify?: () => void;
+}) {
+  if (info) return <Editor key={item.id} title={`Rediger ${item.title}`} info={info} item={item} onClose={onClose} onDone={onDone} onIdentify={onIdentify} />;
+  return <FetchingEditMetadataDialog item={item} onClose={onClose} onDone={onDone} onIdentify={onIdentify} />;
+}
+
+function FetchingEditMetadataDialog({
+  item,
   onClose,
   onDone,
   onIdentify,
@@ -51,7 +70,6 @@ export function EditMetadataDialog({
   item: ItemDetail;
   onClose: () => void;
   onDone: (d: ItemDetail) => void;
-  /** «Fiks treff …» (bare filmer og serier). */
   onIdentify?: () => void;
 }) {
   const info = useAsync((signal) => api.metadataEditor(item.id, signal), [item.id]);

@@ -17,6 +17,7 @@ import { useSelection } from './Selection';
 import { openCollectionPicker } from './CollectionPicker';
 import { useToast } from './Toast';
 import { useStartParty } from '../party/start';
+import { CardEditDialog } from './CardEditDialog';
 
 type Variant = 'poster' | 'thumb';
 
@@ -148,6 +149,8 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
       notify(errorMessage(e), 'error');
     }
   };
+  // Blyanten og «Rediger metadata …»/«Fiks treff …»: dialogen åpnes her, ikke på detaljsiden (eierens ønske 4.12.2026)
+  const [editing, setEditing] = useState<null | 'edit' | 'identify'>(null);
   const withAction = (action: string) => `${detailHref}${detailHref.includes('?') ? '&' : '?'}action=${action}`;
   const playable = { ...item, userData: ud };
 
@@ -277,8 +280,8 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
           { section: 'Administrer' },
           { label: 'Oppdater metadata', icon: 'refresh', onSelect: () => void refresh() },
           { label: 'Analyser intro og rulletekst', icon: 'waveform', onSelect: () => void analyze() },
-          { label: 'Fiks treff …', icon: 'link', onSelect: () => navigate(withAction('identify')), hidden: item.type === 'episode' || item.type === 'season' },
-          { label: 'Rediger metadata …', icon: 'pencil', onSelect: () => navigate(withAction('edit')) },
+          { label: 'Fiks treff …', icon: 'link', onSelect: () => setEditing('identify'), hidden: item.type === 'episode' || item.type === 'season' },
+          { label: 'Rediger metadata …', icon: 'pencil', onSelect: () => setEditing('edit') },
           {
             label: 'Vis avspillingshistorikk',
             icon: 'clock',
@@ -323,6 +326,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
   };
 
   return (
+    <>
     <div className={`card card--${variant} ${selected ? 'is-selected' : ''} ${sel.active ? 'is-selecting' : ''}`}>
       <div className="card__art">
         <Link
@@ -382,7 +386,18 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
             {selected && <Icon name="check" size={14} strokeWidth={3.2} />}
           </button>
           {isAdmin && (
-            <button type="button" className="card__tool card__tool--edit" tabIndex={-1} aria-label="Rediger" title="Rediger" onClick={() => navigate(withAction('edit'))}>
+            <button
+              type="button"
+              className="card__tool card__tool--edit"
+              tabIndex={-1}
+              aria-label="Rediger"
+              title="Rediger"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setEditing('edit');
+              }}
+            >
               <Icon name="pencil" size={17} />
             </button>
           )}
@@ -421,6 +436,8 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
         </Link>
       )}
     </div>
+    {editing && <CardEditDialog itemId={item.id} mode={editing} onClose={() => setEditing(null)} />}
+    </>
   );
 });
 
