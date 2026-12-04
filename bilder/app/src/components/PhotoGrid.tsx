@@ -11,9 +11,9 @@ import type { TreffRad } from '../draVelg';
 import { useDraVelg } from './DraVelg';
 import { colors, WIDE } from '../theme';
 import type { Asset } from '../types';
-import { FastScroller, type ScrollMark } from './FastScroller';
+import { FastScroller, RAIL_W, type ScrollMark } from './FastScroller';
 import { Icon } from './Icon';
-import { useBottomInset } from './layout';
+import { ipadOppsettMulig, useBottomInset } from './layout';
 import { PinchGrid } from './PinchGrid';
 import { Thumb } from './Thumb';
 import { T } from './ui';
@@ -128,10 +128,12 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
   const win = useWindowDimensions();
   const [outerWidth, setWidth] = useState(win.width);
   const [height, setHeight] = useState(win.height);
-  // Nettbrett og web: tett rutenett fra kant til kant, med årsskrubberen og datopillen over bildene.
+  // iPad: tett rutenett fra kant til kant, med årsskrubberen og datopillen over bildene.
+  // Web og Android på brede skjermer: årsfeltet står fast til høyre, og rutenettet får resten av bredden.
   const rail = scroller && buckets.length > 1 && outerWidth >= WIDE;
-  const nettbrett = outerWidth >= WIDE;
-  const width = outerWidth;
+  const nettbrett = ipadOppsettMulig && outerWidth >= WIDE;
+  const fastFelt = rail && !nettbrett;
+  const width = fastFelt ? outerWidth - RAIL_W : outerWidth;
   const cols = useColumns(width);
   const cell = width / cols;
   const bottom = useBottomInset();
@@ -141,7 +143,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
   if (!pos.current) pos.current = lagPosisjon();
   const requested = useRef(new Set<string>());
 
-  // Valgene fra menyen gjelder bare på nettbrett. Uten datoer: én gruppe per måned og ingen overskrifter.
+  // Valgene fra menyen gjelder bare på iPad. Uten datoer: én gruppe per måned og ingen overskrifter.
   const nv = nettbrett && valg ? valg : null;
   const utforming: Utforming = nv?.utforming ?? 'dag';
   const visDatoer = nv ? nv.visDatoer : true;
@@ -317,7 +319,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
         return (
           <View style={[s.row, { flexDirection: 'row', height: item.h, gap: SEG_GAP }]}>
             {item.segments.map((g) => {
-              const dagIds = g.alle ?? g.ids;
+              const dagIds = ipadOppsettMulig ? g.alle ?? g.ids : g.ids;
               const all = dagIds.every((id) => sel.ids.has(id));
               return (
                 <View key={g.key}>
@@ -459,10 +461,11 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
 
   return (
     <View style={{ flex: 1 }} onLayout={onLayout}>
-      {hopper ? <Ruter cols={cols} cell={cell} height={height} right={0} /> : null}
+      {hopper ? <Ruter cols={cols} cell={cell} height={height} right={fastFelt ? RAIL_W : 0} /> : null}
       <PinchGrid>
         <View ref={dra.ref} style={{ flex: 1 }} {...dra.handlers}>
           <FlatList
+            style={fastFelt ? { marginRight: RAIL_W } : undefined}
             ref={list}
             data={rows}
             keyExtractor={(r) => r.key}

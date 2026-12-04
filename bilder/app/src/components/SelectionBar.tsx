@@ -7,7 +7,7 @@ import { select, useSelection } from '../store';
 import { colors } from '../theme';
 import type { Asset } from '../types';
 import type { IconName } from './Icon';
-import { useSidebarLayout } from './layout';
+import { ipadOppsettMulig, useSidebarLayout } from './layout';
 import { IconButton, T } from './ui';
 import { choose } from './Dialog';
 import { GlassKapsel, GlassKnapp, KapselKnapp } from './visning/Kontroller';
@@ -39,10 +39,10 @@ export function SelectionBar({ actions }: { actions: SelAction[] }) {
   const sidebar = useSidebarLayout();
   if (!sel.active) return null;
   const ids = [...sel.ids];
-  // Nettbrett og web: en flytende rad i glass nederst (lukk, del, antall og handlingene, slett).
-  if (sidebar) return <ValgtFlyt ids={ids} actions={actions} bunn={insets.bottom} />;
-  // Telefon: antall og ✕ øverst, handlingene i et ark nederst (ValgtArk). Web på telefon: alt i linjen øverst.
-  const ark = Platform.OS !== 'web';
+  // iPad: en flytende rad i glass nederst (lukk, del, antall og handlingene, slett).
+  if (sidebar && ipadOppsettMulig) return <ValgtFlyt ids={ids} actions={actions} bunn={insets.bottom} />;
+  // Telefon: antall og ✕ øverst, handlingene i et ark nederst (ValgtArk). Web og Android-nettbrett: alt i linjen øverst.
+  const ark = !sidebar && Platform.OS !== 'web';
   return (
     <>
       <View style={[s.bar, { paddingTop: (sidebar ? 0 : insets.top) + 8 }]}>
@@ -57,7 +57,7 @@ export function SelectionBar({ actions }: { actions: SelAction[] }) {
   );
 }
 
-/** Raden nederst på nettbrett mens du velger: ✕, del, «3 valgt» med favoritt, album og mer, og slett for seg. */
+/** Raden nederst på iPad mens du velger: ✕, del, «3 valgt» med favoritt, album og mer, og slett for seg. */
 function ValgtFlyt({ ids, actions, bunn }: { ids: string[]; actions: SelAction[]; bunn: number }) {
   const tom = !ids.length;
   const finn = (icon: IconName) => actions.find((a) => a.icon === icon);

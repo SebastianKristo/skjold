@@ -6,6 +6,7 @@ import { bucketShort } from '../format';
 import { lagFrameKo } from '../rulling';
 import { colors, fonts } from '../theme';
 import { Icon } from './Icon';
+import { ipadOppsettMulig } from './layout';
 import { T } from './ui';
 
 // Rask rullefelt til høyre i tidslinjen: dra i håndtaket for å hoppe gjennom årene.
@@ -76,21 +77,25 @@ const STRIP = 46;
 const SKRUBBER_SMAL = 30;
 const SKRUBBER_BRED = 150;
 const YEAR_PILL_GAP = 32;
+/** Bredden på årsfeltet på web og Android-nettbrett. Rutenettet holder av plass til det. */
+export const RAIL_W = 56;
 
 export function FastScroller({ marks, scrollY, contentHeight, viewportHeight, topInset, bottomInset, onSeek, rail = false }: {
   marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; topInset: number; bottomInset: number; onSeek: (y: number, key?: string) => void; rail?: boolean;
 }) {
+  // iPad: årsskrubberen over rutenettet. Web og Android: årsfeltet ved siden av rutenettet.
+  if (rail && ipadOppsettMulig) return <Aarsskrubber marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} bottomInset={bottomInset} onSeek={onSeek} />;
   if (rail) return <YearRail marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} bottomInset={bottomInset} onSeek={onSeek} />;
   return <TouchScroller marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} topInset={topInset} bottomInset={bottomInset} onSeek={onSeek} />;
 }
 
 /**
- * Årsskrubberen på nettbrett og web: et lite håndtak på høyre kant der du er, og (mens du ruller, drar eller holder
+ * Årsskrubberen på iPad: et lite håndtak på høyre kant der du er, og (mens du ruller, drar eller holder
  * musa der) årstallene som piller langs kanten og en pille med måneden du er i. Trykk på et år hopper dit; dra i
  * kanten for å bla. Den ligger over rutenettet (som går kant til kant), og tar bare imot berøring helt ytterst når
  * den er i ro, så du fortsatt kan trykke på bildene under.
  */
-function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, onSeek }: {
+function Aarsskrubber({ marks, scrollY, contentHeight, viewportHeight, bottomInset, onSeek }: {
   marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; bottomInset: number; onSeek: (y: number, key?: string) => void;
 }) {
   const top = 80; // under datopillen og glasskapselen øverst til høyre
@@ -189,6 +194,96 @@ function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, 
         accessibilityRole="adjustable"
         accessibilityLabel={`Årsskrubber, ${label}`}
       />
+    </View>
+  );
+}
+
+/** Årsfeltet på web og Android-nettbrett (det gamle oppsettet): årene langs høyre kant, en strek der du er, og måneden mens du drar. */
+function YearRail({ marks, scrollY, contentHeight, viewportHeight, bottomInset, onSeek }: {
+  marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; bottomInset: number; onSeek: (y: number, key?: string) => void;
+}) {
+  const top = 10;
+  const trackH = Math.max(60, viewportHeight - top - bottomInset - 10);
+  const maxScroll = Math.max(1, contentHeight - viewportHeight);
+  const [drag, setDrag] = useState<number | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const strip = useRef<ComponentRef<typeof View>>(null);
+  const stripTop = useRef(0);
+  const y = drag ?? scrollY;
+  const posOf = (cy: number) => (Math.min(maxScroll, Math.max(0, cy)) / maxScroll) * trackH;
+  const markAt = (cy: number) => {
+    let m = marks[0];
+    for (const x of marks) { if (x.y <= cy + 1) m = x; else break; }
+    return m;
+  };
+  const current = useMemo(() => markAt(y), [marks, y]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const years = useMemo(
+    () => aarsEtiketter(marks.map((m) => ({ year: m.year, pos: posOf(m.y), y: m.y, key: m.key })), 18),
+    [marks, maxScroll, trackH], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const tikker = useAarsTikk(current?.year, drag !== null);
+
+  const yFor = (pageY: number) => (Math.min(1, Math.max(0, (pageY - stripTop.current) / trackH))) * maxScroll;
+  const seekTo = (pageY: number) => { const t = yFor(pageY); setDrag(t); onSeek(t); };
+  /** Et klikk nær et år hopper til starten av året. */
+  const tapAt = (pageY: number) => {
+    const local = pageY - stripTop.current;
+    const near = years.find((yr) => Math.abs(yr.pos - local) <= 9);
+    if (!near) return seekTo(pageY);
+    setDrag(near.y);
+    onSeek(near.y, near.key);
+  };
+
+  // Toppen av feltet i vinduet: måles når feltet legges ut, og på nytt når du tar i det.
+  const mal = () => strip.current?.measureInWindow((_x: number, wy: number) => { stripTop.current = wy; });
+  const startY = useRef(0);
+  const flyttet = useRef(false);
+  const pan = useDra({
+    start: (pageY) => {
+      startY.current = pageY; flyttet.current = false;
+      if (tikker.tikk(Date.now())) tikk();
+      tapAt(pageY);
+      mal();
+    },
+    flytt: (pageY) => {
+      if (!flyttet.current && Math.abs(pageY - startY.current) < 3) return;
+      flyttet.current = true;
+      seekTo(pageY);
+    },
+    slutt: () => setDrag(null),
+  });
+
+  const at = posOf(y);
+  const hoverMark = hover !== null ? markAt(hover) : null;
+  const webHover = Platform.OS === 'web'
+    ? ({
+      onMouseMove: (e: { nativeEvent: { clientY: number } }) => {
+        const el = strip.current as unknown as HTMLElement | null;
+        const r = el?.getBoundingClientRect?.();
+        if (r) setHover(Math.min(1, Math.max(0, (e.nativeEvent.clientY - r.top) / trackH)) * maxScroll);
+      },
+      onMouseLeave: () => setHover(null),
+    } as object)
+    : {};
+
+  return (
+    <View pointerEvents="box-none" style={[s.rail, { top, height: trackH }]}>
+      <View ref={strip} onLayout={mal} style={StyleSheet.absoluteFill} {...pan.panHandlers} {...webHover} accessibilityRole="adjustable" accessibilityLabel={`Årsfelt, ${current?.label ?? ''}`}>
+        {years.map((yr) => (
+          <View key={yr.year} pointerEvents="none" style={[s.railYear, { top: Math.min(trackH - 14, Math.max(0, yr.pos - 7)) }]}>
+            <View style={s.railTick} />
+            <T size={10.5} mono color={current?.year === yr.year ? colors.text : colors.dim}>{yr.year}</T>
+          </View>
+        ))}
+        <View pointerEvents="none" style={[s.railNow, { top: Math.min(trackH - 2, at) }]} />
+        {hover !== null && drag === null ? <View pointerEvents="none" style={[s.railHover, { top: Math.min(trackH - 1, posOf(hover)) }]} /> : null}
+      </View>
+      {(drag !== null ? current : hoverMark) ? (
+        <View pointerEvents="none" style={[s.bubble, { right: RAIL_W + 6, top: Math.max(0, Math.min(trackH - 34, (drag !== null ? at : posOf(hover!)) - 17)) }]}>
+          <T size={13} weight="semibold">{(drag !== null ? current : hoverMark)!.label}</T>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -293,6 +388,11 @@ function TouchScroller({ marks, scrollY, contentHeight, viewportHeight, topInset
 }
 
 const s = StyleSheet.create({
+  rail: { position: 'absolute', right: 0, width: RAIL_W },
+  railYear: { position: 'absolute', right: 6, height: 14, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  railTick: { width: 4, height: 1, backgroundColor: colors.lineStrong },
+  railNow: { position: 'absolute', left: 6, right: 4, height: 2, borderRadius: 1, backgroundColor: colors.accent },
+  railHover: { position: 'absolute', left: 6, right: 4, height: 1, backgroundColor: colors.dim },
   skrubber: { position: 'absolute', right: 0, width: SKRUBBER_BRED },
   skrubberSpor: { position: 'absolute', right: 0, top: -14, bottom: -14 },
   aarPille: {

@@ -24,7 +24,8 @@ import { NY_REDIGERING } from '../../src/redigering/justering';
 import { toast } from '../../src/store';
 import { VideoPage } from '../../src/components/VideoPage';
 import { fitSize, ZoomImage, type ZoomKommando } from '../../src/components/ZoomImage';
-import { BRED_VISNING, INFO_BREDDE, INFO_NOKKEL, infoValgNa } from '../../src/components/visning/Verktoyrad';
+import { BRED_VISNING, INFO_BREDDE, INFO_NOKKEL, infoValgNa, Verktoyrad, type Verktoy } from '../../src/components/visning/Verktoyrad';
+import { ipadOppsettMulig } from '../../src/components/layout';
 import { dialogApen, DialogHost, ToastHost } from '../../src/components/Dialog';
 import { getJson, setJson } from '../../src/storage';
 import { getViewerList } from '../../src/store';
@@ -39,7 +40,10 @@ import type { Asset, AssetDetail } from '../../src/types';
  * filmstripen og del / favoritt, info, rediger / slett nederst. Trykk på bildet skjuler og viser dem.
  * Levende bilder: hold LIVE-pillen under datokapselen (eller bildet) for å spille bevegelsen; et kort trykk på pillen
  * slår automatisk avspilling av og på (huskes på enheten).
- * Brede skjermer (fra 900 punkter: iPad, web på PC og Mac) får et eget oppsett i glass: tilbake og en kapsel med
+ * Brede skjermer på web og Android (fra 900 punkter): tilbake øverst til venstre, én verktøyrad øverst til høyre
+ * (Del, Rediger, Zoom, Info, Favoritt, Slett, «⋯»), piler på kantene og infopanelet fast til høyre (valget huskes).
+ * Filmstripen kommer fram nederst når musa er der. Tastene står i verktøyraden.
+ * iPad (fra 900 punkter) får et eget oppsett i glass: tilbake og en kapsel med
  * del og favoritt øverst til venstre, datokapselen i midten, og en kapsel med rediger, info, slett og «⋯» til høyre
  * (zoom også på web). Filmstripen står nederst så lenge kontrollene vises, pilene står på kantene, og infopanelet
  * står fast til høyre (valget huskes). Tastene: ← → Esc i e f Delete + −.
@@ -452,8 +456,19 @@ export default function Viewer() {
 
   const data = useMemo(() => list, [list]);
 
+  // Verktøyraden på brede skjermer på web og Android (iPad har kapsler i glass i stedet).
+  const verktoy: Verktoy[] = [
+    { id: 'del', icon: 'share', label: 'Del', onPress: () => { if (current) void A.shareAssets([current.id]); } },
+    { id: 'rediger', icon: 'sliders', label: erBilde ? 'Rediger' : 'Videoer kan ikke redigeres ennå', tast: 'E', onPress: apneRedigering, dempet: !erBilde },
+    { id: 'zoom', icon: zoomed ? 'zoomOut' : 'zoomIn', label: zoomed ? 'Zoom ut' : 'Zoom inn', tast: '+ −', onPress: () => zoom('veksle'), dempet: !erBilde },
+    { id: 'info', icon: 'info', label: info ? 'Skjul info' : 'Vis info', tast: 'I', onPress: veksleInfo, aktiv: info },
+    { id: 'favoritt', icon: 'heart', label: isFav ? 'Fjern fra favoritter' : 'Favoritt', tast: 'F', onPress: () => void toggleFav(), color: isFav ? colors.accent : undefined, fill: isFav ? colors.accent : undefined },
+    { id: 'slett', icon: 'trash', label: 'Slett', tast: 'Del', onPress: () => void remove() },
+    { id: 'mer', icon: 'more', label: 'Mer', onPress: () => setMeny(true) },
+  ];
+
   const datoKnapp = (
-    <Pressable onPress={bred ? veksleInfo : () => setInfo((v) => !v)} accessibilityRole="button" accessibilityLabel={`${kapsel.dag} ${kapsel.tid}. ${info ? 'Skjul' : 'Vis'} info`}
+    <Pressable onPress={bred ? veksleInfo : () => setInfo((v) => !v)} accessibilityRole="button" accessibilityLabel={`${kapsel.dag} ${kapsel.tid}. ${info && ipadOppsettMulig ? 'Skjul' : 'Vis'} info`}
       style={(p) => [p.pressed && { transform: [{ scale: 0.97 }] }]}>
       <Glass interactive style={{ height: KNAPP }}>
         <View style={st.kapsel}>
@@ -494,7 +509,15 @@ export default function Viewer() {
           ) : null}
         </Animated.View>
 
-        {chrome && bred ? (
+        {chrome && bred && !ipadOppsettMulig ? (
+          <Animated.View style={[st.top, st.toppBred, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
+            <View style={st.toppVenstre} pointerEvents="box-none">
+              <GlassKnapp icon="back" label="Lukk (Esc)" onPress={close} />
+              {isLive ? <LivePille auto={auto} spiller={live.playing !== null} onAuto={toggleLive} onHoldStart={holdStart} onHoldSlutt={holdEnd} /> : null}
+            </View>
+            <Verktoyrad verktoy={verktoy} />
+          </Animated.View>
+        ) : chrome && bred ? (
           <Animated.View style={[st.top, st.toppBred, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
             <View style={[StyleSheet.absoluteFill, st.toppMidtBred, { paddingTop: toppY }]} pointerEvents="box-none">
               {datoKnapp}
@@ -530,8 +553,8 @@ export default function Viewer() {
           </Animated.View>
         ) : null}
 
-        {/* Filmstripen: alltid med kontrollene på nettbrett; på web også når musa er nederst. */}
-        {bred && (stripe || chrome) && !lysbilder && list.length > 1 ? (
+        {/* Filmstripen. iPad: alltid med kontrollene. Web og Android: når musa er nederst. */}
+        {bred && (ipadOppsettMulig ? (stripe || chrome) && !lysbilder : stripe) && list.length > 1 ? (
           <View style={st.stripeBred} pointerEvents="box-none">
             <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} />
           </View>

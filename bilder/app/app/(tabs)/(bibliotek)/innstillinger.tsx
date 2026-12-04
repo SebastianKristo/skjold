@@ -9,7 +9,7 @@ import { useBackupStatus } from '../../../src/backup/engine';
 import { statusTekst } from '../../../src/backup/nett';
 import { confirm, prompt } from '../../../src/components/Dialog';
 import { Gruppe, Maaler, Pille, Verdi } from '../../../src/components/admin/deler';
-import { useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
+import { ipadOppsettMulig, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { Button, Header, Row, T, Toggle } from '../../../src/components/ui';
 import { ago } from '../../../src/format';
@@ -37,7 +37,8 @@ export default function Settings() {
   const sidebar = useSidebarLayout();
   const plass = useSidepanelPlass();
   const { width } = useWindowDimensions();
-  const to = (width - plass) >= 940;
+  // iPad: sidepanelet sier selv hvor mye plass det tar. Web og Android: den faste sidemenyen.
+  const to = (ipadOppsettMulig ? width - plass : sidebar ? width - 300 : width) >= 940;
   const level = useGridLevel();
   const liveAuto = useLiveAuto();
   const backup = useBackupStatus();

@@ -1,5 +1,5 @@
 import { ScrollView, View, useWindowDimensions } from 'react-native';
-import { useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
+import { ipadOppsettMulig, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
 import { MemoryCard, useMemories } from '../../../src/components/Memories';
 import { Empty, ErrorView, Header, Loading } from '../../../src/components/ui';
 
@@ -10,7 +10,8 @@ export default function MemoriesScreen() {
   const sidebar = useSidebarLayout();
   const plass = useSidepanelPlass();
   const bottom = useBottomInset();
-  const avail = Math.min((width - plass) - 32, 1100);
+  // iPad: sidepanelet sier selv hvor mye plass det tar. Web og Android: den faste sidemenyen.
+  const avail = Math.min((ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 32, 1100);
   const cols = Math.max(2, Math.floor(avail / 230));
   const w = (avail - (cols - 1) * 12) / cols;
   return (
