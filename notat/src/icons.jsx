@@ -13,7 +13,21 @@ export const Icon = {
   back: () => <S size={22}><path d="M15 5l-7 7 7 7" /></S>,
   share: () => <S size={20}><path d="M12 3.5v11M8 7.5l4-4 4 4" /><path d="M6 11v7.5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V11" /></S>,
   doc: ({ size = 22 }) => <S size={size}><path d="M7 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z" /><path d="M14 3.5V8h4M8.5 12.5h7M8.5 16h5" /></S>,
-  db: ({ size = 22 }) => <S size={size}><rect x="4" y="4.5" width="16" height="15" rx="2" /><path d="M4 9.5h16M4 14.5h16M10 4.5v15" /></S>
+  db: ({ size = 22 }) => <S size={size}><rect x="4" y="4.5" width="16" height="15" rx="2" /><path d="M4 9.5h16M4 14.5h16M10 4.5v15" /></S>,
+  // Små linjeikoner til sidepanelet, topplinjen og menyene
+  panel: ({ size = 18 }) => <S size={size}><rect x="3.5" y="5" width="17" height="14" rx="3" /><path d="M9.5 5v14" /></S>,
+  edit: ({ size = 18 }) => <S size={size}><path d="M11 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V13" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z" /></S>,
+  star: ({ size = 18, on }) => <S size={size} fill={on ? 'var(--accent)' : undefined}><path d="M12 3.8l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z" /></S>,
+  link: ({ size = 18 }) => <S size={size}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></S>,
+  lock: ({ size = 16 }) => <S size={size}><rect x="5.5" y="10.5" width="13" height="9.5" rx="2" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></S>,
+  trash: ({ size = 18 }) => <S size={size}><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.5 11v5M13.5 11v5" /></S>,
+  gear: ({ size = 18 }) => <S size={size}><circle cx="12" cy="12" r="3" /><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6" /></S>,
+  library: ({ size = 18 }) => <S size={size}><path d="M5 4.5v15M9 4.5v15M13 5.5l4.5 13.5" /></S>,
+  graph: ({ size = 18 }) => <S size={size}><circle cx="6" cy="7" r="2" /><circle cx="17.5" cy="6" r="2" /><circle cx="12" cy="17.5" r="2.2" /><path d="M7.8 8l3.2 7.6M16.5 7.8l-3.5 7.8M8 6.8l7.5-.6" /></S>,
+  plus: ({ size = 18 }) => <S size={size}><path d="M12 5v14M5 12h14" /></S>,
+  users: ({ size = 18 }) => <S size={size}><circle cx="9" cy="9" r="3.2" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 6.2a3 3 0 0 1 0 5.6M17.5 14.2a5 5 0 0 1 3 4.8" /></S>,
+  mic: ({ size = 18 }) => <S size={size}><rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" /></S>,
+  download: ({ size = 18 }) => <S size={size}><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" /></S>
 };
 
 // Skjold-merket. Strekene følger tekstfargen; den midterste er gull.

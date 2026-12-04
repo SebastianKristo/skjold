@@ -51,12 +51,46 @@ export const INBOX = [
   { a: 'S', c: '#7a5cc7', who: 'Sara', t: 'nevnte deg i «Elektriske kretser»', page: 'Elektriske kretser', when: 'man.', unread: false, id: 'kretser' }
 ];
 
-// [type, navn, ikon, gruppe, søkeord]
+// Blokkene i «/»-menyen: [type, navn, ikon, gruppe, søkeord, hint]
 export const BLOCK_TYPES = [
-  ['p', 'Tekst', 'Aa', 'Foreslått', 'avsnitt tekst'], ['todo', 'Gjøremål', '☐', 'Foreslått', 'oppgave sjekkliste'], ['h', 'Overskrift', 'H', 'Foreslått', 'tittel heading'],
-  ['li', 'Punktliste', '•', 'Standardblokker', 'liste kulepunkt'], ['toggle', 'Utvidbar liste', '▸', 'Standardblokker', 'toggle skjul'],
-  ['quote', 'Sitat', '“', 'Standardblokker', 'quote'], ['callout', 'Callout', '💡', 'Standardblokker', 'merknad boks'], ['divider', 'Skillelinje', '—', 'Standardblokker', 'linje hr'],
-  ['image', 'Bilde', '🖼️', 'Media', 'bilde foto opplasting'],
-  ['synced', 'Synkronisert blokk', '⟳', 'Avanserte blokker', 'synk gjenbruk kopi'], ['button', 'Knapp', '▭', 'Avanserte blokker', 'knapp handling mal'],
-  ['math', 'Formel', '∑', 'Avanserte blokker', 'matte ligning latex'], ['ai', 'Spør AI', '✦', 'Avanserte blokker', 'ai assistent']
+  ['meeting', 'KI-møtenotater', '🎙', 'Foreslått', 'møte opptak transkribere ki ai', 'KI'], ['db-inline:table', 'Database – innebygd', '▤', 'Foreslått', 'database tabell inline', 'Database'], ['db-page', 'Database – helside', '▦', 'Foreslått', 'database side', 'Database'],
+  ['p', 'Tekst', 'T', 'Standardblokker', 'avsnitt tekst'], ['page', 'Side', '📄', 'Standardblokker', 'underside ny side'], ['todo', 'Gjøremålsliste', '☑', 'Standardblokker', 'oppgave sjekkliste todo'],
+  ['h', 'Overskrift 1', 'H₁', 'Standardblokker', 'tittel heading h1', '#'], ['h2', 'Overskrift 2', 'H₂', 'Standardblokker', 'heading h2', '##'], ['h3', 'Overskrift 3', 'H₃', 'Standardblokker', 'heading h3', '###'],
+  ['li', 'Punktliste', '•', 'Standardblokker', 'liste kulepunkt', '-'], ['ol', 'Nummerert liste', '1.', 'Standardblokker', 'nummer liste', '1.'], ['toggle', 'Utvidbar liste', '▸', 'Standardblokker', 'toggle skjul', '>'],
+  ['quote', 'Sitat', '“', 'Standardblokker', 'quote', '"'], ['divider', 'Skillelinje', '—', 'Standardblokker', 'linje hr', '---'], ['link', 'Lenke til side', '↗', 'Standardblokker', 'lenke side wiki [[', '[['], ['callout', 'Utheving', '💡', 'Standardblokker', 'callout merknad boks'],
+  ['image', 'Bilde', '🖼', 'Media', 'bilde foto opplasting'], ['code', 'Kode', '</>', 'Media', 'kode kodeblokk program'],
+  ['db-inline:table', 'Tabellvisning', '▤', 'Databaser', 'tabell database'], ['db-inline:board', 'Tavlevisning', '▥', 'Databaser', 'tavle kanban board'], ['db-inline:gallery', 'Gallerivisning', '▣', 'Databaser', 'galleri kort'],
+  ['db-inline:list', 'Listevisning', '☰', 'Databaser', 'liste'], ['db-inline:calendar', 'Kalendervisning', '▦', 'Databaser', 'kalender dato'], ['db-inline:timeline', 'Tidslinjevisning', '⟿', 'Databaser', 'tidslinje gantt'],
+  ['db-inline:form', 'Skjema', '✎', 'Databaser', 'skjema form spørreskjema'], ['db-linked', 'Lenket visning av database', '⇄', 'Databaser', 'lenket database visning'],
+  ['math', 'Formel', '∑', 'Avanserte blokker', 'matte ligning latex $$', '$$'], ['synced', 'Synkronisert blokk', '⟳', 'Avanserte blokker', 'synk gjenbruk kopi'], ['button', 'Knapp', '▭', 'Avanserte blokker', 'knapp handling mal'],
+  ['ai', 'Spør KI', '✦', 'KI', 'ai assistent ki spør']
 ];
+export const BLOCK_COLORS = [['', 'Standard'], ['gray', 'Grå'], ['yellow', 'Gul'], ['red', 'Rød'], ['green', 'Grønn'], ['blue', 'Blå'], ['purple', 'Lilla']];
+
+// Eksempeldata for nye arbeidsområder: emner som database, med relasjon til Eksamensøving og fremdrift.
+export function seedSchool(d) {
+  const pages = { ...d.pages }, ex = pages.eksamen;
+  if (!ex?.schema || pages.emner) return d;
+  const now = Date.now();
+  const emner = [['data', 'DATA1200 Digitalteknikk', '🧮', 'Kari Nordmann', 10], ['elek', 'ELEK1100 Elektriske kretser', '⚡', 'Ola Hansen', 10], ['mata', 'MATA1100 Matematikk 2', '📈', 'Ingrid Berg', 10]];
+  const code = { DATA1200: 'r-emner-data', ELEK1100: 'r-emner-elek', MATA1100: 'r-emner-mata' };
+  pages.emner = { icon: '📚', title: 'Emner', db: true, parent: 'oslomet', t: now, schema: {
+    props: [{ id: 'foreleser', name: 'Foreleser', type: 'text' }, { id: 'sp', name: 'Studiepoeng', type: 'number' }, { id: 'oppgaver', name: 'Øvingsoppgaver', type: 'relation', db: 'eksamen', pair: 'emnerel' },
+      { id: 'fremdrift', name: 'Fremdrift', type: 'rollup', rel: 'oppgaver', target: 'status', fn: 'pct', eq: 'Ferdig' }, { id: 'antall', name: 'Antall oppgaver', type: 'rollup', rel: 'oppgaver', fn: 'count' }],
+    views: [{ id: 'vgalleri', name: 'Nåværende emner', type: 'gallery', filters: [], sorts: [], group: null, hidden: ['oppgaver', 'sp'] }, { id: 'vtabell', name: 'Alle emner', type: 'table', filters: [], sorts: [], group: null, hidden: [] }] } };
+  const rows = Object.keys(pages).filter(k => pages[k].rowOf === 'eksamen');
+  emner.forEach(([k, title, icon, who, sp], i) => { const id = 'r-emner-' + k; pages[id] = { icon, title, rowOf: 'emner', created: now + i, t: now, vals: { foreleser: who, sp, oppgaver: rows.filter(r => code[pages[r].vals?.emne] === id) }, blocks: [{ id: 'b' + k, type: 'p', text: '' }] }; });
+  for (const r of rows) pages[r] = { ...pages[r], vals: { ...pages[r].vals, emnerel: code[pages[r].vals?.emne] ? [code[pages[r].vals.emne]] : [] } };
+  pages.eksamen = { ...ex, schema: { ...ex.schema, props: [...ex.schema.props.filter(p => p.id !== 'emne'), { id: 'emnerel', name: 'Emne', type: 'relation', db: 'emner', pair: 'oppgaver' }] } };
+  const os = pages.oslomet;
+  pages.oslomet = { ...os, blocks: [...os.blocks,
+    { id: 'osq', type: 'button', text: '＋ Ny øvingsoppgave', action: 'row', db: 'eksamen' },
+    { id: 'osh', type: 'h', text: 'Nåværende emner' },
+    { id: 'osdb', type: 'dbview', db: 'emner', views: [pages.emner.schema.views[0]], viewId: 'vgalleri' },
+    { id: 'osl', type: 'p', text: 'Se også [[Øving 7 – Boolsk algebra og logiske kretser]] og [[Booleske forenklinger og Karnaugh-diagram]].' }] };
+  const mt = pages.minterm;
+  if (mt) pages.minterm = { ...mt, blocks: [...mt.blocks, { id: 'mtl', type: 'p', text: 'Neste steg: forenkle med [[Booleske forenklinger og Karnaugh-diagram]].' }] };
+  const ov = pages.oving7;
+  if (ov) pages.oving7 = { ...ov, blocks: [...ov.blocks, { id: 'ovl', type: 'p', text: 'Teori: [[Booleske funksjoner, minterm og maksterm]] og [[Booleske forenklinger og Karnaugh-diagram]].' }] };
+  return { ...d, pages };
+}

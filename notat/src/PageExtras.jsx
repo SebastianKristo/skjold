@@ -130,8 +130,8 @@ function PersonName({ author }) {
   const p = usePeople()[String(author || '').toLowerCase()];
   return <b style={{ color: 'var(--text)' }}>{p?.name || author || 'Deg'}</b>;
 }
-export function Comments({ comments = [], me, onChange, onClose, wide }) {
-  const [text, setText] = useState(''), [showDone, setShowDone] = useState(false);
+export function Comments({ comments = [], me, onChange, onClose, wide, draft }) {
+  const [text, setText] = useState(draft ? `«${draft.slice(0, 140)}» ` : ''), [showDone, setShowDone] = useState(false);
   const list = comments.filter(c => showDone || !c.resolved);
   const add = () => { const t = text.trim(); if (!t) return; onChange([...comments, { id: Math.random().toString(36).slice(2, 9), author: me, text: t, at: Date.now() }]); setText(''); };
   return <div style={wide ? { position: 'absolute', right: 0, top: 44, bottom: 0, width: 320, zIndex: 8, background: 'var(--s1)', boxShadow: 'inset 1px 0 0 var(--line)', display: 'flex', flexDirection: 'column' }
