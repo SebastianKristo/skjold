@@ -9,6 +9,7 @@ import type { AssetDetail } from '../types';
 import { FaceAvatar } from './SkjoldRing';
 import { Icon, type IconName } from './Icon';
 import { MiniMap } from './MiniMap';
+import { ipadOppsettMulig } from './layout';
 import { IconButton, Kicker, Loading, T } from './ui';
 import { eksponering, filLinje, opplastetFra, tidssone } from './visning/infoTekst';
 
@@ -171,9 +172,14 @@ function InfoBred({ detail, onClose, showFaces, onToggleFaces, onEndreDato, onEn
           <Rad icon="pin" title="Uten sted" sub="Legg til hvor bildet er tatt" onEndre={onEndreSted} endreLabel="Legg til sted" />
         ) : null}
 
-        <Grupper detail={detail} showFaces={showFaces} onToggleFaces={onToggleFaces} stor />
+        <Grupper detail={detail} showFaces={showFaces} onToggleFaces={onToggleFaces} stor={ipadOppsettMulig} />
 
-        {kartTilgjengelig && harPos ? (
+        {/* iPad: stedet og «Åpne i kartet» over kartet. Web og Android: bare kartet. */}
+        {kartTilgjengelig && harPos && !ipadOppsettMulig ? (
+          <Pressable onPress={() => router.navigate('/kart' as never)} accessibilityRole="button" accessibilityLabel="Åpne kartet" style={{ marginTop: 22 }}>
+            <MiniMap lat={detail.lat!} lon={detail.lon!} height={220} zoom={12} />
+          </Pressable>
+        ) : kartTilgjengelig && harPos ? (
           <View style={{ marginTop: 22, gap: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <T size={15} weight="semibold" numberOfLines={1} style={{ flex: 1 }}>{sted || 'Sted'}</T>
@@ -193,7 +199,7 @@ function InfoBred({ detail, onClose, showFaces, onToggleFaces, onEndreDato, onEn
 
 /** Personer, ting, stikkord og album: likt på telefon og brede skjermer. */
 function Grupper({ detail, showFaces, onToggleFaces, stor }: { detail: AssetDetail; showFaces: boolean; onToggleFaces: () => void; stor?: boolean }) {
-  // På nettbrett: større ansikter, og «Legg til et navn» under dem som ikke har navn (åpner personen).
+  // På iPad: større ansikter, og «Legg til et navn» under dem som ikke har navn (åpner personen).
   const r = stor ? 84 : 64;
   const people = detail.faces.filter((f) => f.personId);
   const uniquePeople = [...new Map(people.map((f) => [f.personId, f])).values()];

@@ -1,5 +1,19 @@
 import { createContext, useContext } from 'react';
 import { Platform } from 'react-native';
+import { useIsWide } from '../hooks';
+
+/**
+ * iPad-oppsettet (sidepanel med Festede og Albumer, flytende kapsel, «Bibliotek»-tittel, rutenett kant til kant med
+ * datopille og årsskrubber, «⋯»-meny, Samlinger, søk i fullskjerm og visningen i glass) gjelder bare iOS.
+ * Web og Android beholder det gamle oppsettet (sidemeny, toppstripe og årsfelt) på brede skjermer.
+ */
+export const ipadOppsettMulig = Platform.OS === 'ios';
+
+/** Sant på iPad (iOS med bred skjerm). Kaller alltid `useIsWide`, så hooks kommer i samme rekkefølge overalt. */
+export function useIpadOppsett(): boolean {
+  const wide = useIsWide();
+  return ipadOppsettMulig && wide;
+}
 
 /**
  * Sant der appen kan bruke systemets fanelinje (NativeTabs): iOS. På iPhone brukes den; på iPad (bred skjerm) har
