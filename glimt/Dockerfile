@@ -4,6 +4,7 @@
 #
 # Ollama kjører ikke i dette imaget. Sett OLLAMA_URL til Ollama-serveren, f.eks. http://192.168.1.20:11434
 # (flere skilles med komma). Husk OLLAMA_HOST=0.0.0.0 på Ollama-serveren, ellers svarer den bare på localhost.
+# Eier Skjoldlab Ollama: OLLAMA_URL=http://<skjoldlab>:3000/api/ai/ollama og OLLAMA_NOKKEL=<tjenestenøkkel fra Skjoldlab>.
 FROM node:22-alpine
 RUN apk add --no-cache tzdata ca-certificates su-exec
 # cloudflared: tunnelen til Skjold Cloud (Skjold-adressen). Serveren starter den når koblingen gir et tunnel-token.

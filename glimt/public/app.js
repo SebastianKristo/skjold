@@ -693,6 +693,14 @@ async function send(kropp, tømFelt = () => {}) {
       el.querySelector('.innhold').innerHTML = '<span class="venter"><i></i><i></i><i></i></span>';
       kolonne.append(el);
       tilBunnen(true);
+    } else if (hd.t === 'ko') {
+      // Skjoldlab bruker modellen: kallet står i kø der. Vis det, så det ikke ser ut som Glimt henger.
+      if (el && !m.innhold && !m.tenking) {
+        el.querySelector('.innhold').innerHTML = hd.status === 'venter'
+          ? `<span class="ko-status"><span class="venter"><i></i><i></i><i></i></span> Venter på tur hos Skjoldlab …${hd.plass > 1 ? ` (${hd.plass - 1} foran)` : ''}</span>`
+          : '<span class="venter"><i></i><i></i><i></i></span>';
+        tilBunnen();
+      }
     } else if (hd.t === 'tenk') {
       if (!tenkStart) { tenkStart = Date.now(); el.querySelector('.tenking').open = true; }
       m.tenking += hd.d; planlegg();
@@ -878,22 +886,34 @@ const SIDER = {
     const standard = modellValg(i.standardModell, i.standardModellMiljo ? `Fra miljøet (${i.standardModellMiljo})` : 'Den første modellen');
     const tittel = modellValg(i.tittelModell, 'Samme som samtalen');
     const keep = h('input', { value: i.keepAlive, placeholder: 'Ollamas standard (5m)' });
+    // Nøkkelen vises aldri: feltet er tomt, og «SATT» sier at en er lagret. Tomt felt ved lagring beholder den.
+    const nokkel = h('input', { type: 'password', autocomplete: 'new-password', spellcheck: 'false', placeholder: i.ollamaNokkelSatt ? 'Lagret – skriv en ny for å bytte' : i.ollamaNokkelMiljo ? 'Fra miljøet (OLLAMA_NOKKEL)' : 'skl_… (tjenestenøkkel fra Skjoldlab)' });
+    let fjernNokkel = false;
     const status = h('div', { class: 'statusliste' });
+    const viaTekst = (x) => (x.via === 'skjoldlab' ? 'Via Skjoldlab (kø, Skjoldlab går foran)' : 'Rett til Ollama');
     const tegnStatus = (s) => status.replaceChildren(...(s.servere.length ? s.servere.map((x) => h('div', { class: 'status-rad' }, h('span', { class: 'prikk ' + (x.ok ? 'grønn' : 'rød') }),
-      h('div', {}, h('b', {}, x.url), h('small', { class: 'dempet' }, x.ok ? `Tilkoblet · Ollama ${x.versjon} · ${x.antall} modeller · ${x.ms} ms` : x.feil)))) : [h('p', { class: 'dempet' }, 'Ingen adresse er satt.')]));
+      h('div', {}, h('b', {}, x.url), h('small', { class: 'dempet' }, x.ok ? `${viaTekst(x)} · Ollama ${x.versjon} · ${x.antall} modeller · ${x.ms} ms` : `${viaTekst(x)} · ${x.feil}`)))) : [h('p', { class: 'dempet' }, 'Ingen adresse er satt.')]));
     tegnStatus(st);
     return h('div', { class: 'skjema' }, h('h3', {}, 'Ollama'),
       h('div', {}, h('span', { class: 'etikett' }, 'Status'), status),
       h('label', {}, h('span', {}, 'Adresser (flere skilles med komma)'), urler,
         h('small', { class: 'dempet' }, i.ollamaUrlerMiljo.length ? `Tom: bruker OLLAMA_URL fra miljøet (${i.ollamaUrlerMiljo.join(', ')}).` : 'OLLAMA_URL er ikke satt i miljøet.',
           ' Svarer ikke den første, prøves neste. Husk OLLAMA_HOST=0.0.0.0 på Ollama-serveren.')),
+      h('label', {}, h('span', {}, 'Nøkkel til Ollama', i.ollamaNokkelSatt ? h('i', { class: 'merke-satt' }, ' SATT') : null), nokkel,
+        h('small', { class: 'dempet' }, 'Anbefalt: pek adressen på Skjoldlab (f.eks. http://192.168.1.20:3000/api/ai/ollama) og lim inn en tjenestenøkkel derfra ',
+          '(Skjoldlab: Innstillinger → Glimt og AI → AI → Tjenester). Da går Glimt i samme kø som Skjoldlab, og Skjoldlab får modellen først. ',
+          'Rett mot Ollama trengs ingen nøkkel. Nøkkelen lagres på serveren og sendes aldri til nettleseren.'),
+        i.ollamaNokkelSatt ? h('button', { class: 'knapp liten', type: 'button', onclick: (e) => { fjernNokkel = true; nokkel.value = ''; nokkel.placeholder = 'Fjernes når du lagrer'; e.target.disabled = true; } }, 'Fjern nøkkelen') : null),
       h('label', {}, h('span', {}, 'Standardmodell'), standard),
       h('label', {}, h('span', {}, 'Modell for titler'), tittel, h('small', { class: 'dempet' }, 'En liten, rask modell gir titler fortere.')),
       h('label', {}, h('span', {}, 'Hold modellen i minnet'), keep, h('small', { class: 'dempet' }, 'F.eks. 30m, 2h eller -1 (alltid). Tom: Ollamas standard.')),
       h('div', { class: 'knapper' },
         h('button', { class: 'knapp', onclick: async () => { status.replaceChildren(h('p', { class: 'dempet' }, 'Tester …')); tegnStatus(await api('GET', '/api/admin/status')); } }, 'Test tilkoblingen'),
         lagreKnapp('Lagre', async () => {
-          await api('PUT', '/api/admin/innstillinger', { ollamaUrler: urler.value, standardModell: standard.value, tittelModell: tittel.value, keepAlive: keep.value });
+          const ny = { ollamaUrler: urler.value, standardModell: standard.value, tittelModell: tittel.value, keepAlive: keep.value };
+          if (nokkel.value.trim()) ny.ollamaNokkel = nokkel.value.trim(); else if (fjernNokkel) ny.ollamaNokkel = '';
+          await api('PUT', '/api/admin/innstillinger', ny);
+          nokkel.value = '';
           tegnStatus(await api('GET', '/api/admin/status'));
           S.evner = {}; await hentModeller(true);
         })));

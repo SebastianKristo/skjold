@@ -85,6 +85,7 @@ function lagV1({ ollama, velgModell, godkjenn, log = () => {} }) {
       try {
         for await (const d of ollama.chat({ modell, meldinger, tenk, valg, signal: ac.signal })) {
           if (!startet) { res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); startet = true }
+          if (d.ko) continue;   // køstatus fra Skjoldlab: ikke en del av svaret
           if (d.ferdig) res.write(JSON.stringify({ model: modell, created_at: new Date().toISOString(), message: { role: 'assistant', content: '' }, done: true, done_reason: d.info.grunn || 'stop',
             prompt_eval_count: d.info.tokensInn, eval_count: d.info.tokensUt, total_duration: (Date.now() - t0) * 1e6 }) + '\n');
           else res.write(JSON.stringify({ model: modell, created_at: new Date().toISOString(), message: { role: 'assistant', content: d.innhold, ...(d.tenking ? { thinking: d.tenking } : {}) }, done: false }) + '\n');

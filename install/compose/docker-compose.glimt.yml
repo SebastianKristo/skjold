@@ -8,8 +8,12 @@
 # kan også endres i appen etterpå: Innstillinger → Ollama.
 #
 # Variabler:
-#   OLLAMA_URL          Ollama-adressen, f.eks. http://192.168.1.20:11434. Flere skilles med komma (den neste prøves
-#                       når den første ikke svarer). Husk OLLAMA_HOST=0.0.0.0 på Ollama-serveren.
+#   OLLAMA_URL          Ollama-adressen. Anbefalt når Skjoldlab eier Ollama: Ollama-inngangen i Skjoldlab,
+#                       f.eks. http://192.168.1.20:3000/api/ai/ollama (med OLLAMA_NOKKEL). Da står Glimt i Skjoldlabs
+#                       AI-kø, og Skjoldlab får modellen først. Rett mot Ollama: f.eks. http://192.168.1.20:11434
+#                       (husk OLLAMA_HOST=0.0.0.0 der). Flere skilles med komma (den neste prøves når den første ikke svarer).
+#   OLLAMA_NOKKEL       nøkkel til Ollama-adressen (Bearer): tjenestenøkkelen skl_… fra Skjoldlab
+#                       (Innstillinger → Glimt og AI → AI → Tjenester → Skjold-tjenester). Tom rett mot Ollama.
 #   OLLAMA_MODELL       standardmodellen, f.eks. llama3.2 (valgfritt; tom = den første Ollama har)
 #   GLIMT_TITTELMODELL  en liten, rask modell for titlene på samtalene (valgfritt)
 #   OLLAMA_KEEP_ALIVE   hvor lenge Ollama holder modellen i minnet, f.eks. 30m (valgfritt)
@@ -35,7 +39,8 @@ services:
     ports:
       - "${GLIMT_PORT:-8686}:8686"
     environment:
-      OLLAMA_URL: ${OLLAMA_URL:-http://192.168.1.20:11434}
+      OLLAMA_URL: ${OLLAMA_URL:-http://192.168.1.20:3000/api/ai/ollama}
+      OLLAMA_NOKKEL: ${OLLAMA_NOKKEL:-}
       OLLAMA_MODELL: ${OLLAMA_MODELL:-}
       GLIMT_TITTELMODELL: ${GLIMT_TITTELMODELL:-}
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-}

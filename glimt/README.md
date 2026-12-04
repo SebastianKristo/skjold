@@ -14,6 +14,17 @@ cd glimt
 OLLAMA_URL=http://192.168.1.20:11434 npm start      # http://localhost:8686
 ```
 
+**Anbefalt når Skjoldlab eier Ollama:** gå via Ollama-inngangen i Skjoldlab. Da står Glimt i samme kø som Skjoldlab, og
+Skjoldlabs egne kall får modellen først (aldri to modeller lastet samtidig). Lag en tjenestenøkkel i Skjoldlab
+(Innstillinger → Glimt og AI → AI → Tjenester → Skjold-tjenester) og start slik:
+
+```bash
+OLLAMA_URL=http://192.168.1.20:3000/api/ai/ollama OLLAMA_NOKKEL=skl_… npm start
+```
+
+Adressen og nøkkelen kan også settes i appen (Innstillinger → Ollama), som viser om Glimt går via Skjoldlab eller rett til
+Ollama. Mens Skjoldlab bruker modellen, viser chatten «Venter på tur hos Skjoldlab …».
+
 Uten Ollama for hånden: start den falske Ollama-en i et annet vindu, og pek Glimt dit.
 
 ```bash
@@ -37,7 +48,7 @@ node test/skjermbilder.mjs                            # skjermbildene i skjermbi
 |---|---|
 | `server.js` | Starter alt: Skjold Cloud, tunnelen, appvelgeren og appen. Miljøvariablene står øverst |
 | `src/app.js` | Rutene, innlogging, samtaler, strømming av svar, vedlegg og admin |
-| `src/ollama.js` | Ollama-klienten: flere adresser, modeller, evner, strømming og tenking (også `<think>`) |
+| `src/ollama.js` | Ollama-klienten: flere adresser, nøkkel (Skjoldlab-inngangen), modeller, evner, strømming, tenking (også `<think>`) og køstatus |
 | `src/v1.js` | Tjeneste-API-et (`/api/v1/chat` og OpenAI-kompatibelt `/v1/chat/completions`) |
 | `src/db.js` | SQLite (`glimt.db`) |
 | `src/pdf.js` | Henter teksten ut av PDF-er |

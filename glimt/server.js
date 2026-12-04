@@ -5,6 +5,8 @@
 //   DATA_DIR               databasen glimt.db (standard ./data, /data i Docker)
 //   OLLAMA_URL             Ollama-adressen, f.eks. http://192.168.1.20:11434. Flere skilles med komma.
 //                          Admin kan overstyre den under Innstillinger → Ollama.
+//                          Anbefalt når Skjoldlab eier Ollama: Ollama-inngangen, f.eks. http://192.168.1.20:3000/api/ai/ollama
+//   OLLAMA_NOKKEL          nøkkel til Ollama-adressen (Bearer), f.eks. tjenestenøkkelen skl_… fra Skjoldlab
 //   OLLAMA_MODELL          standardmodellen (f.eks. llama3.2). Tom: den første modellen Ollama har.
 //   GLIMT_TITTELMODELL     modellen som lager titler på samtalene (standard: samme som samtalen)
 //   OLLAMA_KEEP_ALIVE      hvor lenge Ollama holder modellen i minnet (f.eks. 30m)

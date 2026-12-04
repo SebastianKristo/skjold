@@ -52,6 +52,20 @@ Glimt trenger en Ollama-server på nettet ditt, gjerne på en maskin med grafikk
 
 Har du flere maskiner med Ollama, skriv alle adressene med komma mellom. Svarer ikke den første, prøves neste.
 
+### Anbefalt: via Skjoldlab
+
+Eier Skjoldlab Ollama-en i huset, skal Glimt gå via Skjoldlab, ikke rett til Ollama. Skjoldlab har én kø for alle AI-kall:
+én modell om gangen, og Skjoldlabs egne kall (brief, kvitteringer, Glimt i Skjoldlab) går alltid foran. Snakker Glimt rett med
+Ollama, kan den laste inn en annen modell midt i Skjoldlabs jobber.
+
+1. I Skjoldlab: **Innstillinger → Glimt og AI → AI → Tjenester → Skjold-tjenester** → **+ Ny tjenestenøkkel** («Skjold Glimt»).
+   Kopier nøkkelen (`skl_…`). Den vises bare én gang.
+2. I Glimt: `OLLAMA_URL=http://192.168.1.20:3000/api/ai/ollama` og `OLLAMA_NOKKEL=skl_…` (eller Innstillinger → Ollama).
+3. **Innstillinger → Ollama** i Glimt viser «Via Skjoldlab». Bruker Skjoldlab modellen akkurat nå, viser chatten
+   «Venter på tur hos Skjoldlab …» til det er Glimts tur.
+
+Skjoldlab må være nåbar fra Glimt (hjemmenettet, `BIND_ADDR=0.0.0.0` i Skjoldlab). Ollama selv trenger da ikke lytte på nettet.
+
 ## Installer
 
 | Container | Hva | Port |
@@ -66,13 +80,14 @@ Har du flere maskiner med Ollama, skriv alle adressene med komma mellom. Svarer 
 mkdir skjold-glimt && cd skjold-glimt
 curl -fsSLO https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/compose/docker-compose.glimt.yml
 curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/compose/.env.glimt.example -o .env
-nano .env    # OLLAMA_URL
+nano .env    # OLLAMA_URL og OLLAMA_NOKKEL
 docker compose -f docker-compose.glimt.yml up -d
 ```
 
 | Variabel | | |
 |---|---|---|
-| `OLLAMA_URL` | påkrevd | Ollama-adressen, f.eks. `http://192.168.1.20:11434`. Flere skilles med komma |
+| `OLLAMA_URL` | påkrevd | Ollama-adressen: via Skjoldlab `http://192.168.1.20:3000/api/ai/ollama` (anbefalt), eller rett til Ollama `http://192.168.1.20:11434`. Flere skilles med komma |
+| `OLLAMA_NOKKEL` | | Tjenestenøkkelen fra Skjoldlab (`skl_…`). Tom rett mot Ollama |
 | `OLLAMA_MODELL` | | Standardmodellen, f.eks. `llama3.2`. Tom: den første Ollama har |
 | `GLIMT_TITTELMODELL` | | En liten, rask modell for titlene |
 | `OLLAMA_KEEP_ALIVE` | | Hvor lenge modellen holdes i minnet, f.eks. `30m` |
@@ -87,7 +102,7 @@ eier selv og kjører som `PUID:PGID` (standard 1000:1000, på Unraid 99:100).
 <details>
 <summary><b>Unraid</b>: container i Docker-fanen</summary>
 
-Malen `skjold-glimt`: fyll inn **Ollama-adresse** og eventuelt **Skjold Cloud-nøkkel**. Steg for steg i
+Malen `skjold-glimt`: fyll inn **Ollama-adresse**, **Nøkkel til Ollama** (via Skjoldlab) og eventuelt **Skjold Cloud-nøkkel**. Steg for steg i
 [install/unraid](../../install/unraid/README.md).
 </details>
 
@@ -106,7 +121,8 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/m
 
 1. Åpne `http://<server>:8686` og lag den første kontoen. Den blir administrator. Eller koble serveren til
    [Skjold Cloud](cloud.md) og bruk «Logg inn med Skjold».
-2. **Innstillinger → Ollama** viser om Glimt når Ollama. Her kan du også endre adressene og velge standardmodellen.
+2. **Innstillinger → Ollama** viser om Glimt når Ollama, og om den går via Skjoldlab eller rett til Ollama. Her kan du også
+   endre adressene og nøkkelen og velge standardmodellen.
 3. Legg til brukere under **Innstillinger → Brukere**, eller la dem logge inn med Skjold.
 4. Skal Skjold Notat eller en annen tjeneste bruke modellene: **Innstillinger → Tjenestenøkler → Ny nøkkel**.
 
