@@ -1,4 +1,4 @@
-// Temamusikk på detaljsidene til serier, sesonger og filmer: henter temasangen (docs/API.md «Temamusikk») og gir den
+// Temamusikk på detaljsidene til serier, sesonger, episoder og filmer: henter temasangen (docs/API.md «Temamusikk») og gir den
 // til den felles lydspilleren i player/themeMusic.ts. Stopper når en video eller «Se sammen» starter.
 import { useEffect, useState } from 'react';
 import { api } from '../../api/endpoints';
@@ -23,7 +23,8 @@ function themeFor(itemId: string): Promise<ThemeInfo> {
   return p;
 }
 
-const eligible = (item: ItemDetail) => item.type === 'show' || item.type === 'season' || item.type === 'movie';
+// Episodesidene spiller seriens sang (eierens ønske 4.12.2026)
+const eligible = (item: ItemDetail) => item.type === 'show' || item.type === 'season' || item.type === 'episode' || item.type === 'movie';
 
 /** Spiller temasangen mens siden er åpen. Returnerer temainfo (null mens den hentes). */
 export function useThemeMusic(item: ItemDetail): ThemeInfo | null {
@@ -33,7 +34,7 @@ export function useThemeMusic(item: ItemDetail): ThemeInfo | null {
   const [info, setInfo] = useState<ThemeInfo | null>(null);
   const on = eligible(item) && prefs.themeMusic;
   // Serien eller filmen siden (trolig) hører til – så sangen ikke tones ut mens temainfo hentes
-  const guess = item.type === 'season' ? item.showId : item.id;
+  const guess = item.type === 'season' || item.type === 'episode' ? item.showId : item.id;
 
   // Spilleren (også minispilleren) eller et «Se sammen»-rom bruker lyden
   useEffect(() => {
