@@ -1,5 +1,12 @@
 package no.skjold.app.ui
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -106,14 +113,43 @@ fun Modifier.staggeredEntrance(index: Int, play: Boolean): Modifier {
 
 /** Trykkrespons: krymper til [pressedScale] mens den holdes inne, fjærer tilbake når den slippes. */
 @Composable
-fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Float = 0.97f): Modifier {
+fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Float = 0.97f, haptikk: Boolean = true): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
     val reduced = rememberReducedMotion()
+    // Lett dunk når fingeren treffer (følger systemets innstilling for berøringsvibrasjon)
+    val view = LocalView.current
+    LaunchedEffect(pressed) { if (pressed && haptikk) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
     val scale by animateFloatAsState(if (pressed && !reduced) pressedScale else 1f, Motion.spring(), label = "press")
     return graphicsLayer {
         scaleX = scale
         scaleY = scale
     }
+}
+
+/**
+ * Som `clickable`, men med samme trykkfølelse som resten av Skjold: krymper mens den holdes (store rader mindre enn
+ * små knapper), fjærer tilbake, ripple og et lett dunk. Brukes i stedet for `clickable(onClick = …)`.
+ */
+@Composable
+fun Modifier.trykkbar(
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    role: Role? = null,
+    onClick: () -> Unit,
+): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    var bredde by remember { mutableStateOf(0) }
+    val view = LocalView.current
+    val dp = view.resources.displayMetrics.density
+    val skala = when {
+        bredde > 260 * dp -> 0.985f
+        bredde > 120 * dp -> 0.965f
+        else -> 0.92f
+    }
+    return this
+        .onSizeChanged { bredde = it.width }
+        .pressScale(interaction, skala, haptikk = enabled)
+        .clickable(interactionSource = interaction, indication = LocalIndication.current, enabled = enabled, onClickLabel = onClickLabel, role = role, onClick = onClick)
 }
 
 /** Diskret lysstreif over en plassholder mens bildet lastes (av når animasjoner er slått av). */

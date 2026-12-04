@@ -66,6 +66,7 @@ import no.skjold.core.api.userMessage
 import no.skjold.core.party.PartyCode
 import no.skjold.core.party.PartyMode
 import no.skjold.core.party.PartyRoom
+import no.skjold.app.ui.trykkbar
 
 /**
  * «Se sammen»: start en visning («Verten velger» / «Alle stemmer» → «Lag rom») eller bli med med en kode på åtte tegn
@@ -242,7 +243,7 @@ private fun PartyCodeField(value: String, onValueChange: (String) -> Unit, onPas
                 Modifier
                     .padding(end = 8.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onPaste)
+                    .trykkbar(onClick = onPaste)
                     .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

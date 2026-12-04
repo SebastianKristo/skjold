@@ -66,6 +66,7 @@ import no.skjold.core.api.userMessage
 import no.skjold.core.model.Genre
 import no.skjold.core.model.ItemType
 import no.skjold.core.model.SearchResults
+import no.skjold.app.ui.trykkbar
 
 @Composable
 fun SearchScreen(navigator: Navigator) {
@@ -172,7 +173,7 @@ private fun ArrSearchHint(query: String, onClick: () -> Unit) {
             .padding(horizontal = Skj.gutter, vertical = 16.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(Skj.colors.glass)
-            .clickable(onClick = onClick)
+            .trykkbar(onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

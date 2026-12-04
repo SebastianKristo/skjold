@@ -65,6 +65,7 @@ import no.skjold.core.model.LiveRecordingRule
 import no.skjold.core.model.LiveRecordingsOverview
 import no.skjold.core.util.formatBytes
 import no.skjold.player.LiveChannelLogo
+import no.skjold.app.ui.trykkbar
 
 // Opptak (DVR) som på web (web/src/pages/Recordings.tsx): «Ta opp dette programmet» / «Ta opp serien» (bare nye,
 // behold de siste N, slett etter X dager) i programdetaljene og spilleren, og opptakslisten med Planlagt / Tar opp nå /
@@ -139,7 +140,7 @@ internal fun LiveRecordActions(program: LiveProgram, onChanged: (LiveProgram) ->
                 }
                 // Hvit kapsel: hovedhandling som ikke er avspilling (DESIGN.md)
                 Box(
-                    Modifier.clip(CircleShape).background(Color.White).clickable(enabled = !busy) { record(true) }.padding(horizontal = 20.dp, vertical = 11.dp),
+                    Modifier.clip(CircleShape).background(Color.White).trykkbar(enabled = !busy) { record(true) }.padding(horizontal = 20.dp, vertical = 11.dp),
                 ) {
                     Text(if (busy) "Lagrer …" else "Ta opp serien", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }

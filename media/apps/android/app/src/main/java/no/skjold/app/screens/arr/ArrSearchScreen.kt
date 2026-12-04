@@ -1,6 +1,5 @@
 package no.skjold.app.screens.arr
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,6 +61,7 @@ import no.skjold.core.model.ArrSearchResults
 import no.skjold.core.model.ArrShow
 import no.skjold.core.model.ArrStatus
 import no.skjold.core.util.ArrLabels
+import no.skjold.app.ui.trykkbar
 
 private enum class ArrFilter(val type: String) { All("all"), Movies("movie"), Shows("show") }
 
@@ -262,7 +262,7 @@ private fun ArrResultRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .trykkbar(onClick = onClick)
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

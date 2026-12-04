@@ -83,6 +83,7 @@ import no.skjold.player.LiveChannelLogo
 import no.skjold.player.LivePlayerViewModel
 import no.skjold.player.PlayerSurface
 import kotlin.math.abs
+import no.skjold.app.ui.trykkbar
 
 // Direkte-TV-spilleren på telefon og nettbrett, som web (web/src/player/LivePlayer.tsx): «DIREKTE»-merke, programmets
 // fremdrift (ingen tidslinje), pause og «Til direkte», kanal opp/ned (knappene eller sveip opp/ned), «Ta opp» og
@@ -310,7 +311,7 @@ private fun RoundButton(icon: ImageVector, label: String, size: Int, enabled: Bo
             .size(size.dp)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = if (enabled) 0.16f else 0.06f))
-            .clickable(enabled = enabled, onClick = onClick),
+            .trykkbar(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = label, tint = tint.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size((size * 0.5f).dp))
@@ -324,7 +325,7 @@ private fun PillButton(text: String, onClick: () -> Unit) {
         color = Color.White,
         fontSize = 14.sp,
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).trykkbar(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
     )
 }
 

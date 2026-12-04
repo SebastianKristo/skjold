@@ -75,6 +75,7 @@ import no.skjold.core.model.MediaInfoVideo
 import no.skjold.core.util.formatBytes
 import java.text.NumberFormat
 import java.util.Locale
+import no.skjold.app.ui.trykkbar
 
 /**
  * «Medieinfo» (prikkmenyen på detaljsiden): filsti med «Kopier sti», Media, Del, og alle video-, lyd- og
@@ -407,7 +408,7 @@ private fun EpisodeRow(ep: MediaInfoEpisode, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .trykkbar(onClick = onClick)
             .padding(start = 14.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -435,7 +436,7 @@ private fun DeleteBlock(info: MediaInfo, deleting: Boolean, isAdmin: Boolean, on
                 Modifier
                     .clip(RoundedCornerShape(50))
                     .border(1.dp, Brand.red.copy(alpha = 0.5f), RoundedCornerShape(50))
-                    .clickable(enabled = !deleting, onClick = onDelete)
+                    .trykkbar(enabled = !deleting, onClick = onDelete)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

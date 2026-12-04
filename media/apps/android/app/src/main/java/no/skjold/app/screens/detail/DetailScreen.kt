@@ -115,6 +115,7 @@ import no.skjold.core.util.formatRuntime
 import no.skjold.core.util.formatStars
 import no.skjold.core.util.seasonEpisodeText
 import no.skjold.app.ui.components.CreditDivider
+import no.skjold.app.ui.trykkbar
 
 @Composable
 fun DetailScreen(id: String, navigator: Navigator) {
@@ -609,7 +610,7 @@ private fun EpisodeRow(
     Row(
         modifier
             .fillMaxWidth()
-            .clickable(onClick = onPlay)
+            .trykkbar(onClick = onPlay)
             .padding(horizontal = Skj.gutter, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -646,7 +647,7 @@ private fun EpisodeRow(
                 color = c.label,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable(onClick = onOpen),
+                modifier = Modifier.trykkbar(onClick = onOpen),
             )
             // «17. januar 2025 · 53 min · ★ 7,6»
             listOfNotNull(formatDate(ep.premiereDate), formatRuntime(ep.runtime), formatStars(ep.rating)).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {

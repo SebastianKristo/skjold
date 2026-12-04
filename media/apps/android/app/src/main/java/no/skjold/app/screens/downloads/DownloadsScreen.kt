@@ -1,6 +1,5 @@
 package no.skjold.app.screens.downloads
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +59,7 @@ import no.skjold.core.util.episodeCode
 import no.skjold.core.util.episodeName
 import no.skjold.core.util.formatBytes
 import java.io.File
+import no.skjold.app.ui.trykkbar
 
 private enum class DownloadsTab { Device, Server }
 
@@ -163,7 +163,7 @@ private fun DownloadRow(d: OfflineItem, onPlay: () -> Unit, onDelete: () -> Unit
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(enabled = d.isCompleted, onClick = onPlay)
+                .trykkbar(enabled = d.isCompleted, onClick = onPlay)
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

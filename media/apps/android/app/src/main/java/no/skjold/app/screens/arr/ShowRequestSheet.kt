@@ -1,6 +1,5 @@
 package no.skjold.app.screens.arr
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +60,7 @@ import no.skjold.core.model.EpisodeRef
 import no.skjold.core.model.SeasonSelection
 import no.skjold.core.util.ArrLabels
 import no.skjold.core.util.CalendarDates
+import no.skjold.app.ui.trykkbar
 
 private enum class SeasonMode { All, Future, Pick }
 
@@ -257,7 +257,7 @@ private fun SeasonRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggleCheck)
+            .trykkbar(onClick = onToggleCheck)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
