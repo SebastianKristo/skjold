@@ -62,7 +62,9 @@ export const BLOCK_TYPES = [
   ['db-inline:table', 'Tabellvisning', '▤', 'Databaser', 'tabell database'], ['db-inline:board', 'Tavlevisning', '▥', 'Databaser', 'tavle kanban board'], ['db-inline:gallery', 'Gallerivisning', '▣', 'Databaser', 'galleri kort'],
   ['db-inline:list', 'Listevisning', '☰', 'Databaser', 'liste'], ['db-inline:calendar', 'Kalendervisning', '▦', 'Databaser', 'kalender dato'], ['db-inline:timeline', 'Tidslinjevisning', '⟿', 'Databaser', 'tidslinje gantt'],
   ['db-inline:form', 'Skjema', '✎', 'Databaser', 'skjema form spørreskjema'], ['db-linked', 'Lenket visning av database', '⇄', 'Databaser', 'lenket database visning'],
-  ['math', 'Formel', '∑', 'Avanserte blokker', 'matte ligning latex $$', '$$'], ['synced', 'Synkronisert blokk', '⟳', 'Avanserte blokker', 'synk gjenbruk kopi'], ['button', 'Knapp', '▭', 'Avanserte blokker', 'knapp handling mal'],
+  ['math', 'Ligning', '∑', 'Avanserte blokker', 'ligning formel matte latex tex katex equation $$', '$$'], ['imath', 'Innebygd ligning', '√x', 'Avanserte blokker', 'ligning inline matte latex tex $', '⌘⇧E'], ['synced', 'Synkronisert blokk', '⟳', 'Avanserte blokker', 'synk gjenbruk kopi'], ['button', 'Knapp', '▭', 'Avanserte blokker', 'knapp handling mal'],
+  ['cols:2', '2 kolonner', '▥', 'Oppsett', 'kolonner kolonne columns oppsett layout to'], ['cols:3', '3 kolonner', '▥', 'Oppsett', 'kolonner kolonne columns oppsett layout tre'],
+  ['cols:4', '4 kolonner', '▥', 'Oppsett', 'kolonner kolonne columns oppsett layout fire'], ['cols:5', '5 kolonner', '▥', 'Oppsett', 'kolonner kolonne columns oppsett layout fem'],
   ['ai', 'Spør KI', '✦', 'KI', 'ai assistent ki spør']
 ];
 export const BLOCK_COLORS = [['', 'Standard'], ['gray', 'Grå'], ['yellow', 'Gul'], ['red', 'Rød'], ['green', 'Grønn'], ['blue', 'Blå'], ['purple', 'Lilla']];

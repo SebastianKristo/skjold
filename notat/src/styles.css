@@ -96,3 +96,23 @@ a.wikilink.missing { color: var(--muted); text-decoration-style: dashed; text-de
 :root[data-theme="light"] .db input[type="date"]::-webkit-calendar-picker-indicator { filter: none; }
 .sidebar .press:hover { background: var(--s3) !important; }
 @media (max-width: 1100px) { .palette-preview { display: none; } }
+
+/* Kolonner */
+.cols { display: flex; align-items: flex-start; margin: 2px 0; }
+.cols > .col { min-width: 0; }
+.cols-stack { flex-direction: column; align-items: stretch; }
+.cols-stack > .col-gap { display: none; }
+.col-gap { width: 46px; flex: none; align-self: stretch; display: flex; justify-content: center; cursor: col-resize; touch-action: none; }
+.col-gap > span { width: 2px; border-radius: 1px; background: transparent; transition: background .15s; }
+.col-gap:hover > span, .cols.resizing .col-gap > span { background: var(--line2); }
+.cols.resizing { cursor: col-resize; user-select: none; }
+
+/* Matte */
+.m-block { background: transparent; transition: background .12s; }
+.m-block:hover, .m-block:focus-visible { background: var(--s2); }
+.m-inline, .m-display { cursor: pointer; border-radius: 4px; }
+.m-inline:hover, .m-display:hover { background: var(--s3); }
+.m-display { display: block; text-align: center; margin: 6px 0; overflow-x: auto; }
+.m-raw { font-family: var(--mono); font-size: .9em; color: var(--muted); cursor: pointer; }
+.katex { font-size: 1.08em; }
+a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decoration-color: var(--faint); }

@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { titleIndex, pageLinkTitles } from './links.js';
+import { titleIndex, pageLinkIds, pageLinkTargets } from './links.js';
 
 // Sidekart: alle sider som prikker, og strekene er [[lenker]], undersider og innebygde databaser.
 // Plasseringen regnes ut én gang med en enkel kraftmodell (frastøting mellom alle, fjær langs strekene).
@@ -8,7 +8,7 @@ export function graphData(pages, { parents = true, orphans = true } = {}) {
   const add = (a, b, kind) => { if (!a || !b || a === b || !pages[b] || pages[b].trashed) return; const k = a < b ? a + '|' + b : b + '|' + a; if (seen.has(k)) return; seen.add(k); edges.push({ a, b, kind }); };
   const alive = Object.entries(pages).filter(([, p]) => !p.trashed);
   for (const [id, p] of alive) {
-    for (const t of pageLinkTitles(p)) add(id, idx.get(t.trim().toLowerCase()), 'link');
+    for (const t of pageLinkIds(p, idx)) add(id, t, 'link');
     for (const b of p.blocks || []) { if (b.type === 'pagelink') add(id, b.ref, 'link'); if (b.type === 'dbview') add(id, b.db, 'link'); }
     if (parents && p.parent) add(p.parent, id, 'parent');
     if (parents && p.rowOf) add(p.rowOf, id, 'parent');
@@ -41,7 +41,7 @@ export function layout(nodes, edges, iters) {
 
 export default function Graph({ pages, current, onOpen, renderIcon }) {
   const [parents, setParents] = useState(true), [orphans, setOrphans] = useState(true), [hover, setHover] = useState(null), [q, setQ] = useState('');
-  const sig = Object.entries(pages).map(([id, p]) => id + (p.trashed ? 'x' : '') + (p.parent || '') + (p.rowOf || '') + (p.title || '') + pageLinkTitles(p).join(',')).join(';');
+  const sig = Object.entries(pages).map(([id, p]) => id + (p.trashed ? 'x' : '') + (p.parent || '') + (p.rowOf || '') + (p.title || '') + pageLinkTargets(p).join(',')).join(';');
   const { nodes, edges, deg, pos } = useMemo(() => { const g = graphData(pages, { parents, orphans }); return { ...g, pos: layout(g.nodes, g.edges) }; }, [sig, parents, orphans]);
   const [view, setView] = useState({ k: 1, x: 0, y: 0 }); const drag = useRef(null);
   const xs = nodes.map(id => pos[id].x), ys = nodes.map(id => pos[id].y);
