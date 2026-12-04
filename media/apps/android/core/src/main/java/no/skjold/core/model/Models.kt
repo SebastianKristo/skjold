@@ -372,6 +372,14 @@ data class HomeRow(
     val items: List<ItemSummary> = emptyList(),
 )
 
+/** GET /api/libraries/changes: `version` endres når serveren fikk noe nytt i biblioteket. Sammenlign bare for likhet. */
+@Serializable
+data class LibraryChanges(
+    val version: Long = 0,
+    val changedAt: String? = null,
+    val summary: String? = null,
+)
+
 @Serializable
 data class HomeResponse(
     val continueWatching: List<ItemSummary> = emptyList(),

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from './Icon';
 
@@ -20,6 +20,7 @@ export function Shelf({ title, seeAll, children, variant = 'poster', extra, wrap
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);
   const enter = useEnterOnce<HTMLElement>();
+  useSoftEntry(row, enter.state === 'done');
 
   const update = useCallback(() => {
     const el = row.current;
@@ -109,4 +110,27 @@ function useEnterOnce<T extends Element>() {
     return () => clearTimeout(t);
   }, [state]);
   return { ref, state };
+}
+
+/**
+ * Kort som kommer til i en rad som allerede vises (biblioteket fikk noe nytt og siden ble lastet på nytt i stillhet):
+ * bare de nye kortene toner inn og reiser seg én gang (`.is-new` i motion.css). React gjenbruker DOM-nodene til kort
+ * som fantes fra før, så en node vi ikke har sett før er et nytt kort. Ikke ved første visning og ikke med «Reduser
+ * bevegelse».
+ */
+function useSoftEntry(row: RefObject<HTMLDivElement>, active: boolean) {
+  const known = useRef<WeakSet<Element> | null>(null);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const kids = Array.from(el.children);
+    const prev = known.current;
+    known.current = new WeakSet(kids);
+    if (!prev || !active || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const k of kids) {
+      if (prev.has(k)) continue;
+      k.classList.add('is-new');
+      k.addEventListener('animationend', () => k.classList.remove('is-new'), { once: true });
+    }
+  });
 }

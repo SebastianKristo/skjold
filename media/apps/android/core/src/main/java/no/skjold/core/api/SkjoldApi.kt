@@ -22,6 +22,7 @@ import no.skjold.core.model.DownloadJob
 import no.skjold.core.model.DownloadRequest
 import no.skjold.core.model.Genre
 import no.skjold.core.model.HomeResponse
+import no.skjold.core.model.LibraryChanges
 import no.skjold.core.model.IdentifyRequest
 import no.skjold.core.model.IdentifyResult
 import no.skjold.core.model.ItemDetail
@@ -136,6 +137,9 @@ interface SkjoldApi {
 
     @GET("api/libraries")
     suspend fun libraries(): List<Library>
+
+    @GET("api/libraries/changes")
+    suspend fun libraryChanges(): LibraryChanges
 
     @GET("api/items")
     suspend fun items(@QueryMap query: Map<String, String>): ItemsPage

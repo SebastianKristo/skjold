@@ -2,7 +2,9 @@
  * «Noe nytt er lagt til i biblioteket» – en enkel teller klientene kan spørre etter (GET /api/libraries/changes).
  *
  * Telleren øker når en skanning er ferdig og fant nye filer (Jellyfin: engine/jellyfin/scanTracker.ts, innebygd:
- * library/scanner.ts). Web spør hvert 30. sekund og laster Hjem og biblioteksiden på nytt når tallet endrer seg.
+ * library/scanner.ts), og når vakten i engine/jellyfin/newItemsWatch.ts ser at Jellyfin har fått noe nytt (eller mistet
+ * noe) på egen hånd – sanntidsovervåking, Sonarr/Radarr, planlagte skanninger. Web spør hvert 15. sekund mens fanen
+ * er synlig, Apple og Android hvert 30., og alle laster Hjem og biblioteksidene på nytt i stillhet når tallet endrer seg.
  * Tallet starter på klokkeslettet da serveren startet, så det aldri går baklengs etter en omstart.
  */
 export interface LibraryChanges {

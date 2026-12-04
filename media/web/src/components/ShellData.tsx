@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from '../api/endpoints';
 import type { Library } from '../api/types';
 import { onLibraryChanged } from '../utils/activity';
-import { useInterval } from '../utils/hooks';
+import { useInterval, usePageVisible } from '../utils/hooks';
 
 interface ShellData {
   libraries: Library[] | null;
@@ -11,8 +11,9 @@ interface ShellData {
   activeDownloads: number;
   refreshDownloads: () => void;
   /**
-   * Øker når serveren har lagt til noe nytt (GET /api/libraries/changes, hvert 30. sekund, og med en gang når
-   * aktivitetsringen ser at en skanning fant noe). Sider som viser biblioteket laster på nytt når den endres.
+   * Øker når serveren har fått noe nytt (GET /api/libraries/changes: hvert 15. sekund mens fanen er synlig, med en gang
+   * når den blir synlig igjen, og når aktivitetsringen ser at en skanning fant noe). Sider som viser biblioteket laster
+   * på nytt i stillhet når den endres (det som vises står til de nye dataene er hentet).
    */
   libraryVersion: number;
 }
@@ -74,8 +75,13 @@ export function ShellDataProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => undefined);
   }, [bump]);
-  useEffect(checkChanges, [checkChanges]);
-  useInterval(checkChanges, 30000);
+  // Hvert 15. sekund mens fanen er synlig, ingenting mens den er skjult, og med en gang når den blir synlig igjen
+  const visible = usePageVisible();
+  useInterval(checkChanges, visible ? 15000 : null);
+  // (også første gang: det første svaret er utgangspunktet)
+  useEffect(() => {
+    if (visible) checkChanges();
+  }, [visible, checkChanges]);
   useEffect(() => onLibraryChanged(checkChanges), [checkChanges]);
 
   const value = useMemo(

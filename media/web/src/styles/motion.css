@@ -143,6 +143,13 @@
   animation: m-pop var(--dur-3) var(--ease-out);
 }
 
+/* ───────────────────────────── Nytt kort i en rad
+   Biblioteket fikk noe nytt mens siden var åpen («Nylig lagt til», Shelf.tsx useSoftEntry): bare det nye kortet
+   toner inn og reiser seg, én gang. Resten av raden og scrollposisjonen står. */
+.shelf__row > .is-new {
+  animation: m-rise-in var(--dur-4) var(--ease-out) both;
+}
+
 /* ───────────────────────────── Hjem-helten
    Teksten på det aktive lysbildet reiser seg inn hver gang lysbildet byttes. */
 .hero__slide.is-active .hero__content > * {
@@ -228,6 +235,9 @@
   .detail__info > *,
   .hero__slide .hero__content > *,
   .is-popping > svg {
+    animation: none !important;
+  }
+  .shelf__row > .is-new {
     animation: none !important;
   }
   .shelf[data-enter='wait'] .shelf__row > * {

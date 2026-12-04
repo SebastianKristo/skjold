@@ -126,6 +126,8 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
       .catch(() => undefined);
   }, [user?.isAdmin, jellyfin]);
 
+  // «Nylig lagt til i …»: hentes på nytt når bibliotekene er hentet på nytt – det skjer også når libraryVersion øker
+  // (ShellData), så nye titler dukker opp her uten at siden lastes på nytt. Radene står til de nye er hentet.
   useEffect(() => {
     if (!libraries) return;
     const ctrl = new AbortController();
@@ -139,7 +141,8 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
   }, [libraries]);
 
   if (loading && !data) return <PageLoader />;
-  if (error) return <div className="page"><ErrorState error={error} onRetry={reload} /></div>;
+  // En stille omlasting som feiler (nytt i biblioteket) lar det som vises stå
+  if (error && !data) return <div className="page"><ErrorState error={error} onRetry={reload} /></div>;
   if (!data) return null;
 
   const cont = continueItems(data.continueWatching, data.nextUp);
@@ -240,8 +243,10 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
 
 function ActivityTab() {
   const { user } = useAuth();
+  const { libraryVersion } = useShellData();
   const watched = useAsync((signal) => api.items({ type: ['movie', 'episode'], sort: 'played', order: 'desc', limit: 40 }, signal), []);
-  const added = useAsync((signal) => api.items({ type: ['movie', 'episode'], sort: 'added', order: 'desc', limit: 30 }, signal), []);
+  // Nytt i biblioteket: lastes på nytt i stillhet
+  const added = useAsync((signal) => api.items({ type: ['movie', 'episode'], sort: 'added', order: 'desc', limit: 30 }, signal), [libraryVersion]);
   const [sessions, setSessions] = useState<PlaybackSession[] | null>(null);
   useEffect(() => {
     if (user?.isAdmin) api.sessions().then(setSessions, () => setSessions([]));

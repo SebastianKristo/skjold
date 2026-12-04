@@ -332,6 +332,24 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     // ---- browsing
 
     suspend fun home(): HomeResponse = api.home()
+
+    /**
+     * «Noe nytt i biblioteket»: tallet fra GET /api/libraries/changes hvert 30. sekund så lenge noen samler (Hjem
+     * samler bare mens appen er i forgrunnen). Når tallet endrer seg, lastes Hjem på nytt i stillhet. Feil hoppes over.
+     */
+    fun libraryVersions(intervalMs: Long = 30_000): Flow<Long> = flow {
+        while (true) {
+            val version = try {
+                api.libraryChanges().version
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                null
+            }
+            if (version != null) emit(version)
+            delay(intervalMs)
+        }
+    }
     suspend fun items(query: ItemsQuery): ItemsPage = api.items(query.toMap())
     suspend fun item(id: String): ItemDetail = api.item(id)
     suspend fun children(id: String): List<ItemSummary> = api.children(id)
