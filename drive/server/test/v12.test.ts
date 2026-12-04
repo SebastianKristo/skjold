@@ -136,7 +136,7 @@ describe('v1.2', () => {
   it('appvelgeren gir standardlisten uten Skjold Cloud', async () => {
     const r = await t.api('GET', '/api/apps');
     expect(r.json).toMatchObject({ source: 'standard', cloud_url: null });
-    expect(r.json.apps.map((a: any) => a.id)).toEqual(['musikk', 'media', 'bilder', 'drive', 'kontor', 'skriv', 'notat', 'stack', 'backup', 'cloud', 'konto']);
+    expect(r.json.apps.map((a: any) => a.id)).toEqual(['musikk', 'media', 'bilder', 'drive', 'kontor', 'skriv', 'notat', 'glimt', 'stack', 'backup', 'cloud', 'konto']);
     expect(r.json.apps.find((a: any) => a.id === 'drive')).toMatchObject({ url: '/', her: true });
     expect(r.json.apps.find((a: any) => a.id === 'musikk').url).toBeNull();
     expect(r.json.apps.find((a: any) => a.id === 'kontor').url).toBe('/kontor/ny');
