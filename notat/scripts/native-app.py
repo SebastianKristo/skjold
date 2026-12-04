@@ -15,6 +15,8 @@ iOS (iPhone og iPad):
 - iPad: alle retninger og delt skjerm (UIRequiresFullScreen = false).
 - http til egen server (NSAllowsArbitraryLoads), som før.
 - Laveste iOS-versjon 15.0 i appen og alle tilleggene (Xcode 26 støtter ikke 14).
+- Scener (UIScene): iOS 27 stopper apper uten scener ved oppstart. Capacitor-malen har ingen, så vi legger til en
+  SceneDelegate i AppDelegate.swift og scenelisten i Info.plist. Lenker (skjoldnotat://) sendes videre til Capacitor.
 
 Bruk: python3 scripts/native-app.py android|ios
 """
@@ -81,11 +83,60 @@ def ios():
     types = [t for t in d.get('CFBundleURLTypes', []) if SCHEME not in t.get('CFBundleURLSchemes', [])]
     types.append({'CFBundleURLName': 'no.kristo.marg', 'CFBundleURLSchemes': [SCHEME]})
     d['CFBundleURLTypes'] = types
+    # Scener (se toppen): én scene med Main.storyboard (CAPBridgeViewController), i stedet for UIMainStoryboardFile.
+    d.pop('UIMainStoryboardFile', None)
+    d['UIApplicationSceneManifest'] = {
+        'UIApplicationSupportsMultipleScenes': False,
+        'UISceneConfigurations': {'UIWindowSceneSessionRoleApplication': [{
+            'UISceneConfigurationName': 'Default Configuration',
+            'UISceneDelegateClassName': 'SkjoldSceneDelegate',
+            'UISceneStoryboardFile': 'Main',
+        }]},
+    }
     # Statuslinjen styres av appen (lys eller mørk tekst etter temaet)
     d['UIViewControllerBasedStatusBarAppearance'] = True
     with open(pl, 'wb') as f:
         plistlib.dump(d, f)
+    ios_scene()
     ios_versjon()
+
+
+SCENE = '''
+
+// Skjold Notat: scener (UIScene). iOS 27 stopper apper uten scener ved oppstart (lagt til av scripts/native-app.py).
+// Vinduet lages fra Main.storyboard (Info.plist → UIApplicationSceneManifest). Lenker og aktiviteter går videre til Capacitor,
+// så «Logg inn med Skjold» (skjoldnotat://) virker som før.
+@objc(SkjoldSceneDelegate)
+class SkjoldSceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        if let url = connectionOptions.urlContexts.first?.url { åpne(url) }
+        if let aktivitet = connectionOptions.userActivities.first { fortsett(aktivitet) }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        for kontekst in URLContexts { åpne(kontekst.url) }
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) { fortsett(userActivity) }
+
+    private func åpne(_ url: URL) {
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: url, options: [:])
+    }
+
+    private func fortsett(_ aktivitet: NSUserActivity) {
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: aktivitet, restorationHandler: { _ in })
+    }
+}
+'''
+
+
+def ios_scene():
+    fil = os.path.join(root, 'ios/App/App/AppDelegate.swift')
+    t = open(fil).read()
+    if 'SkjoldSceneDelegate' not in t:
+        open(fil, 'w').write(t.rstrip() + '\n' + SCENE)
 
 
 IOS_MIN = '15.0'
