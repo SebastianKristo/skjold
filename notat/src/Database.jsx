@@ -141,7 +141,7 @@ export function Pop({ at, onClose, width = 250, children, align = 'left' }) {
   const left = Math.max(8, Math.min(align === 'right' ? at.right - W : at.left, window.innerWidth - W - 8));
   const below = at.bottom + 340 < H || at.top < 340;
   return <><div data-pop onMouseDown={e => { e.preventDefault(); onClose(); }} style={{ position: 'fixed', inset: 0, zIndex: 70 }} />
-    <div onClick={e => e.stopPropagation()} style={{ position: 'fixed', zIndex: 71, left, width: W, ...(below ? { top: at.bottom + 4, maxHeight: H - at.bottom - 16 } : { bottom: window.innerHeight - at.top + 4, maxHeight: at.top - 16 }), overflow: 'auto', overscrollBehavior: 'contain', padding: 6, boxSizing: 'border-box', ...menuBg }}>{children}</div></>;
+    <div className={below ? 'anim-pop' : 'anim-pop-opp'} onClick={e => e.stopPropagation()} style={{ position: 'fixed', zIndex: 71, left, width: W, ...(below ? { top: at.bottom + 4, maxHeight: H - at.bottom - 16 } : { bottom: window.innerHeight - at.top + 4, maxHeight: at.top - 16 }), overflow: 'auto', overscrollBehavior: 'contain', padding: 6, boxSizing: 'border-box', ...menuBg }}>{children}</div></>;
 }
 export const Pill = ({ name, color = 'gray', onX }) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, lineHeight: '20px', padding: '0 7px', borderRadius: 5, background: C[color]?.bg || C.gray.bg, color: C[color]?.fg || C.gray.fg, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}{onX && <span onClick={e => { e.stopPropagation(); onX(); }} style={{ cursor: 'pointer', opacity: .7 }}>×</span>}</span>;
 export const Bar = ({ pct }) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, width: '100%', minWidth: 90 }}>

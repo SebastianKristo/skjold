@@ -10,8 +10,8 @@ const needLogin = <div style={{ color: 'var(--muted)', fontSize: 14 }}>Logg inn 
 
 export function Modal({ title, onClose, width = 520, children, footer }) {
   useEffect(() => { const f = e => e.key === 'Escape' && onClose(); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [onClose]);
-  return <div onClick={e => e.target === e.currentTarget && onClose()} style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(0,0,0,.45)', display: 'grid', placeItems: 'center', padding: 16 }}>
-    <div style={{ width: '100%', maxWidth: width, maxHeight: '86vh', display: 'flex', flexDirection: 'column', background: 'var(--s1)', borderRadius: 14, boxShadow: '0 20px 60px rgba(0,0,0,.4), inset 0 0 0 1px var(--line2)' }}>
+  return <div className="anim-tone" onClick={e => e.target === e.currentTarget && onClose()} style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(0,0,0,.45)', display: 'grid', placeItems: 'center', padding: 16 }}>
+    <div className="anim-dialog" style={{ width: '100%', maxWidth: width, maxHeight: '86vh', display: 'flex', flexDirection: 'column', background: 'var(--s1)', borderRadius: 14, boxShadow: '0 20px 60px rgba(0,0,0,.4), inset 0 0 0 1px var(--line2)' }}>
       <div style={{ display: 'flex', alignItems: 'center', padding: '14px 18px', boxShadow: 'inset 0 -1px 0 var(--line)' }}>
         <span style={{ fontSize: 16.5, fontWeight: 700, flex: 1 }}>{title}</span>
         <span onClick={onClose} style={{ cursor: 'pointer', color: 'var(--muted)', fontSize: 20, lineHeight: 1 }}>×</span></div>

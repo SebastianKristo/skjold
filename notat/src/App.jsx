@@ -24,6 +24,7 @@ import { startServer, shortServer, webOrigin } from './server.js';
 import { openExternal } from './api.js';
 import { driveAdresse, huskDrive, rensAdresse, godkjentDrive, godkjennDrive, lesNy, sideUrl, sideFraHash, snarveiUrl } from './drive.mjs';
 import AuthGate from './Auth.jsx';
+import { initTrykk } from './haptikk.js';
 import { initNative, setBackHandler, useViewport, useEditingFocus, coarse, visibleHeight } from './native.js';
 
 const KEY = 'marg:v1';
@@ -226,7 +227,7 @@ export default function App() {
   const iconRef = useRef();
   const vp = useViewport();                        // tastaturet (mobil)
   const edit = useEditingFocus();                  // blokken med markøren, og om tastaturet er i bruk
-  useEffect(() => { initNative(); }, []);
+  useEffect(() => { initNative(); initTrykk(); }, []);
   // Mobil: linjen du skriver på skal ikke havne bak tastaturet, verktøylinjen eller /-menyen
   useEffect(() => {
     if (wide || !edit.typing) return;
@@ -998,8 +999,8 @@ export default function App() {
     {qq && <div onClick={() => ask(q)} style={{ marginTop: 10, padding: '12px 14px', borderRadius: 12, background: 'var(--s3)', cursor: 'pointer', display: 'flex', gap: 10, alignItems: 'center' }}><Logo size={26} /> Spør AI: «{q}»</div>}
   </div>;
 
-  const AiSheet = <div onClick={e => e.target === e.currentTarget && setAi(false)} style={{ position: 'absolute', inset: 0, zIndex: 10, background: 'rgba(0,0,0,.45)' }}>
-    <div style={wide ? { position: 'absolute', right: 0, top: 0, bottom: 0, width: 380, background: 'var(--s1)', boxShadow: 'inset 1px 0 0 var(--line2)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)' }
+  const AiSheet = <div className="anim-tone" onClick={e => e.target === e.currentTarget && setAi(false)} style={{ position: 'absolute', inset: 0, zIndex: 10, background: 'rgba(0,0,0,.45)' }}>
+    <div className={wide ? 'anim-side-ark' : 'anim-ark'} style={wide ? { position: 'absolute', right: 0, top: 0, bottom: 0, width: 380, background: 'var(--s1)', boxShadow: 'inset 1px 0 0 var(--line2)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)' }
       : { position: 'absolute', left: 0, right: 0, bottom: 0, top: 'calc(58px + env(safe-area-inset-top))', background: 'var(--s1)', borderRadius: '22px 22px 0 0', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.07)', display: 'flex', flexDirection: 'column' }}>
       {!wide && <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0 0' }}><span style={{ width: 38, height: 5, borderRadius: 3, background: 'var(--s7)' }} /></div>}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 18px 8px' }}>
@@ -1060,7 +1061,7 @@ export default function App() {
   const menuItems = (id, close) => <>{pageActions(id).map(([l, f]) => <div key={l} className="press" onClick={() => { close(); f(); }} style={{ padding: wide ? '8px 14px' : '13px 16px', fontSize: wide ? 14 : 16, cursor: 'pointer', color: l === 'Flytt til papirkurven' ? 'var(--red-fg)' : 'var(--text)' }}>{l}</div>)}
     {pages[id]?.t && <div style={{ fontSize: 12, color: 'var(--faint)', padding: '8px 14px 4px', boxShadow: 'inset 0 1px 0 var(--s6)', marginTop: 4 }}>Sist redigert {new Date(pages[id].t).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>}</>;
   const CtxMenu = ctxMenu && <><div onClick={() => setCtxMenu(null)} onContextMenu={e => { e.preventDefault(); setCtxMenu(null); }} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
-    <div style={{ ...menuBox, left: Math.min(ctxMenu.x, window.innerWidth - 260), top: Math.max(8, Math.min(ctxMenu.y, window.innerHeight - 560)), maxHeight: 'calc(100vh - 16px)', overflow: 'auto' }}>{menuItems(ctxMenu.id, () => setCtxMenu(null))}</div></>;
+    <div className="anim-pop" style={{ ...menuBox, left: Math.min(ctxMenu.x, window.innerWidth - 260), top: Math.max(8, Math.min(ctxMenu.y, window.innerHeight - 560)), maxHeight: 'calc(100vh - 16px)', overflow: 'auto' }}>{menuItems(ctxMenu.id, () => setCtxMenu(null))}</div></>;
   const Picker = picker && !picker.inline && <EmojiPicker custom={data.customEmoji || []} style={{ position: 'fixed', left: Math.min(picker.x, window.innerWidth - 350), top: Math.min(picker.y, window.innerHeight - 360) }}
     onClose={() => setPicker(null)} onPick={e => { updPage(picker.id, p => ({ ...p, icon: e })); setPicker(null); }} onRemove={() => { updPage(picker.id, p => ({ ...p, icon: 'doc' })); setPicker(null); }} />;
 
@@ -1108,7 +1109,7 @@ export default function App() {
       <span style={{ width: 18, display: 'grid', placeItems: 'center', color: 'var(--muted)', fontSize: 13.5, flex: 'none' }}>{a[1]}</span><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a[0]}</span>
       {typeof a[3] === 'string' ? <span style={{ marginLeft: 'auto', color: 'var(--faint)' }}>{a[3]}</span> : a[3]}</div> : <div key={k} style={{ height: 1, background: 'var(--line2)', margin: '5px 4px' }} />;
     return <><div onClick={closeMenu} style={{ position: 'fixed', inset: 0, zIndex: 11 }} />
-      <div style={{ ...menuBox, position: 'absolute', zIndex: 12, right: 12, top: wide ? 42 : 'calc(64px + env(safe-area-inset-top))', width: 290, padding: 6, maxHeight: wide ? 'calc(100% - 56px)' : '75vh', overflow: 'auto' }}>
+      <div className="anim-pop" style={{ ...menuBox, transformOrigin: 'top right', position: 'absolute', zIndex: 12, right: 12, top: wide ? 42 : 'calc(64px + env(safe-area-inset-top))', width: 290, padding: 6, maxHeight: wide ? 'calc(100% - 56px)' : '75vh', overflow: 'auto' }}>
         {pmSub && !ql ? <div className="press" onClick={() => setPmSub(null)} style={{ padding: '6px 9px', borderRadius: 7, cursor: 'pointer', fontSize: 13, color: 'var(--muted)' }}>‹ {{ look: 'Utseende og oppsett', ki: 'Bruk med KI', more: 'Mer' }[pmSub]}</div>
           : <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 32, borderRadius: 8, background: 'var(--s0)', boxShadow: 'inset 0 0 0 1px var(--accent)', padding: '0 9px', marginBottom: 4 }}><Icon.search size={15} />
             <input autoFocus={wide} value={pmQ} onChange={e => setPmQ(e.target.value)} placeholder="Søk etter handlinger …" style={{ flex: 1, minWidth: 0, border: 0, outline: 'none', background: 'transparent', color: 'var(--text)', font: 'inherit', fontSize: 13.5 }} /></div>}
@@ -1172,7 +1173,7 @@ export default function App() {
   // Uten innlogging: velkomst eller innlogging i stedet for appen.
   if (!sync.auth.token) return <>
     <AuthGate data={data} setData={setData} sync={sync} toast={showToast} />
-    {toast && <div style={{ ...toastSt(30), position: 'fixed', zIndex: 60 }}>{toast}</div>}
+    {toast && <div key={toast} className="anim-toast" style={{ ...toastSt(30), position: 'fixed', zIndex: 60 }}>{toast}</div>}
   </>;
 
   if (wide) {
@@ -1253,7 +1254,7 @@ export default function App() {
         {peek && pages[peek] && <SidePeek page={pages[peek]} pages={pages} onOpen={() => open(peek)} onClose={() => setPeek(null)} />}
         {!ai && <div onClick={() => setAi(true)} title="Spør KI" style={{ position: 'absolute', right: 22, bottom: 22, width: 48, height: 48, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 6 }}><Logo size={34} round /></div>}
         {ai && AiSheet}
-        {toast && <div style={toastSt(30)}>{toast}</div>}
+        {toast && <div key={toast} className="anim-toast" style={toastSt(30)}>{toast}</div>}
       </main>
       </div>
       {CtxMenu}{Picker}{Modals}{BlockMenu()}
@@ -1297,7 +1298,7 @@ export default function App() {
         <Icon.home /><span style={{ fontSize: 17, fontWeight: 600 }}>{{ cal: 'Kalender', inbox: 'Innboks', trash: 'Papirkurv' }[screen] || 'Hjem'}</span></div>
     </div>}
     {isPg && <div style={{ height: 60, flex: 'none' }} />}
-    <div style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}>{content}</div>
+    <div style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}><div key={isPg ? pageId : screen} className="anim-side">{content}</div></div>
     {isPg && <>
       <div onClick={back} style={{ position: 'absolute', left: 16, top: 'calc(8px + env(safe-area-inset-top))', width: 44, height: 44, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 5 }}><Icon.back /></div>
       <div style={{ position: 'absolute', right: 16, top: 'calc(8px + env(safe-area-inset-top))', height: 44, borderRadius: 22, ...glass, display: 'flex', alignItems: 'center', gap: 16, padding: '0 16px', zIndex: 5 }}>
@@ -1316,7 +1317,7 @@ export default function App() {
     {ai && AiSheet}
     {CtxMenu}{Picker}{Modals}{BlockMenu()}
     {settings && Settings}
-    {toast && <div style={toastSt(104)}>{toast}</div>}
+    {toast && <div key={toast} className="anim-toast" style={toastSt(104)}>{toast}</div>}
     <div ref={iconRef} style={{ display: 'none' }}><AppIcon variant={appIcon} size={64} /></div>
   </div>;
 }

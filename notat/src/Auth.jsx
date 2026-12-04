@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { SKJOLD_RING } from './Avatar.jsx';
 import { isCapacitor, openLoginWindow, waitForLogin } from './native.js';
+import { haptikk } from './haptikk.js';
 import { isNativeApp, chooseServer, shortServer, SERVER_EKSEMPEL } from './server.js';
 import {
-  OnboardingScaffold, OnboardingTitle, BrandWordmark, BrandMark, BackButton, ServerChip, FieldBox, FieldRow, PasswordRow,
+  OnboardingScaffold, OnboardingTitle, BrandMark, BackButton, ServerChip, FieldBox, FieldRow, PasswordRow,
   ErrorRow, StatusRow, PrimaryButton, SecondaryButton, OrDivider, AdvancedToggle, OnbIcon,
 } from './Onboarding.jsx';
 
@@ -78,13 +79,13 @@ export default function AuthGate({ data, setData, sync, toast }) {
   };
   useEffect(() => { if (!askServer) load(); }, [base, askServer]);
 
-  const run = async (hva, fn) => { setBusy(hva); setErr(''); try { await fn(); } catch (e) { if (!e?.avbrutt) setErr(nett(e)); } finally { setBusy(''); } };
+  const run = async (hva, fn) => { setBusy(hva); setErr(''); try { await fn(); haptikk.suksess(); } catch (e) { if (!e?.avbrutt) { setErr(nett(e)); haptikk.feil(); } } finally { setBusy(''); } };
   const skjoldOn = !!(info?.skjold?.login || sso?.skjold);
   const tilServer = () => { setServer(shortServer(base)); setErr(''); setAskServer(true); };
   const chip = base ? <ServerChip name={shortServer(base).replace(/:\d+$/, '')} address={base} /> : null;
 
   // Mac og mobil: første steg er å skrive inn serveradressen.
-  if (askServer) return <OnboardingScaffold top={<>{base ? <BackButton onClick={() => setAskServer(false)} label="Avbryt" /> : <BrandWordmark />}</>}>
+  if (askServer) return <OnboardingScaffold key="server" back={base ? <BackButton onClick={() => setAskServer(false)} label="Avbryt" /> : null}>
     <OnboardingTitle title={'Koble til\nserveren'} subtitle="Skriv inn adressen til Skjold Notat-serveren din." />
     <form onSubmit={e => { e.preventDefault(); run('server', async () => {
       if (!server.trim()) throw new Error('Skriv inn adressen til serveren.');
@@ -112,9 +113,9 @@ export default function AuthGate({ data, setData, sync, toast }) {
     </form>
   </OnboardingScaffold>;
 
-  if (!info) return <OnboardingScaffold top={<><BrandMark height={30} />{chip}</>}><StatusRow text="Kobler til …" /></OnboardingScaffold>;
+  if (!info) return <OnboardingScaffold key="laster" chip={chip}><StatusRow text="Kobler til …" /></OnboardingScaffold>;
 
-  if (info.error) return <OnboardingScaffold top={<><BrandMark height={30} />{chip}</>}>
+  if (info.error) return <OnboardingScaffold key="feil" chip={chip}>
     <OnboardingTitle title={'Ingen\nkontakt'} subtitle={`${info.error}${base ? ' på ' + shortServer(base) : ''}. Sjekk at serveren kjører og at du er på riktig nett.`} />
     <div className="onb-stack">
       <PrimaryButton onClick={load}>Prøv igjen</PrimaryButton>
@@ -122,11 +123,11 @@ export default function AuthGate({ data, setData, sync, toast }) {
     </div>
   </OnboardingScaffold>;
 
-  const top = <>{native ? <BackButton onClick={tilServer} label="Bytt server" /> : <BrandMark height={30} />}{chip}</>;
+  const tilbake = native ? <BackButton onClick={tilServer} label="Bytt server" /> : null;
   const skjoldKnapp = <SecondaryButton icon={<BrandMark height={13} />} loading={busy === 'skjold'} onClick={() => run('skjold', () => ssoLogin(base, '/api/auth/skjold/start', sync))}>Logg inn med Skjold</SecondaryButton>;
 
   // Førstegangsoppsett: serveren har ingen administrator ennå.
-  if (info.needsAdmin) return <OnboardingScaffold top={top}>
+  if (info.needsAdmin) return <OnboardingScaffold key="oppsett" back={tilbake} chip={chip}>
     <OnboardingTitle title={'Velkommen til\nSkjold Notat'} subtitle="Serveren er ny. Den første kontoen blir administrator." />
     {skjoldOn && <>
       {skjoldKnapp}
@@ -152,7 +153,7 @@ export default function AuthGate({ data, setData, sync, toast }) {
 
   // Innlogging
   const reg = mode === 'register';
-  return <OnboardingScaffold warm top={reg ? <><BackButton onClick={() => { setMode('login'); setErr(''); }} />{chip}</> : top}>
+  return <OnboardingScaffold key={mode} warm back={reg ? <BackButton onClick={() => { setMode('login'); setErr(''); }} /> : tilbake} chip={chip}>
     <OnboardingTitle title={reg ? 'Opprett\nkonto' : 'Logg inn'} subtitle={reg ? 'Lag en konto på denne serveren.' : 'Logg inn for å se notatene dine.'} />
     <form onSubmit={e => { e.preventDefault(); run('passord', async () => {
       if (!f.email.trim()) throw new Error('Skriv inn e-posten din.');
