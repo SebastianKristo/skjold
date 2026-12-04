@@ -45,9 +45,8 @@ body { color: var(--text); font-family: var(--font); caret-color: var(--accent);
 *::-webkit-scrollbar { display: none; }
 .press:active, .press:hover { background: var(--press) !important; }
 .editable:empty::before { content: attr(data-ph); color: var(--faint); pointer-events: none; }
-/* /-menyen: filteret vises på linjen i vanlig tekstfarge, med et svakt hint når det er tomt */
-.blk[data-slash] > .editable:empty::before, .blk[data-slash] .editable:empty::before { color: var(--text); }
-.blk[data-slash=tom] .editable:empty::after { content: 'Skriv for å filtrere …'; color: var(--faint); margin-left: 6px; pointer-events: none; }
+/* /-menyen: svakt hint etter «/» til du begynner å filtrere */
+.blk[data-slash=tom] .editable::after { content: 'Skriv for å filtrere …'; color: var(--faint); margin-left: 6px; pointer-events: none; }
 .editable { word-break: break-word; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
 .drag { -webkit-app-region: drag; }
 .nodrag, .drag span, .drag div[class~="nodrag"] { -webkit-app-region: no-drag; }
