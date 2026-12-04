@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, RefreshControl, View } from 'react-native';
+import { RefreshControl, View } from 'react-native';
+import { Pressable } from '../../src/components/Trykk';
 import { router } from 'expo-router';
 import { FilRad, Kort, Side } from '../../src/komponenter';
 import { mappe, åpne } from '../../src/kontor';
