@@ -25,6 +25,12 @@ OLLAMA_URL=http://192.168.1.20:3000/api/ai/ollama OLLAMA_NOKKEL=skl_… npm star
 Adressen og nøkkelen kan også settes i appen (Innstillinger → Ollama), som viser om Glimt går via Skjoldlab eller rett til
 Ollama. Mens Skjoldlab bruker modellen, viser chatten «Venter på tur hos Skjoldlab …».
 
+**Samme Glimt som i Skjoldlab:** med Glimt i Skjoldlab deler brukeren minnet, samtalene og personligheten med Glimt i
+Skjoldlab. Skjoldlab er kilden, og økonomi og helse forlater aldri Skjoldlab. Admin gir tjenestenøkkelen rettigheten «Glimt for
+brukere» i Skjoldlab, brukeren slår på «La Skjold Glimt bruke Glimt-minnet og samtalene mine» der, og kobler seg i Skjold Glimt
+under Innstillinger → Glimt i Skjoldlab. Adressen og nøkkelen er de samme som Ollama-inngangen, eller `SKJOLDLAB_URL` og
+`SKJOLDLAB_NOKKEL`. Detaljene står i [docs/KONTRAKT.md](docs/KONTRAKT.md#glimt-i-skjoldlab-samme-glimt).
+
 Uten Ollama for hånden: start den falske Ollama-en i et annet vindu, og pek Glimt dit.
 
 ```bash
@@ -49,12 +55,13 @@ node test/skjermbilder.mjs                            # skjermbildene i skjermbi
 | `server.js` | Starter alt: Skjold Cloud, tunnelen, appvelgeren og appen. Miljøvariablene står øverst |
 | `src/app.js` | Rutene, innlogging, samtaler, strømming av svar, vedlegg og admin |
 | `src/ollama.js` | Ollama-klienten: flere adresser, nøkkel (Skjoldlab-inngangen), modeller, evner, strømming, tenking (også `<think>`) og køstatus |
+| `src/skjoldlab.js` | Glimt i Skjoldlab: klienten mot Glimt-tjenesten i Skjoldlab (minnet, samtalene og personligheten) |
 | `src/v1.js` | Tjeneste-API-et (`/api/v1/chat` og OpenAI-kompatibelt `/v1/chat/completions`) |
 | `src/db.js` | SQLite (`glimt.db`) |
 | `src/pdf.js` | Henter teksten ut av PDF-er |
 | `src/cloud.js`, `src/skjold-login.js`, `src/appvelger.js`, `src/skjold-tjenestetoken.js` | Skjold Cloud, «Logg inn med Skjold», appvelgeren og tjenestetokenet (samme moduler som i `backup/`) |
 | `public/` | Web-appen (PWA): `app.js`, `markdown.js` (egen Markdown og kodefarger), `vendor/katex` (matte) |
 | `merke/` | Logoen: `node merke/lag-merke.mjs` lager SVG-ene og PNG-ene, også ikonene i `public/` og Unraid-ikonet |
-| `test/` | Testene, den falske Ollama-en og skriptet for skjermbildene |
+| `test/` | Testene, den falske Ollama-en, den falske Skjoldlab-en og skriptet for skjermbildene |
 
 Lisens: MIT. Skriftene (Sora, IBM Plex Mono) er under SIL Open Font License, KaTeX under MIT.
