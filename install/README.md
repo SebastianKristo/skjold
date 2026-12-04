@@ -125,7 +125,9 @@ Sett `DRIVE_DIR` (se [`compose/.env.drive.example`](compose/.env.drive.example))
 Egen stack: [`compose/docker-compose.glimt.yml`](compose/docker-compose.glimt.yml) med serveren (port 8686) og backup.
 Ollama er ikke med: sett `OLLAMA_URL` til Ollama-serveren, f.eks. `http://192.168.1.20:11434` (se
 [`compose/.env.glimt.example`](compose/.env.glimt.example)). Flere adresser skilles med komma, og Ollama må lytte på
-nettet (`OLLAMA_HOST=0.0.0.0`). Første konto blir administrator. I Proxmox-menyen heter den **Skjold Glimt**. Mer på
+nettet (`OLLAMA_HOST=0.0.0.0`). **Eier Skjoldlab Ollama, gå via Skjoldlab:** `OLLAMA_URL=http://192.168.1.20:3000/api/ai/ollama`
+og `OLLAMA_NOKKEL` = en tjenestenøkkel fra Skjoldlab. Da står Glimt i Skjoldlabs kø, og Skjoldlab får modellen først.
+Første konto blir administrator. I Proxmox-menyen heter den **Skjold Glimt**. Mer på
 [produktsiden](../docs/produkter/glimt.md).
 
 ## Reserve på hytta

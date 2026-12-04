@@ -12,7 +12,8 @@ Serveren er vår egen kode: Node 22 uten avhengigheter (`node:http`, `node:sqlit
 
 | Variabel | Standard | |
 |---|---|---|
-| `OLLAMA_URL` | | Ollama-adressen, f.eks. `http://192.168.1.20:11434`. Flere skilles med komma |
+| `OLLAMA_URL` | | Ollama-adressen, f.eks. `http://192.168.1.20:11434`, eller Ollama-inngangen i Skjoldlab, f.eks. `http://192.168.1.20:3000/api/ai/ollama` (anbefalt når Skjoldlab eier Ollama). Flere skilles med komma |
+| `OLLAMA_NOKKEL` | | Nøkkel til Ollama-adressen, sendt som `Authorization: Bearer`. Tjenestenøkkelen (`skl_…`) fra Skjoldlab. Trengs ikke rett mot Ollama |
 | `OLLAMA_MODELL` | den første modellen | Standardmodellen (også `OLLAMA_MODEL`) |
 | `GLIMT_TITTELMODELL` | samme som samtalen | Modellen som lager titlene |
 | `OLLAMA_KEEP_ALIVE` | Ollamas standard | Hvor lenge Ollama holder modellen i minnet, f.eks. `30m` |
@@ -21,8 +22,22 @@ Serveren er vår egen kode: Node 22 uten avhengigheter (`node:http`, `node:sqlit
 | `SKJOLD_LOCAL_URL` | | Adressen på hjemmenettet, f.eks. `http://192.168.1.20:8686` |
 | `PORT`, `DATA_DIR` | `8686`, `./data` (`/data` i Docker) | |
 
-Admin kan overstyre Ollama-adressene, standardmodellen, tittelmodellen og «hold i minnet» under
-**Innstillinger → Ollama**. Det som står der går foran miljøvariablene.
+Admin kan overstyre Ollama-adressene, nøkkelen, standardmodellen, tittelmodellen og «hold i minnet» under
+**Innstillinger → Ollama**. Det som står der går foran miljøvariablene. Nøkkelen lagres på serveren og sendes aldri til
+nettleseren: `GET /api/admin/innstillinger` gir bare `ollamaNokkelSatt` og `ollamaNokkelMiljo` (sann/usann).
+
+**Via Skjoldlab (anbefalt når Skjoldlab eier Ollama):** Skjoldlab har en Ollama-inngang (`/api/ai/ollama`) som svarer som
+Ollama, men legger kallene i Skjoldlabs AI-kø. Der går Skjoldlabs egne kall alltid foran, og aldri to modeller lastes samtidig.
+Pek `OLLAMA_URL` dit og sett `OLLAMA_NOKKEL` til en tjenestenøkkel fra Skjoldlab (Innstillinger → Glimt og AI → AI → Tjenester
+→ Skjold-tjenester). Ellers fungerer Glimt likt. Forskjellene:
+
+- `GET /api/admin/status` sier `via: 'skjoldlab'` eller `via: 'ollama'` per adresse (inngangen sender `skjoldlab.inngang` i
+  `/api/version`), og `nokkel: true` når en nøkkel er satt. Innstillinger → Ollama viser det.
+- Venter kallet i Skjoldlabs kø, sender inngangen tomme linjer med `skjoldlab: {ko: 'venter', plass}` og så
+  `{ko: 'i_gang'}`. Glimt sender dem videre til appen som `{t: 'ko', status, plass}`, og appen viser «Venter på tur hos
+  Skjoldlab …». Køstatusen lagres ikke og sendes ikke videre i tjeneste-API-et.
+- Feil fra inngangen: 401 (nøkkelen mangler eller er feil) gir en melding om tjenestenøkkelen, 403 (modellen er ikke tillatt),
+  429 (for mange forespørsler).
 
 **Flere Ollama-adresser:** Glimt prøver dem i rekkefølge. Svarer ikke den første (ingen kontakt, tidsavbrudd), prøves
 neste. Modellisten er alle modellene fra alle serverne som svarer; en modell kjøres på den første serveren som har den.
@@ -178,6 +193,10 @@ Glimt>` (se [docs/tjenestetoken.md](../../docs/tjenestetoken.md)), og bruker det
 `glimt.chat` fra Notat, Skriv og Drive til `skjold-glimt`.
 
 ## Web-appens API (internt)
+
+Strømmen fra `POST /api/samtaler/<id>/svar` har også `{t: 'ko', status: 'venter'|'i_gang', plass}` når Glimt går via
+Skjoldlab og kallet venter i køen der.
+
 
 Brukes bare av web-appen. Innlogging med informasjonskapselen `glimt_okt` (HttpOnly, SameSite=Lax). Alle endringer må
 være JSON fra samme opprinnelse (vern mot CSRF). Ti feil passord på ti minutter gir pause.
