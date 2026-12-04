@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Platform, Pressable, RefreshControl, ScrollView, Share as RNShare, View } from 'react-native';
+import { Platform, RefreshControl, ScrollView, Share as RNShare, View } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import * as Clipboard from 'expo-clipboard';
 import { openEntry, remember } from '../../../src/actions';
 import { api } from '../../../src/api';

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { SNARVEI, snarveiApp, visNavn } from '../core/snarvei';
-import { Platform, Pressable, ScrollView, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
+import { Pressable } from './Trykk';
 import {
   addToProject, copy, isMine, move, openEntry, remove, rename, sendTo, setColor, setLabels, setPinned, shareLink, toggleOffline, toggleStar,
 } from '../actions';

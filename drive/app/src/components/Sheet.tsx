@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Modal, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createStore, useStore } from '../store';
 import { colors, radius, themed, WIDE } from '../theme';

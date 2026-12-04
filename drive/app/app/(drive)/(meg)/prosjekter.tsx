@@ -1,4 +1,5 @@
-import { Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { newProject } from '../../../src/actions';
 import { api } from '../../../src/api';

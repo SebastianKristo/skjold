@@ -1,4 +1,5 @@
-import { Platform, Pressable, StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
+import { Pressable } from './Trykk';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { colors, currentScheme } from '../theme';
 import { Icon, type IconName } from './Icon';

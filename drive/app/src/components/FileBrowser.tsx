@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { addToProject, isMine, labelMany, moveMany, openEntry, remember, removeMany, shareLink, starMany } from '../actions';
 import { LABELS } from '../core/color';
 import { kindOf, type Kind } from '../core/filetype';
