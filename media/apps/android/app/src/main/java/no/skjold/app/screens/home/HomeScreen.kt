@@ -32,6 +32,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +80,15 @@ fun HomeScreen(navigator: Navigator) {
     val state by vm.state.collectAsStateWithLifecycle()
     // Coming back from the player: refresh "continue watching" quietly.
     LaunchedEffect(Unit) { vm.refreshIfOlderThan(5_000) }
+    // Nytt i biblioteket (GET /api/libraries/changes hvert 30. sekund mens appen er i forgrunnen, for alle brukere):
+    // Hjem lastes på nytt i stillhet, det som vises står til de nye dataene er hentet. Første svar er utgangspunktet.
+    val libraryVersion by remember { Skjold.graph.repo.libraryVersions() }.collectAsStateWithLifecycle(initialValue = null)
+    var seenLibraryVersion by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(libraryVersion) {
+        val v = libraryVersion ?: return@LaunchedEffect
+        if (seenLibraryVersion != null && seenLibraryVersion != v) vm.reload(silent = true)
+        seenLibraryVersion = v
+    }
 
     when (val s = state) {
         is Async.Loading -> LoadingBox()

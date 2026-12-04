@@ -64,6 +64,17 @@ export function useInterval(fn: () => void, ms: number | null): void {
   }, [ms]);
 }
 
+/** Er fanen synlig (`document.visibilityState`)? Oppdateres ved `visibilitychange`. */
+export function usePageVisible(): boolean {
+  const [visible, setVisible] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
+  useEffect(() => {
+    const on = () => setVisible(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
+  return visible;
+}
+
 export function useMediaQuery(query: string): boolean {
   const [match, setMatch] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
   useEffect(() => {
