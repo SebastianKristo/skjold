@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import type { ImmichTable } from '../adminImmich';
 import { destinations, forgetImport, importRules, runImport, startImport, type ImportRule } from '../avlukket';
 import { destLabel, importBody, planProblem, type DestChoice } from '../avlukketLogikk';

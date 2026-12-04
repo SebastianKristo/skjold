@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { api } from '../../../src/api';
 import { useBackupStatus } from '../../../src/backup/engine';

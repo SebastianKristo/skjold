@@ -1,4 +1,5 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Pressable } from '../Trykk';
 import { byteTekst, diskTekst, jobbLinje, mlTilstand, prosent, tall, varsler, type Oversikt as Data } from '../../adminLogikk';
 import { colors, radius } from '../../theme';
 import { Icon } from '../Icon';

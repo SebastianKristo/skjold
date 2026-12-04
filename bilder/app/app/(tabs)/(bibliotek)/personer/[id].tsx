@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable } from '../../../../src/components/Trykk';
 import { router, useLocalSearchParams } from 'expo-router';
 import { FaceAvatar } from '../../../../src/components/SkjoldRing';
 import { api } from '../../../../src/api';

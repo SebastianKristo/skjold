@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import MapView, { Marker as MapMarker, type Region } from 'react-native-maps';
 import { Image } from 'expo-image';
 import { api } from '../api';

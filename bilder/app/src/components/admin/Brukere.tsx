@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { StyleSheet, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Pressable } from '../Trykk';
 import { Icon } from '../Icon';
 import { api } from '../../api';
 import { endreBruker, hentBrukere } from '../../admin';

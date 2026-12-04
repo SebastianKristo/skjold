@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
-import { ActivityIndicator, Animated, BackHandler, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { ActivityIndicator, Animated, BackHandler, Platform, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable } from '../Trykk';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {

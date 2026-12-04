@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, View } from 'react-native';
+import { Pressable } from '../Trykk';
 import { router } from 'expo-router';
 import { api } from '../../api';
 import { immichSettings } from '../../adminImmich';

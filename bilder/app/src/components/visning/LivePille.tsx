@@ -1,5 +1,6 @@
 import { useRef } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from '../Trykk';
 import { colors } from '../../theme';
 import { Glass } from '../Glass';
 import { LiveIcon } from '../LiveIcon';

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from '../Trykk';
 import { api } from '../../api';
 import {
   currentChoice, immichSettings, immichTable, importAll, offlineStatus, rescanOffline, saveImmichDb, saveLinks, userProgress,

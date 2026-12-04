@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import { api } from '../../../src/api';
 import {
   backgroundAvailable, cancelBackup, enableBackup, resetBackup, runBackup, saveSettings, useBackupStatus,

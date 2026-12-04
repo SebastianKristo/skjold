@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import { Pressable } from '../Trykk';
 import { colors } from '../../theme';
 import { Glass } from '../Glass';
 import { Icon, type IconName } from '../Icon';
