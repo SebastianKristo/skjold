@@ -3,12 +3,15 @@
 // bildene bak dem er Skjold-variantene Lys (a), Mørk (b) og Gull (c).
 const NAMES = { a: 'Ark', b: 'Krystall', c: 'Marg' };
 
-async function svgToPng(svg, size = 512) {
+// pad: andel tom kant rundt flisen. Dock-ikoner på Mac har flisen på 824 av 1024 px (som build/icon.png).
+async function svgToPng(svg, size = 512, pad = 0) {
   const img = new Image();
   img.src = 'data:image/svg+xml,' + encodeURIComponent(svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'));
   await img.decode();
   const c = document.createElement('canvas'); c.width = c.height = size;
-  c.getContext('2d').drawImage(img, 0, 0, size, size);
+  const g = c.getContext('2d'), o = Math.round(size * pad), t = size - 2 * o;
+  if (pad) { g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = size * .03; g.shadowOffsetY = size * .01; }
+  g.drawImage(img, o, o, t, t);
   return c.toDataURL('image/png');
 }
 
@@ -23,6 +26,6 @@ export async function applyNativeIcon(k, svg, fromUser) {
       await AppIcon.change({ name, suppressNotification: true, disable: Object.values(NAMES).filter(n => n !== name) });
       return 'changed';
     }
-    if (window.margDesktop?.setDockIcon && svg) { window.margDesktop.setDockIcon(await svgToPng(svg)); return 'changed'; }
+    if (window.margDesktop?.setDockIcon && svg) { window.margDesktop.setDockIcon(await svgToPng(svg, 512, 100 / 1024)); return 'changed'; }
   } catch (e) { console.warn('Appikon', e); return 'failed'; }
 }

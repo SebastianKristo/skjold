@@ -40,6 +40,12 @@
 :root[data-contrast="high"] { --muted: var(--text3); --muted2: var(--text3); --faint: var(--muted); --line: var(--s7); --line2: var(--s7); }
 #root { zoom: var(--zoom, 1); }
 html, body, #root { margin: 0; height: 100%; background: var(--bg); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* Mac-appen: plass til trafikklysene i fanelinjen, men ikke i fullskjerm (electron/preload.cjs) */
+:root { --trafikklys: 80px; }
+:root[data-fullskjerm] { --trafikklys: 8px; }
+/* Appene: langt trykk på knapper og menyer skal ikke gi tekstmarkering eller forhåndsvisning av lenker */
+:root[data-app] button, :root[data-app] .press, :root[data-app] .blk-gutter, :root[data-app] .edit-bar { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 body { color: var(--text); font-family: var(--font); caret-color: var(--accent); -webkit-font-smoothing: antialiased; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; }
@@ -79,7 +85,9 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .blk:hover > .blk-gutter { opacity: 1; }
 .blk-btn { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 5px; color: var(--faint); cursor: pointer; font-size: 13px; letter-spacing: -3px; }
 .blk-btn:hover { background: var(--s4); color: var(--muted); }
-.blk-handle { cursor: grab; }
+.blk-handle { cursor: grab; touch-action: none; }
+/* Berøring (iPad): ingen hover, så håndtaket vises på blokken du skriver i */
+@media (hover: none) { .blk:focus-within > .blk-gutter { opacity: 1; } .blk-btn { width: 30px; height: 30px; } .blk-gutter { left: -66px; } }
 .blk .blk-cfg { opacity: 0; transition: opacity 100ms; }
 .blk:hover .blk-cfg { opacity: 1; }
 @media (hover: none) { .blk .blk-cfg { opacity: 1; } }

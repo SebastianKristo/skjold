@@ -188,3 +188,19 @@ test('en Skjold-konto kan ikke kobles til to brukere', async () => {
   assert.equal(res.code, 400);
   assert.equal(users[0].skjold_sub, undefined);
 });
+
+test('mobilappen (app=1) får en knapp tilbake til appen etter innlogging', async () => {
+  const { c } = setup();
+  const state = 'state-appappappappapp';
+  const start = await call(c.routes['GET /api/auth/skjold/start'], `/api/auth/skjold/start?state=${state}&app=1`);
+  const nonce = new URL(start.headers.Location).searchParams.get('nonce');
+  nonces.set('kode-app', ['eier@eksempel.no', nonce]);
+  const res = await call(c.routes['GET /api/auth/skjold/callback'], `/api/auth/skjold/callback?state=${state}&code=kode-app`);
+  assert.equal(res.code, 200, res.body);
+  assert.match(res.body, /href="skjoldnotat:\/\/innlogget"/);
+  assert.doesNotMatch(res.body, /window\.close/);
+  // Nettleseren (uten app=1) lukker vinduet selv, som før
+  const web = await login(c, 'eier@eksempel.no', 'state-webwebwebwebweb');
+  assert.doesNotMatch(web.body, /skjoldnotat:/);
+  assert.match(web.body, /window\.close/);
+});

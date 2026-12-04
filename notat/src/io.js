@@ -1,6 +1,7 @@
 import { toTitles, linkText } from './links.js';
 import { parseMath, renderTex, loadKatex } from './math.js';
 import katexCss from 'katex/dist/katex.min.css?url';
+import { Utskrift } from './native.js';
 // Import og eksport: Markdown, Obsidian-hvelv, Notion-ZIP, JSON og PDF (utskrift).
 const rid = () => Math.random().toString(36).slice(2, 9);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -100,21 +101,55 @@ export async function whenPrintReady(doc, timeout = 8000) {
   })();
   await Promise.race([ready, new Promise(ok => setTimeout(ok, timeout))]);
 }
-// Åpner et utskriftsvindu (nettleser og Mac-appen; der kan du lagre som PDF). Vinduet åpnes med en gang,
-// så popup-blokkering ikke slår til, og fylles når KaTeX er klart.
-export function printPages(pages, fileUrl, all = {}) {
+// Utskrift og PDF. Tre veier:
+// - Mac-appen: Electron tegner siden i et skjult vindu og viser utskriftsdialogen, eller lagrer PDF direkte (printToPDF).
+// - iPhone, iPad og Android: siden legges inn i appvisningen (bare synlig i utskrift), og systemets utskriftsvindu
+//   åpnes. Der kan den også lagres som PDF. window.print og nye vinduer virker ikke i appvisningen.
+// - Nettleseren: et nytt vindu med siden og utskriftsdialogen (der kan du lagre som PDF).
+// pdf: true betyr «Eksporter som PDF» (Mac-appen lagrer filen; andre steder er det samme dialog).
+// Gir false bare når nettleseren blokkerte vinduet.
+export function printPages(pages, fileUrl, all = {}, { pdf = false } = {}) {
+  const title = pages.length === 1 ? pages[0].title || 'Uten tittel' : 'Skjold Notat';
+  const build = async () => { await loadKatex().catch(() => null); return printHtml(pages, { fileUrl, all, katexHref: new URL(katexCss, location.href).href }); };
+  if (window.margDesktop?.print) {
+    build().then(html => window.margDesktop.print({ html, title, pdf })).catch(e => console.warn('Utskrift', e));
+    return true;
+  }
+  if (window.Capacitor?.isNativePlatform?.()) { build().then(html => printInApp(html, title)).catch(e => console.warn('Utskrift', e)); return true; }
   const w = window.open('', '_blank'); if (!w) return false;
   w.document.write('<!doctype html><meta charset="utf-8"><title>Skjold Notat</title><p style="font:14px system-ui;color:#666;text-align:center;padding:40px">Gjør klar utskriften …</p>');
   (async () => {
-    await loadKatex().catch(() => null);
-    const katexHref = new URL(katexCss, location.href).href;
+    const html = await build();
     w.document.open();
-    w.document.write(printHtml(pages, { fileUrl, all, katexHref }));
+    w.document.write(html);
     w.document.close();
     await whenPrintReady(w.document);
     w.focus(); w.print();
   })();
   return true;
+}
+
+// Mobilappene: siden legges i #utskrift, som bare vises i utskrift. Den blir liggende til neste utskrift,
+// fordi Android og iOS tegner sidene først når forhåndsvisningen lages (og på nytt hvis papiret endres).
+// KaTeX-stilen er allerede lastet i appen (loadKatex), så matten ser lik ut.
+async function printInApp(html, title) {
+  document.getElementById('utskrift')?.remove();
+  document.getElementById('utskrift-stil')?.remove();
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const box = document.createElement('div'); box.id = 'utskrift';
+  box.innerHTML = doc.body.innerHTML;
+  const style = document.createElement('style'); style.id = 'utskrift-stil';
+  style.textContent = `#utskrift{display:none}
+@media print{
+html,body{height:auto!important;overflow:visible!important;background:#fff!important}
+body>*:not(#utskrift){display:none!important}
+#utskrift{display:block!important}
+${PRINT_CSS.replace(/(^|\})\s*body\{/g, '$1#utskrift{').replace(/@media print\{(.*)\}$/s, '$1')}
+}`;
+  document.head.appendChild(style); document.body.appendChild(box);
+  await whenPrintReady(document);
+  const old = document.title; document.title = title;
+  try { await Utskrift.skrivUt({ navn: title }); } finally { document.title = old; }
 }
 
 // ---------- ZIP (lagring uten komprimering, lesing med deflate) ----------
@@ -147,7 +182,18 @@ export async function readZip(blob) {
   }
   return out;
 }
-export const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+// Lagrer en fil. I nettleseren og Mac-appen som en nedlasting (Mac-appen spør hvor den skal lagres).
+// Mobilappene kan ikke laste ned: der lagres filen midlertidig og deles med delingsarket («Arkiver i Filer», Drive …).
+export const download = (blob, name) => {
+  if (window.Capacitor?.isNativePlatform?.()) return shareFile(blob, name).catch(e => console.warn('Deling', e));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+async function shareFile(blob, name) {
+  const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
+  const data = await new Promise((ok, err) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = err; r.readAsDataURL(blob); });
+  const { uri } = await Filesystem.writeFile({ path: name.replace(/[\\/:*?"<>|]+/g, '-'), data, directory: Directory.Cache });
+  await Share.share({ title: name, files: [uri] }).catch(e => { if (!/cancel/i.test(e?.message || '')) throw e; });
+}
 
 // ---------- Import ----------
 // files: [{ path: 'Mappe/Under/Side.md', text }]. Mapper blir sider med undersider.

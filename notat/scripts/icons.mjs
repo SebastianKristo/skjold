@@ -11,6 +11,16 @@ import { fileURLToPath } from 'node:url';
 import { tegner } from '../assets/brand/logoer.mjs';
 import { iconSvg, iconInner, markSvg, logoSvg, COLORS } from '../src/brand.mjs';
 
+// macOS-rutenettet: flisen er 824 px i et 1024 px-bilde, med skygge
+export async function macIcon(file) {
+  const { default: sharp } = await import('sharp');
+  const tile = await sharp(file).resize(824, 824).png().toBuffer();
+  const shadow = await sharp({ create: { width: 1024, height: 1024, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect x="100" y="110" width="824" height="824" rx="185" fill="black" fill-opacity=".3"/></svg>') }])
+    .blur(18).png().toBuffer();
+  fs.writeFileSync(file, await sharp(shadow).composite([{ input: tile, top: 100, left: 100 }]).png().toBuffer());
+}
+
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const out = (p) => { const f = path.join(root, p); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
 const t = await tegner();
@@ -43,8 +53,9 @@ await png(iconSvg('b'), 512, 'public/icon-512.png');
 // Maskable: den trygge sonen er en sirkel med radius 40 % av bildet
 await png(iconSvg('b', { rounded: false, zoom: 0.85 }), 512, 'public/icon-maskable-512.png', COLORS.ink);
 
-// Electron (Mac): avrundet ikon med gjennomsiktige hjørner
+// Electron (Mac): flisen er 824 av 1024 px med en myk skygge under, som andre macOS-ikoner (ellers ser ikonet for stort ut i Dock)
 await png(iconSvg('b'), 1024, 'build/icon.png');
+await macIcon(out('build/icon.png'));
 
 // Capacitor: kildene for @capacitor/assets. icon-only er hele ikonet (iOS og eldre Android);
 // adaptive ikoner på Android får gradienten som bakgrunn og motivet som forgrunn. Forgrunnen er 108 dp,

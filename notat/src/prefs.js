@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { setStatusBar } from './native.js';
 
 // Innstillinger som gjelder denne enheten (ikke synkes): tema, kontrast, skriftstørrelse m.m.
 const KEY = 'marg:prefs';
@@ -14,8 +15,16 @@ export function usePrefs() {
     const hc = prefs.contrast === 'on' || (prefs.contrast === 'system' && window.matchMedia('(prefers-contrast: more)').matches);
     r.dataset.contrast = hc ? 'high' : 'normal';
     r.style.setProperty('--zoom', { small: .92, standard: 1, large: 1.1 }[prefs.font] || 1);
-    const light = prefs.theme === 'light' || (prefs.theme === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#ffffff' : '#0b0b0c');
+    // Fargen på statuslinjen (appene) og nettleserens verktøylinje følger temaet, også når systemet bytter
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const paint = () => {
+      const light = prefs.theme === 'light' || (prefs.theme === 'system' && mq.matches);
+      document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#ffffff' : '#0b0b0c');
+      setStatusBar(light);
+    };
+    paint();
+    mq.addEventListener?.('change', paint);
+    return () => mq.removeEventListener?.('change', paint);
   }, [prefs]);
   return [prefs, (k, v) => setPrefs(p => ({ ...p, [k]: v }))];
 }

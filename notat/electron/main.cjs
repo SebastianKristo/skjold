@@ -1,28 +1,180 @@
-const { app, BrowserWindow, shell, ipcMain, nativeImage } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, nativeImage, dialog, screen } = require('electron');
 const path = require('path');
+const fs = require('fs');
 
 // Appen het tidligere «Marg». Behold samme datamappe, så lokale notater og innlogging
 // følger med når en eksisterende installasjon oppdateres.
 app.setPath('userData', path.join(app.getPath('appData'), 'Marg'));
+app.setName('Skjold Notat');
 
-function createWindow() {
-  const win = new BrowserWindow({
-    width: 1280, height: 820, minWidth: 380, minHeight: 600,
-    backgroundColor: '#0b0b0c', titleBarStyle: 'hiddenInset', title: 'Skjold Notat',
-    webPreferences: { contextIsolation: true, preload: path.join(__dirname, 'preload.cjs') }
-  });
-  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
-  // Egne sider (nytt vindu, utskrift) åpnes i appen; alt annet i nettleseren
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('file:') || url === 'about:blank') return { action: 'allow', overrideBrowserWindowOptions: { width: 1100, height: 780, backgroundColor: '#0b0b0c', titleBarStyle: 'hiddenInset' } };
-    shell.openExternal(url); return { action: 'deny' };
-  });
+const BG = '#0b0b0c';
+const INDEX = path.join(__dirname, '..', 'dist', 'index.html');
+const isOwn = url => url.startsWith('file:') || url === 'about:blank';
+
+// ---------- Vinduet husker størrelse og plass ----------
+const STATE = path.join(app.getPath('userData'), 'vindu.json');
+function readState() {
+  try {
+    const s = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+    // Bare hvis vinduet fortsatt havner på en skjerm som finnes (ekstern skjerm kan være koblet fra)
+    const area = screen.getDisplayMatching(s).workArea;
+    const visible = s.x < area.x + area.width - 80 && s.x + s.width > area.x + 80 && s.y >= area.y - 10 && s.y < area.y + area.height - 80;
+    return visible ? s : { width: s.width, height: s.height, maximized: s.maximized };
+  } catch { return { width: 1280, height: 820 }; }
 }
+function keepState(win) {
+  let t;
+  const save = () => {
+    if (win.isDestroyed() || win.isFullScreen() || win.isMinimized()) return;
+    const b = win.isMaximized() ? win.getNormalBounds() : win.getBounds();
+    try { fs.writeFileSync(STATE, JSON.stringify({ ...b, maximized: win.isMaximized() })); } catch { /* skrivebeskyttet */ }
+  };
+  const later = () => { clearTimeout(t); t = setTimeout(save, 400); };
+  win.on('resize', later); win.on('move', later); win.on('close', save);
+}
+
+function createWindow(hash) {
+  const s = BrowserWindow.getAllWindows().length ? { width: 1100, height: 780 } : readState();
+  const win = new BrowserWindow({
+    ...s, minWidth: 720, minHeight: 520,
+    backgroundColor: BG, title: 'Skjold Notat',
+    // Skjult tittellinje: trafikklysene sitter i fanelinjen (38 px høy) over sidepanelet, midt i høyden
+    titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 13 },
+    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.cjs') }
+  });
+  if (s.maximized) win.maximize();
+  keepState(win);
+  win.loadFile(INDEX, hash ? { hash } : undefined);
+  // Egne sider (nytt vindu) åpnes i appen; alt annet i nettleseren
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('file:')) { createWindow(url.split('#')[1]); return { action: 'deny' }; }
+    if (url === 'about:blank') return { action: 'allow', overrideBrowserWindowOptions: { width: 900, height: 700, backgroundColor: '#ffffff' } };
+    if (/^(https?|mailto):/i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  // Vanlige lenker skal heller ikke bytte ut appen i vinduet
+  win.webContents.on('will-navigate', (e, url) => {
+    if (isOwn(url)) return;
+    e.preventDefault();
+    if (/^(https?|mailto):/i.test(url)) shell.openExternal(url);
+  });
+  // Fullskjerm: trafikklysene forsvinner, så fanelinjen kan bruke plassen
+  const fs_ = on => win.webContents.send('fullskjerm', on);
+  win.on('enter-full-screen', () => fs_(true)); win.on('leave-full-screen', () => fs_(false));
+  return win;
+}
+
+// ---------- Menyen (norsk), med vanlige snarveier ----------
+// Valgene sendes til appen (preload.cjs → margDesktop.onMenu), som gjør det samme som knappene.
+const send = action => () => {
+  const w = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
+  if (w) w.webContents.send('meny', action); else createWindow();
+};
+function buildMenu() {
+  const name = 'Skjold Notat';
+  const dev = !app.isPackaged;
+  const template = [
+    { label: name, submenu: [
+      { label: `Om ${name}`, role: 'about' },
+      { type: 'separator' },
+      { label: 'Innstillinger …', accelerator: 'CmdOrCtrl+,', click: send('innstillinger') },
+      { type: 'separator' },
+      { label: 'Tjenester', role: 'services' },
+      { type: 'separator' },
+      { label: `Skjul ${name}`, role: 'hide' },
+      { label: 'Skjul andre', role: 'hideOthers' },
+      { label: 'Vis alle', role: 'unhide' },
+      { type: 'separator' },
+      { label: `Avslutt ${name}`, role: 'quit' }
+    ] },
+    { label: 'Arkiv', submenu: [
+      { label: 'Ny side', accelerator: 'CmdOrCtrl+N', click: send('ny-side') },
+      { label: 'Ny fane', accelerator: 'CmdOrCtrl+T', click: send('ny-fane') },
+      { label: 'Nytt vindu', accelerator: 'CmdOrCtrl+Shift+N', click: () => createWindow() },
+      { type: 'separator' },
+      { label: 'Skriv ut …', accelerator: 'CmdOrCtrl+P', click: send('skriv-ut') },
+      { label: 'Eksporter som PDF …', accelerator: 'CmdOrCtrl+Shift+E', click: send('pdf') },
+      { type: 'separator' },
+      { label: 'Lukk vindu', role: 'close' }
+    ] },
+    { label: 'Rediger', submenu: [
+      { label: 'Angre', role: 'undo' },
+      { label: 'Gjør om', role: 'redo' },
+      { type: 'separator' },
+      { label: 'Klipp ut', role: 'cut' },
+      { label: 'Kopier', role: 'copy' },
+      { label: 'Lim inn', role: 'paste' },
+      { label: 'Lim inn uten formatering', role: 'pasteAndMatchStyle' },
+      { label: 'Slett', role: 'delete' },
+      { label: 'Merk alt', role: 'selectAll' },
+      { type: 'separator' },
+      { label: 'Søk …', accelerator: 'CmdOrCtrl+F', click: send('sok') },
+      { label: 'Søk eller spør …', accelerator: 'CmdOrCtrl+K', click: send('palett') }
+    ] },
+    { label: 'Vis', submenu: [
+      { label: 'Vis eller skjul sidepanelet', accelerator: 'CmdOrCtrl+\\', click: send('sidepanel') },
+      { label: 'Sidekart', click: send('sidekart') },
+      { type: 'separator' },
+      { label: 'Tilbake', accelerator: 'CmdOrCtrl+[', click: send('tilbake') },
+      { label: 'Frem', accelerator: 'CmdOrCtrl+]', click: send('frem') },
+      { type: 'separator' },
+      { label: 'Faktisk størrelse', role: 'resetZoom' },
+      { label: 'Zoom inn', role: 'zoomIn' },
+      { label: 'Zoom ut', role: 'zoomOut' },
+      { type: 'separator' },
+      { label: 'Fullskjerm', role: 'togglefullscreen' },
+      ...(dev ? [{ type: 'separator' }, { label: 'Last inn på nytt', role: 'reload' }, { label: 'Utviklerverktøy', role: 'toggleDevTools' }] : [])
+    ] },
+    { label: 'Vindu', role: 'windowMenu', submenu: [
+      { label: 'Minimer', role: 'minimize' },
+      { label: 'Zoom', role: 'zoom' },
+      { type: 'separator' },
+      { label: 'Legg alle fremst', role: 'front' }
+    ] },
+    { label: 'Hjelp', role: 'help', submenu: [
+      { label: 'Skjold Notat på GitHub', click: () => shell.openExternal('https://github.com/SebastianKristo/notat-program') }
+    ] }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+// ---------- Utskrift og PDF ----------
+// Siden tegnes i et skjult vindu fra en midlertidig fil, så KaTeX-stilen og skriftene (file://) lastes som i appen.
+ipcMain.handle('skriv-ut', async (e, { html, title, pdf }) => {
+  const parent = BrowserWindow.fromWebContents(e.sender);
+  const tmp = path.join(app.getPath('temp'), `skjold-notat-utskrift-${Date.now()}.html`);
+  const safe = String(title || 'Skjold Notat').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Skjold Notat';
+  fs.writeFileSync(tmp, String(html));
+  const w = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { sandbox: true, contextIsolation: true } });
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', ev => ev.preventDefault());
+  try {
+    await w.loadFile(tmp);
+    await w.webContents.executeJavaScript('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => r(1))))');
+    if (pdf) {
+      const { canceled, filePath } = await dialog.showSaveDialog(parent, {
+        title: 'Eksporter som PDF', buttonLabel: 'Lagre', defaultPath: path.join(app.getPath('documents'), safe + '.pdf'),
+        filters: [{ name: 'PDF', extensions: ['pdf'] }]
+      });
+      if (canceled || !filePath) return { ok: false };
+      const data = await w.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true, pageSize: 'A4' });
+      fs.writeFileSync(filePath, data);
+      shell.showItemInFolder(filePath);
+      return { ok: true, path: filePath };
+    }
+    return await new Promise(ok => w.webContents.print({ printBackground: true }, (done, reason) => ok({ ok: done, reason })));
+  } finally {
+    w.destroy();
+    fs.rm(tmp, { force: true }, () => {});
+  }
+});
 
 // Appikonet brukeren velger i Innstillinger → Utseende
 ipcMain.on('dock-icon', (_e, dataUrl) => { if (app.dock) app.dock.setIcon(nativeImage.createFromDataURL(dataUrl)); });
 
 app.whenReady().then(() => {
+  app.setAboutPanelOptions({ applicationName: 'Skjold Notat', applicationVersion: app.getVersion(), copyright: 'Skjold Lab' });
+  buildMenu();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

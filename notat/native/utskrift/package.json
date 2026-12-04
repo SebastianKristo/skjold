@@ -1,0 +1,15 @@
+{
+  "name": "@skjold/notat-utskrift",
+  "version": "1.0.0",
+  "description": "Skriver ut eller lagrer som PDF det appvisningen viser (Skjold Notat for iPhone, iPad og Android)",
+  "license": "MIT",
+  "author": "Skjold Lab",
+  "private": true,
+  "main": "index.js",
+  "files": ["index.js", "ios/", "android/", "SkjoldNotatUtskrift.podspec"],
+  "peerDependencies": { "@capacitor/core": ">=7.0.0" },
+  "capacitor": {
+    "ios": { "src": "ios" },
+    "android": { "src": "android" }
+  }
+}

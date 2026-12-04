@@ -4,6 +4,7 @@ import { uploadFile, pickFile, fileUrl, openExternal } from './api.js';
 import { Avatar, loadMe, loadPeople } from './Avatar.jsx';
 import { SkjoldRing } from './Auth.jsx';
 import { SkjoldCloud } from './SkjoldCloud.jsx';
+import { isCapacitor, closeBrowser } from './native.js';
 
 const fmt = d => d ? new Date(d).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
 const agentName = a => !a ? 'Ukjent enhet' : /iPhone/.test(a) ? 'iPhone' : /iPad/.test(a) ? 'iPad' : /Android/.test(a) ? 'Android' : /Electron/.test(a) ? 'Skjold Notat for Mac' : /Macintosh/.test(a) ? 'Mac (nettleser)' : /Windows/.test(a) ? 'Windows' : /curl/.test(a) ? 'Skript' : 'Nettleser';
@@ -20,12 +21,13 @@ export function LinkSkjold({ ctx, me }) {
     setBusy(true);
     try {
       const { state, start } = await api('/api/auth/skjold/link', { method: 'POST' });
-      await openExternal(base + start);
+      await openExternal(base + start + (isCapacitor() ? '&app=1' : ''));
       toast('Fullfør koblingen i vinduet som åpnet seg');
       for (let i = 0; i < 120; i++) {
         await new Promise(r => setTimeout(r, 1500));
         const r = await fetch(`${base}/api/sso/poll?state=${state}`).catch(() => null); if (!r) continue;
         if (r.status === 202) continue;
+        closeBrowser();
         const j = await r.json().catch(() => ({}));
         if (r.status === 200 && j.linked) { await loadMe(true); loadPeople(true); toast('Skjold-kontoen er koblet til'); }
         else toast(j.error || 'Koblingen feilet');
