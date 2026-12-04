@@ -25,6 +25,13 @@ lages bare fra standardgrenen og fra tagger (`v*`).
 - **Mac** (Electron, `electron/`): skjult tittellinje med trafikklysene i fanelinjen, norsk appmeny (⌘N ny side, ⌘K, ⌘F, ⌘P skriv ut,
   ⇧⌘E eksporter som PDF, ⌘, innstillinger), vinduet husker størrelse og plass, lenker åpnes i nettleseren, PDF med `printToPDF`.
 
+### Kjøre i Xcode (iPhone, iPad og Mac)
+
+På Mac-en: `bash scripts/xcode.sh`. Skriptet installerer pakkene, bygger web-appen, lager `ios/` (ligger ikke i git),
+legger inn ikoner, navn, norsk språk og `skjoldnotat://`, og åpner prosjektet i Xcode. I Xcode: velg Team under
+«Signing & Capabilities» for målet «App», velg iPhone/iPad (eller simulator) og trykk ▶. På Mac med Apple-brikke velger du
+«My Mac (Designed for iPad)». Den vanlige Mac-appen er Electron: `npm run dist:mac`. Kjør skriptet på nytt etter endringer i `src/`.
+
 ## Arbeidsflaten
 
 - **Databaser** (`src/Database.jsx`): en database er en side med `db: true` og et skjema. Radene er egne sider
