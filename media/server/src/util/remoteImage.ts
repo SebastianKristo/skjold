@@ -84,9 +84,43 @@ export interface FetchedImage {
 /** Henter et bilde fra en offentlig adresse. Kaster HttpError(400/502) med norsk melding. */
 export async function fetchRemoteImage(raw: string | URL, opts: { maxBytes?: number; timeoutMs?: number } = {}): Promise<FetchedImage> {
   const maxBytes = opts.maxBytes ?? REMOTE_IMAGE_MAX_BYTES;
+  const r = await fetchRemoteFile(raw, {
+    maxBytes,
+    timeoutMs: opts.timeoutMs,
+    accept: 'image/*',
+    what: 'bildet',
+    tooBig: `Bildet er for stort (maks ${Math.round(maxBytes / 1024 / 1024)} MB)`,
+    check: (contentType) => (/^image\/(jpeg|jpg|png|webp|gif|avif|bmp)$/.test(contentType) ? null : 'Adressen er ikke et bilde (JPEG, PNG, WebP …)'),
+  });
+  return { bytes: r.bytes, contentType: r.contentType === 'image/jpg' ? 'image/jpeg' : r.contentType };
+}
+
+export interface RemoteFileOptions {
+  maxBytes: number;
+  /** Tidsavbrudd uten data (ms) */
+  timeoutMs?: number;
+  /** Lengste tid for hele hentingen (ms) */
+  totalMs?: number;
+  /** Accept-headeren */
+  accept: string;
+  /** «bildet», «lydfilen» – brukes i feilmeldingene */
+  what: string;
+  /** Feilmeldingen når filen er større enn maxBytes */
+  tooBig: string;
+  /** Sjekker Content-Type (uten parametre, små bokstaver) og den endelige adressen. Gir en feilmelding (400) eller null. */
+  check: (contentType: string, url: URL) => string | null;
+}
+
+/**
+ * Henter en fil fra en offentlig adresse (samme vern som bildene: bare http(s), ingen private adresser, også etter
+ * omdirigeringer, størrelsesgrense og tidsavbrudd). Kaster HttpError med norsk melding.
+ */
+export async function fetchRemoteFile(raw: string | URL, opts: RemoteFileOptions): Promise<{ bytes: Buffer; contentType: string; url: URL }> {
+  const { maxBytes, what } = opts;
   let url = typeof raw === 'string' ? parseImageUrl(raw) : raw;
+  const deadline = Date.now() + (opts.totalMs ?? 10 * 60_000);
   for (let hop = 0; hop < 4; hop++) {
-    const res = await get(url, opts.timeoutMs ?? 20_000);
+    const res = await get(url, opts.timeoutMs ?? 20_000, opts.accept, what);
     const status = res.statusCode ?? 0;
     if (status >= 300 && status < 400 && res.headers.location) {
       res.resume();
@@ -95,45 +129,57 @@ export async function fetchRemoteImage(raw: string | URL, opts: { maxBytes?: num
     }
     if (status !== 200) {
       res.resume();
-      throw new HttpError(502, `Fikk ikke hentet bildet (HTTP ${status})`);
+      throw new HttpError(502, `Fikk ikke hentet ${what} (HTTP ${status})`);
     }
     const contentType = String(res.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
-    if (!/^image\/(jpeg|jpg|png|webp|gif|avif|bmp)$/.test(contentType)) {
+    const bad = opts.check(contentType, url);
+    if (bad) {
       res.resume();
-      throw new HttpError(400, 'Adressen er ikke et bilde (JPEG, PNG, WebP …)');
+      throw new HttpError(400, bad);
     }
     const declared = Number(res.headers['content-length'] ?? 0);
     if (declared > maxBytes) {
       res.destroy();
-      throw new HttpError(413, `Bildet er for stort (maks ${Math.round(maxBytes / 1024 / 1024)} MB)`);
+      throw new HttpError(413, opts.tooBig);
     }
     const chunks: Buffer[] = [];
     let size = 0;
     await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        res.destroy();
+        reject(new HttpError(504, `Tidsavbrudd ved henting av ${what}`));
+      }, Math.max(1, deadline - Date.now()));
       res.on('data', (c: Buffer) => {
         size += c.length;
         if (size > maxBytes) {
+          clearTimeout(timer);
           res.destroy();
-          reject(new HttpError(413, `Bildet er for stort (maks ${Math.round(maxBytes / 1024 / 1024)} MB)`));
+          reject(new HttpError(413, opts.tooBig));
         } else chunks.push(c);
       });
-      res.on('end', resolve);
-      res.on('error', reject);
+      res.on('end', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      res.on('error', (e) => {
+        clearTimeout(timer);
+        reject(e);
+      });
     });
-    return { bytes: Buffer.concat(chunks), contentType: contentType === 'image/jpg' ? 'image/jpeg' : contentType };
+    return { bytes: Buffer.concat(chunks), contentType, url };
   }
   throw new HttpError(502, 'For mange omdirigeringer');
 }
 
-function get(url: URL, timeoutMs: number): Promise<http.IncomingMessage> {
+function get(url: URL, timeoutMs: number, accept: string, what: string): Promise<http.IncomingMessage> {
   return new Promise((resolve, reject) => {
     const mod = url.protocol === 'https:' ? https : http;
-    const rq = mod.get(url, { lookup: safeLookup, timeout: timeoutMs, headers: { 'User-Agent': 'Skjold-Media', Accept: 'image/*' }, agent: false }, resolve);
-    rq.on('timeout', () => rq.destroy(new HttpError(504, 'Tidsavbrudd ved henting av bildet')));
+    const rq = mod.get(url, { lookup: safeLookup, timeout: timeoutMs, headers: { 'User-Agent': 'Skjold-Media', Accept: accept }, agent: false }, resolve);
+    rq.on('timeout', () => rq.destroy(new HttpError(504, `Tidsavbrudd ved henting av ${what}`)));
     rq.on('error', (e: any) => {
       if (e instanceof HttpError) return reject(e);
       if (e?.code === 'EPRIVATE') return reject(new HttpError(400, 'Adressen peker til et lokalt eller privat nett'));
-      reject(new HttpError(502, `Fikk ikke hentet bildet: ${e?.message ?? e}`));
+      reject(new HttpError(502, `Fikk ikke hentet ${what}: ${e?.message ?? e}`));
     });
   });
 }

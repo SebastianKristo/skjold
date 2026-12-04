@@ -30,6 +30,7 @@ import { registerAdmin, queueMigration } from './jellyfin/admin.js';
 import { registerPluginRoutes, OFFICIAL_REPOSITORY } from './jellyfin/plugins.js';
 import { debugItem } from './jellyfin/debug.js';
 import { registerTheme, registerThemeSongsRoutes } from './jellyfin/theme.js';
+import { registerThemeEdit } from './jellyfin/themeEdit.js';
 import { clearHwFallback, hwFallback } from './jellyfin/transcode.js';
 import { syncJellyfinSettingsNow } from './jellyfin/settingsSync.js';
 import { startJellyfinAnalysis } from './jellyfin/analysis.js';
@@ -212,6 +213,7 @@ export async function installEngine(app: FastifyInstance) {
   registerDownloads();
   registerAdmin();
   registerTheme();
+  registerThemeEdit();
 
   const guard = (req: FastifyRequest) => {
     requireAdmin(req);

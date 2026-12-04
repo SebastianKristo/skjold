@@ -2,7 +2,7 @@
  * Temamusikk: sangen som spilles lavt i bakgrunnen på detaljsiden til en serie eller film (docs/API.md «Temamusikk»).
  *
  * Felles for begge motorene: svaret fra GET /api/items/:id/theme og mellomlageret for oppslagene.
- * Innebygd motor: `theme.mp3|m4a|ogg|flac` i mappen til serien/filmen, eller første lydfil i undermappen
+ * Innebygd motor: `theme.mp3|m4a|ogg|flac|opus|wav` i mappen til serien/filmen, eller første lydfil i undermappen
  * `theme-music/` (samme navn som Jellyfin og Plex bruker). Episoder og sesonger bruker serien sin.
  * Jellyfin-motoren: engine/jellyfin/theme.ts.
  */
@@ -20,11 +20,33 @@ export interface ThemeInfo {
   title?: string;
   /** Serien eller filmen sangen hører til (samme for alle sesonger og episoder i en serie) */
   ownerId?: string;
+  /** Bare for administratorer med `?admin=1`: hvor sangen hører hjemme og om Skjold kan endre den */
+  admin?: ThemeAdminInfo;
+}
+
+/** «Legg til temasang …» (web): status for administratorer. */
+export interface ThemeAdminInfo {
+  /** Serien eller filmen sangen hører til (sesonger og episoder bruker serien) */
+  ownerId: string;
+  ownerType: 'show' | 'movie';
+  ownerTitle: string;
+  /** Mappen til serien/filmen slik biblioteket (Jellyfin) ser den, eller null når den ikke er kjent */
+  folder: string | null;
+  /** `theme.*` som ligger direkte i mappen nå (den Skjold kan bytte eller fjerne) */
+  file: string | null;
+  /** Skjold kan skrive i mappen (legge til, bytte og fjerne) */
+  canEdit: boolean;
+  /** Hvorfor Skjold ikke kan endre sangen (norsk), ellers null */
+  problem: string | null;
+  /** Hvorfor det ikke spilles noen sang (norsk), eller null når det finnes en */
+  reason: string | null;
+  /** Temamusikk er på for serveren (Innstillinger › Biblioteker › Temamusikk) */
+  enabled: boolean;
 }
 
 export const NO_THEME: ThemeInfo = { available: false };
 
-export const THEME_EXTENSIONS = ['mp3', 'm4a', 'ogg', 'flac'] as const;
+export const THEME_EXTENSIONS = ['mp3', 'm4a', 'ogg', 'flac', 'opus', 'wav'] as const;
 export const THEME_MIME: Record<string, string> = {
   mp3: 'audio/mpeg',
   m4a: 'audio/mp4',
@@ -103,7 +125,7 @@ export interface BuiltinTheme {
 const builtinCache = new ShortCache<BuiltinTheme | null>(60_000);
 
 /** Serien (for sesonger og episoder) eller filmen en temasang hører til. */
-function ownerOf(item: ItemRow): ItemRow | null {
+export function ownerOf(item: ItemRow): ItemRow | null {
   if (item.type === 'movie' || item.type === 'show') return item;
   if ((item.type === 'season' || item.type === 'episode') && item.show_id) return get<ItemRow>('SELECT * FROM items WHERE id = ?', item.show_id) ?? null;
   return null;

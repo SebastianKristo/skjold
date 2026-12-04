@@ -767,4 +767,33 @@ export interface ThemeInfo {
   title?: string;
   /** Serien eller filmen sangen hører til */
   ownerId?: string;
+  /** Bare for administratorer (`?admin=1`): hvor sangen hører hjemme og om Skjold kan endre den */
+  admin?: ThemeAdminInfo;
+}
+
+/** «Legg til temasang …» (docs/API.md «Temamusikk») */
+export interface ThemeAdminInfo {
+  ownerId: string;
+  ownerType: 'show' | 'movie';
+  ownerTitle: string;
+  /** Mappen slik biblioteket (Jellyfin) ser den */
+  folder: string | null;
+  /** theme.* som ligger i mappen nå */
+  file: string | null;
+  canEdit: boolean;
+  /** Hvorfor Skjold ikke kan endre sangen */
+  problem: string | null;
+  /** Hvorfor det ikke spilles noen sang */
+  reason: string | null;
+  /** Temamusikk er på for serveren */
+  enabled: boolean;
+}
+
+/** Svaret etter lagring eller fjerning */
+export interface ThemeChange extends ThemeInfo {
+  saved?: string;
+  backup?: string | null;
+  removed?: string[];
+  /** Jellyfin har ikke sett endringen ennå – spør igjen om litt */
+  pending: boolean;
 }
