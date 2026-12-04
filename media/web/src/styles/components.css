@@ -1014,6 +1014,11 @@ select.input option {
   animation: m-dialog-in var(--dur-3) var(--ease-out);
   color: var(--label);
 }
+/* Arket tar over for et annet ark (f.eks. «Henter metadata» → skjemaet): ingen ny inntoning, så siden under ikke blinker */
+.modal--instant,
+.modal-backdrop:has(> .modal--instant) {
+  animation: none;
+}
 .modal--sm {
   max-width: 420px;
 }

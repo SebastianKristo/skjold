@@ -99,14 +99,25 @@ function EditorShell({
   onDone: (d: ItemDetail) => void;
   onIdentify?: () => void;
 }) {
+  // Blinket (eieren 4.12.2026): før åpnet blyanten først en dialog med «Henter metadata» og så skjemaet. Det var to
+  // dialoger etter hverandre, så bakgrunnen tonet inn to ganger og siden under blinket. Nå vises ingenting de første
+  // 600 ms (skjemaet er nesten alltid klart da). Kom «Henter metadata» likevel, tar skjemaet over uten ny inntoning.
+  const [slow, setSlow] = useState(false);
+  const spinnerShown = useRef(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setSlow(true), 600);
+    return () => window.clearTimeout(t);
+  }, []);
   if (!info) {
+    if (!error && !slow) return null;
+    spinnerShown.current = true;
     return (
       <Modal title={title} icon="pencil" size="xl" className="meta-modal" onClose={onClose}>
         <div className="meta-loading">{error ? <ErrorState error={error} onRetry={onRetry} /> : loading ? <Spinner label="Henter metadata" /> : null}</div>
       </Modal>
     );
   }
-  return <Editor key={item.id} title={title} info={info} item={item} onClose={onClose} onDone={onDone} onIdentify={onIdentify} />;
+  return <Editor key={item.id} title={title} info={info} item={item} onClose={onClose} onDone={onDone} onIdentify={onIdentify} instant={spinnerShown.current} />;
 }
 
 function Editor({
@@ -116,6 +127,7 @@ function Editor({
   onClose,
   onDone,
   onIdentify,
+  instant = false,
 }: {
   title: string;
   info: MetadataEditorInfo;
@@ -123,6 +135,8 @@ function Editor({
   onClose: () => void;
   onDone: (d: ItemDetail) => void;
   onIdentify?: () => void;
+  /** Tar over etter «Henter metadata»: ingen ny inntoning av bakgrunn og ark. */
+  instant?: boolean;
 }) {
   const notify = useToast();
   const has = useCallback((f: MetadataField) => info.fields.includes(f), [info.fields]);
@@ -299,7 +313,7 @@ function Editor({
       title={title}
       icon="pencil"
       size="xl"
-      className="meta-modal"
+      className={`meta-modal${instant ? ' modal--instant' : ''}`}
       onClose={close}
       footer={
         <>
