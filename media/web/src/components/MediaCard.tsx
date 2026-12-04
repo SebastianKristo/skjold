@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { Fragment, memo, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { admin } from '../api/admin';
 import { api } from '../api/endpoints';
@@ -50,36 +50,54 @@ interface Props {
   inSeason?: boolean;
 }
 
+/**
+ * En del av teksten under kortet. `to` sier hvor et trykk på den delen går: «show» åpner serien, «episode» åpner
+ * episoden (kortets egen side). Uten `to` er det kortets side, som før.
+ */
+interface CaptionPart {
+  text: string;
+  to?: 'show' | 'episode';
+}
+type CaptionLine = CaptionPart[];
+
+const lineText = (line: CaptionLine) => line.map((p) => p.text).join(' · ');
+
 /** Caption under the artwork (Plex): title, then muted lines. Episodes and posters carry a subtle «★ 7,3». */
-function caption(item: ItemSummary, variant: Variant, inSeason?: boolean): { title: string; lines: string[] } {
+function caption(item: ItemSummary, variant: Variant, inSeason?: boolean): { title: CaptionLine; lines: CaptionLine[] } {
   const code = episodeCode(item);
   const star = starRating(item.rating);
   const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ');
+  const plain = (text: string): CaptionLine => [{ text }];
+  const lines = (...ls: (CaptionLine | null)[]) => ls.filter((l): l is CaptionLine => !!l && l.some((p) => p.text));
   if (item.type === 'episode') {
+    // Sesongsiden: nummer først, så navnet («3. Brevet»; bare «Episode 3» når navnet er generisk). Hele teksten er
+    // episoden, så den er én lenke som før.
+    if (variant === 'thumb' && inSeason) return { title: plain(episodeTitle(item)), lines: lines(plain(join(formatRuntime(item.runtime), star))) };
+    // Ellers (eierens ønske 3.12.2026): serienavnet åpner serien, episodenavnet og episodelinjen åpner episoden.
+    const name = episodeName(item);
+    const show: CaptionPart | null = item.showTitle ? { text: item.showTitle, to: 'show' } : null;
+    const ep = (text: string | null | undefined): CaptionLine | null => (text ? [{ text, to: 'episode' }] : null);
     if (variant === 'thumb') {
-      // Sesongsiden: nummer først, så navnet («3. Brevet»; bare «Episode 3» når navnet er generisk)
-      if (inSeason) return { title: episodeTitle(item), lines: [join(formatRuntime(item.runtime), star)].filter(Boolean) };
       // «Neste episode» / «Fortsett»: episodens navn + serie og kode. Generisk navn: serien som tittel, så nummeret står én gang.
-      const name = episodeName(item);
-      return {
-        title: name ?? item.showTitle ?? item.title,
-        lines: [join(name ? item.showTitle : null, code), join(formatRuntime(item.runtime), star)].filter(Boolean),
-      };
+      const title: CaptionLine = name ? [{ text: name, to: 'episode' }] : show ? [show] : [{ text: item.title, to: 'episode' }];
+      const second: CaptionLine = [...(name && show ? [show] : []), ...(code ? [{ text: code, to: 'episode' as const }] : [])];
+      return { title, lines: lines(second, ep(join(formatRuntime(item.runtime), star))) };
     }
-    return { title: item.showTitle || item.title, lines: [item.showTitle ? episodeName(item) : null, join(code, star)].filter(Boolean) as string[] };
+    // Plakat («Fortsett å se»): «The Mentalist» / «Fire Fight» / «S2 · E3 · ★ 8,3»
+    return { title: show ? [show] : [{ text: item.title, to: 'episode' }], lines: lines(show ? ep(name) : null, ep(join(code, star))) };
   }
   if (item.type === 'season') {
     const name = item.title || (item.seasonNumber != null ? `Sesong ${item.seasonNumber}` : 'Sesong');
     const count = item.childCount ?? null;
-    return { title: name, lines: count ? [`${count} ${count === 1 ? 'episode' : 'episoder'}`] : [] };
+    return { title: plain(name), lines: count ? [plain(`${count} ${count === 1 ? 'episode' : 'episoder'}`)] : [] };
   }
   if (item.type === 'show') {
     const first = item.year ? String(item.year) : item.childCount ? `${item.childCount} ${item.childCount === 1 ? 'sesong' : 'sesonger'}` : null;
     const line = join(first, star);
-    return { title: item.title, lines: line ? [line] : [] };
+    return { title: plain(item.title), lines: line ? [plain(line)] : [] };
   }
   const line = join(item.year ? String(item.year) : null, star);
-  return { title: item.title, lines: line ? [line] : [] };
+  return { title: plain(item.title), lines: line ? [plain(line)] : [] };
 }
 
 const EMPTY_UD: UserData = { played: false, position: 0, progress: 0, lastPlayedAt: null, favorite: false, playCount: 0 };
@@ -94,8 +112,13 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
   const [ud, setUd] = useState<UserData>(item.userData ?? EMPTY_UD);
   useEffect(() => setUd(item.userData ?? EMPTY_UD), [item.userData]);
 
-  const text = caption(item, variant, inSeason);
-  const lines = subtitle !== undefined ? ([subtitle].filter(Boolean) as string[]) : text.lines;
+  const cap = caption(item, variant, inSeason);
+  // Episoder (utenom sesongsiden) har egne lenker i teksten: serien og episoden.
+  const linked = cap.title.concat(...cap.lines).some((p) => p.to);
+  const capLines: CaptionLine[] =
+    subtitle !== undefined ? (subtitle ? [[{ text: subtitle, to: linked ? 'episode' : undefined }]] : []) : cap.lines;
+  const text = { title: lineText(cap.title) };
+  const lines = capLines.map(lineText);
   const progress = ud?.progress ?? 0;
   const inProgress = showProgress && (item.type === 'movie' || item.type === 'episode') && progress > 0.005 && !ud.played;
   // Episodes on poster rows show the series poster (Plex: «grandparent» art).
@@ -269,6 +292,35 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
 
   const label = [text.title, ...lines].filter(Boolean).join(', ');
   const remaining = inProgress ? formatRemaining({ ...item, userData: ud }) : null;
+  const noteText = note !== undefined ? note : variant === 'thumb' ? remaining : null;
+
+  /** Serien eller episoden i teksten under kortet. Et trykk her åpner bare den siden: det når ikke kortet. */
+  const showHref = item.showId ? `/item/${encodeURIComponent(item.showId)}` : null;
+  const seen = new Set<string>();
+  const metaLink = (part: CaptionPart) => {
+    const isShow = part.to === 'show' && !!showHref;
+    const to = isShow ? showHref! : href;
+    const first = !seen.has(to);
+    seen.add(to);
+    return (
+      <Link
+        to={to}
+        className="card__textlink"
+        tabIndex={first ? 0 : -1}
+        aria-hidden={first ? undefined : true}
+        aria-label={first ? `Åpne ${isShow ? 'serien' : 'episoden'} ${part.text}` : undefined}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (sel.active) {
+            e.preventDefault();
+            sel.toggle(item);
+          }
+        }}
+      >
+        {part.text}
+      </Link>
+    );
+  };
 
   return (
     <div className={`card card--${variant} ${selected ? 'is-selected' : ''} ${sel.active ? 'is-selecting' : ''}`}>
@@ -339,17 +391,35 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
           </div>
         </div>
       </div>
-      <Link to={href} className="card__meta" tabIndex={-1} aria-hidden>
-        <div className="card__title" title={text.title}>
-          {text.title}
+      {linked ? (
+        // Episoder: serienavnet og episoden er egne lenker (kortet over gjør det samme som før). Hver side får én
+        // tabulatorstopp; flere linjer til samme side (episodenavn + «S2 · E3») er én stopp for tastatur og skjermleser.
+        <div className="card__meta card__meta--links">
+          {[cap.title, ...capLines].map((line, i) => (
+            <div key={i} className={i === 0 ? 'card__title' : 'card__sub'} title={i === 0 ? text.title : undefined}>
+              {line.map((part, j) => (
+                <Fragment key={j}>
+                  {j > 0 && ' · '}
+                  {metaLink(part)}
+                </Fragment>
+              ))}
+            </div>
+          ))}
+          {noteText && <div className="card__sub card__note">{metaLink({ text: noteText, to: 'episode' })}</div>}
         </div>
-        {lines.map((l, i) => (
-          <div key={i} className="card__sub">
-            {l}
+      ) : (
+        <Link to={href} className="card__meta" tabIndex={-1} aria-hidden>
+          <div className="card__title" title={text.title}>
+            {text.title}
           </div>
-        ))}
-        {(note !== undefined ? note : variant === 'thumb' ? remaining : null) && <div className="card__sub card__note">{note !== undefined ? note : remaining}</div>}
-      </Link>
+          {lines.map((l, i) => (
+            <div key={i} className="card__sub">
+              {l}
+            </div>
+          ))}
+          {noteText && <div className="card__sub card__note">{noteText}</div>}
+        </Link>
+      )}
     </div>
   );
 });

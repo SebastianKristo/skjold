@@ -4,7 +4,7 @@ import no.skjold.core.model.ItemType
 
 /**
  * Tittelen i spilleren er lenker (eierens ønske 2.12.2026): serienavnet (eller filmnavnet) åpner serien (filmen),
- * «S3» åpner sesongen og «E9» åpner episoden. Samme regel som web (web/src/player/titleLinks.ts) og Apple-appene.
+ * «S3» åpner sesongen, og «E9» og episodenavnet åpner episoden. Samme regel som web (web/src/player/titleLinks.ts) og Apple-appene.
  *
  * [label] er teksten som vises, [itemId] siden som åpnes (null når vi ikke vet hvor den er) og [target] hva siden er
  * («serien Doc») – TalkBack sier «Åpne serien Doc», og «Gå til»-panelet på TV viser «Serien Doc».

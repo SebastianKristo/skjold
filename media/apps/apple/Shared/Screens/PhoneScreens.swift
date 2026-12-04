@@ -77,50 +77,80 @@ struct SiloPosterCard: View {
     var leadingPill: String?
 
     var body: some View {
-        NavigationLink(value: Route.item(item.id)) {
+        if item.hasCardTextLinks {
+            // Episoder: plakaten er kortet (åpner episoden som før); serienavnet og episodelinjen under er egne lenker.
             VStack(alignment: .leading, spacing: 8) {
-                ArtworkView(url: model.api.imageURL(item.posterUrl, width: ImageWidth.poster), aspectRatio: 2.0 / 3.0,
-                            cornerRadius: PhoneMetrics.posterRadius, placeholderSymbol: item.type == .movie ? "film" : "tv")
-                    // Fixed height in rows: otherwise a card with a two-line title got less height from the row and its
-                    // poster shrank (TestFlight 30.11.2026 – «to forskjellige størrelser»)
-                    .frame(width: width, height: width.map { $0 * 1.5 })
-                    .overlay(alignment: .topLeading) {
-                        QualityPills(badges: item.badges, leading: leadingPill).padding(8)
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        PlayedBadge(item: item).padding(6)
-                    }
-                    .overlay(alignment: .bottom) {
-                        if item.userData.isResumable {
-                            ProgressBar(value: item.userData.progress).padding(8)
-                        }
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: PhoneMetrics.posterRadius, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5)
-                    }
-                    .skjoldZoomSource(item.id, cornerRadius: PhoneMetrics.posterRadius)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.cardTitle)
-                        .font(.sora(16, .semibold, relativeTo: .headline))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2, reservesSpace: width != nil)
-                        .multilineTextAlignment(.leading)
-                    if let line = subtitle ?? defaultSubtitle {
-                        Text(line)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
+                NavigationLink(value: Route.item(item.id)) { artwork.contentShape(Rectangle()) }
+                    .skjoldCardPress()
+                    .accessibilityLabel(accessibilityText)
+                captionLines(links: true)
             }
             .frame(width: width, alignment: .leading)
             .fixedSize(horizontal: false, vertical: width != nil)
-            .contentShape(Rectangle())
+            .itemContextMenu(item)
+        } else {
+            NavigationLink(value: Route.item(item.id)) {
+                VStack(alignment: .leading, spacing: 8) {
+                    artwork
+                    captionLines(links: false)
+                }
+                .frame(width: width, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: width != nil)
+                .contentShape(Rectangle())
+            }
+            .skjoldCardPress()
+            .itemContextMenu(item)
+            .accessibilityLabel(accessibilityText)
         }
-        .skjoldCardPress()
-        .itemContextMenu(item)
-        .accessibilityLabel([item.cardTitle, subtitle ?? defaultSubtitle].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private var artwork: some View {
+        ArtworkView(url: model.api.imageURL(item.posterUrl, width: ImageWidth.poster), aspectRatio: 2.0 / 3.0,
+                    cornerRadius: PhoneMetrics.posterRadius, placeholderSymbol: item.type == .movie ? "film" : "tv")
+            // Fixed height in rows: otherwise a card with a two-line title got less height from the row and its
+            // poster shrank (TestFlight 30.11.2026 – «to forskjellige størrelser»)
+            .frame(width: width, height: width.map { $0 * 1.5 })
+            .overlay(alignment: .topLeading) {
+                QualityPills(badges: item.badges, leading: leadingPill).padding(8)
+            }
+            .overlay(alignment: .topTrailing) {
+                PlayedBadge(item: item).padding(6)
+            }
+            .overlay(alignment: .bottom) {
+                if item.userData.isResumable {
+                    ProgressBar(value: item.userData.progress).padding(8)
+                }
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: PhoneMetrics.posterRadius, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5)
+            }
+            .skjoldZoomSource(item.id, cornerRadius: PhoneMetrics.posterRadius)
+    }
+
+    /// Tittelen og linjen under. Med `links` (episoder) åpner serienavnet serien og linjen episoden (CardTextLink).
+    private func captionLines(links: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Group {
+                if links { CardTextLink(show: item) } else { Text(item.cardTitle) }
+            }
+            .font(.sora(16, .semibold, relativeTo: .headline))
+            .foregroundStyle(.primary)
+            .lineLimit(2, reservesSpace: width != nil)
+            .multilineTextAlignment(.leading)
+            if let line = subtitle ?? defaultSubtitle {
+                Group {
+                    if links { CardTextLink(episode: item, text: line) } else { Text(line) }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+        }
+    }
+
+    private var accessibilityText: String {
+        [item.cardTitle, subtitle ?? defaultSubtitle].compactMap { $0 }.joined(separator: ", ")
     }
 
     private var defaultSubtitle: String? {
@@ -143,46 +173,70 @@ struct PadPosterCard: View {
     static let radius: CGFloat = 7
 
     var body: some View {
-        NavigationLink(value: Route.item(item.id)) {
+        if item.hasCardTextLinks {
+            // Episoder: plakaten er kortet (åpner episoden som før); serienavnet og «S1 • E10» under er egne lenker.
             VStack(alignment: .leading, spacing: 8.5) {
-                ArtworkView(url: model.api.imageURL(item.posterUrl, width: ImageWidth.poster), aspectRatio: 2.0 / 3.0,
-                            cornerRadius: Self.radius, placeholderSymbol: item.type == .movie ? "film" : "tv")
-                    .frame(width: width, height: width.map { $0 * 1.5 })
-                    .overlay(alignment: .topTrailing) { badge }
-                    .overlay(alignment: .bottom) {
-                        if item.userData.isResumable {
-                            PadProgress(value: item.userData.progress)
-                                .padding(.horizontal, 5)
-                                .padding(.bottom, 5)
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
-                    .skjoldZoomSource(item.id, cornerRadius: Self.radius)
-                VStack(alignment: .leading, spacing: 1.5) {
-                    Text(item.cardTitle)
-                        .font(.system(size: 13.5, weight: .regular))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    if let line = subtitle ?? defaultSubtitle {
-                        Text(line)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.62))
-                            .lineLimit(1)
-                    }
-                    if let detail, !detail.isEmpty {
-                        Text(detail)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.62))
-                            .lineLimit(1)
-                    }
-                }
+                NavigationLink(value: Route.item(item.id)) { artwork.contentShape(Rectangle()) }
+                    .skjoldCardPress()
+                    .accessibilityLabel(accessibilityText)
+                captionLines(links: true)
             }
             .frame(width: width, alignment: .leading)
-            .contentShape(Rectangle())
+            .itemContextMenu(item)
+        } else {
+            NavigationLink(value: Route.item(item.id)) {
+                VStack(alignment: .leading, spacing: 8.5) {
+                    artwork
+                    captionLines(links: false)
+                }
+                .frame(width: width, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .skjoldCardPress()
+            .itemContextMenu(item)
+            .accessibilityLabel(accessibilityText)
         }
-        .skjoldCardPress()
-        .itemContextMenu(item)
-        .accessibilityLabel([item.cardTitle, subtitle ?? defaultSubtitle, detail].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private var artwork: some View {
+        ArtworkView(url: model.api.imageURL(item.posterUrl, width: ImageWidth.poster), aspectRatio: 2.0 / 3.0,
+                    cornerRadius: Self.radius, placeholderSymbol: item.type == .movie ? "film" : "tv")
+            .frame(width: width, height: width.map { $0 * 1.5 })
+            .overlay(alignment: .topTrailing) { badge }
+            .overlay(alignment: .bottom) {
+                if item.userData.isResumable {
+                    PadProgress(value: item.userData.progress)
+                        .padding(.horizontal, 5)
+                        .padding(.bottom, 5)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+            .skjoldZoomSource(item.id, cornerRadius: Self.radius)
+    }
+
+    /// Tittelen og linjene under. Med `links` (episoder) åpner serienavnet serien og resten episoden (CardTextLink).
+    private func captionLines(links: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1.5) {
+            Group {
+                if links { CardTextLink(show: item) } else { Text(item.cardTitle) }
+            }
+            .font(.system(size: 13.5, weight: .regular))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            let lines = [subtitle ?? defaultSubtitle, detail].compactMap { $0 }.filter { !$0.isEmpty }
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Group {
+                    if links { CardTextLink(episode: item, text: line) } else { Text(line) }
+                }
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.62))
+                .lineLimit(1)
+            }
+        }
+    }
+
+    private var accessibilityText: String {
+        [item.cardTitle, subtitle ?? defaultSubtitle, detail].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// Plex: en mørk firkant i hjørnet (31 pt, avrundet nede til venstre) med antallet usette, eller en hvit hake når
@@ -365,51 +419,78 @@ struct SiloContinueCard: View {
     var width: CGFloat = PhoneMetrics.continueWidth
 
     var body: some View {
-        Button { model.play(item.id) } label: {
+        if item.hasCardTextLinks {
+            // Episoder: bildet spiller av som før; serienavnet og episodelinjene under er egne lenker (CardTextLink).
             VStack(alignment: .leading, spacing: 8) {
-                ArtworkView(url: model.api.imageURL(item.landscapeImagePath, width: ImageWidth.thumb), aspectRatio: 16.0 / 9.0,
-                            cornerRadius: 18, placeholderSymbol: "play.rectangle")
-                    .overlay(alignment: .topLeading) {
-                        QualityPills(badges: item.badges, size: 11).padding(10)
-                    }
-                    .overlay {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 54, height: 54)
-                            .skjoldGlass(.clear, in: Circle())
-                    }
-                    .overlay(alignment: .bottom) {
-                        if item.userData.isResumable {
-                            ProgressBar(value: item.userData.progress)
-                                .padding(.horizontal, 14)
-                                .padding(.bottom, 12)
-                        }
-                    }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.cardTitle)
-                        .font(.sora(17, .semibold, relativeTo: .headline))
-                        .lineLimit(1)
-                    if let line {
-                        Text(line)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    if item.type == .episode, let facts = item.episodeFacts {
-                        Text(facts)
-                            .font(.footnote)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
-                }
+                Button { model.play(item.id) } label: { artwork.contentShape(Rectangle()) }
+                    .skjoldCardPress()
+                    .accessibilityLabel("Spill av \(item.cardTitle)")
+                captionLines(links: true)
             }
             .frame(width: width, alignment: .leading)
-            .contentShape(Rectangle())
+            .itemContextMenu(item)
+        } else {
+            Button { model.play(item.id) } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    artwork
+                    captionLines(links: false)
+                }
+                .frame(width: width, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .skjoldCardPress()
+            .itemContextMenu(item)
+            .accessibilityLabel("Spill av \(item.cardTitle)")
         }
-        .skjoldCardPress()
-        .itemContextMenu(item)
-        .accessibilityLabel("Spill av \(item.cardTitle)")
+    }
+
+    private var artwork: some View {
+        ArtworkView(url: model.api.imageURL(item.landscapeImagePath, width: ImageWidth.thumb), aspectRatio: 16.0 / 9.0,
+                    cornerRadius: 18, placeholderSymbol: "play.rectangle")
+            .overlay(alignment: .topLeading) {
+                QualityPills(badges: item.badges, size: 11).padding(10)
+            }
+            .overlay {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 54, height: 54)
+                    .skjoldGlass(.clear, in: Circle())
+            }
+            .overlay(alignment: .bottom) {
+                if item.userData.isResumable {
+                    ProgressBar(value: item.userData.progress)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 12)
+                }
+            }
+    }
+
+    /// Tittelen og linjene under. Med `links` (episoder) åpner serienavnet serien og resten episoden.
+    private func captionLines(links: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Group {
+                if links { CardTextLink(show: item) } else { Text(item.cardTitle) }
+            }
+            .font(.sora(17, .semibold, relativeTo: .headline))
+            .lineLimit(1)
+            if let line {
+                Group {
+                    if links { CardTextLink(episode: item, text: line) } else { Text(line) }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            if item.type == .episode, let facts = item.episodeFacts {
+                Group {
+                    if links { CardTextLink(episode: item, text: facts) } else { Text(facts) }
+                }
+                .font(.footnote)
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+            }
+        }
     }
 
     private var line: String? {
