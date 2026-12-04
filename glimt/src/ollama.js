@@ -188,13 +188,29 @@ function lagOllama({ urler, nokkel = '', fetch: hent = fetch, cacheMs = 15000, t
     return { url: rekke[0], rekke };
   }
 
+  /** true når Ollama på url svarer på /api/ps og modellen ikke er lastet inn. Ukjent (feil, tidsavbrudd, 404) → false. */
+  async function erKald(url, modell) {
+    try {
+      const r = await hent(url + '/api/ps', { headers: hoder(false), signal: AbortSignal.timeout(1500) });
+      if (!r.ok) return false;
+      const j = await r.json();
+      if (!Array.isArray(j.models)) return false;
+      const navn = n => String(n || '').replace(/:latest$/, '');
+      return !j.models.some(m => navn(m.name || m.model) === navn(modell));
+    } catch (e) { return false }
+  }
+
   /**
    * Strømmer et svar fra /api/chat. Gir { innhold, tenking } for hver bit og til slutt { ferdig: true, info }.
-   * Via Skjoldlab kommer også { ko: { status: 'venter'|'i_gang', plass } } mens kallet står i kø (innhold og tenking er tomme).
+   * Via Skjoldlab kommer også { ko: { status: 'venter'|'i_gang', plass, kald } } mens kallet står i kø eller modellen lastes inn
+   * (innhold og tenking er tomme). Rett mot Ollama kommer { ko: { status: 'i_gang', kald: true } } når modellen ikke er lastet inn.
    * melding: [{ role, content, images? }]. tenk: true/false/undefined (undefined = la være). valg: Ollama-options.
    */
   async function* chat({ modell, meldinger, tenk, valg = {}, signal, keepAlive }) {
     const { rekke } = await finnServer(modell);
+    // Rett mot Ollama: er modellen ikke lastet inn, si fra før svaret starter («Laster inn modellen …»).
+    // Skjoldlab-inngangen har ikke /api/ps (404), men sender den samme beskjeden selv.
+    if (await erKald(rekke[0], modell)) yield { ko: { status: 'i_gang', plass: 0, kald: true }, innhold: '', tenking: '' };
     let r = null, url = '', sisteFeil = null;
     for (const u of rekke) {
       url = u;
@@ -223,7 +239,7 @@ function lagOllama({ urler, nokkel = '', fetch: hent = fetch, cacheMs = 15000, t
       let j; try { j = JSON.parse(l) } catch (e) { return null }
       if (j.error) throw svarFeil(url, 500, j.error, modell);
       // Køstatus fra Skjoldlab-inngangen (tom bit med skjoldlab.ko).
-      if (j.skjoldlab && j.skjoldlab.ko) return { ko: { status: String(j.skjoldlab.ko), plass: Number(j.skjoldlab.plass) || 0 }, innhold: '', tenking: '' };
+      if (j.skjoldlab && j.skjoldlab.ko) return { ko: { status: String(j.skjoldlab.ko), plass: Number(j.skjoldlab.plass) || 0, kald: !!j.skjoldlab.kald }, innhold: '', tenking: '' };
       const m = j.message || {};
       const d = del(m.content || '');
       const ut = { innhold: d.innhold, tenking: (m.thinking || '') + d.tenking };

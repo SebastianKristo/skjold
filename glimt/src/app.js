@@ -247,7 +247,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
         try {
           for await (const d of ollama.chat({ modell, meldinger, tenk, valg, signal: ac.signal, keepAlive: innst.keepAlive() || undefined })) {
             if (d.ferdig) { info = d.info; continue }
-            if (d.ko) { skriv({ t: 'ko', status: d.ko.status, plass: d.ko.plass }); continue }   // venter i Skjoldlabs kø
+            if (d.ko) { skriv({ t: 'ko', status: d.ko.status, plass: d.ko.plass, kald: !!d.ko.kald }); continue }   // kø i Skjoldlab, eller modellen lastes inn
             if (d.tenking) { tenking += d.tenking; skriv({ t: 'tenk', d: d.tenking }) }
             if (d.innhold) { innhold += d.innhold; skriv({ t: 'tekst', d: d.innhold }) }
             if (Date.now() - sistLagret > 2000) { lagre(); sistLagret = Date.now() }

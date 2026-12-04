@@ -692,6 +692,19 @@ async function send(kropp, tømFelt = () => {}) {
   };
   const planlegg = () => { if (!tegnPlanlagt) { tegnPlanlagt = true; requestAnimationFrame(tegn); } };
 
+  // Teller sekundene mens modellen lastes inn, til teksten kommer (da forsvinner .ko-tid).
+  let lasterUr = null;
+  const lasterTid = (boks) => {
+    clearInterval(lasterUr);
+    const fra = Date.now();
+    lasterUr = setInterval(() => {
+      const t = boks.isConnected && boks.querySelector('.ko-tid');
+      if (!t) { clearInterval(lasterUr); lasterUr = null; return; }
+      const s = Math.round((Date.now() - fra) / 1000);
+      t.textContent = s >= 3 ? `${s} s` : '';
+    }, 1000);
+  };
+
   const behandle = (hd) => {
     if (st.løsne) return;
     if (hd.t === 'bruker') {
@@ -711,9 +724,14 @@ async function send(kropp, tømFelt = () => {}) {
     } else if (hd.t === 'ko') {
       // Skjoldlab bruker modellen: kallet står i kø der. Vis det, så det ikke ser ut som Glimt henger.
       if (el && !m.innhold && !m.tenking) {
+        const prikker = '<span class="venter"><i></i><i></i><i></i></span>';
         el.querySelector('.innhold').innerHTML = hd.status === 'venter'
-          ? `<span class="ko-status"><span class="venter"><i></i><i></i><i></i></span> Venter på tur hos Skjoldlab …${hd.plass > 1 ? ` (${hd.plass - 1} foran)` : ''}</span>`
-          : '<span class="venter"><i></i><i></i><i></i></span>';
+          ? `<span class="ko-status">${prikker} Venter på tur hos Skjoldlab …${hd.plass > 1 ? ` (${hd.plass - 1} foran)` : ''}</span>`
+          : hd.kald
+            // Modellen må lastes inn i minnet først. Det kan ta et minutt eller to for store modeller.
+            ? `<span class="ko-status">${prikker} Laster inn modellen${m.modell ? ` ${esc(m.modell)}` : ''} … <span class="ko-tid"></span></span>`
+            : prikker;
+        lasterTid(el);
         tilBunnen();
       }
     } else if (hd.t === 'tenk') {

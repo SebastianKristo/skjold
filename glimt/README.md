@@ -23,7 +23,8 @@ OLLAMA_URL=http://192.168.1.20:3000/api/ai/ollama OLLAMA_NOKKEL=skl_… npm star
 ```
 
 Adressen og nøkkelen kan også settes i appen (Innstillinger → Ollama), som viser om Glimt går via Skjoldlab eller rett til
-Ollama. Mens Skjoldlab bruker modellen, viser chatten «Venter på tur hos Skjoldlab …».
+Ollama. Mens Skjoldlab bruker modellen, viser chatten «Venter på tur hos Skjoldlab …». Må modellen lastes inn i minnet
+først, viser den «Laster inn modellen …» med sekunder (det kan ta et minutt eller to for store modeller).
 
 **Samme Glimt som i Skjoldlab:** med Glimt i Skjoldlab deler brukeren minnet, samtalene og personligheten med Glimt i
 Skjoldlab. Skjoldlab er kilden, og økonomi og helse forlater aldri Skjoldlab. Admin gir tjenestenøkkelen rettigheten «Glimt for

@@ -36,8 +36,10 @@ Pek `OLLAMA_URL` dit og sett `OLLAMA_NOKKEL` til en tjenestenøkkel fra Skjoldla
 - `GET /api/admin/status` sier `via: 'skjoldlab'` eller `via: 'ollama'` per adresse (inngangen sender `skjoldlab.inngang` i
   `/api/version`), og `nokkel: true` når en nøkkel er satt. Innstillinger → Ollama viser det.
 - Venter kallet i Skjoldlabs kø, sender inngangen tomme linjer med `skjoldlab: {ko: 'venter', plass}` og så
-  `{ko: 'i_gang'}`. Glimt sender dem videre til appen som `{t: 'ko', status, plass}`, og appen viser «Venter på tur hos
-  Skjoldlab …». Køstatusen lagres ikke og sendes ikke videre i tjeneste-API-et.
+  `{ko: 'i_gang', kald}`. Glimt sender dem videre til appen som `{t: 'ko', status, plass, kald}`, og appen viser «Venter på tur
+  hos Skjoldlab …». `kald: true` betyr at modellen lastes inn, og da viser appen «Laster inn modellen …». Inngangen sender
+  `i_gang` med `kald: true` også når kallet ikke ventet. Rett mot Ollama ser Glimt det selv i `/api/ps` før kallet.
+  Køstatusen lagres ikke og sendes ikke videre i tjeneste-API-et.
 - Feil fra inngangen: 401 (nøkkelen mangler eller er feil) gir en melding om tjenestenøkkelen, 403 (modellen er ikke tillatt),
   429 (for mange forespørsler).
 
