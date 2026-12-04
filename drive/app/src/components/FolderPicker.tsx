@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { api } from '../api';
 import { breadcrumbs, isInside, joinPath, nameError } from '../core/paths';
 import { sortEntries } from '../core/sort';

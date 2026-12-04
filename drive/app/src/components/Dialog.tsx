@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { colors, currentScheme, fonts, radius, themed } from '../theme';
 import { useToast } from '../store';
 import { Icon, type IconName } from './Icon';

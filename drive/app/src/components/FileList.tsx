@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { visNavn } from '../core/snarvei';
-import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { folderColor, labelColor } from '../core/color';
 import { formatBytes, formatDate } from '../core/format';
 import { isPinned } from '../core/offline';

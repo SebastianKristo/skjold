@@ -1,4 +1,5 @@
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { visNavn } from '../core/snarvei';
 import { router } from 'expo-router';
 import { move, remove, rename, sendTo, shareLink, toggleOffline, toggleStar } from '../actions';

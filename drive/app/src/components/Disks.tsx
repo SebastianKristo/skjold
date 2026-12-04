@@ -1,4 +1,5 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { api } from '../api';
 import type { Disk } from '../core/types';

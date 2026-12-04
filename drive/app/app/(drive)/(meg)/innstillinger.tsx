@@ -1,4 +1,5 @@
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';

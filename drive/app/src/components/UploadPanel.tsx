@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { formatBytes } from '../core/format';
 import { cancelUpload, clearFinished, useUploads } from '../uploads';
 import { colors, radius, themed } from '../theme';
