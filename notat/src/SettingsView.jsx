@@ -264,7 +264,7 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
       </div>
     </div>)}
   </div>;
-  return <div style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'var(--bg)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)' }}>
+  return <div className="anim-side-ark" style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'var(--bg)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)' }}>
     <div className="drag" style={{ height: 52, flex: 'none', display: 'flex', alignItems: 'center', gap: 12, padding: '0 18px', boxShadow: 'inset 0 -1px 0 var(--line)' }}>
       {!wide && tab ? <span className="nodrag" onClick={() => setTab(null)} style={{ cursor: 'pointer', display: 'flex' }}><Icon.back /></span> : null}
       <span style={{ fontSize: 17, fontWeight: 700, flex: 1 }}>{!wide && current ? current.label : 'Innstillinger'}</span>

@@ -35,7 +35,9 @@ export const BrandWordmark = ({ height = 24 }) => <span className="onb-wordmark"
   <span className="onb-wordmark__text" aria-hidden="true" style={{ fontSize: height * 0.78 }}>SKJOLD<span className="onb-wordmark__product">NOTAT</span></span>
 </span>;
 
-export function OnboardingScaffold({ warm, top, children }) {
+// Header øverst (tilbakeknapp når det finnes en, og SKJOLD NOTAT), serverbrikken over tittelen.
+// Innholdet glir inn (onboarding.css), og glir inn på nytt når skjermen byttes (key i Auth.jsx).
+export function OnboardingScaffold({ warm, back, chip, top, children }) {
   return <div className={`onb ${warm ? 'onb--warm' : ''}`}>
     <div className="drag" />
     <div className="onb__bg" aria-hidden="true">
@@ -45,8 +47,8 @@ export function OnboardingScaffold({ warm, top, children }) {
       <div className="onb__fade" />
     </div>
     <main className="onb__inner">
-      <div className="onb__top">{top}</div>
-      <div className="onb__bottom">{children}</div>
+      <header className="onb__top">{top ?? <>{back}<span className="onb__merke"><BrandWordmark height={back ? 20 : 24} /></span></>}</header>
+      <div className="onb__bottom">{chip && <div className="onb__chiprad">{chip}</div>}{children}</div>
     </main>
   </div>;
 }
