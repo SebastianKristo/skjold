@@ -34,7 +34,10 @@ function nettFeil(url, e) {
   const årsak = (e && e.cause && (e.cause.code || e.cause.message)) || (e && e.name === 'TimeoutError' ? 'tidsavbrudd' : e && e.message) || '';
   const hvorfor = /ECONNREFUSED/.test(årsak) ? 'ingen svarer på porten' : /ENOTFOUND|EAI_AGAIN/.test(årsak) ? 'fant ikke adressen'
     : /tidsavbrudd|ETIMEDOUT|Timeout/i.test(årsak) ? 'svarte ikke i tide' : /EHOSTUNREACH|ENETUNREACH/.test(årsak) ? 'nås ikke på nettet' : årsak;
-  return new OllamaFeil(`Får ikke kontakt med Ollama på ${url}${hvorfor ? ` (${hvorfor})` : ''}. Sjekk at Ollama kjører og at OLLAMA_HOST=0.0.0.0 er satt på serveren.`,
+  const tekst = /\/api\/ai\/ollama\/?$/.test(String(url))
+    ? `Får ikke kontakt med Skjoldlab på ${url}${hvorfor ? ` (${hvorfor})` : ''}. Sjekk at adressen er den du åpner Skjoldlab på (ikke Ollama-maskinen), at Skjoldlab er oppdatert og at porten er åpen for nettet (BIND_ADDR=0.0.0.0 med Docker Compose).`
+    : `Får ikke kontakt med Ollama på ${url}${hvorfor ? ` (${hvorfor})` : ''}. Sjekk at Ollama kjører og at OLLAMA_HOST=0.0.0.0 er satt på serveren.`;
+  return new OllamaFeil(tekst,
     { status: 503, kode: 'ingen-kontakt', url });
 }
 
