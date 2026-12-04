@@ -48,3 +48,8 @@ test('id-lenker får sidens navn på en publisert side', () => {
   const h = pageHtml({ title: 'T', blocks: [{ type: 'p', text: 'Se [[#k1]], [[#k1|her]] og [[#borte]]' }] }, { title: 'T', pages: { k1: { title: 'Karnaugh' }, borte: { title: 'X', trashed: 1 } } });
   assert.match(h, /<p>Se Karnaugh, her og Slettet side<\/p>/);
 });
+
+test('utskrift: ligninger deles ikke over to sider', () => {
+  const h = pageHtml({ title: 'M', blocks: [{ type: 'math', text: 'x^2' }] }, { title: 'M' });
+  assert.match(h, /@media print\{[^\n]*\.math,\.mdisp,\.katex-display[^}]*break-inside:avoid/);
+});

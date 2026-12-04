@@ -1,9 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { forAi } from './lenker.js';
 
 // USD per million tokens (inn, ut) for budsjettestimat. Ukjente modeller regnes som Opus.
 const CLAUDE_PRICE = { opus: [4, 20], sonnet: [2, 10], haiku: [0.1, 0.5], fable: [10, 50] };
 const USD_NOK = 10.5;
-const SYSTEM = 'Du er Skjold Notat AI, en hjelpsom assistent i notatappen Skjold Notat. Svar kort og på norsk.';
+const SYSTEM = 'Du er Skjold Notat AI, en hjelpsom assistent i notatappen Skjold Notat. Svar kort og på norsk. Lenker til andre sider skrives [[Sidenavn]].';
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
 
 const on = v => v === 'true';
@@ -106,7 +107,9 @@ export function createAI({ db, settings }) {
   const streams = { ollama: ollamaStream, gemini: geminiStream, claude: claudeStream };
 
   // Velger leverandør og modell, med reserve til Ollama hvis en skytjeneste feiler.
-  async function run({ model, prompt, context = {} }, write) {
+  // pages er arbeidsområdet til brukeren: lenker som [[#id]] i teksten blir [[Tittel]] før den sendes til KI.
+  async function run({ model, prompt, context = {} }, write, { pages = {} } = {}) {
+    prompt = forAi(String(prompt ?? ''), pages);
     let [provider, ...rest] = (model || settings.default_model || '').split(':'); let name = rest.join(':');
     if (!streams[provider]) { provider = 'ollama'; name = ''; }
     const notes = [];
@@ -119,7 +122,7 @@ export function createAI({ db, settings }) {
         name = avail.includes(def) ? def : avail[0] || name || 'llama3.1:8b';
       }
     } else if (!name) name = settings[provider + '_model'];
-    const system = SYSTEM + (context.text ? `\n\nSiden brukeren har åpen:\n"""\n${String(context.text).slice(0, 30000)}\n"""` : '');
+    const system = SYSTEM + (context.text ? `\n\nSiden brukeren har åpen:\n"""\n${forAi(String(context.text), pages).slice(0, 30000)}\n"""` : '');
 
     const go = async (p, m) => { let any = false; for await (const t of streams[p](m, system, prompt)) { if (t) { any = true; write(t); } } return any; };
     if (notes.length) write(notes.join(' ') + '\n\n');

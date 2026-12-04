@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pageHtml, katexAsset } from './publish.js';
+import { pageForAi, fromAi } from './lenker.js';
 
 // Funksjoner utover synk og AI: filer, personer, sikkerhet, publisering, historikk,
 // webhooks, API-nøkler/MCP, transkribering og kalenderabonnement.
@@ -73,12 +74,12 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
   }
 
   // ---------- MCP (JSON-RPC over HTTP) ----------
-  const textOf = p => [p.title, ...(p.blocks || []).map(b => [b.text, b.body].filter(Boolean).join('\n'))].filter(Boolean).join('\n');
+  // KI-en ser lenker som [[Tittel]] (ikke [[#id]]), og [[Tittel]] den skriver blir [[#id]] når tittelen er entydig
   const MCP_TOOLS = [
     { name: 'search_pages', description: 'Søk i sidene i Skjold Notat etter tittel eller innhold.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
     { name: 'read_page', description: 'Les hele innholdet i en side.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
-    { name: 'create_page', description: 'Lag en ny side med tittel og tekst (avsnitt skilles med tom linje).', inputSchema: { type: 'object', properties: { title: { type: 'string' }, text: { type: 'string' } }, required: ['title'] } },
-    { name: 'append_to_page', description: 'Legg til tekst nederst i en side.', inputSchema: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'] } }
+    { name: 'create_page', description: 'Lag en ny side med tittel og tekst (avsnitt skilles med tom linje). Lenk til andre sider med [[Sidenavn]].', inputSchema: { type: 'object', properties: { title: { type: 'string' }, text: { type: 'string' } }, required: ['title'] } },
+    { name: 'append_to_page', description: 'Legg til tekst nederst i en side. Lenk til andre sider med [[Sidenavn]].', inputSchema: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'] } }
   ];
   async function saveWs(uid, f) {
     const c = await db.connect();
@@ -91,22 +92,22 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
     } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
   }
   const rid = () => crypto.randomBytes(5).toString('base64url');
-  const toBlocks = text => String(text || '').split(/\n{2,}/).map(t => t.trim()).filter(Boolean).map(t => ({ id: rid(), type: /^#{1,3} /.test(t) ? 'h' : 'p', text: t.replace(/^#{1,3} /, '') }));
+  const toBlocks = (text, pages = {}) => String(fromAi(text || '', pages)).split(/\n{2,}/).map(t => t.trim()).filter(Boolean).map(t => ({ id: rid(), type: /^#{1,3} /.test(t) ? 'h' : 'p', text: t.replace(/^#{1,3} /, '') }));
   async function mcpCall(uid, name, args) {
     const ws = await workspace(uid), pages = ws.pages || {};
     if (name === 'search_pages') {
       const q = String(args.query || '').toLowerCase();
-      return Object.entries(pages).filter(([, p]) => !p.trashed && textOf(p).toLowerCase().includes(q)).slice(0, 20).map(([id, p]) => `${id}: ${p.title || 'Uten tittel'}`).join('\n') || 'Ingen treff.';
+      return Object.entries(pages).filter(([, p]) => !p.trashed && pageForAi(p, pages).toLowerCase().includes(q)).slice(0, 20).map(([id, p]) => `${id}: ${p.title || 'Uten tittel'}`).join('\n') || 'Ingen treff.';
     }
-    if (name === 'read_page') { const p = pages[args.id]; if (!p) throw new Error('Fant ikke siden'); return textOf(p); }
+    if (name === 'read_page') { const p = pages[args.id]; if (!p) throw new Error('Fant ikke siden'); return pageForAi(p, pages); }
     if (name === 'create_page') {
       const id = 'p' + rid();
-      await saveWs(uid, d => ({ ...d, pages: { ...d.pages, [id]: { icon: 'doc', title: args.title, props: [], blocks: toBlocks(args.text), t: Date.now() } }, priv: [id, ...(d.priv || [])] }));
+      await saveWs(uid, d => ({ ...d, pages: { ...d.pages, [id]: { icon: 'doc', title: args.title, props: [], blocks: toBlocks(args.text, d.pages), t: Date.now() } }, priv: [id, ...(d.priv || [])] }));
       return `Opprettet siden ${id}.`;
     }
     if (name === 'append_to_page') {
       if (!pages[args.id]) throw new Error('Fant ikke siden');
-      await saveWs(uid, d => ({ ...d, pages: { ...d.pages, [args.id]: { ...d.pages[args.id], blocks: [...(d.pages[args.id].blocks || []), ...toBlocks(args.text)], t: Date.now() } } }));
+      await saveWs(uid, d => ({ ...d, pages: { ...d.pages, [args.id]: { ...d.pages[args.id], blocks: [...(d.pages[args.id].blocks || []), ...toBlocks(args.text, d.pages)], t: Date.now() } } }));
       return 'Lagt til.';
     }
     throw new Error('Ukjent verktøy');

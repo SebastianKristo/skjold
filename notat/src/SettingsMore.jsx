@@ -211,7 +211,7 @@ function ImportExport({ ctx }) {
         const pathOf = id => { const p = data.pages[id], name = (p.title || 'Uten tittel').replace(/[\\/:*?"<>|]/g, '-'); return p.parent && data.pages[p.parent] ? pathOf(p.parent) + '/' + name : name; };
         download(makeZip(live.map(([id, p]) => [pathOf(id) + '.md', pageToMd(p, data.pages)])), 'skjold-notat-eksport.zip'); }}>Last ned</button></Row>
       <Row label="JSON" desc="Alt innhold, for sikkerhetskopi eller flytting"><button style={btn()} onClick={() => { const { server, ...rest } = data; download(new Blob([JSON.stringify(rest, null, 2)], { type: 'application/json' }), 'skjold-notat.json'); }}>Last ned</button></Row>
-      <Row label="PDF" desc="Alle sider i ett dokument via utskriftsdialogen"><button style={btn()} onClick={() => printPages(live.map(([, p]) => p), fileUrl) || toast('Tillat popup-vinduer for å skrive ut')}>Skriv ut / lagre som PDF</button></Row>
+      <Row label="PDF" desc="Alle sider i ett dokument via utskriftsdialogen"><button style={btn()} onClick={() => printPages(live.map(([, p]) => p), fileUrl, data.pages) || toast('Tillat popup-vinduer for å skrive ut')}>Skriv ut / lagre som PDF</button></Row>
     </Group>
   </>;
 }

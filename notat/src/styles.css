@@ -59,7 +59,8 @@ input, button { -webkit-app-region: no-drag; }
 div:hover > .cover-actions { opacity: 1; }
 .peek h2 { font-size: 20px; margin: 18px 0 6px; } .peek .callout { background: var(--s2); border-radius: 8px; padding: 12px 14px; margin: 8px 0; }
 .peek .math { background: var(--s1); border-radius: 8px; padding: 12px; text-align: center; font: italic 19px Georgia, serif; } .peek blockquote { border-left: 3px solid var(--text); margin: 8px 0; padding-left: 12px; } .peek img { max-width: 100%; border-radius: 8px; }
-@media print { body { background: #fff; } }
+@media print { body { background: #fff; } .m-display, .m-block, .katex-display { break-inside: avoid; page-break-inside: avoid; } }
+.peek .math.k { background: none; font: inherit; } .peek .mdisp { display: block; text-align: center; margin: 6px 0; overflow-x: auto; }
 code, pre, kbd, samp, .mono { font-family: var(--mono); font-size: .92em; }
 ::selection { background: var(--selection); }
 a { color: var(--accent-fg); }

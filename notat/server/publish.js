@@ -106,6 +106,7 @@ main{max-width:720px;margin:0 auto;padding:56px 24px}.cover{height:200px;backgro
 .callout{background:#f1f1ef;border-radius:8px;padding:14px 16px;margin:10px 0}.math{background:#f7f7f5;border-radius:8px;padding:16px;text-align:center;font:italic 21px Georgia,serif;overflow-x:auto}.math.k{font:inherit;background:none!important}
 .mdisp{display:block;text-align:center;margin:8px 0;overflow-x:auto}pre{background:#f7f7f5;border-radius:8px;padding:12px 16px;overflow-x:auto;font-size:14px}
 .cols{display:flex;gap:46px;align-items:flex-start}.col{min-width:0}@media(max-width:640px){.cols{flex-direction:column;gap:0}.col{flex:none!important;width:100%}}
+@media print{body{background:#fff;color:#1c1c1d}main{padding:0}.math,.mdisp,.katex-display,pre,img{break-inside:avoid;page-break-inside:avoid}h2,h3,h4{break-after:avoid}.math,pre,.callout{background:#f7f7f5!important}}
 blockquote{border-left:3px solid currentColor;margin:10px 0;padding-left:14px}img{max-width:100%;border-radius:8px}footer{margin-top:48px;font-size:13px;opacity:.6}footer b{font-weight:600;letter-spacing:.2em}footer span{color:#d9a441}</style></head>
 <body>${page.cover ? `<div class="cover" style="background:${esc(page.cover)};background-size:cover;background-position:center"></div>` : ''}<main>${icon ? `<div class="icon">${icon}</div>` : ''}<h1>${esc(page.title || 'Uten tittel')}</h1>
 ${blocksHtml(page.blocks)}<footer>Publisert med <b>SKJOLD</b> <span>Notat</span></footer></main></body></html>`;

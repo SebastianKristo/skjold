@@ -6,7 +6,7 @@ import { configureApi, api, fileUrl, uploadFile, pickFile } from './api.js';
 import { printPages, pageToMd } from './io.js';
 import { ShareModal, HistoryModal, AnalyticsModal, CoverPicker, coverCss, Comments, MeetingModal, SidePeek, Modal } from './PageExtras.jsx';
 import Database, { AutomationsModal, RowProps, PickDb, Pop, newSchema, newView, migrateDatabases, dbRows, schemaOf, statusProp, dateProp, OPT_COLORS } from './Database.jsx';
-import { titleIndex, uniqueIndex, linkHtml, backlinks, linkingBlock, migrateLinks, toTitles, fromEdit, linkText, unlinkPage } from './links.js';
+import { titleIndex, uniqueIndex, linkHtml, backlinks, linkingBlock, migrateLinks, toTitles, fromEdit, linkText, unlinkPage, forAi, fromAi } from './links.js';
 import { parseMath, hasMath, replaceMath, richHtml, renderTex, katexReady, whenKatex } from './math.js';
 import { segments, moveBlock as moveIn, normalize, resize, emptyColumns } from './columns.js';
 import Graph from './Graph.jsx';
@@ -403,7 +403,8 @@ export default function App() {
   };
 
   const ctx = isPg ? (page.title || 'Uten tittel') : null;
-  const pageText = p => (p.blocks || []).map(b => b.text + (b.body ? '\n' + b.body : '')).join('\n');
+  // KI-en får lenker som [[Tittel]], ikke [[#id]] (serveren gjør det samme som sikring)
+  const pageText = p => forAi((p.blocks || []).map(b => b.text + (b.body ? '\n' + b.body : '')).join('\n'), pages);
   const reply = qq => /karnaugh/i.test(qq) ? 'Tre øvingsoppgaver:\n\n1. F(A,B,C,D) = Σm(0,2,5,7,8,10,13,15)\n2. F(A,B,C) = Σm(0,1,2,4,6) med X på 7\n3. Finn minimal POS for Σm(1,3,4,6)\n\nSkal jeg legge dem i Eksamensøving?'
     : /uke/i.test(qq) ? 'Denne uken:\n• Tir 09:00 Lab ELEK1100\n• Tir 14:00 Gruppemøte Øving 7\n• Ons 12:15 Forelesning MATA1100\n• Ons 23:59 Frist Øving 7\n\nKilder: Kalender · Øving 7 · Møtenotater 27. okt.'
     : /oppsummer/i.test(qq) ? `«${ctx || 'Øving 7'}» kort fortalt: ${(page.blocks || []).filter(b => b.type === 'p' || b.type === 'callout').map(b => b.text).slice(0, 2).join(' ') || 'Ingen tekst å oppsummere ennå.'}`
@@ -971,7 +972,7 @@ export default function App() {
       ['Kopier tekst', () => { navigator.clipboard?.writeText((p.title || '') + '\n\n' + pageText(p)); showToast('Kopiert'); }],
       ...(id.startsWith('s:') ? [] : [['Legg i Drive', () => leggIDrive(id)], ...(driveAdresse() ? [['Bytt Drive-adresse …', () => leggIDrive(id, true)]] : [])]),
       ['Send som e-post', () => { location.href = `mailto:?subject=${encodeURIComponent(p.title || 'Notat')}&body=${encodeURIComponent(pageText(p).slice(0, 1800))}`; }],
-      ['Eksporter som PDF', () => printPages([p], fileUrl) || showToast('Tillat popup-vinduer for å skrive ut')],
+      ['Eksporter som PDF', () => printPages([p], fileUrl, pages) || showToast('Tillat popup-vinduer for å skrive ut')],
       ['Lagre som mal', () => saveTemplate(id)],
       ['Spør AI om siden', () => { open(id); setAi(true); }],
       ...(p.db || p.shared ? [] : [['Flytt til papirkurven', () => deletePage(id)]])
@@ -1016,7 +1017,7 @@ export default function App() {
       ['Lagre som mal', '▤', () => saveTemplate(id)],
       ['Importer', <Icon.download size={16} />, () => { setSettingsTab('import'); setSettings(true); }],
       ['Eksporter som Markdown', '⇩', () => download((p.title || 'side').replace(/[\\/:*?"<>|]+/g, '-') + '.md', pageToMd(p, pages))],
-      ['Eksporter som PDF', '⇩', () => printPages([p], fileUrl) || showToast('Tillat popup-vinduer for å skrive ut')],
+      ['Eksporter som PDF', '⇩', () => printPages([p], fileUrl, pages) || showToast('Tillat popup-vinduer for å skrive ut')],
       ['Send som e-post', '✉', () => { location.href = `mailto:?subject=${encodeURIComponent(p.title || 'Notat')}&body=${encodeURIComponent(pageText(p).slice(0, 1800))}`; }],
       ...(shared ? [] : [['Legg i Skjold Drive', '⇪', () => leggIDrive(id)]]),
       ...(!p.parent || shared ? [] : [['Flytt til toppnivå', '⤒', () => setParent(id, null)]])
@@ -1044,12 +1045,15 @@ export default function App() {
       </div></>; };
 
   const meetingDone = r => {
+    // KI-teksten kan ha [[Tittel]]-lenker; entydige titler blir [[#id]] som når en side lastes
+    const ki = t => fromAi(t, pages);
+    r = { ...r, summary: ki(r.summary), decisions: r.decisions.map(ki), todos: r.todos.map(ki) };
     const id = 'p' + uid(), date = new Date().toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' });
     const blocks = [{ type: 'callout', icon: '🎙️', text: `Transkribert med whisper på serveren · ${r.minutes} min` }, { type: 'h', text: 'Sammendrag' }, { type: 'p', text: r.summary },
       ...(r.decisions.length ? [{ type: 'h', text: 'Beslutninger' }, ...r.decisions.map(t => ({ type: 'li', text: t }))] : []),
       ...(r.todos.length ? [{ type: 'h', text: 'Gjøremål' }, ...r.todos.map(t => ({ type: 'todo', text: t, done: false }))] : []),
       { type: 'toggle', text: 'Transkripsjon', body: r.transcript }].map(b => ({ id: uid(), ...b }));
-    setData(d => ({ ...d, pages: { ...d.pages, [id]: { icon: 'i:snakk:blå', title: `Møtenotater ${date}`, props: [{ k: 'Type', v: 'AI-møtenotat', c: 'yellow' }], blocks, t: Date.now(), todosToTasks: r.todos } }, priv: [id, ...d.priv] }));
+    setData(d => ({ ...d, pages: { ...d.pages, [id]: { icon: 'i:snakk:blå', title: `Møtenotater ${date}`, props: [{ k: 'Type', v: 'AI-møtenotat', c: 'yellow' }], blocks, t: Date.now(), todosToTasks: r.todos.map(t => linkText(t, pages)) } }, priv: [id, ...d.priv] }));
     addInbox({ a: 'M', who: 'Skjold Notat AI', t: 'lagde sammendrag av møtet ditt', page: `Møtenotater ${date}`, id });
     setModal(null); open(id); showToast('Møtenotat opprettet');
   };
