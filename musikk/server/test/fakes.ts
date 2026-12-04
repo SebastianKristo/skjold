@@ -75,7 +75,7 @@ export async function fakeNavidrome(user = 'seb', pass = 'hemmelig'): Promise<Fa
       case 'getLyricsBySongId':
         return ok({ lyricsList: { structuredLyrics: [{ synced: true, line: [{ start: 0, value: 'Første linje' }, { start: 4200, value: 'Andre linje' }] }] } });
       case 'getAlbum':
-        return ok({ album: { id: 'al-1', name: 'Vol. 1', artist: 'Åse Wentzel & Thor Raymond', coverArt: 'al-1', songCount: 1, song: [song('s-1', 'Min Hemmelighet', 'Åse Wentzel & Thor Raymond')] } });
+        return ok({ album: { id: 'al-1', name: 'Vol. 1', artist: 'Åse Wentzel & Thor Raymond', coverArt: 'al-1', songCount: 1, year: 1979, song: [song('s-1', 'Min Hemmelighet', 'Åse Wentzel & Thor Raymond')] } });
       case 'getPlaylists':
         return ok({ playlists: { playlist: [{ id: 'pl-1', name: 'Musikk', songCount: 2 }] } });
       case 'getStarred2':

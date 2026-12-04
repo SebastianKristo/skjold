@@ -66,6 +66,8 @@ export class NavidromeSource implements MediaSource {
       durationMs: s.duration ? s.duration * 1000 : undefined,
       coverId: this.p(s.coverArt),
       genre: s.genre,
+      year: s.year || undefined,
+      bpm: s.bpm || undefined,
       starred: Boolean(s.starred),
       quality: {
         codec: suffix || undefined,

@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
 
 // Grafikken i Klang Recap: et vridd bånd med skannelinjer, en pikseltunnel og piksel-trapper.
 // Alt tegnes med SVG ut fra enkle formler, så det skalerer til alle skjermer.
@@ -136,3 +136,64 @@ export function Fade({ width, height, color, from = 0.35, to = 0.75 }: { width: 
     </View>
   );
 }
+
+/**
+ * Årsringer til musikkalderen: ett bånd per tiår, eldst innerst som i en trestamme, og bredden er
+ * hvor mye du hørte på det tiåret. Tiåret du hører mest på, lyser i Skjold-gull; de andre er
+ * mørkere brune ringer med tynne vekstlinjer. Sentrum ligger under bildekanten, så ringene reiser
+ * seg opp fra bunnen.
+ */
+export const Aarsringer = memo(function Aarsringer({
+  width, height, fordeling, topp, top = 0.8,
+}: { width: number; height: number; fordeling: { tiar: number; andel: number }[]; topp: number; /** Hvor høyt ringene når (andel av høyden). */ top?: number }) {
+  // Sentrum under bildet, så bare toppen av stammen synes; bred nok til å dekke hele bredden.
+  const R = Math.max(height * (1 - top) * 2.6, width * 0.62);
+  const x = width / 2;
+  const y = height * top + R;
+  // Kjernen er alltid litt synlig; resten deles etter andelen (med et minimum så små tiår vises).
+  const kjerne = R * 0.12;
+  const vekter = fordeling.map((f) => Math.max(0.05, f.andel));
+  const sum = vekter.reduce((a, b) => a + b, 0) || 1;
+  const bands: { r0: number; r1: number; tiar: number }[] = [];
+  let r = kjerne;
+  fordeling.forEach((f, i) => {
+    const b = ((R - kjerne) * vekter[i]) / sum;
+    bands.push({ r0: r, r1: r + b, tiar: f.tiar });
+    r += b;
+  });
+  const GULL = ['#F0C46A', '#D9A441'];
+  const BRUN = ['#3A2A12', '#2A1E0E', '#45321A', '#241A0C'];
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Svg width={width} height={height}>
+        <Defs>
+          <LinearGradient id="aarFade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset={String(top - 0.02)} stopColor="#0B0B0C" stopOpacity="1" />
+            <Stop offset={String(top + 0.08)} stopColor="#0B0B0C" stopOpacity="0" />
+          </LinearGradient>
+          <LinearGradient id="aarBunn" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0.88" stopColor="#0B0B0C" stopOpacity="0" />
+            <Stop offset="1" stopColor="#0B0B0C" stopOpacity="0.6" />
+          </LinearGradient>
+        </Defs>
+        {[...bands].reverse().map((b, k) => {
+          const hot = b.tiar === topp;
+          const fill = hot ? GULL[0] : BRUN[k % BRUN.length];
+          const lines = Math.max(1, Math.round((b.r1 - b.r0) / 9));
+          return (
+            <G key={b.tiar}>
+              <Circle cx={x} cy={y} r={b.r1} fill={fill} />
+              {Array.from({ length: lines }, (_, j) => (
+                <Circle key={j} cx={x} cy={y} r={b.r0 + ((b.r1 - b.r0) * (j + 0.5)) / lines} fill="none" stroke={hot ? GULL[1] : '#0B0B0C'} strokeOpacity={hot ? 0.55 : 0.35} strokeWidth={1} />
+              ))}
+            </G>
+          );
+        })}
+        <Circle cx={x} cy={y} r={kjerne} fill="#120D06" />
+        <Rect x={0} y={0} width={width} height={height} fill="url(#aarFade)" />
+        {/* Litt mørkere helt nederst, så merket og «RECAP» synes over gullet. */}
+        <Rect x={0} y={0} width={width} height={height} fill="url(#aarBunn)" />
+      </Svg>
+    </View>
+  );
+});

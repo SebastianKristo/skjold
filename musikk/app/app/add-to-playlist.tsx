@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { success } from '../src/haptics';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../src/api';
 import { addTrackTo, pendingTracks } from '../src/addToPlaylist';
@@ -46,10 +46,8 @@ function AddDialog() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
 
-  if (!t) {
-    router.back();
-    return null;
-  }
+  // Lasta på nytt eller åpnet fra en lenke: ingenting å legge til, så gå til forsiden i stedet for en svart side.
+  if (!t) return <Redirect href="/" />;
   const what = many ? `${tracks.length} sanger` : `«${t.title}»`;
   const editable = new Set(info.data?.editable ?? []);
   const containing = new Set(info.data?.containing ?? []);
@@ -159,10 +157,8 @@ function AddToPlaylist() {
   const isOn = (id: string) => (id in changes ? changes[id] : initial.has(id));
   const toggle = (id: string) => setChanges((c) => ({ ...c, [id]: !isOn(id) }));
 
-  if (!t) {
-    router.back();
-    return null;
-  }
+  // Lasta på nytt eller åpnet fra en lenke: ingenting å legge til, så gå til forsiden i stedet for en svart side.
+  if (!t) return <Redirect href="/" />;
 
   const editable = new Set(info.data?.editable ?? []);
   const all = [...created, ...(lists.data?.playlists ?? []).filter((p) => editable.has(p.id) && !created.some((c) => c.id === p.id))];

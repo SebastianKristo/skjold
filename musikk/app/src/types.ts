@@ -21,6 +21,10 @@ export interface Track {
   durationMs?: number;
   coverId?: string;
   genre?: string;
+  /** Utgivelsesåret (til musikkalderen i Recap og radio i samme tiår). */
+  year?: number;
+  /** Hvorfor sangen ble foreslått («Fordi du hører mye på …»), når den kommer fra anbefalingene. */
+  reason?: string;
   starred?: boolean;
   quality?: Quality;
   alternatives?: string[];
@@ -357,6 +361,23 @@ export interface Recap {
   biggestDay?: { date: string; minutes: number } | null;
   topPercent?: number | null;
   halves?: { label: string; minutes: number; artist: string | null; track: { title: string; artist: string; coverId: string | null } | null; genre: string | null }[];
+  /** Musikkalder (som Spotify). Mangler på eldre servere; `forLiteData` når de fleste sangene mangler år. */
+  musicAge?: MusicAge | { forLiteData: true; dekning: number } | null;
+}
+
+export interface MusicAge {
+  /** Alderen du «ville hatt» hvis musikken du hører mest på, kom ut da du var 18. */
+  alder: number;
+  /** Året musikken din samler seg rundt. */
+  aar: number;
+  tiar: number;
+  /** «2000-tallet». */
+  tiarNavn: string;
+  tiarAndel: number;
+  tiarFordeling: { tiar: number; andel: number }[];
+  /** Sangene som trekker alderen mest opp. */
+  trekker: { title: string; artist: string; year: number; minutter: number; coverId: string | null; trackId: string | null }[];
+  dekning: number;
 }
 
 export type Role = 'admin' | 'user';

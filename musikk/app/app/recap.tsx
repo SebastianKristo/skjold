@@ -10,10 +10,10 @@ import { DEFAULT_LOGO } from '../src/logos';
 import { player } from '../src/player';
 import { YUBAL_ENABLED } from '../src/features';
 import { Icon } from '../src/components/Icon';
-import { Fade, PixelSteps, Ribbon, Tunnel } from '../src/components/RecapArt';
+import { Aarsringer, Fade, PixelSteps, Ribbon, Tunnel } from '../src/components/RecapArt';
 import { Button, Cover, ErrorView, Loading, Logo, T } from '../src/components/ui';
-import { colors } from '../src/theme';
-import type { Recap } from '../src/types';
+import { colors, fonts } from '../src/theme';
+import type { MusicAge, Recap } from '../src/types';
 import { APP_NAME } from '../src/brand';
 import { SkjoldMark } from '../src/components/SkjoldMark';
 
@@ -29,6 +29,9 @@ const PAL = {
   yellow: '#F7E62B',
   blue: '#1B1FD9',
   ink: '#140806',
+  /** Skjold-svart og -gull (musikkalderen). */
+  night: '#0B0B0C',
+  gold: '#F0C46A',
   pink: ['#FF5DB1', '#FF2E88', '#D21CF0', '#7A1BD8'],
   pinkBack: ['#4A0B52', '#7A0F5A', '#3A0A4E', '#210636'],
   green: ['#E6FF3D', '#7DF23A', '#16B85A', '#075A3A'],
@@ -301,7 +304,14 @@ function buildSlides(r: Recap, year: string): Slide[] {
     },
   });
 
-  // 6. Min utvikling: hvem som preget første og andre halvår.
+  // 6. Musikkalder: stort tall over årsringer i Skjold-gull.
+  const age = musicAgeOf(r);
+  if (age) out.push({
+    key: 'age', bg: PAL.night, fg: W,
+    render: (w, h) => <MusicAgeSlide age={age} year={year} monthly={monthly} w={w} h={h} />,
+  });
+
+  // 7. Min utvikling: hvem som preget første og andre halvår.
   (r.halves ?? []).forEach((half, k) => {
     if (!half.artist) return;
     const yellow = k % 2 === 0;
@@ -329,7 +339,7 @@ function buildSlides(r: Recap, year: string): Slide[] {
     });
   });
 
-  // 7. Oppsummering: kortet du deler.
+  // 8. Oppsummering: kortet du deler.
   out.push({
     key: 'summary', bg: PAL.black, fg: W,
     render: (w, h) => <Summary r={r} year={year} w={w} h={h} />,
@@ -351,7 +361,8 @@ function Summary({ r, year, w, h }: { r: Recap; year: string; w: number; h: numb
       message:
         `${APP_NAME} Recap ${year}\n${fmt(r.minutes)} minutter musikk\n` +
         `Topp artister: ${r.topArtists.slice(0, 5).map((a, k) => `${k + 1}. ${a.name}`).join(', ')}\n` +
-        `Topp sanger: ${r.topTracks.slice(0, 5).map((t, k) => `${k + 1}. ${t.title}`).join(', ')}`,
+        `Topp sanger: ${r.topTracks.slice(0, 5).map((t, k) => `${k + 1}. ${t.title}`).join(', ')}` +
+        (musicAgeOf(r) ? `\nMusikkalder: ${musicAgeOf(r)!.alder} (mest musikk fra ${musicAgeOf(r)!.tiarNavn})` : ''),
     }).catch(() => undefined);
   return (
     <>
@@ -388,6 +399,61 @@ function Summary({ r, year, w, h }: { r: Recap; year: string; w: number; h: numb
           <Button title="Del" onPress={share} style={{ flex: 1, backgroundColor: W }} />
           <Button title={`Spill topp ${Math.min(50, r.topTracks.length)}`} variant="secondary" style={{ flex: 1.3 }} onPress={playTop} />
         </View>
+      </View>
+    </>
+  );
+}
+
+/** Musikkalderen, når det finnes nok data til den. */
+function musicAgeOf(r: Recap): MusicAge | null {
+  const a = r.musicAge;
+  return a && !('forLiteData' in a) ? a : null;
+}
+
+/**
+ * Musikkalderen: «Musikkalderen din» over et stort tall, tiåret du hører mest på, og sangene som
+ * trekker alderen opp (med året i en liten mono-brikke). Årsringene nederst viser fordelingen per tiår.
+ */
+function MusicAgeSlide({ age, year, monthly, w, h }: { age: MusicAge; year: string; monthly: boolean; w: number; h: number }) {
+  const W = '#FFFFFF';
+  const u = U(w, h);
+  const num = Math.min(u * 0.44, h * 0.19);
+  const share = () =>
+    Share.share({
+      message: `Musikkalderen min er ${age.alder}. Jeg hører mest på musikk fra ${age.tiarNavn}.\n${APP_NAME} Recap ${year}`,
+    }).catch(() => undefined);
+  return (
+    <>
+      <Aarsringer width={w} height={h} fordeling={age.tiarFordeling} topp={age.tiar} />
+      <View style={{ position: 'absolute', top: h * 0.13, left: SIDE(w, h), right: SIDE(w, h) }} pointerEvents="box-none">
+        <View pointerEvents="none">
+          <T weight="bold" size={15} color={PAL.gold}>{monthly ? 'Musikkalderen din denne måneden' : 'Musikkalderen din'}</T>
+          <T weight="extrabold" size={num} color={W} style={{ letterSpacing: -num * 0.06, lineHeight: num * 1.04, marginTop: 4 }}>{age.alder}</T>
+          <T weight="semibold" size={17} color={W}>Du hører mest på musikk fra</T>
+          <T weight="extrabold" size={Math.min(34, u * 0.09)} color={PAL.gold} style={{ letterSpacing: -0.8 }}>{age.tiarNavn}</T>
+          <T size={12} color="rgba(255,255,255,.6)" style={{ fontFamily: fonts.mono, marginTop: 8 }}>
+            TOPPÅR {age.aar} · {Math.round(age.tiarAndel * 100)} % FRA {age.tiar}-TALLET
+          </T>
+          {age.trekker.length ? (
+            <View style={{ marginTop: 22, gap: 9 }}>
+              <T size={12} weight="semibold" color="rgba(255,255,255,.7)">Disse trekker alderen opp</T>
+              {age.trekker.slice(0, 3).map((t) => (
+                <View key={`${t.artist}|${t.title}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View style={s.yearChip}><T size={12} color={PAL.night} style={{ fontFamily: fonts.mono }}>{t.year}</T></View>
+                  <Cover coverId={t.coverId} seed={t.trackId ?? t.title} size={36} rounded={4} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <T weight="bold" size={14} color={W} numberOfLines={1}>{t.title}</T>
+                    <T size={12} color="rgba(255,255,255,.65)" numberOfLines={1}>{t.artist} · {fmt(t.minutter)} min</T>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          <T size={11} color="rgba(255,255,255,.45)" style={{ marginTop: 16, lineHeight: 16 }}>
+            Alderen du ville hatt hvis musikken du hører mest på, kom ut da du var 18.
+          </T>
+        </View>
+        <Button title="Del musikkalderen" icon="share" onPress={share} style={{ marginTop: 18, alignSelf: 'flex-start', backgroundColor: PAL.gold }} />
       </View>
     </>
   );
@@ -439,6 +505,7 @@ const s = StyleSheet.create({
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 },
   center: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'center', paddingHorizontal: 28 },
   footer: { position: 'absolute', left: 22, right: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  yearChip: { backgroundColor: '#F0C46A', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
   badge: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   arrowL: { position: 'absolute', left: 40, top: '50%', marginTop: -24 },
   arrowR: { position: 'absolute', right: 40, top: '50%', marginTop: -24 },

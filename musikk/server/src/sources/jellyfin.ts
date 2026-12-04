@@ -95,6 +95,7 @@ export class JellyfinSource implements MediaSource {
       durationMs: i.RunTimeTicks ? Math.round(i.RunTimeTicks / TICKS_PER_MS) : undefined,
       coverId: this.p(i.AlbumId ?? i.Id),
       genre: i.Genres?.[0],
+      year: i.ProductionYear || undefined,
       starred: Boolean(i.UserData?.IsFavorite),
       quality: {
         codec: codec || undefined,
