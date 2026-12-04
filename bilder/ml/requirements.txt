@@ -1,5 +1,7 @@
 # Tjenesten
 fastapi==0.165.0
+# opentelemetry-api 1.46 endret get_logger, og FastAPI 0.165 krasjer med den. Lås til den er rettet.
+opentelemetry-api==1.45.3
 uvicorn==0.55.0
 python-multipart==0.0.34
 numpy==2.5.5
