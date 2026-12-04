@@ -9,6 +9,7 @@ const { åpne } = require('./db');
 const { lagOllama, tolkUrler, OllamaFeil } = require('./ollama');
 const { pdfTekst } = require('./pdf');
 const { lagV1 } = require('./v1');
+const { lagSkjoldlab, skjoldlabFraOllama, SkjoldlabFeil } = require('./skjoldlab');
 
 const ØKT = 'glimt_okt';
 const ØKT_MS = 30 * 864e5;
@@ -89,6 +90,10 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     ollamaNokkel: () => store.innstillinger.hent('ollamaNokkel', '') || String(env.OLLAMA_NOKKEL || '').trim(),
   };
   const ollama = lagOllama({ urler: innst.ollamaUrler, nokkel: innst.ollamaNokkel, fetch: hent });
+  // Glimt i Skjoldlab (src/skjoldlab.js): samme Skjoldlab som Ollama-inngangen, med den samme nøkkelen, om ikke annet er satt.
+  const skjoldlab = lagSkjoldlab({ fetch: hent,
+    base: () => String(env.SKJOLDLAB_URL || '').trim() || skjoldlabFraOllama(ollama.adresser()),
+    nokkel: () => String(env.SKJOLDLAB_NOKKEL || '').trim() || innst.ollamaNokkel() });
   const aktive = new Map();          // samtale-id → { ac, bruker }
   const feilForsøk = new Map();      // ip → { n, at } (innlogging)
 
@@ -300,6 +305,55 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     return { ...v, tegn: full };
   }
 
+  // ── Glimt i Skjoldlab ──────────────────────────────────────────────────────
+  // Når brukeren er koblet og har det på, er samtalene, minnet og personligheten i Skjoldlab. Samtalene derfra har id «sl-…»
+  // her, og de lokale samtalene fra før blir der de er.
+  const SL = 'sl-';
+  const slKobling = b => { const k = store.skjoldlab.hent(b.id); return k && k.aktiv && skjoldlab.klar() ? k : null };
+  const måHaKobling = b => { const k = slKobling(b); if (!k) throw new HttpFeil(409, 'Koble til Glimt i Skjoldlab først (Innstillinger → Glimt i Skjoldlab).', { kode: 'skjoldlab-av' }); return k };
+  const slSamtale = s => ({ id: SL + s.id, tittel: s.tittel || '', modell: s.modell || '', system: '', personlighetId: null, festet: !!s.festet, valg: {},
+    opprettet: s.opprettet, endret: s.endret, kilde: s.kilde || 'Skjoldlab', skjoldlab: true });
+  const slMelding = m => m && ({ id: m.id, rolle: m.rolle, innhold: m.innhold || '', tenking: m.tenking || '', modell: m.modell || '', vedlegg: [], info: m.info || {}, feil: m.feil || '', opprettet: m.opprettet });
+
+  async function skjoldlabStatus(b) {
+    const k = store.skjoldlab.hent(b.id);
+    const ut = { tilgjengelig: skjoldlab.klar(), skjoldKonto: !!b.skjold, koblet: !!k, aktiv: !!(k && k.aktiv), via: k ? k.via : null, navn: k ? k.navn : null };
+    if (k && skjoldlab.klar()) {
+      try { const r = await skjoldlab.json('GET', '/meg', { lenke: k.lenke, tidMs: 6000 }); Object.assign(ut, { glimt: r.glimt, figurer: r.figurer, toner: r.toner, navn: r.bruker.navn }); if (r.bruker.navn !== k.navn) store.skjoldlab.endre(b.id, { navn: r.bruker.navn }) }
+      catch (e) { ut.feil = e.message; if (e.samtykke === false) ut.samtykke = false }
+    }
+    return ut;
+  }
+
+  async function slSvar(req, res, b, k, id, kropp) {
+    const handling = kropp.handling || 'ny';
+    let ut;
+    if (handling === 'ny') {
+      let innhold = String(kropp.innhold || '').trim();
+      for (const v of (Array.isArray(kropp.vedlegg) ? kropp.vedlegg : []).slice(0, 10)) {
+        const rad = store.vedlegg.hent(b.id, typeof v === 'string' ? v : v && v.id);
+        if (!rad) throw new HttpFeil(400, 'Fant ikke vedlegget. Last det opp på nytt.');
+        if (rad.type === 'bilde') throw new HttpFeil(400, 'Bilder kan ikke sendes til Glimt i Skjoldlab ennå. Send teksten, eller bruk en samtale her i Skjold Glimt.');
+        innhold += `\n\n[Vedlegg: ${rad.navn}]\n\`\`\`\n${rad.tekst || ''}\n\`\`\``;
+      }
+      if (!innhold) throw new HttpFeil(400, 'Skriv en melding først.');
+      ut = { innhold };
+    } else if (handling === 'pa-nytt') ut = { handling: 'pa-nytt' };
+    else throw new HttpFeil(400, 'Å redigere en melding virker ikke i samtaler i Skjoldlab ennå. Skriv en ny melding i stedet.');
+    const ac = new AbortController();
+    const it = skjoldlab.strøm(`/samtaler/${encodeURIComponent(id)}/svar`, ut, { lenke: k.lenke, signal: ac.signal })[Symbol.asyncIterator]();
+    const første = await it.next();   // feil før svaret starter blir en vanlig HTTP-feil
+    res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+    res.flushHeaders && res.flushHeaders();
+    res.on('close', () => { if (!res.writableEnded) ac.abort() });
+    const skriv = o => { if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(o.melding ? { ...o, melding: slMelding(o.melding) } : o) + '\n') };
+    try {
+      if (!første.done) skriv(første.value);
+      for (let n = await it.next(); !n.done; n = await it.next()) skriv(n.value);
+    } catch (e) { if (!ac.signal.aborted) { log('Svar fra Skjoldlab feilet: ' + e.message); skriv({ t: 'feil', feil: 'Svaret fra Skjoldlab ble brutt.', kode: 'skjoldlab' }) } }
+    if (!res.writableEnded) res.end();
+  }
+
   // ── statiske filer ─────────────────────────────────────────────────────────
   const SIKKERHET = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
     'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" };
@@ -417,8 +471,73 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
       return send(res, 200, { evner: await ollama.evner(decodeURIComponent(x[1])).catch(() => ['completion']) });
     }
 
-    // samtaler
-    if (p === '/api/samtaler' && m === 'GET') return send(res, 200, { samtaler: store.samtaler.liste(b.id, url.searchParams.get('q') || '') });
+    // Glimt i Skjoldlab: kobling, av/på og personligheten
+    if (p === '/api/skjoldlab' && m === 'GET') return send(res, 200, await skjoldlabStatus(b));
+    if (p === '/api/skjoldlab/koble' && m === 'POST') {
+      const k = await lesJson(req);
+      if (!skjoldlab.klar()) throw new HttpFeil(503, 'Glimt i Skjoldlab er ikke satt opp. Admin setter adressen og nøkkelen til Skjoldlab under Innstillinger → Ollama.');
+      const kode = String(k.kode || '').trim();
+      const sub = kode ? '' : (store.brukere.rå(b.id).skjold_sub || '');
+      if (!kode && !sub) throw new HttpFeil(400, 'Logg inn med Skjold, eller skriv inn en kode fra Skjoldlab (Konto og sikkerhet → Skjold Glimt).');
+      const r = await skjoldlab.json('POST', '/koble', { kropp: kode ? { kode, glimtBruker: b.brukernavn } : { sub, glimtBruker: b.brukernavn } });
+      store.skjoldlab.lagre(b.id, { lenke: r.lenke, via: r.via, navn: r.bruker && r.bruker.navn });
+      log(`${b.brukernavn} koblet til Glimt i Skjoldlab (${r.via})`);
+      return send(res, 200, await skjoldlabStatus(b));
+    }
+    if (p === '/api/skjoldlab' && m === 'PATCH') {
+      const k = await lesJson(req);
+      const kob = store.skjoldlab.hent(b.id);
+      if (!kob) throw new HttpFeil(409, 'Ikke koblet til Glimt i Skjoldlab.');
+      if (k.aktiv !== undefined) store.skjoldlab.endre(b.id, { aktiv: !!k.aktiv });
+      if (k.figur !== undefined || k.tone !== undefined) await skjoldlab.json('PATCH', '/meg', { lenke: kob.lenke, kropp: { ...(k.figur !== undefined ? { figur: k.figur } : {}), ...(k.tone !== undefined ? { tone: k.tone } : {}) } });
+      return send(res, 200, await skjoldlabStatus(b));
+    }
+    if (p === '/api/skjoldlab' && m === 'DELETE') {
+      const kob = store.skjoldlab.hent(b.id);
+      if (kob && skjoldlab.klar()) await skjoldlab.json('DELETE', '/koble', { lenke: kob.lenke, tidMs: 6000 }).catch(() => {});
+      store.skjoldlab.slett(b.id);
+      return send(res, 200, await skjoldlabStatus(b));
+    }
+    // Minnet i Skjoldlab
+    if (p === '/api/minne' && m === 'GET') return send(res, 200, await skjoldlab.json('GET', '/minne', { lenke: måHaKobling(b).lenke }));
+    if (p === '/api/minne' && m === 'POST') { const k = måHaKobling(b); return send(res, 201, await skjoldlab.json('POST', '/minne', { lenke: k.lenke, kropp: { tekst: String((await lesJson(req)).tekst || '') } })) }
+    if ((x = /^\/api\/minne\/([\w-]+)$/.exec(p)) && (m === 'PATCH' || m === 'DELETE')) {
+      const k = måHaKobling(b);
+      const kropp = m === 'PATCH' ? { tekst: String((await lesJson(req)).tekst || '') } : undefined;
+      return send(res, 200, await skjoldlab.json(m, '/minne/' + encodeURIComponent(x[1]), { lenke: k.lenke, kropp }));
+    }
+    // Samtaler i Skjoldlab (id «sl-…»)
+    if ((x = /^\/api\/samtaler\/sl-([\w-]+)(\/svar|\/stopp)?$/.exec(p))) {
+      const k = måHaKobling(b), id = x[1], sti = '/samtaler/' + encodeURIComponent(id);
+      if (x[2] === '/svar' && m === 'POST') return slSvar(req, res, b, k, id, await lesJson(req));
+      if (x[2] === '/stopp' && m === 'POST') { await skjoldlab.json('POST', sti + '/stopp', { lenke: k.lenke, kropp: {} }); return send(res, 200, { ok: true, stoppet: true }) }
+      if (!x[2] && m === 'GET') { const r = await skjoldlab.json('GET', sti, { lenke: k.lenke }); return send(res, 200, { samtale: slSamtale(r.samtale), meldinger: r.meldinger.map(slMelding), skriver: false }) }
+      if (!x[2] && m === 'PATCH') {
+        const kropp = await lesJson(req), f = {};
+        if (kropp.tittel !== undefined) f.tittel = String(kropp.tittel).trim().slice(0, 200);
+        if (kropp.festet !== undefined) f.festet = !!kropp.festet;
+        if (!Object.keys(f).length) return send(res, 200, { samtale: slSamtale((await skjoldlab.json('GET', sti, { lenke: k.lenke })).samtale) });   // modell og valg styres av Skjoldlab
+        return send(res, 200, { samtale: slSamtale(await skjoldlab.json('PATCH', sti, { lenke: k.lenke, kropp: f })) });
+      }
+      if (!x[2] && m === 'DELETE') { await skjoldlab.json('DELETE', sti, { lenke: k.lenke }); return send(res, 200, { ok: true }) }
+    }
+
+    // samtaler (de lokale, og samtalene i Skjoldlab når brukeren er koblet)
+    if (p === '/api/samtaler' && m === 'GET') {
+      const søk = url.searchParams.get('q') || '';
+      const lokale = store.samtaler.liste(b.id, søk);
+      const k = slKobling(b);
+      if (!k) return send(res, 200, { samtaler: lokale });
+      try {
+        const q = søk.trim().toLowerCase();
+        const fjern = (await skjoldlab.json('GET', '/samtaler', { lenke: k.lenke })).samtaler.map(slSamtale).filter(s => !q || s.tittel.toLowerCase().includes(q));
+        return send(res, 200, { samtaler: [...lokale, ...fjern].sort((a, c) => (c.festet - a.festet) || (c.endret - a.endret)) });
+      } catch (e) { return send(res, 200, { samtaler: lokale, skjoldlab: { feil: e.message } }) }
+    }
+    if (p === '/api/samtaler' && m === 'POST' && slKobling(b)) {
+      await lesJson(req);
+      return send(res, 201, { samtale: slSamtale(await skjoldlab.json('POST', '/samtaler', { lenke: slKobling(b).lenke, kropp: {} })) });
+    }
     if (p === '/api/samtaler' && m === 'POST') {
       const k = await lesJson(req);
       const pid = k.personlighetId && store.personligheter.hent(b.id, k.personlighetId) ? k.personlighetId : null;
@@ -584,6 +703,8 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
       // Bare om nøkkelen er satt, aldri selve nøkkelen.
       ollamaNokkelSatt: !!store.innstillinger.hent('ollamaNokkel', ''), ollamaNokkelMiljo: !!String(env.OLLAMA_NOKKEL || '').trim(),
       viaSkjoldlab: ollama.adresser().some(u => /\/api\/ai\/ollama$/.test(u)),
+      // Glimt i Skjoldlab: adressen (ikke nøkkelen) og om den kommer fra SKJOLDLAB_URL.
+      skjoldlab: { klar: skjoldlab.klar(), adresse: skjoldlab.adresse() || null, fraMiljo: !!String(env.SKJOLDLAB_URL || '').trim() },
       cloud: !!cloud, versjon,
     };
   }
@@ -622,9 +743,9 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
       return statisk(req, res, p);
     } catch (e) {
       const status = e.status || (e instanceof OllamaFeil ? e.status : 500);
-      if (status >= 500 && !(e instanceof OllamaFeil)) log('Feil på ' + req.method + ' ' + p + ': ' + (e.stack || e.message));
+      if (status >= 500 && !(e instanceof OllamaFeil) && !(e instanceof SkjoldlabFeil)) log('Feil på ' + req.method + ' ' + p + ': ' + (e.stack || e.message));
       if (res.headersSent) { try { res.end() } catch (x) { /* lukket */ } return }
-      send(res, status, { feil: status >= 500 && !(e instanceof OllamaFeil) && !(e instanceof HttpFeil) ? 'Noe gikk galt på serveren.' : e.message, ...(e.kode ? { kode: e.kode } : {}) });
+      send(res, status, { feil: status >= 500 && !(e instanceof OllamaFeil) && !(e instanceof HttpFeil) && !(e instanceof SkjoldlabFeil) ? 'Noe gikk galt på serveren.' : e.message, ...(e.kode ? { kode: e.kode } : {}), ...(e.samtykke === false ? { samtykke: false } : {}) });
     }
   }
 
@@ -632,7 +753,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
   rydd.unref();
 
   return {
-    store, ollama, håndter, startØkt, erTunnel,
+    store, ollama, skjoldlab, håndter, startØkt, erTunnel,
     koble(x) { if (x.skjoldLogin) skjoldLogin = x.skjoldLogin },
     server: () => http.createServer(håndter),
     stopp() { clearInterval(rydd); for (const a of aktive.values()) a.ac.abort(); store.lukk() },

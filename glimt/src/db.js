@@ -1,4 +1,5 @@
-// Skjold Glimt · lagringen: brukere, økter, samtaler, meldinger, vedlegg, personligheter, tjenestenøkler og innstillinger.
+// Skjold Glimt · lagringen: brukere, økter, samtaler, meldinger, vedlegg, personligheter, tjenestenøkler, innstillinger og
+// koblingen til Glimt i Skjoldlab.
 // node:sqlite (innebygd i Node 22), ingen avhengigheter. Alt som gjelder én bruker, slås alltid opp med bruker-id-en,
 // så en bruker aldri ser eller endrer en annens samtaler.
 'use strict';
@@ -51,6 +52,10 @@ CREATE TABLE IF NOT EXISTS tjenestenokler (
   opprettet INTEGER NOT NULL, sist_brukt INTEGER, bruk INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS innstillinger (nokkel TEXT PRIMARY KEY, verdi TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS skjoldlab (
+  bruker_id TEXT PRIMARY KEY REFERENCES brukere(id) ON DELETE CASCADE, lenke TEXT NOT NULL, via TEXT NOT NULL DEFAULT 'kode',
+  navn TEXT NOT NULL DEFAULT '', aktiv INTEGER NOT NULL DEFAULT 1, koblet INTEGER NOT NULL
+);
 `;
 
 function åpne(dataDir) {
@@ -246,6 +251,22 @@ function lagStore(db) {
     slett: id => q('DELETE FROM tjenestenokler WHERE id = ?').run(id).changes > 0,
   };
 
+  // ── Glimt i Skjoldlab: lenken per bruker (sgl_…). Den sendes aldri til nettleseren. ──
+  const skjoldlab = {
+    hent(b) { const r = q('SELECT * FROM skjoldlab WHERE bruker_id = ?').get(b); return r ? { lenke: r.lenke, via: r.via, navn: r.navn, aktiv: !!r.aktiv, koblet: r.koblet } : null },
+    lagre(b, { lenke, via, navn }) {
+      q('INSERT INTO skjoldlab (bruker_id, lenke, via, navn, aktiv, koblet) VALUES (?,?,?,?,1,?) ON CONFLICT(bruker_id) DO UPDATE SET lenke = excluded.lenke, via = excluded.via, navn = excluded.navn, aktiv = 1, koblet = excluded.koblet')
+        .run(b, lenke, via || 'kode', navn || '', nå());
+      return skjoldlab.hent(b);
+    },
+    endre(b, { aktiv, navn }) {
+      if (aktiv !== undefined) q('UPDATE skjoldlab SET aktiv = ? WHERE bruker_id = ?').run(aktiv ? 1 : 0, b);
+      if (navn !== undefined) q('UPDATE skjoldlab SET navn = ? WHERE bruker_id = ?').run(String(navn).slice(0, 80), b);
+      return skjoldlab.hent(b);
+    },
+    slett: b => q('DELETE FROM skjoldlab WHERE bruker_id = ?').run(b).changes > 0,
+  };
+
   // ── innstillinger ──────────────────────────────────────────────────────────
   const innstillinger = {
     hent: (k, d = null) => { const r = q('SELECT verdi FROM innstillinger WHERE nokkel = ?').get(k); return r ? json(r.verdi, d) : d },
@@ -254,7 +275,7 @@ function lagStore(db) {
       : q('INSERT INTO innstillinger (nokkel, verdi) VALUES (?, ?) ON CONFLICT(nokkel) DO UPDATE SET verdi = excluded.verdi').run(k, JSON.stringify(v)),
   };
 
-  return { db, brukere, okter, personligheter, samtaler, meldinger, vedlegg, tjenestenokler, innstillinger, tx,
+  return { db, brukere, okter, personligheter, samtaler, meldinger, vedlegg, tjenestenokler, innstillinger, skjoldlab, tx,
     sikkerhetskopi: fil => db.exec(`VACUUM INTO '${String(fil).replace(/'/g, "''")}'`), lukk: () => db.close() };
 }
 
