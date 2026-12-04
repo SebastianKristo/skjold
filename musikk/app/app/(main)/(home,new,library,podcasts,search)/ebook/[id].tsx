@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Linking, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable } from '../../../../src/components/Trykk';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../../../src/api';

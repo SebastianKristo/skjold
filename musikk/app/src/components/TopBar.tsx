@@ -1,6 +1,7 @@
 import { DEFAULT_LOGO } from '../logos';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { api } from '../api';
 import { currentIcon } from '../appIcon';

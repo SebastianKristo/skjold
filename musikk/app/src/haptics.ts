@@ -3,7 +3,13 @@ import * as Haptics from 'expo-haptics';
 
 // Små vibrasjoner på iPhone og Android (ingenting på web). Feil fra systemet ignoreres.
 const on = Platform.OS === 'ios' || Platform.OS === 'android';
-const safe = (p: () => Promise<void>) => { if (on) p().catch(() => undefined); };
+let teller = 0;
+let sist = 0;
+const safe = (p: () => Promise<void>) => { teller++; sist = Date.now(); if (on) p().catch(() => undefined); };
+/** Hvor mange dunk som er sendt (Trykk.tsx ser om knappen ga sitt eget dunk). */
+export const hapticCount = () => teller;
+/** Lett dunk fra trykkflaten, men ikke rett etter et annet dunk. */
+export const autoTap = () => { if (Date.now() - sist > 60) safe(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)); };
 
 /** Vanlig knappetrykk: spill/pause, neste, ikonknapper. */
 export const tap = () => safe(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));

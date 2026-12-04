@@ -1,6 +1,7 @@
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { menuProps } from './media';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { Icon } from './Icon';
 import { Image } from 'expo-image';
 import { api } from '../api';

@@ -1,4 +1,5 @@
-import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Platform, StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import Svg, { Circle } from 'react-native-svg';
 import { Icon } from './Icon';
 import { colors } from '../theme';

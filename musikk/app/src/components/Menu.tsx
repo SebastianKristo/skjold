@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { thud } from '../haptics';
-import { Animated, Easing, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Modal, PanResponder, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable } from './Trykk';
 import { BlurView } from 'expo-blur';
 import { Glass } from './Glass';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

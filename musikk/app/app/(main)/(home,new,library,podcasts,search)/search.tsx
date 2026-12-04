@@ -1,7 +1,8 @@
 import { BrowseTile, tileColor } from '../../../src/components/BrowseTile';
 import { TapPressable } from '../../../src/components/ui';
 import { useEffect, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { api } from '../../../src/api';

@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { select, tap } from '../haptics';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
+import { Pressable } from './Trykk';
 import { Image } from 'expo-image';
 import { SvgXml } from 'react-native-svg';
 import { api } from '../api';

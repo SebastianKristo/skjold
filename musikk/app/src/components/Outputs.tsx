@@ -1,5 +1,6 @@
 import { SkjoldCastIcon } from './SkjoldCastIcon';
-import { Platform, Pressable, StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
+import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { player, usePlayerValue } from '../player';
 import { colors } from '../theme';

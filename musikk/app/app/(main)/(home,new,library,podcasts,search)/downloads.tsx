@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import { TrackListScreen } from '../../../src/components/TrackListScreen';
 import { OfflineStorage, ProgressRing } from '../../../src/components/OfflineButton';
 import { Cover, T } from '../../../src/components/ui';

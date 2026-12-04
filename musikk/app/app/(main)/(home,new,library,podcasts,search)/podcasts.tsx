@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import { go } from '../../../src/nav';
 import { podcastPath } from '../../../src/components/Podcast';
 import { Cover } from '../../../src/components/ui';

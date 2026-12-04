@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { success } from '../src/haptics';
-import { ActivityIndicator, Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+import { Pressable } from '../src/components/Trykk';
 import { router } from 'expo-router';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';

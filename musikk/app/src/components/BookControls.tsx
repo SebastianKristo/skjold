@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { RATES, chapterAt, clock, formatRate } from '../books';
 import { tap } from '../haptics';
 import { player, usePlayerValue } from '../player';

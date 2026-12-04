@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable } from './Trykk';
 import { colors, fonts } from '../theme';
 import { Glass } from './Glass';
 import { Icon } from './Icon';

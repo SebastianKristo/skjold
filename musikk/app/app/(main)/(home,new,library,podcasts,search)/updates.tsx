@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Pressable } from '../../../src/components/Trykk';
 import { api } from '../../../src/api';
 import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';

@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from '../../../../src/components/Trykk';
 import { api } from '../../../../src/api';
 import { useQuery } from '../../../../src/hooks';
 import { go } from '../../../../src/nav';
