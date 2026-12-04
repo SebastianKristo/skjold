@@ -113,7 +113,9 @@ kbd { font: 500 11px var(--mono); color: var(--svak); }
 .meg-tekst b { color: var(--tekst); font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meg-tekst small { font-size: 12px; }
 .avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, #3a3326, #1c1a16); color: var(--gull-lys); font-weight: 600; font-size: 13px; object-fit: cover; flex: none; }
-.avatar.ring { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #f0c46a; }
+/* Skjold-ringen, samme som i Skjold Cloud (skjold/app/src/ring.ts): fem buer i Skjold-fargene med små åpninger, og luft mot bildet */
+.avatar.ring { border: 2px solid transparent; padding: 1.5px; box-sizing: border-box; background: linear-gradient(var(--bg), var(--bg)) padding-box, conic-gradient(from -36deg, transparent 0deg 3.5deg, #f0c46a 3.5deg 68.5deg, transparent 68.5deg 72deg, transparent 72deg 75.5deg, #e0705a 75.5deg 140.5deg, transparent 140.5deg 144deg, transparent 144deg 147.5deg, #b04a9a 147.5deg 212.5deg, transparent 212.5deg 216deg, transparent 216deg 219.5deg, #7a8cff 219.5deg 284.5deg, transparent 284.5deg 288deg, transparent 288deg 291.5deg, #5fb3a1 291.5deg 356.5deg, transparent 356.5deg 360deg) border-box; }
+span.avatar.ring { background: linear-gradient(135deg, #3a3326, #1c1a16) padding-box, conic-gradient(from -36deg, transparent 0deg 3.5deg, #f0c46a 3.5deg 68.5deg, transparent 68.5deg 72deg, transparent 72deg 75.5deg, #e0705a 75.5deg 140.5deg, transparent 140.5deg 144deg, transparent 144deg 147.5deg, #b04a9a 147.5deg 212.5deg, transparent 212.5deg 216deg, transparent 216deg 219.5deg, #7a8cff 219.5deg 284.5deg, transparent 284.5deg 288deg, transparent 288deg 291.5deg, #5fb3a1 291.5deg 356.5deg, transparent 356.5deg 360deg) border-box; }
 
 .hoved { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .topp { display: flex; align-items: center; gap: 6px; height: 58px; padding: 0 12px; flex: none; }
