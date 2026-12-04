@@ -566,6 +566,17 @@ export default function App() {
     </div>; };
 
   const onBlockKey = (i, b) => e => {
+    // Mens /-menyen er åpen skriver du filteret rett på linjen (som etter «/»), ikke i et eget felt
+    if (slash === i) { const list = slashList(), k = e.key;
+      if (k === 'Escape') { e.preventDefault(); setSlash(null); setSlashQ(''); return; }
+      if (k === 'ArrowDown') { e.preventDefault(); setSlashSel(s => Math.min(list.length - 1, s + 1)); return; }
+      if (k === 'ArrowUp') { e.preventDefault(); setSlashSel(s => Math.max(0, s - 1)); return; }
+      if (k === 'Enter' || k === 'Tab') { e.preventDefault(); if (list[slashSel]) applyType(i, list[slashSel][0]); return; }
+      if (k === 'Backspace') { e.preventDefault(); if (slashQ) { setSlashQ(q => q.slice(0, -1)); setSlashSel(0); } else setSlash(null); return; }
+      if (k.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault();
+        if (k === ' ' && !slashQ) { setSlash(null); return; }
+        setSlashQ(q => q + k); setSlashSel(0); return; }
+    }
     if (locked) return;
     if (linkQ?.i === i) {
       const n = linkCands(linkQ.q).length + (linkQ.q.trim() && !idx.has(linkQ.q.trim().toLowerCase()) ? 1 : 0);
@@ -610,11 +621,11 @@ export default function App() {
 
   const Block = ({ b, i }) => {
     const key = pageId + i, open_ = !!tog[key], fg = fgOf(b.color);
-    const ed = (style, ph) => <Editable readOnly={locked} text={b.text} placeholder={ph} autoFocus={focus && focus === b.id} style={{ ...style, ...(fg ? { color: fg } : {}) }}
+    const ed = (style, ph) => <Editable readOnly={locked} text={b.text} placeholder={slash === i ? '/' + slashQ : ph} autoFocus={focus && focus === b.id} style={{ ...style, ...(fg ? { color: fg } : {}) }}
       onChange={t => updBlock(i, { text: t })} onKeyDown={onBlockKey(i, b)} linkify={linkify} onLink={(l, at) => onLink(l, at, i)} onTyped={onTyped(i)} onMath={m => setMathEd({ i, ...m })} view={view} unview={unview} />;
     const bg = b.color?.startsWith('bg-') ? { background: C[b.color.slice(3)]?.bg, borderRadius: 5, padding: '0 6px', margin: '1px -6px' } : {};
     const dz = dragB.over === i && dragB.from !== i ? { above: 'inset 0 2px 0 var(--accent)', below: 'inset 0 -2px 0 var(--accent)', left: 'inset 3px 0 0 var(--accent)', right: 'inset -3px 0 0 var(--accent)' }[dragB.where] : undefined;
-    const wrap = (c, st) => <div className="blk" data-bid={b.id} style={{ position: 'relative', ...st, ...bg, ...(dz ? { boxShadow: dz } : {}) }}
+    const wrap = (c, st) => <div className="blk" data-bid={b.id} data-slash={slash === i && !b.text ? (slashQ ? 'q' : 'tom') : undefined} style={{ position: 'relative', ...st, ...bg, ...(dz ? { boxShadow: dz } : {}) }}
       onDragOver={e => { if (dragB.from == null) return; e.preventDefault(); e.stopPropagation(); const where = blockZone(e, e.currentTarget); if (dragB.over !== i || dragB.where !== where) setDragB(d => ({ ...d, over: i, where })); }}
       onDrop={e => { if (dragB.from == null) return; e.preventDefault(); e.stopPropagation(); if (dragB.from !== i) dropBlock(dragB.from, { i, where: dragB.where || 'below' }); setDragB({}); }}>
       {wide && !locked && <div className="blk-gutter" contentEditable={false} style={{ top: { h: 25, h2: 18, h3: 14, callout: 22, math: 22, code: 14, quote: 9 }[b.type] ?? 5 }}>
@@ -705,14 +716,7 @@ export default function App() {
   const SlashMenu = i => { const list = slashList(), ql = slashQ.trim();
     let last = null;
     return <div contentEditable={false} onClick={e => e.stopPropagation()} style={{ position: 'absolute', left: 0, top: '100%', zIndex: 15, width: 330, maxHeight: 400, display: 'flex', flexDirection: 'column', ...menuSt, overflow: 'hidden' }}>
-      <input autoFocus value={slashQ} onChange={e => { setSlashQ(e.target.value); setSlashSel(0); }} placeholder="Skriv for å søke …"
-        onKeyDown={e => { if (e.key === 'Escape') { setSlash(null); setSlashQ(''); focusBlockEnd(page.blocks[i]?.id); }
-          if (e.key === 'ArrowDown') { e.preventDefault(); setSlashSel(s => Math.min(list.length - 1, s + 1)); }
-          if (e.key === 'ArrowUp') { e.preventDefault(); setSlashSel(s => Math.max(0, s - 1)); }
-          if (e.key === 'Backspace' && !slashQ) { setSlash(null); focusBlockEnd(page.blocks[i]?.id); }
-          if (e.key === 'Enter' && list[slashSel]) { e.preventDefault(); applyType(i, list[slashSel][0]); } }}
-        style={{ margin: 8, height: 32, borderRadius: 8, border: 0, background: 'var(--s0)', color: 'var(--text)', padding: '0 10px', font: 'inherit', fontSize: 14, boxShadow: 'inset 0 0 0 1px var(--accent)' }} />
-      <div className="slash-list" style={{ overflow: 'auto', padding: '0 6px 6px' }}>
+      <div className="slash-list" style={{ overflow: 'auto', padding: '6px' }}>
         {list.map(([t, label, ic, g, , hint], j) => { const head = !ql && g !== last; last = g;
           return <React.Fragment key={g + t}>
             {head && <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, padding: j ? '12px 8px 4px' : '4px 8px', boxShadow: j ? 'inset 0 1px 0 var(--line2)' : 'none', marginTop: j ? 6 : 0 }}>{g}</div>}
