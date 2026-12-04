@@ -2,6 +2,7 @@
 import { markdown, tegnMatte } from './markdown.js';
 import { IKON } from './ikoner.js';
 import { lagAppvelgerKnapp } from './skjold-appvelger.js';
+import { glimt, setGlimt } from './glimt-merke.js';
 
 // ── hjelpere ─────────────────────────────────────────────────────────────────
 const $ = (s, r = document) => r.querySelector(s);
@@ -404,7 +405,7 @@ function tegnTom() {
     ['Oppsummer', 'Oppsummer denne teksten i fem punkter:\n\n'], ['Planlegg', 'Lag en plan for en helg på hytta med fire personer: mat, turer og pakkeliste.']];
   const nede = S.servere.length && S.servere.every((s) => !s.ok);
   $('#samtale').replaceChildren(h('div', { class: 'tom' },
-    h('img', { class: 'tom-merke', src: '/merke-flat.svg', alt: '', width: 44, height: 44 }),
+    h('span', { class: 'tom-merke', html: glimt(64, 'klar', { dark: true }) }),
     h('h1', {}, `${hilsen}, ${S.bruker.navn.split(' ')[0]}.`),
     h('p', { class: 'dempet' }, 'Hva kan jeg hjelpe med i dag?'),
     nede || !S.konfigurert ? h('div', { class: 'feilboks' }, ik('info'), h('div', {}, h('b', {}, S.konfigurert ? 'Får ikke kontakt med Ollama' : 'Ollama er ikke satt opp'),
@@ -458,7 +459,7 @@ function meldingEl(m, sist) {
         h('button', { class: 'ikonknapp liten', title: 'Rediger', 'aria-label': 'Rediger', 'data-handling': 'rediger' }, ik('blyant'))));
   }
   const el = h('article', { class: 'melding assistent', 'data-id': m.id },
-    h('div', { class: 'avsender' }, h('span', { class: 'glimt-prikk', html: IKON.stjerne }), h('span', {}, (m.modell || '').replace(/:latest$/, ''))),
+    h('div', { class: 'avsender' }, h('span', { class: 'glimt-prikk' }, h('img', { src: '/merke.svg', alt: '', width: 24, height: 24 })), h('span', {}, (m.modell || '').replace(/:latest$/, ''))),
     h('details', { class: 'tenking', hidden: !m.tenking }, h('summary', {}, ik('hjerne', 'ik liten'), h('span', { class: 'tenk-tittel' }, 'Tenkte'), ik('ned', 'ik liten pil')), h('div', { class: 'tenk-tekst' }, m.tenking || '')),
     h('div', { class: 'innhold md', html: markdown(m.innhold) }),
     m.feil ? feilEl(m.feil) : null,
@@ -690,6 +691,8 @@ async function send(kropp, tømFelt = () => {}) {
       S.meldinger.push(m);
       el = meldingEl(m, true);
       el.classList.add('skriver');
+      // Mens svaret lages: det levende Glimt-merket, som i Skjoldlab (tenker til teksten kommer, så svarer).
+      el.querySelector('.glimt-prikk').innerHTML = glimt(22, 'tenker', { dark: true, label: 'Glimt tenker' });
       el.querySelector('.innhold').innerHTML = '<span class="venter"><i></i><i></i><i></i></span>';
       kolonne.append(el);
       tilBunnen(true);
@@ -706,6 +709,7 @@ async function send(kropp, tømFelt = () => {}) {
       m.tenking += hd.d; planlegg();
     } else if (hd.t === 'tekst') {
       if (tenkStart && !tenkSlutt) { tenkSlutt = Date.now(); el.querySelector('.tenking').open = false; }
+      if (!m.innhold) setGlimt(el, 'svarer');
       m.innhold += hd.d; planlegg();
     } else if (hd.t === 'ferdig' || hd.t === 'feil') {
       Object.assign(m, hd.melding);
@@ -713,6 +717,7 @@ async function send(kropp, tømFelt = () => {}) {
       if (tenkStart && !tenkSlutt) tenkSlutt = Date.now();
       S.skriver = false;
       const nytt = meldingEl(m, true);
+      if (hd.t === 'ferdig') ferdigMerke(nytt);
       if (m.tenking) { nytt.querySelector('.tenk-tittel').textContent = `Tenkte${tenkSlutt ? ` i ${Math.max(1, Math.round((tenkSlutt - tenkStart) / 1000))} s` : ''}`; }
       el.replaceWith(nytt); el = nytt;
       tegnMatte(nytt);
@@ -742,6 +747,16 @@ async function send(kropp, tømFelt = () => {}) {
     oppdaterSkrivefelt();
     if (!st.løsne) hentSamtaler();
   }
+}
+
+/** Svaret er ferdig: grønn ring og hake en liten stund, så det stille merket igjen. */
+function ferdigMerke(el) {
+  const p = el.querySelector('.glimt-prikk');
+  if (!p) return;
+  const img = p.firstChild;
+  p.innerHTML = glimt(22, 'svarer', { dark: true });
+  requestAnimationFrame(() => setGlimt(p, 'ferdig'));
+  setTimeout(() => { if (p.isConnected) p.replaceChildren(img); }, 1600);
 }
 
 // ── valg for samtalen: personlighet, systemprompt, temperatur og kontekst ────
