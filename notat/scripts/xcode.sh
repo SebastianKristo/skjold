@@ -14,13 +14,13 @@ if [ ! -d ios ]; then
   echo "→ Lager iOS-prosjektet"
   npx cap add ios
 fi
+echo "→ Navn, språk, lenken skjoldnotat://, tilgang til egen server og iOS 15"
+python3 scripts/native-app.py ios
 echo "→ Kopierer web-appen og tilleggene inn i prosjektet"
 npx cap sync ios
 echo "→ Appikoner"
 npx capacitor-assets generate --ios --iconBackgroundColor '#0b0b0c'
 python3 scripts/native-icons.py ios
-echo "→ Navn, språk, lenken skjoldnotat:// og tilgang til egen server"
-python3 scripts/native-app.py ios
 
 cat <<'TXT'
 
