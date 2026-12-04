@@ -10,6 +10,7 @@ Det finnes tre deler, og du velger det du trenger:
 | **Skjold Skriv og Skjold Notat** | LaTeX-rapporter og notater, med backup til hytta | Docker, egen stack |
 | **Skjold Bilder** | Bilder og video med personer, steder og kart (basert på Immich) | Docker, egen stack |
 | **Skjold Drive** | Filene dine: deling, versjoner, synk med Mac og Windows, WebDAV (vår egen kode) | Docker, egen stack |
+| **Skjold Glimt** | KI-chat med dine egne modeller, på din egen Ollama (vår egen kode) | Docker, egen stack |
 
 Lyrion er «limet»: alle Skjold-enhetene, Squeezebox og piCorePlayer spiller gjennom den, og Skjold Musikk og
 Skjold-appen kan sende musikk til hvilken som helst av dem.
@@ -41,11 +42,12 @@ SKJOLD_VALG="musikk navidrome lyrion" SKJOLD_MUSIC_DIR=/mnt/musikk SKJOLD_BRIDGE
 
 | Variabel | Standard | |
 |---|---|---|
-| `SKJOLD_VALG` | `core musikk navidrome lyrion` | Hva som installeres: `core`, `musikk`, `navidrome`, `lyrion`, `portainer`, `yubal` |
+| `SKJOLD_VALG` | `core musikk navidrome lyrion` | Hva som installeres: `core`, `musikk`, `navidrome`, `lyrion`, `media`, `stack`, `bilder`, `drive`, `glimt`, `portainer`, `yubal`, `skriv`, `notat` |
 | `SKJOLD_MUSIC_DIR` | `/mnt/musikk` | Musikkmappa på verten |
 | `SKJOLD_BRIDGE` | `vmbr0` | Nettverksbroen (samme nett som telefonene og høyttalerne) |
 | `SKJOLD_STORAGE` | første aktive | Lagring for containerne |
 | `SKJOLD_MUSIKK_CTID` | neste ledige | Container-ID for Skjold Musikk |
+| `SKJOLD_OLLAMA_URL` | `http://192.168.1.20:11434` | Ollama-adressen for Skjold Glimt (flere skilles med komma) |
 | `KLANG_PASSWORD` | tilfeldig | Admin-passordet i Skjold Musikk og Navidrome |
 | `SKJOLD_CARD`, `SKJOLD_PCM`, `SKJOLD_NAME`, `SKJOLD_CTID` | | Skjold Core, se [`pi/proxmox/skjold-lxc.sh`](../pi/proxmox/skjold-lxc.sh) |
 
@@ -117,6 +119,14 @@ Egen stack: [`compose/docker-compose.drive.yml`](compose/docker-compose.drive.ym
 Sett `DRIVE_DIR` (se [`compose/.env.drive.example`](compose/.env.drive.example)). Filene lagres som vanlige filer i
 `DRIVE_DIR/<brukernavn>/`. I Proxmox-menyen heter den **Skjold Drive**. Mer på
 [produktsiden](../docs/produkter/drive.md).
+
+## Skjold Glimt (KI-chat)
+
+Egen stack: [`compose/docker-compose.glimt.yml`](compose/docker-compose.glimt.yml) med serveren (port 8686) og backup.
+Ollama er ikke med: sett `OLLAMA_URL` til Ollama-serveren, f.eks. `http://192.168.1.20:11434` (se
+[`compose/.env.glimt.example`](compose/.env.glimt.example)). Flere adresser skilles med komma, og Ollama må lytte på
+nettet (`OLLAMA_HOST=0.0.0.0`). Første konto blir administrator. I Proxmox-menyen heter den **Skjold Glimt**. Mer på
+[produktsiden](../docs/produkter/glimt.md).
 
 ## Reserve på hytta
 

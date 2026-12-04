@@ -21,6 +21,7 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `skjold-bilder` | Skjold Bilder – bilder og video (basert på Immich) | 2283 | `skjold-bilder.xml` |
 | `skjold-drive` | Skjold Drive – filene dine, deling, synk og WebDAV (vår egen kode) | 8484 | `skjold-drive.xml` |
 | `skjold-kontor` | Skjold Kontor – Dokument, Regneark og Presentasjon i Drive (bygger på Collabora Online og LibreOffice) | 9980 | `skjold-kontor.xml` |
+| `skjold-glimt` | Skjold Glimt – KI-chat med dine egne modeller, på din egen Ollama (vår egen kode) | 8686 | `skjold-glimt.xml` |
 | `skjold-backup` | Skjold Backup (tidligere Hytte Backup) – versjonerte backuper til en annen disk (vår egen kode) | 8090 (host) | `skjold-backup.xml` |
 | `skjold-oppdaterer` | Skjold Oppdaterer – «Oppdater nå» inne i appene (først Skjold Musikk) | – | `skjold-oppdaterer.xml` |
 | `skjold-docker-proxy` | Docker-proxy for oppdatereren: bare kallene den trenger, ingen exec | – | `skjold-docker-proxy.xml` |
@@ -55,7 +56,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in navidrome lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-kontor skjold-backup skjold-docker-proxy skjold-oppdaterer; do
+for m in navidrome lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-kontor skjold-glimt skjold-backup skjold-docker-proxy skjold-oppdaterer; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
@@ -94,6 +95,7 @@ hånd: [Herde det du har](#herde-det-du-har-fra-før).
 | 13 | `skjold-bilder` | **Bilder**-mappa og **Database-adresse** (bytt `PASSORD` med passordet fra steg 11). Har du Immich: velg mappen Immich lagrer bildene i (den Immich har som `/data`, «UPLOAD_LOCATION»), og importer under Administrasjon → Immich-import |
 | 14 | `skjold-drive` | **Filer** (en share, f.eks. `/mnt/user/drive`) og **Data** (`/mnt/user/appdata/skjold-drive`). Første konto blir administrator. Mappene får riktig eier av seg selv (PUID 99, PGID 100), så filene kan åpnes over SMB |
 | 14b | `skjold-kontor` | Valgfri, etter `skjold-drive`. Bare **Skjold Cloud-nøkkel** (`SKJOLD_CLOUD_KEY`, samme som i de andre containerne) → **Apply**. Kontor kobler seg selv til Skjold Cloud, får `https://kontor.skjold-lab.com`, og Drive finner den uten oppsett. Uten Skjold Cloud: se [kontor/README.md](../../kontor/README.md#uten-skjold-cloud) |
+| 14c | `skjold-glimt` | **Ollama-adresse** (`OLLAMA_URL`, f.eks. `http://192.168.1.20:11434`; flere skilles med komma) og **Skjold Cloud-nøkkel**. Første konto blir administrator. Ollama må lytte på nettet: `OLLAMA_HOST=0.0.0.0` |
 | 15a | `skjold-docker-proxy` | Ingenting. Nettverket er `none` – ikke endre |
 | 15 | `skjold-oppdaterer` | Ingenting påkrevd. Se [Oppdatere fra appen](#oppdatere-fra-appen-skjold-oppdaterer) |
 | 16 | `skjold-backup` | **Arkiv** (en share på en annen disk, f.eks. `/mnt/user/backup/arkiv`). Se [Skjold Backup hjemme](#skjold-backup-hjemme). Nettverket er `host` – ikke endre |
@@ -107,7 +109,7 @@ nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-oppd
 
 Lag **én** nøkkel på [hjem.skjold-lab.com/cloud](https://hjem.skjold-lab.com/cloud) → **Koble servere automatisk** →
 **Lag nøkkel**. Lim den inn i feltet **Skjold Cloud-nøkkel** i `skjold-musikk`, `skjold-media`, `skjold-stack`,
-`skjold-skriv`, `skjold-notat-api`, `skjold-bilder` og `skjold-drive`, og trykk **Apply**. Da kobler de seg til selv, med innlogging med
+`skjold-skriv`, `skjold-notat-api`, `skjold-bilder`, `skjold-drive` og `skjold-glimt`, og trykk **Apply**. Da kobler de seg til selv, med innlogging med
 Skjold og egen Skjold-adresse. Mer på [Skjold Cloud-siden](../../docs/produkter/cloud.md#koble-alt-automatisk).
 
 ## 5. Koble det sammen
@@ -118,8 +120,10 @@ Skjold og egen Skjold-adresse. Mer på [Skjold Cloud-siden](../../docs/produkter
    Skjold og fjerntilgang fylles inn av seg selv.
 3. **Skjold Skriv** (`:8080`), **Skjold Notat** (`:8081`) og **Skjold Drive** (`:8484`): lag administratoren. I Drive:
    **Innstillinger → App-passord** for WebDAV (Finder, Utforsker, Filer-appen) på `http://<unraid>:8484/dav/`.
-4. **Skjold Cloud** (hjem.skjold-lab.com/cloud): legg inn tjenestene (eller koble dem med kode), så ser du alt samlet.
-5. Skjold-enhetene i huset finner Lyrion selv.
+4. **Skjold Glimt** (`:8686`): lag administratoren. **Innstillinger → Ollama** viser om Glimt når Ollama, og der
+   velger du standardmodellen.
+5. **Skjold Cloud** (hjem.skjold-lab.com/cloud): legg inn tjenestene (eller koble dem med kode), så ser du alt samlet.
+6. Skjold-enhetene i huset finner Lyrion selv.
 
 ## 6. Backup: lokalt og til hytta
 
@@ -129,12 +133,12 @@ Alt unntatt filmene og seriene tas backup av: databasene, innstillingene, dokume
 2. **Settings → User Scripts → Add New Script** → navn `skjold-nattkopi` → lim inn innholdet i
    [`skjold-nattkopi.sh`](skjold-nattkopi.sh) (Skjold Nattkopi, het `skjold-backup` før). Sett `LOKAL` øverst til en mappe på en annen disk (eller `""` for ingen lokal
    kopi), `MUSIKK` til musikk-sharen og `DRIVE` til Drive-sharen → **Schedule: Custom** `15 3 * * *` (hver natt 03:15).
-   Skriptet lager konsistente databasekopier i `appdata/skjold/hytte/`, `appdata/skjold-drive/hytte/` og
+   Skriptet lager konsistente databasekopier i `appdata/skjold/hytte/`, `appdata/skjold-drive/hytte/`, `appdata/skjold-glimt/hytte/` og
    `appdata/skjold-dokumenter/hytte/`, og speiler appdata, musikken og Drive-filene til `LOKAL`.
    Har du allerede et User Script som heter `skjold-backup`, virker det fortsatt (det kjører `skjold-nattkopi.sh`),
    men bytt det gjerne ut.
 3. Installer **Tailscale** fra Apps. I Skjold Backup på hytta: én jobb hver for `/mnt/user/appdata/skjold`,
-   `/mnt/user/appdata/skjold-dokumenter`, `/mnt/user/appdata/skjold-bilder`, `/mnt/user/appdata/skjold-drive`,
+   `/mnt/user/appdata/skjold-dokumenter`, `/mnt/user/appdata/skjold-bilder`, `/mnt/user/appdata/skjold-drive`, `/mnt/user/appdata/skjold-glimt`,
    musikk-sharen, bilde-sharen og Drive-sharen (daglig, etter 03:15). Drive-filene er vanlige filer, så de kan
    gjenopprettes uten Drive. `.skjold/` i Drive-sharen holder eldre versjoner og papirkurven.
 

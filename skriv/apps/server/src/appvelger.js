@@ -21,6 +21,7 @@ export const SKJOLD_APPER = [
   { id: 'kontor', name: 'Kontor', description: 'Dokument, regneark og presentasjon', color: '#5b8cff', kind: 'skjold-kontor' },
   { id: 'skriv', name: 'Skriv', description: 'Rapporter i LaTeX', color: '#7a8cff', kind: 'skjold-skriv' },
   { id: 'notat', name: 'Notat', description: 'Notater og databaser', color: '#5fb3a1', kind: 'skjold-notat' },
+  { id: 'glimt', name: 'Glimt', description: 'KI-chat med dine egne modeller', color: '#e3b04b', kind: 'skjold-glimt' },
   { id: 'stack', name: 'Stack', description: 'Dashbordet for homelabben', color: '#e8c46a', kind: 'skjold-stack' },
   { id: 'backup', name: 'Backup', description: 'Versjonerte backuper', color: '#2f9e6e', kind: 'skjold-backup' },
   { id: 'cloud', name: 'Cloud', description: 'Serverne og Skjold-adressene', color: '#f0c46a' },

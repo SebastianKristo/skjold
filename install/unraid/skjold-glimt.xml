@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-glimt</Name>
+  <Repository>ghcr.io/sebastiankristo/skjold/glimt:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Fglimt</Registry>
+  <Network>skjold</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold/issues</Support>
+  <Project>https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/glimt.md</Project>
+  <Overview>Skjold Glimt: KI-chat med dine egne modeller, på din egen Ollama. Samtaler med søk og festing, strømming, tenking, kode, tabeller og matte, bilder, tekstfiler og PDF som vedlegg, personligheter og egne instrukser. Flere brukere, «Logg inn med Skjold» og et tjeneste-API (også OpenAI-kompatibelt) for de andre Skjold-tjenestene. Ollama er ikke med: sett adressen til den du har. Vår egen kode (MIT).</Overview>
+  <Category>Tools: Productivity:</Category>
+  <WebUI>http://[IP]:[PORT:8686]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-glimt.png</Icon>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID --pids-limit 512 --memory 1g</ExtraParams>
+  <Config Name="Port" Target="8686" Default="8686" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">8686</Config>
+  <Config Name="Ollama-adresse" Target="OLLAMA_URL" Default="http://192.168.1.20:11434" Mode="" Description="Adressen til Ollama, f.eks. http://192.168.1.20:11434. Flere skilles med komma: svarer ikke den første, prøves neste. Husk OLLAMA_HOST=0.0.0.0 på Ollama-serveren. Kan også endres i appen under Innstillinger → Ollama." Type="Variable" Display="always" Required="false" Mask="false">http://192.168.1.20:11434</Config>
+  <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Koble til Skjold Cloud av seg selv: lag nøkkelen på hjem.skjold-lab.com/cloud → «Koble servere automatisk», og lim den inn her. Samme nøkkel i alle Skjold-containerne." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/skjold-glimt" Mode="rw" Description="Databasen (glimt.db) med samtalene og vedleggene." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold-glimt</Config>
+  <Config Name="Standardmodell" Target="OLLAMA_MODELL" Default="" Mode="" Description="F.eks. llama3.2 eller qwen3:8b. Tom: den første modellen Ollama har. Kan også velges i appen." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Modell for titler" Target="GLIMT_TITTELMODELL" Default="" Mode="" Description="En liten, rask modell som lager titlene på samtalene, f.eks. llama3.2:3b. Tom: samme som samtalen." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Hold modellen i minnet" Target="OLLAMA_KEEP_ALIVE" Default="" Mode="" Description="F.eks. 30m, 2h eller -1 (alltid). Tom: Ollamas standard (5 minutter)." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Adresse på hjemmenettet" Target="SKJOLD_LOCAL_URL" Default="" Mode="" Description="F.eks. http://192.168.1.20:8686. Tom: serverens IP-adresse." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Tjenestenøkkel (valgfri)" Target="GLIMT_TJENESTENOKKEL" Default="" Mode="" Description="Fast nøkkel for tjeneste-API-et (/api/v1/chat og /v1/chat/completions), minst 16 tegn. Nøkler kan også lages i appen under Innstillinger → Tjenestenøkler." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Brukeren data-mappa eies av. 99 (nobody) på Unraid." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen data-mappa eies av. 100 (users) på Unraid." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="TZ" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>

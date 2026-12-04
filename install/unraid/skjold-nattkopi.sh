@@ -4,7 +4,7 @@
 # Legg inn med pluginen «User Scripts» og kjør daglig, f.eks. Custom «15 3 * * *» (03:15).
 #
 # 1. Hver natt lages konsistente kopier av alle databasene i appdata/skjold/hytte, appdata/skjold-bilder/hytte,
-#    appdata/skjold-drive/hytte og appdata/skjold-dokumenter/hytte. Skjold Backup på hytta henter appdata-mappene,
+#    appdata/skjold-drive/hytte, appdata/skjold-glimt/hytte og appdata/skjold-dokumenter/hytte. Skjold Backup på hytta henter appdata-mappene,
 #    musikken, bildene og Drive-filene over Tailscale.
 # 2. Lokal kopi: appdata-mappene, musikken, bildene og Drive-filene speiles til LOKAL (helst en annen disk eller en annen server).
 #
@@ -75,6 +75,13 @@ if [ -d "$APP/skjold-drive" ]; then
   ARG=(-v "$APP/skjold-drive:/data")
   [ -d "$DRIVE" ] && ARG+=(-v "$DRIVE:/bibliotek/drive:ro")
   [ -n "$LOKAL" ] && mkdir -p "$LOKAL/drive" && ARG+=(-v "$LOKAL/drive:/lokal")
+  kjor "$TOM" "${ARG[@]}" || FEIL=1
+fi
+
+if [ -d "$APP/skjold-glimt" ]; then
+  echo "== Skjold Glimt"
+  ARG=(-v "$APP/skjold-glimt:/data")
+  [ -n "$LOKAL" ] && mkdir -p "$LOKAL/glimt" && ARG+=(-v "$LOKAL/glimt:/lokal")
   kjor "$TOM" "${ARG[@]}" || FEIL=1
 fi
 

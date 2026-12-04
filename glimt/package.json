@@ -1,0 +1,16 @@
+{
+  "name": "skjold-glimt",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Skjold Glimt: KI-chat mot din egen Ollama. Ingen avhengigheter.",
+  "license": "MIT",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "falsk-ollama": "node test/falsk-ollama.js"
+  }
+}
