@@ -12,7 +12,18 @@ npm run dev        # utvikling i nettleser
 npm run dist:mac   # DMG (på macOS)
 ```
 
-GitHub Actions (`.github/workflows/release.yml`) bygger APK, IPA og DMG på hver push og publiserer dem som en GitHub-release.
+GitHub Actions (`.github/workflows/release.yml`) bygger APK, IPA og DMG (Apple Silicon og Intel) på hver push. En GitHub-release
+lages bare fra standardgrenen og fra tagger (`v*`).
+
+## Appene
+
+- **iPhone, iPad og Android** (Capacitor): `npx cap add android|ios`, så `python3 scripts/native-app.py android|ios`
+  (http til egen server, norsk systemspråk på iOS, `skjoldnotat://` tilbake etter «Logg inn med Skjold», tastatur og statuslinje).
+  `src/native.js` tar seg av statuslinjen (lys/mørk), tilbake-knappen på Android (lukker menyer først), lenker i nettleseren og tastaturet.
+  På telefon er det en verktøylinje over tastaturet (blokk, gjør om til, blokkmeny, lenke, matte, flytt opp/ned), og /-menyen ligger over tastaturet.
+  Utskrift og PDF går via systemets utskriftsvindu (`native/utskrift`, et lite eget Capacitor-tillegg). Eksport av filer åpner delingsarket.
+- **Mac** (Electron, `electron/`): skjult tittellinje med trafikklysene i fanelinjen, norsk appmeny (⌘N ny side, ⌘K, ⌘F, ⌘P skriv ut,
+  ⇧⌘E eksporter som PDF, ⌘, innstillinger), vinduet husker størrelse og plass, lenker åpnes i nettleseren, PDF med `printToPDF`.
 
 ## Arbeidsflaten
 

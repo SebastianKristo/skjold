@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { C, EVENTS, INBOX, BLOCK_TYPES, BLOCK_COLORS, seedPages, seedRows, seedRecent, seedPrivate, seedAutomations, seedSchool, toIso } from './data.js';
 import { Icon, Logo, LineIcon, Wordmark } from './icons.jsx';
 import { usePrefs } from './prefs.js';
 import { configureApi, api, fileUrl, uploadFile, pickFile } from './api.js';
-import { printPages, pageToMd } from './io.js';
+import { printPages, pageToMd, download as saveFile } from './io.js';
 import { ShareModal, HistoryModal, AnalyticsModal, CoverPicker, coverCss, Comments, MeetingModal, SidePeek, Modal } from './PageExtras.jsx';
 import Database, { AutomationsModal, RowProps, PickDb, Pop, newSchema, newView, migrateDatabases, dbRows, schemaOf, statusProp, dateProp, OPT_COLORS } from './Database.jsx';
 import { titleIndex, uniqueIndex, linkHtml, backlinks, linkingBlock, migrateLinks, toTitles, fromEdit, linkText, unlinkPage, forAi, fromAi } from './links.js';
@@ -23,6 +24,7 @@ import { startServer, shortServer, webOrigin } from './server.js';
 import { openExternal } from './api.js';
 import { driveAdresse, huskDrive, rensAdresse, godkjentDrive, godkjennDrive, lesNy, sideUrl, sideFraHash, snarveiUrl } from './drive.mjs';
 import AuthGate from './Auth.jsx';
+import { initNative, setBackHandler, useViewport, useEditingFocus, coarse, visibleHeight } from './native.js';
 
 const KEY = 'marg:v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
@@ -46,8 +48,9 @@ const WD = ['Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn'];
 // Demohendelsene i designet gjelder uke 44 i 2026
 const DEMO_EVENTS = Object.entries(EVENTS).flatMap(([d, l]) => l.map(([t, n, sub, c, id]) => ({ date: `2026-${+d < 20 ? '11' : '10'}-${String(d).padStart(2, '0')}`, time: t, title: n, sub, color: c, pageId: id })));
 
+// Bredt oppsett (sidepanel og faner): Mac, iPad (også iPad mini på høykant, 744 pt) og telefon på tvers.
 function useWide() {
-  const q = '(min-width: 820px)';
+  const q = '(min-width: 700px)';
   const [w, setW] = useState(() => window.matchMedia(q).matches);
   useEffect(() => { const m = window.matchMedia(q), f = () => setW(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   return w;
@@ -62,6 +65,8 @@ function PageIcon({ icon, size = 23 }) {
   return <span style={{ fontSize: size, lineHeight: 1 }}>{icon}</span>;
 }
 
+// Nærmeste forelder som ruller (for autorulling når en blokk dras)
+const scrollParent = el => { for (let p = el?.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p; } return null; };
 const caretEnd = el => { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); };
 // Redigerbar tekst. Uten fokus vises [[lenker]] som klikkbare lenker (linkify); med fokus redigeres råteksten.
 function Editable({ text, onChange, style, placeholder, onKeyDown, autoFocus, readOnly, linkify, onLink, onTyped, onMath, view, unview }) {
@@ -111,7 +116,7 @@ function MathEdit({ tex, display, at, onSave, onClose }) {
           : <span dangerouslySetInnerHTML={{ __html: r.html }} />}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--faint)' }}>
-        <span style={{ flex: 1 }}>{display ? '⌘↵ for å lagre' : '↵ for å lagre'} · esc for å avbryte</span>
+        <span style={{ flex: 1 }}>{coarse() ? '' : `${display ? '⌘↵ for å lagre' : '↵ for å lagre'} · esc for å avbryte`}</span>
         {tex && <span className="press" onClick={() => onSave('')} style={{ cursor: 'pointer', padding: '3px 8px', borderRadius: 6, color: 'var(--muted)' }}>Fjern</span>}
         <span className="press" onClick={save} style={{ cursor: 'pointer', padding: '3px 10px', borderRadius: 6, background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 600 }}>Ferdig</span>
       </div>
@@ -219,6 +224,26 @@ export default function App() {
   const [pmSub, setPmSub] = useState(null), [pmQ, setPmQ] = useState('');
   const appIcon = data.appIcon || 'b';
   const iconRef = useRef();
+  const vp = useViewport();                        // tastaturet (mobil)
+  const edit = useEditingFocus();                  // blokken med markøren, og om tastaturet er i bruk
+  useEffect(() => { initNative(); }, []);
+  // Mobil: linjen du skriver på skal ikke havne bak tastaturet, verktøylinjen eller /-menyen
+  useEffect(() => {
+    if (wide || !edit.typing) return;
+    const keep = () => requestAnimationFrame(() => {
+      const el = document.activeElement; if (!el?.isContentEditable) return;
+      const sel = window.getSelection(); let r = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
+      if (!r || !r.height) r = el.getBoundingClientRect();
+      const menuTop = document.querySelector('.slash-menu, .link-menu')?.getBoundingClientRect().top;
+      const bar = document.querySelector('.edit-bar')?.getBoundingClientRect().top;
+      const limit = Math.min(visibleHeight(), menuTop ?? Infinity, bar ?? Infinity) - 12;
+      const sc = scrollParent(el);
+      if (sc && r.bottom > limit) sc.scrollBy({ top: r.bottom - limit, behavior: 'smooth' });
+    });
+    keep();
+    document.addEventListener('input', keep);
+    return () => document.removeEventListener('input', keep);
+  }, [wide, edit.typing, edit.blk, vp.kb, vp.h, slash]);
   useEffect(() => { // favicon følger valgt appikon
     const svg = iconRef.current?.innerHTML; if (!svg) return;
     let l = document.querySelector('link[rel=icon]'); if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.appendChild(l); }
@@ -454,6 +479,30 @@ export default function App() {
       if (e.key === 't' && wide) { e.preventDefault(); newTab(); } };
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
   });
+  // Tilbake-knappen på Android: lukker først det som ligger øverst (menyer, dialoger), så går den tilbake.
+  useEffect(() => setBackHandler(() => {
+    if (document.querySelector('[data-pop]')) { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true; }
+    const close = [[slash !== null, () => { setSlash(null); setSlashQ(''); }], [linkQ, () => setLinkQ(null)], [blockMenu, () => { setBlockMenu(null); setBmSub(null); setBmQ(''); }],
+      [mathEd, () => setMathEd(null)], [palette, () => setPalette(false)], [picker, () => setPicker(null)], [ctxMenu, () => setCtxMenu(null)], [deadLink, () => setDeadLink(null)],
+      [syncedPick !== null, () => setSyncedPick(null)], [cover, () => setCover(false)], [modal, () => setModal(null)], [menu, () => setMenu(false)], [ai, () => setAi(false)],
+      [settings, () => setSettings(false)], [peek, () => setPeek(null)], [comments, () => setComments(false)]].find(([open]) => open);
+    if (close) { close[1](); return true; }
+    if (!sync.auth.token) return false;
+    if (cur.back.length) { goBack(); return true; }
+    if (screen !== 'home') { setScreen('home'); return true; }
+    return false;
+  }));
+  // Appmenyen i Mac-appen (electron/main.cjs). Snarveiene i menyen når ikke tastaturlytteren over.
+  const menuAction = useRef();
+  menuAction.current = a => {
+    if (!sync.auth.token) return;
+    const pg = isPg && page && !page.db ? page : null;
+    ({ 'ny-side': () => newPage(), 'ny-fane': () => newTab(), sok: () => setPalette(true), palett: () => setPalette(p => !p), innstillinger: () => setSettings(true),
+      sidepanel: () => setPref('sbHidden', !prefs.sbHidden), sidekart: () => setScreen('graph'), tilbake: goBack, frem: goFwd,
+      'skriv-ut': () => pg ? printPages([pg], fileUrl, pages) : showToast('Åpne en side for å skrive den ut'),
+      pdf: () => pg ? printPages([pg], fileUrl, pages, { pdf: true }) : showToast('Åpne en side for å eksportere den') })[a]?.();
+  };
+  useEffect(() => window.margDesktop?.onMenu?.(a => menuAction.current(a)), []);
   const sugg = [['📝', ctx ? 'Oppsummer denne siden' : 'Oppsummer Øving 7'], ['🗺️', 'Lag øvingsoppgaver om Karnaugh'], ['🔎', 'Finn notatene mine om minterm'], ['📅', 'Hva har jeg denne uken?']];
 
   // ---------- pieces ----------
@@ -557,7 +606,7 @@ export default function App() {
     if (b.type === 'p' && MD[before] && el.innerText === before) { updBlock(i, { type: MD[before], text: '' }); el.innerText = ''; if (MD[before] === 'divider') insertBlock(i + 1, { id: uid(), type: 'p', text: '' }); if (MD[before] === 'math') setTimeout(() => { const m = document.querySelector(`[data-bid="${b.id}"] .m-block`); m && setMathEd({ i, block: true, display: true, tex: '', at: m.getBoundingClientRect() }); }, 40); }
   };
   const LinkMenu = i => { const list = linkCands(linkQ.q);
-    return <div contentEditable={false} onMouseDown={e => e.preventDefault()} style={{ position: 'absolute', left: 0, top: '100%', zIndex: 16, width: 320, ...menuSt, padding: 6 }}>
+    return <div className="link-menu" contentEditable={false} onMouseDown={e => e.preventDefault()} style={{ position: 'absolute', left: 0, top: '100%', zIndex: 16, width: 320, ...menuSt, padding: 6, ...(wide ? {} : { ...docked(300), overflow: 'auto', overscrollBehavior: 'contain' }) }}>
       <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, padding: '4px 8px' }}>Lenk til en side</div>
       {list.map(([id, p], j) => <div key={id} onClick={() => pickLink(i, p.title, id)} style={{ display: 'flex', gap: 9, alignItems: 'center', padding: '6px 8px', borderRadius: 7, cursor: 'pointer', fontSize: 14, background: linkQ.sel === j ? 'var(--s4)' : 'transparent' }}>
         <PageIcon icon={p.icon} size={15} /><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</span>{p.rowOf && <span style={{ fontSize: 12, color: 'var(--faint)' }}>{pages[p.rowOf]?.title}</span>}</div>)}
@@ -614,11 +663,40 @@ export default function App() {
     const up = () => { box.classList.remove('resizing'); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); };
   const fgOf = c => c && !c.startsWith('bg-') ? C[c]?.fg : undefined;
+  // Dra en blokk med fingeren (iPad, Android-nettbrett). HTML-dra-og-slipp virker ikke med berøring overalt,
+  // så håndtaket følger pekeren selv: samme soner som med mus (over/under, og venstre/høyre kant lager kolonner).
+  const touchDrag = i => e => {
+    if (e.pointerType === 'mouse' || locked) return;
+    const x0 = e.clientX, y0 = e.clientY, scroller = scrollParent(e.currentTarget); let on = false, last = null;
+    const mv = ev => {
+      if (!on && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return;
+      if (!on) { on = true; setDragB({ from: i }); }
+      ev.preventDefault();
+      if (scroller) { const r = scroller.getBoundingClientRect(); if (ev.clientY < r.top + 48) scroller.scrollBy(0, -14); else if (ev.clientY > r.bottom - 48) scroller.scrollBy(0, 14); }
+      const t = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.blk[data-bid]');
+      const j = t ? page.blocks.findIndex(b => b.id === t.dataset.bid) : -1;
+      if (j < 0) { last = null; return; }
+      const where = blockZone(ev, t); last = { i: j, where };
+      setDragB(d => d.over === j && d.where === where ? d : { from: i, over: j, where });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      if (!on) return;
+      if (last && last.i !== i) dropBlock(i, last);
+      setDragB({});
+    };
+    window.addEventListener('pointermove', mv, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  };
+  // Menyer som skal ligge over tastaturet på mobil (/-menyen, lenkemenyen): festet nederst, over verktøylinjen
+  const toolbarOn = !wide && isPg && !!edit.blk && !locked && !blockMenu && !mathEd;
+  const docked = (h = 360) => ({ position: 'fixed', top: 'auto', left: 8, right: 8, width: 'auto', zIndex: 40, maxHeight: Math.max(160, Math.min(h, vp.h * .5)),
+    bottom: vp.kb > 0 ? vp.kb + (toolbarOn ? 56 : 8) : `calc(${toolbarOn ? 56 : 8}px + env(safe-area-inset-bottom))` });
 
   const Block = ({ b, i }) => {
     const key = pageId + i, open_ = !!tog[key], fg = fgOf(b.color);
     const ed = (style, ph) => <Editable readOnly={locked} text={b.text} placeholder={ph} autoFocus={focus && focus === b.id} style={{ ...style, ...(fg ? { color: fg } : {}) }}
-      onChange={t => { updBlock(i, { text: t }); if (slash === i) { if (t.startsWith('/') && !t.includes('\n')) { setSlashQ(t.slice(1)); setSlashSel(0); } else { setSlash(null); setSlashQ(''); } } }} onKeyDown={onBlockKey(i, b)} linkify={linkify} onLink={(l, at) => onLink(l, at, i)} onTyped={onTyped(i)} onMath={m => setMathEd({ i, ...m })} view={view} unview={unview} />;
+      onChange={t => { updBlock(i, { text: t }); if (slash === i) { if (t.startsWith('/') && !t.includes('\n')) { setSlashQ(t.slice(1)); setSlashSel(0); } else { setSlash(null); setSlashQ(''); } }
+        else if (t === '/' && !b.text) { setSlashQ(''); setSlashSel(0); setSlash(i); } }} onKeyDown={onBlockKey(i, b)} linkify={linkify} onLink={(l, at) => onLink(l, at, i)} onTyped={onTyped(i)} onMath={m => setMathEd({ i, ...m })} view={view} unview={unview} />;
     const bg = b.color?.startsWith('bg-') ? { background: C[b.color.slice(3)]?.bg, borderRadius: 5, padding: '0 6px', margin: '1px -6px' } : {};
     const dz = dragB.over === i && dragB.from !== i ? { above: 'inset 0 2px 0 var(--accent)', below: 'inset 0 -2px 0 var(--accent)', left: 'inset 3px 0 0 var(--accent)', right: 'inset -3px 0 0 var(--accent)' }[dragB.where] : undefined;
     const wrap = (c, st) => <div className="blk" data-bid={b.id} data-slash={slash === i && b.text === '/' ? 'tom' : undefined} style={{ position: 'relative', ...st, ...bg, ...(dz ? { boxShadow: dz } : {}) }}
@@ -627,7 +705,7 @@ export default function App() {
       {wide && !locked && <div className="blk-gutter" contentEditable={false} style={{ top: { h: 25, h2: 18, h3: 14, callout: 22, math: 22, code: 14, quote: 9 }[b.type] ?? 5 }}>
         <span className="blk-btn" title="Klikk for å legge til en blokk under" onClick={() => { const id = uid(); insertBlock(i + 1, { id, type: 'p', text: '' }); setSlashQ(''); setSlashSel(0); setSlash(i + 1); }}><Icon.plus size={16} /></span>
         <span className="blk-btn blk-handle" draggable title="Dra for å flytte · klikk for å åpne menyen" onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/x-blokk', String(i)); setDragB({ from: i }); }} onDragEnd={() => setDragB({})}
-          onClick={e => setBlockMenu({ i, at: e.currentTarget.getBoundingClientRect() })}>⋮⋮</span>
+          onPointerDown={touchDrag(i)} onClick={e => setBlockMenu({ i, at: e.currentTarget.getBoundingClientRect() })}>⋮⋮</span>
       </div>}
       {c}{slash === i && SlashMenu(i)}{linkQ?.i === i && LinkMenu(i)}</div>;
     switch (b.type) {
@@ -712,19 +790,19 @@ export default function App() {
     return ql ? BLOCK_TYPES.filter(([t, l, , , w]) => (l + ' ' + w).toLowerCase().includes(ql)).filter((x, j, a) => a.findIndex(y => y[0] === x[0]) === j) : BLOCK_TYPES; };
   const SlashMenu = i => { const list = slashList(), ql = slashQ.trim();
     let last = null;
-    return <div contentEditable={false} onClick={e => e.stopPropagation()} style={{ position: 'absolute', left: 0, top: '100%', zIndex: 15, width: 330, maxHeight: 400, display: 'flex', flexDirection: 'column', ...menuSt, overflow: 'hidden' }}>
-      <div className="slash-list" style={{ overflow: 'auto', padding: '6px' }}>
+    return <div className="slash-menu" contentEditable={false} onClick={e => e.stopPropagation()} style={{ position: 'absolute', left: 0, top: '100%', zIndex: 15, width: 330, maxHeight: 400, display: 'flex', flexDirection: 'column', ...menuSt, overflow: 'hidden', ...(wide ? {} : docked()) }}>
+      <div className="slash-list" style={{ overflow: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', padding: '6px' }}>
         {list.map(([t, label, ic, g, , hint], j) => { const head = !ql && g !== last; last = g;
           return <React.Fragment key={g + t}>
             {head && <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, padding: j ? '12px 8px 4px' : '4px 8px', boxShadow: j ? 'inset 0 1px 0 var(--line2)' : 'none', marginTop: j ? 6 : 0 }}>{g}</div>}
-            <div data-sel={slashSel === j || undefined} onMouseMove={() => slashSel !== j && setSlashSel(j)} onMouseDown={e => e.preventDefault()} onClick={() => applyType(i, t)}
-              style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '5px 8px', borderRadius: 7, cursor: 'pointer', fontSize: 14.5, background: slashSel === j ? 'var(--s4)' : 'transparent' }}>
+            <div data-sel={slashSel === j || undefined} onMouseMove={e => !e.sourceCapabilities?.firesTouchEvents && slashSel !== j && setSlashSel(j)} onMouseDown={e => e.preventDefault()} onClick={() => applyType(i, t)}
+              style={{ display: 'flex', gap: 10, alignItems: 'center', padding: wide ? '5px 8px' : '9px 8px', borderRadius: 7, cursor: 'pointer', fontSize: wide ? 14.5 : 16, background: slashSel === j ? 'var(--s4)' : 'transparent' }}>
               <span style={{ width: 24, height: 24, flex: 'none', borderRadius: 6, background: 'var(--s5)', display: 'grid', placeItems: 'center', fontSize: 12.5, color: 'var(--text2)' }}>{ic}</span>
               <span style={{ whiteSpace: 'nowrap' }}>{label}</span>
               {hint && <span style={{ marginLeft: 'auto', fontSize: 12.5, color: 'var(--faint)', fontFamily: /[#\-[>"$1`]/.test(hint) ? 'var(--mono)' : undefined, whiteSpace: 'nowrap' }}>{hint}</span>}</div></React.Fragment>; })}
         {!list.length && <div style={{ color: 'var(--muted)', fontSize: 13.5, padding: 10 }}>Ingen treff</div>}
       </div>
-      <div onClick={() => { setSlash(null); setSlashQ(''); }} style={{ fontSize: 13, color: 'var(--muted)', padding: '8px 14px', boxShadow: 'inset 0 1px 0 var(--line2)', cursor: 'pointer', display: 'flex', justifyContent: 'space-between' }}><span>Lukk menyen</span><span style={{ fontFamily: 'var(--mono)', fontSize: 12 }}>esc</span></div>
+      <div onClick={() => { setSlash(null); setSlashQ(''); }} style={{ fontSize: 13, color: 'var(--muted)', padding: '8px 14px', boxShadow: 'inset 0 1px 0 var(--line2)', cursor: 'pointer', display: 'flex', justifyContent: 'space-between' }}><span>Lukk menyen</span>{wide && <span style={{ fontFamily: 'var(--mono)', fontSize: 12 }}>esc</span>}</div>
     </div>; };
 
   // Blokkmenyen (⋮⋮ eller ⌘/): gjør om til, farge, kopier lenke, dupliser, flytt, slett, kommentar
@@ -747,7 +825,7 @@ export default function App() {
       <span style={{ width: 18, textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>{a[1]}</span>{a[0]}{a[3] && <span style={{ marginLeft: 'auto', color: 'var(--faint)', fontSize: 12.5 }}>{a[3]}</span>}</div> : <div key={k} style={{ height: 1, background: 'var(--line2)', margin: '5px 2px' }} />;
     return <Pop at={blockMenu.at} onClose={close} width={265}>
       {bmSub ? <div className="press" onClick={() => setBmSub(null)} style={{ padding: '6px 8px', borderRadius: 7, cursor: 'pointer', fontSize: 13, color: 'var(--muted)' }}>‹ {bmSub === 'type' ? 'Gjør om til' : 'Farge'}</div>
-        : <input autoFocus value={bmQ} onChange={e => setBmQ(e.target.value)} placeholder="Søk etter handlinger …" style={{ width: '100%', boxSizing: 'border-box', height: 30, borderRadius: 7, border: 0, background: 'var(--s0)', color: 'var(--text)', padding: '0 9px', font: 'inherit', fontSize: 13.5, marginBottom: 4, boxShadow: 'inset 0 0 0 1px var(--accent)' }} />}
+        : <input autoFocus={!coarse()} value={bmQ} onChange={e => setBmQ(e.target.value)} placeholder="Søk etter handlinger …" style={{ width: '100%', boxSizing: 'border-box', height: 30, borderRadius: 7, border: 0, background: 'var(--s0)', color: 'var(--text)', padding: '0 9px', font: 'inherit', fontSize: 13.5, marginBottom: 4, boxShadow: 'inset 0 0 0 1px var(--accent)' }} />}
       {bmSub === 'type' ? textTypes.map(t => { const x = BLOCK_TYPES.find(y => y[0] === t); return row([x[1], x[2], () => { applyType(i, t); close(); }, b.type === t ? '✓' : ''], t); })
         : bmSub === 'color' ? <>
           <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--muted)', padding: '6px 8px 2px' }}>Tekstfarge</div>
@@ -775,7 +853,7 @@ export default function App() {
         <span onClick={() => setCover(true)} style={chip}>Endre forsidebilde</span><span onClick={() => updPage(pageId, p => ({ ...p, cover: undefined }))} style={chip}>Fjern</span></div>}
       {cover && <CoverPicker onClose={() => setCover(false)} onPick={c => { updPage(pageId, p => ({ ...p, cover: c })); setCover(false); }} onRemove={() => { updPage(pageId, p => ({ ...p, cover: undefined })); setCover(false); }} />}
     </div>}
-    <div className="page-body" style={{ padding: wide ? '0 0 30px' : '0 24px 30px', maxWidth: full ? 'none' : 760, margin: '0 auto', paddingLeft: wide ? 96 : 24, paddingRight: wide ? 96 : 24, fontFamily: pageFont, zoom: page.small ? .9 : undefined }}>
+    <div className="page-body" style={{ padding: wide ? '0 0 30px' : '0 24px 30px', maxWidth: full ? 'none' : 760, margin: '0 auto', paddingLeft: wide ? 'clamp(64px, 8vw, 96px)' : 24, paddingRight: wide ? 'clamp(64px, 8vw, 96px)' : 24, fontFamily: pageFont, zoom: page.small ? .9 : undefined }}>
     <div className="page-head" style={{ position: 'relative', paddingTop: page.cover ? 0 : wide ? 72 : 30 }}>
       {page.icon !== 'doc' || locked ? <div onClick={() => !locked && setPicker({ id: pageId, inline: true })} title="Endre ikon" style={{ marginTop: page.cover ? -40 : 0, marginBottom: 8, cursor: locked ? 'default' : 'pointer', display: 'inline-block', position: 'relative', zIndex: 2 }}><PageIcon icon={page.icon} size={72} /></div> : null}
       {!locked && <div className="head-actions" style={{ display: 'flex', gap: 2, marginBottom: 4, minHeight: 28, flexWrap: 'wrap', fontFamily: 'var(--font)' }}>
@@ -973,7 +1051,7 @@ export default function App() {
       ['Kopier tekst', () => { navigator.clipboard?.writeText((p.title || '') + '\n\n' + pageText(p)); showToast('Kopiert'); }],
       ...(id.startsWith('s:') ? [] : [['Legg i Drive', () => leggIDrive(id)], ...(driveAdresse() ? [['Bytt Drive-adresse …', () => leggIDrive(id, true)]] : [])]),
       ['Send som e-post', () => { location.href = `mailto:?subject=${encodeURIComponent(p.title || 'Notat')}&body=${encodeURIComponent(pageText(p).slice(0, 1800))}`; }],
-      ['Eksporter som PDF', () => printPages([p], fileUrl, pages) || showToast('Tillat popup-vinduer for å skrive ut')],
+      ['Eksporter som PDF', () => printPages([p], fileUrl, pages, { pdf: true }) || showToast('Tillat popup-vinduer for å skrive ut')],
       ['Lagre som mal', () => saveTemplate(id)],
       ['Spør AI om siden', () => { open(id); setAi(true); }],
       ...(p.db || p.shared ? [] : [['Flytt til papirkurven', () => deletePage(id)]])
@@ -988,7 +1066,7 @@ export default function App() {
 
   // Side-menyen (⋯ øverst til høyre)
   const copyLink = id => { navigator.clipboard?.writeText(sideUrl(appBase(), id)); showToast('Lenken er kopiert'); };
-  const download = (name, text, type = 'text/markdown') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  const download = (name, text, type = 'text/markdown') => saveFile(new Blob([text], { type }), name);
   const words = p => (p.blocks || []).reduce((n, b) => n + ((b.text || '') + ' ' + (b.body || '')).split(/\s+/).filter(Boolean).length, 0);
   const closeMenu = () => { setMenu(false); setPmSub(null); setPmQ(''); };
   const PageMenu = () => { const p = page, id = pageId, shared = id.startsWith('s:');
@@ -1018,7 +1096,7 @@ export default function App() {
       ['Lagre som mal', '▤', () => saveTemplate(id)],
       ['Importer', <Icon.download size={16} />, () => { setSettingsTab('import'); setSettings(true); }],
       ['Eksporter som Markdown', '⇩', () => download((p.title || 'side').replace(/[\\/:*?"<>|]+/g, '-') + '.md', pageToMd(p, pages))],
-      ['Eksporter som PDF', '⇩', () => printPages([p], fileUrl, pages) || showToast('Tillat popup-vinduer for å skrive ut')],
+      ['Eksporter som PDF', '⇩', () => printPages([p], fileUrl, pages, { pdf: true }) || showToast('Tillat popup-vinduer for å skrive ut')],
       ['Send som e-post', '✉', () => { location.href = `mailto:?subject=${encodeURIComponent(p.title || 'Notat')}&body=${encodeURIComponent(pageText(p).slice(0, 1800))}`; }],
       ...(shared ? [] : [['Legg i Skjold Drive', '⇪', () => leggIDrive(id)]]),
       ...(!p.parent || shared ? [] : [['Flytt til toppnivå', '⤒', () => setParent(id, null)]])
@@ -1104,9 +1182,9 @@ export default function App() {
     const isMac = /Mac/.test(navigator.platform) && /Electron/.test(navigator.userAgent);
     const iconBtn = (title, ic, f, extra) => <span title={title} onClick={f} className="press nodrag" style={{ position: 'relative', width: 30, height: 30, display: 'grid', placeItems: 'center', borderRadius: 7, cursor: 'pointer', color: 'var(--muted)' }}>{ic}{extra}</span>;
     const isShared = isPg && (page.shared || (page.rowOf && pages[page.rowOf]?.shared));
-    return <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}>
-      {/* Fanelinje med tilbake/frem, lukk og + (trafikklysene sitter her på macOS) */}
-      <div className="drag" style={{ height: 38, flex: 'none', display: 'flex', alignItems: 'flex-end', gap: 2, padding: `0 8px 0 ${isMac ? 78 : 8}px`, background: 'var(--s1)', boxShadow: 'inset 0 -1px 0 var(--line)', paddingTop: 'env(safe-area-inset-top)' }}>
+    return <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
+      {/* Fanelinje med tilbake/frem, lukk og + (trafikklysene sitter her på macOS; i fullskjerm er de borte) */}
+      <div className="drag" style={{ height: 38, flex: 'none', display: 'flex', alignItems: 'flex-end', gap: 2, padding: `0 8px 0 ${isMac ? 'var(--trafikklys)' : '8px'}`, background: 'var(--s1)', boxShadow: 'inset 0 -1px 0 var(--line)', paddingTop: 'env(safe-area-inset-top)' }}>
         <span className="nodrag" onClick={goBack} title="Tilbake (⌘[)" style={{ ...tabNav, opacity: cur.back.length ? 1 : .35 }}>‹</span>
         <span className="nodrag" onClick={goFwd} title="Frem (⌘])" style={{ ...tabNav, opacity: cur.fwd.length ? 1 : .35 }}>›</span>
         {tabs.map(t => <div key={t.id} className="nodrag" onClick={() => setActiveTab(t.id)} onAuxClick={e => e.button === 1 && closeTab(t.id)} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, maxWidth: 200, minWidth: 90, padding: '0 8px 0 12px', borderRadius: '8px 8px 0 0', cursor: 'pointer', fontSize: 13, background: t.id === cur.id ? 'var(--bg)' : 'transparent', color: t.id === cur.id ? 'var(--text)' : 'var(--muted)' }}>
@@ -1186,14 +1264,40 @@ export default function App() {
   }
 
   // ---------- mobile (iPhone / Android) ----------
-  return <div style={{ position: 'fixed', inset: 0, background: 'var(--bg)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)' }}>
+  const editIx = edit.blk ? page.blocks.findIndex(b => b.id === edit.blk) : -1;
+  const barBtn = (label, ic, f, off) => <button key={label} type="button" aria-label={label} title={label} disabled={off}
+    onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()} onClick={f}
+    style={{ flex: 'none', minWidth: 40, height: 40, border: 0, borderRadius: 10, background: 'transparent', color: off ? 'var(--faint)' : 'var(--text2)', font: 'inherit', fontSize: 17, display: 'grid', placeItems: 'center', padding: '0 6px', cursor: 'pointer' }}>{ic}</button>;
+  // Flytter blokken og gir den fokus igjen i samme trykk (ellers lukker iOS tastaturet)
+  const moveKeepFocus = target => { const id = edit.blk, el0 = document.activeElement, off = selOffsets(el0)[0];
+    flushSync(() => dropBlock(editIx, target));
+    const el = document.querySelector(`[data-bid="${id}"] .editable`); if (!el) return;
+    if (document.activeElement !== el) el.focus();
+    try { const r = document.createRange(), t = el.firstChild; if (t && t.nodeType === 3) { r.setStart(t, Math.min(off, t.length)); r.collapse(true); const sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(r); } else caretEnd(el); } catch { caretEnd(el); }
+    el.scrollIntoView({ block: 'nearest' }); };
+  // Verktøylinjen over tastaturet når du skriver i en blokk (som i Notion på mobil)
+  const EditBar = toolbarOn && editIx >= 0 && <div className="edit-bar" style={{ position: 'fixed', left: 8, right: 8, zIndex: 41, height: 48, ...glass, borderRadius: 14, display: 'flex', alignItems: 'center', gap: 2, padding: '0 4px', overflowX: 'auto',
+    bottom: vp.kb > 0 ? vp.kb + 4 : 'calc(4px + env(safe-area-inset-bottom))' }}>
+    {barBtn('Legg til blokk', <Icon.plus size={20} />, () => { const b = page.blocks[editIx];
+      if (!b.text && b.type === 'p') { setSlashQ(''); setSlashSel(0); setSlash(slash === editIx ? null : editIx); return; }
+      const id = uid(); insertBlock(editIx + 1, { id, type: 'p', text: '' }); setSlashQ(''); setSlashSel(0); setSlash(editIx + 1); })}
+    {barBtn('Gjør om til', <span style={{ fontSize: 15, fontWeight: 600 }}>Aa</span>, e => { setSlash(null); setBmSub('type'); setBlockMenu({ i: editIx, at: e.currentTarget.getBoundingClientRect() }); })}
+    {barBtn('Blokkmeny', <span style={{ letterSpacing: -3, fontSize: 14 }}>⋮⋮</span>, e => { setSlash(null); setBlockMenu({ i: editIx, at: e.currentTarget.getBoundingClientRect() }); })}
+    {barBtn('Lenke til en side', <Icon.link size={18} />, () => applyType(editIx, 'link'))}
+    {barBtn('Matte', <span style={{ fontFamily: 'var(--mono)', fontSize: 15 }}>∑</span>, () => applyType(editIx, 'imath'))}
+    {barBtn('Flytt opp', '↑', () => moveKeepFocus({ i: editIx - 1, where: 'above' }), editIx === 0)}
+    {barBtn('Flytt ned', '↓', () => moveKeepFocus({ i: editIx + 1, where: 'below' }), editIx >= page.blocks.length - 1)}
+    <span style={{ flex: 1 }} />
+    {barBtn('Ferdig', <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--accent-fg)' }}>Ferdig</span>, () => { setSlash(null); document.activeElement?.blur?.(); })}
+  </div>;
+  return <div style={{ position: 'fixed', inset: 0, background: 'var(--bg)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
     {!isPg && screen !== 'search' && <div style={{ flex: 'none', display: 'flex', gap: 8, padding: '10px 14px 4px', alignItems: 'center' }}>
       <div onClick={() => setSettings(true)} style={{ position: 'relative', width: 50, height: 50, flex: 'none', borderRadius: '50%', background: 'var(--s3)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.06)', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>{sync.auth.token ? <MyAvatar email={sync.auth.email} size={44} bg="var(--s3)" /> : <span style={{ borderRadius: 8, overflow: 'hidden', display: 'flex' }}><AppIcon variant={appIcon} size={30} /></span>}{sync.status !== 'synket' && sync.auth.token && <span style={{ position: 'absolute', top: 6, right: 6, width: 9, height: 9, borderRadius: '50%', background: '#eb5757', boxShadow: '0 0 0 2px var(--s3)' }} />}</div>
       <div onClick={() => { go({ screen: 'home' }); setMenu(false); }} style={{ flex: '1 1 auto', height: 50, borderRadius: 25, background: screen === 'home' ? 'var(--s4)' : 'var(--s2)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, cursor: 'pointer' }}>
         <Icon.home /><span style={{ fontSize: 17, fontWeight: 600 }}>{{ cal: 'Kalender', inbox: 'Innboks', trash: 'Papirkurv' }[screen] || 'Hjem'}</span></div>
     </div>}
     {isPg && <div style={{ height: 60, flex: 'none' }} />}
-    <div style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: 140 }} onClick={() => slash !== null && setSlash(null)}>{content}</div>
+    <div style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}>{content}</div>
     {isPg && <>
       <div onClick={back} style={{ position: 'absolute', left: 16, top: 'calc(8px + env(safe-area-inset-top))', width: 44, height: 44, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 5 }}><Icon.back /></div>
       <div style={{ position: 'absolute', right: 16, top: 'calc(8px + env(safe-area-inset-top))', height: 44, borderRadius: 22, ...glass, display: 'flex', alignItems: 'center', gap: 16, padding: '0 16px', zIndex: 5 }}>
@@ -1201,15 +1305,16 @@ export default function App() {
         <span onClick={() => setMenu(!menu)} style={{ cursor: 'pointer', letterSpacing: 2, fontSize: 18 }}>···</span></div>
     </>}
     {menu && PageMenu()}
-    {screen !== 'search' && <>
+    {screen !== 'search' && !edit.typing && <>
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, background: 'linear-gradient(transparent,var(--bg))', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', left: 18, right: 18, bottom: 'calc(18px + env(safe-area-inset-bottom))', display: 'flex', gap: 10 }}>
         <div onClick={() => { setScreen('search'); setMenu(false); }} style={{ width: 58, height: 58, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.search /></div>
         <div onClick={() => setAi(true)} style={{ flex: 1, height: 58, borderRadius: 29, ...glass, display: 'flex', alignItems: 'center', gap: 12, padding: '0 9px', cursor: 'pointer', minWidth: 0 }}><Logo size={40} round /><span style={{ fontSize: 17, color: 'var(--muted)' }}>Spør AI</span></div>
         <div onClick={() => newPage()} style={{ width: 58, height: 58, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.write /></div>
       </div></>}
+    {EditBar}
     {ai && AiSheet}
-    {Modals}
+    {CtxMenu}{Picker}{Modals}{BlockMenu()}
     {settings && Settings}
     {toast && <div style={toastSt(104)}>{toast}</div>}
     <div ref={iconRef} style={{ display: 'none' }}><AppIcon variant={appIcon} size={64} /></div>

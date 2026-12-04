@@ -25,7 +25,9 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
       mayCreate: email => skjold.isMember(email) } : null; }
   };
   const discovery = async issuer => (await fetch(issuer.replace(/\/$/, '') + '/.well-known/openid-configuration', { signal: AbortSignal.timeout(8000) })).json();
-  const html = (res, code, msg) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Skjold Notat</title><body style="font:16px Sora,-apple-system,system-ui,sans-serif;background:#0b0b0c;color:#f2f2ee;display:grid;place-items:center;height:100vh;margin:0;text-align:center"><div><div style="font-size:40px">${code === 200 ? '✓' : '⚠️'}</div><p>${String(msg).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</p></div><script>setTimeout(()=>window.close(),1500)</script>`); };
+  // Mobilappene (app=1 i start-adressen): siden viser en knapp tilbake til appen i stedet for å lukke seg selv
+  const APP_RETURN = 'skjoldnotat://innlogget';
+  const html = (res, code, msg, app) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Skjold Notat</title><body style="font:16px Sora,-apple-system,system-ui,sans-serif;background:#0b0b0c;color:#f2f2ee;display:grid;place-items:center;height:100vh;margin:0;text-align:center"><div><div style="font-size:40px">${code === 200 ? '✓' : '⚠️'}</div><p>${String(msg).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</p>${app ? `<p><a href="${APP_RETURN}" style="display:inline-block;margin-top:8px;padding:12px 22px;border-radius:22px;background:#f2f2ee;color:#0b0b0c;text-decoration:none;font-weight:600">Tilbake til Skjold Notat</a></p>` : ''}</div>${app ? '' : '<script>setTimeout(()=>window.close(),1500)</script>'}`); };
 
   const ssoStart = name => async (req, res) => {
     const p = providers[name]();
@@ -34,9 +36,10 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
     if (!/^[\w-]{16,}$/.test(state || '')) return html(res, 400, 'Ugyldig forespørsel.');
     // «Koble til Skjold-konto»: tilstanden er laget av serveren for en innlogget bruker (POST /api/auth/skjold/link).
     const link = pending.get(state)?.linkUid && pending.get(state).provider === name ? pending.get(state).linkUid : null;
+    const app = new URL(req.url, 'http://x').searchParams.get('app') === '1';
     try {
       const d = await discovery(p.issuer), verifier = crypto.randomBytes(32).toString('base64url'), nonce = rid(), redirect = p.base(req) + p.callback;
-      pending.set(state, { provider: name, redirect, verifier, nonce, at: Date.now(), ...(link ? { linkUid: link } : {}) });
+      pending.set(state, { provider: name, redirect, verifier, nonce, at: Date.now(), ...(link ? { linkUid: link } : {}), ...(app ? { app } : {}) });
       const u = new URL(d.authorization_endpoint);
       Object.entries({ response_type: 'code', client_id: p.client_id, redirect_uri: redirect, scope: 'openid email profile', state, nonce,
         code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }).forEach(([k, v]) => u.searchParams.set(k, v));
@@ -63,7 +66,7 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
         if (other && other.id !== p.linkUid) throw new Error('Denne Skjold-kontoen er allerede koblet til en annen bruker');
         await db.query('UPDATE users SET skjold_sub=$2, name=coalesce($3, name), picture=coalesce($4, picture) WHERE id=$1', [p.linkUid, claims.sub, claims.name || null, claims.picture || null]);
         Object.assign(p, { linked: true }); audit(p.linkUid, 'skjold_linked', claims.email);
-        return html(res, 200, 'Skjold-kontoen er koblet til. Gå tilbake til Skjold Notat.');
+        return html(res, 200, 'Skjold-kontoen er koblet til. Gå tilbake til Skjold Notat.', p.app);
       }
       // Kontoen finnes først på skjold_sub, så på e-post.
       // Eieren av Skjold-koblingen blir administrator. Ellers følger rollen reglene i setup.js.
@@ -77,8 +80,8 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
       const token = crypto.randomBytes(32).toString('hex');
       await db.query('INSERT INTO sessions(token, user_id, user_agent, via) VALUES ($1,$2,$3,$4)', [token, u.id, prov.label + ' · ' + String(req.headers['user-agent'] || '').slice(0, 180), name]);
       Object.assign(p, { token, email: u.email }); audit(u.id, prov.audit, prov.label);
-      html(res, 200, 'Du er logget inn. Gå tilbake til Skjold Notat.');
-    } catch (e) { p.error = e.message; html(res, 400, e.message); }
+      html(res, 200, 'Du er logget inn. Gå tilbake til Skjold Notat.', p.app);
+    } catch (e) { p.error = e.message; html(res, 400, e.message, p.app); }
   };
 
   // ---------- Notion-API ----------

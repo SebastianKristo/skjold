@@ -3,6 +3,7 @@ import { Wordmark } from './icons.jsx';
 import { AppIcon } from './appicons.jsx';
 import { SKJOLD_RING } from './Avatar.jsx';
 import { openExternal } from './api.js';
+import { isCapacitor, closeBrowser } from './native.js';
 import { isNativeApp, chooseServer, shortServer, SERVER_EKSEMPEL } from './server.js';
 
 // Velkomst, innlogging og (i Mac- og mobilappen) valg av server.
@@ -19,15 +20,17 @@ export const SkjoldRing = ({ size = 18 }) => <span style={{ width: size, height:
   <span style={{ display: 'block', width: '100%', height: '100%', borderRadius: '50%', background: 'var(--s3)' }} /></span>;
 
 // Innlogging i nettleseren (Skjold eller egen SSO). Appen venter på svaret fra serveren.
+// I mobilappene åpnes innloggingen i appens nettleservindu. app=1 gjør at serveren viser «Tilbake til Skjold Notat»
+// (skjoldnotat://) når den er ferdig, og vinduet lukkes så snart appen har fått svaret.
 export async function ssoLogin(base, start, sync, toast) {
   const state = Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2, '0')).join('');
-  await openExternal(`${base}${start}?state=${state}`);
+  await openExternal(`${base}${start}?state=${state}${isCapacitor() ? '&app=1' : ''}`);
   toast?.('Fullfør innloggingen i vinduet som åpnet seg');
   for (let i = 0; i < 120; i++) {
     await new Promise(r => setTimeout(r, 1500));
     const r = await fetch(`${base}/api/sso/poll?state=${state}`).catch(() => null); if (!r) continue;
-    if (r.status === 200) { const j = await r.json(); sync.useToken(j.token, j.email); return; }
-    if (r.status !== 202) { const j = await r.json().catch(() => ({})); toast?.(j.error || 'Innloggingen feilet'); return; }
+    if (r.status === 200) { const j = await r.json(); closeBrowser(); sync.useToken(j.token, j.email); return; }
+    if (r.status !== 202) { const j = await r.json().catch(() => ({})); closeBrowser(); toast?.(j.error || 'Innloggingen feilet'); return; }
   }
 }
 

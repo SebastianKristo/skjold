@@ -5,6 +5,8 @@ FROM node:22-bookworm-slim AS build
 WORKDIR /src
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1 SHARP_IGNORE_GLOBAL_LIBVIPS=1
 COPY package*.json ./
+# Utskriftstillegget for mobilappene er en lokal pakke (file:native/utskrift) og må finnes før npm ci
+COPY native ./native
 RUN npm ci --ignore-scripts
 COPY . .
 RUN npm run build

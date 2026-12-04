@@ -3,6 +3,16 @@
   "appName": "Skjold Notat",
   "webDir": "dist",
   "backgroundColor": "#0b0b0c",
-  "ios": { "contentInset": "never" },
-  "android": { "allowMixedContent": true }
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "preferredContentMode": "mobile"
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "Keyboard": { "resize": "native", "resizeOnFullScreen": true },
+    "StatusBar": { "style": "DARK", "backgroundColor": "#0b0b0c", "overlaysWebView": false }
+  }
 }
