@@ -25,6 +25,12 @@ export interface ClusterConfig {
   /** Hytte på dette stedet (speiler musikkfilene), for status og tilbakeføring. */
   hytteUrl?: string;
   hytteKey?: string;
+  /**
+   * Hvor lenge et sted venter før det tar over alene når ingen andre svarer (ms). Med to steder finnes det aldri
+   * et tredje som kan bekrefte at lederen er borte, så da venter vi kortere (60 s) enn med tre eller flere (180 s).
+   * KLANG_CLUSTER_ALENE_SEK overstyrer (minst 20 s).
+   */
+  aloneMs?: number;
 }
 
 export function loadClusterConfig(env: NodeJS.ProcessEnv = process.env): ClusterConfig | null {
@@ -53,5 +59,13 @@ export function loadClusterConfig(env: NodeJS.ProcessEnv = process.env): Cluster
     port: Number(env.KLANG_CLUSTER_PORT ?? new URL(peers.find((p) => p.name === node)!.url).port ?? 4748) || 4748,
     hytteUrl: env.KLANG_HYTTE_URL?.replace(/\/+$/, '') || undefined,
     hytteKey: env.KLANG_HYTTE_KEY || undefined,
+    aloneMs: aleneMs(env.KLANG_CLUSTER_ALENE_SEK, peers.length),
   };
+}
+
+/** Ventetid før et sted tar over alene: KLANG_CLUSTER_ALENE_SEK, ellers 60 s med to steder og 180 s med flere. */
+export function aleneMs(sek: string | undefined, steder: number): number {
+  const n = Number(sek);
+  if (sek?.trim() && Number.isFinite(n)) return Math.max(20, Math.round(n)) * 1000;
+  return steder <= 2 ? 60_000 : 180_000;
 }
