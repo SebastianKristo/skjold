@@ -233,6 +233,21 @@ lag_mac() {
   plutil -replace CFBundleName -string "$NAVN" "$plist"
   plutil -replace CFBundleDisplayName -string "$NAVN" "$plist"
   plutil -replace CFBundleIdentifier -string "no.kristo.skjold.nettleser" "$plist"
+
+  # Oppstarter: starter Firefox med vår egen profilmappe, så Firefox aldri spør etter profil
+  # («Profil mangler» eller profilvelgeren). Ber noen om en bestemt profil (-P, -profile), slipper vi det gjennom.
+  cat > "$app/Contents/MacOS/skjold-bifrost" <<'START'
+#!/bin/sh
+HER="$(cd "$(dirname "$0")" && pwd)"
+PROFIL="$HOME/Library/Application Support/Skjold Nettleser/Profiler/Standard"
+for a in "$@"; do
+  case "$a" in -P|-p|-profile|--profile|-ProfileManager|--ProfileManager) exec "$HER/firefox" "$@" ;; esac
+done
+mkdir -p "$PROFIL"
+exec "$HER/firefox" -profile "$PROFIL" "$@"
+START
+  chmod +x "$app/Contents/MacOS/skjold-bifrost"
+  plutil -replace CFBundleExecutable -string "skjold-bifrost" "$plist"
   local ikonfil
   ikonfil="$(plutil -extract CFBundleIconFile raw "$plist" 2>/dev/null || echo firefox.icns)"
   case "$ikonfil" in *.icns) ;; *) ikonfil="$ikonfil.icns" ;; esac
