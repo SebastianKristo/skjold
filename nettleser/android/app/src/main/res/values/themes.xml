@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mørkt fra første bilde, så det ikke blinker hvitt før Compose tegner. -->
+    <style name="Theme.Bifrost" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bakgrunn</item>
+        <item name="android:statusBarColor">@color/bakgrunn</item>
+        <item name="android:navigationBarColor">@color/bakgrunn</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

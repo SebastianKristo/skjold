@@ -20,6 +20,7 @@ Firefox og Firefox-logoen er varemerker for Mozilla Foundation. Firefox er fri p
 | `merke/` | Ikonet «Peiling» (kompasskive med navigasjonspil): `ikon.svg` med flis, `merke.svg` uten flis, PNG-er til Mac (1024, Apples rutenett), Linux (256) og mobil (`ikon-app-1024.png`) |
 | `lag.sh` | Laster ned Firefox ESR og lager Skjold Nettleser for Linux, Mac og Windows |
 | `docs/KONTRAKT.md` | Synk-kontrakten med Skjold Cloud. Alle utgavene følger den |
+| `android/` | Android-appen Skjold Bifrost (Kotlin, Compose, GeckoView). Se [android/README.md](android/README.md) |
 
 ## Personvern
 
@@ -107,6 +108,7 @@ nyere versjon av utvidelsen fra `distribution/extensions/` ved oppstart.
 
 - **iPhone og iPad:** egen app på **WebKit**. Apple krever at alle nettlesere på iOS og iPadOS bruker WebKit.
   Samme synk-kontrakt, så bokmerker, faner og historikk følger med.
-- **Android:** egen app på **GeckoView** (Firefox-motoren fra Mozilla). Samme synk-kontrakt og samme vern mot
-  fingeravtrykk.
+- **Android:** ferdig som **Skjold Bifrost** i [`android/`](android/README.md), på **GeckoView** (Firefox-motoren fra
+  Mozilla). Samme synk-kontrakt og samme vern mot fingeravtrykk. Oppdaterer seg selv fra utgivelsen
+  `nettleser-android-latest`.
 - Skjold-navn også inne i programmet (Om-vinduet, vindustittelen). I dag står det fortsatt «Firefox» der.
