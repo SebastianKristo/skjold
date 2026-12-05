@@ -1,0 +1,117 @@
+# Skjold Bifrost for Android (nettleser/android: Kotlin, Jetpack Compose og GeckoView fra Mozilla): APK til sideloading.
+# Kjører ved push til main og i pull requests når appen endres, og når du starter den selv
+# (Actions → «Bifrost – Android» → Run workflow).
+#
+# - Testene for kryptering og fletting (:kjerne:test, JUnit). De sjekker mot testvektorer laget med
+#   nettleser/utvidelse/lib/kjerne.js, så Android og Mac/PC gir de samme nøklene og blokkene.
+# - SkjoldBifrost.apk (no.kristo.skjold.nettleser) og versjon.json legges i utgivelsen «nettleser-android-latest» (bare main).
+#   Appen leser versjon.json for å oppdatere seg selv: { versjonskode, versjon, apk, sha256 }.
+#   versjonskode = byggnummeret (ANDROID_VERSION_CODE fra android-signering), det samme som versionCode i APK-en.
+#
+# GeckoView hentes fra maven.mozilla.org (nyeste utgivelse; se nettleser/android/gradle/libs.versions.toml).
+#
+# Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering, hemmelighetene ANDROID_KEYSTORE_BASE64,
+# ANDROID_KEYSTORE_PASSORD, ANDROID_KEY_ALIAS og ANDROID_KEY_PASSORD; se docs/android.md).
+name: Bifrost – Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['nettleser/android/**', 'nettleser/utvidelse/lib/**', '.github/workflows/nettleser-android.yml']
+  pull_request:
+    paths: ['nettleser/android/**', 'nettleser/utvidelse/lib/**', '.github/workflows/nettleser-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nettleser-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: nettleser/android
+    env:
+      SKJOLD_APP_ID: no.kristo.skjold.nettleser
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # Runneren har Android SDK (ANDROID_HOME).
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Testvektorene stemmer med kjerne.js (Node)
+        working-directory: nettleser/utvidelse
+        run: node --test test/android.test.js
+
+      - name: Testene for kryptering og fletting (JUnit)
+        run: |
+          chmod +x gradlew
+          ./gradlew :kjerne:test --no-daemon
+
+      # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
+      - name: Signeringsnøkkel og byggnummer
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+
+      - name: Bygg APK
+        run: ./gradlew --init-script "$SKJOLD_GRADLE_INIT" :app:assembleRelease --no-daemon
+
+      - name: GeckoView-versjonen i bygget
+        run: |
+          V=$(./gradlew -q :app:dependencyInsight --configuration releaseRuntimeClasspath --dependency org.mozilla.geckoview:geckoview --no-daemon \
+            | grep -m1 -oE 'org.mozilla.geckoview:geckoview:[^ ]+' || true)
+          echo "GeckoView: ${V:-ukjent}"
+          echo "**GeckoView:** \`${V:-ukjent}\` (lås versjonen i nettleser/android/gradle/libs.versions.toml om en ny GeckoView skulle endre API-et)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gi APK-en et navn og lag versjon.json
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldBifrost.apk"
+          SHA=$(sha256sum "$RUNNER_TEMP/SkjoldBifrost.apk" | cut -d' ' -f1)
+          node -e '
+            const [kode, sha, fil] = process.argv.slice(1);
+            const v = {
+              versjonskode: Number(kode),
+              versjon: "1.0." + kode,
+              apk: "https://github.com/" + process.env.GITHUB_REPOSITORY + "/releases/download/nettleser-android-latest/SkjoldBifrost.apk",
+              sha256: sha,
+            };
+            require("fs").writeFileSync(fil, JSON.stringify(v, null, 2) + "\n");
+            console.log(v);
+          ' "$ANDROID_VERSION_CODE" "$SHA" "$RUNNER_TEMP/versjon.json"
+
+      - name: Sjekk signeringen
+        run: bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldBifrost.apk" "$SKJOLD_APP_ID"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkjoldBifrost-android-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/SkjoldBifrost.apk
+            ${{ runner.temp }}/versjon.json
+
+      - name: Publiser på «nettleser-android-latest»
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete nettleser-android-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create nettleser-android-latest "$RUNNER_TEMP/SkjoldBifrost.apk" "$RUNNER_TEMP/versjon.json" \
+            --title "Skjold Bifrost for Android (bygg $ANDROID_VERSION_CODE)" \
+            --notes "Bygget fra ${GITHUB_SHA::7}. Last ned SkjoldBifrost.apk på telefonen og åpne den for å installere. Etterpå oppdaterer appen seg selv (Innstillinger → Oppdatering). Bygger på GeckoView fra Mozilla; ikke laget eller støttet av Mozilla." \
+            --prerelease --target "$GITHUB_SHA"

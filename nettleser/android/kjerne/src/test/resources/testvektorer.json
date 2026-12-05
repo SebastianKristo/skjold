@@ -1,0 +1,660 @@
+{
+  "om": "Laget av nettleser/android/kjerne/lag-testvektorer.mjs med nettleser/utvidelse/lib/kjerne.js. Ikke rediger for hånd.",
+  "nokler": [
+    {
+      "frase": "korrekt hest batteri stift",
+      "epost": "Ola.Nordmann@Eksempel.no",
+      "runder": 310000,
+      "nokkel": "8fdb75680c17d767dcc85f7f61f24dfa45a2e3a8726c436123562551b10c6080"
+    },
+    {
+      "frase": "blåbærsyltetøy på søndag ☕",
+      "epost": "kari@eksempel.no",
+      "runder": 1000,
+      "nokkel": "d9ba131e4b92865fab16aa12ef9195261317373c6205a720631629793ae21123"
+    },
+    {
+      "frase": "Å Æ Ø – «sitat» 🧭",
+      "epost": "ÆØÅ@EKSEMPEL.NO",
+      "runder": 2,
+      "nokkel": "e27b7fe96ddf23b3c3b7f66cc15d854e7db2020a3a548a185579599db20bf0c5"
+    }
+  ],
+  "blokker": [
+    {
+      "navn": "bokmerker",
+      "nokkel": "8fdb75680c17d767dcc85f7f61f24dfa45a2e3a8726c436123562551b10c6080",
+      "innhold": {
+        "v": 1,
+        "poster": [
+          {
+            "sti": [
+              "Verktøylinje"
+            ],
+            "tittel": "Skjold",
+            "url": "https://skjold.eksempel.no/",
+            "lagt": 1733400000000
+          },
+          {
+            "sti": [
+              "Verktøylinje",
+              "Mapper med æøå"
+            ],
+            "tittel": "Nyheter",
+            "url": "https://nyheter.eksempel.no/",
+            "lagt": 1733400001000
+          },
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "",
+            "url": "https://tom-tittel.eksempel.no/",
+            "lagt": 0
+          }
+        ]
+      },
+      "data": "xqr_YhQWy-Vkyl-pydEM9wgLn9GeS4J9NP2vmn-e2beowhhZ1Xzl4deOKy7tBIXF0Y-2-_A8aXyR80YvgE-92jqzsoeWlh1Bv60ZQlwBNLfibEB7LUnjTbeJEL8PVkliz3cPuvdMmV62hceCaqxECJaW_soGJJOYdFaijBLnOS0PmCJs-rpUF0s0hnMnWiSXLn7Ox4lwdSSlS2slART9HN7-yPvgXhwzmnUwfj3PiTNR6xZiZJPet2heHmwBrm2Wz4JsZklemjT-50RrPut_zK7Td1sl"
+    },
+    {
+      "navn": "historikk",
+      "nokkel": "8fdb75680c17d767dcc85f7f61f24dfa45a2e3a8726c436123562551b10c6080",
+      "innhold": {
+        "v": 1,
+        "poster": [
+          {
+            "url": "https://b.eksempel.no/",
+            "tittel": "B",
+            "t": 1733400005000
+          },
+          {
+            "url": "https://a.eksempel.no/side?q=1&r=2",
+            "tittel": "A – «sitat»",
+            "t": 1733400004000
+          }
+        ]
+      },
+      "data": "qMPS-nTIVk5B1Xhqbho9SXYk9a_YaH09XKnWlQjutw_SzCKuqrqgDy8HzT09vdIcfngoxfsFT38aYldFsbLpXxHzPBj0MfgjLQF7E4Dwh5AceSgBQct8-LT_OwmEwlV960FIYu6BdzEqAjjGPR7_3WMTWUWUyXabyebtz-Z-zIIgq7CcgXCZpbBqpJ-N_mRjHr2glj3byqH9vual_uO_ljFAfDgy8pM"
+    },
+    {
+      "navn": "faner-enhet1",
+      "nokkel": "8fdb75680c17d767dcc85f7f61f24dfa45a2e3a8726c436123562551b10c6080",
+      "innhold": {
+        "v": 1,
+        "navn": "Skjold Nettleser på Mac",
+        "t": 1733400009000,
+        "faner": [
+          {
+            "tittel": "Skjold",
+            "url": "https://skjold.eksempel.no/"
+          }
+        ]
+      },
+      "data": "G7gvQVn-Ayli_45ws8tJrXKsUEGwPwiaJ5IbwH3s6y1FkYZuYMsBMhVHCT00CTRqVaAeFdVvDovZVV6ydQSKDKYGLJBVh5NJ6GJLQRG40D_h_ba5eaM3zVpLLFizUZfiU9JloteSL1ogv72sJ1suxTkc5r1UIxNq_SzwvzDYK0ljMOOcondS9pBdyOmhikhlB70V8T2SE07sOvIWNVBZCg"
+    }
+  ],
+  "flett": {
+    "bokmerker": [
+      {
+        "navn": "lagt til lokalt",
+        "lokal": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://a/",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "sky": [],
+        "base": [],
+        "ut": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://a/",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ]
+      },
+      {
+        "navn": "lagt til i Cloud",
+        "lokal": [],
+        "sky": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://a/",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "base": [],
+        "ut": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://a/",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ]
+      },
+      {
+        "navn": "slettet lokalt",
+        "lokal": [],
+        "sky": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://a/",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "base": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://a/",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "ut": []
+      },
+      {
+        "navn": "slettet i Cloud",
+        "lokal": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://a/",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "sky": [],
+        "base": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://a/",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "ut": []
+      },
+      {
+        "navn": "tittel endret lokalt",
+        "lokal": [
+          {
+            "sti": [
+              "Meny"
+            ],
+            "tittel": "Ny",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "sky": [
+          {
+            "sti": [
+              "Meny"
+            ],
+            "tittel": "Gammel",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "base": [
+          {
+            "sti": [
+              "Meny"
+            ],
+            "tittel": "Gammel",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "ut": [
+          {
+            "sti": [
+              "Meny"
+            ],
+            "tittel": "Ny",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ]
+      },
+      {
+        "navn": "tittel endret i Cloud",
+        "lokal": [
+          {
+            "sti": [
+              "Meny"
+            ],
+            "tittel": "Gammel",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "sky": [
+          {
+            "sti": [
+              "Meny"
+            ],
+            "tittel": "Ny",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "base": [
+          {
+            "sti": [
+              "Meny"
+            ],
+            "tittel": "Gammel",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "ut": [
+          {
+            "sti": [
+              "Meny"
+            ],
+            "tittel": "Ny",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ]
+      },
+      {
+        "navn": "flyttet til ny mappe er slett + legg til",
+        "lokal": [
+          {
+            "sti": [
+              "Verktøylinje",
+              "Ny"
+            ],
+            "tittel": "https://a/",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "sky": [
+          {
+            "sti": [
+              "Verktøylinje"
+            ],
+            "tittel": "https://a/",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "base": [
+          {
+            "sti": [
+              "Verktøylinje"
+            ],
+            "tittel": "https://a/",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "ut": [
+          {
+            "sti": [
+              "Verktøylinje",
+              "Ny"
+            ],
+            "tittel": "https://a/",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ]
+      },
+      {
+        "navn": "duplikater lokalt",
+        "lokal": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "1",
+            "url": "https://a/",
+            "lagt": 1
+          },
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "2",
+            "url": "https://a/",
+            "lagt": 1
+          }
+        ],
+        "sky": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://b/",
+            "url": "https://b/",
+            "lagt": 1
+          }
+        ],
+        "base": [],
+        "ut": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "1",
+            "url": "https://a/",
+            "lagt": 1
+          },
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://b/",
+            "url": "https://b/",
+            "lagt": 1
+          }
+        ]
+      },
+      {
+        "navn": "blandet",
+        "lokal": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://behold/",
+            "url": "https://behold/",
+            "lagt": 1
+          },
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://ny-lokal/",
+            "url": "https://ny-lokal/",
+            "lagt": 1
+          },
+          {
+            "sti": [
+              "Meny"
+            ],
+            "tittel": "https://slettet-sky/",
+            "url": "https://slettet-sky/",
+            "lagt": 1
+          }
+        ],
+        "sky": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://behold/",
+            "url": "https://behold/",
+            "lagt": 1
+          },
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://ny-sky/",
+            "url": "https://ny-sky/",
+            "lagt": 1
+          },
+          {
+            "sti": [
+              "Meny"
+            ],
+            "tittel": "https://slettet-lokal/",
+            "url": "https://slettet-lokal/",
+            "lagt": 1
+          }
+        ],
+        "base": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://behold/",
+            "url": "https://behold/",
+            "lagt": 1
+          },
+          {
+            "sti": [
+              "Meny"
+            ],
+            "tittel": "https://slettet-sky/",
+            "url": "https://slettet-sky/",
+            "lagt": 1
+          },
+          {
+            "sti": [
+              "Meny"
+            ],
+            "tittel": "https://slettet-lokal/",
+            "url": "https://slettet-lokal/",
+            "lagt": 1
+          }
+        ],
+        "ut": [
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://behold/",
+            "url": "https://behold/",
+            "lagt": 1
+          },
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://ny-lokal/",
+            "url": "https://ny-lokal/",
+            "lagt": 1
+          },
+          {
+            "sti": [
+              "Andre"
+            ],
+            "tittel": "https://ny-sky/",
+            "url": "https://ny-sky/",
+            "lagt": 1
+          }
+        ]
+      }
+    ],
+    "historikk": [
+      {
+        "navn": "union, nyeste vinner",
+        "lokal": [
+          {
+            "url": "https://a/",
+            "tittel": "A",
+            "t": 10
+          },
+          {
+            "url": "https://b/",
+            "tittel": "",
+            "t": 5
+          }
+        ],
+        "sky": [
+          {
+            "url": "https://a/",
+            "tittel": "",
+            "t": 20
+          },
+          {
+            "url": "https://c/",
+            "tittel": "C",
+            "t": 7
+          }
+        ],
+        "maks": 3000,
+        "ut": [
+          {
+            "url": "https://a/",
+            "tittel": "A",
+            "t": 20
+          },
+          {
+            "url": "https://c/",
+            "tittel": "C",
+            "t": 7
+          },
+          {
+            "url": "https://b/",
+            "tittel": "",
+            "t": 5
+          }
+        ]
+      },
+      {
+        "navn": "bare http(s)",
+        "lokal": [
+          {
+            "url": "about:blank",
+            "tittel": "",
+            "t": 99
+          },
+          {
+            "url": "file:///x",
+            "tittel": "",
+            "t": 98
+          },
+          {
+            "url": "HTTPS://STOR/",
+            "tittel": "",
+            "t": 1
+          }
+        ],
+        "sky": [],
+        "maks": 3000,
+        "ut": [
+          {
+            "url": "HTTPS://STOR/",
+            "tittel": "",
+            "t": 1
+          }
+        ]
+      },
+      {
+        "navn": "maks",
+        "lokal": [
+          {
+            "url": "https://1/",
+            "tittel": "",
+            "t": 1
+          },
+          {
+            "url": "https://2/",
+            "tittel": "",
+            "t": 2
+          },
+          {
+            "url": "https://3/",
+            "tittel": "",
+            "t": 3
+          }
+        ],
+        "sky": [
+          {
+            "url": "https://4/",
+            "tittel": "",
+            "t": 4
+          }
+        ],
+        "maks": 2,
+        "ut": [
+          {
+            "url": "https://4/",
+            "tittel": "",
+            "t": 4
+          },
+          {
+            "url": "https://3/",
+            "tittel": "",
+            "t": 3
+          }
+        ]
+      },
+      {
+        "navn": "like tider",
+        "lokal": [
+          {
+            "url": "https://x/",
+            "tittel": "",
+            "t": 5
+          },
+          {
+            "url": "https://y/",
+            "tittel": "",
+            "t": 5
+          }
+        ],
+        "sky": [
+          {
+            "url": "https://z/",
+            "tittel": "",
+            "t": 5
+          }
+        ],
+        "maks": 3000,
+        "ut": [
+          {
+            "url": "https://x/",
+            "tittel": "",
+            "t": 5
+          },
+          {
+            "url": "https://y/",
+            "tittel": "",
+            "t": 5
+          },
+          {
+            "url": "https://z/",
+            "tittel": "",
+            "t": 5
+          }
+        ]
+      }
+    ]
+  },
+  "fraKotlin": [
+    {
+      "nokkel": "8fdb75680c17d767dcc85f7f61f24dfa45a2e3a8726c436123562551b10c6080",
+      "innhold": {
+        "v": 1,
+        "poster": [
+          {
+            "url": "https://fra-kotlin.eksempel.no/æøå",
+            "tittel": "Laget av Kotlin – «Bifrost»",
+            "t": 1733400010000
+          }
+        ]
+      },
+      "data": "nwF1PRzg90y13w_Nkm9enl2QiqDTiq_HqZG2WNRSQv2yxEySlgLHpClccvxEB953sXpnyYD_Lavh10Ftz-DiGBhQI4WbjVhtTVNeTS8Cpnkz3pk5zJCL_jszCHcFpEZ2_QLsc26_EFQWtCuz9J5u1Z_TqAyccGgHoCTSgloXGq_BSGV3xdwInaeQfJSX9kzzsJCkslA5XVYGgz6KzkYneVo9z_izmw"
+    }
+  ]
+}

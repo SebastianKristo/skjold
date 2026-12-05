@@ -19,6 +19,7 @@ startskjermen som app (PWA).
 | **Skjold Presentasjon** | [SkjoldPresentasjon.apk](https://github.com/SebastianKristo/skjold/releases/download/kontor-presentasjon-android-latest/SkjoldPresentasjon.apk) | `no.kristo.skjold.presentasjon` | `kontor-app.yml` |
 | **Skjold Skriv** | [SkjoldSkriv.apk](https://github.com/SebastianKristo/skjold/releases/download/skriv-android-latest/SkjoldSkriv.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/skriv-android-latest) | `no.kristo.skjold.skriv` | `skriv-android.yml` |
 | **Skjold Notat** | [SkjoldNotat.apk](https://github.com/SebastianKristo/skjold/releases/download/notat-android-latest/SkjoldNotat.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/notat-android-latest) | `no.kristo.skjold.notat` | `notat-android.yml` |
+| **Skjold Bifrost** (nettleseren) | [SkjoldBifrost.apk](https://github.com/SebastianKristo/skjold/releases/download/nettleser-android-latest/SkjoldBifrost.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/nettleser-android-latest) – oppdaterer seg selv, se [nettleser/android/README.md](../nettleser/android/README.md) | `no.kristo.skjold.nettleser` | `nettleser-android.yml` |
 | **Skjold Stack** | Nettsiden som app: [se under](#skjold-stack-og-skjold-backup-som-app) | – | – |
 | **Skjold Backup** | Nettsiden som app: [se under](#skjold-stack-og-skjold-backup-som-app) | – | – |
 
@@ -27,6 +28,7 @@ Byggnummeret står i tittelen («bygg 3637089») og er det samme som versjonskod
 Innstillinger → Apper.
 
 Appene spør etter adressen til serveren din første gang (Skjold Musikk, Media, Bilder, Drive, Kontor, Skriv og Notat).
+Skjold Bifrost (nettleseren) trenger ingen server; synken går gjennom Skjold Cloud.
 Hjemme kan du bruke vanlig http, for eksempel `http://192.168.1.20:8484`.
 
 ## Installer en APK
@@ -154,6 +156,7 @@ gamle repoene.
 | `kontor-app.yml` | `kontor/app/`, `drive/app/src/core/` | `kontor-dokument-android-latest`, `kontor-regneark-android-latest`, `kontor-presentasjon-android-latest` |
 | `skriv-android.yml` | `skriv/apps/mobile/`, `skriv/apps/web/`, `skriv/packages/` | `skriv-android-latest` |
 | `notat-android.yml` | `notat/` (ikke `notat/server/`) | `notat-android-latest` |
+| `nettleser-android.yml` | `nettleser/android/`, `nettleser/utvidelse/lib/` | `nettleser-android-latest` (`SkjoldBifrost.apk` og `versjon.json`) |
 
 Alle kan også startes for hånd (Actions → arbeidsflyten → Run workflow). Utgivelsene lages bare fra `main`.
 Skjold-appen for enhetene (`skjold/android`) bygges fortsatt i `pult-forsterker` og flyttes hit i trinn 2
