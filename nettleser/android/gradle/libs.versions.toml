@@ -8,10 +8,10 @@ lifecycle = "2.8.7"
 coroutines = "1.9.0"
 serialization = "1.7.3"
 junit = "4.13.2"
-# GeckoView fra Mozilla (maven.mozilla.org). «+» = nyeste utgivelse i release-kanalen.
-# Arbeidsflyten skriver versjonen som ble brukt i jobbsammendraget. Lås den her (f.eks. "146.0.20251120123456")
-# hvis en ny GeckoView skulle endre API-et.
-geckoview = "+"
+# GeckoView fra Mozilla (maven.mozilla.org). Låst til 140-serien: samme motor som Firefox ESR 140 på Mac og PC.
+# Nyeste GeckoView (161+) krever compileSdk 37 og Android Gradle-plugin 9.1. Bytt serie sammen med AGP.
+# Arbeidsflyten skriver versjonen som ble brukt i jobbsammendraget.
+geckoview = "140.+"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
