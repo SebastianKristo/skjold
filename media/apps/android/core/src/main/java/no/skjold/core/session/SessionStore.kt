@@ -41,6 +41,11 @@ data class Session(
     val serverId: String? = null,
     /** Lokale adresser fra `/api/system/endpoints`, f.eks. http://192.168.1.20:7979. */
     val localUrls: List<String> = emptyList(),
+    /**
+     * Lokale adresser appen fant selv på hjemmenettet (net/LocalDiscovery.kt), når serveren ikke kjente noen. Holdes
+     * for seg: [localUrls] erstattes av serverens liste ved hver `/api/system/endpoints`.
+     */
+    val foundLocalUrls: List<String> = emptyList(),
     val routeKind: RouteKind = RouteKind.ENTERED,
     /** Siste sjekk av rutene fant ingen adresse som svarte. */
     val routeUnreachable: Boolean = false,
@@ -76,8 +81,11 @@ data class Session(
     /** Opptak: ikke for barneprofiler (serveren svarer 403). */
     val canRecordLiveTv: Boolean get() = liveTvEnabled && user?.isKid != true
 
+    /** Lokale adresser: serverens og de appen fant selv, uten like. */
+    val localCandidates: List<String> get() = (localUrls + foundLocalUrls).distinctBy { it.trimEnd('/').lowercase() }
+
     /** Alle adressene til serveren, uten like. */
-    val allUrls: List<String> get() = listOfNotNull(enteredUrl) + localUrls + listOfNotNull(remoteUrl)
+    val allUrls: List<String> get() = listOfNotNull(enteredUrl) + localCandidates + listOfNotNull(remoteUrl)
 }
 
 /**
@@ -108,9 +116,12 @@ class SessionStore(private val context: Context) {
         val localUrls = prefs[KEY_LOCAL_URLS]?.let { raw ->
             runCatching { SkjoldJson.decodeFromString(ListSerializer(String.serializer()), raw) }.getOrNull()
         } ?: emptyList()
+        val foundUrls = prefs[KEY_FOUND_LOCAL_URLS]?.let { raw ->
+            runCatching { SkjoldJson.decodeFromString(ListSerializer(String.serializer()), raw) }.getOrNull()
+        } ?: emptyList()
         val remote = prefs[KEY_REMOTE_URL]
         // Den sist brukte adressen, hvis den hører til settet (ellers den innskrevne).
-        val known = listOfNotNull(entered) + localUrls + listOfNotNull(remote)
+        val known = listOfNotNull(entered) + localUrls + foundUrls + listOfNotNull(remote)
         val active = prefs[KEY_ACTIVE_URL]?.takeIf { a -> known.any { sameUrl(it, a) } } ?: entered
         _state.value = Session(
             info = info,
@@ -119,7 +130,8 @@ class SessionStore(private val context: Context) {
             enteredUrl = entered,
             serverId = prefs[KEY_SERVER_ID] ?: info?.serverId,
             localUrls = localUrls,
-            routeKind = kindOf(active, entered, remote, localUrls),
+            foundLocalUrls = foundUrls,
+            routeKind = kindOf(active, entered, remote, localUrls + foundUrls),
             preferLocal = prefs[KEY_PREFER_LOCAL] != "0",
             serverName = prefs[KEY_SERVER_NAME],
             remoteUrl = prefs[KEY_REMOTE_URL],
@@ -137,6 +149,7 @@ class SessionStore(private val context: Context) {
         val changed = !sameUrl(url, cur.enteredUrl) && !sameServer
         val keepLocal = info.serverId != null && info.serverId == cur.serverId
         val localUrls = if (keepLocal) cur.localUrls else emptyList()
+        val foundUrls = if (keepLocal) cur.foundLocalUrls else emptyList()
         context.sessionDataStore.edit {
             it[KEY_SERVER_URL] = url
             it[KEY_ACTIVE_URL] = url
@@ -144,6 +157,7 @@ class SessionStore(private val context: Context) {
             if (info.remoteUrl != null) it[KEY_REMOTE_URL] = info.remoteUrl else it.remove(KEY_REMOTE_URL)
             if (info.serverId != null) it[KEY_SERVER_ID] = info.serverId else it.remove(KEY_SERVER_ID)
             it[KEY_LOCAL_URLS] = SkjoldJson.encodeToString(ListSerializer(String.serializer()), localUrls)
+            it[KEY_FOUND_LOCAL_URLS] = SkjoldJson.encodeToString(ListSerializer(String.serializer()), foundUrls)
             it[KEY_INFO] = SkjoldJson.encodeToString(SystemInfo.serializer(), info)
             if (changed) {
                 it.remove(KEY_TOKEN)
@@ -157,6 +171,7 @@ class SessionStore(private val context: Context) {
                 enteredUrl = url,
                 serverId = info.serverId,
                 localUrls = localUrls,
+                foundLocalUrls = foundUrls,
                 routeKind = RouteKind.ENTERED,
                 routeUnreachable = false,
                 serverName = info.name,
@@ -175,18 +190,28 @@ class SessionStore(private val context: Context) {
         val cur = current
         val newId = info.serverId?.takeIf { it != cur.serverId }
         // Lokale adresser fra en annen server hører ikke til denne.
-        val localUrls = if (newId != null && cur.serverId != null) emptyList() else cur.localUrls
+        val otherServer = newId != null && cur.serverId != null
+        val localUrls = if (otherServer) emptyList() else cur.localUrls
+        val foundUrls = if (otherServer) emptyList() else cur.foundLocalUrls
         val remote = info.remoteUrl ?: cur.remoteUrl
         context.sessionDataStore.edit {
             it[KEY_INFO] = SkjoldJson.encodeToString(SystemInfo.serializer(), info)
             if (newId != null) {
                 it[KEY_SERVER_ID] = newId
                 it[KEY_LOCAL_URLS] = SkjoldJson.encodeToString(ListSerializer(String.serializer()), localUrls)
+                it[KEY_FOUND_LOCAL_URLS] = SkjoldJson.encodeToString(ListSerializer(String.serializer()), foundUrls)
             }
             if (remote != null) it[KEY_REMOTE_URL] = remote
         }
         _state.update {
-            it.copy(info = info, isRemote = info.isRemote, serverId = newId ?: it.serverId, localUrls = localUrls, remoteUrl = remote)
+            it.copy(
+                info = info,
+                isRemote = info.isRemote,
+                serverId = newId ?: it.serverId,
+                localUrls = localUrls,
+                foundLocalUrls = foundUrls,
+                remoteUrl = remote,
+            )
         }
     }
 
@@ -204,6 +229,21 @@ class SessionStore(private val context: Context) {
         }
         _state.update { it.copy(serverId = endpoints.serverId, localUrls = local, remoteUrl = remote) }
         return changed
+    }
+
+    /**
+     * Appen fant serveren selv på hjemmenettet (net/LocalDiscovery.kt). Huskes til serverId byttes, så den prøves
+     * først neste gang. Gjelder bare serveren med [serverId].
+     */
+    suspend fun addFoundLocalUrl(url: String, serverId: String) {
+        val norm = normalizeUrl(url) ?: return
+        val cur = current
+        if (cur.serverId != serverId) return
+        val found = (listOf(norm) + cur.foundLocalUrls).distinctBy { it.lowercase() }.take(MAX_FOUND_LOCAL)
+        context.sessionDataStore.edit {
+            it[KEY_FOUND_LOCAL_URLS] = SkjoldJson.encodeToString(ListSerializer(String.serializer()), found)
+        }
+        _state.update { it.copy(foundLocalUrls = found) }
     }
 
     /** Lokal forbindelse valgte en adresse (svaret derfra gir riktig `isRemote`). */
@@ -280,6 +320,7 @@ class SessionStore(private val context: Context) {
             it.remove(KEY_HOUSEHOLD)
             it.remove(KEY_SERVER_ID)
             it.remove(KEY_LOCAL_URLS)
+            it.remove(KEY_FOUND_LOCAL_URLS)
             it.remove(KEY_ACTIVE_URL)
         }
         _state.update { Session(deviceId = it.deviceId, preferLocal = it.preferLocal) }
@@ -310,6 +351,9 @@ class SessionStore(private val context: Context) {
 
         private val KEY_SERVER_ID = stringPreferencesKey("server_id")
         private val KEY_LOCAL_URLS = stringPreferencesKey("local_urls")
+        private val KEY_FOUND_LOCAL_URLS = stringPreferencesKey("found_local_urls")
+        /** Høyst så mange funne adresser (f.eks. hjemme og på hytta). */
+        private const val MAX_FOUND_LOCAL = 4
         private val KEY_ACTIVE_URL = stringPreferencesKey("active_url")
         private val KEY_PREFER_LOCAL = stringPreferencesKey("prefer_local")
         private val KEY_SERVER_URL = stringPreferencesKey("server_url")

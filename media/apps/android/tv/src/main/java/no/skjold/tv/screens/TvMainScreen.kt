@@ -77,6 +77,7 @@ import no.skjold.core.api.userMessage
 import no.skjold.core.model.Qualities
 import no.skjold.core.model.Quality
 import no.skjold.core.net.connectionStatusText
+import no.skjold.core.net.isConnectedLocally
 import no.skjold.core.util.formatBytes
 import no.skjold.core.util.languageName
 import no.skjold.tv.TvNavigator
@@ -222,6 +223,7 @@ private fun TvSettings(navigator: TvNavigator) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val session by graph.session.state.collectAsStateWithLifecycle()
+    val routeState by graph.routes.localState.collectAsStateWithLifecycle()
     val prefs = session.user?.preferences ?: no.skjold.core.model.UserPreferences()
     var error by remember { mutableStateOf<String?>(null) }
     var qualities by remember { mutableStateOf(Qualities.defaults) }
@@ -337,6 +339,15 @@ private fun TvSettings(navigator: TvNavigator) {
             session.info?.version?.takeIf { it.isNotBlank() }?.let { v -> item { SettingsRow("Versjon", v, enabled = false) {} } }
             // Lokal forbindelse (core/net/ServerRoutes.kt): «Tilkoblet lokalt (192.168.1.20)» / «Tilkoblet via internett»
             item { SettingsRow("Tilkobling", session.connectionStatusText(), enabled = false) {} }
+            // Hvorfor TV-en ikke er lokal (VPN, fant ikke serveren …), og en rad for å lete på nytt.
+            graph.routes.localNote(session, routeState)?.let { note -> item { SettingsFooter(note) } }
+            if (session.serverUrl != null && !session.isConnectedLocally) {
+                item {
+                    SettingsRow(if (routeState.searching) "Leter på hjemmenettet …" else "Sjekk tilkoblingen") {
+                        if (!routeState.searching && !session.routeChecking) scope.launch { graph.routes.recheck() }
+                    }
+                }
+            }
             item {
                 SettingsRow("Foretrekk lokal forbindelse", if (session.preferLocal) on else off) {
                     scope.launch {

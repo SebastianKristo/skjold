@@ -95,6 +95,7 @@ fun SettingsScreen(navigator: Navigator) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val session by graph.session.state.collectAsStateWithLifecycle()
+    val routeState by graph.routes.localState.collectAsStateWithLifecycle()
     val theme by AppSettings.theme.collectAsStateWithLifecycle()
     val downloads by graph.downloads.items.collectAsStateWithLifecycle()
     val prefs = session.user?.preferences ?: no.skjold.core.model.UserPreferences()
@@ -299,6 +300,23 @@ fun SettingsScreen(navigator: Navigator) {
                     // den lokale først.
                     Divider()
                     ConnectionRow(stringResource(R.string.connection), session.connectionStatusText(), session.isConnectedLocally)
+                    // Hvorfor appen ikke er lokal (mobilnett, VPN, fant ikke serveren …), og en knapp for å lete på nytt.
+                    graph.routes.localNote(session, routeState)?.let { note ->
+                        Text(
+                            note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Skj.colors.secondaryLabel,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        )
+                    }
+                    if (session.serverUrl != null && !session.isConnectedLocally) {
+                        Divider()
+                        ActionRow(
+                            stringResource(if (routeState.searching) R.string.connection_searching else R.string.connection_recheck),
+                        ) {
+                            if (!routeState.searching && !session.routeChecking) scope.launch { graph.routes.recheck() }
+                        }
+                    }
                     Divider()
                     SwitchRow(stringResource(R.string.prefer_local_connection), session.preferLocal) { enabled ->
                         scope.launch {

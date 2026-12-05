@@ -76,6 +76,15 @@ class Connectivity(context: Context) {
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
     }
 
+    /** En VPN bærer trafikken. Brukes bare i forklaringen om lokal forbindelse (en VPN kan stenge for hjemmenettet). */
+    fun isVpn(): Boolean {
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    }
+
+    /** Det lokale IPv4-nettet (Wi-Fi eller kabel) å lete etter serveren i (LocalDiscovery). */
+    fun localSubnet(): LocalDiscovery.Subnet? = runCatching { LocalDiscovery.currentSubnet(cm) }.getOrNull()
+
     private fun computeOnline(): Boolean {
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
