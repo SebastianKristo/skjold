@@ -1008,7 +1008,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     let remoteItems: RemoteItem[] = [];
     let playlists: RemotePlaylist[] = [];
     let artist: ArtistView | null = null;
-    if (remote !== 'false' && ytEnabled() && yubalUrl() && query.length >= 2) {
+    // YouTube Music i søket trenger ikke Yubal: sangene spilles rett fra YouTube (yt-dlp, /api/yt/stream).
+    // Yubal trengs bare for å laste dem ned til biblioteket.
+    if (remote !== 'false' && ytEnabled() && query.length >= 2) {
       const have = new Set<string>([
         ...local.tracks.map((t) => `${normalize(t.artist)}|${normalize(t.title)}`),
         ...local.albums.map((a) => `${normalize(a.artist)}|${normalize(a.title)}`),
@@ -1018,7 +1020,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       const [found, disc, pls] = await Promise.allSettled([timeout(ytSearch(query, have)), timeout(ytArtist(query)), timeout(ytPlaylists(query))]);
       if (pls.status === 'fulfilled' && pls.value) playlists = pls.value;
       if (found.status === 'fulfilled') remoteItems = found.value;
-      else local.warnings.push({ sourceId: 'ytmusic', message: (found.reason as Error).message });
+      else {
+        app.log.warn({ ytmusic: (found.reason as Error).message }, 'Søk i YouTube Music feilet');
+        local.warnings.push({ sourceId: 'ytmusic', message: (found.reason as Error).message });
+      }
       if (disc.status === 'fulfilled' && disc.value) artist = await matchDiscography(req, disc.value, local);
       // Sanger fra YouTube som du allerede har (f.eks. lastet ned av Yubal fra YT-spillelisten din), men som
       // ikke kom med i bibliotekssøket fordi du skrev annerledes (feilstaving o.l.): søk etter YouTube-tittelen
@@ -1074,12 +1079,12 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.get('/api/artists/:id', async (req) => {
     const { sourceId, id } = splitId((req.params as { id: string }).id);
     const artist = await lib(req).source(sourceId).artist(id);
-    // Med Yubal på: hele katalogen fra YouTube Music (bilde, populære sanger, album og singler),
-    // merket med hva du har. Uten Yubal: bare det som ligger i biblioteket.
+    // Med YouTube Music i søket på: hele katalogen fra YouTube Music (bilde, populære sanger, album og singler),
+    // merket med hva du har. Ellers bare det som ligger i biblioteket.
     let discography: ArtistView | null = null;
     // fast=1: bare det som ligger i biblioteket (svarer med en gang; appen henter katalogen etterpå).
     const fast = (req.query as Record<string, string>).fast === '1';
-    if (!fast && ytEnabled() && yubalUrl()) {
+    if (!fast && ytEnabled()) {
       const disc = await Promise.race([
         ytArtist(artist.name).catch(() => null),
         new Promise<null>((res) => setTimeout(() => res(null), 9000)),
