@@ -98,7 +98,7 @@ export class PodmeClient {
   private failedLogin: { at: number; err: Error } | null = null;
   /** Siste feil mot Podme (vises i appen). */
   lastError: string | null = null;
-  private streamCache = new Map<number, { at: number; url: string }>();
+  private streamCache = new Map<number, { at: number; kind: 'file' | 'hls'; url: string }>();
 
   constructor(
     private email: string,
@@ -363,37 +363,46 @@ export class PodmeClient {
   }
 
   /**
-   * Adressen til selve lydfilen. Podme gir enten en direkte fil eller en HLS-spilleliste;
-   * spillelisten peker på én mp4-fil som kan hentes med vanlige Range-forespørsler.
+   * Hvor lyden til en episode ligger. Podme gir enten en direkte fil, en HLS-spilleliste som peker på én mp4-fil
+   * (hentes med vanlige Range-forespørsler), eller en HLS-spilleliste med mange småbiter. Den siste kan ikke sendes
+   * som én fil direkte: `kind: 'hls'` betyr at serveren må sette bitene sammen selv (ffmpeg).
    */
-  async audioUrl(episodeId: number): Promise<string> {
+  async audioSource(episodeId: number): Promise<{ kind: 'file' | 'hls'; url: string }> {
     const hit = this.streamCache.get(episodeId);
-    if (hit && Date.now() - hit.at < 30 * 60_000) return hit.url;
+    if (hit && Date.now() - hit.at < 30 * 60_000) return { kind: hit.kind, url: hit.url };
     const e = await this.api<J>(`v2/episodes/${episodeId}`);
     if (e.episodeCanBePlayed === false) throw new PodmeError('Episoden krever et Podme-abonnement du ikke har', 403);
-    let url: string | undefined = e.url ?? undefined;
+    const direct: string | undefined = e.url ?? undefined;
     const stream: string | undefined = e.streamUrl ?? e.hlsV4Url ?? e.hlsV3Url ?? e.smoothStreamingUrl ?? undefined;
-    if (!url && stream) url = stream.includes('m3u8') ? await this.resolveHls(stream) : stream;
-    if (!url) throw new PodmeError('Fant ingen lyd for episoden');
-    this.streamCache.set(episodeId, { at: Date.now(), url });
-    return url;
+    let src: { kind: 'file' | 'hls'; url: string } | undefined;
+    if (direct) src = { kind: 'file', url: direct };
+    else if (stream) src = stream.includes('m3u8') ? await this.resolveHls(stream) : { kind: 'file', url: stream };
+    if (!src) throw new PodmeError('Fant ingen lyd for episoden');
+    this.streamCache.set(episodeId, { at: Date.now(), ...src });
+    return src;
   }
 
-  private async resolveHls(master: string): Promise<string> {
+  /** Adressen ffmpeg (reklamehopp) kan hente: lydfilen, eller HLS-spillelisten. */
+  async audioUrl(episodeId: number): Promise<string> {
+    return (await this.audioSource(episodeId)).url;
+  }
+
+  private async resolveHls(master: string): Promise<{ kind: 'file' | 'hls'; url: string }> {
     const get = async (u: string) => {
       const r = await this.fetchImpl(u, { headers: { 'User-Agent': API_UA }, signal: AbortSignal.timeout(15_000) });
       if (!r.ok) throw new PodmeError(`Podme-strømmen svarte ${r.status}`);
       return r.text();
     };
     const masterText = await get(master);
-    const playlistLine = masterText.split(/\r?\n/).find((l) => l.includes('.m3u8'));
+    const playlistLine = masterText.split(/\r?\n/).find((l) => l && !l.startsWith('#') && l.includes('.m3u8'));
     // Noen ganger er «master» allerede lydspillelisten.
     const playlist = playlistLine ? new URL(playlistLine.trim(), master).toString() : master;
     const playlistText = playlistLine ? await get(playlist) : masterText;
-    const seg = playlistText.split(/\r?\n/).find((l) => l && !l.startsWith('#') && l.includes('mp4'));
-    if (!seg) throw new PodmeError('Fant ikke lydfilen i Podme-strømmen');
-    const u = new URL(seg.trim(), playlist);
-    u.search = '';
-    return u.toString();
+    const segs = playlistText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+    const files = new Set(segs.map((l) => { const u = new URL(l, playlist); u.search = ''; return u.toString(); }));
+    // Én mp4-fil med byte-områder: den kan sendes som den er.
+    if (files.size === 1 && /mp4|m4a/i.test([...files][0]!)) return { kind: 'file', url: [...files][0]! };
+    if (!segs.length) throw new PodmeError('Fant ikke lyden i Podme-strømmen');
+    return { kind: 'hls', url: playlist };
   }
 }

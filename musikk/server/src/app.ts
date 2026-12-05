@@ -25,6 +25,7 @@ import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { AppConfig } from './config.js';
 import { initAliases } from './aliases.js';
+import { podmeFil } from './podmeHls.js';
 import { Db, gyldigAar } from './db.js';
 import { Innloggingssperre, LoginLimiter, hashPassword, safeEqual, sperretMelding, utenTokens, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
 import QRCode from 'qrcode';
@@ -1449,6 +1450,13 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       const v = res.headers.get(h);
       if (v) reply.header(h, v);
     }
+    // Noen lagringstjenester svarer «binary/octet-stream». Da vet ikke spilleren (iOS) at det er lyd, og gir opp.
+    const ct = (res.headers.get('content-type') ?? '').toLowerCase();
+    if (!ct || /octet-stream/.test(ct)) {
+      const sti = (() => { try { return new URL(up.url).pathname.toLowerCase(); } catch { return ''; } })();
+      const gjett = /\.(mp4|m4a|aac)$/.test(sti) ? 'audio/mp4' : /\.mp3$/.test(sti) ? 'audio/mpeg' : /\.ogg$/.test(sti) ? 'audio/ogg' : /\.flac$/.test(sti) ? 'audio/flac' : null;
+      if (gjett) reply.header('content-type', gjett);
+    }
     if (!res.headers.get('accept-ranges')) reply.header('accept-ranges', 'bytes');
     if (downloadName) reply.header('content-disposition', `attachment; filename="${downloadName}.${audioExt(res.headers.get('content-type'))}"`);
     reply.header('cache-control', cacheSeconds ? `private, max-age=${cacheSeconds}` : 'no-store');
@@ -2257,8 +2265,18 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const pm = podmeFor(req);
     if (!pm) throw new HttpError(404, 'Podme er ikke satt opp');
     const id = Number((req.params as { id: string }).id);
-    const url = await pm.audioUrl(id).catch(podmeHttp);
-    return pipeUpstream(req, reply, { url }, 0, `podme-${id}`);
+    const src = await pm.audioSource(id).catch(podmeHttp);
+    if (!req.headers.range || /^bytes=0-/.test(String(req.headers.range))) req.log.info({ podme: id, kind: src.kind }, 'Podme-lyd');
+    if (src.kind === 'hls') {
+      // Mange småbiter: settes sammen til én fil første gang (tar noen sekunder), så spilleren kan hoppe i den.
+      const fil = await podmeFil(join(config.dataDir, 'podme-lyd'), id, src.url).catch((e: Error) => {
+        req.log.warn({ err: e }, 'Podme: fikk ikke satt sammen lyden');
+        throw new HttpError(502, `Fikk ikke hentet lyden fra Podme (${e.message})`);
+      });
+      reply.header('content-disposition', `attachment; filename="podme-${id}.m4a"`);
+      return sendFile(req, reply, fil);
+    }
+    return pipeUpstream(req, reply, { url: src.url }, 0, `podme-${id}`);
   });
 
   // ---------- podkaster ----------
