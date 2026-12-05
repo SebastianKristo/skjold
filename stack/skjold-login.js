@@ -115,7 +115,7 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
           members.t = 0;   // nylig delt? hent listen på nytt neste gang
           return page(res, 403, 'Ingen tilgang', 'Kontoen din har ikke tilgang til denne Skjold Stack. Be eieren dele den med deg i Skjold Cloud.'), true;
         }
-        const s = b64u(JSON.stringify({ sub: u.sub, email: u.email || '', name: u.name || '', sid: cloud.serverId(), exp: Date.now() + DAYS * 864e5 }));
+        const s = b64u(JSON.stringify({ sub: u.sub, email: u.email || '', name: u.name || '', picture: /^https:\/\//.test(u.picture || '') ? String(u.picture).slice(0, 300) : '', sid: cloud.serverId(), exp: Date.now() + DAYS * 864e5 }));
         res.writeHead(302, { Location: tryggSti(flyt.back), 'Cache-Control': 'no-store', 'Set-Cookie': [
           `${COOKIE}=${s}.${sign(s)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly${sikker(req)}; SameSite=Lax`,
           `${COOKIE}_flyt=; Path=/api/auth/skjold; Max-Age=0; HttpOnly${sikker(req)}; SameSite=Lax`] });

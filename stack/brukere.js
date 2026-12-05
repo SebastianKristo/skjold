@@ -24,6 +24,8 @@ const epost = s => String(s || '').trim().toLowerCase();
 const gyldigEpost = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) && s.length <= 200;
 const brukerId = sub => crypto.createHash('sha256').update(String(sub)).digest('hex').slice(0, 24);
 const navnPå = s => String(s || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60);
+// Profilbildet fra Skjold Cloud (bare https-adresser).
+const bildePå = s => (/^https:\/\/[^\s"'<>]+$/.test(String(s || '')) ? String(s).slice(0, 300) : '');
 const plassholdere = s => new Set((String(s).match(/\$\{(\w+)\}/g) || []).map(x => x.slice(2, -1)));
 
 // eierKv(): det globale oppsettet. lagreEierKv(k, v): skriv en nøkkel i det. eier(): { sub, email, name } fra Skjold Cloud.
@@ -39,10 +41,10 @@ function createBrukere({ dataDir, eierKv, lagreEierKv, eier = () => null, standa
   function hvem(sess, lanEier) {
     const e = eier();
     if (sess) {
-      if (!e || (e.sub && e.sub === sess.sub) || (e.email && epost(e.email) === epost(sess.email))) return { id: EIER, eier: true, sub: sess.sub, email: epost(sess.email), navn: navnPå(sess.name) || (e && e.name) || '' };
-      return { id: brukerId(sess.sub), eier: false, sub: sess.sub, email: epost(sess.email), navn: navnPå(sess.name) || sess.email || 'Bruker' };
+      if (!e || (e.sub && e.sub === sess.sub) || (e.email && epost(e.email) === epost(sess.email))) return { id: EIER, eier: true, sub: sess.sub, email: epost(sess.email), navn: navnPå(sess.name) || (e && e.name) || '', bilde: bildePå(sess.picture) || bildePå(e && e.picture) };
+      return { id: brukerId(sess.sub), eier: false, sub: sess.sub, email: epost(sess.email), navn: navnPå(sess.name) || sess.email || 'Bruker', bilde: bildePå(sess.picture) };
     }
-    if (lanEier) return { id: EIER, eier: true, sub: e ? e.sub : '', email: epost(e && e.email), navn: (e && e.name) || '' };
+    if (lanEier) return { id: EIER, eier: true, sub: e ? e.sub : '', email: epost(e && e.email), navn: (e && e.name) || '', bilde: bildePå(e && e.picture) };
     return null;
   }
 
@@ -181,7 +183,7 @@ function createBrukere({ dataDir, eierKv, lagreEierKv, eier = () => null, standa
   /** Alt nettleseren trenger om u og delingen. */
   function meg(u) {
     return {
-      navn: u.navn, epost: u.email, eier: u.eier,
+      navn: u.navn, epost: u.email, eier: u.eier, bilde: u.bilde || '',
       delt: deling[u.id] || {},
       innkommende: innkommende(u).map(x => ({ etikett: x.etikett, fane: x.fane, fra: navnFor(x.fra), rett: x.rett }))
     };

@@ -260,7 +260,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     },
     instanceId: () => st.instance_id,
     /** Kontoen Stack er koblet til Skjold Cloud med: { sub, email, name } eller null. */
-    eier: () => (connected() && st.pairing.account ? { sub: st.pairing.account.sub || '', email: st.pairing.account.email || '', name: st.pairing.account.name || '' } : null),
+    eier: () => (connected() && st.pairing.account ? { sub: st.pairing.account.sub || '', email: st.pairing.account.email || '', name: st.pairing.account.name || '', picture: st.pairing.account.picture || '' } : null),
     /** Legg til en adresse på hjemmenettet som innloggingen kan komme tilbake til. Gir true når Skjold Cloud kjenner den. */
     async leggTilAdresse(origin) {
       const o = trim(origin);
