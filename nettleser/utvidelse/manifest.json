@@ -1,9 +1,9 @@
 {
   "manifest_version": 2,
-  "name": "Skjold Nettleser",
+  "name": "Skjold Bifrost",
   "short_name": "Skjold",
   "version": "0.1.0",
-  "description": "Startsiden og synken i Skjold Nettleser: bokmerker, faner og historikk, ende-til-ende-kryptert via Skjold Cloud.",
+  "description": "Startsiden og synken i Skjold Bifrost: bokmerker, faner og historikk, ende-til-ende-kryptert via Skjold Cloud.",
   "author": "Skjold Lab",
   "homepage_url": "https://skjold-lab.com",
   "browser_specific_settings": {
@@ -22,7 +22,11 @@
     "history",
     "storage",
     "tabs",
+    "topSites",
     "https://hjem.skjold-lab.com/*",
+    "https://github.com/SebastianKristo/skjold/releases/download/*",
+    "https://objects.githubusercontent.com/*",
+    "https://release-assets.githubusercontent.com/*",
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],
@@ -31,7 +35,7 @@
     "persistent": true
   },
   "browser_action": {
-    "default_title": "Skjold Nettleser",
+    "default_title": "Skjold Bifrost",
     "default_popup": "popup/popup.html",
     "default_icon": "felles/merke.svg",
     "default_area": "navbar"

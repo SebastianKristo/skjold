@@ -8,6 +8,7 @@
 #   ./lag.sh xpi                   # bare utvidelsen
 #
 # Resultatet havner i nettleser/ut/. Firefox lastes ned på norsk (nb-NO), siste ESR.
+# SKJOLD_VERSJON=1.42 ./lag.sh mac  bygger inn versjonsnummeret (oppdatering inne i appen). Uten: lokalt bygg (0).
 set -euo pipefail
 
 HER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,6 +27,13 @@ while [ $# -gt 0 ]; do
     *) echo "Ukjent valg: $1" >&2; exit 2 ;;
   esac
 done
+
+# Versjonen bakes inn i skjold.cfg (pref skjold.versjon) og i manifestet til utvidelsen.
+SKJOLD_VERSJON="${SKJOLD_VERSJON:-}"
+if [ -n "$SKJOLD_VERSJON" ] && ! printf '%s' "$SKJOLD_VERSJON" | grep -Eq '^[0-9]{1,9}(\.[0-9]{1,9}){0,3}$'; then
+  echo "Feil: SKJOLD_VERSJON må være tall med punktum, for eksempel 1.42 (fikk «$SKJOLD_VERSJON»)" >&2
+  exit 2
+fi
 
 si() { printf '\033[1;33m›\033[0m %s\n' "$*"; }
 stopp() { printf 'Feil: %s\n' "$*" >&2; exit 1; }
@@ -54,8 +62,18 @@ lag_xpi() {
   mkdir -p "$UT"
   XPI="$UT/$ID.xpi"
   si "Pakker utvidelsen $UTVIDELSE_VERSJON"
-  # Testene og package.json skal ikke med.
-  ( cd "$HER/utvidelse" && pakk_zip "$XPI" manifest.json bakgrunn.html bakgrunn.js lib popup start felles )
+  # Testene og package.json skal ikke med. Med SKJOLD_VERSJON får utvidelsen samme versjon som appen,
+  # så skjold.cfg installerer den nye utvidelsen i profiler som har en eldre.
+  local filer=(manifest.json bakgrunn.html bakgrunn.js lib popup start felles oppdater)
+  local tmp="$UT/xpi-arbeid"
+  rm -rf "$tmp" && mkdir -p "$tmp"
+  ( cd "$HER/utvidelse" && cp -R "${filer[@]}" "$tmp/" )
+  if [ -n "$SKJOLD_VERSJON" ]; then
+    sed -E "s/^([[:space:]]*\"version\":[[:space:]]*)\"[^\"]+\"/\1\"$SKJOLD_VERSJON\"/" "$HER/utvidelse/manifest.json" > "$tmp/manifest.json"
+    grep -q "\"version\": \"$SKJOLD_VERSJON\"" "$tmp/manifest.json" || stopp "fikk ikke satt versjonen i manifest.json"
+  fi
+  ( cd "$tmp" && pakk_zip "$XPI" "${filer[@]}" )
+  rm -rf "$tmp"
 }
 
 # ---------- Firefox ESR ----------
@@ -87,15 +105,31 @@ legg_inn_skjold() { # legg_inn_skjold <mappe>
   [ -d "$m" ] || stopp "finner ikke $m"
   mkdir -p "$m/defaults/pref" "$m/distribution/extensions" "$m/chrome"
   cp "$HER/firefox/defaults/pref/autoconfig.js" "$m/defaults/pref/autoconfig.js"
-  cp "$HER/firefox/skjold.cfg" "$m/skjold.cfg"
+  sed "s/@SKJOLD_VERSJON@/${SKJOLD_VERSJON:-0}/" "$HER/firefox/skjold.cfg" > "$m/skjold.cfg"
+  # Oppdatering inne i appen (kjøres av skjold.cfg).
+  mkdir -p "$m/oppdatering"
+  cp "$HER/firefox/oppdatering/oppdater.sh" "$HER/firefox/oppdatering/oppdater.ps1" "$m/oppdatering/"
+  chmod +x "$m/oppdatering/oppdater.sh"
   cp -R "$HER/firefox/chrome/." "$m/chrome/"
   cp "$HER/firefox/distribution/policies.json" "$m/distribution/policies.json"
   cp "$XPI" "$m/distribution/extensions/$ID.xpi"
+  egen_profilmappe "$m/application.ini" "${2:-$NAVN}"
+}
+
+# Egen profilmappe, helt adskilt fra en vanlig Firefox på samme maskin. Uten dette deler vi profiles.ini
+# med Firefox, og Mac kan svare «Profilen Firefox kan ikke lastes». Profile= i [App] bestemmer mappenavnet
+# (Mac: ~/Library/Application Support/<navn>, Windows: %APPDATA%\<navn>, Linux: ~/.<navn>).
+egen_profilmappe() { # egen_profilmappe <application.ini> <mappenavn>
+  local ini="$1" navn="$2"
+  [ -f "$ini" ] || stopp "finner ikke $ini"
+  grep -v '^Profile=' "$ini" | awk -v p="Profile=$navn" '{ print } /^\[App\]/ { print p }' > "$ini.ny"
+  grep -q "^Profile=$navn\$" "$ini.ny" || stopp "fikk ikke satt profilmappe i $ini"
+  mv "$ini.ny" "$ini"
 }
 
 les_meg() { # les_meg <fil> <plattformtekst>
   cat > "$1" <<EOF
-$NAVN $UTVIDELSE_VERSJON
+$NAVN ${SKJOLD_VERSJON:-$UTVIDELSE_VERSJON}
 $2
 
 $NAVN bygger på Firefox ESR $FF_VERSJON fra Mozilla. Den er ikke laget eller støttet av Mozilla.
@@ -118,7 +152,7 @@ lag_linux() {
   local rot="$ARB/skjold-nettleser"
   mkdir -p "$rot"
   mv "$ARB/firefox" "$rot/firefox"
-  legg_inn_skjold "$rot/firefox"
+  legg_inn_skjold "$rot/firefox" skjold-nettleser
   cp "$HER/merke/ikon-256.png" "$rot/skjold-nettleser.png"
 
   # Oppstarteren. --name/--class gjør at skrivebordet kjenner igjen vinduet som Skjold Nettleser.
@@ -209,6 +243,9 @@ lag_mac() {
     sips -z $((s * 2)) $((s * 2)) "$HER/merke/ikon-1024.png" --out "$sett/icon_${s}x${s}@2x.png" >/dev/null
   done
   iconutil -c icns "$sett" -o "$app/Contents/Resources/$ikonfil"
+  # Nyere Firefox har ikonet også i Assets.car (CFBundleIconName), og macOS foretrekker det.
+  # Fjern nøkkelen, så macOS bruker .icns-filen vår.
+  plutil -remove CFBundleIconName "$plist" 2>/dev/null || true
   rm -rf "$sett"
 
   # Endringene bryter Mozillas signatur. Vi signerer på nytt lokalt (ad hoc).

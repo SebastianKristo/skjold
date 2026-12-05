@@ -13,7 +13,7 @@ test("policies.json er gyldig og har det viktigste", () => {
   for (const k of ["DisableTelemetry", "DisableFirefoxStudies", "DisablePocket", "DisableFirefoxAccounts", "DisableAppUpdate"]) {
     assert.equal(p[k], true, k);
   }
-  assert.equal(p.SearchEngines.Default, "DuckDuckGo");
+  assert.equal(p.SearchEngines.Default, "Google");
   assert.equal(p.HttpsOnlyMode, "enabled");
   assert.equal(p.Cookies.Behavior, "reject-tracker-and-partition-foreign");
   assert.equal(p.DNSOverHTTPS.ProviderURL, "https://dns.quad9.net/dns-query");

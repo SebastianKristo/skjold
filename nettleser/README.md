@@ -15,6 +15,7 @@ Firefox og Firefox-logoen er varemerker for Mozilla Foundation. Firefox er fri p
 | `firefox/distribution/policies.json` | Regler for Firefox (Enterprise Policies): ingen telemetri, ingen studier, ingen Pocket, ingen Firefox-konto, ingen automatisk oppdatering, DuckDuckGo, streng sporingsbeskyttelse, bare HTTPS, kryptert DNS (Quad9) |
 | `firefox/defaults/pref/autoconfig.js` | Får Firefox til å lese `skjold.cfg` |
 | `firefox/skjold.cfg` | Innstillingene (personvern, tilfeldig fingeravtrykk), laster Skjold-temaet og holder utvidelsen oppdatert |
+| `firefox/oppdatering/` | `oppdater.sh` (Mac og Linux) og `oppdater.ps1` (Windows): pakker ut og bytter inn en ny versjon. Kjøres av `skjold.cfg` |
 | `firefox/chrome/skjold.css` | Skjold-temaet for selve vinduet: faner, adressefelt, menyer og sidepanel |
 | `utvidelse/` | Skjold-utvidelsen: startsiden, popupen og synken. `lib/kjerne.js` er den rene logikken (testet i `test/`) |
 | `merke/` | Ikonet «Peiling» (kompasskive med navigasjonspil): `ikon.svg` med flis, `merke.svg` uten flis, PNG-er til Mac (1024, Apples rutenett), Linux (256) og mobil (`ikon-app-1024.png`) |
@@ -97,12 +98,49 @@ rotmappen på Linux og Windows, `Contents/Resources/` på Mac.
 
 Firefox gir hver installasjonsmappe sin egen profil. Skjold Nettleser blandes derfor ikke med en vanlig Firefox.
 
-Arbeidsflyten `.github/workflows/nettleser.yml` kjører testene og lager alle tre. En tagg `nettleser-v*` lager en
-utgivelse med filene. Firefox oppdaterer seg ikke selv (vi sender ut nye versjoner), så lag en ny utgivelse når Mozilla
-sender ut en ny ESR.
+Arbeidsflyten `.github/workflows/nettleser.yml` kjører testene og lager alle tre. Bygg fra `main` havner i
+`nettleser-latest` (se «Oppdatering inne i appen»). En tagg `nettleser-v*` lager i tillegg en egen utgivelse med filene.
+Firefox oppdaterer seg ikke selv (vi sender ut nye versjoner), så kjør arbeidsflyten når Mozilla sender ut en ny ESR.
 
 Utvidelsen er usignert. Det går fordi ESR tillater `xpinstall.signatures.required = false`. `skjold.cfg` installerer en
 nyere versjon av utvidelsen fra `distribution/extensions/` ved oppstart.
+
+## Oppdatering inne i appen
+
+Firefox sin egen oppdatering er slått av. Skjold Bifrost oppdaterer seg selv fra utgivelsen
+[`nettleser-latest`](https://github.com/SebastianKristo/skjold/releases/tag/nettleser-latest).
+
+- **Utgivelsen.** Hvert vellykket bygg fra `main` legger de tre filene i `nettleser-latest` og bytter ut de gamle.
+  Ved siden av ligger `versjon.json`:
+  `{versjon, bygget, firefox, commit, filer: {mac, windows, linux}, sha256: {mac, windows, linux}}`.
+  Versjonen er `1.<bygg>` (run_number i arbeidsflyten) og øker for hvert bygg. Filnavnene er faste.
+- **Versjonen i pakken.** `lag.sh` leser `SKJOLD_VERSJON` og bygger den inn i `skjold.cfg` (pref `skjold.versjon`) og
+  i versjonen til utvidelsen. Uten `SKJOLD_VERSJON` er det et lokalt bygg (versjon 0), som ikke ser etter
+  oppdateringer av seg selv.
+- **Varselet.** Ved oppstart og én gang i døgnet henter både `skjold.cfg` og utvidelsen `versjon.json`. Er det en
+  nyere versjon, viser vinduet en linje øverst («Ny versjon x av Skjold Bifrost er klar») med **Oppdater nå**, og
+  popupen viser «Ny versjon x er klar» med samme knapp. Sjekken i vinduet kan slås av med
+  `skjold.oppdatering.sjekk = false` i `about:config`.
+- **Selve oppdateringen** gjøres av `skjold.cfg`, som har full tilgang. Utvidelsen kan ikke bytte ut appen. Knappen i
+  popupen åpner `oppdater/oppdater.html` i utvidelsen, og `skjold.cfg` starter da oppdateringen. Nettsider kan ikke
+  åpne den siden.
+  1. Laster ned filen for plattformen og sjekker SHA-256 mot `versjon.json`. Stemmer den ikke, stopper alt.
+  2. Pakker ut den nye versjonen ved siden av den gamle (`oppdater.sh forbered-mac|forbered-linux`,
+     `oppdater.ps1 -Steg Forbered`). Mac: monterer DMG-en med `hdiutil`, kopierer appen med `ditto`, avmonterer,
+     fjerner quarantine-flagget og sjekker signaturen. Linux: `tar`. Windows: `Expand-Archive`.
+  3. Starter `bytt` løsrevet og avslutter nettleseren. `bytt` venter til nettleseren er lukket, flytter den gamle
+     til side, flytter den nye inn (`mv`), sletter den gamle og starter den nye. Fanene kommer tilbake.
+- **Feil** vises i linjen øverst med **Prøv igjen** og **Last ned selv**. Feiler noe før byttet, står den gamle
+  versjonen urørt. Feiler selve byttet, legges den gamle tilbake.
+- **Skrivetilgang.** Ligger appen der du ikke kan skrive (for eksempel i Programmer uten administratorrettigheter,
+  eller rett fra DMG-en), sier linjen fra og tilbyr **Last ned selv** i stedet.
+- **Profilen** ligger utenfor appen, i sin egen profilmappe (`Profile=` i `application.ini`). Den røres ikke. Den nye
+  versjonen har allerede `Profile=` satt av bygget. Skriptet sjekker at den er lik den gamle, ellers ville nettleseren
+  startet med en tom profil. Er den ulik, avbrytes oppdateringen.
+
+Testene (`npm test` i `utvidelse/`) dekker versjonssammenligning, `versjon.json`, valg av fil per plattform, feil
+SHA-256, manglende skrivetilgang og `oppdater.sh` på Linux med falske pakker. Mac- og Windows-veien må prøves på
+en ekte maskin.
 
 ## Veien videre
 
