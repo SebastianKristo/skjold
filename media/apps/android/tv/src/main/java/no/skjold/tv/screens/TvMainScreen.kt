@@ -76,6 +76,7 @@ import no.skjold.core.Skjold
 import no.skjold.core.api.userMessage
 import no.skjold.core.model.Qualities
 import no.skjold.core.model.Quality
+import no.skjold.core.net.connectionStatusText
 import no.skjold.core.util.formatBytes
 import no.skjold.core.util.languageName
 import no.skjold.tv.TvNavigator
@@ -332,9 +333,18 @@ private fun TvSettings(navigator: TvNavigator) {
 
             item { SettingsHeader("Server") }
             item { SettingsRow("Navn", session.serverName ?: session.info?.name ?: "–", enabled = false) {} }
-            item { SettingsRow("Adresse", session.serverUrl ?: "–", enabled = false) {} }
+            item { SettingsRow("Adresse", session.enteredUrl ?: session.serverUrl ?: "–", enabled = false) {} }
             session.info?.version?.takeIf { it.isNotBlank() }?.let { v -> item { SettingsRow("Versjon", v, enabled = false) {} } }
-            item { SettingsRow("Tilkobling", if (session.isRemote) "Via internett" else "Lokalt nettverk", enabled = false) {} }
+            // Lokal forbindelse (core/net/ServerRoutes.kt): «Tilkoblet lokalt (192.168.1.20)» / «Tilkoblet via internett»
+            item { SettingsRow("Tilkobling", session.connectionStatusText(), enabled = false) {} }
+            item {
+                SettingsRow("Foretrekk lokal forbindelse", if (session.preferLocal) on else off) {
+                    scope.launch {
+                        graph.session.setPreferLocal(!session.preferLocal)
+                        graph.routes.evaluate()
+                    }
+                }
+            }
             item {
                 SettingsRow("Bytt server") {
                     scope.launch {

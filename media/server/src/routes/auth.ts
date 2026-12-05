@@ -14,6 +14,7 @@ import { activeCount as liveTvChannelCount } from '../livetv/store.js';
 import { failedRecordingCount } from '../livetv/dvr.js';
 import { freeFilmsInfo } from '../free/index.js';
 import { localAddressInfo } from '../localAddress.js';
+import { serverId } from '../serverId.js';
 
 export function isRemoteRequest(cfIp: string | undefined, ip: string) {
   // «Lokale nettverk» (Nettverk page): addresses the admin listed always count as home
@@ -38,6 +39,8 @@ export default async function authRoutes(app: FastifyInstance) {
     return {
       name: s.serverName,
       version: config.version,
+      // Fast id (serverId.ts): appene sjekker den før de sender tokenet til en lokal adresse
+      serverId: serverId(),
       setupRequired: setupRequired(),
       remoteUrl: s.remoteUrl || null,
       // true when the client reached us through Cloudflare / the internet – clients may pick a lower default quality
@@ -56,6 +59,13 @@ export default async function authRoutes(app: FastifyInstance) {
       // Bare under førstegangsoppsettet: den lokale adressen serveren har funnet (casting og Skjold Cloud)
       ...(setupRequired() ? { localUrl: localAddressInfo().url } : {}),
     };
+  });
+
+  // Adressene appene kan bruke for denne serveren (lokal forbindelse). Krever innlogging: LAN-IP-ene skal ikke ut til
+  // hvem som helst. Appene prøver de lokale først og godtar en bare når `serverId` i /api/system/info stemmer.
+  app.get('/api/system/endpoints', async () => {
+    const remote = getSettings().remoteUrl?.trim().replace(/\/+$/, '') || null;
+    return { serverId: serverId(), localUrls: localAddressInfo().urls, remoteUrl: remote };
   });
 
   app.post<{ Body: { username: string; password: string; serverName?: string; tmdbApiKey?: string } }>('/api/setup', async (req) => {

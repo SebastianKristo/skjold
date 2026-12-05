@@ -300,6 +300,13 @@ private struct MacAccountSettings: View {
                 MacSettingsRow(title: model.serverInfo?.name ?? "Server", detail: model.serverURL?.absoluteString) {
                     Button("Bytt server") { model.changeServer() }.buttonStyle(.web)
                 }
+                // Lokal forbindelse (Networking/ServerRoutes.swift)
+                MacSettingsRow(title: "Tilkobling", detail: "Hjemme bruker appen serverens lokale adresse, så den virker selv om internett er nede.") {
+                    ConnectionRouteBadge(routes: model.routes)
+                }
+                MacSettingsRow(title: "Foretrekk lokal forbindelse", detail: "Prøv den lokale adressen først når Macen er på samme nett som serveren.") {
+                    MacSwitch(isOn: Binding(get: { model.routes.preferLocal }, set: { model.routes.preferLocal = $0 }))
+                }
                 MacSettingsRow(title: "Logg ut", detail: "Logger ut av \(model.serverInfo?.name ?? "serveren") på denne Macen.") {
                     Button("Logg ut") { confirmLogout = true }.buttonStyle(WebButtonStyle(kind: .danger))
                 }

@@ -17,6 +17,12 @@ class Connectivity(context: Context) {
     val online: StateFlow<Boolean> = _online.asStateFlow()
 
     private val onlineListeners = mutableListOf<() -> Unit>()
+    private val networkChangeListeners = mutableListOf<() -> Unit>()
+
+    /** Nettet vi står på: nettverket og transportene (Wi-Fi, kabel, mobil). Endres når Wi-Fi byttes eller faller ut. */
+    @Volatile private var lastNetwork: Network? = null
+    @Volatile private var lastTransports: Set<Int>? = null
+    @Volatile private var seenFirst = false
 
     init {
         runCatching {
@@ -25,6 +31,14 @@ class Connectivity(context: Context) {
                     val was = _online.value
                     _online.value = true
                     if (!was) synchronized(onlineListeners) { onlineListeners.toList() }.forEach { it() }
+                    // Første nett ved oppstart er ingen endring (oppstarten sjekker rutene selv).
+                    val changed = seenFirst && network != lastNetwork
+                    seenFirst = true
+                    lastNetwork = network
+                    if (changed) {
+                        lastTransports = null
+                        notifyNetworkChanged()
+                    }
                 }
 
                 override fun onLost(network: Network) {
@@ -33,6 +47,10 @@ class Connectivity(context: Context) {
 
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                     _online.value = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    val transports = TRANSPORTS.filter { caps.hasTransport(it) }.toSet()
+                    val before = lastTransports
+                    lastTransports = transports
+                    if (before != null && before != transports && network == lastNetwork) notifyNetworkChanged()
                 }
             })
         }
@@ -40,6 +58,22 @@ class Connectivity(context: Context) {
 
     fun addOnlineListener(listener: () -> Unit) {
         synchronized(onlineListeners) { onlineListeners += listener }
+    }
+
+    /** Lokal forbindelse (ServerRoutes): kalles når nettet endres – nytt Wi-Fi, kabel inn/ut, over på mobilnett. */
+    fun addNetworkChangeListener(listener: () -> Unit) {
+        synchronized(networkChangeListeners) { networkChangeListeners += listener }
+    }
+
+    private fun notifyNetworkChanged() {
+        synchronized(networkChangeListeners) { networkChangeListeners.toList() }.forEach { it() }
+    }
+
+    /** Mobilnett uten Wi-Fi og kabel: lokal forbindelse hopper over de lokale adressene. */
+    fun isCellularOnly(): Boolean {
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
     }
 
     private fun computeOnline(): Boolean {
@@ -55,6 +89,15 @@ class Connectivity(context: Context) {
         if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return true
         if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return false
         return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    private companion object {
+        val TRANSPORTS = listOf(
+            NetworkCapabilities.TRANSPORT_WIFI,
+            NetworkCapabilities.TRANSPORT_ETHERNET,
+            NetworkCapabilities.TRANSPORT_CELLULAR,
+            NetworkCapabilities.TRANSPORT_VPN,
+        )
     }
 
     /** @param viaInternet server reached via Cloudflare/internet (`isRemote`) → mobile data preference too. */
