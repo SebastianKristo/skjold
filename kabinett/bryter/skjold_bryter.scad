@@ -28,21 +28,24 @@ use <../fonter/Inter-Bold.otf>
 part = "samlet";
 kort = "esp32d1";     // "esp32d1" (ESP32 D1 mini / MH-ET LIVE MiniKit, 39 × 31,4 mm, micro-USB under)
                       // | "d1mini" (Wemos D1 mini, 34,2 × 25,6 mm, USB oppå)
-N = 5;                // antall brytere
+                      // | "devkit" (vanlig ESP32 DevKit / DOIT DevKit V1 med 30 pinner, 51,5 × 28,3 mm, USB oppå,
+                      //   gjerne med stiftlistene loddet på under: kortet hviler på to skinner mellom pinneradene)
+N = 5;                // antall brytere (4 eller 5; festet, sporene og skruene fordeles etter bredden)
 farge = "lys";        // lys | mork (bare for bildene)
 $fn = 64;
 
 E32 = kort == "esp32d1";
+DK = kort == "devkit";
 
 // ---------- mål ----------
 P = 25;               // avstand mellom bryterne (mutteren er ca. 19,6 mm over hjørnene, hetta Ø21)
-t = 2.4;              // sidevegger
+t = 3.0;              // sidevegger
 tf = 3.0;             // fronten (bryterens gjenge er ca. 9,5 mm: mutter innenfor, 6–7 mm ut)
 tr = 2.4;             // bakveggen
 tTop = 3.0;           // toppen
-tLid = 2.4;           // bunnplata
-Hi = 36;              // innvendig høyde (bryterkroppen er 29 mm i spakens retning)
-Di = 50;              // innvendig dybde (bryteren er ca. 29 mm bak fronten, resten er til ledningene)
+tLid = 3.0;           // bunnplata
+Hi = 38;              // innvendig høyde (bryterkroppen er 29 mm i spakens retning; 1 mm luft under svalehalesporene)
+Di = DK ? 58 : 50;    // innvendig dybde (bryteren er ca. 29 mm bak fronten, resten er til ledningene; DevKit er 51,5 mm langt)
 kant = 5;             // fri plass innenfor sideveggene (klipsene)
 klar = 0.25;          // klaring bunnplate ↔ kasse
 R = 2;                // fasen på de stående hjørnene (fas, ikke runding: fronten ligger på plata)
@@ -50,16 +53,18 @@ fas = 1.2;            // fas på ytterkantene
 
 // ESP-kortet: ligger flatt på bunnplata til høyre for bryterne, med USB-enden mot bakveggen
 kortB = 0; kortL = 0;          // ditt kort, hvis det avviker (mm, 0 = standard): -D kortB=31.8 -D kortL=39.5
-vB = kortB > 0 ? kortB : E32 ? 31.4 : 25.6;        // kortets bredde (x)
-vL = kortL > 0 ? kortL : E32 ? 39.0 : 34.2;        // kortets lengde (y)
+vB = kortB > 0 ? kortB : E32 ? 31.4 : DK ? 28.3 : 25.6;        // kortets bredde (x)
+vL = kortL > 0 ? kortL : E32 ? 39.0 : DK ? 51.5 : 34.2;        // kortets lengde (y)
 // Kortet holdes av klemribber: tre smale ribber på hver sidelist trykker 0,25 mm mot kortkantene (ikke oppå kortet,
 // så de går klar av pinnene, loddingen og modulen). Kortet trykkes ned mellom dem og sitter fast også uten toppen.
 ribbeInn = 0.25;               // så mye ribbene går inn i kortkanten
 sideKlar = 0.5;                // luft mellom kortkanten og sidelistene (ribbene tar det opp)
-vT = E32 ? 1.6 : 1.0;          // tykkelse
-bZ = E32 ? 5.2 : 2.6;          // kortets underside over bunnplata (micro-USB under MiniKit, CH340 under D1 mini)
+vT = E32 || DK ? 1.6 : 1.0;          // tykkelse
+bZ = E32 ? 5.2 : DK ? 9.0 : 2.6;   // kortets underside over bunnplata (micro-USB under MiniKit, CH340 under D1 mini,
+                               // stiftlistene under DevKit: 2,5 mm plast og 6 mm pinner)
+pinneInn = 1.45;               // DevKit: pinneradene ligger så langt innenfor kortkanten
 lomB = 32.4;                   // plassen som er satt av til kortet (det største, ESP32 D1 mini)
-kontUt = E32 ? 0.6 : 0.3;      // USB-kontakten stikker så langt ut over kortkanten
+kontUt = E32 ? 0.6 : DK ? 0.5 : 0.3;      // USB-kontakten stikker så langt ut over kortkanten
 usbB = 12; usbH = 8;           // hullet for pluggen i bakveggen
 
 Wi = kant + 3 + N*P + 4 + lomB + 2.5 + kant;
@@ -78,7 +83,7 @@ hullD = 12.2;
 kx1 = xR - kant - 2.5; kx0 = kx1 - lomB; kcx = (kx0 + kx1)/2;    // plassen (x)
 ky1 = yB - 0.15; ky0 = ky1 - vL;                                  // kortkanten 0,15 mm fra bakveggen; kontakten stikker inn i USB-hullet
 kz0 = zB + bZ; kz1 = kz0 + vT;                                    // under- og overside
-usbZ = E32 ? kz0 - 1.4 : kz1 + 1.5;                               // midt i USB-kontakten
+usbZ = E32 ? kz0 - 1.4 : kz1 + 1.5;                               // (DevKit og D1 mini: kontakten oppå)                               // midt i USB-kontakten
 
 // ---------- klipsene (bunnplata) ----------
 // Bakveggen sitter på bunnplata; en skrå list under toppen holder overkanten av den.
@@ -95,19 +100,23 @@ klips = [[xL, yF + 14, [-1, 0]], [xL, yB - 14, [-1, 0]], [xR, yF + 14, [1, 0]], 
 stoppB = 1.2;                      // listene som stopper plata (innsiden av veggene, rett over plata)
 
 // ---------- festet: svalehalespor i toppen, tunger og fjærtunger ----------
-c = 0.3;                           // klaring i sporene
-festeT = 4;                        // festets plate (mot bordplata); ligger skjult over boksen
+c = 0.25;                          // klaring i sporene (0,4 hvis boksen går tungt inn)
+festeT = 6;                        // festets plate (mot bordplata); ligger skjult over boksen. Tykk, så den ikke bøyer seg
 festeInn = 3;                      // festet slutter så langt innenfor kantene av toppen
-// svalehalen (x, z ned fra toppen): hals 5 mm bred og 1,5 mm høy, så 45° ut til 10 mm, så 1 mm rett
-halsB = 5; halsH = 1.5; hodeB = 10; hodeH = 1;
+// svalehalen (x, z ned fra toppen): hals 6 mm bred og 1,5 mm høy, så 45° ut til 12 mm, så 1 mm rett
+halsB = 6; halsH = 1.5; hodeB = 12; hodeH = 1;
 sporDyp = halsH + (hodeB - halsB)/2 + hodeH;   // 5 mm
 ribbeH = sporDyp + c + 1.2 - tTop;             // ribba under toppen der sporet går (1,2 mm bunn under sporet)
-// sporene: venstre ved sideveggen (foran bryter 1), høyre over kortet
-spor = [xL + 6.5, kcx];
-ribbe = [[xL - 0.01, xL + 13.5], [kcx - 7.5, kcx + 7.5]];   // ribbenes x-område
+// Fire spor fordelt over hele bredden (to ved sideveggene og to midt mellom), skruene mellom dem og knottene mellom
+// skruene og sporene. Alt regnes ut fra bredden, så 4 og 5 brytere får samme jevne fordeling.
+// Med fire spor og seks skruer jevnt fordelt kan boksen ikke vippe ned foran når du vipper en stram bryter.
+fx = W/2 - festeInn;               // festets halve bredde
+spor = [xL + 7.5, -0.34*fx, 0.34*fx, xR - 7.5];
+ribbeHalv = hodeB/2 + c + 1.6;
+ribbe = [for (x = spor) [max(x - ribbeHalv, xL - 0.01), min(x + ribbeHalv, xR + 0.01)]];   // ribbenes x-område
 sporY0 = 8;                        // sporene er lukket foran (stoppen) og åpne bak
 // fjærtungene i toppen: festet ved roten foran, fri ende bak, med hull som knotten i festet klikker i
-tunger = [(bx[0] + bx[1])/2, (bx[N-2] + bx[N-1])/2];   // x: mellom bryter 1 og 2, og mellom de to siste
+tunger = [-0.51*fx, 0.51*fx];     // x: mellom de ytre skruene og de midtre sporene
 tungeB = 7; tungeL = 22;           // bredde og lengde (hele toppens tykkelse)
 tungeY1 = Dy - 12; tungeY0 = tungeY1 - tungeL;   // fri ende og rot
 spalte = 1.0;                      // spalten rundt tunga
@@ -115,7 +124,8 @@ knottH = 1.2; knottD = 4.4;        // knotten i festet (kjegle 45°)
 hullY = tungeY1 - 3.5; knottHull = 4.8;
 knSpor = 1.4; knSporB = 5.4;       // sporet i toppen som knotten går i fram til tunga
 festeHull = 4.6; festeSenk = 9.2;  // treskrue 4 × 16 med senkehode
-festeSkruer = [for (x = [bx[1] + P/2, bx[2] + P/2], y = [Dy*0.27, Dy*0.73]) [x, y]];
+// seks skruer i to rader (nær forkanten, der bryterne trekker, og nær bakkanten), jevnt fordelt i bredden
+festeSkruer = [for (x = [-0.68*fx, 0, 0.68*fx], y = [10, Dy - festeInn - 7]) [x, y]];
 
 // gull og tekst
 gullB = 1.2; gullT = 0.6; gullZ = 6.0;
@@ -176,8 +186,12 @@ module kasse() {
       }
       // ribber under toppen der svalehalesporene går (slutter foran bakveggen)
       for (r = ribbe) translate([r[0], yF - 0.01, zT - ribbeH]) cube([r[1] - r[0], yB - c - 0.3 - yF, ribbeH + 0.02]);
-      // to finner fra toppen som presser USB-enden av kortet ned (45° foran, så de printes uten støtte)
-      for (sx = [-1, 1]) translate([kcx + sx*(vB/2 - 2) - 0.8, 0, 0]) rotate([90, 0, 90]) linear_extrude(1.6)
+      // ribber bak fronten mellom bryterne (og utenfor de ytterste): fronten bøyer seg ikke når en stram bryter vippes.
+      // Mutterne (19,6 mm over hjørnene) dreier fritt mellom dem.
+      for (i = [0 : N]) translate([bx[0] - P/2 + i*P - 1, yF - 0.01, zB + klar + 0.3]) cube([2, 7, zT - zB - klar - 0.3 + 0.01]);
+      // to finner fra toppen som presser USB-enden av kortet ned (45° foran, så de printes uten støtte).
+      // DevKit har knappene (EN og BOOT) ved USB-enden: der holder klemribbene og leppene i holderen kortet.
+      if (!DK) for (sx = [-1, 1]) translate([kcx + sx*(vB/2 - 2) - 0.8, 0, 0]) rotate([90, 0, 90]) linear_extrude(1.6)
         polygon([[ky1 - 3, kz1], [yB - 0.4, kz1], [yB - 0.4, zT + 0.01], [ky1 - 3 - (zT - kz1), zT + 0.01]]);
       // skrå list under toppen som holder overkanten av bakveggen
       translate([-Wi/2, 0, 0]) rotate([90, 0, 90]) linear_extrude(Wi)
@@ -223,12 +237,21 @@ module bunn() {
       translate([-bw/2, yB, 0]) cube([bw, tr, zT - c]);
       // kortholderen: tverrlist under fremre kortkant, puter i hjørnene ved USB-enden, sidelister med klemribber og
       // en lav stopp foran. Ingenting ligger over kortet, så pinner, lodding og modul går fri.
-      translate([kcx - vB/2, ky0, zB - 0.01]) cube([vB, 2.5, bZ + 0.01]);
-      for (sx = [-1, 1]) translate([kcx + sx*(vB/2 - 2.5) - 2.5, ky1 - 2.5, zB - 0.01]) cube([5, 2.5, bZ + 0.01]);
+      if (!DK) {
+        translate([kcx - vB/2, ky0, zB - 0.01]) cube([vB, 2.5, bZ + 0.01]);
+        for (sx = [-1, 1]) translate([kcx + sx*(vB/2 - 2.5) - 2.5, ky1 - 2.5, zB - 0.01]) cube([5, 2.5, bZ + 0.01]);
+      } else {
+        // DevKit: to skinner mellom pinneradene bærer kortet (stiftlistene går fri utenfor dem)
+        for (sx = [-1, 1]) translate([kcx + sx*(vB/2 - 6) - 1, ky0 + 3, zB - 0.01]) cube([2, vL - 6, bZ + 0.01]);
+        // lepper over kortkanten (0,5 mm inn, utenfor loddingen på pinnene): kortet klikkes ned og sitter fast
+        for (sx = [-1, 1], f = [0.3, 0.7]) translate([kcx + sx*(vB/2 + sideKlar + 0.8), ky0 + f*vL, kz1])
+          rotate([90, 0, 0]) linear_extrude(6, center = true)
+            polygon(sx > 0 ? [[-0.8, 0], [-0.8 - sideKlar - 0.5, 0], [-0.8, 1.2]] : [[0.8, 0], [0.8 + sideKlar + 0.5, 0], [0.8, 1.2]]);
+      }
       for (sx = [-1, 1]) translate([kcx + sx*(vB/2 + sideKlar + 0.8), (ky0 + ky1)/2, zB - 0.01])
         linear_extrude(bZ + vT + 1.2) square([1.6, vL - 6], center = true);
-      for (sx = [-1, 1], f = [0.18, 0.5, 0.82]) translate([kcx + sx*(vB/2 - ribbeInn + 0.6), ky0 + f*vL, zB - 0.01])
-        cylinder(d = 1.2, h = bZ + vT + 0.01, $fn = 16);   // klemribbene (toppen flukter med kortets overside)
+      for (sx = [-1, 1], f = [0.18, 0.5, 0.82]) translate([kcx + sx*(vB/2 - ribbeInn + 0.6), ky0 + f*vL, DK ? kz0 : zB - 0.01])
+        cylinder(d = 1.2, h = DK ? vT : bZ + vT + 0.01, $fn = 16);   // klemribbene (toppen flukter med kortets overside)
       translate([kcx - vB/2 + 2, ky0 - 0.3 - 1.6, zB - 0.01]) cube([vB - 4, 1.6, bZ + vT * 0.6]);
       // klipsene
       for (k = klips) ved_klips(k) klips_arm();
@@ -275,7 +298,8 @@ module bryter() {   // KN3C-101: gjenge M12 × 9,5, kropp 13 × 29 × 22 med skr
 module kortet() {
   color("#1d5c3a") translate([kcx - vB/2, ky0, kz0]) cube([vB, vL, vT]);
   color("silver") translate([kcx - 4, ky1 - 5, E32 ? kz0 - 2.8 : kz1]) cube([8, 5 + kontUt, 2.8]);   // USB-kontakten (stikker inn i hullet)
-  color("#222") translate([kcx - 9, ky0 + 2, kz1]) cube([18, E32 ? 25.5 : 24, 3.2]);                  // ESP-modulen
+  color("#222") translate([kcx - 9, DK ? ky0 : ky0 + 2, kz1]) cube([18, E32 || DK ? 25.5 : 24, 3.2]);   // ESP-modulen
+  if (DK) for (sx = [-1, 1]) color("#111") translate([kcx + sx*(vB/2 - pinneInn) - 1.27, ky0 + vL/2 - 19, kz0 - 8.5]) cube([2.54, 38, 8.5]);   // stiftlistene
 }
 
 // ---------- utskrift og visning ----------
