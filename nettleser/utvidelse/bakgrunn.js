@@ -8,6 +8,7 @@ import {
   flettHistorikk, nyHistorikk, sammeHistorikk, lagFaner, kodInnenforGrense,
 } from "./lib/kjerne.js";
 import { lagSky, SkyFeil } from "./lib/sky.js";
+import { sjekkOppdatering, erLokaltBygg, plattformFor, SJEKK_HVERT_MINUTT } from "./lib/oppdatering.js";
 
 const lager = browser.storage.local;
 
@@ -345,6 +346,29 @@ browser.tabs.onUpdated.addListener((id, endring, fane) => {
 browser.alarms.create("synk", { periodInMinutes: 5 });
 browser.alarms.onAlarm.addListener((a) => { if (a.name === "synk") synk("alt"); });
 
+// ---------- ny versjon ----------
+
+// Utvidelsen har samme versjon som appen (lag.sh setter den). Den viser bare at en ny versjon finnes.
+// «Oppdater nå» åpner oppdater/oppdater.html. Da starter skjold.cfg selve oppdateringen.
+async function sjekkNyVersjon(tvungen = false) {
+  const naa = browser.runtime.getManifest().version;
+  if (erLokaltBygg(naa) && !tvungen) {
+    await lager.set({ oppdatering: { naa, ny: null, lokal: true } });
+    return;
+  }
+  const { os } = await browser.runtime.getPlatformInfo();
+  const svar = await sjekkOppdatering({ hent: (u, o) => fetch(u, o), naa, plattform: plattformFor(os) });
+  await lager.set({ oppdatering: svar });
+  return svar;
+}
+
+function apneOppdatering() {
+  return browser.tabs.create({ url: browser.runtime.getURL("oppdater/oppdater.html") });
+}
+
+browser.alarms.create("oppdatering", { periodInMinutes: SJEKK_HVERT_MINUTT });
+browser.alarms.onAlarm.addListener((a) => { if (a.name === "oppdatering") sjekkNyVersjon(); });
+
 // Meldinger fra popup og startside.
 browser.runtime.onMessage.addListener((m) => {
   switch (m && m.type) {
@@ -353,9 +377,12 @@ browser.runtime.onMessage.addListener((m) => {
     case "frase": return settFrase(m.frase).then(() => ({ ok: true }));
     case "synk": return synk("alt").then(() => tilstand()).then((s) => s.status);
     case "koble-fra": return kobleFra().then(() => ({ ok: true }));
+    case "sjekk-oppdatering": return sjekkNyVersjon(true);
+    case "oppdater": return apneOppdatering().then(() => ({ ok: true }));
     default: return undefined;
   }
 });
 
 // Ved oppstart: rydd bort gammel kobling og synk.
 lager.set({ kobling: null }).then(() => synk("alt"));
+sjekkNyVersjon().catch(() => { /* prøver igjen om et døgn */ });

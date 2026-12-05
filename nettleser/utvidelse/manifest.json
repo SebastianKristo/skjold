@@ -23,6 +23,9 @@
     "storage",
     "tabs",
     "https://hjem.skjold-lab.com/*",
+    "https://github.com/SebastianKristo/skjold/releases/download/*",
+    "https://objects.githubusercontent.com/*",
+    "https://release-assets.githubusercontent.com/*",
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],

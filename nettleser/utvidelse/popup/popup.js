@@ -15,6 +15,9 @@ function feilTekst(el, tekst) {
 
 async function tegn() {
   const s = await browser.storage.local.get(null);
+  const ny = s.oppdatering && s.oppdatering.ny;
+  $("oppdatering").hidden = !ny;
+  $("oppdatering-tekst").textContent = ny ? `Ny versjon ${ny} er klar` : "";
   $("konto").textContent = s.token && s.epost ? s.epost : "";
 
   if (!s.token) {
@@ -85,6 +88,11 @@ $("frase-skjema").addEventListener("submit", async (e) => {
 });
 
 $("synk").addEventListener("click", () => send("synk"));
+
+$("oppdater").addEventListener("click", async () => {
+  await send("oppdater");
+  window.close();
+});
 
 // confirm() virker ikke i popuper i Firefox. Derfor to trykk.
 let bekreft = false;

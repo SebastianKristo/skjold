@@ -27,3 +27,9 @@ form { display: grid; gap: 10px; }
 
 .lenkeknapp { font: inherit; background: none; border: 0; color: var(--dempet); padding: 8px 0 0; cursor: pointer; text-decoration: underline; }
 .lenkeknapp:hover { color: var(--feil); }
+
+.oppdatering {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px;
+  background: var(--flate); border: 1px solid var(--gull); border-radius: var(--radius); padding: 12px 14px;
+}
+.oppdatering-tittel { font-weight: 600; color: var(--gull-lys); }
