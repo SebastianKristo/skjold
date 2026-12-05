@@ -17,7 +17,7 @@ Firefox og Firefox-logoen er varemerker for Mozilla Foundation. Firefox er fri p
 | `firefox/skjold.cfg` | Innstillingene (personvern, tilfeldig fingeravtrykk), laster Skjold-temaet og holder utvidelsen oppdatert |
 | `firefox/chrome/skjold.css` | Skjold-temaet for selve vinduet: faner, adressefelt, menyer og sidepanel |
 | `utvidelse/` | Skjold-utvidelsen: startsiden, popupen og synken. `lib/kjerne.js` er den rene logikken (testet i `test/`) |
-| `merke/` | Ikonet (Skjold-merket) for appen |
+| `merke/` | Ikonet «Peiling» (kompasskive med navigasjonspil): `ikon.svg` med flis, `merke.svg` uten flis, PNG-er til Mac (1024, Apples rutenett), Linux (256) og mobil (`ikon-app-1024.png`) |
 | `lag.sh` | Laster ned Firefox ESR og lager Skjold Nettleser for Linux, Mac og Windows |
 | `docs/KONTRAKT.md` | Synk-kontrakten med Skjold Cloud. Alle utgavene følger den |
 
