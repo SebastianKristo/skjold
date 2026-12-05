@@ -11,6 +11,8 @@
 <link rel="preload" href="/vendor/react-dom.production.min.js" as="script">
 <script src="./shim.js"></script>
 <script src="./support.js"></script>
+<!-- Konto og deling (<skjold-konto> i toppfeltet): egne sider per Skjold-konto og delte faner (deling.js, /api/stack/…). -->
+<script src="./deling.js" defer></script>
 <!-- Appvelgeren («Skjold-tjenestene»): <skjold-appvelger> i toppfeltet lager rutenettknappen (skjold-appvelger.js, GET /api/apps). -->
 <style>skjold-appvelger{display:contents}.sav-knapp.stack-appvelger{width:28px;height:24px;border:1px solid var(--line2);border-radius:3px;color:var(--text2);background:none}.sav-knapp.stack-appvelger svg{width:16px;height:16px}</style>
 <script type="module">import{lagAppvelgerKnapp}from'./skjold-appvelger.js';
@@ -53,6 +55,7 @@ customElements.define('skjold-appvelger',class extends HTMLElement{connectedCall
     </sc-if>
   </div>
   <skjold-appvelger></skjold-appvelger>
+  <skjold-konto></skjold-konto>
   <div style="position:relative">
     <button onClick="{{toggleMenu}}" title="Meny" style="background:{{menuBg}};border:1px solid var(--line2);color:var(--text2);border-radius:3px;width:28px;height:24px;cursor:pointer;font-size:13px;padding:0;line-height:1">☰</button>
     <sc-if value="{{menuOpen}}" hint-placeholder-val="{{false}}">
@@ -980,7 +983,7 @@ class Component extends DCLogic{
  upd(f){this.mut(cols=>{const[c,i]=this.find(cols,this.state.selId);Object.assign(cols[c][i],f)})}
  migrate(){if(localStorage.getItem('labdeck-dns-v')!=='1'){const h=this.state.boards.Hjem;if(h&&!h.flat().some(w=>w.type==='dns')){h[2].splice(Math.min(3,h[2].length),0,{id:uid(),type:'dns',title:'DNS stats',opts:{service:'adguard',url:'${DNS_URL}',user:'admin',key:'${ADGUARD_PASSWORD}',top:true}});localStorage.setItem(KEY,JSON.stringify(this.state.boards))}localStorage.setItem('labdeck-dns-v','1')}if(localStorage.getItem('labdeck-tabs-v')!=='1'){const b0=this.state.boards;const nb={Hjem:b0.Hjem||tag(home)};this.state.boards=nb;localStorage.setItem(KEY,JSON.stringify(nb));localStorage.setItem('labdeck-tabs-v','1')}if(localStorage.getItem('labdeck-hjem-v')!=='2'){const nb={...this.state.boards,Hjem:tag(home)};this.state.boards=nb;localStorage.setItem(KEY,JSON.stringify(nb));localStorage.setItem('labdeck-hjem-v','2')}const b=this.state.boards;let ch=false;Object.values(b).flat(2).forEach(w=>{if(w.type==='error'&&w.title==='Immich stats'){w.type='immich';delete w.text;ch=true}if(w.type==='error'&&/^dns stats$/i.test(w.title)){w.type='dns';delete w.text;ch=true}if(w.type==='empty'&&/cloudflared/i.test(w.title||'')){w.type='tunnels';ch=true}if(w.type==='indexers'){w.type='prowlarr';ch=true}if(w.type==='error'&&/^qbittorrent$/i.test(w.title)){w.type='qbit';w.title='qBittorrent';delete w.text;ch=true}if(w.type==='text'&&w.title==='Media server'){w.type='nowplaying';delete w.text;ch=true}});if(ch)localStorage.setItem(KEY,JSON.stringify(b))}
  renderVals(){
-  const s=this.state,m=s.mobile,cols=s.boards[s.tab]||s.boards[Object.keys(s.boards)[0]]||[[],[],[]];if(!s.boards[s.tab]&&Object.keys(s.boards)[0])s.tab=Object.keys(s.boards)[0];
+  const s=this.state,m=s.mobile,cols=s.boards[s.tab]||s.boards[Object.keys(s.boards)[0]]||[[],[],[]];if(!s.boards[s.tab]&&Object.keys(s.boards)[0])s.tab=Object.keys(s.boards)[0];window.__stackFane=s.tab;
   const day=(()=>{const n=new Date();return((n.getHours()*60+n.getMinutes())/1440*100)})();
   const mk=w=>({...w,['is'+w.type[0].toUpperCase()+w.type.slice(1)]:true,gridCols:(()=>{const c=((w.opts||{}).cols)||'auto';return c==='auto'||m?'repeat(auto-fill,minmax(180px,1fr))':'repeat('+c+',minmax(0,1fr))'})(),apps:(w.apps||[]).map((a,i)=>this.svcView(a,i,w)),addSvc:()=>{this.svcMut(w.id,a=>a.push({name:'Ny tjeneste',url:'',icon:'',status:'auto',demo:'o',ms:'1ms'}));this.setState({selId:w.id})},
    draggable:s.editing,cur:s.editing?'grab':'default',op:s.dragW===w.id?.4:1,dropShadow:s.discDragging&&w.type==='apps'?(s.discOver===w.id?'0 0 0 2px var(--accent), 0 0 24px color-mix(in srgb,var(--accent) 35%,transparent)':'0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent)'):s.dropW&&s.dropW.id===w.id?(s.dropW.after?'0 3px 0 var(--accent)':'0 -3px 0 var(--accent)'):'none',

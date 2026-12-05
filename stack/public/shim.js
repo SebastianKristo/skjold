@@ -1,7 +1,9 @@
 // Kobler prototypen til backend: localStorage -> /api/kv, eksterne fetch -> /api/proxy (secrets byttes server-side).
 (function(){
   var store=window.__LABDECK_KV__;if(!store){var x=new XMLHttpRequest();x.open('GET','/api/kv',false);x.send();try{store=JSON.parse(x.responseText)||{}}catch(e){store={}}}
-  var put=function(k,v){fetch('/api/kv/'+encodeURIComponent(k),{method:'PUT',headers:{'Content-Type':'text/plain'},body:v==null?'':String(v)})};
+  // Endringer i delte faner du bare kan se, lagres ikke (serveren svarer med «ignorert»).
+  var put=function(k,v){fetch('/api/kv/'+encodeURIComponent(k),{method:'PUT',headers:{'Content-Type':'text/plain'},body:v==null?'':String(v)}).then(function(r){return r.json()}).then(function(j){
+    if(j&&j.ignorert&&j.ignorert.length&&window.__stackMelding)window.__stackMelding('Endringene i «'+j.ignorert.join('», «')+'» ble ikke lagret. Du kan bare se '+(j.ignorert.length>1?'disse fanene':'denne fanen')+'.')}).catch(function(){})};
   var ls={getItem:function(k){return k in store?store[k]:null},setItem:function(k,v){store[k]=String(v);put(k,v)},
     removeItem:function(k){delete store[k];fetch('/api/kv/'+encodeURIComponent(k),{method:'DELETE'})},clear:function(){},key:function(i){return Object.keys(store)[i]||null},get length(){return Object.keys(store).length}};
   try{Object.defineProperty(window,'localStorage',{value:ls,configurable:true})}catch(e){}

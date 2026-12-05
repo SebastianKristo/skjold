@@ -27,7 +27,14 @@ const cloud=createCloud({reserve:STED==='hytta',dataDir:DATA,version:process.env
 const appvelger=require('./appvelger').lagAppvelger({her:'stack',kobling:()=>cloud.kobling()});
 const cloudApi=createRoutes(cloud);
 // «Logg inn med Skjold» for alt som kommer via Skjold-adressen (tunnelen). Hjemmenettet er åpent som før.
-const login=require('./skjold-login').createLogin({dataDir:DATA,cloud,log:cloudLog});
+// På hjemmenettet virker innloggingen også, så andre kan få sine egne sider (brukere.js).
+const VALG_FILE=path.join(DATA,'brukervalg.json');let brukervalg=rd(VALG_FILE,{});
+const login=require('./skjold-login').createLogin({dataDir:DATA,cloud,log:cloudLog,krevLan:()=>!!brukervalg.krevLan});
+// Flere brukere: hver Skjold-konto får sine egne sider, og faner kan deles (brukere.js). Eieren bruker config.json som før.
+const brukere=require('./brukere').createBrukere({dataDir:DATA,eierKv:()=>kv,lagreEierKv:(k,v)=>{if(v===undefined)delete kv[k];else kv[k]=v;wr(KV_FILE,kv);warmIcons()},
+  eier:()=>cloud.eier(),standardValg:require('./brukere').lesStandardValg(fs.readFileSync(path.join(PUB,'index.html'),'utf8'))});
+// Hvem spør? Innlogget med Skjold, ellers eieren (hjemmenettet uten innlogging, eller Stack uten Skjold Cloud).
+const hvem=req=>brukere.hvem(login.session(req),!login.viaTunnel(req)&&!(brukervalg.krevLan&&cloud.oidc()))||brukere.hvem(null,true);
 const {fraAnnenSide}=require('./kryss');
 // ── Forhåndslasting ──────────────────────────────────────────────────────────
 // Alle GET-kall via proxyen og alle status-pinger huskes (uten secrets, med ${NAVN})
@@ -52,7 +59,7 @@ async function proxy(req,res,u){
   try{new URL(sub(u))}catch(e){return json(res,400,{error:'Ugyldig URL'})}
   let hd={};try{hd=JSON.parse(req.headers['x-proxy-headers']||'{}')}catch(e){}
   if(req.method!=='GET'){ // POST o.l. (Pi-hole login) går rett gjennom
-    const h=fillHeaders(hd),b=sub((await body(req)).toString());
+    const h=fillHeaders(hd),b=sub((req._body||await body(req)).toString());
     if(!Object.keys(h).some(k=>k.toLowerCase()==='content-type')&&req.headers['content-type'])h['Content-Type']=req.headers['content-type'];
     try{const r=await fetch(new URL(target(u)),{method:req.method,headers:h,body:b,signal:AbortSignal.timeout(15000)});
       res.writeHead(r.status,{'Content-Type':r.headers.get('content-type')||'application/json'});return res.end(Buffer.from(await r.arrayBuffer()))}
@@ -117,10 +124,10 @@ async function minecraft(res,raw){
 const zlib=require('zlib'),staticCache=new Map();
 function loadStatic(f){const st=fs.statSync(f),c=staticCache.get(f);if(c&&c.m===st.mtimeMs)return c;
   const buf=fs.readFileSync(f),v={m:st.mtimeMs,buf,gz:/\.(html|js|css|svg|json|txt)$/.test(f)?zlib.gzipSync(buf):null};staticCache.set(f,v);return v}
-function serveStatic(req,res,f){
+function serveStatic(req,res,f,u){
   const ext=path.extname(f),type=MIME[ext]||'application/octet-stream',gz=/gzip/.test(req.headers['accept-encoding']||'');
   if(f===path.join(PUB,'index.html')){
-    const kvj=JSON.stringify({...kv,[SEC_KEY]:JSON.stringify(masked())}).replace(/</g,'\\u003c');
+    const kvj=JSON.stringify(brukere.kvFor(u||hvem(req),masked)).replace(/</g,'\\u003c');
     const pre=iconUrls().filter(u=>{const v=imgGet(u);return v&&!v.miss}).slice(0,120).map(u=>'<link rel="preload" as="image" href="/api/img?url='+encodeURIComponent(u).replace(/'/g,'%27')+'">').join('');
     const html=loadStatic(f).buf.toString().replace('<script src="./shim.js">',pre+'<script>window.__LABDECK_KV__='+kvj+'</script>\n<script src="./shim.js">');
     const out=gz?zlib.gzipSync(html):Buffer.from(html);
@@ -386,6 +393,19 @@ async function discover(res,force,reqHost){
   const v={t:Date.now(),items,errors:[p.error,d.error,u.error,h.error,sk.error].filter(Boolean),
     sources:{proxmox:!p.skipped,portainer:!d.skipped,unraid:!u.skipped||!sk.skipped,docker:!h.skipped}};
   discCache={t:Date.now(),v};json(res,200,v)}
+// ── Brukere og deling (/api/stack/…) ─────────────────────────────────────────
+async function stackApi(req,u,p){
+  const inn=async()=>{try{return JSON.parse((await body(req)).toString()||'{}')||{}}catch(e){return{}}};
+  if(p==='/api/stack/meg'&&req.method==='GET')return[200,{...brukere.meg(u),innlogget:!!login.session(req),
+    kanLoggeInn:!!cloud.oidc(),krevLan:!!brukervalg.krevLan,viaTunnel:login.viaTunnel(req)}];
+  if(p==='/api/stack/personer'&&req.method==='GET'){let m=[];try{m=await cloud.members()}catch(e){}return[200,brukere.personer(u,m)]}
+  if(p==='/api/stack/deling'&&req.method==='PUT'){const b=await inn();const r=brukere.del(u,String(b.fane||''),b.til||{});return[r.ok?200:400,r]}
+  if(p==='/api/stack/ny-delt'&&req.method==='POST'){const b=await inn();const r=brukere.nyDelt(u,b.navn,b.til||{});return[r.ok?200:400,r]}
+  if(p==='/api/stack/valg'&&req.method==='PUT'){if(!u.eier)return[403,{error:'Bare eieren'}];const b=await inn();
+    // Kreve innlogging på hjemmenettet krever at eieren selv er innlogget, ellers låser eieren seg ute.
+    if(b.krevLan&&!login.session(req))return[400,{error:'Logg inn med Skjold først.'}];
+    brukervalg={...brukervalg,krevLan:!!b.krevLan};wr(VALG_FILE,brukervalg);return[200,{ok:true,krevLan:brukervalg.krevLan}]}
+  return[404,{error:'Finnes ikke'}]}
 const server=http.createServer(async(req,res)=>{
   if(STED)res.setHeader('x-skjold-sted',STED);
   const url=new URL(req.url,'http://x'),p=url.pathname;
@@ -395,29 +415,41 @@ const server=http.createServer(async(req,res)=>{
     if(p.startsWith('/api/')&&!p.startsWith('/api/auth/')&&p!=='/api/health'&&fraAnnenSide(req))return json(res,403,{error:'Forespørsler fra andre nettsider godtas ikke'});
     // Appvelgeren («Skjold-tjenestene»): lenker rett til de andre tjenestene på kontoen (appvelger.js).
     if(p==='/api/apps'&&req.method==='GET')return json(res,200,await appvelger.liste());
-    if(p==='/api/kv'&&req.method==='GET')return json(res,200,{...kv,[SEC_KEY]:JSON.stringify(masked())});
+    const u=hvem(req);
+    if(p==='/api/kv'&&req.method==='GET')return json(res,200,brukere.kvFor(u,masked));
     if(p.startsWith('/api/kv/')){
       const k=decodeURIComponent(p.slice(8));
-      if(req.method==='DELETE'){if(k===SEC_KEY)secrets={},wr(SEC_FILE,secrets);else delete kv[k],wr(KV_FILE,kv);return json(res,200,{ok:true})}
+      if(req.method==='DELETE'){if(!u.eier){if(k!==SEC_KEY)brukere.lagre(u,k,undefined);return json(res,200,{ok:true})}
+        if(k===SEC_KEY)secrets={},wr(SEC_FILE,secrets);else delete kv[k],wr(KV_FILE,kv);return json(res,200,{ok:true})}
       if(req.method==='PUT'){const v=(await body(req)).toString();
-        if(k===SEC_KEY){let o={};try{o=JSON.parse(v)||{}}catch(e){}const n={};
+        if(k===SEC_KEY){if(!u.eier)return json(res,403,{error:'Bare eieren kan endre hemmelighetene'});
+          let o={};try{o=JSON.parse(v)||{}}catch(e){}const n={};
           for(const name in o){if(!/^[A-Z0-9_]+$/.test(name))continue;n[name]=o[name]==='${'+name+'}'?(secrets[name]||process.env[name]||''):String(o[name])}
-          secrets=n;wr(SEC_FILE,secrets)}
-        else{kv[k]=v;wr(KV_FILE,kv);warmIcons()}
-        return json(res,200,{ok:true})}
+          secrets=n;wr(SEC_FILE,secrets);return json(res,200,{ok:true})}
+        return json(res,200,brukere.lagre(u,k,v))}
+    }
+    if(p.startsWith('/api/stack/')){const r=await stackApi(req,u,p);return json(res,r[0],r[1])}
+    // Andre enn eieren får bare bruke hemmeligheter fra faner eieren har delt med dem.
+    if(/^\/api\/(proxy|ping|widgets\/minecraft)$/.test(p)&&!u.eier){
+      const tekster=[url.searchParams.get('url')||'',url.searchParams.get('host')||(p==='/api/widgets/minecraft'?'${MINECRAFT_HOST}':''),String(req.headers['x-proxy-headers']||'')];
+      try{const m=/^Basic\s+(.+)$/i.exec(Object.values(JSON.parse(req.headers['x-proxy-headers']||'{}')).find(v=>/^Basic\s/i.test(v))||'');if(m)tekster.push(Buffer.from(m[1],'base64').toString())}catch(e){}
+      if(!brukere.kanBruke(u,...tekster))return json(res,403,{error:'Denne widgeten bruker eierens innstillinger. Be eieren dele fanen med deg.'});
+      if(p==='/api/proxy'&&req.method!=='GET'){const b=await body(req);if(!brukere.kanBruke(u,b.toString()))return json(res,403,{error:'Ingen tilgang'});return proxy(Object.assign(req,{_body:b}),res,url.searchParams.get('url')||'')}
     }
     if(p==='/api/proxy')return proxy(req,res,url.searchParams.get('url')||'');
     if(p==='/api/ping')return ping(res,url.searchParams.get('url')||'');
     if(p==='/api/widgets/minecraft')return minecraft(res,url.searchParams.get('host'));
     if(p==='/api/img')return image(res,url.searchParams.get('url')||'');
-    if(p==='/api/discover')return discover(res,url.searchParams.has('fresh'),(req.headers.host||'').replace(/:\d+$/,'').replace(/^\[|\]$/g,''));
+    if(p==='/api/discover'){if(!u.eier)return json(res,200,{t:Date.now(),items:[],errors:[],sources:{}});
+      return discover(res,url.searchParams.has('fresh'),(req.headers.host||'').replace(/:\d+$/,'').replace(/^\[|\]$/g,''))}
     if(p==='/api/health')return json(res,200,{ok:true});
+    if(p.startsWith('/api/cloud')&&!u.eier)return json(res,403,{error:'Bare eieren kan endre koblingen til Skjold Cloud'});
     if(await cloudApi(req,res,p))return;
     if(p.includes('{{'))return res.writeHead(404).end();   // mal-plassholdere fra før React har rendret
     let rel='index.html';try{rel=p==='/'?'index.html':decodeURIComponent(p)}catch(e){}
     let f=path.normalize(path.join(PUB,rel));
     if(!f.startsWith(PUB+path.sep)||!fs.existsSync(f)||fs.statSync(f).isDirectory())f=path.join(PUB,'index.html');
-    return serveStatic(req,res,f);
+    return serveStatic(req,res,f,u);
   }catch(e){json(res,500,{error:e.message})}
 });
 // Med vakt: vent til Stack får lede her (hvile-serveren svarer 503 på porten så lenge), og stopp hvis et annet sted tar over.

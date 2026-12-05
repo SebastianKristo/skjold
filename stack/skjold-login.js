@@ -1,7 +1,9 @@
-// «Logg inn med Skjold» for Skjold-adressen (https://stack.skjold-lab.com).
-// Stack har ingen egen innlogging. På hjemmenettet er den åpen som før, men alt som kommer via tunnelen fra Skjold
-// Cloud (Cloudflare setter Cf-Connecting-Ip) krever innlogging med Skjold-kontoen. Bare eieren og dem eieren har delt
-// Stack med i Skjold Cloud slipper inn.
+// «Logg inn med Skjold» for Skjold-adressen (https://stack.skjold-lab.com) og hjemmenettet.
+// Stack har ingen egen innlogging. Alt som kommer via tunnelen fra Skjold Cloud (Cloudflare setter Cf-Connecting-Ip)
+// krever innlogging med Skjold-kontoen, og bare eieren og dem eieren har delt Stack med i Skjold Cloud slipper inn.
+// På hjemmenettet er Stack åpen som før (uten innlogging er du eieren), men alle med en Skjold-konto kan logge inn
+// der og få sine egne sider (brukere.js). Eieren kan kreve innlogging også der (krevLan).
+// Adressen på hjemmenettet (http://192.168.1.20:7575) meldes til Skjold Cloud første gang noen logger inn fra den.
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { tryggSti } = require('./kryss');
@@ -13,7 +15,7 @@ const COOKIE = 'skjold_stack';
 const DAYS = 30;
 const b64u = b => Buffer.from(b).toString('base64url');
 
-function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, membersTtlMs = 5 * 60000 } = {}) {
+function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, membersTtlMs = 5 * 60000, krevLan = () => false } = {}) {
   const FILE = path.join(dataDir, 'login.json');
   let st = {};
   try { st = JSON.parse(fs.readFileSync(FILE, 'utf8')) || {} } catch (e) { /* ny */ }
@@ -25,6 +27,17 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
   const cookies = req => Object.fromEntries(String(req.headers.cookie || '').split(';').map(x => x.trim().split('=')).filter(x => x[0]).map(([k, ...v]) => [k, dek(v.join('='))]));
   // Kom forespørselen via tunnelen? cloudflared setter disse; på hjemmenettet mangler de.
   const viaTunnel = req => !!(req.headers['cf-connecting-ip'] || req.headers['cf-ray']);
+  const https = req => viaTunnel(req) || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' || !!(req.socket && req.socket.encrypted);
+  const sikker = req => (https(req) ? '; Secure' : '');
+  // Adressen Stack ble åpnet med på hjemmenettet, bare når den er privat (ellers kunne Host-feltet sendt koden et annet sted).
+  function lokalOpphav(req) {
+    const host = String(req.headers.host || '').trim().toLowerCase();
+    if (!/^[a-z0-9.\-]+(:\d{1,5})?$|^\[[0-9a-f:.]+\](:\d{1,5})?$/.test(host)) return '';
+    const h = host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+    const ok = h === 'localhost' || h === '::1' || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+      || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || /^f[cd][0-9a-f]{2}:/.test(h) || /\.(local|lan|home\.arpa|internal)$/.test(h) || !h.includes('.');
+    return ok ? (https(req) ? 'https://' : 'http://') + host : '';
+  }
 
   function session(req) {
     const v = cookies(req)[COOKIE];
@@ -52,24 +65,34 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
   };
 
   // Gir true når forespørselen er tatt hånd om (innlogging, omdirigering eller avvisning).
-  return async function handle(req, res, url) {
-    const p = url.pathname, oidc = cloud.oidc(), base = cloud.publicUrl();
+  async function handle(req, res, url) {
+    const p = url.pathname, oidc = cloud.oidc(), tunnel = viaTunnel(req);
     if (p === '/api/auth/skjold/logout') {
-      res.writeHead(302, { Location: '/', 'Set-Cookie': `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax` });
+      res.writeHead(302, { Location: '/', 'Set-Cookie': `${COOKIE}=; Path=/; Max-Age=0; HttpOnly${sikker(req)}; SameSite=Lax` });
       return res.end(), true;
     }
-    if (!viaTunnel(req)) return false;           // hjemmenettet: åpen som før
     if (p === '/api/health') return false;
-    if (!oidc || !base) return page(res, 503, 'Skjold Stack', 'Innlogging med Skjold er ikke klar ennå. Stack kobler seg til Skjold Cloud på nytt – prøv igjen om et minutt.'), true;
+    const innlogging = p === '/api/auth/skjold/start' || p === CALLBACK;
+    // Hjemmenettet: åpen som før, men innloggingen virker (og eieren kan kreve den).
+    if (!tunnel && !innlogging && (!krevLan() || !oidc || session(req))) return false;
+    const base = tunnel ? cloud.publicUrl() : lokalOpphav(req);
+    if (!oidc || !base) {
+      if (!tunnel && !oidc) return page(res, 503, 'Skjold Stack', 'Stack er ikke koblet til Skjold Cloud ennå. Koble den til under Innstillinger → Skjold Cloud først.'), true;
+      if (!tunnel) return page(res, 400, 'Skjold Stack', 'Innlogging virker bare fra en adresse på hjemmenettet (for eksempel http://192.168.1.20:7575) eller fra Skjold-adressen.'), true;
+      return page(res, 503, 'Skjold Stack', 'Innlogging med Skjold er ikke klar ennå. Stack kobler seg til Skjold Cloud på nytt – prøv igjen om et minutt.'), true;
+    }
 
     if (p === '/api/auth/skjold/start') {
       const state = b64u(crypto.randomBytes(18)), verifier = b64u(crypto.randomBytes(32));
       const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
       // Bare en sti her etter innloggingen («//vert» ville sendt brukeren til en annen side).
       const back = tryggSti(url.searchParams.get('til') || '/');
-      const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri: base + CALLBACK, scope: 'openid profile email', state, code_challenge: challenge, code_challenge_method: 'S256' });
-      const tmp = b64u(JSON.stringify({ state, verifier, back }));
-      res.writeHead(302, { Location: oidc.issuer.replace(/\/+$/, '') + '/oauth/authorize?' + q, 'Set-Cookie': `${COOKIE}_flyt=${tmp}.${sign(tmp)}; Path=/api/auth/skjold; Max-Age=600; HttpOnly; Secure; SameSite=Lax`, 'Cache-Control': 'no-store' });
+      const ru = base + CALLBACK;
+      // Ny adresse på hjemmenettet: Skjold Cloud må kjenne den før innloggingen kan sende deg tilbake hit.
+      if (!tunnel && !(await cloud.leggTilAdresse(base))) return page(res, 502, 'Skjold Stack', 'Fikk ikke meldt adressen ' + base + ' til Skjold Cloud. Prøv igjen om litt.'), true;
+      const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri: ru, scope: 'openid profile email', state, code_challenge: challenge, code_challenge_method: 'S256' });
+      const tmp = b64u(JSON.stringify({ state, verifier, back, ru }));
+      res.writeHead(302, { Location: oidc.issuer.replace(/\/+$/, '') + '/oauth/authorize?' + q, 'Set-Cookie': `${COOKIE}_flyt=${tmp}.${sign(tmp)}; Path=/api/auth/skjold; Max-Age=600; HttpOnly${sikker(req)}; SameSite=Lax`, 'Cache-Control': 'no-store' });
       return res.end(), true;
     }
     if (p === CALLBACK) {
@@ -81,20 +104,21 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
       try {
         const iss = oidc.issuer.replace(/\/+$/, '');
         const tr = await fetchImpl(iss + '/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, signal: AbortSignal.timeout(15000),
-          body: new URLSearchParams({ grant_type: 'authorization_code', code: url.searchParams.get('code') || '', redirect_uri: base + CALLBACK, client_id: oidc.client_id, client_secret: oidc.client_secret, code_verifier: flyt.verifier }) });
+          body: new URLSearchParams({ grant_type: 'authorization_code', code: url.searchParams.get('code') || '', redirect_uri: flyt.ru || base + CALLBACK, client_id: oidc.client_id, client_secret: oidc.client_secret, code_verifier: flyt.verifier }) });
         const tok = await tr.json().catch(() => ({}));
         if (!tr.ok || !tok.access_token) throw new Error('token: ' + (tok.error || tr.status));
         const ur = await fetchImpl(iss + '/oauth/userinfo', { headers: { authorization: 'Bearer ' + tok.access_token, accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
         const u = await ur.json().catch(() => ({}));
         if (!ur.ok || !u.sub) throw new Error('userinfo: ' + ur.status);
-        if (!(await allowed(u.sub, u.email))) {
+        // Via tunnelen bare medlemmer; på hjemmenettet alle med en Skjold-konto (de får sine egne sider).
+        if (tunnel && !(await allowed(u.sub, u.email))) {
           members.t = 0;   // nylig delt? hent listen på nytt neste gang
           return page(res, 403, 'Ingen tilgang', 'Kontoen din har ikke tilgang til denne Skjold Stack. Be eieren dele den med deg i Skjold Cloud.'), true;
         }
         const s = b64u(JSON.stringify({ sub: u.sub, email: u.email || '', name: u.name || '', sid: cloud.serverId(), exp: Date.now() + DAYS * 864e5 }));
         res.writeHead(302, { Location: tryggSti(flyt.back), 'Cache-Control': 'no-store', 'Set-Cookie': [
-          `${COOKIE}=${s}.${sign(s)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`,
-          `${COOKIE}_flyt=; Path=/api/auth/skjold; Max-Age=0; HttpOnly; Secure; SameSite=Lax`] });
+          `${COOKIE}=${s}.${sign(s)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly${sikker(req)}; SameSite=Lax`,
+          `${COOKIE}_flyt=; Path=/api/auth/skjold; Max-Age=0; HttpOnly${sikker(req)}; SameSite=Lax`] });
         log('Innlogget med Skjold: ' + (u.email || u.sub));
         return res.end(), true;
       } catch (e) {
@@ -110,7 +134,10 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
     }
     res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ error: 'Logg inn med Skjold' })), true;
-  };
+  }
+  handle.session = session;
+  handle.viaTunnel = viaTunnel;
+  return handle;
 }
 
 module.exports = { createLogin, CALLBACK, COOKIE };
