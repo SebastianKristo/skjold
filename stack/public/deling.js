@@ -6,7 +6,8 @@
   const css = `
 .sk-knapp{height:24px;min-width:28px;border:1px solid var(--line2);border-radius:3px;background:none;color:var(--text2);cursor:pointer;font:inherit;font-size:10px;padding:0 8px;display:flex;align-items:center;gap:6px;white-space:nowrap}
 .sk-knapp:hover{background:var(--card)}
-.sk-prikk{width:16px;height:16px;border-radius:50%;background:var(--accent);color:var(--bg);display:grid;place-items:center;font-size:9px;font-weight:700}
+.sk-prikk{width:16px;height:16px;border-radius:50%;background:var(--accent);color:var(--bg);display:grid;place-items:center;font-size:9px;font-weight:700;overflow:hidden;flex:none}
+.sk-prikk img{width:100%;height:100%;object-fit:cover;display:block}
 .sk-meny{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:230px;background:var(--bg2);border:1px solid var(--line2);border-radius:4px;padding:4px;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .sk-meny button{background:none;border:0;color:var(--text2);text-align:left;padding:8px 10px;border-radius:3px;cursor:pointer;font:inherit;font-size:11px}
 .sk-meny button:hover{background:var(--card)}
@@ -134,7 +135,10 @@
       knapp.textContent = '';
       if (meg && meg.innlogget) {
         const n = meg.navn || meg.epost || '?';
-        knapp.append(h('span', { class: 'sk-prikk', 'aria-hidden': 'true' }, n.trim()[0].toUpperCase()), n.split(/[\s@]/)[0]);
+        const prikk = h('span', { class: 'sk-prikk', 'aria-hidden': 'true' }, n.trim()[0].toUpperCase());
+        // Profilbildet fra Skjold-kontoen i sirkelen; forbokstaven står igjen hvis bildet ikke lastes.
+        if (meg.bilde) { const b = h('img', { alt: '', referrerpolicy: 'no-referrer' }); b.onload = () => { prikk.textContent = ''; prikk.append(b) }; b.src = meg.bilde }
+        knapp.append(prikk, n.split(/[\s@]/)[0]);
       } else knapp.append(meg && meg.kanLoggeInn ? 'Logg inn' : 'Deling');
     };
     knapp.addEventListener('click', async () => {

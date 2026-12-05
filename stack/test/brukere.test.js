@@ -96,3 +96,10 @@ test('standardverdiene for widgetene leses fra index.html', () => {
   const o = lesStandardValg(fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8'));
   assert.equal(o.dns.url, '${DNS_URL}');
 });
+
+test('profilbildet fra Skjold-kontoen følger med, bare https', () => {
+  const { b } = oppsett();
+  const u = b.hvem({ sub: 'sub_rune', email: 'rune@eksempel.no', name: 'Rune', picture: 'https://hjem.skjold-lab.com/oauth/bilde/x?v=1' });
+  assert.equal(b.meg(u).bilde, 'https://hjem.skjold-lab.com/oauth/bilde/x?v=1');
+  assert.equal(b.meg(b.hvem({ sub: 'sub_rune', email: 'rune@eksempel.no', picture: 'javascript:alert(1)' })).bilde, '');
+});
