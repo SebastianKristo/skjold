@@ -11,7 +11,10 @@
 .sk-meny{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:230px;background:var(--bg2);border:1px solid var(--line2);border-radius:4px;padding:4px;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .sk-meny button{background:none;border:0;color:var(--text2);text-align:left;padding:8px 10px;border-radius:3px;cursor:pointer;font:inherit;font-size:11px}
 .sk-meny button:hover{background:var(--card)}
-.sk-meny .sk-hode{padding:8px 10px;border-bottom:1px solid var(--line);margin-bottom:2px;font-size:11px;color:var(--text)}
+.sk-meny .sk-hode{padding:10px;border-bottom:1px solid var(--line);margin-bottom:2px;font-size:11px;color:var(--text);display:flex;align-items:center;gap:10px}
+.sk-meny .sk-hode .sk-prikk{width:32px;height:32px;font-size:14px}
+.sk-meny .sk-hode div{min-width:0}
+.sk-meny .sk-hode b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sk-meny .sk-hode small{display:block;color:var(--muted);font-size:10px;margin-top:2px}
 .sk-meny label{display:flex;gap:8px;align-items:center;padding:8px 10px;font-size:11px;color:var(--text2);border-top:1px solid var(--line);margin-top:2px;cursor:pointer}
 .sk-bak{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px}
@@ -131,14 +134,18 @@
     let meny = null;
     const lukk = () => { if (meny) { meny.remove(); meny = null; document.removeEventListener('click', ute, true) } };
     const ute = e => { if (!boks.contains(e.target)) lukk() };
+    // Rund sirkel med profilbildet fra Skjold-kontoen; forbokstaven står igjen hvis bildet ikke lastes.
+    const avatar = () => {
+      const n = meg.navn || meg.epost || '?';
+      const prikk = h('span', { class: 'sk-prikk', 'aria-hidden': 'true' }, n.trim()[0].toUpperCase());
+      if (meg.bilde) { const b = h('img', { alt: '', referrerpolicy: 'no-referrer' }); b.onload = () => { prikk.textContent = ''; prikk.append(b) }; b.src = meg.bilde }
+      return prikk;
+    };
     const tegn = () => {
       knapp.textContent = '';
       if (meg && meg.innlogget) {
         const n = meg.navn || meg.epost || '?';
-        const prikk = h('span', { class: 'sk-prikk', 'aria-hidden': 'true' }, n.trim()[0].toUpperCase());
-        // Profilbildet fra Skjold-kontoen i sirkelen; forbokstaven står igjen hvis bildet ikke lastes.
-        if (meg.bilde) { const b = h('img', { alt: '', referrerpolicy: 'no-referrer' }); b.onload = () => { prikk.textContent = ''; prikk.append(b) }; b.src = meg.bilde }
-        knapp.append(prikk, n.split(/[\s@]/)[0]);
+        knapp.append(avatar(), n.split(/[\s@]/)[0]);
       } else knapp.append(meg && meg.kanLoggeInn ? 'Logg inn' : 'Deling');
     };
     knapp.addEventListener('click', async () => {
@@ -148,8 +155,9 @@
       if (!meg.innlogget && !meg.eier) { location.href = innLenke(); return }
       const f = fane(), inn = (meg.innkommende || []).find(x => x.etikett === f);
       const valg = [];
-      valg.push(h('div', { class: 'sk-hode' }, meg.innlogget ? (meg.navn || meg.epost) : 'Ikke innlogget',
-        h('small', {}, meg.innlogget ? (meg.eier ? 'Eier av denne Stack' : 'Dine egne sider') : 'På hjemmenettet er du eieren')));
+      valg.push(h('div', { class: 'sk-hode' }, meg.innlogget ? avatar() : null,
+        h('div', {}, h('b', {}, meg.innlogget ? (meg.navn || meg.epost) : 'Ikke innlogget'),
+          h('small', {}, meg.innlogget ? (meg.eier ? (meg.epost || 'Eier av denne Stack') : 'Dine egne sider') : 'På hjemmenettet er du eieren'))));
       if (f && !inn) valg.push(h('button', { type: 'button', onclick: () => { lukk(); delFane() } }, 'Del «' + f + '»…'));
       if (inn) valg.push(h('button', { type: 'button', onclick: () => { lukk(); delFane() } }, 'Delt med deg av ' + inn.fra));
       valg.push(h('button', { type: 'button', onclick: () => { lukk(); nyDelt() } }, 'Ny delt side…'));
