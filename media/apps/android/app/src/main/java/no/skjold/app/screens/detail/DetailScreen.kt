@@ -9,6 +9,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -270,7 +281,7 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
                 }
             }
 
-            item("meta") { MetaLine(detail, Modifier.padding(horizontal = Skj.gutter, vertical = 8.dp)) }
+            item("meta") { MetaLine(detail, Modifier.padding(horizontal = Skj.gutter, vertical = 8.dp), onOpenSeason = navigator::detail) }
 
             item("actions") {
                 Column(Modifier.padding(horizontal = Skj.gutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -482,21 +493,31 @@ private data class DetailTexts(
 )
 
 @Composable
-private fun MetaLine(detail: ItemDetail, modifier: Modifier) {
+private fun MetaLine(detail: ItemDetail, modifier: Modifier, onOpenSeason: (String) -> Unit) {
     val c = Skj.colors
     val source = detail.mediaSources.firstOrNull()
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val isEpisode = detail.type == ItemType.EPISODE
+        // Episoder: «Sesong 1» er en lenke til sesongen (som «S3» i spilleren). Episoden er siden du står på.
+        val season = detail.seasonNumber
+        val seasonId = detail.seasonId?.takeIf { isEpisode && season != null }
         val line = listOfNotNull(
-            if (isEpisode) detail.seasonEpisodeText() else null,
+            if (isEpisode && seasonId == null) detail.seasonEpisodeText() else null,
             // Episodes: air date «20. november 2026»; others: year
             if (isEpisode) formatDate(detail.premiereDate) ?: detail.year?.toString() else detail.year?.toString(),
             formatStars(detail.rating),
             formatRuntime(detail.runtime),
             if (detail.type == ItemType.SHOW) detail.childCount?.let { n -> if (n == 1) "1 sesong" else "$n sesonger" } else null,
         ).joinToString("  ·  ")
-        if (line.isNotEmpty()) {
-            Text(line, style = MaterialTheme.typography.bodyMedium, color = c.secondaryLabel, modifier = Modifier.align(Alignment.CenterVertically))
+        val style = MaterialTheme.typography.bodyMedium
+        if (seasonId != null && season != null) {
+            val rest = listOfNotNull(detail.episodeNumber?.let { " · Episode $it" }, line.ifEmpty { null }?.let { "  ·  $it" }).joinToString("")
+            Row(Modifier.align(Alignment.CenterVertically)) {
+                SeasonLinkText("Sesong $season", "Gå til sesong $season", style, c.secondaryLabel) { onOpenSeason(seasonId) }
+                if (rest.isNotEmpty()) Text(rest, style = style, color = c.secondaryLabel)
+            }
+        } else if (line.isNotEmpty()) {
+            Text(line, style = style, color = c.secondaryLabel, modifier = Modifier.align(Alignment.CenterVertically))
         }
         detail.officialRating?.let { Pill(it) }
         val video = source?.video
@@ -517,6 +538,28 @@ private fun MetaLine(detail: ItemDetail, modifier: Modifier) {
         }
         if (source?.subtitleTracks?.isNotEmpty() == true) Pill("CC")
     }
+}
+
+/**
+ * «Sesong 1» i metalinjen som lenke: ser ut som teksten rundt, får understrek ved trykk og når pekeren er over, og
+ * TalkBack leser «Gå til sesong 1» som en knapp (samme mønster som tittellenkene i spilleren).
+ */
+@Composable
+private fun SeasonLinkText(text: String, label: String, style: TextStyle, color: Color, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    Text(
+        text,
+        style = style,
+        color = if (pressed) Skj.colors.label else color,
+        textDecoration = if (hovered || pressed) TextDecoration.Underline else null,
+        modifier = Modifier
+            .pointerHoverIcon(PointerIcon.Hand)
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+    )
 }
 
 @Composable
