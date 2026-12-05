@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="../felles/skjold.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="../felles/merke.svg" alt="" class="merke">
+    <div>
+      <div class="navn">Skjold Nettleser</div>
+      <div class="dempet-tekst liten" id="konto"></div>
+    </div>
+  </header>
+
+  <!-- 1. Ikke koblet til -->
+  <section id="v-start" hidden>
+    <h1>Synk med Skjold Cloud</h1>
+    <p class="dempet-tekst">Bokmerker, åpne faner og historikk følger deg på alle enhetene dine. Alt krypteres før det sendes.</p>
+    <p class="feil" id="start-feil" hidden></p>
+    <button class="knapp" id="koble">Koble til Skjold Cloud</button>
+  </section>
+
+  <!-- 2. Venter på godkjenning -->
+  <section id="v-venter" hidden>
+    <h1>Godkjenn i fanen som åpnet seg</h1>
+    <p class="dempet-tekst">Logg inn på Skjold og trykk <b>Koble til</b>. Koden er:</p>
+    <p class="kode mono" id="kode"></p>
+    <button class="knapp dempet" id="avbryt">Avbryt</button>
+  </section>
+
+  <!-- 3. Synkfrase -->
+  <section id="v-frase" hidden>
+    <h1 id="frase-tittel">Velg synkfrase</h1>
+    <p class="dempet-tekst" id="frase-tekst"></p>
+    <form id="frase-skjema">
+      <input type="password" id="frase" placeholder="Synkfrase" autocomplete="new-password" minlength="8" required>
+      <input type="password" id="frase2" placeholder="Skriv den igjen" autocomplete="new-password">
+      <p class="feil" id="frase-feil" hidden></p>
+      <button class="knapp" id="frase-knapp" type="submit">Lagre</button>
+    </form>
+  </section>
+
+  <!-- 4. Klar -->
+  <section id="v-klar" hidden>
+    <div class="status">
+      <div>
+        <div id="status-tekst">Synket</div>
+        <div class="feil liten" id="status-feil" hidden></div>
+      </div>
+      <button class="knapp dempet liten-knapp" id="synk">Synk nå</button>
+    </div>
+    <h2>Faner på andre enheter</h2>
+    <div id="enheter"></div>
+    <p class="dempet-tekst liten" id="ingen-faner">Ingen faner fra andre enheter ennå.</p>
+    <button class="lenkeknapp" id="koble-fra">Koble fra</button>
+  </section>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

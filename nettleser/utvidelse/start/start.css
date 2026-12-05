@@ -1,0 +1,39 @@
+/* Startsiden (ny fane og hjem). */
+body { min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
+
+.glod {
+  position: fixed; inset: -20vh -10vw auto; height: 60vh; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(40% 60% at 25% 30%, rgba(90, 70, 200, .22), transparent 70%),
+    radial-gradient(40% 60% at 75% 30%, rgba(217, 164, 65, .20), transparent 70%);
+  animation: pust 9s ease-in-out infinite alternate;
+}
+@keyframes pust { from { opacity: .65; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .glod { animation: none; } }
+
+main { position: relative; z-index: 1; flex: 1; width: min(760px, 100% - 32px); margin: 0 auto; }
+header { display: flex; align-items: center; gap: 10px; padding: 22px 0; }
+.merke { width: 28px; height: 28px; }
+.ordmerke { font-weight: 600; letter-spacing: .18em; font-size: 14px; }
+
+.midt { text-align: center; margin-top: 12vh; }
+.klokke { font-size: clamp(56px, 12vw, 104px); font-weight: 600; letter-spacing: -.03em; line-height: 1; }
+.dato { color: var(--dempet); margin: 10px 0 34px; text-transform: capitalize; }
+#sok input { font-size: 17px; padding: 15px 22px; border-radius: 999px; background: var(--flate); }
+#sok input:focus { border-color: var(--gull); outline: none; box-shadow: 0 0 0 3px rgba(217, 164, 65, .25); }
+
+.andre { margin: 56px 0 40px; }
+.andre h2 { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--dempet); }
+.enhet { background: var(--flate); border: 1px solid var(--kant); border-radius: var(--radius-stor); padding: 14px 16px; margin-bottom: 12px; }
+.enhet h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
+.enhet h3 span { color: var(--dempet); font-weight: 400; font-size: 12px; font-family: var(--mono); }
+.enhet ul { list-style: none; margin: 0; padding: 0; }
+.enhet li a {
+  display: flex; gap: 10px; align-items: baseline; padding: 7px 8px; border-radius: 10px; text-decoration: none;
+  white-space: nowrap; overflow: hidden;
+}
+.enhet li a:hover { background: var(--flate-2); }
+.enhet li .tittel { overflow: hidden; text-overflow: ellipsis; }
+.enhet li .vert { color: var(--dempet); font-family: var(--mono); font-size: 12px; flex-shrink: 0; }
+
+footer { position: relative; z-index: 1; text-align: center; font-size: 12px; padding: 18px 16px; }

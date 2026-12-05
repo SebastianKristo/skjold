@@ -1,5 +1,5 @@
 # Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk (server og app), Skjold Bilder,
-# Skjold Drive, Skjold Kontor, Skjold Skriv, Skjold Notat, Skjold Stack, Skjold Backup og Skjold Oppdaterer.
+# Skjold Drive, Skjold Kontor, Skjold Skriv, Skjold Notat, Skjold Stack, Skjold Backup, Skjold Glimt, Skjold Nettleser og Skjold Oppdaterer.
 # Ingen hemmeligheter og ingen publisering – trygt for bidrag utenfra. Utgivelsene ligger i .github/workflows-venter/
 # til overgangen er ferdig (se docs/MIGRERING.md).
 name: Sjekk
@@ -271,6 +271,19 @@ jobs:
       - run: node --test test/*.test.js
       - name: PWA (manifest, service worker og ikoner)
         run: node ../scripts/sjekk-pwa.mjs public
+
+  nettleser:
+    name: Skjold Nettleser (nettleser/)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: nettleser } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      # Synken (to falske nettlesere mot en falsk Skjold Cloud), kryptering, fletting og Firefox-oppsettet.
+      - run: cd utvidelse && npm test
+      - run: shellcheck lag.sh
+      - run: ./lag.sh xpi
 
   installer:
     name: Installasjonsskriptene (shellcheck)

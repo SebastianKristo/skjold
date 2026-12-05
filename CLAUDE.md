@@ -26,6 +26,7 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 | `docs/produkter/` | Produktsidene (én per tjeneste) og bannerne (`lag-bannere.mjs`) | Markdown |
 | `notat/` | Skjold Notat (notater og databaser, tidligere Marg): `src/` (React), `server/` (Node + Postgres), `electron/` | JavaScript |
 | `glimt/` | Skjold Glimt (KI-chat mot eierens Ollama; vår egen kode): `server.js` og `src/` (Node 22 uten avhengigheter, `node:sqlite`, port 8686), `public/` (web-app/PWA uten byggesteg), `merke/`. Tjeneste-API (`/api/v1/chat`, `/v1/chat/completions`) i `glimt/docs/KONTRAKT.md` | JavaScript |
+| `nettleser/` | Skjold Nettleser (privat nettleser; bygger på Firefox ESR fra Mozilla, ikke laget eller støttet av Mozilla; ingenting kompileres): `firefox/` (policies.json, autoconfig, `skjold.cfg`, temaet `chrome/skjold.css`), `utvidelse/` (startside, popup og synk, WebExtension), `lag.sh` (Linux, Mac, Windows). Synk-kontrakt i `nettleser/docs/KONTRAKT.md` | Bash/JavaScript/CSS |
 | `custom_components/`, `ha-kort/`, `homey/`, `esphome/` | Integrasjoner og ESP-enhetene | |
 | `pcb/`, `kabinett/`, `radio/`, `3d-visning/` | Maskinvare (CC BY-NC-SA) | |
 | `docs/` | Veiledninger og API | |
@@ -43,7 +44,8 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 - **Backup:** Skjold Nattkopi (`skjold-nattkopi`) i alle stackene (`install/backup/skjold-nattkopi.sh`) tar alt unntatt filmer og serier:
   databasekopier i `<data>/hytte/` (Skjold Backup henter over Tailscale) og en lokal kopi til `LOKAL_BACKUP_DIR`.
 - **Bygger på** (skal stå tydelig i dokumentasjonen): Musikk bruker Navidrome, Media er basert på Silo og Jellyfin,
-  Bilder på Immich, Stack på Glance, Kontor på Collabora Online og LibreOffice. Glimt er vår egen kode, og bruker
+  Bilder på Immich, Stack på Glance, Kontor på Collabora Online og LibreOffice, Nettleser på Firefox ESR fra Mozilla
+  (ikke laget eller støttet av Mozilla). Glimt er vår egen kode, og bruker
   eierens Ollama.
 - Internt heter Skjold Musikk-serveren fortsatt «Klang» mange steder (variabler `KLANG_*`, `KlangAPI`, repo
   `skjold-klang`). Navnet brukerne ser er **Skjold Musikk**.
