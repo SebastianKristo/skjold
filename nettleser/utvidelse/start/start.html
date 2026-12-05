@@ -9,27 +9,36 @@
   <link rel="stylesheet" href="start.css">
 </head>
 <body>
-  <div class="glod" aria-hidden="true"></div>
-  <main>
-    <header>
-      <img class="merke" src="../felles/merke.svg" alt="">
-      <span class="ordmerke">SKJOLD</span>
-    </header>
+  <nav class="topp">
+    <a href="https://www.google.com/imghp" class="lenke">Bilder</a>
+    <button type="button" class="rund" id="apperKnapp" aria-label="Skjold-tjenestene" aria-haspopup="true" aria-expanded="false">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M6 18h.01M12 18h.01M18 18h.01"/></svg>
+    </button>
+    <span class="avatar" id="avatar" title="Ikke koblet til Skjold Cloud">?</span>
+  </nav>
 
-    <section class="midt">
-      <div class="klokke" id="klokke">--:--</div>
-      <div class="dato" id="dato"></div>
-      <form id="sok" action="https://duckduckgo.com/" method="get" role="search">
-        <input type="search" name="q" id="q" placeholder="Søk med DuckDuckGo eller skriv en adresse" autocomplete="off" autofocus>
-      </form>
-    </section>
+  <div class="panel" id="apper" hidden role="menu">
+    <div class="panel-topp"><span class="prikk" aria-hidden="true"></span><div><b>Skjold-tjenestene</b><small id="apperUnder">Henter …</small></div></div>
+    <div class="rutenett" id="apperListe"></div>
+  </div>
+
+  <main>
+    <div class="logo">
+      <img src="../felles/merke.svg" alt="">
+      <span>Bifrost</span>
+    </div>
+    <form id="sok" action="https://www.google.com/search" method="get" role="search">
+      <svg class="lupe" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input type="search" name="q" id="q" placeholder="Søk med Google eller skriv en adresse" autocomplete="off" autofocus>
+    </form>
+    <div class="snarveier" id="snarveier"></div>
 
     <section class="andre" id="andre" hidden>
       <h2>Faner på andre enheter</h2>
       <div id="enheter"></div>
     </section>
   </main>
-  <footer class="dempet-tekst">Skjold Nettleser bygger på Firefox ESR fra Mozilla.</footer>
+  <footer class="dempet-tekst">Skjold Bifrost bygger på Firefox ESR fra Mozilla.</footer>
   <script type="module" src="start.js"></script>
 </body>
 </html>

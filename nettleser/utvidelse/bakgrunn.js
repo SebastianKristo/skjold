@@ -9,6 +9,7 @@ import {
 } from "./lib/kjerne.js";
 import { lagSky, SkyFeil } from "./lib/sky.js";
 import { sjekkOppdatering, erLokaltBygg, plattformFor, SJEKK_HVERT_MINUTT } from "./lib/oppdatering.js";
+import { byggTjenester } from "./lib/tjenester.js";
 
 const lager = browser.storage.local;
 
@@ -316,7 +317,7 @@ async function kobleFra() {
     try { await lagSky(await skyBase(), s.token).kobleFra(); } catch { /* fjern lokalt uansett */ }
   }
   await lager.remove([
-    "token", "epost", "enhet", "enhetNavn", "nokkel", "forsteEnhet", "tider",
+    "token", "epost", "enhet", "enhetNavn", "nokkel", "forsteEnhet", "tider", "tjenesterMinne",
     "bokmerkeBase", "fanerSist", "andreFaner", "status", "kobling",
   ]);
 }
@@ -369,6 +370,23 @@ function apneOppdatering() {
 browser.alarms.create("oppdatering", { periodInMinutes: SJEKK_HVERT_MINUTT });
 browser.alarms.onAlarm.addListener((a) => { if (a.name === "oppdatering") sjekkNyVersjon(); });
 
+// Skjold-tjenestene til ny fane. Huskes i 5 minutter; uten kobling gis standardlisten med Cloud og Konto.
+async function tjenester() {
+  const s = await lager.get(["token", "tjenesterMinne"]);
+  const m = s.tjenesterMinne;
+  if (m && Date.now() - m.t < 5 * 60000) return m.svar;
+  const base = await skyBase();
+  let svar = { koblet: !!s.token, apper: byggTjenester(base, []) };
+  if (s.token) {
+    try {
+      const r = await lagSky(base, s.token).tjenester();
+      svar = { koblet: true, apper: byggTjenester(r.cloud_url || base, r.servers || []) };
+      await lager.set({ tjenesterMinne: { t: Date.now(), svar } });
+    } catch { /* viser standardlisten */ }
+  }
+  return svar;
+}
+
 // Meldinger fra popup og startside.
 browser.runtime.onMessage.addListener((m) => {
   switch (m && m.type) {
@@ -379,6 +397,8 @@ browser.runtime.onMessage.addListener((m) => {
     case "koble-fra": return kobleFra().then(() => ({ ok: true }));
     case "sjekk-oppdatering": return sjekkNyVersjon(true);
     case "oppdater": return apneOppdatering().then(() => ({ ok: true }));
+    case "tjenester": return tjenester();
+    case "meg": return lager.get(["epost"]).then((x) => ({ epost: x.epost || null }));
     default: return undefined;
   }
 });
