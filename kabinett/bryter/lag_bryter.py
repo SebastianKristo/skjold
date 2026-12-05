@@ -4,11 +4,12 @@
     python3 lag_bryter.py            STL + kontroll + 3MF (krever openscad og trimesh med manifold3d)
     python3 lag_bryter.py bilder     også bildene i render/ (uten skjerm: starter en egen Xvfb om DISPLAY mangler)
 
-  stl/<kort>/kasse.stl   kassa (fronten ned)
-  stl/<kort>/bunn.stl    bunnplata med bakveggen, kortholderen og klipsene
-  stl/<kort>/feste.stl   festet som skrus under bordplata (bordsiden ned)
-  stl/<kort>/gull.stl    gullisten og SKJOLD (felt inn i fronten, filament 2)
-kort = esp32d1 (ESP32 D1 mini / MH-ET LIVE MiniKit) | d1mini (Wemos D1 mini)
+  stl/<utgave>/kasse.stl   kassa (fronten ned)
+  stl/<utgave>/bunn.stl    bunnplata med bakveggen, kortholderen og klipsene
+  stl/<utgave>/feste.stl   festet som skrus under bordplata (bordsiden ned)
+  stl/<utgave>/gull.stl    gullisten og SKJOLD (felt inn i fronten, filament 2)
+utgave = <kort> (5 brytere) eller <kort>-4 (4 brytere)
+kort = esp32d1 (ESP32 D1 mini / MH-ET LIVE MiniKit) | d1mini (Wemos D1 mini) | devkit (vanlig ESP32 DevKit, 30 pinner)
 Kontroll: tette deler, ingen overlapp i montert stilling (brytere, kort og USB-plugg med), overheng i
 utskriftsretning, plass på K2 (250 × 250 mm)."""
 import os
@@ -24,22 +25,28 @@ warnings.filterwarnings("ignore")
 HER = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HER)
 SC = "skjold_bryter.scad"
-KORT = ["esp32d1", "d1mini"]
+KORT = ["esp32d1", "d1mini", "devkit"]
+TITTEL = {"esp32d1": "ESP32 D1 mini", "d1mini": "Wemos D1 mini", "devkit": "ESP32 DevKit"}
+# (mappe, kort, antall brytere)
+UTGAVER = [(k + ("" if n == 5 else f"-{n}"), k, n) for n in (5, 4) for k in KORT]
 DELER = ["kasse", "bunn", "feste", "gull"]
 MONTERT = ["kasse", "bunn", "feste", "gull", "bryter", "kort", "plugg"]
 
 
-def scad(out, part, kort):
-    return subprocess.Popen(["openscad", "-q", "-D", f'part="{part}"', "-D", f'kort="{kort}"', "-o", out, SC])
+def scad(out, part, kort, n):
+    return subprocess.Popen(["openscad", "-q", "-D", f'part="{part}"', "-D", f'kort="{kort}"', "-D", f"N={n}", "-o", out, SC])
 
 
-procs = []
-for k in KORT:
-    os.makedirs(f"stl/{k}", exist_ok=True); os.makedirs(f"stl_asm/{k}", exist_ok=True)
-    procs += [scad(f"stl/{k}/{p}.stl", p, k) for p in DELER]
-    procs += [scad(f"stl_asm/{k}/{p}.stl", f"a_{p}", k) for p in MONTERT]
-for p in procs:
-    assert p.wait() == 0, p.args
+jobber = []
+for u, k, n in UTGAVER:
+    os.makedirs(f"stl/{u}", exist_ok=True); os.makedirs(f"stl_asm/{u}", exist_ok=True)
+    jobber += [(f"stl/{u}/{p}.stl", p, k, n) for p in DELER]
+    jobber += [(f"stl_asm/{u}/{p}.stl", f"a_{p}", k, n) for p in MONTERT]
+# høyst 8 openscad samtidig
+while jobber:
+    procs = [scad(*j) for j in jobber[:8]]; jobber = jobber[8:]
+    for p in procs:
+        assert p.wait() == 0, p.args
 
 ok = True
 
@@ -50,7 +57,7 @@ def meld(god, tekst):
     print(("OK   " if god else "FEIL ") + tekst)
 
 
-for k in KORT:
+for k, _, _ in UTGAVER:
     print(f"--- {k} ---")
     for p in DELER:
         m = trimesh.load(f"stl/{k}/{p}.stl")
@@ -109,7 +116,8 @@ sys.path.insert(0, os.path.join(HER, "..", "fjernkontroll"))
 import lag_3mf as L   # noqa: E402
 L.STL = "stl"
 BRIM = {"enable_support": "0", "initial_layer_speed": "20", "initial_layer_infill_speed": "30", "elefant_foot_compensation": "0.15"}
-for k, tittel in (("esp32d1", "ESP32 D1 mini"), ("d1mini", "Wemos D1 mini")):
+for k, kort, n in UTGAVER:
+    tittel = TITTEL[kort] + ("" if n == 5 else f", {n} brytere")
     L.OBJ_INNST = {f"{k}/kasse": BRIM, f"{k}/bunn": BRIM, f"{k}/feste": BRIM}
     L.write(f"skjold-bryter-{k}-k2.3mf", f"Skjold Bryter ({tittel}) – kasse med gullist, bunnplate og pultfeste (PETG/PLA)", [
         (f"{k}/kasse", "Kasse (fronten ned)", 1, (12, 12), None),

@@ -42,14 +42,20 @@
   </div>
 </header>
 <main id="hoved">
-<section class="side-topp"><div class="etikett">SKJOLD BRYTER · FEM VIPPEBRYTERE UNDER PULTEN · FASTVARE</div><h1>Installer fastvaren</h1><p style="margin:20px auto 0;max-width:620px;font-size:19px;line-height:1.5;color:var(--demp-l)">Koble boksen (ESP32 D1 mini eller Wemos D1 mini) til PC-en med USB-kabelen og trykk på knappen. Nettleseren finner selv ut hvilket kort det er. Wi-Fi settes opp rett etterpå. Det virker i Chrome og Edge på PC og Mac, og i Skjold Flasher.</p>
+<section class="side-topp"><div class="etikett">SKJOLD BRYTER · FEM VIPPEBRYTERE UNDER PULTEN · FASTVARE</div><h1>Installer fastvaren</h1><p style="margin:20px auto 0;max-width:620px;font-size:19px;line-height:1.5;color:var(--demp-l)">Koble boksen til PC-en med USB-kabelen og trykk på knappen for kortet ditt. Har du ESP32 D1 mini eller Wemos D1 mini, finner nettleseren selv ut hvilket det er. Har du et vanlig ESP32 DevKit, bruk den andre knappen. Wi-Fi settes opp rett etterpå. Det virker i Chrome og Edge på PC og Mac, og i Skjold Flasher.</p>
 <div class="knapper" style="justify-content:center;margin-top:30px;gap:14px;flex-wrap:wrap">
 <esp-web-install-button manifest="/flasher/bryter/manifest.json">
 <button slot="activate" class="knapp knapp-m">Installer på boksen</button>
 <span slot="unsupported">Nettleseren din kan ikke flashe over USB. Bruk Chrome eller Edge på PC eller Mac, eller Skjold Flasher.</span>
 <span slot="not-allowed">Siden må åpnes over https for å flashe.</span>
 </esp-web-install-button>
-</div></section>
+<esp-web-install-button manifest="/flasher/bryter/devkit/manifest.json">
+<button slot="activate" class="knapp knapp-l">Installer på ESP32 DevKit</button>
+<span slot="unsupported"></span>
+<span slot="not-allowed"></span>
+</esp-web-install-button>
+</div>
+<p style="margin:14px auto 0;max-width:620px;font-size:14px;color:var(--demp-l)">«Installer på boksen»: ESP32 D1 mini (MH-ET LIVE MiniKit) eller Wemos D1 mini. «Installer på ESP32 DevKit»: vanlig ESP32-utviklingskort med 30 eller 38 pinner (DevKitC, DOIT DevKit V1 o.l.).</p></section>
 <section class="seksjon hvit"><div class="innhold" style="max-width:760px">
 <h2 class="h2">Slik gjør du</h2>
 <ol style="font-size:17px;line-height:1.7">
@@ -58,7 +64,7 @@
 <li>Velg Wi-Fi-nettet ditt og skriv passordet når siden spør. (Går det ikke: koble mobilen til nettet <b>Skjold Bryter</b> og velg Wi-Fi der.)</li>
 <li>Ferdig. Home Assistant finner boksen selv (ESPHome): «Bryter 1» … «Bryter 5» og hendelsen «Vippet».</li>
 </ol>
-<p style="font-size:15px;color:var(--demp-l)">Fastvaren er ESPHome (<code>esphome/skjold-bryter.yaml</code> og <code>skjold-bryter-d1mini.yaml</code>): fem vippebrytere på D1, D2, D5, D6 og D7, den andre pinnen til GND. Den ferdige utgaven har ingen krypteringsnøkkel for Home Assistant; vil du ha det, bygg selv. Kabinettet og koblingene står i <code>kabinett/bryter/LES_MEG.md</code>. Filene ligger også på <a href="https://github.com/SebastianKristo/pult-forsterker/releases/latest">GitHub</a>.</p>
+<p style="font-size:15px;color:var(--demp-l)">Fastvaren er ESPHome (<code>esphome/skjold-bryter.yaml</code> og <code>skjold-bryter-d1mini.yaml</code>): fem vippebrytere på D1, D2, D5, D6 og D7, den andre pinnen til GND. ESP32 DevKit (<code>skjold-bryter-devkit.yaml</code>): GPIO15, GPIO5, GPIO18, GPIO19 og GPIO21. Har boksen bare fire brytere, står «Bryter 5» alltid av. Den ferdige utgaven har ingen krypteringsnøkkel for Home Assistant; vil du ha det, bygg selv. Kabinettet og koblingene står i <code>kabinett/bryter/LES_MEG.md</code>. Filene ligger også på <a href="https://github.com/SebastianKristo/pult-forsterker/releases/latest">GitHub</a>.</p>
 </div></section>
 </main>
 <footer class="bunn"><div class="innhold"><div>Skjold Lab · Designet av Sebastian Kristo Jemtland i Norge</div><div class="kopi">© 2026 Sebastian Kristo Jemtland. Nettsiden, tekstene, bildene, designet og produktene Skjold S1, Skjold Node, Skjold Touch, Skjold Røst, Skjold Stav, Skjold Spole, Skjold Brage, Skjold Sensor og Skjold Bryter er beskyttet av opphavsrett. Programvaren er åpen kildekode (MIT). Kasse, kretskort og design: CC BY-NC-SA 4.0 – bygg selv, men ikke for salg. Kontakt: <a href="mailto:jemtlands@proton.me">jemtlands@proton.me</a> · <a href="/personvern/">Personvern</a></div><div class="mono">skjold-lab.com</div></div></footer>
