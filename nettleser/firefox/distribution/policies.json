@@ -11,7 +11,7 @@
     "OverrideFirstRunPage": "",
     "OverridePostUpdatePage": "",
     "SearchEngines": {
-      "Default": "DuckDuckGo"
+      "Default": "Google"
     },
     "EnableTrackingProtection": {
       "Value": true,

@@ -48,6 +48,7 @@ export function lagSky(base, token, hent = (...a) => fetch(...a)) {
     token: (kode, hemmelig) => kall("POST", "/api/nettleser/koble/token", { kode, hemmelig }, [202]),
     // Synk
     meg: () => kall("GET", "/api/nettleser/meg").then((r) => r.json),
+    tjenester: () => kall("GET", "/api/nettleser/tjenester").then((r) => r.json || {}),
     data: (bareMeta = false) => kall("GET", "/api/nettleser/data" + (bareMeta ? "?bare=meta" : "")).then((r) => (r.json && r.json.blokker) || {}),
     // Gir { ok, t } eller { konflikt: true, t } ved 409.
     lagre: async (navn, data, forrige) => {
