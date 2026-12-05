@@ -28,7 +28,7 @@ sin egen Navidrome. Hvert sted har også sin egen Yubal.
 
 - Alle stedene spør hverandre hvert 3. sekund over Tailscale (port 4748). Forespørslene signeres med `KLANG_CLUSTER_KEY`.
 - **Ingen leder i 45 sekunder og flertallet (2 av 3) er enige:** reserven med høyest prioritet tar over. Den bruker den siste kopien.
-- **Ingen andre steder svarer på 3 minutter:** stedet tar over alene. Taper den senere mot en leder som hadde flertall, går den over til reserve igjen.
+- **Ingen andre steder svarer:** stedet tar over alene etter 3 minutter, eller etter 1 minutt når klyngen bare har to steder (da finnes det ikke noe tredje sted som kan bekrefte at lederen er borte). `KLANG_CLUSTER_ALENE_SEK` endrer ventetiden (minst 20 s). Taper stedet senere mot en leder som hadde flertall, går det over til reserve igjen.
 - **Den foretrukne (hjem) kommer tilbake:**
   1. Hjem henter den siste kopien.
   2. Hjem ber lederen gi fra seg ledelsen. Lederen stopper, lager en siste kopi og starter på nytt som reserve.

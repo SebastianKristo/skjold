@@ -123,7 +123,7 @@ export class ClusterAgent {
   private stopped = false;
 
   constructor(readonly cfg: ClusterConfig, private o: AgentOptions) {
-    this.t = { ...DEFAULT_TIMING, ...o.timing };
+    this.t = { ...DEFAULT_TIMING, ...(cfg.aloneMs ? { aloneMs: cfg.aloneMs } : {}), ...o.timing };
     this.fetchFn = o.fetch ?? fetch;
     this.dir = join(o.dataDir, 'cluster');
     mkdirSync(this.dir, { recursive: true });
