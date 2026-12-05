@@ -144,7 +144,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const cloud = new SkjoldCloud({
     db, version: VERSION, port: config.port || 4747, envKey: config.cloudKey, cloudUrl: config.cloudUrl, remote: config.cloudRemote,
     publicUrl: config.publicUrl, fetch: deps.cloud?.fetch, spawn: deps.cloud?.spawn, schedule: deps.cloud?.schedule,
-    localUrls: deps.cloud?.localUrls, env: deps.cloud?.env, idFile: join(config.dataDir, 'skjold-cloud-id.json'),
+    localUrls: deps.cloud?.localUrls ?? (config.localUrls?.length ? config.localUrls : undefined), env: deps.cloud?.env, idFile: join(config.dataDir, 'skjold-cloud-id.json'),
     log: { info: (m) => app.log.info(m), warn: (m) => app.log.warn(m), error: (m) => app.log.error(m) },
   });
   app.addHook('onClose', async () => cloud.stop());

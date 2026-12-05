@@ -14,6 +14,8 @@ export interface AppConfig {
   yubalUrl?: string;
   ytmusicSearch: boolean;
   publicUrl?: string;
+  /** Adressene på hjemmenettet, f.eks. http://192.168.1.20:4747 (SKJOLD_LOCAL_URL, flere med komma). Meldes til Skjold Cloud. */
+  localUrls?: string[];
   /** Koblingsnøkkelen fra Skjold Cloud (`skk_…`). Med den kobler serveren seg til av seg selv. */
   cloudKey?: string;
   /** Adressen til Skjold Cloud (standard https://hjem.skjold-lab.com). */
@@ -51,6 +53,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     yubalUrl: env.YUBAL_URL?.replace(/\/+$/, '') || undefined,
     ytmusicSearch: (env.KLANG_YTMUSIC_SEARCH ?? 'true') !== 'false',
     publicUrl: env.KLANG_PUBLIC_URL?.replace(/\/+$/, '') || undefined,
+    localUrls: (env.SKJOLD_LOCAL_URL ?? '').split(',').map((u) => u.trim().replace(/\/+$/, '')).filter((u) => /^https?:\/\//.test(u)),
     cloudKey: env.SKJOLD_CLOUD_KEY?.trim() || undefined,
     cloudUrl: env.SKJOLD_CLOUD_URL?.trim().replace(/\/+$/, '') || undefined,
     cloudRemote: env.SKJOLD_CLOUD_REMOTE?.trim() || undefined,

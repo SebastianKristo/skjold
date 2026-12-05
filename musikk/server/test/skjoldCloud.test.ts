@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildApp } from '../src/app.js';
 import { Db } from '../src/db.js';
-import { pairDelay, tunnelDelay, type ChildLike, type SkjoldCloud } from '../src/skjoldCloud.js';
+import { lanUrls, pairDelay, tunnelDelay, type ChildLike, type SkjoldCloud } from '../src/skjoldCloud.js';
 
 // En falsk Skjold Cloud (lokal http-server): kobling, oppdatering, medlemmer og OIDC.
 
@@ -101,12 +101,12 @@ beforeEach(() => {
   timers = [];
 });
 
-async function server(opts: { db?: Db; key?: string } = {}) {
+async function server(opts: { db?: Db; key?: string; publicUrl?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'klang-cloud-'));
   dirs.push(dir);
   const db = opts.db ?? new Db(':memory:');
   const built = await buildApp({
-    config: { port: 4747, host: '127.0.0.1', dataDir: dir, password: 'klang', adminUser: 'admin', ytmusicSearch: false, cloudKey: 'key' in opts ? opts.key : KEY, cloudUrl: cloud.url },
+    config: { port: 4747, host: '127.0.0.1', dataDir: dir, password: 'klang', adminUser: 'admin', ytmusicSearch: false, cloudKey: 'key' in opts ? opts.key : KEY, cloudUrl: cloud.url, publicUrl: opts.publicUrl },
     db,
     cloud: {
       localUrls: ['http://192.168.1.20:4747'],
@@ -121,6 +121,21 @@ async function server(opts: { db?: Db; key?: string } = {}) {
 }
 
 const pairingOf = (c: SkjoldCloud) => c.pairing()!;
+
+describe('Skjold Cloud: adressene som meldes inn', () => {
+  it('melder KLANG_PUBLIC_URL som ekstern adresse, så Skjold Cloud kan lage flis til dem det deles med', async () => {
+    const s = await server({ publicUrl: 'https://musikk.eksempel.no' });
+    await s.cloud.start();
+    expect(cloud.pairs[0]!.body).toMatchObject({ urls: { remote: 'https://musikk.eksempel.no', local: ['http://192.168.1.20:4747'] } });
+    await s.close();
+  });
+
+  it('hopper over Docker-adresser (172.17–31.x) når adressen hjemme finnes', () => {
+    const a = (address: string) => ({ address, family: 'IPv4' as const, internal: false, netmask: '', mac: '', cidr: null });
+    expect(lanUrls(4747, { eth0: [a('172.18.0.5')] })).toEqual([]);
+    expect(lanUrls(4747, { eth0: [a('172.18.0.5')], eth1: [a('192.168.1.20')] })).toEqual(['http://192.168.1.20:4747']);
+  });
+});
 
 describe('Skjold Cloud: automatisk kobling', () => {
   it('kobler til med SKJOLD_CLOUD_KEY ved oppstart og lagrer svaret', async () => {
