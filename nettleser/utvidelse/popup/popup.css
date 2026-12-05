@@ -1,0 +1,29 @@
+/* Popupen fra Skjold-knappen i verktøylinjen. */
+body { width: 360px; padding: 16px; font-size: 14px; }
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.merke { width: 26px; height: 26px; }
+.navn { font-weight: 600; }
+.liten { font-size: 12px; }
+h1 { font-size: 18px; font-weight: 600; margin: 4px 0 8px; }
+h2 { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--dempet); margin: 18px 0 8px; }
+p { line-height: 1.45; }
+form { display: grid; gap: 10px; }
+.kode { font-size: 26px; letter-spacing: .08em; color: var(--gull-lys); margin: 6px 0 14px; }
+
+.status {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  background: var(--flate); border: 1px solid var(--kant); border-radius: var(--radius); padding: 12px 14px;
+}
+.liten-knapp { padding: 7px 14px; font-size: 13px; }
+
+.enhet { background: var(--flate); border: 1px solid var(--kant); border-radius: var(--radius); padding: 10px 10px 6px; margin-bottom: 10px; }
+.enhet h3 { margin: 0 4px 6px; font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
+.enhet h3 span { color: var(--dempet); font-weight: 400; font-size: 11px; font-family: var(--mono); }
+.enhet ul { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; }
+.enhet li a { display: flex; gap: 8px; padding: 6px; border-radius: 8px; text-decoration: none; white-space: nowrap; overflow: hidden; }
+.enhet li a:hover { background: var(--flate-2); }
+.enhet li .tittel { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.enhet li .vert { color: var(--dempet); font-family: var(--mono); font-size: 11px; }
+
+.lenkeknapp { font: inherit; background: none; border: 0; color: var(--dempet); padding: 8px 0 0; cursor: pointer; text-decoration: underline; }
+.lenkeknapp:hover { color: var(--feil); }

@@ -1,0 +1,42 @@
+{
+  "manifest_version": 2,
+  "name": "Skjold Nettleser",
+  "short_name": "Skjold",
+  "version": "0.1.0",
+  "description": "Startsiden og synken i Skjold Nettleser: bokmerker, faner og historikk, ende-til-ende-kryptert via Skjold Cloud.",
+  "author": "Skjold Lab",
+  "homepage_url": "https://skjold-lab.com",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "nettleser@skjold-lab.com",
+      "strict_min_version": "128.0"
+    }
+  },
+  "icons": {
+    "48": "felles/ikon.svg",
+    "96": "felles/ikon.svg"
+  },
+  "permissions": [
+    "alarms",
+    "bookmarks",
+    "history",
+    "storage",
+    "tabs",
+    "https://hjem.skjold-lab.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "page": "bakgrunn.html",
+    "persistent": true
+  },
+  "browser_action": {
+    "default_title": "Skjold Nettleser",
+    "default_popup": "popup/popup.html",
+    "default_icon": "felles/merke.svg",
+    "default_area": "navbar"
+  },
+  "chrome_url_overrides": {
+    "newtab": "start/start.html"
+  }
+}

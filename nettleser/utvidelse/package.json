@@ -1,0 +1,9 @@
+{
+  "name": "skjold-nettleser-utvidelse",
+  "private": true,
+  "type": "module",
+  "description": "Testene for utvidelsen i Skjold Nettleser. Filen er ikke med i .xpi-en.",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

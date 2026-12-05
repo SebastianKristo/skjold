@@ -1,0 +1,86 @@
+name: Nettleser – Mac, Windows og Linux
+# Skjold Nettleser (nettleser/): Firefox ESR fra Mozilla med Skjold-oppsett, -tema og -utvidelse. Ingenting kompileres.
+# lag.sh laster ned siste Firefox ESR (nb-NO), legger inn Skjold-filene og pakker:
+#   Linux:   skjold-nettleser-linux-x86_64.tar.gz
+#   Mac:     skjold-nettleser-mac.dmg (ad hoc-signert: høyreklikk › Åpne første gang)
+#   Windows: skjold-nettleser-windows-x64.zip (bærbar mappe)
+# Filene lastes opp som artefakter. En tagg nettleser-v* legger dem også ved en GitHub-utgivelse.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['nettleser-v*']
+    paths: ['nettleser/**', '.github/workflows/nettleser.yml']
+permissions:
+  contents: read
+concurrency:
+  group: nettleser-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: nettleser/utvidelse
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Utvidelsen og oppsettet (node --test)
+        run: npm test
+      - name: lag.sh (shellcheck)
+        working-directory: nettleser
+        run: shellcheck lag.sh
+
+  bygg:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            system: linux
+            filer: nettleser/ut/skjold-nettleser-linux-x86_64.tar.gz
+          - os: macos-latest
+            system: mac
+            filer: nettleser/ut/skjold-nettleser-mac.dmg
+          - os: windows-latest
+            system: windows
+            filer: nettleser/ut/skjold-nettleser-windows-x64.zip
+    name: bygg (${{ matrix.system }})
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lag Skjold Nettleser
+        shell: bash
+        run: bash nettleser/lag.sh ${{ matrix.system }}
+      - name: Firefox-versjon
+        shell: bash
+        run: echo "Firefox ESR $(cat nettleser/ut/firefox-versjon-${{ matrix.system }}.txt)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skjold-nettleser-${{ matrix.system }}
+          path: ${{ matrix.filer }}
+          if-no-files-found: error
+
+  utgivelse:
+    if: startsWith(github.ref, 'refs/tags/nettleser-v')
+    needs: bygg
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: filer, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Skjold Nettleser ${{ github.ref_name }}
+          files: filer/*
+          body: |
+            Skjold Nettleser – privat nettleser med synk via Skjold Cloud.
+            Bygger på Firefox ESR fra Mozilla. Den er ikke laget eller støttet av Mozilla.
+
+            - **skjold-nettleser-mac.dmg** – Mac. Dra appen til Programmer. Første gang: høyreklikk › Åpne.
+            - **skjold-nettleser-windows-x64.zip** – Windows. Pakk ut og start «Skjold Nettleser.cmd».
+            - **skjold-nettleser-linux-x86_64.tar.gz** – Linux. Pakk ut og kjør `./installer.sh`.
