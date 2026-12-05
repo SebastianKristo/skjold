@@ -16,7 +16,8 @@ sign-in endpoints listed under «Innlogging uten passord (v2)»
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/api/system/info` (no auth) | – | `{ name, version, setupRequired: bool, remoteUrl: string\|null, isRemote: bool /* request came via Cloudflare/internet */, localUrl?: string\|null /* bare under førstegangsoppsettet, se «Lokal adresse» */ }` |
+| GET | `/api/system/info` (no auth) | – | `{ name, version, serverId: string /* fast UUID, se «Lokal forbindelse i appene» */, setupRequired: bool, remoteUrl: string\|null, isRemote: bool /* request came via Cloudflare/internet */, localUrl?: string\|null /* bare under førstegangsoppsettet, se «Lokal adresse» */ }` |
+| GET | `/api/system/endpoints` | – | `{ serverId: string, localUrls: string[], remoteUrl: string\|null }` – adressene appene kan bruke for serveren, se «Lokal forbindelse i appene» |
 | POST | `/api/setup` (no auth, only when `setupRequired`) | `{ username, password, serverName?, tmdbApiKey? }` | `AuthResponse` |
 | POST | `/api/auth/login` (no auth) | `{ username, password, deviceName?, deviceType? }` | `AuthResponse` |
 | POST | `/api/auth/logout` | – | `{ ok: true }` |
@@ -1098,6 +1099,31 @@ LocalAddressInfo = {
 Web: Innstillinger › Server › Fjerntilgang › «Lokal adresse (casting og Skjold Cloud)» med kilden, et felt for å
 overstyre og «Bruk automatisk». Uten adresse: «Åpne Skjold én gang på den lokale adressen (for eksempel
 http://192.168.1.20:7979), så finner serveren den selv.»
+
+### Lokal forbindelse i appene – `serverId` og `GET /api/system/endpoints`
+
+Kode: `server/src/serverId.ts`, ruten i `server/src/routes/auth.ts`. Appene: `apps/apple/Shared/Networking/ServerRoutes.swift`
+og `apps/android/core/src/main/java/no/skjold/core/net/ServerRoutes.kt`.
+
+- **`serverId`**: en tilfeldig UUID som serveren lager første gang og lagrer i innstillingene (intern nøkkel, kan ikke
+  endres med `PATCH /api/settings`). Den er lik etter en omstart og står i `GET /api/system/info` (uten innlogging).
+  Den er ikke hemmelig. Den er ikke den samme som `cloudServerId` (Skjold Cloud).
+- **`GET /api/system/endpoints`** (krever innlogging, så LAN-IP-ene ikke deles med hvem som helst):
+
+```ts
+ServerEndpoints = {
+  serverId: string,
+  localUrls: string[],      // samme liste som «Lokal adresse» (localUrls()), f.eks. ["http://192.168.1.20:7979"]
+  remoteUrl: string | null  // «Ekstern adresse» (remoteUrl), uten / til slutt
+}
+```
+
+Appene lagrer et adressesett per server: adressen brukeren skrev inn, `remoteUrl`, `localUrls` og `serverId`. Settet
+oppdateres ved hver oppstart og innlogging. Ved oppstart, når nettet endres og når appen kommer i forgrunnen, prøver de
+de lokale adressene først (`GET /api/system/info`, ca. 1,5 s tidsavbrudd) og godtar en bare når `serverId` stemmer. Da
+sendes tokenet aldri til en annen maskin med samme IP på et annet nett. Svarer ingen lokal, brukes den som ble skrevet
+inn eller `remoteUrl`. På mobilnett uten Wi-Fi hoppes de lokale over. Tokenet gjelder alle adressene (samme server).
+En forespørsel som feiler med nettverksfeil (ikke HTTP-feil), får rutene sjekket på nytt og prøves én gang til.
 
 ### Statistikk – `GET /api/admin/stats` (admin)
 

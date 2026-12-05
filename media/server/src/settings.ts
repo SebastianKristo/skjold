@@ -85,6 +85,8 @@ export interface Settings extends MediaSettings {
   plexDirection: 'both' | 'from-plex' | 'to-plex';
   plexSyncEnabled: boolean;
   plexWebhookSecret: string; // nøkkelen i webhook-adressen (POST /api/plex/webhook?key=…)
+  // Fast, tilfeldig id for denne serveren (serverId.ts). Lages én gang. Klientene sjekker den før de bruker en lokal adresse.
+  serverId: string;
 }
 
 export interface PlexAccount {
@@ -198,13 +200,15 @@ const defaults: Settings = {
   plexDirection: 'both',
   plexSyncEnabled: true,
   plexWebhookSecret: '',
+  serverId: '',
 };
 
 /** Written only by the server itself (Skjold Cloud pairing) – ignored in PATCH /api/settings. */
 export const INTERNAL_KEYS: (keyof Settings)[] = ['cloudServerId', 'cloudServerSecret', 'cloudAccount', 'cloudPairedAt', 'cloudLastSyncAt', 'cloudLastError', 'cloudOidcClientId', 'cloudOrigins',
   'cloudRemote', 'cloudTunnelToken', 'remoteUrlManual', 'cloudMembers', 'cloudMembersSyncAt', 'cloudMembersError',
   'localUrlLearned', 'localUrlLearnedAt',
-  'plexUrl', 'plexToken', 'plexClientId', 'plexAccount', 'plexServer', 'plexDirection', 'plexSyncEnabled', 'plexWebhookSecret'];
+  'plexUrl', 'plexToken', 'plexClientId', 'plexAccount', 'plexServer', 'plexDirection', 'plexSyncEnabled', 'plexWebhookSecret',
+  'serverId'];
 
 const SECRET_KEYS: (keyof Settings)[] = ['tmdbApiKey', 'openSubtitlesApiKey', 'openSubtitlesPassword', 'skjoldIdClientSecret',
   'jellyfinApiKey', 'jellyfinManagedApiKey', 'jellyfinAdminPassword', 'cloudServerSecret', 'cloudTunnelToken',

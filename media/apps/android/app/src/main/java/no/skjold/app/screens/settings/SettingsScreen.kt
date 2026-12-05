@@ -3,6 +3,7 @@ package no.skjold.app.screens.settings
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +28,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import no.skjold.app.AppIcon
+import no.skjold.core.net.connectionStatusText
+import no.skjold.core.net.isConnectedLocally
 import no.skjold.app.AppSettings
 import no.skjold.app.BuildConfigInfo
 import no.skjold.app.R
@@ -285,18 +290,28 @@ fun SettingsScreen(navigator: Navigator) {
                 Group(stringResource(R.string.settings_server)) {
                     InfoRow(stringResource(R.string.server_name), info?.name ?: session.serverName ?: "–")
                     Divider()
-                    InfoRow(stringResource(R.string.server_address), session.serverUrl ?: "–")
+                    InfoRow(stringResource(R.string.server_address), session.enteredUrl ?: session.serverUrl ?: "–")
                     info?.version?.takeIf { it.isNotBlank() }?.let {
                         Divider()
                         InfoRow(stringResource(R.string.server_version), it)
                     }
-                    val remote = session.remoteUrl
-                    if (remote != null && remote.trimEnd('/') != session.serverUrl?.trimEnd('/')) {
-                        Divider()
-                        ActionRow(stringResource(R.string.use_remote_address, remote)) {
-                            scope.launch { graph.session.switchAddress(remote.trimEnd('/')) }
+                    // Lokal forbindelse (core/net/ServerRoutes.kt): adressen appen bruker nå, og om den skal prøve
+                    // den lokale først.
+                    Divider()
+                    ConnectionRow(stringResource(R.string.connection), session.connectionStatusText(), session.isConnectedLocally)
+                    Divider()
+                    SwitchRow(stringResource(R.string.prefer_local_connection), session.preferLocal) { enabled ->
+                        scope.launch {
+                            graph.session.setPreferLocal(enabled)
+                            graph.routes.evaluate()
                         }
                     }
+                    Text(
+                        stringResource(R.string.prefer_local_connection_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Skj.colors.secondaryLabel,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    )
                     Divider()
                     ActionRow(stringResource(R.string.change_server)) {
                         scope.launch {
@@ -486,6 +501,37 @@ private fun InfoRow(title: String, value: String) {
         Text(title, style = MaterialTheme.typography.bodyLarge, color = Skj.colors.label)
         Spacer(Modifier.width(16.dp))
         Text(value, style = MaterialTheme.typography.bodyMedium, color = Skj.colors.secondaryLabel, maxLines = 2)
+    }
+}
+
+/** Tilkoblingen som en diskret pille: hus (lokalt) eller globus (via internett). */
+@Composable
+private fun ConnectionRow(title: String, status: String, local: Boolean) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = Skj.colors.label)
+        Spacer(Modifier.width(16.dp))
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Skj.colors.separator.copy(alpha = 0.35f))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (local) Icons.Rounded.Home else Icons.Rounded.Public,
+                contentDescription = null,
+                tint = if (local) Skj.colors.accent else Skj.colors.secondaryLabel,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(status, style = MaterialTheme.typography.labelMedium, color = Skj.colors.label, maxLines = 1)
+        }
     }
 }
 

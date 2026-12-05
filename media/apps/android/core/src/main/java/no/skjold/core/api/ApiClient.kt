@@ -31,12 +31,18 @@ val SkjoldJson: Json = Json {
 
 class ApiClient(private val session: SessionStore, userAgent: String) {
 
+    /**
+     * Lokal forbindelse (net/ServerRoutes.kt): gir en annen adresse til samme server etter en nettverksfeil, eller null.
+     * Settes av SkjoldGraph. Kalles fra OkHttp-trådene.
+     */
+    @Volatile var failover: ((failedBase: String) -> String?)? = null
+
     /** Shared by Retrofit, Coil, Media3 (OkHttpDataSource) and the download worker. */
     val okHttp: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
-        .addInterceptor(ServerInterceptor(session, userAgent))
+        .addInterceptor(ServerInterceptor(session, userAgent) { failover })
         .build()
 
     /**
@@ -82,11 +88,34 @@ class ApiClient(private val session: SessionStore, userAgent: String) {
 private class ServerInterceptor(
     private val session: SessionStore,
     private val userAgent: String,
+    private val failover: () -> ((String) -> String?)?,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
-        var request = chain.request()
+        val original = chain.request()
         val current = session.current
         val base: HttpUrl? = current.serverUrl?.toHttpUrlOrNull()
+        return try {
+            send(chain, original, base, current.token)
+        } catch (e: IOException) {
+            // Nettverksfeil (ikke HTTP-feil) på et API-kall: sjekk rutene og prøv én gang til på en annen adresse til
+            // samme server (f.eks. den lokale når internett er nede). Spilleren og bildene har ferdige URL-er og prøves
+            // ikke på nytt her.
+            if (original.url.host != ApiClient.PLACEHOLDER_HOST || base == null || chain.call().isCanceled()) throw e
+            if (original.method != "GET" && !neverReachedServer(e)) throw e
+            val next = runCatching { failover()?.invoke(base.toString()) }.getOrNull()?.toHttpUrlOrNull() ?: throw e
+            if (next.host == base.host && next.port == base.port && next.scheme == base.scheme) throw e
+            send(chain, original, next, session.current.token)
+        }
+    }
+
+    /** Feil der forespørselen aldri nådde serveren – da er det trygt å sende en POST/PUT/DELETE på nytt. */
+    private fun neverReachedServer(e: IOException): Boolean = e is java.net.ConnectException ||
+        e is java.net.UnknownHostException || e is java.net.NoRouteToHostException ||
+        e is javax.net.ssl.SSLHandshakeException ||
+        (e is java.net.SocketTimeoutException && e.message?.contains("connect", ignoreCase = true) == true)
+
+    private fun send(chain: Interceptor.Chain, original: Request, base: HttpUrl?, token: String?): Response {
+        var request = original
 
         if (request.url.host == ApiClient.PLACEHOLDER_HOST) {
             if (base == null) throw IOException("Ingen server er valgt")
@@ -100,7 +129,6 @@ private class ServerInterceptor(
 
         val builder = request.newBuilder()
         if (request.header("User-Agent") == null) builder.header("User-Agent", userAgent)
-        val token = current.token
         if (token != null && base != null && request.header("Authorization") == null &&
             request.url.host == base.host && request.url.port == base.port
         ) {

@@ -1,8 +1,10 @@
 package no.skjold.core
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -19,6 +21,7 @@ import no.skjold.core.auth.DeepLinks
 import no.skjold.core.download.DownloadManager
 import no.skjold.core.download.DownloadStore
 import no.skjold.core.net.Connectivity
+import no.skjold.core.net.ServerRoutes
 import no.skjold.core.party.PartyManager
 import no.skjold.core.progress.ProgressReporter
 import no.skjold.core.repo.SkjoldRepository
@@ -35,10 +38,13 @@ class SkjoldGraph(val context: Context, val isTv: Boolean) {
         .joinToString(" ").ifBlank { if (isTv) "Android TV" else "Android" }
 
     val session = SessionStore(context)
-    val apiClient = ApiClient(session, userAgent = "Skjold-${if (isTv) "AndroidTV" else "Android"}/1.0 (Android ${Build.VERSION.RELEASE})")
+    private val userAgent = "Skjold-${if (isTv) "AndroidTV" else "Android"}/1.0 (Android ${Build.VERSION.RELEASE})"
+    val apiClient = ApiClient(session, userAgent = userAgent)
     val api: SkjoldApi get() = apiClient.api
     val urls = MediaUrls(session)
     val connectivity = Connectivity(context)
+    /** Lokal forbindelse: velger mellom serverens lokale, innskrevne og eksterne adresse (net/ServerRoutes.kt). */
+    val routes = ServerRoutes(session, connectivity, apiClient.okHttp, userAgent, { apiClient.api }, appScope)
     val progress = ProgressReporter(context, apiClient.api)
     val downloads = DownloadStore(context)
     val downloadManager = DownloadManager(context, this)
@@ -59,6 +65,8 @@ object Skjold {
         if (isInitialized) return
         graph = SkjoldGraph(context.applicationContext, isTv)
         runBlocking { graph.session.load() }
+        graph.apiClient.failover = { failed -> graph.routes.recoverBlocking(failed) }
+        graph.routes.start()
         graph.connectivity.addOnlineListener {
             graph.appScope.launch { if (graph.session.current.isLoggedIn) graph.progress.flush() }
         }
@@ -72,13 +80,43 @@ abstract class SkjoldApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         Skjold.init(this, isTv)
+        // Forgrunnen: kanskje på et annet nett enn sist – sjekk rutene (lokal forbindelse).
+        registerActivityLifecycleCallbacks(ForegroundRouteCheck())
         Skjold.graph.appScope.launch {
+            // Hjemme: bruk den lokale adressen fra første stund (høyst ca. 1,5 s, bare mot hjemmenettet), så resten.
+            // Ingen kall ut av huset holder igjen oppstarten – skjermene starter med en gang og bruker ruten som gjelder.
+            Skjold.graph.routes.preferLocalAtLaunch()
+            Skjold.graph.routes.evaluate()
             if (Skjold.graph.session.current.isLoggedIn) {
                 Skjold.graph.progress.flush()
                 Skjold.graph.repo.refreshUser()
                 runCatching { Skjold.graph.repo.systemInfo() } // updates isRemote
             }
         }
+    }
+
+    /** Teller synlige aktiviteter; fra 0 til 1 betyr at appen kom i forgrunnen. */
+    private class ForegroundRouteCheck : Application.ActivityLifecycleCallbacks {
+        private var started = 0
+        private var first = true
+
+        override fun onActivityStarted(activity: Activity) {
+            started++
+            if (started == 1) {
+                // Første start sjekkes av oppstarten over.
+                if (first) first = false else Skjold.graph.routes.checkSoon()
+            }
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+            started = (started - 1).coerceAtLeast(0)
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+        override fun onActivityResumed(activity: Activity) {}
+        override fun onActivityPaused(activity: Activity) {}
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+        override fun onActivityDestroyed(activity: Activity) {}
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

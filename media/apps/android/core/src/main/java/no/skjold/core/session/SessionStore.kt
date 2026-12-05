@@ -15,16 +15,38 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import no.skjold.core.api.SkjoldJson
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import no.skjold.core.model.ArrInfo
 import no.skjold.core.model.AuthResponse
+import no.skjold.core.model.ServerEndpoints
 import no.skjold.core.model.SystemInfo
 import no.skjold.core.model.User
 import java.util.UUID
 
 private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "skjold_session")
 
+/** Hvilken av serverens adresser som brukes nå (lokal forbindelse, net/ServerRoutes.kt). */
+enum class RouteKind { LOCAL, REMOTE, ENTERED }
+
 data class Session(
+    /**
+     * Adressen forespørslene går til nå. Lokal forbindelse velger den blant [enteredUrl], [remoteUrl] og [localUrls]
+     * (net/ServerRoutes.kt); uten serverId er det den innskrevne.
+     */
     val serverUrl: String? = null,
+    /** Adressen brukeren skrev inn (lagret). */
+    val enteredUrl: String? = null,
+    /** Fast id fra `/api/system/info` – en lokal adresse godtas bare når den svarer med samme id. */
+    val serverId: String? = null,
+    /** Lokale adresser fra `/api/system/endpoints`, f.eks. http://192.168.1.20:7979. */
+    val localUrls: List<String> = emptyList(),
+    val routeKind: RouteKind = RouteKind.ENTERED,
+    /** Siste sjekk av rutene fant ingen adresse som svarte. */
+    val routeUnreachable: Boolean = false,
+    val routeChecking: Boolean = false,
+    /** «Foretrekk lokal forbindelse» (på som standard). */
+    val preferLocal: Boolean = true,
     val serverName: String? = null,
     val remoteUrl: String? = null,
     /** Last `/api/system/info` said we reach the server via internet/Cloudflare (in memory only). */
@@ -53,6 +75,9 @@ data class Session(
 
     /** Opptak: ikke for barneprofiler (serveren svarer 403). */
     val canRecordLiveTv: Boolean get() = liveTvEnabled && user?.isKid != true
+
+    /** Alle adressene til serveren, uten like. */
+    val allUrls: List<String> get() = listOfNotNull(enteredUrl) + localUrls + listOfNotNull(remoteUrl)
 }
 
 /**
@@ -79,10 +104,23 @@ class SessionStore(private val context: Context) {
         val info = prefs[KEY_INFO]?.let { raw ->
             runCatching { SkjoldJson.decodeFromString(SystemInfo.serializer(), raw) }.getOrNull()
         }
+        val entered = prefs[KEY_SERVER_URL]
+        val localUrls = prefs[KEY_LOCAL_URLS]?.let { raw ->
+            runCatching { SkjoldJson.decodeFromString(ListSerializer(String.serializer()), raw) }.getOrNull()
+        } ?: emptyList()
+        val remote = prefs[KEY_REMOTE_URL]
+        // Den sist brukte adressen, hvis den hører til settet (ellers den innskrevne).
+        val known = listOfNotNull(entered) + localUrls + listOfNotNull(remote)
+        val active = prefs[KEY_ACTIVE_URL]?.takeIf { a -> known.any { sameUrl(it, a) } } ?: entered
         _state.value = Session(
             info = info,
             householdDevice = prefs[KEY_HOUSEHOLD]?.let { it == "1" },
-            serverUrl = prefs[KEY_SERVER_URL],
+            serverUrl = active,
+            enteredUrl = entered,
+            serverId = prefs[KEY_SERVER_ID] ?: info?.serverId,
+            localUrls = localUrls,
+            routeKind = kindOf(active, entered, remote, localUrls),
+            preferLocal = prefs[KEY_PREFER_LOCAL] != "0",
             serverName = prefs[KEY_SERVER_NAME],
             remoteUrl = prefs[KEY_REMOTE_URL],
             token = prefs[KEY_TOKEN],
@@ -92,11 +130,20 @@ class SessionStore(private val context: Context) {
     }
 
     suspend fun setServer(url: String, info: SystemInfo) {
-        val changed = url != current.serverUrl
+        val cur = current
+        // Samme server på en adresse vi alt kjenner (samme serverId): behold innloggingen og de lokale adressene. En ny
+        // adresse som bare påstår å ha samme serverId, regnes som en ny server (logg inn på nytt).
+        val sameServer = info.serverId != null && info.serverId == cur.serverId && cur.allUrls.any { sameUrl(it, url) }
+        val changed = !sameUrl(url, cur.enteredUrl) && !sameServer
+        val keepLocal = info.serverId != null && info.serverId == cur.serverId
+        val localUrls = if (keepLocal) cur.localUrls else emptyList()
         context.sessionDataStore.edit {
             it[KEY_SERVER_URL] = url
+            it[KEY_ACTIVE_URL] = url
             it[KEY_SERVER_NAME] = info.name
             if (info.remoteUrl != null) it[KEY_REMOTE_URL] = info.remoteUrl else it.remove(KEY_REMOTE_URL)
+            if (info.serverId != null) it[KEY_SERVER_ID] = info.serverId else it.remove(KEY_SERVER_ID)
+            it[KEY_LOCAL_URLS] = SkjoldJson.encodeToString(ListSerializer(String.serializer()), localUrls)
             it[KEY_INFO] = SkjoldJson.encodeToString(SystemInfo.serializer(), info)
             if (changed) {
                 it.remove(KEY_TOKEN)
@@ -107,6 +154,11 @@ class SessionStore(private val context: Context) {
         _state.update {
             it.copy(
                 serverUrl = url,
+                enteredUrl = url,
+                serverId = info.serverId,
+                localUrls = localUrls,
+                routeKind = RouteKind.ENTERED,
+                routeUnreachable = false,
                 serverName = info.name,
                 remoteUrl = info.remoteUrl,
                 isRemote = info.isRemote,
@@ -118,10 +170,70 @@ class SessionStore(private val context: Context) {
         }
     }
 
-    /** Latest `/api/system/info` from the selected server. */
+    /** Latest `/api/system/info` from the selected server. Lærer også serverId og den eksterne adressen. */
     suspend fun setInfo(info: SystemInfo) {
-        context.sessionDataStore.edit { it[KEY_INFO] = SkjoldJson.encodeToString(SystemInfo.serializer(), info) }
-        _state.update { it.copy(info = info, isRemote = info.isRemote) }
+        val cur = current
+        val newId = info.serverId?.takeIf { it != cur.serverId }
+        // Lokale adresser fra en annen server hører ikke til denne.
+        val localUrls = if (newId != null && cur.serverId != null) emptyList() else cur.localUrls
+        val remote = info.remoteUrl ?: cur.remoteUrl
+        context.sessionDataStore.edit {
+            it[KEY_INFO] = SkjoldJson.encodeToString(SystemInfo.serializer(), info)
+            if (newId != null) {
+                it[KEY_SERVER_ID] = newId
+                it[KEY_LOCAL_URLS] = SkjoldJson.encodeToString(ListSerializer(String.serializer()), localUrls)
+            }
+            if (remote != null) it[KEY_REMOTE_URL] = remote
+        }
+        _state.update {
+            it.copy(info = info, isRemote = info.isRemote, serverId = newId ?: it.serverId, localUrls = localUrls, remoteUrl = remote)
+        }
+    }
+
+    /** `/api/system/endpoints`. Gir true når de lokale adressene ble endret. */
+    suspend fun setEndpoints(endpoints: ServerEndpoints): Boolean {
+        val cur = current
+        if (cur.serverId != null && cur.serverId != endpoints.serverId) return false
+        val local = endpoints.localUrls.mapNotNull { normalizeUrl(it) }.distinctBy { it.lowercase() }
+        val remote = normalizeUrl(endpoints.remoteUrl)
+        val changed = local != cur.localUrls
+        context.sessionDataStore.edit {
+            it[KEY_SERVER_ID] = endpoints.serverId
+            it[KEY_LOCAL_URLS] = SkjoldJson.encodeToString(ListSerializer(String.serializer()), local)
+            if (remote != null) it[KEY_REMOTE_URL] = remote else it.remove(KEY_REMOTE_URL)
+        }
+        _state.update { it.copy(serverId = endpoints.serverId, localUrls = local, remoteUrl = remote) }
+        return changed
+    }
+
+    /** Lokal forbindelse valgte en adresse (svaret derfra gir riktig `isRemote`). */
+    suspend fun setActiveRoute(url: String, kind: RouteKind, info: SystemInfo?) {
+        context.sessionDataStore.edit {
+            it[KEY_ACTIVE_URL] = url
+            if (info != null) it[KEY_INFO] = SkjoldJson.encodeToString(SystemInfo.serializer(), info)
+        }
+        _state.update {
+            it.copy(
+                serverUrl = url,
+                routeKind = kind,
+                routeUnreachable = false,
+                info = info ?: it.info,
+                isRemote = info?.isRemote ?: it.isRemote,
+            )
+        }
+    }
+
+    fun setRouteChecking(checking: Boolean) {
+        _state.update { it.copy(routeChecking = checking) }
+    }
+
+    fun setRouteUnreachable(unreachable: Boolean) {
+        _state.update { it.copy(routeUnreachable = unreachable) }
+    }
+
+    suspend fun setPreferLocal(value: Boolean) {
+        context.sessionDataStore.edit { it[KEY_PREFER_LOCAL] = if (value) "1" else "0" }
+        _state.update { it.copy(preferLocal = value) }
     }
 
     suspend fun setHouseholdDevice(value: Boolean?) {
@@ -133,12 +245,6 @@ class SessionStore(private val context: Context) {
 
     fun setRemote(isRemote: Boolean) {
         _state.update { it.copy(isRemote = isRemote) }
-    }
-
-    /** Switches between LAN and remote address without logging out (same server). */
-    suspend fun switchAddress(url: String) {
-        context.sessionDataStore.edit { it[KEY_SERVER_URL] = url }
-        _state.update { it.copy(serverUrl = url) }
     }
 
     suspend fun setAuth(auth: AuthResponse) {
@@ -172,22 +278,47 @@ class SessionStore(private val context: Context) {
             it.remove(KEY_REMOTE_URL)
             it.remove(KEY_INFO)
             it.remove(KEY_HOUSEHOLD)
+            it.remove(KEY_SERVER_ID)
+            it.remove(KEY_LOCAL_URLS)
+            it.remove(KEY_ACTIVE_URL)
         }
-        _state.update { Session(deviceId = it.deviceId) }
+        _state.update { Session(deviceId = it.deviceId, preferLocal = it.preferLocal) }
     }
 
     fun notifyUnauthorized() {
         _unauthorized.tryEmit(Unit)
     }
 
-    private companion object {
-        val KEY_SERVER_URL = stringPreferencesKey("server_url")
-        val KEY_SERVER_NAME = stringPreferencesKey("server_name")
-        val KEY_REMOTE_URL = stringPreferencesKey("remote_url")
-        val KEY_TOKEN = stringPreferencesKey("token")
-        val KEY_USER = stringPreferencesKey("user")
-        val KEY_DEVICE_ID = stringPreferencesKey("device_id")
-        val KEY_INFO = stringPreferencesKey("system_info")
-        val KEY_HOUSEHOLD = stringPreferencesKey("household_device")
+    companion object {
+        /** Samme adresse (uten / til slutt, uten forskjell på store og små bokstaver). */
+        fun sameUrl(a: String?, b: String?): Boolean =
+            a != null && b != null && a.trimEnd('/').equals(b.trimEnd('/'), ignoreCase = true)
+
+        /** `http(s)://vert[:port]` uten / til slutt, eller null. */
+        fun normalizeUrl(raw: String?): String? {
+            val text = raw?.trim()?.trimEnd('/') ?: return null
+            if (!(text.startsWith("http://", true) || text.startsWith("https://", true))) return null
+            return text.takeIf { it.substringAfter("://").isNotBlank() }
+        }
+
+        fun kindOf(url: String?, entered: String?, remote: String?, local: List<String>): RouteKind = when {
+            url == null -> RouteKind.ENTERED
+            local.any { sameUrl(it, url) } -> RouteKind.LOCAL
+            sameUrl(remote, url) -> RouteKind.REMOTE
+            else -> RouteKind.ENTERED
+        }
+
+        private val KEY_SERVER_ID = stringPreferencesKey("server_id")
+        private val KEY_LOCAL_URLS = stringPreferencesKey("local_urls")
+        private val KEY_ACTIVE_URL = stringPreferencesKey("active_url")
+        private val KEY_PREFER_LOCAL = stringPreferencesKey("prefer_local")
+        private val KEY_SERVER_URL = stringPreferencesKey("server_url")
+        private val KEY_SERVER_NAME = stringPreferencesKey("server_name")
+        private val KEY_REMOTE_URL = stringPreferencesKey("remote_url")
+        private val KEY_TOKEN = stringPreferencesKey("token")
+        private val KEY_USER = stringPreferencesKey("user")
+        private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
+        private val KEY_INFO = stringPreferencesKey("system_info")
+        private val KEY_HOUSEHOLD = stringPreferencesKey("household_device")
     }
 }

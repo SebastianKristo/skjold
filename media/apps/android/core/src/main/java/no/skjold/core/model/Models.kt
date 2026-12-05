@@ -9,6 +9,8 @@ import kotlinx.serialization.Serializable
 data class SystemInfo(
     val name: String = "Skjold",
     val version: String = "",
+    /** Fast id for serveren. Lokal forbindelse (net/ServerRoutes.kt) godtar en lokal adresse bare med samme id. */
+    val serverId: String? = null,
     val setupRequired: Boolean = false,
     val remoteUrl: String? = null,
     /** The request reached the server via Cloudflare/internet → treat like mobile data. */
@@ -21,6 +23,14 @@ data class SystemInfo(
     val profiles: ProfilesInfo? = null,
     /** Direkte-TV (docs/DIREKTE-TV.md). Missing or 0 channels → «Direkte-TV» stays hidden. */
     val liveTv: LiveTvInfo? = null,
+)
+
+/** `GET /api/system/endpoints` (krever innlogging): adressene til serveren, for lokal forbindelse. */
+@Serializable
+data class ServerEndpoints(
+    val serverId: String,
+    val localUrls: List<String> = emptyList(),
+    val remoteUrl: String? = null,
 )
 
 @Serializable

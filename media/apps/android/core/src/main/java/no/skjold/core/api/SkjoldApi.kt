@@ -18,6 +18,7 @@ import no.skjold.core.model.DevicePollResponse
 import no.skjold.core.model.DeviceStartRequest
 import no.skjold.core.model.DeviceStartResponse
 import no.skjold.core.model.ExchangeRequest
+import no.skjold.core.model.ServerEndpoints
 import no.skjold.core.model.DownloadJob
 import no.skjold.core.model.DownloadRequest
 import no.skjold.core.model.Genre
@@ -82,6 +83,10 @@ interface SkjoldApi {
     // --- system / auth
     @GET("api/system/info")
     suspend fun systemInfo(): SystemInfo
+
+    /** Lokal forbindelse: serverId, de lokale adressene og den eksterne. Krever innlogging; 404 på eldre servere. */
+    @GET("api/system/endpoints")
+    suspend fun endpoints(): ServerEndpoints
 
     @POST("api/setup")
     suspend fun setup(@Body body: SetupRequest): AuthResponse
