@@ -243,6 +243,9 @@ lag_mac() {
     sips -z $((s * 2)) $((s * 2)) "$HER/merke/ikon-1024.png" --out "$sett/icon_${s}x${s}@2x.png" >/dev/null
   done
   iconutil -c icns "$sett" -o "$app/Contents/Resources/$ikonfil"
+  # Nyere Firefox har ikonet også i Assets.car (CFBundleIconName), og macOS foretrekker det.
+  # Fjern nøkkelen, så macOS bruker .icns-filen vår.
+  plutil -remove CFBundleIconName "$plist" 2>/dev/null || true
   rm -rf "$sett"
 
   # Endringene bryter Mozillas signatur. Vi signerer på nytt lokalt (ad hoc).
