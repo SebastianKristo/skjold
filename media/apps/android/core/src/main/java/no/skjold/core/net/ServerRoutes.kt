@@ -7,8 +7,12 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -39,21 +43,32 @@ import kotlin.coroutines.resumeWithException
  * På mobilnett uten Wi-Fi hoppes de lokale over.
  */
 object RoutePlanner {
+    // Lokale kandidater: serverens lokale adresser og de appen fant selv (LocalDiscovery).
     fun localFirst(session: Session, cellularOnly: Boolean): List<String> =
-        if (session.preferLocal && canUseLocal(session, cellularOnly)) session.localUrls else emptyList()
+        if (session.preferLocal && canUseLocal(session, cellularOnly)) session.localCandidates else emptyList()
 
     fun fallback(session: Session, cellularOnly: Boolean): List<String> {
         val list = listOfNotNull(session.enteredUrl, session.remoteUrl).toMutableList()
-        if (!session.preferLocal && canUseLocal(session, cellularOnly)) list += session.localUrls
+        if (!session.preferLocal && canUseLocal(session, cellularOnly)) list += session.localCandidates
         return list.distinctBy { it.trimEnd('/').lowercase() }
     }
 
     private fun canUseLocal(session: Session, cellularOnly: Boolean) =
-        !cellularOnly && session.serverId != null && session.localUrls.isNotEmpty()
+        !cellularOnly && session.serverId != null && session.localCandidates.isNotEmpty()
 
     /** Godtas svaret? Med kjent serverId må den stemme; eldre servere (uten id) godtas på den innskrevne/eksterne. */
     fun accepts(info: SystemInfo, serverId: String?): Boolean = serverId == null || info.serverId == serverId
 }
+
+/** Søket på hjemmenettet og hvorfor appen ikke er lokal (forklaringen i Innstillinger). */
+data class LocalRouteState(
+    /** Leter etter serveren på hjemmenettet (LocalDiscovery). */
+    val searching: Boolean = false,
+    /** Lokale adresser som ikke svarte ved siste sjekk. */
+    val silentLocal: List<String> = emptyList(),
+    /** Siste søk på hjemmenettet fant ikke serveren. */
+    val searchMissed: Boolean = false,
+)
 
 /**
  * Lokal forbindelse: appen kjenner flere adresser til samme server (den brukeren skrev inn, den eksterne og de lokale
@@ -76,10 +91,27 @@ class ServerRoutes(
     // Egne klienter uten innlogging og med egen kø: sjekkene må aldri vente bak (eller på) vanlige forespørsler.
     private val localClient = probeClient(baseClient, LOCAL_TIMEOUT_MS)
     private val fallbackClient = probeClient(baseClient, FALLBACK_TIMEOUT_MS)
+    // Søket på hjemmenettet: kort tidsavbrudd og mange samtidige (hver vert høyst 4).
+    private val discoveryClient = probeClient(
+        baseClient,
+        DISCOVERY_TIMEOUT_MS,
+        Dispatcher().apply {
+            maxRequests = LocalDiscovery.WIDTH
+            maxRequestsPerHost = 4
+        },
+    )
 
     private val mutex = Mutex()
     @Volatile private var lastCheck = 0L
     @Volatile private var pendingCheck: Job? = null
+
+    private val _localState = MutableStateFlow(LocalRouteState())
+    /** Søket på hjemmenettet og lokale adresser som ikke svarte (for forklaringen i Innstillinger). */
+    val localState: StateFlow<LocalRouteState> = _localState.asStateFlow()
+
+    /** Nettet vi sist lette på, og når: samme nett søkes høyst hvert tiende minutt. */
+    @Volatile private var lastSearch: Pair<String, Long>? = null
+    @Volatile private var searchJob: Job? = null
 
     /** Lytter på nettet og innloggingen. Kalles én gang fra SkjoldGraph. */
     fun start() {
@@ -140,17 +172,22 @@ class ServerRoutes(
             val cellularOnly = connectivity.isCellularOnly()
             val local = RoutePlanner.localFirst(s, cellularOnly)
             val id = s.serverId
+            _localState.update { it.copy(silentLocal = emptyList()) }
             if (id != null && local.isNotEmpty()) {
                 firstAnswer(local, id, localClient, ordered = false)?.let { (url, info) ->
                     session.setActiveRoute(url, RouteKind.LOCAL, info)
                     return
                 }
+                _localState.update { it.copy(silentLocal = local) }
             }
             val order = RoutePlanner.fallback(s, cellularOnly)
             firstAnswer(order, id, fallbackClient, ordered = true)?.let { (url, info) ->
-                session.setActiveRoute(url, SessionStore.kindOf(url, s.enteredUrl, s.remoteUrl, s.localUrls), info)
+                session.setActiveRoute(url, SessionStore.kindOf(url, s.enteredUrl, s.remoteUrl, s.localCandidates), info)
+                // Ikke lokalt, men på Wi-Fi eller kabel: let etter serveren på hjemmenettet i bakgrunnen.
+                if (!session.current.isConnectedLocally) searchLocalNetwork(cellularOnly)
                 return
             }
+            searchLocalNetwork(cellularOnly)
             // Ingen svarte: behold ruten (den kan komme tilbake), men vis at vi ikke er tilkoblet.
             session.setRouteUnreachable(true)
         } finally {
@@ -158,6 +195,56 @@ class ServerRoutes(
             session.setRouteChecking(false)
         }
     }
+
+    /**
+     * Spør hjemmenettet etter serveren (LocalDiscovery) når ingen kjent lokal adresse svarte. Blokkerer ingenting:
+     * funnet byttes ruten til den lokale adressen, og den huskes til neste gang. Kalles fra [runCheck] (under [mutex]).
+     */
+    private fun searchLocalNetwork(cellularOnly: Boolean) {
+        val s = session.current
+        if (!s.preferLocal || cellularOnly) return
+        val id = s.serverId ?: return
+        if (searchJob?.isActive == true) return
+        val subnet = connectivity.localSubnet() ?: return
+        val now = System.currentTimeMillis()
+        lastSearch?.let { (key, at) -> if (key == subnet.key && now - at < SEARCH_INTERVAL_MS) return }
+        lastSearch = subnet.key to now
+        val ports = LocalDiscovery.ports(listOf(s.enteredUrl) + s.localCandidates)
+        _localState.update { it.copy(searching = true, searchMissed = false) }
+        searchJob = scope.launch {
+            val hit = try {
+                LocalDiscovery.scan(subnet.hosts, ports, id) { url -> probe(url, discoveryClient) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _localState.update { it.copy(searching = false) }
+                throw e
+            }
+            if (hit == null) {
+                _localState.update { it.copy(searching = false, searchMissed = true) }
+                return@launch
+            }
+            val (url, info) = hit
+            session.addFoundLocalUrl(url, id)
+            _localState.update { it.copy(searching = false, silentLocal = emptyList()) }
+            // Bytt bare mellom sjekker, og bare når vi fortsatt ikke er lokale på samme server.
+            mutex.withLock {
+                val cur = session.current
+                if (cur.serverId == id && cur.preferLocal && !cur.isConnectedLocally) {
+                    session.setActiveRoute(url, RouteKind.LOCAL, info)
+                }
+            }
+        }
+    }
+
+    /** «Sjekk tilkoblingen»: let på hjemmenettet på nytt selv om vi nettopp gjorde det. */
+    suspend fun recheck() {
+        lastSearch = null
+        _localState.update { it.copy(searchMissed = false) }
+        evaluate(0)
+    }
+
+    /** Hvorfor appen ikke bruker en lokal adresse (vises under «Tilkobling» i Innstillinger). null når alt er i orden. */
+    fun localNote(s: Session, state: LocalRouteState): String? =
+        localNoteText(s, state, connectivity.isCellularOnly(), connectivity.isVpn())
 
     /**
      * En API-forespørsel mot [failedBase] feilet med nettverksfeil: sjekk rutene og gi en annen adresse å prøve én gang
@@ -230,13 +317,16 @@ class ServerRoutes(
     companion object {
         const val LOCAL_TIMEOUT_MS = 1_500L
         const val FALLBACK_TIMEOUT_MS = 4_000L
+        const val DISCOVERY_TIMEOUT_MS = 800L
+        /** Samme nett søkes høyst så ofte (med mindre brukeren trykker «Sjekk tilkoblingen»). */
+        const val SEARCH_INTERVAL_MS = 10 * 60 * 1_000L
 
-        private fun probeClient(base: OkHttpClient, timeoutMs: Long): OkHttpClient = base.newBuilder()
+        private fun probeClient(base: OkHttpClient, timeoutMs: Long, dispatcher: Dispatcher = Dispatcher()): OkHttpClient = base.newBuilder()
             .apply {
                 interceptors().clear()
                 networkInterceptors().clear()
             }
-            .dispatcher(Dispatcher())
+            .dispatcher(dispatcher)
             .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
             .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
             .build()
@@ -276,6 +366,34 @@ fun Session.connectionStatusText(): String {
     if (routeUnreachable) return "Får ikke kontakt med serveren"
     val host = runCatching { java.net.URI(active).host }.getOrNull()
     return if (isConnectedLocally) "Tilkoblet lokalt (${host ?: active})" else "Tilkoblet via internett"
+}
+
+/**
+ * Forklaringen under «Tilkobling» når appen ikke er lokal – samme tekster som på Apple. Ren funksjon.
+ */
+fun localNoteText(s: Session, state: LocalRouteState, cellularOnly: Boolean, vpn: Boolean): String? {
+    if (!s.preferLocal || s.serverUrl == null || s.isConnectedLocally) return null
+    if (cellularOnly) return "På mobilnett går tilkoblingen via internett. Lokal forbindelse brukes på Wi-Fi og kabel."
+    if (s.serverId == null) return "Serveren må oppdateres før appen kan bruke lokal forbindelse."
+    if (state.searching) return "Leter etter serveren på hjemmenettet …"
+    var text = when {
+        state.silentLocal.isNotEmpty() -> {
+            val list = state.silentLocal.joinToString(", ") { url ->
+                val uri = runCatching { java.net.URI(url) }.getOrNull()
+                val host = uri?.host ?: url
+                if (uri != null && uri.port > 0) "$host:${uri.port}" else host
+            }
+            "Den lokale adressen svarte ikke ($list)."
+        }
+        state.searchMissed -> "Fant ikke serveren på dette nettet."
+        else -> return null
+    }
+    if (vpn) {
+        text += " En VPN er på: tillat lokalt nettverk (LAN) i VPN-appen, eller slå den av hjemme."
+    } else if (state.searchMissed) {
+        text += " En administrator kan legge inn «Lokal adresse» under Fjerntilgang i nettleseren."
+    }
+    return text
 }
 
 val Session.isConnectedLocally: Boolean

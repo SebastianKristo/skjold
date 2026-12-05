@@ -199,6 +199,8 @@
     <string name="no_devices">Ingen enheter</string>
     <string name="server_version">Serverversjon</string>
     <string name="connection">Tilkobling</string>
+    <string name="connection_recheck">Sjekk tilkoblingen</string>
+    <string name="connection_searching">Leter på hjemmenettet …</string>
     <string name="prefer_local_connection">Foretrekk lokal forbindelse</string>
     <string name="prefer_local_connection_hint">Hjemme bruker appen serverens lokale adresse, så den virker selv om internett er nede.</string>
     <string name="admin_web_hint">Biblioteker, brukere, metadata-nøkler og ekstern tilgang administreres i webgrensesnittet.</string>
