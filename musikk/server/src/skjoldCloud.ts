@@ -120,9 +120,13 @@ export const pairDelay = (attempt: number) => Math.min(30_000 * 2 ** attempt, 30
 /** Ventetid før tunnelen startes igjen: 1, 2, 4 … maks 60 s. */
 export const tunnelDelay = (attempt: number) => Math.min(1000 * 2 ** attempt, 60_000);
 
-function lanUrls(port: number): string[] {
-  for (const list of Object.values(networkInterfaces())) {
-    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) return [`http://${a.address}:${port}`];
+/** Docker sitt interne nett (172.17–31.x). Den adressen kan ikke nås fra hjemmenettet. */
+export const erDockerIp = (ip: string) => /^172\.(1[7-9]|2\d|3[01])\./.test(ip);
+
+/** Maskinens adresse på hjemmenettet. I Docker (bare 172.17–31.x) finnes ingen, da må SKJOLD_LOCAL_URL settes. */
+export function lanUrls(port: number, ifs: ReturnType<typeof networkInterfaces> = networkInterfaces()): string[] {
+  for (const list of Object.values(ifs)) {
+    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal && !erDockerIp(a.address)) return [`http://${a.address}:${port}`];
   }
   return [];
 }
@@ -243,7 +247,9 @@ export class SkjoldCloud {
       version: this.opts.version,
       port: this.opts.port,
       upstream: this.opts.upstream ?? '127.0.0.1',
-      urls: { remote: this.remoteUrl() ?? '', local: this.localUrls() },
+      // Egen adresse (KLANG_PUBLIC_URL) eller Skjold-adressen. Uten den, og uten adresse hjemme, lager Skjold Cloud
+      // ingen flis for dem tjenesten er delt med.
+      urls: { remote: this.publicUrl() ?? '', local: this.localUrls() },
       redirect_uris: this.redirectUris(),
     };
   }

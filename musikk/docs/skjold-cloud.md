@@ -23,7 +23,8 @@ Du trenger ingen egen Cloudflare-konto eller tunnel.
 | `SKJOLD_CLOUD_KEY` | | Koblingsnøkkelen. |
 | `SKJOLD_CLOUD_URL` | `https://hjem.skjold-lab.com` | Adressen til Skjold Cloud. |
 | `SKJOLD_CLOUD_REMOTE` | | Navnet på Skjold-adressen, eller `false` for ingen ekstern adresse. |
-| `KLANG_PUBLIC_URL` | | Er den satt, brukes den i lenker foran Skjold-adressen. |
+| `KLANG_PUBLIC_URL` | | Er den satt, brukes den i lenker foran Skjold-adressen, og den meldes til Skjold Cloud som ekstern adresse. |
+| `SKJOLD_LOCAL_URL` | | Adressen hjemme, f.eks. `http://192.168.1.20:4747` (flere med komma). Trengs i Docker, der serveren bare ser sin interne 172.x-adresse. |
 
 ## Slik virker det
 
