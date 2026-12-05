@@ -18,7 +18,13 @@ android {
         targetSdk = 35
         versionCode = bygg
         versionName = "1.0.$bygg"
+        // Bare 64-bit ARM (alle telefoner og nettbrett fra de siste årene). GeckoView har sin egen motor for hver
+        // arkitektur; med alle fire ble APK-en nesten 700 MB.
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
+
+    // Komprimer motoren i APK-en (mindre nedlasting; pakkes ut ved installasjon).
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     buildTypes {
         release {
