@@ -91,6 +91,18 @@ legg_inn_skjold() { # legg_inn_skjold <mappe>
   cp -R "$HER/firefox/chrome/." "$m/chrome/"
   cp "$HER/firefox/distribution/policies.json" "$m/distribution/policies.json"
   cp "$XPI" "$m/distribution/extensions/$ID.xpi"
+  egen_profilmappe "$m/application.ini" "${2:-$NAVN}"
+}
+
+# Egen profilmappe, helt adskilt fra en vanlig Firefox på samme maskin. Uten dette deler vi profiles.ini
+# med Firefox, og Mac kan svare «Profilen Firefox kan ikke lastes». Profile= i [App] bestemmer mappenavnet
+# (Mac: ~/Library/Application Support/<navn>, Windows: %APPDATA%\<navn>, Linux: ~/.<navn>).
+egen_profilmappe() { # egen_profilmappe <application.ini> <mappenavn>
+  local ini="$1" navn="$2"
+  [ -f "$ini" ] || stopp "finner ikke $ini"
+  grep -v '^Profile=' "$ini" | awk -v p="Profile=$navn" '{ print } /^\[App\]/ { print p }' > "$ini.ny"
+  grep -q "^Profile=$navn\$" "$ini.ny" || stopp "fikk ikke satt profilmappe i $ini"
+  mv "$ini.ny" "$ini"
 }
 
 les_meg() { # les_meg <fil> <plattformtekst>
@@ -118,7 +130,7 @@ lag_linux() {
   local rot="$ARB/skjold-nettleser"
   mkdir -p "$rot"
   mv "$ARB/firefox" "$rot/firefox"
-  legg_inn_skjold "$rot/firefox"
+  legg_inn_skjold "$rot/firefox" skjold-nettleser
   cp "$HER/merke/ikon-256.png" "$rot/skjold-nettleser.png"
 
   # Oppstarteren. --name/--class gjør at skrivebordet kjenner igjen vinduet som Skjold Nettleser.
