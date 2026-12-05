@@ -50,3 +50,35 @@ test('til=//vert sender ikke brukeren til en annen side etter innloggingen', asy
   const data = JSON.parse(Buffer.from(flyt.split('.')[0], 'base64url').toString());
   assert.equal(data.back, '/');
 });
+
+// ── Hjemmenettet: alle med en Skjold-konto kan logge inn og få egne sider ──
+const lanCloud = (adresser = []) => ({ ...cloud, leggTilAdresse: async o => (adresser.push(o), true) });
+const lanLogin = (sub, opts = {}) => createLogin({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'stack-')), cloud: opts.cloud || lanCloud(), fetchImpl: fakeFetch(sub), ...opts });
+
+test('hjemmenettet: innlogging fra adressen Stack ble åpnet med, uten Secure på http', async () => {
+  const adresser = [], login = lanLogin('sub_rune', { cloud: lanCloud(adresser) });
+  const s = await call(login, '/api/auth/skjold/start?til=/', { host: '192.168.1.20:7575' });
+  assert.equal(s.code, 302);
+  assert.deepEqual(adresser, ['http://192.168.1.20:7575']);
+  assert.equal(new URL(s.h.Location).searchParams.get('redirect_uri'), 'http://192.168.1.20:7575/api/auth/skjold/callback');
+  assert.doesNotMatch(s.h['Set-Cookie'], /Secure/);
+  const state = new URL(s.h.Location).searchParams.get('state');
+  const cb = await call(login, '/api/auth/skjold/callback?code=c&state=' + state, { host: '192.168.1.20:7575', cookie: s.h['Set-Cookie'].split(';')[0] });
+  assert.equal(cb.code, 302, 'kontoen trenger ikke være medlem i Skjold Cloud på hjemmenettet');
+  const okt = cb.h['Set-Cookie'][0].split(';')[0];
+  assert.equal(login.session({ headers: { cookie: okt } }).sub, 'sub_rune');
+});
+
+test('hjemmenettet: offentlig Host-felt gir ingen innlogging', async () => {
+  const adresser = [], login = lanLogin('sub_rune', { cloud: lanCloud(adresser) });
+  const s = await call(login, '/api/auth/skjold/start', { host: 'ond.example' });
+  assert.equal(s.code, 400); assert.deepEqual(adresser, []);
+});
+
+test('hjemmenettet: eieren kan kreve innlogging', async () => {
+  const login = lanLogin('sub_eier', { krevLan: () => true });
+  const r = await call(login, '/', { host: '192.168.1.20:7575' });
+  assert.equal(r.code, 302); assert.match(r.h.Location, /^\/api\/auth\/skjold\/start/);
+  assert.equal((await call(login, '/api/kv', { host: '192.168.1.20:7575' })).code, 401);
+  assert.equal((await call(lanLogin('sub_eier'), '/', { host: '192.168.1.20:7575' })).done, false);
+});

@@ -449,6 +449,28 @@ Skjold Stack kobler seg til [Skjold Cloud](../docs/produkter/cloud.md) av seg se
 > **Innlogging:** på hjemmenettet er Stack åpen som før. Alt som kommer via Skjold-adressen, krever «Logg inn med Skjold»
 > (`skjold-login.js`). Bare eieren og dem eieren har delt Stack med i Skjold Cloud slipper inn. Økten varer i 30 dager.
 
+### Flere brukere og deling
+
+Alle med en Skjold-konto kan logge inn på Stack og få **sine egne sider**. Ingen endringer i miljøvariablene trengs.
+
+1. Personen åpner Stack på adressen og porten på hjemmenettet (for eksempel `http://192.168.1.20:7575`).
+2. Knappen øverst til høyre → **Logg inn**. Stack melder adressen til Skjold Cloud selv første gang.
+3. Personen får en egen side, **Hjem**, som bare hen ser. Via Skjold-adressen må personen være delt med i Skjold Cloud.
+
+Deling, fra samme knapp:
+
+- **Del «fane»…** deler fanen du står på. Velg *Kan se* eller *Kan endre* for hver person, eller skriv inn en e-post.
+- **Ny delt side…** lager en ny tom fane hos deg og deler den med en gang.
+- Delte faner vises hos mottakeren som «Fane · Navn». Med *Kan se* blir endringer der ikke lagret.
+
+Detaljer:
+
+- Uten innlogging på hjemmenettet er du **eieren** (kontoen Stack er koblet til Skjold Cloud med), som før.
+  Eieren kan slå på **Krev innlogging på hjemmenettet** i samme meny. Da må alle logge inn.
+- Hemmelighetene (nøkler og adresser) er eierens. Andre kan bare bruke dem i widgeter i faner eieren har delt med dem.
+  Bare eieren kan endre dem, bruke **finn nye tjenester** og koble Stack til Skjold Cloud.
+- Sidene til andre ligger i `<data>/brukere/`, delingene i `<data>/deling.json` (`brukere.js`).
+
 ---
 
 ## Oppdatere

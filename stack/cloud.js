@@ -137,7 +137,11 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     ? { enabled: false } : { name: String(env.SKJOLD_CLOUD_REMOTE_NAME || 'stack').toLowerCase() });
   // Skjold Cloud lager innloggingsappen bare når serveren oppgir en redirect-URI, og legger selv til den for
   // Skjold-adressen (https://<navn>.skjold-lab.com/api/auth/skjold/callback).
-  const redirects = () => [ ...(publicUrl() ? [publicUrl() + CALLBACK] : []), (localUrls()[0] || 'http://127.0.0.1:' + port) + CALLBACK ];
+  // Adressene folk har åpnet Stack på hjemmenettet med (http://192.168.1.20:7575 …) og logget inn fra. Lagres, så
+  // innloggingen virker uten at noen må sette SKJOLD_LOCAL_URL.
+  const brukteAdresser = () => (Array.isArray(st.lokale) ? st.lokale : []);
+  const redirects = () => [...new Set([ ...(publicUrl() ? [publicUrl() + CALLBACK] : []), (localUrls()[0] || 'http://127.0.0.1:' + port) + CALLBACK,
+    ...brukteAdresser().map(u => u + CALLBACK)])].slice(0, 10);
   const name = () => String(env.SKJOLD_CLOUD_NAME || 'Skjold Stack').slice(0, 60);
 
   async function call(method, p, body, headers = {}) {
@@ -255,6 +259,19 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
       return Array.isArray(res.data) ? res.data : Array.isArray(res.data.members) ? res.data.members : [];
     },
     instanceId: () => st.instance_id,
+    /** Kontoen Stack er koblet til Skjold Cloud med: { sub, email, name } eller null. */
+    eier: () => (connected() && st.pairing.account ? { sub: st.pairing.account.sub || '', email: st.pairing.account.email || '', name: st.pairing.account.name || '' } : null),
+    /** Legg til en adresse på hjemmenettet som innloggingen kan komme tilbake til. Gir true når Skjold Cloud kjenner den. */
+    async leggTilAdresse(origin) {
+      const o = trim(origin);
+      if (!connected() || !/^https?:\/\/[^/]+$/.test(o)) return false;
+      if (redirects().includes(o + CALLBACK)) return true;
+      if (reserve) return false;
+      st.lokale = [o, ...brukteAdresser().filter(x => x !== o)].slice(0, 5); save();
+      const r = await report();
+      if (!r.ok) log('Fikk ikke meldt adressen ' + o + ' til Skjold Cloud (HTTP ' + (r.status || 0) + ').');
+      return r.ok;
+    },
     // Ved oppstart: koblet → start tunnelen og meld fra om adressene. Ellers koble til hvis nøkkelen finnes.
     start() {
       // Koblet før Stack fikk «Logg inn med Skjold» (ingen innloggingsapp, eller adressen av): koble til på nytt
