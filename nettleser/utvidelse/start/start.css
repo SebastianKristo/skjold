@@ -1,39 +1,62 @@
-/* Startsiden (ny fane og hjem). */
-body { min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
+/* Ny fane: stort merke, søkefelt som pille, runde snarveier og Skjold-tjenestene oppe til høyre. */
+body { min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; background: #1F1F22; }
 
-.glod {
-  position: fixed; inset: -20vh -10vw auto; height: 60vh; pointer-events: none; z-index: 0;
-  background:
-    radial-gradient(40% 60% at 25% 30%, rgba(90, 70, 200, .22), transparent 70%),
-    radial-gradient(40% 60% at 75% 30%, rgba(217, 164, 65, .20), transparent 70%);
-  animation: pust 9s ease-in-out infinite alternate;
-}
-@keyframes pust { from { opacity: .65; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .glod { animation: none; } }
+.topp { display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding: 14px 22px; }
+.lenke { font-size: 14px; text-decoration: none; opacity: .9; }
+.lenke:hover { text-decoration: underline; }
+.rund { width: 42px; height: 42px; border-radius: 50%; border: 0; background: none; color: var(--tekst); display: grid; place-items: center; cursor: pointer; }
+.rund:hover, .rund[aria-expanded="true"] { background: rgba(255, 255, 255, .1); }
+.avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 15px;
+  background: linear-gradient(135deg, #4FD1F5, #2563EB); color: #fff; }
 
-main { position: relative; z-index: 1; flex: 1; width: min(760px, 100% - 32px); margin: 0 auto; }
-header { display: flex; align-items: center; gap: 10px; padding: 22px 0; }
-.merke { width: 28px; height: 28px; }
-.ordmerke { font-weight: 600; letter-spacing: .18em; font-size: 14px; }
+main { flex: 1; width: min(720px, 100% - 32px); margin: 0 auto; display: flex; flex-direction: column; align-items: center; }
+.logo { display: flex; align-items: center; gap: 14px; margin: 14vh 0 32px; }
+.logo img { width: 78px; height: 78px; filter: drop-shadow(0 10px 22px rgba(37, 99, 235, .35)); }
+.logo span { font-size: clamp(44px, 7vw, 64px); font-weight: 600; letter-spacing: -.03em; }
 
-.midt { text-align: center; margin-top: 12vh; }
-.klokke { font-size: clamp(56px, 12vw, 104px); font-weight: 600; letter-spacing: -.03em; line-height: 1; }
-.dato { color: var(--dempet); margin: 10px 0 34px; text-transform: capitalize; }
-#sok input { font-size: 17px; padding: 15px 22px; border-radius: 999px; background: var(--flate); }
-#sok input:focus { border-color: var(--gull); outline: none; box-shadow: 0 0 0 3px rgba(217, 164, 65, .25); }
+#sok { position: relative; width: 100%; }
+#sok .lupe { position: absolute; left: 22px; top: 50%; transform: translateY(-50%); color: #5F6368; pointer-events: none; }
+#sok input { font-size: 17px; height: 56px; padding: 0 24px 0 56px; border-radius: 999px; border: 0; background: #fff; color: #1F1F1F;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
+#sok input::placeholder { color: #70757A; }
+#sok input:focus { outline: none; box-shadow: 0 0 0 3px rgba(79, 209, 245, .45), 0 2px 10px rgba(0, 0, 0, .35); }
 
-.andre { margin: 56px 0 40px; }
+.snarveier { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 6px; margin-top: 44px; max-width: 700px; }
+.snarvei { width: 104px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 4px; border-radius: 14px;
+  text-decoration: none; font-size: 13px; }
+.snarvei:hover { background: rgba(255, 255, 255, .06); }
+.snarvei .sirkel { width: 56px; height: 56px; border-radius: 50%; background: #2C2C30; display: grid; place-items: center; overflow: hidden; }
+.snarvei .sirkel img { width: 26px; height: 26px; }
+.snarvei .sirkel b { font-size: 20px; font-weight: 600; }
+.snarvei span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Skjold-tjenestene (samme utseende som appvelgeren i de andre Skjold-appene) */
+.panel { position: fixed; top: 64px; right: 16px; z-index: 10; width: 340px; max-width: calc(100vw - 24px); padding: 10px; border-radius: 26px;
+  background: #141416; border: 1px solid #2A2A2D; box-shadow: 0 18px 50px rgba(0, 0, 0, .45); animation: inn .12s ease-out; }
+@keyframes inn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.panel-topp { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 8px; border-radius: 18px; background: #1E1E20; }
+.panel-topp div { display: flex; flex-direction: column; line-height: 1.35; }
+.panel-topp b { font-size: 14.5px; }
+.panel-topp small { font-size: 12px; color: var(--dempet); }
+.prikk { width: 16px; height: 16px; border-radius: 50%; flex: none;
+  background: conic-gradient(from -36deg, #f0c46a 0 72deg, #e0705a 0 144deg, #b04a9a 0 216deg, #7a8cff 0 288deg, #5fb3a1 0); }
+.rutenett { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px; border-radius: 18px; background: #1E1E20; }
+.flis { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 4px 12px; border-radius: 14px; font-size: 13px;
+  font-weight: 500; text-decoration: none; min-width: 0; }
+.flis:hover { background: #2A2A2D; }
+.flis.av { opacity: .45; pointer-events: none; }
+.flis img, .flis i { width: 44px; height: 44px; border-radius: 12px; display: block; }
+.flis i { background: linear-gradient(135deg, rgba(139, 139, 134, .45), #18181a 60%, #0b0b0c); }
+
+.andre { width: 100%; margin: 56px 0 40px; }
 .andre h2 { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--dempet); }
 .enhet { background: var(--flate); border: 1px solid var(--kant); border-radius: var(--radius-stor); padding: 14px 16px; margin-bottom: 12px; }
 .enhet h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
 .enhet h3 span { color: var(--dempet); font-weight: 400; font-size: 12px; font-family: var(--mono); }
 .enhet ul { list-style: none; margin: 0; padding: 0; }
-.enhet li a {
-  display: flex; gap: 10px; align-items: baseline; padding: 7px 8px; border-radius: 10px; text-decoration: none;
-  white-space: nowrap; overflow: hidden;
-}
+.enhet li a { display: flex; gap: 10px; align-items: baseline; padding: 7px 8px; border-radius: 10px; text-decoration: none; white-space: nowrap; overflow: hidden; }
 .enhet li a:hover { background: var(--flate-2); }
 .enhet li .tittel { overflow: hidden; text-overflow: ellipsis; }
 .enhet li .vert { color: var(--dempet); font-family: var(--mono); font-size: 12px; flex-shrink: 0; }
 
-footer { position: relative; z-index: 1; text-align: center; font-size: 12px; padding: 18px 16px; }
+footer { text-align: center; font-size: 12px; padding: 18px 16px; }
