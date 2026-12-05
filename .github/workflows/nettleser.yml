@@ -5,6 +5,9 @@ name: Nettleser – Mac, Windows og Linux
 #   Mac:     skjold-nettleser-mac.dmg (ad hoc-signert: høyreklikk › Åpne første gang)
 #   Windows: skjold-nettleser-windows-x64.zip (bærbar mappe)
 # Filene lastes opp som artefakter. En tagg nettleser-v* legger dem også ved en GitHub-utgivelse.
+# Hvert vellykket bygg fra main legges i utgivelsen «nettleser-latest» (filene byttes ut) sammen med versjon.json.
+# Appen ser etter versjon.json der og oppdaterer seg selv (skjold.cfg, se nettleser/README.md).
+# Versjonen er 1.<run_number>. Den bakes inn i pakken (pref skjold.versjon og versjonen til utvidelsen).
 on:
   workflow_dispatch:
   push:
@@ -13,6 +16,8 @@ on:
     paths: ['nettleser/**', '.github/workflows/nettleser.yml']
 permissions:
   contents: read
+env:
+  SKJOLD_VERSJON: 1.${{ github.run_number }}
 concurrency:
   group: nettleser-${{ github.ref }}
   cancel-in-progress: true
@@ -28,9 +33,9 @@ jobs:
         with: { node-version: 22 }
       - name: Utvidelsen og oppsettet (node --test)
         run: npm test
-      - name: lag.sh (shellcheck)
+      - name: Skriptene (shellcheck)
         working-directory: nettleser
-        run: shellcheck lag.sh
+        run: shellcheck lag.sh firefox/oppdatering/oppdater.sh
 
   bygg:
     needs: test
@@ -40,13 +45,19 @@ jobs:
         include:
           - os: ubuntu-latest
             system: linux
-            filer: nettleser/ut/skjold-nettleser-linux-x86_64.tar.gz
+            filer: |
+              nettleser/ut/skjold-nettleser-linux-x86_64.tar.gz
+              nettleser/ut/firefox-versjon-linux.txt
           - os: macos-latest
             system: mac
-            filer: nettleser/ut/skjold-nettleser-mac.dmg
+            filer: |
+              nettleser/ut/skjold-nettleser-mac.dmg
+              nettleser/ut/firefox-versjon-mac.txt
           - os: windows-latest
             system: windows
-            filer: nettleser/ut/skjold-nettleser-windows-x64.zip
+            filer: |
+              nettleser/ut/skjold-nettleser-windows-x64.zip
+              nettleser/ut/firefox-versjon-windows.txt
     name: bygg (${{ matrix.system }})
     runs-on: ${{ matrix.os }}
     steps:
@@ -56,7 +67,7 @@ jobs:
         run: bash nettleser/lag.sh ${{ matrix.system }}
       - name: Firefox-versjon
         shell: bash
-        run: echo "Firefox ESR $(cat nettleser/ut/firefox-versjon-${{ matrix.system }}.txt)" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Skjold Bifrost $SKJOLD_VERSJON, Firefox ESR $(cat nettleser/ut/firefox-versjon-${{ matrix.system }}.txt)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: skjold-nettleser-${{ matrix.system }}
@@ -76,7 +87,10 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           name: Skjold Nettleser ${{ github.ref_name }}
-          files: filer/*
+          files: |
+            filer/*.dmg
+            filer/*.zip
+            filer/*.tar.gz
           body: |
             Skjold Nettleser – privat nettleser med synk via Skjold Cloud.
             Bygger på Firefox ESR fra Mozilla. Den er ikke laget eller støttet av Mozilla.
@@ -84,3 +98,58 @@ jobs:
             - **skjold-nettleser-mac.dmg** – Mac. Dra appen til Programmer. Første gang: høyreklikk › Åpne.
             - **skjold-nettleser-windows-x64.zip** – Windows. Pakk ut og start «Skjold Nettleser.cmd».
             - **skjold-nettleser-linux-x86_64.tar.gz** – Linux. Pakk ut og kjør `./installer.sh`.
+
+  # Utgivelsen som alltid har siste versjon. Appen leser versjon.json herfra.
+  # Filene byttes ut med --clobber i stedet for å slette utgivelsen, så adressene aldri blir borte.
+  # versjon.json lastes opp sist: den peker aldri på filer som ikke er der ennå.
+  siste:
+    if: github.ref == 'refs/heads/main'
+    needs: bygg
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: filer, merge-multiple: true }
+      - name: Lag versjon.json
+        working-directory: filer
+        run: |
+          set -euo pipefail
+          mac=skjold-nettleser-mac.dmg
+          windows=skjold-nettleser-windows-x64.zip
+          linux=skjold-nettleser-linux-x86_64.tar.gz
+          for f in "$mac" "$windows" "$linux"; do [ -f "$f" ] || { echo "mangler $f" >&2; exit 1; }; done
+          sum() { sha256sum "$1" | cut -d' ' -f1; }
+          jq -n \
+            --arg versjon "$SKJOLD_VERSJON" \
+            --arg bygget "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg firefox "$(cat firefox-versjon-linux.txt)" \
+            --arg commit "${GITHUB_SHA::7}" \
+            --arg mac "$mac" --arg windows "$windows" --arg linux "$linux" \
+            --arg smac "$(sum "$mac")" --arg swindows "$(sum "$windows")" --arg slinux "$(sum "$linux")" \
+            '{versjon: $versjon, bygget: $bygget, firefox: $firefox, commit: $commit,
+              filer: {mac: $mac, windows: $windows, linux: $linux},
+              sha256: {mac: $smac, windows: $swindows, linux: $slinux}}' > versjon.json
+          cat versjon.json
+      - name: Publiser på «nettleser-latest»
+        working-directory: filer
+        run: |
+          set -euo pipefail
+          tittel="Skjold Bifrost $SKJOLD_VERSJON (siste bygg)"
+          notater="Bygget fra ${GITHUB_SHA::7}. Skjold Bifrost oppdaterer seg selv herfra (Oppdater nå i appen).
+          Bygger på Firefox ESR fra Mozilla. Den er ikke laget eller støttet av Mozilla.
+
+          - **skjold-nettleser-mac.dmg** – Mac. Dra appen til Programmer. Første gang: høyreklikk › Åpne.
+          - **skjold-nettleser-windows-x64.zip** – Windows. Pakk ut og start «Skjold Nettleser.cmd».
+          - **skjold-nettleser-linux-x86_64.tar.gz** – Linux. Pakk ut og kjør ./installer.sh."
+          if ! gh release view nettleser-latest >/dev/null 2>&1; then
+            gh release create nettleser-latest --title "$tittel" --notes "$notater" --prerelease --target "$GITHUB_SHA"
+          fi
+          gh release upload nettleser-latest skjold-nettleser-mac.dmg skjold-nettleser-windows-x64.zip \
+            skjold-nettleser-linux-x86_64.tar.gz --clobber
+          gh release upload nettleser-latest versjon.json --clobber
+          gh release edit nettleser-latest --title "$tittel" --notes "$notater"
+          echo "Publisert Skjold Bifrost $SKJOLD_VERSJON på nettleser-latest" >> "$GITHUB_STEP_SUMMARY"
