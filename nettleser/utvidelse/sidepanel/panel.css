@@ -1,0 +1,35 @@
+/* Sidepanelet i Bifrost: fanene i vinduet, fanegrupper, faner på andre enheter og det du har lagret.
+ * Oppsett som et Mac-sidepanel, i Bifrost-fargene. */
+:root {
+  --p-bakgrunn: #262B25;
+  --p-valgt: #3A4038;
+  --p-hover: rgba(255, 255, 255, .06);
+  --p-tekst: #E8EAE4;
+  --p-dempet: #9DA398;
+  --p-blaa: #5AA9FF;
+  --p-skrift: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--p-bakgrunn); color: var(--p-tekst); font-family: var(--p-skrift); font-size: 13px; }
+body { padding: 6px 8px 16px; }
+.verktoy { display: flex; justify-content: flex-end; gap: 4px; padding: 2px 2px 8px; }
+.ikonknapp { width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--p-tekst); display: grid; place-items: center; cursor: pointer; }
+.ikonknapp:hover { background: var(--p-hover); }
+h2 { margin: 16px 10px 6px; font-size: 11px; font-weight: 600; color: var(--p-dempet); }
+.liste { list-style: none; margin: 0; padding: 0; }
+.rad { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 4px 10px; border: 0; border-radius: 7px;
+  background: none; color: var(--p-tekst); font: inherit; text-align: left; cursor: pointer; }
+.rad:hover { background: var(--p-hover); }
+.rad.valgt { background: var(--p-valgt); }
+.rad.hoved { font-weight: 600; font-size: 13.5px; min-height: 34px; }
+.rad.fane { padding-left: 34px; }
+.rad .ikon { width: 20px; height: 20px; display: grid; place-items: center; flex-shrink: 0; color: var(--p-dempet); }
+.rad .ikon.blaa { color: var(--p-blaa); }
+.rad .ikon img { width: 16px; height: 16px; border-radius: 3px; }
+.rad .tekst { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rad .antall { color: var(--p-dempet); font-size: 12px; }
+.prikk { width: 12px; height: 12px; border-radius: 50%; }
+.under .rad { padding-left: 34px; }
+.legg-til { margin: 10px 10px 0; padding: 6px 12px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 7px; background: none; color: var(--p-tekst); font: inherit; cursor: pointer; }
+.legg-til:hover { background: var(--p-hover); }
