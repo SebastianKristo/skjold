@@ -156,12 +156,21 @@ felt.addEventListener("keydown", (e) => {
   }
 });
 
-// Snarveiene: de mest besøkte sidene. Ikonet er det Firefox allerede har lagret (ingen oppslag på nettet).
+// Snarveiene: de mest besøkte sidene. Ikonet er det nettleseren allerede har lagret (ingen oppslag på nettet).
 // Sju i bredden. Er det flere, viser vi seks og «Vis flere».
 let visAlle = false;
 async function snarveier() {
   let sider = [];
-  try { sider = await browser.topSites.get({ includeFavicon: true, limit: 14, onePerDomain: true }); } catch { /* ingen tilgang */ }
+  try {
+    sider = await browser.topSites.get({ includeFavicon: true, limit: 14, onePerDomain: true });
+  } catch {
+    // Chromium: get() tar ingen valg og gir ikke ikoner. Ikonene hentes fra nettleserens eget lager (_favicon).
+    try {
+      sider = (await browser.topSites.get()).slice(0, 14).map((s) => ({
+        ...s, favicon: browser.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(s.url)}&size=32`),
+      }));
+    } catch { /* ingen tilgang */ }
+  }
   sider = sider.filter((x) => /^https?:/.test(x.url));
   const boks = $("snarveier");
   boks.replaceChildren();

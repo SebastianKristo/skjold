@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Skjold Bifrost – tema",
+  "version": "1.0",
+  "description": "Fargene i Skjold Bifrost: mørk grønngrå ramme og verktøylinje.",
+  "theme": {
+    "colors": {
+      "frame": [28, 33, 27],
+      "frame_inactive": [28, 33, 27],
+      "frame_incognito": [22, 24, 22],
+      "frame_incognito_inactive": [22, 24, 22],
+      "background_tab": [28, 33, 27],
+      "background_tab_inactive": [28, 33, 27],
+      "toolbar": [56, 61, 54],
+      "toolbar_text": [227, 229, 223],
+      "toolbar_button_icon": [199, 203, 194],
+      "tab_text": [227, 229, 223],
+      "tab_background_text": [199, 203, 194],
+      "tab_background_text_inactive": [160, 166, 156],
+      "bookmark_text": [227, 229, 223],
+      "omnibox_background": [34, 39, 33],
+      "omnibox_text": [227, 229, 223],
+      "ntp_background": [56, 61, 54],
+      "ntp_text": [227, 229, 223],
+      "ntp_link": [174, 198, 246]
+    },
+    "properties": {
+      "ntp_background_alignment": "bottom"
+    }
+  }
+}
