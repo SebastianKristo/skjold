@@ -166,6 +166,11 @@ toolbarbutton, .toolbarbutton-text, .tab-label, #urlbar-input, #searchbar, menup
 #TabsToolbar-customization-target { align-items: flex-end !important; }
 #tabbrowser-tabs { min-height: var(--bf-fanelinje) !important; align-items: flex-end !important; }
 #tabbrowser-arrowscrollbox { min-height: var(--bf-fane) !important; }
+/* «+» rett etter siste fane, som i Chrome. Fanefeltet vokser bare så langt fanene trenger, så knappen som
+ * kommer etter det ikke havner helt til høyre. Fanene er like brede (240 px) og krymper når det blir trangt. */
+#tabbrowser-arrowscrollbox { flex: 0 1 auto !important; min-width: 0 !important; }
+.tabbrowser-tab:not([pinned]) { flex: 0 1 240px !important; width: 240px !important; min-width: var(--tab-min-width) !important; }
+#tabbrowser-tabs:not([overflow]) ~ #new-tab-button { display: none !important; }
 /* Fanesøk (liste over alle faner) til venstre, som i Chrome. */
 #alltabs-button { order: -1 !important; margin-inline: 6px 2px !important; }
 #alltabs-button, #new-tab-button, #tabs-newtab-button { align-self: center !important; }
