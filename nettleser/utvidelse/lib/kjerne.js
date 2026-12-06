@@ -1,4 +1,4 @@
-// Ren logikk for synken i Skjold Nettleser: nøkkel, koding av blokker og fletting.
+// Ren logikk for synken i Skjold Bifrost: nøkkel, koding av blokker og fletting.
 // Ingen nettleser-API her, bare WebCrypto og CompressionStream. Da kan Node teste filen (test/).
 // Følger nettleser/docs/KONTRAKT.md. Endres kontrakten, endres denne filen og testene.
 

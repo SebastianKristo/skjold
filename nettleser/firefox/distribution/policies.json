@@ -61,6 +61,8 @@
         "installation_mode": "allowed",
         "updates_disabled": true
       }
-    }
+    },
+    "ShowHomeButton": true,
+    "DisplayBookmarksToolbar": "always"
   }
 }

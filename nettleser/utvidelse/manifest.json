@@ -24,6 +24,7 @@
     "tabs",
     "topSites",
     "https://hjem.skjold-lab.com/*",
+    "https://www.google.com/complete/*",
     "https://github.com/SebastianKristo/skjold/releases/download/*",
     "https://objects.githubusercontent.com/*",
     "https://release-assets.githubusercontent.com/*",

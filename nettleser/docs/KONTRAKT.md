@@ -1,6 +1,6 @@
-# Skjold Nettleser – synk med Skjold Cloud (kontrakt)
+# Skjold Bifrost – synk med Skjold Cloud (kontrakt)
 
-Alle utgavene av Skjold Nettleser (Mac, Windows og Linux på Firefox ESR; Android på GeckoView; iPhone og iPad på
+Alle utgavene av Skjold Bifrost (Mac, Windows og Linux på Firefox ESR; Android på GeckoView; iPhone og iPad på
 WebKit) synker **bokmerker**, **åpne faner** og **historikk** gjennom Skjold Cloud (`https://hjem.skjold-lab.com`).
 
 ## Personvern
@@ -14,7 +14,7 @@ WebKit) synker **bokmerker**, **åpne faner** og **historikk** gjennom Skjold Cl
 
 ## Kobling (ingen hemmelighet i appen)
 
-1. `POST /api/nettleser/koble/start` med `{ "navn": "Skjold Nettleser på Mac" }`.
+1. `POST /api/nettleser/koble/start` med `{ "navn": "Skjold Bifrost på Mac" }`.
    Svar: `{ "kode": "ABCD-EFGH", "hemmelig": "<48 tegn>", "utloper": <ms> }`. Koden varer i 10 minutter.
 2. Nettleseren åpner `https://hjem.skjold-lab.com/nettleser/koble?kode=ABCD-EFGH`. Brukeren logger inn på Skjold
    (som vanlig) og trykker **Koble til**. Siden kaller `POST /api/hjem/nettleser/godkjenn {kode}` med økten.

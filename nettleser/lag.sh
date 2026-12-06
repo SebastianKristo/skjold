@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lager Skjold Nettleser av en ferdig Firefox ESR fra Mozilla. Ingenting kompileres.
+# Lager Skjold Bifrost av en ferdig Firefox ESR fra Mozilla. Ingenting kompileres.
 #
 #   ./lag.sh linux                 # tar.gz for Linux (x86_64)
 #   ./lag.sh mac                   # .dmg for Mac (må kjøres på macOS)
@@ -16,7 +16,9 @@ UT="$HER/ut"
 ARB="$UT/arbeid"
 CACHE="$UT/cache"
 ID="nettleser@skjold-lab.com"
-NAVN="Skjold Nettleser"
+NAVN="Skjold Bifrost"
+# Profilmappen beholder det gamle navnet, så profilen (bokmerker, passord, faner) følger med ved oppdatering.
+PROFILNAVN="Skjold Nettleser"
 
 PLATTFORM="${1:-}"
 shift || true
@@ -113,7 +115,13 @@ legg_inn_skjold() { # legg_inn_skjold <mappe>
   cp -R "$HER/firefox/chrome/." "$m/chrome/"
   cp "$HER/firefox/distribution/policies.json" "$m/distribution/policies.json"
   cp "$XPI" "$m/distribution/extensions/$ID.xpi"
-  egen_profilmappe "$m/application.ini" "${2:-$NAVN}"
+  egen_profilmappe "$m/application.ini" "${2:-$PROFILNAVN}"
+  # Skjold Bifrost-merket i stedet for Firefox sitt: navn, logoer og ikoner (omni.ja).
+  si "Gir Firefox Skjold Bifrost-merket"
+  local py
+  py="$(command -v python3 || command -v python || true)"
+  [ -n "$py" ] || stopp "trenger python3 for å bytte merket"
+  "$py" "$HER/firefox/merk.py" "$m" "$HER/merke/firefox" || stopp "kunne ikke bytte merket"
 }
 
 # Egen profilmappe, helt adskilt fra en vanlig Firefox på samme maskin. Uten dette deler vi profiles.ini
@@ -155,7 +163,7 @@ lag_linux() {
   legg_inn_skjold "$rot/firefox" skjold-nettleser
   cp "$HER/merke/ikon-256.png" "$rot/skjold-nettleser.png"
 
-  # Oppstarteren. --name/--class gjør at skrivebordet kjenner igjen vinduet som Skjold Nettleser.
+  # Oppstarteren. --name/--class gjør at skrivebordet kjenner igjen vinduet som Skjold Bifrost.
   cat > "$rot/skjold-nettleser" <<'EOF'
 #!/bin/sh
 HER="$(dirname "$(readlink -f "$0")")"
@@ -167,7 +175,7 @@ EOF
   cat > "$rot/skjold-nettleser.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=Skjold Nettleser
+Name=Skjold Bifrost
 GenericName=Nettleser
 Comment=Privat nettleser fra Skjold Lab
 Exec=@STI@/skjold-nettleser %u
@@ -190,7 +198,7 @@ EOF
 
   cat > "$rot/installer.sh" <<'EOF'
 #!/bin/sh
-# Legger Skjold Nettleser i programmenyen for denne brukeren. Mappen må bli liggende der den er.
+# Legger Skjold Bifrost i programmenyen for denne brukeren. Mappen må bli liggende der den er.
 set -e
 HER="$(cd "$(dirname "$0")" && pwd)"
 MAL="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
@@ -198,7 +206,7 @@ mkdir -p "$MAL"
 sed "s#@STI@#$HER#g" "$HER/skjold-nettleser.desktop" > "$MAL/skjold-nettleser.desktop"
 chmod +x "$MAL/skjold-nettleser.desktop"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$MAL" || true
-echo "Skjold Nettleser ligger nå i programmenyen."
+echo "Skjold Bifrost ligger nå i programmenyen."
 EOF
   chmod +x "$rot/installer.sh"
 
@@ -301,6 +309,22 @@ lag_windows() {
   mkdir -p "$rot"
   mv "$ARB/ut/core" "$rot/firefox"
   legg_inn_skjold "$rot/firefox"
+
+  # Ikonet og navnet på firefox.exe (oppgavelinjen, Alt+Tab). Bruker rcedit fra npm. Går det ikke, beholdes Firefox sitt.
+  if command -v npm >/dev/null 2>&1; then
+    si "Ikon og navn på firefox.exe"
+    if npm install --silent --no-save --prefix "$ARB/rcedit" rcedit@4 >/dev/null 2>&1; then
+      node -e '
+        const m = require(process.argv[1]); const r = m.rcedit || m.default || m;
+        r(process.argv[2], { icon: process.argv[3], "version-string": { ProductName: "Skjold Bifrost", FileDescription: "Skjold Bifrost" } })
+          .catch((e) => { console.error("rcedit: " + e.message); process.exit(1); });
+      ' "$(vinsti "$ARB/rcedit/node_modules/rcedit")" "$(vinsti "$rot/firefox/firefox.exe")" "$(vinsti "$HER/merke/firefox/ikon.ico")" \
+        || echo "Advarsel: fikk ikke byttet ikonet på firefox.exe" >&2
+    else
+      echo "Advarsel: fikk ikke hentet rcedit, firefox.exe beholder Firefox-ikonet" >&2
+    fi
+    rm -rf "$ARB/rcedit"
+  fi
 
   # Oppstarter. Firefox gir hver installasjonsmappe sin egen profil, så den blandes ikke med vanlig Firefox.
   printf '@echo off\r\nstart "" "%%~dp0firefox\\firefox.exe" %%*\r\n' > "$rot/$NAVN.cmd"

@@ -1,5 +1,5 @@
 name: Nettleser – Mac, Windows og Linux
-# Skjold Nettleser (nettleser/): Firefox ESR fra Mozilla med Skjold-oppsett, -tema og -utvidelse. Ingenting kompileres.
+# Skjold Bifrost (nettleser/): Firefox ESR fra Mozilla med Skjold-oppsett, -tema og -utvidelse. Ingenting kompileres.
 # lag.sh laster ned siste Firefox ESR (nb-NO), legger inn Skjold-filene og pakker:
 #   Linux:   skjold-nettleser-linux-x86_64.tar.gz
 #   Mac:     skjold-nettleser-mac.dmg (ad hoc-signert: høyreklikk › Åpne første gang)
@@ -62,7 +62,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Lag Skjold Nettleser
+      - name: Lag Skjold Bifrost
         shell: bash
         run: bash nettleser/lag.sh ${{ matrix.system }}
       - name: Firefox-versjon
@@ -86,17 +86,17 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: Skjold Nettleser ${{ github.ref_name }}
+          name: Skjold Bifrost ${{ github.ref_name }}
           files: |
             filer/*.dmg
             filer/*.zip
             filer/*.tar.gz
           body: |
-            Skjold Nettleser – privat nettleser med synk via Skjold Cloud.
+            Skjold Bifrost – privat nettleser med synk via Skjold Cloud.
             Bygger på Firefox ESR fra Mozilla. Den er ikke laget eller støttet av Mozilla.
 
             - **skjold-nettleser-mac.dmg** – Mac. Dra appen til Programmer. Første gang: høyreklikk › Åpne.
-            - **skjold-nettleser-windows-x64.zip** – Windows. Pakk ut og start «Skjold Nettleser.cmd».
+            - **skjold-nettleser-windows-x64.zip** – Windows. Pakk ut og start «Skjold Bifrost.cmd».
             - **skjold-nettleser-linux-x86_64.tar.gz** – Linux. Pakk ut og kjør `./installer.sh`.
 
   # Utgivelsen som alltid har siste versjon. Appen leser versjon.json herfra.
@@ -143,7 +143,7 @@ jobs:
           Bygger på Firefox ESR fra Mozilla. Den er ikke laget eller støttet av Mozilla.
 
           - **skjold-nettleser-mac.dmg** – Mac. Dra appen til Programmer. Første gang: høyreklikk › Åpne.
-          - **skjold-nettleser-windows-x64.zip** – Windows. Pakk ut og start «Skjold Nettleser.cmd».
+          - **skjold-nettleser-windows-x64.zip** – Windows. Pakk ut og start «Skjold Bifrost.cmd».
           - **skjold-nettleser-linux-x86_64.tar.gz** – Linux. Pakk ut og kjør ./installer.sh."
           if ! gh release view nettleser-latest >/dev/null 2>&1; then
             gh release create nettleser-latest --title "$tittel" --notes "$notater" --prerelease --target "$GITHUB_SHA"

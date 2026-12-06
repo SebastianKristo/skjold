@@ -29,7 +29,9 @@
     </div>
     <form id="sok" action="https://www.google.com/search" method="get" role="search">
       <svg class="lupe" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-      <input type="search" name="q" id="q" placeholder="Søk med Google eller skriv en adresse" autocomplete="off" autofocus>
+      <input type="search" name="q" id="q" placeholder="Søk med Google eller skriv en adresse" autocomplete="off" autofocus
+        role="combobox" aria-autocomplete="list" aria-controls="forslag" aria-expanded="false">
+      <ul class="forslag" id="forslag" role="listbox" hidden></ul>
     </form>
     <div class="snarveier" id="snarveier"></div>
 

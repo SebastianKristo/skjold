@@ -1,5 +1,6 @@
 // Ny fane: søk med Google, snarveier (mest besøkte sider), Skjold-tjenestene og faner fra de andre enhetene.
 import { visEnheter } from "../felles/faner.js";
+import { GOOGLE_FORSLAG, tolkGoogle, slaSammen, husk, glem } from "../lib/forslag.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, attr = {}, ...barn) => {
@@ -10,12 +11,130 @@ const el = (tag, attr = {}, ...barn) => {
 };
 
 // Ser det ut som en adresse, åpner vi den. Ellers søker vi med Google.
+const erAdresse = (q) => /^[a-z]+:\/\//i.test(q) || /^[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(q);
+function ga(q) {
+  q = q.trim();
+  if (!q) return;
+  if (erAdresse(q)) { location.href = /^[a-z]+:\/\//i.test(q) ? q : "https://" + q; return; }
+  huskSok(q);
+  location.href = "https://www.google.com/search?q=" + encodeURIComponent(q);
+}
 $("sok").addEventListener("submit", (e) => {
-  const q = $("q").value.trim();
-  if (!q) { e.preventDefault(); return; }
-  if (/^[a-z]+:\/\//i.test(q) || /^[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(q)) {
+  e.preventDefault();
+  const valgt = valgtForslag();
+  if (valgt) velg(valgt); else ga($("q").value);
+});
+
+// ---------- forslag under søkefeltet (Google + historikk) ----------
+const felt = $("q"), liste = $("forslag");
+let forslag = [], markert = -1, kontroll = null, teller = 0;
+
+async function tidligereSok() {
+  try { return (await browser.storage.local.get("sokehistorikk")).sokehistorikk || []; } catch { return []; }
+}
+async function huskSok(q) {
+  try { await browser.storage.local.set({ sokehistorikk: husk(await tidligereSok(), q) }); } catch { /* ok */ }
+}
+async function hentGoogle(q, signal) {
+  try {
+    const r = await fetch(GOOGLE_FORSLAG + encodeURIComponent(q), { signal, credentials: "omit" });
+    if (!r.ok) return [];
+    return tolkGoogle(await r.json());
+  } catch { return []; }
+}
+async function hentSider(q) {
+  try {
+    const s = await browser.history.search({ text: q, startTime: 0, maxResults: 30 });
+    return s.sort((a, b) => (b.visitCount || 0) - (a.visitCount || 0));
+  } catch { return []; }
+}
+
+const IKON = {
+  klokke: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  lupe: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  kryss: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+};
+const svg = (kode) => { const s = document.createElement("span"); s.className = "ikon"; s.innerHTML = kode; return s; };
+
+function tegn() {
+  liste.replaceChildren();
+  forslag.forEach((f, i) => {
+    const li = el("li", { role: "option", id: "forslag-" + i, class: "f-" + f.type, "aria-selected": String(i === markert) });
+    li.append(svg(f.type === "forslag" ? IKON.lupe : IKON.klokke));
+    const tekst = el("span", { class: "tekst" });
+    const q = felt.value.trim();
+    // Som hos Google: det du har skrevet står vanlig, resten av forslaget står i fet skrift.
+    if (f.type !== "side" && q && f.tekst.toLocaleLowerCase("nb").startsWith(q.toLocaleLowerCase("nb"))) {
+      tekst.append(f.tekst.slice(0, q.length), el("b", {}, f.tekst.slice(q.length)));
+    } else tekst.append(f.tekst);
+    li.append(tekst);
+    if (f.type === "side") {
+      let vert = f.url;
+      try { vert = new URL(f.url).hostname.replace(/^www\./, ""); } catch { /* ok */ }
+      li.append(el("span", { class: "vert" }, vert));
+    }
+    if (f.type === "tidligere") {
+      const fjern = el("button", { type: "button", class: "fjern", title: "Fjern fra historikken", "aria-label": "Fjern " + f.tekst });
+      fjern.append(svg(IKON.kryss));
+      fjern.addEventListener("mousedown", async (e) => {
+        e.preventDefault(); e.stopPropagation();
+        await browser.storage.local.set({ sokehistorikk: glem(await tidligereSok(), f.tekst) });
+        oppdaterForslag();
+      });
+      li.append(fjern);
+    }
+    li.addEventListener("mousedown", (e) => { e.preventDefault(); velg(f); });
+    li.addEventListener("mousemove", () => { if (markert !== i) { markert = i; marker(); } });
+    liste.append(li);
+  });
+  const apen = forslag.length > 0 && document.activeElement === felt;
+  liste.hidden = !apen;
+  $("sok").classList.toggle("apen", apen);
+  felt.setAttribute("aria-expanded", String(apen));
+}
+function marker() {
+  [...liste.children].forEach((li, i) => li.setAttribute("aria-selected", String(i === markert)));
+  if (markert >= 0) felt.setAttribute("aria-activedescendant", "forslag-" + markert);
+  else felt.removeAttribute("aria-activedescendant");
+}
+function lukk() { forslag = []; markert = -1; tegn(); }
+const valgtForslag = () => (markert >= 0 && !liste.hidden ? forslag[markert] : null);
+function velg(f) {
+  if (f.type === "side") { location.href = f.url; return; }
+  felt.value = f.tekst;
+  ga(f.tekst);
+}
+
+let skrevet = "";
+async function oppdaterForslag() {
+  const q = felt.value;
+  skrevet = q;
+  const nr = ++teller;
+  if (kontroll) kontroll.abort();
+  kontroll = new AbortController();
+  const tidligere = await tidligereSok();
+  const [sider, google] = q.trim() ? await Promise.all([hentSider(q.trim()), hentGoogle(q.trim(), kontroll.signal)]) : [[], []];
+  if (nr !== teller) return;
+  forslag = slaSammen({ q, tidligere, sider, google });
+  markert = -1;
+  tegn();
+}
+let vent = null;
+felt.addEventListener("input", () => { clearTimeout(vent); vent = setTimeout(oppdaterForslag, 90); });
+felt.addEventListener("focus", oppdaterForslag);
+felt.addEventListener("blur", () => setTimeout(lukk, 0));
+felt.addEventListener("keydown", (e) => {
+  if (liste.hidden && (e.key === "ArrowDown" || e.key === "ArrowUp")) { oppdaterForslag(); return; }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
-    location.href = /^[a-z]+:\/\//i.test(q) ? q : "https://" + q;
+    const n = forslag.length;
+    markert = e.key === "ArrowDown" ? (markert + 1 >= n ? -1 : markert + 1) : (markert <= -1 ? n - 1 : markert - 1);
+    // Som hos Google: feltet viser forslaget du står på. Går du forbi siste, kommer det du skrev tilbake.
+    felt.value = markert >= 0 && forslag[markert].type !== "side" ? forslag[markert].tekst : skrevet;
+    marker();
+  } else if (e.key === "Escape" && !liste.hidden) {
+    e.preventDefault(); e.stopPropagation();
+    felt.value = skrevet; lukk();
   }
 });
 

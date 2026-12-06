@@ -155,8 +155,8 @@ test("skjold.cfg: riktig fil per plattform", () => {
 
 test("skjold.cfg: finner appen og mappen ved siden av", () => {
   const { o } = kjorCfg("1.42");
-  assert.deepEqual(o.finnSteder("mac", "/Applications/Skjold Nettleser.app/Contents/Resources"), {
-    gammel: "/Applications/Skjold Nettleser.app",
+  assert.deepEqual(o.finnSteder("mac", "/Applications/Skjold Bifrost.app/Contents/Resources"), {
+    gammel: "/Applications/Skjold Bifrost.app",
     forelder: "/Applications",
     ny: "/Applications/.skjold-bifrost-ny.app",
   });
@@ -165,10 +165,10 @@ test("skjold.cfg: finner appen og mappen ved siden av", () => {
     forelder: "/home/ola/Programmer",
     ny: "/home/ola/Programmer/skjold-nettleser.ny",
   });
-  assert.deepEqual(o.finnSteder("windows", "C:\\Programmer\\Skjold Nettleser\\firefox"), {
-    gammel: "C:\\Programmer\\Skjold Nettleser",
+  assert.deepEqual(o.finnSteder("windows", "C:\\Programmer\\Skjold Bifrost\\firefox"), {
+    gammel: "C:\\Programmer\\Skjold Bifrost",
     forelder: "C:\\Programmer",
-    ny: "C:\\Programmer\\Skjold Nettleser.ny",
+    ny: "C:\\Programmer\\Skjold Bifrost.ny",
   });
   assert.throws(() => o.finnSteder("mac", "/usr/lib/firefox"), /Skjold Bifrost\.app/);
   assert.throws(() => o.finnSteder("linux", "/usr/lib/firefox-esr"), /programmappen/);
@@ -179,9 +179,9 @@ test("skjold.cfg: finner appen og mappen ved siden av", () => {
 function falskMiljo(plattform, ekstra = {}) {
   const logg = [];
   const gred = {
-    mac: "/Applications/Skjold Nettleser.app/Contents/Resources",
+    mac: "/Applications/Skjold Bifrost.app/Contents/Resources",
     linux: "/home/ola/skjold-nettleser/firefox",
-    windows: "C:\\Programmer\\Skjold Nettleser\\firefox",
+    windows: "C:\\Programmer\\Skjold Bifrost\\firefox",
   }[plattform];
   const filer = {};
   const m = {

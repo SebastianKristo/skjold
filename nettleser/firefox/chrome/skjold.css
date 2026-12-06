@@ -1,11 +1,11 @@
-/* Skjold Nettleser – utseendet på selve Firefox-vinduet (faner, adressefelt, menyer, sidepanel).
+/* Skjold Bifrost – utseendet på selve Firefox-vinduet (faner, adressefelt, menyer, sidepanel).
  *
  * skjold.cfg laster filen ved oppstart, for alle profiler. Endre den, og start nettleseren på nytt.
  * Vil du bare endre farger, form eller skrift: endre DESIGN-TOKENS rett nedenfor. Resten bruker dem.
  *
  * Reglene gjelder bare nettleservinduet og Bibliotek-vinduet, aldri nettsider
  * (@-moz-document er lov i denne typen stilark).
- * Laget for Firefox ESR 128 og 140. Finn navn på elementer med Nettleserverktøy (Ctrl+Alt+Shift+I).
+ * Laget for Firefox ESR 140. Finn navn på elementer med Nettleserverktøy (Ctrl+Alt+Shift+I).
  */
 
 @-moz-document url("chrome://browser/content/browser.xhtml"), url-prefix("chrome://browser/content/places/") {
@@ -109,86 +109,224 @@
   color-scheme: dark !important;
 }
 
-/* ---------- vinduet og verktøylinjene ---------- */
+/* ---------- topplinjen: samme oppsett som Chrome ----------
+ * Fanelinje 42 px (fanene 34 px, festet til verktøylinjen), verktøylinje 46 px (adressefelt 36 px, runde knapper
+ * 34 px), bokmerkelinje 34 px. Valgt fane har samme farge som verktøylinjen og svinger ut nederst.
+ * Mål og farger står i tokenene under, så de kan finjusteres ett sted.
+ */
+:root {
+  --bf-ramme: var(--skjold-bakgrunn);       /* fanelinjen bak fanene */
+  --bf-verktoy: #1C1C1F;                    /* verktøylinjen, bokmerkelinjen og valgt fane */
+  --bf-felt: #0F0F11;                       /* adressefeltet */
+  --bf-felt-hover: #141417;
+  --bf-hover: rgba(255, 255, 255, .08);
+  --bf-trykk: rgba(255, 255, 255, .14);
+  --bf-skille: rgba(255, 255, 255, .16);
+  --bf-fanelinje: 42px;
+  --bf-fane: 34px;
+  --bf-fane-radius: 8px;
+  --bf-verktoylinje: 46px;
+  --bf-felthoyde: 36px;
+  --bf-knapp: 34px;
+  --bf-bokmerkelinje: 34px;
+
+  --tab-min-height: var(--bf-fane) !important;
+  --tab-block-margin: 0px !important;
+  --tab-min-width: 56px !important;
+  --tab-border-radius: var(--bf-fane-radius) !important;
+  --toolbar-bgcolor: var(--bf-verktoy) !important;
+  --tab-selected-bgcolor: var(--bf-verktoy) !important;
+  --toolbar-field-background-color: var(--bf-felt) !important;
+  --toolbar-field-focus-background-color: var(--bf-felt) !important;
+  --toolbar-field-border-color: transparent !important;
+  --toolbarbutton-border-radius: 999px !important;
+  --toolbarbutton-hover-background: var(--bf-hover) !important;
+  --toolbarbutton-active-background: var(--bf-trykk) !important;
+  --urlbar-min-height: var(--bf-felthoyde) !important;
+  --urlbar-container-height: var(--bf-verktoylinje) !important;
+}
 
 #navigator-toolbox {
-  background: var(--skjold-bakgrunn) !important;
+  background: var(--bf-ramme) !important;
   border-bottom: 1px solid var(--skjold-kant) !important;
 }
-#TabsToolbar, #nav-bar, #PersonalToolbar, #toolbar-menubar {
-  background: transparent !important;
+#TabsToolbar, #toolbar-menubar { background: var(--bf-ramme) !important; color: var(--skjold-tekst) !important; border: 0 !important; }
+#nav-bar, #PersonalToolbar {
+  background: var(--bf-verktoy) !important;
   color: var(--skjold-tekst) !important;
   border: 0 !important;
   box-shadow: none !important;
 }
-#nav-bar { padding-block: 4px !important; }
-#PersonalToolbar { padding-bottom: 4px !important; }
-#PersonalToolbar .bookmark-item { border-radius: var(--skjold-radius-knapp) !important; padding-inline: 8px !important; }
-
 toolbarbutton, .toolbarbutton-text, .tab-label, #urlbar-input, #searchbar, menupopup, panel, menuitem, menu, label {
   font-family: var(--skjold-skrift) !important;
 }
 
-/* ---------- faner: kapsler, gull rundt den valgte ---------- */
+/* Fanelinjen */
+#TabsToolbar { min-height: var(--bf-fanelinje) !important; }
+#TabsToolbar-customization-target { align-items: flex-end !important; }
+#tabbrowser-tabs { min-height: var(--bf-fanelinje) !important; align-items: flex-end !important; }
+#tabbrowser-arrowscrollbox { min-height: var(--bf-fane) !important; }
+/* Fanesøk (liste over alle faner) til venstre, som i Chrome. */
+#alltabs-button { order: -1 !important; margin-inline: 6px 2px !important; }
+#alltabs-button, #new-tab-button, #tabs-newtab-button { align-self: center !important; }
+#firefox-view-button { display: none !important; }
 
-#TabsToolbar { padding-inline: 6px !important; }
-.tabbrowser-tab { padding-inline: 2px !important; }
+.tabbrowser-tab {
+  min-height: var(--bf-fane) !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: visible !important;
+}
+.tabbrowser-tab:not([pinned]) { max-width: 240px !important; }
+.tabbrowser-tab .tab-stack { min-height: var(--bf-fane) !important; }
 .tabbrowser-tab .tab-background {
-  border-radius: var(--skjold-radius-fane) !important;
-  margin-block: 5px !important;
-  border: var(--skjold-fanekant) solid transparent !important;
-  box-shadow: none !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: var(--bf-fane-radius) var(--bf-fane-radius) 0 0 !important;
   outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
   background-image: none !important;
+  position: relative !important;
 }
-.tabbrowser-tab:hover:not([visuallyselected]) .tab-background {
-  background-color: var(--skjold-flate) !important;
+/* Mus over en fane: avrundet flate litt inn fra kantene. */
+.tabbrowser-tab:hover:not([visuallyselected], [selected]) .tab-background {
+  background: var(--bf-hover) !important;
+  margin: 4px 2px 4px !important;
+  border-radius: var(--bf-fane-radius) !important;
 }
+/* Valgt fane: samme farge som verktøylinjen, med utsvingte hjørner nederst. */
 .tabbrowser-tab:is([visuallyselected], [selected], [multiselected]) .tab-background {
-  background-color: var(--skjold-flate-2) !important;
-  border-color: var(--skjold-gull) !important;
+  background: var(--bf-verktoy) !important;
 }
-.tabbrowser-tab .tab-content { padding-inline: 12px !important; }
-.tabbrowser-tab .tab-label { font-size: var(--skjold-skriftstorrelse) !important; color: var(--skjold-dempet) !important; }
-.tabbrowser-tab:is([visuallyselected], [selected]) .tab-label { color: var(--skjold-tekst) !important; font-weight: 600 !important; }
-.tabbrowser-tab .tab-close-button { border-radius: 999px !important; }
+.tabbrowser-tab:is([visuallyselected], [selected]) .tab-background::before,
+.tabbrowser-tab:is([visuallyselected], [selected]) .tab-background::after {
+  content: "" !important;
+  position: absolute !important;
+  bottom: 0 !important;
+  width: var(--bf-fane-radius) !important;
+  height: var(--bf-fane-radius) !important;
+  pointer-events: none !important;
+}
+.tabbrowser-tab:is([visuallyselected], [selected]) .tab-background::before {
+  left: calc(-1 * var(--bf-fane-radius)) !important;
+  background: radial-gradient(circle at 0 0, transparent calc(var(--bf-fane-radius) - .5px), var(--bf-verktoy) var(--bf-fane-radius)) !important;
+}
+.tabbrowser-tab:is([visuallyselected], [selected]) .tab-background::after {
+  right: calc(-1 * var(--bf-fane-radius)) !important;
+  background: radial-gradient(circle at 100% 0, transparent calc(var(--bf-fane-radius) - .5px), var(--bf-verktoy) var(--bf-fane-radius)) !important;
+}
+/* Tynn skillelinje mellom faner som ikke er valgt. */
+.tabbrowser-tab::after {
+  content: "" !important;
+  position: absolute !important;
+  right: 0 !important;
+  top: 50% !important;
+  height: 18px !important;
+  margin-top: -9px !important;
+  border-right: 1px solid var(--bf-skille) !important;
+}
+.tabbrowser-tab:is([visuallyselected], [selected], :hover)::after,
+.tabbrowser-tab:has(+ .tabbrowser-tab:is([visuallyselected], [selected], :hover))::after,
+.tabbrowser-tab:last-of-type::after { border-color: transparent !important; }
+.tabbrowser-tab { position: relative !important; }
+
+.tabbrowser-tab .tab-content { padding-inline: 12px 8px !important; gap: 8px !important; }
+.tabbrowser-tab .tab-icon-image, .tabbrowser-tab .tab-throbber { width: 16px !important; height: 16px !important; }
+.tabbrowser-tab .tab-label { font-size: 12px !important; color: var(--skjold-dempet) !important; font-weight: 400 !important; }
+.tabbrowser-tab:is([visuallyselected], [selected]) .tab-label { color: var(--skjold-tekst) !important; }
+.tabbrowser-tab .tab-close-button {
+  width: 18px !important; height: 18px !important; padding: 3px !important;
+  border-radius: 999px !important; margin: 0 !important;
+}
+.tabbrowser-tab .tab-close-button:hover { background: var(--bf-trykk) !important; }
 .tabbrowser-tab:focus-visible .tab-background,
-.tabbrowser-tab[focus-visible] .tab-background { outline: 2px solid var(--skjold-gull) !important; outline-offset: 1px !important; }
+.tabbrowser-tab[focus-visible] .tab-background { outline: 2px solid var(--skjold-gull) !important; outline-offset: -2px !important; }
 .tab-loading-burst, .tab-line { display: none !important; }
 .tab-throbber[busy]::before, .tab-icon-pending { fill: var(--skjold-gull) !important; }
-/* Faner fra samme beholder (Containers) beholder fargen sin, som en tynn strek. */
 .tabbrowser-tab[usercontextid] .tab-context-line { border-radius: 2px !important; margin-inline: 12px !important; }
-
-#tabs-newtab-button, #new-tab-button { border-radius: 999px !important; }
+#tabs-newtab-button, #new-tab-button {
+  width: 28px !important; height: 28px !important; padding: 0 !important; margin-inline: 6px !important;
+  border-radius: 999px !important;
+}
+#tabs-newtab-button > .toolbarbutton-icon, #new-tab-button > .toolbarbutton-icon { padding: 6px !important; width: 28px !important; height: 28px !important; background: none !important; }
+#tabs-newtab-button:hover, #new-tab-button:hover { background: var(--bf-hover) !important; }
 #tabbrowser-arrowscrollbox::part(scrollbutton-up),
 #tabbrowser-arrowscrollbox::part(scrollbutton-down) { border-radius: 999px !important; }
 
-/* ---------- adressefeltet ---------- */
+/* Verktøylinjen: tilbake, frem, last på nytt, hjem, adressefeltet, så knappene til høyre. */
+#nav-bar { min-height: var(--bf-verktoylinje) !important; padding: 0 6px !important; }
+#nav-bar-customization-target { align-items: center !important; gap: 2px !important; }
+#nav-bar toolbarspring { display: none !important; }
+#nav-bar .toolbarbutton-1 { padding: 0 !important; margin: 0 !important; }
+#nav-bar .toolbarbutton-1 > .toolbarbutton-icon,
+#nav-bar .toolbarbutton-1 > .toolbarbutton-badge-stack {
+  width: var(--bf-knapp) !important; height: var(--bf-knapp) !important;
+  padding: calc((var(--bf-knapp) - 16px) / 2) !important;
+  border-radius: 999px !important;
+}
+#nav-bar .toolbarbutton-1:not([disabled]):hover > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) { background: var(--bf-hover) !important; }
+#nav-bar .toolbarbutton-1:not([disabled]):is([open], [checked], :hover:active) > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) { background: var(--bf-trykk) !important; }
+#back-button[disabled] > .toolbarbutton-icon, #forward-button[disabled] > .toolbarbutton-icon { opacity: .38 !important; }
 
+/* Adressefeltet: bred kapsel, mørkere enn linjen, uten kant. */
+#urlbar-container { flex: 1 1 auto !important; max-width: none !important; margin-inline: 6px !important; }
+#urlbar { --urlbar-height: var(--bf-felthoyde) !important; min-height: var(--bf-felthoyde) !important; }
+#urlbar:not([open]) { height: var(--bf-felthoyde) !important; }
 #urlbar-background, #searchbar {
-  border-radius: var(--skjold-radius-felt) !important;
-  background-color: var(--skjold-flate) !important;
-  border: 1px solid var(--skjold-kant) !important;
+  border-radius: calc(var(--bf-felthoyde) / 2) !important;
+  background-color: var(--bf-felt) !important;
+  border: 0 !important;
+  outline: none !important;
   box-shadow: none !important;
 }
-#urlbar:not([open]) > #urlbar-background { outline: none !important; }
+#urlbar:hover:not([focused]) > #urlbar-background { background-color: var(--bf-felt-hover) !important; }
 #urlbar[focused] > #urlbar-background, #searchbar:focus-within {
-  border-color: var(--skjold-gull) !important;
-  outline: none !important;
-  box-shadow: 0 0 0 3px var(--skjold-gull-glod) !important;
+  outline: 2px solid var(--skjold-gull) !important;
+  outline-offset: -2px !important;
+  box-shadow: none !important;
 }
 #urlbar[open] > #urlbar-background {
-  border-radius: calc(var(--skjold-radius) + 6px) !important;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, .55) !important;
+  border-radius: 18px !important;
+  background-color: var(--bf-verktoy) !important;
+  outline: 0 !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .6) !important;
 }
-#urlbar-input { color: var(--skjold-tekst) !important; }
+#urlbar-input-container { padding-inline: 4px 6px !important; }
+#urlbar-input { color: var(--skjold-tekst) !important; font-size: 14px !important; }
 #urlbar-input::placeholder { color: var(--skjold-dempet) !important; opacity: 1 !important; }
-#identity-box, #tracking-protection-icon-container, #urlbar .urlbar-icon,
-#identity-icon-box, #identity-permission-box { border-radius: 999px !important; }
-.urlbarView-row { border-radius: var(--skjold-radius) !important; }
-.urlbarView-row[selected] .urlbarView-row-inner { background-color: var(--skjold-flate-2) !important; }
+/* Sideinfo-knappen til venstre: rund brikke, som i Chrome. */
+#identity-box > box, #identity-icon-box, #identity-permission-box, #tracking-protection-icon-container {
+  border-radius: 999px !important;
+}
+#identity-icon-box { min-width: 28px !important; height: 28px !important; margin-inline-start: 2px !important; background: rgba(255, 255, 255, .06) !important; }
+#identity-icon-box:hover { background: var(--bf-hover) !important; }
+/* Startsiden vår er en utvidelse. Ikke vis «Utvidelse (Skjold Bifrost)» i feltet. */
+#identity-box.extensionPage #identity-icon-label { display: none !important; }
+#urlbar .urlbar-icon, #urlbar-go-button, #star-button-box, .urlbar-page-action {
+  border-radius: 999px !important;
+  width: 28px !important; height: 28px !important;
+}
+.urlbarView-row { border-radius: 10px !important; }
+.urlbarView-row[selected] .urlbarView-row-inner { background-color: var(--bf-hover) !important; }
 .urlbarView-url { color: var(--skjold-gull-lys) !important; font-family: var(--skjold-mono) !important; }
 .search-one-offs { border-top-color: var(--skjold-kant) !important; }
+
+/* Bokmerkelinjen: lav, runde knapper, «Andre bokmerker» helt til høyre med en skillelinje. */
+#PersonalToolbar { min-height: var(--bf-bokmerkelinje) !important; padding: 0 8px 4px !important; }
+#PersonalToolbar .bookmark-item {
+  height: 28px !important;
+  margin: 0 1px !important;
+  padding: 0 8px !important;
+  border-radius: 999px !important;
+  font-size: 12px !important;
+}
+#PersonalToolbar .bookmark-item:hover { background: var(--bf-hover) !important; }
+#PersonalToolbar .bookmark-item[open] { background: var(--bf-trykk) !important; }
+#PersonalToolbar .bookmark-item > .toolbarbutton-icon { width: 16px !important; height: 16px !important; margin-inline-end: 6px !important; }
+#PersonalToolbar .bookmark-item > .toolbarbutton-text { color: var(--skjold-tekst) !important; max-width: 160px !important; }
+#OtherBookmarks { border-inline-start: 1px solid var(--bf-skille) !important; border-radius: 0 999px 999px 0 !important; padding-inline-start: 12px !important; }
+#personal-toolbar-empty-description { font-size: 12px !important; color: var(--skjold-dempet) !important; }
 
 /* ---------- menyer og paneler ---------- */
 
@@ -235,6 +373,104 @@ notification-message, .notificationbox-stack notification {
 #placesView, #placesList, #placeContent, #placesToolbar, #detailsPane {
   background-color: var(--skjold-bakgrunn) !important;
   color: var(--skjold-tekst) !important;
+}
+
+} /* @-moz-document */
+
+/* ---------- Firefox sine egne sider: Innstillinger, Utvidelser, Oversikt, Nedlastinger, Passord, Profiler, feilsider ----------
+ * Samme farger, skrift og gullaksent som resten av Bifrost. Firefox-tegningene skjules.
+ */
+@-moz-document url-prefix("about:preferences"), url-prefix("about:settings"), url-prefix("about:addons"),
+  url-prefix("about:firefoxview"), url-prefix("about:downloads"), url-prefix("about:logins"),
+  url-prefix("about:profiles"), url-prefix("about:profilemanager"), url-prefix("about:editprofile"),
+  url-prefix("about:newprofile"), url-prefix("about:deleteprofile"), url-prefix("about:privatebrowsing"),
+  url-prefix("about:certerror"), url-prefix("about:neterror"), url-prefix("about:httpsonlyerror"),
+  url-prefix("about:sessionrestore"), url-prefix("about:tabcrashed"), url-prefix("about:welcomeback"),
+  url-prefix("about:blocked"), url-prefix("about:restartrequired"), url-prefix("about:policies"),
+  url-prefix("chrome://browser/content/places/"), url-prefix("chrome://mozapps/content/") {
+
+@font-face { font-family: "Skjold Sora"; font-weight: 400; src: local("Sora Regular"), local("Sora-Regular"), url("fonter/sora-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Skjold Sora"; font-weight: 600; src: local("Sora SemiBold"), local("Sora-SemiBold"), url("fonter/sora-latin-600-normal.woff2") format("woff2"); }
+
+:root {
+  color-scheme: dark !important;
+  --skjold-bakgrunn: #0B0B0C; --skjold-flate: #151516; --skjold-flate-2: #1E1E20; --skjold-flate-hover: #242427;
+  --skjold-kant: #2A2A2D; --skjold-tekst: #ECE8DF; --skjold-dempet: #A5A19A; --skjold-gull: #D9A441; --skjold-gull-lys: #F0C46A;
+
+  --background-color-canvas: var(--skjold-bakgrunn) !important;
+  --background-color-box: var(--skjold-flate) !important;
+  --background-color-box-info: var(--skjold-flate-2) !important;
+  --in-content-page-background: var(--skjold-bakgrunn) !important;
+  --in-content-box-background: var(--skjold-flate) !important;
+  --in-content-box-info-background: var(--skjold-flate-2) !important;
+  --in-content-page-color: var(--skjold-tekst) !important;
+  --in-content-text-color: var(--skjold-tekst) !important;
+  --in-content-deemphasized-text: var(--skjold-dempet) !important;
+  --in-content-box-border-color: var(--skjold-kant) !important;
+  --in-content-border-color: var(--skjold-kant) !important;
+  --in-content-item-hover: var(--skjold-flate-hover) !important;
+  --in-content-item-selected: var(--skjold-flate-2) !important;
+  --in-content-primary-button-background: var(--skjold-gull) !important;
+  --in-content-primary-button-background-hover: var(--skjold-gull-lys) !important;
+  --in-content-primary-button-text-color: var(--skjold-bakgrunn) !important;
+  --in-content-accent-color: var(--skjold-gull) !important;
+  --in-content-link-color: var(--skjold-gull-lys) !important;
+  --in-content-link-color-hover: var(--skjold-gull) !important;
+  --in-content-focus-outline-color: var(--skjold-gull) !important;
+  --text-color: var(--skjold-tekst) !important;
+  --text-color-deemphasized: var(--skjold-dempet) !important;
+  --border-color: var(--skjold-kant) !important;
+  --border-color-card: var(--skjold-kant) !important;
+  --border-color-interactive: var(--skjold-kant) !important;
+  --color-accent-primary: var(--skjold-gull) !important;
+  --color-accent-primary-hover: var(--skjold-gull-lys) !important;
+  --color-accent-primary-active: var(--skjold-gull) !important;
+  --link-color: var(--skjold-gull-lys) !important;
+  --link-color-hover: var(--skjold-gull) !important;
+  --focus-outline-color: var(--skjold-gull) !important;
+  --button-background-color-primary: var(--skjold-gull) !important;
+  --button-background-color-primary-hover: var(--skjold-gull-lys) !important;
+  --button-background-color-primary-active: var(--skjold-gull) !important;
+  --button-text-color-primary: var(--skjold-bakgrunn) !important;
+  --button-text-color-primary-hover: var(--skjold-bakgrunn) !important;
+  --button-background-color: var(--skjold-flate-2) !important;
+  --button-background-color-hover: var(--skjold-flate-hover) !important;
+  --card-background-color: var(--skjold-flate) !important;
+  --fxview-background-color: var(--skjold-bakgrunn) !important;
+  --fxview-background-color-secondary: var(--skjold-flate) !important;
+  --fxview-element-background-hover: var(--skjold-flate-hover) !important;
+  --fxview-text-primary-color: var(--skjold-tekst) !important;
+  --fxview-text-color-hover: var(--skjold-tekst) !important;
+  --fxview-primary-action-background: var(--skjold-gull) !important;
+  --newtab-primary-action-background: var(--skjold-gull) !important;
+  --border-radius-small: 8px !important;
+  --border-radius-medium: 12px !important;
+  --border-radius-large: 16px !important;
+  --font-family-system: "Skjold Sora", "Sora", system-ui, sans-serif !important;
+}
+html, body, :root { font-family: "Skjold Sora", "Sora", system-ui, sans-serif !important; }
+body, html { background-color: var(--skjold-bakgrunn) !important; color: var(--skjold-tekst) !important; }
+a, .text-link, a.link, .learnMore { color: var(--skjold-gull-lys) !important; }
+button.primary, .primary, moz-button[type="primary"], button[default] {
+  background-color: var(--skjold-gull) !important; color: var(--skjold-bakgrunn) !important; border-color: transparent !important;
+}
+button.primary:hover, .primary:hover { background-color: var(--skjold-gull-lys) !important; }
+button, select, input, moz-button, moz-card, .card { border-radius: 10px !important; }
+input[type="search"], .tabs-search, fxview-search-textbox, #searchInput, search-textbox { border-radius: 999px !important; }
+.category[selected], .category:hover, .page-section-header + ul .selected,
+fxview-category-button[selected], moz-page-nav-button[selected] {
+  color: var(--skjold-gull-lys) !important;
+  background-color: var(--skjold-flate-2) !important;
+}
+.category[selected]::before, moz-page-nav-button[selected]::before { background-color: var(--skjold-gull) !important; }
+moz-card, .card, card-container, .info-box-container, #errorPageContainer > div, .container {
+  background-color: var(--skjold-flate) !important;
+  border-color: var(--skjold-kant) !important;
+}
+/* Firefox-tegningene (reven, figurene på tomme sider og feilsider). Bifrost bruker ikke tegninger. */
+img[src^="chrome://browser/content/firefoxview/"], img[src*="/illustrations/"], .illustration, .empty-state-illustration,
+.image-container > img, img.image[src$=".svg"]:not([src^="chrome://branding/"]), .title-background {
+  display: none !important;
 }
 
 } /* @-moz-document */

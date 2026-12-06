@@ -207,7 +207,7 @@ test("to enheter synker bokmerker, historikk og faner via Skjold Cloud", { timeo
     sky.koder.get("ABCD-EFGH").godkjent = true;
     for (let i = 0; i < 40 && !A.lager.token; i++) await new Promise((r) => setTimeout(r, 200));
     assert.equal(A.lager.token, "skn_a");
-    assert.equal(A.lager.enhetNavn, "Skjold Nettleser på Mac");
+    assert.equal(A.lager.enhetNavn, "Skjold Bifrost på Mac");
     assert.equal(A.lager.forsteEnhet, true);
 
     await assert.rejects(A.melding({ type: "frase", frase: "kort" }), /minst 8/);
@@ -222,7 +222,7 @@ test("to enheter synker bokmerker, historikk og faner via Skjold Cloud", { timeo
   const nokkel = await importerNokkel(await utledNokkel(FRASE, EPOST));
   const fanerA = await dekodBlokk(sky.blokker["faner-a"].data, nokkel);
   assert.deepEqual(fanerA.faner, [{ tittel: "Fane A", url: "https://fane-a.eksempel.no/" }]);
-  assert.equal(fanerA.navn, "Skjold Nettleser på Mac");
+  assert.equal(fanerA.navn, "Skjold Bifrost på Mac");
   const bmA = await dekodBlokk(sky.blokker.bokmerker.data, nokkel);
   assert.deepEqual(bmA.poster.map((p) => p.sti.join("/") + " " + p.url).sort(), [
     "Verktøylinje https://skjold-lab.com/",
@@ -231,7 +231,7 @@ test("to enheter synker bokmerker, historikk og faner via Skjold Cloud", { timeo
 
   // 2. B kobles til (token rett inn) og skriver synkfrasen.
   sky.tokens.set("skn_b", { enhet: "b" });
-  Object.assign(B.lager, { token: "skn_b", epost: EPOST, enhet: "b", enhetNavn: "Skjold Nettleser på Linux", forsteEnhet: false });
+  Object.assign(B.lager, { token: "skn_b", epost: EPOST, enhet: "b", enhetNavn: "Skjold Bifrost på Linux", forsteEnhet: false });
   await som(B, async () => {
     await assert.rejects(B.melding({ type: "frase", frase: "feil frase her" }), /Feil synkfrase/);
     assert.ok(!B.lager.nokkel);
@@ -245,7 +245,7 @@ test("to enheter synker bokmerker, historikk og faner via Skjold Cloud", { timeo
     "toolbar_____|Skjold|https://skjold-lab.com/",
   ]);
   assert.ok(B.hist.has("https://h1.eksempel.no/"));
-  assert.deepEqual(B.lager.andreFaner.map((e) => [e.enhet, e.navn, e.faner.length]), [["a", "Skjold Nettleser på Mac", 1]]);
+  assert.deepEqual(B.lager.andreFaner.map((e) => [e.enhet, e.navn, e.faner.length]), [["a", "Skjold Bifrost på Mac", 1]]);
 
   // 3. A får Z og fanene til B.
   await som(A, () => A.melding({ type: "synk" }));
