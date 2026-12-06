@@ -1,10 +1,10 @@
-# Skjold Nettleser
+# Skjold Bifrost
 
 En privat nettleser fra Skjold Lab. Bokmerker, åpne faner og historikk synkes mellom enhetene dine via Skjold Cloud,
 kryptert fra ende til ende.
 
-**Bygger på Firefox ESR fra Mozilla.** Skjold Nettleser er en ferdig Firefox ESR med Skjold-oppsett, Skjold-tema og en
-Skjold-utvidelse lagt inn. Vi kompilerer ingenting. Skjold Nettleser er ikke laget eller støttet av Mozilla.
+**Bygger på Firefox ESR fra Mozilla.** Skjold Bifrost er en ferdig Firefox ESR med Skjold-oppsett, Skjold-tema og en
+Skjold-utvidelse lagt inn. Vi kompilerer ingenting. Skjold Bifrost er ikke laget eller støttet av Mozilla.
 Firefox og Firefox-logoen er varemerker for Mozilla Foundation. Firefox er fri programvare under Mozilla Public License
 2.0, og kildekoden finnes hos Mozilla.
 
@@ -19,9 +19,20 @@ Firefox og Firefox-logoen er varemerker for Mozilla Foundation. Firefox er fri p
 | `firefox/chrome/skjold.css` | Skjold-temaet for selve vinduet: faner, adressefelt, menyer og sidepanel |
 | `utvidelse/` | Skjold-utvidelsen: startsiden, popupen og synken. `lib/kjerne.js` er den rene logikken (testet i `test/`) |
 | `merke/` | Ikonet «Peiling» (kompasskive med navigasjonspil): `ikon.svg` med flis, `merke.svg` uten flis, PNG-er til Mac (1024, Apples rutenett), Linux (256) og mobil (`ikon-app-1024.png`) |
-| `lag.sh` | Laster ned Firefox ESR og lager Skjold Nettleser for Linux, Mac og Windows |
+| `lag.sh` | Laster ned Firefox ESR og lager Skjold Bifrost for Linux, Mac og Windows |
 | `docs/KONTRAKT.md` | Synk-kontrakten med Skjold Cloud. Alle utgavene følger den |
 | `android/` | Android-appen Skjold Bifrost (Kotlin, Compose, GeckoView). Se [android/README.md](android/README.md) |
+
+
+## Merket: Skjold Bifrost over alt
+
+`lag.sh` kjører `firefox/merk.py`, som bytter merkevare-filene inne i Firefox (`omni.ja`): navnet i menyer, dialoger
+og om-sider blir «Skjold Bifrost», og logoen og ikonene i `chrome://branding` blir Bifrost-merket fra
+`merke/firefox/`. Selve Firefox-koden endres ikke. På Windows får `firefox.exe` også Bifrost-ikonet (rcedit).
+Firefox-velkomsten og vilkårsdialogen er slått av, og temaet (`chrome/skjold.css`) gir også Firefox sine egne
+sider (Innstillinger, Utvidelser, Oversikt, Passord, feilsider) Skjold-farger.
+
+Profilmappen heter fortsatt «Skjold Nettleser», så profiler fra før navnebyttet følger med.
 
 ## Personvern
 
@@ -69,7 +80,7 @@ For testing kan Cloud-adressen overstyres: sett `skyBase` i utvidelsens `storage
 - **Vinduet** (faner, adressefelt, menyer): `firefox/chrome/skjold.css`. Øverst står **design-tokens**: farger,
   avrunding, fanehøyde og skrift. Endre dem, og alt annet følger etter. `--skjold-radius-fane: 999px` gir kapsler,
   `8px` gir firkantede faner. I en installert nettleser ligger filen i `chrome/` ved siden av programmet
-  (på Mac: `Skjold Nettleser.app/Contents/Resources/chrome/`). Start nettleseren på nytt etter en endring.
+  (på Mac: `Skjold Bifrost.app/Contents/Resources/chrome/`). Start nettleseren på nytt etter en endring.
   Finn navn på elementer med Nettleserverktøy (Ctrl+Alt+Shift+I, krever `devtools.chrome.enabled`).
 - **Startsiden og popupen:** `utvidelse/felles/skjold.css` (farger og skrift), `utvidelse/start/` og `utvidelse/popup/`.
 - **Ikonet:** `merke/ikon.svg` og PNG-ene ved siden av.
@@ -92,11 +103,11 @@ rotmappen på Linux og Windows, `Contents/Resources/` på Mac.
 
 - **Linux:** mappen `skjold-nettleser/` med `skjold-nettleser` (start), `installer.sh` (legger den i programmenyen)
   og en `.desktop`-fil.
-- **Mac:** appen får navnet «Skjold Nettleser» og Skjold-ikonet, og signeres på nytt lokalt (ad hoc). Den er ikke
+- **Mac:** appen får navnet «Skjold Bifrost» og Skjold-ikonet, og signeres på nytt lokalt (ad hoc). Den er ikke
   notarisert: første gang må du høyreklikke og velge **Åpne**.
-- **Windows:** en bærbar mappe med «Skjold Nettleser.cmd». Ingen installasjon.
+- **Windows:** en bærbar mappe med «Skjold Bifrost.cmd». Ingen installasjon.
 
-Firefox gir hver installasjonsmappe sin egen profil. Skjold Nettleser blandes derfor ikke med en vanlig Firefox.
+Firefox gir hver installasjonsmappe sin egen profil. Skjold Bifrost blandes derfor ikke med en vanlig Firefox.
 
 Arbeidsflyten `.github/workflows/nettleser.yml` kjører testene og lager alle tre. Bygg fra `main` havner i
 `nettleser-latest` (se «Oppdatering inne i appen»). En tagg `nettleser-v*` lager i tillegg en egen utgivelse med filene.

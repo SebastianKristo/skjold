@@ -1,4 +1,4 @@
-// Bakgrunnen i Skjold Nettleser: kobling til Skjold Cloud og synk av bokmerker, historikk og faner.
+// Bakgrunnen i Skjold Bifrost: kobling til Skjold Cloud og synk av bokmerker, historikk og faner.
 // Kontrakten står i nettleser/docs/KONTRAKT.md. Ren logikk ligger i lib/kjerne.js.
 
 import {
@@ -26,7 +26,7 @@ async function skyBase() {
 async function enhetsnavn() {
   const { os } = await browser.runtime.getPlatformInfo();
   const navn = { mac: "Mac", win: "Windows", linux: "Linux" }[os] || os;
-  return "Skjold Nettleser på " + navn;
+  return "Skjold Bifrost på " + navn;
 }
 
 async function settStatus(endring) {

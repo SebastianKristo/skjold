@@ -1,5 +1,5 @@
 # Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk (server og app), Skjold Bilder,
-# Skjold Drive, Skjold Kontor, Skjold Skriv, Skjold Notat, Skjold Stack, Skjold Backup, Skjold Glimt, Skjold Nettleser og Skjold Oppdaterer.
+# Skjold Drive, Skjold Kontor, Skjold Skriv, Skjold Notat, Skjold Stack, Skjold Backup, Skjold Glimt, Skjold Bifrost og Skjold Oppdaterer.
 # Ingen hemmeligheter og ingen publisering – trygt for bidrag utenfra. Utgivelsene ligger i .github/workflows-venter/
 # til overgangen er ferdig (se docs/MIGRERING.md).
 name: Sjekk
@@ -273,7 +273,7 @@ jobs:
         run: node ../scripts/sjekk-pwa.mjs public
 
   nettleser:
-    name: Skjold Nettleser (nettleser/)
+    name: Skjold Bifrost (nettleser/)
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: nettleser } }
     steps:

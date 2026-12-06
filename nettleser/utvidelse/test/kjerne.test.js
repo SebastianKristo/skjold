@@ -171,9 +171,9 @@ test("lagFaner: bare http(s) og aldri private vinduer", () => {
     { title: "Privat", url: "https://hemmelig.no/", incognito: true },
     { title: "Om", url: "about:preferences" },
     { title: "", url: "http://b.no/" },
-  ], "Skjold Nettleser på Linux", 123);
+  ], "Skjold Bifrost på Linux", 123);
   assert.deepEqual(f, {
-    v: 1, navn: "Skjold Nettleser på Linux", t: 123,
+    v: 1, navn: "Skjold Bifrost på Linux", t: 123,
     faner: [{ tittel: "A", url: "https://a.no/" }, { tittel: "http://b.no/", url: "http://b.no/" }],
   });
 });
