@@ -14,30 +14,43 @@ main { flex: 1; width: min(720px, 100% - 32px); margin: 0 auto; display: flex; f
 .logo img { width: 78px; height: 78px; filter: drop-shadow(0 10px 22px rgba(37, 99, 235, .35)); }
 .logo span { font-size: clamp(44px, 7vw, 64px); font-weight: 600; letter-spacing: -.03em; }
 
-#sok { position: relative; width: 100%; }
-#sok .lupe { position: absolute; left: 22px; top: 50%; transform: translateY(-50%); color: #5F6368; pointer-events: none; }
-#sok input { font-size: 17px; height: 56px; padding: 0 24px 0 56px; border-radius: 999px; border: 0; background: #fff; color: #1F1F1F;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
-#sok input::placeholder { color: #70757A; }
-#sok input:focus { outline: none; box-shadow: 0 0 0 3px rgba(79, 209, 245, .45), 0 2px 10px rgba(0, 0, 0, .35); }
+/* Søkefeltet som hos Google (mørkt): en boks som vokser nedover over siden når forslagene vises, med AI-modus til
+ * høyre og knappene «Google-søk» og «Jeg prøver lykken» nederst. Fargene er Googles mørke, så det kjennes likt. */
+.sok-plass { position: relative; width: 100%; height: 52px; }
+#sok { --g-flate: #303134; --g-kant: #5F6368; --g-tekst: #E8EAED; --g-dempet: #9AA0A6; --g-hover: #3C4043;
+  position: absolute; z-index: 20; top: 0; left: 0; right: 0;
+  background: var(--g-flate); color: var(--g-tekst); border: 1px solid var(--g-kant); border-radius: 26px; overflow: hidden; }
+#sok:hover, #sok:focus-within { background: #35363A; border-color: transparent; box-shadow: 0 1px 6px rgba(0, 0, 0, .5); }
+#sok.apen { border-radius: 26px; background: #35363A; border-color: var(--g-kant); box-shadow: 0 4px 12px rgba(0, 0, 0, .55); }
+#sok .felt { display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 6px 0 18px; }
+#sok .lupe { color: var(--g-dempet); flex-shrink: 0; }
+#sok input { flex: 1; min-width: 0; height: 100%; font-size: 16px; padding: 0; border: 0; background: none; color: var(--g-tekst); outline: none; box-shadow: none; }
+#sok input::placeholder { color: var(--g-dempet); }
 #sok input::-moz-search-clear-button, #sok input::-webkit-search-cancel-button { display: none; }
+#sok .ki { display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px 0 16px; border: 0; border-radius: 999px;
+  background: #3C4043; color: var(--g-tekst); font: inherit; font-size: 15px; cursor: pointer; flex-shrink: 0; }
+#sok .ki:hover { background: #4A4E52; }
 
-/* Forslagene: feltet og listen blir én hvit boks, som hos Google. */
-#sok.apen input { border-radius: 28px 28px 0 0; box-shadow: 0 4px 14px rgba(0, 0, 0, .45); }
-#sok.apen input:focus { box-shadow: 0 4px 14px rgba(0, 0, 0, .45); }
-.forslag { position: absolute; z-index: 20; left: 0; right: 0; top: 56px; margin: 0; padding: 0 0 12px; list-style: none;
-  background: #fff; color: #1F1F1F; border-radius: 0 0 28px 28px; box-shadow: 0 12px 18px rgba(0, 0, 0, .45); text-align: left; }
-.forslag::before { content: ""; display: block; height: 1px; margin: 0 20px 8px; background: #E8EAED; }
-.forslag li { display: flex; align-items: center; gap: 16px; min-height: 40px; padding: 0 12px 0 22px; cursor: pointer; font-size: 16px; }
-.forslag li[aria-selected="true"] { background: #F1F3F4; }
-.forslag .ikon { display: grid; place-items: center; color: #70757A; flex-shrink: 0; }
-.forslag .tekst { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.forslag .tekst b { font-weight: 600; }
-.forslag li.f-tidligere .tekst { color: #681DA8; }
-.forslag .vert { color: #70757A; font-size: 13px; font-family: var(--mono); flex-shrink: 0; }
-.forslag .fjern { border: 0; background: none; color: #70757A; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; visibility: hidden; }
+.forslag, #sok .knapper { display: none; }
+#sok.apen .forslag { display: block; margin: 0; padding: 6px 0 4px; list-style: none; text-align: left; border-top: 1px solid var(--g-kant); }
+#sok.apen .knapper { display: flex; justify-content: center; gap: 12px; padding: 14px 0 18px; }
+.forslag li { display: flex; align-items: center; gap: 14px; min-height: 40px; padding: 0 12px 0 18px; cursor: pointer; font-size: 16px; }
+.forslag li[aria-selected="true"] { background: var(--g-hover); }
+.forslag .ikon { display: grid; place-items: center; width: 20px; color: var(--g-dempet); flex-shrink: 0; }
+.forslag .bilde { width: 36px; height: 36px; margin: 4px -8px 4px -8px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: #fff; }
+.forslag li.f-ting { min-height: 48px; }
+.forslag .tekst { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--g-tekst); }
+.forslag .tekst b { font-weight: 700; color: #fff; }
+.forslag .tittel { display: block; overflow: hidden; text-overflow: ellipsis; }
+.forslag .beskrivelse { display: block; font-size: 13px; color: var(--g-dempet); overflow: hidden; text-overflow: ellipsis; }
+.forslag li.f-tidligere .tekst { color: #C58AF9; }
+.forslag .vert { color: var(--g-dempet); font-size: 13px; flex-shrink: 0; }
+.forslag .fjern { border: 0; background: none; color: var(--g-dempet); width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; visibility: hidden; }
 .forslag li:hover .fjern, .forslag li[aria-selected="true"] .fjern { visibility: visible; }
-.forslag .fjern:hover { background: #E8EAED; color: #1F1F1F; }
+.forslag .fjern:hover { background: #4A4E52; color: var(--g-tekst); }
+.gknapp { height: 36px; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; background: #3C4043; color: var(--g-tekst);
+  font: inherit; font-size: 14px; cursor: pointer; }
+.gknapp:hover { border-color: var(--g-kant); background: #44484C; }
 
 .snarveier { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 6px; margin-top: 44px; max-width: 700px; }
 .snarvei { width: 104px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 4px; border-radius: 14px;
