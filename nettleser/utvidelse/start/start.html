@@ -15,8 +15,38 @@
     <button type="button" class="apper-knapp" id="apperKnapp" aria-label="Skjold-tjenestene" aria-haspopup="true" aria-expanded="false">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg>
     </button>
-    <span class="avatar" id="avatar" title="Ikke koblet til Skjold Cloud">?</span>
+    <button type="button" class="avatar" id="avatar" title="Ikke koblet til Skjold Cloud" aria-haspopup="true" aria-expanded="false">?</button>
   </nav>
+
+  <div class="konto" id="konto" hidden role="dialog" aria-label="Skjold-kontoen">
+    <div class="konto-topp">
+      <span id="kontoStatus">Ikke koblet til Skjold Cloud</span>
+      <a id="kontoCloud" href="#" hidden>Åpne Skjold Cloud</a>
+      <button type="button" class="konto-lukk" id="kontoLukk" aria-label="Lukk">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="konto-kort">
+      <div class="konto-hoved">
+        <span class="konto-bilde" id="kontoBilde">?</span>
+        <div class="konto-navn"><b id="kontoNavn">Ikke koblet til</b><span id="kontoEpost">Koble til for å synke bokmerker og faner</span></div>
+      </div>
+    </div>
+    <div class="konto-rader">
+      <button type="button" class="konto-rad" id="kontoKoble">
+        <span class="konto-ikon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+        <span id="kontoKobleTekst">Koble til Skjold Cloud</span>
+      </button>
+      <button type="button" class="konto-rad" id="kontoUt" hidden>
+        <span class="konto-ikon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"/></svg></span>
+        <span>Logg ut av Skjold Cloud</span>
+      </button>
+    </div>
+    <a class="konto-administrer" id="kontoAdministrer" href="#" hidden>
+      <img src="../felles/merke.svg" alt=""> Administrer Skjold-kontoen
+    </a>
+    <div class="konto-bunn">Hver Bifrost-profil kobles til Skjold Cloud for seg. Bytt profil med profilknappen øverst.</div>
+  </div>
 
   <div class="apper" id="apper" hidden role="menu">
     <a class="apper-cloud" id="apperCloud" href="#">

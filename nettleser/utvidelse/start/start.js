@@ -188,10 +188,48 @@ async function snarveier() {
 }
 snarveier();
 
-// Profilbildet: forbokstaven i Skjold-kontoen.
-browser.runtime.sendMessage({ type: "meg" }).then((m) => {
-  if (m && m.epost) { $("avatar").textContent = m.epost[0].toUpperCase(); $("avatar").title = m.epost; }
-}).catch(() => {});
+// Profilbildet og kontoboksen: Skjold-kontoen i denne profilen.
+let cloudUrl = null;
+async function fyllKonto() {
+  let m = null, t = null;
+  try { m = await browser.runtime.sendMessage({ type: "meg" }); } catch { /* ikke koblet */ }
+  try { t = await browser.runtime.sendMessage({ type: "tjenester" }); } catch { /* ok */ }
+  const epost = m && m.epost;
+  const bokstav = epost ? epost[0].toUpperCase() : "?";
+  $("avatar").textContent = bokstav;
+  $("avatar").title = epost ? "Skjold-kontoen: " + epost : "Ikke koblet til Skjold Cloud";
+  $("kontoBilde").textContent = bokstav;
+  const konto = t && t.apper && t.apper.find((a) => a.id === "konto");
+  const cloud = t && t.apper && t.apper.find((a) => a.id === "cloud");
+  cloudUrl = cloud && cloud.url;
+  $("kontoStatus").textContent = epost ? "Koblet til Skjold Cloud" : "Ikke koblet til Skjold Cloud";
+  $("kontoCloud").hidden = !cloudUrl;
+  if (cloudUrl) $("kontoCloud").href = cloudUrl;
+  $("kontoNavn").textContent = epost ? epost.split("@")[0] : "Ikke koblet til";
+  $("kontoEpost").textContent = epost || "Koble til for å synke bokmerker og faner";
+  $("kontoKobleTekst").textContent = epost ? "Koble til en annen konto" : "Koble til Skjold Cloud";
+  $("kontoUt").hidden = !epost;
+  $("kontoAdministrer").hidden = !(konto && konto.url);
+  if (konto && konto.url) $("kontoAdministrer").href = konto.url;
+}
+fyllKonto();
+const kontoPanel = $("konto"), avatarKnapp = $("avatar");
+function visKonto(apen) {
+  kontoPanel.hidden = !apen;
+  avatarKnapp.setAttribute("aria-expanded", String(apen));
+  if (apen) fyllKonto();
+}
+avatarKnapp.addEventListener("click", (e) => { e.stopPropagation(); visKonto(kontoPanel.hidden); });
+$("kontoLukk").addEventListener("click", () => visKonto(false));
+document.addEventListener("click", (e) => { if (!kontoPanel.hidden && !kontoPanel.contains(e.target)) visKonto(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") visKonto(false); });
+// Koblingen (kode på Skjold Cloud) skjer i popupen. Den åpnes som egen fane her.
+$("kontoKoble").addEventListener("click", () => browser.tabs.create({ url: browser.runtime.getURL("popup/popup.html") }));
+$("kontoUt").addEventListener("click", async () => {
+  if (!confirm("Logge ut av Skjold Cloud i denne profilen? Bokmerker og faner blir liggende her, men synkes ikke lenger.")) return;
+  try { await browser.runtime.sendMessage({ type: "koble-fra" }); } catch { /* ok */ }
+  fyllKonto();
+});
 
 // Skjold-tjenestene (rutenettknappen)
 const knapp = $("apperKnapp"), panel = $("apper");
