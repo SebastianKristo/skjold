@@ -115,20 +115,31 @@
  * Mål og farger står i tokenene under, så de kan finjusteres ett sted.
  */
 :root {
-  --bf-ramme: var(--skjold-bakgrunn);       /* fanelinjen bak fanene */
-  --bf-verktoy: #1C1C1F;                    /* verktøylinjen, bokmerkelinjen og valgt fane */
-  --bf-felt: #0F0F11;                       /* adressefeltet */
-  --bf-felt-hover: #141417;
+  /* Målt fra skjermbilder (Mac, 2x). Fargene er den mørke grønne fargen fra bildene. */
+  --bf-ramme: #1C211B;                      /* fanelinjen bak fanene */
+  --bf-verktoy: #383D36;                    /* verktøylinjen, bokmerkelinjen, valgt fane og fanesøk-knappen */
+  --bf-felt: #222721;                       /* adressefeltet når det ikke er i bruk */
+  --bf-felt-hover: #2A2F29;
+  --bf-felt-ring: #C0CAB9;                  /* ringen rundt adressefeltet når du skriver */
+  --bf-brikke: #414A3D;                     /* profilbrikken og oppdateringsbrikken */
+  --bf-brikke-hover: #4A5446;
+  --bf-tekst: #E3E5DF;
+  --bf-ikon: #C7CBC2;
   --bf-hover: rgba(255, 255, 255, .08);
   --bf-trykk: rgba(255, 255, 255, .14);
-  --bf-skille: rgba(255, 255, 255, .16);
-  --bf-fanelinje: 42px;
+  --bf-skille: #4F544C;
+  --bf-bunnlinje: #474745;
+  --bf-skrift: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --bf-fanelinje: 40px;
   --bf-fane: 34px;
-  --bf-fane-radius: 8px;
+  --bf-fane-radius: 10px;
   --bf-verktoylinje: 46px;
   --bf-felthoyde: 36px;
   --bf-knapp: 34px;
   --bf-bokmerkelinje: 34px;
+  --toolbarbutton-icon-fill: var(--bf-ikon) !important;
+  --toolbar-field-color: var(--bf-tekst) !important;
+  --toolbar-color: var(--bf-tekst) !important;
 
   --tab-min-height: var(--bf-fane) !important;
   --tab-block-margin: 0px !important;
@@ -148,8 +159,11 @@
 
 #navigator-toolbox {
   background: var(--bf-ramme) !important;
-  border-bottom: 1px solid var(--skjold-kant) !important;
+  border-bottom: 1px solid var(--bf-bunnlinje) !important;
+  font-family: var(--bf-skrift) !important;
 }
+/* Topplinjen bruker systemskriften, som Chrome (San Francisco på Mac, Segoe UI på Windows). */
+#navigator-toolbox :is(toolbarbutton, .toolbarbutton-text, .tab-label, #urlbar-input, label) { font-family: var(--bf-skrift) !important; }
 #TabsToolbar, #toolbar-menubar { background: var(--bf-ramme) !important; color: var(--skjold-tekst) !important; border: 0 !important; }
 #nav-bar, #PersonalToolbar {
   background: var(--bf-verktoy) !important;
@@ -172,7 +186,13 @@ toolbarbutton, .toolbarbutton-text, .tab-label, #urlbar-input, #searchbar, menup
 .tabbrowser-tab:not([pinned]) { flex: 0 1 240px !important; width: 240px !important; min-width: var(--tab-min-width) !important; }
 #tabbrowser-tabs:not([overflow]) ~ #new-tab-button { display: none !important; }
 /* Fanesøk (liste over alle faner) til venstre, som i Chrome. */
-#alltabs-button { order: -1 !important; margin-inline: 6px 2px !important; }
+#alltabs-button { order: -1 !important; margin-inline: 12px 8px !important; }
+/* Fanesøk-knappen: avrundet firkant 28 px i verktøylinjens farge, som i Chrome. */
+#alltabs-button > .toolbarbutton-badge-stack, #alltabs-button > .toolbarbutton-icon {
+  width: 28px !important; height: 28px !important; padding: 6px !important;
+  border-radius: 8px !important; background: var(--bf-verktoy) !important;
+}
+#alltabs-button:hover > :is(.toolbarbutton-badge-stack, .toolbarbutton-icon) { background: #42473F !important; }
 #alltabs-button, #new-tab-button, #tabs-newtab-button { align-self: center !important; }
 #firefox-view-button { display: none !important; }
 
@@ -236,10 +256,10 @@ toolbarbutton, .toolbarbutton-text, .tab-label, #urlbar-input, #searchbar, menup
 .tabbrowser-tab:last-of-type::after { border-color: transparent !important; }
 .tabbrowser-tab { position: relative !important; }
 
-.tabbrowser-tab .tab-content { padding-inline: 12px 8px !important; gap: 8px !important; }
+.tabbrowser-tab .tab-content { padding-inline: 9px 9px !important; gap: 9px !important; }
 .tabbrowser-tab .tab-icon-image, .tabbrowser-tab .tab-throbber { width: 16px !important; height: 16px !important; }
-.tabbrowser-tab .tab-label { font-size: 12px !important; color: var(--skjold-dempet) !important; font-weight: 400 !important; }
-.tabbrowser-tab:is([visuallyselected], [selected]) .tab-label { color: var(--skjold-tekst) !important; }
+.tabbrowser-tab .tab-label { font-size: 13px !important; color: #B9BDB4 !important; font-weight: 400 !important; }
+.tabbrowser-tab:is([visuallyselected], [selected]) .tab-label { color: var(--bf-tekst) !important; }
 .tabbrowser-tab .tab-close-button {
   width: 18px !important; height: 18px !important; padding: 3px !important;
   border-radius: 999px !important; margin: 0 !important;
@@ -286,8 +306,10 @@ toolbarbutton, .toolbarbutton-text, .tab-label, #urlbar-input, #searchbar, menup
   box-shadow: none !important;
 }
 #urlbar:hover:not([focused]) > #urlbar-background { background-color: var(--bf-felt-hover) !important; }
+/* Når du skriver: samme farge som linjen, med en lys ring. */
 #urlbar[focused] > #urlbar-background, #searchbar:focus-within {
-  outline: 2px solid var(--skjold-gull) !important;
+  background-color: var(--bf-verktoy) !important;
+  outline: 2px solid var(--bf-felt-ring) !important;
   outline-offset: -2px !important;
   box-shadow: none !important;
 }
@@ -298,7 +320,7 @@ toolbarbutton, .toolbarbutton-text, .tab-label, #urlbar-input, #searchbar, menup
   box-shadow: 0 8px 28px rgba(0, 0, 0, .6) !important;
 }
 #urlbar-input-container { padding-inline: 4px 6px !important; }
-#urlbar-input { color: var(--skjold-tekst) !important; font-size: 14px !important; }
+#urlbar-input { color: var(--bf-tekst) !important; font-size: 15px !important; }
 #urlbar-input::placeholder { color: var(--skjold-dempet) !important; opacity: 1 !important; }
 /* Sideinfo-knappen til venstre: rund brikke, som i Chrome. */
 #identity-box > box, #identity-icon-box, #identity-permission-box, #tracking-protection-icon-container {
@@ -346,19 +368,42 @@ toolbarbutton, .toolbarbutton-text, .tab-label, #urlbar-input, #searchbar, menup
 .urlbarView-button-dismiss, .urlbarView-button-block, .urlbarView-button-menu { border-radius: 999px !important; }
 #urlbar[open] #urlbar-input::selection { background: #3A5A8C !important; color: #fff !important; }
 
+/* Brikkene til høyre (profil og «Ny Bifrost tilgjengelig»): kapsler 34 px med tekst, som i Chrome. */
+#nav-bar .skjold-brikke { padding: 0 !important; margin-inline: 4px 0 !important; }
+#nav-bar .skjold-brikke > .toolbarbutton-icon { display: none !important; }
+#nav-bar .skjold-brikke > .toolbarbutton-text {
+  display: flex !important; align-items: center !important; gap: 8px !important;
+  height: 34px !important; min-height: 34px !important; padding: 0 14px 0 5px !important;
+  border-radius: 999px !important; background: var(--bf-brikke) !important;
+  color: var(--bf-tekst) !important; font-size: 13px !important; font-weight: 500 !important;
+}
+#nav-bar .skjold-brikke:hover > .toolbarbutton-text { background: var(--bf-brikke-hover) !important; }
+#skjold-profil-brikke > .toolbarbutton-text::before {
+  content: "" !important; width: 24px !important; height: 24px !important; border-radius: 50% !important;
+  background: var(--skjold-profil-bilde, #7FA36B) center / cover no-repeat !important;
+}
+#skjold-oppdater-brikke { order: 1 !important; }
+#skjold-oppdater-brikke > .toolbarbutton-text { padding-inline: 16px 16px !important; }
+#skjold-oppdater-brikke[hidden] { display: none !important; }
+/* Menyknappen som tre prikker (⋮) helt til høyre. */
+#PanelUI-menu-button { list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='context-fill'%3E%3Ccircle cx='8' cy='3' r='1.6'/%3E%3Ccircle cx='8' cy='8' r='1.6'/%3E%3Ccircle cx='8' cy='13' r='1.6'/%3E%3C/svg%3E") !important; }
+/* Skillelinje før nedlastinger, som i Chrome. */
+#downloads-button { border-inline-start: 1px solid var(--bf-skille) !important; padding-inline-start: 6px !important; margin-inline-start: 6px !important; }
+
 /* Bokmerkelinjen: lav, runde knapper, «Andre bokmerker» helt til høyre med en skillelinje. */
 #PersonalToolbar { min-height: var(--bf-bokmerkelinje) !important; padding: 0 8px 4px !important; }
 #PersonalToolbar .bookmark-item {
   height: 28px !important;
-  margin: 0 1px !important;
+  margin: 0 2px !important;
   padding: 0 8px !important;
   border-radius: 999px !important;
-  font-size: 12px !important;
+  font-size: 13px !important;
 }
 #PersonalToolbar .bookmark-item:hover { background: var(--bf-hover) !important; }
 #PersonalToolbar .bookmark-item[open] { background: var(--bf-trykk) !important; }
 #PersonalToolbar .bookmark-item > .toolbarbutton-icon { width: 16px !important; height: 16px !important; margin-inline-end: 6px !important; }
-#PersonalToolbar .bookmark-item > .toolbarbutton-text { color: var(--skjold-tekst) !important; max-width: 160px !important; }
+#PersonalToolbar .bookmark-item > .toolbarbutton-text { color: var(--bf-tekst) !important; max-width: 150px !important; }
+#PersonalToolbar .bookmark-item > .toolbarbutton-icon { margin-inline-end: 8px !important; }
 #OtherBookmarks { border-inline-start: 1px solid var(--bf-skille) !important; border-radius: 0 999px 999px 0 !important; padding-inline-start: 12px !important; }
 #personal-toolbar-empty-description { font-size: 12px !important; color: var(--skjold-dempet) !important; }
 
