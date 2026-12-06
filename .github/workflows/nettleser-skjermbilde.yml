@@ -5,7 +5,7 @@ name: Nettleser – skjermbilder av menyene
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
     paths: ['nettleser/firefox/**', '.github/workflows/nettleser-skjermbilde.yml']
 permissions:
   contents: read
