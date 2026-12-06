@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   tilBase64url, fraBase64url, salt, utledNokkel, importerNokkel, kodBlokk, dekodBlokk, gunzip,
-  flatBokmerker, flettBokmerker, bokmerkeEndringer, sammeBokmerker, bokmerkeNokkel,
+  flatBokmerker, flettBokmerker, bokmerkeEndringer, sammeBokmerker, bokmerkeNokkel, rotMapper,
   flettHistorikk, nyHistorikk, sammeHistorikk, lagFaner, kodInnenforGrense, MAKS_DATA, RUNDER,
 } from "../lib/kjerne.js";
 import { lagSky } from "../lib/sky.js";
@@ -219,4 +219,22 @@ test("sky: kall, Bearer-token, 202 mens den venter og 409 ved konflikt", async (
   assert.deepEqual(JSON.parse(logg[2].init.body), { data: "d" });
 
   await assert.rejects(sky.meg(), (e) => e.status === 401);
+});
+
+test("Chromium: rotmappene 1, 2 og 3 får samme navn som i Firefox", () => {
+  const tre = [{ id: "0", children: [
+    { id: "1", title: "Bokmerkelinje", children: [{ id: "10", title: "A", url: "https://a.no/", dateAdded: 1, parentId: "1" }] },
+    { id: "2", title: "Andre bokmerker", children: [{ id: "11", title: "Mappe", children: [{ id: "12", title: "B", url: "https://b.no/", parentId: "11" }] }] },
+    { id: "3", title: "Mobil", children: [] },
+  ] }];
+  const flat = flatBokmerker(tre);
+  assert.deepEqual(flat.map((p) => [p.sti.join("/"), p.url]), [["Verktøylinje", "https://a.no/"], ["Andre/Mappe", "https://b.no/"]]);
+  const r = rotMapper(tre);
+  assert.deepEqual(r.navn, { "Verktøylinje": "1", Andre: "2", Meny: "2" });
+  assert.ok(r.ider.has("3"));
+});
+
+test("Firefox: rotMapper finner alle tre", () => {
+  const tre = [{ id: "root________", children: ["toolbar_____", "menu________", "unfiled_____", "mobile______"].map((id) => ({ id, children: [] })) }];
+  assert.deepEqual(rotMapper(tre).navn, { "Verktøylinje": "toolbar_____", Meny: "menu________", Andre: "unfiled_____" });
 });

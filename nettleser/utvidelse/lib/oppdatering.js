@@ -2,7 +2,9 @@
 // Utvidelsen viser bare informasjon. Selve oppdateringen gjør skjold.cfg (chrome-koden), som har full tilgang.
 // Reglene for versjon.json er de samme som i skjold.cfg (skjoldOppdatering.lesVersjonJson).
 
-export const VERSJON_URL = "https://github.com/SebastianKristo/skjold/releases/download/nettleser-latest/versjon.json";
+import { UTGIVELSE } from "./utgave.js";
+
+export const VERSJON_URL = `https://github.com/SebastianKristo/skjold/releases/download/${UTGIVELSE}/versjon.json`;
 export const SJEKK_HVERT_MINUTT = 24 * 60;
 const PLATTFORMER = ["mac", "windows", "linux"];
 const GYLDIG_VERSJON = /^\d{1,9}(\.\d{1,9}){0,3}$/;

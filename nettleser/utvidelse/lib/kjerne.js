@@ -7,19 +7,37 @@ export const RUNDER = 310000;
 export const MAKS_DATA = 400000;
 export const MAKS_HISTORIKK = 3000;
 
-// Firefox sine faste rotmapper for bokmerker, med stabile navn som alle utgavene bruker.
+// De faste rotmappene for bokmerker, med stabile navn som alle utgavene bruker.
+// Firefox har id-er som «toolbar_____». Chromium har «1» (bokmerkelinjen), «2» (andre) og «3» (mobil).
 export const ROTER = {
   "toolbar_____": "Verktøylinje",
   "menu________": "Meny",
   "unfiled_____": "Andre",
   "mobile______": "Andre",
+  "1": "Verktøylinje",
+  "2": "Andre",
+  "3": "Andre",
 };
-// Motsatt vei: hvilken rot et navn hører til når vi legger til bokmerker.
+// Motsatt vei: hvilken rot et navn hører til når vi legger til bokmerker (Firefox).
 export const ROT_FOR_NAVN = {
   "Verktøylinje": "toolbar_____",
   "Meny": "menu________",
   "Andre": "unfiled_____",
 };
+
+// Rotmappene som finnes i treet fra getTree(): { navn: id } og alle rot-id-ene.
+// Chromium har ingen «Meny». Da havner de bokmerkene i «Andre».
+export function rotMapper(tre) {
+  const rot = Array.isArray(tre) ? tre[0] : tre;
+  const navn = {}, ider = new Set();
+  for (const r of (rot && rot.children) || []) {
+    ider.add(r.id);
+    const n = ROTER[r.id];
+    if (n && !(n in navn) && r.id !== "mobile______" && r.id !== "3") navn[n] = r.id;
+  }
+  if (!navn.Meny && navn.Andre) navn.Meny = navn.Andre;
+  return { navn, ider };
+}
 
 const tekst = new TextEncoder();
 const fraTekst = new TextDecoder();

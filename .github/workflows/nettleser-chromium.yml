@@ -1,0 +1,95 @@
+name: Nettleser – Chromium-utgaven (Mac)
+# Skjold Bifrost bygd på Ungoogled Chromium (nettleser/chromium/). Ingenting kompileres.
+# lag.sh henter siste Ungoogled Chromium for Mac (arm64), gir den navn, ikon, tema, utvidelse og innstillinger,
+# signerer ad hoc og pakker skjold-bifrost-chromium-mac.dmg.
+# Hvert vellykket bygg fra main legges i utgivelsen «nettleser-chromium-latest» sammen med versjon.json.
+# Utvidelsen ser etter versjon.json der og viser «Ny versjon» (Oppdater nå laster ned den nye .dmg-en).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['nettleser/chromium/**', 'nettleser/utvidelse/**', 'nettleser/merke/**', '.github/workflows/nettleser-chromium.yml']
+permissions:
+  contents: read
+env:
+  SKJOLD_VERSJON: 1.${{ github.run_number }}
+concurrency:
+  group: nettleser-chromium-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Utvidelsen (node --test)
+        working-directory: nettleser/utvidelse
+        run: npm test
+      - name: Skriptet (shellcheck)
+        run: shellcheck nettleser/chromium/lag.sh
+      - name: Utvidelsen for Chromium kan lages
+        run: python3 nettleser/chromium/utvidelse.py "$RUNNER_TEMP/utvidelse" "$SKJOLD_VERSJON"
+
+  bygg:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lag Skjold Bifrost (Chromium)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash nettleser/chromium/lag.sh
+      - name: Chromium-versjon
+        run: echo "Skjold Bifrost $SKJOLD_VERSJON, Ungoogled Chromium $(cat nettleser/ut/chromium-versjon-mac.txt)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skjold-bifrost-chromium-mac
+          path: |
+            nettleser/ut/skjold-bifrost-chromium-mac.dmg
+            nettleser/ut/chromium-versjon-mac.txt
+          if-no-files-found: error
+
+  siste:
+    if: github.ref == 'refs/heads/main'
+    needs: bygg
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: filer, merge-multiple: true }
+      - name: Lag versjon.json
+        working-directory: filer
+        run: |
+          set -euo pipefail
+          mac=skjold-bifrost-chromium-mac.dmg
+          [ -f "$mac" ] || { echo "mangler $mac" >&2; exit 1; }
+          jq -n \
+            --arg versjon "$SKJOLD_VERSJON" \
+            --arg bygget "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg chromium "$(cat chromium-versjon-mac.txt)" \
+            --arg commit "${GITHUB_SHA::7}" \
+            --arg mac "$mac" --arg smac "$(sha256sum "$mac" | cut -d' ' -f1)" \
+            '{versjon: $versjon, bygget: $bygget, chromium: $chromium, commit: $commit,
+              filer: {mac: $mac}, sha256: {mac: $smac}}' > versjon.json
+          cat versjon.json
+      - name: Publiser på «nettleser-chromium-latest»
+        working-directory: filer
+        run: |
+          set -euo pipefail
+          tittel="Skjold Bifrost $SKJOLD_VERSJON – Chromium-utgaven (siste bygg)"
+          notater="Bygget fra ${GITHUB_SHA::7}. Chromium-utgaven av Skjold Bifrost, ved siden av Firefox-utgaven.
+          Bygger på Ungoogled Chromium $(cat chromium-versjon-mac.txt) og Chromium. Den er ikke laget eller støttet av Google.
+
+          - **skjold-bifrost-chromium-mac.dmg** – Mac med Apple-brikke. Dra appen til Programmer. Første gang: høyreklikk › Åpne."
+          if ! gh release view nettleser-chromium-latest >/dev/null 2>&1; then
+            gh release create nettleser-chromium-latest --title "$tittel" --notes "$notater" --prerelease --target "$GITHUB_SHA"
+          fi
+          gh release upload nettleser-chromium-latest skjold-bifrost-chromium-mac.dmg --clobber
+          gh release upload nettleser-chromium-latest versjon.json --clobber
+          gh release edit nettleser-chromium-latest --title "$tittel" --notes "$notater"
+          echo "Publisert Skjold Bifrost $SKJOLD_VERSJON (Chromium) på nettleser-chromium-latest" >> "$GITHUB_STEP_SUMMARY"

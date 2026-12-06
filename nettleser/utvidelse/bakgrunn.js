@@ -4,12 +4,13 @@
 import {
   SKY_STANDARD, MAKS_HISTORIKK,
   utledNokkel, importerNokkel, tilBase64url, fraBase64url, kodBlokk, dekodBlokk,
-  flatBokmerker, flettBokmerker, bokmerkeEndringer, sammeBokmerker, ROT_FOR_NAVN,
+  flatBokmerker, flettBokmerker, bokmerkeEndringer, sammeBokmerker, rotMapper,
   flettHistorikk, nyHistorikk, sammeHistorikk, lagFaner, kodInnenforGrense,
 } from "./lib/kjerne.js";
 import { lagSky, SkyFeil } from "./lib/sky.js";
 import { sjekkOppdatering, erLokaltBygg, plattformFor, SJEKK_HVERT_MINUTT } from "./lib/oppdatering.js";
 import { byggTjenester } from "./lib/tjenester.js";
+import { UTGAVE, NEDLASTING_MAC } from "./lib/utgave.js";
 
 const lager = browser.storage.local;
 
@@ -207,6 +208,7 @@ async function brukBokmerker({ leggTil, fjern, nyTittel }) {
   if (!leggTil.length && !fjern.length && !nyTittel.length) return;
   ignorerBokmerker++;
   try {
+    const roter = rotMapper(await browser.bookmarks.getTree());
     const foreldre = new Set();
     for (const p of fjern) {
       try {
@@ -216,7 +218,7 @@ async function brukBokmerker({ leggTil, fjern, nyTittel }) {
     }
     // Tomme mapper etter sletting fjernes (aldri rotmappene).
     for (const id of foreldre) {
-      if (Object.values(ROT_FOR_NAVN).includes(id) || id === "mobile______") continue;
+      if (roter.ider.has(id)) continue;
       try {
         const barn = await browser.bookmarks.getChildren(id);
         if (!barn.length) await browser.bookmarks.remove(id);
@@ -227,7 +229,7 @@ async function brukBokmerker({ leggTil, fjern, nyTittel }) {
     }
     const mapper = new Map();
     for (const p of leggTil) {
-      const parentId = await sikreMappe(p.sti, mapper);
+      const parentId = await sikreMappe(p.sti, mapper, roter.navn);
       await browser.bookmarks.create({ parentId, title: p.tittel, url: p.url });
     }
   } finally {
@@ -236,13 +238,13 @@ async function brukBokmerker({ leggTil, fjern, nyTittel }) {
   }
 }
 
-async function sikreMappe(sti, mapper) {
+async function sikreMappe(sti, mapper, roter) {
   const nokkel = sti.join("/");
   if (mapper.has(nokkel)) return mapper.get(nokkel);
-  let forelder = ROT_FOR_NAVN[sti[0]] || ROT_FOR_NAVN.Andre;
+  let forelder = roter[sti[0]] || roter.Andre;
   for (const navn of sti.slice(1)) {
     const barn = await browser.bookmarks.getChildren(forelder);
-    const funnet = barn.find((b) => b.type === "folder" && b.title === navn);
+    const funnet = barn.find((b) => !b.url && b.title === navn);
     forelder = funnet ? funnet.id : (await browser.bookmarks.create({ parentId: forelder, title: navn })).id;
   }
   mapper.set(nokkel, forelder);
@@ -363,7 +365,9 @@ async function sjekkNyVersjon(tvungen = false) {
   return svar;
 }
 
+// I Chromium-utgaven finnes ingen skjold.cfg. Der lastes den nye .dmg-en ned, og brukeren drar den til Programmer.
 function apneOppdatering() {
+  if (UTGAVE === "chromium") return browser.tabs.create({ url: NEDLASTING_MAC });
   return browser.tabs.create({ url: browser.runtime.getURL("oppdater/oppdater.html") });
 }
 
@@ -408,6 +412,8 @@ lager.set({ kobling: null }).then(() => synk("alt"));
 sjekkNyVersjon().catch(() => { /* prøver igjen om et døgn */ });
 
 // Hurtigtast for alle faner (fanerutenettet).
-browser.commands?.onCommand.addListener((navn) => {
+browser.commands?.onCommand.addListener((navn, fane) => {
+  // Chromium: sidepanelet åpnes fra hurtigtasten (Firefox bruker _execute_sidebar_action).
+  if (navn === "sidepanel" && browser.sidePanel && fane) browser.sidePanel.open({ windowId: fane.windowId });
   if (navn === "faneoversikt") browser.tabs.create({ url: browser.runtime.getURL("faner/oversikt.html") });
 });
