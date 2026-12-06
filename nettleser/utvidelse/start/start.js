@@ -12,13 +12,20 @@ const el = (tag, attr = {}, ...barn) => {
 
 // Ser det ut som en adresse, åpner vi den. Ellers søker vi med Google.
 const erAdresse = (q) => /^[a-z]+:\/\//i.test(q) || /^[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(q);
-function ga(q) {
+// hvordan: "" = vanlig søk, "ki" = Googles AI-modus, "lykken" = rett til første treff.
+async function ga(q, hvordan = "") {
   q = q.trim();
   if (!q) return;
-  if (erAdresse(q)) { location.href = /^[a-z]+:\/\//i.test(q) ? q : "https://" + q; return; }
-  huskSok(q);
-  location.href = "https://www.google.com/search?q=" + encodeURIComponent(q);
+  if (!hvordan && erAdresse(q)) { location.href = /^[a-z]+:\/\//i.test(q) ? q : "https://" + q; return; }
+  await huskSok(q);
+  const ekstra = hvordan === "ki" ? "&udm=50" : hvordan === "lykken" ? "&btnI=1" : "";
+  location.href = "https://www.google.com/search?q=" + encodeURIComponent(q) + ekstra;
 }
+$("kiModus").addEventListener("mousedown", (e) => e.preventDefault());
+$("kiModus").addEventListener("click", () => ga($("q").value || "", "ki"));
+$("lykken").addEventListener("mousedown", (e) => e.preventDefault());
+$("lykken").addEventListener("click", () => ga($("q").value, "lykken"));
+document.querySelector("#sok .knapper .gknapp").addEventListener("mousedown", (e) => e.preventDefault());
 $("sok").addEventListener("submit", (e) => {
   e.preventDefault();
   const valgt = valgtForslag();
@@ -60,7 +67,20 @@ function tegn() {
   liste.replaceChildren();
   forslag.forEach((f, i) => {
     const li = el("li", { role: "option", id: "forslag-" + i, class: "f-" + f.type, "aria-selected": String(i === markert) });
-    li.append(svg(f.type === "forslag" ? IKON.lupe : IKON.klokke));
+    if (f.type === "ting" && f.bilde) {
+      const bilde = el("img", { class: "bilde", src: f.bilde, alt: "", referrerpolicy: "no-referrer" });
+      bilde.addEventListener("error", () => bilde.replaceWith(svg(IKON.lupe)));
+      li.append(bilde);
+    } else li.append(svg(f.type === "forslag" || f.type === "ting" ? IKON.lupe : IKON.klokke));
+    if (f.type === "ting") {
+      const t = el("span", { class: "tekst" }, el("span", { class: "tittel" }, f.tittel));
+      if (f.beskrivelse) t.append(el("span", { class: "beskrivelse" }, f.beskrivelse));
+      li.append(t);
+      li.addEventListener("mousedown", (e) => { e.preventDefault(); velg(f); });
+      li.addEventListener("mousemove", () => { if (markert !== i) { markert = i; marker(); } });
+      liste.append(li);
+      return;
+    }
     const tekst = el("span", { class: "tekst" });
     const q = felt.value.trim();
     // Som hos Google: det du har skrevet står vanlig, resten av forslaget står i fet skrift.
@@ -88,7 +108,6 @@ function tegn() {
     liste.append(li);
   });
   const apen = forslag.length > 0 && document.activeElement === felt;
-  liste.hidden = !apen;
   $("sok").classList.toggle("apen", apen);
   felt.setAttribute("aria-expanded", String(apen));
 }
@@ -98,7 +117,8 @@ function marker() {
   else felt.removeAttribute("aria-activedescendant");
 }
 function lukk() { forslag = []; markert = -1; tegn(); }
-const valgtForslag = () => (markert >= 0 && !liste.hidden ? forslag[markert] : null);
+const erApen = () => $("sok").classList.contains("apen");
+const valgtForslag = () => (markert >= 0 && erApen() ? forslag[markert] : null);
 function velg(f) {
   if (f.type === "side") { location.href = f.url; return; }
   felt.value = f.tekst;
@@ -124,7 +144,7 @@ felt.addEventListener("input", () => { clearTimeout(vent); vent = setTimeout(opp
 felt.addEventListener("focus", oppdaterForslag);
 felt.addEventListener("blur", () => setTimeout(lukk, 0));
 felt.addEventListener("keydown", (e) => {
-  if (liste.hidden && (e.key === "ArrowDown" || e.key === "ArrowUp")) { oppdaterForslag(); return; }
+  if (!erApen() && (e.key === "ArrowDown" || e.key === "ArrowUp")) { oppdaterForslag(); return; }
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
     const n = forslag.length;
@@ -132,7 +152,7 @@ felt.addEventListener("keydown", (e) => {
     // Som hos Google: feltet viser forslaget du står på. Går du forbi siste, kommer det du skrev tilbake.
     felt.value = markert >= 0 && forslag[markert].type !== "side" ? forslag[markert].tekst : skrevet;
     marker();
-  } else if (e.key === "Escape" && !liste.hidden) {
+  } else if (e.key === "Escape" && erApen()) {
     e.preventDefault(); e.stopPropagation();
     felt.value = skrevet; lukk();
   }
