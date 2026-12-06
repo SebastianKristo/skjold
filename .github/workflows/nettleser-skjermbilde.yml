@@ -34,7 +34,7 @@ jobs:
             prof="$(mktemp -d)"
             SKJOLD_SKJERMBILDE="$vis" "$ff" --no-remote --profile "$prof" about:newtab >/dev/null 2>&1 &
             pid=$!
-            sleep 14
+            sleep 24
             import -window root "bilder/$vis.png"
             kill "$pid" 2>/dev/null || true
             wait "$pid" 2>/dev/null || true

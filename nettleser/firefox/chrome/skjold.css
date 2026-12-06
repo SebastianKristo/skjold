@@ -529,10 +529,10 @@ menupopup > menucaption { padding: 6px 24px 2px !important; color: var(--bf-meny
   justify-content: center !important; border-radius: 50% !important;
   background-color: #262824 !important; font-size: 16px !important;
 }
-#skjold-zoomrad > .skjold-zoomknapp > .menu-text { flex: 0 !important; text-align: center !important; }
+#skjold-zoomrad > .skjold-zoomknapp > .menu-text { flex: none !important; min-width: 1ch !important; overflow: visible !important; text-align: center !important; }
 #skjold-zoomrad > .skjold-zoomknapp > .menu-icon { margin: 0 !important; }
 #skjold-zoomrad > .skjold-zoomverdi { min-width: 64px !important; justify-content: center !important; background-color: transparent !important; }
-#skjold-zoomrad > .skjold-zoomverdi > .menu-text { flex: 0 !important; text-align: center !important; }
+#skjold-zoomrad > .skjold-zoomverdi > .menu-text { flex: none !important; overflow: visible !important; text-align: center !important; }
 #skjold-zoomrad > .skjold-fullskjerm { margin-inline-start: 25px !important; position: relative !important; overflow: visible !important; }
 #skjold-zoomrad > .skjold-fullskjerm > .menu-text { display: none !important; }
 #skjold-zoomrad > .skjold-fullskjerm::before {
