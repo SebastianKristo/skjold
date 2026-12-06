@@ -21,8 +21,35 @@ body { min-height: 100vh; display: flex; flex-direction: column; overflow-x: hid
 .apper-knapp { width: 40px; height: 40px; margin: 0 6px 0 9px; border-radius: 50%; border: 0; background: transparent; color: #E3E3E3;
   display: grid; place-items: center; cursor: pointer; }
 .apper-knapp:hover, .apper-knapp[aria-expanded="true"] { background: var(--n-knapp); }
-.avatar { width: 32px; height: 32px; margin: 0 4px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 15px;
-  background: #7FA36B; color: #fff; }
+.avatar { width: 32px; height: 32px; margin: 0 4px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; font: inherit; font-weight: 600; font-size: 15px;
+  background: #7FA36B; color: #fff; cursor: pointer; outline: 4px solid transparent; }
+.avatar:hover, .avatar[aria-expanded="true"] { outline-color: rgba(255, 255, 255, .12); }
+
+/* Kontoboksen (trykk på bildet øverst til høyre): Skjold-kontoen, koble til og logge ut. */
+.konto { position: absolute; z-index: 30; top: 62px; right: 16px; width: 412px; padding: 16px 16px 14px; box-sizing: border-box;
+  background: var(--n-panel); border-radius: 28px; box-shadow: 0 4px 16px rgba(0, 0, 0, .45); color: var(--n-tekst); animation: inn .12s ease-out; }
+.konto-topp { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 6px 40px 18px; font-size: 14px; text-align: center; }
+.konto-topp a { color: var(--n-lenke); text-decoration: none; }
+.konto-topp a:hover { text-decoration: underline; }
+.konto-lukk { position: absolute; top: -2px; right: -4px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: var(--n-tekst); display: grid; place-items: center; cursor: pointer; }
+.konto-lukk:hover { background: rgba(255, 255, 255, .08); }
+.konto-kort { background: var(--n-kort); border-radius: 24px 24px 4px 4px; padding: 16px 18px; }
+.konto-hoved { display: flex; align-items: center; gap: 16px; }
+.konto-bilde { width: 64px; height: 64px; border-radius: 50%; background: #7FA36B; color: #fff; display: grid; place-items: center; font-size: 28px; font-weight: 600; flex-shrink: 0; }
+.konto-navn { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.konto-navn b { font-size: 21px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.konto-navn span { font-size: 14px; color: var(--n-dempet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.konto-rader { display: flex; flex-direction: column; gap: 3px; margin-top: 3px; }
+.konto-rad { display: flex; align-items: center; gap: 16px; height: 60px; padding: 0 20px; border: 0; border-radius: 4px; background: var(--n-kort);
+  color: var(--n-tekst); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.konto-rad:last-of-type, .konto-rad:has(+ .konto-rad[hidden]) { border-radius: 4px 4px 24px 24px; }
+.konto-rad:hover { background: #262626; }
+.konto-ikon { width: 28px; height: 28px; border-radius: 50%; background: #2F3133; display: grid; place-items: center; flex-shrink: 0; }
+.konto-administrer { display: flex; align-items: center; gap: 12px; height: 56px; margin-top: 14px; padding: 0 22px; border-radius: 28px; background: var(--n-kort);
+  color: var(--n-tekst); text-decoration: none; font-size: 15px; }
+.konto-administrer:hover { background: #262626; }
+.konto-administrer img { width: 22px; height: 22px; }
+.konto-bunn { margin-top: 14px; padding: 0 12px; text-align: center; font-size: 12px; color: #9AA0A6; line-height: 1.45; }
 
 main { flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; }
 .logo { display: flex; align-items: center; justify-content: center; gap: 16px; height: 180px; margin-top: 0; }
