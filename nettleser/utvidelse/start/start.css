@@ -1,83 +1,112 @@
-/* Ny fane: stort merke, søkefelt som pille, runde snarveier og Skjold-tjenestene oppe til høyre. */
-body { min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; background: #1F1F22; }
+/* Ny fane, målt etter skjermbilder av en mørkegrønn Chrome-ny fane (verdier i CSS-piksler).
+ * Bifrost-logoen i stedet for Google-logoen. Fargene står samlet her. */
+:root {
+  --n-bakgrunn: #383D36;
+  --n-mork: #222721;          /* knappene under søket og sirklene rundt snarveiene */
+  --n-tekst: #E3E5DF;
+  --n-dempet: #C0C2C2;
+  --n-knapp: #4E534D;         /* rutenettknappen */
+  --n-brikke: #414A3D;        /* «Tilpass Bifrost» */
+  --n-panel: #282A2C;         /* tjenestepanelet */
+  --n-kort: #1B1B1B;
+  --n-lenke: #AEC6F6;
+  --n-skrift: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
+}
+html, body { font-family: var(--n-skrift); }
+body { min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; background: var(--n-bakgrunn); color: var(--n-tekst); margin: 0; }
 
-.topp { display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding: 14px 22px; }
-.lenke { font-size: 14px; text-decoration: none; opacity: .9; }
+.topp { display: flex; justify-content: flex-end; align-items: center; height: 60px; padding: 0 16px 0 0; gap: 0; }
+.lenke { font-size: 13px; color: #fff; text-decoration: none; padding: 0 7px; line-height: 24px; }
 .lenke:hover { text-decoration: underline; }
-.rund { width: 42px; height: 42px; border-radius: 50%; border: 0; background: none; color: var(--tekst); display: grid; place-items: center; cursor: pointer; }
-.rund:hover, .rund[aria-expanded="true"] { background: rgba(255, 255, 255, .1); }
-.avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 15px;
-  background: linear-gradient(135deg, #4FD1F5, #2563EB); color: #fff; }
+.apper-knapp { width: 40px; height: 40px; margin: 0 6px 0 9px; border-radius: 50%; border: 0; background: transparent; color: #E3E3E3;
+  display: grid; place-items: center; cursor: pointer; }
+.apper-knapp:hover, .apper-knapp[aria-expanded="true"] { background: var(--n-knapp); }
+.avatar { width: 32px; height: 32px; margin: 0 4px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 15px;
+  background: #7FA36B; color: #fff; }
 
-main { flex: 1; width: min(720px, 100% - 32px); margin: 0 auto; display: flex; flex-direction: column; align-items: center; }
-.logo { display: flex; align-items: center; gap: 14px; margin: 14vh 0 32px; }
-.logo img { width: 78px; height: 78px; filter: drop-shadow(0 10px 22px rgba(37, 99, 235, .35)); }
-.logo span { font-size: clamp(44px, 7vw, 64px); font-weight: 600; letter-spacing: -.03em; }
+main { flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; }
+.logo { display: flex; align-items: center; justify-content: center; gap: 16px; height: 180px; margin-top: 0; }
+.logo img { width: 84px; height: 84px; }
+.logo span { font-size: 72px; font-weight: 600; letter-spacing: -.035em; color: #fff; }
 
-/* Søkefeltet som hos Google (mørkt): en boks som vokser nedover over siden når forslagene vises, med AI-modus til
- * høyre og knappene «Google-søk» og «Jeg prøver lykken» nederst. Fargene er Googles mørke, så det kjennes likt. */
-.sok-plass { position: relative; width: 100%; height: 52px; }
-#sok { --g-flate: #303134; --g-kant: #5F6368; --g-tekst: #E8EAED; --g-dempet: #9AA0A6; --g-hover: #3C4043;
-  position: absolute; z-index: 20; top: 0; left: 0; right: 0;
-  background: var(--g-flate); color: var(--g-tekst); border: 1px solid var(--g-kant); border-radius: 26px; overflow: hidden; }
-#sok:hover, #sok:focus-within { background: #35363A; border-color: transparent; box-shadow: 0 1px 6px rgba(0, 0, 0, .5); }
-#sok.apen { border-radius: 26px; background: #35363A; border-color: var(--g-kant); box-shadow: 0 4px 12px rgba(0, 0, 0, .55); }
-#sok .felt { display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 6px 0 18px; }
-#sok .lupe { color: var(--g-dempet); flex-shrink: 0; }
-#sok input { flex: 1; min-width: 0; height: 100%; font-size: 16px; padding: 0; border: 0; background: none; color: var(--g-tekst); outline: none; box-shadow: none; }
-#sok input::placeholder { color: var(--g-dempet); }
+/* Søkeboksen: hvit, 56 px høy, 746 px bred. Forslagene åpner seg i samme hvite boks. */
+.sok-plass { position: relative; width: min(746px, 100% - 32px); height: 56px; margin-top: 22px; }
+#sok { --g-dempet: #5F6368; position: absolute; z-index: 20; top: 0; left: 0; right: 0;
+  background: #fff; color: #1F1F1F; border-radius: 28px; box-shadow: 0 1px 6px rgba(0, 0, 0, .28); overflow: hidden; }
+#sok.apen { border-radius: 24px; box-shadow: 0 4px 12px rgba(0, 0, 0, .4); }
+#sok .felt { display: flex; align-items: center; height: 56px; padding: 0 8px 0 14px; }
+#sok .pluss { width: 28px; height: 28px; display: grid; place-items: center; color: #1F1F1F; border-radius: 50%; margin-right: 12px; flex-shrink: 0; }
+#sok .pluss:hover { background: #F1F3F4; }
+#sok input { flex: 1; min-width: 0; height: 100%; font: inherit; font-size: 16px; padding: 0; border: 0; background: none; color: #1F1F1F; outline: none; box-shadow: none; }
+#sok input::placeholder { color: #80868B; }
 #sok input::-moz-search-clear-button, #sok input::-webkit-search-cancel-button { display: none; }
-#sok .ki { display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px 0 16px; border: 0; border-radius: 999px;
-  background: #3C4043; color: var(--g-tekst); font: inherit; font-size: 15px; cursor: pointer; flex-shrink: 0; }
-#sok .ki:hover { background: #4A4E52; }
+#sok .ki { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 10px; border: 0; border-radius: 18px;
+  background: #F3F5F6; color: #1F1F1F; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; flex-shrink: 0; }
+#sok .ki:hover { background: #E8EAED; }
 
-.forslag, #sok .knapper { display: none; }
-#sok.apen .forslag { display: block; margin: 0; padding: 6px 0 4px; list-style: none; text-align: left; border-top: 1px solid var(--g-kant); }
-#sok.apen .knapper { display: flex; justify-content: center; gap: 12px; padding: 14px 0 18px; }
-.forslag li { display: flex; align-items: center; gap: 14px; min-height: 40px; padding: 0 12px 0 18px; cursor: pointer; font-size: 16px; }
-.forslag li[aria-selected="true"] { background: var(--g-hover); }
-.forslag .ikon { display: grid; place-items: center; width: 20px; color: var(--g-dempet); flex-shrink: 0; }
-.forslag .bilde { width: 36px; height: 36px; margin: 4px -8px 4px -8px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: #fff; }
+.forslag { display: none; }
+#sok.apen .forslag { display: block; margin: 0; padding: 0 0 12px; list-style: none; text-align: left; }
+.forslag li { display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 0 16px 0 16px; cursor: pointer; font-size: 16px; color: #1F1F1F; }
+.forslag li[aria-selected="true"], .forslag li:hover { background: #F1F3F4; }
+.forslag .ikon { display: grid; place-items: center; width: 32px; color: #5F6368; flex-shrink: 0; }
+.forslag .bilde { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
 .forslag li.f-ting { min-height: 48px; }
-.forslag .tekst { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--g-tekst); }
-.forslag .tekst b { font-weight: 700; color: #fff; }
-.forslag .tittel { display: block; overflow: hidden; text-overflow: ellipsis; }
-.forslag .beskrivelse { display: block; font-size: 13px; color: var(--g-dempet); overflow: hidden; text-overflow: ellipsis; }
-.forslag li.f-tidligere .tekst { color: #C58AF9; }
-.forslag .vert { color: var(--g-dempet); font-size: 13px; flex-shrink: 0; }
-.forslag .fjern { border: 0; background: none; color: var(--g-dempet); width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; visibility: hidden; }
+.forslag .tekst { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.forslag .tekst b { font-weight: 700; }
+.forslag .tittel { display: block; overflow: hidden; text-overflow: ellipsis; line-height: 20px; }
+.forslag .beskrivelse { display: block; font-size: 14px; color: #5F6368; overflow: hidden; text-overflow: ellipsis; line-height: 18px; }
+.forslag .etter { color: #5F6368; }
+.forslag .vert { color: #5F6368; font-size: 14px; flex-shrink: 0; }
+.forslag .fjern { border: 0; background: none; color: #5F6368; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; visibility: hidden; }
 .forslag li:hover .fjern, .forslag li[aria-selected="true"] .fjern { visibility: visible; }
-.forslag .fjern:hover { background: #4A4E52; color: var(--g-tekst); }
-.gknapp { height: 36px; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; background: #3C4043; color: var(--g-tekst);
-  font: inherit; font-size: 14px; cursor: pointer; }
-.gknapp:hover { border-color: var(--g-kant); background: #44484C; }
+.forslag .fjern:hover { background: #E8EAED; color: #1F1F1F; }
 
-.snarveier { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 6px; margin-top: 44px; max-width: 700px; }
-.snarvei { width: 104px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 4px; border-radius: 14px;
-  text-decoration: none; font-size: 13px; }
+/* Knappene under søket. */
+.brikker { display: flex; justify-content: center; gap: 14px; margin-top: 17px; flex-wrap: wrap; }
+.brikke { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 20px 0 16px; border: 0; border-radius: 20px;
+  background: var(--n-mork); color: var(--n-tekst); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.brikke:hover { background: #2B3029; }
+
+/* Snarveiene: sirkel 48 px med ikon 24 px, navn under. Fliser 112 px brede. */
+.snarveier { display: flex; flex-wrap: wrap; justify-content: center; margin-top: 44px; max-width: calc(112px * 7); }
+.snarvei { width: 112px; height: 112px; display: flex; flex-direction: column; align-items: center; padding-top: 12px; box-sizing: border-box;
+  border-radius: 8px; text-decoration: none; color: var(--n-dempet); background: none; border: 0; font: inherit; cursor: pointer; }
 .snarvei:hover { background: rgba(255, 255, 255, .06); }
-.snarvei .sirkel { width: 56px; height: 56px; border-radius: 50%; background: #2C2C30; display: grid; place-items: center; overflow: hidden; }
-.snarvei .sirkel img { width: 26px; height: 26px; }
-.snarvei .sirkel b { font-size: 20px; font-weight: 600; }
-.snarvei span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sirkel { width: 48px; height: 48px; border-radius: 50%; background: var(--n-mork); display: grid; place-items: center; flex-shrink: 0; }
+.sirkel img { width: 24px; height: 24px; }
+.sirkel b { font-size: 18px; color: var(--n-tekst); }
+.snarvei > span:last-child { margin-top: 12px; font-size: 13px; max-width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--n-dempet); }
 
-/* Skjold-tjenestene (samme utseende som appvelgeren i de andre Skjold-appene) */
-.panel { position: fixed; top: 64px; right: 16px; z-index: 10; width: 340px; max-width: calc(100vw - 24px); padding: 10px; border-radius: 26px;
-  background: #141416; border: 1px solid #2A2A2D; box-shadow: 0 18px 50px rgba(0, 0, 0, .45); animation: inn .12s ease-out; }
+/* Tjenestepanelet (rutenettknappen): ytre panel med lenke til Cloud øverst og kort med rutenett. */
+.apper { position: absolute; z-index: 30; top: 62px; right: 16px; width: 344px; box-sizing: border-box; padding: 8px;
+  background: var(--n-panel); border-radius: 28px; box-shadow: 0 4px 16px rgba(0, 0, 0, .45); animation: inn .12s ease-out; }
 @keyframes inn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-.panel-topp { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 8px; border-radius: 18px; background: #1E1E20; }
-.panel-topp div { display: flex; flex-direction: column; line-height: 1.35; }
-.panel-topp b { font-size: 14.5px; }
-.panel-topp small { font-size: 12px; color: var(--dempet); }
-.prikk { width: 16px; height: 16px; border-radius: 50%; flex: none;
-  background: conic-gradient(from -36deg, #f0c46a 0 72deg, #e0705a 0 144deg, #b04a9a 0 216deg, #7a8cff 0 288deg, #5fb3a1 0); }
-.rutenett { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px; border-radius: 18px; background: #1E1E20; }
-.flis { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 4px 12px; border-radius: 14px; font-size: 13px;
-  font-weight: 500; text-decoration: none; min-width: 0; }
-.flis:hover { background: #2A2A2D; }
-.flis.av { opacity: .45; pointer-events: none; }
-.flis img, .flis i { width: 44px; height: 44px; border-radius: 12px; display: block; }
-.flis i { background: linear-gradient(135deg, rgba(139, 139, 134, .45), #18181a 60%, #0b0b0c); }
+.apper-cloud { display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 16px; border-radius: 24px; background: var(--n-kort);
+  color: var(--n-lenke); text-decoration: none; font-size: 14px; font-weight: 500; }
+.apper-cloud img { width: 24px; height: 24px; }
+.apper-cloud span { flex: 1; }
+.apper-cloud:hover { background: #222; }
+.apper-kort { margin-top: 8px; padding: 12px 8px 8px; border-radius: 24px; background: var(--n-kort); }
+.apper-tittel { font-size: 18px; color: var(--n-tekst); padding: 8px 12px 10px; }
+.apper .rutenett { display: grid; grid-template-columns: repeat(3, 1fr); }
+.apper .flis { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; height: 100px; border-radius: 16px;
+  color: var(--n-tekst); text-decoration: none; font-size: 14px; }
+.apper .flis:hover { background: #262626; }
+.apper .flis img, .apper .flis i { width: 40px; height: 40px; border-radius: 10px; }
+.apper .flis i { display: block; background: linear-gradient(135deg, #7FA36B, #3E5A34); border-radius: 50%; }
+.apper .flis.av { opacity: .4; }
+.apper .flis span { max-width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* «Tilpass Bifrost» nede til høyre. */
+.tilpass { position: fixed; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 16px 0 12px;
+  border: 0; border-radius: 16px; background: var(--n-brikke); color: var(--n-tekst); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.tilpass:hover { background: #4A5446; }
+.tilpass-panel { position: fixed; right: 16px; bottom: 56px; width: 300px; padding: 16px; border-radius: 20px; background: var(--n-panel);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .45); display: flex; flex-direction: column; gap: 12px; font-size: 14px; }
+.tilpass-panel[hidden] { display: none; }
+.tilpass-panel label { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.tilpass-panel input { accent-color: #A8C79A; width: 16px; height: 16px; }
+.tilpass-panel small { color: #9AA0A6; font-size: 12px; line-height: 1.4; }
 
 .andre { width: 100%; margin: 56px 0 40px; }
 .andre h2 { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--dempet); }
@@ -91,3 +120,5 @@ main { flex: 1; width: min(720px, 100% - 32px); margin: 0 auto; display: flex; f
 .enhet li .vert { color: var(--dempet); font-family: var(--mono); font-size: 12px; flex-shrink: 0; }
 
 footer { text-align: center; font-size: 12px; padding: 18px 16px; }
+
+.skjult { display: none !important; }

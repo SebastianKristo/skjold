@@ -10,16 +10,27 @@
 </head>
 <body>
   <nav class="topp">
+    <a href="https://mail.google.com/" class="lenke">Gmail</a>
     <a href="https://www.google.com/imghp" class="lenke">Bilder</a>
-    <button type="button" class="rund" id="apperKnapp" aria-label="Skjold-tjenestene" aria-haspopup="true" aria-expanded="false">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M6 18h.01M12 18h.01M18 18h.01"/></svg>
+    <button type="button" class="apper-knapp" id="apperKnapp" aria-label="Skjold-tjenestene" aria-haspopup="true" aria-expanded="false">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg>
     </button>
     <span class="avatar" id="avatar" title="Ikke koblet til Skjold Cloud">?</span>
   </nav>
 
-  <div class="panel" id="apper" hidden role="menu">
-    <div class="panel-topp"><span class="prikk" aria-hidden="true"></span><div><b>Skjold-tjenestene</b><small id="apperUnder">Henter …</small></div></div>
-    <div class="rutenett" id="apperListe"></div>
+  <div class="apper" id="apper" hidden role="menu">
+    <a class="apper-cloud" id="apperCloud" href="#">
+      <img src="../felles/apper/cloud.png" alt="">
+      <span id="apperUnder">Åpne Skjold Cloud</span>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>
+    <div class="apper-kort">
+      <div class="apper-tittel">Dine tjenester</div>
+      <div class="rutenett" id="apperListe"></div>
+    </div>
+    <div class="apper-kort">
+      <div class="rutenett" id="apperMer"></div>
+    </div>
   </div>
 
   <main>
@@ -30,19 +41,29 @@
     <div class="sok-plass">
       <form id="sok" action="https://www.google.com/search" method="get" role="search">
         <div class="felt">
-          <svg class="lupe" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-          <input type="search" name="q" id="q" placeholder="Søk med Google eller skriv inn en adresse" autocomplete="off" autofocus
+          <a class="pluss" href="https://lens.google.com/" title="Søk med et bilde (Google Lens)" aria-label="Søk med et bilde">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </a>
+          <input type="search" name="q" id="q" placeholder="Søk med Google" autocomplete="off" autofocus
             role="combobox" aria-autocomplete="list" aria-controls="forslag" aria-expanded="false">
-          <button type="button" class="ki" id="kiModus" title="Spør Google i AI-modus">AI-modus
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          <button type="button" class="ki" id="kiModus" title="Spør Google i AI-modus">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M20 20l-5.6-5.6M18 3v4M16 5h4"/></svg>
+            AI-modus
           </button>
         </div>
         <ul class="forslag" id="forslag" role="listbox"></ul>
-        <div class="knapper">
-          <button type="submit" class="gknapp">Google-søk</button>
-          <button type="button" class="gknapp" id="lykken">Jeg prøver lykken</button>
-        </div>
       </form>
+    </div>
+    <div class="brikker" id="brikker">
+      <button type="button" class="brikke" data-start="Lag et bilde av ">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>
+        Lag bilder</button>
+      <button type="button" class="brikke" data-start="Oppsummer ">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>
+        Oppsummer</button>
+      <button type="button" class="brikke" data-start="Hjelp meg å idémyldre om ">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>
+        Idémyldring</button>
     </div>
     <div class="snarveier" id="snarveier"></div>
 
@@ -51,7 +72,18 @@
       <div id="enheter"></div>
     </section>
   </main>
-  <footer class="dempet-tekst">Skjold Bifrost bygger på Firefox ESR fra Mozilla.</footer>
+
+  <button type="button" class="tilpass" id="tilpassKnapp" aria-haspopup="true" aria-expanded="false">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>
+    Tilpass Bifrost
+  </button>
+  <div class="tilpass-panel" id="tilpass" hidden>
+    <b>Tilpass ny fane</b>
+    <label><input type="checkbox" id="visSnarveier" checked> Vis snarveier</label>
+    <label><input type="checkbox" id="visBrikker" checked> Vis knappene under søket</label>
+    <label><input type="checkbox" id="visAndre" checked> Vis faner fra andre enheter</label>
+    <small>Skjold Bifrost bygger på Firefox ESR fra Mozilla. Den er ikke laget eller støttet av Mozilla.</small>
+  </div>
   <script type="module" src="start.js"></script>
 </body>
 </html>

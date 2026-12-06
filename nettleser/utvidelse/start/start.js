@@ -23,13 +23,11 @@ async function ga(q, hvordan = "") {
 }
 $("kiModus").addEventListener("mousedown", (e) => e.preventDefault());
 $("kiModus").addEventListener("click", () => ga($("q").value || "", "ki"));
-$("lykken").addEventListener("mousedown", (e) => e.preventDefault());
-$("lykken").addEventListener("click", () => ga($("q").value, "lykken"));
-document.querySelector("#sok .knapper .gknapp").addEventListener("mousedown", (e) => e.preventDefault());
+
 $("sok").addEventListener("submit", (e) => {
   e.preventDefault();
   const valgt = valgtForslag();
-  if (valgt) velg(valgt); else ga($("q").value);
+  if (valgt) velg(valgt); else ga($("q").value, kiStart ? "ki" : "");
 });
 
 // ---------- forslag under søkefeltet (Google + historikk) ----------
@@ -57,7 +55,7 @@ async function hentSider(q) {
 }
 
 const IKON = {
-  klokke: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  klokke: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4"/><path d="M12 8v4l3 2"/></svg>',
   lupe: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
   kryss: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
@@ -159,18 +157,33 @@ felt.addEventListener("keydown", (e) => {
 });
 
 // Snarveiene: de mest besøkte sidene. Ikonet er det Firefox allerede har lagret (ingen oppslag på nettet).
+// Sju i bredden. Er det flere, viser vi seks og «Vis flere».
+let visAlle = false;
 async function snarveier() {
   let sider = [];
-  try { sider = await browser.topSites.get({ includeFavicon: true, limit: 8, onePerDomain: true }); } catch { /* ingen tilgang */ }
+  try { sider = await browser.topSites.get({ includeFavicon: true, limit: 14, onePerDomain: true }); } catch { /* ingen tilgang */ }
+  sider = sider.filter((x) => /^https?:/.test(x.url));
   const boks = $("snarveier");
   boks.replaceChildren();
-  for (const s of sider.filter((x) => /^https?:/.test(x.url)).slice(0, 8)) {
+  const vis = !visAlle && sider.length > 7 ? sider.slice(0, 6) : sider;
+  for (const s of vis) {
     let vert = "";
     try { vert = new URL(s.url).hostname.replace(/^www\./, ""); } catch { continue; }
     const sirkel = el("span", { class: "sirkel" });
     if (s.favicon) sirkel.append(el("img", { src: s.favicon, alt: "" }));
     else sirkel.append(el("b", {}, vert[0].toUpperCase()));
     boks.append(el("a", { class: "snarvei", href: s.url, title: s.title || vert }, sirkel, el("span", {}, s.title || vert)));
+  }
+  if (sider.length > 7) {
+    const knapp = el("button", { type: "button", class: "snarvei" });
+    const sirkel = el("span", { class: "sirkel" });
+    sirkel.innerHTML = visAlle
+      ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 10l6-6M20 9V4h-5M10 14l-6 6M4 15v5h5"/></svg>'
+      : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h5v5M9 20H4v-5"/></svg>';
+    sirkel.style.color = "var(--n-tekst)";
+    knapp.append(sirkel, el("span", {}, visAlle ? "Vis færre" : "Vis flere"));
+    knapp.addEventListener("click", () => { visAlle = !visAlle; snarveier(); });
+    boks.append(knapp);
   }
 }
 snarveier();
@@ -187,15 +200,19 @@ async function fyllApper() {
   hentet = true;
   let svar = null;
   try { svar = await browser.runtime.sendMessage({ type: "tjenester" }); } catch { /* standardlisten */ }
-  $("apperUnder").textContent = svar && svar.koblet ? "Åpnes gjennom Skjold Cloud" : "Koble til Skjold Cloud for å se dine";
-  const liste = $("apperListe");
-  liste.replaceChildren();
-  for (const a of (svar && svar.apper) || []) {
+  const apper = (svar && svar.apper) || [];
+  const cloud = apper.find((a) => a.id === "cloud");
+  $("apperUnder").textContent = svar && svar.koblet ? "Åpne Skjold Cloud" : "Koble til Skjold Cloud";
+  if (cloud && cloud.url) $("apperCloud").href = cloud.url;
+  else $("apperCloud").href = browser.runtime.getURL("popup/popup.html");
+  const flis = (a) => {
     const bilde = a.id === "konto" ? el("i") : el("img", { src: `../felles/apper/${a.id}.png`, alt: "" });
-    const flis = el("a", { class: "flis" + (a.url ? "" : " av"), role: "menuitem", title: a.url ? a.navn : `${a.navn} er ikke satt opp` }, bilde, el("span", {}, a.navn));
-    if (a.url) flis.href = a.url;
-    liste.append(flis);
-  }
+    const f = el("a", { class: "flis" + (a.url ? "" : " av"), role: "menuitem", title: a.url ? a.navn : `${a.navn} er ikke satt opp` }, bilde, el("span", {}, a.navn));
+    if (a.url) f.href = a.url;
+    return f;
+  };
+  $("apperListe").replaceChildren(...apper.filter((a) => !["cloud", "konto", "stack", "backup"].includes(a.id)).map(flis));
+  $("apperMer").replaceChildren(...apper.filter((a) => ["konto", "stack", "backup"].includes(a.id)).map(flis));
 }
 function vis(apen) {
   panel.hidden = !apen;
@@ -205,6 +222,45 @@ function vis(apen) {
 knapp.addEventListener("click", (e) => { e.stopPropagation(); vis(panel.hidden); });
 document.addEventListener("click", (e) => { if (!panel.hidden && !panel.contains(e.target)) vis(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") vis(false); });
+
+// Knappene under søket: fyller inn starten på spørsmålet. Enter sender det til Googles AI-modus.
+let kiStart = "";
+for (const b of document.querySelectorAll(".brikke")) {
+  b.addEventListener("click", () => {
+    kiStart = b.dataset.start;
+    felt.value = kiStart;
+    felt.focus();
+    felt.setSelectionRange(felt.value.length, felt.value.length);
+  });
+}
+felt.addEventListener("input", () => { if (kiStart && !felt.value.startsWith(kiStart.trim())) kiStart = ""; });
+
+// «Tilpass Bifrost»: hva ny fane viser. Lagres lokalt.
+const VALG = { visSnarveier: "snarveier", visBrikker: "brikker", visAndre: "andre" };
+async function brukValg() {
+  let v = {};
+  try { v = (await browser.storage.local.get("nyFane")).nyFane || {}; } catch { /* standard */ }
+  for (const [boks, del] of Object.entries(VALG)) {
+    const pa = v[boks] !== false;
+    $(boks).checked = pa;
+    document.getElementById(del).classList.toggle("skjult", !pa);
+  }
+}
+for (const boks of Object.keys(VALG)) {
+  $(boks).addEventListener("change", async () => {
+    const v = Object.fromEntries(Object.keys(VALG).map((k) => [k, $(k).checked]));
+    try { await browser.storage.local.set({ nyFane: v }); } catch { /* ok */ }
+    brukValg();
+  });
+}
+brukValg();
+const tilpassKnapp = $("tilpassKnapp"), tilpass = $("tilpass");
+tilpassKnapp.addEventListener("click", (e) => {
+  e.stopPropagation();
+  tilpass.hidden = !tilpass.hidden;
+  tilpassKnapp.setAttribute("aria-expanded", String(!tilpass.hidden));
+});
+document.addEventListener("click", (e) => { if (!tilpass.hidden && !tilpass.contains(e.target)) { tilpass.hidden = true; tilpassKnapp.setAttribute("aria-expanded", "false"); } });
 
 // Faner fra de andre enhetene
 async function oppdater() {
