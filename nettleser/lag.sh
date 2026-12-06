@@ -252,6 +252,16 @@ for a in "$@"; do
   case "$a" in -P|-p|-profile|--profile|-ProfileManager|--ProfileManager) exec "$HER/firefox" "$@" ;; esac
 done
 mkdir -p "$PROFIL"
+# Firefox starter seg selv på nytt uten oppstarteren (etter oppdatering av utvidelser, «Start på nytt» o.l.).
+# Da leser den profiles.ini. Står profilen der som standard, kommer ikke profilvelgeren («Velg brukerprofil»).
+INI="$HOME/Library/Application Support/Skjold Nettleser/profiles.ini"
+if [ ! -f "$INI" ]; then
+  printf '[General]\nStartWithLastProfile=1\nVersion=2\n\n[Profile0]\nName=Standard\nIsRelative=1\nPath=Profiler/Standard\nDefault=1\n' > "$INI"
+elif ! grep -q "^Path=Profiler/Standard" "$INI"; then
+  # Andre profiler står der fra før. Legg vår til uten å røre dem.
+  N=$(grep -c '^\[Profile[0-9]' "$INI")
+  printf '\n[Profile%s]\nName=Standard\nIsRelative=1\nPath=Profiler/Standard\n' "$N" >> "$INI"
+fi
 exec "$HER/firefox" -profile "$PROFIL" "$@"
 START
   chmod +x "$app/Contents/MacOS/skjold-bifrost"
