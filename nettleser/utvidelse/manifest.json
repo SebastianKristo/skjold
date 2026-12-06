@@ -29,7 +29,9 @@
     "https://objects.githubusercontent.com/*",
     "https://release-assets.githubusercontent.com/*",
     "http://localhost/*",
-    "http://127.0.0.1/*"
+    "http://127.0.0.1/*",
+    "tabGroups",
+    "<all_urls>"
   ],
   "background": {
     "page": "bakgrunn.html",
@@ -43,5 +45,27 @@
   },
   "chrome_url_overrides": {
     "newtab": "start/start.html"
+  },
+  "sidebar_action": {
+    "default_title": "Bifrost-panelet",
+    "default_panel": "sidepanel/panel.html",
+    "default_icon": "felles/merke.svg",
+    "open_at_install": false
+  },
+  "commands": {
+    "_execute_sidebar_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+L",
+        "mac": "Command+Shift+L"
+      },
+      "description": "Vis eller skjul sidepanelet"
+    },
+    "faneoversikt": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Period",
+        "mac": "Command+Shift+Period"
+      },
+      "description": "Vis alle faner"
+    }
   }
 }

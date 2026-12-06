@@ -406,3 +406,8 @@ browser.runtime.onMessage.addListener((m) => {
 // Ved oppstart: rydd bort gammel kobling og synk.
 lager.set({ kobling: null }).then(() => synk("alt"));
 sjekkNyVersjon().catch(() => { /* prøver igjen om et døgn */ });
+
+// Hurtigtast for alle faner (fanerutenettet).
+browser.commands?.onCommand.addListener((navn) => {
+  if (navn === "faneoversikt") browser.tabs.create({ url: browser.runtime.getURL("faner/oversikt.html") });
+});

@@ -66,7 +66,7 @@ lag_xpi() {
   si "Pakker utvidelsen $UTVIDELSE_VERSJON"
   # Testene og package.json skal ikke med. Med SKJOLD_VERSJON får utvidelsen samme versjon som appen,
   # så skjold.cfg installerer den nye utvidelsen i profiler som har en eldre.
-  local filer=(manifest.json bakgrunn.html bakgrunn.js lib popup start felles oppdater)
+  local filer=(manifest.json bakgrunn.html bakgrunn.js lib popup start felles oppdater sidepanel faner)
   local tmp="$UT/xpi-arbeid"
   rm -rf "$tmp" && mkdir -p "$tmp"
   ( cd "$HER/utvidelse" && cp -R "${filer[@]}" "$tmp/" )
