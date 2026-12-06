@@ -410,23 +410,137 @@ toolbarbutton, .toolbarbutton-text, .tab-label, #urlbar-input, #searchbar, menup
 #OtherBookmarks { border-inline-start: 1px solid var(--bf-skille) !important; border-radius: 0 999px 999px 0 !important; padding-inline-start: 12px !important; }
 #personal-toolbar-empty-description { font-size: 12px !important; color: var(--skjold-dempet) !important; }
 
-/* ---------- menyer og paneler ---------- */
-
+/* ---------- menyer og paneler ----------
+ * Alle menyer (⋮-menyen, bokmerkemapper, høyreklikk, profilmenyen) ser ut som i Chrome:
+ * mørk flate med dobbel kant, 8 px luft over og under, rader på 28 px helt ut til kanten, ikon 16 px ved 24 px,
+ * tekst ved 56 px, snarvei grå til høyre, skillelinjer helt ut til kanten. Målt fra skjermbilder (2x).
+ */
 menupopup, panel {
   --panel-background: var(--skjold-flate) !important;
   --panel-color: var(--skjold-tekst) !important;
   --panel-border-color: var(--skjold-kant) !important;
   --panel-border-radius: var(--skjold-radius) !important;
 }
-menupopup menuitem, menupopup menu { border-radius: 8px !important; }
-menupopup menuitem[_moz-menuactive], menupopup menu[_moz-menuactive] {
-  background-color: var(--skjold-flate-hover) !important;
-  color: var(--skjold-tekst) !important;
+menupopup {
+  --bf-meny: #1B1C1A;
+  --bf-meny-kant: #323331;
+  --bf-meny-ytre: #070807;
+  --bf-meny-skille: #4F544C;
+  --bf-meny-hover: #2C2E2A;
+  --bf-meny-tekst: #E3E5DF;
+  --bf-meny-dempet: #A9ADA5;
+  --bf-meny-av: #6C6F6A;
+  --panel-background: var(--bf-meny) !important;
+  --panel-color: var(--bf-meny-tekst) !important;
+  --panel-border-color: var(--bf-meny-kant) !important;
+  --panel-border-radius: 8px !important;
+  --panel-padding: 8px 0 !important;
+  --menuitem-hover-background-color: var(--bf-meny-hover) !important;
+  --menu-background-color: var(--bf-meny) !important;
+  --menu-color: var(--bf-meny-tekst) !important;
+  --menu-border-color: var(--bf-meny-kant) !important;
+  appearance: none !important;
+  font: menu !important;
+  font-size: 13px !important;
 }
-menuseparator { border-color: var(--skjold-kant) !important; }
+menupopup::part(content) {
+  appearance: none !important;
+  background: var(--bf-meny) !important;
+  color: var(--bf-meny-tekst) !important;
+  border: 1px solid var(--bf-meny-kant) !important;
+  border-radius: 8px !important;
+  padding: 8px 0 !important;
+  box-shadow: 0 0 0 1px var(--bf-meny-ytre), 0 8px 24px rgba(0, 0, 0, .45) !important;
+}
+menupopup > menuitem, menupopup > menu, menupopup > menugroup > menuitem {
+  appearance: none !important;
+  min-height: 28px !important;
+  margin: 0 !important;
+  padding: 0 22px 0 24px !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--bf-meny-tekst) !important;
+}
+menupopup > menuitem[_moz-menuactive], menupopup > menu[_moz-menuactive], menupopup > menu[open],
+menupopup > menugroup > menuitem[_moz-menuactive] {
+  background: var(--bf-meny-hover) !important;
+  color: var(--bf-meny-tekst) !important;
+}
+menupopup > menuitem[disabled="true"], menupopup > menu[disabled="true"] { color: var(--bf-meny-av) !important; }
+menupopup > menuitem[disabled="true"][_moz-menuactive] { background: transparent !important; }
+/* Ikonet: 16 px, tekst ved 56 px (24 + 16 + 16). Punkter uten ikon står likevel på linje. */
+menupopup .menu-iconic-left { margin-inline-end: 16px !important; padding: 0 !important; min-width: 16px !important; }
+menupopup .menu-iconic-icon, menupopup .menu-icon { width: 16px !important; height: 16px !important; margin: 0 !important; }
+menupopup > menuitem:not(.menuitem-iconic):not([type]) > .menu-text,
+menupopup > menuitem:not(.menuitem-iconic):not([type]) > .menu-iconic-text { margin-inline-start: 32px !important; }
+menupopup .menu-text, menupopup .menu-iconic-text { margin: 0 !important; padding: 0 !important; }
+menupopup .menu-accel-container, menupopup .menu-accel { color: var(--bf-meny-dempet) !important; margin-inline-start: 24px !important; padding: 0 !important; }
+/* Pilen til undermenyer: tynn ›, grå. */
+menupopup > menu > .menu-right {
+  appearance: none !important;
+  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23A9ADA5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3.5 10.5 8 6 12.5'/%3E%3C/svg%3E") !important;
+  width: 16px !important; height: 16px !important; margin: 0 !important; padding: 0 !important;
+}
+menuseparator, menupopup > menuseparator {
+  appearance: none !important;
+  margin: 8px 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-top: 1px solid var(--bf-meny-skille) !important;
+  min-height: 0 !important;
+}
+menupopup > menucaption { padding: 6px 24px 2px !important; color: var(--bf-meny-dempet) !important; font-size: 12px !important; background: transparent !important; }
+
+/* ⋮-menyen: 364 px bred. Oppdatering og profil er avrundede, grønne rader litt inn fra kanten, 40 px høye. */
+#skjold-hovedmeny { min-width: 364px !important; }
+#skjold-hovedmeny > .skjold-uthevet, #skjold-hovedmeny > .skjold-profilrad {
+  min-height: 40px !important;
+  margin: 0 12px 2px !important;
+  padding: 0 10px 0 12px !important;
+  border-radius: 12px !important;
+}
+#skjold-hovedmeny > .skjold-uthevet { background: #414A3D !important; margin-top: 8px !important; margin-bottom: 4px !important; }
+#skjold-hovedmeny > .skjold-uthevet[_moz-menuactive] { background: #4B5546 !important; }
+#skjold-hovedmeny > .skjold-uthevet .menu-accel-container, #skjold-hovedmeny > .skjold-uthevet .menu-accel { color: var(--bf-meny-tekst) !important; }
+#skjold-hovedmeny > .skjold-profilrad { background: #323430 !important; margin-top: 8px !important; }
+#skjold-hovedmeny > .skjold-profilrad[_moz-menuactive], #skjold-hovedmeny > .skjold-profilrad[open] { background: #3B3E39 !important; }
+#skjold-hovedmeny > .skjold-profilrad .menu-iconic-icon { width: 24px !important; height: 24px !important; border-radius: 50% !important; }
+#skjold-hovedmeny > .skjold-profilrad .menu-iconic-left { min-width: 24px !important; margin-inline-end: 12px !important; }
+#skjold-hovedmeny > .skjold-profilrad::after {
+  content: attr(skjold-merke);
+  margin-inline-end: 12px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #414A3D;
+  color: var(--bf-meny-tekst);
+  font-size: 12px;
+}
+/* Zoom-raden: «Zoom» til venstre, så − 100 % + | fullskjerm til høyre i runde knapper. */
+#skjold-zoomrad { padding: 2px 12px 2px 0 !important; align-items: center !important; }
+#skjold-zoomrad > .skjold-zoomtittel { flex: 1 !important; color: var(--bf-meny-tekst) !important; background: transparent !important; }
+#skjold-zoomrad > .skjold-zoomtittel > .menu-accel-container { display: none !important; }
+#skjold-zoomrad > .skjold-zoomknapp {
+  min-width: 28px !important; min-height: 28px !important; width: 28px !important;
+  padding: 0 !important; justify-content: center !important;
+  border-radius: 50% !important; background: #262824 !important; font-size: 16px !important;
+}
+#skjold-zoomrad > .skjold-zoomknapp > .menu-text, #skjold-zoomrad > .skjold-zoomknapp > .menu-iconic-text { margin: 0 !important; text-align: center !important; flex: 1 !important; }
+#skjold-zoomrad > .skjold-zoomknapp .menu-iconic-left { margin: 0 !important; }
+#skjold-zoomrad > .skjold-zoomknapp .menu-accel-container { display: none !important; }
+#skjold-zoomrad > .skjold-zoomverdi { min-width: 60px !important; padding: 0 !important; justify-content: center !important; background: transparent !important; }
+#skjold-zoomrad > .skjold-zoomverdi > .menu-text { margin: 0 !important; text-align: center !important; flex: 1 !important; }
+#skjold-zoomrad > .skjold-zoomverdi .menu-accel-container { display: none !important; }
+#skjold-zoomrad > .skjold-fullskjerm { margin-inline-start: 22px !important; position: relative !important; }
+#skjold-zoomrad > .skjold-fullskjerm::before {
+  content: ""; position: absolute; inset-inline-start: -12px; top: 2px; bottom: 2px; border-inline-start: 1px solid var(--bf-meny-skille);
+}
+#skjold-zoomrad > menuitem[_moz-menuactive]:not(.skjold-zoomtittel) { background: #353832 !important; }
+
 .subviewbutton { border-radius: 8px !important; }
 .panel-subview-body, .panel-header { color: var(--skjold-tekst) !important; }
 #appMenu-popup .panel-banner-item, #PanelUI-menu-button[badge-status] { --panel-banner-item-background-color: var(--skjold-gull) !important; }
+/* ⋮-knappen er inne mens menyen er åpen, som de andre knappene. */
+#PanelUI-menu-button[open] > .toolbarbutton-badge-stack { background-color: var(--bf-trykk, rgba(255,255,255,.12)) !important; }
 
 /* ---------- sidepanel ---------- */
 

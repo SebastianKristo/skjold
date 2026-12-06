@@ -1,0 +1,52 @@
+name: Nettleser – skjermbilder av menyene
+# Bygger Linux-utgaven av Skjold Bifrost (Firefox), starter den på en virtuell skjerm og tar skjermbilder
+# av ⋮-menyen og undermenyene (SKJOLD_SKJERMBILDE i skjold.cfg åpner dem). Bildene lastes opp som artefakt,
+# og skrives også i loggen som base64 mellom «SKJERMBILDE <navn>» og «SLUTT», så de kan leses uten nedlasting.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['nettleser/firefox/**', '.github/workflows/nettleser-skjermbilde.yml']
+permissions:
+  contents: read
+concurrency:
+  group: nettleser-skjermbilde-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  skjermbilder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verktøy
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick >/dev/null
+      - name: Lag Skjold Bifrost (Linux)
+        run: bash nettleser/lag.sh linux
+      - name: Skjermbilder
+        run: |
+          set -euo pipefail
+          mkdir -p app bilder
+          tar -xzf nettleser/ut/skjold-nettleser-linux-x86_64.tar.gz -C app
+          ff="$(find app -path '*/firefox/firefox' -type f | head -n1)"
+          Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &
+          export DISPLAY=:99
+          sleep 2
+          for vis in meny bokmerker historikk profil; do
+            prof="$(mktemp -d)"
+            SKJOLD_SKJERMBILDE="$vis" "$ff" --no-remote --profile "$prof" about:newtab >/dev/null 2>&1 &
+            pid=$!
+            sleep 14
+            import -window root "bilder/$vis.png"
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            rm -rf "$prof"
+          done
+          for f in bilder/*.png; do
+            echo "SKJERMBILDE $(basename "${f%.png}")"
+            convert "$f" -strip PNG8:- | base64 -w 0
+            echo
+            echo "SLUTT"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skjermbilder
+          path: bilder/
