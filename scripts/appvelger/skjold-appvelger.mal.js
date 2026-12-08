@@ -19,7 +19,7 @@ const LOGO = __LOGOER__;
 /** Standardlisten, brukt før svaret kommer og når serveren ikke svarer. */
 const STANDARD = [
   ['musikk', 'Musikk'], ['media', 'Media'], ['bilder', 'Bilder'], ['drive', 'Drive'], ['kontor', 'Kontor'], ['skriv', 'Skriv'],
-  ['notat', 'Notat'], ['glimt', 'Glimt'], ['stack', 'Stack'], ['backup', 'Backup'], ['cloud', 'Cloud'], ['konto', 'Konto'],
+  ['notat', 'Notat'], ['glimt', 'Glimt'], ['stack', 'Stack'], ['backup', 'Backup'], ['lab', 'Lab'], ['kalender', 'Kalender'], ['cloud', 'Cloud'], ['konto', 'Konto'],
 ].map(([id, name]) => ({ id, name, url: null }));
 
 const STIL = `

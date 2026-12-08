@@ -295,6 +295,8 @@ export function assetRoutes(f: FastifyInstance, app: App) {
         }
       }
       if (!tmp) throw new HttpError(400, 'Fant ingen fil i forespørselen');
+      // Appen sender det ekte filnavnet i et eget felt; filen selv kan hete noe annet (en kopi i mellomlageret).
+      if (!mediaType(name) && fields.filename && mediaType(fields.filename)) name = fields.filename;
       const type = mediaType(name);
       if (!type) throw new HttpError(415, 'Filtypen støttes ikke');
       const dup = await one<{ id: string }>(sql, 'SELECT id FROM assets WHERE owner_id = $1 AND checksum = $2', [u.id, checksum]);

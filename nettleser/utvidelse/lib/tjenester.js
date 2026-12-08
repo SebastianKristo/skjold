@@ -12,6 +12,8 @@ export const APPER = [
   { id: "glimt", navn: "Glimt", kind: "skjold-glimt" },
   { id: "stack", navn: "Stack", kind: "skjold-stack" },
   { id: "backup", navn: "Backup", kind: "skjold-backup" },
+  { id: "lab", navn: "Lab", kind: "skjold-lab" },
+  { id: "kalender", navn: "Kalender", kind: "skjold-kalender" },
   { id: "cloud", navn: "Cloud" },
   { id: "konto", navn: "Konto" },
 ];

@@ -21,5 +21,5 @@ test("tjenester: offentlig adresse foran lokal, Kontor gjennom Drive, Cloud og K
 test("tjenester: uten servere er bare Cloud og Konto aktive", () => {
   const l = byggTjenester("https://hjem.eksempel.no", []);
   assert.deepEqual(l.filter((a) => a.url).map((a) => a.id), ["cloud", "konto"]);
-  assert.equal(l.length, 12);
+  assert.equal(l.length, 14);
 });
