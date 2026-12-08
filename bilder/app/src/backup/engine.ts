@@ -72,6 +72,8 @@ const KEY_FULL = 'bilder.backup.full';
 
 /** Lagringsgrensen på serveren er nådd (507). Køen stopper, i stedet for å prøve den samme filen om og om igjen. */
 class FullError extends Error {}
+/** «Stopp» ble trykket (eller en ny runde tok over) mens en fil ble lastet opp. */
+class Avbrutt extends Error {}
 /** Hvor lenge backup venter av seg selv etter 507. «Ta backup nå» prøver med en gang. */
 const FULL_PAUSE_MS = 60 * 60_000;
 /** Meldingen fra serveren («Lagringsgrensen din er nådd (… av …).»), eller en egen hvis svaret ikke har den. */
@@ -85,7 +87,10 @@ const DEFAULTS: BackupSettings = { enabled: false, albumIds: [], wifiOnly: true,
 
 let status: BackupStatus = { ...DEFAULTS, state: 'off', message: null, total: 0, backedUp: 0, remaining: 0, current: null, uploadedThisRun: 0, deferred: 0, lastRun: null, lastBackground: null };
 const ls = new Set<() => void>();
+/** Sist noe skjedde i backupen (brukes til å se om en runde har hengt seg). */
+let sistLiv = Date.now();
 function update(patch: Partial<BackupStatus>) {
+  sistLiv = Date.now();
   status = { ...status, ...patch };
   ls.forEach((l) => l());
 }
@@ -225,27 +230,46 @@ let running: Promise<number> | null = null;
 let cancelled = false;
 /** Noe nytt kom mens en runde pågikk: kjør en runde til etterpå. */
 let again = false;
+/** Øker for hver ny runde. En gammel runde som henger, ser at den er erstattet, og stopper. */
+let runde = 0;
+/** Opplastingen som pågår nå, så «Stopp» og vakthunden kan avbryte den. */
+let aktiv: { cancelAsync: () => Promise<void> } | null = null;
+/** Ingen fremgang på så lenge: opplastingen regnes som hengt og avbrytes. */
+const HENG_MS = 2 * 60_000;
 
-export function cancelBackup() { cancelled = true; }
+export function cancelBackup() {
+  cancelled = true;
+  // Avbryt filen som lastes opp nå, ellers venter «Stopp» til den er ferdig (eller for alltid, hvis den henger).
+  void aktiv?.cancelAsync().catch(() => undefined);
+}
 
 /**
  * Én runde med backup. `deadline` (ms) brukes i bakgrunnen, der iOS gir appen omtrent 30 sekunder.
  * Gir tilbake hvor mange filer som ble lastet opp.
  */
 export function runBackup(opts: { deadline?: number; background?: boolean; manual?: boolean } = {}): Promise<number> {
+  if (running && Date.now() - sistLiv > HENG_MS) {
+    // Runden har stått stille lenge (f.eks. fordi iOS stoppet appen midt i en opplasting): gi den opp og start på nytt.
+    void aktiv?.cancelAsync().catch(() => undefined);
+    aktiv = null;
+    running = null;
+  }
   if (running) {
     if (!opts.background) again = true;
     return running;
   }
   again = false;
-  running = doRun(opts).finally(() => {
+  const min = ++runde;
+  const denne = doRun({ ...opts, runde: min });
+  running = denne.finally(() => {
+    if (runde !== min) return;
     running = null;
     if (again && !opts.background && !cancelled) { again = false; void runBackup(); }
   });
   return running;
 }
 
-async function doRun({ deadline, background, manual }: { deadline?: number; background?: boolean; manual?: boolean }): Promise<number> {
+async function doRun({ deadline, background, manual, runde: min }: { deadline?: number; background?: boolean; manual?: boolean; runde: number }): Promise<number> {
   if (Platform.OS === 'web') return 0;
   await ensureLoaded();
   const s = await getSettings();
@@ -284,7 +308,7 @@ async function doRun({ deadline, background, manual }: { deadline?: number; back
     const all = await listDeviceAssets(s);
     const todo = all.filter((a) => needsBackup(a, done, liveDone));
     update({ total: all.length, backedUp: all.length - todo.length, remaining: todo.length });
-    const out = () => (deadline !== undefined && Date.now() > deadline) || cancelled;
+    const out = () => (deadline !== undefined && Date.now() > deadline) || cancelled || runde !== min;
 
     // På iOS kopieres hver fil til mellomlageret før opplasting, så færre om gangen (store videoer tar plass).
     const BATCH = Platform.OS === 'ios' ? 5 : 25;
@@ -323,6 +347,7 @@ async function doRun({ deadline, background, manual }: { deadline?: number; back
       const takenAt = (deviceAssetId: string) => times.get(deviceAssetId.replace(/#live$/, '')) ?? Date.now();
       const send = async (uri: string, name: string, deviceAssetId: string, sum: string) => {
         update({ current: { name, progress: 0 } });
+        let sist = Date.now(); // siste fremgang (for vakthunden nedenfor)
         const task = FS.createUploadTask(`${base}/api/assets`, uri, {
           httpMethod: 'POST',
           uploadType: FS.FileSystemUploadType.MULTIPART,
@@ -333,8 +358,26 @@ async function doRun({ deadline, background, manual }: { deadline?: number; back
           // (ExpoAppDelegateSubscriberRepository krever hovedtråden, se TestFlight-krasj 30.11.2026). Backup i
           // bakgrunnen går via expo-background-task, som laster opp i korte økter uansett.
           sessionType: FS.FileSystemSessionType.FOREGROUND,
-        }, (p) => update({ current: { name, progress: p.totalBytesExpectedToSend ? p.totalBytesSent / p.totalBytesExpectedToSend : 0 } }));
-        const res = await task.uploadAsync();
+        }, (p) => {
+          sist = Date.now();
+          update({ current: { name, progress: p.totalBytesExpectedToSend ? p.totalBytesSent / p.totalBytesExpectedToSend : 0 } });
+        });
+        // Vakthund: kommer det ingen fremgang (eller intet svar etter siste byte) på HENG_MS, avbrytes filen.
+        // Uten den kunne én hengt opplasting stoppe hele backupen med «Laster opp …» stående for alltid.
+        let hengt = false;
+        const vakt = setInterval(() => {
+          if (Date.now() - sist > HENG_MS) { hengt = true; void task.cancelAsync().catch(() => undefined); }
+        }, 10_000);
+        aktiv = task;
+        let res: Awaited<ReturnType<typeof task.uploadAsync>>;
+        try {
+          res = await task.uploadAsync();
+        } finally {
+          clearInterval(vakt);
+          if (aktiv === task) aktiv = null;
+        }
+        if (hengt) throw new Error(`Opplastingen av ${name} stoppet opp. Prøver igjen neste gang.`);
+        if (cancelled || runde !== min) throw new Avbrutt();
         if (res?.status === 507) throw new FullError(fullMelding(res.body));
         if (res?.status === 413) throw new Error(`${name} er for stor for Skjold Cloud. Den lastes opp når du er hjemme.`);
         if (!res || res.status >= 400) throw new Error(`Opplastingen av ${name} feilet (${res?.status ?? 'ingen svar'}).`);
@@ -372,6 +415,11 @@ async function doRun({ deadline, background, manual }: { deadline?: number; back
     if (full) await setJson(KEY_FULL, null);
     if (uploaded > 0) api.changed();
   } catch (e) {
+    if (runde !== min) return uploaded; // en ny runde har tatt over; den viser status
+    if (e instanceof Avbrutt) {
+      update({ state: 'idle', message: 'Stoppet', current: null, lastRun: Date.now() });
+      return uploaded;
+    }
     update({ state: 'error', message: (e as Error).message, current: null, lastRun: Date.now() });
     if (e instanceof FullError) {
       // Ikke start en ny runde av seg selv; den ville bare få 507 igjen.
