@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const her = dirname(fileURLToPath(import.meta.url));
 const rot = join(her, '..', '..');
-const ider = ['musikk', 'media', 'bilder', 'drive', 'kontor', 'skriv', 'notat', 'glimt', 'stack', 'backup', 'cloud'];
+const ider = ['musikk', 'media', 'bilder', 'drive', 'kontor', 'skriv', 'notat', 'glimt', 'stack', 'backup', 'lab', 'kalender', 'cloud'];
 const logoer = ider.map((id) => `  ${id}: 'data:image/png;base64,${readFileSync(join(her, 'logo', `${id}.png`)).toString('base64')}',`).join('\n');
 const ut = join(her, 'skjold-appvelger.js');
 writeFileSync(ut, readFileSync(join(her, 'skjold-appvelger.mal.js'), 'utf8').replace('__LOGOER__', `{\n${logoer}\n}`));

@@ -178,8 +178,9 @@ async function conditions(s: BackupSettings): Promise<{ why: string | null; loka
 }
 
 /** Kopi av en fil fra bildebiblioteket i appens mellomlager (iOS). Filnavnet beholder endelsen, så serveren kjenner typen. */
-async function kopiTilCache(FS: typeof import('expo-file-system/legacy'), uri: string, id: string): Promise<string> {
-  const endelse = (/\.([A-Za-z0-9]{1,5})(?:\?|$)/.exec(uri)?.[1] ?? 'bin').toLowerCase();
+async function kopiTilCache(FS: typeof import('expo-file-system/legacy'), uri: string, id: string, filnavn?: string): Promise<string> {
+  // iOS gir videoer en adresse med «#…» bak (f.eks. IMG_1836.MOV#YnBs…), så endelsen hentes fra filnavnet først.
+  const endelse = (/\.([A-Za-z0-9]{1,5})$/.exec(filnavn ?? '')?.[1] ?? /\.([A-Za-z0-9]{1,5})(?:[?#]|$)/.exec(uri)?.[1] ?? 'bin').toLowerCase();
   const mappe = `${FS.cacheDirectory}backup/`;
   await FS.makeDirectoryAsync(mappe, { intermediates: true }).catch(() => undefined);
   const til = `${mappe}${id.replace(/[^A-Za-z0-9_-]/g, '_')}.${endelse}`;
@@ -325,7 +326,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
         if (ventPaLokal(size(original), viaLokal, harLokale)) { deferred += 1; update({ deferred }); continue; }
         // iOS: filene i bildebiblioteket (DCIM/101APPLE …) kan bare leses, og systemets bakgrunnsopplasting når dem ikke.
         // Kopier filen til appens egen mappe først, og les og last opp kopien (den slettes etter opplasting).
-        const uri = Platform.OS === 'ios' ? await kopiTilCache(FS, original, a.id) : original;
+        const uri = Platform.OS === 'ios' ? await kopiTilCache(FS, original, a.id, a.filename) : original;
         const key = `${a.id}:${a.modificationTime}`;
         const sum = sums[key] ?? (await sha1File(uri));
         sums[key] = sum;
@@ -352,7 +353,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
           httpMethod: 'POST',
           uploadType: FS.FileSystemUploadType.MULTIPART,
           fieldName: 'file',
-          parameters: { device_asset_id: deviceAssetId, device_id: dev, taken_at: new Date(takenAt(deviceAssetId)).toISOString(), checksum: sum },
+          parameters: { filename: name, device_asset_id: deviceAssetId, device_id: dev, taken_at: new Date(takenAt(deviceAssetId)).toISOString(), checksum: sum },
           headers: api.authHeaders,
           // FOREGROUND: bakgrunnsøkten i expo-file-system lages på feil tråd og krasjer appen på iOS 27
           // (ExpoAppDelegateSubscriberRepository krever hovedtråden, se TestFlight-krasj 30.11.2026). Backup i

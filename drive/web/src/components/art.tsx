@@ -111,6 +111,7 @@ const GLYPH: Record<string, string> = {
 const LOGO: Record<string, string> = {
   musikk: '/logo/musikk.png', media: '/logo/media.png', bilder: '/logo/bilder.png', skriv: '/logo/skriv.png',
   notat: '/logo/notat.png', stack: '/logo/stack.png', backup: '/logo/backup.png', cloud: '/logo/cloud.png', kontor: '/logo/kontor.svg',
+  lab: '/logo/lab.png', kalender: '/logo/kalender.png',
 };
 
 export function AppTileArt({ id, color, size = 44 }: { id: string; color: string; size?: number }) {
