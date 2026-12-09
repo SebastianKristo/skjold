@@ -6,6 +6,7 @@ import { remoteOut } from './cast/remote';
 import { offline } from './offline';
 import type { Output, Track } from './types';
 import { rememberSession } from './sessions';
+import { saveEpisodeProgress } from './podcast';
 import { getItem, setItem } from './storage';
 
 
@@ -114,6 +115,7 @@ class Player {
     if (t?.book) this.onBookStatus(t, s.currentTime, s.duration, wasPlaying, s.playing, now);
     if (t?.podcast) {
       this.podcastPos = s.currentTime;
+      this.podcastPosFor = t.id;
       if ((wasPlaying && !s.playing) || (s.playing && now - this.podcastSaved > 15_000)) this.savePodcast(t);
       // Fortsett der du slapp (en gang per avspilling).
       const resume = t.podcast.resumeSec;
@@ -324,14 +326,16 @@ class Player {
 
   /** Podkaster: husk hvor langt du har hørt (hvert 15. sekund, ved pause og når episoden byttes). */
   private podcastPos = 0;
+  /** Hvilken episode podcastPos gjelder (ved bytte kan status for neste episode komme før «spor byttet»). */
+  private podcastPosFor: string | null = null;
   private podcastSaved = 0;
   private savePodcast(t: Track, ended = false) {
-    if (!t.podcast) return;
-    const dur = this.state.durationSec || (t.durationMs ?? 0) / 1000 || undefined;
+    if (!t.podcast || this.podcastPosFor !== t.id) return;
+    const dur = (this.current?.id === t.id ? this.state.durationSec : 0) || (t.durationMs ?? 0) / 1000 || undefined;
     const pos = ended && dur && this.podcastPos >= dur - 2 ? dur : this.podcastPos;
     if (pos < 5) return;
     this.podcastSaved = Date.now();
-    api.podcastProgress({ guid: t.podcast.guid, feedUrl: t.podcast.feedUrl, positionSec: pos, durationSec: dur }).catch(() => undefined);
+    saveEpisodeProgress({ guid: t.podcast.guid, feedUrl: t.podcast.feedUrl, positionSec: pos, durationSec: dur });
   }
 
   private metadata(t: Track) {
@@ -368,7 +372,17 @@ class Player {
       if (this.state.connecting) return; // ikke vis gammel status mens enheten starter
       const at = st.index + this.outputBase;
       const index = st.index >= 0 && at < this.state.queue.length ? at : this.state.index;
+      const wasPlaying = this.state.playing;
+      const prev = this.current;
       this.set({ playing: st.playing, positionSec: st.positionSec, durationSec: st.durationSec || this.state.durationSec, index, volume: st.volume / 100, buffering: false });
+      // Podkaster på en annen enhet (Lyrion, Skjold): husk plassen her også, ellers lagres ingenting.
+      if (prev?.podcast && prev.id !== this.current?.id) this.savePodcast(prev, true);
+      const t = this.current;
+      if (t?.podcast && st.positionSec > 0) {
+        this.podcastPos = st.positionSec;
+        this.podcastPosFor = t.id;
+        if ((wasPlaying && !st.playing) || (st.playing && Date.now() - this.podcastSaved > 15_000)) this.savePodcast(t);
+      }
     };
     void tick();
     this.poll = setInterval(tick, 2000);
@@ -428,8 +442,13 @@ class Player {
     this.set({ context: opts.context ?? null });
     const out = this.remoteId();
     if (out) {
-      this.set({ queue: tracks, index: startIndex, positionSec: 0, playing: true });
-      const r = await remoteOut.play(out, tracks, startIndex).catch(() => null);
+      this.flushPlay(this.current);
+      // Podkaster fortsetter der du slapp også på en annen enhet.
+      const first = tracks[startIndex]?.podcast;
+      const resume = opts.startAt ?? first?.resumeSec ?? 0;
+      if (first) first.resumeSec = undefined;
+      this.set({ queue: tracks, index: startIndex, positionSec: resume, playing: true });
+      const r = await remoteOut.play(out, tracks, startIndex, resume).catch(() => null);
       this.outputBase = r?.base ?? startIndex;
       return;
     }
