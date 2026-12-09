@@ -11,6 +11,9 @@ import { kandidater, LOKAL_TIMEOUT_MS, velgLokal, type NettType } from './backup
 
 const KEY_INFO = 'bilder.lokal.info';
 const KEY_INNST = 'bilder.lokal.innstillinger';
+// Den lokale adressen du skrev inn (eller som søket fant) i oppsettet. Prøves sammen med adressene serveren melder.
+const KEY_MANUELL = 'bilder.lokal.manuell';
+let manuell = '';
 
 export interface LokalInnstillinger {
   /** «Bruk lokalt nett når mulig». */
@@ -55,6 +58,7 @@ function ensureLoaded() {
   lastet ??= (async () => {
     const s = await getJson<LokalInnstillinger>(KEY_INNST, { useLocal: true });
     info = await getJson<ServerInfo | null>(KEY_INFO, null);
+    manuell = (await getJson<string>(KEY_MANUELL, '')) || '';
     update({ useLocal: s.useLocal !== false });
   })();
   return lastet;
@@ -66,6 +70,20 @@ export async function setUseLocal(on: boolean) {
   await setJson(KEY_INNST, { useLocal: on });
   api.setLocalBase(on ? state.aktiv : null);
   if (on) void sjekkLokal(true);
+}
+
+/** Den lokale adressen fra oppsettet («Lokal adresse (hjemme)»), eller ''. */
+export async function manuellLokal(): Promise<string> {
+  await ensureLoaded();
+  return manuell;
+}
+
+/** Lagre den lokale adressen fra oppsettet. Tom streng fjerner den. */
+export async function settManuellLokal(url: string) {
+  await ensureLoaded();
+  manuell = url.trim().replace(/\/+$/, '');
+  await setJson(KEY_MANUELL, manuell);
+  update({ sjekket: null });
 }
 
 async function lesNett(): Promise<NettType> {
@@ -138,7 +156,7 @@ export function sjekkLokal(tving = false): Promise<string | null> {
     try {
       const nett = await lesNett();
       if (!info || info.serverUrl !== api.serverUrl || tving || !state.sjekket) await hentInfo();
-      const kand = info ? kandidater(api.serverUrl, info.localUrls) : [];
+      const kand = kandidater(api.serverUrl, [...(info?.localUrls ?? []), ...(manuell ? [manuell] : [])]);
       // Mobildata og ingen nett: hjemmenettet nås ikke (spar tidsfristen).
       const kanNaa = nett !== 'cellular' && nett !== 'none';
       let aktiv: string | null = null;

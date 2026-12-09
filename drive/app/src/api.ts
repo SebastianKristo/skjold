@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { DriveClient, normalizeUrl, type Ref } from './core/client';
 import type { Me } from './core/types';
@@ -12,6 +12,9 @@ export { ApiError, normalizeUrl } from './core/client';
 const KEY_URL = 'drive.server';
 const KEY_TOKEN = 'drive.token';
 const KEY_USER = 'drive.user';
+// To adresser til samme server: lokal (hjemme) og ekstern (ute). Appen bruker den lokale når den svarer.
+const KEY_LOCAL = 'drive.server.lokal';
+const KEY_EXTERNAL = 'drive.server.ekstern';
 const COOKIE = 'skjold_drive';
 
 type Listener = () => void;
@@ -59,8 +62,54 @@ class Api {
       : `${COOKIE}=; path=/; max-age=0`;
   }
 
+  /** Adressen hjemme (f.eks. http://192.168.1.20:8484), eller ''. */
+  localUrl = '';
+  /** Adressen ute (f.eks. https://drive.eksempel.no), eller ''. */
+  externalUrl = '';
+  private watching = false;
+
+  /** Svarer Skjold Drive på adressen? Rask sjekk (oppsettet, søket på hjemmenettet og valget hjemme/ute). */
+  async probe(url: string, ms = 1500): Promise<{ url: string; versjon?: string } | null> {
+    const u = normalizeUrl(url);
+    if (!u) return null;
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ms);
+    try {
+      const res = await fetch(`${u}/api/system/info`, { signal: ctl.signal, headers: { Accept: 'application/json' } });
+      if (!res.ok) return null;
+      const j = (await res.json().catch(() => null)) as { name?: string; version?: string } | null;
+      return j && /drive/i.test(j.name ?? '') ? { url: u, versjon: j.version } : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  /** Lagre den lokale og den eksterne adressen (oppsettet). */
+  async setAddresses(local: string, external: string) {
+    this.localUrl = local.trim() ? normalizeUrl(local) : '';
+    this.externalUrl = external.trim() ? normalizeUrl(external) : '';
+    await setSecret(KEY_LOCAL, this.localUrl || null);
+    await setSecret(KEY_EXTERNAL, this.externalUrl || null);
+  }
+
+  /** Hjemme eller ute: bruk den lokale adressen når den svarer, ellers den eksterne. */
+  async pickAddress() {
+    if (Platform.OS === 'web' || !this.localUrl || !this.loggedIn) return;
+    const home = await this.probe(this.localUrl, 1500);
+    const next = home ? home.url : this.externalUrl || this.client.base;
+    if (next && next !== this.client.base) {
+      this.client.base = next;
+      await setSecret(KEY_URL, next);
+      this.changed();
+    }
+  }
+
   async load() {
     this.client.base = (await getSecret(KEY_URL)) ?? this.defaultUrl();
+    this.localUrl = (await getSecret(KEY_LOCAL)) ?? '';
+    this.externalUrl = (await getSecret(KEY_EXTERNAL)) ?? '';
     this.client.token = (await getSecret(KEY_TOKEN)) ?? '';
     try { const u = await getSecret(KEY_USER); this.user = u ? (JSON.parse(u) as Me) : null; } catch { this.user = null; }
     if (this.client.token && this.sameOrigin()) this.setCookie(this.client.token);
@@ -70,6 +119,12 @@ class Api {
     this.ready = true;
     this.emit();
     if (this.loggedIn) this.refreshMe().catch(() => undefined);
+    // Velg adresse nå og hver gang appen kommer frem igjen (du kan ha gått hjemmefra siden sist).
+    this.pickAddress().catch(() => undefined);
+    if (Platform.OS !== 'web' && !this.watching) {
+      this.watching = true;
+      AppState.addEventListener('change', (st) => { if (st === 'active') this.pickAddress().catch(() => undefined); });
+    }
   }
 
   async saveSession(url: string, token: string, user: Me | null) {

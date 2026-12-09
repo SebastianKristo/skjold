@@ -47,6 +47,8 @@ const config: ExpoConfig = {
   },
   android: {
     package: BUNDLE_ID,
+    // Tastaturet skal krympe vinduet, ikke dekke feltene (oppsett og innlogging).
+    softwareKeyboardLayoutMode: 'resize',
     versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1),
     adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: BG },
     permissions: [
