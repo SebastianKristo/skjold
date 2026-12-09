@@ -25,8 +25,9 @@ sealed interface Async<out T> {
  * spinner som går for alltid. Alle feil (også rare JSON-svar) blir til [Async.Failure], aldri et krasj.
  */
 class AsyncViewModel<T>(
-    private val loader: suspend () -> T,
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+    // Sist, så `AsyncViewModel { … }` (TV-appen) fortsatt virker
+    private val loader: suspend () -> T,
 ) : ViewModel() {
     private val _state = MutableStateFlow<Async<T>>(Async.Loading)
     val state: StateFlow<Async<T>> = _state.asStateFlow()
