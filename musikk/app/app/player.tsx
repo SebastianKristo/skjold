@@ -30,7 +30,7 @@ import type { Track } from '../src/types';
 import { MenuHost } from '../src/components/Menu';
 import { BookBar, chapterMenu, rateMenu } from '../src/components/BookControls';
 import { trackMenu } from '../src/components/media';
-import { Cover, SourceBadge, T, Loading } from '../src/components/ui';
+import { Button, Cover, SourceBadge, T, Loading } from '../src/components/ui';
 import { colors, placeholderColor } from '../src/theme';
 
 // Spilleren over hele skjermen. En blanding av YT Music (handlingsknapper i rad, tittel med pil til albumet)
@@ -163,9 +163,21 @@ function PlayerBody() {
   if (t && Platform.OS !== 'web' && width > height && !(Platform.OS === 'ios' && Platform.isPad)) return <CinemaPlayer />;
 
   if (!t) {
+    // Etter en ny sideinnlasting (eller når appen er startet på nytt) er køen fra forrige gang lagret: tilby å fortsette.
+    const r = st.resumable;
     return (
-      <View style={[s.root, { paddingTop: insets.top + 12, alignItems: 'center', justifyContent: 'center', gap: 12 }]}>
-        <T color={colors.textDim}>Ingenting spilles nå.</T>
+      <View style={[s.root, { paddingTop: insets.top + 12, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 24 }]}>
+        {r ? (
+          <>
+            {r.coverId ? <Cover coverId={r.coverId} seed={r.title} size={160} rounded={12} /> : null}
+            <T color={colors.textDim}>Du hørte på</T>
+            <T weight="bold" size={18} numberOfLines={2} style={{ textAlign: 'center' }}>{r.title}</T>
+            <T color={colors.textDim} numberOfLines={1}>{r.artist}{r.positionSec > 3 ? ` · ${formatDuration(r.positionSec * 1000)}` : ''}</T>
+            <Button title={`Fortsett: ${r.title}`} icon="play" onPress={() => void player.resume()} style={{ marginTop: 8, maxWidth: 420 }} />
+          </>
+        ) : (
+          <T color={colors.textDim}>Ingenting spilles nå.</T>
+        )}
         <RoundButton icon="chevronDown" label="Lukk" onPress={close} />
       </View>
     );

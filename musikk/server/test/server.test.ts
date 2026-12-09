@@ -216,6 +216,10 @@ describe('kilder', () => {
     const s = await app.inject({ url: '/api/search?q=hemmelighet&remote=false', headers: auth() });
     expect(s.statusCode).toBe(200);
     expect(s.json().warnings.some((w: { sourceId: string }) => w.sourceId === 'navidrome2')).toBe(true);
+    // Feil passord hos kilden er ikke «logget ut» i Skjold Musikk: aldri 401 (da logger appen ut midt i en sang).
+    const album = await app.inject({ url: '/api/albums/navidrome2:al-1', headers: auth() });
+    expect(album.statusCode).toBe(502);
+    expect(album.json().error).toMatch(/Navidrome/);
     await app.inject({ method: 'DELETE', url: '/api/sources/navidrome2', headers: auth() });
   });
 });
