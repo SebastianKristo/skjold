@@ -21,9 +21,10 @@ export const SkjoldRing = ({ size = 18 }) => <span style={{ width: size, height:
 
 // Innlogging i et eget vindu (Skjold eller egen SSO). Appen venter på svaret fra serveren.
 // iPhone og iPad: Apples innloggingsvindu, som lukker seg selv. app=1 gjør at serveren sender appen tilbake (skjoldnotat://).
-export async function ssoLogin(base, start, sync) {
+// passkey: «Logg inn med Skjold» ber om den universelle Skjold-passkeyen (serveren legger til login_hint=passkey).
+export async function ssoLogin(base, start, sync, passkey = false) {
   const state = Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2, '0')).join('');
-  const vindu = await openLoginWindow(`${base}${start}?state=${state}${isCapacitor() ? '&app=1' : ''}`);
+  const vindu = await openLoginWindow(`${base}${start}?state=${state}${passkey ? '&passkey=1' : ''}${isCapacitor() ? '&app=1' : ''}`);
   const j = await waitForLogin(base, state, vindu);
   sync.useToken(j.token, j.email);
 }
@@ -124,7 +125,10 @@ export default function AuthGate({ data, setData, sync, toast }) {
   </OnboardingScaffold>;
 
   const tilbake = native ? <BackButton onClick={tilServer} label="Bytt server" /> : null;
-  const skjoldKnapp = <SecondaryButton icon={<BrandMark height={13} />} loading={busy === 'skjold'} onClick={() => run('skjold', () => ssoLogin(base, '/api/auth/skjold/start', sync))}>Logg inn med Skjold</SecondaryButton>;
+  // «Logg inn med Skjold»: alltid med den universelle passkeyen. Er du alt logget inn hos Skjold Cloud, kommer du rett inn;
+  // ellers spør Skjold Cloud om passkeyen (og viser passord og e-postkode der).
+  const skjoldLogin = () => run('skjold', () => ssoLogin(base, '/api/auth/skjold/start', sync, true));
+  const skjoldKnapp = <SecondaryButton icon={<BrandMark height={13} />} loading={busy === 'skjold'} onClick={skjoldLogin}>Logg inn med Skjold</SecondaryButton>;
 
   // Førstegangsoppsett: serveren har ingen administrator ennå.
   if (info.needsAdmin) return <OnboardingScaffold key="oppsett" back={tilbake} chip={chip}>
@@ -155,6 +159,11 @@ export default function AuthGate({ data, setData, sync, toast }) {
   const reg = mode === 'register';
   return <OnboardingScaffold key={mode} warm back={reg ? <BackButton onClick={() => { setMode('login'); setErr(''); }} /> : tilbake} chip={chip}>
     <OnboardingTitle title={reg ? 'Opprett\nkonto' : 'Logg inn'} subtitle={reg ? 'Lag en konto på denne serveren.' : 'Logg inn for å se notatene dine.'} />
+    {/* Koblet til Skjold Cloud: én gull hovedknapp øverst, den lokale innloggingen under, dempet. */}
+    {!reg && skjoldOn && <>
+      <PrimaryButton gold icon={<BrandMark height={15} />} loading={busy === 'skjold'} onClick={skjoldLogin}>Logg inn med Skjold</PrimaryButton>
+      <OrDivider label="eller med e-post og passord" />
+    </>}
     <form onSubmit={e => { e.preventDefault(); run('passord', async () => {
       if (!f.email.trim()) throw new Error('Skriv inn e-posten din.');
       if (!f.password) throw new Error('Skriv inn passordet ditt.');
@@ -167,13 +176,14 @@ export default function AuthGate({ data, setData, sync, toast }) {
         {need.totp && <FieldRow icon="key" label="Kode fra autentiseringsappen" value={f.code} onChange={upd('code')} inputMode="numeric" autoComplete="one-time-code" autoFocus />}
       </FieldBox>
       <ErrorRow message={err} />
-      <PrimaryButton loading={busy === 'passord'}>{reg ? 'Opprett konto' : 'Logg inn'}</PrimaryButton>
+      {!reg && skjoldOn
+        ? <SecondaryButton type="submit" loading={busy === 'passord'}>Logg inn</SecondaryButton>
+        : <PrimaryButton loading={busy === 'passord'}>{reg ? 'Opprett konto' : 'Logg inn'}</PrimaryButton>}
     </form>
-    {!reg && (skjoldOn || sso?.enabled) && <>
+    {!reg && sso?.enabled && <>
       <OrDivider />
       <div className="onb-stack">
-        {skjoldOn && skjoldKnapp}
-        {sso?.enabled && <SecondaryButton icon={<OnbIcon name="globe" />} loading={busy === 'sso'} onClick={() => run('sso', () => ssoLogin(base, '/api/sso/start', sync))}>Logg inn med {sso.name}</SecondaryButton>}
+        <SecondaryButton icon={<OnbIcon name="globe" />} loading={busy === 'sso'} onClick={() => run('sso', () => ssoLogin(base, '/api/sso/start', sync))}>Logg inn med {sso.name}</SecondaryButton>
       </div>
     </>}
     <div className="onb-links">

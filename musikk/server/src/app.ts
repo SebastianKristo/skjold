@@ -26,6 +26,7 @@ import { join, resolve } from 'node:path';
 import type { AppConfig } from './config.js';
 import { initAliases } from './aliases.js';
 import { podmeFil } from './podmeHls.js';
+import { importPodmeProgress, pushPendingPodme, pushPodmeProgress } from './podmeSync.js';
 import { Db, gyldigAar } from './db.js';
 import { Innloggingssperre, LoginLimiter, hashPassword, safeEqual, sperretMelding, utenTokens, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
 import QRCode from 'qrcode';
@@ -2389,17 +2390,25 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (!pm) return { shows, latest, inProgress };
     let podmeError: string | null = null;
     const note = (err: Error) => { podmeError ??= err.message; return []; };
+    // Først det som ikke kom fram til Podme sist, så «Fortsett å lytte» der stemmer.
+    await soft(pushPendingPodme(db, pm, u.id).catch(() => 0), 5000, 0);
     const [pShows, pFeed, pCont] = await Promise.all([
       soft(pm.myPodcasts().catch(note), 8000, []),
       soft(pm.feed().catch(note), 8000, []),
       soft(pm.continueListening().catch(note), 8000, []),
     ]);
+    // Lyttehistorikken fra Podme inn her (det nyeste vinner), og svaret bygges fra den lagrede fremdriften.
+    importPodmeProgress(db, u.id, [...pCont, ...pFeed]);
+    const merged = db.podcastProgress(u.id);
     const names = new Map(pShows.map((s) => [s.feedUrl, s.title]));
-    const named = <T extends { feedUrl: string; show?: string; publishedAt?: string }>(e: T) => ({ ...e, show: e.show ?? names.get(e.feedUrl) });
+    const named = <T extends { guid: string; feedUrl: string; show?: string; publishedAt?: string }>(e: T) => ({ ...e, show: e.show ?? names.get(e.feedUrl), progress: merged[e.guid] ?? null });
+    const pLatest = pFeed.map(named).filter((e) => !e.progress?.completed);
+    const pInProgress = pCont.map(named).filter((e) => e.progress && !e.progress.completed && e.progress.positionSec > 0)
+      .sort((a, b) => b.progress!.updatedAt.localeCompare(a.progress!.updatedAt));
     return {
       shows: [...pShows.map((s) => ({ ...s, latestAt: null, unplayed: 0 })), ...shows],
-      latest: [...pFeed.map(named), ...latest].sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')).slice(0, 30),
-      inProgress: [...pCont.filter((e) => e.progress && !e.progress.completed).map(named), ...inProgress].slice(0, 10),
+      latest: [...pLatest, ...latest].sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')).slice(0, 30),
+      inProgress: [...pInProgress, ...inProgress].sort((a, b) => (b!.progress?.updatedAt ?? '').localeCompare(a!.progress?.updatedAt ?? '')).slice(0, 10),
       podmeError,
     };
   });
@@ -2447,10 +2456,14 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       const pm = podmeFor(req);
       if (!pm) throw new HttpError(404, 'Podme er ikke satt opp');
       const id = podmeShowId(url);
+      const u = me(req);
+      await soft(pushPendingPodme(db, pm, u.id).catch(() => 0), 5000, 0);
       const [episodes, mine] = await Promise.all([pm.episodes(id).catch(podmeHttp), pm.myPodcasts().catch(() => [])]);
       const show = mine.find((s) => s.feedUrl === url);
       const first = episodes[0];
-      const progress = Object.fromEntries(episodes.filter((e) => e.progress).map((e) => [e.guid, e.progress!]));
+      // Podme-historikken inn her; det som er hørt her (og er nyere) beholdes.
+      importPodmeProgress(db, u.id, episodes);
+      const progress = db.podcastProgress(u.id, url);
       return {
         feedUrl: url,
         title: show?.title ?? first?.title ?? 'Podme',
@@ -2509,15 +2522,40 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.put('/api/podcasts/progress', async (req) => {
     const b = (req.body ?? {}) as { guid?: string; feedUrl?: string; positionSec?: number; durationSec?: number; completed?: boolean };
     if (!b.guid || !b.feedUrl || typeof b.positionSec !== 'number') throw new HttpError(400, 'guid, feedUrl og positionSec må være med');
-    db.savePodcastProgress(me(req).id, { guid: b.guid, feedUrl: b.feedUrl, positionSec: Math.max(0, b.positionSec), durationSec: b.durationSec, completed: b.completed });
-    // Podme: send fremdriften tilbake, så du fortsetter på samme sted i Podme-appen.
-    const pm = isPodme(b.feedUrl) ? podmeFor(req) : null;
-    const eid = podmeEpisodeId(b.guid);
-    if (pm && Number.isFinite(eid)) {
-      const done = b.completed ?? Boolean(b.durationSec && b.positionSec >= b.durationSec - 60);
-      pm.saveProgress(eid, b.positionSec, b.completed !== undefined || done ? done : undefined).catch((err: Error) => req.log.warn({ err }, 'kunne ikke lagre Podme-fremdrift'));
+    const uid = me(req).id;
+    // Podme: send fremdriften tilbake, så du fortsetter på samme sted i Podme-appen. Raden står som «ikke sendt»
+    // til Podme har svart, så den prøves igjen ved neste synk hvis det feiler.
+    const pm = isPodme(b.feedUrl) && Number.isFinite(podmeEpisodeId(b.guid)) ? podmeFor(req) : null;
+    const positionSec = Math.max(0, b.positionSec);
+    const updatedAt = db.savePodcastProgress(uid, { guid: b.guid, feedUrl: b.feedUrl, positionSec, durationSec: b.durationSec, completed: b.completed, synced: !pm });
+    if (pm) {
+      const saved = db.podcastProgress(uid, b.feedUrl)[b.guid];
+      if (saved) {
+        pushPodmeProgress(db, pm, uid, { guid: b.guid, feedUrl: b.feedUrl, ...saved, updatedAt })
+          .catch((err: Error) => req.log.warn({ err }, 'kunne ikke lagre Podme-fremdrift (prøves igjen senere)'));
+      }
     }
     return { ok: true };
+  });
+
+  // Synk lyttehistorikken med Podme nå: send det som mangler, og hent «Fortsett å lytte», feeden og de nyeste
+  // episodene i podkastene du følger.
+  app.post('/api/podme/sync', async (req) => {
+    const pm = podmeFor(req);
+    if (!pm) throw new HttpError(404, 'Podme er ikke satt opp');
+    const uid = me(req).id;
+    const pushed = await pushPendingPodme(db, pm, uid, 50).catch(podmeHttp);
+    const [cont, feed, mine] = await Promise.all([
+      pm.continueListening().catch(podmeHttp),
+      pm.feed(50).catch(podmeHttp),
+      pm.myPodcasts().catch(podmeHttp),
+    ]);
+    let imported = importPodmeProgress(db, uid, [...cont, ...feed]);
+    for (const s of mine.slice(0, 30)) {
+      const eps = await pm.episodes(podmeShowId(s.feedUrl), 1).catch(() => []);
+      imported += importPodmeProgress(db, uid, eps);
+    }
+    return { ok: true, pushed, imported };
   });
 
   // ---------- lydbøker og e-bøker ----------
