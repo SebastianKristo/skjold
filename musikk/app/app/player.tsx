@@ -261,6 +261,7 @@ function PlayerBody() {
                   <>
                     {video ? <Pill icon="play" label="Video" tint={colors.gold} onPress={openVideo} /> : null}
                     <Pill icon="mic" label="Podkasten" onPress={openArtist} />
+                    <AdPills />
                   </>
                 ) : (
                   <>
@@ -275,7 +276,8 @@ function PlayerBody() {
 
               <Scrubber />
 
-              <AdSkipBar />
+              {/* Reklame: «Merk reklame» og «Auto-hopp» ligger i raden over. Her vises bare hopp, angre og markering mens de pågår. */}
+              <AdSkipBar idle={false} />
               <BookBar />
               <Controls />
 
@@ -455,7 +457,7 @@ function WidePlayer() {
  * Podkaster: «Hopp over reklame» når en kjent reklamebit spilles, «Angre» etter et hopp, og markering av
  * reklame (første trykk = start, andre = slutt). «Auto» hopper over uten å spørre.
  */
-function AdSkipBar() {
+function AdSkipBar({ idle = true }: { idle?: boolean }) {
   const t = usePlayerValue((x) => x.queue[x.index]);
   const ad = useAdSkip();
   const [, tick] = useState(0);
@@ -467,6 +469,7 @@ function AdSkipBar() {
   }, [recent]);
   if (!t?.podcast) return null;
   const searching = ad.status === 'i kø' || ad.status === 'analyserer';
+  if (!idle && !ad.active && !recent && ad.markStart == null) return null;
   return (
     <View style={s.adRow}>
       {ad.active ? (
@@ -829,6 +832,19 @@ function RoundButton({ icon, label, onPress }: { icon: IconName; label: string; 
         <View><Icon name={icon} size={22} strokeWidth={2.4} /></View>
       </Pressable>
     </Glass>
+  );
+}
+
+/** Podkaster: «Merk reklame» og «Auto-hopp» som knapper i handlingsraden, så kontrollene ikke skyves ned. */
+function AdPills() {
+  const ad = useAdSkip();
+  const searching = ad.status === 'i kø' || ad.status === 'analyserer';
+  const auto = `Auto-hopp ${ad.auto ? 'på' : 'av'}${searching ? ' · leter …' : ad.segments.length ? ` · ${ad.segments.length}` : ''}`;
+  return (
+    <>
+      {ad.markStart == null ? <Pill icon="flag" label="Merk reklame" onPress={() => { tap(); void mark(); }} /> : null}
+      <Pill icon="next" label={auto} tint={ad.auto ? colors.accent : undefined} onPress={() => void setAuto(!ad.auto)} />
+    </>
   );
 }
 
