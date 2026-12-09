@@ -14,7 +14,8 @@ public class UtskriftPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPre
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "skrivUt", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "loggInn", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "lukkInnlogging", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "lukkInnlogging", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "bakgrunn", returnType: CAPPluginReturnPromise)
     ]
 
     private var innlogging: ASWebAuthenticationSession?
@@ -56,6 +57,35 @@ public class UtskriftPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPre
             self?.innlogging = nil
             call.resolve()
         }
+    }
+
+    /// Bakgrunnen bak appvisningen (vinduet og WKWebView) i appens farge, {farge: "#1f1f1f"}.
+    /// Synes bak tastaturet og rundt de runde hjørnene på det. Brukes når temaet i appen ikke følger systemet.
+    @objc func bakgrunn(_ call: CAPPluginCall) {
+        guard let farge = Self.farge(call.getString("farge") ?? "") else {
+            call.reject("Ugyldig farge")
+            return
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let vc = self?.bridge?.viewController else {
+                call.reject("Fant ikke appvisningen")
+                return
+            }
+            vc.view.window?.backgroundColor = farge
+            vc.view.backgroundColor = farge
+            vc.view.superview?.backgroundColor = farge
+            if let web = self?.bridge?.webView {
+                web.backgroundColor = farge
+                web.scrollView.backgroundColor = farge
+            }
+            call.resolve()
+        }
+    }
+
+    private static func farge(_ hex: String) -> UIColor? {
+        let h = hex.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "#", with: "")
+        guard h.count == 6, let v = UInt32(h, radix: 16) else { return nil }
+        return UIColor(red: CGFloat((v >> 16) & 0xff) / 255, green: CGFloat((v >> 8) & 0xff) / 255, blue: CGFloat(v & 0xff) / 255, alpha: 1)
     }
 
     public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {

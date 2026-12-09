@@ -274,6 +274,15 @@ export class PodmeClient {
     return (await this.loggingIn).access_token;
   }
 
+  /**
+   * Bare tilgangsnøkkelen (aldri fornyelsesnøkkelen eller passordet), for Skjold-enhetene som låner innloggingen.
+   * Fornyelsen skjer bare her, så enhetene og serveren kommer ikke i konflikt om fornyelsesnøkkelen.
+   */
+  async lån(): Promise<{ access_token: string; expiration_time: number }> {
+    const access_token = await this.token();
+    return { access_token, expiration_time: this.tokens?.expiration_time ?? Math.floor(Date.now() / 1000) + 300 };
+  }
+
   // ---------- API ----------
   private async api<T = J>(path: string, init: { method?: string; params?: Record<string, string | number | undefined>; json?: unknown } = {}, retry = 0): Promise<T> {
     const q = new URLSearchParams();
