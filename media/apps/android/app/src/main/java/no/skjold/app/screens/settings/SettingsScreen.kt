@@ -104,6 +104,7 @@ fun SettingsScreen(navigator: Navigator) {
     var info by remember { mutableStateOf<SystemInfo?>(null) }
     var choice by remember { mutableStateOf<ChoiceRequest?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
+    var crashReport by remember { mutableStateOf(no.skjold.core.util.CrashLog.read()) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var showPassword by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
@@ -335,6 +336,32 @@ fun SettingsScreen(navigator: Navigator) {
                         scope.launch {
                             graph.session.forgetServer()
                             navigator.toConnect()
+                        }
+                    }
+                }
+
+                // ---- siste krasj (core/util/CrashLog.kt): bare når appen har krasjet. Ingenting sendes av seg selv.
+                if (crashReport != null) {
+                    Group(stringResource(R.string.last_crash)) {
+                        Text(
+                            crashReport.orEmpty().lineSequence().take(4).joinToString("\n"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Skj.colors.secondaryLabel,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                        Divider()
+                        ActionRow(stringResource(R.string.share_crash)) {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Skjold Media – krasjrapport")
+                                putExtra(Intent.EXTRA_TEXT, crashReport)
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(send, null)) }
+                        }
+                        Divider()
+                        ActionRow(stringResource(R.string.delete_crash), destructive = true) {
+                            no.skjold.core.util.CrashLog.clear()
+                            crashReport = null
                         }
                     }
                 }

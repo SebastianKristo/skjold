@@ -19,7 +19,6 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,7 +62,7 @@ private const val MODE_PASSWORD = "password"
 private const val MODE_CODE = "code"
 
 /**
- * Sign-in (CLAUDE.md rule 3 template): password form with «Logg inn med kode» and – when the server offers them –
+ * Sign-in (radar-stilen, felles for Skjold-appene på Android): password form with «Logg inn med kode» and – when the server offers them –
  * «Logg inn med passkey» / «Logg inn med Skjold» (Chrome Custom Tab → `skjold://auth?code=…` → /api/auth/exchange).
  */
 @Composable
@@ -143,24 +142,18 @@ fun LoginScreen(navigator: Navigator) {
         if (!opened) altError = browserFailed
     }
 
-    val serverName = info?.name ?: session.serverName ?: stringResource(R.string.app_name)
     val auth = info?.auth
     val showCode = auth?.deviceLogin == true
     // Koblet til Skjold Cloud: den universelle Skjold-passkeyen; ellers serverens egne passkeys.
     val showPasskey = auth?.passkeys == true || auth?.skjoldId?.let { it.enabled && it.passkey } == true
     val showSkjold = auth?.skjoldId?.enabled == true
 
-    OnboardingScaffold(
+    // Radar-stilen (Radar.kt): serverbrikken, «Logg inn med Skjold» først når serveren har det, så brukernavn og passord.
+    RadarScaffold(
+        onBack = { if (mode == MODE_CODE) mode = MODE_PASSWORD else navigator.toConnect() },
+        backLabel = stringResource(R.string.back),
         warm = true,
-        top = {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OnboardingBackButton(stringResource(R.string.back)) {
-                    if (mode == MODE_CODE) mode = MODE_PASSWORD else navigator.toConnect()
-                }
-                Spacer(Modifier.weight(1f))
-                OnboardingServerChip(serverName, session.serverUrl, stringResource(R.string.change_server)) { navigator.toConnect() }
-            }
-        },
+        largeRings = false,
     ) {
         if (mode == MODE_CODE && showCode) {
             CodeLoginPanel(
@@ -168,70 +161,87 @@ fun LoginScreen(navigator: Navigator) {
                 onSignedIn = { navigator.toHome() },
             )
         } else {
-            OnboardingTitle(stringResource(R.string.login_title), stringResource(R.string.login_subtitle))
-            OnboardingFieldBox(isError = error != null) {
-                OnboardingFieldRow(
-                    icon = Icons.Rounded.Person,
-                    value = username,
-                    onValueChange = {
-                        username = it
-                        error = null
-                    },
-                    placeholder = stringResource(R.string.username),
-                )
-                OnboardingFieldDivider()
-                OnboardingFieldRow(
-                    icon = Icons.Rounded.Lock,
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        error = null
-                    },
-                    placeholder = stringResource(R.string.password),
-                    password = !showPassword,
-                    imeAction = ImeAction.Go,
-                    onDone = { login() },
-                    trailing = {
-                        Box(
-                            Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .clickable { showPassword = !showPassword },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = stringResource(if (showPassword) R.string.hide_password else R.string.show_password),
-                                tint = OnboardingPalette.secondary,
-                            )
-                        }
-                    },
-                )
+            RadarTitle(
+                stringResource(R.string.login_title),
+                stringResource(if (showSkjold) R.string.login_lead else R.string.login_lead_password),
+            )
+            session.serverUrl?.let { url ->
+                RadarServerChip(
+                    address = url,
+                    version = info?.version,
+                    changeLabel = stringResource(R.string.change_short),
+                    contentDescription = stringResource(R.string.change_server),
+                ) { navigator.toConnect() }
             }
-            error?.let { OnboardingErrorRow(it) }
-            OnboardingPrimaryButton(stringResource(R.string.log_in), onClick = { login() }, loading = busy)
 
-            if (showCode || showPasskey || showSkjold) {
-                OnboardingOrDivider(stringResource(R.string.or))
-                if (showCode) {
-                    OnboardingSecondaryButton(stringResource(R.string.login_with_code), Icons.Rounded.QrCode, onClick = {
-                        altError = null
-                        mode = MODE_CODE
-                    })
+            if (showSkjold || showPasskey) {
+                if (showSkjold) {
+                    RadarSkjoldButton(stringResource(R.string.login_with_skjold), onClick = { openBrowser("skjold") }, loading = busy)
                 }
                 if (showPasskey) {
-                    OnboardingSecondaryButton(stringResource(R.string.login_with_passkey), Icons.Rounded.Key, onClick = { openBrowser("passkey") })
+                    RadarSecondaryButton(stringResource(R.string.login_with_passkey), Icons.Rounded.Key, onClick = { openBrowser("passkey") })
                 }
-                if (showSkjold) {
-                    OnboardingSecondaryButton(stringResource(R.string.login_with_skjold), Icons.Rounded.Shield, onClick = { openBrowser("skjold") })
-                }
-                altError?.let { OnboardingErrorRow(it) }
+                altError?.let { RadarError(it) }
+                RadarOrDivider(stringResource(R.string.or_with_username))
             }
+
+            RadarField(
+                icon = Icons.Rounded.Person,
+                value = username,
+                onValueChange = {
+                    username = it
+                    error = null
+                },
+                placeholder = stringResource(R.string.username),
+                isError = error != null && username.isBlank(),
+            )
+            RadarField(
+                icon = Icons.Rounded.Lock,
+                value = password,
+                onValueChange = {
+                    password = it
+                    error = null
+                },
+                placeholder = stringResource(R.string.password),
+                password = !showPassword,
+                isError = error != null,
+                imeAction = ImeAction.Go,
+                onAction = { login() },
+                trailing = {
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .clickable { showPassword = !showPassword },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = stringResource(if (showPassword) R.string.hide_password else R.string.show_password),
+                            tint = RadarPalette.dim,
+                        )
+                    }
+                },
+            )
+            error?.let { RadarError(it) }
+            // Med Skjold som hovedvalg er «Logg inn» en kantknapp, ellers den gule hovedknappen.
+            if (showSkjold) {
+                RadarSecondaryButton(stringResource(R.string.log_in), null, onClick = { login() }, loading = busy)
+            } else {
+                RadarPrimaryButton(stringResource(R.string.log_in), onClick = { login() }, loading = busy)
+            }
+            if (showCode) {
+                RadarSecondaryButton(stringResource(R.string.login_with_code), Icons.Rounded.QrCode, onClick = {
+                    altError = null
+                    mode = MODE_CODE
+                })
+            }
+            if (!showSkjold && !showPasskey) altError?.let { RadarError(it) }
 
             Text(
                 stringResource(R.string.forgot_password),
-                color = OnboardingPalette.tertiary,
-                fontSize = 15.sp,
+                color = RadarPalette.faint,
+                fontSize = 13.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )

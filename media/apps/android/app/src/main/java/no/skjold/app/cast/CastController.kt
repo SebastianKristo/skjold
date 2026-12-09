@@ -524,7 +524,9 @@ class CastController private constructor(private val castContext: CastContext) {
             instance?.let { return it }
             @Suppress("DEPRECATION")
             val castContext = runCatching { CastContext.getSharedInstance(context.applicationContext) }.getOrNull() ?: return null
-            return CastController(castContext).also { instance = it }
+            // CastPlayer kan feile på telefoner med en gammel eller halvveis Google Play-tjeneste: da uten Chromecast,
+            // ikke et krasj (knappen sitter øverst på Hjem).
+            return runCatching { CastController(castContext) }.getOrNull()?.also { instance = it }
         }
 
         /** Already created (app started it); null on devices without Cast. */

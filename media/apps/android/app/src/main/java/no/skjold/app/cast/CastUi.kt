@@ -1,6 +1,7 @@
 package no.skjold.app.cast
 
 import android.content.Context
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -80,8 +81,10 @@ fun CastButton(modifier: Modifier = Modifier) {
     )
 }
 
-private fun mediaRouteButton(context: Context): MediaRouteButton {
-    val button = MediaRouteButton(context)
+private fun mediaRouteButton(context: Context): View {
+    // MediaRouteButton bygger på AppCompat-temaet og kan kaste i konstruktøren (tema, Play-tjenester). Den sitter
+    // øverst på Hjem, så en feil her tok ned hele appen rett etter innloggingen. Da vises ingen Cast-knapp i stedet.
+    val button = runCatching { MediaRouteButton(context) }.getOrNull() ?: return View(context)
     button.contentDescription = "Cast til TV"
     runCatching { CastButtonFactory.setUpMediaRouteButton(context.applicationContext, button) }
     return button

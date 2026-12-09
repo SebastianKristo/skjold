@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
@@ -33,6 +34,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -324,7 +327,7 @@ fun SkjoldApp() {
                     selected = selectedTab == tab.route,
                     onClick = { navigator.tab(tab.route) },
                     icon = { Icon(tab.icon, contentDescription = null) },
-                    label = { Text(stringResource(tab.label)) },
+                    label = { TabLabel(stringResource(tab.label)) },
                     colors = tabItemColors,
                 )
             }
@@ -444,6 +447,28 @@ fun SkjoldApp() {
             CastExpandedSheet()
         }
     }
+}
+
+/**
+ * Etikett i bunnlinja: alltid én linje. «Nedlastinger» ble brutt som «Nedlasting / er» på smale telefoner (fem faner
+ * deler bredden). Får ikke teksten plass, krympes skriften litt (ned til 9 sp), og til slutt kuttes den med «…».
+ */
+@Composable
+private fun TabLabel(text: String) {
+    val base = LocalTextStyle.current
+    val start = if (base.fontSize.isSp) base.fontSize else 12.sp
+    var size by remember(text) { mutableStateOf(start) }
+    Text(
+        text,
+        maxLines = 1,
+        softWrap = false,
+        // Clip mens vi måler (da melder layouten at teksten er for bred), «…» først når skriften er så liten den kan bli.
+        overflow = if (size.value > 9f) TextOverflow.Clip else TextOverflow.Ellipsis,
+        style = base.copy(fontSize = size, letterSpacing = 0.sp),
+        onTextLayout = { layout ->
+            if (layout.hasVisualOverflow && size.value > 9f) size = (size.value - 0.5f).sp
+        },
+    )
 }
 
 // ---------------------------------------------------------------- overganger

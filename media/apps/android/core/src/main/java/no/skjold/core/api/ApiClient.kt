@@ -167,6 +167,9 @@ fun Throwable.userMessage(): String = when (this) {
         }
     }
     is IOException -> "Kunne ikke nå serveren. Sjekk nettverket."
+    // Et svar appen ikke kan lese (felt som mangler eller har feil type): forklar det i stedet for teknisk tekst.
+    is kotlinx.serialization.SerializationException ->
+        "Serveren sendte et svar appen ikke forstår. Oppdater appen og serveren, og prøv igjen."
     else -> message ?: "Noe gikk galt"
 }
 
