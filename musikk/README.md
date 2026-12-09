@@ -94,7 +94,7 @@ Søk, album, artister, spillelister og favoritter fra **Navidrome**, **Jellyfin*
 Sanger du ikke har, spilles rett fra YouTube Music. Serveren varmer opp de neste sangene i køen, så avspillingen starter med en gang. Velg enkeltsanger eller hele album og hent dem til biblioteket med **Yubal**. Spillelister kan synkes hver natt.
 
 ### 🎙️ Podkaster
-NRK-podkaster, **Podme** (med innlogging) og vanlige RSS-feeder, også videopodkaster. **Hopp over reklame**: serveren finner lydbiter som går igjen i flere episoder (innlagt reklame, jingler), og du kan markere resten selv – hele familien får det med seg.
+NRK-podkaster, **Podme** (med innlogging) og vanlige RSS-feeder, også videopodkaster. Med Podme synkes lyttehistorikken begge veier: plassen og «hørt» sendes til Podme, og det du har hørt i Podme-appen vises her (det nyeste vinner). **Hopp over reklame**: serveren finner lydbiter som går igjen i flere episoder (innlagt reklame, jingler), og du kan markere resten selv – hele familien får det med seg.
 
 ### 📚 Lydbøker og e-bøker
 Lydbøker og e-bøker fra mapper på serveren, og valgfritt fra **Audiobookshelf**. Kapitler, hastighet 0,75–3×, sovetimer til slutten av kapitlet, nedlasting og avspilling på Skjold-høyttalerne. EPUB-leser med sider, skriftstørrelse og lys, sepia eller mørkt tema. Plassen følger deg mellom enhetene. Se [docs/boker.md](docs/boker.md).

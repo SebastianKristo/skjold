@@ -585,6 +585,8 @@ class Api {
   podme = (test = false) => this.req<{ configured: boolean; email: string | null; loggedIn: boolean; error: string | null; username?: string }>(`/api/podme${test ? '?test=1' : ''}`);
   setPodme = (email: string, password: string) => this.req<{ ok: boolean; username?: string; subscriptions: number }>('/api/podme', { method: 'PUT', body: { email, password } });
   removePodme = () => this.req<{ ok: boolean }>('/api/podme', { method: 'DELETE' });
+  /** Synk lyttehistorikken med Podme nå (begge veier). */
+  podmeSync = () => this.req<{ ok: boolean; pushed: number; imported: number }>('/api/podme/sync', { method: 'POST' });
   podcasts = () => this.req<PodcastHome>('/api/podcasts');
   /** Toppliste fra Apple Podcasts: «no» (Norge) eller «us» (internasjonalt, engelsk). */
   podcastTop = (country = 'no') => this.req<{ shows: PodcastShow[] }>(`/api/podcasts/top?country=${country}`);
