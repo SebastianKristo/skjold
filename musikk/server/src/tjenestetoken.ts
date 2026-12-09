@@ -13,7 +13,11 @@ import { createPublicKey, verify as cryptoVerify } from 'node:crypto';
 
 export const TYP = 'skjold-tjeneste';
 export const AUD = 'skjold-server:';
-export const SCOPES = ['backup.les', 'musikk.klynge', 'drive.snarvei'] as const;
+/** Avsender som er en Skjold-enhet (S1, Node, Touch …) i et hjem på kontoen, ikke en server. */
+export const ENHET = 'skjold-enhet:';
+export const SCOPES = ['backup.les', 'musikk.klynge', 'drive.snarvei', 'musikk.enhet'] as const;
+/** Scopes en Skjold-enhet kan ha. Et token fra en enhet med et annet scope avvises. */
+export const ENHET_SCOPES: readonly string[] = ['musikk.enhet'];
 const SLINGRING_S = 60;
 const MAKS_LEVETID_S = 900;
 
@@ -27,7 +31,7 @@ export interface TjenesteClaims {
   iss: string; aud: string; sub: string; typ: string; kind_fra?: string; kind_til?: string; konto?: string;
   scope: string; iat: number; exp: number; nbf?: number; jti?: string;
 }
-export type Sjekket = { ok: true; claims: TjenesteClaims; fra: string; kind: string; scope: string } | { ok: false; feil: string };
+export type Sjekket = { ok: true; claims: TjenesteClaims; fra: string; kind: string; scope: string; enhet: boolean } | { ok: false; feil: string };
 
 /** Bearer-tokenet fra en forespørsel, eller ''. */
 export function fraHeader(headers: Record<string, string | string[] | undefined>): string {
@@ -102,14 +106,17 @@ export function lagSjekker(o: SjekkerOpts) {
     if (typeof exp !== 'number' || exp + SLINGRING_S < t) return nei('tokenet er utløpt');
     if (typeof iat !== 'number' || iat - SLINGRING_S > t || exp - iat > MAKS_LEVETID_S) return nei('ugyldig levetid');
     if (typeof nbf === 'number' && nbf - SLINGRING_S > t) return nei('tokenet gjelder ikke ennå');
-    if (typeof sub !== 'string' || !sub.startsWith(AUD)) return nei('ukjent avsender');
+    if (typeof sub !== 'string' || !(sub.startsWith(AUD) || sub.startsWith(ENHET))) return nei('ukjent avsender');
+    const enhet = sub.startsWith(ENHET);
     const k = o.konto ? verdi(o.konto) : null;
     if (k && c.konto !== k) return nei('tokenet gjelder en annen konto');
     const godta = ([] as string[]).concat(opts.scope ?? []);
     const har = String(c.scope ?? '').split(' ').filter(Boolean);
     const treff = godta.length ? har.find((s) => godta.includes(s)) : har[0];
     if (!treff) return nei(`mangler scope ${godta.join(' eller ')}`);
-    return { ok: true, claims: c as unknown as TjenesteClaims, fra: sub.slice(AUD.length), kind: String(c.kind_fra ?? ''), scope: treff };
+    // En enhet får bare enhetens egne scopes, og enhetens scopes gjelder bare enheter.
+    if (enhet !== ENHET_SCOPES.includes(treff)) return nei('scopet passer ikke til avsenderen');
+    return { ok: true, claims: c as unknown as TjenesteClaims, fra: sub.slice(enhet ? ENHET.length : AUD.length), kind: String(c.kind_fra ?? ''), scope: treff, enhet };
   }
 
   return { sjekk, tøm: () => { jwks = { at: 0, iss: '', keys: [] }; } };

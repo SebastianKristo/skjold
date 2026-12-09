@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pageHtml, katexAsset } from './publish.js';
 import { pageForAi, fromAi } from './lenker.js';
+import { scopeAllows } from './kalender.js';
 
 // Funksjoner utover synk og AI: filer, personer, sikkerhet, publisering, historikk,
 // webhooks, API-nøkler/MCP, transkribering og kalenderabonnement.
@@ -69,8 +70,10 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
   async function tokenAuth(req) {
     const t = (req.headers.authorization || '').replace(/^Bearer /, '');
     if (!t.startsWith('marg_')) return null;
-    const r = await db.query('UPDATE api_tokens SET last_used=now() WHERE token_hash=$1 RETURNING user_id', [sha(t)]);
-    return r.rows[0]?.user_id ?? null;
+    const r = await db.query('UPDATE api_tokens SET last_used=now() WHERE token_hash=$1 RETURNING user_id, scope', [sha(t)]);
+    // En nøkkel med scope (f.eks. «kalender» for Skjold Kalender) gjelder bare sine egne ruter (kalender.js).
+    if (!r.rows[0] || !scopeAllows(r.rows[0].scope, req.url)) return null;
+    return r.rows[0].user_id;
   }
 
   // ---------- MCP (JSON-RPC over HTTP) ----------
@@ -226,7 +229,7 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
     },
 
     // ----- API-nøkler -----
-    'GET /api/tokens': async (req, res, uid) => send(res, 200, (await db.query('SELECT substr(token_hash,1,12) id, name, created_at, last_used FROM api_tokens WHERE user_id=$1 ORDER BY created_at', [uid])).rows),
+    'GET /api/tokens': async (req, res, uid) => send(res, 200, (await db.query('SELECT substr(token_hash,1,12) id, name, scope, created_at, last_used FROM api_tokens WHERE user_id=$1 ORDER BY created_at', [uid])).rows),
     'POST /api/tokens': async (req, res, uid) => {
       const { name, removeId } = await readJson(req);
       if (removeId) { await db.query('DELETE FROM api_tokens WHERE user_id=$1 AND substr(token_hash,1,12)=$2', [uid, removeId]); return send(res, 200, { ok: true }); }

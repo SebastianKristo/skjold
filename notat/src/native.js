@@ -114,7 +114,17 @@ export async function setStatusBar(light) {
     const { StatusBar, Style } = await import('@capacitor/status-bar');
     await StatusBar.setStyle({ style: light ? Style.Light : Style.Dark });
     if (platform() === 'android') await StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#0b0b0c' });
+    // iPhone/iPad: appen tegnes helt opp under statuslinjen, så toppen får samme grå som resten.
+    // Fargen er reserve hvis appen er eldre og ikke kan legge seg under.
+    if (platform() === 'ios') {
+      await StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#1f1f1f' }).catch(() => {});
+      await StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
+    }
   } catch { /* eldre app uten tillegget */ }
+  // iPhone/iPad: samme farge bak appvisningen (synes bak tastaturet og i de runde hjørnene på det).
+  // scripts/native-app.py setter en farge som følger systemet; denne retter den når temaet i appen er valgt for hånd.
+  // Samme som --bg for iPhone/iPad i styles.css.
+  if (platform() === 'ios') Utskrift.bakgrunn({ farge: light ? '#ffffff' : '#1f1f1f' }).catch(() => { /* eldre app */ });
 }
 
 // ---------- Utskrift og PDF på mobil ----------

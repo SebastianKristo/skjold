@@ -247,6 +247,41 @@ export function Whisper({ ctx, ownSave = true }) {
   </>;
 }
 
+// «Skjold Kalender» under E-post og kalender: synk med Kalender i Skjoldlab (server/kalender.js).
+// To nøkler: én laget her (Kalender leser datoene i databasene), og én laget i Skjold Kalender (Notat leser og lager hendelser der).
+// Nøkkelen fra Kalender lagres kryptert på serveren og vises aldri igjen.
+export function SkjoldKalender({ ctx }) {
+  const { api, Row, Group, btn, field, mono, toast } = ctx;
+  const [st, setSt] = useState(null), [url, setUrl] = useState(''), [key, setKey] = useState(''), [busy, setBusy] = useState(false), [mine, setMine] = useState('');
+  const load = () => api('/api/kalender/kobling').then(r => { setSt(r); if (r.url) setUrl(r.url); }).catch(e => setSt({ connected: false, error: e.message }));
+  useEffect(() => { load(); }, []);
+  const connect = async () => {
+    setBusy(true);
+    try { const r = await api('/api/kalender/kobling', { method: 'POST', body: JSON.stringify({ url, token: key }) }); setSt(r); setKey(''); toast('Skjold Kalender er koblet til'); }
+    catch (e) { toast(e.message); }
+    setBusy(false);
+  };
+  const disconnect = async () => { if (!confirm('Koble fra Skjold Kalender?')) return; await api('/api/kalender/kobling', { method: 'POST', body: JSON.stringify({ remove: true }) }).catch(() => {}); setUrl(''); load(); };
+  const newKey = async () => {
+    if (mine === '' && !confirm('Lage en ny nøkkel for Skjold Kalender? En eldre nøkkel slutter å virke.')) return;
+    try { const r = await api('/api/kalender/nokkel', { method: 'POST', body: '{}' }); setMine(r.token); } catch (e) { toast(e.message); }
+  };
+  if (!st) return null;
+  return <Group title="Skjold Kalender">
+    <div style={{ fontSize: 13.5, color: 'var(--muted)', margin: '4px 0 10px', lineHeight: 1.5 }}>Synk med Kalender i Skjoldlab. Datoene i databasene dine vises som kalenderen «Notat» i Skjold Kalender, og endrer du tittel eller dato der, endres raden her. Hendelsene fra Skjold Kalender vises under Kalender i Notat, der du også kan lage og endre dem.</div>
+    <Row label="1. Nøkkel for Skjold Kalender" desc="Lim den inn i Skjold Kalender → Kalendere → + Skjold Notat, sammen med adressen til denne serveren. Nøkkelen gir bare tilgang til datoene i databasene.">
+      <button style={btn()} onClick={newKey}>Lag nøkkel</button></Row>
+    {mine && <div style={{ ...mono, fontSize: 12.5, padding: 10, borderRadius: 8, background: 'var(--s2)', wordBreak: 'break-all', margin: '0 0 10px' }}>{mine}<div style={{ fontFamily: 'inherit', color: 'var(--muted)', marginTop: 6 }}>Kopier nøkkelen nå. Den vises ikke igjen.</div></div>}
+    {st.connected ? <Row label="2. Koblet til Skjoldlab" desc={<>{st.url}{st.error ? <span style={{ color: 'var(--red-fg)', display: 'block' }}>ⓘ {st.error}</span> : null}</>}>
+      <button style={btn()} onClick={disconnect}>Koble fra</button></Row>
+      : <>
+        <Row label="2. Adressen til Skjoldlab" desc="For eksempel https://lab.eksempel.no. Adresser på lokalnettet må en administrator legge inn første gang."><input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://lab.eksempel.no" autoComplete="off" spellCheck={false} style={{ ...field, ...mono, maxWidth: 260 }} /></Row>
+        <Row label="Nøkkel fra Skjold Kalender" desc="Lag den i Skjold Kalender → Kalendere → + Skjold Notat → «Lag nøkkel for Skjold Notat»."><input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder="fh_…" autoComplete="off" style={{ ...field, ...mono, maxWidth: 260 }} /></Row>
+        <button disabled={busy || !url || !key} style={{ ...btn('var(--text)', 'var(--bg)'), marginTop: 6 }} onClick={connect}>{busy ? 'Kobler til …' : 'Koble til'}</button>
+      </>}
+  </Group>;
+}
+
 export function moreSections(ctx) {
   const { Row, Group, Toggle, Select, prefs, setPref, guardLogin, guard, v, set, save, dirty, btn, field, mono, data, setData, toast } = ctx;
   const notAdmin = <div style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.5 }}>Administratoren legger inn kalenderne for serveren.</div>;
@@ -257,11 +292,11 @@ export function moreSections(ctx) {
       <Row label="Påminnelser" desc="Datoer i databaser som er i dag"><Toggle on={prefs.reminders} onChange={x => setPref('reminders', x)} /></Row>
       <Row label="Test varsel"><button style={btn()} onClick={() => { if ('Notification' in window && Notification.permission === 'granted') new Notification('Skjold Notat', { body: 'Varsler fungerer.' }); else toast('Slå på skrivebordsvarsler først'); }}>Send test</button></Row>
     </Group> },
-    { id: 'epost', words: 'kalender ics ical google outlook abonnement', render: () => guardLogin(!ctx.s ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : !ctx.admin ? notAdmin : <Group title="Kalenderabonnement">
+    { id: 'epost', words: 'kalender ics ical google outlook abonnement skjold skjoldlab synk', render: () => guardLogin(!ctx.s ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : <><SkjoldKalender ctx={ctx} />{!ctx.admin ? notAdmin : <Group title="Kalenderabonnement">
       <div style={{ fontSize: 13.5, color: 'var(--muted)', margin: '4px 0 10px', lineHeight: 1.5 }}>Lim inn ICS-adresser, én per linje. For eksempel «hemmelig adresse i iCal-format» fra Google Kalender eller en publisert Outlook-kalender. Hendelsene vises i Kalender.</div>
       <textarea value={v('ical_urls')} onChange={e => set('ical_urls', e.target.value)} rows={4} placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" style={{ ...field, height: 'auto', padding: 10, ...mono, fontSize: 13 }} />
       {dirty(['ical_urls']) && <button style={{ ...btn('var(--text)', 'var(--bg)'), marginTop: 10 }} onClick={() => save(['ical_urls'])}>Lagre</button>}
-    </Group>) },
+    </Group>}</>) },
     { id: 'sidestolpe', words: 'sidestolpe vis skjul sorter', render: () => <>
       <Group title="Vis">{[['sbHome', 'Hjem'], ['sbInbox', 'Innboks'], ['sbCal', 'Kalender'], ['sbFav', 'Favoritter'], ['sbRecent', 'Nylige']].map(([k, l]) => <Row key={k} label={l}><Toggle on={prefs[k]} onChange={x => setPref(k, x)} /></Row>)}</Group>
       <Group title="Rekkefølge"><Row label="Sorter sider"><Select value={prefs.sort} onChange={x => setPref('sort', x)} options={[['manual', 'Manuelt'], ['alpha', 'Alfabetisk'], ['edited', 'Sist redigert']]} /></Row></Group>
