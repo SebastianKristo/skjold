@@ -144,3 +144,11 @@ Tokenet lagres i Keychain/Keystore (expo-secure-store).
 - `scripts/` – falsk server, ikoner, Xcode og Android Studio.
 
 Lisens: MIT (se `LISENS.md` i roten).
+
+## Oppsett og innlogging
+
+Samme «radar-stil» som de andre Skjold-appene: Skjold-merket i pulserende sirkler, «Finn serveren din» med
+lokal adresse (hjemme), ekstern adresse (ute) og søk på hjemmenettet, og «Logg inn» med serverbrikken og
+«Logg inn med Skjold» først. Byggeklossene ligger i `src/oppsett/` (lik kopi i `bilder/app/src/oppsett/`).
+Hjemme bruker appen den lokale adressen når den svarer, ellers den eksterne (`api.pickAddress`).
+Uten `expo-network` vet ikke Drive hvilket nett telefonen er på, så søket prøver de vanligste hjemmenettene.

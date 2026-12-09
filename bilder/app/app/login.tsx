@@ -1,28 +1,47 @@
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Pressable } from '../src/components/Trykk';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Platform, View } from 'react-native';
 import { api, normalizeUrl } from '../src/api';
-import { BilderMark, SkjoldMark, Wordmark } from '../src/components/Brand';
 import { GlemtPassord } from '../src/components/GlemtPassord';
 import { glemtTilgjengelig } from '../src/glemt';
-import { Icon } from '../src/components/Icon';
-import { Button, Field, Kicker, Loading, T } from '../src/components/ui';
+import { erLokalUrl } from '../src/backup/nett';
+import { manuellLokal, settManuellLokal } from '../src/lokal';
+import { hentMedFrist, useServerSok } from '../src/oppsett/adresser';
+import { REller, REtikett, RFeil, RFelt, RKnapp, RLaster, RSok, RServerBrikke, RTittel, RadarSkjerm } from '../src/oppsett/radar';
 import { loginWithSkjold } from '../src/skjoldLogin';
-import { colors, radius } from '../src/theme';
+import { colors } from '../src/theme';
 
 type Step = 'checking' | 'server' | 'login' | 'setup';
 
+/** Aksenten til Skjold Bilder (samme som resten av appen). */
+const AKSENT = colors.accent;
+const PORT = 2283;
+
+/** Svarer Skjold Bilder på adressen? (/api/health med server_id; brukes av søket på hjemmenettet.) */
+async function prov(url: string, ms: number) {
+  const u = normalizeUrl(url);
+  const j = await hentMedFrist<{ ok?: boolean; version?: string; server_id?: string | null }>(`${u}/api/health`, ms);
+  return j && j.ok !== false && 'server_id' in j ? { url: u, versjon: j.version } : null;
+}
+
+async function egenIp(): Promise<string | null> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Network = require('expo-network') as typeof import('expo-network');
+  return Network.getIpAddressAsync();
+}
+
 /**
- * Innlogging: serveradresse, så e-post og passord eller «Logg inn med Skjold».
+ * Oppsett og innlogging i radar-stilen (som de andre Skjold-appene):
+ *  1. «Finn serveren din»: lokal adresse (hjemme) og ekstern adresse (ute), og søk på hjemmenettet.
+ *     Den eksterne blir serveradressen. Hjemme bytter appen selv til den lokale (src/lokal.ts).
+ *  2. «Logg inn»: serverbrikken, «Logg inn med Skjold» først, så e-post og passord.
  * Sier serveren at den ikke har noen administrator ennå (needsAdmin), lages den første her.
  */
 export default function Login() {
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const wide = width >= 900;
+  const web = Platform.OS === 'web';
   const [url, setUrl] = useState(api.serverUrl || api.defaultUrl());
   const [step, setStep] = useState<Step>(url ? 'checking' : 'server');
+  const [local, setLocal] = useState(url && erLokalUrl(url) ? url : '');
+  const [external, setExternal] = useState(url && !erLokalUrl(url) ? url : '');
   const [version, setVersion] = useState<string | undefined>();
   const [skjold, setSkjold] = useState(true);
   const [glemt, setGlemt] = useState(false);
@@ -32,6 +51,13 @@ export default function Login() {
   const [password2, setPassword2] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // Den lokale adressen fra forrige oppsett.
+  useEffect(() => { if (!web) void manuellLokal().then((m) => { if (m) setLocal((cur) => cur || m); }); }, [web]);
+
+  // Søk etter Skjold Bilder på hjemmenettet mens du står på «Finn serveren din».
+  const { soker, funnet } = useServerSok(step === 'server', { port: PORT, navn: ['skjold-bilder.local', 'bilder.local', 'skjold.local'], prov, egenIp },
+    (f) => setLocal((cur) => cur || f.url));
 
   const check = async (u: string) => {
     setError('');
@@ -55,6 +81,23 @@ export default function Login() {
 
   useEffect(() => { if (step === 'checking') void check(url); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
+  // Telefon og nettbrett: den eksterne adressen er serveradressen (virker overalt). Svarer den ikke (f.eks. uten
+  // internett hjemme), logger du inn via den lokale. Den lokale lagres og brukes hjemme.
+  const fortsett = async () => {
+    if (web) { void check(url); return; }
+    setError('');
+    if (!local.trim() && !external.trim()) { setError('Skriv inn en adresse.'); return; }
+    setBusy(true);
+    await settManuellLokal(local.trim() ? normalizeUrl(local) : '');
+    let base = external.trim() || local.trim();
+    if (external.trim() && local.trim()) {
+      const ute = await api.health(normalizeUrl(external)).catch(() => null);
+      if (!ute) base = local.trim();
+    }
+    setBusy(false);
+    void check(base);
+  };
+
   const login = async () => {
     setError('');
     setBusy(true);
@@ -75,115 +118,72 @@ export default function Login() {
     try { await api.createAdmin(url, { email: email.trim(), name: name.trim(), password }); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
 
-  const serverChip = (
-    <Pressable onPress={() => setStep('server')} style={s.chip} accessibilityRole="button" accessibilityLabel="Bytt server">
-      <View style={s.okDot} />
-      <T size={12.5} mono numberOfLines={1} style={{ flexShrink: 1 }}>{url.replace(/^https?:\/\//, '')}</T>
-      {version ? <T size={11} mono color={colors.faint}>v{version}</T> : null}
-      <T size={12} weight="semibold" color={colors.accent}>Bytt</T>
-    </Pressable>
-  );
+  const toServer = () => { setError(''); setStep('server'); };
+  const chip = <RServerBrikke adresse={url} versjon={version} onBytt={toServer} aksent={AKSENT} />;
 
-  let form: React.ReactNode;
+  let panel: React.ReactNode;
   if (step === 'checking') {
-    form = <View style={{ height: 200 }}><Loading label="Kobler til serveren …" /></View>;
+    panel = <RLaster tekst="Kobler til serveren …" />;
   } else if (step === 'server') {
-    form = (
-      <View style={{ gap: 14 }}>
-        <View>
-          <T weight="semibold" size={26} style={{ letterSpacing: -0.6 }}>Finn serveren din</T>
-          <T size={14} color={colors.dim} style={{ marginTop: 6, lineHeight: 20 }}>Adressen til Skjold Bilder-serveren, hjemme eller ute.</T>
-        </View>
-        <Field label="Serveradresse" icon="server" value={url} onChangeText={setUrl} placeholder="bilder.eksempel.no eller 192.168.1.20:2283" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" onSubmitEditing={() => void check(url)} autoFocus={!url} />
-        {error ? <T size={13} color={colors.danger}>{error}</T> : null}
-        <Button title="Fortsett" onPress={() => void check(url)} loading={busy} disabled={!url.trim()} />
+    panel = web ? (
+      <View style={{ gap: 12 }}>
+        <RTittel tittel="Finn serveren din" undertittel="Adressen til Skjold Bilder-serveren." />
+        <RFelt aksent={AKSENT} ikon="globe" value={url} onChangeText={(v) => { setUrl(v); setError(''); }} feil={!!error} placeholder="bilder.eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" onSubmitEditing={() => void check(url)} autoFocus={!url} accessibilityLabel="Serveradresse" />
+        <RFeil melding={error} />
+        <RKnapp aksent={AKSENT} tittel="Fortsett" onPress={() => void check(url)} opptatt={busy} deaktivert={!url.trim()} />
+      </View>
+    ) : (
+      <View style={{ gap: 12 }}>
+        <RTittel tittel="Finn serveren din" undertittel="Hjemme bruker appen den lokale adressen, ute den eksterne. Den bytter selv." />
+        <RSok soker={soker} funnet={funnet} valgt={normalizeUrl(local)} onVelg={(u) => { setLocal(u); setError(''); }} aksent={AKSENT} />
+        <REtikett>Lokal adresse (hjemme)</REtikett>
+        <RFelt aksent={AKSENT} ikon="home" value={local} onChangeText={(v) => { setLocal(v); setError(''); }} feil={!!error} placeholder={`192.168.1.20:${PORT}`} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" accessibilityLabel="Lokal adresse (hjemme)" />
+        <REtikett>Ekstern adresse (ute)</REtikett>
+        <RFelt aksent={AKSENT} ikon="globe" value={external} onChangeText={(v) => { setExternal(v); setError(''); }} feil={!!error} placeholder="bilder.eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="go" onSubmitEditing={() => void fortsett()} accessibilityLabel="Ekstern adresse (ute)" />
+        <RFeil melding={error} />
+        <RKnapp aksent={AKSENT} tittel="Fortsett" onPress={() => void fortsett()} opptatt={busy} deaktivert={!local.trim() && !external.trim()} />
       </View>
     );
   } else if (step === 'setup') {
-    form = (
-      <View style={{ gap: 14 }}>
+    panel = (
+      <View style={{ gap: 12 }}>
         <View>
-          <Kicker color={colors.accent}>Første gang</Kicker>
-          <T weight="semibold" size={26} style={{ letterSpacing: -0.6, marginTop: 4 }}>Lag administratoren</T>
-          <T size={14} color={colors.dim} style={{ marginTop: 6, lineHeight: 20 }}>Serveren er ny. Den første brukeren blir administrator og kan legge til biblioteker, hente fra Immich og koble til Skjold Cloud.</T>
-          <View style={{ marginTop: 10 }}>{serverChip}</View>
+          <RTittel tittel="Lag administratoren" undertittel="Serveren er ny. Den første brukeren blir administrator og kan legge til biblioteker, hente fra Immich og koble til Skjold Cloud." />
+          {chip}
         </View>
-        <Field label="Navn" icon="person" value={name} onChangeText={setName} placeholder="Ditt navn" autoComplete="name" textContentType="name" />
-        <Field label="E-post" icon="mail" value={email} onChangeText={setEmail} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" />
-        <Field label="Passord" icon="lock" value={password} onChangeText={setPassword} placeholder="Minst 8 tegn" secureTextEntry autoComplete="new-password" textContentType="newPassword" />
-        <Field label="Gjenta passordet" icon="lock" value={password2} onChangeText={setPassword2} placeholder="Samme en gang til" secureTextEntry onSubmitEditing={setup} autoComplete="new-password" textContentType="newPassword" />
-        {error ? <T size={13} color={colors.danger}>{error}</T> : null}
-        <Button title="Lag administrator og logg inn" onPress={setup} loading={busy} disabled={!email.trim() || !name.trim() || !password} />
+        <RFelt aksent={AKSENT} ikon="person" value={name} onChangeText={setName} placeholder="Ditt navn" autoComplete="name" textContentType="name" accessibilityLabel="Navn" />
+        <RFelt aksent={AKSENT} ikon="mail" value={email} onChangeText={setEmail} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" accessibilityLabel="E-post" />
+        <RFelt aksent={AKSENT} ikon="lock" passord value={password} onChangeText={setPassword} placeholder="Passord (minst 8 tegn)" autoComplete="new-password" textContentType="newPassword" accessibilityLabel="Passord" />
+        <RFelt aksent={AKSENT} ikon="lock" passord value={password2} onChangeText={setPassword2} placeholder="Gjenta passordet" onSubmitEditing={setup} autoComplete="new-password" textContentType="newPassword" accessibilityLabel="Gjenta passordet" />
+        <RFeil melding={error} />
+        <RKnapp aksent={AKSENT} tittel="Lag administrator og logg inn" onPress={() => void setup()} opptatt={busy} deaktivert={!email.trim() || !name.trim() || !password} />
       </View>
     );
   } else {
-    form = (
-      <View style={{ gap: 14 }}>
+    panel = (
+      <View style={{ gap: 12 }}>
         <View>
-          <T weight="semibold" size={26} style={{ letterSpacing: -0.6 }}>Logg inn</T>
-          <View style={{ marginTop: 10 }}>{serverChip}</View>
+          <RTittel tittel="Logg inn" />
+          {chip}
         </View>
         {skjold ? (
           <>
             {/* Én hovedknapp: den ber alltid om den universelle Skjold-passkeyen (login_hint=passkey). Er du alt logget */}
             {/* inn hos Skjold Cloud, kommer du rett inn; ellers spør Skjold Cloud om passkeyen (og viser de andre valgene). */}
-            <Pressable onPress={() => void withSkjold(true)} disabled={busy} style={(st) => [s.skjold, (st as { hovered?: boolean }).hovered && { opacity: 0.9 }, st.pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel="Logg inn med Skjold">
-              <SkjoldMark size={15} color={colors.bgDeep} accent={colors.bgDeep} />
-              <T weight="semibold" size={15} color={colors.bgDeep}>Logg inn med Skjold</T>
-            </Pressable>
-            <View style={s.or}><View style={s.orLine} /><T size={12} color={colors.faint}>eller med e-post og passord</T><View style={s.orLine} /></View>
+            <RKnapp aksent={AKSENT} variant="skjold" tittel="Logg inn med Skjold" onPress={() => void withSkjold(true)} opptatt={busy} hint="Med Skjold-passkeyen din, eller rett inn hvis du alt er logget inn hos Skjold" />
+            <REller tekst="eller med e-post og passord" />
           </>
         ) : null}
-        <Field label="E-post" icon="mail" value={email} onChangeText={setEmail} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="next" />
-        <Field label="Passord" icon="lock" value={password} onChangeText={setPassword} placeholder="Passord" secureTextEntry autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={login} />
-        {error ? <T size={13} color={colors.danger}>{error}</T> : null}
-        <Button title="Logg inn" variant={skjold ? 'secondary' : 'primary'} onPress={login} loading={busy} disabled={!email.trim() || !password} />
+        <RFelt aksent={AKSENT} ikon="mail" value={email} onChangeText={setEmail} feil={!!error} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="next" accessibilityLabel="E-post" />
+        <RFelt aksent={AKSENT} ikon="lock" passord value={password} onChangeText={setPassword} feil={!!error} placeholder="Passord" autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={() => void login()} accessibilityLabel="Passord" />
+        <RFeil melding={error} />
+        <RKnapp aksent={AKSENT} variant={skjold ? 'sekundaer' : 'hoved'} tittel="Logg inn" onPress={() => void login()} opptatt={busy} deaktivert={!email.trim() || !password} />
         <GlemtPassord url={url} tilgjengelig={glemt} start={email} />
       </View>
     );
   }
 
-  const hero = (
-    <View style={[s.hero, wide && { flex: 1, alignItems: 'flex-start' }]}>
-      <BilderMark size={wide ? 120 : 76} />
-      <View style={{ marginTop: wide ? 34 : 18, alignItems: wide ? 'flex-start' : 'center' }}>
-        <Wordmark size={wide ? 34 : 24} mark={false} />
-        <T size={wide ? 16 : 14} color={colors.dim} style={{ marginTop: 10, textAlign: wide ? 'left' : 'center', lineHeight: wide ? 24 : 20, maxWidth: 420 }}>
-          Bildene og videoene dine, på din egen server. Tidslinje, personer, steder, kart og backup fra telefonen.
-        </T>
-      </View>
-      {wide ? (
-        <View style={{ marginTop: 36, gap: 12 }}>
-          {[['photos', 'Tidslinje med minner og rask rulling'], ['people', 'Personer, steder og ting, med smart søk'], ['backup', 'Backup fra iPhone og Android']].map(([ic, t]) => (
-            <View key={t} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={s.feat}><Icon name={ic as 'photos'} size={18} color={colors.accent} /></View>
-              <T size={14.5}>{t}</T>
-            </View>
-          ))}
-        </View>
-      ) : null}
-    </View>
-  );
-
-  return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={[s.scroll, wide && s.scrollWide, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
-        {hero}
-        <View style={[s.card, { width: wide ? 440 : Math.min(width - 32, 460) }]}>{form}</View>
-      </ScrollView>
-    </KeyboardAvoidingView>
-  );
+  // Tilbake fra innloggingen går til «Finn serveren din» (bare når det finnes noe å bytte til).
+  const tilbake = step === 'login' || step === 'setup' ? (web && api.defaultUrl() ? undefined : toServer) : undefined;
+  return <RadarSkjerm aksent={AKSENT} tilbake={tilbake}>{panel}</RadarSkjerm>;
 }
-
-const s = StyleSheet.create({
-  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, gap: 28 },
-  scrollWide: { flexDirection: 'row', gap: 72, paddingHorizontal: 64, maxWidth: 1180, alignSelf: 'center', width: '100%' },
-  hero: { alignItems: 'center' },
-  card: { backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 22 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line, maxWidth: '100%' },
-  okDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.ok },
-  skjold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 48, borderRadius: 24, backgroundColor: colors.gold },
-  or: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  orLine: { flex: 1, height: 1, backgroundColor: colors.line },
-  feat: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
-});

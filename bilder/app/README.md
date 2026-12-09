@@ -133,3 +133,10 @@ både bildet og videoen, og serveren kobler dem på ContentIdentifier. Bilder so
 runde. På Android ligger videoen inne i bildefilen (Motion Photo), så filen lastes opp som den er og serveren henter den ut.
 Det som ikke går med Expo: å lese Live Photo-videoen uten å skrive den til en midlertidig fil, og å vise et Live Photo med
 systemets egen `PHLivePhotoView` (det krever en egen native modul).
+
+## Oppsett og innlogging
+
+Samme «radar-stil» som de andre Skjold-appene: Skjold-merket i pulserende sirkler, «Finn serveren din» med
+lokal adresse (hjemme), ekstern adresse (ute) og søk på hjemmenettet, og «Logg inn» med serverbrikken og
+«Logg inn med Skjold» først. Byggeklossene ligger i `src/oppsett/` (lik kopi i `drive/app/src/oppsett/`).
+Den eksterne adressen er serveradressen. Den lokale lagres og prøves sammen med adressene serveren melder (`src/lokal.ts`).
