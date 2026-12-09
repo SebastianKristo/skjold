@@ -90,7 +90,10 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
       const ru = base + CALLBACK;
       // Ny adresse på hjemmenettet: Skjold Cloud må kjenne den før innloggingen kan sende deg tilbake hit.
       if (!tunnel && !(await cloud.leggTilAdresse(base))) return page(res, 502, 'Skjold Stack', 'Fikk ikke meldt adressen ' + base + ' til Skjold Cloud. Prøv igjen om litt.'), true;
-      const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri: ru, scope: 'openid profile email', state, code_challenge: challenge, code_challenge_method: 'S256' });
+      // passkey=1: be om den universelle Skjold-passkeyen (login_hint=passkey). OIDC-klienten kommer alltid fra koblingen
+      // til Skjold Cloud, så hintet går bare dit.
+      const passkey = url.searchParams.get('passkey') === '1';
+      const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri: ru, scope: 'openid profile email', state, code_challenge: challenge, code_challenge_method: 'S256', ...(passkey ? { login_hint: 'passkey' } : {}) });
       const tmp = b64u(JSON.stringify({ state, verifier, back, ru }));
       res.writeHead(302, { Location: oidc.issuer.replace(/\/+$/, '') + '/oauth/authorize?' + q, 'Set-Cookie': `${COOKIE}_flyt=${tmp}.${sign(tmp)}; Path=/api/auth/skjold; Max-Age=600; HttpOnly${sikker(req)}; SameSite=Lax`, 'Cache-Control': 'no-store' });
       return res.end(), true;
@@ -129,7 +132,7 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
     if (session(req)) return false;
     // Ikke innlogget: sider sendes til innloggingen, API-kall får 401.
     if (req.method === 'GET' && !p.startsWith('/api/')) {
-      res.writeHead(302, { Location: '/api/auth/skjold/start?til=' + encodeURIComponent(p + url.search), 'Cache-Control': 'no-store' });
+      res.writeHead(302, { Location: '/api/auth/skjold/start?passkey=1&til=' + encodeURIComponent(p + url.search), 'Cache-Control': 'no-store' });
       return res.end(), true;
     }
     res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });

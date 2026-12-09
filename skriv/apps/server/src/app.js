@@ -180,7 +180,7 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
     const mode = req.query?.mode === 'link' ? 'link' : 'login';
     if (mode === 'link' && !req.user) return skjoldFail(reply, 'Logg inn først.');
     try {
-      return reply.redirect(await skjoldAuth.start({ origin: authOrigin(req), mode, userId: req.user?.id || '', returnTo: mode === 'login' ? safeReturn(req.query?.return_to) : '' }));
+      return reply.redirect(await skjoldAuth.start({ origin: authOrigin(req), mode, userId: req.user?.id || '', returnTo: mode === 'login' ? safeReturn(req.query?.return_to) : '', passkey: req.query?.passkey === '1' }));
     } catch (e) {
       if (!(e instanceof skjoldAuth.SkjoldError)) app.log.error(e);
       return skjoldFail(reply, e instanceof skjoldAuth.SkjoldError ? e.message : 'Kunne ikke starte innloggingen med Skjold.');

@@ -88,7 +88,8 @@ button:disabled{opacity:.45;cursor:default!important}
 .ov>.dlg{max-width:calc(100vw - 40px);min-width:0}.dlg .lbl{overflow-wrap:anywhere}@media (max-width:620px){.ov{padding:12px}.ov>.dlg{max-width:calc(100vw - 24px);padding:22px 18px;border-radius:28px}}
 .lg-note{display:flex;gap:10px;align-items:flex-start;padding:12px 16px;border-radius:20px;background:var(--soft);font-size:12.5px;line-height:1.5;color:var(--ink2)}.lg-note .ic{margin-top:1px;color:var(--mu)}.lg-note a{color:inherit;font-weight:600}
 .lg-link{border:0;background:none;color:var(--ink2);font:600 13px inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:2px 0;align-self:center}
-.skb{background:#0B0B0C}.skb .ar{background:#F0C46A;color:#16130c}html[data-theme=dark] .skb{background:#F0C46A;color:#16130c}html[data-theme=dark] .skb .ar{background:#16130c;color:#F0C46A}html[data-theme=dark] .skb span span{background:#16130c!important}
+/* «Logg inn med Skjold»: Skjold-gull i begge temaene, som i de andre Skjold-tjenestene */
+.skb{background:#F0C46A;color:#16130c}.skb .ar{background:#16130c;color:#F0C46A}.skb span span{background:#16130c!important}
 @keyframes lgIn{from{opacity:0;transform:translateY(14px) scale(.98)}}
 @media(max-width:700px){.lg-shield{left:6%;top:6%}.lg-cloud{right:-12%;top:auto;bottom:6%}}
 @media(prefers-reduced-motion:reduce){.lg *,.lg{animation:none!important}}
@@ -194,15 +195,16 @@ async function boot(){route();const w=await fetch('/api/whoami').then(r=>r.json(
 function showLogin(setup,w){if(!w||w.authed===undefined){return fetch('/api/whoami').then(r=>r.json()).then(x=>showLogin(x.setup,x)).catch(()=>showLogin(setup,{authed:false}))}clearTimeout(poll);S=null;TJ=null;SIK=null;VR=null;if($('#lf'))return;LW=w;
  // Med Skjold Cloud: «Logg inn med Skjold» først. Ved oppsett er passordet valgfritt («Bruk passord i stedet»).
  const sk=!!w.skjold,pwHidden=sk&&(setup||!w.password),til=encodeURIComponent(location.pathname+location.search);
- const pkRow=setup?'':PK_OK?(w.passkeys?`<button type="button" class="bs" onclick="pkLogin()">${I('fingerprint',16)}Logg inn med passkey</button>`:''):`<div class="lg-note">${I('fingerprint',16)}<span><b>Passkey</b> krever https.${w.skjoldUrl?` Åpne Skjold-adressen <a href="${esc(w.skjoldUrl)}${esc(location.pathname)}">${esc(w.skjoldUrl.replace(/^https:\/\//,''))}</a>, så virker den.`:' Koble til Skjold Cloud (Skjold-adressen) eller bruk <span class="m">tailscale serve</span>.'}</span></div>`;
- const qrRow=!setup&&w.qr?`<button type="button" class="bs" onclick="qrLogin()">${I('qr-code',16)}Logg inn med QR-kode</button><div id="qrbox" style="display:none;flex-direction:column;align-items:center;gap:10px"></div>`:'';
- const or=`<div style="display:flex;align-items:center;gap:10px;color:var(--mu);font-size:12px"><span style="flex:1;height:1px;background:var(--line)"></span>eller<span style="flex:1;height:1px;background:var(--line)"></span></div>`;
+ // Med Skjold er den lokale passkeyen bare en liten lenke under skjemaet («Passkey bare for denne serveren»).
+ const pkRow=setup?'':PK_OK?(w.passkeys?(sk?`<button type="button" class="lg-link" onclick="pkLogin()">Passkey bare for denne serveren</button>`:`<button type="button" class="bs" onclick="pkLogin()">${I('fingerprint',16)}Logg inn med passkey</button>`):''):`<div class="lg-note">${I('fingerprint',16)}<span><b>Passkey</b> krever https.${w.skjoldUrl?` Åpne Skjold-adressen <a href="${esc(w.skjoldUrl)}${esc(location.pathname)}">${esc(w.skjoldUrl.replace(/^https:\/\//,''))}</a>, så virker den.`:' Koble til Skjold Cloud (Skjold-adressen) eller bruk <span class="m">tailscale serve</span>.'}</span></div>`;
+ const qrRow=!setup&&w.qr?`<button type="button" class="${sk?'lg-link':'bs'}" onclick="qrLogin()">${I('qr-code',16)}Logg inn med QR-kode</button><div id="qrbox" style="display:none;flex-direction:column;align-items:center;gap:10px"></div>`:'';
+ const or=(t='eller')=>`<div style="display:flex;align-items:center;gap:10px;color:var(--mu);font-size:12px"><span style="flex:1;height:1px;background:var(--line)"></span>${t}<span style="flex:1;height:1px;background:var(--line)"></span></div>`;
  app.innerHTML=`<div class="lg"><iframe class="lg-bg" id="lgbg" src="/ambient.html?bare-bakgrunn&v=4" title="" aria-hidden="true" tabindex="-1"></iframe>
  <form id="lf" class="card lg-card" style="width:min(420px,100%);padding:36px 40px 40px;gap:18px;position:relative;z-index:2">
  <div style="display:flex;align-items:center;gap:14px">${SKJOLD(30)}<div style="display:flex;flex-direction:column;line-height:1.2"><span style="font-weight:700;letter-spacing:.14em;font-size:12px">SKJOLD</span><span style="font-weight:600;letter-spacing:.1em;font-size:10px;color:var(--mu)">BACKUP</span></div></div>
  <div style="display:flex;flex-direction:column;gap:6px"><span class="t22">${setup?(sk?'Sett opp Skjold Backup':'Velg et passord'):'Logg inn'}</span>${setup&&sk?'<span class="mu" style="font-size:13px;line-height:1.5">Logg inn med Skjold-kontoen din. Bare eieren og dem eieren har delt serveren med, slipper inn. Passord er valgfritt.</span>':''}</div>
- ${sk?`<a class="bp skb" href="/api/auth/skjold/start?til=${til}" style="justify-content:space-between;text-decoration:none">${SKJOLD(18,'#fff')}<span style="flex:1;margin-left:4px">Logg inn med Skjold</span><span class="ar">${I('arrow-right',16,2)}</span></a>`:''}
- ${sk&&!pwHidden?or:''}
+ ${sk?`<a class="bp skb" href="/api/auth/skjold/start?passkey=1&til=${til}" style="justify-content:space-between;text-decoration:none">${SKJOLD(18,'#fff')}<span style="flex:1;margin-left:4px">Logg inn med Skjold</span><span class="ar">${I('arrow-right',16,2)}</span></a>`:''}
+ ${sk&&!pwHidden?or('eller med passord'):''}
  ${pwHidden&&!(setup&&w.tunnel)&&(setup||w.password)?`<button type="button" class="lg-link" id="pwShow">${setup?'Bruk passord i stedet':'Logg inn med passord'}</button>`:''}
  ${setup&&w.tunnel?'<span class="mu" style="font-size:12.5px;line-height:1.5">Passordet velges på hjemmenettet. Over Skjold-adressen gjøres oppsettet med Skjold.</span>':''}
  <div id="pwbox" style="display:${pwHidden||(setup&&w.tunnel)?'none':'flex'};flex-direction:column;gap:14px">
@@ -210,7 +212,7 @@ function showLogin(setup,w){if(!w||w.authed===undefined){return fetch('/api/whoa
  <input class="inp" id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Kode fra autentiseringsappen" style="display:none;letter-spacing:.3em;text-align:center">
  <button type="submit" class="${sk?'bs':'bp'}" style="justify-content:space-between">${setup?'Lagre og fortsett':'Logg inn'}<span class="ar">${I('arrow-right',16,2)}</span></button></div>
  <span id="le" style="color:var(--err);font-size:13px"></span>
- ${pkRow||qrRow?(sk||!pwHidden?or:''):''}${pkRow}${qrRow}
+ ${pkRow||qrRow?(sk?'':!pwHidden?or():''):''}${pkRow}${qrRow}
  </form></div>`;
  const pw=$('#pw');const card=$('#lf');const bg=$('#lgbg'),bgReady=new Promise(r=>{bg.onload=r});Promise.race([Promise.all([document.fonts?document.fonts.ready:0,bgReady]),new Promise(r=>setTimeout(r,1800))]).then(()=>{const first=!window.__lgShown;window.__lgShown=1;if(!first)bg.style.transition='none';bg.classList.add('on');card.classList.add('ready');if(first)try{card.animate([{opacity:0,transform:'translateY(14px) scale(.98)'},{opacity:1,transform:'none'}],{duration:700,easing:'cubic-bezier(.2,.8,.2,1)'})}catch(e){}if($('#pwbox').style.display!=='none')pw.focus()});
  if($('#pwShow'))$('#pwShow').onclick=()=>{$('#pwbox').style.display='flex';$('#pwShow').remove();pw.focus()};

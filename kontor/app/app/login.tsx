@@ -86,9 +86,9 @@ export default function Login() {
         </Pressable>
         {skjold ? (
           <>
-            <Knapp variant="kapsel" tittel="Logg inn med Skjold" ikon={<SkjoldMerke size={15} />} laster={opptatt && vilSkjold} onPress={() => void kjør(() => loginWithSkjold(url))} />
+            <Knapp variant="gull" tittel="Logg inn med Skjold" ikon={<SkjoldMerke size={15} color={colors.onAccent} accent={colors.onAccent} />} laster={opptatt && vilSkjold} onPress={() => void kjør(() => loginWithSkjold(url))} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} /><T size={12} mono color={colors.faint}>ELLER</T><View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
+              <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} /><T size={12} color={colors.faint}>eller med brukernavn og passord</T><View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
             </View>
           </>
         ) : null}

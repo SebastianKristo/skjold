@@ -35,6 +35,15 @@ test('eieren logges inn og slipper inn med informasjonskapselen', async () => {
   assert.equal((await call(login, '/', tunnel({ cookie: okt.slice(0, -2) + 'xx' }))).code, 302);
 });
 
+test('universell passkey: login_hint=passkey bare med passkey=1, og videresendingen ber om den', async () => {
+  const login = ny('sub_eier');
+  const hint = async p => new URL((await call(login, p, tunnel())).h.Location).searchParams.get('login_hint');
+  assert.equal(await hint('/api/auth/skjold/start?passkey=1&til=/'), 'passkey');
+  assert.equal(await hint('/api/auth/skjold/start?til=/'), null);
+  const r = await call(login, '/side', tunnel());
+  assert.equal(r.h.Location, '/api/auth/skjold/start?passkey=1&til=%2Fside');
+});
+
 test('andre kontoer får ikke tilgang', async () => {
   const login = ny('sub_fremmed');
   const s = await call(login, '/api/auth/skjold/start', tunnel());

@@ -72,6 +72,14 @@ kbd { font: 500 11px var(--mono); color: var(--svak); }
 .knapp-hvit:disabled { opacity: .6; }
 .knapp-skjold { display: flex; align-items: center; justify-content: center; gap: 10px; height: 54px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .16); color: var(--tekst); text-decoration: none; font-weight: 500; }
 .knapp-skjold:hover { background: rgba(255, 255, 255, .06); }
+/* «Logg inn med Skjold» som hovedvalg: Skjold-gull, som i de andre Skjold-tjenestene */
+.knapp-skjold.gull { background: #f0c46a; border-color: #f0c46a; color: #0b0b0c; font-weight: 600; }
+.knapp-skjold.gull:hover { background: #f5d38a; }
+.knapp-kant { height: 54px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .22); background: transparent; color: var(--tekst); font-weight: 600; font-size: 16px; margin-top: 6px; }
+.knapp-kant:hover { background: rgba(255, 255, 255, .06); }
+.knapp-kant:disabled { opacity: .6; }
+.inn-skjema .eller { display: flex; align-items: center; gap: 10px; color: var(--dempet, rgba(255, 255, 255, .5)); font-size: 12px; margin: 2px 0; }
+.inn-skjema .eller::before, .inn-skjema .eller::after { content: ''; flex: 1; height: 1px; background: rgba(255, 255, 255, .14); }
 .skjold-ring { width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(from -36deg, #f0c46a 0 72deg, #e0705a 0 144deg, #b04a9a 0 216deg, #7a8cff 0 288deg, #5fb3a1 0); -webkit-mask: radial-gradient(circle, transparent 5px, #000 5.5px); mask: radial-gradient(circle, transparent 5px, #000 5.5px); }
 
 /* ── skallet ── */

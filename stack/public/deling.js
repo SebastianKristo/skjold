@@ -52,7 +52,7 @@
     document.body.append(m); setTimeout(() => m.remove(), 4500);
   };
   window.__stackMelding = melding;
-  const innLenke = () => '/api/auth/skjold/start?til=' + encodeURIComponent(location.pathname + location.search);
+  const innLenke = () => '/api/auth/skjold/start?passkey=1&til=' + encodeURIComponent(location.pathname + location.search);
   const fane = () => window.__stackFane || '';
 
   let meg = null;

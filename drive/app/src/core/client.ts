@@ -165,7 +165,7 @@ export class DriveClient {
    * {enabled, issuer, client_id, authorization_endpoint, scope, app_redirect_uris}.
    */
   async skjoldConfig(base: string): Promise<SkjoldConfig> {
-    const r = await this.req<{ enabled?: boolean; issuer?: string; client_id?: string; authorization_endpoint?: string | null; scope?: string; app_redirect_uris?: unknown }>('/api/auth/skjold/config', { base });
+    const r = await this.req<{ enabled?: boolean; issuer?: string; client_id?: string; authorization_endpoint?: string | null; scope?: string; app_redirect_uris?: unknown; passkey?: boolean }>('/api/auth/skjold/config', { base });
     return {
       enabled: Boolean(r?.enabled),
       issuer: r?.issuer,
@@ -173,6 +173,7 @@ export class DriveClient {
       authorizationEndpoint: r?.authorization_endpoint,
       scope: r?.scope,
       appRedirectUris: Array.isArray(r?.app_redirect_uris) ? r.app_redirect_uris.map(String) : [],
+      passkey: Boolean(r?.enabled && r?.passkey),
     };
   }
 

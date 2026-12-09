@@ -50,7 +50,9 @@ export function Login({ mode: start, error: startErr, onDone, platform }: Props)
   const skjoldLogin = () => {
     setBusy(true);
     const back = location.pathname + location.search + location.hash;
-    location.href = serverBase() + '/api/auth/skjold/start' + (back !== '/' ? '?return_to=' + encodeURIComponent(back) : '');
+    // passkey=1: alltid den universelle Skjold-passkeyen. Er du alt logget inn hos Skjold Cloud, kommer du rett inn;
+    // ellers spør Skjold Cloud om passkeyen (og viser passord og e-postkode der).
+    location.href = serverBase() + '/api/auth/skjold/start?passkey=1' + (back !== '/' ? '&return_to=' + encodeURIComponent(back) : '');
   };
 
   const submit = async (e?: React.FormEvent) => {

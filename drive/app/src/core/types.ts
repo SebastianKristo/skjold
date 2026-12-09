@@ -167,6 +167,8 @@ export interface SkjoldConfig {
   scope?: string;
   /** Redirect-URI-ene serveren har registrert hos Skjold Cloud for appene. */
   appRedirectUris: string[];
+  /** Serveren er koblet til Skjold Cloud, så appen kan be om den universelle passkeyen (login_hint=passkey). */
+  passkey: boolean;
 }
 
 export type SortKey = 'name' | 'mtime' | 'size';

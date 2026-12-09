@@ -77,7 +77,9 @@ export function createSkjoldAuth({ db, cloud, fetchImpl = fetch, log = () => {},
 
   // Lager adressen til Skjold sin innloggingsside. mode = 'login' eller 'link' (koble til en lokal konto).
   // returnTo: relativ adresse å gå til etterpå (f.eks. /?doc=… fra en snarvei i Skjold Drive).
-  async function start({ origin, mode = 'login', userId = '', returnTo = '' }) {
+  // passkey: be om den universelle Skjold-passkeyen (login_hint=passkey). OIDC-klienten kommer alltid fra koblingen
+  // til Skjold Cloud, så hintet går bare dit. Ikke ved mode=link.
+  async function start({ origin, mode = 'login', userId = '', returnTo = '', passkey = false }) {
     const o = cloud.oidc();
     if (!o) fail('Skriv er ikke koblet til Skjold Cloud.');
     const { conf } = await discover(o.issuer);
@@ -88,7 +90,8 @@ export function createSkjoldAuth({ db, cloud, fetchImpl = fetch, log = () => {},
     pending.set(state, { verifier, nonce, redirectUri, base, mode, userId, returnTo, at: Date.now() });
     const q = new URLSearchParams({
       response_type: 'code', client_id: o.clientId, redirect_uri: redirectUri, scope: SCOPE, state, nonce,
-      code_challenge: b64url(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256'
+      code_challenge: b64url(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256',
+      ...(passkey && mode === 'login' ? { login_hint: 'passkey' } : {})
     });
     return conf.authorization_endpoint + (conf.authorization_endpoint.includes('?') ? '&' : '?') + q;
   }

@@ -28,10 +28,14 @@ export async function pkcePair() {
   return { verifier, challenge: base64url(new Uint8Array(digest)) };
 }
 
-export async function loginWithSkjold(serverUrl: string): Promise<'ok' | 'cancelled'> {
+/**
+ * «Logg inn med Skjold». Med `passkey` (standard) ber appen om den universelle Skjold-passkeyen (login_hint=passkey):
+ * er du alt logget inn hos Skjold Cloud, kommer du rett inn; ellers spør Skjold Cloud om passkeyen med en gang.
+ */
+export async function loginWithSkjold(serverUrl: string, passkey = true): Promise<'ok' | 'cancelled'> {
   const base = normalizeUrl(serverUrl);
   if (Platform.OS === 'web') {
-    window.location.href = `${base}/api/auth/skjold/login?return_to=${encodeURIComponent('/')}`;
+    window.location.href = `${base}/api/auth/skjold/login?${passkey ? 'passkey=1&' : ''}return_to=${encodeURIComponent('/')}`;
     return 'ok';
   }
   const cfg = await api.client.skjoldConfig(base).catch(() => null);
@@ -47,6 +51,8 @@ export async function loginWithSkjold(serverUrl: string): Promise<'ok' | 'cancel
   const params: Record<string, string> = {
     response_type: 'code', client_id: cfg.clientId, redirect_uri: APP_REDIRECT_URI, scope: cfg.scope || 'openid profile email',
     state, code_challenge: challenge, code_challenge_method: 'S256',
+    // bare til Skjold Cloud (Drive sier passkey: true), andre utstedere ville lest det som et brukernavn
+    ...(passkey && cfg.passkey ? { login_hint: 'passkey' } : {}),
   };
   const qs = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   const url = `${cfg.authorizationEndpoint}${cfg.authorizationEndpoint.includes('?') ? '&' : '?'}${qs}`;

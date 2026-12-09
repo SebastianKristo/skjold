@@ -114,10 +114,10 @@ export default function Login() {
         {skjold ? (
           <>
             <Pressable onPress={() => void run(() => loginWithSkjold(url))} disabled={busy} style={(st) => [s.skjold, (st as { hovered?: boolean }).hovered && { opacity: 0.92 }, st.pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel="Logg inn med Skjold">
-              <SkjoldMark size={15} color={colors.onPill} accent={colors.accent} />
-              <T weight="semibold" size={15} color={colors.onPill}>Logg inn med Skjold</T>
+              <SkjoldMark size={15} color="#0b0b0c" accent="#0b0b0c" />
+              <T weight="semibold" size={15} color="#0b0b0c">Logg inn med Skjold</T>
             </Pressable>
-            <View style={s.or}><View style={s.orLine} /><T size={12} mono color={colors.faint}>ELLER</T><View style={s.orLine} /></View>
+            <View style={s.or}><View style={s.orLine} /><T size={12} color={colors.faint}>eller med brukernavn og passord</T><View style={s.orLine} /></View>
           </>
         ) : null}
         <Field label="Brukernavn eller e-post" icon="person" value={login} onChangeText={setLogin} placeholder="ola eller deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" returnKeyType="next" />
@@ -162,7 +162,8 @@ const S = themed(() => StyleSheet.create({
   body: { alignSelf: 'center' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, maxWidth: '100%' },
   okDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.ok },
-  skjold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 52, borderRadius: 26, backgroundColor: colors.pill },
+  // «Logg inn med Skjold»: Skjold-gull, hovedvalget når serveren er koblet til Skjold Cloud
+  skjold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 52, borderRadius: 26, backgroundColor: colors.gold },
   or: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   orLine: { flex: 1, height: 1, backgroundColor: colors.line },
 }));

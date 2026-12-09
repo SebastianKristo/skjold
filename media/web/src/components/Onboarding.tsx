@@ -176,9 +176,10 @@ function Inner({ loading, icon, children }: { loading?: boolean; icon?: ReactNod
   );
 }
 
-export function PrimaryButton({ loading, icon, children, disabled, ...rest }: BtnProps) {
+/** `gold`: Skjold-gull, bare for «Logg inn med Skjold» (hovedvalget når serveren er koblet til Skjold Cloud). */
+export function PrimaryButton({ loading, icon, children, disabled, gold, ...rest }: BtnProps & { gold?: boolean }) {
   return (
-    <button className="onb-primary" disabled={disabled || loading} aria-busy={loading || undefined} {...rest}>
+    <button className={gold ? 'onb-primary onb-primary--gold' : 'onb-primary'} disabled={disabled || loading} aria-busy={loading || undefined} {...rest}>
       <Inner loading={loading} icon={icon}>
         {children}
       </Inner>
