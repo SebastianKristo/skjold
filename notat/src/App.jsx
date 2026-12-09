@@ -167,6 +167,8 @@ export default function App() {
   // Skjold Kalender (Skjoldlab): hendelsene og skjemaet for å lage/endre en hendelse der (server/kalender.js)
   const [skjoldCal, setSkjoldCal] = useState({ connected: false, events: [] });
   const [kalForm, setKalForm] = useState(null);
+  // Google Kalender fra Skjold-kontoen (server/google.js): hendelsene i hovedkalenderen, hentet av serveren
+  const [googleCal, setGoogleCal] = useState({ connected: false, events: [] });
   const [weekStart, setWeekStart] = useState(() => { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return isoDay(d); });
   const [selDay, setSelDay] = useState(() => isoDay(new Date()));
   const [sharedMap, setSharedMap] = useState(null);
@@ -474,16 +476,21 @@ export default function App() {
   // Kalenderabonnement (ICS) fra serveren
   useEffect(() => { if (sync.auth.token) api('/api/calendar').then(r => setCalEvents(r.events || [])).catch(() => {}); }, [sync.auth.token, data.server]);
   const loadSkjoldCal = () => api('/api/kalender/skjold').then(r => setSkjoldCal({ connected: !!r.connected, events: r.events || [], error: r.error || null })).catch(() => {});
-  useEffect(() => { if (sync.auth.token) loadSkjoldCal(); }, [sync.auth.token, data.server, screen === 'cal' || screen === 'db']);
+  const loadGoogleCal = () => api('/api/google/hendelser').then(r => setGoogleCal({ connected: !!r.connected, events: r.events || [], error: r.error || null })).catch(() => {});
+  useEffect(() => { if (sync.auth.token) { loadSkjoldCal(); loadGoogleCal(); } }, [sync.auth.token, data.server, screen === 'cal' || screen === 'db']);
+  // Skjemaet lager og endrer hendelser i Skjold Kalender eller i Google Kalender (kalForm.kilde).
+  const KILDE = { skjold: ['Skjold Kalender', '/api/kalender/skjold', () => loadSkjoldCal()], google: ['Google Kalender', '/api/google/hendelser', () => loadGoogleCal()] };
   const saveKalForm = async () => {
     const f = kalForm; if (!f?.title?.trim() || !f.date) return showToast('Skriv tittel og dato');
+    const [navn, sti, last] = KILDE[f.kilde || 'skjold'];
     const body = { action: f.id ? 'update' : 'create', id: f.id, title: f.title.trim(), date: f.date, allDay: !f.start, ...(f.start ? { start: f.start, ...(f.end ? { end: f.end } : {}) } : {}) };
-    try { await api('/api/kalender/skjold', { method: 'POST', body: JSON.stringify(body) }); setKalForm(null); showToast(f.id ? 'Endret i Skjold Kalender' : 'Lagt til i Skjold Kalender'); loadSkjoldCal(); }
+    try { await api(sti, { method: 'POST', body: JSON.stringify(body) }); setKalForm(null); showToast(f.id ? `Endret i ${navn}` : `Lagt til i ${navn}`); last(); }
     catch (e) { showToast(e.message); }
   };
-  const deleteKal = async id => {
-    if (!confirm('Slette hendelsen i Skjold Kalender?')) return;
-    try { await api('/api/kalender/skjold', { method: 'POST', body: JSON.stringify({ action: 'delete', id }) }); setKalForm(null); showToast('Slettet i Skjold Kalender'); loadSkjoldCal(); }
+  const deleteKal = async (id, kilde = 'skjold') => {
+    const [navn, sti, last] = KILDE[kilde];
+    if (!confirm(`Slette hendelsen i ${navn}?`)) return;
+    try { await api(sti, { method: 'POST', body: JSON.stringify({ action: 'delete', id }) }); setKalForm(null); showToast(`Slettet i ${navn}`); last(); }
     catch (e) { showToast(e.message); }
   };
   // ⌘K / Ctrl K åpner søk, ⌘[ / ⌘] blar i historikken
@@ -946,6 +953,8 @@ export default function App() {
     ...calEvents.filter(e => (e.allDay ? e.start.slice(0, 10) : isoDay(new Date(e.start))) === ds).map(e => ({ time: e.allDay ? 'Hele' : new Date(e.start).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' }), title: e.title, sub: e.location || 'Kalender', color: '#86b6ec' })),
     // Skjold Kalender: datoen og klokkeslettet kommer ferdig fra Skjoldlab (Oslo-tid)
     ...skjoldCal.events.filter(e => e.date === ds).map(e => ({ time: e.allDay ? 'Hele' : e.startTime || '', title: e.title, sub: ['Skjold Kalender', e.calendar, e.location].filter(Boolean).join(' · '), color: e.color || '#86b6ec', kal: e })),
+    // Google Kalender fra Skjold-kontoen: også ferdig regnet om til Oslo-tid på serveren
+    ...googleCal.events.filter(e => e.date === ds).map(e => ({ time: e.allDay ? 'Hele' : e.startTime || '', title: e.title, sub: ['Google Kalender', e.location].filter(Boolean).join(' · '), color: '#86b6ec', kal: { ...e, kilde: 'google' } })),
     ...Object.entries(pages).filter(([, r]) => r.rowOf && !r.trashed && pages[r.rowOf]?.schema).flatMap(([id, r]) => { const sc = pages[r.rowOf].schema, dp = dateProp(sc); if (!dp || r.vals?.[dp.id] !== ds) return [];
       const sp = statusProp(sc); return [{ time: '', title: r.title || 'Uten tittel', sub: `${pages[r.rowOf].title || 'Database'}${sp && r.vals?.[sp.id] ? ' · ' + r.vals[sp.id] : ''}`, color: 'var(--accent)', pageId: id }]; })
   ].sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
@@ -965,12 +974,14 @@ export default function App() {
       </div>
       <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--muted)', margin: '24px 0 10px' }}>{(selDay === today ? 'I dag · ' : '') + new Date(selDay + 'T12:00').toLocaleDateString('nb-NO', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
       {!evs.length && <div style={{ color: 'var(--faint)', fontSize: 15 }}>Ingen hendelser</div>}
-      {evs.map((e, i) => <div key={i} className="press" onClick={() => e.pageId ? open(e.pageId) : e.kal?.editable && setKalForm({ id: e.kal.id, title: e.kal.title, date: e.kal.date, start: e.kal.allDay ? '' : e.kal.startTime || '', end: e.kal.allDay ? '' : e.kal.endTime || '' })} style={{ display: 'flex', gap: 12, padding: '10px 0', cursor: e.pageId || e.kal?.editable ? 'pointer' : 'default' }}>
+      {evs.map((e, i) => <div key={i} className="press" onClick={() => e.pageId ? open(e.pageId) : e.kal?.editable && setKalForm({ id: e.kal.id, kilde: e.kal.kilde || 'skjold', title: e.kal.title, date: e.kal.date, start: e.kal.allDay ? '' : e.kal.startTime || '', end: e.kal.allDay ? '' : e.kal.endTime || '' })} style={{ display: 'flex', gap: 12, padding: '10px 0', cursor: e.pageId || e.kal?.editable ? 'pointer' : 'default' }}>
         <span style={{ width: 46, fontSize: 14, color: 'var(--muted)', paddingTop: 2 }}>{e.time}</span><span style={{ width: 3, borderRadius: 2, background: e.color }} />
         <div><div style={{ fontSize: 16.5, fontWeight: 500 }}>{e.title}</div><div style={{ fontSize: 13.5, color: 'var(--muted)', marginTop: 2 }}>{e.sub}</div></div></div>)}
-      {skjoldCal.connected && !kalForm && <button onClick={() => setKalForm({ title: '', date: selDay, start: '', end: '' })} style={{ ...smallBtn, marginTop: 14 }}>+ Ny hendelse i Skjold Kalender</button>}
+      {!kalForm && (skjoldCal.connected || googleCal.connected) && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+        {skjoldCal.connected && <button onClick={() => setKalForm({ kilde: 'skjold', title: '', date: selDay, start: '', end: '' })} style={smallBtn}>+ Ny hendelse i Skjold Kalender</button>}
+        {googleCal.connected && <button onClick={() => setKalForm({ kilde: 'google', title: '', date: selDay, start: '', end: '' })} style={smallBtn}>+ Ny hendelse i Google Kalender</button>}</div>}
       {kalForm && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 420, marginTop: 16, padding: 14, borderRadius: 12, background: 'var(--s2)' }}>
-        <b style={{ fontSize: 15 }}>{kalForm.id ? 'Endre i Skjold Kalender' : 'Ny hendelse i Skjold Kalender'}</b>
+        <b style={{ fontSize: 15 }}>{(kalForm.id ? 'Endre i ' : 'Ny hendelse i ') + KILDE[kalForm.kilde || 'skjold'][0]}</b>
         <input autoFocus value={kalForm.title} onChange={e => setKalForm(f => ({ ...f, title: e.target.value }))} placeholder="Tittel" style={kalField} />
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <input type="date" value={kalForm.date} onChange={e => setKalForm(f => ({ ...f, date: e.target.value }))} aria-label="Dato" style={{ ...kalField, flex: '1 1 140px' }} />
@@ -978,8 +989,9 @@ export default function App() {
           <input type="time" value={kalForm.end} onChange={e => setKalForm(f => ({ ...f, end: e.target.value }))} aria-label="Sluttid" style={{ ...kalField, flex: '1 1 90px' }} /></div>
         <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>Uten klokkeslett blir det en heldagshendelse.</div>
         <div style={{ display: 'flex', gap: 8 }}><button onClick={saveKalForm} style={{ ...smallBtn, background: 'var(--text)', color: 'var(--bg)' }}>Lagre</button><button onClick={() => setKalForm(null)} style={smallBtn}>Avbryt</button>
-          {kalForm.id && <button onClick={() => deleteKal(kalForm.id)} style={{ ...smallBtn, marginLeft: 'auto', background: 'var(--red-bg)', color: 'var(--red-fg)' }}>Slett</button>}</div></div>}
+          {kalForm.id && <button onClick={() => deleteKal(kalForm.id, kalForm.kilde || 'skjold')} style={{ ...smallBtn, marginLeft: 'auto', background: 'var(--red-bg)', color: 'var(--red-fg)' }}>Slett</button>}</div></div>}
       {skjoldCal.error && <div style={{ fontSize: 13, color: 'var(--red-fg)', marginTop: 14 }}>Skjold Kalender: {skjoldCal.error}</div>}
+      {googleCal.error && <div style={{ fontSize: 13, color: 'var(--red-fg)', marginTop: 14 }}>Google Kalender: {googleCal.error} (Innstillinger → E-post og kalender)</div>}
       {!sync.auth.token && <div style={{ fontSize: 13, color: 'var(--faint)', marginTop: 20 }}>Logg inn og legg til en ICS-adresse under Innstillinger → E-post og kalender for å se din egen kalender her.</div>}
     </div>; };
 
