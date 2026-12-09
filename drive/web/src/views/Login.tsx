@@ -5,10 +5,10 @@ import { Icon } from '../components/icons';
 import { avbrutt, kanPasskey, loggInnMedPasskey, passkeyFeil } from '../passkey';
 
 /** Førstegangsoppsett (første konto blir admin) eller innlogging. */
-/** `passkey`: serveren er koblet til Skjold Cloud, så den universelle Skjold-passkeyen kan brukes (ett trykk). */
+/** `passkey`: serveren er koblet til Skjold Cloud (brukes ikke lenger her: «Logg inn med Skjold» ber alltid om passkeyen, og serveren tar bort hintet når det ikke går). */
 /** `lokalPasskey`: serveren har egne passkeyer for Drive (lokale brukere, uten Skjold). */
 /** `glemt`: serveren kan sende e-post (koblet til Skjold Cloud), så «Glemt passordet?» sender en lenke. Ellers vises den gamle teksten. */
-export function Login({ needsAdmin, skjold, passkey, lokalPasskey, glemt, onDone }: {
+export function Login({ needsAdmin, skjold, lokalPasskey, glemt, onDone }: {
   needsAdmin: boolean; skjold: boolean; passkey?: boolean; lokalPasskey?: boolean; glemt?: boolean; onDone: () => void;
 }) {
   const [username, setUsername] = useState('');
@@ -56,30 +56,28 @@ export function Login({ needsAdmin, skjold, passkey, lokalPasskey, glemt, onDone
         <p class="dempet">
           {needsAdmin ? 'Den første kontoen blir administrator. Filene dine lagres som vanlige filer på serveren.' : 'Filene dine, på din egen server.'}
         </p>
-        {(skjold || lokal) && !needsAdmin && (
+        {skjold && !needsAdmin && (
           <>
-            {skjold && passkey && (
-              <a class="knapp hoved bred" href={`/api/auth/skjold/login?passkey=1&return_to=${returnTo}`}>
-                Logg inn med {lokal ? 'Skjold-passkey' : 'passkey'}
-              </a>
-            )}
-            {skjold && (
-              <a class="knapp skjold" href={`/api/auth/skjold/login?return_to=${returnTo}`}>
-                <span class="skjold-prikk" /> Logg inn med Skjold
-              </a>
-            )}
-            {lokal && (
-              <button type="button" class="knapp bred" disabled={busy} onClick={() => void medPasskey()}>
-                <Icon name="lock" size={18} /> Logg inn med passkey{skjold ? ' for Drive' : ''}
-              </button>
-            )}
+            {/* Koblet til Skjold Cloud: én hovedknapp. Den ber om den universelle passkeyen (login_hint=passkey), */}
+            {/* så er du alt logget inn hos Skjold Cloud kommer du rett inn. Ellers spør Skjold Cloud om passkeyen. */}
+            <a class="knapp gull bred" href={`/api/auth/skjold/login?passkey=1&return_to=${returnTo}`}>
+              <span class="skjold-prikk" /> Logg inn med Skjold
+            </a>
+            <div class="eller"><span>eller med brukernavn og passord</span></div>
+          </>
+        )}
+        {!skjold && lokal && (
+          <>
+            <button type="button" class="knapp hoved bred" disabled={busy} onClick={() => void medPasskey()}>
+              <Icon name="lock" size={18} /> Logg inn med passkey
+            </button>
             <div class="eller"><span>eller</span></div>
           </>
         )}
         <form onSubmit={submit}>
           <label class="felt">
             <span>{needsAdmin ? 'Brukernavn' : 'Brukernavn eller e-post'}</span>
-            <input autoFocus autoComplete="username" value={username} onInput={(e) => setUsername((e.target as HTMLInputElement).value)} required />
+            <input autoFocus={!skjold || needsAdmin} autoComplete="username" value={username} onInput={(e) => setUsername((e.target as HTMLInputElement).value)} required />
           </label>
           {needsAdmin && (
             <label class="felt">
@@ -93,8 +91,12 @@ export function Login({ needsAdmin, skjold, passkey, lokalPasskey, glemt, onDone
               onInput={(e) => setPassword((e.target as HTMLInputElement).value)} required />
           </label>
           {error && <p class="feilmelding">{error}</p>}
-          <button class="knapp hoved bred" disabled={busy}>{busy ? 'Et øyeblikk …' : needsAdmin ? 'Lag kontoen' : 'Logg inn'}</button>
+          {/* Med Skjold er den lokale innloggingen andrevalget, så knappen er dempet. */}
+          <button class={skjold && !needsAdmin ? 'knapp bred' : 'knapp hoved bred'} disabled={busy}>{busy ? 'Et øyeblikk …' : needsAdmin ? 'Lag kontoen' : 'Logg inn'}</button>
         </form>
+        {skjold && lokal && (
+          <p class="glemt"><button type="button" class="lenkeknapp" disabled={busy} onClick={() => void medPasskey()}>Passkey bare for denne serveren</button></p>
+        )}
         {!needsAdmin && (glemt
           ? (glemtÅpen
             ? <GlemtSkjema start={username} onLukk={() => setGlemtÅpen(false)} />

@@ -244,6 +244,19 @@ test('«Koble til Skjold-konto» på en lokal konto', async () => {
   assert.match(dup.error, /allerede koblet/);
 });
 
+test('universell passkey: login_hint=passkey bare med passkey=1, og ikke ved kobling', async () => {
+  const hint = async (url, cookie = '') => {
+    const r = await app.inject({ method: 'GET', url, headers: { host: HOST, ...(cookie ? { cookie: 'kobling=' + cookie } : {}) } });
+    assert.equal(r.statusCode, 302);
+    return new URL(r.headers.location, 'http://' + HOST).searchParams.get('login_hint');
+  };
+  assert.equal(await hint('/api/auth/skjold/start?passkey=1'), 'passkey');
+  assert.equal(await hint('/api/auth/skjold/start?passkey=1&return_to=%2F%3Fdoc%3Dabc'), 'passkey');
+  assert.equal(await hint('/api/auth/skjold/start'), null);
+  const l = await passLogin('lokal@eksempel.no', 'passord123');
+  assert.equal(await hint('/api/auth/skjold/start?mode=link&passkey=1', l.token), null);
+});
+
 test('dyplenke gjennom innloggingen: return_to tas med, men bare relative adresser', async () => {
   const r = await skjoldLogin({ sub: 'u-emil', email: 'emil@eksempel.no' }, { returnTo: '/?doc=abc-123' });
   assert.equal(r.location, '/?doc=abc-123');

@@ -105,16 +105,20 @@ function visInnlogging(o = {}) {
   S.bruker = null;
   const navn = feltMedIkon('bruker', { name: 'brukernavn', autocomplete: 'username', placeholder: 'Brukernavn', required: true, autocapitalize: 'none' });
   const pw = feltMedIkon('lås', { name: 'passord', type: 'password', autocomplete: 'current-password', placeholder: 'Passord', required: true });
-  const knapp = h('button', { class: 'knapp-hvit', type: 'submit' }, 'Logg inn');
+  // Koblet til Skjold Cloud: én gull hovedknapp øverst. Den ber alltid om den universelle Skjold-passkeyen (passkey=1):
+  // er du alt logget inn hos Skjold Cloud, kommer du rett inn; ellers spør Skjold Cloud om passkeyen. Under: lokal innlogging, dempet.
+  const knapp = h('button', { class: o.skjold ? 'knapp-kant' : 'knapp-hvit', type: 'submit' }, 'Logg inn');
   const skjema = h('form', { class: 'inn-skjema', onsubmit: async (e) => {
     e.preventDefault(); knapp.disabled = true;
     try { await api('POST', '/api/logg-inn', { brukernavn: navn.inp.value, passord: pw.inp.value }); location.reload(); }
     catch (x) { skjemaFeil(skjema, x.message); knapp.disabled = false; pw.inp.select(); }
-  } }, navn.el, pw.el, knapp,
-  o.skjold ? h('a', { class: 'knapp-skjold', href: '/api/auth/skjold/start?til=' + encodeURIComponent(location.pathname) }, h('span', { class: 'skjold-ring' }), 'Logg inn med Skjold') : null,
+  } },
+  o.skjold ? h('a', { class: 'knapp-skjold gull', href: '/api/auth/skjold/start?passkey=1&til=' + encodeURIComponent(location.pathname) }, h('span', { class: 'skjold-ring' }), 'Logg inn med Skjold') : null,
+  o.skjold ? h('div', { class: 'eller' }, 'eller med brukernavn og passord') : null,
+  navn.el, pw.el, knapp,
   h('p', { class: 'liten dempet' }, 'Glemt passordet? Spør administratoren av serveren.'));
   innSide('Logg inn', 'Chat med dine egne modeller, på din egen server.', skjema, true);
-  navn.inp.focus();
+  if (!o.skjold) navn.inp.focus();
 }
 
 function visOppsett(o) {

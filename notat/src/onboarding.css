@@ -320,6 +320,14 @@
 .onb-primary:hover:not(:disabled) {
   background: #fff;
 }
+/* «Logg inn med Skjold»: Skjold-gull */
+.onb-primary--gold {
+  background: #f0c46a;
+  color: #0b0b0c;
+}
+.onb-primary--gold:hover:not(:disabled) {
+  background: #f5d38a;
+}
 .onb-secondary {
   min-height: 52px;
   color: #fff;

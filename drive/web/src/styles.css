@@ -58,6 +58,9 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 .knapp:disabled { opacity: 0.5; cursor: default; }
 .knapp.hoved { background: var(--aksent); border-color: var(--aksent); color: #0b0b0c; }
 .knapp.hoved:hover:not(:disabled) { filter: brightness(1.08); }
+/* «Logg inn med Skjold»: Skjold-gull, hovedvalget når serveren er koblet til Skjold Cloud */
+.knapp.gull { background: var(--gull); border-color: var(--gull); color: #0b0b0c; font-weight: 600; }
+.knapp.gull:hover:not(:disabled) { filter: brightness(1.06); }
 .knapp.fare { color: var(--rod); }
 .knapp.bred { width: 100%; padding: 12px; }
 .knapp.liten { padding: 5px 10px; font-size: 13px; }

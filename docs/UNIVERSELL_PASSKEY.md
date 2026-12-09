@@ -56,7 +56,7 @@ Ikke legg til `epost-inn`, `konto` eller `api/hjem/`. Uten endringen virker alt 
 først, og passkeyen brukes som bekreftelse etterpå.
 
 Etter dette:
-- **Alle tjenestene** («Logg inn med Skjold» / «Logg inn med passkey»): bare passkeyen, ett trykk.
+- **Alle tjenestene** («Logg inn med Skjold»): bare passkeyen, ett trykk. Er du alt logget inn hos Skjold Cloud, kommer du rett inn.
 - **Skjold Cloud selv** (`/konto`, dashbordet): fortsatt e-postkoden fra Access, så passkeyen (eller kode) som
   bekreftelse. Access-økten varer så lenge «Session Duration» i Access sier (sett gjerne 1 måned).
 
@@ -96,25 +96,40 @@ Kontrakten er den samme overalt:
 1. **Serveren** vet om den er koblet til Skjold Cloud (OIDC-klienten kommer fra koblingen, eller utstederen har
    scopet `skjold.godkjenn`). Bare da sendes `login_hint=passkey` – andre OIDC-utstedere ville lest det som et
    brukernavn.
-2. **Web:** `GET /api/auth/skjold/login?passkey=1&return_to=/sti` gjør det samme som før, med hintet i
-   authorize-adressen. Innloggingssiden viser **Logg inn med passkey** øverst (hovedknapp) når serveren er koblet,
-   over «Logg inn med Skjold».
+2. **Web:** `GET /api/auth/skjold/login?passkey=1&return_to=/sti` (Drive, Bilder) eller `/api/auth/skjold/start?passkey=1`
+   (de andre) gjør det samme som før, med hintet i authorize-adressen.
 3. **Apper** (PKCE i appen): `GET /api/auth/skjold/config` gir `passkey: true` når serveren er koblet. Appen legger
-   da `login_hint=passkey` i authorize-adressen når brukeren trykker **Logg inn med passkey**.
-4. **Lokale passkeys** (Media, Musikk) kan bli for servere som ikke er koblet til Cloud. Er serveren koblet, bruker
-   knappen den universelle.
+   da `login_hint=passkey` i authorize-adressen.
+4. **Lokale passkeys** (Media, Musikk, Drive, Backup) er for servere som ikke er koblet til Cloud. Er serveren koblet,
+   er den lokale passkeyen bare en liten lenke: «Passkey bare for denne serveren».
+
+### Samme innlogging i alle tjenestene
+
+Når serveren er koblet til Skjold Cloud, ser innloggingen lik ut overalt:
+
+1. **Én gull hovedknapp øverst: «Logg inn med Skjold».** Den ber alltid om passkeyen (`passkey=1` / `login_hint=passkey`).
+   Er du alt logget inn hos Skjold Cloud, kommer du rett inn. Ellers åpner Skjold Cloud siden sin og spør om passkeyen
+   med en gang, med passord og e-postkode som alternativer der. Det finnes ingen egen «Logg inn med passkey»-knapp.
+2. **Skillelinje:** «eller med brukernavn og passord» (Bilder, Notat og Skriv: «eller med e-post og passord»; Backup:
+   «eller med passord»).
+3. **Den lokale innloggingen**, dempet: feltene og en «Logg inn»-knapp uten fyll.
+4. **Små lenker under:** «Passkey bare for denne serveren» der tjenesten har lokale passkeys, og «Logg inn med kode»
+   (Media) eller «Logg inn med QR-kode» (Backup).
+
+Er serveren ikke koblet til Skjold Cloud, er innloggingen som før.
 
 | Tjeneste | Status | Hva som gjenstår |
 |---|---|---|
-| **Drive** (web) | Ferdig: `passkey=1`, `system/info.skjold.passkey`, `config.passkey`, knappen på innloggingen | Drive-appen (`drive/app`) og skrivebordsappen: knappen og hintet, som Bilder-appen |
-| **Kontor** | Logger inn via Drive (`skjoldkontor://auth` m.fl.) | Samme som Drive-appen (`kontor/app`, `kontor/desktop`): les `config.passkey` fra Drive og legg til hintet |
-| **Bilder** (app og web) | Ferdig: `passkey=1`, `config.passkey`, knappen i appen (iOS, Android, web) | – |
-| **Media** | Ferdig: `/api/auth/skjold/start?passkey=1`, `system/info.auth.skjoldId.passkey`, knappen i web, Apple og Android, kortet «Skjold-passkey (universell)» under Innlogging og sikkerhet. Lokale passkeys er reserve | – |
-| **Musikk** | Ferdig: `passkey=1` i `musikk/server/src/skjoldCloud.ts`, knappen i `musikk/app` (innlogging) og kortet i Innstillinger | – |
-| **Skriv** | `skriv/apps/server/src/skjold-auth.js` | Hintet i authorize-adressen; knappen i web, Tauri og Capacitor |
-| **Notat** | `notat/server/collab.js` | Hintet; knappen i `src/` og Electron |
-| **Stack** | `stack/skjold-login.js` | Hintet; knappen i `public/` |
-| **Backup** | `backup/skjold-login.js` | Hintet; knappen i `public/` |
+| **Drive** (web og app) | Ferdig: `passkey=1`, `system/info.skjold.passkey`, `config.passkey`, «Logg inn med Skjold» med hintet i web og i `drive/app` | Skrivebordsappen (`drive/desktop`): samme oppsett og hintet |
+| **Kontor** | Ferdig i `kontor/app`: logger inn via Drive og legger til hintet når Drive sier `config.passkey` | `kontor/desktop`: samme oppsett og hintet |
+| **Bilder** (app og web) | Ferdig: `passkey=1`, `config.passkey`, «Logg inn med Skjold» med hintet (iOS, Android, web) | – |
+| **Media** | Ferdig i web: `/api/auth/skjold/start?passkey=1`, `system/info.auth.skjoldId.passkey`, «Logg inn med Skjold» med hintet, kortet «Skjold-passkey (universell)». Lokale passkeys er reserve | Apple og Android har fortsatt «Logg inn med passkey» og «Logg inn med Skjold» hver for seg |
+| **Musikk** | Ferdig: `passkey=1` i `musikk/server/src/skjoldCloud.ts`, «Logg inn med Skjold» med hintet i `musikk/app` og kortet i Innstillinger | – |
+| **Skriv** | Ferdig i web: `passkey=1` i `skriv/apps/server/src/skjold-auth.js` | Tauri og Capacitor viser ikke Skjold-knappen ennå |
+| **Notat** | Ferdig: `passkey=1` i `notat/server/collab.js`, knappen i `src/` (også Electron og appene) | – |
+| **Stack** | Ferdig: `passkey=1` i `stack/skjold-login.js`; videresendingen til innloggingen og «Logg inn med Skjold» i `public/` ber om passkeyen | – |
+| **Backup** | Ferdig: `passkey=1` i `backup/skjold-login.js`, knappen i `public/` | – |
+| **Glimt** | Ferdig: `passkey=1` i `glimt/src/skjold-login.js`, knappen i `public/` | – |
 
 Tester per tjeneste: hintet kommer med `passkey=1` og bare når serveren er koblet til Skjold Cloud; uten `passkey=1`
 er authorize-adressen som før.

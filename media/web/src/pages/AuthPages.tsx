@@ -62,11 +62,11 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
   const location = useLocation();
   const passkeys = canUsePasskeys() && system?.auth?.passkeys !== false;
   const skjold = system?.auth?.skjoldId?.enabled ? system.auth.skjoldId : null;
-  // Koblet til Skjold Cloud: «Logg inn med passkey» bruker den universelle Skjold-passkeyen (Face ID / Touch ID hos Cloud).
-  // De lokale passkeyene (bare denne serveren) virker fortsatt, som reserve.
-  const universal = !!skjold?.passkey;
+  // Koblet til Skjold Cloud: én gull hovedknapp, «Logg inn med Skjold». Den ber alltid om den universelle
+  // Skjold-passkeyen (login_hint=passkey): er du alt logget inn hos Skjold Cloud, kommer du rett inn; ellers spør
+  // Skjold Cloud om passkeyen (og viser passord og e-postkode der). Under den: den lokale innloggingen, dempet.
   const deviceLogin = !appRedirect && system?.auth?.deviceLogin !== false;
-  const home: View = passkeys || universal ? 'main' : 'password';
+  const home: View = skjold ? 'password' : passkeys ? 'main' : 'password';
   const [view, setView] = useState<View>(home);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -124,7 +124,7 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
 
   /** «Logg inn med Skjold»; med `passkey` ber serveren Skjold Cloud om passkeyen med en gang (login_hint=passkey). */
   const signInWithSkjold = async (passkey = false) => {
-    setBusy(passkey ? 'passkey' : 'skjold');
+    setBusy('skjold');
     setError(null);
     try {
       const here = `${location.pathname}${location.search}`;
@@ -137,7 +137,7 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
     }
   };
 
-  const signInWithPasskey = () => (universal ? signInWithSkjold(true) : signInWithLocalPasskey());
+  const signInWithPasskey = () => signInWithLocalPasskey();
 
   const top = (
     <>
@@ -174,25 +174,79 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
 
   const subtitle = appRedirect
     ? `Logg inn på ${system?.name || 'Skjold'} for å fortsette${appDeviceName ? ` på ${appDeviceName}` : ' i appen'}.`
-    : view === 'main'
+    : view === 'main' || skjold
       ? `Velg hvordan du vil logge inn på ${system?.name || 'Skjold'}.`
       : 'Logg inn med en eksisterende konto.';
 
+  const fields = (
+    <FieldBox error={!!error}>
+      <FieldRow
+        icon="person"
+        label="Brukernavn"
+        autoComplete="username webauthn"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        autoFocus={!skjold}
+        value={username}
+        onChange={(e) => {
+          setUsername(e.target.value);
+          setError(null);
+        }}
+      />
+      <PasswordRow
+        label="Passord"
+        autoComplete="current-password"
+        value={password}
+        onChange={(e) => {
+          setPassword(e.target.value);
+          setError(null);
+        }}
+      />
+    </FieldBox>
+  );
+
+  // Koblet til Skjold Cloud: samme oppsett som i de andre Skjold-tjenestene.
+  if (skjold) {
+    return (
+      <OnboardingScaffold warm top={top}>
+        <OnboardingTitle title="Logg inn" subtitle={subtitle} />
+        <PrimaryButton gold icon={<BrandMark height={15} />} loading={busy === 'skjold'} onClick={() => void signInWithSkjold(true)}>
+          Logg inn med Skjold
+        </PrimaryButton>
+        <OrDivider label="eller med brukernavn og passord" />
+        <form className="onb-stack" onSubmit={submitPassword} noValidate style={{ gap: 18 }}>
+          {fields}
+          {error && <ErrorRow message={error} />}
+          <SecondaryButton type="submit" loading={busy === 'password'}>
+            Logg inn
+          </SecondaryButton>
+        </form>
+        {(passkeys || deviceLogin) && (
+          <div className="onb-smalllinks">
+            {passkeys && (
+              <button type="button" disabled={busy !== null} onClick={() => void signInWithLocalPasskey('local-passkey')}>
+                {busy === 'local-passkey' ? 'Et øyeblikk …' : 'Passkey bare for denne serveren'}
+              </button>
+            )}
+            {deviceLogin && (
+              <button type="button" onClick={() => go('code')}>
+                Logg inn med kode
+              </button>
+            )}
+          </div>
+        )}
+        <p className="onb__hint">{FORGOT}</p>
+        {system && <p className="onb__version">Skjold Media {system.version}</p>}
+      </OnboardingScaffold>
+    );
+  }
+
   const alternatives = (
     <div className="onb-stack">
-      {(passkeys || universal) && view === 'password' && (
+      {passkeys && view === 'password' && (
         <SecondaryButton icon={<OnbIcon name="key" />} loading={busy === 'passkey'} onClick={signInWithPasskey}>
           Logg inn med passkey
-        </SecondaryButton>
-      )}
-      {universal && passkeys && view === 'password' && (
-        <SecondaryButton icon={<OnbIcon name="key" />} loading={busy === 'local-passkey'} onClick={() => signInWithLocalPasskey('local-passkey')}>
-          Passkey bare for denne serveren
-        </SecondaryButton>
-      )}
-      {skjold && (
-        <SecondaryButton icon={<BrandMark height={13} />} loading={busy === 'skjold'} onClick={() => signInWithSkjold()}>
-          {skjold.label || 'Logg inn med Skjold'}
         </SecondaryButton>
       )}
       {deviceLogin && (
@@ -223,37 +277,13 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
       ) : (
         <>
           <form className="onb-stack" onSubmit={submitPassword} noValidate style={{ gap: 18 }}>
-            <FieldBox error={!!error}>
-              <FieldRow
-                icon="person"
-                label="Brukernavn"
-                autoComplete="username webauthn"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                autoFocus
-                value={username}
-                onChange={(e) => {
-                  setUsername(e.target.value);
-                  setError(null);
-                }}
-              />
-              <PasswordRow
-                label="Passord"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  setError(null);
-                }}
-              />
-            </FieldBox>
+            {fields}
             {error && <ErrorRow message={error} />}
             <PrimaryButton type="submit" loading={busy === 'password'}>
               Logg inn
             </PrimaryButton>
           </form>
-          {(passkeys || universal || skjold || deviceLogin) && (
+          {(passkeys || deviceLogin) && (
             <>
               <OrDivider />
               {alternatives}

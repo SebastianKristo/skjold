@@ -25,7 +25,6 @@ export default function Login() {
   const [step, setStep] = useState<Step>(url ? 'checking' : 'server');
   const [version, setVersion] = useState<string | undefined>();
   const [skjold, setSkjold] = useState(true);
-  const [passkey, setPasskey] = useState(false);
   const [glemt, setGlemt] = useState(false);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -43,7 +42,6 @@ export default function Login() {
       setVersion(h.version);
       const st = await api.setupStatus(base).catch(() => ({ needsAdmin: false, skjold: true, passkey: false }));
       setSkjold(st.skjold);
-      setPasskey(st.passkey);
       setGlemt(await glemtTilgjengelig(base));
       setUrl(base);
       setStep(st.needsAdmin ? 'setup' : 'login');
@@ -127,18 +125,19 @@ export default function Login() {
         </View>
         {skjold ? (
           <>
-            {passkey ? <Button title="Logg inn med passkey" icon="lock" onPress={() => void withSkjold(true)} loading={busy} /> : null}
-            <Pressable onPress={() => void withSkjold()} disabled={busy} style={(st) => [s.skjold, (st as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong, backgroundColor: colors.card2 }, st.pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel="Logg inn med Skjold">
-              <SkjoldMark size={15} />
-              <T weight="semibold" size={15}>Logg inn med Skjold</T>
+            {/* Én hovedknapp: den ber alltid om den universelle Skjold-passkeyen (login_hint=passkey). Er du alt logget */}
+            {/* inn hos Skjold Cloud, kommer du rett inn; ellers spør Skjold Cloud om passkeyen (og viser de andre valgene). */}
+            <Pressable onPress={() => void withSkjold(true)} disabled={busy} style={(st) => [s.skjold, (st as { hovered?: boolean }).hovered && { opacity: 0.9 }, st.pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel="Logg inn med Skjold">
+              <SkjoldMark size={15} color={colors.bgDeep} accent={colors.bgDeep} />
+              <T weight="semibold" size={15} color={colors.bgDeep}>Logg inn med Skjold</T>
             </Pressable>
-            <View style={s.or}><View style={s.orLine} /><T size={12} mono color={colors.faint}>ELLER</T><View style={s.orLine} /></View>
+            <View style={s.or}><View style={s.orLine} /><T size={12} color={colors.faint}>eller med e-post og passord</T><View style={s.orLine} /></View>
           </>
         ) : null}
         <Field label="E-post" icon="mail" value={email} onChangeText={setEmail} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="next" />
         <Field label="Passord" icon="lock" value={password} onChangeText={setPassword} placeholder="Passord" secureTextEntry autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={login} />
         {error ? <T size={13} color={colors.danger}>{error}</T> : null}
-        <Button title="Logg inn" onPress={login} loading={busy} disabled={!email.trim() || !password} />
+        <Button title="Logg inn" variant={skjold ? 'secondary' : 'primary'} onPress={login} loading={busy} disabled={!email.trim() || !password} />
         <GlemtPassord url={url} tilgjengelig={glemt} start={email} />
       </View>
     );
@@ -183,7 +182,7 @@ const s = StyleSheet.create({
   card: { backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 22 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line, maxWidth: '100%' },
   okDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.ok },
-  skjold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.bg },
+  skjold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 48, borderRadius: 24, backgroundColor: colors.gold },
   or: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   orLine: { flex: 1, height: 1, backgroundColor: colors.line },
   feat: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },

@@ -91,8 +91,12 @@ function skjoldLogin({ cfg, saveCfg, cloud, auth, log = () => {}, fetchImpl = fe
         const til = url.searchParams.get('til') || '/';
         for (const [s, f] of flows) if (Date.now() - f.at > 15 * 60e3) flows.delete(s);
         flows.set(state, { verifier, redirect_uri, back: trygTil(til), qr: qr || '', k, at: Date.now() });
+        // passkey=1: «Logg inn med Skjold» ber om den universelle Skjold-passkeyen (login_hint=passkey). OIDC-klienten
+        // kommer alltid fra koblingen til Skjold Cloud, så hintet går bare dit.
+        const passkey = url.searchParams.get('passkey') === '1';
         const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri, scope: 'openid profile email', state,
-          code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' });
+          code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
+          ...(passkey ? { login_hint: 'passkey' } : {}) });
         res.writeHead(302, { Location: d.authorization_endpoint + '?' + q, 'Cache-Control': 'no-store' });
         return res.end(), true;
       }

@@ -97,6 +97,10 @@ test('«Logg inn med Skjold»: eieren slipper inn, en fremmed får 403', async (
     assert.match(String(r.body), /Ingen tilgang/);
     assert.strictEqual((await whoami(s)).authed, false);
   } finally { C.bruker = { sub: 'eier-1', email: 'eier@eksempel.no', name: 'Eier Eksempel', picture: '/oauth/bilde/eier-1?v=1' } }
+  // Universell passkey: login_hint=passkey bare med passkey=1
+  const hint = async (u) => { const x = await s.api(u); assert.strictEqual(x.status, 302); return new URL(x.headers.get('location')).searchParams.get('login_hint') };
+  assert.strictEqual(await hint('/api/auth/skjold/start?passkey=1&til=/'), 'passkey');
+  assert.strictEqual(await hint('/api/auth/skjold/start?til=/'), null);
   const r = await s.skjoldLogin('/api/auth/skjold/start?til=/innstillinger');
   assert.strictEqual(r.status, 200);
   assert.match(r.headers.get('refresh'), /\/innstillinger$/);
