@@ -31,7 +31,7 @@ function Picker({ dialog }: { dialog: boolean }) {
     .filter((x) => !q.trim() || x.name.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => Number(b.id === p.current) - Number(a.id === p.current) || a.name.localeCompare(b.name, 'nb'));
   return (
-    <View style={[s.root, dialog && { flex: 0, maxHeight: 640, backgroundColor: 'transparent' }]}>
+    <View style={[s.root, dialog && { flex: 0, flexShrink: 1, minHeight: 0, maxHeight: 640, backgroundColor: 'transparent' }]}>
       <View style={s.bar}>
         <Glass interactive radius={22} tint="rgba(40,40,46,0.5)" style={s.round}>
           <Pressable onPress={() => router.back()} style={s.roundHit} hitSlop={6} accessibilityRole="button" accessibilityLabel="Lukk">
@@ -44,7 +44,8 @@ function Picker({ dialog }: { dialog: boolean }) {
         </View>
         <View style={{ width: 44 }} />
       </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 30 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      {/* I dialogen på web: ScrollView vokser ellers ikke med innholdet og blir 0 px høy (som i add-to-playlist). */}
+      <ScrollView style={dialog ? { flexGrow: 0, flexShrink: 1 } : undefined} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: dialog ? 16 : insets.bottom + 30 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <View style={{ paddingTop: 6, paddingBottom: 14 }}>
           <SearchField value={q} onChangeText={setQ} placeholder="Finn spilleliste" height={44} />
         </View>
