@@ -6,7 +6,8 @@ the browsing patterns of modern media servers – original artwork and layout, n
 ## Principles
 1. **Content first** – artwork fills the screen; chrome is translucent and recedes.
 2. **Depth through material** – blurred "glass" surfaces (Apple: system materials / Liquid Glass on
-   iOS 26+, web: `backdrop-filter`, Android: translucent surfaces + blur on API 31+).
+   iPhone, iPad and Apple TV 26+, web: `backdrop-filter`, Android: translucent surfaces + blur on API 31+).
+   The Mac app has no Liquid Glass – it follows the web client (owner's decision 9.12.2026, see «Mac-appen»).
 3. **One accent colour** – Skjold amber `#FFB340` (dark) / `#E08A00` (light). Used for primary
    buttons, progress bars, focus rings, selected states. Never for large areas.
    Each user can swap it for another colour theme (Havblå, Nordlys, Solnedgang, Fiolett, Rosé, Grafitt – `accentTheme`,
@@ -165,8 +166,20 @@ som nå lager de samme klassene).
 Mac-appen er en kopi av webklienten i SwiftUI (eierens ønske 01.12.2026), ikke en nettvisning. Tokens, knapper,
 merker, kort, hyller, sidehodet og bibliotekhodet har samme verdier i `apps/apple/Shared/Mac/MacTheme.swift` og
 `MacCards.swift`. Endrer du en verdi i `tokens.css` eller en komponent i `components.css`, gjør det samme der.
-Flytende kontroller (fanekapselen, «Bland», sorteringsvalgene, knappene på detaljsiden, søkelisten) er Liquid Glass
-på macOS 26 (regel 2), med webens flater som reserve.
+**Ingen Liquid Glass på Mac** (eierens beslutning 9.12.2026, unntak fra regel 2 i `CLAUDE.md`): Mac-appen har samme
+design, samme menyer og samme oppsett som webklienten. Flytende kontroller (fanekapselen, «Bland», sorteringsvalgene,
+knappene på detaljsiden, søkelisten, kortverktøyene, varslene) har webens flater: fyll (`--fill`, `--surface-pop`) med
+1 px kant (`--line`, `--line-strong`) og lysere fyll ved hover – ikke materiale eller uskarphet. Spilleren og
+minispilleren har de mørke flatene fra `player.css` og `miniplayer.css`. Glasshjelperne i `Shared/Design/Theme.swift`
+(`skjoldGlass`, `GlassGroup`, `skjoldGlassID`, `skjoldBackgroundExtension`, `skjoldSoftScrollEdge`,
+`skjoldPrimaryButton`) gir webflaten på macOS, så delt kode som vises på Mac også blir uten glass; iPhone, iPad og
+Apple TV er uendret.
+
+Dialogene på detaljsiden er webdialogene (`.modal`: tittel med ikon og ✕, felt med etikett over, knappene nederst til
+høyre), ikke iOS-skjemaene: «Rediger …» med seksjoner til venstre (Generelt, Sjangre, bildene, Info, Avansert) og lås per
+felt (`MacEditDialogs.swift`, som `EditMetadataDialog.tsx`), «Fiks treff» (`IdentifyDialog.tsx`), «Rediger intro og
+rulletekst» (`SegmentsDialog.tsx`) og «Medieinfo» (`MacMediaInfoDialog.swift`, som `MediaInfoDialog.tsx`). Byggeklossene
+(`MacDialogShell`, `MacDialogField`, `MacDialogChips`, `MacDialogLock` …) ligger i `MacDialogKit.swift`.
 
 ### Regler for nye sider
 
