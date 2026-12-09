@@ -20,7 +20,7 @@ import { AppIcon } from './appicons.jsx';
 import { applyNativeIcon } from './nativeIcon.js';
 import { PersonAvatar, MyAvatar, loadPeople, loadMe } from './Avatar.jsx';
 import Appvelger from './Appvelger.jsx';
-import { startServer, shortServer, webOrigin } from './server.js';
+import { startServer, shortServer, webOrigin, isNativeApp, velgAdresse } from './server.js';
 import { openExternal } from './api.js';
 import { driveAdresse, huskDrive, rensAdresse, godkjentDrive, godkjennDrive, lesNy, sideUrl, sideFraHash, snarveiUrl } from './drive.mjs';
 import AuthGate from './Auth.jsx';
@@ -190,6 +190,15 @@ export default function App() {
   const sync = useSync(data, setData);
   useEffect(() => { if (!sync.auth.token) { setSettings(false); setSettingsTab(null); } }, [sync.auth.token]);   // lukk innstillingene ved utlogging
   configureApi(data.server, sync.authHeader);
+  // Mac og mobil med to adresser: den lokale hjemme, den eksterne ute. Sjekkes ved oppstart og når appen kommer frem igjen.
+  useEffect(() => {
+    if (!isNativeApp() || !sync.auth.token) return;
+    const sjekk = () => velgAdresse().then(u => { if (u) setData(d => (d.server || '').replace(/\/$/, '') === u ? d : { ...d, server: u }); }).catch(() => {});
+    const synlig = () => { if (document.visibilityState === 'visible') sjekk(); };
+    sjekk();
+    document.addEventListener('visibilitychange', synlig);
+    return () => document.removeEventListener('visibilitychange', synlig);
+  }, [sync.auth.token]);
   useEffect(() => { loadPeople(true); loadMe(true); }, [sync.auth.token, data.server]);   // navn og profilbilder for personene på serveren
   useEffect(() => {
     if (!sync.auth.token) { setSharedMap(null); return; }
