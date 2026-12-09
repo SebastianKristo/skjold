@@ -282,6 +282,43 @@ export function SkjoldKalender({ ctx }) {
   </Group>;
 }
 
+// «Google Kalender» under E-post og kalender: Google Kalender fra Skjold-kontoen (server/google.js). Krever at Notat er koblet
+// til Skjold Cloud og at kontoen har Skjold. Første gang åpnes samtykkesiden i Skjold Cloud; siden spør serveren til koblingen
+// er i bruk. Tokenet blir på serveren.
+export function GoogleKonto({ ctx }) {
+  const { api, Row, Group, btn, toast } = ctx;
+  const [st, setSt] = useState(null), [busy, setBusy] = useState(false);
+  const load = () => api('/api/google/konto').then(setSt).catch(() => setSt(null));
+  useEffect(() => { load(); }, []);
+  if (!st) return null;
+  const use = async () => {
+    setBusy(true);
+    try {
+      const r = await api('/api/google/konto', { method: 'POST', body: JSON.stringify({ app: isCapacitor() }) });
+      if (!r.consent) { setSt(r); toast('Notat bruker nå Google Kalender fra Skjold-kontoen'); return; }
+      const vindu = await openLoginWindow(r.url);
+      let lukket = false; vindu.lukket.then(() => { lukket = true; });
+      for (let i = 0; i < 300; i++) {
+        await new Promise(ok => setTimeout(ok, 2000));
+        const s = await api('/api/google/konto').catch(() => null);
+        if (s?.connected) { setSt(s); vindu.lukk(); toast('Notat bruker nå Google Kalender fra Skjold-kontoen'); return; }
+        if (lukket) { if (s) setSt(s); return; }
+      }
+      vindu.lukk(); load();
+    } catch (e) { toast(e.message); } finally { setBusy(false); }
+  };
+  const stop = async () => {
+    if (!confirm('Slutte å bruke Google Kalender fra Skjold-kontoen i Notat? Koblingen på Skjold-kontoen styrer du i Skjold Cloud.')) return;
+    try { setSt(await api('/api/google/konto', { method: 'POST', body: JSON.stringify({ remove: true }) })); } catch (e) { toast(e.message); }
+  };
+  const knapp = <button style={btn(st.connected ? undefined : 'var(--text)', st.connected ? undefined : 'var(--bg)')} disabled={busy || !st.available} onClick={use}>{busy ? 'Venter på Skjold Cloud …' : 'Bruk Google Kalender fra Skjold-kontoen'}</button>;
+  return <Group title="Google Kalender">
+    <div style={{ fontSize: 13.5, color: 'var(--muted)', margin: '4px 0 10px', lineHeight: 1.5 }}>Koblet én gang på Skjold-kontoen, brukt i alle Skjold-tjenestene du velger. Hendelsene i hovedkalenderen din vises under Kalender i Notat, der du også kan lage og endre dem. Første gang bekrefter du i Skjold Cloud.</div>
+    {st.connected ? <Row label="I bruk" desc={st.email || 'Google Kalender fra Skjold-kontoen'}><button style={btn()} onClick={stop}>Slutt å bruke</button></Row>
+      : <Row label="Fra Skjold-kontoen" desc={<>{st.reason || 'Ikke i bruk ennå.'}{st.error ? <span style={{ color: 'var(--red-fg)', display: 'block' }}>ⓘ {st.error}</span> : null}</>}>{knapp}</Row>}
+  </Group>;
+}
+
 export function moreSections(ctx) {
   const { Row, Group, Toggle, Select, prefs, setPref, guardLogin, guard, v, set, save, dirty, btn, field, mono, data, setData, toast } = ctx;
   const notAdmin = <div style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.5 }}>Administratoren legger inn kalenderne for serveren.</div>;
@@ -292,7 +329,7 @@ export function moreSections(ctx) {
       <Row label="Påminnelser" desc="Datoer i databaser som er i dag"><Toggle on={prefs.reminders} onChange={x => setPref('reminders', x)} /></Row>
       <Row label="Test varsel"><button style={btn()} onClick={() => { if ('Notification' in window && Notification.permission === 'granted') new Notification('Skjold Notat', { body: 'Varsler fungerer.' }); else toast('Slå på skrivebordsvarsler først'); }}>Send test</button></Row>
     </Group> },
-    { id: 'epost', words: 'kalender ics ical google outlook abonnement skjold skjoldlab synk', render: () => guardLogin(!ctx.s ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : <><SkjoldKalender ctx={ctx} />{!ctx.admin ? notAdmin : <Group title="Kalenderabonnement">
+    { id: 'epost', words: 'kalender ics ical google outlook abonnement skjold skjoldlab synk', render: () => guardLogin(!ctx.s ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : <><GoogleKonto ctx={ctx} /><SkjoldKalender ctx={ctx} />{!ctx.admin ? notAdmin : <Group title="Kalenderabonnement">
       <div style={{ fontSize: 13.5, color: 'var(--muted)', margin: '4px 0 10px', lineHeight: 1.5 }}>Lim inn ICS-adresser, én per linje. For eksempel «hemmelig adresse i iCal-format» fra Google Kalender eller en publisert Outlook-kalender. Hendelsene vises i Kalender.</div>
       <textarea value={v('ical_urls')} onChange={e => set('ical_urls', e.target.value)} rows={4} placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" style={{ ...field, height: 'auto', padding: 10, ...mono, fontSize: 13 }} />
       {dirty(['ical_urls']) && <button style={{ ...btn('var(--text)', 'var(--bg)'), marginTop: 10 }} onClick={() => save(['ical_urls'])}>Lagre</button>}

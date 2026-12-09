@@ -87,6 +87,12 @@ Alt annet gjøres i appen under **Innstillinger** (profilknappen / ⚙️):
   endres raden her, og du kan lage, endre og slette Kalender-hendelser fra Notat. Oppsett under Innstillinger → E-post og kalender:
   lag «Nøkkel for Skjold Kalender» (gjelder bare `/api/kalender/notat/*`) og lim inn adressen til Skjoldlab og nøkkelen fra Skjold Kalender.
   En database kan holdes utenfor med «Vis datoene i Skjold Kalender» i visningsvalgene. Lokale adresser må en administrator legge inn første gang.
+- **Google Kalender fra Skjold-kontoen** (`server/google.js`): kobler du Google Kalender én gang til Skjold-kontoen i Skjold Cloud,
+  kan Notat bruke den. Innstillinger → E-post og kalender → «Bruk Google Kalender fra Skjold-kontoen» (krever at Notat er koblet
+  til Skjold Cloud og at kontoen din har Skjold). Første gang bekrefter du i Skjold Cloud. Hendelsene i hovedkalenderen vises
+  under Kalender, der du kan lage, endre og slette dem. Serveren henter korte tilgangstokens fra Skjold Cloud
+  (`google/konto-token` med kontoens `sub`) og snakker med Google Calendar API selv. Tokenet lagres ikke, logges ikke og sendes
+  ikke til appen; refresh-tokenet forlater aldri Skjold Cloud. «Slutt å bruke» stopper bare bruken i Notat.
 - **Import/eksport:** Notion-ZIP, Notion API, Obsidian-hvelv, Markdown og JSON inn; Markdown-ZIP, JSON og PDF ut.
 - **Deling:** inviter andre på serveren til en side (kan lese / kan redigere). Den vises under «Delt med meg» hos dem, og endringer lagres rett på eierens side.
 - **SSO:** OpenID Connect (Authentik, Keycloak, Google …) under Innstillinger → Sikkerhet. Redirect-adresse: `<server>/api/sso/callback`.

@@ -109,3 +109,10 @@ CREATE TABLE IF NOT EXISTS kalender_kobling (
   checked_at TIMESTAMPTZ,
   error TEXT
 );
+-- Google Kalender fra Skjold-kontoen (google.js): bare at brukeren bruker koblingen på Skjold-kontoen. Ingen token lagres.
+CREATE TABLE IF NOT EXISTS google_konto (
+  user_id INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  email TEXT,
+  error TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

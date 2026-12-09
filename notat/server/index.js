@@ -10,6 +10,7 @@ import { createSkjoldCloud, dbStore, dbMembers } from './skjold.js';
 import { lagAppvelger } from './appvelger.js';
 import { createSetup } from './setup.js';
 import { createKalender } from './kalender.js';
+import { createGoogle } from './google.js';
 
 const PORT = +process.env.PORT || 3000;
 const UPDATER = process.env.UPDATER_URL || 'http://updater:8080';
@@ -265,6 +266,10 @@ collab.publicKeys.forEach(k => PUBLIC.add(k));
 Object.assign(routes, setup.routes);
 // Synk med Skjold Kalender (Skjoldlab): kalender.js
 Object.assign(routes, createKalender({ db, send, readJson, audit, isAdmin, saveWs: features.saveWs, workspace: features.workspace, encrypt, decrypt, settings, saveSetting }).routes);
+// Google Kalender fra Skjold-kontoen: google.js
+const google = createGoogle({ db, send, readJson, audit: (...a) => audit(...a), skjold, publicBase });
+Object.assign(routes, google.routes);
+google.publicKeys.forEach(k => PUBLIC.add(k));
 setup.publicKeys.forEach(k => PUBLIC.add(k));
 
 http.createServer(async (req, res) => {
