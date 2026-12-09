@@ -18,6 +18,11 @@ import type { Db, Role, UserRow } from './db.js';
 
 export const DEFAULT_CLOUD_URL = 'https://hjem.skjold-lab.com';
 const KIND = 'skjold-musikk';
+/**
+ * Den dype lenken i appen. Den meldes inn som redirect-URI, så appen kan gå rett til Skjold Cloud og få koden
+ * tilbake uten å innom serveren i nettleseren (Chrome på Android stopper sider på http-adresser hjemme).
+ */
+export const APP_REDIRECT = 'skjoldklang://skjold-login';
 
 /** Nøkler i settings-tabellen. */
 const K = {
@@ -27,6 +32,8 @@ const K = {
   badKey: 'skjoldCloud.badKey',
   offKey: 'skjoldCloud.offKey',
   members: 'skjoldCloud.members',
+  /** sha256 av nøkkelen vi sist koblet på nytt med fordi OIDC manglet. Hindrer at det skjer igjen og igjen. */
+  oidcRepair: 'skjoldCloud.oidcRepair',
 } as const;
 
 export interface CloudAccount { sub: string; email?: string; name?: string; picture?: string }
@@ -160,6 +167,10 @@ export class SkjoldCloud {
   private syncTimer: ReturnType<typeof setInterval> | null = null;
   // OIDC (Logg inn med Skjold).
   private discovery: { issuer: string; at: number; doc: { authorization_endpoint: string; token_endpoint: string; issuer?: string } } | null = null;
+  /** Skjold Cloud har godtatt APP_REDIRECT som redirect-URI (ved kobling eller oppdatering). */
+  private appRedirectOk = false;
+  /** Skjold Cloud avviste APP_REDIRECT (eldre versjon). Da meldes den ikke inn igjen før omstart. */
+  private appRedirectRejected = false;
 
   constructor(private readonly opts: SkjoldCloudOptions) {
     this.db = opts.db;
@@ -235,9 +246,15 @@ export class SkjoldCloud {
     return this.publicUrl() ?? this.localUrls()[0];
   }
 
+  /**
+   * Redirect-URI-ene til OIDC-klienten. Den dype lenken i appen er alltid med. Da lager Skjold Cloud innloggingsklienten
+   * også når serveren ikke vet noen adresse ennå (Docker uten KLANG_PUBLIC_URL og SKJOLD_LOCAL_URL: Skjold-adressen
+   * kommer først i svaret på koblingen). Før fikk serveren da ingen klient, og «Logg inn med Skjold» var av for godt.
+   */
   private redirectUris(): string[] {
     const bases = [this.opts.publicUrl, this.remoteUrl(), ...this.localUrls()].filter((x): x is string => Boolean(x));
-    return [...new Set(bases.map((b) => `${b.replace(/\/+$/, '')}/api/auth/skjold/callback`))];
+    const web = [...new Set(bases.map((b) => `${b.replace(/\/+$/, '')}/api/auth/skjold/callback`))];
+    return this.appRedirectRejected ? web : [...web, APP_REDIRECT];
   }
 
   private describe() {
@@ -286,6 +303,7 @@ export class SkjoldCloud {
   /** Ved oppstart: koble til hvis nøkkelen finnes og serveren ikke er koblet. Ellers oppdater og start tunnelen. */
   async start(): Promise<void> {
     this.stopped = false;
+    this.appRedirectRejected = false;
     this.instanceId();
     if (this.paired()) {
       this.state = 'paired';
@@ -332,6 +350,7 @@ export class SkjoldCloud {
     this.syncTimer = null;
     this.db.sql.prepare('UPDATE users SET skjold_sub = NULL, skjold_picture = NULL, skjold_picture_at = 0').run();
     this.discovery = null;
+    this.appRedirectOk = false;
     this.state = 'off';
     this.message = this.opts.envKey ? 'Koblet fra. SKJOLD_CLOUD_KEY brukes ikke igjen før du bytter nøkkelen eller legger den inn her.' : null;
     this.log.info('Skjold Cloud: koblet fra');
@@ -345,29 +364,47 @@ export class SkjoldCloud {
     return this.busy;
   }
 
-  private async tryPair(): Promise<void> {
-    if (this.stopped || this.paired()) return;
+  /**
+   * `repair`: serveren er koblet, men uten OIDC-klient. Koble på nytt med samme instance_id (Skjold Cloud bytter ut den
+   * gamle koblingen og beholder navnet på fjerntilgangen). Den gamle koblingen beholdes til den nye er på plass.
+   */
+  private async tryPair(repair = false): Promise<void> {
+    if (this.stopped || (!repair && this.paired())) return;
     const key = this.activeKey();
     if (!key) { this.state = 'off'; return; }
     const h = sha(key);
     if (this.db.getSetting(K.offKey) === h) { this.state = 'off'; return; }
+    if (repair && this.db.getSetting(K.badKey) === h) return;
     if (this.db.getSetting(K.badKey) === h) {
       this.state = 'invalid_key';
       this.message = 'Nøkkelen er ugyldig. Lag en ny i Skjold Cloud.';
       return;
     }
-    this.state = 'pairing';
+    if (!repair) this.state = 'pairing';
     this.nextRetryAt = null;
+    const send = () => this.fetch(`${this.cloudUrl}/api/cloud/pair/auto`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ ...this.describe(), instance_id: this.instanceId(), ...this.remoteOption() }),
+      signal: AbortSignal.timeout(20_000),
+    });
     let res: Response;
     try {
-      res = await this.fetch(`${this.cloudUrl}/api/cloud/pair/auto`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ ...this.describe(), instance_id: this.instanceId(), ...this.remoteOption() }),
-        signal: AbortSignal.timeout(20_000),
-      });
+      res = await send();
+      // En eldre Skjold Cloud kan avvise den dype lenken som redirect-URI. Prøv da uten.
+      if (res.status === 400 && !this.appRedirectRejected) {
+        this.appRedirectRejected = true;
+        res = await send();
+      }
     } catch (e) {
+      if (repair) { this.log.warn(`Skjold Cloud: fikk ikke koblet på nytt for å slå på «Logg inn med Skjold» (${(e as Error).message}). Prøver ved neste oppstart.`); return; }
       return this.retry(`fikk ikke kontakt (${(e as Error).message})`);
+    }
+    if (repair && !res.ok) {
+      if (res.status !== 429 && res.status < 500) this.db.setSetting(K.oidcRepair, h);
+      if (res.status === 401) this.db.setSetting(K.badKey, h);
+      this.log.warn(`Skjold Cloud: fikk ikke koblet på nytt for å slå på «Logg inn med Skjold» (${res.status}).`);
+      return;
     }
     if (res.status === 401) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -385,7 +422,10 @@ export class SkjoldCloud {
       return;
     }
     const body = (await res.json().catch(() => null)) as CloudPairing | null;
-    if (!body?.server_id || !body.server_secret) return this.retry('svarte uten server_id');
+    if (!body?.server_id || !body.server_secret) {
+      if (repair) { this.log.warn('Skjold Cloud: svarte uten server_id da serveren skulle kobles på nytt.'); return; }
+      return this.retry('svarte uten server_id');
+    }
     const stored: StoredPairing = {
       server_id: String(body.server_id),
       server_secret: String(body.server_secret),
@@ -397,10 +437,12 @@ export class SkjoldCloud {
       cloudUrl: this.cloudUrl,
     };
     this.db.setSetting(K.pairing, JSON.stringify(stored));
+    if (repair) this.db.setSetting(K.oidcRepair, h);
+    this.appRedirectOk = Boolean(stored.oidc) && !this.appRedirectRejected;
     this.attempt = 0;
     this.state = 'paired';
     this.message = null;
-    this.log.info(`Skjold Cloud: koblet til${stored.account?.email ? ` som ${stored.account.email}` : ''}${stored.remote.enabled && stored.remote.url ? `, adresse ${stored.remote.url}` : ''}`);
+    this.log.info(`Skjold Cloud: koblet til${stored.account?.email ? ` som ${stored.account.email}` : ''}${stored.remote.enabled && stored.remote.url ? `, adresse ${stored.remote.url}` : ''}${stored.oidc ? ', «Logg inn med Skjold» er på' : ''}`);
     await this.afterPaired();
   }
 
@@ -422,6 +464,11 @@ export class SkjoldCloud {
     this.writeIdFile();
     if (p.remote?.enabled && p.remote.tunnel_token) this.startTunnel(p.remote.tunnel_token);
     await this.updateServer().catch(() => undefined);
+    if (!p.oidc) {
+      await this.repairOidc();
+      // Ble serveren koblet på nytt, har den nye koblingen alt gjort resten (afterPaired igjen).
+      if (this.pairing()?.server_id !== p.server_id) return;
+    }
     await this.syncMembers().catch(() => undefined);
     // Medlemmene, navn og bilder hentes på nytt hver time.
     const every = this.opts.syncEvery ?? 3600_000;
@@ -429,6 +476,35 @@ export class SkjoldCloud {
       this.syncTimer = setInterval(() => { void this.syncMembers().catch((e) => this.log.warn(`Skjold Cloud: fikk ikke hentet medlemmene (${(e as Error).message})`)); }, every);
       this.syncTimer.unref?.();
     }
+  }
+
+  /**
+   * Koblet, men uten OIDC-klient (Skjold Cloud lager den bare når serveren melder inn minst én redirect-URI, og en
+   * server i Docker uten adresse meldte inn ingen). Med koblingsnøkkelen kobler vi på nytt én gang, nå med redirect-URI-er.
+   * Uten nøkkel må eieren koble fra og til igjen; det står i statusen under Innstillinger → Skjold Cloud.
+   */
+  private async repairOidc() {
+    const key = this.activeKey();
+    const h = key ? sha(key) : '';
+    if (!key || this.db.getSetting(K.offKey) === h || this.db.getSetting(K.badKey) === h || this.db.getSetting(K.oidcRepair) === h) {
+      this.message = 'Koblet til Skjold Cloud, men uten «Logg inn med Skjold». Koble fra og til igjen for å slå det på.';
+      this.log.warn(`Skjold Cloud: ${this.message}`);
+      return;
+    }
+    this.log.info('Skjold Cloud: koblingen mangler «Logg inn med Skjold». Kobler på nytt med nøkkelen for å slå det på.');
+    await this.tryPair(true);
+  }
+
+  /** Appen kan gå rett til Skjold Cloud og få koden tilbake til den dype lenken (se APP_REDIRECT). */
+  appRedirectReady(): boolean {
+    return this.oidcEnabled() && this.appRedirectOk;
+  }
+
+  /** Hvorfor «Logg inn med Skjold» ikke virker, med hva admin kan gjøre. Null når det virker. */
+  oidcProblem(): string | null {
+    if (!this.paired()) return 'Logg inn med Skjold er ikke slått på. Serveren er ikke koblet til Skjold Cloud. Admin kobler den til under Innstillinger → Skjold Cloud.';
+    if (!this.oidcEnabled()) return 'Logg inn med Skjold er ikke slått på. Serveren er koblet til Skjold Cloud, men uten innlogging. Admin kobler fra og til igjen under Innstillinger → Skjold Cloud.';
+    return null;
   }
 
   // ---------- auto-kobling: tjenestetoken fra serverne på samme konto ----------
@@ -463,7 +539,14 @@ export class SkjoldCloud {
         body: JSON.stringify(this.describe()),
         signal: AbortSignal.timeout(15_000),
       });
+      // En eldre Skjold Cloud kan avvise den dype lenken som redirect-URI. Prøv da uten.
+      if (res.status === 400 && !this.appRedirectRejected) {
+        this.appRedirectRejected = true;
+        this.appRedirectOk = false;
+        return this.updateServer();
+      }
       if (!res.ok) this.log.warn(`Skjold Cloud: fikk ikke oppdatert serveren (${res.status})`);
+      else if (p.oidc && !this.appRedirectRejected) this.appRedirectOk = true;
       return res.ok;
     } catch (e) {
       this.log.warn(`Skjold Cloud: fikk ikke oppdatert serveren (${(e as Error).message})`);

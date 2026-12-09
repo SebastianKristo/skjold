@@ -60,8 +60,21 @@ type Listener = () => void;
 
 /** Den dype lenken «Logg inn med Skjold» kommer tilbake til i appen (app.config.ts: scheme skjoldklang). */
 export const SKJOLD_APP_RETURN = 'skjoldklang://skjold-login';
-/** Innloggingen med Skjold som venter på den dype lenken. Verifier-en forlater aldri appen før koden byttes. */
-let pendingSkjold: { serverUrl: string; verifier: string } | null = null;
+/**
+ * Innloggingen med Skjold som venter på den dype lenken. Verifier-en forlater aldri appen før koden byttes.
+ * `direct`: appen gikk rett til Skjold Cloud (/api/auth/public/skjold/begin), og lenken har code og state i stedet
+ * for engangskoden fra serveren.
+ */
+let pendingSkjold: { serverUrl: string; verifier: string; direct?: boolean } | null = null;
+
+/** Privat adresse på hjemmenettet (eller localhost). Chrome på Android åpner ikke slike http-sider uten tillatelse. */
+export function isPrivateHttp(url: string): boolean {
+  const m = /^http:\/\/\[?([^/\]:]+)/i.exec(url.trim());
+  if (!m) return false;
+  const h = m[1]!.toLowerCase();
+  return h === 'localhost' || !h.includes('.') || /\.(local|lan|home\.arpa|internal)$/.test(h)
+    || /^(10|127)\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^169\.254\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h);
+}
 
 /** Klient mot Skjold Klang Server. Holder adresse og token, og varsler når innloggingen endres. */
 export interface AdSegment { id: number; startSec: number; endSec: number; kind: 'reklame' | 'intro' | 'outro'; origin: 'auto' | 'user' }
@@ -279,10 +292,15 @@ class Api {
    * «Logg inn med Skjold» på serveren. `passkey`: serveren er koblet til Skjold Cloud, så «Logg inn med passkey» bruker den
    * universelle Skjold-passkeyen (Cloud starter Face ID / Touch ID med en gang). `passkeyAccountUrl`: der den administreres.
    */
+  // `app`: serveren kan la appen gå rett til Skjold Cloud (begin/finish). `base`: serverens adresse utenfra (https).
+  // `reason`: hvorfor innloggingen er av (eldre servere sender den ikke).
   skjoldInfo = (serverUrl: string) =>
-    this.pub<{ enabled: boolean; passkey?: boolean; passkeyAccountUrl?: string }>(serverUrl, '/api/auth/public/skjold')
-      .then((r) => ({ enabled: Boolean(r.enabled), passkey: Boolean(r.enabled && r.passkey), passkeyAccountUrl: r.passkeyAccountUrl ?? null }))
-      .catch(() => ({ enabled: false, passkey: false, passkeyAccountUrl: null as string | null }));
+    this.pub<{ enabled: boolean; passkey?: boolean; passkeyAccountUrl?: string; app?: boolean; base?: string | null; reason?: string | null }>(serverUrl, '/api/auth/public/skjold')
+      .then((r) => ({
+        enabled: Boolean(r.enabled), passkey: Boolean(r.enabled && r.passkey), passkeyAccountUrl: r.passkeyAccountUrl ?? null,
+        app: Boolean(r.enabled && r.app), base: r.base ?? null, reason: r.reason ?? null,
+      }))
+      .catch(() => ({ enabled: false, passkey: false, passkeyAccountUrl: null as string | null, app: false, base: null as string | null, reason: null as string | null }));
   /**
    * Adressen nettleseren sendes til for «Logg inn med Skjold». Serveren sender tilbake til `returnTo` med en engangskode.
    * Med `passkey` ber serveren Skjold Cloud om den universelle passkeyen (login_hint=passkey).
@@ -301,22 +319,56 @@ class Api {
   }
 
   /**
-   * «Logg inn med Skjold» i appen (iOS og Android). Innloggingen åpnes i en nettleser-økt i appen. Skjold Cloud sender
-   * tilbake til serveren, og serveren sender videre til den dype lenken skjoldklang://skjold-login med en engangskode.
-   * Koden virker bare med app_verifier, som bare appen kjenner. `link` kobler Skjold-kontoen til brukeren som er logget inn.
-   * `passkey`: «Logg inn med passkey» med den universelle Skjold-passkeyen (login_hint=passkey hos Skjold Cloud).
-   * Gir false når brukeren avbrøt.
+   * «Logg inn med Skjold» i appen (iOS og Android). Innloggingen åpnes i en nettleser-økt i appen
+   * (expo-web-browser openAuthSessionAsync) og kommer tilbake til den dype lenken skjoldklang://skjold-login.
+   *
+   * Android: Chrome åpner ikke http-sider på hjemmenettet uten tillatelse (ERR_LOCAL_NETWORK_PERMISSION_MISSING), så
+   * nettleseren skal aldri innom en lokal adresse. Kan serveren det, går appen rett til Skjold Cloud: serveren lager
+   * adressen (begin), Skjold Cloud sender code og state til den dype lenken, og serveren bytter koden (finish).
+   * Ellers åpnes /api/auth/skjold/start på serverens adresse utenfra (https), og vi gir en klar feil når den mangler.
+   *
+   * iOS: som før, /api/auth/skjold/start på adressen appen bruker. Serveren sender videre til den dype lenken med en
+   * engangskode. Koden virker bare med app_verifier, som bare appen kjenner.
+   *
+   * `link` kobler Skjold-kontoen til brukeren som er logget inn. `passkey`: «Logg inn med passkey» med den universelle
+   * Skjold-passkeyen (login_hint=passkey hos Skjold Cloud). Gir false når brukeren avbrøt.
    */
   async skjoldLoginApp(serverUrl: string, opts: { link?: boolean; passkey?: boolean } = {}): Promise<boolean> {
     const url = normalizeUrl(serverUrl);
     const verifier = Array.from(Crypto.getRandomBytes(32), (b) => b.toString(16).padStart(2, '0')).join('');
     const challenge = (await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, { encoding: Crypto.CryptoEncoding.BASE64 }))
       .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    const q: Record<string, string> = { app: SKJOLD_APP_RETURN, app_challenge: challenge };
-    if (opts.link) q.link = (await this.req<{ ticket: string }>('/api/me/skjold/link', { method: 'POST' })).ticket;
-    else if (opts.passkey) q.passkey = '1';
-    pendingSkjold = { serverUrl: url, verifier };
-    const r = await WebBrowser.openAuthSessionAsync(`${url}/api/auth/skjold/start?${new URLSearchParams(q)}`, SKJOLD_APP_RETURN);
+    const android = Platform.OS === 'android';
+    const info = android ? await this.skjoldInfo(url) : null;
+    if (info && !info.enabled) throw new ApiError(0, info.reason || 'Logg inn med Skjold er ikke slått på for denne serveren. Admin kobler serveren til Skjold Cloud under Innstillinger → Skjold Cloud.');
+    const ticket = opts.link ? (await this.req<{ ticket: string }>('/api/me/skjold/link', { method: 'POST' })).ticket : undefined;
+
+    let authUrl: string;
+    if (info?.app) {
+      // Rett til Skjold Cloud (https). Serveren nås over API-et, som virker fint på hjemmenettet.
+      const b = await this.pub<{ url: string }>(url, '/api/auth/public/skjold/begin', {
+        app_challenge: challenge, ...(ticket ? { link: ticket } : opts.passkey ? { passkey: true } : {}),
+      });
+      authUrl = b.url;
+      pendingSkjold = { serverUrl: url, verifier, direct: true };
+    } else {
+      // Nettleseren må innom serveren. På Android bare over https: serverens egen adresse utenfra, ellers appens
+      // eksterne adresse, ellers den appen bruker hvis den ikke er en lokal http-adresse.
+      let start = url;
+      if (android) {
+        const external = [info?.base, url, this.externalUrl].map((x) => (x ? normalizeUrl(x) : '')).find((x) => x.startsWith('https://'));
+        if (external) start = external;
+        else if (isPrivateHttp(url)) {
+          throw new ApiError(0, 'Logg inn med Skjold trenger serverens eksterne adresse (https) på Android. Legg den inn som «Ekstern adresse (ute)» under serveradressene, eller oppdater Skjold Musikk-serveren.');
+        }
+      }
+      const q: Record<string, string> = { app: SKJOLD_APP_RETURN, app_challenge: challenge };
+      if (ticket) q.link = ticket;
+      else if (opts.passkey) q.passkey = '1';
+      authUrl = `${start}/api/auth/skjold/start?${new URLSearchParams(q)}`;
+      pendingSkjold = { serverUrl: url, verifier };
+    }
+    const r = await WebBrowser.openAuthSessionAsync(authUrl, SKJOLD_APP_RETURN);
     if (r.type !== 'success') {
       // Android: lenken kan ha kommet til appen (skjermen skjold-login) i stedet for hit.
       if (!pendingSkjold) return true;
@@ -327,14 +379,25 @@ class Api {
     return true;
   }
 
-  /** Den dype lenken skjoldklang://skjold-login?skjold=… Gjør ingenting når ingen innlogging venter (eller den er ferdig). */
+  /**
+   * Den dype lenken skjoldklang://skjold-login: ?skjold=<engangskode> fra serveren, eller ?code=…&state=… rett fra
+   * Skjold Cloud. Gjør ingenting når ingen innlogging venter (eller den er ferdig).
+   */
   async finishSkjoldLogin(link: string) {
     const p = pendingSkjold;
     if (!p) return;
     pendingSkjold = null;
     const q = Linking.parse(link).queryParams ?? {};
-    const one = typeof q.skjold === 'string' ? q.skjold : '';
-    const err = typeof q.skjold_error === 'string' ? q.skjold_error : '';
+    const str = (k: string) => (typeof q[k] === 'string' ? (q[k] as string) : '');
+    if (p.direct) {
+      const err = str('error');
+      if (err || !str('code') || !str('state')) throw new ApiError(0, err === 'access_denied' || !err ? 'Innloggingen ble avbrutt' : str('error_description') || 'Innloggingen ble avbrutt');
+      const r = await this.pub<{ token: string; user: User }>(p.serverUrl, '/api/auth/public/skjold/finish', { code: str('code'), state: str('state'), app_verifier: p.verifier, device: Platform.OS });
+      await this.adopt(p.serverUrl, r);
+      return;
+    }
+    const one = str('skjold');
+    const err = str('skjold_error');
     if (err || !one) throw new ApiError(0, err || 'Innloggingen ble avbrutt');
     const r = await this.pub<{ token: string; user: User }>(p.serverUrl, '/api/auth/public/skjold/exchange', { code: one, app_verifier: p.verifier, device: Platform.OS });
     await this.adopt(p.serverUrl, r);

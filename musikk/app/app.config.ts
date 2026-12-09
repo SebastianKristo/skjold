@@ -36,6 +36,8 @@ const config: ExpoConfig = {
     // GitHub Actions setter et stigende nummer per bygg, så nye APK-er kan installeres over de gamle.
     versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1),
     adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: BG },
+    // Tastaturet krymper vinduet, så oppsett- og innloggingssiden kan rulles opp over det (login.tsx regner med begge deler).
+    softwareKeyboardLayoutMode: 'resize',
     // Appen kan installere sine egne oppdateringer (Innstillinger → Appen → Oppdatering).
     permissions: ['android.permission.REQUEST_INSTALL_PACKAGES'],
   },
