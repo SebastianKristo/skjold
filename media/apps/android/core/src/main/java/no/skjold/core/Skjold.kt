@@ -31,7 +31,8 @@ import no.skjold.core.ui.animationsOff
 /** Tiny manual dependency graph shared by the phone and TV apps. */
 class SkjoldGraph(val context: Context, val isTv: Boolean) {
     /** Process-wide scope for work that must outlive a screen (stop events, HLS cleanup). */
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // CrashLog.handler: en feil i en bakgrunnsjobb her (rutesjekk, synk av framdrift …) logges i stedet for å ta ned appen.
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + no.skjold.core.util.CrashLog.handler)
 
     val deviceType: String = if (isTv) "androidtv" else "android"
     val deviceName: String = listOfNotNull(Build.MANUFACTURER?.replaceFirstChar { it.uppercase() }, Build.MODEL)
@@ -79,6 +80,7 @@ abstract class SkjoldApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        no.skjold.core.util.CrashLog.install(this)
         Skjold.init(this, isTv)
         // Forgrunnen: kanskje på et annet nett enn sist – sjekk rutene (lokal forbindelse).
         registerActivityLifecycleCallbacks(ForegroundRouteCheck())
@@ -88,7 +90,7 @@ abstract class SkjoldApplication : Application(), SingletonImageLoader.Factory {
             Skjold.graph.routes.preferLocalAtLaunch()
             Skjold.graph.routes.evaluate()
             if (Skjold.graph.session.current.isLoggedIn) {
-                Skjold.graph.progress.flush()
+                runCatching { Skjold.graph.progress.flush() }
                 Skjold.graph.repo.refreshUser()
                 runCatching { Skjold.graph.repo.systemInfo() } // updates isRemote
             }
