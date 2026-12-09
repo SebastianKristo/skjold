@@ -366,13 +366,49 @@ class Api {
     this.emit();
   }
 
-  private async req<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  /** Sjekken som pågår (én om gangen per token, selv om mange forespørsler fikk 401 samtidig). */
+  private checking: { token: string; gone: Promise<boolean> } | null = null;
+
+  /**
+   * Er innloggingen virkelig borte? Et enkelt 401 er ikke nok: serveren kan starte på nytt (oppdatering), en
+   * reserve-server eller en proxy kan svare før hovedserveren er klar. Før ble du logget ut midt i en sang av ett
+   * slikt svar. Nå spør vi /api/me tre ganger i løpet av ca. 9 sekunder, og logger bare ut når alle sier 401.
+   * Får vi ikke svar i det hele tatt, vet vi ingenting, og da beholdes innloggingen.
+   */
+  sessionGone(token = this.token, waits: number[] = [3000, 6000]): Promise<boolean> {
+    if (!token) return Promise.resolve(true);
+    if (this.checking?.token === token) return this.checking.gone;
+    const ask = async () => {
+      try {
+        const r = await fetch(`${this.serverUrl}/api/me`, { headers: { Authorization: `Bearer ${token}` } });
+        return r.status === 401;
+      } catch {
+        return false;
+      }
+    };
+    const gone = (async () => {
+      if (!(await ask())) return false;
+      for (const ms of waits) {
+        await new Promise((r) => setTimeout(r, ms));
+        if (this.token !== token) return false; // logget inn på nytt i mellomtiden
+        if (!(await ask())) return false;
+      }
+      return true;
+    })().finally(() => {
+      if (this.checking?.token === token) this.checking = null;
+    });
+    this.checking = { token, gone };
+    return gone;
+  }
+
+  private async req<T>(path: string, init: { method?: string; body?: unknown } = {}, again = false): Promise<T> {
+    const token = this.token;
     let res: Response;
     try {
       res = await fetch(`${this.serverUrl}${path}`, {
         method: init.method ?? 'GET',
         headers: {
-          Authorization: `Bearer ${this.token}`,
+          Authorization: `Bearer ${token}`,
           ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
@@ -381,8 +417,14 @@ class Api {
       throw new ApiError(0, 'Fikk ikke kontakt med serveren');
     }
     if (res.status === 401) {
-      await this.logout();
-      throw new ApiError(401, 'Logget ut. Logg inn på nytt.');
+      // Bare logg ut når tokenet virkelig er avvist (og ikke byttet ut med en ny innlogging i mellomtiden).
+      if (await this.sessionGone(token)) {
+        if (this.token === token && token) await this.logout();
+        throw new ApiError(401, 'Logget ut. Logg inn på nytt.');
+      }
+      // Tokenet virker: et kortvarig avslag. Henting (GET) prøves én gang til; annet sendes ikke dobbelt.
+      if (!again && (init.method ?? 'GET') === 'GET') return this.req<T>(path, init, true);
+      throw new ApiError(401, 'Serveren avviste forespørselen akkurat nå. Prøv igjen om litt.');
     }
     if (res.status === 204) return undefined as T;
     const body = await res.json().catch(() => ({}));

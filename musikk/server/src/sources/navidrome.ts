@@ -42,7 +42,10 @@ export class NavidromeSource implements MediaSource {
     const data = await fetchJson<Sub>(url);
     const r = data?.['subsonic-response'];
     if (!r) throw new HttpError(502, 'Uventet svar fra Navidrome');
-    if (r.status !== 'ok') throw new HttpError(r.error?.code === 40 ? 401 : 502, `Navidrome: ${r.error?.message ?? 'ukjent feil'}`);
+    // Feil passord hos Navidrome (kode 40) er en feil ved kilden, ikke ved innloggingen i Skjold Musikk. Et 401 her
+    // fikk appen til å logge ut midt i en sang (alle 401 betyr «tokenet ditt virker ikke» for appen). Derfor 502,
+    // som for de andre kildene (sources/http.ts).
+    if (r.status !== 'ok') throw new HttpError(502, `Navidrome: ${r.error?.message ?? 'ukjent feil'}`);
     return r;
   }
 
