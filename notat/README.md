@@ -32,6 +32,13 @@ legger inn ikoner, navn, norsk språk og `skjoldnotat://`, og åpner prosjektet 
 «Signing & Capabilities» for målet «App», velg iPhone/iPad (eller simulator) og trykk ▶. På Mac med Apple-brikke velger du
 «My Mac (Designed for iPad)». Den vanlige Mac-appen er Electron: `npm run dist:mac`. Kjør skriptet på nytt etter endringer i `src/`.
 
+## Oppsett og innlogging
+
+Samme «radar-stil» som de andre Skjold-appene (`src/Onboarding.jsx`, `src/onboarding.css`): Skjold-merket i pulserende
+sirkler, «Finn serveren din» med lokal adresse (hjemme), ekstern adresse (ute), søk på hjemmenettet og «Avanserte valg»
+(protokoll og port), og «Logg inn» med serverbrikken og «Logg inn med Skjold» først. Mac og mobil bruker den lokale
+adressen når den svarer, ellers den eksterne (`velgAdresse` i `src/server.js`, sjekkes når appen kommer frem igjen).
+
 ## Arbeidsflaten
 
 - **Databaser** (`src/Database.jsx`): en database er en side med `db: true` og et skjema. Radene er egne sider
