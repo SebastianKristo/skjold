@@ -98,7 +98,7 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
     if (tab === 'revisjon') api('/api/audit').then(setAuditLog).catch(() => setAuditLog([]));
   }, [tab, admin]);
 
-  const testAI = async p => { setTests(t => ({ ...t, [p]: '…' })); if (dirty([p])) await save([p]); const r = await api('/api/ai/test', { method: 'POST', body: JSON.stringify({ provider: p }) }).catch(e => ({ error: e.message })); setTests(t => ({ ...t, [p]: r.ok ? `Tilkoblet · ${r.models} modeller` : r.error })); };
+  const testAI = async p => { setTests(t => ({ ...t, [p]: '…' })); if (dirty([p])) await save([p]); const r = await api('/api/ai/test', { method: 'POST', body: JSON.stringify({ provider: p }) }).catch(e => ({ error: e.message })); setTests(t => ({ ...t, [p]: r.ok ? `Tilkoblet · ${r.models} modeller` : r.error })); if (r.ok) loadModels(); };
   const testSmb = async () => { setTests(t => ({ ...t, smb: '…' })); if (dirty(['smb_'])) await save(['smb_']); const r = await api('/api/backup/test', { method: 'POST' }).catch(e => ({ error: e.message })); setTests(t => ({ ...t, smb: r.ok ? `Tilkoblet${r.free ? ' · ' + fmtSize(r.free) + ' ledig' : ''}` : r.error })); };
 
   const needLogin = <div style={{ color: 'var(--muted)', fontSize: 14 }}>Logg inn under <a style={{ color: 'var(--text)', cursor: 'pointer' }} onClick={() => setTab('konto')}>Min konto</a> for å se denne siden.</div>;
@@ -107,6 +107,8 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
 
   const providerModels = p => models.models.filter(m => m.startsWith(p + ':')).map(m => m.slice(p.length + 1));
   const modelOptions = (p, cur) => { const l = providerModels(p); return l.includes(cur) || !cur ? l : [cur, ...l]; };
+  const PROVIDER = { ollama: 'Ollama', openai: 'Lokal (OpenAI-kompatibel)', gemini: 'Gemini', claude: 'Claude' };
+  const providerLabel = m => { const [p, ...r] = m.split(':'); return `${r.join(':')} · ${PROVIDER[p] || p}`; };
 
   const guardLogin = el => !loggedIn ? needLogin : el;
   const ctx = { s, Row, Group, Toggle, Select, prefs, setPref, guardLogin, guard, v, set, save, dirty, btn, field, mono, data, setData, toast, api, admin, sync, base, onImport };
@@ -141,33 +143,42 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
       <Row label="Full bredde som standard" desc="Sider bruker hele vindusbredden"><Toggle on={prefs.fullWidth} onChange={x => setPref('fullWidth', x)} /></Row>
       <Row label="Trykk Enter for ny blokk" desc="Av: Enter gir linjeskift, Shift+Enter ny blokk"><Toggle on={prefs.enterNewBlock} onChange={x => setPref('enterNewBlock', x)} /></Row>
     </Group> },
-    { id: 'ai', words: 'ollama gemini claude modell api nøkkel budsjett privat reserve', render: () => guard(<>
-      <div style={{ fontSize: 13.5, color: 'var(--muted)', marginBottom: 18, lineHeight: 1.5 }}>Velg hvilke AI-leverandører Skjold Notat kan bruke. Ollama kjører lokalt; Gemini og Claude kalles fra serveren med dine API-nøkler, som lagres kryptert og aldri sendes til appen.</div>
+    { id: 'ai', words: 'ollama mlx lm studio omlx openai lokal gemini flash claude modell api nøkkel budsjett privat reserve', render: () => guard(<>
+      <div style={{ fontSize: 13.5, color: 'var(--muted)', marginBottom: 18, lineHeight: 1.5 }}>Velg hvilke AI-leverandører Skjold Notat kan bruke. Innstillingene gjelder bare denne Notat-serveren: andre Skjold-tjenester (som Kalender og Skjold Lab) har egne, så de kan bruke én Ollama-server mens Notat bruker en annen, for eksempel en Mac med MLX. Lokal KI kjører på nettverket ditt; Gemini og Claude kalles fra serveren med dine API-nøkler, som lagres kryptert og aldri sendes til appen.</div>
       <Group title="Leverandører">
         <Row label="Ollama" desc="Lokalt på nettverket ditt · ingenting sendes ut" badge="Lokal"><Toggle on={v('ollama_enabled') === 'true'} onChange={x => set('ollama_enabled', String(x))} /></Row>
-        <Row label="Google Gemini" desc="Gratis API-nøkkel fra aistudio.google.com · begrensning per minutt og døgn" badge="Gratis"><Toggle on={v('gemini_enabled') === 'true'} onChange={x => set('gemini_enabled', String(x))} /></Row>
+        <Row label="OpenAI-kompatibel (lokal)" desc="mlx_lm.server, LM Studio, oMLX og lignende · ingenting sendes ut" badge="Lokal"><Toggle on={v('openai_enabled') === 'true'} onChange={x => set('openai_enabled', String(x))} /></Row>
+        <Row label="Google Gemini" desc="Gratis API-nøkkel fra aistudio.google.com · Gemini Flash er rask og billig · begrensning per minutt og døgn" badge="Gratis"><Toggle on={v('gemini_enabled') === 'true'} onChange={x => set('gemini_enabled', String(x))} /></Row>
         <Row label="Anthropic Claude" desc="Betales per bruk via platform.claude.com"><Toggle on={v('claude_enabled') === 'true'} onChange={x => set('claude_enabled', String(x))} /></Row>
       </Group>
-      {v('ollama_enabled') === 'true' && <Group title="Ollama">
-        <Row label="Adresse" desc={<>Ollama må lytte på nettverket: <code>launchctl setenv OLLAMA_HOST 0.0.0.0</code></>}><input value={v('ollama_url')} placeholder="http://mac-mini.local:11434" onChange={e => set('ollama_url', e.target.value)} style={{ ...field, ...mono, maxWidth: 280 }} /></Row>
-        <Row label="Test tilkobling" desc={tests.ollama || (s.ollama_ok ? 'Tilkoblet' : '')}><button style={btn()} onClick={() => testAI('ollama')}>Test</button></Row>
+      {v('ollama_enabled') === 'true' && <Group title="Lokal KI · Ollama">
+        <Row label="Adresse" desc={<>Egen adresse for Notat. Kan peke til Ollama på en Mac (Ollama bruker MLX på Apple silicon). Ollama må lytte på nettverket: <code>launchctl setenv OLLAMA_HOST 0.0.0.0</code></>}><input value={v('ollama_url')} placeholder="http://192.168.1.20:11434" onChange={e => set('ollama_url', e.target.value)} style={{ ...field, ...mono, maxWidth: 280 }} /></Row>
+        <Row label="Test tilkobling" desc={tests.ollama || (s.ollama_ok ? 'Tilkoblet' : models.errors?.ollama || '')}><button style={btn()} onClick={() => testAI('ollama')}>Test tilkobling</button></Row>
+        <Row label="Modell" desc="Listen hentes fra serveren"><Select value={v('ollama_model')} onChange={x => set('ollama_model', x)} options={[['', 'Første tilgjengelige'], ...modelOptions('ollama', v('ollama_model')).map(m => [m, m])]} /></Row>
+      </Group>}
+      {v('openai_enabled') === 'true' && <Group title="Lokal KI · OpenAI-kompatibel">
+        <Row label="Adresse" desc={<>Basisadressen til serveren, for eksempel <code>mlx_lm.server --host 0.0.0.0 --port 8080</code> på en Mac. LM Studio bruker port 1234. <code>/v1</code> legges til hvis den mangler.</>}><input value={v('openai_url')} placeholder="http://192.168.1.20:8080/v1" onChange={e => set('openai_url', e.target.value)} style={{ ...field, ...mono, maxWidth: 280 }} /></Row>
+        <Row label="API-nøkkel" desc={s.openai_key_set ? 'Valgfri · lagret kryptert på serveren' : 'Valgfri · bare hvis serveren krever det'}><input type="password" value={v('openai_key')} placeholder={s.openai_key_set ? '••••••••  (lagret)' : 'Ingen'} onChange={e => set('openai_key', e.target.value)} style={{ ...field, maxWidth: 280 }} /></Row>
+        <Row label="Test tilkobling" desc={tests.openai || models.errors?.openai || ''}><button style={btn()} onClick={() => testAI('openai')}>Test tilkobling</button></Row>
+        <Row label="Modell" desc="Listen hentes fra /v1/models"><Select value={v('openai_model')} onChange={x => set('openai_model', x)} options={[['', 'Første tilgjengelige'], ...modelOptions('openai', v('openai_model')).map(m => [m, m])]} /></Row>
       </Group>}
       {v('gemini_enabled') === 'true' && <Group title="Google Gemini">
         <Row label="API-nøkkel" desc={s.gemini_key_set ? 'Lagret kryptert på serveren' : 'Lagres kryptert på serveren'}><input type="password" value={v('gemini_key')} placeholder={s.gemini_key_set ? '••••••••  (lagret)' : 'AIza…'} onChange={e => set('gemini_key', e.target.value)} style={{ ...field, maxWidth: 280 }} /></Row>
-        <Row label="Modell" desc="Listen hentes fra API-et"><Select value={v('gemini_model')} onChange={x => set('gemini_model', x)} options={modelOptions('gemini', v('gemini_model'))} /></Row>
-        <Row label="Test nøkkel" desc={tests.gemini}><button style={btn()} onClick={() => testAI('gemini')}>Test</button></Row>
+        <Row label="Modell" desc="Listen hentes fra API-et · Automatisk velger nyeste Gemini Flash"><Select value={v('gemini_model')} onChange={x => set('gemini_model', x)} options={[['', 'Automatisk · nyeste Flash' + (models.suggested?.gemini ? ` (${models.suggested.gemini})` : '')], ...modelOptions('gemini', v('gemini_model')).map(m => [m, m])]} /></Row>
+        <Row label="Test nøkkel" desc={tests.gemini || models.errors?.gemini || ''}><button style={btn()} onClick={() => testAI('gemini')}>Test</button></Row>
       </Group>}
       {v('claude_enabled') === 'true' && <Group title="Anthropic Claude">
         <Row label="API-nøkkel" desc={s.claude_key_set ? 'Lagret kryptert på serveren' : 'Lagres kryptert på serveren'}><input type="password" value={v('claude_key')} placeholder={s.claude_key_set ? '••••••••  (lagret)' : 'sk-ant-…'} onChange={e => set('claude_key', e.target.value)} style={{ ...field, maxWidth: 280 }} /></Row>
-        <Row label="Modell" desc="Listen hentes fra API-et"><Select value={v('claude_model')} onChange={x => set('claude_model', x)} options={modelOptions('claude', v('claude_model'))} /></Row>
+        <Row label="Modell" desc="Listen hentes fra API-et"><Select value={v('claude_model')} onChange={x => set('claude_model', x)} options={modelOptions('claude', v('claude_model')).map(m => [m, m])} /></Row>
         <Row label="Månedlig budsjett" desc={`Stopper kall når grensen er nådd · brukt i ${new Date().toLocaleString('nb-NO', { month: 'long' })}: ca. ${s.claude_used} kr`}>
           <Select value={v('claude_budget')} onChange={x => set('claude_budget', x)} options={[['50', '50 kr'], ['200', '200 kr'], ['500', '500 kr'], ['0', 'Ingen grense']]} /></Row>
         <Row label="Test nøkkel" desc={tests.claude}><button style={btn()} onClick={() => testAI('claude')}>Test</button></Row>
       </Group>}
       <Group title="Ruting">
-        <Row label="Standardmodell" desc="Brukes i «Spør AI» og skrivehjelp"><Select value={v('default_model')} onChange={x => set('default_model', x)} options={[['', 'Første tilgjengelige (Ollama)'], ...models.models.map(m => [m, m.replace(':', ' · ')])]} /></Row>
-        <Row label="Reserve hvis skytjeneste feiler"><Select value={v('fallback')} onChange={x => set('fallback', x)} options={[['ollama', 'Ollama (lokal)'], ['none', 'Ingen']]} /></Row>
-        <Row label="Hold private sider lokalt" desc="Sider merket privat sendes aldri til Gemini eller Claude"><Toggle on={v('private_local') === 'true'} onChange={x => set('private_local', String(x))} /></Row>
+        <Row label="Standardmodell" desc="Brukes i «Spør AI» og skrivehjelp når ingen modell er valgt"><Select value={v('default_model')} onChange={x => set('default_model', x)} options={[['', 'Automatisk (lokal KI først)'],
+          ...(v('default_model') && !models.models.includes(v('default_model')) ? [v('default_model')] : []).concat(models.models).map(m => [m, providerLabel(m)])]} /></Row>
+        <Row label="Reserve hvis skytjeneste feiler"><Select value={v('fallback')} onChange={x => set('fallback', x)} options={[['ollama', 'Ollama (lokal)'], ['openai', 'OpenAI-kompatibel (lokal)'], ['none', 'Ingen']]} /></Row>
+        <Row label="Hold private sider lokalt" desc="Sider merket privat sendes aldri til Gemini eller Claude, bare til lokal KI"><Toggle on={v('private_local') === 'true'} onChange={x => set('private_local', String(x))} /></Row>
       </Group>
       <Whisper ctx={ctx} ownSave={false} />
       {Object.entries(models.errors || {}).map(([p, e]) => <div key={p} style={{ color: 'var(--red-fg)', fontSize: 13, marginBottom: 6 }}>{e}</div>)}

@@ -1,42 +1,9 @@
-import { useSyncExternalStore } from 'react';
 import { api } from './api';
-import type { EpisodeProgress, PodcastEpisode, Track } from './types';
-
-/**
- * Fremdrift lagret fra denne enheten mens appen er åpen. Listene som allerede er hentet viser den med en gang
- * (ellers ser det ut som om «hørt» og plassen ikke ble lagret før siden lastes på nytt).
- */
-const saved = new Map<string, EpisodeProgress>();
-const savedSubs = new Set<() => void>();
-let savedVersion = 0;
-
-/** Lagre fremdriften på serveren (som sender den videre til Podme) og vis den med en gang. */
-export function saveEpisodeProgress(p: { guid: string; feedUrl: string; positionSec: number; durationSec?: number; completed?: boolean }) {
-  const completed = p.completed ?? Boolean(p.durationSec && p.positionSec >= p.durationSec - 60);
-  saved.set(p.guid, { positionSec: p.positionSec, durationSec: p.durationSec, completed, updatedAt: new Date().toISOString() });
-  savedVersion++;
-  savedSubs.forEach((f) => f());
-  return api.podcastProgress(p).catch(() => undefined);
-}
-
-/** Det nyeste av fremdriften fra serveren og det som er lagret herfra. */
-export function progressOf(e: PodcastEpisode): EpisodeProgress | null {
-  const here = saved.get(e.guid);
-  const there = e.progress ?? null;
-  if (!here) return there;
-  return there && there.updatedAt > here.updatedAt ? there : here;
-}
-
-/** Som progressOf, men tegner på nytt når noe lagres. */
-export function useEpisodeProgress(e: PodcastEpisode): EpisodeProgress | null {
-  useSyncExternalStore((f) => { savedSubs.add(f); return () => savedSubs.delete(f); }, () => savedVersion, () => savedVersion);
-  return progressOf(e);
-}
+import type { PodcastEpisode, Track } from './types';
 
 /** En episode som spillbar «sang» i spilleren. Fortsetter der du slapp, med mindre den er hørt ferdig. */
 export function episodeTrack(e: PodcastEpisode, show?: { title?: string; image?: string | null }): Track {
-  const p = progressOf(e);
-  const resume = p && !p.completed ? p.positionSec : undefined;
+  const resume = e.progress && !e.progress.completed ? e.progress.positionSec : undefined;
   return {
     id: `podcast:${e.guid}`,
     sourceId: 'podcast',

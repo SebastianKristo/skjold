@@ -13,7 +13,7 @@
  * Den samme modulen ligger i flere servere (Drive, Bilder, Musikk, Media). Hold dem like.
  */
 
-export type AppId = 'musikk' | 'media' | 'bilder' | 'drive' | 'kontor' | 'skriv' | 'notat' | 'stack' | 'backup' | 'lab' | 'kalender' | 'cloud' | 'konto';
+export type AppId = 'musikk' | 'media' | 'bilder' | 'drive' | 'kontor' | 'skriv' | 'notat' | 'stack' | 'backup' | 'cloud' | 'konto';
 
 export interface AppInfo {
   id: AppId;
@@ -35,8 +35,6 @@ export const SKJOLD_APPER: readonly AppInfo[] = [
   { id: 'notat', name: 'Notat', description: 'Notater og databaser', color: '#5fb3a1', kind: 'skjold-notat' },
   { id: 'stack', name: 'Stack', description: 'Dashbordet for homelabben', color: '#e8c46a', kind: 'skjold-stack' },
   { id: 'backup', name: 'Backup', description: 'Versjonerte backuper', color: '#2f9e6e', kind: 'skjold-backup' },
-  { id: 'lab', name: 'Lab', description: 'Homelaben din', color: '#7fb069', kind: 'skjold-lab' },
-  { id: 'kalender', name: 'Kalender', description: 'Avtalene dine', color: '#e0705a', kind: 'skjold-kalender' },
   { id: 'cloud', name: 'Cloud', description: 'Serverne og Skjold-adressene', color: '#f0c46a' },
   { id: 'konto', name: 'Konto', description: 'Skjold-kontoen din', color: '#8b8b86' },
 ];

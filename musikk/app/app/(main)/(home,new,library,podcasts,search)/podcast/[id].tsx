@@ -12,7 +12,7 @@ import { Icon } from '../../../../src/components/Icon';
 import { Cover, ErrorView, Loading, T } from '../../../../src/components/ui';
 import { colors } from '../../../../src/theme';
 import { player } from '../../../../src/player';
-import { episodeTrack, progressOf } from '../../../../src/podcast';
+import { episodeTrack } from '../../../../src/podcast';
 
 /** Én podkast: stort bilde, Følg-knapp, beskrivelse og episodene (nyeste først). */
 export default function PodcastScreen() {
@@ -29,7 +29,7 @@ export default function PodcastScreen() {
   const size = Math.min(width * 0.5, 220);
 
   const episodes = (f?.episodes ?? []).map((e) => ({ ...e, progress: f?.progress[e.guid] ?? null }));
-  const shown = filter === 'uhort' ? episodes.filter((e) => !progressOf(e)?.completed) : episodes;
+  const shown = filter === 'uhort' ? episodes.filter((e) => !e.progress?.completed) : episodes;
   const toggleFollow = () => {
     const next = !subscribed;
     setFollowing(next);

@@ -83,8 +83,7 @@ export const StatusRow = ({ text, busy = true }) => <p className="onb-status" ro
 
 const Inner = ({ loading, icon, children }) => loading ? <span className="onb-spinner" aria-label="Laster" /> : <>{icon}<span>{children}</span></>;
 
-// gold: Skjold-gull, bare for «Logg inn med Skjold» (hovedvalget når serveren er koblet til Skjold Cloud)
-export const PrimaryButton = ({ loading, icon, children, disabled, gold, ...rest }) => <button className={gold ? 'onb-primary onb-primary--gold' : 'onb-primary'} disabled={disabled || loading} aria-busy={loading || undefined} {...rest}>
+export const PrimaryButton = ({ loading, icon, children, disabled, ...rest }) => <button className="onb-primary" disabled={disabled || loading} aria-busy={loading || undefined} {...rest}>
   <Inner loading={loading} icon={icon}>{children}</Inner></button>;
 
 export const SecondaryButton = ({ loading, icon, children, disabled, type = 'button', ...rest }) => <button type={type} className="onb-secondary onb-glass" disabled={disabled || loading}

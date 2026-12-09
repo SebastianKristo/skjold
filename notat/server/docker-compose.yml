@@ -21,6 +21,8 @@ services:
       DATABASE_URL: postgres://marg:${POSTGRES_PASSWORD:?sett POSTGRES_PASSWORD i .env}@db:5432/marg
       OLLAMA_URL: ${OLLAMA_URL:-}
       OLLAMA_DEFAULT_MODEL: ${OLLAMA_DEFAULT_MODEL:-}
+      # OpenAI-kompatibel lokal KI, f.eks. mlx_lm.server på en Mac: http://192.168.1.20:8080/v1
+      OPENAI_COMPAT_URL: ${OPENAI_COMPAT_URL:-}
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
       MARG_SECRET: ${MARG_SECRET:?sett MARG_SECRET i .env}
       FILES_DIR: /data/files

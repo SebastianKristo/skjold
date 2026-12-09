@@ -218,9 +218,6 @@ export class Db {
     const pcols = (this.sql.prepare('PRAGMA table_info(plays)').all() as { name: string }[]).map((c) => c.name);
     if (!pcols.includes('year')) this.sql.exec('ALTER TABLE plays ADD COLUMN year INTEGER');
     this.sql.exec('CREATE TABLE IF NOT EXISTS album_years (album_id TEXT PRIMARY KEY, year INTEGER, checked_at TEXT NOT NULL)');
-    // Podme: om fremdriften er sendt til Podme (0 = venter, prøves igjen ved neste synk).
-    const ppcols = (this.sql.prepare('PRAGMA table_info(podcast_progress)').all() as { name: string }[]).map((c) => c.name);
-    if (!ppcols.includes('remote_synced')) this.sql.exec('ALTER TABLE podcast_progress ADD COLUMN remote_synced INTEGER NOT NULL DEFAULT 1');
     // Tofaktor og profilbilde.
     const ucols = (this.sql.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
     for (const [col, def] of [['totp_secret', 'TEXT'], ['totp_pending', 'TEXT'], ['totp_last', 'INTEGER NOT NULL DEFAULT 0'], ['totp_recovery', 'TEXT'], ['avatar', 'TEXT'], ['skjold_sub', 'TEXT'], ['email', 'TEXT'], ['skjold_picture', 'TEXT'], ['skjold_picture_at', 'INTEGER NOT NULL DEFAULT 0']] as const) {
@@ -424,44 +421,12 @@ export class Db {
     return r ? { compared: r.compared, analyzedAt: r.analyzed_at } : null;
   }
 
-  /**
-   * Lagre fremdriften fra appen. `synced: false` betyr at den også skal sendes til Podme (markeres som sendt
-   * med markPodcastProgressSynced når det har gått bra). Gir tidspunktet som ble lagret.
-   */
-  savePodcastProgress(userId: number, p: { guid: string; feedUrl: string; positionSec: number; durationSec?: number; completed?: boolean; synced?: boolean }): string {
+  savePodcastProgress(userId: number, p: { guid: string; feedUrl: string; positionSec: number; durationSec?: number; completed?: boolean }): void {
     const completed = p.completed ?? Boolean(p.durationSec && p.positionSec >= p.durationSec - 60);
-    const now = new Date().toISOString();
     this.sql
-      .prepare(`INSERT INTO podcast_progress(user_id, guid, feed_url, position_sec, duration_sec, completed, updated_at, remote_synced) VALUES(?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(user_id, guid) DO UPDATE SET position_sec = excluded.position_sec, duration_sec = COALESCE(excluded.duration_sec, duration_sec), completed = excluded.completed, updated_at = excluded.updated_at, remote_synced = excluded.remote_synced`)
-      .run(userId, p.guid, p.feedUrl, p.positionSec, p.durationSec ?? null, completed ? 1 : 0, now, p.synced === false ? 0 : 1);
-    return now;
-  }
-
-  /**
-   * Fremdrift fra en annen tjeneste (Podme). Lagres bare når den er nyere enn det vi har, og med tidspunktet
-   * fra tjenesten, så nyere lytting her ikke overskrives. Gir true når noe ble endret.
-   */
-  importPodcastProgress(userId: number, guid: string, feedUrl: string, p: EpisodeProgress): boolean {
-    const r = this.sql
-      .prepare(`INSERT INTO podcast_progress(user_id, guid, feed_url, position_sec, duration_sec, completed, updated_at, remote_synced) VALUES(?, ?, ?, ?, ?, ?, ?, 1)
-        ON CONFLICT(user_id, guid) DO UPDATE SET position_sec = excluded.position_sec, duration_sec = COALESCE(excluded.duration_sec, duration_sec), completed = excluded.completed, updated_at = excluded.updated_at, remote_synced = 1
-        WHERE excluded.updated_at > podcast_progress.updated_at`)
-      .run(userId, guid, feedUrl, p.positionSec, p.durationSec ?? null, p.completed ? 1 : 0, p.updatedAt);
-    return Number(r.changes) > 0;
-  }
-
-  /** Fremdrift som ikke er sendt til tjenesten ennå (eldste først). */
-  unsyncedPodcastProgress(userId: number, feedPrefix: string, limit = 20): ({ guid: string; feedUrl: string } & EpisodeProgress)[] {
-    const rows = this.sql
-      .prepare("SELECT guid, feed_url, position_sec, duration_sec, completed, updated_at FROM podcast_progress WHERE user_id = ? AND remote_synced = 0 AND substr(feed_url, 1, ?) = ? ORDER BY updated_at LIMIT ?")
-      .all(userId, feedPrefix.length, feedPrefix, limit) as { guid: string; feed_url: string; position_sec: number; duration_sec: number | null; completed: number; updated_at: string }[];
-    return rows.map((r) => ({ guid: r.guid, feedUrl: r.feed_url, positionSec: r.position_sec, durationSec: r.duration_sec ?? undefined, completed: Boolean(r.completed), updatedAt: r.updated_at }));
-  }
-
-  /** Sendt til tjenesten. Bare hvis det ikke er lagret noe nyere i mellomtiden. */
-  markPodcastProgressSynced(userId: number, guid: string, updatedAt: string): void {
-    this.sql.prepare('UPDATE podcast_progress SET remote_synced = 1 WHERE user_id = ? AND guid = ? AND updated_at = ?').run(userId, guid, updatedAt);
+      .prepare(`INSERT INTO podcast_progress(user_id, guid, feed_url, position_sec, duration_sec, completed, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id, guid) DO UPDATE SET position_sec = excluded.position_sec, duration_sec = COALESCE(excluded.duration_sec, duration_sec), completed = excluded.completed, updated_at = excluded.updated_at`)
+      .run(userId, p.guid, p.feedUrl, p.positionSec, p.durationSec ?? null, completed ? 1 : 0, new Date().toISOString());
   }
 
   // ---------- synkroniserte spillelister ----------

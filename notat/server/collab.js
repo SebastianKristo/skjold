@@ -38,16 +38,12 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
     // «Koble til Skjold-konto»: tilstanden er laget av serveren for en innlogget bruker (POST /api/auth/skjold/link).
     const link = pending.get(state)?.linkUid && pending.get(state).provider === name ? pending.get(state).linkUid : null;
     const app = new URL(req.url, 'http://x').searchParams.get('app') === '1';
-    // passkey=1: «Logg inn med Skjold» ber om den universelle Skjold-passkeyen (login_hint=passkey). Bare til Skjold
-    // Cloud (OIDC-klienten kommer alltid fra koblingen), og ikke ved «Koble til Skjold-konto».
-    const passkey = name === 'skjold' && !link && new URL(req.url, 'http://x').searchParams.get('passkey') === '1';
     try {
       const d = await discovery(p.issuer), verifier = crypto.randomBytes(32).toString('base64url'), nonce = rid(), redirect = p.base(req) + p.callback;
       pending.set(state, { provider: name, redirect, verifier, nonce, at: Date.now(), ...(link ? { linkUid: link } : {}), ...(app ? { app } : {}) });
       const u = new URL(d.authorization_endpoint);
       Object.entries({ response_type: 'code', client_id: p.client_id, redirect_uri: redirect, scope: 'openid email profile', state, nonce,
-        code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
-        ...(passkey ? { login_hint: 'passkey' } : {}) }).forEach(([k, v]) => u.searchParams.set(k, v));
+        code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }).forEach(([k, v]) => u.searchParams.set(k, v));
       res.writeHead(302, { Location: u.toString() }); res.end();
     } catch { html(res, 502, 'Fikk ikke kontakt med innloggingstjenesten.'); }
   };

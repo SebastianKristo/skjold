@@ -319,7 +319,7 @@ function PodmeCard() {
         {configured && !editing ? <View style={[s.dot, { backgroundColor: st.data?.loggedIn ? colors.ok : colors.gold }]} /> : null}
       </View>
       <T size={13} color={colors.textDim}>
-        Podkastene du følger i Podme, også premium-episodene i abonnementet ditt, kommer under Podkaster og kan lastes ned. Logg inn med Schibsted-kontoen du bruker i Podme. Bare du (admin) ser dem. Det du hører synkes begge veier: plassen og «hørt» sendes til Podme, og det du har hørt i Podme-appen vises her.
+        Podkastene du følger i Podme, også premium-episodene i abonnementet ditt, kommer under Podkaster og kan lastes ned. Logg inn med Schibsted-kontoen du bruker i Podme. Bare du (admin) ser dem.
       </T>
       {!configured || editing ? (
         <>
@@ -339,18 +339,6 @@ function PodmeCard() {
               const r = await api.podme(true);
               setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: `Logget inn${r.username ? ` som ${r.username}` : ''}` });
               st.reload();
-            } catch (err) {
-              setMsg({ ok: false, text: (err as Error).message });
-            } finally {
-              setBusy(false);
-            }
-          }} />
-          <Button title="Synk historikk" variant="secondary" loading={busy} onPress={async () => {
-            setBusy(true);
-            setMsg(null);
-            try {
-              const r = await api.podmeSync();
-              setMsg({ ok: true, text: `Synket med Podme: ${r.imported} hentet, ${r.pushed} sendt` });
             } catch (err) {
               setMsg({ ok: false, text: (err as Error).message });
             } finally {

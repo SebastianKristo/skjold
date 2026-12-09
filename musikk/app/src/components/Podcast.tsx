@@ -11,7 +11,7 @@ import { go } from '../nav';
 import { player, usePlayer } from '../player';
 import { OFFLINE_SUPPORTED, offline } from '../offline';
 import { DownloadedMark } from './OfflineButton';
-import { episodeTrack, formatEpisodeDate, formatEpisodeLength, saveEpisodeProgress, useEpisodeProgress } from '../podcast';
+import { episodeTrack, formatEpisodeDate, formatEpisodeLength } from '../podcast';
 import type { PodcastEpisode, PodcastShow } from '../types';
 
 export const podcastPath = (feedUrl: string) => `/podcast/${encodeURIComponent(feedUrl)}`;
@@ -42,7 +42,7 @@ export function useEpisode(e: PodcastEpisode, { show, queue, showName }: EpOpts 
   const id = `podcast:${e.guid}`;
   const current = st.queue[st.index]?.id === id;
   const playingThis = current && st.playing;
-  const p = useEpisodeProgress(e);
+  const p = e.progress;
   const pos = current ? st.positionSec : p?.positionSec;
   const frac = e.durationSec && pos ? Math.min(1, pos / e.durationSec) : 0;
   const play = () => {
@@ -61,8 +61,8 @@ export function useEpisode(e: PodcastEpisode, { show, queue, showName }: EpOpts 
         { text: 'Spill neste', onPress: () => player.playNext(t) },
         { text: 'Legg i kø', onPress: () => player.addToQueue(t) },
         p?.completed
-          ? { text: 'Merk som ikke hørt', onPress: () => void saveEpisodeProgress({ guid: e.guid, feedUrl: e.feedUrl, positionSec: 0, durationSec: e.durationSec, completed: false }) }
-          : { text: 'Merk som hørt', onPress: () => void saveEpisodeProgress({ guid: e.guid, feedUrl: e.feedUrl, positionSec: e.durationSec ?? 1, durationSec: e.durationSec, completed: true }) },
+          ? { text: 'Merk som ikke hørt', onPress: () => api.podcastProgress({ guid: e.guid, feedUrl: e.feedUrl, positionSec: 0, durationSec: e.durationSec, completed: false }).catch(() => undefined) }
+          : { text: 'Merk som hørt', onPress: () => api.podcastProgress({ guid: e.guid, feedUrl: e.feedUrl, positionSec: e.durationSec ?? 1, durationSec: e.durationSec, completed: true }).catch(() => undefined) },
         ...(OFFLINE_SUPPORTED
           ? [offline.trackStatus(id) === 'done'
             ? { text: 'Fjern nedlasting', onPress: () => offline.removeTrack(id) }

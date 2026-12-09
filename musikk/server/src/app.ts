@@ -26,7 +26,6 @@ import { join, resolve } from 'node:path';
 import type { AppConfig } from './config.js';
 import { initAliases } from './aliases.js';
 import { podmeFil } from './podmeHls.js';
-import { importPodmeProgress, pushPendingPodme, pushPodmeProgress } from './podmeSync.js';
 import { Db, gyldigAar } from './db.js';
 import { Innloggingssperre, LoginLimiter, hashPassword, safeEqual, sperretMelding, utenTokens, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
 import QRCode from 'qrcode';
@@ -2285,6 +2284,80 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return pipeUpstream(req, reply, { url: src.url }, 0, `podme-${id}`);
   });
 
+  // ---------- Skjold-enhetene: delt oppsett (ingen dobbel innlogging) ----------
+  // Skjold-enhetene (S1, Node, Touch …) og Skjold-appen skal ikke trenge eget oppsett av Musikk, Podme og Lyrion.
+  // En enhet i et hjem på samme Skjold-konto får et tjenestetoken (scope musikk.enhet, 5 min) fra Skjold Cloud.
+  // Uten Skjold Cloud bruker enheten en vanlig Musikk-innlogging (tokenet Skjold-appen ga den).
+  //   POST /api/skjold/enhet             {navn, base, lyrion} → status. Fyller inn Lyrion og enheten når de mangler her.
+  //   POST /api/skjold/enhet/innlogging  (bare tjenestetoken) → Musikk-token for kontoeieren, så Skjold-appen slipper å logge inn
+  //   GET  /api/skjold/enhet/podme       → tilgangsnøkkelen til Podme (enheten låner den; fornyelsen skjer bare her)
+  /** Brukeren som eier Skjold-kontoen serveren er koblet til (eller første admin). */
+  const eierBruker = (): UserRow | undefined => {
+    const sub = cloud.accountSub();
+    return (sub ? db.getUserBySub(sub) : undefined) ?? db.listUsers().find((u) => u.role === 'admin');
+  };
+  const enhetTilgang = async (req: FastifyRequest): Promise<{ user: UserRow; sky: boolean }> => {
+    const jwt = fraHeader(req.headers);
+    if (jwt) {
+      const r = await tjenesteSjekker.sjekk(jwt, { scope: 'musikk.enhet' });
+      if (!r.ok) throw new HttpError(401, `Ugyldig tjenestetoken: ${r.feil}`);
+      const u = eierBruker();
+      if (!u) throw new HttpError(409, 'Skjold Musikk har ingen admin ennå');
+      return { user: u, sky: true };
+    }
+    const h = String(req.headers.authorization ?? '');
+    const payload = readToken(secret, h.startsWith('Bearer ') ? h.slice(7).trim() : undefined);
+    const user = payload ? db.getUser(payload.uid) : undefined;
+    if (!payload || !user || user.token_version !== payload.tv) throw new HttpError(401, 'Ikke logget inn');
+    return { user, sky: false };
+  };
+  /** «192.168.1.20:9000» eller «http://192.168.1.20:9000» → adressen, ellers null (ingen stier, brukernavn o.l.). */
+  const enhetAdresse = (v: unknown, port: number): string | null => {
+    const m = /^(?:(https?):\/\/)?([A-Za-z0-9.-]{1,253})(?::(\d{1,5}))?\/?$/.exec(String(v ?? '').trim());
+    if (!m || (m[3] && (Number(m[3]) < 1 || Number(m[3]) > 65535))) return null;
+    return `${m[1] ?? 'http'}://${m[2]}:${m[3] ?? port}`;
+  };
+  const MAKS_SKJOLD_HOSTS = 20;
+  app.post('/api/skjold/enhet', async (req) => {
+    const t = await enhetTilgang(req);
+    const b = (req.body ?? {}) as { lyrion?: string; base?: string };
+    const fylt: string[] = [];
+    // Bare når det mangler, og bare for admin: det brukeren har skrevet inn selv, vinner alltid.
+    if (t.user.role === 'admin') {
+      const lyr = enhetAdresse(b.lyrion, 9000);
+      if (lyr && !lmsUrl()) { db.setSetting('lmsUrl', lyr); fylt.push('lyrion'); }
+      const base = enhetAdresse(b.base, 8765);
+      const hosts = (db.getSetting('skjoldHosts') || '').split(/[\s,]+/).filter(Boolean);
+      if (base && hosts.length < MAKS_SKJOLD_HOSTS && !hosts.some((x) => enhetAdresse(x, 8765) === base)) {
+        db.setSetting('skjoldHosts', [...hosts, base].join(', '));
+        fylt.push('enhet');
+      }
+      if (fylt.length) skjoldCache = null;
+    }
+    return {
+      server: 'skjold-musikk', version: VERSION, url: publicUrl() || null, via: t.sky ? 'skjold-cloud' : 'innlogging',
+      bruker: t.user.display_name || t.user.username,
+      podme: { configured: t.user.role === 'admin' && Boolean(podmeClient) }, lyrion: lmsUrl() || null, fylt,
+    };
+  });
+  app.post('/api/skjold/enhet/innlogging', async (req) => {
+    const t = await enhetTilgang(req);
+    if (!t.sky) throw new HttpError(403, 'Krever tjenestetoken fra Skjold Cloud');
+    const b = (req.body ?? {}) as { navn?: string };
+    const navn = String(b.navn ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40) || 'Skjold-enhet';
+    return { token: signToken(secret, t.user.id, t.user.token_version, `Skjold via ${navn}`), user: publicUser(t.user), url: publicUrl() || null, version: VERSION };
+  });
+  app.get('/api/skjold/enhet/podme', async (req, reply) => {
+    const t = await enhetTilgang(req);
+    reply.header('cache-control', 'no-store');
+    if (t.user.role !== 'admin' || !podmeClient) return { configured: false };
+    try {
+      return { configured: true, ...(await podmeClient.lån()) };
+    } catch (err) {
+      return { configured: true, error: (err as Error).message };
+    }
+  });
+
   // ---------- podkaster ----------
   const pFetch = deps.podcastFetch ?? fetch;
   const feedOrNull = (url: string) => soft<PodcastFeed | null>(getFeed(url, pFetch).catch(() => null), 8000, null);
@@ -2316,25 +2389,17 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (!pm) return { shows, latest, inProgress };
     let podmeError: string | null = null;
     const note = (err: Error) => { podmeError ??= err.message; return []; };
-    // Først det som ikke kom fram til Podme sist, så «Fortsett å lytte» der stemmer.
-    await soft(pushPendingPodme(db, pm, u.id).catch(() => 0), 5000, 0);
     const [pShows, pFeed, pCont] = await Promise.all([
       soft(pm.myPodcasts().catch(note), 8000, []),
       soft(pm.feed().catch(note), 8000, []),
       soft(pm.continueListening().catch(note), 8000, []),
     ]);
-    // Lyttehistorikken fra Podme inn her (det nyeste vinner), og svaret bygges fra den lagrede fremdriften.
-    importPodmeProgress(db, u.id, [...pCont, ...pFeed]);
-    const merged = db.podcastProgress(u.id);
     const names = new Map(pShows.map((s) => [s.feedUrl, s.title]));
-    const named = <T extends { guid: string; feedUrl: string; show?: string; publishedAt?: string }>(e: T) => ({ ...e, show: e.show ?? names.get(e.feedUrl), progress: merged[e.guid] ?? null });
-    const pLatest = pFeed.map(named).filter((e) => !e.progress?.completed);
-    const pInProgress = pCont.map(named).filter((e) => e.progress && !e.progress.completed && e.progress.positionSec > 0)
-      .sort((a, b) => b.progress!.updatedAt.localeCompare(a.progress!.updatedAt));
+    const named = <T extends { feedUrl: string; show?: string; publishedAt?: string }>(e: T) => ({ ...e, show: e.show ?? names.get(e.feedUrl) });
     return {
       shows: [...pShows.map((s) => ({ ...s, latestAt: null, unplayed: 0 })), ...shows],
-      latest: [...pLatest, ...latest].sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')).slice(0, 30),
-      inProgress: [...pInProgress, ...inProgress].sort((a, b) => (b!.progress?.updatedAt ?? '').localeCompare(a!.progress?.updatedAt ?? '')).slice(0, 10),
+      latest: [...pFeed.map(named), ...latest].sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')).slice(0, 30),
+      inProgress: [...pCont.filter((e) => e.progress && !e.progress.completed).map(named), ...inProgress].slice(0, 10),
       podmeError,
     };
   });
@@ -2382,14 +2447,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       const pm = podmeFor(req);
       if (!pm) throw new HttpError(404, 'Podme er ikke satt opp');
       const id = podmeShowId(url);
-      const u = me(req);
-      await soft(pushPendingPodme(db, pm, u.id).catch(() => 0), 5000, 0);
       const [episodes, mine] = await Promise.all([pm.episodes(id).catch(podmeHttp), pm.myPodcasts().catch(() => [])]);
       const show = mine.find((s) => s.feedUrl === url);
       const first = episodes[0];
-      // Podme-historikken inn her; det som er hørt her (og er nyere) beholdes.
-      importPodmeProgress(db, u.id, episodes);
-      const progress = db.podcastProgress(u.id, url);
+      const progress = Object.fromEntries(episodes.filter((e) => e.progress).map((e) => [e.guid, e.progress!]));
       return {
         feedUrl: url,
         title: show?.title ?? first?.title ?? 'Podme',
@@ -2448,40 +2509,15 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.put('/api/podcasts/progress', async (req) => {
     const b = (req.body ?? {}) as { guid?: string; feedUrl?: string; positionSec?: number; durationSec?: number; completed?: boolean };
     if (!b.guid || !b.feedUrl || typeof b.positionSec !== 'number') throw new HttpError(400, 'guid, feedUrl og positionSec må være med');
-    const uid = me(req).id;
-    // Podme: send fremdriften tilbake, så du fortsetter på samme sted i Podme-appen. Raden står som «ikke sendt»
-    // til Podme har svart, så den prøves igjen ved neste synk hvis det feiler.
-    const pm = isPodme(b.feedUrl) && Number.isFinite(podmeEpisodeId(b.guid)) ? podmeFor(req) : null;
-    const positionSec = Math.max(0, b.positionSec);
-    const updatedAt = db.savePodcastProgress(uid, { guid: b.guid, feedUrl: b.feedUrl, positionSec, durationSec: b.durationSec, completed: b.completed, synced: !pm });
-    if (pm) {
-      const saved = db.podcastProgress(uid, b.feedUrl)[b.guid];
-      if (saved) {
-        pushPodmeProgress(db, pm, uid, { guid: b.guid, feedUrl: b.feedUrl, ...saved, updatedAt })
-          .catch((err: Error) => req.log.warn({ err }, 'kunne ikke lagre Podme-fremdrift (prøves igjen senere)'));
-      }
+    db.savePodcastProgress(me(req).id, { guid: b.guid, feedUrl: b.feedUrl, positionSec: Math.max(0, b.positionSec), durationSec: b.durationSec, completed: b.completed });
+    // Podme: send fremdriften tilbake, så du fortsetter på samme sted i Podme-appen.
+    const pm = isPodme(b.feedUrl) ? podmeFor(req) : null;
+    const eid = podmeEpisodeId(b.guid);
+    if (pm && Number.isFinite(eid)) {
+      const done = b.completed ?? Boolean(b.durationSec && b.positionSec >= b.durationSec - 60);
+      pm.saveProgress(eid, b.positionSec, b.completed !== undefined || done ? done : undefined).catch((err: Error) => req.log.warn({ err }, 'kunne ikke lagre Podme-fremdrift'));
     }
     return { ok: true };
-  });
-
-  // Synk lyttehistorikken med Podme nå: send det som mangler, og hent «Fortsett å lytte», feeden og de nyeste
-  // episodene i podkastene du følger.
-  app.post('/api/podme/sync', async (req) => {
-    const pm = podmeFor(req);
-    if (!pm) throw new HttpError(404, 'Podme er ikke satt opp');
-    const uid = me(req).id;
-    const pushed = await pushPendingPodme(db, pm, uid, 50).catch(podmeHttp);
-    const [cont, feed, mine] = await Promise.all([
-      pm.continueListening().catch(podmeHttp),
-      pm.feed(50).catch(podmeHttp),
-      pm.myPodcasts().catch(podmeHttp),
-    ]);
-    let imported = importPodmeProgress(db, uid, [...cont, ...feed]);
-    for (const s of mine.slice(0, 30)) {
-      const eps = await pm.episodes(podmeShowId(s.feedUrl), 1).catch(() => []);
-      imported += importPodmeProgress(db, uid, eps);
-    }
-    return { ok: true, pushed, imported };
   });
 
   // ---------- lydbøker og e-bøker ----------

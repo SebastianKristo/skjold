@@ -169,14 +169,16 @@ export default function Login() {
   // «Logg inn med Skjold»: førstevalget når serveren er koblet til Skjold Cloud med OIDC.
   // Nettleseren: Skjold Cloud sender tilbake til /login?skjold=<engangskode>, som byttes i en innlogging her.
   // Appen (iOS/Android): innloggingen åpnes i en nettleser-økt og kommer tilbake via skjoldklang://skjold-login.
-  // Hovedknappen ber alltid om den universelle Skjold-passkeyen (passkey=1); serveren tar bort hintet når det ikke går.
+  // Koblet til Skjold Cloud: «Logg inn med passkey» bruker den universelle Skjold-passkeyen (hovedknappen, øverst).
   const [skjoldOn, setSkjoldOn] = useState(false);
+  const [skjoldPasskey, setSkjoldPasskey] = useState(false);
   useEffect(() => {
     if (!server) return;
     let alive = true;
     api.skjoldInfo(server.url).then((r) => {
       if (!alive) return;
       setSkjoldOn(r.enabled);
+      setSkjoldPasskey(r.passkey);
     });
     return () => { alive = false; };
   }, [server?.url]);
@@ -329,15 +331,19 @@ export default function Login() {
       </View>
       {skjoldOn ? (
         <>
-          {/* Én hovedknapp: den ber alltid om den universelle Skjold-passkeyen (login_hint=passkey). Er du alt logget */}
-          {/* inn hos Skjold Cloud, kommer du rett inn; ellers spør Skjold Cloud om passkeyen (og viser de andre valgene). */}
-          <Pressable onPress={() => void skjoldLogin(true)} disabled={busy} style={({ pressed }) => [s.skjold, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityHint="Med Skjold-passkeyen din, eller rett inn hvis du alt er logget inn hos Skjold">
+          {skjoldPasskey ? (
+            <Pressable onPress={() => void skjoldLogin(true)} disabled={busy} style={({ pressed }) => [s.skjold, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityHint="Bruker Skjold-passkeyen din, med Face ID eller Touch ID">
+              <Icon name="lock" size={18} color={colors.bgDeep} strokeWidth={2.4} />
+              <T weight="bold" size={16} color={colors.bgDeep}>Logg inn med passkey</T>
+            </Pressable>
+          ) : null}
+          <Pressable onPress={() => void skjoldLogin()} disabled={busy} style={({ pressed }) => [skjoldPasskey ? s.passkey : s.skjold, pressed && { opacity: 0.8 }]} accessibilityRole="button">
             <SkjoldMark size={18} />
-            <T weight="bold" size={16} color={colors.bgDeep}>Logg inn med Skjold</T>
+            <T weight="bold" size={skjoldPasskey ? 15 : 16} color={skjoldPasskey ? colors.text : colors.bgDeep}>Logg inn med Skjold</T>
           </Pressable>
           <View style={s.or}>
             <View style={s.orLine} />
-            <T size={12} weight="semibold" color={colors.textFaint}>eller med brukernavn og passord</T>
+            <T size={12} weight="semibold" color={colors.textFaint}>eller med brukernavn</T>
             <View style={s.orLine} />
           </View>
         </>
@@ -367,29 +373,13 @@ export default function Login() {
         accessibilityLabel="Passord"
       />
       {error ? <T color={colors.danger} size={13}>{error}</T> : null}
-      {skjoldOn ? (
-        // Med Skjold er den lokale innloggingen andrevalget: dempet knapp, og den lokale passkeyen som en liten lenke.
-        <>
-          <Pressable onPress={() => submit()} disabled={busy || !password} style={({ pressed }) => [s.passkey, { opacity: !password ? 0.45 : 1 }, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-            <T weight="bold" size={15}>{busy ? 'Et øyeblikk …' : 'Logg inn'}</T>
-          </Pressable>
-          {PASSKEYS ? (
-            <Pressable onPress={passkey} disabled={busy} style={{ alignSelf: 'center', padding: 6 }} accessibilityRole="button">
-              <T size={13} weight="semibold" color={colors.textDim}>Passkey bare for denne serveren</T>
-            </Pressable>
-          ) : null}
-        </>
-      ) : (
-        <>
-          <PrimaryButton title="Logg inn" onPress={() => submit()} busy={busy} disabled={!password} />
-          {PASSKEYS ? (
-            <Pressable onPress={passkey} disabled={busy} style={({ pressed }) => [s.passkey, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-              <Icon name="lock" size={18} />
-              <T weight="bold" size={15}>Logg inn med passkey</T>
-            </Pressable>
-          ) : null}
-        </>
-      )}
+      <PrimaryButton title="Logg inn" onPress={() => submit()} busy={busy} disabled={!password} />
+      {PASSKEYS ? (
+        <Pressable onPress={passkey} disabled={busy} style={({ pressed }) => [s.passkey, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+          <Icon name="lock" size={18} />
+          <T weight="bold" size={15}>{skjoldPasskey ? 'Passkey bare for denne serveren' : 'Logg inn med passkey'}</T>
+        </Pressable>
+      ) : null}
       {Platform.OS === 'web' && server ? <View style={{ marginTop: 8 }}><QrLogin serverUrl={server.url} /></View> : null}
       <T size={12} color={colors.textFaint} style={{ textAlign: 'center', marginTop: 4 }}>
         Brukere lages av den som eier serveren, under Innstillinger → Brukere.

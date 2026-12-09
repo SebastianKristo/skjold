@@ -27,8 +27,6 @@ let ytCalls = 0;
 let cdn: FastifyInstance;
 let cdnUrl = '';
 const podmeCalls: string[] = [];
-/** Endres i testene: fremdriften Podme har for episode 55, og om Podme avviser oppdateringer. */
-const podmeState = { ep55: {} as Record<string, unknown>, failUpdate: false, updates: [] as unknown[] };
 const lmsCalls: string[][] = [];
 const outputsFetch = (async (input: string | URL | Request, init?: RequestInit) => {
   const url = String(input);
@@ -74,18 +72,14 @@ const podmeFetch = (async (input: string | URL | Request, init?: RequestInit) =>
     if (auth !== 'Bearer tok1') return json({}, 401);
     const p = u.pathname.replace('/mobile/api/', '');
     const page = Number(u.searchParams.get('page') ?? 0);
-    const ep = { id: 55, podcastId: 7, title: 'Premium-episode', podcastTitle: 'Premium-podden', length: '00:42:10', imageUrl: 'https://img.podme/7.jpg', publishDate: '2026-11-20T06:00:00Z', currentSpotSec: 300, hasCompleted: false, ...podmeState.ep55 };
+    const ep = { id: 55, podcastId: 7, title: 'Premium-episode', podcastTitle: 'Premium-podden', length: '00:42:10', imageUrl: 'https://img.podme/7.jpg', publishDate: '2026-11-20T06:00:00Z', currentSpotSec: 300, hasCompleted: false };
     if (p === 'v2/user') return json({ email: 'seb@example.no' });
     if (p === 'v2/subscriptions') return json([{ id: 1 }]);
     if (p === 'v2/podcasts/mypodcasts') return json(page ? [] : [{ id: 7, title: 'Premium-podden', slug: 'premium', isPremium: true, imageUrl: 'https://img.podme/7.jpg', authorFullName: 'Podme' }]);
     if (p === 'v2/podcasts/search') return json({ podcasts: page ? [] : [{ podcastId: 7, podcastTitle: 'Premium-podden', imageUrl: 'https://img.podme/7.jpg', authorFullName: 'Podme', isPremium: true }] });
     if (p === 'v2/episodes/podcast/7' || p === 'v2/episodes/continue' || p === 'v2/episodes/feed') return json(page ? [] : [ep]);
     if (p === 'v2/episodes/55') return json({ ...ep, streamUrl: `${cdnUrl}/hls/master.m3u8?sig=1` });
-    if (p === 'v3/episodes/player-update' || p.startsWith('v2/episodes/55/')) {
-      if (podmeState.failUpdate) return new Response('nede', { status: 503 });
-      if (p === 'v3/episodes/player-update') podmeState.updates.push(JSON.parse(String(init?.body)));
-      return new Response(null, { status: 200 });
-    }
+    if (p === 'v3/episodes/player-update' || p.startsWith('v2/episodes/55/')) return new Response(null, { status: 200 });
   }
   return new Response('nei', { status: 404 });
 }) as typeof fetch;
@@ -700,46 +694,6 @@ describe('Podme', () => {
     expect(podmeCalls).toContain('POST /mobile/api/v3/episodes/player-update');
     // Innloggingen gjenbrukes: bare én runde mot Schibsted.
     expect(podmeCalls.filter((c) => c === 'POST /oauth/token').length).toBe(1);
-  });
-
-  it('husker det du har hørt her, selv om Podme har en eldre plass', async () => {
-    // Forrige test hørte til 900 s; Podme svarer fortsatt 300 (uten tidspunkt).
-    const feed = (await app.inject({ url: '/api/podcasts/feed?url=podme%3A7', headers: auth() })).json();
-    expect(feed.progress['podme-55'].positionSec).toBe(900);
-    const home = (await app.inject({ url: '/api/podcasts', headers: auth() })).json();
-    expect(home.inProgress.find((e: { guid: string }) => e.guid === 'podme-55').progress.positionSec).toBe(900);
-  });
-
-  it('sender fremdriften på nytt når Podme ikke svarte', async () => {
-    podmeState.failUpdate = true;
-    await app.inject({ method: 'PUT', url: '/api/podcasts/progress', headers: auth(), payload: { guid: 'podme-55', feedUrl: 'podme:7', positionSec: 1200, durationSec: 2530 } });
-    await new Promise((res) => setTimeout(res, 20));
-    expect(db.unsyncedPodcastProgress(1, 'podme:').map((p) => p.guid)).toEqual(['podme-55']);
-    podmeState.failUpdate = false;
-    podmeState.updates.length = 0;
-    // Neste gang podkastene åpnes, sendes den.
-    await app.inject({ url: '/api/podcasts', headers: auth() });
-    expect(podmeState.updates).toEqual([{ episodeId: 55, currentSpotSec: 1200, playMode: null, playAction: null }]);
-    expect(db.unsyncedPodcastProgress(1, 'podme:')).toEqual([]);
-  });
-
-  it('tar inn det du har hørt i Podme-appen (nyere enn her)', async () => {
-    podmeState.ep55 = { currentSpotSec: 2000, hasPlayed: true, playInfoUpdatedAt: new Date(Date.now() + 60_000).toISOString() };
-    const home = (await app.inject({ url: '/api/podcasts', headers: auth() })).json();
-    expect(home.inProgress.find((e: { guid: string }) => e.guid === 'podme-55').progress.positionSec).toBe(2000);
-    const feed = (await app.inject({ url: '/api/podcasts/feed?url=podme%3A7', headers: auth() })).json();
-    expect(feed.progress['podme-55']).toMatchObject({ positionSec: 2000, completed: false });
-
-    // Hørt ferdig i Podme-appen: ute av «Fortsett å lytte» og «Nytt».
-    podmeState.ep55 = { currentSpotSec: 0, hasPlayed: true, hasCompleted: true, playInfoUpdatedAt: new Date(Date.now() + 120_000).toISOString() };
-    const sync = (await app.inject({ method: 'POST', url: '/api/podme/sync', headers: auth() })).json();
-    expect(sync).toMatchObject({ ok: true, pushed: 0 });
-    expect(sync.imported).toBeGreaterThan(0);
-    const after = (await app.inject({ url: '/api/podcasts', headers: auth() })).json();
-    expect(after.inProgress.some((e: { guid: string }) => e.guid === 'podme-55')).toBe(false);
-    expect(after.latest.some((e: { guid: string }) => e.guid === 'podme-55')).toBe(false);
-    expect(db.podcastProgress(1, 'podme:7')['podme-55']).toMatchObject({ completed: true, positionSec: 2530 });
-    podmeState.ep55 = {};
   });
 });
 

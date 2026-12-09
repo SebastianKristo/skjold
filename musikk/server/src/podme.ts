@@ -30,33 +30,6 @@ export const podmeShowId = (feedUrl: string) => Number(feedUrl.slice(PODME_PREFI
 export const podmeEpisodeGuid = (id: number) => `podme-${id}`;
 export const podmeEpisodeId = (guid: string) => (guid.startsWith('podme-') ? Number(guid.slice(6)) : NaN);
 
-export interface PodmeProgress { positionSec: number; durationSec?: number; completed: boolean; updatedAt: string }
-
-/** Podme bruker «0001-01-01» når episoden aldri er spilt. Gir et ISO-tidspunkt, eller null når det mangler. */
-export function podmeTime(v: unknown): string | null {
-  if (typeof v !== 'string' || !v) return null;
-  const t = Date.parse(v);
-  return Number.isFinite(t) && t > Date.UTC(2000, 0, 1) ? new Date(t).toISOString() : null;
-}
-
-/**
- * Fremdriften din i Podme for én episode (currentSpotSec, hasCompleted, hasPlayed, playInfoUpdatedAt).
- * Når Podme har et tidspunkt tas den med også uten plass (f.eks. «ikke hørt» satt i Podme-appen), så den kan
- * overstyre en eldre plass her. Uten tidspunkt får den 1970, så den aldri vinner over noe som er lagret her.
- */
-export function podmeProgress(e: J, durationSec?: number): PodmeProgress | null {
-  const pos = Number(e.currentSpotSec ?? seconds(e.currentSpot) ?? 0) || 0;
-  const completed = Boolean(e.hasCompleted);
-  const at = podmeTime(e.playInfoUpdatedAt);
-  if (!completed && !e.hasPlayed && pos <= 0 && !at) return null;
-  return {
-    positionSec: completed ? durationSec ?? pos : pos,
-    durationSec,
-    completed,
-    updatedAt: at ?? new Date(0).toISOString(),
-  };
-}
-
 export interface PodmeTokens {
   access_token: string;
   refresh_token?: string;
@@ -274,6 +247,15 @@ export class PodmeClient {
     return (await this.loggingIn).access_token;
   }
 
+  /**
+   * Bare tilgangsnøkkelen (aldri fornyelsesnøkkelen eller passordet), for Skjold-enhetene som låner innloggingen.
+   * Fornyelsen skjer bare her, så enhetene og serveren kommer ikke i konflikt om fornyelsesnøkkelen.
+   */
+  async lån(): Promise<{ access_token: string; expiration_time: number }> {
+    const access_token = await this.token();
+    return { access_token, expiration_time: this.tokens?.expiration_time ?? Math.floor(Date.now() / 1000) + 300 };
+  }
+
   // ---------- API ----------
   private async api<T = J>(path: string, init: { method?: string; params?: Record<string, string | number | undefined>; json?: unknown } = {}, retry = 0): Promise<T> {
     const q = new URLSearchParams();
@@ -336,8 +318,9 @@ export class PodmeClient {
     };
   }
 
-  episodeOf(e: J): PodcastEpisode & { progress: PodmeProgress | null } {
+  episodeOf(e: J): PodcastEpisode & { progress: { positionSec: number; durationSec?: number; completed: boolean; updatedAt: string } | null } {
     const dur = seconds(e.length) ?? seconds(e.audioLength);
+    const pos = Number(e.currentSpotSec ?? seconds(e.currentSpot) ?? 0);
     return {
       guid: podmeEpisodeGuid(e.id),
       feedUrl: `${PODME_PREFIX}${e.podcastId}`,
@@ -347,9 +330,11 @@ export class PodmeClient {
       durationSec: dur,
       // Lyden går via Klang-serveren (appen legger på adressen og nøkkelen).
       audioUrl: `/api/podme/stream/${e.id}`,
-      image: e.imageUrl || e.podcastImageUrl || e.mediumImageUrl || undefined,
+      image: e.imageUrl ?? e.podcastImageUrl ?? e.mediumImageUrl ?? undefined,
       episode: e.number ?? undefined,
-      progress: podmeProgress(e, dur),
+      progress: e.hasCompleted || e.hasPlayed || pos > 0
+        ? { positionSec: e.hasCompleted ? dur ?? pos : pos, durationSec: dur, completed: Boolean(e.hasCompleted), updatedAt: e.playInfoUpdatedAt ?? new Date(0).toISOString() }
+        : null,
     };
   }
 
@@ -379,19 +364,11 @@ export class PodmeClient {
     await this.api(`v2/podcasts/bookmarks/${podcastId}`, { method: on ? 'POST' : 'DELETE' });
   }
 
-  /**
-   * Send fremdriften til Podme (samme kall som Podme-appen, se podme_api: scrobble_episode og mark_episode_played).
-   * - plassen: POST v3/episodes/player-update { episodeId, currentSpotSec }
-   * - hørt / ikke hørt: PATCH v2/episodes/<id>/completed | uncompleted
-   * Kaster ved feil, så den som kaller kan prøve igjen senere.
-   */
   async saveProgress(episodeId: number, positionSec: number, completed?: boolean) {
-    if (completed === false) {
-      // «Merk som ikke hørt»: kan feile hos Podme hvis den aldri var hørt ferdig. Plassen sendes uansett.
-      await this.api(`v2/episodes/${episodeId}/uncompleted`, { method: 'PATCH' }).catch(() => undefined);
+    if (completed !== undefined) await this.api(`v2/episodes/${episodeId}/${completed ? 'completed' : 'uncompleted'}`, { method: 'PATCH' }).catch(() => undefined);
+    if (!completed) {
+      await this.api('v3/episodes/player-update', { method: 'POST', json: { episodeId, currentSpotSec: Math.round(positionSec), playMode: null, playAction: null } });
     }
-    await this.api('v3/episodes/player-update', { method: 'POST', json: { episodeId, currentSpotSec: Math.max(0, Math.round(positionSec)), playMode: null, playAction: null } });
-    if (completed) await this.api(`v2/episodes/${episodeId}/completed`, { method: 'PATCH' });
   }
 
   /**
