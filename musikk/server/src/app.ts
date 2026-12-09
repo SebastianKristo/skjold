@@ -35,7 +35,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Role, UserRow } from './db.js';
 import { Library, normalize } from './library.js';
 import { lagAppvelger } from './appvelger.js';
-import { SkjoldCloud, type Schedule, type SpawnLike } from './skjoldCloud.js';
+import { APP_REDIRECT, SkjoldCloud, type Schedule, type SpawnLike } from './skjoldCloud.js';
 import { fraHeader, lagSjekker } from './tjenestetoken.js';
 import { downloadAndroid, latestAndroid } from './androidApp.js';
 import { defaultRecognizer, type Recognizer } from './recognize.js';
@@ -391,6 +391,11 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   // fortsatt til web-tilbakekallet her, og det sender videre til den dype lenken med engangskoden. Appen bytter koden
   // med app_verifier, så en annen app som fanger lenken ikke kan bruke den.
   // Koble til en lokal bruker: /api/auth/skjold/start?link=<billett fra POST /api/me/skjold/link>.
+  //
+  // Appen, rett til Skjold Cloud (først og fremst Android): POST /api/auth/public/skjold/begin gir adressen hos Skjold Cloud,
+  // med redirect_uri = skjoldklang://skjold-login. Nettleseren er aldri innom serveren, så det virker også når appen bare
+  // når serveren på en lokal http-adresse (Chrome stopper slike sider: ERR_LOCAL_NETWORK_PERMISSION_MISSING).
+  // Appen sender koden og state tilbake med POST /api/auth/public/skjold/finish, sammen med app_verifier.
   type SkjoldFlow = { nonce: string; verifier: string; redirectUri: string; returnTo: string; at: number; appChallenge?: string; linkUid?: number };
   const skjoldFlows = new Map<string, SkjoldFlow>();
   const skjoldCodes = new Map<string, { uid: number; at: number; appChallenge?: string }>();
@@ -410,8 +415,12 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const NO_ACCESS = 'Skjold-kontoen din har ikke tilgang til denne serveren. Be eieren invitere deg i Skjold Cloud.';
 
   // passkey: «Logg inn med passkey» bruker den universelle Skjold-passkeyen (login_hint=passkey hos Skjold Cloud).
+  // app: appen kan bruke /begin og /finish (rett til Skjold Cloud). base: der /api/auth/skjold/start bør åpnes fra en
+  // nettleser (KLANG_PUBLIC_URL eller Skjold-adressen), for apper som ikke kan bruke /begin.
   app.get('/api/auth/public/skjold', async () =>
-    cloud.oidcEnabled() ? { enabled: true, passkey: cloud.passkeyEnabled(), passkeyAccountUrl: cloud.passkeyAccountUrl() } : { enabled: false });
+    cloud.oidcEnabled()
+      ? { enabled: true, passkey: cloud.passkeyEnabled(), passkeyAccountUrl: cloud.passkeyAccountUrl(), app: cloud.appRedirectReady(), base: cloud.publicUrl() ?? null }
+      : { enabled: false, reason: cloud.oidcProblem() });
 
   app.get('/api/auth/skjold/start', async (req, reply) => {
     sweepSkjold();
@@ -421,7 +430,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const returnTo = appUrl ?? safeReturn(q.return);
     if (appUrl && !appChallenge) return reply.redirect(withParam(returnTo, 'skjold_error', 'Appen sendte ingen app_challenge'));
     const base = cloud.baseUrl();
-    if (!cloud.oidcEnabled() || !base) return reply.redirect(withParam(returnTo, 'skjold_error', 'Logg inn med Skjold er ikke slått på'));
+    const problem = cloud.oidcProblem();
+    if (problem) return reply.redirect(withParam(returnTo, 'skjold_error', problem));
+    if (!base) return reply.redirect(withParam(returnTo, 'skjold_error', 'Serveren vet ikke sin egen adresse. Admin setter KLANG_PUBLIC_URL eller SKJOLD_LOCAL_URL.'));
     let linkUid: number | undefined;
     if (q.link) {
       const t = skjoldLinks.get(q.link);
@@ -441,38 +452,95 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     }
   });
 
+  /** Bytt koden fra Skjold Cloud og finn brukeren. Gir brukeren, eller en feiltekst til brukeren. */
+  const skjoldUser = async (flow: SkjoldFlow, code: string): Promise<{ user: UserRow } | { error: string }> => {
+    const acc = await cloud.exchange(code, flow.redirectUri, flow.verifier, flow.nonce);
+    let user;
+    if (flow.linkUid !== undefined) {
+      // «Koble til Skjold-konto» for en bruker som er logget inn.
+      const target = db.getUser(flow.linkUid);
+      if (!target) return { error: 'Brukeren finnes ikke lenger' };
+      if (!cloud.access(acc.sub)) await cloud.syncMembers().catch(() => []);
+      if (!cloud.access(acc.sub)) return { error: NO_ACCESS };
+      const other = db.getUserBySub(acc.sub);
+      if (other && other.id !== target.id) return { error: `Skjold-kontoen er allerede koblet til brukeren ${other.username}.` };
+      db.setUserSub(target.id, acc.sub);
+      user = await cloud.userFor(acc);
+    } else {
+      user = await cloud.userFor(acc);
+    }
+    return user ? { user } : { error: NO_ACCESS };
+  };
+
   app.get('/api/auth/skjold/callback', async (req, reply) => {
     const q = req.query as { code?: string; state?: string; error?: string; error_description?: string };
     const flow = q.state ? skjoldFlows.get(q.state) : undefined;
     if (q.state) skjoldFlows.delete(q.state);
     const back = flow?.returnTo ?? '/login';
     if (!flow || Date.now() - flow.at > 10 * 60_000) return reply.redirect(withParam(back, 'skjold_error', 'Innloggingen gikk ut på tid. Prøv igjen.'));
+    // Flyten fra /begin skal tilbake til appen, ikke hit.
+    if (flow.redirectUri === APP_REDIRECT) return reply.redirect(withParam('/login', 'skjold_error', 'Innloggingen hører til appen. Prøv igjen.'));
     if (q.error || !q.code) return reply.redirect(withParam(back, 'skjold_error', q.error === 'access_denied' ? 'Innloggingen ble avbrutt' : q.error_description || 'Innloggingen ble avbrutt'));
     try {
-      const acc = await cloud.exchange(q.code, flow.redirectUri, flow.verifier, flow.nonce);
-      let user;
-      if (flow.linkUid !== undefined) {
-        // «Koble til Skjold-konto» for en bruker som er logget inn.
-        const target = db.getUser(flow.linkUid);
-        if (!target) return reply.redirect(withParam(back, 'skjold_error', 'Brukeren finnes ikke lenger'));
-        if (!cloud.access(acc.sub)) await cloud.syncMembers().catch(() => []);
-        if (!cloud.access(acc.sub)) return reply.redirect(withParam(back, 'skjold_error', NO_ACCESS));
-        const other = db.getUserBySub(acc.sub);
-        if (other && other.id !== target.id) return reply.redirect(withParam(back, 'skjold_error', `Skjold-kontoen er allerede koblet til brukeren ${other.username}.`));
-        db.setUserSub(target.id, acc.sub);
-        user = await cloud.userFor(acc);
-      } else {
-        user = await cloud.userFor(acc);
-      }
-      if (!user) return reply.redirect(withParam(back, 'skjold_error', NO_ACCESS));
+      const r = await skjoldUser(flow, q.code);
+      if ('error' in r) return reply.redirect(withParam(back, 'skjold_error', r.error));
       // Engangskode i adressen. Selve innloggings-tokenet hentes med POST, så det havner aldri i historikken.
       const one = randomBytes(18).toString('base64url');
-      skjoldCodes.set(one, { uid: user.id, at: Date.now(), appChallenge: flow.appChallenge });
+      skjoldCodes.set(one, { uid: r.user.id, at: Date.now(), appChallenge: flow.appChallenge });
       return reply.redirect(withParam(back, 'skjold', one));
     } catch (e) {
       req.log.warn(`Logg inn med Skjold feilet: ${(e as Error).message}`);
       return reply.redirect(withParam(back, 'skjold_error', (e as Error).message));
     }
+  });
+
+  // Appen, rett til Skjold Cloud: lag adressen. app_challenge = base64url(sha256(app_verifier)), som i /start.
+  app.post('/api/auth/public/skjold/begin', async (req) => {
+    sweepSkjold();
+    const b = (req.body ?? {}) as { app_challenge?: string; passkey?: boolean; link?: string };
+    const problem = cloud.oidcProblem();
+    if (problem) throw new HttpError(400, problem);
+    if (!cloud.appRedirectReady()) throw new HttpError(409, 'Serveren er ikke klar for innlogging fra appen ennå. Prøv igjen om litt.');
+    if (typeof b.app_challenge !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(b.app_challenge)) throw new HttpError(400, 'Appen sendte ingen app_challenge');
+    let linkUid: number | undefined;
+    if (b.link) {
+      const t = skjoldLinks.get(b.link);
+      skjoldLinks.delete(b.link);
+      if (!t) throw new HttpError(400, 'Koblingen gikk ut på tid. Prøv igjen.');
+      linkUid = t.uid;
+    }
+    if (skjoldFlows.size > 500) throw new HttpError(429, 'For mange innloggingsforsøk. Prøv igjen om litt.');
+    try {
+      const a = await cloud.authorizeUrl(APP_REDIRECT, b.passkey === true && linkUid === undefined);
+      skjoldFlows.set(a.state, { nonce: a.nonce, verifier: a.verifier, redirectUri: APP_REDIRECT, returnTo: APP_REDIRECT, at: Date.now(), appChallenge: b.app_challenge, linkUid });
+      return { url: a.url, redirect: APP_REDIRECT };
+    } catch (e) {
+      throw new HttpError(502, (e as Error).message);
+    }
+  });
+
+  // Appen, rett til Skjold Cloud: koden og state fra skjoldklang://skjold-login, og app_verifier. Gir innloggingen.
+  app.post('/api/auth/public/skjold/finish', async (req) => {
+    sweepSkjold();
+    if (!limiter.allow(req.ip)) throw new HttpError(429, 'For mange forsøk. Vent et kvarter.');
+    const b = (req.body ?? {}) as { code?: string; state?: string; app_verifier?: string; device?: string };
+    const flow = typeof b.state === 'string' ? skjoldFlows.get(b.state) : undefined;
+    if (flow) skjoldFlows.delete(b.state!);
+    if (!flow || flow.redirectUri !== APP_REDIRECT || Date.now() - flow.at > 10 * 60_000) throw new HttpError(401, 'Innloggingen gikk ut på tid. Prøv igjen.');
+    // Bare appen som startet innloggingen kjenner app_verifier. En annen app som fanger lenken, kommer ikke inn.
+    if (!flow.appChallenge || typeof b.app_verifier !== 'string' || s256(b.app_verifier) !== flow.appChallenge) throw new HttpError(401, 'Innloggingen stemmer ikke. Prøv igjen.');
+    if (typeof b.code !== 'string' || !b.code) throw new HttpError(400, 'Innloggingen ble avbrutt');
+    let r: Awaited<ReturnType<typeof skjoldUser>>;
+    try {
+      r = await skjoldUser(flow, b.code);
+    } catch (e) {
+      req.log.warn(`Logg inn med Skjold (appen) feilet: ${(e as Error).message}`);
+      throw new HttpError(401, (e as Error).message);
+    }
+    if ('error' in r) throw new HttpError(403, r.error);
+    const user = db.getUser(r.user.id)!;
+    limiter.reset(req.ip);
+    return { token: signToken(secret, user.id, user.token_version, b.device, Date.now(), true), user: publicUser(user, true), version: VERSION };
   });
 
   app.post('/api/auth/public/skjold/exchange', async (req) => {

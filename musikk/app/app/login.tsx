@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { QrLogin } from '../src/components/QrLogin';
-import { ActivityIndicator, Animated, Easing, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Dimensions, Easing, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -306,7 +306,7 @@ export default function Login() {
         ))}
       </View>
       <T size={12} weight="bold" color={colors.textDim} style={s.fieldLabel}>LOKAL ADRESSE (HJEMME)</T>
-      <Field icon="home" value={local} onChangeText={setLocal} placeholder="http://10.0.0.20:4747" autoCapitalize="none" autoCorrect={false} keyboardType="url" accessibilityLabel="Lokal adresse" />
+      <Field icon="home" value={local} onChangeText={setLocal} placeholder="http://192.168.1.20:4747" autoCapitalize="none" autoCorrect={false} keyboardType="url" accessibilityLabel="Lokal adresse" />
       <T size={12} weight="bold" color={colors.textDim} style={s.fieldLabel}>EKSTERN ADRESSE (UTE)</T>
       <Field icon="globe" value={external} onChangeText={setExternal} placeholder={DEFAULT_EXTERNAL} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" onSubmitEditing={checkServer} accessibilityLabel="Ekstern adresse" />
       {error ? <T color={colors.danger} size={13}>{error}</T> : null}
@@ -433,22 +433,28 @@ export default function Login() {
     </View>
   );
 
-  // Tastaturet: gi plass under feltene og rull dem opp over tastaturet (iOS og Android, også med
-  // kant-til-kant-visning der Android ikke krymper vinduet selv). Den store logoen skjules mens du skriver.
+  // Tastaturet: gi plass under feltene og rull dem opp over tastaturet (iOS og Android). Plassen er bare den delen
+  // av vinduet tastaturet dekker: med kant-til-kant-visning krymper ikke Android vinduet, men gjør det det likevel
+  // (softwareKeyboardLayoutMode «resize»), dekker tastaturet ingenting, og da skal vi ikke legge til plass i tillegg.
+  // Ellers kunne feltene bli dyttet opp og ut av skjermen. Den store logoen skjules mens du skriver.
   const [kb, setKb] = useState(0);
+  const [kbOpen, setKbOpen] = useState(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     if (Platform.OS === 'web') return;
     const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEv = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const a = Keyboard.addListener(showEv, (e) => {
-      setKb(e.endCoordinates.height);
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), Platform.OS === 'ios' ? 280 : 80);
+      const { height: kbH, screenY } = e.endCoordinates;
+      const winH = Dimensions.get('window').height;
+      setKb(screenY > 0 ? Math.min(kbH, Math.max(0, winH - screenY)) : kbH);
+      setKbOpen(true);
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), Platform.OS === 'ios' ? 280 : 120);
     });
-    const b = Keyboard.addListener(hideEv, () => setKb(0));
+    const b = Keyboard.addListener(hideEv, () => { setKb(0); setKbOpen(false); });
     return () => { a.remove(); b.remove(); };
   }, []);
-  const typing = kb > 0 && !wide;
+  const typing = kbOpen && !wide;
 
   const panel = step === 'welcome' ? welcome : step === 'server' ? serverStep : step === 'code' ? codeStep : loginStep;
 
@@ -459,7 +465,7 @@ export default function Login() {
       <View style={{ flex: 1 }}>
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={[s.scroll, wide && s.scrollWide, { paddingTop: insets.top + (wide ? 40 : 24), paddingBottom: (typing ? kb : insets.bottom) + 24 }, typing && { paddingTop: insets.top + 64 }]}
+          contentContainerStyle={[s.scroll, wide && s.scrollWide, { paddingTop: insets.top + (wide ? 40 : 24), paddingBottom: (kb > 0 ? kb : insets.bottom) + 24 }, typing && { paddingTop: insets.top + 64 }]}
           keyboardShouldPersistTaps="handled"
           bounces={false}
         >

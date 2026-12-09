@@ -41,7 +41,12 @@ Du trenger ingen egen Cloudflare-konto eller tunnel.
 - **Feil:**
   - Ugyldig nøkkel (401) vises i admin og logges. Serveren prøver ikke igjen før nøkkelen er byttet.
   - Er Skjold Cloud opptatt eller nede (429 eller 5xx), prøver serveren igjen etter 30 s, 1 min, 2 min … maks 30 min.
-- **Allerede koblet:** serveren kobler aldri til på nytt. Den bruker koblingen den har.
+- **Allerede koblet:** serveren kobler aldri til på nytt. Den bruker koblingen den har. Unntak: mangler koblingen
+  OIDC (eldre koblinger fra Docker uten adresse), kobler serveren på nytt én gang med nøkkelen, med samme
+  `instance_id`. Uten nøkkel står det i statusen at admin må koble fra og til igjen.
+- **Redirect-URI-er:** `<adresse>/api/auth/skjold/callback` for KLANG_PUBLIC_URL, Skjold-adressen og adressene hjemme,
+  og alltid `skjoldklang://skjold-login` (appen). Derfor lager Skjold Cloud alltid innloggingsklienten. Avviser en eldre
+  Skjold Cloud den dype lenken (400), prøver serveren igjen uten.
 - **Reserve-servere:** koblingen ligger i databasen og følger med til hyttene. Bare lederen kjører tunnelen.
 
 ## Logg inn med Skjold
@@ -68,7 +73,21 @@ Ringen rundt profilbildet vises bare når brukeren har en Skjold-konto **og** ø
 Skjold». I lister (Brukere) har alle Skjold-brukere ring. Lokale kontoer får aldri ring. API-et gir `skjold`,
 `skjold_session` og `ring` for brukeren.
 
-### Appen (iOS og Android)
+### Appen på Android: rett til Skjold Cloud
+
+Chrome på Android åpner ikke http-sider på hjemmenettet uten tillatelse (`ERR_LOCAL_NETWORK_PERMISSION_MISSING`).
+Derfor går nettleseren aldri innom serveren:
+
+1. Appen sender `POST /api/auth/public/skjold/begin` `{ app_challenge, passkey?, link? }` over API-et og får
+   `{ url }` hos Skjold Cloud, med `redirect_uri=skjoldklang://skjold-login`.
+2. Skjold Cloud sender `code` og `state` til den dype lenken.
+3. Appen sender `POST /api/auth/public/skjold/finish` `{ code, state, app_verifier }`. Serveren bytter koden og gir
+   `{ token, user }`.
+
+`GET /api/auth/public/skjold` sier `app: true` når dette virker (Skjold Cloud har godtatt den dype lenken). Ellers
+åpner appen `/api/auth/skjold/start` på serverens adresse utenfra (`base`, https), og gir en klar feil når den mangler.
+
+### Appen (iOS)
 
 Appen åpner `/api/auth/skjold/start?app=skjoldklang://skjold-login&app_challenge=<S256>` i en nettleser-økt
 (`expo-web-browser`). Skjold Cloud sender som før tilbake til web-tilbakekallet på serveren, så det trengs ingen ny
@@ -92,7 +111,9 @@ med `SKJOLD_CLOUD_KEY`, brukes den ikke igjen før du bytter den eller limer den
 | GET | `/api/cloud` | status (admin) |
 | PUT | `/api/cloud` | `{ key }`: lagre nøkkelen og koble til (admin) |
 | DELETE | `/api/cloud` | koble fra (admin) |
-| GET | `/api/auth/public/skjold` | `{ enabled }`: om «Logg inn med Skjold» er på |
+| GET | `/api/auth/public/skjold` | `{ enabled, passkey, app, base }`, eller `{ enabled: false, reason }` |
+| POST | `/api/auth/public/skjold/begin` | appen: `{ app_challenge, passkey?, link? }` → `{ url }` hos Skjold Cloud |
+| POST | `/api/auth/public/skjold/finish` | appen: `{ code, state, app_verifier }` → `{ token, user }` |
 | GET | `/api/auth/skjold/start?return=/login` | send brukeren til Skjold Cloud (web) |
 | GET | `/api/auth/skjold/start?app=skjoldklang://skjold-login&app_challenge=…` | samme, fra appen |
 | GET | `/api/auth/skjold/start?link=…` | koble Skjold-kontoen til brukeren som er logget inn |

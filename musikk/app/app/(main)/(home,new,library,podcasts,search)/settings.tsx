@@ -59,7 +59,7 @@ function AddressCard() {
       <T weight="bold">Adresser</T>
       <T size={13} color={colors.textDim}>Hjemme brukes den lokale adressen, ute den eksterne. Nå: {api.serverUrl.replace(/^https?:\/\//, '')}</T>
       <T size={12} weight="bold" color={colors.textDim}>LOKAL (HJEMME)</T>
-      <TextInput keyboardAppearance="dark" value={local} onChangeText={setLocal} placeholder="http://10.0.0.20:4747" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={s.input} accessibilityLabel="Lokal adresse" />
+      <TextInput keyboardAppearance="dark" value={local} onChangeText={setLocal} placeholder="http://192.168.1.20:4747" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={s.input} accessibilityLabel="Lokal adresse" />
       <T size={12} weight="bold" color={colors.textDim}>EKSTERN (UTE)</T>
       <TextInput keyboardAppearance="dark" value={external} onChangeText={setExternal} placeholder="https://skjold-musikk.smarthjemeksperten.no" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={s.input} accessibilityLabel="Ekstern adresse" />
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>

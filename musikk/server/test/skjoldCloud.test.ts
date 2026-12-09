@@ -29,11 +29,16 @@ interface FakeCloud {
   profiles: Record<string, { email?: string; name?: string; picture?: string }>;
   nonce: string;
   tokenCalls: { auth?: string; body: Record<string, string> }[];
+  /** Svar på pair/auto uten OIDC-klient (slik Skjold Cloud gjør når serveren ikke melder inn redirect-URI-er). */
+  noOidc: number;
+  /** Oppfør deg som en eldre Skjold Cloud som avviser skjoldklang:// som redirect-URI. */
+  rejectApp: boolean;
 }
 
 async function fakeCloud(): Promise<FakeCloud> {
   const app = Fastify();
-  const f: FakeCloud = { app, url: '', pairReplies: [200], pairs: [], puts: [], members: [], profiles: {}, nonce: '', tokenCalls: [] };
+  const f: FakeCloud = { app, url: '', pairReplies: [200], pairs: [], puts: [], members: [], profiles: {}, nonce: '', tokenCalls: [], noOidc: 0, rejectApp: false };
+  const appUri = (b: unknown) => ((b as { redirect_uris?: string[] }).redirect_uris ?? []).some((u) => u.startsWith('skjoldklang:'));
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_r, body, done) => done(null, Object.fromEntries(new URLSearchParams(String(body)))));
   app.post('/api/cloud/pair/auto', async (req, reply) => {
     f.pairs.push({ auth: req.headers.authorization, body: req.body as Record<string, unknown> });
@@ -41,19 +46,23 @@ async function fakeCloud(): Promise<FakeCloud> {
     const status = f.pairReplies.length > 1 ? f.pairReplies.shift()! : f.pairReplies[0]!;
     if (status === 401) return reply.status(401).send({ error: 'invalid_client' });
     if (status !== 200) return reply.status(status).send({ error: 'busy' });
+    if (f.rejectApp && appUri(req.body)) return reply.status(400).send({ error: 'invalid_request' });
+    const oidc = f.noOidc > 0 ? (f.noOidc--, null) : { issuer: `${f.url}/oidc`, client_id: 'klient-1', client_secret: CLIENT_SECRET };
     return {
-      server_id: 'srv_1', server_secret: SECRET,
-      oidc: { issuer: `${f.url}/oidc`, client_id: 'klient-1', client_secret: CLIENT_SECRET },
+      server_id: `srv_${f.pairs.length}`, server_secret: SECRET,
+      oidc,
       account: { sub: 'eier-1', email: 'eier@eksempel.no', name: 'Eier Eiersen', picture: 'https://bilde.eksempel.no/eier.png' },
       remote: { enabled: true, hostname: 'musikk.eksempel.no', url: REMOTE, tunnel_id: 't1', tunnel_token: TUNNEL },
     };
   });
-  app.put('/api/cloud/servers/:id', async (req) => {
+  app.put('/api/cloud/servers/:id', async (req, reply) => {
     f.puts.push({ auth: req.headers.authorization, body: req.body as Record<string, unknown> });
+    if (f.rejectApp && appUri(req.body)) return reply.status(400).send({ error: 'invalid_request' });
     return { ok: true };
   });
   app.get('/api/cloud/servers/:id/members', async (req, reply) => {
-    if (req.headers.authorization !== `Basic ${Buffer.from(`srv_1:${SECRET}`).toString('base64')}`) return reply.status(401).send({});
+    const id = (req.params as { id: string }).id;
+    if (req.headers.authorization !== `Basic ${Buffer.from(`${id}:${SECRET}`).toString('base64')}`) return reply.status(401).send({});
     return { members: f.members };
   });
   app.get('/oidc/.well-known/openid-configuration', async () => ({
@@ -97,6 +106,8 @@ beforeEach(() => {
   cloud.members = [];
   cloud.profiles = {};
   cloud.tokenCalls = [];
+  cloud.noOidc = 0;
+  cloud.rejectApp = false;
   spawned = [];
   timers = [];
 });
@@ -147,7 +158,8 @@ describe('Skjold Cloud: automatisk kobling', () => {
     expect(body).toMatchObject({
       kind: 'skjold-musikk', name: 'Skjold Musikk', port: 4747, upstream: '127.0.0.1',
       urls: { remote: '', local: ['http://192.168.1.20:4747'] },
-      redirect_uris: ['http://192.168.1.20:4747/api/auth/skjold/callback'],
+      // Den dype lenken i appen er alltid med, så Skjold Cloud alltid lager innloggingsklienten.
+      redirect_uris: ['http://192.168.1.20:4747/api/auth/skjold/callback', 'skjoldklang://skjold-login'],
     });
     expect(body.instance_id).toMatch(/^[A-Za-z0-9]{32}$/);
     // instance_id lages én gang og er varig.
@@ -319,7 +331,7 @@ describe('Logg inn med Skjold', () => {
 
   it('er av før serveren er koblet', async () => {
     const s = await server({ key: undefined });
-    expect((await s.app.inject({ url: '/api/auth/public/skjold' })).json()).toEqual({ enabled: false });
+    expect((await s.app.inject({ url: '/api/auth/public/skjold' })).json()).toMatchObject({ enabled: false, reason: expect.stringMatching(/ikke koblet til Skjold Cloud/) });
     const r = await s.app.inject({ url: '/api/auth/skjold/start' });
     expect(r.headers.location).toMatch(/^\/login\?skjold_error=/);
     await s.close();
@@ -329,7 +341,7 @@ describe('Logg inn med Skjold', () => {
     cloud.members = [{ sub: 'eier-1', email: 'eier@eksempel.no', name: 'Eier' }, { sub: 'medlem-1', email: 'mona@eksempel.no', name: 'Mona Medlem' }];
     const s = await server();
     await s.cloud.start();
-    expect((await s.app.inject({ url: '/api/auth/public/skjold' })).json()).toEqual({ enabled: true, passkey: true, passkeyAccountUrl: `${cloud.url}/konto/?side=sikkerhet` });
+    expect((await s.app.inject({ url: '/api/auth/public/skjold' })).json()).toEqual({ enabled: true, passkey: true, passkeyAccountUrl: `${cloud.url}/konto/?side=sikkerhet`, app: true, base: REMOTE });
 
     const owner = await loginWith(s, 'kode-eier');
     expect(owner.pathname).toBe('/login');
@@ -376,6 +388,102 @@ describe('Logg inn med Skjold', () => {
     const r = await s.app.inject({ url: '/api/auth/skjold/callback?code=kode-eier&state=finnes-ikke' });
     expect(r.headers.location).toMatch(/skjold_error=/);
     await s.close();
+  });
+});
+
+describe('Logg inn med Skjold: appen rett til Skjold Cloud (Android)', () => {
+  const b64url = (v: string) => createHash('sha256').update(v).digest('base64url');
+  const verifier = 'w'.repeat(48);
+
+  it('begin gir adressen hos Skjold Cloud med den dype lenken, finish krever app_verifier', async () => {
+    const s = await server();
+    await s.cloud.start();
+    const begin = await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/begin', payload: { app_challenge: b64url(verifier), passkey: true } });
+    expect(begin.statusCode).toBe(200);
+    const loc = new URL(begin.json().url as string);
+    expect(loc.origin + loc.pathname).toBe(`${cloud.url}/oidc/authorize`);
+    expect(loc.searchParams.get('redirect_uri')).toBe('skjoldklang://skjold-login');
+    expect(loc.searchParams.get('login_hint')).toBe('passkey');
+    cloud.nonce = loc.searchParams.get('nonce')!;
+    const state = loc.searchParams.get('state')!;
+
+    // Feil app_verifier: avvist, og flyten er brukt opp.
+    const bad = await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/finish', payload: { code: 'kode-eier', state, app_verifier: 'feil' } });
+    expect(bad.statusCode).toBe(401);
+    expect(cloud.tokenCalls).toHaveLength(0);
+    expect((await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/finish', payload: { code: 'kode-eier', state, app_verifier: verifier } })).statusCode).toBe(401);
+
+    const again = new URL((await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/begin', payload: { app_challenge: b64url(verifier) } })).json().url as string);
+    expect(again.searchParams.has('login_hint')).toBe(false);
+    cloud.nonce = again.searchParams.get('nonce')!;
+    const ok = await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/finish', payload: { code: 'kode-eier', state: again.searchParams.get('state'), app_verifier: verifier, device: 'android' } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().user).toMatchObject({ role: 'admin', skjold: true });
+    // Koden byttes med samme redirect_uri som i begin.
+    expect(cloud.tokenCalls.at(-1)!.body.redirect_uri).toBe('skjoldklang://skjold-login');
+
+    // En flyt fra begin kan ikke fullføres via web-tilbakekallet.
+    const third = new URL((await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/begin', payload: { app_challenge: b64url(verifier) } })).json().url as string);
+    const cb = await s.app.inject({ url: `/api/auth/skjold/callback?code=kode-eier&state=${third.searchParams.get('state')}` });
+    expect(cb.headers.location).toMatch(/^\/login\?skjold_error=/);
+
+    // Uten app_challenge: avvist.
+    expect((await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/begin', payload: {} })).statusCode).toBe(400);
+    await s.close();
+  });
+
+  it('begin uten kobling gir en klar feilmelding', async () => {
+    const s = await server({ key: undefined });
+    const r = await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/begin', payload: { app_challenge: b64url(verifier) } });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().error).toMatch(/ikke koblet til Skjold Cloud/);
+    await s.close();
+  });
+
+  it('en eldre Skjold Cloud som avviser den dype lenken: kobler uten, og appen bruker nettleserflyten', async () => {
+    cloud.rejectApp = true;
+    const s = await server();
+    await s.cloud.start();
+    expect(cloud.pairs).toHaveLength(2);
+    expect(cloud.pairs[1]!.body.redirect_uris).toEqual(['http://192.168.1.20:4747/api/auth/skjold/callback']);
+    expect(s.cloud.status().state).toBe('paired');
+    expect((await s.app.inject({ url: '/api/auth/public/skjold' })).json()).toMatchObject({ enabled: true, app: false, base: REMOTE });
+    expect((await s.app.inject({ method: 'POST', url: '/api/auth/public/skjold/begin', payload: { app_challenge: b64url(verifier) } })).statusCode).toBe(409);
+    await s.close();
+  });
+});
+
+describe('Skjold Cloud: kobling uten OIDC repareres', () => {
+  it('kobler på nytt med nøkkelen én gang når OIDC mangler, og «Logg inn med Skjold» slås på', async () => {
+    cloud.noOidc = 1;
+    const db = new Db(':memory:');
+    const s = await server({ db });
+    await s.cloud.start();
+    expect(cloud.pairs).toHaveLength(2);
+    // Andre gang med samme instance_id, og nå med Skjold-adressen fra første kobling.
+    expect(cloud.pairs[1]!.body.instance_id).toBe(cloud.pairs[0]!.body.instance_id);
+    expect(cloud.pairs[1]!.body.redirect_uris).toContain(`${REMOTE}/api/auth/skjold/callback`);
+    expect(s.cloud.oidcEnabled()).toBe(true);
+    expect(s.cloud.serverId()).toBe('srv_2');
+    expect((await s.app.inject({ url: '/api/auth/public/skjold' })).json()).toMatchObject({ enabled: true, app: true });
+    await s.close();
+  });
+
+  it('prøver bare én gang per nøkkel, og forteller admin hva som må gjøres', async () => {
+    cloud.noOidc = 5;
+    const db = new Db(':memory:');
+    const s = await server({ db });
+    await s.cloud.start();
+    expect(cloud.pairs).toHaveLength(2);
+    expect(s.cloud.oidcEnabled()).toBe(false);
+    expect(s.cloud.status().message).toMatch(/Koble fra og til igjen/);
+    await s.close();
+    const again = await server({ db });
+    await again.cloud.start();
+    expect(cloud.pairs).toHaveLength(2);
+    const pub = (await again.app.inject({ url: '/api/auth/public/skjold' })).json();
+    expect(pub).toMatchObject({ enabled: false, reason: expect.stringMatching(/uten innlogging/) });
+    await again.close();
   });
 });
 
