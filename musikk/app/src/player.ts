@@ -8,6 +8,9 @@ import type { Output, Track } from './types';
 import { rememberSession } from './sessions';
 import { saveEpisodeProgress } from './podcast';
 import { getItem, setItem } from './storage';
+import { RECOVER_DELAYS, parseSaved, resumeQueue, snapshot, type SavedPlayer } from './playerSession';
+import { readSavedPlayer, writeSavedPlayer } from './playerSessionStore';
+import { toast } from './toast';
 
 
 // Låseskjermen, Dynamic Island og Kontrollsenter: forrige/neste sang (iOS skjuler knappene uten disse),
@@ -46,6 +49,10 @@ export interface PlayerState {
   connecting?: boolean;
   /** Siste feil ved casting (vises i enhetsmenyen). */
   connectError?: string | null;
+  /** Strømmen falt ut (nettverk eller serveren startet på nytt), og vi prøver å få den tilbake. */
+  reconnecting?: boolean;
+  /** Køen fra forrige gang (etter en ny sideinnlasting eller omstart av appen): «Fortsett: <sang>». */
+  resumable?: { title: string; artist: string; coverId?: string; positionSec: number } | null;
 }
 
 const initial: PlayerState = { queue: [], index: -1, playing: false, buffering: false, positionSec: 0, durationSec: 0, shuffle: false, repeat: 'none', volume: 1, sleepAt: null, output: null, context: null, bookRate: 1 };
@@ -70,8 +77,126 @@ class Player {
   get = () => this.state;
 
   private set(patch: Partial<PlayerState>) {
+    const prev = this.state;
     this.state = { ...this.state, ...patch };
+    if (this.state.queue !== prev.queue || this.state.index !== prev.index || this.state.context !== prev.context) this.persistSoon();
     this.listeners.forEach((l) => l());
+  }
+
+  // ---------- husk køen (fortsett der du slapp etter en sideinnlasting) ----------
+  private saved: SavedPlayer | null = null;
+  private persistTimer: ReturnType<typeof setTimeout> | null = null;
+  private persistedAt = 0;
+
+  private who() {
+    return { server: api.serverUrl, user: api.user?.id ?? null };
+  }
+
+  /** Lagre køen og plassen nå. Gjør ingenting når ingenting spilles (da beholdes den forrige køen). */
+  persist() {
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    this.persistTimer = null;
+    if (!api.loggedIn) return;
+    const snap = snapshot({ ...this.state, positionSec: this.lastPos || this.state.positionSec }, this.who());
+    if (!snap) return;
+    this.persistedAt = Date.now();
+    writeSavedPlayer(JSON.stringify(snap));
+  }
+
+  private persistSoon() {
+    if (this.persistTimer) return;
+    this.persistTimer = setTimeout(() => this.persist(), 1000);
+  }
+
+  /** Les køen fra forrige gang (når innloggingen er klar). Vises som «Fortsett» så lenge ingenting spilles. */
+  loadSaved() {
+    if (!api.ready || this.state.queue.length) return;
+    if (!api.loggedIn) {
+      this.saved = null;
+      if (this.state.resumable) this.set({ resumable: null });
+      return;
+    }
+    const s = parseSaved(readSavedPlayer(), this.who());
+    this.saved = s;
+    const t = s?.queue[s.index];
+    const resumable = s && t ? { title: t.title, artist: t.artist, coverId: t.coverId, positionSec: s.positionSec } : null;
+    if (JSON.stringify(resumable) !== JSON.stringify(this.state.resumable ?? null)) this.set({ resumable });
+  }
+
+  /** «Fortsett: <sang>»: start køen fra forrige gang der du slapp. */
+  async resume(): Promise<boolean> {
+    const s = this.saved;
+    if (!s || this.state.queue.length) return false;
+    const r = resumeQueue(s);
+    await this.playList(r.queue, r.index, { context: s.context ?? undefined, startAt: r.startAt, keepOrder: true });
+    return true;
+  }
+
+  // ---------- strømmen faller ut (nettverk, serveren starter på nytt) ----------
+  /** Om musikken skal spille (det du sist valgte). Holdes når strømmen feiler, så vi vet at vi skal prøve igjen. */
+  private wantPlay = false;
+  /** Siste plass i sangen mens den faktisk spilte (feilmeldingen kan komme med 0). */
+  private lastPos = 0;
+  private recoverTimer: ReturnType<typeof setTimeout> | null = null;
+  private recoverTries = 0;
+  private playingSince = 0;
+  /** Køen bygges på nytt: spor-byttet som følger, er ikke et ekte bytte. */
+  private rebuilding: { index: number; until: number } | null = null;
+
+  /** Har avspillingen stoppet på grunn av en feil (ikke fordi du trykket pause eller køen er slutt)? */
+  private failed(s: AudioPlaylistStatus): boolean {
+    if (!s.trackCount) return false;
+    // Web: <audio>-elementet sier det selv (MEDIA_ERR_NETWORK når strømmen brytes og ikke kommer tilbake).
+    // På iPhone og Android prøver systemspilleren (AVPlayer/ExoPlayer) igjen selv, og statusen skiller ikke en feil
+    // sikkert fra en sang som laster. Der gjør vi ingenting ekstra.
+    if (Platform.OS !== 'web') return false;
+    const media = (this.playlist as unknown as { _currentMedia?: { error: unknown } | null } | undefined)?._currentMedia;
+    return media === undefined ? !s.isLoaded && !s.isBuffering && !s.playing : Boolean(media?.error);
+  }
+
+  /** Prøv igjen med samme sang fra samme sted, med økende pause (1 s, 2 s, 4 s … opptil 1 min). */
+  private scheduleRecover() {
+    if (this.recoverTimer || this.state.output || !this.current) return;
+    const delay = RECOVER_DELAYS[this.recoverTries];
+    if (delay === undefined) {
+      this.wantPlay = false;
+      this.set({ reconnecting: false, buffering: false });
+      toast('Mistet kontakten med serveren. Trykk på spill for å prøve igjen.', 5000);
+      return;
+    }
+    this.set({ reconnecting: true, buffering: true });
+    this.recoverTimer = setTimeout(() => void this.tryRecover(), delay);
+  }
+
+  private async tryRecover() {
+    this.recoverTimer = null;
+    this.recoverTries++;
+    const t = this.current;
+    const st = this.playlist?.currentStatus;
+    if (!this.wantPlay || this.state.output || !t || (st && !this.failed(st))) {
+      this.set({ reconnecting: false });
+      return;
+    }
+    // Svarer ikke serveren ennå (omstart etter oppdatering tar 5–30 s), venter vi litt til.
+    const fromServer = !offline.localUri(t.id) && !t.url;
+    if (fromServer && !(await api.health())) return this.scheduleRecover();
+    await this.rebuild(this.state.index, this.lastPos || this.state.positionSec);
+  }
+
+  /** Bygg køen i spilleren på nytt og start sangen igjen fra `pos` (ny forbindelse og ferske adresser). */
+  private async rebuild(index: number, pos: number) {
+    const pl = await this.ensure();
+    const queue = this.state.queue;
+    if (!queue[index]) return;
+    this.rebuilding = { index, until: Date.now() + 3000 };
+    pl.clear();
+    queue.forEach((t) => pl.add(this.source(t)));
+    pl.skipTo(index);
+    this.pendingSeek = pos > 3 ? pos : null;
+    this.wantPlay = true;
+    this.applyBookRate();
+    pl.play();
+    this.updateLockScreen();
   }
 
   get current(): Track | undefined {
@@ -98,6 +223,26 @@ class Player {
     if (s.playing && this.lastTick) this.listenedMs += Math.min(now - this.lastTick, 2000);
     this.lastTick = s.playing ? now : 0;
     const wasPlaying = this.state.playing;
+    // Feilet strømmen mens musikken skulle spille? Da prøver vi igjen i stedet for å bare stoppe.
+    const failed = s.trackCount > 0 && !s.playing && this.failed(s);
+    if (s.trackCount > 0) {
+      if (s.playing) this.wantPlay = true;
+      else if (wasPlaying && !failed && !this.recoverTimer) this.wantPlay = false; // pause, eller køen er slutt
+    }
+    if (s.playing && s.currentTime > 0) this.lastPos = s.currentTime;
+    if (s.playing) {
+      if (!this.playingSince) this.playingSince = now;
+      if (now - this.playingSince > 10_000 && (this.recoverTries || this.state.reconnecting)) {
+        this.recoverTries = 0;
+        this.set({ reconnecting: false });
+      }
+    } else this.playingSince = 0;
+    if (failed && this.wantPlay) {
+      this.scheduleRecover();
+      // Vis det som «laster», ikke som stoppet, mens vi prøver igjen.
+      this.set({ playing: false, buffering: true, durationSec: s.duration || (this.current?.durationMs ?? 0) / 1000 });
+      return;
+    }
     this.set({ playing: s.playing, buffering: s.isBuffering, positionSec: s.currentTime, durationSec: s.duration || (this.current?.durationMs ?? 0) / 1000 });
     const t = this.current;
     if (t && !t.podcast && !t.book && s.playing) this.maybeAutoplay(t);
@@ -107,6 +252,8 @@ class Player {
       this.pendingSeek = null;
       if (at < s.duration - 5) this.seek(at);
     }
+    // Husk køen og plassen på enheten (hvert 5. sekund mens det spilles, og når det stopper).
+    if (t && ((s.playing && now - this.persistedAt > 5000) || (wasPlaying && !s.playing))) this.persist();
     // Husk plassen i lista (hvert 5. sekund mens det spilles).
     if (t && this.state.context && s.playing && now - this.sessionSaved > 5000) {
       this.sessionSaved = now;
@@ -293,6 +440,15 @@ class Player {
 
   private onTrackChanged(prev: number, next: number) {
     this.warmAhead(next + 1);
+    this.lastPos = 0;
+    // Køen ble bygget på nytt etter at strømmen falt ut: samme sang, ikke et ekte bytte.
+    const rb = this.rebuilding;
+    if (rb && Date.now() < rb.until && next === rb.index) {
+      this.rebuilding = null;
+      this.set({ index: next });
+      this.updateLockScreen();
+      return;
+    }
     // Når køen byttes, kan iOS sende en forsinket «spor byttet» fra den gamle køen, så avspillingen
     // hopper én sang frem. Rett etter et trykk holder vi fast på sangen du valgte (én gang).
     const pin = this.pinned;
@@ -436,10 +592,17 @@ class Player {
   /** Spill en liste fra en gitt sang. Erstatter køen. */
   private pendingSeek: number | null = null;
 
-  async playList(tracks: Track[], startIndex = 0, opts: { context?: string; startAt?: number } = {}) {
+  async playList(tracks: Track[], startIndex = 0, opts: { context?: string; startAt?: number; keepOrder?: boolean } = {}) {
     if (!tracks.length) return;
     this.pendingSeek = opts.startAt && opts.startAt > 3 ? opts.startAt : null;
-    this.set({ context: opts.context ?? null });
+    // Ny kø: ingen «Fortsett» lenger, og ingen gamle forsøk på å få strømmen tilbake.
+    if (this.recoverTimer) clearTimeout(this.recoverTimer);
+    this.recoverTimer = null;
+    this.recoverTries = 0;
+    this.rebuilding = null;
+    this.lastPos = opts.startAt ?? 0;
+    this.saved = null;
+    this.set({ context: opts.context ?? null, resumable: null, reconnecting: false });
     const out = this.remoteId();
     if (out) {
       this.flushPlay(this.current);
@@ -458,7 +621,7 @@ class Player {
     let index = startIndex;
     this.originalOrder = null;
     this.bookSeek = null;
-    if (this.state.shuffle && !tracks[startIndex]?.book) {
+    if (this.state.shuffle && !opts.keepOrder && !tracks[startIndex]?.book) {
       this.originalOrder = tracks;
       const first = tracks[startIndex];
       queue = [first, ...shuffled(tracks.filter((_, i) => i !== startIndex))];
@@ -471,6 +634,7 @@ class Player {
     this.set({ queue, index, positionSec: 0 });
     this.warmAhead(index + 1);
     this.applyBookRate();
+    this.wantPlay = true;
     pl.play();
     try {
       pl.setActiveForLockScreen(true, this.metadata(queue[index]), lockOpts(queue[index]));
@@ -520,10 +684,24 @@ class Player {
   toggle() {
     if (this.remote(this.state.playing ? 'pause' : 'play', undefined, { playing: !this.state.playing })) return;
     const pl = this.playlist;
-    if (!pl) return;
-    if (this.state.playing) pl.pause();
-    else {
+    // Ingenting lastet ennå (ny sideinnlasting): fortsett køen fra forrige gang.
+    if (!pl || !this.state.queue.length) return void this.resume();
+    if (this.recoverTimer) clearTimeout(this.recoverTimer);
+    this.recoverTimer = null;
+    this.recoverTries = 0;
+    if (this.state.playing) {
+      this.wantPlay = false;
+      pl.pause();
+      this.persist();
+    } else {
       void this.refreshLockScreen();
+      this.wantPlay = true;
+      // Strømmen falt ut (vi prøver igjen, eller har gitt opp): start sangen på nytt fra samme sted med en gang.
+      if (this.state.reconnecting || this.failed(pl.currentStatus)) {
+        this.recoverTries = 0;
+        void this.rebuild(this.state.index, this.lastPos || this.state.positionSec);
+        return;
+      }
       pl.play();
     }
   }
@@ -569,6 +747,7 @@ class Player {
   seek(sec: number) {
     if (this.remote('seek', sec, { positionSec: sec })) return;
     this.playlist?.seekTo(sec).catch(() => undefined);
+    this.lastPos = sec;
     this.set({ positionSec: sec });
   }
 
@@ -632,6 +811,17 @@ function shuffled<T>(arr: T[]): T[] {
 }
 
 export const player = new Player();
+// «Fortsett der du slapp»: køen fra forrige gang leses når innloggingen er klar (og på nytt ved ny innlogging).
+api.subscribe(() => player.loadSaved());
+player.loadSaved();
+// Nettleseren: lagre plassen før fanen lukkes, lastes på nytt eller legges bort (Chrome kan kaste ut faner i
+// bakgrunnen for å spare minne, og laster dem på nytt når du kommer tilbake).
+if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => player.persist());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') player.persist();
+  });
+}
 // Hastigheten for lydbøker huskes mellom gangene appen åpnes.
 void getItem('klang.bookRate').then((v) => {
   const r = Number(v);
