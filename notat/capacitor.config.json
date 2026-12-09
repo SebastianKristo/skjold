@@ -6,13 +6,21 @@
   "ios": {
     "contentInset": "never",
     "scrollEnabled": false,
-    "preferredContentMode": "mobile"
+    "preferredContentMode": "mobile",
+    "backgroundColor": "#1f1f1f"
   },
   "android": {
     "allowMixedContent": true
   },
   "plugins": {
-    "Keyboard": { "resize": "native", "resizeOnFullScreen": true },
-    "StatusBar": { "style": "DARK", "backgroundColor": "#0b0b0c", "overlaysWebView": false }
+    "Keyboard": {
+      "resize": "native",
+      "resizeOnFullScreen": true
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#0b0b0c",
+      "overlaysWebView": false
+    }
   }
 }

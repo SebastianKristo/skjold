@@ -17,6 +17,9 @@ iOS (iPhone og iPad):
 - Laveste iOS-versjon 15.0 i appen og alle tilleggene (Xcode 26 støtter ikke 14).
 - Scener (UIScene): iOS 27 stopper apper uten scener ved oppstart. Capacitor-malen har ingen, så vi legger til en
   SceneDelegate i AppDelegate.swift og scenelisten i Info.plist. Lenker (skjoldnotat://) sendes videre til Capacitor.
+- Bakgrunnen bak appvisningen (vinduet, visningskontrolleren og WKWebView) får appens grå/hvite bakgrunn, som følger
+  lyst/mørkt tema. Ellers er det svart bak tastaturet, og de runde hjørnene på tastaturet får svarte flekker.
+  Velger brukeren et annet tema enn systemet, setter src/native.js samme farge via Utskrift.bakgrunn.
 
 Bruk: python3 scripts/native-app.py android|ios
 """
@@ -101,6 +104,7 @@ def ios():
     ios_versjon()
 
 
+SCENE_MERKE = '// Skjold Notat: scener (UIScene).'
 SCENE = '''
 
 // Skjold Notat: scener (UIScene). iOS 27 stopper apper uten scener ved oppstart (lagt til av scripts/native-app.py).
@@ -111,6 +115,9 @@ class SkjoldSceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        // Appens bakgrunn bak tastaturet og under appvisningen (ellers svart i hjørnene ved tastaturet)
+        SkjoldBakgrunn.mal(window)
+        DispatchQueue.main.async { [weak self] in SkjoldBakgrunn.mal(self?.window) }
         if let url = connectionOptions.urlContexts.first?.url { åpne(url) }
         if let aktivitet = connectionOptions.userActivities.first { fortsett(aktivitet) }
     }
@@ -129,14 +136,46 @@ class SkjoldSceneDelegate: UIResponder, UIWindowSceneDelegate {
         _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: aktivitet, restorationHandler: { _ in })
     }
 }
+
+// Skjold Notat: bakgrunnen bak appvisningen. Med tastaturet i «native»-modus krymper WKWebView, og det som ligger bak
+// (vinduet) synes rundt de runde hjørnene på tastaturet. Samme farge som --bg i appen: #1f1f1f i mørkt, hvit i lyst.
+enum SkjoldBakgrunn {
+    static let farge = UIColor { trekk in
+        trekk.userInterfaceStyle == .dark ? UIColor(red: 0x1f / 255.0, green: 0x1f / 255.0, blue: 0x1f / 255.0, alpha: 1) : .white
+    }
+
+    static func mal(_ vindu: UIWindow?, _ farge: UIColor = SkjoldBakgrunn.farge) {
+        guard let vindu = vindu else { return }
+        vindu.backgroundColor = farge
+        // viewIfLoaded: appvisningen lastes ikke for tidlig (kalles igjen når den er på plass)
+        guard let visning = vindu.rootViewController?.viewIfLoaded else { return }
+        visning.backgroundColor = farge
+        if let web = finnWeb(visning) {
+            web.backgroundColor = farge
+            web.scrollView.backgroundColor = farge
+            web.superview?.backgroundColor = farge
+        }
+    }
+
+    private static func finnWeb(_ v: UIView) -> WKWebView? {
+        if let w = v as? WKWebView { return w }
+        for u in v.subviews { if let w = finnWeb(u) { return w } }
+        return nil
+    }
+}
 '''
 
 
 def ios_scene():
     fil = os.path.join(root, 'ios/App/App/AppDelegate.swift')
     t = open(fil).read()
-    if 'SkjoldSceneDelegate' not in t:
-        open(fil, 'w').write(t.rstrip() + '\n' + SCENE)
+    # Eldre utgave av blokken (uten bakgrunnen) byttes ut, så skriptet kan kjøres på et ios/ som finnes fra før
+    i = t.find(SCENE_MERKE)
+    if i >= 0:
+        t = t[:i]
+    if 'import WebKit' not in t:
+        t = t.replace('import UIKit', 'import UIKit\nimport WebKit', 1)
+    open(fil, 'w').write(t.rstrip() + '\n' + SCENE)
 
 
 IOS_MIN = '15.0'

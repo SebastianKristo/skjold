@@ -27,7 +27,31 @@ export const Icon = {
   plus: ({ size = 18 }) => <S size={size}><path d="M12 5v14M5 12h14" /></S>,
   users: ({ size = 18 }) => <S size={size}><circle cx="9" cy="9" r="3.2" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 6.2a3 3 0 0 1 0 5.6M17.5 14.2a5 5 0 0 1 3 4.8" /></S>,
   mic: ({ size = 18 }) => <S size={size}><rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" /></S>,
-  download: ({ size = 18 }) => <S size={size}><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" /></S>
+  download: ({ size = 18 }) => <S size={size}><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" /></S>,
+  // Linjeikoner til glassmenyen (··· på siden): samme strek og størrelse overalt
+  copy: ({ size = 18 }) => <S size={size}><rect x="8.5" y="8.5" width="11" height="11" rx="2.5" /><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></S>,
+  dup: ({ size = 18 }) => <S size={size}><rect x="4.5" y="4.5" width="11" height="11" rx="2.5" /><path d="M19.5 9v8.5a2 2 0 0 1-2 2H9" /><path d="M10 7.5v5M7.5 10h5" /></S>,
+  move: ({ size = 18 }) => <S size={size}><path d="M4 8.5V7a2 2 0 0 1 2-2h3.5l2 2H18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1" /><path d="M3 12.5h9M9.5 10l2.5 2.5L9.5 15" /></S>,
+  history: ({ size = 18 }) => <S size={size}><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9" /><path d="M4.5 5v4h4M12 8v4.2l2.8 1.8" /></S>,
+  chart: ({ size = 18 }) => <S size={size}><path d="M5 19.5V13M10 19.5V9M15 19.5v-5M20 19.5V5.5M3.5 19.5h17" /></S>,
+  sliders: ({ size = 18 }) => <S size={size}><path d="M4.5 7h8M16.5 7h3M4.5 17h3M11.5 17h8" /><circle cx="14.5" cy="7" r="2" /><circle cx="9.5" cy="17" r="2" /></S>,
+  sparkle: ({ size = 18 }) => <S size={size}><path d="M12 3.5c.6 4.3 2.2 5.9 6.5 6.5-4.3.6-5.9 2.2-6.5 6.5-.6-4.3-2.2-5.9-6.5-6.5 4.3-.6 5.9-2.2 6.5-6.5z" /><path d="M18 15.5c.3 1.6.9 2.2 2.5 2.5-1.6.3-2.2.9-2.5 2.5-.3-1.6-.9-2.2-2.5-2.5 1.6-.3 2.2-.9 2.5-2.5z" /></S>,
+  dots: ({ size = 18 }) => <S size={size}><circle cx="12" cy="12" r="8" /><path d="M8.5 12h.01M12 12h.01M15.5 12h.01" strokeWidth="2.4" /></S>,
+  chevron: ({ size = 14 }) => <S size={size}><path d="m9.5 6 6 6-6 6" strokeWidth="2" /></S>,
+  chevronLeft: ({ size = 14 }) => <S size={size}><path d="m14.5 6-6 6 6 6" strokeWidth="2" /></S>,
+  textSize: ({ size = 18 }) => <S size={size}><path d="M3.5 7h10M8.5 7v12M14 12h6.5M17.25 12v7" /></S>,
+  width: ({ size = 18 }) => <S size={size}><path d="M4 12h16M7.5 8.5 4 12l3.5 3.5M16.5 8.5 20 12l-3.5 3.5" /><path d="M4 4.5v2M20 4.5v2M4 17.5v2M20 17.5v2" /></S>,
+  lines: ({ size = 18 }) => <S size={size}><path d="M5 7h14M5 12h14M5 17h9" /></S>,
+  shield: ({ size = 18 }) => <S size={size}><path d="M12 3.5 19 6v5.5c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9V6z" /><path d="m9 12 2.2 2.2L15.5 10" /></S>,
+  book: ({ size = 18 }) => <S size={size}><path d="M5 5.5A2 2 0 0 1 7 3.5h12v14H7a2 2 0 0 0-2 2z" /><path d="M5 19.5a2 2 0 0 0 2 2h12v-4" /></S>,
+  template: ({ size = 18 }) => <S size={size}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M4 9.5h16M10 9.5V20" /></S>,
+  upload: ({ size = 18 }) => <S size={size}><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14" /></S>,
+  mail: ({ size = 18 }) => <S size={size}><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><path d="m4.5 7.5 7.5 5.5 7.5-5.5" /></S>,
+  cloud: ({ size = 18 }) => <S size={size}><path d="M7 18.5a4 4 0 0 1-.6-8 5.5 5.5 0 0 1 10.7 1.2A3.4 3.4 0 0 1 17 18.5z" /><path d="M12 16v-5M9.8 13 12 10.8l2.2 2.2" /></S>,
+  toTop: ({ size = 18 }) => <S size={size}><path d="M5 4.5h14M12 20V9M7.5 13.5 12 9l4.5 4.5" /></S>,
+  newTab: ({ size = 18 }) => <S size={size}><path d="M19.5 13v4.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2H11" /><path d="M14 4.5h5.5V10M19.5 4.5 11 13" /></S>,
+  window: ({ size = 18 }) => <S size={size}><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><path d="M3.5 9h17M6.5 7h.01M8.8 7h.01" /></S>,
+  share2: ({ size = 18 }) => <S size={size}><path d="M12 3.5v11M8 7.5l4-4 4 4" /><path d="M6 11v7.5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V11" /></S>
 };
 
 // Skjold-merket. Strekene følger tekstfargen; den midterste er gull.

@@ -13,6 +13,8 @@
   --gold-mark:#d9a441; --gold-text:#f0c46a; --logo-bg:#1a1a1c; --logo-fg:#f2f2ee; --selection:rgba(240,196,106,.30);
   color-scheme: dark;
 }
+/* Mobil-toppen: avatar, Hjem-kapselen og knappene ved siden av */
+:root { --m-avatar:var(--s5); --m-pill:var(--s3); --m-pill-on:var(--s5); }
 :root[data-theme="light"] {
   --bg:#ffffff; --s0:#f4f4f2; --s1:#f7f7f5; --s2:#f2f2ee; --s3:#efefeb; --s4:#e9e9e5; --s5:#e3e3df; --s6:#dcdcd7; --s7:#cfcfc9; --press:#f1f1ed;
   --line:#ececea; --line2:#e4e4df;
@@ -37,6 +39,22 @@
   --gold-mark:#d9a441; --gold-text:#a87a1e; --logo-bg:#0b0b0c; --logo-fg:#f2f2ee; --selection:rgba(217,164,65,.28);
   color-scheme: light;
 } }
+/* iPhone og iPad: samme grå bakgrunn og flater som vanlige iOS-apper (mørkt tema) */
+:root[data-app="ios"] {
+  --bg:#1f1f1f; --s0:#232323; --s1:#252525; --s2:#282828; --s3:#2c2c2c; --s4:#333333; --s5:#3a3a3a; --s6:#434343; --s7:#505050; --press:#2a2a2a;
+  --line:#2f2f2f; --line2:#333333; --glass:rgba(61,61,61,.88); --menu:rgba(44,44,44,.98); --logo-bg:#2c2c2c;
+  --m-avatar:#464646; --m-pill:#2b2b2b; --m-pill-on:#373737;
+}
+:root[data-app="ios"][data-theme="light"] {
+  --bg:#ffffff; --s0:#f4f4f2; --s1:#f7f7f5; --s2:#f2f2ee; --s3:#efefeb; --s4:#e9e9e5; --s5:#e3e3df; --s6:#dcdcd7; --s7:#cfcfc9; --press:#f1f1ed;
+  --line:#ececea; --line2:#e4e4df; --glass:rgba(250,250,248,.86); --menu:rgba(255,255,255,.98); --logo-bg:#0b0b0c;
+  --m-avatar:#e9e9e5; --m-pill:#f2f2ee; --m-pill-on:#e6e6e1;
+}
+@media (prefers-color-scheme: light) { :root[data-app="ios"][data-theme="system"] {
+  --bg:#ffffff; --s0:#f4f4f2; --s1:#f7f7f5; --s2:#f2f2ee; --s3:#efefeb; --s4:#e9e9e5; --s5:#e3e3df; --s6:#dcdcd7; --s7:#cfcfc9; --press:#f1f1ed;
+  --line:#ececea; --line2:#e4e4df; --glass:rgba(250,250,248,.86); --menu:rgba(255,255,255,.98); --logo-bg:#0b0b0c;
+  --m-avatar:#e9e9e5; --m-pill:#f2f2ee; --m-pill-on:#e6e6e1;
+} }
 :root[data-contrast="high"] { --muted: var(--text3); --muted2: var(--text3); --faint: var(--muted); --line: var(--s7); --line2: var(--s7); }
 #root { zoom: var(--zoom, 1); }
 html, body, #root { margin: 0; height: 100%; background: var(--bg); }
@@ -49,7 +67,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { color: var(--text); font-family: var(--font); caret-color: var(--accent); -webkit-font-smoothing: antialiased; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; }
-.press:active, .press:hover { background: var(--press) !important; }
+.press:active { background: var(--press) !important; }
+@media (hover: hover) { .press:hover { background: var(--press) !important; } }
+/* På telefonen: ingen :hover/:active-farge (den ble hengende igjen der fingeren startet en scroll). Bare .trykkes. */
+:root[data-app] .press:active:not(.trykkes) { background: transparent !important; }
+:root[data-app] .press.trykkes { background: var(--press) !important; }
 .editable:empty::before { content: attr(data-ph); color: var(--faint); pointer-events: none; }
 /* /-menyen: svakt hint etter «/» til du begynner å filtrere */
 .blk[data-slash=tom] .editable::after { content: 'Skriv for å filtrere …'; color: var(--faint); margin-left: 6px; pointer-events: none; }
@@ -84,7 +106,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .blk-gutter { position: absolute; left: -54px; display: flex; gap: 1px; opacity: 0; transition: opacity 100ms; user-select: none; -webkit-user-select: none; }
 .blk:hover > .blk-gutter { opacity: 1; }
 .blk-btn { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 5px; color: var(--faint); cursor: pointer; font-size: 13px; letter-spacing: -3px; }
-.blk-btn:hover { background: var(--s4); color: var(--muted); }
+@media (hover: hover) { .blk-btn:hover { background: var(--s4); color: var(--muted); } }
 .blk-handle { cursor: grab; touch-action: none; }
 /* Berøring (iPad): ingen hover, så håndtaket vises på blokken du skriver i */
 @media (hover: none) { .blk:focus-within > .blk-gutter { opacity: 1; } .blk-btn { width: 30px; height: 30px; } .blk-gutter { left: -66px; } }
@@ -100,12 +122,12 @@ a.wikilink.missing { color: var(--muted); text-decoration-style: dashed; text-de
 .db-row:hover .row-open, .press:hover .row-open { opacity: 1; }
 @media (hover: none) { .db-row .row-open { opacity: 1; } }
 .db-card { transition: box-shadow 120ms, transform 120ms; }
-.db-card:hover { box-shadow: inset 0 0 0 1px var(--s7) !important; }
+@media (hover: hover) { .db-card:hover { box-shadow: inset 0 0 0 1px var(--s7) !important; } }
 .cal-cell .cal-add { opacity: 0; } .cal-cell:hover .cal-add { opacity: 1; }
 .db table th:last-child, .db table td:last-child { border-right: 0 !important; }
 .db input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(.6); }
 :root[data-theme="light"] .db input[type="date"]::-webkit-calendar-picker-indicator { filter: none; }
-.sidebar .press:hover { background: var(--s3) !important; }
+@media (hover: hover) { .sidebar .press:hover { background: var(--s3) !important; } }
 @media (max-width: 1100px) { .palette-preview { display: none; } }
 
 /* Kolonner */
@@ -120,9 +142,10 @@ a.wikilink.missing { color: var(--muted); text-decoration-style: dashed; text-de
 
 /* Matte */
 .m-block { background: transparent; transition: background .12s; }
-.m-block:hover, .m-block:focus-visible { background: var(--s2); }
+@media (hover: hover) { .m-block:hover { background: var(--s2); } }
+.m-block:focus-visible { background: var(--s2); }
 .m-inline, .m-display { cursor: pointer; border-radius: 4px; }
-.m-inline:hover, .m-display:hover { background: var(--s3); }
+@media (hover: hover) { .m-inline:hover, .m-display:hover { background: var(--s3); } }
 .m-display { display: block; text-align: center; margin: 6px 0; overflow-x: auto; }
 .m-raw { font-family: var(--mono); font-size: .9em; color: var(--muted); cursor: pointer; }
 .katex { font-size: 1.08em; }
@@ -152,4 +175,44 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 @media (prefers-reduced-motion: reduce) {
   .anim-tone, .anim-pop, .anim-pop-opp, .link-menu, .slash-menu, .anim-ark, .anim-side-ark, .anim-dialog, .anim-toast, .anim-side { animation: none !important; }
   :root[data-app] .trykkes { transform: none !important; }
+}
+
+/* ---------- Glassmenyen (··· på siden): gjennomsiktig glass som i iOS 26, eget Skjold-uttrykk ---------- */
+:root {
+  --gm-bg: rgba(38, 38, 41, .58); --gm-edge: rgba(255, 255, 255, .14); --gm-hi: rgba(255, 255, 255, .16);
+  --gm-sep: rgba(255, 255, 255, .09); --gm-pill: rgba(255, 255, 255, .075); --gm-press: rgba(255, 255, 255, .1);
+  --gm-ikon: rgba(235, 235, 240, .78); --gm-skygge: 0 28px 70px rgba(0, 0, 0, .5), 0 6px 18px rgba(0, 0, 0, .28);
+}
+:root[data-theme="light"] {
+  --gm-bg: rgba(252, 252, 250, .62); --gm-edge: rgba(0, 0, 0, .07); --gm-hi: rgba(255, 255, 255, .9);
+  --gm-sep: rgba(0, 0, 0, .08); --gm-pill: rgba(0, 0, 0, .045); --gm-press: rgba(0, 0, 0, .06);
+  --gm-ikon: rgba(30, 30, 34, .72); --gm-skygge: 0 24px 60px rgba(0, 0, 0, .16), 0 4px 14px rgba(0, 0, 0, .08);
+}
+@media (prefers-color-scheme: light) { :root[data-theme="system"] {
+  --gm-bg: rgba(252, 252, 250, .62); --gm-edge: rgba(0, 0, 0, .07); --gm-hi: rgba(255, 255, 255, .9);
+  --gm-sep: rgba(0, 0, 0, .08); --gm-pill: rgba(0, 0, 0, .045); --gm-press: rgba(0, 0, 0, .06);
+  --gm-ikon: rgba(30, 30, 34, .72); --gm-skygge: 0 24px 60px rgba(0, 0, 0, .16), 0 4px 14px rgba(0, 0, 0, .08);
+} }
+:root[data-contrast="high"] { --gm-bg: var(--menu); --gm-edge: var(--s7); --gm-ikon: var(--text); }
+.glass-meny {
+  background: var(--gm-bg);
+  -webkit-backdrop-filter: blur(28px) saturate(185%); backdrop-filter: blur(28px) saturate(185%);
+  border-radius: 28px; padding: 8px;
+  box-shadow: var(--gm-skygge), inset 0 0 0 .5px var(--gm-edge), inset 0 1px 0 var(--gm-hi);
+  transform-origin: top right; animation: glass-inn 420ms cubic-bezier(.32, 1.28, .5, 1) backwards;
+  overscroll-behavior: contain; scrollbar-width: none;
+}
+.glass-meny::-webkit-scrollbar { display: none; }
+/* Ingen glasseffekt i nettleseren: nesten tett flate i stedet */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass-meny { background: var(--menu); } }
+@keyframes glass-inn { from { opacity: 0; transform: scale(.55) translate(6px, -10px); } 40% { opacity: 1; } }
+.glass-meny .gm-rad, .glass-meny .gm-snar { cursor: pointer; transition: background 140ms, transform 260ms var(--fjær); }
+.glass-meny .gm-rad:hover, .glass-meny .gm-snar:hover { background: var(--gm-press); }
+.glass-meny .gm-rad:active, .glass-meny .gm-snar:active { background: var(--gm-press); }
+.glass-meny .gm-sok:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+.glass-meny .gm-sep { height: 1px; margin: 5px 14px; background: var(--gm-sep); }
+@media (min-resolution: 2dppx) { .glass-meny .gm-sep { height: .5px; } }
+@media (prefers-reduced-motion: reduce) {
+  .glass-meny { animation: inn-tone 120ms linear backwards; }
+  .glass-meny .gm-rad, .glass-meny .gm-snar { transition: background 140ms; }
 }

@@ -2285,6 +2285,80 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return pipeUpstream(req, reply, { url: src.url }, 0, `podme-${id}`);
   });
 
+  // ---------- Skjold-enhetene: delt oppsett (ingen dobbel innlogging) ----------
+  // Skjold-enhetene (S1, Node, Touch …) og Skjold-appen skal ikke trenge eget oppsett av Musikk, Podme og Lyrion.
+  // En enhet i et hjem på samme Skjold-konto får et tjenestetoken (scope musikk.enhet, 5 min) fra Skjold Cloud.
+  // Uten Skjold Cloud bruker enheten en vanlig Musikk-innlogging (tokenet Skjold-appen ga den).
+  //   POST /api/skjold/enhet             {navn, base, lyrion} → status. Fyller inn Lyrion og enheten når de mangler her.
+  //   POST /api/skjold/enhet/innlogging  (bare tjenestetoken) → Musikk-token for kontoeieren, så Skjold-appen slipper å logge inn
+  //   GET  /api/skjold/enhet/podme       → tilgangsnøkkelen til Podme (enheten låner den; fornyelsen skjer bare her)
+  /** Brukeren som eier Skjold-kontoen serveren er koblet til (eller første admin). */
+  const eierBruker = (): UserRow | undefined => {
+    const sub = cloud.accountSub();
+    return (sub ? db.getUserBySub(sub) : undefined) ?? db.listUsers().find((u) => u.role === 'admin');
+  };
+  const enhetTilgang = async (req: FastifyRequest): Promise<{ user: UserRow; sky: boolean }> => {
+    const jwt = fraHeader(req.headers);
+    if (jwt) {
+      const r = await tjenesteSjekker.sjekk(jwt, { scope: 'musikk.enhet' });
+      if (!r.ok) throw new HttpError(401, `Ugyldig tjenestetoken: ${r.feil}`);
+      const u = eierBruker();
+      if (!u) throw new HttpError(409, 'Skjold Musikk har ingen admin ennå');
+      return { user: u, sky: true };
+    }
+    const h = String(req.headers.authorization ?? '');
+    const payload = readToken(secret, h.startsWith('Bearer ') ? h.slice(7).trim() : undefined);
+    const user = payload ? db.getUser(payload.uid) : undefined;
+    if (!payload || !user || user.token_version !== payload.tv) throw new HttpError(401, 'Ikke logget inn');
+    return { user, sky: false };
+  };
+  /** «192.168.1.20:9000» eller «http://192.168.1.20:9000» → adressen, ellers null (ingen stier, brukernavn o.l.). */
+  const enhetAdresse = (v: unknown, port: number): string | null => {
+    const m = /^(?:(https?):\/\/)?([A-Za-z0-9.-]{1,253})(?::(\d{1,5}))?\/?$/.exec(String(v ?? '').trim());
+    if (!m || (m[3] && (Number(m[3]) < 1 || Number(m[3]) > 65535))) return null;
+    return `${m[1] ?? 'http'}://${m[2]}:${m[3] ?? port}`;
+  };
+  const MAKS_SKJOLD_HOSTS = 20;
+  app.post('/api/skjold/enhet', async (req) => {
+    const t = await enhetTilgang(req);
+    const b = (req.body ?? {}) as { lyrion?: string; base?: string };
+    const fylt: string[] = [];
+    // Bare når det mangler, og bare for admin: det brukeren har skrevet inn selv, vinner alltid.
+    if (t.user.role === 'admin') {
+      const lyr = enhetAdresse(b.lyrion, 9000);
+      if (lyr && !lmsUrl()) { db.setSetting('lmsUrl', lyr); fylt.push('lyrion'); }
+      const base = enhetAdresse(b.base, 8765);
+      const hosts = (db.getSetting('skjoldHosts') || '').split(/[\s,]+/).filter(Boolean);
+      if (base && hosts.length < MAKS_SKJOLD_HOSTS && !hosts.some((x) => enhetAdresse(x, 8765) === base)) {
+        db.setSetting('skjoldHosts', [...hosts, base].join(', '));
+        fylt.push('enhet');
+      }
+      if (fylt.length) skjoldCache = null;
+    }
+    return {
+      server: 'skjold-musikk', version: VERSION, url: publicUrl() || null, via: t.sky ? 'skjold-cloud' : 'innlogging',
+      bruker: t.user.display_name || t.user.username,
+      podme: { configured: t.user.role === 'admin' && Boolean(podmeClient) }, lyrion: lmsUrl() || null, fylt,
+    };
+  });
+  app.post('/api/skjold/enhet/innlogging', async (req) => {
+    const t = await enhetTilgang(req);
+    if (!t.sky) throw new HttpError(403, 'Krever tjenestetoken fra Skjold Cloud');
+    const b = (req.body ?? {}) as { navn?: string };
+    const navn = String(b.navn ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40) || 'Skjold-enhet';
+    return { token: signToken(secret, t.user.id, t.user.token_version, `Skjold via ${navn}`), user: publicUser(t.user), url: publicUrl() || null, version: VERSION };
+  });
+  app.get('/api/skjold/enhet/podme', async (req, reply) => {
+    const t = await enhetTilgang(req);
+    reply.header('cache-control', 'no-store');
+    if (t.user.role !== 'admin' || !podmeClient) return { configured: false };
+    try {
+      return { configured: true, ...(await podmeClient.lån()) };
+    } catch (err) {
+      return { configured: true, error: (err as Error).message };
+    }
+  });
+
   // ---------- podkaster ----------
   const pFetch = deps.podcastFetch ?? fetch;
   const feedOrNull = (url: string) => soft<PodcastFeed | null>(getFeed(url, pFetch).catch(() => null), 8000, null);

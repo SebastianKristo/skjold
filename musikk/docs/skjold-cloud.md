@@ -99,3 +99,19 @@ med `SKJOLD_CLOUD_KEY`, brukes den ikke igjen før du bytter den eller limer den
 | GET | `/api/auth/skjold/callback` | tilbake fra Skjold Cloud, gir en engangskode |
 | POST | `/api/auth/public/skjold/exchange` | `{ code, app_verifier? }` → `{ token, user }` |
 | POST | `/api/me/skjold/link` | `{ ticket }` til «Koble til Skjold-konto» (gjelder i 5 min) |
+
+## Skjold-enhetene: delt oppsett
+
+Skjold-enhetene (S1, Node, Touch, Core) og Skjold-appen bruker Musikk uten at du skriver inn adresse, token,
+Podme-innlogging eller Lyrion-adresse to ganger. En enhet i et hjem på samme Skjold-konto henter adressen og et
+tjenestetoken fra Skjold Cloud (`GET /enhet/musikk` i workeren, scope `musikk.enhet`, gjelder i 5 minutter,
+`sub = skjold-enhet:<id>`). Uten Skjold Cloud bruker enheten en vanlig Musikk-innlogging, som Skjold-appen gir den.
+
+| Metode | Sti | |
+|---|---|---|
+| POST | `/api/skjold/enhet` | `{ navn, base, lyrion }` → status. Fyller inn Lyrion-adressen og enheten under Avspilling når de mangler (bare admin, overskriver aldri det du har skrevet inn) |
+| POST | `/api/skjold/enhet/innlogging` | bare med tjenestetoken: `{ token, user }` for eieren av kontoen, så Skjold-appen slipper å logge inn |
+| GET | `/api/skjold/enhet/podme` | `{ configured, access_token, expiration_time }`: enheten låner Podme-innloggingen. Fornyelsesnøkkelen og passordet blir her |
+
+Et tjenestetoken fra en enhet virker bare på disse endepunktene. Serverens egne scopes (`musikk.klynge`,
+`backup.les`) godtas ikke fra en enhet, og `musikk.enhet` godtas ikke fra en server.

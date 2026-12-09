@@ -31,18 +31,27 @@ let startet = false;
 export function initTrykk() {
   if (startet || !isCapacitor()) return; startet = true;
   last();   // last tillegget med en gang, så første dunk ikke kommer for sent
-  let aktiv = null, x = 0, y = 0;
-  const slipp = () => { if (aktiv) { aktiv.classList.remove('trykkes'); aktiv = null; } };
+  // Trykket vises først etter en kort pause, som i iOS. Starter fingeren en scroll, vises det aldri.
+  let aktiv = null, vent = 0, x = 0, y = 0;
+  const slipp = () => { clearTimeout(vent); vent = 0; if (aktiv) { aktiv.classList.remove('trykkes'); aktiv = null; } };
   document.addEventListener('pointerdown', e => {
     slipp();
     const el = målFor(e); if (!el) return;
-    const r = el.getBoundingClientRect();
-    // Store flater (rader, kort) krymper lite, små knapper mer
-    el.style.setProperty('--trykk', r.width > 260 ? '.985' : r.width > 120 ? '.97' : '.92');
-    el.classList.add('trykkes'); aktiv = el; x = e.clientX; y = e.clientY;
+    x = e.clientX; y = e.clientY; aktiv = el;
+    vent = setTimeout(() => { vent = 0;
+      const r = el.getBoundingClientRect();
+      // Store flater (rader, kort) krymper lite, små knapper mer
+      el.style.setProperty('--trykk', r.width > 260 ? '.985' : r.width > 120 ? '.97' : '.92');
+      el.classList.add('trykkes'); }, 70);
   }, { passive: true, capture: true });
-  document.addEventListener('pointermove', e => { if (aktiv && Math.hypot(e.clientX - x, e.clientY - y) > 10) slipp(); }, { passive: true, capture: true });
-  for (const t of ['pointerup', 'pointercancel', 'scroll']) document.addEventListener(t, () => setTimeout(slipp, 90), { passive: true, capture: true });
+  document.addEventListener('pointermove', e => { if (aktiv && Math.hypot(e.clientX - x, e.clientY - y) > 6) slipp(); }, { passive: true, capture: true });
+  document.addEventListener('scroll', slipp, { passive: true, capture: true });
+  document.addEventListener('pointercancel', slipp, { passive: true, capture: true });
+  document.addEventListener('pointerup', () => {
+    // Raskt trykk: vis trykket kort, så det kjennes
+    if (vent && aktiv) { const el = aktiv; clearTimeout(vent); vent = 0; el.classList.add('trykkes'); aktiv = null; setTimeout(() => el.classList.remove('trykkes'), 110); return; }
+    setTimeout(slipp, 90);
+  }, { passive: true, capture: true });
   document.addEventListener('click', e => {
     const t = e.target;
     if (t?.matches?.('input[type=checkbox], input[type=radio]')) return haptikk.valg();

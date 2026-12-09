@@ -9,10 +9,13 @@ Brukeren skriver norsk – svar og UI-tekster på norsk (bokmål).
 1. **Interaktiv modell skal alltid oppdateres.** Når UI eller funksjoner i en klient endres, oppdater
    `docs/showcase/skjold-apper.html` tilsvarende og publiser den på nytt til samme artifact:
    <https://claude.ai/artifact/Rib9q7aii4MFF32amtfp4i> (publiser med `url` fra en ny samtale).
-2. **Apple-klientene bruker alltid Liquid Glass** (iOS/iPadOS/macOS/tvOS 26, bygget med Xcode 26):
+2. **iPhone, iPad og Apple TV bruker alltid Liquid Glass** (iOS/iPadOS/tvOS 26, bygget med Xcode 26):
    bruk hjelperne i `apps/apple/Shared/Design/Theme.swift` (`skjoldGlass`, `GlassGroup`,
    `skjoldGlassID`, `skjoldBackgroundExtension`, `skjoldSoftScrollEdge`, `GlassIconButton`) for alle nye
-   kontroller, med materialer som reserve på eldre OS. Modellen viser Apple-enhetene med Liquid Glass.
+   kontroller, med materialer som reserve på eldre OS. Modellen viser disse enhetene med Liquid Glass.
+   **Unntak: Mac-appen har ikke Liquid Glass** (eierens beslutning 9.12.2026). Den følger webklienten (`web/`):
+   samme design, samme menyer, samme oppsett og webdialogene, med webens flater (fyll + 1 px kant). Hjelperne over
+   gir webflaten på macOS. Se «Mac-appen» i `docs/DESIGN.md`; modellen viser Mac uten glass.
 3. **Oppsett/innlogging følger samme mal på alle klienter:** svart bakgrunn med pustende glød øverst
    (indigo venstre, Skjold-gul høyre; varmere på innlogging), Skjold-logo øverst til venstre, stor tung
    tittel og skjema nederst, felt med ikon foran, rød ramme + rød feillinje med ⓘ-ikon, «Avanserte valg»

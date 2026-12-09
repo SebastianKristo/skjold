@@ -99,3 +99,13 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS picture TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS skjold_sub TEXT;
 -- Hvordan økten ble startet: 'skjold' for «Logg inn med Skjold». Brukes til Skjold-ringen.
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS via TEXT;
+-- Synk med Skjold Kalender (kalender.js): nøkler med scope gjelder bare sine ruter, og koblingen til Skjoldlab per bruker.
+ALTER TABLE api_tokens ADD COLUMN IF NOT EXISTS scope TEXT;
+CREATE TABLE IF NOT EXISTS kalender_kobling (
+  user_id INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  url TEXT NOT NULL,
+  token TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  checked_at TIMESTAMPTZ,
+  error TEXT
+);
