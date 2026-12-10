@@ -11,7 +11,15 @@
 
 export type Slag = 'dokument' | 'regneark' | 'presentasjon';
 
-export interface StartMal { id: string; slag: Slag; navn: string; bilde: string }
+export interface StartMal {
+  id: string;
+  slag: Slag;
+  navn: string;
+  bilde: string;
+  beskrivelse?: string;
+  /** Egen rad øverst i «Ny fra mal», f.eks. «Hjem og økonomi» (de norske malene). */
+  gruppe?: string;
+}
 
 export interface StartFil {
   id: string;
@@ -151,7 +159,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
   hent('delt');
 
   const malKort = (m: StartMal) => `
-    <button class="sv-mal${st.valgt?.id === m.id && !st.valgtFil ? ' valgt' : ''}${m.slag === 'presentasjon' ? ' bred' : ''}" data-mal="${esc(m.id)}" title="${esc(m.navn)}">
+    <button class="sv-mal${st.valgt?.id === m.id && !st.valgtFil ? ' valgt' : ''}${m.slag === 'presentasjon' ? ' bred' : ''}" data-mal="${esc(m.id)}" title="${esc(m.beskrivelse ? `${m.navn} – ${m.beskrivelse}` : m.navn)}">
       <span class="sv-side"><img src="${esc(m.bilde)}" alt="" loading="lazy" draggable="false"></span>
       <span class="sv-malnavn">${esc(m.navn)}</span>
     </button>`;
@@ -213,8 +221,13 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
 
   function hoved(): string {
     if (st.side === 'ny') {
-      return programmer.map((s) => `
-        <section class="sv-seksjon"><header><h2>${SLAG_NAVN[s]}</h2></header><div class="sv-maler bryt">${maler(s).map(malKort).join('')}</div></section>`).join('');
+      // «Ny fra mal»: gruppene først (f.eks. «Hjem og økonomi»), så resten per program.
+      const grupper = [...new Set(st.maler.map((m) => m.gruppe).filter((g): g is string => Boolean(g)))];
+      return '<h1 class="sv-sidetittel">Ny fra mal</h1>'
+        + grupper.map((g) => `
+        <section class="sv-seksjon"><header><h2>${esc(g)}</h2></header><div class="sv-maler bryt">${st.maler.filter((m) => m.gruppe === g).map(malKort).join('')}</div></section>`).join('')
+        + programmer.map((s) => `
+        <section class="sv-seksjon"><header><h2>${SLAG_NAVN[s]}</h2></header><div class="sv-maler bryt">${maler(s).filter((m) => !m.gruppe).map(malKort).join('')}</div></section>`).join('');
     }
     const faner = `<div class="sv-faner" role="tablist">${(['nylige', 'favoritter'] as Fane[]).map((f) =>
       `<button role="tab" data-fane="${f}" aria-selected="${st.fane === f}">${f === 'nylige' ? 'Alle' : 'Favoritter'}</button>`).join('')}</div>`;
@@ -242,7 +255,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
             <span class="sv-profilnavn">${esc(kilde.bruker.navn.split(' ')[0] ?? '')}</span>
           </div>
           <button class="sv-skinneknapp${aktiv('hjem')}" data-side="hjem">${IKON.hjem}<span>Hjem</span></button>
-          <button class="sv-skinneknapp${aktiv('ny')}" data-side="ny">${IKON.ny}<span>Ny</span></button>
+          <button class="sv-skinneknapp${aktiv('ny')}" data-side="ny" title="Ny fra mal">${IKON.ny}<span>Ny</span></button>
           <button class="sv-skinneknapp${aktiv('nylig')}" data-side="nylig">${IKON.nylig}<span>Nylige</span></button>
           <button class="sv-skinneknapp${aktiv('delt')}" data-side="delt">${IKON.delt}<span>Delt</span></button>
           ${kilde.åpneFraMaskin ? `<button class="sv-skinneknapp" data-handling="åpne">${IKON.åpne}<span>Åpne</span></button>` : ''}

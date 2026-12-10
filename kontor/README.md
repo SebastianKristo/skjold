@@ -214,6 +214,13 @@ Timeliste og Gjøremål (Regneark), Mørk, Lys og Prosjektstatus (Presentasjon).
 om til ekte .docx/.xlsx/.pptx og lager et bilde av første side; resultatet er `drive/server/src/kontor/galleri.ts`.
 `node kontor/maler/lag-galleri.mjs` mens motoren kjører.
 
+**Norske maler** («Hjem og økonomi», øverst i «Ny fra mal»): Faktura (MVA 25/15/12 %, forfallsdato og KID) og
+Husholdningsbudsjett (tolv måneder, kategorier, summer) som .ods, Møtereferat og Husleiekontrakt som .odt.
+Husleiekontrakten er merket «MAL – IKKE JURIDISK RÅDGIVNING» øverst og i bunnteksten. De lages som ODF rett i Node
+(`drive/server/src/kontor/norske-maler.ts` og `odf.ts`), uten motoren, så de kan endres i koden og testes uten Docker.
+Formlene regnes ut når fila åpnes. Utseendet er Skjolds: Sora i titler, IBM Plex Sans og Mono, Skjold-gull, og lyse
+gule felt der du fyller inn.
+
 ## Deling med e-post (Skjold Post)
 
 Kontor gjør ikke e-post selv. Del-dialogen i Drive sender invitasjonen med Skjold Post (`POST /api/shares/email`,

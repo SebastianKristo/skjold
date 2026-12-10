@@ -10,7 +10,7 @@ import { FOLDER_COLORS, LABELS } from './core/color';
 import type { Entry, LabelKey, Project } from './core/types';
 import { isOffline, localUri, makeOffline, offlineSupported, removeOffline } from './offline';
 import { selected, toast } from './store';
-import { enqueue, pagesToPdf, scanPages, stamp } from './uploads';
+import { enqueue, pagesToPdf, scanPages, sendTilInnboks, stamp } from './uploads';
 import { hentKontor, kanÅpnes, åpneIKontor } from './kontor';
 
 // Det du kan gjøre med en fil eller mappe. Brukes av lista, forhåndsvisningen og høyre kolonne på iPad.
@@ -174,16 +174,28 @@ export async function labelMany(list: Entry[]) {
   toast(all ? 'Etiketten er fjernet' : 'Etiketten er lagt til');
 }
 
-/** Skann et dokument med kameraet: én eller flere sider, lagret som PDF (eller som JPEG-bilder). */
+/**
+ * Skann et dokument med kameraet: én eller flere sider. Standard er skanne-innboksen: serveren lager én søkbar PDF
+ * og sorterer den i riktig mappe (faktura, kvittering, lønnsslipp …). Ellers som PDF eller JPEG-bilder her.
+ */
 export async function scanDocument(dir: string) {
   try {
     const pages = await scanPages();
     if (!pages.length) return;
     const as = await choose(`${pages.length} ${pages.length === 1 ? 'side' : 'sider'} skannet`, [
-      { value: 'pdf', label: 'Lagre som PDF', icon: 'doc', subtitle: pages.length > 1 ? 'Én fil med alle sidene' : undefined },
+      { value: 'innboks', label: 'Send til skanne-innboksen', icon: 'scan', subtitle: 'Søkbar PDF, sortert i riktig mappe' },
+      { value: 'pdf', label: 'Lagre som PDF her', icon: 'doc', subtitle: pages.length > 1 ? 'Én fil med alle sidene' : undefined },
       { value: 'jpg', label: pages.length > 1 ? 'Lagre som bilder (JPEG)' : 'Lagre som bilde (JPEG)', icon: 'image' },
     ], dir === '/' ? 'Til Min Drive' : `Til ${baseName(dir)}`);
     if (!as) return;
+    if (as === 'innboks') {
+      toast(pages.length === 1 ? 'Sender siden …' : `Sender ${pages.length} sider …`);
+      const r = await sendTilInnboks(pages);
+      api.changed();
+      const hvor = r.mappe === '/' ? 'Min Drive' : r.mappe.slice(1).replace(/\//g, ' › ');
+      toast(r.ocr === 'ok' ? `${r.fil.name} → ${hvor}` : `Lagret i ${hvor} (uten tekstgjenkjenning på serveren)`);
+      return;
+    }
     if (as === 'jpg') { enqueue(dir, pages.map((p, i) => ({ ...p, name: `Skann ${stamp()}${pages.length > 1 ? ` (${i + 1})` : ''}.jpg` }))); return; }
     enqueue(dir, [await pagesToPdf(pages, `Skann ${stamp()}.pdf`)]);
   } catch (x) { toast((x as Error).message); }

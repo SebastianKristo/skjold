@@ -6,6 +6,7 @@ import { Icon } from '../components/icons';
 import { Avatar, ContextMenu, Modal, toast, type MenuItem } from '../components/ui';
 import { Flis, InnstillingerFaner, Merknad, Overstyr, Seksjon, TilkoblingRad, kortAdresse, type Prikk } from '../components/admin';
 import { KontorRad, kontorStatus, type KontorAdmin } from './KontorInnstillinger';
+import { BoligSeksjon } from './SkannBolig';
 import { SmbAdminRad } from './SmbImport';
 
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : 'Noe gikk galt', { error: true });
@@ -84,6 +85,7 @@ export function Admin({ me }: { me: Me }) {
               <SmbAdminRad />
             </div>
           </Seksjon>
+          <BoligSeksjon brukere={users} meg={me.id} />
           <Lagring stats={stats} reload={loadStats} />
         </div>
       </div>

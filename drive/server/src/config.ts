@@ -78,6 +78,17 @@ export interface AppConfig {
     /** Egen nøkkel for lagrede passord (SMB_NOKKEL). Uten den brukes serverens hemmelighet i databasen. */
     nøkkel?: string;
   };
+  /** Skanne-innboksen (skann/index.ts). */
+  skann: {
+    /** Programmet for tekstgjenkjenning (SKANN_TESSERACT, standard tesseract). Finnes det ikke, lagres PDF-en uten tekst. */
+    tesseract: string;
+    /** Språkene Tesseract leser (SKANN_OCR_SPRAK, standard nor+eng). */
+    språk: string;
+    /** Høyst antall sider per skanning (SKANN_MAKS_SIDER, standard 30). */
+    maksSider: number;
+    /** Største bilde per side i byte (SKANN_MAKS_MB, standard 25). */
+    maksByte: number;
+  };
 }
 
 const trimSlash = (s: string) => s.replace(/\/+$/, '');
@@ -137,6 +148,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       maksFiler: Math.max(1, Number(env.SMB_MAKS_FILER ?? 100_000) || 100_000),
       maksByte: Math.max(1, Number(env.SMB_MAKS_GB ?? 1000) || 1000) * 1e9,
       nøkkel: env.SMB_NOKKEL?.trim() || undefined,
+    },
+    skann: {
+      tesseract: env.SKANN_TESSERACT?.trim() || 'tesseract',
+      språk: /^[a-z_]{3,}(\+[a-z_]{3,})*$/i.test(env.SKANN_OCR_SPRAK?.trim() ?? '') ? env.SKANN_OCR_SPRAK!.trim() : 'nor+eng',
+      maksSider: Math.min(200, Math.max(1, Number(env.SKANN_MAKS_SIDER ?? 30) || 30)),
+      maksByte: Math.max(1, Number(env.SKANN_MAKS_MB ?? 25) || 25) * 1024 * 1024,
     },
   };
 }

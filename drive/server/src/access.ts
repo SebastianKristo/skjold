@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import type { UserRow } from './auth.js';
+import { boligEier } from './bolig.js';
 import { HttpError, str } from './http.js';
 import { ROOT_ID, baseName, checkName, joinPath, normPath, type FileRow, type Store } from './store.js';
 
@@ -44,6 +45,14 @@ export function resolveRow(store: Store, user: UserRow, q: Record<string, unknow
   }
   const path = normPath(q.path ?? '/');
   if (path === '/') return store.rootRow(user.id);
+  // /Bolig/<navn>/… for et medlem: filene ligger hos eieren av boligen (bolig.ts).
+  const bolig = boligEier(store.db, user.id, path);
+  if (bolig) {
+    const r = store.byPath(bolig.eier_id, path);
+    if (!r) throw new HttpError(404, `Finnes ikke: ${path}`);
+    need(store, user, r, min);
+    return r;
+  }
   const row = store.byPath(user.id, path);
   if (!row) throw new HttpError(404, `Finnes ikke: ${path}`);
   return row;
@@ -64,6 +73,14 @@ export function resolveTarget(store: Store, user: UserRow, q: Record<string, unk
     return { ownerId: parent.owner_id, path: joinPath(parent.path, name) };
   }
   const path = normPath(q[pathKey]);
+  const bolig = boligEier(store.db, user.id, path);
+  if (bolig) {
+    const mappe = store.byPath(bolig.eier_id, bolig.sti);
+    if (!mappe) throw new HttpError(404, 'Mappa finnes ikke');
+    if (path === bolig.sti) throw new HttpError(409, `«${mappe.name}» er bolig-mappa`);
+    need(store, user, mappe, 'editor');
+    return { ownerId: bolig.eier_id, path };
+  }
   return { ownerId: user.id, path };
 }
 
