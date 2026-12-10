@@ -41,6 +41,7 @@ import type { Role, UserRow } from './db.js';
 import { Library, normalize } from './library.js';
 import { lagAppvelger } from './appvelger.js';
 import { APP_REDIRECT, SkjoldCloud, type Schedule, type SpawnLike } from './skjoldCloud.js';
+import { LogoutFeil, diskHelse, sidHash, type Oppdaterer } from './cloudTjeneste.js';
 import { fraHeader, lagSjekker } from './tjenestetoken.js';
 import { downloadAndroid, latestAndroid } from './androidApp.js';
 import { defaultRecognizer, type Recognizer } from './recognize.js';
@@ -73,6 +74,8 @@ declare module 'fastify' {
     user?: UserRow;
     /** Økten ble startet med «Logg inn med Skjold», og brukeren er fortsatt koblet til Skjold. */
     skjoldSession?: boolean;
+    /** Hash av sid fra Skjold Cloud i Skjold-økter (felles utlogging). */
+    skjoldSid?: string;
   }
 }
 
@@ -162,13 +165,47 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   await app.register(cors, { origin: true });
 
   // Skjold Cloud: automatisk kobling, tunnel og «Logg inn med Skjold». Startes av index.ts etter listen().
-  const cloud = new SkjoldCloud({
+  // Oppdatereren settes lenger ned (under «oppdatering av serveren»).
+  let cloudOppdaterer: () => Oppdaterer | null = () => null;
+  const cloud: SkjoldCloud = new SkjoldCloud({
+    // Hjerteslaget: diskplass for mappene våre. Over 90 % gir et varsel til eieren (høyst ett i døgnet per disk).
+    helse: () => {
+      const disk = diskHelse([{ navn: 'data', sti: config.dataDir }, { navn: 'lydbøker', sti: config.audiobookDir }, { navn: 'e-bøker', sti: config.ebookDir }]);
+      for (const d of disk) {
+        const andel = d.brukt / d.total;
+        if (andel > 0.9) void cloud.varsle({ nøkkel: `disk:${d.navn}`, nivå: andel > 0.97 ? 'kritisk' : 'advarsel', pause: 24 * 3600_000, tittel: 'Disken er nesten full', tekst: `Skjold Musikk: ${d.navn} er ${Math.round(andel * 100)} % full.` });
+      }
+      return { disk };
+    },
+    oppdaterer: () => cloudOppdaterer(),
     db, version: VERSION, port: config.port || 4747, envKey: config.cloudKey, cloudUrl: config.cloudUrl, remote: config.cloudRemote,
     publicUrl: config.publicUrl, fetch: deps.cloud?.fetch, spawn: deps.cloud?.spawn, schedule: deps.cloud?.schedule,
     localUrls: deps.cloud?.localUrls ?? (config.localUrls?.length ? config.localUrls : undefined), env: deps.cloud?.env, idFile: join(config.dataDir, 'skjold-cloud-id.json'),
     log: { info: (m) => app.log.info(m), warn: (m) => app.log.warn(m), error: (m) => app.log.error(m) },
   });
   app.addHook('onClose', async () => cloud.stop());
+  // Varsel til eieren når en musikkilde (Navidrome, Jellyfin, Plex) ikke har svart på to sjekker på rad (10 min),
+  // og når den svarer igjen. Bare når serveren er koblet til Skjold Cloud.
+  const kildeFeil = new Map<string, number>();
+  const sjekkKilder = async () => {
+    if (!cloud.paired()) return;
+    for (const src of library.enabled()) {
+      const { id, name, kind } = src.config;
+      const ok = await Promise.race([src.ping().then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 10_000).unref())]).catch(() => false);
+      const før = kildeFeil.get(id) ?? 0;
+      if (ok) {
+        kildeFeil.delete(id);
+        if (før >= 2) {
+          cloud.varsler.glem(`kilde:${id}`);
+          void cloud.varsle({ nøkkel: `kilde-ok:${id}`, nivå: 'info', pause: 3600_000, tittel: 'Musikkilden svarer igjen', tekst: `${name} (${kind}) svarer igjen i Skjold Musikk.` });
+        }
+        continue;
+      }
+      kildeFeil.set(id, før + 1);
+      if (før + 1 === 2) void cloud.varsle({ nøkkel: `kilde:${id}`, nivå: 'advarsel', tittel: 'Musikkilden svarer ikke', tekst: `${name} (${kind}) har ikke svart på 10 minutter. Musikken derfra kan ikke spilles.` });
+    }
+  };
+  if (deps.lyricsSchedule) setInterval(() => void sjekkKilder().catch(() => undefined), 5 * 60_000).unref();
   /** Adressen serveren nås på utenfra: KLANG_PUBLIC_URL, ellers Skjold-adressen fra Skjold Cloud. */
   const publicUrl = () => cloud.publicUrl();
 
@@ -187,8 +224,11 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const payload = readToken(secret, token);
     const user = payload ? db.getUser(payload.uid) : undefined;
     if (!payload || !user || user.token_version !== payload.tv) throw new HttpError(401, 'Ikke logget inn');
+    // Felles utlogging fra Skjold Cloud: Skjold-økten (sid) eller alle Skjold-øktene til kontoen er avsluttet.
+    if (payload.sk === 1 && user.skjold_sub && !cloud.utlogginger.gyldig(payload, user.skjold_sub)) throw new HttpError(401, 'Du er logget ut fra Skjold. Logg inn på nytt.');
     req.user = user;
     req.skjoldSession = payload.sk === 1 && Boolean(user.skjold_sub);
+    req.skjoldSid = req.skjoldSession ? payload.ss : undefined;
   });
 
   const me = (req: FastifyRequest): UserRow => req.user!;
@@ -223,7 +263,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim()) && e.length <= 200;
   const self = (req: FastifyRequest, u?: UserRow) => publicUser(u ?? db.getUser(me(req).id)!, Boolean(req.skjoldSession));
   /** Nytt token for brukeren selv. En Skjold-økt forblir en Skjold-økt. */
-  const resign = (req: FastifyRequest, u: UserRow) => signToken(secret, u.id, u.token_version, undefined, Date.now(), Boolean(req.skjoldSession));
+  const resign = (req: FastifyRequest, u: UserRow) => signToken(secret, u.id, u.token_version, undefined, Date.now(), Boolean(req.skjoldSession), req.skjoldSid);
 
   /** Sjekker en tofaktorkode (6 siffer fra appen) eller en engangs reservekode. */
   const secondFactorOk = (u: UserRow, code: string): boolean => {
@@ -241,6 +281,32 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   app.get('/api/health', async () => ({ ok: true, name: 'Skjold Klang Server', version: VERSION, build: config.build ?? null }));
 
+  // Varsler til eieren i Skjold Cloud om innlogging (ingenting skjer uten kobling).
+  /** Innloggingssperren slo inn: noen gjetter passord. Høyst ett varsel per brukernavn hver 6. time. */
+  const varsleSperre = (login: string, ip: string) => void cloud.varsle({
+    nøkkel: `sperre:${login.toLowerCase()}`, nivå: 'advarsel', tittel: 'Mange feil passord i Skjold Musikk',
+    tekst: `Noen prøver å logge inn som «${login.slice(0, 60)}» (fra ${ip}). Innloggingen er sperret en stund.`,
+  });
+  /**
+   * En administrator logget inn fra en enhet vi ikke har sett før (enhetsnavn + IP). Første innlogging for en bruker
+   * gir ikke varsel. Høyst ett varsel per bruker i timen.
+   */
+  const nyEnhet = (u: UserRow, device: string | undefined, ip: string) => {
+    if (u.role !== 'admin' || !cloud.paired()) return;
+    let kjente: string[] = [];
+    try { kjente = JSON.parse(db.getSetting('skjoldCloud.kjenteEnheter') || '[]'); } catch { /* tom */ }
+    const h = createHash('sha256').update(`${u.id}|${device ?? ''}|${ip}`).digest('base64url').slice(0, 16);
+    const forBruker = `${u.id}:`;
+    if (kjente.includes(forBruker + h)) return;
+    const først = !kjente.some((k) => k.startsWith(forBruker));
+    db.setSetting('skjoldCloud.kjenteEnheter', JSON.stringify([...kjente, forBruker + h].slice(-300)));
+    if (først) return;
+    void cloud.varsle({
+      nøkkel: `enhet:${u.id}`, nivå: 'info', pause: 3600_000, tittel: 'Ny innlogging som administrator',
+      tekst: `${u.display_name || u.username} logget inn i Skjold Musikk fra en ny enhet (${(device || 'ukjent enhet').slice(0, 40)}, ${ip}).`,
+    });
+  };
+
   app.post('/api/auth/login', async (req) => {
     const body = (req.body ?? {}) as { username?: string; password?: string; device?: string; code?: string };
     // Uten brukernavn logges man inn som admin (slik det var før det fantes flere brukere).
@@ -251,7 +317,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     // Sjekk mot en hash også når brukeren ikke finnes, så svartiden ikke røper hvilke brukernavn som finnes.
     const ok = verifyPassword(user?.password_hash ?? (dummyHash ??= hashPassword(randomBytes(12).toString('hex'))), String(body.password ?? ''));
     if (!user || !ok) {
-      sperre.feilet(req.ip, login);
+      if (sperre.feilet(req.ip, login) > 0) varsleSperre(login, req.ip);
       throw new HttpError(401, 'Feil brukernavn eller passord');
     }
     if (user.totp_secret) {
@@ -259,11 +325,12 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       // Riktig passord, men koden mangler: appen spør etter den og sender alt på nytt.
       if (!code) return { twoFactor: true };
       if (!secondFactorOk(user, code)) {
-        sperre.feilet(req.ip, login);
+        if (sperre.feilet(req.ip, login) > 0) varsleSperre(login, req.ip);
         throw new HttpError(401, 'Feil kode. Prøv den som står i appen nå.');
       }
     }
     sperre.lyktes(req.ip, login);
+    nyEnhet(user, body.device, req.ip);
     return { token: signToken(secret, user.id, user.token_version, body.device), user: publicUser(user, false), version: VERSION };
   });
 
@@ -415,9 +482,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   // med redirect_uri = skjoldklang://skjold-login. Nettleseren er aldri innom serveren, så det virker også når appen bare
   // når serveren på en lokal http-adresse (Chrome stopper slike sider: ERR_LOCAL_NETWORK_PERMISSION_MISSING).
   // Appen sender koden og state tilbake med POST /api/auth/public/skjold/finish, sammen med app_verifier.
-  type SkjoldFlow = { nonce: string; verifier: string; redirectUri: string; returnTo: string; at: number; appChallenge?: string; linkUid?: number };
+  type SkjoldFlow = { nonce: string; verifier: string; redirectUri: string; returnTo: string; at: number; appChallenge?: string; linkUid?: number; stille?: boolean };
   const skjoldFlows = new Map<string, SkjoldFlow>();
-  const skjoldCodes = new Map<string, { uid: number; at: number; appChallenge?: string }>();
+  const skjoldCodes = new Map<string, { uid: number; at: number; appChallenge?: string; ss?: string }>();
   const skjoldLinks = new Map<string, { uid: number; at: number }>();
   const sweepSkjold = () => {
     for (const [k, v] of skjoldFlows) if (Date.now() - v.at > 10 * 60_000) skjoldFlows.delete(k);
@@ -443,7 +510,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   app.get('/api/auth/skjold/start', async (req, reply) => {
     sweepSkjold();
-    const q = req.query as { return?: string; app?: string; app_challenge?: string; link?: string; passkey?: string };
+    const q = req.query as { return?: string; app?: string; app_challenge?: string; link?: string; passkey?: string; prompt?: string };
     const appUrl = appReturn(q.app);
     const appChallenge = appUrl && typeof q.app_challenge === 'string' && /^[A-Za-z0-9_-]{43}$/.test(q.app_challenge) ? q.app_challenge : undefined;
     const returnTo = appUrl ?? safeReturn(q.return);
@@ -463,8 +530,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     try {
       const redirectUri = `${base}/api/auth/skjold/callback`;
       // passkey=1: «Logg inn med passkey» (universell Skjold-passkey). Ikke ved «Koble til Skjold-konto».
-      const a = await cloud.authorizeUrl(redirectUri, q.passkey === '1' && linkUid === undefined);
-      skjoldFlows.set(a.state, { nonce: a.nonce, verifier: a.verifier, redirectUri, returnTo, at: Date.now(), appChallenge, linkUid });
+      // prompt=none: stille innlogging (fra «Mine tjenester» i Skjold Cloud). Ikke for appen eller kobling.
+      const stille = q.prompt === 'none' && !appUrl && linkUid === undefined;
+      const a = await cloud.authorizeUrl(redirectUri, q.passkey === '1' && linkUid === undefined, stille ? 'none' : undefined);
+      skjoldFlows.set(a.state, { nonce: a.nonce, verifier: a.verifier, redirectUri, returnTo, at: Date.now(), appChallenge, linkUid, stille });
       return reply.redirect(a.url);
     } catch (e) {
       return reply.redirect(withParam(returnTo, 'skjold_error', (e as Error).message));
@@ -472,7 +541,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
 
   /** Bytt koden fra Skjold Cloud og finn brukeren. Gir brukeren, eller en feiltekst til brukeren. */
-  const skjoldUser = async (flow: SkjoldFlow, code: string): Promise<{ user: UserRow } | { error: string }> => {
+  const skjoldUser = async (flow: SkjoldFlow, code: string): Promise<{ user: UserRow; ss?: string } | { error: string }> => {
     const acc = await cloud.exchange(code, flow.redirectUri, flow.verifier, flow.nonce);
     let user;
     if (flow.linkUid !== undefined) {
@@ -488,7 +557,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     } else {
       user = await cloud.userFor(acc);
     }
-    return user ? { user } : { error: NO_ACCESS };
+    return user ? { user, ss: acc.sid ? sidHash(acc.sid) : undefined } : { error: NO_ACCESS };
   };
 
   app.get('/api/auth/skjold/callback', async (req, reply) => {
@@ -499,13 +568,17 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (!flow || Date.now() - flow.at > 10 * 60_000) return reply.redirect(withParam(back, 'skjold_error', 'Innloggingen gikk ut på tid. Prøv igjen.'));
     // Flyten fra /begin skal tilbake til appen, ikke hit.
     if (flow.redirectUri === APP_REDIRECT) return reply.redirect(withParam('/login', 'skjold_error', 'Innloggingen hører til appen. Prøv igjen.'));
+    // Stille innlogging uten Skjold-økt (eller som må bekreftes): vanlig innlogging hos Skjold Cloud i stedet.
+    if (flow.stille && q.error && ['login_required', 'interaction_required', 'consent_required'].includes(q.error)) {
+      return reply.redirect(withParam('/api/auth/skjold/start', 'return', back));
+    }
     if (q.error || !q.code) return reply.redirect(withParam(back, 'skjold_error', q.error === 'access_denied' ? 'Innloggingen ble avbrutt' : q.error_description || 'Innloggingen ble avbrutt'));
     try {
       const r = await skjoldUser(flow, q.code);
       if ('error' in r) return reply.redirect(withParam(back, 'skjold_error', r.error));
       // Engangskode i adressen. Selve innloggings-tokenet hentes med POST, så det havner aldri i historikken.
       const one = randomBytes(18).toString('base64url');
-      skjoldCodes.set(one, { uid: r.user.id, at: Date.now(), appChallenge: flow.appChallenge });
+      skjoldCodes.set(one, { uid: r.user.id, at: Date.now(), appChallenge: flow.appChallenge, ss: r.ss });
       return reply.redirect(withParam(back, 'skjold', one));
     } catch (e) {
       req.log.warn(`Logg inn med Skjold feilet: ${(e as Error).message}`);
@@ -559,7 +632,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if ('error' in r) throw new HttpError(403, r.error);
     const user = db.getUser(r.user.id)!;
     limiter.reset(req.ip);
-    return { token: signToken(secret, user.id, user.token_version, b.device, Date.now(), true), user: publicUser(user, true), version: VERSION };
+    nyEnhet(user, b.device, req.ip);
+    return { token: signToken(secret, user.id, user.token_version, b.device, Date.now(), true, r.ss), user: publicUser(user, true), version: VERSION };
   });
 
   app.post('/api/auth/public/skjold/exchange', async (req) => {
@@ -572,7 +646,42 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (!c || !user || !user.skjold_sub) throw new HttpError(401, 'Innloggingen gikk ut på tid. Prøv igjen.');
     if (c.appChallenge && (typeof b.app_verifier !== 'string' || s256(b.app_verifier) !== c.appChallenge)) throw new HttpError(401, 'Innloggingen stemmer ikke. Prøv igjen.');
     limiter.reset(req.ip);
-    return { token: signToken(secret, user.id, user.token_version, b.device, Date.now(), true), user: publicUser(user, true), version: VERSION };
+    nyEnhet(user, b.device, req.ip);
+    return { token: signToken(secret, user.id, user.token_version, b.device, Date.now(), true, c.ss), user: publicUser(user, true), version: VERSION };
+  });
+
+  // ---------- felles utlogging og innlogging startet fra Skjold Cloud ----------
+  // Back-channel (OpenID Connect Back-Channel Logout 1.0): Skjold Cloud POSTer logout_token (JWT signert av Cloud).
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string', bodyLimit: 64 * 1024 }, (_req, body, done) => {
+    done(null, Object.fromEntries(new URLSearchParams(String(body))));
+  });
+  app.post('/api/auth/skjold/backchannel-logout', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const token = (req.body as { logout_token?: unknown } | undefined)?.logout_token;
+    if (typeof token !== 'string' || !token) return reply.status(400).send({ error: 'invalid_request', error_description: 'logout_token mangler' });
+    try {
+      await cloud.backchannelLogout(token);
+      return reply.status(200).send({ ok: true });
+    } catch (e) {
+      if (!(e instanceof LogoutFeil)) req.log.warn(`Felles utlogging feilet: ${(e as Error).message}`);
+      return reply.status(400).send({ error: 'invalid_request', error_description: (e as Error).message });
+    }
+  });
+  // Front-channel: utloggingssiden i Skjold Cloud viser denne i en usynlig ramme (iss og sid). Økten avsluttes her på serveren.
+  app.get('/api/auth/skjold/frontchannel-logout', async (req, reply) => {
+    const q = req.query as { iss?: string; sid?: string };
+    const ok = cloud.frontchannelLogout(q.iss, q.sid);
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Content-Security-Policy', `default-src 'none'; frame-ancestors ${cloud.cloudOrigin()}`);
+    reply.type('text/html; charset=utf-8');
+    return `<!doctype html><meta charset="utf-8"><title>Skjold Musikk</title><p>${ok ? 'Logget ut.' : 'Ingenting å logge ut.'}</p>`;
+  });
+  // Innlogging startet fra Skjold Cloud («Åpne» i «Mine tjenester», OIDC Core 4): prøv stille først (prompt=none).
+  app.get('/api/auth/skjold/initiate', async (req, reply) => {
+    const q = req.query as { iss?: string };
+    const kjent = (cloud.issuer() || '').replace(/\/+$/, '');
+    if (q.iss && q.iss.replace(/\/+$/, '') !== kjent) return reply.redirect(withParam('/login', 'skjold_error', 'Innloggingen kom fra en ukjent Skjold Cloud'));
+    return reply.redirect('/api/auth/skjold/start?return=%2Flogin&prompt=none');
   });
 
   /** «Koble til Skjold-konto»: en billett som gjelder i fem minutter, brukt i /api/auth/skjold/start?link=… */
@@ -2142,6 +2251,47 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     ? oppdatererKlient({ url: config.oppdatererUrl, nokkel: config.oppdatererNokkel, container: config.oppdatererContainer, fetch: deps.oppdatererFetch })
     : null;
   const iDocker = deps.iDocker ?? existsSync('/.dockerenv');
+
+  // «Oppdater» i Skjold Cloud (statussiden): samme to oppdaterere. Ingen av dem kan rulle tilbake til en valgt versjon
+  // (Skjold Oppdaterer ruller tilbake av seg selv når den nye ikke starter). Versjonen i koden endres sjelden, så en ny
+  // utgave meldes som <versjon>+<bildet eller commiten>; Cloud ser den som nyere.
+  const nyUtgave = (x: string | null | undefined) => `${VERSION}+${String(x ?? '').replace(/^sha256:/, '').replace(/[^0-9A-Za-z]/g, '').slice(0, 12) || 'ny'}`;
+  const tidMs = (x: unknown) => { const t = Date.parse(String(x ?? '')); return Number.isFinite(t) ? t : 0; };
+  cloudOppdaterer = () => (oppdaterer || readUpdate() ? {
+    async info() {
+      const st = oppdaterer ? await oppdaterer.status().catch(() => null) : null;
+      if (st) return { kan_oppdatere: true, kan_rulle_tilbake: false, ...(st.oppdateringTilgjengelig ? { siste_versjon: nyUtgave(st.nyeste?.digest) } : {}) };
+      const f = readUpdate();
+      if (!f) return null;
+      const commits = Array.isArray(f.commits) ? (f.commits as { hash?: string }[]) : [];
+      return { kan_oppdatere: true, kan_rulle_tilbake: false, ...(Number(f.behind) > 0 ? { siste_versjon: nyUtgave(commits[0]?.hash) } : {}) };
+    },
+    async start(k) {
+      if (k.type !== 'oppdater') throw new Error('Serveren kan ikke rulle tilbake');
+      if (oppdaterer && await oppdaterer.status().catch(() => null)) return oppdaterer.oppdater();
+      if (!readUpdate()) throw new Error('Oppdatereren er ikke installert');
+      mkdirSync(updDir, { recursive: true });
+      writeFileSync(join(updDir, 'update.request'), new Date().toISOString());
+    },
+    async fremdrift(_k, startet) {
+      // Klokkene i containerne kan gå litt ulikt: et minutt slingringsmonn.
+      const st = oppdaterer ? await oppdaterer.status().catch(() => null) : null;
+      if (st) {
+        const j = st.jobb;
+        if (!j || tidMs(j.startet) < startet - 60_000) return { tilstand: 'pågår' };
+        if (j.tilstand === 'ferdig') return { tilstand: 'ok', ...(j.melding ? { melding: j.melding } : {}) };
+        if (j.tilstand === 'feilet') return { tilstand: 'feil', melding: j.feil || 'Oppdateringen feilet' };
+        if (j.tilstand === 'rullet-tilbake') return { tilstand: 'feil', melding: j.feil || 'Den nye versjonen startet ikke, og den forrige er tilbake' };
+        return { tilstand: 'pågår' };
+      }
+      const f = readUpdate();
+      if (!f || existsSync(join(updDir, 'update.request')) || tidMs(f.finishedAt) < startet - 60_000) return { tilstand: 'pågår' };
+      if (f.state === 'done') return { tilstand: 'ok' };
+      if (f.state === 'failed') return { tilstand: 'feil', melding: String(f.error || 'Oppdateringen feilet') };
+      return { tilstand: 'pågår' };
+    },
+  } satisfies Oppdaterer : null);
+
   app.get('/api/system/update', async (req) => {
     requireAdmin(req);
     const base = { version: VERSION, build: config.build ?? null, docker: iDocker };

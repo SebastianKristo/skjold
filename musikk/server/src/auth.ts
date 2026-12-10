@@ -16,14 +16,21 @@ export interface TokenPayload {
   dev?: string;
   /** 1 når økten ble startet med «Logg inn med Skjold». */
   sk?: 1;
+  /** Skjold-økter: hash av sid fra Skjold Cloud (felles utlogging avslutter økten). */
+  ss?: string;
+  /** Skjold-økter: når tokenet ble laget (ms). «Logg ut overalt» gjelder tokens laget før. */
+  ia?: number;
 }
 
 function b64(buf: Buffer | string): string {
   return Buffer.from(buf).toString('base64url');
 }
 
-export function signToken(secret: string, uid: number, tv: number, device?: string, now = Date.now(), skjold = false): string {
-  const payload: TokenPayload = { uid, tv, exp: Math.floor(now / 1000) + TOKEN_DAYS * 86400, dev: device, ...(skjold ? { sk: 1 as const } : {}) };
+export function signToken(secret: string, uid: number, tv: number, device?: string, now = Date.now(), skjold = false, sidHash?: string): string {
+  const payload: TokenPayload = {
+    uid, tv, exp: Math.floor(now / 1000) + TOKEN_DAYS * 86400, dev: device,
+    ...(skjold ? { sk: 1 as const, ia: now, ...(sidHash ? { ss: sidHash } : {}) } : {}),
+  };
   const body = b64(JSON.stringify(payload));
   const sig = b64(createHmac('sha256', secret).update(body).digest());
   return `${body}.${sig}`;

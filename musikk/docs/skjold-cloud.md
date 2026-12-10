@@ -99,6 +99,32 @@ Appen åpner `/api/auth/skjold/start?app=skjoldklang://skjold-login&app_challeng
 En lokal bruker kan trykke **Innstillinger → Konto → Koble til Skjold-konto**. Appen henter en billett
 (`POST /api/me/skjold/link`) og starter innloggingen med `link=<billett>`. Skjold-kontoen lagres på brukeren.
 
+## Statusside, varsler og oppdateringer
+
+Koden ligger i `server/src/cloudTjeneste.ts` (felles modul) og `server/src/skjoldCloud.ts`. Uten kobling skjer ingenting.
+
+- **Hjerteslag hvert 5. minutt** (`PUT /api/cloud/servers/<id>`). Statussiden i Skjold Cloud ser da at serveren er nede
+  etter 10 minutter uten. Hjerteslaget har `helse.disk` (diskplass for datamappen, lydbøkene og e-bøkene, mapper på
+  samme disk telles én gang), `oppdatering` og `oidc` (adressene under). Avviser en eldre Skjold Cloud de nye feltene,
+  sendes hjerteslaget uten dem til neste omstart.
+- **Oppdater med ett trykk:** med Skjold Oppdaterer (Docker) eller `scripts/klang-update.sh` (Proxmox) er
+  `kan_oppdatere` sann. En ny utgave meldes som `<versjon>+<bilde eller commit>`, så Cloud ser den som nyere.
+  Kommandoen `oppdater` i svaret på hjerteslaget kjøres én gang (id-ene lagres), med `startet` og så `ok` eller `feil`.
+  Den som pågår, lagres først, så resultatet meldes også når containeren er byttet. `rull-tilbake` støttes ikke
+  (Skjold Oppdaterer ruller tilbake av seg selv når den nye versjonen ikke starter).
+- **Varsler** til eieren (`POST /api/cloud/servers/<id>/varsel`): disken over 90 % (høyst ett i døgnet per disk),
+  en musikkilde som ikke har svart på 10 minutter (og når den svarer igjen), mange feil passord (innloggingssperren slo
+  inn) og ny innlogging som administrator fra en ny enhet. Samme hendelse sendes høyst én gang per 6 timer (det som
+  ble holdt tilbake, nevnes neste gang), høyst 6 i timen, og ingenting på en time etter 429.
+- **Felles utlogging:** `POST /api/auth/skjold/backchannel-logout` tar `logout_token` (JWT fra Skjold Cloud, ES256 fra
+  JWKS; sjekker `iss`, `aud`, `iat`/`exp`, hendelsen, at `nonce` mangler og at `jti` ikke er brukt før). Skjold-økten med
+  samme `sid` avsluttes, eller alle Skjold-øktene til kontoen når bare `sub` er med. Innlogging med passord berøres
+  ikke. `GET /api/auth/skjold/frontchannel-logout?iss=…&sid=…` gjør det samme fra utloggingssiden i Cloud (kan vises i
+  en ramme fra Cloud). Back-channel meldes bare når serveren har en offentlig adresse.
+- **Åpne fra «Mine tjenester»:** `GET /api/auth/skjold/initiate` starter «Logg inn med Skjold» med `prompt=none`.
+  Svarer Cloud `login_required`, `interaction_required` eller `consent_required`, går det videre til vanlig innlogging.
+- **Familiekontoen:** `skjold_*`-claims lagres per konto. En barneprofil blir aldri administrator her.
+
 ## Koble fra
 
 **Innstillinger → Skjold Cloud → Koble fra** stopper tunnelen og glemmer koblingen og nøkkelen. Er nøkkelen satt
