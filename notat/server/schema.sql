@@ -116,3 +116,13 @@ CREATE TABLE IF NOT EXISTS google_konto (
   error TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- «Publiser som nettside» (publisering.js): tilgang, undersider, visning, manuell oppdatering og publiseringstoken for filer.
+ALTER TABLE published ADD COLUMN IF NOT EXISTS access TEXT NOT NULL DEFAULT 'public';
+ALTER TABLE published ADD COLUMN IF NOT EXISTS subpages BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE published ADD COLUMN IF NOT EXISTS show_author BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE published ADD COLUMN IF NOT EXISTS show_updated BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE published ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT 'auto';
+ALTER TABLE published ADD COLUMN IF NOT EXISTS snapshot JSONB;
+ALTER TABLE published ADD COLUMN IF NOT EXISTS snapshot_at TIMESTAMPTZ;
+ALTER TABLE published ADD COLUMN IF NOT EXISTS token TEXT;
+UPDATE published SET access='password' WHERE pw_hash IS NOT NULL AND access='public';

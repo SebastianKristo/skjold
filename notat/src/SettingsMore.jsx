@@ -117,20 +117,24 @@ function People({ ctx }) {
   </>;
 }
 
+const ACCESS_NAME = { public: 'alle med lenken', password: 'passord', skjold: 'Skjold-brukere' };
 function Published({ ctx }) {
   const { api, Row, Group, btn, toast, base, data } = ctx;
   const [list, setList] = useState(null);
   const load = () => api('/api/publish').then(setList).catch(e => toast(e.message));
+  const post = (path, body, msg) => api(path, { method: 'POST', body: JSON.stringify(body) }).then(() => { load(); toast(msg); }).catch(e => toast(e.message));
   useEffect(() => { load(); }, []);
   return <>
     <Group title="Domene">
       <Row label="Offentlig adresse" desc="Publiserte sider ligger under denne adressen. Er Notat koblet til Skjold Cloud, brukes Skjold-adressen. Ellers kan du sette DOMAIN i server/.env for eget domene med HTTPS."><code style={{ fontSize: 13 }}>{ctx.s?.public_base || base}/p/…</code></Row>
     </Group>
-    <Group title="Offentlige sider">
-      {!list ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : !list.length ? <div style={{ color: 'var(--muted)', fontSize: 14, padding: '8px 0' }}>Ingen publiserte sider. Åpne en side og velg Del → Publiser.</div>
-        : list.map(p => <Row key={p.slug} label={data.pages[p.page_id]?.title || p.page_id} desc={`/p/${p.slug}${p.protected ? ' · passord' : ''}${p.indexable ? ' · indekseres' : ''}${p.expires ? ' · utløper ' + fmt(p.expires) : ''} · ${p.views} visninger (28 d)`}>
+    <Group title="Publiserte sider">
+      {!list ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : !list.length ? <div style={{ color: 'var(--muted)', fontSize: 14, padding: '8px 0' }}>Ingen publiserte sider. Åpne en side og velg Del og publiser.</div>
+        : list.map(p => <Row key={p.slug} label={data.pages[p.page_id]?.title || p.title || 'Uten tittel'} desc={[`/p/${p.slug}`, ACCESS_NAME[p.access] || ACCESS_NAME.public, p.subpages && 'med undersider', p.indexable && 'indekseres',
+          p.mode === 'manual' ? `manuell${p.snapshot_at ? ', publisert ' + fmt(p.snapshot_at) : ''}` : 'oppdateres automatisk', p.expires && 'utløper ' + fmt(p.expires), `${p.views} visninger (28 d)`].filter(Boolean).join(' · ')}>
           <button style={btn()} onClick={() => { navigator.clipboard?.writeText(p.url || `${base}/p/${p.slug}`); toast('Lenke kopiert'); }}>Kopier</button>
-          <button style={btn('var(--red-bg)', 'var(--red-fg)')} onClick={() => api('/api/unpublish', { method: 'POST', body: JSON.stringify({ pageId: p.page_id }) }).then(load)}>Avpubliser</button></Row>)}
+          {p.mode === 'manual' && <button style={btn()} onClick={() => post('/api/publish/refresh', { pageId: p.page_id }, 'Endringene er publisert')}>Publiser endringer</button>}
+          <button style={btn('var(--red-bg)', 'var(--red-fg)')} onClick={() => post('/api/unpublish', { slug: p.slug }, 'Publiseringen er stoppet')}>Stopp publisering</button></Row>)}
     </Group>
   </>;
 }
@@ -348,7 +352,7 @@ export function moreSections(ctx) {
     { id: 'personer', words: 'medlemmer gjester roller inviter brukere registrering administrator', render: () => guard(<People ctx={ctx} />) },
     { id: 'sikkerhet', words: 'sso oidc authentik keycloak innlogging', render: () => guard(<SsoSettings ctx={ctx} />) },
     { id: 'skjold', words: 'skjold cloud kobling nøkkel skk tunnel adresse logg inn medlemmer', render: () => guard(<SkjoldCloud ctx={ctx} />) },
-    { id: 'domener', words: 'domene publiser offentlig side lenke', render: () => guardLogin(<Published ctx={ctx} />) },
+    { id: 'domener', words: 'domene publiser publisering nettside offentlig side lenke stopp', render: () => guardLogin(<Published ctx={ctx} />) },
     { id: 'import', words: 'notion obsidian markdown json pdf eksport import zip', render: () => <ImportExport ctx={ctx} /> },
     { id: 'tilk', words: 'webhook integrasjon mcp claude cursor api nøkkel token', render: () => guardLogin(<><Mcp ctx={ctx} /><Webhooks ctx={ctx} /></>) }
   ];

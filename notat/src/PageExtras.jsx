@@ -41,33 +41,58 @@ function Invite({ pageId, toast }) {
   </div>;
 }
 
+// «Publiser som nettside»: valgene for tilgang, undersider, visning og oppdatering. Serveren ligger i server/publisering.js.
+const ACCESS_OPTS = [['public', 'Alle med lenken'], ['password', 'Med passord'], ['skjold', 'Innloggede Skjold-brukere']];
+const EXPIRE_OPTS = [[0, 'Aldri'], [1, 'Om 1 dag'], [7, 'Om 7 dager'], [30, 'Om 30 dager'], [90, 'Om 90 dager'], [365, 'Om ett år']];
+export const accessLabel = a => ACCESS_OPTS.find(x => x[0] === a)?.[1] || 'Alle med lenken';
+const slugOf = t => (t || '').toLowerCase().replace(/[^a-z0-9æøå]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+const fromPub = (p, page) => p ? { slug: p.slug, access: p.access || 'public', password: '', subpages: !!p.subpages, indexable: !!p.indexable, expiresDays: p.expires ? 'keep' : 0,
+  showAuthor: !!p.show_author, showUpdated: p.show_updated !== false, mode: p.mode || 'auto' }
+  : { slug: slugOf(page.title), access: 'public', password: '', subpages: false, indexable: false, expiresDays: 0, showAuthor: false, showUpdated: true, mode: 'auto' };
+
 export function ShareModal({ page, pageId, server, onClose, toast, onLock, sharedFrom }) {
   const [pub, setPub] = useState(undefined);
-  const [f, setF] = useState({ slug: (page.title || '').toLowerCase().replace(/[^a-z0-9æøå]+/g, '-').replace(/^-|-$/g, '').slice(0, 40), password: '', indexable: false, expiresDays: 0 });
+  const [f, setF] = useState(fromPub(null, page));
+  const [skjoldOn, setSkjoldOn] = useState(false), [busy, setBusy] = useState(false);
   const [base, setBase] = useState(server.replace(/\/$/, ''));   // den offentlige adressen (Skjold-adressen når Notat er koblet)
-  useEffect(() => { api('/api/health').then(h => h.public_url && setBase(h.public_url.replace(/\/$/, ''))).catch(() => {}); }, []);
-  const load = () => api('/api/publish').then(l => setPub(l.find(x => x.page_id === pageId) || null)).catch(() => setPub(null));
+  useEffect(() => { api('/api/health').then(h => h.public_url && setBase(h.public_url.replace(/\/$/, ''))).catch(() => {}); api('/api/sso/config').then(c => setSkjoldOn(!!c.skjold)).catch(() => {}); }, []);
+  const load = () => api('/api/publish').then(l => { const p = l.find(x => x.page_id === pageId) || null; setPub(p); setF(fromPub(p, page)); }).catch(() => setPub(null));
   useEffect(() => { if (loggedIn()) load(); }, []);
+  const set = patch => setF(x => ({ ...x, ...patch }));
   const url = pub ? pub.url || `${base}/p/${pub.slug}` : '';
-  const publish = () => post('/api/publish', { pageId, slug: f.slug, password: f.password, indexable: f.indexable, expiresDays: +f.expiresDays || null }).then(() => { load(); toast('Publisert'); }).catch(e => toast(e.message));
+  const run = (p, msg) => { setBusy(true); return p.then(() => { load(); toast(msg); }).catch(e => toast(e.message)).finally(() => setBusy(false)); };
+  const publish = () => run(post('/api/publish', { pageId, ...f, expiresDays: f.expiresDays === 'keep' ? 'keep' : +f.expiresDays || null }), pub ? 'Valgene er lagret' : 'Publisert');
+  const needPw = f.access === 'password' && !f.password && !pub?.protected;
+  const expires = pub?.expires ? new Date(pub.expires).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   return <Modal title="Del og publiser" onClose={onClose}>
     {loggedIn() && sharedFrom && <div style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 14, display: 'flex', gap: 10, alignItems: 'center' }}><PersonAvatar email={sharedFrom.owner} name={sharedFrom.ownerName} src={sharedFrom.ownerPicture} size={28} bg="var(--s1)" /><span>Delt med deg av {sharedFrom.ownerName || sharedFrom.owner} ({sharedFrom.role === 'read' ? 'kan lese' : 'kan redigere'}). Bare eieren kan dele og publisere siden.</span></div>}
     {loggedIn() && !sharedFrom && <Invite pageId={pageId} toast={toast} />}
     {!loggedIn() ? needLogin : sharedFrom ? null : pub === undefined ? <div style={{ color: 'var(--muted)' }}>Henter …</div> : <>
+      <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Publiser som nettside</div>
       {pub && <div style={{ background: 'var(--green-bg)', color: 'var(--green-fg)', borderRadius: 8, padding: '10px 12px', marginBottom: 14, fontSize: 14, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>● Publisert på <a href={url} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>{url}</a>{pub.protected ? ' · passord' : ''}</span>
+        <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>● Publisert på <a href={url} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>{url}</a> · {accessLabel(pub.access).toLowerCase()}{expires ? ` · utløper ${expires}` : ''}</span>
         <button style={btn()} onClick={() => { navigator.clipboard?.writeText(url); toast('Lenke kopiert'); }}>Kopier lenke</button></div>}
-      <Line label="Adresse" desc={`${base}/p/…`}><input value={f.slug} onChange={e => setF({ ...f, slug: e.target.value })} style={{ ...field, width: 200 }} /></Line>
-      <Line label="Passord" desc={pub?.protected ? 'Siden har passord nå. Tomt felt fjerner det.' : 'Valgfritt'}><input type="password" value={f.password} onChange={e => setF({ ...f, password: e.target.value })} style={{ ...field, width: 200 }} /></Line>
-      <Line label="Lenken utløper"><select value={f.expiresDays} onChange={e => setF({ ...f, expiresDays: e.target.value })} style={{ ...field, width: 200 }}>
-        {[[0, 'Aldri'], [1, 'Om 1 dag'], [7, 'Om 7 dager'], [30, 'Om 30 dager']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Line>
-      <Line label="Tillat søkemotorer" desc="Uten dette får siden noindex"><Toggle on={f.indexable} onChange={v => setF({ ...f, indexable: v })} /></Line>
+      <Line label="Adresse" desc={`${base}/p/${f.slug || '…'}`}><input value={f.slug} onChange={e => set({ slug: e.target.value })} aria-label="Adresse" style={{ ...field, width: 200 }} /></Line>
+      <Line label="Hvem kan se siden" desc={f.access === 'skjold' ? 'Leserne logger inn med Skjold-kontoen sin' : f.access === 'password' ? 'Leserne skriver inn passordet' : 'Alle som har lenken'}>
+        <select value={f.access} onChange={e => set({ access: e.target.value })} style={{ ...field, width: 200 }}>
+          {ACCESS_OPTS.map(([v, l]) => <option key={v} value={v} disabled={v === 'skjold' && !skjoldOn && pub?.access !== 'skjold'}>{l}{v === 'skjold' && !skjoldOn ? ' (krever Skjold Cloud)' : ''}</option>)}</select></Line>
+      {f.access === 'password' && <Line label="Passord" desc={pub?.protected ? 'Tomt felt beholder passordet' : 'Påkrevd'}><input type="password" value={f.password} onChange={e => set({ password: e.target.value })} aria-label="Passord" style={{ ...field, width: 200 }} /></Line>}
+      <Line label="Ta med undersider" desc="Undersidene får egne adresser under denne"><Toggle on={f.subpages} onChange={v => set({ subpages: v })} /></Line>
+      <Line label="Lenken utløper"><select value={f.expiresDays} onChange={e => set({ expiresDays: e.target.value })} style={{ ...field, width: 200 }}>
+        {pub?.expires && <option value="keep">Behold ({expires})</option>}
+        {EXPIRE_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Line>
+      <Line label="Tillat søkemotorer" desc={f.access === 'public' ? 'Uten dette får siden noindex' : 'Bare for offentlige sider'}><Toggle on={f.indexable && f.access === 'public'} onChange={v => set({ indexable: v })} /></Line>
+      <Line label="Vis forfatter"><Toggle on={f.showAuthor} onChange={v => set({ showAuthor: v })} /></Line>
+      <Line label="Vis «sist endret»"><Toggle on={f.showUpdated} onChange={v => set({ showUpdated: v })} /></Line>
+      <Line label="Oppdatering" desc={f.mode === 'manual' ? 'Endringer vises først når du trykker «Publiser endringer»' : 'Endringer vises med en gang de er synket'}>
+        <select value={f.mode} onChange={e => set({ mode: e.target.value })} style={{ ...field, width: 200 }}><option value="auto">Automatisk</option><option value="manual">Når jeg publiserer endringer</option></select></Line>
       <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-        <button style={btn('var(--text)', 'var(--bg)')} onClick={publish}>{pub ? 'Oppdater' : 'Publiser'}</button>
-        {pub && <button style={btn('var(--red-bg)', 'var(--red-fg)')} onClick={() => post('/api/unpublish', { pageId }).then(() => { setPub(null); toast('Ikke lenger publisert'); })}>Avpubliser</button>}
+        <button disabled={busy || needPw} style={{ ...btn('var(--text)', 'var(--bg)'), opacity: busy || needPw ? 0.5 : 1 }} onClick={publish}>{pub ? 'Lagre valg' : 'Publiser'}</button>
+        {pub?.mode === 'manual' && <button disabled={busy} style={btn()} onClick={() => run(post('/api/publish/refresh', { pageId }), 'Endringene er publisert')}>Publiser endringer</button>}
+        {pub && <button style={btn('var(--red-bg)', 'var(--red-fg)')} onClick={() => post('/api/unpublish', { pageId }).then(() => { setPub(null); setF(fromPub(null, page)); toast('Publiseringen er stoppet'); })}>Stopp publisering</button>}
         <button style={btn()} onClick={onLock}>{page.locked ? 'Lås opp siden' : 'Lås siden'}</button>
       </div>
-      <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 12 }}>Den publiserte siden viser siste synkede versjon. Endringer synkes automatisk etter et sekund.</div>
+      <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 12, lineHeight: 1.5 }}>Bare denne siden{f.subpages ? ', undersidene' : ''} og databasene som vises på den kan leses. Bilder følger med. Databaser vises skrivebeskyttet, uten personer.</div>
     </>}
   </Modal>;
 }

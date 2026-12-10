@@ -11,6 +11,7 @@ import { lagAppvelger } from './appvelger.js';
 import { createSetup } from './setup.js';
 import { createKalender } from './kalender.js';
 import { createGoogle } from './google.js';
+import { createPublisering } from './publisering.js';
 
 const PORT = +process.env.PORT || 3000;
 const UPDATER = process.env.UPDATER_URL || 'http://updater:8080';
@@ -263,6 +264,11 @@ Object.assign(routes, features.routes);
 const collab = createCollab({ db, send, readJson, audit, isAdmin, ssoRole: setup.ssoRole, settings, saveWs: features.saveWs, workspace: features.workspace, FILES: features.FILES, cors, hash, skjold, publicBase });
 Object.assign(routes, collab.routes);
 collab.publicKeys.forEach(k => PUBLIC.add(k));
+// «Publiser som nettside»: publisering.js. «Logg inn med Skjold» for sider som bare er for Skjold-brukere går via collab.js.
+const publisering = createPublisering({ db, send, readJson, audit, hash, verify, publicBase, workspace: features.workspace, FILES: features.FILES, skjold, startSkjoldLogin: collab.startPublishLogin });
+collab.onPublishLogin(publisering.skjoldLoggedIn);
+Object.assign(routes, publisering.routes);
+const paramRoutes = [...features.param, ...publisering.param];
 Object.assign(routes, setup.routes);
 // Synk med Skjold Kalender (Skjoldlab): kalender.js
 Object.assign(routes, createKalender({ db, send, readJson, audit, isAdmin, saveWs: features.saveWs, workspace: features.workspace, encrypt, decrypt, settings, saveSetting }).routes);
@@ -276,7 +282,7 @@ http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
   const url = req.url.split('?')[0], key = `${req.method} ${url}`;
   let h = routes[key], isPublic = PUBLIC.has(key), params = [];
-  if (!h) for (const [m, re, pub, fn] of features.param) {
+  if (!h) for (const [m, re, pub, fn] of paramRoutes) {
     const mm = url.match(re);
     if (mm && (m instanceof RegExp ? m.test(req.method) : m === req.method)) { h = fn; isPublic = pub; params = mm.slice(1); break; }
   }
