@@ -182,6 +182,18 @@ maskinene hjemme (`VAKT_PORT`).
 `snaps/<jobb>/<id>.json.zst` og `.meta.json`: manifester, skrevet én gang og skrivebeskyttet. `<id>.vent.*`: versjoner
 vakten har stoppet. Sikkerheten: [SIKKERHET.md](SIKKERHET.md).
 
+## Gjenopprettingstest og kryss-kopi
+
+- **Gjenopprettingstest** (`gjenopprettingstest.js`): hver uke (standard søndag 03:30) hentes tilfeldige filer fra den
+  nyeste versjonen av hver jobb til en midlertidig mappe, kontrollsummen sjekkes mot versjonen og kilden, og filene
+  slettes. «Sist testet» står ved hver jobb, med rødt merke og varsel når noe feiler. Synk → Gjenopprettingstest har
+  «Test nå» og planen. API: `GET /api/gjenopprettingstest`, `POST /api/gjenopprettingstest/kjor {jobb?}`,
+  `POST /api/gjenopprettingstest/innstillinger {på, dag, tid, antall}`. Historikken ligger i `DATA_DIR/gjenopprettingstest.json`.
+- **Kryss-kopi** (`kryss.js`): Backup i én bolig sender en kryptert kopi til Backup i den andre (AES-256-GCM, nøkkelen
+  bare hos eieren), med kvote per avsender og gjenoppretting tilbake. Mottatte kopier ligger i `DEST_ROOT/.skjold-kryss`.
+  Oppsett: i boligen som skal ta imot, Synk → Kryss-kopi mottar → Ny avsender (gir et token). I boligen som sender:
+  lag nøkkel, og Legg til mottaker med adressen og tokenet. Trusselmodellen: [SIKKERHET.md § 10](SIKKERHET.md).
+
 ## Ytelse
 
 Jobbmotoren (`jobb.js`): uendrede filer (samme størrelse og mtime) leses ikke. Små filer (under 64 KiB) pakkes i felles
@@ -195,7 +207,8 @@ regnes én gang. ssh bruker `aes128-gcm`/`chacha20`, komprimering bare over inte
 node --test tests/*.test.js   # lokal kilde (backup, gjenoppretting, speil), Skjold Cloud (falsk Cloud: 200/401/503, kode,
                               # «Logg inn med Skjold», QR med Skjold-kontoen, passord), oppsettsveiviseren, lesetilgangen
                               # (falsk ssh som kjører command= slik sshd gjør), vakten, låsen, bekreftelsen, oppdateringen
-                              # og videresendingen (token, tillatte og avviste verter, omdirigeringer, strømming)
+                              # og videresendingen (token, tillatte og avviste verter, omdirigeringer, strømming),
+                              # gjenopprettingstesten (falskt lager) og kryss-kopien (kryptering, nøkler, kvote, lås, gjenoppretting)
 node tests/ytelse.js           # måling av jobbmotoren (20 000 små filer, store filer, endringer)
 python3 tests/layout.py        # skjermbilder på flere bredder (krever Playwright og en kjørende Skjold Backup)
 ```

@@ -14,6 +14,8 @@ Kort fortalt:
 | Vakten | En jobb som ser ut som løsepengevirus, lagres ikke som versjon. Den venter på deg | `utpressing.js`, `jobb.js` |
 | Ekstra bekreftelse | Slette eller svekke versjonene krever slette-PIN, passkey eller passord | `bekreft.js` |
 | Kald kopi | Ukentlig kopi til en USB-disk som bare er tilkoblet mens den kopieres | `install.sh` (verten) |
+| Gjenopprettingstest | Hver uke hentes tilfeldige filer tilbake og sjekkes. Feil gir varsel og rødt merke | `gjenopprettingstest.js` |
+| Kryss-kopi | Kryptert kopi til den andre boligen. Nøkkelen er bare hos eieren; mottakeren ser bare krypterte biter | `kryss.js` |
 | Videresending | Av som standard. Med token, bare over Tailscale, bare HTTPS GET mot vertene eieren har tillatt; ingen private adresser (README § Videresending) | `videresend.js` |
 
 ## 1. Bare henting, og bare lesing hjemme
@@ -171,7 +173,58 @@ Finnes ingen av dem (bare «Logg inn med Skjold»), må en slette-PIN settes fø
 `.kaldkopi.json`, vist under Innstillinger → Sikkerhet. Ta disken ut etterpå, eller la den stå: den er avmontert og
 strømløs mellom kjøringene. Hjemme (Docker) finnes ikke dette; der er hytta den kalde kopien.
 
-## 9. Det som gjenstår
+## 9. Gjenopprettingstest
+
+En backup du aldri har hentet tilbake, vet du ikke om virker. Hver uke (standard søndag 03:30, Synk →
+Gjenopprettingstest) henter Backup tilfeldige filer (standard 12 per jobb) fra den nyeste versjonen til en
+midlertidig mappe (`DEST_ROOT/.skjold-gjenopprettingstest`), og sjekker sha256 for det som faktisk ble skrevet til disk
+mot versjonen. Blokkene leses fra disken, ikke fra minnet. Når kilden kan nås, sjekkes filene der også: på «Denne
+serveren» med størrelse, endringstid og sha256, over SSH bare sha256 (lesetilgangen gir ikke mer). Har en fil samme
+størrelse og tid, men annet innhold i kilden, er det en advarsel: backupen er hel, men kilden kan være skadet.
+Filene slettes etterpå. Testen bare leser, og oppryddingen venter mens den går.
+
+Feiler noe, går det et varsel samme vei som andre varsler (Unraid, webhook eller loggen), og jobben får et rødt merke.
+
+## 10. Kryss-kopi mellom boliger: trusselmodell
+
+Backup i bolig A kan sende en kopi til Backup i bolig B, og omvendt (Synk → Kryss-kopi). Målet: **en brann eller et
+innbrudd i én bolig tar ikke med seg alle kopiene, og den andre boligen kan ikke lese dem.**
+
+**Kryptering hos avsenderen.** Hver blokk i arkivet (zstd, opptil 4 MiB) krypteres med AES-256-GCM (tilfeldig nonce på
+12 byte) før den sendes. Navnet på biten er HMAC-SHA256 av blokkhashen med en egen nøkkel, og brukes som AAD. Versjonen
+(filtreet og blokklista) krypteres på samme måte. Undernøklene avledes med HKDF-SHA256 fra hovednøkkelen.
+
+**Nøkkelen er bare hos eieren.** Enten
+- en tilfeldig nøkkel på 32 byte, vist **én gang** som 55 tegn (Crockford base32 med kontrollsum) for nedskriving, eller
+- avledet med scrypt (N = 2¹⁷, r = 8, p = 1) fra en passfrase på minst 12 tegn. Saltet ligger hos mottakeren (det er
+  ikke hemmelig), så samme passfrase gir samme nøkkel på en ny maskin.
+
+Nøkkelen lagres hos avsenderen i datamappa (`kryss-nokkel`, 0600), så nattlige sendinger går av seg selv. Den står
+aldri i `config.json`, i `/api/state` eller hos mottakeren. Å bytte nøkkel krever slette-PIN, passkey eller passord.
+
+**Transporten** går over Tailscale med et token som mottakeren lager per avsender (bare hashen lagres der). Mottakeren
+slipper bare inn Tailscale-adresser, og aldri forespørsler gjennom Skjold-adressen (cloudflared). Mottaket er av som
+standard. Ukrypterte data avvises.
+
+| Hvem | Hva de kan | Hva de ikke kan |
+|---|---|---|
+| Mottakeren (eller den som tar over den) | Se hvor mange biter og versjoner det er, størrelsene og når de kom. Slette alt (det er deres disk) | Lese innholdet, filnavnene eller hvilke blokker det er (navnene er HMAC). Endre en bit uten at det merkes (GCM) |
+| Den som stjeler tokenet | Fylle kvoten, lese krypterte biter | Lese noe. Slette kopier yngre enn mottakerens versjonslås. Bytte saltet (nøkkelinfo skrives én gang) |
+| Den som tar over avsenderen | Lese nøkkelen og arkivet der (det kunne de uansett) | Slette kopiene hos mottakeren som er yngre enn låsen (standard 7 dager). Eieren av mottakeren må slette, med bekreftelse |
+| Den som får tak i passfrasen eller den nedskrevne nøkkelen | Lese kopiene, hvis de også når mottakeren | |
+
+**Kvote.** Mottakeren gir hver avsender en kvote i GB. Biter over kvoten avvises (507), avsenderen får et varsel, og
+oversikten viser hvor mye som ligger hos hvem på begge sider.
+
+**Gjenoppretting fra den andre boligen.** På en ny maskin: lag et nytt token for avsenderen hos mottakeren, legg den
+til som mottaker, skriv inn nøkkelen eller passfrasen (feil nøkkel avvises med en gang), og velg «Versjoner» → «Hent
+hit». Bitene dekrypteres, sjekkes mot sha256 og legges i arkivet. Deretter gjenopprettes som vanlig fra Filer.
+
+**Svakheter vi vet om.** Mottakeren ser størrelser og tidspunkter. Med passfrase kan den som har kopiene prøve
+passfraser offline (scrypt gjør det dyrt, men en svak passfrase hjelper ikke); en generert nøkkel er tryggere. Mister
+du nøkkelen, kan ingen hente kopiene, heller ikke vi.
+
+## 11. Det som gjenstår
 
 - Den som har root på **Proxmox-verten**, kan slette alt. Hold verten utenfor tailnetet, eller bare med `tag:hytte`.
 - Den som tar over Skjold Backup på hytta, kan **lese** alt hytta kan lese hjemme (det er jobben dens), og vente til

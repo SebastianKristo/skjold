@@ -14,7 +14,7 @@
 'use strict';
 const crypto = require('crypto');
 
-const HANDLINGER = ['kortere-lagring', 'las', 'vakt-av', 'godkjenn', 'pin', 'lesetilgang'];
+const HANDLINGER = ['kortere-lagring', 'las', 'vakt-av', 'godkjenn', 'pin', 'lesetilgang', 'kryss'];
 const GYLDIG_MS = 5 * 60e3, LÅS_MS = 15 * 60e3, MAKS_FEIL = 5;
 
 module.exports = function bekreft({ cfg, saveCfg, auth, log = () => {}, nå = Date.now }) {

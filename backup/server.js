@@ -302,22 +302,71 @@ async function runJob(job, run) {
   }
   return kjørJobb(job, run, { store, ssh, nodeSpawn, excluder, snapId, isLocal, under, SOURCE_ROOT });
 }
+// sha256 for noen filer i kilden (: skjold-les sjekksum). Gir sti → sha.
+async function sjekksummer(node, src, stier) {
+  const outp = await new Promise(ok => {
+    let p; try { p = nodeSpawn(node, LT.kmd.sjekksum(src)) } catch (e) { return ok('') }
+    let out = ''; p.stdout.on('data', d => out += d); p.on('error', () => ok('')); p.on('close', () => ok(out));
+    const t = setTimeout(() => { try { p.kill() } catch (e) {} }, 180000); p.on('close', () => clearTimeout(t));
+    p.stdin.on('error', () => {}); p.stdin.end(stier.join('\0') + '\0');
+  });
+  const remote = {}; for (const l of outp.split('\n')) { const r = /^([a-f0-9]{64})\s+\*?(.+)$/.exec(l); if (r) remote[r[2]] = r[1] }
+  return remote;
+}
 async function verify(job, m) {
   if (disker.erDisk(job)) return { checked: 0, bad: 0 };   // disken nås bare gjennom Drive (ingen sha256sum der)
   const files = m.entries.filter(e => e[1] === 'f' && e[2] > 0 && e[2] < 200e6); if (!files.length) return { checked: 0, bad: 0 };
   const pick = []; for (let i = 0, n = Math.min(25, files.length); i < n; i++) pick.push(files.splice(Math.floor(Math.random() * files.length), 1)[0]);
-  const outp = await new Promise(ok => {
-    let p; try { p = nodeSpawn(job.node, LT.kmd.sjekksum(m.src.path)) } catch (e) { return ok('') }
-    let out = ''; p.stdout.on('data', d => out += d); p.on('error', () => ok('')); p.on('close', () => ok(out));
-    const t = setTimeout(() => { try { p.kill() } catch (e) {} }, 180000); p.on('close', () => clearTimeout(t));
-    p.stdin.on('error', () => {}); p.stdin.end(pick.map(e => e[0]).join('\0') + '\0');
-  });
-  const remote = {}; for (const l of outp.split('\n')) { const r = /^([a-f0-9]{64})\s+\*?(.+)$/.exec(l); if (r) remote[r[2]] = r[1] }
+  const remote = await sjekksummer(job.node, m.src.path, pick.map(e => e[0]));
   // Sjekk også at blokkene i arkivet gir samme sjekksum
   let bad = 0, checked = 0;
   for (const e of pick) { if (!remote[e[0]]) continue; checked++; const h = crypto.createHash('sha256'); for (const b of store.readFile(e)) h.update(b); const d = h.digest('hex'); if (d !== e[6] || remote[e[0]] !== e[6]) bad++ }
   return { checked, bad };
 }
+// ── Ukentlig gjenopprettingstest (gjenopprettingstest.js) ──
+// Kilden: på denne serveren leses fila direkte (størrelse, endringstid og sha256). Over SSH bare sha256 (lesetilgangen
+// gir ikke mer), og da teller et avvik som «endret i kilden». Diskjobber (Skjold Drive) sjekkes bare mot arkivet.
+async function kildeSjekk(job, filer, m) {
+  if (disker.erDisk(job)) return null;
+  const src = String((m.src && m.src.path) || job.path).replace(/\/+$/, '') || '/';
+  if (isLocal(job.node)) {
+    if (!under(src, SOURCE_ROOT)) return null;
+    const ut = new Map();
+    for (const e of filer) {
+      const f = path.join(src, e[0]); if (!under(f, src)) continue;
+      try {
+        const st = fs.statSync(f); if (!st.isFile()) continue;
+        const h = crypto.createHash('sha256');
+        await new Promise((ok, no) => fs.createReadStream(f).on('data', d => h.update(d)).on('end', ok).on('error', no));
+        ut.set(e[0], { sha: h.digest('hex'), size: st.size, mtime: Math.floor(st.mtimeMs / 1000) });
+      } catch (x) { /* borte eller låst: ukjent */ }
+    }
+    return ut;
+  }
+  const n = nodeByName(job.node); if (n && n.online === false) return null;
+  const r = await sjekksummer(job.node, src, filer.map(e => e[0]));
+  return new Map(Object.entries(r).map(([k, v]) => [k, { sha: v }]));
+}
+let gjt = { kjør: async () => null, tikk: () => false, sistFor: () => null, visning: () => null, settInnstillinger: () => null, kjører: () => false };
+try {
+  gjt = require('./gjenopprettingstest')({ store, jobber: () => cfg.jobs, fil: path.join(DATA, 'gjenopprettingstest.json'), tmpRot: path.join(DEST_ROOT, '.skjold-gjenopprettingstest'),
+    kilde: kildeSjekk, varsle: (s, d, l) => notify(s, d, l), log: (m, k) => log(selfName, m, k), emit, navn: () => siteName() || selfName });
+} catch (e) { console.error('Gjenopprettingstesten er ikke tilgjengelig: ' + e.message) }
+
+// ── Kryss-kopi mellom boliger (kryss.js): kryptert kopi til den andre Skjold Backup-en, og mottak fra den ──
+// En versjon som hentes tilbake fra den andre boligen, får en jobb (av) hvis den ikke finnes her, så den vises under Filer.
+function sikreJobb(m) {
+  if (cfg.jobs.some(j => j.id === m.job)) return;
+  cfg.jobs.push({ id: m.job, node: String((m.src && m.src.node) || ''), path: String((m.src && m.src.path) || '/'), level: m.level || 6, retentionDays: 30, excludes: [], enabled: false, vakt: true,
+    created: Date.now(), fraKryss: true, schedule: { type: 'daily', time: '02:00', day: 0 } });
+  saveCfg();
+}
+let kryss = { publicRoute: async () => false, route: async () => false, tikk: () => 0, opptatt: () => false, visning: () => null };
+try {
+  kryss = require('./kryss')({ cfg, saveCfg, store, rot: path.join(DEST_ROOT, '.skjold-kryss'), nøkkelFil: path.join(DATA, 'kryss-nokkel'), log: (m, k) => log(selfName, m, k),
+    varsle: (s, d, l) => notify(s, d, l), emit, navn: () => siteName() || selfName, låsDager: () => cfg.settings.låsDager, sikreJobb });
+} catch (e) { console.error('Kryss-kopi er ikke tilgjengelig: ' + e.message) }
+
 async function next() {
   if (running || !queue.length) return;
   const { id, why } = queue.shift(), job = cfg.jobs.find(j => j.id === id); if (!job) return next();
@@ -354,7 +403,8 @@ const fmtB = b => b == null ? '—' : b >= 1e12 ? (b / 1e12).toFixed(2) + ' TB' 
 // Den eneste som sletter versjoner. Den nyeste beholdes alltid, og ingen versjon slettes før den er eldre enn både
 // lagringstiden og versjonslåsen. Jobber som venter på godkjenning (vakten) ryddes ikke.
 function prune() {
-  if (running) return; let removed = 0; const lås = Math.max(1, +cfg.settings.låsDager || 7);
+  // Venter mens gjenopprettingstesten eller kryss-kopien leser blokkene
+  if (running || gjt.kjører() || kryss.opptatt()) return; let removed = 0; const lås = Math.max(1, +cfg.settings.låsDager || 7);
   for (const j of cfg.jobs) { if (j.blokkert) continue; const snaps = store.listSnaps(j.id), keep = Math.max(j.retentionDays || 30, lås) * 864e5;
     for (const s of snaps.slice(0, -1)) if (Date.now() - s.createdAt > keep) { try { if (store.dropSnap(j.id, s.id, { låsDager: lås })) removed++ } catch (e) { log(selfName, e.message, 'warn') } } }
   if (removed) { const g = store.gc(); log(selfName, `opprydding: ${removed} snapshots og ${g.blocks} blokker fjernet (${fmtB(g.bytes)})`, 'ok') }
@@ -385,6 +435,7 @@ setInterval(() => {
     cfg.lastSummary = today; ch = true; const h = cfg.history.filter(x => x.start > Date.now() - 864e5), bad = h.filter(x => x.status !== 'ok');
     notify(bad.length ? `Skjold Backup: ${bad.length} med advarsel/feil` : 'Skjold Backup: alt OK siste døgn', `${h.length} kjøringer, ${fmtB(h.reduce((a, x) => a + (x.newBytes || 0), 0))} nye data.`, bad.length ? 'warning' : 'normal');
   }
+  gjt.tikk(d); kryss.tikk(d);
   if (ch) saveCfg();
 }, 30000);
 for (const j of cfg.jobs) if (!j.lastKey) j.lastKey = slotKey(j, new Date());
@@ -404,7 +455,7 @@ function jobView(j) {
   return { id: j.id, node: j.node, path: j.path, kilde: j.kilde || null, dests: [selfName], schedule: j.schedule, level: j.level || 6, retentionDays: j.retentionDays, excludes: j.excludes || [], enabled: j.enabled !== false,
     orig: last ? last.stats.orig : null, stored: last ? last.stats.stored : null, snapshots: snaps.length, last: j.last || null, nextRun: nextRun(j),
     status: r ? 'running' : queue.some(x => x.id === j.id) ? 'queued' : j.blokkert ? 'blokkert' : j.waiting ? 'waiting' : j.last ? j.last.status : 'scheduled',
-    progress: r ? running.pct : null, phase: r ? running.phase : null, vakt: j.vakt !== false, blokkert: j.blokkert || null };
+    progress: r ? running.pct : null, phase: r ? running.phase : null, vakt: j.vakt !== false, blokkert: j.blokkert || null, testet: gjt.sistFor(j.id), fraKryss: !!j.fraKryss };
 }
 function disk() { return new Promise(ok => execFile('df', ['-B1', '--output=size,used,avail', DEST_ROOT], (e, out) => { if (e) return ok(null); const [s, u, a] = out.trim().split('\n').pop().trim().split(/\s+/).map(Number); ok({ size: s, used: u, avail: a }) })) }
 
@@ -602,6 +653,7 @@ http.createServer(async (req, res) => {
     if (await mirrors.publicRoute(p, req, res, json)) return;
     if (await reserve.publicRoute(p, req, res, json, url)) return;
     if (await videresend.publicRoute(p, req, res, json, url)) return;
+    if (await kryss.publicRoute(p, req, res)) return;
     if (!authed(req)) return json(res, 401, { error: 'Ikke logget inn' });
     // Endringer bare fra Skjold Backup selv: en annen side (også på samme maskin, annen port) skal ikke kunne sende dem.
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin) {
@@ -612,7 +664,18 @@ http.createServer(async (req, res) => {
     if (await mirrors.route(p, req, res, json, body)) return;
     if (await reserve.route(p, req, res, json, body)) return;
     if (await videresend.route(p, req, res, json, body)) return;
+    if (await kryss.route(p, req, res, json, body, (...a) => bekreft.krev(...a))) return;
     if (await auth.route(p, req, res, json, body)) return;
+    // Gjenopprettingstesten: GET viser resultatene, POST …/kjor starter («Test nå»), POST …/innstillinger endrer planen
+    if (p === '/api/gjenopprettingstest' && req.method === 'GET') return json(res, 200, gjt.visning());
+    if (p === '/api/gjenopprettingstest/kjor' && req.method === 'POST') {
+      const b = await body(req), jobb = b.jobb ? String(b.jobb) : null;
+      if (jobb && !cfg.jobs.some(j => j.id === jobb)) return json(res, 404, { error: 'Ukjent jobb' });
+      if (gjt.kjører()) return json(res, 409, { error: 'En test kjører alt', ...gjt.visning() });
+      gjt.kjør('manuell', jobb).catch(e => log(selfName, 'Gjenopprettingstesten stoppet: ' + e.message, 'fail'));
+      return json(res, 202, gjt.visning());
+    }
+    if (p === '/api/gjenopprettingstest/innstillinger' && req.method === 'POST') { try { return json(res, 200, gjt.settInnstillinger(await body(req))) } catch (e) { return json(res, 400, { error: e.message }) } }
     if (p === '/api/logout') { const t = sessTok(req); sessions.delete(t); sessionInfo.delete(t); return json(res, 200, { ok: true }) }
     // Appvelgeren («Skjold-tjenestene»): lenker rett til de andre tjenestene på kontoen (appvelger.js).
     if (p === '/api/apps' && req.method === 'GET') return json(res, 200, await appvelger.liste());
@@ -634,6 +697,7 @@ http.createServer(async (req, res) => {
         running: running && { id: running.id, pct: running.pct, phase: running.phase, done: running.done, total: running.total }, log: logBuf.slice(-40), history: cfg.history.slice(-500),
         restores: rest, ...mirrors.state(), security: { ...auth.settings(), password: auth.hasPassword() }, me: me(req), cloud: cloud ? cloud.status() : null, site: siteName(), oppsett: cfg.oppsett || {}, relevante: relevante(), stedNoder: steder.noder(), reserve: reserve.status(),
         låsDager: cfg.settings.låsDager, bekreft: bekreft.metoder(), blokkert: cfg.jobs.filter(j => j.blokkert).map(j => ({ id: j.id, ...j.blokkert })),
+        gjenopprettingstest: gjt.visning(), kryss: kryss.visning(),
       });
     }
     if (p === '/api/update' && req.method === 'GET') return json(res, 200, { ...(await updateInfo(url.searchParams.has('force'))), running: Date.now() - updRunning < 5 * 60e3 });
@@ -830,6 +894,7 @@ if (VAKT_PORT && VAKT_PORT !== PORT) {
       if (await mirrors.publicRoute(p, req, res, json)) return;
       if (await reserve.publicRoute(p, req, res, json, url)) return;
       if (await videresend.publicRoute(p, req, res, json, url)) return;
+      if (await kryss.publicRoute(p, req, res)) return;
       json(res, 404, { error: 'Bare vakten, «Gi tilbake», Skjold Musikk og videresendingen er her. Skjold Backup er på port ' + PORT + '.' });
     } catch (e) { if (!res.headersSent) json(res, 500, { error: e.message }); else res.end() }
   });
