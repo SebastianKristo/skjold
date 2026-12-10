@@ -78,8 +78,10 @@ function ryddTittel(t) {
 }
 
 function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', 'data'), env = process.env, fetch: hent = fetch, log = m => console.log('[Glimt] ' + m),
-  versjon = '', cloud = null, appvelger = null, tjenestetoken = null } = {}) {
+  versjon = '', cloud = null, appvelger = null, tjenestetoken = null, hendelse = () => {} } = {}) {
   let skjoldLogin = null;   // settes etterpå med koble(), siden den trenger startØkt herfra
+  let utlogging = null;     // felles utlogging fra Skjold Cloud (skjold-cloud-status.js), settes med koble()
+  const meldHendelse = (type, data) => { try { hendelse(type, data) } catch (e) { /* varsler skal aldri stoppe en forespørsel */ } };
   const store = åpne(dataDir);
   const innst = {
     ollamaUrler: () => { const v = store.innstillinger.hent('ollamaUrler', null); return v && v.length ? v : tolkUrler(env.OLLAMA_URL || '') },
@@ -100,8 +102,8 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
   // ── økter ──────────────────────────────────────────────────────────────────
   const erTunnel = req => !!(req.headers['cf-connecting-ip'] || req.headers['cf-ray']);
   const erHttps = req => String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' || !!(req.socket && req.socket.encrypted) || erTunnel(req);
-  function startØkt(res, brukerId, via, sikker) {
-    const tok = store.okter.lag(brukerId, via, ØKT_MS);
+  function startØkt(res, brukerId, via, sikker, skjoldSid = '') {
+    const tok = store.okter.lag(brukerId, via, ØKT_MS, skjoldSid);
     res.setHeader('Set-Cookie', `${ØKT}=${tok}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${ØKT_MS / 1000}${sikker ? '; Secure' : ''}`);
   }
   function hvem(req) {
@@ -118,7 +120,9 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
   }
   function feiletForsøk(req) {
     const k = ip(req), x = feilForsøk.get(k);
-    feilForsøk.set(k, x && Date.now() - x.at < 10 * 60e3 ? { n: x.n + 1, at: x.at } : { n: 1, at: Date.now() });
+    const ny = x && Date.now() - x.at < 10 * 60e3 ? { n: x.n + 1, at: x.at } : { n: 1, at: Date.now() };
+    feilForsøk.set(k, ny);
+    if (ny.n === 10) meldHendelse('innlogging-sperret', { ip: k, tunnel: erTunnel(req) });
   }
 
   const offentligBruker = b => b && ({ id: b.id, brukernavn: b.brukernavn, navn: b.navn, rolle: b.rolle, epost: b.epost, bilde: b.bilde,
@@ -736,6 +740,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     try { url = new URL(req.url, 'http://x') } catch (e) { return send(res, 400, { feil: 'Ugyldig adresse' }) }
     const p = url.pathname;
     try {
+      if (utlogging && p.startsWith('/api/auth/skjold/') && await utlogging.handle(req, res, url)) return;
       if (skjoldLogin && p.startsWith('/api/auth/skjold/') && await skjoldLogin.håndter(req, res, url)) return;
       if (p.startsWith('/v1/') || p.startsWith('/api/v1/')) { if (await v1.håndter(req, res, url)) return }
       if (p.startsWith('/api/')) return await api(req, res, url);
@@ -754,7 +759,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
 
   return {
     store, ollama, skjoldlab, håndter, startØkt, erTunnel,
-    koble(x) { if (x.skjoldLogin) skjoldLogin = x.skjoldLogin },
+    koble(x) { if (x.skjoldLogin) skjoldLogin = x.skjoldLogin; if (x.utlogging) utlogging = x.utlogging },
     server: () => http.createServer(håndter),
     stopp() { clearInterval(rydd); for (const a of aktive.values()) a.ac.abort(); store.lukk() },
   };

@@ -105,7 +105,7 @@ function createTunnel({ spawn = nodeSpawn, bin = findBin, log = () => {}, baseMs
 // Koblingen. Alt lagres i <dataDir>/cloud.json (modus 600).
 // env: miljøet (SKJOLD_CLOUD_KEY, SKJOLD_CLOUD_URL …). retryMs/retryMaxMs: ventetid ved 429/5xx (30 s … 30 min).
 function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, log = m => console.log('[Skjold Cloud] ' + m),
-  version = '', port = 8686, retryMs = 30000, retryMaxMs = 30 * 60000, localHost = () => '' } = {}) {
+  hjerteslagMs = 3 * 60000, version = '', port = 8686, retryMs = 30000, retryMaxMs = 30 * 60000, localHost = () => '' } = {}) {
   const FILE = path.join(dataDir, 'cloud.json');
   const read = () => { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')) || {} } catch (e) { return {} } };
   const write = o => { fs.writeFileSync(FILE + '.tmp', JSON.stringify(o, null, 2), { mode: 0o600 }); fs.renameSync(FILE + '.tmp', FILE) };
@@ -172,6 +172,8 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     state = 'koblet'; lastError = ''; code = null;
     log('Koblet til Skjold Cloud' + (st.pairing.account && st.pairing.account.email ? ' som ' + st.pairing.account.email : '') + (auto ? '' : ' (med kode)') + '.');
     syncTunnel();
+    report().catch(() => {});
+    hjerteslag();
     onPaired();
   }
   // Tjenestetoken til de andre serverne på kontoen. Mangler fila (eldre fil-liste), virker resten som før.
@@ -237,13 +239,37 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     return busy;
   }
 
-  // Oppdaterer navn, versjon og adresser i Skjold Cloud (ved oppstart).
+  // Statussiden, varslene og kommandoene (skjold-cloud-status.js): felt() gir {helse, oppdatering, oidc} til hjerteslaget,
+  // kommandoer(liste) får «Oppdater»/«Rull tilbake» fra svaret. Settes med koble() når resten av tjenesten er klar.
+  const statusKobling = { felt: null, kommandoer: null };
+  async function ekstraFelt() {
+    if (!statusKobling.felt) return {};
+    try { return (await statusKobling.felt({ offentlig: publicUrl(), lokal: localUrls()[0] || '' })) || {} }
+    catch (e) { log('Fant ikke statusfeltene til hjerteslaget: ' + e.message); return {} }
+  }
+  // Hjerteslaget: navn, versjon og adresser, og helse (diskene, siste backup), oppdatering og oidc når de finnes.
+  // Ved oppstart og så jevnlig (hjerteslagMs), så statussiden i Skjold Cloud ser at tjenesten er oppe.
   async function report() {
     if (!connected()) return { ok: false };
-    const { kind, ...rest } = info();
-    const res = await call('PUT', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id), rest, basic());
+    const { kind, ...grunn } = info();
+    const ekstra = await ekstraFelt();
+    const sti = '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id);
+    let res = await call('PUT', sti, { ...grunn, ...ekstra }, basic());
+    // En eldre Skjold Cloud (eller et felt den ikke godtar) skal ikke stoppe hjerteslaget: send uten de nye feltene.
+    if (res.status === 400 && Object.keys(ekstra).length) {
+      log('Skjold Cloud avviste statusfeltene (' + errText(res, 'HTTP 400') + '). Sender hjerteslaget uten dem.');
+      res = await call('PUT', sti, grunn, basic());
+    }
+    if (res.status === 200 && res.data && Array.isArray(res.data.kommandoer) && res.data.kommandoer.length && statusKobling.kommandoer) statusKobling.kommandoer(res.data.kommandoer);
     if (res.status === 401) log('Skjold Cloud kjenner ikke igjen denne serveren lenger. Trykk «Koble fra» og koble til på nytt.');
     return { ok: res.status === 200, status: res.status };
+  }
+
+  let slagTimer = null;
+  function hjerteslag() {
+    if (slagTimer || !hjerteslagMs) return;
+    slagTimer = setInterval(() => { if (connected()) report().catch(() => {}) }, hjerteslagMs);
+    slagTimer.unref && slagTimer.unref();
   }
 
   function schedulePoll(extra = 0) {
@@ -312,6 +338,24 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     // Kortlevd token fra Skjold Cloud til en annen server på kontoen (gjenbrukes til like før det går ut).
     tjenestetoken(til, scope) { return tokenHenter.hent(til, scope) },
     instanceId: () => st.instance_id,
+    /** Kobler inn statussiden: felt({offentlig, lokal}) → {helse, oppdatering, oidc}; kommandoer(liste) fra svaret. */
+    koble({ felt, kommandoer } = {}) { if (felt) statusKobling.felt = felt; if (kommandoer) statusKobling.kommandoer = kommandoer },
+    /** Varsel til Skjold Cloud (POST /api/cloud/servers/<id>/varsel). → {status} (0 når den ikke er koblet) */
+    async varsel({ nivå = 'info', tittel, tekst = '', lenke = '', til } = {}) {
+      if (!connected()) return { status: 0 };
+      const res = await call('POST', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id) + '/varsel',
+        { nivå, tittel, ...(tekst ? { tekst } : {}), ...(lenke ? { lenke } : {}), ...(til ? { til } : {}) }, basic());
+      return { status: res.status };
+    },
+    /** Resultatet av en kommando (POST /api/cloud/servers/<id>/kommando/<kid>). */
+    async meldKommando(id, status, ekstra = {}) {
+      if (!connected()) throw new Error('ikke koblet');
+      const res = await call('POST', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id) + '/kommando/' + encodeURIComponent(id), { status, ...ekstra }, basic());
+      if (res.status >= 400 || !res.status) throw new Error(errText(res, 'Skjold Cloud svarte ikke'));
+      return res.data;
+    },
+    /** Lenke til en side her som Skjold Cloud godtar (Skjold-adressen, ellers hjemmenettet). */
+    lenke: (sti = '/') => { const b = publicUrl() || localUrls()[0] || ''; return b ? b + sti : '' },
     onPaired: fn => onPairedFns.push(fn),
     account: () => (connected() && st.pairing.account) || null,
     issuer: () => trim((connected() && st.pairing.oidc && st.pairing.oidc.issuer) || cloudUrl()),
@@ -352,7 +396,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
       // med nøkkelen, så adressen og innloggingen kommer på plass. Samme instans, så det blir samme server i Cloud.
       const mangler = connected() && key() && !st.login_repair && (!st.pairing.oidc || (!remoteOn() && remoteReq().enabled !== false));
       if (mangler) { st.login_repair = Date.now(); save(); return pair({ force: true }) }
-      if (connected()) { syncTunnel(); report().catch(() => {}); return Promise.resolve(status()) }
+      if (connected()) { syncTunnel(); report().catch(() => {}); hjerteslag(); return Promise.resolve(status()) }
       if (st.paused) return Promise.resolve(status());
       return pair();
     },
@@ -393,7 +437,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
       log('Koblet fra Skjold Cloud.');
       return { ok: true, cloudError, status: status() };
     },
-    stop() { stopRetry(); clearTimeout(codeTimer); tunnel && tunnel.stop() }
+    stop() { stopRetry(); clearTimeout(codeTimer); clearInterval(slagTimer); slagTimer = null; tunnel && tunnel.stop() }
   };
 }
 

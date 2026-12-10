@@ -246,7 +246,7 @@ try {
   const C = require('./cloud');
   const tunnel = C.createTunnel({ log: m => log(selfName, 'Skjold Cloud: ' + m, 'info') });
   cloud = C.createCloud({ dataDir: DATA, tunnel, version: VERSION, port: PORT, log: m => log(selfName, 'Skjold Cloud: ' + m, /feilet|avvist|ugyldig/i.test(m) ? 'warn' : 'info'),
-    retryMs: +process.env.SKJOLD_CLOUD_RETRY_MS || 30000 });
+    retryMs: +process.env.SKJOLD_CLOUD_RETRY_MS || 30000, hjerteslagMs: +process.env.SKJOLD_CLOUD_HJERTESLAG_MS || 3 * 60000 });
   login = require('./skjold-login')({ cfg, saveCfg, cloud, auth, log: m => log(selfName, m, /feilet|avviste/i.test(m) ? 'warn' : 'ok') });
 } catch (e) { console.error('Skjold Cloud er ikke tilgjengelig: ' + e.message) }
 
@@ -264,6 +264,86 @@ try {
   tjenester = { oppdater: async () => [], visning: tom, settOpp: () => ({ laget: [], feil: [] }), musikkStatus: async () => null };
 }
 if (cloud) cloud.onPaired(() => { tjenester.oppdater().then(() => mirrors.pollSkjold()).catch(() => {}) });
+
+// ── Statussiden, varslingssenteret og «Oppdater» i Skjold Cloud (skjold-cloud-status.js) ──
+// Varsler: backup feilet, vakten stoppet en jobb, gjenopprettingstesten feilet og disken er nesten full. Samlet og begrenset
+// i skjold-cloud-status.js; uten Skjold Cloud skjer ingenting. Mangler fila (eldre fil-liste), kjører Backup som før.
+let CS = null;
+try { CS = require('./skjold-cloud-status') } catch (e) { console.error('Statussiden i Skjold Cloud er ikke tilgjengelig: ' + e.message) }
+const skyVarsler = CS ? CS.lagVarsler({ send: v => (cloud ? cloud.varsel(v) : { status: 0 }), tjeneste: 'Skjold Backup', samleMs: +process.env.SKJOLD_CLOUD_VARSEL_MS || 30e3, log: m => log(selfName, 'Skjold Cloud: ' + m, 'warn') })
+  : { varsle: () => false, glem() {}, stopp() {} };
+const skyLenke = () => (cloud ? cloud.lenke('/') : '');
+const PROSESS = crypto.randomBytes(6).toString('hex');   // denne kjøringen (en ny prosess etter omstart får en ny)
+const likSha = (a, b) => !!a && !!b && (a.startsWith(b) || b.startsWith(a));
+const forrigeVersjon = () => OPP.lesVersjon(path.join(__dirname, '.forrige'));
+const oppdKommando = () => fs.existsSync(UPD_BIN) ? UPD_BIN : fs.existsSync(path.join(__dirname, 'oppdater.js')) ? `${process.execPath} ${path.join(__dirname, 'oppdater.js')}` : '';
+// Oppdateringen kjører utenfor tjenesten (systemd-run), så den overlever at tjenesten startes på nytt. arg: '' (siste) eller '--tilbake'.
+function startOppdatering(arg, hvem) {
+  const oppd = oppdKommando();
+  updRunning = Date.now(); log(selfName, (arg === '--tilbake' ? 'Tilbakerulling' : 'Oppdatering') + ' startet fra ' + hvem, 'info');
+  try { fs.appendFileSync(UPD_LOG, `\n=== ${new Date().toISOString()} ${arg === '--tilbake' ? 'tilbakerulling' : 'oppdatering'} startet fra ${hvem} ===\n`) } catch (e) {}
+  const cmd = `BRANCH=${q(UPD_BRANCH)} PORT=${PORT} ${oppd}${arg ? ' ' + arg : ''} >> ${UPD_LOG} 2>&1`;
+  let fell = false; const fallback = () => { if (fell) return; fell = true; spawn('setsid', ['/bin/bash', '-c', cmd], { detached: true, stdio: 'ignore' }).unref() };
+  const child = spawn('systemd-run', ['--unit=hytte-update-' + Date.now(), '--collect', '--quiet', '/bin/bash', '-c', cmd], { stdio: 'ignore' });
+  child.on('error', fallback); child.on('exit', code => { if (code) fallback() });
+}
+let skyKommandoer = { håndter() {}, ventende: () => null, ferdig: async () => {} };
+// Etter omstart (eller når oppdateringen aldri startet tjenesten på nytt): meld «ok» eller «feil» til Skjold Cloud.
+function sjekkVentende(tidsavbrudd = false) {
+  const v = skyKommandoer.ventende();
+  if (!v) return;
+  const byttet = BUILD && !likSha(v.fra, BUILD) && (!v.mål || likSha(v.mål, BUILD));
+  if (byttet) return skyKommandoer.ferdig(v.id, { versjon: VERSION, melding: (v.type === 'rull-tilbake' ? 'Rullet tilbake til ' : 'Oppdatert til ') + VERSION + ' (' + BUILD.slice(0, 7) + ')' });
+  if (v.prosess === PROSESS && !tidsavbrudd) return;   // samme prosess: oppdateringen kjører fortsatt
+  const linjer = tailFile(UPD_LOG, 20), siste = linjer.filter(l => /^✗/.test(l)).pop() || linjer.pop() || '';
+  skyKommandoer.ferdig(v.id, { feil: (v.type === 'rull-tilbake' ? 'Tilbakerullingen' : 'Oppdateringen') + ' ble ikke installert' + (siste ? ': ' + siste.replace(/^✗\s*/, '') : '. Se oppdateringsloggen i Skjold Backup.') });
+}
+let utlogging = null;
+if (cloud && CS) {
+  const kanSelv = () => !IN_DOCKER && !!oppdKommando();
+  skyKommandoer = CS.lagKommandoer({ fil: path.join(DATA, 'cloud-kommandoer.json'), meld: (id, st, e) => cloud.meldKommando(id, st, e), log: m => log(selfName, 'Skjold Cloud: ' + m, 'warn'),
+    async utfor(k, { husk }) {
+      if (IN_DOCKER) throw new Error('Skjold Backup kjører i Docker. Oppdater imaget i Unraid (Docker → Check for Updates) eller med docker compose pull.');
+      if (!kanSelv()) throw new Error('Fant ikke oppdateringen. Kjør installeren én gang fra Proxmox.');
+      if (Date.now() - updRunning < 60e3) throw new Error('En oppdatering kjører allerede.');
+      const tilbake = k.type === 'rull-tilbake', f = forrigeVersjon();
+      if (tilbake && (!f.sha || likSha(f.sha, BUILD))) throw new Error('Fant ingen forrige versjon å gå tilbake til.');
+      husk({ fra: BUILD, mål: tilbake ? f.sha : '', prosess: PROSESS });   // før omstarten
+      startOppdatering(tilbake ? '--tilbake' : '', 'Skjold Cloud');
+      // Startes ikke tjenesten på nytt (feil før filene ble byttet), meldes feilen etter ti minutter.
+      setTimeout(() => sjekkVentende(true), 10 * 60e3).unref();
+      return { omstart: true };
+    } });
+  cloud.koble({ kommandoer: l => skyKommandoer.håndter(l), felt: async ({ offentlig, lokal }) => {
+    const disk = CS.diskHelse([{ navn: 'arkiv', sti: DEST_ROOT }, { navn: 'data', sti: DATA }]);
+    for (const d of CS.fulleDisker(disk, 90)) skyVarsler.varsle({ nivå: d.prosent >= 97 ? 'kritisk' : 'advarsel', nøkkel: 'disk:' + d.navn + ':' + (d.prosent >= 97 ? 'k' : 'a'),
+      tittel: 'Disken til Skjold Backup er nesten full', tekst: (d.navn === 'arkiv' ? 'Arkivet' : 'Datamappa') + ': ' + d.prosent + ' % brukt. Kort ned lagringstiden eller gi disken mer plass.', lenke: skyLenke() });
+    const sist = cfg.history.filter(h => h.status === 'ok' || h.status === 'warn').slice(-1)[0];
+    let oppdatering = { kan_oppdatere: false, kan_rulle_tilbake: false };
+    if (!IN_DOCKER) {
+      // GitHub spørres høyst hver halvtime herfra (knappen i GUI-et har sin egen cache på fem minutter).
+      const u = updCache && Date.now() - updCache.at < 30 * 60e3 ? updCache : await updateInfo(true).catch(() => null);
+      const f = forrigeVersjon(), harForrige = !!f.sha && !likSha(f.sha, BUILD);
+      // Versjonene er commits: «3.7.0+2» betyr to nye commits etter 3.7.0, og er nyere enn 3.7.0 i Skjold Cloud.
+      const ny = !!(u && u.latest && BUILD && !likSha(u.latest, BUILD));
+      oppdatering = { siste_versjon: ny ? VERSION + '+' + Math.max(1, u.behind || 1) : VERSION, kan_oppdatere: kanSelv(), kan_rulle_tilbake: kanSelv() && harForrige,
+        ...(harForrige ? { forrige_versjon: f.sha.slice(0, 7) } : {}) };
+    }
+    return { helse: { disk, backup_sist: sist ? new Date(sist.end || sist.start).toISOString() : null }, oppdatering,
+      ...(cloud.oidc() ? { oidc: CS.oidcFelt({ offentlig, lokal }) } : {}) };
+  } });
+  // Felles utlogging fra Skjold Cloud: avslutter øktene som ble startet med «Logg inn med Skjold».
+  utlogging = CS.lagUtlogging({ issuer: () => (cloud.oidc() || {}).issuer || '', klient: () => (cloud.oidc() || {}).client_id || '',
+    log: m => log(selfName, m, /Avviste/.test(m) ? 'warn' : 'info'),
+    avslutt({ sub, sid }) {
+      let n = 0;
+      for (const [t, m] of sessionInfo) {
+        if (!m || m.via !== 'skjold') continue;
+        if (sid ? m.sid === sid && (!sub || m.sub === sub) : sub && m.sub === sub) { sessions.delete(t); sessionInfo.delete(t); n++ }
+      }
+      return n;
+    } });
+}
 setTimeout(() => { tjenester.oppdater().then(() => mirrors.pollSkjold()).catch(() => {}) }, 5000).unref();
 // Nodene som er relevante for Backup: kilder for jobber og speil, de andre backupstedene og nodene reserven bruker.
 function relevante() {
@@ -350,7 +430,8 @@ async function kildeSjekk(job, filer, m) {
 let gjt = { kjør: async () => null, tikk: () => false, sistFor: () => null, visning: () => null, settInnstillinger: () => null, kjører: () => false };
 try {
   gjt = require('./gjenopprettingstest')({ store, jobber: () => cfg.jobs, fil: path.join(DATA, 'gjenopprettingstest.json'), tmpRot: path.join(DEST_ROOT, '.skjold-gjenopprettingstest'),
-    kilde: kildeSjekk, varsle: (s, d, l) => notify(s, d, l), log: (m, k) => log(selfName, m, k), emit, navn: () => siteName() || selfName });
+    kilde: kildeSjekk, log: (m, k) => log(selfName, m, k), emit, navn: () => siteName() || selfName,
+    varsle: (s, d, l) => { if (l === 'alert' || l === 'warning') skyVarsler.varsle({ nivå: l === 'alert' ? 'kritisk' : 'advarsel', nøkkel: 'gjt:' + s, tittel: s.replace(/^Skjold Backup: /, ''), tekst: d, lenke: skyLenke() }); return notify(s, d, l) } });
 } catch (e) { console.error('Gjenopprettingstesten er ikke tilgjengelig: ' + e.message) }
 
 // ── Kryss-kopi mellom boliger (kryss.js): kryptert kopi til den andre Skjold Backup-en, og mottak fra den ──
@@ -382,6 +463,8 @@ async function next() {
       job.blokkert = { snap: v.id, at: Date.now(), grunner: r.vurdering.grunner, tall: r.vurdering.tall };
       msg = 'Stoppet: mulig løsepengevirus. ' + r.vurdering.grunner.join('. ') + '. Forrige versjon er tatt vare på.';
       notify(`Skjold Backup stoppet ${job.id}: mulig løsepengevirus`, r.vurdering.grunner.join('. ') + `. Ingen ny versjon er lagret. Se på det i Skjold Backup (${siteName() || selfName}) og godkjenn eller forkast.`, 'alert');
+      skyVarsler.varsle({ nivå: 'kritisk', nøkkel: 'vakt:' + job.id, tittel: `Vakten stoppet ${job.id}: mulig løsepengevirus`,
+        tekst: r.vurdering.grunner.join('. ') + '. Forrige versjon er tatt vare på. Godkjenn eller forkast i Skjold Backup.', lenke: skyLenke() });
       throw Object.assign(new Error(msg), { blokkert: true });
     }
     m = r.m;
@@ -392,7 +475,11 @@ async function next() {
   const rec = { id: crypto.randomBytes(4).toString('hex'), job: job.id, start: run.start, end: Date.now(), status, message: msg, snap: m && m.id, newBytes: m ? m.stats.newBytes : 0 };
   cfg.history.push(rec); job.last = { status, end: rec.end, message: msg }; saveCfg();
   log(selfName, status === 'fail' ? `${job.id} feilet: ${msg}` : status === 'blokkert' ? `${job.id}: ${msg}` : `${job.id} ferdig · snapshot ${m.id} · ${fmtB(m.stats.newBytes)} nye blokker`, status === 'blokkert' ? 'fail' : status);
-  if (status === 'fail' && cfg.settings.notifyOnFail) notify(`Backup feilet: ${job.id}`, msg, 'alert');
+  if (status === 'fail' && cfg.settings.notifyOnFail) {
+    notify(`Backup feilet: ${job.id}`, msg, 'alert');
+    skyVarsler.varsle({ nivå: 'advarsel', nøkkel: 'jobb:' + job.id, tittel: `Backup feilet: ${job.id}`, tekst: msg, lenke: skyLenke() });
+  }
+  if (status === 'ok' || status === 'warn') skyVarsler.glem('jobb:' + job.id);   // neste feil varsles igjen
   running = null; emit('job.status', { id: job.id, status });
   if (cfg.settings.autoPrune && status !== 'fail' && status !== 'blokkert') prune();
   next();
@@ -634,6 +721,7 @@ http.createServer(async (req, res) => {
     if (p === '/api/whoami') return json(res, 200, { authed: authed(req), setup: !cfg.auth, twoFactor: auth.has2fa(), passkeys: auth.hasPasskeys(), qr: auth.canQr(),
       qrMusikk: auth.canQrMusikk(), qrSkjold: auth.canQrSkjold(), skjold: !!(login && login.ready()), password: auth.hasPassword(), https: auth.isHttps(req), tunnel: auth.viaTunnel(req),
       skjoldUrl: cloud ? cloud.publicUrl() : '', me: me(req), oppsett: !!(cfg.oppsett && cfg.oppsett.done) });
+    if (utlogging && await utlogging.handle(req, res, url)) return;
     if (login && await login.handle(req, res, url)) return;
     if (await auth.publicRoute(p, req, res, json, body)) return;
     if (p === '/api/widget') {
@@ -706,13 +794,8 @@ http.createServer(async (req, res) => {
       const oppd = fs.existsSync(UPD_BIN) ? UPD_BIN : fs.existsSync(path.join(__dirname, 'oppdater.js')) ? `${process.execPath} ${path.join(__dirname, 'oppdater.js')}` : '';
       if (!oppd) return json(res, 400, { error: 'Fant ikke oppdateringen. Kjør installeren én gang fra Proxmox.' });
       if (Date.now() - updRunning < 60e3) return json(res, 409, { error: 'En oppdatering kjører allerede' });
-      updRunning = Date.now(); log(selfName, 'Oppdatering startet fra GUI', 'info');
-      try { fs.appendFileSync(UPD_LOG, `\n=== ${new Date().toISOString()} oppdatering startet fra GUI ===\n`) } catch (e) {}
       // systemd-run gjør at skriptet overlever at tjenesten restartes
-      const cmd = `BRANCH=${q(UPD_BRANCH)} PORT=${PORT} ${oppd} >> ${UPD_LOG} 2>&1`;
-      let fell = false; const fallback = () => { if (fell) return; fell = true; spawn('setsid', ['/bin/bash', '-c', cmd], { detached: true, stdio: 'ignore' }).unref() };
-      const child = spawn('systemd-run', ['--unit=hytte-update-' + Date.now(), '--collect', '--quiet', '/bin/bash', '-c', cmd], { stdio: 'ignore' });
-      child.on('error', fallback); child.on('exit', code => { if (code) fallback() });
+      startOppdatering('', 'GUI');
       return json(res, 200, { ok: true });
     }
     if (p === '/api/logs') {
@@ -879,7 +962,7 @@ http.createServer(async (req, res) => {
     if (p === '/api/prune' && req.method === 'POST') { prune(); return json(res, 200, { ok: true }) }
     json(res, 404, { error: 'Ukjent' });
   } catch (e) { if (!res.headersSent) json(res, 500, { error: e.message }); else res.end() }
-}).listen(PORT, () => { console.log('Skjold Backup ' + VERSION + ' på port ' + PORT + ', arkiv i ' + store.root + (LOCAL ? ', lokal kilde ' + SOURCE_ROOT : '') + (IN_DOCKER ? ' (Docker)' : '')); log(selfName, `Skjold Backup ${VERSION} startet · ${store.have.size} blokker i arkivet`, 'ok'); if (cloud) cloud.start().catch(e => log(selfName, 'Skjold Cloud: ' + e.message, 'warn')) });
+}).listen(PORT, () => { console.log('Skjold Backup ' + VERSION + ' på port ' + PORT + ', arkiv i ' + store.root + (LOCAL ? ', lokal kilde ' + SOURCE_ROOT : '') + (IN_DOCKER ? ' (Docker)' : '')); log(selfName, `Skjold Backup ${VERSION} startet · ${store.have.size} blokker i arkivet`, 'ok'); if (cloud) cloud.start().catch(e => log(selfName, 'Skjold Cloud: ' + e.message, 'warn')).then(() => sjekkVentende()) });
 
 // ── Egen port for maskin-til-maskin (vakten, «Gi tilbake», Skjold Musikk og videresendingen for Skjold Media) ──
 // Hjemme (Unraid) trenger bare disse. På en egen port (standard 8091) kan Tailscale-ACL-en og brannmuren slippe

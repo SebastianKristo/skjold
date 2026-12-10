@@ -451,6 +451,19 @@ Skjold Stack kobler seg til [Skjold Cloud](../docs/produkter/cloud.md) av seg se
 > **Innlogging:** på hjemmenettet er Stack åpen som før. Alt som kommer via Skjold-adressen, krever «Logg inn med Skjold»
 > (`skjold-login.js`). Bare eieren og dem eieren har delt Stack med i Skjold Cloud slipper inn. Økten varer i 30 dager.
 
+### Statussiden, varsler og felles utlogging
+
+`skjold-cloud-status.js` (samme fil i `backup/` og `glimt/src/`) kobler Stack til statussiden og varslingssenteret i Skjold Cloud.
+
+- **Hjerteslaget** (hvert 5. minutt) har `helse.disk` (diskene fra helsesjekken, eller datamappen før første runde) og
+  `oppdatering: {kan_oppdatere: false}`: Stack oppdateres med Docker, ikke fra Skjold Cloud.
+- **Varsler:** nye kritiske funn fra helsesjekken går til varslingssenteret i Skjold Cloud, høyst én gang per døgn per funn
+  og samlet når flere kommer samtidig. Ikke i reserve-modus.
+- **Felles utlogging:** Stack melder `backchannel_logout_uri` og `frontchannel_logout_uri` (`/api/auth/skjold/…-logout`).
+  Logger du ut i Skjold Cloud, avsluttes Skjold-økten i Stack. `logout_token` sjekkes mot nøkkelen i Skjold Cloud (ES256).
+- **«Åpne» i Mine tjenester** (`initiate_login_uri`) prøver stille innlogging (`prompt=none`) først, og viser vanlig
+  innlogging når du ikke er logget inn i Skjold Cloud.
+
 ### Én Stack per bolig
 
 Har du flere boliger (leiligheten, hytta, foreldrene …), kan hver ha sin egen Skjold Stack på samme Skjold-konto.
@@ -523,7 +536,7 @@ en kort tekst, et forslag og ofte en knapp. Ved advarsler får toppfeltet et mer
 - **Knapper:** «Start på nytt» (Docker-containeren, via socketen), «Åpne tjenesten», «Kopier stien». Hvert funn kan
   **utsettes 1 dag** eller **ignoreres**. Blir funnet verre (advarsel → kritisk), vises det igjen.
 - **Varsel:** nye kritiske funn sendes til ntfy eller en webhook (adressen settes på Helse-siden, eller `HELSE_VARSEL_URL`).
-  Samme funn varsles høyst én gang per døgn. Skjold Cloud har ingen varslingsvei for Stack ennå.
+  Samme funn varsles høyst én gang per døgn. Når Stack er koblet, går de også til varslingssenteret i Skjold Cloud.
 - Valgene ligger i `<data>/helse.json` (`helse.js`).
 
 | Variabel | Hva |

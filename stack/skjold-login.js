@@ -7,6 +7,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { tryggSti } = require('./kryss');
+const { tredjepartStart, idTokenInnhold, skjoldClaims, STILLE_FEIL } = require('./skjold-cloud-status');
 /** Lik signatur, sammenlignet i konstant tid (ulik lengde er bare feil). */
 const likSignatur = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y) };
 
@@ -21,6 +22,15 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
   try { st = JSON.parse(fs.readFileSync(FILE, 'utf8')) || {} } catch (e) { /* ny */ }
   if (!st.secret) { st.secret = crypto.randomBytes(32).toString('hex'); fs.writeFileSync(FILE, JSON.stringify(st), { mode: 0o600 }) }
   const sign = s => crypto.createHmac('sha256', st.secret).update(s).digest('base64url');
+  // Felles utlogging: øktene er signerte cookies, så utloggede Skjold-økter (sid) og kontoer (sub, med tidspunkt) huskes her.
+  // aktive: sid → {sub, exp} for øktene som er startet med «Logg inn med Skjold» (til å telle og slette).
+  st.aktive = st.aktive || {}; st.utlogget = st.utlogget || { sid: {}, sub: {} };
+  const lagre = () => { try { fs.writeFileSync(FILE + '.tmp', JSON.stringify(st), { mode: 0o600 }); fs.renameSync(FILE + '.tmp', FILE) } catch (e) { log('Kunne ikke lagre login.json: ' + e.message) } };
+  function rydd() {
+    const nå = Date.now();
+    for (const [k, a] of Object.entries(st.aktive)) if (!(a.exp > nå)) delete st.aktive[k];
+    for (const t of ['sid', 'sub']) for (const [k, v] of Object.entries(st.utlogget[t])) if (!(v > nå - DAYS * 864e5)) delete st.utlogget[t][k];
+  }
   let members = { t: 0, list: [] };
 
   const dek = (v) => { try { return decodeURIComponent(v) } catch (e) { return '' } };
@@ -45,7 +55,27 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
     const [data, mac] = v.split('.');
     if (!data || !mac || !likSignatur(mac, sign(data))) return null;
     let s; try { s = JSON.parse(Buffer.from(data, 'base64url').toString()) } catch (e) { return null }
-    return s && s.exp > Date.now() && s.sid === cloud.serverId() ? s : null;
+    if (!s || !(s.exp > Date.now()) || s.sid !== cloud.serverId()) return null;
+    if (s.osid && st.utlogget.sid[s.osid]) return null;
+    if (st.utlogget.sub[s.sub] && st.utlogget.sub[s.sub] >= (s.iat || 0)) return null;   // startet før utloggingen
+    return s;
+  }
+  /** Felles utlogging fra Skjold Cloud: sid → den økten; bare sub → alle øktene til kontoen. Gir antallet. */
+  function avslutt({ sub = '', sid = '' } = {}) {
+    rydd();
+    const nå = Date.now();
+    let n = 0;
+    if (sid) {
+      const a = st.aktive[sid];
+      if (a && sub && a.sub !== sub) return 0;
+      st.utlogget.sid[sid] = nå;
+      if (a) { delete st.aktive[sid]; n = 1 }
+    } else if (sub) {
+      st.utlogget.sub[sub] = nå;
+      for (const [k, a] of Object.entries(st.aktive)) if (a.sub === sub) { delete st.aktive[k]; n++ }
+    }
+    lagre();
+    return n;
   }
 
   async function allowed(sub, email) {
@@ -85,16 +115,18 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
     if (p === '/api/auth/skjold/start') {
       const state = b64u(crypto.randomBytes(18)), verifier = b64u(crypto.randomBytes(32));
       const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+      // Startet fra Skjold Cloud («Åpne» i Mine tjenester, initiate_login_uri): prøv stille innlogging (prompt=none) først.
+      const tp = tredjepartStart(url, oidc.issuer);
       // Bare en sti her etter innloggingen («//vert» ville sendt brukeren til en annen side).
-      const back = tryggSti(url.searchParams.get('til') || '/');
+      const back = tryggSti(tp.til || url.searchParams.get('til') || '/');
       const ru = base + CALLBACK;
       // Ny adresse på hjemmenettet: Skjold Cloud må kjenne den før innloggingen kan sende deg tilbake hit.
       if (!tunnel && !(await cloud.leggTilAdresse(base))) return page(res, 502, 'Skjold Stack', 'Fikk ikke meldt adressen ' + base + ' til Skjold Cloud. Prøv igjen om litt.'), true;
       // passkey=1: be om den universelle Skjold-passkeyen (login_hint=passkey). OIDC-klienten kommer alltid fra koblingen
       // til Skjold Cloud, så hintet går bare dit.
       const passkey = url.searchParams.get('passkey') === '1';
-      const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri: ru, scope: 'openid profile email', state, code_challenge: challenge, code_challenge_method: 'S256', ...(passkey ? { login_hint: 'passkey' } : {}) });
-      const tmp = b64u(JSON.stringify({ state, verifier, back, ru }));
+      const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri: ru, scope: 'openid profile email', state, code_challenge: challenge, code_challenge_method: 'S256', ...(passkey ? { login_hint: 'passkey' } : {}), ...(tp.stille ? { prompt: 'none' } : {}) });
+      const tmp = b64u(JSON.stringify({ state, verifier, back, ru, stille: tp.stille }));
       res.writeHead(302, { Location: oidc.issuer.replace(/\/+$/, '') + '/oauth/authorize?' + q, 'Set-Cookie': `${COOKIE}_flyt=${tmp}.${sign(tmp)}; Path=/api/auth/skjold; Max-Age=600; HttpOnly${sikker(req)}; SameSite=Lax`, 'Cache-Control': 'no-store' });
       return res.end(), true;
     }
@@ -103,6 +135,12 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
       let flyt = null;
       if (data && mac && likSignatur(mac, sign(data))) { try { flyt = JSON.parse(Buffer.from(data, 'base64url').toString()) } catch (e) { /* ugyldig */ } }
       if (!flyt || flyt.state !== url.searchParams.get('state')) return page(res, 400, 'Innloggingen gikk ut', 'Start innloggingen på nytt.'), true;
+      // Stille innlogging uten Skjold-økt: vis vanlig innlogging i stedet.
+      if (flyt.stille && STILLE_FEIL.test(url.searchParams.get('error') || '')) {
+        res.writeHead(302, { Location: '/api/auth/skjold/start?passkey=1&til=' + encodeURIComponent(tryggSti(flyt.back)), 'Cache-Control': 'no-store',
+          'Set-Cookie': `${COOKIE}_flyt=; Path=/api/auth/skjold; Max-Age=0; HttpOnly${sikker(req)}; SameSite=Lax` });
+        return res.end(), true;
+      }
       if (url.searchParams.get('error')) return page(res, 403, 'Innloggingen ble avbrutt', 'Skjold Cloud ga ikke tilgang.'), true;
       try {
         const iss = oidc.issuer.replace(/\/+$/, '');
@@ -118,7 +156,12 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
           members.t = 0;   // nylig delt? hent listen på nytt neste gang
           return page(res, 403, 'Ingen tilgang', 'Kontoen din har ikke tilgang til denne Skjold Stack. Be eieren dele den med deg i Skjold Cloud.'), true;
         }
-        const s = b64u(JSON.stringify({ sub: u.sub, email: u.email || '', name: u.name || '', picture: /^https:\/\//.test(u.picture || '') ? String(u.picture).slice(0, 300) : '', sid: cloud.serverId(), exp: Date.now() + DAYS * 864e5 }));
+        // sid fra id_token (felles utlogging) og familiefeltene (barn) fra Skjold Cloud.
+        const idt = idTokenInnhold(tok.id_token), osid = typeof idt.sid === 'string' ? idt.sid.slice(0, 200) : '', fam = skjoldClaims({ ...idt, ...u });
+        const exp = Date.now() + DAYS * 864e5;
+        const s = b64u(JSON.stringify({ sub: u.sub, email: u.email || '', name: u.name || '', picture: /^https:\/\//.test(u.picture || '') ? String(u.picture).slice(0, 300) : '', sid: cloud.serverId(), exp,
+          iat: Math.max(Date.now(), (st.utlogget.sub[u.sub] || 0) + 1), ...(osid ? { osid } : {}), ...(fam.barn ? { barn: true } : {}) }));
+        if (osid) { rydd(); st.aktive[osid] = { sub: u.sub, exp }; delete st.utlogget.sid[osid]; lagre() }
         res.writeHead(302, { Location: tryggSti(flyt.back), 'Cache-Control': 'no-store', 'Set-Cookie': [
           `${COOKIE}=${s}.${sign(s)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly${sikker(req)}; SameSite=Lax`,
           `${COOKIE}_flyt=; Path=/api/auth/skjold; Max-Age=0; HttpOnly${sikker(req)}; SameSite=Lax`] });
@@ -139,6 +182,7 @@ function createLogin({ dataDir, cloud, fetchImpl = fetch, log = () => {}, member
     return res.end(JSON.stringify({ error: 'Logg inn med Skjold' })), true;
   }
   handle.session = session;
+  handle.avslutt = avslutt;
   handle.viaTunnel = viaTunnel;
   return handle;
 }

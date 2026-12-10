@@ -21,10 +21,15 @@ async function falskCloud() {
     medlemmer: [{ sub: 'eier-1', email: 'eier@eksempel.no', name: 'Eier Eksempel', role: 'owner' }],
     // Auto-kobling: de andre serverne på kontoen, og tokenene Skjold Cloud har laget
     naboer: [], tokens: [], nøkkel: crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }),
+    // Statussiden: kommandoene i svaret på hjerteslaget, svarene på dem, varslene og sid-en i id_token
+    kommandoer: [], kommandoSvar: [], varsler: [], sid: 'sid-1',
   };
   const jwk = () => ({ ...S.nøkkel.publicKey.export({ format: 'jwk' }), kid: 'test1', alg: 'ES256', use: 'sig' });
-  const signer = c => { const b = o => Buffer.from(JSON.stringify(o)).toString('base64url'), d = b({ alg: 'ES256', typ: 'JWT', kid: 'test1' }) + '.' + b(c);
+  const signer = (c, typ = 'JWT') => { const b = o => Buffer.from(JSON.stringify(o)).toString('base64url'), d = b({ alg: 'ES256', typ, kid: 'test1' }) + '.' + b(c);
     return d + '.' + crypto.sign('sha256', Buffer.from(d), { key: S.nøkkel.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url') };
+  // logout_token som Skjold Cloud sender ved felles utlogging (back-channel)
+  S.logoutToken = (ekstra = {}) => { const t = Math.floor(Date.now() / 1000); return signer({ iss: base, aud: 'cli_backup', iat: t, exp: t + 120, jti: crypto.randomUUID(),
+    sub: S.bruker.sub, sid: S.sid, events: { 'http://schemas.openid.net/event/backchannel-logout': {} }, ...ekstra }, 'logout+jwt') };
   const kobling = () => ({ server_id: 'srv_1', server_secret: 'srv-hemmelighet', oidc: { issuer: base, client_id: 'cli_backup', client_secret: 'cli-hemmelighet' },
     account: { sub: 'eier-1', email: 'eier@eksempel.no', name: 'Eier Eksempel', picture: '/oauth/bilde/eier-1?v=1' },
     remote: { enabled: true, hostname: 'backup.eksempel.no', url: 'https://backup.eksempel.no', tunnel_id: 't1', tunnel_token: 'tunnel-hemmelighet' } });
@@ -43,7 +48,9 @@ async function falskCloud() {
     }
     if (p === '/api/cloud/pair/start' && req.method === 'POST') return send(res, 200, { device_code: 'dc_1', user_code: 'BKUP-1234', verification_uri: base + '/koble', verification_uri_complete: base + '/koble?kode=BKUP-1234', expires_in: 600, interval: 1 });
     if (p === '/api/cloud/pair/poll' && req.method === 'POST') return S.kodeGodkjent ? send(res, 200, kobling()) : send(res, 428, { error: 'authorization_pending' });
-    if (p === '/api/cloud/servers/srv_1' && req.method === 'PUT') { if (!basicOk(req)) return send(res, 401, {}); S.puts.push(j); return send(res, 200, { ok: true }) }
+    if (p === '/api/cloud/servers/srv_1' && req.method === 'PUT') { if (!basicOk(req)) return send(res, 401, {}); S.puts.push(j); return send(res, 200, { ok: true, server_id: 'srv_1', kommandoer: S.kommandoer }) }
+    if (p === '/api/cloud/servers/srv_1/varsel' && req.method === 'POST') { if (!basicOk(req)) return send(res, 401, {}); S.varsler.push(j); return send(res, 202, { ok: true }) }
+    if (p.startsWith('/api/cloud/servers/srv_1/kommando/') && req.method === 'POST') { if (!basicOk(req)) return send(res, 401, {}); S.kommandoSvar.push({ id: p.split('/').pop(), ...j }); return send(res, 200, { ok: true }) }
     if (p === '/api/cloud/servers/srv_1' && req.method === 'DELETE') return send(res, basicOk(req) ? 200 : 401, {});
     if (p === '/.well-known/jwks.json') return send(res, 200, { keys: [jwk()] });
     if (p === '/api/cloud/servers/srv_1/naboer') {
@@ -73,7 +80,8 @@ async function falskCloud() {
       if (!c || f.get('client_secret') !== 'cli-hemmelighet' || f.get('redirect_uri') !== c.redirect_uri) return send(res, 400, { error: 'invalid_grant' });
       if (crypto.createHash('sha256').update(f.get('code_verifier') || '').digest('base64url') !== c.challenge) return send(res, 400, { error: 'invalid_grant', error_description: 'PKCE' });
       const tok = crypto.randomBytes(8).toString('hex'); S.koder.set('at:' + tok, c.bruker);
-      return send(res, 200, { access_token: tok, token_type: 'Bearer' });
+      const t = Math.floor(Date.now() / 1000);
+      return send(res, 200, { access_token: tok, token_type: 'Bearer', id_token: signer({ iss: base, aud: 'cli_backup', sub: c.bruker.sub, sid: S.sid, iat: t, exp: t + 600 }) });
     }
     if (p === '/oauth/userinfo') { const b = S.koder.get('at:' + String(req.headers.authorization || '').replace(/^Bearer /, '')); return b ? send(res, 200, b) : send(res, 401, {}) }
     send(res, 404, {});

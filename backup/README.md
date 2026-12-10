@@ -76,6 +76,22 @@ Kortet i Innstillinger viser status, kontoen (med Skjold-ringen), Skjold-adresse
 - **QR-kode:** godkjennes med Skjold-kontoen (QR-koden åpner Skjold-adressen på telefonen, du logger inn med Skjold og
   bekrefter) eller i Skjold Musikk-appen som før.
 - **Skjold-ringen** rundt profilbildet vises bare når økten er startet med «Logg inn med Skjold».
+
+### Statussiden, varsler og «Oppdater» i Skjold Cloud
+
+`skjold-cloud-status.js` (samme fil i `stack/` og `glimt/src/`):
+
+- **Hjerteslag** hvert 3. minutt (`SKJOLD_CLOUD_HJERTESLAG_MS`), så statussiden ser at Backup er nede etter 10 minutter.
+  Med `helse.disk` (arkivet og datamappen) og `helse.backup_sist` (siste vellykkede jobb).
+- **Varsler** til varslingssenteret: backup feilet (advarsel), vakten stoppet en jobb (kritisk), gjenopprettingstesten
+  feilet (kritisk) og disken er over 90 % (advarsel, kritisk over 97 %). Samme varsel sendes høyst hver 6. time, flere
+  samtidig samles i ett, og høyst 6 i timen (kritiske alltid). Følger «Varsle ved feil» i innstillingene.
+- **Oppdater og Rull tilbake** fra statussiden virker i LXC-en (samme oppdatering som knappen i GUI-et, `oppdater.js` og
+  `--tilbake`). Versjonen er `3.7.0+2` når det finnes to nye commits. Kommandoen kjøres én gang (id-ene i
+  `<data>/cloud-kommandoer.json`), og «ok» eller «feil» meldes etter omstarten. I Docker oppdateres imaget, så der vises
+  ingen knapp, og en kommando får svaret «feil».
+- **Felles utlogging** (back-channel og front-channel) avslutter øktene som er startet med «Logg inn med Skjold», og
+  «Åpne» i Mine tjenester prøver stille innlogging (`prompt=none`) først.
 - Passord, tofaktor, passkeys, QR via Skjold Musikk, widgeten i Skjold Stack og nøkkelen til Skjold Musikk (`x-hytte-key`)
   virker som før. «Logg inn med Skjold» hopper over tofaktor; Skjold-kontoen har sin egen sikkerhet.
 

@@ -256,12 +256,29 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     return busy;
   }
 
+  // Statussiden, varslene og kommandoene (skjold-cloud-status.js): felt() gir {helse, oppdatering, oidc} til hjerteslaget,
+  // kommandoer(liste) får «Oppdater»/«Rull tilbake» fra svaret. Settes med koble() når resten av Stack er klar.
+  const statusKobling = { felt: null, kommandoer: null };
+  async function ekstraFelt() {
+    if (!statusKobling.felt) return {};
+    try { return (await statusKobling.felt({ offentlig: publicUrl(), lokal: localUrls()[0] || '' })) || {} }
+    catch (e) { log('Fant ikke statusfeltene til hjerteslaget: ' + e.message); return {} }
+  }
   // Oppdaterer navn, versjon, adresser og boligen i Skjold Cloud (ved oppstart og som hjerteslag hvert 5. minutt).
   // Skjold Cloud lagrer boligens offentlige IP fra hjerteslaget, og svarer med boligens id og navn.
+  // Hjerteslaget har også helse (diskene), oppdatering og oidc (felles utlogging) når de finnes.
   async function report() {
     if (!connected()) return { ok: false };
-    const res = await call('PUT', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id),
-      { name: name(), version, port, upstream: '127.0.0.1', urls: { remote: publicUrl(), local: localUrls() }, redirect_uris: redirects(), bolig: boligInn() }, basic());
+    const grunn = { name: name(), version, port, upstream: '127.0.0.1', urls: { remote: publicUrl(), local: localUrls() }, redirect_uris: redirects(), bolig: boligInn() };
+    const ekstra = await ekstraFelt();
+    const sti = '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id);
+    let res = await call('PUT', sti, { ...grunn, ...ekstra }, basic());
+    // En eldre Skjold Cloud (eller et felt den ikke godtar) skal ikke stoppe hjerteslaget: send uten de nye feltene.
+    if (res.status === 400 && Object.keys(ekstra).length) {
+      log('Skjold Cloud avviste statusfeltene (' + errText(res, 'HTTP 400') + '). Sender hjerteslaget uten dem.');
+      res = await call('PUT', sti, grunn, basic());
+    }
+    if (res.status === 200 && Array.isArray(res.data.kommandoer) && res.data.kommandoer.length && statusKobling.kommandoer) statusKobling.kommandoer(res.data.kommandoer);
     if (res.status === 401) log('Skjold Cloud kjenner ikke igjen denne serveren lenger. Trykk «Koble fra» og koble til på nytt.');
     const b = res.status === 200 && res.data && res.data.bolig;
     if (b && b.id && (!st.boligCloud || st.boligCloud.id !== b.id || st.boligCloud.navn !== b.navn)) { st.boligCloud = { id: String(b.id), navn: String(b.navn || '') }; save() }
@@ -306,6 +323,24 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
       return Array.isArray(res.data) ? res.data : Array.isArray(res.data.members) ? res.data.members : [];
     },
     instanceId: () => st.instance_id,
+    /** Kobler inn statussiden: felt({offentlig, lokal}) → {helse, oppdatering, oidc}; kommandoer(liste) fra svaret. */
+    koble({ felt, kommandoer } = {}) { if (felt) statusKobling.felt = felt; if (kommandoer) statusKobling.kommandoer = kommandoer },
+    /** Varsel til Skjold Cloud (POST /api/cloud/servers/<id>/varsel). Ikke i reserve-modus. → {status} */
+    async varsel({ nivå = 'info', tittel, tekst = '', lenke = '', til } = {}) {
+      if (!connected() || reserve) return { status: 0 };
+      const res = await call('POST', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id) + '/varsel',
+        { nivå, tittel, ...(tekst ? { tekst } : {}), ...(lenke ? { lenke } : {}), ...(til ? { til } : {}) }, basic());
+      return { status: res.status };
+    },
+    /** Resultatet av en kommando (POST /api/cloud/servers/<id>/kommando/<kid>). */
+    async meldKommando(id, status, ekstra = {}) {
+      if (!connected()) throw new Error('ikke koblet');
+      const res = await call('POST', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id) + '/kommando/' + encodeURIComponent(id), { status, ...ekstra }, basic());
+      if (res.status >= 400 || !res.status) throw new Error(errText(res, 'Skjold Cloud svarte ikke'));
+      return res.data;
+    },
+    /** Lenke til en side i Stack som Skjold Cloud godtar (Skjold-adressen, ellers hjemmenettet). */
+    lenke: (sti = '/') => { const b = publicUrl() || localUrls()[0] || ''; return b ? b + sti : '' },
     bolig,
     /** Gi boligen navn (og evt. egne nett) i innstillingene. Tomt navn bruker STACK_BOLIG/STED igjen. Meldes til Skjold Cloud med en gang. */
     async setBolig({ navn, nett } = {}) {

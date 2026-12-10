@@ -9,6 +9,7 @@
 // vanlige brukere. En bruker som finnes fra før med samme Skjold-konto, logges inn som seg selv.
 'use strict';
 const crypto = require('crypto');
+const { tredjepartStart, idTokenInnhold, skjoldClaims, STILLE_FEIL } = require('./skjold-cloud-status');
 const { CALLBACK } = require('./cloud');
 
 const b64u = b => Buffer.from(b).toString('base64url');
@@ -74,7 +75,7 @@ function lagSkjoldLogin({ store, cloud, startØkt, erTunnel, log = () => {}, fet
     let navn = grunn, n = 2;
     while (store.brukere.medNavn(navn)) navn = grunn + n++;
     b = store.brukere.lag({ brukernavn: navn, navn: meta.name || navn, sub: meta.sub, epost: meta.email, bilde: meta.picture,
-      rolle: første || EIER.test(m.role || '') ? 'admin' : 'bruker' });
+      rolle: !m.barn && (første || EIER.test(m.role || '')) ? 'admin' : 'bruker' });
     log(`Ny bruker fra Skjold: ${navn}${b.rolle === 'admin' ? ' (administrator)' : ''}`);
     return b;
   }
@@ -92,14 +93,16 @@ function lagSkjoldLogin({ store, cloud, startØkt, erTunnel, log = () => {}, fet
         const redirect_uri = await cloud.webRedirect(b);
         const oidc = cloud.oidc(), d = await endepunkter();
         const state = b64u(crypto.randomBytes(18)), verifier = b64u(crypto.randomBytes(32));
+        // Startet fra Skjold Cloud («Åpne» i Mine tjenester, initiate_login_uri): prøv stille innlogging (prompt=none) først.
+        const tp = tredjepartStart(url, trim(oidc.issuer || cloud.issuer()));
         for (const [s, f] of flows) if (Date.now() - f.at > 15 * 60e3) flows.delete(s);
-        flows.set(state, { verifier, redirect_uri, tilbake: trygTil(url.searchParams.get('til') || '/'), at: Date.now() });
+        flows.set(state, { verifier, redirect_uri, tilbake: trygTil(tp.til || url.searchParams.get('til') || '/'), at: Date.now(), stille: tp.stille });
         // passkey=1: «Logg inn med Skjold» ber om den universelle Skjold-passkeyen (login_hint=passkey). OIDC-klienten
         // kommer alltid fra koblingen til Skjold Cloud, så hintet går bare dit.
         const passkey = url.searchParams.get('passkey') === '1';
         const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri, scope: 'openid profile email', state,
           code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
-          ...(passkey ? { login_hint: 'passkey' } : {}) });
+          ...(passkey ? { login_hint: 'passkey' } : {}), ...(tp.stille ? { prompt: 'none' } : {}) });
         res.writeHead(302, { Location: d.authorization_endpoint + '?' + q, 'Cache-Control': 'no-store' });
         return res.end(), true;
       }
@@ -108,14 +111,20 @@ function lagSkjoldLogin({ store, cloud, startØkt, erTunnel, log = () => {}, fet
         const state = url.searchParams.get('state') || '', f = flows.get(state);
         flows.delete(state);
         if (!f || Date.now() - f.at > 15 * 60e3) return side(res, 400, 'Innloggingen gikk ut', 'Start innloggingen på nytt.'), true;
+        // Stille innlogging uten Skjold-økt: vis vanlig innlogging i stedet.
+        if (f.stille && STILLE_FEIL.test(url.searchParams.get('error') || '')) {
+          res.writeHead(302, { Location: '/api/auth/skjold/start?passkey=1&til=' + encodeURIComponent(f.tilbake), 'Cache-Control': 'no-store' });
+          return res.end(), true;
+        }
         if (url.searchParams.get('error')) return side(res, 403, 'Innloggingen ble avbrutt', 'Skjold Cloud ga ikke tilgang.'), true;
-        let u;
+        let u, idt = {};
         try {
           const oidc = cloud.oidc(), d = await endepunkter();
           const tr = await fetchImpl(d.token_endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, signal: AbortSignal.timeout(15000),
             body: new URLSearchParams({ grant_type: 'authorization_code', code: url.searchParams.get('code') || '', redirect_uri: f.redirect_uri, client_id: oidc.client_id, client_secret: oidc.client_secret || '', code_verifier: f.verifier }) });
           const tok = await tr.json().catch(() => ({}));
           if (!tr.ok || !tok.access_token) throw new Error('token: ' + (tok.error || tr.status));
+          idt = idTokenInnhold(tok.id_token);   // sid (felles utlogging)
           const ur = await fetchImpl(d.userinfo_endpoint, { headers: { authorization: 'Bearer ' + tok.access_token, accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
           u = await ur.json().catch(() => ({}));
           if (!ur.ok || !u.sub) throw new Error('userinfo: ' + ur.status);
@@ -129,8 +138,10 @@ function lagSkjoldLogin({ store, cloud, startØkt, erTunnel, log = () => {}, fet
           return side(res, 403, 'Ingen tilgang', 'Kontoen din har ikke tilgang til denne Skjold Glimt. Be eieren dele den med deg i Skjold Cloud.'), true;
         }
         const meta = { sub: u.sub, email: u.email || m.email || '', name: u.name || m.name || '', picture: bilde(u.picture || m.picture) };
-        const b = brukerFor(meta, m);
-        startØkt(res, b.id, 'skjold', f.redirect_uri.startsWith('https://'));
+        // Barneprofiler fra Skjold Cloud blir aldri administrator her.
+        const fam = skjoldClaims({ ...idt, ...u });
+        const b = brukerFor(meta, fam.barn ? { ...m, role: 'member', barn: true } : m);
+        startØkt(res, b.id, 'skjold', f.redirect_uri.startsWith('https://'), typeof idt.sid === 'string' ? idt.sid.slice(0, 200) : '');
         log('Innlogget med Skjold: ' + b.brukernavn);
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', Refresh: '0; url=' + f.tilbake });
         return res.end(`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${esc(f.tilbake)}"><title>Skjold Glimt</title><body style="background:#0b0b0c"><a href="${esc(f.tilbake)}" style="color:#f0c46a;font:15px system-ui">Fortsett</a>`), true;

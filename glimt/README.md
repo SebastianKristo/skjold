@@ -61,6 +61,7 @@ node test/skjermbilder.mjs                            # skjermbildene i skjermbi
 | `src/db.js` | SQLite (`glimt.db`) |
 | `src/pdf.js` | Henter teksten ut av PDF-er |
 | `src/cloud.js`, `src/skjold-login.js`, `src/appvelger.js`, `src/skjold-tjenestetoken.js` | Skjold Cloud, «Logg inn med Skjold», appvelgeren og tjenestetokenet (samme moduler som i `backup/`) |
+| `src/skjold-cloud-status.js` | Statussiden i Skjold Cloud (hjerteslag hvert 3. minutt med diskplassen), varsler (Ollama svarer ikke, disken er nesten full, mange feil passord), felles utlogging og «Åpne» med `prompt=none`. Samme fil som i `stack/` og `backup/` |
 | `public/` | Web-appen (PWA): `app.js`, `markdown.js` (egen Markdown og kodefarger), `glimt-merke.js` (det levende Glimt-merket, samme kode som i Skjoldlab), `vendor/katex` (matte) |
 | `merke/` | Logoen, samme merke som Glimt i Skjoldlab: `node merke/lag-merke.mjs` lager SVG-ene og PNG-ene, også ikonene i `public/`, Unraid-ikonet, flisen i appvelgeren og ikonet på produktsiden |
 | `test/` | Testene, den falske Ollama-en, den falske Skjoldlab-en og skriptet for skjermbildene |

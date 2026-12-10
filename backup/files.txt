@@ -3,6 +3,7 @@ store.js
 mirror.js
 auth.js
 cloud.js
+skjold-cloud-status.js
 skjold-login.js
 steder.js
 reserve.js
