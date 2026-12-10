@@ -13,6 +13,8 @@
 <script src="./support.js"></script>
 <!-- Konto og deling (<skjold-konto> i toppfeltet): egne sider per Skjold-konto og delte faner (deling.js, /api/stack/…). -->
 <script src="./deling.js" defer></script>
+<!-- Helsesjekk (<skjold-helse> i toppfeltet): merke ved advarsler og Helse-siden med forslag (helse.js, /api/helse). Åpnes også med #helse. -->
+<script src="./helse.js" defer></script>
 <!-- Stack per bolig (<skjold-bolig> i toppfeltet): boligens navn og «Bytt bolig» (bolig.js, /api/stack/boliger). -->
 <script src="./bolig.js" defer></script>
 <!-- Appvelgeren («Skjold-tjenestene»): <skjold-appvelger> i toppfeltet lager rutenettknappen (skjold-appvelger.js, GET /api/apps). -->
@@ -56,6 +58,7 @@ customElements.define('skjold-appvelger',class extends HTMLElement{connectedCall
       </div>
     </sc-if>
   </div>
+  <skjold-helse></skjold-helse>
   <skjold-bolig></skjold-bolig>
   <skjold-appvelger></skjold-appvelger>
   <skjold-konto></skjold-konto>

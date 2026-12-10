@@ -41,6 +41,7 @@
 - [Secrets](#secrets)
 - [Widgets](#widgets)
 - [Finn tjenester automatisk](#finn-tjenester-automatisk)
+- [Helsesjekk](#helsesjekk)
 - [Oppdatere](#oppdatere)
 - [Hvordan det fungerer](#hvordan-det-fungerer)
 - [Feilsøking](#feilsøking)
@@ -59,6 +60,7 @@
 | 🎨 **5 temaer** | Amber, Frost, Moss, Rose og Paper (lyst). |
 | 📱 **Mobilvisning** | Én kolonne på små skjermer. |
 | 🧭 **Finn tjenester** | Henter CT-er og VM-er fra Proxmox og containere fra Portainer, og lager fliser med riktig adresse og ikon. Kan legge til nye automatisk. |
+| 🩺 **Helsesjekk** | Sjekker disk, sertifikater, tjenester, Docker, minne og backup, og gir forslag. Merke i toppfeltet ved advarsler. |
 | 🔎 **Søk** | Trykk `S` eller `/`. Søker i tjenestene dine, åpner URL/IP direkte, støtter `!yt !gh !r !w`. |
 
 <table>
@@ -497,6 +499,44 @@ Detaljer:
 - Hemmelighetene (nøkler og adresser) er eierens. Andre kan bare bruke dem i widgeter i faner eieren har delt med dem.
   Bare eieren kan endre dem, bruke **finn nye tjenester** og koble Stack til Skjold Cloud.
 - Sidene til andre ligger i `<data>/brukere/`, delingene i `<data>/deling.json` (`brukere.js`).
+
+---
+
+## Helsesjekk
+
+Stack sjekker jevnlig serveren den kjører på og tjenestene på flisene. Hvert funn har alvorlighet (advarsel eller kritisk),
+en kort tekst, et forslag og ofte en knapp. Ved advarsler får toppfeltet et merke med antallet. Trykk på det (eller åpne
+`#helse`) for Helse-siden. Bare eieren ser den.
+
+| Sjekk | Hvor ofte | Advarsel | Kritisk |
+|---|---|---|---|
+| Disk (hver disk og volum Stack ser) | 15 min | over 85 % | over 95 % |
+| Tjenestene på flisene (samme ping som statusen) | 15 min | treg (over 3 s) eller ett bom | nede to ganger på rad |
+| Docker (når socketen er montert) | 15 min | unhealthy | starter på nytt i en løkke |
+| Minne og last | 15 min | 90 % minne, last 2 per kjerne | 97 % minne, last 4 per kjerne |
+| Skjold Backup (`HYTTE_URL` + `HYTTE_API_KEY`, som widgeten) | 15 min | siste backup over 26 t, jobb feilet | over 72 t |
+| TLS-sertifikater (https-adressene) | daglig | under 14 dager | under 5 dager |
+| Nytt Docker-image i registeret | daglig | (info) | |
+
+- **Full disk:** Stack skanner kjente datamapper på disken (datamappen, `/mnt/user/appdata`, `/var/lib/docker/volumes`,
+  `/srv`, `/opt`, `/home` og `HELSE_MAPPER`) i høyst 4 sekunder og viser de tre største. Aldri hele disken, og høyst én gang per døgn.
+- **Knapper:** «Start på nytt» (Docker-containeren, via socketen), «Åpne tjenesten», «Kopier stien». Hvert funn kan
+  **utsettes 1 dag** eller **ignoreres**. Blir funnet verre (advarsel → kritisk), vises det igjen.
+- **Varsel:** nye kritiske funn sendes til ntfy eller en webhook (adressen settes på Helse-siden, eller `HELSE_VARSEL_URL`).
+  Samme funn varsles høyst én gang per døgn. Skjold Cloud har ingen varslingsvei for Stack ennå.
+- Valgene ligger i `<data>/helse.json` (`helse.js`).
+
+| Variabel | Hva |
+|---|---|
+| `HELSE=av` | Slår av helsesjekken |
+| `HELSE_MIN` | Minutter mellom rundene (standard 15) |
+| `HELSE_VARSEL_URL` | ntfy/webhook for kritiske funn (Helse-siden går foran) |
+| `HELSE_MAPPER` | Ekstra datamapper å skanne ved full disk (kommaseparert) |
+| `HELSE_DISKER` | Ekstra stier å måle (kommaseparert), f.eks. et volum montert inn i containeren |
+| `HELSE_HANDLINGER=av` | Slår av «Start på nytt» |
+
+> Docker-socketen er montert «kun lesing» i malene, men det hindrer ikke Docker-API-et i å starte containere på nytt.
+> Vil du ikke at Stack skal kunne det, sett `HELSE_HANDLINGER=av`.
 
 ---
 
