@@ -324,6 +324,9 @@ const MIGRATIONS: string[] = [
    );
    CREATE INDEX bolig_medlemmer_user ON bolig_medlemmer (user_id);
    ALTER TABLE shares ADD COLUMN bolig_id TEXT;`,
+  // Felles utlogging fra Skjold Cloud: økter fra «Logg inn med Skjold» husker Skjold-økten (sid i id_token).
+  `ALTER TABLE sessions ADD COLUMN skjold_sid TEXT;
+   CREATE INDEX sessions_skjold_sid ON sessions (skjold_sid);`,
 ];
 
 function migrate(db: Db) {

@@ -22,7 +22,8 @@ import {
 import { deletePasskey, listPasskeys, loginOptions, registrationOptions, renamePasskey, verifyLogin, verifyRegistration } from '../passwordless/passkeys.js';
 import { cloudPaired } from '../cloud/pairing.js';
 import { APP_CLIENT_ID } from '../cloud/tokenExchange.js';
-import { DEFAULT_ISSUER, callbackUrl, handleCallback, redirectUriAllowed, linkStatus, skjoldIdFlags, startSkjoldId, testSkjoldId, unlink } from '../passwordless/skjoldId.js';
+import { DEFAULT_ISSUER, callbackUrl, handleCallback, issuerSetting, redirectUriAllowed, linkStatus, skjoldIdFlags, startSkjoldId, testSkjoldId, unlink } from '../passwordless/skjoldId.js';
+import { trygtMal } from '../cloud/status.js';
 
 /** Public (no token) endpoints of this module – merged into the PUBLIC list in index.ts. */
 export const PASSWORDLESS_PUBLIC = /^\/api\/auth\/(device\/(start|poll|qr\.svg)|passkey\/login\/(options|verify)|skjold\/(start|callback)|exchange)$/;
@@ -33,12 +34,12 @@ export function authFlags() {
 }
 
 /** `via` = 'skjold' when the user signed in with the Skjold account (stored on the token, see tokens.via). */
-export function authResponse(userId: string, deviceName?: unknown, deviceType?: unknown, via?: string | null) {
+export function authResponse(userId: string, deviceName?: unknown, deviceType?: unknown, via?: string | null, skjoldSid?: string | null) {
   const row = get<UserRow>('SELECT * FROM users WHERE id = ?', userId);
   if (!row) throw new HttpError(401, 'Brukeren finnes ikke lenger');
   if (row.active === 0) throw new HttpError(403, 'Brukeren er deaktivert – spør administratoren av serveren');
   const clip = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : undefined);
-  return { token: issueToken(row.id, clip(deviceName), clip(deviceType), via), user: selfUser(row, via === VIA_SKJOLD) };
+  return { token: issueToken(row.id, clip(deviceName), clip(deviceType), via, skjoldSid), user: selfUser(row, via === VIA_SKJOLD) };
 }
 
 const noStore = (reply: FastifyReply) => reply.header('Cache-Control', 'no-store');
@@ -122,12 +123,20 @@ export default async function passwordlessRoutes(app: FastifyInstance) {
   });
 
   // ───────────── Logg inn med Skjold (OIDC)
-  app.get<{ Querystring: { redirect?: string; link?: string; format?: string; passkey?: string } }>('/api/auth/skjold/start', async (req, reply) => {
+  app.get<{ Querystring: { redirect?: string; link?: string; format?: string; passkey?: string; iss?: string; target_link_uri?: string } }>('/api/auth/skjold/start', async (req, reply) => {
     rateLimit(`skjold-start:${req.ip}`, 30, 10 * 60_000);
     const link = req.query.link === '1' || req.query.link === 'true';
     if (link && !req.user) throw new HttpError(401, 'Ikke innlogget');
     // passkey=1: «Logg inn med passkey» with the universal Skjold passkey (login_hint=passkey, only to Skjold Cloud)
     const passkey = req.query.passkey === '1' || req.query.passkey === 'true';
+    // Tredjeparts-startet innlogging fra «Mine tjenester» i Skjold Cloud (initiate_login_uri, OIDC Core 4):
+    // iss og target_link_uri. Prøver stille (prompt=none); uten Skjold-økt blir det vanlig innlogging (skjoldId.ts).
+    if (!link && (req.query.iss !== undefined || req.query.target_link_uri !== undefined)) {
+      if (req.query.iss && req.query.iss.replace(/\/+$/, '') !== issuerSetting()) throw new HttpError(400, 'Ukjent utsteder');
+      const next = trygtMal(req.query.target_link_uri);
+      const url = await startSkjoldId(req, { redirect: `/auth/callback?next=${encodeURIComponent(next)}`, linkUserId: null, stille: true });
+      return reply.redirect(url);
+    }
     const url = await startSkjoldId(req, { redirect: req.query.redirect, linkUserId: link ? req.user.id : null, passkey });
     if (req.query.format === 'json') return { url };
     return reply.redirect(url);
@@ -157,7 +166,7 @@ export default async function passwordlessRoutes(app: FastifyInstance) {
       rateLimit(key, 1e9, 5 * 60_000);
       throw new HttpError(401, 'Koden er ugyldig eller utløpt');
     }
-    return authResponse(hit.userId, req.body?.deviceName, req.body?.deviceType, hit.via);
+    return authResponse(hit.userId, req.body?.deviceName, req.body?.deviceType, hit.via, hit.skjoldSid);
   });
   /** Mint a one-time code for the signed-in user (browser flow → app, «Fortsett som …»). */
   app.post('/api/auth/exchange/new', async (req) => {

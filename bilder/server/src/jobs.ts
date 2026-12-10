@@ -91,6 +91,8 @@ export class JobQueue {
   private timer: NodeJS.Timeout | null = null;
   private idleWaiters: Array<() => void> = [];
   ctx!: Ctx;
+  /** Kalles når en jobb har feilet for godt (etter alle forsøkene). Brukes til varsler i Skjold Cloud. */
+  onFeilet?: (type: JobType, melding: string) => void;
 
   constructor(private concurrency = 2) {}
 
@@ -136,6 +138,7 @@ export class JobQueue {
         [job.id, failed ? 'failed' : 'pending', msg.slice(0, 2000), String(job.attempts * job.attempts)],
       );
       this.ctx.log.warn(`Jobben ${job.type} for ${job.asset_id ?? '–'} feilet (forsøk ${job.attempts}): ${msg}`);
+      if (failed) this.onFeilet?.(job.type, msg);
     }
   }
 

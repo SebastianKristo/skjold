@@ -440,4 +440,12 @@ CREATE TABLE delingsregel_bilder (
 );
 `,
   },
+  {
+    // Felles utlogging fra Skjold Cloud: økter fra «Logg inn med Skjold» husker Skjold-økten (sid i id_token).
+    version: 12,
+    sql: `
+ALTER TABLE sessions ADD COLUMN skjold_sid text;
+CREATE INDEX sessions_skjold_sid_idx ON sessions (skjold_sid);
+`,
+  },
 ];

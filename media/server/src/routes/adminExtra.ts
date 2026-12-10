@@ -30,6 +30,7 @@ import { capabilities } from '../admin/capabilities.js';
 import { enqueue } from '../tasks.js';
 import { lastSync, syncJellyfinSettingsNow, jellyfinLibraryStatus, jellyfinAnalyze } from '../engine/jellyfin/settingsSync.js';
 import { hwFallback } from '../engine/jellyfin/transcode.js';
+import { settSisteVersjon } from '../cloud/hendelser.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(here, '..', '..', '..');
@@ -432,6 +433,8 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
       data = { checked: false, message: 'Fikk ikke kontakt med GitHub' };
     }
     updateCache = { at: Date.now(), data };
+    // Skjold Cloud viser «ny versjon» på statussiden (cloud/hendelser.ts) – bare det vi allerede vet, ingen nye kall.
+    if (data?.checked && data.latest) settSisteVersjon(String(data.latest));
     return data;
   });
 

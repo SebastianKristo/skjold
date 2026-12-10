@@ -17,6 +17,7 @@ import passwordlessRoutes, { PASSWORDLESS_PUBLIC } from './routes/passwordless.j
 import cloudRoutes, { CLOUD_PUBLIC } from './routes/cloud.js';
 import avatarRoutes, { AVATARS_PUBLIC } from './routes/avatars.js';
 import { startCloudSync, cancelAllPairings } from './cloud/pairing.js';
+import { startCloudStatus } from './cloud/hendelser.js';
 import { stopTunnel } from './cloud/tunnel.js';
 import { startReaper } from './playback/hls.js';
 import { resumeDownloads } from './downloads.js';
@@ -211,6 +212,8 @@ onSettingsChange((changed) => {
 await app.listen({ port: config.port, host: config.host });
 // Skjold Cloud: heartbeat (A4) and cloudflared for the Skjold domain
 startCloudSync(app.log);
+// Skjold Cloud: hjerteslag hvert 2. minutt (statussiden) og varsler (cloud/hendelser.ts).
+startCloudStatus();
 startAdmin();
 // Direkte-TV: innebygde VPN-utganger (WireGuard-filen fra Proton i web) kjører wireproxy
 setWgLogger(app.log);

@@ -191,6 +191,11 @@ export function freeName(name: string, taken: (n: string) => boolean, label?: st
   }
 }
 
+/** Hendelser som kan bli varsler i Skjold Cloud (events.emit('hendelse', …), se app.ts). */
+export type StoreHendelse =
+  | { type: 'konflikt'; ownerId: string; navn: string }
+  | { type: 'kvote'; ownerId: string; brukt: number; grense: number };
+
 export class Store {
   readonly events = new EventEmitter();
   private locks = new Map<string, Promise<unknown>>();
@@ -428,6 +433,7 @@ export class Store {
             const dir = parentPath(path);
             target = joinPath(dir, freeName(conflictName(baseName(path), o.device), (n) => Boolean(this.byPath(ownerId, joinPath(dir, n)))));
             existing = undefined;
+            this.events.emit('hendelse', { type: 'konflikt', ownerId, navn: baseName(path) } satisfies StoreHendelse);
           } else {
             throw new HttpError(412, 'Filen er endret et annet sted', existing ? { entry: this.entry(existing) } : { entry: null });
           }
@@ -457,11 +463,20 @@ export class Store {
           id = this.insertRow({ id: randomUUID(), owner_id: ownerId, parent_id: parentId, name: baseName(target), path: target, type: 'file', size: o.size, mime, mtime, etag: o.etag }).id;
         }
         this.change(ownerId, 'upsert', target, id);
+        if (o.size > (existing?.size ?? 0)) this.kvoteHendelse(ownerId);
         return this.byId(id)!;
       });
     } finally {
       await rm(tmp, { force: true });
     }
+  }
+
+  /** Meld fra når brukeren har brukt 90 % eller mer av lagringsgrensen sin. */
+  private kvoteHendelse(ownerId: string) {
+    const q = this.db.get<{ quota_bytes: number | null }>('SELECT quota_bytes FROM users WHERE id = ?', ownerId)?.quota_bytes;
+    if (!q) return;
+    const brukt = this.db.get<{ n: number }>(`SELECT COALESCE(sum(size), 0) AS n FROM files WHERE owner_id = ? AND type = 'file'`, ownerId)!.n;
+    if (brukt >= q * 0.9) this.events.emit('hendelse', { type: 'kvote', ownerId, brukt, grense: q } satisfies StoreHendelse);
   }
 
   private movePaths(ownerId: string, from: string, to: string) {

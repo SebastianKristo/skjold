@@ -54,6 +54,8 @@ if (!linkCols.includes('picture')) db.exec('ALTER TABLE skjold_id_links ADD COLU
 // How the code was made ('skjold' = Logg inn med Skjold); handed on to the token from /api/auth/exchange.
 const exchangeCols = (db.prepare('PRAGMA table_info(exchange_codes)').all() as { name: string }[]).map((c) => c.name);
 if (!exchangeCols.includes('via')) db.exec('ALTER TABLE exchange_codes ADD COLUMN via TEXT');
+// Skjold-økten (sid i id_token) for felles utlogging fra Skjold Cloud; følger med til tokens.skjold_sid.
+if (!exchangeCols.includes('skjold_sid')) db.exec('ALTER TABLE exchange_codes ADD COLUMN skjold_sid TEXT');
 
 export const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('base64url');
 
@@ -288,26 +290,27 @@ export function denyDeviceLogin(code: unknown, nowMs = Date.now()) {
 export const EXCHANGE_TTL_MS = 60_000;
 
 /** `via` = how the user signed in ('skjold' or null); the token from the code gets the same value. */
-export function createExchangeCode(userId: string, via: string | null = null, nowMs = Date.now()) {
+export function createExchangeCode(userId: string, via: string | null = null, nowMs = Date.now(), skjoldSid: string | null = null) {
   const code = crypto.randomBytes(24).toString('base64url');
   run(
-    'INSERT INTO exchange_codes (code_hash, user_id, via, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO exchange_codes (code_hash, user_id, via, created_at, expires_at, skjold_sid) VALUES (?, ?, ?, ?, ?, ?)',
     sha256(code),
     userId,
     via,
     now(),
     nowMs + EXCHANGE_TTL_MS,
+    skjoldSid,
   );
   return { code, expiresAt: new Date(nowMs + EXCHANGE_TTL_MS).toISOString() };
 }
 
 /** Consume a code (always deleted on first use). Returns the user id and `via`, or null if unknown/expired. */
-export function consumeExchangeCode(code: unknown, nowMs = Date.now()): { userId: string; via: string | null } | null {
+export function consumeExchangeCode(code: unknown, nowMs = Date.now()): { userId: string; via: string | null; skjoldSid: string | null } | null {
   if (typeof code !== 'string' || !code || code.length > 200) return null;
-  const row = get<{ user_id: string; via: string | null; expires_at: number }>(
-    'DELETE FROM exchange_codes WHERE code_hash = ? RETURNING user_id, via, expires_at',
+  const row = get<{ user_id: string; via: string | null; expires_at: number; skjold_sid: string | null }>(
+    'DELETE FROM exchange_codes WHERE code_hash = ? RETURNING user_id, via, expires_at, skjold_sid',
     sha256(code),
   );
   if (!row || row.expires_at <= nowMs) return null;
-  return { userId: row.user_id, via: row.via ?? null };
+  return { userId: row.user_id, via: row.via ?? null, skjoldSid: row.skjold_sid ?? null };
 }

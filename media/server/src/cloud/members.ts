@@ -12,6 +12,33 @@ import { INVALID_LINK_MESSAGE, cloudPaired, hjem } from './pairing.js';
 
 const clip = (v: unknown, max = 200) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
+/** `grenser.alder` (0–18) fra Skjold Cloud, ellers null. */
+function alderFra(g: unknown): number | null {
+  const a = (g as { alder?: unknown } | null | undefined)?.alder;
+  return typeof a === 'number' && Number.isFinite(a) ? Math.max(0, Math.min(18, Math.floor(a))) : null;
+}
+
+/**
+ * Barneprofil i Skjold-familien → barneprofil her (docs/PROFILES.md «Barnefilter»): aldri administrator, og innhold over
+ * aldersgrensen (`skjold_grenser.alder`, ellers profilens grense eller 7) og uten aldersmerking skjules. Gjelder aldri
+ * eieren som koblet serveren. Gir true når noe ble endret. Blir barnet voksen i Skjold Cloud, endrer admin profilen her.
+ */
+export function brukBarnegrenser(userId: string, alder: number | null | undefined): boolean {
+  const ownerSub = getSettings().cloudAccount?.sub ?? null;
+  if (ownerSub && get('SELECT 1 FROM skjold_id_links WHERE user_id = ? AND sub = ?', userId, ownerSub)) return false;
+  try {
+    const u = get<{ is_kid: number | null; max_rating: string | null; is_admin: number }>('SELECT is_kid, max_rating, is_admin FROM users WHERE id = ?', userId);
+    if (!u) return false;
+    const grense = alder != null ? String(alder) : u.max_rating || '7';
+    if (u.is_kid === 1 && u.max_rating === grense && !u.is_admin) return false;
+    run('UPDATE users SET is_kid = 1, is_admin = 0, max_rating = ? WHERE id = ?', grense, userId);
+  } catch {
+    return false; // profilkolonnene finnes ikke (eldre database)
+  }
+  void import('../profiles/index.js').then((m) => m.syncParental(userId)).catch(() => undefined);
+  return true;
+}
+
 function parseMembers(data: unknown): CloudMember[] | null {
   const list = Array.isArray(data) ? data : Array.isArray((data as { members?: unknown })?.members) ? (data as { members: unknown[] }).members : null;
   if (!list) return null;
@@ -27,6 +54,7 @@ function parseMembers(data: unknown): CloudMember[] | null {
       picture: picture && /^https:\/\//i.test(picture) ? picture : null,
       role: m.role === 'owner' ? 'owner' : m.role === 'admin' ? 'admin' : 'member',
       addedAt: clip(m.added_at, 40),
+      ...(m.barn === true || m.skjold_rolle === 'barn' ? { barn: true, alder: alderFra(m.grenser ?? m.skjold_grenser) } : {}),
     });
   }
   return out;
@@ -81,7 +109,7 @@ async function doSync(log?: (e: unknown) => void): Promise<MemberSyncResult> {
     let userId = link?.user_id;
     if (!userId) {
       // The owner is normally the admin who paired (linked then); anyone else gets a new user without a password.
-      userId = createUser(uniqueUsername({ email: m.email, name: m.name }), crypto.randomBytes(32).toString('base64url'), m.role !== 'member');
+      userId = createUser(uniqueUsername({ email: m.email, name: m.name }), crypto.randomBytes(32).toString('base64url'), m.role !== 'member' && !m.barn);
       run("UPDATE users SET password_hash = ?, source = 'skjold', display_name = ? WHERE id = ?", NO_PASSWORD, m.name, userId);
       run('INSERT INTO skjold_id_links (issuer, sub, user_id, email, name, picture, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', issuer, m.sub, userId, m.email, m.name, m.picture, now());
       result.created.push(userId);
@@ -92,7 +120,7 @@ async function doSync(log?: (e: unknown) => void): Promise<MemberSyncResult> {
         result.reactivated.push(userId);
       }
       // Roles follow Skjold Cloud (owner/admin → administrator, member → normal user) – only for users that came from Skjold.
-      const wantAdmin = m.role !== 'member' ? 1 : 0;
+      const wantAdmin = m.role !== 'member' && !m.barn ? 1 : 0;
       if (u && u.source === 'skjold' && u.is_admin !== wantAdmin && !(m.sub === ownerSub && !wantAdmin)) {
         run('UPDATE users SET is_admin = ? WHERE id = ?', wantAdmin, userId);
         result.updated.push(userId);
@@ -103,6 +131,7 @@ async function doSync(log?: (e: unknown) => void): Promise<MemberSyncResult> {
       }
       run('UPDATE skjold_id_links SET email = COALESCE(?, email), name = COALESCE(?, name), picture = COALESCE(?, picture) WHERE issuer = ? AND sub = ?', m.email, m.name, m.picture, issuer, m.sub);
     }
+    if (m.barn && brukBarnegrenser(userId, m.alder)) result.updated.push(userId);
     if (!m.picture) {
       // no picture in Skjold → initials (an uploaded avatar stays)
       const a = get<{ avatar_src: string | null }>('SELECT avatar_src FROM users WHERE id = ?', userId);
@@ -179,6 +208,8 @@ let lastLoginSync = 0;
 skjoldLoginHooks.push((userId, claims) => {
   const picture = typeof claims.picture === 'string' && /^https:\/\//i.test(claims.picture) ? claims.picture : null;
   updateProfile(userId, { name: typeof claims.name === 'string' ? claims.name : null, picture });
+  // Barneprofil i Skjold-familien (claims `barn` og `skjold_grenser`): grensene gjelder fra første innlogging.
+  if (claims.barn === true || claims.skjold_rolle === 'barn') brukBarnegrenser(userId, alderFra(claims.skjold_grenser));
   if (cloudPaired() && Date.now() - lastLoginSync > 60_000) {
     lastLoginSync = Date.now();
     void syncMembers();

@@ -25,6 +25,15 @@ export interface Alert {
 
 const KEEP = 500;
 
+type AlertListener = (level: AlertLevel, source: AlertSource, message: string, data?: Record<string, unknown>) => void;
+const listeners = new Set<AlertListener>();
+
+/** Kalles for hvert nytt varsel (ikke når samme melding bare telles opp). Brukes av Skjold Cloud (cloud/hendelser.ts). */
+export function onAlert(fn: AlertListener) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
 export function recordAlert(level: AlertLevel, source: AlertSource, message: string, data?: Record<string, unknown>) {
   try {
     const t = new Date().toISOString();
@@ -39,6 +48,13 @@ export function recordAlert(level: AlertLevel, source: AlertSource, message: str
     }
     run('INSERT INTO admin_alerts (at, last_at, level, source, message, data) VALUES (?, ?, ?, ?, ?, ?)', t, t, level, source, message.slice(0, 1000), data ? JSON.stringify(data) : null);
     run('DELETE FROM admin_alerts WHERE id <= (SELECT MAX(id) FROM admin_alerts) - ?', KEEP);
+    for (const fn of listeners) {
+      try {
+        fn(level, source, message, data);
+      } catch {
+        /* lyttere får ikke ødelegge varselet */
+      }
+    }
   } catch {
     /* alerts must never break the caller */
   }

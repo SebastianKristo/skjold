@@ -75,10 +75,11 @@ export function createUser(username: string, password: string, isAdmin: boolean)
 }
 
 /** `via` = how the user signed in ('skjold' for the Skjold account, else null). */
-export function issueToken(userId: string, deviceName?: string, deviceType?: string, via?: string | null) {
+/** `skjoldSid`: Skjold-økten (sid i id_token), så felles utlogging fra Skjold Cloud finner tokenet. */
+export function issueToken(userId: string, deviceName?: string, deviceType?: string, via?: string | null, skjoldSid?: string | null) {
   const token = crypto.randomBytes(32).toString('base64url');
   run(
-    'INSERT INTO tokens (token, user_id, device_name, device_type, via, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO tokens (token, user_id, device_name, device_type, via, created_at, last_seen_at, skjold_sid) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     token,
     userId,
     deviceName ?? null,
@@ -86,6 +87,7 @@ export function issueToken(userId: string, deviceName?: string, deviceType?: str
     via ?? null,
     now(),
     now(),
+    skjoldSid ?? null,
   );
   return token;
 }

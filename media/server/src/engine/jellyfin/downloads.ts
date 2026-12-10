@@ -20,6 +20,7 @@ import { audioStreams, containerOf, subtitleTracks, summary, videoStream, type D
 import { getDto, episodesOf } from './items.js';
 import './store.js';
 import { estimateBytes, presetFor, readDeleteWatched, registerWatchedCleaner, resolveQuality } from '../../downloadsTravel.js';
+import { recordAlert } from '../../admin/alerts.js';
 
 const OFFLINE_DEVICE: DeviceProfile = { name: 'offline', containers: ['mp4', 'm4v', 'mov'], videoCodecs: ['h264'], audioCodecs: ['aac'] };
 const fileFor = (key: string) => path.join(paths.downloads, `${key}.mp4`);
@@ -173,6 +174,7 @@ function schedule(d: Row, ms: Dto) {
     })().catch((e) => {
       fs.rmSync(tmp, { force: true });
       run("UPDATE jf_downloads SET status = 'failed', error = ? WHERE file_key = ? AND status = 'processing'", String(e.message).slice(0, 500), key);
+      if (String(e?.message) !== 'Avbrutt') recordAlert('error', 'ffmpeg', `Nedlastingen feilet: ${String(e?.message ?? e).trim().split('\n').pop()?.slice(0, 200) ?? ''}`, { action: 'download' });
       throw e;
     });
     fs.renameSync(tmp, target);

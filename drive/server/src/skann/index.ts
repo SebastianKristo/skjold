@@ -161,6 +161,13 @@ export class Skanner {
       const tekst = await readFile(`${ut}.txt`, 'utf8').catch(() => '');
       if (r.kode !== 0 || !pdf || pdf.subarray(0, 5).toString() !== '%PDF-') {
         this.app.ctx.log.warn(`Tekstgjenkjenning feilet (${r.kode}): ${r.feil.slice(0, 300)}`);
+        void this.app.cloud.puls.varsel({
+          nivå: 'advarsel',
+          tittel: 'Tekstgjenkjenningen feilet',
+          tekst: 'Skjold Drive: en skannet PDF ble lagret uten søkbar tekst. Sjekk Tesseract på serveren.',
+          lenke: this.app.cloud.lenke('/'),
+          nokkel: 'skann:ocr',
+        });
         return { pdf: egen(), tekst: '', ocr: 'feilet' as const };
       }
       return { pdf, tekst, ocr: 'ok' as const };

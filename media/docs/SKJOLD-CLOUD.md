@@ -212,3 +212,23 @@ eventuelt problem ikke rammer resten av Skjold Lab.
   `<dataDir>/avatars/<userId>.jpg`. Hentes på nytt når URL-en endres (ellers etter 24 t). `picture: null` → bildet
   fjernes (initialer). Et opplastet bilde (`PUT /api/me/avatar`) overskrives ikke av Skjold.
 * Web: «Brukere fra Skjold Cloud» i Skjold Cloud-panelet; avatar i kontomenyen.
+
+## G. Statusside, varsler, oppdateringer og felles utlogging (skjold/sky/README.md)
+
+* Klienten er `server/src/cloud/status.ts` (samme fil som `cloudStatus.ts` i Drive og Bilder). Koblingen til Media er
+  `server/src/cloud/hendelser.ts`.
+* **Hjerteslag** hvert 2. minutt (i tillegg til det gamle hver 6. time med synk av brukerne): `helse.disk` (datamappa,
+  nedlastingene og bibliotekmappene; samme disk telles én gang) og `oppdatering: {siste_versjon?, kan_oppdatere: false,
+  kan_rulle_tilbake: false}`. `siste_versjon` er bare med når admin har sjekket GitHub-utgivelsene («Se etter
+  oppdateringer»). Media oppdaterer seg ikke selv; en kommando besvares med `feil` én gang.
+* **`oidc`** i kobling og hjerteslag: `/api/auth/skjold/backchannel-logout`, `/api/auth/skjold/frontchannel-logout`,
+  `initiate_login_uri` = `/api/auth/skjold/start` (med `iss` og `target_link_uri`: stille innlogging med `prompt=none`
+  til `/auth/callback?next=<stien>`; uten Skjold-økt blir det vanlig innlogging).
+* **Felles utlogging:** tokenene fra «Logg inn med Skjold» har `tokens.skjold_sid` (migrering 4; følger med fra
+  `exchange_codes.skjold_sid`). Back-channel sletter tokenene med samme `sid`, eller alle Skjold-tokenene (`via = skjold`)
+  til `sub`.
+* **Barneprofiler:** `barn` (og `skjold_grenser.alder`) i medlemslisten eller id_token gjør brukeren til barneprofil
+  (`is_kid`, `max_rating` = alderen, ellers 7; aldri administrator). Barnefilteret i `docs/PROFILES.md` gjelder da.
+  Eieren som koblet serveren endres aldri. Blir barnet voksen i Skjold Cloud, endrer admin profilen her.
+* **Varsler** fra «Varsler» i admin: Jellyfin svarer ikke (kritisk), transkoding feilet, nedlasting feilet, opptak feilet,
+  skanning feilet, og disken nesten full (90 %) eller full (98 %). Høyst 10 i timen, samme hendelse høyst hver 6. time.

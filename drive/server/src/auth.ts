@@ -89,6 +89,8 @@ export interface NyOkt {
   method?: Innloggingsmetode;
   userAgent?: string | null;
   ip?: string | null;
+  /** Skjold-økten (sid i id_token), for felles utlogging. */
+  skjoldSid?: string | null;
 }
 
 /** Lag en økt. Gir tokenet (vises bare her). Bare sha256 av det lagres, og listene viser en kort offentlig id. */
@@ -97,11 +99,11 @@ export function createSession(db: Db, userId: string, o: NyOkt = {}): string {
   const now = Date.now();
   const skjold = Boolean(o.skjold);
   db.run(
-    `INSERT INTO sessions (token_hash, user_id, device_name, skjold, created_at, last_seen_at, pub_id, user_agent, ip, method)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO sessions (token_hash, user_id, device_name, skjold, created_at, last_seen_at, pub_id, user_agent, ip, method, skjold_sid)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     sha256(token), userId, o.device ? String(o.device).slice(0, 100) : null, skjold, now, now,
     randomBytes(8).toString('hex'), o.userAgent ? String(o.userAgent).slice(0, 400) : null, maskIp(o.ip),
-    o.method ?? (skjold ? 'skjold' : 'passord'),
+    o.method ?? (skjold ? 'skjold' : 'passord'), o.skjoldSid ?? null,
   );
   return token;
 }

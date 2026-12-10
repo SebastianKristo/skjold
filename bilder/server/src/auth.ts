@@ -39,11 +39,12 @@ export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex'
 export const randomKey = (bytes = 24) => randomBytes(bytes).toString('base64url');
 
 /** `skjold` er true når økten er startet med «Logg inn med Skjold». Bare da vises ringen. */
-export async function createSession(sql: Sql, userId: string, device?: string, skjold = false): Promise<string> {
+/** `skjoldSid`: Skjold-økten (sid i id_token) for felles utlogging. */
+export async function createSession(sql: Sql, userId: string, device?: string, skjold = false, skjoldSid?: string): Promise<string> {
   const token = randomKey(32);
   await sql.query(
-    `INSERT INTO sessions (token_hash, user_id, device, expires_at, skjold) VALUES ($1, $2, $3, now() + ($4 || ' days')::interval, $5)`,
-    [sha256(token), userId, device ?? null, String(SESSION_DAYS), skjold],
+    `INSERT INTO sessions (token_hash, user_id, device, expires_at, skjold, skjold_sid) VALUES ($1, $2, $3, now() + ($4 || ' days')::interval, $5, $6)`,
+    [sha256(token), userId, device ?? null, String(SESSION_DAYS), skjold, skjoldSid ?? null],
   );
   return token;
 }
