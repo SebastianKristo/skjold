@@ -802,3 +802,197 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* ---------------------------------------------------------------- chat, reaksjoner og «Gi kontroll til alle» */
+.party-chat {
+  padding: 20px 22px;
+  border-radius: var(--r-lg);
+  background: var(--party-card);
+  box-shadow: inset 0 0 0 1px var(--party-line);
+  display: grid;
+  gap: 12px;
+}
+.ptalk {
+  display: grid;
+  gap: 10px;
+}
+.ptalk__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ptalk--compact .ptalk__list {
+  max-height: 200px;
+}
+.ptalk__empty {
+  font-size: var(--fs-small);
+  color: var(--label-2, rgba(235, 235, 245, 0.6));
+}
+.ptalk__msg {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+.ptalk__msg.is-mine {
+  justify-items: end;
+}
+.ptalk__meta {
+  display: flex;
+  gap: 6px;
+  font-size: var(--fs-label);
+  color: rgba(235, 235, 245, 0.6);
+}
+.ptalk__who {
+  font-weight: 600;
+}
+.ptalk__time {
+  font-family: var(--font-mono);
+}
+.ptalk__text {
+  max-width: 92%;
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: var(--fill-hover);
+  font-size: var(--fs-control);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ptalk__msg.is-mine .ptalk__text {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.ptalk__form {
+  display: flex;
+  gap: 8px;
+}
+.ptalk__input {
+  flex: 1;
+  min-width: 0;
+}
+.preact-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.preact-bar__btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-pill);
+  background: var(--fill-hover);
+  font-size: 18px;
+  line-height: 1;
+  transition: transform 0.12s ease;
+}
+.preact-bar__btn:hover {
+  transform: scale(1.15);
+}
+.preact-bar__btn:active {
+  transform: scale(0.92);
+}
+.preact-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 7;
+}
+.party--room {
+  position: relative;
+}
+.party--room .preact-layer {
+  position: fixed;
+}
+.player--mini .preact-layer {
+  display: none;
+}
+.preact-layer__item {
+  position: absolute;
+  bottom: 14%;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  animation: preact-float 3.4s ease-out forwards;
+}
+.preact-layer__emoji {
+  font-size: 40px;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+}
+.preact-layer__name {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: #fff;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.45);
+}
+@keyframes preact-float {
+  0% {
+    transform: translateY(20px) scale(0.6);
+    opacity: 0;
+  }
+  12% {
+    transform: translateY(0) scale(1.1);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-46vh) scale(0.9);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preact-layer__item {
+    animation: preact-fade 3.4s linear forwards;
+  }
+  @keyframes preact-fade {
+    0%,
+    80% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+}
+.pchip__tabs {
+  margin-bottom: 12px;
+}
+.pchip__unread {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.pswitch {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--r-md, 12px);
+  background: var(--fill-hover);
+  cursor: pointer;
+}
+.pswitch input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.pswitch__text {
+  display: grid;
+  gap: 2px;
+}
+.pswitch__title {
+  font-weight: 600;
+  font-size: var(--fs-control);
+}
+.pswitch__hint {
+  font-size: var(--fs-small);
+  color: rgba(235, 235, 245, 0.65);
+}

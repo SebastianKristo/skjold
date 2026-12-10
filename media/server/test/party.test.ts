@@ -194,6 +194,73 @@ test('vote mode: suggest, one vote each, majority starts the winner; anyone may 
   await req('POST', `/api/party/${code}/end`);
 });
 
+test('«Gi kontroll til alle»: the host lets members play, pause and seek; only the host can switch it', async () => {
+  const code = (await req('POST', '/api/party', { mode: 'host', itemId: 'm-third' })).body.code;
+  await req('POST', `/api/party/${code}/join`, {}, 'bo');
+  await req('POST', `/api/party/${code}/start`, { position: 0 });
+  assert.equal((await req('POST', `/api/party/${code}/playback`, { action: 'pause', position: 10 }, 'bo')).status, 403);
+  assert.equal((await req('POST', `/api/party/${code}/control`, { everyone: true }, 'bo')).status, 403);
+  assert.equal((await req('POST', `/api/party/${code}/control`, { everyone: 'ja' })).status, 400);
+  const on = await req('POST', `/api/party/${code}/control`, { everyone: true });
+  assert.equal(on.body.everyoneControls, true);
+  const bo = await req('GET', `/api/party/${code}`, undefined, 'bo');
+  assert.equal(bo.body.canControl, true);
+  const p = await req('POST', `/api/party/${code}/playback`, { action: 'pause', position: 10 }, 'bo');
+  assert.equal(p.status, 200, p.raw);
+  assert.equal(p.body.playback.by, ids.bo);
+  assert.equal((await req('POST', `/api/party/${code}/playback`, { action: 'sync', position: 5 }, 'bo')).status, 403, 'sync stays with the host');
+  await req('POST', `/api/party/${code}/control`, { everyone: false });
+  assert.equal((await req('POST', `/api/party/${code}/playback`, { action: 'play' }, 'bo')).status, 403);
+  await req('POST', `/api/party/${code}/end`);
+});
+
+test('chat and reactions: members only, length and rate limits, newest messages in the view', async () => {
+  const code = (await req('POST', '/api/party', { mode: 'host' })).body.code;
+  await req('POST', `/api/party/${code}/join`, {}, 'bo');
+  assert.equal((await req('POST', `/api/party/${code}/chat`, { text: 'hei' }, 'cy')).status, 403);
+  assert.equal((await req('POST', `/api/party/${code}/chat`, { text: '   ' })).status, 400);
+  assert.equal((await req('POST', `/api/party/${code}/chat`, { text: 'x'.repeat(rooms.CHAT_MAX_LENGTH + 1) })).status, 400);
+  const c = await req('POST', `/api/party/${code}/chat`, { text: '  Popkorn klar? ' }, 'bo');
+  assert.equal(c.status, 200, c.raw);
+  const last = c.body.chat.at(-1);
+  assert.equal(last.text, 'Popkorn klar?');
+  assert.equal(last.by, ids.bo);
+  assert.equal(last.mine, true);
+  assert.equal((await req('GET', `/api/party/${code}`)).body.chat.at(-1).mine, false);
+  // at most CHAT_BURST messages per window
+  for (let i = 1; i < rooms.CHAT_BURST; i++) assert.equal((await req('POST', `/api/party/${code}/chat`, { text: `m${i}` }, 'bo')).status, 200);
+  assert.equal((await req('POST', `/api/party/${code}/chat`, { text: 'for mye' }, 'bo')).status, 429);
+  const room = rooms.findRoom(code);
+  const realNow = rooms.partyClock.now;
+  let t = realNow() + 10_000;
+  rooms.partyClock.now = () => t;
+  try {
+    for (let i = 0; i < rooms.CHAT_KEEP + 10; i++) {
+      t += 2_000;
+      rooms.sendChat(room, ids.ada!, `melding ${i}`);
+    }
+    assert.equal(room.chat.length, rooms.CHAT_KEEP);
+    const v = rooms.view(room, ids.ada!);
+    assert.equal(v.chat.length, rooms.CHAT_IN_VIEW);
+    assert.equal(v.chat.at(-1)!.text, `melding ${rooms.CHAT_KEEP + 9}`);
+
+    assert.equal((await req('GET', '/api/party/reactions')).body.reactions.length, rooms.REACTIONS.length);
+    assert.equal((await req('POST', `/api/party/${code}/react`, { emoji: '💩' })).status, 400);
+    const r = await req('POST', `/api/party/${code}/react`, { emoji: '🍿' });
+    assert.equal(r.status, 200, r.raw);
+    assert.equal(r.body.emoji, '🍿');
+    assert.equal((await req('POST', `/api/party/${code}/react`, { emoji: '🔥' })).status, 429, 'one at a time');
+    t += rooms.REACTION_GAP_MS;
+    assert.equal((await req('POST', `/api/party/${code}/react`, { emoji: '🔥' })).status, 200);
+    assert.equal(rooms.view(room, ids.bo!).reactions.length, 2);
+    t += rooms.REACTION_SHOW_MS + 1;
+    assert.equal(rooms.view(room, ids.bo!).reactions.length, 0, 'reactions fade from the view');
+  } finally {
+    rooms.partyClock.now = realNow;
+  }
+  await req('POST', `/api/party/${code}/end`);
+});
+
 test('items must be visible to everybody in the room (kids profile)', async () => {
   const code = (await req('POST', '/api/party', { itemId: 'm-adult' })).body.code;
   const j = await req('POST', `/api/party/${code}/join`, {}, 'kid');
@@ -273,6 +340,16 @@ test('event stream: state right away, on changes, and «closed» at the end', as
   assert.equal(second?.ev, 'state');
   assert.equal(second?.data.item.id, 'm-kids');
   assert.equal(typeof second?.data.serverTime, 'number');
+
+  await req('POST', `/api/party/${code}/chat`, { text: 'Nå starter vi' });
+  const chat = await nextEvent();
+  assert.equal(chat?.ev, 'chat');
+  assert.equal(chat?.data.text, 'Nå starter vi');
+  assert.equal((await nextEvent())?.ev, 'state');
+  await req('POST', `/api/party/${code}/react`, { emoji: '❤️' });
+  const reaction = await nextEvent();
+  assert.equal(reaction?.ev, 'reaction');
+  assert.equal(reaction?.data.emoji, '❤️');
 
   await req('POST', `/api/party/${code}/end`);
   const last = await nextEvent();

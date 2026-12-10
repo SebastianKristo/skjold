@@ -131,6 +131,11 @@ fun SettingsScreen(navigator: Navigator) {
     val original = stringResource(R.string.original_language)
     val subtitleLangChoices = listOf(Choice(null, none)) + preferenceLanguages.map { Choice(it, languageName(it)) }
     val audioLangChoices = listOf(Choice(null, original)) + preferenceLanguages.map { Choice(it, languageName(it)) }
+    val skipChoices = listOf(
+        Choice("auto", stringResource(R.string.skip_mode_auto)),
+        Choice("ask", stringResource(R.string.skip_mode_ask)),
+        Choice("off", stringResource(R.string.skip_mode_off)),
+    )
     val modeChoices = listOf(
         Choice("off", stringResource(R.string.sub_mode_off)),
         Choice("auto", stringResource(R.string.sub_mode_auto)),
@@ -180,7 +185,22 @@ fun SettingsScreen(navigator: Navigator) {
                         choice = ChoiceRequest(context.getString(R.string.audio_language), audioLangChoices, prefs.audioLanguage) { update("audioLanguage", it) }
                     }
                     Divider()
-                    SwitchRow(stringResource(R.string.auto_skip_intro), prefs.autoSkipIntro) { update("autoSkipIntro", it) }
+                    // «Hopp automatisk» / «Vis knapp» / «Av» – samme valg som web og Apple
+                    ValueRow(stringResource(R.string.skip_intro_mode), labelOf(skipChoices, prefs.introMode)) {
+                        choice = ChoiceRequest(context.getString(R.string.skip_intro_mode), skipChoices, prefs.introMode) { v ->
+                            scope.launch {
+                                try {
+                                    graph.repo.updatePreferences(mapOf("skipIntro" to v, "skipRecap" to v))
+                                } catch (e: Throwable) {
+                                    snackbar.showSnackbar(e.userMessage())
+                                }
+                            }
+                        }
+                    }
+                    Divider()
+                    ValueRow(stringResource(R.string.skip_credits_mode), labelOf(skipChoices, prefs.creditsMode)) {
+                        choice = ChoiceRequest(context.getString(R.string.skip_credits_mode), skipChoices, prefs.creditsMode) { update("skipCredits", it) }
+                    }
                     Divider()
                     SwitchRow(stringResource(R.string.auto_skip_commercials), prefs.skipCommercials == "auto") { update("skipCommercials", if (it) "auto" else "ask") }
                     Divider()
@@ -212,6 +232,8 @@ fun SettingsScreen(navigator: Navigator) {
 
                 // ---- downloads
                 Group(stringResource(R.string.tab_downloads)) {
+                    SwitchRow(stringResource(R.string.downloads_delete_watched), prefs.downloadsDeleteWatched) { update("downloadsDeleteWatched", it) }
+                    Divider()
                     InfoRow(stringResource(R.string.storage), stringResource(R.string.storage_used, formatBytes(remember(downloads) { graph.downloads.usedBytes() }), downloads.size))
                     if (downloads.isNotEmpty()) {
                         Divider()

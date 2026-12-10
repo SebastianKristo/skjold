@@ -46,6 +46,28 @@ export interface PartySuggestion {
   mine: boolean;
 }
 
+export interface PartyChatMessage {
+  id: string;
+  by: string;
+  name: string;
+  text: string;
+  /** server ms */
+  at: number;
+  mine: boolean;
+}
+
+export interface PartyReaction {
+  id: string;
+  by: string;
+  name: string;
+  emoji: string;
+  /** server ms */
+  at: number;
+}
+
+/** The reactions the server accepts (server/src/party/rooms.ts REACTIONS). */
+export const PARTY_REACTIONS = ['❤️', '😂', '😮', '😢', '👏', '🔥', '🍿', '👀'] as const;
+
 export interface PartyRoom {
   code: string;
   mode: PartyMode;
@@ -53,6 +75,12 @@ export interface PartyRoom {
   you: string;
   isHost: boolean;
   canControl: boolean;
+  /** «Gi kontroll til alle»: the host let everybody play, pause and seek */
+  everyoneControls?: boolean;
+  /** newest messages, oldest first (older servers: missing) */
+  chat?: PartyChatMessage[];
+  /** reactions from the last few seconds */
+  reactions?: PartyReaction[];
   createdAt: string;
   members: PartyMember[];
   item: PartyItem | null;
@@ -79,6 +107,9 @@ export const party = {
   suggest: (code: string, itemId: string) => request<PartyRoom>(`${c(code)}/suggest`, { method: 'POST', body: { itemId } }),
   vote: (code: string, itemId: string | null) => request<PartyRoom>(`${c(code)}/vote`, { method: 'POST', body: { itemId } }),
   removeSuggestion: (code: string, itemId: string) => request<PartyRoom>(`${c(code)}/suggestions/${encodeURIComponent(itemId)}`, { method: 'DELETE' }),
+  setEveryoneControls: (code: string, everyone: boolean) => request<PartyRoom>(`${c(code)}/control`, { method: 'POST', body: { everyone } }),
+  chat: (code: string, text: string) => request<PartyRoom>(`${c(code)}/chat`, { method: 'POST', body: { text } }),
+  react: (code: string, emoji: string) => request<PartyReaction>(`${c(code)}/react`, { method: 'POST', body: { emoji } }),
   winner: (code: string) => request<PartyRoom>(`${c(code)}/winner`, { method: 'POST', body: {} }),
   end: (code: string) => request<{ ok: true }>(`${c(code)}/end`, { method: 'POST', body: {} }),
   eventsUrl: (code: string) => mediaUrl(`${c(code)}/events`)!,

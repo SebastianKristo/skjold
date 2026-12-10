@@ -202,11 +202,15 @@ struct DetailView: View {
             Button("OK", role: .cancel) {}
         }
         #if !os(tvOS)
-        .confirmationDialog("Velg kvalitet for nedlasting",
+        .confirmationDialog("Last ned for reise – velg kvalitet",
                             isPresented: Binding(get: { downloadTarget != nil }, set: { if !$0 { downloadTarget = nil } }),
                             titleVisibility: .visible,
                             presenting: downloadTarget) { target in
-            ForEach(model.qualities) { quality in
+            // «Last ned for reise»: fire enkle valg først, så de andre kvalitetene
+            ForEach(TravelPreset.all) { preset in
+                Button(preset.label) { startDownload(target, quality: preset.quality) }
+            }
+            ForEach(TravelPreset.others(model.qualities)) { quality in
                 Button(quality.label) { startDownload(target, quality: quality.id) }
             }
             Button("Avbryt", role: .cancel) {}

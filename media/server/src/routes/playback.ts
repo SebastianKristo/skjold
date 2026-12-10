@@ -19,6 +19,7 @@ import { activeTranscodes } from '../playback/hls.js';
 import { HttpError } from '../util/misc.js';
 import { castRequest, castDevice, castPlan, castResponse } from '../playback/cast.js';
 import { builtinExtraSource } from '../extras.js';
+import { runCleaners } from '../downloadsTravel.js';
 import { markCastSession, castMaster, castHlsFile, noteCastSegment, noteCastProgress } from '../playback/castHls.js';
 
 function trickplayFor(itemId: string) {
@@ -267,6 +268,8 @@ export default async function playbackRoutes(app: FastifyInstance) {
       }
       const position = Math.max(0, Number(b.position) || 0);
       const finished = savePosition(req.user.id, item, position);
+      // «Slett etter sett» (downloadsTravel.ts): nedlastinger som skal bort når tittelen er sett
+      if (finished) void runCleaners(req.user.id, item.id, true);
       if (b.sessionId) {
         const s = getSession(b.sessionId);
         if (s) s.position = position;

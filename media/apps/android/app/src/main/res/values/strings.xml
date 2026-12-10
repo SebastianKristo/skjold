@@ -113,7 +113,7 @@
     <string name="downloaded">Lastet ned</string>
     <string name="downloading">Laster ned</string>
     <string name="download_all">Last ned sesong</string>
-    <string name="download_quality">Velg kvalitet for nedlasting</string>
+    <string name="download_quality">Last ned for reise – velg kvalitet</string>
     <string name="quality_original_hint">Originalfilen uten konvertering</string>
     <string name="download_queued">Nedlasting startet</string>
     <string name="download_queued_many">%1$d episoder lagt i nedlastingskøen</string>
@@ -194,6 +194,12 @@
     <string name="audio_language">Lydspråk</string>
     <string name="original_language">Originalspråk</string>
     <string name="auto_skip_intro">Hopp over intro automatisk</string>
+    <string name="skip_intro_mode">Intro og sammendrag</string>
+    <string name="skip_credits_mode">Rulletekst</string>
+    <string name="skip_mode_auto">Hopp automatisk</string>
+    <string name="skip_mode_ask">Vis knapp</string>
+    <string name="skip_mode_off">Av</string>
+    <string name="downloads_delete_watched">Slett etter sett</string>
     <string name="auto_skip_commercials">Hopp automatisk over reklame</string>
     <string name="autoplay_next">Spill neste episode automatisk</string>
     <string name="theme">Tema</string>

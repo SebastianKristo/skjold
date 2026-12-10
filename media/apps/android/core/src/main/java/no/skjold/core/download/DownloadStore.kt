@@ -49,6 +49,8 @@ data class OfflineItem(
     val subtitles: List<OfflineSubtitle> = emptyList(),
     /** Local resume position (seconds), also queued to the server. */
     val position: Double = 0.0,
+    /** «Slett etter sett»: den lokale kopien slettes når tittelen er sett ferdig */
+    val deleteWatched: Boolean = false,
 ) {
     val isCompleted: Boolean get() = status == OfflineStatus.COMPLETED && videoFile != null
     val isActive: Boolean get() = status == OfflineStatus.QUEUED || status == OfflineStatus.PREPARING || status == OfflineStatus.DOWNLOADING

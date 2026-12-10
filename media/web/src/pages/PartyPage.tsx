@@ -13,6 +13,7 @@ import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toast';
 import { PartyAvatar } from '../party/PartyAvatar';
 import { enterRoom, playableFor, useStartParty } from '../party/start';
+import { PartyChat, PartyControlSwitch, PartyReactionBar, PartyReactionLayer } from '../party/PartyTalk';
 import { applyRoom, dropRoom, expectedPosition, getActiveParty, setActiveParty, useParty } from '../party/store';
 import { usePlayerHost } from '../player/PlayerHost';
 import { episodeCode, formatRuntime } from '../utils/format';
@@ -349,6 +350,7 @@ function Room({ code }: { code: string }) {
 
   return (
     <div className="page page--padded-top party party--room">
+      <PartyReactionLayer code={code} />
       <header className="party-room__head">
         <div>
           <div className="t-label party__eyebrow">SE SAMMEN · {vote ? 'ALLE STEMMER' : 'VERTEN VELGER'}</div>
@@ -358,11 +360,15 @@ function Room({ code }: { code: string }) {
               ? vote
                 ? 'Du er verten. Alle kan foreslå og stemme – du kan starte forslaget som leder når som helst.'
                 : room.started
-                  ? 'Du er verten. Avspilling, pause og spoling gjelder for alle.'
+                  ? room.everyoneControls
+                    ? 'Du er verten. Alle i rommet kan spille av, pause og spole.'
+                    : 'Du er verten. Avspilling, pause og spoling gjelder for alle.'
                   : 'Du er verten. Velg en tittel og trykk Start når alle er klare.'
               : vote
                 ? 'Foreslå noe eller stem på et forslag. Får ett forslag flertall, starter det for alle.'
-                : `${host?.name ?? 'Verten'} velger hva dere ser og styrer avspillingen.`}
+                : room.everyoneControls
+                  ? `${host?.name ?? 'Verten'} velger hva dere ser. Alle kan spille av, pause og spole.`
+                  : `${host?.name ?? 'Verten'} velger hva dere ser og styrer avspillingen.`}
           </p>
         </div>
       </header>
@@ -508,6 +514,16 @@ function Room({ code }: { code: string }) {
                 </li>
               ))}
             </ul>
+          </section>
+
+          <PartyControlSwitch room={room} />
+
+          <section className="party-chat" aria-labelledby="party-chat">
+            <h2 id="party-chat" className="party-section__title">
+              Chat
+            </h2>
+            <PartyReactionBar code={code} />
+            <PartyChat room={room} />
           </section>
 
           <div className="party-room__foot">

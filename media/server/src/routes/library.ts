@@ -18,6 +18,7 @@ import { builtinMediaInfo } from '../mediaInfo.js';
 import { getSettings } from '../settings.js';
 import { tmdbPerson } from '../engine/jellyfin/personInfo.js';
 import { buildFilmography, localFilmography, localKey, pickKnownFor, type LocalIndex } from '../personPage.js';
+import { runCleaners } from '../downloadsTravel.js';
 
 const SORTS: Record<string, string> = {
   title: 'i.sort_title COLLATE NOCASE',
@@ -270,6 +271,8 @@ export default async function libraryRoutes(app: FastifyInstance) {
       const item = getItem(req.params.id);
       if (!item) throw notFound();
       setPlayed(req.user.id, item, played);
+      // «Slett etter sett» (downloadsTravel.ts)
+      if (played && (item.type === 'movie' || item.type === 'episode')) void runCleaners(req.user.id, item.id, true);
       return userDataFor(req.user.id, item).userData;
     });
   }

@@ -4,7 +4,10 @@ import type {
   AuthResponse,
   CalendarDay,
   Device,
+  DownloadEstimate,
   DownloadJob,
+  TravelPreset,
+  TravelPresetId,
   FsListing,
   Genre,
   HomeResponse,
@@ -177,8 +180,13 @@ export const api = {
     request<SubtitleTrack>(`/api/items/${id(itemId)}/subtitles`, { method: 'POST', body }),
 
   // Downloads
-  createDownload: (body: { itemId: string; quality: QualityId; audioIndex?: number }) =>
+  createDownload: (body: { itemId: string; quality: QualityId | TravelPresetId; audioIndex?: number; deleteWatched?: boolean }) =>
     request<DownloadJob | DownloadJob[]>('/api/downloads', { method: 'POST', body }),
+  downloadPresets: () => request<TravelPreset[]>('/api/downloads/presets'),
+  downloadEstimate: (itemId: string, quality: QualityId | TravelPresetId) =>
+    request<DownloadEstimate>(`/api/downloads/estimate?itemId=${encodeURIComponent(itemId)}&quality=${encodeURIComponent(quality)}`),
+  setDownloadDeleteWatched: (jobId: string, deleteWatched: boolean) =>
+    request<DownloadJob>(`/api/downloads/${id(jobId)}`, { method: 'PATCH', body: { deleteWatched } }),
   downloads: () => request<DownloadJob[]>('/api/downloads'),
   download: (jobId: string) => request<DownloadJob>(`/api/downloads/${id(jobId)}`),
   deleteDownload: (jobId: string) => request<unknown>(`/api/downloads/${id(jobId)}`, { method: 'DELETE' }),

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useAuth } from '../auth/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/endpoints';
 import type { DownloadJob } from '../api/types';
@@ -76,6 +77,19 @@ function DeviceDownloads() {
   }, [data]);
 
   const totalSize = data?.reduce((s, j) => s + (j.status === 'ready' ? j.size ?? 0 : 0), 0) ?? 0;
+  const queued = data?.filter((j) => j.status === 'queued' || j.status === 'processing') ?? [];
+  const readyCount = data?.filter((j) => j.status === 'ready').length ?? 0;
+  const { user, updatePreferences } = useAuth();
+  const deleteWatchedDefault = !!user?.preferences.downloadsDeleteWatched;
+
+  const toggleWatched = async (job: DownloadJob, on: boolean) => {
+    try {
+      const next = await api.setDownloadDeleteWatched(job.id, on);
+      setData((d) => (d ?? []).map((j) => (j.id === job.id ? next : j)));
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    }
+  };
 
   const remove = async (job: DownloadJob) => {
     try {
@@ -89,15 +103,39 @@ function DeviceDownloads() {
   return (
     <>
       {data && data.length > 0 && (
-        <p className="page-header__count" style={{ margin: '0 0 var(--s4)' }}>
-          {data.length} {data.length === 1 ? 'fil' : 'filer'} · {formatBytes(totalSize)} klar
-        </p>
+        <section className="download-space" aria-label="Plassbruk">
+          <div className="download-space__row">
+            <span className="download-space__big">{formatBytes(totalSize)}</span>
+            <span className="muted">
+              {readyCount} {readyCount === 1 ? 'fil' : 'filer'} klar
+              {queued.length > 0 && ` · ${queued.length} i kø`}
+            </span>
+          </div>
+          {queued.length > 0 && (
+            <div className="download-space__bar" aria-hidden>
+              <span style={{ flex: readyCount }} />
+              <span style={{ flex: queued.length }} />
+            </div>
+          )}
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={deleteWatchedDefault}
+              onChange={(e) => updatePreferences({ downloadsDeleteWatched: e.target.checked }).catch((err) => notify(errorMessage(err), 'error'))}
+            />
+            <span>
+              <span className="check-row__title">Slett etter sett – standard for nye nedlastinger</span>
+              <span className="muted check-row__hint">Gjelder også appene. Du kan endre det for hver fil under.</span>
+            </span>
+          </label>
+        </section>
       )}
       {loading && !data && <PageLoader />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && data.length === 0 && (
         <EmptyState icon="download" title="Ingen nedlastinger">
-          Trykk på nedlastingsknappen på en film eller serie for å klargjøre den for offline-visning.
+          Skal du på fly eller på hytta? Trykk på nedlastingsknappen på en film, en sesong eller en serie, velg kvalitet – og ta med
+          filene.
         </EmptyState>
       )}
       {groups.map((g) => (
@@ -105,7 +143,7 @@ function DeviceDownloads() {
           <h2 className="section-title">{g.title}</h2>
           <ul className="download-list">
             {g.jobs.map((j) => (
-              <DownloadJobRow key={j.id} job={j} onDelete={() => remove(j)} />
+              <DownloadJobRow key={j.id} job={j} onDelete={() => remove(j)} onDeleteWatched={(on) => void toggleWatched(j, on)} />
             ))}
           </ul>
         </section>

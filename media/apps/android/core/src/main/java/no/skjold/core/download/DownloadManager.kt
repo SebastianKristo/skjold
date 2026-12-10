@@ -27,8 +27,8 @@ class DownloadManager(private val context: Context, private val graph: SkjoldGra
     private val workManager get() = WorkManager.getInstance(context)
 
     /** @return number of jobs created (a show/season gives one per episode). */
-    suspend fun download(item: BaseItem, quality: String, audioIndex: Int? = null): Int {
-        val element = graph.api.createDownload(DownloadRequest(item.id, quality, audioIndex))
+    suspend fun download(item: BaseItem, quality: String, audioIndex: Int? = null, deleteWatched: Boolean? = null): Int {
+        val element = graph.api.createDownload(DownloadRequest(item.id, quality, audioIndex, deleteWatched))
         val jobs: List<DownloadJob> = if (element is JsonArray) {
             SkjoldJson.decodeFromJsonElement(ListSerializer(DownloadJob.serializer()), element)
         } else {
@@ -42,6 +42,7 @@ class DownloadManager(private val context: Context, private val graph: SkjoldGra
                     quality = job.quality,
                     status = OfflineStatus.QUEUED,
                     item = job.item,
+                    deleteWatched = job.deleteWatched ?: (deleteWatched ?: false),
                 ),
             )
             enqueue(job.id, job.item.id.ifBlank { job.itemId })
@@ -61,6 +62,17 @@ class DownloadManager(private val context: Context, private val graph: SkjoldGra
         workManager.cancelUniqueWork(workName(itemId))
         store.remove(itemId)
         offline?.jobId?.let { jobId -> runCatching { graph.api.deleteDownload(jobId) } }
+    }
+
+    /**
+     * «Slett etter sett»: tittelen er sett ferdig. Den lokale kopien slettes hvis den er merket for det (serveren
+     * rydder sin egen kopi). @return true når noe ble slettet.
+     */
+    suspend fun watchedToEnd(itemId: String): Boolean {
+        val offline = store.get(itemId) ?: return false
+        if (!offline.deleteWatched) return false
+        delete(itemId)
+        return true
     }
 
     private fun enqueue(jobId: String, itemId: String) {

@@ -99,6 +99,8 @@ const migrations: string[] = [
   `,
   // 2: how a token was issued. 'skjold' = «Logg inn med Skjold» or Skjold Cloud (the web shows the Skjold ring).
   `ALTER TABLE tokens ADD COLUMN via TEXT;`,
+  // 3: «slett etter sett» for nedlastinger (downloadsTravel.ts)
+  `ALTER TABLE downloads ADD COLUMN delete_watched INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 db.exec('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)');

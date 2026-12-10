@@ -54,6 +54,7 @@ import no.skjold.core.api.userMessage
 import no.skjold.core.model.IdentifyResult
 import no.skjold.core.model.ItemDetail
 import no.skjold.core.model.Quality
+import no.skjold.core.model.TravelPresets
 import no.skjold.core.model.SegmentInput
 import no.skjold.core.model.SegmentType
 import no.skjold.core.util.formatClock
@@ -94,12 +95,12 @@ fun ConfirmDialog(title: String, message: String, confirmText: String, onConfirm
     }
 }
 
-/** Quality chooser shown before downloading. */
+/** «Last ned for reise»: Original / Høy / Middels / Liten først, så de andre kvalitetene. */
 @Composable
 fun QualityDialog(title: String, initial: String, onDismiss: () -> Unit, onPick: (Quality) -> Unit) {
     var qualities by remember { mutableStateOf<List<Quality>>(emptyList()) }
     var selected by remember { mutableStateOf(initial) }
-    LaunchedEffect(Unit) { qualities = Skjold.graph.repo.qualities() }
+    LaunchedEffect(Unit) { qualities = TravelPresets.order(Skjold.graph.repo.qualities()) }
 
     SkjoldAlertDialog(
         title = title,

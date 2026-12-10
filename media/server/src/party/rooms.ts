@@ -29,6 +29,17 @@ export const MAX_ROOMS = 200;
 export const MAX_ROOMS_PER_USER = 3;
 export const MAX_MEMBERS = 50;
 export const MAX_SUGGESTIONS = 20;
+/** Chat: messages kept per room (the view sends the newest CHAT_IN_VIEW), max length of one message. */
+export const CHAT_KEEP = 100;
+export const CHAT_IN_VIEW = 50;
+export const CHAT_MAX_LENGTH = 500;
+/** At most this many chat messages per member within CHAT_WINDOW_MS. */
+export const CHAT_BURST = 5;
+export const CHAT_WINDOW_MS = 5_000;
+/** Reactions: the allowed emoji, how long they stay in the view (for clients without the event stream), spacing per member. */
+export const REACTIONS = ['❤️', '😂', '😮', '😢', '👏', '🔥', '🍿', '👀'] as const;
+export const REACTION_SHOW_MS = 8_000;
+export const REACTION_GAP_MS = 400;
 
 /** Replaceable in tests. */
 export const partyClock = { now: () => Date.now() };
@@ -64,6 +75,24 @@ export interface Suggestion {
   votes: Set<string>;
 }
 
+export interface ChatMessage {
+  id: string;
+  by: string;
+  name: string;
+  text: string;
+  /** server ms */
+  at: number;
+}
+
+export interface Reaction {
+  id: string;
+  by: string;
+  name: string;
+  emoji: string;
+  /** server ms */
+  at: number;
+}
+
 export interface Room {
   code: string;
   mode: PartyMode;
@@ -76,6 +105,13 @@ export interface Room {
   started: boolean;
   playback: Playback;
   suggestions: Suggestion[];
+  /** «Gi kontroll til alle»: in a «Verten velger» room the host lets everybody play, pause and seek. */
+  everyoneControls: boolean;
+  chat: ChatMessage[];
+  reactions: Reaction[];
+  /** per member: recent chat times / last reaction (rate limits) */
+  chatTimes: Map<string, number[]>;
+  lastReaction: Map<string, number>;
   listeners: Set<(event: string, data: unknown) => void>;
 }
 
@@ -122,10 +158,10 @@ export function positionNow(p: Playback, t = partyClock.now()): number {
   return p.playing ? p.position + ((t - p.at) / 1000) * p.rate : p.position;
 }
 
-function emit(room: Room, event = 'state') {
+function emit(room: Room, event = 'state', data: unknown = null) {
   for (const l of room.listeners) {
     try {
-      l(event, null);
+      l(event, data);
     } catch {
       /* a broken stream is cleaned up by its own close handler */
     }
@@ -153,6 +189,11 @@ export function createRoom(user: AuthUser, mode: PartyMode, item: PartyItem | nu
     started: false,
     playback: { playing: false, position: 0, at: t, rate: 1, seq: 0, by: null, action: null },
     suggestions: [],
+    everyoneControls: false,
+    chat: [],
+    reactions: [],
+    chatTimes: new Map(),
+    lastReaction: new Map(),
     listeners: new Set(),
   };
   rooms.set(room.code, room);
@@ -181,6 +222,8 @@ function handOverIfHostGone(room: Room) {
 
 function removeMember(room: Room, userId: string) {
   if (!room.members.delete(userId)) return;
+  room.chatTimes.delete(userId);
+  room.lastReaction.delete(userId);
   for (const s of room.suggestions) s.votes.delete(userId);
   handOverIfHostGone(room);
   if (room.members.size === 0) room.emptySince = partyClock.now();
@@ -216,9 +259,53 @@ export function requireHost(room: Room, userId: string) {
   if (room.hostId !== userId) throw new HttpError(403, 'Bare verten kan gjøre dette');
 }
 
-/** play / pause / seek: the host, or anyone in a vote room. */
+/** play / pause / seek: the host, anyone in a vote room, or anyone when the host gave control to everybody. */
 export function canControl(room: Room, userId: string) {
-  return room.hostId === userId || room.mode === 'vote';
+  return room.hostId === userId || room.mode === 'vote' || room.everyoneControls;
+}
+
+/** «Gi kontroll til alle» / «Bare verten styrer» (host only). */
+export function setEveryoneControls(room: Room, userId: string, on: boolean) {
+  requireHost(room, userId);
+  room.everyoneControls = on;
+  touch(room);
+  emit(room);
+}
+
+/** Chat: trimmed, 1–CHAT_MAX_LENGTH characters, at most CHAT_BURST per CHAT_WINDOW_MS per member. */
+export function sendChat(room: Room, userId: string, raw: unknown): ChatMessage {
+  const m = requireMember(room, userId);
+  const text = String(raw ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
+  if (!text) throw new HttpError(400, 'Skriv en melding først');
+  if (text.length > CHAT_MAX_LENGTH) throw new HttpError(400, `Meldingen er for lang (høyst ${CHAT_MAX_LENGTH} tegn)`);
+  const t = partyClock.now();
+  const recent = (room.chatTimes.get(userId) ?? []).filter((x) => t - x < CHAT_WINDOW_MS);
+  if (recent.length >= CHAT_BURST) throw new HttpError(429, 'Rolig nå – vent litt før du skriver igjen');
+  recent.push(t);
+  room.chatTimes.set(userId, recent);
+  const msg: ChatMessage = { id: crypto.randomUUID(), by: userId, name: m.name, text, at: t };
+  room.chat.push(msg);
+  if (room.chat.length > CHAT_KEEP) room.chat.splice(0, room.chat.length - CHAT_KEEP);
+  touch(room);
+  emit(room, 'chat', msg);
+  emit(room);
+  return msg;
+}
+
+/** A reaction floats over everybody's video. Only REACTIONS; a member can send one every REACTION_GAP_MS. */
+export function react(room: Room, userId: string, emoji: unknown): Reaction {
+  const m = requireMember(room, userId);
+  if (typeof emoji !== 'string' || !(REACTIONS as readonly string[]).includes(emoji)) {
+    throw new HttpError(400, `Ukjent reaksjon – bruk en av ${REACTIONS.join(' ')}`);
+  }
+  const t = partyClock.now();
+  if (t - (room.lastReaction.get(userId) ?? -Infinity) < REACTION_GAP_MS) throw new HttpError(429, 'Rolig nå – én reaksjon om gangen');
+  room.lastReaction.set(userId, t);
+  const r: Reaction = { id: crypto.randomUUID(), by: userId, name: m.name, emoji, at: t };
+  room.reactions = [...room.reactions.filter((x) => t - x.at < REACTION_SHOW_MS), r];
+  touch(room);
+  emit(room, 'reaction', r);
+  return r;
 }
 
 function setPlayback(room: Room, userId: string, patch: Partial<Pick<Playback, 'playing' | 'position'>>, action: Playback['action']) {
@@ -357,6 +444,8 @@ export function view(room: Room, userId: string) {
     mode: room.mode,
     hostId: room.hostId,
     you: userId,
+    /** the host let everybody play, pause and seek */
+    everyoneControls: room.everyoneControls,
     isHost: room.hostId === userId,
     canControl: canControl(room, userId),
     createdAt: new Date(room.createdAt).toISOString(),
@@ -378,6 +467,10 @@ export function view(room: Room, userId: string) {
       .map((s) => ({ item: s.item, by: s.by, votes: [...s.votes], mine: s.votes.has(userId) })),
     /** votes needed for a majority (start without the host) */
     majority: Math.max(2, Math.floor(room.members.size / 2) + 1),
+    /** newest CHAT_IN_VIEW messages, oldest first */
+    chat: room.chat.slice(-CHAT_IN_VIEW).map((c) => ({ ...c, mine: c.by === userId })),
+    /** reactions from the last REACTION_SHOW_MS (clients without the event stream show these) */
+    reactions: room.reactions.filter((r) => t - r.at < REACTION_SHOW_MS),
     serverTime: t,
   };
 }

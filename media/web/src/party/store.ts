@@ -2,7 +2,7 @@
 // The stream stays open a few seconds after the last user lets go, so moving between the room and the player does
 // not reconnect. REST answers (pick, vote, pause …) are applied right away; the stream catches up after.
 import { useCallback, useSyncExternalStore } from 'react';
-import { party, type PartyRoom } from '../api/party';
+import { party, type PartyReaction, type PartyRoom } from '../api/party';
 
 export interface PartySnapshot {
   room: PartyRoom | null;
@@ -54,6 +54,7 @@ function open(code: string, conn: Conn) {
     sample(room.serverTime);
     set(conn, { room, error: null, connected: true });
   });
+  es.addEventListener('reaction', (e) => emitReaction(code, JSON.parse((e as MessageEvent).data) as PartyReaction));
   es.addEventListener('ping', (e) => sample((JSON.parse((e as MessageEvent).data) as { serverTime: number }).serverTime));
   const stop = (patch: Partial<PartySnapshot>) => {
     es.close();
@@ -86,6 +87,31 @@ function open(code: string, conn: Conn) {
       );
     } else set(conn, { connected: false }); // reconnecting by itself
   };
+}
+
+// ---------------------------------------------------------------- reactions (they float over the video, then they are gone)
+const reactionListeners = new Map<string, Set<(r: PartyReaction) => void>>();
+const seenReactions = new Set<string>();
+function emitReaction(code: string, r: PartyReaction) {
+  if (seenReactions.has(r.id)) return;
+  seenReactions.add(r.id);
+  if (seenReactions.size > 200) seenReactions.delete(seenReactions.values().next().value as string);
+  reactionListeners.get(code)?.forEach((l) => l(r));
+}
+/** Listen for reactions in a room (from the event stream, and my own right away). */
+export function onPartyReaction(code: string, cb: (r: PartyReaction) => void) {
+  let set = reactionListeners.get(code);
+  if (!set) reactionListeners.set(code, (set = new Set()));
+  set.add(cb);
+  return () => {
+    set!.delete(cb);
+  };
+}
+/** Send a reaction; it shows here at once (the stream's copy is skipped). */
+export async function sendPartyReaction(code: string, emoji: string) {
+  const r = await party.react(code, emoji);
+  emitReaction(code, r);
+  return r;
 }
 
 function connFor(code: string): Conn {
