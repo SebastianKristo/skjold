@@ -12,6 +12,7 @@ import { assignFace, clusterPending, iou, reclusterAll, refreshCover } from './f
 import { normalize, toVector } from './ml.js';
 import { scanLibrary } from './library.js';
 import { markOffline, relocate } from './relocate.js';
+import { kjorRegler, planleggDeling } from './deling.js';
 
 /**
  * Jobbkøen ligger i Postgres (tabellen `jobs`). Arbeiderne henter neste jobb med
@@ -31,7 +32,7 @@ import { markOffline, relocate } from './relocate.js';
  * skjult fra tidslinjen og koblet med `live_photo_video_id`, og går gjennom de vanlige videojobbene (omkoding).
  * Jobben «live» gjør det samme for bilder som er lagt inn før (også fra Immich). Videodelen får ikke ML-jobber.
  */
-export const JOB_TYPES = ['metadata', 'thumbnail', 'video', 'transcode', 'live', 'faces', 'objects', 'clip', 'face-cluster', 'library-scan'] as const;
+export const JOB_TYPES = ['metadata', 'thumbnail', 'video', 'transcode', 'live', 'faces', 'objects', 'clip', 'face-cluster', 'library-scan', 'auto-deling'] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 const MAX_ATTEMPTS = 5;
 const PRI_VISNING = 5;
@@ -234,6 +235,10 @@ export class JobQueue {
       await this.enqueue('face-cluster', null, { mode });
       return 1;
     }
+    if (type === 'auto-deling') {
+      await this.enqueue('auto-deling', null, {});
+      return 1;
+    }
     if (type === 'library-scan') {
       const libs = await sql.query<{ id: string }>('SELECT id FROM libraries');
       for (const l of libs) await this.enqueue('library-scan', null, { library_id: l.id }, 5);
@@ -269,6 +274,12 @@ export class JobQueue {
     if (job.type === 'face-cluster') {
       if (job.payload?.mode === 'all') await reclusterAll(sql);
       else await clusterPending(sql, job.payload?.owner_id);
+      // Nye personer på bildene: automatisk deling (deling.ts) tar dem med.
+      await planleggDeling(this.ctx, job.payload?.owner_id);
+      return;
+    }
+    if (job.type === 'auto-deling') {
+      await kjorRegler(sql, job.payload?.owner_id || undefined);
       return;
     }
     if (job.type === 'library-scan') {
@@ -310,6 +321,7 @@ export class JobQueue {
         break;
       case 'faces':
         await this.faces(asset);
+        await planleggDeling(this.ctx, asset.owner_id);
         break;
       case 'objects':
         await this.objects(asset);

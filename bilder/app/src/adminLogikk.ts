@@ -160,6 +160,7 @@ export const JOBBER: Record<string, { navn: string; om: string; ml?: boolean }> 
   objects: { navn: 'Ting', om: 'Kjenner igjen ting og steder', ml: true },
   clip: { navn: 'Smart søk', om: 'Søk med vanlige ord', ml: true },
   'library-scan': { navn: 'Skanning', om: 'Ser etter nye filer i bibliotekene' },
+  'auto-deling': { navn: 'Automatisk deling', om: 'Legger nye bilder av valgte personer i delte album' },
 };
 /** Eldre navn fra andre servere. */
 const ALIAS: Record<string, string> = { thumbs: 'thumbnail', thumb: 'thumbnail', thumbnails: 'thumbnail', people: 'face-cluster', library: 'library-scan' };

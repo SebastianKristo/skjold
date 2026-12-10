@@ -35,7 +35,7 @@ import { T } from './ui';
 
 type Nav = { href: string; label: string; icon: IconName; match: (p: string) => boolean };
 
-const LIB_PATHS = ['/bibliotek', '/favoritter', '/arkiv', '/papirkurv', '/delt', '/videoer', '/levende', '/personer', '/backup', '/innstillinger', '/godkjenn', '/admin', '/kart', '/mapper', '/minner'];
+const LIB_PATHS = ['/bibliotek', '/favoritter', '/arkiv', '/papirkurv', '/delt', '/videoer', '/levende', '/personer', '/backup', '/innstillinger', '/godkjenn', '/admin', '/kart', '/mapper', '/minner', '/skjermsparere', '/autodeling', '/fotobok'];
 
 export const TABS: Nav[] = [
   { href: '/', label: 'Bilder', icon: 'photos', match: (p) => p === '/' || p.startsWith('/minne/') },
@@ -302,6 +302,9 @@ const FESTBARE: (Nav & { id: string })[] = [
   { id: 'sett', href: '/nylig/sett', label: 'Nylig sett', icon: 'eye', match: (p) => p.startsWith('/nylig/sett') },
   { id: 'delt-nylig', href: '/nylig/delt', label: 'Nylig delt', icon: 'share', match: (p) => p.startsWith('/nylig/delt') },
   { id: 'mapper', href: '/mapper', label: 'Avlukkede mapper', icon: 'lock', match: (p) => p.startsWith('/mapper') || p.startsWith('/mappe/') },
+  { id: 'skjermsparer', href: '/skjermsparere', label: 'Skjermsparer', icon: 'slideshow', match: (p) => p.startsWith('/skjermsparere') },
+  { id: 'autodeling', href: '/autodeling', label: 'Automatisk deling', icon: 'people', match: (p) => p.startsWith('/autodeling') },
+  { id: 'fotobok', href: '/fotobok', label: 'Fotobok', icon: 'file', match: (p) => p.startsWith('/fotobok') },
 ];
 kjenteFestede(FESTBARE.map((f) => f.id));
 

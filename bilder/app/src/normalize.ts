@@ -153,6 +153,7 @@ export function album(r: Raw): Album {
     role: str(pick(r, 'role')),
     updatedAt: str(pick(r, 'updated_at')),
     endDate: str(pick(r, 'end_date')),
+    isPrivate: Boolean(pick(r, 'is_private')),
   };
 }
 

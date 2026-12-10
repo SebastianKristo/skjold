@@ -43,6 +43,7 @@ Modeller (lastes ned første gang til `/cache` i ML-containeren, lisenser må ti
 - `shared_links` (id, key, album_id|asset_ids, password_hash, expires_at, allow_download)
 - `jobs` (id, type, asset_id, status, attempts, error, run_after) – køen for miniatyrer, metadata, ansikter, objekter, CLIP, video
 - `libraries` (id, owner_id, path, exclude, scan_cron) – eksterne mapper som skannes (skrivebeskyttet)
+- `skjermsparere`, `delingsregler`, `delingsregel_bilder` og `albums.is_private` (migrering 11): se «Minner og deling» nederst.
 
 ## API (alle under /api, JSON, `Authorization: Bearer <token>` eller cookie `skjold_bilder`)
 
@@ -231,7 +232,7 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
   Filene: `GET /api/shared/:key/assets/:id/thumb|preview|video|original?access=<access>`. Utløpt lenke gir 410.
 - Biblioteker: `POST /api/admin/libraries {path, name?, exclude?, scan_cron?, owner_id?}`; skanning straks ved oppretting.
   `POST /api/admin/libraries/:id/scan?wait=true` venter og gir `{added, updated, offline, duplicates}`.
-- Jobber: typene er `metadata`, `thumbnail`, `video` (bildet), `transcode` (omkoding, side om side med ML-jobbene), `live` (levende bilder, se under), `faces`, `objects`, `clip`, `face-cluster`, `library-scan`.
+- Jobber: typene er `metadata`, `thumbnail`, `video` (bildet), `transcode` (omkoding, side om side med ML-jobbene), `live` (levende bilder, se under), `faces`, `objects`, `clip`, `face-cluster`, `library-scan`, `auto-deling` (regler for automatisk deling, se «Minner og deling»).
   `GET /api/admin/jobs` → `{queues: {<type>: {pending, running, failed}}, failed: [...], ml: <ML-helse>, progress: {<type>: {done,
   total}}}` (`progress` bare for typene som merkes per bilde).
 - Oversikt: `GET /api/admin/oversikt` → `{version, uptime_s, disk: {total_bytes, free_bytes}, assets: {images, videos, trashed,
@@ -395,3 +396,76 @@ spesifikasjonen står i `docs/SKJOLD_POST.md` i repoet.
 - Nøklene i `password_resets` (migrering 9): bare sha256, 30 minutter, én gang. Plassholder-e-post (`<sub>@skjold`) får ikke e-post.
 - Appen: «Glemt passordet?» under innloggingen (`src/components/GlemtPassord.tsx`), siden `app/tilbakestill.tsx`
   (web: `/tilbakestill?t=…`, appen: `skjoldbilder://tilbakestill?t=…`) og valget i Brukere.
+
+## Minner og deling: skjermsparer, automatisk deling og fotobok
+
+### «På denne dagen» som skjermsparer (Skjold-enhetene og TV-en)
+
+Koden ligger i `server/src/skjermsparer.ts`, `server/src/routes/skjermsparer.ts` og siden i `server/src/skjermsparerSide.ts`.
+Hver enhet (stua, TV-en, kjøkkenet) får sin egen rad i `skjermsparere` med en egen nøkkel. Bare sha256 av nøkkelen
+lagres, og nøkkelen vises bare når enheten lages og ved «Ny nøkkel». Enheten trenger ingen innlogging.
+
+Innstillinger (innlogget, bare egne):
+- `GET /api/skjermsparere` → `[{id, name, album_ids, person_ids, skjul_private, intervall_s, last_seen_at, created_at}]`
+- `POST /api/skjermsparere {name?, album_ids?, person_ids?, skjul_private? (standard true), intervall_s? (5–3600, standard 15)}`
+  → samme felt pluss `token`, `side` og `api` (adressene under, med nøkkelen).
+- `PATCH /api/skjermsparere/:id` (samme felt), `POST /api/skjermsparere/:id/nokkel` (ny nøkkel, den gamle slutter å virke),
+  `DELETE /api/skjermsparere/:id`, `GET /api/skjermsparere/:id/bilder?dato=` (forhåndsvisning av lista i appen).
+- `PATCH /api/albums/:id {is_private}` (bare eieren): et privat album vises aldri på skjermspareren når `skjul_private` er på,
+  og navnet brukes aldri som sted i teksten.
+
+Hvilke bilder: samme dag (±1 dag) tidligere år, nyeste år først og favorittene først. Er det færre enn 8, fylles lista opp
+med favoritter og så nylige bilder (blandet, men i samme rekkefølge hele dagen), høyst 60. `album_ids` og `person_ids`
+begrenser til bilder i de albumene eller med de personene (ett av dem holder; begge tomme = hele biblioteket).
+Videoer, arkiverte bilder, papirkurven og avlukkede mapper er aldri med. Teksten er «For 3 år siden · Hytta» (stedet er
+et album bildet ligger i, ellers byen) eller «Juli 2021 · Oslo» for bilder fra reserven.
+
+**Slik henter Skjold-enhetene og TV-en den:**
+- Med nettleser (TV, nettbrett, Skjold-enheter med skjermprogram i nettleser): åpne
+  `https://bilder.eksempel.no/skjermsparer?enhet=<id>&token=<nøkkel>` i fullskjerm. Siden bytter bilde hvert
+  `intervall_s` sekund med en myk overgang, viser klokka, henter lista på nytt hver halvtime og når datoen skifter.
+- Uten nettleser (skjermprogrammet i `skjold/os` tegner selv): hent lista med
+  `GET /api/skjermsparer?enhet=<id>&token=<nøkkel>&dato=YYYY-MM-DD` (nøkkelen kan også sendes i headeren
+  `x-skjold-enhet-token`; `dato` er enhetens egen dato, ellers dagens dato i UTC) →
+  `{dato, tittel: 'På denne dagen'|'Minner', navn, intervall_s, bilder: [{id, url, tekst, kilde: 'dagen'|'favoritt'|'nylig',
+  years_ago, taken_at, width, height, sted}]}`. `url` er relativ til serveren og har nøkkelen med. Legg på `&w=<bredde>`
+  for en JPEG i den bredden (64–3840 px, f.eks. `&w=320` for fargeskjermen på enhetene); uten `w` kommer forhåndsvisningen
+  som WebP. Hent lista på nytt når datoen skifter, og ikke oftere enn hvert femte minutt.
+- Feil nøkkel gir 401, og etter mange feil 429 (samme sperre som passordene). Slettes enheten, slutter nøkkelen å virke.
+
+### Ansiktsbasert automatisk deling
+
+«Del alle bilder av <personer> med <brukere/delt album>», f.eks. barna med besteforeldrene. Koden ligger i
+`server/src/deling.ts` (regelmotoren) og `server/src/routes/deling.ts`. Personene er de samme som under Personer
+(ansiktene fra ML-tjenesten eller fra Immich-importen).
+
+- `GET /api/delingsregler` → `[{id, name, person_ids, personer: [{id, name}], krav: 'noen'|'alle', album: {id, name},
+  mottakere: [{user_id, name, email, role}], ta_med_eldre, pauset, delt, sist_kjort, created_at}]`. `delt` = bilder regelen
+  har lagt i albumet og som fortsatt ligger der.
+- `POST /api/delingsregler {person_ids, krav?, album_id? | album_navn?, mottakere?: [user_id | e-post], ta_med_eldre?, name?}`.
+  Uten `album_id` lages et nytt album («Bilder av Emma og Noah» eller `album_navn`). Mottakerne legges til som lesere av
+  albumet (de som er der fra før, beholdes). Regelen kjøres med en gang; svaret har `lagt_til`.
+  `krav: 'alle'` krever at alle personene er på bildet. `ta_med_eldre: false` tar bare bilder lagt inn etter regelen.
+- `PATCH /api/delingsregler/:id {pauset?, name?, person_ids?, krav?, mottakere?}`. Settes den i gang igjen, kjøres den med en gang.
+- `POST /api/delingsregler/:id/kjor` → `{lagt_til}`; `POST /api/delingsregler/:id/angre` → `{fjernet}`: tar ut bildene
+  regelen har lagt i albumet (ikke bilder lagt inn for hånd) og setter regelen på pause.
+- `DELETE /api/delingsregler/:id[?angre=true]`: med `angre` tas bildene ut først, og et album regelen laget slettes hvis det
+  da er tomt. Uten blir albumet liggende.
+- Bakgrunn: jobben `auto-deling` legges i køen etter ansiktsjobbene (`faces`) og grupperingen (`face-cluster`) når eieren har
+  aktive regler, og hvert tiende minutt. Et bilde som er tatt ut av albumet for hånd, legges ikke inn igjen
+  (`delingsregel_bilder` husker det). Bilder i avlukkede mapper, arkivet og papirkurven deles aldri.
+
+### Fotobok som PDF
+
+Koden ligger i `server/src/fotobok.ts` (pdf-lib, ny avhengighet) og `server/src/routes/fotobok.ts`.
+
+- `GET /api/fotobok.pdf?…` eller `POST /api/fotobok {…}` → `application/pdf` som nedlasting (`content-disposition`),
+  `x-skjold-bilder` = antall bilder. Valgene: `album_id` (eget eller delt med deg) eller `fra` og `til` (YYYY-MM-DD, egne
+  bilder, `favoritter=true` for bare favoritter); `mal`: `enkel` (to bilder per side på A4, ett på kvadrat, med dato og
+  sted), `kollasj` (2 × 3 på A4, 2 × 2 på kvadrat, beskåret), `ett-per-side`; `format`: `a4` eller `kvadrat` (21 × 21 cm);
+  `tittel` (ellers albumnavnet eller tidsrommet) og `undertittel` (ellers tidsrommet).
+- Forside med omslagsbilde og tittel, sidetall, og bakside med Skjold-merket. Bare bilder (ikke video), høyst 300.
+  Bildene er forhåndsvisningene. Skriftene er PDF-standardskriftene (Helvetica og Courier), så tegn utenfor dem
+  (f.eks. emoji) blir borte i PDF-en.
+- Appen: last ned (web) eller del/lagre i Filer (telefon). «Lagre i Drive» er ikke laget ennå.
+

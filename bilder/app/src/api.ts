@@ -3,6 +3,7 @@ import * as N from './normalize';
 import { getSecret, setSecret } from './storage';
 import { bufferNokkel, tilServerAdresse } from './backup/nett';
 import { normGodkjenn, normKoble, type GodkjennStatus, type KobleInfo } from './godkjennLogikk';
+import { fotobokQuery, normRegel, normSkjermsparer, normSkjermsparerBilder, type Delingsregel, type FotobokValg, type Skjermsparer, type SkjermsparerBilde } from './minnerLogikk';
 import type {
   Kandidat,
   Album, AlbumDetail, Asset, AssetDetail, Bucket, CloudPair, Explore, ImmichOptions, ImmichProgress, JobQueue, Library,
@@ -529,6 +530,58 @@ class Api {
     return N.sharedLink(await this.req('/api/shared-links', { method: 'POST', body: { allow_download: true, ...input } }));
   }
   async deleteSharedLink(id: string) { await this.req(`/api/shared-links/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+
+  // ---------- Minner og deling (skjermsparer, automatisk deling, fotobok) ----------
+
+  async skjermsparere(): Promise<Skjermsparer[]> { return N.list(await this.req('/api/skjermsparere'), 'items').map(normSkjermsparer); }
+  async lagSkjermsparer(input: { name: string }): Promise<Skjermsparer> {
+    return normSkjermsparer(await this.req('/api/skjermsparere', { method: 'POST', body: input }));
+  }
+  async endreSkjermsparer(id: string, patch: Partial<{ name: string; album_ids: string[]; person_ids: string[]; skjul_private: boolean; intervall_s: number }>): Promise<Skjermsparer> {
+    return normSkjermsparer(await this.req(`/api/skjermsparere/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch }));
+  }
+  async nySkjermsparerNokkel(id: string): Promise<Skjermsparer> {
+    return normSkjermsparer(await this.req(`/api/skjermsparere/${encodeURIComponent(id)}/nokkel`, { method: 'POST', body: {} }));
+  }
+  async slettSkjermsparer(id: string) { await this.req(`/api/skjermsparere/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+  async skjermsparerBilder(id: string): Promise<SkjermsparerBilde[]> {
+    const d = new Date();
+    const dato = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return normSkjermsparerBilder(await this.req(`/api/skjermsparere/${encodeURIComponent(id)}/bilder`, { query: { dato } }));
+  }
+  /** Privat album: vises aldri på skjermspareren. */
+  async settAlbumPrivat(id: string, privat: boolean) { await this.req(`/api/albums/${encodeURIComponent(id)}`, { method: 'PATCH', body: { is_private: privat } }); this.changed(); }
+
+  /** Brukerne på serveren (ikke deg selv), for å velge hvem noe deles med. */
+  async brukere(): Promise<User[]> {
+    return N.list(await this.req('/api/users'), 'users').map(N.user).filter((u) => u.id !== this.user?.id);
+  }
+  async delingsregler(): Promise<Delingsregel[]> { return N.list(await this.req('/api/delingsregler'), 'items').map(normRegel); }
+  async lagDelingsregel(input: { person_ids: string[]; krav: 'noen' | 'alle'; album_id?: string; album_navn?: string; mottakere?: string[]; ta_med_eldre?: boolean }): Promise<Delingsregel> {
+    const r = normRegel(await this.req('/api/delingsregler', { method: 'POST', body: input }));
+    this.changed();
+    return r;
+  }
+  async endreDelingsregel(id: string, patch: Partial<{ pauset: boolean; name: string; person_ids: string[]; krav: 'noen' | 'alle'; mottakere: string[] }>): Promise<Delingsregel> {
+    const r = normRegel(await this.req(`/api/delingsregler/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch }));
+    this.changed();
+    return r;
+  }
+  async angreDelingsregel(id: string): Promise<number> {
+    const r = await this.req<{ fjernet?: number }>(`/api/delingsregler/${encodeURIComponent(id)}/angre`, { method: 'POST', body: {} });
+    this.changed();
+    return Number(r?.fjernet) || 0;
+  }
+  async slettDelingsregel(id: string, angre: boolean) {
+    await this.req(`/api/delingsregler/${encodeURIComponent(id)}`, { method: 'DELETE', query: { angre: angre ? 'true' : undefined } });
+    this.changed();
+  }
+
+  /** Adressen til fotoboka (PDF). På web med token, så en vanlig lenke laster den ned. */
+  fotobokUrl(v: FotobokValg): string {
+    const qs = Object.entries(fotobokQuery(v)).map(([k, x]) => `${encodeURIComponent(k)}=${encodeURIComponent(x)}`).join('&');
+    return this.withToken(`${this.base}/api/fotobok.pdf?${qs}`);
+  }
   shareUrl(l: SharedLink) { return l.url ?? `${this.serverUrl}/s/${l.key}`; }
 
   // ---------- Admin ----------
