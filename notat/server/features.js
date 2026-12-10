@@ -251,12 +251,7 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
 
   // Ruter med parametre
   const param = [
-    ['GET', /^\/api\/files\/([\w-]+)$/, true, async (req, res, uid, [id]) => {
-      const f = (await db.query('SELECT name, mime FROM files WHERE id=$1', [id])).rows[0];
-      if (!f || !fs.existsSync(path.join(FILES, id))) return send(res, 404, { error: 'Fant ikke filen' });
-      res.writeHead(200, { ...cors, 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.name)}` });
-      fs.createReadStream(path.join(FILES, id)).pipe(res);
-    }],
+    // GET /api/files/<id> ligger i filer.js (tilgang og trygg levering).
     ['POST', /^\/api\/users\/(\d+)$/, false, async (req, res, uid, [id]) => {
       if (!(await adminOnly(uid, res))) return;
       const { role, remove } = await readJson(req);

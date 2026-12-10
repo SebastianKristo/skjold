@@ -106,6 +106,10 @@ Alt annet gjøres i appen under **Innstillinger** (profilknappen / ⚙️):
   ikke til appen; refresh-tokenet forlater aldri Skjold Cloud. «Slutt å bruke» stopper bare bruken i Notat.
 - **Import/eksport:** Notion-ZIP, Notion API, Obsidian-hvelv, Markdown og JSON inn; Markdown-ZIP, JSON og PDF ut.
 - **Deling:** inviter andre på serveren til en side (kan lese / kan redigere). Den vises under «Delt med meg» hos dem, og endringer lagres rett på eierens side.
+- **Filer og vedlegg** (`server/filer.js`): `/api/files/<id>` gis bare til den som lastet opp filen eller har den i en side de kan
+  lese (egen eller delt). Ellers svarer serveren 404. Appene henter en filnøkkel (`/api/files/key`, gjelder 6–12 timer) og signerer
+  hver bildeadresse med den (`?u=…&exp=…&sig=…`), fordi `<img>` ikke kan sende innloggingen. Lagrede adresser i sidene endres ikke.
+  Bare vanlige bilder (ikke SVG), PDF, lyd og video vises i nettleseren; alt annet lastes ned (`nosniff`, `sandbox`).
 - **SSO:** OpenID Connect (Authentik, Keycloak, Google …) under Innstillinger → Sikkerhet. Redirect-adresse: `<server>/api/sso/callback`.
 - **Appikon:** Skjold-merket i Mørk, Lys eller Gull på hjemskjermen (iOS/Android) og i Dock (Mac).
 
