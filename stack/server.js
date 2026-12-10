@@ -7,7 +7,7 @@ const rd=(f,d)=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch(e){retur
 const wr=(f,o)=>{fs.writeFileSync(f+'.tmp',JSON.stringify(o,null,2));fs.renameSync(f+'.tmp',f)};
 let kv=rd(KV_FILE,{}),secrets=rd(SEC_FILE,{});
 // Miljøvariabler (f.eks. fra Unraid-template) brukes som fallback, men kun for kjente secret-navn
-const DEF=['PLEX_URL','PLEX_TOKEN','SONARR_URL','SONARR_KEY','RADARR_URL','RADARR_KEY','SPEEDTEST_URL','SPEEDTEST_TRACKER_API_TOKEN','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ZONE_ID','IMMICH_URL','IMMICH_API_KEY','QBITTORRENT_IP','PROWLARR_URL','PROWLARR_API_URL','PROWLARR_KEY','PORTAINER_URL','PORTAINER_ENDPOINT_ID','PORTAINER_API_KEY','SONARR_API_URL','RADARR_API_URL','PROWLARR_COLLAPSE_AFTER','CLOUDFLARE_API_KEY','CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_TUNNEL_ID','ADGUARD_PASSWORD','DNS_URL','DNS_USER','DNS_PASSWORD','PIHOLE_URL','PIHOLE_PASSWORD','GLANCES_URL','PROXMOX_URL','PROXMOX_TOKEN','UNRAID_URL','UNRAID_API_KEY','DOCKER_HOST_IP','DOCKER_HOSTS','MINECRAFT_HOST','MINECRAFT_CONSOLE_URL','NRK_URL','NRK_TOKEN'];
+const DEF=['PLEX_URL','PLEX_TOKEN','SONARR_URL','SONARR_KEY','RADARR_URL','RADARR_KEY','SPEEDTEST_URL','SPEEDTEST_TRACKER_API_TOKEN','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ZONE_ID','IMMICH_URL','IMMICH_API_KEY','QBITTORRENT_IP','PROWLARR_URL','PROWLARR_API_URL','PROWLARR_KEY','PORTAINER_URL','PORTAINER_ENDPOINT_ID','PORTAINER_API_KEY','SONARR_API_URL','RADARR_API_URL','PROWLARR_COLLAPSE_AFTER','CLOUDFLARE_API_KEY','CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_TUNNEL_ID','ADGUARD_PASSWORD','DNS_URL','DNS_USER','DNS_PASSWORD','PIHOLE_URL','PIHOLE_PASSWORD','GLANCES_URL','PROXMOX_URL','PROXMOX_TOKEN','UNRAID_URL','UNRAID_API_KEY','DOCKER_HOST_IP','DOCKER_HOSTS','MINECRAFT_HOST','MINECRAFT_CONSOLE_URL','NRK_URL','NRK_TOKEN','BACKUP_URL','BACKUP_KEY'];
 const known=n=>DEF.includes(n)||n in secrets;
 const sec=n=>!known(n)?'':secrets[n]!=null&&secrets[n]!==''?secrets[n]:(process.env[n]||'');
 const sub=s=>String(s).replace(/\$\{(\w+)\}/g,(_,n)=>sec(n));
@@ -397,6 +397,23 @@ async function discover(res,force,reqHost){
   const v={t:Date.now(),items,errors:[p.error,d.error,u.error,h.error,sk.error].filter(Boolean),
     sources:{proxmox:!p.skipped,portainer:!d.skipped,unraid:!u.skipped||!sk.skipped,docker:!h.skipped}};
   discCache={t:Date.now(),v};json(res,200,v)}
+// ── Helsesjekk med forslag (helse.js) ─────────────────────────────────────────
+// Disk, sertifikater, tjenestene på flisene, Docker, minne, last og Skjold Backup (samme HYTTE_URL + HYTTE_API_KEY som widgeten,
+// eller BACKUP_URL + BACKUP_KEY).
+// Varsler kritiske funn til ntfy/webhook (Helse-panelet eller HELSE_VARSEL_URL), maks én gang per døgn per funn.
+const helse=require('./helse').createHelse({dataDir:DATA,ping:doPing,sub,dockerSock:DOCKER_SOCK,
+  tjenester:()=>require('./helse').tjenesterFraKv(kv,discCache?discCache.v.items:[]),
+  backup:()=>({url:sec('BACKUP_URL')||sec('HYTTE_URL'),key:sec('BACKUP_KEY')||sec('HYTTE_API_KEY')})});
+async function helseApi(req,p){
+  const inn=async()=>{try{return JSON.parse((await body(req)).toString()||'{}')||{}}catch(e){return{}}};
+  if(p==='/api/helse'&&req.method==='GET')return[200,helse.status()];
+  if(req.method!=='POST'&&req.method!=='PUT')return[405,{error:'Ikke tillatt'}];
+  if(p==='/api/helse/sjekk'){await helse.kjør('alle');return[200,helse.status()]}
+  const b=await inn(),r=p==='/api/helse/utsett'?helse.utsett(String(b.id||''),b.dager):p==='/api/helse/ignorer'?helse.ignorer(String(b.id||'')):
+    p==='/api/helse/vis'?helse.vis(String(b.id||'')):p==='/api/helse/handling'?await helse.handling(String(b.id||'')):
+    p==='/api/helse/varsel'?helse.settVarsel(b.url):p==='/api/helse/test-varsel'?await helse.testVarsel():null;
+  if(!r)return[404,{error:'Finnes ikke'}];
+  return[r.ok?200:400,{...r,status:helse.status()}]}
 // ── Brukere og deling (/api/stack/…) ─────────────────────────────────────────
 async function stackApi(req,u,p){
   const inn=async()=>{try{return JSON.parse((await body(req)).toString()||'{}')||{}}catch(e){return{}}};
@@ -441,6 +458,8 @@ const server=http.createServer(async(req,res)=>{
         return json(res,200,brukere.lagre(u,k,v))}
     }
     if(p.startsWith('/api/stack/')){const r=await stackApi(req,u,p);return json(res,r[0],r[1])}
+    // Helsesjekken viser detaljer om serveren og kan starte containere på nytt: bare for eieren.
+    if(p==='/api/helse'||p.startsWith('/api/helse/')){if(!u.eier)return json(res,403,{error:'Bare eieren'});const r=await helseApi(req,p);return json(res,r[0],r[1])}
     // Andre enn eieren får bare bruke hemmeligheter fra faner eieren har delt med dem.
     if(/^\/api\/(proxy|ping|widgets\/minecraft)$/.test(p)&&!u.eier){
       const tekster=[url.searchParams.get('url')||'',url.searchParams.get('host')||(p==='/api/widgets/minecraft'?'${MINECRAFT_HOST}':''),String(req.headers['x-proxy-headers']||'')];
@@ -467,8 +486,8 @@ const server=http.createServer(async(req,res)=>{
 // Med vakt: vent til Stack får lede her (hvile-serveren svarer 503 på porten så lenge), og stopp hvis et annet sted tar over.
 (async()=>{
   if(VAKT){const h=await reserve.hvileServer(PORT,VAKT.sted);await reserve.ventPåLedelse(VAKT,{log:m=>console.log(m)});if(h)await new Promise(r=>{h.close(r);h.closeAllConnections()})}
-  server.listen(PORT,()=>{console.log('Skjold Stack kjører på port '+PORT+', data i '+DATA);cloud.start().catch(e=>cloudLog('Feil: '+e.message))});
+  server.listen(PORT,()=>{console.log('Skjold Stack kjører på port '+PORT+', data i '+DATA);cloud.start().catch(e=>cloudLog('Feil: '+e.message));helse.start()});
   if(VAKT)reserve.vakt(VAKT,leder=>{console.log('Reserve: '+(leder==='ingen'?'lederen byttes':leder+' leder nå')+'. Skjold Stack stopper her (Docker starter den igjen).');try{cloud.stop&&cloud.stop()}catch(e){}process.exit(0)});
 })();
 // Stopp tunnelen når containeren stoppes (node er PID 1 og må svare på SIGTERM selv)
-for(const sig of['SIGTERM','SIGINT'])process.on(sig,()=>{cloud.stop();process.exit(0)});
+for(const sig of['SIGTERM','SIGINT'])process.on(sig,()=>{cloud.stop();helse.stop();process.exit(0)});
