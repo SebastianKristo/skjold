@@ -32,7 +32,7 @@ logg() { echo "$(date '+%F %T') $*"; }
 
 forbered() {
   pk="sqlite zstd rsync tzdata"
-  [ -n "${PGHOST:-}" ] && pk="$pk postgresql16-client"
+  [ -n "${PGHOST:-}" ] && pk="$pk postgresql17-client"
   if ! command -v sqlite3 >/dev/null || ! command -v rsync >/dev/null; then
     # shellcheck disable=SC2086
     apk add --no-cache $pk >/dev/null
