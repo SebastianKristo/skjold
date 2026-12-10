@@ -17,9 +17,10 @@ const initialOf = s => (String(s || '?').trim()[0] || '?').toUpperCase();
 
 export function Avatar({ src, name, email, size = 32, bg = 'var(--bg)', color, title, style, ring = false }) {
   const [broken, setBroken] = useState(false);
-  useEffect(() => setBroken(false), [src]);
+  const url = src ? fileUrl(src) : '';
+  useEffect(() => setBroken(false), [url]);   // ny adresse (også ny filnøkkel): prøv igjen
   const label = name || email || '';
-  const img = src && !broken ? fileUrl(src) : '';
+  const img = url && !broken ? url : '';
   return <span title={title ?? label} style={{ width: size, height: size, flex: 'none', boxSizing: 'border-box', borderRadius: '50%', padding: ring ? ringWidth(size) + ringGap(size) : 0, background: ring ? SKJOLD_RING : 'none', display: 'inline-block', ...style }}>
     <span style={{ width: '100%', height: '100%', borderRadius: '50%', overflow: 'hidden', boxShadow: ring ? `0 0 0 ${ringGap(size)}px ${bg}` : 'none', display: 'grid', placeItems: 'center', background: img ? bg : color || colorFor(email || name), color: '#fff', fontWeight: 600, fontSize: Math.round(size * .42), lineHeight: 1 }}>
       {img ? <img src={img} alt="" onError={() => setBroken(true)} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : initialOf(label)}

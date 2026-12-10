@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { C, EVENTS, INBOX, BLOCK_TYPES, BLOCK_COLORS, seedPages, seedRows, seedRecent, seedPrivate, seedAutomations, seedSchool, toIso } from './data.js';
 import { Icon, Logo, LineIcon, Wordmark } from './icons.jsx';
 import { usePrefs } from './prefs.js';
-import { configureApi, api, fileUrl, uploadFile, pickFile } from './api.js';
+import { configureApi, api, fileUrl, uploadFile, pickFile, refreshFileKey, fileKeyState } from './api.js';
 import { printPages, pageToMd, download as saveFile } from './io.js';
 import { ShareModal, HistoryModal, AnalyticsModal, CoverPicker, coverCss, Comments, MeetingModal, SidePeek, Modal } from './PageExtras.jsx';
 import Database, { AutomationsModal, RowProps, PickDb, Pop, newSchema, newView, migrateDatabases, dbRows, schemaOf, statusProp, dateProp, OPT_COLORS } from './Database.jsx';
@@ -190,6 +190,24 @@ export default function App() {
   const sync = useSync(data, setData);
   useEffect(() => { if (!sync.auth.token) { setSettings(false); setSettingsTab(null); } }, [sync.auth.token]);   // lukk innstillingene ved utlogging
   configureApi(data.server, sync.authHeader);
+  // Filnøkkelen til bilder og vedlegg (signerte adresser, se api.js). Hentes ved innlogging og fornyes før den går ut.
+  const [, setFileKeyVer] = useState(0);
+  useEffect(() => {
+    if (!sync.auth.token) return;
+    let stop = false, sistNone = 0;
+    const sjekk = () => {
+      const k = fileKeyState();
+      const trengs = !k || (k.key && k.exp * 1000 - Date.now() < 4 * 3600e3) || (k.none && Date.now() - sistNone > 30 * 60e3);
+      if (!trengs) return;
+      if (k?.none) sistNone = Date.now();
+      refreshFileKey().then(ny => { if (!stop && ny) setFileKeyVer(v => v + 1); });
+    };
+    sjekk();
+    const i = setInterval(sjekk, 60e3);
+    const synlig = () => { if (document.visibilityState === 'visible') sjekk(); };
+    document.addEventListener('visibilitychange', synlig);
+    return () => { stop = true; clearInterval(i); document.removeEventListener('visibilitychange', synlig); };
+  }, [sync.auth.token, data.server]);
   // Mac og mobil med to adresser: den lokale hjemme, den eksterne ute. Sjekkes ved oppstart og når appen kommer frem igjen.
   useEffect(() => {
     if (!isNativeApp() || !sync.auth.token) return;

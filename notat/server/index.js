@@ -12,6 +12,7 @@ import { createSetup } from './setup.js';
 import { createKalender } from './kalender.js';
 import { createGoogle } from './google.js';
 import { createPublisering } from './publisering.js';
+import { createFiler } from './filer.js';
 
 const PORT = +process.env.PORT || 3000;
 const UPDATER = process.env.UPDATER_URL || 'http://updater:8080';
@@ -268,7 +269,10 @@ collab.publicKeys.forEach(k => PUBLIC.add(k));
 const publisering = createPublisering({ db, send, readJson, audit, hash, verify, publicBase, workspace: features.workspace, FILES: features.FILES, skjold, startSkjoldLogin: collab.startPublishLogin });
 collab.onPublishLogin(publisering.skjoldLoggedIn);
 Object.assign(routes, publisering.routes);
-const paramRoutes = [...features.param, ...publisering.param];
+// Filer og vedlegg: bare for den som har tilgang (Bearer eller signert adresse), og levert trygt. Se filer.js.
+const filer = createFiler({ db, send, auth: req => auth(req), workspace: features.workspace, FILES: features.FILES, cors });
+Object.assign(routes, filer.routes);
+const paramRoutes = [...filer.param, ...features.param, ...publisering.param];
 Object.assign(routes, setup.routes);
 // Synk med Skjold Kalender (Skjoldlab): kalender.js
 Object.assign(routes, createKalender({ db, send, readJson, audit, isAdmin, saveWs: features.saveWs, workspace: features.workspace, encrypt, decrypt, settings, saveSetting }).routes);

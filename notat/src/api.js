@@ -1,8 +1,39 @@
 // Felles kall mot Skjold Notat-serveren. Settes opp av App med serveradresse og innlogging.
+import { signFileUrl } from './filsignatur.mjs';
+
 let base = '', headers = {};
-export const configureApi = (server, authHeader) => { base = (server || '').replace(/\/$/, ''); headers = authHeader || {}; };
+export const configureApi = (server, authHeader) => {
+  // Ny innlogging eller utlogging: filnøkkelen gjelder bare den som hentet den.
+  if ((authHeader || {}).Authorization !== headers.Authorization) fileKey = null;
+  base = (server || '').replace(/\/$/, ''); headers = authHeader || {};
+};
 export const loggedIn = () => !!headers.Authorization;
-export const fileUrl = u => !u ? '' : u.startsWith('/api/') ? base + u : u;
+
+// Filer (/api/files/<id>) krever innlogging. <img src> kan ikke sende den, så adressen signeres med filnøkkelen fra
+// serveren (GET /api/files/key, se filsignatur.mjs og server/filer.js). Lagrede adresser i sidene endres ikke.
+// fileKey: null = ikke hentet ennå (filene vises når nøkkelen kommer), { none: true } = serveren har ingen nøkkel
+// (eldre server): da brukes adressen som før.
+let fileKey = null;
+export const fileKeyState = () => fileKey;
+export const fileUrl = u => {
+  if (!u) return '';
+  if (/^\/api\/files\/[\w-]+$/.test(u) && loggedIn() && !fileKey?.none) { const s = signFileUrl(u, fileKey); return s ? base + s : ''; }
+  return u.startsWith('/api/') ? base + u : u;
+};
+// Henter filnøkkelen. Gir true når adressene endres (og appen må tegnes på nytt).
+// Nettverksfeil: beholder det vi har (appen prøver igjen). 404: eldre server uten nøkler.
+export async function refreshFileKey() {
+  if (!loggedIn()) { fileKey = null; return false; }
+  const auth = headers.Authorization;
+  try {
+    const r = await fetch(base + '/api/files/key', { headers: { ...headers } });
+    if (auth !== headers.Authorization) return false;   // logget ut eller inn i mellomtiden
+    if (r.status === 404) { const ny = !fileKey?.none; fileKey = { none: true }; return ny; }
+    const k = r.ok ? await r.json().catch(() => null) : null;
+    if (!k?.key) return false;
+    const ny = k.key !== fileKey?.key; fileKey = { u: k.u, exp: k.exp, key: k.key }; return ny;
+  } catch { return false; }
+}
 
 export async function api(path, opts = {}) {
   const r = await fetch(base + path, { ...opts, headers: { 'Content-Type': 'application/json', ...headers, ...opts.headers } });
