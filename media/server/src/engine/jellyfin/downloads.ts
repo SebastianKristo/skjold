@@ -1,7 +1,9 @@
 /**
- * Offline downloads in engine mode: same ffmpeg jobs as builtin (downloads.ts), with the source file path from
- * Jellyfin (Skjold's container mounts the same media). Falls back to reading through Jellyfin's static stream
- * when the path isn't visible to Skjold (external Jellyfin on another machine).
+ * Offline downloads in engine mode. «Original» (and files that already play everywhere) is the file itself. Smaller
+ * qualities are transcoded by **Jellyfin** (progressive stream, H.264/AAC in MKV at the chosen height and bitrate);
+ * Skjold's ffmpeg only copies that stream into an MP4 with faststart. If Jellyfin's transcode fails, Skjold converts
+ * the file itself as before (the source path from Jellyfin, or Jellyfin's static stream when the path isn't visible).
+ * Travel presets, size estimates and «slett etter sett»: downloadsTravel.ts.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +19,7 @@ import { authHeader, baseUrl, getTarget, seconds } from './client.js';
 import { audioStreams, containerOf, subtitleTracks, summary, videoStream, type Dto } from './map.js';
 import { getDto, episodesOf } from './items.js';
 import './store.js';
+import { estimateBytes, presetFor, readDeleteWatched, registerWatchedCleaner, resolveQuality } from '../../downloadsTravel.js';
 
 const OFFLINE_DEVICE: DeviceProfile = { name: 'offline', containers: ['mp4', 'm4v', 'mov'], videoCodecs: ['h264'], audioCodecs: ['aac'] };
 const fileFor = (key: string) => path.join(paths.downloads, `${key}.mp4`);
@@ -34,6 +37,7 @@ interface Row {
   size: number | null;
   error: string | null;
   item_json: string | null;
+  delete_watched: number;
   created_at: string;
 }
 
@@ -48,7 +52,29 @@ function input(ms: Dto): { args: string[]; local: boolean } {
   };
 }
 
-async function create(userId: string, d: Dto, qualityId: string, audioIndex: number | null): Promise<Row> {
+/**
+ * Jellyfin's own transcode of the media source: H.264 + AAC (stereo) in MKV, scaled to the quality's height and
+ * bitrate. Exported for the tests.
+ */
+export function jellyfinTranscodeUrl(itemId: string, msId: string, q: { maxHeight: number | null; videoBitrate: number | null; audioBitrate: number | null }, audioStreamIndex: number | null): string {
+  const qs = new URLSearchParams({
+    MediaSourceId: msId,
+    Static: 'false',
+    Container: 'mkv',
+    VideoCodec: 'h264',
+    AudioCodec: 'aac',
+    AudioChannels: '2',
+    DeviceId: 'skjold-nedlasting',
+    BreakOnNonKeyFrames: 'false',
+  });
+  if (q.maxHeight) qs.set('MaxHeight', String(q.maxHeight));
+  if (q.videoBitrate) qs.set('VideoBitrate', String(q.videoBitrate * 1000));
+  if (q.audioBitrate) qs.set('AudioBitrate', String(q.audioBitrate * 1000));
+  if (audioStreamIndex != null) qs.set('AudioStreamIndex', String(audioStreamIndex));
+  return `${baseUrl()}/Videos/${itemId}/stream.mkv?${qs}`;
+}
+
+async function create(userId: string, d: Dto, qualityId: string, audioIndex: number | null, deleteWatched = false): Promise<Row> {
   const ms = d.MediaSources?.[0];
   if (!ms) throw new HttpError(404, 'Ingen mediefil for dette elementet');
   const quality = qualityById(qualityId);
@@ -56,11 +82,14 @@ async function create(userId: string, d: Dto, qualityId: string, audioIndex: num
     "SELECT * FROM jf_downloads WHERE user_id = ? AND item_id = ? AND quality = ? AND COALESCE(audio_index, -1) = COALESCE(?, -1) AND status != 'failed'",
     userId, d.Id, quality.id, audioIndex,
   );
-  if (existing) return existing;
+  if (existing) {
+    if (!!existing.delete_watched !== deleteWatched) run('UPDATE jf_downloads SET delete_watched = ? WHERE id = ?', deleteWatched ? 1 : 0, existing.id);
+    return get<Row>('SELECT * FROM jf_downloads WHERE id = ?', existing.id)!;
+  }
   const id = newId();
   run(
-    'INSERT INTO jf_downloads (id, user_id, item_id, media_source_id, quality, audio_index, status, progress, item_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)',
-    id, userId, d.Id, ms.Id, quality.id, audioIndex, 'queued', JSON.stringify(summary(d)), now(),
+    'INSERT INTO jf_downloads (id, user_id, item_id, media_source_id, quality, audio_index, status, progress, item_json, delete_watched, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)',
+    id, userId, d.Id, ms.Id, quality.id, audioIndex, 'queued', JSON.stringify(summary(d)), deleteWatched ? 1 : 0, now(),
   );
   schedule(get<Row>('SELECT * FROM jf_downloads WHERE id = ?', id)!, ms);
   return get<Row>('SELECT * FROM jf_downloads WHERE id = ?', id)!;
@@ -90,34 +119,58 @@ function schedule(d: Row, ms: Dto) {
     if (!waiting.length) return;
     run("UPDATE jf_downloads SET status = 'processing' WHERE file_key = ?", key);
     const tmp = `${target}.part`;
-    const args = ['-hide_banner', '-v', 'error', '-nostdin', '-y', '-progress', 'pipe:1'];
-    const venc = p.videoCopy ? null : videoEncoderArgs(p, {});
-    if (venc) args.push(...venc.pre);
-    args.push(...input(ms).args, '-map_metadata', '-1', '-map', '0:v:0');
-    if (venc) {
-      if (venc.filters.length) args.push('-vf', venc.filters.join(','));
-      args.push(...venc.enc);
-    } else args.push('-c:v', 'copy');
-    args.push('-map', `0:a:${p.audioIndex}?`, ...(p.audioCopy && audio[p.audioIndex]?.codec === 'aac' ? ['-c:a', 'copy'] : audioEncoderArgs({ ...p, audioCopy: false })));
-    args.push('-sn', '-movflags', '+faststart', '-f', 'mp4', tmp);
-    await new Promise<void>((resolve, reject) => {
-      const proc = spawn(config.ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-      let err = '';
-      proc.stderr.on('data', (x) => (err += x.toString()).length > 4000 && (err = err.slice(-4000)));
-      let lastWrite = 0;
-      proc.stdout.on('data', (buf: Buffer) => {
-        const m = buf.toString().match(/out_time_us=(\d+)/g);
-        if (!m) return;
-        const frac = Math.min(0.99, Number(m[m.length - 1]!.split('=')[1]) / 1e6 / Math.max(1, duration));
-        progress(frac);
-        if (Date.now() - lastWrite > 1000) {
-          lastWrite = Date.now();
-          run("UPDATE jf_downloads SET progress = ? WHERE file_key = ? AND status = 'processing'", frac, key);
-          if (!get<{ c: number }>("SELECT COUNT(*) AS c FROM jf_downloads WHERE file_key = ? AND status = 'processing'", key)!.c) proc.kill('SIGKILL');
-        }
+    // Skjold converts the file itself (the way it always did) – used directly when only remuxing, or as a fallback.
+    const localArgs = () => {
+      const args: string[] = [];
+      const venc = p.videoCopy ? null : videoEncoderArgs(p, {});
+      if (venc) args.push(...venc.pre);
+      args.push(...input(ms).args, '-map_metadata', '-1', '-map', '0:v:0');
+      if (venc) {
+        if (venc.filters.length) args.push('-vf', venc.filters.join(','));
+        args.push(...venc.enc);
+      } else args.push('-c:v', 'copy');
+      args.push('-map', `0:a:${p.audioIndex}?`, ...(p.audioCopy && audio[p.audioIndex]?.codec === 'aac' ? ['-c:a', 'copy'] : audioEncoderArgs({ ...p, audioCopy: false })));
+      return args;
+    };
+    // Jellyfin transcodes (it is the engine); we only copy its stream into MP4.
+    const jellyfinArgs = () => {
+      const t = getTarget();
+      const url = jellyfinTranscodeUrl(d.item_id, ms.Id, quality, audio[p.audioIndex]?.index ?? null);
+      return ['-headers', `Authorization: ${authHeader(t?.apiKey)}\r\n`, '-i', url, '-map_metadata', '-1', '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy'];
+    };
+    const runFfmpeg = (inputArgs: string[]) =>
+      new Promise<void>((resolve, reject) => {
+        const args = ['-hide_banner', '-v', 'error', '-nostdin', '-y', '-progress', 'pipe:1', ...inputArgs, '-sn', '-movflags', '+faststart', '-f', 'mp4', tmp];
+        const proc = spawn(config.ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+        let err = '';
+        proc.stderr.on('data', (x) => (err += x.toString()).length > 4000 && (err = err.slice(-4000)));
+        let lastWrite = 0;
+        proc.stdout.on('data', (buf: Buffer) => {
+          const m = buf.toString().match(/out_time_us=(\d+)/g);
+          if (!m) return;
+          const frac = Math.min(0.99, Number(m[m.length - 1]!.split('=')[1]) / 1e6 / Math.max(1, duration));
+          progress(frac);
+          if (Date.now() - lastWrite > 1000) {
+            lastWrite = Date.now();
+            run("UPDATE jf_downloads SET progress = ? WHERE file_key = ? AND status = 'processing'", frac, key);
+            if (!get<{ c: number }>("SELECT COUNT(*) AS c FROM jf_downloads WHERE file_key = ? AND status = 'processing'", key)!.c) proc.kill('SIGKILL');
+          }
+        });
+        proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(err.slice(-500) || `ffmpeg ${code}`))));
       });
-      proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(err.slice(-500) || `ffmpeg ${code}`))));
-    }).catch((e) => {
+    const stillWanted = () => !!get<{ c: number }>("SELECT COUNT(*) AS c FROM jf_downloads WHERE file_key = ? AND status = 'processing'", key)!.c;
+    await (async () => {
+      if (!p.videoCopy) {
+        try {
+          return await runFfmpeg(jellyfinArgs());
+        } catch {
+          fs.rmSync(tmp, { force: true });
+          if (!stillWanted()) throw new Error('Avbrutt');
+          run("UPDATE jf_downloads SET progress = 0 WHERE file_key = ? AND status = 'processing'", key);
+        }
+      }
+      await runFfmpeg(localArgs());
+    })().catch((e) => {
       fs.rmSync(tmp, { force: true });
       run("UPDATE jf_downloads SET status = 'failed', error = ? WHERE file_key = ? AND status = 'processing'", String(e.message).slice(0, 500), key);
       throw e;
@@ -134,6 +187,8 @@ async function view(d: Row, userId: string) {
     id: d.id,
     itemId: d.item_id,
     quality: d.quality,
+    preset: presetFor(d.quality),
+    deleteWatched: !!d.delete_watched,
     status: d.status,
     progress: d.progress,
     size: d.size,
@@ -145,17 +200,62 @@ async function view(d: Row, userId: string) {
   };
 }
 
+function removeRow(d: Row) {
+  run('DELETE FROM jf_downloads WHERE id = ?', d.id);
+  if (d.file_key && !d.file_key.startsWith('source:') && !get<{ c: number }>('SELECT COUNT(*) AS c FROM jf_downloads WHERE file_key = ?', d.file_key)!.c) {
+    fs.rmSync(fileFor(d.file_key), { force: true });
+    fs.rmSync(`${fileFor(d.file_key)}.part`, { force: true });
+  }
+}
+
+/** The film / episode itself, or the (non-virtual) episodes of a season / show. */
+async function targetsOf(userId: string, d: Dto): Promise<Dto[]> {
+  if (d.Type === 'Movie' || d.Type === 'Episode') return [d];
+  if (d.Type !== 'Series' && d.Type !== 'Season') return [];
+  return (await episodesOf(userId, d.SeriesId ?? d.Id, d.Type === 'Season' ? { seasonId: d.Id } : {})).filter((e) => e.LocationType !== 'Virtual');
+}
+
+// «Slett etter sett» i Jellyfin-modus: «played» fra playback.ts / browse.ts, eller «stop» når Jellyfin sier at den er sett.
+registerWatchedCleaner({
+  pending: (userId, itemId) => !!get('SELECT 1 FROM jf_downloads WHERE user_id = ? AND item_id = ? AND delete_watched = 1', userId, itemId),
+  isPlayed: async (userId, itemId) => !!(await getDto(userId, itemId, { fresh: true }).catch(() => null))?.UserData?.Played,
+  remove: (userId, itemId) => {
+    const rows = all<Row>('SELECT * FROM jf_downloads WHERE user_id = ? AND item_id = ? AND delete_watched = 1', userId, itemId);
+    rows.forEach(removeRow);
+    return rows.length;
+  },
+});
 export function registerDownloads() {
+  on('GET', '/api/downloads/estimate', async (req) => {
+    const q = (req.query ?? {}) as { itemId?: string; quality?: string };
+    const d = await getDto(req.user.id, String(q.itemId ?? '')).catch(() => null);
+    if (!d) throw notFound();
+    const quality = resolveQuality(q.quality, req.user.preferences.qualityCellular ?? '720p-3');
+    const eps = await targetsOf(req.user.id, d);
+    let bytes = 0;
+    let known = 0;
+    for (const e of eps) {
+      const ms = e.MediaSources?.[0];
+      const b = estimateBytes(quality, { size: ms?.Size ?? null, duration: seconds(ms?.RunTimeTicks ?? e.RunTimeTicks) || null });
+      if (b != null) {
+        bytes += b;
+        known++;
+      }
+    }
+    return { itemId: d.Id, quality, count: eps.length, bytes: known ? bytes : null };
+  });
+
   on('POST', '/api/downloads', async (req) => {
-    const b = (req.body ?? {}) as { itemId: string; quality?: string; audioIndex?: number };
+    const b = (req.body ?? {}) as { itemId: string; quality?: string; audioIndex?: number; deleteWatched?: boolean };
     const d = await getDto(req.user.id, b.itemId).catch(() => null);
     if (!d) throw notFound();
-    const quality = b.quality ?? req.user.preferences.qualityCellular ?? '720p-3';
-    if (d.Type === 'Movie' || d.Type === 'Episode') return view(await create(req.user.id, d, quality, b.audioIndex ?? null), req.user.id);
-    const eps = (await episodesOf(req.user.id, d.SeriesId ?? d.Id, d.Type === 'Season' ? { seasonId: d.Id } : {})).filter((e) => e.LocationType !== 'Virtual');
+    const quality = resolveQuality(b.quality, req.user.preferences.qualityCellular ?? '720p-3');
+    const deleteWatched = readDeleteWatched(b.deleteWatched, !!req.user.preferences.downloadsDeleteWatched);
+    if (d.Type === 'Movie' || d.Type === 'Episode') return view(await create(req.user.id, d, quality, b.audioIndex ?? null, deleteWatched), req.user.id);
+    const eps = await targetsOf(req.user.id, d);
     if (!eps.length) throw badRequest('Ingen episoder å laste ned');
     const out = [];
-    for (const e of eps) out.push(await view(await create(req.user.id, await getDto(req.user.id, e.Id), quality, b.audioIndex ?? null), req.user.id));
+    for (const e of eps) out.push(await view(await create(req.user.id, await getDto(req.user.id, e.Id), quality, b.audioIndex ?? null, deleteWatched), req.user.id));
     return out;
   });
 
@@ -194,14 +294,18 @@ export function registerDownloads() {
     return sendFileRange(req, reply, file, file.endsWith('.mp4') ? 'video/mp4' : 'application/octet-stream', name.replace(/[/\\]/g, '-'));
   });
 
-  on('DELETE', '/api/downloads/:id', async (req, _r, p) => {
+  on('PATCH', '/api/downloads/:id', async (req, _r, p) => {
     if (!isEngineDownload(p.id!)) return PASS;
     const d = own(p.id!, req.user.id);
-    run('DELETE FROM jf_downloads WHERE id = ?', d.id);
-    if (d.file_key && !d.file_key.startsWith('source:') && !get<{ c: number }>('SELECT COUNT(*) AS c FROM jf_downloads WHERE file_key = ?', d.file_key)!.c) {
-      fs.rmSync(fileFor(d.file_key), { force: true });
-      fs.rmSync(`${fileFor(d.file_key)}.part`, { force: true });
-    }
+    const v = (req.body as { deleteWatched?: unknown } | null)?.deleteWatched;
+    if (typeof v !== 'boolean') throw badRequest('deleteWatched må være true eller false');
+    run('UPDATE jf_downloads SET delete_watched = ? WHERE id = ?', v ? 1 : 0, d.id);
+    return view(own(d.id, req.user.id), req.user.id);
+  });
+
+  on('DELETE', '/api/downloads/:id', async (req, _r, p) => {
+    if (!isEngineDownload(p.id!)) return PASS;
+    removeRow(own(p.id!, req.user.id));
     return { ok: true };
   });
 }

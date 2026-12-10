@@ -3,8 +3,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { HttpError, badRequest } from '../util/misc.js';
 import { playableForUser, type PartyItem } from '../party/access.js';
 import {
-  allRooms, closeRoom, control, createRoom, findRoom, joinRoom, leader, leaveRoom, partyClock, removeSuggestion, requireHost,
-  requireMember, setHost, setItem, startRoom, startSweeper, suggest, view, vote, type Member, type PartyMode, type Room,
+  allRooms, closeRoom, control, createRoom, findRoom, joinRoom, leader, leaveRoom, partyClock, react, removeSuggestion, requireHost,
+  requireMember, sendChat, setEveryoneControls, setHost, setItem, startRoom, startSweeper, suggest, view, vote, REACTIONS,
+  type Member, type PartyMode, type Room,
 } from '../party/rooms.js';
 
 type CodeParams = { Params: { code: string } };
@@ -77,7 +78,7 @@ export default async function partyRoutes(app: FastifyInstance) {
 
   /**
    * Server-Sent Events: `state` (RoomView) on every change and right away, `ping` ({ serverTime }) every 15 s,
-   * `closed` ({ reason }) when the room ends. EventSource can't send headers: use `?token=`.
+   * `chat` (ChatMessage) and `reaction` (Reaction) as they happen, `closed` ({ reason }) when the room ends. EventSource can't send headers: use `?token=`.
    */
   app.get<CodeParams>('/api/party/:code/events', async (req, reply) => {
     const room = findRoom(req.params.code);
@@ -153,6 +154,28 @@ export default async function partyRoutes(app: FastifyInstance) {
     const room = findRoom(req.params.code);
     setHost(room, req.user.id, String(req.body?.userId ?? ''));
     return view(room, req.user.id);
+  });
+
+  /** «Gi kontroll til alle»: `{ everyone: true }` lets every member play, pause and seek; `false` takes it back. */
+  app.post<CodeParams & { Body: { everyone?: boolean } }>('/api/party/:code/control', async (req) => {
+    const room = findRoom(req.params.code);
+    if (typeof req.body?.everyone !== 'boolean') throw badRequest('everyone må være true eller false');
+    setEveryoneControls(room, req.user.id, req.body.everyone);
+    return view(room, req.user.id);
+  });
+
+  /** Chat: `{ text }` → the room (the message is in `chat` of the next state, and a `chat` event). */
+  app.post<CodeParams & { Body: { text?: string } }>('/api/party/:code/chat', async (req) => {
+    const room = findRoom(req.params.code);
+    sendChat(room, req.user.id, req.body?.text);
+    return view(room, req.user.id);
+  });
+
+  /** Reactions: `{ emoji }` (one of REACTIONS) → `reaction` event to everybody. */
+  app.get('/api/party/reactions', async () => ({ reactions: REACTIONS }));
+  app.post<CodeParams & { Body: { emoji?: string } }>('/api/party/:code/react', async (req) => {
+    const room = findRoom(req.params.code);
+    return react(room, req.user.id, req.body?.emoji);
   });
 
   app.post<CodeParams & { Body: { itemId?: string } }>('/api/party/:code/suggest', async (req) => {

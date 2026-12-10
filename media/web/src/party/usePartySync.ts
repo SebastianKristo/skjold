@@ -1,7 +1,8 @@
 // «Se sammen» in the player: every member streams on their own; only the timeline follows the room.
-//  · Followers seek when they are more than 1.5 s off, and nudge the speed (0.95× / 1.05×) for smaller drift.
+//  · Followers seek when they are more than 2 s off, and nudge the speed (0.95× / 1.05×) for smaller drift.
 //  · The host is the clock: their play / pause / seek go to the room, and when their own video drifts from the room's
-//    timeline (buffering, a slow start) they re-anchor it («sync»). In a vote room anyone may play, pause and seek.
+//    timeline (buffering, a slow start) they re-anchor it («sync»). In a vote room – or when the host gave control to
+//    everybody – anyone may play, pause and seek.
 //  · In a «Verten velger» room the members' own pause / seek are not sent – the player explains why.
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { party, type PartyRoom } from '../api/party';
@@ -24,7 +25,7 @@ interface Options {
   onGone: (reason: string) => void;
 }
 
-const HARD_DRIFT = 1.5;
+const HARD_DRIFT = 2;
 const SOFT_DRIFT = 0.25;
 const HOST_DRIFT = 1;
 

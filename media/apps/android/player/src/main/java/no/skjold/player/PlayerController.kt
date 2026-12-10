@@ -802,15 +802,23 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         val p = prefs
 
         // Intro / recap, og reklamepauser i opptak («Hopp over reklame»).
-        val ads = p.skipCommercials
+        // «Hopp automatisk» / «Vis knapp» / «Av» per type – brukerens valg, likt i alle klientene.
+        val modeOf = { type: String ->
+            when (type) {
+                SegmentType.INTRO -> p.introMode
+                SegmentType.RECAP -> p.recapMode
+                SegmentType.COMMERCIAL -> p.skipCommercials
+                else -> "off"
+            }
+        }
         val introLike = segments.firstOrNull {
-            (it.type == SegmentType.INTRO || it.type == SegmentType.RECAP || (it.type == SegmentType.COMMERCIAL && ads != "off")) &&
-                pos >= it.start && pos < it.end - 0.5
+            (it.type == SegmentType.INTRO || it.type == SegmentType.RECAP || it.type == SegmentType.COMMERCIAL) &&
+                modeOf(it.type) != "off" && pos >= it.start && pos < it.end - 0.5
         }
         var skip: MediaSegment? = introLike
         if (introLike != null) {
             val key = segmentKey(introLike)
-            val auto = if (introLike.type == SegmentType.COMMERCIAL) ads == "auto" else p.autoSkipIntro
+            val auto = modeOf(introLike.type) == "auto"
             if (auto && key !in skippedSegments && player.isPlaying && !followsHost) {
                 skippedSegments += key
                 if (player.seekParameters != SEEK_FORWARD) player.setSeekParameters(SEEK_FORWARD)
@@ -823,7 +831,9 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         // når det kommer: nedtelling, eller bare «Spill av neste» etter tre på rad av seg selv (AutoNextChain).
         val next = info?.nextEpisode
         val ended = _state.value.ended
-        val credits = segments.firstOrNull { it.type == SegmentType.CREDITS && pos >= it.start && pos < it.end }
+        // «Rulletekst» = Av: rulleteksten spilles, kortet kommer først på slutten. = Hopp automatisk: rett videre.
+        val creditsMode = p.creditsMode
+        val credits = if (creditsMode == "off") null else segments.firstOrNull { it.type == SegmentType.CREDITS && pos >= it.start && pos < it.end }
         var showNext = false
         var countdown: Int? = null
         if (next != null && (credits != null || ended) && !creditsDismissed && !followsHost) {
@@ -834,7 +844,8 @@ class PlayerController(private val context: Context, private val scope: Coroutin
             }
             if (mode == AutoNextMode.COUNTDOWN && (player.isPlaying || ended)) {
                 val now = System.currentTimeMillis()
-                val deadline = countdownDeadline ?: (now + COUNTDOWN_MS).also { countdownDeadline = it }
+                val wait = if (credits != null && creditsMode == "auto") 0L else COUNTDOWN_MS
+                val deadline = countdownDeadline ?: (now + wait).also { countdownDeadline = it }
                 val remaining = ceil((deadline - now) / 1000.0).toInt()
                 if (remaining <= 0) {
                     countdownDeadline = null
@@ -920,6 +931,14 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         )
         if (offline != null) graph.downloads.update(itemId, persist = event == "stop" || paused) { it.copy(position = pos) }
         graph.appScope.launch { graph.progress.report(report) }
+        // «Slett etter sett»: sett ferdig (≥ 90 % eller rulleteksten har startet) → den lokale kopien slettes.
+        if (event == "stop") {
+            val dur = _state.value.durationSec
+            val creditsStart = segments.filter { it.type == SegmentType.CREDITS }.maxOfOrNull { it.start }
+            if (dur > 0 && (pos >= dur * 0.9 || (creditsStart != null && pos >= creditsStart))) {
+                graph.appScope.launch { graph.downloadManager.watchedToEnd(itemId) }
+            }
+        }
     }
 
     private fun stopCurrent() {

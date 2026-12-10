@@ -134,7 +134,25 @@ data class UserPreferences(
     val metadataLanguage: String = "nb-NO",
     /** Reklame i opptak: "ask" (knappen «Hopp over reklame»), "auto" (hopper over selv) eller "off" */
     val skipCommercials: String = "ask",
-)
+    /**
+     * «Hopp over» per bruker, likt i alle klientene: "auto" (Hopp automatisk), "ask" (Vis knapp) eller "off" (Av).
+     * Null fra eldre servere – da gjelder `autoSkipIntro`.
+     */
+    val skipIntro: String? = null,
+    val skipRecap: String? = null,
+    val skipCredits: String? = null,
+    /** «Slett etter sett»: standardvalget for nye nedlastinger */
+    val downloadsDeleteWatched: Boolean = false,
+) {
+    private fun legacy() = if (autoSkipIntro) "auto" else "ask"
+    val introMode: String get() = skipIntro?.takeIf { it in SKIP_MODES } ?: legacy()
+    val recapMode: String get() = skipRecap?.takeIf { it in SKIP_MODES } ?: legacy()
+    val creditsMode: String get() = skipCredits?.takeIf { it in SKIP_MODES } ?: "ask"
+
+    companion object {
+        val SKIP_MODES = setOf("ask", "auto", "off")
+    }
+}
 
 @Serializable
 data class Quality(
@@ -575,9 +593,32 @@ data class TaskRef(val taskId: String = "")
 @Serializable
 data class DownloadRequest(
     val itemId: String,
+    /** Et reisevalg (original / high / medium / small) eller en kvalitets-id */
     val quality: String,
     val audioIndex: Int? = null,
+    /** «Slett etter sett»; null = brukerens standard på serveren */
+    val deleteWatched: Boolean? = null,
 )
+
+/** «Last ned for reise»: de fire valgene, likt på web og Apple (GET /api/downloads/presets). */
+object TravelPresets {
+    data class Preset(val id: String, val label: String, val quality: String)
+
+    val ALL = listOf(
+        Preset("original", "Original", "original"),
+        Preset("high", "Høy (1080p)", "1080p-8"),
+        Preset("medium", "Middels (720p)", "720p-3"),
+        Preset("small", "Liten (480p)", "480p-1"),
+    )
+
+    /** Reisevalgene først (med sine navn), så de andre kvalitetene fra serveren. */
+    fun order(qualities: List<Quality>): List<Quality> {
+        val byId = qualities.associateBy { it.id }
+        val presets = ALL.mapNotNull { p -> byId[p.quality]?.copy(label = p.label) }
+        val used = ALL.map { it.quality }.toSet()
+        return presets + qualities.filter { it.id !in used }
+    }
+}
 
 object DownloadStatus {
     const val QUEUED = "queued"
@@ -597,6 +638,8 @@ data class DownloadJob(
     val fileUrl: String? = null,
     val item: ItemSummary,
     val subtitles: List<SubtitleTrack> = emptyList(),
+    /** «Slett etter sett» (null fra eldre servere) */
+    val deleteWatched: Boolean? = null,
 )
 
 @Serializable

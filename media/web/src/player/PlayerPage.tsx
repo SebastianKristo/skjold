@@ -25,6 +25,7 @@ import { PlaybackSettings, rateLabel } from './PlaybackSettings';
 import { usePlayerHost, type PlayerSession } from './PlayerHost';
 import { usePartySync } from '../party/usePartySync';
 import { PartyChip } from '../party/PartyChip';
+import { PartyReactionLayer } from '../party/PartyTalk';
 import { Img } from '../components/Img';
 import {
   activeSkipSegment,
@@ -1396,6 +1397,7 @@ function Player({ session }: { session: PlayerSession }) {
         </button>
       )}
 
+      {partySync.room && session.party && <PartyReactionLayer code={session.party} />}
       <header className="player__top">
         <button className="ptop__btn" onClick={exit} aria-label="Minimer spilleren" title="Minimer – avspillingen fortsetter (Esc)">
           <Icon name="chevronDown" size={22} />

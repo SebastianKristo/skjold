@@ -67,6 +67,12 @@ other value; unknown keys are ignored as before). Server side: `server/src/prefe
 | | `off` | Credits play; the next-episode card only shows in the last 30 s; the player closes at the end |
 | `stillWatchingAfter` | – | Not used any more. The clients stop after three episodes in a row on their own instead (see «Neste episode» below). Kept so older clients and stored values still validate |
 | `resumeRewind` | S > 0 | Resuming from a saved position starts S s earlier (never before 0); after a pause longer than 10 min, playing again rewinds S s |
+| `downloadsDeleteWatched` | `true` / `false` | «Slett etter sett»: the default for new downloads (see Offline downloads). Default `false` |
+
+The skip modes are shown the same way in every client: «Hopp automatisk» (`auto`), «Vis knapp» (`ask`), «Av» (`off`) – web
+(Innstillinger › Avspilling), Mac, iPhone/iPad (Innstillinger › Avspilling: «Intro og sammendrag», «Rulletekst») and Android.
+Segments come from Jellyfin's Media Segments API (intro-skipper plugins and other segment providers) merged with Skjold's own
+detection and chapter names.
 
 #### «Neste episode» (same in every client)
 
@@ -595,13 +601,26 @@ Chapter names ("Intro", "Opening", "Credits", "End Credits") are also used.
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/api/downloads` | `{ itemId, quality: QualityId, audioIndex? }` → `DownloadJob`. `original` = no conversion. Item may be season/show → one job per episode (`DownloadJob[]`) |
-| GET | `/api/downloads` | jobs of current user |
-| GET | `/api/downloads/:id` | `DownloadJob = { id, itemId, quality, status: "queued"\|"processing"\|"ready"\|"failed", progress: 0..1, size: number\|null, fileUrl: string\|null, item: ItemSummary, subtitles: SubtitleTrack[] }` |
+| GET | `/api/downloads/presets` | the travel choices: `[{ id: "original"\|"high"\|"medium"\|"small", label, hint, quality }]` – Original / Høy (1080p, `1080p-8`) / Middels (720p, `720p-3`) / Liten (480p, `480p-1`) |
+| GET | `/api/downloads/estimate?itemId=&quality=` | `{ itemId, quality, count, bytes \| null }` – space needed for a film, episode, season or show (Original = the file; else bitrate × length, never more than the file) |
+| POST | `/api/downloads` | `{ itemId, quality: preset id \| QualityId, audioIndex?, deleteWatched? }` → `DownloadJob`. `original` = no conversion. Unknown quality → `400`. Item may be season/show → one job per episode (`DownloadJob[]`). `deleteWatched` defaults to the user's `downloadsDeleteWatched` |
+| GET | `/api/downloads` | jobs of current user (the queue: `queued` → `processing` with `progress` → `ready`) |
+| GET | `/api/downloads/:id` | `DownloadJob = { id, itemId, quality, preset: "original"\|"high"\|"medium"\|"small"\|null, deleteWatched, status: "queued"\|"processing"\|"ready"\|"failed", progress: 0..1, size: number\|null, error, fileUrl: string\|null, item: ItemSummary, subtitles: SubtitleTrack[] }` |
+| PATCH | `/api/downloads/:id` | `{ deleteWatched: boolean }` → `DownloadJob` |
 | GET | `/api/downloads/:id/file` | MP4 (H.264/AAC, faststart), Range supported |
 | DELETE | `/api/downloads/:id` | |
 
-Client stores file + `.srt`/`.vtt` subtitles + item JSON + images locally, and reports progress
+**Nedlasting for reise («fly eller hytte»):** the clients show the four travel choices first (with the estimate) and the other
+qualities under «Velg nøyaktig kvalitet». In Jellyfin mode **Jellyfin transcodes** the smaller qualities (progressive H.264/AAC
+stream at the chosen height and bitrate); Skjold only copies it into an MP4 with faststart. If Jellyfin's transcode fails, Skjold
+converts the file itself. Original files that already play everywhere are served as they are.
+
+**«Slett etter sett»** (`deleteWatched`, default from the preference `downloadsDeleteWatched`): when the user has watched the title
+(progress marks it played, «Merk som sett» on the film or episode, or a stop after it was played) the server deletes the job and its converted file. The
+apps delete their local copy when playback of a downloaded title stops at ≥ 90 % or inside the credits. Web: the Downloads page
+shows space used, the queue and a switch per file.
+
+Apple and Android store file + `.srt`/`.vtt` subtitles + item JSON + images locally (web saves the file with «Lagre fil»), and reports progress
 with `/api/playback/progress` when back online (queue offline progress events).
 
 ## Images
@@ -1271,18 +1290,22 @@ users only. Rooms live in memory – they disappear when the server restarts. Ev
 `<web>/se-sammen/<code>`.
 
 ```ts
-PartyRoom = { code, mode: "host" | "vote", hostId, you /* my user id */, isHost, canControl /* may play/pause/seek */, createdAt,
+PartyRoom = { code, mode: "host" | "vote", hostId, you /* my user id */, isHost, canControl /* may play/pause/seek */,
+  everyoneControls /* «Gi kontroll til alle» */, createdAt,
   members: { id, name, avatarUrl, avatar, isHost, online }[],      // sorted by join time
   item: PartyItem | null, started: boolean,
   playback: { playing, position /* s */, at /* server ms */, rate, seq /* grows on every change */, by /* user id */,
               action: "start" | "play" | "pause" | "seek" | "sync" | "item" | null },
   suggestions: { item: PartyItem, by, votes: string[] /* user ids */, mine }[],   // most votes first
-  majority /* votes that start a suggestion */, serverTime /* ms */ }
+  majority /* votes that start a suggestion */,
+  chat: { id, by, name, text, at /* server ms */, mine }[],          // newest 50, oldest first (the room keeps 100)
+  reactions: { id, by, name, emoji, at }[],                          // the last 8 s (for clients without the event stream)
+  serverTime /* ms */ }
 PartyItem = { id, type: "movie" | "episode", title, year, showId, showTitle, seasonNumber, episodeNumber, runtime, posterUrl, backdropUrl, thumbUrl }
 ```
 Expected position now = `playing ? position + (serverNow − at) / 1000 × rate : position`, where `serverNow` = local time + (the
-largest recent `serverTime − Date.now()`). The web client seeks when it is more than 1.5 s off and nudges `playbackRate` to
-0.95 / 1.05 for smaller drift. The host re-anchors the timeline with `sync` when their own video drifts more than 1 s
+largest recent `serverTime − Date.now()`). Every client (web, Apple, Android) seeks when it is more than **2 s** off and nudges
+the speed to 0.95 / 1.05 for smaller drift. The host re-anchors the timeline with `sync` when their own video drifts more than 1 s
 (buffering, slow start) or their play state differs.
 
 | Method | Path | Who | Body → response |
@@ -1293,11 +1316,15 @@ largest recent `serverTime − Date.now()`). The web client seeks when it is mor
 | POST | `/api/party/:code/join` | user | `PartyRoom`. `403` when I may not see the current item |
 | POST | `/api/party/:code/leave` | member | `{ ok }`. The host leaving hands the room to the member who joined first |
 | POST | `/api/party/:code/heartbeat` | member | `{ serverTime }` – keeps a client without the event stream in the room |
-| GET | `/api/party/:code/events?token=` | member | Server-Sent Events: `state` (PartyRoom) at once and on every change, `ping` `{ serverTime }` every 15 s, `closed` `{ reason }`, `removed` `{ reason }` |
+| GET | `/api/party/:code/events?token=` | member | Server-Sent Events: `state` (PartyRoom) at once and on every change, `ping` `{ serverTime }` every 15 s, `chat` (message) and `reaction` as they happen, `closed` `{ reason }`, `removed` `{ reason }` |
 | POST | `/api/party/:code/item` | host | `{ itemId }` → `PartyRoom`: new title, not started, paused at 0 |
 | POST | `/api/party/:code/start` | host | `{ position? }` → playing from `position` (default the current one) |
 | POST | `/api/party/:code/playback` | host; anyone in a vote room (`sync`: host only) | `{ action: "play" \| "pause" \| "seek" \| "sync", position, playing? }` → `PartyRoom` |
 | POST | `/api/party/:code/host` | host | `{ userId }` → hand over the host role |
+| POST | `/api/party/:code/control` | host | `{ everyone: boolean }` → `PartyRoom`. «Gi kontroll til alle»: every member may play, pause and seek (`canControl`); `sync` stays with the host |
+| POST | `/api/party/:code/chat` | member | `{ text }` (1–500 characters, max 5 per 5 s → `429`) → `PartyRoom`; everybody gets `chat` and `state` |
+| GET | `/api/party/reactions` | user | `{ reactions: ["❤️","😂","😮","😢","👏","🔥","🍿","👀"] }` |
+| POST | `/api/party/:code/react` | member | `{ emoji }` (one of the list; one per 0.4 s → `429`) → the reaction; everybody gets `reaction` |
 | POST | `/api/party/:code/suggest` | member, vote room | `{ itemId }` → adds the suggestion and my vote |
 | POST | `/api/party/:code/vote` | member, vote room | `{ itemId \| null }` – one vote each (moves my vote / takes it back). A strict majority (and at least two people) picks and starts it |
 | DELETE | `/api/party/:code/suggestions/:itemId` | host or the suggester | → `PartyRoom` |
@@ -1312,7 +1339,8 @@ largest recent `serverTime − Date.now()`). The web client seeks when it is mor
   after 2 min; a room with no activity for 12 h (and nobody connected) is closed.
 * **Web:** `/se-sammen` (start a room or join with a code), `/se-sammen/:code` (the room; invitation links join directly), «Se sammen …»
   in the card menu and «Start «Se sammen» med denne» in the detail page menu. The player follows the room (`/play/:id?party=<code>`) and
-  shows a «Se sammen» chip with the room, members and sync state. In a «Verten velger» room members can't pause or seek (the player
+  shows a «Se sammen» chip with the room, members, sync state, reactions and chat («Hvem ser» / «Chat»); reactions float up over
+  the video. The room page has the chat, the reaction row and, for the host of a «Verten velger» room, «Gi kontroll til alle». In a «Verten velger» room members can't pause or seek (the player
   says so); in a «Alle stemmer» room anyone may. The tab stays in the room after the player is closed, until «Forlat rommet».
 
 ## Direkte-TV (docs/DIREKTE-TV.md)

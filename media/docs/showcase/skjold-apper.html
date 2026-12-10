@@ -2866,13 +2866,16 @@ function player(d) {
 function downloads(d) {
   if (d.tv) return wrap(d, gut(d, `<div class="empty"><h2 style="color:#fff">Nedlastinger finnes ikke på TV</h2>Last ned på iPhone, iPad, Mac eller Android for å se uten nett.</div>`));
   const rows = [
-    [S.eps[2], 'Vinterhavn', 'S1 · E3', '720p (3 Mbps)', 'Klar · 1,1 GB', 1],
-    [S.eps[3], 'Vinterhavn', 'S1 · E4', '720p (3 Mbps)', 'Konverterer på serveren · 64 %', .64],
-    [S.eps[4], 'Vinterhavn', 'S1 · E5', '720p (3 Mbps)', 'I kø', 0],
+    [S.eps[2], 'Vinterhavn', 'S1 · E3', 'Middels (720p)', 'Klar · 1,1 GB · slettes etter sett', 1],
+    [S.eps[3], 'Vinterhavn', 'S1 · E4', 'Middels (720p)', 'Jellyfin konverterer · 64 %', .64],
+    [S.eps[4], 'Vinterhavn', 'S1 · E5', 'Middels (720p)', 'I kø', 0],
   ];
-  const movie = [M[0], 'Nordlys over Senja', '2024', '1080p (4 Mbps)', 'Laster ned · 2,1 av 3,4 GB', .62];
+  const movie = [M[0], 'Nordlys over Senja', '2024', 'Høy (1080p)', 'Laster ned · 2,1 av 3,4 GB', .62];
   const r = ([e, t, s, q, status, p], i) => `<div class="dl"><div class="art">${art({ ...S, h: (e.h || S.h) + i * 20 }, 'thumb')}</div><div style="min-width:0"><b style="font-size:.95em">${t}</b> <span class="muted" style="font-size:.85em">${s}</span><div class="muted" style="font-size:.78em;margin-top:.2em">${q} · ${status}</div>${p < 1 ? `<div class="bar"><i style="width:${p * 100}%"></i></div>` : ''}</div><button class="btn round" aria-label="${p === 1 ? 'Spill av' : 'Avbryt'}" style="font-size:.85em">${ic(p === 1 ? 'play' : 'x')}</button></div>`;
-  return wrap(d, gut(d, `<h1 style="font-size:32px;margin:.4em 0 .2em;letter-spacing:-.02em">Nedlastinger</h1><p class="muted" style="margin:0 0 1em;font-size:.9em">4,6 GB brukt · 51 GB ledig på enheten</p>
+  return wrap(d, gut(d, `<h1 style="font-size:32px;margin:.4em 0 .2em;letter-spacing:-.02em">Nedlastinger</h1><p class="muted" style="margin:0 0 .6em;font-size:.9em">4,6 GB brukt · 51 GB ledig på enheten · 2 i kø</p>
+    <div class="bar" style="margin:0 0 .9em;height:6px"><i style="width:8%"></i></div>
+    <div class="group" style="margin-bottom:.4em"><div class="setting"><span>Slett etter sett<small class="muted" style="display:block;font-size:.8em">Filen slettes når du har sett ferdig</small></span><span class="toggle on"></span></div></div>
+    <p class="muted" style="font-size:.78em;margin:0 0 .4em">Last ned for reise: Original · Høy (1080p) · Middels (720p) · Liten (480p). Mindre kvaliteter konverteres av Jellyfin på serveren.</p>
     <div class="sectitle" style="margin-left:0">Serier</div>${rows.map(r).join('')}<div class="sectitle" style="margin-left:0">Filmer</div>${r(movie, 9)}
     <p class="muted" style="font-size:.8em;line-height:1.5;margin-top:1.2em">Seingen lagres lokalt og sendes til serveren når du er på nett igjen.</p>`));
 }
@@ -2890,7 +2893,8 @@ function search(d) {
 function settings(d) {
   const row = (l, v, tog) => `<div class="setting" data-f><span>${l}</span>${tog === undefined ? `<span class="val">${v} ›</span>` : `<span class="toggle ${tog ? 'on' : ''}"></span>`}</div>`;
   return wrap(d, gut(d, `<h1 style="font-size:${d.tv ? 54 : 32}px;margin:.4em 0 .2em;letter-spacing:-.02em">Innstillinger</h1>
-    <div class="sectitle">Avspilling</div><div class="group">${row('Kvalitet på Wi-Fi', 'Original')}${row('Kvalitet på mobildata', '720p (3 Mbps)')}${row('Hopp over intro automatisk', '', false)}${row('Spill neste episode automatisk', '', true)}</div>
+    <div class="sectitle">Avspilling</div><div class="group">${row('Kvalitet på Wi-Fi', 'Original')}${row('Kvalitet på mobildata', '720p (3 Mbps)')}${row('Intro og sammendrag', 'Hopp automatisk')}${row('Rulletekst', 'Vis knapp')}${row('Spill neste episode automatisk', '', true)}</div>
+    ${d.tv ? '' : `<div class="sectitle">Nedlastinger</div><div class="group">${row('Slett etter sett', '', true)}${row('Lagringsplass brukt', '4,6 GB')}</div>`}
     <div class="sectitle">Språk</div><div class="group">${row('Lydspråk', 'Originalspråk')}${row('Undertekster', 'Norsk')}${row('Når vises undertekster', 'Auto (når lyden er på et annet språk)')}</div>
     <div class="sectitle">Server</div><div class="group">${row('Skjold hjemme', '192.168.1.50:7979')}${row('Ekstern adresse', 'media.dittdomene.no')}${row('Bruker', 'sebastian')}${d.os === 'web' ? '' : connRows(d)}</div>
     ${d.os === 'web' ? '' : `<p class="connfoot">Hjemme bruker appen serverens lokale adresse, så den virker selv om internett er nede. Trykk på merket for å se hva som skjer når du er borte.</p>`}
@@ -3951,7 +3955,15 @@ function partyScreen(d) {
       <button class="wb" data-act="noop">Lag rom</button><p style="font-size:12.5px">Vet du allerede hva du vil se? Åpne siden for filmen eller serien og velg <b style="color:#fff">Start «Se sammen» med denne</b> i menyen.</p></div>
     <div class="pc"><h3><span>${ic('layers')}</span>Bli med</h3><p>Har du fått en kode fra verten? Skriv den inn her. Invitasjonslenker åpner rommet direkte.</p>
       <div class="code"><input placeholder="ABCD1234" maxlength="8" aria-label="Kode"><button data-act="noop">Lim inn</button></div><button class="gb" disabled>Bli med</button></div></div>
-    <div class="steps"><div><i>1</i><b>Åpne et rom</b><small>Lag et her, eller start fra en hvilken som helst film eller episode.</small></div><div><i>2</i><b>Del koden</b><small>Send invitasjonslenken eller den åtte tegn lange koden.</small></div><div><i>3</i><b>Se samtidig</b><small>Spill av, pause og spol sammen.</small></div></div></div>`;
+    <div class="steps"><div><i>1</i><b>Åpne et rom</b><small>Lag et her, eller start fra en hvilken som helst film eller episode.</small></div><div><i>2</i><b>Del koden</b><small>Send invitasjonslenken eller den åtte tegn lange koden.</small></div><div><i>3</i><b>Se samtidig</b><small>Spill av, pause og spol sammen.</small></div></div>
+    <div class="two" style="margin-top:22px"><div class="pc"><h3><span>${ic('users')}</span>I rommet · VINTERHAVN S1 · E3</h3>
+      <label style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06)"><span class="toggle on" style="margin-top:2px"></span><span><b style="display:block;font-size:13.5px">Gi kontroll til alle</b><small class="muted">Alle kan spille av, pause og spole.</small></span></label>
+      <p style="font-size:12.5px">Alle følger samme tidslinje. Er noen mer enn 2 sekunder unna, hopper avspillingen dit; små avvik rettes med litt raskere eller saktere fart.</p></div>
+    <div class="pc"><h3><span>${ic('sparkle')}</span>Chat</h3>
+      <div style="display:flex;gap:4px;flex-wrap:wrap">${['❤️', '😂', '😮', '😢', '👏', '🔥', '🍿', '👀'].map((e) => `<button data-act="noop" aria-label="Send ${e}" style="width:32px;height:32px;border-radius:999px;background:rgba(255,255,255,.08);font-size:17px">${e}</button>`).join('')}</div>
+      <div style="display:grid;gap:8px;font-size:13px"><div><small class="muted"><b>Kari</b> 20:14</small><div style="padding:6px 11px;border-radius:13px;background:rgba(255,255,255,.08);width:max-content;max-width:100%">Popkorn klar? 🍿</div></div>
+      <div style="justify-self:end;text-align:right"><small class="muted"><b>Du</b> 20:15</small><div style="padding:6px 11px;border-radius:13px;background:rgba(217,164,65,.26)">Starter om ett minutt!</div></div></div>
+      <div class="code"><input placeholder="Skriv en melding …" aria-label="Melding"><button data-act="noop">Send</button></div></div></div></div>`;
   return wrap(d, body, { flush: true });
 }
 /* Minispilleren nederst (PlayerHost.tsx): pil ned i spilleren gjør den om til denne linjen */

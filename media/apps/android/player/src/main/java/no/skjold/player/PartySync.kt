@@ -43,7 +43,7 @@ data class PartySyncUi(
 
 /**
  * «Se sammen» i spilleren (som `usePartySync` på nettet). Alle strømmer hver for seg; bare tidslinjen følger rommet.
- *  · Medlemmer spoler når de er mer enn 1,5 s unna, og justerer farten (0,95× / 1,05×) for mindre avvik.
+ *  · Medlemmer spoler når de er mer enn 2 s unna, og justerer farten (0,95× / 1,05×) for mindre avvik.
  *  · Verten er klokka: avspill / pause / spoling går til rommet, og når vertens egen video glir fra tidslinjen
  *    (bufring, treg start) settes den på nytt («sync»). I et «Alle stemmer»-rom kan alle styre.
  *  · I et «Verten velger»-rom sendes ikke medlemmenes pause / spoling – spilleren forklarer hvorfor.
@@ -271,7 +271,7 @@ class PartySync(
     }
 
     private companion object {
-        const val HARD_DRIFT = 1.5
+        const val HARD_DRIFT = 2.0
         const val SOFT_DRIFT = 0.25
         const val HOST_DRIFT = 1.0
     }

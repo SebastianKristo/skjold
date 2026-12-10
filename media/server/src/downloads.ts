@@ -8,6 +8,7 @@ import { qualityById, plan, videoEncoderArgs, audioEncoderArgs, type DeviceProfi
 import type { AudioInfo, VideoInfo } from './library/probe.js';
 import type { MediaSourceRow } from './items.js';
 import { enqueue } from './tasks.js';
+import { registerWatchedCleaner } from './downloadsTravel.js';
 
 /** Offline files are H.264 + AAC in MP4 so they play on every device. */
 const OFFLINE_DEVICE: DeviceProfile = { name: 'offline', containers: ['mp4', 'm4v', 'mov'], videoCodecs: ['h264'], audioCodecs: ['aac'] };
@@ -24,6 +25,8 @@ export interface DownloadRow {
   file_key: string | null;
   size: number | null;
   error: string | null;
+  /** «slett etter sett» (1 = slettes når brukeren har sett tittelen) */
+  delete_watched: number;
   created_at: string;
 }
 
@@ -37,7 +40,7 @@ export function downloadFilePath(d: DownloadRow): string | null {
   return fileFor(d.file_key);
 }
 
-export function createDownload(userId: string, itemId: string, qualityId: string, audioIndex: number | null): DownloadRow {
+export function createDownload(userId: string, itemId: string, qualityId: string, audioIndex: number | null, deleteWatched = false): DownloadRow {
   const src = get<MediaSourceRow>('SELECT * FROM media_sources WHERE item_id = ? ORDER BY size DESC LIMIT 1', itemId);
   if (!src) throw new HttpError(404, 'Ingen mediefil for dette elementet');
   const quality = qualityById(qualityId);
@@ -45,11 +48,14 @@ export function createDownload(userId: string, itemId: string, qualityId: string
     "SELECT * FROM downloads WHERE user_id = ? AND item_id = ? AND quality = ? AND COALESCE(audio_index, -1) = COALESCE(?, -1) AND status != 'failed'",
     userId, itemId, quality.id, audioIndex,
   );
-  if (existing) return existing;
+  if (existing) {
+    if (!!existing.delete_watched !== deleteWatched) run('UPDATE downloads SET delete_watched = ? WHERE id = ?', deleteWatched ? 1 : 0, existing.id);
+    return get<DownloadRow>('SELECT * FROM downloads WHERE id = ?', existing.id)!;
+  }
   const id = newId();
   run(
-    'INSERT INTO downloads (id, user_id, item_id, media_source_id, quality, audio_index, status, progress, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)',
-    id, userId, itemId, src.id, quality.id, audioIndex, 'queued', now(),
+    'INSERT INTO downloads (id, user_id, item_id, media_source_id, quality, audio_index, status, progress, delete_watched, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)',
+    id, userId, itemId, src.id, quality.id, audioIndex, 'queued', deleteWatched ? 1 : 0, now(),
   );
   const row = get<DownloadRow>('SELECT * FROM downloads WHERE id = ?', id)!;
   schedule(row, src);
@@ -151,3 +157,14 @@ export function resumeDownloads() {
     schedule(d, src);
   }
 }
+
+// «Slett etter sett» i innebygd modus: progress-ruten (routes/playback.ts) melder fra når en tittel er sett ferdig.
+registerWatchedCleaner({
+  pending: (userId, itemId) => !!get('SELECT 1 FROM downloads WHERE user_id = ? AND item_id = ? AND delete_watched = 1', userId, itemId),
+  isPlayed: async (userId, itemId) => !!get<{ played: number }>('SELECT played FROM user_data WHERE user_id = ? AND item_id = ?', userId, itemId)?.played,
+  remove: (userId, itemId) => {
+    const rows = all<DownloadRow>('SELECT * FROM downloads WHERE user_id = ? AND item_id = ? AND delete_watched = 1', userId, itemId);
+    for (const d of rows) deleteDownload(d);
+    return rows.length;
+  },
+});

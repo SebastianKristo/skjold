@@ -62,6 +62,8 @@ export interface Preferences {
   sidebarHidden?: string[];
   /** Rekkefølgen på bibliotekene i sidepanelet. */
   sidebarOrder?: string[];
+  /** «Slett etter sett»: standardvalget for nye nedlastinger */
+  downloadsDeleteWatched?: boolean;
 }
 
 export type SkipMode = 'ask' | 'auto' | 'off';
@@ -660,10 +662,31 @@ export interface SubtitleSearchResult {
 
 export type DownloadStatus = 'queued' | 'processing' | 'ready' | 'failed';
 
+/** Reisevalgene (GET /api/downloads/presets). */
+export type TravelPresetId = 'original' | 'high' | 'medium' | 'small';
+export interface TravelPreset {
+  id: TravelPresetId;
+  label: string;
+  hint: string;
+  quality: QualityId;
+}
+
+export interface DownloadEstimate {
+  itemId: string;
+  quality: QualityId;
+  count: number;
+  bytes: number | null;
+}
+
 export interface DownloadJob {
   id: string;
   itemId: string;
   quality: QualityId;
+  /** reisevalget kvaliteten hører til, ellers null (eldre servere: mangler) */
+  preset?: TravelPresetId | null;
+  /** «slett etter sett» */
+  deleteWatched?: boolean;
+  error?: string | null;
   status: DownloadStatus;
   progress: number;
   size: number | null;

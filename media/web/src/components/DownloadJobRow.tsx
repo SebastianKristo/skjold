@@ -25,7 +25,20 @@ export function downloadFileName(job: DownloadJob): string {
   return `${safeName(base)}.mp4`;
 }
 
-export function DownloadJobRow({ job, onDelete, compact }: { job: DownloadJob; onDelete?: () => void; compact?: boolean }) {
+const PRESET_LABEL: Record<string, string> = { original: 'Original', high: 'Høy (1080p)', medium: 'Middels (720p)', small: 'Liten (480p)' };
+
+export function DownloadJobRow({
+  job,
+  onDelete,
+  onDeleteWatched,
+  compact,
+}: {
+  job: DownloadJob;
+  onDelete?: () => void;
+  /** «Slett etter sett» av / på (bare når serveren støtter det) */
+  onDeleteWatched?: (on: boolean) => void;
+  compact?: boolean;
+}) {
   const it = job.item;
   const fileHref = job.fileUrl ? mediaUrl(job.fileUrl) : null;
   const title = it.type === 'episode' ? [episodeCode(it), it.title].filter(Boolean).join(' – ') : it.title;
@@ -36,9 +49,18 @@ export function DownloadJobRow({ job, onDelete, compact }: { job: DownloadJob; o
         <div className="download-row__title">{title}</div>
         <div className="download-row__meta">
           <span className={`status status--${job.status}`}>{STATUS[job.status]}</span>
-          <span>{job.quality === 'original' ? 'Original' : job.quality}</span>
+          <span>{(job.preset && PRESET_LABEL[job.preset]) ?? (job.quality === 'original' ? 'Original' : job.quality)}</span>
           {job.size != null && <span>{formatBytes(job.size)}</span>}
+          {onDeleteWatched && job.deleteWatched !== undefined ? (
+            <label className="download-row__watched" title="Filen slettes når du har sett ferdig">
+              <input type="checkbox" checked={job.deleteWatched} onChange={(e) => onDeleteWatched(e.target.checked)} />
+              Slett etter sett
+            </label>
+          ) : (
+            job.deleteWatched && <span>Slettes etter sett</span>
+          )}
         </div>
+        {job.status === 'failed' && job.error && <div className="download-row__error muted">{job.error}</div>}
         {(job.status === 'processing' || job.status === 'queued') && <ProgressBar value={job.progress} className="download-row__progress" />}
         {job.status === 'ready' && job.subtitles.length > 0 && (
           <div className="download-row__subs">

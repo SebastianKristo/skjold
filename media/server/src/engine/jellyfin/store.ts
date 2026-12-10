@@ -46,6 +46,11 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS jf_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `);
 
+// jf_downloads.delete_watched: «slett etter sett» (downloadsTravel.ts)
+if (!db.prepare('PRAGMA table_info(jf_downloads)').all().some((c: any) => c.name === 'delete_watched')) {
+  db.exec('ALTER TABLE jf_downloads ADD COLUMN delete_watched INTEGER NOT NULL DEFAULT 0');
+}
+
 // jf_segments.source: 'manual' (Skjold editor, only used with an override row) or 'detected' / 'chapter' (analysis.ts)
 if (!db.prepare('PRAGMA table_info(jf_segments)').all().some((c: any) => c.name === 'source')) {
   db.exec("ALTER TABLE jf_segments ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'");

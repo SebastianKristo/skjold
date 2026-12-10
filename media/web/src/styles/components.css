@@ -1463,3 +1463,95 @@ select.input option {
 .crash__link {
   color: var(--label-2);
 }
+
+/* «Last ned for reise»: reisevalgene med anslått plass, og «Slett etter sett» */
+.travel-preset .travel-preset__text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.travel-preset .travel-preset__label {
+  font-weight: 600;
+}
+.radio-row .travel-preset__hint {
+  margin-left: 0;
+}
+.travel-preset__size {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  color: var(--label-2);
+  white-space: nowrap;
+}
+.travel-presets__more {
+  justify-self: start;
+  margin-top: 6px;
+}
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--fill);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.check-row input {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+}
+.check-row > span {
+  display: grid;
+  gap: 2px;
+}
+.check-row__title {
+  font-weight: 600;
+}
+.check-row__hint {
+  font-size: var(--fs-small);
+}
+.download-row__watched {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.download-row__watched input {
+  accent-color: var(--accent);
+}
+.download-space {
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  margin: 0 0 var(--s4);
+  border-radius: var(--r-lg);
+  background: var(--fill);
+  border: 1px solid var(--line);
+}
+.download-space__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 18px;
+}
+.download-space__big {
+  font-family: var(--font-mono);
+  font-size: var(--fs-headline);
+  font-weight: 600;
+}
+.download-space__bar {
+  display: flex;
+  height: 8px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  background: var(--fill-hover);
+}
+.download-space__bar > span:first-child {
+  background: var(--accent);
+}
+.download-space__bar > span + span {
+  background: rgba(var(--accent-rgb), 0.35);
+}
