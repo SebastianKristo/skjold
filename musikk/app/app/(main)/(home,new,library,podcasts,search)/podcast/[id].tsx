@@ -13,6 +13,7 @@ import { Cover, ErrorView, Loading, T } from '../../../../src/components/ui';
 import { colors } from '../../../../src/theme';
 import { player } from '../../../../src/player';
 import { episodeTrack, progressOf } from '../../../../src/podcast';
+import { AutoLagring } from '../../../../src/components/PodkastLagring';
 
 /** Én podkast: stort bilde, Følg-knapp, beskrivelse og episodene (nyeste først). */
 export default function PodcastScreen() {
@@ -66,6 +67,7 @@ export default function PodcastScreen() {
                 <Icon name="play" size={26} color={colors.bgDeep} />
               </Pressable>
             </View>
+            {f.provider !== 'podme' || api.isAdmin ? <AutoLagring feedUrl={feedUrl} podkast={f.title} /> : null}
             {f.description ? (
               <Pressable onPress={() => setMore((v) => !v)} accessibilityRole="button">
                 <T size={14} color={colors.textDim} numberOfLines={more ? undefined : 3} style={{ lineHeight: 20 }}>{f.description}</T>

@@ -31,6 +31,8 @@ export interface Track {
   /** Podkast-episoder: lyden hentes rett fra utgiveren, og hvor langt du har hørt huskes. */
   url?: string;
   podcast?: { feedUrl: string; guid: string; resumeSec?: number; /** Videolenke fra episodebeskrivelsen (YouTube, VGTV). */ videoHint?: string };
+  /** Radio: direktesendt strøm uten slutt (ingen spoling, ingen neste sang). */
+  radio?: import('./radioTypes').RadioKanal;
   /** Lydbøker: én «sang» per fil. Kapitlene og plassen gjelder hele boka. */
   book?: { id: string; part: number; startSec: number; durationSec: number; chapters: BookChapter[]; resumeSec?: number };
 }

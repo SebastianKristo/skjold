@@ -28,6 +28,7 @@ import { PlayerBar, Slider } from '../src/components/PlayerBar';
 import { NATIVE_TABS } from '../src/nav';
 import type { Track } from '../src/types';
 import { MenuHost } from '../src/components/Menu';
+import { RadioSpiller } from '../src/components/RadioSpiller';
 import { BookBar, chapterMenu, rateMenu } from '../src/components/BookControls';
 import { trackMenu } from '../src/components/media';
 import { Button, Cover, SourceBadge, T, Loading } from '../src/components/ui';
@@ -101,7 +102,14 @@ function Sheet({ children }: { children: ReactNode }) {
 }
 
 export default function PlayerScreen() {
-  return <Sheet><PlayerBody /></Sheet>;
+  const radio = usePlayerValue((st) => st.queue[st.index]?.radio ?? null);
+  return <Sheet>{radio ? <RadioBody k={radio} /> : <PlayerBody />}</Sheet>;
+}
+
+/** Radio har egen spiller: DIREKTE, «spilles nå», rom og sovetimer (ingen tidslinje eller kø). */
+function RadioBody({ k }: { k: import('../src/radioTypes').RadioKanal }) {
+  const { close } = useSheet();
+  return <RadioSpiller k={k} onClose={close} />;
 }
 
 function PlayerBody() {

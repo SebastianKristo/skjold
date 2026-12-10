@@ -13,6 +13,20 @@ import { ContinueCard, EpisodeCard, ShowCard } from '../../../src/components/Pod
 import { useWindowDimensions } from 'react-native';
 import { ErrorView, Loading, SectionHeader, T } from '../../../src/components/ui';
 import { colors, fonts } from '../../../src/theme';
+import { RadioView } from '../../../src/components/Radio';
+
+/** «Podkaster | Radio» øverst i fanen. */
+function Segment({ value, onChange }: { value: 'podkaster' | 'radio'; onChange: (v: 'podkaster' | 'radio') => void }) {
+  return (
+    <View style={s.segment} accessibilityRole="tablist">
+      {(['podkaster', 'radio'] as const).map((v) => (
+        <Pressable key={v} onPress={() => onChange(v)} style={[s.segValg, value === v && s.segAktiv]} accessibilityRole="tab" accessibilityState={{ selected: value === v }}>
+          <T size={14} weight="semibold" color={value === v ? colors.bg : colors.text}>{v === 'podkaster' ? 'Podkaster' : 'Radio'}</T>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
 
 /** Podkaster: det du følger, fortsett å lytte, nye episoder, søk og topplisten i Norge. */
 export default function Podcasts() {
@@ -35,6 +49,16 @@ export default function Podcasts() {
   const [gw, setGw] = useState(0);
   const cols = gw > 1100 ? 6 : gw > 800 ? 5 : gw > 560 ? 4 : 2;
   const cell = gw ? (gw - 32 - 16 * (cols - 1)) / cols : size;
+  const [del, setDel] = useState<'podkaster' | 'radio'>('podkaster');
+
+  if (del === 'radio') {
+    return (
+      <Screen title="Radio">
+        <Segment value={del} onChange={setDel} />
+        <RadioView />
+      </Screen>
+    );
+  }
 
   return (
     <Screen
@@ -43,6 +67,7 @@ export default function Podcasts() {
       refreshing={mine.loading && Boolean(d)}
       items={[{ label: 'Søk etter podkaster', icon: 'search', sf: 'magnifyingglass', onPress: () => { setSearching((v) => !v || Boolean(q)); } }]}
     >
+      <Segment value={del} onChange={setDel} />
       {searching || q ? <View style={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 }}>
         <SearchField
           value={q}
@@ -162,6 +187,9 @@ export default function Podcasts() {
 }
 
 const s = StyleSheet.create({
+  segment: { flexDirection: 'row', marginHorizontal: 16, marginBottom: 10, padding: 3, borderRadius: 20, backgroundColor: colors.surface2 },
+  segValg: { flex: 1, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  segAktiv: { backgroundColor: colors.text },
   field: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginBottom: 8, height: 46, paddingHorizontal: 14, borderRadius: 23, backgroundColor: colors.surface },
   clear: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.textDim, alignItems: 'center', justifyContent: 'center' },
   suggest: { marginHorizontal: 16, marginBottom: 10, borderRadius: 16, backgroundColor: colors.surface, overflow: 'hidden' },

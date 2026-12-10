@@ -17,6 +17,11 @@ import { oppdatererKlient, OppdatererFeil, tilAppStatus } from './oppdaterer.js'
 import { PodmeClient, PodmeError, isPodme, podmeEpisodeId, podmeShowId } from './podme.js';
 import { Books } from './books/library.js';
 import { registerBooks } from './books/routes.js';
+import { registerRadio } from './radio.js';
+import { RadioOpptak, registerRadioOpptak } from './radioopptak.js';
+import { PodkastLagring, registerPodkastLagring } from './podkastlagring.js';
+import type { Remux } from './podmeHls.js';
+import type { StromApner } from './mediefiler.js';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import { Readable } from 'node:stream';
@@ -102,6 +107,12 @@ export interface AppDeps {
   booksFetch?: typeof fetch;
   /** Kjører vi i Docker? (Standard: finnes /.dockerenv.) */
   iDocker?: boolean;
+  /** Byttes ut i tester: Radio Browser og spillelister. */
+  radioFetch?: typeof fetch;
+  /** Byttes ut i tester: radiostrømmene (ICY). */
+  radioApne?: StromApner;
+  /** Byttes ut i tester: ffmpeg som setter sammen HLS til én fil. */
+  remux?: Remux;
 }
 
 const KINDS: SourceKind[] = ['navidrome', 'jellyfin', 'plex'];
@@ -2233,7 +2244,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
 
   /** Adressen Lyrion henter sangen fra (Klang-serveren, med din innloggingsnøkkel). */
-  const lmsItem = (req: FastifyRequest, t: { id: string; title: string; artist?: string }) => {
+  const lmsItem = (req: FastifyRequest, t: { id: string; title: string; artist?: string; url?: string }) => {
+    // Radio: Lyrion henter strømmen rett fra kanalen.
+    if (t.id.startsWith('radio:') && t.url && /^https?:\/\//i.test(t.url)) return { url: t.url, title: t.title };
     const base = (db.getSetting('streamBase') || publicUrl() || `${req.protocol}://${req.headers.host}`).replace(/\/+$/, '');
     const auth = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : String((req.query as Record<string, string>).t ?? '');
     return { url: `${base}/api/stream/${encodeURIComponent(t.id)}?t=${encodeURIComponent(auth)}`, title: t.artist ? `${t.title} – ${t.artist}` : t.title };
@@ -2241,7 +2254,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   app.post('/api/outputs/:id/add', async (req) => {
     const { lms, player } = playerOf((req.params as { id: string }).id);
-    const b = (req.body ?? {}) as { track?: { id: string; title: string; artist?: string }; next?: boolean };
+    const b = (req.body ?? {}) as { track?: { id: string; title: string; artist?: string; url?: string }; next?: boolean };
     if (!b.track) throw new HttpError(400, 'Ingen sang');
     await lms.add(player, lmsItem(req, b.track), Boolean(b.next)).catch(outErr);
     return { ok: true };
@@ -2250,7 +2263,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   // Spill en kø på en enhet. Lyrion henter lyden fra Klang-serveren selv (med din innloggingsnøkkel).
   app.post('/api/outputs/:id/play', async (req) => {
     const { lms, player } = playerOf((req.params as { id: string }).id);
-    const b = (req.body ?? {}) as { tracks?: { id: string; title: string; artist?: string }[]; index?: number; positionSec?: number };
+    const b = (req.body ?? {}) as { tracks?: { id: string; title: string; artist?: string; url?: string }[]; index?: number; positionSec?: number };
     if (!b.tracks?.length) throw new HttpError(400, 'Ingen sanger');
     // Bare køen fra sangen du står på og 300 videre (det før trenger ikke enheten).
     const start = Math.max(0, b.index ?? 0);
@@ -2271,6 +2284,17 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const { lms, player } = playerOf((req.params as { id: string }).id);
     return lms.status(player).catch(outErr);
   });
+
+  // ---------- radio (Radio Browser, egne kanaler, favoritt 1–4, spilles nå) ----------
+  registerRadio(app, { db, me, fetch: deps.radioFetch, apne: deps.radioApne, playerOf });
+  // Opptak av sanger fra radio (KLANG_OPPTAK_DIR). Nye sanger: be Navidrome skanne biblioteket.
+  const radioOpptak = new RadioOpptak({
+    db, dir: config.opptakDir, apne: deps.radioApne, log: (m) => app.log.warn(m),
+    rescan: () => { for (const s of library.enabled()) if (s instanceof NavidromeSource) void s.startScan().catch(() => undefined); },
+  });
+  registerRadioOpptak(app, { opptak: radioOpptak, me, requireAdmin });
+  app.addHook('onClose', async () => radioOpptak.stoppAlle());
+  if (deps.lyricsSchedule && radioOpptak.configured) setInterval(() => void radioOpptak.tikk().catch(() => undefined), 30_000).unref();
 
   // ---------- Podme (bare for admin: det er ditt eget abonnement) ----------
   let podmeClient: PodmeClient | null = null;
@@ -2643,25 +2667,50 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   // ---------- hopp over reklame i podkaster ----------
   // Lydbiter som går igjen i flere episoder (innlagt reklame, jingler) finnes automatisk; resten markerer brukerne.
+  /** Appens lydadresse for en episode → ekte adresse (NRK og Podme slås opp på nytt hver gang). */
+  const resolveEpisodeAudio = async (u: string) => {
+    const nrk = /^\/api\/podcasts\/nrk\/audio\/(podcast|series)\/([^/?]+)/.exec(u);
+    if (nrk) return nrkAudio(nrk[1] as 'podcast' | 'series', decodeURIComponent(nrk[2]!), pFetch);
+    const pm = /^\/api\/podme\/stream\/(\d+)/.exec(u);
+    if (pm) {
+      if (!podmeClient) throw new Error('Podme er ikke satt opp');
+      return podmeClient.audioUrl(Number(pm[1]));
+    }
+    if (!/^https?:\/\//i.test(u)) throw new Error('ukjent lydadresse');
+    return u;
+  };
   const adFinder = new AdFinder(db, config.dataDir, {
     episodes: async (feedUrl) => {
       if (isPodme(feedUrl)) return podmeClient ? (await podmeClient.episodes(podmeShowId(feedUrl), 1)).map(({ progress: _p, ...e }) => e) : [];
       return (await getFeed(feedUrl, pFetch)).episodes;
     },
-    resolveAudio: async (u) => {
-      const nrk = /^\/api\/podcasts\/nrk\/audio\/(podcast|series)\/([^/?]+)/.exec(u);
-      if (nrk) return nrkAudio(nrk[1] as 'podcast' | 'series', decodeURIComponent(nrk[2]!), pFetch);
-      const pm = /^\/api\/podme\/stream\/(\d+)/.exec(u);
-      if (pm) {
-        if (!podmeClient) throw new Error('Podme er ikke satt opp');
-        return podmeClient.audioUrl(Number(pm[1]));
-      }
-      if (!/^https?:\/\//i.test(u)) throw new Error('ukjent lydadresse');
-      return u;
-    },
+    resolveAudio: resolveEpisodeAudio,
     decode: deps.adDecode,
     log: (m) => app.log.info(m),
   });
+
+  // ---------- lagre podkaster i mediemappen på serveren (KLANG_PODKAST_DIR) ----------
+  const podkastLagring = new PodkastLagring({
+    db, dir: config.podcastDir, fetch: pFetch, resolve: resolveEpisodeAudio, remux: deps.remux,
+    log: (m) => app.log.warn(m),
+    feed: async (feedUrl) => {
+      if (isPodme(feedUrl)) {
+        if (!podmeClient) throw new Error('Podme er ikke satt opp');
+        const [episodes, mine] = await Promise.all([podmeClient.episodes(podmeShowId(feedUrl), 1), podmeClient.myPodcasts().catch(() => [])]);
+        const show = mine.find((x) => x.feedUrl === feedUrl);
+        return { title: show?.title ?? 'Podme', image: show?.image, episodes: episodes.map(({ progress: _p, ...e }) => e) };
+      }
+      const f = await getFeed(feedUrl, pFetch, true);
+      return { title: f.title, image: f.image, episodes: f.episodes };
+    },
+  });
+  registerPodkastLagring(app, { lagring: podkastLagring, me, requireAdmin });
+  if (deps.lyricsSchedule && podkastLagring.configured) {
+    // Automatisk lagring: første runde etter tre minutter, så hver tredje time.
+    const tick = () => void podkastLagring.kjorAuto().catch((e: Error) => app.log.warn(`Podkastlagring: ${e.message}`));
+    setTimeout(tick, 3 * 60_000).unref();
+    setInterval(tick, 3 * 3600_000).unref();
+  }
 
   app.get('/api/podcasts/segments', async (req) => {
     const { guid, feedUrl } = req.query as Record<string, string>;

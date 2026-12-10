@@ -37,6 +37,10 @@ export interface AppConfig {
   /** Audiobookshelf (valgfritt): adresse og API-token. Kan også settes i appen. */
   audiobookshelfUrl?: string;
   audiobookshelfToken?: string;
+  /** Mappa podkaster lagres i på serveren (KLANG_PODKAST_DIR, f.eks. /media/podkaster). Tom: av. */
+  podcastDir?: string;
+  /** Mappa sanger tatt opp fra radio lagres i (KLANG_OPPTAK_DIR, f.eks. /media/musikk/Radioopptak). Tom: av. */
+  opptakDir?: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -65,5 +69,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ebookDir: env.KLANG_EBOK_DIR?.trim() ? resolve(env.KLANG_EBOK_DIR.trim()) : undefined,
     audiobookshelfUrl: env.AUDIOBOOKSHELF_URL?.trim().replace(/\/+$/, '') || undefined,
     audiobookshelfToken: env.AUDIOBOOKSHELF_TOKEN?.trim() || undefined,
+    podcastDir: env.KLANG_PODKAST_DIR?.trim() ? resolve(env.KLANG_PODKAST_DIR.trim()) : undefined,
+    opptakDir: env.KLANG_OPPTAK_DIR?.trim() ? resolve(env.KLANG_OPPTAK_DIR.trim()) : undefined,
   };
 }
