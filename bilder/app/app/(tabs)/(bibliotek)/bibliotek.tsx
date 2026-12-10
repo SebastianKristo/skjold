@@ -124,6 +124,12 @@ export default function Library() {
             <Row icon="live" title="Levende bilder" subtitle="Bilder med bevegelse fra iPhone, Pixel og Samsung" onPress={go('/levende')} />
             <Row icon="map" title="Kart" subtitle="Hvor bildene er tatt" onPress={go('/kart')} last />
           </Card>
+          <Kicker style={{ marginTop: 26, marginBottom: 10, marginLeft: 4 }}>Minner og deling</Kicker>
+          <Card>
+            <Row icon="slideshow" title="Skjermsparer" subtitle="«På denne dagen» på Skjold-enhetene og TV-en" onPress={go('/skjermsparere')} />
+            <Row icon="people" title="Automatisk deling" subtitle="Del alle bilder av noen med familien, av seg selv" onPress={go('/autodeling')} />
+            <Row icon="file" title="Fotobok" subtitle="PDF av et album eller et tidsrom" onPress={go('/fotobok')} last />
+          </Card>
           <Kicker style={{ marginTop: 26, marginBottom: 10, marginLeft: 4 }}>Mer</Kicker>
           <Card>
             <Row icon="backup" title={Platform.OS === 'web' ? 'Last opp' : 'Backup'} subtitle={backupSub} onPress={go('/backup')} />

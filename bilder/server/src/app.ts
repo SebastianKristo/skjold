@@ -25,6 +25,10 @@ import { adminRoutes } from './routes/admin.js';
 import { collectionRoutes } from './routes/collections.js';
 import { skjoldRoutes } from './routes/skjold.js';
 import { folderRoutes } from './routes/folders.js';
+import { skjermsparerRoutes } from './routes/skjermsparer.js';
+import { delingRoutes } from './routes/deling.js';
+import { fotobokRoutes } from './routes/fotobok.js';
+import { planleggDeling } from './deling.js';
 import { SkjoldGodkjenn } from './godkjenn.js';
 import { discover, oidcConfig } from './oidc.js';
 import { registerWeb } from './web.js';
@@ -116,6 +120,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     async close() {
       stopCron();
       clearInterval(trashTimer);
+      clearInterval(delingTimer);
       cloud.stop();
       await app.cloudReady;
       await jobs.stop();
@@ -194,6 +199,9 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   collectionRoutes(f, app);
   skjoldRoutes(f, app);
   folderRoutes(f, app);
+  skjermsparerRoutes(f, app);
+  delingRoutes(f, app);
+  fotobokRoutes(f, app);
   await registerWeb(f, config.webDir, VERSION);
 
   if (config.startWorker) jobs.start();
@@ -207,6 +215,12 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     }
   }, 6 * 3600_000);
   trashTimer.unref?.();
+  // Automatisk deling (deling.ts): reglene kjøres også hvert tiende minutt, så bilder der personen er rettet for hånd
+  // (flyttet ansikt, slått sammen personer) også kommer med.
+  const delingTimer = setInterval(() => {
+    if (config.startWorker) void planleggDeling(ctx).catch((e) => log.warn(`Automatisk deling: ${String(e)}`));
+  }, 10 * 60_000);
+  delingTimer.unref?.();
   // Skjold Cloud: koble til med nøkkelen, eller meld adressene og start tunnelen. Venter ikke på det.
   app.cloudReady = cloud.init().catch((e) => log.warn(`Skjold Cloud: ${String(e)}`));
   return app;

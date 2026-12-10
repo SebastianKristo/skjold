@@ -109,6 +109,8 @@ export interface Album {
   updatedAt?: string | null;
   /** Det nyeste bildet i albumet. */
   endDate?: string | null;
+  /** Privat: vises aldri på skjermspareren «På denne dagen». */
+  isPrivate?: boolean;
 }
 
 export interface AlbumMember {

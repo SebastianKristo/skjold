@@ -39,7 +39,7 @@ export function albumRoutes(f: FastifyInstance, app: App) {
     return { album, role: r.owner_id === userId ? 'owner' : member_role! };
   }
 
-  const SUMMARY = `al.id, al.owner_id, al.person_id, al.name, al.description, al.created_at, al.updated_at,
+  const SUMMARY = `al.id, al.owner_id, al.person_id, al.name, al.description, al.is_private, al.created_at, al.updated_at,
     COALESCE(al.cover_asset_id, (SELECT aa.asset_id FROM album_assets aa JOIN assets a ON a.id = aa.asset_id
                                   WHERE aa.album_id = al.id AND NOT a.is_trashed AND ${IN_LIBRARY} ORDER BY ${LOCAL} DESC LIMIT 1)) AS cover_asset_id,
     (SELECT count(*)::int FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed AND ${IN_LIBRARY} AND ${NOT_LIVE_PART}) AS asset_count,
@@ -107,7 +107,12 @@ export function albumRoutes(f: FastifyInstance, app: App) {
     const id = (req.params as { id: string }).id;
     const { role } = await access(u.id, id);
     if (role === 'viewer') throw new HttpError(403, 'Du kan bare se dette albumet');
-    const b = (req.body ?? {}) as { name?: string; description?: string; cover_asset_id?: string | null };
+    const b = (req.body ?? {}) as { name?: string; description?: string; cover_asset_id?: string | null; is_private?: boolean };
+    // Privat album: vises aldri på skjermspareren «På denne dagen» (skjermsparer.ts). Bare eieren bestemmer.
+    if (typeof b.is_private === 'boolean') {
+      if (role !== 'owner') throw new HttpError(403, 'Bare eieren kan gjøre albumet privat');
+      await sql.query('UPDATE albums SET is_private = $2 WHERE id = $1', [id, b.is_private]);
+    }
     if (typeof b.name === 'string' && b.name.trim()) await sql.query('UPDATE albums SET name = $2 WHERE id = $1', [id, b.name.trim().slice(0, 200)]);
     if (typeof b.description === 'string') await sql.query('UPDATE albums SET description = $2 WHERE id = $1', [id, b.description]);
     if (b.cover_asset_id === null) await sql.query('UPDATE albums SET cover_asset_id = NULL WHERE id = $1', [id]);

@@ -393,4 +393,51 @@ CREATE INDEX password_resets_user_idx ON password_resets (user_id);
 ALTER TABLE users ADD COLUMN quota_bytes bigint;
 `,
   },
+  {
+    // Minner og deling:
+    // - `skjermsparere`: «På denne dagen» som skjermsparer på Skjold-enhetene og TV-en. Hver enhet har sin egen nøkkel
+    //   (bare sha256 lagres) og sine egne valg: album, personer og om private album skal skjules.
+    // - `albums.is_private`: et privat album vises aldri på skjermspareren.
+    // - `delingsregler`: «Del alle bilder av <personer> med <brukere/delt album>». Jobben «auto-deling» legger nye bilder
+    //   som passer i albumet. `delingsregel_bilder` husker hva regelen har lagt inn, så det kan angres, og så et bilde
+    //   som er tatt ut for hånd ikke legges inn igjen.
+    version: 11,
+    sql: `
+ALTER TABLE albums ADD COLUMN is_private boolean NOT NULL DEFAULT false;
+CREATE TABLE skjermsparere (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL DEFAULT '',
+  token_hash text NOT NULL UNIQUE,
+  album_ids uuid[] NOT NULL DEFAULT '{}',
+  person_ids uuid[] NOT NULL DEFAULT '{}',
+  skjul_private boolean NOT NULL DEFAULT true,
+  intervall_s int NOT NULL DEFAULT 15,
+  last_seen_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX skjermsparere_owner_idx ON skjermsparere (owner_id);
+CREATE TABLE delingsregler (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL DEFAULT '',
+  person_ids uuid[] NOT NULL,
+  krav text NOT NULL DEFAULT 'noen' CHECK (krav IN ('noen', 'alle')),
+  album_id uuid REFERENCES albums(id) ON DELETE SET NULL,
+  laget_album boolean NOT NULL DEFAULT false,
+  ta_med_eldre boolean NOT NULL DEFAULT true,
+  pauset boolean NOT NULL DEFAULT false,
+  sist_kjort timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX delingsregler_owner_idx ON delingsregler (owner_id);
+CREATE TABLE delingsregel_bilder (
+  regel_id uuid NOT NULL REFERENCES delingsregler(id) ON DELETE CASCADE,
+  asset_id uuid NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  delt_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (regel_id, asset_id)
+);
+`,
+  },
 ];

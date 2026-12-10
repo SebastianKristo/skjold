@@ -46,6 +46,7 @@ export default function AlbumScreen() {
         <>
           <IconButton icon="plus" label="Legg til bilder" onPress={() => router.push(`/velg/${encodeURIComponent(id)}` as never)} color={colors.accent} />
           <IconButton icon="share" label="Del albumet" onPress={() => a && void shareAlbum(id, a.name)} />
+          <IconButton icon="file" label="Lag fotobok" onPress={() => router.navigate(`/fotobok?album=${encodeURIComponent(id)}` as never)} />
           <IconButton icon="edit" label="Gi nytt navn" onPress={rename} />
           <IconButton icon="trash" label="Slett albumet" onPress={remove} color={colors.danger} />
         </>
