@@ -64,6 +64,8 @@ function åpne(dataDir) {
   const db = new DatabaseSync(fil);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   db.exec(SKJEMA);
+  // Felles utlogging: Skjold-økten (sid fra id_token) økten ble startet fra. Eldre databaser får kolonnen her.
+  try { db.exec("ALTER TABLE okter ADD COLUMN skjold_sid TEXT NOT NULL DEFAULT ''") } catch (e) { /* finnes */ }
   return lagStore(db);
 }
 
@@ -106,9 +108,9 @@ function lagStore(db) {
   // ── økter (bare hashen av tokenet lagres) ─────────────────────────────────
   const tokHash = t => crypto.createHash('sha256').update(String(t)).digest('hex');
   const okter = {
-    lag(brukerId, via, levetidMs) {
+    lag(brukerId, via, levetidMs, skjoldSid = '') {
       const tok = crypto.randomBytes(32).toString('base64url');
-      q('INSERT INTO okter (hash, bruker_id, via, opprettet, utloper) VALUES (?,?,?,?,?)').run(tokHash(tok), brukerId, via, nå(), nå() + levetidMs);
+      q('INSERT INTO okter (hash, bruker_id, via, opprettet, utloper, skjold_sid) VALUES (?,?,?,?,?,?)').run(tokHash(tok), brukerId, via, nå(), nå() + levetidMs, String(skjoldSid || ''));
       q('UPDATE brukere SET sist_inne = ? WHERE id = ?').run(nå(), brukerId);
       return tok;
     },
@@ -122,6 +124,13 @@ function lagStore(db) {
     slett: tok => q('DELETE FROM okter WHERE hash = ?').run(tokHash(tok)),
     slettFor: brukerId => q('DELETE FROM okter WHERE bruker_id = ?').run(brukerId),
     rydd: () => q('DELETE FROM okter WHERE utloper < ?').run(nå()),
+    /** Felles utlogging fra Skjold Cloud: sid → øktene fra den Skjold-økten; bare sub → alle Skjold-øktene til kontoen. Gir antallet. */
+    slettSkjold({ sub = '', sid = '' } = {}) {
+      const b = sub ? q('SELECT id FROM brukere WHERE skjold_sub = ?').get(String(sub)) : null;
+      if (sid) return Number(b ? q("DELETE FROM okter WHERE skjold_sid = ? AND bruker_id = ?").run(String(sid), b.id).changes
+        : sub ? 0 : q("DELETE FROM okter WHERE skjold_sid = ?").run(String(sid)).changes);
+      return b ? Number(q("DELETE FROM okter WHERE bruker_id = ? AND via = 'skjold'").run(b.id).changes) : 0;
+    },
   };
 
   // ── personligheter ─────────────────────────────────────────────────────────

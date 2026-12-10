@@ -401,9 +401,21 @@ async function discover(res,force,reqHost){
 // Disk, sertifikater, tjenestene på flisene, Docker, minne, last og Skjold Backup (samme HYTTE_URL + HYTTE_API_KEY som widgeten,
 // eller BACKUP_URL + BACKUP_KEY).
 // Varsler kritiske funn til ntfy/webhook (Helse-panelet eller HELSE_VARSEL_URL), maks én gang per døgn per funn.
+// Nye kritiske funn går også til varslingssenteret i Skjold Cloud (samlet og begrenset i skjold-cloud-status.js).
+const CS=require('./skjold-cloud-status');
+const skyVarsler=CS.lagVarsler({send:v=>cloud.varsel(v),tjeneste:'Skjold Stack',log:cloudLog});
 const helse=require('./helse').createHelse({dataDir:DATA,ping:doPing,sub,dockerSock:DOCKER_SOCK,
+  skyVarsel:async liste=>{if(!cloud.connected()||cloud.status().reserve)return false;
+    for(const f of liste)skyVarsler.varsle({nivå:'kritisk',tittel:f.tittel,tekst:[f.tekst,f.forslag].filter(Boolean).join(' '),lenke:cloud.lenke('/'),nøkkel:f.id});return true},
   tjenester:()=>require('./helse').tjenesterFraKv(kv,discCache?discCache.v.items:[]),
   backup:()=>({url:sec('BACKUP_URL')||sec('HYTTE_URL'),key:sec('BACKUP_KEY')||sec('HYTTE_API_KEY')})});
+// Statussiden i Skjold Cloud: diskene i hjerteslaget (helse.disk), ingen oppdatering herfra (Stack oppdateres med
+// Docker/compose), og adressene for felles utlogging og «Åpne» fra Mine tjenester (oidc).
+cloud.koble({felt:async({offentlig,lokal})=>{const d=helse.disker();
+  return{helse:{disk:d.length?d:CS.diskHelse([{navn:'data',sti:DATA}])},oppdatering:{kan_oppdatere:false,kan_rulle_tilbake:false},
+    ...(cloud.oidc()?{oidc:CS.oidcFelt({offentlig,lokal})}:{})}}});
+// Felles utlogging fra Skjold Cloud (back-channel og front-channel): avslutter Skjold-øktene i skjold-login.js.
+const utlogging=CS.lagUtlogging({issuer:()=>(cloud.oidc()||{}).issuer||'',klient:()=>(cloud.oidc()||{}).client_id||'',avslutt:a=>login.avslutt(a),log:cloudLog});
 async function helseApi(req,p){
   const inn=async()=>{try{return JSON.parse((await body(req)).toString()||'{}')||{}}catch(e){return{}}};
   if(p==='/api/helse'&&req.method==='GET')return[200,helse.status()];
@@ -439,6 +451,7 @@ const server=http.createServer(async(req,res)=>{
   try{if(boligPing(req,res,p))return}catch(e){return json(res,500,{error:'Feil'})}
   if(STED)res.setHeader('x-skjold-sted',STED);
   try{
+    if(await utlogging.handle(req,res,url))return;
     if(await login(req,res,url))return;
     // API-et (proxy med hemmeligheter, config) bare fra Stack selv, ikke fra andre nettsider (se kryss.js).
     if(p.startsWith('/api/')&&!p.startsWith('/api/auth/')&&p!=='/api/health'&&fraAnnenSide(req))return json(res,403,{error:'Forespørsler fra andre nettsider godtas ikke'});

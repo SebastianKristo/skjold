@@ -208,6 +208,7 @@ function tilVarsel(aktive, varslet = {}, nå = Date.now()) {
 function rydd(valg, nå = Date.now()) {
   for (const [id, u] of Object.entries(valg.utsatt || {})) if (!(u.til > nå)) delete valg.utsatt[id];
   for (const [id, t] of Object.entries(valg.varslet || {})) if (!(t > nå - DAG)) delete valg.varslet[id];
+  for (const [id, t] of Object.entries(valg.skyVarslet || {})) if (!(t > nå - DAG)) delete valg.skyVarslet[id];
   return valg;
 }
 
@@ -410,20 +411,25 @@ async function lesDocker(d, { medImage = false, maks = 80 } = {}) {
  * createHelse({dataDir, tjenester, ping, sub, dockerSock, backup, mapper, log, env})
  * tjenester(): [{navn, url}]; ping(url): {ok, ms, status, error}; sub(tekst): bytter inn ${HEMMELIGHETER};
  * backup(): {url, key} for Skjold Backup (tomt når den ikke er satt opp); mapper(): ekstra datamapper å skanne.
+ * skyVarsel(liste): sender nye kritiske funn til Skjold Cloud (varslingssenteret); gir true når de er sendt.
+ * Uavhengig av ntfy/webhook: hvert funn går dit høyst én gang per døgn.
  */
 function createHelse({ dataDir, tjenester = () => [], ping, sub = s => s, dockerSock = '/var/run/docker.sock', backup = () => ({}), mapper = () => [],
-  log = m => console.log('[Helse] ' + m), env = process.env, fetchImpl = fetch, målinger = {} } = {}) {
+  log = m => console.log('[Helse] ' + m), env = process.env, fetchImpl = fetch, målinger = {}, skyVarsel = null } = {}) {
   const FIL = path.join(dataDir, 'helse.json');
   const les = () => { try { return JSON.parse(fs.readFileSync(FIL, 'utf8')) } catch (e) { return {} } };
-  const st = Object.assign({ utsatt: {}, ignorert: {}, varslet: {}, nede: {}, varselUrl: '', grupper: {} }, les());
+  const st = Object.assign({ utsatt: {}, ignorert: {}, varslet: {}, skyVarslet: {}, nede: {}, varselUrl: '', grupper: {} }, les());
   const lagre = () => { try { fs.writeFileSync(FIL + '.tmp', JSON.stringify(st, null, 2)); fs.renameSync(FIL + '.tmp', FIL) } catch (e) { log('Kunne ikke lagre: ' + e.message) } };
   const docker = målinger.docker || dockerKlient(dockerSock);
   const varselUrl = () => st.varselUrl || env.HELSE_VARSEL_URL || '';
   const mappeCache = {};   // disk → {t, mapper, ufullstendig}; skannes høyst én gang per døgn
-  let kjører = null, tRask = null, tDag = null, dockerFeil = '';
+  let kjører = null, tRask = null, tDag = null, dockerFeil = '', sisteDisker = [];
 
   async function sjekkDisk() {
     const disker = (målinger.disker || lesDisker)({ ekstra: String(env.HELSE_DISKER || '').split(',').map(s => s.trim()).filter(Boolean) });
+    // Til hjerteslaget (helse.disk på statussiden i Skjold Cloud): høyst 10, de fulleste først.
+    sisteDisker = disker.filter(d => d.størrelse > 0).map(d => ({ navn: String(d.navn).slice(0, 60), brukt: Math.max(0, d.størrelse - d.ledig), total: d.størrelse }))
+      .sort((a, b) => b.brukt / b.total - a.brukt / a.total).slice(0, 10);
     const kjente = [dataDir, ...String(env.HELSE_MAPPER || '').split(',').map(s => s.trim()), ...mapper(),
       '/mnt/user/appdata', '/mnt/cache/appdata', '/var/lib/docker/volumes', '/srv', '/opt', '/home'].filter(s => s && fs.existsSync(s));
     for (const d of disker) {
@@ -524,8 +530,14 @@ function createHelse({ dataDir, tjenester = () => [], ping, sub = s => s, docker
         } catch (e) { log(navn + ': ' + e.message) }
       }
       rydd(st, nå);
-      const nye = tilVarsel(synlige(alle(), st, nå).aktive, st.varslet, nå);
+      const aktive = synlige(alle(), st, nå).aktive;
+      const nye = tilVarsel(aktive, st.varslet, nå);
       if (nye.length && await varsle(nye)) for (const f of nye) st.varslet[f.id] = nå;
+      const tilSky = skyVarsel ? tilVarsel(aktive, st.skyVarslet, nå) : [];
+      if (tilSky.length) {
+        try { if (await skyVarsel(tilSky)) for (const f of tilSky) st.skyVarslet[f.id] = nå }
+        catch (e) { log('Varselet til Skjold Cloud ble ikke sendt: ' + e.message) }
+      }
       lagre();
     })().finally(() => { kjører = null });
     return kjører;
@@ -540,6 +552,8 @@ function createHelse({ dataDir, tjenester = () => [], ping, sub = s => s, docker
 
   return {
     kjør, status,
+    /** Diskene fra siste runde: [{navn, brukt, total}] (til hjerteslaget). */
+    disker: () => sisteDisker.slice(),
     utsett(id, dager = 1) {
       const f = finn(id); if (!f) return { ok: false, feil: 'Fant ikke funnet' };
       st.utsatt[id] = { til: Date.now() + Math.min(Math.max(+dager || 1, 1), 30) * DAG, nivå: f.nivå }; lagre(); return { ok: true };
