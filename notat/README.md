@@ -130,6 +130,23 @@ eller lim den inn i appen under **Innstillinger → Skjold Cloud** (bare adminis
 - Medlemmene i Skjold Cloud synkes til **Personer** ved oppstart og hver time. Nye medlemmer får konto.
 - Er nøkkelen ugyldig, vises det i appen, og Notat prøver ikke igjen før nøkkelen er byttet. **Koble fra** stopper tunnelen; nøkkelen i miljøet brukes ikke igjen før en ny nøkkel legges inn i appen.
 
+**Statusside, varsler og oppdateringer** (`server/cloud.js`, kontrakten står i `skjold/sky/README.md` i pult-forsterker):
+
+- **Hjerteslag** hvert 4. minutt (`PUT /api/cloud/servers/<id>`), så statussiden i Skjold Cloud ser at Notat er nede etter 10 minutter.
+  Det har med `helse` (disken for filene og siste vellykkede sikkerhetskopi når backup er satt opp) og `oppdatering`.
+- **Oppdater med ett trykk:** versjonen er `1.0.0.<antall commits>` fra updater-tjenesten. «Oppdater» i Skjold Cloud kjører
+  den samme oppdateringen som **Oppdater server** i appen (git pull og bygg). Hver kommando kjøres bare én gang, og resultatet
+  meldes etter at API-et har startet på nytt. Notat kan ikke rulle tilbake (bruk en sikkerhetskopi).
+- **Varsler** til eieren: disken er nesten full (over 90 %), sikkerhetskopien feilet eller er over 3 døgn gammel, oppdatering
+  startet fra appen ble ferdig eller feilet, en administrator logget inn fra en ny enhet, og mange mislykkede innlogginger.
+  Samme varsel sendes høyst én gang i døgnet (innlogging: én gang i timen), og høyst 10 varsler i timen.
+- **Felles utlogging:** `POST /api/auth/skjold/backchannel-logout` (logout_token signert av Skjold Cloud) og
+  `GET /api/auth/skjold/frontchannel-logout` sletter øktene fra «Logg inn med Skjold» med samme `sid` (eller alle for `sub`).
+  Appen merker det ved neste synk og viser innloggingen.
+- **Åpne fra «Mine tjenester»:** `GET /api/auth/skjold/initiate` logger inn stille (`prompt=none`) og åpner web-appen innlogget.
+- **Familiekontoen:** `skjold_rolle`, `barn`, `skjold_grenser`, `skjold_tilgang` og `skjold_tjenester` lagres på brukeren.
+  En barneprofil blir aldri administrator.
+
 Testene for serveren kjøres med `cd server && npm install && npm test`.
 
 Vil du heller kjøre Ollama i Docker: `docker compose --profile ollama up -d` og bruk `http://ollama:11434` i innstillingene.

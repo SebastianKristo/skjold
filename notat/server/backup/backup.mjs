@@ -131,10 +131,13 @@ async function pagesIn(name, email) {
   } finally { fs.rmSync(work, { recursive: true, force: true }); job.step = ''; job.pct = null; }
 }
 
+// Siste vellykkede og mislykkede backup: vises på statussiden i Skjold Cloud og gir varsler (cloud.js).
+const lagre = (k, v) => db.query('INSERT INTO settings(key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [k, v]).catch(() => {});
 function start(kind, fn) {
   if (job.running) return false;
   job = { running: true, kind, pct: 0, step: 'Starter', error: null, finished: null };
-  fn().then(r => { job.result = r; }).catch(e => { job.error = e.message; })
+  fn().then(r => { job.result = r; if (kind === 'backup') lagre('bk_sist_ok', new Date().toISOString()); })
+    .catch(e => { job.error = e.message; if (kind === 'backup') lagre('bk_sist_feil', JSON.stringify({ t: new Date().toISOString(), feil: String(e.message).slice(0, 300) })); })
     .finally(() => { job.running = false; job.pct = null; job.step = ''; job.finished = new Date().toISOString(); });
   return true;
 }

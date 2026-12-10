@@ -126,3 +126,7 @@ ALTER TABLE published ADD COLUMN IF NOT EXISTS snapshot JSONB;
 ALTER TABLE published ADD COLUMN IF NOT EXISTS snapshot_at TIMESTAMPTZ;
 ALTER TABLE published ADD COLUMN IF NOT EXISTS token TEXT;
 UPDATE published SET access='password' WHERE pw_hash IS NOT NULL AND access='public';
+-- Skjold Cloud (cloud.js): sid fra «Logg inn med Skjold» for felles utlogging, og claims fra familiekontoen (barn, grenser …).
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS skjold_sid TEXT;
+CREATE INDEX IF NOT EXISTS sessions_skjold_sid ON sessions(skjold_sid) WHERE skjold_sid IS NOT NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS skjold_claims JSONB;
