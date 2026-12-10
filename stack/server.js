@@ -23,9 +23,13 @@ const {createCloud,createTunnel,createRoutes,cloudTile}=require('./cloud');
 const cloudLog=m=>console.log('[Skjold Cloud] '+m);
 // Reserve på hytta (reserve.js): STED er hjem eller hytta; på hytta kobler Stack seg aldri til Skjold Cloud på nytt.
 const reserve=require('./reserve'),STED=reserve.stedFraMiljø(process.env),VAKT=reserve.vaktFraMiljø(process.env,'stack');
-const cloud=createCloud({reserve:STED==='hytta',dataDir:DATA,version:process.env.STACK_VERSION||'',port:PORT,log:cloudLog,tunnel:createTunnel({log:cloudLog}),localHost:()=>sec('DOCKER_HOST_IP')});
+const cloud=createCloud({reserve:STED==='hytta',sted:STED,dataDir:DATA,version:process.env.STACK_VERSION||'',port:PORT,log:cloudLog,tunnel:createTunnel({log:cloudLog}),localHost:()=>sec('DOCKER_HOST_IP')});
 const appvelger=require('./appvelger').lagAppvelger({her:'stack',kobling:()=>cloud.kobling()});
 const cloudApi=createRoutes(cloud);
+// Stack per bolig (bolig.js): /api/bolig/ping svarer mellomsiden i Skjold Cloud (https://hjem.skjold-lab.com/stack) når
+// nettleseren er på et lokalt nett her. Andre Cloud-opphav: SKJOLD_CLOUD_URL og STACK_BOLIG_OPPHAV (kommaseparert).
+const boligPing=require('./bolig').lagPing({bolig:()=>cloud.bolig(),
+  opphav:()=>[cloud.status().cloudUrl,process.env.SKJOLD_CLOUD_URL||'',...String(process.env.STACK_BOLIG_OPPHAV||'').split(/[,\s]+/)].filter(Boolean)});
 // «Logg inn med Skjold» for alt som kommer via Skjold-adressen (tunnelen). Hjemmenettet er åpent som før.
 // På hjemmenettet virker innloggingen også, så andre kan få sine egne sider (brukere.js).
 const VALG_FILE=path.join(DATA,'brukervalg.json');let brukervalg=rd(VALG_FILE,{});
@@ -405,10 +409,18 @@ async function stackApi(req,u,p){
     // Kreve innlogging på hjemmenettet krever at eieren selv er innlogget, ellers låser eieren seg ute.
     if(b.krevLan&&!login.session(req))return[400,{error:'Logg inn med Skjold først.'}];
     brukervalg={...brukervalg,krevLan:!!b.krevLan};wr(VALG_FILE,brukervalg);return[200,{ok:true,krevLan:brukervalg.krevLan}]}
+  // Stack per bolig: denne boligen og de andre på kontoen («Bytt bolig» i toppfeltet, bolig.js i public/).
+  if(p==='/api/stack/boliger'&&req.method==='GET'){const b=cloud.bolig(),s=cloud.status();
+    const ut={denne:{id:b.id,navn:b.navn},boliger:[],velger:'',cloud:s.cloudUrl,viaTunnel:login.viaTunnel(req),koblet:!!s.connected};
+    if(!s.connected)return[200,ut];
+    try{const d=await cloud.boliger();return[200,{...ut,boliger:d.boliger,velger:d.velger,denne:{id:d.denne||b.id,navn:b.navn}}]}
+    catch(e){return[200,{...ut,feil:'Fikk ikke hentet boligene fra Skjold Cloud.'}]}}
   return[404,{error:'Finnes ikke'}]}
 const server=http.createServer(async(req,res)=>{
-  if(STED)res.setHeader('x-skjold-sted',STED);
   const url=new URL(req.url,'http://x'),p=url.pathname;
+  // Før innloggingen og uten x-skjold-sted: pingen skal ikke si noe mer enn boligens id og navn.
+  try{if(boligPing(req,res,p))return}catch(e){return json(res,500,{error:'Feil'})}
+  if(STED)res.setHeader('x-skjold-sted',STED);
   try{
     if(await login(req,res,url))return;
     // API-et (proxy med hemmeligheter, config) bare fra Stack selv, ikke fra andre nettsider (se kryss.js).

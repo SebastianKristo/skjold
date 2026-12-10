@@ -27,6 +27,25 @@ function lanIp() {
   return '';
 }
 
+// Stack per bolig: nettet en adresse hører til, i CIDR-form (192.168.1.20 og /24 → 192.168.1.0/24).
+function nettAv(ip, bits) {
+  const n = ip.split('.').reduce((a, x) => a * 256 + (+x), 0), blokk = 2 ** (32 - bits);
+  const v = Math.floor(n / blokk) * blokk;
+  return [24, 16, 8, 0].map(s => Math.floor(v / 2 ** s) % 256).join('.') + '/' + bits;
+}
+// Docker-nettene (172.17–31), Tailscale (100.64/10), link-local og localhost er ikke boligens nett.
+const ikkeBoligNett = ip => /^(127\.|169\.254\.|172\.(1[7-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(ip);
+// Boligens lokale nett: IPv4-nettene på maskinen, og /24 rundt vertsmaskinen (DOCKER_HOST_IP) når Stack kjører i Docker.
+function lokaleNett(verter = [], grensesnitt = os.networkInterfaces()) {
+  const ut = [];
+  for (const list of Object.values(grensesnitt))
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal && a.cidr && !ikkeBoligNett(a.address)) ut.push(nettAv(a.address, +a.cidr.split('/')[1]));
+  for (const h of verter) if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h || '') && !ikkeBoligNett(h)) ut.push(nettAv(h, 24));
+  return [...new Set(ut)].slice(0, 8);
+}
+const { gyldigNett } = require('./bolig');
+const STED_NAVN = { hjem: 'Hjemme', hytta: 'Hytta' };
+
 // Finner cloudflared i PATH (eller CLOUDFLARED_BIN). Mangler den, kjører Stack uten tunnel.
 function findBin(bin = process.env.CLOUDFLARED_BIN || 'cloudflared') {
   if (path.isAbsolute(bin)) return fs.existsSync(bin) ? bin : '';
@@ -104,7 +123,8 @@ function createTunnel({ spawn = nodeSpawn, bin = findBin, log = () => {}, baseMs
 // Koblingen. Alt lagres i <dataDir>/cloud.json (modus 600).
 // env: miljøet (SKJOLD_CLOUD_KEY, SKJOLD_CLOUD_URL …). retryMs/retryMaxMs: ventetid ved 429/5xx (30 s … 30 min).
 function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, log = m => console.log('[Skjold Cloud] ' + m),
-  version = '', port = 7575, retryMs = 30000, retryMaxMs = 30 * 60000, localHost = () => '', reserve = false } = {}) {
+  version = '', port = 7575, retryMs = 30000, retryMaxMs = 30 * 60000, localHost = () => '', reserve = false, sted = '',
+  hjerteslagMs = 5 * 60000, grensesnitt } = {}) {
   // reserve: Stack kjører som reserve på hytta med en kopi av data-mappa. Koblingen (og tunnelen) i kopien brukes som den er:
   // ingen ny kobling og ingen nye adresser til Skjold Cloud (de ville overskrevet adressene hjemme).
   const FILE = path.join(dataDir, 'cloud.json');
@@ -143,6 +163,16 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
   const redirects = () => [...new Set([ ...(publicUrl() ? [publicUrl() + CALLBACK] : []), (localUrls()[0] || 'http://127.0.0.1:' + port) + CALLBACK,
     ...brukteAdresser().map(u => u + CALLBACK)])].slice(0, 10);
   const name = () => String(env.SKJOLD_CLOUD_NAME || 'Skjold Stack').slice(0, 60);
+  // Stack per bolig: navnet fra innstillingene, så STACK_BOLIG, så stedet (SKJOLD_RESERVE_STED: hjem → «Hjemme», hytta → «Hytta»).
+  // Nettene fra innstillingene, så STACK_BOLIG_NETT (kommaseparert CIDR), ellers finner Stack dem selv.
+  const boligNavn = () => String(st.boligNavn || env.STACK_BOLIG || STED_NAVN[sted] || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const boligNett = () => {
+    const egne = Array.isArray(st.boligNett) && st.boligNett.length ? st.boligNett : String(env.STACK_BOLIG_NETT || '').split(/[,\s]+/).filter(Boolean);
+    return (egne.length ? egne.filter(n => gyldigNett(n)) : lokaleNett([localHost()], grensesnitt)).slice(0, 8);
+  };
+  const boligKilde = () => (st.boligNavn ? 'innstillinger' : env.STACK_BOLIG ? 'env' : STED_NAVN[sted] ? 'sted' : '');
+  const boligInn = () => ({ navn: boligNavn(), nett: boligNett() });
+  let boligerCache = null;
 
   async function call(method, p, body, headers = {}) {
     const h = { accept: 'application/json', ...headers };
@@ -180,7 +210,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
       state = 'kobler';
       const res = await call('POST', '/api/cloud/pair/auto', {
         kind: KIND, name: name(), version, port, upstream: '127.0.0.1',
-        urls: { remote: '', local: localUrls() }, redirect_uris: redirects(), instance_id: st.instance_id, remote: remoteReq()
+        urls: { remote: '', local: localUrls() }, redirect_uris: redirects(), instance_id: st.instance_id, remote: remoteReq(), bolig: boligInn()
       }, { authorization: 'Bearer ' + k });
       const d = res.data || {};
       if (res.status === 200 && d.server_id && d.server_secret) {
@@ -198,6 +228,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
         state = 'koblet'; lastError = '';
         log('Koblet til Skjold Cloud' + (st.pairing.account && st.pairing.account.email ? ' som ' + st.pairing.account.email : '') + '.');
         syncTunnel();
+        hjerteslag();
         return status();
       }
       if (res.status === 401) {
@@ -225,14 +256,29 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     return busy;
   }
 
-  // Oppdaterer navn, versjon og adresser i Skjold Cloud (ved oppstart).
+  // Oppdaterer navn, versjon, adresser og boligen i Skjold Cloud (ved oppstart og som hjerteslag hvert 5. minutt).
+  // Skjold Cloud lagrer boligens offentlige IP fra hjerteslaget, og svarer med boligens id og navn.
   async function report() {
     if (!connected()) return { ok: false };
     const res = await call('PUT', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id),
-      { name: name(), version, port, upstream: '127.0.0.1', urls: { remote: publicUrl(), local: localUrls() }, redirect_uris: redirects() }, basic());
+      { name: name(), version, port, upstream: '127.0.0.1', urls: { remote: publicUrl(), local: localUrls() }, redirect_uris: redirects(), bolig: boligInn() }, basic());
     if (res.status === 401) log('Skjold Cloud kjenner ikke igjen denne serveren lenger. Trykk «Koble fra» og koble til på nytt.');
+    const b = res.status === 200 && res.data && res.data.bolig;
+    if (b && b.id && (!st.boligCloud || st.boligCloud.id !== b.id || st.boligCloud.navn !== b.navn)) { st.boligCloud = { id: String(b.id), navn: String(b.navn || '') }; save() }
     return { ok: res.status === 200, status: res.status };
   }
+  // Hjerteslaget holder boligens offentlige IP fersk i Skjold Cloud. Ikke i reserve-modus: kopien på hytta er ikke en egen bolig.
+  let slagTimer = null;
+  function hjerteslag() {
+    if (reserve || slagTimer || !hjerteslagMs) return;
+    report().catch(() => {});
+    slagTimer = setInterval(() => { if (connected()) report().catch(() => {}) }, hjerteslagMs);
+    slagTimer.unref && slagTimer.unref();
+  }
+  // forslag: nettene Stack finner selv (maskinens nettverkskort og DOCKER_HOST_IP), til innstillingene.
+  const bolig = () => ({ navn: (st.boligCloud && st.boligCloud.navn) || boligNavn(), lokaltNavn: boligNavn(), kilde: boligKilde(), nett: boligNett(),
+    egneNett: Array.isArray(st.boligNett) && st.boligNett.length > 0, forslag: lokaleNett([localHost()], grensesnitt),
+    id: connected() && st.boligCloud ? st.boligCloud.id : '' });
 
   function status() {
     const p = connected() ? st.pairing : null;
@@ -243,7 +289,8 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
       account: p && p.account ? { email: p.account.email, name: p.account.name, picture: p.account.picture } : null,
       remote: p ? { enabled: remoteOn(), url: publicUrl(), hostname: (p.remote && p.remote.hostname) || '', error: (p.remote && p.remote.error) || '' } : null,
       pairedAt: (p && p.paired_at) || 0,
-      tunnel: tunnel && p ? tunnel.status() : null
+      tunnel: tunnel && p ? tunnel.status() : null,
+      bolig: bolig(), reserve: !!reserve
     };
   }
 
@@ -259,6 +306,33 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
       return Array.isArray(res.data) ? res.data : Array.isArray(res.data.members) ? res.data.members : [];
     },
     instanceId: () => st.instance_id,
+    bolig,
+    /** Gi boligen navn (og evt. egne nett) i innstillingene. Tomt navn bruker STACK_BOLIG/STED igjen. Meldes til Skjold Cloud med en gang. */
+    async setBolig({ navn, nett } = {}) {
+      if (navn !== undefined) {
+        const n = String(navn || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+        if (n) st.boligNavn = n; else delete st.boligNavn;
+      }
+      if (nett !== undefined) {
+        const l = (Array.isArray(nett) ? nett : String(nett || '').split(/[,\s]+/)).map(x => String(x).trim()).filter(Boolean);
+        if (l.some(x => !gyldigNett(x))) return { ok: false, status: 400, error: 'Skriv nettene som CIDR, f.eks. 192.168.1.0/24.' };
+        if (l.length) st.boligNett = l.slice(0, 8); else delete st.boligNett;
+      }
+      if (st.boligCloud && navn !== undefined) st.boligCloud.navn = boligNavn() || st.boligCloud.navn;
+      save(); boligerCache = null;
+      if (connected() && !reserve) { const r = await report(); if (!r.ok) log('Fikk ikke meldt boligen til Skjold Cloud (HTTP ' + (r.status || 0) + ').') }
+      return { ok: true, status: status() };
+    },
+    /** Boligene (Stack-ene) på kontoen, fra Skjold Cloud: { boliger, denne, velger }. Huskes i 30 s. */
+    async boliger() {
+      if (!connected()) return { boliger: [], denne: '', velger: '' };
+      if (boligerCache && Date.now() - boligerCache.t < 30000) return boligerCache.d;
+      const res = await call('GET', '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id) + '/boliger', undefined, basic());
+      if (res.status !== 200) throw new Error('HTTP ' + res.status);
+      const d = { boliger: Array.isArray(res.data.boliger) ? res.data.boliger : [], denne: String(res.data.denne || ''), velger: String(res.data.velger || '') };
+      boligerCache = { t: Date.now(), d };
+      return d;
+    },
     /** Kontoen Stack er koblet til Skjold Cloud med: { sub, email, name } eller null. */
     eier: () => (connected() && st.pairing.account ? { sub: st.pairing.account.sub || '', email: st.pairing.account.email || '', name: st.pairing.account.name || '', picture: st.pairing.account.picture || '' } : null),
     /** Legg til en adresse på hjemmenettet som innloggingen kan komme tilbake til. Gir true når Skjold Cloud kjenner den. */
@@ -279,7 +353,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
       if (reserve) { if (connected()) syncTunnel(); else log('Reserve-modus uten kobling i kopien: kobler ikke til herfra.'); return Promise.resolve(status()) }
       const mangler = connected() && key() && !st.login_repair && (!st.pairing.oidc || (!remoteOn() && remoteReq().enabled !== false));
       if (mangler) { st.login_repair = Date.now(); save(); return pair({ force: true }) }
-      if (connected()) { syncTunnel(); report().catch(() => {}); return Promise.resolve(status()) }
+      if (connected()) { syncTunnel(); hjerteslag(); return Promise.resolve(status()) }
       if (st.paused) return Promise.resolve(status());
       return pair();
     },
@@ -321,7 +395,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     },
     // Koblingen for appvelgeren (naboene på samme konto). Brukes bare på serveren; sendes aldri til nettleseren.
     kobling() { return connected() ? { url: st.pairing.cloud_url || cloudUrl(), server_id: st.pairing.server_id, server_secret: st.pairing.server_secret } : null },
-    stop() { stopRetry(); tunnel && tunnel.stop() }
+    stop() { stopRetry(); clearInterval(slagTimer); slagTimer = null; tunnel && tunnel.stop() }
   };
 }
 
@@ -338,6 +412,7 @@ function cloudTile(cloud) {
 //   PUT    /api/cloud/key      {key} – legg inn eller bytt nøkkelen, og koble til
 //   POST   /api/cloud/connect  prøv å koble til nå
 //   DELETE /api/cloud          koble fra
+//   PUT    /api/cloud/bolig    {navn, nett?} – gi boligen navn (Stack per bolig)
 function createRoutes(cloud) {
   const send = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)) };
   const readBody = req => new Promise((resolve, reject) => {
@@ -354,6 +429,13 @@ function createRoutes(cloud) {
     if (origin) { let h = ''; try { h = new URL(origin).host } catch (e) { /* ugyldig */ } if (h !== req.headers.host) return send(res, 403, { error: 'Ikke tillatt' }), true }
     if (p === '/api/cloud' && req.method === 'DELETE') { const r = await cloud.disconnect(); return send(res, 200, r), true }
     if (p === '/api/cloud/connect' && req.method === 'POST') return send(res, 200, await cloud.connect()), true;
+    if (p === '/api/cloud/bolig' && req.method === 'PUT') {
+      if (!/^application\/json/i.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Bruk application/json' }), true;
+      let b; try { b = await readBody(req) } catch (e) { return send(res, 413, { error: 'For stor forespørsel' }), true }
+      const r = await cloud.setBolig({ navn: b.navn, nett: b.nett });
+      if (r.error) return send(res, r.status || 400, { error: r.error }), true;
+      return send(res, 200, r.status), true;
+    }
     if (p === '/api/cloud/key' && req.method === 'PUT') {
       if (!/^application\/json/i.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Bruk application/json' }), true;
       let b; try { b = await readBody(req) } catch (e) { return send(res, 413, { error: 'For stor forespørsel' }), true }
@@ -365,4 +447,4 @@ function createRoutes(cloud) {
   };
 }
 
-module.exports = { createCloud, createTunnel, createRoutes, cloudTile, findBin, lanIp, newInstanceId, KIND, CLOUD_URL };
+module.exports = { createCloud, createTunnel, createRoutes, cloudTile, findBin, lanIp, newInstanceId, lokaleNett, nettAv, KIND, CLOUD_URL };

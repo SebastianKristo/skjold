@@ -449,6 +449,33 @@ Skjold Stack kobler seg til [Skjold Cloud](../docs/produkter/cloud.md) av seg se
 > **Innlogging:** på hjemmenettet er Stack åpen som før. Alt som kommer via Skjold-adressen, krever «Logg inn med Skjold»
 > (`skjold-login.js`). Bare eieren og dem eieren har delt Stack med i Skjold Cloud slipper inn. Økten varer i 30 dager.
 
+### Én Stack per bolig
+
+Har du flere boliger (leiligheten, hytta, foreldrene …), kan hver ha sin egen Skjold Stack på samme Skjold-konto.
+Skjold Cloud åpner Stack-en i boligen du er i (`https://hjem.skjold-lab.com/stack`).
+
+- **Navn og nett:** ☰ → **Secrets** → **Bolig**. Navnet kan også settes med `STACK_BOLIG`. Uten navn brukes
+  `SKJOLD_RESERVE_STED` (`hjem` → «Hjemme», `hytta` → «Hytta»). De lokale nettene skrives som CIDR
+  (`192.168.1.0/24`). Tomt felt: Stack bruker nettene på maskinens nettverkskort og rundt `DOCKER_HOST_IP`
+  (ikke Docker-nett, Tailscale og localhost). `STACK_BOLIG_NETT` (kommaseparert) virker også.
+- **Hjerteslag:** hvert 5. minutt melder Stack navn, nett og adresser til Skjold Cloud (vanlig `PUT` med servernøkkelen).
+  Cloud ser boligens offentlige IP fra hjerteslaget, og svarer med boligens id (`bol_…`). Ikke i reserve-modus.
+- **`GET /api/bolig/ping`** svarer `{ok, bolig, navn}` og ingenting annet. Den ligger foran innloggingen, men svarer bare
+  på forespørsler fra private adresser eller boligens egne nett, og aldri via tunnelen (ellers 404). CORS bare for
+  Skjold Cloud (`https://hjem.skjold-lab.com`, `SKJOLD_CLOUD_URL` og `STACK_BOLIG_OPPHAV`). `OPTIONS` svarer med
+  `Access-Control-Allow-Private-Network: true`, så nettleseren lar mellomsiden spørre Stack på hjemmenettet.
+- **«Bytt bolig»** øverst viser boligens navn og de andre Stack-ene på kontoen («Her nå» / «sett for 5 min siden»).
+  Lenkene går til mellomsiden (`/stack?bolig=<id>`). Stack henter lista med `GET /api/stack/boliger`.
+- **Videre til riktig bolig:** åpner du Stack via Skjold-adressen mens du er hjemme i en annen bolig (Cloud kjenner deg
+  igjen på IP-en), sendes du til den boligens Stack. Ikke på hjemmenettet, ikke hvis du selv valgte denne boligen, og
+  bare én gang per kvarter (cookien `skjold_stack_videre`). Legg til `?bli=1` for å bli.
+
+| Variabel | Standard | Hva |
+|---|---|---|
+| `STACK_BOLIG` | | Boligens navn, f.eks. `Hytta`. Navnet i innstillingene går foran |
+| `STACK_BOLIG_NETT` | (finnes selv) | Lokale nett, f.eks. `192.168.1.0/24, fd00::/64` |
+| `STACK_BOLIG_OPPHAV` | | Flere opphav som får spørre `/api/bolig/ping` (kommaseparert) |
+
 ### Flere brukere og deling
 
 Alle med en Skjold-konto kan logge inn på Stack og få **sine egne sider**. Ingen endringer i miljøvariablene trengs.
