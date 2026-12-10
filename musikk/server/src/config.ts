@@ -41,6 +41,10 @@ export interface AppConfig {
   podcastDir?: string;
   /** Mappa sanger tatt opp fra radio lagres i (KLANG_OPPTAK_DIR, f.eks. /media/musikk/Radioopptak). Tom: av. */
   opptakDir?: string;
+  /** Posisjonen været hentes for («Akkurat nå» på Hjem), «60.39,5.32» (KLANG_VAER_POSISJON). Kan også settes i appen. */
+  vaerPosisjon?: string;
+  /** Tidssonen lytterne bor i (KLANG_TIDSSONE, standard Europe/Oslo). */
+  tidssone?: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -71,5 +75,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     audiobookshelfToken: env.AUDIOBOOKSHELF_TOKEN?.trim() || undefined,
     podcastDir: env.KLANG_PODKAST_DIR?.trim() ? resolve(env.KLANG_PODKAST_DIR.trim()) : undefined,
     opptakDir: env.KLANG_OPPTAK_DIR?.trim() ? resolve(env.KLANG_OPPTAK_DIR.trim()) : undefined,
+    vaerPosisjon: env.KLANG_VAER_POSISJON?.trim() || undefined,
+    // TZ teller bare når den ikke er UTC (containere står ofte i UTC uten at noen har valgt det).
+    tidssone: env.KLANG_TIDSSONE?.trim() || (env.TZ?.trim() && !/^(etc\/)?(utc|gmt)$/i.test(env.TZ.trim()) ? env.TZ.trim() : undefined),
   };
 }

@@ -103,6 +103,11 @@ Under Podkaster-fanen (**Podkaster | Radio**): søk i den åpne katalogen [Radio
 
 **Opptak (bare til privat bruk):** med `KLANG_OPPTAK_DIR` (f.eks. `/media/musikk/Radioopptak`) kan admin ta opp sanger fra en kanal, nå eller hver dag til faste tider. Strømmen deles opp når kanalen bytter tittel (ICY-metadata), og hver sang lagres i formatet kanalen sender (MP3 eller AAC, ingen omkoding) som `<Kategori>/<Artist>/<Artist> - <Tittel>.<ext>`. Kategori er «Artist» (bare artistmappe), kanalens sjanger eller en egen. Reklame, nyheter, jingler og biter under ett minutt hoppes over, og sanger du har fra før lagres ikke på nytt. MP3 får ID3-tagger; AAC lagres uten. Etterpå ber serveren Navidrome skanne biblioteket.
 
+### 🌦️ Akkurat nå og lyttekartet
+**Akkurat nå** på Hjem: lister etter vær og tid på døgnet, som «Regnværsmorgen», «Solskinn ettermiddag», «Rolig kveld» og «Fredagskveld», med forklaring («Regn og 6° – rolige sanger»). Sangene velges fra det du liker, etter sjanger og tempo (BPM når kilden har det), og listene lages på nytt hver time. De spilles som andre lister, også i rommene. Været kommer fra [MET Norway](https://api.met.no) for posisjonen admin setter under Innstillinger → Lyttekart og vær (eller `KLANG_VAER_POSISJON`). Bare posisjonen sendes, avrundet til ~1 km. Uten posisjon følger listene bare klokka.
+
+**Hva du hørte hvor** (lyttekartet): av til du slår det på. Da lagres rommet sangen spilte i (Skjold-enheten/Lyrion-spilleren) og en kode for wifi-nettverket telefonen var på – aldri GPS, adressen eller wifi-navnet. Du lager stedene selv («Hytta», «Hjemme») og velger rom og nettverk; det du hørte der før, kommer med. Viser timer, toppartister og toppsanger per sted, og de største stedene i Recap. Bare du ser det, og alt kan slettes.
+
 ### 📚 Lydbøker og e-bøker
 Lydbøker og e-bøker fra mapper på serveren, og valgfritt fra **Audiobookshelf**. Kapitler, hastighet 0,75–3×, sovetimer til slutten av kapitlet, nedlasting og avspilling på Skjold-høyttalerne. EPUB-leser med sider, skriftstørrelse og lys, sepia eller mørkt tema. Plassen følger deg mellom enhetene. Se [docs/boker.md](docs/boker.md).
 
@@ -305,6 +310,9 @@ Alle kall unntatt `/api/health` og `/api/auth/login` krever `Authorization: Bear
 | POST | `/api/yt/warm` | varm opp opptil 6 YouTube-sanger |
 | POST | `/api/plays` | avspilling → logg + scrobble |
 | GET | `/api/recap/:år` | Recap |
+| GET/PUT/DELETE | `/api/lyttekart` · `/api/lyttekart/steder[/:id]` | lyttekartet: samtykke, steder, oppsummering per sted, sletting |
+| GET | `/api/naa` · `/api/naa/liste/:id` | «Akkurat nå»: lister etter vær og tid |
+| GET/PUT | `/api/naa/innstillinger` | posisjon og stedsnavn for været (PUT: admin) |
 | GET/PUT | `/api/cluster` · `/api/cluster/preferred` | status for reserve-servere, velg foretrukket sted |
 | GET | `/api/books` · `/api/books/audio/:id` · `/api/books/ebook/:id` | lydbøker og e-bøker med fremdrift ([alt om bøker](docs/boker.md#api)) |
 | GET | `/api/books/audio/:id/part/:n` · `/api/books/ebook/:id/file` | lyd og filer med Range-støtte |
