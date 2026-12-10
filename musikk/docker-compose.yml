@@ -24,6 +24,11 @@ services:
       # Lydbøker og e-bøker (valgfritt): fjern # og sett LYDBOK_DIR / EBOK_DIR i .env. Bare lesetilgang trengs.
       #- ${LYDBOK_DIR}:/boker/lyd:ro
       #- ${EBOK_DIR}:/boker/ebok:ro
+      # Lagre podkaster på serveren (valgfritt): fjern # og sett PODKAST_DIR og KLANG_PODKAST_DIR=/media/podkaster i .env.
+      #- ${PODKAST_DIR}:/media/podkaster
+      # Opptak av sanger fra radio (valgfritt): fjern # og sett KLANG_OPPTAK_DIR=/media/musikk/Radioopptak i .env.
+      # Mappa i musikkmappa (MUSIC_DIR) gjør at Navidrome finner sangene.
+      #- ${MUSIC_DIR}/Radioopptak:/media/musikk/Radioopptak
     depends_on:
       - yubal
 

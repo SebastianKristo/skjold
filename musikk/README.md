@@ -96,6 +96,13 @@ Sanger du ikke har, spilles rett fra YouTube Music. Serveren varmer opp de neste
 ### 🎙️ Podkaster
 NRK-podkaster, **Podme** (med innlogging) og vanlige RSS-feeder, også videopodkaster. Med Podme synkes lyttehistorikken begge veier: plassen og «hørt» sendes til Podme, og det du har hørt i Podme-appen vises her (det nyeste vinner). **Hopp over reklame**: serveren finner lydbiter som går igjen i flere episoder (innlagt reklame, jingler), og du kan markere resten selv – hele familien får det med seg.
 
+**Lagre i mediemappen:** med `KLANG_PODKAST_DIR` (f.eks. `/media/podkaster`) kan admin lagre episoder på serveren i originalformatet (MP3, M4A eller MP4, ingen omkoding) som `<Podkast>/<åååå-mm-dd> - <Tittel>.<ext>`, med `cover.jpg` per podkast. Da finner Plex, Jellyfin og Lyrion dem også. Per podkast kan du velge «lagre de N nyeste» og rydde bort eldre (etter antall eller dager). Uten variabelen er lagring på serveren av, og appen sier fra.
+
+### 📻 Radio
+Under Podkaster-fanen (**Podkaster | Radio**): søk i den åpne katalogen [Radio Browser](https://www.radio-browser.info), norske kanaler, sjangre og egne strømmer. Fire favoritter ligger også på knapp 1–4 på Skjold Røst. Spilleren viser hva som spilles nå (fra strømmen), og du kan spille kanalen i et hvilket som helst rom via Lyrion.
+
+**Opptak (bare til privat bruk):** med `KLANG_OPPTAK_DIR` (f.eks. `/media/musikk/Radioopptak`) kan admin ta opp sanger fra en kanal, nå eller hver dag til faste tider. Strømmen deles opp når kanalen bytter tittel (ICY-metadata), og hver sang lagres i formatet kanalen sender (MP3 eller AAC, ingen omkoding) som `<Kategori>/<Artist>/<Artist> - <Tittel>.<ext>`. Kategori er «Artist» (bare artistmappe), kanalens sjanger eller en egen. Reklame, nyheter, jingler og biter under ett minutt hoppes over, og sanger du har fra før lagres ikke på nytt. MP3 får ID3-tagger; AAC lagres uten. Etterpå ber serveren Navidrome skanne biblioteket.
+
 ### 📚 Lydbøker og e-bøker
 Lydbøker og e-bøker fra mapper på serveren, og valgfritt fra **Audiobookshelf**. Kapitler, hastighet 0,75–3×, sovetimer til slutten av kapitlet, nedlasting og avspilling på Skjold-høyttalerne. EPUB-leser med sider, skriftstørrelse og lys, sepia eller mørkt tema. Plassen følger deg mellom enhetene. Se [docs/boker.md](docs/boker.md).
 

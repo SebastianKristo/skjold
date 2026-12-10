@@ -13,6 +13,7 @@ import { OFFLINE_SUPPORTED, offline } from '../offline';
 import { DownloadedMark } from './OfflineButton';
 import { episodeTrack, formatEpisodeDate, formatEpisodeLength, saveEpisodeProgress, useEpisodeProgress } from '../podcast';
 import type { PodcastEpisode, PodcastShow } from '../types';
+import { lagreEpisode } from './PodkastLagring';
 
 export const podcastPath = (feedUrl: string) => `/podcast/${encodeURIComponent(feedUrl)}`;
 
@@ -63,11 +64,8 @@ export function useEpisode(e: PodcastEpisode, { show, queue, showName }: EpOpts 
         p?.completed
           ? { text: 'Merk som ikke hørt', onPress: () => void saveEpisodeProgress({ guid: e.guid, feedUrl: e.feedUrl, positionSec: 0, durationSec: e.durationSec, completed: false }) }
           : { text: 'Merk som hørt', onPress: () => void saveEpisodeProgress({ guid: e.guid, feedUrl: e.feedUrl, positionSec: e.durationSec ?? 1, durationSec: e.durationSec, completed: true }) },
-        ...(OFFLINE_SUPPORTED
-          ? [offline.trackStatus(id) === 'done'
-            ? { text: 'Fjern nedlasting', onPress: () => offline.removeTrack(id) }
-            : { text: 'Last ned', onPress: () => offline.saveTracks([t]) }]
-          : []),
+        // Lagre: i mediemappen på serveren eller på telefonen.
+        { text: OFFLINE_SUPPORTED && offline.trackStatus(id) === 'done' ? 'Lagret på telefonen …' : 'Lagre episoden …', icon: 'download', keepOpen: true, onPress: () => void lagreEpisode(e, show ?? { title: e.show }) },
         ...(showName ? [{ text: 'Gå til podkast', onPress: () => go(podcastPath(e.feedUrl)) }] : []),
       ],
     });

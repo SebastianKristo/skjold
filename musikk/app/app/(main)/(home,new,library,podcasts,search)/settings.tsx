@@ -25,6 +25,7 @@ import { YUBAL_ENABLED } from '../../../src/features';
 import { OFFLINE_SUPPORTED, formatBytes, useOffline } from '../../../src/offline';
 import { OfflineStorage } from '../../../src/components/OfflineButton';
 import { APP_NAME } from '../../../src/brand';
+import { PodkastLagringKort, RadioKort } from '../../../src/components/PodkastLagring';
 
 /** Serveren: versjon, og (for admin) se etter og installer oppdateringer rett fra appen. */
 /** Lokal (hjemme) og ekstern (ute) adresse. Appen bruker den lokale når den svarer. */
@@ -785,6 +786,7 @@ export default function Settings() {
   add(admin && { id: 'reserve', label: 'Reserve-servere', icon: 'globe', tint: '#2F9E6B', content: <ClusterCard /> });
   add(admin && { id: 'enheter', label: 'Skjold Cast og høyttalere', icon: 'speaker', tint: '#D9A441', content: <OutputsCard /> });
   add(admin && { id: 'podme', label: 'Podme', icon: 'mic', tint: '#8B5CF6', content: <PodmeCard /> });
+  add(admin && { id: 'podkastradio', label: 'Podkaster og radio', icon: 'radio', tint: '#E8457C', content: <><PodkastLagringKort /><RadioKort /></> });
   add(admin && { id: 'boker', label: 'Bøker', icon: 'book', tint: '#C9782F', content: <BooksCard /> });
   add({ id: 'spillelister', label: 'Spillelister', icon: 'list', tint: '#22A6C9', content: <PlaylistSyncCard /> });
   add(admin && { id: 'tekster', label: 'Sangtekster', icon: 'lyrics', tint: '#E0457B', content: <LyricsCard /> });

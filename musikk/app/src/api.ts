@@ -3,7 +3,11 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { getItem, setItem } from './storage';
-import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist, PlaylistWithTracks, Recap, SearchResponse, Settings, SourceInfo, SourceKind, SourceStatus, Track, Warning, YubalState, User, Role, Lyrics, Album, ChartSummary, ChartFull, LyricsScanState, PlaylistSyncState, GenreSummary, PredictState, NewResponse, Output, OutputStatus, PodcastFeed, ServerUpdate, PodcastHome, PodcastShow, PodcastVideo, AudioBook, EBook, BooksHome, BookProgress } from './types';
+import type { AutoRegel, LagringJobb, LagringStatus, OpptakKategori, OpptakPlan, OpptakStatus, PagaendeOpptak, RadioFavoritt, RadioKanal, SpillesNa } from './radioTypes';
+
+/** Det Lyrion trenger for å spille en sang. Radio har strømadressen med, så Lyrion henter den selv. */
+const lmsTrack = (t: Track) => ({ id: t.id, title: t.title, artist: t.artist, ...(t.radio ? { url: t.radio.url } : {}) });
+import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist, PlaylistWithTracks, Recap, SearchResponse, Settings, SourceInfo, SourceKind, SourceStatus, Track, Warning, YubalState, User, Role, Lyrics, Album, ChartSummary, ChartFull, LyricsScanState, PlaylistSyncState, GenreSummary, PredictState, NewResponse, Output, OutputStatus, PodcastEpisode, PodcastFeed, ServerUpdate, PodcastHome, PodcastShow, PodcastVideo, AudioBook, EBook, BooksHome, BookProgress } from './types';
 
 const KEY_URL = 'klang.serverUrl';
 const KEY_LOCAL = 'klang.localUrl';
@@ -495,6 +499,44 @@ class Api {
     return body as T;
   }
 
+  /** Radiostrømmen via serveren (for kanaler på http, som iPhone og nettleseren ikke vil spille direkte). */
+  radioStreamUrl(kanalId: string) {
+    return `${this.serverUrl}/api/radio/strom/${encodeURIComponent(kanalId)}?t=${encodeURIComponent(this.token)}`;
+  }
+
+  // ---------- radio ----------
+  radioSok = (p: { q?: string; sjanger?: string; land?: string }) =>
+    this.req<{ kanaler: RadioKanal[] }>(`/api/radio/sok?${new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][])}`);
+  radioNorske = () => this.req<{ kanaler: RadioKanal[] }>('/api/radio/norske');
+  radioTopp = () => this.req<{ kanaler: RadioKanal[] }>('/api/radio/topp');
+  radioSjangre = () => this.req<{ sjangre: string[] }>('/api/radio/sjangre');
+  radioEgne = () => this.req<{ kanaler: RadioKanal[] }>('/api/radio/egne');
+  radioNyKanal = (k: { navn: string; url: string; sjanger?: string }) => this.req<{ kanal: RadioKanal }>('/api/radio/egne', { method: 'POST', body: k });
+  radioSlettKanal = (id: string) => this.req<{ ok: boolean }>(`/api/radio/egne/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  radioFavoritter = () => this.req<{ favoritter: RadioFavoritt[] }>('/api/radio/favoritter');
+  radioSettFavoritt = (plass: number, kanal: RadioKanal | null) => this.req<{ favoritter: RadioFavoritt[] }>('/api/radio/favoritter', { method: 'PUT', body: { plass, kanal } });
+  radioSpillesNa = (k: { url: string }) => this.req<SpillesNa>(`/api/radio/spilles-na?url=${encodeURIComponent(k.url)}`);
+  radioSpillIRom = (output: string, kanal: RadioKanal) => this.req<{ ok: boolean }>('/api/radio/spill', { method: 'POST', body: { output, kanal } });
+
+  // ---------- opptak fra radio (KLANG_OPPTAK_DIR) ----------
+  radioOpptak = () => this.req<OpptakStatus>('/api/radio/opptak');
+  radioStartOpptak = (kanal: RadioKanal, kategori: OpptakKategori) => this.req<{ opptak: PagaendeOpptak }>('/api/radio/opptak', { method: 'POST', body: { kanal, kategori } });
+  radioStoppOpptak = (id: string) => this.req<{ ok: boolean }>(`/api/radio/opptak/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  radioSlettOpptakSang = (id: number) => this.req<{ ok: boolean }>(`/api/radio/opptak/sanger/${id}`, { method: 'DELETE' });
+  radioNyPlan = (p: { kanal: RadioKanal; kategori: OpptakKategori; fra: string; til: string; dager?: number[] }) => this.req<{ plan: OpptakPlan }>('/api/radio/opptak/planer', { method: 'POST', body: p });
+  radioSlettPlan = (id: number) => this.req<{ ok: boolean }>(`/api/radio/opptak/planer/${id}`, { method: 'DELETE' });
+
+  // ---------- lagre podkaster på serveren (KLANG_PODKAST_DIR) ----------
+  podkastLagring = (feedUrl?: string) => this.req<LagringStatus>(`/api/podcasts/lagring${feedUrl ? `?feedUrl=${encodeURIComponent(feedUrl)}` : ''}`);
+  podkastLagre = (episode: PodcastEpisode, show: { title?: string; image?: string | null }) =>
+    this.req<{ jobb: LagringJobb }>('/api/podcasts/lagring', {
+      method: 'POST',
+      body: { episode: { guid: episode.guid, feedUrl: episode.feedUrl, title: episode.title, audioUrl: episode.audioUrl, publishedAt: episode.publishedAt, image: episode.image }, show: { title: show.title, image: show.image ?? undefined } },
+    });
+  podkastSlettLagret = (guid: string) => this.req<{ ok: boolean }>(`/api/podcasts/lagring?guid=${encodeURIComponent(guid)}`, { method: 'DELETE' });
+  podkastAuto = (r: AutoRegel) => this.req<{ regler: AutoRegel[] }>('/api/podcasts/lagring/auto', { method: 'PUT', body: r });
+  podkastAutoKjor = () => this.req<{ hentet: number; slettet: number }>('/api/podcasts/lagring/auto/kjor', { method: 'POST' });
+
   // ---------- adresser til lyd og bilder (token i adressen, siden <audio>/<img> ikke kan sende headere) ----------
   streamUrl(trackId: string, maxBitRate?: number) {
     const q = new URLSearchParams({ t: this.token });
@@ -678,9 +720,9 @@ class Api {
   outputs = () => this.req<{ configured: boolean; outputs: Output[]; error?: string }>('/api/outputs');
   /** Starter på enheten fra `index` (og `positionSec`). `base`: hvilken plass i køen enhetens første sang har. */
   outputPlay = (id: string, tracks: Track[], index: number, positionSec = 0) =>
-    this.req<{ ok: boolean; base?: number }>(`/api/outputs/${encodeURIComponent(id)}/play`, { method: 'POST', body: { tracks: tracks.map((t) => ({ id: t.id, title: t.title, artist: t.artist })), index, positionSec } });
+    this.req<{ ok: boolean; base?: number }>(`/api/outputs/${encodeURIComponent(id)}/play`, { method: 'POST', body: { tracks: tracks.map(lmsTrack), index, positionSec } });
   outputAdd = (id: string, t: Track, next: boolean) =>
-    this.req<{ ok: boolean }>(`/api/outputs/${encodeURIComponent(id)}/add`, { method: 'POST', body: { track: { id: t.id, title: t.title, artist: t.artist }, next } });
+    this.req<{ ok: boolean }>(`/api/outputs/${encodeURIComponent(id)}/add`, { method: 'POST', body: { track: lmsTrack(t), next } });
   outputControl = (id: string, action: string, value?: number) =>
     this.req<{ ok: boolean }>(`/api/outputs/${encodeURIComponent(id)}/control`, { method: 'POST', body: { action, value } });
   outputStatus = (id: string) => this.req<OutputStatus>(`/api/outputs/${encodeURIComponent(id)}/status`);

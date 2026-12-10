@@ -20,7 +20,9 @@ import { toast } from './toast';
  * 15 s tilbake og 30 s frem (samme som i spilleren). iOS viser bare én av delene, så neste/forrige slås av for podkaster.
  */
 const lockOpts = (t?: Track) =>
-  t?.podcast || t?.book
+  t?.radio
+    ? { showNextTrack: false, showPreviousTrack: false, showSeekForward: false, showSeekBackward: false }
+    : t?.podcast || t?.book
     ? { showNextTrack: false, showPreviousTrack: false, showSeekForward: true, showSeekBackward: true, seekForwardIntervalSeconds: 30, seekBackwardIntervalSeconds: 15 }
     : { showNextTrack: true, showPreviousTrack: true, showSeekForward: false, showSeekBackward: false };
 // Én avspillingskø for hele appen, bygget på expo-audio sin AudioPlaylist.
@@ -280,7 +282,7 @@ class Player {
   private autoplayFor: string | null = null;
   private sessionSaved = 0;
   private maybeAutoplay(t: Track) {
-    if (this.state.index !== this.state.queue.length - 1 || this.autoplayFor === t.id) return;
+    if (t.radio || this.state.index !== this.state.queue.length - 1 || this.autoplayFor === t.id) return;
     this.autoplayFor = t.id;
     void api.mix(t).then(async ({ tracks }) => {
       // Fortsatt siste sang i samme kø?
@@ -477,6 +479,7 @@ class Player {
     this.listenedMs = 0;
     if (t?.podcast) return this.savePodcast(t, true);
     if (t?.book) return this.saveBook(t, true);
+    if (t?.radio) return; // radio telles ikke i Recap
     if (t && ms >= 5000) api.reportPlay(t, ms).catch(() => undefined);
   }
 
